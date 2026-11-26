@@ -1,4 +1,8 @@
-import { pedagogicalRetention, pedagogicalPeriods } from "./pedagogical-retention.js";
+import {
+  pedagogicalRetentionTeachers,
+  pedagogicalRetention,
+  pedagogicalPeriods,
+} from "./pedagogical-retention.js";
 import { pedagogicalDemand } from "./pedagogical-demand.js";
 import { pedagogicalIndicators } from "./pedagogical-indicators.js";
 import { overdueStudents } from "../finance/internal/overdue-students.js";
@@ -42,6 +46,7 @@ const homePeriodInput = z
 export const dashboardRouter = router({
   pedagogicalPeriods,
   pedagogicalRetention,
+  pedagogicalRetentionTeachers,
   pedagogicalDemand,
   pedagogicalIndicators,
   overdueStudents: adminProcedure.query(({ ctx }) =>

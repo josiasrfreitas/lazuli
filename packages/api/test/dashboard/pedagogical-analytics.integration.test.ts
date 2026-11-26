@@ -29,6 +29,7 @@ const added = {
 };
 const date = (day: string): Date => new Date(day);
 type EnrollmentFixture = {
+  stageId?: string;
   classId: string;
   start: string;
   end?: string;
@@ -36,7 +37,7 @@ type EnrollmentFixture = {
 };
 async function enroll(
   studentId: string,
-  { classId, start, end, reason = "DROPPED" }: EnrollmentFixture,
+  { classId, start, end, reason = "DROPPED", stageId = added.stage }: EnrollmentFixture,
 ): Promise<{ id: string }> {
   return db.enrollment.create({
     data: {
@@ -46,7 +47,7 @@ async function enroll(
       ...(end ? { exitDate: date(end), exitReason: reason } : {}),
       progressRecords: {
         create: {
-          stageId: added.stage,
+          stageId,
           startDate: date(start),
           ...(end ? { endDate: date(end), endReason: reason } : {}),
         },
@@ -217,6 +218,7 @@ after(async () => {
     await db.payer.delete({ where: { id: added.payer } });
   }
   await cleanDashboardDatabase();
+  await db.guardian.deleteMany({ where: { fullName: TEST_PREFIX + "Comparison guardian" } });
   await db.$disconnect();
 });
 void it("assigns early and late school exits to the destination semester, regardless of the renewal cutoff", async () => {
@@ -342,3 +344,143 @@ void it("retains all twenty pupils from the prior semester and reports five entr
     [21, 0, 0, updated.due],
   );
 });
+
+void it("intersects age and teachers before counting exits and expiries, including shared pupils once in the school base", async () => {
+  const read = caller(ADMIN, date("2087-12-22")).dashboard;
+  const { to, source, classA, classB, parallelStage } = await comparisonClasses();
+  const shared = await student("Shared adolescent");
+  const exited = await student("Adolescent who left");
+  const adult = await student("Adult who left");
+  const guardian = await db.guardian.create({
+    data: { fullName: TEST_PREFIX + "Comparison guardian" },
+  });
+  for (const id of [shared, exited, adult]) {
+    await db.student.update({
+      where: { id },
+      data: {
+        guardianId: guardian.id,
+        birthDate: date(id === adult ? "2060-01-01" : "2072-01-01"),
+      },
+    });
+    await enroll(id, {
+      classId: source,
+      start: "2087-01-10",
+      end: "2087-06-20",
+      reason: "TRANSFERRED",
+    });
+  }
+  await enroll(shared, { classId: classA, start: "2087-07-01" });
+  await enroll(shared, { classId: classB, stageId: parallelStage.id, start: "2087-07-01" });
+  await enroll(exited, { classId: classA, start: "2087-07-01", end: "2087-08-01" });
+  await enroll(adult, {
+    classId: classB,
+    stageId: parallelStage.id,
+    start: "2087-07-01",
+    end: "2087-08-01",
+  });
+  const due = await db.contract.create({
+    data: { studentId: shared, payerId: added.payer, endsOn: date("2087-09-01") },
+  });
+  await db.contract.create({
+    data: {
+      studentId: shared,
+      payerId: added.payer,
+      endsOn: date("2088-09-01"),
+      renewedFromId: due.id,
+      agreedOn: date("2087-09-15"),
+    },
+  });
+  const filter = {
+    periodId: to.id,
+    ageBand: "12 a 17 anos",
+    teacherIds: [TEACHER.id, OTHER_TEACHER.id],
+  } as const;
+  const query = (
+    group: "age" | "teacher" | "school",
+    teacherIds: string[] = [...filter.teacherIds],
+  ): ReturnType<typeof read.pedagogicalRetention> =>
+    read.pedagogicalRetention({ ...filter, teacherIds, group });
+  const teachers = await query("teacher");
+  assert.deepEqual(
+    teachers.rows
+      .map((row) => [row.groupId, row.base, row.exited, row.due, row.renewed])
+      .toSorted(),
+    [
+      [TEACHER.id, 2, 1, 1, 1],
+      [OTHER_TEACHER.id, 1, 0, 1, 1],
+    ],
+  );
+  for (const group of ["age", "school"] as const) {
+    const { rows } = await query(group);
+    assert.deepEqual(
+      rows.map((row) => [row.id, row.base, row.exited, row.due, row.renewed]),
+      [[to.id, 2, 1, 1, 1]],
+    );
+  }
+  const onlyB = await query("school", [OTHER_TEACHER.id]);
+  assert.deepEqual(
+    onlyB.rows.map((row) => [row.base, row.exited]),
+    [[1, 0]],
+  );
+});
+
+async function comparisonClasses(): Promise<{
+  to: { id: string };
+  source: string;
+  classA: string;
+  classB: string;
+  parallelStage: { id: string };
+}> {
+  const from = await db.period.create({
+    data: {
+      name: TEST_PREFIX + "2087.1",
+      startDate: date("2087-01-10"),
+      endDate: date("2087-06-20"),
+    },
+  });
+  const to = await db.period.create({
+    data: {
+      name: TEST_PREFIX + "2087.2",
+      startDate: date("2087-07-01"),
+      endDate: date("2087-12-20"),
+    },
+  });
+  const source = await seedClass({
+    code: "Comparison origin",
+    stageId: added.stage,
+    semesterId: from.id,
+    teacherId: TEACHER.id,
+  });
+  const originStage = await db.stage.findUniqueOrThrow({
+    where: { id: added.stage },
+    include: { track: true },
+  });
+  const parallelTrack = await db.track.create({
+    data: {
+      productLineId: originStage.track.productLineId,
+      name: TEST_PREFIX + "Parallel track",
+      status: "ACTIVE",
+    },
+  });
+  const parallelStage = await db.stage.create({
+    data: {
+      trackId: parallelTrack.id,
+      name: TEST_PREFIX + "Parallel stage",
+      internalCode: "CMP2",
+      sequence: 1,
+    },
+  });
+  const classA = await seedClass({
+    code: "Comparison A",
+    stageId: added.stage,
+    semesterId: to.id,
+    teacherId: TEACHER.id,
+  });
+  const classB = await seedClass({
+    code: "Comparison B",
+    stageId: parallelStage.id,
+    semesterId: to.id,
+    teacherId: OTHER_TEACHER.id,
+  });
+  return { to, source, classA, classB, parallelStage };
+}

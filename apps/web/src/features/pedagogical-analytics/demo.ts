@@ -1,4 +1,4 @@
-import type { Period, Retention, Group, Indicators, Demand } from "./model";
+import type { Period, Indicators, Demand } from "./model";
 export const demoToday = "2026-11-21";
 export const demoPeriods: Period[] = [
   { id: "s1", period: "2026.2", previous: "2026.1", start: "2026-07-06", end: "2026-12-18" },
@@ -10,81 +10,6 @@ const demoGroups = {
   teacher: ["Bia", "João"],
   age: ["12 a 17 anos", "18 anos ou mais"],
 };
-type DemoCohort = {
-  base: number;
-  exited: number;
-  transferred: number;
-  entrants: number;
-  terminated: number;
-  due: number;
-  renewals: string[];
-};
-const cohorts: Record<string, { expiry: string; groups: DemoCohort[] }> = {
-  s1: {
-    expiry: "2026-08-15",
-    groups: [
-      {
-        base: 15,
-        exited: 1,
-        transferred: 2,
-        entrants: 4,
-        terminated: 1,
-        due: 7,
-        renewals: ["2026-09-02", "2026-09-05", "2026-09-12", "2026-09-15"],
-      },
-      {
-        base: 5,
-        exited: 1,
-        transferred: 1,
-        entrants: 1,
-        terminated: 0,
-        due: 3,
-        renewals: ["2026-09-10", "2026-11-12"],
-      },
-    ],
-  },
-  s0: {
-    expiry: "2026-02-15",
-    groups: [
-      { base: 9, exited: 1, transferred: 1, entrants: 3, terminated: 0, due: 4, renewals: [] },
-      { base: 3, exited: 0, transferred: 0, entrants: 1, terminated: 0, due: 2, renewals: [] },
-    ],
-  },
-  "s-1": {
-    expiry: "2025-10-01",
-    groups: [
-      { base: 8, exited: 0, transferred: 0, entrants: 2, terminated: 0, due: 0, renewals: [] },
-      { base: 0, exited: 0, transferred: 0, entrants: 1, terminated: 0, due: 0, renewals: [] },
-    ],
-  },
-};
-export function demoRetention(group: Group, cutoff: string): Retention[] {
-  return demoPeriods.toReversed().flatMap((period) => {
-    const cohort = cohorts[period.id]!;
-    return demoGroups[group].map((label, index) => {
-      const members = group === "school" ? cohort.groups : [cohort.groups[index]!];
-      const sum = (key: Exclude<keyof DemoCohort, "renewals">): number =>
-        members.reduce((total, entry) => total + entry[key], 0);
-      const pending = Number(period.id === "s-1" && index === 0);
-      return {
-        ...period,
-        pending,
-        groupId: group === "school" ? "school" : label,
-        label,
-        base: sum("base"),
-        exited: sum("exited"),
-        both: sum("base") - pending,
-        originOnly: pending,
-        terminated: sum("terminated"),
-        transferred: sum("transferred"),
-        entrants: sum("entrants"),
-        entrantExits: 0,
-        due: cutoff >= cohort.expiry ? sum("due") : 0,
-        renewed: members.flatMap((entry) => entry.renewals).filter((day) => day <= cutoff).length,
-      };
-    });
-  });
-}
 const observations: Omit<Indicators["groups"][number], "id" | "label">[] = [
   {
     base: 15,

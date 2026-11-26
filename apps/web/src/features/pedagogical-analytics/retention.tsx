@@ -1,50 +1,97 @@
-import { PERCENT_SCALE } from "./model";
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { useState } from "react";
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Cell,
-  Line,
-  LineChart,
-  Pie,
-  PieChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
-import { trpc } from "~/lib/trpc";
+import { normalizeSearch } from "@lazuli/domain";
+import { Button, Checkbox, Input, Popover, PopoverContent, PopoverTrigger } from "@lazuli/ui";
+import { ChevronDown } from "lucide-react";
 import { formatDateOnlyBR } from "~/lib/format";
 import { QueryNotice } from "../finance-analytics/query-notice";
-import { TOOLTIP_STYLE } from "../finance-analytics/chart-shared";
-import { ChartLayout, ChartPanel, Choices, Picker } from "./controls";
-import { demoRetention } from "./demo";
+import { ChartLayout } from "./controls";
+import { Dropdown } from "./dropdown";
+import { groupLabels, percentage, rate, periodLabel, type Group, type Period } from "./model";
 import {
-  groupLabels,
-  numberLabel,
-  percentage,
-  periodLabel,
-  rate,
-  type Group,
-  type Period,
-  type Retention,
-} from "./model";
+  ageLabels,
+  useRetentionData,
+  type AgeBand,
+  type RetentionData,
+  type QueryState,
+  type Option,
+  type Series,
+} from "./retention-data";
+import { Card, Columns, Composition, Departure } from "./retention-panels";
+import { History } from "./retention-history";
+import { type Scenario, scenarios } from "./retention-demo";
 import styles from "./pedagogical.module.css";
-const BAR_RADIUS = 4,
-  INACTIVE_FILL = 0.52;
-const axis = {
-  axisLine: false,
-  tickLine: false,
-  tick: { fill: "var(--muted-foreground)", fontSize: 12 },
-};
-const exits = "var(--analytics-exits)",
-  retained = "var(--analytics-retained)",
-  renewal = "var(--analytics-renewals)";
-const EXIT_HISTORY_INDEX = 3;
-function countLabel(count: number, [one, many]: [string, string]): string {
-  return `${count} ${count === 1 ? one : many}`;
+
+function Teachers({
+  options,
+  selected,
+  change,
+  status,
+}: {
+  options: Option[];
+  selected: string[];
+  change: (ids: string[]) => void;
+  status: ReactNode;
+}): ReactElement {
+  const [search, setSearch] = useState("");
+  const names = options
+    .filter((option) => selected.includes(option.id))
+    .map((option) => option.label);
+  const matches = options.filter((option) =>
+    normalizeSearch(option.label).includes(normalizeSearch(search)),
+  );
+  return (
+    <div className={styles.field}>
+      <span>Professor</span>
+      <Popover
+        onOpenChange={(open) => {
+          if (!open) setSearch("");
+        }}
+      >
+        <PopoverTrigger
+          render={<Button size="sm" variant="secondary" />}
+          aria-label={`Professor · ${names.join(", ") || "Todos"}`}
+        >
+          {names.length > 2 ? `${names.length} selecionados` : names.join(", ") || "Todos"}
+          <ChevronDown aria-hidden="true" />
+        </PopoverTrigger>
+        <PopoverContent size="md" align="start" aria-label="Filtrar professores">
+          <Input
+            aria-label="Buscar professor"
+            placeholder="Buscar professor"
+            type="search"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+          />
+          {status ?? (
+            <div className={styles.teacherList}>
+              {matches.map((option) => (
+                <label key={option.id}>
+                  <Checkbox
+                    checked={selected.includes(option.id)}
+                    onCheckedChange={(checked) =>
+                      change(
+                        checked
+                          ? [...selected, option.id]
+                          : selected.filter((id) => id !== option.id),
+                      )
+                    }
+                  />
+                  {option.label}
+                </label>
+              ))}
+              {matches.length === 0 && <p>Nenhum professor encontrado.</p>}
+            </div>
+          )}
+          {selected.length > 0 && (
+            <Button variant="text" size="sm" onClick={() => change([])}>
+              Limpar seleção
+            </Button>
+          )}
+        </PopoverContent>
+      </Popover>
+    </div>
+  );
 }
 
 type RetentionProps = {
@@ -52,381 +99,295 @@ type RetentionProps = {
   periods: Period[];
   today: string;
   demo: boolean;
+  scenario: Scenario;
   select: (id: string) => void;
   expanded: boolean;
 };
+
 export function RetentionSection({
   period,
   periods,
   today,
   demo,
+  scenario,
   select,
   expanded,
 }: RetentionProps): ReactElement {
-  const [group, setGroup] = useState<Group>("school");
-  const [selected, setSelected] = useState("");
-  const [through, setThrough] = useState("");
-  const cutoff = through && through <= today ? through : today;
-  const query = trpc.dashboard.pedagogicalRetention.useQuery(
-    { group, through: cutoff },
-    { enabled: !demo },
-  );
-  const data = demo ? demoRetention(group, cutoff) : query.data?.rows;
-  const { groups, groupId, history, current } = retentionSelection({
-    data,
-    periods,
+  const comparison = demo && scenario === "compare";
+  const [group, setGroup] = useState<Group>(comparison ? "teacher" : "school");
+  const [teacherIds, setTeacherIds] = useState<string[]>(comparison ? ["Bia", "João"] : []);
+  const [age, setAge] = useState<AgeBand | "all">(comparison ? "12 a 17 anos" : "all");
+  const [through, setThrough] = useState(today);
+  const cutoff = through || today;
+  const data = useRetentionData({
+    filters: { group, teacherIds, age },
     period,
-    selected,
+    periods,
+    today,
+    cutoff,
+    demo,
+    scenario,
   });
+  const grouped = group !== "school";
   return (
     <>
       <div className={styles.controls}>
-        <Choices
-          label="Recorte de permanência"
-          choices={groupLabels}
-          value={group}
-          change={(value) => {
-            setGroup(value);
-            setSelected("");
-          }}
+        <Dropdown label="Agrupar por" value={group} options={groupLabels} change={setGroup} />
+        <Teachers
+          options={data.teachers}
+          selected={teacherIds}
+          change={setTeacherIds}
+          status={
+            !demo && !data.teachersQuery.data ? (
+              <QueryNotice
+                failed={data.teachersQuery.isError}
+                retry={() => void data.teachersQuery.refetch()}
+              />
+            ) : null
+          }
         />
-        {group !== "school" && groups.length > 0 && (
-          <Picker
-            label={groupLabels[group]}
-            value={groupId ?? ""}
-            options={groups}
-            change={setSelected}
-          />
-        )}
+        <Dropdown label="Faixa etária" value={age} options={ageLabels} change={setAge} />
+        {demo && <small className={styles.demoCaption}>Demonstração · {scenarios[scenario]}</small>}
       </div>
-      {!data && <QueryNotice failed={query.isError} retry={() => void query.refetch()} />}
-      {data && (
-        <ChartLayout chartIndex={EXIT_HISTORY_INDEX}>
-          <DepartureSummary current={current} />
-          <CohortComposition row={current} />
-          <RenewalPanel
-            current={current}
-            history={history}
+      <div className={styles.retention} data-grouped={grouped}>
+        <ChartLayout chartIndex={2}>
+          <DepartureCard period={period} data={data} grouped={grouped} />
+          <CompositionCard period={period} data={data} grouped={grouped} />
+          <HistoryCard period={period} data={data} grouped={grouped} select={select} />
+          <RenewalCard
+            period={period}
+            data={data}
+            grouped={grouped}
             select={select}
-            cutoff={cutoff}
             today={today}
+            through={through}
             setThrough={setThrough}
           />
-          <ExitHistory current={current} history={history} select={select} />
-          <RetentionDetail
-            current={current}
-            history={history}
-            select={select}
+          <DetailCard
+            key={String(expanded)}
             expanded={expanded}
+            cutoff={cutoff}
+            data={data}
+            grouped={grouped}
+            select={select}
           />
         </ChartLayout>
-      )}
+      </div>
     </>
   );
 }
-function HistoryChart({
-  rows,
-  selected,
-  select,
-  kind,
-}: {
-  rows: Retention[];
-  selected: string;
-  select: (id: string) => void;
-  kind: "exit" | "renewal";
-}): ReactElement {
-  const points = rows.map((row) => ({
-    ...row,
-    value: kind === "exit" ? (row.base ? row.exited : null) : rate(row.renewed, row.due),
-  }));
-  const axes = historyAxes(kind);
-  const click = (entry: { activeTooltipIndex?: string | number | null | undefined }): void => {
-    const row = points[Number(entry.activeTooltipIndex ?? -1)];
-    if (row) select(row.id);
-  };
+
+type CardProps = { period: Period; data: RetentionData; grouped: boolean };
+type SelectTurn = { select: (id: string) => void };
+
+function waiting(query: QueryState): ReactElement {
   return (
-    <div className={styles.history}>
-      <ResponsiveContainer width="100%" minWidth={0} height={145}>
-        {kind === "renewal" ? (
-          <LineChart data={points} onClick={click} accessibilityLayer>
-            {axes}
-            <Line
-              dataKey="value"
-              stroke={renewal}
-              strokeWidth={3}
-              dot
-              connectNulls={false}
-              isAnimationActive={false}
-            />
-          </LineChart>
-        ) : (
-          <BarChart data={points} onClick={click} accessibilityLayer>
-            {axes}
-            <Bar
-              name="Saídas"
-              dataKey="value"
-              maxBarSize={38}
-              radius={[BAR_RADIUS, BAR_RADIUS, 0, 0]}
-              isAnimationActive={false}
-            >
-              {points.map((row) => (
-                <Cell
-                  key={row.id}
-                  fill={exits}
-                  fillOpacity={selected === row.id ? 1 : INACTIVE_FILL}
-                />
-              ))}
-            </Bar>
-          </BarChart>
-        )}
-      </ResponsiveContainer>
-      <HistoryPoints rows={rows} select={select} selected={selected} kind={kind} />
+    <div className={styles.waiting}>
+      <QueryNotice failed={query.isError} retry={query.refetch} />
     </div>
   );
 }
-
-function CohortComposition({ row }: { row: Retention }): ReactElement {
-  const bands = [
-    { label: "Nos dois semestres", value: row.both, color: "var(--analytics-indicator)" },
-    {
-      label: "Só no semestre de destino",
-      value: row.entrants,
-      color: retained,
-    },
-    { label: "Só no semestre anterior", value: row.originOnly, color: renewal },
-  ];
-  let position = 0;
+function DepartureCard({ period, data, grouped }: CardProps): ReactElement {
   return (
-    <ChartPanel
-      title="Matrículas na virada"
-      note={`Matrículas de ${periodLabel(row)} · cada aluno conta uma vez.`}
+    <Card
+      lead
+      title="Saídas da escola"
+      help={`Alunos que terminaram ${period.previous} e tiveram saída registrada em ${period.period}. A taxa divide essas saídas pela base de ${period.previous}. Transferências internas preservam a permanência.`}
     >
-      {row.base + row.entrants > 0 && (
-        <svg
-          className={styles.composition}
-          viewBox="0 0 100 8"
-          preserveAspectRatio="none"
-          aria-hidden="true"
-        >
-          {bands.map((band) => {
-            const width = (band.value * PERCENT_SCALE) / (row.base + row.entrants);
-            const start = position;
-            position += width;
-            return <rect key={band.label} x={start} width={width} height="8" fill={band.color} />;
-          })}
-        </svg>
+      {data.current ? (
+        <Columns series={data.current} grouped={grouped}>
+          {(item) => (
+            <Departure
+              item={item}
+              hasHistory={data.hasHistory}
+              historyFailed={data.historyQuery.isError}
+            />
+          )}
+        </Columns>
+      ) : (
+        waiting(data.currentQuery)
       )}
-      <dl className={styles.cohortLegend}>
-        {bands.map((band) => (
-          <div key={band.label}>
-            <dt>
-              <svg width="9" height="9" aria-hidden="true">
-                <circle cx="4.5" cy="4.5" r="4" fill={band.color} />
-              </svg>
-              {band.label}
-            </dt>
-            <dd>{band.value}</dd>
-          </div>
-        ))}
-      </dl>
-      <p>
-        Entradas em {row.period} ficam fora da taxa de permanência.{" "}
-        {countLabel(row.entrantExits, ["saída registrada", "saídas registradas"])} entre esses
-        alunos.
-      </p>
-    </ChartPanel>
+    </Card>
   );
 }
-function retentionSelection({
-  data,
-  periods,
-  period,
-  selected,
-}: {
-  data: Retention[] | undefined;
-  periods: Period[];
-  period: Period;
-  selected: string;
-}): {
-  groups: { id: string; label: string }[];
-  groupId: string | undefined;
-  history: Retention[];
-  current: Retention;
-} {
-  const groups = [
-    ...new Map(data?.map((row) => [row.groupId, { id: row.groupId, label: row.label }])).values(),
-  ];
-  const defaultGroup = data?.find((row) => row.id === period.id && row.base > 0)?.groupId;
-  const groupId =
-    groups.find((entry) => entry.id === selected)?.id ?? defaultGroup ?? groups[0]?.id;
-  const history = periods
-    .filter((term) => term.previous)
-    .toReversed()
-    .map(
-      (term) =>
-        data?.find((row) => row.id === term.id && row.groupId === groupId) ?? {
-          ...term,
-          groupId: groupId ?? "",
-          label: "",
-          base: 0,
-          pending: 0,
-          entrants: 0,
-          entrantExits: 0,
-          both: 0,
-          originOnly: 0,
-          exited: 0,
-          terminated: 0,
-          transferred: 0,
-          due: 0,
-          renewed: 0,
-        },
-    );
-  const current = history.find((row) => row.id === period.id)!;
-  return { groups, groupId, history, current };
-}
-type HistoryProps = { current: Retention; history: Retention[]; select: (id: string) => void };
-function DepartureSummary({ current }: { current: Retention }): ReactElement {
-  if (!current.base)
-    return (
-      <section className={styles.lead}>
-        <h2>Permanência na escola</h2>
-        <div className={styles.emptyCohort}>
-          <strong>Sem base para a taxa</strong>
-          <p>Nenhum aluno neste recorte tem matrícula registrada no fim de {current.previous}.</p>
-        </div>
-        <p>As matrículas de {current.period} aparecem no gráfico da virada.</p>
-      </section>
-    );
-  const stayed = current.base - current.exited - current.pending;
+function CompositionCard({ period, data, grouped }: CardProps): ReactElement {
   return (
-    <section className={styles.lead}>
-      <div className={styles.cohort}>
-        <div className={styles.outcome}>
-          <h2>Saídas da escola</h2>
-          <strong className={styles.loss}>{current.exited}</strong>
-          <p>
-            de {countLabel(current.base, ["aluno na base", "alunos na base"])} no fim de{" "}
-            {current.previous}
-          </p>
-        </div>
-        <div
-          className={styles.ring}
-          role="img"
-          aria-label={`Permanência: ${percentage(stayed, current.base)}. ${stayed} permaneceram, ${current.exited} saíram e ${current.pending} aguardam confirmação.`}
-        >
-          <ResponsiveContainer width="100%" height="100%" minWidth={0}>
-            <PieChart>
-              <Pie
-                data={[{ count: stayed }, { count: current.exited }, { count: current.pending }]}
-                dataKey="count"
-                innerRadius="77%"
-                outerRadius="98%"
-                startAngle={90}
-                endAngle={-270}
-                stroke="none"
-                isAnimationActive={false}
-              >
-                <Cell fill={retained} />
-                <Cell fill={exits} />
-                <Cell fill="var(--muted-foreground)" />
-              </Pie>
-            </PieChart>
-          </ResponsiveContainer>
-          <div>
-            <strong>{percentage(stayed, current.base)}</strong>
-            <span>permanência</span>
-          </div>
-        </div>
-      </div>
-      <div className={styles.foot}>
-        <strong>{countLabel(stayed, ["permaneceu", "permaneceram"])}</strong>
-        {current.pending > 0 && <span>{current.pending} sem confirmação</span>}
-        <span>
-          {countLabel(current.transferred, ["transferência interna", "transferências internas"])}
-        </span>
-      </div>
-    </section>
-  );
-}
-function RenewalPanel({
-  current,
-  history,
-  select,
-  cutoff,
-  today,
-  setThrough,
-}: HistoryProps & {
-  cutoff: string;
-  today: string;
-  setThrough: (value: string) => void;
-}): ReactElement {
-  return (
-    <ChartPanel
-      title="Renovação contratual"
-      note={`Vencimentos de ${current.period} · corte em ${formatDateOnlyBR(cutoff)}`}
+    <Card
+      title="Quem permaneceu e quem chegou"
+      help={`A base reúne quem terminou ${period.previous}. A permanência conta quem continuou na escola em ${period.period}, inclusive após mudar de turma. Novos alunos e desfechos sem confirmação aparecem à parte.`}
     >
-      <div className={styles.renewed}>
-        <strong>{percentage(current.renewed, current.due)}</strong>
-        <p>
-          {current.due
-            ? `${current.renewed} de ${current.due} alunos com vencimento renovaram.`
-            : "Nenhum aluno com contrato vencendo neste recorte."}
-        </p>
-      </div>
+      {data.current ? (
+        <Columns series={data.current} grouped={grouped}>
+          {(item) => <Composition row={item.current} />}
+        </Columns>
+      ) : (
+        waiting(data.currentQuery)
+      )}
+    </Card>
+  );
+}
+const RATE_STEP = 5;
+function HistoryCard({ period, data, grouped, select }: CardProps & SelectTurn): ReactElement {
+  const { current } = data;
+  const historicalRows = (current ?? []).flatMap((item) => item.history);
+  const maxRate = Math.max(
+    RATE_STEP,
+    ...historicalRows.map(
+      (row) => RATE_STEP * Math.ceil((rate(row.exited, row.base) ?? 0) / RATE_STEP),
+    ),
+  );
+  const maxExits = Math.max(1, ...historicalRows.map((row) => row.exited));
+  return (
+    <Card
+      title="Saídas por período"
+      help="Em cada virada, as barras contam saídas registradas de alunos do semestre anterior. A linha divide as saídas pela base desse semestre. A variação compara a taxa à da virada imediatamente anterior."
+    >
+      {data.hasHistory && current ? (
+        <Columns series={current} grouped={grouped}>
+          {(item) => (
+            <History
+              rows={item.history}
+              selected={period.id}
+              select={select}
+              maximum={maxExits}
+              rateMaximum={maxRate}
+            />
+          )}
+        </Columns>
+      ) : (
+        waiting(data.historyQuery)
+      )}
+    </Card>
+  );
+}
+function RenewalCard({
+  period,
+  data,
+  grouped,
+  select,
+  today,
+  through,
+  setThrough,
+}: CardProps &
+  SelectTurn & {
+    today: string;
+    through: string;
+    setThrough: (value: string) => void;
+  }): ReactElement {
+  const cutoff = through || today;
+  const cutoffSource = cutoff === today ? data.historyQuery : data.cutoffQuery;
+  const { renewalSeries } = data;
+  return (
+    <Card
+      title="Quem renovou o contrato"
+      help={`A base conta uma vez cada aluno com contrato vencendo em ${period.period} até o corte. Uma renovação vinculada e registrada até a data escolhida conta para o semestre do vencimento original.`}
+    >
       <label className={styles.field}>
         Renovações até
         <input
           type="date"
-          value={cutoff}
           max={today}
+          value={through}
           onChange={(event) => {
             if (event.target.validity.valid) setThrough(event.target.value);
           }}
         />
       </label>
-      {history.some((row) => row.due > 0) && (
-        <HistoryChart rows={history} selected={current.id} select={select} kind="renewal" />
+      {renewalSeries ? (
+        <Columns series={renewalSeries} grouped={grouped}>
+          {(item) => (
+            <>
+              <div className={styles.renewed}>
+                <strong>{percentage(item.current.renewed, item.current.due)}</strong>
+              </div>
+              <p>
+                {item.current.due
+                  ? `${item.current.renewed} de ${item.current.due} alunos com contrato vencendo em ${period.period} renovaram até ${formatDateOnlyBR(cutoff)}.`
+                  : `0 alunos com contrato vencendo em ${period.period} até ${formatDateOnlyBR(cutoff)}.`}
+              </p>
+              {data.hasRenewalHistory ? (
+                <History
+                  rows={item.history}
+                  selected={period.id}
+                  select={select}
+                  maximum={100}
+                  renewal
+                />
+              ) : (
+                waiting(cutoffSource)
+              )}
+            </>
+          )}
+        </Columns>
+      ) : (
+        waiting(cutoffSource)
       )}
-    </ChartPanel>
+    </Card>
   );
 }
-function RetentionDetail({
-  current,
-  history,
+function DetailCard({
+  data,
+  grouped,
   select,
   expanded,
-}: HistoryProps & { expanded: boolean }): ReactElement {
+  cutoff,
+}: Omit<CardProps, "period"> & SelectTurn & { expanded: boolean; cutoff: string }): ReactElement {
+  const { current, renewalSeries } = data;
   return (
-    <details className={styles.detail} key={String(expanded)} open={expanded}>
+    <details className={styles.detail} open={expanded}>
       <summary>Conferir bases e critérios</summary>
-      <section className={styles.exitDetail}>
-        <h3>Como ocorreram as saídas</h3>
-        <div className={styles.breakdown}>
-          {[
-            ["Rescisão contratual", current.terminated],
-            ["Outras saídas registradas", current.exited - current.terminated],
-          ].map(([label, count]) => (
-            <div key={label}>
-              <span>{label}</span>
-              <strong>{count}</strong>
-            </div>
-          ))}
-        </div>
-        {current.exited > 0 && (
-          <p>Motivo não informado em {countLabel(current.exited, ["saída", "saídas"])}.</p>
-        )}
-      </section>
       <p>
-        Quem muda de turma permanece na escola. O vencimento por si só mantém o contrato em aberto.
-        Cada aluno conta uma vez por período. Uma renovação vinculada a qualquer contrato vencido
-        conta na virada de origem.
+        O professor é o titular no fim do semestre de destino ou hoje, se o semestre continua. Para
+        quem saiu, vale a última turma. Um aluno com turmas simultâneas pode aparecer em dois
+        professores. Na base da escola, cada aluno conta uma vez. A idade é a da abertura do
+        semestre de destino.
       </p>
       <p>
-        Quem terminou o semestre anterior fica na base. Sem matrícula no destino, contrato vigente
-        na data de referência ou saída registrada, o desfecho fica sem confirmação. Quem entrou no
-        semestre de destino aparece à parte. O professor é o titular no fim do período consultado ou
-        hoje, se o semestre está em andamento. Para quem saiu, vale a última turma. Turmas
-        simultâneas podem aparecer em mais de um grupo. A idade é a da abertura do período.
+        Sem matrícula no destino, contrato vigente ou saída registrada, a permanência fica sem
+        confirmação. O vencimento de contrato por si só mantém o desfecho em aberto.
+      </p>
+      <p>
+        O destaque de alta compara viradas com ao menos dez alunos e desfechos confirmados nas duas
+        bases. A taxa precisa superar as anteriores e a alta precisa exceder o peso de um aluno em
+        cada base. Esses critérios visuais estão em revisão pela coordenação.
+      </p>
+      {data.hasHistory && current ? (
+        <Columns series={current} grouped={grouped}>
+          {(item) => (
+            <Detail
+              item={item}
+              renewals={renewalSeries?.find((series) => series.groupId === item.groupId)}
+              cutoff={cutoff}
+              select={select}
+            />
+          )}
+        </Columns>
+      ) : (
+        waiting(data.historyQuery)
+      )}
+    </details>
+  );
+}
+function Detail({
+  item,
+  renewals,
+  cutoff,
+  select,
+}: {
+  item: Series;
+  renewals: Series | undefined;
+  cutoff: string;
+  select: (id: string) => void;
+}): ReactElement {
+  const byPeriod = new Map(renewals?.history.map((term) => [term.id, term]));
+  const row = item.current;
+  return (
+    <>
+      <p>
+        {row.terminated} por rescisão contratual · {row.exited - row.terminated} outras saídas
+        registradas.
+        {row.exited > 0 &&
+          ` Motivo não informado em ${row.exited} ${row.exited === 1 ? "saída" : "saídas"}.`}
       </p>
       <div className={styles.tableWrap}>
         <table>
@@ -438,95 +399,29 @@ function RetentionDetail({
               <th>Saídas</th>
               <th>Permaneceram</th>
               <th>Sem confirmação</th>
-              <th>Renovaram / venceram</th>
+              <th>Renovaram / venceram até {formatDateOnlyBR(cutoff)}</th>
             </tr>
           </thead>
           <tbody>
-            {history.map((row) => (
-              <tr key={row.id}>
+            {item.history.map((term) => (
+              <tr key={term.id}>
                 <th>
-                  <button onClick={() => select(row.id)}>{periodLabel(row)}</button>
+                  <button onClick={() => select(term.id)}>{periodLabel(term)}</button>
                 </th>
-                <td>{row.base}</td>
-                <td>{row.exited}</td>
-                <td>{row.base - row.exited - row.pending}</td>
-                <td>{row.pending}</td>
+                <td>{term.base}</td>
+                <td>{term.exited}</td>
+                <td>{term.base - term.exited - term.pending}</td>
+                <td>{term.pending}</td>
                 <td>
-                  {row.renewed} / {row.due}
+                  {byPeriod.has(term.id)
+                    ? `${byPeriod.get(term.id)?.renewed} / ${byPeriod.get(term.id)?.due}`
+                    : "Indisponível"}
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-    </details>
-  );
-}
-function HistoryPoints({
-  rows,
-  selected,
-  select,
-  kind,
-}: {
-  rows: Retention[];
-  selected: string;
-  select: (id: string) => void;
-  kind: "renewal" | "exit";
-}): ReactElement {
-  return (
-    <div
-      className={styles.points}
-      aria-label={
-        kind === "renewal" ? "Selecionar virada por renovação" : "Selecionar período por saídas"
-      }
-    >
-      {rows.map((row) => (
-        <button key={row.id} aria-pressed={row.id === selected} onClick={() => select(row.id)}>
-          <span>{row.period}</span>
-          <strong>{kind === "renewal" ? percentage(row.renewed, row.due) : exitValue(row)}</strong>
-        </button>
-      ))}
-    </div>
-  );
-}
-
-function historyAxes(kind: "renewal" | "exit"): ReactElement {
-  return (
-    <>
-      <CartesianGrid vertical={false} stroke="var(--border)" strokeDasharray="3 4" />
-      <XAxis {...axis} dataKey="period" minTickGap={12} />
-      <YAxis
-        {...axis}
-        width={36}
-        domain={kind === "renewal" ? [0, PERCENT_SCALE] : [0, "auto"]}
-        allowDecimals={false}
-        unit={kind === "renewal" ? "%" : ""}
-      />
-      <Tooltip
-        contentStyle={TOOLTIP_STYLE}
-        formatter={(value) => [
-          kind === "renewal" ? `${numberLabel(Number(value))}%` : value,
-          kind === "renewal" ? "Renovação" : "Saídas",
-        ]}
-      />
     </>
   );
-}
-function ExitHistory({ current, history, select }: HistoryProps): ReactElement {
-  return (
-    <ChartPanel
-      title="Saídas por período"
-      note="Alunos da base anterior com saída registrada no semestre de destino."
-    >
-      {history.some((row) => row.base > 0) ? (
-        <HistoryChart rows={history} selected={current.id} select={select} kind="exit" />
-      ) : (
-        <p>A série começa na primeira virada com alunos na base anterior.</p>
-      )}
-    </ChartPanel>
-  );
-}
-
-function exitValue(row: Retention): string | number {
-  return row.base ? row.exited : "Sem base";
 }

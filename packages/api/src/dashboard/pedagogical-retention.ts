@@ -3,7 +3,7 @@ import { saoPauloDateOnly } from "@lazuli/domain";
 import { z } from "@lazuli/validators";
 import { adminProcedure } from "../trpc/init.js";
 
-import { groupColumns, teachersAtCut } from "./pedagogical-groups.js";
+import { ageBand, groupColumns, teachersAtCut } from "./pedagogical-groups.js";
 
 type RetentionRow = {
   id: string;
@@ -26,9 +26,40 @@ type RetentionRow = {
   renewed: number;
 };
 
+function retentionPeriods(today: string, periodId?: string): Prisma.Sql {
+  // Apply the selected turn after lag() so it retains its actual predecessor.
+  return Prisma.sql`catalog AS (
+    SELECT id,name,start_date,end_date,least(end_date,${today}::date) AS cut_day,lag(name) OVER (ORDER BY start_date,id) AS previous,
+     lag(id) OVER (ORDER BY start_date,id) AS previous_id,lag(end_date) OVER (ORDER BY start_date,id) AS previous_end
+    FROM "Semester" WHERE deleted_at IS NULL
+  ), periods AS (
+    SELECT * FROM catalog WHERE previous_id IS NOT NULL AND start_date<=${today}::date
+      ${periodId ? Prisma.sql`AND id=${periodId}::uuid` : Prisma.empty}
+  )`;
+}
+
+function teacherScope(
+  group: "teacher" | "school" | "age",
+  ids: string[],
+): { join: Prisma.Sql; unique: Prisma.Sql; filter: Prisma.Sql } {
+  const filtered = ids.length > 0;
+  return {
+    join: group === "teacher" || filtered ? teachersAtCut(true) : Prisma.empty,
+    // A pupil with two selected teachers contributes once per school or age group.
+    unique: filtered && group !== "teacher" ? Prisma.sql`DISTINCT` : Prisma.empty,
+    filter: filtered
+      ? Prisma.sql`AND coalesce(t.id::text,'unknown') IN (${Prisma.join(ids)})`
+      : Prisma.empty,
+  };
+}
 export const pedagogicalRetention = adminProcedure
   .input(
     z.object({
+      periodId: z.string().uuid().optional(),
+      teacherIds: z.array(z.union([z.string().uuid(), z.literal("unknown")])).optional(),
+      ageBand: z
+        .enum(["Até 11 anos", "12 a 17 anos", "18 anos ou mais", "Idade não informada"])
+        .optional(),
       through: z.string().date().optional(),
       group: z.enum(["school", "teacher", "age"]).default("school"),
     }),
@@ -36,17 +67,14 @@ export const pedagogicalRetention = adminProcedure
   .query(async ({ ctx, input }) => {
     const today = saoPauloDateOnly(ctx.now ?? new Date());
     const cutoff = input.through && input.through < today ? input.through : today;
+    const teachers = teacherScope(input.group, input.teacherIds ?? []);
     const rows = await ctx.db.$queryRaw<RetentionRow[]>`
-  WITH periods AS (
-    SELECT id,name,start_date,end_date,least(end_date,${today}::date) AS cut_day,lag(name) OVER (ORDER BY start_date,id) AS previous,
-     lag(id) OVER (ORDER BY start_date,id) AS previous_id,lag(end_date) OVER (ORDER BY start_date,id) AS previous_end
-    FROM "Semester" WHERE deleted_at IS NULL
-  ), members AS (
+  WITH ${retentionPeriods(today, input.periodId)}, members AS (
     SELECT p.id,e.student_id,bool_or(c.semester_id=p.previous_id) AS origin,bool_or(c.semester_id=p.id) AS destination
     FROM periods p JOIN "Class" c ON c.semester_id IN (p.id,p.previous_id) AND c.deleted_at IS NULL
     JOIN "Enrollment" e ON e.class_id=c.id AND e.deleted_at IS NULL
     JOIN "Student" st ON st.id=e.student_id AND st.deleted_at IS NULL
-    WHERE p.start_date<=${today}::date AND ((c.semester_id=p.id AND e.entry_date<=p.cut_day AND (e.exit_date IS NULL OR e.exit_date>=p.start_date))
+    WHERE ((c.semester_id=p.id AND e.entry_date<=p.cut_day AND (e.exit_date IS NULL OR e.exit_date>=p.start_date))
       OR (c.semester_id=p.previous_id AND e.entry_date<=p.previous_end AND (e.exit_date IS NULL OR e.exit_date>p.previous_end OR (e.exit_date=p.previous_end AND e.exit_reason IN ('COMPLETED','TRANSFERRED')))))
       AND e.exit_reason IS DISTINCT FROM 'CORRECTION'
     GROUP BY p.id,e.student_id
@@ -61,7 +89,7 @@ export const pedagogicalRetention = adminProcedure
   ), population AS (
     SELECT id,student_id FROM members UNION SELECT id,student_id FROM expiries
   ), facts AS (
-    SELECT p.id,x.student_id, m.origin,m.destination,
+    SELECT ${teachers.unique} p.id,x.student_id, m.origin,m.destination,
       CASE WHEN m.origin AND NOT m.destination THEN EXISTS (
         SELECT FROM "Contract" live WHERE live.student_id=x.student_id AND live.deleted_at IS NULL
           AND live.starts_on<=p.cut_day AND live.ends_on>=p.cut_day
@@ -78,7 +106,7 @@ export const pedagogicalRetention = adminProcedure
       ) AS exited,events.terminated
     FROM population x JOIN periods p ON p.id=x.id JOIN "Student" st ON st.id=x.student_id
     LEFT JOIN members m ON m.id=x.id AND m.student_id=x.student_id
-    ${input.group === "teacher" ? teachersAtCut(true) : Prisma.empty}
+    ${teachers.join}
     LEFT JOIN expiries k ON k.id=x.id AND k.student_id=x.student_id
     LEFT JOIN LATERAL (
       SELECT bool_or(e.exit_reason='TRANSFERRED') AS transferred,bool_or(e.exit_reason='DROPPED') AS dropped,
@@ -89,6 +117,9 @@ export const pedagogicalRetention = adminProcedure
       WHERE e.student_id=x.student_id AND e.deleted_at IS NULL
         AND e.exit_date BETWEEN p.start_date AND p.cut_day
     ) events ON true
+    WHERE true
+      ${input.ageBand ? Prisma.sql`AND ${ageBand}=${input.ageBand}` : Prisma.empty}
+      ${teachers.filter}
   )
   SELECT p.id,p.name AS period,p.previous,p.start_date::text AS start,p.end_date::text AS end,
     coalesce(f.grp,'school') AS "groupId",coalesce(f.label,'Toda a escola') AS label,
@@ -101,7 +132,7 @@ export const pedagogicalRetention = adminProcedure
     count(*) FILTER(WHERE origin AND exited AND terminated)::int AS terminated,
     count(renewed)::int AS due,count(*) FILTER(WHERE renewed)::int AS renewed
   FROM periods p LEFT JOIN facts f ON f.id=p.id
-  WHERE p.previous IS NOT NULL AND p.start_date<=${today}::date AND (${input.group}='school' OR f.grp IS NOT NULL)
+  WHERE (${input.group}='school' OR f.grp IS NOT NULL)
   GROUP BY p.id,p.name,p.previous,p.start_date,p.end_date,f.grp,f.label ORDER BY p.start_date,p.id,label`;
     return { rows, cutoff, today };
   });
@@ -116,3 +147,14 @@ export const pedagogicalPeriods = adminProcedure.query(async ({ ctx }) => {
     WHERE start<=${today} ORDER BY start DESC,id`;
   return { today, periods };
 });
+
+// Include former teachers whose classes or assignments can still contribute to a historical cut.
+export const pedagogicalRetentionTeachers = adminProcedure.query(
+  ({ ctx }) =>
+    ctx.db.$queryRaw<{ id: string; label: string }[]>`
+    SELECT u.id, u.name AS label FROM "User" u
+    WHERE u.id IN (
+      SELECT teacher_id FROM "Class" WHERE deleted_at IS NULL
+      UNION SELECT teacher_id FROM "ClassTeacherAssignment" WHERE deleted_at IS NULL AND superseded_at IS NULL
+    ) ORDER BY u.name,u.id`,
+);

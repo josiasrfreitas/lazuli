@@ -29,11 +29,21 @@
   flex-wrap: wrap;
   gap: 0.65rem 1.2rem;
 }
+.heading {
+  justify-content: flex-start;
+  gap: 0.55rem clamp(0.85rem, 2vw, 1.8rem);
+  border-bottom: 1px solid var(--border);
+  padding-block-end: 0.85rem;
+}
 .heading h1 {
+  margin-inline-end: auto;
   font-size: var(--lz-text-h2);
   font-weight: 650;
   letter-spacing: -0.025em;
   color: var(--heading);
+}
+.heading .field {
+  gap: 0.15rem;
 }
 .demo {
   position: fixed;
@@ -49,18 +59,18 @@
 }
 .period {
   justify-content: flex-start;
-  align-items: flex-end;
-  border-top: 1px solid var(--border);
-  padding-top: 1rem;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+}
+.period > span {
+  white-space: nowrap;
 }
 .period > span,
 .foot span,
 .page small {
   font-size: 0.8rem;
   color: var(--muted-foreground);
-}
-.period > span {
-  padding-bottom: 0.4rem;
 }
 .controls {
   justify-content: flex-start;
@@ -78,7 +88,7 @@
   font-size: 0.8rem;
   color: var(--muted-foreground);
 }
-.field:has(input:not([type="date"])) {
+.field:has(input[role="combobox"]) {
   width: min(19rem, 100%);
 }
 .field :is(input[type="date"], select) {
@@ -126,23 +136,12 @@
   color: var(--heading);
 }
 .lead {
-  justify-content: space-between;
+  justify-content: flex-start;
   background: linear-gradient(
     125deg,
     var(--card) 45%,
     color-mix(in srgb, var(--success) 9%, var(--card))
   );
-}
-.cohort {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  flex: 1;
-}
-.outcome {
-  flex: 1 1 9rem;
 }
 .loss {
   display: block;
@@ -151,28 +150,6 @@
   font-weight: 600;
   letter-spacing: -0.035em;
   color: var(--analytics-exits);
-}
-.ring {
-  position: relative;
-  width: clamp(7.4rem, 12vw, 10.5rem);
-  aspect-ratio: 1;
-}
-.ring > div:last-child {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  align-content: center;
-  justify-items: center;
-  pointer-events: none;
-}
-.ring strong {
-  font-size: clamp(1.4rem, 2.6vw, 2.2rem);
-  line-height: 1.2;
-  color: var(--analytics-retained);
-}
-.ring span {
-  font-size: 0.75rem;
-  color: var(--muted-foreground);
 }
 .foot {
   border-top: 1px solid var(--border);
@@ -332,21 +309,16 @@
   .page {
     gap: 0.75rem;
   }
-  .heading {
-    gap: 0.15rem;
-  }
   .period {
     gap: 0.4rem;
   }
-  .field:has(input:not([type="date"])) {
+  .field:has(input[role="combobox"]) {
     width: 100%;
   }
   .controls {
     gap: 0.6rem;
   }
-  .cohort {
-    gap: 0.4rem;
-  }
+
   .heading h1 {
     font-size: 1.2rem;
   }
@@ -356,33 +328,184 @@
   height: 1.2rem;
   border-radius: 0.3rem;
 }
-.cohortLegend {
-  display: grid;
-  gap: 0.55rem;
-  font-size: 0.875rem;
-}
-.cohortLegend div,
-.cohortLegend dt {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-}
-.cohortLegend div {
-  justify-content: space-between;
-}
-.cohortLegend dd,
-.exitDetail h3 {
-  font-weight: 600;
-}
 .panel > .field {
   align-self: start;
 }
-.emptyCohort {
-  display: grid;
-  gap: 0.4rem;
+
+.heading .period .field {
+  width: min(15rem, 100%);
 }
-.emptyCohort strong {
-  font-size: var(--lz-text-h2);
-  font-weight: 550;
+.controls > .field {
+  max-width: 100%;
+}
+.controls > .field > button {
+  max-width: 100%;
+  overflow: hidden;
+}
+.demoCaption {
+  margin-inline-start: auto;
+  align-self: center;
+}
+.retention {
+  min-width: 0;
+}
+.retention[data-grouped="true"] .dashboard > * {
+  grid-column: 1/-1;
+}
+.cardHeading,
+.departureValue,
+.caution,
+.comparison strong {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.cardHeading {
+  justify-content: space-between;
+  align-items: flex-start;
+}
+.columns {
+  display: grid;
+  gap: 1.25rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+}
+.column {
+  min-width: 0;
+  display: grid;
+  align-content: start;
+  gap: 0.55rem;
+}
+.column h3 {
+  font-weight: 650;
   color: var(--heading);
+  overflow-wrap: anywhere;
+}
+.column figure + figure {
+  margin-top: 0.6rem;
+}
+.column figcaption {
+  font-size: 0.8rem;
+  color: var(--muted-foreground);
+}
+.departureValue {
+  align-items: baseline;
+  flex-wrap: wrap;
+}
+.departureValue b {
+  color: var(--analytics-exits);
+  font-size: 1.25rem;
+}
+.departureValue span {
+  margin-inline-end: 0.4rem;
+}
+.comparison,
+.newcomers {
+  border-top: 1px solid var(--border);
+  padding-block-start: 0.65rem;
+}
+.comparison strong,
+.newcomers {
+  font-size: 0.875rem;
+}
+.comparison[data-high="true"] {
+  border: 0;
+  border-inline-start: 3px solid var(--warning);
+  background: var(--warning-muted);
+  border-radius: 0.3rem;
+  padding: 0.7rem;
+  color: var(--warning-foreground, var(--foreground));
+}
+.caution svg,
+.comparison svg {
+  width: 1.1rem;
+  height: 1.1rem;
+  flex-shrink: 0;
+}
+.stayed strong {
+  display: block;
+  color: var(--analytics-retained);
+  font-size: 2rem;
+  line-height: 1.15;
+}
+.teacherList {
+  display: grid;
+  max-height: 16rem;
+  overflow-y: auto;
+  margin-block: 0.5rem;
+}
+.teacherList label {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.45rem;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.teacherList label:hover {
+  background: var(--muted);
+}
+.waiting {
+  min-height: 12rem;
+  display: grid;
+  place-content: center;
+  border-radius: 0.5rem;
+  background: var(--muted);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .retention .column,
+  .retention .dashboard > section {
+    animation: retention-appear 180ms ease-out;
+  }
+  .composition rect {
+    transition:
+      width 180ms ease-out,
+      x 180ms ease-out;
+  }
+  .points button,
+  .teacherList label {
+    transition: background-color 150ms ease-out;
+  }
+  @keyframes retention-appear {
+    from {
+      opacity: 0.55;
+      transform: translateY(2px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+}
+@media (max-width: 42rem) {
+  .heading h1 {
+    flex-basis: 100%;
+  }
+  .heading .period {
+    flex: 1 1 12rem;
+  }
+  .period > span {
+    font-size: 0.75rem;
+  }
+  .demoCaption {
+    margin-inline-start: 0;
+  }
+}
+
+.heading .period {
+  flex-wrap: nowrap;
+}
+@media (max-width: 65rem) {
+  .heading .period {
+    flex-wrap: wrap;
+  }
+}
+
+@media (min-width: 22rem) and (max-width: 42rem) {
+  .lead .columns:has(> :nth-child(2)) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.8rem;
+  }
+  .lead .columns:has(> :nth-child(2)) .departureValue b {
+    flex-basis: 100%;
+  }
 }

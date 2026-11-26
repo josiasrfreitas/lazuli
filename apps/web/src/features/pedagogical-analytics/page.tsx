@@ -6,7 +6,8 @@ import { CalendarDays, SlidersHorizontal } from "lucide-react";
 import { Button, EmptyState, Popover, PopoverContent, PopoverTrigger } from "@lazuli/ui";
 import { trpc } from "~/lib/trpc";
 import { formatDateOnlyBR } from "~/lib/format";
-import { AnalyticsSections } from "../finance-analytics/analytics-sections";
+import { Dropdown } from "./dropdown";
+import { scenarios, type Scenario } from "./retention-demo";
 import { QueryNotice } from "../finance-analytics/query-notice";
 import { demoPeriods, demoToday } from "./demo";
 import { LayoutContext, Picker } from "./controls";
@@ -24,13 +25,31 @@ export function PedagogicalAnalytics(): ReactElement {
   const search = useSearchParams();
   const demo = search.get("demo") === "1";
   const incoming = search.get("secao") ?? "";
-  const section = Object.hasOwn(sections, incoming) ? incoming : "permanencia";
+  const section = Object.hasOwn(sections, incoming)
+    ? (incoming as keyof typeof sections)
+    : "permanencia";
   const [layout, setLayout] = useState<"overview" | "history" | "detail">("overview");
-  const [menuOpen, setMenuOpen] = useState(false);
+  const [scenario, setScenario] = useState<Scenario>("reference");
+  const { period, periods, result, query, setRequested } = usePeriods(section, demo);
+  const activeLayout = demo ? layout : "overview";
   return (
-    <div className={styles.page} data-layout={demo ? layout : "overview"}>
+    <div className={styles.page} data-layout={activeLayout}>
       <header className={styles.heading}>
         <h1>Analytics pedagógicos</h1>
+        <Dropdown
+          label="Assunto"
+          options={sections}
+          value={section}
+          change={(value) => navigate("secao", value)}
+        />
+        {period && (
+          <PeriodControl
+            section={section}
+            period={period}
+            periods={periods}
+            select={setRequested}
+          />
+        )}
         {!demo && (
           <Button variant="ghost" size="sm" onClick={() => navigate("demo", "1")}>
             Ver demonstração
@@ -38,58 +57,154 @@ export function PedagogicalAnalytics(): ReactElement {
         )}
       </header>
       {demo && (
-        <div className={styles.demo}>
-          <Popover open={menuOpen} onOpenChange={setMenuOpen}>
-            <PopoverTrigger render={<Button variant="secondary" size="sm" />}>
-              <SlidersHorizontal aria-hidden="true" />
-              Demo
-            </PopoverTrigger>
-            <PopoverContent size="menu" side="top" align="end" aria-label="Dados de demonstração">
-              <div className={styles.demoOptions}>
-                <strong>Visualização da demo</strong>
-                {(
-                  [
-                    ["overview", "Visão geral"],
-                    ["history", "Gráfico primeiro"],
-                    ["detail", "Detalhe aberto"],
-                  ] as const
-                ).map(([value, label]) => (
-                  <Button
-                    key={value}
-                    size="sm"
-                    variant={layout === value ? "secondary" : "ghost"}
-                    aria-pressed={layout === value}
-                    onClick={() => {
-                      setLayout(value);
-                      setMenuOpen(false);
-                    }}
-                  >
-                    {label}
-                  </Button>
-                ))}
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    navigate("demo", "");
-                  }}
-                >
-                  Voltar aos dados da escola
-                </Button>
-              </div>
-            </PopoverContent>
-          </Popover>
-        </div>
+        <DemoMenu
+          section={section}
+          scenario={scenario}
+          layout={layout}
+          setLayout={setLayout}
+          setScenario={(value) => {
+            setScenario(value);
+            setRequested("");
+          }}
+        />
       )}
-      <AnalyticsSections
-        active={section}
-        sections={sections}
-        setActive={(value) => navigate("secao", value)}
-      />
-      <LayoutContext.Provider value={demo ? layout : "overview"}>
-        <Report demo={demo} section={section} expanded={demo && layout === "detail"} />
+      <LayoutContext.Provider value={activeLayout}>
+        {result ? (
+          <Subject
+            key={String(demo)}
+            demo={demo}
+            section={section}
+            expanded={activeLayout === "detail"}
+            scenario={scenario}
+            period={period}
+            periods={periods}
+            today={result.today}
+            select={setRequested}
+          />
+        ) : (
+          <QueryNotice failed={query.isError} retry={() => void query.refetch()} />
+        )}
       </LayoutContext.Provider>
+    </div>
+  );
+}
+type Layout = "overview" | "detail" | "history";
+type Section = keyof typeof sections;
+function usePeriods(
+  section: Section,
+  demo: boolean,
+): {
+  periods: Period[];
+  period: Period | undefined;
+  result: { periods: Period[]; today: string } | undefined;
+  query: Pick<ReturnType<typeof trpc.dashboard.pedagogicalPeriods.useQuery>, "isError" | "refetch">;
+  setRequested: (value: string) => void;
+} {
+  const [requested, setRequested] = useState("");
+  const query = trpc.dashboard.pedagogicalPeriods.useQuery(undefined, { enabled: !demo });
+  const result = demo ? { periods: demoPeriods, today: demoToday } : query.data;
+
+  const catalog = result?.periods ?? [];
+  const periods = section === "permanencia" ? catalog.filter((term) => term.previous) : catalog;
+  const period = periods.find((term) => term.id === requested) ?? periods[0];
+  return { period, periods, result, query, setRequested };
+}
+function PeriodControl({
+  section,
+  period,
+  periods,
+  select,
+}: {
+  section: Section;
+  period: Period;
+  periods: Period[];
+  select: (id: string) => void;
+}): ReactElement {
+  return (
+    <div className={styles.period}>
+      <Picker
+        label={section === "permanencia" ? "Virada acadêmica" : "Período acadêmico"}
+        value={period.id}
+        options={periods.map((term) => ({
+          id: term.id,
+          label: section === "permanencia" ? periodLabel(term) : term.period,
+        }))}
+        change={select}
+      />
+      <span>
+        {formatDateOnlyBR(period.start)} a {formatDateOnlyBR(period.end)}
+      </span>
+    </div>
+  );
+}
+function DemoMenu({
+  section,
+  layout,
+  scenario,
+  setScenario,
+  setLayout,
+}: {
+  section: Section;
+  layout: Layout;
+  scenario: Scenario;
+  setScenario: (s: Scenario) => void;
+  setLayout: (l: Layout) => void;
+}): ReactElement {
+  const [menuOpen, setMenuOpen] = useState(false);
+  return (
+    <div className={styles.demo}>
+      <Popover open={menuOpen} onOpenChange={setMenuOpen}>
+        <PopoverTrigger render={<Button variant="secondary" size="sm" />}>
+          <SlidersHorizontal aria-hidden="true" />
+          Demo
+        </PopoverTrigger>
+        <PopoverContent size="menu" side="top" align="end" aria-label="Dados de demonstração">
+          <div className={styles.demoOptions}>
+            {section === "permanencia" && (
+              <Dropdown
+                label="Cenário de demonstração"
+                options={scenarios}
+                value={scenario}
+                change={(value) => {
+                  setScenario(value);
+                  setMenuOpen(false);
+                }}
+              />
+            )}
+            <strong>Visualização da demo</strong>
+            {(
+              [
+                ["overview", "Visão geral"],
+                ["history", "Gráfico primeiro"],
+                ["detail", "Detalhe aberto"],
+              ] as const
+            ).map(([value, label]) => (
+              <Button
+                key={value}
+                size="sm"
+                variant={layout === value ? "secondary" : "ghost"}
+                aria-pressed={layout === value}
+                onClick={() => {
+                  setLayout(value);
+                  setMenuOpen(false);
+                }}
+              >
+                {label}
+              </Button>
+            ))}
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                setMenuOpen(false);
+                navigate("demo", "");
+              }}
+            >
+              Voltar aos dados da escola
+            </Button>
+          </div>
+        </PopoverContent>
+      </Popover>
     </div>
   );
 }
@@ -100,53 +215,17 @@ function navigate(key: string, value: string): void {
   globalThis.history.pushState(null, "", url);
 }
 type ReportProps = { demo: boolean; expanded: boolean; section: string };
-function Report({ demo, section, expanded }: ReportProps): ReactElement {
-  const [requested, setRequested] = useState("");
-  const query = trpc.dashboard.pedagogicalPeriods.useQuery(undefined, { enabled: !demo });
-  const result = demo ? { periods: demoPeriods, today: demoToday } : query.data;
-  if (!result) return <QueryNotice failed={query.isError} retry={() => void query.refetch()} />;
-  const { periods: catalog, today } = result;
-  const periods = section === "permanencia" ? catalog.filter((term) => term.previous) : catalog;
-  const period = periods.find((term) => term.id === requested) ?? periods[0];
-  return (
-    <>
-      {period && (
-        <div className={styles.period}>
-          <Picker
-            label={section === "permanencia" ? "Virada acadêmica" : "Período acadêmico"}
-            value={period.id}
-            options={periods.map((term) => ({
-              id: term.id,
-              label: section === "permanencia" ? periodLabel(term) : term.period,
-            }))}
-            change={setRequested}
-          />
-          <span>
-            {formatDateOnlyBR(period.start)} a {formatDateOnlyBR(period.end)}
-          </span>
-        </div>
-      )}
-      <Subject
-        demo={demo}
-        expanded={expanded}
-        section={section}
-        period={period}
-        periods={periods}
-        today={today}
-        select={setRequested}
-      />
-    </>
-  );
-}
 function Subject({
   demo,
   expanded,
   section,
+  scenario,
   period,
   periods,
   today,
   select,
 }: ReportProps & {
+  scenario: Scenario;
   period: Period | undefined;
   periods: Period[];
   today: string;
@@ -166,6 +245,8 @@ function Subject({
   if (section === "permanencia")
     return (
       <RetentionSection
+        key={demo ? scenario : "school"}
+        scenario={scenario}
         period={period}
         periods={periods}
         select={select}

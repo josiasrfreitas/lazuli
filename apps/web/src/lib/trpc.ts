@@ -1,6 +1,6 @@
 "use client";
 
-import { httpBatchLink, type TRPCClientErrorLike } from "@trpc/client";
+import { httpBatchLink, httpLink, splitLink, type TRPCClientErrorLike } from "@trpc/client";
 import { createTRPCReact } from "@trpc/react-query";
 import type { UseTRPCQueryResult } from "@trpc/react-query/shared";
 import superjson from "superjson";
@@ -34,7 +34,15 @@ export type ClientError = TRPCClientErrorLike<AppRouter>;
 export type TRPCClient = ReturnType<typeof trpc.createClient>;
 
 export function createTRPCClient(): TRPCClient {
+  const options = { url: TRPC_ENDPOINT, transformer: superjson };
   return trpc.createClient({
-    links: [httpBatchLink({ url: TRPC_ENDPOINT, transformer: superjson })],
+    links: [
+      splitLink({
+        // The selected turn should render while the more expensive historical series is in flight.
+        condition: (op) => op.path === "dashboard.pedagogicalRetention",
+        true: httpLink(options),
+        false: httpBatchLink(options),
+      }),
+    ],
   });
 }

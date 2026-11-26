@@ -1,14 +1,15 @@
 import { Prisma } from "@lazuli/db/prisma";
 
+export const ageBand = Prisma.sql`CASE WHEN st.birth_date IS NULL THEN 'Idade não informada'
+    WHEN age(p.start_date,st.birth_date)<interval '12 years' THEN 'Até 11 anos'
+    WHEN age(p.start_date,st.birth_date)<interval '18 years' THEN '12 a 17 anos'
+    ELSE '18 anos ou mais' END`;
+
 export function groupColumns(group: "school" | "age" | "teacher"): Prisma.Sql {
   if (group === "school") return Prisma.sql`'school'::text AS grp,'Toda a escola'::text AS label`;
   if (group === "teacher")
     return Prisma.sql`coalesce(t.id::text,'unknown') AS grp,coalesce(t.name,'Professor não informado') AS label`;
-  const band = Prisma.sql`CASE WHEN st.birth_date IS NULL THEN 'Idade não informada'
-    WHEN age(p.start_date,st.birth_date)<interval '12 years' THEN 'Até 11 anos'
-    WHEN age(p.start_date,st.birth_date)<interval '18 years' THEN '12 a 17 anos'
-    ELSE '18 anos ou mais' END`;
-  return Prisma.sql`${band} AS grp,${band} AS label`;
+  return Prisma.sql`${ageBand} AS grp,${ageBand} AS label`;
 }
 
 // Use concurrent classes at the reference date, or the last classes attended before leaving.
