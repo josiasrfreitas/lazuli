@@ -4,6 +4,8 @@ import { activityTransaction } from "../activity/record.js";
 import { createServiceLogger, logDevelopmentProcess } from "@lazuli/logging";
 import {
   expenseInputSchema,
+  expenseReasonSearchSchema,
+  createExpenseReasonSchema,
   contractClosingsInputSchema,
   z,
   contractTerminationPreviewSchema,
@@ -45,6 +47,12 @@ const INSTALLMENTS_TRANSACTION_TIMEOUT_MS = 15_000;
 const processLogger = createServiceLogger("web");
 
 export const financeRouter = router({
+  expenseReasons: adminProcedure
+    .input(expenseReasonSearchSchema)
+    .query(({ ctx, input }) => finance(ctx.db, ctx.staffUser.id).expenseReasons(input.query)),
+  createExpenseReason: adminProcedure
+    .input(createExpenseReasonSchema)
+    .mutation(({ ctx, input }) => finance(ctx.db, ctx.staffUser.id).createExpenseReason(input)),
   suppliers: adminProcedure.query(({ ctx }) => finance(ctx.db, ctx.staffUser.id).suppliers()),
   expenses: adminProcedure.query(({ ctx }) => finance(ctx.db, ctx.staffUser.id).expenses()),
   payables: adminProcedure

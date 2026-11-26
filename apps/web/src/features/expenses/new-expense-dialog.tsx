@@ -20,6 +20,8 @@ import { expenseInputSchema, type ExpenseInput } from "@lazuli/validators";
 import { trpc } from "~/lib/trpc";
 import { maskDateBR, parseDateBR } from "~/lib/masks";
 
+import { ExpenseReasonField, type CreateReason } from "./expense-reason-field";
+
 const MONTH_DIGITS = 6;
 const ISO_MONTH_LENGTH = "YYYY-MM".length;
 
@@ -36,11 +38,15 @@ export function NewExpenseDialog(): ReactElement {
       void utils.finance.payables.invalidate();
     },
   });
+  const createReason = trpc.finance.createExpenseReason.useMutation({
+    onSuccess: () => void utils.finance.expenseReasons.invalidate(),
+  });
+  const pending = mutation.isPending || createReason.isPending;
   return (
     <Dialog
       open={open}
       onOpenChange={(next) => {
-        if (!mutation.isPending) {
+        if (!pending) {
           mutation.reset();
           setOpen(next);
         }
@@ -58,7 +64,8 @@ export function NewExpenseDialog(): ReactElement {
               firstField={input}
               suppliers={suppliers.data ?? []}
               onSave={mutation.mutate}
-              pending={mutation.isPending}
+              createReason={createReason.mutateAsync}
+              pending={pending}
               failed={mutation.isError}
               close={() => setOpen(false)}
             />
@@ -72,6 +79,7 @@ type FormProps = {
   firstField: RefObject<HTMLInputElement | null>;
   suppliers: { name: string }[];
   onSave: (input: ExpenseInput) => void;
+  createReason: CreateReason;
   pending: boolean;
   failed: boolean;
   close: () => void;
@@ -79,6 +87,7 @@ type FormProps = {
 export function ExpenseForm({
   firstField,
   suppliers,
+  createReason,
   onSave,
   pending,
   failed,
@@ -98,7 +107,8 @@ export function ExpenseForm({
         const competence = data.get("competence");
         const result = expenseInputSchema.safeParse({
           supplierName: data.get("supplier"),
-          reasonText: data.get("reason"),
+          reasonText: data.get("reason") ?? undefined,
+          reasonId: data.get("reasonId") ?? undefined,
           amountCents: amount,
           dueDate: typeof due === "string" && parseDateBR(due),
           competence:
@@ -109,6 +119,7 @@ export function ExpenseForm({
           const field = result.error.issues[0]?.path[0];
           const messages: Record<string, string> = {
             supplierName: "Informe o nome do fornecedor.",
+            reasonId: "Selecione um motivo ou escolha Outro.",
             reasonText: "Descreva o motivo da despesa.",
             amountCents: "Informe um valor válido maior que zero.",
             competence: "Informe a competência no formato MM/AAAA.",
@@ -123,7 +134,8 @@ export function ExpenseForm({
     >
       <DialogBody>
         <div className="grid gap-3">
-          <SupplierAndReason firstField={firstField} suppliers={suppliers} />
+          <SupplierField firstField={firstField} suppliers={suppliers} />
+          <ExpenseReasonField createReason={createReason} pending={pending} />
           <ExpenseTerms amount={amount} setAmount={setAmount} />
           {(error || failed) && (
             <p role="alert">{error || "Não foi possível salvar a despesa. Tente novamente."}</p>
@@ -141,41 +153,28 @@ export function ExpenseForm({
     </form>
   );
 }
-function SupplierAndReason({
+function SupplierField({
   firstField,
   suppliers,
 }: Pick<FormProps, "firstField" | "suppliers">): ReactElement {
   return (
-    <>
-      {" "}
-      <Field>
-        <Label htmlFor="expense-supplier">Fornecedor</Label>
-        <Input
-          ref={firstField}
-          id="expense-supplier"
-          name="supplier"
-          autoComplete="off"
-          placeholder="Selecione ou digite o nome"
-          list="expense-suppliers"
-          maxLength={200}
-        />
-        <datalist id="expense-suppliers">
-          {suppliers.map((supplier) => (
-            <option key={supplier.name} value={supplier.name} />
-          ))}
-        </datalist>
-      </Field>
-      <Field>
-        <Label htmlFor="expense-reason">Motivo · Outro</Label>
-        <Input
-          id="expense-reason"
-          name="reason"
-          autoComplete="off"
-          maxLength={500}
-          placeholder="Descreva o motivo"
-        />
-      </Field>
-    </>
+    <Field>
+      <Label htmlFor="expense-supplier">Fornecedor</Label>
+      <Input
+        ref={firstField}
+        id="expense-supplier"
+        name="supplier"
+        autoComplete="off"
+        placeholder="Selecione ou digite o nome"
+        list="expense-suppliers"
+        maxLength={200}
+      />
+      <datalist id="expense-suppliers">
+        {suppliers.map((supplier) => (
+          <option key={supplier.name} value={supplier.name} />
+        ))}
+      </datalist>
+    </Field>
   );
 }
 function ExpenseTerms({

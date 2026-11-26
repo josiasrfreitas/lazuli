@@ -63,12 +63,114 @@ void it("records a one-off bill and its due date for the session author, reusing
     });
     assert.equal(record.competence.toISOString().slice(0, 10), "2026-10-01");
     assert.equal(record.createdById, id);
+    assert.equal(record.reasonId, null);
+    assert.equal(record.reasonText, input.reasonText);
+    assert.equal(expenses[0]!.reason, input.reasonText);
+    const localOnly = "Uso exclusivo " + id;
+    await caller.createExpense({ ...input, reasonText: localOnly });
+    assert.ok(
+      !(await caller.expenseReasons({ query: localOnly })).some((row) => row.name === localOnly),
+    );
+    const reason = await caller.createExpenseReason({
+      name: "Catálogo " + id,
+      confirmSimilar: true,
+    });
+    assert.equal(reason.kind, "created");
+    const catalogExpense = await caller.createExpense({
+      ...input,
+      reasonId: reason.reason.id,
+      reasonText: undefined,
+    });
+    const linked = await db.expense.findUniqueOrThrow({ where: { id: catalogExpense.id } });
+    assert.equal(linked.reasonId, reason.reason.id);
+    assert.equal((await caller.payables({ expenseId: linked.id }))[0]?.reason, reason.reason.name);
+    assert.equal(
+      (await caller.expenses()).find((row) => row.id === linked.id)?.reason,
+      reason.reason.name,
+    );
+    for (const invalid of [
+      { ...input, reasonId: reason.reason.id },
+      { ...input, reasonText: undefined },
+      { ...input, reasonText: undefined, reasonId: randomUUID() },
+    ]) {
+      const response = await callHttpMutation({
+        path: "finance.createExpense",
+        body: invalid,
+        staffUser,
+      });
+      assert.equal(response.status, 400);
+    }
     assert.equal(record.installments.length, 1);
     assert.equal(await db.supplier.count({ where: { name: input.supplierName } }), 1);
   } finally {
     await db.payableInstallment.deleteMany({ where: { expense: { createdById: id } } });
     await db.expense.deleteMany({ where: { createdById: id } });
+    await db.expenseReason.deleteMany({ where: { name: "Catálogo " + id } });
     await db.supplier.deleteMany({ where: { name: input.supplierName } });
     await db.user.delete({ where: { id } });
+  }
+});
+
+void it("blocks equivalent names even when two staff requests create them concurrently", async () => {
+  const suffix = randomUUID();
+  const names = [`Manutenção  ${suffix}`, ` manutencao ${suffix} `];
+  try {
+    const create = (name: string, staffUser: typeof ADMIN | null) =>
+      callHttpMutation({
+        path: "finance.createExpenseReason",
+        body: { name, confirmSimilar: true },
+        staffUser,
+      });
+    assert.equal((await create(names[0]!, null)).status, 401);
+    const responses = await Promise.all(names.map((name) => create(name, ADMIN)));
+    const results = await Promise.all(
+      responses.map(async (response) => {
+        assert.equal(response.status, 200);
+        const payload = (await response.json()) as {
+          result: { data: { json: { kind: string; reason: { id: string } } } };
+        };
+        return payload.result.data.json;
+      }),
+    );
+    assert.deepEqual(results.map((result) => result.kind).sort(), ["created", "duplicate"]);
+    assert.equal(results[0]!.reason.id, results[1]!.reason.id);
+    const finance = createCaller(contextFor(ADMIN)).finance;
+    const equivalent = await finance.createExpenseReason({ name: names[1]! });
+    assert.equal(equivalent.kind, "duplicate");
+    assert.equal(equivalent.reason.id, results[0]!.reason.id);
+    const forced = await finance.createExpenseReason({
+      name: names[0]!.toUpperCase(),
+      confirmSimilar: true,
+    });
+    assert.equal(forced.kind, "duplicate");
+    assert.equal(await db.expenseReason.count({ where: { name: { contains: suffix } } }), 1);
+  } finally {
+    await db.expenseReason.deleteMany({ where: { name: { contains: suffix } } });
+  }
+});
+
+void it("suggests a misspelling and requires confirmation before registering a similar reason", async () => {
+  const marker = randomUUID().slice(0, 6);
+  const name = `Manutenção ${marker}`;
+  const typo = `Manutencaoo ${marker}`;
+  const qualified = `${name} predial`;
+  const finance = createCaller(contextFor(ADMIN)).finance;
+  try {
+    const original = await finance.createExpenseReason({ name, confirmSimilar: true });
+    assert.equal(original.kind, "created");
+    assert.ok(
+      (await finance.expenseReasons({ query: typo })).some((row) => row.id === original.reason.id),
+    );
+    for (const candidate of [typo, qualified]) {
+      const review = await finance.createExpenseReason({ name: candidate });
+      assert.equal(review.kind, "similar");
+      assert.ok(review.reasons.some((row) => row.id === original.reason.id));
+      assert.equal(await db.expenseReason.count({ where: { name: candidate } }), 0);
+    }
+    const confirmed = await finance.createExpenseReason({ name: qualified, confirmSimilar: true });
+    assert.equal(confirmed.kind, "created");
+    assert.notEqual(confirmed.reason.id, original.reason.id);
+  } finally {
+    await db.expenseReason.deleteMany({ where: { name: { contains: marker } } });
   }
 });

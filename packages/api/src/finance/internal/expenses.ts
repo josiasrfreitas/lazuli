@@ -1,3 +1,4 @@
+import { TRPCError } from "@trpc/server";
 import type { ExpenseInput } from "@lazuli/validators";
 import { toDateOnly, toDateOnlyString, type FinanceDatabase } from "./shared.js";
 
@@ -15,6 +16,17 @@ export function expenseOperations(db: FinanceDatabase, staffUserId: string): Exp
   return {
     suppliers: () => db.supplier.findMany({ select: { name: true }, orderBy: { name: "asc" } }),
     async createExpense(input: ExpenseInput) {
+      const reasonText = input.reasonId
+        ? (
+            await db.expenseReason.findUnique({
+              where: { id: input.reasonId },
+              select: { name: true },
+            })
+          )?.name
+        : input.reasonText;
+      if (!reasonText) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Selecione um motivo disponível." });
+      }
       const supplier = await db.supplier.upsert({
         where: { name: input.supplierName },
         create: { name: input.supplierName },
@@ -24,7 +36,8 @@ export function expenseOperations(db: FinanceDatabase, staffUserId: string): Exp
       return db.expense.create({
         data: {
           supplierId: supplier.id,
-          reasonText: input.reasonText,
+          reasonText,
+          reasonId: input.reasonId ?? null,
           createdById: staffUserId,
           competence: toDateOnly(input.competence + "-01"),
           amountCents: input.amountCents,

@@ -2600,6 +2600,16 @@ model Supplier {
   expenses Expense[]
 }
 
+model ExpenseReason {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz
+  name String
+  normalizedName String @map("normalized_name")
+  expenses Expense[]
+}
+
 model Expense {
   id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   createdAt DateTime @default(now()) @db.Timestamptz
@@ -2608,6 +2618,7 @@ model Expense {
   supplierId String @db.Uuid
   supplier Supplier @relation(fields: [supplierId], references: [id])
   reasonId String? @db.Uuid
+  reason ExpenseReason? @relation(fields: [reasonId], references: [id], onDelete: Restrict)
   reasonText String
   competence DateTime @db.Date
   amountCents Int

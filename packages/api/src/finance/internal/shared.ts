@@ -41,6 +41,7 @@ export type FinanceDatabase = Pick<
   | "address"
   | "guardian"
   | "supplier"
+  | "expenseReason"
   | "expense"
   | "payableInstallment"
   | "payer"
