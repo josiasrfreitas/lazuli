@@ -2,7 +2,6 @@
 import { useState, useRef, type ReactElement, type RefObject } from "react";
 import {
   Button,
-  CurrencyInput,
   Dialog,
   DialogBackdrop,
   DialogBody,
@@ -18,11 +17,11 @@ import {
 } from "@lazuli/ui";
 import { expenseInputSchema, type ExpenseInput } from "@lazuli/validators";
 import { trpc } from "~/lib/trpc";
-import { maskDateBR, parseDateBR } from "~/lib/masks";
+import { parseDateBR } from "~/lib/masks";
 
 import { ExpenseReasonField, type CreateReason } from "./expense-reason-field";
+import { ExpenseTerms } from "./expense-terms";
 
-const MONTH_DIGITS = 6;
 const ISO_MONTH_LENGTH = "YYYY-MM".length;
 
 export function NewExpenseDialog(): ReactElement {
@@ -94,10 +93,12 @@ export function ExpenseForm({
   close,
 }: FormProps): ReactElement {
   const [amount, setAmount] = useState<number | null>(null);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<{ field: string; message: string } | null>(null);
+  const countError = error?.field === "installmentCount" ? error.message : "";
   return (
     <form
       className="mt-4 flex min-h-0 flex-col"
+      onChange={() => setError(null)}
       noValidate
       onSubmit={(event) => {
         event.preventDefault();
@@ -110,13 +111,15 @@ export function ExpenseForm({
           reasonText: data.get("reason") ?? undefined,
           reasonId: data.get("reasonId") ?? undefined,
           amountCents: amount,
+          installmentCount: Number(data.get("installmentCount")),
           dueDate: typeof due === "string" && parseDateBR(due),
           competence:
             typeof competence === "string" &&
             parseDateBR("01/" + competence)?.slice(0, ISO_MONTH_LENGTH),
         });
         if (!result.success) {
-          const field = result.error.issues[0]?.path[0];
+          const issue = result.error.issues[0];
+          const field = issue?.path[0];
           const messages: Record<string, string> = {
             supplierName: "Informe o nome do fornecedor.",
             reasonId: "Selecione um motivo ou escolha Outro.",
@@ -125,10 +128,21 @@ export function ExpenseForm({
             competence: "Informe a competência no formato MM/AAAA.",
             dueDate: "Informe um vencimento válido no formato DD/MM/AAAA.",
           };
-          setError(messages[String(field)] ?? "Confira os dados da despesa.");
+          if (field === "installmentCount") {
+            event.currentTarget
+              .querySelector<HTMLInputElement>('[name="installmentCount"]')
+              ?.focus();
+          }
+          setError({
+            field: String(field),
+            message:
+              issue && (issue.code === "custom" || field === "installmentCount")
+                ? issue.message
+                : (messages[String(field)] ?? "Confira os dados da despesa."),
+          });
           return;
         }
-        setError("");
+        setError(null);
         onSave(result.data);
       }}
     >
@@ -136,13 +150,15 @@ export function ExpenseForm({
         <div className="grid gap-3">
           <SupplierField firstField={firstField} suppliers={suppliers} />
           <ExpenseReasonField createReason={createReason} pending={pending} />
-          <ExpenseTerms amount={amount} setAmount={setAmount} />
-          {(error || failed) && (
-            <p role="alert">{error || "Não foi possível salvar a despesa. Tente novamente."}</p>
+          <ExpenseTerms amount={amount} setAmount={setAmount} countError={countError} />
+          {((error && !countError) || failed) && (
+            <p role="alert">
+              {error?.message || "Não foi possível salvar a despesa. Tente novamente."}
+            </p>
           )}
         </div>
       </DialogBody>
-      <DialogFooter>
+      <DialogFooter className="flex-row flex-wrap justify-end">
         <Button type="button" variant="secondary" disabled={pending} onClick={close}>
           Cancelar
         </Button>
@@ -175,61 +191,5 @@ function SupplierField({
         ))}
       </datalist>
     </Field>
-  );
-}
-function ExpenseTerms({
-  amount,
-  setAmount,
-}: {
-  amount: number | null;
-  setAmount: (amount: number | null) => void;
-}): ReactElement {
-  const [due, setDue] = useState("");
-  const [competence, setCompetence] = useState("");
-  return (
-    <div className="grid gap-3 sm:grid-cols-3">
-      <Field>
-        <Label htmlFor="expense-amount">Valor</Label>
-        <CurrencyInput
-          id="expense-amount"
-          name="amount"
-          autoComplete="off"
-          placeholder="R$ 0,00"
-          value={amount}
-          onValueChange={setAmount}
-        />
-      </Field>
-      <Field>
-        <Label htmlFor="expense-month">Competência</Label>
-        <Input
-          id="expense-month"
-          name="competence"
-          autoComplete="off"
-          inputMode="numeric"
-          placeholder="MM/AAAA"
-          value={competence}
-          onChange={(event) =>
-            setCompetence(
-              event.target.value
-                .replaceAll(/\D/g, "")
-                .slice(0, MONTH_DIGITS)
-                .replace(/^(\d{2})(\d+)/, "$1/$2"),
-            )
-          }
-        />
-      </Field>
-      <Field>
-        <Label htmlFor="expense-due">Vencimento</Label>
-        <Input
-          id="expense-due"
-          name="dueDate"
-          autoComplete="off"
-          inputMode="numeric"
-          placeholder="DD/MM/AAAA"
-          value={due}
-          onChange={(event) => setDue(maskDateBR(event.target.value))}
-        />
-      </Field>
-    </div>
   );
 }

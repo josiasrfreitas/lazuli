@@ -1,3 +1,4 @@
+import { addCalendarMonths } from "@lazuli/domain";
 import { z } from "zod";
 
 const MAX_CENTS = 2_147_483_647;
@@ -16,16 +17,46 @@ export const createExpenseReasonSchema = z
   })
   .strict();
 
-export const expenseInputSchema = z
-  .object({
+const MAX_EXPENSE_INSTALLMENTS = 120;
+const scheduleFields = z.object({
+  amountCents: z.number().int().positive().max(MAX_CENTS),
+  dueDate: z.string().date(),
+  installmentCount: z
+    .number({ invalid_type_error: "Informe uma quantidade inteira de parcelas." })
+    .int("Informe uma quantidade inteira de parcelas.")
+    .min(1, "Informe ao menos uma parcela.")
+    .max(MAX_EXPENSE_INSTALLMENTS, `Informe até ${MAX_EXPENSE_INSTALLMENTS} parcelas.`)
+    .default(1),
+});
+
+function validateSchedule(input: z.infer<typeof scheduleFields>, ctx: z.RefinementCtx): void {
+  if (input.installmentCount > input.amountCents) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["installmentCount"],
+      message: "Cada parcela precisa ter pelo menos R$ 0,01.",
+    });
+  }
+  if (addCalendarMonths(input.dueDate, input.installmentCount - 1).length > "YYYY-MM-DD".length) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["dueDate"],
+      message: "O último vencimento deve ter ano de quatro dígitos.",
+    });
+  }
+}
+
+export const expenseScheduleSchema = scheduleFields.superRefine(validateSchedule);
+
+export const expenseInputSchema = scheduleFields
+  .extend({
     supplierName: z.string().trim().min(1).max(MAX_SUPPLIER_LENGTH),
     reasonText: z.string().trim().min(1).max(MAX_EXPENSE_REASON_LENGTH).optional(),
     reasonId: z.string().uuid().optional(),
-    amountCents: z.number().int().positive().max(MAX_CENTS),
     competence: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
-    dueDate: z.string().date(),
   })
   .strict()
+  .superRefine(validateSchedule)
   .refine((input) => (input.reasonId === undefined) !== (input.reasonText === undefined), {
     path: ["reasonId"],
     message: "Selecione um motivo ou escolha Outro.",

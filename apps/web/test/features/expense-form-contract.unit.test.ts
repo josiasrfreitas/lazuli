@@ -29,7 +29,7 @@ void it("offers a single form with a supplier list and named Brazilian money and
   );
   assert.deepEqual(
     controls.map((tag) => /name="([^"]+)"/.exec(tag)?.[1]),
-    ["supplier", "reasonSearch", "amount", "competence", "dueDate"],
+    ["supplier", "reasonSearch", "amount", "competence", "installmentCount", "dueDate"],
   );
   for (const tag of controls) {
     assert.match(tag, /placeholder="[^"]+"/);

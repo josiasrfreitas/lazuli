@@ -1,3 +1,4 @@
+import { expenseInstallments } from "@lazuli/domain";
 import { TRPCError } from "@trpc/server";
 import type { ExpenseInput } from "@lazuli/validators";
 import { toDateOnly, toDateOnlyString, type FinanceDatabase } from "./shared.js";
@@ -9,7 +10,7 @@ export type ExpenseOperations = {
   expenses(): Promise<(ExpenseSummary & { competence: string; createdAt: string })[]>;
   payables(
     expenseId?: string,
-  ): Promise<(ExpenseSummary & { dueDate: string; openCents: number })[]>;
+  ): Promise<(ExpenseSummary & { dueDate: string; openCents: number; competence: string })[]>;
 };
 
 export function expenseOperations(db: FinanceDatabase, staffUserId: string): ExpenseOperations {
@@ -42,7 +43,10 @@ export function expenseOperations(db: FinanceDatabase, staffUserId: string): Exp
           competence: toDateOnly(input.competence + "-01"),
           amountCents: input.amountCents,
           installments: {
-            create: { dueDate: toDateOnly(input.dueDate), amountCents: input.amountCents },
+            create: expenseInstallments(input).map(({ amountCents, dueDate }) => ({
+              dueDate: toDateOnly(dueDate),
+              amountCents,
+            })),
           },
         },
         select: { id: true },
@@ -79,7 +83,9 @@ export function expenseOperations(db: FinanceDatabase, staffUserId: string): Exp
           id: true,
           amountCents: true,
           dueDate: true,
-          expense: { select: { supplier: { select: { name: true } }, reasonText: true } },
+          expense: {
+            select: { supplier: { select: { name: true } }, reasonText: true, competence: true },
+          },
         },
         orderBy: [{ dueDate: "asc" }, { id: "asc" }],
       });
@@ -89,6 +95,7 @@ export function expenseOperations(db: FinanceDatabase, staffUserId: string): Exp
         reason: row.expense.reasonText,
         amountCents: row.amountCents,
         openCents: row.amountCents,
+        competence: toDateOnlyString(row.expense.competence),
         dueDate: toDateOnlyString(row.dueDate),
       }));
     },

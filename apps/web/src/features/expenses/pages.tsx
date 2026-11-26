@@ -10,18 +10,27 @@ import { NewExpenseDialog } from "./new-expense-dialog";
 
 type Expense = RouterOutputs["finance"]["expenses"][number];
 type Payable = RouterOutputs["finance"]["payables"][number];
-const sharedColumns: DataTableColumn<Expense | Payable>[] = [
-  { id: "supplier", header: "Fornecedor", cell: (row) => row.supplier },
-  { id: "reason", header: "Motivo", cell: (row) => row.reason },
-  {
-    id: "amount",
-    header: "Valor",
-    numeric: true,
-    cell: (row) => formatBRLFromCents(row.amountCents),
-  },
-];
+const supplierColumn: DataTableColumn<Expense | Payable> = {
+  id: "supplier",
+  header: "Fornecedor",
+  cell: (row) => row.supplier,
+};
+const reasonColumn: DataTableColumn<Expense | Payable> = {
+  id: "reason",
+  header: "Motivo",
+  cell: (row) => row.reason,
+};
+const amountColumn: DataTableColumn<Expense | Payable> = {
+  id: "amount",
+  header: "Valor",
+  numeric: true,
+  width: "narrow",
+  cell: (row) => formatBRLFromCents(row.amountCents),
+};
 const expenseColumns: DataTableColumn<Expense>[] = [
-  ...sharedColumns,
+  supplierColumn,
+  reasonColumn,
+  amountColumn,
   {
     id: "competence",
     header: "Competência",
@@ -42,16 +51,25 @@ const expenseColumns: DataTableColumn<Expense>[] = [
     ),
   },
 ];
-const payableColumns: DataTableColumn<Payable>[] = [
-  { id: "due", header: "Vencimento", cell: (row) => formatDateOnlyBR(row.dueDate) },
-  ...sharedColumns,
-  {
-    id: "open",
-    header: "Saldo em aberto",
-    numeric: true,
-    cell: (row) => formatBRLFromCents(row.openCents),
-  },
+const dueColumn: DataTableColumn<Payable> = {
+  id: "due",
+  header: "Vencimento",
+  width: "narrow",
+  cell: (row) => formatDateOnlyBR(row.dueDate),
+};
+const openColumn: DataTableColumn<Payable> = {
+  id: "open",
+  header: "Saldo em aberto",
+  numeric: true,
+  cell: (row) => formatBRLFromCents(row.openCents),
+};
+const payableColumns = [dueColumn, supplierColumn, reasonColumn, amountColumn, openColumn];
+const purchaseColumns: DataTableColumn<Payable>[] = [
+  dueColumn,
+  amountColumn,
+  { ...openColumn, header: "Em aberto", width: "narrow" },
 ];
+
 function tableState<Row>(rows: Row[] | undefined, failed: boolean): DataTableState<Row> {
   if (failed) return { kind: "error" };
   if (!rows) return { kind: "loading" };
@@ -78,10 +96,21 @@ export function ExpensesPage(): ReactElement {
 export function PayablesPage(): ReactElement {
   const expenseId = useSearchParams().get("despesa");
   const list = trpc.finance.payables.useQuery(expenseId === null ? {} : { expenseId });
+  const purchase = expenseId ? list.data?.[0] : undefined;
   return (
-    <DataTablePage title="Parcelas a pagar">
+    <DataTablePage
+      title="Parcelas a pagar"
+      summary={
+        purchase && (
+          <span className="break-words">
+            {purchase.supplier} · {purchase.reason} · Competência{" "}
+            {formatDateOnlyBR(purchase.competence).slice("DD/".length)}
+          </span>
+        )
+      }
+    >
       <DataTable
-        columns={payableColumns}
+        columns={expenseId ? purchaseColumns : payableColumns}
         label="Parcelas a pagar"
         state={tableState(list.data, list.isError)}
         errorTitle="Falha ao carregar parcelas"

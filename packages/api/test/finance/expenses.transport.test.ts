@@ -174,3 +174,56 @@ void it("suggests a misspelling and requires confirmation before registering a s
     await db.expenseReason.deleteMany({ where: { name: { contains: marker } } });
   }
 });
+
+void it("records an October purchase once with its three monthly payables", async () => {
+  const id = randomUUID();
+  const staffUser = { ...ADMIN, id, email: `expense-${id}@example.test` };
+  const input = {
+    supplierName: `Fornecedor ${id}`,
+    reasonText: "Material de aula",
+    amountCents: 10000,
+    competence: "2026-10",
+    dueDate: "2026-10-31",
+    installmentCount: 3,
+  };
+  const create = (body: typeof input) =>
+    callHttpMutation({ path: "finance.createExpense", body, staffUser });
+  await db.user.create({ data: staffUser });
+  try {
+    for (const invalid of [
+      { ...input, installmentCount: 0 },
+      { ...input, installmentCount: 2.5 },
+      { ...input, installmentCount: 121 },
+      { ...input, amountCents: 2 },
+      { ...input, dueDate: "9999-12-31" },
+    ]) {
+      assert.equal((await create(invalid)).status, 400);
+    }
+    const response = await create(input);
+    assert.equal(response.status, 200);
+    const payload = (await response.json()) as { result: { data: { json: { id: string } } } };
+    const expenseId = payload.result.data.json.id;
+    const finance = createCaller(contextFor(staffUser)).finance;
+    const purchases = (await finance.expenses()).filter(
+      (row) => row.supplier === input.supplierName,
+    );
+    assert.deepEqual(
+      purchases.map((row) => [row.id, row.competence, row.amountCents]),
+      [[expenseId, "2026-10-01", 10000]],
+    );
+    const rows = await finance.payables({ expenseId });
+    assert.deepEqual(
+      rows.map((row) => [row.dueDate, row.amountCents, row.openCents, row.competence]),
+      [
+        ["2026-10-31", 3333, 3333, "2026-10-01"],
+        ["2026-11-30", 3333, 3333, "2026-10-01"],
+        ["2026-12-31", 3334, 3334, "2026-10-01"],
+      ],
+    );
+  } finally {
+    await db.payableInstallment.deleteMany({ where: { expense: { createdById: id } } });
+    await db.expense.deleteMany({ where: { createdById: id } });
+    await db.supplier.deleteMany({ where: { name: input.supplierName } });
+    await db.user.delete({ where: { id } });
+  }
+});

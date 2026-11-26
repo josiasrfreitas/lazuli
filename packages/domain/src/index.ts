@@ -12,6 +12,7 @@ export {
   type StudentHealthInput,
 } from "./student-health.js";
 
+export { expenseInstallments } from "./expense-installments.js";
 export { resolveSemesterForDate, SemesterBucketError } from "./semester.js";
 export type { SemesterBucketErrorCode, SemesterWindow } from "./semester.js";
 export {
