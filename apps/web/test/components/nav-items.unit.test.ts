@@ -61,6 +61,8 @@ void describe("role-aware navigation", () => {
         ANALYTICS_PATH,
         CONTRACTS_PATH,
         RECEIVABLES_PATH,
+        "/despesas",
+        "/parcelas-a-pagar",
         ACTIVITY_PATH,
         SETTINGS_PATH,
       ],
@@ -79,7 +81,10 @@ void describe("role-aware navigation", () => {
         items: ["Analytics", STUDENTS_LABEL, "Docentes", "Turmas", "Agenda", "Estágios"],
       },
       { label: "Comercial e Pessoas", items: ["Analytics", "Colaboradores", "Leads"] },
-      { label: "Financeiro", items: ["Analytics financeiro", "Contratos", "Recebíveis"] },
+      {
+        label: "Financeiro",
+        items: ["Analytics financeiro", "Contratos", "Recebíveis", "Despesas", "Parcelas a pagar"],
+      },
       { label: "Sistema", items: ["Log de atividades", "Ajustes"] },
     ]);
     assert.deepEqual(
@@ -150,6 +155,8 @@ void it("keeps school location under Ajustes for administrators without a separa
       ANALYTICS_PATH,
       CONTRACTS_PATH,
       RECEIVABLES_PATH,
+      "/despesas",
+      "/parcelas-a-pagar",
       ACTIVITY_PATH,
       SETTINGS_PATH,
     ],

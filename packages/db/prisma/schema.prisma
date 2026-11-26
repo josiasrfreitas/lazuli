@@ -135,6 +135,7 @@ enum ArtifactKind {
 }
 
 model User {
+  expensesRecorded Expense[]
   placementCaseEvents SemesterPlacementEvent[]
   undatedIntakes UndatedStudentIntake[]
   classAppointmentsTaught ClassAppointmentSeries[] @relation("ClassAppointmentTeacher")
@@ -2588,4 +2589,43 @@ model UndatedStudentIntake {
   student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
   stage Stage? @relation(fields: [stageId], references: [id], onDelete: Restrict)
   recordedBy User @relation(fields: [recordedById], references: [id], onDelete: Restrict)
+}
+
+model Supplier {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz
+  name String @unique
+  expenses Expense[]
+}
+
+model Expense {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  createdAt DateTime @default(now()) @db.Timestamptz
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz
+  supplierId String @db.Uuid
+  supplier Supplier @relation(fields: [supplierId], references: [id])
+  reasonId String? @db.Uuid
+  reasonText String
+  competence DateTime @db.Date
+  amountCents Int
+  createdById String @db.Uuid
+  createdBy User @relation(fields: [createdById], references: [id])
+  installments PayableInstallment[]
+  @@index([createdAt, id])
+}
+
+model PayableInstallment {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz
+  expenseId String @db.Uuid
+  expense Expense @relation(fields: [expenseId], references: [id])
+  dueDate DateTime @db.Date
+  amountCents Int
+  @@index([expenseId])
+  @@index([dueDate, id])
 }

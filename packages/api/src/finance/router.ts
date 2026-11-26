@@ -3,6 +3,7 @@ import { payerSubject, orderSubject, installmentSubject } from "../activity/subj
 import { activityTransaction } from "../activity/record.js";
 import { createServiceLogger, logDevelopmentProcess } from "@lazuli/logging";
 import {
+  expenseInputSchema,
   contractClosingsInputSchema,
   z,
   contractTerminationPreviewSchema,
@@ -44,6 +45,16 @@ const INSTALLMENTS_TRANSACTION_TIMEOUT_MS = 15_000;
 const processLogger = createServiceLogger("web");
 
 export const financeRouter = router({
+  suppliers: adminProcedure.query(({ ctx }) => finance(ctx.db, ctx.staffUser.id).suppliers()),
+  expenses: adminProcedure.query(({ ctx }) => finance(ctx.db, ctx.staffUser.id).expenses()),
+  payables: adminProcedure
+    .input(z.object({ expenseId: z.string().uuid().optional() }))
+    .query(({ ctx, input }) => finance(ctx.db, ctx.staffUser.id).payables(input.expenseId)),
+  createExpense: adminProcedure
+    .input(expenseInputSchema)
+    .mutation(({ ctx, input }) =>
+      ctx.db.$transaction((tx) => finance(tx, ctx.staffUser.id).createExpense(input)),
+    ),
   contractInstallments: adminProcedure
     .input(z.object({ orderId: z.string().uuid() }).strict())
     .query(({ ctx, input }) =>

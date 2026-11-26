@@ -1,3 +1,4 @@
+import { expenseOperations, type ExpenseOperations } from "./internal/expenses.js";
 import { treatmentInstallments } from "./internal/treatment-data.js";
 import { previewTreatment } from "./internal/treatment-preview.js";
 import { confirmTreatment, treatmentHistory } from "./internal/treatment-confirm.js";
@@ -93,6 +94,7 @@ import type {
  */
 export function finance(db: FinanceDatabase, staffUserId: string): FinanceModule {
   return {
+    ...expenseOperations(db, staffUserId),
     treatmentInstallments: (values, now) => treatmentInstallments(db, { values, now }),
     previewTreatment: (values, now) => previewTreatment(db, { values, now }),
     confirmTreatment: (values, { actorName, now }) =>
@@ -159,7 +161,7 @@ function renegotiationFinance(
   };
 }
 
-export type FinanceModule = {
+export type FinanceModule = ExpenseOperations & {
   treatmentInstallments: (
     values: FinancialTreatmentInstallments,
     now: Date,

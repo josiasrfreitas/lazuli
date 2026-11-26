@@ -135,6 +135,13 @@ export const NAV_SECTIONS: readonly NavSection[] = [
         icon: DollarSign,
         roles: ["ADMIN", "SYSTEM_ADMIN"],
       },
+      { href: "/despesas", label: "Despesas", icon: FileText, roles: ["ADMIN", "SYSTEM_ADMIN"] },
+      {
+        href: "/parcelas-a-pagar",
+        label: "Parcelas a pagar",
+        icon: DollarSign,
+        roles: ["ADMIN", "SYSTEM_ADMIN"],
+      },
     ],
   },
   {
