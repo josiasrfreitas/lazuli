@@ -20,6 +20,7 @@ const REGULAR_ASSESSMENT_PHASES = 2;
 const PENDING_AFTER_DAYS = 3;
 const MILLISECONDS_PER_DAY = 86_400_000;
 type HomeAssessment = {
+  studentId: string;
   progressId: string;
   studentName: string;
   className: string;
@@ -50,6 +51,7 @@ type TeacherHomeOverview = HomePlanning & {
     kind: "PLACEMENT" | "INTRODUCTION" | "TRIAL";
     date: string;
     startTime: string;
+    canRecord: boolean;
     correctionPending: boolean;
   }>;
 };
@@ -60,7 +62,7 @@ export async function teacherHomeOverview(context: RecordContext): Promise<Teach
     workspaceClasses(context),
     homeAppointments(context, today),
     assessmentClasses(context),
-    assignedVisits(context),
+    assignedVisits(context, shiftHomeDate(today, HOME_WINDOW_DAYS)),
   ]);
   const currentClassIds = new Set(classes.filter((row) => row.current).map((row) => row.id));
   const [planning, assessments] = await Promise.all([
@@ -104,7 +106,8 @@ function homeVisits(
       kind: row.kind,
       date: row.date,
       startTime: row.startTime,
-      correctionPending: Boolean(row.assessment && !row.assessment.stageId),
+      canRecord: row.canRecord,
+      correctionPending: Boolean(row.canRecord && row.assessment && !row.assessment.stageId),
     }))
     .toSorted(
       (comparedLeft, comparedRight) =>
@@ -180,6 +183,7 @@ async function homeAssessments(
       if (recorded >= total) return [];
       return [
         {
+          studentId: row.student.id,
           progressId: row.progressId,
           studentName: row.student.fullName,
           className: row.class.name,

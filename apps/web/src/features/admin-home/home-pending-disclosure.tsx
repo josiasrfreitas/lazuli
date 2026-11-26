@@ -7,13 +7,16 @@ export function PendingDisclosure({
   children,
   onOpenChange,
   action,
+  open: controlledOpen,
 }: {
+  open?: boolean;
   action?: ReactNode;
   summary: ReactNode;
   children: ReactNode;
   onOpenChange?: (open: boolean) => void;
 }): ReactElement {
-  const [open, setOpen] = useState(false);
+  const [localOpen, setOpen] = useState(false);
+  const open = controlledOpen ?? localOpen;
   const id = useId();
   return (
     <div className={styles.disclosure} data-open={open}>

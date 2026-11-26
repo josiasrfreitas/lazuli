@@ -1,5 +1,6 @@
 "use client";
 import type { JSX as ReactJSX } from "react";
+import { parseAsString, useQueryState } from "nuqs";
 import { useState } from "react";
 import { Input } from "@lazuli/ui";
 import type { RouterOutputs } from "@lazuli/api";
@@ -16,7 +17,7 @@ const DEFAULT_RANGE_END_OFFSET = 30;
 export function TeacherAppointments(): ReactJSX.Element {
   const [from, setFrom] = useState(() => shiftDate(schoolToday(), DEFAULT_RANGE_START_OFFSET));
   const [through, setThrough] = useState(() => shiftDate(schoolToday(), DEFAULT_RANGE_END_OFFSET));
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useQueryState("encontro", parseAsString);
   const query = trpc.appointments.list.useQuery(
     { from, through },
     { enabled: Boolean(from && through && from <= through) },
@@ -33,13 +34,15 @@ export function TeacherAppointments(): ReactJSX.Element {
         error={query.error}
         retry={() => void query.refetch()}
       />
-      {query.data && <AppointmentResults rows={query.data} onSelect={setSelected} />}
+      {query.data && (
+        <AppointmentResults rows={query.data} onSelect={(value) => void setSelected(value)} />
+      )}
       {selected && (
         <StudentAppointmentDialog
           id={selected}
           admin={false}
-          onClose={() => setSelected(null)}
-          onSelect={setSelected}
+          onClose={() => void setSelected(null)}
+          onSelect={(value) => void setSelected(value)}
         />
       )}
     </TeacherPage>

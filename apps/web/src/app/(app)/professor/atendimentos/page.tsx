@@ -1,4 +1,8 @@
-import { redirect } from "next/navigation";
-export default function Page(): void {
-  redirect("/professor/agenda");
+import type { ReactElement } from "react";
+import { TeacherAppointments } from "~/features/teacher-workspace/appointments";
+
+export const metadata = { title: "Meus atendimentos" };
+
+export default function Page(): ReactElement {
+  return <TeacherAppointments />;
 }
