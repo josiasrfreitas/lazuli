@@ -2,7 +2,12 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, it } from "node:test";
 import { db } from "@lazuli/db";
-import { ADMIN, callHttpMutation, contextFor } from "../support/finance-test-support.js";
+import {
+  ADMIN,
+  callHttpMutation,
+  callHttpQuery,
+  contextFor,
+} from "../support/finance-test-support.js";
 import { createCaller } from "@lazuli/api";
 
 void after(() => db.$disconnect());
@@ -41,12 +46,10 @@ void it("records a one-off bill and its due date for the session author, reusing
     ]);
     for (const response of responses) assert.equal(response.status, 200);
     const caller = createCaller(contextFor(staffUser)).finance;
-    const allExpenses = await caller.expenses();
-    const expenses = allExpenses.filter((row) => row.supplier === input.supplierName);
+    const { rows: expenses } = await caller.expenses({ supplier: input.supplierName });
     assert.equal(expenses.length, 2);
     assert.ok(expenses[0]!.createdAt >= expenses[1]!.createdAt);
-    const allInstallments = await caller.payables({});
-    const installments = allInstallments.filter((row) => row.supplier === input.supplierName);
+    const { rows: installments } = await caller.payables({ supplier: input.supplierName });
     assert.deepEqual(
       installments.map((row) => row.dueDate),
       ["2026-11-09", "2026-11-10"],
@@ -55,7 +58,7 @@ void it("records a one-off bill and its due date for the session author, reusing
       result: { data: { json: { id: string } } };
     };
     const expenseId = result.data.json.id;
-    assert.deepEqual(await caller.payables({ expenseId }), [installments[1]]);
+    assert.deepEqual((await caller.payables({ expenseId })).rows, [installments[1]]);
     assert.equal(installments[1]!.openCents, 18000);
     const record = await db.expense.findUniqueOrThrow({
       where: { id: expenseId },
@@ -83,9 +86,14 @@ void it("records a one-off bill and its due date for the session author, reusing
     });
     const linked = await db.expense.findUniqueOrThrow({ where: { id: catalogExpense.id } });
     assert.equal(linked.reasonId, reason.reason.id);
-    assert.equal((await caller.payables({ expenseId: linked.id }))[0]?.reason, reason.reason.name);
     assert.equal(
-      (await caller.expenses()).find((row) => row.id === linked.id)?.reason,
+      (await caller.payables({ expenseId: linked.id })).rows[0]?.reason,
+      reason.reason.name,
+    );
+    assert.equal(
+      (await caller.expenses({ supplier: input.supplierName })).rows.find(
+        (row) => row.id === linked.id,
+      )?.reason,
       reason.reason.name,
     );
     for (const invalid of [
@@ -204,14 +212,12 @@ void it("records an October purchase once with its three monthly payables", asyn
     const payload = (await response.json()) as { result: { data: { json: { id: string } } } };
     const expenseId = payload.result.data.json.id;
     const finance = createCaller(contextFor(staffUser)).finance;
-    const purchases = (await finance.expenses()).filter(
-      (row) => row.supplier === input.supplierName,
-    );
+    const { rows: purchases } = await finance.expenses({ supplier: input.supplierName });
     assert.deepEqual(
       purchases.map((row) => [row.id, row.competence, row.amountCents]),
       [[expenseId, "2026-10-01", 10000]],
     );
-    const rows = await finance.payables({ expenseId });
+    const { rows } = await finance.payables({ expenseId });
     assert.deepEqual(
       rows.map((row) => [row.dueDate, row.amountCents, row.openCents, row.competence]),
       [
@@ -226,4 +232,29 @@ void it("records an October purchase once with its three monthly payables", asyn
     await db.supplier.deleteMany({ where: { name: input.supplierName } });
     await db.user.delete({ where: { id } });
   }
+});
+
+void it("requires a session for listing queries and serializes paginated results", async () => {
+  for (const path of ["finance.expenses", "finance.payables", "finance.expenseFilterOptions"]) {
+    const body = path.endsWith("Options") ? { field: "reason", query: "" } : {};
+    assert.equal((await callHttpQuery({ path, body, staffUser: null })).status, 401);
+  }
+  const response = await callHttpQuery({
+    path: "finance.payables",
+    body: { supplier: randomUUID(), status: "quitadas" },
+  });
+  assert.equal(response.status, 200);
+  const payload = (await response.json()) as { result: { data: { json: unknown } } };
+  assert.deepEqual(payload.result.data.json, {
+    page: 1,
+    pageCount: 1,
+    pageSize: 25,
+    total: 0,
+    rows: [],
+  });
+  const invalid = await callHttpQuery({
+    path: "finance.payables",
+    body: { dueFrom: "2026-11-02", dueTo: "2026-11-01" },
+  });
+  assert.equal(invalid.status, 400);
 });

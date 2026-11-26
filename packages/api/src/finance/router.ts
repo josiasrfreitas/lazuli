@@ -4,6 +4,9 @@ import { activityTransaction } from "../activity/record.js";
 import { createServiceLogger, logDevelopmentProcess } from "@lazuli/logging";
 import {
   expenseInputSchema,
+  expenseListSchema,
+  payableListSchema,
+  expenseFilterOptionsSchema,
   expenseReasonSearchSchema,
   createExpenseReasonSchema,
   contractClosingsInputSchema,
@@ -54,10 +57,19 @@ export const financeRouter = router({
     .input(createExpenseReasonSchema)
     .mutation(({ ctx, input }) => finance(ctx.db, ctx.staffUser.id).createExpenseReason(input)),
   suppliers: adminProcedure.query(({ ctx }) => finance(ctx.db, ctx.staffUser.id).suppliers()),
-  expenses: adminProcedure.query(({ ctx }) => finance(ctx.db, ctx.staffUser.id).expenses()),
-  payables: adminProcedure
-    .input(z.object({ expenseId: z.string().uuid().optional() }))
-    .query(({ ctx, input }) => finance(ctx.db, ctx.staffUser.id).payables(input.expenseId)),
+  expenseFilterOptions: adminProcedure
+    .input(expenseFilterOptionsSchema)
+    .query(({ ctx, input }) => finance(ctx.db, ctx.staffUser.id).expenseFilterOptions(input)),
+  expenses: adminProcedure.input(expenseListSchema).query(({ ctx, input }) =>
+    ctx.db.$transaction((tx) => finance(tx, ctx.staffUser.id).expenses(input), {
+      isolationLevel: "RepeatableRead",
+    }),
+  ),
+  payables: adminProcedure.input(payableListSchema).query(({ ctx, input }) =>
+    ctx.db.$transaction((tx) => finance(tx, ctx.staffUser.id).payables(input), {
+      isolationLevel: "RepeatableRead",
+    }),
+  ),
   createExpense: adminProcedure
     .input(expenseInputSchema)
     .mutation(({ ctx, input }) =>

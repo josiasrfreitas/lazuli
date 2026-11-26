@@ -33,6 +33,7 @@ export function NewExpenseDialog(): ReactElement {
     onSuccess: () => {
       setOpen(false);
       void utils.finance.expenses.invalidate();
+      void utils.finance.expenseFilterOptions.invalidate();
       void utils.finance.suppliers.invalidate();
       void utils.finance.payables.invalidate();
     },

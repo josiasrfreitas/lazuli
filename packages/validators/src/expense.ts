@@ -1,5 +1,7 @@
 import { addCalendarMonths } from "@lazuli/domain";
 import { z } from "zod";
+import { financeInstallmentsPaginationPolicy } from "./pagination.js";
+import { civilDateSchema } from "./civil-date.js";
 
 const MAX_CENTS = 2_147_483_647;
 const MAX_SUPPLIER_LENGTH = 200;
@@ -64,3 +66,41 @@ export const expenseInputSchema = scheduleFields
 
 export type ExpenseInput = z.infer<typeof expenseInputSchema>;
 export type CreateExpenseReasonInput = z.infer<typeof createExpenseReasonSchema>;
+
+const listFields = {
+  page: financeInstallmentsPaginationPolicy.pageSchema,
+  pageSize: financeInstallmentsPaginationPolicy.pageSizeSchema,
+  supplier: z.string().min(1).max(MAX_SUPPLIER_LENGTH).optional(),
+  reason: z.string().min(1).max(MAX_EXPENSE_REASON_LENGTH).optional(),
+};
+
+export const expenseSortSchema = z.enum(["recentes", "antigas", "fornecedor", "competencia"]);
+export const payableSortSchema = z.enum(["vencimento", "vencimento-desc"]);
+export const payableStatusSchema = z.enum(["abertas", "quitadas", "todas"]);
+export const expenseListSchema = z
+  .object({
+    ...listFields,
+    sort: expenseSortSchema.default("recentes"),
+  })
+  .default({});
+export const payableListSchema = z
+  .object({
+    ...listFields,
+    expenseId: z.string().uuid().optional(),
+    dueFrom: civilDateSchema.optional(),
+    dueTo: civilDateSchema.optional(),
+    status: payableStatusSchema.optional(),
+    sort: payableSortSchema.default("vencimento"),
+  })
+  .refine(({ dueFrom, dueTo }) => !dueFrom || !dueTo || dueFrom <= dueTo, {
+    path: ["dueTo"],
+    message: "O fim do período deve ser igual ou posterior ao início.",
+  });
+
+export const expenseFilterOptionsSchema = z.object({
+  field: z.enum(["supplier", "reason"]),
+  query: z.string().trim().max(MAX_EXPENSE_REASON_LENGTH),
+});
+export type ExpenseListInput = z.infer<typeof expenseListSchema>;
+export type PayableListInput = z.infer<typeof payableListSchema>;
+export type ExpenseFilterOptionsInput = z.infer<typeof expenseFilterOptionsSchema>;

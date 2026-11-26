@@ -1,16 +1,20 @@
 import { expenseInstallments } from "@lazuli/domain";
 import { TRPCError } from "@trpc/server";
-import type { ExpenseInput } from "@lazuli/validators";
-import { toDateOnly, toDateOnlyString, type FinanceDatabase } from "./shared.js";
+import { listExpenses, listPayables, expenseFilterOptions } from "./expense-lists.js";
+import type {
+  ExpenseInput,
+  ExpenseListInput,
+  PayableListInput,
+  ExpenseFilterOptionsInput,
+} from "@lazuli/validators";
+import { toDateOnly, type FinanceDatabase } from "./shared.js";
 
-type ExpenseSummary = { id: string; supplier: string; reason: string; amountCents: number };
 export type ExpenseOperations = {
   suppliers(): Promise<{ name: string }[]>;
   createExpense(input: ExpenseInput): Promise<{ id: string }>;
-  expenses(): Promise<(ExpenseSummary & { competence: string; createdAt: string })[]>;
-  payables(
-    expenseId?: string,
-  ): Promise<(ExpenseSummary & { dueDate: string; openCents: number; competence: string })[]>;
+  expenses(input: ExpenseListInput): ReturnType<typeof listExpenses>;
+  payables(input: PayableListInput): ReturnType<typeof listPayables>;
+  expenseFilterOptions(input: ExpenseFilterOptionsInput): ReturnType<typeof expenseFilterOptions>;
 };
 
 export function expenseOperations(db: FinanceDatabase, staffUserId: string): ExpenseOperations {
@@ -52,52 +56,8 @@ export function expenseOperations(db: FinanceDatabase, staffUserId: string): Exp
         select: { id: true },
       });
     },
-    async expenses() {
-      const rows = await db.expense.findMany({
-        select: {
-          id: true,
-          supplier: { select: { name: true } },
-          reasonText: true,
-          amountCents: true,
-          competence: true,
-          createdAt: true,
-        },
-        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-      });
-      return rows.map((row) => ({
-        id: row.id,
-        supplier: row.supplier.name,
-        reason: row.reasonText,
-        amountCents: row.amountCents,
-        competence: toDateOnlyString(row.competence),
-        createdAt: row.createdAt.toISOString(),
-      }));
-    },
-    async payables(expenseId?: string) {
-      const rows = await db.payableInstallment.findMany({
-        where: {
-          expense: { deletedAt: null },
-          ...(expenseId ? { expenseId } : { amountCents: { gt: 0 } }),
-        },
-        select: {
-          id: true,
-          amountCents: true,
-          dueDate: true,
-          expense: {
-            select: { supplier: { select: { name: true } }, reasonText: true, competence: true },
-          },
-        },
-        orderBy: [{ dueDate: "asc" }, { id: "asc" }],
-      });
-      return rows.map((row) => ({
-        id: row.id,
-        supplier: row.expense.supplier.name,
-        reason: row.expense.reasonText,
-        amountCents: row.amountCents,
-        openCents: row.amountCents,
-        competence: toDateOnlyString(row.expense.competence),
-        dueDate: toDateOnlyString(row.dueDate),
-      }));
-    },
+    expenses: (input) => listExpenses(db, input),
+    payables: (input) => listPayables(db, input),
+    expenseFilterOptions: (input) => expenseFilterOptions(db, input),
   };
 }
