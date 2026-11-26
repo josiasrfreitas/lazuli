@@ -2,13 +2,14 @@
 import type { ReactElement } from "react";
 import { useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { Button } from "@lazuli/ui";
+import { CalendarDays, SlidersHorizontal } from "lucide-react";
+import { Button, EmptyState, Popover, PopoverContent, PopoverTrigger } from "@lazuli/ui";
 import { trpc } from "~/lib/trpc";
 import { formatDateOnlyBR } from "~/lib/format";
 import { AnalyticsSections } from "../finance-analytics/analytics-sections";
 import { QueryNotice } from "../finance-analytics/query-notice";
 import { demoPeriods, demoToday } from "./demo";
-import { Choices, LayoutContext, Picker } from "./controls";
+import { LayoutContext, Picker } from "./controls";
 import { periodLabel, type Period } from "./model";
 import { RetentionSection } from "./retention";
 import { IndicatorsSection } from "./indicators";
@@ -25,28 +26,61 @@ export function PedagogicalAnalytics(): ReactElement {
   const incoming = search.get("secao") ?? "";
   const section = Object.hasOwn(sections, incoming) ? incoming : "permanencia";
   const [layout, setLayout] = useState<"overview" | "history" | "detail">("overview");
+  const [menuOpen, setMenuOpen] = useState(false);
   return (
     <div className={styles.page} data-layout={demo ? layout : "overview"}>
       <header className={styles.heading}>
         <h1>Analytics pedagógicos</h1>
-        <Button variant="ghost" size="sm" onClick={() => navigate("demo", demo ? "" : "1")}>
-          {demo ? "Voltar aos dados da escola" : "Ver demonstração"}
-        </Button>
+        {!demo && (
+          <Button variant="ghost" size="sm" onClick={() => navigate("demo", "1")}>
+            Ver demonstração
+          </Button>
+        )}
       </header>
       {demo && (
-        <aside className={styles.demo}>
-          <strong>Dados de demonstração</strong>
-          <Choices
-            label="Composição da demonstração"
-            value={layout}
-            change={setLayout}
-            choices={{
-              overview: "Visão geral",
-              history: "Gráfico primeiro",
-              detail: "Detalhe aberto",
-            }}
-          />
-        </aside>
+        <div className={styles.demo}>
+          <Popover open={menuOpen} onOpenChange={setMenuOpen}>
+            <PopoverTrigger render={<Button variant="secondary" size="sm" />}>
+              <SlidersHorizontal aria-hidden="true" />
+              Demo
+            </PopoverTrigger>
+            <PopoverContent size="menu" side="top" align="end" aria-label="Dados de demonstração">
+              <div className={styles.demoOptions}>
+                <strong>Visualização da demo</strong>
+                {(
+                  [
+                    ["overview", "Visão geral"],
+                    ["history", "Gráfico primeiro"],
+                    ["detail", "Detalhe aberto"],
+                  ] as const
+                ).map(([value, label]) => (
+                  <Button
+                    key={value}
+                    size="sm"
+                    variant={layout === value ? "secondary" : "ghost"}
+                    aria-pressed={layout === value}
+                    onClick={() => {
+                      setLayout(value);
+                      setMenuOpen(false);
+                    }}
+                  >
+                    {label}
+                  </Button>
+                ))}
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    navigate("demo", "");
+                  }}
+                >
+                  Voltar aos dados da escola
+                </Button>
+              </div>
+            </PopoverContent>
+          </Popover>
+        </div>
       )}
       <AnalyticsSections
         active={section}
@@ -120,14 +154,15 @@ function Subject({
 }): ReactElement {
   if (section === "espera")
     return <DemandSection demo={demo} period={period} today={today} expanded={expanded} />;
-  if (!period)
+  if (!period && section === "permanencia")
     return (
-      <p>
-        {section === "permanencia"
-          ? "A primeira virada estará disponível quando houver dois semestres cadastrados e iniciados."
-          : `Nenhum período acadêmico iniciado até ${formatDateOnlyBR(today)}.`}
-      </p>
+      <EmptyState
+        icon={<CalendarDays aria-hidden="true" />}
+        title="Essa comparação precisa de uma dupla de semestres"
+        description="Quando a escola tiver dois semestres cadastrados e ambos já tiverem começado, você verá aqui quantos alunos continuaram de um para o outro."
+      />
     );
+  if (!period) return <p>Nenhum período acadêmico iniciado até {formatDateOnlyBR(today)}.</p>;
   if (section === "permanencia")
     return (
       <RetentionSection

@@ -22,7 +22,6 @@
 .heading,
 .controls,
 .period,
-.demo,
 .foot {
   display: flex;
   align-items: center;
@@ -37,10 +36,16 @@
   color: var(--heading);
 }
 .demo {
-  padding: 0.6rem 1rem;
-  background: var(--info-muted);
-  border-radius: 0.55rem;
-  font-size: 0.875rem;
+  position: fixed;
+  inset-inline-end: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  z-index: 10;
+}
+.demoOptions {
+  display: grid;
+}
+.demoOptions > strong {
+  padding: 0.4rem 0.65rem;
 }
 .period {
   justify-content: flex-start;
