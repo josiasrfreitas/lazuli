@@ -1,0 +1,98 @@
+Despesas · tarefa 11 · 02/12/2026 · feat/catalogo-estagios
+
+Base e execução
+  git pull --ff-only origin feat/catalogo-estagios encontrou a branch atualizada.
+  HEAD inicial a5ca661898a6915ba5b6e88e3483aac682243a02, árvore limpa.
+  Nenhum commit desde a publicação do handoff. Desde 1c401dca, havia apenas
+  o próprio handoff. O cadastro usa monthlyExpenseOccurrences para materializar
+  as parcelas. O worker usa o valor mensal de Expense para estender a janela.
+
+  PostgreSQL 16 em container descartável. Bancos despesas_qa11 (aceite),
+  despesas_qa11_tests (testes) e hatchet_qa11 (motor). S3Mock exclusivo com
+  bucket lazuli-despesas-qa11. Hatchet Lite exclusivo, namespace
+  lazuli-despesas-qa11. O lançador exigiu configuração por banco, comparou
+  host, porta e nome com o destino esperado e consultou current_database()
+  pela conexão efetiva. Conferiu porta publicada, endpoint e HEAD do bucket,
+  namespace, destinos REST e gRPC do token, prontidão do motor e conexão gRPC.
+  Com o arquivo de ambiente ausente, o comando sentinela não foi executado.
+  A mesma guarda precedeu migrate deploy, preparo, web, worker, disparos e
+  testes com gravação. Foram aplicadas as migrações existentes nos dois bancos.
+  O preparo criou a conta de aceite e cadastrou a regra pela API de Finanças.
+
+Orca · Despesas → Ver parcelas
+  Locadora do campus, Aluguel mensal, R$ 100,00, início em 15/07/2026.
+  Primeiro vencimento em 10/08/2026. Uma regra até cancelar, inicialmente
+  com doze competências de 07/2026 a 06/2027. Os meses abaixo referem-se
+  à competência, inclusive quando o vencimento cai no mês seguinte.
+
+  Em 1280 × 800 no tema claro, “Reajustar valor” abriu com foco no mês.
+  Tab alcançou o valor. O corpo do diálogo media 196 px e cabia sem rolagem.
+  A confirmação por Enter com “Só neste mês” alterou setembro. Depois da
+  recarga, a tabela e o SQL mostraram os mesmos valores e saldos:
+       08/2026  R$ 100,00     09/2026  R$ 120,00     10/2026  R$ 100,00
+  As outras nove competências também continuaram em R$ 100,00 no banco.
+
+  Em “Deste mês em diante”, a confirmação fixou R$ 135,00 desde setembro.
+  Após recarregar, 07 e 08/2026 permaneceram em R$ 100,00. As dez parcelas
+  de 09/2026 a 06/2027 tinham valor e saldo de R$ 135,00 na tela e no SQL.
+
+Tempo e extensão real
+  Um preload temporário no Node leu a data simulada de um arquivo para Date
+  sem argumentos e Date.now no processo do worker. Web e motor continuaram
+  no relógio da máquina. Cada chamada usou o cliente Hatchet para disparar
+  expense-forecast-extend com payload vazio e aguardou o resultado.
+  O cron diário 0 15 3 * * * estava habilitado no motor de teste.
+  No disparo em 01/07/2026 03:00 UTC a regra ainda tinha doze competências.
+  Em 01/08/2026 03:00 UTC, execução 6fddc65c-19f1-494e-b796-25c14d9b77f4
+  concluída. Após recarregar, a 13ª linha era a competência 07/2027, vencimento
+  10/08/2027, valor e saldo de R$ 135,00. No banco, 13.500 centavos.
+
+Encerramento no Orca durante a extensão da mesma regra
+  Em “Registrar pagamento”, um Pix de R$ 170,00 em 02/12/2026 distribuiu
+  R$ 35,00 à competência 10/2026 e R$ 135,00 à 11/2026. O resumo indicou
+  R$ 100,00 de saldo restante. A consulta recarregada mostrou setembro sem
+  pagamento, outubro parcial e novembro pago. Abrimos os dois históricos.
+
+  No tema escuro a 375 × 812, o diálogo de encerramento tinha largura de
+  343 px. O documento media 375 px. Informamos 08/2026 como último mês.
+  O relógio do worker avançou para 01/09/2026 03:00 UTC. Uma conexão de
+  controle reteve LOCK TABLE "PayableInstallment" IN SHARE MODE. O worker
+  obteve a trava da despesa e chegou ao INSERT da competência 08/2027.
+  pg_stat_activity e pg_blocking_pids confirmaram a cadeia antes do COMMIT:
+       PID 347  INSERT em PayableInstallment   relation       bloqueado por 343
+       PID 341  FOR NO KEY UPDATE em Expense   transactionid  bloqueado por 347
+  O segundo PID era a confirmação de “Encerrar recorrência” clicada no Orca.
+  Liberada a conexão 343, o workflow 97788994-3d8a-4efa-bb6e-78b8d52e9406
+  concluiu e o Orca confirmou o encerramento. A nova parcela de 08/2027
+  também saiu da previsão. Expense.recurrenceEndsOn ficou em 31/08/2026.
+
+  Quatro parcelas visíveis após recarregar. Conferência independente em
+  centavos com PayableInstallment e SupplierPaymentAllocation:
+       Competência   Valor   Saldo   Alocações
+       07/2026       10000   10000       0
+       08/2026       10000   10000       0
+       10/2026       13500   10000       1
+       11/2026       13500       0       1
+  Das 14 competências distintas armazenadas, dez ficaram com deleted_at
+  preenchido, inclusive 09/2026. No disparo de 01/10/2026 03:00 UTC,
+  b0e1bbe5-a4f3-4634-8c0e-85ed4e04519f concluiu. A recarga continuou com
+  as mesmas quatro linhas. A leitura SQL de todas as parcelas permaneceu
+  idêntica, inclusive nas retiradas. O texto dos dois históricos no Orca
+  coincidiu integralmente com a leitura anterior ao encerramento. Ambos
+  mostraram o Pix de 02/12/2026 por Caixa de aceite e os dois rateios,
+  com R$ 35,00 ou R$ 135,00 identificado como “esta parcela”.
+  No reajuste a 375 px, mês e valor ficaram alinhados na mesma linha. Tab
+  passou do mês ao valor e ao escopo, seta direita alcançou “Deste mês em
+  diante” e Escape devolveu o foco ao botão “Reajustar valor”.
+
+Testes e verificações
+  15 testes aprovados. Dois de integração do worker cobriram a virada civil,
+  a retomada, a extensão simultânea, os dois reajustes, o fechamento
+  concorrente e o histórico preservado. Nove testes de transporte de Despesas
+  e um de cadastro recorrente passaram, incluindo 401 na nova mutação sem
+  sessão. Três testes de formulário conferiram campos, escopos e confirmação.
+  Typecheck passou em web, API, worker e worker-handlers. O gate de qualidade
+  dos testes alterados teve zero erros e zero avisos. Nos três arquivos com
+  diagnóstico de lint anterior, Oxlint passou de 27 erros e 7 avisos na base
+  para 26 erros e 7 avisos, sem aumento por arquivo e regra. Bateria completa
+  reservada à integração ou CI. Os três cenários de aceite passaram.

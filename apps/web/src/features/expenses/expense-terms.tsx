@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactElement } from "react";
+import { useState, type RefObject, type ReactElement } from "react";
 import { expenseInstallments } from "@lazuli/domain";
 import { expenseScheduleSchema } from "@lazuli/validators";
 import {
@@ -43,25 +43,7 @@ export function ExpenseTerms({
     <>
       <div className="grid grid-cols-2 gap-3">
         <ExpenseAmountField label="Valor total" amount={amount} setAmount={setAmount} />
-        <Field>
-          <Label htmlFor="expense-month">Competência</Label>
-          <Input
-            id="expense-month"
-            name="competence"
-            autoComplete="off"
-            inputMode="numeric"
-            placeholder="MM/AAAA"
-            value={competence}
-            onChange={(event) =>
-              setCompetence(
-                event.target.value
-                  .replaceAll(/\D/g, "")
-                  .slice(0, MONTH_DIGITS)
-                  .replace(/^(\d{2})(\d+)/, "$1/$2"),
-              )
-            }
-          />
-        </Field>
+        <ExpenseMonthField value={competence} onChange={setCompetence} />
         <Field>
           <Label htmlFor="expense-count">Nº de parcelas</Label>
           <Input
@@ -123,15 +105,18 @@ export function ExpenseAmountField({
   amount,
   setAmount,
   label,
+  error,
 }: {
   amount: number | null;
   setAmount: (amount: number | null) => void;
   label: string;
+  error?: string | undefined;
 }): ReactElement {
   return (
     <Field>
       <Label htmlFor="expense-amount">{label}</Label>
       <CurrencyInput
+        invalid={Boolean(error)}
         id="expense-amount"
         name="amount"
         autoComplete="off"
@@ -139,6 +124,46 @@ export function ExpenseAmountField({
         value={amount}
         onValueChange={setAmount}
       />
+      {error && <FieldError match>{error}</FieldError>}
+    </Field>
+  );
+}
+
+export function ExpenseMonthField({
+  value,
+  onChange,
+  label = "Competência",
+  first,
+  error,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  label?: string;
+  first?: RefObject<HTMLInputElement | null>;
+  error?: string | undefined;
+}): ReactElement {
+  return (
+    <Field>
+      <Label htmlFor="expense-month">{label}</Label>
+      <Input
+        id="expense-month"
+        ref={first}
+        invalid={Boolean(error)}
+        name="competence"
+        autoComplete="off"
+        inputMode="numeric"
+        placeholder="MM/AAAA"
+        value={value}
+        onChange={(event) =>
+          onChange(
+            event.target.value
+              .replaceAll(/\D/g, "")
+              .slice(0, MONTH_DIGITS)
+              .replace(/^(\d{2})(\d+)/, "$1/$2"),
+          )
+        }
+      />
+      {error && <FieldError match>{error}</FieldError>}
     </Field>
   );
 }

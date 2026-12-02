@@ -1,3 +1,4 @@
+import { changeExpenseRecurrence } from "./change-expense-recurrence.js";
 import { createHash, randomUUID } from "node:crypto";
 import { lockCreationCommand } from "../../creation-command.js";
 import { expenseInstallments, monthlyExpenseOccurrences } from "@lazuli/domain";
@@ -10,6 +11,7 @@ import {
 } from "./supplier-payments.js";
 import { listExpenses, listPayables, expenseFilterOptions } from "./expense-lists.js";
 import type {
+  ChangeExpenseRecurrence,
   SupplierPaymentInput,
   SupplierPaymentReversalInput,
   ExpenseInput,
@@ -28,6 +30,7 @@ export type ExpenseOperations = {
   recordSupplierPayment(input: SupplierPaymentInput): Promise<{ id: string }>;
   supplierPaymentHistory(installmentId: string): ReturnType<typeof supplierPaymentHistory>;
   suppliers(): Promise<{ name: string }[]>;
+  changeExpenseRecurrence(input: ChangeExpenseRecurrence): Promise<void>;
   createExpense(input: ExpenseInput): Promise<{ id: string }>;
   expenses(input: ExpenseListInput): ReturnType<typeof listExpenses>;
   payables(input: PayableListInput): ReturnType<typeof listPayables>;
@@ -48,6 +51,7 @@ export function expenseOperations(db: FinanceDatabase, staffUserId: string): Exp
     recordSupplierPayment: (input) => recordSupplierPayment(db, staffUserId, input),
     supplierPaymentHistory: (id) => supplierPaymentHistory(db, id),
     suppliers: () => db.supplier.findMany({ select: { name: true }, orderBy: { name: "asc" } }),
+    changeExpenseRecurrence: (input) => changeExpenseRecurrence(db, input),
     createExpense: (input) => createExpense(db, { staffUserId, input }),
     expenses: (input) => listExpenses(db, input),
     payables: (input) => listPayables(db, input),

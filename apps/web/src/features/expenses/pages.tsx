@@ -17,6 +17,7 @@ import {
 import { trpc } from "~/lib/trpc";
 import { formatBRLFromCents, formatDateOnlyBR, toDateOnlySaoPaulo } from "~/lib/format";
 import { financeInstallmentsPaginationPolicy as pagination } from "@lazuli/validators";
+import { ChangeRecurrenceDialog } from "./change-recurrence-dialog";
 import { ExpenseListControls } from "./list-controls";
 import { useExpenseFilters, type ExpenseFilters } from "./list-filters";
 
@@ -335,12 +336,14 @@ export function PayablesPage(): ReactElement {
       controls={
         <div className="flex flex-wrap items-center gap-2">
           {detail ? (
-            <Link
-              className="text-interactive underline"
-              href={origin ? `/despesas?${origin}` : "/despesas"}
-            >
-              Voltar às despesas
-            </Link>
+            <ExpenseDetailControls
+              origin={origin}
+              purchase={purchase}
+              onSaved={(message) => {
+                setSelected([]);
+                setNotice(message);
+              }}
+            />
           ) : (
             <ExpenseListControls filters={filters} compact={compact} payables />
           )}
@@ -398,5 +401,36 @@ function ExpenseSummary({ purchase }: { purchase: Payable }): ReactElement {
         ? "Recorrência mensal"
         : "Competência " + formatDateOnlyBR(purchase.competence).slice("DD/".length)}
     </span>
+  );
+}
+
+function ExpenseDetailControls({
+  origin,
+  purchase,
+  onSaved,
+}: {
+  origin: string | null;
+  purchase: Payable | undefined;
+  onSaved: (message: string) => void;
+}): ReactElement {
+  return (
+    <>
+      <Link
+        className="text-interactive underline"
+        href={origin ? `/despesas?${origin}` : "/despesas"}
+      >
+        Voltar às despesas
+      </Link>
+      {purchase?.recurring &&
+        (["adjust", "end"] as const).map((action) => (
+          <ChangeRecurrenceDialog
+            key={purchase.expenseId + action}
+            action={action}
+            expenseId={purchase.expenseId}
+            description={purchase.supplier + " · " + purchase.reason}
+            onSaved={onSaved}
+          />
+        ))}
+    </>
   );
 }

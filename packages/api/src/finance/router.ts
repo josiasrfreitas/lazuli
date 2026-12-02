@@ -5,6 +5,7 @@ import { createServiceLogger, logDevelopmentProcess } from "@lazuli/logging";
 import {
   supplierPaymentReversalSchema,
   supplierPaymentSchema,
+  changeExpenseRecurrenceSchema,
   expenseInputSchema,
   expenseListSchema,
   payableListSchema,
@@ -92,6 +93,13 @@ export const financeRouter = router({
       isolationLevel: "ReadCommitted",
     }),
   ),
+  changeExpenseRecurrence: adminProcedure
+    .input(changeExpenseRecurrenceSchema)
+    .mutation(({ ctx, input }) =>
+      ctx.db.$transaction((tx) => finance(tx, ctx.staffUser.id).changeExpenseRecurrence(input), {
+        isolationLevel: "ReadCommitted",
+      }),
+    ),
   createExpense: adminProcedure.input(expenseInputSchema).mutation(({ ctx, input }) =>
     ctx.db.$transaction((tx) => finance(tx, ctx.staffUser.id).createExpense(input), {
       isolationLevel: "ReadCommitted",

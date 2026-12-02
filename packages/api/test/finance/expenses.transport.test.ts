@@ -332,3 +332,12 @@ void it("requires an administrative session and a reason to reverse a supplier p
     assert.match(await response.text(), field);
   }
 });
+
+void it("requires an administrative session to change a recurrence", async () => {
+  const response = await callHttpMutation({
+    path: "finance.changeExpenseRecurrence",
+    body: { expenseId: randomUUID(), action: "end", competence: "2026-08" },
+    staffUser: null,
+  });
+  assert.equal(response.status, 401);
+});

@@ -186,3 +186,19 @@ export const supplierPaymentReversalSchema = z
 
 export type SupplierPaymentReversalInput = z.infer<typeof supplierPaymentReversalSchema>;
 export type SupplierPaymentInput = z.infer<typeof supplierPaymentSchema>;
+
+const recurrenceMonth = z.object({
+  expenseId: z.string().uuid(),
+  competence: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
+});
+export const changeExpenseRecurrenceSchema = z.discriminatedUnion("action", [
+  recurrenceMonth.extend({ action: z.literal("end") }).strict(),
+  recurrenceMonth
+    .extend({
+      action: z.literal("adjust"),
+      scope: z.enum(["month", "following"]),
+      amountCents: scheduleFields.shape.amountCents,
+    })
+    .strict(),
+]);
+export type ChangeExpenseRecurrence = z.infer<typeof changeExpenseRecurrenceSchema>;
