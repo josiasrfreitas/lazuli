@@ -104,3 +104,26 @@ export const expenseFilterOptionsSchema = z.object({
 export type ExpenseListInput = z.infer<typeof expenseListSchema>;
 export type PayableListInput = z.infer<typeof payableListSchema>;
 export type ExpenseFilterOptionsInput = z.infer<typeof expenseFilterOptionsSchema>;
+
+export const supplierPaymentSchema = z
+  .object({
+    paymentId: z.string().uuid(),
+    paidOn: civilDateSchema,
+    method: z.string().min(1),
+    allocations: z
+      .array(
+        z
+          .object({
+            installmentId: z.string().uuid(),
+            amountCents: z.number().int().positive().max(MAX_CENTS),
+          })
+          .strict(),
+      )
+      .min(1)
+      .refine(
+        (rows) => new Set(rows.map((row) => row.installmentId)).size === rows.length,
+        "Cada parcela deve aparecer uma única vez.",
+      ),
+  })
+  .strict();
+export type SupplierPaymentInput = z.infer<typeof supplierPaymentSchema>;

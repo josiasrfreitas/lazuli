@@ -258,3 +258,31 @@ void it("requires a session for listing queries and serializes paginated results
   });
   assert.equal(invalid.status, 400);
 });
+
+void it("requires the payment author's session and refuses client-supplied authorship", async () => {
+  const body = {
+    paymentId: randomUUID(),
+    method: "PIX",
+    paidOn: "2026-11-25",
+    allocations: [{ installmentId: randomUUID(), amountCents: 40000 }],
+  };
+  const path = "finance.recordSupplierPayment";
+  assert.equal((await callHttpMutation({ path, body, staffUser: null })).status, 401);
+  const forged = await callHttpMutation({
+    path,
+    body: { ...body, createdById: randomUUID() },
+    staffUser: ADMIN,
+  });
+  assert.equal(forged.status, 400);
+  assert.match(await forged.text(), /createdById/);
+  assert.equal(
+    (
+      await callHttpQuery({
+        path: "finance.supplierPaymentHistory",
+        body: { installmentId: body.allocations[0]!.installmentId },
+        staffUser: null,
+      })
+    ).status,
+    401,
+  );
+});

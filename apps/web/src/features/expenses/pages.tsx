@@ -1,9 +1,13 @@
 "use client";
-import { useSyncExternalStore, type ReactElement } from "react";
+import { useState, useRef, useSyncExternalStore, type ReactElement } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import type { RouterOutputs } from "@lazuli/api";
 import {
+  Badge,
+  type BadgeVariant,
+  Button,
+  Checkbox,
   DataTablePage,
   DataTable,
   type DataTableColumn,
@@ -16,8 +20,11 @@ import { financeInstallmentsPaginationPolicy as pagination } from "@lazuli/valid
 import { ExpenseListControls } from "./list-controls";
 import { useExpenseFilters, type ExpenseFilters } from "./list-filters";
 
+import { SupplierPaymentDialog, type Payable } from "./supplier-payment-dialog";
+import { SupplierPaymentHistory } from "./supplier-payment-history";
+
 type Expense = RouterOutputs["finance"]["expenses"]["rows"][number];
-type Payable = RouterOutputs["finance"]["payables"]["rows"][number];
+
 const supplierColumn: DataTableColumn<Expense | Payable> = {
   id: "supplier",
   header: "Fornecedor",
@@ -60,8 +67,34 @@ const openColumn: DataTableColumn<Payable> = {
   id: "open",
   header: "Saldo em aberto",
   numeric: true,
-  cell: (row) => formatBRLFromCents(row.openCents),
+  cell: (row) => <Balance row={row} />,
 };
+function payableStatus(row: Payable): { label: string; variant: BadgeVariant } {
+  if (row.openCents === 0) return { label: "Paga", variant: "success" };
+  const today = toDateOnlySaoPaulo(new Date());
+  const partial = row.openCents < row.amountCents;
+  if (row.dueDate < today)
+    return { label: partial ? "Parcial · Vencida" : "Vencida", variant: "destructive" };
+  if (partial) return { label: "Parcial", variant: "warning" };
+  if (row.dueDate === today) return { label: "Vence hoje", variant: "warning" };
+  return { label: "A vencer", variant: "neutral" };
+}
+function Balance({ row, nominal = false }: { row: Payable; nominal?: boolean }): ReactElement {
+  const { label, variant } = payableStatus(row);
+  return (
+    <div className="grid justify-items-end gap-1">
+      <span>{formatBRLFromCents(row.openCents)}</span>
+      {nominal && (
+        <span className="text-caption text-muted-foreground">
+          de {formatBRLFromCents(row.amountCents)}
+        </span>
+      )}
+      <Badge variant={variant}>{label}</Badge>
+      {row.openCents < row.amountCents && <SupplierPaymentHistory row={row} />}
+    </div>
+  );
+}
+
 const payableColumns = [dueColumn, supplierColumn, reasonColumn, amountColumn, openColumn];
 const purchaseColumns: DataTableColumn<Payable>[] = [
   dueColumn,
@@ -109,14 +142,7 @@ const compactPayables: DataTableColumn<Payable>[] = [
     ...openColumn,
     header: "Em aberto",
     width: "standard",
-    cell: (row) => (
-      <>
-        {formatBRLFromCents(row.openCents)}
-        <span className="block text-caption text-muted-foreground">
-          de {formatBRLFromCents(row.amountCents)}
-        </span>
-      </>
-    ),
+    cell: (row) => <Balance row={row} nominal />,
   },
 ];
 
@@ -235,6 +261,37 @@ export function PayablesPage(): ReactElement {
       ? { expenseId, page: common.page, pageSize: common.pageSize }
       : { ...common, dueFrom, dueTo, status, sort: payableSort },
   );
+  const [selected, setSelected] = useState<Payable[]>([]);
+  const [notice, setNotice] = useState("");
+  const successFocus = useRef<HTMLSpanElement>(null);
+  const baseColumns = detail ? purchaseColumns : compact ? compactPayables : payableColumns;
+  const [first, ...rest] = baseColumns;
+  const columns = first
+    ? [
+        {
+          ...first,
+          cell: (row: Payable) => (
+            <div className="flex items-center gap-2">
+              {row.openCents > 0 && (
+                <Checkbox
+                  aria-label={`Selecionar ${row.supplier}, ${row.reason}, vencimento ${formatDateOnlyBR(row.dueDate)}`}
+                  checked={selected.some((r) => r.id === row.id)}
+                  disabled={selected.length > 0 && selected[0]?.supplierId !== row.supplierId}
+                  onCheckedChange={(checked) => {
+                    setNotice("");
+                    setSelected((prev) =>
+                      checked ? [...prev, row] : prev.filter((r) => r.id !== row.id),
+                    );
+                  }}
+                />
+              )}
+              <div className="min-w-0">{first.cell(row)}</div>
+            </div>
+          ),
+        },
+        ...rest,
+      ]
+    : rest;
   const purchase = detail ? list.data?.rows[0] : undefined;
   const filtered =
     !detail &&
@@ -243,28 +300,50 @@ export function PayablesPage(): ReactElement {
     <DataTablePage
       title="Parcelas a pagar"
       controls={
-        detail ? (
-          <Link
-            className="text-interactive underline"
-            href={origin ? `/despesas?${origin}` : "/despesas"}
-          >
-            Voltar às despesas
-          </Link>
-        ) : (
-          <ExpenseListControls filters={filters} compact={compact} payables />
-        )
+        <div className="flex flex-wrap items-center gap-2">
+          {detail ? (
+            <Link
+              className="text-interactive underline"
+              href={origin ? `/despesas?${origin}` : "/despesas"}
+            >
+              Voltar às despesas
+            </Link>
+          ) : (
+            <ExpenseListControls filters={filters} compact={compact} payables />
+          )}
+          {selected.length > 0 && (
+            <Button type="button" size="sm" variant="ghost" onClick={() => setSelected([])}>
+              Limpar seleção
+            </Button>
+          )}
+          <SupplierPaymentDialog
+            rows={selected}
+            successFocus={successFocus}
+            onPaid={(total) => {
+              setNotice(`Pagamento de ${formatBRLFromCents(total)} registrado.`);
+              setSelected([]);
+            }}
+          />
+        </div>
       }
       summary={
-        purchase && (
-          <span className="break-words">
-            {purchase.supplier} · {purchase.reason} · Competência{" "}
-            {formatDateOnlyBR(purchase.competence).slice("DD/".length)}
+        <>
+          <span role="status" tabIndex={-1} ref={successFocus}>
+            {selected.length
+              ? `${selected[0]?.supplier} · ${selected.length} ${selected.length === 1 ? "parcela" : "parcelas"} · ${formatBRLFromCents(selected.reduce((sum, row) => sum + row.openCents, 0))}`
+              : notice}
           </span>
-        )
+          {purchase && !selected.length && (
+            <span className="break-words">
+              {purchase.supplier} · {purchase.reason} · Competência{" "}
+              {formatDateOnlyBR(purchase.competence).slice("DD/".length)}
+            </span>
+          )}
+        </>
       }
     >
       <DataTable
-        columns={detail ? purchaseColumns : compact ? compactPayables : payableColumns}
+        columns={columns}
         label="Parcelas a pagar"
         state={tableState(list.data?.rows, list.isError, filtered)}
         {...(!list.isError && { pagination: tablePagination(filters, list.data) })}

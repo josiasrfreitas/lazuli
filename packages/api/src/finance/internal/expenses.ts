@@ -1,7 +1,9 @@
 import { expenseInstallments } from "@lazuli/domain";
 import { TRPCError } from "@trpc/server";
+import { recordSupplierPayment, supplierPaymentHistory } from "./supplier-payments.js";
 import { listExpenses, listPayables, expenseFilterOptions } from "./expense-lists.js";
 import type {
+  SupplierPaymentInput,
   ExpenseInput,
   ExpenseListInput,
   PayableListInput,
@@ -10,6 +12,8 @@ import type {
 import { toDateOnly, type FinanceDatabase } from "./shared.js";
 
 export type ExpenseOperations = {
+  recordSupplierPayment(input: SupplierPaymentInput): Promise<{ id: string }>;
+  supplierPaymentHistory(installmentId: string): ReturnType<typeof supplierPaymentHistory>;
   suppliers(): Promise<{ name: string }[]>;
   createExpense(input: ExpenseInput): Promise<{ id: string }>;
   expenses(input: ExpenseListInput): ReturnType<typeof listExpenses>;
@@ -19,6 +23,8 @@ export type ExpenseOperations = {
 
 export function expenseOperations(db: FinanceDatabase, staffUserId: string): ExpenseOperations {
   return {
+    recordSupplierPayment: (input) => recordSupplierPayment(db, staffUserId, input),
+    supplierPaymentHistory: (id) => supplierPaymentHistory(db, id),
     suppliers: () => db.supplier.findMany({ select: { name: true }, orderBy: { name: "asc" } }),
     async createExpense(input: ExpenseInput) {
       const reasonText = input.reasonId

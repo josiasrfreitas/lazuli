@@ -3,6 +3,7 @@ import { payerSubject, orderSubject, installmentSubject } from "../activity/subj
 import { activityTransaction } from "../activity/record.js";
 import { createServiceLogger, logDevelopmentProcess } from "@lazuli/logging";
 import {
+  supplierPaymentSchema,
   expenseInputSchema,
   expenseListSchema,
   payableListSchema,
@@ -68,6 +69,16 @@ export const financeRouter = router({
   payables: adminProcedure.input(payableListSchema).query(({ ctx, input }) =>
     ctx.db.$transaction((tx) => finance(tx, ctx.staffUser.id).payables(input), {
       isolationLevel: "RepeatableRead",
+    }),
+  ),
+  supplierPaymentHistory: adminProcedure
+    .input(z.object({ installmentId: z.string().uuid() }).strict())
+    .query(({ ctx, input }) =>
+      finance(ctx.db, ctx.staffUser.id).supplierPaymentHistory(input.installmentId),
+    ),
+  recordSupplierPayment: adminProcedure.input(supplierPaymentSchema).mutation(({ ctx, input }) =>
+    ctx.db.$transaction((tx) => finance(tx, ctx.staffUser.id).recordSupplierPayment(input), {
+      isolationLevel: "ReadCommitted",
     }),
   ),
   createExpense: adminProcedure

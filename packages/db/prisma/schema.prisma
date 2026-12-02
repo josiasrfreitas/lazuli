@@ -135,6 +135,7 @@ enum ArtifactKind {
 }
 
 model User {
+  supplierPayments SupplierPayment[]
   expensesRecorded Expense[]
   placementCaseEvents SemesterPlacementEvent[]
   undatedIntakes UndatedStudentIntake[]
@@ -1091,6 +1092,7 @@ model InstallmentAdjustment {
 }
 
 model PaymentMethod {
+  supplierPayments SupplierPayment[]
   id        String    @id @default(uuid()) @db.Uuid
   createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz
   updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz
@@ -2592,6 +2594,7 @@ model UndatedStudentIntake {
 }
 
 model Supplier {
+  payments SupplierPayment[]
   id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
   updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
@@ -2629,6 +2632,7 @@ model Expense {
 }
 
 model PayableInstallment {
+  allocations SupplierPaymentAllocation[]
   id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
   updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
@@ -2639,4 +2643,33 @@ model PayableInstallment {
   amountCents Int
   @@index([expenseId])
   @@index([dueDate, id])
+}
+
+model SupplierPayment {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz
+  supplierId String @db.Uuid
+  supplier Supplier @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  paidOn DateTime @db.Date
+  method String
+  paymentMethod PaymentMethod @relation(fields: [method], references: [code], onDelete: Restrict, onUpdate: Restrict)
+  createdById String @db.Uuid
+  createdBy User @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  allocations SupplierPaymentAllocation[]
+}
+
+model SupplierPaymentAllocation {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz
+  paymentId String @db.Uuid
+  payment SupplierPayment @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  installmentId String @db.Uuid
+  installment PayableInstallment @relation(fields: [installmentId], references: [id], onDelete: Restrict)
+  amountCents Int
+  @@unique([paymentId, installmentId])
+  @@index([installmentId])
 }

@@ -4,7 +4,8 @@ import type {
   ExpenseListInput,
   PayableListInput,
 } from "@lazuli/validators";
-import { toDateOnly, toDateOnlyString, type FinanceDatabase } from "./shared.js";
+import { payableBalances } from "./payable-balances.js";
+import { toDateOnlyString, type FinanceDatabase } from "./shared.js";
 
 const OPTION_LIMIT = 20;
 
@@ -89,35 +90,24 @@ export async function listExpenses(db: FinanceDatabase, input: ExpenseListInput)
 
 export async function listPayables(db: FinanceDatabase, input: PayableListInput) {
   const status = input.status ?? (input.expenseId ? "todas" : "abertas");
-  // Until supplier payments are recorded, the nominal amount is the full open balance.
-  const where: Prisma.PayableInstallmentWhereInput = {
-    expense: expenseWhere(input),
-    ...(input.expenseId && { expenseId: input.expenseId }),
-    ...(status === "abertas" && { amountCents: { gt: 0 } }),
-    ...(status === "quitadas" && { amountCents: 0 }),
-    dueDate: {
-      ...(input.dueFrom && { gte: toDateOnly(input.dueFrom) }),
-      ...(input.dueTo && { lte: toDateOnly(input.dueTo) }),
-    },
-  };
-  const result = pagination(await db.payableInstallment.count({ where }), input);
-  const rows = await db.payableInstallment.findMany({
-    where,
-    select: { id: true, amountCents: true, dueDate: true, expense: { select: purchaseFields } },
-    orderBy: [{ dueDate: input.sort === "vencimento" ? "asc" : "desc" }, { id: "asc" }],
-    skip: (result.page - 1) * result.pageSize,
-    take: result.pageSize,
-  });
-  return {
-    ...result,
-    rows: rows.map((row) => ({
-      id: row.id,
-      amountCents: row.amountCents,
-      openCents: row.amountCents,
-      dueDate: toDateOnlyString(row.dueDate),
-      supplier: row.expense.supplier.name,
-      reason: row.expense.reasonText,
-      competence: toDateOnlyString(row.expense.competence),
-    })),
-  };
+  let query = payableBalances(db);
+  if (input.expenseId) query = query.where("expenseId", "=", input.expenseId);
+  if (input.supplier) query = query.where("supplier", "=", input.supplier);
+  if (input.reason) query = query.where("reason", "=", input.reason);
+  if (input.dueFrom) query = query.where("dueDate", ">=", input.dueFrom);
+  if (input.dueTo) query = query.where("dueDate", "<=", input.dueTo);
+  if (status === "abertas") query = query.where("openCents", ">", 0);
+  if (status === "quitadas") query = query.where("openCents", "=", 0);
+  const { total } = await query
+    .select((eb) => eb.fn.countAll().as("total"))
+    .executeTakeFirstOrThrow();
+  const result = pagination(Number(total), input);
+  const rows = await query
+    .selectAll()
+    .orderBy("dueDate", input.sort === "vencimento" ? "asc" : "desc")
+    .orderBy("id", "asc")
+    .offset((result.page - 1) * result.pageSize)
+    .limit(result.pageSize)
+    .execute();
+  return { ...result, rows };
 }

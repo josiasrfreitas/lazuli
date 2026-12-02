@@ -88,9 +88,16 @@ void it("filters before counting, ordering and paging purchases and due dates", 
       ["2026-10-10", "2026-10-09"],
     );
 
-    // A zero nominal balance exercises visibility until payment allocations exist.
     const expenseId = purchases[8]!.id;
-    await db.payableInstallment.updateMany({ where: { expenseId }, data: { amountCents: 0 } });
+    const [installment] = (await finance.payables({ expenseId })).rows;
+    await finance.recordSupplierPayment({
+      paymentId: randomUUID(),
+      method: "PIX",
+      paidOn: "2026-10-10",
+      allocations: [{ installmentId: installment!.id, amountCents: 1000 }],
+    });
+    const openPage = await finance.payables({ ...filters, page: 2 });
+    assert.deepEqual([openPage.total, openPage.pageCount, openPage.page], [10, 1, 1]);
     assert.equal((await finance.payables(period)).total, 1);
     assert.equal((await finance.payables({ ...period, status: "todas" })).total, 2);
     assert.deepEqual(
@@ -102,6 +109,8 @@ void it("filters before counting, ordering and paging purchases and due dates", 
       [0],
     );
   } finally {
+    await db.supplierPaymentAllocation.deleteMany({ where: { payment: { createdById: id } } });
+    await db.supplierPayment.deleteMany({ where: { createdById: id } });
     await db.payableInstallment.deleteMany({ where: { expense: { createdById: id } } });
     await db.expense.deleteMany({ where: { createdById: id } });
     await db.supplier.deleteMany({ where: { name: { in: [supplier, secondSupplier] } } });
