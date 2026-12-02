@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { it } from "node:test";
 import { createElement, createRef } from "react";
 import { renderWithQueries } from "../support/query-render.js";
+import { RecurringExpenseTerms } from "../../src/features/expenses/recurring-expense-terms.js";
 import { ExpenseForm } from "../../src/features/expenses/new-expense-dialog.js";
 
 void it("offers a single form with a supplier list and named Brazilian money and date fields", () => {
@@ -17,6 +18,7 @@ void it("offers a single form with a supplier list and named Brazilian money and
     }),
   );
   assert.match(html, /Fornecedor existente/);
+  assert.match(html, /Recorrência mensal/);
   assert.match(html, /Compra já paga em dinheiro/);
   assert.doesNotMatch(html, /Resumo do pagamento/);
   assert.equal(html.match(/<form\b/g)?.length, 1);
@@ -36,5 +38,28 @@ void it("offers a single form with a supplier list and named Brazilian money and
   for (const tag of controls) {
     assert.match(tag, /placeholder="[^"]+"/);
     assert.match(tag, /autocomplete="off"/i);
+  }
+});
+
+void it("offers a monthly amount, independent billing date and both ways to end the term", () => {
+  const html = renderWithQueries(
+    createElement(RecurringExpenseTerms, {
+      amount: 12345,
+      setAmount: () => {},
+      error: null,
+    }),
+  );
+  assert.match(html, /Valor mensal/);
+  assert.match(html, /Até uma data/);
+  assert.match(html, /Até cancelar/);
+  const fields = html.match(/<input\b[^>]*>/g) ?? [];
+  assert.deepEqual(
+    fields.map((tag) => /name="([^"]+)"/.exec(tag)?.[1]),
+    ["amount", "startsOn", "dueDate", "endsOn"],
+  );
+  for (const field of fields.slice(1)) {
+    assert.match(field, /placeholder="DD\/MM\/AAAA"/);
+    assert.match(field, /autoComplete="off"/i);
+    assert.doesNotMatch(field, /type="date"/);
   }
 });

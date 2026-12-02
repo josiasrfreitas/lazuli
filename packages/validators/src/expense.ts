@@ -1,4 +1,4 @@
-import { addCalendarMonths } from "@lazuli/domain";
+import { addCalendarMonths, monthlyExpenseCount } from "@lazuli/domain";
 import { z } from "zod";
 import { financeInstallmentsPaginationPolicy } from "./pagination.js";
 import { civilDateSchema } from "./civil-date.js";
@@ -54,13 +54,54 @@ export const expenseInputSchema = scheduleFields
   .extend({
     commandId: z.string().uuid().optional(),
     cashPaidOn: civilDateSchema.optional(),
+    recurrence: z
+      .object({
+        startsOn: civilDateSchema,
+        endsOn: civilDateSchema.nullable(),
+      })
+      .strict()
+      .optional(),
     supplierName: z.string().trim().min(1).max(MAX_SUPPLIER_LENGTH),
     reasonText: z.string().trim().min(1).max(MAX_EXPENSE_REASON_LENGTH).optional(),
     reasonId: z.string().uuid().optional(),
     competence: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
   })
   .strict()
-  .superRefine(validateSchedule)
+  .superRefine((input, ctx) => {
+    const term = input.recurrence;
+    if (!term) return validateSchedule(input, ctx);
+    if (input.cashPaidOn || input.installmentCount !== 1)
+      ctx.addIssue({
+        code: "custom",
+        path: ["recurrence"],
+        message: "Informe somente as condições mensais da recorrência.",
+      });
+    if (term.endsOn && term.endsOn < term.startsOn)
+      ctx.addIssue({
+        code: "custom",
+        path: ["recurrence", "endsOn"],
+        message: "O fim da vigência deve ser igual ou posterior ao início.",
+      });
+    if (!term.startsOn.startsWith(input.competence + "-"))
+      ctx.addIssue({
+        code: "custom",
+        path: ["competence"],
+        message: "Use a competência inicial da vigência.",
+      });
+    const lastMonth = monthlyExpenseCount(term) - 1;
+    if (
+      [input.dueDate, term.startsOn].some(
+        (date) =>
+          date.startsWith("0000") ||
+          addCalendarMonths(date, lastMonth).length > "YYYY-MM-DD".length,
+      )
+    )
+      ctx.addIssue({
+        code: "custom",
+        path: ["dueDate"],
+        message: "A previsão deve ter anos de 0001 a 9999.",
+      });
+  })
   .refine((input) => !input.cashPaidOn || input.commandId, {
     path: ["commandId"],
     message: "Informe o identificador da confirmação.",

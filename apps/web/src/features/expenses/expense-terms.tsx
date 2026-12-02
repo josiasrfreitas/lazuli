@@ -42,17 +42,7 @@ export function ExpenseTerms({
   return (
     <>
       <div className="grid grid-cols-2 gap-3">
-        <Field>
-          <Label htmlFor="expense-amount">Valor total</Label>
-          <CurrencyInput
-            id="expense-amount"
-            name="amount"
-            autoComplete="off"
-            placeholder="R$ 0,00"
-            value={amount}
-            onValueChange={setAmount}
-          />
-        </Field>
+        <ExpenseAmountField label="Valor total" amount={amount} setAmount={setAmount} />
         <Field>
           <Label htmlFor="expense-month">Competência</Label>
           <Input
@@ -126,5 +116,29 @@ export function ExpenseTerms({
         </Table>
       )}
     </>
+  );
+}
+
+export function ExpenseAmountField({
+  amount,
+  setAmount,
+  label,
+}: {
+  amount: number | null;
+  setAmount: (amount: number | null) => void;
+  label: string;
+}): ReactElement {
+  return (
+    <Field>
+      <Label htmlFor="expense-amount">{label}</Label>
+      <CurrencyInput
+        id="expense-amount"
+        name="amount"
+        autoComplete="off"
+        placeholder="R$ 0,00"
+        value={amount}
+        onValueChange={setAmount}
+      />
+    </Field>
   );
 }

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { expenseInstallments } from "../src/expense-installments.js";
+import { expenseInstallments, monthlyExpenseOccurrences } from "../src/expense-installments.js";
 
 void it("splits the total in cents and anchors every monthly due date to the first", () => {
   assert.deepEqual(
@@ -16,5 +16,21 @@ void it("splits the total in cents and anchors every monthly due date to the fir
       (row) => row.dueDate,
     ),
     ["2026-01-31", "2026-02-28", "2026-03-31"],
+  );
+});
+
+void it("bills each competence at full price with an independent month-end due date", () => {
+  assert.deepEqual(
+    monthlyExpenseOccurrences({
+      competence: "2023-12",
+      dueDate: "2024-01-31",
+      amountCents: 31999,
+      recurrence: { startsOn: "2023-12-20", endsOn: "2024-02-05" },
+    }),
+    [
+      { competence: "2023-12-01", dueDate: "2024-01-31", amountCents: 31999 },
+      { competence: "2024-01-01", dueDate: "2024-02-29", amountCents: 31999 },
+      { competence: "2024-02-01", dueDate: "2024-03-31", amountCents: 31999 },
+    ],
   );
 });

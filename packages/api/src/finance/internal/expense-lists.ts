@@ -73,6 +73,8 @@ export async function listExpenses(db: FinanceDatabase, input: ExpenseListInput)
     select: {
       id: true,
       ...purchaseFields,
+      recurrenceStartsOn: true,
+      recurrenceEndsOn: true,
       createdBy: { select: { name: true } },
       amountCents: true,
       createdAt: true,
@@ -86,6 +88,12 @@ export async function listExpenses(db: FinanceDatabase, input: ExpenseListInput)
     rows: rows.map((row) => ({
       id: row.id,
       supplier: row.supplier.name,
+      recurrence: row.recurrenceStartsOn
+        ? {
+            startsOn: toDateOnlyString(row.recurrenceStartsOn),
+            endsOn: row.recurrenceEndsOn ? toDateOnlyString(row.recurrenceEndsOn) : null,
+          }
+        : null,
       reason: row.reasonText,
       amountCents: row.amountCents,
       competence: toDateOnlyString(row.competence),

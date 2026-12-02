@@ -42,14 +42,26 @@ const amountColumn: DataTableColumn<Expense | Payable> = {
   width: "narrow",
   cell: (row) => formatBRLFromCents(row.amountCents),
 };
+function expenseTerm(row: Expense): string {
+  if (!row.recurrence) return formatDateOnlyBR(row.competence).slice("DD/".length);
+  const { startsOn, endsOn } = row.recurrence;
+  return (
+    formatDateOnlyBR(startsOn) + (endsOn ? " a " + formatDateOnlyBR(endsOn) : " · Até cancelar")
+  );
+}
+
+function expenseAmount(row: Expense): string {
+  return formatBRLFromCents(row.amountCents) + (row.recurrence ? " / mês" : "");
+}
+
 const expenseColumns: DataTableColumn<Expense>[] = [
   supplierColumn,
   reasonColumn,
-  amountColumn,
+  { ...amountColumn, cell: expenseAmount },
   {
     id: "competence",
-    header: "Competência",
-    cell: (row) => formatDateOnlyBR(row.competence).slice("DD/".length),
+    header: "Competência / vigência",
+    cell: expenseTerm,
   },
   {
     id: "created",
@@ -69,8 +81,20 @@ const dueColumn: DataTableColumn<Payable> = {
   id: "due",
   header: "Vencimento",
   width: "narrow",
-  cell: (row) => formatDateOnlyBR(row.dueDate),
+  cell: (row) => (
+    <>
+      {formatDateOnlyBR(row.dueDate)}
+      <OccurrenceMonth row={row} />
+    </>
+  ),
 };
+function OccurrenceMonth({ row }: { row: Payable }): ReactElement | null {
+  return row.recurring ? (
+    <small className="block text-muted-foreground">
+      Competência {formatDateOnlyBR(row.competence).slice("DD/".length)}
+    </small>
+  ) : null;
+}
 const openColumn: DataTableColumn<Payable> = {
   id: "open",
   header: "Saldo em aberto",
@@ -142,6 +166,7 @@ const compactPayables: DataTableColumn<Payable>[] = [
         {purchaseLabel(row)}
         <span className="block text-caption text-muted-foreground">
           Vence em {formatDateOnlyBR(row.dueDate)}
+          <OccurrenceMonth row={row} />
         </span>
       </>
     ),
@@ -163,7 +188,7 @@ function compactExpenses(action: DataTableColumn<Expense>): DataTableColumn<Expe
         <>
           {purchaseLabel(row)}
           <span className="block text-caption text-muted-foreground">
-            Competência {formatDateOnlyBR(row.competence).slice("DD/".length)}
+            {row.recurrence ? "Vigência" : "Competência"} {expenseTerm(row)}
           </span>
           <span className="block text-caption text-muted-foreground">
             Cadastro <ExpenseRegistration row={row} />
@@ -176,7 +201,7 @@ function compactExpenses(action: DataTableColumn<Expense>): DataTableColumn<Expe
       width: "standard",
       cell: (row) => (
         <>
-          {formatBRLFromCents(row.amountCents)}
+          {expenseAmount(row)}
           <span className="block">{action.cell(row)}</span>
         </>
       ),
@@ -341,12 +366,7 @@ export function PayablesPage(): ReactElement {
               ? `${selected[0]?.supplier} · ${selected.length} ${selected.length === 1 ? "parcela" : "parcelas"} · ${formatBRLFromCents(selected.reduce((sum, row) => sum + row.openCents, 0))}`
               : notice}
           </span>
-          {purchase && !selected.length && (
-            <span className="break-words">
-              {purchase.supplier} · {purchase.reason} · Competência{" "}
-              {formatDateOnlyBR(purchase.competence).slice("DD/".length)}
-            </span>
-          )}
+          {purchase && !selected.length && <ExpenseSummary purchase={purchase} />}
         </>
       }
     >
@@ -367,5 +387,16 @@ export function PayablesPage(): ReactElement {
         onRetry={() => void list.refetch()}
       />
     </DataTablePage>
+  );
+}
+
+function ExpenseSummary({ purchase }: { purchase: Payable }): ReactElement {
+  return (
+    <span className="block break-words">
+      {purchase.supplier} · {purchase.reason} ·{" "}
+      {purchase.recurring
+        ? "Recorrência mensal"
+        : "Competência " + formatDateOnlyBR(purchase.competence).slice("DD/".length)}
+    </span>
   );
 }

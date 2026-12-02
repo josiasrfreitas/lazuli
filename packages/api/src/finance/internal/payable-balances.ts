@@ -18,7 +18,8 @@ export function payableBalances(db: FinanceDatabase) {
     ])
     .select([
       sql<string>`i."dueDate"::text`.as("dueDate"),
-      sql<string>`e.competence::text`.as("competence"),
+      sql<boolean>`i."occurrenceCompetence" IS NOT NULL`.as("recurring"),
+      sql<string>`COALESCE(i."occurrenceCompetence", e.competence)::text`.as("competence"),
     ])
     .select((eb) => {
       const allocations = eb

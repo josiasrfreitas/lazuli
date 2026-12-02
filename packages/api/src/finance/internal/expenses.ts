@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { lockCreationCommand } from "../../creation-command.js";
-import { expenseInstallments } from "@lazuli/domain";
+import { expenseInstallments, monthlyExpenseOccurrences } from "@lazuli/domain";
 import { TRPCError } from "@trpc/server";
 import { attachSupplierProof, type SupplierProofUpload } from "./supplier-payment-proofs.js";
 import {
@@ -76,6 +76,7 @@ async function createExpense(
           input.dueDate,
           input.installmentCount,
           input.cashPaidOn,
+          ...(input.recurrence ? [input.recurrence.startsOn, input.recurrence.endsOn] : []),
         ]),
       )
       .digest("hex");
@@ -131,6 +132,17 @@ async function insertExpense(
     update: { deletedAt: null },
     select: { id: true },
   });
+  const { recurrence } = input;
+  const installments = recurrence
+    ? monthlyExpenseOccurrences({ ...input, recurrence }).map((row) => ({
+        occurrenceCompetence: toDateOnly(row.competence),
+        dueDate: toDateOnly(row.dueDate),
+        amountCents: row.amountCents,
+      }))
+    : expenseInstallments(input).map(({ amountCents, dueDate }) => ({
+        dueDate: toDateOnly(dueDate),
+        amountCents,
+      }));
   return db.expense.create({
     data: {
       ...(input.commandId && { id: input.commandId, commandFingerprint }),
@@ -140,12 +152,12 @@ async function insertExpense(
       createdById: staffUserId,
       competence: toDateOnly(input.competence + "-01"),
       amountCents: input.amountCents,
-      installments: {
-        create: expenseInstallments(input).map(({ amountCents, dueDate }) => ({
-          dueDate: toDateOnly(dueDate),
-          amountCents,
-        })),
-      },
+      ...(recurrence && {
+        recurrenceStartsOn: toDateOnly(recurrence.startsOn),
+        recurrenceEndsOn: recurrence.endsOn ? toDateOnly(recurrence.endsOn) : null,
+        firstRecurringDueDate: toDateOnly(input.dueDate),
+      }),
+      installments: { createMany: { data: installments } },
     },
     select: { id: true, installments: { select: { id: true, amountCents: true } } },
   });

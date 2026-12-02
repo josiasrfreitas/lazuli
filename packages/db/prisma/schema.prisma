@@ -2616,6 +2616,9 @@ model ExpenseReason {
 }
 
 model Expense {
+  recurrenceStartsOn DateTime? @db.Date
+  recurrenceEndsOn DateTime? @db.Date
+  firstRecurringDueDate DateTime? @db.Date
   commandFingerprint String? @map("command_fingerprint") @db.VarChar(64)
   id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   createdAt DateTime @default(now()) @db.Timestamptz
@@ -2635,6 +2638,8 @@ model Expense {
 }
 
 model PayableInstallment {
+  occurrenceCompetence DateTime? @db.Date
+  @@unique([expenseId, occurrenceCompetence])
   allocations SupplierPaymentAllocation[]
   id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
