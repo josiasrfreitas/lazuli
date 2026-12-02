@@ -1,0 +1,218 @@
+QA integrado de Despesas e Parcelas a pagar — 2 de dezembro de 2026
+josiasrfreitas/lazuli · feat/catalogo-estagios
+SHA testado: 6236c27d95b9cadec9db2d1e5d4fdcf019fb834b
+
+Base e isolamento
+  O primeiro comando, git pull --ff-only origin feat/catalogo-estagios,
+  retornou “Already up to date”. Árvore limpa. Desde a implementação
+  3a93e898, o diff contém somente os dois handoffs (+41/-1).
+  Os resultados abaixo são desta rodada. Os aceites individuais orientaram
+  os cenários, inclusive a perda de resposta e as duas esperas por trava.
+
+  Rede Docker dqa14. PostgreSQL 16 em 127.0.0.1:55414, bancos despesas_qa14
+  (Orca) e despesas_qa14_tests (suítes). S3Mock dedicado, bucket
+  lazuli-despesas-qa14 em 127.0.0.1:59014. Hatchet Lite dedicado, banco
+  hatchet_qa14, namespace lazuli-despesas-qa14, REST localhost:58814 e
+  gRPC localhost:57014. Web na porta 3314. Contas administrativas sintéticas
+  QA Lancamento e QA Caixa. O preparo criou somente essas duas contas.
+
+  Antes de migrate deploy, preparo de contas, web, worker, disparos e testes
+  com escrita, o lançador exigiu a configuração do banco escolhido, comparou
+  host/porta/nome e consultou current_database() pela DATABASE_URL efetiva.
+  Conferiu portas publicadas, endpoint e HEAD do bucket, namespace, destinos
+  do token temporário, prontidão REST e conexão gRPC. Com a configuração
+  retirada, o lançador terminou com erro e o arquivo sentinela não foi criado.
+  Repetido com apenas HATCHET_CLIENT_NAMESPACE ausente: segunda sentinela
+  também impedida. As migrações existentes terminaram nos dois bancos.
+  O acesso privado foi exercitado na rota da aplicação, com o emulador
+  restrito ao ambiente local.
+
+  Leituras independentes por psql. Saldo por parcela = valor nominal menos
+  a soma dos rateios de pagamentos sem reversão. Contagens por ID distinto
+  de despesa, parcela, saída, rateio, comprovante e reversão. As datas abaixo
+  são civis. Os valores numéricos sem “R$” estão em centavos.
+
+01 — passou — Lançamento avulso
+  Primeiro resultado funcional. No Orca, em Despesas → Nova despesa,
+  QA Lancamento informou Companhia QA, Outro → Energia elétrica, R$ 180,00,
+  competência 10/2026 e vencimento 10/11/2026. Após salvar e recarregar,
+  havia uma linha em Despesas, com o autor da sessão. Ver parcelas abriu uma
+  linha. Nova recarga mostrou 10/11/2026, R$ 180,00 de valor e de saldo.
+  O SQL juntou Expense, PayableInstallment e User: um compromisso, uma
+  parcela, competência 2026-10-01, vencimento 2026-11-10, 18000/18000,
+  QA Lancamento. Busca de “Energia elétrica” no catálogo retornou [].
+
+02 — passou — Motivos
+  Na sessão do Orca, a API retornou created para “Manutenção” e duplicate
+  para “ manutencao ”, com o mesmo ID. “Manutencaoo” retornou similar com
+  Manutenção como sugestão. A confirmação explícita criou outro motivo.
+  Duas chamadas simultâneas para “Concorrente” retornaram created/duplicate
+  e o mesmo ID. O SQL encontrou uma linha por chave normalizada:
+  manutencao, manutencaoo, concorrente. No seletor do formulário, a busca
+  de Energia elétrica ofereceu somente “Cadastrar novo”. Para “Manutencao
+  predial”, a interface ofereceu reutilizar Manutenção ou confirmar o novo
+  motivo. “Usar Manutenção” selecionou o mesmo ID da consulta independente.
+
+03 — passou — Compra parcelada
+  Papelaria QA, Papel, R$ 100,00, competência 10/2026. Cadastro pela API na
+  sessão do Orca. Ver parcelas recarregado e SQL concordaram em um compromisso
+  e três parcelas. Vencimentos 10/11/2026, 10/12/2026 e 10/01/2027, valores
+  e saldos 3333, 3333 e 3334. Soma 10000. Competência original nas três.
+  A prévia do formulário exibiu os mesmos três valores e vencimentos.
+
+04 — passou — Consulta e recuperação
+  A lista geral de parcelas abriu em Em aberto e vencimento crescente. A
+  combinação Papelaria QA + Papel + período 01/12/2026 a 31/01/2027 com
+  ordem decrescente mostrou apenas 10/01 (3334) e 10/12 (3333), nessa ordem.
+  A lista de despesas abriu com cadastro mais recente. Com 11 lançamentos de
+  paginação, tamanho 10 e ordem de cadastro mais antigo, a segunda página
+  mostrou R$ 10,10. Ver parcelas → Voltar às despesas recuperou a mesma
+  linha e a URL com fornecedor, motivo, tamanho, ordem e pagina=2.
+  No banco vazio, o Orca exibiu “Nenhuma despesa cadastrada”. Com fornecedor
+  inexistente exibiu “Nenhum resultado encontrado”. Ao abrir o detalhe de
+  Energia elétrica, a aba reteve e recusou as leituras de parcelas: apareceu
+  “Carregando dados da tabela…” e, após as tentativas, “Falha ao carregar
+  parcelas”. Restabelecida a leitura, “Tentar de novo” recuperou 10/11/2026
+  e saldo 18000. A recarga confirmou o resultado.
+
+05 — passou — Pagamento parcial e Pix agrupado
+  QA Lancamento criou Conserto (100000) e Frete (5000), ambos da Oficina QA.
+  Na sessão de QA Caixa, a API recusou misturar fornecedores (HTTP 400) e
+  pagar 100001 sobre 100000 (409). Dinheiro de 40000 deixou Conserto parcial
+  em 60000 no Orca recarregado e no SQL. Selecionadas as duas parcelas, o
+  diálogo mostrou 60000 + 5000, total 65000 e saldo após pagamento zero.
+  Em 02/12, QA Caixa confirmou Pix. Quitadas, após recarga, mostrou as duas
+  parcelas com saldo zero. SQL: uma saída Pix, dois rateios, autor QA Caixa.
+  A suíte também repetiu a confirmação de pagamento e disputou o mesmo saldo.
+
+06 — passou — Compra já paga em dinheiro
+  QA Caixa marcou a opção em Nova despesa para “Material de balcão”,
+  R$ 73,90. A aba recebeu HTTP 200 e descartou a resposta antes de entregá-la
+  ao formulário. A interface reteve os campos e pediu nova tentativa.
+  Repetida a confirmação, a recarga e Ver parcelas mostraram uma compra,
+  vencimento 30/11/2026, valor 7390, saldo zero e situação Paga. Histórico:
+  Dinheiro em 02/12/2026, QA Caixa. SQL: uma despesa, uma parcela, uma saída
+  CASH e um rateio de 7390. QA Caixa nas autorias de lançamento e pagamento.
+
+07 — passou — Comprovante privado do Pix
+  No fluxo do Pix agrupado, a aba selecionou o PDF sintético pix-qa.pdf.
+  Interrompido o primeiro envio no navegador, o diálogo manteve o arquivo e
+  ofereceu “Tentar novamente”. Havia zero metadados de comprovante. A nova
+  tentativa confirmou o anexo. A partir de cada histórico, a mesma rota
+  devolveu 200, private, no-store e 39 bytes. Sem cookie, as duas leituras
+  devolveram 401. SHA-256 dos dois downloads e do metadado no PostgreSQL:
+  cd13e604c3a4cc144af94563e4049ba3c6e4ab4440f25a8ecb8c726f4c81f7db.
+  Um objeto no bucket exclusivo e um comprovante associado à saída.
+
+08 — passou — Desfazer pelo histórico e repetir
+  Pelo Frete, a prévia de Desfazer pagamento mostrou os dois rateios.
+  QA Caixa informou “Pix em duplicidade QA”. O servidor confirmou (200).
+  A aba suprimiu essa resposta. O diálogo exibiu a falha e permitiu repetir.
+  Após a perda e após a repetição: 60000 em aberto em Conserto e 5000 em Frete.
+  O painel Em aberto recarregado concordou com o SQL. Contagens distintas
+  finais do Pix: 1 pagamento, 2 rateios, 1 comprovante, 1 reversão. Os dois
+  históricos conservaram Pix, data, autor, comprovante, motivo e autoria da
+  reversão. O de Conserto também conservou o Dinheiro de 40000.
+
+09 — passou — Recorrências fixa e aberta
+  Pelo formulário no Orca, Serviços QA recebeu uma regra de 8000 mensais
+  de 01/01 a 31/12/2027 e outra de 18760, Até cancelar, a partir de
+  01/01/2027. Primeiro vencimento em 31/01/2027. A consulta recarregada
+  mostrou uma linha por regra. Ambas começaram com 12 competências,
+  de janeiro a dezembro. Orca e SQL: 31/01, 28/02, 31/03 e 31/12/2027
+  nas respectivas competências. A aberta aceitou um Pix para fevereiro.
+
+10 — passou — Extensão, retomada e disputa entre extensões
+  Somente o processo do worker usou o relógio simulado (também no segundo
+  processo do handler, no ensaio concorrente). API, Orca e motor usaram a
+  data real. Workflow expense-forecast-extend no namespace de QA, cron
+  0 15 3 * * * habilitado. Disparos explícitos pelo cliente Hatchet:
+    01/02/2027 02:59:59 UTC  c6761c52-9b23-4934-a6c8-8a276dde77d0  12
+    01/02/2027 03:00:00 UTC  dd1478d8-025d-4756-9c9d-b7d35ce75ccf  13
+    01/05/2027 03:00:00 UTC  6b78ad0e-aec2-4ea5-906c-328acaea46d5  16
+    repetição em maio       ddef9dd1-392d-4e82-9ae6-3bd97310f7f8  16
+  Todos concluíram. A última coluna é o total de parcelas da aberta.
+  A primeira virada ocorreu à meia-noite de São Paulo. Em maio, após pular
+  março e abril, a sessão de controle 553 reteve a tabela de parcelas em
+  SHARE MODE. O worker 556 aguardou a inserção. Um segundo processo do
+  handler, PID 560, aguardou a trava da mesma despesa, bloqueado por 556.
+  Liberada a trava, ambos concluíram. O SQL após a repetição encontrou zero grupos com
+  competência duplicada. A aberta chegou até 04/2028, com 29/02, 31/03 e
+  30/04/2028 nos últimos três vencimentos. 01/2027 permaneceu em aberto
+  (18760) e 02/2027 paga (0). A fixa continuou com 12, até 31/12/2027.
+
+11 — passou — Reajuste e encerramento durante a extensão
+  Nova regra Até cancelar, Aluguel integrado, 10000 mensais desde 15/07/2026,
+  primeiro vencimento 10/08. Nas 12 competências até 06/2027, Só neste mês
+  alterou apenas 09/2026 para 12000. Agosto e outubro permaneceram em 10000.
+  Em ensaio preliminar, a seta direita levou o foco a Deste mês em diante,
+  mas Só neste mês continuou pressionado. No cenário completo, em uma nova
+  regra, Enter ativou o botão focado (aria-pressed=true) antes de confirmar.
+  Orca recarregado e SQL: julho e agosto em 10000. De 09/2026 a 06/2027,
+  dez competências com valor e saldo 13500.
+
+  Em 01/08/2026 03:00 UTC, execução 7303fea8-f3d2-4b3a-b33d-57f58654a4a1
+  concluída. A primeira nova competência foi 07/2027, com vencimento em
+  10/08/2027 e valor/saldo 13500, no Orca e no banco. O Pix de QA Caixa
+  de R$ 170,00 em 02/12/2026 alocou 3500 a outubro e 13500 a novembro.
+  Julho, agosto e setembro ficaram em aberto antes do encerramento.
+
+  Para reproduzir a sobreposição, preparar Encerrar recorrência com 08/2026
+  como último mês devido. No banco descartável, manter uma transação com
+  LOCK TABLE "PayableInstallment" IN SHARE MODE. Avançar somente o worker
+  para 01/09/2026 03:00 UTC e disparar expense-forecast-extend. Quando o
+  INSERT esperar, confirmar no Orca. Nesta rodada pg_stat_activity e
+  pg_blocking_pids mostraram, antes da liberação:
+    PID 783  INSERT em PayableInstallment  relation       bloqueado por 780
+    PID 777  FOR NO KEY UPDATE em Expense  transactionid  bloqueado por 783
+  O PID 783 era o worker. O PID 777 atendia à confirmação do formulário.
+  Após COMMIT da sessão 780, a execução fce3977d-9613-4ed0-9aa3-51e646822864
+  completou e o Orca exibiu “Recorrência encerrada.”. O banco registrou fim
+  em 31/08/2026. Novo disparo em 01/10/2026 03:00 UTC, execução
+  a6cddc6b-64b4-4fde-ac2a-a44e0b296d85 concluída. As duas recargas e o
+  SQL exibiram o mesmo conjunto final:
+
+    Competência   Vencimento    Valor   Saldo
+    07/2026       10/08/2026    10000   10000
+    08/2026       10/09/2026    10000   10000
+    10/2026       10/11/2026    13500   10000
+    11/2026       10/12/2026    13500       0
+
+  Dez de 14 competências ficaram retiradas, incluindo 09/2026 e a inserida
+  durante a disputa, 08/2027. O texto dos dois históricos após o último
+  disparo coincidiu integralmente com o capturado antes do encerramento:
+  data, QA Caixa, total, rateios e indicação “esta parcela”.
+
+Interface e teclado
+  No Orca, Nova despesa (incluindo a prévia em três vezes), listas, histórico
+  e Registrar pagamento foram abertos a 1280 × 800 e 375 × 812, em claro e
+  escuro. Largura visível/conteúdo dos diálogos: 510/510 e 341/341 px.
+  Documento: 1280/1280 e 375/375 px. Os valores observados couberam.
+  O foco inicial caiu em Fornecedor, no valor a pagar e em Fechar no
+  histórico. Escape devolveu o foco ao acionador nos três fluxos. No
+  reajuste, Tab passou do mês ao valor e ao escopo, a seta moveu o foco
+  e Enter ativou o escopo. No celular escuro, reajuste e encerramento
+  abriram no mês e Escape devolveu o foco ao respectivo botão.
+
+Testes desta rodada
+  24 passaram, 0 falharam, 0 ignorados. Node 22.23.5, executor node:test.
+  API (14) — expense-lists.integration, expenses.transport,
+    paid-expense.integration, recurring-expense.integration,
+    supplier-payments.integration, supplier-payment-proofs.transport.
+  Worker-handlers (2) — expense-forecast.integration.
+  Worker (1) — periodic-tasks.unit.
+  Domínio (3) — expense-installments.unit.
+  Web (4) — expense-form-contract.unit, supplier-payment-form-contract.unit,
+    supplier-payment-reversal-form-contract.unit.
+  As suítes com persistência usaram despesas_qa14_tests. A leitura do motor
+  confirmou COMPLETED nos oito disparos da rodada, inclusive o preliminar.
+
+Parecer
+  Pronto para seguir à integração: 11 itens passaram, 0 falharam e 0 ficaram
+  bloqueados. Nenhuma divergência financeira entre as consultas recarregadas
+  e o PostgreSQL nos cenários exercitados. O recorte usou armazenamento
+  emulado. A primeira pendência para o merge é a bateria completa de CI:
+  format:check, lint, typecheck, test, test:integration, test:transport e build.
+  O lint citado no aceite da tarefa 11 é histórico. Esta rodada executou os
+  testes discriminados acima. Aba, web, worker, containers, volumes
+  descartáveis e rede da rodada encerrados.
