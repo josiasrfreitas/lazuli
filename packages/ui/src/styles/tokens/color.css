@@ -223,6 +223,14 @@
   --navigation: #020619;
   --navigation-bar: var(--background);
   --conversion-panel: #213e7b;
+  --pending-planning-ink: #d3b4ff;
+  --pending-planning-surface: #402b59;
+  --pending-follow-up-ink: #ffba78;
+  --pending-follow-up-surface: #4a3021;
+  --pending-missing-ink: #f3d46d;
+  --pending-missing-surface: #41391e;
+  --pending-risk-ink: #ffa4ab;
+  --pending-risk-surface: #4c2833;
   --pending-panel: var(--card);
   --financial-panel: var(--card);
   --financial-ink: var(--foreground);

@@ -82,7 +82,11 @@ try {
     where: { email: "dev@lazuli.local", role: "ADMIN", deletedAt: null },
   });
   const teacher = await database.user.findFirstOrThrow({
-    where: { email: "juliana.prado@lazuli.local", role: "TEACHER", deletedAt: null },
+    where: {
+      email: "iago@fisklagarto.com.br",
+      teacherProfile: { is: { deletedAt: null } },
+      deletedAt: null,
+    },
   });
   const systemAdmin = await database.user.findFirstOrThrow({
     where: { email: "sistema@lazuli.local", role: "SYSTEM_ADMIN", deletedAt: null },

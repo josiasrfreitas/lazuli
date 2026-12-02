@@ -52,11 +52,15 @@ export async function seedClassRecords(database: DatabaseClient, todayIso: strin
     where: { email: DEV_ADMIN.email },
     select: STAFF_SELECT,
   });
-  const teachers = await database.user.findMany({
-    where: { email: { in: DEV_TEACHERS.map((row) => row.email) }, role: "TEACHER" },
+  const accounts = await database.user.findMany({
+    where: {
+      email: { in: DEV_TEACHERS.map((row) => row.email) },
+      teacherProfile: { is: { deletedAt: null } },
+    },
     select: STAFF_SELECT,
     orderBy: { name: "asc" },
   });
+  const teachers = accounts.map((person) => ({ ...person, role: "TEACHER" as const }));
   const state = initialScenarioState();
   for (const [classIndex, seed] of DEV_CLASSES.entries()) {
     const sessions = await database.classSession.findMany({

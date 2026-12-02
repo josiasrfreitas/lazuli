@@ -671,20 +671,20 @@
 }
 
 :global(.dark) .icon {
-  background: var(--info);
-  color: var(--info-muted);
+  background: var(--pending-follow-up-surface);
+  color: var(--pending-follow-up-ink);
 }
-:global(.dark) :is(.pendingActionIcon, .placementIcon, .healthIcon, .recordIcon, .planningIcon) {
-  background: var(--warning);
-  color: var(--warning-muted);
+:global(.dark) :is(.materialsIcon, .planningIcon) {
+  background: var(--pending-planning-surface);
+  color: var(--pending-planning-ink);
 }
-:global(.dark) .contractIcon {
-  background: var(--contract-foreground);
-  color: var(--contract-surface);
+:global(.dark) :is(.pendingActionIcon, .placementIcon, .recordIcon) {
+  background: var(--pending-missing-surface);
+  color: var(--pending-missing-ink);
 }
-:global(.dark) :is(.financeIcon, .coverageIcon) {
-  background: var(--destructive);
-  color: var(--destructive-muted);
+:global(.dark) :is(.healthIcon, .financeIcon, .coverageIcon) {
+  background: var(--pending-risk-surface);
+  color: var(--pending-risk-ink);
 }
 :global(.dark) .icon > .iconAttention {
   color: var(--foreground);

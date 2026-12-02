@@ -1,0 +1,675 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Conferência das turmas e dos diários</title><style>:root {
+  --ink:#0f1e3d; --muted:#45566a; --blue:#24527b; --rule:#ced6de; --gold:#d8ad4a;
+  --paper:#fff; --wash:#f3f6f8; --sand:#f8f3e5;
+  color:var(--ink); background:#e9edf1; font:15px/1.45 Arial, sans-serif;
+}
+* {box-sizing:border-box}
+body {margin:0}
+nav {max-width:210mm; margin:18px auto 0; padding:0 2px; display:flex; align-items:center; justify-content:space-between; gap:12px}
+nav label {font-size:13px; color:var(--muted); margin-right:8px}
+select,button {font:inherit; border:1px solid var(--rule); padding:8px 10px; border-radius:4px; color:var(--ink); background:white}
+button {background:var(--ink); color:white; border-color:var(--ink); cursor:pointer}
+:focus-visible {outline:3px solid #a67a16; outline-offset:3px}
+main {width:min(100%,210mm); margin:14px auto 40px}
+.sheet {background:var(--paper); min-height:297mm; padding:10mm 14mm 8mm; margin-bottom:18px; box-shadow:0 2px 12px #19304618; display:flex; flex-direction:column; scroll-margin:12px}
+.mast {display:flex; align-items:center; justify-content:space-between; gap:12px; border-bottom:1px solid var(--ink); padding-bottom:9px; margin-bottom:20px}
+.mast img {width:136px; height:auto; display:block}
+.mast span,footer,.section {font-size:11px; letter-spacing:.065em}
+.mast em {font-style:normal; color:#846420; margin:0 6px}
+.kicker {font-weight:600; text-transform:uppercase; font-size:10.8px; letter-spacing:.105em}
+.section {color:var(--blue); margin-bottom:4px}
+h1,h2 {font:normal clamp(32px,5vw,46px)/1.08 Georgia,serif; letter-spacing:-.038em; margin:0 0 14px}
+h3 {font:normal 22px/1.16 Georgia,serif; letter-spacing:-.02em; margin:18px 0 8px}
+p {margin:5px 0 7px} .lead {font:normal 16px/1.4 Georgia,serif; color:var(--muted); margin:0 0 13px; max-width:64ch}
+.money {margin:7px 0 10px; background:var(--ink); color:white; padding:18px 21px 16px; border-top:4px solid var(--gold)}
+.money .kicker {color:#f2d587} .amount {font:normal 52px/1.05 Georgia,serif; letter-spacing:-.04em; margin-top:10px}
+.amount span {font-size:.53em; letter-spacing:0} .money p {font-size:13px; margin:4px 0 14px; color:#e3e8ef}
+.stack {height:10px; display:flex; gap:2px} .stack i {background:var(--blue)} .stack i:nth-child(2){background:#c79c40} .stack i:nth-child(3){background:#a9b6c5}
+.financial {height:14px} .financial i {background:#88b9d6} .financial i:nth-child(2){background:#dfb555} .financial i:nth-child(3){background:#eff3f5}
+.legend {display:grid; grid-template-columns:1fr 1fr 1.2fr; gap:12px; margin-top:9px}
+.legend span,.legend b {display:block; font-size:13px}.legend span {color:#eff1f6;font-size:11.5px}
+.legend span:before {content:"";display:inline-block;width:8px;height:8px;margin-right:5px;background:#88b9d6}
+.legend div:nth-child(2) span:before {background:#dfb555}.legend div:nth-child(3) span:before {background:#eff3f5}
+.cols {display:grid; grid-template-columns:1fr 1fr; gap:20px}
+.cols>div {min-width:0}.cols h3 {font-size:20px;margin-top:10px}
+.statline,.semester {display:flex; border-top:1px solid var(--rule); border-bottom:1px solid var(--rule); margin:4px 0 8px; padding:11px 0}
+.stat,.semester>div {flex:1; display:flex;flex-direction:column; padding:0 12px; border-left:1px solid var(--rule)}
+.stat:first-child,.semester>div:first-child {border:none;padding-left:0}
+.stat strong,.semester b {font:normal 34px/1.05 Georgia,serif; letter-spacing:-.035em}
+.stat span,.semester span,.measure small,.freq small {font-size:12px;color:var(--muted);line-height:1.35;margin-top:4px}
+.measure {margin:4px 0 7px}.measure>div:first-child,.freq>div:first-child {display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:14px}
+.track {height:9px;background:#e4e9ed;margin:6px 0 2px}.track i {height:100%;display:block;background:var(--blue)}
+.note {border-left:3px solid var(--gold);background:var(--sand);padding:8px 12px;color:var(--ink);font-size:13px}
+.freq {padding:7px 0}.freq>div span {font-size:12px;color:var(--muted)}.freq .stack {margin:5px 0 0}
+a {color:#204f78;text-decoration-color:#7999b3;text-underline-offset:2px}
+.sources,.detail a {font-size:12px}.sources {margin:3px 0 4px}
+.checks {list-style:none;margin:5px 0 1px;padding:0}
+.checks li {display:grid;grid-template-columns:18px 1fr;gap:10px;padding:8px 0;border-top:1px solid var(--rule);break-inside:avoid}
+.checks input {margin:2px 0 0;width:16px;height:16px;accent-color:var(--blue);cursor:pointer}
+.checks label {font-weight:600;cursor:pointer;display:block;font-size:14px;line-height:1.32}
+.detail {display:block;color:var(--muted);font-size:13px;line-height:1.37;margin-top:2px}
+table {border-collapse:collapse;width:100%;font-size:13px;margin:4px 0 11px;break-inside:avoid}
+th,td {text-align:left;padding:7px 8px;border-bottom:1px solid var(--rule)} th {background:var(--wash);font-size:11px;line-height:1.3}
+footer {margin-top:auto;padding-top:15px;display:flex;justify-content:space-between;color:var(--muted);border-bottom:2px solid var(--gold);padding-bottom:6px}
+@media screen and (max-width:650px) {
+  nav {padding:0 12px;flex-wrap:wrap} select,button {font-size:13px}
+  main {margin-top:12px} .sheet {padding:20px 18px; min-height:auto}
+  .mast span {max-width:12em;text-align:right} .cols {grid-template-columns:1fr;gap:5px} .amount {font-size:40px}
+  .statline {flex-wrap:wrap;row-gap:12px}.stat {flex-basis:45%}
+  .legend {gap:6px}.legend b {font-size:12px}.legend span {font-size:10.5px}
+  th,td {padding:5px 3px}.statline .stat:nth-child(3){border:0;padding-left:0}
+}
+@page {size:A4 portrait; margin:0}
+@media print {
+  :root {background:white;font-size:10.5pt} body {print-color-adjust:exact;-webkit-print-color-adjust:exact}
+  nav {display:none} main {margin:0;width:auto}
+  .sheet {width:210mm;min-height:296mm;margin:0;box-shadow:none;break-after:page}
+  .sheet:last-child {break-after:auto} .mast {margin-bottom:13px}
+  h1,h2 {font-size:34pt} h3 {break-after:avoid}
+  .checks li,.money,.cols,.statline,.semester {break-inside:avoid}
+}
+#p5 .cols:last-of-type {margin-top:9px;border-top:1px solid var(--ink)}
+#p5 .cols:last-of-type>div+div {border-left:1px solid var(--rule);padding-left:12px}
+#p5 .checks li {gap:6px;grid-template-columns:15px 1fr;padding:6px 0}
+#p5 .checks input {width:14px;height:14px}
+@media screen and (max-width:650px) {#p5 .cols:last-of-type>div+div{border:0;padding-left:0}}
+@media print {
+  #p4 .checks li,#p5 .checks li {padding:4px 0}
+  #p4 h3,#p5 h3 {margin-top:8px;margin-bottom:5px}
+  #p4 .statline {padding:7px 0}
+  #p4 th,#p4 td {padding-top:5px;padding-bottom:5px}
+  #p5 .mast {margin-bottom:8px}
+  #p5 .note {margin:3px 0}
+  #p5 .cols:last-of-type {gap:13px}
+  #p5 .cols:last-of-type>div+div {padding-left:8px}
+}
+.semester {border-bottom:6px solid transparent;border-image:linear-gradient(to right,#adbac8 5.23%,#24527b 5.23% 86.63%,#d8ad4a 86.63%) 0 0 6}
+.attendance-status {margin:0 0 10px}
+@media print {#p1 .mast,#p2 .mast {margin-bottom:5px} #p1 table td,#p1 table th {padding:3px 7px} #p1 h3 {margin-top:8px} #p2 .checks li {padding:5px 0}}@media print {#p2 .checks li{padding:3px 0} #p2 .lead,#p2 h3,#p2 h2{margin-bottom:3px} #p2 .detail{line-height:1.27}}
+.ask{display:block;padding:7px 0;border-top:1px solid var(--rule);font-size:14px}.ask input{vertical-align:middle;margin:0 6px 0 0}.sheet>p{max-width:78ch}.sheet h3{margin-top:14px} @media print{.sheet>p{font-size:10.5pt;line-height:1.4}}article{max-width:960px;margin:1rem auto;padding:4vw;background:white}article h2{font-size:28px;margin:2rem 0 1rem}article h3{margin-top:1.5rem}article table{font-size:14px}article td{vertical-align:top}.menu{border-left:4px solid var(--gold);padding:8px 16px;background:var(--wash)}article a{overflow-wrap:anywhere}article table{break-inside:auto}tr{break-inside:avoid} @page{size:A4;margin:15mm}@media print{article{margin:0;padding:0} article table{font-size:9pt}nav{display:none}} </style><nav><a href="relatorio-migracao-gerencia.html">Voltar ao relatório da escola</a><button onclick="window.print()">Imprimir / salvar PDF</button></nav><article><h1>Conferência das turmas e dos diários</h1>
+<div class="menu"><p>Comece pelas turmas e datas. Há quatro diários para pedir diretamente. Nos outros casos, o guia mostra quando confirmar a turma e quando completar apenas a chamada ou o conteúdo.</p><div class="sources"><a href="#registros-de-aula-a-pedir">Os quatro diários que faltam</a> · <a href="#aulas-existentes-que-precisam-de-complemento">Aulas com chamada ou conteúdo em branco</a> · <a href="#contatos-do-aluno-e-do-responsavel">Cadastros de alunos e responsáveis</a> · <a href="#interessados-e-historico-de-conversas">Conversas com interessados</a></div></div><h2 id="registros-de-aula-de-2026">Registros de aula de 2026</h2>
+<p>Recorte de 1º de janeiro a 31 de dezembro de 2026, com posição das fontes em 21/11/2026. Os registros de aula regulares vão de 18/07 a 24/10. No PPT há um registro de 28/01 e os demais vão de 18/07 a 24/10. Os controles auxiliares registram faltas e substituições até 21/11, ocorrências até 19/11 e presenças em horários da agenda de reposições até 13/11. Há horários futuros na agenda até 27/11 e datas de programação PPT até 2027. <a href="https://drive.google.com/open?id=1o3o-QgUXo4ZKwkocFt__ofwI89oF7pNw">Registro de Aula</a> · <a href="https://drive.google.com/open?id=107pMyTIwTx84SKVvmvTMv_WwOMf6fEC9">Controle Pedagógico 2026</a> · <a href="https://drive.google.com/open?id=1P-aTmuxF1jUV5aZj_91nM9c0_3GMUINE">Lista Alunos PPT</a></p>
+<h3 id="conteudo-das-abas-do-diario">Conteúdo das abas do diário</h3>
+<table>
+<thead>
+<tr>
+<th>Aba</th>
+<th>O que a linha representa e como aproveitar</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Registros_Regular</code></td>
+<td>Um encontro de uma turma. A:M traz data, docente, turma, listas de presentes e faltantes, lição, página, exercício, tarefa de casa, observação e substituição.</td>
+</tr>
+<tr>
+<td><code>Registros_PPT</code></td>
+<td>Um lançamento por aluno. A:M traz data, docente, turma, aluno, frequência, indicador de reposição, estágio, lição, página, exercício, percentual de conclusão e observação. Agrupar por turma e data dá encontros candidatos e mantém o conteúdo individual.</td>
+</tr>
+<tr>
+<td><code>Alunos</code>, <code>Turmas</code>, <code>Professores</code></td>
+<td>Tabelas consultadas para nomes e códigos. As fórmulas vieram com erro de referência. O Controle novo tem as chaves de todas as chamadas.</td>
+</tr>
+<tr>
+<td><code>Estagios</code>, <code>Licoes</code>, <code>Perguntas</code></td>
+<td>Catálogos com 48 estágios, 731 lições e 94 perguntas pedagógicas. O estágio ou livro indica a referência de ensino. A lição, a página e o exercício preenchidos no registro de aula indicam o conteúdo apontado naquele encontro. O percentual de conclusão indica andamento.</td>
+</tr>
+<tr>
+<td><code>Avaliacoes_Kids</code>, <code>Ocorrencias</code>, <code>Feedback_Aluno</code></td>
+<td>Avaliações descritivas Kids, ocorrências com relato e plano de ação, e estrutura de feedback individual sem lançamentos.</td>
+</tr>
+<tr>
+<td><code>Cópia de VISU</code>, <code>Tela_Inicial</code>, <code>Sessao_Filtros</code></td>
+<td>Visualização, navegação e estado de filtros.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="caminho-de-volta-dos-codigos">Caminho de volta dos códigos</h3>
+<p>O diário procura o RAF em <code>ALUNOS!G</code>, o código da turma em <code>TURMAS!E</code> e o código do docente em <code>FÓRMULAS!A</code>. A nova cópia resolve as três buscas. Os nomes vêm de <code>ALUNOS!A</code>, <code>TURMAS!A</code> e <code>FÓRMULAS!B</code>. As colunas <code>ALUNOS!C</code> e <code>TURMAS!C</code> dão a turma e o docente na ficha de controle. A coluna de docente do diário diz quem foi lançado naquela aula. Em 16 linhas regulares e 53 PPT o docente do lançamento difere do docente indicado em <code>TURMAS!C</code>. No regular há ainda 23 marcações de substituição com nome, 341 negativas e quatro em branco. Cruzar o nome do substituto com a agenda e o cadastro para atribuir quem lecionou em cada caso.</p>
+<p>A aba <code>FALTAS (PROF)!C:F</code> tem 57 lançamentos datados de 20/07 a 21/11, com substituto indicado em 53. Pelo mesmo dia e rótulo de turma, cruza 23 encontros regulares e nenhum PPT. Das 23 substituições marcadas no diário regular, 22 têm lançamento correspondente nesse controle. A coincidência em data e turma ajuda a conferir as abreviações de quem substituiu.</p>
+<p>No cadastro de equipe, nenhum dos rótulos docentes do diário coincide com o nome completo. Buscando o primeiro componente do rótulo como parte inteira do nome e a inicial adicional quando disponível, há um único candidato ativo com cargo Professor para cada um dos sete códigos regulares e dos oito PPT (11 códigos distintos). Por exemplo, o rótulo de <code>FÓRMULAS!8</code> é compatível com <code>Página1!4</code>. São sugestões de vínculo ao cadastro de equipe. A chave que comprova o docente do lançamento dentro do diário é o código de <code>FÓRMULAS!A:B</code>. <a href="https://drive.google.com/open?id=1rRY2BQW6bK5M_Miu_YU-m5TexwX18INb19I2sUj6u7k">Acesso dos Colaboradores</a></p>
+<table>
+<thead>
+<tr>
+<th>Modalidade</th>
+<th>Turma identificada</th>
+<th>Docente identificado pelo código do lançamento</th>
+<th>Aluno identificado</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Regular</td>
+<td>368/368 encontros, 29 códigos</td>
+<td>368/368 encontros, 7 códigos</td>
+<td>3.005/3.005 marcações, 214 RAFs</td>
+</tr>
+<tr>
+<td>PPT</td>
+<td>1.361/1.361 linhas, 18 códigos</td>
+<td>1.361/1.361 linhas, 8 códigos</td>
+<td>1.361/1.361 linhas, 106 RAFs</td>
+</tr>
+</tbody>
+</table>
+<p>Nos universos da tabela, houve zero códigos ambíguos e zero códigos sem correspondência. <code>ADD RAF!A:B</code> serve de apoio histórico. Traz 651 códigos distintos e reproduz o mesmo par código/nome para 285 dos 320 códigos distintos encontrados nas duas modalidades. A tabela usada pelo diário, <code>ALUNOS!A:G</code> (código em G, nome em A), cobre os 320.</p>
+<ul>
+<li><strong>Regular.</strong> <code>Registros_Regular!2</code>, 21/07, tem nove presentes. A turma resolve em <code>TURMAS!25</code>, o docente em <code>FÓRMULAS!8</code> e os alunos em <code>ALUNOS!2,41,86,110,186,188,220,230,239</code>. A lição resolve em <code>Licoes!337</code>. A linha acrescenta página, exercício e tarefa.</li>
+<li><strong>PPT.</strong> <code>Registros_PPT!2</code>, 18/07, marca um presente e descreve o que avançou por estágio, lição, página e percentual. Resolve em <code>ALUNOS!154</code>, <code>TURMAS!23</code>, <code>FÓRMULAS!8</code>, <code>Estagios!6</code> e <code>Licoes!465</code>.</li>
+</ul>
+<h3 id="frequencia-e-matricula-no-dia">Frequência e matrícula no dia</h3>
+<ul>
+<li><strong>Regular.</strong> 2.544 presenças e 461 faltas, sem sobreposição aluno–turma–data. Nove encontros estão com as duas listas vazias. Em 137 encontros aparecem apenas presentes e em oito aparecem apenas faltantes. A comparação com a turma da ficha atual coincide em 2.974/3.005 marcações. As 31 restantes precisam ser lidas com o histórico de matrícula e eventuais participações em outra turma.</li>
+<li><strong>PPT.</strong> 944 presenças, 403 faltas e 14 linhas de frequência em branco, em 1.361 lançamentos. A turma da ficha atual coincide em 1.312/1.361 linhas. A combinação de nome, turma e data dentro de <code>Página1!N:O</code> coincide em 746/1.361 linhas, para 62 alunos. N:O é a janela de programação do estágio. Ela dá evidência de vínculo no período, com alcance diferente das datas efetivas de matrícula.</li>
+<li><strong>Faltas do Controle.</strong> <code>FALTAS!C:E</code> traz 1.126 linhas de 18/07 a 19/11, <code>FALTAS 2 (ARQ)!C:E</code> traz 1.141 de 18/07 a 21/11, e <code>FALTAS (ARQUIVADO)!C:E</code> traz 941 de 17/01 a 01/09. Excluídas 303 linhas datadas sem aluno ou turma, são 1.668 combinações únicas de data, nome e rótulo de turma. Delas, 834 coincidem com falta no diário (457 regular e 377 PPT), seis chocam com presença (uma regular e cinco PPT, todas no arquivo mais antigo), e 828 ficam sem marcação no diário para a mesma combinação (810 estão fora de uma turma/data registrada sob o mesmo rótulo). Exemplo de sobreposição: <code>FALTAS!3</code>, <code>FALTAS 2 (ARQ)!671</code> e <code>FALTAS (ARQUIVADO)!679</code> apontam a mesma falta que <code>Registros_Regular!120</code>. Os seis conflitos podem ser conferidos entre FALTAS (ARQUIVADO) e o diário. A linha 774 corresponde a Registros_Regular 65. As linhas 811, 805, 858, 850 e 901 correspondem, respectivamente, a Registros_PPT 202, 377, 378, 513 e 527. Os registros de falta ajudam a localizar alunos e dias de aula, mas a soma dos três arquivos repetiria faltas e a lista não permite preencher quem compareceu.</li>
+</ul>
+<p>O código na chamada comprova participação reportada. Uma lista de presentes e ausentes pode ajudar a reconstruir quem frequentava uma turma, mas a confirmação do registro no Lazuli exige o conjunto das matrículas aplicável à sessão. A turma atual, os retratos por semestre e a programação do estágio cobrem partes distintas desse histórico. <a href="https://github.com/josiasrfreitas/lazuli/blob/7617f2ab/packages/api/src/class-records/write.ts">Gravação do registro de aula</a> · <a href="https://github.com/josiasrfreitas/lazuli/blob/7617f2ab/packages/api/src/class-records/planned.ts">Montagem da chamada</a></p>
+<h3 id="quanto-cabe-em-um-registro-de-aula">Quanto cabe em um Registro de aula</h3>
+<p>O Lazuli grava um registro por sessão e exige a lista completa da chamada, com presença ou falta por matrícula. Exige uma descrição do conteúdo compartilhado quando há presentes no regular, descrição individual para cada presente no PPT e observação quando ninguém comparece. Trate página, estágio, lição e exercício como evidência da descrição, sem converter tarefa, adiantamento planejado ou porcentagem em conteúdo realizado ou nota. <a href="https://github.com/josiasrfreitas/lazuli/blob/7617f2ab/packages/validators/src/class-records.ts">Validação do registro</a> · <a href="https://github.com/josiasrfreitas/lazuli/blob/7617f2ab/packages/api/src/class-records/write.ts">Gravação da chamada e do conteúdo</a></p>
+<table>
+<thead>
+<tr>
+<th>Modalidade</th>
+<th style="text-align:right">Encontros identificados</th>
+<th style="text-align:right">Campos documentais utilizáveis, antes de validar a lista histórica</th>
+<th>Confirmação integral no fluxo</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Regular</td>
+<td style="text-align:right">368</td>
+<td style="text-align:right">355/368 (96,5%) têm lição, frequência lançada e conteúdo para presentes ou observação quando só há faltantes. 13/368 (3,5%) pedem complemento.</td>
+<td>0/368 comprovados integralmente pelas fontes quanto à lista de matrículas na data. Os 368 têm dados para reconstrução parcial.</td>
+</tr>
+<tr>
+<td>PPT</td>
+<td style="text-align:right">300 combinações turma/data, das quais 294 sem duas linhas para o mesmo aluno</td>
+<td style="text-align:right">263/300 (87,7%) passam usando só lições reconhecidas. Com página e exercício ou descrição aproveitável, passam 266/300 (88,7%). Para 34/300 (11,3%), o diário isolado deixa algum requisito documental em aberto.</td>
+<td>0/300 comprovados integralmente pelas fontes quanto à lista de matrículas na data. As 300 combinações têm dados para reconstrução parcial, com confirmação do número de sessões nos casos de repetição.</td>
+</tr>
+</tbody>
+</table>
+<p>Todas as 368 linhas regulares têm lição reconhecida. Há 298 páginas, 167 exercícios, 232 tarefas e 42 observações preenchidas. No PPT, 925/944 presenças (98,0%) têm lição identificada. Das outras 19, duas têm página e exercício e nove descrevem a atividade como jogos ou sessão de filme. A linha 737 diz apenas “Extra activity” e a 1083 tem apenas um identificador de exercício sem página ou estágio. Contando as 11 descrições aproveitáveis, 936/944 presenças (99,2%) têm evidência de conteúdo. Quatro encontros PPT têm mais de um código docente nas 25 linhas correspondentes. Confirmar nos casos de repetição se houve encontro separado, reposição ou correção da mesma linha.</p>
+<h3 id="aulas-existentes-que-precisam-de-complemento">Aulas existentes que precisam de complemento</h3>
+<p>As datas são de 2026. Os números entre parênteses são linhas de <code>Registros_Regular</code> ou <code>Registros_PPT</code>, conforme a modalidade. Os grupos podem se sobrepor.</p>
+<ul>
+<li><strong>Completar a chamada regular.</strong> T040 em 12/09 (193), T045 em 02/09 (239), 09/09 (240), 23/09 (241), 30/09 (265), 07/10 (296), 14/10 (328) e 21/10 (354), e T047 em 22/10 (362). As duas listas estão vazias nesses nove encontros e o Controle de faltas não traz correspondência para a mesma turma e data.</li>
+<li><strong>Registrar o que ocorreu nas aulas regulares que só têm faltantes.</strong> T015 em 06/10 (293), T041 em 13/08 (20) e 20/08 (21), e T042 em 14/09 (200).</li>
+<li><strong>Preencher a frequência de alunos PPT.</strong> T016 em 17/10 (1246), T021 em 26/09 (943, 944) e 10/10 (1218), T029 em 12/09 (751, 753), 19/09 (860, 869, 871), 26/09 (956, 957) e 10/10 (1176, 1186), e T032 em 19/10 (1273). Nenhuma das 14 linhas aparece no Controle de faltas com a mesma data, aluno e turma. Em T021, a linha 1218 tem outra linha com presença para o mesmo aluno (1185). Verificar o lançamento repetido antes de preencher.</li>
+<li><strong>Completar o conteúdo dado ao aluno PPT.</strong> T018 em 12/09 (737), T021 em 10/10 (1219), T022 em 15/08 (366) e 26/09 (962), T027 em 25/08 (527), T028 em 17/10 (1249), e T029 em 03/10 (1083) e 17/10 (1258). As oito linhas marcam presença, mas a lição e uma descrição suficiente do realizado estão em aberto. Em T021, conferir a linha repetida 1183 antes de pedir conteúdo adicional.</li>
+<li><strong>Registrar o que ocorreu nos encontros PPT com todas as linhas marcadas como falta.</strong> T016 em 24/10 (1350), T023 em 20/07 (419), 24/07 (424), 27/07 (420), 06/08 (421), 10/08 (422), 17/08 (423), 28/08 (413) e 03/09 (425), T028 em 18/07 (545, 554, 562, 570, 578), T030 em 05/09 (87, 274, 282), 26/09 (945, 946, 947) e 10/10 (1213, 1214, 1215), e T032 em 05/08 (259). Verificar se o encontro foi realizado antes de confirmar um registro sem presentes.</li>
+<li><strong>Confirmar as duas linhas do mesmo aluno PPT antes de contar os encontros.</strong> T016 em 26/09 (969/1002, 970/1003, 971/1004, 972/1005, 973/1006, 992/1001), T021 em 10/10 (1183/1219, 1185/1218), T023 em 16/09 (810/815), T026 em 21/09 (879/880), T028 em 19/09 (855/858), e T032 em 28/09 (982/1007, 991/1008). São 13 pares em seis combinações turma/data.</li>
+</ul>
+<h3 id="reposicoes">Reposições</h3>
+<p>O diário PPT marca reposição em 34/1.361 linhas. São 30 presenças e quatro faltas (por exemplo, <code>Registros_PPT!637</code>). A agenda do Controle acrescenta data, horário, descrição e situação. As 422 linhas datadas são vagas ou atendimentos individuais e incluem atividades complementares, provas e revisões.</p>
+<table>
+<thead>
+<tr>
+<th>Fonte</th>
+<th>Período da agenda</th>
+<th style="text-align:right">Linhas datadas</th>
+<th style="text-align:right">Presente</th>
+<th style="text-align:right">Ausente</th>
+<th style="text-align:right">Outros estados ou em branco</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>REPOSIÇÕES 2026.1!B:K</code></td>
+<td>29/01–12/06</td>
+<td style="text-align:right">151</td>
+<td style="text-align:right">60</td>
+<td style="text-align:right">32</td>
+<td style="text-align:right">59</td>
+</tr>
+<tr>
+<td><code>REPOSIÇÕES!C:L</code></td>
+<td>23/07–27/11</td>
+<td style="text-align:right">271</td>
+<td style="text-align:right">121</td>
+<td style="text-align:right">80</td>
+<td style="text-align:right">70</td>
+</tr>
+</tbody>
+</table>
+<p>Entre as 181 marcações de presença, 139 trazem descrição contendo “reposição”. O último atendimento marcado presente em cada aba é de 24/04 e 13/11, respectivamente. Há cinco previsões posteriores a 21/11, entre 23 e 27/11, e uma repetição de chave por data, nome e hora inicial nas linhas identificadas. Por data e nome, 13 linhas da agenda coincidem com 12 marcações PPT de reposição. Nove dessas linhas da agenda estão como presente (por exemplo, <code>REPOSIÇÕES!5</code> e <code>Registros_PPT!603</code>). A hora inicial e final da agenda está disponível em 180 das 181 presenças e indica o horário reservado. O Lazuli vincula a reposição à matrícula e ao encontro ou atendimento e registra a cobertura da falta de origem, o conteúdo realizado e a duração efetiva. Algumas descrições dão datas de origem. A combinação data/nome e o horário agendado ainda precisam de confirmação para gerar crédito de frequência. <a href="https://github.com/josiasrfreitas/lazuli/blob/7617f2ab/packages/validators/src/makeup.ts">Validação de reposição</a></p>
+<h3 id="avaliacoes-material-e-ocorrencias">Avaliações, material e ocorrências</h3>
+<table>
+<thead>
+<tr>
+<th>Fonte</th>
+<th>Evidência recuperável</th>
+<th>Recorte e lacunas</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Diário, <code>Avaliacoes_Kids!A:AO</code></td>
+<td>89 fichas de 89 alunos com período <code>2026.2</code> e chaves confirmadas de aluno, turma e docente. São rubricas e relatos, com 646 campos preenchidos nas seis competências e quatro campos descritivos finais. Zero notas numéricas.</td>
+<td>Das 91 fichas, uma está sem período e outra tem <code>2029.1</code> (linhas 59 e 75 para revisão). A ficha dá período e livro, sem data individual da avaliação.</td>
+</tr>
+<tr>
+<td>Controle, <code>TC1 - NOTAS!C:K</code></td>
+<td>134 notas numéricas e cinco resultados em fração na primeira avaliação de 35/44 linhas com aluno. Trinta têm as quatro notas numéricas. A segunda avaliação está vazia nas quatro competências.</td>
+<td>A aba traz turma e rubricas. Faltam as datas das avaliações e a escala para converter os resultados fracionários.</td>
+</tr>
+<tr>
+<td>Controle, <code>ALUNOS PPT!H:P</code>, e Lista PPT, <code>Página1!H:K</code></td>
+<td>O Controle tem 1.662 células numéricas em 246/411 linhas com aluno, quatro resultados fracionários e 838 traços/interrogações. A lista tem 102 notas numéricas em 31/104 alunos e uma fração. As 102 reaparecem na planilha do Controle nos mesmos aluno, turma, estágio e campo.</td>
+<td>Há 111 notas numéricas entre 84 linhas do Controle cuja programação começa ou termina em 2026. As janelas de programação ajudam a localizar a ficha. O ano da prova depende da data de avaliação.</td>
+</tr>
+<tr>
+<td>Controle, <code>MET MT!A3:Q8</code> e <code>MT RESULTS!D6:H9</code></td>
+<td>Seis alunos com 48 resultados fracionários e níveis CEFR em compreensão oral e leitura, em quatro testes. <code>MT RESULTS</code> reproduz oito desses resultados; a série correspondente está em <code>MET MT!B7:Q7</code>.</td>
+<td>Sem data de prova. Manter as frações e níveis como evidência, sem converter a proficiência em nota de estágio.</td>
+</tr>
+<tr>
+<td>Lista PPT, <code>Página1!B,P:R</code>; Diário, <code>Estagios</code> e <code>Licoes</code></td>
+<td>A lista traz o nível e o andamento de material. A coluna P da seção “Próximo material” contém 79 “não pedir”, 15 “separado”, seis “pedido”, três “último livro” e um “retirado”. Os estágios e as lições do diário dão a referência para o material que aparece na aula.</td>
+<td>As indicações de compra do próximo material ajudam a operação. Registrar avanço com o estágio efetivamente iniciado e a data.</td>
+</tr>
+<tr>
+<td>Diário, <code>Ocorrencias!A2:I19</code>; Controle, <code>ocorrencias_base!A2:G28</code> e <code>OCORRÊNCIAS!A:L</code></td>
+<td>27 ocorrências na base até 19/11, incluindo os 18 IDs do diário (02/09 a 20/10). A aba detalhada tem 26 ocorrências datadas até 17/11, com descrição, ação inicial, plano e três marcadas concluídas. Exemplo de sobreposição: <code>Ocorrencias!2</code>, <code>ocorrencias_base!2</code> e <code>OCORRÊNCIAS!3</code>.</td>
+<td>As 18 fichas do diário ligam o aluno pelo RAF. O Controle detalha aluno, turma e professor por nome em 26. Na ocorrência adicional presente apenas na base, conferir a chave da pessoa antes de vincular.</td>
+</tr>
+<tr>
+<td>Controle, <code>INTERVENÇÕES!B:K</code></td>
+<td>56 intervenções datadas (22/01–10/11), com descrição em 52 e tratativa em 53.</td>
+<td>Conservar como registros de acompanhamento. A aba não tem chave comum para contá-las como ocorrências adicionais ou concluir automaticamente uma ocorrência.</td>
+</tr>
+</tbody>
+</table>
+<p>Para lançar uma nota no Lazuli, conciliar o estágio do aluno, o bloco, a competência, a escala de 0 a 100 e a data da avaliação. Para preservar rubricas e relatos, manter o texto e a referência à ficha, com a etapa e a competência quando forem reconhecíveis. Nas ocorrências abertas, usar o que já consta de relato, ação e plano, e confirmar o acompanhamento somente quando faltar informação. <a href="https://github.com/josiasrfreitas/lazuli/blob/7617f2ab/packages/validators/src/assessment.ts">Avaliações</a> · <a href="https://github.com/josiasrfreitas/lazuli/blob/7617f2ab/packages/validators/src/occurrences.ts">Ocorrências</a></p>
+<h2 id="turmas-calendario-e-matriculas">Turmas, calendário e matrículas</h2>
+<p>As referências a seguir apontam para as abas do <a href="https://drive.google.com/open?id=107pMyTIwTx84SKVvmvTMv_WwOMf6fEC9">Controle Pedagógico 2026</a>, do <a href="https://drive.google.com/open?id=1o3o-QgUXo4ZKwkocFt__ofwI89oF7pNw">Registro de Aula</a> e da <a href="https://drive.google.com/open?id=1P-aTmuxF1jUV5aZj_91nM9c0_3GMUINE">lista Alunos PPT</a>. Recorte de 01/01 a 31/12/2026 com conferência em 21/11/2026.</p>
+<h3 id="cadastro-e-grade">Cadastro e grade</h3>
+<table>
+<thead>
+<tr>
+<th>Campo do Lazuli</th>
+<th>O que as fontes permitem recuperar</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Turma e período</td>
+<td>42 rótulos em <code>TURMAS 2026.1!A4:D45</code> e 47 rótulos com código em <code>TURMAS!A4:E50</code>. Os 47 códigos aparecem no diário. Há 14 rótulos iguais nos dois quadros, todos com o mesmo docente de referência. Os 28 rótulos que só aparecem no primeiro semestre precisam de vínculo histórico com turmas que avançaram de estágio, foram reorganizadas ou encerradas.</td>
+</tr>
+<tr>
+<td>Dia, hora inicial e sala</td>
+<td>O rótulo das 42 turmas do primeiro semestre e das 47 do segundo informa dia e hora inicial, com 44 e 49 horários semanais, respectivamente. Os painéis dos dois semestres organizam os encontros por dia e sala. Por exemplo, <code>TURMAS!A4:E4</code> e <code>PAINEL DE TURMAS!X6</code> situam T003 no sábado, das 10h às 12h.</td>
+</tr>
+<tr>
+<td>Hora final</td>
+<td>Encontrei correspondência individual e suficiente nos painéis para 28/42 turmas no primeiro semestre e 29/47 no segundo. O cruzamento usa o dia, a hora inicial e o estágio ou o docente. Usa abreviações reconhecíveis do painel e mantém como dúvidas casos genéricos ou com indicação divergente. Por exemplo, <code>TURMAS!A30</code> lista dois dias e a hora inicial, mas o painel não comprova as duas horas finais.</td>
+</tr>
+<tr>
+<td>Tipo de turma e formato</td>
+<td>Os rótulos indicam 19 turmas com PPT/PPE no primeiro semestre e 18 no segundo. Há três rótulos explícitos de online no primeiro semestre e quatro no segundo. O painel oferece evidência de alocação presencial quando há sala vinculada. As turmas VIP e as de espanhol personalizado precisam da equivalência de tipo validada para o cadastro.</td>
+</tr>
+<tr>
+<td>Situação e capacidade</td>
+<td><code>TURMAS</code> registra 33 linhas com “Lançado” e 14 com “Pendente”, ligadas às colunas de diário. <code>TURMAS 2026.1</code> inclui turmas com zero na coluna de alunos apesar de a lista histórica ainda ter nomes nos mesmos rótulos. A quantidade de alunos retrata ocupação. A data de início e de encerramento de cada turma, as mudanças de grade durante o semestre e a capacidade de vagas dependem de confirmação ou da ficha de turma. O calendário geral informa as janelas da escola.</td>
+</tr>
+</tbody>
+</table>
+<p>O cadastro de Turmas exige docente, tipo Regular ou PPT, formato Presencial ou Online, data inicial e horário com início e fim. O semestre e o estágio precisam ser interpretados conforme o tipo de turma. A capacidade máxima tem edição própria. <a href="https://github.com/josiasrfreitas/lazuli/blob/7617f2ab/apps/web/src/features/classes/create-organization.tsx">Formulário e regras de Turmas</a> · <a href="https://github.com/josiasrfreitas/lazuli/blob/7617f2ab/packages/validators/src/class.ts">Validação</a></p>
+<h3 id="docente-habitual-e-substituicoes">Docente habitual e substituições</h3>
+<p>Os 42 registros do primeiro semestre e os 47 do segundo trazem um docente na coluna C correspondente a um dos 12 códigos em <code>FÓRMULAS!A2:B13</code>. Essa coluna registra o docente associado ao retrato da turma. O diário também traz o código de docente de cada linha. No regular, 352/368 linhas têm o mesmo docente do quadro atual. No PPT, 1.308/1.361. As 69 divergências apontam para análise de autoria, substituição ou troca de responsável, sem converter cada divergência em mudança habitual.</p>
+<p><code>freq-profs_base!A2:H28</code> contém 27 registros datados de 20/07 a 12/11, todos com código de turma reconhecido. Em 26 consta o substituto. Há 23 pares turma/data no diário entre esses registros, quatro aparecem apenas na fonte de substituições. <code>FALTAS (PROF)</code> guarda o quadro operacional, com lançamentos incompletos inclusive no dia do corte. <code>SUBSTITUIÇÃO DE IAGO PAINEL DE</code> traz marcações por sala, dia e horário no quadro de 2026.1, com exemplos na linha 5. Para carregar o histórico de responsabilidade, os dois retratos precisam ser complementados com datas de vigência e com quem assumiu cada turma quando houve troca. Para as aulas, aproveitam-se primeiro o docente registrado e as substituições identificadas na própria data.</p>
+<h3 id="calendario-e-registros-que-faltam">Calendário e registros que faltam</h3>
+<p>O calendário escolar identifica o início em 17/01 e 18/07 em <code>CALENDÁRIO 26.1!Y13:AA13</code> e <code>CALENDÁRIO 26.2!Y13:AA13</code>. A cor de início e fim marca 13–19/06 e 12–18/12, com o encerramento do segundo semestre também descrito em <code>CALENDÁRIO 26.2!Y19:AA19</code>. A legenda por cor marca 22 datas de feriado no ano, incluindo dias fora dos períodos letivos. Há marcas próprias para eventos, avaliações e treinamento. Em dezembro, o calendário também prevê reunião em 03/12. Confirmar se a programação substituiu aulas apenas nos casos afetados. A aba de 2027 está fora do recorte.</p>
+<p>O cruzamento deduplica por turma e data as planilhas de faltas, arquivos e substituições e exclui encontros que já constam no diário. As linhas das duas abas de registro trazem códigos de turma, e o rótulo foi obtido dos 47 códigos de <code>TURMAS!A4:E50</code>. A tabela de consulta <code>Turmas</code> do próprio diário só tem erro na célula de dados. Para um rótulo histórico sem vínculo com o código atual, a ocorrência permanece pendente de conciliação. A identificação de turma de uma falta costuma ser calculada a partir de um retrato de alunos. Por exemplo, <code>FALTAS!E3</code> consulta <code>ALUNOS!A:D</code>. Conferi a fórmula de cada linha usada e comparei o resultado ao grupo do aluno no retrato do semestre. Uma substituição com turma explicitamente lançada dá evidência mais direta do encontro. A grade e o calendário provam a previsão semanal. As datas realizadas no diário regular vão de 18/07 a 24/10. O PPT tem um registro em janeiro e os demais de julho a outubro. As fontes auxiliares alcançam novembro, com faltas datadas até 21/11 incluindo o dia do corte e sessões de reposição marcadas até 27/11.</p>
+<table>
+<thead>
+<tr>
+<th>Evidência sobre o encontro</th>
+<th style="text-align:right">1º semestre</th>
+<th style="text-align:right">2º semestre</th>
+<th>Ação</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Substituição datada com turma explícita, em dia de grade sem feriado e sem diário</td>
+<td style="text-align:right">0</td>
+<td style="text-align:right">4</td>
+<td>Pedir registro do encontro.</td>
+</tr>
+<tr>
+<td>Falta datada com turma calculada e corroborada pelo retrato do próprio semestre, em dia de grade sem feriado e sem diário</td>
+<td style="text-align:right">92</td>
+<td style="text-align:right">115</td>
+<td>Confirmar se a aula ocorreu naquela turma e pedir o registro se realizada.</td>
+</tr>
+<tr>
+<td>Falta datada com turma calculada sem corroboração pelo retrato do semestre, em dia de grade sem feriado e sem diário</td>
+<td style="text-align:right">8</td>
+<td style="text-align:right">0</td>
+<td>Confirmar a turma da ocorrência.</td>
+</tr>
+<tr>
+<td>Falta ou substituição datada, com dia fora da grade ou feriado</td>
+<td style="text-align:right">31</td>
+<td style="text-align:right">35</td>
+<td>Confirmar o encontro, com a linha de origem, antes de solicitar registro.</td>
+</tr>
+<tr>
+<td>Falta datada com rótulo calculado em <code>FALTAS (ARQUIVADO)</code> e ausente de <code>TURMAS 2026.1</code></td>
+<td style="text-align:right">200</td>
+<td style="text-align:right">0</td>
+<td>Conferir a turma de origem para 26 rótulos calculados.</td>
+</tr>
+<tr>
+<td>Dia de grade já passado, sem evidência datada de realização</td>
+<td style="text-align:right">715</td>
+<td style="text-align:right">118</td>
+<td>Conferir se a turma tinha aula prevista na data e se a aula ocorreu.</td>
+</tr>
+<tr>
+<td>Evento, avaliação ou treinamento sem diário e sem outra evidência datada</td>
+<td style="text-align:right">16</td>
+<td style="text-align:right">15</td>
+<td>Confirmar o efeito do calendário sobre as turmas apontadas.</td>
+</tr>
+<tr>
+<td>Rótulo histórico em grade sem aluno vinculado no retrato</td>
+<td style="text-align:right">20</td>
+<td style="text-align:right">0</td>
+<td>Confirmar vigência da turma, inclusive eventual encerramento.</td>
+</tr>
+<tr>
+<td>Janela de encerramento</td>
+<td style="text-align:right">44</td>
+<td style="text-align:right">49</td>
+<td>Confirmar se o encontro previsto foi aula regular ou atividade de encerramento.</td>
+</tr>
+<tr>
+<td>Dia do corte</td>
+<td style="text-align:right">0</td>
+<td style="text-align:right">12</td>
+<td>Aguardar fechamento do dia antes de classificar.</td>
+</tr>
+<tr>
+<td>Previsões futuras antes do encerramento</td>
+<td style="text-align:right">0</td>
+<td style="text-align:right">135</td>
+<td>Acompanhar registros de 23/11 a 11/12 no fechamento do ano.</td>
+</tr>
+</tbody>
+</table>
+<p>O índice de conferência da grade e das aulas lista as turmas com hora final a confirmar, as datas fora da grade ou em feriado e os rótulos históricos a conciliar, com linhas de origem. A listagem de 219 pares cobre datas de 17/01 a 06/06 e de 18/07 a 19/11. Ela indica quais registros pedir e quais encontros dependem de confirmar realização ou turma. Os pares já encontrados no diário, mesmo com frequência ou conteúdo incompleto, seguem na conferência do próprio Registro de aula.</p>
+<h3 id="alunos-e-mudancas-de-turma">Alunos e mudanças de turma</h3>
+<p><code>ALUNOS!A2:M327</code> traz 326 nomes distintos, todos com turma, responsável, nascimento e telefone sem indicação de titularidade. Há 323 RAFs preenchidos. <code>ALUNOS 2026.1!A2:K299</code> traz 298 nomes distintos, 295 com turma, responsável, nascimento e telefone. A lista PPT traz 104 nomes, todos localizados no cadastro atual por nome normalizado, e 80 também no primeiro semestre. Nos retratos juntos são 344 chaves por nome, 343 com nascimento, responsável e telefone genérico ao usar o retrato mais recente disponível. Há um nascimento divergente entre as duas abas e uma chave sem data. A data escolhida aponta 274 menores na referência de 21/11/2026. RAF é identificador legado. Telefone de colaborador e telefone de interessado pertencem aos cadastros de origem.</p>
+<p>Em <code>FÓRMULAS!N:W</code> há 322 nomes com colunas próprias para os telefones do aluno e do responsável. Há 205 chaves em comum com as duas listas de 2026. Essa base também inclui 321 datas de início de contrato, todas anteriores ao recorte, 143 de 2024 e 178 de 2025. Os tipos são 300 anuais e 21 semestrais. Isso permite corroborar vínculos e orientar a busca dos contratos em vigor em 2026. A data em <code>W</code> é início do contrato e precisa ser comparada com a ficha financeira antes de apurar a vigência.</p>
+<p>O fluxo <strong>Novo aluno</strong> exige nome, nascimento, CPF ou RG e telefone ou e-mail do aluno. Para menores ou quando houver cadastro de responsável, o fluxo exige nome, CPF ou RG e telefone ou e-mail do responsável. As duas abas de alunos já dão o nome cadastrado do responsável. A titularidade e atualidade dos telefones devem ser avaliadas com as colunas específicas de <code>FÓRMULAS</code>, sem descartar contatos corroborados. As listas pedagógicas não trazem CPF ou RG dos alunos ou dos responsáveis. Na migração, usar o responsável cadastrado como financeiro e pedir as exceções. <a href="https://github.com/josiasrfreitas/lazuli/blob/7617f2ab/apps/web/src/features/students/new-student/reducer.ts">Validação no fluxo Novo aluno</a> · <a href="https://github.com/josiasrfreitas/lazuli/blob/7617f2ab/packages/validators/src/student.ts">Validação do cadastro</a></p>
+<p>Entre os 280 nomes em comum nos dois retratos, 56 têm o mesmo rótulo de turma, 191 mudam de rótulo com os mesmos dias e hora inicial, 31 mudam dias ou hora inicial e dois estão sem turma no primeiro retrato. Há 18 nomes só no primeiro semestre e 46 só no segundo. Os 191 podem incluir avanço de estágio dentro do mesmo grupo. Os 31 apontam para mudança de horário ou turma. A presença em um único retrato indica quando o nome aparece na fonte. A secretaria pode resolver a data e o motivo em cada caso com o histórico de matrícula, inclusive entradas, saídas, transferências, pausas e retornos. Para localizar as mudanças, procure o nome nas duas abas ALUNOS e compare turma (coluna C) e nascimento (coluna E).</p>
+<p>Na lista PPT, há nível e turma para os 104 nomes, 66 ativos, cinco desistentes, dois pendentes e 31 sem situação em <code>Página1!M3:M106</code>. O status é de acompanhamento. As datas em <code>N:O</code> são de programação do estágio e ajudam a situar os registros quando a turma coincide. Os registros datados de presença ou falta podem situar o aluno na chamada, mas a vigência da matrícula exige histórico próprio.</p>
+<h3 id="estagios-livros-e-material-do-aluno">Estágios, livros e material do aluno</h3>
+<ul>
+<li><code>FÓRMULAS!AD2:AD51</code> lista 50 rótulos locais de livros ou estágios. O diário traz 48 códigos de estágio em <code>Estagios</code> e 731 códigos de lição distribuídos por 43 códigos de estágio em <code>Licoes</code>. A lista tem nome da lição e percentual de conclusão. <code>Perguntas</code> tem 94 identificadores em 12 estágios. A comparação por rótulo normalizado liga 44 dos 50 rótulos de livros a 44 dos 48 códigos de estágio do diário. Os casos restantes incluem dois códigos com o mesmo rótulo KINDER (E045 e E046, linhas 15–16 de <code>Estagios</code>), TC3 e TC4 no diário, e CHAMPS 1, CHAMPS 2, HF3, HF4, KINDER 1 e KINDER 2 na lista de livros. A equivalência dessas etapas ou edições precisa de validação.</li>
+<li><code>PEDIDO!A2:E</code> contém 56 linhas com item, 43 descrições distintas por normalização, sendo 18 linhas de livros de aluno, 19 de apostilas e 19 de outras categorias. Quantidade e observação ajudam a identificar o item; a ficha de contrato deve confirmar preço, desconto, empréstimo e cobrança do material por aluno.</li>
+<li><code>ALUNOS</code> tem 232 marcações positivas em MAT1 e 184 em MAT2. <code>ALUNOS 2026.1</code> tem 234 e 178. As colunas são booleanas. A legenda ou a ficha é necessária para interpretar o que cada marcação representa e para associar o material ao aluno e ao contrato.</li>
+<li>A lista PPT informa nível e campo de próximo material com 79 “Não pedir”, 15 “Separado”, seis “Pedido”, três “Último Livro” e um “Retirado”. <code>ALUNOS PPT</code> do Controle Pedagógico tem 411 linhas identificadas em A3:W413, com 227 nomes distintos, e reúne repetições por nível, programação e avaliações. Para 103 dos 104 nomes da lista PPT há pelo menos uma linha com o mesmo nível. Em 2026, a aba inclui programação até 19/12. O cruzamento comprova rótulos de estágio e acompanhamento de material. Para registrar progressão ou cobrança, confirmar a data efetiva de início do estágio e as condições do material.</li>
+</ul>
+<h3 id="inventario-das-46-abas-do-controle-pedagogico">Inventário das 46 abas do Controle Pedagógico</h3>
+<table>
+<thead>
+<tr>
+<th>Uso</th>
+<th>Abas</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Quadros de turmas e calendário</td>
+<td><code>RELATÓRIO</code>, <code>TURMAS</code>, <code>TURMAS 2026.1</code>, <code>PAINEL DE TURMAS</code>, <code>PAINEL DE TURMAS 2026.1</code>, <code>ENCERRAMENTO</code>, <code>CALENDÁRIO 26.1</code>, <code>Cópia de CALENDÁRIO 26.1</code>, <code>CALENDÁRIO 26.2</code>, <code>CALENDÁRIO 27.1</code></td>
+</tr>
+<tr>
+<td>Alunos, identificação e material</td>
+<td><code>ALUNOS</code>, <code>ALUNOS 2026.1</code>, <code>ALUNOS PPT</code>, <code>ADD RAF</code>, <code>FÓRMULAS</code>, <code>ORGANIZAR</code>, <code>PEDIDO</code>, <code>imprimir provas 2S</code></td>
+</tr>
+<tr>
+<td>Frequência, reposições e atribuição por aula</td>
+<td><code>FALTAS</code>, <code>Cópia de FALTAS</code>, <code>FALTAS - DAMARES</code>, <code>FALTAS 2 (ARQ)</code>, <code>FALTAS (ARQUIVADO)</code>, <code>Base_Dinamica</code>, <code>REPOSIÇÕES</code>, <code>REPOSIÇÕES 2026.1</code>, <code>FICHA REPOSIÇÃO</code>, <code>FALTAS (PROF)</code>, <code>freq-profs_base</code>, <code>SUBSTITUIÇÃO DE IAGO PAINEL DE</code></td>
+</tr>
+<tr>
+<td>Acompanhamento pedagógico e avaliações</td>
+<td><code>INTERVENÇÕES</code>, <code>OCORRÊNCIAS</code>, <code>ocorrencias_base</code>, <code>REUNIAO</code>, <code>MET MT</code>, <code>MT RESULTS</code>, <code>TC1 - NOTAS</code>, <code>ALUNOS KIDS</code>, <code>AVALIAÇÃO DESENVOLVIMENTO KIDS</code></td>
+</tr>
+<tr>
+<td>Eventos, rotinas e admissões</td>
+<td><code>AULÃO ON-LINE</code>, <code>BIKE DAY</code>, <code>FAMILY DAY</code>, <code>ATIV. EXTRA</code>, <code>AULA EXPERIMENTAL</code>, <code>ROTINA</code>, <code>ROTINA EVENTOS</code></td>
+</tr>
+</tbody>
+</table>
+<p>As abas de apoio incluem apresentações, arquivos com sobreposição, modelos e fichas operacionais. Por exemplo, <code>ORGANIZAR</code> tem apenas os cabeçalhos no trecho de dados. <code>AULA EXPERIMENTAL</code> registra participação e uma marcação de matrícula em atendimentos experimentais. A documentação da matrícula efetiva deve vir da matrícula da turma. O inventário agrupa as fontes para localizar cada dado e evitar somar cópias.</p>
+<h2 id="secretaria-equipe-e-comercial">Secretaria, equipe e comercial</h2>
+<h3 id="contatos-do-aluno-e-do-responsavel">Contatos do aluno e do responsável</h3>
+<p>Nos 344 nomes das duas listas de alunos, 343 têm telefone genérico e 343 têm responsável indicado. A linha 72 de <code>ALUNOS 2026.1</code> é a ficha sem nascimento nos dois retratos. Há uma divergência entre <code>ALUNOS!118</code> e <code>ALUNOS 2026.1!106</code>. Pelo nascimento do retrato mais recente disponível, 274 são menores em 21/11/2026. O cadastro normal de aluno exige nome, nascimento, tipo e número de CPF ou RG e telefone ou e-mail. Para um menor, exige também nome, tipo e número do documento e um contato do responsável. As fontes pedagógicas trazem zero documentos pessoais nessas listas. Parentesco e endereço podem ser aproveitados quando conhecidos. <a href="https://github.com/josiasrfreitas/lazuli/blob/7617f2ab/apps/web/src/features/students/new-student/reducer.ts">Tela de Novo aluno</a> · <a href="https://drive.google.com/open?id=107pMyTIwTx84SKVvmvTMv_WwOMf6fEC9">Controle Pedagógico</a></p>
+<p>A coluna F dos dois retratos traz um telefone por ficha sem distinguir a pessoa. A coluna H de <code>FALTAS</code> repete F por fórmula. <code>FÓRMULAS!N:S</code> discrimina nome, responsável, telefone do aluno e do responsável em colunas próprias. Há 205 nomes em comum com os dois retratos. Em Q e R, conferi o valor original do XLSX, inclusive dígitos que o formato de célula exibe como erro de data. Aceitei um número nacional completo por célula, sem texto sobre outro titular. Para atribuir R, exigi correspondência com o nome do responsável no cadastro. Somei contatos de <code>AULA EXPERIMENTAL!F:J</code> de 2026 quando aluno e responsável coincidem com o mesmo cadastro.</p>
+<p>O procedimento recupera telefone com titular indicado para 202 dos 344 alunos e para o responsável de 196. Em 119 fichas os dois campos indicam o mesmo número. Nos 274 menores, há contato individual identificável em 170 e contato do responsável em 166. Para os 142 alunos e 108 responsáveis de menores restantes, conferir primeiro o titular do telefone que já existe na ficha, incluindo as observações que acompanham números múltiplos. Nos cadastros de <code>ALUNOS!2:327</code> e <code>ALUNOS 2026.1!2:299</code>, localizar a linha pelo nome completo em N da aba <code>FÓRMULAS</code>. Se coincidir também com a família indicada na ficha experimental, usar H para aluno e J para responsável. Um número compartilhado pode continuar como contato dos dois. A lista financeira de divergências de responsável tem referências próprias no guia de Recebíveis.</p>
+<p>Para confirmar o contato do aluno, procurar em ALUNOS as linhas 5–6, 8–12, 16, 19, 24, 27, 29, 33, 36, 39, 42, 44–46, 51–52, 54–55, 62, 64, 66–68, 71, 74, 76–77, 79, 81, 83–85, 87–90, 94–97, 99–102, 109, 112, 117–118, 122–125, 127, 130, 133–134, 145, 148, 154, 157, 159–161, 163, 165–166, 168–170, 174–177, 180, 182, 187, 189–190, 194, 201–203, 205–207, 213, 216–217, 219–220, 223, 226, 230–231, 236, 238, 241–242, 244, 246, 249–252, 256–257, 260, 267–268, 270–271, 275–276, 281–282, 285, 289, 292, 294, 297, 302, 307–309, 318–319, 321, 323–324, 326 e em ALUNOS 2026.1 as linhas 13, 71–72, 134–135, 243, 270.</p>
+<p>Para confirmar o contato do responsável de menor, procurar em ALUNOS as linhas 5, 9–12, 16, 19, 24, 27, 29, 33, 36, 39, 42, 44–46, 51, 55, 62, 64, 66–68, 74, 76–77, 79, 84, 87–90, 93–94, 96–97, 99–102, 109, 112, 117–118, 122–125, 127, 133–134, 137, 145–146, 148, 155, 157, 159, 161, 165–166, 168–170, 175, 177, 180, 182, 186, 190, 194, 201–202, 206–207, 213, 216, 219, 226–227, 230–231, 236, 238, 241, 247, 250, 255, 260, 267, 270, 275–276, 281–282, 289, 308, 313, 318–319, 321, 323–324 e em ALUNOS 2026.1 as linhas 36, 71, 134, 270.</p>
+<h3 id="colaboradores-e-fotos">Colaboradores e fotos</h3>
+<p>A aba <code>Página1!A2:AC24</code> de Acesso dos Colaboradores contém 23 cadastros ativos, 12 com cargo de professor. A linha 25 é o totalizador. Há data de cadastro, nome, cargo e perfil de acesso em 23. Cinco datas de cadastro caem em 2026 e a mais recente é 02/10. Esse retrato não fornece um histórico de desligamentos ou da mudança de cargo. Há 21 CPFs, 11 RGs, 19 nascimentos, 19 telefones, 20 celulares e 19 e-mails. Vinte e uma pessoas têm algum contato e algum documento, e duas têm ambos em falta. O endereço consta em 18, número do imóvel em 17, bairro em 16, cidade em 20 e CEP em 15. As quatro fichas sem e-mail só exigem complemento para quem receber acesso. <a href="https://drive.google.com/open?id=1rRY2BQW6bK5M_Miu_YU-m5TexwX18INb19I2sUj6u7k">Acesso dos Colaboradores</a></p>
+<p>A identificação entre diário e Controle é direta por código docente. Entre Controle e Acesso dos Colaboradores, os códigos têm formatos diferentes. Os 12 rótulos da aba <code>FÓRMULAS!A2:B13</code> têm uma única ficha de professor candidata pelo nome e sobrenome abreviado entre as 23 pessoas. Isso cobre os sete docentes do diário regular e os oito do PPT, sem empate pelo critério. A lista PPT isolada sugeria um docente em dez turmas. O quadro atual identifica o docente habitual nas 18 turmas PPT, inclusive aquelas com rótulo online. A confirmação do vínculo com a conta de acesso deve usar a identidade de cada professor. Um rótulo docente e uma autorização administrativa têm funções distintas.</p>
+<p>Em 21/11, a listagem recursiva da pasta privada encontrou três documentos de análise na raiz e nove arquivos de fonte nas subpastas. Não havia pasta de fotos avulsas, contratos assinados ou comprovantes individuais entre os itens compartilhados. Abri as 13 imagens embutidas no Controle. Onze são retratos, cada um ancorado a uma coluna de <code>RELATÓRIO!B12:L12</code>, com 11 legendas docentes distintas logo abaixo em <code>B13:L13</code>. As duas outras imagens são marcas gráficas em ALUNOS PPT e FICHA REPOSIÇÃO. Os nomes internos seguem o padrão genérico image + número. A coluna e a legenda permitem associar cada um dos 11 retratos ao respectivo rótulo pedagógico e sugerir a ficha da equipe. Preservar esse vínculo ao extrair as imagens. Para fotos avulsas, contratos e comprovantes, a amostra de arquivos individuais é zero. Conferir o código ou nome contra um cadastro único e, para documentos financeiros, também o número do contrato ou lançamento. Homônimos e imagens sem legenda seguem para associação manual. <a href="https://drive.google.com/drive/folders/1xfgO22aGquuuUUiN8Xggko7fn-oX_Xth">Pasta da migração</a></p>
+<h3 id="interessados-e-historico-de-conversas">Interessados e histórico de conversas</h3>
+<p>O CRM registra três interessados entre 14/07 e 17/10. A coluna <code>Novo_Lead!D2:D4</code> referencia Ações Comerciais. Duas fichas apontam para a campanha Aulas grátis e uma para Orgânico. “Patrocinado Instagram” existe na legenda de <code>Acoes_Comerciais!A2:B5</code>, com zero fichas ligadas a essa ação. Há campanha recuperada para 3/3 e canal específico para 0/3. O campo “Como chegou à escola” admite “Não informada”. Uma resposta “Outro” exige o detalhe. <a href="https://drive.google.com/open?id=1veXDZvMqurmgI8aowcKrbRcgEKEIVN9t">CRM</a> · <a href="https://github.com/josiasrfreitas/lazuli/blob/7617f2ab/apps/web/src/features/admissions/lead-source-fields.tsx">Campo de origem</a></p>
+<table>
+<thead>
+<tr>
+<th>Campo em Novo lead</th>
+<th>O que usar</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Futuro aluno e responsável</td>
+<td>As três fichas têm nome da pessoa que entrou em contato e telefone. Duas têm o nome do filho em F, inclusive uma ficha com texto de teste. Na linha 2, a observação identifica a filha pelo primeiro nome. O mesmo nome do responsável, o primeiro nome da criança e a indicação do sábado correspondem à aula de 18/07 em <code>AULA EXPERIMENTAL!274</code>, com nome completo da criança, estágio e presença. Os telefones nas duas fontes divergem. Confirmar a identidade antes de unir os registros.</td>
+</tr>
+<tr>
+<td>Telefone ou e-mail e titular</td>
+<td>Telefone em G nas três fichas. Indicar a quem pertence em “Aluno e contato”. Se o contato for o responsável, seu nome é obrigatório. Não há e-mail nessas três linhas.</td>
+</tr>
+<tr>
+<td>Interesse, origem e observações</td>
+<td>Preservar campanha, código do atendente, situação, urgência, processo e fase pelas legendas. Urgência comercial e interesse do aluno são campos diferentes. Nascimento, formato e observações são opcionais no cadastro.</td>
+</tr>
+<tr>
+<td>Já estudou inglês?</td>
+<td>Ao abrir Novo lead a tela oferece “Está começando” ou “Já tem conhecimento”. No primeiro caminho exige estágio inicial, no segundo pede nivelamento agendado ou confirmação para salvá-lo pendente. Nenhuma das três fichas documenta qual caminho escolher. O estágio de uma aula experimental passada ajuda a investigação, mas não é uma decisão de ingresso.</td>
+</tr>
+</tbody>
+</table>
+<p>Apliquei aos valores das três fichas o mesmo validador chamado pelo formulário, sem salvar. No caminho inicial as três exigiram estágio; no de nivelamento, sem agenda ou aceite, as três exigiram confirmação. São 3/3 com telefone e 0/3 com todos os dados para concluir o fluxo por evidência do arquivo. A linha 3 está identificada como teste em nome e filho. Confirmar se pertence ao acervo real antes de considerar esse cadastro. <a href="https://github.com/josiasrfreitas/lazuli/blob/7617f2ab/apps/web/src/features/admissions/lead-capture-dialog.tsx">Fluxo de cadastro e envio</a> · <a href="https://github.com/josiasrfreitas/lazuli/blob/7617f2ab/packages/validators/src/leads.ts">Regras de cadastro</a></p>
+<p>Em <code>Registro_Contato!2:7</code>, há assunto e urgência em seis linhas. Cinco têm data da conversa (17/09–17/10), cinco têm data prevista de retorno (18/09–03/11), três têm resultado, processo e fase. As linhas 6 e 7 correspondem por ID a dois interessados diferentes de <code>Novo_Lead!3:4</code>; a linha 2 de Novo_Lead fica sem conversa identificada. As quatro linhas órfãs, 2–5, apontam em pares a duas fichas ausentes. A linha 2 tem data prevista e deixa a data da conversa em branco. Os dois retornos com interessado identificado foram previstos para 03/11 e 24/10; verificar se ocorreram antes de marcá-los como realizados. Nenhuma dessas conversas confirma visita ou aula futura em 21/11. O atendente está na ficha do interessado, sem autoria própria nas linhas de conversa. No Controle, <code>AULA EXPERIMENTAL!C:R</code> tem 96 horários datados de 26/01 a 24/10/2026, com 32 presenças, 20 ausências e 44 sem marcação. Dez estão marcados como matriculados. Cada linha descreve um atendimento, e a ficha de matrícula confirma a entrada em turma.</p>
+<h3 id="registros-de-aula-a-pedir">Registros de aula a pedir</h3>
+<p>Precisamos dos registros de aula que faltam para as turmas e datas abaixo. O Controle Pedagógico registra uma substituição com turma explícita, e o diário recebido não contém o encontro.</p>
+<h4 id="2o-semestre-de-2026">2º semestre de 2026</h4>
+<ul>
+<li>T003 · FAS-SAB-10:00 — 07/11 (<code>FALTAS (PROF)!28</code>).</li>
+<li>T011 · PGMR-QUI-14:00 — 12/11 (<code>FALTAS (PROF)!29</code>).</li>
+<li>T013 · PGSS-QUI-15:00 — 05/11 (<code>FALTAS (PROF)!26</code>).</li>
+<li>T035 · TC1-SAB-08:00 — 07/11 (<code>FALTAS (PROF)!27</code>).</li>
+</ul>
+<h3 id="datas-com-falta-anotada-e-turma-a-confirmar">Datas com falta anotada e turma a confirmar</h3>
+<p>Confirme se houve aula nas turmas e datas abaixo e envie o registro dos encontros que ocorreram. A turma exibida na aba de faltas é preenchida por fórmula e coincide com o quadro de alunos do semestre. A ausência anotada é datada, mas o quadro de alunos não informa a vigência da matrícula.</p>
+<h4 id="1o-semestre-de-2026">1º semestre de 2026</h4>
+<ul>
+<li>PPE/ESP-SAB-10:00 — 21/02, 28/02, 14/03, 28/03, 18/04, 25/04.</li>
+<li>PPT/ALMEIDA-SAB-08:00 — 24/01, 28/02, 14/03, 21/03, 28/03, 18/04, 09/05, 30/05.</li>
+<li>PPT/EDUARDA-QUA-15:00 — 01/04, 15/04, 22/04, 13/05.</li>
+<li>PPT/EDUARDA-SAB-08:00 — 31/01, 21/02, 28/02, 14/03, 25/04, 16/05, 23/05.</li>
+<li>PPT/EDUARDA-SAB-10:00 — 17/01, 21/02, 28/02, 21/03, 28/03, 11/04, 18/04, 25/04, 16/05, 23/05.</li>
+<li>PPT/IAGO-QUI-09:00 — 19/03, 26/03, 02/04, 09/04, 16/04, 23/04.</li>
+<li>PPT/IAGO-SAB-08:00 — 17/01, 21/02, 21/03, 28/03, 16/05.</li>
+<li>PPT/IAGO-SEG-15:00 — 09/03, 23/03, 30/03, 13/04, 18/05.</li>
+<li>PPT/IAGO-TER-09:00 — 10/03, 17/03, 24/03, 31/03, 07/04, 12/05.</li>
+<li>PPT/MARCO-SAB-08:00 — 07/02, 21/02, 07/03, 28/03, 11/04, 18/04, 25/04, 02/05, 09/05, 16/05, 23/05, 30/05, 06/06.</li>
+<li>PPT/MARCO-SAB-10:00 — 17/01, 24/01, 31/01, 07/02, 21/02, 14/03, 21/03, 11/04, 18/04, 25/04, 02/05, 09/05, 23/05, 30/05.</li>
+<li>PPT/ON-SAB-08:00 — 28/03, 11/04, 18/04, 09/05.</li>
+<li>PPT/ON-SEG-19:00 — 27/04, 04/05, 11/05, 18/05.</li>
+</ul>
+<h4 id="2o-semestre-de-2026-2">2º semestre de 2026</h4>
+<ul>
+<li>T001 · TRS1/ON-SEG-19:00 — 09/11.</li>
+<li>T002 · FAS-QUI-14:00 — 22/10, 05/11, 12/11, 19/11.</li>
+<li>T003 · FAS-SAB-10:00 — 31/10, 14/11.</li>
+<li>T004 · FAS-TER/QUI-16:00 — 22/10, 03/11, 12/11, 19/11.</li>
+<li>T005 · MGB-QUI-14:00 — 05/11.</li>
+<li>T006 · MGR-SEG-09:00 — 26/10, 09/11, 16/11.</li>
+<li>T007 · PGA-TER-15:00 — 27/10, 03/11.</li>
+<li>T008 · PGB-SEG-14:00 — 26/10, 16/11.</li>
+<li>T009 · PGM-QUA-15:00 — 04/11, 11/11.</li>
+<li>T010 · PGM-TER-09:00 — 27/10, 10/11.</li>
+<li>T011 · PGMR-QUI-14:00 — 19/11.</li>
+<li>T012 · PGS-SEX-09:00 — 30/10, 06/11.</li>
+<li>T013 · PGSS-QUI-15:00 — 12/11.</li>
+<li>T014 · PGSS-SEG-15:00 — 26/10, 09/11.</li>
+<li>T015 · PGSS-TER-14:00 — 10/11.</li>
+<li>T016 · PPE/ESP-SAB-10:00 — 18/07, 31/10, 07/11, 14/11.</li>
+<li>T017 · PPT/ALMEIDA-SAB-08:00 — 31/10, 07/11, 14/11.</li>
+<li>T018 · PPT/ALMEIDA-SAB-10:00 — 24/10, 31/10, 07/11, 14/11.</li>
+<li>T019 · PPT/EDUARDA-QUA-15:00 — 28/10, 04/11, 18/11.</li>
+<li>T020 · PPT/EDUARDA-TER-15:00 — 27/10, 03/11, 10/11, 17/11.</li>
+<li>T021 · PPT/EDUARDA-SAB-08:00 — 14/11.</li>
+<li>T022 · PPT/EDUARDA-SAB-10:00 — 31/10, 07/11.</li>
+<li>T023 · PPT/TAINARA-QUA-19:00 — 28/10, 04/11, 18/11.</li>
+<li>T024 · PPT/IAGO-QUI-09:00 — 12/11, 19/11.</li>
+<li>T025 · PPT/IAGO-SAB-08:00 — 31/10, 07/11, 14/11.</li>
+<li>T026 · PPT/IAGO-SEG-15:00 — 26/10, 09/11, 16/11.</li>
+<li>T027 · PPT/IAGO-TER-09:00 — 27/10, 10/11, 17/11.</li>
+<li>T028 · PPT/MARCO-SAB-08:00 — 31/10, 07/11, 14/11.</li>
+<li>T029 · PPT/MARCO-SAB-10:00 — 31/10, 07/11, 14/11.</li>
+<li>T030 · PPT/ON-SAB-08:00 — 31/10, 07/11, 14/11.</li>
+<li>T031 · PPT/ON-SEG-19:00 — 19/10.</li>
+<li>T032 · PPT/TAINARA-SEG-19:00 — 26/10, 09/11, 16/11.</li>
+<li>T033 · TA-TER-14:00 — 27/10, 03/11, 10/11, 17/11.</li>
+<li>T034 · TC1-QUA-09:00 — 04/11, 11/11, 18/11.</li>
+<li>T035 · TC1-SAB-08:00 — 31/10, 14/11.</li>
+<li>T036 · TC1-SEG/QUA-14:00 — 26/10, 04/11, 09/11, 11/11, 16/11.</li>
+<li>T037 · TC1-SEX-15:00 — 30/10, 06/11, 13/11.</li>
+<li>T038 · TC3-QUA-15:00 — 28/10, 04/11, 11/11, 18/11.</li>
+<li>T039 · TH2-SEX-14:30 — 30/10, 06/11, 13/11.</li>
+<li>T040 · TINY1-SAB-10:00 — 24/10, 31/10, 14/11.</li>
+<li>T041 · TRS1-QUI-14:00 — 05/11, 12/11, 19/11.</li>
+<li>T043 · PPT/ON-QUA-19:00 — 28/10, 04/11, 18/11.</li>
+<li>T044 · TINY1-QUI-09:00 — 05/11, 12/11.</li>
+<li>T047 · ESS1/VIP-TER-19:00 — 03/11, 17/11.</li>
+</ul>
+<h3 id="datas-em-que-primeiro-precisamos-confirmar-a-turma">Datas em que primeiro precisamos confirmar a turma</h3>
+<p>Confirme a turma em que a falta foi lançada nas linhas indicadas. O rótulo calculado não foi corroborado pelo quadro de alunos do primeiro semestre.</p>
+<h4 id="1o-semestre-de-2026-2">1º semestre de 2026</h4>
+<ul>
+<li>PPT/ALMEIDA-SAB-10:00 — 17/01 (<code>FALTAS (ARQUIVADO)!5</code>), 07/02 (<code>FALTAS (ARQUIVADO)!90</code>), 07/03 (<code>FALTAS (ARQUIVADO)!211</code>), 11/04 (<code>FALTAS (ARQUIVADO)!405</code>), 25/04 (<code>FALTAS (ARQUIVADO)!492</code>), 16/05 (<code>FALTAS (ARQUIVADO)!589</code>), 23/05 (<code>FALTAS (ARQUIVADO)!609</code>).</li>
+<li>PPT/EDUARDA-SAB-10:00 — 09/05 (<code>FALTAS (ARQUIVADO)!541</code>).</li>
+</ul>
+<h2 id="indice-de-conferencia-da-grade-e-das-aulas">Índice de conferência da grade e das aulas</h2>
+<p>As referências apontam para o Controle Pedagógico 2026. As datas abaixo são de 2026 e os rótulos identificam as turmas como aparecem nas abas de origem.</p>
+<h3 id="horarios-com-termino-a-confirmar">Horários com término a confirmar</h3>
+<p>Consulte <code>TURMAS 2026.1</code> para o primeiro semestre e <code>TURMAS</code> para o segundo. A lista indica o dia e o início conhecidos e a linha que identifica a turma. Confirme a hora final de cada horário.</p>
+<h4 id="1o-semestre">1º semestre</h4>
+<ul>
+<li>ESS2/ON-SEG-19:00 — SEG às 19:00 (linha 5).</li>
+<li>FAH-TER/QUI-16:00 — TER às 16:00, QUI às 16:00 (linha 8).</li>
+<li>FAT-SEG/QUA-14:00 — SEG às 14:00, QUA às 14:00 (linha 12).</li>
+<li>PGB-SEX-09:00 — SEX às 09:00 (linha 18).</li>
+<li>PPE/ESP-SAB-10:00 — SAB às 10:00 (linha 24).</li>
+<li>PPT/ALMEIDA-SAB-08:00 — SAB às 08:00 (linha 25).</li>
+<li>PPT/ALMEIDA-SAB-10:00 — SAB às 10:00 (linha 26).</li>
+<li>PPT/EDUARDA-SAB-08:00 — SAB às 08:00 (linha 29).</li>
+<li>PPT/EDUARDA-SAB-10:00 — SAB às 10:00 (linha 30).</li>
+<li>PPT/KIDS-QUI-16:00 — QUI às 16:00 (linha 38).</li>
+<li>PPT/MARCO-SAB-08:00 — SAB às 08:00 (linha 39).</li>
+<li>PPT/MARCO-SAB-10:00 — SAB às 10:00 (linha 40).</li>
+<li>PPT/ON-SAB-08:00 — SAB às 08:00 (linha 41).</li>
+<li>PPT/ON-SEG-19:00 — SEG às 19:00 (linha 42).</li>
+</ul>
+<h4 id="2o-semestre">2º semestre</h4>
+<ul>
+<li>T017 · PPT/ALMEIDA-SAB-08:00 — SAB às 08:00 (linha 6).</li>
+<li>T018 · PPT/ALMEIDA-SAB-10:00 — SAB às 10:00 (linha 7).</li>
+<li>T047 · ESS1/VIP-TER-19:00 — TER às 19:00 (linha 8).</li>
+<li>T021 · PPT/EDUARDA-SAB-08:00 — SAB às 08:00 (linha 10).</li>
+<li>T022 · PPT/EDUARDA-SAB-10:00 — SAB às 10:00 (linha 11).</li>
+<li>T045 · MGR/VIP-QUA-10:00 — QUA às 10:00 (linha 15).</li>
+<li>T044 · TINY1-QUI-09:00 — QUI às 09:00 (linha 18).</li>
+<li>T031 · PPT/ON-SEG-19:00 — SEG às 19:00 (linha 19).</li>
+<li>T043 · PPT/ON-QUA-19:00 — QUA às 19:00 (linha 24).</li>
+<li>T004 · FAS-TER/QUI-16:00 — TER às 16:00, QUI às 16:00 (linha 30).</li>
+<li>T036 · TC1-SEG/QUA-14:00 — SEG às 14:00, QUA às 14:00 (linha 36).</li>
+<li>T001 · TRS1/ON-SEG-19:00 — SEG às 19:00 (linha 39).</li>
+<li>T028 · PPT/MARCO-SAB-08:00 — SAB às 08:00 (linha 40).</li>
+<li>T029 · PPT/MARCO-SAB-10:00 — SAB às 10:00 (linha 41).</li>
+<li>T046 · ESP3/VIP-TER-19:30 — TER às 19:30 (linha 42).</li>
+<li>T016 · PPE/ESP-SAB-10:00 — SAB às 10:00 (linha 43).</li>
+<li>T040 · TINY1-SAB-10:00 — SAB às 10:00 (linha 49).</li>
+<li>T030 · PPT/ON-SAB-08:00 — SAB às 08:00 (linha 50).</li>
+</ul>
+<h3 id="faltas-ou-substituicoes-fora-da-grade-ou-em-feriado">Faltas ou substituições fora da grade ou em feriado</h3>
+<p>Confirme o que ocorreu nas datas abaixo. O lançamento pode corresponder a uma aula remarcada, reposição ou divergência na data ou turma informada. Em 42 dos 66 pares, o retrato do próprio semestre corrobora a turma exibida. Nos outros 24, todos no primeiro semestre, a turma ainda depende de confirmação.</p>
+<h4 id="1o-semestre-2">1º semestre</h4>
+<ul>
+<li>PPT/ALMEIDA-SAB-08:00 — 24/04 (<code>FALTAS (ARQUIVADO)!481</code>).</li>
+<li>PPT/ALMEIDA-SAB-10:00 — 19/03 (<code>FALTAS (ARQUIVADO)!278</code>).</li>
+<li>PPT/EDUARDA-QUA-15:00 — 19/01 (<code>FALTAS (ARQUIVADO)!26</code>), 30/03 (<code>FALTAS (ARQUIVADO)!345</code>).</li>
+<li>PPT/IAGO-QUI-09:00 — 17/01 (<code>FALTAS (ARQUIVADO)!18</code>), 24/01 (<code>FALTAS (ARQUIVADO)!45</code>), 31/01 (<code>FALTAS (ARQUIVADO)!77</code>), 21/02 (<code>FALTAS (ARQUIVADO)!149</code>), 28/02 (<code>FALTAS (ARQUIVADO)!185</code>), 07/03 (<code>FALTAS (ARQUIVADO)!218</code>), 14/03 (<code>FALTAS (ARQUIVADO)!257</code>), 24/03 (<code>FALTAS (ARQUIVADO)!313</code>), 31/03 (<code>FALTAS (ARQUIVADO)!356</code>), 12/05 (<code>FALTAS (ARQUIVADO)!559</code>).</li>
+<li>PPT/IAGO-SAB-08:00 — 14/02 (<code>FALTAS (ARQUIVADO)!136</code>), 18/02 (<code>FALTAS (ARQUIVADO)!137</code>), 01/04 (<code>FALTAS (ARQUIVADO)!357</code>).</li>
+<li>PPT/IAGO-SEG-15:00 — 23/01 (<code>FALTAS (ARQUIVADO)!36</code>), 06/02 (<code>FALTAS (ARQUIVADO)!88</code>), 13/02 (<code>FALTAS (ARQUIVADO)!135</code>), 20/02 (<code>FALTAS (ARQUIVADO)!140</code>), 06/03 (<code>FALTAS (ARQUIVADO)!208</code>), 13/03 (<code>FALTAS (ARQUIVADO)!246</code>), 20/03 (<code>FALTAS (ARQUIVADO)!282</code>), 25/03 (<code>FALTAS (ARQUIVADO)!314</code>), 27/03 (<code>FALTAS (ARQUIVADO)!330</code>), 15/04 (<code>FALTAS (ARQUIVADO)!440</code>), 13/05 (<code>FALTAS (ARQUIVADO)!578</code>).</li>
+<li>PPT/IAGO-TER-09:00 — 14/03 (<code>FALTAS (ARQUIVADO)!250</code>).</li>
+<li>PPT/MARCO-SAB-08:00 — 25/02 (<code>FALTAS (ARQUIVADO)!164</code>).</li>
+<li>PPT/MARCO-SAB-10:00 — 06/05 (<code>FALTAS (ARQUIVADO)!529</code>).</li>
+</ul>
+<h4 id="2o-semestre-2">2º semestre</h4>
+<ul>
+<li>T003 · FAS-SAB-10:00 — 20/07 (<code>FALTAS (ARQUIVADO)!687</code>), 27/07 (<code>FALTAS (ARQUIVADO)!737</code>).</li>
+<li>T004 · FAS-TER/QUI-16:00 — 28/08 (<code>FALTAS!327</code>), 09/10 (<code>FALTAS!713</code>), 14/10 (<code>FALTAS!757</code>).</li>
+<li>T006 · MGR-SEG-09:00 — 28/08 (<code>FALTAS (ARQUIVADO)!919</code>).</li>
+<li>T013 · PGSS-QUI-15:00 — 14/09 (<code>FALTAS!436</code>).</li>
+<li>T017 · PPT/ALMEIDA-SAB-08:00 — 18/11 (<code>FALTAS!1123</code>).</li>
+<li>T019 · PPT/EDUARDA-QUA-15:00 — 24/08 (<code>FALTAS (ARQUIVADO)!893</code>), 31/08 (<code>FALTAS (ARQUIVADO)!937</code>), 14/09 (<code>FALTAS!438</code>), 21/09 (<code>FALTAS!523</code>).</li>
+<li>T024 · PPT/IAGO-QUI-09:00 — 21/07 (<code>FALTAS (ARQUIVADO)!699</code>), 28/07 (<code>FALTAS (ARQUIVADO)!739</code>), 04/08 (<code>FALTAS (ARQUIVADO)!775</code>), 11/08 (<code>FALTAS (ARQUIVADO)!804</code>), 18/08 (<code>FALTAS (ARQUIVADO)!851</code>), 25/08 (<code>FALTAS (ARQUIVADO)!902</code>), 01/09 (<code>FALTAS (ARQUIVADO)!940</code>), 15/09 (<code>FALTAS!456</code>), 22/09 (<code>FALTAS!534</code>), 29/09 (<code>FALTAS!604</code>), 06/10 (<code>FALTAS!662</code>).</li>
+<li>T025 · PPT/IAGO-SAB-08:00 — 19/08 (<code>FALTAS (ARQUIVADO)!859</code>), 26/08 (<code>FALTAS (ARQUIVADO)!907</code>), 23/09 (<code>FALTAS!547</code>), 21/10 (<code>FALTAS!839</code>).</li>
+<li>T029 · PPT/MARCO-SAB-10:00 — 20/10 (<code>FALTAS!827</code>).</li>
+<li>T043 · PPT/ON-QUA-19:00 — 13/10 (<code>FALTAS!752</code>).</li>
+<li>T032 · PPT/TAINARA-SEG-19:00 — 11/08 (<code>FALTAS (ARQUIVADO)!803</code>).</li>
+<li>T036 · TC1-SEG/QUA-14:00 — 24/10 (<code>FALTAS!855</code>).</li>
+<li>T037 · TC1-SEX-15:00 — 01/08 (<code>FALTAS (ARQUIVADO)!762</code>), 18/08 (<code>FALTAS (ARQUIVADO)!847</code>).</li>
+<li>T044 · TINY1-QUI-09:00 — 07/10 (<code>FALTAS!690</code>), 18/11 (<code>FALTAS!1121</code>).</li>
+</ul>
+<h3 id="rotulos-do-primeiro-semestre-a-conciliar">Rótulos do primeiro semestre a conciliar</h3>
+<p>Confirme qual turma corresponde aos rótulos abaixo e em que período ela funcionou. A data está no arquivo de faltas. A coluna E foi calculada consultando <code>ALUNOS</code>, o retrato atual. Os rótulos não aparecem em <code>TURMAS 2026.1!A4:A45</code>, então consulte a turma que o aluno frequentava na data original.</p>
+<p>Referências selecionadas para localizar os 200 pares de turma e data, uma por par. 200 em <code>FALTAS (ARQUIVADO)</code>.</p>
+<ul>
+<li>FAS-QUI-14:00 — 29/01 (<code>FALTAS (ARQUIVADO)!66</code>), 12/02 (<code>FALTAS (ARQUIVADO)!116</code>), 19/02 (<code>FALTAS (ARQUIVADO)!138</code>), 26/02 (<code>FALTAS (ARQUIVADO)!174</code>), 19/03 (<code>FALTAS (ARQUIVADO)!277</code>), 22/03 (<code>FALTAS (ARQUIVADO)!297</code>), 26/03 (<code>FALTAS (ARQUIVADO)!320</code>), 09/04 (<code>FALTAS (ARQUIVADO)!398</code>).</li>
+<li>FAS-SAB-10:00 — 17/01 (<code>FALTAS (ARQUIVADO)!3</code>), 31/01 (<code>FALTAS (ARQUIVADO)!73</code>), 21/02 (<code>FALTAS (ARQUIVADO)!143</code>), 28/02 (<code>FALTAS (ARQUIVADO)!176</code>), 07/03 (<code>FALTAS (ARQUIVADO)!210</code>), 11/04 (<code>FALTAS (ARQUIVADO)!411</code>), 16/05 (<code>FALTAS (ARQUIVADO)!586</code>).</li>
+<li>FAS-TER/QUI-16:00 — 29/01 (<code>FALTAS (ARQUIVADO)!67</code>), 12/02 (<code>FALTAS (ARQUIVADO)!122</code>), 08/04 (<code>FALTAS (ARQUIVADO)!386</code>), 23/04 (<code>FALTAS (ARQUIVADO)!477</code>), 28/04 (<code>FALTAS (ARQUIVADO)!498</code>), 30/04 (<code>FALTAS (ARQUIVADO)!504</code>), 14/05 (<code>FALTAS (ARQUIVADO)!581</code>), 26/05 (<code>FALTAS (ARQUIVADO)!621</code>), 02/06 (<code>FALTAS (ARQUIVADO)!634</code>), 11/06 (<code>FALTAS (ARQUIVADO)!661</code>).</li>
+<li>MGB-QUI-14:00 — 31/03 (<code>FALTAS (ARQUIVADO)!350</code>), 14/04 (<code>FALTAS (ARQUIVADO)!427</code>), 09/06 (<code>FALTAS (ARQUIVADO)!658</code>).</li>
+<li>MGR-SEG-09:00 — 19/01 (<code>FALTAS (ARQUIVADO)!27</code>), 23/01 (<code>FALTAS (ARQUIVADO)!33</code>), 02/03 (<code>FALTAS (ARQUIVADO)!193</code>), 23/03 (<code>FALTAS (ARQUIVADO)!302</code>), 06/04 (<code>FALTAS (ARQUIVADO)!369</code>), 27/04 (<code>FALTAS (ARQUIVADO)!496</code>), 11/05 (<code>FALTAS (ARQUIVADO)!553</code>), 18/05 (<code>FALTAS (ARQUIVADO)!596</code>), 25/05 (<code>FALTAS (ARQUIVADO)!617</code>), 08/06 (<code>FALTAS (ARQUIVADO)!655</code>).</li>
+<li>PGA-TER-15:00 — 10/03 (<code>FALTAS (ARQUIVADO)!234</code>), 17/03 (<code>FALTAS (ARQUIVADO)!266</code>), 28/04 (<code>FALTAS (ARQUIVADO)!500</code>), 19/05 (<code>FALTAS (ARQUIVADO)!598</code>), 09/06 (<code>FALTAS (ARQUIVADO)!659</code>).</li>
+<li>PGB-SEG-14:00 — 19/01 (<code>FALTAS (ARQUIVADO)!30</code>), 26/01 (<code>FALTAS (ARQUIVADO)!52</code>), 28/01 (<code>FALTAS (ARQUIVADO)!65</code>), 02/02 (<code>FALTAS (ARQUIVADO)!81</code>), 09/02 (<code>FALTAS (ARQUIVADO)!99</code>), 23/02 (<code>FALTAS (ARQUIVADO)!161</code>), 08/03 (<code>FALTAS (ARQUIVADO)!220</code>), 09/03 (<code>FALTAS (ARQUIVADO)!222</code>), 16/03 (<code>FALTAS (ARQUIVADO)!262</code>), 06/05 (<code>FALTAS (ARQUIVADO)!524</code>), 11/05 (<code>FALTAS (ARQUIVADO)!547</code>), 25/05 (<code>FALTAS (ARQUIVADO)!615</code>).</li>
+<li>PGM-QUA-15:00 — 25/02 (<code>FALTAS (ARQUIVADO)!168</code>), 27/05 (<code>FALTAS (ARQUIVADO)!627</code>).</li>
+<li>PGM-TER-09:00 — 24/01 (<code>FALTAS (ARQUIVADO)!39</code>), 03/02 (<code>FALTAS (ARQUIVADO)!84</code>), 24/02 (<code>FALTAS (ARQUIVADO)!163</code>), 10/03 (<code>FALTAS (ARQUIVADO)!231</code>), 17/03 (<code>FALTAS (ARQUIVADO)!265</code>), 24/03 (<code>FALTAS (ARQUIVADO)!308</code>), 31/03 (<code>FALTAS (ARQUIVADO)!354</code>), 06/04 (<code>FALTAS (ARQUIVADO)!370</code>), 19/05 (<code>FALTAS (ARQUIVADO)!599</code>), 26/05 (<code>FALTAS (ARQUIVADO)!623</code>).</li>
+<li>PGMR-QUI-14:00 — 05/02 (<code>FALTAS (ARQUIVADO)!87</code>), 19/02 (<code>FALTAS (ARQUIVADO)!139</code>), 09/04 (<code>FALTAS (ARQUIVADO)!399</code>), 16/04 (<code>FALTAS (ARQUIVADO)!449</code>), 23/04 (<code>FALTAS (ARQUIVADO)!478</code>), 07/05 (<code>FALTAS (ARQUIVADO)!531</code>), 21/05 (<code>FALTAS (ARQUIVADO)!605</code>).</li>
+<li>PGS-SEX-09:00 — 06/03 (<code>FALTAS (ARQUIVADO)!203</code>), 17/03 (<code>FALTAS (ARQUIVADO)!269</code>), 20/03 (<code>FALTAS (ARQUIVADO)!281</code>), 04/05 (<code>FALTAS (ARQUIVADO)!517</code>), 08/05 (<code>FALTAS (ARQUIVADO)!533</code>), 03/06 (<code>FALTAS (ARQUIVADO)!638</code>).</li>
+<li>PGSS-QUI-15:00 — 28/01 (<code>FALTAS (ARQUIVADO)!64</code>), 09/03 (<code>FALTAS (ARQUIVADO)!223</code>), 16/03 (<code>FALTAS (ARQUIVADO)!261</code>), 17/03 (<code>FALTAS (ARQUIVADO)!264</code>), 30/03 (<code>FALTAS (ARQUIVADO)!347</code>), 31/03 (<code>FALTAS (ARQUIVADO)!351</code>), 07/04 (<code>FALTAS (ARQUIVADO)!376</code>), 11/05 (<code>FALTAS (ARQUIVADO)!548</code>), 27/05 (<code>FALTAS (ARQUIVADO)!625</code>), 08/06 (<code>FALTAS (ARQUIVADO)!657</code>).</li>
+<li>PGSS-SEG-15:00 — 23/03 (<code>FALTAS (ARQUIVADO)!303</code>).</li>
+<li>PGSS-TER-14:00 — 10/02 (<code>FALTAS (ARQUIVADO)!104</code>), 03/03 (<code>FALTAS (ARQUIVADO)!194</code>), 10/03 (<code>FALTAS (ARQUIVADO)!228</code>), 07/04 (<code>FALTAS (ARQUIVADO)!374</code>), 14/04 (<code>FALTAS (ARQUIVADO)!430</code>), 06/05 (<code>FALTAS (ARQUIVADO)!526</code>), 12/05 (<code>FALTAS (ARQUIVADO)!554</code>), 02/06 (<code>FALTAS (ARQUIVADO)!637</code>).</li>
+<li>PPT/EDUARDA-TER-15:00 — 23/04 (<code>FALTAS (ARQUIVADO)!479</code>), 14/05 (<code>FALTAS (ARQUIVADO)!582</code>), 21/05 (<code>FALTAS (ARQUIVADO)!601</code>).</li>
+<li>PPT/TAINARA-QUA-19:00 — 11/02 (<code>FALTAS (ARQUIVADO)!110</code>), 25/02 (<code>FALTAS (ARQUIVADO)!171</code>), 04/03 (<code>FALTAS (ARQUIVADO)!200</code>), 18/03 (<code>FALTAS (ARQUIVADO)!271</code>), 08/04 (<code>FALTAS (ARQUIVADO)!392</code>), 15/04 (<code>FALTAS (ARQUIVADO)!443</code>), 29/04 (<code>FALTAS (ARQUIVADO)!503</code>), 06/05 (<code>FALTAS (ARQUIVADO)!523</code>), 13/05 (<code>FALTAS (ARQUIVADO)!575</code>), 14/05 (<code>FALTAS (ARQUIVADO)!579</code>), 20/05 (<code>FALTAS (ARQUIVADO)!600</code>).</li>
+<li>PPT/TAINARA-SEG-19:00 — 23/03 (<code>FALTAS (ARQUIVADO)!300</code>), 25/05 (<code>FALTAS (ARQUIVADO)!618</code>).</li>
+<li>TA-TER-14:00 — 10/02 (<code>FALTAS (ARQUIVADO)!101</code>), 03/03 (<code>FALTAS (ARQUIVADO)!195</code>), 10/03 (<code>FALTAS (ARQUIVADO)!229</code>), 24/03 (<code>FALTAS (ARQUIVADO)!311</code>), 31/03 (<code>FALTAS (ARQUIVADO)!349</code>), 07/04 (<code>FALTAS (ARQUIVADO)!377</code>), 14/04 (<code>FALTAS (ARQUIVADO)!424</code>), 19/05 (<code>FALTAS (ARQUIVADO)!597</code>).</li>
+<li>TC1-QUA-09:00 — 28/01 (<code>FALTAS (ARQUIVADO)!58</code>), 11/02 (<code>FALTAS (ARQUIVADO)!106</code>), 04/03 (<code>FALTAS (ARQUIVADO)!196</code>), 11/03 (<code>FALTAS (ARQUIVADO)!239</code>), 27/03 (<code>FALTAS (ARQUIVADO)!326</code>), 01/04 (<code>FALTAS (ARQUIVADO)!358</code>), 08/04 (<code>FALTAS (ARQUIVADO)!384</code>), 15/04 (<code>FALTAS (ARQUIVADO)!439</code>), 22/04 (<code>FALTAS (ARQUIVADO)!462</code>), 29/04 (<code>FALTAS (ARQUIVADO)!501</code>), 13/05 (<code>FALTAS (ARQUIVADO)!563</code>), 03/06 (<code>FALTAS (ARQUIVADO)!652</code>), 10/06 (<code>FALTAS (ARQUIVADO)!660</code>).</li>
+<li>TC1-SAB-08:00 — 17/01 (<code>FALTAS (ARQUIVADO)!14</code>), 24/01 (<code>FALTAS (ARQUIVADO)!43</code>), 31/01 (<code>FALTAS (ARQUIVADO)!69</code>), 07/02 (<code>FALTAS (ARQUIVADO)!91</code>), 28/02 (<code>FALTAS (ARQUIVADO)!178</code>), 07/03 (<code>FALTAS (ARQUIVADO)!213</code>), 14/03 (<code>FALTAS (ARQUIVADO)!251</code>), 28/03 (<code>FALTAS (ARQUIVADO)!336</code>), 11/04 (<code>FALTAS (ARQUIVADO)!404</code>), 25/04 (<code>FALTAS (ARQUIVADO)!484</code>), 02/05 (<code>FALTAS (ARQUIVADO)!507</code>), 09/05 (<code>FALTAS (ARQUIVADO)!536</code>), 16/05 (<code>FALTAS (ARQUIVADO)!585</code>).</li>
+<li>TC1-SEG/QUA-14:00 — 19/01 (<code>FALTAS (ARQUIVADO)!25</code>), 26/01 (<code>FALTAS (ARQUIVADO)!53</code>), 04/02 (<code>FALTAS (ARQUIVADO)!85</code>), 11/02 (<code>FALTAS (ARQUIVADO)!108</code>), 23/02 (<code>FALTAS (ARQUIVADO)!160</code>), 25/02 (<code>FALTAS (ARQUIVADO)!172</code>), 09/03 (<code>FALTAS (ARQUIVADO)!225</code>), 11/03 (<code>FALTAS (ARQUIVADO)!237</code>), 18/03 (<code>FALTAS (ARQUIVADO)!270</code>), 06/04 (<code>FALTAS (ARQUIVADO)!367</code>), 22/04 (<code>FALTAS (ARQUIVADO)!463</code>), 27/04 (<code>FALTAS (ARQUIVADO)!494</code>), 06/05 (<code>FALTAS (ARQUIVADO)!525</code>), 13/05 (<code>FALTAS (ARQUIVADO)!562</code>), 27/05 (<code>FALTAS (ARQUIVADO)!624</code>), 03/06 (<code>FALTAS (ARQUIVADO)!650</code>).</li>
+<li>TC1-SEX-15:00 — 19/01 (<code>FALTAS (ARQUIVADO)!29</code>), 26/01 (<code>FALTAS (ARQUIVADO)!56</code>), 02/02 (<code>FALTAS (ARQUIVADO)!82</code>), 09/02 (<code>FALTAS (ARQUIVADO)!97</code>), 13/02 (<code>FALTAS (ARQUIVADO)!133</code>), 06/03 (<code>FALTAS (ARQUIVADO)!209</code>), 07/03 (<code>FALTAS (ARQUIVADO)!214</code>), 09/03 (<code>FALTAS (ARQUIVADO)!226</code>), 13/03 (<code>FALTAS (ARQUIVADO)!245</code>), 16/03 (<code>FALTAS (ARQUIVADO)!263</code>), 23/03 (<code>FALTAS (ARQUIVADO)!306</code>), 30/03 (<code>FALTAS (ARQUIVADO)!348</code>), 06/04 (<code>FALTAS (ARQUIVADO)!368</code>), 01/05 (<code>FALTAS (ARQUIVADO)!506</code>), 25/05 (<code>FALTAS (ARQUIVADO)!620</code>).</li>
+<li>TC3-QUA-15:00 — 28/01 (<code>FALTAS (ARQUIVADO)!61</code>), 11/02 (<code>FALTAS (ARQUIVADO)!111</code>), 25/02 (<code>FALTAS (ARQUIVADO)!166</code>), 04/03 (<code>FALTAS (ARQUIVADO)!202</code>), 11/03 (<code>FALTAS (ARQUIVADO)!238</code>), 18/03 (<code>FALTAS (ARQUIVADO)!274</code>), 25/03 (<code>FALTAS (ARQUIVADO)!315</code>), 01/04 (<code>FALTAS (ARQUIVADO)!360</code>), 07/04 (<code>FALTAS (ARQUIVADO)!378</code>), 22/04 (<code>FALTAS (ARQUIVADO)!465</code>), 13/05 (<code>FALTAS (ARQUIVADO)!567</code>).</li>
+<li>TH2-SEX-14:30 — 23/01 (<code>FALTAS (ARQUIVADO)!34</code>), 06/03 (<code>FALTAS (ARQUIVADO)!204</code>), 08/05 (<code>FALTAS (ARQUIVADO)!532</code>).</li>
+<li>TRS1-QUI-14:00 — 12/02 (<code>FALTAS (ARQUIVADO)!117</code>), 21/02 (<code>FALTAS (ARQUIVADO)!153</code>), 26/03 (<code>FALTAS (ARQUIVADO)!321</code>).</li>
+<li>TRS2-SEG-19:00 — 09/02 (<code>FALTAS (ARQUIVADO)!96</code>), 23/03 (<code>FALTAS (ARQUIVADO)!298</code>), 25/05 (<code>FALTAS (ARQUIVADO)!619</code>).</li>
+</ul>
+</article></html>

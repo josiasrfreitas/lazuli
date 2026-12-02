@@ -42,7 +42,9 @@ try {
     documents,
   ] = await Promise.all([
     database.student.count({ where: { deletedAt: null } }),
-    database.user.count({ where: { role: "TEACHER", deletedAt: null } }),
+    database.user.count({
+      where: { teacherProfile: { is: { deletedAt: null } }, deletedAt: null },
+    }),
     database.class.count({ where: groups }),
     database.classSession.count({
       where: { class: groups, date: { gt: date }, status: "SCHEDULED", deletedAt: null },

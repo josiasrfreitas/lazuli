@@ -12,7 +12,7 @@ import {
   type SetStateAction,
 } from "react";
 
-import { Button } from "@lazuli/ui";
+import { Button, toastManager } from "@lazuli/ui";
 
 import { submitLogin } from "./login-actions";
 import { LoginForm, type LoginMode } from "./login-form";
@@ -102,7 +102,8 @@ function finishLoginSubmit(
   context: LoginSubmitContext,
   failure: Awaited<ReturnType<typeof submitLogin>>,
 ): void {
-  context.setError(failure?.expired ? null : (failure?.message ?? null));
+  if (failure?.invalidCredentials) toastManager.add({ title: failure.message, type: "error" });
+  else context.setError(failure?.expired ? null : (failure?.message ?? null));
   context.setExpired(Boolean(failure?.expired));
   if (failure === null && context.mode !== "password") context.setComplete(true);
   if (failure !== null || context.mode !== "password") {

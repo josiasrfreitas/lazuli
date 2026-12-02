@@ -81,12 +81,12 @@ async function createStaff(database: DatabaseClient): Promise<Map<string, string
     data: { ...DEV_SYSTEM_ADMIN, role: "SYSTEM_ADMIN", emailVerified: true },
   });
   const teachers = new Map<string, string>();
-  for (const { key, name, email } of DEV_TEACHERS) {
+  for (const { key, name, email, role } of DEV_TEACHERS) {
     const teacher = await database.user.create({
       data: {
         name,
         email,
-        role: "TEACHER",
+        role,
         employeeProfile: { create: {} },
         teacherProfile: { create: {} },
         emailVerified: true,

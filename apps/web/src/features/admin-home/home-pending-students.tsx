@@ -94,7 +94,7 @@ function StudentsSummary({
 const STUDENT_SUMMARIES = {
   materials: {
     Icon: BookOpen,
-    iconClass: "",
+    iconClass: styles.materialsIcon,
     title: "Próximos livros a adquirir",
     detail: "Fim do estágio",
   },
@@ -134,9 +134,11 @@ function StudentsCases({
               className={styles.appointmentCase}
               href={`/alunos/${item.id}?secao=financeiro&material=1`}
             >
-              <strong>{item.title}</strong>
-              <span>{item.detail}</span>
-              <ArrowRight aria-hidden="true" />
+              <strong className={styles.caseName}>{item.title}</strong>
+              <span className={styles.preview}>{item.detail}</span>
+              <span className={styles.action}>
+                <ArrowRight aria-hidden="true" />
+              </span>
             </Link>
           </li>
         ))}

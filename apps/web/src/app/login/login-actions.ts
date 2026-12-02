@@ -7,7 +7,7 @@ const HTTP_TOO_MANY_REQUESTS = 429;
 const HTTP_UNAUTHORIZED = 401;
 const LINK_SEND_ERROR = "Não foi possível enviar o link. Tente novamente em alguns instantes.";
 
-type LoginFailure = { message: string; expired?: boolean };
+type LoginFailure = { message: string; expired?: boolean; invalidCredentials?: true };
 type LoginInput = { mode: LoginMode; email: string; password: string; token: string | null };
 
 function passwordError(error: {
@@ -18,7 +18,10 @@ function passwordError(error: {
     return { message: "Muitas tentativas. Aguarde um pouco e tente novamente." };
   if (error.code === "STAFF_ACCESS_DENIED") return { message: DENIED_MESSAGE };
   if (error.status === HTTP_UNAUTHORIZED || error.code === "INVALID_EMAIL_OR_PASSWORD")
-    return { message: "Email ou senha incorretos. Confira os dados e tente novamente." };
+    return {
+      invalidCredentials: true,
+      message: "Email ou senha incorretos. Confira os dados e tente novamente.",
+    };
   return { message: "Não foi possível entrar agora. Tente novamente em instantes." };
 }
 
