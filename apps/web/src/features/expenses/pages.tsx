@@ -53,10 +53,18 @@ const expenseColumns: DataTableColumn<Expense>[] = [
   },
   {
     id: "created",
-    header: "Data de cadastro",
-    cell: (row) => formatDateOnlyBR(toDateOnlySaoPaulo(new Date(row.createdAt))),
+    header: "Cadastro",
+    cell: (row) => <ExpenseRegistration row={row} />,
   },
 ];
+function ExpenseRegistration({ row }: { row: Expense }): ReactElement {
+  return (
+    <>
+      {formatDateOnlyBR(toDateOnlySaoPaulo(new Date(row.createdAt)))}
+      <span className="block text-muted-foreground">Lançada por {row.author}</span>
+    </>
+  );
+}
 const dueColumn: DataTableColumn<Payable> = {
   id: "due",
   header: "Vencimento",
@@ -158,7 +166,7 @@ function compactExpenses(action: DataTableColumn<Expense>): DataTableColumn<Expe
             Competência {formatDateOnlyBR(row.competence).slice("DD/".length)}
           </span>
           <span className="block text-caption text-muted-foreground">
-            Cadastro {formatDateOnlyBR(toDateOnlySaoPaulo(new Date(row.createdAt)))}
+            Cadastro <ExpenseRegistration row={row} />
           </span>
         </>
       ),

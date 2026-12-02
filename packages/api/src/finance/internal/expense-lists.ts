@@ -70,7 +70,13 @@ export async function listExpenses(db: FinanceDatabase, input: ExpenseListInput)
   const result = pagination(await db.expense.count({ where }), input);
   const rows = await db.expense.findMany({
     where,
-    select: { id: true, ...purchaseFields, amountCents: true, createdAt: true },
+    select: {
+      id: true,
+      ...purchaseFields,
+      createdBy: { select: { name: true } },
+      amountCents: true,
+      createdAt: true,
+    },
     orderBy: [expenseOrder[input.sort], { id: input.sort === "recentes" ? "desc" : "asc" }],
     skip: (result.page - 1) * result.pageSize,
     take: result.pageSize,
@@ -84,6 +90,7 @@ export async function listExpenses(db: FinanceDatabase, input: ExpenseListInput)
       amountCents: row.amountCents,
       competence: toDateOnlyString(row.competence),
       createdAt: row.createdAt.toISOString(),
+      author: row.createdBy.name,
     })),
   };
 }

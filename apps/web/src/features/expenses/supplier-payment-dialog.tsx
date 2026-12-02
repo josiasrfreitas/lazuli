@@ -32,6 +32,8 @@ import { formatBRLFromCents as money, formatDateOnlyBR, toDateOnlySaoPaulo } fro
 import { maskDateBR, parseDateBR } from "~/lib/masks";
 import { trpc } from "~/lib/trpc";
 
+import { SupplierPaymentSummary } from "./supplier-payment-summary";
+
 export type Payable = RouterOutputs["finance"]["payables"]["rows"][number];
 
 export function SupplierPaymentDialog({
@@ -304,18 +306,12 @@ export function SupplierPaymentForm({
               {invalid === "method" && <FieldError match>Selecione uma forma.</FieldError>}
             </Field>
           </div>
-          <FormSection title="Resumo do pagamento">
-            <dl aria-live="polite" className="grid grid-cols-[1fr_auto] gap-x-3 text-caption">
-              <dt>Total a pagar</dt>
-              <dd className="text-right font-numeric font-semibold">{money(total)}</dd>
-              <dt>Saldo após pagamento</dt>
-              <dd className="text-right font-numeric">
-                {rows.some((row) => (amounts[row.id] ?? 0) > row.openCents)
-                  ? "—"
-                  : money(available - total)}
-              </dd>
-            </dl>
-          </FormSection>
+          <SupplierPaymentSummary
+            totalCents={total}
+            remainingCents={
+              rows.some((row) => (amounts[row.id] ?? 0) > row.openCents) ? null : available - total
+            }
+          />
           {failure && (
             <p role="alert" className="text-caption text-destructive">
               {failure}

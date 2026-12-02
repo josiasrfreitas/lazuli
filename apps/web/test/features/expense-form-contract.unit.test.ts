@@ -13,10 +13,12 @@ void it("offers a single form with a supplier list and named Brazilian money and
       onSave: () => {},
       close: () => {},
       pending: false,
-      failed: false,
+      failure: null,
     }),
   );
   assert.match(html, /Fornecedor existente/);
+  assert.match(html, /Compra já paga em dinheiro/);
+  assert.doesNotMatch(html, /Resumo do pagamento/);
   assert.equal(html.match(/<form\b/g)?.length, 1);
   assert.match(html, /list="expense-suppliers"/);
   assert.match(html, /type="submit"/);

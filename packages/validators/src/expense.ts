@@ -52,6 +52,8 @@ export const expenseScheduleSchema = scheduleFields.superRefine(validateSchedule
 
 export const expenseInputSchema = scheduleFields
   .extend({
+    commandId: z.string().uuid().optional(),
+    cashPaidOn: civilDateSchema.optional(),
     supplierName: z.string().trim().min(1).max(MAX_SUPPLIER_LENGTH),
     reasonText: z.string().trim().min(1).max(MAX_EXPENSE_REASON_LENGTH).optional(),
     reasonId: z.string().uuid().optional(),
@@ -59,6 +61,10 @@ export const expenseInputSchema = scheduleFields
   })
   .strict()
   .superRefine(validateSchedule)
+  .refine((input) => !input.cashPaidOn || input.commandId, {
+    path: ["commandId"],
+    message: "Informe o identificador da confirmação.",
+  })
   .refine((input) => (input.reasonId === undefined) !== (input.reasonText === undefined), {
     path: ["reasonId"],
     message: "Selecione um motivo ou escolha Outro.",

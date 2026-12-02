@@ -1,0 +1,55 @@
+Despesas · tarefa 6 · 02/12/2026 · feat/catalogo-estagios
+Base após o pull: 8ee88413. PostgreSQL 16 descartável, migrações via prisma:deploy.
+O Orca acessou a aplicação do worktree na porta 3000 com a sessão de teste Ana do Caixa.
+
+Aceite no Orca — compra Papelaria do Pátio
+  Competência: 11/2026. Vencimento: 30/11/2026. Data de pagamento: 27/11/2026.
+  Resumo: Total a pagar R$ 73,90 | Saldo após pagamento R$ 0,00.
+  Dinheiro temporariamente inativo: a confirmação falhou e preservou o formulário.
+  Contagens SQL após a falha: Expense=0 | PayableInstallment=0 | SupplierPayment=0.
+  Dinheiro reativado: resposta retida na aba, HTTP 200, botão de confirmação desabilitado.
+  Resposta descartada: “Não foi possível salvar a despesa. Tente novamente.”
+  Nova tentativa e recarga de Despesas: 1–1 de 1 item | R$ 73,90 | Lançada por Ana do Caixa.
+  Recarga de Ver parcelas: 30/11/2026 | R$ 73,90 | Em aberto R$ 0,00 | Paga.
+  Histórico: 27/11/2026 · Dinheiro · R$ 73,90 | Registrado por Ana do Caixa.
+
+Segunda compra, Gráfica da Praça, na tela de 375 × 812 em tema escuro
+  31/11/2026: a interface apresentou o erro e focou Data do pagamento.
+  Data corrigida: 02/12/2026. Confirmação por Enter.
+  R$ 100,01 = R$ 50,00 em 02/12/2026 + R$ 50,01 em 02/01/2027.
+  Ambas pagas, saldo zero. Largura do diálogo: 341 px | conteúdo: 341 px.
+
+Leitura SQL final do banco de aceite (valores em centavos)
+Fornecedor        Compras  Parcelas  Saídas  Alocações  Total  Autor da compra  Autor da saída
+Papelaria do Pátio      1         1       1          1   7390  Ana do Caixa     Ana do Caixa
+Gráfica da Praça        1         2       1          2  10001  Ana do Caixa     Ana do Caixa
+
+Testes selecionados — resumo do executor Node
+ok 1 - filters before counting, ordering and paging purchases and due dates
+ok 2 - records a one-off bill and its due date for the session author, reusing the supplier
+ok 3 - requires a confirmation ID for paid purchases and rejects a forged author or invalid payment date
+ok 4 - blocks equivalent names even when two staff requests create them concurrently
+ok 5 - suggests a misspelling and requires confirmation before registering a similar reason
+ok 6 - records an October purchase once with its three monthly payables
+ok 7 - requires a session for listing queries and serializes paginated results
+ok 8 - requires the payment author's session and refuses client-supplied authorship
+ok 9 - rolls back a failed cash purchase and settles it exactly once on concurrent retries
+ok 10 - records one partial and one grouped payment, rejecting conflicting allocations atomically
+# tests 10
+# pass 10
+# fail 0
+ok 1 - offers a single form with a supplier list and named Brazilian money and date fields
+ok 2 - starts with the outstanding amount per installment and a single dated payment confirmation
+# tests 2
+# pass 2
+# fail 0
+
+Migração: 20261202130000_expense_confirmation
+pnpm -F @lazuli/db prisma:drift
+No difference detected.
+
+Typecheck de @lazuli/api e @lazuli/web: ambos concluídos com código 0.
+Qualidade dos testes alterados: 0 erros e 4 avisos contextuais sobre asserções em laços.
+Lint dos arquivos TypeScript do recorte: 46 erros e 11 avisos.
+Comparação com os arquivos existentes em 8ee88413: 49 erros e 11 avisos.
+A bateria completa fica para a integração ou CI.

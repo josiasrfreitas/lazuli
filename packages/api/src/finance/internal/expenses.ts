@@ -1,3 +1,5 @@
+import { createHash, randomUUID } from "node:crypto";
+import { lockCreationCommand } from "../../creation-command.js";
 import { expenseInstallments } from "@lazuli/domain";
 import { TRPCError } from "@trpc/server";
 import { recordSupplierPayment, supplierPaymentHistory } from "./supplier-payments.js";
@@ -26,44 +28,105 @@ export function expenseOperations(db: FinanceDatabase, staffUserId: string): Exp
     recordSupplierPayment: (input) => recordSupplierPayment(db, staffUserId, input),
     supplierPaymentHistory: (id) => supplierPaymentHistory(db, id),
     suppliers: () => db.supplier.findMany({ select: { name: true }, orderBy: { name: "asc" } }),
-    async createExpense(input: ExpenseInput) {
-      const reasonText = input.reasonId
-        ? (
-            await db.expenseReason.findUnique({
-              where: { id: input.reasonId },
-              select: { name: true },
-            })
-          )?.name
-        : input.reasonText;
-      if (!reasonText) {
-        throw new TRPCError({ code: "BAD_REQUEST", message: "Selecione um motivo disponível." });
-      }
-      const supplier = await db.supplier.upsert({
-        where: { name: input.supplierName },
-        create: { name: input.supplierName },
-        update: { deletedAt: null },
-        select: { id: true },
-      });
-      return db.expense.create({
-        data: {
-          supplierId: supplier.id,
-          reasonText,
-          reasonId: input.reasonId ?? null,
-          createdById: staffUserId,
-          competence: toDateOnly(input.competence + "-01"),
-          amountCents: input.amountCents,
-          installments: {
-            create: expenseInstallments(input).map(({ amountCents, dueDate }) => ({
-              dueDate: toDateOnly(dueDate),
-              amountCents,
-            })),
-          },
-        },
-        select: { id: true },
-      });
-    },
+    createExpense: (input) => createExpense(db, { staffUserId, input }),
     expenses: (input) => listExpenses(db, input),
     payables: (input) => listPayables(db, input),
     expenseFilterOptions: (input) => expenseFilterOptions(db, input),
   };
+}
+
+type Purchase = { staffUserId: string; input: ExpenseInput };
+
+async function createExpense(
+  db: FinanceDatabase,
+  { staffUserId, input }: Purchase,
+): Promise<{ id: string }> {
+  // The command UUID is also the expense ID. The fingerprint survives changes to catalog data.
+  let commandFingerprint: string | null = null;
+  if (input.commandId) {
+    await lockCreationCommand(db, input.commandId);
+    commandFingerprint = createHash("sha256")
+      .update(
+        JSON.stringify([
+          input.supplierName,
+          input.reasonId,
+          input.reasonText,
+          input.amountCents,
+          input.competence,
+          input.dueDate,
+          input.installmentCount,
+          input.cashPaidOn,
+        ]),
+      )
+      .digest("hex");
+    const previous = await db.expense.findUnique({
+      where: { id: input.commandId },
+      select: { id: true, commandFingerprint: true, createdById: true },
+    });
+    if (previous) {
+      if (
+        previous.createdById !== staffUserId ||
+        previous.commandFingerprint !== commandFingerprint
+      )
+        throw new TRPCError({
+          code: "CONFLICT",
+          message: "Esta confirmação já foi usada com outros dados.",
+        });
+      return { id: previous.id };
+    }
+  }
+  const expense = await insertExpense(db, { staffUserId, input, commandFingerprint });
+  if (input.cashPaidOn) {
+    await recordSupplierPayment(db, staffUserId, {
+      paymentId: randomUUID(),
+      paidOn: input.cashPaidOn,
+      method: "CASH",
+      allocations: expense.installments.map(({ id, amountCents }) => ({
+        installmentId: id,
+        amountCents,
+      })),
+    });
+  }
+  return { id: expense.id };
+}
+
+async function insertExpense(
+  db: FinanceDatabase,
+  { staffUserId, input, commandFingerprint }: Purchase & { commandFingerprint: string | null },
+): Promise<{ id: string; installments: { id: string; amountCents: number }[] }> {
+  let reasonText = input.reasonText;
+  if (input.reasonId) {
+    const reason = await db.expenseReason.findUnique({
+      where: { id: input.reasonId },
+      select: { name: true },
+    });
+    reasonText = reason?.name;
+  }
+  if (!reasonText) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "Selecione um motivo disponível." });
+  }
+  const supplier = await db.supplier.upsert({
+    where: { name: input.supplierName },
+    create: { name: input.supplierName },
+    update: { deletedAt: null },
+    select: { id: true },
+  });
+  return db.expense.create({
+    data: {
+      ...(input.commandId && { id: input.commandId, commandFingerprint }),
+      supplierId: supplier.id,
+      reasonText,
+      reasonId: input.reasonId ?? null,
+      createdById: staffUserId,
+      competence: toDateOnly(input.competence + "-01"),
+      amountCents: input.amountCents,
+      installments: {
+        create: expenseInstallments(input).map(({ amountCents, dueDate }) => ({
+          dueDate: toDateOnly(dueDate),
+          amountCents,
+        })),
+      },
+    },
+    select: { id: true, installments: { select: { id: true, amountCents: true } } },
+  });
 }

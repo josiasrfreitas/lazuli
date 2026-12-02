@@ -2614,6 +2614,7 @@ model ExpenseReason {
 }
 
 model Expense {
+  commandFingerprint String? @map("command_fingerprint") @db.VarChar(64)
   id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   createdAt DateTime @default(now()) @db.Timestamptz
   updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz

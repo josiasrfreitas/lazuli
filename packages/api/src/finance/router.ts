@@ -81,11 +81,11 @@ export const financeRouter = router({
       isolationLevel: "ReadCommitted",
     }),
   ),
-  createExpense: adminProcedure
-    .input(expenseInputSchema)
-    .mutation(({ ctx, input }) =>
-      ctx.db.$transaction((tx) => finance(tx, ctx.staffUser.id).createExpense(input)),
-    ),
+  createExpense: adminProcedure.input(expenseInputSchema).mutation(({ ctx, input }) =>
+    ctx.db.$transaction((tx) => finance(tx, ctx.staffUser.id).createExpense(input), {
+      isolationLevel: "ReadCommitted",
+    }),
+  ),
   contractInstallments: adminProcedure
     .input(z.object({ orderId: z.string().uuid() }).strict())
     .query(({ ctx, input }) =>

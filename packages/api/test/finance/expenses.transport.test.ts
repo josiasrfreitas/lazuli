@@ -119,6 +119,31 @@ void it("records a one-off bill and its due date for the session author, reusing
   }
 });
 
+void it("requires a confirmation ID for paid purchases and rejects a forged author or invalid payment date", async () => {
+  const body = {
+    supplierName: "Transporte da compra paga",
+    reasonText: "Entrega",
+    amountCents: 3500,
+    competence: "2026-11",
+    dueDate: "2026-11-30",
+    cashPaidOn: "2026-11-27",
+  };
+  const path = "finance.createExpense";
+  const command = { ...body, commandId: randomUUID() };
+  const anonymous = await callHttpMutation({ path, body: command, staffUser: null });
+  assert.equal(anonymous.status, 401);
+  for (const [invalid, reason] of [
+    [body, /commandId/],
+    [{ ...command, createdById: randomUUID() }, /createdById/],
+    [{ ...command, cashPaidOn: "2026-11-31" }, /cashPaidOn/],
+  ] as const) {
+    const response = await callHttpMutation({ path, body: invalid, staffUser: ADMIN });
+    assert.equal(response.status, 400);
+    const payload = (await response.json()) as { error: { json: { message: string } } };
+    assert.match(payload.error.json.message, reason);
+  }
+});
+
 void it("blocks equivalent names even when two staff requests create them concurrently", async () => {
   const suffix = randomUUID();
   const names = [`Manutenção  ${suffix}`, ` manutencao ${suffix} `];
