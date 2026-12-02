@@ -12,6 +12,10 @@ import type { AppRouter } from "./root.js";
 
 export const API_PACKAGE = "@lazuli/api" as const;
 export { receiveAssessmentFile, downloadAssessmentFile } from "./assessment-files/transport.js";
+export {
+  receiveSupplierPaymentProof,
+  downloadSupplierPaymentProof,
+} from "./finance/supplier-payment-proofs.js";
 export { receivePaymentProof, downloadPaymentProof } from "./finance/payment-proof-transport.js";
 export {
   receivePaymentReversalProof,

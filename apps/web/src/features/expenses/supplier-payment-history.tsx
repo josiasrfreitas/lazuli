@@ -13,10 +13,16 @@ import {
 } from "@lazuli/ui";
 import { trpc } from "~/lib/trpc";
 import { formatBRLFromCents as money, formatDateOnlyBR } from "~/lib/format";
+import {
+  SupplierProofDialog,
+  supplierProofPath,
+  type SupplierProofTarget,
+} from "./supplier-payment-proof";
 import type { Payable } from "./supplier-payment-dialog";
 
 export function SupplierPaymentHistory({ row }: { row: Payable }): ReactElement {
   const [open, setOpen] = useState(false);
+  const [target, setTarget] = useState<SupplierProofTarget | null>(null);
   const history = trpc.finance.supplierPaymentHistory.useQuery(
     { installmentId: row.id },
     { enabled: open },
@@ -59,12 +65,43 @@ export function SupplierPaymentHistory({ row }: { row: Payable }): ReactElement 
                       </li>
                     ))}
                   </ul>
+                  {p.proof ? (
+                    <SupplierProofLink id={p.id} fileName={p.proof.fileName} />
+                  ) : (
+                    <Button
+                      size="sm"
+                      variant="link"
+                      onClick={() =>
+                        setTarget({
+                          id: p.id,
+                          supplier: row.supplier,
+                          description: `${formatDateOnlyBR(p.paidOn)} · ${p.method} · ${money(p.totalCents)}`,
+                        })
+                      }
+                    >
+                      Anexar comprovante
+                    </Button>
+                  )}
                 </section>
               ))}
             </div>
           </DialogBody>
+          {target && <SupplierProofDialog target={target} close={() => setTarget(null)} />}
         </DialogContent>
       </DialogPortal>
     </Dialog>
+  );
+}
+
+function SupplierProofLink({ id, fileName }: { id: string; fileName: string }): ReactElement {
+  return (
+    <a
+      className="text-interactive underline"
+      href={supplierProofPath(id)}
+      target="_blank"
+      rel="noopener noreferrer"
+    >
+      Abrir comprovante · {fileName}
+    </a>
   );
 }

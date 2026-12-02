@@ -4,6 +4,7 @@ import { useRef, useState, type ReactElement, type RefObject } from "react";
 import type { RouterOutputs } from "@lazuli/api";
 import {
   Button,
+  Checkbox,
   CurrencyInput,
   Dialog,
   DialogBackdrop,
@@ -32,6 +33,7 @@ import { formatBRLFromCents as money, formatDateOnlyBR, toDateOnlySaoPaulo } fro
 import { maskDateBR, parseDateBR } from "~/lib/masks";
 import { trpc } from "~/lib/trpc";
 
+import { SupplierProofDialog, type SupplierProofTarget } from "./supplier-payment-proof";
 import { SupplierPaymentSummary } from "./supplier-payment-summary";
 
 export type Payable = RouterOutputs["finance"]["payables"]["rows"][number];
@@ -48,66 +50,96 @@ export function SupplierPaymentDialog({
   const [open, setOpen] = useState(false);
   const first = useRef<HTMLInputElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
-  const completed = useRef(false);
-  const utils = trpc.useUtils();
+  const returnFocus = useRef<HTMLElement | false | null>(null);
   const methods = trpc.finance.paymentMethods.useQuery(undefined, { enabled: open });
-  const save = trpc.finance.recordSupplierPayment.useMutation({
-    onSuccess: (_, input) => {
-      completed.current = true;
-      setOpen(false);
-      onPaid(input.allocations.reduce((sum, a) => sum + a.amountCents, 0));
-      void utils.finance.payables.invalidate();
-      void utils.finance.supplierPaymentHistory.invalidate();
-    },
-    onError: () => {
-      void utils.finance.payables.invalidate();
-    },
+  const [proofTarget, setProofTarget] = useState<SupplierProofTarget | null>(null);
+  const registration = useSupplierPaymentRegistration(({ id, input, attach }) => {
+    const total = input.allocations.reduce((sum, allocation) => sum + allocation.amountCents, 0);
+    if (attach)
+      setProofTarget({
+        id,
+        supplier: rows[0]?.supplier ?? "Fornecedor",
+        description: `${formatDateOnlyBR(input.paidOn)} · ${money(total)}`,
+      });
+    returnFocus.current = attach ? false : successFocus.current;
+    setOpen(false);
+    onPaid(total);
   });
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        if (save.isPending) return;
-        if (next) completed.current = false;
-        save.reset();
-        setOpen(next);
-      }}
-    >
-      <DialogTrigger ref={trigger} disabled={!rows.length} render={<Button size="sm" />}>
-        Registrar pagamento
-      </DialogTrigger>
-      <DialogPortal>
-        <DialogBackdrop />
-        <DialogContent
-          initialFocus={first}
-          finalFocus={() => (completed.current ? successFocus.current : trigger.current)}
-        >
-          <DialogHeader>
-            <DialogTitle>Registrar pagamento</DialogTitle>
-          </DialogHeader>
-          {open && (
-            <SupplierPaymentForm
-              rows={rows}
-              first={first}
-              methods={methods.data ?? []}
-              methodsFailed={methods.isError}
-              retryMethods={() => void methods.refetch()}
-              pending={save.isPending}
-              failure={
-                save.error
-                  ? save.error.data?.code === "CONFLICT" || save.error.data?.code === "BAD_REQUEST"
-                    ? save.error.message
-                    : "Não foi possível confirmar o pagamento. Tente novamente."
-                  : ""
-              }
-              submit={save.mutate}
-              close={() => setOpen(false)}
-            />
-          )}
-        </DialogContent>
-      </DialogPortal>
-    </Dialog>
+    <>
+      <Dialog
+        open={open}
+        onOpenChange={(next) => {
+          if (registration.pending) return;
+          if (next) returnFocus.current = trigger.current;
+          registration.reset();
+          setOpen(next);
+        }}
+      >
+        <DialogTrigger ref={trigger} disabled={rows.length === 0} render={<Button size="sm" />}>
+          Registrar pagamento
+        </DialogTrigger>
+        <DialogPortal>
+          <DialogBackdrop />
+          <DialogContent initialFocus={first} finalFocus={() => returnFocus.current}>
+            <DialogHeader>
+              <DialogTitle>Registrar pagamento</DialogTitle>
+            </DialogHeader>
+            {open && (
+              <SupplierPaymentForm
+                rows={rows}
+                first={first}
+                methods={methods.data ?? []}
+                methodsFailed={methods.isError}
+                retryMethods={() => void methods.refetch()}
+                pending={registration.pending}
+                failure={registration.failure}
+                submit={registration.submit}
+                close={() => setOpen(false)}
+              />
+            )}
+          </DialogContent>
+        </DialogPortal>
+      </Dialog>
+      {proofTarget && (
+        <SupplierProofDialog
+          target={proofTarget}
+          close={() => {
+            setProofTarget(null);
+            successFocus.current?.focus();
+          }}
+        />
+      )}
+    </>
   );
+}
+
+function useSupplierPaymentRegistration(
+  onSaved: (payment: { id: string; input: SupplierPaymentInput; attach: boolean }) => void,
+): Pick<FormProps, "pending" | "failure" | "submit"> & { reset: () => void } {
+  const utils = trpc.useUtils();
+  const save = trpc.finance.recordSupplierPayment.useMutation({
+    onSettled: () => {
+      void utils.finance.payables.invalidate();
+    },
+    onSuccess: () => {
+      void utils.finance.supplierPaymentHistory.invalidate();
+    },
+  });
+  const code = save.error?.data?.code;
+  let failure = "";
+  if (save.error)
+    failure =
+      code === "CONFLICT" || code === "BAD_REQUEST"
+        ? save.error.message
+        : "Não foi possível confirmar o pagamento. Tente novamente.";
+  return {
+    pending: save.isPending,
+    failure,
+    reset: save.reset,
+    submit: (input, attach) =>
+      save.mutate(input, { onSuccess: ({ id }) => onSaved({ id, input, attach }) }),
+  };
 }
 
 type FormProps = {
@@ -118,7 +150,7 @@ type FormProps = {
   retryMethods: () => void;
   pending: boolean;
   failure: string;
-  submit: (input: SupplierPaymentInput) => void;
+  submit: (input: SupplierPaymentInput, attach: boolean) => void;
   close: () => void;
 };
 export function SupplierPaymentForm({
@@ -132,6 +164,7 @@ export function SupplierPaymentForm({
   submit,
   close,
 }: FormProps): ReactElement {
+  const [attach, setAttach] = useState(false);
   const [paymentId] = useState(() => crypto.randomUUID());
   const [date, setDate] = useState(() => formatDateOnlyBR(toDateOnlySaoPaulo(new Date())));
   const [method, setMethod] = useState<string | null>(null);
@@ -178,7 +211,7 @@ export function SupplierPaymentForm({
           installmentId: row.id,
           amountCents: amounts[row.id] ?? 0,
         }));
-        submit({ paymentId, paidOn, method, allocations });
+        submit({ paymentId, paidOn, method, allocations }, attach);
       }}
     >
       <DialogBody>
@@ -306,6 +339,16 @@ export function SupplierPaymentForm({
               {invalid === "method" && <FieldError match>Selecione uma forma.</FieldError>}
             </Field>
           </div>
+          <Field>
+            <div className="flex items-center gap-2">
+              <Checkbox
+                checked={attach}
+                disabled={pending}
+                onCheckedChange={(checked) => setAttach(checked === true)}
+              />
+              <Label>Anexar comprovante após registrar</Label>
+            </div>
+          </Field>
           <SupplierPaymentSummary
             totalCents={total}
             remainingCents={

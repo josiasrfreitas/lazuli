@@ -59,20 +59,34 @@ export async function uploadPaymentProof(input: {
   paymentEntryId: string;
   file: File;
 }): Promise<void> {
-  const metadata: PaymentProofUpload = {
-    id: input.id,
-    paymentEntryId: input.paymentEntryId,
-    fileName: input.file.name,
-    contentType: input.file.type as PaymentProofUpload["contentType"],
-    byteLength: input.file.size,
+  return sendProofFile("/api/payment-proofs", {
+    file: input.file,
+    owner: {
+      id: input.id,
+      paymentEntryId: input.paymentEntryId,
+    },
+  });
+}
+
+export async function sendProofFile(
+  path: string,
+  { file, owner }: { file: File; owner?: Pick<PaymentProofUpload, "id" | "paymentEntryId"> },
+): Promise<void> {
+  const metadata = {
+    ...owner,
+    fileName: file.name,
+    contentType: file.type as PaymentProofUpload["contentType"],
+    byteLength: file.size,
   };
-  const response = await fetch("/api/payment-proofs", {
+  const response = await fetch(path, {
     method: "POST",
     headers: {
-      "Content-Type": input.file.type,
+      "Content-Type": file.type,
       "X-Upload-Metadata": encodeURIComponent(JSON.stringify(metadata)),
     },
-    body: input.file,
+    body: file,
+  }).catch(() => {
+    throw new Error("Falha de conexão. Tente enviar o comprovante novamente.");
   });
   if (!response.ok) {
     const result = (await response.json().catch(() => null)) as { message?: string } | null;

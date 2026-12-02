@@ -24,7 +24,10 @@ export function requireSameOrigin(request: Request): void {
     });
 }
 
-function uploadInput(request: Request): PaymentProofUpload {
+export function proofUploadInput<T extends { contentType: string }>(
+  request: Request,
+  schema: z.ZodType<T>,
+): T {
   requireSameOrigin(request);
   let metadata: Record<string, string | number>;
   try {
@@ -34,7 +37,7 @@ function uploadInput(request: Request): PaymentProofUpload {
   } catch {
     throw new TRPCError({ code: "BAD_REQUEST", message: "Dados do comprovante inválidos." });
   }
-  const parsed = paymentProofUploadSchema.safeParse(metadata);
+  const parsed = schema.safeParse(metadata);
   if (!parsed.success || request.headers.get("content-type") !== parsed.data.contentType)
     throw new TRPCError({
       code: "BAD_REQUEST",
@@ -98,7 +101,7 @@ export function proofFailure(error: Error | null): Response {
 export async function receivePaymentProof(ctx: Context, request: Request): Promise<Response> {
   try {
     paymentProofStaff(ctx);
-    const input = uploadInput(request);
+    const input = proofUploadInput(request, paymentProofUploadSchema);
     const bytes = await proofBytes(request, input);
     return Response.json(await savePaymentProof(ctx, { input, bytes }), {
       headers: PRIVATE_HEADERS,
@@ -116,18 +119,26 @@ export async function downloadPaymentProof(ctx: Context, id: string): Promise<Re
     const row = await ctx.db.paymentProof.findFirst({
       where: { id, paymentEntry: { deletedAt: null } },
     });
-    if (!row) throw new TRPCError({ code: "NOT_FOUND", message: "Comprovante não encontrado." });
-    const file = await getStorage().read(row);
-    return new Response(Buffer.from(file.bytes), {
-      headers: {
-        ...PRIVATE_HEADERS,
-        "Content-Type": row.contentType,
-        "Content-Length": String(file.bytes.length),
-        "X-Content-Type-Options": "nosniff",
-        "Content-Disposition": `attachment; filename="comprovante"; filename*=UTF-8''${encodeURIComponent(row.fileName)}`,
-      },
-    });
+    return await privateProofResponse(row);
   } catch (error) {
     return proofFailure(error instanceof Error ? error : null);
   }
+}
+
+export async function privateProofResponse(
+  row: { bucket: string; key: string; contentType: string; fileName: string } | null,
+  disposition: "inline" | "attachment" = "attachment",
+): Promise<Response> {
+  if (!row) throw new TRPCError({ code: "NOT_FOUND", message: "Comprovante não encontrado." });
+  const file = await getStorage().read(row);
+  return new Response(Buffer.from(file.bytes), {
+    headers: {
+      ...PRIVATE_HEADERS,
+      ...(disposition === "inline" && { "Content-Security-Policy": "sandbox" }),
+      "Content-Type": row.contentType,
+      "Content-Length": String(file.bytes.length),
+      "X-Content-Type-Options": "nosniff",
+      "Content-Disposition": `${disposition}; filename="comprovante"; filename*=UTF-8''${encodeURIComponent(row.fileName)}`,
+    },
+  });
 }

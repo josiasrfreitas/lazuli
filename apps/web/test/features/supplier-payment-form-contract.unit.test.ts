@@ -32,6 +32,11 @@ void it("starts with the outstanding amount per installment and a single dated p
   assert.equal(html.match(/<form\b/g)?.length, 1);
   assert.match(html, /type="submit"/);
   assert.match(html, /650,00/);
+  assert.match(html, /Anexar comprovante após registrar/);
+  assert.match(
+    html,
+    /role="checkbox"[^>]*aria-checked="false"|aria-checked="false"[^>]*role="checkbox"/,
+  );
   const inputs = (html.match(/<input\b[^>]*>/g) ?? []).filter(
     (tag) => tag.includes('type="text"') || tag.includes('name="paidOn"'),
   );

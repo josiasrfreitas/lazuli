@@ -83,6 +83,7 @@ export async function supplierPaymentHistory(db: FinanceDatabase, installmentId:
     select: {
       id: true,
       paidOn: true,
+      proof: { select: { fileName: true, deletedAt: true } },
       paymentMethod: { select: { name: true } },
       createdBy: { select: { name: true } },
       allocations: {
@@ -100,6 +101,7 @@ export async function supplierPaymentHistory(db: FinanceDatabase, installmentId:
     id: p.id,
     paidOn: toDateOnlyString(p.paidOn),
     method: p.paymentMethod.name,
+    proof: p.proof && !p.proof.deletedAt ? { fileName: p.proof.fileName } : null,
     author: p.createdBy.name,
     totalCents: p.allocations.reduce((sum, a) => sum + a.amountCents, 0),
     allocations: p.allocations.map((a) => ({

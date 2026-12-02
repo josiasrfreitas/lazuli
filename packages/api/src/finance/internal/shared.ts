@@ -40,6 +40,7 @@ export type FinanceDatabase = Pick<
   | "$executeRaw"
   | "address"
   | "guardian"
+  | "supplierPaymentProof"
   | "supplierPayment"
   | "supplier"
   | "expenseReason"

@@ -188,6 +188,7 @@ model User {
   updatedInstallmentAdjustments InstallmentAdjustment[] @relation("InstallmentAdjustmentUpdater")
   createdPaymentEntries         PaymentEntry[]          @relation("PaymentEntryCreator")
   updatedPaymentEntries         PaymentEntry[]          @relation("PaymentEntryUpdater")
+  uploadedSupplierPaymentProofs  SupplierPaymentProof[]
   uploadedPaymentProofs          PaymentProof[]
   createdPaymentAllocations     PaymentAllocation[]     @relation("PaymentAllocationCreator")
   updatedPaymentAllocations     PaymentAllocation[]     @relation("PaymentAllocationUpdater")
@@ -2659,6 +2660,27 @@ model SupplierPayment {
   createdById String @db.Uuid
   createdBy User @relation(fields: [createdById], references: [id], onDelete: Restrict)
   allocations SupplierPaymentAllocation[]
+  proof SupplierPaymentProof?
+}
+
+model SupplierPaymentProof {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz
+  paymentId String @unique @db.Uuid
+  payment SupplierPayment @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  uploadedById String @db.Uuid
+  uploadedBy User @relation(fields: [uploadedById], references: [id], onDelete: Restrict)
+  fileName String
+  contentType String
+  byteLength Int
+  sha256 String
+  bucket String
+  key String
+
+  @@unique([bucket, key])
+  @@index([uploadedById])
 }
 
 model SupplierPaymentAllocation {

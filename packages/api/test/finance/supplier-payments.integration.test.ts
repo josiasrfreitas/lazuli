@@ -109,6 +109,7 @@ void it("records one partial and one grouped payment, rejecting conflicting allo
       ],
     );
     const groupHistory = {
+      proof: null,
       id: winner.id,
       paidOn: "2026-11-23",
       method: "Pix",
@@ -122,6 +123,7 @@ void it("records one partial and one grouped payment, rejecting conflicting allo
     assert.deepEqual(await finance.supplierPaymentHistory({ installmentId: a }), [
       groupHistory,
       {
+        proof: null,
         id: partial.paymentId,
         paidOn: "2026-11-22",
         method: "Dinheiro",
