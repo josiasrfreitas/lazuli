@@ -132,4 +132,16 @@ export const supplierPaymentSchema = z
       ),
   })
   .strict();
+export const supplierPaymentReversalSchema = z
+  .object({
+    paymentId: z.string().uuid(),
+    reason: z
+      .string()
+      .trim()
+      .min(1, "Informe o motivo.")
+      .max(MAX_EXPENSE_REASON_LENGTH, `Use até ${MAX_EXPENSE_REASON_LENGTH} caracteres.`),
+  })
+  .strict();
+
+export type SupplierPaymentReversalInput = z.infer<typeof supplierPaymentReversalSchema>;
 export type SupplierPaymentInput = z.infer<typeof supplierPaymentSchema>;

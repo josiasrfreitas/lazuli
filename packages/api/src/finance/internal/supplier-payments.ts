@@ -1,6 +1,7 @@
 import { TRPCError } from "@trpc/server";
-import type { SupplierPaymentInput } from "@lazuli/validators";
-import { badRequest } from "../../trpc/errors.js";
+import { saoPauloDateOnly } from "@lazuli/domain";
+import type { SupplierPaymentInput, SupplierPaymentReversalInput } from "@lazuli/validators";
+import { badRequest, notFound } from "../../trpc/errors.js";
 import { payableBalances } from "./payable-balances.js";
 import { toDateOnly, toDateOnlyString, type FinanceDatabase } from "./shared.js";
 
@@ -76,6 +77,33 @@ export async function recordSupplierPayment(
   });
 }
 
+export async function reverseSupplierPayment(
+  db: FinanceDatabase,
+  { author, paymentId, reason, now }: SupplierPaymentReversalInput & { author: string; now: Date },
+): Promise<{ id: string }> {
+  // All histories target the same payment. A retry reads the winner after acquiring its lock.
+  const payment = await db.$kysely
+    .selectFrom("SupplierPayment")
+    .select("id")
+    .where("id", "=", paymentId)
+    .where("deleted_at", "is", null)
+    .forUpdate()
+    .executeTakeFirst();
+  if (!payment) throw notFound("Pagamento não encontrado.");
+  const previous = await db.supplierPaymentReversal.findUnique({ where: { paymentId } });
+  if (previous) {
+    if (previous.createdById === author && previous.reason === reason) return { id: previous.id };
+    throw new TRPCError({
+      code: "CONFLICT",
+      message: "Este pagamento já foi desfeito. Consulte o histórico.",
+    });
+  }
+  return db.supplierPaymentReversal.create({
+    data: { paymentId, reason, createdById: author, occurredOn: toDateOnly(saoPauloDateOnly(now)) },
+    select: { id: true },
+  });
+}
+
 export async function supplierPaymentHistory(db: FinanceDatabase, installmentId: string) {
   const records = await db.supplierPayment.findMany({
     where: { allocations: { some: { installmentId, deletedAt: null } } },
@@ -83,6 +111,14 @@ export async function supplierPaymentHistory(db: FinanceDatabase, installmentId:
     select: {
       id: true,
       paidOn: true,
+      reversal: {
+        select: {
+          occurredOn: true,
+          reason: true,
+          deletedAt: true,
+          createdBy: { select: { name: true } },
+        },
+      },
       proof: { select: { fileName: true, deletedAt: true } },
       paymentMethod: { select: { name: true } },
       createdBy: { select: { name: true } },
@@ -103,6 +139,14 @@ export async function supplierPaymentHistory(db: FinanceDatabase, installmentId:
     method: p.paymentMethod.name,
     proof: p.proof && !p.proof.deletedAt ? { fileName: p.proof.fileName } : null,
     author: p.createdBy.name,
+    reversal:
+      p.reversal && !p.reversal.deletedAt
+        ? {
+            occurredOn: toDateOnlyString(p.reversal.occurredOn),
+            reason: p.reversal.reason,
+            author: p.reversal.createdBy.name,
+          }
+        : null,
     totalCents: p.allocations.reduce((sum, a) => sum + a.amountCents, 0),
     allocations: p.allocations.map((a) => ({
       installmentId: a.installmentId,

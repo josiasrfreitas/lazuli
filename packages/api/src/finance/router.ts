@@ -3,6 +3,7 @@ import { payerSubject, orderSubject, installmentSubject } from "../activity/subj
 import { activityTransaction } from "../activity/record.js";
 import { createServiceLogger, logDevelopmentProcess } from "@lazuli/logging";
 import {
+  supplierPaymentReversalSchema,
   supplierPaymentSchema,
   expenseInputSchema,
   expenseListSchema,
@@ -75,6 +76,16 @@ export const financeRouter = router({
     .input(z.object({ installmentId: z.string().uuid() }).strict())
     .query(({ ctx, input }) =>
       finance(ctx.db, ctx.staffUser.id).supplierPaymentHistory(input.installmentId),
+    ),
+  reverseSupplierPayment: adminProcedure
+    .input(supplierPaymentReversalSchema)
+    .mutation(({ ctx, input }) =>
+      ctx.db.$transaction(
+        (tx) => finance(tx, ctx.staffUser.id).reverseSupplierPayment(input, ctx.now ?? new Date()),
+        {
+          isolationLevel: "ReadCommitted",
+        },
+      ),
     ),
   recordSupplierPayment: adminProcedure.input(supplierPaymentSchema).mutation(({ ctx, input }) =>
     ctx.db.$transaction((tx) => finance(tx, ctx.staffUser.id).recordSupplierPayment(input), {

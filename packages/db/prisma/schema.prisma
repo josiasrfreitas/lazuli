@@ -135,6 +135,7 @@ enum ArtifactKind {
 }
 
 model User {
+  supplierPaymentReversals SupplierPaymentReversal[]
   supplierPayments SupplierPayment[]
   expensesRecorded Expense[]
   placementCaseEvents SemesterPlacementEvent[]
@@ -2660,7 +2661,22 @@ model SupplierPayment {
   createdById String @db.Uuid
   createdBy User @relation(fields: [createdById], references: [id], onDelete: Restrict)
   allocations SupplierPaymentAllocation[]
+  reversal SupplierPaymentReversal?
   proof SupplierPaymentProof?
+}
+
+model SupplierPaymentReversal {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz
+  paymentId String @unique @db.Uuid
+  payment SupplierPayment @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  occurredOn DateTime @db.Date
+  reason String @db.VarChar(500)
+  createdById String @db.Uuid
+  createdBy User @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  @@index([createdById])
 }
 
 model SupplierPaymentProof {

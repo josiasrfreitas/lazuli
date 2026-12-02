@@ -3,10 +3,15 @@ import { lockCreationCommand } from "../../creation-command.js";
 import { expenseInstallments } from "@lazuli/domain";
 import { TRPCError } from "@trpc/server";
 import { attachSupplierProof, type SupplierProofUpload } from "./supplier-payment-proofs.js";
-import { recordSupplierPayment, supplierPaymentHistory } from "./supplier-payments.js";
+import {
+  reverseSupplierPayment,
+  recordSupplierPayment,
+  supplierPaymentHistory,
+} from "./supplier-payments.js";
 import { listExpenses, listPayables, expenseFilterOptions } from "./expense-lists.js";
 import type {
   SupplierPaymentInput,
+  SupplierPaymentReversalInput,
   ExpenseInput,
   ExpenseListInput,
   PayableListInput,
@@ -19,6 +24,7 @@ export type ExpenseOperations = {
   supplierProof(
     paymentId: string,
   ): Promise<{ key: string; bucket: string; contentType: string; fileName: string } | null>;
+  reverseSupplierPayment(input: SupplierPaymentReversalInput, now: Date): Promise<{ id: string }>;
   recordSupplierPayment(input: SupplierPaymentInput): Promise<{ id: string }>;
   supplierPaymentHistory(installmentId: string): ReturnType<typeof supplierPaymentHistory>;
   suppliers(): Promise<{ name: string }[]>;
@@ -37,6 +43,8 @@ export function expenseOperations(db: FinanceDatabase, staffUserId: string): Exp
         where: { paymentId, payment: { deletedAt: null } },
         select: { key: true, bucket: true, contentType: true, fileName: true },
       }),
+    reverseSupplierPayment: (input, now) =>
+      reverseSupplierPayment(db, { ...input, author: staffUserId, now }),
     recordSupplierPayment: (input) => recordSupplierPayment(db, staffUserId, input),
     supplierPaymentHistory: (id) => supplierPaymentHistory(db, id),
     suppliers: () => db.supplier.findMany({ select: { name: true }, orderBy: { name: "asc" } }),

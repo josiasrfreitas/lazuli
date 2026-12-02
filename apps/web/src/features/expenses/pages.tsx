@@ -98,7 +98,7 @@ function Balance({ row, nominal = false }: { row: Payable; nominal?: boolean }):
         </span>
       )}
       <Badge variant={variant}>{label}</Badge>
-      {row.openCents < row.amountCents && <SupplierPaymentHistory row={row} />}
+      {row.hasPaymentHistory && <SupplierPaymentHistory row={row} />}
     </div>
   );
 }

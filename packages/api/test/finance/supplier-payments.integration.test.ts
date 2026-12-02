@@ -109,6 +109,7 @@ void it("records one partial and one grouped payment, rejecting conflicting allo
       ],
     );
     const groupHistory = {
+      reversal: null,
       proof: null,
       id: winner.id,
       paidOn: "2026-11-23",
@@ -123,6 +124,7 @@ void it("records one partial and one grouped payment, rejecting conflicting allo
     assert.deepEqual(await finance.supplierPaymentHistory({ installmentId: a }), [
       groupHistory,
       {
+        reversal: null,
         proof: null,
         id: partial.paymentId,
         paidOn: "2026-11-22",
@@ -135,7 +137,39 @@ void it("records one partial and one grouped payment, rejecting conflicting allo
       },
     ]);
     assert.deepEqual(await finance.supplierPaymentHistory({ installmentId: b }), [groupHistory]);
+    const reversal = { paymentId: winner.id, reason: "Pagamento incorreto" };
+    const reversing = createCaller(contextFor(staffUser, new Date("2026-11-25T01:30:00Z"))).finance;
+    const [saved, concurrent] = await Promise.all([
+      reversing.reverseSupplierPayment(reversal),
+      reversing.reverseSupplierPayment(reversal),
+    ]);
+    assert.deepEqual(concurrent, saved);
+    assert.deepEqual(await reversing.reverseSupplierPayment(reversal), saved);
+    await assert.rejects(
+      reversing.reverseSupplierPayment({ ...reversal, reason: "Outro motivo" }),
+      /já foi desfeito/,
+    );
+    await assert.rejects(finance.reverseSupplierPayment(reversal), /já foi desfeito/);
+    assert.equal(await db.supplierPaymentReversal.count({ where: { paymentId: winner.id } }), 1);
+    const reopened = await finance.payables({ supplier: input.supplierName, status: "abertas" });
+    assert.deepEqual(
+      reopened.rows.map((row) => [row.id, row.openCents, row.hasPaymentHistory]),
+      [
+        [a, 60000, true],
+        [b, 5000, true],
+      ],
+    );
+    const reversedPix = {
+      ...groupHistory,
+      reversal: { reason: reversal.reason, author: staffUser.name, occurredOn: "2026-11-24" },
+    };
+    assert.deepEqual(await finance.supplierPaymentHistory({ installmentId: b }), [reversedPix]);
+    const [pix, cash] = await finance.supplierPaymentHistory({ installmentId: a });
+    assert.deepEqual(pix, reversedPix);
+    assert.equal(cash?.id, partial.paymentId);
+    assert.equal(cash?.reversal, null);
   } finally {
+    await db.supplierPaymentReversal.deleteMany({ where: { createdById: id } });
     await db.supplierPaymentAllocation.deleteMany({
       where: { payment: { createdById: recorder.id } },
     });

@@ -1,0 +1,100 @@
+Despesas · tarefa 8 · 02/12/2026 · feat/catalogo-estagios
+git pull --ff-only origin feat/catalogo-estagios retornou Already up to date.
+HEAD e origem estavam no handoff b30971a4. A árvore estava limpa.
+
+Implementação
+  Recebíveis guarda a reversão separada, trava o recebimento, obtém a autoria
+  da sessão e desconta a parcela revertida ao calcular o saldo. Despesas usa
+  reversão integral. A saída identifica a operação pelos dois históricos.
+  Há uma chave única em SupplierPaymentReversal.paymentId. O valor a reabrir
+  é a alocação original de cada parcela. O histórico usa a existência de
+  pagamentos mesmo quando o saldo volta a atingir o valor nominal.
+
+Ambiente
+  O aceite, os testes, a conferência de drift e as consultas de resultado
+  usaram PostgreSQL 16 e S3Mock descartáveis com banco e bucket exclusivos.
+  Duas compras da Oficina do Pátio preparadas pela API. Uma sessão de teste
+  de Caixa de aceite operou o navegador integrado do Orca.
+
+  Incidente durante o preparo, antes do aceite. A criação do arquivo de
+  ambiente falhou porque o executável python estava ausente. Um comando
+  posterior usou o .env do repositório e aplicou ao banco de desenvolvimento
+  as migrações válidas 20261202130000_expense_confirmation (coluna opcional)
+  e 20261202141000_supplier_payment_proof (tabela nova), mais uma migração
+  vazia. A DDL das duas migrações não atualizou nem excluiu dados de negócio.
+  Após autorização, a exclusão por nome, horário e checksum removeu exatamente
+  o registro da migração vazia do histórico do Prisma. As duas migrações
+  válidas ficaram aplicadas. A migração real da tarefa 8 só foi aplicada no
+  banco descartável. As execuções seguintes exigiram coincidência entre o
+  endereço do banco, do armazenamento e as portas dos containers de aceite.
+
+Orca
+  Em aberto, o conserto de R$ 1.000,00 recebeu R$ 400,00 em Dinheiro.
+  A tela confirmou o pagamento e mostrou R$ 600,00 como saldo parcial.
+  Selecionados o conserto e o frete de R$ 50,00, o resumo do Pix mostrou
+  R$ 650,00 e saldo final zero. O campo de anexo foi marcado antes de
+  confirmar. O seletor nativo do Orca recusou upload pela ponte SSH.
+  A própria aba atribuiu o PNG de teste ao input por DataTransfer e disparou
+  change. Anexar arquivo enviou o comprovante e o diálogo confirmou o envio.
+
+  Em Quitadas, o histórico do frete mostrou o Pix de R$ 650,00. A prévia de
+  Desfazer pagamento listou conserto (10/12/2026) R$ 600,00 e frete
+  (11/12/2026, esta parcela) R$ 50,00. O motivo recebeu o foco.
+  Enter com o campo vazio exibiu “Informe o motivo.” e devolveu o foco.
+  Tab passou por Cancelar e Confirmar reversão. O motivo usado foi
+  “Pix lançado em duplicidade”.
+
+Falha simulada e repetição
+  A aba chamou o fetch real da reversão, leu o identificador na cópia da
+  resposta de sucesso e lançou um erro de rede antes da entrega à interface.
+  O formulário manteve o motivo e exibia “Tente novamente.”. O segundo
+  Confirmar reversão recebeu HTTP 200 com o mesmo identificador e a tela
+  anunciou “Pagamento desfeito.”. Não houve edição direta de saldos.
+
+  SQL com contagens distintas por saída, alocação, comprovante e reversão,
+  e valores independentes por parcela, filtrado pela Oficina do Pátio.
+  Saldos em centavos (nominal menos alocações de saídas sem reversão).
+
+  Momento                    Pix   Alocações Pix   Comprovantes   Reversões   Conserto   Frete
+  Antes da reversão            1               2              1           0          0       0
+  Resposta perdida             1               2              1           1      60000    5000
+  Após repetir                 1               2              1           1      60000    5000
+
+  Nos três momentos havia um pagamento em dinheiro e uma alocação de 40000.
+  O rateio original do Pix somava 65000. A reversão permaneceu datada de
+  02/12/2026 e atribuída a Caixa de aceite com o mesmo motivo.
+
+Após recarregar
+  Em aberto exibiu Conserto do projetor com R$ 600,00 e Frete do projetor
+  com R$ 50,00. Ambos ofereceram Histórico. Pelo conserto, Dinheiro R$ 400,00
+  e Pix R$ 650,00. Pelo frete, Pix R$ 650,00. Nos dois, autor e data originais
+  e “Desfeito em 02/12/2026 por Caixa de aceite”, com o motivo.
+  Ambos os links Abrir comprovante apontaram para a mesma rota privada e
+  serviram pix-oficina.png, HTTP 200, private, no-store, 15416 bytes.
+  SHA-256 igual ao do arquivo selecionado nas duas leituras
+  5ecba6b0d9e5b666e61fc68e0a028e99fc2a324effba456e462c36030ed39136
+  Listagem final do bucket descartável: um objeto de 15416 bytes.
+  Conferência da interface em desktop claro a 1280 × 800 e telefone escuro
+  a 375 × 812. Larguras visível/conteúdo do histórico 510/510 e 341/341 px.
+  A prévia no desktop coube sem rolagem. No telefone, abrir a prévia do
+  dinheiro focou o motivo e Escape retornou ao histórico, sem nova reversão.
+
+Verificações
+  12 testes da API passaram em expense-lists.integration, paid-expense.integration,
+  supplier-payments.integration, expenses.transport e supplier-payment-proofs.transport.
+  Duas confirmações concorrentes e outra posterior retornaram o mesmo registro.
+  Outro motivo ou outro autor recebeu conflito. A data civil correspondeu ao
+  dia anterior ao UTC para uma confirmação às 01h30 UTC. As duas parcelas
+  reabriram e continuaram localizáveis no histórico. O transporte recusou
+  acesso anônimo/docente, autoria ou data fornecidas pelo cliente e motivo
+  em branco. O teste de comprovante usou armazenamento controlado e conferiu
+  os bytes originais após a reversão com sessão autorizada.
+  10 testes de formulário passaram, incluindo o contrato da nova prévia.
+  Typechecks da API e web passaram. prisma:drift no banco descartável retornou
+  No difference detected. Lint do recorte TS/TSX na base b30971a4 tinha 56
+  erros e cinco avisos. Após a mudança, 54 erros e cinco avisos. A comparação
+  por arquivo e mensagem não encontrou novos diagnósticos.
+  test:quality:changed --staged retornou zero erros e nove avisos contextuais.
+  Após o aceite, o servidor de teste foi encerrado e os dois containers
+  descartáveis foram removidos.
+  A bateria completa do repositório fica para integração ou CI.

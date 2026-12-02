@@ -13,6 +13,7 @@ void it("starts with the outstanding amount per installment and a single dated p
     reason: "Reparo",
     amountCents: 100000,
     openCents: 60000,
+    hasPaymentHistory: true,
     dueDate: "2026-11-20",
     competence: "2026-10-01",
   };

@@ -311,3 +311,24 @@ void it("requires the payment author's session and refuses client-supplied autho
     401,
   );
 });
+
+void it("requires an administrative session and a reason to reverse a supplier payment", async () => {
+  const path = "finance.reverseSupplierPayment";
+  const body = { paymentId: randomUUID(), reason: "Pagamento duplicado" };
+  for (const [staffUser, status] of [
+    [null, 401],
+    [{ ...ADMIN, role: "TEACHER" }, 403],
+  ] as const) {
+    const response = await callHttpMutation({ path, body, staffUser });
+    assert.equal(response.status, status);
+  }
+  for (const [invalid, field] of [
+    [{ ...body, reason: "  " }, /reason/],
+    [{ ...body, createdById: ADMIN.id }, /createdById/],
+    [{ ...body, occurredOn: "2000-01-01" }, /occurredOn/],
+  ] as const) {
+    const response = await callHttpMutation({ path, body: invalid, staffUser: ADMIN });
+    assert.equal(response.status, 400);
+    assert.match(await response.text(), field);
+  }
+});

@@ -107,6 +107,7 @@ void it("shares one authorized proof after failed and competing uploads to a set
       settled.rows.map((row) => row.openCents),
       [0, 0],
     );
+    await finance.reverseSupplierPayment({ paymentId, reason: "Reverter o grupo" });
     for (const row of rows) {
       const history = await finance.supplierPaymentHistory({ installmentId: row.id });
       assert.deepEqual(
@@ -128,6 +129,7 @@ void it("shares one authorized proof after failed and competing uploads to a set
     assert.equal(authorized.headers.get("content-type"), "application/pdf");
     assert.equal(await authorized.text(), contents);
   } finally {
+    await db.supplierPaymentReversal.deleteMany({ where: { paymentId } });
     await db.supplierPaymentProof.deleteMany({ where: { paymentId } });
     await db.supplierPaymentAllocation.deleteMany({ where: { paymentId } });
     await db.supplierPayment.deleteMany({ where: { id: paymentId } });
