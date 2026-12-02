@@ -32,11 +32,11 @@ Por estágio, mostrar a fila regular na data de referência e quantas pessoas fo
 
 Proposta para validação: leitura compacta e calma de reunião. Dar destaque à pergunta, ao número e à base correspondente. Reservar o detalhe para a seleção de uma virada ou grupo. Usar cor semântica também nos números, nas legendas e nas superfícies de resumo. Os [tokens da página](DESIGN_TOKENS.css) associam cada leitura à paleta do Lazuli. Identificar períodos comparados por rótulo e traço (contínuo ou tracejado), a virada selecionada por contorno e os desfechos por rótulo e valor. Usar a tipografia, a escala de espaçamento e os tokens semânticos do Lazuli, respeitando os temas claro e escuro.
 
-| Elemento | Ponto de partida | Trabalho previsto |
-| --- | --- | --- |
-| Seleção de virada, indicador e recorte | SegmentedControl e SearchSelect de @lazuli/ui | Compor controles adequados à quantidade de opções. |
-| Histórico de renovação e comparação por grupos | Recharts e componentes existentes de Analytics | Criar as séries com rótulos, bases e seleção acessível. |
-| Consulta de números e motivos | DataTable e estados de consulta existentes | Compor o detalhe do recorte e identificar dados indisponíveis. |
+| Elemento                                       | Ponto de partida                               | Trabalho previsto                                              |
+| ---------------------------------------------- | ---------------------------------------------- | -------------------------------------------------------------- |
+| Seleção de virada, indicador e recorte         | SegmentedControl e SearchSelect de @lazuli/ui  | Compor controles adequados à quantidade de opções.             |
+| Histórico de renovação e comparação por grupos | Recharts e componentes existentes de Analytics | Criar as séries com rótulos, bases e seleção acessível.        |
+| Consulta de números e motivos                  | DataTable e estados de consulta existentes     | Compor o detalhe do recorte e identificar dados indisponíveis. |
 
 Em telas estreitas, permitir reorganização dos filtros e preservar rótulos e bases sem transbordamento. Oferecer os valores por teclado e em texto, com foco visível e distinções que independam de cor ou de passar o mouse. Rótulos em português do Brasil e datas de negócio em America/Sao_Paulo.
 

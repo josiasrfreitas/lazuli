@@ -39,23 +39,26 @@ void it("records one partial and one grouped payment, rejecting conflicting allo
       ...input,
       supplierName: `Gráfica ${id}`,
     });
-    const installment = async (expenseId: string) =>
-      (await finance.payables({ expenseId })).rows[0]!.id;
-    const a = await installment(first),
-      b = await installment(second),
-      c = await installment(other);
+    const installment = async (expenseId: string): Promise<string> => {
+      const purchasePayables = await finance.payables({ expenseId });
+      return purchasePayables.rows[0]!.id;
+    };
+    const firstInstallment = await installment(first),
+      secondInstallment = await installment(second),
+      otherInstallment = await installment(other);
     const partial: SupplierPaymentInput = {
       paymentId: randomUUID(),
       method: "CASH",
       paidOn: "2026-11-22",
-      allocations: [{ installmentId: a, amountCents: 40000 }],
+      allocations: [{ installmentId: firstInstallment, amountCents: 40000 }],
     };
     const result = await Promise.all([
       finance.recordSupplierPayment(partial),
       finance.recordSupplierPayment(partial),
     ]);
     assert.deepEqual(result, [{ id: partial.paymentId }, { id: partial.paymentId }]);
-    assert.equal((await finance.payables({ expenseId: first })).rows[0]?.openCents, 60000);
+    const partialPayables = await finance.payables({ expenseId: first });
+    assert.equal(partialPayables.rows[0]?.openCents, 60000);
     await assert.rejects(
       finance.recordSupplierPayment({ ...partial, method: "PIX" }),
       /outros dados/,
@@ -66,21 +69,22 @@ void it("records one partial and one grouped payment, rejecting conflicting allo
       paidOn: "2026-11-23",
       method: "PIX",
       allocations: [
-        { installmentId: b, amountCents: 5000 },
-        { installmentId: a, amountCents: 60000 },
+        { installmentId: secondInstallment, amountCents: 5000 },
+        { installmentId: firstInstallment, amountCents: 60000 },
       ],
     };
     for (const [last, pattern] of [
-      [{ installmentId: c, amountCents: 1 }, /mesmo fornecedor/],
-      [{ installmentId: a, amountCents: 60001 }, /excede o saldo/],
-      [{ installmentId: b, amountCents: 1 }, /única vez/],
+      [{ installmentId: otherInstallment, amountCents: 1 }, /mesmo fornecedor/],
+      [{ installmentId: firstInstallment, amountCents: 60001 }, /excede o saldo/],
+      [{ installmentId: secondInstallment, amountCents: 1 }, /única vez/],
     ] as const) {
       await assert.rejects(
         finance.recordSupplierPayment({ ...grouped, allocations: [grouped.allocations[0]!, last] }),
         pattern,
       );
     }
-    assert.equal((await finance.payables({ expenseId: second })).rows[0]?.openCents, 5000);
+    const secondPayables = await finance.payables({ expenseId: second });
+    assert.equal(secondPayables.rows[0]?.openCents, 5000);
     const competingId = randomUUID();
     const race = await Promise.allSettled([
       finance.recordSupplierPayment(grouped),
@@ -90,22 +94,25 @@ void it("records one partial and one grouped payment, rejecting conflicting allo
         allocations: [grouped.allocations[1]!, grouped.allocations[0]!],
       }),
     ]);
-    assert.deepEqual(race.map((r) => r.status).sort(), ["fulfilled", "rejected"]);
-    const rejected = race.find((r) => r.status === "rejected");
+    assert.deepEqual(race.map((entry) => entry.status).toSorted(), ["fulfilled", "rejected"]);
+    const rejected = race.find((entry) => entry.status === "rejected");
     assert.match(String(rejected?.reason), /excede o saldo/);
-    const winner = race.find((r) => r.status === "fulfilled")!.value;
+    const winner = race.find((entry) => entry.status === "fulfilled")!.value;
     assert.deepEqual(
       await finance.recordSupplierPayment({ ...grouped, paymentId: winner.id }),
       winner,
     );
-    assert.equal((await finance.payables({ supplier: input.supplierName })).total, 0);
+    const remainingPayables = await finance.payables({ supplier: input.supplierName });
+    assert.equal(remainingPayables.total, 0);
+    const settledPayables = await finance.payables({
+      supplier: input.supplierName,
+      status: "quitadas",
+    });
     assert.deepEqual(
-      (await finance.payables({ supplier: input.supplierName, status: "quitadas" })).rows.map(
-        (r) => [r.id, r.openCents],
-      ),
+      settledPayables.rows.map((entry) => [entry.id, entry.openCents]),
       [
-        [a, 0],
-        [b, 0],
+        [firstInstallment, 0],
+        [secondInstallment, 0],
       ],
     );
     const groupHistory = {
@@ -117,11 +124,21 @@ void it("records one partial and one grouped payment, rejecting conflicting allo
       author: recorder.name,
       totalCents: 65000,
       allocations: [
-        { installmentId: a, amountCents: 60000, dueDate: "2026-11-20", reason: "Reparo" },
-        { installmentId: b, amountCents: 5000, dueDate: "2026-11-21", reason: "Entrega" },
+        {
+          installmentId: firstInstallment,
+          amountCents: 60000,
+          dueDate: "2026-11-20",
+          reason: "Reparo",
+        },
+        {
+          installmentId: secondInstallment,
+          amountCents: 5000,
+          dueDate: "2026-11-21",
+          reason: "Entrega",
+        },
       ],
     };
-    assert.deepEqual(await finance.supplierPaymentHistory({ installmentId: a }), [
+    assert.deepEqual(await finance.supplierPaymentHistory({ installmentId: firstInstallment }), [
       groupHistory,
       {
         reversal: null,
@@ -132,11 +149,18 @@ void it("records one partial and one grouped payment, rejecting conflicting allo
         author: recorder.name,
         totalCents: 40000,
         allocations: [
-          { installmentId: a, amountCents: 40000, dueDate: "2026-11-20", reason: "Reparo" },
+          {
+            installmentId: firstInstallment,
+            amountCents: 40000,
+            dueDate: "2026-11-20",
+            reason: "Reparo",
+          },
         ],
       },
     ]);
-    assert.deepEqual(await finance.supplierPaymentHistory({ installmentId: b }), [groupHistory]);
+    assert.deepEqual(await finance.supplierPaymentHistory({ installmentId: secondInstallment }), [
+      groupHistory,
+    ]);
     const reversal = { paymentId: winner.id, reason: "Pagamento incorreto" };
     const reversing = createCaller(contextFor(staffUser, new Date("2026-11-25T01:30:00Z"))).finance;
     const [saved, concurrent] = await Promise.all([
@@ -155,16 +179,18 @@ void it("records one partial and one grouped payment, rejecting conflicting allo
     assert.deepEqual(
       reopened.rows.map((row) => [row.id, row.openCents, row.hasPaymentHistory]),
       [
-        [a, 60000, true],
-        [b, 5000, true],
+        [firstInstallment, 60000, true],
+        [secondInstallment, 5000, true],
       ],
     );
     const reversedPix = {
       ...groupHistory,
       reversal: { reason: reversal.reason, author: staffUser.name, occurredOn: "2026-11-24" },
     };
-    assert.deepEqual(await finance.supplierPaymentHistory({ installmentId: b }), [reversedPix]);
-    const [pix, cash] = await finance.supplierPaymentHistory({ installmentId: a });
+    assert.deepEqual(await finance.supplierPaymentHistory({ installmentId: secondInstallment }), [
+      reversedPix,
+    ]);
+    const [pix, cash] = await finance.supplierPaymentHistory({ installmentId: firstInstallment });
     assert.deepEqual(pix, reversedPix);
     assert.equal(cash?.id, partial.paymentId);
     assert.equal(cash?.reversal, null);

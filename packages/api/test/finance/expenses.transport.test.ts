@@ -58,7 +58,8 @@ void it("records a one-off bill and its due date for the session author, reusing
       result: { data: { json: { id: string } } };
     };
     const expenseId = result.data.json.id;
-    assert.deepEqual((await caller.payables({ expenseId })).rows, [installments[1]]);
+    const expensePayables = await caller.payables({ expenseId });
+    assert.deepEqual(expensePayables.rows, [installments[1]]);
     assert.equal(installments[1]!.openCents, 18000);
     const record = await db.expense.findUniqueOrThrow({
       where: { id: expenseId },
@@ -71,9 +72,8 @@ void it("records a one-off bill and its due date for the session author, reusing
     assert.equal(expenses[0]!.reason, input.reasonText);
     const localOnly = "Uso exclusivo " + id;
     await caller.createExpense({ ...input, reasonText: localOnly });
-    assert.ok(
-      !(await caller.expenseReasons({ query: localOnly })).some((row) => row.name === localOnly),
-    );
+    const localSearch = await caller.expenseReasons({ query: localOnly });
+    assert.ok(!localSearch.some((row) => row.name === localOnly));
     const reason = await caller.createExpenseReason({
       name: "Catálogo " + id,
       confirmSimilar: true,
@@ -86,14 +86,11 @@ void it("records a one-off bill and its due date for the session author, reusing
     });
     const linked = await db.expense.findUniqueOrThrow({ where: { id: catalogExpense.id } });
     assert.equal(linked.reasonId, reason.reason.id);
+    const linkedPayables = await caller.payables({ expenseId: linked.id });
+    assert.equal(linkedPayables.rows[0]?.reason, reason.reason.name);
+    const listedExpenses = await caller.expenses({ supplier: input.supplierName });
     assert.equal(
-      (await caller.payables({ expenseId: linked.id })).rows[0]?.reason,
-      reason.reason.name,
-    );
-    assert.equal(
-      (await caller.expenses({ supplier: input.supplierName })).rows.find(
-        (row) => row.id === linked.id,
-      )?.reason,
+      listedExpenses.rows.find((row) => row.id === linked.id)?.reason,
       reason.reason.name,
     );
     for (const invalid of [
@@ -148,13 +145,14 @@ void it("blocks equivalent names even when two staff requests create them concur
   const suffix = randomUUID();
   const names = [`Manutenção  ${suffix}`, ` manutencao ${suffix} `];
   try {
-    const create = (name: string, staffUser: typeof ADMIN | null) =>
+    const create = (name: string, staffUser: typeof ADMIN | null): Promise<Response> =>
       callHttpMutation({
         path: "finance.createExpenseReason",
         body: { name, confirmSimilar: true },
         staffUser,
       });
-    assert.equal((await create(names[0]!, null)).status, 401);
+    const anonymous = await create(names[0]!, null);
+    assert.equal(anonymous.status, 401);
     const responses = await Promise.all(names.map((name) => create(name, ADMIN)));
     const results = await Promise.all(
       responses.map(async (response) => {
@@ -165,7 +163,7 @@ void it("blocks equivalent names even when two staff requests create them concur
         return payload.result.data.json;
       }),
     );
-    assert.deepEqual(results.map((result) => result.kind).sort(), ["created", "duplicate"]);
+    assert.deepEqual(results.map((result) => result.kind).toSorted(), ["created", "duplicate"]);
     assert.equal(results[0]!.reason.id, results[1]!.reason.id);
     const finance = createCaller(contextFor(ADMIN)).finance;
     const equivalent = await finance.createExpenseReason({ name: names[1]! });
@@ -191,9 +189,8 @@ void it("suggests a misspelling and requires confirmation before registering a s
   try {
     const original = await finance.createExpenseReason({ name, confirmSimilar: true });
     assert.equal(original.kind, "created");
-    assert.ok(
-      (await finance.expenseReasons({ query: typo })).some((row) => row.id === original.reason.id),
-    );
+    const searchResults = await finance.expenseReasons({ query: typo });
+    assert.ok(searchResults.some((row) => row.id === original.reason.id));
     for (const candidate of [typo, qualified]) {
       const review = await finance.createExpenseReason({ name: candidate });
       assert.equal(review.kind, "similar");
@@ -219,7 +216,7 @@ void it("records an October purchase once with its three monthly payables", asyn
     dueDate: "2026-10-31",
     installmentCount: 3,
   };
-  const create = (body: typeof input) =>
+  const create = (body: typeof input): Promise<Response> =>
     callHttpMutation({ path: "finance.createExpense", body, staffUser });
   await db.user.create({ data: staffUser });
   try {
@@ -230,7 +227,8 @@ void it("records an October purchase once with its three monthly payables", asyn
       { ...input, amountCents: 2 },
       { ...input, dueDate: "9999-12-31" },
     ]) {
-      assert.equal((await create(invalid)).status, 400);
+      const invalidResponse = await create(invalid);
+      assert.equal(invalidResponse.status, 400);
     }
     const response = await create(input);
     assert.equal(response.status, 200);
@@ -262,14 +260,19 @@ void it("records an October purchase once with its three monthly payables", asyn
 void it("requires a session for listing queries and serializes paginated results", async () => {
   for (const path of ["finance.expenses", "finance.payables", "finance.expenseFilterOptions"]) {
     const body = path.endsWith("Options") ? { field: "reason", query: "" } : {};
-    assert.equal((await callHttpQuery({ path, body, staffUser: null })).status, 401);
+    const anonymous = await callHttpQuery({ path, body, staffUser: null });
+    assert.equal(anonymous.status, 401);
   }
   const response = await callHttpQuery({
     path: "finance.payables",
     body: { supplier: randomUUID(), status: "quitadas" },
   });
   assert.equal(response.status, 200);
-  const payload = (await response.json()) as { result: { data: { json: unknown } } };
+  const payload = (await response.json()) as {
+    result: {
+      data: { json: Awaited<ReturnType<ReturnType<typeof createCaller>["finance"]["payables"]>> };
+    };
+  };
   assert.deepEqual(payload.result.data.json, {
     page: 1,
     pageCount: 1,
@@ -292,7 +295,8 @@ void it("requires the payment author's session and refuses client-supplied autho
     allocations: [{ installmentId: randomUUID(), amountCents: 40000 }],
   };
   const path = "finance.recordSupplierPayment";
-  assert.equal((await callHttpMutation({ path, body, staffUser: null })).status, 401);
+  const anonymousPayment = await callHttpMutation({ path, body, staffUser: null });
+  assert.equal(anonymousPayment.status, 401);
   const forged = await callHttpMutation({
     path,
     body: { ...body, createdById: randomUUID() },
@@ -300,16 +304,12 @@ void it("requires the payment author's session and refuses client-supplied autho
   });
   assert.equal(forged.status, 400);
   assert.match(await forged.text(), /createdById/);
-  assert.equal(
-    (
-      await callHttpQuery({
-        path: "finance.supplierPaymentHistory",
-        body: { installmentId: body.allocations[0]!.installmentId },
-        staffUser: null,
-      })
-    ).status,
-    401,
-  );
+  const anonymousHistory = await callHttpQuery({
+    path: "finance.supplierPaymentHistory",
+    body: { installmentId: body.allocations[0]!.installmentId },
+    staffUser: null,
+  });
+  assert.equal(anonymousHistory.status, 401);
 });
 
 void it("requires an administrative session and a reason to reverse a supplier payment", async () => {

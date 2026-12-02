@@ -1,4 +1,4 @@
-import { lockExpenseRecurrence } from "@lazuli/db";
+import { lockExpenseRecurrence } from "@lazuli/db/expense-recurrence";
 import type { ChangeExpenseRecurrence } from "@lazuli/validators";
 import { badRequest, notFound } from "../../trpc/errors.js";
 import { toDateOnly, type FinanceDatabase } from "./shared.js";
@@ -40,9 +40,18 @@ export async function changeExpenseRecurrence(
     where: { ...unpaid, occurrenceCompetence: single ? month : { gte: month } },
     data: { amountCents: input.amountCents },
   });
-  if (single && !result.count) throw badRequest("Esta parcela tem histórico de pagamento.");
+  assertAdjustmentApplies(result.count, { single, endsOn });
   if (!single)
     await db.expense.update({ where: { id: expenseId }, data: { amountCents: input.amountCents } });
+}
+
+function assertAdjustmentApplies(
+  updatedCount: number,
+  { single, endsOn }: { single: boolean; endsOn: Date | null },
+): void {
+  if (updatedCount > 0) return;
+  if (single) throw badRequest("Esta parcela tem histórico de pagamento.");
+  if (endsOn) throw badRequest("Nenhuma parcela sem histórico de pagamento pode ser reajustada.");
 }
 
 async function recurringMonth(

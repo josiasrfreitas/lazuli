@@ -24,7 +24,10 @@ function reasonKey(name: string): string {
     .toLowerCase();
 }
 
-async function matches(db: FinanceDatabase, query: string, search: boolean): Promise<Reason[]> {
+async function matches(
+  db: FinanceDatabase,
+  { query, includeTextSearch }: { query: string; includeTextSearch: boolean },
+): Promise<Reason[]> {
   if (!query)
     return db.expenseReason.findMany({
       select: columns,
@@ -40,7 +43,7 @@ async function matches(db: FinanceDatabase, query: string, search: boolean): Pro
         (length(normalized_name) >= ${MIN_FUZZY_LENGTH} AND strpos(${key}, normalized_name) > 0) OR
         strpos(normalized_name, ${key}) > 0)`
       : Prisma.sql`false`;
-  const predicate = search
+  const predicate = includeTextSearch
     ? Prisma.sql`(${searchMatchSql(Prisma.sql`name`, query)} OR ${similar})`
     : similar;
   return db.$queryRaw<Reason[]>(Prisma.sql`
@@ -52,15 +55,15 @@ async function matches(db: FinanceDatabase, query: string, search: boolean): Pro
 
 export function expenseReasonOperations(db: FinanceDatabase): ExpenseReasonOperations {
   return {
-    expenseReasons: (query) => matches(db, query, true),
+    expenseReasons: (query) => matches(db, { query, includeTextSearch: true }),
     async createExpenseReason({ name, confirmSimilar }) {
       const normalizedName = reasonKey(name);
       const where = { normalizedName, deletedAt: null };
       if (!confirmSimilar) {
-        const reasons = await matches(db, name, false);
+        const reasons = await matches(db, { query: name, includeTextSearch: false });
         const existing = reasons.find((reason) => reasonKey(reason.name) === normalizedName);
         if (existing) return { kind: "duplicate", reason: existing };
-        if (reasons.length) return { kind: "similar", reasons };
+        if (reasons.length > 0) return { kind: "similar", reasons };
       }
       const [created] = await db.expenseReason.createManyAndReturn({
         data: { name, normalizedName },

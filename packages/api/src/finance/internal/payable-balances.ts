@@ -1,7 +1,24 @@
-import { sql } from "kysely";
+import { sql, type SelectQueryBuilder } from "kysely";
+import type { KyselyDatabase } from "@lazuli/db";
 import type { FinanceDatabase } from "./shared.js";
 
-export function payableBalances(db: FinanceDatabase) {
+export type PayableBalance = {
+  id: string;
+  expenseId: string;
+  amountCents: number;
+  supplierId: string;
+  supplier: string;
+  reason: string;
+  dueDate: string;
+  recurring: boolean;
+  competence: string;
+  hasPaymentHistory: boolean;
+  openCents: number;
+};
+
+export function payableBalances(
+  db: FinanceDatabase,
+): SelectQueryBuilder<KyselyDatabase & { balance: PayableBalance }, "balance", object> {
   const rows = db.$kysely
     .selectFrom("PayableInstallment as i")
     .innerJoin("Expense as e", "e.id", "i.expenseId")

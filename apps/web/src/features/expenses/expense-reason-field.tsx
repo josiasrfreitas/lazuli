@@ -1,5 +1,5 @@
 "use client";
-import { useDeferredValue, useRef, useState, type ReactElement } from "react";
+import { useDeferredValue, useRef, useState, type ReactElement, type RefObject } from "react";
 import type { RouterOutputs } from "@lazuli/api";
 import { Button, Field, Input, Label, SearchSelect, type SearchSelectOption } from "@lazuli/ui";
 import { MAX_EXPENSE_REASON_LENGTH, type CreateExpenseReasonInput } from "@lazuli/validators";
@@ -19,13 +19,23 @@ function option(reason: Reason): SearchSelectOption {
   return { id: reason.id, label: reason.name };
 }
 
-export function ExpenseReasonField({
-  createReason,
-  pending,
-}: {
-  createReason: CreateReason;
-  pending: boolean;
-}): ReactElement {
+type ReasonSearch = {
+  field: RefObject<HTMLDivElement | null>;
+  query: string;
+  selected: SearchSelectOption | null;
+  suggestions: Reason[];
+  notice: string;
+  options: SearchSelectOption[];
+  loading: boolean;
+  failed: boolean;
+  canCreate: boolean;
+  select: (option: SearchSelectOption) => void;
+  changeQuery: (value: string) => void;
+  clear: () => void;
+  create: (confirmSimilar?: boolean) => Promise<void>;
+};
+
+function useExpenseReasonSearch(createReason: CreateReason): ReasonSearch {
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<SearchSelectOption | null>(null);
   const [suggestions, setSuggestions] = useState<Reason[]>([]);
@@ -37,7 +47,7 @@ export function ExpenseReasonField({
     { enabled: !selected },
   );
   const loading = matching.isFetching || deferred !== query.trim();
-  const options = (matching.data ?? []).map(option);
+  const options = (matching.data ?? []).map((reason) => option(reason));
   if (OTHER.label.toLowerCase().startsWith(query.trim().toLowerCase())) options.push(OTHER);
 
   function focusControl(selector: string): void {
@@ -65,6 +75,53 @@ export function ExpenseReasonField({
       setNotice("Não foi possível cadastrar o motivo. Tente novamente.");
     }
   }
+  return {
+    field,
+    query,
+    selected,
+    suggestions,
+    notice,
+    options,
+    loading,
+    failed: matching.isError,
+    canCreate: Boolean(query.trim()) && !loading && !matching.isError,
+    select,
+    create,
+    changeQuery: (value) => {
+      setQuery(value.slice(0, MAX_EXPENSE_REASON_LENGTH));
+      setSuggestions([]);
+      setNotice("");
+    },
+    clear: () => {
+      setSelected(null);
+      setNotice("");
+      focusControl('[role="combobox"]');
+    },
+  };
+}
+
+export function ExpenseReasonField({
+  createReason,
+  pending,
+}: {
+  createReason: CreateReason;
+  pending: boolean;
+}): ReactElement {
+  const {
+    field,
+    query,
+    selected,
+    suggestions,
+    notice,
+    options,
+    loading,
+    failed,
+    canCreate,
+    select,
+    changeQuery,
+    clear,
+    create,
+  } = useExpenseReasonSearch(createReason);
   return (
     <div ref={field} className="grid min-w-0 gap-2">
       <Field name="reasonSearch">
@@ -78,22 +135,12 @@ export function ExpenseReasonField({
           query={query}
           options={loading ? [] : options}
           loading={loading}
-          failed={matching.isError}
+          failed={failed}
           disabled={pending}
-          onQueryChange={(value) => {
-            setQuery(value.slice(0, MAX_EXPENSE_REASON_LENGTH));
-            setSuggestions([]);
-            setNotice("");
-          }}
+          onQueryChange={changeQuery}
           onSelect={select}
-          onClear={() => {
-            setSelected(null);
-            setNotice("");
-            focusControl('[role="combobox"]');
-          }}
-          {...(query.trim() && !loading && !matching.isError
-            ? { onCreate: () => void create() }
-            : {})}
+          onClear={clear}
+          {...(canCreate ? { onCreate: () => void create() } : {})}
         />
       </Field>
       {notice && (
@@ -102,52 +149,69 @@ export function ExpenseReasonField({
         </p>
       )}
       {suggestions.length > 0 && (
-        <div className="grid min-w-0 gap-2 rounded-md border border-border p-3">
-          <p role="status" className="text-caption">
-            Já existe um motivo parecido com “{query.trim()}”.
-          </p>
-          <div className="flex flex-wrap gap-2">
-            {suggestions.map((reason) => (
-              <Button
-                key={reason.id}
-                className="max-w-full"
-                data-suggestion
-                type="button"
-                variant="secondary"
-                size="sm"
-                disabled={pending}
-                onClick={() => select(option(reason))}
-              >
-                <span className="truncate">Usar {reason.name}</span>
-              </Button>
-            ))}
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              disabled={pending}
-              onClick={() => void create(true)}
-            >
-              Confirmar novo motivo
-            </Button>
-          </div>
-        </div>
+        <ReasonSuggestions
+          query={query.trim()}
+          suggestions={suggestions}
+          pending={pending}
+          select={select}
+          confirm={() => void create(true)}
+        />
       )}
-      {selected &&
-        (selected.id === OTHER.id ? (
-          <Field>
-            <Label htmlFor="expense-reason">Descrição desta despesa</Label>
-            <Input
-              id="expense-reason"
-              name="reason"
-              autoComplete="off"
-              maxLength={MAX_EXPENSE_REASON_LENGTH}
-              placeholder="Descreva o motivo"
-            />
-          </Field>
-        ) : (
-          <input type="hidden" name="reasonId" value={selected.id} />
-        ))}
+      {selected && <SelectedReason selected={selected} />}
     </div>
+  );
+}
+
+function ReasonSuggestions({
+  query,
+  suggestions,
+  pending,
+  select,
+  confirm,
+}: Pick<ReasonSearch, "query" | "suggestions" | "select"> & {
+  pending: boolean;
+  confirm: () => void;
+}): ReactElement {
+  return (
+    <div className="grid min-w-0 gap-2 rounded-md border border-border p-3">
+      <p role="status" className="text-caption">
+        Já existe um motivo parecido com “{query}”.
+      </p>
+      <div className="flex flex-wrap gap-2">
+        {suggestions.map((reason) => (
+          <Button
+            key={reason.id}
+            className="max-w-full"
+            data-suggestion
+            type="button"
+            variant="secondary"
+            size="sm"
+            disabled={pending}
+            onClick={() => select(option(reason))}
+          >
+            <span className="truncate">Usar {reason.name}</span>
+          </Button>
+        ))}
+        <Button type="button" variant="ghost" size="sm" disabled={pending} onClick={confirm}>
+          Confirmar novo motivo
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function SelectedReason({ selected }: { selected: SearchSelectOption }): ReactElement {
+  if (selected.id !== OTHER.id) return <input type="hidden" name="reasonId" value={selected.id} />;
+  return (
+    <Field>
+      <Label htmlFor="expense-reason">Descrição desta despesa</Label>
+      <Input
+        id="expense-reason"
+        name="reason"
+        autoComplete="off"
+        maxLength={MAX_EXPENSE_REASON_LENGTH}
+        placeholder="Descreva o motivo"
+      />
+    </Field>
   );
 }

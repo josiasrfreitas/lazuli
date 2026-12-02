@@ -1,5 +1,5 @@
 "use client";
-import { useState, useRef, useSyncExternalStore, type ReactElement } from "react";
+import { useState, useRef, useSyncExternalStore, type ReactElement, type RefObject } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import type { RouterOutputs } from "@lazuli/api";
@@ -137,14 +137,14 @@ const purchaseColumns: DataTableColumn<Payable>[] = [
 
 const compactQuery = "(max-width: 639px)";
 function subscribeCompact(update: () => void): () => void {
-  const media = window.matchMedia(compactQuery);
+  const media = globalThis.matchMedia(compactQuery);
   media.addEventListener("change", update);
   return () => media.removeEventListener("change", update);
 }
 function useCompactColumns(): boolean {
   return useSyncExternalStore(
     subscribeCompact,
-    () => window.matchMedia(compactQuery).matches,
+    () => globalThis.matchMedia(compactQuery).matches,
     () => false,
   );
 }
@@ -212,12 +212,11 @@ function compactExpenses(action: DataTableColumn<Expense>): DataTableColumn<Expe
 
 function tableState<Row>(
   rows: Row[] | undefined,
-  failed: boolean,
-  filtered: boolean,
+  { failed, filtered }: { failed: boolean; filtered: boolean },
 ): DataTableState<Row> {
   if (failed) return { kind: "error" };
   if (!rows) return { kind: "loading" };
-  if (rows.length) return { kind: "data", rows };
+  if (rows.length > 0) return { kind: "data", rows };
   return { kind: filtered ? "noResults" : "empty" };
 }
 
@@ -266,11 +265,10 @@ export function ExpensesPage(): ReactElement {
         columns={compact ? compactExpenses(actions) : [...expenseColumns, actions]}
         label="Despesas"
         {...(!list.isError && { pagination: tablePagination(filters, list.data) })}
-        state={tableState(
-          list.data?.rows,
-          list.isError,
-          Boolean(filters.common.supplier || filters.common.reason),
-        )}
+        state={tableState(list.data?.rows, {
+          failed: list.isError,
+          filtered: Boolean(filters.common.supplier || filters.common.reason),
+        })}
         updating={list.isFetching}
         errorTitle="Falha ao carregar despesas"
         empty={{
@@ -282,6 +280,108 @@ export function ExpensesPage(): ReactElement {
     </DataTablePage>
   );
 }
+function selectablePayableColumns(
+  baseColumns: DataTableColumn<Payable>[],
+  {
+    selected,
+    onSelect,
+  }: { selected: Payable[]; onSelect: (row: Payable, checked: boolean) => void },
+): DataTableColumn<Payable>[] {
+  const [first, ...rest] = baseColumns;
+  return first
+    ? [
+        {
+          ...first,
+          cell: (row: Payable) => (
+            <div className="flex items-center gap-2">
+              {row.openCents > 0 && (
+                <Checkbox
+                  aria-label={`Selecionar ${row.supplier}, ${row.reason}, vencimento ${formatDateOnlyBR(row.dueDate)}`}
+                  checked={selected.some((item) => item.id === row.id)}
+                  disabled={selected.length > 0 && selected[0]?.supplierId !== row.supplierId}
+                  onCheckedChange={(checked) => onSelect(row, checked === true)}
+                />
+              )}
+              <div className="min-w-0">{first.cell(row)}</div>
+            </div>
+          ),
+        },
+        ...rest,
+      ]
+    : rest;
+}
+
+type PayablesView = {
+  detail: boolean;
+  origin: string | null;
+  compact: boolean;
+  filters: ExpenseFilters;
+  purchase: Payable | undefined;
+  selected: Payable[];
+  successFocus: RefObject<HTMLSpanElement | null>;
+};
+
+function PayablesControls({
+  detail,
+  origin,
+  compact,
+  filters,
+  purchase,
+  selected,
+  successFocus,
+  clear,
+  onSaved,
+}: PayablesView & { clear: () => void; onSaved: (message: string) => void }): ReactElement {
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      {detail ? (
+        <ExpenseDetailControls origin={origin} purchase={purchase} onSaved={onSaved} />
+      ) : (
+        <ExpenseListControls filters={filters} compact={compact} payables />
+      )}
+      {selected.length > 0 && (
+        <Button type="button" size="sm" variant="ghost" onClick={clear}>
+          Limpar seleção
+        </Button>
+      )}
+      <SupplierPaymentDialog
+        rows={selected}
+        successFocus={successFocus}
+        onPaid={(total) => onSaved(`Pagamento de ${formatBRLFromCents(total)} registrado.`)}
+      />
+    </div>
+  );
+}
+
+function PayablesSummary({
+  selected,
+  purchase,
+  successFocus,
+  notice,
+}: Pick<PayablesView, "selected" | "purchase" | "successFocus"> & {
+  notice: string;
+}): ReactElement {
+  return (
+    <>
+      <span role="status" tabIndex={-1} ref={successFocus}>
+        {selected.length > 0
+          ? `${selected[0]?.supplier} · ${selected.length} ${selected.length === 1 ? "parcela" : "parcelas"} · ${formatBRLFromCents(selected.reduce((sum, row) => sum + row.openCents, 0))}`
+          : notice}
+      </span>
+      {purchase && selected.length === 0 && <ExpenseSummary purchase={purchase} />}
+    </>
+  );
+}
+
+function hasPayableFilters({ common, dueFrom, dueTo, status }: ExpenseFilters): boolean {
+  return Boolean(common.supplier || common.reason || dueFrom || dueTo || status === "quitadas");
+}
+
+function payableColumnsFor(detail: boolean, compact: boolean): DataTableColumn<Payable>[] {
+  if (detail) return purchaseColumns;
+  return compact ? compactPayables : payableColumns;
+}
+
 export function PayablesPage(): ReactElement {
   const params = useSearchParams();
   const expenseId = params.get("despesa");
@@ -298,85 +398,47 @@ export function PayablesPage(): ReactElement {
   const [selected, setSelected] = useState<Payable[]>([]);
   const [notice, setNotice] = useState("");
   const successFocus = useRef<HTMLSpanElement>(null);
-  const baseColumns = detail ? purchaseColumns : compact ? compactPayables : payableColumns;
-  const [first, ...rest] = baseColumns;
-  const columns = first
-    ? [
-        {
-          ...first,
-          cell: (row: Payable) => (
-            <div className="flex items-center gap-2">
-              {row.openCents > 0 && (
-                <Checkbox
-                  aria-label={`Selecionar ${row.supplier}, ${row.reason}, vencimento ${formatDateOnlyBR(row.dueDate)}`}
-                  checked={selected.some((r) => r.id === row.id)}
-                  disabled={selected.length > 0 && selected[0]?.supplierId !== row.supplierId}
-                  onCheckedChange={(checked) => {
-                    setNotice("");
-                    setSelected((prev) =>
-                      checked ? [...prev, row] : prev.filter((r) => r.id !== row.id),
-                    );
-                  }}
-                />
-              )}
-              <div className="min-w-0">{first.cell(row)}</div>
-            </div>
-          ),
-        },
-        ...rest,
-      ]
-    : rest;
+  const columns = selectablePayableColumns(payableColumnsFor(detail, compact), {
+    selected,
+    onSelect: (row, checked) => {
+      setNotice("");
+      setSelected((prev) => (checked ? [...prev, row] : prev.filter((item) => item.id !== row.id)));
+    },
+  });
   const purchase = detail ? list.data?.rows[0] : undefined;
-  const filtered =
-    !detail &&
-    Boolean(common.supplier || common.reason || dueFrom || dueTo || status === "quitadas");
+  const filtered = !detail && hasPayableFilters(filters);
   return (
     <DataTablePage
       title="Parcelas a pagar"
       controls={
-        <div className="flex flex-wrap items-center gap-2">
-          {detail ? (
-            <ExpenseDetailControls
-              origin={origin}
-              purchase={purchase}
-              onSaved={(message) => {
-                setSelected([]);
-                setNotice(message);
-              }}
-            />
-          ) : (
-            <ExpenseListControls filters={filters} compact={compact} payables />
-          )}
-          {selected.length > 0 && (
-            <Button type="button" size="sm" variant="ghost" onClick={() => setSelected([])}>
-              Limpar seleção
-            </Button>
-          )}
-          <SupplierPaymentDialog
-            rows={selected}
-            successFocus={successFocus}
-            onPaid={(total) => {
-              setNotice(`Pagamento de ${formatBRLFromCents(total)} registrado.`);
-              setSelected([]);
-            }}
-          />
-        </div>
+        <PayablesControls
+          detail={detail}
+          origin={origin}
+          compact={compact}
+          filters={filters}
+          purchase={purchase}
+          selected={selected}
+          successFocus={successFocus}
+          clear={() => setSelected([])}
+          onSaved={(message) => {
+            setSelected([]);
+            setNotice(message);
+          }}
+        />
       }
       summary={
-        <>
-          <span role="status" tabIndex={-1} ref={successFocus}>
-            {selected.length
-              ? `${selected[0]?.supplier} · ${selected.length} ${selected.length === 1 ? "parcela" : "parcelas"} · ${formatBRLFromCents(selected.reduce((sum, row) => sum + row.openCents, 0))}`
-              : notice}
-          </span>
-          {purchase && !selected.length && <ExpenseSummary purchase={purchase} />}
-        </>
+        <PayablesSummary
+          selected={selected}
+          purchase={purchase}
+          successFocus={successFocus}
+          notice={notice}
+        />
       }
     >
       <DataTable
         columns={columns}
         label="Parcelas a pagar"
-        state={tableState(list.data?.rows, list.isError, filtered)}
+        state={tableState(list.data?.rows, { failed: list.isError, filtered })}
         {...(!list.isError && { pagination: tablePagination(filters, list.data) })}
         updating={list.isFetching}
         errorTitle="Falha ao carregar parcelas"

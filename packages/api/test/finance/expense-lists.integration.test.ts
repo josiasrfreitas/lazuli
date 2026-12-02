@@ -44,36 +44,29 @@ void it("filters before counting, ordering and paging purchases and due dates", 
       recent.rows.map((row) => row.id),
       purchases
         .slice(1, 11)
-        .reverse()
+        .toReversed()
         .map((row) => row.id),
     );
+    const secondPage = await finance.expenses({ ...filters, page: 2 });
     assert.deepEqual(
-      (await finance.expenses({ ...filters, page: 2 })).rows.map((row) => row.id),
+      secondPage.rows.map((row) => row.id),
       [purchases[0]!.id],
     );
+    const oldestLastPage = await finance.expenses({ ...filters, sort: "antigas", page: 99 });
     assert.deepEqual(
-      (await finance.expenses({ ...filters, sort: "antigas", page: 99 })).rows.map((row) => row.id),
+      oldestLastPage.rows.map((row) => row.id),
       [purchases[10]!.id],
     );
-    assert.equal(
-      (await finance.expenses({ reason, sort: "fornecedor" })).rows[0]?.supplier,
-      secondSupplier,
-    );
-    assert.equal(
-      (await finance.expenses({ reason, sort: "competencia" })).rows[0]?.id,
-      purchases[11]!.id,
-    );
-    assert.equal(
-      (await finance.expenses({ supplier: secondSupplier, reason: "Outro motivo" })).total,
-      0,
-    );
-    assert.deepEqual((await finance.expenseFilterOptions({ field: "reason", query: id })).names, [
-      reason,
-    ]);
-    assert.deepEqual((await finance.expenseFilterOptions({ field: "supplier", query: id })).names, [
-      secondSupplier,
-      supplier,
-    ]);
+    const bySupplier = await finance.expenses({ reason, sort: "fornecedor" });
+    assert.equal(bySupplier.rows[0]?.supplier, secondSupplier);
+    const byCompetence = await finance.expenses({ reason, sort: "competencia" });
+    assert.equal(byCompetence.rows[0]?.id, purchases[11]!.id);
+    const noMatch = await finance.expenses({ supplier: secondSupplier, reason: "Outro motivo" });
+    assert.equal(noMatch.total, 0);
+    const reasonOptions = await finance.expenseFilterOptions({ field: "reason", query: id });
+    assert.deepEqual(reasonOptions.names, [reason]);
+    const supplierOptions = await finance.expenseFilterOptions({ field: "supplier", query: id });
+    assert.deepEqual(supplierOptions.names, [secondSupplier, supplier]);
     const payables = await finance.payables({ ...filters, page: 2 });
     assert.equal(payables.total, 11);
     assert.deepEqual(
@@ -81,15 +74,15 @@ void it("filters before counting, ordering and paging purchases and due dates", 
       ["2026-10-11"],
     );
     const period = { ...filters, dueFrom: "2026-10-09", dueTo: "2026-10-10" };
+    const descending = await finance.payables({ ...period, sort: "vencimento-desc" });
     assert.deepEqual(
-      (await finance.payables({ ...period, sort: "vencimento-desc" })).rows.map(
-        (row) => row.dueDate,
-      ),
+      descending.rows.map((row) => row.dueDate),
       ["2026-10-10", "2026-10-09"],
     );
 
     const expenseId = purchases[8]!.id;
-    const [installment] = (await finance.payables({ expenseId })).rows;
+    const purchasePayables = await finance.payables({ expenseId });
+    const [installment] = purchasePayables.rows;
     await finance.recordSupplierPayment({
       paymentId: randomUUID(),
       method: "PIX",
@@ -98,14 +91,18 @@ void it("filters before counting, ordering and paging purchases and due dates", 
     });
     const openPage = await finance.payables({ ...filters, page: 2 });
     assert.deepEqual([openPage.total, openPage.pageCount, openPage.page], [10, 1, 1]);
-    assert.equal((await finance.payables(period)).total, 1);
-    assert.equal((await finance.payables({ ...period, status: "todas" })).total, 2);
+    const openPeriod = await finance.payables(period);
+    assert.equal(openPeriod.total, 1);
+    const wholePeriod = await finance.payables({ ...period, status: "todas" });
+    assert.equal(wholePeriod.total, 2);
+    const paidPeriod = await finance.payables({ ...period, status: "quitadas" });
     assert.deepEqual(
-      (await finance.payables({ ...period, status: "quitadas" })).rows.map((row) => row.dueDate),
+      paidPeriod.rows.map((row) => row.dueDate),
       ["2026-10-09"],
     );
+    const settledPurchase = await finance.payables({ expenseId });
     assert.deepEqual(
-      (await finance.payables({ expenseId })).rows.map((row) => row.openCents),
+      settledPurchase.rows.map((row) => row.openCents),
       [0],
     );
   } finally {

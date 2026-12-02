@@ -108,3 +108,61 @@ void it("persists one monthly rule per confirmation and one payable per competen
     await db.user.delete({ where: { id } });
   }
 });
+
+void it("keeps the fixed monthly amount when every selected installment already has a payment", async () => {
+  const id = randomUUID();
+  const user = { ...ADMIN, id, email: `fixed-rent-${id}@example.test` };
+  const finance = createCaller(contextFor(user)).finance;
+  const supplierName = `Locadora ${id}`;
+  await db.user.create({ data: user });
+  try {
+    const { id: expenseId } = await finance.createExpense({
+      supplierName,
+      reasonText: "Aluguel",
+      amountCents: 10000,
+      competence: "2026-11",
+      dueDate: "2026-12-10",
+      recurrence: { startsOn: "2026-11-01", endsOn: "2026-11-30" },
+    });
+    const { rows: installments } = await finance.payables({ expenseId });
+    const installmentId = installments[0]!.id;
+    await finance.recordSupplierPayment({
+      paymentId: randomUUID(),
+      method: "PIX",
+      paidOn: "2026-12-02",
+      allocations: [{ installmentId, amountCents: 10000 }],
+    });
+
+    await assert.rejects(
+      finance.changeExpenseRecurrence({
+        expenseId,
+        action: "adjust",
+        scope: "following",
+        competence: "2026-11",
+        amountCents: 13500,
+      }),
+      /Nenhuma parcela sem histórico de pagamento/,
+    );
+    const list = await finance.expenses({ supplier: supplierName });
+    assert.deepEqual(
+      list.rows.map(({ amountCents }) => amountCents),
+      [10000],
+    );
+    const settled = await finance.payables({ expenseId, status: "quitadas" });
+    assert.deepEqual(
+      settled.rows.map(({ id: payableId, amountCents, openCents }) => [
+        payableId,
+        amountCents,
+        openCents,
+      ]),
+      [[installmentId, 10000, 0]],
+    );
+  } finally {
+    await db.supplierPaymentAllocation.deleteMany({ where: { payment: { createdById: id } } });
+    await db.supplierPayment.deleteMany({ where: { createdById: id } });
+    await db.payableInstallment.deleteMany({ where: { expense: { createdById: id } } });
+    await db.expense.deleteMany({ where: { createdById: id } });
+    await db.supplier.deleteMany({ where: { name: supplierName } });
+    await db.user.delete({ where: { id } });
+  }
+});

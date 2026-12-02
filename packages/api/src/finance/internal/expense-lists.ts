@@ -4,32 +4,35 @@ import type {
   ExpenseListInput,
   PayableListInput,
 } from "@lazuli/validators";
-import { payableBalances } from "./payable-balances.js";
+import { payableBalances, type PayableBalance } from "./payable-balances.js";
 import { toDateOnlyString, type FinanceDatabase } from "./shared.js";
 
 const OPTION_LIMIT = 20;
 
-export async function expenseFilterOptions(db: FinanceDatabase, input: ExpenseFilterOptionsInput) {
+export async function expenseFilterOptions(
+  db: FinanceDatabase,
+  input: ExpenseFilterOptionsInput,
+): Promise<{ names: string[]; hasMore: boolean }> {
   const match = { contains: input.query, mode: "insensitive" } as const;
   const take = OPTION_LIMIT + 1;
-  const names =
-    input.field === "supplier"
-      ? (
-          await db.supplier.findMany({
-            where: { name: match, expenses: { some: { deletedAt: null } } },
-            select: { name: true },
-            orderBy: { name: "asc" },
-            take,
-          })
-        ).map((row) => row.name)
-      : (
-          await db.expense.groupBy({
-            by: ["reasonText"],
-            where: { reasonText: match },
-            orderBy: { reasonText: "asc" },
-            take,
-          })
-        ).map((row) => row.reasonText);
+  let names: string[];
+  if (input.field === "supplier") {
+    const suppliers = await db.supplier.findMany({
+      where: { name: match, expenses: { some: { deletedAt: null } } },
+      select: { name: true },
+      orderBy: { name: "asc" },
+      take,
+    });
+    names = suppliers.map(({ name }) => name);
+  } else {
+    const reasons = await db.expense.groupBy({
+      by: ["reasonText"],
+      where: { reasonText: match },
+      orderBy: { reasonText: "asc" },
+      take,
+    });
+    names = reasons.map(({ reasonText }) => reasonText);
+  }
   return { names: names.slice(0, OPTION_LIMIT), hasMore: names.length > OPTION_LIMIT };
 }
 
@@ -44,10 +47,23 @@ function expenseWhere({
   };
 }
 
+type Pagination = { pageCount: number; pageSize: number; total: number; page: number };
+type Page<Row> = Pagination & { rows: Row[] };
+type ExpenseRow = {
+  id: string;
+  supplier: string;
+  recurrence: { startsOn: string; endsOn: string | null } | null;
+  reason: string;
+  amountCents: number;
+  competence: string;
+  createdAt: string;
+  author: string;
+};
+
 function pagination(
   total: number,
   { page, pageSize }: Pick<ExpenseListInput, "page" | "pageSize">,
-) {
+): Pagination {
   const pageCount = Math.max(1, Math.ceil(total / pageSize));
   return { pageCount, pageSize, total, page: Math.min(page, pageCount) };
 }
@@ -65,7 +81,10 @@ const purchaseFields = {
   competence: true,
 } as const;
 
-export async function listExpenses(db: FinanceDatabase, input: ExpenseListInput) {
+export async function listExpenses(
+  db: FinanceDatabase,
+  input: ExpenseListInput,
+): Promise<Page<ExpenseRow>> {
   const where = expenseWhere(input);
   const result = pagination(await db.expense.count({ where }), input);
   const rows = await db.expense.findMany({
@@ -103,14 +122,25 @@ export async function listExpenses(db: FinanceDatabase, input: ExpenseListInput)
   };
 }
 
-export async function listPayables(db: FinanceDatabase, input: PayableListInput) {
-  const status = input.status ?? (input.expenseId ? "todas" : "abertas");
+function filterPayables(
+  db: FinanceDatabase,
+  input: PayableListInput,
+): ReturnType<typeof payableBalances> {
   let query = payableBalances(db);
   if (input.expenseId) query = query.where("expenseId", "=", input.expenseId);
   if (input.supplier) query = query.where("supplier", "=", input.supplier);
   if (input.reason) query = query.where("reason", "=", input.reason);
   if (input.dueFrom) query = query.where("dueDate", ">=", input.dueFrom);
   if (input.dueTo) query = query.where("dueDate", "<=", input.dueTo);
+  return query;
+}
+
+export async function listPayables(
+  db: FinanceDatabase,
+  input: PayableListInput,
+): Promise<Page<PayableBalance>> {
+  const status = input.status ?? (input.expenseId ? "todas" : "abertas");
+  let query = filterPayables(db, input);
   if (status === "abertas") query = query.where("openCents", ">", 0);
   if (status === "quitadas") query = query.where("openCents", "=", 0);
   const { total } = await query

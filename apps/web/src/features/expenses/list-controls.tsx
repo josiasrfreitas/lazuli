@@ -22,7 +22,7 @@ function useNameField(field: "supplier" | "reason", filters: ExpenseFilters): Ta
   const query = search.trim();
   const lookup = trpc.finance.expenseFilterOptions.useQuery({ field, query });
   const selected = filters.common[field];
-  const setName = (name: string | null) =>
+  const setName = (name: string | null): void =>
     filters.setFilters(field === "supplier" ? { fornecedor: name } : { motivo: name });
   let result: RemoteOptionsResult = { status: "loading", query };
   if (lookup.isError) result = { status: "error", query, onRetry: () => void lookup.refetch() };

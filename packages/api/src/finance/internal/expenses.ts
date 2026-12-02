@@ -48,7 +48,7 @@ export function expenseOperations(db: FinanceDatabase, staffUserId: string): Exp
       }),
     reverseSupplierPayment: (input, now) =>
       reverseSupplierPayment(db, { ...input, author: staffUserId, now }),
-    recordSupplierPayment: (input) => recordSupplierPayment(db, staffUserId, input),
+    recordSupplierPayment: (input) => recordSupplierPayment(db, { ...input, author: staffUserId }),
     supplierPaymentHistory: (id) => supplierPaymentHistory(db, id),
     suppliers: () => db.supplier.findMany({ select: { name: true }, orderBy: { name: "asc" } }),
     changeExpenseRecurrence: (input) => changeExpenseRecurrence(db, input),
@@ -102,7 +102,8 @@ async function createExpense(
   }
   const expense = await insertExpense(db, { staffUserId, input, commandFingerprint });
   if (input.cashPaidOn) {
-    await recordSupplierPayment(db, staffUserId, {
+    await recordSupplierPayment(db, {
+      author: staffUserId,
       paymentId: randomUUID(),
       paidOn: input.cashPaidOn,
       method: "CASH",

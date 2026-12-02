@@ -74,30 +74,40 @@ export function ExpenseTerms({
         </Field>
       </div>
       {installmentCount > 1 && schedule.success && (
-        <Table aria-label="Prévia das parcelas" density="compact" className="min-w-0">
-          <TableHeader>
-            <TableRow interactive={false}>
-              <TableHead>Parcela</TableHead>
-              <TableHead>Vencimento</TableHead>
-              <TableHead numeric>Valor</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {expenseInstallments(schedule.data).map((row, index) => (
-              <TableRow key={row.dueDate} interactive={false}>
-                <TableCell>{index + 1}</TableCell>
-                <TableCell className="font-numeric tabular-nums">
-                  {formatDateOnlyBR(row.dueDate)}
-                </TableCell>
-                <TableCell numeric className="font-numeric">
-                  {formatBRLFromCents(row.amountCents)}
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+        <ExpenseSchedulePreview rows={expenseInstallments(schedule.data)} />
       )}
     </>
+  );
+}
+
+function ExpenseSchedulePreview({
+  rows,
+}: {
+  rows: ReturnType<typeof expenseInstallments>;
+}): ReactElement {
+  return (
+    <Table aria-label="Prévia das parcelas" density="compact" className="min-w-0">
+      <TableHeader>
+        <TableRow interactive={false}>
+          <TableHead>Parcela</TableHead>
+          <TableHead>Vencimento</TableHead>
+          <TableHead numeric>Valor</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {rows.map((row, index) => (
+          <TableRow key={row.dueDate} interactive={false}>
+            <TableCell>{index + 1}</TableCell>
+            <TableCell className="font-numeric tabular-nums">
+              {formatDateOnlyBR(row.dueDate)}
+            </TableCell>
+            <TableCell numeric className="font-numeric">
+              {formatBRLFromCents(row.amountCents)}
+            </TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
   );
 }
 

@@ -5,33 +5,38 @@ import { badRequest, notFound } from "../../trpc/errors.js";
 import { payableBalances } from "./payable-balances.js";
 import { toDateOnly, toDateOnlyString, type FinanceDatabase } from "./shared.js";
 
-export async function recordSupplierPayment(
-  db: FinanceDatabase,
-  author: string,
-  input: SupplierPaymentInput,
-) {
-  const { paymentId, paidOn, method, allocations } = input;
-  // A retry must find its receipt even after its installments have been settled.
-  await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${paymentId}, 0))`;
-  const previous = await db.supplierPayment.findUnique({
-    where: { id: paymentId },
-    include: { allocations: true },
-  });
-  if (previous) {
-    const amounts = new Map(previous.allocations.map((a) => [a.installmentId, a.amountCents]));
-    if (
-      previous.createdById !== author ||
-      toDateOnlyString(previous.paidOn) !== paidOn ||
-      previous.method !== method ||
-      amounts.size !== allocations.length ||
-      allocations.some((a) => amounts.get(a.installmentId) !== a.amountCents)
-    ) {
-      throw badRequest("Esta confirmação já foi usada com outros dados.");
-    }
-    return { id: previous.id };
-  }
+type PaymentCommand = SupplierPaymentInput & { author: string };
+type PreviousPayment = {
+  id: string;
+  createdById: string;
+  paidOn: Date;
+  method: string;
+  allocations: SupplierPaymentInput["allocations"];
+};
 
-  const ids = allocations.map((a) => a.installmentId);
+function confirmPaymentRetry(previous: PreviousPayment, command: PaymentCommand): { id: string } {
+  const amounts = new Map(
+    previous.allocations.map(({ installmentId, amountCents }) => [installmentId, amountCents]),
+  );
+  if (
+    previous.createdById !== command.author ||
+    toDateOnlyString(previous.paidOn) !== command.paidOn ||
+    previous.method !== command.method ||
+    amounts.size !== command.allocations.length ||
+    command.allocations.some(
+      ({ installmentId, amountCents }) => amounts.get(installmentId) !== amountCents,
+    )
+  ) {
+    throw badRequest("Esta confirmação já foi usada com outros dados.");
+  }
+  return { id: previous.id };
+}
+
+async function supplierForPayment(
+  db: FinanceDatabase,
+  allocations: SupplierPaymentInput["allocations"],
+): Promise<string> {
+  const ids = allocations.map(({ installmentId }) => installmentId);
   // Stable lock order across overlapping payments. Read balances in the next statement
   // so READ COMMITTED includes allocations from any transaction we waited for.
   await db.$kysely
@@ -48,22 +53,41 @@ export async function recordSupplierPayment(
   const supplierId = rows[0]?.supplierId;
   if (!supplierId || rows.length !== ids.length)
     throw badRequest("Uma parcela selecionada está indisponível.");
-  if (rows.some((r) => r.supplierId !== supplierId))
+  if (rows.some((row) => row.supplierId !== supplierId))
     throw badRequest("Selecione parcelas do mesmo fornecedor.");
-  const balances = new Map(rows.map((r) => [r.id, r.openCents]));
-  if (allocations.some((a) => a.amountCents > (balances.get(a.installmentId) ?? 0))) {
+  const balances = new Map(rows.map(({ id, openCents }) => [id, openCents]));
+  if (
+    allocations.some(
+      ({ installmentId, amountCents }) => amountCents > (balances.get(installmentId) ?? 0),
+    )
+  ) {
     throw new TRPCError({
       code: "CONFLICT",
       message: "O valor excede o saldo atual. Confira as parcelas e selecione novamente.",
     });
   }
-  if (
-    !(await db.paymentMethod.findFirst({
-      where: { code: method, active: true },
-      select: { id: true },
-    }))
-  )
-    throw badRequest("Selecione uma forma de pagamento disponível.");
+  return supplierId;
+}
+
+export async function recordSupplierPayment(
+  db: FinanceDatabase,
+  command: PaymentCommand,
+): Promise<{ id: string }> {
+  const { paymentId, paidOn, method, allocations, author } = command;
+  // A retry must find its receipt even after its installments have been settled.
+  await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${paymentId}, 0))`;
+  const previous = await db.supplierPayment.findUnique({
+    where: { id: paymentId },
+    include: { allocations: true },
+  });
+  if (previous) return confirmPaymentRetry(previous, command);
+
+  const supplierId = await supplierForPayment(db, allocations);
+  const paymentMethod = await db.paymentMethod.findFirst({
+    where: { code: method, active: true },
+    select: { id: true },
+  });
+  if (!paymentMethod) throw badRequest("Selecione uma forma de pagamento disponível.");
   return db.supplierPayment.create({
     data: {
       id: paymentId,
@@ -104,7 +128,21 @@ export async function reverseSupplierPayment(
   });
 }
 
-export async function supplierPaymentHistory(db: FinanceDatabase, installmentId: string) {
+type SupplierPaymentHistoryEntry = {
+  id: string;
+  paidOn: string;
+  method: string;
+  proof: { fileName: string } | null;
+  author: string;
+  reversal: { occurredOn: string; reason: string; author: string } | null;
+  totalCents: number;
+  allocations: { installmentId: string; amountCents: number; dueDate: string; reason: string }[];
+};
+
+export async function supplierPaymentHistory(
+  db: FinanceDatabase,
+  installmentId: string,
+): Promise<SupplierPaymentHistoryEntry[]> {
   const records = await db.supplierPayment.findMany({
     where: { allocations: { some: { installmentId, deletedAt: null } } },
     orderBy: [{ paidOn: "desc" }, { createdAt: "desc" }, { id: "desc" }],
@@ -133,26 +171,26 @@ export async function supplierPaymentHistory(db: FinanceDatabase, installmentId:
       },
     },
   });
-  return records.map((p) => ({
-    id: p.id,
-    paidOn: toDateOnlyString(p.paidOn),
-    method: p.paymentMethod.name,
-    proof: p.proof && !p.proof.deletedAt ? { fileName: p.proof.fileName } : null,
-    author: p.createdBy.name,
+  return records.map((record) => ({
+    id: record.id,
+    paidOn: toDateOnlyString(record.paidOn),
+    method: record.paymentMethod.name,
+    proof: record.proof && !record.proof.deletedAt ? { fileName: record.proof.fileName } : null,
+    author: record.createdBy.name,
     reversal:
-      p.reversal && !p.reversal.deletedAt
+      record.reversal && !record.reversal.deletedAt
         ? {
-            occurredOn: toDateOnlyString(p.reversal.occurredOn),
-            reason: p.reversal.reason,
-            author: p.reversal.createdBy.name,
+            occurredOn: toDateOnlyString(record.reversal.occurredOn),
+            reason: record.reversal.reason,
+            author: record.reversal.createdBy.name,
           }
         : null,
-    totalCents: p.allocations.reduce((sum, a) => sum + a.amountCents, 0),
-    allocations: p.allocations.map((a) => ({
-      installmentId: a.installmentId,
-      amountCents: a.amountCents,
-      dueDate: toDateOnlyString(a.installment.dueDate),
-      reason: a.installment.expense.reasonText,
+    totalCents: record.allocations.reduce((sum, allocation) => sum + allocation.amountCents, 0),
+    allocations: record.allocations.map((allocation) => ({
+      installmentId: allocation.installmentId,
+      amountCents: allocation.amountCents,
+      dueDate: toDateOnlyString(allocation.installment.dueDate),
+      reason: allocation.installment.expense.reasonText,
     })),
   }));
 }

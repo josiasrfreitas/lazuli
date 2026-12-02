@@ -102,14 +102,18 @@ function finishLoginSubmit(
   context: LoginSubmitContext,
   failure: Awaited<ReturnType<typeof submitLogin>>,
 ): void {
-  if (failure?.invalidCredentials) toastManager.add({ title: failure.message, type: "error" });
-  else context.setError(failure?.expired ? null : (failure?.message ?? null));
-  context.setExpired(Boolean(failure?.expired));
-  if (failure === null && context.mode !== "password") context.setComplete(true);
-  if (failure !== null || context.mode !== "password") {
-    context.setPending(false);
-    context.submitting.current = false;
+  if (failure) {
+    if (failure.invalidCredentials) toastManager.add({ title: failure.message, type: "error" });
+    else context.setError(failure.expired ? null : failure.message);
+    context.setExpired(Boolean(failure.expired));
+  } else {
+    context.setError(null);
+    context.setExpired(false);
+    if (context.mode === "password") return;
+    context.setComplete(true);
   }
+  context.setPending(false);
+  context.submitting.current = false;
 }
 
 function createLoginSubmit(
