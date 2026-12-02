@@ -69,13 +69,15 @@ function trendLabel(diff: number, inRange: boolean): string {
   if (inRange) return "Dentro da faixa observada";
   return diff > 0 ? "Taxa em alta" : "Taxa em queda";
 }
-function notableRise(
-  { current, last }: { current: Retention; last: Retention },
-  diff: number,
-): boolean {
+function notableRise({ current, last }: { current: Retention; last: Retention }): boolean {
   const smallerBase = Math.min(current.base, last.base);
+  // With a common denominator, one pupil in the smaller cohort is the larger base.
+  const difference = current.exited * last.base - last.exited * current.base;
   return (
-    smallerBase >= SMALL_BASE && !current.pending && !last.pending && diff > rate(1, smallerBase)!
+    smallerBase >= SMALL_BASE &&
+    !current.pending &&
+    !last.pending &&
+    difference > Math.max(current.base, last.base)
   );
 }
 function Comparison({ current, history }: Pick<Series, "current" | "history">): ReactElement {
@@ -103,7 +105,7 @@ function ObservedComparison({
   const rates = valid.map((row) => rate(row.exited, row.base)!);
   const min = Math.min(...rates),
     max = Math.max(...rates);
-  const high = observed > max && notableRise({ current, last }, diff);
+  const high = observed > max && notableRise({ current, last });
   const inRange = observed >= min && observed <= max;
   return (
     <div className={styles.comparison} data-high={high}>

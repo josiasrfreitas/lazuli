@@ -135,7 +135,10 @@ function StudentPlanningPanels({
 
 function TeacherStudentGrades({ studentId }: { studentId: string }): ReactJSX.Element {
   const [selected, setSelected] = useQueryState("progresso", parseAsString);
-  const query = trpc.assessments.student.useQuery({ studentId });
+  const query = trpc.assessments.student.useQuery({
+    studentId,
+    ...(selected && { progressId: selected }),
+  });
   return (
     <div className="grid min-w-0 gap-6 pt-4">
       <TeacherQueryState
@@ -154,11 +157,9 @@ function TeacherStudentGrades({ studentId }: { studentId: string }): ReactJSX.El
           Ver todas as avaliações
         </button>
       )}
-      {query.data
-        ?.filter((row) => !selected || row.progressId === selected)
-        .map((row) => (
-          <AssessmentSummary key={row.progressId} data={row} />
-        ))}
+      {query.data?.map((row) => (
+        <AssessmentSummary key={row.progressId} data={row} />
+      ))}
       {query.data?.length === 0 && (
         <p className="text-sm text-muted-foreground">Nenhuma avaliação sob sua responsabilidade.</p>
       )}

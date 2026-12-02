@@ -38,32 +38,42 @@ import { SupplierPaymentSummary } from "./supplier-payment-summary";
 
 export type Payable = RouterOutputs["finance"]["payables"]["rows"][number];
 
+type PaymentDialogProps = {
+  rows: Payable[];
+  onPaid: (amount: number) => void;
+  onConflict: (message: string) => void;
+  successFocus: RefObject<HTMLSpanElement | null>;
+};
+
 export function SupplierPaymentDialog({
   rows,
   onPaid,
+  onConflict,
   successFocus,
-}: {
-  rows: Payable[];
-  onPaid: (amount: number) => void;
-  successFocus: RefObject<HTMLSpanElement | null>;
-}): ReactElement {
+}: PaymentDialogProps): ReactElement {
   const [open, setOpen] = useState(false);
   const first = useRef<HTMLInputElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const returnFocus = useRef<HTMLElement | false | null>(null);
-  const methods = trpc.finance.paymentMethods.useQuery(undefined, { enabled: open });
   const [proofTarget, setProofTarget] = useState<SupplierProofTarget | null>(null);
-  const registration = useSupplierPaymentRegistration(({ id, input, attach }) => {
-    const total = input.allocations.reduce((sum, allocation) => sum + allocation.amountCents, 0);
-    if (attach)
-      setProofTarget({
-        id,
-        supplier: rows[0]?.supplier ?? "Fornecedor",
-        description: `${formatDateOnlyBR(input.paidOn)} · ${money(total)}`,
-      });
-    returnFocus.current = attach ? false : successFocus.current;
-    setOpen(false);
-    onPaid(total);
+  const registration = useSupplierPaymentRegistration({
+    onSaved: ({ id, input, attach }) => {
+      const total = input.allocations.reduce((sum, allocation) => sum + allocation.amountCents, 0);
+      if (attach)
+        setProofTarget({
+          id,
+          supplier: rows[0]?.supplier ?? "Fornecedor",
+          description: `${formatDateOnlyBR(input.paidOn)} · ${money(total)}`,
+        });
+      returnFocus.current = attach ? false : successFocus.current;
+      setOpen(false);
+      onPaid(total);
+    },
+    onConflict: (message) => {
+      returnFocus.current = successFocus.current;
+      setOpen(false);
+      onConflict(message);
+    },
   });
   return (
     <>
@@ -86,12 +96,9 @@ export function SupplierPaymentDialog({
               <DialogTitle>Registrar pagamento</DialogTitle>
             </DialogHeader>
             {open && (
-              <SupplierPaymentForm
+              <PaymentDialogForm
                 rows={rows}
                 first={first}
-                methods={methods.data ?? []}
-                methodsFailed={methods.isError}
-                retryMethods={() => void methods.refetch()}
                 pending={registration.pending}
                 failure={registration.failure}
                 submit={registration.submit}
@@ -114,9 +121,27 @@ export function SupplierPaymentDialog({
   );
 }
 
-function useSupplierPaymentRegistration(
-  onSaved: (payment: { id: string; input: SupplierPaymentInput; attach: boolean }) => void,
-): Pick<FormProps, "pending" | "failure" | "submit"> & { reset: () => void } {
+function PaymentDialogForm(
+  props: Omit<FormProps, "methods" | "methodsFailed" | "retryMethods">,
+): ReactElement {
+  const methods = trpc.finance.paymentMethods.useQuery();
+  return (
+    <SupplierPaymentForm
+      {...props}
+      methods={methods.data ?? []}
+      methodsFailed={methods.isError}
+      retryMethods={() => void methods.refetch()}
+    />
+  );
+}
+
+function useSupplierPaymentRegistration({
+  onSaved,
+  onConflict,
+}: {
+  onSaved: (payment: { id: string; input: SupplierPaymentInput; attach: boolean }) => void;
+  onConflict: (message: string) => void;
+}): Pick<FormProps, "pending" | "failure" | "submit"> & { reset: () => void } {
   const utils = trpc.useUtils();
   const save = trpc.finance.recordSupplierPayment.useMutation({
     onSettled: () => {
@@ -124,6 +149,9 @@ function useSupplierPaymentRegistration(
     },
     onSuccess: () => {
       void utils.finance.supplierPaymentHistory.invalidate();
+    },
+    onError: (error) => {
+      if (error.data?.code === "CONFLICT") onConflict(error.message);
     },
   });
   const code = save.error?.data?.code;

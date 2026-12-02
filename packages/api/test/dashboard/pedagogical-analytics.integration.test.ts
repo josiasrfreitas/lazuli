@@ -21,6 +21,7 @@ const added = {
   stage: "",
   first: "",
   second: "",
+  priorClass: "",
   classA: "",
   classB: "",
   transferred: "",
@@ -102,6 +103,7 @@ before(async () => {
     semesterId: prior.id,
     stageId: added.stage,
   });
+  added.priorClass = priorClass;
   const early = await student("Early withdrawal");
   await enroll(early, {
     classId: priorClass,
@@ -484,3 +486,45 @@ async function comparisonClasses(): Promise<{
   });
   return { to, source, classA, classB, parallelStage };
 }
+
+void it("counts a withdrawal between semesters in the destination turn only", async () => {
+  const before = await dashboard.pedagogicalRetention({ group: "school" });
+  const betweenTerms = await student("Withdrawal between terms");
+  await enroll(betweenTerms, {
+    classId: added.priorClass,
+    start: "2083-09-01",
+    end: "2083-12-22",
+  });
+
+  const after = await dashboard.pedagogicalRetention({ group: "school" });
+  const original = before.rows.find(({ id }) => id === added.first)!;
+  const turn = after.rows.find(({ id }) => id === added.first)!;
+  assert.deepEqual(
+    [turn.base, turn.exited, turn.pending],
+    [original.base + 1, original.exited + 1, original.pending],
+  );
+  assert.deepEqual(
+    after.rows.filter(({ id }) => id !== added.first),
+    before.rows.filter(({ id }) => id !== added.first),
+  );
+});
+
+void it("uses distinct staff labels in the teacher options and unfiltered comparisons", async () => {
+  const options = await dashboard.pedagogicalRetentionTeachers();
+  const comparison = await dashboard.pedagogicalRetention({
+    periodId: added.second,
+    group: "teacher",
+  });
+  const expected = [
+    [TEACHER.id, `${TEST_PREFIX}TEACHER · ${TEACHER.email}`],
+    [OTHER_TEACHER.id, `${TEST_PREFIX}TEACHER · ${OTHER_TEACHER.email}`],
+  ];
+  assert.deepEqual(
+    expected.map(([id]) => [id, options.find((option) => option.id === id)?.label]),
+    expected,
+  );
+  assert.deepEqual(
+    expected.map(([id]) => [id, comparison.rows.find((row) => row.groupId === id)?.label]),
+    expected,
+  );
+});

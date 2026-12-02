@@ -82,7 +82,7 @@ function classCandidates(
 /** Reconciles projected meetings with materialized sessions by their stable slot/date identity. */
 export async function meetingsBetween(input: MeetingsBetweenInput): Promise<TeacherMeeting[]> {
   const range = { gte: utcDate(input.from), lte: utcDate(input.through) };
-  const data = await loadScheduleData(input.database, range);
+  const data = await loadScheduleData(input.database, { range, classIds: input.classIds });
   const now = input.now ?? new Date();
   const context = projectionContext(data, now);
   const result = new Map<string, TeacherMeeting>();
@@ -170,6 +170,7 @@ type MeetingsBetweenInput = {
   from: string;
   through: string;
   now?: Date;
+  classIds?: string[];
 };
 type TeacherWeekInput = {
   database: Prisma.TransactionClient;

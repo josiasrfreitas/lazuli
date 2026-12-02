@@ -1,10 +1,14 @@
-import { createHash, randomUUID } from "node:crypto";
+import { createHash } from "node:crypto";
 import { TRPCError } from "@trpc/server";
-import { getStorage } from "@lazuli/storage";
+import { getStorage, type StoredFileReference } from "@lazuli/storage";
 import type { proofFileSchema, z } from "@lazuli/validators";
 import type { FinanceDatabase } from "./shared.js";
 
 type Proof = { fileName: string; contentType: string; sha256: string };
+
+function sameReference(saved: StoredFileReference | null, uploaded: StoredFileReference): boolean {
+  return saved?.bucket === uploaded.bucket && saved.key === uploaded.key;
+}
 
 function confirmSameFile(existing: Proof, file: Proof): void {
   if (
@@ -36,11 +40,16 @@ export async function attachSupplierProof(
   if (existing) return confirmSameFile(existing, file);
 
   const storage = getStorage();
+  // Retrying the same upload after an interrupted response reuses its object.
+  const fingerprint = createHash("sha256")
+    .update(JSON.stringify([file.fileName, file.contentType, file.sha256]))
+    .digest("hex");
   const reference = await storage.put({
-    key: `supplier-payment-proofs/${randomUUID()}`,
+    key: `supplier-payment-proofs/${paymentId}/${fingerprint}`,
     bytes,
     contentType: file.contentType,
   });
+  let winner: Proof & StoredFileReference;
   try {
     const inserted = await db.supplierPaymentProof.createMany({
       data: { paymentId, uploadedById, ...file, ...reference },
@@ -48,12 +57,17 @@ export async function attachSupplierProof(
     });
     if (inserted.count) return;
     // A concurrent upload won the unique payment constraint.
-    confirmSameFile(await db.supplierPaymentProof.findUniqueOrThrow({ where }), file);
+    winner = await db.supplierPaymentProof.findUniqueOrThrow({ where });
   } catch (error) {
     // A lost database response can mean the insert actually committed.
-    const saved = await db.supplierPaymentProof.findUnique({ where, select: { key: true } });
-    if (saved?.key !== reference.key) await storage.remove(reference);
+    const saved = await db.supplierPaymentProof.findUnique({
+      where,
+      select: { bucket: true, key: true },
+    });
+    // Without a winner, another attempt may still be about to link this same object.
+    if (saved && !sameReference(saved, reference)) await storage.remove(reference);
     throw error;
   }
-  await storage.remove(reference);
+  if (!sameReference(winner, reference)) await storage.remove(reference);
+  confirmSameFile(winner, file);
 }

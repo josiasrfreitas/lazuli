@@ -348,6 +348,7 @@ function PayablesControls({
         rows={selected}
         successFocus={successFocus}
         onPaid={(total) => onSaved(`Pagamento de ${formatBRLFromCents(total)} registrado.`)}
+        onConflict={onSaved}
       />
     </div>
   );

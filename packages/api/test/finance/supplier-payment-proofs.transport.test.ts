@@ -48,10 +48,12 @@ void it("shares one authorized proof after failed and competing uploads to a set
   const supplierName = `Oficina ${id}`;
   const files = new Map<string, StoredFile>();
   let unavailable = true;
+  let interruptedAfterPut = false;
   const storage = getStorage();
   test.mock.method(storage, "put", (file: StoredFile & { key: string }) => {
     if (unavailable) throw new Error("Test storage unavailable");
     files.set(file.key, file);
+    if (interruptedAfterPut) throw new Error("Test response lost after object write");
     return Promise.resolve({ bucket: "test-proofs", key: file.key });
   });
   test.mock.method(storage, "read", ({ key }: StoredFileReference) =>
@@ -89,6 +91,11 @@ void it("shares one authorized proof after failed and competing uploads to a set
     assert.equal(await status(send(upload(), teacher)), 403);
     assert.equal(await status(send(upload(contents, "http://other.test"))), 403);
     assert.equal(await status(send(upload("invalid"))), 400);
+    interruptedAfterPut = true;
+    assert.equal(await status(send()), 500);
+    assert.equal(files.size, 1);
+    assert.equal(await db.supplierPaymentProof.count({ where: { paymentId } }), 0);
+    interruptedAfterPut = false;
     const results = await Promise.all([send(), send()]);
     assert.deepEqual(
       results.map((response) => response.status),

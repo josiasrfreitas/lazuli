@@ -1,5 +1,6 @@
 "use client";
 import { useState, useRef, type ReactElement, type RefObject } from "react";
+import type { RouterInputs } from "@lazuli/api";
 import {
   Button,
   Checkbox,
@@ -17,7 +18,7 @@ import {
   Input,
   Label,
 } from "@lazuli/ui";
-import { expenseInputSchema, type ExpenseInput } from "@lazuli/validators";
+import { expenseInputSchema } from "@lazuli/validators";
 import { trpc } from "~/lib/trpc";
 import { formatDateOnlyBR, toDateOnlySaoPaulo } from "~/lib/format";
 import { SupplierPaymentSummary } from "./supplier-payment-summary";
@@ -28,19 +29,32 @@ import { ExpenseKindField, RecurringExpenseTerms } from "./recurring-expense-ter
 import { ExpenseTerms } from "./expense-terms";
 
 const ISO_MONTH_LENGTH = "YYYY-MM".length;
+type ExpenseCommand = RouterInputs["finance"]["createExpense"];
 
 export function NewExpenseDialog(): ReactElement {
   const [open, setOpen] = useState(false);
+  const [unconfirmed, setUnconfirmed] = useState<ExpenseCommand | null>(null);
   const input = useRef<HTMLInputElement>(null);
+  const retry = useRef<HTMLButtonElement>(null);
   const utils = trpc.useUtils();
   const suppliers = trpc.finance.suppliers.useQuery(undefined, { enabled: open });
   const mutation = trpc.finance.createExpense.useMutation({
     onSuccess: () => {
+      setUnconfirmed(null);
       setOpen(false);
       void utils.finance.expenses.invalidate();
       void utils.finance.expenseFilterOptions.invalidate();
       void utils.finance.suppliers.invalidate();
       void utils.finance.payables.invalidate();
+    },
+    onError: (error, submitted) => {
+      const indeterminate = !error.data || error.data.code === "INTERNAL_SERVER_ERROR";
+      if (indeterminate && submitted.commandId) {
+        setUnconfirmed(submitted);
+        requestAnimationFrame(() => retry.current?.focus());
+      } else {
+        setUnconfirmed(null);
+      }
     },
   });
   const createReason = trpc.finance.createExpenseReason.useMutation({
@@ -58,26 +72,22 @@ export function NewExpenseDialog(): ReactElement {
       }}
     >
       <DialogTrigger render={<Button size="sm" />}>Nova despesa</DialogTrigger>
-      <DialogPortal>
+      <DialogPortal keepMounted={unconfirmed !== null}>
         <DialogBackdrop />
-        <DialogContent initialFocus={input}>
+        <DialogContent initialFocus={unconfirmed ? retry : input}>
           <DialogHeader>
             <DialogTitle>Nova despesa</DialogTitle>
           </DialogHeader>
-          {open && (
+          {(open || unconfirmed) && (
             <ExpenseForm
               firstField={input}
               suppliers={suppliers.data ?? []}
               onSave={mutation.mutate}
               createReason={createReason.mutateAsync}
               pending={pending}
-              failure={
-                mutation.error &&
-                (mutation.error.data?.code === "BAD_REQUEST" ||
-                mutation.error.data?.code === "CONFLICT"
-                  ? mutation.error.message
-                  : "Não foi possível salvar a despesa. Tente novamente.")
-              }
+              unconfirmed={unconfirmed}
+              retryFocus={retry}
+              failure={expenseFailure(mutation.error)}
               close={() => setOpen(false)}
             />
           )}
@@ -86,14 +96,26 @@ export function NewExpenseDialog(): ReactElement {
     </Dialog>
   );
 }
+
+function expenseFailure(
+  error: ReturnType<typeof trpc.finance.createExpense.useMutation>["error"],
+): string | null {
+  if (!error) return null;
+  return error.data?.code === "BAD_REQUEST" || error.data?.code === "CONFLICT"
+    ? error.message
+    : "Não foi possível salvar a despesa. Tente novamente.";
+}
+
 type FormProps = {
   firstField: RefObject<HTMLInputElement | null>;
   suppliers: { name: string }[];
-  onSave: (input: ExpenseInput) => void;
+  onSave: (input: ExpenseCommand) => void;
   createReason: CreateReason;
   pending: boolean;
   failure: string | null;
   close: () => void;
+  unconfirmed?: ExpenseCommand | null;
+  retryFocus?: RefObject<HTMLButtonElement | null>;
 };
 export function ExpenseForm({
   firstField,
@@ -103,6 +125,8 @@ export function ExpenseForm({
   pending,
   failure,
   close,
+  unconfirmed,
+  retryFocus,
 }: FormProps): ReactElement {
   const [commandId] = useState(() => crypto.randomUUID());
   const [recurring, setRecurring] = useState(false);
@@ -110,7 +134,6 @@ export function ExpenseForm({
   const [amount, setAmount] = useState<number | null>(null);
   const [error, setError] = useState<{ field: string; message: string } | null>(null);
   const { countError, dateError, formError } = expenseErrors(error, recurring);
-  const submitLabel = paid ? "Confirmar compra e pagamento" : "Salvar despesa";
   return (
     <form
       className="mt-4 flex min-h-0 flex-col"
@@ -119,6 +142,10 @@ export function ExpenseForm({
       onSubmit={(event) => {
         event.preventDefault();
         if (pending) return;
+        if (unconfirmed) {
+          onSave(unconfirmed);
+          return;
+        }
         const result = parseExpenseForm(event.currentTarget, { commandId, amount });
         if (!result.success) {
           setError(focusExpenseIssue(event.currentTarget, result.error.issues[0]));
@@ -129,7 +156,7 @@ export function ExpenseForm({
       }}
     >
       <DialogBody>
-        <fieldset className="grid min-w-0 gap-3" disabled={pending}>
+        <fieldset className="grid min-w-0 gap-3" disabled={pending || Boolean(unconfirmed)}>
           <SupplierField firstField={firstField} suppliers={suppliers} />
           <ExpenseReasonField createReason={createReason} pending={pending} />
           <ExpenseKindField
@@ -143,29 +170,80 @@ export function ExpenseForm({
           {recurring ? (
             <RecurringExpenseTerms amount={amount} setAmount={setAmount} error={error} />
           ) : (
-            <>
-              <ExpenseTerms amount={amount} setAmount={setAmount} countError={countError} />
-              <CashPaymentFields
-                amount={amount}
-                paid={paid}
-                onPaidChange={setPaid}
-                pending={pending}
-                error={dateError}
-              />
-            </>
+            <PurchaseTerms
+              amount={amount}
+              setAmount={setAmount}
+              countError={countError}
+              paid={paid}
+              onPaidChange={setPaid}
+              pending={pending}
+              error={dateError}
+            />
           )}
-          {(formError || failure) && <p role="alert">{formError || failure}</p>}
+          <ExpenseFeedback formError={formError} failure={failure} unconfirmed={unconfirmed} />
         </fieldset>
       </DialogBody>
-      <DialogFooter className="flex-row flex-wrap justify-end">
-        <Button type="button" variant="secondary" disabled={pending} onClick={close}>
-          Cancelar
-        </Button>
-        <Button type="submit" disabled={pending}>
-          {pending ? "Salvando…" : submitLabel}
-        </Button>
-      </DialogFooter>
+      <ExpenseConfirmation
+        pending={pending}
+        close={close}
+        label={expenseSubmitLabel({ paid, retrying: Boolean(unconfirmed) })}
+        retryFocus={retryFocus}
+      />
     </form>
+  );
+}
+
+function PurchaseTerms({
+  setAmount,
+  countError,
+  ...cash
+}: Parameters<typeof CashPaymentFields>[0] &
+  Pick<Parameters<typeof ExpenseTerms>[0], "setAmount" | "countError">): ReactElement {
+  return (
+    <>
+      <ExpenseTerms amount={cash.amount} setAmount={setAmount} countError={countError} />
+      <CashPaymentFields {...cash} />
+    </>
+  );
+}
+
+function ExpenseFeedback({
+  formError,
+  failure,
+  unconfirmed,
+}: Pick<FormProps, "failure"> & {
+  formError: string;
+  unconfirmed: FormProps["unconfirmed"];
+}): ReactElement | null {
+  const message = unconfirmed
+    ? "A confirmação ainda não chegou. Verifique este lançamento para concluir."
+    : formError || failure;
+  return message ? <p role="alert">{message}</p> : null;
+}
+
+function expenseSubmitLabel({ paid, retrying }: { paid: boolean; retrying: boolean }): string {
+  if (retrying) return "Verificar confirmação";
+  return paid ? "Confirmar compra e pagamento" : "Salvar despesa";
+}
+
+function ExpenseConfirmation({
+  pending,
+  close,
+  label,
+  retryFocus,
+}: Pick<FormProps, "pending" | "close"> & {
+  label: string;
+  retryFocus: FormProps["retryFocus"];
+}): ReactElement {
+  return (
+    <DialogFooter className="flex-row flex-wrap justify-end">
+      <Button type="button" variant="secondary" disabled={pending} onClick={close}>
+        Cancelar
+      </Button>
+      <Button type="submit" disabled={pending} ref={retryFocus}>
+        {pending ? "Salvando…" : label}
+      </Button>
+    </DialogFooter>
   );
 }
 function SupplierField({

@@ -36,6 +36,7 @@ export function PedagogicalAnalytics(): ReactElement {
     <div className={styles.page} data-layout={activeLayout}>
       <header className={styles.heading}>
         <h1>Analytics pedagógicos</h1>
+        {demo && <small className="text-muted-foreground">Dados de demonstração</small>}
         <Dropdown
           label="Assunto"
           options={sections}

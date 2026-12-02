@@ -57,3 +57,23 @@ installment. The added integration test checks the rejection and the amounts
 shown in both lists. The public health regression and the two files flagged
 by formatting were also corrected. The separate retention and teacher workspace
 threads remain under review.
+
+## Review follow-up
+
+- The destination term counts withdrawals recorded between terms for pupils in
+  the prior term's cohort. The comparison uses exact counts for the one-pupil
+  threshold. Demonstration data stays labeled beside the page heading.
+- Teacher retention options and comparison columns share one label source.
+  For identical display names, the administrative view includes the account
+  email so the coordinator can distinguish the teachers.
+- A grade deep link requests the matching progress record before deduplicating
+  shared assessments. The teacher visit list narrows the schedule projection to
+  candidate classes and still evaluates substitutions on the visit date.
+- A pending cash confirmation retains the submitted command after closing and
+  reopening the form. A balance conflict clears the stale payment selection.
+  Retrying the same proof upload reuses its private object.
+- All 15 typechecks and 25 focused tests passed in this follow-up. In Orca,
+  the demo label was visible at 1280 and 375 px. The interrupted cash
+  confirmation produced one charge and one payment of 7,390 cents. A
+  competing allocation caused the payment dialog to close and the current
+  balance to appear in the table.

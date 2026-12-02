@@ -26,6 +26,22 @@ type RetentionRow = {
   renewed: number;
 };
 
+const retentionTeacherLabels = Prisma.sql`
+  SELECT u.id,
+    CASE WHEN count(*) OVER (PARTITION BY u.name) > 1
+      THEN u.name || ' · ' || u.email ELSE u.name END AS label
+  FROM "User" u
+  WHERE u.id IN (
+    SELECT teacher_id FROM "Class" WHERE deleted_at IS NULL
+    UNION SELECT teacher_id FROM "ClassTeacherAssignment" WHERE deleted_at IS NULL AND superseded_at IS NULL
+  )`;
+
+function retentionGroupColumns(group: "teacher" | "school" | "age"): Prisma.Sql {
+  return group === "teacher"
+    ? Prisma.sql`coalesce(t.id::text,'unknown') AS grp,coalesce(labels.label,'Professor não informado') AS label`
+    : groupColumns(group);
+}
+
 function retentionPeriods(today: string, periodId?: string): Prisma.Sql {
   // Apply the selected turn after lag() so it retains its actual predecessor.
   return Prisma.sql`catalog AS (
@@ -69,7 +85,7 @@ export const pedagogicalRetention = adminProcedure
     const cutoff = input.through && input.through < today ? input.through : today;
     const teachers = teacherScope(input.group, input.teacherIds ?? []);
     const rows = await ctx.db.$queryRaw<RetentionRow[]>`
-  WITH ${retentionPeriods(today, input.periodId)}, members AS (
+  WITH ${retentionPeriods(today, input.periodId)}, teacher_labels AS (${retentionTeacherLabels}), members AS (
     SELECT p.id,e.student_id,bool_or(c.semester_id=p.previous_id) AS origin,bool_or(c.semester_id=p.id) AS destination
     FROM periods p JOIN "Class" c ON c.semester_id IN (p.id,p.previous_id) AND c.deleted_at IS NULL
     JOIN "Enrollment" e ON e.class_id=c.id AND e.deleted_at IS NULL
@@ -95,7 +111,7 @@ export const pedagogicalRetention = adminProcedure
           AND live.starts_on<=p.cut_day AND live.ends_on>=p.cut_day
           AND (live.terminated_at IS NULL OR (live.terminated_at AT TIME ZONE 'America/Sao_Paulo')::date>p.cut_day)
       ) END AS continuing_contract,
-      ${groupColumns(input.group)},
+      ${retentionGroupColumns(input.group)},
       k.renewed,events.transferred,events.dropped AND NOT EXISTS (
         SELECT FROM "Enrollment" active JOIN "Class" ac ON ac.id=active.class_id AND ac.deleted_at IS NULL
         JOIN "Semester" ap ON ap.id=ac.semester_id AND ap.deleted_at IS NULL
@@ -107,6 +123,7 @@ export const pedagogicalRetention = adminProcedure
     FROM population x JOIN periods p ON p.id=x.id JOIN "Student" st ON st.id=x.student_id
     LEFT JOIN members m ON m.id=x.id AND m.student_id=x.student_id
     ${teachers.join}
+    ${input.group === "teacher" ? Prisma.sql`LEFT JOIN teacher_labels labels ON labels.id=t.id` : Prisma.empty}
     LEFT JOIN expiries k ON k.id=x.id AND k.student_id=x.student_id
     LEFT JOIN LATERAL (
       SELECT bool_or(e.exit_reason='TRANSFERRED') AS transferred,bool_or(e.exit_reason='DROPPED') AS dropped,
@@ -115,7 +132,9 @@ export const pedagogicalRetention = adminProcedure
           AND tc.deleted_at IS NULL AND tc.termination_snapshot->'enrollmentIds' ? e.id::text)) AS terminated
       FROM "Enrollment" e JOIN "Class" ec ON ec.id=e.class_id AND ec.deleted_at IS NULL
       WHERE e.student_id=x.student_id AND e.deleted_at IS NULL
-        AND e.exit_date BETWEEN p.start_date AND p.cut_day
+        AND e.exit_date <= p.cut_day
+        AND (e.exit_date >= p.start_date
+          OR (m.origin AND ec.semester_id=p.previous_id AND e.exit_date>p.previous_end))
     ) events ON true
     WHERE true
       ${input.ageBand ? Prisma.sql`AND ${ageBand}=${input.ageBand}` : Prisma.empty}
@@ -152,9 +171,5 @@ export const pedagogicalPeriods = adminProcedure.query(async ({ ctx }) => {
 export const pedagogicalRetentionTeachers = adminProcedure.query(
   ({ ctx }) =>
     ctx.db.$queryRaw<{ id: string; label: string }[]>`
-    SELECT u.id, u.name AS label FROM "User" u
-    WHERE u.id IN (
-      SELECT teacher_id FROM "Class" WHERE deleted_at IS NULL
-      UNION SELECT teacher_id FROM "ClassTeacherAssignment" WHERE deleted_at IS NULL AND superseded_at IS NULL
-    ) ORDER BY u.name,u.id`,
+    SELECT id,label FROM (${retentionTeacherLabels}) teachers ORDER BY label,id`,
 );

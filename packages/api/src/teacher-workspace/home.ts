@@ -169,7 +169,7 @@ async function homeAssessments(
   });
   const results = await Promise.all([
     ...groups.map((group) => readClassAssessments(context, group.id)),
-    ...assigned.map((row) => readStudentAssessments(context, row.studentId)),
+    ...assigned.map((row) => readStudentAssessments(context, { studentId: row.studentId })),
   ]);
   const seen = new Set<string>();
   return results

@@ -26,11 +26,13 @@ export const assessmentsRouter = router({
       ),
     ),
   student: staffProcedure
-    .input(z.object({ studentId: z.string().uuid() }).strict())
+    .input(
+      z.object({ studentId: z.string().uuid(), progressId: z.string().uuid().optional() }).strict(),
+    )
     .query(({ ctx, input }) =>
       readStudentAssessments(
         { database: ctx.db, staffUser: ctx.staffUser, now: ctx.now ?? new Date() },
-        input.studentId,
+        input,
       ),
     ),
   class: staffProcedure

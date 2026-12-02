@@ -80,21 +80,34 @@ async function visitTeacherId(
   {
     visit,
     dates = new Map(),
-  }: { visit: VisitRow; dates?: Map<string, ReturnType<typeof meetingsBetween>> },
+    classesByDate,
+  }: {
+    visit: VisitRow;
+    dates?: Map<string, ReturnType<typeof meetingsBetween>>;
+    classesByDate?: Map<string, string[]>;
+  },
 ): Promise<string | null> {
   let teacherId = visit.teacherId;
   if (visit.kind === "TRIAL" && visit.status === "SCHEDULED") {
+    const { classId } = visit;
+    if (!classId) return null;
     const date = dateOnly(visit.date);
     const loading =
       dates.get(date) ??
-      meetingsBetween({ database: context.database, from: date, through: date, now: context.now });
+      meetingsBetween({
+        database: context.database,
+        from: date,
+        through: date,
+        now: context.now,
+        classIds: classesByDate?.get(date) ?? [classId],
+      });
     dates.set(date, loading);
     const meetings = await loading;
     const target = meetings.find(
       (row) =>
         meetingKey(row) ===
         meetingKey({
-          classId: visit.classId!,
+          classId,
           slotId: visit.scheduleSlotId,
           sessionId: visit.classSessionId,
           date: dateOnly(visit.date),
@@ -105,13 +118,43 @@ async function visitTeacherId(
   return teacherId;
 }
 
+function possibleTrialAssignments(teacherId: string): Prisma.EntryVisitWhereInput {
+  // This is a candidate filter. Projection still determines the teacher on the visit date.
+  return {
+    kind: "TRIAL",
+    status: "SCHEDULED",
+    class: {
+      OR: [
+        { teacherId },
+        { teacherAssignments: { some: { teacherId, deletedAt: null, supersededAt: null } } },
+        { substitutions: { some: { teacherId, revokedAt: null } } },
+        {
+          sessions: { some: { usualTeacherId: teacherId, responsibilityFrozenAt: { not: null } } },
+        },
+      ],
+    },
+  };
+}
+
+function scheduledTrialClasses(rows: VisitRow[]): Map<string, string[]> {
+  const classesByDate = new Map<string, string[]>();
+  for (const visit of rows) {
+    if (visit.kind !== "TRIAL" || visit.status !== "SCHEDULED" || !visit.classId) continue;
+    const day = dateOnly(visit.date);
+    const classes = classesByDate.get(day) ?? [];
+    if (!classes.includes(visit.classId)) classes.push(visit.classId);
+    classesByDate.set(day, classes);
+  }
+  return classesByDate;
+}
+
 export async function assignedVisits(
   context: RecordContext,
   pendingThrough?: string,
 ): Promise<AssignedVisit[]> {
   const rows = await context.database.entryVisit.findMany({
     where: {
-      OR: [{ teacherId: context.staffUser.id }, { kind: "TRIAL", status: "SCHEDULED" }],
+      OR: [{ teacherId: context.staffUser.id }, possibleTrialAssignments(context.staffUser.id)],
       deletedAt: null,
       candidate: { deletedAt: null },
       ...(pendingThrough
@@ -130,9 +173,10 @@ export async function assignedVisits(
     orderBy: [{ date: "desc" }, { startTime: "desc" }, { id: "asc" }],
   });
   const dates = new Map<string, ReturnType<typeof meetingsBetween>>();
+  const classesByDate = scheduledTrialClasses(rows);
   const owned = await Promise.all(
     rows.map(async (row) =>
-      (await visitTeacherId(context, { visit: row, dates })) === context.staffUser.id
+      (await visitTeacherId(context, { visit: row, dates, classesByDate })) === context.staffUser.id
         ? presentVisit(row, context.now)
         : null,
     ),
