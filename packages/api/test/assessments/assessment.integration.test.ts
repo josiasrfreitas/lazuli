@@ -267,6 +267,14 @@ void it("continues the same assessment through transfer and pause/return, allowi
     history.map((row) => row.progressId),
     [returned.progress.id],
   );
+  const linked = await assessmentCaller("2073-02-17").assessments.student({
+    studentId: fixture.studentId,
+    progressId: moved.progress.id,
+  });
+  assert.deepEqual(
+    linked.map(({ progressId, assessmentId }) => [progressId, assessmentId]),
+    [[moved.progress.id, original.assessmentId]],
+  );
 });
 
 void it("restricts teacher access to current responsibility and administrative confirmation", async () => {

@@ -128,7 +128,7 @@ export async function readAssessment(
 }
 export async function readStudentAssessments(
   context: AssessmentContext,
-  studentId: string,
+  { studentId, progressId }: { studentId: string; progressId?: string | undefined },
 ): Promise<AssessmentView[]> {
   const student = await context.database.student.findFirst({
     where: { id: studentId, deletedAt: null },
@@ -137,6 +137,7 @@ export async function readStudentAssessments(
   if (!student) throw notFound("Aluno não encontrado.");
   const progress = await context.database.pedagogicalProgress.findMany({
     where: {
+      ...(progressId && { id: progressId }),
       deletedAt: null,
       startDate: { lte: new Date(saoPauloDateOnly(context.now)) },
       enrollment: { studentId, deletedAt: null },

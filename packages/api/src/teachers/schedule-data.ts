@@ -129,11 +129,12 @@ async function hydrateScheduleTeachers(
 }
 export async function loadScheduleData(
   database: Prisma.TransactionClient,
-  range: { gte: Date; lte: Date },
+  { range, classIds }: { range: ScheduleRange; classIds?: string[] | undefined },
 ): Promise<ScheduleData> {
+  const scope = classIds ? { classId: { in: classIds } } : {};
   const [classes, closedDays, sessions, substitutions] = await Promise.all([
     database.class.findMany({
-      where: scheduleClassWhere(range),
+      where: { ...scheduleClassWhere(range), ...(classIds && { id: { in: classIds } }) },
       select: {
         ...classSelect,
         teacher: false,
@@ -148,11 +149,11 @@ export async function loadScheduleData(
       select: { date: true },
     }),
     database.classSession.findMany({
-      where: { date: range },
+      where: { date: range, ...scope },
       select: { ...sessionSelect, usualTeacher: false },
     }),
     database.classSubstitution.findMany({
-      where: { date: range },
+      where: { date: range, ...scope },
       orderBy: [{ recordedAt: "asc" }, { id: "asc" }],
       select: { ...substitutionSelect, teacher: false },
     }),

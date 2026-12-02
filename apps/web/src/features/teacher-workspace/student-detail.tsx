@@ -1,3 +1,4 @@
+import { useQueryState, parseAsString } from "nuqs";
 import { TeacherFormationRisk } from "./formation-risk";
 import type { JSX as ReactJSX } from "react";
 import type { RouterOutputs } from "@lazuli/api";
@@ -133,7 +134,11 @@ function StudentPlanningPanels({
 }
 
 function TeacherStudentGrades({ studentId }: { studentId: string }): ReactJSX.Element {
-  const query = trpc.assessments.student.useQuery({ studentId });
+  const [selected, setSelected] = useQueryState("progresso", parseAsString);
+  const query = trpc.assessments.student.useQuery({
+    studentId,
+    ...(selected && { progressId: selected }),
+  });
   return (
     <div className="grid min-w-0 gap-6 pt-4">
       <TeacherQueryState
@@ -143,6 +148,15 @@ function TeacherStudentGrades({ studentId }: { studentId: string }): ReactJSX.El
         error={query.error}
         retry={() => void query.refetch()}
       />
+      {selected && (
+        <button
+          type="button"
+          className="justify-self-start text-interactive"
+          onClick={() => void setSelected(null)}
+        >
+          Ver todas as avaliações
+        </button>
+      )}
       {query.data?.map((row) => (
         <AssessmentSummary key={row.progressId} data={row} />
       ))}

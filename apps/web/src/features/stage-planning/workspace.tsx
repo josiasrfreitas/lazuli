@@ -1,5 +1,7 @@
 "use client";
 import { useEffect, useState, type ReactElement } from "react";
+import { useSearchParams } from "next/navigation";
+import { formatDateOnlyBR } from "~/lib/format";
 import { Plus } from "lucide-react";
 import { Button, EmptyState } from "@lazuli/ui";
 import { trpc } from "~/lib/trpc";
@@ -57,6 +59,7 @@ function PlanContent({ data }: { data: Planning }): ReactElement {
   return (
     <>
       <section className={styles.workspace} aria-label="Planejamento do estágio">
+        <SelectedPlanItem data={data} />
         {data.plan || data.preview ? (
           <PlanningJourney
             data={data}
@@ -118,5 +121,16 @@ function needsPreparation(data: Planning | undefined, idle: boolean): boolean {
 function canEditPlanItems(data: Planning): boolean {
   return Boolean(
     data.plan && !data.scope.readOnly && !data.plan.items.some((item) => item.programActivityId),
+  );
+}
+
+function SelectedPlanItem({ data }: { data: Planning }): ReactElement | null {
+  const itemId = useSearchParams().get("item");
+  const selected = data.plan?.items.find((item) => item.id === itemId);
+  if (!selected) return null;
+  return (
+    <aside className="rounded-lg border border-border p-3">
+      <strong>{selected.title}</strong> · {formatDateOnlyBR(selected.plannedOn)}
+    </aside>
   );
 }

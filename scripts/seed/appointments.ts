@@ -66,7 +66,9 @@ export async function seedAppointments(database: DatabaseClient, todayIso: strin
   });
   const admin = staff.find((person) => person.email === DEV_ADMIN.email);
   if (!admin) throw new Error("Appointment fixtures require the school administrator.");
-  const teachers = staff.filter((person) => person.role === "TEACHER");
+  const teachers = staff
+    .filter((person) => person.id !== admin.id)
+    .map((person) => ({ ...person, role: "TEACHER" as const }));
   const base = { todayIso, admin, teachers };
   const legacyCount = await database.$transaction(
     (transaction) => seedLegacyAppointments({ ...base, database: transaction }),

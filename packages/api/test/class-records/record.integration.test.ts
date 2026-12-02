@@ -374,7 +374,17 @@ void it("authorizes the dated substitute, freezes responsibility and keeps teach
     sharedContent: content,
     note: null,
   };
+  const workspace = caller(undefined, substitute).teacherWorkspace;
+  const lessons = await workspace.pending();
+  assert.deepEqual(
+    lessons.map((lesson) => [lesson.classId, lesson.id]),
+    [[fixtureData.group.id, fixtureData.session.id]],
+  );
+  assert.deepEqual(await caller(undefined, teacher).teacherWorkspace.pending(), []);
+  const destination = await workspace.class({ id: fixtureData.group.id });
+  assert.ok(destination.lessons.some((lesson) => lesson.id === fixtureData.session.id));
   await caller(undefined, substitute).classRecords.save(input);
+  assert.deepEqual(await workspace.pending(), []);
   const detail = await caller(undefined, substitute).classRecords.detail({
     sessionId: fixtureData.session.id,
   });

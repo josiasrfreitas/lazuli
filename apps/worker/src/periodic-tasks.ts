@@ -1,7 +1,9 @@
+import { removeExpiredTableExports } from "@lazuli/worker-handlers/exports";
 import { db } from "@lazuli/db";
 import { ConcurrencyLimitStrategy, type getHatchetClient } from "@lazuli/integrations/hatchet";
 import { PERIODIC_WORKFLOWS } from "@lazuli/job-contracts";
 import {
+  extendExpenseForecast,
   processAllDueEnrollmentActions,
   refreshStudentHealthPending,
 } from "@lazuli/worker-handlers";
@@ -18,12 +20,16 @@ export function createPeriodicTasks<Task>(hatchet: {
   task: (definition: PeriodicTaskDefinition) => Task;
 }): Task[] {
   const actions: Record<keyof typeof PERIODIC_WORKFLOWS, () => Promise<void>> = {
+    expenses: async () => {
+      await extendExpenseForecast(db, new Date());
+    },
     enrollment: async () => {
       await processAllDueEnrollmentActions({ database: db, now: new Date() });
     },
     recovery: async () => {
       await recoverAssessmentFiles(db);
       await recoverStudentDocuments(db);
+      await removeExpiredTableExports(db);
     },
     health: async () => {
       await refreshStudentHealthPending(db);

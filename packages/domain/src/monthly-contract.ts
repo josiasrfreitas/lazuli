@@ -33,8 +33,10 @@ export function addCalendarMonths(value: string, months: number): string {
   const monthIndex = sourceYear * MONTHS_PER_YEAR + sourceMonth - ONE_BASED_MONTH + months;
   const year = Math.floor(monthIndex / MONTHS_PER_YEAR);
   const month = (monthIndex % MONTHS_PER_YEAR) + ONE_BASED_MONTH;
-  const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
-  return `${year}-${String(month).padStart(2, "0")}-${String(Math.min(sourceDay, lastDay)).padStart(2, "0")}`;
+  const monthEnd = new Date(0);
+  monthEnd.setUTCFullYear(year, month, 0);
+  const lastDay = monthEnd.getUTCDate();
+  return `${String(year).padStart(YEAR_END, "0")}-${String(month).padStart(2, "0")}-${String(Math.min(sourceDay, lastDay)).padStart(2, "0")}`;
 }
 
 const ISO_YEAR_END = 4;

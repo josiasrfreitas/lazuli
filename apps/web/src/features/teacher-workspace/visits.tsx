@@ -1,5 +1,6 @@
 "use client";
 import type { JSX as ReactJSX } from "react";
+import { parseAsString, useQueryState } from "nuqs";
 import { useState } from "react";
 import { ChevronRight, UserCheck, X } from "lucide-react";
 import {
@@ -36,7 +37,7 @@ const titles = {
 
 export function TeacherVisits(): ReactJSX.Element {
   const query = trpc.teacherWorkspace.visits.useQuery();
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useQueryState("encontro", parseAsString);
   return (
     <TeacherPage
       title="Experimentais e nivelamentos"
@@ -52,14 +53,14 @@ export function TeacherVisits(): ReactJSX.Element {
       {query.data && (
         <div className="divide-y divide-border rounded-lg border border-border bg-card">
           {query.data.map((row) => (
-            <VisitListItem key={row.id} row={row} onSelect={setSelected} />
+            <VisitListItem key={row.id} row={row} onSelect={(value) => void setSelected(value)} />
           ))}
           {query.data.length === 0 && (
             <p className="p-6 text-sm text-muted-foreground">Nenhum encontro atribuído.</p>
           )}
         </div>
       )}
-      {selected && <TeacherVisitDialog id={selected} onClose={() => setSelected(null)} />}
+      {selected && <TeacherVisitDialog id={selected} onClose={() => void setSelected(null)} />}
     </TeacherPage>
   );
 }

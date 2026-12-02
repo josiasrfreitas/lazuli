@@ -1,0 +1,112 @@
+Despesas · tarefa 9 · 02/12/2026 · feat/catalogo-estagios
+
+Origem e fluxo da compra
+  git pull --ff-only origin feat/catalogo-estagios retornou Already up to date.
+  HEAD e origem em 6b0b651a. A árvore estava limpa. O intervalo desde a
+  publicação do handoff estava vazio.
+  Nova despesa envia o valor e as condições a finance.createExpense.
+  A transação cria Expense e suas PayableInstallment. Na compra, o domínio
+  divide o total em centavos e a consulta usa a competência da compra para
+  todas as parcelas. Despesas consulta Expense. Ver parcelas abre as linhas
+  do compromisso em Parcelas a pagar, incluindo os saldos liquidados.
+
+Ambiente de aceite
+  PostgreSQL 16 em container descartável, bancos qa9 e qa9_replay. S3Mock
+  exclusivo, bucket lazuli-qa9. Antes do Prisma, da criação do usuário,
+  dos testes com escrita e do servidor, o lançador exigiu o arquivo de
+  ambiente de teste, comparou a URL e o endpoint com as portas publicadas
+  pelos containers, confirmou current_database() e fez HEAD do bucket.
+  A falta do arquivo foi simulada com um comando sentinela. O processo
+  terminou com erro antes de executá-lo. O .env de desenvolvimento ficou
+  fora da preparação. Somente o usuário de sessão e os dados de autenticação
+  foram preparados para o aceite. Os lançamentos e o Pix vieram dos diálogos.
+  A primeira compilação da página excedeu o tempo de navegação do Orca.
+  O aceite usou um cache de compilação separado e a configuração local de
+  autenticação do servidor de teste. Os dois cenários foram repetidos sobre
+  qa9_replay, iniciado vazio, após os últimos ajustes ao formulário.
+
+Orca · Até uma data
+  Desktop 1280 × 800, tema escuro. Nova despesa focou Fornecedor.
+  Imobiliária do Campus, Outro, “Aluguel das salas”, Recorrência mensal.
+  Início 01/01/2027, primeiro vencimento 31/01/2027, fim 31/12/2027.
+  Simulação de entrada inválida: Enter com Data final vazia mostrou
+  “Informe uma data final válida.” e focou esse campo. Corrigida a data,
+  Enter salvou a recorrência. Após recarregar, a tabela mostrou uma linha,
+  R$ 2.350,75 / mês e a vigência de 01/01/2027 a 31/12/2027.
+  Ver parcelas mostrou exatamente doze linhas. Competência, vencimento,
+  valor e saldo foram lidos no corpo da tabela.
+
+  01/2027 | 31/01/2027 | R$ 2.350,75 | em aberto R$ 2.350,75
+  02/2027 | 28/02/2027 | R$ 2.350,75 | em aberto R$ 2.350,75
+  03/2027 | 31/03/2027 | R$ 2.350,75 | em aberto R$ 2.350,75
+  04/2027 | 30/04/2027 | R$ 2.350,75 | em aberto R$ 2.350,75
+  05/2027 | 31/05/2027 | R$ 2.350,75 | em aberto R$ 2.350,75
+  06/2027 | 30/06/2027 | R$ 2.350,75 | em aberto R$ 2.350,75
+  07/2027 | 31/07/2027 | R$ 2.350,75 | em aberto R$ 2.350,75
+  08/2027 | 31/08/2027 | R$ 2.350,75 | em aberto R$ 2.350,75
+  09/2027 | 30/09/2027 | R$ 2.350,75 | em aberto R$ 2.350,75
+  10/2027 | 31/10/2027 | R$ 2.350,75 | em aberto R$ 2.350,75
+  11/2027 | 30/11/2027 | R$ 2.350,75 | em aberto R$ 2.350,75
+  12/2027 | 31/12/2027 | R$ 2.350,75 | em aberto R$ 2.350,75
+
+Orca · Até cancelar
+  Telefone 375 × 812, tema claro. Tab passou de Fornecedor a Motivo.
+  Espaço selecionou Recorrência mensal e Até cancelar. O diálogo ocupou
+  341 px, com conteúdo de 341 px. Serviços do Campus, Outro,
+  “Monitoramento mensal”, início 01/12/2026, primeiro vencimento 02/12/2026.
+  Após salvar, Despesas mostrou R$ 187,60 / mês e a vigência até cancelar.
+  Em 02/12/2026, antes de pagar, a consulta da regra mostrou os doze meses.
+
+  12/2026 | 02/12/2026 | R$ 187,60 | em aberto R$ 187,60
+  01/2027 | 02/01/2027 | R$ 187,60 | em aberto R$ 187,60
+  02/2027 | 02/02/2027 | R$ 187,60 | em aberto R$ 187,60
+  03/2027 | 02/03/2027 | R$ 187,60 | em aberto R$ 187,60
+  04/2027 | 02/04/2027 | R$ 187,60 | em aberto R$ 187,60
+  05/2027 | 02/05/2027 | R$ 187,60 | em aberto R$ 187,60
+  06/2027 | 02/06/2027 | R$ 187,60 | em aberto R$ 187,60
+  07/2027 | 02/07/2027 | R$ 187,60 | em aberto R$ 187,60
+  08/2027 | 02/08/2027 | R$ 187,60 | em aberto R$ 187,60
+  09/2027 | 02/09/2027 | R$ 187,60 | em aberto R$ 187,60
+  10/2027 | 02/10/2027 | R$ 187,60 | em aberto R$ 187,60
+  11/2027 | 02/11/2027 | R$ 187,60 | em aberto R$ 187,60
+
+  Selecionada a parcela de 02/12/2026 em Registrar pagamento, o resumo do
+  Pix indicou R$ 187,60 a pagar e saldo final de R$ 0,00. Depois de confirmar
+  e recarregar, o detalhe tinha doze parcelas. A primeira mostrava Paga,
+  saldo R$ 0,00 e Histórico. O histórico mostrava “02/12/2026 · Pix ·
+  R$ 187,60”, “Registrado por Caixa de aceite” e R$ 187,60 nesta parcela.
+  As outras onze tinham saldo integral. Pela consulta geral em aberto,
+  foram contadas onze linhas de Monitoramento mensal, de janeiro a novembro
+  de 2027. O detalhe ocupou 349 px numa tela de 375 px sem rolagem lateral.
+
+Leitura independente do PostgreSQL após o aceite
+  Contagem por despesa e competência. Saldo em centavos por parcela após
+  subtrair as alocações do cenário. A sessão de aceite não fez reversões.
+
+  reasonText | compromissos | parcelas | competencias | primeiro | ultimo | minimo_centavos | maximo_centavos | quitadas | abertas | saldo_centavos
+  Aluguel das salas | 1 | 12 | 12 | 2027-01-31 | 2027-12-31 | 235075 | 235075 | 0 | 12 | 2820900
+  Monitoramento mensal | 1 | 12 | 12 | 2026-12-02 | 2027-11-02 | 18760 | 18760 | 1 | 11 | 206360
+
+Testes e limites
+  2 de domínio em expense-installments.unit. Para as competências de dezembro
+  a fevereiro, o caso recorrente cobrou o valor mensal integral em janeiro,
+  fevereiro bissexto e março, com vencimentos nos dias 31, 29 e 31.
+  4 de formulário em expense-form-contract, supplier-payment-form-contract e
+  supplier-payment-reversal-form-contract. Verificaram os controles mensais,
+  as datas mascaradas e o contrato dos formulários de compra e pagamento.
+  11 da API em recurring-expense.integration, expense-lists.integration,
+  paid-expense.integration e expenses.transport. Duas chamadas concorrentes
+  com o mesmo comando retornaram a mesma regra. A troca do termo na repetição
+  gerou conflito. Uma tentativa de duplicar a competência com outro vencimento
+  recebeu P2002 no PostgreSQL. O prazo fixo de treze meses produziu treze
+  parcelas. O prazo aberto gerou doze. Após o pagamento, a API encontrou onze
+  abertas e uma quitada com Pix no histórico. O transporte também exercitou
+  sessão, autoria e a compra com três parcelas.
+  Typechecks da API e web passaram. prisma:drift devolveu No difference
+  detected. A verificação de qualidade dos testes teve zero erros e sete
+  avisos contextuais. O lint do recorte teve os mesmos 21 erros e sete
+  avisos da referência, comparados por arquivo e regra. A bateria completa
+  do repositório fica para integração ou CI.
+  A virada do mês e a recuperação da previsão pelo worker pertencem à tarefa 10.
+  Servidor e containers de aceite encerrados, cache local restaurado e
+  credenciais temporárias de acesso removidas.

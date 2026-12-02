@@ -3,6 +3,15 @@ import { payerSubject, orderSubject, installmentSubject } from "../activity/subj
 import { activityTransaction } from "../activity/record.js";
 import { createServiceLogger, logDevelopmentProcess } from "@lazuli/logging";
 import {
+  supplierPaymentReversalSchema,
+  supplierPaymentSchema,
+  changeExpenseRecurrenceSchema,
+  expenseInputSchema,
+  expenseListSchema,
+  payableListSchema,
+  expenseFilterOptionsSchema,
+  expenseReasonSearchSchema,
+  createExpenseReasonSchema,
   contractClosingsInputSchema,
   z,
   contractTerminationPreviewSchema,
@@ -44,6 +53,58 @@ const INSTALLMENTS_TRANSACTION_TIMEOUT_MS = 15_000;
 const processLogger = createServiceLogger("web");
 
 export const financeRouter = router({
+  expenseReasons: adminProcedure
+    .input(expenseReasonSearchSchema)
+    .query(({ ctx, input }) => finance(ctx.db, ctx.staffUser.id).expenseReasons(input.query)),
+  createExpenseReason: adminProcedure
+    .input(createExpenseReasonSchema)
+    .mutation(({ ctx, input }) => finance(ctx.db, ctx.staffUser.id).createExpenseReason(input)),
+  suppliers: adminProcedure.query(({ ctx }) => finance(ctx.db, ctx.staffUser.id).suppliers()),
+  expenseFilterOptions: adminProcedure
+    .input(expenseFilterOptionsSchema)
+    .query(({ ctx, input }) => finance(ctx.db, ctx.staffUser.id).expenseFilterOptions(input)),
+  expenses: adminProcedure.input(expenseListSchema).query(({ ctx, input }) =>
+    ctx.db.$transaction((tx) => finance(tx, ctx.staffUser.id).expenses(input), {
+      isolationLevel: "RepeatableRead",
+    }),
+  ),
+  payables: adminProcedure.input(payableListSchema).query(({ ctx, input }) =>
+    ctx.db.$transaction((tx) => finance(tx, ctx.staffUser.id).payables(input), {
+      isolationLevel: "RepeatableRead",
+    }),
+  ),
+  supplierPaymentHistory: adminProcedure
+    .input(z.object({ installmentId: z.string().uuid() }).strict())
+    .query(({ ctx, input }) =>
+      finance(ctx.db, ctx.staffUser.id).supplierPaymentHistory(input.installmentId),
+    ),
+  reverseSupplierPayment: adminProcedure
+    .input(supplierPaymentReversalSchema)
+    .mutation(({ ctx, input }) =>
+      ctx.db.$transaction(
+        (tx) => finance(tx, ctx.staffUser.id).reverseSupplierPayment(input, ctx.now ?? new Date()),
+        {
+          isolationLevel: "ReadCommitted",
+        },
+      ),
+    ),
+  recordSupplierPayment: adminProcedure.input(supplierPaymentSchema).mutation(({ ctx, input }) =>
+    ctx.db.$transaction((tx) => finance(tx, ctx.staffUser.id).recordSupplierPayment(input), {
+      isolationLevel: "ReadCommitted",
+    }),
+  ),
+  changeExpenseRecurrence: adminProcedure
+    .input(changeExpenseRecurrenceSchema)
+    .mutation(({ ctx, input }) =>
+      ctx.db.$transaction((tx) => finance(tx, ctx.staffUser.id).changeExpenseRecurrence(input), {
+        isolationLevel: "ReadCommitted",
+      }),
+    ),
+  createExpense: adminProcedure.input(expenseInputSchema).mutation(({ ctx, input }) =>
+    ctx.db.$transaction((tx) => finance(tx, ctx.staffUser.id).createExpense(input), {
+      isolationLevel: "ReadCommitted",
+    }),
+  ),
   contractInstallments: adminProcedure
     .input(z.object({ orderId: z.string().uuid() }).strict())
     .query(({ ctx, input }) =>

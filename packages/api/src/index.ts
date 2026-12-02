@@ -12,6 +12,10 @@ import type { AppRouter } from "./root.js";
 
 export const API_PACKAGE = "@lazuli/api" as const;
 export { receiveAssessmentFile, downloadAssessmentFile } from "./assessment-files/transport.js";
+export {
+  receiveSupplierPaymentProof,
+  downloadSupplierPaymentProof,
+} from "./finance/supplier-payment-proofs.js";
 export { receivePaymentProof, downloadPaymentProof } from "./finance/payment-proof-transport.js";
 export {
   receivePaymentReversalProof,
@@ -48,3 +52,4 @@ export { receiveTeacherFile, teacherFileResource } from "./teachers/files.js";
 
 export { teacherMobileCapture } from "./teachers/upload-sessions.js";
 export { schoolMapResponse } from "./addresses/map.js";
+export { downloadTableExport } from "./table-exports/request.js";

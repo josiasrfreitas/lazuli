@@ -28,6 +28,7 @@ export type HomePlanning = {
   exams: Array<PlanningNotice & { title: string; date: string }>;
   pacing: PacingNotice[];
   unconfiguredPlans: number;
+  missingPlans: PlanningNotice[];
 };
 
 export async function homePlanning(
@@ -44,6 +45,14 @@ export async function homePlanning(
           .map((student) => ({ classId: row.id, progressId: student.progressId })),
   );
   const plans = await Promise.all(targets.map((target) => readPlanning(context, target)));
+  const missingPlans = plans
+    .filter((data) => !data.plan)
+    .map((data) => ({
+      id: data.scope.progressId ?? data.scope.class.id,
+      className: data.scope.class.name,
+      studentName: data.scope.student?.fullName ?? null,
+      href: planningHref(data),
+    }));
   const through = shiftHomeDate(today, HOME_WINDOW_DAYS);
   return {
     exams: plans
@@ -59,7 +68,7 @@ export async function homePlanning(
             date: item.plannedOn,
             className: data.scope.class.name,
             studentName: data.scope.student?.fullName ?? null,
-            href: planningHref(data),
+            href: planningHref(data, item.id),
           })),
       )
       .toSorted(
@@ -68,14 +77,19 @@ export async function homePlanning(
           left.className.localeCompare(right.className, "pt-BR"),
       ),
     pacing: plans.flatMap((data) => pacingNotice(data, today)),
-    unconfiguredPlans: plans.filter((data) => !data.plan).length,
+    unconfiguredPlans: missingPlans.length,
+    missingPlans,
   };
 }
 
-function planningHref(data: Planning): string {
-  return data.scope.student
+function planningHref(data: Planning, itemId?: string): string {
+  const path = data.scope.student
     ? `/professor/alunos/${data.scope.student.id}?secao=planejamento`
     : `/professor/turmas/${data.scope.class.id}?secao=planejamento`;
+  const params = new URLSearchParams();
+  if (itemId) params.set("item", itemId);
+  if (data.scope.progressId) params.set("percurso", data.scope.progressId);
+  return params.size > 0 ? `${path}&${params.toString()}` : path;
 }
 
 function pacingNotice(data: Planning, today: string): PacingNotice[] {
@@ -110,7 +124,7 @@ function stepPacingNotice(
           expected: target.index + 1,
           plannedOn: target.item.plannedOn,
           lastRecordedOn: latest.date,
-          href: planningHref(data),
+          href: planningHref(data, target.item.id),
         },
       ];
     }
@@ -167,7 +181,7 @@ function pagePacingNotices(data: Planning, cutoff: string): PacingNotice[] {
         expected,
         plannedOn: target.plannedOn,
         lastRecordedOn: latest.date,
-        href: planningHref(data),
+        href: planningHref(data, target.id),
       },
     ];
   });

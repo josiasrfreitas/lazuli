@@ -51,7 +51,7 @@ export function TeacherClasses(): ReactJSX.Element {
 
 export function TeacherClass({ id }: { id: string }): ReactJSX.Element {
   const query = trpc.teacherWorkspace.class.useQuery({ id });
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useQueryState("sessao", parseAsString);
   const [tab, setTab] = useQueryState("secao", parseAsString.withDefault("aulas"));
   return (
     <TeacherPage
@@ -71,10 +71,12 @@ export function TeacherClass({ id }: { id: string }): ReactJSX.Element {
           id={id}
           tab={tab}
           onTab={(value) => void setTab(value)}
-          onSelect={setSelected}
+          onSelect={(value) => void setSelected(value)}
         />
       )}
-      {selected && <ClassRecordDialog id={selected} onClose={() => setSelected(null)} />}
+      {tab === "aulas" && query.data?.lessons.some((row) => row.id === selected) && selected && (
+        <ClassRecordDialog id={selected} onClose={() => void setSelected(null)} />
+      )}
     </TeacherPage>
   );
 }

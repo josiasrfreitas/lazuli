@@ -1,0 +1,72 @@
+Despesas · tarefa 7 · 02/12/2026 · feat/catalogo-estagios
+Base após git pull --ff-only origin feat/catalogo-estagios: 591751ec.
+A branch local e a remota estavam no handoff. Não havia mudanças posteriores.
+
+Ambiente de aceite
+  Aplicação do worktree, conta administrativa fictícia e navegador integrado do Orca.
+  PostgreSQL 16 e S3Mock em containers descartáveis exclusivos, bucket exclusivo.
+  Migrações aplicadas ao banco de aceite. Três despesas da Oficina Ipê preparadas
+  pela API. Pagamentos e envios confirmados pelos controles da aplicação.
+  A ponte SSH do Orca recusou o seletor nativo de arquivo. A aba atribuiu o PNG
+  de teste ao input de FileUpload via DataTransfer e disparou change. A prévia,
+  os botões, a requisição ao servidor e a persistência usaram o fluxo real.
+
+Interface
+  Dinheiro, sem marcar anexo: Material avulso, R$ 45,00. A lista confirmou
+  “Pagamento de R$ 45,00 registrado.” Em Quitadas, após recarregar, o histórico
+  trouxe Dinheiro, Caixa de aceite e Anexar comprovante. A ação abriu o seletor
+  e Escape permitiu sair com o pagamento ainda sem arquivo.
+  Pix: Conserto do projetor R$ 600,00 + Frete do projetor R$ 50,00.
+  A opção Anexar comprovante após registrar foi marcada com Espaço. Enter
+  confirmou R$ 650,00. O diálogo do arquivo tomou foco em Escolher arquivo.
+  Nome selecionado: pix-oficina.png.
+
+Falhas simuladas somente na aba, após a gravação do Pix
+  1. O primeiro POST do anexo recebeu HTTP 503 local antes de alcançar o servidor.
+     O diálogo manteve o nome do arquivo e ofereceu Tentar novamente.
+  2. Na segunda tentativa o servidor gravou o anexo e respondeu HTTP 204.
+     A aba substituiu essa resposta por uma falha HTTP 502. O arquivo continuou
+     selecionado, com o aviso de erro e Tentar novamente.
+  3. O terceiro POST recebeu o HTTP 204 real. A interface mostrou Comprovante
+     anexado e moveu o foco para Concluir.
+
+SQL em três momentos, filtrado pela Oficina Ipê. Valores em centavos.
+Momento                               Saídas Pix   Alocações   Rateio         Saldos   Comprovantes
+Primeira falha, antes do servidor               1           2   60000 + 5000   0 + 0              0
+Gravado, resposta descartada                    1           2   60000 + 5000   0 + 0              1
+Após repetir o envio                            1           2   60000 + 5000   0 + 0              1
+Dinheiro nos três momentos: uma saída, uma alocação de 4500, saldo zero e zero comprovantes.
+Listagem final do bucket de aceite: um único objeto de 15416 bytes.
+
+Consulta após recarregar Parcelas a pagar, filtro Quitadas
+  Histórico do conserto, 1280 × 800, tema claro: Pix de R$ 650,00; R$ 600,00
+  identificados como “esta parcela”. Histórico do frete, 375 × 812, tema escuro:
+  o mesmo Pix, com R$ 50,00 em “esta parcela”. Data 02/12/2026 e Caixa de aceite.
+  Largura visível e largura do conteúdo do diálogo: 510/510 e 341/341 px.
+  Em ambos o clique em Abrir comprovante · pix-oficina.png abriu a rota do
+  mesmo SupplierPayment. A rota serviu a imagem PNG de 480 × 210 na sessão
+  do Orca. Cada leitura devolveu HTTP 200, 15416 bytes, Cache-Control private,
+  no-store e o mesmo SHA-256 do arquivo selecionado:
+  5ecba6b0d9e5b666e61fc68e0a028e99fc2a324effba456e462c36030ed39136
+  GET da mesma rota sem cookie: HTTP 401.
+
+Testes e verificações
+  API: 11 passaram, zero falhas. Arquivos em packages/api/test/finance:
+  expense-lists.integration, supplier-payments.integration, paid-expense.integration,
+  expenses.transport e supplier-payment-proofs.transport.
+  O novo teste usou PostgreSQL real e um adaptador de armazenamento controlado.
+  A escrita indisponível devolveu 500 e deixou zero comprovantes. Dois uploads
+  simultâneos e outra repetição deixaram um objeto, um registro com o autor da
+  sessão, uma saída, duas alocações e dois saldos zero. Outro conteúdo devolveu
+  409. Foram recusados origem externa, bytes incompatíveis e envio docente.
+  A leitura permitida devolveu os bytes originais. Sem sessão devolveu 401,
+  e com papel docente, 403.
+  Web: nove testes passaram, zero falhas, nos contratos de formulário de
+  despesas, de pagamento a fornecedores e de pagamento de Recebíveis.
+  Typechecks de @lazuli/api e @lazuli/web: código 0.
+  prisma:drift após a migração 20261202141000_supplier_payment_proof:
+  No difference detected.
+  test:quality:changed --staged: zero erros e cinco avisos contextuais.
+  Lint nos arquivos TS/TSX do recorte: 38 erros e oito avisos. Na base
+  591751ec, os arquivos existentes do mesmo recorte tinham 42 erros e oito
+  avisos. A bateria completa fica para a integração ou CI.

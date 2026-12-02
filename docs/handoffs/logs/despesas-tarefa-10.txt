@@ -1,0 +1,104 @@
+Despesas · tarefa 10 · 02/12/2026 · feat/catalogo-estagios
+
+Origem e caminho do agendamento
+  O pull --ff-only encontrou a branch atualizada, sem alterações locais.
+  HEAD era 68445cf42dedb64172b5a0237f9f6f9cd41cf2e9, a publicação do handoff.
+  Intervalo vazio desde o handoff. Como referência, enrollment em
+  PERIODIC_WORKFLOWS fornece nome, cron e timeout a createPeriodicTasks.
+  createWorker inclui essas definições no worker school. A função registrada
+  passa por runJob e chama processAllDueEnrollmentActions com o banco e a hora.
+  Para Despesas, a função registrada chama extendExpenseForecast. O registro
+  consultado no banco do Hatchet estava habilitado:
+    lazuli-despesas-qa10_expense-forecast-extend | 0 15 3 * * * | t
+  A execução é diária às 03:15 UTC. A competência é o mês de São Paulo.
+
+Isolamento e simulação
+  Containers exclusivos em uma rede descartável. PostgreSQL 16 com os bancos
+  despesas_qa10 (Orca), despesas_qa10_tests (testes) e hatchet_qa10 (motor).
+  S3Mock exclusivo, bucket lazuli-despesas-qa10. Hatchet Lite com namespace
+  lazuli-despesas-qa10 e token temporário emitido pelo motor de teste.
+  Antes de migrações, usuário de aceite, servidor, worker, disparos e testes
+  com escrita, o lançador exigiu o arquivo de ambiente. Conferiu a conexão
+  com a porta publicada do Postgres, o nome do banco e current_database(),
+  o endpoint e HEAD do bucket, o namespace, o token, a porta gRPC e a
+  prontidão do motor. O token apontava para as portas do Hatchet isolado.
+  Retirar o arquivo de configuração impediu a execução do comando sentinela.
+  Não houve seed geral nem migração nova. Os diálogos criaram as duas regras
+  e o pagamento. O preparo criou apenas a conta de acesso à aplicação.
+
+  Um preload temporário do Node controlou Date e Date.now no processo do
+  worker. O relógio da máquina, a sessão web e o motor Hatchet seguiram no
+  tempo real. A data do Pix exibida na tela é a data efetiva no aceite.
+  O cliente disparou o workflow registrado com payload vazio e aguardou o
+  resultado. O cron foi conferido no registro do motor. Os horários abaixo
+  são disparos explícitos, sem aguardar o próximo ciclo diário.
+
+Consulta no Orca após recarregar
+  Cadastro em Despesas: Manutenção do campus, Serviço mensal, Até cancelar,
+  início 01/12/2026, primeiro vencimento 31/01/2027, R$ 187,60 por mês.
+  Uma linha em Despesas. Em Ver parcelas, doze linhas de 12/2026 a 11/2027.
+  A última vencia em 31/12/2027.
+  01/01/2027 02:59:59 UTC, ainda dezembro em São Paulo: 12 linhas.
+  01/01/2027 03:00:00 UTC, janeiro em São Paulo: 13 linhas. Em 12/2027,
+  vencimento 31/01/2028, valor e saldo R$ 187,60. Uma linha em Despesas.
+  No diálogo Registrar pagamento, Pix quitou 01/2027 (venc. 28/02/2027).
+  12/2026 permaneceu aberta. Cadastro separado Até uma data, R$ 80,00,
+  início 01/12/2026 e fim em 15/02/2027: três parcelas.
+
+  O relógio do worker avançou direto para 01/04/2027 03:00:00 UTC. Depois
+  de recarregar, a consulta mostrou 16 linhas. Leitura do fim da tabela:
+    Competência | Vencimento | Valor      | Saldo
+    01/2028     | 29/02/2028 | R$ 187,60  | R$ 187,60
+    02/2028     | 31/03/2028 | R$ 187,60  | R$ 187,60
+    03/2028     | 30/04/2028 | R$ 187,60  | R$ 187,60
+  A primeira linha (12/2026) manteve os R$ 187,60 em aberto. A segunda
+  (01/2027) indicou Paga, R$ 0,00. Histórico mostrou “02/12/2026 · Pix ·
+  R$ 187,60”, “Registrado por Caixa de aceite” e R$ 187,60 nesta parcela.
+  Em Despesas havia uma linha para cada regra. O prazo fixo recarregado
+  terminava em 02/2027, com vencimento em 31/03/2027.
+
+Concorrência e leitura independente do PostgreSQL
+  Na retomada em abril, uma conexão de teste segurou LOCK TABLE
+  "PayableInstallment" IN SHARE MODE. Um disparo real do Hatchet e outro
+  processo executando o mesmo handler encontraram a mesma última competência,
+  12/2027. Os dois tentaram inserir 01/2028, 02/2028 e 03/2028.
+  pg_locks mostrou dois PIDs aguardando RowExclusiveLock na tabela antes
+  da liberação. Ambos concluíram a inserção com código de saída zero.
+  Uma repetição em abril completou. A seguir, dois disparos simultâneos
+  pelo cliente Hatchet produziram estes estados no motor:
+    1db26d37-1f32-4616-82f9-7d357689218a | COMPLETED
+    b8fff24e-4656-46e7-96ea-e8d5735e9ff6 | CANCELLED
+  A política singleton cancelou um disparo. O ensaio de duas inserções
+  concorrentes acima exercitou a chave única mesmo sem essa exclusão.
+
+  Agrupamento após os disparos de abril, com o saldo em centavos depois
+  de subtrair as alocações. Nenhum pagamento do cenário foi desfeito.
+    Motivo             | Despesas | Parcelas | Competências distintas | Primeira | Última  | Saldo
+    Serviço mensal     | 1        | 16       | 16                     | 12/2026  | 03/2028 | 281400
+    Contrato com prazo | 1        | 3        | 3                      | 12/2026  | 02/2027 |  24000
+  GROUP BY "expenseId", "occurrenceCompetence" HAVING count(*) <> 1
+  retornou zero grupos. Consulta das parcelas confirmou 18760 centavos
+  em aberto em 12/2026 e zero em 01/2027.
+
+Inicialização do worker e conferência adicional
+  O comando start original falhou no Node 22.23.5 ao repetir o preload de
+  instrumentation.ts numa thread auxiliar (ERR_MODULE_NOT_FOUND, env.js).
+  Os disparos até abril usaram o entrypoint src/index.ts com tsx. O novo
+  src/start.ts carrega a instrumentação antes de importar o worker e os
+  comandos dev e start apontam para ele. Com pnpm --filter @lazuli/worker
+  start, o disparo de maio completou no motor. No Orca a 375 px em tema
+  escuro, a tela recarregada mostrou 17 parcelas, terminando em 04/2028
+  com R$ 187,60 e vencimento em 31/05/2028. Largura do conteúdo: 375 px.
+  PostgreSQL confirmou 17 competências distintas na aberta e três na fixa.
+
+Verificações
+  Seis testes passaram: periodic-tasks.unit, expense-installments.unit,
+  recurring-expense.integration e expense-forecast.integration. Exercitaram
+  o cron e sua política de concorrência, a virada civil, valores em centavos,
+  o dia original após fevereiro, o cadastro de prazo aberto e fixo,
+  a retomada concorrente e a preservação da pendência e do histórico.
+  Typecheck de worker-handlers e worker passou. Oxlint dos dez arquivos TS
+  alterados passou sem erros ou avisos. O gate de qualidade dos testes teve
+  zero erros e dois avisos contextuais sobre as asserções dentro do laço
+  preexistente que verifica todas as definições periódicas. Bateria completa reservada à CI
+  ou integração. Servidor, worker, aba de aceite e containers encerrados.

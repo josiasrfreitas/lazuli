@@ -1,302 +1,233 @@
-import { useState, type ReactElement } from "react";
-import {
-  ArrowRight,
-  ChevronDown,
-  FilePenLine,
-  Inbox,
-  ClipboardList,
-  CalendarCheck,
-} from "lucide-react";
+import { parseAsString, parseAsInteger, useQueryStates } from "nuqs";
+import type { ReactElement } from "react";
+import Link from "next/link";
+import { ArrowRight, ChevronDown, Inbox } from "lucide-react";
 import { Button } from "@lazuli/ui";
 import { PendingDisclosure } from "~/features/admin-home/home-pending-disclosure";
-import styles from "~/features/admin-home/home-pending.module.css";
-import { formatDateOnlyBR } from "~/lib/format";
 import {
   PendingPagination,
   PENDING_PAGE_SIZE,
 } from "~/features/admin-home/home-pending-pagination";
-import type { PendingLesson } from "./home-parts";
+import styles from "~/features/admin-home/home-pending.module.css";
+import layout from "./home.module.css";
+import { formatDateOnlyBR } from "~/lib/format";
+import type { HomeData, PendingLesson } from "./home-parts";
 import type { HomeState } from "./home-state";
 
-const URGENT_APPOINTMENT_DAYS = 7;
-type PlacementVisit = NonNullable<HomeState["home"]["data"]>["visits"][number];
+const PLANNING_ACTION = "Consultar planejamento";
 
+type Item = { name: string; context: string; action: string; href: string; overdue?: boolean };
+type Group = { id: string; title: string; items: Item[] };
+
+function appointment(row: HomeData["appointments"][number]): Item {
+  return {
+    name: row.studentName,
+    context: [
+      row.overdue ? "Registro pendente" : "Agendado",
+      formatDateOnlyBR(row.date),
+      row.startTime,
+    ].join(" · "),
+    action: row.overdue ? "Registrar atendimento" : "Consultar encontro",
+    href: `/professor/atendimentos?encontro=${row.id}`,
+    overdue: row.overdue,
+  };
+}
+function visitItem(row: HomeData["visits"][number]): Item {
+  const action = row.canRecord ? "Registrar encontro" : "Consultar encontro";
+  return {
+    name: row.studentName,
+    context: [
+      row.kind === "PLACEMENT" ? "Nivelamento" : "Experimental",
+      formatDateOnlyBR(row.date),
+      row.startTime,
+    ].join(" · "),
+    action: row.correctionPending ? "Corrigir nivelamento" : action,
+    href: `/professor/experimentais?encontro=${row.id}`,
+  };
+}
+function planningItems(data: HomeData): Item[] {
+  const pacing = data.pacing.map((row) => ({
+    name: row.studentName ?? row.className,
+    context: [
+      row.studentName && row.className,
+      row.reference,
+      row.basis === "STEP" ? "Etapa" : "Página",
+      `${row.actual} de ${row.expected} previstas`,
+    ]
+      .filter(Boolean)
+      .join(" · "),
+    action: PLANNING_ACTION,
+    href: row.href,
+  }));
+  return [
+    ...pacing,
+    ...data.missingPlans.map((row) => ({
+      name: row.studentName ?? row.className,
+      context: [row.studentName && row.className, "Planejamento por definir"]
+        .filter(Boolean)
+        .join(" · "),
+      action: PLANNING_ACTION,
+      href: row.href,
+    })),
+  ];
+}
+function groups(data: HomeData, lessons: PendingLesson[]): Group[] {
+  return [
+    {
+      id: "aulas",
+      title: "Aulas sem registro",
+      items: lessons.map((row) => ({
+        name: row.className,
+        context: `${formatDateOnlyBR(row.date)} · ${row.startTime}–${row.endTime}`,
+        action: "Registrar aula",
+        href: `/professor/turmas/${row.classId}?secao=aulas&sessao=${row.id}`,
+      })),
+    },
+    {
+      id: "avaliacoes",
+      title: "Avaliações por fazer",
+      items: [
+        ...data.assessmentAppointments.map((row) => appointment(row)),
+        ...data.assessments.map((row) => ({
+          name: row.studentName,
+          context: `${row.className} · ${row.stageName} · ${row.missingGrades} ${row.missingGrades === 1 ? "nota pendente" : "notas pendentes"}`,
+          action: "Lançar notas",
+          href: `/professor/alunos/${row.studentId}?secao=notas&progresso=${row.progressId}`,
+        })),
+      ],
+    },
+    {
+      id: "atendimentos",
+      title: "Atendimentos",
+      items: [...data.pendingAppointments, ...data.appointments].map((row) => appointment(row)),
+    },
+    {
+      id: "experimentais",
+      title: "Experimentais e nivelamentos",
+      items: data.visits.map((row) => visitItem(row)),
+    },
+    {
+      id: "provas",
+      title: "Provas próximas",
+      items: data.exams.map((row) => ({
+        name: row.title,
+        context: [row.className, row.studentName, formatDateOnlyBR(row.date)]
+          .filter(Boolean)
+          .join(" · "),
+        action: PLANNING_ACTION,
+        href: row.href,
+      })),
+    },
+    {
+      id: "planejamento",
+      title: "Planejamentos a rever",
+      items: planningItems(data),
+    },
+  ];
+}
 export function TeacherHomePending({
   home,
   pending,
-  onOpen,
-  onLesson,
-  onAppointment,
-}: {
-  home: HomeState["home"];
-  pending: HomeState["pending"];
-  onLesson: (id: string) => void;
-  onAppointment: (id: string) => void;
-  onOpen: (id: string) => void;
-}): ReactElement {
-  const items =
-    home.data?.visits.filter((visit) => visit.kind === "PLACEMENT" && visit.correctionPending) ??
-    [];
-  const appointments = home.data?.pendingAppointments ?? [];
+}: Pick<HomeState, "home" | "pending">): ReactElement {
   return (
     <section className={styles.pending} data-sticky="false" aria-labelledby="teacher-pending-title">
       <header className={styles.heading}>
         <h2 id="teacher-pending-title">Pendências</h2>
       </header>
       <div className={styles.scrollport}>
-        <div id="registros" tabIndex={-1}>
-          <LessonStatus pending={pending} onLesson={onLesson} />
-        </div>
-        <PlacementStatus home={home} items={items} onOpen={onOpen} />
-        {appointments.length > 0 && (
-          <AppointmentPending items={appointments} onOpen={onAppointment} />
-        )}
-        {teacherPendingIsEmpty({
-          home,
-          pending,
-          itemCount: items.length,
-          appointmentCount: appointments.length,
-        }) && (
-          <div className={styles.empty}>
-            <Inbox aria-hidden="true" />
-            <p>Nenhuma pendência neste período.</p>
-          </div>
-        )}
+        <PendingContents home={home} pending={pending} />
       </div>
     </section>
   );
 }
-
-function teacherPendingIsEmpty(input: {
-  home: HomeState["home"];
-  pending: HomeState["pending"];
-  itemCount: number;
-  appointmentCount: number;
-}): boolean {
+function PendingGroup({ id, title, items }: Group): ReactElement {
+  const [selection, setSelection] = useQueryStates({
+    grupo: parseAsString,
+    pagina: parseAsInteger.withDefault(1),
+  });
+  const open = selection.grupo === id;
+  const requested = open ? Math.max(1, selection.pagina) : 1;
+  const page = Math.min(requested, Math.ceil(items.length / PENDING_PAGE_SIZE));
   return (
-    input.home.isSuccess &&
-    input.pending.isSuccess &&
-    input.itemCount === 0 &&
-    input.appointmentCount === 0 &&
-    input.pending.data.length === 0
-  );
-}
-
-function LessonStatus({
-  pending,
-  onLesson,
-}: {
-  pending: HomeState["pending"];
-  onLesson: (id: string) => void;
-}): ReactElement | null {
-  if (pending.isPending)
-    return (
-      <p role="status" className={styles.feedback}>
-        Carregando aulas sem registro…
-      </p>
-    );
-  if (pending.isError)
-    return (
-      <div role="alert" className={styles.feedback}>
-        <p>Não foi possível carregar as aulas sem registro.</p>
-        <Button variant="ghost" size="sm" onClick={() => void pending.refetch()}>
-          Tentar novamente
-        </Button>
-      </div>
-    );
-  if (!pending.data || pending.data.length === 0) return null;
-  return <LessonPending lessons={pending.data} onOpen={onLesson} />;
-}
-
-function PlacementStatus({
-  home,
-  items,
-  onOpen,
-}: {
-  home: HomeState["home"];
-  items: PlacementVisit[];
-  onOpen: (id: string) => void;
-}): ReactElement | null {
-  if (home.isPending)
-    return (
-      <p role="status" className={styles.feedback}>
-        Carregando pendências…
-      </p>
-    );
-  if (home.isError)
-    return (
-      <div role="alert" className={styles.feedback}>
-        <p>Não foi possível carregar suas pendências.</p>
-        <Button variant="ghost" size="sm" onClick={() => void home.refetch()}>
-          Tentar novamente
-        </Button>
-      </div>
-    );
-  if (items.length === 0) return null;
-  return (
-    <PendingDisclosure summary={<PlacementSummary count={items.length} />}>
-      <ul className={styles.lessonList}>
-        {items.map((item) => (
-          <li key={item.id}>
-            <button
-              type="button"
-              className={`${styles.placementCase} w-full text-left`}
-              onClick={() => onOpen(item.id)}
-            >
-              <strong className={styles.caseName}>{item.studentName}</strong>
-              <span className={styles.preview}>{formatDateOnlyBR(item.date)}</span>
-              <span className={styles.action}>
-                Corrigir <ArrowRight aria-hidden="true" />
-              </span>
-            </button>
-          </li>
-        ))}
-      </ul>
-    </PendingDisclosure>
-  );
-}
-
-function PlacementSummary({ count }: { count: number }): ReactElement {
-  return (
-    <>
-      <span className={styles.icon}>
-        <FilePenLine aria-hidden="true" />
-      </span>
-      <span className={styles.identity}>
-        <strong>Nivelamentos para corrigir</strong>
-        <span>
-          {count} {count === 1 ? "prova atribuída a você" : "provas atribuídas a você"}
-        </span>
-      </span>
-      <span className={styles.action}>
-        <ChevronDown aria-hidden="true" />
-      </span>
-    </>
-  );
-}
-
-function LessonPending({
-  lessons,
-  onOpen,
-}: {
-  lessons: PendingLesson[];
-  onOpen: (id: string) => void;
-}): ReactElement {
-  const [requestedPage, setPage] = useState(1);
-  const page = Math.min(requestedPage, Math.max(1, Math.ceil(lessons.length / PENDING_PAGE_SIZE)));
-  return (
-    <PendingDisclosure summary={<LessonSummary count={lessons.length} />}>
-      <ul className={styles.lessonList}>
-        {lessons.slice((page - 1) * PENDING_PAGE_SIZE, page * PENDING_PAGE_SIZE).map((lesson) => (
-          <li key={lesson.id}>
-            <button
-              type="button"
-              className={`${styles.placementCase} w-full text-left`}
-              onClick={() => onOpen(lesson.id)}
-            >
-              <strong className={styles.caseName}>{lesson.className}</strong>
-              <span className={styles.preview}>
-                {formatDateOnlyBR(lesson.date)} · {lesson.startTime}–{lesson.endTime}
-              </span>
-              <span className={styles.action}>
-                Registrar aula <ArrowRight aria-hidden="true" />
-              </span>
-            </button>
-          </li>
-        ))}
-      </ul>
-      <PendingPagination
-        total={lessons.length}
-        page={page}
-        onPageChange={setPage}
-        label="Paginação de aulas sem registro"
-      />
-    </PendingDisclosure>
-  );
-}
-
-function LessonSummary({ count }: { count: number }): ReactElement {
-  return (
-    <>
-      <span className={`${styles.icon} ${styles.recordIcon}`}>
-        <ClipboardList aria-hidden="true" />
-      </span>
-      <span className={styles.identity}>
-        <strong>Aulas sem registro</strong>
-        <span>
-          {count} {count === 1 ? "aula" : "aulas"}
-        </span>
-      </span>
-      <span className={styles.action}>
-        <ChevronDown aria-hidden="true" />
-      </span>
-    </>
-  );
-}
-
-function AppointmentPending({
-  items,
-  onOpen,
-}: {
-  items: NonNullable<HomeState["home"]["data"]>["pendingAppointments"];
-  onOpen: (id: string) => void;
-}): ReactElement {
-  const [requestedPage, setPage] = useState(1);
-  const page = Math.min(requestedPage, Math.max(1, Math.ceil(items.length / PENDING_PAGE_SIZE)));
-  return (
-    <PendingDisclosure summary={<AppointmentSummary count={items.length} />}>
+    <PendingDisclosure
+      open={open}
+      onOpenChange={(next) => void setSelection({ grupo: next ? id : null, pagina: null })}
+      summary={
+        <>
+          <span className={styles.identity}>
+            <strong>{title}</strong>
+            <span>
+              {items.length} {items.length === 1 ? "item" : "itens"}
+            </span>
+          </span>
+          <span className={styles.action}>
+            <ChevronDown aria-hidden="true" />
+          </span>
+        </>
+      }
+    >
       <ul className={styles.lessonList}>
         {items.slice((page - 1) * PENDING_PAGE_SIZE, page * PENDING_PAGE_SIZE).map((item) => (
-          <li key={item.id}>
-            <button
-              type="button"
-              className={`${styles.placementCase} w-full text-left`}
-              onClick={() => onOpen(item.id)}
-            >
-              <strong className={styles.caseName}>{item.studentName}</strong>
-              <span className={styles.preview}>
-                {formatDateOnlyBR(item.date)} · {item.startTime}–{item.endTime}
-              </span>
-              <span
-                className={
-                  item.ageDays >= URGENT_APPOINTMENT_DAYS ? styles.highPriority : styles.preview
-                }
-              >
-                {item.ageDays >= URGENT_APPOINTMENT_DAYS ? "Muito atrasado · " : ""}Há{" "}
-                {item.ageDays} dias
+          <li key={item.href}>
+            <Link href={item.href} className={`${styles.placementCase} ${layout.pendingLink}`}>
+              <strong className={styles.caseName}>{item.name}</strong>
+              <span className={item.overdue ? styles.highPriority : styles.preview}>
+                {item.context}
               </span>
               <span className={styles.action}>
-                Registrar atendimento <ArrowRight aria-hidden="true" />
+                {item.action}
+                <ArrowRight aria-hidden="true" />
               </span>
-            </button>
+            </Link>
           </li>
         ))}
       </ul>
       <PendingPagination
         total={items.length}
         page={page}
-        onPageChange={setPage}
-        label="Paginação de atendimentos sem registro"
+        onPageChange={(pagina) => void setSelection({ grupo: id, pagina })}
+        label={`Paginação de ${title}`}
       />
     </PendingDisclosure>
   );
 }
 
-function AppointmentSummary({ count }: { count: number }): ReactElement {
+function PendingContents({ home, pending }: Pick<HomeState, "home" | "pending">): ReactElement {
+  if (home.isError || pending.isError)
+    return (
+      <div role="alert" className={styles.feedback}>
+        <p>Não foi possível carregar as pendências.</p>
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={() => {
+            if (home.isError) void home.refetch();
+            if (pending.isError) void pending.refetch();
+          }}
+        >
+          Tentar novamente
+        </Button>
+      </div>
+    );
+  if (home.isPending || pending.isPending)
+    return (
+      <p role="status" className={styles.feedback}>
+        Carregando pendências…
+      </p>
+    );
+  const populated = groups(home.data, pending.data).filter((group) => group.items.length > 0);
+  if (populated.length > 0)
+    return (
+      <>
+        {populated.map((group) => (
+          <PendingGroup key={group.id} {...group} />
+        ))}
+      </>
+    );
   return (
-    <>
-      <span className={`${styles.icon} ${styles.recordIcon}`}>
-        <CalendarCheck aria-hidden="true" />
-      </span>
-      <span className={styles.identity}>
-        <strong>Atendimento sem registro</strong>
-        <span>
-          {count} {count === 1 ? "atendimento" : "atendimentos"}
-        </span>
-      </span>
-      <span className={styles.action}>
-        <ChevronDown aria-hidden="true" />
-      </span>
-    </>
+    <div className={styles.empty}>
+      <Inbox aria-hidden="true" />
+      <p>Nenhuma pendência neste período.</p>
+    </div>
   );
 }

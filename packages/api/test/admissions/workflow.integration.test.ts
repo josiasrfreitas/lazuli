@@ -229,3 +229,63 @@ void it("rescheduling is atomic, preserves the previous visit and prevents confl
     /atendimentos e aulas experimentais pendentes/u,
   );
 });
+
+void it("shows a scheduled experimental class to the substitute and not the usual teacher", async () => {
+  const fixture = await scenario();
+  const substitute = {
+    id: randomUUID(),
+    name: "Admissions Substitute",
+    email: `admissions-substitute-${randomUUID()}@example.test`,
+    role: "TEACHER" as const,
+    isEnabled: true,
+  };
+  await db.user.create({ data: substitute });
+  try {
+    const visit = await caller().admissions.schedule({
+      id: randomUUID(),
+      candidateId: fixture.id,
+      date: "2071-02-02",
+      meeting: {
+        kind: "TRIAL",
+        classId: fixture.classId,
+        scheduleSlotId: fixture.slotId,
+        classSessionId: null,
+      },
+    });
+    await db.classSubstitution.create({
+      data: {
+        classId: fixture.classId,
+        scheduleSlotId: fixture.slotId,
+        date: new Date("2071-02-02"),
+        teacherId: substitute.id,
+        recordedById: ENROLLMENT_ADMIN_ID,
+      },
+    });
+    const assigned = createCaller({
+      db,
+      staffUser: substitute,
+      now: beforeLesson,
+    }).teacherWorkspace;
+    const usual = createCaller({
+      db,
+      now: beforeLesson,
+      staffUser: {
+        ...substitute,
+        id: config.teacherId,
+        name: config.teacherName,
+        email: config.teacherEmail,
+      },
+    }).teacherWorkspace;
+    const visits = await assigned.visits();
+    assert.deepEqual(
+      visits.map(({ id, status }) => [id, status]),
+      [[visit.id, "SCHEDULED"]],
+    );
+    assert.deepEqual(await usual.visits(), []);
+    const detail = await assigned.visit({ id: visit.id });
+    assert.equal(detail.id, visit.id);
+  } finally {
+    await db.classSubstitution.deleteMany({ where: { teacherId: substitute.id } });
+    await db.user.delete({ where: { id: substitute.id } });
+  }
+});

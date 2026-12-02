@@ -57,3 +57,4 @@ export {
   emptyFormationAcademics,
   type FormationAcademics,
 } from "./formation.js";
+export { lockExpenseRecurrence } from "./expense-recurrence.js";

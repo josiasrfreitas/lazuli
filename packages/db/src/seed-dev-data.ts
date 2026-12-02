@@ -16,7 +16,12 @@ export type DevScheduleSlot = {
   endTime: string;
 };
 
-export type DevTeacherSeed = { key: string; name: string; email: string };
+export type DevTeacherSeed = {
+  key: string;
+  name: string;
+  email: string;
+  role: "ADMIN" | "TEACHER";
+};
 
 export type DevClassSeed = {
   key: string;
@@ -77,13 +82,18 @@ export const DEV_SYSTEM_ADMIN = {
 } as const;
 
 export const DEV_TEACHERS: readonly DevTeacherSeed[] = [
-  { key: "camila", name: "Camila Duarte", email: "camila.duarte@lazuli.local" },
-  { key: "rafael", name: "Rafael Mendes", email: "rafael.mendes@lazuli.local" },
-  { key: "juliana", name: "Juliana Prado", email: "juliana.prado@lazuli.local" },
-  { key: "heitor", name: "Heitor Vasconcelos", email: "heitor.vasconcelos@lazuli.local" },
-  { key: "beatriz", name: "Beatriz Albuquerque", email: "beatriz.albuquerque@lazuli.local" },
-  { key: "lucas", name: "Lucas Monteiro", email: "lucas.monteiro@lazuli.local" },
-  { key: "renata", name: "Renata Cavalcanti", email: "renata.cavalcanti@lazuli.local" },
+  { key: "camila", name: "Josias Ribeiro", email: "josias@fisklagarto.com.br", role: "ADMIN" },
+  { key: "rafael", name: "Bruno Almeida", email: "bruno@fisklagarto.com.br", role: "ADMIN" },
+  { key: "juliana", name: "Iago Jacinto", email: "iago@fisklagarto.com.br", role: "ADMIN" },
+  { key: "heitor", name: "Damares Araujo", email: "damares@fisklagarto.com.br", role: "ADMIN" },
+  { key: "beatriz", name: "Jade Araujo", email: "jade@fisklagarto.com.br", role: "ADMIN" },
+  { key: "lucas", name: "Najara Couto", email: "najara@fisklagarto.com.br", role: "ADMIN" },
+  {
+    key: "renata",
+    name: "Renata Cavalcanti",
+    email: "renata.cavalcanti@lazuli.local",
+    role: "TEACHER",
+  },
 ];
 
 const ADULT_AGE = 18;

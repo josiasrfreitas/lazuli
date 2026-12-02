@@ -24,3 +24,4 @@ export { sendPortalFailureEmail } from "./email/send-portal-failure-email.js";
 export type { SendPortalFailureEmailResult } from "./email/send-portal-failure-email.js";
 
 export { refreshStudentHealthPending } from "./students/health-pending.js";
+export { extendExpenseForecast } from "./finance/expense-forecast.js";

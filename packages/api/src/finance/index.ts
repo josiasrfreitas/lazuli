@@ -1,3 +1,8 @@
+import {
+  expenseReasonOperations,
+  type ExpenseReasonOperations,
+} from "./internal/expense-reasons.js";
+import { expenseOperations, type ExpenseOperations } from "./internal/expenses.js";
 import { treatmentInstallments } from "./internal/treatment-data.js";
 import { previewTreatment } from "./internal/treatment-preview.js";
 import { confirmTreatment, treatmentHistory } from "./internal/treatment-confirm.js";
@@ -93,6 +98,8 @@ import type {
  */
 export function finance(db: FinanceDatabase, staffUserId: string): FinanceModule {
   return {
+    ...expenseReasonOperations(db),
+    ...expenseOperations(db, staffUserId),
     treatmentInstallments: (values, now) => treatmentInstallments(db, { values, now }),
     previewTreatment: (values, now) => previewTreatment(db, { values, now }),
     confirmTreatment: (values, { actorName, now }) =>
@@ -159,7 +166,7 @@ function renegotiationFinance(
   };
 }
 
-export type FinanceModule = {
+export interface FinanceModule extends ExpenseOperations, ExpenseReasonOperations {
   treatmentInstallments: (
     values: FinancialTreatmentInstallments,
     now: Date,
@@ -273,7 +280,7 @@ export type FinanceModule = {
     studentIds: readonly string[];
     now: Date;
   }) => Promise<StudentOverdueTotal[]>;
-};
+}
 
 export type { BatchReconcileResult } from "./internal/batch-reconcile.js";
 export type { AddInstallmentAdjustmentResult, WaiveInstallmentResult } from "./treatments/index.js";

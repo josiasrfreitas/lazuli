@@ -1,0 +1,406 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Conferência financeira da migração de 2026</title><style>:root {
+  --ink:#0f1e3d; --muted:#45566a; --blue:#24527b; --rule:#ced6de; --gold:#d8ad4a;
+  --paper:#fff; --wash:#f3f6f8; --sand:#f8f3e5;
+  color:var(--ink); background:#e9edf1; font:15px/1.45 Arial, sans-serif;
+}
+* {box-sizing:border-box}
+body {margin:0}
+nav {max-width:210mm; margin:18px auto 0; padding:0 2px; display:flex; align-items:center; justify-content:space-between; gap:12px}
+nav label {font-size:13px; color:var(--muted); margin-right:8px}
+select,button {font:inherit; border:1px solid var(--rule); padding:8px 10px; border-radius:4px; color:var(--ink); background:white}
+button {background:var(--ink); color:white; border-color:var(--ink); cursor:pointer}
+:focus-visible {outline:3px solid #a67a16; outline-offset:3px}
+main {width:min(100%,210mm); margin:14px auto 40px}
+.sheet {background:var(--paper); min-height:297mm; padding:10mm 14mm 8mm; margin-bottom:18px; box-shadow:0 2px 12px #19304618; display:flex; flex-direction:column; scroll-margin:12px}
+.mast {display:flex; align-items:center; justify-content:space-between; gap:12px; border-bottom:1px solid var(--ink); padding-bottom:9px; margin-bottom:20px}
+.mast img {width:136px; height:auto; display:block}
+.mast span,footer,.section {font-size:11px; letter-spacing:.065em}
+.mast em {font-style:normal; color:#846420; margin:0 6px}
+.kicker {font-weight:600; text-transform:uppercase; font-size:10.8px; letter-spacing:.105em}
+.section {color:var(--blue); margin-bottom:4px}
+h1,h2 {font:normal clamp(32px,5vw,46px)/1.08 Georgia,serif; letter-spacing:-.038em; margin:0 0 14px}
+h3 {font:normal 22px/1.16 Georgia,serif; letter-spacing:-.02em; margin:18px 0 8px}
+p {margin:5px 0 7px} .lead {font:normal 16px/1.4 Georgia,serif; color:var(--muted); margin:0 0 13px; max-width:64ch}
+.money {margin:7px 0 10px; background:var(--ink); color:white; padding:18px 21px 16px; border-top:4px solid var(--gold)}
+.money .kicker {color:#f2d587} .amount {font:normal 52px/1.05 Georgia,serif; letter-spacing:-.04em; margin-top:10px}
+.amount span {font-size:.53em; letter-spacing:0} .money p {font-size:13px; margin:4px 0 14px; color:#e3e8ef}
+.stack {height:10px; display:flex; gap:2px} .stack i {background:var(--blue)} .stack i:nth-child(2){background:#c79c40} .stack i:nth-child(3){background:#a9b6c5}
+.financial {height:14px} .financial i {background:#88b9d6} .financial i:nth-child(2){background:#dfb555} .financial i:nth-child(3){background:#eff3f5}
+.legend {display:grid; grid-template-columns:1fr 1fr 1.2fr; gap:12px; margin-top:9px}
+.legend span,.legend b {display:block; font-size:13px}.legend span {color:#eff1f6;font-size:11.5px}
+.legend span:before {content:"";display:inline-block;width:8px;height:8px;margin-right:5px;background:#88b9d6}
+.legend div:nth-child(2) span:before {background:#dfb555}.legend div:nth-child(3) span:before {background:#eff3f5}
+.cols {display:grid; grid-template-columns:1fr 1fr; gap:20px}
+.cols>div {min-width:0}.cols h3 {font-size:20px;margin-top:10px}
+.statline,.semester {display:flex; border-top:1px solid var(--rule); border-bottom:1px solid var(--rule); margin:4px 0 8px; padding:11px 0}
+.stat,.semester>div {flex:1; display:flex;flex-direction:column; padding:0 12px; border-left:1px solid var(--rule)}
+.stat:first-child,.semester>div:first-child {border:none;padding-left:0}
+.stat strong,.semester b {font:normal 34px/1.05 Georgia,serif; letter-spacing:-.035em}
+.stat span,.semester span,.measure small,.freq small {font-size:12px;color:var(--muted);line-height:1.35;margin-top:4px}
+.measure {margin:4px 0 7px}.measure>div:first-child,.freq>div:first-child {display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:14px}
+.track {height:9px;background:#e4e9ed;margin:6px 0 2px}.track i {height:100%;display:block;background:var(--blue)}
+.note {border-left:3px solid var(--gold);background:var(--sand);padding:8px 12px;color:var(--ink);font-size:13px}
+.freq {padding:7px 0}.freq>div span {font-size:12px;color:var(--muted)}.freq .stack {margin:5px 0 0}
+a {color:#204f78;text-decoration-color:#7999b3;text-underline-offset:2px}
+.sources,.detail a {font-size:12px}.sources {margin:3px 0 4px}
+.checks {list-style:none;margin:5px 0 1px;padding:0}
+.checks li {display:grid;grid-template-columns:18px 1fr;gap:10px;padding:8px 0;border-top:1px solid var(--rule);break-inside:avoid}
+.checks input {margin:2px 0 0;width:16px;height:16px;accent-color:var(--blue);cursor:pointer}
+.checks label {font-weight:600;cursor:pointer;display:block;font-size:14px;line-height:1.32}
+.detail {display:block;color:var(--muted);font-size:13px;line-height:1.37;margin-top:2px}
+table {border-collapse:collapse;width:100%;font-size:13px;margin:4px 0 11px;break-inside:avoid}
+th,td {text-align:left;padding:7px 8px;border-bottom:1px solid var(--rule)} th {background:var(--wash);font-size:11px;line-height:1.3}
+footer {margin-top:auto;padding-top:15px;display:flex;justify-content:space-between;color:var(--muted);border-bottom:2px solid var(--gold);padding-bottom:6px}
+@media screen and (max-width:650px) {
+  nav {padding:0 12px;flex-wrap:wrap} select,button {font-size:13px}
+  main {margin-top:12px} .sheet {padding:20px 18px; min-height:auto}
+  .mast span {max-width:12em;text-align:right} .cols {grid-template-columns:1fr;gap:5px} .amount {font-size:40px}
+  .statline {flex-wrap:wrap;row-gap:12px}.stat {flex-basis:45%}
+  .legend {gap:6px}.legend b {font-size:12px}.legend span {font-size:10.5px}
+  th,td {padding:5px 3px}.statline .stat:nth-child(3){border:0;padding-left:0}
+}
+@page {size:A4 portrait; margin:0}
+@media print {
+  :root {background:white;font-size:10.5pt} body {print-color-adjust:exact;-webkit-print-color-adjust:exact}
+  nav {display:none} main {margin:0;width:auto}
+  .sheet {width:210mm;min-height:296mm;margin:0;box-shadow:none;break-after:page}
+  .sheet:last-child {break-after:auto} .mast {margin-bottom:13px}
+  h1,h2 {font-size:34pt} h3 {break-after:avoid}
+  .checks li,.money,.cols,.statline,.semester {break-inside:avoid}
+}
+#p5 .cols:last-of-type {margin-top:9px;border-top:1px solid var(--ink)}
+#p5 .cols:last-of-type>div+div {border-left:1px solid var(--rule);padding-left:12px}
+#p5 .checks li {gap:6px;grid-template-columns:15px 1fr;padding:6px 0}
+#p5 .checks input {width:14px;height:14px}
+@media screen and (max-width:650px) {#p5 .cols:last-of-type>div+div{border:0;padding-left:0}}
+@media print {
+  #p4 .checks li,#p5 .checks li {padding:4px 0}
+  #p4 h3,#p5 h3 {margin-top:8px;margin-bottom:5px}
+  #p4 .statline {padding:7px 0}
+  #p4 th,#p4 td {padding-top:5px;padding-bottom:5px}
+  #p5 .mast {margin-bottom:8px}
+  #p5 .note {margin:3px 0}
+  #p5 .cols:last-of-type {gap:13px}
+  #p5 .cols:last-of-type>div+div {padding-left:8px}
+}
+.semester {border-bottom:6px solid transparent;border-image:linear-gradient(to right,#adbac8 5.23%,#24527b 5.23% 86.63%,#d8ad4a 86.63%) 0 0 6}
+.attendance-status {margin:0 0 10px}
+@media print {#p1 .mast,#p2 .mast {margin-bottom:5px} #p1 table td,#p1 table th {padding:3px 7px} #p1 h3 {margin-top:8px} #p2 .checks li {padding:5px 0}}@media print {#p2 .checks li{padding:3px 0} #p2 .lead,#p2 h3,#p2 h2{margin-bottom:3px} #p2 .detail{line-height:1.27}}
+.ask{display:block;padding:7px 0;border-top:1px solid var(--rule);font-size:14px}.ask input{vertical-align:middle;margin:0 6px 0 0}.sheet>p{max-width:78ch}.sheet h3{margin-top:14px} @media print{.sheet>p{font-size:10.5pt;line-height:1.4}}article{max-width:960px;margin:1rem auto;padding:4vw;background:white}article h2{font-size:28px;margin:2rem 0 1rem}article h3{margin-top:1.5rem}article table{font-size:14px}article td{vertical-align:top}.menu{border-left:4px solid var(--gold);padding:8px 16px;background:var(--wash)}article a{overflow-wrap:anywhere}article table{break-inside:auto}tr{break-inside:avoid} @page{size:A4;margin:15mm}@media print{article{margin:0;padding:0} article table{font-size:9pt}nav{display:none}} </style><nav><a href="relatorio-migracao-gerencia.html">Voltar ao relatório da escola</a><button onclick="window.print()">Imprimir / salvar PDF</button></nav><article><h1>Conferência financeira da migração de 2026</h1>
+<div class="menu"><p>Comece pelos pagamentos que a escola registrou como recebidos. Depois veja o que falta para saber qual parcela foi quitada e quanto cada família ainda deve.</p><div class="sources"><a href="#valores-conferidos-nos-arquivos">Pagamentos e crédito recorrente</a> · <a href="#cobertura-por-aluno">Contratos e pagadores para conferir</a> · <a href="#ficha-de-conferencia-sem-identificacao-pessoal">Exemplo de ficha de contrato</a> · <a href="#despesas-da-escola">Despesas pagas e a pagar</a></div></div><h2 id="recebiveis">Recebíveis</h2>
+<p>O recorte vai de 1º de janeiro a 31 de dezembro de 2026. “Contas recebidas” registra pagamentos de 2026 até 24 de outubro. “Contas a receber” mostra os lançamentos que a escola exportou como em aberto, com valor por aluno, mas sem vencimento ou data de posição. A seção de provisionados tem datas e situação próprias. Os intervalos impressos nas capas dos relatórios são filtros de emissão e abrangem vários anos. <a href="https://drive.google.com/open?id=1PhP6oB80bKZ-z7x0REQ5SBY32oGmRMNS">Contas a receber</a> · <a href="https://drive.google.com/open?id=1N2YhiENt0GqPWPH-2Yu-4KCfcbjXn5md">Contas recebidas</a></p>
+<h3 id="valores-conferidos-nos-arquivos">Valores conferidos nos arquivos</h3>
+<p>Contei linhas numeradas e somei os valores em centavos antes de filtrar o ano. As referências de linha nos dois arquivos financeiros são da aba Planilha1.</p>
+<table>
+<thead>
+<tr>
+<th>Seção completa</th>
+<th style="text-align:right">Linhas</th>
+<th style="text-align:right">Valor</th>
+<th>Controle do original</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A receber</td>
+<td style="text-align:right">2.320</td>
+<td style="text-align:right">R$ 623.698,03</td>
+<td>Fecha com a linha 2664 e a soma dos subtotais. A mesma linha imprime R$ 11.069,00 em atraso, sem indicar a data da posição.</td>
+</tr>
+<tr>
+<td>Recebidos</td>
+<td style="text-align:right">7.027</td>
+<td style="text-align:right">R$ 2.019.300,88</td>
+<td>Fecha com os seis subtotais nas linhas 35, 268, 1221, 7758, 7763 e 7797 e com a linha 7881.</td>
+</tr>
+<tr>
+<td>Provisionados</td>
+<td style="text-align:right">70</td>
+<td style="text-align:right">R$ 15.023,88</td>
+<td>Fecha com os subtotais nas linhas 7805, 7876 e 7879 e com a linha 7881. São 69 “Compensado” (R$ 14.836,88) e um “A Compensar” (R$ 187,00).</td>
+</tr>
+</tbody>
+</table>
+<p>Pela coluna “Data Pgto.”, a seção de recebidos de 2026 soma R$ 844.046,24 em 3.082 linhas, de 01/01 a 24/10. Os demais pagamentos do mesmo extrato somam R$ 5.670,00 em 2023, R$ 205.035,57 em 2024 e R$ 964.549,07 em 2025. A coluna “Banco” indica conta ou caixa da escola nas 3.082 linhas. A conciliação com extratos é necessária para comprovar o crédito bancário e recuperar o meio de pagamento quando a ficha exigir esse dado.</p>
+<table>
+<thead>
+<tr>
+<th>Grupo dos recebidos</th>
+<th style="text-align:right">Linhas com pagamento em 2026</th>
+<th style="text-align:right">Valor pago</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Mensalidade</td>
+<td style="text-align:right">2.612</td>
+<td style="text-align:right">R$ 564.358,41</td>
+</tr>
+<tr>
+<td>Material didático</td>
+<td style="text-align:right">335</td>
+<td style="text-align:right">R$ 253.466,85</td>
+</tr>
+<tr>
+<td>Entrada</td>
+<td style="text-align:right">87</td>
+<td style="text-align:right">R$ 20.116,89</td>
+</tr>
+<tr>
+<td>Acordo cancelamento</td>
+<td style="text-align:right">20</td>
+<td style="text-align:right">R$ 4.440,31</td>
+</tr>
+<tr>
+<td>Vendas</td>
+<td style="text-align:right">28</td>
+<td style="text-align:right">R$ 1.663,78</td>
+</tr>
+<tr>
+<td>Total</td>
+<td style="text-align:right">3.082</td>
+<td style="text-align:right">R$ 844.046,24</td>
+</tr>
+</tbody>
+</table>
+<p>Pela coluna “Venc.”, há 3.086 linhas vencendo em 2026 na seção de recebidos. Dessas, 3.024 registram pagamento em 2026 e 62 registram pagamento em 2025 (R$ 37.088,88), inclusive uma mensalidade com valor zero. Em sentido inverso, 55 dos recebimentos de 2026 venciam em 2025 (R$ 11.400,58) e três vencem em 2027 (R$ 635,00). Seis lançamentos com vencimento entre 22/11 e 31/12 já aparecem nos recebidos, somando R$ 1.150,00. Os vencimentos futuros do extrato vão até 05/05/2027. A vigência do contrato e o saldo de abertura precisam da ficha correspondente, inclusive quando a série atravessa a virada do ano. <a href="https://drive.google.com/open?id=1N2YhiENt0GqPWPH-2Yu-4KCfcbjXn5md">Contas recebidas, Planilha1, linhas 4–7797</a></p>
+<p>Nos provisionados, 30 linhas têm data de pagamento em 2026, de 04/01 a 13/10, e previsão até 27/10. Todas aparecem no grupo “Crédito recorrente”. Vinte e nove estão como “Compensado” (R$ 5.703,00) e uma como “A Compensar” (R$ 187,00, linha 7875). Pelo campo “Previsão Pag.”, são 35 movimentos previstos para 2026 (R$ 6.799,62), cinco deles com data de pagamento em 2025. O provisionado permanece na sua seção até a conferência com a operadora. <a href="https://drive.google.com/open?id=1N2YhiENt0GqPWPH-2Yu-4KCfcbjXn5md">Contas recebidas, Planilha1, linhas 7798–7881</a></p>
+<h3 id="o-que-podemos-situar-no-ano-entre-os-titulos-em-aberto">O que podemos situar no ano entre os títulos em aberto</h3>
+<p>Os 2.320 títulos incluem 2.143 mensalidades (R$ 482.151,80), 176 parcelas de material (R$ 141.336,23) e uma linha sem histórico (R$ 210,00, linha 6). O “Histórico” traz a posição e a quantidade de parcelas em 2.319 linhas. A fração indica a posição, como 04/11 para a quarta de onze. O dia de vencimento precisa de evidência separada. <a href="https://drive.google.com/open?id=1PhP6oB80bKZ-z7x0REQ5SBY32oGmRMNS">Contas a receber, Planilha1, linhas 4–2664</a></p>
+<p>Para propor um calendário, deduzi o início pelo número do lançamento menos a posição mais um. Exigi sequência de números sem lacunas, nome e grupo consistentes, frações impressas coerentes, pelo menos dois recebidos no início e dois abertos no fim, e vencimentos observados em cadência mensal, com ajuste nos meses mais curtos. Os títulos foram usados uma vez. O teste produziu 236 séries de mensalidades que passam por 2026, com 1.661 linhas recebidas e 1.000 em aberto. Das recebidas nessa amostra, 1.656 têm pagamento em 2026 e 1.659 têm vencimento em 2026. Para material foram oito séries, com 27 linhas recebidas e vencidas em 2026 e 33 em aberto. Os resultados propõem posições e datas para conferência na ficha.</p>
+<table>
+<thead>
+<tr>
+<th>Data inferida dos títulos que constam em aberto</th>
+<th style="text-align:right">Mensalidades</th>
+<th style="text-align:right">Material</th>
+<th style="text-align:right">Sem histórico</th>
+<th style="text-align:right">Valor da fonte</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Antes de 21/11/2026, dentro do ano</td>
+<td style="text-align:right">231</td>
+<td style="text-align:right">9</td>
+<td style="text-align:right">0</td>
+<td style="text-align:right">R$ 50.765,99</td>
+</tr>
+<tr>
+<td>Em 21/11/2026</td>
+<td style="text-align:right">0</td>
+<td style="text-align:right">0</td>
+<td style="text-align:right">0</td>
+<td style="text-align:right">R$ 0,00</td>
+</tr>
+<tr>
+<td>Depois de 21/11/2026, até 31/12</td>
+<td style="text-align:right">341</td>
+<td style="text-align:right">11</td>
+<td style="text-align:right">0</td>
+<td style="text-align:right">R$ 74.821,23</td>
+</tr>
+<tr>
+<td>Em 2027</td>
+<td style="text-align:right">428</td>
+<td style="text-align:right">13</td>
+<td style="text-align:right">0</td>
+<td style="text-align:right">R$ 95.163,50</td>
+</tr>
+<tr>
+<td>Ano indeterminado</td>
+<td style="text-align:right">1.143</td>
+<td style="text-align:right">143</td>
+<td style="text-align:right">1</td>
+<td style="text-align:right">R$ 402.947,31</td>
+</tr>
+</tbody>
+</table>
+<p>Usei 21/11, data da análise, somente para demonstrar como se classifica o calendário proposto. São 592 títulos com vencimento sugerido em 2026 (R$ 125.587,22). Os 1.287 sem ano incluem os dez títulos zerados de “Contas a receber”. A tabela usa os valores da exportação sem movimento posterior e não comprova o saldo em 21/11. A data de emissão desse saldo e os movimentos posteriores precisam ser confirmados. A soma projetada dos vencidos em 2026 mede outra posição que os R$ 11.069,00 impressos no rodapé, cuja data desconhecemos.</p>
+<p>O calendário do Lazuli gera parcelas a partir do primeiro vencimento. Reapliquei a regra às 236 propostas de mensalidade. Para 13 séries, ela mudaria 89 vencimentos de 2026 que estão impressos em “Contas recebidas”, além de 41 datas ainda inferidas de 2026. É preciso preservar os vencimentos confirmados título a título. <a href="https://github.com/josiasrfreitas/lazuli/blob/7617f2ab/packages/domain/src/monthly-contract.ts">Cálculo do calendário no Lazuli</a></p>
+<h3 id="qual-parcela-cada-recebimento-identifica">Qual parcela cada recebimento identifica</h3>
+<p>As 3.082 linhas recebidas em 2026 têm um número de lançamento próprio, nome, grupo, vencimento, data de pagamento e valor pago. Isso identifica o lançamento ao qual o legado atribuiu a linha, inclusive 3.020 com valor positivo e 62 mensalidades com valor zero. O arquivo não traz número de comprovante, composição do pagamento, valor original, ajustes nem saldo restante. Entre as 3.086 linhas que vencem em 2026, 3.023 têm valor pago positivo e 63 têm valor zero. A contagem exata de quantas parcelas foram integralmente quitadas depende do principal, dos ajustes e das baixas. A ficha deve explicar os zeros antes de registrá-los como pagamento, desconto ou cancelamento.</p>
+<p>Para ligar recebimentos a títulos de “Contas a receber”, testei número de lançamento nos dois sentidos, a coincidência de nome normalizado, grupo e valor e, quando possível, posição e vencimento na série. Os 2.320 IDs a receber, os 7.027 IDs recebidos e os 70 IDs provisionados são únicos em suas seções e disjuntos entre si. Todos os 302 nomes de “Contas a receber” aparecem em recebidos em algum momento do histórico. No recorte, 1.750 dos 3.082 recebidos têm mais de uma candidata aberta de mesmo nome, grupo e valor, 88 têm uma só candidata e 1.244 não têm nenhuma. Só 34 das 88 coincidências únicas são recíprocas dentro do ano. No sentido inverso, dos 2.320 títulos em aberto, 1.074 têm vários recebidos candidatos, 261 têm um e 985 não têm nenhum. Nenhum recebimento de 2026 comprova baixa de um dos títulos exportados em aberto. O documento “Contas a receber” não cobre os lançamentos exportados nas seções de recebidos ou provisionados.</p>
+<ul>
+<li><strong>Valor repetido.</strong> As linhas 7708 e 7710 de “Contas recebidas” registram R$ 210,00 no mesmo dia, mas têm números e vencimentos diferentes. Em “Contas a receber”, as linhas 132, 457 e 813 são três das dez candidatas do mesmo nome, grupo e valor. As frações e a cadência situam as duas recebidas em posições anteriores da mesma série. Na coincidência recíproca das linhas 1220 (recebidas) e 2035 (a receber), o valor e grupo batem, mas o número de lançamento difere.</li>
+<li><strong>Possível pagamento parcial ou ajuste.</strong> Na série das linhas 6785, 7093, 7411 e 7712 de “Contas recebidas”, três movimentos são de R$ 240,00 e um de R$ 250,00. As linhas 371 e 723 de “Contas a receber” mostram as duas posições seguintes por R$ 240,00 cada. Falta o principal do título que recebeu R$ 250,00, o detalhamento do ajuste e o saldo daquela posição. As linhas 7259 e 7614 trazem ainda R$ 230,00 e R$ 0,00 em posições sucessivas de outra série. Nenhum desses exemplos, por si só, comprova baixa parcial ou explica o zero.</li>
+<li><strong>Possível divisão de um pagamento.</strong> Há 152 agrupamentos por nome, dia e conta com mais de um lançamento positivo, totalizando 344 linhas. Em 79 grupos, 165 linhas abrangem rubricas diferentes. Nas linhas 1219 e 7713 de “Contas recebidas”, material e mensalidade aparecem no mesmo dia e conta por R$ 24,00 e R$ 220,00. A ficha ou o comprovante precisa dizer se foi um pagamento de R$ 244,00 dividido em duas parcelas ou dois pagamentos. Os relatórios não permitem confirmar uma divisão nem contar quantos pagamentos foram parciais.</li>
+</ul>
+<p><a href="https://drive.google.com/open?id=1PhP6oB80bKZ-z7x0REQ5SBY32oGmRMNS">Contas a receber</a> · <a href="https://drive.google.com/open?id=1N2YhiENt0GqPWPH-2Yu-4KCfcbjXn5md">Contas recebidas</a> · <a href="https://github.com/josiasrfreitas/lazuli/blob/7617f2ab/packages/api/src/finance/internal/register-payment.ts">Registro de pagamento no Lazuli</a></p>
+<h2 id="contratos">Contratos</h2>
+<p>A lista completa de contratos deve vir da ficha ou do cadastro de contratos que a escola usa no legado. A pasta de Recebíveis tem duas exportações de lançamentos. Nenhuma traz número de contrato, situação contratual, assinatura, vigência, preço combinado ou desconto. “Nº Lanç.” identifica a linha financeira; um aluno pode ter várias séries ou contratos. Em <code>FÓRMULAS!N2:W323</code>, 322 nomes aparecem numa base do controle com responsável, turma, tipo e início. A coluna “CONTRATO” traz 300 “Anual” e 21 “Semestral”. A coluna “INÍCIO” traz 143 datas de 2024 e 178 de 2025, de 12/01/2024 a 21/07/2025. A linha 323 tem nome sem tipo ou início. São valores históricos preservados no XLSX. O tipo não identifica um contrato, e a aba não traz término, preço, descontos, vínculo com parcela ou pagamentos. As datas de <code>ALUNOS PPT!S:T</code> estão no grupo “PROGRAMAÇÃO” e ajudam a conferir os períodos pedagógicos. <a href="https://drive.google.com/drive/folders/1-kSatD50mRV-bt9WyG2igG1bJ7Y4qSVk">Pasta de Recebíveis</a> · <a href="https://drive.google.com/open?id=107pMyTIwTx84SKVvmvTMv_WwOMf6fEC9">Controle Pedagógico</a></p>
+<h3 id="cobertura-por-aluno">Cobertura por aluno</h3>
+<p>Nas listas escolares dos dois semestres há 344 nomes. Desses, 332 têm histórico financeiro parcial de 2026, 12 estão sem movimento financeiro identificado no ano e zero tem contrato completamente reconstruído. Ao incluir os demais arquivos para procurar contratos quitados e pessoas fora dos retratos, obtém-se o universo ampliado abaixo. Usei a união dos nomes nas abas <code>ALUNOS!A2:M327</code>, <code>ALUNOS 2026.1!A2:K299</code>, <code>ALUNOS PPT!A3:W413</code> e nos dois arquivos de Recebíveis, incluindo o financeiro com pagamento ou vencimento datado em 2026, provisionado datado e título aberto sem data. O recorte deduplica grafias iguais após remover diferenças de caixa, acento e espaços. São 344 nomes nas duas abas regulares, 227 em PPT, 446 no conjunto pedagógico e 32 nomes adicionais com evidência financeira datada. Os totais medem nomes distintos nas fontes, sujeitos a homônimos e variantes de grafia. Os 302 nomes com títulos em aberto foram encontrados nas duas abas regulares consideradas em conjunto. Entre os 381 nomes com financeiro datado, 241 já têm tipo e início histórico em <code>FÓRMULAS</code> (226 anuais e 15 semestrais). Se o tipo corresponder a 12 ou 6 meses, 137 dessas vigências poderiam alcançar 2026. A aba histórica também acrescenta 46 nomes fora do universo principal, sem vínculo independente com 2026. Desses, 21 poderiam ter vigência alcançando 2026 pela mesma hipótese. Os 21 ficam na lista privada para confirmação, sem presumir datas de término ou contrato vigente.</p>
+<table>
+<thead>
+<tr>
+<th>Cobertura para abrir um contrato e seu extrato</th>
+<th style="text-align:right">Nomes</th>
+<th>Critério</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Completa</td>
+<td style="text-align:right">0 de 478</td>
+<td>Exige identificação de cada contrato e situação, aluno, responsável financeiro, data do acordo e vigência, condições de mensalidade e material, principal e vencimento das parcelas, pagamentos aplicados, ajustes, estornos e saldo em data comum.</td>
+</tr>
+<tr>
+<td>Parcial</td>
+<td style="text-align:right">381 de 478</td>
+<td>Têm pagamento, vencimento ou provisão em 2026. Os títulos abertos com vencimento sugerido em 2026 pertencem a 238 nomes já nesse grupo.</td>
+</tr>
+<tr>
+<td>Sem dados financeiros de 2026 nessas fontes</td>
+<td style="text-align:right">97 de 478</td>
+<td>Constam no Controle Pedagógico. Nenhum desses nomes tem título aberto com ano indeterminado que amplie a cobertura. A ausência de lançamento em 2026 não estabelece a situação contratual.</td>
+</tr>
+</tbody>
+</table>
+<p>As abas <code>ALUNOS</code> e <code>ALUNOS 2026.1</code> indicam um único nome de responsável para 332 dos 381 nomes com financeiro no recorte. A coluna <code>FÓRMULAS!O</code> recupera mais 41 responsáveis, coincide em 192 casos e diverge em oito. Considerando as três abas, são 365 nomes com um único responsável identificado, oito com divergência e oito sem vínculo recuperado. Para a migração, assumir o responsável cadastrado como pagador nos 365 casos e solicitar somente as exceções. Nos demais 16, confirmar o vínculo. O número da conta da escola identifica quem recebeu, e a coluna “Aluno/Fornecedor” identifica o nome no lançamento. Nenhum desses campos identifica uma exceção de pagador.</p>
+<p>Os oito casos sem responsável recuperado podem ser localizados em “Contas recebidas”, Planilha1, linhas 20, 21, 24, 28, 876, 4923, 4962 e 7784. Cada linha representa um nome distinto com pagamento em 2026. <a href="https://drive.google.com/open?id=1N2YhiENt0GqPWPH-2Yu-4KCfcbjXn5md">Contas recebidas</a></p>
+<table>
+<thead>
+<tr>
+<th style="text-align:right">Caso com responsável divergente em Contas recebidas, Planilha1</th>
+<th style="text-align:right">Linha em ALUNOS</th>
+<th style="text-align:right">Linha em ALUNOS 2026.1</th>
+<th style="text-align:right">Linha em FÓRMULAS</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:right">858</td>
+<td style="text-align:right">123</td>
+<td style="text-align:right">111</td>
+<td style="text-align:right">133</td>
+</tr>
+<tr>
+<td style="text-align:right">859</td>
+<td style="text-align:right">101</td>
+<td style="text-align:right">91</td>
+<td style="text-align:right">108</td>
+</tr>
+<tr>
+<td style="text-align:right">901</td>
+<td style="text-align:right">255</td>
+<td style="text-align:right">228</td>
+<td style="text-align:right">246</td>
+</tr>
+<tr>
+<td style="text-align:right">903</td>
+<td style="text-align:right">94</td>
+<td style="text-align:right">85</td>
+<td style="text-align:right">101</td>
+</tr>
+<tr>
+<td style="text-align:right">1040</td>
+<td style="text-align:right">313</td>
+<td style="text-align:right">285</td>
+<td style="text-align:right">309</td>
+</tr>
+<tr>
+<td style="text-align:right">4907</td>
+<td style="text-align:right">186</td>
+<td style="text-align:right">168</td>
+<td style="text-align:right">184</td>
+</tr>
+<tr>
+<td style="text-align:right">4942</td>
+<td style="text-align:right">315</td>
+<td style="text-align:right">287</td>
+<td style="text-align:right">311</td>
+</tr>
+<tr>
+<td style="text-align:right">5124</td>
+<td style="text-align:right"></td>
+<td style="text-align:right">36</td>
+<td style="text-align:right">40</td>
+</tr>
+</tbody>
+</table>
+<p>Nas abas de alunos, consultar as colunas A e B. Em <code>FÓRMULAS</code>, consultar N e O para o vínculo e V e W para tipo e início. Os 21 casos históricos a conferir por vigência estão nas linhas 10, 34, 44–45, 58, 104, 112, 117, 121, 131, 148, 155, 163, 182, 187, 219, 227, 229, 239, 256 e 265 da mesma aba. <a href="https://drive.google.com/open?id=107pMyTIwTx84SKVvmvTMv_WwOMf6fEC9">Controle Pedagógico</a></p>
+<h3 id="ficha-de-conferencia-sem-identificacao-pessoal">Ficha de conferência sem identificação pessoal</h3>
+<table>
+<thead>
+<tr>
+<th>Campo no Lazuli</th>
+<th>O que preencher na ficha de conferência</th>
+<th>O que consultar no legado</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Responsável financeiro</td>
+<td>O responsável identificado nas linhas 48 das abas <code>ALUNOS</code> e <code>ALUNOS 2026.1</code> e na linha 54 de <code>FÓRMULAS</code>, sob a premissa de migração.</td>
+<td>Exceção de pagador, se houver.</td>
+</tr>
+<tr>
+<td>Período do contrato</td>
+<td><code>FÓRMULAS!V54:W54</code> registra “Anual”, com início de 30/05/2025. A série de 12 parcelas tem primeiro vencimento observado em 15/07/2026; os dois vencimentos seguintes em aberto são sugeridos para 15/11 e 15/12.</td>
+<td>Número e situação do contrato que originou a série de 2026, data do acordo e vigência. A ficha pode esclarecer a relação dessa série com o início histórico.</td>
+</tr>
+<tr>
+<td>Mensalidades</td>
+<td>“Contas recebidas” linhas 6785, 7093, 7411 e 7712 registram R$ 240,00, R$ 240,00, R$ 250,00 e R$ 240,00, com data e Nº Lanç. As linhas 371 e 723 de “Contas a receber” registram R$ 240,00 nas posições 5/12 e 6/12.</td>
+<td>Mensalidade de referência, descontos, juros e outros ajustes, valor aplicado, eventual estorno e saldo por título.</td>
+</tr>
+<tr>
+<td>Material</td>
+<td>Como amostra separada, “Contas recebidas” linha 1220 registra R$ 660,00 em Material Didático em 19/10 e “Contas a receber” linha 2035 indica R$ 660,00 e posição 2/2. São lançamentos distintos do mesmo nome.</td>
+<td>Qual item foi contratado, se incluído, cobrado à parte ou emprestado, preço e desconto, condições e quais parcelas são dele.</td>
+</tr>
+</tbody>
+</table>
+<p><a href="https://github.com/josiasrfreitas/lazuli/blob/7617f2ab/apps/web/src/features/contracts/contract-setup-sections.tsx">Formulário de contratos no Lazuli</a> · <a href="https://github.com/josiasrfreitas/lazuli/blob/7617f2ab/docs/decisions/0007-model-receivables-as-a-payer-scoped-derived-ledger.md">Modelo de recebíveis por pagador</a></p>
+<h3 id="material">Material</h3>
+<p>As 335 linhas recebidas de Material Didático em 2026 se referem a 239 nomes. Desses, 237 coincidem com o Controle Pedagógico. Os 176 títulos de material em aberto correspondem a 134 nomes, todos recuperados nas abas regulares do controle, e 20 têm vencimento sugerido em 2026 (R$ 1.592,50). Dos 134 nomes, 102 têm ao menos uma marcação verdadeira em MAT1 ou MAT2 em uma das duas abas. Esses indicadores podem ajudar a localizar registros de material. Eles não identificam o item, a condição acordada nem qual lançamento liquidou a cobrança.</p>
+<p>O campo “PAGO” em <code>ALUNOS PPT!V3:V413</code> tem 13 “sim”, 14 “não” e três traços entre 411 linhas de acompanhamento, que incluem nomes repetidos. O campo pertence ao bloco “PRÓXIMO MATERIAL”. A aba <code>PEDIDO!A:E</code> lista 56 linhas de item e quantidade; só as linhas 37–38 têm uma observação que coincide exatamente com um nome do conjunto de alunos. Esse nome aparece em recebidos como material em 2026, mas o pedido não traz número do lançamento, preço ou vínculo contratual. O nome do item ajuda a procurar a ficha. O vínculo de uma cobrança a livro, apostila ou material do contrato segue sem comprovação. <a href="https://drive.google.com/open?id=107pMyTIwTx84SKVvmvTMv_WwOMf6fEC9">Controle Pedagógico</a></p>
+<h3 id="acordos-cancelamentos-renegociacoes-e-renovacoes">Acordos, cancelamentos, renegociações e renovações</h3>
+<p>O grupo “Acordo cancelamento” registra 20 recebimentos em 2026, de 30/01 a 18/08, para 16 nomes, somando R$ 4.440,31. Estão nas linhas 13–30 e 33–34 de “Contas recebidas”. Os 26 registros de todo o grupo fecham em R$ 5.724,31 no subtotal da linha 35. O arquivo preserva número do lançamento, vencimento, pagamento e valor. Para cada caso, falta a ficha com a data do acordo, o que mudou e as parcelas ou valores substituídos. Nenhuma das duas exportações numera o contrato de origem e o de destino. Renovações e renegociações sem vínculo explícito não podem ser contadas pelas séries. Marcações de “CHURN” e “Finalizado” no controle mostram acompanhamento pedagógico e podem orientar a busca pela ficha. <a href="https://drive.google.com/open?id=1N2YhiENt0GqPWPH-2Yu-4KCfcbjXn5md">Contas recebidas</a> · <a href="https://drive.google.com/open?id=107pMyTIwTx84SKVvmvTMv_WwOMf6fEC9">Controle Pedagógico</a></p>
+<h3 id="posicao-na-data-da-virada">Posição na data da virada</h3>
+<p>A escola e a equipe combinam o dia em que o Lazuli começa a controlar as cobranças. Se a mensalidade do mês passado venceu e ainda tem saldo nesse dia, o saldo está em atraso. Se a mensalidade do mês que vem tem saldo, ela está em aberto e a família ainda está no prazo. A parcela integralmente quitada entra no histórico, sem gerar nova cobrança.</p>
+<ul>
+<li>[ ] Enviar o cadastro de contratos vigentes em qualquer parte de 2026, inclusive os quitados ou encerrados no ano. Incluir número, aluno, situação, data do acordo, vigência, valores e descontos de mensalidade e material para os campos ainda sem comprovação. Aproveitar os inícios históricos já informados e confirmar a quais contratos eles pertencem, inclusive nos 21 casos históricos possivelmente vigentes em 2026.</li>
+<li>[ ] Informar as exceções ao responsável cadastrado como pagador e confirmar quem é o responsável nos 16 casos sem vínculo conclusivo, dos quais oito têm nomes divergentes e oito carecem de indicação. Usar as linhas indicadas acima e informar por aluno quem de fato paga.</li>
+<li>[ ] Fornecer a posição de Recebíveis na data combinada, por contrato, pagador e parcela. Incluir vencimento, valor original, ajustes, pagamento aplicado, estorno e saldo restante. Isso resolve a falta de vencimento em “Contas a receber” e permite conferir saldos por família. Para contratos anteriores a 2026, bastam os termos vigentes e o saldo inicial que afetam o ano.</li>
+<li>[ ] Completar o extrato de 2026 após 24/10, até a data acordada e com atualização até 31/12 quando o ano se encerrar. Incluir a compensação do provisionado da linha 7875, que estava prevista para 27/10.</li>
+<li>[ ] Conferir na ficha quais parcelas foram baixadas em cada pagamento com valor zero, parcial, dividido ou divergente, identificando o movimento e o valor aplicado a cada parcela. As linhas 7411, 7614 e o par 1219/7713 são pontos de partida para localizar esses campos no legado.</li>
+<li>[ ] Mostrar nas fichas de material o item combinado, a condição de entrega ou empréstimo, o preço, o desconto e as parcelas que o cobram. As marcações pedagógicas e os pedidos ajudam a localizar os itens, mas a cobrança só traz a rubrica.</li>
+<li>[ ] Depois da conferência principal, abrir as fichas dos 20 lançamentos de acordo com pagamento em 2026 e dos demais casos de cancelamento, renegociação ou renovação que afetam o ano. Indicar data, parcelas ou valores substituídos e, para renovação, número do contrato anterior e do novo.</li>
+</ul>
+<h2 id="despesas-da-escola">Despesas da escola</h2>
+<p>As despesas pertencem ao fornecedor ou funcionário indicado como favorecido. O Controle Pedagógico acrescenta dados de aulas e pessoas, sem chave de despesa que identifique quem lançou, autorizou ou pagou uma conta. <a href="https://drive.google.com/open?id=1Iwdx4n6m4l0WMvcr4FDZLkzZC9xJqjr7">Despesas a pagar</a> · <a href="https://drive.google.com/open?id=1NsEHdSVe-pHVJurnRHeizQPEszo2jTIU">Despesas já pagas</a></p>
+<table>
+<thead>
+<tr>
+<th>Pergunta</th>
+<th>Despesas a pagar · Planilha1</th>
+<th>Despesas já pagas · PDF, páginas 1 a 41</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Quanto pertence a 2026?</td>
+<td>109 lançamentos, R$ 117.347,93, conferidos no rodapé da linha 164. O cabeçalho na linha 3 abrange 01/08/2021–30/06/2030. Nenhuma das 109 linhas informa vencimento ou pagamento que a situe no ano.</td>
+<td>Li as 1.123 linhas por página e a soma de R$ 1.352.011,23 confere com o rodapé da página 41. Pela Data Pgto., 606 lançamentos de 01/01 a 24/10/2026 somam R$ 805.039,23. Dois venciam em 2025. Uma linha da página 1, por exemplo, vence em janeiro de 2026 e foi paga em dezembro de 2025, por isso fica fora do total anual de pagamentos.</td>
+</tr>
+<tr>
+<td>O que foi comprado ou contratado?</td>
+<td>109/109 têm Funcionário/Fornecedor, Histórico e Valor a Pagar. O histórico das linhas 6–7 identifica tributos e o da linha 15 identifica contabilidade. Em 11 o histórico só repete o favorecido, por comparação do texto normalizado.</td>
+<td>606/606 têm favorecido e histórico, assim como 1.123/1.123 no PDF inteiro. O texto pode descrever um serviço, tributo, folha, taxa ou compra. Na página 1 há taxas de cartão, e a 41 identifica uma compra para a escola. Em 30/606 o histórico repete o favorecido. Um texto diferente também pode trazer só uma categoria.</td>
+</tr>
+<tr>
+<td>Quem registrou, autorizou ou efetuou o pagamento?</td>
+<td>Zero de 109 identifica o registrador, zero identifica o autorizador e zero identifica quem efetuou o pagamento. O favorecido ou um nome no histórico é a pessoa ou entidade a que a despesa se refere.</td>
+<td>Zero de 606 traz identificação de registrador, autorizador ou executor em seu respectivo papel. O cabeçalho mostra Fornecedor/Funcionário, Banco, Histórico, Venc., Data Pgto. e Valor Pago.</td>
+</tr>
+<tr>
+<td>Como seria ou foi pago?</td>
+<td>Zero de 109 tem campo de meio previsto ou conta de saída. “CARTÃO INTER” aparece no histórico das linhas 38 e 106, como descrição da obrigação. O modo de pagar a fatura continua sem indicação.</td>
+<td>606/606 identificam Banco, com 527 INTER, 45 CAIXA DA ESCOLA e 34 CORA. Zero de 606 identifica inequivocamente o meio efetivo usado para quitar a despesa. Uma taxa de cartão descreve o gasto, e caixa indica a conta de saída.</td>
+</tr>
+</tbody>
+</table>
+<p>Para consulta sobre despesas, localizar o lançamento pelo número e pelo favorecido. Se a escola precisar reconstruir vencimentos, autorização ou meio de pagamento no Lazuli, consultar a ficha ou o comprovante apenas dos lançamentos em questão. A seção fica aberta a novas perguntas depois da implementação.</p>
+</article></html>
