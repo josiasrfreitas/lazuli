@@ -15,6 +15,7 @@ export {
 export {
   expenseInstallments,
   monthlyExpenseCount,
+  monthlyExpenseForecastEnd,
   monthlyExpenseOccurrences,
 } from "./expense-installments.js";
 export { resolveSemesterForDate, SemesterBucketError } from "./semester.js";

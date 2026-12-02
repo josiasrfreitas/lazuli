@@ -1,4 +1,5 @@
 import { splitPrincipal } from "./installment-amounts.js";
+import { saoPauloMonthDateOnlyUtcBounds } from "./session-time.js";
 import { addCalendarMonths } from "./monthly-contract.js";
 
 export function expenseInstallments(input: {
@@ -15,7 +16,7 @@ export function expenseInstallments(input: {
 type MonthlyExpenseTerm = { startsOn: string; endsOn: string | null };
 
 const MONTHS_PER_YEAR = 12;
-const INITIAL_OPEN_MONTHS = 12;
+const OPEN_FORECAST_MONTHS = 12;
 
 function calendarMonthIndex(date: string): number {
   const [year, month] = date.split("-");
@@ -26,18 +27,28 @@ function calendarMonthIndex(date: string): number {
 export function monthlyExpenseCount({ startsOn, endsOn }: MonthlyExpenseTerm): number {
   return endsOn
     ? calendarMonthIndex(endsOn) - calendarMonthIndex(startsOn) + 1
-    : INITIAL_OPEN_MONTHS;
+    : OPEN_FORECAST_MONTHS;
+}
+
+export function monthlyExpenseForecastEnd(now: Date): string {
+  const { startDateOnlyUtc } = saoPauloMonthDateOnlyUtcBounds(now);
+  return addCalendarMonths(startDateOnlyUtc.toISOString(), OPEN_FORECAST_MONTHS - 1);
 }
 
 export function monthlyExpenseOccurrences(input: {
   recurrence: MonthlyExpenseTerm;
+  afterCompetence?: string;
   competence: string;
   dueDate: string;
   amountCents: number;
 }): { amountCents: number; competence: string; dueDate: string }[] {
-  return Array.from({ length: monthlyExpenseCount(input.recurrence) }, (_unused, month) => ({
+  const firstMonth = input.afterCompetence
+    ? calendarMonthIndex(input.afterCompetence) - calendarMonthIndex(input.competence) + 1
+    : 0;
+  const length = monthlyExpenseCount(input.recurrence) - firstMonth;
+  return Array.from({ length }, (_unused, index) => ({
     amountCents: input.amountCents,
-    competence: addCalendarMonths(input.competence + "-01", month),
-    dueDate: addCalendarMonths(input.dueDate, month),
+    competence: addCalendarMonths(input.competence + "-01", firstMonth + index),
+    dueDate: addCalendarMonths(input.dueDate, firstMonth + index),
   }));
 }

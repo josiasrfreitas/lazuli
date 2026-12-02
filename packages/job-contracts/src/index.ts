@@ -248,6 +248,7 @@ export type StudentHealthRefreshQueue = {
 };
 
 export const PERIODIC_WORKFLOWS = {
+  expenses: { name: "expense-forecast-extend", cron: "0 15 3 * * *", timeout: "10m" },
   enrollment: { name: "enrollment-actions-process", cron: "0 5 3 * * *", timeout: "10m" },
   recovery: { name: "files-recover", cron: "0 10 6 * * *", timeout: "10m" },
   health: { name: "student-health-refresh", cron: "0 20 6 * * *", timeout: "10m" },
