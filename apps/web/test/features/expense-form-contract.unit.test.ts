@@ -63,3 +63,32 @@ void it("offers a monthly amount, independent billing date and both ways to end 
     assert.doesNotMatch(field, /type="date"/);
   }
 });
+
+void it("offers an explicit discard and keeps the original confirmation available after a lost response", () => {
+  const html = renderWithQueries(
+    createElement(ExpenseForm, {
+      firstField: createRef<HTMLInputElement>(),
+      suppliers: [],
+      createReason: () => Promise.reject(new Error("Unexpected creation")),
+      onSave: () => {},
+      close: () => {},
+      pending: false,
+      failure: null,
+      recovery: {
+        submission: {
+          supplierName: "Fornecedor",
+          reasonText: "Papel",
+          amountCents: 1000,
+          dueDate: "2026-12-15",
+          competence: "2026-12",
+        },
+        retryFocus: createRef<HTMLButtonElement>(),
+        discard: () => {},
+      },
+    }),
+  );
+  assert.match(html, /<fieldset[^>]*\bdisabled/);
+  assert.match(html, /type="button"[^>]*><span[^>]*>Descartar envio<\/span><\/button>/);
+  assert.match(html, /type="submit"[^>]*><span[^>]*>Verificar confirmação<\/span><\/button>/);
+  assert.match(html, /O envio pode já estar em Despesas/);
+});

@@ -30,6 +30,11 @@ import { ExpenseTerms } from "./expense-terms";
 
 const ISO_MONTH_LENGTH = "YYYY-MM".length;
 type ExpenseCommand = RouterInputs["finance"]["createExpense"];
+type ExpenseRecovery = {
+  submission: ExpenseCommand;
+  retryFocus: RefObject<HTMLButtonElement | null>;
+  discard: () => void;
+};
 
 export function NewExpenseDialog(): ReactElement {
   const [open, setOpen] = useState(false);
@@ -42,10 +47,7 @@ export function NewExpenseDialog(): ReactElement {
     onSuccess: () => {
       setUnconfirmed(null);
       setOpen(false);
-      void utils.finance.expenses.invalidate();
-      void utils.finance.expenseFilterOptions.invalidate();
-      void utils.finance.suppliers.invalidate();
-      void utils.finance.payables.invalidate();
+      refreshExpenseLists(utils);
     },
     onError: (error, submitted) => {
       const indeterminate = !error.data || error.data.code === "INTERNAL_SERVER_ERROR";
@@ -61,6 +63,16 @@ export function NewExpenseDialog(): ReactElement {
     onSuccess: () => void utils.finance.expenseReasons.invalidate(),
   });
   const pending = mutation.isPending || createReason.isPending;
+  const recovery = unconfirmed && {
+    submission: unconfirmed,
+    retryFocus: retry,
+    discard: () => {
+      setUnconfirmed(null);
+      setOpen(false);
+      mutation.reset();
+      refreshExpenseLists(utils);
+    },
+  };
   return (
     <Dialog
       open={open}
@@ -85,8 +97,7 @@ export function NewExpenseDialog(): ReactElement {
               onSave={mutation.mutate}
               createReason={createReason.mutateAsync}
               pending={pending}
-              unconfirmed={unconfirmed}
-              retryFocus={retry}
+              recovery={recovery}
               failure={expenseFailure(mutation.error)}
               close={() => setOpen(false)}
             />
@@ -95,6 +106,13 @@ export function NewExpenseDialog(): ReactElement {
       </DialogPortal>
     </Dialog>
   );
+}
+
+function refreshExpenseLists(utils: ReturnType<typeof trpc.useUtils>): void {
+  void utils.finance.expenses.invalidate();
+  void utils.finance.expenseFilterOptions.invalidate();
+  void utils.finance.suppliers.invalidate();
+  void utils.finance.payables.invalidate();
 }
 
 function expenseFailure(
@@ -114,8 +132,7 @@ type FormProps = {
   pending: boolean;
   failure: string | null;
   close: () => void;
-  unconfirmed?: ExpenseCommand | null;
-  retryFocus?: RefObject<HTMLButtonElement | null>;
+  recovery?: ExpenseRecovery | null;
 };
 export function ExpenseForm({
   firstField,
@@ -125,8 +142,7 @@ export function ExpenseForm({
   pending,
   failure,
   close,
-  unconfirmed,
-  retryFocus,
+  recovery,
 }: FormProps): ReactElement {
   const [commandId] = useState(() => crypto.randomUUID());
   const [recurring, setRecurring] = useState(false);
@@ -142,8 +158,8 @@ export function ExpenseForm({
       onSubmit={(event) => {
         event.preventDefault();
         if (pending) return;
-        if (unconfirmed) {
-          onSave(unconfirmed);
+        if (recovery) {
+          onSave(recovery.submission);
           return;
         }
         const result = parseExpenseForm(event.currentTarget, { commandId, amount });
@@ -156,7 +172,7 @@ export function ExpenseForm({
       }}
     >
       <DialogBody>
-        <fieldset className="grid min-w-0 gap-3" disabled={pending || Boolean(unconfirmed)}>
+        <fieldset className="grid min-w-0 gap-3" disabled={pending || Boolean(recovery)}>
           <SupplierField firstField={firstField} suppliers={suppliers} />
           <ExpenseReasonField createReason={createReason} pending={pending} />
           <ExpenseKindField
@@ -180,14 +196,14 @@ export function ExpenseForm({
               error={dateError}
             />
           )}
-          <ExpenseFeedback formError={formError} failure={failure} unconfirmed={unconfirmed} />
+          <ExpenseFeedback formError={formError} failure={failure} retrying={Boolean(recovery)} />
         </fieldset>
       </DialogBody>
       <ExpenseConfirmation
         pending={pending}
         close={close}
-        label={expenseSubmitLabel({ paid, retrying: Boolean(unconfirmed) })}
-        retryFocus={retryFocus}
+        label={expenseSubmitLabel({ paid, retrying: Boolean(recovery) })}
+        recovery={recovery}
       />
     </form>
   );
@@ -210,13 +226,13 @@ function PurchaseTerms({
 function ExpenseFeedback({
   formError,
   failure,
-  unconfirmed,
+  retrying,
 }: Pick<FormProps, "failure"> & {
   formError: string;
-  unconfirmed: FormProps["unconfirmed"];
+  retrying: boolean;
 }): ReactElement | null {
-  const message = unconfirmed
-    ? "A confirmação ainda não chegou. Verifique este lançamento para concluir."
+  const message = retrying
+    ? "O envio pode já estar em Despesas. Verifique a confirmação ou confira a lista antes de lançar de novo."
     : formError || failure;
   return message ? <p role="alert">{message}</p> : null;
 }
@@ -230,17 +246,22 @@ function ExpenseConfirmation({
   pending,
   close,
   label,
-  retryFocus,
+  recovery,
 }: Pick<FormProps, "pending" | "close"> & {
   label: string;
-  retryFocus: FormProps["retryFocus"];
+  recovery: FormProps["recovery"];
 }): ReactElement {
   return (
     <DialogFooter className="flex-row flex-wrap justify-end">
+      {recovery && (
+        <Button type="button" variant="ghost" disabled={pending} onClick={recovery.discard}>
+          Descartar envio
+        </Button>
+      )}
       <Button type="button" variant="secondary" disabled={pending} onClick={close}>
         Cancelar
       </Button>
-      <Button type="submit" disabled={pending} ref={retryFocus}>
+      <Button type="submit" disabled={pending} ref={recovery?.retryFocus}>
         {pending ? "Salvando…" : label}
       </Button>
     </DialogFooter>

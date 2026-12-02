@@ -77,3 +77,16 @@ threads remain under review.
   confirmation produced one charge and one payment of 7,390 cents. A
   competing allocation caused the payment dialog to close and the current
   balance to appear in the table.
+
+## Discarding an unconfirmed expense
+
+The expense form allows an operator to discard a submission with an unknown
+outcome. It refreshes the expense and payable lists, then allows a new draft.
+Checking the confirmation resends the original command with the same identifier.
+
+In Orca at 375 px, aborting the request before it reached the server and
+discarding the draft reopened a blank form. PostgreSQL showed zero expenses
+for that draft. Losing the response after saving and checking the confirmation
+left one expense, one installment and one payment of 7,390 cents. All five
+focused tests, Web typecheck, root formatting and the 17 lint tasks passed.
+Lint reported zero errors and the same 1,144 existing API and Web warnings.
