@@ -148,11 +148,7 @@ function CatalogHeader({
         )
       }
       actions={
-        <Button
-          size="sm"
-          disabled={!data?.productLines.length}
-          onClick={() => data && open({ action: "createTrack", lines: data.productLines })}
-        >
+        <Button size="sm" disabled={!data} onClick={() => open({ action: "createTrack" })}>
           <Plus />
           Nova track
         </Button>

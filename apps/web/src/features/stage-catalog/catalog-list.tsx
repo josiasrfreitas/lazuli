@@ -404,8 +404,7 @@ function TrackHeading({
             </span>
             <span className={styles.trackFacts} id={factsId}>
               <span>
-                {track.productLine.name} ·{" "}
-                {track.ageGroup === "CHILD" ? "Público infantil" : "Público adulto"}
+                {track.ageGroup === "CHILD" ? "Público infantil" : "Público adulto/adolescente"}
               </span>
               <span className={styles.count}>
                 <span className={styles.quantity}>{track.stages.length}</span>{" "}
