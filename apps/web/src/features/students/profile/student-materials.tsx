@@ -336,6 +336,8 @@ function PlannedBook({
       </div>
       {sale ? (
         <BookPayment sale={sale} openRows={openRows} onReceive={onReceive} />
+      ) : book.acquired ? (
+        <span className={styles.settled}>Adquirido em outro contrato</span>
       ) : (
         <>
           <div className={styles.payment}>

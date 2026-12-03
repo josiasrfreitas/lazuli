@@ -4,26 +4,26 @@ import type { ReactElement } from "react";
 import { BookOpen } from "lucide-react";
 import { Button, InlineSkeleton } from "@lazuli/ui";
 import type { RouterOutputs } from "@lazuli/api";
-import { trpc } from "~/lib/trpc";
+import type { QueryResult } from "~/lib/trpc";
 import { formatDateOnlyBR } from "~/lib/format";
 import styles from "./class-page.module.css";
 
-type Props = { classId: string; personalized: boolean };
+export type ClassProgressQuery = QueryResult<RouterOutputs["classRecords"]["progress"]>;
+type Props = { query: ClassProgressQuery; personalized: boolean };
 type LatestProgress = RouterOutputs["classRecords"]["progress"]["latest"];
 
-export function ClassStageProgress(props: Props): ReactElement {
-  const query = trpc.classRecords.progress.useQuery({ classId: props.classId });
+export function ClassStageProgress({ query, personalized }: Props): ReactElement {
   return (
     <section className={styles.occupancy} aria-label="Último conteúdo">
-      <h2 className="flex items-center gap-2 text-caption text-muted-foreground">
+      <h3 className="flex items-center gap-2 text-caption text-muted-foreground">
         <BookOpen aria-hidden="true" className="size-4 shrink-0" />
         Último conteúdo
-      </h2>
+      </h3>
       <StageProgressContent
         pending={query.isPending}
         error={query.isError}
         latest={query.data?.latest}
-        personalized={props.personalized}
+        personalized={personalized}
         onRetry={() => void query.refetch()}
       />
     </section>

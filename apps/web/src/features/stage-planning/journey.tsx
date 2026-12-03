@@ -74,11 +74,19 @@ function outlookCopy(
   label: string;
   variant: "success" | "warning" | "neutral" | "info";
 } {
+  if (outlook.status === "unknown" && !individual)
+    return {
+      title: outlook.journey.latestLinked
+        ? "Acompanhe o avanço da turma"
+        : "A turma está dando seus primeiros passos",
+      label: "Em acompanhamento",
+      variant: "neutral",
+      explanation:
+        "À medida que o docente registra as aulas, você acompanha aqui o que a turma já estudou e quais conteúdos vêm a seguir.",
+    };
   if (outlook.status === "unknown")
     return {
-      title: individual
-        ? "Ainda falta confirmar o avanço do aluno"
-        : "Ainda falta confirmar o avanço da turma",
+      title: "Ainda falta confirmar o avanço do aluno",
       label: "Dados incompletos",
       variant: "neutral",
       explanation: outlook.unknownDurations
@@ -194,23 +202,11 @@ function SemesterSummary({
           </p>
         </div>
       </div>
-      <SemesterSummaryFooter data={data} actions={actions} />
+      <div className={styles.summaryFooter}>
+        <SummaryMethod data={data} outlook={outlook} />
+        {actions}
+      </div>
     </section>
-  );
-}
-
-function SemesterSummaryFooter({
-  data,
-  actions,
-}: {
-  data: Planning;
-  actions?: ReactNode;
-}): ReactElement {
-  return (
-    <div className={styles.summaryFooter}>
-      <SummaryMethod data={data} />
-      {actions}
-    </div>
   );
 }
 
@@ -325,7 +321,7 @@ function journeyContext(data: Planning, outlook: Outlook): string {
     : "As aulas registradas vão atualizar este percurso.";
 }
 
-function SummaryMethod({ data }: { data: Planning }): ReactElement {
+function SummaryMethod({ data, outlook }: { data: Planning; outlook: Outlook }): ReactElement {
   return (
     <details className={styles.method}>
       <summary>
@@ -338,6 +334,13 @@ function SummaryMethod({ data }: { data: Planning }): ReactElement {
         uma comparação com a carga da programação, não uma previsão baseada na velocidade do
         docente. Conteúdos sem confirmação não são considerados concluídos.
       </p>
+      {outlook.status === "unknown" && !data.scope.student && (
+        <p>
+          {outlook.unknownDurations
+            ? "Para estimar a carga restante, a programação precisa da duração de cada conteúdo."
+            : "A estimativa fica disponível quando os registros confirmam os conteúdos trabalhados nas aulas anteriores."}
+        </p>
+      )}
     </details>
   );
 }

@@ -206,7 +206,7 @@ export type {
   TableProps,
   TableRowProps,
 } from "./components/table";
-export { TableCell, TableEmpty, TableHead } from "./components/table-cells";
+export { TableCell, TableEmpty, TableHead, tableHeadClassName } from "./components/table-cells";
 export { TablePagination } from "./components/table-pagination";
 export { FloatingToolbar } from "./components/floating-toolbar";
 export { TableSkeleton } from "./components/table-skeleton";

@@ -79,6 +79,7 @@ function useApplyCorrection(
       await Promise.all([
         utils.classes.actions.invalidate({ id: input.classId }),
         utils.classes.roster.invalidate({ id: input.classId }),
+        utils.classes.rosterAverages.invalidate({ id: input.classId }),
         utils.classes.byId.invalidate({ id: input.classId }),
         utils.classes.list.invalidate(),
       ]);

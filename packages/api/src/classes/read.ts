@@ -10,7 +10,13 @@ import {
 import { teacherIdentityWhere } from "../teachers/identity.js";
 import { CLASS_NOT_FOUND_MESSAGE } from "./errors.js";
 import { notFound } from "../trpc/errors.js";
-import { computeEnrollmentPercentInWindow } from "../attendance/percent.js";
+import {
+  computeEnrollmentPercentInWindow,
+  computeEnrollmentsPercentInWindow,
+} from "../attendance/percent.js";
+import { readStudentHealthBatch } from "../students/health.js";
+import { mean } from "../teachers/metric-rules.js";
+import type { Context } from "../trpc/context.js";
 
 type Database = Pick<
   TransactionClient,
@@ -54,6 +60,33 @@ function currentEnrollmentWhere(today: Date): Prisma.EnrollmentWhereInput {
     },
   };
 }
+export async function readRosterAverages(database: Context["db"], id: string, now: Date) {
+  const group = await database.class.findFirst({
+    where: { id, deletedAt: null },
+    select: {
+      semester: { select: { startDate: true, endDate: true } },
+      enrollments: {
+        where: {
+          ...currentEnrollmentWhere(new Date(saoPauloDateOnly(now))),
+          student: { deletedAt: null },
+        },
+        select: { id: true, classId: true, entryDate: true, exitDate: true, studentId: true },
+      },
+    },
+  });
+  if (!group) throw notFound(CLASS_NOT_FOUND_MESSAGE);
+  const [attendance, health] = await Promise.all([
+    computeEnrollmentsPercentInWindow({ database, values: group }),
+    readStudentHealthBatch({ database, ids: group.enrollments.map((row) => row.studentId), now }),
+  ]);
+  const frequencies = [...attendance.values()].flatMap((row) => row.percent ?? []);
+  const scores = health.flatMap((row) => row.score ?? []);
+  return {
+    attendance: { average: mean(frequencies), count: frequencies.length },
+    score: { average: mean(scores), count: scores.length },
+  };
+}
+
 function classWhere(values: ListInput): Prisma.ClassWhereInput {
   const { scheduleTypes, formats, stageIds, semesterIds, statuses } = values;
   return {

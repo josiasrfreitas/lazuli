@@ -28,22 +28,23 @@ function ClassBodyLoading({ section }: { section: string | null }): ReactElement
   if (section === "desempenho") return <ClassPerformanceLoading />;
   if (section === "planejamento") return <LessonPresenceLoading label="Carregando planejamento…" />;
   return (
-    <>
-      <div className={styles.overview} aria-hidden="true">
-        <div className={styles.overviewGrid}>
-          {["schedule", "books", "occupancy", "grades", "progress"].map((item) => (
-            <div className="grid gap-2" key={item}>
-              <InlineSkeleton className="h-4 w-32" />
-              <InlineSkeleton className="h-7 w-24" />
-              <InlineSkeleton className="h-4 w-36" />
-            </div>
-          ))}
-        </div>
+    <div className={styles.dashboard} aria-hidden="true">
+      <div className={styles.information}>
+        <InlineSkeleton className="h-5 w-32" />
+        <InlineSkeleton className="h-7 w-40" />
+        <InlineSkeleton className="h-10 w-full" />
       </div>
-      <div className={styles.overviewWorkspace}>
-        <LessonPresenceLoading label="Carregando ocorrências…" />
-        <LessonPresenceLoading label="Carregando alunos…" />
+      <div className={styles.metrics}>
+        <InlineSkeleton className="h-5 w-32" />
+        <InlineSkeleton className="h-10 w-24" />
+        <InlineSkeleton className="h-2 w-full" />
       </div>
-    </>
+      <div className={styles.pending}>
+        <InlineSkeleton className="h-12 w-full" />
+      </div>
+      <div className={styles.roster}>
+        <InlineSkeleton className="h-48 w-full" />
+      </div>
+    </div>
   );
 }

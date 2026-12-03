@@ -4,14 +4,12 @@ import { useEffect, useState, type ReactElement } from "react";
 import {
   BookOpen,
   MoreHorizontal,
-  PanelLeftOpen,
-  PanelLeftClose,
   LayoutDashboard,
   AlertCircle,
   CalendarDays,
   ChartNoAxesCombined,
 } from "lucide-react";
-import { parseAsString, parseAsStringLiteral, useQueryState } from "nuqs";
+import { parseAsString, parseAsStringLiteral, useQueryState, useQueryStates } from "nuqs";
 import {
   Button,
   Popover,
@@ -25,7 +23,6 @@ import {
 import { trpc } from "~/lib/trpc";
 import type { RouterOutputs } from "@lazuli/api";
 import { useSectionCarousel } from "~/lib/use-section-carousel";
-import { ClassRecentOccurrences } from "./class-recent-occurrences";
 import { PlanStatusDialog } from "~/features/class-organization/continuity";
 import { ClassPageLoading } from "./class-page-loading";
 import { ClassIdentityHeader, ClassOverview } from "./class-overview";
@@ -33,7 +30,6 @@ import { CapacityDialog } from "./capacity-dialog";
 import { AssignmentDialog } from "../teachers/assignment-dialog";
 import { ClassPerformance } from "~/features/assessments/class-performance";
 import { ClassLessons } from "./class-lessons";
-import { RosterSection } from "./roster-section";
 import {
   GenerationState,
   useSessionGeneration,
@@ -52,7 +48,7 @@ export function ClassPage({ id }: { id: string }): ReactElement {
   const query = trpc.classes.byId.useQuery({ id }, { retry: false });
   return (
     <div data-page-scroll="internal" className={styles.scrollport}>
-      <div className="flex min-h-0 w-full min-w-0 flex-1 flex-col px-4 py-5 sm:px-6 lg:px-8">
+      <div className={styles.pageBody}>
         {query.isError && (
           <div role="alert" className="space-y-2">
             <p>
@@ -130,16 +126,23 @@ function ClassSections({
   detail: RouterOutputs["classes"]["byId"];
   editCapacity: () => void;
 }): ReactElement {
-  const [section, setSection] = useQueryState(
-    "secao",
-    parseAsStringLiteral(SECTIONS).withDefault(OVERVIEW_SECTION),
-  );
+  const [{ secao: section }, setLocation] = useQueryStates({
+    secao: parseAsStringLiteral(SECTIONS).withDefault(OVERVIEW_SECTION),
+    aula: parseAsString,
+  });
   const generation = useSessionGeneration({ classId: detail.id });
-  const pendingLessons = usePendingLessonCount(detail.id);
+  const progress = trpc.classRecords.progress.useQuery(
+    { classId: detail.id },
+    { retry: false, refetchInterval: 60_000 },
+  );
   const switchSection = useSectionCarousel({ order: SECTIONS, scope: "recordCarousel" });
-  const changeSection = (value: string): void => {
+  const changeSection = (value: string, lessonId?: string): void => {
     const selected = SECTIONS.find((candidate) => candidate === value) ?? OVERVIEW_SECTION;
-    switchSection(activeSection, { next: selected, update: () => void setSection(selected) });
+    switchSection(activeSection, {
+      next: selected,
+      update: () =>
+        void setLocation(lessonId ? { secao: selected, aula: lessonId } : { secao: selected }),
+    });
   };
   // Old links to the roster now open the combined overview.
   const activeSection =
@@ -150,10 +153,14 @@ function ClassSections({
     <div
       className={styles.sections}
       data-planning={(section === "planejamento" && detail.scheduleType === "REGULAR") || undefined}
-      data-lessons={section === "aulas" || undefined}
       data-overview={activeSection === OVERVIEW_SECTION || undefined}
+      data-lessons={section === "aulas" || undefined}
     >
-      <RecordTabs value={activeSection} onValueChange={changeSection} orientation="vertical">
+      <RecordTabs
+        value={activeSection}
+        onValueChange={(value) => changeSection(value)}
+        orientation="vertical"
+      >
         <div className={styles.header}>
           <ClassIdentityHeader
             detail={detail}
@@ -166,8 +173,20 @@ function ClassSections({
             }
           />
         </div>
-        <ClassTabs regular={detail.scheduleType === "REGULAR"} pendingLessons={pendingLessons} />
-        <ClassSectionPanels detail={detail} editCapacity={editCapacity} />
+        <ClassTabs
+          regular={detail.scheduleType === "REGULAR"}
+          pendingLessons={progress.data?.pendingCount ?? 0}
+        />
+        <TabsPanel value={OVERVIEW_SECTION}>
+          <ClassOverview
+            detail={detail}
+            editCapacity={editCapacity}
+            progress={progress}
+            onAssign={onAssign}
+            onReviewLessons={(lessonId) => changeSection("aulas", lessonId)}
+          />
+        </TabsPanel>
+        <ClassSectionPanels detail={detail} />
         <div className={styles.notice}>
           <GenerationState query={generation} showReady />
         </div>
@@ -209,20 +228,11 @@ function ClassActions({
 
 function ClassSectionPanels({
   detail,
-  editCapacity,
 }: {
   detail: RouterOutputs["classes"]["byId"];
-  editCapacity: () => void;
 }): ReactElement {
   return (
     <>
-      <TabsPanel value={OVERVIEW_SECTION}>
-        <ClassOverview detail={detail} editCapacity={editCapacity} />
-        <div className={styles.overviewWorkspace}>
-          <ClassRecentOccurrences classId={detail.id} />
-          <RosterSection classId={detail.id} showStage={detail.scheduleType === "PERSONALIZED"} />
-        </div>
-      </TabsPanel>
       <TabsPanel value="desempenho">
         <ClassPerformance classId={detail.id} />
       </TabsPanel>
@@ -232,14 +242,6 @@ function ClassSectionPanels({
       {detail.scheduleType === "REGULAR" && <ClassPlanningPanel classId={detail.id} />}
     </>
   );
-}
-
-function usePendingLessonCount(classId: string): number {
-  const progress = trpc.classRecords.progress.useQuery(
-    { classId },
-    { retry: false, refetchInterval: 60_000 },
-  );
-  return progress.data?.pendingCount ?? 0;
 }
 
 function ClassPlanningPanel({ classId }: { classId: string }): ReactElement {
@@ -259,43 +261,29 @@ function ClassTabs({
   regular: boolean;
   pendingLessons: number;
 }): ReactElement {
-  const [expanded, setExpanded] = useState(false);
-  const ToggleIcon = expanded ? PanelLeftClose : PanelLeftOpen;
   return (
-    <aside className={styles.railSlot} data-expanded={expanded || undefined}>
-      <div className={styles.rail}>
-        <Button
-          size="icon-sm"
-          variant="ghost"
-          aria-expanded={expanded}
-          aria-controls="class-sections"
-          aria-label={expanded ? "Recolher menu da turma" : "Expandir menu da turma"}
-          onClick={() => setExpanded(!expanded)}
-        >
-          <ToggleIcon aria-hidden="true" />
-        </Button>
-        <TabsList id="class-sections" aria-label="Seções da turma">
-          <TabsTab value={OVERVIEW_SECTION} title="Visão geral">
-            <LayoutDashboard aria-hidden="true" />
-            <span className={styles.railLabel}>Visão geral</span>
+    <aside className={styles.rail}>
+      <TabsList aria-label="Seções da turma">
+        <TabsTab value={OVERVIEW_SECTION}>
+          <LayoutDashboard aria-hidden="true" />
+          <span className={styles.railLabel}>Visão geral</span>
+        </TabsTab>
+        <TabsTab value="desempenho">
+          <ChartNoAxesCombined aria-hidden="true" />
+          <span className={styles.railLabel}>Desempenho</span>
+        </TabsTab>
+        <TabsTab value="aulas">
+          <CalendarDays aria-hidden="true" />
+          <span className={styles.railLabel}>Aulas</span>
+          {pendingLessons > 0 && <PendingLessonsAlert count={pendingLessons} />}
+        </TabsTab>
+        {regular && (
+          <TabsTab value="planejamento">
+            <BookOpen aria-hidden="true" />
+            <span className={styles.railLabel}>Planejamento</span>
           </TabsTab>
-          <TabsTab value="desempenho" title="Desempenho">
-            <ChartNoAxesCombined aria-hidden="true" />
-            <span className={styles.railLabel}>Desempenho</span>
-          </TabsTab>
-          <TabsTab value="aulas" title="Aulas">
-            <CalendarDays aria-hidden="true" />
-            <span className={styles.railLabel}>Aulas</span>
-            {pendingLessons > 0 && <PendingLessonsAlert count={pendingLessons} />}
-          </TabsTab>
-          {regular && (
-            <TabsTab value="planejamento" title="Planejamento">
-              <BookOpen aria-hidden="true" />
-              <span className={styles.railLabel}>Planejamento</span>
-            </TabsTab>
-          )}
-        </TabsList>
-      </div>
+        )}
+      </TabsList>
     </aside>
   );
 }
@@ -303,8 +291,8 @@ function ClassTabs({
 function PendingLessonsAlert({ count }: { count: number }): ReactElement {
   const label = `${count} ${count === 1 ? "aula sem registro" : "aulas sem registro"} há pelo menos 3 dias`;
   return (
-    <span className="text-warning" title={label}>
-      <AlertCircle className={styles.lessonAlert} aria-hidden="true" />
+    <span className={styles.lessonAlert} title={label}>
+      <AlertCircle className="size-2.5" aria-hidden="true" />
       <span className="sr-only">{label}</span>
     </span>
   );

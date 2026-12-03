@@ -182,6 +182,7 @@ function useHistory(classId: string): HistoryState {
       await Promise.all([
         utils.classes.actions.invalidate({ id: classId }),
         utils.classes.roster.invalidate({ id: classId }),
+        utils.classes.rosterAverages.invalidate({ id: classId }),
         utils.classes.byId.invalidate({ id: classId }),
         utils.classes.list.invalidate(),
       ]);

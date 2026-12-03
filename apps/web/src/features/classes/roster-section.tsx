@@ -19,8 +19,7 @@ export function RosterSection({
   const [returning, setReturning] = useState<RosterRow | null>(null);
   return (
     <section aria-label="Alunos da turma" className={styles.roster}>
-      <RosterHeading count={state.query.data?.total} />
-      <div className={styles.rosterContent} data-ready={Boolean(state.query.data) || undefined}>
+      <div className={styles.rosterContent}>
         <RosterList
           key={state.page}
           data={state.query.data}
@@ -48,16 +47,6 @@ export function RosterSection({
         }}
       />
     </section>
-  );
-}
-
-function RosterHeading({ count }: { count: number | undefined }): ReactElement {
-  return (
-    <header className={styles.rosterHeading}>
-      <h2>
-        Alunos <span>{count ?? ""}</span>
-      </h2>
-    </header>
   );
 }
 

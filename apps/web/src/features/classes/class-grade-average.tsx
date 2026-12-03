@@ -47,10 +47,10 @@ export function ClassGradeAverage({ classId }: { classId: string }): ReactElemen
   }
   return (
     <section className={styles.occupancy} aria-label="Média das notas">
-      <h2 className="flex items-center gap-2 text-caption text-muted-foreground">
+      <h3 className="flex items-center gap-2 text-caption text-muted-foreground">
         <ChartNoAxesCombined aria-hidden="true" className="size-4" />
         Média das notas
-      </h2>
+      </h3>
       {content}
     </section>
   );

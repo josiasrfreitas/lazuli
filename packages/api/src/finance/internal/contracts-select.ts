@@ -1,4 +1,5 @@
 import type { Prisma } from "@lazuli/db";
+import type { MaterialOutlook } from "./upcoming-material.js";
 import {
   deriveContractFinancialSummary,
   deriveContractServiceStatus,
@@ -21,6 +22,7 @@ export type ContractListRow = {
   }>;
   renewalPending?: boolean;
   materialDue?: string | null;
+  materialOutlook?: MaterialOutlook[];
   id: string;
   payer: { id: string; name: string };
   student: {
@@ -227,7 +229,11 @@ export function renegotiatedInstallmentAmount(row: {
   );
 }
 
-export function toRow(row: SelectedContract, now = new Date()): ContractListRow {
+export function toRow(
+  row: SelectedContract,
+  now = new Date(),
+  acquiredStages?: ReadonlySet<string>,
+): ContractListRow {
   const order = requiredTuitionOrder(row);
   const materialOrders = row.orders.filter(
     (entry) => entry.kind === "MATERIAL" && !entry.cancelledAt,
@@ -241,12 +247,15 @@ export function toRow(row: SelectedContract, now = new Date()): ContractListRow 
       stageId: book.stageId,
       name: book.stage?.name ?? null,
       acquisitionSemester: book.acquisitionSemester,
-      acquired: materialOrders.some(
-        (order) =>
-          book.stageId &&
-          (order.material?.stageId === book.stageId ||
-            order.material?.items.some((item) => item.stageId === book.stageId)),
-      ),
+      acquired:
+        acquiredStages && book.stageId
+          ? acquiredStages.has(book.stageId)
+          : materialOrders.some(
+              (order) =>
+                book.stageId &&
+                (order.material?.stageId === book.stageId ||
+                  order.material?.items.some((item) => item.stageId === book.stageId)),
+            ),
     })),
     payer: row.payer,
     student: {

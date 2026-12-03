@@ -162,7 +162,11 @@ export {
   materialScholarshipQuote,
   materialInstallmentPlan,
 } from "./material-pricing.js";
-export { materialReminderState, stageMaterialAttention } from "./material-reminder.js";
+export {
+  MATERIAL_REMINDER_DAYS,
+  materialReminderState,
+  stageMaterialAttention,
+} from "./material-reminder.js";
 export {
   TEACHING_HOUR_MINUTES,
   DEFAULT_TEACHING_MODALITY,

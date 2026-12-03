@@ -678,6 +678,23 @@ for (const scheduleType of ["REGULAR", "PERSONALIZED"] as const) {
       assert.equal(summary.materialNeeds.length, 1);
       assert.equal(summary.materialNeeds[0]!.plannedEndOn, "2026-02-28");
       assert.equal(summary.materialNeeds[0]!.nextStage, "Essentials 2");
+      const listing = (followUp = false) =>
+        service.listContracts({
+          page: 1,
+          grouped: true,
+          followUp,
+          studentId: values.studentId,
+          now: NOW,
+        });
+      assert.equal((await listing(true)).rows[0]?.materialOutlook?.[0]?.status, "ACQUIRE");
+      await tx.stage.update({ where: { id: next.id }, data: { deletedAt: NOW } });
+      if (scheduleType === "REGULAR") {
+        assert.equal((await listing(true)).rows[0]?.materialOutlook?.[0]?.status, "DEFINE_STAGE");
+      } else {
+        assert.equal((await listing()).rows[0]?.materialOutlook?.[0]?.status, "TRACK_END");
+        assert.equal((await listing(true)).total, 0);
+      }
+      await tx.stage.update({ where: { id: next.id }, data: { deletedAt: null } });
       const moveEnd = (end: string): Promise<object> =>
         scheduleType === "REGULAR"
           ? tx.period.update({ where: { id: semester.id }, data: { endDate: new Date(end) } })
@@ -688,6 +705,8 @@ for (const scheduleType of ["REGULAR", "PERSONALIZED"] as const) {
         now: NOW,
       });
       assert.deepEqual(coveredSummary.materialNeeds, []);
+      assert.equal((await listing()).rows[0]?.materialOutlook?.[0]?.status, "LATER");
+      assert.equal((await listing(true)).total, 0);
       await moveEnd("2026-02-28");
       // Agreeing the next book is enough: an unpaid sale must not prompt a duplicate purchase.
       await service.addContractMaterial({
@@ -705,6 +724,8 @@ for (const scheduleType of ["REGULAR", "PERSONALIZED"] as const) {
       });
       const covered = await service.studentSummary({ studentId: values.studentId, now: NOW });
       assert.deepEqual(covered.materialNeeds, []);
+      assert.equal((await listing()).rows[0]?.materialOutlook?.[0]?.status, "ACQUIRED");
+      assert.equal((await listing(true)).total, 0);
       assert.equal(
         covered.contracts[0]!.schedules.find((row) => row.kind === "MATERIAL")!.collection
           .receivedCents,

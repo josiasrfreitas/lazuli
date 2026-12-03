@@ -5,7 +5,7 @@ import { type ComponentProps, forwardRef, type ReactElement } from "react";
 import { ArrowDown, ArrowUp, ChevronsUpDown } from "lucide-react";
 
 import { cn } from "../lib/utils";
-import { tableCellSpacing, useTableDensity } from "./table";
+import { tableCellSpacing, useTableDensity, type TableDensity } from "./table";
 
 export type TableSortDirection = "ascending" | "descending";
 
@@ -41,6 +41,14 @@ const tableHeadSpacing = {
   default: "h-9 px-5",
 } as const;
 
+export function tableHeadClassName(density: TableDensity = "default"): string {
+  return cn(
+    tableHeadSpacing[density],
+    "text-left align-middle whitespace-nowrap text-table-heading-foreground",
+    tableHeadLabel,
+  );
+}
+
 export type TableHeadProps = ComponentProps<"th"> & {
   /** Right-aligns the column for currency, counts and dates. */
   numeric?: boolean;
@@ -60,16 +68,14 @@ export const TableHead = forwardRef<HTMLTableCellElement, TableHeadProps>(
     { children, className, numeric = false, onSort, scope = "col", sortDirection, ...props },
     ref,
   ) => {
-    const spacing = tableHeadSpacing[useTableDensity()];
+    const density = useTableDensity();
 
     return (
       <th
         {...props}
         aria-sort={onSort ? (sortDirection ?? "none") : undefined}
         className={cn(
-          spacing,
-          "text-left align-middle whitespace-nowrap text-table-heading-foreground",
-          tableHeadLabel,
+          tableHeadClassName(density),
           numeric && "text-right",
           onSort && "p-0",
           className,
@@ -81,7 +87,7 @@ export const TableHead = forwardRef<HTMLTableCellElement, TableHeadProps>(
         {onSort ? (
           <button
             className={cn(
-              spacing,
+              tableHeadSpacing[density],
               // The button does not inherit the header's label typography from
               // the `th`, so it has to repeat it or the column reads unstyled.
               tableHeadLabel,

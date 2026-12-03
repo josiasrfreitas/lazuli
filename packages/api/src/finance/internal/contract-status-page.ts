@@ -94,7 +94,10 @@ export function candidateConditions(options: ContractStatusPageOptions): Prisma.
     );
   if (options.materialState === "PLANNED")
     conditions.push(
-      Prisma.sql`EXISTS (SELECT 1 FROM "ContractBook" b WHERE b.contract_id=c.id AND NOT EXISTS (SELECT 1 FROM "Order" o JOIN "MaterialOrder" m ON m.order_id=o.id WHERE o.contract_id=c.id AND o.deleted_at IS NULL AND o.cancelled_at IS NULL AND (m.stage_id=b.stage_id OR EXISTS (SELECT 1 FROM "MaterialOrderItem" i WHERE i.order_id=o.id AND i.stage_id=b.stage_id))))`,
+      Prisma.sql`EXISTS (SELECT 1 FROM "ContractBook" b WHERE b.contract_id=c.id AND NOT EXISTS (
+        SELECT 1 FROM "Contract" sale JOIN "Order" o ON o.contract_id=sale.id JOIN "MaterialOrder" m ON m.order_id=o.id
+        WHERE sale.student_id=c.student_id AND sale.deleted_at IS NULL AND o.deleted_at IS NULL AND o.cancelled_at IS NULL
+          AND (m.stage_id=b.stage_id OR EXISTS (SELECT 1 FROM "MaterialOrderItem" i WHERE i.order_id=o.id AND i.stage_id=b.stage_id))))`,
     );
   const query = normalizeSearch(options.query ?? "");
   if (query) {

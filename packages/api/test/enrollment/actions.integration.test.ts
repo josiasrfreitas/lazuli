@@ -461,3 +461,49 @@ void it("unions roster situations while preserving class and search constraints"
     [paused.enrollment.id],
   );
 });
+
+void it("averages attendance and health for current students with data across roster pages", async () => {
+  const catalog = await seedCatalog();
+  const group = await createPersonalizedClass({ code: "averages", semesterId: catalog.semesterId });
+  const admin = callerAt("2071-02-10");
+  const enroll = async (suffix: string, entryDate: string) => {
+    const student = await createStudent({ suffix });
+    const result = await callerAt(entryDate).enrollment.create({
+      studentId: student.id,
+      classId: group.id,
+      stageId: catalog.activeStageId,
+    });
+    return result.enrollment;
+  };
+  const present = await enroll("Present", "2071-02-01");
+  const absent = await enroll("Absent", "2071-02-01");
+  await enroll("After the lesson", "2071-02-09");
+  const exited = await enroll("Past enrollment", "2071-02-01");
+  await callerAt("2071-02-08").enrollment.close({ enrollmentId: exited.id, reason: "DROPPED" });
+  assert.deepEqual(await admin.classes.rosterAverages({ id: group.id }), {
+    attendance: { average: null, count: 0 },
+    score: { average: null, count: 0 },
+  });
+  await db.classSession.create({
+    data: {
+      classId: group.id,
+      date: new Date("2071-02-07"),
+      startTime: new Date("1970-01-01T14:00:00Z"),
+      endTime: new Date("1970-01-01T15:00:00Z"),
+      attendanceConfirmedAt: new Date("2071-02-07T18:00:00Z"),
+      attendanceRows: {
+        create: [
+          { enrollmentId: present.id, status: "PRESENT" },
+          { enrollmentId: absent.id, status: "ABSENT" },
+          { enrollmentId: exited.id, status: "PRESENT" },
+        ],
+      },
+    },
+  });
+  const page = await admin.classes.roster({ id: group.id, pageSize: 1 });
+  assert.equal(page.pageCount, 4);
+  assert.deepEqual(await admin.classes.rosterAverages({ id: group.id }), {
+    attendance: { average: 0.5, count: 2 },
+    score: { average: 68, count: 2 },
+  });
+});

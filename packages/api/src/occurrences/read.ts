@@ -226,6 +226,19 @@ export async function studentOccurrences(
   });
 }
 
+export function pendingClassOccurrences(context: FollowUpContext, classId: string) {
+  return context.database.pedagogicalOccurrence.findMany({
+    where: { ...occurrenceScope(context), classSession: { classId }, status: { not: "CLOSED" } },
+    select: {
+      id: true,
+      title: true,
+      status: true,
+      student: { select: { id: true, fullName: true } },
+    },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+  });
+}
+
 /** Recent reports from lessons of this class, with the existing visibility rules. */
 export async function recentClassOccurrences(
   context: FollowUpContext,

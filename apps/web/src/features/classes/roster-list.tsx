@@ -43,7 +43,7 @@ const TONES = {
 } as const;
 export function RosterList(props: Props): ReactElement {
   if (props.condensed && !props.failed && !props.filtered && props.data?.total === 0) {
-    return <ClassEmptyState kind="students" />;
+    return <ClassEmptyState />;
   }
   return (
     <StudentScores ids={props.data?.rows.map((row) => row.studentId) ?? []}>
@@ -58,6 +58,16 @@ export function RosterList(props: Props): ReactElement {
           description: "Matricule um aluno para começar esta turma.",
         }}
         pagination={rosterPagination(props)}
+        footer={
+          props.condensed && props.data?.pageCount === 1 ? (
+            <p
+              className="border-t border-border px-4 py-2 font-numeric text-caption text-muted-foreground"
+              aria-live="polite"
+            >
+              {props.data.total} {props.data.total === 1 ? "aluno" : "alunos"}
+            </p>
+          ) : undefined
+        }
       />
     </StudentScores>
   );

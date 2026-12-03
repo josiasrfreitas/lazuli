@@ -577,6 +577,21 @@ void it("limits recent class reports to visible, undeleted records from that cla
     classId: "00000000-0000-0000-0000-000000000001",
   });
   assert.deepEqual(unrelated, []);
+
+  await db.pedagogicalOccurrence.update({ where: data.first, data: { status: "CLOSED" } });
+  await db.pedagogicalOccurrence.update({ where: data.second, data: { status: "FOLLOWING_UP" } });
+  const pending = await caller().occurrences.pendingForClass({ classId: data.session.classId });
+  assert.deepEqual(
+    new Set(pending.map((row) => row.id)),
+    new Set([...reports.slice(0, 6).map((row) => row.id), data.second.id, data.third.id]),
+  );
+  const teacherPending = await caller(teacher).occurrences.pendingForClass({
+    classId: data.session.classId,
+  });
+  assert.deepEqual(
+    new Set(teacherPending.map((row) => row.id)),
+    new Set([data.second.id, data.third.id]),
+  );
 });
 
 void it("persists an outside-class event and includes it in student follow-up without a lesson", async () => {

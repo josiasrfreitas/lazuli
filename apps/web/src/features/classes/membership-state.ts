@@ -70,6 +70,7 @@ function useMembershipDone(input: MembershipInput): () => Promise<void> {
     await Promise.all([
       utils.classes.byId.invalidate(),
       utils.classes.roster.invalidate(),
+      utils.classes.rosterAverages.invalidate(),
       utils.classes.actions.invalidate(),
       utils.classes.list.invalidate(),
     ]);

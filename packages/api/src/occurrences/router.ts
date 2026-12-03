@@ -22,6 +22,7 @@ import {
 } from "./sessions.js";
 import {
   listOccurrences,
+  pendingClassOccurrences,
   recentClassOccurrences,
   listInterventions,
   occurrenceDetail,
@@ -48,6 +49,9 @@ const context = (ctx: Context & { staffUser: StaffUser }): FollowUpContext => ({
   now: ctx.now ?? new Date(),
 });
 export const occurrencesRouter = router({
+  pendingForClass: staffProcedure
+    .input(z.object({ classId: z.string().uuid() }).strict())
+    .query(({ ctx, input }) => pendingClassOccurrences(context(ctx), input.classId)),
   recentForClass: staffProcedure
     .input(z.object({ classId: z.string().uuid() }).strict())
     .query(({ ctx, input }) => recentClassOccurrences(context(ctx), input.classId)),
