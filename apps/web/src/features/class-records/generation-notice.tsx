@@ -48,7 +48,7 @@ export function AgendaGenerationActions({
   classScoped: boolean;
 }): ReactElement | null {
   const actionable = agendaActionRows(rows, classScoped);
-  if (!actionable.length) return null;
+  if (actionable.length === 0) return null;
   return (
     <details className="min-w-0">
       <summary className="cursor-pointer text-caption font-medium text-interactive">
@@ -157,11 +157,9 @@ function useGenerationNotice(row: Row, userId: string): { visible: boolean; dism
       seenGeneration.set(key, event);
       setVisibleEvent(previous === event ? null : current);
     }
-    if (ready) {
-      const timer = window.setTimeout(() => setVisibleEvent(null), NOTICE_DURATION_MS);
-      return () => window.clearTimeout(timer);
-    }
-    return undefined;
+    if (!ready) return;
+    const timer = globalThis.setTimeout(() => setVisibleEvent(null), NOTICE_DURATION_MS);
+    return () => globalThis.clearTimeout(timer);
   }, [key, event, ready]);
   return { visible: visibleEvent === `${key}/${event}`, dismiss: () => setVisibleEvent(null) };
 }

@@ -161,7 +161,10 @@ void it("keeps an early class start inside its assigned semester", () => {
   );
 });
 
-function captureGeneratedDates() {
+function captureGeneratedDates(): {
+  database: Parameters<typeof generateClassSessions>[0]["database"];
+  dates: () => string[];
+} {
   const semester = semesterWindow();
   let createdDates: string[] = [];
   const database: Parameters<typeof generateClassSessions>[0]["database"] = {
@@ -213,7 +216,7 @@ void it("honors a later configured floor, advances a stale floor and rejects inv
     sessionGenerationStartDay(now, "2026-03-01").toISOString().slice(0, 10),
     "2026-03-10",
   );
-  assert.throws(() => sessionGenerationStartDay(now, "2026-02-30"));
+  assert.throws(() => sessionGenerationStartDay(now, "2026-02-30"), /Data inválida/);
 });
 
 void it("reconciliation generates only unstarted lessons inside the affected dates", async () => {
