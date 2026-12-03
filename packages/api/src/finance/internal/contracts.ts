@@ -6,6 +6,7 @@ import {
   saoPauloDateOnly,
   previewMonthlyContract,
   type ContractFinancialStatus,
+  type MonthlyContractTerms,
 } from "@lazuli/domain";
 import type { FinanceSettings, Prisma } from "@lazuli/db";
 import type { CreateMonthlyContractInput } from "@lazuli/validators";
@@ -108,7 +109,12 @@ async function readyTerms(input: {
   return {
     settings,
     punctualityDiscountPct,
-    preview: monthlyPreview(values, settings, punctualityDiscountPct),
+    preview: monthlyPreview({
+      ...values,
+      punctualityDiscountPct,
+      tuitionCeilingCents: settings.tuitionCeilingCents,
+      maximumDiscountPct: Number(settings.maximumDiscountPct),
+    }),
   };
 }
 
@@ -193,26 +199,15 @@ function assertReadySettings(settings: FinanceSettings | null): asserts settings
   }
 }
 
-function monthlyPreview(
-  values: CreateMonthlyContractInput,
-  settings: ReadySettings,
-  punctualityDiscountPct: number,
-): ReturnType<typeof previewMonthlyContract> {
-  let preview: ReturnType<typeof previewMonthlyContract>;
+function monthlyPreview(terms: MonthlyContractTerms): ReturnType<typeof previewMonthlyContract> {
   try {
-    preview = previewMonthlyContract({
-      ...values,
-      punctualityDiscountPct,
-      tuitionCeilingCents: settings.tuitionCeilingCents,
-      maximumDiscountPct: Number(settings.maximumDiscountPct),
-    });
+    return previewMonthlyContract(terms);
   } catch {
     throw new TRPCError({
       code: "BAD_REQUEST",
       message: "Confira a mensalidade e a quantidade de parcelas autorizadas.",
     });
   }
-  return preview;
 }
 
 type PersistContractInput = {

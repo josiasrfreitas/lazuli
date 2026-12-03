@@ -1,4 +1,4 @@
-import { previewMonthlyContract } from "@lazuli/domain";
+import { previewMonthlyContract, priceAfterDiscountCents } from "@lazuli/domain";
 import { parseDateBR } from "~/lib/masks";
 import type { FormProps } from "./contract-form-fields";
 import {
@@ -88,6 +88,20 @@ export function setupPlanLabel(preview: FormProps["preview"]): string {
   if (!preview) return "Valores a definir";
   if (preview.installments.length === 0) return "Bolsa integral";
   return installmentBreakdown(preview.installments);
+}
+
+export function onTimePlanLabel({
+  fields,
+  offer,
+  preview,
+}: Pick<FormProps, "fields" | "offer" | "preview">): string | null {
+  if (!offer || !preview || fields.scholarshipMode !== "NONE") return null;
+  const rate = punctualityInput(fields).punctualityDiscountPct ?? offer.punctualityDiscountPct;
+  return installmentBreakdown(
+    preview.installments.map(({ amountCents }) => ({
+      amountCents: priceAfterDiscountCents(amountCents, rate),
+    })),
+  );
 }
 
 export function setupValidation({

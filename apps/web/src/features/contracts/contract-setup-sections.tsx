@@ -33,7 +33,7 @@ import { TextField } from "./contract-text-field";
 import { ContractScholarshipFields } from "./contract-scholarship-fields";
 import { ContractPayerFields } from "./contract-payer-fields";
 import { MaterialQuoteSummary, type SetupMaterial } from "./contract-setup-material";
-import { setupPlanLabel, type SetupStep } from "./contract-setup-model";
+import { onTimePlanLabel, setupPlanLabel, type SetupStep } from "./contract-setup-model";
 import styles from "./contract-setup.module.css";
 
 const CENTS_PER_REAL = 100;
@@ -119,7 +119,7 @@ export function SetupTuition(
         <TuitionPaymentPlan {...props} />
         {props.allowEnrollmentFee !== false && <EnrollmentFeeField {...props} />}
       </ContractScholarshipFields>
-      <TuitionPreview preview={props.preview} fields={props.fields} />
+      <TuitionPreview {...props} />
       <SchoolConditions {...props} />
     </div>
   );
@@ -157,17 +157,16 @@ function TuitionPaymentPlan({ fields, errors, change }: FormProps): ReactElement
   );
 }
 
-function TuitionPreview({ preview, fields }: Pick<FormProps, "preview" | "fields">): ReactElement {
+function TuitionPreview({ preview, fields, offer }: FormProps): ReactElement {
   const fullScholarship = fields.scholarshipMode === "FULL";
+  const onTime = onTimePlanLabel({ preview, fields, offer });
   return (
     <dl className={styles.tuitionTotal} aria-label="Resumo das mensalidades" aria-live="polite">
       <div>
         <dt>Pagamento</dt>
         <dd>{fullScholarship ? "Bolsa integral" : setupPlanLabel(preview)}</dd>
         {fullScholarship && <p>Sem cobrança de mensalidades.</p>}
-        {preview && fields.scholarshipMode === "NONE" && (
-          <p>Mensalidade em dia: {money(preview.onTimeMonthlyCents)}</p>
-        )}
+        {onTime && <p>Até o vencimento: {onTime}</p>}
       </div>
       <div>
         <dt>Total de mensalidades</dt>

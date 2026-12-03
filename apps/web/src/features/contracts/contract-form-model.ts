@@ -10,6 +10,7 @@ import { formatBRLFromCents } from "~/lib/format";
 import { materialCardFeeInput } from "./material-card-fee";
 
 const CENTS_PER_REAL = 100;
+const MAX_PERCENT = 100;
 export const MONTHS_PER_SEMESTER = 6;
 
 export type ContractFields = {
@@ -202,10 +203,10 @@ function payerInput(fields: ContractFields): object {
 export function punctualityInput(fields: ContractFields): { punctualityDiscountPct?: number } {
   const value = fields.punctualityDiscountPct?.trim();
   if (fields.scholarshipMode !== "NONE" || !value) return {};
+  const percent = Number(value.replace(",", "."));
   return {
-    punctualityDiscountPct: /^\d+(?:[.,]\d{1,4})?$/.test(value)
-      ? Number(value.replace(",", "."))
-      : Number.NaN,
+    punctualityDiscountPct:
+      /^\d+(?:[.,]\d{1,4})?$/.test(value) && percent <= MAX_PERCENT ? percent : Number.NaN,
   };
 }
 

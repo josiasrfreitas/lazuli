@@ -16,6 +16,10 @@ import {
 } from "../../src/features/contracts/new-contract-state.js";
 import { PaymentSection } from "../../src/features/contracts/contract-payment-section.js";
 import { paymentPlanLabel } from "../../src/features/contracts/contract-form-model.js";
+import {
+  onTimePlanLabel,
+  setupTuitionPreview,
+} from "../../src/features/contracts/contract-setup-model.js";
 
 (globalThis as typeof globalThis & { React: typeof React }).React = React;
 function renderPayment(element: React.ReactElement): string {
@@ -56,19 +60,32 @@ const offer = {
   cancellationFeePct: 10,
 };
 
-void it("uses the school rate until a contract specifies its own punctuality discount", () => {
-  for (const [input, cents] of [
-    ["", 20_000],
-    ["0", 25_000],
-    ["12,5", 21_875],
-  ] as const) {
+for (const [input, cents] of [
+  ["", 20_000],
+  ["0", 25_000],
+  ["12,5", 21_875],
+] as const) {
+  void it(`previews the monthly price with punctuality input ${JSON.stringify(input)}`, () => {
     const draft = { ...fields, punctualityDiscountPct: input };
     assert.equal(contractPreview(draft, offer)?.onTimeMonthlyCents, cents);
-  }
-  assert.equal(
-    contractInputFromFields({ ...fields, punctualityDiscountPct: "101" }, commandId).success,
-    false,
-  );
+  });
+}
+
+void it("rejects an invalid discount in the setup preview and on submission", () => {
+  const draft = { ...fields, punctualityDiscountPct: "101" };
+  assert.equal(setupTuitionPreview({ fields: draft, offer }), null);
+  assert.equal(contractInputFromFields(draft, commandId).success, false);
+});
+
+void it("shows the on-time amount of each installment in the selected plan", () => {
+  const draft = {
+    ...fields,
+    endsOn: "31/01/2027",
+    installmentCount: "6",
+    punctualityDiscountPct: "12",
+  };
+  const preview = setupTuitionPreview({ fields: draft, offer });
+  assert.match(onTimePlanLabel({ fields: draft, offer, preview }) ?? "", /^6 × R\$\s440,00$/u);
 });
 
 void it("prefills the global tuition while preserving a manually edited monthly amount", () => {
