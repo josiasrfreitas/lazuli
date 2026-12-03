@@ -137,19 +137,19 @@ Preços consultados em 23/10/2026 para `us-east-2`, sob demanda, sem créditos/i
 
 | Item                                      | USD/mês |
 | ----------------------------------------- | ------: |
-| EC2 `t4g.small` produção, 730 h           |   12,26 |
+| EC2 `t4g.medium` produção, 730 h          |   24,53 |
 | EC2 `t4g.small` staging, 100 h            |    1,68 |
 | Dois discos EC2 gp3 de 20 GB              |    3,20 |
 | Dois IPv4 fixos mantidos o mês inteiro    |    7,30 |
 | RDS `db.t4g.micro`, 730 h                 |   11,68 |
 | RDS gp3, 20 GB                            |    2,30 |
 | Uma zona DNS                              |    0,50 |
-| Subtotal sem segredo e consumos variáveis |   38,92 |
+| Subtotal sem segredo e consumos variáveis |   51,19 |
 
-Orçamento de planejamento: US$ 45–50/mês, incluindo uma provisão pequena para segredo
+Orçamento de planejamento: US$ 57–62/mês, incluindo uma provisão pequena para segredo
 administrativo, S3/estado Pulumi, logs, snapshots e domínio. Não é limite de cobrança:
 CPU excedente, transferência, mais armazenamento e backups podem elevar a fatura.
-Com staging contínuo, planejar US$ 55–60/mês. Tamanhos ainda precisam ser medidos.
+Com staging contínuo, planejar US$ 67–72/mês. Tamanhos ainda precisam ser medidos.
 O orçamento `billing` continua em US$ 20 até o proprietário escolher um novo limiar;
 não confundir essa configuração com a estimativa aceita para a topologia.
 

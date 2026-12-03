@@ -358,6 +358,8 @@ touch /opt/lazuli/host-ready
     "application",
     {
       launchTemplate: { id: template.id, version: template.latestVersion.apply(String) },
+      // Override the template on the existing host so resizing keeps its root volume.
+      ...(environment === "prod" ? { instanceType: "t4g.medium" } : {}),
       subnetId: network.applicationSubnetIds[environment],
       vpcSecurityGroupIds: [group.id, network.clientSecurityGroupIds[environment]],
       associatePublicIpAddress: true,
