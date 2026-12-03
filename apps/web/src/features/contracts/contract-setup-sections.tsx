@@ -20,6 +20,7 @@ import {
   ContractStudentField,
   EnrollmentFeeField,
   PriceFields,
+  PunctualityField,
   TermFields,
   type FormProps,
 } from "./contract-form-fields";
@@ -32,7 +33,7 @@ import { TextField } from "./contract-text-field";
 import { ContractScholarshipFields } from "./contract-scholarship-fields";
 import { ContractPayerFields } from "./contract-payer-fields";
 import { MaterialQuoteSummary, type SetupMaterial } from "./contract-setup-material";
-import { setupPlanLabel, type SetupStep } from "./contract-setup-model";
+import { onTimePlanLabel, setupPlanLabel, type SetupStep } from "./contract-setup-model";
 import styles from "./contract-setup.module.css";
 
 const CENTS_PER_REAL = 100;
@@ -114,10 +115,11 @@ export function SetupTuition(
     <div className={styles.fields}>
       <ContractScholarshipFields {...props}>
         <PriceFields {...props} />
+        <PunctualityField {...props} />
         <TuitionPaymentPlan {...props} />
         {props.allowEnrollmentFee !== false && <EnrollmentFeeField {...props} />}
       </ContractScholarshipFields>
-      <TuitionPreview preview={props.preview} fields={props.fields} />
+      <TuitionPreview {...props} />
       <SchoolConditions {...props} />
     </div>
   );
@@ -155,14 +157,16 @@ function TuitionPaymentPlan({ fields, errors, change }: FormProps): ReactElement
   );
 }
 
-function TuitionPreview({ preview, fields }: Pick<FormProps, "preview" | "fields">): ReactElement {
+function TuitionPreview({ preview, fields, offer }: FormProps): ReactElement {
   const fullScholarship = fields.scholarshipMode === "FULL";
+  const onTime = onTimePlanLabel({ preview, fields, offer });
   return (
     <dl className={styles.tuitionTotal} aria-label="Resumo das mensalidades" aria-live="polite">
       <div>
         <dt>Pagamento</dt>
         <dd>{fullScholarship ? "Bolsa integral" : setupPlanLabel(preview)}</dd>
         {fullScholarship && <p>Sem cobrança de mensalidades.</p>}
+        {onTime && <p>Até o vencimento: {onTime}</p>}
       </div>
       <div>
         <dt>Total de mensalidades</dt>
@@ -205,7 +209,7 @@ function SchoolConditions({ offer, fields }: FormProps): ReactElement | null {
         </div>
         <div>
           <ConditionLabel
-            label="Pontualidade"
+            label="Pontualidade padrão"
             help="Desconto para pagamento até o vencimento. Quando há bolsa de mensalidade, este desconto fica em zero."
           />
           <dd>

@@ -255,7 +255,13 @@ function renewalPreview({
   const dueDate = parseDateBR(firstDueDate);
   if (!parsed.success || !dueDate) return null;
   try {
-    return previewMonthlyContract({ ...parsed.data, firstDueDate: dueDate, ...data.offer });
+    return previewMonthlyContract({
+      ...data.offer,
+      ...parsed.data,
+      firstDueDate: dueDate,
+      punctualityDiscountPct:
+        parsed.data.punctualityDiscountPct ?? data.offer.punctualityDiscountPct,
+    });
   } catch {
     /* Invalid drafts remain editable until submission. */
     return null;

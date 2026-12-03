@@ -18,6 +18,7 @@ import { ContractsTable } from "./contracts-table";
 import { ContractsToolbar } from "./contracts-toolbar";
 import { emptyContractFields, type ContractFields } from "./contract-form-model";
 import { useContractFormState, useContractOperation } from "./new-contract-state";
+import styles from "./contract-setup.module.css";
 
 export function NewContractDialog({
   open,
@@ -39,15 +40,15 @@ export function NewContractDialog({
       <DialogPortal>
         <DialogBackdrop />
         <DialogContent
-          className="md:max-w-6xl h-[min(48rem,calc(100dvh-4rem))]"
+          className={styles.dialogShell}
           initialFocus={() =>
             state.popup.current?.querySelector<HTMLInputElement>('input[name="studentSearch"]') ??
             true
           }
         >
-          <DialogHeader>
+          <DialogHeader className={styles.dialogHeader}>
             <DialogTitle>Novo contrato</DialogTitle>
-            <DialogDescription>
+            <DialogDescription className="sr-only">
               Combine as mensalidades e a aquisição de material.
             </DialogDescription>
           </DialogHeader>

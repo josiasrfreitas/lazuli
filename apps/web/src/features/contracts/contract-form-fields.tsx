@@ -346,6 +346,26 @@ export function EnrollmentFeeField({ fields, errors, change }: FormProps): React
   );
 }
 
+export function PunctualityField({
+  fields,
+  errors,
+  change,
+  offer,
+}: FormProps): ReactElement | null {
+  if (!offer || fields.scholarshipMode !== "NONE") return null;
+  return (
+    <TextField
+      numeric
+      name="punctualityDiscountPct"
+      label="Desconto por pontualidade (%)"
+      placeholder={`Padrão: ${offer.punctualityDiscountPct.toLocaleString("pt-BR")}%`}
+      value={fields.punctualityDiscountPct ?? ""}
+      error={errors.punctualityDiscountPct}
+      onChange={(value) => change("punctualityDiscountPct", value)}
+    />
+  );
+}
+
 export function ConditionsSection(props: FormProps): ReactElement {
   const { offer } = props;
   return (
@@ -354,6 +374,7 @@ export function ConditionsSection(props: FormProps): ReactElement {
         <TermFields {...props} />
         <PriceFields {...props} />
       </FormRow>
+      <PunctualityField {...props} />
       {props.allowEnrollmentFee !== false && <EnrollmentFeeField {...props} />}
       {!props.separateScholarship && <ContractScholarshipFields {...props} />}
       {offer && (

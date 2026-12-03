@@ -1,10 +1,11 @@
-import { previewMonthlyContract } from "@lazuli/domain";
+import { previewMonthlyContract, priceAfterDiscountCents } from "@lazuli/domain";
 import { parseDateBR } from "~/lib/masks";
 import type { FormProps } from "./contract-form-fields";
 import {
   contractInputFromFields,
   durationFromDates,
   installmentBreakdown,
+  punctualityInput,
   scholarshipInput,
   type ContractFields,
 } from "./contract-form-model";
@@ -27,7 +28,13 @@ export function stepForField(name: string): SetupStep {
   if (name.startsWith("material")) return "material";
   if (
     name.startsWith("scholarship") ||
-    ["monthlyAmount", "enrollmentFee", "paymentPlan", "installmentCount"].includes(name)
+    [
+      "punctualityDiscountPct",
+      "monthlyAmount",
+      "enrollmentFee",
+      "paymentPlan",
+      "installmentCount",
+    ].includes(name)
   )
     return "tuition";
   return "parties";
@@ -51,6 +58,7 @@ export function setupTuitionPreview({
   try {
     return previewMonthlyContract({
       ...offer,
+      ...punctualityInput(fields),
       startsOn: start,
       endsOn: parseDateBR(fields.endsOn) ?? undefined,
       firstDueDate: due,
@@ -80,6 +88,20 @@ export function setupPlanLabel(preview: FormProps["preview"]): string {
   if (!preview) return "Valores a definir";
   if (preview.installments.length === 0) return "Bolsa integral";
   return installmentBreakdown(preview.installments);
+}
+
+export function onTimePlanLabel({
+  fields,
+  offer,
+  preview,
+}: Pick<FormProps, "fields" | "offer" | "preview">): string | null {
+  if (!offer || !preview || fields.scholarshipMode !== "NONE") return null;
+  const rate = punctualityInput(fields).punctualityDiscountPct ?? offer.punctualityDiscountPct;
+  return installmentBreakdown(
+    preview.installments.map(({ amountCents }) => ({
+      amountCents: priceAfterDiscountCents(amountCents, rate),
+    })),
+  );
 }
 
 export function setupValidation({

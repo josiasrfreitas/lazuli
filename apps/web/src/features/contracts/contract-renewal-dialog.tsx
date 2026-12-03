@@ -97,8 +97,8 @@ function RenewalShell({
     >
       <DialogPortal>
         <DialogBackdrop />
-        <DialogContent className="md:max-w-6xl h-[min(48rem,calc(100dvh-4rem))]">
-          <DialogHeader>
+        <DialogContent className={layout.dialogShell}>
+          <DialogHeader className={layout.dialogHeader}>
             <DialogTitle>Rematrícula</DialogTitle>
             <DialogDescription>{description}</DialogDescription>
           </DialogHeader>
@@ -177,12 +177,13 @@ function RenewalLoading(): ReactElement {
         </div>
       </div>
       <div className={layout.footer}>
-        <span />
         <div className={layout.footerActions}>
-          <Button variant="secondary" disabled>
+          <Button size="compact-responsive" variant="ghost" disabled>
             Voltar
           </Button>
-          <Button disabled>Continuar</Button>
+          <Button size="compact-responsive" disabled>
+            Continuar
+          </Button>
         </div>
       </div>
     </div>
