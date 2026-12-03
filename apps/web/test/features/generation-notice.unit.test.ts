@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { generationCopy } from "../../src/features/class-records/generation-notice.js";
+import {
+  agendaActionRows,
+  generationCopy,
+} from "../../src/features/class-records/generation-notice.js";
 
 type Row = Parameters<typeof generationCopy>[0];
 const base = {
@@ -69,4 +72,28 @@ void test("describes ready, delayed, pending and failed lesson preparation with 
     cases.map(({ name, row }) => ({ name, ...generationCopy(row) })),
     cases.map(({ name, title, description, action }) => ({ name, title, description, action })),
   );
+});
+
+void test("agenda recovery actions depend on class status even after a dismissed notice or remount", () => {
+  const failed = {
+    ...base,
+    classId: "failed",
+    sessionCount: 2,
+    request: { status: "FAILED" } as NonNullable<Row["request"]>,
+  };
+  const completed = {
+    ...base,
+    classId: "complete",
+    sessionCount: 3,
+    request: { status: "SUCCEEDED" } as NonNullable<Row["request"]>,
+  };
+  const rows = [base, failed, completed, { ...base, classId: "reader", canGenerate: false }];
+  assert.deepEqual(
+    agendaActionRows(rows, false).map((row) => [row.classId, generationCopy(row).action]),
+    [
+      ["class-1", "Preparar aulas"],
+      ["failed", "Tentar novamente"],
+    ],
+  );
+  assert.deepEqual(agendaActionRows([completed], true), [completed]);
 });

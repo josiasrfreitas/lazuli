@@ -37,7 +37,7 @@ import { RosterSection } from "./roster-section";
 import {
   GenerationState,
   useSessionGeneration,
-  generationCopy,
+  GenerationAction,
 } from "../class-records/generation-notice";
 import styles from "./class-page.module.css";
 import { PlanningWorkspace } from "~/features/stage-planning/workspace";
@@ -183,10 +183,6 @@ function ClassActions({
   row: RouterOutputs["sessionGeneration"]["status"][number] | undefined;
   onDissolve: (() => void) | undefined;
 }): ReactElement | null {
-  const utils = trpc.useUtils();
-  const generate = trpc.classes.generateSessions.useMutation({
-    onSuccess: () => utils.sessionGeneration.status.invalidate(),
-  });
   if (!onDissolve && !row?.canGenerate) return null;
   return (
     <Popover>
@@ -197,21 +193,7 @@ function ClassActions({
       </PopoverTrigger>
       <PopoverContent align="end" size="menu" showArrow={false}>
         <div className="grid gap-1">
-          {row?.canGenerate && (
-            <Button
-              size="sm"
-              variant="ghost"
-              disabled={generate.isPending}
-              onClick={() => generate.mutate({ classId: row.classId })}
-            >
-              {generate.isPending ? "Solicitando…" : generationCopy(row).action}
-            </Button>
-          )}
-          {generate.isError && (
-            <p role="alert" className="text-caption text-destructive">
-              {generate.error.message}
-            </p>
-          )}
+          {row?.canGenerate && <GenerationAction row={row} />}
           {onDissolve && (
             <PopoverClose
               render={<Button variant="destructive-ghost" size="sm" onClick={onDissolve} />}

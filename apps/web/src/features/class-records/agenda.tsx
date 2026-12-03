@@ -7,7 +7,11 @@ import type { RouterOutputs } from "@lazuli/api";
 import { ScheduleAppointmentDialog } from "~/features/appointments/schedule-dialog";
 import { Button } from "@lazuli/ui";
 import { trpc } from "~/lib/trpc";
-import { GenerationState, useSessionGeneration } from "./generation-notice";
+import {
+  AgendaGenerationActions,
+  GenerationState,
+  useSessionGeneration,
+} from "./generation-notice";
 import { LessonCalendar } from "./calendar";
 import { agendaDate, agendaEvents, monday, schoolToday, shiftDate } from "./calendar-model";
 import { AgendaHeader } from "./agenda-header";
@@ -161,6 +165,7 @@ function AgendaData(props: AgendaDataProps): ReactElement {
           void experiments.refetch();
         }}
       />
+      <AgendaGenerationActions rows={generation.data ?? []} classScoped={Boolean(props.classId)} />
       <GenerationState query={generation} showReady={Boolean(props.classId)} />
     </>
   );

@@ -32,9 +32,62 @@ export function useSessionGeneration(props: Props): GenerationQuery {
   return query;
 }
 
-export function GenerationNotice(props: Props): ReactElement | null {
-  const query = useSessionGeneration(props);
-  return <GenerationState query={query} showReady={Boolean(props.classId)} />;
+export function agendaActionRows(rows: readonly Row[], classScoped: boolean): Row[] {
+  return rows.filter(
+    (row) =>
+      row.canGenerate &&
+      (classScoped || row.stale || row.request?.status === "FAILED" || row.sessionCount === 0),
+  );
+}
+
+export function AgendaGenerationActions({
+  rows,
+  classScoped,
+}: {
+  rows: readonly Row[];
+  classScoped: boolean;
+}): ReactElement | null {
+  const actionable = agendaActionRows(rows, classScoped);
+  if (!actionable.length) return null;
+  return (
+    <details className="min-w-0">
+      <summary className="cursor-pointer text-caption font-medium text-interactive">
+        Gerenciar aulas das turmas
+      </summary>
+      <ul className="grid gap-1 py-2">
+        {actionable.map((row) => (
+          <li key={row.classId} className="flex flex-wrap items-center gap-2">
+            <span className="text-caption">{row.className}</span>
+            <GenerationAction row={row} />
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
+export function GenerationAction({ row }: { row: Row }): ReactElement {
+  const utils = trpc.useUtils();
+  const generate = trpc.classes.generateSessions.useMutation({
+    onSuccess: () => utils.sessionGeneration.status.invalidate(),
+  });
+  return (
+    <>
+      <Button
+        variant="ghost"
+        size="sm"
+        disabled={generate.isPending}
+        onClick={() => generate.mutate({ classId: row.classId })}
+      >
+        {generate.isPending ? "Solicitando…" : generationCopy(row).action}
+      </Button>
+      {generate.error && (
+        <p role="alert" className="text-caption text-destructive">
+          {generate.error.message}
+        </p>
+      )}
+    </>
+  );
 }
 
 export function GenerationState({
@@ -123,12 +176,6 @@ function GenerationRow({
   showClassName: boolean;
 }): ReactElement | null {
   const notice = useGenerationNotice(row, userId);
-  const utils = trpc.useUtils();
-  const generate = trpc.classes.generateSessions.useMutation({
-    onSuccess: async () => {
-      await utils.sessionGeneration.status.invalidate();
-    },
-  });
   if (!notice.visible || (!row.request && row.sessionCount > 0)) return null;
   const copy = generationCopy(row);
   return (
@@ -136,23 +183,7 @@ function GenerationRow({
       className="flex min-w-0 flex-wrap items-center gap-3 rounded-lg border border-border bg-card p-4"
       role="status"
     >
-      <GenerationRowContent
-        showClassName={showClassName}
-        row={row}
-        copy={copy}
-        error={generate.error?.message ?? null}
-      />
-      {row.canGenerate && (
-        <Button
-          variant="secondary"
-          size="sm"
-          disabled={generate.isPending}
-          onClick={() => generate.mutate({ classId: row.classId })}
-        >
-          <RefreshCw />
-          {generate.isPending ? "Solicitando…" : copy.action}
-        </Button>
-      )}
+      <GenerationRowContent showClassName={showClassName} row={row} copy={copy} />
       <Button
         size="icon-sm"
         variant="ghost"
@@ -209,12 +240,10 @@ function GenerationRowContent({
   row,
   showClassName,
   copy,
-  error,
 }: {
   row: Row;
   showClassName: boolean;
   copy: GenerationCopy;
-  error: string | null;
 }): ReactElement {
   const spinning = row.pending && !row.stale;
   let Icon = CalendarClock;
@@ -238,11 +267,6 @@ function GenerationRowContent({
           )}
         </p>
         <p className="mt-1 text-caption text-muted-foreground">{copy.description}</p>
-        {error !== null && (
-          <p role="alert" className="mt-1 text-caption text-destructive">
-            {error}
-          </p>
-        )}
       </div>
     </>
   );
