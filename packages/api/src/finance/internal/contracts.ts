@@ -49,6 +49,7 @@ export async function findCommandResult(
 
 type ReadyTerms = {
   settings: FinanceSettings;
+  punctualityDiscountPct: number;
   preview: ReturnType<typeof previewMonthlyContract>;
 };
 type PriorContract = Prisma.ContractGetPayload<Record<string, never>>;
@@ -102,16 +103,13 @@ async function readyTerms(input: {
   }
   const settings = priorSettings(schoolSettings, prior);
   assertReadySettings(settings);
-  if (
-    values.punctualityDiscountPct !== undefined &&
-    values.punctualityDiscountPct !== Number(settings.punctualityDiscountPct)
-  ) {
-    throw new TRPCError({
-      code: "BAD_REQUEST",
-      message: "O desconto por pontualidade é definido nos ajustes financeiros.",
-    });
-  }
-  return { settings, preview: monthlyPreview(values, settings) };
+  const punctualityDiscountPct =
+    values.punctualityDiscountPct ?? Number(settings.punctualityDiscountPct);
+  return {
+    settings,
+    punctualityDiscountPct,
+    preview: monthlyPreview(values, settings, punctualityDiscountPct),
+  };
 }
 
 async function renewalPrior(
@@ -198,12 +196,13 @@ function assertReadySettings(settings: FinanceSettings | null): asserts settings
 function monthlyPreview(
   values: CreateMonthlyContractInput,
   settings: ReadySettings,
+  punctualityDiscountPct: number,
 ): ReturnType<typeof previewMonthlyContract> {
   let preview: ReturnType<typeof previewMonthlyContract>;
   try {
     preview = previewMonthlyContract({
       ...values,
-      punctualityDiscountPct: Number(settings.punctualityDiscountPct),
+      punctualityDiscountPct,
       tuitionCeilingCents: settings.tuitionCeilingCents,
       maximumDiscountPct: Number(settings.maximumDiscountPct),
     });
@@ -265,9 +264,8 @@ async function persistContract(input: PersistContractInput): Promise<ContractLis
     scholarshipAgreement: normalizedAgreement(values.scholarshipAgreement),
     tuitionCeilingCents: settings.tuitionCeilingCents,
     maximumDiscountPct: settings.maximumDiscountPct,
-    punctualityDiscountPct:
-      (values.scholarshipPct ?? 0) > 0 ? 0 : Number(settings.punctualityDiscountPct),
-    standardPunctualityDiscountPct: settings.punctualityDiscountPct,
+    punctualityDiscountPct: (values.scholarshipPct ?? 0) > 0 ? 0 : terms.punctualityDiscountPct,
+    standardPunctualityDiscountPct: terms.punctualityDiscountPct,
     interestRatePctMonthly: settings.interestRatePctMonthly,
     cancellationFeePct: settings.cancellationFeePct,
     ...plannedBooksData(values.books),

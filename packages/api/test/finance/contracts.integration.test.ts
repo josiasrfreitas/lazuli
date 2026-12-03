@@ -501,10 +501,6 @@ void describe("monthly contract creation", { concurrency: 1 }, () => {
   );
   void it("settles R$ 250 with R$ 100 + R$ 130 on time, once per command", async () => {
     const { payer, values } = await fixture();
-    await db.financeSettings.update({
-      where: { id: "singleton" },
-      data: { punctualityDiscountPct: 8 },
-    });
     const contract = await db.$transaction((tx) =>
       finance(tx, ADMIN.id).createMonthlyContract({
         ...values,

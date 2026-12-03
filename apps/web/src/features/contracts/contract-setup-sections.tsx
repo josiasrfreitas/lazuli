@@ -20,6 +20,7 @@ import {
   ContractStudentField,
   EnrollmentFeeField,
   PriceFields,
+  PunctualityField,
   TermFields,
   type FormProps,
 } from "./contract-form-fields";
@@ -114,6 +115,7 @@ export function SetupTuition(
     <div className={styles.fields}>
       <ContractScholarshipFields {...props}>
         <PriceFields {...props} />
+        <PunctualityField {...props} />
         <TuitionPaymentPlan {...props} />
         {props.allowEnrollmentFee !== false && <EnrollmentFeeField {...props} />}
       </ContractScholarshipFields>
@@ -163,6 +165,9 @@ function TuitionPreview({ preview, fields }: Pick<FormProps, "preview" | "fields
         <dt>Pagamento</dt>
         <dd>{fullScholarship ? "Bolsa integral" : setupPlanLabel(preview)}</dd>
         {fullScholarship && <p>Sem cobrança de mensalidades.</p>}
+        {preview && fields.scholarshipMode === "NONE" && (
+          <p>Mensalidade em dia: {money(preview.onTimeMonthlyCents)}</p>
+        )}
       </div>
       <div>
         <dt>Total de mensalidades</dt>
@@ -205,7 +210,7 @@ function SchoolConditions({ offer, fields }: FormProps): ReactElement | null {
         </div>
         <div>
           <ConditionLabel
-            label="Pontualidade"
+            label="Pontualidade padrão"
             help="Desconto para pagamento até o vencimento. Quando há bolsa de mensalidade, este desconto fica em zero."
           />
           <dd>

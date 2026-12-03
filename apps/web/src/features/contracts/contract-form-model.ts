@@ -54,6 +54,7 @@ export type ContractFields = {
   endsOn: string;
   firstDueDate: string;
   billingFirstDueDate?: string;
+  punctualityDiscountPct: string;
   monthlyAmount: string;
   enrollmentFee: string;
   materialScholarshipMode: string;
@@ -103,6 +104,7 @@ export const emptyContractFields: ContractFields = {
   agreedOn: "",
   endsOn: "",
   firstDueDate: "",
+  punctualityDiscountPct: "",
   monthlyAmount: "",
   enrollmentFee: "0",
   materialScholarshipMode: "NONE",
@@ -197,6 +199,16 @@ function payerInput(fields: ContractFields): object {
   };
 }
 
+export function punctualityInput(fields: ContractFields): { punctualityDiscountPct?: number } {
+  const value = fields.punctualityDiscountPct?.trim();
+  if (fields.scholarshipMode !== "NONE" || !value) return {};
+  return {
+    punctualityDiscountPct: /^\d+(?:[.,]\d{1,4})?$/.test(value)
+      ? Number(value.replace(",", "."))
+      : Number.NaN,
+  };
+}
+
 export function contractInputFromFields(
   ...[fields, command, renewedFromId]: [
     ContractFields,
@@ -215,6 +227,7 @@ export function contractInputFromFields(
       ? { installmentCount: Number(fields.installmentCount) }
       : {}),
     ...scholarshipInput(fields),
+    ...punctualityInput(fields),
     ...beneficiary,
     ...payerInput(fields),
     agreedOn: parseDateBR(fields.agreedOn),
@@ -284,7 +297,11 @@ export function previewContractInput(
 ): ReturnType<typeof previewMonthlyContract> | null {
   if (!offer || !parsed.success) return null;
   try {
-    return previewMonthlyContract({ ...parsed.data, ...offer });
+    return previewMonthlyContract({
+      ...offer,
+      ...parsed.data,
+      punctualityDiscountPct: parsed.data.punctualityDiscountPct ?? offer.punctualityDiscountPct,
+    });
   } catch {
     return null;
   }

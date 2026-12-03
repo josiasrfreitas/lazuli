@@ -56,6 +56,21 @@ const offer = {
   cancellationFeePct: 10,
 };
 
+void it("uses the school rate until a contract specifies its own punctuality discount", () => {
+  for (const [input, cents] of [
+    ["", 20_000],
+    ["0", 25_000],
+    ["12,5", 21_875],
+  ] as const) {
+    const draft = { ...fields, punctualityDiscountPct: input };
+    assert.equal(contractPreview(draft, offer)?.onTimeMonthlyCents, cents);
+  }
+  assert.equal(
+    contractInputFromFields({ ...fields, punctualityDiscountPct: "101" }, commandId).success,
+    false,
+  );
+});
+
 void it("prefills the global tuition while preserving a manually edited monthly amount", () => {
   const initial = suggestMonthlyAmount(emptyContractFields, {
     tuitionCeilingCents: 25_000,

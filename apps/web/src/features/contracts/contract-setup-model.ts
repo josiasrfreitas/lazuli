@@ -5,6 +5,7 @@ import {
   contractInputFromFields,
   durationFromDates,
   installmentBreakdown,
+  punctualityInput,
   scholarshipInput,
   type ContractFields,
 } from "./contract-form-model";
@@ -27,7 +28,13 @@ export function stepForField(name: string): SetupStep {
   if (name.startsWith("material")) return "material";
   if (
     name.startsWith("scholarship") ||
-    ["monthlyAmount", "enrollmentFee", "paymentPlan", "installmentCount"].includes(name)
+    [
+      "punctualityDiscountPct",
+      "monthlyAmount",
+      "enrollmentFee",
+      "paymentPlan",
+      "installmentCount",
+    ].includes(name)
   )
     return "tuition";
   return "parties";
@@ -51,6 +58,7 @@ export function setupTuitionPreview({
   try {
     return previewMonthlyContract({
       ...offer,
+      ...punctualityInput(fields),
       startsOn: start,
       endsOn: parseDateBR(fields.endsOn) ?? undefined,
       firstDueDate: due,

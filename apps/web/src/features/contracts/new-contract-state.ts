@@ -118,6 +118,11 @@ function assignIssue(errors: Errors, issue: ContractIssue): void {
 function assignStandardIssue(errors: Errors, issue: ContractIssue): void {
   const name = issue.path[0] as keyof ContractFields | "monthlyAmountCents" | "enrollmentFeeCents";
   switch (name) {
+    case "punctualityDiscountPct": {
+      errors.punctualityDiscountPct =
+        "Informe um percentual de 0 a 100, com até quatro casas decimais.";
+      break;
+    }
     case "monthlyAmountCents": {
       errors.monthlyAmount =
         issue.code === "custom" ? issue.message : "Informe uma mensalidade válida.";
