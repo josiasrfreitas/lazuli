@@ -17,6 +17,7 @@ import { studentAgeLabel } from "./student-age";
 import { formatTrackName } from "./labels";
 import { StudentAssessmentsDialog } from "~/features/students/profile/student-assessments-dialog";
 import { AttendanceHistoryDialog } from "~/features/students/profile/attendance-history-dialog";
+import { ClassEmptyState } from "./class-empty-state";
 import { StudentActions } from "./roster-actions";
 
 type List = RouterOutputs["classes"]["roster"];
@@ -41,6 +42,9 @@ const TONES = {
   "Aguardando execução": "warning",
 } as const;
 export function RosterList(props: Props): ReactElement {
+  if (props.condensed && !props.failed && !props.filtered && props.data?.total === 0) {
+    return <ClassEmptyState kind="students" />;
+  }
   return (
     <StudentScores ids={props.data?.rows.map((row) => row.studentId) ?? []}>
       <DataTable

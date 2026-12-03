@@ -75,7 +75,7 @@ function ClassStageLink({ row, back }: { row: ClassRow; back: string }): ReactEl
   return (
     <Link
       aria-label={`Abrir turma ${stage} (${row.portalClassName})`}
-      className="font-medium text-primary underline-offset-2 hover:underline focus-visible:shadow-focus"
+      className="font-medium text-interactive underline-offset-2 hover:underline focus-visible:shadow-focus"
       href={`/turmas/${row.id}?voltar=${encodeURIComponent(back)}`}
     >
       {stage}

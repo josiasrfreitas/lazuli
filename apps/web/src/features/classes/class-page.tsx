@@ -1,15 +1,27 @@
 "use client";
-import { RecordTabs, RecordTabsList } from "~/components/record-tabs";
-import { useEffect, useState, type ReactElement, type ReactNode } from "react";
+import { RecordTabs } from "~/components/record-tabs";
+import { useEffect, useState, type ReactElement } from "react";
 import {
   BookOpen,
+  MoreHorizontal,
+  PanelLeftOpen,
+  PanelLeftClose,
   LayoutDashboard,
   AlertCircle,
   CalendarDays,
   ChartNoAxesCombined,
 } from "lucide-react";
 import { parseAsString, parseAsStringLiteral, useQueryState } from "nuqs";
-import { Button, TabsPanel, TabsTab } from "@lazuli/ui";
+import {
+  Button,
+  Popover,
+  PopoverClose,
+  PopoverContent,
+  PopoverTrigger,
+  TabsList,
+  TabsPanel,
+  TabsTab,
+} from "@lazuli/ui";
 import { trpc } from "~/lib/trpc";
 import type { RouterOutputs } from "@lazuli/api";
 import { useSectionCarousel } from "~/lib/use-section-carousel";
@@ -22,7 +34,11 @@ import { AssignmentDialog } from "../teachers/assignment-dialog";
 import { ClassPerformance } from "~/features/assessments/class-performance";
 import { ClassLessons } from "./class-lessons";
 import { RosterSection } from "./roster-section";
-import { GenerationNotice } from "../class-records/generation-notice";
+import {
+  GenerationState,
+  useSessionGeneration,
+  generationCopy,
+} from "../class-records/generation-notice";
 import styles from "./class-page.module.css";
 import { PlanningWorkspace } from "~/features/stage-planning/workspace";
 import planningStyles from "~/features/stage-planning/planning.module.css";
@@ -118,6 +134,7 @@ function ClassSections({
     "secao",
     parseAsStringLiteral(SECTIONS).withDefault(OVERVIEW_SECTION),
   );
+  const generation = useSessionGeneration({ classId: detail.id });
   const pendingLessons = usePendingLessonCount(detail.id);
   const switchSection = useSectionCarousel({ order: SECTIONS, scope: "recordCarousel" });
   const changeSection = (value: string): void => {
@@ -136,29 +153,75 @@ function ClassSections({
       data-lessons={section === "aulas" || undefined}
       data-overview={activeSection === OVERVIEW_SECTION || undefined}
     >
-      <RecordTabs value={activeSection} onValueChange={changeSection}>
+      <RecordTabs value={activeSection} onValueChange={changeSection} orientation="vertical">
         <div className={styles.header}>
           <ClassIdentityHeader
             detail={detail}
             onAssign={onAssign}
             navigation={
-              <ClassTabs
-                regular={detail.scheduleType === "REGULAR"}
-                pendingLessons={pendingLessons}
-                action={
-                  detail.canDissolve && (
-                    <Button variant="destructive-ghost" size="sm" onClick={onDissolve}>
-                      Desfazer turma
-                    </Button>
-                  )
-                }
+              <ClassActions
+                onDissolve={detail.canDissolve ? onDissolve : undefined}
+                row={generation.data?.[0]}
               />
             }
           />
         </div>
+        <ClassTabs regular={detail.scheduleType === "REGULAR"} pendingLessons={pendingLessons} />
         <ClassSectionPanels detail={detail} editCapacity={editCapacity} />
+        <div className={styles.notice}>
+          <GenerationState query={generation} showReady />
+        </div>
       </RecordTabs>
     </div>
+  );
+}
+
+function ClassActions({
+  row,
+  onDissolve,
+}: {
+  row: RouterOutputs["sessionGeneration"]["status"][number] | undefined;
+  onDissolve: (() => void) | undefined;
+}): ReactElement | null {
+  const utils = trpc.useUtils();
+  const generate = trpc.classes.generateSessions.useMutation({
+    onSuccess: () => utils.sessionGeneration.status.invalidate(),
+  });
+  if (!onDissolve && !row?.canGenerate) return null;
+  return (
+    <Popover>
+      <PopoverTrigger
+        render={<Button size="icon-sm" variant="ghost" aria-label="Ações da turma" />}
+      >
+        <MoreHorizontal aria-hidden="true" />
+      </PopoverTrigger>
+      <PopoverContent align="end" size="menu" showArrow={false}>
+        <div className="grid gap-1">
+          {row?.canGenerate && (
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={generate.isPending}
+              onClick={() => generate.mutate({ classId: row.classId })}
+            >
+              {generate.isPending ? "Solicitando…" : generationCopy(row).action}
+            </Button>
+          )}
+          {generate.isError && (
+            <p role="alert" className="text-caption text-destructive">
+              {generate.error.message}
+            </p>
+          )}
+          {onDissolve && (
+            <PopoverClose
+              render={<Button variant="destructive-ghost" size="sm" onClick={onDissolve} />}
+            >
+              Desfazer turma
+            </PopoverClose>
+          )}
+        </div>
+      </PopoverContent>
+    </Popover>
   );
 }
 
@@ -185,7 +248,6 @@ function ClassSectionPanels({
         <ClassLessons classId={detail.id} />
       </TabsPanel>
       {detail.scheduleType === "REGULAR" && <ClassPlanningPanel classId={detail.id} />}
-      <GenerationNotice classId={detail.id} />
     </>
   );
 }
@@ -211,34 +273,48 @@ function ClassPlanningPanel({ classId }: { classId: string }): ReactElement {
 function ClassTabs({
   regular,
   pendingLessons,
-  action,
 }: {
   regular: boolean;
   pendingLessons: number;
-  action: ReactNode;
 }): ReactElement {
+  const [expanded, setExpanded] = useState(false);
+  const ToggleIcon = expanded ? PanelLeftClose : PanelLeftOpen;
   return (
-    <RecordTabsList label="Seções da turma" action={action}>
-      <TabsTab value={OVERVIEW_SECTION}>
-        <LayoutDashboard aria-hidden="true" />
-        Visão geral
-      </TabsTab>
-      <TabsTab value="desempenho">
-        <ChartNoAxesCombined aria-hidden="true" />
-        Desempenho
-      </TabsTab>
-      <TabsTab value="aulas">
-        <CalendarDays aria-hidden="true" />
-        Aulas
-        {pendingLessons > 0 && <PendingLessonsAlert count={pendingLessons} />}
-      </TabsTab>
-      {regular && (
-        <TabsTab value="planejamento">
-          <BookOpen aria-hidden="true" />
-          Planejamento
-        </TabsTab>
-      )}
-    </RecordTabsList>
+    <aside className={styles.railSlot} data-expanded={expanded || undefined}>
+      <div className={styles.rail}>
+        <Button
+          size="icon-sm"
+          variant="ghost"
+          aria-expanded={expanded}
+          aria-controls="class-sections"
+          aria-label={expanded ? "Recolher menu da turma" : "Expandir menu da turma"}
+          onClick={() => setExpanded(!expanded)}
+        >
+          <ToggleIcon aria-hidden="true" />
+        </Button>
+        <TabsList id="class-sections" aria-label="Seções da turma">
+          <TabsTab value={OVERVIEW_SECTION} title="Visão geral">
+            <LayoutDashboard aria-hidden="true" />
+            <span className={styles.railLabel}>Visão geral</span>
+          </TabsTab>
+          <TabsTab value="desempenho" title="Desempenho">
+            <ChartNoAxesCombined aria-hidden="true" />
+            <span className={styles.railLabel}>Desempenho</span>
+          </TabsTab>
+          <TabsTab value="aulas" title="Aulas">
+            <CalendarDays aria-hidden="true" />
+            <span className={styles.railLabel}>Aulas</span>
+            {pendingLessons > 0 && <PendingLessonsAlert count={pendingLessons} />}
+          </TabsTab>
+          {regular && (
+            <TabsTab value="planejamento" title="Planejamento">
+              <BookOpen aria-hidden="true" />
+              <span className={styles.railLabel}>Planejamento</span>
+            </TabsTab>
+          )}
+        </TabsList>
+      </div>
+    </aside>
   );
 }
 

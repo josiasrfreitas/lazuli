@@ -53,9 +53,9 @@ void test("describes ready, delayed, pending and failed lesson preparation with 
         sessionCount: 2,
         request: { status: "SUCCEEDED" } as NonNullable<Row["request"]>,
       },
-      title: "2 encontros preparados",
+      title: "Agenda da turma atualizada",
       action: "Atualizar encontros",
-      description: "Os encontros estão disponíveis na agenda da turma.",
+      description: "2 aulas disponíveis na agenda.",
     },
     {
       name: "ready without school days",
