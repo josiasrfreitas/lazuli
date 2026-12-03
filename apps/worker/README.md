@@ -18,6 +18,11 @@ run. Database claims and transactions remain necessary. Automatic retries are di
 runs scan pending records again, while terminal FAILED records retain existing application semantics.
 Recovery processes its bounded file batch within one Hatchet run.
 
+Class session generation starts on the current São Paulo calendar day, including classes scheduled
+earlier today. Set `SESSIONS_GENERATE_FROM_DATE` to an inclusive `YYYY-MM-DD` to defer generation
+until a later date. The worker recalculates today on each run. Calendar reconciliation also checks
+whether each lesson has already started.
+
 Confirmed calendar changes and explicit retries enqueue `calendar-reconcile-request` after the
 transaction commits. Payloads contain only the reconciliation request ID. Dispatch failures leave
 the durable request pending; administrators can resend pending requests from the calendar menu.

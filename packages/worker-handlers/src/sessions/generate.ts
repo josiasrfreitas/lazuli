@@ -1,6 +1,7 @@
 import type { Prisma } from "@lazuli/db";
 import { resolveSemesterForDate, sessionEndInstant, type SemesterWindow } from "@lazuli/domain";
 import { sessionsGeneratePayloadSchema, type SessionsGeneratePayload } from "@lazuli/job-contracts";
+import { sessionGenerationStartDay } from "./env.js";
 
 const DATE_ONLY_LENGTH = 10;
 const MILLISECONDS_PER_DAY = 86_400_000;
@@ -85,10 +86,11 @@ export async function generateClassSessions(input: {
   dateWindow?: { from: Date; through: Date };
 }): Promise<SessionGenerationResult> {
   const payload = sessionsGeneratePayloadSchema.parse(input.payload);
+  const fromDay = sessionGenerationStartDay(input.notBefore ?? new Date());
   const classes = await loadSessionGenerationClasses({ database: input.database, payload });
   const semesters = await loadSemesterWindows(input.database);
   const closedDates = await loadClosedDates({ database: input.database, classes });
-  const rows = planClassSessionRows({ classes, closedDates, semesters }).filter(
+  const rows = planClassSessionRows({ classes, closedDates, semesters, fromDay }).filter(
     (row) =>
       (!input.notBefore ||
         sessionEndInstant({ date: row.date, endTime: row.startTime }) > input.notBefore) &&
@@ -116,12 +118,14 @@ export function planClassSessionRows(input: {
   classes: readonly SessionGenerationClass[];
   closedDates: ReadonlySet<string>;
   semesters: readonly SemesterWindow[];
+  fromDay?: Date;
 }): SessionRow[] {
   return input.classes.flatMap((classRow) =>
     planRowsForClass({
       classRow,
       closedDates: input.closedDates,
       semesters: input.semesters,
+      fromDay: input.fromDay,
     }),
   );
 }
@@ -209,6 +213,7 @@ function planRowsForClass(input: {
   classRow: SessionGenerationClass;
   closedDates: ReadonlySet<string>;
   semesters: readonly SemesterWindow[];
+  fromDay: Date | undefined;
 }): SessionRow[] {
   const rows: SessionRow[] = [];
 
@@ -217,6 +222,7 @@ function planRowsForClass(input: {
       Math.max(
         input.classRow.startDate?.getTime() ?? 0,
         input.classRow.semester.startDate.getTime(),
+        input.fromDay?.getTime() ?? 0,
       ),
     ),
     input.classRow.semester.endDate,
