@@ -14,7 +14,7 @@ const ActiveSection = createContext("");
 
 /** Record pages own their URL, availability rules and panel transitions. */
 export function RecordTabs(
-  props: Pick<TabsProps, "children" | "onValueChange"> & { value: string },
+  props: Pick<TabsProps, "children" | "onValueChange" | "orientation"> & { value: string },
 ): ReactElement {
   return (
     <ActiveSection.Provider value={props.value}>

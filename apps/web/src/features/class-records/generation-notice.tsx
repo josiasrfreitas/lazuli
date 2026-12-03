@@ -1,8 +1,9 @@
 "use client";
-import { useEffect, type ReactElement } from "react";
-import { CalendarClock, Check, LoaderCircle, RefreshCw } from "lucide-react";
+import { useEffect, useRef, useState, type ReactElement } from "react";
+import { CalendarClock, Check, LoaderCircle, RefreshCw, X } from "lucide-react";
 import { Button } from "@lazuli/ui";
 import type { RouterOutputs } from "@lazuli/api";
+import { authClient } from "~/lib/auth-client";
 import { trpc, type QueryResult } from "~/lib/trpc";
 
 const GENERATION_REFRESH_INTERVAL_MS = 3000;
@@ -31,9 +32,62 @@ export function useSessionGeneration(props: Props): GenerationQuery {
   return query;
 }
 
-export function GenerationNotice(props: Props): ReactElement | null {
-  const query = useSessionGeneration(props);
-  return <GenerationState query={query} showReady={Boolean(props.classId)} />;
+export function agendaActionRows(rows: readonly Row[], classScoped: boolean): Row[] {
+  return rows.filter(
+    (row) =>
+      row.canGenerate &&
+      (classScoped || row.stale || row.request?.status === "FAILED" || row.sessionCount === 0),
+  );
+}
+
+export function AgendaGenerationActions({
+  rows,
+  classScoped,
+}: {
+  rows: readonly Row[];
+  classScoped: boolean;
+}): ReactElement | null {
+  const actionable = agendaActionRows(rows, classScoped);
+  if (actionable.length === 0) return null;
+  return (
+    <details className="min-w-0">
+      <summary className="cursor-pointer text-caption font-medium text-interactive">
+        Gerenciar aulas das turmas
+      </summary>
+      <ul className="grid gap-1 py-2">
+        {actionable.map((row) => (
+          <li key={row.classId} className="flex flex-wrap items-center gap-2">
+            <span className="text-caption">{row.className}</span>
+            <GenerationAction row={row} />
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
+export function GenerationAction({ row }: { row: Row }): ReactElement {
+  const utils = trpc.useUtils();
+  const generate = trpc.classes.generateSessions.useMutation({
+    onSuccess: () => utils.sessionGeneration.status.invalidate(),
+  });
+  return (
+    <>
+      <Button
+        variant="ghost"
+        size="sm"
+        disabled={generate.isPending}
+        onClick={() => generate.mutate({ classId: row.classId })}
+      >
+        {generate.isPending ? "Solicitando…" : generationCopy(row).action}
+      </Button>
+      {generate.error && (
+        <p role="alert" className="text-caption text-destructive">
+          {generate.error.message}
+        </p>
+      )}
+    </>
+  );
 }
 
 export function GenerationState({
@@ -43,6 +97,7 @@ export function GenerationState({
   query: ReturnType<typeof useSessionGeneration>;
   showReady: boolean;
 }): ReactElement | null {
+  const { data: session } = authClient.useSession();
   if (query.isError)
     return (
       <p className="text-caption text-muted-foreground">
@@ -58,42 +113,83 @@ export function GenerationState({
       (row) =>
         showReady || row.pending || row.request?.status === "FAILED" || row.sessionCount === 0,
     ) ?? [];
-  if (rows.length === 0) return null;
+  if (rows.length === 0 || !session) return null;
   return (
     <div className="grid min-w-0 gap-2" aria-label="Preparação das aulas">
       {rows.map((row) => (
-        <GenerationRow key={row.classId} row={row} />
+        <GenerationRow
+          key={row.classId}
+          row={row}
+          userId={session.user.id}
+          showClassName={!showReady}
+        />
       ))}
     </div>
   );
 }
 
-function GenerationRow({ row }: { row: Row }): ReactElement | null {
-  const utils = trpc.useUtils();
-  const generate = trpc.classes.generateSessions.useMutation({
-    onSuccess: async () => {
-      await utils.sessionGeneration.status.invalidate();
-    },
-  });
-  if (!row.request && row.sessionCount > 0) return null;
+const NOTICE_DURATION_MS = 8000;
+const seenGeneration = new Map<string, string>();
+
+function generationEvent(row: Row): string {
+  let state: string = row.request?.status ?? "NEW";
+  if (row.pending) state = row.stale ? "STALE" : "PREPARING";
+  return `${row.request?.id ?? "unrequested"}/${state}`;
+}
+
+function useGenerationNotice(row: Row, userId: string): { visible: boolean; dismiss: () => void } {
+  const key = `lazuli:generation:${userId}:${row.classId}`;
+  const event = generationEvent(row);
+  const [visibleEvent, setVisibleEvent] = useState<string | null>(null);
+  const handled = useRef("");
+  const ready = row.request?.status === "SUCCEEDED";
+  useEffect(() => {
+    const current = `${key}/${event}`;
+    if (handled.current !== current) {
+      handled.current = current;
+      let previous = seenGeneration.get(key);
+      try {
+        previous = localStorage.getItem(key) ?? previous;
+        localStorage.setItem(key, event);
+      } catch {
+        // The in-memory receipt still deduplicates navigation when storage is unavailable.
+      }
+      seenGeneration.set(key, event);
+      setVisibleEvent(previous === event ? null : current);
+    }
+    if (!ready) return;
+    const timer = globalThis.setTimeout(() => setVisibleEvent(null), NOTICE_DURATION_MS);
+    return () => globalThis.clearTimeout(timer);
+  }, [key, event, ready]);
+  return { visible: visibleEvent === `${key}/${event}`, dismiss: () => setVisibleEvent(null) };
+}
+
+function GenerationRow({
+  row,
+  userId,
+  showClassName,
+}: {
+  row: Row;
+  userId: string;
+  showClassName: boolean;
+}): ReactElement | null {
+  const notice = useGenerationNotice(row, userId);
+  if (!notice.visible || (!row.request && row.sessionCount > 0)) return null;
   const copy = generationCopy(row);
   return (
     <section
       className="flex min-w-0 flex-wrap items-center gap-3 rounded-lg border border-border bg-card p-4"
       role="status"
     >
-      <GenerationRowContent row={row} copy={copy} error={generate.error?.message ?? null} />
-      {row.canGenerate && (
-        <Button
-          variant="secondary"
-          size="sm"
-          disabled={generate.isPending}
-          onClick={() => generate.mutate({ classId: row.classId })}
-        >
-          <RefreshCw />
-          {generate.isPending ? "Solicitando…" : copy.action}
-        </Button>
-      )}
+      <GenerationRowContent showClassName={showClassName} row={row} copy={copy} />
+      <Button
+        size="icon-sm"
+        variant="ghost"
+        onClick={notice.dismiss}
+        aria-label="Fechar aviso de preparação das aulas"
+      >
+        <X aria-hidden="true" />
+      </Button>
     </section>
   );
 }
@@ -120,11 +216,10 @@ export function generationCopy(row: Row): GenerationCopy {
 
 function readyCopy(sessionCount: number): GenerationCopy {
   return {
-    title:
-      sessionCount > 0 ? `${sessionCount} encontros preparados` : "Nenhum dia letivo compatível",
+    title: sessionCount > 0 ? "Agenda da turma atualizada" : "Nenhum dia letivo compatível",
     description:
       sessionCount > 0
-        ? "Os encontros estão disponíveis na agenda da turma."
+        ? `${sessionCount} ${sessionCount === 1 ? "aula disponível" : "aulas disponíveis"} na agenda.`
         : "Confira os horários da turma, o período do semestre e os dias de fechamento.",
     action: "Atualizar encontros",
   };
@@ -141,12 +236,12 @@ function pendingCopy(status: NonNullable<Row["request"]>["status"] | undefined):
 
 function GenerationRowContent({
   row,
+  showClassName,
   copy,
-  error,
 }: {
   row: Row;
+  showClassName: boolean;
   copy: GenerationCopy;
-  error: string | null;
 }): ReactElement {
   const spinning = row.pending && !row.stale;
   let Icon = CalendarClock;
@@ -164,27 +259,12 @@ function GenerationRowContent({
       />
       <div className="min-w-0 flex-1 basis-56">
         <p className="text-sm font-semibold">
-          {copy.title} <span className="font-normal text-muted-foreground">· {row.className}</span>
+          {copy.title}{" "}
+          {showClassName && (
+            <span className="font-normal text-muted-foreground">· {row.className}</span>
+          )}
         </p>
         <p className="mt-1 text-caption text-muted-foreground">{copy.description}</p>
-        {row.request && (
-          <p className="mt-1 text-micro text-muted-foreground">
-            Solicitado em{" "}
-            {new Intl.DateTimeFormat("pt-BR", {
-              timeZone: "America/Sao_Paulo",
-              day: "2-digit",
-              month: "2-digit",
-              hour: "2-digit",
-              minute: "2-digit",
-            }).format(row.request.createdAt)}
-            {row.request.requestedBy ? ` por ${row.request.requestedBy.name}` : ""}
-          </p>
-        )}
-        {error !== null && (
-          <p role="alert" className="mt-1 text-caption text-destructive">
-            {error}
-          </p>
-        )}
       </div>
     </>
   );

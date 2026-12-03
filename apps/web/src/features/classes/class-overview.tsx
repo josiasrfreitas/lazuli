@@ -56,11 +56,14 @@ export function ClassIdentityHeader({
 function ClassIdentityFacts({ detail }: { detail: Detail }): ReactElement {
   return (
     <div className={styles.identityFacts}>
-      <span title="Modalidade">
-        <UsersRound aria-hidden="true" />
-        <span className="sr-only">Modalidade: </span>
-        {formatScheduleType(detail.scheduleType)}
-      </span>
+      {detail.sharedStage &&
+        detail.sharedStage.name !== formatScheduleType(detail.scheduleType) && (
+          <span title="Modalidade">
+            <UsersRound aria-hidden="true" />
+            <span className="sr-only">Modalidade: </span>
+            {formatScheduleType(detail.scheduleType)}
+          </span>
+        )}
       <span title="Formato">
         {detail.format === "ONLINE" ? (
           <Monitor aria-hidden="true" />

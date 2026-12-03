@@ -4,6 +4,7 @@ import { it } from "node:test";
 import { SemesterBucketError } from "@lazuli/domain";
 
 import { generateClassSessions, planClassSessionRows } from "../src/index.js";
+import { sessionGenerationStartDay } from "../src/sessions/env.js";
 
 const CLASS_ID = "00000000-0000-0000-0000-000000000065";
 const SLOT_ID = "00000000-0000-0000-0000-000000000165";
@@ -160,7 +161,10 @@ void it("keeps an early class start inside its assigned semester", () => {
   );
 });
 
-void it("reconciliation generates only unstarted lessons inside the affected dates", async () => {
+function captureGeneratedDates(): {
+  database: Parameters<typeof generateClassSessions>[0]["database"];
+  dates: () => string[];
+} {
   const semester = semesterWindow();
   let createdDates: string[] = [];
   const database: Parameters<typeof generateClassSessions>[0]["database"] = {
@@ -191,6 +195,32 @@ void it("reconciliation generates only unstarted lessons inside the affected dat
       },
     },
   };
+  return { database, dates: () => createdDates };
+}
+
+void it("generates from the current São Paulo day including lessons earlier that day", async (context) => {
+  // March 11 in UTC is still March 10 at 23:30 in São Paulo.
+  context.mock.timers.enable({ apis: ["Date"], now: new Date("2026-03-11T02:30:00Z") });
+  const { database, dates } = captureGeneratedDates();
+  await generateClassSessions({ database, payload: { classId: CLASS_ID } });
+  assert.deepEqual(dates(), ["2026-03-10", "2026-03-17"]);
+});
+
+void it("honors a later configured floor, advances a stale floor and rejects invalid dates", () => {
+  const now = new Date("2026-03-11T02:30:00Z");
+  assert.equal(
+    sessionGenerationStartDay(now, "2026-03-15").toISOString().slice(0, 10),
+    "2026-03-15",
+  );
+  assert.equal(
+    sessionGenerationStartDay(now, "2026-03-01").toISOString().slice(0, 10),
+    "2026-03-10",
+  );
+  assert.throws(() => sessionGenerationStartDay(now, "2026-02-30"), /Data inválida/);
+});
+
+void it("reconciliation generates only unstarted lessons inside the affected dates", async () => {
+  const { database, dates } = captureGeneratedDates();
   const result = await generateClassSessions({
     database,
     payload: { semesterId: SEMESTER_ID },
@@ -201,7 +231,7 @@ void it("reconciliation generates only unstarted lessons inside the affected dat
       through: new Date("2026-03-10T00:00:00.000Z"),
     },
   });
-  assert.deepEqual(createdDates, ["2026-03-10"]);
+  assert.deepEqual(dates(), ["2026-03-10"]);
   assert.deepEqual(result, { classesMatched: 1, sessionsCreated: 1, sessionsPlanned: 1 });
 });
 

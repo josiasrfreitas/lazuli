@@ -3,13 +3,14 @@
 import { StudentAvatar } from "~/components/student-avatar";
 import type { ReactElement } from "react";
 import Link from "next/link";
-import { ArrowUpRight, ChevronLeft, ChevronRight, MessageSquareText } from "lucide-react";
+import { ArrowUpRight, ChevronLeft, ChevronRight } from "lucide-react";
 import { Button, InlineSkeleton, Switch } from "@lazuli/ui";
 import type { RouterOutputs } from "@lazuli/api";
 import { trpc } from "~/lib/trpc";
 import { CATEGORY, OCCURRENCE_STATUS, dateLabel } from "~/features/pedagogical-follow-up/shared";
 import { studentFollowUpHref } from "~/features/pedagogical-follow-up/student-navigation";
 import { useOccurrenceRotation } from "./use-occurrence-rotation";
+import { ClassEmptyState } from "./class-empty-state";
 import styles from "./class-occurrences.module.css";
 
 type Occurrence = RouterOutputs["occurrences"]["recentForClass"][number];
@@ -38,15 +39,7 @@ export function ClassRecentOccurrences({ classId }: { classId: string }): ReactE
   } else if (rows.length > 0) {
     content = <OccurrenceCarousel rows={rows} />;
   } else {
-    content = (
-      <div className={`${styles.state} ${styles.empty}`} role="status">
-        <MessageSquareText aria-hidden="true" />
-        <h3>Tudo tranquilo por aqui</h3>
-        <p>
-          Nenhuma ocorrência registrada. Por enquanto, só o verbo <em>to be</em> dando trabalho.
-        </p>
-      </div>
-    );
+    content = <ClassEmptyState kind="occurrences" />;
   }
   return (
     <section className={styles.section} aria-labelledby="class-occurrences-title">
@@ -55,7 +48,13 @@ export function ClassRecentOccurrences({ classId }: { classId: string }): ReactE
           Ocorrências <span>{rows.length > 0 ? rows.length : ""}</span>
         </h2>
       </header>
-      <div className={`dark ${styles.panel}`}>{content}</div>
+      <div
+        className={
+          rows.length > 0 || query.isPending || query.isError ? `dark ${styles.panel}` : undefined
+        }
+      >
+        {content}
+      </div>
     </section>
   );
 }
