@@ -123,7 +123,7 @@ function contextItem(row: ContextRow, today: Date): PlanningClassContext {
     name: row.portalClassName,
     scheduleType: row.scheduleType,
     semester: row.semester.name,
-    students: row.scheduleType !== "PERSONALIZED" ? [] : students,
+    students: row.scheduleType === "PERSONALIZED" ? students : [],
   };
 }
 const ISO_DATE_LENGTH = 10;

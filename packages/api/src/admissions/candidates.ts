@@ -210,7 +210,7 @@ function matchingWhere(
     status: "ACTIVE",
     scheduleType: candidate.scheduleType,
     format: candidate.format,
-    ...(candidate.scheduleType !== "PERSONALIZED" ? { sharedStageId: candidate.stageId } : {}),
+    ...(candidate.scheduleType === "PERSONALIZED" ? {} : { sharedStageId: candidate.stageId }),
     semester: {
       deletedAt: null,
       startDate: { lte: new Date(date) },

@@ -203,7 +203,7 @@ function classPlanInput(
     scheduleType: draft.kind,
     format: draft.format,
     teacherId: draft.teacher === "pending" ? null : draft.teacher,
-    sharedStageId: draft.kind !== "PERSONALIZED" ? draft.stage || null : null,
+    sharedStageId: draft.kind === "PERSONALIZED" ? null : draft.stage || null,
     slots: draft.slots,
     ...selectedGroupMembers({ group, selected: draft.selected }),
   };

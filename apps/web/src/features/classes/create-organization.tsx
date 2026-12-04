@@ -96,7 +96,7 @@ function SemesterAndStage(props: ClassFieldsProps): ReactElement {
   const { draft, change, options, errors } = props;
   const selectedPeriod = options.semesters.find((period) => period.id === draft.semesterId);
   return (
-    <FormRow columns={draft.scheduleType !== "PERSONALIZED" ? REGULAR_COLUMNS : 2}>
+    <FormRow columns={draft.scheduleType === "PERSONALIZED" ? 2 : REGULAR_COLUMNS}>
       <SelectControl
         name="semesterId"
         label="Período"

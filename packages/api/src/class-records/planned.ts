@@ -100,9 +100,9 @@ async function snapshotEntry(
   const { session, row, attendance } = input;
   const progress = row.progressRecords[0];
   const planned =
-    session.class.scheduleType !== "PERSONALIZED"
-      ? null
-      : await plannedAtEncounter(context, { session, planId: progress?.stagePlanId ?? null });
+    session.class.scheduleType === "PERSONALIZED"
+      ? await plannedAtEncounter(context, { session, planId: progress?.stagePlanId ?? null })
+      : null;
   return {
     enrollmentId: row.id,
     studentId: row.student.id,

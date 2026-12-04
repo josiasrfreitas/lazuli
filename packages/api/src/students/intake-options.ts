@@ -207,7 +207,7 @@ async function intakeClasses(
       semesterId,
       scheduleType: input.scheduleType,
       format: input.format,
-      ...(input.scheduleType !== "PERSONALIZED" ? { sharedStageId: input.stageId } : {}),
+      ...(input.scheduleType === "PERSONALIZED" ? {} : { sharedStageId: input.stageId }),
     },
     include: {
       scheduleSlots: { where: { deletedAt: null } },

@@ -50,6 +50,6 @@ function planningDestination({
     return `/alunos/${student.studentId}?secao=planejamento&percurso=${student.progressId}`;
   }
   if (!group || progressId) return null;
-  const section = group.scheduleType !== "PERSONALIZED" ? "planejamento" : "alunos";
+  const section = group.scheduleType === "PERSONALIZED" ? "alunos" : "planejamento";
   return `/turmas/${group.id}?secao=${section}`;
 }

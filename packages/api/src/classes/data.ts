@@ -47,12 +47,12 @@ export async function createClass(input: CreateClassInput): Promise<ClassSummary
   const slotRows = input.values.slots.map((slot) => toSlotRow(slot));
 
   const stage =
-    input.values.scheduleType !== "PERSONALIZED"
-      ? await loadActiveStage({
+    input.values.scheduleType === "PERSONALIZED"
+      ? null
+      : await loadActiveStage({
           database: input.database,
           stageId: input.values.sharedStageId ?? "",
-        })
-      : null;
+        });
   const portalClassName = await resolvePortalClassName(input.database, input.values);
   const created = await input.database.class.create({
     data: buildClassCreateData({
