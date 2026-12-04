@@ -56,6 +56,7 @@ void describe("students.list", { concurrency: 1 }, () => {
 
   registerCountsAndPaginationTest();
   registerCountScopesTest();
+  registerPendingFiltersTest();
   registerStatusFilterTest();
   registerSearchTest();
   registerAttendanceTest();
@@ -63,6 +64,27 @@ void describe("students.list", { concurrency: 1 }, () => {
   registerAgeBoundaryTest();
   registerCombinedFiltersTest();
 });
+
+function registerPendingFiltersTest(): void {
+  void it("filters active students by the registration issue before counting", async () => {
+    const unassigned = await caller().students.list({ search: PREFIX, pending: ["class"] });
+    const expected = STUDENT_SEEDS.filter((seed) => seed.status === "ACTIVE" && !seed.classKey);
+    assert.deepEqual(
+      unassigned.rows.map((row) => row.fullName),
+      expected.map((seed) => fullNameOf(seed.suffix)),
+    );
+    assert.equal(unassigned.total, expected.length);
+    const enrolled = await caller().students.list({
+      search: fullNameOf(ANA),
+      pending: ["contract"],
+    });
+    assert.deepEqual(
+      enrolled.rows.map((row) => row.fullName),
+      [fullNameOf(ANA)],
+    );
+    assert.equal(enrolled.rows[0]?.registrationPending, true);
+  });
+}
 
 function registerCombinedFiltersTest(): void {
   void it("combines situation, class and teacher before total and pagination", async () => {

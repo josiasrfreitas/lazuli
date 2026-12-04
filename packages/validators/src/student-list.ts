@@ -36,6 +36,10 @@ export const studentListInputSchema = z
       .array(studentAgeRangeFilterSchema)
       .max(studentAgeRangeFilterSchema.options.length)
       .optional(),
+    pending: z
+      .array(z.enum(["class", "contract"]))
+      .max(2)
+      .optional(),
     scheduleType: z.enum(["REGULAR", "PERSONALIZED", "VIP"]).optional(),
     classIds: z.array(z.string().uuid()).max(MAX_FILTER_IDS).optional(),
     teacherIds: z.array(z.string().uuid()).max(MAX_FILTER_IDS).optional(),

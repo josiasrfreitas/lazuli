@@ -69,6 +69,7 @@ const filters: StudentsFilters = {
   scheduleType: undefined,
   classIds: [],
   teacherIds: [],
+  pending: [],
   scholarship: [],
   ageRanges: [],
   registeredFrom: "",
@@ -145,6 +146,8 @@ void test("first load keeps header and filter controls", () => {
   assert.match(headerMarkup, />Alunos</u);
   assert.doesNotMatch(headerMarkup, /alunos · |turmas ativas/u);
 
+  assert.match(controlsMarkup, />Pendência</u);
+  assert.doesNotMatch(controlsMarkup, />Modalidade</u);
   assert.match(controlsMarkup, />Turma</u);
   assert.match(controlsMarkup, />Situação</u);
   assert.match(controlsMarkup, /Mais filtros/u);

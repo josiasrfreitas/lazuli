@@ -90,6 +90,7 @@ export async function listStudents(input: ListStudentsInput): Promise<StudentLis
 function hasAdditionalStudentFilters(values: StudentListInput): boolean {
   return Boolean(
     [
+      values.pending,
       values.situations,
       values.scholarship,
       values.ageRanges,

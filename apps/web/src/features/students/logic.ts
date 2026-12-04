@@ -32,6 +32,7 @@ const searchParamsConfig = {
   busca: parseAsString.withDefault(""),
   situacoes: parseAsString,
   modalidade: parseAsString,
+  pendencias: parseAsString,
   bolsa: parseAsString,
   faixaEtaria: parseAsString,
   turmas: parseAsString,
@@ -41,6 +42,7 @@ const searchParamsConfig = {
 };
 
 export type StudentFilterPatch = Partial<{
+  pending: string | null;
   situations: string | null;
   scheduleType: string | null;
   scholarship: string | null;
@@ -82,6 +84,7 @@ function studentSituations(
 
 function studentFilterUrlPatch(patch: StudentFilterPatch): Record<string, string | null> {
   const params: Record<string, string | null> = {};
+  if (patch.pending !== undefined) params.pendencias = patch.pending;
   if (patch.situations !== undefined) params.situacoes = patch.situations;
   if (patch.scheduleType !== undefined) params.modalidade = patch.scheduleType;
   if (patch.scholarship !== undefined) params.bolsa = patch.scholarship;
@@ -108,6 +111,7 @@ function filterValues<const T extends string>(value: string | null, allowed: rea
 }
 
 export type StudentsFilters = {
+  pending: NonNullable<StudentListInput["pending"]>;
   situations: Array<"active" | "inactive">;
   scheduleType: "REGULAR" | "PERSONALIZED" | "VIP" | undefined;
   scholarship: Array<"scholarship" | "regular">;
@@ -148,6 +152,7 @@ export function useStudentsFilters(): StudentsFilters {
   );
 
   return {
+    pending: filterValues(params.pendencias, ["class", "contract"]),
     situations: studentSituations(params.status, params.situacoes),
     scheduleType:
       params.modalidade === "REGULAR" ||
@@ -176,6 +181,7 @@ export function useStudentsFilters(): StudentsFilters {
 
 type StudentsListQueryInput = Pick<
   StudentsFilters,
+  | "pending"
   | "situations"
   | "scheduleType"
   | "scholarship"
@@ -318,6 +324,7 @@ export function studentListInput(filters: StudentsListQueryInput): StudentListIn
     pageSize: filters.pageSize,
     status: "all",
     scheduleType: filters.scheduleType,
+    pending: filters.pending,
     search: filters.search === "" ? undefined : filters.search,
     ...(filters.situations.length > 0 ? { situations: filters.situations } : {}),
     ...(filters.scholarship.length > 0 ? { scholarship: filters.scholarship } : {}),
