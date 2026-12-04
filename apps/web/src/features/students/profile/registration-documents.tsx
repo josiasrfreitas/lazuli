@@ -3,7 +3,7 @@
 import { useState, type Dispatch, type ReactElement, type SetStateAction } from "react";
 import type { RouterOutputs } from "@lazuli/api";
 import { Check, ExternalLink, FileText, FolderOpen, Plus } from "lucide-react";
-import { Button } from "@lazuli/ui";
+import { Button, Input } from "@lazuli/ui";
 import { trpc, type QueryResult } from "~/lib/trpc";
 import {
   DOCUMENTS,
@@ -119,12 +119,29 @@ function useDocumentsModel(
   };
 }
 
-function DocumentSelector({ model }: { model: DocumentsModel }): ReactElement {
+function DocumentSelector({
+  model,
+  onAdd,
+}: {
+  model: DocumentsModel;
+  onAdd: () => void;
+}): ReactElement {
   return (
     <div className={styles.documentSelector} role="group" aria-label="Selecionar documento">
       {model.slots.map((slot) => (
         <DocumentChoice key={slot.id} slot={slot} model={model} />
       ))}
+      <button
+        type="button"
+        className={styles.documentChoice}
+        onClick={onAdd}
+        aria-label="Adicionar anexo"
+      >
+        <span className={styles.choicePlaceholder}>
+          <Plus aria-hidden="true" />
+        </span>
+        <span className={styles.choiceLabel}>Adicionar</span>
+      </button>
     </div>
   );
 }
@@ -214,6 +231,9 @@ function DocumentStage({ model }: { model: DocumentsModel }): ReactElement {
           {file ? statusLabel(file.status) : "Não anexado"}
         </span>
       </div>
+      {selected?.kind.startsWith("custom_") && file?.subtitle && (
+        <p className={styles.attachmentDescription}>{file.subtitle}</p>
+      )}
       <StagePreview model={model} />
       <StageActions model={model} />
     </div>
@@ -352,6 +372,7 @@ function DocumentsBrowser({ model }: { model: DocumentsModel }): ReactElement {
 }
 
 function DocumentsBody({ model }: { model: DocumentsModel }): ReactElement {
+  const [adding, setAdding] = useState(false);
   if (model.documents.isPending) return <DocumentsLoading />;
   if (model.documents.isError)
     return (
@@ -368,11 +389,66 @@ function DocumentsBody({ model }: { model: DocumentsModel }): ReactElement {
         </Button>
       </div>
     );
+  if (adding)
+    return <NewAttachment onCancel={() => setAdding(false)} onContinue={model.setUpload} />;
   return (
     <>
-      <DocumentSelector model={model} />
+      <DocumentSelector model={model} onAdd={() => setAdding(true)} />
       <DocumentStage model={model} />
     </>
+  );
+}
+
+function NewAttachment({
+  onCancel,
+  onContinue,
+}: {
+  onCancel: () => void;
+  onContinue: (document: DocumentDefinition) => void;
+}): ReactElement {
+  const [title, setTitle] = useState("");
+  const [description, setDescription] = useState("");
+  return (
+    <form
+      className={styles.attachmentForm}
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (title.trim())
+          onContinue({
+            id: `custom_${crypto.randomUUID()}`,
+            title: title.trim(),
+            detail: description.trim(),
+            extracts: false,
+          });
+      }}
+    >
+      <label>
+        Nome do anexo
+        <Input
+          autoFocus
+          required
+          maxLength={100}
+          value={title}
+          onChange={(event) => setTitle(event.target.value)}
+        />
+      </label>
+      <label>
+        Descrição (opcional)
+        <Input
+          maxLength={240}
+          value={description}
+          onChange={(event) => setDescription(event.target.value)}
+        />
+      </label>
+      <div className={styles.documentActions}>
+        <Button type="button" variant="ghost" onClick={onCancel}>
+          Cancelar
+        </Button>
+        <Button type="submit" disabled={!title.trim()}>
+          Selecionar arquivo
+        </Button>
+      </div>
+    </form>
   );
 }
 
