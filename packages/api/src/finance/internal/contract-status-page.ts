@@ -68,7 +68,7 @@ export type ContractStatusPageOptions = {
   payerId?: string | undefined;
   studentId?: string | undefined;
   materialState?: "ACQUIRED" | "PLANNED" | undefined;
-  scheduleType?: "REGULAR" | "PERSONALIZED" | undefined;
+  scheduleType?: "REGULAR" | "PERSONALIZED" | "VIP" | undefined;
   startsFrom?: string | undefined;
   endsTo?: string | undefined;
   status?: ContractFinancialStatus | undefined;

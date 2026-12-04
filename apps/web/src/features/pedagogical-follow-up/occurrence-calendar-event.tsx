@@ -1,3 +1,4 @@
+import { formatClassScheduleType, type ClassNameInput } from "@lazuli/domain";
 import type { JSX as ReactJSX } from "react";
 import type { CalendarEvent, CalendarEventRenderContext } from "@lazuli/ui";
 import { Check, UserRound } from "lucide-react";
@@ -7,7 +8,7 @@ export type OccurrenceCalendarEvent = CalendarEvent & {
   teacherName: string | null;
   substitute: boolean;
   stageName: string | null;
-  scheduleType: string;
+  scheduleType: ClassNameInput["scheduleType"];
   format: string;
 };
 
@@ -25,7 +26,7 @@ export function OccurrenceLessonCard({
       ? "Estágios individuais"
       : (event.stageName ?? "Estágio não informado");
   const format = event.format === "ONLINE" ? "Online" : "Presencial";
-  const metadata = `${stage} · ${event.scheduleType === "PERSONALIZED" ? "PPT" : "Regular"} · ${format}`;
+  const metadata = `${stage} · ${formatClassScheduleType(event.scheduleType)} · ${format}`;
   return (
     <button
       type="button"

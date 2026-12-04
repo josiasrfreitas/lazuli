@@ -5,6 +5,7 @@ import { stageIdentity, lessonStates, type CalendarLesson } from "./calendar-mod
 export const EVENT_LABELS = {
   REGULAR: "Regular",
   PERSONALIZED: "PPT",
+  VIP: "VIP",
   EXPERIMENTAL: "Experimental",
   APPOINTMENT: "Atendimento",
 } as const;

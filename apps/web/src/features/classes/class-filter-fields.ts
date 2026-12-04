@@ -26,6 +26,7 @@ function filterOptions(data: FormOptions | undefined): Record<FilterKey, TableFi
     tipo: [
       { id: "REGULAR", label: "Regular" },
       { id: "PERSONALIZED", label: "PPT" },
+      { id: "VIP", label: "VIP" },
     ],
     formato: [
       { id: "IN_PERSON", label: "Presencial" },

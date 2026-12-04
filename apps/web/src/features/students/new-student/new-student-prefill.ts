@@ -51,7 +51,7 @@ export function existingStudentSelections(pending: PendingActions): {
   candidateId: string | null;
   stageId: string | null;
   format: "IN_PERSON" | "ONLINE";
-  scheduleType: "REGULAR" | "PERSONALIZED";
+  scheduleType: "REGULAR" | "PERSONALIZED" | "VIP";
   entryPeriod: "CURRENT" | "NEXT";
   selectedId: string;
 } {
@@ -136,7 +136,7 @@ export function leadStudentFields(lead: Lead): NewStudentFields {
 export function leadStudentSelections(lead: Lead): {
   stageId: string | null;
   format: "IN_PERSON" | "ONLINE";
-  scheduleType: "REGULAR" | "PERSONALIZED";
+  scheduleType: "REGULAR" | "PERSONALIZED" | "VIP";
   entryPeriod: "CURRENT" | "NEXT";
   selectedId: string;
 } {

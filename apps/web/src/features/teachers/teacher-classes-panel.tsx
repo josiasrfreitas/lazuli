@@ -110,7 +110,7 @@ function ClassFilters({
         variant={filters.attention ? "primary" : "secondary"}
         aria-pressed={filters.attention}
         aria-label="Turmas com alunos em atenção ou prioridade"
-        title="Turmas com alunos em atenção ou prioridade. Pode combinar com Regular ou PPT."
+        title="Turmas com alunos em atenção ou prioridade. Pode combinar com Regular, PPT ou VIP."
         onClick={() => onChange({ "atencao-turmas": !filters.attention })}
       >
         Em atenção

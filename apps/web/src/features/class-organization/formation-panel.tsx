@@ -219,6 +219,7 @@ function PersonDetail({
 function planContext(plan: ClassPlan, semester: string): string {
   return [
     plan.scheduleType === "REGULAR" && "Regular",
+    plan.scheduleType === "VIP" && "VIP",
     plan.format === "ONLINE" ? "Online" : "Presencial",
     semester,
     !plan.active && "Desfeita",

@@ -1,4 +1,5 @@
 "use client";
+import { formatClassScheduleType } from "@lazuli/domain";
 import { useState, type ReactElement } from "react";
 import Link from "next/link";
 import {
@@ -213,7 +214,7 @@ function ClassCohort({
         <Users aria-hidden="true" />
         {row.studentCount} {row.studentCount === 1 ? "aluno" : "alunos"}
       </span>
-      <Badge variant="neutral">{row.scheduleType === "PERSONALIZED" ? "PPT" : "Regular"}</Badge>
+      <Badge variant="neutral">{formatClassScheduleType(row.scheduleType)}</Badge>
       {attention > 0 && (
         <Badge variant="warning">
           {attention} {attention === 1 ? "aluno em atenção" : "alunos em atenção"}

@@ -193,7 +193,7 @@ function mergeRecord(
     base.entries.some((row) => !requested.has(row.enrollmentId))
   )
     throw badRequest("A lista de alunos mudou. Atualize a chamada antes de confirmar.");
-  const regular = session.class.scheduleType === "REGULAR";
+  const regular = session.class.scheduleType !== "PERSONALIZED";
   const entries = base.entries.map((row) =>
     mergeEntry(row, { next: requested.get(row.enrollmentId)!, regular }),
   );

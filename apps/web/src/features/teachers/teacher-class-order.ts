@@ -5,7 +5,7 @@ export const CLASS_ORDERS = ["score", "grades", "absence"] as const;
 export type TeacherClassOrder = (typeof CLASS_ORDERS)[number];
 export const CLASS_DIRECTIONS = ["asc", "desc"] as const;
 export type TeacherClassDirection = (typeof CLASS_DIRECTIONS)[number];
-export const CLASS_TYPES = ["REGULAR", "PERSONALIZED"] as const;
+export const CLASS_TYPES = ["REGULAR", "PERSONALIZED", "VIP"] as const;
 export type TeacherClassFilters = {
   type: (typeof CLASS_TYPES)[number] | null;
   attention: boolean;
@@ -13,6 +13,7 @@ export type TeacherClassFilters = {
 export const CLASS_TYPE_OPTIONS = [
   { value: "REGULAR", label: "Regular" },
   { value: "PERSONALIZED", label: "PPT" },
+  { value: "VIP", label: "VIP" },
 ] as const;
 export const CLASS_ORDER_OPTIONS = [
   { value: "score", label: "Score" },

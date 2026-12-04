@@ -37,7 +37,7 @@ export function StudentAllocationDialog({
 }): ReactJSX.Element {
   const [stageId, setStageId] = useState<string | null>(lead?.stageId ?? null);
   const [format, setFormat] = useState<"IN_PERSON" | "ONLINE">(lead?.format ?? "IN_PERSON");
-  const [scheduleType, setScheduleType] = useState<"REGULAR" | "PERSONALIZED">(
+  const [scheduleType, setScheduleType] = useState<"REGULAR" | "PERSONALIZED" | "VIP">(
     lead?.scheduleType ?? "PERSONALIZED",
   );
   const [selectedId, setSelectedId] = useState("");
@@ -96,11 +96,11 @@ type AllocationDialogContentProps = {
   onClose: () => void;
   stageId: string | null;
   format: "IN_PERSON" | "ONLINE";
-  scheduleType: "REGULAR" | "PERSONALIZED";
+  scheduleType: "REGULAR" | "PERSONALIZED" | "VIP";
   selectedId: string;
   setStageId: (value: string | null) => void;
   setFormat: (value: "IN_PERSON" | "ONLINE") => void;
-  setScheduleType: (value: "REGULAR" | "PERSONALIZED") => void;
+  setScheduleType: (value: "REGULAR" | "PERSONALIZED" | "VIP") => void;
   setSelectedId: (value: string) => void;
   options: {
     data: Options | undefined;
@@ -196,10 +196,10 @@ type AllocationDialogBodyProps = {
   lead: Lead;
   stageId: string | null;
   format: "IN_PERSON" | "ONLINE";
-  scheduleType: "REGULAR" | "PERSONALIZED";
+  scheduleType: "REGULAR" | "PERSONALIZED" | "VIP";
   onStageChange: (value: string | null) => void;
   onFormatChange: (value: "IN_PERSON" | "ONLINE") => void;
-  onScheduleTypeChange: (value: "REGULAR" | "PERSONALIZED") => void;
+  onScheduleTypeChange: (value: "REGULAR" | "PERSONALIZED" | "VIP") => void;
   data: Options | undefined;
   fetching: boolean;
   optionsError: string | undefined;
@@ -329,10 +329,10 @@ function AllocationFilters({
   lead: Lead;
   stageId: string | null;
   format: "IN_PERSON" | "ONLINE";
-  scheduleType: "REGULAR" | "PERSONALIZED";
+  scheduleType: "REGULAR" | "PERSONALIZED" | "VIP";
   onStageChange: (value: string | null) => void;
   onFormatChange: (value: "IN_PERSON" | "ONLINE") => void;
-  onScheduleTypeChange: (value: "REGULAR" | "PERSONALIZED") => void;
+  onScheduleTypeChange: (value: "REGULAR" | "PERSONALIZED" | "VIP") => void;
 }): ReactJSX.Element {
   return (
     <div className="grid shrink-0 gap-3 border-b border-border pb-4">
@@ -340,7 +340,7 @@ function AllocationFilters({
         <InterestChoice
           label="Modalidade"
           value={scheduleType}
-          options={{ PERSONALIZED: "PPT", REGULAR: "Regular" }}
+          options={{ PERSONALIZED: "PPT", VIP: "VIP", REGULAR: "Regular" }}
           onChange={(value) => onScheduleTypeChange(value as typeof scheduleType)}
         />
         <InterestChoice
@@ -357,7 +357,8 @@ function AllocationFilters({
         />
       </div>
       <p className="text-caption text-muted-foreground">
-        Regular para o início do semestre; PPT para entrada durante o semestre.
+        Regular para o início do semestre, PPT para entrada durante o semestre e VIP para ensino
+        individual.
       </p>
     </div>
   );

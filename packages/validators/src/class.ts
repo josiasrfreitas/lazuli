@@ -23,7 +23,7 @@ export const weekdaySchema = z.enum([
   "SUNDAY",
 ]);
 
-export const classScheduleTypeSchema = z.enum(["REGULAR", "PERSONALIZED"]);
+export const classScheduleTypeSchema = z.enum(["REGULAR", "PERSONALIZED", "VIP"]);
 export const classFormatSchema = z.enum(["IN_PERSON", "ONLINE"]);
 
 /** HH:mm wall-clock time used in schedule slots and Portal name derivation. */
@@ -153,7 +153,7 @@ type ClassCreateInput = {
 };
 
 function validateClassCreateInput(input: ClassCreateInput, context: z.RefinementCtx): void {
-  if (input.scheduleType === "REGULAR") {
+  if (input.scheduleType !== "PERSONALIZED") {
     validateRegularClassInput(input, context);
     return;
   }

@@ -38,7 +38,7 @@ export const semesterPlanSchema = semesterScopeSchema
         for (const issue of schedule.error.issues)
           ctx.addIssue({ code: "custom", path: ["slots", ...issue.path], message: issue.message });
     }
-    if ((value.scheduleType === "REGULAR") !== Boolean(value.sharedStageId))
+    if ((value.scheduleType !== "PERSONALIZED") !== Boolean(value.sharedStageId))
       ctx.addIssue({
         code: "custom",
         path: ["sharedStageId"],

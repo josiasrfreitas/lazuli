@@ -101,6 +101,12 @@ function remoteFilterFields({
   ];
 }
 
+const scheduleTypeOptions = [
+  { id: "REGULAR", label: "Regular" },
+  { id: "PERSONALIZED", label: "PPT" },
+  { id: "VIP", label: "VIP" },
+];
+
 export function studentFilterFields(props: StudentsFilterFieldsProps): TableFilterField[] {
   const { filters } = props;
   return [
@@ -123,10 +129,7 @@ export function studentFilterFields(props: StudentsFilterFieldsProps): TableFilt
       label: "Modalidade",
       kind: "options",
       promoted: true,
-      options: [
-        { id: "REGULAR", label: "Regular" },
-        { id: "PERSONALIZED", label: "PPT" },
-      ],
+      options: scheduleTypeOptions,
       selected: filters.scheduleType ? [filters.scheduleType] : [],
       onChange: (ids) => filters.setFilters({ scheduleType: ids.at(-1) ?? null }),
       onClear: () => filters.setFilters({ scheduleType: null }),

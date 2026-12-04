@@ -18,7 +18,7 @@ export type PortalClassNameSlot = {
 };
 
 export type ClassNameInput = {
-  scheduleType: "REGULAR" | "PERSONALIZED";
+  scheduleType: "REGULAR" | "PERSONALIZED" | "VIP";
   format: "IN_PERSON" | "ONLINE";
   trackName?: string | null | undefined;
   stageInternalCode?: string | null | undefined;
@@ -45,13 +45,17 @@ export function generatePortalClassName(input: ClassNameInput, sequence = 1): st
   return sequence > 1 ? `${label} · ${sequence}` : label;
 }
 
+const vipSuffix = { VIP: "VIP", REGULAR: "", PERSONALIZED: "" } as const;
+
 function classPrefix(input: ClassNameInput, personalized: boolean): string {
   const { format } = input;
   const code = input.stageInternalCode?.trim().toUpperCase() || "REG";
   const book = input.trackName === "Teens Connect" && /^C\d+$/u.test(code) ? `T${code}` : code;
   const teacher = input.teacherName?.trim().split(/\s+/u)[0]?.toLocaleUpperCase("pt-BR");
   const qualifier = format === "ONLINE" ? "ON" : personalized && teacher;
-  return [personalized ? "PPT" : book, qualifier].filter(Boolean).join("/");
+  return [personalized ? "PPT" : book, vipSuffix[input.scheduleType], qualifier]
+    .filter(Boolean)
+    .join("/");
 }
 
 function compareSlots(left: PortalClassNameSlot, right: PortalClassNameSlot): number {
@@ -60,4 +64,8 @@ function compareSlots(left: PortalClassNameSlot, right: PortalClassNameSlot): nu
     left.startTime.localeCompare(right.startTime) ||
     left.endTime.localeCompare(right.endTime)
   );
+}
+
+export function formatClassScheduleType(value: ClassNameInput["scheduleType"]): string {
+  return { REGULAR: "Regular", PERSONALIZED: "PPT", VIP: "VIP" }[value];
 }

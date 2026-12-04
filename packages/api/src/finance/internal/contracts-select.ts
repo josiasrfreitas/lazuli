@@ -1,6 +1,7 @@
 import type { Prisma } from "@lazuli/db";
 import type { MaterialOutlook } from "./upcoming-material.js";
 import {
+  formatClassScheduleType,
   deriveContractFinancialSummary,
   deriveContractServiceStatus,
   saoPauloDateOnly,
@@ -166,7 +167,7 @@ function academicPlacements(
         description: `${teacher?.name ?? "Sem professor"} · ${stage.name || stage.internalCode}`,
         stageCode: stage.internalCode,
         classCode: enrollment.class.portalClassName,
-        modality: enrollment.class.scheduleType === "PERSONALIZED" ? "PPT" : "Regular",
+        modality: formatClassScheduleType(enrollment.class.scheduleType),
       }));
     });
 }

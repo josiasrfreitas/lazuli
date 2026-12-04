@@ -235,7 +235,7 @@ export interface FinanceModule extends ExpenseOperations, ExpenseReasonOperation
     followUp?: boolean | undefined;
     grouped?: boolean | undefined;
     materialState?: "ACQUIRED" | "PLANNED" | undefined;
-    scheduleType?: "REGULAR" | "PERSONALIZED" | undefined;
+    scheduleType?: "REGULAR" | "PERSONALIZED" | "VIP" | undefined;
     startsFrom?: string | undefined;
     endsTo?: string | undefined;
     status?: "INADIMPLENTE" | "EM_DIA" | "QUITADO" | "SEM_SALDO" | "CANCELADO" | undefined;

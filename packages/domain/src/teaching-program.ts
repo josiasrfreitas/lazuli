@@ -18,7 +18,7 @@ export type ProgramActivityKind =
 export type TeachingProgramImport = {
   stageId: string;
   source: { provider: string; reference: string; revision: string };
-  scheduleType: "REGULAR" | "PERSONALIZED";
+  scheduleType: "REGULAR" | "PERSONALIZED" | "VIP";
   modality: { code: string; name: string; weeklyMinutes: number };
   lessons: { key: string; sequence: number; title: string }[];
   units: { key: string; sequence: number; title: string }[];

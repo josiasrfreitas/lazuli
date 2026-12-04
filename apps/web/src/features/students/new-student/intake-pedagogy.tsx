@@ -20,7 +20,7 @@ import type { LeadRegistration } from "~/features/admissions/lead-capture-dialog
 export type IntakeFilters = {
   stageId: string | null;
   format: "IN_PERSON" | "ONLINE";
-  scheduleType: "REGULAR" | "PERSONALIZED";
+  scheduleType: "REGULAR" | "PERSONALIZED" | "VIP";
   entryPeriod: "CURRENT" | "NEXT";
 };
 
@@ -172,7 +172,7 @@ function IntakeFilterFields({
         <InterestChoice
           label="Modalidade"
           value={filters.scheduleType}
-          options={{ PERSONALIZED: "PPT", REGULAR: "Regular" }}
+          options={{ PERSONALIZED: "PPT", VIP: "VIP", REGULAR: "Regular" }}
           onChange={(value) => change({ scheduleType: value as IntakeFilters["scheduleType"] })}
         />
       </div>

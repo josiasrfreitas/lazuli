@@ -53,7 +53,7 @@ export type PlanningRevision = {
 export type PlanningClassContext = {
   id: string;
   name: string;
-  scheduleType: "REGULAR" | "PERSONALIZED";
+  scheduleType: "REGULAR" | "PERSONALIZED" | "VIP";
   semester: string;
   students: {
     progressId: string;

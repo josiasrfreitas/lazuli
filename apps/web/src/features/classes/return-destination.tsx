@@ -4,7 +4,7 @@ import { useState, type ReactElement } from "react";
 import { Field, Label, SearchSelect } from "@lazuli/ui";
 import { trpc } from "~/lib/trpc";
 
-type Destination = { classId: string; scheduleType: "REGULAR" | "PERSONALIZED" };
+type Destination = { classId: string; scheduleType: "REGULAR" | "PERSONALIZED" | "VIP" };
 
 export function ReturnDestination({
   value,

@@ -1,4 +1,5 @@
 "use client";
+import { classScheduleTypeSchema } from "@lazuli/validators";
 import styles from "./workspace.module.css";
 import { DEFAULT_TEACHING_MODALITY } from "@lazuli/domain";
 import { useState } from "react";
@@ -69,7 +70,7 @@ function programInput(
         stageId,
         unitTitle,
         assessmentTitle,
-        scheduleType: formText(data, "schedule") === "PERSONALIZED" ? "PERSONALIZED" : "REGULAR",
+        scheduleType: classScheduleTypeSchema.parse(formText(data, "schedule")),
       };
     }
     case "unit": {
@@ -206,6 +207,7 @@ function ScheduleField({ stage }: { stage: StageDetail }): React.JSX.Element {
   const formats = [
     { value: "REGULAR", label: "Regular" },
     { value: "PERSONALIZED", label: "PPT" },
+    { value: "VIP", label: "VIP" },
   ].filter(
     (option) =>
       !stage.programs.some(

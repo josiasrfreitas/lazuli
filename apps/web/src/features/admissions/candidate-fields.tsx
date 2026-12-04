@@ -36,7 +36,7 @@ export function CandidateContactFields(props: CandidateFieldsProps): ReactElemen
           <InterestChoice
             label="Modalidade"
             value={draft.scheduleType}
-            options={{ REGULAR: "Regular", PERSONALIZED: "PPT" }}
+            options={{ REGULAR: "Regular", PERSONALIZED: "PPT", VIP: "VIP" }}
             onChange={(value) => change("scheduleType", value as CandidateDraft["scheduleType"])}
           />
           <InterestChoice

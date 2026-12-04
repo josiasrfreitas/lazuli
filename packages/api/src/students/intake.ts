@@ -322,7 +322,7 @@ async function intakeTarget(
     },
   });
   if (!target) throw badRequest("Escolha uma turma ativa do semestre atual.");
-  if (target.scheduleType === "REGULAR" && target.sharedStageId !== stageId)
+  if (target.scheduleType !== "PERSONALIZED" && target.sharedStageId !== stageId)
     throw badRequest("O estágio da turma é diferente do estágio indicado.");
   return target;
 }

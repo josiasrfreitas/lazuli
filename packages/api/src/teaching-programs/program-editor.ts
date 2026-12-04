@@ -25,7 +25,7 @@ export const programCommand = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("start"),
     stageId: id,
-    scheduleType: z.enum(["REGULAR", "PERSONALIZED"]),
+    scheduleType: z.enum(["REGULAR", "PERSONALIZED", "VIP"]),
     ...newUnit,
   }),
   z.object({ action: z.literal("renameUnit"), stageId: id, programId: id, unitId: id, title }),

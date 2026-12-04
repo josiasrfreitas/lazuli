@@ -120,6 +120,8 @@ function selectPublication(
   if (!current) throw notFound(PLAN_NOT_FOUND);
   assertVersion(current.version, input.version);
   if (!current.teacherId || !current.teacherReady) throw badRequest(TEACHER_REQUIRED);
+  if (current.scheduleType === "VIP" && input.placements.length > 1)
+    throw badRequest(`Selecione apenas um aluno para a turma VIP ${current.name}.`);
   const selected = input.placements.map((item) =>
     selectedPlacement(context, { board, plan, semester, item }),
   );

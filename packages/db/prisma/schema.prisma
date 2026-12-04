@@ -51,6 +51,7 @@ enum Weekday {
 enum ClassScheduleType {
   REGULAR
   PERSONALIZED
+  VIP
 }
 
 enum ClassFormat {

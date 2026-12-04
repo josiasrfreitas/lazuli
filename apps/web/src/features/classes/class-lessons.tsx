@@ -260,7 +260,9 @@ function ClassLessonPresence({
           <LessonDetails
             data={data}
             compactHeading
-            content={data.session.scheduleType === "REGULAR" && <LessonContentRecord data={data} />}
+            content={
+              data.session.scheduleType !== "PERSONALIZED" && <LessonContentRecord data={data} />
+            }
           />
         ))}
     </div>

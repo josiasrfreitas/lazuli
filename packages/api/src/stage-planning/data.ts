@@ -43,7 +43,7 @@ export type PlanningScope = {
   class: {
     id: string;
     name: string;
-    scheduleType: "REGULAR" | "PERSONALIZED";
+    scheduleType: "REGULAR" | "PERSONALIZED" | "VIP";
     teacherId?: string | null;
   };
   semester: { name: string; startOn: string; endOn: string };
@@ -121,7 +121,7 @@ async function loadProgress(
   context: PlanningContext,
   input: { classRow: PlanningClass; progressId: string | undefined },
 ): Promise<PlanningProgress | null> {
-  if (input.classRow.scheduleType === "REGULAR") {
+  if (input.classRow.scheduleType !== "PERSONALIZED") {
     if (input.progressId) throw badRequest("O planejamento regular é compartilhado pela turma.");
     return null;
   }

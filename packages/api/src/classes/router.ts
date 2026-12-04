@@ -17,6 +17,7 @@ import {
 } from "../session-generation/requests.js";
 import { readClassGeneration, readClassSessions } from "../session-generation/read.js";
 
+import { badRequest } from "../trpc/errors.js";
 import { adminProcedure, router } from "../trpc/init.js";
 import { cloneClassForNextPeriod } from "./clone.js";
 import { archiveClass, assertGenerationScopeExists, createClass } from "./data.js";
@@ -108,7 +109,9 @@ export const classesRouter = router({
     activityTransaction(ctx, {
       action: "classes.updateCapacity",
       work: async (database) => {
-        await readClass({ database, id: input.id, now: ctx.now ?? new Date() });
+        const group = await readClass({ database, id: input.id, now: ctx.now ?? new Date() });
+        if (group.scheduleType === "VIP" && input.capacity !== 1)
+          throw badRequest("A turma VIP tem uma vaga.");
         return database.class.update({
           where: { id: input.id },
           data: { capacity: input.capacity },

@@ -38,11 +38,11 @@ export async function homePlanning(
   const contexts = await planningContexts(context);
   const groups = contexts.filter((row) => currentClassIds.has(row.id));
   const targets: StagePlanTarget[] = groups.flatMap((row) =>
-    row.scheduleType === "REGULAR"
-      ? [{ classId: row.id }]
-      : row.students
+    row.scheduleType === "PERSONALIZED"
+      ? row.students
           .filter((student) => !student.historical && student.startOn <= today)
-          .map((student) => ({ classId: row.id, progressId: student.progressId })),
+          .map((student) => ({ classId: row.id, progressId: student.progressId }))
+      : [{ classId: row.id }],
   );
   const plans = await Promise.all(targets.map((target) => readPlanning(context, target)));
   const missingPlans = plans

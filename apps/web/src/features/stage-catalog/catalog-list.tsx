@@ -1,6 +1,6 @@
 import { useState } from "react";
 import Link from "next/link";
-import { TEACHING_HOUR_MINUTES } from "@lazuli/domain";
+import { formatClassScheduleType, TEACHING_HOUR_MINUTES } from "@lazuli/domain";
 import {
   Archive,
   ArrowDown,
@@ -343,7 +343,7 @@ function ProgramSummary({ programs }: { programs: Stage["teachingPrograms"] }): 
   return (
     <ul className={styles.stagePrograms}>
       {programs.map((program) => {
-        const mode = program.scheduleType === "REGULAR" ? "Regular" : "PPT";
+        const mode = formatClassScheduleType(program.scheduleType);
         const hasOtherLoads = programs.some(
           (other) =>
             other.scheduleType === program.scheduleType &&

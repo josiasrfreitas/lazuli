@@ -76,13 +76,13 @@ function stepPlanScope(
   session: RecordSession,
   progressId: string | null,
 ): Prisma.StagePlanWhereInput {
-  return session.class.scheduleType === "REGULAR"
-    ? { classId: session.classId }
-    : {
+  return session.class.scheduleType === "PERSONALIZED"
+    ? {
         progressRecords: {
           some: { id: progressId ?? "", enrollment: { classId: session.classId } },
         },
-      };
+      }
+    : { classId: session.classId };
 }
 
 async function resolveCoverage(
@@ -152,6 +152,6 @@ function assertProgressForLink({
   hasLinks: boolean;
   message: string;
 }): void {
-  if (session.class.scheduleType !== "REGULAR" && !progressId && hasLinks)
+  if (session.class.scheduleType === "PERSONALIZED" && !progressId && hasLinks)
     throw badRequest(message);
 }

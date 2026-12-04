@@ -15,7 +15,7 @@ async function namingDetails(
   fields: ClassNameFields,
 ): Promise<ClassNameInput> {
   const [stage, teacher] = await Promise.all([
-    fields.scheduleType === "REGULAR" && fields.sharedStageId
+    fields.scheduleType !== "PERSONALIZED" && fields.sharedStageId
       ? database.stage.findUnique({
           where: { id: fields.sharedStageId },
           select: { internalCode: true, track: { select: { name: true } } },

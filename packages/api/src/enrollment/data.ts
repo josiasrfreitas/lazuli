@@ -62,7 +62,7 @@ export type EnrollmentCreateResult = {
 export type EnrollableClass = {
   id: string;
   status: "ACTIVE" | "ARCHIVED";
-  scheduleType: "REGULAR" | "PERSONALIZED";
+  scheduleType: "REGULAR" | "PERSONALIZED" | "VIP";
   sharedStageId: string | null;
   capacity: number;
 };
@@ -234,7 +234,7 @@ export async function resolveInitialStageId(input: {
   classRow: EnrollableClass;
   stageId: string | undefined;
 }): Promise<string> {
-  if (input.classRow.scheduleType === "REGULAR") {
+  if (input.classRow.scheduleType !== "PERSONALIZED") {
     return resolveRegularStageId({ classRow: input.classRow, stageId: input.stageId });
   }
   return resolvePersonalizedStageId({ database: input.database, stageId: input.stageId });
@@ -312,6 +312,7 @@ export async function openEnrollmentAtStage(input: {
   assessmentId?: string | null;
 }): Promise<{ enrollment: EnrollmentSummary; progress: ProgressSummary }> {
   await lockStudentEnrollment(input.database, input.studentId);
+  await assertVipSeatAvailable(input);
   await assertTrackAvailable(input);
   const contract = await input.database.contract.findFirst({
     where: { studentId: input.studentId, ...contractAt(input.entryDate) },
@@ -341,6 +342,27 @@ export async function openEnrollmentAtStage(input: {
   });
 
   return { enrollment, progress };
+}
+
+async function assertVipSeatAvailable(input: {
+  database: EnrollmentDatabase;
+  classId: string;
+  entryDate: Date;
+}): Promise<void> {
+  const [vip] = await input.database.$queryRaw<{ name: string }[]>`
+    SELECT portal_class_name AS name FROM "Class"
+    WHERE id = ${input.classId}::uuid AND schedule_type = 'VIP' FOR UPDATE
+  `;
+  if (!vip) return;
+  const occupant = await input.database.enrollment.findFirst({
+    where: {
+      classId: input.classId,
+      deletedAt: null,
+      OR: [{ exitDate: null }, { exitDate: { gt: input.entryDate } }],
+    },
+    select: { id: true },
+  });
+  if (occupant) throw badRequest(`A turma VIP ${vip.name} já possui aluno neste período.`);
 }
 
 /** Serialize entries and cancellations for one student until the transaction commits. */

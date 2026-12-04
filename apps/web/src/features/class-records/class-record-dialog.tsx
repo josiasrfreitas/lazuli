@@ -1,5 +1,6 @@
 "use client";
 
+import { formatClassScheduleType } from "@lazuli/domain";
 import { useState, type Dispatch, type ReactElement, type SetStateAction } from "react";
 import Link from "next/link";
 import { ArrowLeft, ArrowUpRight, ClipboardCheck, Pencil, X } from "lucide-react";
@@ -340,7 +341,7 @@ function LessonHeader({ data }: { data: ClassRecord }): ReactElement {
 
 function LessonContext({ data }: { data: ClassRecord }): ReactElement {
   const { session } = data;
-  const regular = session.scheduleType === "REGULAR";
+  const regular = session.scheduleType !== "PERSONALIZED";
   const substitute = session.usualTeacher && session.usualTeacher !== session.teacher;
   return (
     <dl className={styles.context}>
@@ -351,7 +352,11 @@ function LessonContext({ data }: { data: ClassRecord }): ReactElement {
       </div>
       <div>
         <dt>Turma</dt>
-        <dd>{regular ? `Regular${session.stageName ? ` · ${session.stageName}` : ""}` : "PPT"}</dd>
+        <dd>
+          {[formatClassScheduleType(session.scheduleType), regular && session.stageName]
+            .filter(Boolean)
+            .join(" · ")}
+        </dd>
         {regular && (
           <dd className={styles.supporting}>
             <CoveredPages data={data} />

@@ -10,7 +10,7 @@ export const pedagogicalDemand = adminProcedure
       { id: string; label: string; waiting: number; unspecified: number; ppt: number }[]
     >`
     WITH counts AS (
-      SELECT a.stage_id,count(DISTINCT coalesce(a.student_id,a.id)) FILTER(WHERE a.schedule_type='REGULAR')::int AS waiting,
+      SELECT a.stage_id,count(DISTINCT coalesce(a.student_id,a.id)) FILTER(WHERE a.schedule_type<>'PERSONALIZED')::int AS waiting,
         count(DISTINCT coalesce(a.student_id,a.id)) FILTER(WHERE a.schedule_type IS NULL)::int AS unspecified,0 AS ppt
       FROM "AdmissionCandidate" a WHERE a.deleted_at IS NULL AND a.status='WAITING' AND a.allocation_pending_at IS NOT NULL
       GROUP BY a.stage_id

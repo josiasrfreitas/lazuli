@@ -23,7 +23,7 @@ export type AppointmentEnrollment = {
     id: string;
     teacherId: string | null;
     format: "IN_PERSON" | "ONLINE";
-    scheduleType: "REGULAR" | "PERSONALIZED";
+    scheduleType: "REGULAR" | "PERSONALIZED" | "VIP";
   };
 };
 export type SeedAbsence = {

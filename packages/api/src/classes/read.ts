@@ -97,7 +97,7 @@ function classWhere(values: ListInput): Prisma.ClassWhereInput {
     ...(scheduleTypes.length > 0 ? { scheduleType: { in: scheduleTypes } } : {}),
     ...(formats.length > 0 ? { format: { in: formats } } : {}),
     ...(stageIds.length > 0
-      ? { AND: [{ scheduleType: "REGULAR", sharedStageId: { in: stageIds } }] }
+      ? { AND: [{ scheduleType: { not: "PERSONALIZED" }, sharedStageId: { in: stageIds } }] }
       : {}),
     ...(semesterIds.length > 0 ? { semesterId: { in: semesterIds } } : {}),
     ...(statuses.length > 0 ? { status: { in: statuses } } : {}),

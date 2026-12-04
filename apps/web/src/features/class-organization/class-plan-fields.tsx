@@ -44,7 +44,7 @@ function PlanKindFormat({ model }: { model: ClassPlanModel }): ReactJSX.Element 
         name="plan-kind"
         label="Modalidade"
         value={model.kind}
-        options={{ REGULAR: "Regular", PERSONALIZED: "PPT" }}
+        options={{ REGULAR: "Regular", PERSONALIZED: "PPT", VIP: "VIP" }}
         onChange={model.changeKind}
       />
       <Choices
@@ -78,7 +78,7 @@ function PlanTeacherStage({
         ]}
         error={model.validation.errors.teacherId}
       />
-      {model.kind === "REGULAR" && (
+      {model.kind !== "PERSONALIZED" && (
         <SelectControl
           name="plan-stage"
           label="Estágio compartilhado"

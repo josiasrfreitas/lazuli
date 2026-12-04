@@ -7,7 +7,7 @@ export type SessionSummary = {
   classId: string;
   className: string;
   stageName: string | null;
-  scheduleType: "REGULAR" | "PERSONALIZED";
+  scheduleType: "REGULAR" | "PERSONALIZED" | "VIP";
   format: "IN_PERSON" | "ONLINE";
   date: string;
   startTime: string;

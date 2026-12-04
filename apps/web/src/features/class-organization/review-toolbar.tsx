@@ -214,6 +214,7 @@ function filterFields({ board, ...controls }: ToolbarProps): TableFilterField[] 
       options: [
         { id: "REGULAR", label: "Regular" },
         { id: "PERSONALIZED", label: "PPT" },
+        { id: "VIP", label: "VIP" },
       ],
     },
     stageField(

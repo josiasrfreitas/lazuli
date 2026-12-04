@@ -221,6 +221,7 @@ function useContractFilterFields(filters: ContractFilters): TableFilterField[] {
       options: [
         { id: "REGULAR", label: "Regular" },
         { id: "PERSONALIZED", label: "PPT" },
+        { id: "VIP", label: "VIP" },
       ],
       selected: filters.scheduleType ? [filters.scheduleType] : [],
       onChange: (ids) => filters.setFilters({ modalidade: ids.at(-1) ?? null }),

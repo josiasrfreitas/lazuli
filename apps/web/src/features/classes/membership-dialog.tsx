@@ -30,7 +30,7 @@ type Props = {
   source?: { id: string; name: string } | undefined;
   classId: string;
   classLabel?: string | undefined;
-  scheduleType: "REGULAR" | "PERSONALIZED";
+  scheduleType: "REGULAR" | "PERSONALIZED" | "VIP";
   open: boolean;
   onOpenChange: (value: boolean) => void;
 };

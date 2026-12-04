@@ -24,7 +24,7 @@ type Params = { [K in keyof typeof parsers]: string | null };
 export type ContractFilters = {
   materialState: "ACQUIRED" | "PLANNED" | undefined;
   followUp: boolean;
-  scheduleType: "REGULAR" | "PERSONALIZED" | undefined;
+  scheduleType: "REGULAR" | "PERSONALIZED" | "VIP" | undefined;
   search: string;
   payerId: string | undefined;
   studentId: string | undefined;
@@ -53,7 +53,7 @@ export function useContractFilters(): ContractFilters {
   const filters = {
     materialState: z.enum(["ACQUIRED", "PLANNED"]).safeParse(params.material).data,
     followUp: params.acompanhamento === "rematriculas-e-materiais",
-    scheduleType: z.enum(["REGULAR", "PERSONALIZED"]).safeParse(params.modalidade).data,
+    scheduleType: z.enum(["REGULAR", "PERSONALIZED", "VIP"]).safeParse(params.modalidade).data,
     search: (params.busca ?? "").slice(0, CONTRACT_SEARCH_MAX_LENGTH),
     payerId: valid(uuidSchema, params.pagador),
     studentId: valid(uuidSchema, params.beneficiario),
