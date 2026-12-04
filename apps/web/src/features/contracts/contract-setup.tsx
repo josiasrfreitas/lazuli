@@ -548,7 +548,7 @@ function SetupFooter({
   };
   return (
     <div className={styles.footer}>
-      {props.onSaveWithout ? (
+      {props.onSaveWithout && (
         <Button
           type="button"
           variant="ghost"
@@ -558,16 +558,21 @@ function SetupFooter({
         >
           Salvar sem contrato
         </Button>
-      ) : (
-        <span />
       )}
       <div className={styles.footerActions}>
-        <Button type="button" variant="secondary" disabled={props.pending} onClick={back}>
+        <Button
+          type="button"
+          size="compact-responsive"
+          variant="ghost"
+          disabled={props.pending}
+          onClick={back}
+        >
           <ArrowLeft aria-hidden="true" /> Voltar
         </Button>
         <Button
           form={id}
           type="submit"
+          size="compact-responsive"
           loading={props.pending}
           disabled={props.pending || !props.offer.data}
         >

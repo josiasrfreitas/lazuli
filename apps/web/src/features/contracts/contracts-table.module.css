@@ -1,0 +1,185 @@
+.list {
+  container-type: inline-size;
+  width: 0;
+  min-width: 100%;
+  background: var(--card);
+}
+
+.headings {
+  display: flex;
+  align-items: center;
+}
+.headings > span {
+  display: none;
+}
+.materialHeading {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  white-space: nowrap;
+}
+.expandAll {
+  font-family: var(--font-body);
+  font-size: var(--lz-text-caption);
+  font-weight: 500;
+  text-transform: none;
+  letter-spacing: normal;
+  color: var(--interactive);
+  cursor: pointer;
+}
+.expandAll:hover {
+  text-decoration: underline;
+}
+.expandAll:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.group {
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+
+.student {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.625rem;
+  padding: 0.625rem 0.75rem;
+}
+
+.records,
+.record {
+  display: grid;
+  min-width: 0;
+}
+
+.record {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem 0.75rem;
+  padding: 0.25rem 0.75rem 0.5rem;
+  font-size: 0.875rem;
+  align-items: start;
+}
+
+.record + .record {
+  border-top: 1px solid var(--border);
+}
+
+.caption,
+.history {
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+}
+
+.caption {
+  display: block;
+}
+
+.term time {
+  white-space: nowrap;
+}
+
+.material {
+  grid-column: 1;
+}
+
+.actions {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 0.625rem;
+}
+
+.history summary {
+  width: fit-content;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.history summary:hover {
+  text-decoration: underline;
+}
+
+.history summary:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.materialDetails {
+  display: grid;
+  gap: 0.25rem;
+  margin-block-start: 0.375rem;
+  color: var(--foreground);
+}
+.materialDetails strong {
+  font-weight: 600;
+}
+
+@container (min-width: 45rem) {
+  .record {
+    align-items: center;
+    padding-block: 0.5rem;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr) minmax(0, 1.3fr) max-content;
+  }
+
+  .term {
+    grid-column: 1;
+  }
+  .plan {
+    grid-column: 2;
+  }
+  .material {
+    grid-column: 3;
+  }
+  .actions {
+    grid-column: 4;
+  }
+}
+
+@container (min-width: 63rem) {
+  .headings,
+  .group {
+    display: grid;
+    grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 0.9fr) minmax(
+        11rem,
+        1.1fr
+      ) 12rem;
+    align-items: center;
+    gap: 0.875rem;
+  }
+
+  .group {
+    padding-inline: 1.25rem;
+  }
+  .headings > span {
+    display: inline;
+  }
+
+  .student {
+    padding: 0.375rem 0;
+  }
+
+  .records,
+  .record {
+    grid-template-columns: subgrid;
+    column-gap: inherit;
+  }
+
+  .records {
+    grid-column: 2 / -1;
+  }
+
+  .record {
+    grid-column: 1 / -1;
+    padding-inline: 0;
+  }
+
+  .caption {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+}

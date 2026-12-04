@@ -51,19 +51,23 @@ type FormProps = {
   description?: string | undefined;
 };
 export function EditorForm(props: FormProps): React.JSX.Element {
+  const [open, setOpen] = useState(true);
   const pending = useRef(false);
   const form = useRef<HTMLFormElement>(null);
   return (
     <Dialog
-      open
-      onOpenChange={(open) => {
-        if (!open && !pending.current) props.onClose();
+      open={open}
+      onOpenChange={(next) => {
+        if (!pending.current) setOpen(next);
+      }}
+      onOpenChangeComplete={(next) => {
+        if (!next) props.onClose();
       }}
     >
       <DialogPortal>
         <DialogBackdrop />
         <DialogContent motion="subtle" initialFocus={() => firstFormField(form.current) ?? true}>
-          <EditorFormBody {...props} form={form} pending={pending} />
+          <EditorFormBody {...props} onClose={() => setOpen(false)} form={form} pending={pending} />
         </DialogContent>
       </DialogPortal>
     </Dialog>

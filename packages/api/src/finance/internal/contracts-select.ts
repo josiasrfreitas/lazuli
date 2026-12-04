@@ -1,4 +1,5 @@
 import type { Prisma } from "@lazuli/db";
+import type { MaterialOutlook } from "./upcoming-material.js";
 import {
   deriveContractFinancialSummary,
   deriveContractServiceStatus,
@@ -8,7 +9,7 @@ import {
   type ContractServiceStatus,
 } from "@lazuli/domain";
 
-import { timeOnly } from "../../class-records/data.js";
+import { responsibilitySelect, usualTeacherOn } from "../../teachers/responsibility.js";
 import { toDateOnlyString } from "./shared.js";
 
 export type ContractListRow = {
@@ -21,6 +22,7 @@ export type ContractListRow = {
   }>;
   renewalPending?: boolean;
   materialDue?: string | null;
+  materialOutlook?: MaterialOutlook[];
   id: string;
   payer: { id: string; name: string };
   student: {
@@ -94,12 +96,7 @@ export const contractSelect = {
             select: {
               portalClassName: true,
               scheduleType: true,
-              teacher: { select: { name: true } },
-              scheduleSlots: {
-                where: { deletedAt: null },
-                orderBy: [{ weekday: "asc" }, { startTime: "asc" }],
-                select: { weekday: true, startTime: true, endTime: true },
-              },
+              ...responsibilitySelect,
             },
           },
           progressRecords: {
@@ -151,57 +148,27 @@ export const contractSelect = {
 
 export type SelectedContract = Prisma.ContractGetPayload<{ select: typeof contractSelect }>;
 
-const weekdays = {
-  MONDAY: "segunda-feira",
-  TUESDAY: "terça-feira",
-  WEDNESDAY: "quarta-feira",
-  THURSDAY: "quinta-feira",
-  FRIDAY: "sexta-feira",
-  SATURDAY: "sábado",
-  SUNDAY: "domingo",
-};
-const dayList = new Intl.ListFormat("pt-BR", { type: "conjunction" });
-
-function classSchedule(
-  slots: SelectedContract["student"]["enrollments"][number]["class"]["scheduleSlots"],
-): string {
-  const daysByTime = new Map<string, string[]>();
-  for (const slot of slots) {
-    const hours = `${timeOnly(slot.startTime)} às ${timeOnly(slot.endTime)}`;
-    const days = daysByTime.get(hours) ?? [];
-    days.push(weekdays[slot.weekday]);
-    daysByTime.set(hours, days);
-  }
-  return Array.from(daysByTime, ([hours, days]) => `${dayList.format(days)}, das ${hours}`).join(
-    " / ",
-  );
-}
-
 function academicPlacements(
   student: SelectedContract["student"],
   now: Date,
 ): ContractListRow["student"]["placements"] {
   const today = saoPauloDateOnly(now);
+  const responsibilityDate = new Date(today);
   return student.enrollments
     .filter(
       (enrollment) =>
         toDateOnlyString(enrollment.entryDate) <= today &&
         (enrollment.exitDate === null || toDateOnlyString(enrollment.exitDate) > today),
     )
-    .flatMap((enrollment) =>
-      enrollment.progressRecords.map((progress) => ({
-        description: [
-          progress.stage.name,
-          classSchedule(enrollment.class.scheduleSlots),
-          enrollment.class.teacher.name,
-        ]
-          .filter(Boolean)
-          .join(" · "),
-        stageCode: progress.stage.internalCode,
+    .flatMap((enrollment) => {
+      const teacher = usualTeacherOn(enrollment.class, responsibilityDate);
+      return enrollment.progressRecords.map(({ stage }) => ({
+        description: `${teacher?.name ?? "Sem professor"} · ${stage.name || stage.internalCode}`,
+        stageCode: stage.internalCode,
         classCode: enrollment.class.portalClassName,
         modality: enrollment.class.scheduleType === "PERSONALIZED" ? "PPT" : "Regular",
-      })),
-    );
+      }));
+    });
 }
 
 function uniformInstallmentAmount(order: SelectedContract["orders"][number]): number | null {
@@ -227,7 +194,13 @@ export function renegotiatedInstallmentAmount(row: {
   );
 }
 
-export function toRow(row: SelectedContract, now = new Date()): ContractListRow {
+export function toRow(
+  row: SelectedContract,
+  {
+    now = new Date(),
+    acquiredStages,
+  }: { now?: Date; acquiredStages?: ReadonlySet<string> | undefined } = {},
+): ContractListRow {
   const order = requiredTuitionOrder(row);
   const materialOrders = row.orders.filter(
     (entry) => entry.kind === "MATERIAL" && !entry.cancelledAt,
@@ -241,12 +214,15 @@ export function toRow(row: SelectedContract, now = new Date()): ContractListRow 
       stageId: book.stageId,
       name: book.stage?.name ?? null,
       acquisitionSemester: book.acquisitionSemester,
-      acquired: materialOrders.some(
-        (order) =>
-          book.stageId &&
-          (order.material?.stageId === book.stageId ||
-            order.material?.items.some((item) => item.stageId === book.stageId)),
-      ),
+      acquired:
+        acquiredStages && book.stageId
+          ? acquiredStages.has(book.stageId)
+          : materialOrders.some(
+              (order) =>
+                book.stageId &&
+                (order.material?.stageId === book.stageId ||
+                  order.material?.items.some((item) => item.stageId === book.stageId)),
+            ),
     })),
     payer: row.payer,
     student: {

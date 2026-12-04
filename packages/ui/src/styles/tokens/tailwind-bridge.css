@@ -87,6 +87,7 @@
   --color-brand: var(--brand);
   --color-brand-rule: var(--brand-rule);
   --color-icon: var(--icon);
+  --color-occurrence-foreground: var(--occurrence-foreground);
   --color-icon-active: var(--icon-active);
   --color-selection-indicator: var(--selection-indicator);
   --color-brand-foreground: var(--brand-foreground);

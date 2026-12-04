@@ -57,6 +57,7 @@ function useCloseState(input: CloseInput): CloseState {
       await Promise.all([
         utils.classes.byId.invalidate({ id: input.classId }),
         utils.classes.roster.invalidate({ id: input.classId }),
+        utils.classes.rosterAverages.invalidate({ id: input.classId }),
         utils.classes.actions.invalidate({ id: input.classId }),
         utils.classes.list.invalidate(),
       ]);

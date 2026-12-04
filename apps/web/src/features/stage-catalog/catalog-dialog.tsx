@@ -5,7 +5,6 @@ import { FormRow, FormSection } from "@lazuli/ui";
 import { trpc } from "~/lib/trpc";
 import { Choice, EditorForm, TextField, formText } from "./editor-form";
 import styles from "./workspace.module.css";
-import type { Directory } from "./types";
 
 type BookParent = { stageId: string; lessonId: string; context: string };
 export type BookDialogState =
@@ -20,7 +19,7 @@ export type BookDialogState =
     });
 
 export type CatalogDialogState =
-  | { action: "createTrack"; lines: Directory["productLines"] }
+  | { action: "createTrack" }
   | { action: "createStage"; trackId: string; trackName: string }
   | { action: "editStage"; id: string; name: string; internalCode: string }
   | BookDialogState
@@ -71,7 +70,6 @@ function catalogInput(item: CatalogDialogState, data: FormData): CatalogInput {
       return {
         action: item.action,
         name: formText(data, "name"),
-        productLineId: formText(data, "line"),
         ageGroup: formText(data, "age") === "CHILD" ? "CHILD" : "ADULT",
       };
     }
@@ -102,7 +100,7 @@ function catalogInput(item: CatalogDialogState, data: FormData): CatalogInput {
 export function CatalogFields({ item }: { item: CatalogDialogState }): React.JSX.Element {
   switch (item.action) {
     case "createTrack": {
-      return <TrackFields lines={item.lines} />;
+      return <TrackFields />;
     }
     case "createStage":
     case "editStage": {
@@ -125,8 +123,7 @@ export function CatalogFields({ item }: { item: CatalogDialogState }): React.JSX
   }
 }
 
-function TrackFields({ lines }: { lines: Directory["productLines"] }): React.JSX.Element {
-  const [line, setLine] = useState(lines[0]?.id ?? "");
+function TrackFields(): React.JSX.Element {
   const [age, setAge] = useState("ADULT");
   return (
     <>
@@ -137,25 +134,16 @@ function TrackFields({ lines }: { lines: Directory["productLines"] }): React.JSX
         required
         maxLength={180}
       />
-      <div className={styles.trackChoices}>
-        <Choice
-          name="line"
-          label="Linha de produto"
-          options={lines.map((line) => ({ value: line.id, label: line.name }))}
-          value={line}
-          onChange={setLine}
-        />
-        <Choice
-          name="age"
-          label="Público"
-          options={[
-            { value: "ADULT", label: "Adulto" },
-            { value: "CHILD", label: "Infantil" },
-          ]}
-          value={age}
-          onChange={setAge}
-        />
-      </div>
+      <Choice
+        name="age"
+        label="Público"
+        options={[
+          { value: "ADULT", label: "Adulto/adolescente" },
+          { value: "CHILD", label: "Infantil" },
+        ]}
+        value={age}
+        onChange={setAge}
+      />
     </>
   );
 }

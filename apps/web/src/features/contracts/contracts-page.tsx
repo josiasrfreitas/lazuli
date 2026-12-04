@@ -18,6 +18,7 @@ import { ContractsTable } from "./contracts-table";
 import { ContractsToolbar } from "./contracts-toolbar";
 import { emptyContractFields, type ContractFields } from "./contract-form-model";
 import { useContractFormState, useContractOperation } from "./new-contract-state";
+import styles from "./contract-setup.module.css";
 
 export function NewContractDialog({
   open,
@@ -37,30 +38,32 @@ export function NewContractDialog({
   return (
     <Dialog open={open} onOpenChange={operation.close}>
       <DialogPortal>
-        <DialogBackdrop />
-        <DialogContent
-          className="md:max-w-6xl h-[min(48rem,calc(100dvh-4rem))]"
-          initialFocus={() =>
-            state.popup.current?.querySelector<HTMLInputElement>('input[name="studentSearch"]') ??
-            true
-          }
-        >
-          <DialogHeader>
-            <DialogTitle>Novo contrato</DialogTitle>
-            <DialogDescription>
-              Combine as mensalidades e a aquisição de material.
-            </DialogDescription>
-          </DialogHeader>
-          <ContractSetup
-            key={state.commandId.current}
-            state={state}
-            offer={operation.offer}
-            pending={operation.pending}
-            completeLabel="Criar contrato"
-            onComplete={operation.submit}
-            onBack={() => operation.close(false)}
-          />
-        </DialogContent>
+        <div className={styles.dialogScope}>
+          <DialogBackdrop />
+          <DialogContent
+            data-contract-dialog=""
+            initialFocus={() =>
+              state.popup.current?.querySelector<HTMLInputElement>('input[name="studentSearch"]') ??
+              true
+            }
+          >
+            <DialogHeader data-contract-header="">
+              <DialogTitle>Novo contrato</DialogTitle>
+              <DialogDescription className="sr-only">
+                Combine as mensalidades e a aquisição de material.
+              </DialogDescription>
+            </DialogHeader>
+            <ContractSetup
+              key={state.commandId.current}
+              state={state}
+              offer={operation.offer}
+              pending={operation.pending}
+              completeLabel="Criar contrato"
+              onComplete={operation.submit}
+              onBack={() => operation.close(false)}
+            />
+          </DialogContent>
+        </div>
       </DialogPortal>
     </Dialog>
   );

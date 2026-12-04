@@ -2,13 +2,15 @@
 
 import { saoPauloDateOnly } from "@lazuli/domain";
 import { StudentAvatar } from "~/components/student-avatar";
-import type { CSSProperties, ReactElement } from "react";
-import { BookOpen, FileText, RotateCw, ArrowRight } from "lucide-react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactElement } from "react";
+import { BookOpen, FileText, RotateCw } from "lucide-react";
 import Link from "next/link";
 import type { RouterOutputs } from "@lazuli/api";
 import {
   Badge,
   buttonVariants,
+  cn,
+  tableHeadClassName,
   TableContainer,
   TablePagination,
   DataTable,
@@ -20,6 +22,8 @@ import { trpc } from "~/lib/trpc";
 import { abbreviatedPersonName } from "~/lib/format";
 import { paymentPlanLabel } from "./contract-form-model";
 import { contractListInput, type ContractFilters } from "./contract-filters";
+import { ContractMaterial } from "./contract-material-status";
+import styles from "./contracts-table.module.css";
 
 const PAGE_SIZE = 25;
 const MILLISECONDS_PER_DAY = 86_400_000;
@@ -211,13 +215,6 @@ export const contractColumns: readonly DataTableColumn<ContractRow>[] = [
   },
 ];
 
-const contractLine =
-  "grid gap-3 px-4 py-3 @min-[46rem]:grid-cols-[7rem_minmax(0,1fr)_10rem] @min-[46rem]:items-center @min-[46rem]:gap-5 [&>a]:justify-self-start @min-[46rem]:[&>a]:justify-self-end";
-const facts =
-  "grid min-w-0 gap-3 @min-[30rem]:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] @min-[46rem]:gap-x-6";
-const caption = "mb-1 block text-xs text-muted-foreground";
-const contractLabel = "flex items-center gap-2 text-sm font-semibold text-muted-foreground";
-
 function ContractGroup({
   rows,
   followUp,
@@ -226,160 +223,129 @@ function ContractGroup({
   followUp: boolean;
 }): ReactElement {
   const first = rows[0]!;
-  const history = rows.flatMap((row) => row.materials);
-  const href = `/alunos/${first.student.id}?secao=financeiro`;
+  const materialOwner = followUp ? (rows.find((row) => row.renewalPending) ?? first) : first;
+  const { student } = first;
+  const href = `/alunos/${student.id}?secao=financeiro`;
+  const history = followUp ? rows.flatMap((row) => row.materials) : [];
   return (
-    <section
-      aria-labelledby={`contract-group-${first.student.id}`}
-      className="@container overflow-hidden rounded-lg border border-border bg-card"
-    >
-      <header className="flex flex-wrap items-center gap-3 border-b border-border bg-muted px-4 py-2">
-        <StudentAvatar colorKey={first.student.id} name={first.student.fullName} size="sm" />
-        <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-4">
-          <h2 id={`contract-group-${first.student.id}`} className="font-display font-semibold">
-            {first.student.fullName}
+    <section aria-labelledby={`contract-group-${student.id}`} className={styles.group}>
+      <header className={styles.student}>
+        <StudentAvatar colorKey={student.id} name={student.fullName} size="sm" />
+        <div className="min-w-0">
+          <h2 id={`contract-group-${student.id}`} className="font-display font-semibold">
+            {student.fullName}
           </h2>
-          <span className="text-xs text-muted-foreground">
-            {first.student.placements
-              .map((placement) =>
-                [placement.modality, placement.description ?? placement.stageCode]
-                  .filter(Boolean)
-                  .join(" · "),
-              )
-              .join(" · ")}
-          </span>
+          {student.placements.map((placement) => (
+            <p
+              key={`${placement.classCode}-${placement.stageCode}`}
+              className="text-xs text-muted-foreground"
+            >
+              {[placement.modality, placement.description ?? placement.stageCode]
+                .filter(Boolean)
+                .join(" · ")}
+            </p>
+          ))}
         </div>
       </header>
-      <div className="divide-y divide-border">
-        {rows
-          .filter((row) => !followUp || row.renewalPending || (row === first && row.materialDue))
-          .map((row) => (
-            <section key={row.id} className="divide-y divide-border">
-              {(!followUp || row.renewalPending) && <ContractTerms row={row} href={href} />}
-              {(!followUp || (row === first && row.materialDue)) && (
-                <ContractMaterial
-                  row={row}
-                  purchases={followUp ? history : row.materials}
-                  showPlanned={!followUp}
-                  href={href}
-                />
-              )}
-            </section>
-          ))}
+      <div className={styles.records}>
+        {rows.map((row) => (
+          <ContractRecord
+            key={row.id}
+            row={row}
+            followUp={followUp}
+            owner={row === materialOwner}
+            purchases={followUp && row === materialOwner ? history : row.materials}
+            href={href}
+          />
+        ))}
       </div>
     </section>
   );
 }
 
-function ContractTerms({ row, href }: { row: ContractRow; href: string }): ReactElement {
+function RecordActions({
+  row,
+  href,
+  terms,
+}: {
+  row: ContractRow;
+  href: string;
+  terms: boolean;
+}): ReactElement {
   return (
-    <div className={contractLine}>
-      <h3 className={contractLabel}>
-        <FileText aria-hidden="true" size={16} />
-        Contrato
-      </h3>
-      <div className={facts}>
-        <div>
-          <span className={caption}>Vigência</span>
-          <div className="flex flex-wrap items-center gap-2">
-            <strong title={termHint(row.endsOn)}>
-              {shortCivilDate(row.startsOn)} → {shortCivilDate(row.endsOn)}
-            </strong>
-            {row.renewalPending && <Badge variant="warning">{termHint(row.endsOn)}</Badge>}
-          </div>
-        </div>
-        <div>
-          <span className={caption}>Mensalidades</span>
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="whitespace-nowrap text-sm">
-              {paymentPlanLabel(row.installmentCount, row.uniformInstallmentAmountCents)}
-            </span>
-            {row.status !== "INADIMPLENTE" && <ContractFinancialStatus row={row} />}
-          </div>
-        </div>
-      </div>
+    <div className={styles.actions}>
+      {terms && (
+        <Link
+          className={buttonVariants({
+            variant: row.renewalPending ? "link" : "text",
+            size: "inline",
+          })}
+          href={row.renewalPending ? href + "&renovarContrato=" + row.id : href}
+        >
+          {row.renewalPending ? <RotateCw aria-hidden /> : <FileText aria-hidden />}
+          {row.renewalPending ? "Rematricular" : "Financeiro"}
+        </Link>
+      )}
       <Link
-        className={buttonVariants({
-          variant: row.renewalPending ? "primary" : "secondary",
-          size: "sm",
-        })}
-        href={row.renewalPending ? href + "&renovarContrato=" + row.id : href}
+        className={buttonVariants({ variant: "text", size: "inline" })}
+        href={href + "&material=1"}
       >
-        {row.renewalPending ? <RotateCw aria-hidden="true" /> : <ArrowRight aria-hidden="true" />}
-        {row.renewalPending ? "Rematricular" : "Abrir financeiro"}
+        <BookOpen aria-hidden />
+        Material
       </Link>
     </div>
   );
 }
-
-function ContractMaterial({
+function ContractRecord({
   row,
+  followUp,
+  owner,
   purchases,
-  showPlanned,
   href,
 }: {
   row: ContractRow;
+  followUp: boolean;
+  owner: boolean;
   purchases: ContractRow["materials"];
-  showPlanned: boolean;
   href: string;
-}): ReactElement {
+}): ReactElement | null {
+  const terms = !followUp || row.renewalPending;
+  const outlook = owner ? (row.materialOutlook ?? []) : [];
+  const actionable = outlook.filter(
+    (item) => item.status === "ACQUIRE" || item.status === "DEFINE_STAGE",
+  );
+
+  if (!terms && actionable.length === 0) return null;
   return (
-    <div className={contractLine}>
-      <h3 className={contractLabel}>
-        <BookOpen aria-hidden="true" size={16} />
-        Material
-      </h3>
-      <div className={facts}>
-        <div className="min-w-0 text-sm">
-          {row.materialDue && (
-            <>
-              <span className={caption}>Próximo livro</span>
-              <div className="flex flex-wrap items-center gap-2">
-                <strong>{row.materialDue}</strong>
-                <Badge variant="info">A adquirir</Badge>
-              </div>
-            </>
-          )}
-          {showPlanned &&
-            row.plannedBooks
-              ?.filter(
-                (book) => !book.acquired && (!row.materialDue || book.name !== row.materialDue),
-              )
-              .map((book) => (
-                <p key={book.semester}>
-                  {book.name ?? "Livro a definir"} ·{" "}
-                  {book.acquisitionSemester
-                    ? `Pagamento no ${book.acquisitionSemester}º semestre`
-                    : "Data de pagamento em aberto"}
-                </p>
-              ))}
-          {!row.materialDue && !row.plannedBooks?.some((book) => !book.acquired) && (
-            <>
-              <span className={caption}>Próximo livro</span>
-              <p className="text-muted-foreground">Sem aquisição prevista</p>
-            </>
-          )}
-        </div>
-        <div className="min-w-0 text-sm">
-          <span className={caption}>Livros anteriores</span>
-          {purchases.map((material) => (
-            <p key={material.id}>
-              {material.name} · {material.paymentLabel}
-            </p>
-          ))}
-          {purchases.length === 0 && (
-            <p className="text-muted-foreground">Nenhuma aquisição registrada</p>
-          )}
-        </div>
-      </div>
-      <Link
-        className={buttonVariants({ variant: "secondary", size: "sm" })}
-        href={href + "&material=1"}
-      >
-        Conferir material
-        <ArrowRight aria-hidden="true" />
-      </Link>
+    <div key={row.id} className={styles.record}>
+      {terms && <ContractTerms row={row} />}
+      <ContractMaterial
+        row={row}
+        purchases={purchases}
+        outlook={followUp && !terms ? actionable : outlook}
+      />
+      <RecordActions row={row} href={href} terms={Boolean(terms)} />
     </div>
+  );
+}
+function ContractTerms({ row }: { row: ContractRow }): ReactElement {
+  return (
+    <>
+      <div className={styles.term}>
+        <span className={styles.caption}>Vigência</span>
+        <div title={termHint(row.endsOn)}>
+          <time dateTime={row.startsOn}>{shortCivilDate(row.startsOn)}</time>
+          {" → "}
+          <time dateTime={row.endsOn}>{shortCivilDate(row.endsOn)}</time>
+        </div>
+        {row.renewalPending && <Badge variant="warning">{termHint(row.endsOn)}</Badge>}
+      </div>
+      <div className={styles.plan}>
+        <span className={styles.caption}>Mensalidades</span>
+        <div>{paymentPlanLabel(row.installmentCount, row.uniformInstallmentAmountCents)}</div>
+        <ContractFinancialStatus row={row} />
+      </div>
+    </>
   );
 }
 
@@ -479,10 +445,10 @@ function ContractGroups({
   fetching: boolean;
   filters: ContractFilters;
 }): ReactElement {
+  const { list, allExpanded, toggleMaterials } = useMaterialExpansion(groups);
   return (
     <TableContainer
       viewportBound
-      className="border-0 bg-transparent"
       aria-busy={fetching}
       footer={
         <TablePagination
@@ -495,11 +461,65 @@ function ContractGroups({
         />
       }
     >
-      <div className="w-0 min-w-full space-y-3 pb-3 pr-3">
+      <div className={styles.list} ref={list}>
+        <div
+          className={cn(
+            styles.headings,
+            tableHeadClassName(),
+            "sticky top-0 z-10 border-b border-table-heading-border bg-table-heading",
+          )}
+        >
+          <span>Aluno e turma</span>
+          <span>Vigência</span>
+          <span>Mensalidades</span>
+          <div className={styles.materialHeading}>
+            <span>Material</span>
+            <button
+              type="button"
+              className={styles.expandAll}
+              aria-expanded={allExpanded}
+              onClick={toggleMaterials}
+            >
+              {allExpanded ? "Recolher todos" : "Expandir todos"}
+            </button>
+          </div>
+          <span>Ações</span>
+        </div>
         {groups.map((group) => (
           <ContractGroup key={group.id} rows={group.rows} followUp={filters.followUp} />
         ))}
       </div>
     </TableContainer>
   );
+}
+
+function useMaterialExpansion(groups: StudentContractGroup[]): {
+  list: React.RefObject<HTMLDivElement | null>;
+  allExpanded: boolean;
+  toggleMaterials: () => void;
+} {
+  const list = useRef<HTMLDivElement>(null);
+  const [allExpanded, setAllExpanded] = useState(false);
+  useEffect(() => {
+    const container = list.current;
+    if (!container) return;
+    const syncExpansion = (): void => {
+      const items = container.querySelectorAll<HTMLDetailsElement>(
+        "details[data-contract-material]",
+      );
+      setAllExpanded(items.length > 0 && [...items].every((item) => item.open));
+    };
+    syncExpansion();
+    container.addEventListener("toggle", syncExpansion, true);
+    return () => container.removeEventListener("toggle", syncExpansion, true);
+  }, [groups]);
+  const toggleMaterials = (): void => {
+    for (const item of list.current?.querySelectorAll<HTMLDetailsElement>(
+      "details[data-contract-material]",
+    ) ?? []) {
+      item.open = !allExpanded;
+    }
+    setAllExpanded(!allExpanded);
+  };
+  return { list, allExpanded, toggleMaterials };
 }

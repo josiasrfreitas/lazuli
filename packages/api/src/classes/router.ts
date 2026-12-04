@@ -26,6 +26,7 @@ import {
   listClassRoster,
   listClasses,
   readClass,
+  readRosterAverages,
 } from "./read.js";
 
 export const classesRouter = router({
@@ -48,6 +49,11 @@ export const classesRouter = router({
     .input(classIdInputSchema)
     .query(({ ctx, input }) =>
       readClass({ database: ctx.db, id: input.id, now: ctx.now ?? new Date() }),
+    ),
+  rosterAverages: adminProcedure
+    .input(classIdInputSchema)
+    .query(({ ctx, input }) =>
+      readRosterAverages(ctx.db, { id: input.id, now: ctx.now ?? new Date() }),
     ),
   roster: adminProcedure.input(classRosterInputSchema).query(({ ctx, input }) =>
     listClassRoster({

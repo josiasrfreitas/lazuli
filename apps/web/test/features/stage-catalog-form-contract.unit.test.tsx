@@ -117,7 +117,7 @@ function renderFields(children: ReactNode): string {
 }
 void it("labels and submits each catalog operation, including the Legacy confirmation", () => {
   const cases: [CatalogDialogState, string[]][] = [
-    [{ action: "createTrack", lines: [{ id: "adult", name: "Adultos" }] }, ["line", "age", "name"]],
+    [{ action: "createTrack" }, ["age", "name"]],
     [{ action: "createStage", trackId: "track", trackName: "Track" }, ["name", "code"]],
     [
       { action: "editStage", id: stage.id, name: stage.name, internalCode: stage.internalCode },
@@ -145,6 +145,11 @@ void it("labels and submits each catalog operation, including the Legacy confirm
   for (const [item, names] of cases) {
     const html = renderFields(<CatalogFields item={item} />);
     assertControls(html, names);
+    if (item.action === "createTrack") {
+      assert.match(html, /Adulto\/adolescente/);
+      assert.match(html, /Infantil/);
+      assert.doesNotMatch(html, /Linha de produto|name="line"/);
+    }
     if (item.action === "legacy") assert.match(html, /todos os estágios desta track/);
   }
 });

@@ -83,6 +83,7 @@
   --lesson-personalized-foreground: #763c98;
   --appointment-surface: #f6ece6;
   --appointment-foreground: #824c34;
+  --occurrence-foreground: #795f08;
   --contract-surface: #fff0e5;
   --contract-foreground: #9d4c12;
   --experimental-surface: #e3f2ee;
@@ -197,6 +198,7 @@
   --lesson-personalized-foreground: #cdabe3;
   --appointment-surface: #302824;
   --appointment-foreground: #e6b39a;
+  --occurrence-foreground: #f3d45c;
   --contract-surface: #432d1d;
   --contract-foreground: #dcb596;
   --experimental-surface: #1c302d;

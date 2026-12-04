@@ -5,11 +5,10 @@ import {
   GraduationCap,
   MapPin,
   Monitor,
-  UsersRound,
   Pencil,
   BookOpen,
 } from "lucide-react";
-import { Badge, DetailHeader } from "@lazuli/ui";
+import { Badge, Button, DetailHeader } from "@lazuli/ui";
 import type { RouterOutputs } from "@lazuli/api";
 import {
   classOccupancyIndicator,
@@ -19,9 +18,13 @@ import {
 } from "./labels";
 import { ClassTeacher } from "./class-teacher";
 import { ClassGradeAverage } from "./class-grade-average";
-import { ClassStageProgress } from "./class-stage-progress";
+import { ClassRosterAverages } from "./class-roster-averages";
+import { ClassPending } from "./class-pending";
+import { RosterSection } from "./roster-section";
+import { ClassStageProgress, type ClassProgressQuery } from "./class-stage-progress";
 import styles from "./class-page.module.css";
 
+const PERCENT_SCALE = 100;
 type Detail = RouterOutputs["classes"]["byId"];
 
 export function ClassIdentityHeader({
@@ -38,15 +41,15 @@ export function ClassIdentityHeader({
       size="sm"
       title={detail.sharedStage?.name ?? formatScheduleType(detail.scheduleType)}
       metadata={
-        <>
+        <div className={styles.identityFacts}>
           {detail.status === "ARCHIVED" && <Badge>Arquivada</Badge>}
-          <div className="flex items-center gap-2 text-sm">
-            <GraduationCap aria-hidden="true" className="size-4 shrink-0 text-icon" />
+          <div className={styles.identityTeacher}>
+            {detail.currentTeacher && <GraduationCap aria-hidden="true" />}
             <span className="sr-only">Docente responsável:</span>
             <ClassTeacher detail={detail} onAssign={onAssign} />
           </div>
           <ClassIdentityFacts detail={detail} />
-        </>
+        </div>
       }
       actions={navigation}
     />
@@ -55,15 +58,7 @@ export function ClassIdentityHeader({
 
 function ClassIdentityFacts({ detail }: { detail: Detail }): ReactElement {
   return (
-    <div className={styles.identityFacts}>
-      {detail.sharedStage &&
-        detail.sharedStage.name !== formatScheduleType(detail.scheduleType) && (
-          <span title="Modalidade">
-            <UsersRound aria-hidden="true" />
-            <span className="sr-only">Modalidade: </span>
-            {formatScheduleType(detail.scheduleType)}
-          </span>
-        )}
+    <>
       <span title="Formato">
         {detail.format === "ONLINE" ? (
           <Monitor aria-hidden="true" />
@@ -78,47 +73,53 @@ function ClassIdentityFacts({ detail }: { detail: Detail }): ReactElement {
         <span className="sr-only">Semestre: </span>
         {detail.semester.name}
       </span>
-    </div>
+    </>
   );
 }
 
 export function ClassOverview({
   detail,
   editCapacity,
+  progress,
+  onAssign,
+  onReviewLessons,
 }: {
   detail: Detail;
   editCapacity: () => void;
+  progress: ClassProgressQuery;
+  onAssign: () => void;
+  onReviewLessons: (lessonId?: string) => void;
 }): ReactElement {
+  const personalized = detail.scheduleType === "PERSONALIZED";
   return (
-    <section className={styles.overview} aria-label="Visão geral da turma">
-      <div className={styles.overviewGrid}>
-        <div className={styles.overviewItem}>
-          <div className={styles.occupancy}>
-            <h2 className="flex items-center gap-2 text-caption text-muted-foreground">
-              <CalendarDays aria-hidden="true" className="size-4" /> Horários
-            </h2>
-            <p className={styles.scheduleValue}>
-              {formatClassSchedule(detail.scheduleSlots) || "Sem horário cadastrado"}
-            </p>
-          </div>
+    <div className={styles.dashboard}>
+      <section className={styles.information} aria-labelledby="class-information">
+        <h2 id="class-information" className={styles.panelTitle}>
+          Informações<span className="sr-only sm:not-sr-only"> da turma</span>
+        </h2>
+        <div className={styles.schedule}>
+          <h3 className="flex items-center gap-2 text-caption text-muted-foreground">
+            <CalendarDays aria-hidden="true" className="size-4" /> Horários
+          </h3>
+          <p className={styles.scheduleValue}>
+            {formatClassSchedule(detail.scheduleSlots) || "Sem horário cadastrado"}
+          </p>
         </div>
-        <div className={styles.overviewItem}>
+        <div className={styles.facts}>
           <ClassBooks detail={detail} />
+          <ClassStageProgress query={progress} personalized={personalized} />
         </div>
-        <div className={styles.overviewItem}>
-          <ClassOccupancy detail={detail} editCapacity={editCapacity} />
-        </div>
-        <div className={styles.overviewItem}>
-          <ClassGradeAverage classId={detail.id} />
-        </div>
-        <div className={styles.overviewItem}>
-          <ClassStageProgress
-            classId={detail.id}
-            personalized={detail.scheduleType === "PERSONALIZED"}
-          />
-        </div>
-      </div>
-    </section>
+      </section>
+      <ClassOccupancy detail={detail} editCapacity={editCapacity} />
+      <ClassPending
+        classId={detail.id}
+        progress={progress}
+        needsTeacher={detail.status === "ACTIVE" && !detail.currentTeacher}
+        onAssign={onAssign}
+        onReviewLessons={onReviewLessons}
+      />
+      <RosterSection classId={detail.id} showStage={personalized} />
+    </div>
   );
 }
 
@@ -128,9 +129,9 @@ function ClassBooks({ detail }: { detail: Detail }): ReactElement {
   const next = detail.books?.next;
   return (
     <section className={styles.occupancy} aria-label="Livros da turma">
-      <h2 className="flex items-center gap-2 text-caption text-muted-foreground">
+      <h3 className="flex items-center gap-2 text-caption text-muted-foreground">
         <BookOpen aria-hidden="true" className="size-4" /> Livro atual
-      </h2>
+      </h3>
       <p className={styles.bookValue}>
         {personalized ? "Por aluno" : (current?.name ?? "Não definido")}
       </p>
@@ -171,37 +172,54 @@ function ClassOccupancy({
   editCapacity: () => void;
 }): ReactElement {
   const indicator = classOccupancyIndicator(detail.occupancy, detail.capacity);
+  const percentage = Math.round((detail.occupancy / detail.capacity) * PERCENT_SCALE);
   return (
-    <div className={styles.occupancy}>
-      <p className="flex items-center gap-2 text-caption text-muted-foreground">
-        <UsersRound aria-hidden="true" className="size-4" />
-        Matrículas ativas
-      </p>
-      <p className={styles.occupancyValue}>
-        {detail.occupancy} <span>{detail.occupancy === 1 ? "aluno" : "alunos"}</span>
-      </p>
-      <p className="flex items-center gap-1 text-caption text-muted-foreground">
-        <button
-          type="button"
-          className="inline-flex h-5 w-4 shrink-0 items-center justify-start rounded-sm p-0 text-interactive hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+    <section className={styles.metrics} aria-labelledby="class-occupancy">
+      <header className={styles.metricHeading}>
+        <h2 id="class-occupancy" className={styles.panelTitle}>
+          Ocupação<span className="sr-only sm:not-sr-only"> da turma</span>
+        </h2>
+        <Button
+          variant="link"
+          size="sm"
           onClick={editCapacity}
           aria-label="Editar capacidade máxima"
         >
-          <Pencil aria-hidden="true" className="size-3" />
-        </button>
-        Capacidade máxima: {detail.capacity} alunos
-      </p>
-      {indicator.variant !== "success" && (
+          <Pencil aria-hidden="true" /> <span className="hidden sm:inline">Editar capacidade</span>
+        </Button>
+      </header>
+      <div className={styles.capacitySummary}>
+        <strong>
+          {percentage}
+          <span>%</span>
+        </strong>
         <div>
-          <Badge variant={indicator.variant}>{indicator.label}</Badge>
+          <p>
+            {detail.occupancy} de {detail.capacity} vagas ocupadas
+          </p>
+          {detail.scheduledEntries > 0 && (
+            <p>
+              {detail.scheduledEntries}{" "}
+              {detail.scheduledEntries === 1 ? "entrada programada" : "entradas programadas"}
+            </p>
+          )}
+          {indicator.variant !== "success" && (
+            <Badge variant={indicator.variant}>{indicator.label}</Badge>
+          )}
         </div>
-      )}
-      {detail.scheduledEntries > 0 && (
-        <p className="text-caption text-muted-foreground">
-          + {detail.scheduledEntries}{" "}
-          {detail.scheduledEntries === 1 ? "entrada programada" : "entradas programadas"}
-        </p>
-      )}
-    </div>
+      </div>
+      <meter
+        aria-label="Ocupação das vagas"
+        min={0}
+        max={detail.capacity}
+        value={Math.min(detail.occupancy, detail.capacity)}
+        aria-valuetext={`${detail.occupancy} de ${detail.capacity} vagas ocupadas`}
+        className={styles.capacityMeter}
+      />
+      <div className={styles.metricFacts}>
+        <ClassGradeAverage classId={detail.id} />
+        <ClassRosterAverages classId={detail.id} />
+      </div>
+    </section>
   );
 }

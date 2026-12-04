@@ -19,7 +19,7 @@ const target = z.enum(["track", "stage"]);
 export const catalogCommand = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("createTrack"),
-    productLineId: id,
+    productLineId: id.optional(),
     name: title,
     ageGroup: z.enum(["ADULT", "CHILD"]),
   }),
@@ -220,20 +220,28 @@ async function createTrack(
   tx: Tx,
   input: Extract<Command, { action: "createTrack" }>,
 ): Promise<{ id: string }> {
-  await tx.productLine.findFirstOrThrow({
-    where: { id: input.productLineId, status: "ACTIVE" },
+  const line = await tx.productLine.findFirst({
+    where: {
+      ...(input.productLineId
+        ? { id: input.productLineId }
+        : { key: input.ageGroup === "CHILD" ? "kids" : "adult" }),
+      status: "ACTIVE",
+    },
+    select: { id: true },
   });
+  if (!line) throw badRequest("O catálogo está indisponível para este público.");
   if (
-    await tx.track.findUnique({
+    await tx.track.findFirst({
       where: {
-        productLineId_name: { productLineId: input.productLineId, name: input.name },
+        name: input.name,
+        OR: [{ productLineId: line.id }, { ageGroup: input.ageGroup }],
         deletedAt: {},
       },
     })
   )
-    throw badRequest("Já existe uma track com este nome nesta linha.");
+    throw badRequest("Já existe uma track com este nome para esse público.");
   return tx.track.create({
-    data: { productLineId: input.productLineId, name: input.name, ageGroup: input.ageGroup },
+    data: { productLineId: line.id, name: input.name, ageGroup: input.ageGroup },
     select: { id: true },
   });
 }
