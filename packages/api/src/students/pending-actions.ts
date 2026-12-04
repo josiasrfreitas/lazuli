@@ -92,7 +92,7 @@ export function pendingRegistrationWhere(
   now: Date,
   kinds: readonly ("class" | "contract")[],
 ): Prisma.StudentWhereInput {
-  if (!kinds.length) return {};
+  if (kinds.length === 0) return {};
   const conditions: Prisma.StudentWhereInput[] = [];
   if (kinds.includes("class")) {
     conditions.push({

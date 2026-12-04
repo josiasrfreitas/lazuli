@@ -55,7 +55,10 @@ export async function listStudents(input: ListStudentsInput): Promise<StudentLis
     ? {
         AND: [
           base,
-          await studentPendingFilter(input.database, input.values.pending, input.values.now),
+          await studentPendingFilter(input.database, {
+            kinds: input.values.pending,
+            now: input.values.now,
+          }),
         ],
       }
     : base;

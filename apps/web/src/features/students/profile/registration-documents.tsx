@@ -217,8 +217,13 @@ function DocumentChoicePreview({ slot }: { slot: DocumentSlot }): ReactElement {
   );
 }
 
+function attachmentDescription(file: DocumentFile | undefined): string | null {
+  return file?.kind.startsWith("custom_") ? file.subtitle : null;
+}
+
 function DocumentStage({ model }: { model: DocumentsModel }): ReactElement {
   const { selected, definition, file, processing } = model;
+  const description = attachmentDescription(file);
   return (
     <div className={styles.documentStage} key={selected?.id}>
       <div className={styles.previewTitle}>
@@ -232,9 +237,7 @@ function DocumentStage({ model }: { model: DocumentsModel }): ReactElement {
           {file ? statusLabel(file.status) : "Não anexado"}
         </span>
       </div>
-      {selected?.kind.startsWith("custom_") && file?.subtitle && (
-        <p className={styles.attachmentDescription}>{file.subtitle}</p>
-      )}
+      {description && <p className={styles.attachmentDescription}>{description}</p>}
       <StagePreview model={model} />
       <StageActions model={model} />
     </div>

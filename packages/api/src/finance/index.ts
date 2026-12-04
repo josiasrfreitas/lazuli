@@ -312,3 +312,5 @@ export {
 export { readAcquiredStages } from "@lazuli/db/material-purchases";
 
 export { readStudentAgreements, requireStudentAgreement } from "./internal/student-agreements.js";
+
+export { financialPendingStudentWhere } from "./internal/pending-students.js";
