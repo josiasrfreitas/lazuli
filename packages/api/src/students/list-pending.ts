@@ -3,7 +3,6 @@ import type { Prisma, TransactionClient } from "@lazuli/db";
 import { saoPauloDateOnly } from "@lazuli/domain";
 import type { StudentListInput } from "@lazuli/validators";
 import {
-  homeStudentWhere,
   missingDocumentsWhere,
   placementCandidates,
   completedPlacement,
@@ -15,6 +14,7 @@ import { pendingClassRecordCutoff } from "../class-records/pending-policy.js";
 import { upcomingMaterial } from "../finance/internal/upcoming-material.js";
 import { pendingRenewalWhere } from "../finance/internal/renewal-pending.js";
 import { readOverdueContracts } from "../finance/internal/overdue-contracts.js";
+import { pendingRegistrationWhere } from "./pending-actions.js";
 import { adultCutoffDateOnly } from "./date-rules.js";
 
 type Kind = NonNullable<StudentListInput["pending"]>[number];
@@ -27,8 +27,8 @@ export async function studentPendingFilter(
 ): Promise<Filter> {
   const today = saoPauloDateOnly(now);
   const filters: Record<Kind, () => Filter | Promise<Filter>> = {
-    class: () => homeStudentWhere("students", now),
-    contract: () => homeStudentWhere("contracts", now),
+    class: () => pendingRegistrationWhere(now, ["class"]),
+    contract: () => pendingRegistrationWhere(now, ["contract"]),
     documents: () => missingDocumentsWhere(new Date(adultCutoffDateOnly(now))),
     health: () => ({ healthPending: { is: healthPendingWhere(now) } }),
     occurrences: () => ({ pedagogicalOccurrences: { some: occurrencePendingWhere() } }),

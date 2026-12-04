@@ -57,6 +57,7 @@ void describe("students.list", { concurrency: 1 }, () => {
   registerCountsAndPaginationTest();
   registerCountScopesTest();
   registerPendingFiltersTest();
+  registerEndedEnrollmentTest();
   registerHomePendingTest();
   registerStatusFilterTest();
   registerSearchTest();
@@ -98,6 +99,21 @@ function registerPendingFiltersTest(): void {
       [fullNameOf(ANA)],
     );
     assert.equal(enrolled.rows[0]?.registrationPending, true);
+  });
+}
+
+function registerEndedEnrollmentTest(): void {
+  void it("includes students after their semester ends and combines class and contract issues", async () => {
+    const ended = await caller(new Date("2044-07-01T12:00:00Z")).students.list({
+      search: fullNameOf(ANA),
+      pending: ["class"],
+    });
+    assert.equal(ended.total, 1);
+    const combined = await caller().students.list({
+      search: PREFIX,
+      pending: ["class", "contract"],
+    });
+    assert.equal(combined.total, FIXTURE_ACTIVE);
   });
 }
 

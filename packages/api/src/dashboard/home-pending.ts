@@ -221,7 +221,7 @@ async function coveragePage(
   const items = await readCoverage(database, now);
   return { total: items.length, items: items.slice(page.skip, page.skip + page.take) };
 }
-export function homeStudentWhere(kind: string, now: Date): Prisma.StudentWhereInput {
+function homeStudentWhere(kind: string, now: Date): Prisma.StudentWhereInput {
   return {
     deletedAt: null,
     status: "ACTIVE",
