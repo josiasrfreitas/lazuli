@@ -3,7 +3,8 @@
 import { useState, type Dispatch, type ReactElement, type SetStateAction } from "react";
 import type { RouterOutputs } from "@lazuli/api";
 import { Check, ExternalLink, FileText, FolderOpen, Plus } from "lucide-react";
-import { Button, Input } from "@lazuli/ui";
+import { NewAttachment } from "./new-attachment";
+import { Button } from "@lazuli/ui";
 import { trpc, type QueryResult } from "~/lib/trpc";
 import {
   DOCUMENTS,
@@ -396,59 +397,6 @@ function DocumentsBody({ model }: { model: DocumentsModel }): ReactElement {
       <DocumentSelector model={model} onAdd={() => setAdding(true)} />
       <DocumentStage model={model} />
     </>
-  );
-}
-
-function NewAttachment({
-  onCancel,
-  onContinue,
-}: {
-  onCancel: () => void;
-  onContinue: (document: DocumentDefinition) => void;
-}): ReactElement {
-  const [title, setTitle] = useState("");
-  const [description, setDescription] = useState("");
-  return (
-    <form
-      className={styles.attachmentForm}
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (title.trim())
-          onContinue({
-            id: `custom_${crypto.randomUUID()}`,
-            title: title.trim(),
-            detail: description.trim(),
-            extracts: false,
-          });
-      }}
-    >
-      <label>
-        Nome do anexo
-        <Input
-          autoFocus
-          required
-          maxLength={100}
-          value={title}
-          onChange={(event) => setTitle(event.target.value)}
-        />
-      </label>
-      <label>
-        Descrição (opcional)
-        <Input
-          maxLength={240}
-          value={description}
-          onChange={(event) => setDescription(event.target.value)}
-        />
-      </label>
-      <div className={styles.documentActions}>
-        <Button type="button" variant="ghost" onClick={onCancel}>
-          Cancelar
-        </Button>
-        <Button type="submit" disabled={!title.trim()}>
-          Selecionar arquivo
-        </Button>
-      </div>
-    </form>
   );
 }
 

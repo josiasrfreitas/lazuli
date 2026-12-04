@@ -178,11 +178,6 @@
   border-color: var(--interactive);
   background: var(--accent);
 }
-.attachmentForm,
-.attachmentForm label {
-  display: grid;
-  gap: 0.5rem;
-}
 .attachmentDescription,
 .choiceLabel {
   overflow-wrap: anywhere;
