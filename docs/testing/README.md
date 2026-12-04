@@ -110,6 +110,8 @@ Warnings remain non-blocking while calibrated. There is deliberately no `max-ass
   failed dependencies are prevented. Integration and transport share Postgres and run sequentially,
   with transport still running after integration fails when preparation succeeded.
   `Quality gates` requires static checks, build, unit/scripts/styles, and infrastructure jobs.
+  On a main push, CI reuses a successful merged PR run only when its tested merge tree matches
+  the pushed tree. Otherwise all checks run. The deploy still requires a successful main run.
   Turbo caches are isolated by job and restored from that job's latest snapshot, so concurrent
   jobs cannot overwrite each other's cache.
 - CI runs full tiers and root unit checks without Turbo cache for its reporting pass. JUnit and LCOV are written per
