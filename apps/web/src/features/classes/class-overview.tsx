@@ -24,6 +24,7 @@ import { RosterSection } from "./roster-section";
 import { ClassStageProgress, type ClassProgressQuery } from "./class-stage-progress";
 import styles from "./class-page.module.css";
 
+const PERCENT_SCALE = 100;
 type Detail = RouterOutputs["classes"]["byId"];
 
 export function ClassIdentityHeader({
@@ -171,7 +172,7 @@ function ClassOccupancy({
   editCapacity: () => void;
 }): ReactElement {
   const indicator = classOccupancyIndicator(detail.occupancy, detail.capacity);
-  const percentage = Math.round((detail.occupancy / detail.capacity) * 100);
+  const percentage = Math.round((detail.occupancy / detail.capacity) * PERCENT_SCALE);
   return (
     <section className={styles.metrics} aria-labelledby="class-occupancy">
       <header className={styles.metricHeading}>

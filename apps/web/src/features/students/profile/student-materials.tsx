@@ -334,11 +334,11 @@ function PlannedBook({
         <strong>{name}</strong>
         <span>{book.semester}º semestre</span>
       </div>
-      {sale ? (
-        <BookPayment sale={sale} openRows={openRows} onReceive={onReceive} />
-      ) : book.acquired ? (
+      {sale && <BookPayment sale={sale} openRows={openRows} onReceive={onReceive} />}
+      {!sale && book.acquired && (
         <span className={styles.settled}>Adquirido em outro contrato</span>
-      ) : (
+      )}
+      {!sale && !book.acquired && (
         <>
           <div className={styles.payment}>
             {book.agreedPriceCents && <strong>{money(book.agreedPriceCents)}</strong>}

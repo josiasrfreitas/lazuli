@@ -248,55 +248,86 @@ function ContractGroup({
         </div>
       </header>
       <div className={styles.records}>
-        {rows.map((row) => {
-          const terms = !followUp || row.renewalPending;
-          const outlook = row === materialOwner ? (row.materialOutlook ?? []) : [];
-          const actionable = outlook.filter(
-            (item) => item.status === "ACQUIRE" || item.status === "DEFINE_STAGE",
-          );
-          const material = !followUp || terms || actionable.length > 0;
-          if (!terms && !material) return null;
-          return (
-            <div key={row.id} className={styles.record}>
-              {terms && <ContractTerms row={row} />}
-              {material && (
-                <ContractMaterial
-                  row={row}
-                  purchases={followUp && row === materialOwner ? history : row.materials}
-                  outlook={followUp && !terms ? actionable : outlook}
-                />
-              )}
-              <div className={styles.actions}>
-                {terms && (
-                  <Link
-                    className={buttonVariants({
-                      variant: row.renewalPending ? "link" : "text",
-                      size: "inline",
-                    })}
-                    href={row.renewalPending ? href + "&renovarContrato=" + row.id : href}
-                  >
-                    {row.renewalPending ? <RotateCw aria-hidden /> : <FileText aria-hidden />}
-                    {row.renewalPending ? "Rematricular" : "Financeiro"}
-                  </Link>
-                )}
-                {material && (
-                  <Link
-                    className={buttonVariants({ variant: "text", size: "inline" })}
-                    href={href + "&material=1"}
-                  >
-                    <BookOpen aria-hidden />
-                    Material
-                  </Link>
-                )}
-              </div>
-            </div>
-          );
-        })}
+        {rows.map((row) => (
+          <ContractRecord
+            key={row.id}
+            row={row}
+            followUp={followUp}
+            owner={row === materialOwner}
+            purchases={followUp && row === materialOwner ? history : row.materials}
+            href={href}
+          />
+        ))}
       </div>
     </section>
   );
 }
 
+function RecordActions({
+  row,
+  href,
+  terms,
+}: {
+  row: ContractRow;
+  href: string;
+  terms: boolean;
+}): ReactElement {
+  return (
+    <div className={styles.actions}>
+      {terms && (
+        <Link
+          className={buttonVariants({
+            variant: row.renewalPending ? "link" : "text",
+            size: "inline",
+          })}
+          href={row.renewalPending ? href + "&renovarContrato=" + row.id : href}
+        >
+          {row.renewalPending ? <RotateCw aria-hidden /> : <FileText aria-hidden />}
+          {row.renewalPending ? "Rematricular" : "Financeiro"}
+        </Link>
+      )}
+      <Link
+        className={buttonVariants({ variant: "text", size: "inline" })}
+        href={href + "&material=1"}
+      >
+        <BookOpen aria-hidden />
+        Material
+      </Link>
+    </div>
+  );
+}
+function ContractRecord({
+  row,
+  followUp,
+  owner,
+  purchases,
+  href,
+}: {
+  row: ContractRow;
+  followUp: boolean;
+  owner: boolean;
+  purchases: ContractRow["materials"];
+  href: string;
+}): ReactElement | null {
+  const terms = !followUp || row.renewalPending;
+  const outlook = owner ? (row.materialOutlook ?? []) : [];
+  const actionable = outlook.filter(
+    (item) => item.status === "ACQUIRE" || item.status === "DEFINE_STAGE",
+  );
+
+  if (!terms && actionable.length === 0) return null;
+  return (
+    <div key={row.id} className={styles.record}>
+      {terms && <ContractTerms row={row} />}
+      <ContractMaterial
+        row={row}
+        purchases={purchases}
+        outlook={followUp && !terms ? actionable : outlook}
+      />
+      <RecordActions row={row} href={href} terms={Boolean(terms)} />
+    </div>
+  );
+}
 function ContractTerms({ row }: { row: ContractRow }): ReactElement {
   return (
     <>
@@ -414,29 +445,7 @@ function ContractGroups({
   fetching: boolean;
   filters: ContractFilters;
 }): ReactElement {
-  const list = useRef<HTMLDivElement>(null);
-  const [allExpanded, setAllExpanded] = useState(false);
-  useEffect(() => {
-    const container = list.current;
-    if (!container) return;
-    const syncExpansion = (): void => {
-      const items = container.querySelectorAll<HTMLDetailsElement>(
-        "details[data-contract-material]",
-      );
-      setAllExpanded(items.length > 0 && Array.from(items).every((item) => item.open));
-    };
-    syncExpansion();
-    container.addEventListener("toggle", syncExpansion, true);
-    return () => container.removeEventListener("toggle", syncExpansion, true);
-  }, [groups]);
-  const toggleMaterials = (): void => {
-    for (const item of list.current?.querySelectorAll<HTMLDetailsElement>(
-      "details[data-contract-material]",
-    ) ?? []) {
-      item.open = !allExpanded;
-    }
-    setAllExpanded(!allExpanded);
-  };
+  const { list, allExpanded, toggleMaterials } = useMaterialExpansion(groups);
   return (
     <TableContainer
       viewportBound
@@ -482,4 +491,35 @@ function ContractGroups({
       </div>
     </TableContainer>
   );
+}
+
+function useMaterialExpansion(groups: StudentContractGroup[]): {
+  list: React.RefObject<HTMLDivElement | null>;
+  allExpanded: boolean;
+  toggleMaterials: () => void;
+} {
+  const list = useRef<HTMLDivElement>(null);
+  const [allExpanded, setAllExpanded] = useState(false);
+  useEffect(() => {
+    const container = list.current;
+    if (!container) return;
+    const syncExpansion = (): void => {
+      const items = container.querySelectorAll<HTMLDetailsElement>(
+        "details[data-contract-material]",
+      );
+      setAllExpanded(items.length > 0 && [...items].every((item) => item.open));
+    };
+    syncExpansion();
+    container.addEventListener("toggle", syncExpansion, true);
+    return () => container.removeEventListener("toggle", syncExpansion, true);
+  }, [groups]);
+  const toggleMaterials = (): void => {
+    for (const item of list.current?.querySelectorAll<HTMLDetailsElement>(
+      "details[data-contract-material]",
+    ) ?? []) {
+      item.open = !allExpanded;
+    }
+    setAllExpanded(!allExpanded);
+  };
+  return { list, allExpanded, toggleMaterials };
 }

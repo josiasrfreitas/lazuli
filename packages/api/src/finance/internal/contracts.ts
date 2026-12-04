@@ -460,6 +460,41 @@ function contractListWhere(options: ContractListOptions): Prisma.ContractWhereIn
   };
 }
 
+const CONTRACT_PAGE_SIZE = 25;
+
+async function listGroupedContracts(
+  database: FinanceDatabase,
+  options: ContractListOptions & { now: Date },
+): ReturnType<typeof listContracts> {
+  const grouped = await groupedContractPage(database, options);
+  const contracts = await database.contract.findMany({
+    where: { id: { in: grouped.ids } },
+    select: contractSelect,
+  });
+  const byId = new Map(contracts.map((contract) => [contract.id, contract]));
+  const acquired = await readAcquiredStages(database, [
+    ...new Set(contracts.map((row) => row.student.id)),
+  ]);
+  return {
+    rows: grouped.ids.flatMap((id) => {
+      const row = byId.get(id);
+      if (!row) return [];
+      const materials = grouped.materials.get(row.student.id) ?? [];
+      return [
+        {
+          ...toRow(row, { now: options.now, acquiredStages: acquired.get(row.student.id) }),
+          renewalPending: grouped.renewals.has(id),
+          materialDue: materials.find((book) => book.status === "ACQUIRE")?.name ?? null,
+          materialOutlook: materials,
+        },
+      ];
+    }),
+    page: options.page,
+    pageSize: CONTRACT_PAGE_SIZE,
+    total: grouped.total,
+  };
+}
+
 export async function listContracts(
   database: FinanceDatabase,
   options: ContractListOptions,
@@ -470,35 +505,9 @@ export async function listContracts(
   total: number;
 }> {
   const { page, now = new Date() } = options;
-  const pageSize = 25;
+  const pageSize = CONTRACT_PAGE_SIZE;
   if (options.grouped) {
-    const grouped = await groupedContractPage(database, { ...options, now });
-    const contracts = await database.contract.findMany({
-      where: { id: { in: grouped.ids } },
-      select: contractSelect,
-    });
-    const byId = new Map(contracts.map((contract) => [contract.id, contract]));
-    const acquired = await readAcquiredStages(database, [
-      ...new Set(contracts.map((row) => row.student.id)),
-    ]);
-    return {
-      rows: grouped.ids.flatMap((id) => {
-        const row = byId.get(id);
-        if (!row) return [];
-        const materials = grouped.materials.get(row.student.id) ?? [];
-        return [
-          {
-            ...toRow(row, now, acquired.get(row.student.id)),
-            renewalPending: grouped.renewals.has(id),
-            materialDue: materials.find((book) => book.status === "ACQUIRE")?.name ?? null,
-            materialOutlook: materials,
-          },
-        ];
-      }),
-      page,
-      pageSize,
-      total: grouped.total,
-    };
+    return listGroupedContracts(database, { ...options, now });
   }
   const where = contractListWhere(options);
   if (options.query) {
@@ -520,7 +529,7 @@ export async function listContracts(
       rows: match.ids.map((id) => {
         const row = byId.get(id);
         if (!row) throw new Error("Contrato filtrado não encontrado.");
-        return toRow(row, now);
+        return toRow(row, { now });
       }),
       page,
       pageSize,
@@ -537,7 +546,7 @@ export async function listContracts(
       take: pageSize,
     }),
   ]);
-  return { rows: rows.map((row) => toRow(row, now)), page, pageSize, total };
+  return { rows: rows.map((row) => toRow(row, { now })), page, pageSize, total };
 }
 
 export async function readContractOffer(database: FinanceDatabase): Promise<{

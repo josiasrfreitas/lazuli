@@ -226,7 +226,14 @@ export async function studentOccurrences(
   });
 }
 
-export function pendingClassOccurrences(context: FollowUpContext, classId: string) {
+export function pendingClassOccurrences(
+  context: FollowUpContext,
+  classId: string,
+): Promise<
+  Array<
+    Pick<OccurrenceRow, "id" | "title" | "status"> & { student: { id: string; fullName: string } }
+  >
+> {
   return context.database.pedagogicalOccurrence.findMany({
     where: { ...occurrenceScope(context), classSession: { classId }, status: { not: "CLOSED" } },
     select: {

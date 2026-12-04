@@ -58,16 +58,7 @@ export function RosterList(props: Props): ReactElement {
           description: "Matricule um aluno para começar esta turma.",
         }}
         pagination={rosterPagination(props)}
-        footer={
-          props.condensed && props.data?.pageCount === 1 ? (
-            <p
-              className="border-t border-border px-4 py-2 font-numeric text-caption text-muted-foreground"
-              aria-live="polite"
-            >
-              {props.data.total} {props.data.total === 1 ? "aluno" : "alunos"}
-            </p>
-          ) : undefined
-        }
+        footer={singlePageFooter(props)}
       />
     </StudentScores>
   );
@@ -278,4 +269,15 @@ function StudentMembership({ row, today }: { row: RosterRow; today: string }): R
       )}
     </div>
   );
+}
+
+function singlePageFooter(props: Props): ReactElement | undefined {
+  return props.condensed && props.data?.pageCount === 1 ? (
+    <p
+      className="border-t border-border px-4 py-2 font-numeric text-caption text-muted-foreground"
+      aria-live="polite"
+    >
+      {props.data.total} {props.data.total === 1 ? "aluno" : "alunos"}
+    </p>
+  ) : undefined;
 }

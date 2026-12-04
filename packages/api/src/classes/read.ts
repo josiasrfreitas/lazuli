@@ -60,7 +60,10 @@ function currentEnrollmentWhere(today: Date): Prisma.EnrollmentWhereInput {
     },
   };
 }
-export async function readRosterAverages(database: Context["db"], id: string, now: Date) {
+export async function readRosterAverages(
+  database: Context["db"],
+  { id, now }: { id: string; now: Date },
+): Promise<Record<"attendance" | "score", { average: number | null; count: number }>> {
   const group = await database.class.findFirst({
     where: { id, deletedAt: null },
     select: {

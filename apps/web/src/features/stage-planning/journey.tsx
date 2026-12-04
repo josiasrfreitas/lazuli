@@ -202,10 +202,7 @@ function SemesterSummary({
           </p>
         </div>
       </div>
-      <div className={styles.summaryFooter}>
-        <SummaryMethod data={data} outlook={outlook} />
-        {actions}
-      </div>
+      <SummaryFooter data={data} outlook={outlook} actions={actions} />
     </section>
   );
 }
@@ -382,6 +379,23 @@ function JourneyMoments({
         detail={outlook.journey.next?.item.title ?? null}
         onOpen={setSelected}
       />
+    </div>
+  );
+}
+
+function SummaryFooter({
+  data,
+  outlook,
+  actions,
+}: {
+  data: Planning;
+  outlook: Outlook;
+  actions?: ReactNode;
+}): ReactElement {
+  return (
+    <div className={styles.summaryFooter}>
+      <SummaryMethod data={data} outlook={outlook} />
+      {actions}
     </div>
   );
 }

@@ -25,7 +25,7 @@ export function ClassRosterAverages({ classId }: { classId: string }): ReactElem
       label: "Frequência média",
       icon: CalendarCheck,
       data: query.data?.attendance,
-      format: percent.format,
+      format: (value: number): string => percent.format(value),
       unit: "",
     },
     {

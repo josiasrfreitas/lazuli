@@ -1,11 +1,14 @@
-.dialogShell {
+.dialogScope {
+  display: contents;
+}
+.dialogScope :global([data-contract-dialog]) {
   height: min(48rem, calc(100dvh - 4rem));
   max-width: min(72rem, calc(100vw - 2rem));
   padding: 0;
   background: var(--card);
   color: var(--foreground);
 }
-.dialogHeader {
+.dialogScope :global([data-contract-header]) {
   flex-flow: row wrap;
   align-items: baseline;
   align-content: center;
@@ -14,18 +17,18 @@
   padding: 0.5rem 3.5rem 0.5rem 1.25rem;
   border-bottom: 1px solid var(--border);
 }
-.dialogShell > [data-slot="dialog-close-button"] {
+.dialogScope :global([data-contract-dialog]) > [data-slot="dialog-close-button"] {
   top: 0.5rem;
   right: 0.75rem;
 }
-.dialogShell .root {
+.dialogScope :global([data-contract-dialog]) .root {
   margin-top: 0;
 }
-.dialogShell .layout {
+.dialogScope :global([data-contract-dialog]) .layout {
   margin-inline: 0;
   border: 0;
 }
-.dialogShell .footer {
+.dialogScope :global([data-contract-dialog]) .footer {
   padding: 0.5rem 1.25rem;
   border-top: 1px solid var(--border);
 }

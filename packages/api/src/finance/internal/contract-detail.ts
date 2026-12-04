@@ -73,7 +73,7 @@ export async function readContract(
   const calendar = new Map<string, CalendarRow>();
   const orders = contract.orders.map((order) => projectOrder({ order, now, calendar }));
   return {
-    ...toRow(contract, now),
+    ...toRow(contract, { now }),
     punctualityDiscountPct: Number(contract.punctualityDiscountPct),
     terminated: Boolean(contract.terminatedAt),
     orders,

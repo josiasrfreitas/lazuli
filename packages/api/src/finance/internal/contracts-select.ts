@@ -196,8 +196,10 @@ export function renegotiatedInstallmentAmount(row: {
 
 export function toRow(
   row: SelectedContract,
-  now = new Date(),
-  acquiredStages?: ReadonlySet<string>,
+  {
+    now = new Date(),
+    acquiredStages,
+  }: { now?: Date; acquiredStages?: ReadonlySet<string> | undefined } = {},
 ): ContractListRow {
   const order = requiredTuitionOrder(row);
   const materialOrders = row.orders.filter(

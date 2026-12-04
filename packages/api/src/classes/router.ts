@@ -52,7 +52,9 @@ export const classesRouter = router({
     ),
   rosterAverages: adminProcedure
     .input(classIdInputSchema)
-    .query(({ ctx, input }) => readRosterAverages(ctx.db, input.id, ctx.now ?? new Date())),
+    .query(({ ctx, input }) =>
+      readRosterAverages(ctx.db, { id: input.id, now: ctx.now ?? new Date() }),
+    ),
   roster: adminProcedure.input(classRosterInputSchema).query(({ ctx, input }) =>
     listClassRoster({
       database: ctx.db,

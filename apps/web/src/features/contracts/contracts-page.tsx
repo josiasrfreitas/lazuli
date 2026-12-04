@@ -38,30 +38,32 @@ export function NewContractDialog({
   return (
     <Dialog open={open} onOpenChange={operation.close}>
       <DialogPortal>
-        <DialogBackdrop />
-        <DialogContent
-          className={styles.dialogShell}
-          initialFocus={() =>
-            state.popup.current?.querySelector<HTMLInputElement>('input[name="studentSearch"]') ??
-            true
-          }
-        >
-          <DialogHeader className={styles.dialogHeader}>
-            <DialogTitle>Novo contrato</DialogTitle>
-            <DialogDescription className="sr-only">
-              Combine as mensalidades e a aquisição de material.
-            </DialogDescription>
-          </DialogHeader>
-          <ContractSetup
-            key={state.commandId.current}
-            state={state}
-            offer={operation.offer}
-            pending={operation.pending}
-            completeLabel="Criar contrato"
-            onComplete={operation.submit}
-            onBack={() => operation.close(false)}
-          />
-        </DialogContent>
+        <div className={styles.dialogScope}>
+          <DialogBackdrop />
+          <DialogContent
+            data-contract-dialog=""
+            initialFocus={() =>
+              state.popup.current?.querySelector<HTMLInputElement>('input[name="studentSearch"]') ??
+              true
+            }
+          >
+            <DialogHeader data-contract-header="">
+              <DialogTitle>Novo contrato</DialogTitle>
+              <DialogDescription className="sr-only">
+                Combine as mensalidades e a aquisição de material.
+              </DialogDescription>
+            </DialogHeader>
+            <ContractSetup
+              key={state.commandId.current}
+              state={state}
+              offer={operation.offer}
+              pending={operation.pending}
+              completeLabel="Criar contrato"
+              onComplete={operation.submit}
+              onBack={() => operation.close(false)}
+            />
+          </DialogContent>
+        </div>
       </DialogPortal>
     </Dialog>
   );

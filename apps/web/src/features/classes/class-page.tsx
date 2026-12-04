@@ -126,29 +126,12 @@ function ClassSections({
   detail: RouterOutputs["classes"]["byId"];
   editCapacity: () => void;
 }): ReactElement {
-  const [{ secao: section }, setLocation] = useQueryStates({
-    secao: parseAsStringLiteral(SECTIONS).withDefault(OVERVIEW_SECTION),
-    aula: parseAsString,
-  });
   const generation = useSessionGeneration({ classId: detail.id });
   const progress = trpc.classRecords.progress.useQuery(
     { classId: detail.id },
     { retry: false, refetchInterval: 60_000 },
   );
-  const switchSection = useSectionCarousel({ order: SECTIONS, scope: "recordCarousel" });
-  const changeSection = (value: string, lessonId?: string): void => {
-    const selected = SECTIONS.find((candidate) => candidate === value) ?? OVERVIEW_SECTION;
-    switchSection(activeSection, {
-      next: selected,
-      update: () =>
-        void setLocation(lessonId ? { secao: selected, aula: lessonId } : { secao: selected }),
-    });
-  };
-  // Old links to the roster now open the combined overview.
-  const activeSection =
-    section === "alunos" || (section === "planejamento" && detail.scheduleType !== "REGULAR")
-      ? OVERVIEW_SECTION
-      : section;
+  const { section, activeSection, changeSection } = useClassSection(detail.scheduleType);
   return (
     <div
       className={styles.sections}
@@ -158,7 +141,7 @@ function ClassSections({
     >
       <RecordTabs
         value={activeSection}
-        onValueChange={(value) => changeSection(value)}
+        onValueChange={(value: string) => changeSection(value)}
         orientation="vertical"
       >
         <div className={styles.header}>
@@ -296,4 +279,30 @@ function PendingLessonsAlert({ count }: { count: number }): ReactElement {
       <span className="sr-only">{label}</span>
     </span>
   );
+}
+
+function useClassSection(scheduleType: RouterOutputs["classes"]["byId"]["scheduleType"]): {
+  section: string;
+  activeSection: (typeof SECTIONS)[number];
+  changeSection: (value: string, lessonId?: string) => void;
+} {
+  const [{ secao: section }, setLocation] = useQueryStates({
+    secao: parseAsStringLiteral(SECTIONS).withDefault(OVERVIEW_SECTION),
+    aula: parseAsString,
+  });
+  const switchSection = useSectionCarousel({ order: SECTIONS, scope: "recordCarousel" });
+  const changeSection = (value: string, lessonId?: string): void => {
+    const selected = SECTIONS.find((candidate) => candidate === value) ?? OVERVIEW_SECTION;
+    switchSection(activeSection, {
+      next: selected,
+      update: () =>
+        void setLocation(lessonId ? { secao: selected, aula: lessonId } : { secao: selected }),
+    });
+  };
+  // Old links to the roster now open the combined overview.
+  const activeSection =
+    section === "alunos" || (section === "planejamento" && scheduleType !== "REGULAR")
+      ? OVERVIEW_SECTION
+      : section;
+  return { section, activeSection, changeSection };
 }

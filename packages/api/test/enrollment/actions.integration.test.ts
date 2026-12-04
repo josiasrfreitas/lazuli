@@ -466,7 +466,7 @@ void it("averages attendance and health for current students with data across ro
   const catalog = await seedCatalog();
   const group = await createPersonalizedClass({ code: "averages", semesterId: catalog.semesterId });
   const admin = callerAt("2071-02-10");
-  const enroll = async (suffix: string, entryDate: string) => {
+  const enroll = async (suffix: string, entryDate: string): Promise<{ id: string }> => {
     const student = await createStudent({ suffix });
     const result = await callerAt(entryDate).enrollment.create({
       studentId: student.id,

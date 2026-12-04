@@ -96,14 +96,16 @@ function RenewalShell({
       }}
     >
       <DialogPortal>
-        <DialogBackdrop />
-        <DialogContent className={layout.dialogShell}>
-          <DialogHeader className={layout.dialogHeader}>
-            <DialogTitle>Rematrícula</DialogTitle>
-            <DialogDescription>{description}</DialogDescription>
-          </DialogHeader>
-          {children}
-        </DialogContent>
+        <div className={layout.dialogScope}>
+          <DialogBackdrop />
+          <DialogContent data-contract-dialog="">
+            <DialogHeader data-contract-header="">
+              <DialogTitle>Rematrícula</DialogTitle>
+              <DialogDescription>{description}</DialogDescription>
+            </DialogHeader>
+            {children}
+          </DialogContent>
+        </div>
       </DialogPortal>
     </Dialog>
   );

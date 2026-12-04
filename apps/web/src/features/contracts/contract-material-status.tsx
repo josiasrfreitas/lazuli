@@ -23,10 +23,8 @@ function summaryStatus({ row, purchases, outlook }: Props): Status {
     if (outlook.some((book) => book.status === status)) return STATUS[status];
   }
   const slots = row.plannedBooks ?? [];
-  const needed = slots.filter((slot) => !slot.acquired);
-  if (needed.some((slot) => !slot.stageId || !slot.acquisitionSemester))
-    return { label: "A definir", variant: "warning" };
-  if (needed.length > 0) return STATUS.LATER;
+  const planned = plannedStatus(slots);
+  if (planned) return planned;
   for (const status of ["NO_PLAN", "LATER", "CONTINUES", "ACQUIRED", "TRACK_END"] as const) {
     if (outlook.some((book) => book.status === status)) return STATUS[status];
   }
@@ -95,13 +93,7 @@ export function ContractMaterial(props: Props): ReactElement {
                 <strong>
                   {slot.semester}º sem. · {slot.name}
                 </strong>{" "}
-                {slot.acquired
-                  ? "Adquirido"
-                  : slot.acquisitionSemester
-                    ? `${slot.name ? "" : "Definir livro · "}Pagamento no ${slot.acquisitionSemester}º sem.`
-                    : slot.name
-                      ? "Pagamento a definir"
-                      : "Definir livro e pagamento"}
+                {slotLabel(slot)}
               </li>
             ))}
           {purchases.map((sale) => (
@@ -112,7 +104,7 @@ export function ContractMaterial(props: Props): ReactElement {
               <strong>{sale.name}</strong> · {sale.paymentLabel ?? "Aquisição registrada"}
             </li>
           ))}
-          {!outlook.length && !slots.length && !purchases.length && (
+          {outlook.length + slots.length + purchases.length === 0 && (
             <li>
               {row.serviceStatus === "ENDED"
                 ? "Contrato encerrado sem registro de material."
@@ -123,4 +115,19 @@ export function ContractMaterial(props: Props): ReactElement {
       </details>
     </div>
   );
+}
+
+function plannedStatus(slots: NonNullable<ContractRow["plannedBooks"]>): Status | null {
+  const needed = slots.filter((slot) => !slot.acquired);
+  if (needed.some((slot) => !slot.stageId || !slot.acquisitionSemester))
+    return { label: "A definir", variant: "warning" };
+  if (needed.length > 0) return STATUS.LATER;
+  return null;
+}
+
+function slotLabel(slot: NonNullable<ContractRow["plannedBooks"]>[number]): string {
+  if (slot.acquired) return "Adquirido";
+  if (slot.acquisitionSemester)
+    return `${slot.name ? "" : "Definir livro · "}Pagamento no ${slot.acquisitionSemester}º sem.`;
+  return slot.name ? "Pagamento a definir" : "Definir livro e pagamento";
 }
