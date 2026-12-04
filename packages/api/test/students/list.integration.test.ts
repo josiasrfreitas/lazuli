@@ -56,6 +56,9 @@ void describe("students.list", { concurrency: 1 }, () => {
 
   registerCountsAndPaginationTest();
   registerCountScopesTest();
+  registerPendingFiltersTest();
+  registerEndedEnrollmentTest();
+  registerHomePendingTest();
   registerStatusFilterTest();
   registerSearchTest();
   registerAttendanceTest();
@@ -63,6 +66,56 @@ void describe("students.list", { concurrency: 1 }, () => {
   registerAgeBoundaryTest();
   registerCombinedFiltersTest();
 });
+
+function registerHomePendingTest(): void {
+  void it("combines pending attachments with score alerts and preserves the filtered total", async () => {
+    const result = await caller().students.list({
+      search: PREFIX,
+      pending: ["documents", "health"],
+    });
+    assert.equal(result.total, FIXTURE_ACTIVE);
+    assert.equal(result.rows.length, FIXTURE_ACTIVE);
+    assert.ok(result.rows.every((row) => row.status === "ACTIVE"));
+    const scoreOnly = await caller().students.list({ search: PREFIX, pending: ["health"] });
+    assert.equal(scoreOnly.total, 0);
+  });
+}
+
+function registerPendingFiltersTest(): void {
+  void it("filters active students by the registration issue before counting", async () => {
+    const unassigned = await caller().students.list({ search: PREFIX, pending: ["class"] });
+    const expected = STUDENT_SEEDS.filter((seed) => seed.status === "ACTIVE" && !seed.classKey);
+    assert.deepEqual(
+      unassigned.rows.map((row) => row.fullName),
+      expected.map((seed) => fullNameOf(seed.suffix)),
+    );
+    assert.equal(unassigned.total, expected.length);
+    const enrolled = await caller().students.list({
+      search: fullNameOf(ANA),
+      pending: ["contract"],
+    });
+    assert.deepEqual(
+      enrolled.rows.map((row) => row.fullName),
+      [fullNameOf(ANA)],
+    );
+    assert.equal(enrolled.rows[0]?.registrationPending, true);
+  });
+}
+
+function registerEndedEnrollmentTest(): void {
+  void it("includes students after their semester ends and combines class and contract issues", async () => {
+    const ended = await caller(new Date("2044-07-01T12:00:00Z")).students.list({
+      search: fullNameOf(ANA),
+      pending: ["class"],
+    });
+    assert.equal(ended.total, 1);
+    const combined = await caller().students.list({
+      search: PREFIX,
+      pending: ["class", "contract"],
+    });
+    assert.equal(combined.total, FIXTURE_ACTIVE);
+  });
+}
 
 function registerCombinedFiltersTest(): void {
   void it("combines situation, class and teacher before total and pagination", async () => {

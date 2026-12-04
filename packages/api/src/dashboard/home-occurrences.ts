@@ -2,15 +2,19 @@ import type { Prisma, TransactionClient } from "@lazuli/db";
 import { saoPauloDateOnly } from "@lazuli/domain";
 import { linkItem, type HomeItem } from "./home-model.js";
 
-export async function readOccurrencePending(
-  database: TransactionClient,
-  page: { skip: number; take: number },
-): Promise<{ total: number; items: HomeItem[] }> {
-  const where: Prisma.PedagogicalOccurrenceWhereInput = {
+export function occurrencePendingWhere(): Prisma.PedagogicalOccurrenceWhereInput {
+  return {
     deletedAt: null,
     status: { in: ["OPEN", "FOLLOWING_UP"] },
     student: { deletedAt: null },
   };
+}
+
+export async function readOccurrencePending(
+  database: TransactionClient,
+  page: { skip: number; take: number },
+): Promise<{ total: number; items: HomeItem[] }> {
+  const where = occurrencePendingWhere();
   const [total, rows] = await Promise.all([
     database.pedagogicalOccurrence.count({ where }),
     database.pedagogicalOccurrence.findMany({

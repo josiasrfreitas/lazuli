@@ -107,6 +107,43 @@ const scheduleTypeOptions = [
   { id: "VIP", label: "VIP" },
 ];
 
+function registrationFilterFields(filters: StudentsFilters): TableFilterField[] {
+  return [
+    {
+      id: "pending",
+      label: "Pendência",
+      kind: "options",
+      promoted: true,
+      options: [
+        { id: "class", label: "Sem turma definida" },
+        { id: "contract", label: "Sem contrato" },
+        { id: "documents", label: "Anexos cadastrais incompletos" },
+        { id: "health", label: "Score baixo ou em observação" },
+        { id: "occurrences", label: "Ocorrências pendentes" },
+        { id: "appointments", label: "Atendimentos sem registro" },
+        { id: "semester", label: "Entrada em turma a confirmar" },
+        { id: "placement", label: "Nivelamento pendente" },
+        { id: "allocation", label: "Aguardando alocação" },
+        { id: "materials", label: "Próximo livro a adquirir" },
+        { id: "renewals", label: "Contrato a renovar" },
+        { id: "overdue", label: "Parcelas em atraso" },
+      ],
+      selected: filters.pending,
+      onChange: (ids) => filters.setFilters({ pending: ids.join(",") || null }),
+      onClear: () => filters.setFilters({ pending: null }),
+    },
+    {
+      id: "scheduleType",
+      label: "Modalidade",
+      kind: "options",
+      options: scheduleTypeOptions,
+      selected: filters.scheduleType ? [filters.scheduleType] : [],
+      onChange: (ids) => filters.setFilters({ scheduleType: ids.at(-1) ?? null }),
+      onClear: () => filters.setFilters({ scheduleType: null }),
+    },
+  ];
+}
+
 export function studentFilterFields(props: StudentsFilterFieldsProps): TableFilterField[] {
   const { filters } = props;
   return [
@@ -124,16 +161,7 @@ export function studentFilterFields(props: StudentsFilterFieldsProps): TableFilt
       onChange: (values) => filters.setFilters({ situations: values.join(",") || null }),
       onClear: () => filters.setFilters({ situations: null }),
     },
-    {
-      id: "scheduleType",
-      label: "Modalidade",
-      kind: "options",
-      promoted: true,
-      options: scheduleTypeOptions,
-      selected: filters.scheduleType ? [filters.scheduleType] : [],
-      onChange: (ids) => filters.setFilters({ scheduleType: ids.at(-1) ?? null }),
-      onClear: () => filters.setFilters({ scheduleType: null }),
-    },
+    ...registrationFilterFields(filters),
     {
       id: "scholarship",
       label: "Bolsa",
@@ -209,6 +237,7 @@ export function StudentsControls({
         fields={fields}
         onClearAll={() =>
           filters.setFilters({
+            pending: null,
             situations: null,
             scheduleType: null,
             scholarship: null,
@@ -276,7 +305,7 @@ function useStudentFilterFields(
 function hasStudentFilters(filters: ReturnType<typeof useStudentsFilters>): boolean {
   return Boolean(
     filters.search ||
-    filters.situations.length > 0 ||
+    [filters.pending, filters.situations].some((values) => values.length > 0) ||
     filters.scheduleType ||
     filters.scholarship.length > 0 ||
     filters.ageRanges.length > 0 ||

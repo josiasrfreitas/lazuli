@@ -1,3 +1,4 @@
+import { studentPendingFilter } from "./list-pending.js";
 import { studentsWithPendingRegistration } from "./pending-actions.js";
 import type { Prisma } from "@lazuli/db";
 import {
@@ -49,7 +50,18 @@ export async function listStudents(input: ListStudentsInput): Promise<StudentLis
     search: input.values.search,
     now: input.values.now,
   });
-  const where = buildStudentListWhere({ ...input.values, teacherIds: [] }, searchWhere);
+  const base = buildStudentListWhere({ ...input.values, teacherIds: [] }, searchWhere);
+  const where = input.values.pending?.length
+    ? {
+        AND: [
+          base,
+          await studentPendingFilter(input.database, {
+            kinds: input.values.pending,
+            now: input.values.now,
+          }),
+        ],
+      }
+    : base;
   await applyTeacherFilter(input, where);
   const semester = await resolveCurrentSemester(input.database, input.values.now);
   const { page, pageSize } = input.values;
@@ -90,6 +102,7 @@ export async function listStudents(input: ListStudentsInput): Promise<StudentLis
 function hasAdditionalStudentFilters(values: StudentListInput): boolean {
   return Boolean(
     [
+      values.pending,
       values.situations,
       values.scholarship,
       values.ageRanges,

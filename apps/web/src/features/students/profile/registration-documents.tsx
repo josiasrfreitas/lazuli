@@ -3,6 +3,7 @@
 import { useState, type Dispatch, type ReactElement, type SetStateAction } from "react";
 import type { RouterOutputs } from "@lazuli/api";
 import { Check, ExternalLink, FileText, FolderOpen, Plus } from "lucide-react";
+import { NewAttachment } from "./new-attachment";
 import { Button } from "@lazuli/ui";
 import { trpc, type QueryResult } from "~/lib/trpc";
 import {
@@ -119,12 +120,29 @@ function useDocumentsModel(
   };
 }
 
-function DocumentSelector({ model }: { model: DocumentsModel }): ReactElement {
+function DocumentSelector({
+  model,
+  onAdd,
+}: {
+  model: DocumentsModel;
+  onAdd: () => void;
+}): ReactElement {
   return (
     <div className={styles.documentSelector} role="group" aria-label="Selecionar documento">
       {model.slots.map((slot) => (
         <DocumentChoice key={slot.id} slot={slot} model={model} />
       ))}
+      <button
+        type="button"
+        className={styles.documentChoice}
+        onClick={onAdd}
+        aria-label="Adicionar anexo"
+      >
+        <span className={styles.choicePlaceholder}>
+          <Plus aria-hidden="true" />
+        </span>
+        <span className={styles.choiceLabel}>Adicionar</span>
+      </button>
     </div>
   );
 }
@@ -199,8 +217,13 @@ function DocumentChoicePreview({ slot }: { slot: DocumentSlot }): ReactElement {
   );
 }
 
+function attachmentDescription(file: DocumentFile | undefined): string | null {
+  return file?.kind.startsWith("custom_") ? file.subtitle : null;
+}
+
 function DocumentStage({ model }: { model: DocumentsModel }): ReactElement {
   const { selected, definition, file, processing } = model;
+  const description = attachmentDescription(file);
   return (
     <div className={styles.documentStage} key={selected?.id}>
       <div className={styles.previewTitle}>
@@ -214,6 +237,7 @@ function DocumentStage({ model }: { model: DocumentsModel }): ReactElement {
           {file ? statusLabel(file.status) : "Não anexado"}
         </span>
       </div>
+      {description && <p className={styles.attachmentDescription}>{description}</p>}
       <StagePreview model={model} />
       <StageActions model={model} />
     </div>
@@ -352,6 +376,7 @@ function DocumentsBrowser({ model }: { model: DocumentsModel }): ReactElement {
 }
 
 function DocumentsBody({ model }: { model: DocumentsModel }): ReactElement {
+  const [adding, setAdding] = useState(false);
   if (model.documents.isPending) return <DocumentsLoading />;
   if (model.documents.isError)
     return (
@@ -368,9 +393,11 @@ function DocumentsBody({ model }: { model: DocumentsModel }): ReactElement {
         </Button>
       </div>
     );
+  if (adding)
+    return <NewAttachment onCancel={() => setAdding(false)} onContinue={model.setUpload} />;
   return (
     <>
-      <DocumentSelector model={model} />
+      <DocumentSelector model={model} onAdd={() => setAdding(true)} />
       <DocumentStage model={model} />
     </>
   );

@@ -21,6 +21,21 @@ export const studentListStatusFilterSchema = z.enum(["all", "active", "inactive"
 export const studentScholarshipFilterSchema = z.enum(["scholarship", "regular"]);
 export const studentAgeRangeFilterSchema = z.enum(["under13", "teen", "adult"]);
 
+export const studentPendingFilterSchema = z.enum([
+  "class",
+  "contract",
+  "documents",
+  "health",
+  "occurrences",
+  "appointments",
+  "semester",
+  "placement",
+  "allocation",
+  "materials",
+  "renewals",
+  "overdue",
+]);
+
 export const studentListInputSchema = z
   .object({
     page: studentPaginationPolicy.pageSchema,
@@ -35,6 +50,10 @@ export const studentListInputSchema = z
     ageRanges: z
       .array(studentAgeRangeFilterSchema)
       .max(studentAgeRangeFilterSchema.options.length)
+      .optional(),
+    pending: z
+      .array(studentPendingFilterSchema)
+      .max(studentPendingFilterSchema.options.length)
       .optional(),
     scheduleType: z.enum(["REGULAR", "PERSONALIZED", "VIP"]).optional(),
     classIds: z.array(z.string().uuid()).max(MAX_FILTER_IDS).optional(),
