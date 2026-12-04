@@ -1,4 +1,3 @@
-import { pendingRegistrationWhere } from "./pending-actions.js";
 import { currentScholarshipContractWhere } from "./scholarship.js";
 import { searchIds } from "../search.js";
 import type { Prisma, TransactionClient } from "@lazuli/db";
@@ -94,7 +93,6 @@ type StudentListWhereInput = {
   search?: string | undefined;
   situations?: StudentListInput["situations"];
   scholarship?: StudentListInput["scholarship"];
-  pending?: StudentListInput["pending"];
   ageRanges?: StudentListInput["ageRanges"];
   scheduleType?: StudentListInput["scheduleType"];
   classIds?: string[] | undefined;
@@ -174,7 +172,6 @@ export function buildStudentListWhere(
     AND: [
       situations ? { status: { in: situations } } : statusFilter(input.status),
       searchWhere,
-      pendingRegistrationWhere(input.now ?? new Date(), input.pending ?? []),
       enrollmentFilter(input),
       scholarshipFilter(input),
       ageRangeFilter(input),

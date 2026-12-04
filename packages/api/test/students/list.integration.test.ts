@@ -57,6 +57,7 @@ void describe("students.list", { concurrency: 1 }, () => {
   registerCountsAndPaginationTest();
   registerCountScopesTest();
   registerPendingFiltersTest();
+  registerHomePendingTest();
   registerStatusFilterTest();
   registerSearchTest();
   registerAttendanceTest();
@@ -64,6 +65,20 @@ void describe("students.list", { concurrency: 1 }, () => {
   registerAgeBoundaryTest();
   registerCombinedFiltersTest();
 });
+
+function registerHomePendingTest(): void {
+  void it("combines pending attachments with score alerts and preserves the filtered total", async () => {
+    const result = await caller().students.list({
+      search: PREFIX,
+      pending: ["documents", "health"],
+    });
+    assert.equal(result.total, FIXTURE_ACTIVE);
+    assert.equal(result.rows.length, FIXTURE_ACTIVE);
+    assert.ok(result.rows.every((row) => row.status === "ACTIVE"));
+    const scoreOnly = await caller().students.list({ search: PREFIX, pending: ["health"] });
+    assert.equal(scoreOnly.total, 0);
+  });
+}
 
 function registerPendingFiltersTest(): void {
   void it("filters active students by the registration issue before counting", async () => {

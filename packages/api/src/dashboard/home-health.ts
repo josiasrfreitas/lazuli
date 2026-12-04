@@ -2,11 +2,8 @@ import type { Prisma, TransactionClient } from "@lazuli/db";
 import { HEALTH_RECOVERY_MS, saoPauloDateOnly } from "@lazuli/domain";
 import { linkItem, type HomeItem } from "./home-model.js";
 
-export async function readHealthPending(
-  database: TransactionClient,
-  { now, skip, take }: { now: Date; skip: number; take: number },
-): Promise<{ total: number; items: HomeItem[] }> {
-  const where: Prisma.StudentHealthPendingWhereInput = {
+export function healthPendingWhere(now: Date): Prisma.StudentHealthPendingWhereInput {
+  return {
     deletedAt: null,
     openedAt: { not: null },
     score: { not: null },
@@ -16,6 +13,13 @@ export async function readHealthPending(
       { recoveredAt: { gt: new Date(now.getTime() - HEALTH_RECOVERY_MS) } },
     ],
   };
+}
+
+export async function readHealthPending(
+  database: TransactionClient,
+  { now, skip, take }: { now: Date; skip: number; take: number },
+): Promise<{ total: number; items: HomeItem[] }> {
+  const where = healthPendingWhere(now);
   const [total, rows] = await Promise.all([
     database.studentHealthPending.count({ where }),
     database.studentHealthPending.findMany({

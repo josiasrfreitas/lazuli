@@ -51,6 +51,7 @@ export {
   studentListEnrollmentSchema,
   studentListFinanceSchema,
   studentListInputSchema,
+  studentPendingFilterSchema,
   studentListOutputSchema,
   studentListRowSchema,
   studentListStatusFilterSchema,

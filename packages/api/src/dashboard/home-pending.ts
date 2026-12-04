@@ -195,7 +195,7 @@ async function documentsPage(
   };
 }
 
-function missingDocumentsWhere(adultCutoff: Date): Prisma.StudentWhereInput {
+export function missingDocumentsWhere(adultCutoff: Date): Prisma.StudentWhereInput {
   const missing = (kind: string): Prisma.StudentWhereInput => ({
     documentSessions: {
       none: { files: { some: { kind, deletedAt: null } } },
@@ -221,15 +221,11 @@ async function coveragePage(
   const items = await readCoverage(database, now);
   return { total: items.length, items: items.slice(page.skip, page.skip + page.take) };
 }
-async function studentPage(
-  database: Database,
-  input: Scope & { pagination: Page },
-): Promise<Result> {
-  const page = input.pagination;
-  const where: Prisma.StudentWhereInput = {
+export function homeStudentWhere(kind: string, now: Date): Prisma.StudentWhereInput {
+  return {
     deletedAt: null,
     status: "ACTIVE",
-    ...(input.kind === "students"
+    ...(kind === "students"
       ? {
           // A future entry is handled on the student's page until that period begins.
           enrollments: { none: { deletedAt: null } },
@@ -240,13 +236,20 @@ async function studentPage(
               mode: "ENTRY",
               semester: {
                 deletedAt: null,
-                startDate: { gt: new Date(saoPauloDateOnly(input.now)) },
+                startDate: { gt: new Date(saoPauloDateOnly(now)) },
               },
             },
           },
         }
       : { contracts: { none: { deletedAt: null } } }),
   };
+}
+async function studentPage(
+  database: Database,
+  input: Scope & { pagination: Page },
+): Promise<Result> {
+  const page = input.pagination;
+  const where = homeStudentWhere(input.kind, input.now);
   const [total, rows] = await Promise.all([
     database.student.count({ where }),
     database.student.findMany({
@@ -320,6 +323,7 @@ async function placementPage(database: Database, page: Page): Promise<Result> {
 }
 
 const placementCandidateSelect = {
+  studentId: true,
   id: true,
   fullName: true,
   stageId: true,
@@ -339,7 +343,7 @@ type PlacementCandidate = Prisma.AdmissionCandidateGetPayload<{
   select: typeof placementCandidateSelect;
 }>;
 
-function placementCandidates(database: Database): Promise<PlacementCandidate[]> {
+export function placementCandidates(database: Database): Promise<PlacementCandidate[]> {
   return database.admissionCandidate.findMany({
     where: {
       deletedAt: null,
@@ -399,7 +403,7 @@ function placementTiming(received: Date | null | undefined): {
   return received ? { timing: { kind: "waiting", since: received.toISOString() } } : {};
 }
 
-function completedPlacement(candidate: PlacementCandidate): boolean {
+export function completedPlacement(candidate: PlacementCandidate): boolean {
   const visit = candidate.visits[0];
   return Boolean(
     visit?.status === "ATTENDED" &&

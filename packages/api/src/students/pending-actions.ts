@@ -88,30 +88,6 @@ export function intakeEnrollmentWhere(now: Date): Prisma.EnrollmentWhereInput {
   };
 }
 
-export function pendingRegistrationWhere(
-  now: Date,
-  kinds: readonly ("class" | "contract")[],
-): Prisma.StudentWhereInput {
-  if (!kinds.length) return {};
-  const conditions: Prisma.StudentWhereInput[] = [];
-  if (kinds.includes("class")) {
-    conditions.push({
-      enrollments: { none: intakeEnrollmentWhere(now) },
-      undatedIntake: null,
-      semesterPlacements: {
-        none: {
-          deletedAt: null,
-          declinedAt: null,
-          mode: "ENTRY",
-          semester: { deletedAt: null, startDate: { gt: new Date(saoPauloDateOnly(now)) } },
-        },
-      },
-    });
-  }
-  if (kinds.includes("contract")) conditions.push({ contracts: { none: { deletedAt: null } } });
-  return { status: "ACTIVE", deletedAt: null, OR: conditions };
-}
-
 export async function studentsWithPendingRegistration(
   database: Prisma.TransactionClient,
   options: {
@@ -121,9 +97,29 @@ export async function studentsWithPendingRegistration(
 ): Promise<Set<string>> {
   const { ids, now } = options;
   if (ids.length === 0) return new Set();
+  const today = new Date(saoPauloDateOnly(now));
 
   const rows = await database.student.findMany({
-    where: { ...pendingRegistrationWhere(now, ["class", "contract"]), id: { in: ids } },
+    where: {
+      id: { in: ids },
+      deletedAt: null,
+      status: "ACTIVE",
+      OR: [
+        {
+          enrollments: { none: intakeEnrollmentWhere(now) },
+          undatedIntake: null,
+          semesterPlacements: {
+            none: {
+              deletedAt: null,
+              declinedAt: null,
+              mode: "ENTRY",
+              semester: { deletedAt: null, startDate: { gt: today } },
+            },
+          },
+        },
+        { contracts: { none: { deletedAt: null } } },
+      ],
+    },
     select: { id: true },
   });
   return new Set(rows.map((row) => row.id));

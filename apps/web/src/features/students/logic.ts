@@ -11,6 +11,7 @@ import {
   civilDateSchema,
   z,
   studentPaginationPolicy,
+  studentPendingFilterSchema,
   type StudentListInput,
   type StudentListOutput,
 } from "@lazuli/validators";
@@ -152,7 +153,7 @@ export function useStudentsFilters(): StudentsFilters {
   );
 
   return {
-    pending: filterValues(params.pendencias, ["class", "contract"]),
+    pending: filterValues(params.pendencias, studentPendingFilterSchema.options),
     situations: studentSituations(params.status, params.situacoes),
     scheduleType:
       params.modalidade === "REGULAR" ||
