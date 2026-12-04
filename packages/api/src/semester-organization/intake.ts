@@ -47,7 +47,7 @@ async function intakeSelection(
   const plan = await intakePlan(database, input);
   if (plan && !stage)
     throw badRequest("Defina o estágio para propor uma turma, ou deixe a turma para depois.");
-  if (plan != null && plan.scheduleType !== "PERSONALIZED" && plan.sharedStageId !== stage?.id)
+  if (plan && plan.scheduleType !== "PERSONALIZED" && plan.sharedStageId !== stage?.id)
     throw badRequest("O estágio deve corresponder à turma regular escolhida.");
   return { semester, stage, plan, today };
 }

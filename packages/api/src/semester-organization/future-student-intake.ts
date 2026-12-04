@@ -78,12 +78,7 @@ async function recordDatedIntake(
 }
 
 function assertStageMatchesPlan(stage: Stage | null, plan: FuturePlan | null): void {
-  if (
-    plan != null &&
-    plan.scheduleType !== "PERSONALIZED" &&
-    stage &&
-    plan.sharedStageId !== stage.id
-  )
+  if (plan && plan.scheduleType !== "PERSONALIZED" && stage && plan.sharedStageId !== stage.id)
     throw badRequest("O estágio deve corresponder à turma regular escolhida.");
 }
 

@@ -121,6 +121,12 @@ export function TeacherImpacts({ preview }: { preview: ImpactPreview }): ReactEl
   );
 }
 
+const classKindLabels = {
+  VIP: "Turma VIP",
+  REGULAR: "Turma regular",
+  PERSONALIZED: "Turma personalizada",
+};
+
 function AffectedClass({ row }: { row: ClassImpact }): ReactElement {
   const risk = (row.deficitMinutes ?? 0) > 0;
   return (
@@ -128,12 +134,7 @@ function AffectedClass({ row }: { row: ClassImpact }): ReactElement {
       <div className={styles.classHeading}>
         <div>
           <Link href={`/turmas/${row.classId}?secao=planejamento`} className={styles.className}>
-            {row.stageName ??
-              (row.scheduleType === "VIP"
-                ? "Turma VIP"
-                : row.scheduleType === "REGULAR"
-                  ? "Turma regular"
-                  : "Turma personalizada")}
+            {row.stageName ?? classKindLabels[row.scheduleType]}
           </Link>
           <p>
             {row.name} · {row.periodName}

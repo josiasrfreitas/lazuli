@@ -84,7 +84,7 @@ export function usePlacementModel(props: PlacementProps): PlacementModel {
   const changes = placementChanges({ data, board, draft, validation });
   const source = data.progress.find((item) => item.id === draft.sourceId);
   const plan = board.plans.find((item) => item.id === draft.planId);
-  const regularDestination = plan != null && plan.scheduleType !== "PERSONALIZED";
+  const regularDestination = plan !== undefined && plan.scheduleType !== "PERSONALIZED";
   const stageId = regularDestination ? (plan.sharedStageId ?? "pending") : draft.stageId;
   const submit = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
@@ -176,7 +176,7 @@ function initialDestination({
 function isRegularRollover(source: Progress | undefined, board: OrganizationBoard): boolean {
   const sourceClass = source?.enrollment.class;
   return (
-    sourceClass != null &&
+    sourceClass !== undefined &&
     sourceClass.scheduleType !== "PERSONALIZED" &&
     sourceClass.semesterId !== board.semester.id
   );
