@@ -15,7 +15,7 @@ import { initialNewStudentState, newStudentReducer } from "./reducer";
 import type { IntakeStep } from "./new-student-dialog";
 
 type Format = "IN_PERSON" | "ONLINE";
-type ScheduleType = "REGULAR" | "PERSONALIZED";
+type ScheduleType = "REGULAR" | "PERSONALIZED" | "VIP";
 export type EntryPeriod = "CURRENT" | "NEXT";
 export type IntakeInput =
   | RouterInputs["students"]["enrollNew"]

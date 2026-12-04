@@ -11,12 +11,12 @@ export type SemesterEligibility = {
     stageId: string;
     trackId: string;
     nextStageId: string | null;
-    scheduleType: "REGULAR" | "PERSONALIZED";
+    scheduleType: "REGULAR" | "PERSONALIZED" | "VIP";
     decision: string | null;
     confirmed: boolean;
   } | null;
   plan: {
-    scheduleType: "REGULAR" | "PERSONALIZED";
+    scheduleType: "REGULAR" | "PERSONALIZED" | "VIP";
     sharedStageId: string | null;
     teacherReady: boolean;
     active: boolean;
@@ -39,7 +39,7 @@ function planBlockers(input: SemesterEligibility): string[] {
   const blockers: string[] = [];
   if (!plan.teacherReady) blockers.push("Docente pendente na data de entrada");
   if (!plan.active) blockers.push("Turma de destino indisponível");
-  if (plan.scheduleType === "REGULAR" && plan.sharedStageId !== input.stage?.id)
+  if (plan.scheduleType !== "PERSONALIZED" && plan.sharedStageId !== input.stage?.id)
     blockers.push("Estágio diferente do estágio da turma regular");
   return blockers;
 }

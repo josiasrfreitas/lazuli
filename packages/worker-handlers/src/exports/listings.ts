@@ -8,7 +8,7 @@ import {
   catalogDirectory,
 } from "@lazuli/api/listing-reads";
 import { readStudentHealthBatch, type TransactionClient } from "@lazuli/db";
-import { classOccupancyLevel, saoPauloDateOnly } from "@lazuli/domain";
+import { classOccupancyLevel, formatClassScheduleType, saoPauloDateOnly } from "@lazuli/domain";
 import type { TableExportRequest } from "@lazuli/validators";
 import { money, percent, type ExportTable, type ExportValue, type Tone } from "./workbook.js";
 
@@ -154,7 +154,7 @@ function classExport({ db, now }: ExportContext, filters: Filters<"Turmas">): Pr
         ...result,
         rows: result.rows.map((row) => [
           row.portalClassName,
-          row.scheduleType === "REGULAR" ? "Regular" : "PPT",
+          formatClassScheduleType(row.scheduleType),
           row.format === "ONLINE" ? "Online" : "Presencial",
           row.currentTeacher?.name ?? "Sem docente",
           row.sharedStage?.name ?? "Individual",

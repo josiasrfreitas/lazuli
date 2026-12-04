@@ -179,14 +179,17 @@ function ClassOccupancy({
         <h2 id="class-occupancy" className={styles.panelTitle}>
           Ocupação<span className="sr-only sm:not-sr-only"> da turma</span>
         </h2>
-        <Button
-          variant="link"
-          size="sm"
-          onClick={editCapacity}
-          aria-label="Editar capacidade máxima"
-        >
-          <Pencil aria-hidden="true" /> <span className="hidden sm:inline">Editar capacidade</span>
-        </Button>
+        {detail.scheduleType !== "VIP" && (
+          <Button
+            variant="link"
+            size="sm"
+            onClick={editCapacity}
+            aria-label="Editar capacidade máxima"
+          >
+            <Pencil aria-hidden="true" />{" "}
+            <span className="hidden sm:inline">Editar capacidade</span>
+          </Button>
+        )}
       </header>
       <div className={styles.capacitySummary}>
         <strong>

@@ -13,7 +13,7 @@ type Props = {
   sourceName?: string | undefined;
   state: State;
   options: Options;
-  scheduleType: "REGULAR" | "PERSONALIZED";
+  scheduleType: "REGULAR" | "PERSONALIZED" | "VIP";
 };
 function StudentChoice({ mode, state }: Pick<Props, "mode" | "state">): ReactElement {
   const choices =

@@ -38,7 +38,7 @@ function parseClassDraft(draft: ClassDraft): ReturnType<typeof classCreateInputS
     semesterId: draft.semesterId,
     startDate: parseDateBR(draft.startDate) ?? "",
     slots: draft.slots.filter((slot) => slot.weekday || slot.startTime || slot.endTime),
-    ...(draft.scheduleType === "REGULAR" ? { sharedStageId: draft.sharedStageId } : {}),
+    ...(draft.scheduleType !== "PERSONALIZED" ? { sharedStageId: draft.sharedStageId } : {}),
   });
 }
 const useCreateClass = ({ onOpenChange, initialSemesterId }: Props): State => {

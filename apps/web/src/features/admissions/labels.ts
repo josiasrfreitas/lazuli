@@ -44,6 +44,7 @@ export const dayLabel = (value: string): string =>
 
 export function interestLabel(value: CandidateRow["scheduleType"]): string {
   if (!value) return "Modalidade a definir";
+  if (value === "VIP") return "VIP";
   return value === "REGULAR" ? "Regular" : "Personalizado";
 }
 export function formatLabel(value: CandidateRow["format"]): string {

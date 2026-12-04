@@ -73,7 +73,7 @@ export async function initialSnapshot(
     where: { classSessionId: session.id, deletedAt: null },
     select: { enrollmentId: true, status: true },
   });
-  const regular = session.class.scheduleType === "REGULAR";
+  const regular = session.class.scheduleType !== "PERSONALIZED";
   const sharedPlan = regular
     ? await context.database.stagePlan.findUnique({
         where: { classId: session.classId },
@@ -100,7 +100,7 @@ async function snapshotEntry(
   const { session, row, attendance } = input;
   const progress = row.progressRecords[0];
   const planned =
-    session.class.scheduleType === "REGULAR"
+    session.class.scheduleType !== "PERSONALIZED"
       ? null
       : await plannedAtEncounter(context, { session, planId: progress?.stagePlanId ?? null });
   return {

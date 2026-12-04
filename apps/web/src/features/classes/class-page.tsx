@@ -135,7 +135,9 @@ function ClassSections({
   return (
     <div
       className={styles.sections}
-      data-planning={(section === "planejamento" && detail.scheduleType === "REGULAR") || undefined}
+      data-planning={
+        (section === "planejamento" && detail.scheduleType !== "PERSONALIZED") || undefined
+      }
       data-overview={activeSection === OVERVIEW_SECTION || undefined}
       data-lessons={section === "aulas" || undefined}
     >
@@ -157,7 +159,7 @@ function ClassSections({
           />
         </div>
         <ClassTabs
-          regular={detail.scheduleType === "REGULAR"}
+          regular={detail.scheduleType !== "PERSONALIZED"}
           pendingLessons={progress.data?.pendingCount ?? 0}
         />
         <TabsPanel value={OVERVIEW_SECTION}>
@@ -222,7 +224,7 @@ function ClassSectionPanels({
       <TabsPanel value="aulas" className="flex flex-1 flex-col">
         <ClassLessons classId={detail.id} />
       </TabsPanel>
-      {detail.scheduleType === "REGULAR" && <ClassPlanningPanel classId={detail.id} />}
+      {detail.scheduleType !== "PERSONALIZED" && <ClassPlanningPanel classId={detail.id} />}
     </>
   );
 }
@@ -301,7 +303,7 @@ function useClassSection(scheduleType: RouterOutputs["classes"]["byId"]["schedul
   };
   // Old links to the roster now open the combined overview.
   const activeSection =
-    section === "alunos" || (section === "planejamento" && scheduleType !== "REGULAR")
+    section === "alunos" || (section === "planejamento" && scheduleType === "PERSONALIZED")
       ? OVERVIEW_SECTION
       : section;
   return { section, activeSection, changeSection };

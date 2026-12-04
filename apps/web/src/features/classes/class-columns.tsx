@@ -118,7 +118,7 @@ function occupancyCell({ occupancy, capacity }: ClassRow): ReactElement {
 
 function scheduleTypeCell(row: ClassRow): ReactElement {
   return (
-    <Badge variant={row.scheduleType === "REGULAR" ? "info" : "neutral"}>
+    <Badge variant={row.scheduleType !== "PERSONALIZED" ? "info" : "neutral"}>
       {formatScheduleType(row.scheduleType)}
     </Badge>
   );

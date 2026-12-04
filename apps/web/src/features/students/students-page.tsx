@@ -126,6 +126,7 @@ export function studentFilterFields(props: StudentsFilterFieldsProps): TableFilt
       options: [
         { id: "REGULAR", label: "Regular" },
         { id: "PERSONALIZED", label: "PPT" },
+        { id: "VIP", label: "VIP" },
       ],
       selected: filters.scheduleType ? [filters.scheduleType] : [],
       onChange: (ids) => filters.setFilters({ scheduleType: ids.at(-1) ?? null }),

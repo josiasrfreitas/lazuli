@@ -1,5 +1,6 @@
 "use client";
 
+import { formatClassScheduleType } from "@lazuli/domain";
 import type { ReactElement } from "react";
 import Link from "next/link";
 import {
@@ -180,9 +181,7 @@ function CurrentSummary({
             <ArrowUpRight aria-hidden="true" />
           </Link>
         </h3>
-        <Badge variant="neutral">
-          {row.class.scheduleType === "PERSONALIZED" ? "PPT" : "Regular"}
-        </Badge>
+        <Badge variant="neutral">{formatClassScheduleType(row.class.scheduleType)}</Badge>
       </div>
       <p className={styles.enrollmentPeriod}>
         {row.class.semester} · {row.class.format === "IN_PERSON" ? "Presencial" : "Online"} · Desde{" "}

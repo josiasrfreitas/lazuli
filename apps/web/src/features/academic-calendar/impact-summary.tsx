@@ -129,7 +129,11 @@ function AffectedClass({ row }: { row: ClassImpact }): ReactElement {
         <div>
           <Link href={`/turmas/${row.classId}?secao=planejamento`} className={styles.className}>
             {row.stageName ??
-              (row.scheduleType === "REGULAR" ? "Turma regular" : "Turma personalizada")}
+              (row.scheduleType === "VIP"
+                ? "Turma VIP"
+                : row.scheduleType === "REGULAR"
+                  ? "Turma regular"
+                  : "Turma personalizada")}
           </Link>
           <p>
             {row.name} · {row.periodName}

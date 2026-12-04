@@ -138,7 +138,7 @@ async function futureIntakeClasses(
       closedAt: null,
       scheduleType: input.scheduleType,
       format: input.format,
-      ...(input.stageId && input.scheduleType === "REGULAR"
+      ...(input.stageId && input.scheduleType !== "PERSONALIZED"
         ? { sharedStageId: input.stageId }
         : {}),
     },
@@ -207,7 +207,7 @@ async function intakeClasses(
       semesterId,
       scheduleType: input.scheduleType,
       format: input.format,
-      ...(input.scheduleType === "REGULAR" ? { sharedStageId: input.stageId } : {}),
+      ...(input.scheduleType !== "PERSONALIZED" ? { sharedStageId: input.stageId } : {}),
     },
     include: {
       scheduleSlots: { where: { deletedAt: null } },

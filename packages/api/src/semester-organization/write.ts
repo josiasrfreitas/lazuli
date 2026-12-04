@@ -110,7 +110,7 @@ export async function linkPlanLeads(
       where: { id, status: "WAITING", deletedAt: null, allocationPendingAt: { not: null } },
     });
     if (!lead) throw badRequest("Um dos leads já saiu da fila. Atualize a organização.");
-    if (input.scheduleType === "REGULAR" && lead.stageId !== input.sharedStageId)
+    if (input.scheduleType !== "PERSONALIZED" && lead.stageId !== input.sharedStageId)
       throw badRequest(`${lead.fullName}: escolha uma turma do estágio indicado.`);
     if (
       (lead.scheduleType && lead.scheduleType !== input.scheduleType) ||

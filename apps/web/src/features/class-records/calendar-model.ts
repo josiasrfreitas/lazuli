@@ -1,3 +1,4 @@
+import { formatClassScheduleType } from "@lazuli/domain";
 import type { CalendarEvent } from "@lazuli/ui";
 import type { RouterOutputs } from "@lazuli/api";
 
@@ -137,7 +138,7 @@ export function stageIdentity(lesson: CalendarLesson): { series: string; stage: 
   const name = lessonStage(lesson);
   const separator = name.lastIndexOf(STAGE_SEPARATOR);
   return separator === -1
-    ? { series: lesson.scheduleType === "PERSONALIZED" ? "PPT" : "Regular", stage: name }
+    ? { series: formatClassScheduleType(lesson.scheduleType), stage: name }
     : { series: name.slice(0, separator), stage: name.slice(separator + STAGE_SEPARATOR.length) };
 }
 

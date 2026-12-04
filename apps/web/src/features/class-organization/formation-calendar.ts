@@ -1,4 +1,4 @@
-import { formationTeachingDay, normalizeSearch } from "@lazuli/domain";
+import { formatClassScheduleType, formationTeachingDay, normalizeSearch } from "@lazuli/domain";
 import { planMetrics } from "./confirmation";
 import type { ClassPlan, OrganizationBoard } from "./shared";
 
@@ -44,7 +44,7 @@ export function matchesPlan(plan: ClassPlan, query: string): boolean {
       plan.teacherName,
       plan.stageCode,
       plan.stageName,
-      plan.scheduleType === "PERSONALIZED" ? "PPT" : "Regular",
+      formatClassScheduleType(plan.scheduleType),
     ].join(" "),
   ).includes(normalizeSearch(query));
 }

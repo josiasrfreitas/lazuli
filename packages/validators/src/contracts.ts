@@ -287,7 +287,7 @@ export const listContractsInputSchema = z
     query: z.string().trim().max(MAX_SEARCH_LENGTH).default(""),
     payerId: z.string().uuid().optional(),
     studentId: z.string().uuid().optional(),
-    scheduleType: z.enum(["REGULAR", "PERSONALIZED"]).optional(),
+    scheduleType: z.enum(["REGULAR", "PERSONALIZED", "VIP"]).optional(),
     followUp: z.boolean().optional(),
     grouped: z.boolean().optional(),
     materialState: z.enum(["ACQUIRED", "PLANNED"]).optional(),

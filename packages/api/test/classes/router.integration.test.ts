@@ -50,6 +50,27 @@ void it("creates a regular class with generated portal name", async () => {
   assert.equal(created.status, "ACTIVE");
 });
 
+void it("creates a one-seat VIP class at the selected stage", async () => {
+  await cleanClassDatabase();
+  await ensureTeacherUser();
+  const fixtures = await seedClassCatalogFixtures();
+  const created = await caller().classes.create({
+    teacherId: TEACHER_USER_ID,
+    scheduleType: "VIP",
+    format: "IN_PERSON",
+    sharedStageId: fixtures.stageId,
+    semesterId: fixtures.semesterId,
+    startDate: "2026-03-01",
+    slots: [{ weekday: "TUESDAY", startTime: "14:00", endTime: "16:00" }],
+  });
+  const stored = await db.class.findUniqueOrThrow({ where: { id: created.id } });
+  assert.equal(stored.capacity, 1);
+  assert.equal(stored.scheduleType, "VIP");
+  assert.equal(stored.sharedStageId, fixtures.stageId);
+  assert.equal(stored.portalClassName, "GRE29S1/VIP-TER-14");
+  await assert.rejects(caller().classes.updateCapacity({ id: created.id, capacity: 2 }), /VIP/u);
+});
+
 void it("rejects a class start date outside its period", async () => {
   await cleanClassDatabase();
   await ensureTeacherUser();

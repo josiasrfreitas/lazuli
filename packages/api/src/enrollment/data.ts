@@ -62,7 +62,7 @@ export type EnrollmentCreateResult = {
 export type EnrollableClass = {
   id: string;
   status: "ACTIVE" | "ARCHIVED";
-  scheduleType: "REGULAR" | "PERSONALIZED";
+  scheduleType: "REGULAR" | "PERSONALIZED" | "VIP";
   sharedStageId: string | null;
   capacity: number;
 };
@@ -234,7 +234,7 @@ export async function resolveInitialStageId(input: {
   classRow: EnrollableClass;
   stageId: string | undefined;
 }): Promise<string> {
-  if (input.classRow.scheduleType === "REGULAR") {
+  if (input.classRow.scheduleType !== "PERSONALIZED") {
     return resolveRegularStageId({ classRow: input.classRow, stageId: input.stageId });
   }
   return resolvePersonalizedStageId({ database: input.database, stageId: input.stageId });

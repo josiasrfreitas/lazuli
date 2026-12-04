@@ -9,7 +9,7 @@ export type ImpactClassSummary = {
   classId: string;
   name: string;
   stageName: string | null;
-  scheduleType: "REGULAR" | "PERSONALIZED";
+  scheduleType: "REGULAR" | "PERSONALIZED" | "VIP";
   periodName: string;
   from: string;
   through: string;

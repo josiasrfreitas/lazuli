@@ -42,7 +42,7 @@ export type RecordEditor = Draft & {
 };
 function useDraft(data: ClassRecord): Draft {
   const [opened] = useState(data);
-  const regular = opened.session.scheduleType === "REGULAR";
+  const regular = opened.session.scheduleType !== "PERSONALIZED";
   const [rows, setRows] = useRecordRows(opened, data);
   const [selected, setSelected] = useState(
     rows.find((row) => row.status === "PRESENT")?.enrollmentId ?? rows[0]?.enrollmentId,

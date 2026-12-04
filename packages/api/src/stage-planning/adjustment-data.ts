@@ -18,7 +18,7 @@ export async function adjustmentPlanning(
   requireAppointmentAdmin(context);
   const scope = await loadPlanningScope(context, { classId, lock: true });
   assertEditable(scope);
-  if (scope.student || scope.class.scheduleType !== "REGULAR")
+  if (scope.student || scope.class.scheduleType === "PERSONALIZED")
     throw badRequest("Este ajuste é para o planejamento compartilhado de uma turma regular.");
   const data = await readPlanning(context, { classId });
   const items = data.plan?.items ?? data.preview?.items ?? [];

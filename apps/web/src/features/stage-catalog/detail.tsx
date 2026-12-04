@@ -251,7 +251,7 @@ function ProgramSelector({
       <span className={styles.programLoad}>
         {program.teachingHourCount} h · {formatWeeklyHours(program)} h/sem.
       </span>
-      {!["REGULAR", "PERSONALIZED"].every((mode) =>
+      {!["REGULAR", "PERSONALIZED", "VIP"].every((mode) =>
         programs.some(
           (candidate) =>
             candidate.scheduleType === mode &&

@@ -1,7 +1,7 @@
-import { classOccupancyLevel } from "@lazuli/domain";
+import { formatClassScheduleType, classOccupancyLevel } from "@lazuli/domain";
 
-export function formatScheduleType(value: "REGULAR" | "PERSONALIZED"): string {
-  return value === "REGULAR" ? "Regular" : "PPT";
+export function formatScheduleType(value: "REGULAR" | "PERSONALIZED" | "VIP"): string {
+  return formatClassScheduleType(value);
 }
 
 export function formatFormat(value: "IN_PERSON" | "ONLINE"): string {

@@ -47,7 +47,7 @@ export async function createClass(input: CreateClassInput): Promise<ClassSummary
   const slotRows = input.values.slots.map((slot) => toSlotRow(slot));
 
   const stage =
-    input.values.scheduleType === "REGULAR"
+    input.values.scheduleType !== "PERSONALIZED"
       ? await loadActiveStage({
           database: input.database,
           stageId: input.values.sharedStageId ?? "",
@@ -84,7 +84,7 @@ function buildClassCreateData(input: BuildClassCreateDataInput): Prisma.ClassUnc
     semesterId: input.semesterId,
     startDate: new Date(`${input.values.startDate}T00:00:00.000Z`),
     year: input.year,
-    capacity: CLASS_REFERENCE_CAPACITY,
+    capacity: input.values.scheduleType === "VIP" ? 1 : CLASS_REFERENCE_CAPACITY,
     portalClassName: input.portalClassName,
     originalPortalClassName: input.portalClassName,
     scheduleSlots: { create: input.slotRows },

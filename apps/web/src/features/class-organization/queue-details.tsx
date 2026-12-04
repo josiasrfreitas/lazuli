@@ -161,6 +161,7 @@ export function PendingLead({
 
 function leadScheduleType(lead: WaitingLead): string {
   if (lead.scheduleType === "PERSONALIZED") return "PPT";
+  if (lead.scheduleType === "VIP") return "VIP";
   if (lead.scheduleType === "REGULAR") return "Regular";
   return "Modalidade a combinar";
 }

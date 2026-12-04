@@ -1,5 +1,6 @@
 "use client";
 
+import { formatClassScheduleType } from "@lazuli/domain";
 import {
   useEffect,
   useRef,
@@ -381,7 +382,7 @@ function meetingEvents(
         sessionId: row.sessionId ?? undefined,
         format: row.format,
         title: row.className,
-        subtitle: [row.stageName || null, row.scheduleType === "PERSONALIZED" ? "PPT" : "Regular"]
+        subtitle: [row.stageName || null, formatClassScheduleType(row.scheduleType)]
           .filter(Boolean)
           .join(" · "),
         description: [row.format === "ONLINE" ? "Online" : "Presencial", reason]

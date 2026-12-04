@@ -157,7 +157,7 @@ async function preparationPlanFields(
 ): Promise<Pick<ClassPlan, "scheduleType" | "sharedStageId" | "teacherId"> & { slots: Slots }> {
   const { sharedStageId } = group;
   const successors =
-    !scope.current && group.scheduleType === "REGULAR" && sharedStageId
+    !scope.current && group.scheduleType !== "PERSONALIZED" && sharedStageId
       ? await readNextActiveStageIds(context.database, [sharedStageId])
       : null;
   return {
@@ -242,7 +242,9 @@ function preparedPlacementData(
     studentId: enrollment.studentId,
     trackId: progress.stage.trackId,
     stageId:
-      !scope.current && plan.scheduleType === "REGULAR" ? plan.sharedStageId : progress.stageId,
+      !scope.current && plan.scheduleType !== "PERSONALIZED"
+        ? plan.sharedStageId
+        : progress.stageId,
     sourceProgressId: progress.id,
     sourceEnrollmentId: enrollment.id,
     mode: placementMode(scope, { plan, progress }),
@@ -292,7 +294,7 @@ function placementMode(
   scope: PreparationScope,
   { plan, progress }: { plan: ClassPlan; progress: PreparationProgress },
 ): "CONTINUE" | "ADVANCE" | "REPEAT" {
-  if (scope.current || plan.scheduleType !== "REGULAR") return "CONTINUE";
+  if (scope.current || plan.scheduleType === "PERSONALIZED") return "CONTINUE";
   return plan.sharedStageId === progress.stageId ? "REPEAT" : "ADVANCE";
 }
 

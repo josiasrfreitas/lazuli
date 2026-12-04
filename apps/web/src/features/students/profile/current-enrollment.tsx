@@ -1,5 +1,6 @@
 "use client";
 
+import { formatClassScheduleType } from "@lazuli/domain";
 import { useState, type ReactElement } from "react";
 import Link from "next/link";
 import { ArrowUpRight, CalendarDays, ChevronDown, GraduationCap } from "lucide-react";
@@ -76,7 +77,7 @@ function EnrollmentHeading({ enrollment, today }: EnrollmentProps): ReactElement
       </div>
       <p className="text-caption text-muted-foreground">
         Matrícula {enrollment.class.semester} ·{" "}
-        {enrollment.class.scheduleType === "REGULAR" ? "Regular" : "PPT"} ·{" "}
+        {formatClassScheduleType(enrollment.class.scheduleType)} ·{" "}
         {enrollment.class.format === "IN_PERSON" ? "Presencial" : "Online"} · Desde{" "}
         {formatDateOnlyBR(enrollment.entryDate)}
         {enrollment.exitDate && ` · Saída em ${formatDateOnlyBR(enrollment.exitDate)}`}
@@ -235,7 +236,7 @@ function planningHref({
   today: string;
   studentId: string;
 }): string {
-  if (enrollment.class.scheduleType === "REGULAR")
+  if (enrollment.class.scheduleType !== "PERSONALIZED")
     return `/turmas/${enrollment.class.id}?secao=planejamento&voltar=${encodeURIComponent(`/alunos/${studentId}`)}`;
   const progress = enrollment.progress.find(
     (item) => item.startDate <= today && (!item.endDate || item.endDate >= today),

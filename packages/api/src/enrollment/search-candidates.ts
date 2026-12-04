@@ -17,7 +17,9 @@ export async function searchEnrollmentCandidates(input: {
     database: input.database,
     classId: classRow.id,
     stageId:
-      classRow.scheduleType === "REGULAR" ? classRow.sharedStageId : (input.values.stageId ?? null),
+      classRow.scheduleType !== "PERSONALIZED"
+        ? classRow.sharedStageId
+        : (input.values.stageId ?? null),
     entryDate: input.values.entryDate ?? new Date(saoPauloDateOnly(input.now)),
   });
   return studentSearchQuery(input.database, input.values.query)

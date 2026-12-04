@@ -38,7 +38,7 @@ export async function homePlanning(
   const contexts = await planningContexts(context);
   const groups = contexts.filter((row) => currentClassIds.has(row.id));
   const targets: StagePlanTarget[] = groups.flatMap((row) =>
-    row.scheduleType === "REGULAR"
+    row.scheduleType !== "PERSONALIZED"
       ? [{ classId: row.id }]
       : row.students
           .filter((student) => !student.historical && student.startOn <= today)

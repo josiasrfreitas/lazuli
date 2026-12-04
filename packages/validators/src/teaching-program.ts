@@ -32,7 +32,7 @@ export const teachingProgramImportSchema = z
         revision: key,
       })
       .strict(),
-    scheduleType: z.enum(["REGULAR", "PERSONALIZED"]),
+    scheduleType: z.enum(["REGULAR", "PERSONALIZED", "VIP"]),
     modality: z
       .object({
         code: key,

@@ -117,7 +117,7 @@ function StudentPlanningPanels({
   return (
     <div className="grid min-w-0 gap-6 pt-4">
       {detail.classes
-        .filter((group) => group.scheduleType === "REGULAR")
+        .filter((group) => group.scheduleType !== "PERSONALIZED")
         .map((group) => (
           <PlanningWorkspace key={group.id} classId={group.id} />
         ))}

@@ -64,7 +64,7 @@ export function LessonDetails({
 }
 
 function LessonNote({ data }: { data: ClassRecord }): ReactElement | null {
-  if (data.session.scheduleType !== "REGULAR" || !data.snapshot.note) return null;
+  if (data.session.scheduleType === "PERSONALIZED" || !data.snapshot.note) return null;
   return (
     <section className={styles.note}>
       <h3>Observação da aula</h3>

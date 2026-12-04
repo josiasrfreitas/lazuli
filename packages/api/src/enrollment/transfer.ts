@@ -75,7 +75,7 @@ function resolveTargetStageId(input: {
   source: ActiveEnrollment;
   target: EnrollableClass;
 }): string {
-  if (input.target.scheduleType === "REGULAR") {
+  if (input.target.scheduleType !== "PERSONALIZED") {
     if (input.target.sharedStageId === null) {
       // Unreachable: a REGULAR class always has sharedStageId (DB CHECK). Kept for narrowing.
       throw badRequest(REGULAR_CLASS_MISSING_STAGE_MESSAGE);

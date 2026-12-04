@@ -30,11 +30,13 @@ function TeacherAndFormat(props: ClassFieldsProps): ReactElement {
             size="sm"
             value={draft.scheduleType}
             onValueChange={(value) => {
-              if (value === "REGULAR" || value === "PERSONALIZED") change("scheduleType", value);
+              if (value === "REGULAR" || value === "PERSONALIZED" || value === "VIP")
+                change("scheduleType", value);
             }}
           >
             <SegmentedControlItem value="REGULAR">Regular</SegmentedControlItem>
             <SegmentedControlItem value="PERSONALIZED">PPT</SegmentedControlItem>
+            <SegmentedControlItem value="VIP">VIP</SegmentedControlItem>
           </SegmentedControl>
         </Field>
         <Field>
@@ -94,7 +96,7 @@ function SemesterAndStage(props: ClassFieldsProps): ReactElement {
   const { draft, change, options, errors } = props;
   const selectedPeriod = options.semesters.find((period) => period.id === draft.semesterId);
   return (
-    <FormRow columns={draft.scheduleType === "REGULAR" ? REGULAR_COLUMNS : 2}>
+    <FormRow columns={draft.scheduleType !== "PERSONALIZED" ? REGULAR_COLUMNS : 2}>
       <SelectControl
         name="semesterId"
         label="Período"
@@ -103,7 +105,7 @@ function SemesterAndStage(props: ClassFieldsProps): ReactElement {
         choices={options.semesters.map((item) => ({ value: item.id, label: item.name }))}
         error={errors.semesterId}
       />
-      {draft.scheduleType === "REGULAR" && (
+      {draft.scheduleType !== "PERSONALIZED" && (
         <SelectControl
           name="sharedStageId"
           label="Estágio compartilhado"

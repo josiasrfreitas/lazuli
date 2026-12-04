@@ -109,7 +109,7 @@ function filterValues<const T extends string>(value: string | null, allowed: rea
 
 export type StudentsFilters = {
   situations: Array<"active" | "inactive">;
-  scheduleType: "REGULAR" | "PERSONALIZED" | undefined;
+  scheduleType: "REGULAR" | "PERSONALIZED" | "VIP" | undefined;
   scholarship: Array<"scholarship" | "regular">;
   ageRanges: Array<"under13" | "teen" | "adult">;
   classIds: string[];
@@ -150,7 +150,9 @@ export function useStudentsFilters(): StudentsFilters {
   return {
     situations: studentSituations(params.status, params.situacoes),
     scheduleType:
-      params.modalidade === "REGULAR" || params.modalidade === "PERSONALIZED"
+      params.modalidade === "REGULAR" ||
+      params.modalidade === "PERSONALIZED" ||
+      params.modalidade === "VIP"
         ? params.modalidade
         : undefined,
     scholarship: filterValues(params.bolsa, ["scholarship", "regular"]),

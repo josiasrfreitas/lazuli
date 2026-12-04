@@ -1,5 +1,5 @@
 export type ClassDraft = {
-  scheduleType: "REGULAR" | "PERSONALIZED";
+  scheduleType: "REGULAR" | "PERSONALIZED" | "VIP";
   format: "IN_PERSON" | "ONLINE";
   teacherId: string;
   semesterId: string;

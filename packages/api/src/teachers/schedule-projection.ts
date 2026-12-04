@@ -7,7 +7,7 @@ export type TeacherMeeting = TeacherCommitment & {
   sessionId: string | null;
   className: string;
   classCode: string;
-  scheduleType: "REGULAR" | "PERSONALIZED";
+  scheduleType: "REGULAR" | "PERSONALIZED" | "VIP";
   format: "IN_PERSON" | "ONLINE";
   stageName: string | null;
   usualTeacherName: string | null;

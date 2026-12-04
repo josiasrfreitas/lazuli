@@ -76,7 +76,7 @@ function stepPlanScope(
   session: RecordSession,
   progressId: string | null,
 ): Prisma.StagePlanWhereInput {
-  return session.class.scheduleType === "REGULAR"
+  return session.class.scheduleType !== "PERSONALIZED"
     ? { classId: session.classId }
     : {
         progressRecords: {
@@ -152,6 +152,6 @@ function assertProgressForLink({
   hasLinks: boolean;
   message: string;
 }): void {
-  if (session.class.scheduleType !== "REGULAR" && !progressId && hasLinks)
+  if (session.class.scheduleType === "PERSONALIZED" && !progressId && hasLinks)
     throw badRequest(message);
 }

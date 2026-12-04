@@ -22,7 +22,7 @@ export function TeacherClassTabs({
   onTab: (value: string) => void;
   onSelect: (id: string) => void;
 }): ReactJSX.Element {
-  const showPlanning = detail.current && detail.scheduleType === "REGULAR";
+  const showPlanning = detail.current && detail.scheduleType !== "PERSONALIZED";
   return (
     <Tabs value={tab} onValueChange={onTab} variant="underline">
       <TabsList aria-label="Seções da turma">
