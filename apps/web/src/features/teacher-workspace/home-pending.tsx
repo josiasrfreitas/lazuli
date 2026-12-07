@@ -127,7 +127,6 @@ export function TeacherHomePending({
   home,
   pending,
 }: Pick<HomeState, "home" | "pending">): ReactElement {
-  const failed = home.isError || pending.isError;
   const populated =
     home.data && pending.data
       ? groups(home.data, pending.data).filter((group) => group.items.length > 0)
@@ -142,37 +141,7 @@ export function TeacherHomePending({
           : undefined
       }
     >
-      {failed ? (
-        <Retry
-          message="Não foi possível carregar as pendências."
-          retry={() => {
-            if (home.isError) void home.refetch();
-            if (pending.isError) void pending.refetch();
-          }}
-        />
-      ) : !populated ? (
-        <div
-          className="grid gap-2"
-          role="status"
-          aria-busy="true"
-          aria-label="Carregando pendências"
-        >
-          {[0, 1, 2].map((row) => (
-            <InlineSkeleton key={row} className="h-12 w-full rounded-lg" />
-          ))}
-        </div>
-      ) : populated.length === 0 ? (
-        <p className={styles.allClear}>
-          <CheckCheck aria-hidden="true" className="size-5" />
-          Nenhuma pendência neste período.
-        </p>
-      ) : (
-        <div className={styles.pendingGroups}>
-          {populated.map((group, index) => (
-            <PendingGroup key={group.id} group={group} defaultOpen={index === 0} />
-          ))}
-        </div>
-      )}
+      <PendingBody home={home} pending={pending} populated={populated} />
     </Panel>
   );
 }
@@ -233,6 +202,47 @@ function PendingGroup({
           )}
         </div>
       )}
+    </div>
+  );
+}
+
+function PendingBody({
+  home,
+  pending,
+  populated,
+}: Pick<HomeState, "home" | "pending"> & {
+  populated: ReturnType<typeof groups> | undefined;
+}): ReactElement {
+  if (home.isError || pending.isError)
+    return (
+      <Retry
+        message="Não foi possível carregar as pendências."
+        retry={() => {
+          if (home.isError) void home.refetch();
+          if (pending.isError) void pending.refetch();
+        }}
+      />
+    );
+  if (!populated)
+    return (
+      <div className="grid gap-2" role="status" aria-busy="true" aria-label="Carregando pendências">
+        {[0, 1, 2].map((row) => (
+          <InlineSkeleton key={row} className="h-12 w-full rounded-lg" />
+        ))}
+      </div>
+    );
+  if (populated.length === 0)
+    return (
+      <p className={styles.allClear}>
+        <CheckCheck aria-hidden="true" className="size-5" />
+        Nenhuma pendência neste período.
+      </p>
+    );
+  return (
+    <div className={styles.pendingGroups}>
+      {populated.map((group, index) => (
+        <PendingGroup key={group.id} group={group} defaultOpen={index === 0} />
+      ))}
     </div>
   );
 }

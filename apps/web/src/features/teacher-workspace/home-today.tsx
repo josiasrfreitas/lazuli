@@ -164,7 +164,7 @@ function FocusLesson({
   const live = lesson.startTime <= clock && clock < lesson.endTime;
   const recorded = lesson.state === "RECORDED";
   const FormatIcon = lesson.format === "ONLINE" ? Video : MapPin;
-  const label = live ? "Agora" : lesson.startTime > clock ? "Próxima aula" : "Aguardando chamada";
+  const label = focusLabel({ live, upcoming: lesson.startTime > clock });
   return (
     <article className={styles.focus} aria-label={`${label}: ${lesson.className}`}>
       <div className={styles.focusMeta}>
@@ -211,4 +211,9 @@ function TodaySkeleton(): ReactElement {
       <InlineSkeleton className="h-12 w-full rounded-lg" />
     </div>
   );
+}
+
+function focusLabel({ live, upcoming }: { live: boolean; upcoming: boolean }): string {
+  if (live) return "Agora";
+  return upcoming ? "Próxima aula" : "Aguardando chamada";
 }

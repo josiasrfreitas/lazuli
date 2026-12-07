@@ -17,9 +17,6 @@
   font-weight: 550;
   color: var(--foreground);
 }
-.date {
-  width: 10rem;
-}
 .list {
   margin: 0;
   padding: 0;

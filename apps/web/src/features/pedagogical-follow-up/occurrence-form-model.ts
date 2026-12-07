@@ -228,7 +228,10 @@ function useOccurrenceSave({
       if (onCreated) onCreated(result.id);
       else
         router.push(
-          followUpHrefFor(pathname, submitted.studentId, { kind: "occurrence", id: result.id }),
+          followUpHrefFor(pathname, {
+            studentId: submitted.studentId,
+            selection: { kind: "occurrence", id: result.id },
+          }),
         );
     },
   });

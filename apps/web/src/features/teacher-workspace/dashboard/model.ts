@@ -48,10 +48,12 @@ export function formatRate(rate: number | null | undefined): string {
 export function formatGrade(grade: number | null | undefined): string {
   return grade === null || grade === undefined ? "—" : gradeFormatter.format(grade);
 }
+/** Grades within this margin above the cut still deserve attention. */
+const GRADE_WARNING_MARGIN = 10;
 export function gradeTone(grade: number | null | undefined): KitTone {
   if (grade === null || grade === undefined) return "neutral";
   if (grade < PASSING_GRADE) return "absent";
-  return grade < PASSING_GRADE + 10 ? "warning" : "present";
+  return grade < PASSING_GRADE + GRADE_WARNING_MARGIN ? "warning" : "present";
 }
 
 export type AttentionReason = { key: string; label: string; tone: KitTone };

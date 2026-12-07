@@ -13,7 +13,12 @@ import {
 type Grade = Assessment["grades"][number];
 type Result = Assessment["results"][number];
 
-function grade(phase: Grade["phase"], score: number, assessedOn = "2026-08-04"): Grade {
+function grade(
+  phase: Grade["phase"],
+  value: number | { score: number; assessedOn: string },
+): Grade {
+  const { score, assessedOn } =
+    typeof value === "number" ? { score: value, assessedOn: "2026-08-04" } : value;
   return {
     phase,
     competence: "ORAL",
@@ -22,14 +27,14 @@ function grade(phase: Grade["phase"], score: number, assessedOn = "2026-08-04"):
     reason: phase === "RECOVERY" ? "Prova oral refeita" : null,
     recordedBy: "Renata",
     updatedAt: new Date("2026-08-04T12:00:00.000Z"),
-  } as Grade;
+  };
 }
 
-function result(
-  blockOne: number | null,
-  blockTwo: number | null,
-  recovery: number | null = null,
-): Result {
+function result([blockOne, blockTwo, recovery = null]: [
+  number | null,
+  number | null,
+  (number | null)?,
+]): Result {
   const average = blockOne !== null && blockTwo !== null ? (blockOne + blockTwo) / 2 : null;
   const effective = recovery ?? average;
   return {
@@ -40,19 +45,19 @@ function result(
     recovery,
     effective,
     passed: effective === null ? null : effective >= 60,
-  } as Result;
+  };
 }
 
-function row(progressId: string, grades: Grade[], extra: Partial<Assessment> = {}): Assessment {
+function row(progressId: string, extra: Partial<Assessment> = {}): Assessment {
   return {
     progressId,
     version: 3,
-    grades,
+    grades: [],
     results: [],
     observations: [],
     confirmedAt: null,
     ...extra,
-  } as unknown as Assessment;
+  } as Assessment;
 }
 
 const unitOne: BatchSlot = { phase: "BLOCK_ONE", competence: "ORAL" };
@@ -61,16 +66,16 @@ const base = { assessedOn: "2026-12-07", recoveryReason: "", correctionReason: "
 
 void describe("teacher grade figures", () => {
   void it("reads a partial mean until both units exist, then the result recovery replaces", () => {
-    assert.deepEqual(currentScore(result(70, null)), { value: 70, partial: true });
-    assert.deepEqual(currentScore(result(50, 60)), { value: 55, partial: false });
-    assert.deepEqual(currentScore(result(50, 60, 72)), { value: 72, partial: false });
-    assert.deepEqual(currentScore(undefined), { value: null, partial: false });
+    assert.deepEqual(currentScore(result([70, null])), { value: 70, partial: true });
+    assert.deepEqual(currentScore(result([50, 60])), { value: 55, partial: false });
+    assert.deepEqual(currentScore(result([50, 60, 72])), { value: 72, partial: false });
+    assert.deepEqual(currentScore(), { value: null, partial: false });
   });
 
   void it("averages only the students who already have a figure", () => {
     const rows = [
-      row("a", [], { results: [result(80, 90)] }),
-      row("b", [], { results: [result(null, null)] }),
+      row("a", { results: [result([80, 90])] }),
+      row("b", { results: [result([null, null])] }),
     ];
     assert.equal(classAverage(rows), 85);
   });
@@ -90,7 +95,7 @@ void describe("class-wide entry plan", () => {
   void it("saves only changed students, with the batch date for new scores", () => {
     const plan = planBatch({
       ...base,
-      rows: [row("new", []), row("same", [grade("BLOCK_ONE", 70)])],
+      rows: [row("new"), row("same", { grades: [grade("BLOCK_ONE", 70)] })],
       drafts: {
         new: { score: "64,5", notes: " Melhorou a pronúncia " },
         same: { score: "70", notes: "" },
@@ -120,9 +125,14 @@ void describe("class-wide entry plan", () => {
     const plan = planBatch({
       ...base,
       rows: [
-        row("a", [grade("BLOCK_ONE", 70, "2026-08-04"), grade("BLOCK_TWO", 75, "2026-10-01")]),
+        row("corrected", {
+          grades: [
+            grade("BLOCK_ONE", { score: 70, assessedOn: "2026-08-04" }),
+            grade("BLOCK_TWO", { score: 75, assessedOn: "2026-10-01" }),
+          ],
+        }),
       ],
-      drafts: { a: { score: "72", notes: "" } },
+      drafts: { corrected: { score: "72", notes: "" } },
       slot: unitOne,
     });
     assert.equal(plan.ok && plan.entries[0]?.grades[0]?.assessedOn, "2026-08-04");
@@ -132,12 +142,13 @@ void describe("class-wide entry plan", () => {
     const plan = planBatch({
       ...base,
       rows: [
-        row("typo", []),
-        row("cleared", [grade("BLOCK_ONE", 70)]),
-        row("confirmed", [grade("BLOCK_ONE", 70)], {
+        row("typo"),
+        row("cleared", { grades: [grade("BLOCK_ONE", 70)] }),
+        row("confirmed", {
+          grades: [grade("BLOCK_ONE", 70)],
           confirmedAt: new Date("2026-11-30T12:00:00.000Z"),
         }),
-        row("fine", []),
+        row("fine"),
       ],
       drafts: {
         typo: { score: "7,25", notes: "" },
@@ -159,7 +170,8 @@ void describe("class-wide entry plan", () => {
       ...base,
       correctionReason: " Erro de digitação ",
       rows: [
-        row("confirmed", [grade("BLOCK_ONE", 70)], {
+        row("confirmed", {
+          grades: [grade("BLOCK_ONE", 70)],
           confirmedAt: new Date("2026-11-30T12:00:00.000Z"),
         }),
       ],
@@ -170,8 +182,8 @@ void describe("class-wide entry plan", () => {
   });
 
   void it("asks what recovery was done and blocks students without both units", () => {
-    const ready = row("ready", [grade("BLOCK_ONE", 40), grade("BLOCK_TWO", 50)]);
-    const early = row("early", [grade("BLOCK_ONE", 40)]);
+    const ready = row("ready", { grades: [grade("BLOCK_ONE", 40), grade("BLOCK_TWO", 50)] });
+    const early = row("early", { grades: [grade("BLOCK_ONE", 40)] });
     assert.equal(slotBlocker(ready, recovery), null);
     assert.equal(slotBlocker(early, recovery), "Registre as duas unidades antes da recuperação.");
     const missing = planBatch({

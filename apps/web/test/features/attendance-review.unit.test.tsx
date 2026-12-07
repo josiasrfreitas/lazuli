@@ -13,7 +13,9 @@ import { rosterSearchKey } from "../../src/features/student-attendance/roster-se
 import { pickNowLesson } from "../../src/features/class-records/teacher-now-lesson.js";
 import type { ClassRecord } from "../../src/features/class-records/shared.js";
 
-const entry = (enrollmentId: string, status: "PRESENT" | "ABSENT" = "ABSENT") => ({
+const MINUTES_PER_HOUR = 60;
+type Entry = AttendanceReviewData["snapshot"]["entries"][number];
+const entry = (enrollmentId: string, status: "PRESENT" | "ABSENT" = "ABSENT"): Entry => ({
   enrollmentId,
   studentId: `student-${enrollmentId}`,
   name: `Aluno ${enrollmentId}`,
@@ -58,7 +60,10 @@ void describe("attendance review rows", () => {
     const rows = buildReviewRows({
       data: data(0),
       status,
-      overrides: { a: false, b: true },
+      overrides: Object.fromEntries([
+        ["a", false],
+        ["b", true],
+      ]),
       confirmed: false,
     });
     assert.deepEqual(
@@ -141,15 +146,15 @@ void describe("attendance commit bar", () => {
   });
 });
 
-void describe("lesson dialog attendance entry", () => {
-  const record = (overrides: { version?: number; cancelled?: boolean }) =>
-    ({
-      version: overrides.version ?? 0,
-      attendanceOnly: false,
-      session: { id: "session-1", cancelled: overrides.cancelled ?? false, upcoming: false },
-      snapshot: { entries: [entry("a", "PRESENT"), entry("b")] },
-    }) as unknown as ClassRecord;
+const record = (overrides: { version?: number; cancelled?: boolean }): ClassRecord =>
+  ({
+    version: overrides.version ?? 0,
+    attendanceOnly: false,
+    session: { id: "session-1", cancelled: overrides.cancelled ?? false, upcoming: false },
+    snapshot: { entries: [entry("a", "PRESENT"), entry("b")] },
+  }) as ClassRecord;
 
+void describe("lesson dialog attendance entry", () => {
   void it("leads to the attendance page as the primary action before confirmation", () => {
     const markup = renderToStaticMarkup(<ChamadaEntry data={record({})} declarations={1} />);
     assert.match(markup, /href="\/professor\/agenda\/session-1\/chamada"/u);
@@ -170,31 +175,36 @@ void describe("lesson dialog attendance entry", () => {
   });
 });
 
+type NowLesson = Parameters<typeof pickNowLesson>[0][number];
+const lesson = (
+  id: string,
+  { start, end, state = "UPCOMING" }: { start: string; end: string; state?: string },
+): NowLesson => ({ id, date: "2026-12-07", startTime: start, endTime: end, state }) as NowLesson;
+const at = (time: string): number => {
+  const [hours = 0, minutes = 0] = time.split(":").map(Number);
+  return hours * MINUTES_PER_HOUR + minutes;
+};
+
 void describe("teacher agenda now strip", () => {
-  const lesson = (id: string, startTime: string, endTime: string, state = "UPCOMING") =>
-    ({ id, date: "2026-12-07", startTime, endTime, state }) as Parameters<
-      typeof pickNowLesson
-    >[0][number];
   const lessons = [
-    lesson("cancelled", "08:00", "09:00", "CANCELLED"),
-    lesson("morning", "10:00", "11:30"),
-    lesson("evening", "19:00", "20:30"),
+    lesson("cancelled", { start: "08:00", end: "09:00", state: "CANCELLED" }),
+    lesson("morning", { start: "10:00", end: "11:30" }),
+    lesson("evening", { start: "19:00", end: "20:30" }),
   ];
-  const at = (time: string): number => {
-    const [hours = 0, minutes = 0] = time.split(":").map(Number);
-    return hours * 60 + minutes;
-  };
 
   void it("opens the current lesson fifteen minutes early and keeps it until it ends", () => {
-    assert.deepEqual(pickNowLesson(lessons, "2026-12-07", at("09:45"))?.lesson.id, "morning");
-    assert.equal(pickNowLesson(lessons, "2026-12-07", at("11:29"))?.current, true);
+    assert.deepEqual(
+      pickNowLesson(lessons, { today: "2026-12-07", now: at("09:45") })?.lesson.id,
+      "morning",
+    );
+    assert.equal(pickNowLesson(lessons, { today: "2026-12-07", now: at("11:29") })?.current, true);
   });
 
   void it("falls back to the next lesson of the day, skipping cancelled ones", () => {
-    const next = pickNowLesson(lessons, "2026-12-07", at("08:30"));
+    const next = pickNowLesson(lessons, { today: "2026-12-07", now: at("08:30") });
     assert.equal(next?.lesson.id, "morning");
     assert.equal(next?.current, false);
-    assert.equal(pickNowLesson(lessons, "2026-12-07", at("21:00")), null);
-    assert.equal(pickNowLesson(lessons, "2026-12-08", at("10:00")), null);
+    assert.equal(pickNowLesson(lessons, { today: "2026-12-07", now: at("21:00") }), null);
+    assert.equal(pickNowLesson(lessons, { today: "2026-12-08", now: at("10:00") }), null);
   });
 });

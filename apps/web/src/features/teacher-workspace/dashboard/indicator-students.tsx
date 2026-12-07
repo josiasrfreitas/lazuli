@@ -44,9 +44,11 @@ function periodRate(row: IndicatorStudent): number | null {
   return marked ? row.period.present / marked : null;
 }
 
+function byName(left: IndicatorStudent, right: IndicatorStudent): number {
+  return left.name.localeCompare(right.name, "pt-BR");
+}
+
 function compare(order: Order): (left: IndicatorStudent, right: IndicatorStudent) => number {
-  const byName = (left: IndicatorStudent, right: IndicatorStudent): number =>
-    left.name.localeCompare(right.name, "pt-BR");
   if (order === "name") return byName;
   if (order === "attendance")
     return (left, right) =>

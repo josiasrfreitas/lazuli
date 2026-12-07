@@ -32,7 +32,7 @@ void it("shows the teacher only the occurrences the follow-up rule lets them ope
       },
     });
     const session = await seedSession({ classId: group, date: "2084-04-26" });
-    const occurrence = (title: string, recordedById: string) =>
+    const occurrence = (title: string, recordedById: string): Promise<{ id: string }> =>
       db.pedagogicalOccurrence.create({
         data: {
           studentId: student,

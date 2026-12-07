@@ -71,45 +71,10 @@ export type Overrides = Record<string, boolean>;
 export type Tally = { present: number; absent: number; pending: number; total: number };
 
 export function AttendanceReview(props: ReviewProps): ReactJSX.Element {
-  const { data, status, statusFailed = false, saving = false, saved = false } = props;
-  const confirmed = data.attendanceOnly || data.version > 0;
-  const [overrides, setOverrides] = useState<Overrides>({});
-  const [search, setSearch] = useState("");
-  const dirty = Object.keys(overrides).length > 0;
-  useDirtyBeforeUnload(dirty, saved);
-  const rows = buildReviewRows({ data, status, overrides, confirmed });
-  const tally = countMarks(rows);
-  const key = rosterSearchKey(search);
-  const visible = key ? rows.filter((row) => rosterSearchKey(row.name).includes(key)) : rows;
-  const blocked =
-    Boolean(status.confirmationRestriction) || statusFailed || saving || Boolean(props.refreshing);
-  function mark(enrollmentId: string, present: boolean): void {
-    props.onChange?.();
-    setOverrides((current) => ({ ...current, [enrollmentId]: present }));
-  }
-  function markAll(): void {
-    props.onChange?.();
-    setOverrides((current) => ({
-      ...current,
-      ...Object.fromEntries(rows.map((row) => [row.enrollmentId, true])),
-    }));
-  }
-  function submit(event: FormEvent<HTMLFormElement>): void {
-    // Dialogs opened from a row (occurrences) are portaled, yet React still bubbles their
-    // submit through this form. Only this form's own submission confirms the attendance.
-    if (event.target !== event.currentTarget) return;
-    event.preventDefault();
-    if (blocked || rows.length === 0 || (confirmed && !dirty)) return;
-    props.onConfirm(reviewInput(data, status, rows));
-  }
-  const record =
-    props.onRecord && !data.restriction ? (
-      <RecordAction
-        recorded={data.version > 0}
-        locked={dirty || saving}
-        onRecord={props.onRecord}
-      />
-    ) : null;
+  const review = useAttendanceReview(props);
+  const { status, rows, tally, dirty, blocked, confirmed } = review;
+  const saving = props.saving ?? false;
+  const record = recordAction(props, { dirty, saving });
   const aside = Boolean(props.sharing) || Boolean(record);
   return (
     <div className={styles.layout} data-aside={aside}>
@@ -120,31 +85,33 @@ export function AttendanceReview(props: ReviewProps): ReactJSX.Element {
           {record}
         </aside>
       )}
-      <form className={styles.form} aria-label="Chamada da aula" noValidate onSubmit={submit}>
+      <form
+        className={styles.form}
+        aria-label="Chamada da aula"
+        noValidate
+        onSubmit={review.submit}
+      >
         {status.confirmationRestriction && <Alert>{status.confirmationRestriction}</Alert>}
         {rows.length > 0 && (
           <RosterToolbar
-            search={rows.length > ATTENDANCE_SEARCH_THRESHOLD ? search : null}
-            setSearch={setSearch}
+            search={rows.length > ATTENDANCE_SEARCH_THRESHOLD ? review.search : null}
+            setSearch={review.setSearch}
             allPresent={tally.present === tally.total}
             dirty={dirty}
             blocked={blocked}
             readOnly={Boolean(status.confirmationRestriction)}
-            onMarkAll={markAll}
-            onReset={() => {
-              props.onChange?.();
-              setOverrides({});
-            }}
+            onMarkAll={review.markAll}
+            onReset={review.reset}
           />
         )}
         <AttendanceRoster
           rows={rows}
-          visible={visible}
+          visible={review.visible}
           confirmed={confirmed}
           blocked={blocked}
           rates={props.rates}
           occurrence={props.occurrence}
-          onMark={mark}
+          onMark={review.mark}
         />
         <ReviewFeedback
           error={props.error ?? null}
@@ -161,6 +128,87 @@ export function AttendanceReview(props: ReviewProps): ReactJSX.Element {
         />
       </form>
     </div>
+  );
+}
+
+function useAttendanceReview(props: ReviewProps): {
+  status: AttendanceReviewStatus;
+  rows: ReviewRow[];
+  visible: ReviewRow[];
+  tally: Tally;
+  dirty: boolean;
+  blocked: boolean;
+  confirmed: boolean;
+  search: string;
+  setSearch: (value: string) => void;
+  mark: (enrollmentId: string, present: boolean) => void;
+  markAll: () => void;
+  reset: () => void;
+  submit: (event: FormEvent<HTMLFormElement>) => void;
+} {
+  const { data, status } = props;
+  const confirmed = data.attendanceOnly || data.version > 0;
+  const [overrides, setOverrides] = useState<Overrides>({});
+  const [search, setSearch] = useState("");
+  const dirty = Object.keys(overrides).length > 0;
+  useDirtyBeforeUnload(dirty, props.saved ?? false);
+  const rows = buildReviewRows({ data, status, overrides, confirmed });
+  const key = rosterSearchKey(search);
+  const visible = key ? rows.filter((row) => rosterSearchKey(row.name).includes(key)) : rows;
+  const blocked = isBlocked(props);
+  function change(apply: (current: Overrides) => Overrides): void {
+    props.onChange?.();
+    setOverrides(apply);
+  }
+  function submit(event: FormEvent<HTMLFormElement>): void {
+    // Dialogs opened from a row (occurrences) are portaled, yet React still bubbles their
+    // submit through this form. Only this form's own submission confirms the attendance.
+    if (event.target !== event.currentTarget) return;
+    event.preventDefault();
+    if (blocked || rows.length === 0 || (confirmed && !dirty)) return;
+    props.onConfirm(reviewInput(data, { status, rows }));
+  }
+  return {
+    status,
+    rows,
+    visible,
+    tally: countMarks(rows),
+    dirty,
+    blocked,
+    confirmed,
+    search,
+    setSearch,
+    mark: (enrollmentId, present) => change((current) => ({ ...current, [enrollmentId]: present })),
+    markAll: () =>
+      change((current) => ({
+        ...current,
+        ...Object.fromEntries(rows.map((row) => [row.enrollmentId, true])),
+      })),
+    reset: () => change(() => ({})),
+    submit,
+  };
+}
+
+function isBlocked(props: ReviewProps): boolean {
+  return (
+    Boolean(props.status.confirmationRestriction) ||
+    Boolean(props.statusFailed) ||
+    Boolean(props.saving) ||
+    Boolean(props.refreshing)
+  );
+}
+
+function recordAction(
+  props: ReviewProps,
+  { dirty, saving }: { dirty: boolean; saving: boolean },
+): ReactJSX.Element | null {
+  if (!props.onRecord || props.data.restriction) return null;
+  return (
+    <RecordAction
+      recorded={props.data.version > 0}
+      locked={dirty || saving}
+      onRecord={props.onRecord}
+    />
   );
 }
 
@@ -231,9 +279,14 @@ export function buildReviewRows({
       declaration,
       present,
       manual: override !== undefined,
-      mark: pending ? "pending" : present ? "present" : "absent",
+      mark: reviewMark({ pending, present }),
     };
   });
+}
+
+function reviewMark({ pending, present }: { pending: boolean; present: boolean }): ReviewMark {
+  if (pending) return "pending";
+  return present ? "present" : "absent";
 }
 
 export function countMarks(rows: readonly ReviewRow[]): Tally {
@@ -244,8 +297,7 @@ export function countMarks(rows: readonly ReviewRow[]): Tally {
 
 function reviewInput(
   data: AttendanceReviewData,
-  status: AttendanceReviewStatus,
-  rows: readonly ReviewRow[],
+  { status, rows }: { status: AttendanceReviewStatus; rows: readonly ReviewRow[] },
 ): AttendanceReviewInput {
   return {
     sessionId: data.session.id,

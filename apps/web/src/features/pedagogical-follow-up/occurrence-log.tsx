@@ -9,6 +9,8 @@ import { CATEGORY, OCCURRENCE_STATUS } from "./shared";
 import { teacherFollowUpHref } from "./student-navigation";
 import styles from "./occurrence-log.module.css";
 
+const ISO_DATE_LENGTH = 10;
+
 type OccurrenceRow = RouterOutputs["occurrences"]["list"]["rows"][number];
 type InterventionRow = RouterOutputs["interventions"]["list"]["rows"][number];
 
@@ -92,7 +94,7 @@ function OccurrenceLogRow({ row }: { row: OccurrenceRow }): ReactNode {
 
 function DateMark({ date }: { date: Date }): ReactNode {
   return (
-    <time className={styles.date} dateTime={date.toISOString().slice(0, 10)}>
+    <time className={styles.date} dateTime={date.toISOString().slice(0, ISO_DATE_LENGTH)}>
       <span className={styles.day}>{dayFormatter.format(date)}</span>
       <span className={styles.monthShort}>{shortMonthFormatter.format(date).replace(".", "")}</span>
     </time>

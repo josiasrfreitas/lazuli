@@ -25,7 +25,7 @@ export function AttendanceProjectionPage(): ReactElement {
         <ProjectionContent key={token} token={token} />
       ) : (
         <ProjectionLayout>
-          <Alert className={styles.alert}>
+          <Alert className="max-w-xl text-foreground">
             Abra o acesso de projeção compartilhado pelo docente.
           </Alert>
         </ProjectionLayout>
@@ -79,7 +79,7 @@ function ProjectionContent({ token }: { token: string }): ReactElement {
   if (query.error)
     return (
       <ProjectionLayout className={className}>
-        <Alert variant="warning" className={styles.alert}>
+        <Alert variant="warning" className="max-w-xl text-foreground">
           {query.error.message}
         </Alert>
       </ProjectionLayout>

@@ -18,8 +18,9 @@ import type { HomeState } from "./home-state";
 import styles from "./home.module.css";
 
 type WeeklyRows = RouterOutputs["teacherWorkspace"]["weeklyAttendance"];
-type MetricsQuery = { data: TeacherMetrics | undefined; isError: boolean; refetch: () => unknown };
-type WeeklyQuery = { data: WeeklyRows | undefined; isError: boolean; refetch: () => unknown };
+type Refetch = () => Promise<object> | void;
+type MetricsQuery = { data: TeacherMetrics | undefined; isError: boolean; refetch: Refetch };
+type WeeklyQuery = { data: WeeklyRows | undefined; isError: boolean; refetch: Refetch };
 const ATTENTION_PREVIEW = 6;
 
 export const BADGE_FOR_TONE: Record<
@@ -34,10 +35,43 @@ export const BADGE_FOR_TONE: Record<
 };
 
 function weeklyTotals(rows: WeeklyRows | undefined): { present: number; marked: number } {
-  return (rows ?? []).reduce(
-    (total, row) => ({ present: total.present + row.present, marked: total.marked + row.marked }),
-    { present: 0, marked: 0 },
-  );
+  const total = { present: 0, marked: 0 };
+  for (const row of rows ?? []) {
+    total.present += row.present;
+    total.marked += row.marked;
+  }
+  return total;
+}
+
+function sumMissingGrades(home: HomeState["home"]): number | undefined {
+  if (!home.data) return undefined;
+  let sum = 0;
+  for (const row of home.data.assessments) sum += row.missingGrades;
+  return sum;
+}
+
+function attendanceDetail(totals: { present: number; marked: number }): string {
+  return totals.marked > 0
+    ? `${totals.present} de ${totals.marked} presenças`
+    : "Sem chamadas confirmadas";
+}
+
+function pendingDetail(count: number | undefined): string | undefined {
+  if (count === undefined) return undefined;
+  return count > 0 ? "Chamada ou registro pendente" : "Tudo em dia";
+}
+
+function gradesDetail(gradedStudents: number): string {
+  if (gradedStudents === 0) return "Nenhuma avaliação aberta";
+  return `${gradedStudents} ${gradedStudents === 1 ? "aluno" : "alunos"} a avaliar`;
+}
+
+function studentCountDetail(metrics: TeacherMetrics | undefined): string | undefined {
+  return metrics && `de ${metrics.studentCount} alunos atuais`;
+}
+
+function toneWhen(count: number | undefined, tone: KitTone): KitTone {
+  return count ? tone : "default";
 }
 
 /** Four figures that answer "how are my students doing and what is waiting for me". */
@@ -51,10 +85,10 @@ export function HomeKpis({
   weekly: WeeklyQuery;
 }): ReactElement {
   const totals = weeklyTotals(weekly.data);
-  const rate = totals.marked ? totals.present / totals.marked : null;
+  const rate = totals.marked > 0 ? totals.present / totals.marked : null;
   const attention = metrics.data ? attentionStudents(metrics.data.students).length : undefined;
-  const missingGrades = home.data?.assessments.reduce((sum, row) => sum + row.missingGrades, 0);
-  const gradedStudents = home.data?.assessments.length ?? 0;
+  const missingGrades = sumMissingGrades(home);
+  const pendingCount = pending.data?.length;
   const loading = <InlineSkeleton className="h-8 w-16 rounded-sm" />;
   return (
     <MetricGrid label="Resumo dos seus alunos">
@@ -62,37 +96,25 @@ export function HomeKpis({
         label="Frequência · 30 dias"
         value={weekly.data ? formatRate(rate) : loading}
         tone={ratioTone(rate)}
-        detail={
-          weekly.data &&
-          (totals.marked
-            ? `${totals.present} de ${totals.marked} presenças`
-            : "Sem chamadas confirmadas")
-        }
+        detail={weekly.data && attendanceDetail(totals)}
       />
       <Metric
         label="Alunos em atenção"
         value={attention ?? loading}
-        tone={attention ? "warning" : "default"}
-        detail={metrics.data && `de ${metrics.data.studentCount} alunos atuais`}
+        tone={toneWhen(attention, "warning")}
+        detail={studentCountDetail(metrics.data)}
       />
       <Metric
         label="Aulas sem registro"
-        value={pending.data ? pending.data.length : loading}
-        tone={pending.data?.length ? "absent" : "default"}
-        detail={
-          pending.data && (pending.data.length ? "Chamada ou registro pendente" : "Tudo em dia")
-        }
+        value={pendingCount ?? loading}
+        tone={toneWhen(pendingCount, "absent")}
+        detail={pendingDetail(pendingCount)}
       />
       <Metric
         label="Notas pendentes"
         value={missingGrades ?? loading}
-        tone={missingGrades ? "warning" : "default"}
-        detail={
-          home.data &&
-          (gradedStudents
-            ? `${gradedStudents} ${gradedStudents === 1 ? "aluno" : "alunos"} a avaliar`
-            : "Nenhuma avaliação aberta")
-        }
+        tone={toneWhen(missingGrades, "warning")}
+        detail={home.data && gradesDetail(home.data.assessments.length)}
       />
     </MetricGrid>
   );
@@ -100,7 +122,6 @@ export function HomeKpis({
 
 export function HomeAttention({ metrics }: { metrics: MetricsQuery }): ReactElement {
   const rows = metrics.data ? attentionStudents(metrics.data.students) : [];
-  const classes = metrics.data ? classNamesByStudent(metrics.data.classes) : new Map();
   return (
     <Panel
       title="Alunos em atenção"
@@ -115,37 +136,47 @@ export function HomeAttention({ metrics }: { metrics: MetricsQuery }): ReactElem
         )
       }
     >
-      {metrics.isError ? (
-        <Retry message="Não foi possível carregar os indicadores." retry={metrics.refetch} />
-      ) : !metrics.data ? (
-        <ListSkeleton />
-      ) : rows.length === 0 ? (
-        <p className={styles.quiet}>Nenhum aluno com sinal de atenção agora.</p>
-      ) : (
-        <ul className={styles.attention}>
-          {rows.slice(0, ATTENTION_PREVIEW).map(({ student, reasons }) => (
-            <li key={student.id}>
-              <Link href={`/professor/alunos/${student.id}`} className={styles.attentionRow}>
-                <StudentAvatar name={student.name} colorKey={student.id} />
-                <span className="min-w-0 flex-1">
-                  <strong>{student.name}</strong>
-                  <span className={styles.attentionClass}>
-                    {(classes.get(student.id) ?? []).join(" · ")}
-                  </span>
-                  <span className={styles.reasons}>
-                    {reasons.map((reason) => (
-                      <Badge key={reason.key} variant={BADGE_FOR_TONE[reason.tone]}>
-                        {reason.label}
-                      </Badge>
-                    ))}
-                  </span>
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
+      <AttentionBody metrics={metrics} rows={rows} />
     </Panel>
+  );
+}
+
+function AttentionBody({
+  metrics,
+  rows,
+}: {
+  metrics: MetricsQuery;
+  rows: ReturnType<typeof attentionStudents>;
+}): ReactElement {
+  if (metrics.isError)
+    return <Retry message="Não foi possível carregar os indicadores." retry={metrics.refetch} />;
+  if (!metrics.data) return <ListSkeleton />;
+  if (rows.length === 0)
+    return <p className={styles.quiet}>Nenhum aluno com sinal de atenção agora.</p>;
+  const classes = classNamesByStudent(metrics.data.classes);
+  return (
+    <ul className={styles.attention}>
+      {rows.slice(0, ATTENTION_PREVIEW).map(({ student, reasons }) => (
+        <li key={student.id}>
+          <Link href={`/professor/alunos/${student.id}`} className={styles.attentionRow}>
+            <StudentAvatar name={student.name} colorKey={student.id} />
+            <span className="min-w-0 flex-1">
+              <strong>{student.name}</strong>
+              <span className={styles.attentionClass}>
+                {(classes.get(student.id) ?? []).join(" · ")}
+              </span>
+              <span className={styles.reasons}>
+                {reasons.map((reason) => (
+                  <Badge key={reason.key} variant={BADGE_FOR_TONE[reason.tone]}>
+                    {reason.label}
+                  </Badge>
+                ))}
+              </span>
+            </span>
+          </Link>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -157,21 +188,8 @@ export function HomeAttendance({
   metrics: MetricsQuery;
 }): ReactElement {
   const classes = trpc.teacherWorkspace.classes.useQuery();
-  const totals = new Map<string, { name: string; present: number; marked: number }>();
-  for (const row of classes.data ?? [])
-    if (row.current) totals.set(row.id, { name: row.name, present: 0, marked: 0 });
-  for (const row of weekly.data ?? []) {
-    const total = totals.get(row.classId) ?? { name: row.className, present: 0, marked: 0 };
-    total.present += row.present;
-    total.marked += row.marked;
-    totals.set(row.classId, total);
-  }
+  const ranked = rankedClassTotals(classes.data, weekly.data);
   const grades = new Map(metrics.data?.classes.map((row) => [row.id, row.grades]));
-  const ranked = [...totals].toSorted(
-    ([, left], [, right]) =>
-      Number(right.marked > 0) - Number(left.marked > 0) ||
-      left.name.localeCompare(right.name, "pt-BR"),
-  );
   return (
     <Panel
       title="Frequência das turmas"
@@ -184,40 +202,18 @@ export function HomeAttendance({
         </Link>
       }
     >
-      {weekly.isError ? (
+      {weekly.isError && (
         <Retry message="Não foi possível carregar a frequência." retry={weekly.refetch} />
-      ) : !weekly.data ? (
-        <ListSkeleton />
-      ) : (
+      )}
+      {!weekly.isError && weekly.data === undefined && <ListSkeleton />}
+      {!weekly.isError && weekly.data !== undefined && (
         <>
           <AttendanceChart rows={weekly.data} label="Frequência semanal dos seus alunos" />
           {ranked.length > 0 && (
             <ul className={styles.classRates} aria-label="Frequência por turma">
-              {ranked.map(([id, row]) => {
-                const rate = row.marked ? row.present / row.marked : null;
-                const grade = grades.get(id);
-                return (
-                  <li key={id}>
-                    <Link href={`/professor/turmas/${id}`} className={styles.classRate}>
-                      <span className={styles.classRateHead}>
-                        <strong>{row.name}</strong>
-                        <span data-tone={ratioTone(rate)}>{formatRate(rate)}</span>
-                      </span>
-                      <RatioBar
-                        ratio={rate ?? 0}
-                        tone={ratioTone(rate)}
-                        label={`Frequência de ${row.name}: ${formatRate(rate)}`}
-                      />
-                      <span className={styles.classRateDetail}>
-                        {row.marked
-                          ? `${row.present} de ${row.marked} presenças`
-                          : "Sem chamadas confirmadas"}
-                        {grade !== undefined && grade !== null && ` · média ${Math.round(grade)}`}
-                      </span>
-                    </Link>
-                  </li>
-                );
-              })}
+              {ranked.map(([id, row]) => (
+                <ClassRate key={id} id={id} row={row} grade={grades.get(id)} />
+              ))}
             </ul>
           )}
         </>
@@ -226,7 +222,61 @@ export function HomeAttendance({
   );
 }
 
-export function Retry({ message, retry }: { message: string; retry: () => unknown }): ReactElement {
+type ClassTotal = { name: string; present: number; marked: number };
+type ClassRows = RouterOutputs["teacherWorkspace"]["classes"];
+
+function rankedClassTotals(
+  classes: ClassRows | undefined,
+  weekly: WeeklyRows | undefined,
+): Array<[string, ClassTotal]> {
+  const totals = new Map<string, ClassTotal>();
+  for (const row of classes ?? [])
+    if (row.current) totals.set(row.id, { name: row.name, present: 0, marked: 0 });
+  for (const row of weekly ?? []) {
+    const total = totals.get(row.classId) ?? { name: row.className, present: 0, marked: 0 };
+    total.present += row.present;
+    total.marked += row.marked;
+    totals.set(row.classId, total);
+  }
+  return [...totals].toSorted(
+    ([, left], [, right]) =>
+      Number(right.marked > 0) - Number(left.marked > 0) ||
+      left.name.localeCompare(right.name, "pt-BR"),
+  );
+}
+
+function ClassRate({
+  id,
+  row,
+  grade,
+}: {
+  id: string;
+  row: ClassTotal;
+  grade: number | null | undefined;
+}): ReactElement {
+  const rate = row.marked > 0 ? row.present / row.marked : null;
+  return (
+    <li>
+      <Link href={`/professor/turmas/${id}`} className={styles.classRate}>
+        <span className={styles.classRateHead}>
+          <strong>{row.name}</strong>
+          <span data-tone={ratioTone(rate)}>{formatRate(rate)}</span>
+        </span>
+        <RatioBar
+          ratio={rate ?? 0}
+          tone={ratioTone(rate)}
+          label={`Frequência de ${row.name}: ${formatRate(rate)}`}
+        />
+        <span className={styles.classRateDetail}>
+          {attendanceDetail(row)}
+          {grade !== undefined && grade !== null && ` · média ${Math.round(grade)}`}
+        </span>
+      </Link>
+    </li>
+  );
+}
+
+export function Retry({ message, retry }: { message: string; retry: Refetch }): ReactElement {
   return (
     <p className={styles.quiet} role="alert">
       {message}{" "}

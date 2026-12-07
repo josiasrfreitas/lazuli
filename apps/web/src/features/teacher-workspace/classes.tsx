@@ -67,10 +67,11 @@ export function TeacherClass({
   const [selected, setSelected] = useQueryState("sessao", parseAsString);
   const [requested, setTab] = useQueryState("secao", parseAsString.withDefault(defaultSection));
   const tab = teacherClassSection(requested, query.data);
+  const recordId = recordToOpen({ selected, tab, detail: query.data });
   return (
     <TeacherPage
       title={query.data?.name ?? "Turma"}
-      description={query.data ? `${query.data.stage} · ${query.data.semester.name}` : undefined}
+      description={classDescription(query.data)}
       back="/professor/turmas"
     >
       <TeacherQueryState
@@ -90,11 +91,28 @@ export function TeacherClass({
           students={students}
         />
       )}
-      {tab === "aulas" && query.data?.lessons.some((row) => row.id === selected) && selected && (
-        <ClassRecordDialog id={selected} onClose={() => void setSelected(null)} />
-      )}
+      {recordId && <ClassRecordDialog id={recordId} onClose={() => void setSelected(null)} />}
     </TeacherPage>
   );
+}
+
+function recordToOpen({
+  selected,
+  tab,
+  detail,
+}: {
+  selected: string | null;
+  tab: string;
+  detail: { lessons: ReadonlyArray<{ id: string }> } | undefined;
+}): string | null {
+  if (!selected || tab !== "aulas") return null;
+  return detail?.lessons.some((row) => row.id === selected) ? selected : null;
+}
+
+function classDescription(
+  detail: { stage: string; semester: { name: string } } | undefined,
+): string | undefined {
+  return detail ? `${detail.stage} · ${detail.semester.name}` : undefined;
 }
 
 function teacherClassSection(

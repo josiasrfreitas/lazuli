@@ -104,7 +104,7 @@ export function RatioBar({
           className={styles.barValue}
           x="0"
           y="0"
-          width={`${Math.max(value * 100, 3).toFixed(2)}%`}
+          width={`${Math.max(value * PERCENT, MIN_BAR_PERCENT).toFixed(2)}%`}
           height="100%"
           rx="4"
         />
@@ -113,10 +113,16 @@ export function RatioBar({
   );
 }
 
+const PERCENT = 100;
+/** Keeps a tiny non-zero value visible as a sliver. */
+const MIN_BAR_PERCENT = 3;
+const GOOD_RATIO = 0.85;
+const LOW_RATIO = 0.75;
+
 /** Tone for an attendance or grade ratio, shared by every teacher indicator. */
 export function ratioTone(
   ratio: number | null | undefined,
-  { good = 0.85, low = 0.75 } = {},
+  { good = GOOD_RATIO, low = LOW_RATIO } = {},
 ): KitTone {
   if (ratio === null || ratio === undefined || !Number.isFinite(ratio)) return "neutral";
   if (ratio >= good) return "present";

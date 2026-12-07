@@ -149,12 +149,7 @@ function CompetenceCard({
   const result = data.results.find((row) => row.competence === competence);
   const score = currentScore(result);
   const tone = scoreTone(score.value);
-  const units: [string, number | null][] = [
-    ["U1", result?.blockOne ?? null],
-    ["U2", result?.blockTwo ?? null],
-  ];
-  if (result?.recovery !== null && result?.recovery !== undefined)
-    units.push(["Rec.", result.recovery]);
+  const units = unitScores(result);
   return (
     <button
       type="button"
@@ -181,6 +176,16 @@ function CompetenceCard({
       </span>
     </button>
   );
+}
+
+function unitScores(result: Assessment["results"][number] | undefined): [string, number | null][] {
+  const units: [string, number | null][] = [
+    ["U1", result?.blockOne ?? null],
+    ["U2", result?.blockTwo ?? null],
+  ];
+  if (result?.recovery !== null && result?.recovery !== undefined)
+    units.push(["Rec.", result.recovery]);
+  return units;
 }
 
 function Observations({ data }: { data: Assessment }): ReactElement {

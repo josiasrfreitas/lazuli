@@ -137,50 +137,66 @@ export function QuickOccurrenceDialog({
             toggle={toggle}
             error={count === 0 ? "Selecione ao menos um aluno." : undefined}
           />
-          <Field>
-            <Label id="quick-occurrence-category">Contexto</Label>
-            <SegmentedControl
-              aria-labelledby="quick-occurrence-category"
-              value={values.category}
-              onValueChange={(value) => value && change("category", value)}
-              wrap
-            >
-              {QUICK_CATEGORIES.map(([value, label]) => (
-                <SegmentedControlItem key={value} value={value}>
-                  {label}
-                </SegmentedControlItem>
-              ))}
-            </SegmentedControl>
-          </Field>
-          <TextControl
-            name="title"
-            label="Título"
-            value={values.title}
-            onChange={(value) => change("title", value)}
-            placeholder="Ex.: Não trouxe o livro"
-            error={validation.errors.title}
-          />
-          <NarrativeField
-            name="account"
-            label="O que aconteceu?"
-            value={values.account}
-            onChange={(value) => change("account", value)}
-            placeholder="Os fatos observados, em poucas linhas."
-            error={validation.errors.account}
-            rows={4}
-          />
-          <NarrativeField
-            name="initialResponse"
-            label="Ação imediata (opcional)"
-            value={values.initialResponse}
-            onChange={(value) => change("initialResponse", value)}
-            placeholder="Ex.: Combinei de trazer na próxima aula."
-            error={validation.errors.initialResponse}
-            rows={2}
-          />
+          <OccurrenceFields values={values} errors={validation.errors} change={change} />
         </fieldset>
       </form>
     </TaskDialog>
+  );
+}
+
+function OccurrenceFields({
+  values,
+  errors,
+  change,
+}: {
+  values: Values;
+  errors: ReturnType<typeof useValidation>["errors"];
+  change: (name: keyof Values, value: string) => void;
+}): ReactNode {
+  return (
+    <>
+      <Field>
+        <Label id="quick-occurrence-category">Contexto</Label>
+        <SegmentedControl
+          aria-labelledby="quick-occurrence-category"
+          value={values.category}
+          onValueChange={(value) => value && change("category", value)}
+          wrap
+        >
+          {QUICK_CATEGORIES.map(([value, label]) => (
+            <SegmentedControlItem key={value} value={value}>
+              {label}
+            </SegmentedControlItem>
+          ))}
+        </SegmentedControl>
+      </Field>
+      <TextControl
+        name="title"
+        label="Título"
+        value={values.title}
+        onChange={(value) => change("title", value)}
+        placeholder="Ex.: Não trouxe o livro"
+        error={errors.title}
+      />
+      <NarrativeField
+        name="account"
+        label="O que aconteceu?"
+        value={values.account}
+        onChange={(value) => change("account", value)}
+        placeholder="Os fatos observados, em poucas linhas."
+        error={errors.account}
+        rows={4}
+      />
+      <NarrativeField
+        name="initialResponse"
+        label="Ação imediata (opcional)"
+        value={values.initialResponse}
+        onChange={(value) => change("initialResponse", value)}
+        placeholder="Ex.: Combinei de trazer na próxima aula."
+        error={errors.initialResponse}
+        rows={2}
+      />
+    </>
   );
 }
 

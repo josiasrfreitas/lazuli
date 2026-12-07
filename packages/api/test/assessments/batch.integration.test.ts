@@ -21,7 +21,15 @@ async function classmate(fixture: { classId: string; stageId: string }): Promise
   return created.progress.id;
 }
 
-const oral = (score: number) => ({
+const oral = (
+  score: number,
+): {
+  phase: "BLOCK_ONE";
+  competence: "ORAL";
+  score: number;
+  assessedOn: typeof ASSESSMENT_DATE;
+  reason: null;
+} => ({
   phase: "BLOCK_ONE" as const,
   competence: "ORAL" as const,
   score,

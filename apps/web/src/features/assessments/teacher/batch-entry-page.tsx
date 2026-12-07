@@ -20,7 +20,7 @@ import { DiscardRegistrationDialog } from "~/features/shared/discard-registratio
 import { TeacherPage, TeacherQueryState } from "~/features/teacher-workspace/shared";
 import { Panel } from "~/features/teacher-workspace/kit/kit";
 import { ClassPerformanceLoading } from "../assessment-loading";
-import { COMPETENCES, COMPETENCE_LABELS, PHASES, type Assessment } from "../shared";
+import { COMPETENCES, COMPETENCE_LABELS, PASS, PHASES, type Assessment } from "../shared";
 import {
   batchBaseline,
   currentScore,
@@ -162,77 +162,21 @@ function EntryWorkspace({
         void entry.submit();
       }}
     >
-      <Panel title="O que você está lançando" labelledBy="batch-setup">
-        <div className={styles.setup}>
-          <div className={styles.setupRow}>
-            <SlotChoice
-              label="Unidade"
-              value={phase}
-              options={PHASES.map((item) => ({ value: item, label: UNIT_LABELS[item] }))}
-              onChange={(value) => guarded(() => void setPhase(value as typeof phase))}
-            />
-            <DateField entry={entry} />
-          </div>
-          <SlotChoice
-            label="Competência"
-            value={competence}
-            options={COMPETENCES.map((item) => ({
-              value: item,
-              label: COMPETENCE_LABELS[item],
-              short: item === "PARTICIPATION" ? "Particip." : undefined,
-            }))}
-            onChange={(value) => guarded(() => void setCompetence(value as typeof competence))}
-          />
-          {stages.length > 1 && (
-            <div className="w-full sm:w-64">
-              <SelectControl
-                name="batch-stage"
-                label="Estágio"
-                value={stage}
-                onChange={(value) => guarded(() => void setStageId(value === "all" ? null : value))}
-                choices={[
-                  { value: "all", label: "Todos os estágios" },
-                  ...stages.map(([value, label]) => ({ value, label })),
-                ]}
-              />
-            </div>
-          )}
-          {phase === "RECOVERY" && (
-            <Field className="max-w-xl">
-              <Label htmlFor="batch-recovery">Recuperação realizada</Label>
-              <Input
-                id="batch-recovery"
-                value={entry.recoveryReason}
-                placeholder="Ex.: revisão orientada e nova prova oral"
-                onChange={(event) => entry.setRecoveryReason(event.target.value)}
-              />
-            </Field>
-          )}
-        </div>
-      </Panel>
-      <Panel
-        title={`${COMPETENCE_LABELS[competence]} · ${UNIT_LABELS[phase]}`}
-        description={`${visible.length} ${visible.length === 1 ? "aluno" : "alunos"} · Enter leva ao próximo aluno · notas de 0 a 100, corte 60`}
-        labelledBy="batch-students"
-      >
-        <ul className={styles.list}>
-          {visible.map((row) => (
-            <BatchRow
-              key={`${row.progressId}/${phase}/${competence}`}
-              row={row}
-              baseline={batchBaseline(row, slot)}
-              draft={entry.drafts[row.progressId]}
-              error={entry.errors[row.progressId] ?? ""}
-              saved={entry.saved.has(row.progressId)}
-              blocker={slotBlocker(row, slot)}
-              context={phase === "RECOVERY" ? unitsAverage(row, competence) : null}
-              showStage={stages.length > 1 && stage === "all"}
-              disabled={entry.pending}
-              onChange={(patch) => entry.change(row.progressId, patch)}
-            />
-          ))}
-        </ul>
-      </Panel>
+      <SlotSetup
+        slot={slot}
+        stage={stage}
+        stages={stages}
+        entry={entry}
+        onPhase={(value) => guarded(() => void setPhase(value))}
+        onCompetence={(value) => guarded(() => void setCompetence(value))}
+        onStage={(value) => guarded(() => void setStageId(value === "all" ? null : value))}
+      />
+      <StudentList
+        rows={visible}
+        slot={slot}
+        entry={entry}
+        showStage={stages.length > 1 && stage === "all"}
+      />
       <SaveBar entry={entry} />
       {pendingSlot && (
         <DiscardRegistrationDialog
@@ -248,13 +192,121 @@ function EntryWorkspace({
   );
 }
 
+function StudentList({
+  rows,
+  slot,
+  entry,
+  showStage,
+}: {
+  rows: Assessment[];
+  slot: BatchSlot;
+  entry: BatchEntryState;
+  showStage: boolean;
+}): ReactElement {
+  const { phase, competence } = slot;
+  return (
+    <Panel
+      title={`${COMPETENCE_LABELS[competence]} · ${UNIT_LABELS[phase]}`}
+      description={`${rows.length} ${rows.length === 1 ? "aluno" : "alunos"} · Enter leva ao próximo aluno · notas de 0 a 100, corte ${PASS}`}
+      labelledBy="batch-students"
+    >
+      <ul className={styles.list}>
+        {rows.map((row) => (
+          <BatchRow
+            key={`${row.progressId}/${phase}/${competence}`}
+            row={row}
+            baseline={batchBaseline(row, slot)}
+            draft={entry.drafts[row.progressId]}
+            error={entry.errors[row.progressId] ?? ""}
+            saved={entry.saved.has(row.progressId)}
+            blocker={slotBlocker(row, slot)}
+            context={phase === "RECOVERY" ? unitsAverage(row, competence) : null}
+            showStage={showStage}
+            disabled={entry.pending}
+            onChange={(patch) => entry.change(row.progressId, patch)}
+          />
+        ))}
+      </ul>
+    </Panel>
+  );
+}
+
+function SlotSetup({
+  slot,
+  stage,
+  stages,
+  entry,
+  onPhase,
+  onCompetence,
+  onStage,
+}: {
+  slot: BatchSlot;
+  stage: string;
+  stages: [string, string][];
+  entry: BatchEntryState;
+  onPhase: (value: BatchSlot["phase"]) => void;
+  onCompetence: (value: BatchSlot["competence"]) => void;
+  onStage: (value: string) => void;
+}): ReactElement {
+  return (
+    <Panel title="O que você está lançando" labelledBy="batch-setup">
+      <div className={styles.setup}>
+        <div className={styles.setupRow}>
+          <SlotChoice
+            label="Unidade"
+            value={slot.phase}
+            options={PHASES.map((item) => ({ value: item, label: UNIT_LABELS[item] }))}
+            onChange={(value) => onPhase(value as BatchSlot["phase"])}
+          />
+          <DateField entry={entry} />
+        </div>
+        <SlotChoice
+          label="Competência"
+          value={slot.competence}
+          options={COMPETENCES.map((item) => ({
+            value: item,
+            label: COMPETENCE_LABELS[item],
+            short: item === "PARTICIPATION" ? "Particip." : undefined,
+          }))}
+          onChange={(value) => onCompetence(value as BatchSlot["competence"])}
+        />
+        {stages.length > 1 && (
+          <div className="w-full sm:w-64">
+            <SelectControl
+              name="batch-stage"
+              label="Estágio"
+              value={stage}
+              onChange={onStage}
+              choices={[
+                { value: "all", label: "Todos os estágios" },
+                ...stages.map(([value, label]) => ({ value, label })),
+              ]}
+            />
+          </div>
+        )}
+        {slot.phase === "RECOVERY" && (
+          <Field className="max-w-xl">
+            <Label htmlFor="batch-recovery">Recuperação realizada</Label>
+            <Input
+              id="batch-recovery"
+              value={entry.recoveryReason}
+              placeholder="Ex.: revisão orientada e nova prova oral"
+              onChange={(event) => entry.setRecoveryReason(event.target.value)}
+            />
+          </Field>
+        )}
+      </div>
+    </Panel>
+  );
+}
+
 /** Recovery lists the students who need it first; students who cannot take it yet go last. */
 function orderForSlot(rows: Assessment[], slot: BatchSlot): Assessment[] {
   if (slot.phase !== "RECOVERY") return rows;
   const rank = (row: Assessment): number => {
     if (slotBlocker(row, slot)) return 2;
     const { value } = currentScore(row.results.find((item) => item.competence === slot.competence));
-    return value !== null && value < 60 ? 0 : 1;
+    return value !== null && value < PASS ? 0 : 1;
   };
   return rows.toSorted((left, right) => rank(left) - rank(right));
 }
@@ -313,7 +365,7 @@ function SlotChoice({
 
 function DateField({ entry }: { entry: BatchEntryState }): ReactElement {
   return (
-    <Field className={styles.date}>
+    <Field className="w-40">
       <Label htmlFor="batch-date">Data das notas novas</Label>
       <Input
         id="batch-date"
@@ -346,22 +398,7 @@ function SaveBar({ entry }: { entry: BatchEntryState }): ReactElement {
       )}
       <div className={styles.barMain}>
         <p className={styles.summary} role="status">
-          {entry.notice ? (
-            <span className={styles.notice}>{entry.notice}</span>
-          ) : entry.changedCount === 0 ? (
-            "Digite as notas; nada é salvo até você confirmar."
-          ) : (
-            <>
-              <strong>{entry.changedCount}</strong>{" "}
-              {entry.changedCount === 1 ? "alteração" : "alterações"}
-              {entry.belowCount > 0 && (
-                <>
-                  {" · "}
-                  <strong>{entry.belowCount}</strong> abaixo de 60
-                </>
-              )}
-            </>
-          )}
+          <SaveSummary entry={entry} />
         </p>
         <Button type="submit" data-batch-save="" loading={entry.pending} disabled={!entry.dirty}>
           <Save aria-hidden="true" />
@@ -369,6 +406,22 @@ function SaveBar({ entry }: { entry: BatchEntryState }): ReactElement {
         </Button>
       </div>
     </div>
+  );
+}
+
+function SaveSummary({ entry }: { entry: BatchEntryState }): ReactElement | string {
+  if (entry.notice) return <span className={styles.notice}>{entry.notice}</span>;
+  if (entry.changedCount === 0) return "Digite as notas; nada é salvo até você confirmar.";
+  return (
+    <>
+      <strong>{entry.changedCount}</strong> {entry.changedCount === 1 ? "alteração" : "alterações"}
+      {entry.belowCount > 0 && (
+        <>
+          {" · "}
+          <strong>{entry.belowCount}</strong> abaixo de {PASS}
+        </>
+      )}
+    </>
   );
 }
 

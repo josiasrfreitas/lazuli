@@ -123,6 +123,17 @@ function ClassPicker({
   );
 }
 
+function stageView(
+  rows: Assessment[],
+  stageId: string,
+): { stages: [string, string][]; selectedStage: string; inStage: Assessment[] } {
+  const stages = [...new Map(rows.map((row) => [row.stage.id, row.stage.name])).entries()];
+  const selectedStage = stages.some(([id]) => id === stageId) ? stageId : "all";
+  const inStage =
+    selectedStage === "all" ? rows : rows.filter((row) => row.stage.id === selectedStage);
+  return { stages, selectedStage, inStage };
+}
+
 function ClassGrades({
   classId,
   stageId,
@@ -144,12 +155,7 @@ function ClassGrades({
         loading={<ClassPerformanceLoading />}
       />
     );
-  const stages = [...new Map(query.data.map((row) => [row.stage.id, row.stage.name])).entries()];
-  const selectedStage = stages.some(([id]) => id === stageId) ? stageId : "all";
-  const inStage =
-    selectedStage === "all"
-      ? query.data
-      : query.data.filter((row) => row.stage.id === selectedStage);
+  const { stages, selectedStage, inStage } = stageView(query.data, stageId);
   const visible = filter === "all" ? inStage : inStage.filter((row) => row.status === filter);
   if (query.data.length === 0)
     return (

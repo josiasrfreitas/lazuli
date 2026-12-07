@@ -9,7 +9,7 @@ export type CurrentScore = { value: number | null; partial: boolean };
  * The figure a teacher reads for a competence today: the final result once both units exist
  * (recovery replaces it), otherwise the mean of the units already recorded, flagged as partial.
  */
-export function currentScore(result: Result | undefined): CurrentScore {
+export function currentScore(result?: Result): CurrentScore {
   if (!result) return { value: null, partial: false };
   if (result.effective !== null) return { value: result.effective, partial: false };
   const units = [result.blockOne, result.blockTwo].filter((score) => score !== null);
@@ -111,64 +111,115 @@ export type BatchPlan =
   | { ok: true; entries: AssessmentSave[] }
   | { ok: false; errors: BatchEntryError[] };
 
-/** Builds one save per changed student, carrying unchanged grades exactly as recorded. */
-export function planBatch(input: {
+type BatchInput = {
   rows: Assessment[];
   drafts: Record<string, BatchDraft>;
   slot: BatchSlot;
   assessedOn: string;
   recoveryReason: string;
   correctionReason: string;
-}): BatchPlan {
+};
+
+/** Builds one save per changed student, carrying unchanged grades exactly as recorded. */
+export function planBatch(input: BatchInput): BatchPlan {
   const entries: AssessmentSave[] = [];
   const errors: BatchEntryError[] = [];
   for (const row of input.rows) {
-    const baseline = batchBaseline(row, input.slot);
-    const draft = input.drafts[row.progressId];
-    if (!draft || !draftChanged(draft, baseline)) continue;
-    const parsed = parseScore(draft.score);
-    const scoreChanged = draft.score.trim() !== baseline.score;
-    if (parsed.error) {
-      errors.push({ progressId: row.progressId, message: parsed.error });
-      continue;
-    }
-    if (parsed.value === null && baseline.score !== "") {
-      errors.push({
-        progressId: row.progressId,
-        message: "Para remover uma nota, abra as notas do aluno.",
-      });
-      continue;
-    }
-    if (scoreChanged && row.confirmedAt && !input.correctionReason.trim()) {
-      errors.push({
-        progressId: row.progressId,
-        message: "Notas já confirmadas: justifique a correção antes de salvar.",
-      });
-      continue;
-    }
-    const recovery = input.slot.phase === "RECOVERY" && parsed.value !== null;
-    const recoveryReason = input.recoveryReason.trim() || baseline.reason;
-    if (recovery && !recoveryReason) {
-      errors.push({ progressId: row.progressId, message: "Descreva a recuperação realizada." });
-      continue;
-    }
-    entries.push({
-      progressId: row.progressId,
-      version: row.version,
-      ...(scoreChanged && row.confirmedAt
-        ? { correctionReason: input.correctionReason.trim() }
-        : {}),
-      grades: [
-        {
-          ...input.slot,
-          score: parsed.value,
-          // A correction keeps the day the assessment happened; only new scores take the batch date.
-          assessedOn: parsed.value === null ? null : (baseline.assessedOn ?? input.assessedOn),
-          reason: recovery ? recoveryReason : null,
-          notes: draft.notes.trim() || null,
-        },
-      ],
-    });
+    const planned = planRow(row, input);
+    if (!planned) continue;
+    if ("message" in planned) errors.push(planned);
+    else entries.push(planned);
   }
   return errors.length > 0 ? { ok: false, errors } : { ok: true, entries };
+}
+
+function planRow(row: Assessment, input: BatchInput): AssessmentSave | BatchEntryError | null {
+  const baseline = batchBaseline(row, input.slot);
+  const draft = input.drafts[row.progressId];
+  if (!draft || !draftChanged(draft, baseline)) return null;
+  const parsed = parseScore(draft.score);
+  const correcting = draft.score.trim() !== baseline.score && Boolean(row.confirmedAt);
+  const recovery = input.slot.phase === "RECOVERY" && parsed.value !== null;
+  const recoveryReason = recoveryReasonFor(input, baseline);
+  const message = rowError({
+    parsed,
+    baseline,
+    correcting,
+    correctionReason: input.correctionReason,
+    missingRecovery: recovery && !recoveryReason,
+  });
+  if (message) return { progressId: row.progressId, message };
+  return buildEntry(row, {
+    slot: input.slot,
+    score: parsed.value,
+    assessedOn: assessedOnFor(parsed.value, {
+      baseline: baseline.assessedOn,
+      batch: input.assessedOn,
+    }),
+    reason: recovery ? recoveryReason : null,
+    notes: draftNotes(draft),
+    correctionReason: correcting ? input.correctionReason.trim() : null,
+  });
+}
+
+function buildEntry(
+  row: Assessment,
+  grade: {
+    slot: BatchSlot;
+    score: number | null;
+    assessedOn: string | null;
+    reason: string | null;
+    notes: string | null;
+    correctionReason: string | null;
+  },
+): AssessmentSave {
+  return {
+    progressId: row.progressId,
+    version: row.version,
+    ...(grade.correctionReason === null ? {} : { correctionReason: grade.correctionReason }),
+    grades: [
+      {
+        ...grade.slot,
+        score: grade.score,
+        assessedOn: grade.assessedOn,
+        reason: grade.reason,
+        notes: grade.notes,
+      },
+    ],
+  };
+}
+
+/** A correction keeps the day the assessment happened; only new scores take the batch date. */
+function assessedOnFor(
+  score: number | null,
+  dates: { baseline: string | null; batch: string },
+): string | null {
+  return score === null ? null : (dates.baseline ?? dates.batch);
+}
+
+function draftNotes(draft: BatchDraft): string | null {
+  return draft.notes.trim() || null;
+}
+
+function recoveryReasonFor(
+  input: BatchInput,
+  baseline: ReturnType<typeof batchBaseline>,
+): string | null {
+  return input.recoveryReason.trim() || baseline.reason;
+}
+
+function rowError(check: {
+  parsed: ReturnType<typeof parseScore>;
+  baseline: ReturnType<typeof batchBaseline>;
+  correcting: boolean;
+  correctionReason: string;
+  missingRecovery: boolean;
+}): string | null {
+  if (check.parsed.error) return check.parsed.error;
+  if (check.parsed.value === null && check.baseline.score !== "")
+    return "Para remover uma nota, abra as notas do aluno.";
+  if (check.correcting && !check.correctionReason.trim())
+    return "Notas já confirmadas: justifique a correção antes de salvar.";
+  if (check.missingRecovery) return "Descreva a recuperação realizada.";
+  return null;
 }

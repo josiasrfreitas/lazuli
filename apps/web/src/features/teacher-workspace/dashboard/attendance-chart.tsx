@@ -30,8 +30,15 @@ const TOOLTIP = {
   fontSize: 13,
 };
 
-export function weeklyPoints(rows: WeeklyRows, classId = ""): Point[] {
-  const weeks = new Map<string, { present: number; marked: number }>();
+type WeekTotals = { present: number; marked: number };
+const MONTH_DAY_START = 5;
+const QUARTER = 0.25;
+const HALF = 0.5;
+const DOT = { r: 3.5, fill: "var(--card)", stroke: "var(--primary)", strokeWidth: 2 };
+const ACTIVE_DOT = { r: 5, fill: "var(--primary)", stroke: "var(--card)", strokeWidth: 2 };
+
+function weekTotals(rows: WeeklyRows, classId: string): Map<string, WeekTotals> {
+  const weeks = new Map<string, WeekTotals>();
   for (const row of rows) {
     if (classId && row.classId !== classId) continue;
     const week = weeks.get(row.week) ?? { present: 0, marked: 0 };
@@ -39,6 +46,16 @@ export function weeklyPoints(rows: WeeklyRows, classId = ""): Point[] {
     week.marked += row.marked;
     weeks.set(row.week, week);
   }
+  return weeks;
+}
+
+function tooltipText(rate: number | null, item: { payload?: Point }): string {
+  const point = item.payload;
+  return `${formatRate(rate)} · ${point?.present ?? 0} de ${point?.marked ?? 0}`;
+}
+
+export function weeklyPoints(rows: WeeklyRows, classId = ""): Point[] {
+  const weeks = weekTotals(rows, classId);
   const ordered = [...weeks.keys()].toSorted();
   const first = ordered[0];
   const last = ordered.at(-1);
@@ -53,7 +70,7 @@ export function weeklyPoints(rows: WeeklyRows, classId = ""): Point[] {
     const totals = weeks.get(week) ?? { present: 0, marked: 0 };
     points.push({
       week,
-      label: week.slice(5).split("-").toReversed().join("/"),
+      label: week.slice(MONTH_DAY_START).split("-").toReversed().join("/"),
       rate: totals.marked ? totals.present / totals.marked : null,
       ...totals,
     });
@@ -93,7 +110,7 @@ export function AttendanceChart({
           />
           <YAxis
             domain={[0, 1]}
-            ticks={[0.25, 0.5, ATTENTION_LINE, 1]}
+            ticks={[QUARTER, HALF, ATTENTION_LINE, 1]}
             tickFormatter={(value: number) => formatRate(value)}
             tick={AXIS}
             tickLine={false}
@@ -109,19 +126,19 @@ export function AttendanceChart({
           <Tooltip
             contentStyle={TOOLTIP}
             cursor={{ stroke: "var(--border-strong)" }}
-            formatter={(value, _name, item) => [
-              `${formatRate(typeof value === "number" ? value : null)} · ${(item.payload as Point).present} de ${(item.payload as Point).marked}`,
+            formatter={(...[value, , item]) => [
+              tooltipText(typeof value === "number" ? value : null, item),
               "Frequência",
             ]}
-            labelFormatter={(value) => `Semana de ${String(value)}`}
+            labelFormatter={(value) => `Semana de ${typeof value === "string" ? value : ""}`}
           />
           <Line
             type="monotone"
             dataKey="rate"
             stroke="var(--primary)"
             strokeWidth={2.5}
-            dot={{ r: 3.5, fill: "var(--card)", stroke: "var(--primary)", strokeWidth: 2 }}
-            activeDot={{ r: 5, fill: "var(--primary)", stroke: "var(--card)", strokeWidth: 2 }}
+            dot={DOT}
+            activeDot={ACTIVE_DOT}
             connectNulls
             isAnimationActive={false}
           />

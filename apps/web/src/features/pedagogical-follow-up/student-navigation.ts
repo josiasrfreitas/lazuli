@@ -23,9 +23,9 @@ export function teacherFollowUpHref(studentId: string, selection?: FollowUpSelec
 /** Picks the student route of the area the user is working in. */
 export function followUpHrefFor(
   pathname: string,
-  studentId: string,
-  selection?: FollowUpSelection,
+  target: { studentId: string; selection?: FollowUpSelection },
 ): string {
+  const { studentId, selection } = target;
   return pathname.startsWith("/professor")
     ? teacherFollowUpHref(studentId, selection)
     : studentFollowUpHref(studentId, selection);

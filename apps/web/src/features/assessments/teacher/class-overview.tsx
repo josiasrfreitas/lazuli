@@ -13,6 +13,11 @@ import styles from "./grades.module.css";
 
 export type StatusFilter = "all" | Assessment["status"];
 
+const BAR_TONES = { pass: "present", below: "absent", empty: "neutral" } as const satisfies Record<
+  ScoreTone,
+  string
+>;
+
 const FILTERS: { status: Assessment["status"]; label: string; tone: ScoreTone }[] = [
   { status: "SUFFICIENT", label: "Suficientes", tone: "pass" },
   { status: "NEEDS_SUPPORT", label: "Abaixo do corte", tone: "below" },
@@ -85,7 +90,7 @@ function CompetenceBars({ rows }: { rows: Assessment[] }): ReactElement {
             <dd className={styles.barTrack}>
               <RatioBar
                 ratio={(average ?? 0) / MAX}
-                tone={tone === "pass" ? "present" : tone === "below" ? "absent" : "neutral"}
+                tone={BAR_TONES[tone]}
                 label={
                   average === null
                     ? `${COMPETENCE_LABELS[competence]}: sem notas`

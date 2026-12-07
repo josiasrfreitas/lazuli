@@ -15,6 +15,26 @@ export function attendanceRecorded(data: Pick<ClassRecord, "version" | "attendan
  * Teacher entry to the attendance page from the lesson dialog. Before confirmation it carries
  * the screen's primary action; afterwards it summarises the result and offers a review.
  */
+function plural(count: number, [one, many]: [string, string]): string {
+  return `${count} ${count === 1 ? one : many}`;
+}
+
+function chamadaSummary(
+  data: ClassRecord,
+  { recorded, declarations }: { recorded: boolean; declarations: number },
+): string {
+  const entries = data.snapshot.entries.length;
+  if (recorded) {
+    const present = data.snapshot.entries.filter((row) => row.status === "PRESENT").length;
+    return `${plural(present, ["presente", "presentes"])} · ${plural(entries - present, ["falta", "faltas"])}`;
+  }
+  if (declarations > 0)
+    return `${plural(declarations, ["aluno confirmou", "alunos confirmaram"])} pelo QR Code ou link.`;
+  if (entries > 0)
+    return `${plural(entries, ["aluno", "alunos"])} na lista. Marque a turma ou abra o QR Code.`;
+  return "Abra a chamada para marcar a turma ou receber confirmações pelo QR Code.";
+}
+
 export function ChamadaEntry({
   data,
   declarations,
@@ -24,15 +44,7 @@ export function ChamadaEntry({
 }): ReactElement | null {
   if (data.session.cancelled) return null;
   const recorded = attendanceRecorded(data);
-  const present = data.snapshot.entries.filter((row) => row.status === "PRESENT").length;
-  const absent = data.snapshot.entries.length - present;
-  let summary = "Abra a chamada para marcar a turma ou receber confirmações pelo QR Code.";
-  if (recorded)
-    summary = `${present} ${present === 1 ? "presente" : "presentes"} · ${absent} ${absent === 1 ? "falta" : "faltas"}`;
-  else if (declarations > 0)
-    summary = `${declarations} ${declarations === 1 ? "aluno confirmou" : "alunos confirmaram"} pelo QR Code ou link.`;
-  else if (data.snapshot.entries.length > 0)
-    summary = `${data.snapshot.entries.length} ${data.snapshot.entries.length === 1 ? "aluno" : "alunos"} na lista. Marque a turma ou abra o QR Code.`;
+  const summary = chamadaSummary(data, { recorded, declarations });
   const Icon = recorded ? ClipboardCheck : ClipboardList;
   return (
     <section className={styles.entry} data-recorded={recorded} aria-label="Chamada da aula">

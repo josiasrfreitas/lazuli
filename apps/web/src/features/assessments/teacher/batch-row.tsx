@@ -4,7 +4,7 @@ import { Check, MessageSquarePlus, MessageSquareText } from "lucide-react";
 import { Button, Input, Textarea } from "@lazuli/ui";
 import { StudentAvatar } from "~/components/student-avatar";
 import { formatDateOnlyBR } from "~/lib/format";
-import type { Assessment } from "../shared";
+import { PASS, type Assessment } from "../shared";
 import {
   formatScore,
   parseScore,
@@ -32,18 +32,7 @@ function focusNext(event: KeyboardEvent<HTMLInputElement>): void {
   document.querySelector<HTMLButtonElement>("[data-batch-save]")?.focus();
 }
 
-export function BatchRow({
-  row,
-  baseline,
-  draft,
-  error,
-  saved,
-  blocker,
-  context,
-  showStage,
-  disabled,
-  onChange,
-}: {
+type BatchRowProps = {
   row: Assessment;
   baseline: BatchBaseline;
   draft: BatchDraft | undefined;
@@ -54,71 +43,60 @@ export function BatchRow({
   showStage: boolean;
   disabled: boolean;
   onChange: (patch: Partial<BatchDraft>) => void;
-}): ReactElement {
+};
+
+function rowModel({ draft, baseline, error, disabled, blocker }: BatchRowProps): {
+  score: string;
+  notes: string;
+  parsed: ReturnType<typeof parseScore>;
+  tone: ReturnType<typeof scoreTone>;
+  message: string;
+  locked: boolean;
+} {
   const score = draft?.score ?? baseline.score;
-  const notes = draft?.notes ?? baseline.notes;
-  const [noteOpen, setNoteOpen] = useState(Boolean(baseline.notes));
   const parsed = parseScore(score);
-  const tone = parsed.error ? "below" : scoreTone(parsed.value);
+  return {
+    score,
+    notes: draft?.notes ?? baseline.notes,
+    parsed,
+    tone: parsed.error ? "below" : scoreTone(parsed.value),
+    message: error || parsed.error || "",
+    locked: disabled || Boolean(blocker),
+  };
+}
+
+function rowState(message: string, saved: boolean): "idle" | "saved" | "error" {
+  if (message) return "error";
+  return saved ? "saved" : "idle";
+}
+
+export function BatchRow(props: BatchRowProps): ReactElement {
+  const { row, baseline, blocker, disabled, onChange } = props;
+  const { score, notes, parsed, tone, message, locked } = rowModel(props);
+  const [noteOpen, setNoteOpen] = useState(Boolean(baseline.notes));
   const id = `batch-${row.progressId}`;
-  const message = error || parsed.error || "";
-  let state: "idle" | "saved" | "error" = "idle";
-  if (message) state = "error";
-  else if (saved) state = "saved";
   return (
     <li
       className={styles.row}
-      data-state={state}
+      data-state={rowState(message, props.saved)}
       data-blocked={Boolean(blocker)}
       aria-describedby={message ? `${id}-error` : undefined}
     >
-      <div className={styles.who}>
-        <span className={styles.avatar}>
-          <StudentAvatar name={row.student.fullName} colorKey={row.student.id} size="md" />
-        </span>
-        <div className="min-w-0">
-          <label htmlFor={`${id}-score`} className={styles.name}>
-            {row.student.fullName}
-          </label>
-          <span className={styles.hint}>
-            {saved && (
-              <span className="inline-flex items-center gap-1 text-success">
-                <Check className="size-3.5" aria-hidden="true" /> Salvo
-              </span>
-            )}
-            {blocker ?? launched(baseline)}
-            {!blocker && context && <span>{context}</span>}
-            {row.confirmedAt && <span>Confirmada pela coordenação</span>}
-            {showStage && <span>{row.stage.name}</span>}
-          </span>
-        </div>
-      </div>
+      <RowIdentity {...props} id={id} />
       <div className={styles.entry}>
         <span className={styles.verdict} data-tone={tone} aria-hidden="true">
           {verdict(parsed)}
         </span>
         <span className={styles.dot} data-tone={tone} aria-hidden="true" />
         {!blocker && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-compact-responsive"
-            aria-label={
-              noteOpen
-                ? `Observação sobre ${row.student.fullName} aberta`
-                : `Adicionar observação sobre ${row.student.fullName}`
-            }
-            aria-expanded={noteOpen}
-            aria-controls={`${id}-notes`}
+          <NoteToggle
+            name={row.student.fullName}
+            controls={`${id}-notes`}
+            open={noteOpen}
+            filled={Boolean(notes.trim())}
             disabled={disabled}
-            onClick={() => setNoteOpen((open) => !open)}
-          >
-            {notes.trim() ? (
-              <MessageSquareText aria-hidden="true" />
-            ) : (
-              <MessageSquarePlus aria-hidden="true" />
-            )}
-          </Button>
+            onToggle={() => setNoteOpen((open) => !open)}
+          />
         )}
         <div className={styles.score}>
           <Input
@@ -130,9 +108,9 @@ export function BatchRow({
             autoComplete="off"
             placeholder="—"
             aria-label={`Nota de ${row.student.fullName}`}
-            aria-invalid={Boolean(message) || undefined}
+            aria-invalid={message ? true : undefined}
             value={score}
-            disabled={disabled || Boolean(blocker)}
+            disabled={locked}
             onKeyDown={focusNext}
             onFocus={(event) => event.currentTarget.select()}
             onChange={(event) => onChange({ score: event.target.value })}
@@ -140,28 +118,123 @@ export function BatchRow({
         </div>
       </div>
       {(message || noteOpen) && (
-        <div className={styles.extra}>
-          {message && (
-            <p id={`${id}-error`} className={styles.error} role="alert">
-              {message}
-            </p>
-          )}
-          {noteOpen && (
-            <Textarea
-              id={`${id}-notes`}
-              size="sm"
-              rows={2}
-              maxLength={NOTE_LIMIT}
-              aria-label={`Observação sobre ${row.student.fullName}`}
-              placeholder="O que precisa ser acompanhado nesta competência?"
-              value={notes}
-              disabled={disabled || Boolean(blocker)}
-              onChange={(event) => onChange({ notes: event.target.value })}
-            />
-          )}
-        </div>
+        <RowExtra
+          id={id}
+          name={row.student.fullName}
+          message={message}
+          noteOpen={noteOpen}
+          notes={notes}
+          disabled={locked}
+          onNotes={(value) => onChange({ notes: value })}
+        />
       )}
     </li>
+  );
+}
+
+function RowExtra({
+  id,
+  name,
+  message,
+  noteOpen,
+  notes,
+  disabled,
+  onNotes,
+}: {
+  id: string;
+  name: string;
+  message: string;
+  noteOpen: boolean;
+  notes: string;
+  disabled: boolean;
+  onNotes: (value: string) => void;
+}): ReactElement {
+  return (
+    <div className={styles.extra}>
+      {message && (
+        <p id={`${id}-error`} className={styles.error} role="alert">
+          {message}
+        </p>
+      )}
+      {noteOpen && (
+        <Textarea
+          id={`${id}-notes`}
+          size="sm"
+          rows={2}
+          maxLength={NOTE_LIMIT}
+          aria-label={`Observação sobre ${name}`}
+          placeholder="O que precisa ser acompanhado nesta competência?"
+          value={notes}
+          disabled={disabled}
+          onChange={(event) => onNotes(event.target.value)}
+        />
+      )}
+    </div>
+  );
+}
+
+function RowIdentity({
+  row,
+  baseline,
+  saved,
+  blocker,
+  context,
+  showStage,
+  id,
+}: BatchRowProps & { id: string }): ReactElement {
+  return (
+    <div className={styles.who}>
+      <span className={styles.avatar}>
+        <StudentAvatar name={row.student.fullName} colorKey={row.student.id} size="md" />
+      </span>
+      <div className="min-w-0">
+        <label htmlFor={`${id}-score`} className={styles.name}>
+          {row.student.fullName}
+        </label>
+        <span className={styles.hint}>
+          {saved && (
+            <span className="inline-flex items-center gap-1 text-success">
+              <Check className="size-3.5" aria-hidden="true" /> Salvo
+            </span>
+          )}
+          {blocker ?? launched(baseline)}
+          {!blocker && context && <span>{context}</span>}
+          {row.confirmedAt && <span>Confirmada pela coordenação</span>}
+          {showStage && <span>{row.stage.name}</span>}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+function NoteToggle({
+  name,
+  controls,
+  open,
+  filled,
+  disabled,
+  onToggle,
+}: {
+  name: string;
+  controls: string;
+  open: boolean;
+  filled: boolean;
+  disabled: boolean;
+  onToggle: () => void;
+}): ReactElement {
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon-compact-responsive"
+      aria-label={open ? `Observação sobre ${name} aberta` : `Adicionar observação sobre ${name}`}
+      aria-expanded={open}
+      aria-controls={controls}
+      disabled={disabled}
+      onClick={onToggle}
+    >
+      {filled ? <MessageSquareText aria-hidden="true" /> : <MessageSquarePlus aria-hidden="true" />}
+    </Button>
   );
 }
 
@@ -176,5 +249,5 @@ function launched(baseline: BatchBaseline): string {
 function verdict(parsed: ReturnType<typeof parseScore>): string {
   if (parsed.error) return "Nota inválida";
   if (parsed.value === null) return "";
-  return parsed.value >= 60 ? "Suficiente" : "Abaixo de 60";
+  return parsed.value >= PASS ? "Suficiente" : `Abaixo de ${PASS}`;
 }

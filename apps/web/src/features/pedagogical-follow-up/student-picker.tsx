@@ -21,7 +21,7 @@ export type PickedStudent = { id: string; name: string };
 const normalizeSearchText = (value: string): string =>
   value
     .normalize("NFD")
-    .replace(/\p{Diacritic}/gu, "")
+    .replaceAll(/\p{Diacritic}/gu, "")
     .toLocaleLowerCase("pt-BR")
     .trim();
 
@@ -50,14 +50,14 @@ export function StudentPicker({
       <DialogPortal>
         <DialogBackdrop />
         <DialogContent
-          className={styles.pickerDialog}
+          className="max-h-[min(40rem,calc(100dvh-2rem))]"
           initialFocus={() => document.querySelector<HTMLElement>("#occurrence-student-search")}
         >
           <DialogHeader>
             <DialogTitle>Registrar ocorrência</DialogTitle>
             <DialogDescription>Para qual aluno?</DialogDescription>
           </DialogHeader>
-          <DialogBody className={styles.pickerBody}>
+          <DialogBody className="grid h-[min(28rem,calc(100dvh-12rem))] min-h-0 grid-rows-[auto_minmax(0,1fr)] content-start gap-3">
             <div className={styles.search}>
               <Search aria-hidden="true" className={styles.searchIcon} />
               <Input

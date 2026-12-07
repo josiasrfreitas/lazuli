@@ -74,22 +74,35 @@ export function TeacherFollowUp(): ReactNode {
   );
 }
 
+function occurrenceListInput(
+  filters: OccurrenceLogFilters,
+  { search, from }: { search: string; from: string | undefined },
+): {
+  search: string;
+  page: number;
+  category?: Exclude<OccurrenceLogFilters["category"], "">;
+  status?: Exclude<OccurrenceLogFilters["status"], "">;
+  classId?: string;
+  from?: string;
+} {
+  return {
+    search,
+    page: filters.page,
+    ...(filters.category ? { category: filters.category } : {}),
+    ...(filters.status ? { status: filters.status } : {}),
+    ...(filters.classId ? { classId: filters.classId } : {}),
+    ...(from ? { from } : {}),
+  };
+}
+
 function OccurrencesTab({ onCreate }: { onCreate: () => void }): ReactNode {
   const [filters, setFilters] = useState<OccurrenceLogFilters>(EMPTY_LOG_FILTERS);
   const search = useDeferredValue(filters.search);
   const classes = trpc.teacherWorkspace.classes.useQuery();
   const from = periodStart(filters.period);
-  const query = trpc.occurrences.list.useQuery(
-    {
-      search,
-      page: filters.page,
-      ...(filters.category ? { category: filters.category } : {}),
-      ...(filters.status ? { status: filters.status } : {}),
-      ...(filters.classId ? { classId: filters.classId } : {}),
-      ...(from ? { from } : {}),
-    },
-    { placeholderData: (previous) => previous },
-  );
+  const query = trpc.occurrences.list.useQuery(occurrenceListInput(filters, { search, from }), {
+    placeholderData: (previous) => previous,
+  });
   const filtered = Boolean(filters.search) || activeFilterCount(filters) > 0;
   return (
     <div className="grid gap-4">

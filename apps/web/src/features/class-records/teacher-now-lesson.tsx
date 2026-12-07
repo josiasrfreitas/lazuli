@@ -42,8 +42,7 @@ function useSchoolMinutes(): number {
 /** Today's lesson in progress, or the next one, chosen in school time. */
 export function pickNowLesson(
   lessons: readonly Lesson[],
-  today: string,
-  now: number,
+  { today, now }: { today: string; now: number },
 ): { lesson: Lesson; current: boolean } | null {
   const todays = lessons
     .filter((lesson) => lesson.date === today && lesson.state !== "CANCELLED")
@@ -66,9 +65,12 @@ export function TeacherNowLesson(): ReactElement | null {
   const from = monday(today);
   const query = trpc.classRecords.list.useQuery({ from, to: shiftDate(from, LAST_WEEKDAY) });
   const now = useSchoolMinutes();
-  const picked = query.data ? pickNowLesson(query.data, today, now) : null;
+  const picked = query.data ? pickNowLesson(query.data, { today, now }) : null;
   if (!picked) return null;
-  const { lesson, current } = picked;
+  return <NowLessonStrip lesson={picked.lesson} current={picked.current} />;
+}
+
+function NowLessonStrip({ lesson, current }: { lesson: Lesson; current: boolean }): ReactElement {
   const recorded = lesson.state === "RECORDED" || lesson.attendanceOnly;
   return (
     <section

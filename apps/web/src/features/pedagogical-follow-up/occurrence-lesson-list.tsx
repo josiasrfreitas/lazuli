@@ -7,6 +7,7 @@ import { dateLabel } from "./shared";
 import styles from "./occurrence-form.module.css";
 
 const LIST_PAGE_SIZE = 10;
+const ISO_DATE_LENGTH = 10;
 const ISO_TIME_START_INDEX = 11;
 const ISO_MINUTE_END_INDEX = 16;
 type Lesson = NonNullable<OccurrenceFormModel["sessions"]["data"]>[number];
@@ -69,7 +70,9 @@ function LessonChoices({
   const [jump, setJump] = useState("");
   // A typed date jumps the list to the lessons on or before that day.
   const until = parseDateBR(jump);
-  const shown = until ? rows.filter((row) => row.date.toISOString().slice(0, 10) <= until) : rows;
+  const shown = until
+    ? rows.filter((row) => row.date.toISOString().slice(0, ISO_DATE_LENGTH) <= until)
+    : rows;
   return (
     <div className={styles.lessonListScroll}>
       <label className={styles.lessonJump}>

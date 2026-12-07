@@ -33,11 +33,7 @@ export function AttendanceCommitBar({
         <CommitMessage tally={tally} confirmed={confirmed} dirty={dirty} />
       </div>
       {!restriction && (!confirmed || dirty) && (
-        <Button
-          type="submit"
-          className={styles.commitButton}
-          disabled={blocked || tally.total === 0}
-        >
+        <Button type="submit" className="shrink-0" disabled={blocked || tally.total === 0}>
           <ClipboardCheck aria-hidden="true" />
           {saveLabel(saving, confirmed)}
         </Button>
@@ -116,7 +112,7 @@ export function RecordAction({
       type="button"
       variant="secondary"
       size="compact-responsive"
-      className={styles.recordAction}
+      className="w-full"
       disabled={locked}
       title={locked ? "Salve os ajustes da chamada antes de registrar a aula." : undefined}
       onClick={onRecord}

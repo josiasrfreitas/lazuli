@@ -74,10 +74,6 @@
   font-size: clamp(0.875rem, 1.2vw, 1.125rem);
   color: var(--navigation-muted);
 }
-.alert {
-  max-width: 36rem;
-  color: var(--foreground);
-}
 @media (min-width: 900px) and (orientation: landscape) {
   .layout {
     grid-template-columns: minmax(0, 1fr) auto;

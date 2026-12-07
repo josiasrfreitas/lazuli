@@ -21,6 +21,24 @@ import { useDocumentVisible, useMediaQuery } from "./use-media-query";
 const STATUS_POLL_MS = 3000;
 const WIDE_LAYOUT = "(min-width: 1024px)";
 
+function sessionHeader(session: ClassRecord["session"] | undefined): {
+  title: string;
+  description: string | undefined;
+  back: string;
+} {
+  if (!session) return { title: "Chamada", description: undefined, back: "/professor/agenda" };
+  return {
+    title: session.className,
+    description: sessionDescription(session),
+    back: `/professor/agenda?dia=${session.date}`,
+  };
+}
+
+function sessionDescription(session: ClassRecord["session"]): string {
+  const format = session.format === "ONLINE" ? "Online" : "Presencial";
+  return `Chamada · ${lessonDateLabel(session.date)} · ${session.startTime}–${session.endTime} · ${format}`;
+}
+
 export function TeacherAttendancePage({ sessionId }: { sessionId: string }): ReactJSX.Element {
   const visible = useDocumentVisible();
   const detail = trpc.classRecords.detail.useQuery({ sessionId }, { retry: false });
@@ -32,15 +50,7 @@ export function TeacherAttendancePage({ sessionId }: { sessionId: string }): Rea
   const data = detail.data;
   const session = data?.session;
   return (
-    <TeacherPage
-      title={session ? session.className : "Chamada"}
-      description={
-        session
-          ? `Chamada · ${lessonDateLabel(session.date)} · ${session.startTime}–${session.endTime} · ${session.format === "ONLINE" ? "Online" : "Presencial"}`
-          : undefined
-      }
-      back={`/professor/agenda${session ? `?dia=${session.date}` : ""}`}
-    >
+    <TeacherPage {...sessionHeader(session)}>
       <TeacherQueryState
         label="Carregando chamada"
         pending={detail.isPending || status.isPending}
