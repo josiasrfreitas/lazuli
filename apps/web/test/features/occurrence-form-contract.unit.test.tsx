@@ -8,6 +8,7 @@ void test("outside-class entry exposes date, time, title, description, context a
       model={{
         outside: true,
         view: "day",
+        mobileList: false,
         setOutside: () => {},
         setView: () => {},
         change: () => {},
