@@ -2,7 +2,10 @@ import type { studentSetStatusInputSchema, z } from "@lazuli/validators";
 import { saoPauloDateOnly } from "@lazuli/domain";
 
 import { lockStudentEnrollment } from "../enrollment/data.js";
-import { notFound } from "../trpc/errors.js";
+import type { TransactionClient } from "@lazuli/db";
+import { hasEffectiveEnrollment, studentStatusOptions } from "./status-options.js";
+import { cancelFirstEntries } from "./cancel-first-entries.js";
+import { badRequest, notFound } from "../trpc/errors.js";
 import { STUDENT_NOT_FOUND_MESSAGE } from "./errors.js";
 import type { StudentDatabase } from "./related-records.js";
 
@@ -13,11 +16,33 @@ type LifecycleClosingStatus = Extract<
 >;
 
 export async function setStudentStatus(input: {
-  database: StudentDatabase;
+  database: TransactionClient;
+  now: Date;
+  staffUserId: string;
   values: StudentSetStatusInput;
 }): Promise<{ id: string }> {
   await lockStudentEnrollment(input.database, input.values.id);
-  await assertStudentExists(input.database, input.values.id);
+  const student = await input.database.student.findUnique({
+    where: { id: input.values.id, deletedAt: null },
+    select: { id: true, status: true },
+  });
+  if (!student) throw notFound(STUDENT_NOT_FOUND_MESSAGE);
+  const effectiveDate = saoPauloDateOnly(input.now);
+  const started = await hasEffectiveEnrollment(input.database, student.id, new Date(effectiveDate));
+  if (!studentStatusOptions(student.status, started).includes(input.values.status)) {
+    throw badRequest(
+      started
+        ? "O aluno já teve matrícula efetivada e não pode voltar ao processo de entrada."
+        : "A primeira matrícula precisa ser efetivada para o aluno ficar ativo.",
+    );
+  }
+  if (isLifecycleClosingStatus(input.values.status) && !started) {
+    await cancelFirstEntries(input.database, {
+      studentId: student.id,
+      now: input.now,
+      staffUserId: input.staffUserId,
+    });
+  }
 
   await input.database.student.update({
     where: { id: input.values.id },
@@ -27,7 +52,7 @@ export async function setStudentStatus(input: {
   if (isLifecycleClosingStatus(input.values.status)) {
     await closeActiveAcademicLifecycleRows({
       database: input.database,
-      effectiveDate: saoPauloDateOnly(new Date()),
+      effectiveDate,
       reason: input.values.status,
       studentId: input.values.id,
     });
@@ -88,12 +113,4 @@ function isLifecycleClosingStatus(
   status: StudentSetStatusInput["status"],
 ): status is LifecycleClosingStatus {
   return status === "DROPPED" || status === "SUSPENDED" || status === "COMPLETED";
-}
-
-async function assertStudentExists(database: StudentDatabase, id: string): Promise<void> {
-  const student = await database.student.findUnique({ where: { id }, select: { id: true } });
-
-  if (student === null) {
-    throw notFound(STUDENT_NOT_FOUND_MESSAGE);
-  }
 }

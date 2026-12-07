@@ -1,4 +1,8 @@
-import { readFormationAcademics, type TransactionClient } from "@lazuli/db";
+import {
+  readFormationAcademics,
+  returnSemesterPlacementToReview,
+  type TransactionClient,
+} from "@lazuli/db";
 import { readAcquiredStages } from "@lazuli/db/material-purchases";
 import {
   followsOwnClass,
@@ -10,7 +14,6 @@ import {
 import { z } from "@lazuli/validators";
 import { include, dateOnly, type Placement } from "./semester-placement-data.js";
 import { eligibility } from "./semester-placement-eligibility.js";
-import { returnToReview } from "./semester-placement-review.js";
 
 /** Run in the same transaction before due enrollment actions. A changed premise must not move a student. */
 export async function reconcileDueSemesterPlacements(
@@ -35,7 +38,7 @@ export async function reconcileDueSemesterPlacements(
     if (!row.publishedAt || row.entryAction?.status !== "SCHEDULED") continue;
     const blockers = await placementBlockers(database, { row, now });
     if (blockers.length > 0)
-      await returnToReview(database, { row, reason: blockers.join("; "), now });
+      await returnSemesterPlacementToReview(database, { row, reason: blockers.join("; "), now });
   }
 }
 

@@ -7,11 +7,6 @@ import { SelectControl } from "../../classes/form-controls";
 import type { StudentProfile } from "./logic";
 import styles from "./student-registration.module.css";
 
-const choices = studentStatusSchema.options.map((value) => ({
-  value,
-  label: STUDENT_STATUS_LABELS[value],
-}));
-
 export function StudentStatusEditor({
   profile,
   onDirtyChange,
@@ -35,6 +30,10 @@ export function StudentStatusEditor({
       onSaved();
     },
   });
+  const choices = profile.availableStatuses.map((value) => ({
+    value,
+    label: STUDENT_STATUS_LABELS[value],
+  }));
   const dirty = status !== profile.contact.status;
   return (
     <form
@@ -57,7 +56,10 @@ export function StudentStatusEditor({
       />
       {status === "INACTIVE" && <p>Sem retorno do aluno ou responsável.</p>}
       {dirty && ["COMPLETED", "DROPPED", "SUSPENDED"].includes(status) && (
-        <p>As matrículas em andamento serão encerradas com a data de hoje.</p>
+        <p>
+          As matrículas em andamento serão encerradas hoje. Se o aluno ainda não começou, a primeira
+          entrada agendada será cancelada.
+        </p>
       )}
       {change.error && <ToastAlert variant="destructive">{change.error.message}</ToastAlert>}
       <div className={styles.editActions}>

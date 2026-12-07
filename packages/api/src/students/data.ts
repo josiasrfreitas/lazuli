@@ -1,6 +1,7 @@
 import { saoPauloDateOnly } from "@lazuli/domain";
 import { currentScholarshipContractWhere } from "./scholarship.js";
-import type { Prisma } from "@lazuli/db";
+import type { Prisma, TransactionClient } from "@lazuli/db";
+import { hasEffectiveEnrollment, studentStatusOptions } from "./status-options.js";
 import {
   MINOR_GUARDIAN_REQUIRES_CONTACT_MESSAGE,
   MINOR_REQUIRES_GUARDIAN_MESSAGE,
@@ -33,7 +34,7 @@ const studentProfileInclude = {
 } as const;
 
 export async function readStudentProfile(input: {
-  database: StudentDatabase;
+  database: StudentDatabase & Pick<TransactionClient, "enrollment">;
   id: string;
   now?: Date;
 }): Promise<StudentProfile> {
@@ -72,7 +73,8 @@ export async function readStudentProfile(input: {
     throw notFound(STUDENT_NOT_FOUND_MESSAGE);
   }
 
-  return toStudentProfile(student);
+  const started = await hasEffectiveEnrollment(input.database, student.id, today);
+  return toStudentProfile(student, studentStatusOptions(student.status, started));
 }
 
 export async function createStudent(input: {

@@ -349,7 +349,13 @@ export const studentsRouter = router({
   setStatus: adminProcedure.input(studentSetStatusInputSchema).mutation(({ ctx, input }) =>
     activityTransaction(ctx, {
       action: "students.setStatus",
-      work: (database) => setStudentStatus({ database, values: input }),
+      work: (database) =>
+        setStudentStatus({
+          database,
+          values: input,
+          now: ctx.now ?? new Date(),
+          staffUserId: ctx.staffUser.id,
+        }),
       describe: async (_result, database) => ({
         subject: await studentSubject(database, input.id),
         description: `Situação: ${STUDENT_STATUS_LABELS[input.status]}.`,
