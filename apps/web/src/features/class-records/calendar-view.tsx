@@ -151,8 +151,7 @@ export function LessonCalendarSchedule(props: ScheduleProps): ReactElement {
   return (
     <ScheduleCalendar
       {...calendarState}
-      date={view === "semana" ? monday(date) : date}
-      {...(view === "semana" && { dayCount: SCHOOL_WEEK_DAYS })}
+      {...(view === "semana" ? { date: monday(date), dayCount: SCHOOL_WEEK_DAYS } : { date })}
       minWeeklyLaneWidth={90}
       view={view === "dia" ? "day" : "week"}
       events={lessonCalendarEvents(filtered)}

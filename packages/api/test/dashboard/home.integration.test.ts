@@ -196,14 +196,14 @@ void it("keeps future and historical enrollments out of first-allocation work ac
 void it("keeps only current first entries on the home queue while the next period has no dates", async () => {
   const studentId = await seedStudent({ suffix: "Home undated intake", createdAt: NOW });
   await db.student.update({ where: { id: studentId }, data: { status: "INTAKE" } });
-  const queue = () =>
-    caller(ADMIN, NOW).dashboard.pending({ kind: "students", page: 1, pageSize: 12 });
-  const before = await queue();
+  const dashboard = caller(ADMIN, NOW).dashboard;
+  const input = { kind: "students", page: 1, pageSize: 12 } as const;
+  const before = await dashboard.pending(input);
   assert.ok(before.items.some((item) => item.id === studentId));
   await db.undatedStudentIntake.create({
     data: { studentId, requestedOn: NOW, recordedById: ADMIN.id },
   });
-  const after = await queue();
+  const after = await dashboard.pending(input);
   assert.equal(after.total, before.total - 1);
   assert.ok(after.items.every((item) => item.id !== studentId));
 });

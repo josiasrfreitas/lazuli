@@ -25,8 +25,7 @@ type StaffDatabase = AuthOptionsInput["database"] & ReturnType<typeof createDbCl
 
 function sendIfEligible<T extends { email: string }>(
   database: StaffDatabase,
-  operation: StaffLinkOperation,
-  sender: (delivery: T) => Promise<void>,
+  { operation, sender }: { operation: StaffLinkOperation; sender: (delivery: T) => Promise<void> },
 ): (delivery: T) => Promise<void> {
   return async (delivery) => {
     const user = await database.user.findUnique({
@@ -36,7 +35,7 @@ function sendIfEligible<T extends { email: string }>(
         teacherProfile: { select: { departureDate: true, deletedAt: true } },
       },
     });
-    await sendStaffLink(user, operation, () => sender(delivery));
+    await sendStaffLink(user, { operation, deliver: () => sender(delivery) });
   };
 }
 
@@ -92,8 +91,11 @@ export function createAuth(input: CreateAuthInput): AuthInstance {
       baseUrl: environment.appUrl,
       secret: environment.betterAuthSecret,
       database,
-      sendResetPassword: sendIfEligible(database, "password-reset", sendResetPassword),
-      sendMagicLink: sendIfEligible(database, "magic-link", sendMagicLink),
+      sendResetPassword: sendIfEligible(database, {
+        operation: "password-reset",
+        sender: sendResetPassword,
+      }),
+      sendMagicLink: sendIfEligible(database, { operation: "magic-link", sender: sendMagicLink }),
     }),
     databaseHooks: {
       session: {

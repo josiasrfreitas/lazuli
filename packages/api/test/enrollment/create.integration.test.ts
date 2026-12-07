@@ -68,10 +68,8 @@ function registerRegularHappyPath(): void {
     });
 
     assert.equal(result.orderPromptRequired, true);
-    assert.equal(
-      (await db.student.findUniqueOrThrow({ where: { id: student.id } })).status,
-      "ACTIVE",
-    );
+    const updatedStudent = await db.student.findUniqueOrThrow({ where: { id: student.id } });
+    assert.equal(updatedStudent.status, "ACTIVE");
     assert.equal(result.progress.stageId, catalog.activeStageId);
     assert.equal(result.progress.startDate.getTime(), result.enrollment.entryDate.getTime());
 

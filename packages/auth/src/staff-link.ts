@@ -18,8 +18,7 @@ function canReceiveStaffLink(user: StaffAccessUser): boolean {
 
 export async function sendStaffLink(
   user: StaffAccessUser | null,
-  operation: StaffLinkOperation,
-  deliver: () => Promise<void>,
+  { operation, deliver }: { operation: StaffLinkOperation; deliver: () => Promise<void> },
 ): Promise<void> {
   if (!user) return;
   try {

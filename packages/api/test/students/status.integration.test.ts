@@ -56,14 +56,14 @@ void describe("students status lifecycle API", () => {
     await caller().students.setStatus({ id: student.id, status: "COMPLETED" });
     const { contact } = await caller().students.byId({ id: student.id });
     assert.equal(contact.status, "COMPLETED");
-    assert.equal(
-      (await db.enrollment.findUniqueOrThrow({ where: { id: enrollmentId } })).exitReason,
-      "COMPLETED",
-    );
-    assert.equal(
-      (await db.pedagogicalProgress.findUniqueOrThrow({ where: { id: progressId } })).endReason,
-      "COMPLETED",
-    );
+    const updatedEnrollment = await db.enrollment.findUniqueOrThrow({
+      where: { id: enrollmentId },
+    });
+    assert.equal(updatedEnrollment.exitReason, "COMPLETED");
+    const updatedPedagogicalProgress = await db.pedagogicalProgress.findUniqueOrThrow({
+      where: { id: progressId },
+    });
+    assert.equal(updatedPedagogicalProgress.endReason, "COMPLETED");
   });
   registerSetStatusTest();
   registerSuspendedCascadeTest();

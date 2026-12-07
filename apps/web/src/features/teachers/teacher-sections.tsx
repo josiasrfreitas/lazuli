@@ -60,29 +60,6 @@ export function TeacherSections({
     switchSection(section, { next, update: () => void setSection(next, { history: "push" }) });
   }
 
-  const navigation = (
-    <aside className={rail.rail}>
-      <TabsList aria-label="Seções do docente">
-        <TabsTab value={OVERVIEW_SECTION} disabled={busy}>
-          <LayoutDashboard aria-hidden="true" />
-          <span className={rail.railLabel}>Visão geral</span>
-        </TabsTab>
-        <TabsTab value="turmas" disabled={busy}>
-          <BookOpen aria-hidden="true" />
-          <span className={rail.railLabel}>Turmas</span>
-        </TabsTab>
-        <TabsTab value="alunos" disabled={busy}>
-          <Users aria-hidden="true" />
-          <span className={rail.railLabel}>Alunos</span>
-        </TabsTab>
-        <TabsTab value="cadastro" disabled={busy}>
-          <UserRound aria-hidden="true" />
-          <span className={rail.railLabel}>Cadastro</span>
-        </TabsTab>
-      </TabsList>
-    </aside>
-  );
-
   return (
     <div className={`${frame.frame} ${styles.sections}`}>
       <RecordTabs
@@ -100,7 +77,7 @@ export function TeacherSections({
             <TeacherHeaderLoading />
           )}
         </div>
-        {navigation}
+        <TeacherSectionMenu busy={busy} />
         <TabsPanel key={section} value={section}>
           <div
             className={styles.sectionContent}
@@ -145,4 +122,29 @@ function useLegacyTeacherSection(
     globalThis.addEventListener("hashchange", migrateFragment);
     return () => globalThis.removeEventListener("hashchange", migrateFragment);
   }, [setSection]);
+}
+
+function TeacherSectionMenu({ busy }: { busy: boolean }): ReactElement {
+  return (
+    <aside className={rail.rail}>
+      <TabsList aria-label="Seções do docente">
+        <TabsTab value={OVERVIEW_SECTION} disabled={busy}>
+          <LayoutDashboard aria-hidden="true" />
+          <span className={rail.railLabel}>Visão geral</span>
+        </TabsTab>
+        <TabsTab value="turmas" disabled={busy}>
+          <BookOpen aria-hidden="true" />
+          <span className={rail.railLabel}>Turmas</span>
+        </TabsTab>
+        <TabsTab value="alunos" disabled={busy}>
+          <Users aria-hidden="true" />
+          <span className={rail.railLabel}>Alunos</span>
+        </TabsTab>
+        <TabsTab value="cadastro" disabled={busy}>
+          <UserRound aria-hidden="true" />
+          <span className={rail.railLabel}>Cadastro</span>
+        </TabsTab>
+      </TabsList>
+    </aside>
+  );
 }
