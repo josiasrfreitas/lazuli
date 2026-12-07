@@ -34,6 +34,23 @@ export const pedagogicalListSchema = z
     page: z.number().int().min(1).default(1),
   })
   .strict();
+/** The occurrence log adds context, status, class and event-date filters to the shared list. */
+export const occurrenceListSchema = z
+  .object({
+    search: z.string().trim().max(MAX_SEARCH_LENGTH).default(""),
+    studentId: id.optional(),
+    page: z.number().int().min(1).default(1),
+    category: occurrenceCategorySchema.optional(),
+    status: z.enum(["OPEN", "FOLLOWING_UP", "CLOSED"]).optional(),
+    classId: id.optional(),
+    from: civilDateSchema.optional(),
+    to: civilDateSchema.optional(),
+  })
+  .strict()
+  .refine(({ from, to }) => !from || !to || from <= to, {
+    path: ["to"],
+    message: "O fim do período deve ser depois do início.",
+  });
 export const occurrenceCreateSchema = z
   .object({
     studentId: id,
@@ -104,6 +121,7 @@ export const interventionLinkSchema = z
   .object({ id, version: z.number().int().min(0), occurrenceId: id })
   .strict();
 export type PedagogicalList = z.infer<typeof pedagogicalListSchema>;
+export type OccurrenceList = z.infer<typeof occurrenceListSchema>;
 export type OccurrenceCreate = z.infer<typeof occurrenceCreateSchema>;
 export type OccurrenceBatchCreate = z.infer<typeof occurrenceBatchCreateSchema>;
 export type InterventionCreate = z.infer<typeof interventionCreateSchema>;

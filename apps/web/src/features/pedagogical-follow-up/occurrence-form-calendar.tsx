@@ -17,7 +17,7 @@ export function OccurrenceCalendar({ model }: { model: OccurrenceFormModel }): R
   const error = model.validation.errors.classSessionId;
   return (
     <div className={styles.schedule} data-mobile-list={model.mobileList}>
-      {model.mobileList && model.student && <OccurrenceViewControl model={model} />}
+      {model.mobileList && <OccurrenceViewControl model={model} />}
       <Field
         name="classSessionId"
         className="flex min-h-0 flex-1 flex-col gap-3"
@@ -65,7 +65,7 @@ function OccurrenceSchedule({ model }: { model: OccurrenceFormModel }): ReactEle
   } = model;
   return (
     <ScheduleCalendar
-      viewControl={model.student ? <OccurrenceViewControl model={model} /> : undefined}
+      viewControl={<OccurrenceViewControl model={model} />}
       date={date}
       view={view}
       density="compact"

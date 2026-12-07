@@ -256,3 +256,22 @@
 .calendar :global(.lz-calendar-navigation) {
   flex-wrap: wrap;
 }
+.lessonJump {
+  width: 100%;
+  display: grid;
+  grid-template-columns: auto minmax(0, 8.5rem);
+  padding-right: 0.25rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  font-size: var(--lz-text-caption);
+  color: var(--muted-foreground);
+}
+/* Teacher area: selection reads in the blackboard accent instead of the info blue. */
+:global(html[data-area="teacher"]) .lessonChoice:hover {
+  background: var(--muted);
+}
+:global(html[data-area="teacher"]) .lessonChoice[aria-pressed="true"] {
+  border-color: var(--primary);
+  background: var(--accent);
+}

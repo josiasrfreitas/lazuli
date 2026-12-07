@@ -247,6 +247,7 @@ export { activityListSchema, type ActivityListInput } from "./activity.js";
 export {
   occurrenceCategorySchema,
   pedagogicalListSchema,
+  occurrenceListSchema,
   occurrenceCreateSchema,
   occurrenceBatchCreateSchema,
   occurrenceLinkSchema,
@@ -258,6 +259,7 @@ export {
   interventionFollowUpSchema,
   interventionLinkSchema,
   type PedagogicalList,
+  type OccurrenceList,
   type OccurrenceCreate,
   type OccurrenceBatchCreate,
   type InterventionCreate,

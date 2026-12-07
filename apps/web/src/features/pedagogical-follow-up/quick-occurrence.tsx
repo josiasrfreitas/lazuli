@@ -99,7 +99,14 @@ export function QuickOccurrenceDialog({
       classSessionId: lesson.classSessionId,
     });
     if (!parsed) return;
-    save.mutate({ ...parsed, classSessionId: lesson.classSessionId, studentIds: selected });
+    save.mutate({
+      classSessionId: lesson.classSessionId,
+      studentIds: selected,
+      category: parsed.category,
+      title: parsed.title,
+      account: parsed.account,
+      initialResponse: parsed.initialResponse ?? "",
+    });
   }
   const count = selected.length;
   return (

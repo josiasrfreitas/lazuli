@@ -17,13 +17,13 @@ import { parseDateBR } from "~/lib/masks";
 import { trpc } from "~/lib/trpc";
 import { useOccurrenceResize } from "./occurrence-resize";
 import { occurrenceCalendarHours } from "./occurrence-calendar-hours";
-import { studentFollowUpHref } from "./student-navigation";
+import { followUpHrefFor } from "./student-navigation";
 
 const WEEK_END_OFFSET = 6;
 export type OccurrenceStudent = { id: string; name: string };
 export type OccurrenceFormProps = {
   onClose: () => void;
-  student?: OccurrenceStudent | undefined;
+  student: OccurrenceStudent;
   onCreated?: ((id: string) => void) | undefined;
 };
 export type OccurrenceValues = {
@@ -52,7 +52,7 @@ type SaveModel = {
 export type OccurrenceFormModel = {
   outside: boolean;
   setOutside: (value: boolean) => void;
-  student: OccurrenceStudent | undefined;
+  student: OccurrenceStudent;
   mobileList: boolean;
   date: string;
   setDate: Dispatch<SetStateAction<string>>;
@@ -62,7 +62,6 @@ export type OccurrenceFormModel = {
   validation: ReturnType<typeof useValidation>;
   from: string;
   sessions: QueryModel<RouterOutputs["occurrences"]["sessions"]>;
-  roster: QueryModel<RouterOutputs["occurrences"]["roster"]>;
   selected: RouterOutputs["occurrences"]["sessions"][number] | undefined;
   hours: ReturnType<typeof occurrenceCalendarHours>;
   calendarBusy: boolean;
@@ -73,8 +72,8 @@ export type OccurrenceFormModel = {
 };
 type OccurrenceData = Pick<
   OccurrenceFormModel,
-  "from" | "sessions" | "roster" | "selected" | "hours" | "calendarBusy" | "canSubmit"
->;
+  "from" | "sessions" | "selected" | "hours" | "calendarBusy" | "canSubmit"
+> & { lessonId: string };
 
 export function useOccurrenceFormModel({
   onClose,
@@ -85,25 +84,24 @@ export function useOccurrenceFormModel({
   const mobileList = useTeacherMobileList();
   const [date, setDate] = useState(schoolToday);
   const [view, setView] = useState<CalendarView>("day");
-  const [values, setValues] = useState<OccurrenceValues>(() => initialValues(student));
+  const [stored, setValues] = useState<OccurrenceValues>(() => initialValues(student));
+  const [lessonTouched, setLessonTouched] = useState(false);
   const validation = useValidation();
   const prepareResize = useOccurrenceResize(outside, validation.body);
-  const data = useOccurrenceData({ student, date, view, values, mobileList });
+  const data = useOccurrenceData({ student, date, view, mobileList, stored, lessonTouched });
+  // Until the teacher picks a lesson, the most recent one they taught is the answer.
+  const values = { ...stored, classSessionId: data.lessonId };
   const save = useOccurrenceSave({ onClose, onCreated });
   function change(name: keyof OccurrenceValues, value: string): void {
     if (save.isPending) return;
-    setValues((current) => ({
-      ...current,
-      [name]: value,
-      ...(name === "classSessionId" ? { studentId: student?.id ?? "" } : {}),
-    }));
+    if (name === "classSessionId") setLessonTouched(true);
+    setValues((current) => ({ ...current, [name]: value }));
     validation.clear(name);
-    if (name === "classSessionId") validation.clear("studentId");
     save.reset();
   }
   function submit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
-    if (save.isPending || !(outside ? Boolean(student) : data.canSubmit)) return;
+    if (save.isPending || !(outside || data.canSubmit)) return;
     const { occurredOn, occurredTime, classSessionId, ...common } = values;
     const input = outside
       ? {
@@ -131,19 +129,19 @@ export function useOccurrenceFormModel({
     values,
     validation,
     ...data,
-    canSubmit: outside ? Boolean(student) : data.canSubmit,
+    canSubmit: outside || data.canSubmit,
     save,
     change,
     submit,
   };
 }
 
-function initialValues(student: OccurrenceStudent | undefined): OccurrenceValues {
+function initialValues(student: OccurrenceStudent): OccurrenceValues {
   return {
     occurredOn: schoolToday().split("-").toReversed().join("/"),
     occurredTime: "",
     classSessionId: "",
-    studentId: student?.id ?? "",
+    studentId: student.id,
     category: "LEARNING",
     title: "",
     account: "",
@@ -155,27 +153,25 @@ function useOccurrenceData({
   student,
   date,
   view,
-  values,
   mobileList,
+  stored,
+  lessonTouched,
 }: {
-  student: OccurrenceStudent | undefined;
+  student: OccurrenceStudent;
   date: string;
   view: CalendarView;
-  values: OccurrenceValues;
   mobileList: boolean;
+  stored: OccurrenceValues;
+  lessonTouched: boolean;
 }): OccurrenceData {
   const from = view === "week" ? monday(date) : date;
   const sessions = useOccurrenceSessions({ student, from, date, view, mobileList });
-  const roster = trpc.occurrences.roster.useQuery(
-    { id: values.classSessionId },
-    { enabled: !student && Boolean(values.classSessionId) },
-  );
-  const selected = sessions.data?.find((row) => row.id === values.classSessionId);
+  const lessonId = lessonTouched ? stored.classSessionId : (sessions.data?.[0]?.id ?? "");
+  const selected = sessions.data?.find((row) => row.id === lessonId);
   const hours = occurrenceCalendarHours(sessions.data ?? []);
   const calendarBusy = [sessions.isPending, sessions.isFetching].some(Boolean);
-  const ready = rosterReady({ student, roster, studentId: values.studentId });
-  const canSubmit = Boolean(selected) && !calendarBusy && !sessions.isError && ready;
-  return { from, sessions, roster, selected, hours, calendarBusy, canSubmit };
+  const canSubmit = Boolean(selected) && !calendarBusy && !sessions.isError;
+  return { from, sessions, selected, hours, calendarBusy, canSubmit, lessonId };
 }
 
 function useOccurrenceSessions({
@@ -185,13 +181,13 @@ function useOccurrenceSessions({
   view,
   mobileList,
 }: {
-  student: OccurrenceStudent | undefined;
+  student: OccurrenceStudent;
   from: string;
   date: string;
   view: CalendarView;
   mobileList: boolean;
 }): OccurrenceFormModel["sessions"] {
-  const studentFilter = student ? { studentId: student.id } : {};
+  const studentFilter = { studentId: student.id };
   const calendarSessions = trpc.occurrences.sessions.useQuery(
     {
       ...studentFilter,
@@ -218,26 +214,12 @@ function narrowSnapshot(): boolean {
   return globalThis.matchMedia(MOBILE_QUERY).matches;
 }
 
-function rosterReady({
-  student,
-  roster,
-  studentId,
-}: {
-  student: OccurrenceStudent | undefined;
-  roster: QueryModel<RouterOutputs["occurrences"]["roster"]>;
-  studentId: string;
-}): boolean {
-  if (student) return true;
-  return Boolean(
-    roster.data?.some((row) => row.id === studentId) && !roster.isError && !roster.isFetching,
-  );
-}
-
 function useOccurrenceSave({
   onClose,
   onCreated,
 }: Pick<OccurrenceFormProps, "onClose" | "onCreated">): SaveModel {
   const router = useRouter();
+  const pathname = usePathname();
   const utils = trpc.useUtils();
   const save = trpc.occurrences.create.useMutation({
     onSuccess: async (result, submitted) => {
@@ -246,7 +228,7 @@ function useOccurrenceSave({
       if (onCreated) onCreated(result.id);
       else
         router.push(
-          studentFollowUpHref(submitted.studentId, { kind: "occurrence", id: result.id }),
+          followUpHrefFor(pathname, submitted.studentId, { kind: "occurrence", id: result.id }),
         );
     },
   });

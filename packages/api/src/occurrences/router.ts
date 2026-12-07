@@ -11,6 +11,7 @@ import {
   interventionFollowUpSchema,
   interventionLinkSchema,
   pedagogicalListSchema,
+  occurrenceListSchema,
 } from "@lazuli/validators";
 import { staffProcedure, adminProcedure, router } from "../trpc/init.js";
 import type { Context, StaffUser } from "../trpc/context.js";
@@ -65,7 +66,7 @@ export const occurrencesRouter = router({
       ),
     ),
   list: staffProcedure
-    .input(pedagogicalListSchema)
+    .input(occurrenceListSchema)
     .query(({ ctx, input }) => listOccurrences(context(ctx), input)),
   byId: staffProcedure
     .input(byId)

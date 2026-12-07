@@ -13,3 +13,20 @@ export function studentFollowUpHref(studentId: string, selection?: FollowUpSelec
   if (selection) query.set("registro", `${selection.kind}:${selection.id}`);
   return `/alunos/${encodeURIComponent(studentId)}?${query.toString()}#acompanhamento`;
 }
+/** The teacher workspace opens the same record on its own student page. */
+export function teacherFollowUpHref(studentId: string, selection?: FollowUpSelection): string {
+  const query = new URLSearchParams();
+  if (selection) query.set("registro", `${selection.kind}:${selection.id}`);
+  const search = query.toString();
+  return `/professor/alunos/${encodeURIComponent(studentId)}${search ? `?${search}` : ""}#acompanhamento`;
+}
+/** Picks the student route of the area the user is working in. */
+export function followUpHrefFor(
+  pathname: string,
+  studentId: string,
+  selection?: FollowUpSelection,
+): string {
+  return pathname.startsWith("/professor")
+    ? teacherFollowUpHref(studentId, selection)
+    : studentFollowUpHref(studentId, selection);
+}
