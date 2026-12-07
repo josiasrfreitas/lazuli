@@ -5,6 +5,7 @@ import { StudentAttendanceFrame } from "./student-frame";
 import { DeclarationForm } from "./declaration-form";
 import { usePublicLink, type PublicLink } from "./public-link";
 import { StudentReceipt } from "./receipt";
+import styles from "./student-frame.module.css";
 export function StudentAttendancePage(): ReactElement {
   const link = usePublicLink();
   return (
@@ -15,9 +16,18 @@ export function StudentAttendancePage(): ReactElement {
 }
 function PublicContent({ link }: { link: PublicLink }): ReactElement | null {
   if (link.receipt) return <StudentReceipt receipt={link.receipt} />;
-  if (!link.loaded || link.pending) return <p role="status">Abrindo sua aula…</p>;
+  if (!link.loaded || link.pending)
+    return (
+      <p role="status" className={styles.status}>
+        Abrindo sua aula…
+      </p>
+    );
   if (!link.token)
-    return <Alert>Abra o QR ou o link de presença compartilhado pelo docente.</Alert>;
+    return (
+      <Alert>
+        Leia o QR Code projetado em sala ou abra o link de presença que o docente compartilhou.
+      </Alert>
+    );
   if (link.invalid)
     return (
       <ToastAlert variant="destructive">

@@ -1,0 +1,92 @@
+/* Projected check-in: the blackboard in both themes, a white code as large as the room needs. */
+.page {
+  display: grid;
+  align-content: center;
+  min-height: 100dvh;
+  padding: clamp(1.25rem, 4vw, 3.5rem);
+  color: var(--navigation-foreground);
+  background: var(--navigation);
+}
+.layout {
+  display: grid;
+  align-items: center;
+  justify-items: center;
+  gap: clamp(1.5rem, 4vw, 4rem);
+  width: 100%;
+  max-width: 90rem;
+  margin-inline: auto;
+  text-align: center;
+}
+.copy {
+  display: grid;
+  gap: clamp(0.75rem, 1.5vw, 1.5rem);
+  justify-items: center;
+}
+.className {
+  font-size: clamp(1.125rem, 2vw, 1.75rem);
+  font-weight: 600;
+  color: var(--navigation-muted);
+}
+.title {
+  font-family: var(--lz-font-display);
+  font-size: clamp(2.25rem, 5.5vw, 5rem);
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.025em;
+}
+.instruction {
+  max-width: 28ch;
+  font-size: clamp(1.125rem, 2vw, 1.75rem);
+  line-height: 1.35;
+  color: var(--navigation-muted);
+}
+.countdown {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  padding: 0.5rem 1rem;
+  border-radius: 999px;
+  font-size: clamp(1rem, 1.6vw, 1.5rem);
+  font-weight: 600;
+  color: var(--highlight-foreground);
+  background: var(--highlight);
+}
+.countdown strong {
+  font-size: 1.25em;
+  font-variant-numeric: tabular-nums;
+}
+.waiting {
+  font-size: clamp(1.125rem, 2vw, 1.75rem);
+  color: var(--navigation-muted);
+}
+.code {
+  width: min(78vw, 64vh, 34rem);
+  padding: clamp(0.5rem, 1vw, 1rem);
+  border-radius: clamp(1rem, 2vw, 1.75rem);
+  background: var(--qr-surface);
+}
+.code svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.footnote {
+  font-size: clamp(0.875rem, 1.2vw, 1.125rem);
+  color: var(--navigation-muted);
+}
+.alert {
+  max-width: 36rem;
+  color: var(--foreground);
+}
+@media (min-width: 900px) and (orientation: landscape) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr) auto;
+    text-align: left;
+  }
+  .copy {
+    justify-items: start;
+  }
+  .code {
+    width: min(42vw, 78vh, 40rem);
+  }
+}

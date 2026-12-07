@@ -3,6 +3,7 @@
 import type { JSX as ReactJSX } from "react";
 import { useEffect, useState } from "react";
 import { ProjectionCode } from "./projection-code";
+import styles from "./projection.module.css";
 
 export function AttendanceProjectionPreview(): ReactJSX.Element {
   const [url, setUrl] = useState("");
@@ -10,12 +11,20 @@ export function AttendanceProjectionPreview(): ReactJSX.Element {
     setUrl(`${globalThis.location.origin}/presenca/previa${globalThis.location.search}`);
   }, []);
   return (
-    <main className="grid min-h-dvh place-content-center gap-6 bg-background p-6 text-center">
-      <h1 className="font-display text-h2 font-semibold">Confirme sua presença</h1>
-      {url && <ProjectionCode url={url} title="QR Code de demonstração da presença" />}
-      <p className="text-caption text-muted-foreground">
-        Prévia com dados fictícios. Nenhuma presença real será registrada.
-      </p>
+    <main className={styles.page}>
+      <div className={styles.layout}>
+        <div className={styles.copy}>
+          <p className={styles.className}>Essentials 1 · prévia</p>
+          <h1 className={styles.title}>Confirme sua presença</h1>
+          <p className={styles.instruction}>
+            Aponte a câmera do celular, encontre seu nome e confirme.
+          </p>
+          <p className={styles.footnote}>
+            Prévia com dados fictícios. Nenhuma presença real será registrada.
+          </p>
+        </div>
+        {url && <ProjectionCode url={url} title="QR Code de demonstração da presença" />}
+      </div>
     </main>
   );
 }
