@@ -81,7 +81,7 @@ export function AttendanceChart({
   return (
     <figure className={styles.chart} aria-label={`${label}. ${summary}`}>
       <ResponsiveContainer width="100%" minWidth={0} height={CHART_HEIGHT}>
-        <LineChart data={points} margin={{ top: 8, right: 12, bottom: 0, left: 0 }}>
+        <LineChart data={points} margin={{ top: 10, right: 12, bottom: 0, left: 4 }}>
           <CartesianGrid vertical={false} stroke="var(--border-subtle)" />
           <XAxis
             dataKey="label"
@@ -98,7 +98,7 @@ export function AttendanceChart({
             tick={AXIS}
             tickLine={false}
             axisLine={false}
-            width={44}
+            width={52}
           />
           <ReferenceLine
             y={ATTENTION_LINE}

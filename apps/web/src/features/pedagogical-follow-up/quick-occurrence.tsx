@@ -92,6 +92,9 @@ export function QuickOccurrenceDialog({
   }
   function submit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
+    // The dialog is portaled, but React bubbles its submit to any form around the trigger
+    // (the attendance roster); this submission belongs to the occurrence only.
+    event.stopPropagation();
     if (save.isPending) return;
     const parsed = validation.validate(occurrenceCreateSchema, {
       ...values,
