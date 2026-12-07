@@ -118,6 +118,14 @@ export function validDate(date: string): boolean {
 
 export const SCHOOL_WEEK_DAYS = 6;
 
+export function agendaWeekDays(
+  date: string,
+  events: readonly Pick<CalendarLesson, "date">[],
+): number {
+  const sunday = shiftDate(monday(date), SCHOOL_WEEK_DAYS);
+  return events.some((event) => event.date === sunday) ? DAYS_PER_WEEK : SCHOOL_WEEK_DAYS;
+}
+
 export function monday(date: string): string {
   return shiftDate(
     date,

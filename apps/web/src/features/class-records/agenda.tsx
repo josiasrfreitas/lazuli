@@ -13,7 +13,14 @@ import {
   useSessionGeneration,
 } from "./generation-notice";
 import { LessonCalendar } from "./calendar";
-import { agendaDate, agendaEvents, monday, schoolToday, shiftDate } from "./calendar-model";
+import {
+  agendaDate,
+  agendaEvents,
+  agendaWeekDays,
+  monday,
+  schoolToday,
+  shiftDate,
+} from "./calendar-model";
 import { AgendaHeader } from "./agenda-header";
 import { AgendaStudentChip } from "./agenda-student-chip";
 import styles from "./calendar.module.css";
@@ -103,9 +110,6 @@ export function ClassAgenda({
   }
   return (
     <div className={styles.page} data-teacher={teacherView}>
-      {!teacherView && (
-        <AgendaHeader date={date} view={params.visao} today={today} onSelectDate={selectDate} />
-      )}
       {creating && <ScheduleAppointmentDialog onClose={() => setCreating(false)} />}
       <AgendaData
         teacherView={teacherView}
@@ -152,6 +156,15 @@ function AgendaData(props: AgendaDataProps): ReactElement {
   });
   return (
     <>
+      {!props.teacherView && (
+        <AgendaHeader
+          date={props.date}
+          view={props.view}
+          today={schoolToday()}
+          onSelectDate={props.selectDate}
+          weekDays={agendaWeekDays(props.date, events)}
+        />
+      )}
       <AgendaCalendarView
         {...props}
         lessons={events}

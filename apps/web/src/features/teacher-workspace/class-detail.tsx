@@ -23,9 +23,8 @@ export function TeacherClassTabs({
   onSelect: (id: string) => void;
 }): ReactJSX.Element {
   const showPlanning = detail.current && detail.scheduleType !== "PERSONALIZED";
-  const activeTab = tab === "alunos" || (tab === "planejamento" && showPlanning) ? tab : "aulas";
   return (
-    <Tabs value={activeTab} onValueChange={onTab} variant="underline">
+    <Tabs value={tab} onValueChange={onTab} variant="underline">
       <TabsList aria-label="Seções da turma">
         <TabsTab value="aulas">Aulas</TabsTab>
         <TabsTab value="alunos">Alunos</TabsTab>

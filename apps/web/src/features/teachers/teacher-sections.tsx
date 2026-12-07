@@ -79,11 +79,7 @@ export function TeacherSections({
         </div>
         <TeacherSectionMenu busy={busy} />
         <TabsPanel key={section} value={section}>
-          <div
-            className={styles.sectionContent}
-            data-overview={section === OVERVIEW_SECTION || undefined}
-            data-registration={section === "cadastro" || undefined}
-          >
+          <div className={styles.sectionContent} data-section={section}>
             {section === OVERVIEW_SECTION && (
               <TeacherMetrics
                 teacherName={teacher?.name ?? null}

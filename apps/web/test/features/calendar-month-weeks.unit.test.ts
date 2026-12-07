@@ -26,3 +26,11 @@ void test("six-week months and year boundaries remain navigable", () => {
   assert.equal(adjacentMonth("2026-12-31", 1), "2027-01-01");
   assert.equal(adjacentMonth("2026-01-01", -1), "2025-12-01");
 });
+
+void test("includes the selected Sunday even when it is the first day of a month", () => {
+  assert.deepEqual(monthWeeks("2026-11-01", 7)[0], {
+    from: "2026-10-26",
+    through: "2026-11-01",
+    selectDate: "2026-11-01",
+  });
+});

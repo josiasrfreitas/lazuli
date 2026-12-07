@@ -25,7 +25,7 @@
   min-width: 0;
 }
 @media (min-width: 901px) {
-  .sectionContent[data-registration] {
+  .sectionContent[data-section="cadastro"] {
     height: 100%;
   }
 }
@@ -773,7 +773,7 @@
     max-width: 16ch;
     font-size: var(--lz-text-micro);
   }
-  .sectionContent[data-overview] {
+  .sectionContent[data-section="visao-geral"] {
     display: grid;
     min-height: 100%;
   }

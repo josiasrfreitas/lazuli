@@ -58,7 +58,8 @@ export function TeacherClass({
 }): ReactJSX.Element {
   const query = trpc.teacherWorkspace.class.useQuery({ id });
   const [selected, setSelected] = useQueryState("sessao", parseAsString);
-  const [tab, setTab] = useQueryState("secao", parseAsString.withDefault(defaultSection));
+  const [requested, setTab] = useQueryState("secao", parseAsString.withDefault(defaultSection));
+  const tab = teacherClassSection(requested, query.data);
   return (
     <TeacherPage
       title={query.data?.name ?? "Turma"}
@@ -85,4 +86,14 @@ export function TeacherClass({
       )}
     </TeacherPage>
   );
+}
+
+function teacherClassSection(
+  requested: string,
+  detail?: { current: boolean; scheduleType: string },
+): string {
+  if (requested === "alunos") return requested;
+  if (requested === "planejamento" && detail?.current && detail.scheduleType !== "PERSONALIZED")
+    return requested;
+  return "aulas";
 }

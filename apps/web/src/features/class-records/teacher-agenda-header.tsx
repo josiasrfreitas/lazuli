@@ -24,9 +24,10 @@ import styles from "./teacher-agenda.module.css";
 
 const PREVIOUS_WEEK_OFFSET = -7;
 const DAYS_PER_WEEK = 7;
-const WEEK_END_OFFSET = 5;
+
 type View = "dia" | "semana";
 type Props = {
+  weekDays: number;
   date: string;
   view: View;
   onSelectDate: (date: string) => void;
@@ -154,12 +155,13 @@ function AgendaFilters({
 }
 
 function DateNavigation({
+  weekDays,
   date,
   view,
   from,
   today,
   onSelectDate,
-}: Pick<Props, "date" | "view" | "onSelectDate"> & {
+}: Pick<Props, "date" | "view" | "onSelectDate" | "weekDays"> & {
   from: string;
   today: string;
 }): ReactJSX.Element {
@@ -186,7 +188,7 @@ function DateNavigation({
           </Button>
           <span>
             {calendarDate(from, { day: "numeric", month: "short" })} –{" "}
-            {calendarDate(shiftDate(from, WEEK_END_OFFSET), { day: "numeric", month: "short" })}
+            {calendarDate(shiftDate(from, weekDays - 1), { day: "numeric", month: "short" })}
           </span>
           <Button
             variant="ghost"

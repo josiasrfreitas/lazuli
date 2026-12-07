@@ -55,11 +55,9 @@ export function TeacherRecordDocuments({
         pending={documents.loading}
         count={documents.loadError ? undefined : slots.filter((slot) => slot.file).length}
       />
-      {documents.loading ? (
-        <DocumentsLoading />
-      ) : documents.loadError ? (
-        <AttachmentLoadError documents={documents} />
-      ) : (
+      {documents.loading && <DocumentsLoading />}
+      {documents.loadError && <AttachmentLoadError documents={documents} />}
+      {!documents.loading && !documents.loadError && (
         <>
           <div className={styles.documentSelector} role="group" aria-label="Selecionar documento">
             {slots.map((slot) => (
