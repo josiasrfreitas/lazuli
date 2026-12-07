@@ -42,6 +42,7 @@ const labels: Record<string, string> = {
   "finance.confirmPayments": "Payment receipt confirmed",
   "occurrences.list": "Occurrences retrieved",
   "occurrences.create": "Occurrence recorded",
+  "occurrences.createForStudents": "Occurrences recorded for several students",
   "interventions.create": "Intervention recorded",
   "planning.contexts": "Planning contexts retrieved",
   "planning.saveItem": "Planning item saved",

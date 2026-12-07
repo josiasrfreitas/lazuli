@@ -1,4 +1,5 @@
 import type {
+  OccurrenceBatchCreate,
   OccurrenceCreate,
   InterventionCreate,
   InterventionFollowUp,
@@ -45,6 +46,19 @@ export async function createOccurrence(
     },
   });
   return { id: row.id };
+}
+/** Records the same lesson episode for each student, all or none, under the create rules. */
+export async function createOccurrences(
+  context: FollowUpContext,
+  input: OccurrenceBatchCreate,
+): Promise<{ ids: string[] }> {
+  const { studentIds, ...values } = input;
+  const ids: string[] = [];
+  for (const studentId of studentIds) {
+    const row = await createOccurrence(context, { ...values, studentId });
+    ids.push(row.id);
+  }
+  return { ids };
 }
 async function occurrenceStudent(
   context: FollowUpContext,

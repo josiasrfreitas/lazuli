@@ -1,0 +1,255 @@
+"use client";
+
+import { useState, type FormEvent, type ReactNode } from "react";
+import { Check, NotebookPen, X } from "lucide-react";
+import { Button, Field, Label, SegmentedControl, SegmentedControlItem } from "@lazuli/ui";
+import { occurrenceCreateSchema } from "@lazuli/validators";
+import { TextControl } from "~/features/classes/form-controls";
+import { NarrativeField, TaskDialog, useValidation } from "~/features/shared/task-form";
+import { trpc } from "~/lib/trpc";
+import { OccurrenceForm } from "./occurrence-form";
+import styles from "./quick-occurrence.module.css";
+
+export type QuickOccurrenceStudent = { id: string; name: string };
+export type QuickOccurrenceLesson = { classSessionId: string; label: string };
+type QuickOccurrenceProps = {
+  student: QuickOccurrenceStudent;
+  lesson?: QuickOccurrenceLesson;
+  roster?: QuickOccurrenceStudent[];
+  onRecorded?: () => void;
+};
+
+/** Short labels keep the six contexts on two rows of a phone. */
+export const QUICK_CATEGORIES = [
+  ["LEARNING", "Aprendizagem"],
+  ["PARTICIPATION", "Participação"],
+  ["BEHAVIOR", "Convivência"],
+  ["HOMEWORK", "Atividade de casa"],
+  ["MATERIAL", "Material"],
+  ["OTHER", "Outro"],
+] as const;
+type Category = (typeof QUICK_CATEGORIES)[number][0];
+
+/**
+ * Records an occurrence from wherever the student is on screen. With a lesson the teacher skips
+ * the lesson step entirely and may add classmates involved in the same episode.
+ */
+export function QuickOccurrenceButton(props: QuickOccurrenceProps): ReactNode {
+  const [open, setOpen] = useState(false);
+  const close = (): void => setOpen(false);
+  return (
+    <>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-lg"
+        aria-label={`Registrar ocorrência de ${props.student.name}`}
+        title="Registrar ocorrência"
+        onClick={() => setOpen(true)}
+      >
+        <NotebookPen aria-hidden="true" className="size-5" />
+      </Button>
+      {open &&
+        (props.lesson ? (
+          <QuickOccurrenceDialog {...props} lesson={props.lesson} onClose={close} />
+        ) : (
+          <OccurrenceForm
+            student={props.student}
+            onClose={close}
+            onCreated={() => props.onRecorded?.()}
+          />
+        ))}
+    </>
+  );
+}
+
+type Values = { category: Category; title: string; account: string; initialResponse: string };
+const EMPTY: Values = { category: "LEARNING", title: "", account: "", initialResponse: "" };
+
+export function QuickOccurrenceDialog({
+  student,
+  lesson,
+  roster = [],
+  onRecorded,
+  onClose,
+}: QuickOccurrenceProps & { lesson: QuickOccurrenceLesson; onClose: () => void }): ReactNode {
+  const [values, setValues] = useState<Values>(EMPTY);
+  const [selected, setSelected] = useState<string[]>([student.id]);
+  const validation = useValidation();
+  const save = useQuickSave({ onClose, onRecorded });
+  const classmates = roster.filter((row) => row.id !== student.id);
+  const people = [student, ...classmates];
+  function change(name: keyof Values, value: string): void {
+    setValues((current) => ({ ...current, [name]: value }));
+    validation.clear(name);
+    save.reset();
+  }
+  function toggle(id: string): void {
+    setSelected((current) =>
+      current.includes(id) ? current.filter((row) => row !== id) : [...current, id],
+    );
+    validation.clear("studentId");
+  }
+  function submit(event: FormEvent<HTMLFormElement>): void {
+    event.preventDefault();
+    if (save.isPending) return;
+    const parsed = validation.validate(occurrenceCreateSchema, {
+      ...values,
+      studentId: selected[0] ?? "",
+      classSessionId: lesson.classSessionId,
+    });
+    if (!parsed) return;
+    save.mutate({ ...parsed, classSessionId: lesson.classSessionId, studentIds: selected });
+  }
+  const count = selected.length;
+  return (
+    <TaskDialog
+      title="Registrar ocorrência"
+      description={lesson.label}
+      onClose={onClose}
+      pending={save.isPending}
+      firstField="title"
+      formId="quick-occurrence"
+      submitLabel={count > 1 ? `Registrar para ${count} alunos` : "Registrar ocorrência"}
+      pendingLabel="Registrando"
+      submitDisabled={count === 0}
+      submitIcon={<Check aria-hidden="true" className="size-4" />}
+      cancelIcon={<X aria-hidden="true" className="size-4" />}
+      bodyRef={validation.body}
+      error={save.error?.message}
+    >
+      <form id="quick-occurrence" noValidate onSubmit={submit} className={styles.form}>
+        <fieldset disabled={save.isPending} className={styles.fields}>
+          <legend className="sr-only">Ocorrência na aula</legend>
+          <StudentChips
+            people={people}
+            selected={selected}
+            toggle={toggle}
+            error={count === 0 ? "Selecione ao menos um aluno." : undefined}
+          />
+          <Field>
+            <Label id="quick-occurrence-category">Contexto</Label>
+            <SegmentedControl
+              aria-labelledby="quick-occurrence-category"
+              value={values.category}
+              onValueChange={(value) => value && change("category", value)}
+              wrap
+            >
+              {QUICK_CATEGORIES.map(([value, label]) => (
+                <SegmentedControlItem key={value} value={value}>
+                  {label}
+                </SegmentedControlItem>
+              ))}
+            </SegmentedControl>
+          </Field>
+          <TextControl
+            name="title"
+            label="Título"
+            value={values.title}
+            onChange={(value) => change("title", value)}
+            placeholder="Ex.: Não trouxe o livro"
+            error={validation.errors.title}
+          />
+          <NarrativeField
+            name="account"
+            label="O que aconteceu?"
+            value={values.account}
+            onChange={(value) => change("account", value)}
+            placeholder="Os fatos observados, em poucas linhas."
+            error={validation.errors.account}
+            rows={4}
+          />
+          <NarrativeField
+            name="initialResponse"
+            label="Ação imediata (opcional)"
+            value={values.initialResponse}
+            onChange={(value) => change("initialResponse", value)}
+            placeholder="Ex.: Combinei de trazer na próxima aula."
+            error={validation.errors.initialResponse}
+            rows={2}
+          />
+        </fieldset>
+      </form>
+    </TaskDialog>
+  );
+}
+
+function StudentChips({
+  people,
+  selected,
+  toggle,
+  error,
+}: {
+  people: QuickOccurrenceStudent[];
+  selected: string[];
+  toggle: (id: string) => void;
+  error: string | undefined;
+}): ReactNode {
+  if (people.length === 1)
+    return (
+      <p className={styles.single}>
+        <span className={styles.singleLabel}>Aluno</span>
+        <strong>{people[0]?.name}</strong>
+      </p>
+    );
+  return (
+    <fieldset className={styles.people}>
+      <legend className={styles.peopleLegend}>
+        Alunos envolvidos <span>· toque para incluir colegas</span>
+      </legend>
+      <div className={styles.chips}>
+        {people.map((row) => {
+          const pressed = selected.includes(row.id);
+          return (
+            <button
+              key={row.id}
+              type="button"
+              className={styles.chip}
+              aria-pressed={pressed}
+              onClick={() => toggle(row.id)}
+            >
+              {pressed && <Check aria-hidden="true" className="size-3.5" />}
+              {row.name}
+            </button>
+          );
+        })}
+      </div>
+      {error && (
+        <p role="alert" className={styles.error}>
+          {error}
+        </p>
+      )}
+    </fieldset>
+  );
+}
+
+type QuickInput = {
+  classSessionId: string;
+  studentIds: string[];
+  category: Category;
+  title: string;
+  account: string;
+  initialResponse: string;
+};
+function useQuickSave({
+  onClose,
+  onRecorded,
+}: {
+  onClose: () => void;
+  onRecorded?: (() => void) | undefined;
+}): {
+  isPending: boolean;
+  error: { message: string } | null;
+  mutate: (input: QuickInput) => void;
+  reset: () => void;
+} {
+  const utils = trpc.useUtils();
+  const save = trpc.occurrences.createForStudents.useMutation({
+    onSuccess: async () => {
+      await Promise.all([utils.occurrences.invalidate(), utils.dashboard.invalidate()]);
+      onClose();
+      onRecorded?.();
+    },
+  });
+  return save;
+}

@@ -248,6 +248,7 @@ export {
   occurrenceCategorySchema,
   pedagogicalListSchema,
   occurrenceCreateSchema,
+  occurrenceBatchCreateSchema,
   occurrenceLinkSchema,
   occurrenceUpdateSchema,
   occurrenceStatusSchema,
@@ -258,6 +259,7 @@ export {
   interventionLinkSchema,
   type PedagogicalList,
   type OccurrenceCreate,
+  type OccurrenceBatchCreate,
   type InterventionCreate,
   type InterventionFollowUp,
 } from "./occurrences.js";

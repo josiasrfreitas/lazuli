@@ -3,6 +3,7 @@ import {
   z,
   civilDateSchema,
   occurrenceCreateSchema,
+  occurrenceBatchCreateSchema,
   occurrenceLinkSchema,
   occurrenceUpdateSchema,
   occurrenceStatusChangeSchema,
@@ -31,6 +32,7 @@ import {
 } from "./read.js";
 import {
   createOccurrence,
+  createOccurrences,
   linkOccurrences,
   updateOccurrence,
   createIntervention,
@@ -100,6 +102,11 @@ export const occurrencesRouter = router({
     .input(occurrenceCreateSchema)
     .mutation(({ ctx, input }) =>
       ctx.db.$transaction((database) => createOccurrence({ ...context(ctx), database }, input)),
+    ),
+  createForStudents: staffProcedure
+    .input(occurrenceBatchCreateSchema)
+    .mutation(({ ctx, input }) =>
+      ctx.db.$transaction((database) => createOccurrences({ ...context(ctx), database }, input)),
     ),
   link: staffProcedure
     .input(occurrenceLinkSchema)
