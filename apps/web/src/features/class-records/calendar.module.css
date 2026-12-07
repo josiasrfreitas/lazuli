@@ -9,7 +9,7 @@
 }
 .pageHeader {
   padding: 0.5rem 0.75rem;
-  background: var(--toolbar);
+
   border-radius: var(--radius-lg);
   display: flex;
   align-items: center;
@@ -101,7 +101,8 @@
 }
 .lesson {
   composes: tone from "./event-tone.module.css";
-  display: block;
+  display: flex;
+  align-items: flex-start;
   container: lesson-card / size;
   width: 100%;
   height: 100%;

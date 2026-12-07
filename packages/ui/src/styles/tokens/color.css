@@ -77,6 +77,12 @@
   --accent-hover: #d4e1f0;
   --accent-active: #cfdfed;
   --accent-foreground: var(--lz-ref-blue-800);
+  --agenda-regular-surface: #1765b5;
+  --agenda-personalized-surface: #7041aa;
+  --agenda-vip-surface: #007378;
+  --agenda-appointment-surface: #ab4915;
+  --agenda-experimental-surface: #168052;
+  --agenda-event-foreground: #ffffff;
   --lesson-regular-surface: var(--lz-ref-blue-100);
   --lesson-regular-foreground: var(--lz-ref-blue-800);
   --lesson-personalized-surface: #f3ebf8;
@@ -192,6 +198,12 @@
   --accent-hover: #293e65;
   --accent-active: #26395c;
   --accent-foreground: #d2e1f5;
+  --agenda-regular-surface: #73acfa;
+  --agenda-personalized-surface: #b08af1;
+  --agenda-vip-surface: #4bc5cb;
+  --agenda-appointment-surface: #f6a267;
+  --agenda-experimental-surface: #58c79a;
+  --agenda-event-foreground: #111a2d;
   --lesson-regular-surface: #1c2c40;
   --lesson-regular-foreground: var(--accent-foreground);
   --lesson-personalized-surface: #2c2535;

@@ -115,6 +115,8 @@ export function validDate(date: string): boolean {
   return !Number.isNaN(value.getTime()) && value.toISOString().slice(0, DATE_LENGTH) === date;
 }
 
+export const SCHOOL_WEEK_DAYS = 6;
+
 export function monday(date: string): string {
   return shiftDate(
     date,
@@ -129,9 +131,10 @@ export function calendarDate(date: string, options: Intl.DateTimeFormatOptions):
 }
 
 export function lessonStage(lesson: CalendarLesson): string {
-  return lesson.scheduleType === "PERSONALIZED"
-    ? "Estágios individuais"
-    : (lesson.stageName ?? "Estágio não informado");
+  return (
+    lesson.stageName ??
+    (lesson.scheduleType === "PERSONALIZED" ? "Estágios individuais" : "Estágio não informado")
+  );
 }
 
 export function stageIdentity(lesson: CalendarLesson): { series: string; stage: string } {

@@ -46,9 +46,11 @@ export function LessonCardContent({
       <span className={styles.teacher} data-calendar-detail>
         {lesson.teacher ?? "Docente a definir"}
       </span>
-      <span className={styles.context} data-calendar-detail>
-        {context}
-      </span>
+      {context && (
+        <span className={styles.context} data-calendar-detail>
+          {context}
+        </span>
+      )}
     </span>
   );
 }

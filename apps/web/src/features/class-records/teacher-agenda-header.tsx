@@ -24,7 +24,7 @@ import styles from "./teacher-agenda.module.css";
 
 const PREVIOUS_WEEK_OFFSET = -7;
 const DAYS_PER_WEEK = 7;
-const WEEK_END_OFFSET = 6;
+const WEEK_END_OFFSET = 5;
 type View = "dia" | "semana";
 type Props = {
   date: string;

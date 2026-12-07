@@ -66,6 +66,8 @@ export type ScheduleCalendarProps<Event extends CalendarEvent = CalendarEvent> =
     /** Read-only agendas can omit the empty time grid while retaining navigation. */
     emptyDisplay?: "grid" | "message";
     /** Fit every day and overlap lane within the container, or retain readable scrolling lanes. */
+    /** Minimum resting width per simultaneous weekly event in scroll mode, in pixels. */
+    minWeeklyLaneWidth?: number;
     widthBehavior?: "scroll" | "fit";
     status?: "ready" | "loading" | "error";
     errorMessage?: string;

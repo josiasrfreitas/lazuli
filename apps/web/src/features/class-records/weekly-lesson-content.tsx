@@ -11,6 +11,7 @@ import type { CalendarLesson } from "./calendar-model";
 import { LessonFormat } from "./lesson-format";
 import { lessonPresenceLabel } from "./lesson-markers";
 import {
+  compactClassCode,
   EVENT_LABELS,
   primaryEventType,
   lessonCardIdentity,
@@ -39,10 +40,17 @@ export function weeklyLessonLabel(lesson: CalendarLesson): string {
 /** Weekly density follows the card's available area, independently of the daily layout. */
 export function WeeklyLessonContent({ lesson }: { lesson: CalendarLesson }): ReactJSX.Element {
   const { title, context } = lessonCardIdentity(lesson);
+  const code =
+    lesson.appointment || lesson.experimental ? null : compactClassCode(lesson.className);
   return (
-    <span className={styles.content} data-cancelled={lesson.state === "CANCELLED"}>
+    <span
+      className={styles.content}
+      data-has-code={Boolean(code)}
+      data-cancelled={lesson.state === "CANCELLED"}
+    >
       <strong className={styles.title} data-calendar-detail>
-        {title}
+        <span className={styles.fullTitle}>{title}</span>
+        {code && <span className={styles.compactCode}>{code}</span>}
       </strong>
       <span className={styles.header}>
         <span className={styles.time} data-calendar-detail>
