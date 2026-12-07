@@ -27,10 +27,10 @@ const TEACHER_PATHS = [
   "/professor",
   "/professor/agenda",
   "/professor/turmas",
-  "/professor/analytics",
   "/professor/alunos",
-  "/professor/acompanhamento",
   ASSESSMENTS_PATH,
+  "/professor/acompanhamento",
+  "/professor/analytics",
 ];
 const STUDENTS_LABEL = "Alunos";
 const PEDAGOGICAL_LABEL = "Pedagógico";

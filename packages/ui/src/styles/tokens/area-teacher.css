@@ -1,0 +1,209 @@
+/*
+ * Teacher area palette ("caderneta"). The teacher workspace overrides semantic roles only,
+ * so every shared component follows without branching. The attribute sits on <html>, which
+ * also covers portaled dialogs, popovers and toasts.
+ *
+ * Light reads as a class register: paper surfaces, chalk-grey canvas, blackboard-green ink
+ * for actions, a red correction pen for absences and a highlighter yellow for attention.
+ * Dark is the blackboard itself.
+ */
+:root {
+  --lz-ref-board-950: #0b110f;
+  --lz-ref-board-900: #0f1714;
+  --lz-ref-board-850: #16211d;
+  --lz-ref-board-800: #1d2b26;
+  --lz-ref-board-700: #133a2f;
+  --lz-ref-board-600: #174a3a;
+  --lz-ref-board-500: #1e5b47;
+  --lz-ref-board-400: #2f7a60;
+  --lz-ref-jade-300: #6fcfa4;
+  --lz-ref-jade-200: #9edcbf;
+  --lz-ref-chalk: #f4f6f3;
+  --lz-ref-paper: #fcfcfa;
+  --lz-ref-highlighter: #f2c14e;
+  --lz-ref-pen: #a9312a;
+
+  /* Defaults outside the teacher area keep the shared status meanings. */
+  --mark-present: var(--success);
+  --mark-present-surface: var(--success-muted);
+  --mark-absent: var(--destructive);
+  --mark-absent-surface: var(--destructive-muted);
+  --highlight: var(--warning-muted);
+  --highlight-foreground: var(--warning);
+  --surface-raised: var(--popover);
+}
+
+html[data-area="teacher"]:not(.dark) {
+  --lz-font-body: var(--lz-font-grotesk);
+
+  --background: #eceeea;
+  --foreground: #18201d;
+  --heading: #111814;
+  --card: var(--lz-ref-paper);
+  --record-summary-surface: var(--card);
+  --card-foreground: var(--foreground);
+  --popover: #ffffff;
+  --popover-foreground: var(--foreground);
+  --field: #ffffff;
+  --table-heading: #e1e6e1;
+  --table-heading-foreground: var(--foreground);
+  --muted: #e3e8e3;
+  --muted-foreground: #4f5b55;
+
+  --primary: var(--lz-ref-board-500);
+  --primary-hover: var(--lz-ref-board-600);
+  --primary-active: var(--lz-ref-board-700);
+  --primary-foreground: var(--lz-ref-chalk);
+  --secondary: #e4e9e4;
+  --secondary-foreground: var(--foreground);
+  --accent: #dcebe3;
+  --accent-hover: #d0e4d9;
+  --accent-active: #c6dfd1;
+  --accent-foreground: var(--lz-ref-board-600);
+  --interactive: var(--lz-ref-board-500);
+  --interactive-hover: var(--lz-ref-board-600);
+  --interactive-active: var(--lz-ref-board-700);
+  --brand-link: var(--interactive);
+  --brand-link-hover: var(--interactive-hover);
+  --brand-link-active: var(--interactive-active);
+  --ring: var(--lz-ref-board-400);
+
+  --border: #c9d1cb;
+  --border-subtle: #dfe5e0;
+  --border-strong: #9aa59e;
+  --input: #6b7871;
+  --brand: var(--lz-ref-board-500);
+  --brand-foreground: var(--lz-ref-chalk);
+  --brand-rule: var(--border);
+  --icon: #2b6652;
+  --selection-indicator: var(--lz-ref-board-500);
+  --icon-active: var(--selection-indicator);
+
+  --navigation: var(--lz-ref-board-700);
+  --navigation-bar: var(--background);
+  --navigation-foreground: #f1f5f2;
+  --navigation-muted: #c3d6cc;
+  --navigation-active: #1f4f40;
+  --navigation-border: #0e2c23;
+  --navigation-icon: #dde8e2;
+  --navigation-marker: var(--lz-ref-highlighter);
+  --navigation-focus: var(--lz-ref-jade-200);
+
+  --success: #1d6343;
+  --success-muted: #e2f0e7;
+  --warning: #7a5000;
+  --warning-muted: #fbefcc;
+  --info: #2a5b82;
+  --info-muted: #e4edf5;
+  --destructive: var(--lz-ref-pen);
+  --destructive-hover: #9b2c26;
+  --destructive-active: #82241f;
+  --destructive-foreground: #ffffff;
+  --destructive-muted: #fbe8e5;
+
+  --academic-panel-surface: var(--card);
+  --academic-panel-foreground: var(--foreground);
+  --academic-panel-muted: var(--muted-foreground);
+  --academic-panel-accent: var(--primary);
+  --academic-panel-divider: var(--border-subtle);
+  --chart-gold: #6d5310;
+  --overlay: rgb(17 24 20 / 42%);
+  --scrollbar-thumb: #b9c3bc;
+  --scrollbar-thumb-hover: #7f8b84;
+
+  /* Teacher-only roles: attendance marks and the highlighter used for attention. */
+  --mark-present: var(--success);
+  --mark-present-surface: var(--success-muted);
+  --mark-absent: var(--destructive);
+  --mark-absent-surface: var(--destructive-muted);
+  --highlight: var(--lz-ref-highlighter);
+  --highlight-foreground: #2a1f00;
+  --surface-raised: #ffffff;
+}
+
+html[data-area="teacher"].dark {
+  --lz-font-body: var(--lz-font-grotesk);
+
+  --background: var(--lz-ref-board-900);
+  --foreground: #e3ebe6;
+  --heading: #f2f6f3;
+  --card: var(--lz-ref-board-850);
+  --record-summary-surface: var(--card);
+  --card-foreground: var(--foreground);
+  --popover: var(--lz-ref-board-800);
+  --popover-foreground: var(--foreground);
+  --field: #121c18;
+  --table-heading: #1f2e28;
+  --table-heading-foreground: var(--foreground);
+  --muted: #1c2924;
+  --muted-foreground: #a3b5ab;
+
+  --primary: var(--lz-ref-jade-300);
+  --primary-hover: #82d8b2;
+  --primary-active: #5ec497;
+  --primary-foreground: #0a1a13;
+  --secondary: #1f2e28;
+  --secondary-foreground: var(--foreground);
+  --accent: #1e3a30;
+  --accent-hover: #234238;
+  --accent-active: #264a3e;
+  --accent-foreground: #cdeadb;
+  --interactive: #84d6b2;
+  --interactive-hover: #a2e2c6;
+  --interactive-active: #bdebd6;
+  --brand-link: var(--interactive);
+  --brand-link-hover: var(--interactive-hover);
+  --brand-link-active: var(--interactive-active);
+  --ring: #84d6b2;
+
+  --border: #2c3d36;
+  --border-subtle: #223129;
+  --border-strong: #42584e;
+  --input: #71897d;
+  --brand: var(--lz-ref-highlighter);
+  --brand-foreground: #1f1600;
+  --brand-rule: var(--border);
+  --icon: #9fc4b2;
+  --selection-indicator: #84d6b2;
+  --icon-active: var(--selection-indicator);
+
+  --navigation: var(--lz-ref-board-950);
+  --navigation-bar: var(--background);
+  --navigation-foreground: var(--foreground);
+  --navigation-muted: #a9bcb2;
+  --navigation-active: #1c3029;
+  --navigation-border: var(--border-subtle);
+  --navigation-icon: var(--icon);
+  --navigation-marker: var(--lz-ref-highlighter);
+  --navigation-focus: var(--lz-ref-jade-200);
+
+  --success: #95d8b2;
+  --success-muted: #17301f;
+  --warning: #f2cf73;
+  --warning-muted: #362c14;
+  --info: #9cc3e6;
+  --info-muted: #172a3a;
+  --destructive: #f29b91;
+  --destructive-hover: #f6b2aa;
+  --destructive-active: #f9c6c0;
+  --destructive-foreground: #2a0e0b;
+  --destructive-muted: #3b201d;
+
+  --academic-panel-surface: var(--card);
+  --academic-panel-foreground: var(--foreground);
+  --academic-panel-muted: var(--muted-foreground);
+  --academic-panel-accent: var(--brand);
+  --academic-panel-divider: var(--border-subtle);
+  --chart-gold: var(--brand);
+  --overlay: rgb(4 8 6 / 66%);
+  --scrollbar-thumb: #3a4f46;
+  --scrollbar-thumb-hover: #5f786c;
+
+  --mark-present: var(--success);
+  --mark-present-surface: var(--success-muted);
+  --mark-absent: var(--destructive);
+  --mark-absent-surface: var(--destructive-muted);
+  --highlight: var(--lz-ref-highlighter);
+  --highlight-foreground: #1f1600;
+  --surface-raised: var(--lz-ref-board-800);
+}

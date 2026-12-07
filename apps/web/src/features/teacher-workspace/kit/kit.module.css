@@ -1,0 +1,128 @@
+/* Teacher kit: panels, metrics and bars. Paper panels sit on the chalk canvas by a tone step;
+   nothing at rest carries a shadow. Numbers use tabular figures. */
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  min-width: 0;
+  padding: 1.125rem 1rem;
+  border-radius: 0.875rem;
+  background: var(--card);
+}
+.panel[data-tone="board"] {
+  color: var(--primary-foreground);
+  background: var(--primary);
+}
+.panel[data-tone="board"] .panelDescription,
+.panel[data-tone="board"] .metricLabel,
+.panel[data-tone="board"] .metricDetail {
+  color: color-mix(in oklch, var(--primary-foreground) 78%, transparent);
+}
+.panel[data-tone="board"] .panelTitle,
+.panel[data-tone="board"] .metricValue {
+  color: var(--primary-foreground);
+}
+.panelHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-width: 0;
+}
+.panelTitle {
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--heading);
+}
+.panelDescription {
+  margin-top: 0.125rem;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  color: var(--muted-foreground);
+}
+.panelAction {
+  flex-shrink: 0;
+}
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.625rem;
+}
+.metric {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+  padding: 0.875rem 1rem;
+  border-radius: 0.875rem;
+  background: var(--card);
+}
+.metric[data-flat="true"] {
+  padding: 0;
+  background: transparent;
+}
+.metricLabel {
+  font-size: 0.8125rem;
+  line-height: 1.3;
+  color: var(--muted-foreground);
+}
+.metricValue {
+  font-size: 1.75rem;
+  font-weight: 650;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  color: var(--heading);
+}
+.metric[data-tone="present"] .metricValue {
+  color: var(--mark-present);
+}
+.metric[data-tone="absent"] .metricValue {
+  color: var(--mark-absent);
+}
+.metric[data-tone="warning"] .metricValue {
+  color: var(--warning);
+}
+.metricDetail {
+  font-size: 0.8125rem;
+  line-height: 1.35;
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+.bar {
+  display: block;
+  width: 100%;
+  height: 0.5rem;
+  overflow: visible;
+}
+.barTrack {
+  fill: var(--muted);
+}
+.barValue {
+  fill: var(--primary);
+}
+.bar[data-tone="present"] .barValue {
+  fill: var(--mark-present);
+}
+.bar[data-tone="absent"] .barValue {
+  fill: var(--mark-absent);
+}
+.bar[data-tone="warning"] .barValue {
+  fill: var(--warning);
+}
+.bar[data-tone="neutral"] .barValue {
+  fill: var(--muted-foreground);
+}
+@media (min-width: 640px) {
+  .panel {
+    padding: 1.375rem 1.5rem;
+  }
+  .metrics {
+    grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+    gap: 0.75rem;
+  }
+  .metricValue {
+    font-size: 2rem;
+  }
+}

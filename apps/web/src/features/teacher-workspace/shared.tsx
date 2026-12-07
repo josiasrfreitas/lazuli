@@ -25,7 +25,7 @@ export function TeacherPage({
       <header className={styles.header}>
         {back && (
           <Link href={back} aria-label="Voltar" className={styles.back}>
-            <ArrowLeft className="size-4" />
+            <ArrowLeft className="size-5" aria-hidden="true" />
           </Link>
         )}
         <div className={styles.identity}>
@@ -89,7 +89,7 @@ export function TeacherLinkRow({
         {(children || subtitle) && <div className={styles.rowSubtitle}>{children ?? subtitle}</div>}
       </div>
       {trailing}
-      <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+      <ChevronRight className={`size-4 ${styles.rowChevron}`} aria-hidden="true" />
     </Link>
   );
 }
