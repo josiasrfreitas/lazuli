@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type ReactElement } from "react";
-import { normalizeSearch } from "@lazuli/domain";
+import { availableMaterialBooks, materialBookOptions } from "./material-book-options";
 import type { RouterOutputs } from "@lazuli/api";
 import { Button, Field, FieldError, Label, SearchSelect } from "@lazuli/ui";
 import { Plus, X } from "lucide-react";
@@ -14,8 +14,6 @@ type Props = Pick<FormProps, "fields" | "change" | "errors"> & {
   failed: boolean;
   retry: () => void;
 };
-
-const MAX_BOOK_SUGGESTIONS = 5;
 
 export function MaterialStages(props: Props): ReactElement {
   const selected =
@@ -113,14 +111,6 @@ function MaterialBook({
   );
 }
 
-export function materialBookOptions(options: Props["options"]): BookSelectionProps["books"] {
-  return (options ?? []).map((stage) => ({
-    id: stage.id,
-    label: `${stage.name} · ${stage.internalCode}`,
-    description: stage.track.name,
-  }));
-}
-
 function RemoveMaterialBook({
   visible,
   index,
@@ -148,7 +138,7 @@ type BookSelectionProps = {
   selected: string[];
   id: string;
   index: number;
-  books: Array<{ id: string; label: string; description: string }>;
+  books: ReturnType<typeof materialBookOptions>;
   value: { id: string; label: string; description: string } | null;
   query: string;
   setQuery: (value: string) => void;
@@ -178,18 +168,12 @@ export function MaterialBookSelection({
       <Label>Livro {index + 1}</Label>
       <SearchSelect
         name={`material-stage-${index}`}
-        placeholder="Buscar livro ou estágio…"
+        placeholder="Buscar por livro, código ou track…"
         showSearchIcon
         value={value}
         query={query}
         onQueryChange={setQuery}
-        options={books
-          .filter(
-            (book) =>
-              (book.id === id || !selected.includes(book.id)) &&
-              normalizeSearch(`${book.label} ${book.description}`).includes(normalizeSearch(query)),
-          )
-          .slice(0, MAX_BOOK_SUGGESTIONS)}
+        options={availableMaterialBooks(books, { selected, id, query })}
         onSelect={(book) => select(book.id)}
         onClear={remove}
         loading={pending}
