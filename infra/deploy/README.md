@@ -5,19 +5,22 @@
 - `Infrastructure preview`: PR interno para `main` com alterações em infra, workflow ou
   dependências executa `pulumi preview` nas stacks `shared`, `staging`, `prod`, `billing`
   e `automation`. Resultado no resumo de cada job. Forks e Dependabot não recebem segredos.
-- `Infrastructure apply`: acionamento manual em `main`, escolha de stack. Gera um plano
-  novo e aplica esse mesmo plano/revisão. Não aplica automaticamente ao fazer merge.
+- `Infrastructure apply`: gera um plano novo e aplica esse mesmo plano e revisão. O
+  acionamento manual em `main` continua disponível para `staging`, `prod`, `shared` e
+  `billing`. A stack `automation` é operada localmente.
 - `Deployment image`: PR compila a imagem ARM completa sem credenciais AWS.
 - `Deploy application`: automático após a CI aprovar um push em `main`, somente quando
   `CD_TARGET_ENVIRONMENT` no repositório for `prod` (ou `staging` durante o teste do CD).
-  Sem essa variável, não há deploy automático. O modo automático implanta a aplicação
-  completa da revisão aprovada pela CI. O acionamento manual em `main` continua disponível:
+  Sem essa variável, não há apply ou deploy automático. O fluxo automático aplica a
+  stack selecionada no environment GitHub `infra-apply` e, após o sucesso, implanta a
+  aplicação da mesma revisão aprovada pela CI. O acionamento manual em `main` continua disponível:
   escolhe `staging`/`prod`, `smoke`/`application` e opcionalmente um SHA completo. O SHA
   precisa pertencer a `main` e ter a CI aprovada. Para experimentos, o workflow manual
   também pode rodar numa branch `staging/*` e publicar somente em staging, sem exigir CI.
   O build ARM acontece no GitHub; o environment e a role AWS continuam limitados a staging.
-  Produção mantém a regra de revisão de `main` aprovada pela CI. Uma revisão automática já
-  substituída em `main` é ignorada antes de assumir a role AWS.
+  Produção mantém a regra de revisão de `main` aprovada pela CI. O apply e o deploy
+  automáticos conferem se a revisão ainda é a ponta de `main` antes de assumir suas
+  roles AWS.
 
 Para publicar um experimento após enviar uma branch `staging/*` ao GitHub:
 
@@ -33,13 +36,15 @@ Para validar o CD sem afetar produção, definir temporariamente
 `main` e conferir o deploy completo. Remover a variável após o teste com
 `gh variable delete CD_TARGET_ENVIRONMENT`. Quando domínio/remetente Resend, stack e
 primeiro deploy manual de produção estiverem validados, definir a variável como `prod`.
-O deploy automático não executa `pulumi up`; alterações de infraestrutura devem ser
-aplicadas antes de reativar o CD para produção.
+O Pulumi avalia o estado desejado completo do alvo em cada execução automática.
+Se um push for substituído, o próximo push aprovado reaplica o estado desejado da revisão
+mais recente. Mudanças em `shared` e `billing` continuam no fluxo manual. Aplique as
+mudanças em `shared` antes de depender de suas saídas em `staging` ou `prod`.
 
-Os jobs elegíveis de escrita compartilham `concurrency: aws-operations`, sem interromper o
-job em execução. O GitHub mantém só um job pendente por grupo; um novo pendente pode
-substituir o anterior. Conferir o histórico e reexecutar uma operação manual substituída.
-Não iniciar uma operação local enquanto houver uma aplicação pela CI.
+Os workflows de escrita compartilham o grupo de concorrência `aws-operations`. O
+fluxo automático mantém a exclusão mútua do apply até o fim do deploy. A fila comporta
+até 100 execuções pendentes sem interromper a execução atual. Não iniciar uma operação
+local enquanto houver uma aplicação pela CI.
 O plano de um PR é informativo: não é reaproveitado após merge porque código e estado
 podem mudar. Planos podem conter informações sensíveis e não são publicados como artifact.
 

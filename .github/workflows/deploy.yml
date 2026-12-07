@@ -3,6 +3,7 @@ on:
   workflow_run:
     workflows: [CI]
     types: [completed]
+    branches: [main]
   workflow_dispatch:
     inputs:
       environment:
@@ -21,21 +22,44 @@ on:
         required: false
 permissions:
   contents: read
+concurrency:
+  group: >-
+    ${{ (github.event_name == 'workflow_dispatch' ||
+         (github.event.workflow_run.conclusion == 'success' &&
+          github.event.workflow_run.event == 'push' &&
+          github.event.workflow_run.head_branch == 'main' &&
+          github.event.workflow_run.head_repository.full_name == github.repository &&
+          (vars.CD_TARGET_ENVIRONMENT == 'staging' || vars.CD_TARGET_ENVIRONMENT == 'prod')))
+        && 'aws-operations' || format('deploy-{0}', github.run_id) }}
+  queue: max
 jobs:
-  deploy:
+  apply-infrastructure:
     if: >-
-      (github.event_name == 'workflow_dispatch' &&
-       (github.ref == 'refs/heads/main' ||
-        (inputs.environment == 'staging' && startsWith(github.ref, 'refs/heads/staging/')))) ||
-      (github.event_name == 'workflow_run' &&
-       github.event.workflow_run.conclusion == 'success' &&
-       github.event.workflow_run.event == 'push' &&
-       github.event.workflow_run.head_branch == 'main' &&
-       github.event.workflow_run.head_repository.full_name == github.repository &&
-       (vars.CD_TARGET_ENVIRONMENT == 'staging' || vars.CD_TARGET_ENVIRONMENT == 'prod'))
-    concurrency:
-      group: aws-operations
-      cancel-in-progress: false
+      github.event_name == 'workflow_run' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      (vars.CD_TARGET_ENVIRONMENT == 'staging' || vars.CD_TARGET_ENVIRONMENT == 'prod')
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/infra-apply.yml
+    with:
+      stack: ${{ vars.CD_TARGET_ENVIRONMENT }}
+      revision: ${{ github.event.workflow_run.head_sha }}
+    secrets:
+      PULUMI_CONFIG_PASSPHRASE: ${{ secrets.PULUMI_CONFIG_PASSPHRASE }}
+  deploy:
+    needs: apply-infrastructure
+    if: >-
+      !cancelled() &&
+      ((github.event_name == 'workflow_dispatch' &&
+        (github.ref == 'refs/heads/main' ||
+         (inputs.environment == 'staging' && startsWith(github.ref, 'refs/heads/staging/')))) ||
+       (github.event_name == 'workflow_run' &&
+        needs.apply-infrastructure.result == 'success' &&
+        needs.apply-infrastructure.outputs.applied == 'true'))
     environment: app-${{ inputs.environment || vars.CD_TARGET_ENVIRONMENT }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
