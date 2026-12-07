@@ -52,7 +52,7 @@ async function fixture(tx: TransactionClient): Promise<{
       name: suffix,
       tracks: {
         create: {
-          name: "Adultos / English Main",
+          name: "Robótica",
           stages: { create: { name: "Essentials 1", internalCode: "E1", sequence: 1 } },
         },
       },
@@ -97,6 +97,8 @@ void after(() => db.$disconnect());
 void it("persists a purchase-specific card rate with its charged total and net receivable without changing defaults", async () => {
   await scenario(async (tx, { stageId, values }) => {
     const service = finance(tx, ADMIN.id);
+    const options = await service.contractMaterialOptions();
+    assert.equal(options.find((option) => option.id === stageId)?.track.name, "Robótica");
     const input = {
       ...values,
       material: {

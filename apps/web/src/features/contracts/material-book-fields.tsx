@@ -15,8 +15,6 @@ type Props = Pick<FormProps, "fields" | "change" | "errors"> & {
   retry: () => void;
 };
 
-const MAX_BOOK_SUGGESTIONS = 5;
-
 export function MaterialStages(props: Props): ReactElement {
   const selected =
     props.fields.materialPayment === "NONE" ? [] : props.fields.materialStageIds.split(",");
@@ -178,18 +176,16 @@ export function MaterialBookSelection({
       <Label>Livro {index + 1}</Label>
       <SearchSelect
         name={`material-stage-${index}`}
-        placeholder="Buscar livro ou estágio…"
+        placeholder="Buscar por livro, código ou track…"
         showSearchIcon
         value={value}
         query={query}
         onQueryChange={setQuery}
-        options={books
-          .filter(
-            (book) =>
-              (book.id === id || !selected.includes(book.id)) &&
-              normalizeSearch(`${book.label} ${book.description}`).includes(normalizeSearch(query)),
-          )
-          .slice(0, MAX_BOOK_SUGGESTIONS)}
+        options={books.filter(
+          (book) =>
+            (book.id === id || !selected.includes(book.id)) &&
+            normalizeSearch(`${book.label} ${book.description}`).includes(normalizeSearch(query)),
+        )}
         onSelect={(book) => select(book.id)}
         onClear={remove}
         loading={pending}

@@ -23,15 +23,10 @@ const ISO_MONTH_START_INDEX = 5;
 const ISO_MONTH_END_INDEX = 7;
 const FULL_SCHOLARSHIP_PCT = 100;
 
-// Explicit scope until the SGF catalog supplies a durable language attribute.
-const ENGLISH_TRACKS = [
-  "Adultos / English Main",
-  "Adultos / Speed",
-  "Infantil",
-  "Teens Connect",
-  "Teens Legacy",
-  "Teenstation Legacy",
-];
+const materialCatalogScope = {
+  deletedAt: null,
+  track: { deletedAt: null, productLine: { deletedAt: null, status: "ACTIVE" } },
+} satisfies Prisma.StageWhereInput;
 type MaterialStage = { id: string; name: string; internalCode: string };
 type MaterialPrice = {
   quote: ReturnType<typeof materialFinalPriceQuote>;
@@ -116,15 +111,7 @@ async function materialStages(
       message: "Selecione livros de estágios diferentes.",
     });
   const stages = await database.stage.findMany({
-    where: {
-      id: { in: stageIds },
-      deletedAt: null,
-      track: {
-        deletedAt: null,
-        name: { in: ENGLISH_TRACKS },
-        productLine: { deletedAt: null, status: "ACTIVE" },
-      },
-    },
+    where: { ...materialCatalogScope, id: { in: stageIds } },
     select: { id: true, name: true, internalCode: true },
   });
   if (stages.length !== stageIds.length)
@@ -520,14 +507,7 @@ export async function contractMaterialOptions(
   database: FinanceDatabase,
 ): Promise<Prisma.StageGetPayload<{ select: typeof materialOptionsSelect }>[]> {
   return database.stage.findMany({
-    where: {
-      deletedAt: null,
-      track: {
-        deletedAt: null,
-        name: { in: ENGLISH_TRACKS },
-        productLine: { deletedAt: null, status: "ACTIVE" },
-      },
-    },
+    where: materialCatalogScope,
     select: materialOptionsSelect,
     orderBy: [{ track: { name: "asc" } }, { sequence: "asc" }],
   });
