@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState, type ReactElement } from "react";
 import { QRCodeSVG } from "qrcode.react";
-import { Check, Copy, ExternalLink, Monitor, QrCode, RefreshCw } from "lucide-react";
+import { Check, Clock3, Copy, ExternalLink, Monitor, QrCode, RefreshCw } from "lucide-react";
 import { ToastAlert, Badge, Button, Input } from "@lazuli/ui";
 import type { ONLINE_WINDOW_MINUTES } from "@lazuli/validators";
 import { QrWindowForm } from "./qr-fields";
@@ -20,15 +20,22 @@ type Props = {
   setMinutes: (value: (typeof ONLINE_WINDOW_MINUTES)[number]) => void;
   generate: () => void;
   close: () => void;
+  embedded?: boolean | undefined;
 };
 export function AttendanceShareControls(props: Props): ReactElement {
   return (
-    <section className={styles.sharePanel}>
-      <div className={styles.shareHeading}>
-        <QrCode className="size-4" aria-hidden />
-        <h2>QR Code e link</h2>
-        {props.status.active && <Badge variant="success">Aberto</Badge>}
-      </div>
+    <section
+      className={styles.sharePanel}
+      data-embedded={props.embedded ? "true" : undefined}
+      aria-label="Chamada pelo QR Code"
+    >
+      {!props.embedded && (
+        <div className={styles.shareHeading}>
+          <QrCode className="size-4" aria-hidden />
+          <h2>Chamada pelo QR Code</h2>
+          {props.status.active && <Badge variant="success">Aberto</Badge>}
+        </div>
+      )}
       <SharingContent {...props} />
       {props.status.active && !props.access && (
         <Button type="button" variant="ghost" disabled={props.pending} onClick={props.close}>
@@ -42,14 +49,14 @@ export function AttendanceShareControls(props: Props): ReactElement {
 function SharingContent(props: Props): ReactElement {
   if (props.access) return <ActiveShare {...props} access={props.access} />;
   if (props.status.restriction) return <p className={styles.hint}>{props.status.restriction}</p>;
-  let label = "Gerar QR Code e link";
-  if (props.generating) label = "Gerando…";
-  else if (props.status.active) label = "Gerar novo QR e link";
+  let label = "Abrir QR Code e link";
+  if (props.generating) label = "Abrindo…";
+  else if (props.status.active) label = "Gerar novo QR Code";
   return (
     <>
       {props.previousLink && !props.status.active && (
         <p className={styles.hint}>
-          O acesso anterior encerrou. Gere outro para continuar recebendo presenças.
+          O acesso anterior encerrou. Abra outro para continuar recebendo presenças.
         </p>
       )}
       <QrWindowForm
@@ -59,7 +66,13 @@ function SharingContent(props: Props): ReactElement {
         format={props.status.format}
         submit={props.generate}
       />
-      <Button variant="primary" type="submit" form="open-attendance-link" disabled={props.pending}>
+      <Button
+        variant="primary"
+        size="lg"
+        type="submit"
+        form="open-attendance-link"
+        disabled={props.pending}
+      >
         <QrCode aria-hidden />
         {label}
       </Button>
@@ -68,22 +81,11 @@ function SharingContent(props: Props): ReactElement {
 }
 function ActiveShare(props: Props & { access: AttendanceShareAccess }): ReactElement {
   const { copied, copyError, copy } = useCopyLink(props.access);
-  const [showQr, setShowQr] = useState(true);
-  useEffect(() => setShowQr(true), [props.access.url, props.access.expiresAt]);
   const url = props.access.url;
   return (
     <>
-      <div className={styles.actions}>
-        <Button variant="secondary" onClick={() => void copy()} disabled={props.pending}>
-          {copied ? <Check aria-hidden /> : <Copy aria-hidden />}
-          {copied ? "Link copiado" : "Copiar link"}
-        </Button>
-        <Button variant="ghost" onClick={() => setShowQr(!showQr)} aria-expanded={showQr}>
-          {showQr ? "Ocultar QR" : "Mostrar QR"}
-        </Button>
-      </div>
-      {showQr && (
-        <div className={styles.qr}>
+      <div className={styles.qr}>
+        <div className={styles.qrFrame}>
           <QRCodeSVG
             value={url}
             size={QR_SIZE}
@@ -91,11 +93,29 @@ function ActiveShare(props: Props & { access: AttendanceShareAccess }): ReactEle
             level="M"
             title="QR Code para confirmar presença nesta aula"
           />
-          <p className={styles.hint}>Disponível até {attendanceTime(props.access.expiresAt)}</p>
         </div>
-      )}
+        <p className={styles.expiry}>
+          <Clock3 className="size-4" aria-hidden />
+          Recebe presenças até {attendanceTime(props.access.expiresAt)}
+        </p>
+      </div>
+      <div className={styles.actions}>
+        <Button variant="secondary" onClick={() => void copy()} disabled={props.pending}>
+          {copied ? <Check aria-hidden /> : <Copy aria-hidden />}
+          {copied ? "Link copiado" : "Copiar link"}
+        </Button>
+        {props.access.projectionUrl && (
+          <Button
+            variant="secondary"
+            nativeButton={false}
+            render={<a href={props.access.projectionUrl} target="_blank" rel="noreferrer" />}
+          >
+            <Monitor aria-hidden />
+            Projetar
+          </Button>
+        )}
+      </div>
       {copyError && <CopyFallback url={url} />}
-      <AccessLinks access={props.access} pending={props.pending} />
       <div className={styles.actions}>
         <Button
           variant="ghost"
@@ -104,50 +124,31 @@ function ActiveShare(props: Props & { access: AttendanceShareAccess }): ReactEle
           onClick={props.generate}
         >
           <RefreshCw aria-hidden />
-          Renovar QR e link
+          Renovar
         </Button>
-        <Button variant="ghost" size="sm" disabled={props.pending} onClick={props.close}>
-          Encerrar link
+        <Button
+          variant="ghost"
+          size="sm"
+          nativeButton={false}
+          render={<a href={url} target="_blank" rel="noreferrer" />}
+        >
+          <ExternalLink aria-hidden />
+          Página do aluno
+        </Button>
+        <Button
+          variant="destructive-ghost"
+          size="sm"
+          disabled={props.pending}
+          onClick={props.close}
+        >
+          Encerrar
         </Button>
       </div>
     </>
   );
 }
-const QR_SIZE = 240;
+const QR_SIZE = 256;
 const QUIET_ZONE = 4;
-function AccessLinks({
-  access,
-  pending,
-}: {
-  access: AttendanceShareAccess;
-  pending: boolean;
-}): ReactElement {
-  return (
-    <div className={styles.actions}>
-      <Button
-        variant="secondary"
-        size="sm"
-        nativeButton={false}
-        disabled={pending}
-        render={<a href={access.url} target="_blank" rel="noreferrer" />}
-      >
-        <ExternalLink aria-hidden />
-        Página do aluno
-      </Button>
-      {access.projectionUrl && (
-        <Button
-          variant="secondary"
-          size="sm"
-          nativeButton={false}
-          render={<a href={access.projectionUrl} target="_blank" rel="noreferrer" />}
-        >
-          <Monitor aria-hidden />
-          Projetar QR
-        </Button>
-      )}
-    </div>
-  );
-}
 
 function useCopyLink(access: AttendanceShareAccess): {
   copied: boolean;

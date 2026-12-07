@@ -12,7 +12,13 @@ import { AttendanceShareControls } from "./share-controls";
 type QrLink = RouterOutputs["studentAttendance"]["open"];
 type StoredLink = Omit<QrLink, "expiresAt"> & { expiresAt: string };
 type Minutes = (typeof ONLINE_WINDOW_MINUTES)[number];
-type Props = { sessionId: string; status: AttendanceStatus; disabled: boolean };
+type Props = {
+  sessionId: string;
+  status: AttendanceStatus;
+  disabled: boolean;
+  /** Inside a dialog that already names the panel. */
+  embedded?: boolean;
+};
 function storeLink(sessionId: string, result: QrLink): void {
   try {
     sessionStorage.setItem(`attendance-link:${sessionId}`, JSON.stringify(result));
@@ -126,6 +132,7 @@ export function AttendanceSharePanel(props: Props): ReactElement {
       }}
       access={access}
       previousLink={Boolean(actions.link)}
+      embedded={props.embedded}
     />
   );
 }

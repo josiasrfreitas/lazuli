@@ -207,3 +207,23 @@ html[data-area="teacher"].dark {
   --highlight-foreground: #1f1600;
   --surface-raised: var(--lz-ref-board-800);
 }
+
+/* Attendance codes keep black modules on white, with their quiet zone, in every theme. */
+:root {
+  --qr-surface: #ffffff;
+}
+
+/* Regular lessons read as petrol ink beside the blackboard green, so the primary action keeps
+   its own colour on the teacher agenda. Other lesson types keep their labelled colours. */
+html[data-area="teacher"]:not(.dark) {
+  --agenda-regular-surface: #1d5c74;
+  --lesson-regular-surface: #dcebf0;
+  --lesson-regular-foreground: #1b4c60;
+}
+
+html[data-area="teacher"].dark {
+  --agenda-regular-surface: #1f3d48;
+  --agenda-regular-edge: #6cc3dd;
+  --lesson-regular-surface: #18303a;
+  --lesson-regular-foreground: #a9d9e8;
+}

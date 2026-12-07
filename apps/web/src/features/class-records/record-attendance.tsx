@@ -21,20 +21,17 @@ import {
   type ParticipantStatus,
 } from "./record-participants";
 import styles from "./class-record-dialog.module.css";
+import {
+  ATTENDANCE_SEARCH_THRESHOLD,
+  rosterSearchKey as searchKey,
+} from "~/features/student-attendance/roster-search";
 
-const ATTENDANCE_SEARCH_THRESHOLD = 8;
 const STATUS = {
   present: { label: "Presente", icon: Check },
   absent: { label: "Falta", icon: X },
   pending: { label: "Sem registro", icon: CircleDashed },
   cancelled: { label: "Cancelada", icon: X },
 };
-const searchKey = (value: string): string =>
-  value
-    .normalize("NFD")
-    .replaceAll(/\p{Diacritic}/gu, "")
-    .toLocaleLowerCase("pt-BR")
-    .trim();
 
 type AttendanceProps = {
   data: ClassRecord;
