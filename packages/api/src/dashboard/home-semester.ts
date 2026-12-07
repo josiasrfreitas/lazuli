@@ -1,15 +1,26 @@
-import type { TransactionClient } from "@lazuli/db";
+import type { KyselyDatabase, TransactionClient } from "@lazuli/db";
 import { saoPauloDateOnly } from "@lazuli/domain";
-import { sql } from "kysely";
+import { sql, type SelectQueryBuilder } from "kysely";
 import { dateOnly, linkItem, type HomeItem } from "./home-model.js";
 
 type Page = { now: Date; skip: number; take: number };
+type PlacementDatabase = KyselyDatabase & {
+  placement: KyselyDatabase["SemesterPlacement"];
+  student: KyselyDatabase["Student"];
+  semester: KyselyDatabase["Semester"];
+};
+type OpenPlacementQuery = SelectQueryBuilder<
+  PlacementDatabase,
+  "placement" | "student" | "semester",
+  Record<never, never>
+>;
+const PLACEMENT_ID = "placement.id" as const;
 
 /** Unpublished placements for a Period that has not ended; `withPlan` splits the two queues. */
 function openPlacements(
   database: TransactionClient,
   { now, withPlan }: { now: Date; withPlan: boolean },
-) {
+): OpenPlacementQuery {
   return database.$kysely
     .selectFrom("SemesterPlacement as placement")
     .innerJoin("Student as student", "student.id", "placement.student_id")
@@ -35,7 +46,7 @@ export async function readSemesterPending(
     base.select(sql<number>`count(*)::int`.as("total")).executeTakeFirstOrThrow(),
     base
       .select([
-        "placement.id",
+        PLACEMENT_ID,
         "placement.semester_id as semesterId",
         "placement.plan_id as planId",
         "student.full_name as studentName",
@@ -44,7 +55,7 @@ export async function readSemesterPending(
       ])
       .orderBy(entryDate)
       .orderBy("placement.created_at")
-      .orderBy("placement.id")
+      .orderBy(PLACEMENT_ID)
       .offset(skip)
       .limit(take)
       .execute(),
@@ -78,7 +89,7 @@ export async function readNextClassPending(
     base
       .leftJoin("Stage as stage", "stage.id", "placement.stage_id")
       .select([
-        "placement.id",
+        PLACEMENT_ID,
         "placement.semester_id as semesterId",
         "placement.created_at as createdAt",
         "student.full_name as studentName",
@@ -86,7 +97,7 @@ export async function readNextClassPending(
         "stage.name as stageName",
       ])
       .orderBy("placement.created_at")
-      .orderBy("placement.id")
+      .orderBy(PLACEMENT_ID)
       .offset(skip)
       .limit(take)
       .execute(),

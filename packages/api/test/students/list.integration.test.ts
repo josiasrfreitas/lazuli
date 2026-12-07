@@ -215,8 +215,8 @@ function registerNextClassTest(): void {
         recordedById: ADMIN.id,
       },
     });
-    const placement = (studentId: string, planId: string | null): Promise<unknown> =>
-      db.semesterPlacement.create({
+    const placement = async (studentId: string, planId: string | null): Promise<void> => {
+      await db.semesterPlacement.create({
         data: {
           semesterId: period.id,
           studentId,
@@ -226,6 +226,7 @@ function registerNextClassTest(): void {
           createdAt: new Date("2044-04-05T12:00:00.000Z"),
         },
       });
+    };
     try {
       await placement(await studentIdOf(DAVI), null);
       await placement(await studentIdOf(ANA), plan.id);
