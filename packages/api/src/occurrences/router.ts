@@ -3,6 +3,7 @@ import {
   z,
   civilDateSchema,
   occurrenceCreateSchema,
+  occurrenceBatchCreateSchema,
   occurrenceLinkSchema,
   occurrenceUpdateSchema,
   occurrenceStatusChangeSchema,
@@ -10,6 +11,7 @@ import {
   interventionFollowUpSchema,
   interventionLinkSchema,
   pedagogicalListSchema,
+  occurrenceListSchema,
 } from "@lazuli/validators";
 import { staffProcedure, adminProcedure, router } from "../trpc/init.js";
 import type { Context, StaffUser } from "../trpc/context.js";
@@ -31,6 +33,7 @@ import {
 } from "./read.js";
 import {
   createOccurrence,
+  createOccurrences,
   linkOccurrences,
   updateOccurrence,
   createIntervention,
@@ -63,7 +66,7 @@ export const occurrencesRouter = router({
       ),
     ),
   list: staffProcedure
-    .input(pedagogicalListSchema)
+    .input(occurrenceListSchema)
     .query(({ ctx, input }) => listOccurrences(context(ctx), input)),
   byId: staffProcedure
     .input(byId)
@@ -100,6 +103,11 @@ export const occurrencesRouter = router({
     .input(occurrenceCreateSchema)
     .mutation(({ ctx, input }) =>
       ctx.db.$transaction((database) => createOccurrence({ ...context(ctx), database }, input)),
+    ),
+  createForStudents: staffProcedure
+    .input(occurrenceBatchCreateSchema)
+    .mutation(({ ctx, input }) =>
+      ctx.db.$transaction((database) => createOccurrences({ ...context(ctx), database }, input)),
     ),
   link: staffProcedure
     .input(occurrenceLinkSchema)

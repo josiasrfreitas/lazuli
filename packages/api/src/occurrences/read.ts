@@ -1,6 +1,6 @@
 import { searchIds } from "../search.js";
 import type { Prisma } from "@lazuli/db";
-import type { PedagogicalList } from "@lazuli/validators";
+import type { OccurrenceList, PedagogicalList } from "@lazuli/validators";
 import {
   occurrenceInclude,
   interventionInclude,
@@ -18,49 +18,79 @@ const PAGE_SIZE = 25;
 type FollowUpPage<Row> = { rows: Row[]; total: number; pageSize: number };
 export async function listOccurrences(
   context: FollowUpContext,
-  input: PedagogicalList,
+  input: OccurrenceList,
 ): Promise<FollowUpPage<OccurrenceRow>> {
   const where: Prisma.PedagogicalOccurrenceWhereInput = {
     AND: [
       occurrenceScope(context),
-      {
-        ...(input.studentId ? { studentId: input.studentId } : {}),
-        ...(input.search
-          ? {
-              OR: [
-                {
-                  id:
-                    (await searchIds(context.database, {
-                      table: "PedagogicalOccurrence",
-                      query: input.search,
-                    })) ?? {},
-                },
-                {
-                  student: {
-                    id:
-                      (await searchIds(context.database, {
-                        table: "Student",
-                        query: input.search,
-                      })) ?? {},
-                  },
-                },
-              ],
-            }
-          : {}),
-      },
+      occurrenceFilters(input),
+      ...(input.search ? [await occurrenceSearch(context, input.search)] : []),
     ],
   };
-  const [rows, total] = await Promise.all([
-    context.database.pedagogicalOccurrence.findMany({
-      where,
-      include: occurrenceInclude,
-      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-      take: PAGE_SIZE,
-      skip: (input.page - 1) * PAGE_SIZE,
-    }),
-    context.database.pedagogicalOccurrence.count({ where }),
+  // The log reads by when things happened: the lesson date, or the date typed for an
+  // out-of-class event. Prisma cannot order by that coalesce, so order the page keys here.
+  const keys = await context.database.pedagogicalOccurrence.findMany({
+    where,
+    select: {
+      id: true,
+      occurredOn: true,
+      createdAt: true,
+      classSession: { select: { date: true } },
+    },
+  });
+  const ordered = keys.toSorted(
+    (left, right) =>
+      eventTime(right) - eventTime(left) ||
+      right.createdAt.getTime() - left.createdAt.getTime() ||
+      right.id.localeCompare(left.id),
+  );
+  const pageIds = ordered
+    .slice((input.page - 1) * PAGE_SIZE, input.page * PAGE_SIZE)
+    .map((row) => row.id);
+  const rows = await context.database.pedagogicalOccurrence.findMany({
+    where: { id: { in: pageIds } },
+    include: occurrenceInclude,
+  });
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  return {
+    rows: pageIds.flatMap((id) => byId.get(id) ?? []),
+    total: ordered.length,
+    pageSize: PAGE_SIZE,
+  };
+}
+function eventTime(row: {
+  occurredOn: Date | null;
+  createdAt: Date;
+  classSession: { date: Date } | null;
+}): number {
+  return (row.classSession?.date ?? row.occurredOn ?? row.createdAt).getTime();
+}
+function occurrenceFilters(input: OccurrenceList): Prisma.PedagogicalOccurrenceWhereInput {
+  const range = {
+    ...(input.from ? { gte: new Date(input.from) } : {}),
+    ...(input.to ? { lte: new Date(input.to) } : {}),
+  };
+  return {
+    ...(input.studentId ? { studentId: input.studentId } : {}),
+    ...(input.category ? { category: input.category } : {}),
+    ...(input.status ? { status: input.status } : {}),
+    ...(input.classId ? { classSession: { classId: input.classId } } : {}),
+    ...(input.from || input.to
+      ? {
+          OR: [{ classSession: { date: range } }, { classSessionId: null, occurredOn: range }],
+        }
+      : {}),
+  };
+}
+async function occurrenceSearch(
+  context: FollowUpContext,
+  search: string,
+): Promise<Prisma.PedagogicalOccurrenceWhereInput> {
+  const [occurrenceIds, studentIds] = await Promise.all([
+    searchIds(context.database, { table: "PedagogicalOccurrence", query: search }),
+    searchIds(context.database, { table: "Student", query: search }),
   ]);
-  return { rows, total, pageSize: PAGE_SIZE };
+  return { OR: [{ id: occurrenceIds ?? {} }, { student: { id: studentIds ?? {} } }] };
 }
 async function interventionFilter(
   context: FollowUpContext,

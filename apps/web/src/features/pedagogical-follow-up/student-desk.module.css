@@ -316,3 +316,12 @@
 .loadingDetail {
   padding: 1rem;
 }
+
+/* Teacher area: the desk is a paper surface on the chalk canvas, separated by tone. */
+:global(html[data-area="teacher"]) .desk {
+  border-color: transparent;
+  border-radius: 0.875rem;
+}
+:global(html[data-area="teacher"]) .rail {
+  border-right-color: var(--border-subtle);
+}

@@ -14,12 +14,30 @@ import {
   DialogTitle,
 } from "@lazuli/ui";
 
+export type DiscardCopy = {
+  title: string;
+  description: string;
+  consequence: string;
+  discard: string;
+  keep: string;
+};
+
+const DEFAULT_COPY: DiscardCopy = {
+  title: "Descartar alterações?",
+  description: "Os dados preenchidos ou alterados ainda não foram salvos.",
+  consequence: "Se fechar agora, essas alterações serão perdidas.",
+  discard: "Descartar e fechar",
+  keep: "Continuar preenchendo",
+};
+
 export function DiscardRegistrationDialog({
   onKeep,
   onDiscard,
+  copy = DEFAULT_COPY,
 }: {
   onKeep: () => void;
   onDiscard: () => void;
+  copy?: DiscardCopy;
 }): ReactJSX.Element {
   return (
     <Dialog
@@ -32,22 +50,20 @@ export function DiscardRegistrationDialog({
         <DialogBackdrop />
         <DialogContent className="md:max-w-lg">
           <DialogHeader>
-            <DialogTitle>Descartar alterações?</DialogTitle>
-            <DialogDescription>
-              Os dados preenchidos ou alterados ainda não foram salvos.
-            </DialogDescription>
+            <DialogTitle>{copy.title}</DialogTitle>
+            <DialogDescription>{copy.description}</DialogDescription>
           </DialogHeader>
           <DialogBody>
-            <p className="py-3 text-sm">Se fechar agora, essas alterações serão perdidas.</p>
+            <p className="py-3 text-sm">{copy.consequence}</p>
           </DialogBody>
           <DialogFooter>
             <Button variant="destructive" onClick={onDiscard}>
               <Trash2 />
-              Descartar e fechar
+              {copy.discard}
             </Button>
             <Button onClick={onKeep}>
               <ArrowLeft />
-              Continuar preenchendo
+              {copy.keep}
             </Button>
           </DialogFooter>
         </DialogContent>

@@ -1,11 +1,15 @@
 "use client";
 import { useEffect, useState, type ReactElement } from "react";
-import { ProjectionCode } from "./projection-code";
-import { Alert, ToastAlert } from "@lazuli/ui";
+import { Alert } from "@lazuli/ui";
 import { attendanceTokenSchema } from "@lazuli/validators";
 import { trpc } from "~/lib/trpc";
-import { attendanceTime } from "./location";
+import { ProjectionCode } from "./projection-code";
+import { useDocumentVisible } from "./use-media-query";
+import styles from "./projection.module.css";
 const PROJECTION_POLL_MS = 3000;
+const SECOND_MS = 1000;
+const SECONDS_PER_MINUTE = 60;
+
 export function AttendanceProjectionPage(): ReactElement {
   const [token, setToken] = useState("");
   useEffect(() => {
@@ -14,44 +18,106 @@ export function AttendanceProjectionPage(): ReactElement {
     globalThis.addEventListener("hashchange", read);
     return () => globalThis.removeEventListener("hashchange", read);
   }, []);
+  const valid = attendanceTokenSchema.safeParse({ token }).success;
   return (
-    <main className="grid min-h-dvh place-content-center gap-7 bg-background p-6 text-center">
-      <p className="font-display text-xl tracking-widest">LAZULI</p>
-      <h1 className="font-display text-h1 font-semibold">Confirme sua presença</h1>
-      {attendanceTokenSchema.safeParse({ token }).success ? (
+    <main className={styles.page}>
+      {valid ? (
         <ProjectionContent key={token} token={token} />
       ) : (
-        <Alert>Abra o acesso de projeção compartilhado pelo docente.</Alert>
+        <ProjectionLayout>
+          <Alert className="max-w-xl text-foreground">
+            Abra o acesso de projeção compartilhado pelo docente.
+          </Alert>
+        </ProjectionLayout>
       )}
-      <p className="text-caption text-muted-foreground">
-        O docente revisará a chamada. Se precisar de ajuda, fale com ele.
-      </p>
     </main>
   );
 }
+
+function ProjectionLayout({
+  className,
+  children,
+  code,
+}: {
+  className?: string | undefined;
+  children: ReactElement | ReactElement[];
+  code?: ReactElement | undefined;
+}): ReactElement {
+  return (
+    <div className={styles.layout}>
+      <div className={styles.copy}>
+        {className && <p className={styles.className}>{className}</p>}
+        <h1 className={styles.title}>Confirme sua presença</h1>
+        {children}
+        <p className={styles.footnote}>
+          Confirme somente seu próprio nome. O docente revisa a chamada.
+        </p>
+      </div>
+      {code}
+    </div>
+  );
+}
+
 function ProjectionContent({ token }: { token: string }): ReactElement {
+  const visible = useDocumentVisible();
   const query = trpc.studentAttendance.projection.useMutation();
+  const lesson = trpc.studentAttendance.inspect.useMutation();
   const read = query.mutate;
+  const inspect = lesson.mutate;
   useEffect(() => {
+    if (!visible) return;
     const poll = (): void => read({ token });
     poll();
     const timer = globalThis.setInterval(poll, PROJECTION_POLL_MS);
     return () => globalThis.clearInterval(timer);
-  }, [read, token]);
-  if (query.error) return <ToastAlert variant="destructive">{query.error.message}</ToastAlert>;
-  if (!query.data?.token || !query.data.expiresAt)
+  }, [read, token, visible]);
+  const studentToken = query.data?.token ?? null;
+  useEffect(() => {
+    if (studentToken) inspect({ token: studentToken });
+  }, [inspect, studentToken]);
+  const className = lesson.data?.className;
+  if (query.error)
     return (
-      <p role="status" className="text-lg">
-        Aguardando o docente abrir um novo QR…
-      </p>
+      <ProjectionLayout className={className}>
+        <Alert variant="warning" className="max-w-xl text-foreground">
+          {query.error.message}
+        </Alert>
+      </ProjectionLayout>
     );
-  const link = `${globalThis.location.origin}/presenca#${query.data.token}`;
+  if (!studentToken || !query.data?.expiresAt)
+    return (
+      <ProjectionLayout className={className}>
+        <p role="status" className={styles.waiting}>
+          Aguardando o docente abrir um novo QR Code…
+        </p>
+      </ProjectionLayout>
+    );
+  const link = `${globalThis.location.origin}/presenca#${studentToken}`;
   return (
-    <>
-      <ProjectionCode url={link} title="Leia com o celular para confirmar sua presença" />
-      <p className="text-muted-foreground">
-        Válido até {attendanceTime(query.data.expiresAt)} · Confirme somente seu próprio nome.
+    <ProjectionLayout
+      className={className}
+      code={<ProjectionCode url={link} title="Leia com o celular para confirmar sua presença" />}
+    >
+      <p className={styles.instruction}>
+        Aponte a câmera do celular, encontre seu nome e confirme.
       </p>
-    </>
+      <Countdown until={query.data.expiresAt} />
+    </ProjectionLayout>
+  );
+}
+
+function Countdown({ until }: { until: Date }): ReactElement {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = globalThis.setInterval(() => setNow(Date.now()), SECOND_MS);
+    return () => globalThis.clearInterval(timer);
+  }, []);
+  const seconds = Math.max(0, Math.ceil((until.getTime() - now) / SECOND_MS));
+  const minutes = Math.floor(seconds / SECONDS_PER_MINUTE);
+  const rest = String(seconds % SECONDS_PER_MINUTE).padStart(2, "0");
+  return (
+    <p className={styles.countdown} role="timer" aria-live="off">
+      Fecha em <strong>{`${minutes}:${rest}`}</strong>
+    </p>
   );
 }

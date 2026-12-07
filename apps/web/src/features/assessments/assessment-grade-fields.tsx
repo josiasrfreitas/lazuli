@@ -31,7 +31,7 @@ function GradeScoreField({ id, grade, index, errors, disabled, onChange }: Props
         id={`${id}-score`}
         name={`score-${index}`}
         aria-label={`Nota de ${COMPETENCE_LABELS[grade.competence]}`}
-        size="dense"
+        size="xs"
         inputMode="decimal"
         autoComplete="off"
         placeholder="0–100"
@@ -54,7 +54,7 @@ function GradeDateField({ id, grade, index, errors, disabled, onChange }: Props)
         id={`${id}-date`}
         name={`date-${index}`}
         aria-label={`Data da avaliação de ${COMPETENCE_LABELS[grade.competence]}`}
-        size="dense"
+        size="xs"
         inputMode="numeric"
         autoComplete="off"
         placeholder="dd/mm/aaaa"
@@ -76,7 +76,7 @@ function GradeRecoveryField({ id, grade, index, errors, disabled, onChange }: Pr
       <Input
         id={`${id}-reason`}
         name={`reason-${index}`}
-        size="dense"
+        size="xs"
         value={grade.reason}
         disabled={disabled}
         placeholder="Ex.: revisão orientada e nova prova"

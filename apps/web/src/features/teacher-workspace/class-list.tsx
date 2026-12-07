@@ -3,7 +3,16 @@ import { MapPin, Video } from "lucide-react";
 import { Badge } from "@lazuli/ui";
 import type { RouterOutputs } from "@lazuli/api";
 import { TeacherLinkRow } from "./shared";
+import {
+  attendanceRate,
+  formatGrade,
+  formatRate,
+  gradeTone,
+  type MetricClass,
+} from "./dashboard/model";
+import { ratioTone } from "./kit/kit";
 import styles from "./workspace.module.css";
+import rows from "./directory.module.css";
 
 type WorkspaceClass = RouterOutputs["teacherWorkspace"]["classes"][number];
 const WEEKDAYS: Record<string, string> = {
@@ -16,7 +25,31 @@ const WEEKDAYS: Record<string, string> = {
   SUNDAY: "Dom",
 };
 
-export function TeacherClassList({ classes }: { classes: WorkspaceClass[] }): ReactJSX.Element {
+/** Students, attendance and grade average of a current class, beside its schedule. */
+export function ClassIndicators({ metric }: { metric: MetricClass }): ReactJSX.Element {
+  const rate = attendanceRate(metric.attendance);
+  return (
+    <span className={rows.indicators}>
+      <span className={rows.indicator}>
+        {metric.studentCount} {metric.studentCount === 1 ? "aluno" : "alunos"}
+      </span>
+      <span className={rows.indicator} data-tone={ratioTone(rate)}>
+        Frequência {formatRate(rate)}
+      </span>
+      <span className={rows.indicator} data-tone={gradeTone(metric.grades)}>
+        {metric.grades === null ? "Sem notas" : `Média ${formatGrade(metric.grades)}`}
+      </span>
+    </span>
+  );
+}
+
+export function TeacherClassList({
+  classes,
+  metrics,
+}: {
+  classes: WorkspaceClass[];
+  metrics?: Map<string, MetricClass>;
+}): ReactJSX.Element {
   const semesters = [...new Set(classes.map((row) => row.semester.name))];
   return (
     <div className={styles.groups}>
@@ -33,6 +66,7 @@ export function TeacherClassList({ classes }: { classes: WorkspaceClass[] }): Re
             <ul className={styles.list}>
               {rows.map((row) => {
                 const FormatIcon = row.format === "ONLINE" ? Video : MapPin;
+                const metric = metrics?.get(row.id);
                 return (
                   <li key={row.id}>
                     <TeacherLinkRow
@@ -54,6 +88,7 @@ export function TeacherClassList({ classes }: { classes: WorkspaceClass[] }): Re
                           </span>
                         ))}
                       </div>
+                      {metric && <ClassIndicators metric={metric} />}
                     </TeacherLinkRow>
                   </li>
                 );

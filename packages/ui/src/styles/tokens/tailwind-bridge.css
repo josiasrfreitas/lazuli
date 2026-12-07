@@ -104,6 +104,13 @@
   --color-over-capacity: var(--over-capacity);
   --color-over-capacity-muted: var(--over-capacity-muted);
   --color-destructive-muted: var(--destructive-muted);
+  --color-mark-present: var(--mark-present);
+  --color-mark-present-surface: var(--mark-present-surface);
+  --color-mark-absent: var(--mark-absent);
+  --color-mark-absent-surface: var(--mark-absent-surface);
+  --color-highlight: var(--highlight);
+  --color-highlight-foreground: var(--highlight-foreground);
+  --color-surface-raised: var(--surface-raised);
   --color-overlay: var(--overlay);
   --color-scrollbar-track: var(--scrollbar-track);
   --color-scrollbar-thumb: var(--scrollbar-thumb);

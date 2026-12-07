@@ -6,6 +6,7 @@ const MAX_ACCOUNT_LENGTH = 5000;
 const MAX_TITLE_LENGTH = 160;
 const MAX_SEARCH_LENGTH = 160;
 const MAX_LINKED_OCCURRENCES = 50;
+const MAX_BATCH_STUDENTS = 30;
 
 const id = z.string().uuid("Selecione uma opção válida.");
 const body = z
@@ -33,6 +34,23 @@ export const pedagogicalListSchema = z
     page: z.number().int().min(1).default(1),
   })
   .strict();
+/** The occurrence log adds context, status, class and event-date filters to the shared list. */
+export const occurrenceListSchema = z
+  .object({
+    search: z.string().trim().max(MAX_SEARCH_LENGTH).default(""),
+    studentId: id.optional(),
+    page: z.number().int().min(1).default(1),
+    category: occurrenceCategorySchema.optional(),
+    status: z.enum(["OPEN", "FOLLOWING_UP", "CLOSED"]).optional(),
+    classId: id.optional(),
+    from: civilDateSchema.optional(),
+    to: civilDateSchema.optional(),
+  })
+  .strict()
+  .refine(({ from, to }) => !from || !to || from <= to, {
+    path: ["to"],
+    message: "O fim do período deve ser depois do início.",
+  });
 export const occurrenceCreateSchema = z
   .object({
     studentId: id,
@@ -63,6 +81,21 @@ export const occurrenceCreateSchema = z
         ctx.addIssue({ code: "custom", path: ["occurredTime"], message: "Informe o horário." });
     }
   });
+/** One episode in a lesson involving several students: one occurrence per student. */
+export const occurrenceBatchCreateSchema = z
+  .object({
+    studentIds: z
+      .array(id)
+      .min(1, "Selecione ao menos um aluno.")
+      .max(MAX_BATCH_STUDENTS)
+      .refine((ids) => new Set(ids).size === ids.length, "Selecione alunos distintos."),
+    classSessionId: id,
+    category: occurrenceCategorySchema,
+    title,
+    account: body,
+    initialResponse: z.string().trim().max(MAX_ACCOUNT_LENGTH).default(""),
+  })
+  .strict();
 export const occurrenceLinkSchema = z.object({ occurrenceId: id, relatedId: id }).strict();
 export const occurrenceUpdateSchema = z
   .object({ id, account: body, expectedUpdatedAt: z.date() })
@@ -88,7 +121,9 @@ export const interventionLinkSchema = z
   .object({ id, version: z.number().int().min(0), occurrenceId: id })
   .strict();
 export type PedagogicalList = z.infer<typeof pedagogicalListSchema>;
+export type OccurrenceList = z.infer<typeof occurrenceListSchema>;
 export type OccurrenceCreate = z.infer<typeof occurrenceCreateSchema>;
+export type OccurrenceBatchCreate = z.infer<typeof occurrenceBatchCreateSchema>;
 export type InterventionCreate = z.infer<typeof interventionCreateSchema>;
 export type InterventionFollowUp = z.infer<typeof interventionFollowUpSchema>;
 

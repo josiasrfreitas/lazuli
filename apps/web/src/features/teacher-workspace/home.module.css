@@ -1,81 +1,483 @@
+/* Teacher home. Phone: one column read top to bottom. Desktop: insight left, classes right. */
 .page {
-  min-height: 100%;
-  padding: 0.75rem 1rem 1.5rem;
-  background: var(--background);
-}
-.inner {
-  max-width: 68rem;
-  margin-inline: auto;
-  min-width: 0;
-}
-.header {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
+  flex-direction: column;
   gap: 1rem;
+  width: 100%;
+  max-width: 76rem;
+  min-width: 0;
+  margin-inline: auto;
+  padding: 1.25rem 1rem 2rem;
 }
 .header h1 {
-  font-size: var(--lz-text-h3);
+  font-family: var(--lz-font-display);
+  font-size: 1.75rem;
   font-weight: 600;
-  line-height: 1.25;
+  line-height: 1.1;
+  letter-spacing: -0.015em;
   color: var(--heading);
   overflow-wrap: anywhere;
 }
 .header p {
   margin-top: 0.25rem;
+  font-size: 0.9375rem;
   color: var(--muted-foreground);
-  font-size: var(--lz-text-caption);
+}
+.header p::first-letter {
+  text-transform: uppercase;
 }
 .columns {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-items: start;
   gap: 1rem;
-  margin-top: 1rem;
 }
-.page :is(a, button):focus-visible {
+.column {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+}
+.quiet {
+  font-size: 0.875rem;
+  line-height: 1.45;
+  color: var(--muted-foreground);
+}
+.inlineAction,
+.inlineLink,
+.panelLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: 2.75rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--interactive);
+}
+.inlineAction:hover,
+.inlineLink:hover,
+.panelLink:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.panelLink {
+  min-height: 2rem;
+  margin-top: -0.25rem;
+}
+
+/* Today: the lesson to call now sits on the blackboard; the rest of the day follows. */
+.today {
+  display: grid;
+  gap: 0.625rem;
+  min-width: 0;
+}
+.focus {
+  display: grid;
+  gap: 0.5rem;
+  min-width: 0;
+  padding: 1.125rem 1.125rem 1.25rem;
+  border-radius: 1rem;
+  color: var(--primary-foreground);
+  background: var(--primary);
+}
+.focusMeta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  font-size: 0.875rem;
+}
+.focusLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.25rem 0.625rem;
+  border-radius: 999px;
+  font-weight: 650;
+  color: var(--primary);
+  background: var(--primary-foreground);
+}
+.focusLabel[data-live] {
+  color: var(--highlight-foreground);
+  background: var(--highlight);
+}
+.pulse {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 999px;
+  background: currentColor;
+  animation: pulse 1.6s var(--lz-ease-standard) infinite;
+}
+@keyframes pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.35;
+    transform: scale(0.7);
+  }
+}
+.focusTime {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.focusTitle {
+  margin-top: 0.25rem;
+  font-family: var(--lz-font-display);
+  font-size: 1.625rem;
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+.focusContext {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  font-size: 0.875rem;
+  color: color-mix(in oklch, var(--primary-foreground) 80%, transparent);
+}
+.focusAction {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 3.25rem;
+  margin-top: 0.5rem;
+  padding-inline: 1.25rem;
+  border-radius: 0.75rem;
+  font-size: 1rem;
+  font-weight: 650;
+  color: var(--primary);
+  background: var(--primary-foreground);
+  transition:
+    transform var(--lz-duration-fast) var(--lz-ease-standard),
+    background-color var(--lz-duration-fast) var(--lz-ease-standard);
+}
+.focusAction:hover {
+  background: color-mix(in oklch, var(--primary-foreground) 90%, var(--primary));
+}
+.focusAction:active {
+  transform: scale(0.98);
+}
+.focusAction:focus-visible {
+  outline: 3px solid var(--highlight);
+  outline-offset: 2px;
+}
+.todayList {
+  overflow: hidden;
+  border-radius: 0.875rem;
+  background: var(--card);
+}
+.todayList > li + li {
+  border-top: 1px solid var(--border-subtle);
+}
+.todayRow {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+  min-height: 3.75rem;
+  padding: 0.625rem 1rem;
+  transition: background-color var(--lz-duration-fast) var(--lz-ease-standard);
+}
+.todayRow:hover {
+  background: var(--muted);
+}
+.todayRow:focus-visible {
   outline: 2px solid var(--ring);
-  outline-offset: 3px;
+  outline-offset: -2px;
 }
-@media (min-width: 900px) {
+.todayRow strong {
+  display: block;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.todayRow > span > span {
+  display: block;
+  font-size: 0.8125rem;
+  color: var(--muted-foreground);
+}
+.todayTime {
+  display: grid;
+  flex-shrink: 0;
+  width: 3rem;
+  font-size: 0.9375rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  color: var(--heading);
+}
+.todayTime span {
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--muted-foreground);
+}
+.todayArrow {
+  flex-shrink: 0;
+  color: var(--muted-foreground);
+}
+
+/* Students needing a look. */
+.attention {
+  display: grid;
+  margin-inline: -0.5rem;
+}
+.attentionRow {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 0.625rem 0.5rem;
+  border-radius: 0.625rem;
+  transition: background-color var(--lz-duration-fast) var(--lz-ease-standard);
+}
+.attentionRow:hover {
+  background: var(--muted);
+}
+.attentionRow:focus-visible {
+  outline: 2px solid var(--ring);
+}
+.attentionRow strong {
+  display: block;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.attentionClass {
+  display: block;
+  font-size: 0.8125rem;
+  color: var(--muted-foreground);
+}
+.reasons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin-top: 0.375rem;
+}
+
+/* Class attendance bars. */
+.classRates {
+  display: grid;
+  gap: 0.25rem;
+  margin-inline: -0.5rem;
+}
+.classRate {
+  display: grid;
+  gap: 0.375rem;
+  padding: 0.625rem 0.5rem;
+  border-radius: 0.625rem;
+  transition: background-color var(--lz-duration-fast) var(--lz-ease-standard);
+}
+.classRate:hover {
+  background: var(--muted);
+}
+.classRate:focus-visible {
+  outline: 2px solid var(--ring);
+}
+.classRateHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  font-size: 0.9375rem;
+}
+.classRateHead strong {
+  min-width: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.classRateHead span {
+  flex-shrink: 0;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.classRateHead span[data-tone="present"] {
+  color: var(--mark-present);
+}
+.classRateHead span[data-tone="absent"] {
+  color: var(--mark-absent);
+}
+.classRateHead span[data-tone="warning"] {
+  color: var(--warning);
+}
+.classRateDetail {
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted-foreground);
+}
+
+/* Pending work. */
+.allClear {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.875rem;
+  color: var(--mark-present);
+}
+.pendingGroups {
+  display: grid;
+  gap: 0.5rem;
+}
+.pendingGroup {
+  overflow: hidden;
+  border-radius: 0.75rem;
+  background: var(--muted);
+}
+.pendingToggle {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  width: 100%;
+  min-height: 3.25rem;
+  padding: 0.5rem 0.875rem;
+  text-align: left;
+}
+.pendingToggle:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+.pendingTitle {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+.pendingCount {
+  display: grid;
+  place-items: center;
+  min-width: 1.75rem;
+  height: 1.5rem;
+  padding-inline: 0.5rem;
+  border-radius: 999px;
+  font-size: 0.8125rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  color: var(--foreground);
+  background: var(--card);
+}
+.pendingCount[data-urgent] {
+  color: var(--highlight-foreground);
+  background: var(--highlight);
+}
+.pendingChevron {
+  flex-shrink: 0;
+  color: var(--muted-foreground);
+  transition: transform var(--lz-duration-base) var(--lz-ease-standard);
+}
+.pendingGroup[data-open] .pendingChevron {
+  transform: rotate(180deg);
+}
+.pendingList {
+  margin: 0 0.375rem 0.375rem;
+  overflow: hidden;
+  border-radius: 0.5rem;
+  background: var(--card);
+}
+.pendingList > li + li {
+  border-top: 1px solid var(--border-subtle);
+}
+.pendingItem {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+  min-height: 3.5rem;
+  padding: 0.625rem 0.75rem;
+}
+.pendingItem:hover {
+  background: var(--accent);
+}
+.pendingItem:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+.pendingItem strong {
+  display: block;
+  font-size: 0.875rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.pendingItem span[data-overdue],
+.pendingItem > span > span {
+  display: block;
+  font-size: 0.8125rem;
+  color: var(--muted-foreground);
+}
+.pendingAction {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--interactive);
+}
+.showMore {
+  width: calc(100% - 0.75rem);
+  min-height: 2.75rem;
+  margin: 0 0.375rem 0.375rem;
+  border-radius: 0.5rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--interactive);
+}
+.showMore:hover {
+  background: var(--card);
+}
+
+@media (min-width: 640px) {
   .page {
-    padding: 1.75rem 2rem 2rem;
+    gap: 1.25rem;
+    padding: 1.75rem 1.5rem 2.5rem;
+  }
+  .header h1 {
+    font-size: 2.25rem;
+  }
+  .focus {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+    padding: 1.5rem 1.75rem;
+  }
+  .focusMeta,
+  .focusTitle,
+  .focusContext {
+    grid-column: 1;
+  }
+  .focusMeta {
+    justify-content: flex-start;
+  }
+  .focusTitle {
+    font-size: 2rem;
+  }
+  .focusAction {
+    grid-column: 2;
+    grid-row: 1 / span 3;
+    align-self: center;
+    margin-top: 0;
+    padding-inline: 1.75rem;
+  }
+  .pendingItem {
+    flex-wrap: nowrap;
+  }
+}
+@media (min-width: 1024px) {
+  .page {
+    padding: 2.25rem 2.5rem 3rem;
   }
   .columns {
-    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
-    gap: 1.5rem;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    gap: 1.25rem;
   }
 }
-
-.pendingLink.pendingLink {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  row-gap: 0.15rem;
-}
-.pendingLink > strong:first-child {
-  overflow: visible;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-.pendingLink > span:nth-child(2) {
-  grid-column: 1;
-  overflow-wrap: anywhere;
-}
-.pendingLink > span:last-child {
-  grid-column: 2;
-  grid-row: 1 / 3;
-}
-@media (max-width: 640px) {
-  .pendingLink.pendingLink {
-    grid-template-columns: minmax(0, 1fr);
+@media (prefers-reduced-motion: reduce) {
+  .pulse {
+    animation: none;
   }
-  .pendingLink > span:last-child {
-    grid-column: 1;
-    grid-row: auto;
+  .focusAction,
+  .todayRow,
+  .attentionRow,
+  .classRate,
+  .pendingChevron {
+    transition: none;
   }
-}
-
-.classRate.classRate meter {
-  display: block;
-  width: clamp(4rem, 20vw, 8rem);
 }

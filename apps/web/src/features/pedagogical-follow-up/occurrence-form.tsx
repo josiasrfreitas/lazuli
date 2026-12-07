@@ -27,9 +27,7 @@ function OccurrenceDialog({
   return (
     <TaskDialog
       title="Registrar ocorrência"
-      description={
-        model.student ? model.student.name : "Escolha a aula e registre o que aconteceu."
-      }
+      description={model.student.name}
       size={model.outside ? "default" : "extra-wide"}
       {...(model.outside ? {} : { layout: "occurrence" as const })}
       compactHeader

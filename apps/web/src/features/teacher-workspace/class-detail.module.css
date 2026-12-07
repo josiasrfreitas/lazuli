@@ -1,0 +1,111 @@
+/* Class detail: lessons open their record; the call has its own thumb-sized target. */
+.roster {
+  margin-top: 1rem;
+}
+.lessonGroups {
+  display: grid;
+  gap: 1.5rem;
+  margin-top: 1rem;
+}
+.groupTitle {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 0.5rem;
+  font-size: 0.8125rem;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+  color: var(--muted-foreground);
+}
+.groupTitle span {
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.lesson {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 3.75rem;
+  padding: 0.375rem 0.5rem 0.375rem 0;
+}
+.lessonOpen {
+  display: grid;
+  flex: 1;
+  gap: 0.125rem;
+  min-width: 0;
+  min-height: 3rem;
+  padding: 0.375rem 0 0.375rem 1rem;
+  border-radius: 0.5rem;
+  text-align: left;
+}
+.lessonOpen:hover .lessonDate {
+  color: var(--interactive);
+}
+.lessonOpen:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+.lessonDate {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.lessonMeta {
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted-foreground);
+}
+.call {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  padding-inline: 0.75rem;
+  border-radius: 0.625rem;
+  font-size: 0.8125rem;
+  font-weight: 650;
+  color: var(--accent-foreground);
+  background: var(--accent);
+  transition: background-color var(--lz-duration-fast) var(--lz-ease-standard);
+}
+.call[data-pending] {
+  color: var(--primary-foreground);
+  background: var(--primary);
+}
+.call:hover {
+  background: var(--accent-hover);
+}
+.call[data-pending]:hover {
+  background: var(--primary-hover);
+}
+.call:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.callSpacer {
+  width: 2.75rem;
+  flex-shrink: 0;
+}
+@media (max-width: 479px) {
+  .call span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  .call {
+    padding-inline: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .call {
+    transition: none;
+  }
+}

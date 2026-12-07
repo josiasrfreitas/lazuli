@@ -95,7 +95,7 @@ function OccurrenceHeading({
           <Badge variant="neutral">{CATEGORY[row.category]}</Badge>
         </div>
         {!readOnly && (
-          <Button size="sm" variant="text" onClick={onLink}>
+          <Button size="compact-responsive" variant="secondary" onClick={onLink}>
             <Link2 aria-hidden="true" />
             Relacionar ocorrência
           </Button>
@@ -120,7 +120,7 @@ function OccurrenceBody({
           <h4>O que aconteceu</h4>
           {onEdit && (
             <Button
-              size="icon-sm"
+              size="icon-compact-responsive"
               variant="ghost"
               aria-label="Editar relato"
               title="Editar relato"

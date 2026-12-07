@@ -1,33 +1,56 @@
 "use client";
 
-import type { JSX as ReactJSX } from "react";
-import { useState } from "react";
+import type { JSX as ReactJSX, ReactNode } from "react";
+import { useMemo, useState } from "react";
 import { trpc } from "~/lib/trpc";
-import { formatDateOnlyBR } from "~/lib/format";
 import { TeacherPage, TeacherQueryState } from "~/features/teacher-workspace/shared";
 import { ClassRecordDialog } from "~/features/class-records/class-record-dialog";
 import type { ClassRecord } from "~/features/class-records/shared";
 import { AttendanceSharePanel } from "./share-panel";
+import { AttendanceShareCard } from "./share-card";
 import type { AttendanceStatus } from "./staff-section";
-import { AttendanceReview, type AttendanceReviewInput } from "./attendance-review";
+import {
+  AttendanceReview,
+  type AttendanceOccurrenceContext,
+  type AttendanceRate,
+  type AttendanceReviewInput,
+} from "./attendance-review";
+import { lessonDateLabel } from "./lesson-label";
+import { useDocumentVisible, useMediaQuery } from "./use-media-query";
+
+const STATUS_POLL_MS = 3000;
+const WIDE_LAYOUT = "(min-width: 1024px)";
+
+function sessionHeader(session: ClassRecord["session"] | undefined): {
+  title: string;
+  description: string | undefined;
+  back: string;
+} {
+  if (!session) return { title: "Chamada", description: undefined, back: "/professor/agenda" };
+  return {
+    title: session.className,
+    description: sessionDescription(session),
+    back: `/professor/agenda?dia=${session.date}`,
+  };
+}
+
+function sessionDescription(session: ClassRecord["session"]): string {
+  const format = session.format === "ONLINE" ? "Online" : "Presencial";
+  return `Chamada · ${lessonDateLabel(session.date)} · ${session.startTime}–${session.endTime} · ${format}`;
+}
 
 export function TeacherAttendancePage({ sessionId }: { sessionId: string }): ReactJSX.Element {
+  const visible = useDocumentVisible();
   const detail = trpc.classRecords.detail.useQuery({ sessionId }, { retry: false });
   const status = trpc.studentAttendance.status.useQuery(
     { sessionId },
-    { refetchInterval: 3000, retry: false },
+    { refetchInterval: visible ? STATUS_POLL_MS : false, retry: false },
   );
+  const [record, setRecord] = useState(false);
   const data = detail.data;
+  const session = data?.session;
   return (
-    <TeacherPage
-      title={data ? `Chamada · ${data.session.className}` : "Chamada"}
-      description={
-        data
-          ? `${formatDateOnlyBR(data.session.date)} · ${data.session.startTime}–${data.session.endTime} · ${data.session.format === "ONLINE" ? "Online" : "Presencial"}`
-          : undefined
-      }
-      back={`/professor/agenda${data ? `?dia=${data.session.date}` : ""}`}
-    >
+    <TeacherPage {...sessionHeader(session)}>
       <TeacherQueryState
         label="Carregando chamada"
         pending={detail.isPending || status.isPending}
@@ -43,7 +66,11 @@ export function TeacherAttendancePage({ sessionId }: { sessionId: string }): Rea
           data={data}
           status={status.data}
           statusFailed={status.isError}
+          onRecord={() => setRecord(true)}
         />
+      )}
+      {record && (
+        <ClassRecordDialog id={sessionId} initialEditing onClose={() => setRecord(false)} />
       )}
     </TeacherPage>
   );
@@ -53,32 +80,82 @@ function LiveAttendanceReview({
   data,
   status,
   statusFailed,
+  onRecord,
 }: {
   data: ClassRecord;
   status: AttendanceStatus;
   statusFailed: boolean;
+  onRecord: () => void;
 }): ReactJSX.Element {
-  const [record, setRecord] = useState(false);
-  const state = useLiveAttendanceState(data.session.id);
+  const sessionId = data.session.id;
+  const state = useLiveAttendanceState(sessionId);
+  const wide = useMediaQuery(WIDE_LAYOUT);
+  const rates = useSessionRates(sessionId);
+  const occurrence = useMemo<AttendanceOccurrenceContext>(
+    () => ({
+      lesson: {
+        classSessionId: sessionId,
+        label: `${data.session.className} · ${lessonDateLabel(data.session.date)} · ${data.session.startTime}`,
+      },
+      roster: data.snapshot.entries.map((row) => ({ id: row.studentId, name: row.name })),
+    }),
+    [sessionId, data.session, data.snapshot.entries],
+  );
+  const sharingDisabled = state.saving || statusFailed;
+  // After confirmation the QR can no longer open; the panel would only repeat that.
+  const sharingClosed =
+    (data.attendanceOnly || data.version > 0) && !status.windows.some((row) => row.active);
+  let sharing: ReactNode = null;
+  if (!sharingClosed)
+    sharing = wide ? (
+      <AttendanceSharePanel sessionId={sessionId} status={status} disabled={sharingDisabled} />
+    ) : (
+      <AttendanceShareCard sessionId={sessionId} status={status} disabled={sharingDisabled} />
+    );
   return (
-    <LiveAttendanceView
+    <AttendanceReview
       data={data}
       status={status}
       statusFailed={statusFailed}
       {...state}
-      onRecord={() => setRecord(true)}
-      record={record}
-      onCloseRecord={() => setRecord(false)}
+      rates={rates}
+      occurrence={occurrence}
+      onRecord={onRecord}
+      sharing={sharing}
     />
   );
 }
 
-function useLiveAttendanceState(
-  sessionId: string,
-): Pick<
-  LiveAttendanceViewProps,
-  "saving" | "saved" | "refreshing" | "error" | "onConfirm" | "onChange" | "onRefresh"
-> {
+function useSessionRates(sessionId: string): ReadonlyMap<string, AttendanceRate> | undefined {
+  const query = trpc.attendance.sessionRates.useQuery(
+    { sessionId },
+    { retry: false, staleTime: 60_000 },
+  );
+  return useMemo(
+    () =>
+      query.data
+        ? new Map(
+            query.data.map((row) => [
+              row.enrollmentId,
+              { percent: row.percent, flagged: row.flagged },
+            ]),
+          )
+        : undefined,
+    [query.data],
+  );
+}
+
+type LiveState = {
+  saving: boolean;
+  saved: boolean;
+  refreshing: boolean;
+  error: { message: string; conflict: boolean } | null;
+  onConfirm: (input: AttendanceReviewInput) => void;
+  onChange: () => void;
+  onRefresh: () => void;
+};
+
+function useLiveAttendanceState(sessionId: string): LiveState {
   const [refreshing, setRefreshing] = useState(false);
   const utils = trpc.useUtils();
   const save = trpc.studentAttendance.confirm.useMutation({
@@ -120,63 +197,4 @@ function useLiveAttendanceState(
     onChange: () => save.reset(),
     onRefresh: () => void refresh(),
   };
-}
-
-type LiveAttendanceViewProps = {
-  data: ClassRecord;
-  status: AttendanceStatus;
-  statusFailed: boolean;
-  saving: boolean;
-  saved: boolean;
-  refreshing: boolean;
-  error: { message: string; conflict: boolean } | null;
-  onConfirm: (input: AttendanceReviewInput) => void;
-  onChange: () => void;
-  onRefresh: () => void;
-  onRecord: () => void;
-  record: boolean;
-  onCloseRecord: () => void;
-};
-
-function LiveAttendanceView({
-  data,
-  status,
-  statusFailed,
-  saving,
-  saved,
-  refreshing,
-  error,
-  onConfirm,
-  onChange,
-  onRefresh,
-  onRecord,
-  record,
-  onCloseRecord,
-}: LiveAttendanceViewProps): ReactJSX.Element {
-  const sessionId = data.session.id;
-  return (
-    <>
-      <AttendanceReview
-        data={data}
-        status={status}
-        statusFailed={statusFailed}
-        saving={saving}
-        saved={saved}
-        refreshing={refreshing}
-        error={error}
-        onConfirm={onConfirm}
-        onChange={onChange}
-        onRefresh={onRefresh}
-        onRecord={onRecord}
-        sharing={
-          <AttendanceSharePanel
-            sessionId={sessionId}
-            status={status}
-            disabled={saving || statusFailed}
-          />
-        }
-      />
-      {record && <ClassRecordDialog id={sessionId} initialEditing onClose={onCloseRecord} />}
-    </>
-  );
 }

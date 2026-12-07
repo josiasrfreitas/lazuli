@@ -10,10 +10,34 @@ import styles from "./occurrence-form.module.css";
 
 type OutsideModel = Pick<
   OccurrenceFormModel,
-  "outside" | "view" | "save" | "setOutside" | "setView" | "change" | "values" | "validation"
+  | "outside"
+  | "view"
+  | "save"
+  | "setOutside"
+  | "setView"
+  | "change"
+  | "values"
+  | "validation"
+  | "mobileList"
 >;
 
 export function OccurrenceViewControl({ model }: { model: OutsideModel }): ReactElement {
+  // The phone list already spans every recent lesson; only the lesson/outside choice remains.
+  if (model.mobileList)
+    return (
+      <SegmentedControl
+        size="md"
+        aria-label="Quando aconteceu"
+        value={model.outside ? "outside" : "lesson"}
+        onValueChange={(value) => {
+          if (model.save.isPending || !value) return;
+          model.setOutside(value === "outside");
+        }}
+      >
+        <SegmentedControlItem value="lesson">Em uma aula</SegmentedControlItem>
+        <SegmentedControlItem value="outside">Fora de aula</SegmentedControlItem>
+      </SegmentedControl>
+    );
   return (
     <SegmentedControl
       size="sm"

@@ -1,11 +1,13 @@
 import { useState, type ReactElement } from "react";
-import { Button } from "@lazuli/ui";
+import { Button, Input } from "@lazuli/ui";
+import { maskDateBR, parseDateBR } from "~/lib/masks";
 import { Check, RefreshCw } from "lucide-react";
 import type { OccurrenceFormModel } from "./occurrence-form-model";
 import { dateLabel } from "./shared";
 import styles from "./occurrence-form.module.css";
 
 const LIST_PAGE_SIZE = 10;
+const ISO_DATE_LENGTH = 10;
 const ISO_TIME_START_INDEX = 11;
 const ISO_MINUTE_END_INDEX = 16;
 type Lesson = NonNullable<OccurrenceFormModel["sessions"]["data"]>[number];
@@ -65,14 +67,36 @@ function LessonChoices({
   rows: Lesson[];
 }): ReactElement {
   const [visible, setVisible] = useState(LIST_PAGE_SIZE);
+  const [jump, setJump] = useState("");
+  // A typed date jumps the list to the lessons on or before that day.
+  const until = parseDateBR(jump);
+  const shown = until
+    ? rows.filter((row) => row.date.toISOString().slice(0, ISO_DATE_LENGTH) <= until)
+    : rows;
   return (
     <div className={styles.lessonListScroll}>
+      <label className={styles.lessonJump}>
+        <span>Ir para a data</span>
+        <Input
+          inputMode="numeric"
+          autoComplete="off"
+          placeholder="dd/mm/aaaa"
+          value={jump}
+          onChange={(event) => {
+            setJump(maskDateBR(event.target.value));
+            setVisible(LIST_PAGE_SIZE);
+          }}
+        />
+      </label>
       <div className={styles.lessonChoices} role="group" aria-label="Aulas recentes do aluno">
-        {rows.slice(0, visible).map((row) => (
+        {shown.slice(0, visible).map((row) => (
           <LessonChoice key={row.id} model={model} row={row} />
         ))}
+        {shown.length === 0 && (
+          <p className={styles.lessonListState}>Nenhuma aula até esta data.</p>
+        )}
       </div>
-      {visible < rows.length && (
+      {visible < shown.length && (
         <Button
           type="button"
           variant="secondary"

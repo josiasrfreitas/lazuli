@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import type { ReactElement } from "react";
 import { TeacherHome } from "~/features/teacher-workspace/home";
-export const metadata = { title: "Meu início" };
+export const metadata = { title: "Início" };
 export default async function Page({
   searchParams,
 }: {

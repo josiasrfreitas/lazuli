@@ -27,6 +27,8 @@ type Props = {
   showAppointments?: boolean;
 };
 type Action = "schedule" | "occurrence" | "intervention" | null;
+/** Matches the container query where the desk shows the list and the record side by side. */
+const WIDE_DESK_QUERY = "(min-width: 48rem)";
 export function StudentFollowUp({
   studentId,
   studentName,
@@ -139,7 +141,8 @@ function StudentDesk({
     if (initializedStudent.current === studentId || !occurrences.data || !interventions.data)
       return;
     initializedStudent.current = studentId;
-    if (selection) return;
+    // On a phone the desk shows one pane at a time: land on the list, not inside a record.
+    if (selection || !globalThis.matchMedia(WIDE_DESK_QUERY).matches) return;
     const firstOccurrence = occurrences.data.rows[0];
     const firstIntervention = interventions.data.rows[0];
     if (firstOccurrence) select({ kind: "occurrence", id: firstOccurrence.id });
@@ -199,7 +202,7 @@ function DeskDetail({
     >
       {selection && (
         <div className={styles.mobileBack}>
-          <Button size="sm" variant="ghost" onClick={clear}>
+          <Button size="compact-responsive" variant="ghost" onClick={clear}>
             <ArrowLeft aria-hidden="true" />
             Todos os registros
           </Button>

@@ -77,7 +77,7 @@ function usePreviewAttendance(): PreviewAttendance {
           ? current
           : [...current, next],
       );
-      setNotice(`Presença recebida de ${next.name}. Confira o switch na lista.`);
+      setNotice(`Presença recebida de ${next.name}. Ela já aparece como presente na lista.`);
     },
     [confirmed],
   );
@@ -228,8 +228,8 @@ function PreviewPage({
 }): ReactJSX.Element {
   return (
     <TeacherPage
-      title="Chamada · Essentials 1"
-      description="Prévia interativa · Aula online"
+      title="Essentials 1"
+      description="Chamada · prévia interativa · aula online"
       back="/professor/agenda"
     >
       <PreviewTools

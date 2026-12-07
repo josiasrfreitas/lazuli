@@ -1,0 +1,86 @@
+.form {
+  min-width: 0;
+}
+.fields {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+}
+.single {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.5rem;
+  padding: 0.75rem 0.875rem;
+  border-radius: 0.75rem;
+  background: var(--muted);
+  font-size: 0.9375rem;
+}
+.singleLabel {
+  font-size: 0.8125rem;
+  color: var(--muted-foreground);
+}
+.people {
+  display: grid;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.peopleLegend {
+  margin-bottom: 0.5rem;
+  font-size: var(--lz-text-control);
+  font-weight: 500;
+}
+.peopleLegend span {
+  font-weight: 400;
+  color: var(--muted-foreground);
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  max-height: 11rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: 2.75rem;
+  padding: 0 0.875rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--foreground);
+  background: var(--field);
+  font-size: 0.875rem;
+  line-height: 1.2;
+  transition:
+    background-color var(--lz-duration-fast) var(--lz-ease-standard),
+    border-color var(--lz-duration-fast) var(--lz-ease-standard),
+    transform var(--lz-duration-fast) var(--lz-ease-standard);
+}
+.chip:hover {
+  border-color: var(--border-strong);
+}
+.chip:active {
+  transform: scale(0.97);
+}
+.chip:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.chip[aria-pressed="true"] {
+  border-color: var(--primary);
+  color: var(--accent-foreground);
+  background: var(--accent);
+  font-weight: 600;
+}
+.error {
+  font-size: var(--lz-text-caption);
+  color: var(--destructive);
+}
+@media (prefers-reduced-motion: reduce) {
+  .chip {
+    transition: none;
+  }
+}

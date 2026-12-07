@@ -33,7 +33,51 @@ void describe("attendance.enrollmentSemesterPercent", () => {
   registerEmptyDenominatorTest();
   registerScopeTest();
   registerBatchPercentTest();
+  registerSessionRatesTest();
 });
+
+function registerSessionRatesTest(): void {
+  void it("reads the semester rate of a lesson's whole roster in one call, for its teacher only", async () => {
+    const scenario = await harness.seedBaseScenario();
+    const ana = await harness.enrollStudent({
+      classId: scenario.classId,
+      stageId: scenario.stageId,
+      suffix: "Ana",
+    });
+    const bruno = await harness.enrollStudent({
+      classId: scenario.classId,
+      stageId: scenario.stageId,
+      suffix: "Bruno",
+    });
+    await seedPercentFacts({
+      classId: scenario.classId,
+      homeSessionId: scenario.sessionId,
+      enrollmentId: ana.enrollmentId,
+    });
+    const owner = harness.caller(harness.ns.teacher);
+
+    const rates = await owner.attendance.sessionRates({ sessionId: scenario.sessionId });
+    const single = await owner.attendance.enrollmentSemesterPercent({
+      enrollmentId: ana.enrollmentId,
+      semesterId: scenario.semesterId,
+    });
+
+    assert.deepEqual(
+      rates.map((row) => row.enrollmentId).toSorted(),
+      [ana.enrollmentId, bruno.enrollmentId].toSorted(),
+    );
+    const anaRate = rates.find((row) => row.enrollmentId === ana.enrollmentId);
+    assert.equal(anaRate?.percent, single.percent);
+    assert.equal(anaRate?.heldSessions, single.heldSessions);
+    assert.equal(anaRate?.flagged, single.flagged);
+    await assert.rejects(
+      harness
+        .caller(harness.ns.otherTeacher)
+        .attendance.sessionRates({ sessionId: scenario.sessionId }),
+      /FORBIDDEN|apenas ao docente/u,
+    );
+  });
+}
 
 function registerBatchPercentTest(): void {
   void it("batches classmates without sharing enrollment windows or treating missing rows as present", async () => {

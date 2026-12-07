@@ -14,6 +14,7 @@ import styles from "./app-shell.module.css";
 import { ThemeToggle } from "./theme-toggle";
 import { SessionSync } from "./session-sync";
 import { AccountMenu } from "./account-menu";
+import { AreaAttribute } from "./area-attribute";
 import { TeacherNavigation } from "~/features/teacher-workspace/navigation";
 import { AssessmentUploadProvider } from "~/features/assessment-files/queue-provider";
 
@@ -34,6 +35,7 @@ export function AppShell({
   return (
     <div className={`${styles.shell} flex h-svh bg-background text-foreground`}>
       <SessionSync renderedEmail={identity.email} />
+      {identity.role === "TEACHER" && <AreaAttribute area="teacher" />}
       {(identity.role === "ADMIN" || identity.role === "SYSTEM_ADMIN") && (
         <AdminMobileNotice key={identity.id} userId={identity.id} isMobileDevice={isMobileDevice} />
       )}

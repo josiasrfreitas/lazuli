@@ -7,12 +7,15 @@ import { ClassRecordDialog } from "~/features/class-records/class-record-dialog"
 import { TeacherPage, TeacherQueryState } from "./shared";
 import { DirectoryTools, directoryMatches } from "./directory";
 import { TeacherClassList } from "./class-list";
-import { TeacherClassTabs } from "./class-detail";
+import { ClassSummary, TeacherClassTabs } from "./class-detail";
 import { TeacherListLoading } from "./list-loading";
+import { useTeacherMetrics } from "./dashboard/model";
 import styles from "./workspace.module.css";
 
 export function TeacherClasses(): ReactJSX.Element {
   const query = trpc.teacherWorkspace.classes.useQuery();
+  const metrics = useTeacherMetrics();
+  const indicators = new Map(metrics.data?.classes.map((row) => [row.id, row]));
   const [search, setSearch] = useState("");
   const [historical, setHistorical] = useState(false);
   const rows = query.data?.filter(
@@ -22,7 +25,8 @@ export function TeacherClasses(): ReactJSX.Element {
   );
   return (
     <TeacherPage
-      title="Minhas turmas"
+      title="Turmas"
+      description="Frequência e média do semestre em cada turma"
       actions={
         rows && (
           <span className={styles.count}>
@@ -44,7 +48,7 @@ export function TeacherClasses(): ReactJSX.Element {
         error={query.error}
         retry={() => void query.refetch()}
       />
-      {rows && <TeacherClassList classes={rows} />}
+      {rows && <TeacherClassList classes={rows} metrics={indicators} />}
     </TeacherPage>
   );
 }
@@ -57,13 +61,17 @@ export function TeacherClass({
   defaultSection?: "aulas" | "planejamento";
 }): ReactJSX.Element {
   const query = trpc.teacherWorkspace.class.useQuery({ id });
+  const metrics = useTeacherMetrics();
+  const metric = metrics.data?.classes.find((row) => row.id === id);
+  const students = new Map(metrics.data?.students.map((row) => [row.id, row]));
   const [selected, setSelected] = useQueryState("sessao", parseAsString);
   const [requested, setTab] = useQueryState("secao", parseAsString.withDefault(defaultSection));
   const tab = teacherClassSection(requested, query.data);
+  const recordId = recordToOpen({ selected, tab, detail: query.data });
   return (
     <TeacherPage
       title={query.data?.name ?? "Turma"}
-      description={query.data ? `${query.data.stage} · ${query.data.semester.name}` : undefined}
+      description={classDescription(query.data)}
       back="/professor/turmas"
     >
       <TeacherQueryState
@@ -72,6 +80,7 @@ export function TeacherClass({
         error={query.error}
         retry={() => void query.refetch()}
       />
+      {metric && <ClassSummary metric={metric} students={students} />}
       {query.data && (
         <TeacherClassTabs
           detail={query.data}
@@ -79,13 +88,31 @@ export function TeacherClass({
           tab={tab}
           onTab={(value) => void setTab(value)}
           onSelect={(value) => void setSelected(value)}
+          students={students}
         />
       )}
-      {tab === "aulas" && query.data?.lessons.some((row) => row.id === selected) && selected && (
-        <ClassRecordDialog id={selected} onClose={() => void setSelected(null)} />
-      )}
+      {recordId && <ClassRecordDialog id={recordId} onClose={() => void setSelected(null)} />}
     </TeacherPage>
   );
+}
+
+function recordToOpen({
+  selected,
+  tab,
+  detail,
+}: {
+  selected: string | null;
+  tab: string;
+  detail: { lessons: ReadonlyArray<{ id: string }> } | undefined;
+}): string | null {
+  if (!selected || tab !== "aulas") return null;
+  return detail?.lessons.some((row) => row.id === selected) ? selected : null;
+}
+
+function classDescription(
+  detail: { stage: string; semester: { name: string } } | undefined,
+): string | undefined {
+  return detail ? `${detail.stage} · ${detail.semester.name}` : undefined;
 }
 
 function teacherClassSection(

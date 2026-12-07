@@ -27,7 +27,7 @@ export function StudentNameField({
         onChange={(event) => change(event.target.value)}
         placeholder="Ex.: Ana Beatriz Martins"
         autoComplete="off"
-        size="compact-responsive"
+        size="lg"
         maxLength={120}
         disabled={disabled}
         invalid={Boolean(error)}
@@ -99,9 +99,10 @@ function StudentNameChoice({
   return (
     <div className="grid gap-1">
       <Button
-        size="compact-responsive"
+        size="lg"
         type="button"
-        variant={person.id === selected ? "secondary" : "ghost"}
+        className="w-full justify-start"
+        variant={person.id === selected ? "primary" : "secondary"}
         aria-pressed={person.id === selected}
         disabled={disabled || person.manualRequired}
         onClick={() => select(person.id)}
@@ -111,7 +112,7 @@ function StudentNameChoice({
           {person.name}
           {person.phoneHint ? ` · telefone final ${person.phoneHint}` : ""}
         </span>
-        {person.id === selected && <Check aria-hidden="true" />}
+        {person.id === selected && <Check aria-hidden="true" className="ml-auto" />}
       </Button>
       {person.manualRequired && (
         <p className="text-caption text-muted-foreground">

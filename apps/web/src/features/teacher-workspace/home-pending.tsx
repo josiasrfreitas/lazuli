@@ -1,16 +1,12 @@
-import { parseAsString, parseAsInteger, useQueryStates } from "nuqs";
-import type { ReactElement } from "react";
+"use client";
+import { useId, useState, type ReactElement } from "react";
 import Link from "next/link";
-import { ArrowRight, ChevronDown, Inbox } from "lucide-react";
-import { Button } from "@lazuli/ui";
-import { PendingDisclosure } from "~/features/admin-home/home-pending-disclosure";
-import {
-  PendingPagination,
-  PENDING_PAGE_SIZE,
-} from "~/features/admin-home/home-pending-pagination";
-import styles from "~/features/admin-home/home-pending.module.css";
-import layout from "./home.module.css";
+import { ArrowRight, CheckCheck, ChevronDown } from "lucide-react";
+import { InlineSkeleton } from "@lazuli/ui";
 import { formatDateOnlyBR } from "~/lib/format";
+import { Panel } from "./kit/kit";
+import { Retry } from "./home-insights";
+import styles from "./home.module.css";
 import type { HomeData, PendingLesson } from "./home-parts";
 import type { HomeState } from "./home-state";
 
@@ -18,6 +14,7 @@ const PLANNING_ACTION = "Consultar planejamento";
 
 type Item = { name: string; context: string; action: string; href: string; overdue?: boolean };
 type Group = { id: string; title: string; items: Item[] };
+const PAGE_SIZE = 5;
 
 function appointment(row: HomeData["appointments"][number]): Item {
   return {
@@ -79,8 +76,9 @@ function groups(data: HomeData, lessons: PendingLesson[]): Group[] {
       items: lessons.map((row) => ({
         name: row.className,
         context: `${formatDateOnlyBR(row.date)} · ${row.startTime}–${row.endTime}`,
-        action: "Registrar aula",
-        href: `/professor/turmas/${row.classId}?secao=aulas&sessao=${row.id}`,
+        action: "Fazer chamada",
+        overdue: true,
+        href: `/professor/agenda/${row.id}/chamada`,
       })),
     },
     {
@@ -129,105 +127,122 @@ export function TeacherHomePending({
   home,
   pending,
 }: Pick<HomeState, "home" | "pending">): ReactElement {
+  const populated =
+    home.data && pending.data
+      ? groups(home.data, pending.data).filter((group) => group.items.length > 0)
+      : undefined;
   return (
-    <section className={styles.pending} data-sticky="false" aria-labelledby="teacher-pending-title">
-      <header className={styles.heading}>
-        <h2 id="teacher-pending-title">Pendências</h2>
-      </header>
-      <div className={styles.scrollport}>
-        <PendingContents home={home} pending={pending} />
-      </div>
-    </section>
-  );
-}
-function PendingGroup({ id, title, items }: Group): ReactElement {
-  const [selection, setSelection] = useQueryStates({
-    grupo: parseAsString,
-    pagina: parseAsInteger.withDefault(1),
-  });
-  const open = selection.grupo === id;
-  const requested = open ? Math.max(1, selection.pagina) : 1;
-  const page = Math.min(requested, Math.ceil(items.length / PENDING_PAGE_SIZE));
-  return (
-    <PendingDisclosure
-      open={open}
-      onOpenChange={(next) => void setSelection({ grupo: next ? id : null, pagina: null })}
-      summary={
-        <>
-          <span className={styles.identity}>
-            <strong>{title}</strong>
-            <span>
-              {items.length} {items.length === 1 ? "item" : "itens"}
-            </span>
-          </span>
-          <span className={styles.action}>
-            <ChevronDown aria-hidden="true" />
-          </span>
-        </>
+    <Panel
+      title="Pendências"
+      labelledBy="teacher-pending-title"
+      description={
+        populated && populated.length > 0
+          ? `${populated.reduce((sum, group) => sum + group.items.length, 0)} itens esperando por você`
+          : undefined
       }
     >
-      <ul className={styles.lessonList}>
-        {items.slice((page - 1) * PENDING_PAGE_SIZE, page * PENDING_PAGE_SIZE).map((item) => (
-          <li key={item.href}>
-            <Link href={item.href} className={`${styles.placementCase} ${layout.pendingLink}`}>
-              <strong className={styles.caseName}>{item.name}</strong>
-              <span className={item.overdue ? styles.highPriority : styles.preview}>
-                {item.context}
-              </span>
-              <span className={styles.action}>
-                {item.action}
-                <ArrowRight aria-hidden="true" />
-              </span>
-            </Link>
-          </li>
-        ))}
-      </ul>
-      <PendingPagination
-        total={items.length}
-        page={page}
-        onPageChange={(pagina) => void setSelection({ grupo: id, pagina })}
-        label={`Paginação de ${title}`}
-      />
-    </PendingDisclosure>
+      <PendingBody home={home} pending={pending} populated={populated} />
+    </Panel>
   );
 }
 
-function PendingContents({ home, pending }: Pick<HomeState, "home" | "pending">): ReactElement {
+function PendingGroup({
+  group,
+  defaultOpen,
+}: {
+  group: Group;
+  defaultOpen: boolean;
+}): ReactElement {
+  const [open, setOpen] = useState(defaultOpen);
+  const [visible, setVisible] = useState(PAGE_SIZE);
+  const panelId = useId();
+  const urgent = group.items.some((item) => item.overdue);
+  return (
+    <div className={styles.pendingGroup} data-open={open || undefined}>
+      <button
+        type="button"
+        className={styles.pendingToggle}
+        aria-expanded={open}
+        aria-controls={panelId}
+        onClick={() => setOpen((value) => !value)}
+      >
+        <span className={styles.pendingTitle}>{group.title}</span>
+        <span className={styles.pendingCount} data-urgent={urgent || undefined}>
+          {group.items.length}
+        </span>
+        <ChevronDown aria-hidden="true" className={`size-4 ${styles.pendingChevron}`} />
+      </button>
+      {open && (
+        <div id={panelId}>
+          <ul className={styles.pendingList}>
+            {group.items.slice(0, visible).map((item) => (
+              <li key={item.href}>
+                <Link href={item.href} className={styles.pendingItem}>
+                  <span className="min-w-0 flex-1">
+                    <strong>{item.name}</strong>
+                    <span data-overdue={item.overdue || undefined}>{item.context}</span>
+                  </span>
+                  <span className={styles.pendingAction}>
+                    {item.action}
+                    <ArrowRight aria-hidden="true" className="size-4" />
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+          {group.items.length > visible && (
+            <button
+              type="button"
+              className={styles.showMore}
+              onClick={() => setVisible((count) => count + PAGE_SIZE)}
+            >
+              Mostrar mais {Math.min(PAGE_SIZE, group.items.length - visible)} de{" "}
+              {group.items.length - visible}
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function PendingBody({
+  home,
+  pending,
+  populated,
+}: Pick<HomeState, "home" | "pending"> & {
+  populated: ReturnType<typeof groups> | undefined;
+}): ReactElement {
   if (home.isError || pending.isError)
     return (
-      <div role="alert" className={styles.feedback}>
-        <p>Não foi possível carregar as pendências.</p>
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={() => {
-            if (home.isError) void home.refetch();
-            if (pending.isError) void pending.refetch();
-          }}
-        >
-          Tentar novamente
-        </Button>
+      <Retry
+        message="Não foi possível carregar as pendências."
+        retry={() => {
+          if (home.isError) void home.refetch();
+          if (pending.isError) void pending.refetch();
+        }}
+      />
+    );
+  if (!populated)
+    return (
+      <div className="grid gap-2" role="status" aria-busy="true" aria-label="Carregando pendências">
+        {[0, 1, 2].map((row) => (
+          <InlineSkeleton key={row} className="h-12 w-full rounded-lg" />
+        ))}
       </div>
     );
-  if (home.isPending || pending.isPending)
+  if (populated.length === 0)
     return (
-      <p role="status" className={styles.feedback}>
-        Carregando pendências…
+      <p className={styles.allClear}>
+        <CheckCheck aria-hidden="true" className="size-5" />
+        Nenhuma pendência neste período.
       </p>
     );
-  const populated = groups(home.data, pending.data).filter((group) => group.items.length > 0);
-  if (populated.length > 0)
-    return (
-      <>
-        {populated.map((group) => (
-          <PendingGroup key={group.id} {...group} />
-        ))}
-      </>
-    );
   return (
-    <div className={styles.empty}>
-      <Inbox aria-hidden="true" />
-      <p>Nenhuma pendência neste período.</p>
+    <div className={styles.pendingGroups}>
+      {populated.map((group, index) => (
+        <PendingGroup key={group.id} group={group} defaultOpen={index === 0} />
+      ))}
     </div>
   );
 }

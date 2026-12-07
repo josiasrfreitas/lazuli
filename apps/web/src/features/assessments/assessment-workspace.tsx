@@ -5,6 +5,7 @@ import type { RouterOutputs } from "@lazuli/api";
 import { useState } from "react";
 import { trpc } from "~/lib/trpc";
 import { FileList } from "~/features/assessment-files/attachments";
+import { fileListRefreshInterval } from "~/features/assessment-files/polling";
 import { AssessmentEntryDialog } from "./assessment-entry-dialog";
 import { AssessmentResults } from "./results-table";
 import type { Assessment, Competence, Phase } from "./shared";
@@ -21,7 +22,7 @@ export function AssessmentWorkspace({
 }): ReactJSX.Element {
   const files = trpc.assessmentFiles.list.useQuery(
     { progressId: data.progressId },
-    { refetchInterval: 5000 },
+    { refetchInterval: (query) => fileListRefreshInterval(query.state.data) },
   );
   const [active, setActive] = useState<ActiveEdit | null>(null);
   const [notice, setNotice] = useState("");
@@ -109,7 +110,7 @@ function RecoverySection({
   );
 }
 
-function UnidentifiedFiles({
+export function UnidentifiedFiles({
   rows,
   refresh,
 }: {

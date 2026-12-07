@@ -58,6 +58,8 @@ data and actions; the shared component owns the frame, density, states and pagin
   explicitly identifies user-facing content that must be localized.
 
 See [semantic colors](semantic-colors.md) for the school palettes, status meanings and badge usage.
+The teacher workspace has its own scoped palette and composition rules in
+[the teacher area guide](teacher-area.md).
 The [theme review](auditoria-visual/revisao-cores.html) tracks contrast measurements and the
 remaining desktop and mobile comparisons for the school.
 

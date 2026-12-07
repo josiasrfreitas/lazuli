@@ -33,6 +33,7 @@ import { visitSubject } from "../activity/subjects.js";
 import { lockTeacher } from "../teachers/availability.js";
 import { badRequest } from "../trpc/errors.js";
 import { teacherHomeOverview } from "./home.js";
+import { teacherSelfMetrics } from "./metrics.js";
 import type { RecordContext } from "../class-records/data.js";
 
 const MAX_VISIT_NOTES_LENGTH = 2000;
@@ -57,6 +58,7 @@ export const teacherWorkspaceRouter = router({
       ctx.db.$transaction((database) => appendCaseEvent({ ...context(ctx), database }, input)),
     ),
   home: teacherProcedure.query(({ ctx }) => teacherHomeOverview(context(ctx))),
+  metrics: teacherProcedure.query(({ ctx }) => teacherSelfMetrics(context(ctx))),
   visits: teacherProcedure.query(({ ctx }) => assignedVisits(context(ctx))),
   visit: teacherProcedure
     .input(target)

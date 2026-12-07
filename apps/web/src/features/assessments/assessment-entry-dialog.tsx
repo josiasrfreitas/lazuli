@@ -30,6 +30,7 @@ import {
 import { trpc } from "~/lib/trpc";
 import { AssessmentGradeFields } from "./assessment-grade-fields";
 import { FileList } from "~/features/assessment-files/attachments";
+import { fileListRefreshInterval } from "~/features/assessment-files/polling";
 import { useAssessmentUploads } from "~/features/assessment-files/queue-provider";
 import { DiscardRegistrationDialog } from "~/features/shared/discard-registration-dialog";
 import { useAssessmentForm, type GradeDraft } from "./use-assessment-form";
@@ -43,7 +44,6 @@ import {
 } from "./shared";
 import styles from "./assessment-workspace.module.css";
 
-const ATTACHMENT_REFRESH_INTERVAL_MS = 5000;
 type AttachmentDraft = { phase: Phase; files: File[] };
 type Props = {
   data: Assessment;
@@ -121,7 +121,10 @@ function useEntryFields({ data, competence, initialPhase }: Props): EntryFields 
   const proof = competence === "WRITTEN" || competence === "LISTENING";
   const files = trpc.assessmentFiles.list.useQuery(
     { progressId: data.progressId },
-    { enabled: proof, refetchInterval: proof ? ATTACHMENT_REFRESH_INTERVAL_MS : false },
+    {
+      enabled: proof,
+      refetchInterval: (query) => (proof ? fileListRefreshInterval(query.state.data) : false),
+    },
   );
   const [phase, setPhase] = useState(initialPhase);
   const [baseline, setBaseline] = useState(form.grades);
@@ -264,7 +267,6 @@ function PhaseControl({ fields, busy }: { fields: EntryFields; busy: boolean }):
       <Label id={fields.id + "-unit"}>Unidade</Label>
       <SegmentedControl
         value={fields.phase}
-        size="sm"
         className="w-full sm:w-fit"
         aria-labelledby={fields.id + "-unit"}
         disabled={busy}
@@ -276,7 +278,7 @@ function PhaseControl({ fields, busy }: { fields: EntryFields; busy: boolean }):
           <SegmentedControlItem
             key={item}
             value={item}
-            className="flex-1 px-1.5 sm:flex-none sm:px-2.5"
+            className="flex-1 px-2 sm:flex-none sm:px-3"
           >
             {PHASE_LABELS[item]}
           </SegmentedControlItem>
@@ -295,8 +297,7 @@ function NotesField({ fields, busy }: { fields: EntryFields; busy: boolean }): R
       </Label>
       <Textarea
         id={fields.id + "-notes"}
-        size="sm"
-        rows={2}
+        rows={3}
         maxLength={2000}
         value={fields.grade.notes}
         disabled={busy}
@@ -371,7 +372,7 @@ function CorrectionField({
       <Label htmlFor={fields.id + "-correction"}>Justificativa da correção</Label>
       <Input
         id={fields.id + "-correction"}
-        size="dense"
+        size="xs"
         value={fields.form.reason}
         disabled={busy}
         onChange={(event) => fields.form.setReason(event.target.value)}
@@ -424,12 +425,17 @@ function EntryFooter({
 }: Pick<EntryModel, "fields" | "actions">): ReactJSX.Element {
   return (
     <DialogFooter className="mt-3 flex-row justify-end gap-2">
-      <Button size="sm" variant="secondary" disabled={actions.busy} onClick={actions.requestClose}>
+      <Button
+        size="compact-responsive"
+        variant="secondary"
+        disabled={actions.busy}
+        onClick={actions.requestClose}
+      >
         <X aria-hidden="true" />
         Cancelar
       </Button>
       <Button
-        size="sm"
+        size="compact-responsive"
         type="submit"
         form={fields.id}
         loading={actions.busy}

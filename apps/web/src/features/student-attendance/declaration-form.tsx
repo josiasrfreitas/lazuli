@@ -6,6 +6,7 @@ import { StudentNameField, StudentNameChoices } from "./student-fields";
 import { StudentReceipt } from "./receipt";
 import type { LinkInfo } from "./public-link";
 import { useDeclaration, type DeclarationModel } from "./declaration-model";
+import styles from "./student-frame.module.css";
 export function DeclarationForm({ token, info }: { token: string; info: LinkInfo }): ReactElement {
   const model = useDeclaration(token, info);
   if (model.receipt) return <StudentReceipt receipt={model.receipt} />;
@@ -20,11 +21,8 @@ export function DeclarationForm({ token, info }: { token: string; info: LinkInfo
     >
       <DeclarationIdentity model={model} />
       <DeclarationAction model={model} />
-      <aside
-        className="flex gap-2.5 border-t border-border pt-4 text-caption text-muted-foreground"
-        aria-label="Atenção"
-      >
-        <CircleAlert className="size-4 shrink-0" aria-hidden />
+      <aside className={styles.notice} aria-label="Atenção">
+        <CircleAlert aria-hidden />
         <p>
           Confirme somente seu próprio nome. Este navegador só pode enviar uma pessoa nesta aula;
           confirmar outro nome impede a sua própria confirmação. O docente revisará a chamada.
@@ -74,13 +72,13 @@ function DeclarationAction({ model }: { model: DeclarationModel }): ReactElement
   return (
     <>
       {model.selected && model.format === "IN_PERSON" && (
-        <p className="flex items-start gap-2 text-caption text-muted-foreground">
-          <MapPin className="size-4 shrink-0" aria-hidden />
+        <p className={styles.notice}>
+          <MapPin aria-hidden />
           <span>Ao confirmar, permita sua localização para verificar que você está na escola.</span>
         </p>
       )}
       {model.error && <ToastAlert variant="destructive">{model.error}</ToastAlert>}
-      <Button size="compact-responsive" type="submit" disabled={!model.canSubmit}>
+      <Button size="lg" type="submit" className="w-full" disabled={!model.canSubmit}>
         {label}
         <ArrowRight aria-hidden />
       </Button>

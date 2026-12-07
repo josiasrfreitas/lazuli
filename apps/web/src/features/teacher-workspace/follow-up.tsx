@@ -1,202 +1,208 @@
 "use client";
-import type { JSX as ReactJSX } from "react";
-import { ChevronLeft, ChevronRight } from "lucide-react";
-import { useState } from "react";
-import { Button, Input, Tabs, TabsList, TabsTab, TabsPanel } from "@lazuli/ui";
+import { useDeferredValue, useState, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
+import { Plus } from "lucide-react";
+import { Button, Tabs, TabsList, TabsPanel, TabsTab } from "@lazuli/ui";
 import { trpc } from "~/lib/trpc";
-import type { RouterOutputs } from "@lazuli/api";
-import { TeacherPage, TeacherLinkRow, TeacherQueryState } from "./shared";
+import { OccurrenceForm } from "~/features/pedagogical-follow-up/occurrence-form";
+import {
+  EMPTY_LOG_FILTERS,
+  OccurrenceLogToolbar,
+  activeFilterCount,
+  periodStart,
+  type OccurrenceLogFilters,
+} from "~/features/pedagogical-follow-up/occurrence-log-filters";
+import {
+  InterventionLogList,
+  LogEmpty,
+  LogPagination,
+  OccurrenceLogList,
+} from "~/features/pedagogical-follow-up/occurrence-log";
+import { StudentPicker, type PickedStudent } from "~/features/pedagogical-follow-up/student-picker";
+import { teacherFollowUpHref } from "~/features/pedagogical-follow-up/student-navigation";
+import logStyles from "~/features/pedagogical-follow-up/occurrence-log.module.css";
+import { TeacherPage, TeacherQueryState } from "./shared";
 import { TeacherListLoading } from "./list-loading";
 
-export function TeacherFollowUp(): ReactJSX.Element {
-  const [tab, setTab] = useState("intervencoes");
-  const [search, setSearch] = useState("");
-  const [page, setPage] = useState(1);
-  const interventions = trpc.interventions.list.useQuery({ search, page });
-  const occurrences = trpc.occurrences.list.useQuery({ search, page });
-  const query = tab === "intervencoes" ? interventions : occurrences;
+type Tab = "ocorrencias" | "intervencoes";
+
+/** The teacher's occurrence log: find what was recorded, and record what happened. */
+export function TeacherFollowUp(): ReactNode {
+  const [tab, setTab] = useState<Tab>("ocorrencias");
+  const [creating, setCreating] = useState<"picker" | PickedStudent | null>(null);
+  const router = useRouter();
+  const action = (
+    <Button type="button" size="lg" onClick={() => setCreating("picker")}>
+      <Plus aria-hidden="true" /> Registrar ocorrência
+    </Button>
+  );
   return (
     <TeacherPage
-      title="Acompanhamento"
-      description="Intervenções atribuídas a você e ocorrências que você acompanha."
+      title="Ocorrências"
+      description="O que você registrou em aula e as intervenções que acompanha."
+      actions={<span className={logStyles.headerAction}>{action}</span>}
     >
-      <FollowUpSearch
-        value={search}
-        onChange={(value) => {
-          setSearch(value);
-          setPage(1);
-        }}
-      />
-      <FollowUpTabs
-        tab={tab}
-        onTab={(value) => {
-          setTab(value);
-          setPage(1);
-        }}
-        interventions={interventions.data?.rows}
-        occurrences={occurrences.data?.rows}
-      />
-      <FollowUpState
-        pending={query.isPending}
-        error={query.error}
-        retry={() => void query.refetch()}
-        tab={tab}
-        total={query.data?.total}
-      />
-      {query.data && (
-        <FollowUpPagination
-          page={page}
-          pageSize={query.data.pageSize}
-          total={query.data.total}
-          onPage={setPage}
+      <Tabs value={tab} onValueChange={(value) => setTab(value as Tab)} variant="underline">
+        <TabsList aria-label="Registros pedagógicos">
+          <TabsTab value="ocorrencias">Ocorrências</TabsTab>
+          <TabsTab value="intervencoes">Intervenções</TabsTab>
+        </TabsList>
+        <TabsPanel value="ocorrencias" className="pt-4">
+          <OccurrencesTab onCreate={() => setCreating("picker")} />
+        </TabsPanel>
+        <TabsPanel value="intervencoes" className="pt-4">
+          <InterventionsTab />
+        </TabsPanel>
+      </Tabs>
+      <div className={logStyles.dockAction}>{action}</div>
+      {creating === "picker" && (
+        <StudentPicker
+          onClose={() => setCreating(null)}
+          onPick={(student) => setCreating(student)}
+        />
+      )}
+      {creating !== null && creating !== "picker" && (
+        <OccurrenceForm
+          student={creating}
+          onClose={() => setCreating(null)}
+          onCreated={(id) =>
+            router.push(teacherFollowUpHref(creating.id, { kind: "occurrence", id }))
+          }
         />
       )}
     </TeacherPage>
   );
 }
 
-function FollowUpState({
-  pending,
-  error,
-  retry,
-  tab,
-  total,
-}: {
-  pending: boolean;
-  error: { message: string } | null;
-  retry: () => void;
-  tab: string;
-  total: number | undefined;
-}): ReactJSX.Element {
+function occurrenceListInput(
+  filters: OccurrenceLogFilters,
+  { search, from }: { search: string; from: string | undefined },
+): {
+  search: string;
+  page: number;
+  category?: Exclude<OccurrenceLogFilters["category"], "">;
+  status?: Exclude<OccurrenceLogFilters["status"], "">;
+  classId?: string;
+  from?: string;
+} {
+  return {
+    search,
+    page: filters.page,
+    ...(filters.category ? { category: filters.category } : {}),
+    ...(filters.status ? { status: filters.status } : {}),
+    ...(filters.classId ? { classId: filters.classId } : {}),
+    ...(from ? { from } : {}),
+  };
+}
+
+function OccurrencesTab({ onCreate }: { onCreate: () => void }): ReactNode {
+  const [filters, setFilters] = useState<OccurrenceLogFilters>(EMPTY_LOG_FILTERS);
+  const search = useDeferredValue(filters.search);
+  const classes = trpc.teacherWorkspace.classes.useQuery();
+  const from = periodStart(filters.period);
+  const query = trpc.occurrences.list.useQuery(occurrenceListInput(filters, { search, from }), {
+    placeholderData: (previous) => previous,
+  });
+  const filtered = Boolean(filters.search) || activeFilterCount(filters) > 0;
   return (
-    <>
-      <TeacherQueryState
-        pending={pending}
-        error={error}
-        retry={retry}
-        loading={
-          <TeacherListLoading
-            kind="links"
-            label={tab === "intervencoes" ? "Carregando intervenções" : "Carregando ocorrências"}
-          />
-        }
+    <div className="grid gap-4">
+      <OccurrenceLogToolbar
+        filters={filters}
+        classes={(classes.data ?? []).map((row) => ({ id: row.id, name: row.name }))}
+        onChange={(next) => setFilters((current) => ({ ...current, ...next, page: 1 }))}
       />
-      {total === 0 && (
-        <p className="py-6 text-sm text-muted-foreground">
-          Nenhum registro encontrado. Para registrar uma ocorrência, abra o aluno.
-        </p>
+      <TeacherQueryState
+        pending={query.isPending}
+        error={query.error}
+        retry={() => void query.refetch()}
+        loading={<TeacherListLoading kind="links" label="Carregando ocorrências" />}
+      />
+      {query.data && (
+        <>
+          <p className={logStyles.summary} aria-live="polite">
+            {query.data.total === 1 ? "1 ocorrência" : `${query.data.total} ocorrências`}
+          </p>
+          {query.data.total === 0 ? (
+            <LogEmpty
+              kind="occurrence"
+              filtered={filtered}
+              action={
+                filtered ? undefined : (
+                  <Button type="button" variant="secondary" onClick={onCreate}>
+                    <Plus aria-hidden="true" /> Registrar ocorrência
+                  </Button>
+                )
+              }
+            />
+          ) : (
+            <OccurrenceLogList rows={query.data.rows} />
+          )}
+          <LogPagination
+            page={filters.page}
+            pageSize={query.data.pageSize}
+            total={query.data.total}
+            onPage={(page) => setFilters((current) => ({ ...current, page }))}
+          />
+        </>
       )}
-    </>
+    </div>
   );
 }
 
-function FollowUpSearch({
+function InterventionsTab(): ReactNode {
+  const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const deferred = useDeferredValue(search);
+  const query = trpc.interventions.list.useQuery(
+    { search: deferred, page },
+    { placeholderData: (previous) => previous },
+  );
+  return (
+    <div className="grid gap-4">
+      <OccurrenceLogToolbarSearch
+        value={search}
+        onChange={(value) => {
+          setSearch(value);
+          setPage(1);
+        }}
+      />
+      <TeacherQueryState
+        pending={query.isPending}
+        error={query.error}
+        retry={() => void query.refetch()}
+        loading={<TeacherListLoading kind="links" label="Carregando intervenções" />}
+      />
+      {query.data &&
+        (query.data.total === 0 ? (
+          <LogEmpty kind="intervention" filtered={Boolean(search)} />
+        ) : (
+          <InterventionLogList rows={query.data.rows} />
+        ))}
+      {query.data && (
+        <LogPagination
+          page={page}
+          pageSize={query.data.pageSize}
+          total={query.data.total}
+          onPage={setPage}
+        />
+      )}
+    </div>
+  );
+}
+
+function OccurrenceLogToolbarSearch({
   value,
   onChange,
 }: {
   value: string;
   onChange: (value: string) => void;
-}): ReactJSX.Element {
+}): ReactNode {
   return (
-    <Input
-      aria-label="Buscar acompanhamento"
-      placeholder="Buscar por aluno ou registro"
-      value={value}
-      onChange={(event) => onChange(event.target.value)}
+    <OccurrenceLogToolbar
+      filters={{ ...EMPTY_LOG_FILTERS, search: value }}
+      classes={[]}
+      onChange={(next) => onChange(next.search ?? value)}
+      searchOnly
     />
-  );
-}
-
-function FollowUpTabs({
-  tab,
-  onTab,
-  interventions,
-  occurrences,
-}: {
-  tab: string;
-  onTab: (value: string) => void;
-  interventions: RouterOutputs["interventions"]["list"]["rows"] | undefined;
-  occurrences: RouterOutputs["occurrences"]["list"]["rows"] | undefined;
-}): ReactJSX.Element {
-  return (
-    <Tabs value={tab} onValueChange={onTab} variant="underline">
-      <TabsList aria-label="Registros pedagógicos">
-        <TabsTab value="intervencoes">Intervenções</TabsTab>
-        <TabsTab value="ocorrencias">Ocorrências</TabsTab>
-      </TabsList>
-      <TabsPanel value="intervencoes">
-        {interventions && <InterventionRows rows={interventions} />}
-      </TabsPanel>
-      <TabsPanel value="ocorrencias">
-        {occurrences && <OccurrenceRows rows={occurrences} />}
-      </TabsPanel>
-    </Tabs>
-  );
-}
-
-function InterventionRows({
-  rows,
-}: {
-  rows: RouterOutputs["interventions"]["list"]["rows"];
-}): ReactJSX.Element {
-  return (
-    <div className="mt-4 divide-y divide-border rounded-lg border border-border bg-card">
-      {rows.map((row) => (
-        <TeacherLinkRow
-          key={row.id}
-          title={row.student.fullName}
-          subtitle="Consultar intervenção e registrar evolução"
-          href={`/professor/alunos/${row.studentId}?registro=intervention:${row.id}#acompanhamento`}
-        />
-      ))}
-    </div>
-  );
-}
-
-function OccurrenceRows({
-  rows,
-}: {
-  rows: RouterOutputs["occurrences"]["list"]["rows"];
-}): ReactJSX.Element {
-  return (
-    <div className="mt-4 divide-y divide-border rounded-lg border border-border bg-card">
-      {rows.map((row) => (
-        <TeacherLinkRow
-          key={row.id}
-          title={row.student.fullName}
-          subtitle={row.classSession?.class.portalClassName ?? "Fora de Aula"}
-          href={`/professor/alunos/${row.studentId}?registro=occurrence:${row.id}#acompanhamento`}
-        />
-      ))}
-    </div>
-  );
-}
-
-function FollowUpPagination({
-  page,
-  pageSize,
-  total,
-  onPage,
-}: {
-  page: number;
-  pageSize: number;
-  total: number;
-  onPage: (value: number) => void;
-}): ReactJSX.Element | null {
-  if (total <= pageSize) return null;
-  return (
-    <div className="flex items-center justify-between gap-3">
-      <Button variant="secondary" disabled={page === 1} onClick={() => onPage(page - 1)}>
-        <ChevronLeft aria-hidden="true" /> Anterior
-      </Button>
-      <span className="text-sm">Página {page}</span>
-      <Button
-        variant="secondary"
-        disabled={page * pageSize >= total}
-        onClick={() => onPage(page + 1)}
-      >
-        <ChevronRight aria-hidden="true" /> Próxima
-      </Button>
-    </div>
   );
 }

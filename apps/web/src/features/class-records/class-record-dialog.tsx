@@ -25,7 +25,7 @@ import { LessonLoadingHeader, LessonLoadingList } from "./lesson-loading";
 import { RecordState, type ClassRecord } from "./shared";
 import styles from "./class-record-dialog.module.css";
 import { ClassRecordEditor } from "./editor";
-import { StudentAttendanceSection } from "~/features/student-attendance/staff-section";
+import { attendanceRecorded, ChamadaEntry } from "~/features/student-attendance/chamada-entry";
 import { DiscardRegistrationDialog } from "~/features/shared/discard-registration-dialog";
 
 export function ClassRecordDialog({
@@ -209,7 +209,9 @@ function ClassRecordBody({
       )}
       {data && (
         <div className="grid min-w-0 gap-5">
-          {teacher && !editor.editing && <StudentAttendanceSection sessionId={id} />}
+          {teacher && !editor.editing && (
+            <ChamadaEntry data={data} declarations={(declarations ?? data.declarations).length} />
+          )}
           {editor.editing ? (
             <ClassRecordEditor
               key={id}
@@ -310,8 +312,12 @@ function TeacherRecordButton({
   editor: EditorControls;
 }): ReactElement | null {
   if (!teacher || !data || data.restriction || editor.editing) return null;
+  const awaitingAttendance = !data.session.cancelled && !attendanceRecorded(data);
   return (
-    <Button onClick={() => editor.setEditing(true)}>
+    <Button
+      variant={awaitingAttendance ? "secondary" : "primary"}
+      onClick={() => editor.setEditing(true)}
+    >
       <Pencil aria-hidden="true" />
       {data.version ? "Corrigir registro" : "Registrar aula"}
     </Button>

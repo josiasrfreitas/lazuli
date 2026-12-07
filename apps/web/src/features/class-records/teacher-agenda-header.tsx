@@ -21,6 +21,7 @@ import { CalendarDatePicker } from "./calendar-date-picker";
 import { CalendarWeek } from "./calendar-week";
 import { calendarDate, monday, schoolToday, shiftDate } from "./calendar-model";
 import styles from "./teacher-agenda.module.css";
+import { TeacherNowLesson } from "./teacher-now-lesson";
 
 const PREVIOUS_WEEK_OFFSET = -7;
 const DAYS_PER_WEEK = 7;
@@ -53,6 +54,7 @@ export function TeacherAgendaHeader(props: Props): ReactJSX.Element {
         <AgendaFilters restricted={props.restricted} filters={props.filters} />
       </div>
       <DateNavigation {...props} from={from} today={today} />
+      <TeacherNowLesson />
     </header>
   );
 }

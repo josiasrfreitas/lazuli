@@ -11,6 +11,7 @@ const operations = [
   { name: "class", invoke: (caller: Caller) => caller.assessments.class(invalid) },
   { name: "classes", invoke: (caller: Caller) => caller.assessments.classes() },
   { name: "save", invoke: (caller: Caller) => caller.assessments.save(invalid) },
+  { name: "saveBatch", invoke: (caller: Caller) => caller.assessments.saveBatch(invalid) },
   { name: "confirm", invoke: (caller: Caller) => caller.assessments.confirm(invalid) },
 ];
 for (const operation of operations) {
