@@ -1,4 +1,5 @@
-import { returnSemesterPlacementToReview, type TransactionClient } from "@lazuli/db";
+import type { TransactionClient } from "@lazuli/db";
+import { returnSemesterPlacementToReview } from "@lazuli/db/semester-placement-review";
 
 const REASON = "Situação acadêmica encerrada antes da primeira entrada em turma.";
 

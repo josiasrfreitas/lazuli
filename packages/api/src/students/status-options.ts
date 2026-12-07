@@ -1,4 +1,5 @@
-import { effectiveEnrollmentHistory, type Student, type TransactionClient } from "@lazuli/db";
+import type { Student, TransactionClient } from "@lazuli/db";
+import { effectiveEnrollmentHistory } from "@lazuli/db/enrollment-history";
 import { studentStatusSchema } from "@lazuli/validators";
 
 export async function hasEffectiveEnrollment(
