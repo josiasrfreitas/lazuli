@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createTRPCClient } from "../../src/lib/trpc.js";
 
-void test("teacher details can arrive while academic metrics are still being computed", async (t) => {
+void test("teacher details can arrive while academic metrics are still being computed", async (context) => {
   let releaseMetrics!: () => void;
   const pending = new Promise<void>((resolve) => {
     releaseMetrics = resolve;
@@ -13,7 +13,7 @@ void test("teacher details can arrive while academic metrics are still being com
   });
   const requested: string[] = [];
   const id = "00000000-0000-4000-8000-000000000001";
-  t.mock.method(globalThis, "fetch", async (input: string) => {
+  context.mock.method(globalThis, "fetch", async (input: string) => {
     const url = new URL(input, "http://localhost");
     const procedures = url.pathname.split("/").at(-1)!.split(",");
     requested.push(...procedures);

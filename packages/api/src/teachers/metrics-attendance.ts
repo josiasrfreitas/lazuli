@@ -72,7 +72,7 @@ export async function metricAttendance(
   input: MetricInput,
 ): Promise<AttendanceEvidence> {
   if (input.classes.length === 0) return { students: [], classes: [] };
-  const [{ bySession, bySlot }, sessions] = await Promise.all([
+  const [substitutions, sessions] = await Promise.all([
     readSubstitutions(database, input),
     readSessions(database, input),
   ]);
@@ -86,11 +86,8 @@ export async function metricAttendance(
       const endTime = session.endTime.toISOString().slice(ISO_TIME_START, ISO_TIME_END);
       if (date > today || (date === today && sessionEndInstant({ date, endTime }) > input.now))
         return false;
-      const actual = session.classRecord?.deletedAt ? null : session.classRecord?.teachingTeacherId;
-      const substitute =
-        bySession.get(session.id) ??
-        bySlot.get(`${session.classId}:${date}:${session.scheduleSlotId}`);
-      if (actual || substitute) return (actual ?? substitute) === input.teacherId;
+      const teacher = sessionTeacher(session, substitutions);
+      if (teacher) return teacher === input.teacherId;
       return periods.some((period) => inWindow(session.date, period));
     });
     classCalls.push({
@@ -139,6 +136,19 @@ export async function metricAttendance(
     });
   });
   return { students, classes: classCalls };
+}
+
+function sessionTeacher(
+  session: AttendanceSession,
+  substitutions: SubstitutionMaps,
+): string | undefined {
+  const actual = session.classRecord?.deletedAt ? null : session.classRecord?.teachingTeacherId;
+  const date = session.date.toISOString().slice(0, ISO_DATE_LENGTH);
+  return (
+    actual ??
+    substitutions.bySession.get(session.id) ??
+    substitutions.bySlot.get(`${session.classId}:${date}:${session.scheduleSlotId}`)
+  );
 }
 
 async function readSubstitutions(
