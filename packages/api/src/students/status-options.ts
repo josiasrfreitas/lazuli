@@ -3,8 +3,7 @@ import { studentStatusSchema } from "@lazuli/validators";
 
 export async function hasEffectiveEnrollment(
   database: Pick<TransactionClient, "enrollment">,
-  studentId: string,
-  today: Date,
+  { studentId, today }: { studentId: string; today: Date },
 ): Promise<boolean> {
   return Boolean(
     await database.enrollment.findFirst({

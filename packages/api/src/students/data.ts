@@ -73,7 +73,7 @@ export async function readStudentProfile(input: {
     throw notFound(STUDENT_NOT_FOUND_MESSAGE);
   }
 
-  const started = await hasEffectiveEnrollment(input.database, student.id, today);
+  const started = await hasEffectiveEnrollment(input.database, { studentId: student.id, today });
   return toStudentProfile(student, studentStatusOptions(student.status, started));
 }
 

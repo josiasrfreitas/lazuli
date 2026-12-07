@@ -127,24 +127,16 @@ function registerEntryStatusTests(): void {
     const action = await db.enrollmentAction.findUniqueOrThrow({ where: { id: actionId } });
     assert.equal(action.status, "CANCELLED");
     assert.equal(action.cancelledById, ADMIN.id);
-    assert.ok(
-      (
-        await db.enrollment.findUniqueOrThrow({
-          where: { id: enrollmentId, deletedAt: { not: null } },
-        })
-      ).deletedAt,
-    );
-    assert.ok(
-      (
-        await db.pedagogicalProgress.findUniqueOrThrow({
-          where: { id: progressId, deletedAt: { not: null } },
-        })
-      ).deletedAt,
-    );
-    assert.equal(
-      (await db.contract.findUniqueOrThrow({ where: { id: contract.id } })).terminatedAt,
-      null,
-    );
+    const enrollment = await db.enrollment.findUniqueOrThrow({
+      where: { id: enrollmentId, deletedAt: { not: null } },
+    });
+    const progress = await db.pedagogicalProgress.findUniqueOrThrow({
+      where: { id: progressId, deletedAt: { not: null } },
+    });
+    const retainedContract = await db.contract.findUniqueOrThrow({ where: { id: contract.id } });
+    assert.ok(enrollment.deletedAt);
+    assert.ok(progress.deletedAt);
+    assert.equal(retainedContract.terminatedAt, null);
   });
 }
 

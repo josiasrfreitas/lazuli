@@ -28,7 +28,10 @@ export async function setStudentStatus(input: {
   });
   if (!student) throw notFound(STUDENT_NOT_FOUND_MESSAGE);
   const effectiveDate = saoPauloDateOnly(input.now);
-  const started = await hasEffectiveEnrollment(input.database, student.id, new Date(effectiveDate));
+  const started = await hasEffectiveEnrollment(input.database, {
+    studentId: student.id,
+    today: new Date(effectiveDate),
+  });
   if (!studentStatusOptions(student.status, started).includes(input.values.status)) {
     throw badRequest(
       started
