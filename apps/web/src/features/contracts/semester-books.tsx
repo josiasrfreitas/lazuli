@@ -1,6 +1,7 @@
 "use client";
 import { CurrencyInput, Field, Label, SegmentedControl, SegmentedControlItem } from "@lazuli/ui";
-import { MaterialBookSelection, materialBookOptions } from "./material-book-fields";
+import { MaterialBookSelection } from "./material-book-fields";
+import { materialBookOptions } from "./material-book-options";
 import { BookReceiptTerms, initialBookTerms } from "./book-receipt-terms";
 import { SelectControl } from "~/features/classes/form-controls";
 import { useEffect, useState, type ReactElement } from "react";

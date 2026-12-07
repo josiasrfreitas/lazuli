@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type ReactElement } from "react";
-import { normalizeSearch } from "@lazuli/domain";
+import { availableMaterialBooks, materialBookOptions } from "./material-book-options";
 import type { RouterOutputs } from "@lazuli/api";
 import { Button, Field, FieldError, Label, SearchSelect } from "@lazuli/ui";
 import { Plus, X } from "lucide-react";
@@ -111,14 +111,6 @@ function MaterialBook({
   );
 }
 
-export function materialBookOptions(options: Props["options"]): BookSelectionProps["books"] {
-  return (options ?? []).map((stage) => ({
-    id: stage.id,
-    label: `${stage.name} · ${stage.internalCode}`,
-    description: stage.track.name,
-  }));
-}
-
 function RemoveMaterialBook({
   visible,
   index,
@@ -146,7 +138,7 @@ type BookSelectionProps = {
   selected: string[];
   id: string;
   index: number;
-  books: Array<{ id: string; label: string; description: string }>;
+  books: ReturnType<typeof materialBookOptions>;
   value: { id: string; label: string; description: string } | null;
   query: string;
   setQuery: (value: string) => void;
@@ -181,11 +173,7 @@ export function MaterialBookSelection({
         value={value}
         query={query}
         onQueryChange={setQuery}
-        options={books.filter(
-          (book) =>
-            (book.id === id || !selected.includes(book.id)) &&
-            normalizeSearch(`${book.label} ${book.description}`).includes(normalizeSearch(query)),
-        )}
+        options={availableMaterialBooks(books, { selected, id, query })}
         onSelect={(book) => select(book.id)}
         onClear={remove}
         loading={pending}
