@@ -18,6 +18,7 @@ import { assertComponentContracts } from "./test-component-contracts.mjs";
 
 const repositoryRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const colorTokenPath = "packages/ui/src/styles/tokens/color.css";
+const teacherAreaTokenPath = "packages/ui/src/styles/tokens/area-teacher.css";
 const typographyTokenPath = "packages/ui/src/styles/tokens/typography.css";
 const scaleTokenPath = "packages/ui/src/styles/tokens/scale.css";
 const effectsTokenPath = "packages/ui/src/styles/tokens/effects.css";
@@ -194,6 +195,51 @@ const [
   readFile(path.join(repositoryRoot, tokensStoryPath), "utf8"),
   readFile(path.join(repositoryRoot, classNameUtilityPath), "utf8"),
 ]);
+const textContrastPairs = [
+  ["foreground", "background"],
+  ["card-foreground", "card"],
+  [mutedForegroundRole, "field"],
+  ["field", "interactive"],
+  ["field", interactiveHoverRole],
+  [mutedForegroundRole, "card"],
+  [mutedForegroundRole, "accent"],
+  [mutedForegroundRole, accentHoverRole],
+  [mutedForegroundRole, accentActiveRole],
+  ["destructive", accentHoverRole],
+  ["table-heading-foreground", "table-heading"],
+  ["chart-gold", "card"],
+  ["navigation-muted", "navigation"],
+  ["navigation-foreground", "navigation-active"],
+  ["academic-panel-foreground", academicPanelSurfaceRole],
+  ["academic-panel-muted", academicPanelSurfaceRole],
+  ["academic-panel-accent", academicPanelSurfaceRole],
+  ["marquee-muted", "marquee"],
+  ["marquee-foreground", "marquee"],
+  ["lesson-regular-foreground", "lesson-regular-surface"],
+  ["lesson-personalized-foreground", "lesson-personalized-surface"],
+  ["appointment-foreground", "appointment-surface"],
+  ["experimental-foreground", "experimental-surface"],
+  ["popover-foreground", "popover"],
+  [primaryForegroundRole, "primary"],
+  [primaryForegroundRole, "primary-hover"],
+  [primaryForegroundRole, "primary-active"],
+  ["secondary-foreground", "secondary"],
+  [mutedForegroundRole, "muted"],
+  [accentForegroundRole, "accent"],
+  [accentForegroundRole, accentHoverRole],
+  [accentForegroundRole, accentActiveRole],
+  [destructiveForegroundRole, "destructive"],
+  [destructiveForegroundRole, "destructive-hover"],
+  [destructiveForegroundRole, "destructive-active"],
+  ["brand-foreground", "brand"],
+  ["interactive", "background"],
+  [interactiveHoverRole, "background"],
+  ["interactive-active", "background"],
+  ["success", successMutedRole],
+  ["warning", "warning-muted"],
+  ["info", "info-muted"],
+  ["destructive", "destructive-muted"],
+];
 const referenceTokens = getDeclarations(colorTokens, ":root");
 const lightTokens = new Map([
   ...referenceTokens,
@@ -245,51 +291,7 @@ for (const [theme, tokens, expected] of [
     assert.equal(resolveColor(tokens, token), color, `Unexpected ${theme} ${token} token.`);
   }
 
-  for (const [foreground, background] of [
-    ["foreground", "background"],
-    ["card-foreground", "card"],
-    [mutedForegroundRole, "field"],
-    ["field", "interactive"],
-    ["field", interactiveHoverRole],
-    [mutedForegroundRole, "card"],
-    [mutedForegroundRole, "accent"],
-    [mutedForegroundRole, accentHoverRole],
-    [mutedForegroundRole, accentActiveRole],
-    ["destructive", accentHoverRole],
-    ["table-heading-foreground", "table-heading"],
-    ["chart-gold", "card"],
-    ["navigation-muted", "navigation"],
-    ["navigation-foreground", "navigation-active"],
-    ["academic-panel-foreground", academicPanelSurfaceRole],
-    ["academic-panel-muted", academicPanelSurfaceRole],
-    ["academic-panel-accent", academicPanelSurfaceRole],
-    ["marquee-muted", "marquee"],
-    ["marquee-foreground", "marquee"],
-    ["lesson-regular-foreground", "lesson-regular-surface"],
-    ["lesson-personalized-foreground", "lesson-personalized-surface"],
-    ["appointment-foreground", "appointment-surface"],
-    ["experimental-foreground", "experimental-surface"],
-    ["popover-foreground", "popover"],
-    [primaryForegroundRole, "primary"],
-    [primaryForegroundRole, "primary-hover"],
-    [primaryForegroundRole, "primary-active"],
-    ["secondary-foreground", "secondary"],
-    [mutedForegroundRole, "muted"],
-    [accentForegroundRole, "accent"],
-    [accentForegroundRole, accentHoverRole],
-    [accentForegroundRole, accentActiveRole],
-    [destructiveForegroundRole, "destructive"],
-    [destructiveForegroundRole, "destructive-hover"],
-    [destructiveForegroundRole, "destructive-active"],
-    ["brand-foreground", "brand"],
-    ["interactive", "background"],
-    [interactiveHoverRole, "background"],
-    ["interactive-active", "background"],
-    ["success", successMutedRole],
-    ["warning", "warning-muted"],
-    ["info", "info-muted"],
-    ["destructive", "destructive-muted"],
-  ]) {
+  for (const [foreground, background] of textContrastPairs) {
     assertContrast(tokens, { foreground, background, minimum: normalTextContrastMinimum });
   }
   const card = resolveColor(tokens, "card");
@@ -338,6 +340,39 @@ for (const surface of ["field", "navigation-active", "marquee"]) {
     background: surface,
     minimum: normalTextContrastMinimum,
   });
+}
+
+// The teacher area overrides semantic roles on <html>; every shared pair still holds there.
+const teacherTokens = await readFile(path.join(repositoryRoot, teacherAreaTokenPath), "utf8");
+const teacherReference = getDeclarations(teacherTokens, ":root");
+const teacherLight = new Map([
+  ...lightTokens,
+  ...teacherReference,
+  ...getDeclarations(teacherTokens, 'html[data-area="teacher"]:not(.dark)'),
+]);
+const teacherDark = new Map([
+  ...darkTokens,
+  ...teacherReference,
+  ...getDeclarations(teacherTokens, 'html[data-area="teacher"].dark'),
+]);
+assert.match(globalStyles, /@import "\.\/tokens\/area-teacher\.css";/u);
+for (const tokens of [teacherLight, teacherDark]) {
+  for (const [foreground, background] of [
+    ...textContrastPairs,
+    ["mark-present", "card"],
+    ["mark-absent", "card"],
+    ["mark-present", "mark-present-surface"],
+    ["mark-absent", "mark-absent-surface"],
+    ["highlight-foreground", "highlight"],
+    [mutedForegroundRole, "background"],
+  ]) {
+    assertContrast(tokens, { foreground, background, minimum: normalTextContrastMinimum });
+  }
+  for (const background of ["background", "card", "popover", "field", "accent", "muted"]) {
+    for (const foreground of ["input", "ring"]) {
+      assertContrast(tokens, { foreground, background, minimum: nonTextContrastMinimum });
+    }
+  }
 }
 
 assert.match(typographyTokens, /--lz-font-body: Cambria, Georgia, "Times New Roman", serif;/u);
