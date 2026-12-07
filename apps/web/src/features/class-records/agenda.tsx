@@ -166,7 +166,7 @@ function AgendaData(props: AgendaDataProps): ReactElement {
         }}
       />
       <AgendaGenerationActions rows={generation.data ?? []} classScoped={Boolean(props.classId)} />
-      <GenerationState query={generation} showReady={Boolean(props.classId)} />
+      <GenerationState query={generation} classScoped={Boolean(props.classId)} />
     </>
   );
 }

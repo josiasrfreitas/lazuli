@@ -1,7 +1,15 @@
 "use client";
 import { useEffect, useRef, useState, type ReactElement } from "react";
-import { CalendarClock, Check, LoaderCircle, RefreshCw, X } from "lucide-react";
-import { Button } from "@lazuli/ui";
+import { CalendarClock, LoaderCircle, RefreshCw, X } from "lucide-react";
+import {
+  Alert,
+  AlertAction,
+  AlertContent,
+  AlertDescription,
+  AlertIcon,
+  AlertTitle,
+  Button,
+} from "@lazuli/ui";
 import type { RouterOutputs } from "@lazuli/api";
 import { authClient } from "~/lib/auth-client";
 import { trpc, type QueryResult } from "~/lib/trpc";
@@ -92,10 +100,10 @@ export function GenerationAction({ row }: { row: Row }): ReactElement {
 
 export function GenerationState({
   query,
-  showReady,
+  classScoped,
 }: {
   query: ReturnType<typeof useSessionGeneration>;
-  showReady: boolean;
+  classScoped: boolean;
 }): ReactElement | null {
   const { data: session } = authClient.useSession();
   if (query.isError)
@@ -108,11 +116,7 @@ export function GenerationState({
         </Button>
       </p>
     );
-  const rows =
-    query.data?.filter(
-      (row) =>
-        showReady || row.pending || row.request?.status === "FAILED" || row.sessionCount === 0,
-    ) ?? [];
+  const rows = query.data?.filter(needsGenerationNotice) ?? [];
   if (rows.length === 0 || !session) return null;
   return (
     <div className="grid min-w-0 gap-2" aria-label="Preparação das aulas">
@@ -121,14 +125,17 @@ export function GenerationState({
           key={row.classId}
           row={row}
           userId={session.user.id}
-          showClassName={!showReady}
+          showClassName={!classScoped}
         />
       ))}
     </div>
   );
 }
 
-const NOTICE_DURATION_MS = 8000;
+export function needsGenerationNotice(row: Row): boolean {
+  return row.pending || row.request?.status === "FAILED" || row.sessionCount === 0;
+}
+
 const seenGeneration = new Map<string, string>();
 
 function generationEvent(row: Row): string {
@@ -142,7 +149,6 @@ function useGenerationNotice(row: Row, userId: string): { visible: boolean; dism
   const event = generationEvent(row);
   const [visibleEvent, setVisibleEvent] = useState<string | null>(null);
   const handled = useRef("");
-  const ready = row.request?.status === "SUCCEEDED";
   useEffect(() => {
     const current = `${key}/${event}`;
     if (handled.current !== current) {
@@ -157,10 +163,7 @@ function useGenerationNotice(row: Row, userId: string): { visible: boolean; dism
       seenGeneration.set(key, event);
       setVisibleEvent(previous === event ? null : current);
     }
-    if (!ready) return;
-    const timer = globalThis.setTimeout(() => setVisibleEvent(null), NOTICE_DURATION_MS);
-    return () => globalThis.clearTimeout(timer);
-  }, [key, event, ready]);
+  }, [key, event]);
   return { visible: visibleEvent === `${key}/${event}`, dismiss: () => setVisibleEvent(null) };
 }
 
@@ -177,20 +180,19 @@ function GenerationRow({
   if (!notice.visible || (!row.request && row.sessionCount > 0)) return null;
   const copy = generationCopy(row);
   return (
-    <section
-      className="flex min-w-0 flex-wrap items-center gap-3 rounded-lg border border-border bg-card p-4"
-      role="status"
-    >
+    <Alert variant={row.pending && !row.stale ? "info" : "warning"} role="status">
       <GenerationRowContent showClassName={showClassName} row={row} copy={copy} />
-      <Button
-        size="icon-sm"
-        variant="ghost"
-        onClick={notice.dismiss}
-        aria-label="Fechar aviso de preparação das aulas"
-      >
-        <X aria-hidden="true" />
-      </Button>
-    </section>
+      <AlertAction>
+        <Button
+          size="icon-sm"
+          variant="ghost"
+          onClick={notice.dismiss}
+          aria-label="Fechar aviso de preparação das aulas"
+        >
+          <X aria-hidden="true" />
+        </Button>
+      </AlertAction>
+    </Alert>
   );
 }
 
@@ -244,28 +246,19 @@ function GenerationRowContent({
   copy: GenerationCopy;
 }): ReactElement {
   const spinning = row.pending && !row.stale;
-  let Icon = CalendarClock;
-  if (row.request?.status === "SUCCEEDED") Icon = Check;
-  else if (spinning) Icon = LoaderCircle;
+  const Icon = spinning ? LoaderCircle : CalendarClock;
   return (
     <>
-      <Icon
-        aria-hidden
-        className={
-          spinning
-            ? "size-4 shrink-0 animate-spin text-interactive"
-            : "size-4 shrink-0 text-muted-foreground"
-        }
-      />
-      <div className="min-w-0 flex-1 basis-56">
-        <p className="text-sm font-semibold">
-          {copy.title}{" "}
-          {showClassName && (
-            <span className="font-normal text-muted-foreground">· {row.className}</span>
-          )}
-        </p>
-        <p className="mt-1 text-caption text-muted-foreground">{copy.description}</p>
-      </div>
+      <AlertIcon>
+        <Icon className={spinning ? "animate-spin" : undefined} />
+      </AlertIcon>
+      <AlertContent>
+        <AlertTitle>
+          {copy.title}
+          {showClassName && ` · ${row.className}`}
+        </AlertTitle>
+        <AlertDescription>{copy.description}</AlertDescription>
+      </AlertContent>
     </>
   );
 }

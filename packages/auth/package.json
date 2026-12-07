@@ -19,6 +19,7 @@
   "dependencies": {
     "@lazuli/db": "workspace:*",
     "@lazuli/integrations": "workspace:*",
+    "@lazuli/logging": "workspace:*",
     "better-auth": "catalog:"
   },
   "devDependencies": {

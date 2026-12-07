@@ -173,7 +173,7 @@ function ClassSections({
         </TabsPanel>
         <ClassSectionPanels detail={detail} />
         <div className={styles.notice}>
-          <GenerationState query={generation} showReady />
+          <GenerationState query={generation} classScoped />
         </div>
       </RecordTabs>
     </div>
