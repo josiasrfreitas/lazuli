@@ -39,7 +39,12 @@ export async function teacherMetrics(
       ? new Date(Math.min(...classes.map((row) => row.semester.startDate.getTime())))
       : today;
   const [health, attendanceEvidence, occurrences] = await Promise.all([
-    readStudentHealthBatch({ database, ids: [...students.keys()], now: input.now }),
+    readStudentHealthBatch({
+      database,
+      ids: [...students.keys()],
+      now: input.now,
+      visibleOccurrences: input.visibleOccurrences,
+    }),
     metricAttendance(database, { classes, teacherId: input.teacherId, now: input.now }),
     readMetricOccurrences(database, {
       students,

@@ -78,6 +78,17 @@ void it("shows the teacher only the occurrences the follow-up rule lets them ope
     );
     assert.equal(coordination.students.find((row) => row.id === student)?.occurrences, 3);
 
+    // Health (score and "Em atenção" level) must ignore occurrences the teacher cannot open.
+    const teacherRow = mine.students.find((row) => row.id === student);
+    const adminRow = coordination.students.find((row) => row.id === student);
+    assert.notEqual(teacherRow?.score, adminRow?.score);
+    await db.pedagogicalOccurrence.delete({ where: { id: hidden.id } });
+    const withoutHidden = await caller(TEACHER, now).teacherWorkspace.metrics();
+    assert.deepEqual(
+      teacherRow,
+      withoutHidden.students.find((row) => row.id === student),
+    );
+
     await assert.rejects(caller(ADMIN, now).teacherWorkspace.metrics(), { code: "FORBIDDEN" });
   } finally {
     const students = { student: { fullName: { startsWith: TEST_PREFIX } } };

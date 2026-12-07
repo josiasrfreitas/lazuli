@@ -16,6 +16,8 @@ export async function readStudentHealthBatch(input: {
   >;
   ids: string[];
   now: Date;
+  /** Occurrence visibility for a scoped reader; administrative reads pass none. */
+  visibleOccurrences?: Prisma.PedagogicalOccurrenceWhereInput | undefined;
 }): Promise<Array<HealthResult & { studentId: string }>> {
   const today = new Date(saoPauloDateOnly(input.now));
   const students = await input.database.student.findMany({
@@ -37,7 +39,12 @@ export async function readStudentHealthBatch(input: {
   });
   const [attendance, occurrences] = await Promise.all([
     readHealthAttendanceBatch({ database: input.database, enrollments, today }),
-    readOccurrences({ database: input.database, enrollments, today }),
+    readOccurrences({
+      database: input.database,
+      enrollments,
+      today,
+      visible: input.visibleOccurrences,
+    }),
   ]);
   return students.map(({ id }) => ({
     studentId: id,
@@ -63,6 +70,7 @@ async function readOccurrences(input: {
   database: Pick<Prisma.TransactionClient, "pedagogicalOccurrence">;
   enrollments: BatchEnrollment[];
   today: Date;
+  visible?: Prisma.PedagogicalOccurrenceWhereInput | undefined;
 }): Promise<HealthOccurrence[]> {
   const windows = input.enrollments.flatMap((enrollment) =>
     healthWindows([enrollment]).map((window) => ({
@@ -80,7 +88,7 @@ async function readOccurrences(input: {
   );
   if (windows.length === 0) return [];
   return input.database.pedagogicalOccurrence.findMany({
-    where: { deletedAt: null, OR: windows },
+    where: { deletedAt: null, OR: windows, ...(input.visible ? { AND: [input.visible] } : {}) },
     select: {
       studentId: true,
       interventions: {
