@@ -1,20 +1,30 @@
 .tone[data-modality="REGULAR"] {
   background: var(--agenda-regular-surface);
+  --event-edge: var(--agenda-regular-edge, transparent);
   color: var(--agenda-event-foreground);
 }
 .tone[data-modality="PERSONALIZED"] {
   background: var(--agenda-personalized-surface);
+  --event-edge: var(--agenda-personalized-edge, transparent);
   color: var(--agenda-event-foreground);
 }
 .tone[data-modality="VIP"] {
   background: var(--agenda-vip-surface);
+  --event-edge: var(--agenda-vip-edge, transparent);
   color: var(--agenda-event-foreground);
 }
 .tone[data-modality="APPOINTMENT"] {
   background: var(--agenda-appointment-surface);
+  --event-edge: var(--agenda-appointment-edge, transparent);
   color: var(--agenda-event-foreground);
 }
 .tone[data-modality="EXPERIMENTAL"] {
   background: var(--agenda-experimental-surface);
+  --event-edge: var(--agenda-experimental-edge, transparent);
   color: var(--agenda-event-foreground);
+}
+
+/* A thin edge keeps event types distinct on the dark time grid. */
+.tone:is([data-week-trigger], [data-start]) {
+  border-inline-start: 2px solid var(--event-edge);
 }

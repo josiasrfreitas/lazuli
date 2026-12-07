@@ -4,10 +4,9 @@ import type { RouterOutputs } from "@lazuli/api";
 import { Pencil, UserRound, BriefcaseBusiness } from "lucide-react";
 import { Button } from "@lazuli/ui";
 import layout from "../students/profile/student-overview.module.css";
-import registration from "./teacher-registration.module.css";
 import styles from "../students/profile/student-registration.module.css";
 import { useTeacherDocuments } from "./use-teacher-documents";
-import { TeacherDocumentPanel } from "./teacher-document-panel";
+import { TeacherRecordDocuments } from "./teacher-record-documents";
 import { EMPLOYMENT_LABELS } from "./teacher-employment-fields";
 import { AREA_LABELS, ROLE_LABELS } from "./employee-labels";
 const NOT_INFORMED = "Não informado";
@@ -27,13 +26,13 @@ export function TeacherRegistration({
     return () => onBusyChange(false);
   }, [documents.busy, onBusyChange]);
   return (
-    <div className={registration.layout}>
+    <div className={layout.registration}>
       <section className={layout.registrationFacts} aria-label="Informações de cadastro">
         <PersonalDetails teacher={teacher} onEdit={onEdit} />
         <EmploymentDetails teacher={teacher} onEdit={onEdit} />
       </section>
-      <div className={registration.documents}>
-        <TeacherDocumentPanel documents={documents} inRecord />
+      <div className={layout.registrationDocuments} aria-busy={documents.busy}>
+        <TeacherRecordDocuments documents={documents} />
       </div>
     </div>
   );
@@ -57,7 +56,7 @@ function PersonalDetails({
           <Pencil />
         </Button>
       </div>
-      <dl className={registration.facts}>
+      <dl className={styles.facts}>
         <div className={styles.fact}>
           <dt>Nome completo</dt>
           <dd>{teacher.name}</dd>
@@ -99,7 +98,7 @@ function EmploymentDetails({
           <Pencil />
         </Button>
       </div>
-      <dl className={registration.facts}>
+      <dl className={styles.facts}>
         <div className={styles.fact}>
           <dt>Tipo de vínculo</dt>
           <dd>

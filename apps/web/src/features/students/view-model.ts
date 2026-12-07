@@ -80,7 +80,7 @@ export type StatusBadgeVm = { label: string; variant: BadgeVariant };
 export function statusBadgeVm(status: StudentListRow["status"]): StatusBadgeVm {
   switch (status) {
     case "INTAKE": {
-      return { label: "Em processo de entrada", variant: "neutral" };
+      return { label: "Onboarding", variant: "neutral" };
     }
     case "ACTIVE": {
       return { label: "Ativo", variant: "success" };

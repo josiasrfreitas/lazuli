@@ -18,7 +18,7 @@ export function TeacherPage({ id }: TeacherPageInput): ReactElement {
   return (
     <div
       data-page-scroll="internal"
-      className="mx-auto flex h-full min-h-0 w-full max-w-[96rem] flex-col gap-5 p-4 sm:p-6"
+      className="flex h-full min-h-0 w-full flex-col gap-5 py-4 ps-4 sm:py-6 sm:ps-6"
     >
       {teacher.isError && !detail && (
         <TeacherLoadError

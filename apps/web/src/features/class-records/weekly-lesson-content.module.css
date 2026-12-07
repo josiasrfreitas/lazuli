@@ -65,19 +65,7 @@
   margin: 0;
 }
 .status {
-  padding: 0.0625rem 0.125rem;
-  border-radius: var(--radius-sm);
-  background: var(--card);
-  color: var(--muted-foreground);
-}
-.status[data-tone="pending"] {
-  color: var(--warning);
-}
-.status[data-tone="recorded"] {
-  color: var(--success);
-}
-.status[data-tone="cancelled"] {
-  color: var(--destructive);
+  color: inherit;
 }
 .statusText {
   display: none;

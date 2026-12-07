@@ -80,7 +80,7 @@ export function TeacherDocumentPanel({
 
 const MAX_ATTACHMENT_LABEL_LENGTH = 100;
 
-function AttachmentLoadError({ documents }: { documents: TeacherDocuments }): ReactElement {
+export function AttachmentLoadError({ documents }: { documents: TeacherDocuments }): ReactElement {
   return (
     <ToastAlert variant="destructive">
       Não foi possível carregar os anexos.{" "}
@@ -278,7 +278,7 @@ function CaptureLink({ documents, preparing, error, onRetry }: CaptureProps): Re
   );
 }
 
-function useAttachmentSend(documents: TeacherDocuments): {
+export function useAttachmentSend(documents: TeacherDocuments): {
   error: string;
   send: (category: UploadCategory, file: File) => Promise<boolean>;
 } {

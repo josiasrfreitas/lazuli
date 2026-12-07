@@ -24,7 +24,7 @@ export const studentStatusSchema = z.enum([
   "DROPPED",
 ]);
 export const STUDENT_STATUS_LABELS = {
-  INTAKE: "Em processo de entrada",
+  INTAKE: "Onboarding",
   ACTIVE: "Ativo",
   INACTIVE: "Inativo",
   SUSPENDED: "Trancado",

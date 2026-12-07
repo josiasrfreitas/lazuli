@@ -13,6 +13,7 @@
 }
 .recordHeader {
   grid-column: 1 / -1;
+  padding-inline-end: 1rem;
 }
 @media (pointer: coarse) {
   .sections {
@@ -22,6 +23,11 @@
 .sectionContent {
   padding-block: 0.75rem;
   min-width: 0;
+}
+@media (min-width: 901px) {
+  .sectionContent[data-registration] {
+    height: 100%;
+  }
 }
 .overview {
   display: grid;

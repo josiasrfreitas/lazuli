@@ -82,6 +82,7 @@ export function TeacherSections({
           <div
             className={styles.sectionContent}
             data-overview={section === OVERVIEW_SECTION || undefined}
+            data-registration={section === "cadastro" || undefined}
           >
             {section === OVERVIEW_SECTION && (
               <TeacherMetrics

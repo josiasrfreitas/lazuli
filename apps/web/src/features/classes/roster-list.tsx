@@ -86,7 +86,7 @@ function rosterColumns(props: Props): DataTableColumn<RosterRow>[] {
     {
       id: "student",
       header: props.condensed && props.showStage ? "Aluno / estágio" : "Aluno",
-      width: props.condensed ? "medium" : "wide",
+      width: "wide",
       cell: (row) => (
         <StudentIdentity
           row={row}
@@ -198,7 +198,7 @@ function StudentIdentity({
       <StudentAvatar name={row.student.fullName} colorKey={row.studentId} size="md" />
       <div className="grid min-w-0 gap-1">
         <Link
-          className="truncate font-medium text-interactive hover:underline"
+          className="whitespace-normal break-words font-medium text-interactive hover:underline"
           href={`/alunos/${row.studentId}`}
           title={row.student.fullName}
         >
@@ -210,7 +210,7 @@ function StudentIdentity({
           </span>
         )}
         {condensed && showStage && (
-          <span className="truncate text-caption text-muted-foreground">
+          <span className="whitespace-normal break-words text-caption text-muted-foreground">
             {row.progressRecords[0]?.stage.name ?? "Estágio não informado"}
           </span>
         )}

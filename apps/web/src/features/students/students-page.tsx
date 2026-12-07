@@ -154,7 +154,7 @@ export function studentFilterFields(props: StudentsFilterFieldsProps): TableFilt
       icon: CircleCheck,
       promoted: true,
       options: [
-        { id: "intake", label: "Em processo de entrada" },
+        { id: "intake", label: "Onboarding" },
         { id: "active", label: "Ativo" },
         { id: "inactive", label: "Inativo" },
         { id: "suspended", label: "Trancado" },

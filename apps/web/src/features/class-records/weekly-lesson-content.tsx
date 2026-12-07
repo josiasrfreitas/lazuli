@@ -2,7 +2,8 @@ import type { JSX as ReactJSX } from "react";
 import {
   Ban,
   CircleCheck,
-  CircleDashed,
+  Clock,
+  ClipboardList,
   UsersRound,
   UserRoundX,
   type LucideIcon,
@@ -90,9 +91,8 @@ function WeeklyLessonStatus({ lesson }: { lesson: CalendarLesson }): ReactJSX.El
     !lesson.appointment && !lesson.experimental
       ? `${status} · ${lessonPresenceLabel(lesson)}`
       : status;
-  const tone = weeklyStatusTone(lesson);
   return (
-    <span className={styles.status} data-tone={tone} title={label} role="img" aria-label={label}>
+    <span className={styles.status} title={label} role="img" aria-label={label}>
       <Icon aria-hidden="true" />
       <span className={styles.statusText} data-calendar-detail>
         {status}
@@ -106,19 +106,5 @@ function weeklyStatusIcon(lesson: CalendarLesson): LucideIcon {
   if (lesson.appointment?.status === "NO_SHOW" || lesson.experimental?.status === "ABSENT")
     return UserRoundX;
   if (lesson.state === "RECORDED" || lesson.attendanceOnly) return CircleCheck;
-  return CircleDashed;
-}
-
-function weeklyStatusTone(
-  lesson: CalendarLesson,
-): "cancelled" | "pending" | "recorded" | "upcoming" {
-  if (lesson.state === "CANCELLED") return "cancelled";
-  if (
-    lesson.appointment?.status === "NO_SHOW" ||
-    lesson.experimental?.status === "ABSENT" ||
-    lesson.state === "PENDING"
-  )
-    return "pending";
-  if (lesson.state === "RECORDED" || lesson.attendanceOnly) return "recorded";
-  return "upcoming";
+  return lesson.appointment || lesson.experimental ? Clock : ClipboardList;
 }
