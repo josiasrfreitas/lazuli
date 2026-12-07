@@ -20,12 +20,21 @@ import { markMakeupOutcome } from "./makeup-outcome.js";
 import { scheduleMakeup } from "./makeup-schedule.js";
 import { readEnrollmentSemesterPercent } from "./percent.js";
 import { readSessionRoster } from "./roster.js";
+import { readSessionAttendanceRates } from "./session-rates.js";
 
 export const attendanceRouter = router({
   sessionRoster: staffProcedure
     .input(attendanceSessionRosterInputSchema)
     .query(({ ctx, input }) =>
       readSessionRoster({ database: ctx.db, staffUser: ctx.staffUser, sessionId: input.sessionId }),
+    ),
+  sessionRates: staffProcedure
+    .input(attendanceSessionRosterInputSchema)
+    .query(({ ctx, input }) =>
+      readSessionAttendanceRates(
+        { database: ctx.db, staffUser: ctx.staffUser, now: ctx.now ?? new Date() },
+        input.sessionId,
+      ),
     ),
   enrollmentSemesterPercent: staffProcedure
     .input(attendanceEnrollmentSemesterPercentInputSchema)
