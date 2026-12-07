@@ -275,6 +275,16 @@ void it("restricts the plan to its class owner and rejects financial access and 
     version: 0,
   });
   const outsider = { ...teacher, id: "00000000-0000-0000-0000-000000001801" };
+  const targetClass = { classId: fixtureData.group.id };
+  const owned = await caller("2075-02-15", teacher).planning.contexts(targetClass);
+  assert.deepEqual(
+    owned.map((group) => group.id),
+    [fixtureData.group.id],
+  );
+  assert.deepEqual(await caller("2075-02-15", outsider).planning.contexts(targetClass), []);
+  const profile = await caller("2075-02-15").teachers.byId({ id: teacher.id });
+  assert.ok(profile.currentClasses.some((group) => group.id === fixtureData.group.id));
+  assert.ok(profile.studentCount > 0);
   await assert.rejects(caller("2075-02-15", outsider).planning.detail(fixtureData.target), {
     code: "FORBIDDEN",
   });

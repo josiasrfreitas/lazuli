@@ -20,7 +20,7 @@ export function TeacherPlanningContext({
   classId?: string;
   studentId?: string;
 }): ReactElement {
-  const query = trpc.planning.contexts.useQuery();
+  const query = trpc.planning.contexts.useQuery(classId ? { classId } : undefined);
   const group = query.data?.find((row) => row.id === classId);
   const student = studentId ? studentPlanningOptions(query.data ?? [], studentId)[0] : undefined;
   const title = student?.name ?? group?.name;

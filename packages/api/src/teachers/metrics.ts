@@ -29,28 +29,22 @@ export async function teacherMetrics(
       group.enrollments.map((row) => [row.studentId, row.student.fullName] as const),
     ),
   );
-  const health = await readStudentHealthBatch({
-    database,
-    ids: [...students.keys()],
-    now: input.now,
-  });
-  const byStudent = new Map(health.map((row) => [row.studentId, row]));
   const from =
     classes.length > 0
       ? new Date(Math.min(...classes.map((row) => row.semester.startDate.getTime())))
       : today;
-  const attendanceEvidence = await metricAttendance(database, {
-    classes,
-    teacherId: input.teacherId,
-    now: input.now,
-  });
+  const [health, attendanceEvidence, occurrences] = await Promise.all([
+    readStudentHealthBatch({ database, ids: [...students.keys()], now: input.now }),
+    metricAttendance(database, { classes, teacherId: input.teacherId, now: input.now }),
+    readMetricOccurrences(database, { students, classes, from, today }),
+  ]);
+  const byStudent = new Map(health.map((row) => [row.studentId, row]));
   const attendance = attendanceEvidence.students;
   const calls = { due: 0, confirmed: 0 };
   for (const row of attendanceEvidence.classes) {
     calls.due += row.due;
     calls.confirmed += row.confirmed;
   }
-  const occurrences = await readMetricOccurrences(database, { students, classes, from, today });
   const { gradeCandidates, books } = collectMetricGrades(classes, {
     today,
     teacherId: input.teacherId,

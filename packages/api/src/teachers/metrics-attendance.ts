@@ -72,8 +72,11 @@ export async function metricAttendance(
   input: MetricInput,
 ): Promise<AttendanceEvidence> {
   if (input.classes.length === 0) return { students: [], classes: [] };
-  const { bySession, bySlot } = await readSubstitutions(database, input);
-  const sessions = await readSessions(database, input);
+  const [{ bySession, bySlot }, sessions] = await Promise.all([
+    readSubstitutions(database, input),
+    readSessions(database, input),
+  ]);
+  const today = saoPauloDateOnly(input.now);
   const classCalls: { classId: string; due: number; confirmed: number }[] = [];
   const students = input.classes.flatMap((group) => {
     const periods = teacherResponsibilityPeriods(group, input.teacherId);
@@ -81,7 +84,8 @@ export async function metricAttendance(
       if (session.classId !== group.id) return false;
       const date = session.date.toISOString().slice(0, ISO_DATE_LENGTH);
       const endTime = session.endTime.toISOString().slice(ISO_TIME_START, ISO_TIME_END);
-      if (sessionEndInstant({ date, endTime }) > input.now) return false;
+      if (date > today || (date === today && sessionEndInstant({ date, endTime }) > input.now))
+        return false;
       const actual = session.classRecord?.deletedAt ? null : session.classRecord?.teachingTeacherId;
       const substitute =
         bySession.get(session.id) ??

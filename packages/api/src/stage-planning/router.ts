@@ -61,7 +61,9 @@ export const planningRouter = router({
       timeout: 30_000,
     }),
   ),
-  contexts: staffProcedure.query(({ ctx }) => planningContexts(context(ctx))),
+  contexts: staffProcedure
+    .input(z.object({ classId: z.string().uuid() }).optional())
+    .query(({ ctx, input }) => planningContexts(context(ctx), input?.classId)),
   detail: staffProcedure
     .input(stagePlanTargetSchema)
     .query(({ ctx, input }) => readPlanning(context(ctx), input)),

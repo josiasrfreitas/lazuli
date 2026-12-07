@@ -29,6 +29,7 @@ import { HealthScoreValue } from "./health-score-value";
 import styles from "./teacher-class-metrics.module.css";
 
 type Metrics = RouterOutputs["teachers"]["metrics"];
+type CurrentClass = RouterOutputs["teachers"]["byId"]["currentClasses"][number];
 type Student = RouterOutputs["teachers"]["metrics"]["students"][number];
 
 export function TeacherClassMetrics({
@@ -46,13 +47,19 @@ export function TeacherClassMetrics({
   filters: TeacherClassFilters;
   onClearFilters: () => void;
 }): ReactElement {
+  const profile = trpc.teachers.byId.useQuery({ id }, { enabled: false });
   const query = trpc.teachers.metrics.useQuery(
     { id },
     { staleTime: 60_000, refetchOnWindowFocus: false },
   );
   const [allLinks, setAllLinks] = useState(false);
   const data = query.data;
-  const rows = directoryRows(data, { filters, order, direction });
+  const preview = filters.attention
+    ? []
+    : profile.data?.currentClasses?.filter(
+        (row) => !filters.type || row.scheduleType === filters.type,
+      );
+  const rows = data ? directoryRows(data, { filters, order, direction }) : (preview ?? []);
   const filtered = Boolean(filters.type || filters.attention);
   return (
     <section className={styles.directory} aria-label="Indicadores das turmas atuais">
@@ -65,8 +72,8 @@ export function TeacherClassMetrics({
           </Button>
         </div>
       )}
-      {!data && !query.isError && <TeacherClassMetricsLoading />}
-      {data && (
+      {!data && rows.length === 0 && !query.isError && <TeacherClassMetricsLoading />}
+      {(data || rows.length > 0) && (
         <ClassDirectoryRows
           data={data}
           rows={rows}
@@ -110,14 +117,11 @@ function ClassMetricCard({
   order,
   back,
 }: {
-  row: TeacherMetricClass;
+  row: CurrentClass | TeacherMetricClass;
   students: Student[];
   order: TeacherClassOrder;
   back: string;
 }): ReactElement {
-  const covered = students.filter((student) => student.score !== null).length;
-  const attention = students.filter((student) => student.level === "ATTENTION").length;
-  const priority = students.filter((student) => student.level === "PRIORITY").length;
   return (
     <li>
       <Link
@@ -132,23 +136,46 @@ function ClassMetricCard({
           </div>
           <ArrowUpRight aria-hidden="true" className={styles.openIcon} />
         </header>
-        <ClassCohort row={row} attention={attention} priority={priority} />
-        <ClassReadings row={row} order={order} covered={covered} />
-        <footer className={styles.calls}>
-          <span>Chamadas confirmadas</span>
-          <strong>
-            {row.calls.due ? (
-              <>
-                {row.calls.confirmed}
-                <span> / {row.calls.due}</span>
-              </>
-            ) : (
-              <span>Nenhuma aula realizada</span>
-            )}
-          </strong>
-        </footer>
+        {"studentIds" in row ? (
+          <ClassMetricValues row={row} order={order} students={students} />
+        ) : (
+          <Badge variant="neutral">{formatClassScheduleType(row.scheduleType)}</Badge>
+        )}
       </Link>
     </li>
+  );
+}
+
+function ClassMetricValues({
+  row,
+  order,
+  students,
+}: {
+  row: TeacherMetricClass;
+  order: TeacherClassOrder;
+  students: Student[];
+}): ReactElement {
+  const covered = students.filter((student) => student.score !== null).length;
+  const attention = students.filter((student) => student.level === "ATTENTION").length;
+  const priority = students.filter((student) => student.level === "PRIORITY").length;
+  return (
+    <>
+      <ClassCohort row={row} attention={attention} priority={priority} />
+      <ClassReadings row={row} order={order} covered={covered} />
+      <footer className={styles.calls}>
+        <span>Chamadas confirmadas</span>
+        <strong>
+          {row.calls.due ? (
+            <>
+              {row.calls.confirmed}
+              <span> / {row.calls.due}</span>
+            </>
+          ) : (
+            <span>Nenhuma aula realizada</span>
+          )}
+        </strong>
+      </footer>
+    </>
   );
 }
 
@@ -159,8 +186,8 @@ function ClassDirectoryRows({
   back,
   onClearFilters,
 }: {
-  data: Metrics;
-  rows: TeacherMetricClass[];
+  data: Metrics | undefined;
+  rows: (CurrentClass | TeacherMetricClass)[];
   order: TeacherClassOrder;
   back: string;
   onClearFilters: () => void;
@@ -172,14 +199,18 @@ function ClassDirectoryRows({
           <ClassMetricCard
             key={row.id}
             row={row}
-            students={data.students.filter((student) => row.studentIds.includes(student.id))}
+            students={
+              "studentIds" in row && data
+                ? data.students.filter((student) => row.studentIds.includes(student.id))
+                : []
+            }
             order={order}
             back={back}
           />
         ))}
       </ul>
     );
-  if (data.classes.length > 0)
+  if (data && data.classes.length > 0)
     return (
       <EmptyState
         title="Nenhuma turma com esses filtros"

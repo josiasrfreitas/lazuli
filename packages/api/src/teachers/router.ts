@@ -31,7 +31,7 @@ import {
   teacherOptions,
   uncoveredMeetings,
   teacherClasses,
-  teacherStudentCount,
+  teacherCurrentCohort,
 } from "./read.js";
 import { teacherAgenda } from "./agenda.js";
 import { teacherWeek } from "./schedule.js";
@@ -108,12 +108,11 @@ export const teachersRouter = router({
     ),
   byId: adminProcedure.input(teacherIdInputSchema).query(async ({ ctx, input }) => {
     const now = ctx.now ?? new Date();
-    const teacher = await readTeacher(ctx.db, input.id);
-    return {
-      ...teacher,
-      today: saoPauloDateOnly(now),
-      studentCount: await teacherStudentCount({ database: ctx.db, teacherId: input.id, now }),
-    };
+    const [teacher, cohort] = await Promise.all([
+      readTeacher(ctx.db, input.id),
+      teacherCurrentCohort({ database: ctx.db, teacherId: input.id, now }),
+    ]);
+    return { ...teacher, today: saoPauloDateOnly(now), ...cohort };
   }),
   options: adminProcedure
     .input(

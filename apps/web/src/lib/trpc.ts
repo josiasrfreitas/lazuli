@@ -38,8 +38,9 @@ export function createTRPCClient(): TRPCClient {
   return trpc.createClient({
     links: [
       splitLink({
-        // The selected turn should render while the more expensive historical series is in flight.
-        condition: (op) => op.path === "dashboard.pedagogicalRetention",
+        // Long-running aggregates must not hold other queries in the same HTTP response.
+        condition: (op) =>
+          op.path === "dashboard.pedagogicalRetention" || op.path === "teachers.metrics",
         true: httpLink(options),
         false: httpBatchLink(options),
       }),
