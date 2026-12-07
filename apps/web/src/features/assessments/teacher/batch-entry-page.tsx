@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState, type ReactElement } from "react";
+import { useRouter } from "next/navigation";
 import { parseAsString, parseAsStringLiteral, useQueryState } from "nuqs";
 import { Save } from "lucide-react";
 import {
@@ -38,11 +39,20 @@ export function ClassGradeEntryPage(): ReactElement {
   const [classId] = useQueryState("turma", parseAsString);
   const classes = trpc.assessments.classes.useQuery();
   const current = classes.data?.find((row) => row.id === classId) ?? classes.data?.[0];
+  const router = useRouter();
+  const [dirty, setDirty] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const back = current ? `/avaliacoes?turma=${current.id}` : "/avaliacoes";
   return (
     <TeacherPage
       title="Lançar notas"
       description={current ? `${current.name} · ${current.semester}` : undefined}
-      back={current ? `/avaliacoes?turma=${current.id}` : "/avaliacoes"}
+      back={back}
+      onBack={(event) => {
+        if (!dirty) return;
+        event.preventDefault();
+        setLeaving(true);
+      }}
     >
       <TeacherQueryState
         pending={classes.isPending}
@@ -54,12 +64,38 @@ export function ClassGradeEntryPage(): ReactElement {
       {classes.data?.length === 0 && (
         <p className="text-sm text-muted-foreground">Nenhuma turma sob sua responsabilidade.</p>
       )}
-      {current && <ClassEntry key={current.id} classId={current.id} />}
+      {current && <ClassEntry key={current.id} classId={current.id} onDirtyChange={setDirty} />}
+      {leaving && (
+        <DiscardRegistrationDialog
+          copy={LEAVE_COPY}
+          onKeep={() => setLeaving(false)}
+          onDiscard={() => {
+            setLeaving(false);
+            router.push(back);
+          }}
+        />
+      )}
     </TeacherPage>
   );
 }
 
-function ClassEntry({ classId }: { classId: string }): ReactElement {
+const LEAVE_COPY = {
+  title: "Descartar as notas não salvas?",
+  description: "Há notas lançadas que ainda não foram salvas.",
+  consequence: "Se voltar agora, essas notas serão perdidas.",
+  discard: "Descartar",
+  keep: "Continuar lançando",
+};
+
+type DirtyListener = (dirty: boolean) => void;
+
+function ClassEntry({
+  classId,
+  onDirtyChange,
+}: {
+  classId: string;
+  onDirtyChange: DirtyListener;
+}): ReactElement {
   const query = trpc.assessments.class.useQuery({ classId });
   if (query.isPending || query.error)
     return (
@@ -79,10 +115,16 @@ function ClassEntry({ classId }: { classId: string }): ReactElement {
         </p>
       </Panel>
     );
-  return <EntryWorkspace rows={query.data} />;
+  return <EntryWorkspace rows={query.data} onDirtyChange={onDirtyChange} />;
 }
 
-function EntryWorkspace({ rows }: { rows: Assessment[] }): ReactElement {
+function EntryWorkspace({
+  rows,
+  onDirtyChange,
+}: {
+  rows: Assessment[];
+  onDirtyChange: DirtyListener;
+}): ReactElement {
   const [phase, setPhase] = useQueryState(
     "unidade",
     parseAsStringLiteral(PHASES).withDefault("BLOCK_ONE"),
@@ -101,7 +143,7 @@ function EntryWorkspace({ rows }: { rows: Assessment[] }): ReactElement {
     slot,
   );
   const entry = useBatchEntry({ rows: visible, slot, today: rows[0]?.today ?? schoolToday() });
-  useLeaveGuard(entry.dirty);
+  useLeaveGuard(entry.dirty, onDirtyChange);
 
   function guarded(apply: () => void): void {
     if (entry.dirty) setPendingSlot(() => apply);
@@ -330,7 +372,11 @@ function SaveBar({ entry }: { entry: BatchEntryState }): ReactElement {
   );
 }
 
-function useLeaveGuard(dirty: boolean): void {
+function useLeaveGuard(dirty: boolean, onDirtyChange: DirtyListener): void {
+  useEffect(() => {
+    onDirtyChange(dirty);
+    return () => onDirtyChange(false);
+  }, [dirty, onDirtyChange]);
   useEffect(() => {
     if (!dirty) return;
     const warn = (event: BeforeUnloadEvent): void => event.preventDefault();

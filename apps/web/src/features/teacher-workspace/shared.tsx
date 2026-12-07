@@ -1,6 +1,6 @@
 "use client";
 import type { JSX as ReactJSX } from "react";
-import type { ReactNode } from "react";
+import type { MouseEvent, ReactNode } from "react";
 import Link from "next/link";
 import { ArrowLeft, ChevronRight, RefreshCw } from "lucide-react";
 import { ToastAlert, Button } from "@lazuli/ui";
@@ -12,19 +12,27 @@ export function TeacherPage({
   description,
   children,
   back,
+  onBack,
   actions,
 }: {
   title: string;
   description?: string | undefined;
   children: ReactNode;
   back?: string;
+  /** Lets a page with unsaved work intercept "Voltar" (call `preventDefault` to stay). */
+  onBack?: (event: MouseEvent<HTMLAnchorElement>) => void;
   actions?: ReactNode;
 }): ReactJSX.Element {
   return (
     <div className={styles.page}>
       <header className={styles.header}>
         {back && (
-          <Link href={back} aria-label="Voltar" className={styles.back}>
+          <Link
+            href={back}
+            aria-label="Voltar"
+            className={styles.back}
+            {...(onBack ? { onClick: onBack } : {})}
+          >
             <ArrowLeft className="size-5" aria-hidden="true" />
           </Link>
         )}
