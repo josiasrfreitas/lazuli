@@ -1,19 +1,25 @@
 "use client";
 import { useEffect, useRef, useState, type ReactElement } from "react";
 import { FileOutput } from "lucide-react";
-import { Button, type TableFilterField } from "@lazuli/ui";
+import { allMatchLabel, Button, type TableFilterField } from "@lazuli/ui";
 import type { RouterInputs } from "@lazuli/api";
 import type { TableExportRequest } from "@lazuli/validators";
 import { trpc } from "~/lib/trpc";
 
+type OptionField = Extract<TableFilterField, { kind: "options" | "remote-options" }>;
+
+function optionDescription(field: OptionField): string {
+  const options = field.kind === "options" ? field.options : field.selectedOptions;
+  const labels = field.selected
+    .map((id) => options.find((option) => option.id === id)?.label ?? id)
+    .join(", ");
+  const all = field.kind === "options" && field.match?.value === "all" && field.selected.length > 1;
+  return all ? `${allMatchLabel(field.selected.length)}: ${labels}` : labels;
+}
+
 function description(field: TableFilterField): string {
   if (field.kind === "toggle") return field.checked ? "Sim" : "";
-  if (field.kind === "options" || field.kind === "remote-options") {
-    const options = field.kind === "options" ? field.options : field.selectedOptions;
-    return field.selected
-      .map((id) => options.find((option) => option.id === id)?.label ?? id)
-      .join(", ");
-  }
+  if (field.kind === "options" || field.kind === "remote-options") return optionDescription(field);
   const format = (value: string): string =>
     field.kind === "period" ? value.split("-").toReversed().join("/") : value;
   return [field.from && "De " + format(field.from), field.to && "até " + format(field.to)]

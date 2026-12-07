@@ -31,6 +31,7 @@ import {
   type StudentsFilters,
 } from "./logic";
 import { studentFilterOptionResult } from "./filter-options";
+import { pendingLayout } from "./pending-columns";
 import { StudentsTable } from "./students-table";
 import { tableStateVm } from "./view-model";
 
@@ -122,6 +123,7 @@ function registrationFilterFields(filters: StudentsFilters): TableFilterField[] 
         { id: "occurrences", label: "Ocorrências pendentes" },
         { id: "appointments", label: "Atendimentos sem registro" },
         { id: "semester", label: "Entrada em turma a confirmar" },
+        { id: "nextClass", label: "Sem turma no próximo semestre" },
         { id: "placement", label: "Nivelamento pendente" },
         { id: "allocation", label: "Aguardando alocação" },
         { id: "materials", label: "Próximo livro a adquirir" },
@@ -129,8 +131,17 @@ function registrationFilterFields(filters: StudentsFilters): TableFilterField[] 
         { id: "overdue", label: "Parcelas em atraso" },
       ],
       selected: filters.pending,
-      onChange: (ids) => filters.setFilters({ pending: ids.join(",") || null }),
-      onClear: () => filters.setFilters({ pending: null }),
+      match: {
+        value: filters.pendingMatch,
+        onChange: (value) => filters.setFilters({ pendingMatch: value }),
+      },
+      // The match mode only exists for two or more pendings; dropping below resets it.
+      onChange: (ids) =>
+        filters.setFilters({
+          pending: ids.join(",") || null,
+          ...(ids.length > 1 ? {} : { pendingMatch: null }),
+        }),
+      onClear: () => filters.setFilters({ pending: null, pendingMatch: null }),
     },
     {
       id: "scheduleType",
@@ -242,6 +253,7 @@ export function StudentsControls({
         onClearAll={() =>
           filters.setFilters({
             pending: null,
+            pendingMatch: null,
             situations: null,
             scheduleType: null,
             scholarship: null,
@@ -323,14 +335,14 @@ function hasStudentFilters(filters: ReturnType<typeof useStudentsFilters>): bool
 function studentTableState({
   filters,
   students,
-  previewReady,
+  ready,
 }: {
   filters: ReturnType<typeof useStudentsFilters>;
   students: ReturnType<typeof useStudentsList>;
-  previewReady: boolean;
+  ready: boolean;
 }): ReturnType<typeof tableStateVm> {
   return tableStateVm({
-    rows: previewReady ? students.data?.rows : undefined,
+    rows: ready ? students.data?.rows : undefined,
     isError: students.error !== null,
     filtered: hasStudentFilters(filters),
   });
@@ -419,6 +431,22 @@ function useOpenStudent(): (id: string) => void {
   };
 }
 
+/**
+ * True while the rows on screen were fetched for a different column layout:
+ * a pending filter change keeps the previous page as placeholder data, but its
+ * rows lack the new pending facts, so the table shows the new skeleton instead.
+ */
+function useStaleLayout(students: ReturnType<typeof useStudentsList>, key: string): boolean {
+  const [settledKey, setSettledKey] = useState<string | null>(null);
+  const fresh = students.data !== undefined && !students.isPlaceholderData;
+  useEffect(() => {
+    if (fresh) setSettledKey(key);
+  }, [fresh, key]);
+  return students.isPlaceholderData && settledKey !== null && settledKey !== key;
+}
+
+const MIN_SKELETON_ROWS = 3;
+
 function StudentsTableSection({
   filters,
   students,
@@ -434,15 +462,23 @@ function StudentsTableSection({
   onOpenStudent: (id: string) => void;
   onContinue: (id: string) => void;
 }): ReactElement {
+  const layout = pendingLayout(filters.pending, filters.pendingMatch);
+  const stale = useStaleLayout(students, layout.key);
+  const ready = previewReady && !stale;
   return (
     <div className="flex h-full min-h-0 flex-col gap-2">
       <div className="min-h-0 flex-1">
         <StudentsTable
+          kinds={filters.pending}
+          layout={layout}
           onRetry={() => void students.refetch()}
           onOpenRow={onOpenStudent}
           onContinue={onContinue}
-          state={studentTableState({ filters, students, previewReady })}
-          pagination={tablePaginationPropsFor(pagination, previewReady ? students.data : undefined)}
+          {...(students.data
+            ? { skeletonRows: Math.max(students.data.rows.length, MIN_SKELETON_ROWS) }
+            : {})}
+          state={studentTableState({ filters, students, ready })}
+          pagination={tablePaginationPropsFor(pagination, ready ? students.data : undefined)}
         />
       </div>
     </div>

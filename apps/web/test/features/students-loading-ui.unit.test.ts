@@ -70,6 +70,7 @@ const filters: StudentsFilters = {
   classIds: [],
   teacherIds: [],
   pending: [],
+  pendingMatch: "any",
   scholarship: [],
   ageRanges: [],
   registeredFrom: "",

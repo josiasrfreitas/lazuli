@@ -120,6 +120,18 @@
   --navigation-bar: var(--background);
   --conversion-panel: var(--lz-ref-blue-800);
   --pending-panel: var(--card);
+  /* Pending areas: identity hues by meaning (money, teaching, registration, lessons, meetings).
+     Urgency stays on the status roles. Ink on surface ≥ 5.6:1. */
+  --pending-area-finance-ink: #1f6a46;
+  --pending-area-finance-surface: #e2f1e8;
+  --pending-area-pedagogical-ink: #6a3e9e;
+  --pending-area-pedagogical-surface: #efe7f7;
+  --pending-area-registration-ink: #2c5a8c;
+  --pending-area-registration-surface: #e2ebf6;
+  --pending-area-lessons-ink: #7a5310;
+  --pending-area-lessons-surface: #f7ecd4;
+  --pending-area-appointments-ink: #1b6466;
+  --pending-area-appointments-surface: #dcefee;
   --financial-panel: var(--card);
   --financial-ink: var(--lz-ref-espresso);
   --financial-muted: #4f6074;
@@ -251,6 +263,17 @@
   --pending-risk-ink: #ffa4ab;
   --pending-risk-surface: #4c2833;
   --pending-panel: var(--card);
+  /* Pending areas in dark mode. Ink on surface ≥ 6.7:1. */
+  --pending-area-finance-ink: #7fd3a5;
+  --pending-area-finance-surface: #1c3a32;
+  --pending-area-pedagogical-ink: #cbb0ff;
+  --pending-area-pedagogical-surface: #33295a;
+  --pending-area-registration-ink: #9cc2f2;
+  --pending-area-registration-surface: #1e3457;
+  --pending-area-lessons-ink: #efc76a;
+  --pending-area-lessons-surface: #3c311f;
+  --pending-area-appointments-ink: #7dd5d1;
+  --pending-area-appointments-surface: #163c40;
   --financial-panel: var(--card);
   --financial-ink: var(--foreground);
   --financial-muted: var(--muted-foreground);

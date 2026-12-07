@@ -137,6 +137,17 @@ cards. They identify event type, not attendance or warning status. Lesson status
 recording a lesson does not change its modality color. Selection uses an outline, and the current
 time line uses `selection-indicator` rather than a warning role.
 
+## Pending areas
+
+The home Pendências list tints each group's icon by its area, an identity colour by meaning:
+`pending-area-finance-*` (green, money), `pending-area-pedagogical-*` (violet, occurrences and
+score), `pending-area-registration-*` (blue, registration, placement and class entry),
+`pending-area-lessons-*` (amber, lessons, coverage and planning) and
+`pending-area-appointments-*` (teal). Each area has `-ink` and `-surface` values in both themes.
+The area never changes with urgency. Urgency stays on the status roles: the group's count takes
+the colour of its worst tier and every case shows a labelled fact in its own tier colour
+(`destructive`, `warning`, `info`, or muted when calm). Red is reserved for urgency.
+
 Home pending contract icons use `contract-surface` / `contract-foreground` (orange). A question
 mark accompanies icons for missing records, documents, or assignments; its shape identifies
 missing information independently of the category color. Pending contracts and class planning

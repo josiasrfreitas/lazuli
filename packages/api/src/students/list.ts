@@ -1,4 +1,5 @@
 import { studentPendingFilter } from "./list-pending.js";
+import { readStudentPendingFacts } from "./list-pending-facts.js";
 import { studentsWithPendingRegistration } from "./pending-actions.js";
 import type { Prisma } from "@lazuli/db";
 import {
@@ -58,6 +59,7 @@ export async function listStudents(input: ListStudentsInput): Promise<StudentLis
           await studentPendingFilter(input.database, {
             kinds: input.values.pending,
             now: input.values.now,
+            match: input.values.pendingMatch,
           }),
         ],
       }
@@ -88,8 +90,19 @@ export async function listStudents(input: ListStudentsInput): Promise<StudentLis
       : countsPromise.then((counts) => counts[input.values.status]),
   ]);
 
+  const [rows, pendingFacts] = await Promise.all([
+    buildRows({ database: input.database, values: input.values, students, semester }),
+    readStudentPendingFacts(input.database, {
+      kinds: input.values.pending ?? [],
+      studentIds: students.map((student) => student.id),
+      now: input.values.now,
+    }),
+  ]);
+
   return {
-    rows: await buildRows({ database: input.database, values: input.values, students, semester }),
+    rows: input.values.pending?.length
+      ? rows.map((row) => ({ ...row, pendingFacts: pendingFacts.get(row.id) ?? {} }))
+      : rows,
     page,
     pageSize,
     pageCount: pageCountFor(total, pageSize),

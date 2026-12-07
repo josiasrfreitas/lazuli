@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { filterIdsFromUrl } from "../../src/features/students/logic.js";
+import { filterIdsFromUrl, studentListInput } from "../../src/features/students/logic.js";
 
 const MANY_IDS = 60;
 const SERVER_LIMIT = 50;
@@ -16,4 +16,35 @@ void test("shared student filter URLs keep unique valid identifiers within the s
   }
   assert.deepEqual(filterIdsFromUrl(`${first},invalid,${first},${second}`), [first, second]);
   assert.equal(filterIdsFromUrl(manyIds.join(",")).length, SERVER_LIMIT);
+});
+
+void test("the pending match reaches the list input only as 'all' with two or more pendings", () => {
+  const base = {
+    pending: [],
+    situations: [],
+    scheduleType: undefined,
+    scholarship: [],
+    ageRanges: [],
+    classIds: [],
+    teacherIds: [],
+    registeredFrom: "",
+    registeredTo: "",
+    search: "",
+    page: 1,
+    pageSize: 25,
+  } as const satisfies Omit<Parameters<typeof studentListInput>[0], "pendingMatch">;
+  const pair = ["class", "contract"] as const;
+
+  assert.equal(
+    studentListInput({ ...base, pending: [...pair], pendingMatch: "all" }).pendingMatch,
+    "all",
+  );
+  assert.equal(
+    studentListInput({ ...base, pending: [...pair], pendingMatch: "any" }).pendingMatch,
+    undefined,
+  );
+  assert.equal(
+    studentListInput({ ...base, pending: ["class"], pendingMatch: "all" }).pendingMatch,
+    undefined,
+  );
 });

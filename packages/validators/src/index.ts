@@ -52,7 +52,9 @@ export {
   studentListEnrollmentSchema,
   studentListFinanceSchema,
   studentListInputSchema,
+  studentPendingFactsSchema,
   studentPendingFilterSchema,
+  studentPendingMatchSchema,
   studentListOutputSchema,
   studentListRowSchema,
   studentListStatusFilterSchema,
@@ -63,6 +65,9 @@ export type {
   StudentListOutput,
   StudentListRow,
   StudentListStatusFilter,
+  StudentPendingFacts,
+  StudentPendingKind,
+  StudentPendingMatch,
 } from "./student-list.js";
 export {
   classArchiveInputSchema,
