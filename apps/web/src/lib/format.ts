@@ -30,6 +30,11 @@ export function abbreviatedPersonName(fullName: string): string {
   return secondName === undefined ? (firstName ?? "") : `${firstName} ${secondName.charAt(0)}.`;
 }
 
+export function pptTeacherLabel(name: string | null): string {
+  const teacher = abbreviatedPersonName(name ?? "");
+  return teacher ? `PPT/${teacher}` : "PPT/Docente a definir";
+}
+
 const NAME_PARTICLES = new Set(["da", "de", "do", "das", "dos", "e"]);
 
 /** First two names for compact student headings; keep particles with the second name. */

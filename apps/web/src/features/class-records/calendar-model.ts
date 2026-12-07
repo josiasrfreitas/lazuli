@@ -1,3 +1,4 @@
+import { pptTeacherLabel } from "~/lib/format";
 import { formatClassScheduleType } from "@lazuli/domain";
 import type { CalendarEvent } from "@lazuli/ui";
 import type { RouterOutputs } from "@lazuli/api";
@@ -133,7 +134,9 @@ export function calendarDate(date: string, options: Intl.DateTimeFormatOptions):
 export function lessonStage(lesson: CalendarLesson): string {
   return (
     lesson.stageName ??
-    (lesson.scheduleType === "PERSONALIZED" ? "Estágios individuais" : "Estágio não informado")
+    (lesson.scheduleType === "PERSONALIZED"
+      ? pptTeacherLabel(lesson.teacher)
+      : "Estágio não informado")
   );
 }
 

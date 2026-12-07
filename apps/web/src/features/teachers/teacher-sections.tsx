@@ -96,7 +96,11 @@ export function TeacherSections({
             data-overview={section === OVERVIEW_SECTION || undefined}
           >
             {section === OVERVIEW_SECTION && (
-              <TeacherMetrics id={id} onStudents={() => navigate("alunos")} />
+              <TeacherMetrics
+                teacherName={teacher?.name ?? null}
+                id={id}
+                onStudents={() => navigate("alunos")}
+              />
             )}
             {section === "turmas" && <TeacherClassesPanel id={id} back={back} />}
             {section === "alunos" && <TeacherStudents id={id} />}

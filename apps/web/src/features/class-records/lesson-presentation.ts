@@ -1,3 +1,4 @@
+import { pptTeacherLabel } from "~/lib/format";
 import { visitLabels } from "~/features/admissions/labels";
 import { purposes, appointmentStatus } from "~/features/appointments/shared";
 import { stageIdentity, lessonStates, type CalendarLesson } from "./calendar-model";
@@ -53,6 +54,12 @@ export function lessonCardIdentity(lesson: CalendarLesson): { title: string; con
       title: lesson.appointment.student.name,
       context: purposes[lesson.appointment.purpose],
     };
+  if (lesson.scheduleType === "PERSONALIZED") {
+    return {
+      title: pptTeacherLabel(lesson.teacher),
+      context: lesson.stageName ? stageIdentity(lesson).stage : lesson.className,
+    };
+  }
   if (!lesson.stageName) return { title: lesson.className, context: "" };
   return { title: stageIdentity(lesson).stage, context: lesson.className };
 }

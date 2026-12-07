@@ -15,10 +15,12 @@ import { HealthScoreValue } from "./health-score-value";
 import styles from "./teacher-overview.module.css";
 
 export function TeacherMetrics({
+  teacherName,
   id,
   onStudents,
 }: {
   id: string;
+  teacherName: string | null;
   onStudents: () => void;
 }): ReactElement {
   const query = trpc.teachers.metrics.useQuery(
@@ -65,12 +67,14 @@ export function TeacherMetrics({
           onDetails={(button) => open("followup", button)}
         />
         <TeacherClassIndicators
+          teacherName={teacherName}
           kind="learning"
           data={data}
           pending={pending}
           onDetails={(button) => open("learning", button)}
         />
         <TeacherClassIndicators
+          teacherName={teacherName}
           kind="attendance"
           data={data}
           pending={pending}

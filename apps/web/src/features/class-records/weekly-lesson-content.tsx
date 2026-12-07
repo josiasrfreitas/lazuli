@@ -41,7 +41,9 @@ export function weeklyLessonLabel(lesson: CalendarLesson): string {
 export function WeeklyLessonContent({ lesson }: { lesson: CalendarLesson }): ReactJSX.Element {
   const { title, context } = lessonCardIdentity(lesson);
   const code =
-    lesson.appointment || lesson.experimental ? null : compactClassCode(lesson.className);
+    lesson.appointment || lesson.experimental || lesson.scheduleType === "PERSONALIZED"
+      ? null
+      : compactClassCode(lesson.className);
   return (
     <span
       className={styles.content}

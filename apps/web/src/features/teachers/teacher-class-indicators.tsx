@@ -3,6 +3,7 @@ import Link from "next/link";
 import { ArrowUpRight, BookOpen, CalendarCheck } from "lucide-react";
 import type { RouterOutputs } from "@lazuli/api";
 import { Button, InlineSkeleton } from "@lazuli/ui";
+import { pptTeacherLabel } from "~/lib/format";
 import { formatClassSchedule } from "~/features/classes/labels";
 import { metricNumber } from "./teacher-metric-details";
 import styles from "./teacher-class-indicators.module.css";
@@ -11,12 +12,19 @@ type Metrics = RouterOutputs["teachers"]["metrics"];
 type MetricClass = Metrics["classes"][number];
 const PREVIEW_CLASS_COUNT = 4;
 type Props = {
+  teacherName: string | null;
   kind: "learning" | "attendance";
   data: Metrics | undefined;
   pending: boolean;
   onDetails: (button: HTMLButtonElement) => void;
 };
-export function TeacherClassIndicators({ kind, data, pending, onDetails }: Props): ReactElement {
+export function TeacherClassIndicators({
+  kind,
+  data,
+  pending,
+  onDetails,
+  teacherName,
+}: Props): ReactElement {
   const learning = kind === "learning";
   const title = learning ? "Aprendizagem" : "Frequência";
   const rows = data?.classes.slice(0, PREVIEW_CLASS_COUNT) ?? [];
@@ -29,17 +37,24 @@ export function TeacherClassIndicators({ kind, data, pending, onDetails }: Props
         {!learning && <span>Chamadas</span>}
         <span>{learning ? "Média /100" : "Faltas"}</span>
       </div>
-      <IndicatorRows rows={rows} pending={pending} learning={learning} />
+      <IndicatorRows
+        pptLabel={pptTeacherLabel(teacherName)}
+        rows={rows}
+        pending={pending}
+        learning={learning}
+      />
       {!pending && <IndicatorEmpty data={data} />}
       <IndicatorFooter data={data} learning={learning} onDetails={onDetails} />
     </section>
   );
 }
 function IndicatorRows({
+  pptLabel,
   rows,
   pending,
   learning,
 }: {
+  pptLabel: string;
   rows: MetricClass[];
   pending: boolean;
   learning: boolean;
@@ -58,14 +73,19 @@ function IndicatorRows({
   return (
     <ul className={styles.rows}>
       {rows.map((row) => (
-        <IndicatorRow key={row.id} row={row} learning={learning} />
+        <IndicatorRow
+          stage={stageLabel(row, pptLabel)}
+          key={row.id}
+          row={row}
+          learning={learning}
+        />
       ))}
     </ul>
   );
 }
-function stageLabel(row: MetricClass): string {
+function stageLabel(row: MetricClass, pptLabel: string): string {
   if (row.stages.length > 0) return row.stages.join(", ");
-  return row.scheduleType === "PERSONALIZED" ? "Estágios individuais" : "Estágio não definido";
+  return row.scheduleType === "PERSONALIZED" ? pptLabel : "Estágio não definido";
 }
 function indicatorValue(row: MetricClass, learning: boolean): string {
   if (learning) return row.grades === null ? "Sem notas" : metricNumber(row.grades);
@@ -73,8 +93,15 @@ function indicatorValue(row: MetricClass, learning: boolean): string {
     ? "Sem chamada"
     : `${metricNumber(row.attendance.percent)}%`;
 }
-function IndicatorRow({ row, learning }: { row: MetricClass; learning: boolean }): ReactElement {
-  const stage = stageLabel(row);
+function IndicatorRow({
+  row,
+  learning,
+  stage,
+}: {
+  row: MetricClass;
+  learning: boolean;
+  stage: string;
+}): ReactElement {
   const schedule = formatClassSchedule(row.schedule) || "Horário não definido";
   return (
     <li>

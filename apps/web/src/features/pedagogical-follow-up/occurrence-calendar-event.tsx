@@ -1,3 +1,4 @@
+import { pptTeacherLabel } from "~/lib/format";
 import { formatClassScheduleType, type ClassNameInput } from "@lazuli/domain";
 import type { JSX as ReactJSX } from "react";
 import type { CalendarEvent, CalendarEventRenderContext } from "@lazuli/ui";
@@ -23,7 +24,7 @@ export function OccurrenceLessonCard({
   const teacher = `${event.teacherName ?? "Docente a definir"}${event.substitute ? " · substituto" : ""}`;
   const stage =
     event.scheduleType === "PERSONALIZED"
-      ? "Estágios individuais"
+      ? pptTeacherLabel(event.teacherName)
       : (event.stageName ?? "Estágio não informado");
   const format = event.format === "ONLINE" ? "Online" : "Presencial";
   const metadata = `${stage} · ${formatClassScheduleType(event.scheduleType)} · ${format}`;

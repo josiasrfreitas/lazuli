@@ -87,7 +87,7 @@ void test("pedagogical identity distinguishes shared, individual and missing sta
   assert.equal(lessonStage(lesson("regular")), "Stage 2");
   assert.equal(
     lessonStage({ ...lesson("ppt"), scheduleType: "PERSONALIZED", stageName: null }),
-    "Estágios individuais",
+    "PPT/Camila",
   );
   assert.equal(lessonStage({ ...lesson("missing"), stageName: null }), "Estágio não informado");
 });
