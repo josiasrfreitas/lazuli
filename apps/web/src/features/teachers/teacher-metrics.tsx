@@ -1,5 +1,5 @@
 "use client";
-import { useRef, useState, type ReactElement, type ReactNode, type RefObject } from "react";
+import { useRef, useState, type ReactElement, type RefObject } from "react";
 import { ArrowRight, HeartPulse } from "lucide-react";
 import type { RouterOutputs } from "@lazuli/api";
 import { Button, InlineSkeleton } from "@lazuli/ui";
@@ -39,38 +39,12 @@ export function TeacherMetrics({
     <div className={styles.overview} data-expanded={query.isError || undefined}>
       {query.isError && <MetricError retry={() => void query.refetch()} />}
       <div className={styles.overviewGrid} aria-busy={pending} data-loading={pending || undefined}>
-        <MetricContainer
-          title="Saúde dos alunos"
-          icon={<HeartPulse />}
-          health
-          info={<TeacherHealthInfo data={data} />}
-        >
-          <MetricReading
-            pending={pending}
-            value={<HealthScoreValue value={data?.score} />}
-            label="Score médio"
-          />
-          <p>
-            {data
-              ? `${data.coveredStudents} de ${data.studentCount} alunos com dados`
-              : "Média dos scores individuais, sem duplicar alunos"}
-          </p>
-          <TeacherHealthDistribution data={data} pending={pending} />
-          {data && <TeacherHealthCoverage data={data} />}
-          <div className={`${styles.cardAction} flex flex-wrap items-center justify-between gap-1`}>
-            <Button
-              variant="link"
-              size="sm"
-              disabled={!data}
-              onClick={(event) => open("health", event.currentTarget)}
-            >
-              Ver detalhes dos scores <ArrowRight aria-hidden="true" />
-            </Button>
-            <Button variant="ghost" size="sm" disabled={!data} onClick={onStudents}>
-              Ver alunos por turma
-            </Button>
-          </div>
-        </MetricContainer>
+        <TeacherHealthCard
+          data={data}
+          pending={pending}
+          onDetails={(button) => open("health", button)}
+          onStudents={onStudents}
+        />
         <TeacherOccurrencePreview
           data={data}
           pending={pending}
@@ -100,61 +74,57 @@ export function TeacherMetrics({
     </div>
   );
 }
-function MetricContainer({
-  title,
-  icon,
-  health,
-  compact,
-  attention,
-  info,
-  children,
+function TeacherHealthCard({
+  data,
+  pending,
+  onDetails,
+  onStudents,
 }: {
-  title: string;
-  icon: ReactNode;
-  health?: boolean;
-  compact?: boolean;
-  attention?: boolean;
-  info?: ReactNode;
-  children: ReactNode;
+  data: RouterOutputs["teachers"]["metrics"] | undefined;
+  pending: boolean;
+  onDetails: (button: HTMLButtonElement) => void;
+  onStudents: () => void;
 }): ReactElement {
   return (
-    <section
-      className={styles.metricCard}
-      data-health={health || undefined}
-      data-compact={compact || undefined}
-      data-attention={attention || undefined}
-      aria-label={title}
-    >
+    <section className={styles.metricCard} data-health aria-label="Saúde dos alunos">
       <div className={styles.cardHeading}>
         <h2>
-          {icon}
-          {title}
+          <HeartPulse />
+          Saúde dos alunos
         </h2>
-        {info}
+        <TeacherHealthInfo data={data} />
       </div>
-      {children}
+      <div className={styles.reading}>
+        <strong>
+          {pending ? (
+            <InlineSkeleton shape="block" className="h-8 w-20" />
+          ) : (
+            <HealthScoreValue value={data?.score} />
+          )}
+        </strong>
+        <span>Score médio</span>
+      </div>
+      <p>
+        {data
+          ? `${data.coveredStudents} de ${data.studentCount} alunos com dados`
+          : "Média dos scores individuais, sem duplicar alunos"}
+      </p>
+      <TeacherHealthDistribution data={data} pending={pending} />
+      {data && <TeacherHealthCoverage data={data} />}
+      <div className={`${styles.cardAction} flex flex-wrap items-center justify-between gap-1`}>
+        <Button
+          variant="link"
+          size="sm"
+          disabled={!data}
+          onClick={(event) => onDetails(event.currentTarget)}
+        >
+          Ver detalhes dos scores <ArrowRight aria-hidden="true" />
+        </Button>
+        <Button variant="ghost" size="sm" disabled={!data} onClick={onStudents}>
+          Ver alunos por turma
+        </Button>
+      </div>
     </section>
-  );
-}
-function MetricReading({
-  pending,
-  value,
-  suffix,
-  label,
-}: {
-  pending: boolean;
-  value: ReactNode;
-  suffix?: string;
-  label: string;
-}): ReactElement {
-  return (
-    <div className={styles.reading}>
-      <strong>
-        {pending ? <InlineSkeleton shape="block" className="h-8 w-20" /> : value}
-        <small>{suffix}</small>
-      </strong>
-      <span>{label}</span>
-    </div>
   );
 }
 function MetricDetailsPanel({
