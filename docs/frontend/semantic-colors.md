@@ -43,6 +43,9 @@ four-module quiet zone. Finance charts retain labeled data, legends and the exis
 
 See the [color review and technical measurements](auditoria-visual/revisao-cores.html).
 
+The teacher area overrides these roles on `<html data-area="teacher">`; see
+[the teacher area guide](teacher-area.md) for its palette and the `mark-*` and `highlight` roles.
+
 ### Academic reading panels
 
 Filled record summaries use the paper card surface in light mode and the navy card surface in dark mode.
