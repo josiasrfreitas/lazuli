@@ -1,0 +1,31 @@
+/* Teacher dashboards: charts, chips and the indicator listing. */
+.quiet {
+  font-size: 0.875rem;
+  line-height: 1.45;
+  color: var(--muted-foreground);
+}
+.chart {
+  display: grid;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.chartCaption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem 0.5rem;
+  font-size: 0.75rem;
+  color: var(--muted-foreground);
+}
+.legendLine,
+.legendDash {
+  display: inline-block;
+  width: 1rem;
+  height: 0;
+  border-top: 2.5px solid var(--primary);
+  border-radius: 2px;
+}
+.legendDash {
+  margin-left: 0.5rem;
+  border-top: 2px dashed var(--mark-absent);
+}

@@ -1,27 +1,44 @@
 "use client";
 import type { JSX as ReactJSX } from "react";
 import { useState } from "react";
-import { parseAsString, useQueryState } from "nuqs";
+import { createParser, parseAsString, useQueryState } from "nuqs";
+import { TriangleAlert } from "lucide-react";
 import { trpc } from "~/lib/trpc";
 import { ClassRecordDialog } from "~/features/class-records/class-record-dialog";
 import { TeacherPage, TeacherQueryState } from "./shared";
 import { DirectoryTools, directoryMatches, GroupedStudents } from "./directory";
 import { TeacherListLoading } from "./list-loading";
 import { TeacherStudentTabs } from "./student-detail";
+import { attentionReasons, useTeacherMetrics } from "./dashboard/model";
 import styles from "./workspace.module.css";
+import rowStyles from "./directory.module.css";
+
+/** `?atencao=1` (the home's link) narrows the list to students with a sign of attention. */
+const attentionParam = createParser<boolean>({
+  parse: (value) => (value === "1" || value === "true" ? true : null),
+  serialize: () => "1",
+});
 
 export function TeacherStudents(): ReactJSX.Element {
   const query = trpc.teacherWorkspace.students.useQuery();
+  const metrics = useTeacherMetrics();
   const [search, setSearch] = useState("");
   const [history, setHistory] = useState(false);
+  const [attention, setAttention] = useQueryState("atencao", attentionParam.withDefault(false));
+  const indicators = new Map(metrics.data?.students.map((row) => [row.id, row]));
+  const flagged = new Set(
+    metrics.data?.students.filter((row) => attentionReasons(row).length > 0).map((row) => row.id),
+  );
   const rows = query.data?.filter(
     (row) =>
       (history || row.current) &&
+      (!attention || flagged.has(row.id)) &&
       directoryMatches([row.name, ...row.classes.map((group) => group.name)].join(" "), search),
   );
   return (
     <TeacherPage
-      title="Meus alunos"
+      title="Alunos"
+      description="Saúde, frequência e média de cada aluno atual"
       actions={
         rows && (
           <span className={styles.count}>
@@ -36,14 +53,27 @@ export function TeacherStudents(): ReactJSX.Element {
         onSearch={setSearch}
         history={history}
         onHistory={setHistory}
-      />
+      >
+        {metrics.data && (
+          <button
+            type="button"
+            className={rowStyles.attentionToggle}
+            aria-pressed={attention}
+            onClick={() => void setAttention(attention ? null : true)}
+          >
+            <TriangleAlert aria-hidden="true" className="size-4" />
+            Em atenção
+            <span className={rowStyles.attentionCount}>{flagged.size}</span>
+          </button>
+        )}
+      </DirectoryTools>
       <TeacherQueryState
         loading={<TeacherListLoading kind="students" label="Carregando seus alunos" />}
         pending={query.isPending}
         error={query.error}
         retry={() => void query.refetch()}
       />
-      {rows && <GroupedStudents students={rows} />}
+      {rows && <GroupedStudents students={rows} metrics={indicators} />}
     </TeacherPage>
   );
 }

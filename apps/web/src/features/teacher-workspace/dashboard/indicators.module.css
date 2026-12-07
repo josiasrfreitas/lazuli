@@ -1,0 +1,336 @@
+/* Indicators page. Figures carry tone through data-tone; lists turn into cards on phones. */
+.table [data-tone="present"],
+.classFigures [data-tone="present"],
+.bookHead [data-tone="present"],
+.phases [data-tone="present"] {
+  color: var(--mark-present);
+}
+.table [data-tone="absent"],
+.classFigures [data-tone="absent"],
+.bookHead [data-tone="absent"],
+.phases [data-tone="absent"] {
+  color: var(--mark-absent);
+}
+.table [data-tone="warning"],
+.classFigures [data-tone="warning"],
+.bookHead [data-tone="warning"],
+.phases [data-tone="warning"] {
+  color: var(--warning);
+}
+.quiet {
+  font-size: 0.875rem;
+  color: var(--muted-foreground);
+}
+.muted {
+  color: var(--muted-foreground);
+}
+.toolLabel {
+  font-size: 0.8125rem;
+  color: var(--muted-foreground);
+}
+
+/* Filters */
+.filters {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+}
+.filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+}
+.chips {
+  display: flex;
+  gap: 0.5rem;
+  margin-inline: -1rem;
+  padding: 0.125rem 1rem 0.25rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+  scroll-snap-type: x proximity;
+}
+.chips::-webkit-scrollbar {
+  display: none;
+}
+.chip {
+  flex-shrink: 0;
+  min-height: 2.5rem;
+  padding: 0 1rem;
+  border-radius: 999px;
+  font-size: 0.875rem;
+  font-weight: 550;
+  white-space: nowrap;
+  color: var(--foreground);
+  background: var(--card);
+  scroll-snap-align: start;
+  transition:
+    background-color var(--lz-duration-fast) var(--lz-ease-standard),
+    color var(--lz-duration-fast) var(--lz-ease-standard);
+}
+.chip:hover {
+  background: var(--muted);
+}
+.chip[aria-pressed="true"] {
+  color: var(--primary-foreground);
+  background: var(--primary);
+}
+.chip:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+}
+
+/* Class comparison */
+.classes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.625rem;
+}
+.classCard {
+  display: grid;
+  gap: 0.75rem;
+  height: 100%;
+  padding: 1rem;
+  border-radius: 0.75rem;
+  background: var(--muted);
+  transition: background-color var(--lz-duration-fast) var(--lz-ease-standard);
+}
+.classCard:hover {
+  background: var(--accent);
+}
+.classCard:focus-visible {
+  outline: 2px solid var(--ring);
+}
+.classHead strong {
+  display: block;
+  font-size: 1rem;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.classHead span {
+  font-size: 0.8125rem;
+  color: var(--muted-foreground);
+}
+.classFigures {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+.classFigures dt {
+  font-size: 0.75rem;
+  color: var(--muted-foreground);
+}
+.classFigures dd {
+  font-size: 1.25rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+.classFoot {
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted-foreground);
+}
+
+/* Books */
+.books {
+  display: grid;
+  gap: 1.25rem;
+}
+.book {
+  display: grid;
+  gap: 0.375rem;
+}
+.bookHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+.bookHead strong {
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+.bookHead span {
+  font-size: 1.375rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.book > .muted {
+  font-size: 0.8125rem;
+}
+.phases {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin-top: 0.25rem;
+}
+.phases dt {
+  font-size: 0.75rem;
+  color: var(--muted-foreground);
+}
+.phases dd {
+  display: grid;
+  gap: 0.25rem;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Student listing: a table on wide screens, cards on phones. */
+.students {
+  display: grid;
+  gap: 0.875rem;
+  min-width: 0;
+}
+.studentsTools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+}
+.table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.table thead {
+  display: none;
+}
+.table tbody {
+  display: grid;
+  gap: 0.5rem;
+}
+.table tr {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.625rem 1rem;
+  padding: 0.875rem;
+  border-radius: 0.75rem;
+  background: var(--muted);
+}
+.table td,
+.table th {
+  min-width: 0;
+  text-align: left;
+  font-weight: 400;
+}
+.table td {
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+.table td::before {
+  content: attr(data-label);
+  display: block;
+  margin-bottom: 0.125rem;
+  font-size: 0.75rem;
+  color: var(--muted-foreground);
+}
+.studentCell {
+  grid-column: 1 / -1;
+}
+.studentLink {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+  border-radius: 0.5rem;
+}
+.studentLink:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.studentLink strong {
+  display: block;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--foreground);
+  overflow-wrap: anywhere;
+}
+.studentLink:hover strong {
+  color: var(--interactive);
+}
+.studentLink span span {
+  display: block;
+  font-size: 0.8125rem;
+  color: var(--muted-foreground);
+}
+.rateCell {
+  display: grid;
+  align-content: start;
+  gap: 0.25rem;
+}
+.rateCell > span {
+  font-weight: 650;
+}
+.numeric > span:first-child {
+  font-weight: 650;
+}
+
+@media (min-width: 640px) {
+  .chips {
+    flex-wrap: wrap;
+    margin-inline: 0;
+    padding-inline: 0;
+    overflow: visible;
+  }
+  .classes {
+    grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
+  }
+}
+@media (min-width: 900px) {
+  .table thead {
+    display: table-header-group;
+  }
+  .table tbody {
+    display: table-row-group;
+  }
+  .table tr {
+    display: table-row;
+    padding: 0;
+    background: none;
+  }
+  .table th,
+  .table td {
+    padding: 0.75rem 0.75rem;
+    vertical-align: middle;
+  }
+  .table thead th {
+    padding-block: 0.5rem;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: var(--muted-foreground);
+  }
+  .table tbody tr + tr > * {
+    border-top: 1px solid var(--border-subtle);
+  }
+  .table tbody tr:hover > * {
+    background: var(--muted);
+  }
+  .table td::before {
+    content: none;
+  }
+  .table th:first-child,
+  .table td:first-child {
+    padding-left: 0.25rem;
+  }
+  .rateCell {
+    min-width: 8rem;
+  }
+}
+@media (min-width: 1024px) {
+  .split {
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+    align-items: start;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chip,
+  .classCard {
+    transition: none;
+  }
+}

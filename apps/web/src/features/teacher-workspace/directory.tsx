@@ -1,11 +1,53 @@
 import { StudentAvatar } from "~/components/student-avatar";
-import type { JSX as ReactJSX } from "react";
+import type { JSX as ReactJSX, ReactNode } from "react";
 import Link from "next/link";
 import { Badge, Button, Input } from "@lazuli/ui";
 import { History } from "lucide-react";
 import type { RouterOutputs } from "@lazuli/api";
 import { TeacherLinkRow } from "./shared";
+import {
+  HEALTH,
+  attendanceRate,
+  formatGrade,
+  formatRate,
+  gradeTone,
+  type MetricStudent,
+} from "./dashboard/model";
+import { ratioTone, type KitTone } from "./kit/kit";
 import styles from "./workspace.module.css";
+import rows from "./directory.module.css";
+
+const TONE_BADGE: Record<KitTone, "success" | "destructive" | "warning" | "neutral" | "info"> = {
+  present: "success",
+  absent: "destructive",
+  warning: "warning",
+  neutral: "neutral",
+  default: "info",
+};
+
+/** Compact indicators beside a student's name: health, attendance and grade average. */
+export function StudentIndicators({ metric }: { metric: MetricStudent }): ReactJSX.Element {
+  const rate = attendanceRate(metric.attendance);
+  const health = HEALTH[metric.level];
+  return (
+    <span className={rows.indicators}>
+      {metric.level !== "HEALTHY" && metric.level !== "INSUFFICIENT_DATA" && (
+        <Badge variant={TONE_BADGE[health.tone]}>{health.label}</Badge>
+      )}
+      <span className={rows.indicator} data-tone={ratioTone(rate)} title="Frequência no semestre">
+        <abbr title="Frequência">Freq.</abbr> {formatRate(rate)}
+      </span>
+      <span className={rows.indicator} data-tone={gradeTone(metric.grades)} title="Média das notas">
+        {metric.grades === null ? "Sem notas" : `Média ${formatGrade(metric.grades)}`}
+      </span>
+      {metric.pending > 0 && (
+        <span className={rows.indicator} data-tone="warning">
+          {metric.pending === 1 ? "1 ocorrência aberta" : `${metric.pending} ocorrências abertas`}
+        </span>
+      )}
+    </span>
+  );
+}
 
 export type WorkspaceStudent = RouterOutputs["teacherWorkspace"]["students"][number];
 
@@ -15,12 +57,14 @@ export function DirectoryTools({
   onSearch,
   history,
   onHistory,
+  children,
 }: {
   subject: "aluno" | "turma";
   search: string;
   onSearch: (value: string) => void;
   history: boolean;
   onHistory: (value: boolean) => void;
+  children?: ReactNode;
 }): ReactJSX.Element {
   return (
     <div className={styles.tools}>
@@ -42,6 +86,7 @@ export function DirectoryTools({
         <History aria-hidden="true" />
         Histórico
       </Button>
+      {children}
     </div>
   );
 }
@@ -84,9 +129,11 @@ export function groupStudents(
 export function TeacherStudentRow({
   student,
   classId,
+  metric,
 }: {
   student: WorkspaceStudent;
   classId?: string;
+  metric?: MetricStudent | undefined;
 }): ReactJSX.Element {
   const stages = [
     ...new Set(
@@ -100,13 +147,21 @@ export function TeacherStudentRow({
       href={`/professor/alunos/${student.id}`}
       title={student.name}
       leading={<StudentAvatar name={student.name} colorKey={student.id} />}
-      subtitle={stages.join(" · ")}
       trailing={!student.current && <Badge variant="neutral">Histórico</Badge>}
-    />
+    >
+      {stages.length > 0 && <span className={rows.line}>{stages.join(" · ")}</span>}
+      {metric && <StudentIndicators metric={metric} />}
+    </TeacherLinkRow>
   );
 }
 
-export function GroupedStudents({ students }: { students: WorkspaceStudent[] }): ReactJSX.Element {
+export function GroupedStudents({
+  students,
+  metrics,
+}: {
+  students: WorkspaceStudent[];
+  metrics?: Map<string, MetricStudent>;
+}): ReactJSX.Element {
   return (
     <div className={styles.groups}>
       {groupStudents(students).map((group) => (
@@ -126,7 +181,11 @@ export function GroupedStudents({ students }: { students: WorkspaceStudent[] }):
           <ul className={styles.list}>
             {group.students.map((student) => (
               <li key={student.id}>
-                <TeacherStudentRow student={student} classId={group.id} />
+                <TeacherStudentRow
+                  student={student}
+                  classId={group.id}
+                  metric={metrics?.get(student.id)}
+                />
               </li>
             ))}
           </ul>

@@ -62,9 +62,16 @@ export async function readMetricGroups(
 }
 export async function readMetricOccurrences(
   database: Prisma.TransactionClient,
-  input: { students: Map<string, string>; classes: MetricGroup[]; from: Date; today: Date },
+  input: {
+    students: Map<string, string>;
+    classes: MetricGroup[];
+    from: Date;
+    today: Date;
+    /** Narrows the rows to what the reader may see; absent for the administrative view. */
+    visible?: Prisma.PedagogicalOccurrenceWhereInput | undefined;
+  },
 ): Promise<MetricOccurrence[]> {
-  const { students, classes, from, today } = input;
+  const { students, classes, from, today, visible } = input;
   return students.size > 0
     ? await database.pedagogicalOccurrence.findMany({
         where: {
@@ -80,6 +87,7 @@ export async function readMetricOccurrences(
             },
             { classSessionId: null, occurredOn: { gte: from, lte: today } },
           ],
+          ...(visible ? { AND: [visible] } : {}),
         },
         select: {
           id: true,

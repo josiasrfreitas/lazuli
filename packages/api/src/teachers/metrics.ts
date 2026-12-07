@@ -18,7 +18,12 @@ const ISO_DATE_LENGTH = 10;
 /** Current-cohort monitoring; the health aggregate is not a causal teacher rating. */
 export async function teacherMetrics(
   database: Prisma.TransactionClient,
-  input: { teacherId: string; now: Date },
+  input: {
+    teacherId: string;
+    now: Date;
+    /** Occurrence visibility for the reader; the administrative view passes none. */
+    visibleOccurrences?: Prisma.PedagogicalOccurrenceWhereInput | undefined;
+  },
 ): Promise<TeacherMetricsSummary> {
   await readTeacher(database, input.teacherId);
   const today = new Date(saoPauloDateOnly(input.now));
@@ -36,7 +41,13 @@ export async function teacherMetrics(
   const [health, attendanceEvidence, occurrences] = await Promise.all([
     readStudentHealthBatch({ database, ids: [...students.keys()], now: input.now }),
     metricAttendance(database, { classes, teacherId: input.teacherId, now: input.now }),
-    readMetricOccurrences(database, { students, classes, from, today }),
+    readMetricOccurrences(database, {
+      students,
+      classes,
+      from,
+      today,
+      visible: input.visibleOccurrences,
+    }),
   ]);
   const byStudent = new Map(health.map((row) => [row.studentId, row]));
   const attendance = attendanceEvidence.students;

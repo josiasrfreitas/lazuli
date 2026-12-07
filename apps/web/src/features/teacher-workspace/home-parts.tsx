@@ -1,7 +1,3 @@
-import type { ReactElement } from "react";
-import Link from "next/link";
-import { ArrowUpRight } from "lucide-react";
-import { Button } from "@lazuli/ui";
 import type { RouterOutputs } from "@lazuli/api";
 
 export type HomeData = RouterOutputs["teacherWorkspace"]["home"];
@@ -15,16 +11,18 @@ const dayFormatter = new Intl.DateTimeFormat("pt-BR", {
 });
 export const homeLongDate = (date: string): string =>
   dayFormatter.format(new Date(`${date}T12:00:00Z`));
-export function AgendaLink(): ReactElement {
-  return (
-    <Button
-      variant="link"
-      size="compact-responsive"
-      nativeButton={false}
-      render={<Link href="/professor/agenda" />}
-    >
-      Agenda
-      <ArrowUpRight aria-hidden="true" />
-    </Button>
-  );
+
+const hourFormatter = new Intl.DateTimeFormat("pt-BR", {
+  hour: "numeric",
+  hour12: false,
+  timeZone: "America/Sao_Paulo",
+});
+const MORNING_END = 12;
+const AFTERNOON_END = 18;
+
+/** Greeting by the school's clock, not the device's. */
+export function greeting(now = new Date()): string {
+  const hour = Number(hourFormatter.format(now));
+  if (hour < MORNING_END) return "Bom dia";
+  return hour < AFTERNOON_END ? "Boa tarde" : "Boa noite";
 }
