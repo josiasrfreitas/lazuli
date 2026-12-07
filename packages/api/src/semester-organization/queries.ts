@@ -203,7 +203,8 @@ export function placementEligibility(
   return {
     entryOn,
     semesterId: row.semesterId,
-    studentActive: row.studentStatus === "ACTIVE" && !row.studentDeletedAt,
+    studentActive:
+      (row.studentStatus === "ACTIVE" || row.studentStatus === "INTAKE") && !row.studentDeletedAt,
     mode: row.mode,
     cohortAdvance: options.cohortAdvance ?? false,
     stage: eligibilityStage(row),

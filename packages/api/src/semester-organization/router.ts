@@ -87,7 +87,7 @@ export const semesterOrganizationRouter = router({
     }),
   undatedIntakes: adminProcedure.query(({ ctx }) =>
     ctx.db.undatedStudentIntake.findMany({
-      where: { student: { deletedAt: null, status: "ACTIVE" } },
+      where: { student: { deletedAt: null, status: { in: ["ACTIVE", "INTAKE"] } } },
       select: {
         studentId: true,
         student: { select: { fullName: true } },

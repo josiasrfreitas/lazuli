@@ -158,6 +158,7 @@ export async function createEnrollment(input: {
   if (dateOnlyUtc(entryDate) < today) {
     throw badRequest("A data de entrada deve ser hoje ou futura.");
   }
+  await lockStudentEnrollment(input.database, input.values.studentId);
   await assertStudentIsEnrollable({
     database: input.database,
     studentId: input.values.studentId,
@@ -191,7 +192,19 @@ export async function createEnrollment(input: {
       recordedById: input.staffUserId,
     },
   });
+  if (dateOnlyUtc(entryDate) === today)
+    await activateEnteringStudent(input.database, input.values.studentId);
   return created;
+}
+
+export async function activateEnteringStudent(
+  database: EnrollmentDatabase,
+  studentId: string,
+): Promise<void> {
+  await database.student.updateMany({
+    where: { id: studentId, status: "INTAKE" },
+    data: { status: "ACTIVE" },
+  });
 }
 
 export async function assertStudentIsEnrollable(input: {
@@ -206,7 +219,7 @@ export async function assertStudentIsEnrollable(input: {
   if (student === null) {
     throw notFound(STUDENT_NOT_FOUND_MESSAGE);
   }
-  if (student.status !== "ACTIVE") {
+  if (student.status !== "ACTIVE" && student.status !== "INTAKE") {
     throw badRequest(STUDENT_NOT_ACTIVE_MESSAGE);
   }
 }

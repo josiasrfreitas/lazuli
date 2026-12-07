@@ -16,7 +16,15 @@ export type StudentListDatabase = TransactionClient;
 export type ScheduleSlot = { weekday: Weekday; startTime: Date };
 
 const ACTIVE_STATUSES = ["ACTIVE"] as const;
-const INACTIVE_STATUSES = ["INACTIVE", "SUSPENDED", "DROPPED"] as const;
+const INACTIVE_STATUSES = ["INACTIVE", "SUSPENDED", "COMPLETED", "DROPPED"] as const;
+const SITUATION_STATUS = {
+  intake: "INTAKE",
+  active: "ACTIVE",
+  inactive: "INACTIVE",
+  suspended: "SUSPENDED",
+  completed: "COMPLETED",
+  dropped: "DROPPED",
+} as const;
 
 /** Weekday order + pt-BR abbreviations for the schedule label. */
 const WEEKDAYS: readonly (readonly [Weekday, string])[] = [
@@ -163,9 +171,7 @@ export function buildStudentListWhere(
   searchWhere: Prisma.StudentWhereInput,
 ): Prisma.StudentWhereInput {
   const situations = input.situations?.length
-    ? input.situations.flatMap((situation) =>
-        situation === "active" ? [...ACTIVE_STATUSES] : [...INACTIVE_STATUSES],
-      )
+    ? input.situations.map((situation) => SITUATION_STATUS[situation])
     : undefined;
   return {
     deletedAt: null,
@@ -351,7 +357,7 @@ export async function countStudentsByTab(input: {
   search: string | undefined;
   now?: Date;
   searchWhere?: Prisma.StudentWhereInput;
-}): Promise<{ all: number; active: number; inactive: number }> {
+}): Promise<{ all: number; active: number; intake: number; inactive: number }> {
   const searchWhere =
     input.searchWhere ??
     (await normalizedStudentSearch(input.database, {
@@ -363,10 +369,11 @@ export async function countStudentsByTab(input: {
     where: buildStudentListWhere({ status: "all" }, searchWhere),
     _count: { _all: true },
   });
-  const counts = { all: 0, active: 0, inactive: 0 };
+  const counts = { all: 0, active: 0, intake: 0, inactive: 0 };
   for (const group of groups) {
     counts.all += group._count._all;
     if (group.status === "ACTIVE") counts.active += group._count._all;
+    else if (group.status === "INTAKE") counts.intake += group._count._all;
     else if (INACTIVE_STATUSES.some((status) => status === group.status))
       counts.inactive += group._count._all;
   }

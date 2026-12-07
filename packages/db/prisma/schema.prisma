@@ -26,6 +26,8 @@ enum StudentStatus {
   INACTIVE
   DROPPED
   SUSPENDED
+  COMPLETED
+  INTAKE
 }
 
 enum DocumentType {
@@ -97,6 +99,7 @@ enum ProgressEndReason {
   DROPPED
   SUSPENDED
   CORRECTION
+  COMPLETED
 }
 
 enum AttendanceStatus {

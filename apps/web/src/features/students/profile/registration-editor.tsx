@@ -25,8 +25,10 @@ import { formatDateOnlyBR } from "~/lib/format";
 import type { StudentProfile } from "./logic";
 import styles from "./student-registration.module.css";
 
-export type RegistrationEditTarget = "student" | "guardian" | "address" | "notes";
+type ContactEditTarget = "student" | "guardian" | "address" | "notes";
+export type RegistrationEditTarget = ContactEditTarget | "status";
 export const REGISTRATION_EDIT_TITLES: Record<RegistrationEditTarget, string> = {
+  status: "Situação acadêmica",
   student: "Dados do aluno",
   guardian: "Responsável pelo aluno",
   address: "Endereço do aluno",
@@ -34,7 +36,7 @@ export const REGISTRATION_EDIT_TITLES: Record<RegistrationEditTarget, string> = 
 };
 type EditorProps = {
   profile: StudentProfile;
-  target: RegistrationEditTarget;
+  target: ContactEditTarget;
   onCancel: () => void;
   onSaved: () => void;
   onDirtyChange: (dirty: boolean) => void;
@@ -73,10 +75,7 @@ const FIELDS: Record<string, [string, string]> = {
   state: ["UF", "AL"],
   postalCode: ["CEP", "00000-000"],
 };
-function initialValues(
-  profile: StudentProfile,
-  target: RegistrationEditTarget,
-): Record<string, string> {
+function initialValues(profile: StudentProfile, target: ContactEditTarget): Record<string, string> {
   if (target === "notes") return { notes: profile.notes ?? "" };
   if (target === "address") return initialAddressValues(profile);
   return initialPersonValues(profile, target);
@@ -121,7 +120,7 @@ function contactInput({
   person,
 }: {
   profile: StudentProfile;
-  target: RegistrationEditTarget;
+  target: ContactEditTarget;
   person: Record<string, string | null>;
 }):
   | Record<string, string | null>
@@ -176,7 +175,7 @@ function validateEditorValues({
   values,
 }: {
   profile: StudentProfile;
-  target: RegistrationEditTarget;
+  target: ContactEditTarget;
   values: Record<string, string>;
 }): EditorValidation {
   const person = Object.fromEntries(
@@ -302,14 +301,14 @@ export function RegistrationEditor(props: EditorProps): ReactElement {
 }
 
 type EditorFieldsProps = {
-  target: RegistrationEditTarget;
+  target: ContactEditTarget;
   saving: boolean;
   values: Record<string, string>;
   errors: Record<string, string>;
   onChange: (key: string, value: string) => void;
 };
 
-function editorFieldNames(target: RegistrationEditTarget): string[] {
+function editorFieldNames(target: ContactEditTarget): string[] {
   if (target === "address") return [...ADDRESS_FIELDS];
   if (target === "notes") return [];
   return [

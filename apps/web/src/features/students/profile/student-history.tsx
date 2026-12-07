@@ -7,8 +7,8 @@ import { AttendanceHistoryDialog } from "./attendance-history-dialog";
 const EXIT_LABELS = {
   COMPLETED: "Concluída",
   TRANSFERRED: "Transferência",
-  DROPPED: "Encerrada",
-  SUSPENDED: "Pausada",
+  DROPPED: "Desistência",
+  SUSPENDED: "Trancada",
   CORRECTION: "Correção",
 };
 function historyColumns(today: string, studentId: string): DataTableColumn<StudentEnrollment>[] {

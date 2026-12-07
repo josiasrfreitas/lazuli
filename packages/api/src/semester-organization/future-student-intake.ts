@@ -235,7 +235,7 @@ export async function bindUndatedIntakes(
   const waiting = await database.undatedStudentIntake.findMany({
     where: {
       requestedOn: { lt: period.startDate },
-      student: { deletedAt: null, status: "ACTIVE" },
+      student: { deletedAt: null, status: { in: ["ACTIVE", "INTAKE"] } },
     },
     include: {
       stage: { select: { deletedAt: true, status: true, track: { select: { status: true } } } },

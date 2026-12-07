@@ -258,7 +258,10 @@ void it("returns a cross-semester regular continuation to review before applying
 void it("keeps a published exit and entry atomic when the movement straddles the due-action batch boundary", async () => {
   const data = await fixture();
   const students = await db.student.createManyAndReturn({
-    data: Array.from({ length: 99 }, (_unused, index) => ({ fullName: `${PREFIX}Batch ${index}` })),
+    data: Array.from({ length: 99 }, (_unused, index) => ({
+      fullName: `${PREFIX}Batch ${index}`,
+      status: "INTAKE" as const,
+    })),
   });
   const payer = await db.payer.findFirstOrThrow({ where: { name: PREFIX + "Payer" } });
   await db.contract.createMany({
@@ -310,6 +313,12 @@ void it("keeps a published exit and entry atomic when the movement straddles the
     { timeout: 30_000 },
   );
   assert.equal(count, 101);
+  assert.equal(
+    await db.student.count({
+      where: { id: { in: students.map((student) => student.id) }, status: "ACTIVE" },
+    }),
+    students.length,
+  );
   const pair = await db.enrollmentAction.findMany({
     where: { id: { in: [data.entry.id, data.exit.id] } },
   });

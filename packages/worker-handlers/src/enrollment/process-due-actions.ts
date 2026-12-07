@@ -67,6 +67,15 @@ export async function processDueEnrollmentActions(input: {
     if (claimed.count === 0) continue;
     if ((action.kind === "PAUSE" || action.kind === "EXIT") && !(await applyExit(input, action)))
       continue;
+    if (action.kind === "ENTRY" || action.kind === "RETURN") {
+      await input.database.student.updateMany({
+        where: {
+          status: "INTAKE",
+          enrollments: { some: { id: action.enrollmentId, deletedAt: null, exitDate: null } },
+        },
+        data: { status: "ACTIVE" },
+      });
+    }
     applied += 1;
   }
   return applied;

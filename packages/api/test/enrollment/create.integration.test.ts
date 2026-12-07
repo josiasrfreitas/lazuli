@@ -60,7 +60,7 @@ function registerRegularHappyPath(): void {
       sharedStageId: catalog.activeStageId,
       semesterId: catalog.semesterId,
     });
-    const student = await createStudent({ suffix: "Regular Student" });
+    const student = await createStudent({ suffix: "Regular Student", status: "INTAKE" });
 
     const result = await caller().enrollment.create({
       studentId: student.id,
@@ -68,6 +68,10 @@ function registerRegularHappyPath(): void {
     });
 
     assert.equal(result.orderPromptRequired, true);
+    assert.equal(
+      (await db.student.findUniqueOrThrow({ where: { id: student.id } })).status,
+      "ACTIVE",
+    );
     assert.equal(result.progress.stageId, catalog.activeStageId);
     assert.equal(result.progress.startDate.getTime(), result.enrollment.entryDate.getTime());
 

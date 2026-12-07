@@ -13,7 +13,7 @@ import {
 } from "../../src/features/students/view-model.js";
 
 const OVERDUE_CENTS = 38_000;
-const TAB_COUNTS = { all: 16, active: 13, inactive: 3 };
+const TAB_COUNTS = { all: 16, active: 13, inactive: 3, intake: 0 };
 const TABLE_ROW: StudentListRow = {
   id: "11111111-1111-4111-8111-111111111111",
   fullName: "Ana Beatriz Rocha",
@@ -78,12 +78,14 @@ void describe("student preview status", () => {
       [
         statusBadgeVm("ACTIVE"),
         statusBadgeVm("SUSPENDED"),
+        statusBadgeVm("COMPLETED"),
         statusBadgeVm("DROPPED"),
         statusBadgeVm("INACTIVE"),
       ],
       [
         { label: "Ativo", variant: "success" },
         { label: "Trancado", variant: "warning" },
+        { label: "Concluído", variant: "success" },
         { label: "Desistente", variant: "neutral" },
         { label: "Inativo", variant: "neutral" },
       ],

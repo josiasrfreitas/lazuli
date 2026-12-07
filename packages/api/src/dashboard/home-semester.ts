@@ -17,7 +17,7 @@ export async function readSemesterPending(
     .where("placement.declined_at", "is", null)
     .where("placement.published_at", "is", null)
     .where("student.deleted_at", "is", null)
-    .where("student.status", "=", "ACTIVE")
+    .where("student.status", "in", ["ACTIVE", "INTAKE"])
     .where("semester.deleted_at", "is", null)
     .where("semester.end_date", ">=", new Date(saoPauloDateOnly(now)));
   const [count, rows] = await Promise.all([

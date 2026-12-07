@@ -73,6 +73,7 @@ function registerAdultCreateTest(): void {
 
     assert.equal(profile.contact.fullName, `${TEST_PREFIX}Created Adult`);
     assert.equal(profile.contact.documentType, "CPF");
+    assert.equal(profile.contact.status, "INTAKE");
     assert.equal(profile.address?.street, "Rua GRE-20 Adult");
     assert.equal(profile.guardian, null);
   });

@@ -4,6 +4,7 @@ import { saoPauloDateOnly } from "@lazuli/domain";
 import { createClass } from "../classes/data.js";
 import {
   lockStudentEnrollment,
+  activateEnteringStudent,
   openEnrollmentAtStage,
   closeActiveEnrollment,
 } from "../enrollment/data.js";
@@ -439,6 +440,7 @@ async function openPublishedStudent(
       ...(row.sourceEnrollmentId ? { sourceEnrollmentId: row.sourceEnrollmentId } : {}),
     },
   });
+  if (immediate) await activateEnteringStudent(context.database, row.studentId);
   return { enrollmentId: created.enrollment.id, entryActionId: entry.id };
 }
 export async function withdrawPlacement(

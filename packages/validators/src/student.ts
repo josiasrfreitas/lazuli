@@ -15,7 +15,22 @@ const requiredText = z.string().trim().min(1, REQUIRED_TEXT_MESSAGE);
 const optionalText = z.string().trim().min(1, REQUIRED_TEXT_MESSAGE).nullish();
 
 export const documentTypeSchema = z.enum(["CPF", "RG"]);
-export const studentStatusSchema = z.enum(["ACTIVE", "INACTIVE", "DROPPED", "SUSPENDED"]);
+export const studentStatusSchema = z.enum([
+  "INTAKE",
+  "ACTIVE",
+  "INACTIVE",
+  "SUSPENDED",
+  "COMPLETED",
+  "DROPPED",
+]);
+export const STUDENT_STATUS_LABELS = {
+  INTAKE: "Em processo de entrada",
+  ACTIVE: "Ativo",
+  INACTIVE: "Inativo",
+  SUSPENDED: "Trancado",
+  COMPLETED: "Concluído",
+  DROPPED: "Desistente",
+} as const satisfies Record<z.infer<typeof studentStatusSchema>, string>;
 export const dateOnlyInputSchema = z.coerce.date({
   errorMap: () => ({ message: INVALID_DATE_MESSAGE }),
 });

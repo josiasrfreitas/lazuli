@@ -1,17 +1,22 @@
 import type { studentSetStatusInputSchema, z } from "@lazuli/validators";
 import { saoPauloDateOnly } from "@lazuli/domain";
 
+import { lockStudentEnrollment } from "../enrollment/data.js";
 import { notFound } from "../trpc/errors.js";
 import { STUDENT_NOT_FOUND_MESSAGE } from "./errors.js";
 import type { StudentDatabase } from "./related-records.js";
 
 type StudentSetStatusInput = z.infer<typeof studentSetStatusInputSchema>;
-type LifecycleClosingStatus = Extract<StudentSetStatusInput["status"], "DROPPED" | "SUSPENDED">;
+type LifecycleClosingStatus = Extract<
+  StudentSetStatusInput["status"],
+  "DROPPED" | "SUSPENDED" | "COMPLETED"
+>;
 
 export async function setStudentStatus(input: {
   database: StudentDatabase;
   values: StudentSetStatusInput;
 }): Promise<{ id: string }> {
+  await lockStudentEnrollment(input.database, input.values.id);
   await assertStudentExists(input.database, input.values.id);
 
   await input.database.student.update({
@@ -44,8 +49,9 @@ async function closeActiveAcademicLifecycleRows(input: {
   const closedEnrollments = await input.database.$queryRaw<Array<{ id: string }>>`
     UPDATE "Enrollment"
     SET "exit_date" = ${input.effectiveDate}::date,
-        "exit_reason" = ${input.reason}
+        "exit_reason" = ${input.reason}::"EnrollmentExitReason"
     WHERE "student_id" = ${input.studentId}::uuid
+      AND "deleted_at" IS NULL
       AND "exit_date" IS NULL
       AND "entry_date" <= ${input.effectiveDate}::date
     RETURNING "id"::text AS "id"
@@ -62,8 +68,10 @@ async function closeActiveAcademicLifecycleRows(input: {
   await input.database.$executeRaw`
     UPDATE "PedagogicalProgress"
     SET "end_date" = ${input.effectiveDate}::date,
-        "end_reason" = ${input.reason}
+        "end_reason" = ${input.reason}::"ProgressEndReason"
     WHERE "enrollment_id"::text = ANY(${enrollmentIds}::text[])
+      AND "deleted_at" IS NULL
+      AND "start_date" <= ${input.effectiveDate}::date
       AND "end_date" IS NULL
   `;
 }
@@ -79,7 +87,7 @@ async function tableExists(database: StudentDatabase, tableName: string): Promis
 function isLifecycleClosingStatus(
   status: StudentSetStatusInput["status"],
 ): status is LifecycleClosingStatus {
-  return status === "DROPPED" || status === "SUSPENDED";
+  return status === "DROPPED" || status === "SUSPENDED" || status === "COMPLETED";
 }
 
 async function assertStudentExists(database: StudentDatabase, id: string): Promise<void> {

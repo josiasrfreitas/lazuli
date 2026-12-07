@@ -154,8 +154,12 @@ export function studentFilterFields(props: StudentsFilterFieldsProps): TableFilt
       icon: CircleCheck,
       promoted: true,
       options: [
+        { id: "intake", label: "Em processo de entrada" },
         { id: "active", label: "Ativo" },
         { id: "inactive", label: "Inativo" },
+        { id: "suspended", label: "Trancado" },
+        { id: "completed", label: "Concluído" },
+        { id: "dropped", label: "Desistente" },
       ],
       selected: filters.situations,
       onChange: (values) => filters.setFilters({ situations: values.join(",") || null }),

@@ -41,6 +41,7 @@ void it("gets all tab counts with a single grouped read, including every inactiv
     all: 13,
     active: 10,
     inactive: 3,
+    intake: 0,
   });
   assert.deepEqual(counts(), { countQueries: 0, groupedQueries: 1 });
 });
@@ -85,7 +86,7 @@ void it("keeps a separate pagination count whenever additional filters narrow th
     });
     assert.equal(result.total, 2, JSON.stringify(filter));
     assert.equal(result.totalStudents, 13);
-    assert.deepEqual(result.counts, { all: 13, active: 10, inactive: 3 });
+    assert.deepEqual(result.counts, { all: 13, active: 10, inactive: 3, intake: 0 });
     assert.deepEqual(counts(), { countQueries: 1, groupedQueries: 1 });
   }
 });

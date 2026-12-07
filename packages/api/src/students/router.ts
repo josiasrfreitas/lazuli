@@ -18,6 +18,7 @@ import {
   studentListRowSchema,
   studentSearchInputSchema,
   studentSetStatusInputSchema,
+  STUDENT_STATUS_LABELS,
   studentUpdateContactProcedureInputSchema,
   studentUpdateNotesInputSchema,
   civilDateSchema,
@@ -351,7 +352,7 @@ export const studentsRouter = router({
       work: (database) => setStudentStatus({ database, values: input }),
       describe: async (_result, database) => ({
         subject: await studentSubject(database, input.id),
-        description: `Situação: ${{ ACTIVE: "Ativo", INACTIVE: "Inativo", DROPPED: "Desistente", SUSPENDED: "Pausado" }[input.status]}.`,
+        description: `Situação: ${STUDENT_STATUS_LABELS[input.status]}.`,
       }),
     }),
   ),

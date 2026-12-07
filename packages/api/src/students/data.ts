@@ -170,7 +170,7 @@ function toStudentCreateData(input: {
     guardianId: input.guardianId,
     notes: input.values.notes ?? null,
     phone: input.values.phone ?? null,
-    status: input.values.status ?? "ACTIVE",
+    status: input.values.status ?? "INTAKE",
   };
 }
 

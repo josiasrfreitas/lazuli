@@ -6,10 +6,19 @@ import { paginationResultFields, studentPaginationPolicy } from "./pagination.js
 
 /**
  * Contract for the paginated students listing (`students.list`). The tabs group
- * `INACTIVE | SUSPENDED | DROPPED` under a single "inactive" filter; per-row
+ * `INACTIVE | SUSPENDED | COMPLETED | DROPPED` under a single "inactive" filter; per-row
  * facts (attendance, finance) are derived server-side so the table renders
  * without any further round trips.
  */
+
+export const studentSituationSchema = z.enum([
+  "intake",
+  "active",
+  "inactive",
+  "suspended",
+  "completed",
+  "dropped",
+]);
 
 const SEARCH_MAX_LENGTH = 80;
 export const STUDENT_FILTER_OPTION_SEARCH_MAX_LENGTH = 80;
@@ -43,8 +52,8 @@ export const studentListInputSchema = z
     status: studentListStatusFilterSchema.default("all"),
     search: z.string().trim().max(SEARCH_MAX_LENGTH).optional(),
     situations: z
-      .array(z.enum(["active", "inactive"]))
-      .max(2)
+      .array(studentSituationSchema)
+      .max(studentSituationSchema.options.length)
       .optional(),
     scholarship: z.array(studentScholarshipFilterSchema).max(2).optional(),
     ageRanges: z
@@ -116,6 +125,7 @@ export const studentListCountsSchema = z
     all: z.number().int(),
     active: z.number().int(),
     inactive: z.number().int(),
+    intake: z.number().int().default(0),
   })
   .strict();
 

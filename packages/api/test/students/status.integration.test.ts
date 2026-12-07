@@ -48,6 +48,23 @@ void describe("students status lifecycle API", () => {
     await db.$disconnect();
   });
 
+  void it("concluding a student records completion on the student, enrollment and current stage", async () => {
+    const student = await createAdultFixture();
+    const { enrollmentId, progressId } = await createActiveLifecycleRows(student.id, {
+      suffix: "dropped-active",
+    });
+    await caller().students.setStatus({ id: student.id, status: "COMPLETED" });
+    const { contact } = await caller().students.byId({ id: student.id });
+    assert.equal(contact.status, "COMPLETED");
+    assert.equal(
+      (await db.enrollment.findUniqueOrThrow({ where: { id: enrollmentId } })).exitReason,
+      "COMPLETED",
+    );
+    assert.equal(
+      (await db.pedagogicalProgress.findUniqueOrThrow({ where: { id: progressId } })).endReason,
+      "COMPLETED",
+    );
+  });
   registerSetStatusTest();
   registerSuspendedCascadeTest();
   registerDroppedCascadeTest();

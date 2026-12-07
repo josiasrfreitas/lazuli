@@ -18,6 +18,7 @@ import {
   REGISTRATION_EDIT_TITLES,
   type RegistrationEditTarget,
 } from "./registration-editor";
+import { StudentStatusEditor } from "./student-status-editor";
 import styles from "./student-overview.module.css";
 
 export function RegistrationEditDialog({
@@ -138,7 +139,9 @@ function RegistrationEditPanel({
       ref={content}
       className="md:max-w-2xl"
       showCloseButton={!busy}
-      initialFocus={() => content.current?.querySelector<HTMLElement>("input, textarea")}
+      initialFocus={() =>
+        content.current?.querySelector<HTMLElement>("input, textarea, [role=combobox]")
+      }
       data-student-dialog-motion
     >
       <RegistrationEditContent
@@ -177,14 +180,24 @@ function RegistrationEditContent({
       </DialogHeader>
       <DialogBody>
         <div className={styles.editorBody}>
-          <RegistrationEditor
-            profile={profile}
-            target={target}
-            onDirtyChange={onDirtyChange}
-            onBusyChange={onBusyChange}
-            onCancel={onCancel}
-            onSaved={onSaved}
-          />
+          {target === "status" ? (
+            <StudentStatusEditor
+              profile={profile}
+              onBusyChange={onBusyChange}
+              onDirtyChange={onDirtyChange}
+              onCancel={onCancel}
+              onSaved={onSaved}
+            />
+          ) : (
+            <RegistrationEditor
+              profile={profile}
+              target={target}
+              onDirtyChange={onDirtyChange}
+              onBusyChange={onBusyChange}
+              onCancel={onCancel}
+              onSaved={onSaved}
+            />
+          )}
         </div>
       </DialogBody>
     </>

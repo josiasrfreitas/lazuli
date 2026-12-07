@@ -12,7 +12,9 @@ export async function eligibility(
   return {
     entryOn,
     semesterId: row.semesterId,
-    studentActive: row.student.status === "ACTIVE" && !row.student.deletedAt,
+    studentActive:
+      (row.student.status === "ACTIVE" || row.student.status === "INTAKE") &&
+      !row.student.deletedAt,
     mode: row.mode,
     stage:
       row.stage && !row.stage.deletedAt && row.stage.track.status === "ACTIVE"
