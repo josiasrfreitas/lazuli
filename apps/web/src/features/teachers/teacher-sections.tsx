@@ -5,8 +5,9 @@ import dynamic from "next/dynamic";
 import { BookOpen, LayoutDashboard, UserRound, Users } from "lucide-react";
 import { parseAsStringLiteral, useQueryState } from "nuqs";
 import type { RouterOutputs } from "@lazuli/api";
-import { TabsPanel, TabsTab } from "@lazuli/ui";
-import { RecordTabs, RecordTabsList } from "~/components/record-tabs";
+import { TabsList, TabsPanel, TabsTab } from "@lazuli/ui";
+import { RecordTabs } from "~/components/record-tabs";
+import rail from "~/components/record-tabs-rail.module.css";
 import frame from "~/components/record-tabs.module.css";
 import { useSectionCarousel } from "~/lib/use-section-carousel";
 import { TeacherHeader } from "./teacher-header";
@@ -60,36 +61,46 @@ export function TeacherSections({
   }
 
   const navigation = (
-    <RecordTabsList label="Seções do docente">
-      <TabsTab value={OVERVIEW_SECTION} disabled={busy}>
-        <LayoutDashboard aria-hidden="true" /> Visão geral
-      </TabsTab>
-      <TabsTab value="turmas" disabled={busy}>
-        <BookOpen aria-hidden="true" /> Turmas
-      </TabsTab>
-      <TabsTab value="alunos" disabled={busy}>
-        <Users aria-hidden="true" /> Alunos
-      </TabsTab>
-      <TabsTab value="cadastro" disabled={busy}>
-        <UserRound aria-hidden="true" /> Cadastro
-      </TabsTab>
-    </RecordTabsList>
+    <aside className={rail.rail}>
+      <TabsList aria-label="Seções do docente">
+        <TabsTab value={OVERVIEW_SECTION} disabled={busy}>
+          <LayoutDashboard aria-hidden="true" />
+          <span className={rail.railLabel}>Visão geral</span>
+        </TabsTab>
+        <TabsTab value="turmas" disabled={busy}>
+          <BookOpen aria-hidden="true" />
+          <span className={rail.railLabel}>Turmas</span>
+        </TabsTab>
+        <TabsTab value="alunos" disabled={busy}>
+          <Users aria-hidden="true" />
+          <span className={rail.railLabel}>Alunos</span>
+        </TabsTab>
+        <TabsTab value="cadastro" disabled={busy}>
+          <UserRound aria-hidden="true" />
+          <span className={rail.railLabel}>Cadastro</span>
+        </TabsTab>
+      </TabsList>
+    </aside>
   );
 
   return (
-    <div className={frame.person}>
+    <div className={`${frame.frame} ${styles.sections}`}>
       <RecordTabs
+        orientation="vertical"
         value={section}
         onValueChange={(value) => {
           const next = SECTIONS.find((item) => item === value);
           if (next) navigate(next);
         }}
       >
-        {teacher ? (
-          <TeacherHeader {...{ teacher, onEdit, onDepart, navigation }} />
-        ) : (
-          <TeacherHeaderLoading navigation={navigation} />
-        )}
+        <div className={styles.recordHeader}>
+          {teacher ? (
+            <TeacherHeader {...{ teacher, onEdit, onDepart }} />
+          ) : (
+            <TeacherHeaderLoading />
+          )}
+        </div>
+        {navigation}
         <TabsPanel key={section} value={section}>
           <div
             className={styles.sectionContent}

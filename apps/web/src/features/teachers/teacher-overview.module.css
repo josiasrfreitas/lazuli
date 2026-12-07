@@ -1,3 +1,24 @@
+.sections {
+  --rail-width: 2.5rem;
+}
+.sections > :global([data-record-tabs]) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--rail-width);
+  grid-template-rows: auto minmax(0, 1fr);
+  column-gap: 0.5rem;
+}
+.sections > :global([data-record-tabs]) > :global([data-slot="tabs-panel"]) {
+  grid-area: 2 / 1;
+  min-width: 0;
+}
+.recordHeader {
+  grid-column: 1 / -1;
+}
+@media (pointer: coarse) {
+  .sections {
+    --rail-width: 3.25rem;
+  }
+}
 .sectionContent {
   padding-block: 0.75rem;
   min-width: 0;
@@ -59,9 +80,6 @@
 }
 .overviewGrid[data-loading] .occurrenceFooter {
   min-height: 2.5625rem;
-}
-.overviewGrid[data-loading] .healthFocus {
-  min-height: 3.5rem;
 }
 @keyframes metric-loading-sweep {
   to {
@@ -611,10 +629,6 @@
   grid-auto-flow: column;
   gap: 0.5rem;
 }
-.healthFocusEmpty {
-  border: 1px dashed var(--border);
-  border-radius: var(--radius-md);
-}
 .healthFocusList > li {
   min-width: 0;
 }
@@ -761,12 +775,12 @@
     grid-template-rows: auto 1fr;
   }
   .overviewGrid {
-    grid-template-rows: minmax(min-content, 7fr) minmax(min-content, 3fr);
+    grid-template-rows: auto minmax(min-content, 1fr);
   }
   .occurrenceCard {
     /* Keep rotating reports within the row sized by the health summary. */
     container-type: size;
-    min-height: 18rem;
+    min-height: 14rem;
   }
 }
 @media (max-width: 900px), (max-height: 699px) {
@@ -776,7 +790,7 @@
     -webkit-line-clamp: 6;
   }
   .occurrenceCard {
-    min-height: 22rem;
+    min-height: 15rem;
   }
 }
 

@@ -36,6 +36,7 @@ import {
   GenerationAction,
 } from "../class-records/generation-notice";
 import styles from "./class-page.module.css";
+import rail from "~/components/record-tabs-rail.module.css";
 import { PlanningWorkspace } from "~/features/stage-planning/workspace";
 import planningStyles from "~/features/stage-planning/planning.module.css";
 
@@ -247,25 +248,25 @@ function ClassTabs({
   pendingLessons: number;
 }): ReactElement {
   return (
-    <aside className={styles.rail}>
+    <aside className={rail.rail}>
       <TabsList aria-label="Seções da turma">
         <TabsTab value={OVERVIEW_SECTION}>
           <LayoutDashboard aria-hidden="true" />
-          <span className={styles.railLabel}>Visão geral</span>
+          <span className={rail.railLabel}>Visão geral</span>
         </TabsTab>
         <TabsTab value="desempenho">
           <ChartNoAxesCombined aria-hidden="true" />
-          <span className={styles.railLabel}>Desempenho</span>
+          <span className={rail.railLabel}>Desempenho</span>
         </TabsTab>
         <TabsTab value="aulas">
           <CalendarDays aria-hidden="true" />
-          <span className={styles.railLabel}>Aulas</span>
+          <span className={rail.railLabel}>Aulas</span>
           {pendingLessons > 0 && <PendingLessonsAlert count={pendingLessons} />}
         </TabsTab>
         {regular && (
           <TabsTab value="planejamento">
             <BookOpen aria-hidden="true" />
-            <span className={styles.railLabel}>Planejamento</span>
+            <span className={rail.railLabel}>Planejamento</span>
           </TabsTab>
         )}
       </TabsList>

@@ -10,7 +10,7 @@ import styles from "./teacher-class-indicators.module.css";
 
 type Metrics = RouterOutputs["teachers"]["metrics"];
 type MetricClass = Metrics["classes"][number];
-const PREVIEW_CLASS_COUNT = 4;
+const PREVIEW_CLASS_COUNT = 6;
 type Props = {
   teacherName: string | null;
   kind: "learning" | "attendance";

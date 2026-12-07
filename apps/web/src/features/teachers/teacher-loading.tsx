@@ -1,4 +1,4 @@
-import type { ReactElement, ReactNode } from "react";
+import type { ReactElement } from "react";
 import { BookOpen, Clock3, Mail, Pencil, MoreHorizontal } from "lucide-react";
 import { DetailHeader, Button, InlineSkeleton } from "@lazuli/ui";
 
@@ -6,7 +6,7 @@ import styles from "./teacher-overview.module.css";
 
 const SKELETON_ROW_COUNT = 4;
 
-export function TeacherHeaderLoading({ navigation }: { navigation?: ReactNode }): ReactElement {
+export function TeacherHeaderLoading(): ReactElement {
   return (
     <DetailHeader
       size="sm"
@@ -14,7 +14,6 @@ export function TeacherHeaderLoading({ navigation }: { navigation?: ReactNode })
       aria-busy="true"
       leading={<InlineSkeleton className="size-10 shrink-0" />}
       title={<InlineSkeleton shape="block" className="h-6 w-48 max-w-full" />}
-      actions={navigation}
       metadata={
         <>
           <div className={styles.teacherActions}>
