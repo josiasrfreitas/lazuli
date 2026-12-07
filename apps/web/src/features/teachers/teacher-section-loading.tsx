@@ -4,13 +4,16 @@ import { AttachmentPanel, InlineSkeleton } from "@lazuli/ui";
 import layout from "../students/profile/student-overview.module.css";
 import shared from "../students/profile/student-registration.module.css";
 import loading from "../students/profile/student-loading.module.css";
-import registration from "./teacher-registration.module.css";
+import {
+  DocumentsHeader,
+  DocumentsLoading,
+} from "../students/profile/registration-documents-loading";
 import { TeacherClassMetricsLoading } from "./teacher-class-metrics-loading";
 
 export function TeacherRegistrationLoading(): ReactElement {
   return (
     <div
-      className={registration.layout}
+      className={layout.registration}
       aria-busy="true"
       aria-label="Carregando cadastro do docente"
     >
@@ -34,7 +37,7 @@ export function TeacherRegistrationLoading(): ReactElement {
                 {title}
               </h2>
             </div>
-            <dl className={registration.facts}>
+            <dl className={shared.facts}>
               {labels.map((label) => (
                 <div key={label} className={shared.fact}>
                   <dt>{label}</dt>
@@ -47,8 +50,9 @@ export function TeacherRegistrationLoading(): ReactElement {
           </section>
         ))}
       </div>
-      <div className={registration.documents}>
-        <TeacherAttachmentsLoading />
+      <div className={layout.registrationDocuments}>
+        <DocumentsHeader pending />
+        <DocumentsLoading />
       </div>
     </div>
   );

@@ -1,11 +1,21 @@
-import { contractAt, type DatabaseClient, type TransactionClient } from "@lazuli/db";
+import {
+  contractAt,
+  effectiveEnrollmentHistory,
+  type DatabaseClient,
+  type TransactionClient,
+} from "@lazuli/db";
 import { contractCoverageEnd } from "@lazuli/domain";
 import { dateOnly } from "./semester-placement-data.js";
 
 /** Recheck after the enrollment lock so a concurrent publication or termination cannot race the worker. */
-export async function entryHasCoverage(
+export async function canApplyEntry(
   database: TransactionClient,
-  input: { enrollmentId: string; effectiveDate: Date },
+  input: {
+    enrollmentId: string;
+    effectiveDate: Date;
+    kind: string;
+    sourceEnrollmentId: string | null;
+  },
 ): Promise<boolean> {
   const { studentId } = await database.enrollment.findUniqueOrThrow({
     where: { id: input.enrollmentId },
@@ -14,7 +24,20 @@ export async function entryHasCoverage(
   await lockStudent(database, studentId);
   return Boolean(
     await database.contract.findFirst({
-      where: { studentId, ...contractAt(input.effectiveDate) },
+      where: {
+        studentId,
+        ...contractAt(input.effectiveDate),
+        ...(input.kind === "ENTRY" && !input.sourceEnrollmentId
+          ? {
+              student: {
+                OR: [
+                  { status: { notIn: ["DROPPED", "SUSPENDED", "COMPLETED"] } },
+                  { enrollments: { some: effectiveEnrollmentHistory(input.effectiveDate) } },
+                ],
+              },
+            }
+          : {}),
+      },
       select: { id: true },
     }),
   );

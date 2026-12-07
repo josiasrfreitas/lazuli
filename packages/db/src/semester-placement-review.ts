@@ -1,7 +1,11 @@
-import type { TransactionClient } from "@lazuli/db";
-import type { Placement } from "./semester-placement-data.js";
+import type { TransactionClient } from "./client.js";
+import type { Prisma } from "./generated/prisma/client.js";
 
-export async function returnToReview(
+type Placement = Prisma.SemesterPlacementGetPayload<{
+  include: { student: { select: { fullName: true } } };
+}>;
+
+export async function returnSemesterPlacementToReview(
   database: TransactionClient,
   input: { row: Placement; reason: string; now: Date },
 ): Promise<void> {

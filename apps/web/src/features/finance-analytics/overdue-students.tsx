@@ -1,3 +1,4 @@
+import { STUDENT_STATUS_LABELS } from "@lazuli/validators";
 import type { RouterOutputs } from "@lazuli/api";
 import { AnalyticsRecords } from "./analytics-records";
 import Link from "next/link";
@@ -7,12 +8,6 @@ import { QueryNotice } from "./query-notice";
 import styles from "./operations.module.css";
 import type { ReactElement } from "react";
 
-const statusLabels = {
-  ACTIVE: "Ativo",
-  INACTIVE: "Inativo",
-  DROPPED: "Desistente",
-  SUSPENDED: "Trancado",
-};
 export function OverdueStudents(): ReactElement {
   const query = trpc.dashboard.overdueStudents.useQuery();
   return (
@@ -68,7 +63,7 @@ function OverdueTable({
             </Link>
           ),
         },
-        { id: "status", header: "Situação", cell: (row) => statusLabels[row.status] },
+        { id: "status", header: "Situação", cell: (row) => STUDENT_STATUS_LABELS[row.status] },
         {
           id: "balance",
           header: "Saldo vencido",

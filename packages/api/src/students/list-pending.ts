@@ -57,7 +57,7 @@ export async function studentPendingFilter(
       };
     },
     semester: () => ({
-      status: "ACTIVE",
+      status: { in: ["ACTIVE", "INTAKE"] },
       semesterPlacements: {
         some: {
           deletedAt: null,

@@ -3,6 +3,7 @@ import { test } from "node:test";
 import {
   lessonStage,
   agendaDate,
+  agendaWeekDays,
   lessonCalendarEvents,
   type CalendarLesson,
 } from "../../src/features/class-records/calendar-model.js";
@@ -87,7 +88,7 @@ void test("pedagogical identity distinguishes shared, individual and missing sta
   assert.equal(lessonStage(lesson("regular")), "Stage 2");
   assert.equal(
     lessonStage({ ...lesson("ppt"), scheduleType: "PERSONALIZED", stageName: null }),
-    "Estágios individuais",
+    "PPT/Camila",
   );
   assert.equal(lessonStage({ ...lesson("missing"), stageName: null }), "Estágio não informado");
 });
@@ -104,4 +105,9 @@ void test("unassigned teachers remain explicit", () => {
     { ...lesson("unassigned"), teacherId: null, teacher: null },
   ]);
   assert.equal(events[0]!.subtitle, "Docente a definir");
+});
+
+void test("only opens a Sunday column when that week has a Sunday event", () => {
+  assert.equal(agendaWeekDays("2026-12-11", [{ date: "2026-12-12" }, { date: "2026-12-20" }]), 6);
+  assert.equal(agendaWeekDays("2026-12-11", [{ date: "2026-12-13" }]), 7);
 });

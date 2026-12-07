@@ -9,6 +9,8 @@
     "./teacher-responsibility": "./src/teacher-responsibility.ts",
     "./appointment-evidence": "./src/appointment-evidence.ts",
     "./material-purchases": "./src/material-purchases.ts",
+    "./enrollment-history": "./src/enrollment-history.ts",
+    "./semester-placement-review": "./src/semester-placement-review.ts",
     "./formation": "./src/formation.ts",
     "./expense-recurrence": "./src/expense-recurrence.ts",
     "./prisma": "./src/generated/prisma/client.ts"

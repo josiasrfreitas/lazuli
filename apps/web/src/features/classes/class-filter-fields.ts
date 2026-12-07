@@ -14,7 +14,7 @@ type FilterKey = "tipo" | "formato" | "professor" | "estagio" | "semestre" | "es
 type FormOptions = RouterOutputs["classes"]["formOptions"];
 const FILTER_CONFIG = {
   tipo: { label: "Modalidade", icon: UsersRound, promoted: true },
-  formato: { label: "Formato", icon: Monitor, promoted: true },
+  formato: { label: "Formato", icon: Monitor },
   professor: { label: "Docente", icon: GraduationCap, promoted: true },
   estagio: { label: "Estágio", icon: BookOpen, presentation: "dropdown" },
   semestre: { label: "Período", icon: CalendarDays },

@@ -1,3 +1,4 @@
+import { STUDENT_STATUS_LABELS } from "@lazuli/validators";
 import {
   listStudents,
   listClasses,
@@ -121,12 +122,7 @@ function studentExport(
           const score = scores.get(row.id);
           return [
             row.fullName,
-            {
-              ACTIVE: "Ativo",
-              SUSPENDED: "Trancado",
-              DROPPED: "Desistente",
-              INACTIVE: "Inativo",
-            }[row.status],
+            STUDENT_STATUS_LABELS[row.status],
             row.isScholarshipStudent ? "Bolsista" : "Sem bolsa",
             row.enrollment?.classCode ?? "",
             row.enrollment?.scheduleLabel ?? "",

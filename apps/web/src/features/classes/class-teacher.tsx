@@ -10,6 +10,7 @@ import {
   PopoverTrigger,
 } from "@lazuli/ui";
 import type { RouterOutputs } from "@lazuli/api";
+import { abbreviatedPersonName } from "~/lib/format";
 import { dateLabel } from "../teachers/format";
 
 import styles from "./class-page.module.css";
@@ -39,7 +40,7 @@ export function ClassTeacher({
     <Popover>
       <PopoverTrigger render={<Button variant="link" size="inline" />}>
         <span className="min-w-0 whitespace-normal break-words text-left">
-          {detail.currentTeacher?.name ?? "Sem docente"}
+          {abbreviatedPersonName(detail.currentTeacher.name)}
         </span>
         <ChevronDown aria-hidden="true" />
       </PopoverTrigger>

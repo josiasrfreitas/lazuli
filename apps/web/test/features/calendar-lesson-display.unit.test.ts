@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { lessonDisplay } from "../../src/features/class-records/lesson-presentation.js";
+import {
+  compactClassCode,
+  lessonDisplay,
+} from "../../src/features/class-records/lesson-presentation.js";
 import type { CalendarLesson } from "../../src/features/class-records/calendar-model.js";
 
 const regular: CalendarLesson = {
@@ -34,10 +37,11 @@ void test("shows the correct calendar identity for regular and personalized less
       scheduleType: "PERSONALIZED",
       stageName: null,
       attendanceOnly: true,
+      teacher: "Jade Araujo Ribeiro Santana",
     }),
     {
       id: undefined,
-      title: "Estágios individuais",
+      title: "PPT/Jade A.",
       context: "Turma A",
       status: "Presença registrada",
       kind: "PPT",
@@ -60,7 +64,7 @@ void test("distinguishes placement and experimental lessons, including overdue w
     context: "Nivelamento",
     status: "Agendada",
     kind: "Atendimento",
-    modality: "EXPERIMENTAL",
+    modality: "APPOINTMENT",
   });
   assert.deepEqual(
     lessonDisplay({
@@ -99,4 +103,10 @@ void test("labels a rescheduled appointment and keeps its own calendar identity"
     lessonDisplay({ ...regular, appointment: { ...appointment, overdue: true } }).status,
     "A registrar",
   );
+});
+
+void test("compact class codes retain distinguishing segments and omit only recognized schedule suffixes", () => {
+  assert.equal(compactClassCode("PPT/IAGO-SEG-15:00"), "PPT/IAGO");
+  assert.equal(compactClassCode("TC1-SEG/QUA-14:00"), "TC1");
+  assert.equal(compactClassCode("VIP-A"), "VIP-A");
 });

@@ -1,3 +1,4 @@
+import { pptTeacherLabel } from "~/lib/format";
 import { visitLabels } from "~/features/admissions/labels";
 import { purposes, appointmentStatus } from "~/features/appointments/shared";
 import { stageIdentity, lessonStates, type CalendarLesson } from "./calendar-model";
@@ -53,7 +54,24 @@ export function lessonCardIdentity(lesson: CalendarLesson): { title: string; con
       title: lesson.appointment.student.name,
       context: purposes[lesson.appointment.purpose],
     };
+  if (lesson.scheduleType === "PERSONALIZED") {
+    return {
+      title: pptTeacherLabel(lesson.teacher),
+      context: lesson.stageName ? stageIdentity(lesson).stage : lesson.className,
+    };
+  }
+  if (!lesson.stageName) return { title: lesson.className, context: "" };
   return { title: stageIdentity(lesson).stage, context: lesson.className };
+}
+
+/** The weekly column and the time line already identify the recurring slot. */
+export function compactClassCode(code: string): string {
+  return (
+    code.replace(
+      /-(?:SEG|TER|QUA|QUI|SEX|S[AÁ]B|DOM)(?:\/(?:SEG|TER|QUA|QUI|SEX|S[AÁ]B|DOM))*-\d{1,2}:\d{2}$/iu,
+      "",
+    ) || code
+  );
 }
 
 export function lessonDisplay(lesson: CalendarLesson): LessonDisplay {
@@ -65,7 +83,7 @@ export function lessonDisplay(lesson: CalendarLesson): LessonDisplay {
       ...display,
       id: `experimental-cell-${lesson.experimental.id}`,
       context: lesson.experimental.kind === "PLACEMENT" ? identity.context : "Individual",
-      modality: "EXPERIMENTAL",
+      modality: eventType,
     };
   return {
     ...display,

@@ -3,6 +3,7 @@ import { test } from "node:test";
 import {
   agendaActionRows,
   generationCopy,
+  needsGenerationNotice,
 } from "../../src/features/class-records/generation-notice.js";
 
 type Row = Parameters<typeof generationCopy>[0];
@@ -87,6 +88,9 @@ void test("agenda recovery actions depend on class status even after a dismissed
     sessionCount: 3,
     request: { status: "SUCCEEDED" } as NonNullable<Row["request"]>,
   };
+  assert.equal(needsGenerationNotice(completed), false);
+  assert.equal(needsGenerationNotice({ ...completed, sessionCount: 0 }), true);
+  assert.equal(needsGenerationNotice(failed), true);
   const rows = [base, failed, completed, { ...base, classId: "reader", canGenerate: false }];
   assert.deepEqual(
     agendaActionRows(rows, false).map((row) => [row.classId, generationCopy(row).action]),

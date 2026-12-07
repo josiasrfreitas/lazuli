@@ -3,7 +3,7 @@ import { after, before, beforeEach, describe, it } from "node:test";
 
 import { db } from "@lazuli/db";
 
-import { caller, ensureStudentAdmin } from "../support/student-test-support.js";
+import { ADMIN, caller, ensureStudentAdmin } from "../support/student-test-support.js";
 
 const TEST_PREFIX = "GRE-23 Student ";
 const CATALOG_KEY = "gre23_status_line";
@@ -48,11 +48,97 @@ void describe("students status lifecycle API", () => {
     await db.$disconnect();
   });
 
+  void it("concluding a student records completion on the student, enrollment and current stage", async () => {
+    const student = await createAdultFixture();
+    const { enrollmentId, progressId } = await createActiveLifecycleRows(student.id, {
+      suffix: "dropped-active",
+    });
+    await caller().students.setStatus({ id: student.id, status: "COMPLETED" });
+    const { contact } = await caller().students.byId({ id: student.id });
+    assert.equal(contact.status, "COMPLETED");
+    const updatedEnrollment = await db.enrollment.findUniqueOrThrow({
+      where: { id: enrollmentId },
+    });
+    assert.equal(updatedEnrollment.exitReason, "COMPLETED");
+    const updatedPedagogicalProgress = await db.pedagogicalProgress.findUniqueOrThrow({
+      where: { id: progressId },
+    });
+    assert.equal(updatedPedagogicalProgress.endReason, "COMPLETED");
+  });
+  registerEntryStatusTests();
   registerSetStatusTest();
   registerSuspendedCascadeTest();
   registerDroppedCascadeTest();
   registerFutureLifecycleTest();
 });
+
+function registerEntryStatusTests(): void {
+  void it("offers and enforces activation only after an effective enrollment, including a historical one", async () => {
+    const { id } = await createAdultFixture();
+    await caller().students.setStatus({ id, status: "INTAKE" });
+    const entering = await caller().students.byId({ id });
+    assert.ok(!entering.availableStatuses.includes("ACTIVE"));
+    await assert.rejects(
+      caller().students.setStatus({ id, status: "ACTIVE" }),
+      /primeira matrícula/,
+    );
+    await createClosedLifecycleRows(id, "suspended-closed");
+    await caller().students.setStatus({ id, status: "INACTIVE" });
+    const former = await caller().students.byId({ id });
+    assert.ok(former.availableStatuses.includes("ACTIVE"));
+    assert.ok(!former.availableStatuses.includes("INTAKE"));
+    await caller().students.setStatus({ id, status: "ACTIVE" });
+    await assert.rejects(
+      caller().students.setStatus({ id, status: "INTAKE" }),
+      /já teve matrícula/,
+    );
+  });
+
+  void it("cancels a covered scheduled first entry and its progress on completion", async () => {
+    const { id } = await createAdultFixture();
+    const start = new Date("2090-03-01");
+    const { enrollmentId, progressId } = await createActiveLifecycleRows(id, {
+      suffix: "future-scheduled",
+      entryDate: start,
+    });
+    const { id: actionId } = await db.enrollmentAction.create({
+      data: {
+        enrollmentId,
+        kind: "ENTRY",
+        status: "SCHEDULED",
+        effectiveDate: start,
+        recordedById: ADMIN.id,
+      },
+    });
+    const contract = await db.contract.create({
+      data: {
+        student: { connect: { id } },
+        startsOn: start,
+        endsOn: new Date("2090-06-30"),
+        payer: { create: { name: TEST_PREFIX + "Payer" } },
+      },
+    });
+    await caller().students.setStatus({ id, status: "INTAKE" });
+    await assert.rejects(
+      caller().students.setStatus({ id, status: "ACTIVE" }),
+      /primeira matrícula/,
+    );
+    await caller().students.setStatus({ id, status: "COMPLETED" });
+    const action = await db.enrollmentAction.findUniqueOrThrow({ where: { id: actionId } });
+    assert.equal(action.status, "CANCELLED");
+    assert.equal(action.cancelledById, ADMIN.id);
+    const enrollment = await db.enrollment.findUniqueOrThrow({
+      where: { id: enrollmentId, deletedAt: { not: null } },
+    });
+    const progress = await db.pedagogicalProgress.findUniqueOrThrow({
+      where: { id: progressId, deletedAt: { not: null } },
+    });
+    const retainedContract = await db.contract.findUniqueOrThrow({ where: { id: contract.id } });
+    assert.ok(enrollment.deletedAt);
+    assert.ok(progress.deletedAt);
+    assert.equal(retainedContract.terminatedAt, null);
+  });
+}
 
 function registerSetStatusTest(): void {
   void it("updates a student's status through the public status lifecycle mutation", async () => {
@@ -144,6 +230,10 @@ function registerDroppedCascadeTest(): void {
 }
 
 async function cleanDatabase(): Promise<void> {
+  const student = { fullName: { startsWith: TEST_PREFIX } };
+  await db.enrollmentAction.deleteMany({ where: { enrollment: { student } } });
+  await db.contract.deleteMany({ where: { student } });
+  await db.payer.deleteMany({ where: { name: TEST_PREFIX + "Payer" } });
   await db.pedagogicalProgress.deleteMany({
     where: { enrollment: { student: { fullName: { startsWith: TEST_PREFIX } } } },
   });

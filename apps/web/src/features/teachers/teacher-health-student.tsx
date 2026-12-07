@@ -5,7 +5,7 @@ import Link from "next/link";
 import { ExternalLink } from "lucide-react";
 import type { RouterOutputs } from "@lazuli/api";
 import { StudentAvatar } from "~/components/student-avatar";
-import { metricNumber } from "./teacher-metric-details";
+import { metricNumber } from "./format";
 import styles from "./teacher-overview.module.css";
 import preview from "./teacher-health-student.module.css";
 

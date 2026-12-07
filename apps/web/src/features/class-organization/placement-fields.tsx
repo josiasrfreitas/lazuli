@@ -264,7 +264,7 @@ function PlacementWarnings({
           {model.mode === "CONTINUE" ? " O estágio atual será mantido." : ""}
         </p>
       )}
-      {data.student.status !== "ACTIVE" && (
+      {data.student.status !== "ACTIVE" && data.student.status !== "INTAKE" && (
         <ToastAlert variant="warning">
           O cadastro está suspenso ou inativo. A proposta pode ser organizada, mas a publicação
           exige regularizar o aluno.

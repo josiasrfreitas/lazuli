@@ -50,9 +50,12 @@ const contextSelect = {
   },
 } satisfies Prisma.ClassSelect;
 type ContextRow = Prisma.ClassGetPayload<{ select: typeof contextSelect }>;
-export async function planningContexts(context: PlanningContext): Promise<PlanningClassContext[]> {
+export async function planningContexts(
+  context: PlanningContext,
+  classId?: string,
+): Promise<PlanningClassContext[]> {
   const today = new Date(saoPauloDateOnly(context.now));
-  const rows = await loadContextRows(context);
+  const rows = await loadContextRows(context, classId);
   return rows
     .filter(
       (row) =>
@@ -62,11 +65,15 @@ export async function planningContexts(context: PlanningContext): Promise<Planni
     )
     .map((row) => contextItem(row, today));
 }
-async function loadContextRows(context: PlanningContext): Promise<ContextRow[]> {
+async function loadContextRows(context: PlanningContext, classId?: string): Promise<ContextRow[]> {
   const today = new Date(saoPauloDateOnly(context.now));
   const teacher = context.staffUser.role === "TEACHER";
   return context.database.class.findMany({
-    where: { deletedAt: null, ...(teacher ? { status: "ACTIVE" as const } : {}) },
+    where: {
+      ...(classId ? { id: classId } : {}),
+      deletedAt: null,
+      ...(teacher ? { status: "ACTIVE" as const } : {}),
+    },
     orderBy: [{ semester: { startDate: "desc" } }, { portalClassName: "asc" }],
     select: {
       ...contextSelect,

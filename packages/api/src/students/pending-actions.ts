@@ -109,7 +109,7 @@ export function pendingRegistrationWhere(
     });
   }
   if (kinds.includes("contract")) conditions.push({ contracts: { none: { deletedAt: null } } });
-  return { status: "ACTIVE", deletedAt: null, OR: conditions };
+  return { status: { in: ["ACTIVE", "INTAKE"] }, deletedAt: null, OR: conditions };
 }
 
 export async function studentsWithPendingRegistration(
@@ -143,7 +143,7 @@ export async function readStudentPendingActions(
   const items = studentPendingActions({
     id: student.id,
     name: student.fullName,
-    active: student.status === "ACTIVE",
+    active: student.status === "ACTIVE" || student.status === "INTAKE",
     hasEnrollment: student.enrollments.length > 0,
     hasContract: student.contracts.length > 0,
     placement: pendingPlacement(lead),

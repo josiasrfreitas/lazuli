@@ -186,22 +186,22 @@ function registerCountScopesTest(): void {
       const unfiltered = await caller().students.list({ pageSize: 50 });
       assert.equal(unfiltered.totalStudents, 14);
       assert.equal(unfiltered.total, 14);
-      assert.deepEqual(unfiltered.counts, { all: 14, active: 11, inactive: 3 });
+      assert.deepEqual(unfiltered.counts, { all: 14, active: 11, inactive: 3, intake: 0 });
       const searched = await caller().students.list({ search: PREFIX });
       assert.equal(searched.totalStudents, 14);
       assert.equal(searched.total, 13);
-      assert.deepEqual(searched.counts, { all: 13, active: 10, inactive: 3 });
+      assert.deepEqual(searched.counts, { all: 13, active: 10, inactive: 3, intake: 0 });
       const overridden = await caller().students.list({
         search: PREFIX,
         status: "active",
         situations: ["inactive"],
       });
       assert.equal(overridden.totalStudents, 14);
-      assert.equal(overridden.total, 3);
+      assert.equal(overridden.total, 1);
       assert.deepEqual(overridden.counts, searched.counts);
       assert.deepEqual(
         overridden.rows.map((row) => row.status),
-        ["SUSPENDED", "DROPPED", "INACTIVE"],
+        ["INACTIVE"],
       );
       const empty = await caller().students.list({ search: PREFIX, registeredFrom: "2060-01-01" });
       assert.equal(empty.total, 0);
@@ -214,7 +214,7 @@ function registerCountScopesTest(): void {
       });
       assert.equal(noSearchMatches.total, 0);
       assert.equal(noSearchMatches.totalStudents, 14);
-      assert.deepEqual(noSearchMatches.counts, { all: 0, active: 0, inactive: 0 });
+      assert.deepEqual(noSearchMatches.counts, { all: 0, active: 0, inactive: 0, intake: 0 });
     } finally {
       await db.student.deleteMany({ where: { id: { in: [outside.id, deleted.id] } } });
     }
@@ -229,6 +229,7 @@ function registerCountsAndPaginationTest(): void {
       all: FIXTURE_TOTAL,
       active: FIXTURE_ACTIVE,
       inactive: FIXTURE_INACTIVE,
+      intake: 0,
     });
     assert.equal(firstPage.pageCount, PAGE_COUNT);
     assert.equal(firstPage.pageSize, SMALL_PAGE_SIZE);

@@ -483,112 +483,15 @@
   grid-area: 3 / 1;
   min-width: 0;
 }
-.rail {
-  --rail-open-width: 10.5rem;
-  --rail-curve: 0.875rem;
-  --rail-inset: 0.1875rem;
-  grid-area: 2 / 2;
-  place-self: start end;
-  position: relative;
-  z-index: 10;
-  margin-block-start: 0.5rem;
-  width: var(--rail-width);
-  padding: 0.5rem var(--rail-inset);
-  border-inline-start: 1px solid var(--border);
-  border-block: 1px solid var(--border);
-  border-radius: 1rem 0 0 1rem;
-  background: var(--card);
-  transition: width var(--lz-duration-slow) var(--lz-ease-standard);
-}
-/* The outer corners turn the top and bottom borders back into the screen edge. */
-.rail::before,
-.rail::after {
-  content: "";
-  position: absolute;
-  inset-inline-end: 0;
-  width: var(--rail-curve);
-  height: var(--rail-curve);
-  background: radial-gradient(
-    circle at left var(--curve-center),
-    transparent calc(var(--rail-curve) - 1.5px),
-    var(--border) calc(var(--rail-curve) - 1px),
-    var(--border) calc(var(--rail-curve) - 0.5px),
-    var(--card) var(--rail-curve)
-  );
-  pointer-events: none;
-}
-.rail::before {
-  --curve-center: top;
-  bottom: 100%;
-}
-.rail::after {
-  --curve-center: bottom;
-  top: 100%;
-}
-.rail:has(:focus-visible) {
-  width: var(--rail-open-width);
-}
-@media (hover: hover) {
-  .rail:hover {
-    width: var(--rail-open-width);
-  }
-}
-@media (hover: none) {
-  .rail:focus-within {
-    width: var(--rail-open-width);
-  }
-}
-.rail :global([role="tablist"]) {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 0.1875rem;
-  border: 0;
-}
-.rail :global([role="tab"]) {
-  display: grid;
-  cursor: pointer;
-  grid-template-columns: calc(var(--rail-width) - 2 * var(--rail-inset) - 1px) minmax(0, 1fr);
-  height: 2.25rem;
-  gap: 0;
-  padding-inline: 0;
-}
-.rail :global([role="tab"]) > svg,
 .lessonAlert {
   grid-area: 1 / 1;
   place-self: center;
-}
-.railLabel {
-  grid-area: 1 / 2;
-  overflow: hidden;
-  text-align: start;
-  text-indent: 0.25rem;
-}
-.rail :global([role="tab"]:hover) {
-  background: var(--muted);
-}
-.rail :global([role="tab"][aria-selected="true"]) {
-  background: color-mix(in srgb, var(--brand) 11%, var(--card));
-  color: var(--brand);
-}
-.rail :global([data-slot="tabs-indicator"]) {
-  display: none;
-}
-.lessonAlert {
   translate: 0.625rem -0.625rem;
   color: var(--warning);
 }
 @media (pointer: coarse) {
   .pageBody {
     --rail-width: 3.25rem;
-  }
-  .rail :global([role="tab"]) {
-    height: 2.75rem;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .rail {
-    transition: none;
   }
 }
 

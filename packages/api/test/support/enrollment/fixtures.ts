@@ -33,7 +33,7 @@ export type EnrollmentSuiteConfig = EnrollmentFixtureConfig & {
 
 export type StudentFixtureInput = {
   suffix: string;
-  status?: "ACTIVE" | "INACTIVE" | "DROPPED" | "SUSPENDED";
+  status?: import("@lazuli/db").Student["status"];
 };
 
 export type RegularClassInput = {

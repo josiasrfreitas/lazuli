@@ -29,6 +29,7 @@ import { HealthScoreValue } from "./health-score-value";
 import styles from "./teacher-class-metrics.module.css";
 
 type Metrics = RouterOutputs["teachers"]["metrics"];
+type CurrentClass = RouterOutputs["teachers"]["byId"]["currentClasses"][number];
 type Student = RouterOutputs["teachers"]["metrics"]["students"][number];
 
 export function TeacherClassMetrics({
@@ -46,17 +47,22 @@ export function TeacherClassMetrics({
   filters: TeacherClassFilters;
   onClearFilters: () => void;
 }): ReactElement {
+  const profile = trpc.teachers.byId.useQuery({ id }, { enabled: false });
   const query = trpc.teachers.metrics.useQuery(
     { id },
     { staleTime: 60_000, refetchOnWindowFocus: false },
   );
-  const [allLinks, setAllLinks] = useState(false);
   const data = query.data;
-  const rows = directoryRows(data, { filters, order, direction });
-  const filtered = Boolean(filters.type || filters.attention);
+  const rows = directoryRows(data, {
+    filters,
+    order,
+    direction,
+    currentClasses: profile.data?.currentClasses,
+  });
+  const showRows = Boolean(data || rows.length > 0);
   return (
     <section className={styles.directory} aria-label="Indicadores das turmas atuais">
-      <ClassDirectoryHeading data={data} filtered={filtered} count={rows.length} />
+      <ClassDirectoryHeading data={data} filters={filters} count={rows.length} />
       {query.isError && (
         <div role="alert" className={styles.error}>
           <p>Não foi possível atualizar os indicadores das turmas.</p>
@@ -65,8 +71,8 @@ export function TeacherClassMetrics({
           </Button>
         </div>
       )}
-      {!data && !query.isError && <TeacherClassMetricsLoading />}
-      {data && (
+      {!showRows && !query.isError && <TeacherClassMetricsLoading />}
+      {showRows && (
         <ClassDirectoryRows
           data={data}
           rows={rows}
@@ -81,6 +87,15 @@ export function TeacherClassMetrics({
           ordenação.
         </p>
       )}
+      <ClassLinksHistory id={id} back={back} />
+    </section>
+  );
+}
+
+function ClassLinksHistory({ id, back }: { id: string; back: string }): ReactElement {
+  const [allLinks, setAllLinks] = useState(false);
+  return (
+    <>
       <div className={styles.history}>
         <Button
           size="sm"
@@ -100,7 +115,7 @@ export function TeacherClassMetrics({
           <TeacherClasses teacherId={id} back={back} />
         </div>
       )}
-    </section>
+    </>
   );
 }
 
@@ -110,14 +125,11 @@ function ClassMetricCard({
   order,
   back,
 }: {
-  row: TeacherMetricClass;
+  row: CurrentClass | TeacherMetricClass;
   students: Student[];
   order: TeacherClassOrder;
   back: string;
 }): ReactElement {
-  const covered = students.filter((student) => student.score !== null).length;
-  const attention = students.filter((student) => student.level === "ATTENTION").length;
-  const priority = students.filter((student) => student.level === "PRIORITY").length;
   return (
     <li>
       <Link
@@ -132,23 +144,46 @@ function ClassMetricCard({
           </div>
           <ArrowUpRight aria-hidden="true" className={styles.openIcon} />
         </header>
-        <ClassCohort row={row} attention={attention} priority={priority} />
-        <ClassReadings row={row} order={order} covered={covered} />
-        <footer className={styles.calls}>
-          <span>Chamadas confirmadas</span>
-          <strong>
-            {row.calls.due ? (
-              <>
-                {row.calls.confirmed}
-                <span> / {row.calls.due}</span>
-              </>
-            ) : (
-              <span>Nenhuma aula realizada</span>
-            )}
-          </strong>
-        </footer>
+        {"studentIds" in row ? (
+          <ClassMetricValues row={row} order={order} students={students} />
+        ) : (
+          <Badge variant="neutral">{formatClassScheduleType(row.scheduleType)}</Badge>
+        )}
       </Link>
     </li>
+  );
+}
+
+function ClassMetricValues({
+  row,
+  order,
+  students,
+}: {
+  row: TeacherMetricClass;
+  order: TeacherClassOrder;
+  students: Student[];
+}): ReactElement {
+  const covered = students.filter((student) => student.score !== null).length;
+  const attention = students.filter((student) => student.level === "ATTENTION").length;
+  const priority = students.filter((student) => student.level === "PRIORITY").length;
+  return (
+    <>
+      <ClassCohort row={row} attention={attention} priority={priority} />
+      <ClassReadings row={row} order={order} covered={covered} />
+      <footer className={styles.calls}>
+        <span>Chamadas confirmadas</span>
+        <strong>
+          {row.calls.due ? (
+            <>
+              {row.calls.confirmed}
+              <span> / {row.calls.due}</span>
+            </>
+          ) : (
+            <span>Nenhuma aula realizada</span>
+          )}
+        </strong>
+      </footer>
+    </>
   );
 }
 
@@ -159,8 +194,8 @@ function ClassDirectoryRows({
   back,
   onClearFilters,
 }: {
-  data: Metrics;
-  rows: TeacherMetricClass[];
+  data: Metrics | undefined;
+  rows: (CurrentClass | TeacherMetricClass)[];
   order: TeacherClassOrder;
   back: string;
   onClearFilters: () => void;
@@ -172,14 +207,18 @@ function ClassDirectoryRows({
           <ClassMetricCard
             key={row.id}
             row={row}
-            students={data.students.filter((student) => row.studentIds.includes(student.id))}
+            students={
+              "studentIds" in row && data
+                ? data.students.filter((student) => row.studentIds.includes(student.id))
+                : []
+            }
             order={order}
             back={back}
           />
         ))}
       </ul>
     );
-  if (data.classes.length > 0)
+  if (data && data.classes.length > 0)
     return (
       <EmptyState
         title="Nenhuma turma com esses filtros"
@@ -280,11 +319,11 @@ function ClassReadings({
 
 function ClassDirectoryHeading({
   data,
-  filtered,
+  filters,
   count,
 }: {
   data: Metrics | undefined;
-  filtered: boolean;
+  filters: TeacherClassFilters;
   count: number;
 }): ReactElement {
   return (
@@ -292,7 +331,10 @@ function ClassDirectoryHeading({
       <h2>
         Turmas atuais
         {data && (
-          <span aria-live="polite"> {filtered ? `${count} de ${data.classes.length}` : count}</span>
+          <span aria-live="polite">
+            {" "}
+            {filters.type || filters.attention ? `${count} de ${data.classes.length}` : count}
+          </span>
         )}
       </h2>
       <p>Notas e faltas no período de atuação do docente.</p>
@@ -306,12 +348,20 @@ function directoryRows(
     filters,
     order,
     direction,
-  }: { filters: TeacherClassFilters; order: TeacherClassOrder; direction: TeacherClassDirection },
-): TeacherMetricClass[] {
-  return data
-    ? orderTeacherClasses(
-        filterTeacherClasses(data.classes, { students: data.students, filters }),
-        { order, direction },
-      )
-    : [];
+    currentClasses,
+  }: {
+    filters: TeacherClassFilters;
+    order: TeacherClassOrder;
+    direction: TeacherClassDirection;
+    currentClasses: CurrentClass[] | undefined;
+  },
+): (CurrentClass | TeacherMetricClass)[] {
+  if (data) {
+    return orderTeacherClasses(
+      filterTeacherClasses(data.classes, { students: data.students, filters }),
+      { order, direction },
+    );
+  }
+  if (filters.attention) return [];
+  return (currentClasses ?? []).filter((row) => !filters.type || row.scheduleType === filters.type);
 }

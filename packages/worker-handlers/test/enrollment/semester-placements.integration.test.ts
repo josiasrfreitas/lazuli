@@ -202,6 +202,52 @@ async function fixture(): Promise<Fixture> {
     return { source, sourceProgress, target, entry, exit, placement, student, next };
   });
 }
+void it("cancels an unprocessed first entry for a concluded student even with valid coverage", async () => {
+  const data = await fixture();
+  const { id: studentId } = await db.student.create({
+    data: { fullName: PREFIX + "Closed before entry", status: "COMPLETED" },
+  });
+  const payer = await db.payer.findFirstOrThrow({ where: { name: PREFIX + "Payer" } });
+  await db.contract.create({
+    data: {
+      studentId,
+      payerId: payer.id,
+      startsOn: data.next.startDate,
+      endsOn: data.next.endDate,
+    },
+  });
+  const scheduled = await db.enrollment.create({
+    data: {
+      studentId,
+      classId: data.target.classId,
+      entryDate: data.next.startDate,
+      actions: {
+        create: {
+          kind: "ENTRY",
+          status: "SCHEDULED",
+          effectiveDate: data.next.startDate,
+          recordedById: ADMIN,
+        },
+      },
+      progressRecords: {
+        create: { stageId: data.sourceProgress.stageId, startDate: data.next.startDate },
+      },
+    },
+  });
+  await db.$transaction((database) => processDueEnrollmentActions({ database, now: due }));
+  const result = await db.enrollment.findUniqueOrThrow({
+    where: { id: scheduled.id, deletedAt: { not: null } },
+    include: { actions: true, progressRecords: true, student: true },
+  });
+  assert.ok(result.deletedAt);
+  assert.deepEqual(
+    result.actions.map((action) => action.status),
+    ["CANCELLED"],
+  );
+  assert.ok(result.progressRecords[0]?.deletedAt);
+  assert.equal(result.student.status, "COMPLETED");
+});
+
 void it("applies the paired next-semester movement as TRANSFERRED once, only on its school-local effective date", async () => {
   const data = await fixture();
   assert.equal(
@@ -258,7 +304,10 @@ void it("returns a cross-semester regular continuation to review before applying
 void it("keeps a published exit and entry atomic when the movement straddles the due-action batch boundary", async () => {
   const data = await fixture();
   const students = await db.student.createManyAndReturn({
-    data: Array.from({ length: 99 }, (_unused, index) => ({ fullName: `${PREFIX}Batch ${index}` })),
+    data: Array.from({ length: 99 }, (_unused, index) => ({
+      fullName: `${PREFIX}Batch ${index}`,
+      status: "INTAKE" as const,
+    })),
   });
   const payer = await db.payer.findFirstOrThrow({ where: { name: PREFIX + "Payer" } });
   await db.contract.createMany({
@@ -310,6 +359,12 @@ void it("keeps a published exit and entry atomic when the movement straddles the
     { timeout: 30_000 },
   );
   assert.equal(count, 101);
+  assert.equal(
+    await db.student.count({
+      where: { id: { in: students.map((student) => student.id) }, status: "ACTIVE" },
+    }),
+    students.length,
+  );
   const pair = await db.enrollmentAction.findMany({
     where: { id: { in: [data.entry.id, data.exit.id] } },
   });

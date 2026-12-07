@@ -1,18 +1,51 @@
 import type { studentSetStatusInputSchema, z } from "@lazuli/validators";
 import { saoPauloDateOnly } from "@lazuli/domain";
 
-import { notFound } from "../trpc/errors.js";
+import { lockStudentEnrollment } from "../enrollment/data.js";
+import type { TransactionClient } from "@lazuli/db";
+import { hasEffectiveEnrollment, studentStatusOptions } from "./status-options.js";
+import { cancelFirstEntries } from "./cancel-first-entries.js";
+import { badRequest, notFound } from "../trpc/errors.js";
 import { STUDENT_NOT_FOUND_MESSAGE } from "./errors.js";
 import type { StudentDatabase } from "./related-records.js";
 
 type StudentSetStatusInput = z.infer<typeof studentSetStatusInputSchema>;
-type LifecycleClosingStatus = Extract<StudentSetStatusInput["status"], "DROPPED" | "SUSPENDED">;
+type LifecycleClosingStatus = Extract<
+  StudentSetStatusInput["status"],
+  "DROPPED" | "SUSPENDED" | "COMPLETED"
+>;
 
 export async function setStudentStatus(input: {
-  database: StudentDatabase;
+  database: TransactionClient;
+  now: Date;
+  staffUserId: string;
   values: StudentSetStatusInput;
 }): Promise<{ id: string }> {
-  await assertStudentExists(input.database, input.values.id);
+  await lockStudentEnrollment(input.database, input.values.id);
+  const student = await input.database.student.findUnique({
+    where: { id: input.values.id, deletedAt: null },
+    select: { id: true, status: true },
+  });
+  if (!student) throw notFound(STUDENT_NOT_FOUND_MESSAGE);
+  const effectiveDate = saoPauloDateOnly(input.now);
+  const started = await hasEffectiveEnrollment(input.database, {
+    studentId: student.id,
+    today: new Date(effectiveDate),
+  });
+  if (!studentStatusOptions(student.status, started).includes(input.values.status)) {
+    throw badRequest(
+      started
+        ? "O aluno já teve matrícula efetivada e não pode voltar ao processo de entrada."
+        : "A primeira matrícula precisa ser efetivada para o aluno ficar ativo.",
+    );
+  }
+  if (isLifecycleClosingStatus(input.values.status) && !started) {
+    await cancelFirstEntries(input.database, {
+      studentId: student.id,
+      now: input.now,
+      staffUserId: input.staffUserId,
+    });
+  }
 
   await input.database.student.update({
     where: { id: input.values.id },
@@ -22,7 +55,7 @@ export async function setStudentStatus(input: {
   if (isLifecycleClosingStatus(input.values.status)) {
     await closeActiveAcademicLifecycleRows({
       database: input.database,
-      effectiveDate: saoPauloDateOnly(new Date()),
+      effectiveDate,
       reason: input.values.status,
       studentId: input.values.id,
     });
@@ -44,8 +77,9 @@ async function closeActiveAcademicLifecycleRows(input: {
   const closedEnrollments = await input.database.$queryRaw<Array<{ id: string }>>`
     UPDATE "Enrollment"
     SET "exit_date" = ${input.effectiveDate}::date,
-        "exit_reason" = ${input.reason}
+        "exit_reason" = ${input.reason}::"EnrollmentExitReason"
     WHERE "student_id" = ${input.studentId}::uuid
+      AND "deleted_at" IS NULL
       AND "exit_date" IS NULL
       AND "entry_date" <= ${input.effectiveDate}::date
     RETURNING "id"::text AS "id"
@@ -62,8 +96,10 @@ async function closeActiveAcademicLifecycleRows(input: {
   await input.database.$executeRaw`
     UPDATE "PedagogicalProgress"
     SET "end_date" = ${input.effectiveDate}::date,
-        "end_reason" = ${input.reason}
+        "end_reason" = ${input.reason}::"ProgressEndReason"
     WHERE "enrollment_id"::text = ANY(${enrollmentIds}::text[])
+      AND "deleted_at" IS NULL
+      AND "start_date" <= ${input.effectiveDate}::date
       AND "end_date" IS NULL
   `;
 }
@@ -79,13 +115,5 @@ async function tableExists(database: StudentDatabase, tableName: string): Promis
 function isLifecycleClosingStatus(
   status: StudentSetStatusInput["status"],
 ): status is LifecycleClosingStatus {
-  return status === "DROPPED" || status === "SUSPENDED";
-}
-
-async function assertStudentExists(database: StudentDatabase, id: string): Promise<void> {
-  const student = await database.student.findUnique({ where: { id }, select: { id: true } });
-
-  if (student === null) {
-    throw notFound(STUDENT_NOT_FOUND_MESSAGE);
-  }
+  return status === "DROPPED" || status === "SUSPENDED" || status === "COMPLETED";
 }

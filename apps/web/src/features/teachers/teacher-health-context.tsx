@@ -2,18 +2,16 @@ import { TeacherHealthStudent } from "./teacher-health-student";
 import type { ReactElement } from "react";
 import { Check } from "lucide-react";
 import type { RouterOutputs } from "@lazuli/api";
-import { TeacherHealthContextLoading } from "./teacher-metric-loading";
 import styles from "./teacher-overview.module.css";
 
 const HIGHLIGHT_COUNT = 3;
 const INDICATOR_COUNT = 4;
 
-export function TeacherHealthContext({
+export function TeacherHealthHighlights({
   data,
 }: {
-  data: RouterOutputs["teachers"]["metrics"] | undefined;
+  data: RouterOutputs["teachers"]["metrics"];
 }): ReactElement {
-  if (!data) return <TeacherHealthContextLoading />;
   const flagged = data.students
     .filter((student) => student.level === "ATTENTION" || student.level === "PRIORITY")
     .toSorted(
@@ -29,10 +27,6 @@ export function TeacherHealthContext({
         (right.score ?? 0) - (left.score ?? 0) || left.name.localeCompare(right.name, "pt-BR"),
     )
     .slice(0, HIGHLIGHT_COUNT);
-  const partial = data.students.filter(
-    (student) => student.score !== null && student.availableIndicators < INDICATOR_COUNT,
-  ).length;
-  const missing = data.studentCount - data.coveredStudents;
   return (
     <div className={styles.healthContext}>
       {[
@@ -46,9 +40,6 @@ export function TeacherHealthContext({
               {students.map((student) => (
                 <TeacherHealthStudent key={student.id} student={student} />
               ))}
-              {Array.from({ length: HIGHLIGHT_COUNT - students.length }, (_empty, index) => (
-                <li key={`empty-${index}`} className={styles.healthFocusEmpty} aria-hidden="true" />
-              ))}
             </ul>
           </section>
         ) : null,
@@ -61,11 +52,24 @@ export function TeacherHealthContext({
             : "Ainda não há scores para acompanhar."}
         </p>
       )}
-      <p className={styles.healthCoverage}>
-        {missing > 0 ? `${missing} sem dados suficientes. ` : ""}
-        {coverageLabel({ partial, covered: data.coveredStudents })}
-      </p>
     </div>
+  );
+}
+
+export function TeacherHealthCoverage({
+  data,
+}: {
+  data: RouterOutputs["teachers"]["metrics"];
+}): ReactElement {
+  const partial = data.students.filter(
+    (student) => student.score !== null && student.availableIndicators < INDICATOR_COUNT,
+  ).length;
+  const missing = data.studentCount - data.coveredStudents;
+  return (
+    <p className={styles.healthCoverage}>
+      {missing > 0 ? `${missing} sem dados suficientes. ` : ""}
+      {coverageLabel({ partial, covered: data.coveredStudents })}
+    </p>
   );
 }
 

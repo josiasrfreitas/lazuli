@@ -17,6 +17,7 @@ import {
   STAFF_ACCESS_DENIED_CODE,
   type StaffAccessUser,
 } from "./staff-access.js";
+import { sendStaffLink, type StaffLinkOperation } from "./staff-link.js";
 
 const MAGIC_LINK_VERIFY_PATH = "/magic-link/verify";
 
@@ -24,7 +25,7 @@ type StaffDatabase = AuthOptionsInput["database"] & ReturnType<typeof createDbCl
 
 function sendIfEligible<T extends { email: string }>(
   database: StaffDatabase,
-  sender: (delivery: T) => Promise<void>,
+  { operation, sender }: { operation: StaffLinkOperation; sender: (delivery: T) => Promise<void> },
 ): (delivery: T) => Promise<void> {
   return async (delivery) => {
     const user = await database.user.findUnique({
@@ -34,7 +35,7 @@ function sendIfEligible<T extends { email: string }>(
         teacherProfile: { select: { departureDate: true, deletedAt: true } },
       },
     });
-    if (evaluateStaffAccess(user).allowed) await sender(delivery);
+    await sendStaffLink(user, { operation, deliver: () => sender(delivery) });
   };
 }
 
@@ -90,8 +91,11 @@ export function createAuth(input: CreateAuthInput): AuthInstance {
       baseUrl: environment.appUrl,
       secret: environment.betterAuthSecret,
       database,
-      sendResetPassword: sendIfEligible(database, sendResetPassword),
-      sendMagicLink: sendIfEligible(database, sendMagicLink),
+      sendResetPassword: sendIfEligible(database, {
+        operation: "password-reset",
+        sender: sendResetPassword,
+      }),
+      sendMagicLink: sendIfEligible(database, { operation: "magic-link", sender: sendMagicLink }),
     }),
     databaseHooks: {
       session: {

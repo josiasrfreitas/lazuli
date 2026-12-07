@@ -7,9 +7,11 @@ import styles from "./calendar-month-weeks.module.css";
 
 export function CalendarMonthWeeks({
   date,
+  weekDays,
   onSelectDate,
 }: {
   date: string;
+  weekDays: number;
   onSelectDate: (date: string) => void;
 }): ReactElement {
   return (
@@ -26,7 +28,7 @@ export function CalendarMonthWeeks({
         {calendarDate(date, { month: "short", year: "numeric" })}
       </span>
       <div className={styles.weeks}>
-        {monthWeeks(date).map((week) => (
+        {monthWeeks(date, weekDays).map((week) => (
           <button
             key={week.from}
             type="button"

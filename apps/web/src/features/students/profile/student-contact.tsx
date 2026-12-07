@@ -1,5 +1,6 @@
 "use client";
 
+import { STUDENT_STATUS_LABELS } from "@lazuli/validators";
 import type { ReactElement, ReactNode } from "react";
 import { ExternalLink, MapPin, Pencil, UserRound, UsersRound, type LucideIcon } from "lucide-react";
 import { Button, InlineSkeleton } from "@lazuli/ui";
@@ -22,6 +23,15 @@ export function RegistrationFactsSections({
       <section className={styles.section}>
         <SectionHeading title="Dados do aluno" icon={UserRound} target="student" onEdit={onEdit} />
         <StudentContactFacts profile={profile} />
+      </section>
+      <section className={styles.section}>
+        <SectionHeading
+          title="Situação acadêmica"
+          icon={UserRound}
+          target="status"
+          onEdit={onEdit}
+        />
+        <p>{STUDENT_STATUS_LABELS[profile.contact.status]}</p>
       </section>
       <section className={styles.section}>
         <SectionHeading title="Responsável" icon={UsersRound} target="guardian" onEdit={onEdit} />

@@ -1,3 +1,4 @@
+import { pptTeacherLabel } from "~/lib/format";
 import { formatClassScheduleType } from "@lazuli/domain";
 import type { CalendarEvent } from "@lazuli/ui";
 import type { RouterOutputs } from "@lazuli/api";
@@ -115,6 +116,16 @@ export function validDate(date: string): boolean {
   return !Number.isNaN(value.getTime()) && value.toISOString().slice(0, DATE_LENGTH) === date;
 }
 
+export const SCHOOL_WEEK_DAYS = 6;
+
+export function agendaWeekDays(
+  date: string,
+  events: readonly Pick<CalendarLesson, "date">[],
+): number {
+  const sunday = shiftDate(monday(date), SCHOOL_WEEK_DAYS);
+  return events.some((event) => event.date === sunday) ? DAYS_PER_WEEK : SCHOOL_WEEK_DAYS;
+}
+
 export function monday(date: string): string {
   return shiftDate(
     date,
@@ -129,9 +140,12 @@ export function calendarDate(date: string, options: Intl.DateTimeFormatOptions):
 }
 
 export function lessonStage(lesson: CalendarLesson): string {
-  return lesson.scheduleType === "PERSONALIZED"
-    ? "Estágios individuais"
-    : (lesson.stageName ?? "Estágio não informado");
+  return (
+    lesson.stageName ??
+    (lesson.scheduleType === "PERSONALIZED"
+      ? pptTeacherLabel(lesson.teacher)
+      : "Estágio não informado")
+  );
 }
 
 export function stageIdentity(lesson: CalendarLesson): { series: string; stage: string } {

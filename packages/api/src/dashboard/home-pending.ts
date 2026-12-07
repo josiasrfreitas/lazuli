@@ -207,7 +207,7 @@ export function missingDocumentsWhere(adultCutoff: Date): Prisma.StudentWhereInp
   );
   return {
     deletedAt: null,
-    status: "ACTIVE",
+    status: { in: ["ACTIVE", "INTAKE"] },
     OR: [
       ...adultKinds.map((kind) => missing(kind)),
       ...minorOnlyKinds.map((kind) => ({ birthDate: { gt: adultCutoff }, ...missing(kind) })),
@@ -224,10 +224,11 @@ async function coveragePage(
 function homeStudentWhere(kind: string, now: Date): Prisma.StudentWhereInput {
   return {
     deletedAt: null,
-    status: "ACTIVE",
+    status: { in: ["ACTIVE", "INTAKE"] },
     ...(kind === "students"
       ? {
           // A future entry is handled on the student's page until that period begins.
+          undatedIntake: null,
           enrollments: { none: { deletedAt: null } },
           semesterPlacements: {
             none: {

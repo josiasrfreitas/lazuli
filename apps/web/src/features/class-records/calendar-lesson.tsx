@@ -20,6 +20,7 @@ export function CalendarLessonButton({
 }): ReactElement {
   const { id, title, context, status, kind, modality } = lessonDisplay(lesson);
   const format = lessonFormatLabel(lesson);
+  const identity = [title, context].filter(Boolean);
   return (
     <button
       id={id}
@@ -31,8 +32,8 @@ export function CalendarLessonButton({
       data-modality={modality}
       aria-haspopup="dialog"
       aria-expanded={lesson.appointment ? expanded : undefined}
-      aria-label={`${kind}, ${title}, ${context}${format ? `, ${format}` : ""}, ${lesson.teacher ?? "Docente a definir"}, ${lesson.startTime} às ${lesson.endTime}, ${status}${lesson.guestCount > 0 ? `, com convidados: ${lesson.guestCount}` : ""}`}
-      title={`${lesson.startTime}–${lesson.endTime} · ${kind} · ${title} · ${context}${format ? ` · ${format}` : ""} · ${lesson.teacher ?? "Docente a definir"} · ${status}`}
+      aria-label={`${kind}, ${identity.join(", ")}${format ? `, ${format}` : ""}, ${lesson.teacher ?? "Docente a definir"}, ${lesson.startTime} às ${lesson.endTime}, ${status}${lesson.guestCount > 0 ? `, com convidados: ${lesson.guestCount}` : ""}`}
+      title={`${lesson.startTime}–${lesson.endTime} · ${kind} · ${identity.join(" · ")}${format ? ` · ${format}` : ""} · ${lesson.teacher ?? "Docente a definir"} · ${status}`}
       data-start={lesson.startTime}
       onKeyDown={navigateLessons}
       onClick={() => onOpen(lesson)}

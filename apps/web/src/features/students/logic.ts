@@ -12,6 +12,7 @@ import {
   z,
   studentPaginationPolicy,
   studentPendingFilterSchema,
+  studentSituationSchema,
   type StudentListInput,
   type StudentListOutput,
 } from "@lazuli/validators";
@@ -76,10 +77,10 @@ function validDate(value: string | null): string {
 function studentSituations(
   status: string | null,
   selected: string | null,
-): Array<"active" | "inactive"> {
-  if (selected) return situations(selected);
+): NonNullable<StudentListInput["situations"]> {
+  if (selected) return filterValues(selected, studentSituationSchema.options);
   if (status === "ativos") return ["active"];
-  if (status === "inativos") return ["inactive"];
+  if (status === "inativos") return ["inactive", "suspended", "completed", "dropped"];
   return [];
 }
 
@@ -97,23 +98,13 @@ function studentFilterUrlPatch(patch: StudentFilterPatch): Record<string, string
   return params;
 }
 
-function situations(value: string | null): Array<"active" | "inactive"> {
-  return [
-    ...new Set(
-      ids(value).filter(
-        (item): item is "active" | "inactive" => item === "active" || item === "inactive",
-      ),
-    ),
-  ];
-}
-
 function filterValues<const T extends string>(value: string | null, allowed: readonly T[]): T[] {
   return [...new Set(ids(value).filter((item): item is T => allowed.includes(item as T)))];
 }
 
 export type StudentsFilters = {
   pending: NonNullable<StudentListInput["pending"]>;
-  situations: Array<"active" | "inactive">;
+  situations: NonNullable<StudentListInput["situations"]>;
   scheduleType: "REGULAR" | "PERSONALIZED" | "VIP" | undefined;
   scholarship: Array<"scholarship" | "regular">;
   ageRanges: Array<"under13" | "teen" | "adult">;
@@ -141,7 +132,7 @@ export function useStudentsFilters(): StudentsFilters {
     if (params.status !== "ativos" && params.status !== "inativos") return;
     void setParams({
       status: null,
-      situacoes: params.situacoes ?? (params.status === "ativos" ? "active" : "inactive"),
+      situacoes: params.situacoes ?? studentSituations(params.status, null).join(","),
     });
   }, [params.status, params.situacoes, setParams]);
   const setSearch = useCallback(

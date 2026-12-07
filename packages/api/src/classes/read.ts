@@ -10,10 +10,7 @@ import {
 import { teacherIdentityWhere } from "../teachers/identity.js";
 import { CLASS_NOT_FOUND_MESSAGE } from "./errors.js";
 import { notFound } from "../trpc/errors.js";
-import {
-  computeEnrollmentPercentInWindow,
-  computeEnrollmentsPercentInWindow,
-} from "../attendance/percent.js";
+import { computeEnrollmentsPercentInWindow } from "../attendance/percent.js";
 import { readStudentHealthBatch } from "../students/health.js";
 import { mean } from "../teachers/metric-rules.js";
 import type { Context } from "../trpc/context.js";
@@ -291,10 +288,19 @@ export async function listClassRoster(input: RosterInput): Promise<
     }),
     input.database.enrollment.count({ where }),
   ]);
+  const attendance = await computeEnrollmentsPercentInWindow({
+    database: input.database,
+    values: {
+      enrollments: rows.map((row) => ({ ...row, classId: input.id })),
+      semester: classRow.semester,
+    },
+  });
   return {
-    rows: await Promise.all(
-      rows.map((row) => enrichRosterRow(input, { row, semester: classRow.semester, today })),
-    ),
+    rows: rows.map((row) => ({
+      ...row,
+      gradeAverage: rosterGradeAverage(row, today),
+      attendancePercent: attendance.get(row.id)?.percent ?? null,
+    })),
     page: input.page,
     pageSize: input.pageSize,
     pageCount: Math.max(1, Math.ceil(total / input.pageSize)),
@@ -303,34 +309,14 @@ export async function listClassRoster(input: RosterInput): Promise<
   };
 }
 
-async function enrichRosterRow(
-  input: RosterInput,
-  {
-    row,
-    semester,
-    today,
-  }: {
-    row: RosterRow;
-    semester: { startDate: Date; endDate: Date };
-    today: Date;
-  },
-): Promise<RosterRow & { gradeAverage: number | null; attendancePercent: number | null }> {
+function rosterGradeAverage(row: RosterRow, today: Date): number | null {
   const currentProgress = row.progressRecords.find(
     (progress) => progress.startDate <= today && (!progress.endDate || progress.endDate >= today),
   );
   const grades = currentProgress?.assessment?.grades ?? [];
-  const attendance = await computeEnrollmentPercentInWindow({
-    database: input.database,
-    values: { enrollment: { ...row, classId: input.id }, semester },
-  });
-  return {
-    ...row,
-    gradeAverage:
-      grades.length > 0
-        ? grades.reduce((sum, grade) => sum + Number(grade.score), 0) / grades.length
-        : null,
-    attendancePercent: attendance.percent,
-  };
+  return grades.length > 0
+    ? grades.reduce((sum, grade) => sum + Number(grade.score), 0) / grades.length
+    : null;
 }
 
 async function applyClassSearch(

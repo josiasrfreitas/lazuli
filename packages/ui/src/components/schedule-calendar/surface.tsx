@@ -93,6 +93,8 @@ export function CalendarSurface(props: SurfaceProps): ReactElement {
           dailyWidth={dailyWidth}
           dayCount={dayCount}
           grow={expandedDayGrow.grow}
+          days={calendarRangeDates(range)}
+          blocks={layout.displayed}
         />
 
         <CalendarGrid<WeeklyBlock>
@@ -137,23 +139,65 @@ type SurfaceStyleProps = {
   dailyWidth: number;
   dayCount: number;
   grow: number;
+  days: string[];
+  blocks: WeeklyBlock[];
 };
+function weeklyColumnWidths(
+  { props, days, blocks }: Pick<SurfaceStyleProps, "props" | "days" | "blocks">,
+  baseWidth: number,
+): number[] {
+  const laneWidth = props.minWeeklyLaneWidth;
+  return props.view === "week" &&
+    props.widthBehavior !== "fit" &&
+    laneWidth &&
+    Number.isFinite(laneWidth) &&
+    laneWidth > 0
+    ? days.map((day) =>
+        Math.max(
+          baseWidth,
+          ...blocks
+            .filter((block) => block.date === day)
+            .map((block) => block.columns * (laneWidth + 2)),
+        ),
+      )
+    : [];
+}
 function CalendarSurfaceStyles({
   props,
   scope,
   dailyWidth,
   dayCount,
   grow,
+  days,
+  blocks,
 }: SurfaceStyleProps): ReactElement {
-  const { view, density = "comfortable" } = props;
+  const { view, density } = props;
+  const baseWidth = density === "compact" ? COMPACT_DAY_WIDTH : COMFORTABLE_DAY_WIDTH;
+  const widths = weeklyColumnWidths({ props, days, blocks }, baseWidth);
+  const weekWidth = widths.reduce((sum, width) => sum + width, 0) || dayCount * baseWidth;
+  const selector = `.lz-calendar-viewport[data-calendar-layout="${scope}"]`;
   return (
     <>
       {view === "day" && props.widthBehavior !== "fit" && (
         <style>{`[data-calendar-layout="${scope}"] > .lz-week-calendar { min-width: ${dailyWidth}px; }`}</style>
       )}
-      {view === "week" && dayCount !== DAYS_PER_WEEK && props.widthBehavior !== "fit" && (
-        <style>{`.lz-calendar-viewport[data-calendar-layout="${scope}"][data-view="week"][data-density="${density}"] > .lz-week-calendar { min-width: ${TIME_AXIS_WIDTH + dayCount * (density === "compact" ? COMPACT_DAY_WIDTH : COMFORTABLE_DAY_WIDTH)}px; }`}</style>
-      )}
+      {view === "week" &&
+        props.widthBehavior !== "fit" &&
+        (widths.length > 0 || dayCount !== DAYS_PER_WEEK) && (
+          <style>{`
+          ${selector}[data-view="week"][data-density] > .lz-week-calendar {
+            min-width: ${TIME_AXIS_WIDTH + weekWidth}px;
+          }
+          ${widths
+            .map(
+              (width, index) => `
+            ${selector} .rbc-header:nth-last-child(${dayCount - index}),
+            ${selector} .rbc-day-slot:nth-last-child(${dayCount - index}) { min-width: ${width}px; }
+          `,
+            )
+            .join("\n")}
+        `}</style>
+        )}
       {view === "week" && (
         <style>{`
             .lz-calendar-viewport[data-calendar-layout="${scope}"] .rbc-header,

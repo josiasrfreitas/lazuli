@@ -8,6 +8,9 @@
   flex-shrink: 0;
   text-align: left;
 }
+.compactCode {
+  display: none;
+}
 .title,
 .teacher,
 .context {
@@ -62,19 +65,7 @@
   margin: 0;
 }
 .status {
-  padding: 0.0625rem 0.125rem;
-  border-radius: var(--radius-sm);
-  background: var(--card);
-  color: var(--muted-foreground);
-}
-.status[data-tone="pending"] {
-  color: var(--warning);
-}
-.status[data-tone="recorded"] {
-  color: var(--success);
-}
-.status[data-tone="cancelled"] {
-  color: var(--destructive);
+  color: inherit;
 }
 .statusText {
   display: none;
@@ -240,6 +231,28 @@
   .indicators {
     display: none;
   }
+}
+
+@container weekly-lesson (width < 9rem) {
+  .content[data-has-code="true"] .fullTitle,
+  .content[data-has-code="true"] .context {
+    display: none;
+  }
+  .content[data-has-code="true"] .title {
+    display: block;
+    white-space: normal;
+    overflow-wrap: break-word;
+    font: 600 var(--lz-text-caption)/1.2 var(--lz-font-numeric);
+  }
+  .compactCode {
+    display: inline;
+  }
+}
+:global([data-reveal="true"]) .compactCode {
+  display: none;
+}
+:global([data-reveal="true"]) .content[data-has-code="true"] .fullTitle {
+  display: inline;
 }
 
 /* The existing reveal measures this complete layout once at its destination width. */

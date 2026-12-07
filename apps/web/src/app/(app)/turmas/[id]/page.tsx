@@ -1,5 +1,5 @@
 import { requireRole } from "~/lib/require-role";
-import { TeacherPlanningContext } from "~/features/stage-planning/teacher-context";
+import { TeacherClass } from "~/features/teacher-workspace/classes";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 
@@ -14,6 +14,6 @@ export default async function TurmaRoute({
 }): Promise<ReactNode> {
   const identity = await requireRole(["ADMIN", "SYSTEM_ADMIN", "TEACHER"]);
   const { id } = await params;
-  if (identity.role === "TEACHER") return <TeacherPlanningContext classId={id} />;
+  if (identity.role === "TEACHER") return <TeacherClass id={id} defaultSection="planejamento" />;
   return <ClassPage id={id} />;
 }

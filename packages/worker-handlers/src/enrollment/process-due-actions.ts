@@ -1,7 +1,7 @@
 import type { DatabaseClient, Prisma, TransactionClient } from "@lazuli/db";
 import { saoPauloDateOnly } from "@lazuli/domain";
 
-import { entryHasCoverage, suspendUncoveredMemberships } from "./contract-coverage.js";
+import { canApplyEntry, suspendUncoveredMemberships } from "./contract-coverage.js";
 import { reconcileDueSemesterPlacements } from "./semester-placements.js";
 
 type Database = TransactionClient;
@@ -10,6 +10,7 @@ type DueAction = Prisma.EnrollmentActionGetPayload<{ select: typeof actionSelect
 const actionSelection = {
   id: true,
   enrollmentId: true,
+  sourceEnrollmentId: true,
   kind: true,
   effectiveDate: true,
   exitReason: true,
@@ -53,11 +54,9 @@ export async function processDueEnrollmentActions(input: {
   const due = await dueActions(input.database, today);
   let applied = 0;
   for (const action of due) {
-    if (
-      (action.kind === "ENTRY" || action.kind === "RETURN") &&
-      !(await entryHasCoverage(input.database, action))
-    ) {
-      await cancelUncoveredEntry(input, action);
+    const startsMembership = action.kind === "ENTRY" || action.kind === "RETURN";
+    if (startsMembership && !(await canApplyEntry(input.database, action))) {
+      await cancelIneligibleEntry(input, action);
       continue;
     }
     const claimed = await input.database.enrollmentAction.updateMany({
@@ -67,12 +66,21 @@ export async function processDueEnrollmentActions(input: {
     if (claimed.count === 0) continue;
     if ((action.kind === "PAUSE" || action.kind === "EXIT") && !(await applyExit(input, action)))
       continue;
+    if (startsMembership) {
+      await input.database.student.updateMany({
+        where: {
+          status: "INTAKE",
+          enrollments: { some: { id: action.enrollmentId, deletedAt: null, exitDate: null } },
+        },
+        data: { status: "ACTIVE" },
+      });
+    }
     applied += 1;
   }
   return applied;
 }
 
-async function cancelUncoveredEntry(
+async function cancelIneligibleEntry(
   input: { database: Database; now: Date },
   action: DueAction,
 ): Promise<void> {

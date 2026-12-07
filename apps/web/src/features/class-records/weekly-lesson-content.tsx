@@ -2,7 +2,8 @@ import type { JSX as ReactJSX } from "react";
 import {
   Ban,
   CircleCheck,
-  CircleDashed,
+  Clock,
+  ClipboardList,
   UsersRound,
   UserRoundX,
   type LucideIcon,
@@ -11,6 +12,7 @@ import type { CalendarLesson } from "./calendar-model";
 import { LessonFormat } from "./lesson-format";
 import { lessonPresenceLabel } from "./lesson-markers";
 import {
+  compactClassCode,
   EVENT_LABELS,
   primaryEventType,
   lessonCardIdentity,
@@ -39,10 +41,19 @@ export function weeklyLessonLabel(lesson: CalendarLesson): string {
 /** Weekly density follows the card's available area, independently of the daily layout. */
 export function WeeklyLessonContent({ lesson }: { lesson: CalendarLesson }): ReactJSX.Element {
   const { title, context } = lessonCardIdentity(lesson);
+  const code =
+    lesson.appointment || lesson.experimental || lesson.scheduleType === "PERSONALIZED"
+      ? null
+      : compactClassCode(lesson.className);
   return (
-    <span className={styles.content} data-cancelled={lesson.state === "CANCELLED"}>
+    <span
+      className={styles.content}
+      data-has-code={Boolean(code)}
+      data-cancelled={lesson.state === "CANCELLED"}
+    >
       <strong className={styles.title} data-calendar-detail>
-        {title}
+        <span className={styles.fullTitle}>{title}</span>
+        {code && <span className={styles.compactCode}>{code}</span>}
       </strong>
       <span className={styles.header}>
         <span className={styles.time} data-calendar-detail>
@@ -80,9 +91,8 @@ function WeeklyLessonStatus({ lesson }: { lesson: CalendarLesson }): ReactJSX.El
     !lesson.appointment && !lesson.experimental
       ? `${status} · ${lessonPresenceLabel(lesson)}`
       : status;
-  const tone = weeklyStatusTone(lesson);
   return (
-    <span className={styles.status} data-tone={tone} title={label} role="img" aria-label={label}>
+    <span className={styles.status} title={label} role="img" aria-label={label}>
       <Icon aria-hidden="true" />
       <span className={styles.statusText} data-calendar-detail>
         {status}
@@ -96,19 +106,5 @@ function weeklyStatusIcon(lesson: CalendarLesson): LucideIcon {
   if (lesson.appointment?.status === "NO_SHOW" || lesson.experimental?.status === "ABSENT")
     return UserRoundX;
   if (lesson.state === "RECORDED" || lesson.attendanceOnly) return CircleCheck;
-  return CircleDashed;
-}
-
-function weeklyStatusTone(
-  lesson: CalendarLesson,
-): "cancelled" | "pending" | "recorded" | "upcoming" {
-  if (lesson.state === "CANCELLED") return "cancelled";
-  if (
-    lesson.appointment?.status === "NO_SHOW" ||
-    lesson.experimental?.status === "ABSENT" ||
-    lesson.state === "PENDING"
-  )
-    return "pending";
-  if (lesson.state === "RECORDED" || lesson.attendanceOnly) return "recorded";
-  return "upcoming";
+  return lesson.appointment || lesson.experimental ? Clock : ClipboardList;
 }

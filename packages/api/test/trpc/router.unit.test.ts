@@ -4,6 +4,9 @@ import { describe, it } from "node:test";
 
 import { createCaller, type Context, type StaffUser } from "@lazuli/api";
 
+// Allow a cold TypeScript import on a shared CI runner.
+const COLD_IMPORT_TIMEOUT_MS = 60_000;
+
 const STAFF_USER: StaffUser = {
   id: "00000000-0000-0000-0000-000000000001",
   name: "Admin de Teste",
@@ -37,8 +40,9 @@ void describe("appRouter procedure seam", () => {
       process.stdout.write(JSON.stringify(result));
     `,
       ],
-      { encoding: "utf8", timeout: 10_000 },
+      { encoding: "utf8", timeout: COLD_IMPORT_TIMEOUT_MS },
     );
+    assert.ifError(result.error);
     assert.equal(result.status, 0, result.stderr);
     assert.deepEqual(JSON.parse(result.stdout), { status: "ok" });
   });

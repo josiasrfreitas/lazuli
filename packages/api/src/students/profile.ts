@@ -35,6 +35,7 @@ type StudentRecord = Student & {
 };
 
 export type StudentProfile = {
+  availableStatuses: Student["status"][];
   isScholarshipStudent?: boolean;
   hasPptEnrollment?: boolean;
   hasCurrentEnrollment?: boolean;
@@ -57,9 +58,13 @@ export type StudentProfile = {
   whatsAppUrl: string | null;
 };
 
-export function toStudentProfile(student: StudentRecord): StudentProfile {
+export function toStudentProfile(
+  student: StudentRecord,
+  availableStatuses: Student["status"][],
+): StudentProfile {
   return {
     id: student.id,
+    availableStatuses,
     hasPptEnrollment: Boolean(student.enrollments?.length),
     hasCurrentEnrollment: (student._count?.enrollments ?? 0) > 0,
     isScholarshipStudent: Boolean(student.contracts?.length),

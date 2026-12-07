@@ -12,8 +12,10 @@ export function AgendaHeader({
   today,
   onSelectDate,
   title = "Agenda",
+  weekDays,
 }: {
   title?: string;
+  weekDays: number;
   date: string;
   view: "dia" | "semana";
   today: string;
@@ -31,7 +33,7 @@ export function AgendaHeader({
       </div>
       <div className={styles.agendaNavigation}>
         {view === "semana" ? (
-          <CalendarMonthWeeks date={date} onSelectDate={onSelectDate} />
+          <CalendarMonthWeeks date={date} weekDays={weekDays} onSelectDate={onSelectDate} />
         ) : (
           <CalendarWeek
             from={from}

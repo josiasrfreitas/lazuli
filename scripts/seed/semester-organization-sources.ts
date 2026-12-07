@@ -1,5 +1,5 @@
 import { seedStudentIndex } from "./student-fixtures.js";
-import type { Prisma, Stage } from "../../packages/db/src/index.js";
+import type { Prisma, Stage, Student } from "../../packages/db/src/index.js";
 import type { TransactionClient } from "../../packages/db/src/client.js";
 import { DEV_STUDENTS } from "../../packages/db/src/seed-dev-data.js";
 import { stableUuid } from "../../packages/db/src/seed-dev-support.js";
@@ -41,7 +41,7 @@ export type PlacementSubject = {
   student: {
     id: string;
     fullName: string;
-    status: "ACTIVE" | "SUSPENDED" | "INACTIVE" | "DROPPED";
+    status: Student["status"];
   };
   source: OrganizationSource | null;
   progress: OrganizationProgress | null;

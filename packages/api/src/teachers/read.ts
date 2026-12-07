@@ -264,26 +264,41 @@ export async function teacherClasses({
 }
 
 /** Count distinct current students of the teacher's usual classes, as of the school date. */
-export async function teacherStudentCount({
+export async function teacherCurrentCohort({
   database,
   teacherId,
   now,
-}: TeacherStudentCountInput): Promise<number> {
+}: TeacherCohortInput): Promise<{
+  currentClasses: Array<
+    Pick<TeacherClassesResult["rows"][number], "id" | "scheduleType"> & { name: string }
+  >;
+  studentCount: number;
+}> {
   const today = new Date(saoPauloDateOnly(now));
   const classes = await database.class.findMany({
     where: currentTeacherClassesWhere([teacherId], today),
-    select: { id: true, ...responsibilitySelect },
-  });
-  const classIds = classes
-    .filter((row) => usualTeacherOn(row, today)?.id === teacherId)
-    .map((row) => row.id);
-  if (classIds.length === 0) return 0;
-  return database.student.count({
-    where: {
-      deletedAt: null,
-      enrollments: { some: { ...currentEnrollmentWhere(today), classId: { in: classIds } } },
+    orderBy: [{ portalClassName: "asc" }, { id: "asc" }],
+    select: {
+      id: true,
+      portalClassName: true,
+      scheduleType: true,
+      ...responsibilitySelect,
+      enrollments: {
+        where: { ...currentEnrollmentWhere(today), student: { deletedAt: null } },
+        select: { studentId: true },
+      },
     },
   });
+  const current = classes.filter((row) => usualTeacherOn(row, today)?.id === teacherId);
+  return {
+    currentClasses: current.map((row) => ({
+      id: row.id,
+      name: row.portalClassName,
+      scheduleType: row.scheduleType,
+    })),
+    studentCount: new Set(current.flatMap((row) => row.enrollments.map((entry) => entry.studentId)))
+      .size,
+  };
 }
 
 function teacherListWhere(
@@ -370,7 +385,7 @@ type TeacherClassesInput = {
   input: { id: string; page: number; pageSize: number };
   now: Date;
 };
-type TeacherStudentCountInput = {
+type TeacherCohortInput = {
   database: Database;
   teacherId: string;
   now: Date;

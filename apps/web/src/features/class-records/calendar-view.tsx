@@ -12,7 +12,7 @@ import {
 } from "@lazuli/ui";
 import { StudentAppointmentDialog } from "~/features/appointments/student-appointment-dialog";
 import type { CalendarLesson } from "./calendar-model";
-import { lessonCalendarEvents } from "./calendar-model";
+import { lessonCalendarEvents, monday, agendaWeekDays } from "./calendar-model";
 import { WeeklyLessonCard } from "./weekly-lesson-card";
 import { CalendarTeacherFilter } from "./calendar-teacher-filter";
 import { CalendarLessonButton } from "./calendar-lesson";
@@ -45,6 +45,7 @@ export function CalendarControls(props: CalendarControlsProps): ReactElement {
     return (
       <>
         <TeacherAgendaHeader
+          weekDays={agendaWeekDays(props.date, props.lessons)}
           date={props.date}
           view={props.view}
           onSelectDate={props.onNavigateDate}
@@ -151,14 +152,17 @@ export function LessonCalendarSchedule(props: ScheduleProps): ReactElement {
   return (
     <ScheduleCalendar
       {...calendarState}
-      date={date}
+      {...(view === "semana"
+        ? { date: monday(date), dayCount: agendaWeekDays(date, lessons) }
+        : { date })}
+      minWeeklyLaneWidth={90}
       view={view === "dia" ? "day" : "week"}
       events={lessonCalendarEvents(filtered)}
       onDateChange={onSelectDay}
       onViewChange={(value) => onViewChange(value === "day" ? "dia" : "semana")}
       toolbar={false}
       density={teacherView && view === "semana" ? "compact" : "comfortable"}
-      widthBehavior={teacherView ? "fit" : "scroll"}
+      widthBehavior={teacherView && view === "dia" ? "fit" : "scroll"}
       expandedEventWidth={teacherView ? EXPANDED_TEACHER_EVENT_WIDTH : undefined}
       keepExpanded={Boolean(target)}
       expandedEventId={

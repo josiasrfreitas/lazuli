@@ -1,4 +1,4 @@
-import type { ReactElement, ReactNode } from "react";
+import type { ReactElement } from "react";
 import type { RouterOutputs } from "@lazuli/api";
 import { Check, Mail, MoreHorizontal, Pencil, X } from "lucide-react";
 import { DetailHeader, Badge, Button, Popover, PopoverContent, PopoverTrigger } from "@lazuli/ui";
@@ -8,19 +8,13 @@ import { TeacherStatus } from "./teacher-status";
 
 const ISO_DATE_LENGTH = 10;
 
-export function TeacherHeader({
-  teacher,
-  onEdit,
-  onDepart,
-  navigation,
-}: TeacherHeaderInput): ReactElement {
+export function TeacherHeader({ teacher, onEdit, onDepart }: TeacherHeaderInput): ReactElement {
   const enabled = teacherHasAccess(teacher);
   return (
     <DetailHeader
       size="sm"
       leading={<TeacherPhoto id={teacher.id} name={teacher.name} />}
       title={teacher.name}
-      actions={navigation}
       metadata={
         <>
           <div className={styles.teacherActions}>
@@ -79,7 +73,6 @@ function TeacherActions(props: TeacherActionsProps): ReactElement {
 
 type TeacherHeaderInput = {
   teacher: RouterOutputs["teachers"]["byId"];
-  navigation?: ReactNode;
   onEdit: () => void;
   onDepart: () => void;
 };

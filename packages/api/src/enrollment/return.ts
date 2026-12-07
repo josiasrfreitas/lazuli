@@ -3,6 +3,7 @@ import { dateOnlyUtc } from "./effective-date.js";
 import type { enrollmentReturnInputSchema, z } from "@lazuli/validators";
 
 import {
+  activateEnteringStudent,
   assertNoDuplicateActiveEnrollment,
   assertStudentIsEnrollable,
   loadEnrollableClass,
@@ -104,6 +105,8 @@ export async function returnEnrollment(input: {
       recordedById: input.staffUserId,
     },
   });
+  if (dateOnlyUtc(effectiveDate) === today)
+    await activateEnteringStudent(input.database, source.studentId);
   return opened;
 }
 async function resumeStage(input: {

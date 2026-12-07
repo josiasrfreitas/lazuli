@@ -38,6 +38,7 @@ export {
   studentSearchInputSchema,
   studentSetStatusInputSchema,
   studentStatusSchema,
+  STUDENT_STATUS_LABELS,
   studentUpdateContactInputSchema,
   studentUpdateContactProcedureInputSchema,
   studentUpdateNotesInputSchema,
@@ -55,6 +56,7 @@ export {
   studentListOutputSchema,
   studentListRowSchema,
   studentListStatusFilterSchema,
+  studentSituationSchema,
 } from "./student-list.js";
 export type {
   StudentListInput,

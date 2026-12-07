@@ -1,5 +1,5 @@
 import type { JSX as ReactJSX } from "react";
-import { Ban, CircleCheck, CircleDashed, UsersRound } from "lucide-react";
+import { Ban, CircleCheck, ClipboardList, UsersRound } from "lucide-react";
 import type { CalendarLesson } from "./calendar-model";
 import styles from "./lesson-markers.module.css";
 
@@ -15,14 +15,14 @@ export function LessonMarkers({ lesson }: { lesson: CalendarLesson }): ReactJSX.
   if (lesson.appointment || lesson.experimental) return null;
   const recorded = lesson.state === "RECORDED" || lesson.attendanceOnly;
   const cancelled = lesson.state === "CANCELLED";
-  let Icon = CircleDashed;
+  let Icon = ClipboardList;
   if (cancelled) Icon = Ban;
   else if (recorded) Icon = CircleCheck;
   const label = lessonPresenceLabel(lesson);
   const guests = lesson.guestCount;
   return (
     <span className={styles.markers} aria-hidden="true">
-      <span className={styles.marker} data-recorded={recorded && !cancelled} title={label}>
+      <span className={styles.marker} title={label}>
         <Icon />
       </span>
       {guests > 0 && (

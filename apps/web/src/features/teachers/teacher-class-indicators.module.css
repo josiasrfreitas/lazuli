@@ -145,10 +145,6 @@
 @media (min-width: 901px) and (min-height: 700px) {
   .rows:not(:empty) {
     flex: 1 0 auto;
-    contain: size;
-    contain-intrinsic-block-size: 2.875rem;
-    overflow-y: auto;
-    scrollbar-width: thin;
   }
   .row:focus-visible {
     outline-offset: -2px;
