@@ -65,5 +65,20 @@ export const assessmentConfirmSchema = assessmentProgressSchema.extend({
   decision: z.enum(["APPROVED", "REPEAT"]),
   reason: z.string().trim().min(1, "Informe a justificativa pedagógica.").max(MAX_REASON),
 });
+/** Class-wide entry: one save per student, each applying the same rules as a single save. */
+export const MAX_ASSESSMENT_BATCH = 60;
+export const assessmentBatchSaveSchema = z
+  .object({ entries: z.array(assessmentSaveSchema).min(1).max(MAX_ASSESSMENT_BATCH) })
+  .strict()
+  .superRefine((value, context) => {
+    const ids = value.entries.map((entry) => entry.progressId);
+    if (new Set(ids).size !== ids.length)
+      context.addIssue({
+        code: "custom",
+        path: ["entries"],
+        message: "Aluno repetido no mesmo lançamento.",
+      });
+  });
 export type AssessmentSave = z.infer<typeof assessmentSaveSchema>;
+export type AssessmentBatchSave = z.infer<typeof assessmentBatchSaveSchema>;
 export type AssessmentConfirm = z.infer<typeof assessmentConfirmSchema>;

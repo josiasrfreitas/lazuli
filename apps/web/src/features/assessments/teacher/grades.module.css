@@ -1,0 +1,309 @@
+/* Teacher grades: paper panels on the chalk canvas, scores coloured by the 60 cut. */
+.pickers {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem;
+  min-width: 0;
+}
+.stagePicker {
+  width: 100%;
+}
+/* Classes scroll sideways on phones instead of wrapping into uneven rows. */
+.classScroller {
+  display: flex;
+  min-width: 0;
+  margin-inline: -1rem;
+  padding-inline: 1rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.classScroller::-webkit-scrollbar {
+  display: none;
+}
+.overview {
+  display: grid;
+  gap: 1.25rem;
+}
+.average {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+}
+.averageValue {
+  font-size: 2.75rem;
+  font-weight: 650;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  color: var(--heading);
+}
+.averageValue[data-tone="below"] {
+  color: var(--mark-absent);
+}
+.averageCaption {
+  font-size: 0.875rem;
+  color: var(--muted-foreground);
+}
+.bars {
+  display: grid;
+  gap: 0.875rem;
+  margin: 0;
+}
+.barRow {
+  display: grid;
+  grid-template-columns: 6.5rem minmax(0, 1fr) 3rem;
+  align-items: center;
+  gap: 0.75rem;
+}
+.barRow dt {
+  font-size: 0.875rem;
+  color: var(--foreground);
+}
+.barRow dd {
+  margin: 0;
+  min-width: 0;
+}
+.barTrack {
+  position: relative;
+}
+/* The 60 cut, drawn as a chalk tick across the bar. */
+.barTrack::after {
+  position: absolute;
+  top: -0.25rem;
+  bottom: -0.25rem;
+  left: 60%;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--foreground);
+  content: "";
+  opacity: 0.55;
+}
+.barValue {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.barValue[data-tone="below"] {
+  color: var(--mark-absent);
+}
+.barValue[data-tone="empty"] {
+  color: var(--muted-foreground);
+  font-weight: 400;
+}
+.legend {
+  font-size: 0.8125rem;
+  color: var(--muted-foreground);
+}
+.filters {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+.filter {
+  display: grid;
+  gap: 0.125rem;
+  min-height: 4.25rem;
+  padding: 0.625rem 0.75rem;
+  border: 2px solid transparent;
+  border-radius: 0.75rem;
+  color: var(--foreground);
+  text-align: left;
+  background: var(--muted);
+  transition:
+    background-color var(--lz-duration-fast) var(--lz-ease-standard),
+    border-color var(--lz-duration-fast) var(--lz-ease-standard);
+}
+.filter:hover {
+  background: var(--accent);
+}
+.filter:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.filter[aria-pressed="true"] {
+  border-color: var(--primary);
+  background: var(--accent);
+}
+.filterCount {
+  font-size: 1.5rem;
+  font-weight: 650;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+.filter[data-tone="pass"] .filterCount {
+  color: var(--mark-present);
+}
+.filter[data-tone="below"] .filterCount {
+  color: var(--mark-absent);
+}
+.filter[data-tone="empty"] .filterCount {
+  color: var(--warning);
+}
+.filterLabel {
+  font-size: 0.8125rem;
+  line-height: 1.25;
+  color: var(--muted-foreground);
+}
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.list > li + li {
+  border-top: 1px solid var(--border-subtle);
+}
+.columns {
+  display: none;
+}
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.625rem 0.75rem;
+  min-height: 4rem;
+  padding: 0.75rem 0.25rem;
+  color: var(--foreground);
+  border-radius: 0.5rem;
+  transition: background-color var(--lz-duration-fast) var(--lz-ease-standard);
+}
+.row:hover {
+  background: var(--muted);
+}
+.row:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+.identity {
+  min-width: 0;
+}
+.name {
+  display: block;
+  font-size: 0.9375rem;
+  font-weight: 550;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  margin-top: 0.25rem;
+  font-size: 0.8125rem;
+  color: var(--muted-foreground);
+}
+.chevron {
+  color: var(--muted-foreground);
+}
+.scores {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.375rem;
+}
+.cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.75rem;
+  padding: 0.25rem;
+  border-radius: 0.5rem;
+  background: var(--muted);
+}
+.cell[data-tone="pass"] {
+  color: var(--mark-present);
+  background: var(--mark-present-surface);
+}
+.cell[data-tone="below"] {
+  color: var(--mark-absent);
+  background: var(--mark-absent-surface);
+}
+.cell[data-tone="empty"] {
+  color: var(--muted-foreground);
+}
+.cellLabel {
+  font-size: 0.6875rem;
+  line-height: 1.2;
+  color: var(--muted-foreground);
+}
+.cellValue {
+  font-size: 0.9375rem;
+  font-weight: 650;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+.cell[data-partial="true"] .cellValue::after {
+  content: "*";
+  font-weight: 400;
+}
+.empty {
+  display: grid;
+  justify-items: start;
+  gap: 0.75rem;
+  padding: 0.5rem 0;
+}
+.empty p {
+  max-width: 34rem;
+  font-size: 0.9375rem;
+  color: var(--muted-foreground);
+}
+@media (min-width: 640px) {
+  .stagePicker {
+    width: 16rem;
+  }
+  .classScroller {
+    margin-inline: 0;
+    padding-inline: 0;
+  }
+  .overview {
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+    align-items: start;
+    gap: 2rem;
+  }
+  .filters {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .filter {
+    grid-template-columns: 3rem minmax(0, 1fr);
+    align-items: center;
+    min-height: 3.5rem;
+  }
+  .columns,
+  .row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 22rem) 1rem;
+  }
+  .columns {
+    display: grid;
+    gap: 0.75rem;
+    padding: 0 0.25rem 0.5rem;
+    font-size: 0.8125rem;
+    color: var(--muted-foreground);
+  }
+  .columnScores {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.375rem;
+    text-align: center;
+  }
+  .scores {
+    grid-row: 1;
+    grid-column: 2;
+  }
+  .chevron {
+    grid-row: 1;
+    grid-column: 3;
+  }
+  .cellLabel {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .row,
+  .filter {
+    transition: none;
+  }
+}

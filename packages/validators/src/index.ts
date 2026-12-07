@@ -223,7 +223,10 @@ export {
   assessmentSaveSchema,
   assessmentObservationsSchema,
   assessmentConfirmSchema,
+  assessmentBatchSaveSchema,
+  MAX_ASSESSMENT_BATCH,
   type AssessmentSave,
+  type AssessmentBatchSave,
   type AssessmentConfirm,
 } from "./assessment.js";
 export { leadSourceLabels, leadSourceSchema } from "./lead-source.js";

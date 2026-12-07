@@ -1,0 +1,189 @@
+/* Class-wide grade entry: one column of thumb-sized score fields and a sticky save bar. */
+.setup {
+  display: grid;
+  gap: 1rem;
+}
+.setupRow {
+  display: grid;
+  gap: 1rem;
+}
+.field {
+  display: grid;
+  gap: 0.375rem;
+  min-width: 0;
+}
+.fieldLabel {
+  font-size: 0.8125rem;
+  font-weight: 550;
+  color: var(--foreground);
+}
+.date {
+  width: 10rem;
+}
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.list > li + li {
+  border-top: 1px solid var(--border-subtle);
+}
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  padding: 0.875rem 0.25rem;
+  transition: background-color var(--lz-duration-base) var(--lz-ease-standard);
+}
+.row[data-state="saved"] {
+  background: var(--mark-present-surface);
+}
+.row[data-state="error"] {
+  background: var(--mark-absent-surface);
+}
+.row[data-blocked="true"] {
+  opacity: 0.62;
+}
+.who {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+}
+/* Phones give the name the avatar's width; the score field already anchors each row. */
+.avatar {
+  display: none;
+}
+.name {
+  display: block;
+  font-size: 0.9375rem;
+  font-weight: 550;
+  line-height: 1.3;
+  color: var(--foreground);
+  overflow-wrap: anywhere;
+}
+.hint {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.125rem 0.5rem;
+  margin-top: 0.125rem;
+  font-size: 0.8125rem;
+  line-height: 1.35;
+  color: var(--muted-foreground);
+}
+.entry {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+.score {
+  width: 5.5rem;
+}
+.verdict {
+  display: none;
+  min-width: 6.5rem;
+  font-size: 0.8125rem;
+  font-weight: 550;
+}
+.verdict[data-tone="pass"] {
+  color: var(--mark-present);
+}
+.verdict[data-tone="below"] {
+  color: var(--mark-absent);
+}
+.verdict[data-tone="empty"] {
+  color: var(--muted-foreground);
+  font-weight: 400;
+}
+.dot {
+  display: inline-block;
+  width: 0.625rem;
+  height: 0.625rem;
+  flex-shrink: 0;
+  border-radius: 999px;
+  background: var(--muted);
+}
+.dot[data-tone="pass"] {
+  background: var(--mark-present);
+}
+.dot[data-tone="below"] {
+  background: var(--mark-absent);
+}
+.extra {
+  display: grid;
+  grid-column: 1 / -1;
+  gap: 0.5rem;
+}
+.error {
+  font-size: 0.8125rem;
+  font-weight: 550;
+  color: var(--mark-absent);
+}
+.bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: grid;
+  gap: 0.75rem;
+  margin: 0 -1rem -2rem;
+  padding: 0.875rem 1rem calc(0.875rem + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--border-subtle);
+  background: var(--surface-raised);
+}
+.barMain {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+.summary {
+  min-width: 0;
+  font-size: 0.875rem;
+  line-height: 1.35;
+  color: var(--muted-foreground);
+}
+.summary strong {
+  color: var(--foreground);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.notice {
+  font-size: 0.8125rem;
+  font-weight: 550;
+  color: var(--foreground);
+}
+@media (min-width: 640px) {
+  .setupRow {
+    grid-template-columns: auto auto;
+    justify-content: start;
+    align-items: end;
+    gap: 1.5rem;
+  }
+  .verdict {
+    display: inline;
+  }
+  .avatar {
+    display: inline-flex;
+  }
+  .row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding-inline: 0.5rem;
+  }
+  .bar {
+    margin: 0 0 -2.5rem;
+    padding-inline: 1.5rem;
+    border-top: 0;
+    border-radius: 0.875rem 0.875rem 0 0;
+  }
+}
+@media (min-width: 1024px) {
+  .bar {
+    margin-bottom: -3rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .row {
+    transition: none;
+  }
+}

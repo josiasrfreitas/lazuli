@@ -1,0 +1,340 @@
+"use client";
+import { useEffect, useState, type ReactElement } from "react";
+import { parseAsString, parseAsStringLiteral, useQueryState } from "nuqs";
+import { Save } from "lucide-react";
+import {
+  Button,
+  Field,
+  FieldError,
+  Input,
+  Label,
+  SegmentedControl,
+  SegmentedControlItem,
+} from "@lazuli/ui";
+import { trpc } from "~/lib/trpc";
+import { maskDateBR } from "~/lib/masks";
+import { schoolToday } from "~/features/class-records/calendar-model";
+import { SelectControl } from "~/features/classes/form-controls";
+import { DiscardRegistrationDialog } from "~/features/shared/discard-registration-dialog";
+import { TeacherPage, TeacherQueryState } from "~/features/teacher-workspace/shared";
+import { Panel } from "~/features/teacher-workspace/kit/kit";
+import { ClassPerformanceLoading } from "../assessment-loading";
+import { COMPETENCES, COMPETENCE_LABELS, PHASES, type Assessment } from "../shared";
+import {
+  batchBaseline,
+  currentScore,
+  formatScore,
+  slotBlocker,
+  type BatchSlot,
+} from "./grade-model";
+import { useBatchEntry, type BatchEntryState } from "./use-batch-entry";
+import { BatchRow } from "./batch-row";
+import styles from "./batch.module.css";
+
+const UNIT_LABELS = { BLOCK_ONE: "1ª unidade", BLOCK_TWO: "2ª unidade", RECOVERY: "Recuperação" };
+
+/** "Lançar notas da turma": one slot (unit + competence + date), every student in one column. */
+export function ClassGradeEntryPage(): ReactElement {
+  const [classId] = useQueryState("turma", parseAsString);
+  const classes = trpc.assessments.classes.useQuery();
+  const current = classes.data?.find((row) => row.id === classId) ?? classes.data?.[0];
+  return (
+    <TeacherPage
+      title="Lançar notas"
+      description={current ? `${current.name} · ${current.semester}` : undefined}
+      back={current ? `/avaliacoes?turma=${current.id}` : "/avaliacoes"}
+    >
+      <TeacherQueryState
+        pending={classes.isPending}
+        error={classes.error}
+        retry={() => void classes.refetch()}
+        label="Carregando turmas"
+        loading={<ClassPerformanceLoading />}
+      />
+      {classes.data?.length === 0 && (
+        <p className="text-sm text-muted-foreground">Nenhuma turma sob sua responsabilidade.</p>
+      )}
+      {current && <ClassEntry key={current.id} classId={current.id} />}
+    </TeacherPage>
+  );
+}
+
+function ClassEntry({ classId }: { classId: string }): ReactElement {
+  const query = trpc.assessments.class.useQuery({ classId });
+  if (query.isPending || query.error)
+    return (
+      <TeacherQueryState
+        pending={query.isPending}
+        error={query.error}
+        retry={() => void query.refetch()}
+        label="Carregando alunos"
+        loading={<ClassPerformanceLoading />}
+      />
+    );
+  if (query.data.length === 0)
+    return (
+      <Panel>
+        <p className="text-sm text-muted-foreground">
+          Nenhum aluno com percurso vigente nesta turma.
+        </p>
+      </Panel>
+    );
+  return <EntryWorkspace rows={query.data} />;
+}
+
+function EntryWorkspace({ rows }: { rows: Assessment[] }): ReactElement {
+  const [phase, setPhase] = useQueryState(
+    "unidade",
+    parseAsStringLiteral(PHASES).withDefault("BLOCK_ONE"),
+  );
+  const [competence, setCompetence] = useQueryState(
+    "competencia",
+    parseAsStringLiteral(COMPETENCES).withDefault("ORAL"),
+  );
+  const [stageId, setStageId] = useQueryState("estagio", parseAsString.withDefault("all"));
+  const [pendingSlot, setPendingSlot] = useState<(() => void) | null>(null);
+  const stages = [...new Map(rows.map((row) => [row.stage.id, row.stage.name])).entries()];
+  const stage = stages.some(([id]) => id === stageId) ? stageId : "all";
+  const slot: BatchSlot = { phase, competence };
+  const visible = orderForSlot(
+    stage === "all" ? rows : rows.filter((row) => row.stage.id === stage),
+    slot,
+  );
+  const entry = useBatchEntry({ rows: visible, slot, today: rows[0]?.today ?? schoolToday() });
+  useLeaveGuard(entry.dirty);
+
+  function guarded(apply: () => void): void {
+    if (entry.dirty) setPendingSlot(() => apply);
+    else {
+      entry.reset();
+      apply();
+    }
+  }
+
+  return (
+    <form
+      className="contents"
+      noValidate
+      onSubmit={(event) => {
+        event.preventDefault();
+        void entry.submit();
+      }}
+    >
+      <Panel title="O que você está lançando" labelledBy="batch-setup">
+        <div className={styles.setup}>
+          <div className={styles.setupRow}>
+            <SlotChoice
+              label="Unidade"
+              value={phase}
+              options={PHASES.map((item) => ({ value: item, label: UNIT_LABELS[item] }))}
+              onChange={(value) => guarded(() => void setPhase(value as typeof phase))}
+            />
+            <DateField entry={entry} />
+          </div>
+          <SlotChoice
+            label="Competência"
+            value={competence}
+            options={COMPETENCES.map((item) => ({
+              value: item,
+              label: COMPETENCE_LABELS[item],
+              short: item === "PARTICIPATION" ? "Particip." : undefined,
+            }))}
+            onChange={(value) => guarded(() => void setCompetence(value as typeof competence))}
+          />
+          {stages.length > 1 && (
+            <div className="w-full sm:w-64">
+              <SelectControl
+                name="batch-stage"
+                label="Estágio"
+                value={stage}
+                onChange={(value) => guarded(() => void setStageId(value === "all" ? null : value))}
+                choices={[
+                  { value: "all", label: "Todos os estágios" },
+                  ...stages.map(([value, label]) => ({ value, label })),
+                ]}
+              />
+            </div>
+          )}
+          {phase === "RECOVERY" && (
+            <Field className="max-w-xl">
+              <Label htmlFor="batch-recovery">Recuperação realizada</Label>
+              <Input
+                id="batch-recovery"
+                value={entry.recoveryReason}
+                placeholder="Ex.: revisão orientada e nova prova oral"
+                onChange={(event) => entry.setRecoveryReason(event.target.value)}
+              />
+            </Field>
+          )}
+        </div>
+      </Panel>
+      <Panel
+        title={`${COMPETENCE_LABELS[competence]} · ${UNIT_LABELS[phase]}`}
+        description={`${visible.length} ${visible.length === 1 ? "aluno" : "alunos"} · Enter leva ao próximo aluno · notas de 0 a 100, corte 60`}
+        labelledBy="batch-students"
+      >
+        <ul className={styles.list}>
+          {visible.map((row) => (
+            <BatchRow
+              key={`${row.progressId}/${phase}/${competence}`}
+              row={row}
+              baseline={batchBaseline(row, slot)}
+              draft={entry.drafts[row.progressId]}
+              error={entry.errors[row.progressId] ?? ""}
+              saved={entry.saved.has(row.progressId)}
+              blocker={slotBlocker(row, slot)}
+              context={phase === "RECOVERY" ? unitsAverage(row, competence) : null}
+              showStage={stages.length > 1 && stage === "all"}
+              disabled={entry.pending}
+              onChange={(patch) => entry.change(row.progressId, patch)}
+            />
+          ))}
+        </ul>
+      </Panel>
+      <SaveBar entry={entry} />
+      {pendingSlot && (
+        <DiscardRegistrationDialog
+          onKeep={() => setPendingSlot(null)}
+          onDiscard={() => {
+            entry.reset();
+            pendingSlot();
+            setPendingSlot(null);
+          }}
+        />
+      )}
+    </form>
+  );
+}
+
+/** Recovery lists the students who need it first; students who cannot take it yet go last. */
+function orderForSlot(rows: Assessment[], slot: BatchSlot): Assessment[] {
+  if (slot.phase !== "RECOVERY") return rows;
+  const rank = (row: Assessment): number => {
+    if (slotBlocker(row, slot)) return 2;
+    const { value } = currentScore(row.results.find((item) => item.competence === slot.competence));
+    return value !== null && value < 60 ? 0 : 1;
+  };
+  return rows.toSorted((left, right) => rank(left) - rank(right));
+}
+
+function unitsAverage(row: Assessment, competence: BatchSlot["competence"]): string | null {
+  const average = row.results.find((item) => item.competence === competence)?.average ?? null;
+  return average === null ? null : `Média das unidades: ${formatScore(average)}`;
+}
+
+function SlotChoice({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  options: { value: string; label: string; short?: string | undefined }[];
+  onChange: (value: string) => void;
+}): ReactElement {
+  const id = `batch-${label.toLowerCase()}`;
+  return (
+    <div className={styles.field}>
+      <span id={id} className={styles.fieldLabel}>
+        {label}
+      </span>
+      <SegmentedControl
+        aria-labelledby={id}
+        className="w-full sm:w-fit"
+        value={value}
+        onValueChange={(next) => {
+          if (next && next !== value) onChange(next);
+        }}
+      >
+        {options.map((option) => (
+          <SegmentedControlItem
+            key={option.value}
+            value={option.value}
+            aria-label={option.label}
+            className="flex-1 sm:flex-none"
+          >
+            {option.short ? (
+              <>
+                <span className="sm:hidden">{option.short}</span>
+                <span className="hidden sm:inline">{option.label}</span>
+              </>
+            ) : (
+              option.label
+            )}
+          </SegmentedControlItem>
+        ))}
+      </SegmentedControl>
+    </div>
+  );
+}
+
+function DateField({ entry }: { entry: BatchEntryState }): ReactElement {
+  return (
+    <Field className={styles.date}>
+      <Label htmlFor="batch-date">Data das notas novas</Label>
+      <Input
+        id="batch-date"
+        inputMode="numeric"
+        autoComplete="off"
+        placeholder="dd/mm/aaaa"
+        value={entry.date}
+        invalid={Boolean(entry.dateError)}
+        onChange={(event) => entry.setDate(maskDateBR(event.target.value))}
+      />
+      <FieldError match={Boolean(entry.dateError)}>{entry.dateError}</FieldError>
+    </Field>
+  );
+}
+
+function SaveBar({ entry }: { entry: BatchEntryState }): ReactElement {
+  return (
+    <div className={styles.bar}>
+      {entry.needsCorrection && (
+        <Field>
+          <Label htmlFor="batch-correction">Justificativa da correção</Label>
+          <Input
+            id="batch-correction"
+            size="sm"
+            value={entry.correctionReason}
+            placeholder="Por que as notas confirmadas mudaram?"
+            onChange={(event) => entry.setCorrectionReason(event.target.value)}
+          />
+        </Field>
+      )}
+      <div className={styles.barMain}>
+        <p className={styles.summary} role="status">
+          {entry.notice ? (
+            <span className={styles.notice}>{entry.notice}</span>
+          ) : entry.changedCount === 0 ? (
+            "Digite as notas; nada é salvo até você confirmar."
+          ) : (
+            <>
+              <strong>{entry.changedCount}</strong>{" "}
+              {entry.changedCount === 1 ? "alteração" : "alterações"}
+              {entry.belowCount > 0 && (
+                <>
+                  {" · "}
+                  <strong>{entry.belowCount}</strong> abaixo de 60
+                </>
+              )}
+            </>
+          )}
+        </p>
+        <Button type="submit" data-batch-save="" loading={entry.pending} disabled={!entry.dirty}>
+          <Save aria-hidden="true" />
+          Salvar notas
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function useLeaveGuard(dirty: boolean): void {
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (event: BeforeUnloadEvent): void => event.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
+}

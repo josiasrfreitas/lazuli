@@ -3,6 +3,7 @@ import {
   assessmentProgressSchema,
   assessmentSaveSchema,
   assessmentConfirmSchema,
+  assessmentBatchSaveSchema,
 } from "@lazuli/validators";
 import { adminProcedure, router, staffProcedure } from "../trpc/init.js";
 import {
@@ -12,6 +13,7 @@ import {
   readStudentAssessments,
 } from "./read.js";
 import { saveAssessment, confirmAssessment } from "./write.js";
+import { saveAssessmentBatch } from "./batch.js";
 
 export const assessmentsRouter = router({
   classes: staffProcedure.query(({ ctx }) =>
@@ -50,6 +52,16 @@ export const assessmentsRouter = router({
         saveAssessment({ database, staffUser: ctx.staffUser, now: ctx.now ?? new Date() }, input),
       ),
     ),
+  saveBatch: staffProcedure.input(assessmentBatchSaveSchema).mutation(({ ctx, input }) =>
+    saveAssessmentBatch(
+      {
+        transaction: (work) => ctx.db.$transaction(work),
+        staffUser: ctx.staffUser,
+        now: ctx.now ?? new Date(),
+      },
+      input,
+    ),
+  ),
   confirm: adminProcedure
     .input(assessmentConfirmSchema)
     .mutation(({ ctx, input }) =>

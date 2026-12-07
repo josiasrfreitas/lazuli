@@ -16,6 +16,7 @@ const labels: Record<string, string> = {
   "assessmentFiles.remove": "Assessment file removed",
   "assessments.classes": "Classes available for assessment retrieved",
   "assessments.save": "Assessment saved",
+  "assessments.saveBatch": "Class assessment entry saved",
   "assessments.confirm": "Assessment confirmed",
   "attendance.sessionRoster": "Session attendance roster retrieved",
   "attendance.confirmSession": "Session attendance confirmed",
