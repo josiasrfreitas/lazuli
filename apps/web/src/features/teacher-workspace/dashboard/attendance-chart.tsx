@@ -34,8 +34,8 @@ type WeekTotals = { present: number; marked: number };
 const MONTH_DAY_START = 5;
 const QUARTER = 0.25;
 const HALF = 0.5;
-const DOT = { r: 3.5, fill: "var(--card)", stroke: "var(--primary)", strokeWidth: 2 };
-const ACTIVE_DOT = { r: 5, fill: "var(--primary)", stroke: "var(--card)", strokeWidth: 2 };
+const DOT = { ["r"]: 3.5, fill: "var(--card)", stroke: "var(--primary)", strokeWidth: 2 };
+const ACTIVE_DOT = { ["r"]: 5, fill: "var(--primary)", stroke: "var(--card)", strokeWidth: 2 };
 
 function weekTotals(rows: WeeklyRows, classId: string): Map<string, WeekTotals> {
   const weeks = new Map<string, WeekTotals>();
