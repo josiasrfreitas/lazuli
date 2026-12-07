@@ -53,10 +53,8 @@ export async function processDueEnrollmentActions(input: {
   const due = await dueActions(input.database, today);
   let applied = 0;
   for (const action of due) {
-    if (
-      (action.kind === "ENTRY" || action.kind === "RETURN") &&
-      !(await entryHasCoverage(input.database, action))
-    ) {
+    const startsMembership = action.kind === "ENTRY" || action.kind === "RETURN";
+    if (startsMembership && !(await entryHasCoverage(input.database, action))) {
       await cancelUncoveredEntry(input, action);
       continue;
     }
@@ -67,7 +65,7 @@ export async function processDueEnrollmentActions(input: {
     if (claimed.count === 0) continue;
     if ((action.kind === "PAUSE" || action.kind === "EXIT") && !(await applyExit(input, action)))
       continue;
-    if (action.kind === "ENTRY" || action.kind === "RETURN") {
+    if (startsMembership) {
       await input.database.student.updateMany({
         where: {
           status: "INTAKE",
