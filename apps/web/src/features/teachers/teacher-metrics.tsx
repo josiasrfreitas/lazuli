@@ -7,7 +7,7 @@ import { TeacherClassIndicators } from "./teacher-class-indicators";
 import { TeacherOccurrencesDialog } from "./teacher-occurrences-dialog";
 import { TeacherOccurrencePreview } from "./teacher-occurrence-preview";
 import { TeacherHealthInfo } from "./teacher-health-info";
-import { TeacherHealthContext } from "./teacher-health-context";
+import { TeacherHealthCoverage } from "./teacher-health-context";
 import { TeacherHealthDistribution } from "./teacher-health-distribution";
 import { trpc } from "~/lib/trpc";
 import { TeacherMetricDetails, type MetricDetail } from "./teacher-metric-details";
@@ -56,10 +56,20 @@ export function TeacherMetrics({
               : "Média dos scores individuais, sem duplicar alunos"}
           </p>
           <TeacherHealthDistribution data={data} pending={pending} />
-          <TeacherHealthContext data={data} />
-          <MetricAction disabled={!data} onClick={onStudents}>
-            Ver alunos por turma
-          </MetricAction>
+          {data && <TeacherHealthCoverage data={data} />}
+          <div className={`${styles.cardAction} flex flex-wrap items-center justify-between gap-1`}>
+            <Button
+              variant="link"
+              size="sm"
+              disabled={!data}
+              onClick={(event) => open("health", event.currentTarget)}
+            >
+              Ver detalhes dos scores <ArrowRight aria-hidden="true" />
+            </Button>
+            <Button variant="ghost" size="sm" disabled={!data} onClick={onStudents}>
+              Ver alunos por turma
+            </Button>
+          </div>
         </MetricContainer>
         <TeacherOccurrencePreview
           data={data}
@@ -147,30 +157,6 @@ function MetricReading({
     </div>
   );
 }
-function MetricAction({
-  disabled,
-  children,
-  onClick,
-}: {
-  disabled: boolean;
-  children: ReactNode;
-  onClick: (button: HTMLButtonElement) => void;
-}): ReactElement {
-  return (
-    <div className={styles.cardAction}>
-      <Button
-        variant="link"
-        size="sm"
-        disabled={disabled}
-        onClick={(event) => onClick(event.currentTarget)}
-      >
-        {children}
-        <ArrowRight aria-hidden="true" />
-      </Button>
-    </div>
-  );
-}
-
 function MetricDetailsPanel({
   detail,
   data,

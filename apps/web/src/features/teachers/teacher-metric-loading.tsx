@@ -43,24 +43,3 @@ export function TeacherOccurrenceLoading(): ReactElement {
     </>
   );
 }
-
-export function TeacherHealthContextLoading(): ReactElement {
-  return (
-    <div className={styles.healthContext} aria-hidden="true">
-      <InlineSkeleton className="w-40" />
-      <div className={styles.healthFocusList}>
-        {Array.from({ length: 3 }, (_unused, index) => (
-          <div key={index} className={styles.healthFocus}>
-            <InlineSkeleton className="size-6" />
-            <InlineSkeleton shape="block" className="h-5 w-10 justify-self-end" />
-            <div className={styles.healthFocusName}>
-              <InlineSkeleton className="w-full" />
-              <InlineSkeleton className="w-2/3" />
-            </div>
-          </div>
-        ))}
-      </div>
-      <InlineSkeleton className="w-5/6" />
-    </div>
-  );
-}

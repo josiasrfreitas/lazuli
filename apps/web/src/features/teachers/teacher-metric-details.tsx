@@ -16,6 +16,7 @@ import {
   SegmentedControlItem,
   type DataTableColumn,
 } from "@lazuli/ui";
+import { TeacherHealthHighlights } from "./teacher-health-context";
 import { HealthScoreValue } from "./health-score-value";
 import styles from "./teacher-overview.module.css";
 import { formatClassSchedule } from "~/features/classes/labels";
@@ -207,6 +208,7 @@ function MetricDetailsBody({
   const rows = metricRows(data, { detail, group });
   return (
     <div className={styles.metricDetailsBody}>
+      {detail === "health" && <TeacherHealthHighlights data={data} />}
       {detail === "learning" && data.ambiguousGrades > 0 && (
         <p>
           {data.ambiguousGrades} notas sem vínculo inequívoco com uma turma não foram incluídas.
