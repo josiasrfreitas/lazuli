@@ -149,6 +149,12 @@ export const contractSelect = {
 
 export type SelectedContract = Prisma.ContractGetPayload<{ select: typeof contractSelect }>;
 
+/** First name and the second name's initial, as in the compact class labels. */
+function shortTeacherName(fullName: string): string {
+  const [first, second] = fullName.trim().split(/\s+/u);
+  return second ? `${first} ${second.charAt(0)}.` : (first ?? "");
+}
+
 function academicPlacements(
   student: SelectedContract["student"],
   now: Date,
@@ -164,7 +170,7 @@ function academicPlacements(
     .flatMap((enrollment) => {
       const teacher = usualTeacherOn(enrollment.class, responsibilityDate);
       return enrollment.progressRecords.map(({ stage }) => ({
-        description: `${teacher?.name ?? "Sem professor"} · ${stage.name || stage.internalCode}`,
+        description: `${teacher ? shortTeacherName(teacher.name) : "Sem professor"} · ${stage.internalCode}`,
         stageCode: stage.internalCode,
         classCode: enrollment.class.portalClassName,
         modality: formatClassScheduleType(enrollment.class.scheduleType),

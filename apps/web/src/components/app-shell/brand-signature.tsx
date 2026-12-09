@@ -3,6 +3,30 @@ import type { ReactNode } from "react";
 
 import { cn } from "@lazuli/ui";
 
+/** Light artwork hides in dark mode; dark artwork shows only there (or always on navy). */
+const LIGHT_ONLY = "dark:hidden";
+const DARK_ONLY = "hidden dark:block";
+
+function LazuliWordmark({ onNavy }: { onNavy: boolean }): ReactNode {
+  return (
+    <svg aria-hidden="true" className="size-full text-brand" viewBox="0 0 330 100">
+      <image
+        className={onNavy ? "hidden" : LIGHT_ONLY}
+        height="100"
+        href="/brand/lazuli-wordmark-light.svg"
+        width="320"
+      />
+      <image
+        className={onNavy ? undefined : DARK_ONLY}
+        height="100"
+        href="/brand/lazuli-wordmark-dark.svg"
+        width="320"
+      />
+      <circle data-brand-dot cx="317" cy="69" fill="currentColor" r="5" />
+    </svg>
+  );
+}
+
 /** Use the matching brand artwork without waiting for client theme hydration. */
 function BrandArtwork({
   kind,
@@ -13,33 +37,15 @@ function BrandArtwork({
   onNavy: boolean;
   teacher?: boolean;
 }): ReactNode {
-  if (kind === "wordmark" && teacher) return <TeacherWordmark onNavy={onNavy} />;
-  if (kind === "wordmark") {
-    return (
-      <svg aria-hidden="true" className="size-full text-brand" viewBox="0 0 330 100">
-        <image
-          className={onNavy ? "hidden" : "dark:hidden"}
-          height="100"
-          href="/brand/lazuli-wordmark-light.svg"
-          width="320"
-        />
-        <image
-          className={onNavy ? undefined : "hidden dark:block"}
-          height="100"
-          href="/brand/lazuli-wordmark-dark.svg"
-          width="320"
-        />
-        <circle data-brand-dot cx="317" cy="69" fill="currentColor" r="5" />
-      </svg>
-    );
-  }
+  if (kind === "wordmark")
+    return teacher ? <TeacherWordmark onNavy={onNavy} /> : <LazuliWordmark onNavy={onNavy} />;
 
   const artwork = teacher && kind === "symbol-small" ? "symbol-small-teacher" : kind;
   return (
     <>
       <Image
         alt=""
-        className={cn("size-full object-contain", onNavy ? "hidden" : "dark:hidden")}
+        className={cn("size-full object-contain", onNavy ? "hidden" : LIGHT_ONLY)}
         height={100}
         width={100}
         src={`/brand/lazuli-${artwork}-light.svg`}
@@ -47,7 +53,7 @@ function BrandArtwork({
       />
       <Image
         alt=""
-        className={cn("size-full object-contain", !onNavy && "hidden dark:block")}
+        className={cn("size-full object-contain", !onNavy && DARK_ONLY)}
         height={100}
         width={100}
         src={`/brand/lazuli-${artwork}-dark.svg`}
@@ -82,13 +88,13 @@ function TeacherWordmark({ onNavy }: { onNavy: boolean }): ReactNode {
       </defs>
       <g mask={`url(#${TEACHER_WORDMARK_CUT})`}>
         <image
-          className={onNavy ? "hidden" : "dark:hidden"}
+          className={onNavy ? "hidden" : LIGHT_ONLY}
           height="100"
           href="/brand/lazuli-wordmark-light.svg"
           width="320"
         />
         <image
-          className={onNavy ? undefined : "hidden dark:block"}
+          className={onNavy ? undefined : DARK_ONLY}
           height="100"
           href="/brand/lazuli-wordmark-dark.svg"
           width="320"
@@ -135,17 +141,34 @@ export function BrandSignature({
       >
         <BrandArtwork onNavy={onNavy} teacher={teacher} kind={entry ? "symbol" : "symbol-small"} />
       </span>
-      <span
-        aria-hidden="true"
-        className={cn(
-          entry ? "-ml-1.5 h-16 w-52" : "h-8 w-28",
-          !entry &&
-            !expanded &&
-            "opacity-0 transition-opacity duration-200 group-hover/sidebar:opacity-100 group-has-[:focus-visible]/sidebar:opacity-100 group-has-[[data-popup-open]]/sidebar:opacity-100 motion-reduce:transition-none",
-        )}
-      >
+      <WordmarkSlot entry={entry} expanded={expanded}>
         <BrandArtwork onNavy={onNavy} teacher={teacher} kind="wordmark" />
-      </span>
+      </WordmarkSlot>
     </p>
+  );
+}
+
+/** The collapsed sidebar reveals the wordmark only on hover, focus or an open menu. */
+function WordmarkSlot({
+  entry,
+  expanded,
+  children,
+}: {
+  entry: boolean;
+  expanded: boolean;
+  children: ReactNode;
+}): ReactNode {
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        entry ? "-ml-1.5 h-16 w-52" : "h-8 w-28",
+        !entry &&
+          !expanded &&
+          "opacity-0 transition-opacity duration-200 group-hover/sidebar:opacity-100 group-has-[:focus-visible]/sidebar:opacity-100 group-has-[[data-popup-open]]/sidebar:opacity-100 motion-reduce:transition-none",
+      )}
+    >
+      {children}
+    </span>
   );
 }

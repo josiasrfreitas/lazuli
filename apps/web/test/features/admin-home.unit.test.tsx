@@ -129,13 +129,13 @@ void it("lists a placement without a class by how long ago it was recorded", () 
     date: "2026-10-01",
     action: { kind: "link" as const, href: "/organizacao?semestre=s-1&visao=review" },
   };
-  const row = homeItemRow("nextClass", item, "2026-10-23");
+  const row = homeItemRow("nextClass", { item, today: "2026-10-23" });
   assert.equal(row?.fact, "Indicado há 22 dias");
   assert.equal(row?.tone, "attention");
   assert.equal(row?.detail, "2027.1 · Teens 4");
   assert.equal(row?.href, "/organizacao?semestre=s-1&visao=review");
   assert.equal(
-    homeItemRow("nextClass", { ...item, date: "2026-10-23" }, "2026-10-23")?.fact,
+    homeItemRow("nextClass", { item: { ...item, date: "2026-10-23" }, today: "2026-10-23" })?.fact,
     "Indicado hoje",
   );
   const group = {
@@ -153,19 +153,22 @@ void it("lists a placement without a class by how long ago it was recorded", () 
 });
 
 void it("colours a pending case by its own urgency tier, never by its group", () => {
-  const student = (date: string): Parameters<typeof homeItemRow>[1] => ({
+  const student = (date: string): Parameters<typeof homeItemRow>[1]["item"] => ({
     id: "aluno-1",
     title: "Ana Lima",
     detail: "Definir a primeira turma",
     date,
     action: { kind: "link", href: "/alunos/aluno-1" },
   });
-  const waiting = homeItemRow("students", student("2026-09-20"), "2026-10-23");
+  const waiting = homeItemRow("students", { item: student("2026-09-20"), today: "2026-10-23" });
   assert.equal(waiting?.tone, "critical");
   assert.equal(waiting?.fact, "Há 33 dias");
   assert.equal(waiting?.href, "/alunos/aluno-1?voltar=%2F");
-  assert.equal(homeItemRow("students", student("2026-10-20"), "2026-10-23")?.tone, "calm");
-  const contract = homeItemRow("contracts", student("2026-10-13"), "2026-10-23");
+  assert.equal(
+    homeItemRow("students", { item: student("2026-10-20"), today: "2026-10-23" })?.tone,
+    "calm",
+  );
+  const contract = homeItemRow("contracts", { item: student("2026-10-13"), today: "2026-10-23" });
   assert.equal(contract?.tone, "attention");
   assert.equal(contract?.href, "/alunos/aluno-1?criarContrato=1&voltar=%2F");
 });

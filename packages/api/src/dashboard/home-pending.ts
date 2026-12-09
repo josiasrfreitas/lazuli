@@ -73,7 +73,7 @@ function readGroup(database: Database, input: Scope & { pagination: Page }): Pro
       return coveragePage(database, { now: input.now, page });
     }
     case "planning": {
-      return readPlanningPending(database, page);
+      return readPlanningPending(database, { ...page, now: input.now });
     }
     case "students":
     case "contracts": {

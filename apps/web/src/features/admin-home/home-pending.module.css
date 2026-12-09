@@ -222,10 +222,6 @@
   transform: rotate(180deg);
   transition-duration: var(--open-ms);
 }
-.destination {
-  flex-shrink: 0;
-}
-
 /* Height follows the content with one decelerating curve; no slide. */
 .reveal {
   display: grid;

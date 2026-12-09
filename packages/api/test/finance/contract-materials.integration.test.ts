@@ -583,7 +583,8 @@ for (const scheduleType of ["REGULAR", "PERSONALIZED"] as const) {
         data: {
           name: randomUUID(),
           startDate: new Date("2026-01-01"),
-          endDate: new Date(scheduleType === "REGULAR" ? "2026-02-28" : "2026-06-30"),
+          // The semester outlives the stage schedule: only the schedule decides material timing.
+          endDate: new Date("2026-06-30"),
         },
       });
       const group = await tx.class.create({
@@ -644,11 +645,12 @@ for (const scheduleType of ["REGULAR", "PERSONALIZED"] as const) {
         assert.equal(withoutDestination.materialNeeds.length, 1);
         assert.equal(withoutDestination.materialNeeds[0]!.nextStage, next.name);
         assert.equal(withoutDestination.materialNeeds[0]!.stagePending, false);
+        // Far from seeded periods, which would collide with the no-overlap constraint.
         const nextSemester = await tx.period.create({
           data: {
             name: randomUUID(),
-            startDate: new Date("2026-07-01"),
-            endDate: new Date("2026-12-31"),
+            startDate: new Date("2035-07-01"),
+            endDate: new Date("2035-12-31"),
           },
         });
         await tx.semesterPlacement.create({
@@ -698,17 +700,53 @@ for (const scheduleType of ["REGULAR", "PERSONALIZED"] as const) {
       };
       assert.equal(await statusOf(true), "ACQUIRE");
       await tx.stage.update({ where: { id: next.id }, data: { deletedAt: NOW } });
-      if (scheduleType === "REGULAR") {
-        assert.equal(await statusOf(true), "DEFINE_STAGE");
-      } else {
-        assert.equal(await statusOf(), "TRACK_END");
-        assert.equal(await actionableCount(), 0);
-      }
+      // The end of the track needs no decision, whatever the schedule type.
+      assert.equal(await statusOf(), "TRACK_END");
+      assert.equal(await actionableCount(), 0);
       await tx.stage.update({ where: { id: next.id }, data: { deletedAt: null } });
       const moveEnd = (end: string): Promise<object> =>
-        scheduleType === "REGULAR"
-          ? tx.period.update({ where: { id: semester.id }, data: { endDate: new Date(end) } })
-          : tx.stagePlan.update({ where: { id: plan.id }, data: { plannedEndOn: new Date(end) } });
+        tx.stagePlan.update({ where: { id: plan.id }, data: { plannedEndOn: new Date(end) } });
+      // Reaching the end of the schedule without passing grades keeps the same book.
+      await moveEnd("2026-01-31");
+      const assessment = await tx.stageAssessment.create({
+        data: {
+          studentId: values.studentId,
+          stageId,
+          startedOn: new Date("2026-01-01"),
+          createdById: ADMIN.id,
+          grades: {
+            create: (["ORAL", "LISTENING", "WRITTEN", "PARTICIPATION"] as const).map(
+              (competence, index) => ({
+                phase: "BLOCK_ONE" as const,
+                competence,
+                score: index === 0 ? 40 : 80,
+                assessedOn: new Date("2026-01-20"),
+                recordedById: ADMIN.id,
+              }),
+            ),
+          },
+        },
+      });
+      await tx.assessmentGrade.createMany({
+        data: (["ORAL", "LISTENING", "WRITTEN", "PARTICIPATION"] as const).map((competence) => ({
+          assessmentId: assessment.id,
+          phase: "BLOCK_TWO" as const,
+          competence,
+          score: 70,
+          assessedOn: new Date("2026-01-30"),
+          recordedById: ADMIN.id,
+        })),
+      });
+      await tx.pedagogicalProgress.update({
+        where: { id: enrollment.progressRecords[0]!.id },
+        data: { assessmentId: assessment.id },
+      });
+      assert.equal(await statusOf(), "REPEAT");
+      assert.equal(await actionableCount(), 0);
+      await tx.pedagogicalProgress.update({
+        where: { id: enrollment.progressRecords[0]!.id },
+        data: { assessmentId: null },
+      });
       await moveEnd("2026-06-01");
       const coveredSummary = await service.studentSummary({
         studentId: values.studentId,

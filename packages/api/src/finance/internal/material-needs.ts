@@ -10,7 +10,6 @@ const enrollmentSelect = {
       id: true,
       portalClassName: true,
       scheduleType: true,
-      semester: { select: { endDate: true } },
       sharedStageId: true,
       stagePlan: { select: { stageId: true, plannedEndOn: true, deletedAt: true } },
     },
@@ -133,14 +132,14 @@ function projectMaterialNeed(input: {
   if (!progress) return [];
   const plannedEndOn = materialPlannedEnd({ enrollment, progress, studentId });
   if (!plannedEndOn) return [];
-  const nextResult = nextMaterialStage({ enrollment, progress, stages });
+  const nextResult = nextMaterialStage({ progress, stages });
   if (!nextResult) return [];
   const { next } = nextResult;
   const attention = stageMaterialAttention({
     asOf,
     plannedEndOn,
     currentStageId: progress.stage.id,
-    nextStageId: next?.id ?? null,
+    nextStageId: next.id,
     acquiredStageIds,
   });
   if (!attention) return [];
@@ -151,13 +150,14 @@ function projectMaterialNeed(input: {
       className: enrollment.class.portalClassName,
       mode: enrollment.class.scheduleType,
       currentStage: progress.stage.name,
-      nextStage: next?.name ?? null,
+      nextStage: next.name,
       plannedEndOn,
       ...attention,
     },
   ];
 }
 
+/** The stage's own schedule decides when the next book is due, for Regular and PPT alike. */
 function materialPlannedEnd(input: {
   enrollment: Enrollment;
   progress: Progress;
@@ -165,25 +165,20 @@ function materialPlannedEnd(input: {
 }): string | null {
   const { enrollment, progress, studentId } = input;
   const ppt = enrollment.class.scheduleType === "PERSONALIZED";
-  if (!ppt) return toDateOnlyString(enrollment.class.semester.endDate);
   const plan = ppt ? progress.stagePlan : enrollment.class.stagePlan;
   if (!plan || plan.deletedAt || plan.stageId !== progress.stage.id) return null;
   if (ppt && progress.stagePlan?.studentId !== studentId) return null;
   return toDateOnlyString(plan.plannedEndOn);
 }
 
+/** The next stage of the same track; without one the track ends and nothing is due. */
 function nextMaterialStage(input: {
-  enrollment: Enrollment;
   progress: Progress;
   stages: Stage[];
-}): { next: { id: string; name: string } | null } | null {
-  const { enrollment, progress, stages } = input;
-  const ppt = enrollment.class.scheduleType === "PERSONALIZED";
-  const organization = enrollment.sourceSemesterPlacements[0];
-  const successor = stages.find(
+}): { next: { id: string; name: string } } | null {
+  const { progress, stages } = input;
+  const next = stages.find(
     (stage) => stage.trackId === progress.stage.trackId && stage.sequence > progress.stage.sequence,
   );
-  const next = ppt ? successor : (organization?.stage ?? successor);
-  if (ppt && !successor) return null;
-  return { next: next ?? null };
+  return next ? { next } : null;
 }

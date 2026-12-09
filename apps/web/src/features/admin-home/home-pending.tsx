@@ -37,7 +37,7 @@ type OverdueQuery = {
   data: RouterOutputs["dashboard"]["overdueContracts"] | undefined;
   isPending: boolean;
   isError: boolean;
-  refetch: () => Promise<unknown>;
+  refetch: () => Promise<object>;
 };
 const FINANCE_KINDS = new Set<HomeGroup["kind"]>(["contracts", "renewals", "materials"]);
 const SKELETON_GROUPS = 5;
@@ -57,27 +57,7 @@ export function HomePending({
   businessError: boolean;
   initialLessons?: InitialDashboardData["pendingLessons"];
 }): ReactElement {
-  const lessons = trpc.dashboard.pendingLessonSummaries.useQuery(undefined, {
-    refetchInterval: PENDING_REFRESH_MS,
-    ...(initialLessons
-      ? { initialData: initialLessons.data, initialDataUpdatedAt: initialLessons.updatedAt }
-      : {}),
-  });
-  const formation = useFormationRisk(data?.today);
-  const hasFinance = Boolean(data?.canViewFinance && business && business.overdueCents > 0);
-  const overdue = trpc.dashboard.overdueContracts.useQuery(undefined, {
-    enabled: hasFinance,
-    refetchInterval: PENDING_REFRESH_MS,
-  });
-  const groups = data
-    ? pendingGroups({
-        data,
-        business: hasFinance ? business : undefined,
-        overdue,
-        teachers: lessons.data ?? [],
-        formation,
-      })
-    : [];
+  const { groups, lessons, formation } = useHomePendingGroups({ data, business, initialLessons });
   const quiet = Boolean(data) && groups.length === 0 && !lessons.isPending;
   return (
     <section className={styles.pending} aria-labelledby="home-pending-title">
@@ -101,6 +81,44 @@ export function HomePending({
   );
 }
 
+/** Every pending source the list needs, fetched and refreshed together. */
+function useHomePendingGroups({
+  data,
+  business,
+  initialLessons,
+}: {
+  data: HomeData | undefined;
+  business: BusinessData | undefined;
+  initialLessons: InitialDashboardData["pendingLessons"] | undefined;
+}): {
+  groups: PendingGroupView[];
+  lessons: { isPending: boolean; isError: boolean; refetch: () => Promise<object> };
+  formation: FormationRisk;
+} {
+  const lessons = trpc.dashboard.pendingLessonSummaries.useQuery(undefined, {
+    refetchInterval: PENDING_REFRESH_MS,
+    ...(initialLessons
+      ? { initialData: initialLessons.data, initialDataUpdatedAt: initialLessons.updatedAt }
+      : {}),
+  });
+  const formation = useFormationRisk(data?.today);
+  const hasFinance = Boolean(data?.canViewFinance && business && business.overdueCents > 0);
+  const overdue = trpc.dashboard.overdueContracts.useQuery(undefined, {
+    enabled: hasFinance,
+    refetchInterval: PENDING_REFRESH_MS,
+  });
+  const groups = data
+    ? pendingGroups({
+        data,
+        business: hasFinance ? business : undefined,
+        overdue,
+        teachers: lessons.data ?? [],
+        formation,
+      })
+    : [];
+  return { groups, lessons, formation };
+}
+
 function pendingGroups(input: {
   data: HomeData;
   business: BusinessData | undefined;
@@ -114,53 +132,66 @@ function pendingGroups(input: {
   });
 }
 
-function groupView(
+type GroupInput = Parameters<typeof pendingGroups>[0];
+
+function groupView(meta: PendingGroupMeta, input: GroupInput): PendingGroupView | null {
+  const { business, overdue } = input;
+  if (meta.id === "overdue") return business ? overdueView(meta, { business, overdue }) : null;
+  if (meta.id === "formation") return formationView(meta, input.formation);
+  if (meta.id === "lessons") return lessonsView(meta, input);
+  return pagesView(meta, input.data);
+}
+
+function formationView(meta: PendingGroupMeta, formation: FormationRisk): PendingGroupView | null {
+  if (formation.plans.length === 0) return null;
+  const rows = formation.plans.map((plan) => formationRow(plan, formation.semesterId));
+  return {
+    meta: {
+      ...meta,
+      destination: {
+        ...meta.destination,
+        href: `/turmas/formacao?semestre=${formation.semesterId}`,
+      },
+    },
+    total: rows.length,
+    tone: "attention",
+    subtitle: [{ text: "Abaixo do mínimo de alunos", tone: "attention" }],
+    source: {
+      type: "static",
+      state: staticRows({ rows, pending: false, error: false, retry: formation.retry }),
+    },
+  };
+}
+
+function lessonsView(
   meta: PendingGroupMeta,
-  input: Parameters<typeof pendingGroups>[0],
-): PendingGroupView | null {
-  const { data, business, overdue, teachers, formation } = input;
-  if (meta.id === "overdue") return business ? overdueView(meta, business, overdue) : null;
-  if (meta.id === "formation") {
-    if (formation.plans.length === 0) return null;
-    const rows = formation.plans.map((plan) => formationRow(plan, formation.semesterId));
-    return {
-      meta: {
-        ...meta,
-        destination: {
-          ...meta.destination,
-          href: `/turmas/formacao?semestre=${formation.semesterId}`,
-        },
-      },
-      total: rows.length,
-      tone: "attention",
-      subtitle: [{ text: "Abaixo do mínimo de alunos", tone: "attention" }],
-      source: {
-        type: "static",
-        state: staticRows({ rows, pending: false, error: false, retry: formation.retry }),
-      },
-    };
-  }
-  if (meta.id === "lessons") {
-    const total = teachers.reduce((sum, teacher) => sum + teacher.total, 0);
-    const late = teachers.some((teacher) => teacher.high > 0);
-    const lessonGroup = data.groups.find((item) => item.kind === "lessons");
-    const preview = lessonPreviewTiers(lessonGroup, data.today);
-    return {
-      meta,
-      total,
-      tone: strongestTier([...preview, late ? "attention" : "info"]),
-      subtitle: lessonSubtitle(teachers.length, lessonGroup, data.today),
-      source: { type: "lessons", teachers },
-    };
-  }
+  { data, teachers }: Pick<GroupInput, "data" | "teachers">,
+): PendingGroupView {
+  const total = teachers.reduce((sum, teacher) => sum + teacher.total, 0);
+  const late = teachers.some((teacher) => teacher.high > 0);
+  const lessonGroup = data.groups.find((item) => item.kind === "lessons");
+  const preview = lessonPreviewTiers(lessonGroup, data.today);
+  return {
+    meta,
+    total,
+    tone: strongestTier([...preview, late ? "attention" : "info"]),
+    subtitle: lessonSubtitle({ teachers: teachers.length, group: lessonGroup, today: data.today }),
+    source: { type: "lessons", teachers },
+  };
+}
+
+function pagesView(meta: PendingGroupMeta, data: HomeData): PendingGroupView | null {
   const kind = kindOf(meta.id);
   const group = data.groups.find((item) => item.kind === kind);
   if (!kind || !group || (FINANCE_KINDS.has(kind) && !data.canViewFinance)) return null;
   const preview = [...group.items, ...(group.historyItem ? [group.historyItem] : [])];
-  const tones = preview.flatMap((item) => homeItemRow(kind, item, data.today)?.tone ?? []);
+  const tones = preview.flatMap(
+    (item) => homeItemRow(kind, { item, today: data.today })?.tone ?? [],
+  );
+  const history = kind === "appointments" ? (group.historyTotal ?? 0) : 0;
   return {
     meta,
-    total: group.total + (kind === "appointments" ? (group.historyTotal ?? 0) : 0),
+    total: group.total + history,
     tone: strongestTier(tones),
     subtitle: groupSubtitle(group, data.today),
     source: { type: "pages", kind, today: data.today },
@@ -169,10 +200,9 @@ function groupView(
 
 function overdueView(
   meta: PendingGroupMeta,
-  business: BusinessData,
-  overdue: OverdueQuery,
+  { business, overdue }: { business: BusinessData; overdue: OverdueQuery },
 ): PendingGroupView {
-  const rows = (overdue.data ?? []).map(overdueRow);
+  const rows = (overdue.data ?? []).map((contract) => overdueRow(contract));
   const cents = overdue.data
     ? overdue.data.reduce((sum, contract) => sum + contract.balanceCents, 0)
     : business.overdueCents;

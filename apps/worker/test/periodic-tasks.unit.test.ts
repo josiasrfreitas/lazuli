@@ -12,7 +12,7 @@ void test("registers recurring business work with stable schedules and replica-w
     },
   };
   const workflows = createPeriodicTasks(hatchet);
-  assert.equal(workflows.length, 5);
+  assert.equal(workflows.length, 6);
   assert.deepEqual(
     definitions.map(({ name, onCrons }) => ({ name, onCrons })),
     [
@@ -21,6 +21,7 @@ void test("registers recurring business work with stable schedules and replica-w
       { name: "files-recover", onCrons: ["0 10 6 * * *"] },
       { name: "student-health-refresh", onCrons: ["0 20 6 * * *"] },
       { name: "calendar-reconcile", onCrons: ["0 0 6 * * *"] },
+      { name: "stage-plans-ensure", onCrons: ["0 25 3 * * *"] },
     ],
   );
   for (const definition of definitions) {

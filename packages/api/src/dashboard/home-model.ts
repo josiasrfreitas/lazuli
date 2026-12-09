@@ -80,8 +80,9 @@ export const HOME_GROUP_INFO: Record<HomeGroupKind, Omit<HomeGroup, "kind" | "to
     attention: true,
   },
   planning: {
-    title: "Turmas com planejamento a revisar",
-    description: "Turmas com itens do planejamento fora do período letivo.",
+    title: "Planejamento a revisar",
+    description:
+      "Turmas com itens fora do período letivo e estágios em uso sem programação importada.",
     area: "school",
     attention: true,
   },

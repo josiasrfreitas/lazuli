@@ -25,11 +25,11 @@ export type PendingRowsState = {
 };
 
 type Query = {
-  data?: unknown;
+  data?: object | undefined;
   isPending: boolean;
   isError: boolean;
   isFetching: boolean;
-  refetch: () => Promise<unknown>;
+  refetch: () => Promise<object>;
 };
 
 function pagedState<T extends Query>(input: {
@@ -49,7 +49,7 @@ function pagedState<T extends Query>(input: {
   if (first && failed(first)) status = "error";
   let more: PendingRowsState["more"] = "idle";
   if (later.some((query) => query.isPending && !query.isError)) more = "loading";
-  if (later.some(failed)) more = "error";
+  if (later.some((query) => failed(query))) more = "error";
   return {
     rows: unique(rows),
     total,
@@ -72,15 +72,19 @@ function unique(rows: PendingRow[]): PendingRow[] {
 }
 
 /** Infinite pages of one `dashboard.pending` queue, fetched and refreshed only while open. */
-export function usePendingPages(
-  kind: HomeGroup["kind"],
-  today: string,
-  enabled: boolean,
-): PendingRowsState {
+export function usePendingPages({
+  kind,
+  today,
+  enabled,
+}: {
+  kind: HomeGroup["kind"];
+  today: string;
+  enabled: boolean;
+}): PendingRowsState {
   const [pages, setPages] = useState(1);
-  const queries = trpc.useQueries((t) =>
+  const queries = trpc.useQueries((client) =>
     Array.from({ length: pages }, (_value, index) =>
-      t.dashboard.pending(
+      client.dashboard.pending(
         { kind, page: index + 1, pageSize: PENDING_PAGE_SIZE },
         { enabled, refetchInterval: enabled ? PENDING_REFRESH_MS : false },
       ),
@@ -88,7 +92,7 @@ export function usePendingPages(
   );
   const total = queries[0]?.data?.total ?? 0;
   const rows = queries.flatMap((query) =>
-    (query.data?.items ?? []).flatMap((item) => homeItemRow(kind, item, today) ?? []),
+    (query.data?.items ?? []).flatMap((item) => homeItemRow(kind, { item, today }) ?? []),
   );
   return pagedState({
     queries,
@@ -112,9 +116,9 @@ export function useLessonPages(teachers: Teacher[], enabled: boolean): PendingRo
     })),
   );
   const loaded = units.slice(0, count);
-  const queries = trpc.useQueries((t) =>
+  const queries = trpc.useQueries((client) =>
     loaded.map((unit) =>
-      t.dashboard.pendingLessonPage(
+      client.dashboard.pendingLessonPage(
         { teacherId: unit.teacherId, page: unit.page, pageSize: PENDING_PAGE_SIZE },
         { enabled },
       ),
@@ -163,6 +167,13 @@ export type FormationRisk = {
   retry: () => void;
 };
 
+type Board = RouterOutputs["semesterOrganization"]["detail"];
+
+function plansAtRisk(data: Board | undefined, today: string | undefined): FormationRisk["plans"] {
+  if (!data || !today || dateOnly(data.semester.endDate) < today) return [];
+  return data.plans.filter((plan) => atRisk(data, plan));
+}
+
 /** Classes of the current formation board still below their minimum of expected students. */
 export function useFormationRisk(today: string | undefined): FormationRisk {
   const periods = trpc.semesterOrganization.semesters.useQuery(undefined, {
@@ -177,13 +188,8 @@ export function useFormationRisk(today: string | undefined): FormationRisk {
     { semesterId },
     { enabled, refetchInterval: PENDING_REFRESH_MS },
   );
-  const data = board.data;
-  const plans =
-    data && today && dateOnly(data.semester.endDate) >= today
-      ? data.plans.filter((plan) => atRisk(data, plan))
-      : [];
   return {
-    plans,
+    plans: plansAtRisk(board.data, today),
     semesterId,
     pending: periods.isPending || (enabled && board.isPending),
     failed: periods.isError || board.isError,

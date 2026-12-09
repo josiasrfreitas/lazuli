@@ -91,6 +91,8 @@ export type FormationPlan = RouterOutputs["semesterOrganization"]["detail"]["pla
 const DAY_MS = 86_400_000;
 const FOURTEEN_DAYS_OR_MORE = "há 14+ dias";
 const SEVEN_TO_THIRTEEN_DAYS = "há 7–13 dias";
+const THIRTY_PLUS_DAYS = "há 30+ dias";
+const FOURTEEN_TO_TWENTY_NINE_DAYS = "há 14–29 dias";
 const RECORD_TIERS = {
   critical: FOURTEEN_DAYS_OR_MORE,
   attention: SEVEN_TO_THIRTEEN_DAYS,
@@ -162,10 +164,10 @@ export const PENDING_GROUPS: readonly PendingGroupMeta[] = [
     title: "Planejamento a revisar",
     icon: ClipboardList,
     area: "lessons",
-    noun: ["turma", "turmas"],
+    noun: ["pendência", "pendências"],
     destination: { href: "/turmas", label: "turmas" },
-    tierLabels: { attention: "fora do período letivo" },
-    empty: "Nenhuma turma com planejamento fora do período letivo.",
+    tierLabels: { attention: "a revisar" },
+    empty: "Nenhum planejamento fora do período letivo ou sem programação.",
   },
   {
     id: "lessons",
@@ -229,8 +231,8 @@ export const PENDING_GROUPS: readonly PendingGroupMeta[] = [
     noun: ["aluno", "alunos"],
     destination: students("class", "alunos sem turma"),
     tierLabels: {
-      critical: "há 30+ dias",
-      attention: "há 14–29 dias",
+      critical: THIRTY_PLUS_DAYS,
+      attention: FOURTEEN_TO_TWENTY_NINE_DAYS,
       info: SEVEN_TO_THIRTEEN_DAYS,
     },
     empty: "Nenhum aluno aguardando a primeira turma.",
@@ -253,8 +255,8 @@ export const PENDING_GROUPS: readonly PendingGroupMeta[] = [
     noun: ["aluno", "alunos"],
     destination: students("nextClass", "alunos sem turma no próximo semestre"),
     tierLabels: {
-      critical: "há 30+ dias",
-      attention: "há 14–29 dias",
+      critical: THIRTY_PLUS_DAYS,
+      attention: FOURTEEN_TO_TWENTY_NINE_DAYS,
       info: SEVEN_TO_THIRTEEN_DAYS,
     },
     empty: "Nenhum aluno sem turma no próximo semestre.",
@@ -287,8 +289,8 @@ export const PENDING_GROUPS: readonly PendingGroupMeta[] = [
     noun: ["interessado", "interessados"],
     destination: students("allocation", "alunos aguardando alocação"),
     tierLabels: {
-      critical: "há 30+ dias",
-      attention: "há 14–29 dias",
+      critical: THIRTY_PLUS_DAYS,
+      attention: FOURTEEN_TO_TWENTY_NINE_DAYS,
       info: SEVEN_TO_THIRTEEN_DAYS,
     },
     empty: "Nenhum interessado aguardando turma.",
@@ -399,18 +401,28 @@ function coverageRow({ item, today }: RowInput): PendingRow | null {
   };
 }
 
+function planningFact(detail: string): string {
+  const outside = /(\d+) ite/u.exec(detail)?.[1];
+  if (outside) return plural(Number(outside), ["item fora", "itens fora"]);
+  return detail.startsWith("Programação não importada") ? "Sem programação" : "A revisar";
+}
+
 function planningRow({ item }: RowInput): PendingRow | null {
   const href = link(item);
   if (!href) return null;
-  const outside = /(\d+) ite/u.exec(item.detail)?.[1];
   return {
     id: item.id,
     title: item.title,
     href,
-    fact: outside ? plural(Number(outside), ["item fora", "itens fora"]) : "A revisar",
+    fact: planningFact(item.detail),
     tone: "attention",
     detail: item.detail,
   };
+}
+
+function appointmentFact(age: number | null): string {
+  if (age === null) return "Sem registro";
+  return age === 0 ? "Hoje" : `Há ${days(age)}`;
 }
 
 function appointmentRow({ item, today }: RowInput): PendingRow | null {
@@ -420,10 +432,15 @@ function appointmentRow({ item, today }: RowInput): PendingRow | null {
     id: item.id,
     title: item.title,
     href: `/alunos/${item.action.studentId}?secao=pedagogico&atendimento=${item.id}&voltar=%2F`,
-    fact: age === null ? "Sem registro" : age === 0 ? "Hoje" : `Há ${days(age)}`,
+    fact: appointmentFact(age),
     tone: age === null ? "calm" : tier(age, URGENCY_LIMITS.appointments),
     ...(item.date ? { detail: `${shortDate(item.date)} · ${item.detail.split(" · ")[0]}` } : {}),
   };
+}
+
+function renewalFact(left: number | null): string {
+  if (left === null) return "A renovar";
+  return left === 0 ? "Termina hoje" : `Em ${days(left)}`;
 }
 
 function renewalRow({ item, today }: RowInput): PendingRow | null {
@@ -434,7 +451,7 @@ function renewalRow({ item, today }: RowInput): PendingRow | null {
     id: item.id,
     title: item.title,
     href,
-    fact: left === null ? "A renovar" : left === 0 ? "Termina hoje" : `Em ${days(left)}`,
+    fact: renewalFact(left),
     tone: left === null ? "calm" : renewalTone(left),
     ...(item.date ? { detail: `Término ${shortDate(item.date)}` } : {}),
   };
@@ -514,12 +531,8 @@ const ROWS: Record<HomeGroup["kind"], RowBuilder> = {
   },
 };
 
-export function homeItemRow(
-  kind: HomeGroup["kind"],
-  item: HomeItem,
-  today: string,
-): PendingRow | null {
-  return ROWS[kind]({ item, today });
+export function homeItemRow(kind: HomeGroup["kind"], input: RowInput): PendingRow | null {
+  return ROWS[kind](input);
 }
 
 export function overdueRow(contract: OverdueContract): PendingRow {
@@ -600,59 +613,54 @@ const STATIC_SUBTITLES: Partial<Record<HomeGroup["kind"], string>> = {
   documents: "Anexos do cadastro a completar",
   materials: "Fim do estágio",
   placement: "Aplicação ou correção pendente",
-  planning: "Itens fora do período letivo",
+  planning: "Itens fora do período ou programação ausente",
 };
 
 /**
  * The single most actionable fact the home data supports. Server order makes the first preview
  * item the oldest (or lowest score, or soonest end) for the queues used here.
  */
+type SubtitleInput = { group: HomeGroup; first: HomeItem; row: PendingRow; age: string };
+const oldestFact = ({ row }: SubtitleInput): PendingSubtitle => [
+  part(`Mais antigo ${row.fact.toLowerCase()}`, row.tone),
+];
+const SUBTITLES: Partial<Record<HomeGroup["kind"], (input: SubtitleInput) => PendingSubtitle>> = {
+  health: ({ row }) => [part(`Menor score ${/\d+/u.exec(row.fact)?.[0] ?? ""}`.trim(), row.tone)],
+  occurrences: ({ row, age }) => [part(`Mais antiga ${age}`, row.tone)],
+  appointments: oldestFact,
+  students: oldestFact,
+  contracts: oldestFact,
+  allocation: oldestFact,
+  nextClass: ({ row, age }) => [part(`Mais antigo ${age}`, row.tone)],
+  renewals: ({ row }) => [
+    part(`Próximo término ${row.fact.toLowerCase().replace("termina ", "")}`, row.tone),
+  ],
+  semester: ({ group, first }) => [
+    part(first.date ? `Primeira entrada ${dayMonth(first.date)}` : group.description),
+  ],
+  coverage: ({ row }) => [part(`Saída ${row.fact.toLowerCase()}`, row.tone)],
+};
+
 export function groupSubtitle(group: HomeGroup, today: string): PendingSubtitle {
   const fixed = STATIC_SUBTITLES[group.kind];
   if (fixed) return [part(fixed)];
   const first = (group.kind === "appointments" ? group.historyItem : undefined) ?? group.items[0];
-  const row = first ? homeItemRow(group.kind, first, today) : null;
-  if (!first || !row) return [part(group.description)];
-  const age = since(ageOf(first.date, today)).toLowerCase();
-  switch (group.kind) {
-    case "health": {
-      return [part(`Menor score ${/\d+/u.exec(row.fact)?.[0] ?? ""}`.trim(), row.tone)];
-    }
-    case "occurrences": {
-      return [part(`Mais antiga ${age}`, row.tone)];
-    }
-    case "appointments": {
-      return [part(`Mais antigo ${row.fact.toLowerCase()}`, row.tone)];
-    }
-    case "students":
-    case "contracts":
-    case "allocation": {
-      return [part(`Mais antigo ${row.fact.toLowerCase()}`, row.tone)];
-    }
-    case "nextClass": {
-      return [part(`Mais antigo ${age}`, row.tone)];
-    }
-    case "renewals": {
-      return [part(`Próximo término ${row.fact.toLowerCase().replace("termina ", "")}`, row.tone)];
-    }
-    case "semester": {
-      return [part(first.date ? `Primeira entrada ${dayMonth(first.date)}` : group.description)];
-    }
-    case "coverage": {
-      return [part(`Saída ${row.fact.toLowerCase()}`, row.tone)];
-    }
-    default: {
-      return [part(group.description)];
-    }
-  }
+  const row = first ? homeItemRow(group.kind, { item: first, today }) : null;
+  const subtitle = SUBTITLES[group.kind];
+  if (!first || !row || !subtitle) return [part(group.description)];
+  return subtitle({ group, first, row, age: since(ageOf(first.date, today)).toLowerCase() });
 }
 
 /** "3 docentes · mais antiga há 35 dias", from the summaries and the oldest preview lesson. */
-export function lessonSubtitle(
-  teachers: number,
-  group: HomeGroup | undefined,
-  today: string,
-): PendingSubtitle {
+export function lessonSubtitle({
+  teachers,
+  group,
+  today,
+}: {
+  teachers: number;
+  group: HomeGroup | undefined;
+  today: string;
+}): PendingSubtitle {
   const oldest = group?.historyItem?.date ?? group?.items[0]?.date;
   const people = part(plural(teachers, ["docente", "docentes"]));
   if (!oldest) return [people];

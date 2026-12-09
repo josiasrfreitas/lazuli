@@ -168,7 +168,7 @@ function DestinationLink({ meta }: { meta: PendingGroupMeta }): ReactElement {
       nativeButton={false}
       variant="ghost"
       size="icon-sm"
-      className={styles.destination}
+      className="shrink-0"
       aria-label={label}
       title={label}
       render={<Link href={meta.destination.href} />}
@@ -198,7 +198,7 @@ function PagedCases({
   today: string;
   open: boolean;
 }): ReactElement {
-  return <CaseList group={group} state={usePendingPages(kind, today, open)} />;
+  return <CaseList group={group} state={usePendingPages({ kind, today, enabled: open })} />;
 }
 
 function LessonCases({

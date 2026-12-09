@@ -48,8 +48,8 @@ export const WORK_COPY: Record<
   },
   planning: {
     action: "Ver planejamento",
-    outcome: "Revise o planejamento na página de cada turma.",
-    scope: "Turmas com itens do planejamento fora do período letivo",
+    outcome: "Revise o planejamento da turma ou importe a programação do estágio.",
+    scope: "Turmas com itens fora do período letivo e estágios sem programação",
   },
   lessons: {
     action: "Conferir registros de aula",

@@ -253,6 +253,7 @@ export const PERIODIC_WORKFLOWS = {
   recovery: { name: "files-recover", cron: "0 10 6 * * *", timeout: "10m" },
   health: { name: "student-health-refresh", cron: "0 20 6 * * *", timeout: "10m" },
   calendar: { name: "calendar-reconcile", cron: "0 0 6 * * *", timeout: "10m" },
+  plans: { name: "stage-plans-ensure", cron: "0 25 3 * * *", timeout: "10m" },
 } as const;
 
 export const TABLE_EXPORT_WORKFLOW = "table-export";

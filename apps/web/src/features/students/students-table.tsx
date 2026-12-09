@@ -1,5 +1,5 @@
 import { StudentAvatar } from "~/components/student-avatar";
-import type { ReactElement, ReactNode } from "react";
+import type { CSSProperties, ReactElement, ReactNode } from "react";
 
 import { ClipboardList, MessageCircle, SearchX, UserRoundPlus } from "lucide-react";
 
@@ -79,29 +79,21 @@ const PENDING_WIDTH_CLASS: Record<ColumnWidth, string> = {
 };
 const STUDENT_MIN_REM = 16;
 const ACTIONS_REM = 6;
-// Static steps so Tailwind can see every class.
-const MIN_WIDTH_STEPS = [
-  [48, "min-w-[48rem]"],
-  [56, "min-w-[56rem]"],
-  [64, "min-w-[64rem]"],
-  [72, "min-w-[72rem]"],
-  [80, "min-w-[80rem]"],
-  [88, "min-w-[88rem]"],
-  [96, "min-w-[96rem]"],
-] as const;
+/** Pending layouts grow in 8rem steps, from 48rem up to 96rem. */
+const MIN_WIDTH = { step: 8, floor: 48, ceiling: 96, defaultRem: 42 } as const;
 
 function widthClass(layout: PendingLayout, column: ColumnSpec): string {
   return (layout.name === "default" ? WIDTH_CLASS : PENDING_WIDTH_CLASS)[column.width];
 }
 
-function minWidthClass(layout: PendingLayout): string {
-  if (layout.name === "default") return "min-w-2xl";
+function minWidthRem(layout: PendingLayout): number {
+  if (layout.name === "default") return MIN_WIDTH.defaultRem;
   const needed = layout.columns.reduce(
     (sum, column) => sum + PENDING_COLUMN_REM[column.width],
     STUDENT_MIN_REM + ACTIONS_REM,
   );
-  const step = MIN_WIDTH_STEPS.find(([rem]) => rem >= needed) ?? MIN_WIDTH_STEPS.at(-1);
-  return step?.[1] ?? "min-w-2xl";
+  const stepped = Math.ceil(needed / MIN_WIDTH.step) * MIN_WIDTH.step;
+  return Math.min(MIN_WIDTH.ceiling, Math.max(MIN_WIDTH.floor, stepped));
 }
 
 /** Widths live on `col` elements so header, skeleton and empty rows share them. */
@@ -387,7 +379,8 @@ export function StudentsTable({
         <Table
           aria-busy={state.kind === "loading"}
           aria-label="Lista de alunos"
-          className={cn("table-fixed", minWidthClass(layout))}
+          className="table-fixed min-w-(--students-table-min)"
+          style={{ "--students-table-min": `${minWidthRem(layout)}rem` } as CSSProperties}
         >
           <ColumnWidths layout={layout} />
           <TableHeader sticky>

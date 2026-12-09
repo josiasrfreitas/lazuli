@@ -49,7 +49,7 @@ const GROUPS: Record<
   },
   coverage: { title: "Turmas sem docente", score: 7, href: "/turmas", destination: "Turmas" },
   planning: {
-    title: "Turmas com planejamento a revisar",
+    title: "Planejamento a revisar",
     score: 4,
     href: "/turmas",
     destination: "Planejamento da turma",
