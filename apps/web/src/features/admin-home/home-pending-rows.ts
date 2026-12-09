@@ -252,7 +252,8 @@ export const PENDING_GROUPS: readonly PendingGroupMeta[] = [
     title: "Sem turma no próximo semestre",
     icon: CalendarX2,
     area: "registration",
-    noun: ["aluno", "alunos"],
+    // One case per placement: a student can wait in two tracks or periods at once.
+    noun: ["indicação", "indicações"],
     destination: students("nextClass", "alunos sem turma no próximo semestre"),
     tierLabels: {
       critical: THIRTY_PLUS_DAYS,
