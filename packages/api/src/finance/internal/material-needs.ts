@@ -85,6 +85,8 @@ export async function activeEnrollments(
         ...enrollmentSelect.sourceSemesterPlacements,
         where: {
           ...enrollmentSelect.sourceSemesterPlacements.where,
+          // Same rule as the queues: only a placement with a live stage chooses the book.
+          stage: { is: { deletedAt: null } },
           OR: [
             { effectiveDate: { gt: today } },
             { effectiveDate: null, semester: { startDate: { gt: today } } },
