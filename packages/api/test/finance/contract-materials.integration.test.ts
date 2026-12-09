@@ -704,10 +704,11 @@ for (const scheduleType of ["REGULAR", "PERSONALIZED"] as const) {
         // A placement in the same stage is a planned repeat: no new book to negotiate.
         await tx.semesterPlacement.update({ where: { id: advance.id }, data: { stageId } });
         assert.equal(await statusOf(), "REPEAT");
-        assert.deepEqual(
-          (await service.studentSummary({ studentId: values.studentId, now: NOW })).materialNeeds,
-          [],
-        );
+        const repeating = await service.studentSummary({
+          studentId: values.studentId,
+          now: NOW,
+        });
+        assert.deepEqual(repeating.materialNeeds, []);
         await tx.semesterPlacement.update({
           where: { id: advance.id },
           data: { stageId: next.id },
