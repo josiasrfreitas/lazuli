@@ -48,9 +48,9 @@ export async function savePlanWindow(
     throw badRequest("O início só pode ser alterado enquanto ainda estiver no futuro.");
   input = windowInSemester(input, scope);
   const rows = await windowProgramRows(context, { scope, plan, input });
-  if (!rows) assertWindowBounds(scope, { plan, input });
-  else
+  if (rows)
     input = { ...input, plannedEndOn: programEnd(scope, { rows, fallback: input.plannedEndOn }) };
+  else assertWindowBounds(scope, { plan, input });
   const data = {
     plannedStartOn: new Date(input.plannedStartOn),
     plannedEndOn: new Date(input.plannedEndOn),
@@ -310,12 +310,12 @@ function programEnd(
   scope: PlanningScope,
   { rows, fallback }: { rows: { plannedOn: Date }[]; fallback: string },
 ): string {
-  if (scope.class.scheduleType !== "PERSONALIZED" || rows.length === 0) return fallback;
-  const last = rows.reduce(
-    (latest, row) => (row.plannedOn > latest ? row.plannedOn : latest),
-    rows[0]!.plannedOn,
-  );
-  return dateOnly(last);
+  if (scope.class.scheduleType !== "PERSONALIZED") return fallback;
+  const last = rows
+    .map((row) => dateOnly(row.plannedOn))
+    .toSorted()
+    .at(-1);
+  return last ?? fallback;
 }
 function windowProgramRows(
   context: PlanningContext,
