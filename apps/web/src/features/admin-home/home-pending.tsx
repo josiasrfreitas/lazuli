@@ -1,22 +1,48 @@
-import type { ReactElement } from "react";
+"use client";
+import { useId, useRef, type ReactElement } from "react";
 import { Inbox } from "lucide-react";
 import type { RouterOutputs } from "@lazuli/api";
+import { strongestTier } from "~/lib/pending-urgency";
+import { trpc } from "~/lib/trpc";
 import type { BusinessData } from "./home-metrics";
 import type { InitialDashboardData } from "./home";
 import type { HomeData, HomeGroup } from "./home-parts";
-import { PendingRenewals } from "./home-pending-renewals";
-import { PendingFinance } from "./home-pending-finance";
-import { trpc } from "~/lib/trpc";
-import { PendingAppointments } from "./home-pending-appointments";
-import { PendingOccurrences } from "./home-pending-occurrences";
-import { PendingStudents } from "./home-pending-students";
-import { PendingPlacement } from "./home-pending-placement";
-import { PendingLessons } from "./home-pending-lessons";
-import { PendingCoverage } from "./home-pending-coverage";
-import { PendingPlanning } from "./home-pending-planning";
-import { PendingFormationRisk, useFormationRisk } from "./home-pending-formation-risk";
+import {
+  PENDING_REFRESH_MS,
+  staticRows,
+  useFormationRisk,
+  type FormationRisk,
+} from "./home-pending-data";
+import { CloseAnchorContext, useAnchoredClose } from "./home-pending-anchor";
+import { PendingAccordionGroup, type PendingGroupView } from "./home-pending-group";
+import {
+  agingTier,
+  formationRow,
+  GROUP_OF_KIND,
+  groupSubtitle,
+  homeItemRow,
+  lessonPreviewTiers,
+  lessonSubtitle,
+  overdueSubtitle,
+  money,
+  overdueRow,
+  PENDING_GROUPS,
+  type PendingGroupId,
+  type PendingGroupMeta,
+} from "./home-pending-rows";
 import styles from "./home-pending.module.css";
 
+type Teachers = RouterOutputs["dashboard"]["pendingLessonSummaries"];
+type OverdueQuery = {
+  data: RouterOutputs["dashboard"]["overdueContracts"] | undefined;
+  isPending: boolean;
+  isError: boolean;
+  refetch: () => Promise<object>;
+};
+const FINANCE_KINDS = new Set<HomeGroup["kind"]>(["contracts", "renewals", "materials"]);
+const SKELETON_GROUPS = 5;
+
+/** A2 · Sanfona limpa: one list of groups; each opens in place to show its cases. */
 export function HomePending({
   data,
   business,
@@ -31,281 +57,244 @@ export function HomePending({
   businessError: boolean;
   initialLessons?: InitialDashboardData["pendingLessons"];
 }): ReactElement {
-  const lessons = trpc.dashboard.pendingLessonSummaries.useQuery(undefined, {
-    refetchInterval: 60_000,
-    ...(initialLessons
-      ? { initialData: initialLessons.data, initialDataUpdatedAt: initialLessons.updatedAt }
-      : {}),
-  });
-  const lessonState: PendingLessonState = {
-    teachers: lessons.data ?? [],
-    pending: lessons.isPending,
-    error: lessons.isError,
-    success: lessons.isSuccess,
-    retry: () => void lessons.refetch(),
-  };
+  const { groups, lessons, formation } = useHomePendingGroups({ data, business, initialLessons });
+  const quiet = Boolean(data) && groups.length === 0 && !lessons.isPending;
   return (
     <section className={styles.pending} aria-labelledby="home-pending-title">
       <header className={styles.heading}>
         <h2 id="home-pending-title">Pendências</h2>
       </header>
-      <div className={styles.scrollport}>
-        <table className={styles.table} aria-label="Pendências">
-          <tbody>
-            <PendingRows
-              data={data}
-              business={business}
-              loading={loading}
-              businessError={businessError}
-              lessons={lessonState}
-            />
-          </tbody>
-        </table>
-      </div>
+      {groups.length > 0 && <PendingList groups={groups} />}
+      {!data && loading && <ListSkeleton />}
+      {quiet && (
+        <p className={styles.empty}>
+          <Inbox aria-hidden="true" />
+          Nenhuma pendência neste período.
+        </p>
+      )}
+      <PendingNotices
+        lessons={{ error: lessons.isError, retry: () => void lessons.refetch() }}
+        formation={formation}
+        financeUnavailable={Boolean(businessError && data?.canViewFinance)}
+      />
     </section>
   );
 }
 
-type PendingLessonState = {
-  teachers: RouterOutputs["dashboard"]["pendingLessonSummaries"];
-  pending: boolean;
-  error: boolean;
-  success: boolean;
-  retry: () => void;
-};
-
-function PendingRows({
+/** Every pending source the list needs, fetched and refreshed together. */
+function useHomePendingGroups({
   data,
   business,
-  loading,
-  businessError,
-  lessons,
+  initialLessons,
 }: {
   data: HomeData | undefined;
   business: BusinessData | undefined;
-  loading: boolean;
-  businessError: boolean;
-  lessons: PendingLessonState;
-}): ReactElement {
-  const groups = pendingGroups(data);
-  const formationRisk = useFormationRisk(data?.today);
+  initialLessons: InitialDashboardData["pendingLessons"] | undefined;
+}): {
+  groups: PendingGroupView[];
+  lessons: { isPending: boolean; isError: boolean; refetch: () => Promise<object> };
+  formation: FormationRisk;
+} {
+  const lessons = trpc.dashboard.pendingLessonSummaries.useQuery(undefined, {
+    refetchInterval: PENDING_REFRESH_MS,
+    ...(initialLessons
+      ? { initialData: initialLessons.data, initialDataUpdatedAt: initialLessons.updatedAt }
+      : {}),
+  });
+  const formation = useFormationRisk(data?.today);
   const hasFinance = Boolean(data?.canViewFinance && business && business.overdueCents > 0);
-  return (
-    <>
-      <PendingActionRows
-        data={data}
-        business={business}
-        hasFinance={hasFinance}
-        groups={groups}
-        teachers={lessons.teachers}
-      />
-      <PendingFormationRisk risk={formationRisk} />
-      <PendingFeedback
-        {...groups}
-        hasFinance={hasFinance}
-        lessons={lessons}
-        loading={loading}
-        formationRiskVisible={formationRisk.plans.length > 0 || formationRisk.failed}
-        financeUnavailable={Boolean(businessError && data?.canViewFinance)}
-      />
-    </>
-  );
+  const overdue = trpc.dashboard.overdueContracts.useQuery(undefined, {
+    enabled: hasFinance,
+    refetchInterval: PENDING_REFRESH_MS,
+  });
+  const groups = data
+    ? pendingGroups({
+        data,
+        business: hasFinance ? business : undefined,
+        overdue,
+        teachers: lessons.data ?? [],
+        formation,
+      })
+    : [];
+  return { groups, lessons, formation };
 }
 
-type PendingGroups = {
-  planning: HomeGroup | undefined;
-  group: HomeGroup | undefined;
-  appointments: HomeGroup | undefined;
-  materials: HomeGroup | undefined;
-  renewals: HomeGroup | undefined;
-  placement: HomeGroup | undefined;
-  students: HomeGroup | undefined;
-  documents: HomeGroup | undefined;
-  contracts: HomeGroup | undefined;
-  occurrences: HomeGroup | undefined;
-  health: HomeGroup | undefined;
-};
+function pendingGroups(input: {
+  data: HomeData;
+  business: BusinessData | undefined;
+  overdue: OverdueQuery;
+  teachers: Teachers;
+  formation: FormationRisk;
+}): PendingGroupView[] {
+  return PENDING_GROUPS.flatMap((meta) => {
+    const view = groupView(meta, input);
+    return view && view.total !== 0 ? [view] : [];
+  });
+}
 
-function pendingGroups(data: HomeData | undefined): PendingGroups {
-  const groups = data?.groups ?? [];
-  const finance = Boolean(data?.canViewFinance);
+type GroupInput = Parameters<typeof pendingGroups>[0];
+
+function groupView(meta: PendingGroupMeta, input: GroupInput): PendingGroupView | null {
+  const { business, overdue } = input;
+  if (meta.id === "overdue") return business ? overdueView(meta, { business, overdue }) : null;
+  if (meta.id === "formation") return formationView(meta, input.formation);
+  if (meta.id === "lessons") return lessonsView(meta, input);
+  return pagesView(meta, input.data);
+}
+
+function formationView(meta: PendingGroupMeta, formation: FormationRisk): PendingGroupView | null {
+  if (formation.plans.length === 0) return null;
+  const rows = formation.plans.map((plan) => formationRow(plan, formation.semesterId));
   return {
-    planning: groups.find((item) => item.kind === "planning"),
-    health: groups.find((item) => item.kind === "health"),
-    occurrences: groups.find((item) => item.kind === "occurrences"),
-    group: groups.find((item) => item.kind === "coverage"),
-    appointments: groups.find((item) => item.kind === "appointments"),
-    materials: finance ? groups.find((item) => item.kind === "materials") : undefined,
-    renewals: finance ? groups.find((item) => item.kind === "renewals") : undefined,
-    placement: groups.find((item) => item.kind === "placement"),
-    contracts: finance ? groups.find((item) => item.kind === "contracts") : undefined,
-    students: groups.find((item) => item.kind === "students"),
-    documents: groups.find((item) => item.kind === "documents"),
+    meta: {
+      ...meta,
+      destination: {
+        ...meta.destination,
+        href: `/turmas/formacao?semestre=${formation.semesterId}`,
+      },
+    },
+    total: rows.length,
+    tone: "attention",
+    subtitle: [{ text: "Abaixo do mínimo de alunos", tone: "attention" }],
+    source: {
+      type: "static",
+      state: staticRows({ rows, pending: false, error: false, retry: formation.retry }),
+    },
   };
 }
 
-function PendingActionRows({
-  data,
-  business,
-  hasFinance,
-  groups,
-  teachers,
-}: {
-  data: HomeData | undefined;
-  business: BusinessData | undefined;
-  hasFinance: boolean;
-  groups: PendingGroups;
-  teachers: PendingLessonState["teachers"];
-}): ReactElement {
-  const today = data?.today ?? "";
-  const finance = Boolean(data?.canViewFinance);
+function lessonsView(
+  meta: PendingGroupMeta,
+  { data, teachers }: Pick<GroupInput, "data" | "teachers">,
+): PendingGroupView {
+  const total = teachers.reduce((sum, teacher) => sum + teacher.total, 0);
+  const late = teachers.some((teacher) => teacher.high > 0);
+  const lessonGroup = data.groups.find((item) => item.kind === "lessons");
+  const preview = lessonPreviewTiers(lessonGroup, data.today);
+  return {
+    meta,
+    total,
+    tone: strongestTier([...preview, late ? "attention" : "info"]),
+    subtitle: lessonSubtitle({ teachers: teachers.length, group: lessonGroup, today: data.today }),
+    source: { type: "lessons", teachers },
+  };
+}
+
+function pagesView(meta: PendingGroupMeta, data: HomeData): PendingGroupView | null {
+  const kind = kindOf(meta.id);
+  const group = data.groups.find((item) => item.kind === kind);
+  if (!kind || !group || (FINANCE_KINDS.has(kind) && !data.canViewFinance)) return null;
+  const preview = [...group.items, ...(group.historyItem ? [group.historyItem] : [])];
+  const tones = preview.flatMap(
+    (item) => homeItemRow(kind, { item, today: data.today })?.tone ?? [],
+  );
+  const history = kind === "appointments" ? (group.historyTotal ?? 0) : 0;
+  return {
+    meta,
+    total: group.total + history,
+    tone: strongestTier(tones),
+    subtitle: groupSubtitle(group, data.today),
+    source: { type: "pages", kind, today: data.today },
+  };
+}
+
+function overdueView(
+  meta: PendingGroupMeta,
+  { business, overdue }: { business: BusinessData; overdue: OverdueQuery },
+): PendingGroupView {
+  const rows = (overdue.data ?? []).map((contract) => overdueRow(contract));
+  const cents = overdue.data
+    ? overdue.data.reduce((sum, contract) => sum + contract.balanceCents, 0)
+    : business.overdueCents;
+  return {
+    meta,
+    total: overdue.data ? rows.length : null,
+    tone: overdue.data ? strongestTier(rows.map((row) => row.tone)) : agingTier(business.aging),
+    amount: money(cents),
+    subtitle: overdueSubtitle(money(cents), overdue.data ? rows : null),
+    source: {
+      type: "static",
+      state: staticRows({
+        rows,
+        pending: overdue.isPending,
+        error: overdue.isError,
+        retry: () => void overdue.refetch(),
+      }),
+    },
+  };
+}
+
+function kindOf(id: PendingGroupId): HomeGroup["kind"] | undefined {
+  const entry = Object.entries(GROUP_OF_KIND).find(([, group]) => group === id);
+  return entry?.[0] as HomeGroup["kind"] | undefined;
+}
+
+function PendingList({ groups }: { groups: PendingGroupView[] }): ReactElement {
+  const hint = useId();
+  const panel = useRef<HTMLDivElement>(null);
+  const spacer = useRef<HTMLDivElement>(null);
+  const closeAnchored = useAnchoredClose(panel, spacer);
   return (
-    <>
-      {hasFinance && business && <PendingFinance business={business} />}
-      <PendingOccurrences group={groups.occurrences} />
-      <PendingOccurrences group={groups.health} kind="health" />
-      <PendingCoverage group={groups.group} today={today} />
-      <PendingPlanning group={groups.planning} />
-      {finance && <PendingStudents group={groups.materials} kind="materials" />}
-      {finance && <PendingRenewals group={groups.renewals} today={today} />}
-      <PendingAppointments group={groups.appointments} today={today} />
-      <PendingPlacement group={groups.placement} today={today} />
-      {finance && <PendingStudents group={groups.contracts} kind="contracts" />}
-      <PendingStudents group={groups.students} />
-      <PendingStudents group={groups.documents} kind="documents" />
-      <PendingLessons teachers={teachers} />
-    </>
+    <div ref={panel} className={styles.scrollport}>
+      <p id={hint} className="sr-only">
+        Enter ou espaço abre e fecha o grupo. Shift+Enter ou duplo clique abre a lista completa.
+      </p>
+      <CloseAnchorContext value={closeAnchored}>
+        <ul className={styles.groups} aria-label="Grupos de pendências">
+          {groups.map((group) => (
+            <PendingAccordionGroup key={group.meta.id} group={group} hint={hint} />
+          ))}
+        </ul>
+      </CloseAnchorContext>
+      <div ref={spacer} aria-hidden="true" />
+    </div>
   );
 }
 
-type PendingFeedbackProps = PendingGroups & {
-  hasFinance: boolean;
-  lessons: PendingLessonState;
-  loading: boolean;
-  formationRiskVisible: boolean;
-  financeUnavailable: boolean;
-};
+function ListSkeleton(): ReactElement {
+  return (
+    <div className={styles.scrollport} role="status" aria-label="Carregando pendências">
+      <ul className={styles.groups} aria-hidden="true">
+        {Array.from({ length: SKELETON_GROUPS }, (_value, index) => (
+          <li key={index} className={styles.groupSkeleton}>
+            <span data-part="glyph" />
+            <span data-part="title" />
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
 
-function PendingFeedback({
-  planning,
-  group,
-  hasFinance,
-  placement,
-  students,
-  documents,
-  contracts,
-  materials,
-  renewals,
-  appointments,
-  occurrences,
-  health,
+function PendingNotices({
   lessons,
-  loading,
-  formationRiskVisible,
+  formation,
   financeUnavailable,
-}: PendingFeedbackProps): ReactElement {
-  const empty = pendingIsEmpty({
-    planning,
-    group,
-    hasFinance,
-    placement,
-    students,
-    documents,
-    contracts,
-    materials,
-    renewals,
-    appointments,
-    occurrences,
-    health,
-    lessons,
-  });
+}: {
+  lessons: { error: boolean; retry: () => void };
+  formation: FormationRisk;
+  financeUnavailable: boolean;
+}): ReactElement | null {
+  if (!lessons.error && !formation.failed && !financeUnavailable) return null;
   return (
-    <>
-      <PendingLessonFeedback lessons={lessons} />
-      {empty && !formationRiskVisible && (
-        <tr>
-          <td className={styles.empty}>
-            <Inbox aria-hidden="true" />
-            <p>{loading ? "Carregando pendências…" : "Nenhuma pendência neste período."}</p>
-          </td>
-        </tr>
-      )}
-      {financeUnavailable && (
-        <tr>
-          <td className={styles.feedback}>Financeiro indisponível no momento.</td>
-        </tr>
-      )}
-    </>
-  );
-}
-
-function pendingIsEmpty({
-  planning,
-  group,
-  hasFinance,
-  placement,
-  students,
-  documents,
-  contracts,
-  materials,
-  renewals,
-  appointments,
-  occurrences,
-  health,
-  lessons,
-}: Pick<
-  PendingFeedbackProps,
-  | "group"
-  | "planning"
-  | "hasFinance"
-  | "placement"
-  | "students"
-  | "documents"
-  | "contracts"
-  | "materials"
-  | "renewals"
-  | "health"
-  | "occurrences"
-  | "appointments"
-  | "lessons"
->): boolean {
-  const totals = [
-    planning,
-    group,
-    placement,
-    students,
-    documents,
-    contracts,
-    materials,
-    renewals,
-    health,
-    occurrences,
-    appointments,
-  ].map((item) => item?.total);
-  totals.push(appointments?.historyTotal, Number(hasFinance));
-  return !totals.some(Boolean) && lessons.success && lessons.teachers.length === 0;
-}
-
-function PendingLessonFeedback({ lessons }: { lessons: PendingLessonState }): ReactElement {
-  return (
-    <>
-      {lessons.pending && (
-        <tr>
-          <td className={styles.feedback} role="status">
-            Carregando aulas sem registro…
-          </td>
-        </tr>
-      )}
+    <div className={styles.notices} role="alert">
       {lessons.error && (
-        <tr>
-          <td className={styles.feedback}>
-            Não foi possível atualizar as aulas sem registro.{" "}
-            <button type="button" onClick={lessons.retry}>
-              Tentar novamente
-            </button>
-          </td>
-        </tr>
+        <p>
+          Não foi possível atualizar as aulas sem registro.{" "}
+          <button type="button" onClick={lessons.retry}>
+            Tentar novamente
+          </button>
+        </p>
       )}
-    </>
+      {formation.failed && (
+        <p>
+          Não foi possível atualizar as turmas em risco.{" "}
+          <button type="button" onClick={formation.retry}>
+            Tentar novamente
+          </button>
+        </p>
+      )}
+      {financeUnavailable && <p>Financeiro indisponível no momento.</p>}
+    </div>
   );
 }

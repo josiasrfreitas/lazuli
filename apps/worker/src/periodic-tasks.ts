@@ -6,6 +6,7 @@ import {
   extendExpenseForecast,
   processAllDueEnrollmentActions,
   refreshStudentHealthPending,
+  ensureCurrentStagePlans,
 } from "@lazuli/worker-handlers";
 import { recoverAssessmentFiles } from "@lazuli/worker-handlers/assessment-files";
 import { recoverStudentDocuments } from "@lazuli/worker-handlers/student-documents";
@@ -36,6 +37,9 @@ export function createPeriodicTasks<Task>(hatchet: {
     },
     calendar: async () => {
       await recoverCalendarReconciliations(db);
+    },
+    plans: async () => {
+      await ensureCurrentStagePlans(db, new Date());
     },
   };
   return Object.entries(PERIODIC_WORKFLOWS).map(([key, schedule]) =>

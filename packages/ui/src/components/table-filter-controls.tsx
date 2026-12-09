@@ -17,8 +17,14 @@ import { Input } from "./input";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "./popover";
 import { Switch } from "./switch";
 import { SearchSelect } from "./search-select";
+import { SegmentedControl, SegmentedControlItem } from "./segmented-control";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./select";
-import { summary, type TableFilterField, type TableFilterOption } from "./table-filter-model";
+import {
+  allMatchLabel,
+  summary,
+  type TableFilterField,
+  type TableFilterOption,
+} from "./table-filter-model";
 
 const VISIBLE_LIMIT = 20;
 const CENTS_PER_REAL = 100;
@@ -122,6 +128,32 @@ function RemoteOptionsEditor({ field }: { field: RemoteField }): ReactElement {
   );
 }
 
+type OptionsField = Extract<TableFilterField, { kind: "options" }>;
+
+/** "Qualquer uma / Ambas" ("Todas" from three on), shown only while two or more options are selected. */
+function MatchControl({ field }: { field: OptionsField }): ReactElement | null {
+  const { match } = field;
+  if (!match || field.selected.length < 2) return null;
+  return (
+    <div className="flex flex-col items-start gap-1">
+      <span className="text-caption text-muted-foreground">Combinar</span>
+      <SegmentedControl
+        aria-label={`Combinar ${field.label.toLocaleLowerCase("pt-BR")}`}
+        size="sm"
+        value={match.value}
+        onValueChange={(value) => {
+          if (value === "any" || value === "all") match.onChange(value);
+        }}
+      >
+        <SegmentedControlItem value="any">Qualquer uma</SegmentedControlItem>
+        <SegmentedControlItem value="all">
+          {allMatchLabel(field.selected.length)}
+        </SegmentedControlItem>
+      </SegmentedControl>
+    </div>
+  );
+}
+
 function OptionsEditor({
   field,
 }: {
@@ -166,6 +198,7 @@ function OptionsEditor({
           placeholder="Buscar opção"
         />
       ) : null}
+      <MatchControl field={field} />
       <div className="scrollbar-subtle grid max-h-52 grid-cols-[repeat(auto-fit,minmax(min(100%,8rem),1fr))] gap-1 overflow-y-auto pr-2">
         {field.options.map((option) => (
           <label

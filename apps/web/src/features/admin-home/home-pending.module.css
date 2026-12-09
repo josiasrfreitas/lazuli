@@ -1,9 +1,6 @@
+/* Home Pendências · A2 "Sanfona limpa".
+   Area colours identify a group; urgency lives only on the count and on each case's fact. */
 .pending {
-  --pending-surface: var(--pending-panel);
-  --pending-ink: var(--card-foreground);
-  --pending-muted: var(--muted-foreground);
-  --pending-row: var(--secondary);
-  --pending-row-hover: var(--accent-hover);
   position: sticky;
   top: 1rem;
   display: flex;
@@ -12,702 +9,534 @@
   max-height: calc(100dvh - 9.5rem);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
-  background: var(--pending-surface);
-  color: var(--pending-ink);
+  background: var(--pending-panel);
+  color: var(--card-foreground);
   overflow: hidden;
 }
 .heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 1rem 1.25rem 0;
+  padding: 1rem 1.25rem 0.5rem;
 }
 .heading h2 {
   margin: 0;
+  color: var(--heading);
   font-size: var(--lz-text-h3);
   line-height: var(--lz-leading-h3);
 }
-.scrollport {
-  padding: 0.75rem;
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior-y: contain;
+
+/* Urgency tiers resolve to the status roles. */
+.pending [data-tone="critical"] {
+  --tone: var(--destructive);
+  --tone-muted: var(--destructive-muted);
 }
-.table {
-  width: 100%;
-  border-collapse: collapse;
+.pending [data-tone="attention"] {
+  --tone: var(--warning);
+  --tone-muted: var(--warning-muted);
 }
-.empty {
-  height: 12rem;
-  padding: 1.5rem;
-  text-align: center;
-  color: var(--pending-muted);
+.pending [data-tone="info"] {
+  --tone: var(--info);
+  --tone-muted: var(--info-muted);
 }
-.empty svg {
-  width: 1.5rem;
-  height: 1.5rem;
-  margin: 0 auto 0.75rem;
-  stroke-width: 1.5;
-}
-.empty p {
-  margin: 0;
-  font-size: var(--lz-text-body);
+.pending [data-tone="calm"] {
+  --tone: var(--muted-foreground);
+  --tone-muted: var(--muted);
 }
 
-.cell {
-  padding: 0.25rem 0;
+/* Areas: stable identity hues, never urgency. */
+.group[data-area="finance"] {
+  --area-ink: var(--pending-area-finance-ink);
+  --area-surface: var(--pending-area-finance-surface);
 }
-.item {
-  display: flex;
-  align-items: center;
-  gap: 0.875rem;
-  padding: 0.875rem 1rem;
-  border-radius: var(--radius-lg);
-  background: var(--pending-row);
-  color: var(--pending-ink);
+.group[data-area="pedagogical"] {
+  --area-ink: var(--pending-area-pedagogical-ink);
+  --area-surface: var(--pending-area-pedagogical-surface);
 }
-.icon {
+.group[data-area="registration"] {
+  --area-ink: var(--pending-area-registration-ink);
+  --area-surface: var(--pending-area-registration-surface);
+}
+.group[data-area="lessons"] {
+  --area-ink: var(--pending-area-lessons-ink);
+  --area-surface: var(--pending-area-lessons-surface);
+}
+.group[data-area="appointments"] {
+  --area-ink: var(--pending-area-appointments-ink);
+  --area-surface: var(--pending-area-appointments-surface);
+}
+.glyph {
   display: grid;
   place-items: center;
   flex-shrink: 0;
   width: 2.25rem;
   height: 2.25rem;
   border-radius: var(--radius-lg);
-  background: color-mix(in srgb, var(--brand) 18%, var(--pending-row));
-  color: var(--brand-link);
+  background: var(--area-surface);
+  color: var(--area-ink);
 }
-.placementIcon {
-  color: var(--info);
-  background: var(--info-muted);
-}
-.icon svg {
+.glyph svg {
   width: 1.125rem;
   height: 1.125rem;
+  stroke-width: 1.75;
 }
-.planningIcon {
-  background: var(--over-capacity-muted);
-  color: var(--over-capacity);
+
+.scrollport {
+  min-height: 0;
+  /* Closing a group compensates by hand; native anchoring would fight it. */
+  overflow-anchor: none;
+  padding: 0.25rem 0.75rem 0.75rem;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-width: thin;
 }
-.healthIcon,
-.markedIcon,
-.contractIcon {
-  position: relative;
+
+/* Groups: hairlines between closed groups, no rails or boxes. */
+.groups {
+  --header-gap: 0.875rem;
+  --header-inline: 0.625rem;
+  --glyph: 2.25rem;
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
-.contractIcon {
-  background: var(--contract-surface);
-  color: var(--contract-foreground);
+.group {
+  --open-ms: 180ms;
+  --close-ms: 160ms;
+  border-radius: var(--radius-lg);
 }
-.contractIcon > .contractCurrency {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 0.625rem;
-  height: 0.625rem;
-  transform: translate(-50%, -35%);
+.group + .group {
+  border-top: 1px solid var(--border-subtle);
 }
-.healthIcon {
-  background: var(--warning-muted);
-  color: var(--warning);
+.group[data-open="true"],
+.group[data-open="true"] + .group {
+  border-top-color: transparent;
 }
-.healthIcon > .iconAttention,
-.markedIcon > .iconAttention {
-  position: absolute;
-  right: -0.125rem;
-  bottom: -0.125rem;
-  width: 0.875rem;
-  height: 0.875rem;
-  border-radius: 50%;
-  background: var(--pending-row);
-  fill: var(--pending-row);
-  stroke-width: 2.5;
+/* An open group is one quiet surface leaning toward its area, never toward urgency. */
+.group[data-open="true"] {
+  --surface: color-mix(in srgb, var(--area-surface) 45%, var(--card));
+  margin-block: 0.25rem;
+  background: var(--surface);
+}
+.header {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding-right: 0.375rem;
+  border-radius: var(--radius-lg);
+}
+/* An open group's header stays reachable while scrolling through its cases. */
+.group[data-open="true"] > .header {
+  position: sticky;
+  /* Pin flush with the panel edge, over the scroller's top padding. */
+  top: -0.25rem;
+  z-index: 1;
+  background: var(--surface);
+}
+.toggle {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--header-gap);
+  min-width: 0;
+  min-height: 3.5rem;
+  padding: 0.625rem var(--header-inline);
+  border-radius: var(--radius-lg);
+  color: var(--foreground);
+  text-align: left;
+  user-select: none;
+  cursor: pointer;
+}
+.group:not([data-open="true"]) .toggle:hover {
+  background: var(--secondary);
+}
+.toggle:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
 }
 .identity {
   display: grid;
-  gap: 0.25rem;
-  min-width: 0;
   flex: 1;
+  gap: 0.125rem;
+  min-width: 0;
 }
-.identity strong {
+.identity > strong {
+  overflow: hidden;
+  color: var(--heading);
   font-size: 0.9375rem;
   font-weight: 600;
-}
-.identity strong span {
-  font-weight: 400;
-}
-.identity > span,
-.when {
-  font-size: var(--lz-text-caption);
-  color: var(--pending-muted);
-}
-.action {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  font-size: var(--lz-text-caption);
+  line-height: 1.35;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
-.action svg {
+.subtitle {
+  overflow: hidden;
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-caption);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--lz-leading-caption);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.subtitle > [data-tone] {
+  color: var(--tone);
+  font-weight: 600;
+}
+.summary {
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-caption);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--lz-leading-caption);
+}
+.summary > span {
+  white-space: nowrap;
+}
+.summary > strong {
+  color: var(--foreground);
+  white-space: nowrap;
+}
+.count {
+  flex-shrink: 0;
+  color: var(--tone);
+  font-size: 0.9375rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.count[data-tone="calm"] {
+  color: var(--foreground);
+  font-weight: 600;
+}
+.countSkeleton {
+  flex-shrink: 0;
+  width: 1.5rem;
+  height: 0.625rem;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--interactive) 18%, transparent);
+}
+.chevron {
+  flex-shrink: 0;
   width: 1rem;
   height: 1rem;
+  color: var(--muted-foreground);
+  transition: transform var(--close-ms) ease-out;
 }
-.item:hover {
-  background: var(--pending-row-hover);
+.group[data-open="true"] .chevron {
+  transform: rotate(180deg);
+  transition-duration: var(--open-ms);
 }
-.item:hover .action {
-  text-decoration: underline;
+/* Height follows the content with one decelerating curve; no slide. */
+.reveal {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows var(--close-ms) ease-out;
 }
-.item:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: -3px;
+.group[data-open="true"] > .reveal {
+  grid-template-rows: 1fr;
+  transition: grid-template-rows var(--open-ms) cubic-bezier(0.25, 0.1, 0.25, 1);
+}
+.clip {
+  min-height: 0;
+  overflow: hidden;
 }
 
-.preview {
-  color: var(--pending-muted);
-  font-size: var(--lz-text-caption);
+/* Cases start where the group title starts: the indentation is the hierarchy. */
+.cases {
+  margin: 0 var(--header-inline) 0.5rem
+    calc(var(--header-inline) + var(--glyph) + var(--header-gap) - 0.5rem);
 }
-
-.context {
+.casesScroll {
+  --shadow: color-mix(in srgb, var(--foreground) 16%, transparent);
+  max-height: 18rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  /* Hidden scrollbar; wheel, touch and keyboard still scroll and the edge shadows show more.
+     Both rules are needed: Chrome ignores ::-webkit-scrollbar once scrollbar-width is set. */
+  scrollbar-width: none;
+  /* Edge shadows appear only where more cases are hidden. */
+  background:
+    linear-gradient(var(--surface) 40%, transparent) center top / 100% 1.25rem no-repeat local,
+    linear-gradient(transparent, var(--surface) 60%) center bottom / 100% 1.25rem no-repeat local,
+    radial-gradient(farthest-side at 50% 0, var(--shadow), transparent) center top / 100% 0.5rem
+      no-repeat scroll,
+    radial-gradient(farthest-side at 50% 100%, var(--shadow), transparent) center bottom / 100%
+      0.5rem no-repeat scroll,
+    var(--surface);
+}
+.casesScroll::-webkit-scrollbar {
+  display: none;
+}
+.filters {
   display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0.375rem 1rem;
-}
-.context > span {
-  display: inline-flex;
-  align-items: center;
   gap: 0.375rem;
+  padding: 0 0 0.5rem;
+  overflow-x: auto;
+  scrollbar-width: none;
 }
-.context svg {
-  width: 0.875rem;
-  height: 0.875rem;
+.chip {
   flex-shrink: 0;
-}
-
-.title {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0.375rem;
-}
-.fact {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.375rem;
-  margin-left: 0.5rem;
-  color: var(--pending-muted);
+  padding: 0.125rem 0.625rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--tone);
   font-size: var(--lz-text-caption);
-}
-.fact svg {
-  width: 0.875rem;
-  height: 0.875rem;
-}
-
-.summary {
-  width: 100%;
-  text-align: left;
-  cursor: pointer;
-}
-.amount {
-  font-size: var(--lz-text-body);
   font-variant-numeric: tabular-nums;
+  line-height: 1.6;
   white-space: nowrap;
 }
-.financeIcon,
-.coverageIcon {
-  background: color-mix(in srgb, var(--destructive) 18%, var(--pending-row));
-  color: var(--destructive);
+.chip:hover {
+  background: var(--secondary);
 }
-.financeCases {
-  display: grid;
-  padding: 0 0.75rem;
+.chip[aria-pressed="true"] {
+  border-color: var(--tone);
+  background: var(--tone-muted);
+  font-weight: 600;
 }
-.financeCase {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto 1.5rem;
-  align-items: center;
-  gap: 0.125rem 0.75rem;
-  padding: 0.5rem 0;
-  border-bottom: 1px solid var(--border);
-  color: var(--pending-ink);
+.chip:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
 }
-.caseIdentity {
+.groupSkeleton {
   display: flex;
+  align-items: center;
+  gap: 0.875rem;
+  height: 3.5rem;
+  padding: 0 0.625rem;
+}
+.groupSkeleton + .groupSkeleton {
+  border-top: 1px solid var(--border-subtle);
+}
+.groupSkeleton > span {
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--interactive) 14%, transparent);
+}
+.groupSkeleton > [data-part="glyph"] {
+  width: 2.25rem;
+  height: 2.25rem;
+}
+.groupSkeleton > [data-part="title"] {
+  width: 55%;
+  height: 0.625rem;
+}
+
+/* Cases: one calm line, hairline separators. */
+.rows {
+  display: grid;
+  margin: 0;
+  padding: 0;
+}
+.rowItem {
+  list-style: none;
+}
+.rowItem + .rowItem {
+  border-top: 1px solid var(--border-subtle);
+}
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: baseline;
-  gap: 0.5rem;
-  min-width: 0;
-}
-.caseName,
-.financeCase .amount {
+  gap: 0.75rem;
+  padding: 0.5625rem 0.5rem;
+  border-radius: var(--radius-sm);
+  color: var(--foreground);
   font-size: 0.875rem;
-  line-height: 1.25;
-  font-weight: 500;
+  line-height: 1.35;
 }
-.caseName {
+.row:hover {
+  background: color-mix(in srgb, var(--accent) 60%, transparent);
+}
+.row:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+.rowName {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.financeCase .amount,
-.caseAction {
-  text-align: right;
-}
-.caseContext,
-.caseAction {
-  font-size: var(--lz-text-caption);
-  line-height: var(--lz-leading-caption);
-  color: var(--pending-muted);
-}
-.caseContext {
-  flex-shrink: 0;
-  white-space: nowrap;
-}
-.caseAction {
-  display: grid;
-  place-items: center;
-  width: 1.5rem;
-  height: 1.5rem;
-}
-.caseAction svg {
-  width: 1rem;
-  height: 1rem;
-}
-.financeCase:hover {
-  color: var(--pending-ink);
-}
-.financeCase:hover .caseAction {
-  color: var(--pending-ink);
-}
-.financeCase:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: -3px;
-}
-.feedback {
-  padding: 1rem;
-  color: var(--pending-muted);
-  font-size: var(--lz-text-caption);
-}
-.feedback button {
-  text-decoration: underline;
-}
-.sharedCase {
-  border-radius: var(--radius-lg);
-  background: var(--pending-row);
-}
-.beneficiaries {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem 1.5rem;
-  padding: 0 1rem 0.875rem;
-}
-.beneficiaries a {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  font-size: var(--lz-text-caption);
-}
-.beneficiaries svg {
-  width: 0.875rem;
-  height: 0.875rem;
-}
-
-.heading {
-  flex-shrink: 0;
-}
-.pending {
-  position: static;
-  max-height: 100%;
-  min-height: 0;
-}
-.item {
-  flex-wrap: wrap;
-  gap: 0.5rem 0.75rem;
-  padding: 0.625rem 0.75rem;
-}
-.icon {
-  width: 1.75rem;
-  height: 1.75rem;
-}
-.identity {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0.375rem 0.75rem;
-}
-.identity strong {
-  font-size: 0.875rem;
-}
-.teacherSummary {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0.5rem 0.75rem;
-  padding: 0.625rem 0.75rem;
-  border-radius: var(--radius-lg);
-  background: var(--pending-row);
-  cursor: pointer;
-  list-style: none;
-  font-size: 0.875rem;
-}
-.teacherSummary:hover {
-  background: var(--pending-row-hover);
-}
-.teacherSummary:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: -3px;
-}
-
-.priorities {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  color: var(--pending-muted);
-  font-size: var(--lz-text-caption);
-  font-variant-numeric: tabular-nums;
-}
-.highPriority {
-  color: var(--destructive);
+.rowFact {
+  color: var(--tone);
   font-size: var(--lz-text-caption);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
 }
-.lessonList {
-  list-style: none;
-  margin: 0;
-  padding: 0 0.75rem;
+.rowFact[data-tone="calm"] {
+  font-weight: 400;
 }
-.lessonCase {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  gap: 0.375rem 0.75rem;
-  padding: 0.5rem 0;
-  border-bottom: 1px solid var(--border);
+/* Chip rows: the name keeps a readable minimum; the chips take what is left. */
+.row[data-chips="true"] {
+  grid-template-columns: minmax(min(9rem, 45%), 1fr) minmax(0, max-content);
   align-items: center;
 }
-.lessonIdentity {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0.375rem 0.75rem;
+.chipClip {
+  display: block;
   min-width: 0;
-  overflow-wrap: anywhere;
-}
-.lessonIdentity strong {
-  font-size: 0.875rem;
-  font-weight: 500;
-}
-.lessonIdentity > span {
-  font-size: var(--lz-text-caption);
-  color: var(--pending-muted);
-}
-.lessonCase > :not(.lessonIdentity) {
-  justify-self: end;
-}
-@media (max-width: 640px) {
-  .lessonCase {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-  .teacherSummary {
-    gap: 0.5rem;
-  }
-  .lessonIdentity {
-    grid-row: auto;
-    grid-column: 1 / -1;
-  }
-  .lessonCase > :not(.lessonIdentity) {
-    justify-self: start;
-  }
-  .lessonCase > :last-child {
-    justify-self: end;
-  }
-}
-
-.lessonIdentity > .missingIndicators {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  color: var(--warning);
-}
-.lessonIdentity > .missingIndicators[data-priority="high"] {
-  color: var(--destructive);
-}
-.missingIndicators svg {
-  flex-shrink: 0;
-  width: 1rem;
-  height: 1rem;
-}
-
-.summary,
-.teacherSummary {
-  min-height: 3rem;
-  font-size: 0.875rem;
-  line-height: 1.5;
-}
-.summary .identity > strong {
-  flex-shrink: 0;
-}
-.summary .identity > span {
-  min-width: 0;
-  white-space: normal;
-}
-.summary > .amount {
-  font-size: 0.875rem;
-}
-
-.placementCase,
-.appointmentCase {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem 0.75rem;
-  padding: 0.5rem 0;
-  border-bottom: 1px solid var(--border);
-}
-.placementCase > .caseName,
-.appointmentCase > .caseName {
-  flex: 1;
-}
-.placementCase:hover .action,
-.appointmentCase:hover .action {
-  text-decoration: underline;
-}
-.placementCase:focus-visible,
-.appointmentCase:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-}
-.placementPagination {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 0.5rem;
-  font-size: var(--lz-text-caption);
-  color: var(--pending-muted);
-}
-
-.disclosure {
-  --reveal-duration: 190ms;
-  --reveal-easing: cubic-bezier(0.4, 0, 1, 1);
-}
-.disclosure[data-open="true"] {
-  --reveal-duration: 280ms;
-  --reveal-easing: cubic-bezier(0.16, 1, 0.3, 1);
-}
-.reveal {
-  display: grid;
-  grid-template-rows: 0fr;
-  opacity: 0;
-  transition:
-    grid-template-rows var(--reveal-duration) var(--reveal-easing),
-    opacity 140ms ease-out;
-}
-.disclosure[data-open="true"] > .reveal {
-  grid-template-rows: 1fr;
-  opacity: 1;
-}
-.revealClip {
-  min-height: 0;
   overflow: hidden;
 }
-.revealContent {
-  transform: translateY(-0.375rem);
-  transition: transform var(--reveal-duration) var(--reveal-easing);
+.chipClip[data-overflow="true"] {
+  mask-image: linear-gradient(
+    90deg,
+    transparent,
+    #000 0.75rem,
+    #000 calc(100% - 0.75rem),
+    transparent
+  );
 }
-.disclosure[data-open="true"] .revealContent {
-  transform: translateY(0);
-}
-.disclosureHeader > button > .action svg {
-  transition: transform var(--reveal-duration) var(--reveal-easing);
-}
-.disclosure[data-open="true"] > .disclosureHeader > button > .action svg {
-  transform: rotate(180deg);
-}
-@media (prefers-reduced-motion: reduce) {
-  .reveal {
-    transition: opacity 100ms ease-out;
-  }
-  .revealContent {
-    transform: none;
-    transition: none;
-  }
-  .disclosureHeader > button > .action svg {
-    transition: none;
-  }
-}
-
-.disclosureHeader {
-  position: relative;
+.chipTrack {
   display: flex;
-  align-items: stretch;
-  border-radius: var(--radius-lg);
-  background: var(--pending-row);
-}
-.disclosureHeader > button {
-  flex: 1;
-  min-width: 0;
-  width: auto;
-  background: transparent;
-}
-.disclosureHeader:has(> button:hover) {
-  background: var(--pending-row-hover);
-}
-.disclosureHeader > button:hover {
-  background: transparent;
-}
-.disclosureAction {
-  position: absolute;
-  right: 2.5rem;
-  top: 50%;
-  transform: translateY(-50%);
-  display: flex;
-  align-items: center;
-}
-.disclosureHeader:has(> .disclosureAction) > button > .action {
-  padding-left: 2.5rem;
-}
-.lessonCase {
-  width: 100%;
-  text-align: left;
-  cursor: pointer;
-}
-.lessonCase:hover .action {
-  color: var(--interactive);
-}
-.lessonCase:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-}
-@media (max-width: 640px) {
-  .disclosureHeader {
-    flex-wrap: wrap;
-  }
-  .summary .identity {
-    display: grid;
-  }
-  .summary .identity > strong {
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
-  .planningCase {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 0.25rem;
-  }
-  .planningCase > .caseName {
-    overflow: visible;
-    white-space: normal;
-  }
-}
-
-.appointmentCase {
-  width: 100%;
-  text-align: left;
-  cursor: pointer;
-}
-
-.documentList {
-  container-type: inline-size;
-}
-.documentCase {
-  display: grid;
-  grid-template-columns: minmax(12rem, 1fr) max-content auto;
-  gap: 0.75rem;
-  align-items: center;
-  width: 100%;
-  padding: 0.5rem 0;
-  border-bottom: 1px solid var(--border);
-  color: var(--pending-ink);
-}
-.documentCase > .caseName {
-  overflow: visible;
-  white-space: normal;
-}
-.documentCase:hover .documentAction {
-  color: var(--interactive);
-}
-.documentCase:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-}
-.documentAction {
-  display: flex;
-  align-items: center;
-  grid-column: 3;
-  grid-row: 1;
-}
-.documentAction svg {
-  width: 1rem;
-  height: 1rem;
-}
-.documentBadges {
-  display: flex;
-  align-items: center;
   gap: 0.25rem;
-  grid-column: 2;
-  grid-row: 1;
+  width: max-content;
+  will-change: transform;
 }
-.documentBadges svg {
-  width: 0.75rem;
-  height: 0.75rem;
+.chipClip[data-overflow="true"] .chipTrack {
+  padding-inline: 0.5rem;
 }
-@container (max-width: 530px) {
-  .documentCase {
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 0.25rem 0.75rem;
+.rowAmount {
+  min-width: 5.25rem;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+.rows > li {
+  animation: row-in 160ms ease-out both;
+}
+@keyframes row-in {
+  from {
+    opacity: 0;
   }
-  .documentAction {
-    grid-column: 2;
+}
+.sentinel {
+  height: 1px;
+}
+
+/* Loading */
+.skeleton {
+  display: grid;
+}
+.skeletonRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  height: 2.4375rem;
+  padding: 0 0.5rem;
+}
+.skeletonRow + .skeletonRow {
+  border-top: 1px solid var(--border-subtle);
+}
+.skeletonRow > span,
+.countSkeleton,
+.groupSkeleton > span {
+  mask-image: linear-gradient(100deg, #000 30%, #0004 50%, #000 70%);
+  mask-size: 240% 100%;
+  animation: reading-light 1.6s ease-in-out infinite;
+}
+.skeletonRow > span {
+  display: block;
+  height: 0.625rem;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--interactive) 18%, transparent);
+}
+.skeletonRow > [data-size="name"] {
+  width: 45%;
+}
+.skeletonRow > [data-size="fact"] {
+  width: 4.5rem;
+}
+.skeletonRow:nth-child(2) > [data-size="name"] {
+  width: 58%;
+}
+.skeletonRow:nth-child(3) > [data-size="name"] {
+  width: 38%;
+}
+@keyframes reading-light {
+  from {
+    mask-position: 120% 0;
   }
-  .documentBadges {
-    grid-column: 1 / -1;
-    grid-row: 2;
-    flex-wrap: wrap;
+  to {
+    mask-position: -120% 0;
   }
 }
 
-.recordIcon {
-  color: var(--warning);
-  background: var(--warning-muted);
+.emptyRows,
+.empty {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0.75rem 0.5rem;
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-caption);
+}
+.empty {
+  flex-direction: column;
+  justify-content: center;
+  min-height: 12rem;
+  font-size: var(--lz-text-body);
+}
+.emptyRows svg,
+.empty svg {
+  width: 1.25rem;
+  height: 1.25rem;
+  stroke-width: 1.5;
+}
+.feedback,
+.notices p {
+  margin: 0;
+  padding: 0.75rem 0.5rem;
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-caption);
+}
+.notices {
+  padding: 0 0.75rem 0.5rem;
+}
+.notices p {
+  padding: 0.25rem 0.5rem;
+}
+.feedback button,
+.notices button {
+  color: var(--interactive);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
-:global(.dark) .icon {
-  background: var(--pending-follow-up-surface);
-  color: var(--pending-follow-up-ink);
-}
-:global(.dark) :is(.materialsIcon, .planningIcon) {
-  background: var(--pending-planning-surface);
-  color: var(--pending-planning-ink);
-}
-:global(.dark) :is(.pendingActionIcon, .placementIcon, .recordIcon) {
-  background: var(--pending-missing-surface);
-  color: var(--pending-missing-ink);
-}
-:global(.dark) :is(.healthIcon, .financeIcon, .coverageIcon) {
-  background: var(--pending-risk-surface);
-  color: var(--pending-risk-ink);
-}
-:global(.dark) .icon > .iconAttention {
-  color: var(--foreground);
-  background: var(--field);
-  fill: var(--field);
+@media (max-width: 640px) {
+  .pending {
+    position: static;
+    max-height: none;
+    /* Clip without becoming a scroll container, so open headers stick to the page scroller. */
+    overflow: clip;
+  }
+  .scrollport {
+    overflow: visible;
+  }
+  .group[data-open="true"] > .header {
+    top: 0;
+  }
+  .groups {
+    --header-gap: 0.625rem;
+    --header-inline: 0.5rem;
+  }
+  .cases {
+    margin-left: var(--header-inline);
+  }
+  .casesScroll {
+    max-height: 60dvh;
+  }
 }
 
-.pending[data-sticky="false"] {
-  position: static;
-}
-
-:global(.light)
-  .icon:where(
-    :not(
-      .financeIcon,
-      .coverageIcon,
-      .healthIcon,
-      .recordIcon,
-      .planningIcon,
-      .contractIcon,
-      .placementIcon
-    )
-  ) {
-  background: transparent;
-  color: var(--pending-ink);
+@media (prefers-reduced-motion: reduce) {
+  .group,
+  .chevron,
+  .reveal,
+  .group[data-open="true"] > .reveal {
+    transition: none;
+  }
+  .rows > li,
+  .skeletonRow > span,
+  .countSkeleton,
+  .groupSkeleton > span {
+    animation: none;
+  }
 }

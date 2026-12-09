@@ -48,7 +48,9 @@ export async function savePlanWindow(
     throw badRequest("O início só pode ser alterado enquanto ainda estiver no futuro.");
   input = windowInSemester(input, scope);
   const rows = await windowProgramRows(context, { scope, plan, input });
-  if (!rows) assertWindowBounds(scope, { plan, input });
+  if (rows)
+    input = { ...input, plannedEndOn: programEnd(scope, { rows, fallback: input.plannedEndOn }) };
+  else assertWindowBounds(scope, { plan, input });
   const data = {
     plannedStartOn: new Date(input.plannedStartOn),
     plannedEndOn: new Date(input.plannedEndOn),
@@ -302,6 +304,18 @@ function windowInSemester(input: StagePlanWindow, scope: PlanningScope): StagePl
   if (input.plannedStartOn < scope.semester.startOn || input.plannedStartOn > scope.semester.endOn)
     throw badRequest("O início deve ficar dentro do semestre da turma.");
   return { ...input, plannedEndOn: scope.semester.endOn };
+}
+/** A PPT schedule ends with its own last program class; Regular keeps the semester end. */
+function programEnd(
+  scope: PlanningScope,
+  { rows, fallback }: { rows: { plannedOn: Date }[]; fallback: string },
+): string {
+  if (scope.class.scheduleType !== "PERSONALIZED") return fallback;
+  const last = rows
+    .map((row) => dateOnly(row.plannedOn))
+    .toSorted()
+    .at(-1);
+  return last ?? fallback;
 }
 function windowProgramRows(
   context: PlanningContext,

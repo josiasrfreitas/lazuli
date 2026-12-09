@@ -2,7 +2,7 @@
 
 import { saoPauloDateOnly } from "@lazuli/domain";
 import { StudentAvatar } from "~/components/student-avatar";
-import { useEffect, useRef, useState, type CSSProperties, type ReactElement } from "react";
+import type { CSSProperties, ReactElement } from "react";
 import { BookOpen, FileText, RotateCw } from "lucide-react";
 import Link from "next/link";
 import type { RouterOutputs } from "@lazuli/api";
@@ -311,9 +311,7 @@ function ContractRecord({
 }): ReactElement | null {
   const terms = !followUp || row.renewalPending;
   const outlook = owner ? (row.materialOutlook ?? []) : [];
-  const actionable = outlook.filter(
-    (item) => item.status === "ACQUIRE" || item.status === "DEFINE_STAGE",
-  );
+  const actionable = outlook.filter((item) => item.status === "ACQUIRE");
 
   if (!terms && actionable.length === 0) return null;
   return (
@@ -328,6 +326,25 @@ function ContractRecord({
     </div>
   );
 }
+/** A contract without tuition installments has nothing to show beyond a cancellation. */
+function ContractPlan({ row }: { row: ContractRow }): ReactElement {
+  if (row.installmentCount === 0)
+    return row.status === "CANCELADO" ? (
+      <ContractFinancialStatus row={row} />
+    ) : (
+      <span className="text-muted-foreground">
+        <span aria-hidden="true">—</span>
+        <span className="sr-only">Sem mensalidades</span>
+      </span>
+    );
+  return (
+    <>
+      <div>{paymentPlanLabel(row.installmentCount, row.uniformInstallmentAmountCents)}</div>
+      <ContractFinancialStatus row={row} />
+    </>
+  );
+}
+
 function ContractTerms({ row }: { row: ContractRow }): ReactElement {
   return (
     <>
@@ -342,8 +359,7 @@ function ContractTerms({ row }: { row: ContractRow }): ReactElement {
       </div>
       <div className={styles.plan}>
         <span className={styles.caption}>Mensalidades</span>
-        <div>{paymentPlanLabel(row.installmentCount, row.uniformInstallmentAmountCents)}</div>
-        <ContractFinancialStatus row={row} />
+        <ContractPlan row={row} />
       </div>
     </>
   );
@@ -445,7 +461,6 @@ function ContractGroups({
   fetching: boolean;
   filters: ContractFilters;
 }): ReactElement {
-  const { list, allExpanded, toggleMaterials } = useMaterialExpansion(groups);
   return (
     <TableContainer
       viewportBound
@@ -461,7 +476,7 @@ function ContractGroups({
         />
       }
     >
-      <div className={styles.list} ref={list}>
+      <div className={styles.list}>
         <div
           className={cn(
             styles.headings,
@@ -472,17 +487,7 @@ function ContractGroups({
           <span>Aluno e turma</span>
           <span>Vigência</span>
           <span>Mensalidades</span>
-          <div className={styles.materialHeading}>
-            <span>Material</span>
-            <button
-              type="button"
-              className={styles.expandAll}
-              aria-expanded={allExpanded}
-              onClick={toggleMaterials}
-            >
-              {allExpanded ? "Recolher todos" : "Expandir todos"}
-            </button>
-          </div>
+          <span>Próximo material</span>
           <span>Ações</span>
         </div>
         {groups.map((group) => (
@@ -491,35 +496,4 @@ function ContractGroups({
       </div>
     </TableContainer>
   );
-}
-
-function useMaterialExpansion(groups: StudentContractGroup[]): {
-  list: React.RefObject<HTMLDivElement | null>;
-  allExpanded: boolean;
-  toggleMaterials: () => void;
-} {
-  const list = useRef<HTMLDivElement>(null);
-  const [allExpanded, setAllExpanded] = useState(false);
-  useEffect(() => {
-    const container = list.current;
-    if (!container) return;
-    const syncExpansion = (): void => {
-      const items = container.querySelectorAll<HTMLDetailsElement>(
-        "details[data-contract-material]",
-      );
-      setAllExpanded(items.length > 0 && [...items].every((item) => item.open));
-    };
-    syncExpansion();
-    container.addEventListener("toggle", syncExpansion, true);
-    return () => container.removeEventListener("toggle", syncExpansion, true);
-  }, [groups]);
-  const toggleMaterials = (): void => {
-    for (const item of list.current?.querySelectorAll<HTMLDetailsElement>(
-      "details[data-contract-material]",
-    ) ?? []) {
-      item.open = !allExpanded;
-    }
-    setAllExpanded(!allExpanded);
-  };
-  return { list, allExpanded, toggleMaterials };
 }

@@ -7,6 +7,7 @@ const PEDAGOGICAL_KINDS: HomeGroup["kind"][] = [
   "coverage",
   "planning",
   "semester",
+  "nextClass",
   "lessons",
   "appointments",
   "placement",
@@ -19,7 +20,7 @@ export const WORKSTREAMS = [
     kinds: ["coverage", "planning", "lessons", "appointments", "occurrences"],
   },
   { title: "Preparar a entrada em turma", kinds: ["placement", "students", "allocation"] },
-  { title: "Organizar a continuidade", kinds: ["semester"] },
+  { title: "Organizar a continuidade", kinds: ["nextClass", "semester"] },
 ] as const;
 export const WORK_COPY: Record<
   HomeGroup["kind"],
@@ -47,8 +48,8 @@ export const WORK_COPY: Record<
   },
   planning: {
     action: "Ver planejamento",
-    outcome: "Revise o planejamento na página de cada turma.",
-    scope: "Turmas com itens do planejamento fora do período letivo",
+    outcome: "Revise o planejamento da turma ou importe a programação do estágio.",
+    scope: "Turmas com itens fora do período letivo e estágios sem programação",
   },
   lessons: {
     action: "Conferir registros de aula",
@@ -79,6 +80,11 @@ export const WORK_COPY: Record<
     action: "Confirmar entradas em turma",
     outcome: "Confira as turmas propostas e confirme a entrada dos alunos.",
     scope: "Entradas em turma ainda não confirmadas",
+  },
+  nextClass: {
+    action: "Escolher turmas",
+    outcome: "Escolha a turma do próximo semestre para cada aluno indicado.",
+    scope: "Indicados para o próximo semestre sem turma escolhida",
   },
   contracts: {
     action: "Preparar contratos",
@@ -169,6 +175,7 @@ const HEADLINES: Partial<Record<HomeGroup["kind"], string>> = {
   students: "Encontre a turma de cada aluno",
   allocation: "Dê andamento à espera por turma",
   semester: "Prepare a entrada dos alunos",
+  nextClass: "Escolha a turma do próximo semestre",
 };
 
 type PriorityContext = { base: WorkPriority; snapshot: Snapshot };
@@ -232,6 +239,10 @@ function semesterPriority(
     action: days < 0 ? "Revisar datas de entrada" : base.action,
   };
 }
+const WAITING_EVIDENCE: Partial<Record<HomeGroup["kind"], string>> = {
+  placement: "Prova mais antiga recebida",
+  nextClass: "Indicação mais antiga",
+};
 function waitingPriority(
   timing: Extract<NonNullable<HomeItem["timing"]>, { kind: "waiting" }>,
   { base, snapshot }: PriorityContext,
@@ -246,10 +257,7 @@ function waitingPriority(
     tone: days >= WEEK_DAYS ? "warning" : "neutral",
     state: "waiting",
     label: days >= WEEK_DAYS ? "Espera prolongada" : "Aguardando encaminhamento",
-    evidence:
-      base.group.kind === "placement"
-        ? `Prova mais antiga recebida ${age}`
-        : `Pedido mais antigo em espera ${age}`,
+    evidence: `${WAITING_EVIDENCE[base.group.kind] ?? "Pedido mais antigo em espera"} ${age}`,
   };
 }
 function waitingRank(days: number, kind: HomeGroup["kind"]): number {
@@ -273,7 +281,7 @@ function recordPriority(
   };
 }
 function isWaitingGroup(kind: HomeGroup["kind"]): boolean {
-  return kind === "placement" || kind === "allocation";
+  return kind === "placement" || kind === "allocation" || kind === "nextClass";
 }
 function isRecordGroup(kind: HomeGroup["kind"]): boolean {
   return kind === "lessons" || kind === "appointments";

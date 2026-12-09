@@ -4,6 +4,7 @@ import { after, before, describe, it } from "node:test";
 import { db } from "@lazuli/db";
 
 import {
+  ADMIN,
   ANA_PRESENT_COUNT,
   BRUNO_PRESENT_COUNT,
   CLASS_A_CODE,
@@ -35,6 +36,7 @@ const BRUNO_PERCENT = BRUNO_PRESENT_COUNT / HELD_SESSIONS;
 const BEFORE_EIGHTEENTH_BIRTHDAY_IN_SP = new Date("2044-04-15T02:59:59.999Z");
 const START_OF_EIGHTEENTH_BIRTHDAY_IN_SP = new Date("2044-04-15T03:00:00.000Z");
 
+const DAY_MS = 86_400_000;
 const ANA = "Ana Attend";
 const BRUNO = "Bruno Low";
 const CARLA = "Carla NoData";
@@ -57,6 +59,9 @@ void describe("students.list", { concurrency: 1 }, () => {
   registerCountsAndPaginationTest();
   registerCountScopesTest();
   registerPendingFiltersTest();
+  registerPendingMatchTest();
+  registerPendingFactsTest();
+  registerNextClassTest();
   registerEndedEnrollmentTest();
   registerHomePendingTest();
   registerStatusFilterTest();
@@ -99,6 +104,156 @@ function registerPendingFiltersTest(): void {
       [fullNameOf(ANA)],
     );
     assert.equal(enrolled.rows[0]?.registrationPending, true);
+  });
+}
+
+function registerPendingMatchTest(): void {
+  void it("requires every selected pending in 'all' and any of them by default", async () => {
+    const classless = STUDENT_SEEDS.filter((seed) => seed.status === "ACTIVE" && !seed.classKey);
+    // Every active fixture student lacks registration documents; none has a score alert.
+    const anyDocuments = await caller().students.list({
+      search: PREFIX,
+      pending: ["class", "documents"],
+    });
+    const allDocuments = await caller().students.list({
+      search: PREFIX,
+      pending: ["class", "documents"],
+      pendingMatch: "all",
+    });
+    const anyHealth = await caller().students.list({
+      search: PREFIX,
+      pending: ["class", "health"],
+      pendingMatch: "any",
+    });
+    const allHealth = await caller().students.list({
+      search: PREFIX,
+      pending: ["class", "health"],
+      pendingMatch: "all",
+    });
+
+    assert.equal(anyDocuments.total, FIXTURE_ACTIVE);
+    assert.deepEqual(
+      allDocuments.rows.map((row) => row.fullName),
+      classless.map((seed) => fullNameOf(seed.suffix)),
+    );
+    assert.equal(allDocuments.total, classless.length);
+    assert.equal(anyHealth.total, classless.length);
+    assert.equal(allHealth.total, 0);
+  });
+}
+
+type ListedRow = Awaited<ReturnType<ReturnType<typeof caller>["students"]["list"]>>["rows"][number];
+
+function factsOf(rows: ListedRow[], suffix: string): NonNullable<ListedRow["pendingFacts"]> {
+  const row = rows.find((candidate) => candidate.fullName === fullNameOf(suffix));
+  assert.ok(row?.pendingFacts, `expected pending facts for ${suffix}`);
+  return row.pendingFacts;
+}
+
+/** Business-date waiting days, derived independently from the stored registration instant. */
+async function expectedRegistration(suffix: string): Promise<{
+  registeredOn: string;
+  waitingDays: number;
+}> {
+  const stored = await db.student.findFirstOrThrow({
+    where: { fullName: fullNameOf(suffix) },
+    select: { createdAt: true },
+  });
+  const registeredOn = stored.createdAt.toLocaleDateString("en-CA", {
+    timeZone: "America/Sao_Paulo",
+  });
+  const waitingDays = Math.round((Date.parse("2044-04-15") - Date.parse(registeredOn)) / DAY_MS);
+  return { registeredOn, waitingDays };
+}
+
+function registerPendingFactsTest(): void {
+  void it("returns facts only for the selected pendings the student actually has", async () => {
+    const result = await caller().students.list({
+      search: PREFIX,
+      pending: ["class", "documents"],
+    });
+    const davi = factsOf(result.rows, DAVI);
+    const ana = factsOf(result.rows, ANA);
+
+    assert.deepEqual(davi.class, await expectedRegistration(DAVI));
+    // A minor also owes the guardian's document; an adult does not.
+    assert.equal(davi.documents?.missing.includes("guardian"), true);
+    assert.deepEqual(Object.keys(ana), ["documents"]);
+    assert.equal(ana.documents?.missing.includes("guardian"), false);
+
+    const unfiltered = await caller().students.list({ search: fullNameOf(DAVI) });
+    assert.equal(unfiltered.rows[0]?.pendingFacts, undefined);
+  });
+}
+
+async function studentIdOf(suffix: string): Promise<string> {
+  const row = await db.student.findFirstOrThrow({
+    where: { fullName: fullNameOf(suffix) },
+    select: { id: true },
+  });
+  return row.id;
+}
+
+function registerNextClassTest(): void {
+  void it("separates next-period placements without a class from entries to confirm", async () => {
+    const stage = await db.stage.findFirstOrThrow({ where: { name: `${PREFIX}Stage` } });
+    const period = await db.period.create({
+      data: {
+        name: `${PREFIX}2044.2`,
+        startDate: new Date("2044-07-01T00:00:00.000Z"),
+        endDate: new Date("2044-12-20T00:00:00.000Z"),
+      },
+    });
+    const plan = await db.semesterClassPlan.create({
+      data: {
+        semesterId: period.id,
+        name: `${PREFIX}Next class`,
+        scheduleType: "REGULAR",
+        format: "IN_PERSON",
+        sharedStageId: stage.id,
+        slots: [],
+        recordedById: ADMIN.id,
+      },
+    });
+    const placement = async (studentId: string, planId: string | null): Promise<void> => {
+      await db.semesterPlacement.create({
+        data: {
+          semesterId: period.id,
+          studentId,
+          planId,
+          mode: "ADVANCE",
+          recordedById: ADMIN.id,
+          createdAt: new Date("2044-04-05T12:00:00.000Z"),
+        },
+      });
+    };
+    try {
+      await placement(await studentIdOf(DAVI), null);
+      await placement(await studentIdOf(ANA), plan.id);
+      const withoutClass = await caller().students.list({ search: PREFIX, pending: ["nextClass"] });
+      const toConfirm = await caller().students.list({ search: PREFIX, pending: ["semester"] });
+
+      assert.deepEqual(
+        withoutClass.rows.map((row) => row.fullName),
+        [fullNameOf(DAVI)],
+      );
+      assert.deepEqual(factsOf(withoutClass.rows, DAVI).nextClass, {
+        semesterName: `${PREFIX}2044.2`,
+        semesterStartOn: "2044-07-01",
+        mode: "ADVANCE",
+        stageName: null,
+        recordedOn: "2044-04-05",
+        waitingDays: 10,
+      });
+      assert.deepEqual(
+        toConfirm.rows.map((row) => row.fullName),
+        [fullNameOf(ANA)],
+      );
+    } finally {
+      await db.semesterPlacement.deleteMany({ where: { semesterId: period.id } });
+      await db.semesterClassPlan.delete({ where: { id: plan.id } });
+      await db.period.delete({ where: { id: period.id } });
+    }
   });
 }
 

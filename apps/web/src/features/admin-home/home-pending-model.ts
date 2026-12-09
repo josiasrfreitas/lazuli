@@ -14,7 +14,13 @@ export type PendingWork = {
 const DAY_MS = 86_400_000;
 const STUDENT_DESTINATION = "Alunos";
 const ACTIVE_STUDENTS_URL = "/alunos?status=ativos";
-const LINKED_GROUPS = new Set<HomeGroup["kind"]>(["semester", "occurrences", "health", "planning"]);
+const LINKED_GROUPS = new Set<HomeGroup["kind"]>([
+  "semester",
+  "nextClass",
+  "occurrences",
+  "health",
+  "planning",
+]);
 const AGED_DAYS = 7;
 const RECENT_SCORE = 4;
 const URGENT_SCORE = 7;
@@ -43,7 +49,7 @@ const GROUPS: Record<
   },
   coverage: { title: "Turmas sem docente", score: 7, href: "/turmas", destination: "Turmas" },
   planning: {
-    title: "Turmas com planejamento a revisar",
+    title: "Planejamento a revisar",
     score: 4,
     href: "/turmas",
     destination: "Planejamento da turma",
@@ -99,6 +105,12 @@ const GROUPS: Record<
   },
   semester: {
     title: "Entradas em turma para confirmar",
+    score: 5,
+    href: "/turmas/formacao",
+    destination: "Formação de turmas",
+  },
+  nextClass: {
+    title: "Sem turma no próximo semestre",
     score: 5,
     href: "/turmas/formacao",
     destination: "Formação de turmas",
@@ -177,6 +189,7 @@ function groupContext(kind: HomeGroup["kind"], item: HomeItem | undefined): stri
     students: "Primeira turma ainda não definida",
     documents: "Anexos do cadastro a completar",
     allocation: "Aguardando uma turma compatível",
+    nextClass: "Turma do próximo semestre a escolher",
   };
   if (staticContext[kind]) return staticContext[kind];
   if (kind === "placement")

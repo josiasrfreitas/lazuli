@@ -5,6 +5,7 @@ import { ledgerQuery } from "./installments-query.js";
 
 const STUDENT_NAME_COLUMN = "student.full_name";
 const CONTRACT_ID_COLUMN = "contract.id";
+const STUDENT_ID_COLUMN = "student.id";
 export type OverdueContract = {
   contractId: string;
   studentId: string;
@@ -14,11 +15,15 @@ export type OverdueContract = {
   overdueDays: number;
 };
 
-/** One actionable debt per contract, regardless of who pays for other students. */
+/**
+ * One actionable debt per contract, regardless of who pays for other students.
+ * Listings pass `studentIds` to read only the students on their current page.
+ */
 export function readOverdueContracts(
   database: FinanceDatabase,
-  now: Date,
+  scope: Date | { now: Date; studentIds: readonly string[] },
 ): Promise<OverdueContract[]> {
+  const { now, studentIds } = scope instanceof Date ? { now: scope, studentIds: null } : scope;
   return ledgerQuery({
     kysely: database.$kysely,
     businessDate: saoPauloDateOnly(now),
@@ -27,10 +32,13 @@ export function readOverdueContracts(
     .selectFrom("ledger")
     .innerJoin("Order as source", "source.id", "ledger.orderId")
     .innerJoin("Contract as contract", CONTRACT_ID_COLUMN, "source.contract_id")
-    .innerJoin("Student as student", "student.id", "contract.student_id")
+    .innerJoin("Student as student", STUDENT_ID_COLUMN, "contract.student_id")
     .where("ledger.status", "=", "OVERDUE")
     .where("contract.deleted_at", "is", null)
     .where("student.deleted_at", "is", null)
+    .$if(studentIds !== null, (query) =>
+      query.where(STUDENT_ID_COLUMN, "in", [...(studentIds ?? [])]),
+    )
     .select([
       `${CONTRACT_ID_COLUMN} as contractId`,
       "student.id as studentId",
@@ -39,7 +47,7 @@ export function readOverdueContracts(
       sql<number>`sum("ledger"."collectibleBalanceCents")::double precision`.as("balanceCents"),
       sql<number>`max("ledger"."overdueDays")::integer`.as("overdueDays"),
     ])
-    .groupBy([CONTRACT_ID_COLUMN, "student.id", STUDENT_NAME_COLUMN])
+    .groupBy([CONTRACT_ID_COLUMN, STUDENT_ID_COLUMN, STUDENT_NAME_COLUMN])
     .orderBy("overdueDays", "desc")
     .orderBy(STUDENT_NAME_COLUMN, "asc")
     .orderBy(CONTRACT_ID_COLUMN, "asc")

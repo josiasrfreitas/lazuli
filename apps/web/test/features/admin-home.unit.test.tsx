@@ -19,7 +19,15 @@ import {
 } from "../../src/features/admin-home/home-work-model.js";
 import { LeadConversion } from "../../src/features/admin-home/home-audience.js";
 import { pendingWork } from "../../src/features/admin-home/home-pending-model.js";
-import { CoveragePagination } from "../../src/features/admin-home/home-pending-coverage.js";
+import {
+  agingTier,
+  groupSubtitle,
+  homeItemRow,
+  lessonRow,
+  overdueRow,
+  overdueSubtitle,
+  PENDING_GROUPS,
+} from "../../src/features/admin-home/home-pending-rows.js";
 import { HomeSummaryLoading } from "../../src/features/admin-home/home-summary-loading.js";
 
 Object.assign(globalThis, { React });
@@ -98,15 +106,136 @@ void it("orders home pending work by urgency instead of queue volume", () => {
   assert.equal(ranked[1]?.score, 4);
 });
 
-void it("offers another coverage page when five teachers have affected classes", () => {
-  const html = renderToStaticMarkup(
-    <CoveragePagination total={5} page={1} busy={false} onPageChange={() => {}} />,
+void it("gives every pending group its own icon and a destination", () => {
+  const icons = new Set(PENDING_GROUPS.map((group) => group.icon));
+  assert.equal(icons.size, PENDING_GROUPS.length);
+  const destinations = Object.fromEntries(
+    PENDING_GROUPS.map((group) => [group.id, group.destination.href]),
   );
-  assert.match(html, /5 docentes com turmas sem docente/);
-  assert.match(html, /Página 1 de 2/);
-  const nextButton = html.match(/<button[^>]*><span[^>]*>Próxima<\/span><\/button>/u)?.[0];
-  assert.ok(nextButton);
-  assert.doesNotMatch(nextButton, /\sdisabled=""/u);
+  assert.equal(destinations.overdue, "/alunos?pendencias=overdue");
+  assert.equal(destinations.class, "/alunos?pendencias=class");
+  assert.equal(destinations.contract, "/alunos?pendencias=contract");
+  assert.equal(destinations.lessons, "/aulas");
+  assert.equal(destinations.coverage, "/turmas");
+  assert.equal(destinations.planning, "/turmas");
+  assert.equal(destinations.nextClass, "/alunos?pendencias=nextClass");
+});
+
+void it("lists a placement without a class by how long ago it was recorded", () => {
+  const item = {
+    id: "placement-1",
+    title: "Ana Lima",
+    detail: "2027.1 · Teens 4",
+    date: "2026-10-01",
+    action: { kind: "link" as const, href: "/organizacao?semestre=s-1&visao=review" },
+  };
+  const row = homeItemRow("nextClass", { item, today: "2026-10-23" });
+  assert.equal(row?.fact, "Indicado há 22 dias");
+  assert.equal(row?.tone, "attention");
+  assert.equal(row?.detail, "2027.1 · Teens 4");
+  assert.equal(row?.href, "/organizacao?semestre=s-1&visao=review");
+  assert.equal(
+    homeItemRow("nextClass", { item: { ...item, date: "2026-10-23" }, today: "2026-10-23" })?.fact,
+    "Indicado hoje",
+  );
+  const group = {
+    kind: "nextClass" as const,
+    title: "Sem turma no próximo semestre",
+    description: "Sem turma escolhida.",
+    area: "school" as const,
+    attention: false,
+    total: 1,
+    items: [item],
+  };
+  assert.deepEqual(groupSubtitle(group, "2026-10-23"), [
+    { text: "Mais antigo há 22 dias", tone: "attention" },
+  ]);
+});
+
+void it("colours a pending case by its own urgency tier, never by its group", () => {
+  const student = (date: string): Parameters<typeof homeItemRow>[1]["item"] => ({
+    id: "aluno-1",
+    title: "Ana Lima",
+    detail: "Definir a primeira turma",
+    date,
+    action: { kind: "link", href: "/alunos/aluno-1" },
+  });
+  const waiting = homeItemRow("students", { item: student("2026-09-20"), today: "2026-10-23" });
+  assert.equal(waiting?.tone, "critical");
+  assert.equal(waiting?.fact, "Há 33 dias");
+  assert.equal(waiting?.href, "/alunos/aluno-1?voltar=%2F");
+  assert.equal(
+    homeItemRow("students", { item: student("2026-10-20"), today: "2026-10-23" })?.tone,
+    "calm",
+  );
+  const contract = homeItemRow("contracts", { item: student("2026-10-13"), today: "2026-10-23" });
+  assert.equal(contract?.tone, "attention");
+  assert.equal(contract?.href, "/alunos/aluno-1?criarContrato=1&voltar=%2F");
+});
+
+void it("keeps the overdue amount and a short fact on one case line", () => {
+  const row = overdueRow({
+    contractId: "c-1",
+    studentId: "s-1",
+    studentName: "Bruno Gomes",
+    installmentCount: 2,
+    balanceCents: 76_000,
+    overdueDays: 95,
+  });
+  assert.equal(row.fact, "95 dias");
+  assert.equal(row.tone, "critical");
+  assert.equal(row.href, "/alunos/s-1?secao=financeiro&voltar=%2F");
+  assert.match(row.amount ?? "", /760,00/u);
+  assert.equal(agingTier([{ count: 3 }, { count: 0 }, { count: 0 }, { count: 0 }]), "info");
+  assert.equal(agingTier([{ count: 3 }, { count: 1 }, { count: 0 }, { count: 0 }]), "attention");
+  assert.equal(agingTier([{ count: 0 }, { count: 0 }, { count: 0 }, { count: 1 }]), "critical");
+});
+
+void it("sums up a closed group in one terse fact, urgent parts in their tier", () => {
+  const students = {
+    kind: "students" as const,
+    title: "Alunos sem turma",
+    description: "Definir turma.",
+    area: "school" as const,
+    attention: false,
+    total: 2,
+    items: [
+      {
+        id: "a-1",
+        title: "Ana",
+        detail: "Definir a primeira turma",
+        date: "2026-09-20",
+        action: { kind: "link" as const, href: "/alunos/a-1" },
+      },
+    ],
+  };
+  assert.deepEqual(groupSubtitle(students, "2026-10-23"), [
+    { text: "Mais antigo há 33 dias", tone: "critical" },
+  ]);
+  assert.deepEqual(groupSubtitle({ ...students, items: [] }, "2026-10-23"), [
+    { text: "Definir turma." },
+  ]);
+  assert.deepEqual(overdueSubtitle("R$ 10,00", null), [{ text: "R$ 10,00" }]);
+});
+
+void it("lists an unrecorded lesson with its teacher and date", () => {
+  const row = lessonRow(
+    {
+      id: "aula-1",
+      classId: "turma-1",
+      className: "Teens 4",
+      date: "2026-10-05",
+      startTime: "19:00",
+      endTime: "20:30",
+      ageDays: 18,
+      priority: "high",
+      missing: ["chamada", "progresso"],
+    },
+    "Mariana Costa",
+  );
+  assert.match(row.title, /^Mariana Costa · seg 05\/10 · Teens 4$/u);
+  assert.equal(row.tone, "critical");
+  assert.equal(row.href, "/turmas/turma-1?secao=aulas&aula=aula-1&voltar=%2F");
 });
 
 void it("shows departure distance across future, current and past school dates", () => {

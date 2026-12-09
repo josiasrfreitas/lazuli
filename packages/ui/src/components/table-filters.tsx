@@ -7,10 +7,11 @@ import { TableFilterLabel } from "./table-filter-label";
 import { Popover, PopoverContent, PopoverTrigger } from "./popover";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./tooltip";
 import { InlineField, MoreFilters } from "./table-filter-controls";
-import { summary, type TableFilterField } from "./table-filter-model";
+import { activeMatch, summary, type TableFilterField } from "./table-filter-model";
 
 export type {
   TableFilterField,
+  TableFilterMatch,
   TableFilterOption,
   RemoteOptionsResult,
 } from "./table-filter-model";
@@ -18,7 +19,8 @@ export type {
 function chipLabel(field: TableFilterField): string {
   if (field.kind === "toggle") return field.label;
   if ((field.kind === "options" || field.kind === "remote-options") && field.selected.length > 2) {
-    return `${field.label} (${field.selected.length})`;
+    const all = activeMatch(field) === "all" ? ", todas" : "";
+    return `${field.label} (${field.selected.length}${all})`;
   }
   return `${field.label}: ${summary(field)}`;
 }

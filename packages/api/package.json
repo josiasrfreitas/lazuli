@@ -5,7 +5,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./listing-reads": "./src/table-exports/listing-reads.ts"
+    "./listing-reads": "./src/table-exports/listing-reads.ts",
+    "./stage-plans": "./src/stage-planning/auto-plans.ts"
   },
   "scripts": {
     "lint": "lazuli-lint .",

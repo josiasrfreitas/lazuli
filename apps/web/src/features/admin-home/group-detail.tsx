@@ -182,5 +182,6 @@ function dateColumnLabel(kind: HomeGroup["kind"]): string {
   if (kind === "allocation") return "Em espera desde";
   if (kind === "placement") return "Prova recebida";
   if (kind === "semester") return "Entrada prevista";
+  if (kind === "nextClass") return "Indicado em";
   return "Data";
 }

@@ -38,12 +38,16 @@ export const studentPendingFilterSchema = z.enum([
   "occurrences",
   "appointments",
   "semester",
+  "nextClass",
   "placement",
   "allocation",
   "materials",
   "renewals",
   "overdue",
 ]);
+
+/** How several selected pending kinds combine: any of them (default) or all of them. */
+export const studentPendingMatchSchema = z.enum(["any", "all"]);
 
 export const studentListInputSchema = z
   .object({
@@ -64,6 +68,7 @@ export const studentListInputSchema = z
       .array(studentPendingFilterSchema)
       .max(studentPendingFilterSchema.options.length)
       .optional(),
+    pendingMatch: studentPendingMatchSchema.optional(),
     scheduleType: z.enum(["REGULAR", "PERSONALIZED", "VIP"]).optional(),
     classIds: z.array(z.string().uuid()).max(MAX_FILTER_IDS).optional(),
     teacherIds: z.array(z.string().uuid()).max(MAX_FILTER_IDS).optional(),
@@ -104,6 +109,99 @@ export const studentListFinanceSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("overdue"), overdueCents: z.number().int() }).strict(),
 ]);
 
+const waitingFactSchema = z
+  .object({ registeredOn: civilDateSchema, waitingDays: z.number().int() })
+  .strict();
+
+/**
+ * Facts that help staff act on one pending kind. A key is present only when the
+ * kind was selected in the filter and the student actually has that pending.
+ * Day counts are computed server-side against the business date.
+ */
+export const studentPendingFactsSchema = z
+  .object({
+    class: waitingFactSchema.optional(),
+    contract: waitingFactSchema.optional(),
+    documents: z
+      .object({ missing: z.array(z.enum(["student", "guardian", "residence", "photo"])) })
+      .strict()
+      .optional(),
+    health: z
+      .object({
+        score: z.number().int(),
+        observing: z.boolean(),
+        openedOn: civilDateSchema.nullable(),
+        observeUntil: civilDateSchema.nullable(),
+      })
+      .strict()
+      .optional(),
+    occurrences: z
+      .object({
+        count: z.number().int(),
+        openCount: z.number().int(),
+        oldestOn: civilDateSchema,
+        oldestDays: z.number().int(),
+        oldestOpen: z.boolean(),
+      })
+      .strict()
+      .optional(),
+    appointments: z
+      .object({
+        count: z.number().int(),
+        oldestOn: civilDateSchema,
+        oldestDays: z.number().int(),
+      })
+      .strict()
+      .optional(),
+    semester: z
+      .object({
+        semesterName: z.string(),
+        planName: z.string().nullable(),
+        entryOn: civilDateSchema,
+        daysUntil: z.number().int(),
+      })
+      .strict()
+      .optional(),
+    nextClass: z
+      .object({
+        semesterName: z.string(),
+        semesterStartOn: civilDateSchema,
+        mode: z.enum(["ENTRY", "CONTINUE", "ADVANCE", "REPEAT"]),
+        stageName: z.string().nullable(),
+        recordedOn: civilDateSchema,
+        waitingDays: z.number().int(),
+      })
+      .strict()
+      .optional(),
+    placement: z
+      .object({
+        phase: z.enum(["APPLICATION", "CORRECTION"]),
+        scheduledOn: civilDateSchema.nullable(),
+        receivedOn: civilDateSchema.nullable(),
+      })
+      .strict()
+      .optional(),
+    allocation: z
+      .object({
+        since: civilDateSchema,
+        waitingDays: z.number().int(),
+        reason: z.string().nullable(),
+      })
+      .strict()
+      .optional(),
+    materials: z.object({ book: z.string() }).strict().optional(),
+    renewals: z.object({ endsOn: civilDateSchema, daysLeft: z.number().int() }).strict().optional(),
+    overdue: z
+      .object({
+        balanceCents: z.number().int(),
+        maxOverdueDays: z.number().int(),
+        installmentCount: z.number().int(),
+      })
+      .strict()
+      .optional(),
+  })
+  .strict();
+
 export const studentListRowSchema = z
   .object({
     id: z.string().uuid(),
@@ -117,6 +215,7 @@ export const studentListRowSchema = z
     enrollment: studentListEnrollmentSchema.nullable(),
     attendance: studentListAttendanceSchema,
     finance: studentListFinanceSchema,
+    pendingFacts: studentPendingFactsSchema.optional(),
   })
   .strict();
 
@@ -144,4 +243,7 @@ export const studentListOutputSchema = z
 export type StudentListInput = z.infer<typeof studentListInputSchema>;
 export type StudentListOutput = z.infer<typeof studentListOutputSchema>;
 export type StudentListRow = z.infer<typeof studentListRowSchema>;
+export type StudentPendingKind = z.infer<typeof studentPendingFilterSchema>;
+export type StudentPendingMatch = z.infer<typeof studentPendingMatchSchema>;
+export type StudentPendingFacts = z.infer<typeof studentPendingFactsSchema>;
 export type StudentListStatusFilter = z.infer<typeof studentListStatusFilterSchema>;

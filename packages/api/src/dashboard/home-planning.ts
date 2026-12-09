@@ -1,22 +1,23 @@
 import type { TransactionClient } from "@lazuli/db";
 import { Prisma } from "@lazuli/db/prisma";
+import { saoPauloDateOnly } from "@lazuli/domain";
 import { linkItem, type HomeItem } from "./home-model.js";
 
-type PlanningClass = {
-  id: string;
-  name: string;
-  periodName: string;
-  itemCount: number;
-};
+type PlanningRow = { rank: number; id: string; title: string; detail: string; href: string };
 
-/** One pending item per class, across all configured academic periods. */
+/**
+ * Classes whose plan has items outside the period, then stages in use without an imported program:
+ * those students stay without a schedule until the program exists.
+ */
 export async function readPlanningPending(
   database: TransactionClient,
-  page: { skip: number; take: number },
+  { skip, take, now }: { skip: number; take: number; now: Date },
 ): Promise<{ total: number; items: HomeItem[] }> {
-  const affectedClasses = Prisma.sql`
-    SELECT c.id, c.portal_class_name AS name, semester.name AS "periodName",
-           COUNT(*)::int AS "itemCount"
+  const today = saoPauloDateOnly(now);
+  const pending = Prisma.sql`
+    SELECT 1 AS rank, c.id, c.portal_class_name AS title,
+           semester.name || ' · ' || COUNT(*)::int || CASE WHEN COUNT(*) = 1 THEN ' item fora' ELSE ' itens fora' END || ' do período letivo' AS detail,
+           '/turmas/' || c.id || '?secao=planejamento&voltar=%2F' AS href
     FROM "StagePlanItem" item
     JOIN "StagePlan" plan ON plan.id = item.plan_id
     JOIN "Class" c ON c.id = plan.class_id
@@ -31,25 +32,47 @@ export async function readPlanningPending(
           AND extra.status = 'SCHEDULED'
       )
     GROUP BY c.id, c.portal_class_name, semester.name
+    UNION ALL
+    SELECT 2, (array_agg(st.id))[1], st.name || CASE WHEN cl.schedule_type = 'PERSONALIZED' THEN ' · PPT' ELSE ' · Regular' END,
+           'Programação não importada · ' || COUNT(DISTINCT e.student_id)::int ||
+             CASE WHEN COUNT(DISTINCT e.student_id) = 1 THEN ' aluno sem cronograma' ELSE ' alunos sem cronograma' END,
+           '/estagios'
+    FROM "Enrollment" e
+    JOIN "Class" cl ON cl.id = e.class_id AND cl.deleted_at IS NULL
+    JOIN "PedagogicalProgress" pg ON pg.enrollment_id = e.id AND pg.deleted_at IS NULL
+      AND pg.start_date <= ${today}::date AND (pg.end_date IS NULL OR pg.end_date > ${today}::date)
+    JOIN "Stage" st ON st.id = pg.stage_id
+    WHERE e.deleted_at IS NULL AND e.entry_date <= ${today}::date
+      AND (e.exit_date IS NULL OR e.exit_date > ${today}::date)
+      AND NOT EXISTS (
+        SELECT 1 FROM "TeachingProgram" program WHERE program.stage_id = st.id
+          AND program.schedule_type = cl.schedule_type AND program.deleted_at IS NULL AND program.retired_at IS NULL)
+      -- A manual schedule, or one from a since-retired program, still serves the student.
+      AND NOT EXISTS (
+        SELECT 1 FROM "StagePlan" plan WHERE plan.deleted_at IS NULL AND (
+          (cl.schedule_type = 'PERSONALIZED' AND plan.id = pg.stage_plan_id
+            AND plan.stage_id = pg.stage_id AND plan.student_id = e.student_id)
+          OR (cl.schedule_type <> 'PERSONALIZED' AND plan.class_id = cl.id)))
+    GROUP BY st.id, st.name, cl.schedule_type
   `;
-  const [counts, classes] = await Promise.all([
+  const [counts, rows] = await Promise.all([
     database.$queryRaw<{ total: number }[]>(Prisma.sql`
-      SELECT COUNT(*)::int AS total FROM (${affectedClasses}) affected
+      SELECT COUNT(*)::int AS total FROM (${pending}) affected
     `),
-    database.$queryRaw<PlanningClass[]>(Prisma.sql`
-      SELECT * FROM (${affectedClasses}) affected
-      ORDER BY "periodName", name, id
-      LIMIT ${page.take} OFFSET ${page.skip}
+    database.$queryRaw<PlanningRow[]>(Prisma.sql`
+      SELECT * FROM (${pending}) affected
+      ORDER BY rank, title, id
+      LIMIT ${take} OFFSET ${skip}
     `),
   ]);
   return {
     total: counts[0]?.total ?? 0,
-    items: classes.map((row) =>
+    items: rows.map((row) =>
       linkItem({
-        id: row.id,
-        title: row.name,
-        detail: `${row.periodName} · ${row.itemCount} ${row.itemCount === 1 ? "item fora" : "itens fora"} do período letivo`,
-        href: `/turmas/${row.id}?secao=planejamento&voltar=%2F`,
+        id: row.rank === 1 ? row.id : `${row.id}:${row.title}`,
+        title: row.title,
+        detail: row.detail,
+        href: row.href,
       }),
     ),
   };

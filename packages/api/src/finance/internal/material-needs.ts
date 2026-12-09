@@ -10,7 +10,6 @@ const enrollmentSelect = {
       id: true,
       portalClassName: true,
       scheduleType: true,
-      semester: { select: { endDate: true } },
       sharedStageId: true,
       stagePlan: { select: { stageId: true, plannedEndOn: true, deletedAt: true } },
     },
@@ -86,6 +85,8 @@ export async function activeEnrollments(
         ...enrollmentSelect.sourceSemesterPlacements,
         where: {
           ...enrollmentSelect.sourceSemesterPlacements.where,
+          // Same rule as the queues: only a placement with a live stage chooses the book.
+          stage: { is: { deletedAt: null } },
           OR: [
             { effectiveDate: { gt: today } },
             { effectiveDate: null, semester: { startDate: { gt: today } } },
@@ -140,7 +141,7 @@ function projectMaterialNeed(input: {
     asOf,
     plannedEndOn,
     currentStageId: progress.stage.id,
-    nextStageId: next?.id ?? null,
+    nextStageId: next.id,
     acquiredStageIds,
   });
   if (!attention) return [];
@@ -151,13 +152,14 @@ function projectMaterialNeed(input: {
       className: enrollment.class.portalClassName,
       mode: enrollment.class.scheduleType,
       currentStage: progress.stage.name,
-      nextStage: next?.name ?? null,
+      nextStage: next.name,
       plannedEndOn,
       ...attention,
     },
   ];
 }
 
+/** The stage's own schedule decides when the next book is due, for Regular and PPT alike. */
 function materialPlannedEnd(input: {
   enrollment: Enrollment;
   progress: Progress;
@@ -165,25 +167,29 @@ function materialPlannedEnd(input: {
 }): string | null {
   const { enrollment, progress, studentId } = input;
   const ppt = enrollment.class.scheduleType === "PERSONALIZED";
-  if (!ppt) return toDateOnlyString(enrollment.class.semester.endDate);
   const plan = ppt ? progress.stagePlan : enrollment.class.stagePlan;
   if (!plan || plan.deletedAt || plan.stageId !== progress.stage.id) return null;
   if (ppt && progress.stagePlan?.studentId !== studentId) return null;
   return toDateOnlyString(plan.plannedEndOn);
 }
 
+/**
+ * The stage the organization already placed the student in, or else the next stage of the track.
+ * A placement in the current stage is a planned repeat, and the track end needs no book.
+ */
 function nextMaterialStage(input: {
   enrollment: Enrollment;
   progress: Progress;
   stages: Stage[];
-}): { next: { id: string; name: string } | null } | null {
+}): { next: { id: string; name: string } } | null {
   const { enrollment, progress, stages } = input;
-  const ppt = enrollment.class.scheduleType === "PERSONALIZED";
-  const organization = enrollment.sourceSemesterPlacements[0];
-  const successor = stages.find(
-    (stage) => stage.trackId === progress.stage.trackId && stage.sequence > progress.stage.sequence,
-  );
-  const next = ppt ? successor : (organization?.stage ?? successor);
-  if (ppt && !successor) return null;
-  return { next: next ?? null };
+  const placed = enrollment.sourceSemesterPlacements[0]?.stage;
+  if (placed?.id === progress.stage.id) return null;
+  const next =
+    placed ??
+    stages.find(
+      (stage) =>
+        stage.trackId === progress.stage.trackId && stage.sequence > progress.stage.sequence,
+    );
+  return next ? { next } : null;
 }

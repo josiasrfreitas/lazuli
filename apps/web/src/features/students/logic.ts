@@ -15,6 +15,7 @@ import {
   studentSituationSchema,
   type StudentListInput,
   type StudentListOutput,
+  type StudentPendingMatch,
 } from "@lazuli/validators";
 
 import { trpc, type ClientError, type QueryResult } from "~/lib/trpc";
@@ -35,6 +36,7 @@ const searchParamsConfig = {
   situacoes: parseAsString,
   modalidade: parseAsString,
   pendencias: parseAsString,
+  pendenciasModo: parseAsString,
   bolsa: parseAsString,
   faixaEtaria: parseAsString,
   turmas: parseAsString,
@@ -45,6 +47,8 @@ const searchParamsConfig = {
 
 export type StudentFilterPatch = Partial<{
   pending: string | null;
+  /** `"all"` is stored as `pendenciasModo=todas`; any other value restores the default. */
+  pendingMatch: StudentPendingMatch | null;
   situations: string | null;
   scheduleType: string | null;
   scholarship: string | null;
@@ -59,6 +63,7 @@ function ids(value: string | null): string[] {
   return value?.split(",").filter(Boolean) ?? [];
 }
 
+const PENDING_MATCH_ALL_PARAM = "todas";
 const uuidSchema = z.string().uuid();
 const MAX_FILTER_IDS = 50;
 const SEARCH_MAX_LENGTH = 80;
@@ -84,17 +89,27 @@ function studentSituations(
   return [];
 }
 
+const FILTER_URL_PARAMS = {
+  pending: "pendencias",
+  situations: "situacoes",
+  scheduleType: "modalidade",
+  scholarship: "bolsa",
+  ageRanges: "faixaEtaria",
+  classIds: "turmas",
+  teacherIds: "professores",
+  registeredFrom: "cadastroDe",
+  registeredTo: "cadastroAte",
+} as const satisfies Record<Exclude<keyof StudentFilterPatch, "pendingMatch">, string>;
+
 function studentFilterUrlPatch(patch: StudentFilterPatch): Record<string, string | null> {
   const params: Record<string, string | null> = {};
-  if (patch.pending !== undefined) params.pendencias = patch.pending;
-  if (patch.situations !== undefined) params.situacoes = patch.situations;
-  if (patch.scheduleType !== undefined) params.modalidade = patch.scheduleType;
-  if (patch.scholarship !== undefined) params.bolsa = patch.scholarship;
-  if (patch.ageRanges !== undefined) params.faixaEtaria = patch.ageRanges;
-  if (patch.classIds !== undefined) params.turmas = patch.classIds;
-  if (patch.teacherIds !== undefined) params.professores = patch.teacherIds;
-  if (patch.registeredFrom !== undefined) params.cadastroDe = patch.registeredFrom;
-  if (patch.registeredTo !== undefined) params.cadastroAte = patch.registeredTo;
+  for (const [key, param] of Object.entries(FILTER_URL_PARAMS)) {
+    const value = patch[key as keyof typeof FILTER_URL_PARAMS];
+    if (value !== undefined) params[param] = value;
+  }
+  if (patch.pendingMatch !== undefined) {
+    params.pendenciasModo = patch.pendingMatch === "all" ? PENDING_MATCH_ALL_PARAM : null;
+  }
   return params;
 }
 
@@ -104,6 +119,7 @@ function filterValues<const T extends string>(value: string | null, allowed: rea
 
 export type StudentsFilters = {
   pending: NonNullable<StudentListInput["pending"]>;
+  pendingMatch: StudentPendingMatch;
   situations: NonNullable<StudentListInput["situations"]>;
   scheduleType: "REGULAR" | "PERSONALIZED" | "VIP" | undefined;
   scholarship: Array<"scholarship" | "regular">;
@@ -145,6 +161,7 @@ export function useStudentsFilters(): StudentsFilters {
 
   return {
     pending: filterValues(params.pendencias, studentPendingFilterSchema.options),
+    pendingMatch: params.pendenciasModo === PENDING_MATCH_ALL_PARAM ? "all" : "any",
     situations: studentSituations(params.status, params.situacoes),
     scheduleType:
       params.modalidade === "REGULAR" ||
@@ -174,6 +191,7 @@ export function useStudentsFilters(): StudentsFilters {
 type StudentsListQueryInput = Pick<
   StudentsFilters,
   | "pending"
+  | "pendingMatch"
   | "situations"
   | "scheduleType"
   | "scholarship"
@@ -310,6 +328,15 @@ export function useStudentsList(
   });
 }
 
+/** "Todas" only narrows with two or more pendings; otherwise the default "any" applies. */
+function pendingMatchInput(
+  filters: Pick<StudentsListQueryInput, "pending" | "pendingMatch">,
+): Pick<StudentListInput, "pendingMatch"> {
+  return filters.pending.length > 1 && filters.pendingMatch === "all"
+    ? { pendingMatch: "all" }
+    : {};
+}
+
 export function studentListInput(filters: StudentsListQueryInput): StudentListInput {
   return {
     page: filters.page,
@@ -317,6 +344,7 @@ export function studentListInput(filters: StudentsListQueryInput): StudentListIn
     status: "all",
     scheduleType: filters.scheduleType,
     pending: filters.pending,
+    ...pendingMatchInput(filters),
     search: filters.search === "" ? undefined : filters.search,
     ...(filters.situations.length > 0 ? { situations: filters.situations } : {}),
     ...(filters.scholarship.length > 0 ? { scholarship: filters.scholarship } : {}),

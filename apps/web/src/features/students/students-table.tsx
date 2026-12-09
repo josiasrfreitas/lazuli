@@ -1,5 +1,5 @@
 import { StudentAvatar } from "~/components/student-avatar";
-import type { ReactElement, ReactNode } from "react";
+import type { CSSProperties, ReactElement, ReactNode } from "react";
 
 import { ClipboardList, MessageCircle, SearchX, UserRoundPlus } from "lucide-react";
 
@@ -22,6 +22,16 @@ import {
   TableSkeleton,
 } from "@lazuli/ui";
 
+import type { StudentPendingKind } from "@lazuli/validators";
+
+import { PendingCell } from "./pending-cells";
+import {
+  DEFAULT_LAYOUT,
+  type ColumnSpec,
+  type ColumnWidth,
+  type ExtraColumnId,
+  type PendingLayout,
+} from "./pending-columns";
 import { StudentScore, StudentScores } from "./student-score";
 import { EM_DASH, firstTwoNames } from "~/lib/format";
 import type { TablePaginationAdapterProps } from "~/lib/pagination";
@@ -35,17 +45,78 @@ import {
 
 // Explicit widths + `table-fixed` keep the columns in place across the data,
 // loading and empty states — with auto layout the empty row's colspan lets
-// the headers slide between states.
-const COLUMNS = [
-  { label: "Aluno", numeric: false },
-  { label: "Turma", numeric: false },
-  { label: "Docente", numeric: false },
-  { label: "Score", numeric: true },
-  { label: "Frequência", numeric: true },
-  { label: "Financeiro", numeric: true },
-] as const satisfies readonly { label: string; numeric: boolean }[];
-const COLUMN_COUNT = COLUMNS.length + 1;
-const NUMERIC_COLUMNS = COLUMNS.flatMap((column, index) => (column.numeric ? [index] : []));
+// the headers slide between states. The pending layouts reuse the same widths.
+const WIDTH_CLASS: Record<ColumnWidth, string> = {
+  student: "w-[25%]",
+  class: "w-1/5",
+  teacher: "w-[17%]",
+  score: "w-16",
+  wide: "w-[22%]",
+  standard: "w-[15%]",
+  narrow: "w-[10%]",
+};
+// Pending layouts give every fact column a content-sized width in rem (codes, dates,
+// "há 19 dias", amounts) and leave the student column without one, so it takes whatever
+// room is left. The table's minimum width is the sum of those widths plus room for a name:
+// below it the table scrolls sideways instead of squeezing the facts or the names.
+const PENDING_COLUMN_REM: Record<ColumnWidth, number> = {
+  student: 0,
+  class: 10,
+  teacher: 10,
+  score: 6,
+  wide: 14,
+  standard: 9,
+  narrow: 7,
+};
+const PENDING_WIDTH_CLASS: Record<ColumnWidth, string> = {
+  student: "",
+  class: "w-40",
+  teacher: "w-40",
+  score: "w-24",
+  wide: "w-56",
+  standard: "w-36",
+  narrow: "w-28",
+};
+const STUDENT_MIN_REM = 16;
+const ACTIONS_REM = 6;
+/** Pending layouts grow in 8rem steps, from 48rem up to 96rem. */
+const MIN_WIDTH = { step: 8, floor: 48, ceiling: 96, defaultRem: 42 } as const;
+
+function widthClass(layout: PendingLayout, column: ColumnSpec): string {
+  return (layout.name === "default" ? WIDTH_CLASS : PENDING_WIDTH_CLASS)[column.width];
+}
+
+function minWidthRem(layout: PendingLayout): number {
+  if (layout.name === "default") return MIN_WIDTH.defaultRem;
+  const needed = layout.columns.reduce(
+    (sum, column) => sum + PENDING_COLUMN_REM[column.width],
+    STUDENT_MIN_REM + ACTIONS_REM,
+  );
+  const stepped = Math.ceil(needed / MIN_WIDTH.step) * MIN_WIDTH.step;
+  return Math.min(MIN_WIDTH.ceiling, Math.max(MIN_WIDTH.floor, stepped));
+}
+
+/** Widths live on `col` elements so header, skeleton and empty rows share them. */
+function ColumnWidths({ layout }: { layout: PendingLayout }): ReactElement {
+  return (
+    <colgroup>
+      {layout.columns.map((column) => (
+        <col className={widthClass(layout, column)} key={column.id} />
+      ))}
+      {/* Continue-registration and WhatsApp buttons side by side. */}
+      <col className="w-24" />
+    </colgroup>
+  );
+}
+
+/** Data columns plus the trailing actions column. */
+function columnCount(layout: PendingLayout): number {
+  return layout.columns.length + 1;
+}
+
+function numericColumns(layout: PendingLayout): number[] {
+  return layout.columns.flatMap((column, index) => (column.numeric ? [index] : []));
+}
 
 function FactCell({ vm, centered }: { vm: FactCellVm; centered?: boolean }): ReactElement {
   return (
@@ -70,7 +141,9 @@ function EnrollmentCell({ enrollment }: { enrollment: StudentListRow["enrollment
 
   return (
     <TableCell>
-      <span className="font-numeric tabular-nums">{enrollment.classCode}</span>
+      <span className="block truncate font-numeric tabular-nums" title={enrollment.classCode}>
+        {enrollment.classCode}
+      </span>
     </TableCell>
   );
 }
@@ -115,32 +188,81 @@ function StudentActions({
   );
 }
 
+function StudentNameCell({ row }: { row: StudentListRow }): ReactElement {
+  return (
+    <TableCell>
+      <div className="flex min-w-0 items-center gap-3">
+        <StudentAvatar colorKey={row.id} name={row.fullName} size="sm" />
+        <span className="min-w-0 truncate font-medium text-foreground" title={row.fullName}>
+          {firstTwoNames(row.fullName)}
+        </span>
+        {row.isScholarshipStudent && <Badge variant="info">Bolsista</Badge>}
+        {row.isMinor ? <Badge variant="neutral">menor</Badge> : null}
+      </div>
+    </TableCell>
+  );
+}
+
+function isExtra(column: ColumnSpec): column is ColumnSpec & { id: ExtraColumnId } {
+  return !["student", "class", "teacher", "score", "attendance", "finance"].includes(column.id);
+}
+
+function StudentCell({
+  column,
+  row,
+  kinds,
+}: {
+  column: ColumnSpec;
+  row: StudentListRow;
+  kinds: readonly StudentPendingKind[];
+}): ReactNode {
+  if (isExtra(column)) {
+    return <PendingCell column={column} facts={row.pendingFacts} kinds={kinds} />;
+  }
+  switch (column.id) {
+    case "student": {
+      return <StudentNameCell row={row} />;
+    }
+    case "class": {
+      return <EnrollmentCell enrollment={row.enrollment} />;
+    }
+    case "teacher": {
+      return <TableCell>{row.enrollment?.teacherName ?? EM_DASH}</TableCell>;
+    }
+    case "score": {
+      return (
+        <TableCell numeric>
+          <StudentScore studentId={row.id} />
+        </TableCell>
+      );
+    }
+    case "attendance": {
+      return <FactCell centered vm={attendanceCellVm(row.attendance)} />;
+    }
+    default: {
+      return <FactCell vm={financeCellVm(row.finance)} />;
+    }
+  }
+}
+
 export function StudentsTableRow({
   row,
   onOpen,
   onContinue,
+  layout = DEFAULT_LAYOUT,
+  kinds = [],
 }: {
   row: StudentListRow;
   onOpen: (id: string) => void;
   onContinue?: ((id: string) => void) | undefined;
+  layout?: PendingLayout;
+  kinds?: readonly StudentPendingKind[];
 }): ReactElement {
   return (
     <TableActionRow onActivate={() => onOpen(row.id)}>
-      <TableCell>
-        <div className="flex flex-wrap items-center gap-3">
-          <StudentAvatar colorKey={row.id} name={row.fullName} size="sm" />
-          <span className="font-medium text-foreground">{firstTwoNames(row.fullName)}</span>
-          {row.isScholarshipStudent && <Badge variant="info">Bolsista</Badge>}
-          {row.isMinor ? <Badge variant="neutral">menor</Badge> : null}
-        </div>
-      </TableCell>
-      <EnrollmentCell enrollment={row.enrollment} />
-      <TableCell>{row.enrollment?.teacherName ?? EM_DASH}</TableCell>
-      <TableCell numeric>
-        <StudentScore studentId={row.id} />
-      </TableCell>
-      <FactCell centered vm={attendanceCellVm(row.attendance)} />
-      <FactCell vm={financeCellVm(row.finance)} />
+      {layout.columns.map((column) => (
+        <StudentCell column={column} key={column.id} kinds={kinds} row={row} />
+      ))}
       <StudentActions row={row} onContinue={onContinue} />
     </TableActionRow>
   );
@@ -149,17 +271,22 @@ export function StudentsTableRow({
 function StatesRow({
   state,
   onRetry,
+  layout,
+  skeletonRows,
 }: {
   state: StudentsTableState;
   onRetry: () => void;
+  layout: PendingLayout;
+  skeletonRows: number;
 }): ReactNode {
+  const span = columnCount(layout);
   if (state.kind === "loading") {
-    return <LoadingRow />;
+    return <LoadingRow layout={layout} rows={skeletonRows} />;
   }
 
   if (state.kind === "error") {
     return (
-      <TableEmpty colSpan={COLUMN_COUNT}>
+      <TableEmpty colSpan={span}>
         <EmptyState
           action={
             <Button onClick={onRetry} size="sm" variant="secondary">
@@ -175,7 +302,7 @@ function StatesRow({
 
   if (state.kind === "noResults") {
     return (
-      <TableEmpty colSpan={COLUMN_COUNT}>
+      <TableEmpty colSpan={span}>
         <EmptyState
           description="Ajuste a busca ou o filtro de status."
           icon={<SearchX />}
@@ -186,7 +313,7 @@ function StatesRow({
   }
 
   return (
-    <TableEmpty colSpan={COLUMN_COUNT}>
+    <TableEmpty colSpan={span}>
       <EmptyState
         description="Cadastre o primeiro aluno para começar."
         icon={<UserRoundPlus />}
@@ -196,16 +323,18 @@ function StatesRow({
   );
 }
 
-function LoadingRow(): ReactElement {
+function LoadingRow({ layout, rows }: { layout: PendingLayout; rows: number }): ReactElement {
   return (
     <TableSkeleton
-      columns={COLUMN_COUNT}
-      rows={10}
-      numericColumns={NUMERIC_COLUMNS}
+      columns={columnCount(layout)}
+      rows={rows}
+      numericColumns={numericColumns(layout)}
       label="Carregando alunos…"
     />
   );
 }
+
+const DEFAULT_SKELETON_ROWS = 10;
 
 export type StudentsTablePagination = TablePaginationAdapterProps;
 
@@ -213,39 +342,14 @@ function StudentsPagination({ pagination }: { pagination: StudentsTablePaginatio
   return <TablePagination itemLabel={{ singular: "aluno", plural: "alunos" }} {...pagination} />;
 }
 
-function StudentsTableHead({ column }: { column: (typeof COLUMNS)[number] }): ReactElement {
-  switch (column.label) {
-    case "Aluno": {
-      return <TableHead className="w-[25%]">{column.label}</TableHead>;
-    }
-    case "Turma": {
-      return <TableHead className="w-1/5">{column.label}</TableHead>;
-    }
-    case "Docente": {
-      return <TableHead className="w-[17%]">{column.label}</TableHead>;
-    }
-    case "Score": {
-      return (
-        <TableHead className="w-16" numeric>
-          {column.label}
-        </TableHead>
-      );
-    }
-    case "Frequência": {
-      return (
-        <TableHead className="w-[10%] text-center" numeric>
-          {column.label}
-        </TableHead>
-      );
-    }
-    case "Financeiro": {
-      return (
-        <TableHead className="w-[10%]" numeric>
-          {column.label}
-        </TableHead>
-      );
-    }
-  }
+function StudentsTableHead({ column }: { column: ColumnSpec }): ReactElement {
+  return (
+    <TableHead className={cn(column.centered && "text-center")} numeric={column.numeric}>
+      <span className="block truncate" title={column.label}>
+        {column.label}
+      </span>
+    </TableHead>
+  );
 }
 
 export function StudentsTable({
@@ -254,12 +358,20 @@ export function StudentsTable({
   onOpenRow,
   onContinue,
   pagination,
+  layout = DEFAULT_LAYOUT,
+  kinds = [],
+  skeletonRows = DEFAULT_SKELETON_ROWS,
 }: {
   state: StudentsTableState;
   onRetry: () => void;
   onOpenRow: (id: string) => void;
   onContinue?: ((id: string) => void) | undefined;
   pagination: StudentsTablePagination;
+  /** Columns for the active pending filter; the regular listing by default. */
+  layout?: PendingLayout;
+  kinds?: readonly StudentPendingKind[];
+  /** Placeholder rows; callers pass the previous row count to avoid a height jump. */
+  skeletonRows?: number;
 }): ReactElement {
   return (
     <StudentScores ids={state.kind === "data" ? state.rows.map((row) => row.id) : []}>
@@ -267,14 +379,16 @@ export function StudentsTable({
         <Table
           aria-busy={state.kind === "loading"}
           aria-label="Lista de alunos"
-          className="min-w-2xl table-fixed"
+          className="table-fixed min-w-(--students-table-min)"
+          style={{ "--students-table-min": `${minWidthRem(layout)}rem` } as CSSProperties}
         >
+          <ColumnWidths layout={layout} />
           <TableHeader sticky>
             <TableRow className="hover:bg-transparent">
-              {COLUMNS.map((column) => (
-                <StudentsTableHead column={column} key={column.label} />
+              {layout.columns.map((column) => (
+                <StudentsTableHead column={column} key={column.id} />
               ))}
-              <TableHead className="w-16 text-center">
+              <TableHead className="text-center">
                 <span className="sr-only">Ações</span>
               </TableHead>
             </TableRow>
@@ -284,13 +398,20 @@ export function StudentsTable({
               state.rows.map((row) => (
                 <StudentsTableRow
                   key={row.id}
+                  kinds={kinds}
+                  layout={layout}
                   onOpen={onOpenRow}
                   onContinue={onContinue}
                   row={row}
                 />
               ))
             ) : (
-              <StatesRow onRetry={onRetry} state={state} />
+              <StatesRow
+                layout={layout}
+                onRetry={onRetry}
+                skeletonRows={skeletonRows}
+                state={state}
+              />
             )}
           </TableBody>
         </Table>

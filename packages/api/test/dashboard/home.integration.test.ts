@@ -426,6 +426,17 @@ void it("orders unpublished placements by effective entry before pagination, inc
   const catalog = await seedDashboardCatalog();
   const stage = await db.stage.findUniqueOrThrow({ where: { id: catalog.stageId } });
   const placements: string[] = [];
+  const plan = await db.semesterClassPlan.create({
+    data: {
+      semesterId: catalog.semesterId,
+      name: `${TEST_PREFIX}Entry class`,
+      scheduleType: "REGULAR",
+      format: "IN_PERSON",
+      sharedStageId: stage.id,
+      slots: [],
+      recordedById: ADMIN.id,
+    },
+  });
   try {
     // Older draft rows with later entry dates must not hide the earlier effective entries.
     for (let index = 0; index < 13; index++) {
@@ -437,6 +448,7 @@ void it("orders unpublished placements by effective entry before pagination, inc
           trackId: stage.trackId,
           stageId: stage.id,
           mode: "ENTRY",
+          planId: plan.id,
           effectiveDate: new Date("2084-04-01"),
           recordedById: ADMIN.id,
         },
@@ -450,6 +462,7 @@ void it("orders unpublished placements by effective entry before pagination, inc
         studentId: tomorrowStudent,
         trackId: stage.trackId,
         mode: "ENTRY",
+        planId: plan.id,
         effectiveDate: new Date("2084-03-11"),
         recordedById: ADMIN.id,
       },
@@ -462,6 +475,7 @@ void it("orders unpublished placements by effective entry before pagination, inc
         studentId: pastStudent,
         trackId: stage.trackId,
         mode: "ENTRY",
+        planId: plan.id,
         recordedById: ADMIN.id,
       },
     });
@@ -482,6 +496,61 @@ void it("orders unpublished placements by effective entry before pagination, inc
     assert.deepEqual(
       last.items.map((item) => item.date),
       ["2084-04-01", "2084-04-01", "2084-04-01"],
+    );
+  } finally {
+    await db.semesterPlacement.deleteMany({ where: { id: { in: placements } } });
+    await db.semesterClassPlan.delete({ where: { id: plan.id } });
+  }
+});
+
+void it("keeps placements without a chosen class in their own queue, oldest first", async () => {
+  const catalog = await seedDashboardCatalog();
+  const stage = await db.stage.findUniqueOrThrow({ where: { id: catalog.stageId } });
+  const placements: string[] = [];
+  try {
+    const before = await caller(ADMIN, NOW).dashboard.home();
+    const count = (kind: "semester" | "nextClass"): number =>
+      before.groups.find((group) => group.kind === kind)?.total ?? 0;
+    for (const [suffix, createdAt] of [
+      ["Home next class recent", new Date("2084-03-09T12:00:00Z")],
+      ["Home next class oldest", new Date("2084-02-08T12:00:00Z")],
+    ] as const) {
+      const studentId = await seedStudent({ suffix, createdAt: NOW });
+      const row = await db.semesterPlacement.create({
+        data: {
+          semesterId: catalog.semesterId,
+          studentId,
+          trackId: stage.trackId,
+          stageId: stage.id,
+          mode: "ADVANCE",
+          recordedById: ADMIN.id,
+          createdAt,
+        },
+      });
+      placements.push(row.id);
+    }
+    const home = await caller(ADMIN, NOW).dashboard.home();
+    const group = home.groups.find((item) => item.kind === "nextClass");
+    assert.equal(group?.total, count("nextClass") + 2);
+    assert.equal(home.groups.find((item) => item.kind === "semester")?.total, count("semester"));
+    const [oldest] = group?.items ?? [];
+    assert.equal(oldest?.id, placements[1]);
+    assert.equal(oldest?.date, "2084-02-08");
+    assert.equal(oldest?.detail, `${TEST_PREFIX}2084.1 · ${stage.name}`);
+    assert.deepEqual(oldest?.action, {
+      kind: "link",
+      href: `/organizacao?semestre=${catalog.semesterId}&visao=review`,
+    });
+    const filtered = await caller(ADMIN, NOW).students.list({
+      search: "Home next class",
+      pending: ["nextClass"],
+    });
+    assert.equal(filtered.total, 2);
+    assert.deepEqual(
+      filtered.rows
+        .map((row) => row.pendingFacts?.nextClass?.waitingDays ?? -1)
+        .toSorted((first, second) => first - second),
+      [1, 31],
     );
   } finally {
     await db.semesterPlacement.deleteMany({ where: { id: { in: placements } } });

@@ -17,7 +17,7 @@ export function Sidebar({ identity }: { identity: StaffIdentity }): ReactNode {
       <div
         className={`flex w-43.75 shrink-0 items-center border-b border-navigation-border px-1.75 ${identity.role === "TEACHER" ? "h-12" : "h-14"}`}
       >
-        <BrandSignature onNavy />
+        <BrandSignature onNavy teacher={identity.role === "TEACHER"} />
       </div>
       <div
         className={`${styles.scrollViewport} scrollbar-subtle min-h-0 flex-1 overflow-x-hidden overflow-y-auto pb-4 pt-2`}

@@ -46,9 +46,9 @@ export async function groupedContractPage(
     ), students AS (
       SELECT candidates.*, need.materials, need.actionable FROM candidates CROSS JOIN params
       LEFT JOIN LATERAL (
-        SELECT jsonb_agg(jsonb_build_object('enrollmentId', book.id, 'status', book.status, 'stageId', book.stage_id, 'name', book.name)
+        SELECT jsonb_agg(jsonb_build_object('enrollmentId', book.id, 'status', book.status, 'stageId', book.stage_id, 'name', book.name, 'code', book.code)
                  ORDER BY book.ends_on NULLS LAST, book.id) AS materials,
-               bool_or(book.status IN ('ACQUIRE','DEFINE_STAGE')) AS actionable
+               bool_or(book.status = 'ACQUIRE') AS actionable
         FROM (${enrollmentMaterialOutlook(Prisma.sql`candidates.student_id`)}) book
       ) need ON true
     ), eligible AS (SELECT * FROM students ${options.followUp ? Prisma.sql`WHERE renewal OR actionable` : Prisma.empty}),

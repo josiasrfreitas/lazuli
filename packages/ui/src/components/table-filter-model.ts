@@ -1,6 +1,12 @@
 import type { LucideIcon } from "lucide-react";
 
 export type TableFilterOption = { id: string; label: string };
+/** How two or more selected options combine: rows matching any of them, or all of them. */
+export type TableFilterMatch = "any" | "all";
+export type TableFilterMatchControl = {
+  value: TableFilterMatch;
+  onChange: (value: TableFilterMatch) => void;
+};
 /** Remote results belong to the current query and contain at most its first 20 matches. */
 export type RemoteOptionsResult =
   | { status: "idle"; query: "" }
@@ -26,6 +32,11 @@ export type TableFilterField = FilterBase &
         onChange: (values: string[]) => void;
         searchOptions?: (query: string) => (TableFilterOption & { description?: string })[];
         onSearch?: (value: string) => void;
+        /**
+         * Offers "Qualquer uma / Ambas (Todas)" once two or more options are selected.
+         * Only for the default multiple checkbox presentation.
+         */
+        match?: TableFilterMatchControl;
       }
     | {
         kind: "remote-options";
@@ -44,15 +55,28 @@ export type TableFilterField = FilterBase &
 
 type OptionField = Extract<TableFilterField, { kind: "options" | "remote-options" }>;
 
+/** The match mode in effect: only meaningful with two or more selected options. */
+export function activeMatch(field: TableFilterField): TableFilterMatch | null {
+  if (field.kind !== "options" || !field.match || field.selected.length < 2) return null;
+  return field.match.value;
+}
+
 function optionSummary(field: OptionField): string {
   if (field.selected.length === 0) return "";
   const available = field.kind === "options" ? field.options : field.selectedOptions;
   const labels = field.selected.map(
     (id) => available.find((option) => option.id === id)?.label ?? "Seleção indisponível",
   );
-  return labels.length <= 2
-    ? labels.join(", ")
-    : `${labels.slice(0, 2).join(", ")} +${labels.length - 2}`;
+  const text =
+    labels.length <= 2
+      ? labels.join(", ")
+      : `${labels.slice(0, 2).join(", ")} +${labels.length - 2}`;
+  return activeMatch(field) === "all" ? `${allMatchLabel(labels.length)}: ${text}` : text;
+}
+
+/** "Ambas" reads naturally for a pair; "Todas" covers three or more. */
+export function allMatchLabel(selectedCount: number): string {
+  return selectedCount === 2 ? "Ambas" : "Todas";
 }
 
 function rangeSummary(field: Extract<TableFilterField, { kind: "period" | "amount" }>): string {

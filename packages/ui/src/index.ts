@@ -39,9 +39,11 @@ export { DataTable } from "./components/data-table";
 export type { DataTableColumn, DataTableProps, DataTableState } from "./components/data-table";
 export type { TablePaginationConfig } from "./components/table-pagination";
 export { TableFilters, TableFilterChips } from "./components/table-filters";
+export { allMatchLabel } from "./components/table-filter-model";
 export type {
   RemoteOptionsResult,
   TableFilterField,
+  TableFilterMatch,
   TableFilterOption,
 } from "./components/table-filters";
 export type { DataTablePageProps } from "./components/data-table-page";

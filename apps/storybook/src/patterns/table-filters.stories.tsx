@@ -1,11 +1,13 @@
 import type { Meta, StoryObj } from "@storybook/nextjs";
 import { useState, type ReactElement } from "react";
+import { expect, userEvent, within } from "storybook/test";
 import { CalendarDays, CircleCheck, GraduationCap, UsersRound } from "lucide-react";
 import {
   DataTablePage,
   TableFilters,
   type RemoteOptionsResult,
   type TableFilterField,
+  type TableFilterMatch,
   type TableFilterOption,
 } from "@lazuli/ui";
 
@@ -27,6 +29,11 @@ const STUDENT_OPTIONS: TableFilterOption[] = [
   { id: "active", label: "Ativo" },
   { id: "inactive", label: "Inativo" },
 ];
+const PENDING_OPTIONS: TableFilterOption[] = [
+  { id: "class", label: "Sem turma definida" },
+  { id: "contract", label: "Sem contrato" },
+  { id: "documents", label: "Anexos cadastrais incompletos" },
+];
 const CLASS_OPTIONS: TableFilterOption[] = [
   { id: "class-a", label: "Teenstation 1 · segunda e quarta · 08:00 às 09:15" },
   { id: "class-b", label: "Inglês B1 · noite" },
@@ -40,6 +47,8 @@ type DemoState = {
   selected: Record<string, string[]>;
   ranges: Record<string, { from: string; to: string }>;
   searches: Record<string, string>;
+  match: TableFilterMatch;
+  setMatch: (value: TableFilterMatch) => void;
   setSelected: (id: string, values: string[]) => void;
   setRange: (id: string, range: { from: string; to: string }) => void;
   setSearch: (id: string, value: string) => void;
@@ -51,10 +60,13 @@ function useDemoState(active: boolean): DemoState {
   );
   const [ranges, setRanges] = useState<Record<string, { from: string; to: string }>>({});
   const [searches, setSearches] = useState<Record<string, string>>({});
+  const [match, setMatch] = useState<TableFilterMatch>("any");
   return {
     selected,
     ranges,
     searches,
+    match,
+    setMatch,
     setSelected: (id, values) => setSelected((current) => ({ ...current, [id]: values })),
     setRange: (id, range) => setRanges((current) => ({ ...current, [id]: range })),
     setSearch: (id, value) => setSearches((current) => ({ ...current, [id]: value })),
@@ -156,9 +168,24 @@ function installmentFields(state: DemoState): TableFilterField[] {
   ];
 }
 
+function pendingField(state: DemoState): TableFilterField {
+  return {
+    id: "pending",
+    label: "Pendência",
+    kind: "options",
+    promoted: true,
+    options: PENDING_OPTIONS,
+    selected: state.selected.pending ?? [],
+    match: { value: state.match, onChange: state.setMatch },
+    onChange: (values) => state.setSelected("pending", values),
+    onClear: () => state.setSelected("pending", []),
+  };
+}
+
 function studentFields(state: DemoState): TableFilterField[] {
   return [
     situationField(STUDENT_OPTIONS, state),
+    pendingField(state),
     remoteField({ id: "classes", label: "Turma", options: CLASS_OPTIONS, state }),
     remoteField({ id: "teachers", label: "Professor", options: TEACHER_OPTIONS, state }),
     periodField({ id: "registered", label: "Data de cadastro", promoted: false, state }),
@@ -198,3 +225,29 @@ export const Parcelas: Story = { render: () => <Demo kind="installments" /> };
 export const Alunos: Story = { render: () => <Demo kind="students" /> };
 
 export const FiltrosAtivos: Story = { render: () => <Demo kind="students" active /> };
+
+/** Two or more selected pendings reveal "Qualquer uma / Ambas"; "Ambas" is named in the summary. */
+export const CombinarPendencias: Story = {
+  render: () => <Demo kind="students" />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const body = within(canvasElement.ownerDocument.body);
+    await userEvent.click(canvas.getByRole("button", { name: "Pendência" }));
+    await userEvent.click(body.getByRole("checkbox", { name: "Sem turma definida" }));
+    await expect(body.queryByRole("group", { name: "Combinar pendência" })).toBeNull();
+    await userEvent.click(body.getByRole("checkbox", { name: "Sem contrato" }));
+    const group = body.getByRole("group", { name: "Combinar pendência" });
+    const any = within(group).getByRole("button", { name: "Qualquer uma" });
+    const all = within(group).getByRole("button", { name: "Ambas" });
+    const pressed = "aria-pressed";
+    await expect(any).toHaveAttribute(pressed, "true");
+    await userEvent.click(all);
+    await expect(all).toHaveAttribute(pressed, "true");
+    // Pressing the active mode again keeps it: the combination never becomes empty.
+    await userEvent.click(all);
+    await expect(all).toHaveAttribute(pressed, "true");
+    await expect(
+      canvas.getByRole("button", { name: "Pendência: Ambas: Sem turma definida, Sem contrato" }),
+    ).toBeVisible();
+  },
+};

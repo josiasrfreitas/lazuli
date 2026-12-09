@@ -15,6 +15,7 @@ export const HOME_GROUPS = [
   "renewals",
   "materials",
   "semester",
+  "nextClass",
 ] as const;
 export type HomeGroupKind = (typeof HOME_GROUPS)[number];
 export type HomeAction =
@@ -79,8 +80,9 @@ export const HOME_GROUP_INFO: Record<HomeGroupKind, Omit<HomeGroup, "kind" | "to
     attention: true,
   },
   planning: {
-    title: "Turmas com planejamento a revisar",
-    description: "Turmas com itens do planejamento fora do período letivo.",
+    title: "Planejamento a revisar",
+    description:
+      "Turmas com itens fora do período letivo e estágios em uso sem programação importada.",
     area: "school",
     attention: true,
   },
@@ -136,6 +138,12 @@ export const HOME_GROUP_INFO: Record<HomeGroupKind, Omit<HomeGroup, "kind" | "to
     title: "Entradas em turma por confirmar",
     description:
       "Alunos com turma proposta para o semestre, mas cuja entrada ainda não foi confirmada.",
+    area: "school",
+    attention: false,
+  },
+  nextClass: {
+    title: "Sem turma no próximo semestre",
+    description: "Alunos indicados para o próximo semestre que ainda não têm turma escolhida.",
     area: "school",
     attention: false,
   },

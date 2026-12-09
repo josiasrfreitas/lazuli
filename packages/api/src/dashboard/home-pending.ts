@@ -16,7 +16,7 @@ import {
 } from "@lazuli/domain";
 import { readCoverage } from "./home-schedule.js";
 import { loadPendingLessonSessions } from "./home-lesson-data.js";
-import { readSemesterPending } from "./home-semester.js";
+import { readNextClassPending, readSemesterPending } from "./home-semester.js";
 import { responsibleTeacher, timeOnly } from "../class-records/data.js";
 import {
   dateOnly,
@@ -73,7 +73,7 @@ function readGroup(database: Database, input: Scope & { pagination: Page }): Pro
       return coveragePage(database, { now: input.now, page });
     }
     case "planning": {
-      return readPlanningPending(database, page);
+      return readPlanningPending(database, { ...page, now: input.now });
     }
     case "students":
     case "contracts": {
@@ -138,6 +138,9 @@ async function readOtherGroup(
     }
     case "semester": {
       return readSemesterPending(database, { now: input.now, ...page });
+    }
+    case "nextClass": {
+      return readNextClassPending(database, { now: input.now, ...page });
     }
     default: {
       throw new Error(`Grupo de pendências desconhecido: ${input.kind}`);
@@ -269,7 +272,8 @@ async function studentPage(
         detail:
           input.kind === "students" ? "Definir a primeira turma" : "Preparar o primeiro contrato",
         href: `/alunos/${row.id}`,
-        ...(input.kind === "students" ? { date: saoPauloDateOnly(row.createdAt) } : {}),
+        // Both queues wait from registration; the date lets the home rank how long.
+        date: saoPauloDateOnly(row.createdAt),
       }),
     ),
   };
@@ -344,10 +348,15 @@ type PlacementCandidate = Prisma.AdmissionCandidateGetPayload<{
   select: typeof placementCandidateSelect;
 }>;
 
-export function placementCandidates(database: Database): Promise<PlacementCandidate[]> {
+/** Pass `studentIds` to read only the candidates linked to those students. */
+export function placementCandidates(
+  database: Database,
+  scope?: { studentIds: readonly string[] },
+): Promise<PlacementCandidate[]> {
   return database.admissionCandidate.findMany({
     where: {
       deletedAt: null,
+      ...(scope ? { studentId: { in: [...scope.studentIds] } } : {}),
       status: { not: "ARCHIVED" },
       OR: [
         { englishExperience: "SOME" },
@@ -411,6 +420,24 @@ export function completedPlacement(candidate: PlacementCandidate): boolean {
     visit.assessment?.stageId &&
     visit.assessment.stageId === candidate.stageId,
   );
+}
+
+/** The open placement step behind a candidate's task, or null once placement is complete. */
+export function placementStep(candidate: PlacementCandidate): {
+  phase: "APPLICATION" | "CORRECTION";
+  scheduledOn: string | null;
+  receivedOn: string | null;
+} | null {
+  if (completedPlacement(candidate)) return null;
+  const visit = candidate.visits[0];
+  const correction = correctionVisit(visit);
+  const received = correction ? visit?.assessment?.uploadedAt : null;
+  const scheduled = scheduledVisitDate(visit);
+  return {
+    phase: correction ? "CORRECTION" : "APPLICATION",
+    scheduledOn: scheduled ? saoPauloDateOnly(scheduled) : null,
+    receivedOn: received ? saoPauloDateOnly(received) : null,
+  };
 }
 
 function placementDetail(correction: boolean, scheduled: boolean): string {
