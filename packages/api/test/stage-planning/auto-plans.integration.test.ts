@@ -104,4 +104,10 @@ void it("finds every current attempt without a schedule and lists stages missing
     data: { classId: regular.id, stageId: stage.id, createdById: admin.id, ...window },
   });
   assert.deepEqual(ours(await missingPlans(db, NOW)), []);
+  // Students already served by a schedule leave the missing-program pending.
+  const served = await readPlanningPending(db, { skip: 0, take: 500, now: NOW });
+  assert.deepEqual(
+    served.items.filter((item) => item.title.startsWith(stage.name)),
+    [],
+  );
 });

@@ -13,11 +13,14 @@ export type MaterialOutlook = {
  * One material outlook per current enrollment, across all of the student's contracts.
  * The stage's own schedule (StagePlan) decides timing for Regular and PPT alike; the semester does
  * not. A student who reached the end of the schedule without passing grades keeps the same book.
+ * The book is the stage the organization already placed the student in for a later period, when
+ * there is one (a placement in the same stage is a planned repeat); otherwise the track successor.
  */
 export function enrollmentMaterialOutlook(studentId: Prisma.Sql): Prisma.Sql {
   return Prisma.sql`
     SELECT e.id, successor.id AS stage_id, successor.name, successor.internal_code AS code, plan.planned_end_on AS ends_on,
       CASE
+        WHEN destination.stage_id = pg.stage_id THEN 'REPEAT'
         WHEN plan.planned_end_on <= params.today AND (
           COALESCE(grade.decision = 'REPEAT' AND grade.confirmed, false)
           OR (grade.decision IS DISTINCT FROM 'APPROVED' AND COALESCE(grade.low, false))
@@ -48,8 +51,16 @@ export function enrollmentMaterialOutlook(studentId: Prisma.Sql): Prisma.Sql {
          ) score WHERE score.effective IS NOT NULL) AS low
       FROM "StageAssessment" a WHERE a.id=pg.assessment_id AND a.deleted_at IS NULL
     ) grade ON true
-    LEFT JOIN "Stage" successor ON successor.id=(
-      SELECT st.id FROM "Stage" st WHERE st.track_id=current_stage.track_id AND st.sequence>current_stage.sequence AND st.deleted_at IS NULL ORDER BY st.sequence LIMIT 1)
+    LEFT JOIN LATERAL (
+      SELECT sp.stage_id FROM "SemesterPlacement" sp JOIN "Semester" dest ON dest.id=sp.semester_id
+      JOIN "Stage" placed ON placed.id=sp.stage_id AND placed.deleted_at IS NULL
+      WHERE sp.source_enrollment_id=e.id AND sp.deleted_at IS NULL AND sp.declined_at IS NULL AND dest.deleted_at IS NULL
+        AND COALESCE(sp.effective_date, dest.start_date) > params.today
+      ORDER BY dest.start_date, sp.effective_date, sp.id LIMIT 1
+    ) destination ON true
+    LEFT JOIN "Stage" successor ON successor.id=COALESCE(
+      NULLIF(destination.stage_id, pg.stage_id),
+      (SELECT st.id FROM "Stage" st WHERE st.track_id=current_stage.track_id AND st.sequence>current_stage.sequence AND st.deleted_at IS NULL ORDER BY st.sequence LIMIT 1))
     WHERE e.student_id=${studentId} AND e.deleted_at IS NULL AND cl.deleted_at IS NULL
       AND e.entry_date <= params.today AND (e.exit_date IS NULL OR e.exit_date > params.today)
   `;

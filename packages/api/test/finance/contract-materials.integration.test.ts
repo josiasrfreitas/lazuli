@@ -619,6 +619,7 @@ for (const scheduleType of ["REGULAR", "PERSONALIZED"] as const) {
           createdById: ADMIN.id,
         },
       });
+      let advance: { id: string } | undefined;
       if (scheduleType === "PERSONALIZED")
         await tx.pedagogicalProgress.update({
           where: { id: enrollment.progressRecords[0]!.id },
@@ -653,7 +654,7 @@ for (const scheduleType of ["REGULAR", "PERSONALIZED"] as const) {
             endDate: new Date("2035-12-31"),
           },
         });
-        await tx.semesterPlacement.create({
+        advance = await tx.semesterPlacement.create({
           data: {
             semesterId: nextSemester.id,
             studentId: values.studentId,
@@ -699,6 +700,19 @@ for (const scheduleType of ["REGULAR", "PERSONALIZED"] as const) {
         return result.total;
       };
       assert.equal(await statusOf(true), "ACQUIRE");
+      if (advance) {
+        // A placement in the same stage is a planned repeat: no new book to negotiate.
+        await tx.semesterPlacement.update({ where: { id: advance.id }, data: { stageId } });
+        assert.equal(await statusOf(), "REPEAT");
+        assert.deepEqual(
+          (await service.studentSummary({ studentId: values.studentId, now: NOW })).materialNeeds,
+          [],
+        );
+        await tx.semesterPlacement.update({
+          where: { id: advance.id },
+          data: { stageId: next.id },
+        });
+      }
       await tx.stage.update({ where: { id: next.id }, data: { deletedAt: NOW } });
       // The end of the track needs no decision, whatever the schedule type.
       assert.equal(await statusOf(), "TRACK_END");

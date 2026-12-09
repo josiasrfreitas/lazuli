@@ -47,6 +47,12 @@ export async function readPlanningPending(
       AND NOT EXISTS (
         SELECT 1 FROM "TeachingProgram" program WHERE program.stage_id = st.id
           AND program.schedule_type = cl.schedule_type AND program.deleted_at IS NULL AND program.retired_at IS NULL)
+      -- A manual schedule, or one from a since-retired program, still serves the student.
+      AND NOT EXISTS (
+        SELECT 1 FROM "StagePlan" plan WHERE plan.deleted_at IS NULL AND (
+          (cl.schedule_type = 'PERSONALIZED' AND plan.id = pg.stage_plan_id
+            AND plan.stage_id = pg.stage_id AND plan.student_id = e.student_id)
+          OR (cl.schedule_type <> 'PERSONALIZED' AND plan.class_id = cl.id)))
     GROUP BY st.id, st.name, cl.schedule_type
   `;
   const [counts, rows] = await Promise.all([

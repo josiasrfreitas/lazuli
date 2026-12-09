@@ -132,7 +132,7 @@ function projectMaterialNeed(input: {
   if (!progress) return [];
   const plannedEndOn = materialPlannedEnd({ enrollment, progress, studentId });
   if (!plannedEndOn) return [];
-  const nextResult = nextMaterialStage({ progress, stages });
+  const nextResult = nextMaterialStage({ enrollment, progress, stages });
   if (!nextResult) return [];
   const { next } = nextResult;
   const attention = stageMaterialAttention({
@@ -171,14 +171,23 @@ function materialPlannedEnd(input: {
   return toDateOnlyString(plan.plannedEndOn);
 }
 
-/** The next stage of the same track; without one the track ends and nothing is due. */
+/**
+ * The stage the organization already placed the student in, or else the next stage of the track.
+ * A placement in the current stage is a planned repeat, and the track end needs no book.
+ */
 function nextMaterialStage(input: {
+  enrollment: Enrollment;
   progress: Progress;
   stages: Stage[];
 }): { next: { id: string; name: string } } | null {
-  const { progress, stages } = input;
-  const next = stages.find(
-    (stage) => stage.trackId === progress.stage.trackId && stage.sequence > progress.stage.sequence,
-  );
+  const { enrollment, progress, stages } = input;
+  const placed = enrollment.sourceSemesterPlacements[0]?.stage;
+  if (placed?.id === progress.stage.id) return null;
+  const next =
+    placed ??
+    stages.find(
+      (stage) =>
+        stage.trackId === progress.stage.trackId && stage.sequence > progress.stage.sequence,
+    );
   return next ? { next } : null;
 }
