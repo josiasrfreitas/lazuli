@@ -38,7 +38,7 @@ export function PlanWindowForm({ data, onClose }: FormProps): ReactElement {
       size="compact"
       actionSize="sm"
       title="Definir início da programação"
-      description={`${scope.student?.fullName ?? scope.class.name} · término em ${dateLabel(scope.semester.endOn)}, definido pelo calendário acadêmico.`}
+      description={`${scope.student?.fullName ?? scope.class.name} · ${endNotice(scope)}`}
       formId="plan-window-form"
       firstField="plannedStartOn"
       pending={save.isPending}
@@ -272,6 +272,13 @@ function useFieldChange<T>({
     clear(name);
     reset();
   };
+}
+
+/** PPT ends with its own last program class; Regular follows the academic calendar. */
+function endNotice(scope: Planning["scope"]): string {
+  return scope.class.scheduleType === "PERSONALIZED"
+    ? "término na última aula da programação, calculado ao salvar."
+    : `término em ${dateLabel(scope.semester.endOn)}, definido pelo calendário acadêmico.`;
 }
 
 function windowEndLabel({ scope }: Pick<Planning, "plan" | "scope">): string {
