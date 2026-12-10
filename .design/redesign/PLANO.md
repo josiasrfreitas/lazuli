@@ -102,12 +102,35 @@ Remover tokens e estilos antigos sem uso, revisar Storybook, passada do adversá
 
 1. Bateria do `AGENTS.md`, um comando por vez; `git diff --check`; leitura do diff completo.
 2. Corpo do PR atualizado: fatias entregues, pendências, checagens que rodaram e as que não rodaram.
-3. Comentário final mencionando `@josiasrfreitas` para revisar. Só então parar e esperar.
-4. O orquestrador não faz merge e não abre o PR do módulo seguinte antes da revisão do dono.
+3. Comentário final mencionando `@josiasrfreitas` para revisar.
+4. O orquestrador não faz merge. Ele também não espera: segue para o PR seguinte, empilhado.
 
-## Quando parar e perguntar
+## PRs empilhados
 
-- Diretriz impossível de cumprir numa tela sem mudar fluxo.
-- Um primitivo precisa de API nova que afeta outros módulos já entregues.
-- O inventário e o código divergem sobre o que existe.
-- Qualquer conflito entre este plano, o issue e um registro em `docs/decisions/`.
+O dono revisa no ritmo dele; o trabalho não fica parado esperando.
+
+- A Fase 0 vai direto na `redesign-pedra`. O PR de fundação sai de `redesign-pedra/fundacao` com
+  base `redesign-pedra`. Cada PR seguinte sai de uma branch nova criada a partir da branch do PR
+  anterior e tem essa branch como base (`redesign-pedra/inicio` sobre `redesign-pedra/fundacao`, e
+  assim por diante). O corpo de cada PR diz em qual PR ele se apoia.
+- Antes de começar uma fatia, confira os PRs abertos da pilha (`gh pr list`, comentários e reviews).
+  Se o dono comentou, isso passa na frente: corrija na branch do PR comentado, responda ao
+  comentário e propague a mudança para as branches de cima com merge da base (sem rebase e sem
+  force-push, para os links das capturas continuarem valendo).
+- Se um PR da base for mesclado, aponte o PR seguinte para a nova base e traga a base atualizada.
+- Se um PR da base for reprovado de forma que invalide o que está em cima, pare a pilha nesse ponto,
+  registre no issue #339 e refaça a partir dali.
+
+## Quando perguntar
+
+Dúvida não trava a pilha. Registre a pergunta em um comentário no issue #339 mencionando
+`@josiasrfreitas`, escolha a opção mais conservadora, marque a fatia como "decisão provisória" no
+comentário do PR e siga para a próxima fatia que não dependa da resposta. Pergunte quando:
+
+- uma diretriz for impossível de cumprir numa tela sem mudar fluxo;
+- um primitivo precisar de API nova que afete módulos já entregues;
+- o inventário e o código divergirem sobre o que existe;
+- houver conflito entre este plano, o issue e um registro em `docs/decisions/`.
+
+Pare de verdade só se não houver nenhuma fatia que possa avançar sem a resposta, ou se continuar
+exigir mudança de comportamento, de dados ou de regra de negócio.
