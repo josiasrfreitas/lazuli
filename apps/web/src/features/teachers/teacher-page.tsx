@@ -21,7 +21,7 @@ export function TeacherPage({ id }: TeacherPageInput): ReactElement {
   const teacher = trpc.teachers.profile.useQuery({ id }, { retry: false });
   const [editing, setEditing] = useState(false);
   const [departing, setDeparting] = useState(false);
-  const detail = teacher.data;
+  const detail = teacher.error?.data?.code === "NOT_FOUND" ? undefined : teacher.data;
   const back = `/professores/${id}?${params.toString()}`;
   return (
     <div

@@ -73,7 +73,10 @@ function recordState(sample, start) {
   ) {
     sample.headerMs ??= elapsed;
   }
-  if (hasAlert(overview)) sample.error = true;
+  if (hasAlert(overview)) {
+    sample.error = true;
+    return;
+  }
   if (metricsReady(overview)) {
     sample.metricsMs ??= elapsed;
   }
