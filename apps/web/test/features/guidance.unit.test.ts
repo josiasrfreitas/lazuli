@@ -81,6 +81,8 @@ void it("offers tours to staff searching for help without outranking the pages t
     rankCommands(commands, { query, context: { pathname: "/" } })[0]?.href;
   assert.equal(top("como funciona"), "/alunos?guia=matricula");
   assert.equal(top("matrícula"), "/alunos");
+  assert.equal(top("rematrícula"), "/contratos");
+  assert.equal(top("vínculos"), "/turmas/formacao?visao=review&guia=revisao-vinculos");
   assert.equal(top("mostrar dicas"), "/alunos/1?secao=financeiro&guia=dicas");
   assert.deepEqual(guidanceCommands("TEACHER", location), []);
 });

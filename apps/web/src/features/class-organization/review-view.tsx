@@ -2,6 +2,8 @@ import type { ReactElement } from "react";
 import { Button } from "@lazuli/ui";
 import { CheckCheck, ListChecks } from "lucide-react";
 import styles from "./review.module.css";
+import { guideAnchor } from "~/features/guidance/model";
+import { reviewAnchors } from "./review-guide";
 
 type FooterProps = {
   selected: number;
@@ -26,7 +28,13 @@ export function ReviewFooter({
   const where = plans === 1 ? "1 turma" : `${plans} turmas`;
   const confirmLabel = selected === 1 ? "Confirmar 1 vínculo" : `Confirmar ${selected} vínculos`;
   return (
-    <footer id="review-batch" aria-label="Lote de vínculos" className={styles.footer} tabIndex={-1}>
+    <footer
+      id="review-batch"
+      aria-label="Lote de vínculos"
+      className={styles.footer}
+      tabIndex={-1}
+      {...guideAnchor(reviewAnchors.batch)}
+    >
       <div className={styles.batchSummary} role="status">
         <strong>
           {who} em {where}

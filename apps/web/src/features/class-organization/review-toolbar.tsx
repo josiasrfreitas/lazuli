@@ -25,6 +25,8 @@ import {
 import { findReviewClasses, reviewClassChoices } from "./review-class-search";
 import { collator } from "./review-group-model";
 import styles from "./review.module.css";
+import { guideAnchor } from "~/features/guidance/model";
+import { reviewAnchors } from "./review-guide";
 
 const scopeOptions = {
   all: {
@@ -247,7 +249,10 @@ function ScopeFilter({
   }));
   return (
     <Popover open={scopeOpen} onOpenChange={setScopeOpen}>
-      <PopoverTrigger render={<Button size="sm" variant="secondary" />}>
+      <PopoverTrigger
+        {...guideAnchor(reviewAnchors.scope)}
+        render={<Button size="sm" variant="secondary" />}
+      >
         <ListFilter /> Situação do aluno
         {scope !== "all" && ` · ${choices.find((item) => item.value === scope)?.label}`}
       </PopoverTrigger>
