@@ -13,6 +13,9 @@ import {
   Stepper,
 } from "@lazuli/ui";
 import styles from "./intake-schedule.module.css";
+import { guideAnchor } from "~/features/guidance/model";
+import { TourButton } from "~/features/guidance/tour";
+import { enrollmentAnchors, enrollmentTour } from "./enrollment-guide";
 
 export const studentDialogClassName = `w-[calc(100%-2rem)] md:w-[calc(100%-2rem)] md:max-w-2xl ${styles.studentDialog}`;
 type IntakeHeadingProps = {
@@ -60,7 +63,10 @@ export function IntakeDialogHeading({
         <div className="flex min-w-0 items-center gap-3">
           {avatar && <div className="shrink-0">{avatar}</div>}
           <DialogHeader className="min-w-0 flex-1 shrink">
-            <DialogTitle>{continuing ? "Continuar cadastro" : "Novo aluno"}</DialogTitle>
+            <div className="flex min-w-0 flex-wrap items-center gap-x-2">
+              <DialogTitle>{continuing ? "Continuar cadastro" : "Novo aluno"}</DialogTitle>
+              <TourButton tour={enrollmentTour} />
+            </div>
             <DialogDescription>{description}</DialogDescription>
           </DialogHeader>
         </div>
@@ -68,7 +74,10 @@ export function IntakeDialogHeading({
       {step === "pedagogy" && (
         <div className={styles.pedagogyTitle}>
           <DialogHeader className="pr-0">
-            <DialogTitle>Turma de entrada</DialogTitle>
+            <div className="flex min-w-0 flex-wrap items-center gap-x-2">
+              <DialogTitle>Turma de entrada</DialogTitle>
+              <TourButton tour={enrollmentTour} />
+            </div>
             <DialogDescription className="sr-only">
               Escolha o semestre de entrada e, se possível, a turma do aluno.
             </DialogDescription>
@@ -77,6 +86,7 @@ export function IntakeDialogHeading({
       )}
       {step === "pedagogy" && pedagogyControls}
       <Stepper
+        {...guideAnchor(enrollmentAnchors.stages)}
         steps={[
           { label: "Aluno", completed: hasStudent },
           { label: "Endereço", completed: hasAddress },

@@ -17,6 +17,7 @@ import { AccountMenu } from "./account-menu";
 import { AreaAttribute } from "./area-attribute";
 import { TeacherNavigation } from "~/features/teacher-workspace/navigation";
 import { AssessmentUploadProvider } from "~/features/assessment-files/queue-provider";
+import { GuidanceProvider } from "~/features/guidance/memory";
 
 /**
  * Frame of the authenticated product: fixed sidebar, a quiet topbar carrying
@@ -42,9 +43,11 @@ export function AppShell({
       <Sidebar identity={identity} />
       <div className="flex min-w-0 flex-1 flex-col">
         <AssessmentUploadProvider userId={identity.id} email={identity.email}>
-          <TopBar identity={identity} />
-          <main className="scrollbar-subtle min-h-0 flex-1 overflow-y-auto">{children}</main>
-          {identity.role === "TEACHER" && <TeacherNavigation />}
+          <GuidanceProvider userId={identity.id}>
+            <TopBar identity={identity} />
+            <main className="scrollbar-subtle min-h-0 flex-1 overflow-y-auto">{children}</main>
+            {identity.role === "TEACHER" && <TeacherNavigation />}
+          </GuidanceProvider>
         </AssessmentUploadProvider>
       </div>
     </div>

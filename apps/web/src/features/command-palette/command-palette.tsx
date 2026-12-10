@@ -7,6 +7,7 @@ import {
   ArrowUpRight,
   BookOpen,
   CalendarDays,
+  CircleHelp,
   DollarSign,
   FileText,
   GraduationCap,
@@ -18,7 +19,7 @@ import {
 } from "lucide-react";
 import type { StaffRole } from "@lazuli/auth";
 import { Badge, Button, CommandMenu, type CommandMenuItem } from "@lazuli/ui";
-import { contextCommands, entityCommands, pageCommands } from "./catalog";
+import { contextCommands, entityCommands, guidanceCommands, pageCommands } from "./catalog";
 import { useCommandSearch } from "./logic";
 import {
   preferredCommand,
@@ -39,6 +40,7 @@ const ICONS: Record<CommandIcon, LucideIcon> = {
   pedagogy: BookOpen,
   calendar: CalendarDays,
   contract: FileText,
+  help: CircleHelp,
 };
 type Scope = { command: Command; query: string };
 type PaletteControls = {
@@ -103,8 +105,9 @@ function useRankedPaletteCommands(input: {
   scope: Scope | null;
   query: string;
   lookupData: ReturnType<typeof useCommandSearch>["data"];
+  location: string;
 }): Command[] {
-  const { role, pathname, studentSection, scope, query, lookupData } = input;
+  const { role, pathname, studentSection, scope, query, lookupData, location } = input;
   return useMemo(() => {
     const context = { pathname, studentSection };
     if (scope) {
@@ -116,11 +119,17 @@ function useRankedPaletteCommands(input: {
       }));
       return rankCommands(actions, { query, context });
     }
+    const help = query.trim() ? guidanceCommands(role, location) : [];
     return rankCommands(
-      [...contextCommands(role, pathname), ...pageCommands(role), ...entityCommands(lookupData)],
+      [
+        ...contextCommands(role, pathname),
+        ...pageCommands(role),
+        ...entityCommands(lookupData),
+        ...help,
+      ],
       { query, context },
     ).map((command) => preferredCommand(command, { intent: searchIntent(query), context }));
-  }, [scope, pathname, studentSection, role, query, lookupData]);
+  }, [scope, pathname, studentSection, role, query, lookupData, location]);
 }
 
 function usePaletteItems(input: {
@@ -154,7 +163,9 @@ function studentCommandHint(command: Command): string {
 
 export function CommandPalette({ role }: { role: StaffRole }): ReactJSX.Element {
   const pathname = usePathname();
-  const studentSection = useSearchParams().get("secao");
+  const searchParams = useSearchParams();
+  const studentSection = searchParams.get("secao");
+  const search = searchParams.toString();
   const controls = usePaletteControls(pathname, studentSection);
   const { open, query, scope } = controls;
   const intent = searchIntent(query);
@@ -169,6 +180,7 @@ export function CommandPalette({ role }: { role: StaffRole }): ReactJSX.Element 
     scope,
     query,
     lookupData: lookup.data,
+    location: search ? `${pathname}?${search}` : pathname,
   });
   const items = usePaletteItems({ commands, scope, query });
   return <PaletteMenuView controls={controls} commands={commands} items={items} lookup={lookup} />;
