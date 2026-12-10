@@ -15,7 +15,7 @@ ritmo dele, sem que o trabalho fique parado esperando.
    como registro; não as use.
 4. Confira o ambiente antes de despachar qualquer agente: dependências instaladas, Postgres,
    Mailpit e Hatchet de pé, fixtures carregadas, dev server sobe, browser do Orca responde e `gh`
-   está autenticado. O que faltar, conserte se for local e seguro; senão registre no issue #339.
+   está autenticado com a extensão `gh stack` instalada. O que faltar, conserte se for local e seguro; senão registre no issue #339.
 
 ## O que fazer
 
@@ -23,7 +23,7 @@ Execute o PLANO a partir da Fase 0, na ordem, sem pular:
 
 - **Fase 0:** terminar o inventário de telas seguindo
   `.design/redesign/screenshots/atual/RETOMADA.md`, revisar o protótipo A com as diretrizes de tela
-  do PLANO e registrar a decisão em `docs/decisions/`. Vai direto na `redesign-pedra`.
+  do PLANO e registrar a decisão em `docs/decisions/`. Vai na `redesign-pedra`, que é a primeira camada da pilha e tem seu próprio PR.
 - **Fase 1:** fundação (tokens, fontes, casca, primitivos, página de design system), em um PR.
 - **Fase 2:** um PR por módulo, na ordem do PLANO.
 - **Fase 3:** fechamento.
@@ -49,7 +49,7 @@ Execute o PLANO a partir da Fase 0, na ordem, sem pular:
 - Ao fechar o PR, rode a bateria, atualize o corpo, tire do rascunho e comente mencionando
   `@josiasrfreitas`.
 - **Não espere a revisão.** Não faça merge, mas siga para o PR seguinte empilhado sobre o anterior,
-  como descreve a seção "PRs empilhados" do PLANO. Antes de cada fatia, confira se o dono comentou
+  usando `gh stack`, como descreve a seção "PRs empilhados" do PLANO. Antes de cada fatia, confira se o dono comentou
   em algum PR da pilha; comentário dele passa na frente de trabalho novo.
 
 ## Dúvidas

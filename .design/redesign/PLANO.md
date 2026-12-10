@@ -40,7 +40,7 @@ decisões; se os dois divergirem, vale o issue e o orquestrador para e pergunta.
 
 ## Sequência
 
-### Fase 0 · Preparação (branch `redesign-pedra`, sem PR próprio)
+### Fase 0 · Preparação (branch `redesign-pedra`, primeira camada da pilha)
 
 1. **Terminar o inventário.** Seguir `screenshots/atual/RETOMADA.md` na ordem, incluindo o que está
    marcado para refazer. Entregar `index.html` (galeria por pastas) e `RELATORIO.md` com a lista de
@@ -93,10 +93,14 @@ Remover tokens e estilos antigos sem uso, revisar Storybook, passada do adversá
      Devolve uma lista de defeitos com captura. Não corrige.
 3. **Construtor** corrige em lote. O adversário confere uma vez. Defeito que sobrar vai para o
    comentário da fatia como pendente, com motivo.
-4. **Commit** da fatia, incluindo as capturas em `.design/redesign/feed/<modulo>/<fatia>/`
-   (`antes-claro.png`, `depois-claro.png`, `depois-escuro.png`, `depois-1366.png`).
+4. **Commit** da fatia na branch da camada. As capturas não entram nela: vão para a branch
+   `screenshots/pr-<número do PR>` (padrão que o repo já usa), em `<fatia>/antes-claro.png`,
+   `depois-claro.png`, `depois-escuro.png` e `depois-1366.png`. Essa branch nunca é rebaseada, então
+   os links não quebram quando a pilha é rebaseada. Use um `git worktree` separado para ela, sem
+   trocar a branch do workspace.
 5. **Comentário no PR**: título da fatia, tabela antes/depois com as imagens (link permanente do
-   commit com `?raw=true`), o que o adversário achou, o que foi corrigido, o que ficou pendente.
+   commit da branch de capturas, com `?raw=true`), o que o adversário achou, o que foi corrigido, o
+   que ficou pendente.
 
 ## Fechamento de um PR
 
@@ -107,19 +111,33 @@ Remover tokens e estilos antigos sem uso, revisar Storybook, passada do adversá
 
 ## PRs empilhados
 
-O dono revisa no ritmo dele; o trabalho não fica parado esperando.
+O dono revisa no ritmo dele; o trabalho não fica parado esperando. A pilha é gerida com a extensão
+`gh stack` (`gh extension install github/gh-stack` se faltar; `gh stack <comando> --help` é a
+referência).
 
-- A Fase 0 vai direto na `redesign-pedra`. O PR de fundação sai de `redesign-pedra/fundacao` com
-  base `redesign-pedra`. Cada PR seguinte sai de uma branch nova criada a partir da branch do PR
-  anterior e tem essa branch como base (`redesign-pedra/inicio` sobre `redesign-pedra/fundacao`, e
-  assim por diante). O corpo de cada PR diz em qual PR ele se apoia.
-- Antes de começar uma fatia, confira os PRs abertos da pilha (`gh pr list`, comentários e reviews).
-  Se o dono comentou, isso passa na frente: corrija na branch do PR comentado, responda ao
-  comentário e propague a mudança para as branches de cima com merge da base (sem rebase e sem
-  force-push, para os links das capturas continuarem valendo).
-- Se um PR da base for mesclado, aponte o PR seguinte para a nova base e traga a base atualizada.
-- Se um PR da base for reprovado de forma que invalide o que está em cima, pare a pilha nesse ponto,
-  registre no issue #339 e refaça a partir dali.
+- **Camadas, de baixo para cima, sobre `main`:** `redesign-pedra` (Fase 0) → `redesign/fundacao` →
+  `redesign/inicio` → `redesign/pedagogico` → `redesign/comercial` → `redesign/financeiro` →
+  `redesign/administracao` → `redesign/publicas` → `redesign/fechamento`. Não crie branch com o
+  prefixo `redesign-pedra/`: o git não aceita, porque `redesign-pedra` já é uma branch.
+- **Criar:** `gh stack init --base main redesign-pedra` adota a branch existente como primeira
+  camada. Cada camada nova nasce com `gh stack add redesign/<camada>` a partir do topo.
+- **Publicar:** `gh stack submit --auto` empurra as branches, cria os PRs que faltam como rascunho,
+  acerta a base de cada um e liga a pilha no GitHub. Depois ajuste título e corpo com `gh pr edit`;
+  o corpo diz em qual PR a camada se apoia.
+- **Antes de começar uma fatia:** `gh stack view` e os comentários e reviews dos PRs abertos. Se o
+  dono comentou, isso passa na frente: `gh stack checkout` na camada comentada, corrija com um
+  commit novo, responda ao comentário, e propague para cima com `gh stack rebase --upstack` seguido
+  de `gh stack push`.
+- **Quando uma camada de baixo for mesclada ou a `main` andar:** `gh stack sync`. Se houver conflito,
+  ele restaura tudo; resolva com `gh stack rebase` e `--continue`.
+- **Force-push:** só o que o `gh stack` faz (`--force-with-lease`). Nunca `git push --force` à mão e
+  nunca reescreva commits de uma camada que o dono já comentou além do rebase da pilha.
+- **Merge:** nunca. Nem `gh stack merge`, nem `gh pr merge`.
+- Se `gh stack` falhar por falta de suporte no repositório ou por erro que você não consiga resolver,
+  não improvise em silêncio: mantenha a mesma ordem de camadas com a base de cada PR apontada à mão
+  (`gh pr create --base <camada de baixo>`) e registre no issue #339 que a pilha está manual.
+- Se uma camada de baixo for reprovada de forma que invalide o que está em cima, pare a pilha nesse
+  ponto, registre no issue #339 e refaça a partir dali.
 
 ## Quando perguntar
 
