@@ -1,12 +1,12 @@
 // node scripts/benchmark-teacher-record-bundle.mjs [path/to/baseline/.next path/to/candidate/.next]
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import path from "node:path";
 import { runInNewContext } from "node:vm";
 import { gzipSync } from "node:zlib";
 
 function entryAssets(build, route) {
   const page = `/(app)/${route}/page`;
-  const manifest = join(build, "server/app", `${page}_client-reference-manifest.js`);
+  const manifest = path.join(build, "server/app", `${page}_client-reference-manifest.js`);
   const context = {};
   runInNewContext(readFileSync(manifest, "utf8"), context);
   const { entryJSFiles, entryCSSFiles } = context.__RSC_MANIFEST[page];
@@ -25,7 +25,7 @@ function additionalBytes(build) {
   for (const asset of record) {
     if (list.has(asset)) continue;
     const size = asset.endsWith(".js") ? sizes.js : sizes.css;
-    const contents = readFileSync(join(build, decodeURIComponent(asset)));
+    const contents = readFileSync(path.join(build, decodeURIComponent(asset)));
     size.files += 1;
     size.bytes += contents.length;
     size.gzipBytes += gzipSync(contents).length;
@@ -34,4 +34,5 @@ function additionalBytes(build) {
 }
 
 const builds = process.argv.length > 2 ? process.argv.slice(2) : ["apps/web/.next"];
-for (const build of builds) console.log(JSON.stringify({ build, ...additionalBytes(build) }));
+for (const build of builds)
+  process.stdout.write(JSON.stringify({ build, ...additionalBytes(build) }) + "\n");
