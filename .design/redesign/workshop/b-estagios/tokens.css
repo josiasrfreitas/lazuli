@@ -1,0 +1,248 @@
+/* PROPOSTA · Direção B · Estágios
+   Tokens com os nomes de papel de packages/ui/src/styles/tokens/*.css. Quando o nome é novo,
+   o comentário diz o que ele substitui ou por que existe. Claro em :root/.light, escuro em .dark.
+   Cores de estágio validadas com o validador dataviz (adjacente, claro sobre #FFFFFF e escuro
+   sobre #1E1E1B). Grafite é o slot neutro de propósito: Personalizado não é uma trilha. */
+
+:root,
+.light {
+  color-scheme: light;
+
+  /* Superfícies: papel → superfície → afundada. Separação por degrau de tom, não por fio. */
+  --background: #faf9f6;
+  --foreground: #1a1a18;
+  --heading: var(--foreground);
+  --card: #ffffff;
+  --card-foreground: var(--foreground);
+  --record-summary-surface: var(--card);
+  --popover: #ffffff;
+  --popover-foreground: var(--foreground);
+  --field: #ffffff;
+  --muted: #f0eee9; /* afundada: faixas, trilhas de barra, hover de linha */
+  --muted-foreground: #64625b; /* 5,9:1 sobre --background */
+  --table-heading: var(--card); /* cabeçalho de tabela não ganha tom próprio nesta direção */
+  --table-heading-foreground: var(--muted-foreground);
+  --toolbar: var(--background);
+
+  /* Ação primária em tinta. Um botão preto por tela. */
+  --primary: #1a1a18;
+  --primary-hover: #34332f;
+  --primary-active: #000000;
+  --primary-foreground: #faf9f6;
+  --secondary: #f0eee9;
+  --secondary-hover: #e7e4dd;
+  --secondary-active: #dedad1;
+  --secondary-foreground: var(--foreground);
+  --accent: #e4f0eb; /* fundo de seleção (linha, item de filtro marcado) */
+  --accent-hover: #d8e9e2;
+  --accent-foreground: #0b5446;
+
+  /* Link e seleção: um único verde-petróleo, distinto do Connect (que é ciano-azulado). */
+  --interactive: #0f6b5c; /* 6,5:1 sobre --card */
+  --interactive-hover: #0b5446;
+  --interactive-active: #083f35;
+  --brand-link: var(--interactive);
+  --selection-indicator: var(--interactive); /* aba ativa, linha selecionada, item marcado */
+  --ring: #0f6b5c;
+
+  /* Fios só em tabela e campo. */
+  --border: #e6e3dc; /* linha entre linhas de tabela */
+  --border-subtle: #efede8;
+  --border-strong: #cfcbc1;
+  --input: #8c897f; /* contorno de campo: 3,4:1 sobre --field */
+
+  /* Navegação: barra superior na cor do papel; área ativa marcada por tinta e sublinhado. */
+  --navigation: var(--background);
+  --navigation-bar: var(--background);
+  --navigation-foreground: var(--foreground);
+  --navigation-muted: var(--muted-foreground);
+  --navigation-active: var(--foreground);
+  --navigation-marker: var(--foreground);
+  --navigation-focus: var(--ring);
+
+  /* Estado. Sempre com ícone e rótulo; nunca reaproveitado como série. */
+  --success: #1d6b3f;
+  --success-muted: #e5f2ea;
+  --warning: #8a5300;
+  --warning-muted: #fbf0dc;
+  --destructive: #b42318;
+  --destructive-hover: #93190f;
+  --destructive-active: #75130b;
+  --destructive-foreground: #ffffff;
+  --destructive-muted: #fbe9e7;
+  --info: #2a52b0;
+  --info-muted: #e8eefb;
+
+  /* Lombadas de estágio (novo papel, substitui --lesson-* / --agenda-* por família de estágio).
+     Texto sobre lombada só em tamanho grande (≥18,66px negrito), branco. */
+  --stage-kids: #d9621c;
+  --stage-teens: #c2307a;
+  --stage-adultos: #3553c9;
+  --stage-connect: #00879d;
+  --stage-transitions: #6f7d12;
+  --stage-personalizado: #45453f;
+  --stage-foreground: #ffffff;
+  --stage-empty: #cfcbc1; /* contorno tracejado de "sem turma" */
+
+  /* Dados: séries do financeiro e rampas neutras do funil. */
+  --chart-1: #0f6b5c; /* recebido */
+  --chart-2: #8c897f; /* previsto (tracejado) */
+  --chart-grid: #ece9e2;
+  --chart-ramp-1: #1a1a18;
+  --chart-ramp-2: #55534c;
+  --chart-ramp-3: #8c897f;
+  --chart-age-1: #1a1a18;
+  --chart-age-2: #6e6c64;
+  --chart-age-3: #b8b4aa;
+
+  --overlay: rgb(26 26 24 / 32%);
+  --scrollbar-thumb: #cfcbc1;
+  --scrollbar-thumb-hover: #8c897f;
+  --text-selection: #cfe6dd;
+}
+
+.dark {
+  color-scheme: dark;
+
+  /* Escuro desenhado: grafite quente, superfícies sobem de tom; lombadas mais luminosas. */
+  --background: #141412;
+  --foreground: #edece6;
+  --heading: var(--foreground);
+  --card: #1e1e1b;
+  --card-foreground: var(--foreground);
+  --record-summary-surface: var(--card);
+  --popover: #292925;
+  --popover-foreground: var(--foreground);
+  --field: #181816;
+  --muted: #262622;
+  --muted-foreground: #a6a49b; /* 7,0:1 sobre --card */
+  --table-heading: var(--card);
+  --table-heading-foreground: var(--muted-foreground);
+  --toolbar: var(--background);
+
+  /* No escuro a "tinta" mais forte é o papel: o botão primário inverte. */
+  --primary: #edece6;
+  --primary-hover: #ffffff;
+  --primary-active: #d6d4cc;
+  --primary-foreground: #141412;
+  --secondary: #2b2b27;
+  --secondary-hover: #34342f;
+  --secondary-active: #3d3d37;
+  --secondary-foreground: var(--foreground);
+  --accent: #183a32;
+  --accent-hover: #1d453b;
+  --accent-foreground: #9fe3c9;
+
+  --interactive: #6fd3b0; /* 9,1:1 sobre --card */
+  --interactive-hover: #95e2c6;
+  --interactive-active: #b5ecd8;
+  --brand-link: var(--interactive);
+  --selection-indicator: var(--interactive);
+  --ring: #6fd3b0;
+
+  --border: #2e2e2a;
+  --border-subtle: #262622;
+  --border-strong: #45453f;
+  --input: #77756c;
+
+  --navigation: var(--background);
+  --navigation-bar: var(--background);
+  --navigation-foreground: var(--foreground);
+  --navigation-muted: var(--muted-foreground);
+  --navigation-active: var(--foreground);
+  --navigation-marker: var(--foreground);
+  --navigation-focus: var(--ring);
+
+  --success: #7fd39c;
+  --success-muted: #1b3325;
+  --warning: #f0bd62;
+  --warning-muted: #3a2d17;
+  --destructive: #ff9d8f;
+  --destructive-hover: #ffb8ad;
+  --destructive-active: #ffcfc8;
+  --destructive-foreground: #2a0d09;
+  --destructive-muted: #3d1f1b;
+  --info: #9db4ff;
+  --info-muted: #1f2a48;
+
+  --stage-kids: #e87a3a;
+  --stage-teens: #e05e9e;
+  --stage-adultos: #6b83ff;
+  --stage-connect: #14a9bd;
+  --stage-transitions: #98a52c;
+  --stage-personalizado: #bdbdb4;
+  --stage-foreground: #141412;
+  --stage-empty: #55534c;
+
+  --chart-1: #6fd3b0;
+  --chart-2: #8a887f;
+  --chart-grid: #2a2a26;
+  --chart-ramp-1: #edece6;
+  --chart-ramp-2: #b3b1a8;
+  --chart-ramp-3: #77756c;
+  --chart-age-1: #edece6;
+  --chart-age-2: #a6a49b;
+  --chart-age-3: #5e5c55;
+
+  --overlay: rgb(0 0 0 / 56%);
+  --scrollbar-thumb: #45453f;
+  --scrollbar-thumb-hover: #77756c;
+  --text-selection: #24584a;
+}
+
+/* Tipografia: Bricolage Grotesque para títulos e números grandes; Figtree para UI e dados. */
+:root {
+  --lz-font-display: "Bricolage Grotesque", "Figtree", system-ui, sans-serif;
+  --lz-font-body: "Figtree", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --lz-font-numeric: var(--lz-font-body); /* com font-variant-numeric: tabular-nums */
+
+  --lz-text-display: 2.75rem; /* 44 · números da estante e da saúde */
+  --lz-leading-display: 1;
+  --lz-text-h1: 2rem; /* 32 · título de página */
+  --lz-leading-h1: 1.1;
+  --lz-text-h2: 1.5rem; /* 24 · nome na ficha, número de cartão */
+  --lz-leading-h2: 1.2;
+  --lz-text-h3: 1.0625rem; /* 17 · título de seção */
+  --lz-leading-h3: 1.3;
+  --lz-text-panel-title: var(--lz-text-h3);
+  --lz-text-body: 0.9375rem; /* 15 · texto corrido */
+  --lz-leading-body: 1.5;
+  --lz-text-control: 0.875rem; /* 14 · botões, células, campos */
+  --lz-leading-control: 1.3;
+  --lz-text-caption: 0.8125rem; /* 13 · secundária */
+  --lz-leading-caption: 1.4;
+  --lz-text-micro: 0.75rem; /* 12 · selos, eixos */
+  --lz-leading-micro: 1.35;
+  --lz-tracking-display: -0.025em;
+  --lz-tracking-label: 0; /* sem caixa-alta espaçada */
+
+  /* Escala */
+  --lz-space-unit: 0.25rem;
+  --lz-control-xs: 1.75rem;
+  --lz-control-sm: 2rem;
+  --lz-control-md: 2.25rem;
+  --lz-control-lg: 2.75rem;
+  --lz-row-height: 3rem;
+  --lz-radius-sm: 0.25rem; /* lombada, selo */
+  --lz-radius-md: 0.375rem; /* botão, campo */
+  --lz-radius-lg: 0.625rem; /* popover, painel */
+  --lz-radius-xl: 0.875rem; /* cartão */
+  --lz-radius-full: 9999px;
+
+  /* Efeitos: sombra só no que flutua (popover, menu, tooltip). */
+  --lz-shadow-sm: none;
+  --lz-shadow-md: 0 6px 16px rgb(26 26 24 / 10%), 0 1px 3px rgb(26 26 24 / 8%);
+  --lz-shadow-lg: 0 16px 40px rgb(26 26 24 / 14%), 0 2px 6px rgb(26 26 24 / 8%);
+  --lz-shadow-focus: 0 0 0 2px var(--background), 0 0 0 4px var(--ring);
+  --lz-shadow-focus-invalid: 0 0 0 2px var(--background), 0 0 0 4px var(--destructive);
+  --lz-ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --lz-duration-fast: 120ms;
+  --lz-duration-base: 160ms;
+  --lz-duration-slow: 180ms;
+  --lz-opacity-disabled: 0.45;
+}
+
+.dark {
+  --lz-shadow-md: 0 8px 20px rgb(0 0 0 / 45%), 0 1px 3px rgb(0 0 0 / 40%);
+  --lz-shadow-lg: 0 18px 44px rgb(0 0 0 / 55%), 0 2px 6px rgb(0 0 0 / 40%);
+}

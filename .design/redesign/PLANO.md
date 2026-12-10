@@ -1,0 +1,113 @@
+# Redesign do admin · plano de execução (issue #339)
+
+Este arquivo é o roteiro que o agente orquestrador segue. O issue #339 é dono do escopo e das
+decisões; se os dois divergirem, vale o issue e o orquestrador para e pergunta.
+
+## O que já está decidido
+
+- Direção **A · Pedra**. Referência visual: `workshop/a-pedra/` (protótipo, `tokens.css`, tela
+  Fundamentos) e `workshop/WORKSHOP.md`. As direções B e C estão ali só como registro.
+- Mudança global direta: tokens, fontes e casca trocam para o app inteiro no PR de fundação. O app
+  ainda não está em produção.
+- Área do professor (`data-area="teacher"`) fica fora. Nada em `area-teacher.css` muda.
+- Sem mudança de comportamento, fluxo ou regra de negócio. Problema de fluxo encontrado vira issue.
+
+## Diretrizes de tela (reprovam uma fatia se violadas)
+
+1. Cabeçalho de página compacto. Sem saudação ou título grande com espaço em branco.
+2. A página cabe no viewport em 1366×768 e 1440×900; rolam os contêineres internos (tabela, lista,
+   painel), não o `body`. Exceção só onde o conteúdo é um documento longo, e registrada no PR.
+3. Uma ação primária dominante por contexto.
+4. Superfícies separadas por degrau de tom; fio só em tabela e campo; sombra só no que flutua.
+5. Dourado só nas pendências de nível `critical` e `attention` de `apps/web/src/lib/pending-urgency.ts`
+   (veio na linha, ponto no trilho). Nunca botão, nunca decoração. O número da pendência usa a cor
+   do nível.
+6. Enfeite só pontual e nunca em tela de operação (listas, fichas, formulários, agenda, financeiro).
+7. Claro e escuro sempre. Texto 4,5:1, elementos de interface 3:1.
+
+## Regras de trabalho
+
+- Um agente por vez. Nunca em paralelo.
+- Browser só pelo Orca CLI (`orca skills get orca-cli --reference references/browser.md`).
+- Um único dev server, só enquanto alguém está olhando. `pnpm dev` exige o Caddy na porta 80; se
+  falhar, usar o comando de `screenshots/atual/RETOMADA.md` (Next direto na 3000, com `--turbopack`).
+- Sem lint durante a fatia. A bateria completa do `AGENTS.md` roda uma vez, na entrega de cada PR,
+  um comando por vez.
+- Ler `docs/frontend/README.md` antes de tocar em UI. Componente não passa de 650 linhas.
+- Não editar migrations aplicadas, arquivos gerados nem identificadores de fixture.
+- Capturas nunca enviam formulário nem confirmam ação que grave dados. A única exceção é o login
+  por link mágico de docente descrito em `RETOMADA.md`.
+
+## Sequência
+
+### Fase 0 · Preparação (branch `redesign-pedra`, sem PR próprio)
+
+1. **Terminar o inventário.** Seguir `screenshots/atual/RETOMADA.md` na ordem, incluindo o que está
+   marcado para refazer. Entregar `index.html` (galeria por pastas) e `RELATORIO.md` com a lista de
+   telas por padrão (tabela, ficha, dashboard, formulário, agenda) e, por módulo, todos os subcasos:
+   abas, modais, wizards, popovers, estados vazios, de erro e de carregamento.
+2. **Revisar o protótipo A** com as diretrizes 1, 2 e 5: cabeçalho compacto, Início e Ficha cabendo
+   em 1366×768 sem rolagem de página, dourado seguindo os níveis. Recapturar e atualizar Fundamentos.
+3. **Decisão registrada.** Novo registro em `docs/decisions/` (próximo número livre): troca da direção
+   visual do admin e webfont auto-hospedada via `next/font`.
+
+### Fase 1 · Fundação (PR 1)
+
+Fatias, nesta ordem:
+
+1. Tokens em `packages/ui/src/styles/tokens/` (cor, tipografia, escala, efeitos), claro e escuro,
+   mantendo os nomes de papel. Fontes Newsreader e Hanken Grotesk via `next/font`.
+2. Casca: trilho com rótulos agrupado por área, barra de topo, moldura de página com altura de
+   viewport e contêiner interno rolável.
+3. Primitivos de estrutura em `packages/ui`: cartão, moldura e cabeçalho do DataTable, barra de
+   filtros, `DetailHeader`, `RecordTabs`, badge, botão, campo, diálogo, popover, toast.
+4. Página de design system dentro do app, fora da navegação: fundamentos e componentes reais em
+   seus estados, com link para o inventário. Storybook atualizado no mesmo passo.
+5. `docs/frontend/README.md` e `semantic-colors.md` atualizados.
+
+### Fase 2 · Módulos (um PR cada)
+
+Ordem: Início → Pedagógico → Comercial → Financeiro → Administração → públicas e de conta.
+As fatias de cada módulo saem do `RELATORIO.md` do inventário: uma por tela e uma por grupo de
+subcasos (cada aba de ficha, cada modal ou wizard). Nenhum subcaso listado pode ficar sem dono.
+
+### Fase 3 · Fechamento (PR final)
+
+Remover tokens e estilos antigos sem uso, revisar Storybook, passada do adversário no app inteiro.
+
+## Protocolo de uma fatia
+
+1. **Construtor** recebe: a fatia, os subcasos do inventário, as diretrizes acima e o "antes".
+   Olha a tela no browser antes de mudar; muda; olha de novo. Captura "depois" em claro e escuro,
+   1440×900, e em 1366×768.
+2. **Adversário** (outro agente, sem o contexto do construtor) recebe só a fatia, as diretrizes e o
+   inventário, e tenta quebrar:
+   - rolagem de página em 1366×768 e 1440×900 (`document.documentElement.scrollHeight > innerHeight`);
+   - os dois temas, contraste medido;
+   - nome e texto longos, tabela vazia, tabela cheia, carregamento, erro;
+   - foco visível, ordem de Tab, Enter e Esc em diálogo;
+   - todo modal, wizard e popover da fatia aberto e conferido;
+   - largura estreita onde o admin a suporta;
+   - subcaso do inventário que não foi tocado;
+   - regressão de comportamento em relação ao "antes".
+     Devolve uma lista de defeitos com captura. Não corrige.
+3. **Construtor** corrige em lote. O adversário confere uma vez. Defeito que sobrar vai para o
+   comentário da fatia como pendente, com motivo.
+4. **Commit** da fatia, incluindo as capturas em `.design/redesign/feed/<modulo>/<fatia>/`
+   (`antes-claro.png`, `depois-claro.png`, `depois-escuro.png`, `depois-1366.png`).
+5. **Comentário no PR**: título da fatia, tabela antes/depois com as imagens (link permanente do
+   commit com `?raw=true`), o que o adversário achou, o que foi corrigido, o que ficou pendente.
+
+## Fechamento de um PR
+
+1. Bateria do `AGENTS.md`, um comando por vez; `git diff --check`; leitura do diff completo.
+2. Corpo do PR atualizado: fatias entregues, pendências, checagens que rodaram e as que não rodaram.
+3. Comentário final mencionando `@josiasrfreitas` para revisar. Só então parar e esperar.
+4. O orquestrador não faz merge e não abre o PR do módulo seguinte antes da revisão do dono.
+
+## Quando parar e perguntar
+
+- Diretriz impossível de cumprir numa tela sem mudar fluxo.
+- Um primitivo precisa de API nova que afeta outros módulos já entregues.
+- O inventário e o código divergem sobre o que existe.
+- Qualquer conflito entre este plano, o issue e um registro em `docs/decisions/`.

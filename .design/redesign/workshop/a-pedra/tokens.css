@@ -1,0 +1,229 @@
+/* PROPOSTA · Direção A · Pedra
+   Mundo: lápis-lazúli — ultramar profundo, calcita branca, pirita dourada.
+   Nomes de papel iguais aos de packages/ui/src/styles/tokens/*.css, para a migração ser um mapeamento.
+   Tokens marcados "novo" não existem hoje no repo. Contrastes medidos (WCAG 2.x) ao lado. */
+
+:root {
+  /* Tipo — color.css não muda; typography.css troca as famílias (webfont liberada). */
+  --lz-font-body: "Hanken Grotesk", "Segoe UI", system-ui, sans-serif;
+  --lz-font-display: "Newsreader", Georgia, serif; /* só títulos de página e números grandes */
+  --lz-font-numeric: var(--lz-font-body); /* com font-variant-numeric: tabular-nums */
+
+  --lz-text-display: 3rem; /* 48 · número-herói (Saúde do vínculo) */
+  --lz-leading-display: 1;
+  --lz-text-h1: 2.25rem; /* 36 · título de página (Newsreader) */
+  --lz-leading-h1: 1.1;
+  --lz-text-h2: 1.75rem; /* 28 · número de cartão / nome na ficha */
+  --lz-leading-h2: 1.15;
+  --lz-text-h3: 1.0625rem; /* 17 · título de cartão (Hanken 600) */
+  --lz-leading-h3: 1.3;
+  --lz-text-panel-title: 1.0625rem;
+  --lz-text-body: 0.9375rem; /* 15 · texto corrido */
+  --lz-leading-body: 1.5;
+  --lz-text-control: 0.875rem; /* 14 · botões, campos, células */
+  --lz-leading-control: 1.3;
+  --lz-text-caption: 0.8125rem; /* 13 · apoio, cabeçalho de tabela */
+  --lz-leading-caption: 1.4;
+  --lz-text-micro: 0.75rem; /* 12 · selos, contadores */
+  --lz-leading-micro: 1.3;
+  --lz-tracking-display: -0.02em; /* novo */
+  --lz-tracking-label: 0; /* sem caixa-alta espaçada */
+
+  /* Escala */
+  --lz-space-unit: 0.25rem;
+  --lz-control-xs: 1.75rem;
+  --lz-control-sm: 2rem;
+  --lz-control-md: 2.25rem;
+  --lz-control-lg: 2.75rem;
+  --lz-radius-sm: 0.375rem; /* selos, checkbox */
+  --lz-radius-md: 0.5rem; /* botões, campos */
+  --lz-radius-lg: 0.75rem; /* cartões, popover */
+  --lz-radius-xl: 1rem; /* faixa de resumo */
+  --lz-radius-full: 9999px;
+  --lz-rail-width: 14.5rem; /* novo · 232px */
+
+  /* Efeitos: sombra só no que flutua (popover, menu, tooltip). */
+  --lz-shadow-sm: 0 1px 2px rgb(20 24 43 / 8%);
+  --lz-shadow-md: 0 6px 16px rgb(20 24 43 / 12%), 0 1px 3px rgb(20 24 43 / 8%);
+  --lz-shadow-lg: 0 16px 40px rgb(20 24 43 / 18%), 0 2px 6px rgb(20 24 43 / 8%);
+  --lz-shadow-focus: 0 0 0 2px var(--background), 0 0 0 4px var(--ring);
+  --lz-ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --lz-duration-fast: 120ms;
+  --lz-duration-base: 160ms;
+  --lz-duration-slow: 180ms;
+  --lz-opacity-disabled: 0.45;
+}
+
+:root,
+.light {
+  color-scheme: light;
+
+  /* Superfícies: fundo → superfície → elevada, só degrau de tom. */
+  --background: #f2f3f6; /* calcita fria */
+  --foreground: #14182b; /* 15.83:1 sobre fundo */
+  --heading: var(--foreground);
+  --card: #ffffff;
+  --card-foreground: var(--foreground);
+  --surface-sunken: #e8eaf0; /* novo · poço dentro de cartão; = --muted */
+  --popover: #ffffff; /* elevada: igual à superfície + sombra (flutua) */
+  --popover-foreground: var(--foreground);
+  --field: #ffffff;
+  --table-heading: var(--card); /* cabeçalho de tabela deixa de ser faixa colorida */
+  --table-heading-foreground: #5a6178;
+  --muted: #e8eaf0;
+  --muted-foreground: #5a6178; /* 6.15 sobre #fff · 5.54 sobre fundo · 5.11 sobre afundada */
+
+  /* Ação: ultramar. Um só azul de ação. */
+  --primary: #2740a8; /* 8.80 com #fff */
+  --primary-hover: #1f3590;
+  --primary-active: #182a75;
+  --primary-foreground: #ffffff;
+  --secondary: #e8eaf0;
+  --secondary-hover: #dde0ea; /* novo */
+  --secondary-foreground: var(--foreground);
+  --accent: #e9edfb; /* seleção */
+  --accent-hover: #dfe5fa;
+  --accent-foreground: #1f3590; /* 8.96 sobre accent */
+  --interactive: #2740a8;
+  --interactive-hover: #1f3590;
+  --brand-link: var(--interactive);
+  --ring: #2740a8;
+
+  /* Pirita: dourado = "pede atenção agora". Nunca botão, nunca decoração. (novo) */
+  --attention: #b08214; /* marca (ponto, veio) · 3.57 sobre #fff */
+  --attention-foreground: #7a5a10; /* texto · 6.37 sobre #fff */
+  --attention-muted: #fbf3df; /* 5.76 com o texto dourado */
+
+  /* Linhas só onde a web espera linha: tabela e campo. */
+  --border: #dfe2ea; /* divisória de linha de tabela */
+  --border-subtle: #eceef3;
+  --border-strong: #b9becd;
+  --input: #868ca3; /* contorno de campo · 3.34 sobre #fff */
+
+  /* Trilho ultramar */
+  --navigation: #1b2a6b;
+  --navigation-foreground: #ffffff; /* 13.21 */
+  --navigation-muted: #b8c2ec; /* 7.53 */
+  --navigation-group: #9aa6de; /* novo · rótulo de grupo · 5.59 */
+  --navigation-hover: #22337a; /* novo */
+  --navigation-active: #2a3a82;
+  --navigation-attention: #e0b24a; /* novo · ponto dourado no trilho · 6.69 */
+  --navigation-focus: #b8c2ec;
+
+  /* Estados de linha (novo) */
+  --row-hover: #f5f6fa;
+  --row-selected: var(--accent);
+
+  /* Status. Aviso = atenção: na Pedra não existe um segundo amarelo. */
+  --success: #1f7a4d; /* 5.32 sobre #fff */
+  --success-muted: #e3f3ea; /* 4.63 com texto */
+  --warning: var(--attention-foreground);
+  --warning-muted: var(--attention-muted);
+  --info: var(--primary);
+  --info-muted: var(--accent);
+  --destructive: #b3261e; /* 6.54 sobre #fff */
+  --destructive-hover: #951f18;
+  --destructive-active: #7c1912;
+  --destructive-foreground: #ffffff;
+  --destructive-muted: #fbe9e7; /* 5.58 com texto */
+
+  /* Dados */
+  /* Séries de dados (R1): ultramar · turquesa · orquídea. Validador dataviz, todos os pares,
+     sobre #fff: CVD ΔE 9.4, visão normal ≥ 25.5, contraste ≥ 3:1. Longe do dourado e dos status. */
+  --chart-1: #2f4fd0;
+  --chart-2: #15a09a;
+  --chart-3: #cc5fdd;
+  --chart-received: var(--chart-1); /* série sólida */
+  --chart-forecast: var(--chart-2); /* série tracejada */
+  --chart-grid: #e6e8ee; /* novo */
+
+  --overlay: rgb(20 24 43 / 40%);
+  --scrollbar-thumb: #c3c7d4;
+  --scrollbar-thumb-hover: #8d93a8;
+  --selection: rgb(39 64 168 / 18%); /* novo */
+}
+
+.dark {
+  color-scheme: dark;
+
+  /* Noite de lápis: ultramar quase preto, superfícies sobem em luz. */
+  --background: #0b1026;
+  --foreground: #e9ecf8; /* 15.96 */
+  --heading: var(--foreground);
+  --card: #131a3a;
+  --card-foreground: var(--foreground);
+  --surface-sunken: #0e1431;
+  --popover: #1b2450; /* elevada */
+  --popover-foreground: var(--foreground);
+  --field: #0e1431;
+  --table-heading: var(--card);
+  --table-heading-foreground: #a3abcb;
+  --muted: #0e1431;
+  --muted-foreground: #a3abcb; /* 7.48 sobre superfície · 6.53 sobre elevada */
+
+  --primary: #8fa4ff; /* 7.22 sobre superfície */
+  --primary-hover: #a9b8ff;
+  --primary-active: #bcc8ff;
+  --primary-foreground: #0b1026; /* 7.99 sobre primary */
+  --secondary: #1b2450;
+  --secondary-hover: #222c5e;
+  --secondary-foreground: var(--foreground);
+  --accent: #1e2b66;
+  --accent-hover: #24326f;
+  --accent-foreground: #c7d0f8; /* 8.67 */
+  --interactive: #8fa4ff;
+  --interactive-hover: #a9b8ff;
+  --brand-link: var(--interactive);
+  --ring: #8fa4ff;
+
+  --attention: #e2b84c; /* 9.05 sobre superfície */
+  --attention-foreground: #e9c46a; /* 10.16 */
+  --attention-muted: #2e2814;
+
+  --border: #232c5a;
+  --border-subtle: #1b2350;
+  --border-strong: #36417a;
+  --input: #6b76a8; /* 3.87 */
+
+  --navigation: #101a4e; /* trilho mais saturado que o fundo: o ultramar continua sendo a casca */
+  --navigation-foreground: #ffffff;
+  --navigation-muted: #b8c2ec; /* 9.35 */
+  --navigation-group: #9aa6de; /* 6.94 */
+  --navigation-hover: #17225e;
+  --navigation-active: #1f2c70;
+  --navigation-attention: #e2b84c; /* 8.75 */
+  --navigation-focus: #b8c2ec;
+
+  --row-hover: #17204a;
+  --row-selected: #1e2a62;
+
+  --success: #6fcf9e;
+  --success-muted: #13302a; /* 7.48 */
+  --warning: var(--attention-foreground);
+  --warning-muted: var(--attention-muted);
+  --info: var(--primary);
+  --info-muted: var(--accent);
+  --destructive: #f28b82;
+  --destructive-hover: #f6a39c;
+  --destructive-active: #f9b8b2;
+  --destructive-foreground: #2a0b08;
+  --destructive-muted: #3a1a1e; /* 6.53 */
+
+  /* Séries de dados (R1) sobre #131a3a: CVD ΔE 7.7 (faixa piso: sempre com rótulo direto e
+     vão de 2px), visão normal ≥ 17.4, contraste ≥ 3:1. */
+  --chart-1: #7088ff;
+  --chart-2: #1e9a90;
+  --chart-3: #d064c8;
+  --chart-received: var(--chart-1);
+  --chart-forecast: var(--chart-2);
+  --chart-grid: #1f2852;
+
+  --overlay: rgb(3 5 15 / 64%);
+  --scrollbar-thumb: #2c3770;
+  --scrollbar-thumb-hover: #4a578f;
+  --selection: rgb(143 164 255 / 28%);
+
+  --lz-shadow-sm: 0 1px 2px rgb(0 0 0 / 40%);
+  --lz-shadow-md: 0 8px 20px rgb(0 0 0 / 45%), 0 1px 3px rgb(0 0 0 / 40%);
+  --lz-shadow-lg: 0 18px 44px rgb(0 0 0 / 55%), 0 2px 6px rgb(0 0 0 / 40%);
+}
