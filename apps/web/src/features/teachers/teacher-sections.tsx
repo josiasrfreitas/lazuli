@@ -44,7 +44,7 @@ export function TeacherSections({
   back,
 }: {
   id: string;
-  teacher: RouterOutputs["teachers"]["byId"] | undefined;
+  teacher: RouterOutputs["teachers"]["profile"] | undefined;
   onEdit: () => void;
   onDepart: () => void;
   back: string;

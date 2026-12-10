@@ -10,7 +10,7 @@ import { TeacherRecordDocuments } from "./teacher-record-documents";
 import { EMPLOYMENT_LABELS } from "./teacher-employment-fields";
 import { AREA_LABELS, ROLE_LABELS } from "./employee-labels";
 const NOT_INFORMED = "Não informado";
-type Teacher = RouterOutputs["teachers"]["byId"];
+type Teacher = RouterOutputs["teachers"]["profile"];
 export function TeacherRegistration({
   teacher,
   onEdit,

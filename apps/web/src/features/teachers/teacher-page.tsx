@@ -1,16 +1,24 @@
 "use client";
 import type { RouterOutputs } from "@lazuli/api";
 import { TeacherSections } from "./teacher-sections";
-import { type Dispatch, type SetStateAction, type ReactElement, useState } from "react";
+import { type Dispatch, type SetStateAction, type ReactElement, lazy, useState } from "react";
 import { type ClientError, trpc } from "~/lib/trpc";
 import { useSearchParams } from "next/navigation";
 import { ToastAlert, Button } from "@lazuli/ui";
-import { TeacherDialog } from "./teacher-dialog";
-import { DepartureDialog } from "./departure-dialog";
+import { TeacherDialogBoundary } from "./teacher-dialog-boundary";
+
+const TeacherDialog = lazy(async () => {
+  const { TeacherDialog } = await import("./teacher-dialog");
+  return { default: TeacherDialog };
+});
+const DepartureDialog = lazy(async () => {
+  const { DepartureDialog } = await import("./departure-dialog");
+  return { default: DepartureDialog };
+});
 
 export function TeacherPage({ id }: TeacherPageInput): ReactElement {
   const params = useSearchParams();
-  const teacher = trpc.teachers.byId.useQuery({ id }, { retry: false });
+  const teacher = trpc.teachers.profile.useQuery({ id }, { retry: false });
   const [editing, setEditing] = useState(false);
   const [departing, setDeparting] = useState(false);
   const detail = teacher.data;
@@ -63,7 +71,7 @@ function TeacherLoadError(props: TeacherLoadErrorProps): ReactElement {
 type TeacherPageInput = { id: string };
 
 type TeacherDetailsProps = {
-  detail?: RouterOutputs["teachers"]["byId"] | undefined;
+  detail?: RouterOutputs["teachers"]["profile"] | undefined;
   setEditing: Dispatch<SetStateAction<boolean>>;
   setDeparting: Dispatch<SetStateAction<boolean>>;
   id: string;
@@ -83,10 +91,14 @@ function TeacherDetails(props: TeacherDetailsProps): ReactElement {
         back={props.back}
       />
       {props.editing && props.detail && (
-        <TeacherDialog teacher={props.detail} onClose={() => props.setEditing(false)} />
+        <TeacherDialogBoundary title="Editar cadastro" onClose={() => props.setEditing(false)}>
+          <TeacherDialog teacher={props.detail} onClose={() => props.setEditing(false)} />
+        </TeacherDialogBoundary>
       )}
       {props.departing && props.detail && (
-        <DepartureDialog teacher={props.detail} onClose={() => props.setDeparting(false)} />
+        <TeacherDialogBoundary title="Encerrar atuação" onClose={() => props.setDeparting(false)}>
+          <DepartureDialog teacher={props.detail} onClose={() => props.setDeparting(false)} />
+        </TeacherDialogBoundary>
       )}
     </>
   );

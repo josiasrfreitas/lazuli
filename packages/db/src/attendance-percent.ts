@@ -29,14 +29,25 @@ export async function computeEnrollmentsPercentInWindow(input: {
   values: { enrollments: EnrollmentWindow[]; semester: SemesterWindowDates };
   requireAttendanceRecord?: boolean;
 }): Promise<Map<string, AttendanceProgress>> {
+  const { enrollments, semester } = input.values;
+  return computeAttendanceInEnrollmentWindows({
+    database: input.database,
+    windows: enrollments.map((enrollment) => ({ enrollment, semester })),
+    requireAttendanceRecord: input.requireAttendanceRecord ?? false,
+  });
+}
+
+/** Each enrollment can belong to a different semester, even within the same batch of students. */
+export async function computeAttendanceInEnrollmentWindows(input: {
+  database: AttendanceDatabase;
+  windows: { enrollment: EnrollmentWindow; semester: SemesterWindowDates }[];
+  requireAttendanceRecord?: boolean;
+}): Promise<Map<string, AttendanceProgress>> {
   const results = new Map(
-    input.values.enrollments.map((enrollment) => [enrollment.id, computeCompensatedAttendance([])]),
+    input.windows.map(({ enrollment }) => [enrollment.id, computeCompensatedAttendance([])]),
   );
-  const windows = input.values.enrollments.flatMap((enrollment) => {
-    const window = intersectEnrollmentSemesterWindows({
-      enrollment,
-      semester: input.values.semester,
-    });
+  const windows = input.windows.flatMap(({ enrollment, semester }) => {
+    const window = intersectEnrollmentSemesterWindows({ enrollment, semester });
     return window === null
       ? []
       : [

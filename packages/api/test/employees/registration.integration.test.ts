@@ -10,7 +10,7 @@ void it("shares registration and private attachments while teaching and account 
   const admin = await db.user.create({
     data: { name: "Cadastro Teste", email: `${suffix}-admin@example.test`, role: "ADMIN" },
   });
-  const ctx = { db, staffUser: admin };
+  const ctx = { db, staffUser: admin, now: new Date() };
   const caller = createCaller(ctx);
   const email = `${suffix}@example.test`;
   const input = {
@@ -56,6 +56,7 @@ void it("shares registration and private attachments while teaching and account 
     assert.equal(employee.role, "ADMIN");
     assert.equal(employee.isEnabled, false);
     await assert.rejects(caller.teachers.byId({ id: user.id }), /não encontrado/);
+    await assert.rejects(caller.teachers.profile({ id: user.id }), /não encontrado/);
     const uploaded = await caller.teachers.files({ id: user.id });
     assert.deepEqual(
       uploaded.map((file) => file.id).toSorted(),
@@ -70,6 +71,10 @@ void it("shares registration and private attachments while teaching and account 
     };
     await caller.employees.save(teaching);
     const detail = await caller.teachers.byId({ id: user.id });
+    const { currentClasses, studentCount, ...profile } = detail;
+    assert.deepEqual(await caller.teachers.profile({ id: user.id }), profile);
+    assert.deepEqual(currentClasses, []);
+    assert.equal(studentCount, 0);
     assert.equal(detail.employeeProfile?.jobTitle, "Auxiliar");
     assert.equal(detail.teacherProfile?.notes, teaching.notes);
     const vacationStart = new Date("2026-06-01");
@@ -97,6 +102,9 @@ void it("shares registration and private attachments while teaching and account 
     );
     const restricted = { ...ctx, staffUser: { ...admin, role: "TEACHER" as const } };
     await assert.rejects(createCaller(restricted).employees.save(teaching), { code: "FORBIDDEN" });
+    await assert.rejects(createCaller(restricted).teachers.profile({ id: user.id }), {
+      code: "FORBIDDEN",
+    });
     const forbidden = await teacherFileResource(restricted, {
       id: files[0]!.id,
       request: new Request("http://localhost/arquivo"),

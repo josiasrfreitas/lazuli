@@ -7,6 +7,7 @@ import {
   NOW,
   PREFIX,
   CLASS_A_CODE,
+  CLASS_B_CODE,
   caller,
   cleanStudentsListFixture,
   seedStudentsListFixture,
@@ -43,15 +44,21 @@ void it("loads 25 scores with four bulk reads while preserving profile scores an
       });
       ids.push(student.id);
     }
+    const sqlRead = test.mock.fn();
     const counted = {
+      $kysely: db.$kysely.withPlugin({
+        transformQuery(args) {
+          sqlRead();
+          return args.node;
+        },
+        transformResult(args) {
+          return Promise.resolve(args.result);
+        },
+      }),
       student: { ...db.student, findMany: test.mock.fn(db.student.findMany.bind(db.student)) },
       enrollment: {
         ...db.enrollment,
         findMany: test.mock.fn(db.enrollment.findMany.bind(db.enrollment)),
-      },
-      classSession: {
-        ...db.classSession,
-        findMany: test.mock.fn(db.classSession.findMany.bind(db.classSession)),
       },
       pedagogicalOccurrence: {
         ...db.pedagogicalOccurrence,
@@ -61,7 +68,7 @@ void it("loads 25 scores with four bulk reads while preserving profile scores an
     const readers = [
       counted.student.findMany,
       counted.enrollment.findMany,
-      counted.classSession.findMany,
+      sqlRead,
       counted.pedagogicalOccurrence.findMany,
     ];
     const results = await readStudentHealthBatch({ database: counted, ids, now: NOW });
@@ -99,6 +106,67 @@ void it("loads 25 scores with four bulk reads while preserving profile scores an
     );
     assert.deepEqual(await caller().students.healthBatch({ ids: [] }), []);
   } finally {
+    await cleanStudentsListFixture();
+  }
+});
+
+void it("counts occurrences only in each student's own class and enrollment windows", async () => {
+  await cleanStudentsListFixture();
+  try {
+    await seedStudentsListFixture();
+    const classA = await db.class.findFirstOrThrow({ where: { internalCode: CLASS_A_CODE } });
+    const classB = await db.class.findFirstOrThrow({ where: { internalCode: CLASS_B_CODE } });
+    const moving = await db.student.findFirstOrThrow({
+      where: { fullName: fullNameOf("Davi NoClass") },
+    });
+    const peer = await db.student.findFirstOrThrow({
+      where: { fullName: fullNameOf("Ana Attend") },
+    });
+    const date = (day: string): Date => new Date(`2044-03-${day}`);
+    await db.enrollment.createMany({
+      data: [
+        { classId: classA.id, entryDate: date("01"), exitDate: date("09") },
+        { classId: classB.id, entryDate: date("09"), exitDate: date("16") },
+        { classId: classA.id, entryDate: date("23"), exitDate: date("24") },
+      ].map((row) => ({ ...row, studentId: moving.id, exitReason: "TRANSFERRED" as const })),
+    });
+    const inA = await db.classSession.findMany({
+      where: { classId: classA.id },
+      select: { id: true, date: true, startTime: true, endTime: true },
+    });
+    const inB = await Promise.all(
+      inA.map(({ date, startTime, endTime }) =>
+        db.classSession.create({ data: { classId: classB.id, date, startTime, endTime } }),
+      ),
+    );
+    // Both students have occurrences in both classes on all four session dates.
+    const ids = [moving.id, peer.id];
+    await db.pedagogicalOccurrence.createMany({
+      data: ids.flatMap((studentId) =>
+        [...inA, ...inB].map((session) => ({
+          studentId,
+          classSessionId: session.id,
+          category: "BEHAVIOR" as const,
+          title: "Enrollment window",
+          account: "Relato",
+          recordedById: ADMIN.id,
+        })),
+      ),
+    });
+
+    const results = await readStudentHealthBatch({ database: db, ids, now: NOW });
+    const countFor = (id: string): number | undefined =>
+      results.find((row) => row.studentId === id)?.occurrenceCount;
+    assert.equal(countFor(moving.id), 3, "A on 02 and 23; B on 09");
+    assert.equal(countFor(peer.id), 4, "peer remains enrolled exclusively in A");
+    for (const student of results) {
+      const { studentId, ...batch } = student;
+      assert.deepEqual(batch, await caller().students.health({ id: studentId }));
+    }
+  } finally {
+    await db.pedagogicalOccurrence.deleteMany({
+      where: { student: { fullName: { startsWith: PREFIX } } },
+    });
     await cleanStudentsListFixture();
   }
 });

@@ -42,7 +42,11 @@ const context = (ctx: {
   db: Context["db"];
   staffUser: NonNullable<Context["staffUser"]>;
   now?: Date | undefined;
-}): RecordContext => ({ database: ctx.db, staffUser: ctx.staffUser, now: ctx.now ?? new Date() });
+}): RecordContext & { database: Context["db"] } => ({
+  database: ctx.db,
+  staffUser: ctx.staffUser,
+  now: ctx.now ?? new Date(),
+});
 const target = z.object({ id: z.string().uuid() }).strict();
 export const teacherWorkspaceRouter = router({
   weeklyAttendance: teacherAttendanceTrend,

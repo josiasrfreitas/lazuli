@@ -1,4 +1,5 @@
 import { occurrenceScope } from "../occurrences/data.js";
+import type { TransactionClient } from "@lazuli/db";
 import type { RecordContext } from "../class-records/data.js";
 import { teacherMetrics } from "../teachers/metrics.js";
 import type { TeacherMetricsSummary } from "../teachers/metrics-types.js";
@@ -10,7 +11,9 @@ import type { TeacherMetricsSummary } from "../teachers/metrics-types.js";
  */
 export type TeacherSelfMetrics = Omit<TeacherMetricsSummary, "score">;
 
-export async function teacherSelfMetrics(context: RecordContext): Promise<TeacherSelfMetrics> {
+export async function teacherSelfMetrics(
+  context: RecordContext & { database: TransactionClient },
+): Promise<TeacherSelfMetrics> {
   const summary = await teacherMetrics(context.database, {
     teacherId: context.staffUser.id,
     now: context.now,

@@ -14,7 +14,7 @@ import {
 import { Badge, Button, EmptyState } from "@lazuli/ui";
 import type { RouterOutputs } from "@lazuli/api";
 import { trpc } from "~/lib/trpc";
-import { metricNumber } from "./teacher-metric-details";
+import { metricNumber } from "./format";
 import { TeacherClasses } from "./teacher-classes";
 import { TeacherClassMetricsLoading } from "./teacher-class-metrics-loading";
 import {
@@ -47,12 +47,12 @@ export function TeacherClassMetrics({
   filters: TeacherClassFilters;
   onClearFilters: () => void;
 }): ReactElement {
-  const profile = trpc.teachers.byId.useQuery({ id }, { enabled: false });
   const query = trpc.teachers.metrics.useQuery(
     { id },
     { staleTime: 60_000, refetchOnWindowFocus: false },
   );
   const data = query.data;
+  const profile = trpc.teachers.byId.useQuery({ id }, { enabled: !data });
   const rows = directoryRows(data, {
     filters,
     order,

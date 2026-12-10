@@ -1,4 +1,5 @@
 import { saoPauloDateOnly } from "@lazuli/domain";
+import type { TransactionClient } from "./client.js";
 import type { Prisma } from "./generated/prisma/client.js";
 import {
   healthEnrollmentSelect,
@@ -10,10 +11,7 @@ import { readHealthAttendanceBatch } from "./student-health-batch-attendance.js"
 
 /** A page shares enrollment, session and occurrence reads; calculations remain per student. */
 export async function readStudentHealthBatch(input: {
-  database: Pick<
-    Prisma.TransactionClient,
-    "student" | "enrollment" | "classSession" | "pedagogicalOccurrence"
-  >;
+  database: Pick<TransactionClient, "student" | "enrollment" | "$kysely" | "pedagogicalOccurrence">;
   ids: string[];
   now: Date;
   /** Occurrence visibility for a scoped reader; administrative reads pass none. */
@@ -72,25 +70,42 @@ async function readOccurrences(input: {
   today: Date;
   visible?: Prisma.PedagogicalOccurrenceWhereInput | undefined;
 }): Promise<HealthOccurrence[]> {
-  const windows = input.enrollments.flatMap((enrollment) =>
-    healthWindows([enrollment]).map((window) => ({
-      studentId: enrollment.studentId,
+  const windows = new Map<string, ReturnType<typeof healthWindows>>();
+  const classIds = new Set<string>();
+  const studentIds = new Set<string>();
+  let firstStart = Infinity;
+  let lastEnd = -Infinity;
+  for (const enrollment of input.enrollments) {
+    for (const window of healthWindows([enrollment])) {
+      const key = `${enrollment.studentId}:${window.classId}`;
+      const prior = windows.get(key);
+      if (prior) prior.push(window);
+      else windows.set(key, [window]);
+      studentIds.add(enrollment.studentId);
+      classIds.add(window.classId);
+      firstStart = Math.min(firstStart, window.startDate.getTime());
+      lastEnd = Math.max(lastEnd, window.endDate.getTime());
+    }
+  }
+  if (windows.size === 0) return [];
+  // One session predicate covers the cohort. A student can leave and rejoin the same class.
+  const candidates = await input.database.pedagogicalOccurrence.findMany({
+    where: {
+      deletedAt: null,
+      studentId: { in: [...studentIds] },
       classSession: {
         deletedAt: null,
-        classId: window.classId,
+        classId: { in: [...classIds] },
         date: {
-          gte: window.startDate,
-          lte: new Date(Math.min(window.endDate.getTime(), input.today.getTime())),
-          ...(window.exitDate ? { lt: window.exitDate } : {}),
+          gte: new Date(firstStart),
+          lte: new Date(Math.min(lastEnd, input.today.getTime())),
         },
       },
-    })),
-  );
-  if (windows.length === 0) return [];
-  return input.database.pedagogicalOccurrence.findMany({
-    where: { deletedAt: null, OR: windows, ...(input.visible ? { AND: [input.visible] } : {}) },
+      ...(input.visible ? { AND: [input.visible] } : {}),
+    },
     select: {
       studentId: true,
+      classSession: { select: { classId: true, date: true } },
       interventions: {
         where: {
           deletedAt: null,
@@ -99,5 +114,17 @@ async function readOccurrences(input: {
         select: { interventionId: true, intervention: { select: { studentId: true } } },
       },
     },
+  });
+  return candidates.filter(({ studentId, classSession }) => {
+    if (!classSession) return false;
+    const { date, classId } = classSession;
+    return windows
+      .get(`${studentId}:${classId}`)
+      ?.some(
+        (window) =>
+          date >= window.startDate &&
+          date <= window.endDate &&
+          (!window.exitDate || date < window.exitDate),
+      );
   });
 }

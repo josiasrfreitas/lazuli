@@ -13,7 +13,7 @@ import {
 import type { RouterOutputs } from "@lazuli/api";
 import { Badge, Button, EmptyState, Input } from "@lazuli/ui";
 import { trpc } from "~/lib/trpc";
-import { metricNumber } from "./teacher-metric-details";
+import { metricNumber } from "./format";
 import { TeacherStudentsLoading } from "./teacher-students-loading";
 import { HealthScoreValue } from "./health-score-value";
 import styles from "./teacher-students.module.css";

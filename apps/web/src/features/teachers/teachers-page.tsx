@@ -3,7 +3,7 @@ import { TableExportButton } from "~/components/table-export-button";
 import { TableSearch } from "~/components/table-search";
 import type { RouterInputs, RouterOutputs } from "@lazuli/api";
 import { type UrlPagination, useUrlPagination } from "~/lib/pagination";
-import { type ReactElement } from "react";
+import { type ReactElement, useTransition } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs";
 import { DataTablePage, TableFilters, type TableFilterField } from "@lazuli/ui";
@@ -18,37 +18,55 @@ export function TeachersPage(): ReactElement {
   const filters = useTeacherFilters();
   const { params, setParams, pagination, fields, filtered } = filters;
   const router = useRouter();
+  const utils = trpc.useUtils();
+  const [opening, startNavigation] = useTransition();
   const searchParams = useSearchParams();
   const query = useTeacherListQuery(filters);
   const href = (id: string): string =>
     `/professores/${id}?voltar=${encodeURIComponent(`/professores?${searchParams.toString()}`)}`;
 
+  function openTeacher(id: string): void {
+    const row = query.data?.rows.find((teacher) => teacher.id === id);
+    if (row && query.data && !utils.teachers.profile.getData({ id })) {
+      utils.teachers.profile.setData(
+        { id },
+        { ...row, today: query.data.today },
+        { updatedAt: query.isStale ? 0 : query.dataUpdatedAt },
+      );
+    }
+    void utils.teachers.profile.prefetch({ id });
+    void utils.teachers.metrics.prefetch({ id }, { staleTime: 60_000 });
+    startNavigation(() => router.push(href(id)));
+  }
+
   return (
-    <>
-      <DataTablePage
-        title="Docentes"
-        summary={query.data ? `${query.data.total} docentes` : undefined}
-        controls={
-          <TeacherListControls
-            params={params}
-            setParams={setParams}
-            pagination={pagination}
-            fields={fields}
-          />
-        }
-      >
-        <TeacherListResults
-          queryData={query.data}
-          queryIsError={query.isError}
-          queryIsFetching={query.isFetching}
-          filtered={filtered}
+    <DataTablePage
+      title="Docentes"
+      summary={
+        <span role="status">
+          {opening ? "Abrindo ficha do docente…" : query.data && `${query.data.total} docentes`}
+        </span>
+      }
+      controls={
+        <TeacherListControls
+          params={params}
+          setParams={setParams}
           pagination={pagination}
-          href={href}
-          router={router}
-          queryRefetch={() => void query.refetch()}
+          fields={fields}
         />
-      </DataTablePage>
-    </>
+      }
+    >
+      <TeacherListResults
+        queryData={query.data}
+        queryIsError={query.isError}
+        queryIsFetching={query.isFetching}
+        filtered={filtered}
+        pagination={pagination}
+        href={href}
+        onOpen={openTeacher}
+        queryRefetch={() => void query.refetch()}
+      />
+    </DataTablePage>
   );
 }
 
@@ -156,7 +174,7 @@ type TeacherListResultsProps = {
   filtered: boolean;
   pagination: UrlPagination;
   href: (id: string) => string;
-  router: { push: (href: string) => void };
+  onOpen: (id: string) => void;
   queryRefetch: () => void;
 };
 function TeacherListResults(props: TeacherListResultsProps): ReactElement {
@@ -170,7 +188,7 @@ function TeacherListResults(props: TeacherListResultsProps): ReactElement {
           filtered={props.filtered}
           pagination={props.pagination}
           href={props.href}
-          onOpen={(id) => props.router.push(props.href(id))}
+          onOpen={props.onOpen}
           onRetry={() => void props.queryRefetch()}
         />
       </div>

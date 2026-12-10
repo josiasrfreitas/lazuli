@@ -1,4 +1,4 @@
-import type { Prisma } from "@lazuli/db";
+import type { Prisma, TransactionClient } from "@lazuli/db";
 import { readStudentHealthBatch } from "@lazuli/db/student-health-batch";
 import { saoPauloDateOnly } from "@lazuli/domain";
 import { usualTeacherOn } from "./responsibility.js";
@@ -17,7 +17,7 @@ import type { TeacherMetricsSummary } from "./metrics-types.js";
 const ISO_DATE_LENGTH = 10;
 /** Current-cohort monitoring; the health aggregate is not a causal teacher rating. */
 export async function teacherMetrics(
-  database: Prisma.TransactionClient,
+  database: TransactionClient,
   input: {
     teacherId: string;
     now: Date;

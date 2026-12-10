@@ -1,18 +1,27 @@
 "use client";
-import { useRef, useState, type ReactElement, type RefObject } from "react";
+import { lazy, useRef, useState, type ReactElement, type RefObject } from "react";
 import { ArrowRight, HeartPulse } from "lucide-react";
 import type { RouterOutputs } from "@lazuli/api";
 import { Button, InlineSkeleton } from "@lazuli/ui";
 import { TeacherClassIndicators } from "./teacher-class-indicators";
-import { TeacherOccurrencesDialog } from "./teacher-occurrences-dialog";
+import { TeacherDialogBoundary } from "./teacher-dialog-boundary";
 import { TeacherOccurrencePreview } from "./teacher-occurrence-preview";
 import { TeacherHealthInfo } from "./teacher-health-info";
 import { TeacherHealthCoverage } from "./teacher-health-context";
 import { TeacherHealthDistribution } from "./teacher-health-distribution";
 import { trpc } from "~/lib/trpc";
-import { TeacherMetricDetails, type MetricDetail } from "./teacher-metric-details";
+import type { MetricDetail } from "./teacher-metric-details";
 import { HealthScoreValue } from "./health-score-value";
 import styles from "./teacher-overview.module.css";
+
+const TeacherMetricDetails = lazy(async () => {
+  const { TeacherMetricDetails } = await import("./teacher-metric-details");
+  return { default: TeacherMetricDetails };
+});
+const TeacherOccurrencesDialog = lazy(async () => {
+  const { TeacherOccurrencesDialog } = await import("./teacher-occurrences-dialog");
+  return { default: TeacherOccurrencesDialog };
+});
 
 export function TeacherMetrics({
   teacherName,
@@ -139,16 +148,20 @@ function MetricDetailsPanel({
   returnFocus: RefObject<HTMLButtonElement | null>;
 }): ReactElement | null {
   if (!detail || !data) return null;
-  if (detail === "followup")
-    return <TeacherOccurrencesDialog data={data} onClose={onClose} returnFocus={returnFocus} />;
   return (
-    <TeacherMetricDetails
-      key={detail}
-      data={data}
-      detail={detail}
-      onClose={onClose}
-      returnFocus={returnFocus}
-    />
+    <TeacherDialogBoundary title="Detalhes dos indicadores" onClose={onClose}>
+      {detail === "followup" ? (
+        <TeacherOccurrencesDialog data={data} onClose={onClose} returnFocus={returnFocus} />
+      ) : (
+        <TeacherMetricDetails
+          key={detail}
+          data={data}
+          detail={detail}
+          onClose={onClose}
+          returnFocus={returnFocus}
+        />
+      )}
+    </TeacherDialogBoundary>
   );
 }
 

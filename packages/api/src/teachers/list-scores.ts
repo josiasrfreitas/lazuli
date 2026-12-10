@@ -1,4 +1,4 @@
-import type { Prisma } from "@lazuli/db";
+import type { TransactionClient } from "@lazuli/db";
 import { readStudentHealthBatch } from "@lazuli/db/student-health-batch";
 import { saoPauloDateOnly } from "@lazuli/domain";
 import { responsibilitySelect, usualTeacherOn } from "./responsibility.js";
@@ -6,7 +6,7 @@ import { mean } from "./metric-rules.js";
 import { currentEnrollmentWhere, currentTeacherClassesWhere } from "./read.js";
 
 export async function teacherListScores(
-  database: Prisma.TransactionClient,
+  database: TransactionClient,
   { ids: teacherIds, now }: { ids: string[]; now: Date },
 ): Promise<Record<string, number | null>> {
   const today = new Date(saoPauloDateOnly(now));

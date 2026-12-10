@@ -3,6 +3,7 @@
 import { useId, type ReactNode } from "react";
 
 import Link from "next/link";
+import { IntentLink } from "../intent-link";
 import { AgendaNavGroup } from "./agenda-nav-group";
 import { usePathname } from "next/navigation";
 
@@ -64,9 +65,12 @@ function SidebarNavSection({
 function SidebarNavLink({ item, pathname }: { item: NavItem; pathname: string }): ReactNode {
   const { href, icon: Icon, label } = item;
   const active = matchesNavHref({ href, pathname });
+  // Keep speculative sidebar requests off the critical path when opening a teacher record.
+  const NavLink =
+    pathname === "/professores" || pathname.startsWith("/professores/") ? IntentLink : Link;
 
   return (
-    <Link
+    <NavLink
       aria-current={active ? "page" : undefined}
       aria-label={label}
       className={cn(
@@ -86,6 +90,6 @@ function SidebarNavLink({ item, pathname }: { item: NavItem; pathname: string })
       <span className="shrink-0 whitespace-nowrap sm:opacity-0 sm:transition-opacity sm:duration-200 sm:group-hover/sidebar:opacity-100 sm:group-has-[:focus-visible]/sidebar:opacity-100 sm:group-has-[[data-popup-open]]/sidebar:opacity-100 motion-reduce:transition-none">
         {label}
       </span>
-    </Link>
+    </NavLink>
   );
 }

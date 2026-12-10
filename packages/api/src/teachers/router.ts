@@ -106,6 +106,11 @@ export const teachersRouter = router({
     .query(({ ctx, input }) =>
       listTeachers({ database: ctx.db, input, now: ctx.now ?? new Date() }),
     ),
+  // The list carries this profile. The class tab can request the cohort separately with byId.
+  profile: adminProcedure.input(teacherIdInputSchema).query(async ({ ctx, input }) => ({
+    ...(await readTeacher(ctx.db, input.id)),
+    today: saoPauloDateOnly(ctx.now ?? new Date()),
+  })),
   byId: adminProcedure.input(teacherIdInputSchema).query(async ({ ctx, input }) => {
     const now = ctx.now ?? new Date();
     const [teacher, cohort] = await Promise.all([
