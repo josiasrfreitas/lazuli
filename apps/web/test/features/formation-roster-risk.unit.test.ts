@@ -102,3 +102,30 @@ void it("offers a team observation only for nonblank notes, separately from poss
     ["material"],
   );
 });
+
+void it("shows assumed continuity instead of incomplete grades when the source stage has no record", () => {
+  const unrecorded = {
+    ...baseline,
+    mode: "REPEAT" as const,
+    attention: {
+      ...baseline.attention,
+      grades: "INCOMPLETE" as const,
+      gradesIncomplete: true,
+      gradeAverage: null,
+      attendance: null,
+    },
+  };
+  const assumed = rosterAttentionReasons({ ...unrecorded, continuityAssumed: true });
+  assert.deepEqual(
+    assumed.map((reason) => [reason.risk, reason.label, reason.blocker]),
+    [
+      ["continuityAssumed", "Sem registro acadêmico: continuidade assumida", undefined],
+      ["missingAttendance", "Presença sem registros", undefined],
+      ["material", formationBlocker.material, undefined],
+    ],
+  );
+  assert.deepEqual(
+    rosterAttentionReasons(unrecorded).map((reason) => reason.risk),
+    ["incomplete", "missingAttendance", "material"],
+  );
+});

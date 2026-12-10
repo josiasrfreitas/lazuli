@@ -26,6 +26,12 @@ async function clean(): Promise<void> {
   await db.pedagogicalProgress.deleteMany({
     where: { enrollment: { student: { fullName: { startsWith: PREFIX } } } },
   });
+  await db.assessmentGrade.deleteMany({
+    where: { assessment: { student: { fullName: { startsWith: PREFIX } } } },
+  });
+  await db.stageAssessment.deleteMany({
+    where: { student: { fullName: { startsWith: PREFIX } } },
+  });
   await db.enrollment.deleteMany({ where: { student: { fullName: { startsWith: PREFIX } } } });
   await db.contract.deleteMany({ where: { student: { fullName: { startsWith: PREFIX } } } });
   await db.payer.deleteMany({ where: { name: PREFIX + "Payer" } });
@@ -423,4 +429,53 @@ void it("returns a scheduled transfer to the queue when its target entry loses c
   const exit = await db.enrollmentAction.findUniqueOrThrow({ where: { id: data.exit.id } });
   assert.equal(entry.status, "CANCELLED");
   assert.equal(exit.status, "CANCELLED");
+});
+
+void it("applies a published repeat whose source stage has no grade or decision", async () => {
+  const data = await fixture();
+  await db.semesterPlacement.update({ where: { id: data.placement.id }, data: { mode: "REPEAT" } });
+  assert.equal(
+    await db.$transaction((database) => processDueEnrollmentActions({ database, now: due })),
+    2,
+  );
+  const row = await db.semesterPlacement.findUniqueOrThrow({ where: { id: data.placement.id } });
+  assert.ok(row.publishedAt);
+  const entry = await db.enrollmentAction.findUniqueOrThrow({ where: { id: data.entry.id } });
+  assert.equal(entry.status, "APPLIED");
+});
+
+void it("returns a published repeat to review once a grade exists without a confirmed decision", async () => {
+  const data = await fixture();
+  await db.semesterPlacement.update({ where: { id: data.placement.id }, data: { mode: "REPEAT" } });
+  const assessment = await db.stageAssessment.create({
+    data: {
+      studentId: data.student.id,
+      stageId: data.sourceProgress.stageId,
+      startedOn: new Date("2094-02-01"),
+      createdById: ADMIN,
+      grades: {
+        create: {
+          phase: "BLOCK_ONE",
+          competence: "ORAL",
+          score: 50,
+          assessedOn: new Date("2094-03-01"),
+          recordedById: ADMIN,
+        },
+      },
+    },
+  });
+  await db.pedagogicalProgress.update({
+    where: { id: data.sourceProgress.id },
+    data: { assessmentId: assessment.id },
+  });
+  assert.equal(
+    await db.$transaction((database) => processDueEnrollmentActions({ database, now: due })),
+    0,
+  );
+  const revision = await db.semesterPlacementRevision.findFirstOrThrow({
+    where: { placementId: data.placement.id },
+  });
+  assert.match(revision.reason ?? "", /Confirmação de repetência pendente/u);
+  const source = await db.enrollment.findUniqueOrThrow({ where: { id: data.source.id } });
+  assert.equal(source.exitDate, null);
 });

@@ -1103,3 +1103,80 @@ void it("preserves recorded departure when editing the proposal", async () => {
   assert.equal(row.declinedReason, "Mudança de cidade");
   assert.equal(row.confirmation, "LEAVING");
 });
+
+void it("assumes continuity for an advance or repeat without academic records but keeps partial grades blocked", async () => {
+  const scope = await fixture();
+  const next = await db.stage.findUniqueOrThrow({ where: { id: scope.catalog.secondStageId } });
+  const advance = await scope.student("Advance without records");
+  const repeat = await scope.student("Repeat without records");
+  const partial = await scope.student("Advance with one grade");
+  for (const { proposal } of [advance, partial])
+    await db.semesterPlacement.update({
+      where: { id: proposal.id },
+      data: { mode: "ADVANCE", stageId: next.id, trackId: next.trackId },
+    });
+  await db.semesterPlacement.update({
+    where: { id: repeat.proposal.id },
+    data: { mode: "REPEAT" },
+  });
+  const assessment = await db.stageAssessment.create({
+    data: {
+      studentId: partial.id,
+      stageId: scope.catalog.firstStageId,
+      startedOn: new Date("2085-05-15"),
+      createdById: admin.id,
+      grades: {
+        create: {
+          phase: "BLOCK_ONE",
+          competence: "ORAL",
+          score: 80,
+          assessedOn: new Date("2085-05-15"),
+          recordedById: admin.id,
+        },
+      },
+    },
+  });
+  await db.pedagogicalProgress.update({
+    where: { id: partial.source.progress.id },
+    data: { assessmentId: assessment.id },
+  });
+  const board = await caller().semesterOrganization.detail({ semesterId: scope.semester.id });
+  const view = (id: string): (typeof board.placements)[number] | undefined =>
+    board.placements.find((row) => row.id === id);
+  assert.deepEqual(view(advance.proposal.id)?.blockers, []);
+  assert.equal(view(advance.proposal.id)?.continuityAssumed, true);
+  assert.deepEqual(view(repeat.proposal.id)?.blockers, []);
+  assert.equal(view(repeat.proposal.id)?.continuityAssumed, true);
+  assert.deepEqual(view(partial.proposal.id)?.blockers, ["Aprovação pedagógica pendente"]);
+  assert.equal(view(partial.proposal.id)?.continuityAssumed, false);
+  await assert.rejects(
+    caller().semesterOrganization.publish({
+      planId: scope.plan.id,
+      version: 1,
+      placements: [{ id: partial.proposal.id, version: view(partial.proposal.id)!.version }],
+    }),
+    /Aprovação pedagógica pendente/u,
+  );
+  const result = await caller().semesterOrganization.publish({
+    planId: scope.plan.id,
+    version: 1,
+    placements: [
+      { id: advance.proposal.id, version: view(advance.proposal.id)!.version },
+      { id: repeat.proposal.id, version: view(repeat.proposal.id)!.version },
+    ],
+  });
+  assert.equal(result.count, 2);
+  const published = await db.semesterPlacement.findUniqueOrThrow({
+    where: { id: advance.proposal.id },
+  });
+  assert.equal(
+    (published.publishedEvidence as { continuityAssumedWithoutRecords?: boolean })
+      .continuityAssumedWithoutRecords,
+    true,
+  );
+  const entered = await db.enrollment.findFirstOrThrow({
+    where: { studentId: advance.id, classId: result.classId },
+    include: { progressRecords: true },
+  });
+  assert.equal(entered.progressRecords[0]?.stageId, next.id);
+});

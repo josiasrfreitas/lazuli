@@ -26,6 +26,7 @@ export const reviewPlacement: Placement = {
   declinedReason: null,
   publishedAt: null,
   publishedEvidence: null,
+  continuityAssumed: false,
   enrollmentId: null,
   entryActionId: null,
   sourceExitActionId: null,

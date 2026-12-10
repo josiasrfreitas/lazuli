@@ -346,6 +346,7 @@ async function markPlacementPublished(
         assessmentId: row.assessmentId,
         stagePlanId: row.stagePlanId,
         assessmentVersion: row.assessmentVersion,
+        continuityAssumedWithoutRecords: row.continuityAssumed,
       },
     },
   });

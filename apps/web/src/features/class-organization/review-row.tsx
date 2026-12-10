@@ -193,6 +193,7 @@ function RowStatus({ row, ended }: Pick<RowProps, "row" | "ended">): ReactElemen
         !blocker &&
         (risk === "lowHealth" ||
           risk === "incomplete" ||
+          risk === "continuityAssumed" ||
           risk === "missingAttendance" ||
           risk === "other"),
     ),

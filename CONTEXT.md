@@ -155,6 +155,8 @@ _Avoid_: Semester (as the entity name)
 
 **Continuidade bloqueada** groups active impediments to following that class. Each reason remains visible until its source changes. Continuous contract coverage must include entry and extend beyond the midpoint of the academic Period. Missing stage material, insufficient grades, low attendance, a staff-reported impediment and an active departure risk also block. Incomplete grades, missing attendance records, low health score and free-text observations are attention signals.
 
+**Continuidade assumida sem registro acadêmico**: missing academic records never stop a student from continuing. An advance into another class or a repeat normally requires the confirmed stage decision (approval or repetition). When the source stage has no grade and no decision, that requirement is waived and the board shows "Sem registro acadêmico: continuidade assumida". Attendance does not count as a record because it never yields a decision. Once any grade or a decision exists, the confirmed decision is required again. Stage progression still applies: an advance goes to the next stage of the same track, and a repeat keeps the stage.
+
 **Confirmado na turma** means the membership was scheduled or took effect. New entries and transfers can reach this state after selection of a valid destination.
 
 **Contract Renewal**:

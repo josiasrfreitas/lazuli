@@ -2,6 +2,7 @@ import { formationAttention, readFormationSignals, type FormationAttention } fro
 import { responsibilitySelect, usualTeacherOn } from "../teachers/responsibility.js";
 import { sql } from "kysely";
 import {
+  assumesContinuityWithoutRecords,
   saoPauloDateOnly,
   followsOwnClass,
   formationPlacementBlockers,
@@ -12,7 +13,7 @@ import {
 } from "@lazuli/domain";
 import { z } from "@lazuli/validators";
 import type { Prisma, Period } from "@lazuli/db";
-import { readNextActiveStageIds } from "@lazuli/db/formation";
+import { readAssessmentsWithGrades, readNextActiveStageIds } from "@lazuli/db/formation";
 import {
   dateOnly,
   readSlots,
@@ -140,6 +141,7 @@ export type PlacementRow = {
   sourceTrackId: string | null;
   sourceSequence: number | null;
   sourceNextStageId: string | null;
+  sourceGradesRecorded: boolean;
   sourceStageCode: string | null;
   sourceStageName: string | null;
   decision: AssessmentModel["decision"] | null;
@@ -179,11 +181,16 @@ export async function readPlacementRows(
   const advancingSources = rows.flatMap((row) =>
     row.mode === "ADVANCE" && row.sourceStageId ? [row.sourceStageId] : [],
   );
-  const successors = await readNextActiveStageIds(context.database, [...new Set(advancingSources)]);
+  const assessmentIds = rows.flatMap((row) => (row.assessmentId ? [row.assessmentId] : []));
+  const [successors, graded] = await Promise.all([
+    readNextActiveStageIds(context.database, [...new Set(advancingSources)]),
+    readAssessmentsWithGrades(context.database, [...new Set(assessmentIds)]),
+  ]);
   return rows.map((row) => ({
     ...row,
     publishedEvidence: row.publishedEvidence as Prisma.JsonValue,
     sourceNextStageId: successors.get(row.sourceStageId ?? "") ?? null,
+    sourceGradesRecorded: graded.has(row.assessmentId ?? ""),
   }));
 }
 const evidenceSchema = z.object({
@@ -254,6 +261,7 @@ function eligibilitySource(row: PlacementRow, entryOn: string): SemesterEligibil
     scheduleType: row.sourceScheduleType,
     decision: row.decision,
     confirmed: Boolean(row.confirmedAt && !row.assessmentDeletedAt),
+    gradesRecorded: row.sourceGradesRecorded,
   };
 }
 
@@ -334,7 +342,9 @@ const waitingLeadSelect = {
 type WaitingLead = Prisma.AdmissionCandidateGetPayload<{ select: typeof waitingLeadSelect }>;
 type NextSemester = Pick<Period, "id" | "name" | "startDate" | "endDate">;
 type Slots = ReturnType<typeof readSlots>;
-type PlacementView = Omit<PlacementRow, "sourceNextStageId"> & {
+type PlacementView = Omit<PlacementRow, "sourceNextStageId" | "sourceGradesRecorded"> & {
+  /** Advance or repeat accepted because the source stage has no grade and no decision. */
+  continuityAssumed: boolean;
   attention: FormationAttention;
   confirmation: PeriodConfirmation;
   upcomingContract: SemesterContract | null;
@@ -439,9 +449,14 @@ function placementView(context: OrganizationContext, options: PlacementViewOptio
     row.declinedAt || (!row.classClosurePending && placementAlreadySettled(row))
       ? []
       : [...reviewReasons, ...placementViewBlockers(context, { row, semester, plan, continuing })];
-  const { sourceNextStageId: _nextStageId, ...placement } = row;
+  const {
+    sourceNextStageId: _nextStageId,
+    sourceGradesRecorded: _gradesRecorded,
+    ...placement
+  } = row;
   return {
     ...placement,
+    continuityAssumed: continuityAssumed(row, { semester, plan }),
     attention,
     confirmation: viewConfirmation(row, { continuing, blockers }),
     ...contractCoverage(contracts, { row, semester, nextSemester, coverageDate }),
@@ -449,6 +464,14 @@ function placementView(context: OrganizationContext, options: PlacementViewOptio
     sourceTeacher: sourceClass ? (usualTeacherOn(sourceClass, context.now)?.name ?? null) : null,
     blockers,
   };
+}
+
+function continuityAssumed(
+  row: PlacementRow,
+  { semester, plan }: { semester: Period; plan: ClassPlan | null },
+): boolean {
+  const entryOn = dateOnly(row.effectiveDate ?? semester.startDate);
+  return assumesContinuityWithoutRecords(placementEligibility(row, { plan, entryOn }));
 }
 
 function viewConfirmation(
