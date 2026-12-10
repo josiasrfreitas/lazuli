@@ -29,6 +29,8 @@ import { PaymentGrid } from "./payment-grid";
 import { PaymentPicker } from "./payment-picker";
 import { draftReceipts } from "./draft";
 import { PaymentMethodField } from "./payment-method-field";
+import { Hint } from "~/features/guidance/hint";
+import { installmentHints } from "../installments-guide";
 const FORM_ID = "register-payments";
 
 type Props = {
@@ -111,6 +113,7 @@ export function PaymentForm({
             </div>
             <div className="grid min-w-0 content-start gap-4 border-t border-border pt-4 md:border-t-0 md:border-l md:pt-0 md:pl-5">
               <PaymentFields state={state} />
+              <Hint hint={installmentHints.twoMethods} />
               <PaymentSummary state={state} />
             </div>
           </div>

@@ -31,6 +31,8 @@ import {
   toggleVisibleSelection,
 } from "./payment/selection";
 import { InstallmentsControls } from "./installments-controls";
+import { Hint } from "~/features/guidance/hint";
+import { installmentHints } from "./installments-guide";
 
 const MAX_NEGOTIATION_INSTALLMENTS = 100;
 
@@ -228,6 +230,7 @@ function InstallmentsTableFrame({
             onSearch={state.setSearch}
             onFilters={state.setFilters}
           />
+          <Hint hint={installmentHints.negotiate} />
           {installmentColumnMode(
             state.filters.status === "vencidas" ? ["OVERDUE"] : state.filters.situations,
           ) !== "paid" && (
