@@ -5,7 +5,7 @@ import type { RouterOutputs } from "@lazuli/api";
 import { Button, InlineSkeleton } from "@lazuli/ui";
 import { pptTeacherLabel } from "~/lib/format";
 import { formatClassSchedule } from "~/features/classes/labels";
-import { metricNumber } from "./teacher-metric-details";
+import { metricNumber } from "./format";
 import styles from "./teacher-class-indicators.module.css";
 
 type Metrics = RouterOutputs["teachers"]["metrics"];

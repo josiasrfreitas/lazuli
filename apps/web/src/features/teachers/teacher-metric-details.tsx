@@ -38,7 +38,6 @@ const TITLES = {
   followup: "Acompanhamento",
 };
 import { metricNumber } from "./format";
-export { metricNumber } from "./format";
 const DESCRIPTIONS: Record<MetricDetail, string> = {
   health:
     "Média dos scores dos alunos atuais. Cada aluno conta uma vez; dados ausentes não viram zero. O score individual inclui frequência (35), notas (30), ocorrências (20) e acompanhamento (15), redistribuindo pesos quando faltam dados.",

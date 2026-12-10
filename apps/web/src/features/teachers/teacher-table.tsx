@@ -2,7 +2,7 @@
 import type { ReactElement } from "react";
 import { trpc } from "~/lib/trpc";
 
-import Link from "next/link";
+import { IntentLink } from "~/components/intent-link";
 import type { RouterOutputs } from "@lazuli/api";
 import { Badge, DataTable, type DataTableColumn, type DataTableState } from "@lazuli/ui";
 import { tablePaginationPropsFor, type UrlPagination } from "~/lib/pagination";
@@ -38,6 +38,7 @@ export function TeacherTable({
       loadingRows={pagination.pageSize}
       columns={teacherColumns({
         href,
+        onOpen,
         today: data?.today ?? "",
         score: (id) => scoreLabel(scores, id),
       })}
@@ -98,6 +99,7 @@ const appointmentHoursColumn: DataTableColumn<TeacherRow> = {
 
 function teacherColumns({
   href,
+  onOpen,
   today,
   score,
 }: TeacherColumnsInput): DataTableColumn<TeacherRow>[] {
@@ -107,13 +109,17 @@ function teacherColumns({
       header: "Docente",
       width: "medium",
       cell: (row) => (
-        <Link
+        <IntentLink
           href={href(row.id)}
+          onNavigate={(event) => {
+            event.preventDefault();
+            onOpen(row.id);
+          }}
           title={row.name}
           className="block truncate font-medium underline-offset-4 hover:underline"
         >
           {row.name}
-        </Link>
+        </IntentLink>
       ),
     },
     {
@@ -193,6 +199,7 @@ type TeacherTableStateInput = {
   filtered: boolean;
 };
 type TeacherColumnsInput = {
+  onOpen: (id: string) => void;
   score: (id: string) => ReactElement | string;
   href: (id: string) => string;
   today: string;

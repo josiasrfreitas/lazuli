@@ -15,7 +15,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@lazuli/ui";
-import { metricNumber } from "./teacher-metric-details";
+import { metricNumber } from "./format";
 import styles from "./teacher-health-info.module.css";
 
 type Metrics = RouterOutputs["teachers"]["metrics"];

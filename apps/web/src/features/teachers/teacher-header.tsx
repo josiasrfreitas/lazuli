@@ -72,7 +72,7 @@ function TeacherActions(props: TeacherActionsProps): ReactElement {
 }
 
 type TeacherHeaderInput = {
-  teacher: RouterOutputs["teachers"]["byId"];
+  teacher: RouterOutputs["teachers"]["profile"];
   onEdit: () => void;
   onDepart: () => void;
 };

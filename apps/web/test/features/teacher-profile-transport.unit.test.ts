@@ -25,13 +25,13 @@ void test("teacher details can arrive while academic metrics are still being com
   const client = createTRPCClient();
   const metrics = client.teachers.metrics.query({ id });
   let detailsReady = false;
-  const profile = client.teachers.byId.query({ id }).then(() => {
+  const profile = client.teachers.profile.query({ id }).then(() => {
     detailsReady = true;
   });
   try {
     await dispatched;
     await new Promise<void>((resolve) => setImmediate(resolve));
-    assert.ok(requested.includes("teachers.byId") && requested.includes("teachers.metrics"));
+    assert.ok(requested.includes("teachers.profile") && requested.includes("teachers.metrics"));
     assert.ok(detailsReady);
   } finally {
     releaseMetrics();
