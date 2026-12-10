@@ -55,7 +55,9 @@ export function guidanceStorageKey(userId: string): string {
   return `lazuli.guidance.v1:${userId}`;
 }
 
-function stringList(value: unknown): string[] {
+type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
+
+function stringList(value: JsonValue | undefined): string[] {
   return Array.isArray(value)
     ? [...new Set(value.filter((item): item is string => typeof item === "string"))]
     : [];
@@ -65,9 +67,9 @@ function stringList(value: unknown): string[] {
 export function parseGuidanceMemory(raw: string | null): GuidanceMemory {
   if (!raw) return EMPTY_GUIDANCE_MEMORY;
   try {
-    const value: unknown = JSON.parse(raw);
-    if (!value || typeof value !== "object") return EMPTY_GUIDANCE_MEMORY;
-    const record = value as Record<string, unknown>;
+    const record = JSON.parse(raw) as JsonValue;
+    if (!record || typeof record !== "object" || Array.isArray(record))
+      return EMPTY_GUIDANCE_MEMORY;
     return {
       seenTours: stringList(record.seenTours),
       dismissedHints: stringList(record.dismissedHints),
@@ -113,9 +115,9 @@ export function nearestPresentStep(
 /** Position label among the steps that are currently reachable, e.g. "2 de 4". */
 export function stepPosition(
   steps: readonly TourStep[],
-  index: number,
-  isPresent: (anchor: string) => boolean,
+  input: { index: number; isPresent: (anchor: string) => boolean },
 ): { current: number; total: number } {
+  const { index, isPresent } = input;
   const present = steps.flatMap((step, position) => (isPresent(step.anchor) ? [position] : []));
   return { current: present.indexOf(index) + 1, total: present.length };
 }

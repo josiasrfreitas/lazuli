@@ -101,11 +101,12 @@ function useRequestedStart(tourId: string, start: () => boolean): void {
 
 function useHighlightedAnchor(anchor: HTMLElement | null): void {
   useEffect(() => {
-    if (!anchor) return;
+    const activeClass = styles.activeAnchor;
+    if (!anchor || !activeClass) return;
     const reduced = globalThis.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    anchor.classList.add(styles.activeAnchor);
+    anchor.classList.add(activeClass);
     anchor.scrollIntoView({ block: "nearest", behavior: reduced ? "auto" : "smooth" });
-    return () => anchor.classList.remove(styles.activeAnchor);
+    return () => anchor.classList.remove(activeClass);
   }, [anchor]);
 }
 
@@ -140,7 +141,7 @@ function TourStepPopover({
     direction: 1,
     isPresent: anchorPresent,
   });
-  const position = stepPosition(tour.steps, index, anchorPresent);
+  const position = stepPosition(tour.steps, { index, isPresent: anchorPresent });
   return (
     <Popover
       open
@@ -165,27 +166,51 @@ function TourStepPopover({
           </p>
           <PopoverTitle>{step.title}</PopoverTitle>
           <PopoverDescription>{step.body}</PopoverDescription>
-          <div className="mt-1 flex items-center justify-between gap-2">
-            <Button variant="text" size="inline" onClick={onClose}>
-              {next === null ? "Fechar" : "Agora não"}
-            </Button>
-            <div className="flex items-center gap-2">
-              {previous !== null && (
-                <Button variant="ghost" size="sm" onClick={() => onMove(previous)}>
-                  Voltar
-                </Button>
-              )}
-              <Button
-                size="sm"
-                data-tour-primary={tour.id}
-                onClick={() => (next === null ? onClose() : onMove(next))}
-              >
-                {next === null ? "Concluir" : "Próximo"}
-              </Button>
-            </div>
-          </div>
+          <TourStepActions
+            tourId={tour.id}
+            previous={previous}
+            next={next}
+            onMove={onMove}
+            onClose={onClose}
+          />
         </div>
       </PopoverContent>
     </Popover>
+  );
+}
+
+function TourStepActions({
+  tourId,
+  previous,
+  next,
+  onMove,
+  onClose,
+}: {
+  tourId: string;
+  previous: number | null;
+  next: number | null;
+  onMove: (index: number) => void;
+  onClose: () => void;
+}): ReactElement {
+  return (
+    <div className="mt-1 flex items-center justify-between gap-2">
+      <Button variant="text" size="inline" onClick={onClose}>
+        {next === null ? "Fechar" : "Agora não"}
+      </Button>
+      <div className="flex items-center gap-2">
+        {previous !== null && (
+          <Button variant="ghost" size="sm" onClick={() => onMove(previous)}>
+            Voltar
+          </Button>
+        )}
+        <Button
+          size="sm"
+          data-tour-primary={tourId}
+          onClick={() => (next === null ? onClose() : onMove(next))}
+        >
+          {next === null ? "Concluir" : "Próximo"}
+        </Button>
+      </div>
+    </div>
   );
 }

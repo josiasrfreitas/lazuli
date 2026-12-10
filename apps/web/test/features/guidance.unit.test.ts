@@ -21,14 +21,15 @@ const steps: TourStep[] = ["a", "b", "c", "d"].map((anchor) => ({
   body: anchor,
 }));
 
+const isPresent = (anchor: string): boolean => anchor === "b" || anchor === "d";
+
 void it("skips steps whose anchor is not on screen, in both directions", () => {
-  const isPresent = (anchor: string): boolean => anchor === "b" || anchor === "d";
   assert.equal(nearestPresentStep(steps, { from: 0, direction: 1, isPresent }), 1);
   assert.equal(nearestPresentStep(steps, { from: 2, direction: 1, isPresent }), 3);
   assert.equal(nearestPresentStep(steps, { from: 2, direction: -1, isPresent }), 1);
   assert.equal(nearestPresentStep(steps, { from: 0, direction: -1, isPresent }), null);
   assert.equal(nearestPresentStep(steps, { from: 0, direction: 1, isPresent: () => false }), null);
-  assert.deepEqual(stepPosition(steps, 3, isPresent), { current: 2, total: 2 });
+  assert.deepEqual(stepPosition(steps, { index: 3, isPresent }), { current: 2, total: 2 });
 });
 
 void it("treats missing or corrupt storage as nothing seen", () => {
