@@ -4,15 +4,15 @@ Quem retomar começa por aqui. Atualizado a cada fatia.
 
 ## Pilha
 
-| Camada              | Branch              | PR   | Estado   |
-| ------------------- | ------------------- | ---- | -------- |
-| Fase 0 · Preparação | `redesign-pedra`    | #341 | rascunho |
-| Fase 1 · Fundação   | `redesign/fundacao` | —    | —        |
+| Camada              | Branch              | PR   | Estado              |
+| ------------------- | ------------------- | ---- | ------------------- |
+| Fase 0 · Preparação | `redesign-pedra`    | #341 | pronto para revisão |
+| Fase 1 · Fundação   | `redesign/fundacao` | —    | —                   |
 
 ## Agora
 
-- **Fase:** 0
-- **Fatia atual:** 0.2 · revisão do protótipo A (construtor despachado; depois, adversário)
+- **Fase:** 1
+- **Fatia atual:** 1.1 · tokens e fontes (camada `redesign/fundacao`)
 
 ## Feito
 
@@ -20,6 +20,8 @@ Quem retomar começa por aqui. Atualizado a cada fatia.
   fixtures carregadas (`lazuli_redesign_pedra`), `gh` autenticado, `gh stack` instalado.
 - 0.3 · registro `docs/decisions/0028-adopt-the-pedra-visual-direction-and-self-hosted-webfonts.md` commitado.
 - 0.1 · inventário concluído (commit 61233aa9): 158 telas, `RELATORIO.md`, galeria. Publicado no PR #341 (comentário de fatia + 10 de galeria, imagens na branch `screenshots/pr-341`). Problemas de fluxo → issue #344. Fora: área do professor (login de docente negado pelo controle de permissões) e `/login`/`/cadastrar-senha` (derrubam a ponte do Orca).
+- 0.2 · protótipo A revisado (commit 4db083e8): construtor → adversário (16 defeitos) → correção → conferência (13 corrigidos, 2 parciais, 1 fora). Pendências viram critério de aceite das fatias 1.2 (casca) e 1.3 (primitivos); lista no comentário da fatia no PR #341.
+- PR #341 fechado: bateria rodada (format, lint, typecheck, test, build ok; test:integration e test:transport falham por `Semester_no_overlap_excl`, sem mudança de código no ramo → issue #345). Perguntas no #339 (volume do dourado, score em duas cores, marca no trilho).
 - Pilha iniciada com `gh stack init --base main redesign-pedra`; PR #341 aberto como rascunho.
 
 ## Ambiente (diferenças em relação ao `RETOMADA.md`, que foi escrito num Mac)
@@ -45,7 +47,6 @@ Quem retomar começa por aqui. Atualizado a cada fatia.
 
 ## Falta
 
-- Fase 0: revisão do protótipo A (0.2), comentário da fatia, fechamento do PR #341 (bateria, corpo, menção ao dono).
 - Fases 1, 2 e 3.
 
 ## Pedidos do dono
@@ -59,4 +60,14 @@ Quem retomar começa por aqui. Atualizado a cada fatia.
 
 ## Decisões provisórias
 
-Nenhuma ainda.
+- Volume do dourado: manter `URGENCY_LIMITS` e a regra (pergunta no #339).
+- Score em duas cores (nível da pendência × faixa de saúde): manter as duas regras (pergunta no #339).
+- Marca no trilho: usar coruja e letreiro atuais como estão (pergunta no #339).
+
+## Pendências do protótipo que viram aceite na Fase 1
+
+1. Grupo aberto do trilho não pode fazer o trilho passar do viewport em 1366×768.
+2. Acordeão de pendências: o painel aberto entra na área visível; `aria-controls` válido.
+3. Popover: Shift+Tab no primeiro item devolve o foco ao gatilho.
+4. Linha de pendência longa sob o nome trunca; tabela sem rolagem horizontal em 1366.
+5. Indicador do segmentado sem `box-shadow` (usar fio/borda).

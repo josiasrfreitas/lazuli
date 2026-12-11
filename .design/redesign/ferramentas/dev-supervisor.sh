@@ -9,7 +9,7 @@ start(){ setsid pnpm dev >>"$LOG" 2>&1 & PGID=$!; LAST=$(date +%s); echo "$(date
 stop(){ kill -INT -- -"$PGID" 2>/dev/null; sleep 6; kill -- -"$PGID" 2>/dev/null; sleep 2; }
 trap 'stop; exit 0' INT TERM
 start
-while sleep 30; do
+while sleep 30 & wait $!; do
   avail=$(awk '/MemAvailable/{print $2}' /proc/meminfo)
   now=$(date +%s)
   if [ "$avail" -lt "$MIN_AVAIL_KB" ] && [ $((now-LAST)) -gt "$COOLDOWN" ]; then
