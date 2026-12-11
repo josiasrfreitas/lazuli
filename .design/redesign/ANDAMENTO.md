@@ -12,7 +12,7 @@ Quem retomar começa por aqui. Atualizado a cada fatia.
 ## Agora
 
 - **Fase:** 1
-- **Fatia atual:** 1.5 · docs (`docs/frontend/README.md`, `semantic-colors.md`).
+- **Fatia atual: 2.1a · Início (página, cartões, resumo, gráficos) — branch `redesign/inicio` sobre main
 
 ## Feito
 
@@ -57,6 +57,8 @@ Quem retomar começa por aqui. Atualizado a cada fatia.
 - Sem `sips`/PIL: conferir tamanho de PNG com `file <png>`.
 
 ## Falta
+
+- **2026-12-11 ~15:30 Maceió: #341 e #346 MESCLADOS.** Fase 2 começou: `redesign/inicio` a partir de `origin/main` (dda4e8b6). Fatias: 2.1a (página/cartões/resumo/gráficos/estados/390) e 2.1b (pendências + dourado). Decisões provisórias no #339: 2.0 não abre a fase (visual primeiro); paridade vence diretriz 2; conteúdo/texto não muda sem perguntar; #350 segue independente. Capturas: `screenshots/pr-<n>` quando o PR do Início existir.
 
 - **2026-12-11 ~15:30 Maceió: Fase 1 FECHADA.** #346 ready, CI verde em 0285d089, corpo atualizado, menção feita. #341 e #350 verdes. Próximo: Fase 2 começa pela 2.0 (empilhada sobre #346), prioridade 1º visual, 2º desacoplamento. Este commit de ANDAMENTO ficou local para não reabrir a CI do #346; enviar junto com o primeiro push da Fase 2.
 
