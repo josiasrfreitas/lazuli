@@ -4,6 +4,8 @@ import { Button, Checkbox, Input, Popover, PopoverContent, PopoverTrigger } from
 import { ListFilter } from "lucide-react";
 import { selectedReviewReasons } from "./attention-reasons";
 import type { OrganizationBoard } from "./model";
+import { guideAnchor } from "~/features/guidance/model";
+import { reviewAnchors } from "./review-guide";
 import {
   allowsAttention,
   reviewResults,
@@ -60,7 +62,10 @@ export function ReviewReasonFilter(props: Props): ReactElement {
     );
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger render={<Button variant="secondary" size="sm" />}>
+      <PopoverTrigger
+        {...guideAnchor(reviewAnchors.reasons)}
+        render={<Button variant="secondary" size="sm" />}
+      >
         <ListFilter /> Pontos de atenção {selected.length > 0 && `(${selected.length})`}
       </PopoverTrigger>
       {open && (

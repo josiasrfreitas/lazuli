@@ -21,6 +21,8 @@ import { formatAttendancePercent, formatDateOnlyBR } from "~/lib/format";
 import { SelectControl } from "~/features/classes/form-controls";
 import type { AttendanceHistory } from "./attendance-history-columns";
 import { AttendanceHistoryList } from "./attendance-history-list";
+import { Hint } from "~/features/guidance/hint";
+import { attendanceHints } from "./attendance-guide";
 
 type Props = {
   studentId: string;
@@ -60,6 +62,7 @@ export function AttendanceHistoryDialog({
             <DialogDescription>
               {props.studentName} · Aulas, presenças e reposições
             </DialogDescription>
+            <Hint hint={attendanceHints.makeup} />
           </DialogHeader>
           <AttendanceHistoryContent {...props} />
         </DialogContent>

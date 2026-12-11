@@ -16,6 +16,8 @@ import { InterestChoice } from "~/features/admissions/candidate-fields";
 import { IntakeStageSelect } from "~/features/admissions/intake-fields";
 import { IntakeClasses } from "./intake-classes";
 import type { LeadRegistration } from "~/features/admissions/lead-capture-dialog";
+import { guideAnchor } from "~/features/guidance/model";
+import { enrollmentAnchors } from "./enrollment-guide";
 
 export type IntakeFilters = {
   stageId: string | null;
@@ -98,7 +100,7 @@ export function IntakePedagogyControls({
     (lead?.englishExperience === "SOME" && !lead.stageId);
   return (
     <div className="flex min-w-0 flex-wrap items-stretch gap-x-5 gap-y-3">
-      <fieldset className="min-w-0">
+      <fieldset className="min-w-0" {...guideAnchor(enrollmentAnchors.entry)}>
         <legend className="text-caption text-muted-foreground">Entrada do aluno</legend>
         <div className="mt-1 flex flex-wrap items-end gap-2">
           <div className="w-44 min-w-0 shrink-0">
@@ -149,6 +151,7 @@ function LevelingButton({
     <Button
       variant="ghost"
       size="sm"
+      {...guideAnchor(enrollmentAnchors.placement)}
       onClick={onCaptureLead}
       aria-label={
         draftRegistration ? "Revisar lead e nivelamento" : "Cadastrar lead para nivelamento"
@@ -282,12 +285,18 @@ function IntakeClassChoices({
 }): ReactJSX.Element {
   if (filters.entryPeriod === "NEXT" || (!waitingPlacement && filters.stageId))
     return (
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <div
+        className="flex min-h-0 min-w-0 flex-1 flex-col"
+        {...guideAnchor(enrollmentAnchors.classes)}
+      >
         <IntakeClasses {...classes} />
       </div>
     );
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+    <div
+      className="flex min-h-0 min-w-0 flex-1 flex-col"
+      {...guideAnchor(enrollmentAnchors.classes)}
+    >
       <div className="flex flex-1 items-center justify-center rounded-lg border border-dashed border-border bg-muted/30">
         {waitingPlacement ? (
           <PlacementPending

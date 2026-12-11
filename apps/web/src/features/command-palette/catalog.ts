@@ -1,6 +1,8 @@
 import type { StaffRole } from "@lazuli/auth";
 import type { RouterOutputs } from "@lazuli/api";
 import { navSectionsFor } from "~/components/app-shell/nav-items";
+import { RESTORE_HINTS_REQUEST, withGuideRequest } from "~/features/guidance/model";
+import { tours } from "~/features/guidance/registry";
 import type { Command, CommandAction } from "./model";
 
 const ALIASES: Record<string, string[]> = {
@@ -99,6 +101,35 @@ export function contextCommands(role: StaffRole, pathname: string): Command[] {
     section: "Nesta página",
     keywords: [action.title, action.description],
   }));
+}
+
+const HELP_KEYWORDS = ["ajuda", "como funciona", "tutorial", "passo a passo", "dicas"];
+
+/** Tours and the hint reset; offered only while searching, so they never crowd the list. */
+export function guidanceCommands(role: StaffRole, location: string): Command[] {
+  if (role !== "ADMIN" && role !== "SYSTEM_ADMIN") return [];
+  return [
+    ...tours.map((tour): Command => ({
+      id: `guide:${tour.id}`,
+      kind: "page",
+      title: `Como funciona: ${tour.title}`,
+      description: tour.summary,
+      href: withGuideRequest(tour.entry, tour.id),
+      section: "Ajuda",
+      keywords: [...HELP_KEYWORDS, ...tour.keywords],
+      icon: "help",
+    })),
+    {
+      id: "guide:restore-hints",
+      kind: "page",
+      title: "Mostrar dicas escondidas",
+      description: "Traz de volta as dicas que você dispensou",
+      href: withGuideRequest(location, RESTORE_HINTS_REQUEST),
+      section: "Ajuda",
+      keywords: HELP_KEYWORDS,
+      icon: "help",
+    },
+  ];
 }
 
 type Lookup = RouterOutputs["commandSearch"]["lookup"];

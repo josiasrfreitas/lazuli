@@ -100,6 +100,12 @@ handful of options, and a per-form contract test. The reference is the `Patterns
 Run `pnpm storybook` for visual review. Before finishing frontend changes, run proportionate lint,
 typecheck, tests, `git diff --check`, and inspect the final diff.
 
+## In-app guidance
+
+Guided tours for heavy flows and discreet hints for buried actions follow
+[the guidance guide](guidance.md). A change to a guided flow updates its `*-guide.ts` file in the
+same PR.
+
 ## Calendar
 
 Use the shared [ScheduleCalendar contract](schedule-calendar.md) for daily and weekly agendas,

@@ -38,6 +38,8 @@ import { ContractTerminationNotice } from "./contract-termination-notice";
 import { PaymentReversalDialog } from "./payment-reversal-dialog";
 import { formatDateOnlyBR } from "~/lib/format";
 import type { StudentProfile } from "./logic";
+import { Hint } from "~/features/guidance/hint";
+import { studentFinanceHints } from "./student-finance-guide";
 
 const NewContractDialog = dynamic(() =>
   import("~/features/contracts/contracts-page").then((module) => module.NewContractDialog),
@@ -239,6 +241,9 @@ function FinanceHeading({
     <div className="flex flex-wrap items-center justify-between gap-3">
       <FinanceHeadingCopy situations={state.situations} />
       <div className="flex flex-wrap items-center justify-end gap-3">
+        {Boolean(state.summary.data?.contracts.length) && (
+          <Hint hint={studentFinanceHints.renegotiate} />
+        )}
         <FinanceManagementActions
           state={state}
           onTreat={onTreat}
