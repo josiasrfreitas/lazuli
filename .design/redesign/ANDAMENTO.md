@@ -58,6 +58,8 @@ Quem retomar começa por aqui. Atualizado a cada fatia.
 
 ## Pedidos do dono
 
+- 2026-12-11: **no máximo 15 minutos por rodada de agente** (construtor, adversário, conferência). Prazo no briefing = início + 15 min.
+
 - 2026-12-11: **regressão de comportamento não pode acontecer.** Paridade com a `main` é o primeiro item de todo adversário (ver PLANO, ciclo de fatia). Antes de fechar a Fase 1: varredura de paridade da fase inteira, por adversário sem contexto.
 
 - 2026-12-11: **trilho volta ao comportamento da `main`.** É estreito, só de ícones, e se abre **por cima** do conteúdo ao passar o mouse, receber foco ou abrir um menu, sem estreitar a página. O trilho rotulado fixo de 232 px a partir de 1280 px sai.
