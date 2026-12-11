@@ -268,7 +268,6 @@ for (const [theme, tokens, expected] of [
       foreground: "#14182b",
       primary: "#2740a8",
       interactive: "#2740a8",
-      ring: "#2740a8",
       brand: "#2740a8",
       attention: "#a27810",
       warning: "#a85200",
@@ -284,7 +283,6 @@ for (const [theme, tokens, expected] of [
       foreground: "#e9ecf8",
       primary: "#8fa4ff",
       interactive: "#8fa4ff",
-      ring: "#8fa4ff",
       brand: "#8fa4ff",
       attention: "#e2b84c",
       warning: "#ff8a24",
@@ -298,6 +296,15 @@ for (const [theme, tokens, expected] of [
 
   for (const [foreground, background] of textContrastPairs) {
     assertContrast(tokens, { foreground, background, minimum: normalTextContrastMinimum });
+  }
+  // The double focus ring (background gap, then ring) must read against the page and against
+  // filled controls, including a primary button whose fill may share the ring's hue.
+  for (const [foreground, background] of [
+    ["ring", "background"],
+    ["background", "primary"],
+    ["background", "destructive"],
+  ]) {
+    assertContrast(tokens, { foreground, background, minimum: nonTextContrastMinimum });
   }
   const card = resolveColor(tokens, "card");
   const successInk = resolveColor(tokens, successMutedRole);
@@ -415,6 +422,11 @@ for (const token of [
   assert.match(typographyTokens, new RegExp(`--lz-${token}:`, "u"));
   assert.match(tailwindBridge, new RegExp(`--${token}: var\\(--lz-${token}\\);`, "u"));
 }
+const headingSizes = getDeclarations(typographyTokens, ":root");
+const [h1Size, h2Size, h3Size] = ["h1", "h2", "h3"].map((level) =>
+  Number.parseFloat(headingSizes.get(`--lz-text-${level}`)),
+);
+assert.ok(h1Size > h2Size && h2Size > h3Size, "Heading scale must grow from h3 to h1.");
 for (const token of ["display", "h1", "h2", "h3", "body", "control", "caption", "micro"]) {
   assert.match(
     tailwindBridge,
@@ -449,8 +461,14 @@ for (const shadow of ["sm", "md", "lg", "focus"]) {
   );
 }
 for (const effects of [rootEffects, darkEffects]) {
-  assert.equal(effects.get("--lz-shadow-focus"), "0 0 0 3px var(--ring)");
-  assert.equal(effects.get("--lz-shadow-focus-invalid"), "0 0 0 3px var(--destructive)");
+  assert.equal(
+    effects.get("--lz-shadow-focus"),
+    "0 0 0 2px var(--background), 0 0 0 4px var(--ring)",
+  );
+  assert.equal(
+    effects.get("--lz-shadow-focus-invalid"),
+    "0 0 0 2px var(--background), 0 0 0 4px var(--destructive)",
+  );
 }
 assert.match(tailwindBridge, /--ease-standard: var\(--lz-ease-standard\);/u);
 for (const duration of ["fast", "base", "slow"]) {

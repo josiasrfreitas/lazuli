@@ -8,8 +8,6 @@ html[data-area="teacher"] {
   --lz-font-display: Cambria, Georgia, "Times New Roman", serif;
   --lz-font-numeric: Calibri, "Segoe UI", Helvetica, Arial, sans-serif;
   --lz-leading-display: 1.1;
-  --lz-text-h1: 2rem;
-  --lz-leading-h1: 1.15;
   --lz-text-h2: 1.5rem;
   --lz-leading-h2: 1.25;
   --lz-text-h3: 1.1875rem;
@@ -28,22 +26,45 @@ html[data-area="teacher"] {
   --lz-shadow-sm: 0 1px 2px rgb(15 27 51 / 8%);
   --lz-shadow-md: 0 4px 10px rgb(15 27 51 / 12%);
   --lz-shadow-lg: 0 12px 28px rgb(15 27 51 / 16%);
+  --lz-shadow-focus: 0 0 0 3px var(--ring);
+  --lz-shadow-focus-invalid: 0 0 0 3px var(--destructive);
   --lz-duration-base: 180ms;
   --lz-duration-slow: 280ms;
   --lz-opacity-disabled: 0.5;
 }
 
 html[data-area="teacher"]:not(.dark) {
+  --occurrence-foreground: #795f08;
+  --contract-surface: #fff0e5;
+  --contract-foreground: #9d4c12;
   --conversion-panel: var(--lz-ref-blue-800);
+  --pending-area-lessons-ink: #7a5310;
+  --pending-area-lessons-surface: #f7ecd4;
   --financial-ink: var(--lz-ref-espresso);
   --financial-muted: #4f6074;
   --financial-received: var(--lz-ref-blue-700);
+  --financial-contracts: var(--lz-ref-espresso);
+  --loading-book-cover-start: var(--lz-ref-blue-600);
+  --loading-book-cover-end: var(--lz-ref-blue-800);
+  --loading-typewriter-tool: var(--lz-ref-gold);
 }
 
 html[data-area="teacher"].dark {
+  --occurrence-foreground: #f3d45c;
+  --contract-surface: #432d1d;
+  --contract-foreground: #dcb596;
   --conversion-panel: #213e7b;
+  --pending-area-lessons-ink: #efc76a;
+  --pending-area-lessons-surface: #3c311f;
   --financial-received: #80b3ff;
+  --loading-book-cover-start: var(--lz-ref-blue-600);
+  --loading-book-cover-end: var(--lz-ref-blue-800);
+  --loading-typewriter-tool: var(--lz-ref-gold);
+  --pending-missing-ink: #f3d46d;
+  --pending-missing-surface: #41391e;
   --lz-shadow-sm: 0 1px 2px rgb(0 0 0 / 32%);
   --lz-shadow-md: 0 4px 10px rgb(0 0 0 / 40%);
   --lz-shadow-lg: 0 12px 28px rgb(0 0 0 / 48%);
+  --lz-shadow-focus: 0 0 0 3px var(--ring);
+  --lz-shadow-focus-invalid: 0 0 0 3px var(--destructive);
 }

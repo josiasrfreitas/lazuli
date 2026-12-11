@@ -1,10 +1,11 @@
 :root {
-  /* Pedra: shadows only on what floats (popover, menu, tooltip, dialog). */
+  /* Pedra: shadows only on what floats (popover, menu, tooltip, dialog). Focus is a double
+     ring: a background-coloured gap separates the ring from a filled control of the same hue. */
   --lz-shadow-sm: 0 1px 2px rgb(20 24 43 / 8%);
   --lz-shadow-md: 0 6px 16px rgb(20 24 43 / 12%), 0 1px 3px rgb(20 24 43 / 8%);
   --lz-shadow-lg: 0 16px 40px rgb(20 24 43 / 18%), 0 2px 6px rgb(20 24 43 / 8%);
-  --lz-shadow-focus: 0 0 0 3px var(--ring);
-  --lz-shadow-focus-invalid: 0 0 0 3px var(--destructive);
+  --lz-shadow-focus: 0 0 0 2px var(--background), 0 0 0 4px var(--ring);
+  --lz-shadow-focus-invalid: 0 0 0 2px var(--background), 0 0 0 4px var(--destructive);
   --lz-ease-standard: cubic-bezier(0.2, 0, 0, 1);
   --lz-duration-fast: 120ms;
   --lz-duration-base: 160ms;
@@ -16,6 +17,6 @@
   --lz-shadow-sm: 0 1px 2px rgb(0 0 0 / 40%);
   --lz-shadow-md: 0 8px 20px rgb(0 0 0 / 45%), 0 1px 3px rgb(0 0 0 / 40%);
   --lz-shadow-lg: 0 18px 44px rgb(0 0 0 / 55%), 0 2px 6px rgb(0 0 0 / 40%);
-  --lz-shadow-focus: 0 0 0 3px var(--ring);
-  --lz-shadow-focus-invalid: 0 0 0 3px var(--destructive);
+  --lz-shadow-focus: 0 0 0 2px var(--background), 0 0 0 4px var(--ring);
+  --lz-shadow-focus-invalid: 0 0 0 2px var(--background), 0 0 0 4px var(--destructive);
 }

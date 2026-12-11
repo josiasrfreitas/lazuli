@@ -36,13 +36,13 @@
   --lz-ref-blue-900: #213149;
   --lz-ref-blue-950: #192638;
 
-  /* Academic reading panels retain their dark surface in either theme.
-     Gold highlights data and interactions; headings and names remain neutral. */
-  --academic-panel-surface: var(--lz-ref-canvas-dark);
-  --academic-panel-foreground: var(--lz-ref-ink-light);
-  --academic-panel-muted: var(--lz-ref-neutral-300);
-  --academic-panel-accent: var(--lz-ref-gold);
-  --academic-panel-divider: var(--lz-ref-neutral-800);
+  /* Academic reading panels retain their dark surface in either theme (the Pedra night card).
+     A teal series highlights data and interactions; gold stays reserved for attention. */
+  --academic-panel-surface: #131a3a;
+  --academic-panel-foreground: #e9ecf8;
+  --academic-panel-muted: #a3abcb;
+  --academic-panel-accent: #5cc8c0; /* 8.47 on the panel */
+  --academic-panel-divider: #232c5a;
 }
 
 :root,
@@ -62,7 +62,7 @@
   --popover-foreground: var(--foreground);
   --field: #ffffff;
   --table-heading: var(--card); /* the heading is no longer a coloured band */
-  --table-heading-foreground: #5a6178;
+  --table-heading-foreground: var(--foreground); /* strong ink: panels derive muted text from it */
   --table-heading-border: var(--border);
   --toolbar: color-mix(in oklch, var(--table-heading) 58%, var(--card));
   --muted: #e8eaf0;
@@ -80,27 +80,28 @@
   --accent-hover: #dfe5fa;
   --accent-active: #d6def8;
   --accent-foreground: #1f3590; /* 8.96 on accent */
-  --agenda-regular-surface: #1765b5;
+  --agenda-regular-surface: var(--chart-1);
   --agenda-personalized-surface: #7041aa;
   --agenda-vip-surface: #007378;
   --agenda-appointment-surface: #ab4915;
   --agenda-experimental-surface: #168052;
   --agenda-event-foreground: #ffffff;
-  --lesson-regular-surface: var(--lz-ref-blue-100);
-  --lesson-regular-foreground: var(--lz-ref-blue-800);
+  --lesson-regular-surface: var(--accent);
+  --lesson-regular-foreground: var(--accent-foreground);
   --lesson-personalized-surface: #f3ebf8;
   --lesson-personalized-foreground: #763c98;
   --appointment-surface: #f6ece6;
   --appointment-foreground: #824c34;
-  --occurrence-foreground: #795f08;
-  --contract-surface: #fff0e5;
-  --contract-foreground: #9d4c12;
+  --occurrence-foreground: #8e3a9e; /* orchid · 6.46 on #fff · ΔE2000 58 from the gold */
+  --contract-surface: #e3f2f7;
+  --contract-foreground: #0b6680; /* petrol · 5.67 on its surface */
   --experimental-surface: #e3f2ee;
   --experimental-foreground: #24665c;
   --interactive: #2740a8;
   --interactive-hover: var(--primary-hover);
   --interactive-active: var(--primary-active);
-  --chart-gold: #79502c;
+  /* Historical name: a teal data series, never gold (gold is reserved for attention). */
+  --chart-gold: #0f7a74; /* 5.18 on #fff · ΔE2000 37 from the gold */
   --brand-link: var(--interactive);
   --brand-link-hover: var(--primary-hover);
   --brand-link-active: var(--primary-active);
@@ -137,15 +138,15 @@
   --pending-area-pedagogical-surface: #efe7f7;
   --pending-area-registration-ink: #2c5a8c;
   --pending-area-registration-surface: #e2ebf6;
-  --pending-area-lessons-ink: #7a5310;
-  --pending-area-lessons-surface: #f7ecd4;
+  --pending-area-lessons-ink: #9c2f6e; /* rose · ΔE2000 52 from the gold, 39 from the amber */
+  --pending-area-lessons-surface: #f9e6f0;
   --pending-area-appointments-ink: #1b6466;
   --pending-area-appointments-surface: #dcefee;
   --financial-panel: var(--card);
   --financial-ink: var(--foreground);
   --financial-muted: var(--muted-foreground);
   --financial-received: var(--chart-received);
-  --financial-contracts: var(--lz-ref-espresso);
+  --financial-contracts: var(--chart-gold);
   --navigation-foreground: #ffffff; /* 13.21 */
   --navigation-muted: #b8c2ec; /* 7.53 */
   --navigation-group: #9aa6de; /* group label · 5.59 */
@@ -190,12 +191,12 @@
   --scrollbar-track: transparent;
   --scrollbar-thumb: #868ca3; /* 3.34 on #fff · 3.01 on background */
   --scrollbar-thumb-hover: #5a6178;
-  --loading-book-cover-start: var(--lz-ref-blue-600);
-  --loading-book-cover-end: var(--lz-ref-blue-800);
+  --loading-book-cover-start: #2f4fd0;
+  --loading-book-cover-end: #1b2a6b;
   --loading-book-paper: var(--lz-ref-white);
   --loading-typewriter-paper: #eef0fd;
   --loading-typewriter-ink: #d3d4ec;
-  --loading-typewriter-tool: var(--lz-ref-gold);
+  --loading-typewriter-tool: #15a09a;
 
   /* The public entrance keeps its navy cover in both application themes. */
   --marquee: var(--lz-ref-navy);
@@ -214,7 +215,7 @@
   --foreground: #e9ecf8; /* 15.96 */
   --academic-panel-surface: var(--card);
   --academic-panel-foreground: var(--foreground);
-  --academic-panel-accent: var(--brand);
+  --academic-panel-accent: #5cc8c0;
   --heading: var(--foreground);
   --card: #131a3a;
   --record-summary-surface: var(--card);
@@ -224,7 +225,7 @@
   --popover-foreground: var(--foreground);
   --field: #0e1431;
   --table-heading: var(--card);
-  --table-heading-foreground: #a3abcb;
+  --table-heading-foreground: var(--foreground);
   --table-heading-border: var(--border);
   --toolbar: color-mix(in oklch, var(--table-heading) 58%, var(--card));
   --muted: #0e1431;
@@ -251,21 +252,21 @@
   --agenda-experimental-surface: #244b3e;
   --agenda-experimental-edge: #58c79a;
   --agenda-event-foreground: #f0f3fa;
-  --lesson-regular-surface: #1c2c40;
+  --lesson-regular-surface: var(--accent);
   --lesson-regular-foreground: var(--accent-foreground);
   --lesson-personalized-surface: #2c2535;
   --lesson-personalized-foreground: #cdabe3;
   --appointment-surface: #302824;
   --appointment-foreground: #e6b39a;
-  --occurrence-foreground: #f3d45c;
-  --contract-surface: #432d1d;
-  --contract-foreground: #dcb596;
+  --occurrence-foreground: #e09ae8;
+  --contract-surface: #163442;
+  --contract-foreground: #8fd3e8;
   --experimental-surface: #1c302d;
   --experimental-foreground: #92d0c2;
   --interactive: #8fa4ff;
   --interactive-hover: #a9b8ff;
   --interactive-active: #bcc8ff;
-  --chart-gold: #d0b786;
+  --chart-gold: #4cc3b9; /* teal series · 7.94 on surface */
   --brand-link: var(--interactive);
   --brand-link-hover: var(--interactive-hover);
   --brand-link-active: var(--interactive-active);
@@ -294,8 +295,8 @@
   --pending-planning-surface: #402b59;
   --pending-follow-up-ink: #ffba78;
   --pending-follow-up-surface: #4a3021;
-  --pending-missing-ink: #f3d46d;
-  --pending-missing-surface: #41391e;
+  --pending-missing-ink: #8fd3e8;
+  --pending-missing-surface: #163442;
   --pending-risk-ink: #ffa4ab;
   --pending-risk-surface: #4c2833;
   --pending-panel: var(--card);
@@ -306,8 +307,8 @@
   --pending-area-pedagogical-surface: #33295a;
   --pending-area-registration-ink: #9cc2f2;
   --pending-area-registration-surface: #1e3457;
-  --pending-area-lessons-ink: #efc76a;
-  --pending-area-lessons-surface: #3c311f;
+  --pending-area-lessons-ink: #f29ac8;
+  --pending-area-lessons-surface: #3d1f33;
   --pending-area-appointments-ink: #7dd5d1;
   --pending-area-appointments-surface: #163c40;
   --financial-panel: var(--card);

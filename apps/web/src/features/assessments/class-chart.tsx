@@ -65,7 +65,7 @@ export function ClassPerformanceChart({
         ))}
       </dl>
       <p className="text-caption text-muted-foreground">
-        Dourado: turma · Branco: aluno selecionado. Cada média usa somente competências com as duas
+        Turquesa: turma · Branco: aluno selecionado. Cada média usa somente competências com as duas
         unidades registradas, incluindo a recuperação quando houver.
       </p>
     </div>
