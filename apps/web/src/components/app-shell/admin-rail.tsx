@@ -15,7 +15,6 @@ import {
 } from "@lazuli/ui";
 
 import { IntentLink } from "../intent-link";
-import { AccountMenu } from "./account-menu";
 import { AgendaNavGroup } from "./agenda-nav-group";
 import { BrandSignature } from "./brand-signature";
 import { matchesNavHref, navSectionsFor, type NavItem, type NavSection } from "./nav-items";
@@ -46,9 +45,6 @@ export function AdminRail({ identity }: { identity: StaffIdentity }): ReactNode 
     >
       <div className={styles.brand}>
         <BrandSignature onNavy expanded />
-        <div className={styles.account}>
-          <AccountMenu identity={identity} />
-        </div>
       </div>
       <nav aria-label="Navegação principal" className={styles.nav}>
         {navSectionsFor(identity.role).map((section) => (
@@ -156,9 +152,8 @@ function AgendaFlyout({ item, pathname }: { item: NavItem; pathname: string }): 
       <PopoverTrigger
         aria-label={item.label}
         title={item.label}
-        className={styles.item}
         data-child-active={active}
-        render={<button type="button" />}
+        render={<button type="button" className={styles.item} />}
       >
         <Icon aria-hidden="true" />
         <span className={styles.label}>{item.label}</span>

@@ -82,8 +82,8 @@ function AdminShell({
   );
 }
 
-/* Compact administrative top bar: trail, search, working date and theme. The account lives on
- * the labelled rail's brand row and returns here below xl, where the rail collapses to icons.
+/* Compact administrative top bar: trail, search, working date, theme and account (the account
+ * stays at the top right at every width, as before the redesign).
  * The `(app)` layout reads request headers, so this renders per request and the date is the
  * secretary's current working day, not a build-time value. */
 function AdminTopBar({ identity }: { identity: StaffIdentity }): ReactNode {
@@ -100,9 +100,7 @@ function AdminTopBar({ identity }: { identity: StaffIdentity }): ReactNode {
           {formatLongDateSaoPaulo(new Date())}
         </p>
         <ThemeToggle />
-        <div className="xl:hidden">
-          <AccountMenu identity={identity} />
-        </div>
+        <AccountMenu identity={identity} />
       </div>
     </header>
   );

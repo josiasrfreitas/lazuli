@@ -51,17 +51,6 @@
   fill: var(--navigation-foreground);
 }
 
-/* Account trigger: a light disc and a ringed chevron stay above 3:1 on the rail. */
-.account :global([data-slot="avatar"]) {
-  background: var(--navigation-foreground);
-  color: var(--navigation);
-}
-.account :global([data-slot="avatar"] + span) {
-  border-color: var(--navigation-muted);
-  background: var(--navigation);
-  color: var(--navigation-foreground);
-}
-
 .nav {
   display: flex;
   flex: 1;
@@ -163,9 +152,6 @@
     justify-content: center;
   }
   .brand :global([data-brand-symbol]) + span,
-  .account {
-    display: none;
-  }
   .groupLabel,
   .label {
     position: absolute;

@@ -57,6 +57,10 @@ Quem retomar começa por aqui. Atualizado a cada fatia.
 
 ## Pedidos do dono
 
+- 2026-12-11: **trilho volta ao comportamento da `main`.** É estreito, só de ícones, e se abre **por cima** do conteúdo ao passar o mouse, receber foco ou abrir um menu, sem estreitar a página. O trilho rotulado fixo de 232 px a partir de 1280 px sai.
+- 2026-12-11: **avatar onde estava na `main`.** Fica sempre no canto superior direito da barra, e o rodapé da conta volta ao trilho.
+- 2026-12-11: **lint em tudo (Fases 0 e 1).** Sem cota de GitHub Actions: a bateria local é a única barreira.
+
 - 2026-12-10: **fotos e vídeos dentro dos PRs.** Cada comentário de fatia traz as capturas
   embutidas (antes/depois, claro, escuro, 1366×768) e um vídeo curto da interação (abrir modais,
   abas, trocar tema). O browser do Orca por SSH não grava vídeo (`exec`/`record` bloqueados), então
