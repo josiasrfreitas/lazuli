@@ -81,7 +81,7 @@
   --accent: #e9edfb;
   --accent-hover: #dfe5fa;
   --accent-active: #d6def8;
-  --accent-foreground: #1f3590; /* 8.96 on accent */
+  --accent-foreground: #1f3590; /* 9.12 on accent */
   --agenda-regular-surface: var(--chart-1);
   --agenda-personalized-surface: #7041aa;
   --agenda-vip-surface: #007378;

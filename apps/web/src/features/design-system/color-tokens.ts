@@ -78,7 +78,7 @@ export const COLOR_GROUPS: readonly ColorGroup[] = [
     roles: [
       { token: "attention", use: "Marca de atenção" },
       { token: "attention-foreground", use: "Texto dourado (reservado)" },
-      { token: "attention-muted", use: "Fundo de atenção" },
+      { token: "attention-muted", use: "Fundo de atenção (reservado)" },
       { token: "navigation-attention", use: "Ponto dourado no trilho" },
     ],
   },

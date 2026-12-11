@@ -5,8 +5,8 @@ colors (`--lz-ref-*`) stay inside that file. The same roles apply in both themes
 should not branch on the theme to choose colors. Values follow direction Pedra
 ([decision 0028](../decisions/0028-adopt-the-pedra-visual-direction-and-self-hosted-webfonts.md));
 the [frontend guide](README.md#visual-direction-pedra) covers the surface, rule and shadow rules.
-The `/design-system` page shows every role below with its computed value and contrast in both
-themes.
+The `/design-system` page shows the surface, text, accent, status, attention, navigation and chart
+roles with their computed values and fourteen contrast pairs, in both themes.
 
 Contrast is WCAG 2.x: text needs 4.5:1, interface marks and outlines 3:1. The pairs below are the
 minimum each role must keep; recheck them when a value changes.
@@ -67,7 +67,10 @@ Do not:
 - introduce a second action blue; ultramarine carries action and selection;
 - use `accent` for hover on a raised layer: on `popover` it is 1.17 / 1.13. Use `popover-hover`
   and `popover-active` (`surface.css` and `control-variants.css` already remap the shared
-  utilities and buttons there);
+  utilities and buttons there). The `hover:bg-accent` remap applies only under
+  `@media (hover: hover)`; the `focus-visible:bg-accent` and `data-highlighted:bg-accent` remaps
+  always apply. ⌘K is the exception: its highlighted result uses `accent-active` (1.34 / 1.36 on
+  the menu), not `popover-hover`;
 - redefine `accent` on a surface to fix a hover: selected states read it;
 - use gold, amber or a status color for selection or focus.
 
@@ -86,14 +89,17 @@ Do not:
 
 Minimum pairs: each status on `card` (light / dark) `success` 8.95 / 8.97, `warning` 5.42 / 7.21,
 `destructive` 6.54 / 7.11; each status on its own muted surface `success` 7.79 / 7.48, `warning`
-4.92 / 6.53, `destructive` 5.58 / 6.53; `info` on `info-muted` 7.54 / 5.60.
+4.92 / 6.53, `destructive` 5.58 / 6.53; `info` on `info-muted` 7.54 / 5.60. The tightest pair is
+light `warning` on `background` (4.89) and on `surface-sunken` (4.51), just above the text minimum.
 
 Do not:
 
 - use `warning` as gold or gold as a warning: amber is text or badge, gold is only a mark;
 - rely on hue alone: in dark mode amber and red differ by about 1:1 in luminance, so the toast
   tells warning (triangle) from error (circle) by shape, and every status carries a label;
-- use red for anything but urgency, failure or destruction.
+- use red for anything but urgency, failure or destruction;
+- set `warning` text on `surface-sunken` or any tone darker than it in the light theme: 4.51 has no
+  margin left.
 
 ## Attention gold
 
@@ -151,6 +157,24 @@ and lavender `#BFADF3` in dark.
 
 Do not use `chart-gold` expecting gold, add a gold or status hue as a series, or name a series
 only by its color in copy.
+
+## Other roles in use
+
+| Role                                                  | Light                                                                                                                   | Dark                                                                  | Use and minimum pair                                                                                                                           |
+| ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `record-summary-surface`                              | `card`                                                                                                                  | `card`                                                                | Filled summaries on student and class records; `foreground` on it 17.57 / 14.41                                                                |
+| `table-heading`, `-foreground`, `-border`             | `card`, `foreground`, `border`                                                                                          | same                                                                  | Column and calendar headings, no longer a colored band; text 17.57 / 14.41, rule decorative                                                    |
+| `toolbar`                                             | mix of `table-heading` and `card` (= `card`)                                                                            | same                                                                  | Header band of `DataTablePage`; carries `foreground` text like `card`                                                                          |
+| `brand`, `brand-foreground`                           | `primary`, `primary-foreground`                                                                                         | same                                                                  | Identity accent; 8.80 / 7.99 as `primary`                                                                                                      |
+| `brand-rule`                                          | `border`                                                                                                                | `border`                                                              | Quiet dividers; decorative, never a control outline                                                                                            |
+| `icon`                                                | `primary`                                                                                                               | `interactive`                                                         | Supporting interface icons; 8.80 / 7.22 on `card`                                                                                              |
+| `selection-indicator` (`icon-active`)                 | `primary`                                                                                                               | `primary`                                                             | Current-position marker (agenda time line, selected items); 8.80 / 7.22 on `card`. In the rail it resolves to `navigation-marker` (white)      |
+| `occurrence-foreground`                               | `#8E3A9E`                                                                                                               | `#E09AE8`                                                             | Occurrence text (orchid, apart from the gold); 6.46 / 8.05 on `card`                                                                           |
+| `financial-panel`, `financial-ink`, `financial-muted` | `card`, `foreground`, `muted-foreground`                                                                                | same                                                                  | Finance panels; ink 17.57 / 14.41, muted 6.15 / 7.48                                                                                           |
+| `agenda-*-surface` with `agenda-event-foreground`     | regular `#2F4FD0`, personalized `#7041AA`, VIP `#007378`, appointment `#AB4915`, experimental `#168052`; text `#FFFFFF` | `#284366`, `#453457`, `#1E494F`, `#573D30`, `#244B3E`; text `#F0F3FA` | Filled agenda events by type; tightest text pair 4.95 (experimental, light) / 8.79 (experimental, dark). Dark adds an `agenda-*-edge` per type |
+
+Do not use `agenda-*` or `occurrence-foreground` for status, and do not reuse a category hue for a
+new meaning.
 
 ## Themes and fixed surfaces
 

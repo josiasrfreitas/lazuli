@@ -52,7 +52,7 @@ function SearchResults({
       <Combobox.Positioner sideOffset={POPUP_OFFSET} className="z-50">
         <Combobox.Popup
           className={cn(
-            "w-(--anchor-width) rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-md",
+            "w-(--anchor-width) rounded-md border border-transparent teacher:border-border bg-popover p-1 text-popover-foreground shadow-md",
             anchoredMotion,
           )}
         >
