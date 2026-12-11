@@ -12,14 +12,14 @@ Quem retomar começa por aqui. Atualizado a cada fatia.
 ## Agora
 
 - **Fase:** 0
-- **Fatia atual:** 0.1 · terminar o inventário (`screenshots/atual/RETOMADA.md`)
+- **Fatia atual:** 0.2 · revisão do protótipo A (construtor despachado; depois, adversário)
 
 ## Feito
 
 - Ambiente conferido em 2026-12-10 (EC2, 2 vCPU): deps instaladas, Postgres/Mailpit/Hatchet de pé,
   fixtures carregadas (`lazuli_redesign_pedra`), `gh` autenticado, `gh stack` instalado.
 - 0.3 · registro `docs/decisions/0028-adopt-the-pedra-visual-direction-and-self-hosted-webfonts.md` commitado.
-- 0.1 · inventário: rotas de todos os módulos capturadas; subcasos em andamento (sessão caiu num reboot da EC2 e o agente foi retomado).
+- 0.1 · inventário concluído (commit 61233aa9): 158 telas, `RELATORIO.md`, galeria. Publicado no PR #341 (comentário de fatia + 10 de galeria, imagens na branch `screenshots/pr-341`). Problemas de fluxo → issue #344. Fora: área do professor (login de docente negado pelo controle de permissões) e `/login`/`/cadastrar-senha` (derrubam a ponte do Orca).
 - Pilha iniciada com `gh stack init --base main redesign-pedra`; PR #341 aberto como rascunho.
 
 ## Ambiente (diferenças em relação ao `RETOMADA.md`, que foi escrito num Mac)
@@ -40,11 +40,12 @@ Quem retomar começa por aqui. Atualizado a cada fatia.
 - Nunca usar `pkill -f` com padrão que case com a própria linha de comando do shell (mata o shell).
 - **Vídeo:** gravação real (`record`) só existe em página hospedada no host SSH; com página
   hospedada no desktop do dono, `exec` é bloqueado. Ver "Pedidos do dono".
+- Protótipo servido em `http://localhost:4173` (`python3 -m http.server 4173 --bind 127.0.0.1 --directory .design/redesign/workshop`); o browser do Orca alcança.
 - Sem `sips`/PIL: conferir tamanho de PNG com `file <png>`.
 
 ## Falta
 
-- Fase 0: fim do inventário (0.1), revisão do protótipo A (0.2), galeria e comentário no PR #341.
+- Fase 0: revisão do protótipo A (0.2), comentário da fatia, fechamento do PR #341 (bateria, corpo, menção ao dono).
 - Fases 1, 2 e 3.
 
 ## Pedidos do dono
