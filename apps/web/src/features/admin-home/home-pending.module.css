@@ -156,11 +156,11 @@
   cursor: pointer;
 }
 .group:not([data-open="true"]) .toggle:hover {
-  background: var(--row-hover);
+  background: var(--secondary);
 }
-/* Gold stripe: only lines classified critical or attention by pending-urgency.ts. */
-.group[data-mark="attention"] > .header::before,
-.rowItem[data-mark="attention"]::before {
+/* Gold stripe: only group lines classified critical or attention by pending-urgency.ts. Cases
+   inside an open group show their level by the colour of the fact, so gold stays rare. */
+.group[data-mark="attention"] > .header::before {
   position: absolute;
   top: 4px;
   bottom: 4px;

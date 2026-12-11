@@ -314,7 +314,7 @@ function CaseRows({
 function CaseRow({ row }: { row: PendingRow }): ReactElement {
   const context = [row.fact, row.detail, row.amount].filter(Boolean).join(" · ");
   return (
-    <li className={styles.rowItem} data-mark={goldMark(row.tone)}>
+    <li className={styles.rowItem}>
       <Link
         href={row.href}
         className={styles.row}
