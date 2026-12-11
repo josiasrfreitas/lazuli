@@ -12,7 +12,7 @@ Quem retomar começa por aqui. Atualizado a cada fatia.
 ## Agora
 
 - **Fase:** 1
-- **Fatia atual:** 1.3a · primitivos básicos — construída (commit 25e90f3d), adversário rodando; se a sessão caiu, retomar com a passada do adversário (ver `fatia-1.3a.md`)
+- **Fatia atual:** 1.3a · primitivos básicos — adversário achou regressão bloqueante (Button como `render` de gatilho perde `--lz-button-*`, afeta professor). Construtor corrigindo; se a sessão caiu, ler `fatia-1.3a.md`, conferir o `git status` (correções não commitadas) e terminar a correção antes de qualquer outra coisa. Evidências: `1.3a-primitivos/adversario/` em `screenshots/pr-346`.
 
 ## Feito
 
