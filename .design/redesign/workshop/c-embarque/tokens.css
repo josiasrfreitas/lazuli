@@ -1,0 +1,233 @@
+/* PROPOSTA · Direção C · Embarque
+   Tokens com os mesmos nomes de papel de packages/ui/src/styles/tokens/*.css,
+   para a migração ser um mapeamento. Nomes novos estão comentados.
+   Claro em :root/.light, escuro em .dark (desenhado, não invertido). */
+
+:root,
+.light {
+  color-scheme: light;
+
+  /* Superfícies: fundo → superfície → afundada. Separação por degrau de tom. */
+  --background: #f4f4f1;
+  --foreground: #0c0c0c;
+  --heading: var(--foreground);
+  --card: #ffffff;
+  --card-foreground: var(--foreground);
+  --popover: #ffffff;
+  --popover-foreground: var(--foreground);
+  --field: #ffffff;
+  --muted: #eaeae4;
+  --muted-foreground: #5c5c55;
+  --table-heading: var(--background);
+  --table-heading-foreground: var(--muted-foreground);
+  --toolbar: var(--background);
+
+  /* Ação primária é tinta preta. Amarelo nunca é botão. */
+  --primary: #0c0c0c;
+  --primary-hover: #2b2b28;
+  --primary-active: #000000;
+  --primary-foreground: #ffffff;
+  --secondary: #e4e4dd;
+  --secondary-hover: #d9d9d1;
+  --secondary-active: #cdcdc4;
+  --secondary-foreground: var(--foreground);
+  --accent: #eaeae4; /* hover de linha e de item fantasma */
+  --accent-hover: #e0e0d9;
+  --accent-active: #d6d6ce;
+  --accent-foreground: var(--foreground);
+  --interactive: #0c0c0c;
+  --brand-link: #0c0c0c;
+  --ring: #0c0c0c;
+  --ring-offset: var(--background); /* novo: anel com recuo da superfície */
+
+  /* NOVO · Sinalização: "você está aqui / próximo destino".
+     Item atual do menu, faixa de localização, aba ativa, linha selecionada.
+     Só como superfície com tinta preta (13,5:1). Como texto sobre o fundo: 1,3:1, proibido. */
+  --wayfinding: #ffd200;
+  --wayfinding-hover: #f2c700;
+  --wayfinding-foreground: #0c0c0c;
+  --wayfinding-muted: #3d3300; /* texto secundário dentro da faixa amarela (8,9:1) */
+
+  /* Linhas só em tabela e campo. */
+  --border: #dcdcd5;
+  --border-subtle: #e8e8e2;
+  --border-strong: #b9b9b0;
+  --input: #8a8a82; /* contorno de campo, 3,5:1 sobre branco */
+
+  /* Navegação: trilho preto compacto. */
+  --navigation: #0c0c0c;
+  --navigation-foreground: #f4f4f1;
+  --navigation-muted: #a3a39c;
+  --navigation-hover: #222220;
+  --navigation-active: var(--wayfinding);
+  --navigation-active-foreground: var(--wayfinding-foreground);
+  --navigation-focus: #ffffff;
+
+  /* Status: sempre com ícone + texto, por cima da paleta. */
+  --success: #17703f;
+  --success-muted: #e3f1e8;
+  --warning: #8a5a00;
+  --warning-muted: #fbefd6;
+  --destructive: #b4262c;
+  --destructive-hover: #9a1f25;
+  --destructive-active: #7f191e;
+  --destructive-foreground: #ffffff;
+  --destructive-muted: #fbe7e6;
+  --info: #1f5fae;
+  --info-muted: #e5eef9;
+
+  /* Dados: rampa de tinta (ordinal) — o amarelo não entra em gráfico. */
+  /* Séries de dados (Revisão 1): petróleo, violeta, amora. Longe do amarelo de
+     localização e dos status (verde/âmbar/vermelho/azul). Validado dataviz, todos os pares. */
+  --chart-1: #00959c;
+  --chart-2: #6b4fc8;
+  --chart-3: #a52a6a;
+  --chart-grid: #e4e4dd;
+  --chart-forecast: #8a8a82;
+
+  --overlay: rgb(12 12 12 / 40%);
+  --scrollbar-thumb: #c4c4bc;
+  --scrollbar-thumb-hover: #8a8a82;
+  --selection-bg: #ffd200;
+  --selection-fg: #0c0c0c;
+}
+
+.dark {
+  color-scheme: dark;
+
+  /* Noite no terminal: preto quente, superfícies sobem em tom. */
+  --background: #0f0f0e;
+  --foreground: #f2f2ee;
+  --card: #1a1a19;
+  --card-foreground: var(--foreground);
+  --popover: #262624;
+  --popover-foreground: var(--foreground);
+  --field: #141413;
+  --muted: #242422;
+  --muted-foreground: #a6a6a0;
+  --table-heading: var(--card);
+  --table-heading-foreground: var(--muted-foreground);
+  --toolbar: var(--background);
+
+  /* No escuro a ação primária vira tinta clara: o "preto" do claro é o contraste máximo. */
+  --primary: #f2f2ee;
+  --primary-hover: #ffffff;
+  --primary-active: #d9d9d3;
+  --primary-foreground: #0c0c0c;
+  --secondary: #2c2c2a;
+  --secondary-hover: #363633;
+  --secondary-active: #41413d;
+  --secondary-foreground: var(--foreground);
+  --accent: #242422;
+  --accent-hover: #2c2c2a;
+  --accent-active: #363633;
+  --accent-foreground: var(--foreground);
+  --interactive: #f2f2ee;
+  --brand-link: #f2f2ee;
+  --ring: #f2f2ee;
+  --ring-offset: var(--background);
+
+  /* Amarelo igual nos dois temas: é sinalização, não tema. */
+  --wayfinding: #ffd200;
+  --wayfinding-hover: #ffdc33;
+  --wayfinding-foreground: #0c0c0c;
+  --wayfinding-muted: #3d3300;
+
+  --border: #2e2e2b;
+  --border-subtle: #242422;
+  --border-strong: #4a4a46;
+  --input: #76766f;
+
+  /* No escuro o trilho sobe um degrau (o fundo já é preto): superfície, não buraco. */
+  --navigation: #191918;
+  --navigation-foreground: #f2f2ee;
+  --navigation-muted: #a3a39c;
+  --navigation-hover: #2a2a28;
+  --navigation-active: var(--wayfinding);
+  --navigation-active-foreground: var(--wayfinding-foreground);
+  --navigation-focus: #ffffff;
+
+  --success: #4cc38a;
+  --success-muted: #13291d;
+  --warning: #f0b341;
+  --warning-muted: #33270f;
+  --destructive: #ff7a70;
+  --destructive-hover: #ff958c;
+  --destructive-active: #ffaea7;
+  --destructive-foreground: #0c0c0c;
+  --destructive-muted: #3a1a1a;
+  --info: #7fb0ff;
+  --info-muted: #14233a;
+
+  /* Mesmas matizes, passos próprios para a superfície escura #1A1A19. */
+  --chart-1: #22b3b8;
+  --chart-2: #9580f0;
+  --chart-3: #cf4e92;
+  --chart-grid: #2a2a28;
+  --chart-forecast: #8a8a83;
+
+  --overlay: rgb(0 0 0 / 64%);
+  --scrollbar-thumb: #3a3a37;
+  --scrollbar-thumb-hover: #5e5e59;
+  --selection-bg: #ffd200;
+  --selection-fg: #0c0c0c;
+}
+
+/* Tipo: Source Sans 3 (humanista, zero sem barra) para toda a UI e dados;
+   Barlow Condensed só para títulos de placa e números monumentais. */
+:root {
+  --lz-font-body: "Source Sans 3", "Segoe UI", system-ui, sans-serif;
+  --lz-font-display: "Barlow Condensed", "Arial Narrow", sans-serif;
+  --lz-font-numeric: var(--lz-font-body);
+
+  --lz-text-monument: 3.5rem; /* novo: número/título da placa, 56px (Revisão 1: placa ≈96px) */
+  --lz-leading-monument: 0.95;
+  --lz-text-display: 3rem; /* fileira de números do Início, 48px */
+  --lz-leading-display: 1;
+  --lz-text-h1: 2rem;
+  --lz-leading-h1: 1.1;
+  --lz-text-h2: 1.25rem;
+  --lz-leading-h2: 1.3;
+  --lz-text-h3: 1rem;
+  --lz-leading-h3: 1.35;
+  --lz-text-panel-title: 1rem;
+  --lz-text-body: 0.875rem; /* 14px */
+  --lz-leading-body: 1.45;
+  --lz-text-control: 0.875rem;
+  --lz-leading-control: 1.25;
+  --lz-text-caption: 0.8125rem;
+  --lz-leading-caption: 1.35;
+  --lz-text-micro: 0.75rem;
+  --lz-leading-micro: 1.3;
+  --lz-tracking-display: -0.01em;
+  --lz-tracking-label: 0;
+
+  /* Escala */
+  --lz-space-unit: 0.25rem;
+  --lz-control-xs: 1.75rem;
+  --lz-control-sm: 2rem;
+  --lz-control-md: 2.25rem;
+  --lz-control-lg: 2.75rem;
+  --lz-row-height: 2.5rem; /* novo: linha de tabela densa, 40px */
+  --lz-rail-width: 5.25rem; /* novo: trilho, 84px */
+  --lz-radius-sm: 0.25rem;
+  --lz-radius-md: 0.375rem;
+  --lz-radius-lg: 0.5rem;
+  --lz-radius-xl: 0.75rem;
+  --lz-radius-full: 9999px;
+
+  /* Efeitos: sombra só no que flutua. */
+  --lz-shadow-sm: none;
+  --lz-shadow-md: 0 6px 16px rgb(12 12 12 / 12%), 0 1px 3px rgb(12 12 12 / 8%);
+  --lz-shadow-lg: 0 16px 40px rgb(12 12 12 / 18%), 0 2px 6px rgb(12 12 12 / 10%);
+  --lz-ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --lz-duration-fast: 120ms;
+  --lz-duration-base: 160ms;
+  --lz-duration-slow: 180ms;
+  --lz-opacity-disabled: 0.45;
+}
+
+.dark {
+  --lz-shadow-md: 0 8px 20px rgb(0 0 0 / 50%), 0 1px 3px rgb(0 0 0 / 40%);
+  --lz-shadow-lg: 0 18px 44px rgb(0 0 0 / 60%), 0 2px 6px rgb(0 0 0 / 40%);
+}

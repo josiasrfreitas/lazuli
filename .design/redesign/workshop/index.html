@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Workshop do admin</title>
+<script>
+  /* ?tema=claro|escuro fixa o tema do hub; sem ele, segue o sistema. */
+  { const t = new URLSearchParams(location.search).get("tema");
+    if (t) document.documentElement.dataset.theme = t === "escuro" ? "dark" : "light"; }
+</script>
+<style>
+  :root {
+    color-scheme: light;
+    --background: #f4f4f2;
+    --card: #ffffff;
+    --muted: #ebebe7;
+    --foreground: #18181a;
+    --muted-foreground: #5c5c62;
+    --primary: #18181a;
+    --primary-foreground: #ffffff;
+    --ring: #3b5bdb;
+    --proposal: #8a4b00;
+    --proposal-muted: #fbeedd;
+    --ease: cubic-bezier(0.2, 0, 0, 1);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
+      --background: #111113;
+      --card: #1b1b1e;
+      --muted: #26262a;
+      --foreground: #ececef;
+      --muted-foreground: #a2a2aa;
+      --primary: #ececef;
+      --primary-foreground: #111113;
+      --ring: #8ea6ff;
+      --proposal: #f2c68a;
+      --proposal-muted: #3a2c18;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0; background: var(--background); color: var(--foreground);
+    font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+    font-variant-numeric: tabular-nums;
+  }
+  ::selection { background: var(--foreground); color: var(--background); }
+  a { color: inherit; }
+  :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; border-radius: 4px; }
+  .wrap { max-width: 1440px; margin: 0 auto; padding: 32px 32px 64px; }
+  header.top { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; flex-wrap: wrap; margin-bottom: 28px; }
+  h1 { font-size: 28px; line-height: 1.15; letter-spacing: -0.02em; margin: 0 0 6px; font-weight: 650; }
+  .lead { margin: 0; color: var(--muted-foreground); max-width: 70ch; }
+  .tag { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; background: var(--proposal-muted); color: var(--proposal); font-size: 13px; font-weight: 600; }
+  .controls { display: flex; gap: 12px; flex-wrap: wrap; }
+  .seg { display: inline-flex; background: var(--muted); border-radius: 10px; padding: 3px; }
+  .seg button {
+    font: inherit; font-size: 14px; border: 0; background: transparent; color: var(--muted-foreground);
+    padding: 6px 12px; border-radius: 8px; cursor: pointer;
+    transition: background-color 140ms var(--ease), color 140ms var(--ease);
+  }
+  .seg button:hover { color: var(--foreground); }
+  .seg button[aria-pressed="true"] { background: var(--card); color: var(--foreground); font-weight: 600; }
+  .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
+  @media (max-width: 1100px) { .grid { grid-template-columns: 1fr; } }
+  article { background: var(--card); border-radius: 14px; padding: 20px; display: flex; flex-direction: column; gap: 14px; }
+  article h2 { margin: 0; font-size: 20px; letter-spacing: -0.01em; font-weight: 650; display: flex; align-items: baseline; gap: 10px; }
+  article h2 small { font-size: 14px; font-weight: 500; color: var(--muted-foreground); }
+  .shot {
+    display: block; border-radius: 10px; overflow: hidden; background: var(--muted);
+    aspect-ratio: 1440 / 900; text-decoration: none;
+    transition: transform 160ms var(--ease);
+  }
+  .shot:hover { transform: translateY(-2px); }
+  .shot img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .shot .missing { display: grid; place-items: center; height: 100%; color: var(--muted-foreground); font-size: 14px; }
+  dl { margin: 0; display: grid; grid-template-columns: 92px 1fr; gap: 8px 12px; font-size: 14px; }
+  dt { color: var(--muted-foreground); }
+  dd { margin: 0; }
+  .links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; }
+  .links a {
+    text-decoration: none; font-size: 14px; padding: 6px 12px; border-radius: 8px; background: var(--muted);
+    transition: background-color 140ms var(--ease);
+  }
+  .links a:hover { background: color-mix(in oklch, var(--muted) 70%, var(--foreground) 12%); }
+  .links a.go { background: var(--primary); color: var(--primary-foreground); font-weight: 600; }
+  .links a.go:hover { background: color-mix(in oklch, var(--primary) 85%, var(--background)); }
+  footer { margin-top: 28px; color: var(--muted-foreground); font-size: 14px; }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+  @media (max-width: 640px) { .wrap { padding: 20px 16px 48px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div>
+      <h1>Redesign do admin · três direções</h1>
+      <p class="lead">As mesmas três telas (Início, Alunos, Ficha do aluno) e a página de Fundamentos em cada direção, com os mesmos dados fictícios. Elas diferem em estrutura, não só em cor. <span class="tag">Proposta · nada foi aceito</span></p>
+    </div>
+    <div class="controls" aria-label="Miniaturas">
+      <div class="seg" role="group" aria-label="Tela">
+        <button data-tela="inicio" aria-pressed="true">Início</button>
+        <button data-tela="alunos">Alunos</button>
+        <button data-tela="ficha">Ficha</button>
+        <button data-tela="fundamentos">Fundamentos</button>
+      </div>
+      <div class="seg" role="group" aria-label="Tema">
+        <button data-tema="claro" aria-pressed="true">Claro</button>
+        <button data-tema="escuro">Escuro</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="grid" id="grid"></div>
+
+  <footer>Abra cada direção para navegar entre as telas e trocar o tema. Decisões, tradeoffs e o mapeamento para os tokens do <code>packages/ui</code> estão em WORKSHOP.md.</footer>
+</div>
+
+<script>
+  const direcoes = [
+    {
+      id: "a-pedra", nome: "A · Pedra", mundo: "lápis-lazúli",
+      ideia: "Trilho lateral ultramar, conteúdo sobre calcita fria. Camadas só por degrau de tom, sem bordas. Newsreader nos títulos, Hanken Grotesk na operação.",
+      gesto: "Dourado significa “pede atenção agora” e nada mais: um veio no menu, na lista de pendências, na linha do aluno. Tela sem dourado é dia limpo.",
+      risco: "É a mais próxima da marca atual (azul + dourado), então pode parecer “o mesmo, só mais limpo”. Com os volumes atuais o dourado acende em 8 de 10 pendências: sem uma regra do que é “agora”, ele vira ruído.",
+    },
+    {
+      id: "b-estagios", nome: "B · Estágios", mundo: "a coleção de livros",
+      ideia: "Barra superior com áreas e subpáginas, sem trilho, página larga. Tabela mestre-detalhe com painel lateral. Bricolage Grotesque + Figtree.",
+      gesto: "Lombada do estágio: todo aluno e turma carrega a cor chapada do seu estágio, sempre junto do código. No Início, os alunos viram uma estante.",
+      risco: "Seis cores categóricas em toda tela disputam atenção com as cores de status. Exige uma regra de domínio (prefixo da turma → estágio) e a barra superior aguenta menos áreas que um trilho.",
+    },
+    {
+      id: "c-embarque", nome: "C · Embarque", mundo: "sinalização de aeroporto",
+      ideia: "Trilho preto compacto e cabeçalho-placa amarelo com o número principal em escala monumental. Densa: linhas de 36–40px, filtros em chips.",
+      gesto: "Amarelo só para “você está aqui / próximo destino”: item atual do menu, faixa de localização, aba ativa, linha selecionada. Nunca status.",
+      risco: "Contraste e densidade altos podem cansar num uso de 8 horas. O amarelo não serve como texto e fica perto do âmbar de alerta; o número monumental só funciona onde existe um número que importa.",
+    },
+  ];
+  const telas = { inicio: "Início", alunos: "Alunos", ficha: "Ficha", fundamentos: "Fundamentos" };
+  let tela = "inicio", tema = "claro";
+
+  function render() {
+    document.getElementById("grid").innerHTML = direcoes.map((d) => `
+      <article>
+        <h2>${d.nome} <small>${d.mundo}</small></h2>
+        <a class="shot" href="${d.id}/index.html?tela=${tela}&tema=${tema}" aria-label="Abrir ${d.nome} em ${telas[tela]}, tema ${tema}">
+          <img src="screenshots/${d.id}/${tela}-${tema}.png" alt="${d.nome}: ${telas[tela]}, tema ${tema}" loading="lazy"
+               onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'missing',textContent:'Screenshot ainda não gerado'}))">
+        </a>
+        <dl>
+          <dt>Ideia</dt><dd>${d.ideia}</dd>
+          <dt>Gesto</dt><dd>${d.gesto}</dd>
+          <dt>Risco</dt><dd>${d.risco}</dd>
+        </dl>
+        <div class="links">
+          <a class="go" href="${d.id}/index.html?tela=inicio&tema=${tema}">Abrir direção</a>
+          ${Object.entries(telas).filter(([k]) => k !== "inicio").map(([k, v]) => `<a href="${d.id}/index.html?tela=${k}&tema=${tema}">${v}</a>`).join("")}
+          <a href="${d.id}/tokens.css">tokens.css</a>
+        </div>
+      </article>`).join("");
+  }
+  document.querySelectorAll("[data-tela]").forEach((b) => b.addEventListener("click", () => {
+    tela = b.dataset.tela;
+    document.querySelectorAll("[data-tela]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+    render();
+  }));
+  document.querySelectorAll("[data-tema]").forEach((b) => b.addEventListener("click", () => {
+    tema = b.dataset.tema;
+    document.querySelectorAll("[data-tema]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+    render();
+  }));
+  render();
+</script>
+</body>
+</html>

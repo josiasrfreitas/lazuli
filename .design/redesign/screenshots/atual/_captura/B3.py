@@ -1,0 +1,40 @@
+from sub import *
+T="5165ea80-6652-4202-9a32-55185918bfb3"
+specs=[
+("pedagogico/docentes","filtro-atuacao","/professores",[("click","Atuação")]),
+("pedagogico/docentes","filtro-acesso","/professores",[("click","Acesso")]),
+("pedagogico/docentes","pendencias-docente","/professores",[("click","Pendências de docente")]),
+("pedagogico/docentes","busca-sem-resultado","/professores",[("type","zzzxqk")]),
+("pedagogico/ficha-docente","editar-cadastro",f"/professores/{T}",[("click","Editar cadastro")]),
+("pedagogico/ficha-docente","mais-acoes",f"/professores/{T}",[("click","Mais ações do docente")]),
+("pedagogico/ficha-docente","popover-saude",f"/professores/{T}",[("click","Como funciona a saúde dos alunos")]),
+("pedagogico/ficha-docente","detalhes-aprendizagem",f"/professores/{T}",[("click","Ver detalhes",0)]),
+("pedagogico/agenda-aulas","agendar-atendimento","/aulas",[("click","Agendar atendimento")]),
+("pedagogico/agenda-aulas","aula-aberta","/aulas",[("click","Regular, Connect 2")]),
+("pedagogico/agenda-aulas","filtro-experimental","/aulas",[("click","Filtrar por Experimental")]),
+("pedagogico/calendario-academico","configurar","/aulas?visao=academico",[("click","Configurar")]),
+("pedagogico/calendario-academico","novo-evento","/aulas?visao=academico",[("click","Novo evento")]),
+("pedagogico/calendario-academico","dia-aberto","/aulas?visao=academico",[("click","1 de julho de 2026")]),
+("pedagogico/estagios","nova-track","/estagios",[("click","Nova track")]),
+("pedagogico/estagios","reordenar","/estagios",[("click","Reordenar")]),
+("pedagogico/estagios","adicionar-estagio","/estagios",[("click","Adicionar estágio")]),
+("pedagogico/estagio-detalhe","aba-ppt","/estagios/b1ebe538-14a9-4b3b-b3a0-87f205ad9e95",[("click","PPT")]),
+("pedagogico/estagio-detalhe","provas","/estagios/b1ebe538-14a9-4b3b-b3a0-87f205ad9e95",[("click","Provas (2)")]),
+("pedagogico/estagio-detalhe","nova-hora-aula","/estagios/b1ebe538-14a9-4b3b-b3a0-87f205ad9e95",[("click","Nova hora-aula")]),
+("pedagogico/analytics","demonstracao","/pedagogico/analytics",[("click","Ver demonstração")]),
+("pedagogico/analytics","assunto","/pedagogico/analytics",[("click","Assunto")]),
+("pedagogico/avaliacoes","turma-aberta","/avaliacoes",[("click","E1-SEG/QUA-16:00")]),
+("comercial/analytics","aba-fechamentos","/comercial/analytics",[("click","Fechamentos")]),
+("comercial/colaboradores","novo-colaborador","/colaboradores",[("click","Novo colaborador")]),
+("comercial/colaboradores","mais-filtros","/colaboradores",[("click","Mais filtros")]),
+("comercial/colaboradores","ficha-colaborador","/colaboradores",[("click","Renata Cavalcanti")]),
+("comercial/colaboradores","busca-sem-resultado","/colaboradores",[("type","zzzxqk")]),
+("comercial/leads","novo-lead","/interessados",[("click","Novo lead")]),
+("comercial/leads","busca-sem-resultado","/interessados",[("type","zzzxqk")]),
+("comercial/lead-detalhe","mais-acoes","/interessados/e2105abf-6d7a-fcf6-6f98-4ba261e7c558",[("click","Mais ações do lead")]),
+("comercial/lead-detalhe","agendar-nivelamento","/interessados/e2105abf-6d7a-fcf6-6f98-4ba261e7c558",[("click","Agendar nivelamento")]),
+("comercial/lead-detalhe","agendar-experimental","/interessados/e2105abf-6d7a-fcf6-6f98-4ba261e7c558",[("click","Agendar experimental")]),
+]
+i=[k for k,x in enumerate(specs) if x[1]=='adicionar-estagio'][0]+1
+specs=specs[i:]
+run(specs); print("DONE")
