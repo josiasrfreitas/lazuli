@@ -66,7 +66,7 @@ Quem retomar começa por aqui. Atualizado a cada fatia.
 
 ## Pedidos do dono
 
-- 2026-12-11: **prioridade da Fase 2: 1º desacoplamento, 2º melhoria visual.** Em cada módulo, primeiro migrar para os primitivos e tokens de papel (tirar estilo decidido pela tela), depois o refinamento visual. Na dúvida entre os dois, o desacoplamento vence. O adversário confere também se sobrou acoplamento (cartão pintado à mão, cor por nome, valor solto).
+- 2026-12-11: **prioridade da Fase 2: 1º melhoria visual, 2º desacoplamento** (o dono corrigiu a primeira leitura). O desacoplamento (fatia 2.0, primitivos e tokens de papel) continua no plano, mas não pode atrasar nem empobrecer a melhoria visual; na dúvida entre os dois, o visual vence.
 
 - 2026-12-11: **Fase 2 começa pela fatia 2.0 · desacoplamento** (detalhe no #339): primitivo de superfície `Card`/`Surface` em `packages/ui` + lint contra `var(--card)`/`border` soltos em CSS de tela; tokens de papel para gráficos e categorias (sem colidir com status e dourado); legendas por significado, nunca nome de cor. Módulos depois só migram.
 
