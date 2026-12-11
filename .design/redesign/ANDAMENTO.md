@@ -58,11 +58,15 @@ Quem retomar começa por aqui. Atualizado a cada fatia.
 
 ## Falta
 
+- **Agora:** construtor da 1.5 corrigindo a conferência dos docs + regressão do professor (entrelinhas h3/body sem fixar na baseline; popups select/search-select/floating-toolbar com fio). Depois: commit, CI verde em #341/#346/#350 (avisar o dono), fechamento do #346 (corpo, ready, menção). Capturas da 1.4 `claro-00/01` no comentário são anteriores à correção de alinhamento: usar capturas novas no fechamento.
+
 - 1.3 dividida: 1.3a (cartão, botão, badge, campo, foco, avatar), 1.3b (DataTable, barra de filtros), 1.3c (DetailHeader, RecordTabs, diálogo, popover, toast, pendências da 1.2).
 
 - Fases 1, 2 e 3.
 
 ## Pedidos do dono
+
+- 2026-12-11: **Fase 2 começa pela fatia 2.0 · desacoplamento** (detalhe no #339): primitivo de superfície `Card`/`Surface` em `packages/ui` + lint contra `var(--card)`/`border` soltos em CSS de tela; tokens de papel para gráficos e categorias (sem colidir com status e dourado); legendas por significado, nunca nome de cor. Módulos depois só migram.
 
 - 2026-12-11: **adversário: no máximo 15 minutos por rodada** (passada e conferência). Prazo no briefing = início + 15 min. Construtor segue com o prazo do briefing.
 
