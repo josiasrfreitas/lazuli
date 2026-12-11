@@ -40,6 +40,10 @@ const TIER_WORDS: Record<UrgencyTier, string> = {
   info: "acompanhar",
   calm: "no prazo",
 };
+/** Only these tiers earn the gold stripe (frontend README, "Attention gold"). */
+const GOLD_TONES: ReadonlySet<UrgencyTier> = new Set(["critical", "attention"]);
+const goldMark = (tone: UrgencyTier): "attention" | undefined =>
+  GOLD_TONES.has(tone) ? "attention" : undefined;
 
 export type PendingGroupView = {
   meta: PendingGroupMeta;
@@ -91,7 +95,13 @@ export function PendingAccordionGroup({
     else if (item.current) closeAnchored(item.current, () => setOpen(false));
   };
   return (
-    <li ref={item} className={styles.group} data-open={open} data-area={meta.area}>
+    <li
+      ref={item}
+      className={styles.group}
+      data-open={open}
+      data-area={meta.area}
+      data-mark={goldMark(group.tone)}
+    >
       <div className={styles.header}>
         <button
           type="button"
@@ -304,7 +314,7 @@ function CaseRows({
 function CaseRow({ row }: { row: PendingRow }): ReactElement {
   const context = [row.fact, row.detail, row.amount].filter(Boolean).join(" · ");
   return (
-    <li className={styles.rowItem}>
+    <li className={styles.rowItem} data-mark={goldMark(row.tone)}>
       <Link
         href={row.href}
         className={styles.row}
