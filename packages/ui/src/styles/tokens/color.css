@@ -60,6 +60,7 @@
   --surface-sunken: #e8eaf0; /* well inside a card */
   --popover: #ffffff; /* raised: same tone as the surface plus a shadow */
   --popover-hover: var(--secondary-hover); /* hover on raised · 1.32 on popover */
+  --popover-active: #cdd1de; /* pressed on raised · 1.52 on popover · 1.16 over hover */
   --popover-foreground: var(--foreground);
   --field: #ffffff;
   --table-heading: var(--card); /* the heading is no longer a coloured band */
@@ -224,6 +225,7 @@
   --surface-sunken: #0e1431;
   --popover: #1b2450; /* raised */
   --popover-hover: #2a3570; /* hover on raised · 1.30 on popover (secondary-hover gave 1.12) */
+  --popover-active: #364384; /* pressed on raised · 1.62 on popover · 1.25 over hover */
   --popover-foreground: var(--foreground);
   --field: #0e1431;
   --table-heading: var(--card);

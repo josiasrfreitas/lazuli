@@ -40,6 +40,28 @@ idênticos. Só mudaram a cor do fio (transparente) e a sombra do ⌘K.
 Diálogo fio #9aa59e, popover #c9d1cb, ⌘K fio #9aa59e sem sombra e destaque `#dcebe3` (accent), foco
 da aba 3px `#2f7a60` externo, X do diálogo com hover accent, toast com fio e tingimento de status.
 
+## Correções após o adversário (sobre 0f74a3b1, sem commit)
+
+1. **Hover de linha e opção em superfície elevada** (`surface.css`): dentro de `.bg-popover` e
+   `.lz-command-menu`, fora do professor, `hover:bg-accent:hover` e
+   `data-highlighted:bg-accent[data-highlighted]` resolvem para `--popover-hover`. Só a utilidade de
+   hover é remapeada; `--accent` não foi redefinido, porque estados selecionados dentro de diálogo
+   (passo atual do stepper, segmentado pressionado, avatar, turma escolhida) leem `bg-accent` e
+   ficariam iguais ao hover. Controle marcado/selecionado/pressionado fica de fora. O destaque do
+   ⌘K (`--accent-active` em `.lz-command-item`) e o chip ativo (`bg-background`) não mudam.
+   Medido no popover "Situação" de `/recebiveis?status=vencidas` (hover real pelo Orca): linha em
+   hover `#dde0ea` claro / `#2a3570` escuro (1,32 / 1,30; antes `accent` 1,17 / 1,13); "Vencida"
+   marcada ao lado mantém o checkbox `#2740a8` / `#8fa4ff` (em hover `#1f3590` / `#a9b8ff`).
+   Professor: linha em hover `#dcebe3` (accent), como antes.
+2. **Pressionado em superfície elevada:** token `--popover-active` (claro `#cdd1de`, 1,52 sobre o
+   popover e 1,16 sobre o hover; escuro `#364384`, 1,62 e 1,25). Secundária e fantasma em
+   `.bg-popover`/⌘K: hover `--popover-hover`, pressionado `--popover-active`. Professor segue
+   `accent`/`accent-active` (`#1e3a30`/`#264a3e` no escuro).
+3. **Anel da aba sublinhada:** fica como está (anel interno de 2px, ~2px do rótulo). Já está colado
+   à borda; afastar exigiria anel mais fino (abaixo de 2px) ou anel fora da caixa, e um
+   pseudo-elemento que passe da aba aumenta a largura rolável do `RecordTabsList` (a última aba
+   termina na borda do rolador), criando rolagem horizontal ao focar.
+
 ## Fica para módulos / fora
 
 - Palavra de status visível no toast: não entrou, porque mudaria largura e altura do aviso.
