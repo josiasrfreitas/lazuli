@@ -40,6 +40,7 @@ Quem retomar começa por aqui. Atualizado a cada fatia.
 - **A EC2 desliga sozinha 4 h depois de cada boot** (desligamento limpo; boots de 2026-12-09 a 11
   duram 4h00m10s). Depois de cada boot: subir o vigia, conferir login na aba do Orca e retomar.
   O disco sobrevive; processos e agentes, não.
+- O `next-server` sai do grupo de processos do `pnpm dev`. O vigia antigo o deixava vivo ao reiniciar, o novo falhava com a porta ocupada e o `development.mjs` desregistrava a rota do proxy (404 em tudo, 05:43 e 06:23 de 2026-12-11). Corrigido: o vigia mata o `next-server` desta worktree pelo `cwd`.
 - Nunca usar `pkill -f` com padrão que case com a própria linha de comando do shell (mata o shell).
 - **Vídeo:** gravação real (`record`) só existe em página hospedada no host SSH; com página
   hospedada no desktop do dono, `exec` é bloqueado. Ver "Pedidos do dono".
