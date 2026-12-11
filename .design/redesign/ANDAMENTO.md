@@ -58,6 +58,8 @@ Quem retomar começa por aqui. Atualizado a cada fatia.
 
 ## Falta
 
+- **2026-12-11 ~15:30 Maceió: Fase 1 FECHADA.** #346 ready, CI verde em 0285d089, corpo atualizado, menção feita. #341 e #350 verdes. Próximo: Fase 2 começa pela 2.0 (empilhada sobre #346), prioridade 1º visual, 2º desacoplamento. Este commit de ANDAMENTO ficou local para não reabrir a CI do #346; enviar junto com o primeiro push da Fase 2.
+
 - **Agora:** construtor da 1.5 corrigindo a conferência dos docs + regressão do professor (entrelinhas h3/body sem fixar na baseline; popups select/search-select/floating-toolbar com fio). Depois: commit, CI verde em #341/#346/#350 (avisar o dono), fechamento do #346 (corpo, ready, menção). Capturas da 1.4 `claro-00/01` no comentário são anteriores à correção de alinhamento: usar capturas novas no fechamento.
 
 - 1.3 dividida: 1.3a (cartão, botão, badge, campo, foco, avatar), 1.3b (DataTable, barra de filtros), 1.3c (DetailHeader, RecordTabs, diálogo, popover, toast, pendências da 1.2).
