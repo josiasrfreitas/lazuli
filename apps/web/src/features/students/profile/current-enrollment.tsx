@@ -25,7 +25,7 @@ export function CurrentEnrollment({
   return (
     <article
       aria-label="Matrícula vigente"
-      className="min-w-0 border border-border bg-record-summary-surface"
+      className="min-w-0 rounded-lg border border-transparent bg-card"
     >
       <div className="grid gap-5 px-5 py-4 lg:grid-cols-2 lg:gap-8">
         <div className="grid content-start gap-3">

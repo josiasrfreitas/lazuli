@@ -15,7 +15,6 @@
   gap: 1rem;
 }
 .heading h2 {
-  font-family: var(--lz-font-display);
   font-size: var(--lz-text-panel-title);
   font-weight: 600;
   color: var(--heading);
@@ -42,12 +41,12 @@
   padding: 0.5rem 0.75rem;
   text-align: left;
   color: var(--card-foreground);
-  background: var(--secondary);
+  background: var(--surface-sunken);
   border-radius: var(--radius-md);
   cursor: pointer;
 }
 .row:hover {
-  background: var(--accent-hover);
+  background: var(--row-selected);
 }
 .row:focus-visible,
 .feedback button:focus-visible {
