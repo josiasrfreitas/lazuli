@@ -214,6 +214,7 @@ The administrative student, class and teacher records use `DetailHeader`, `Recor
 `RecordTabsList` for the header, tab-strip overflow and panel transitions.
 Each owns the selected URL section, its allowed tabs and edit locks. The teacher record opens
 on the overview and accepts both `?secao=` links and previous section fragments.
-The compact record title and operational listing title use `--lz-text-h2`.
+The compact record title uses `--lz-text-h2`; the operational listing title (`DataTablePage`) uses
+`--lz-text-page-title`, like `PageFrame`.
 Section headings using the 18px panel scale read `--lz-text-panel-title` in
 `packages/ui/src/styles/tokens/typography.css`.
