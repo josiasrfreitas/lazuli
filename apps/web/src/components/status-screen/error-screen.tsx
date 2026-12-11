@@ -14,17 +14,18 @@ import { StatusScreen } from "./status-screen";
 export function ErrorScreen({
   digest,
   placement,
-  reset,
+  retry,
 }: {
   digest: string | undefined;
   placement: "page" | "inset";
-  reset: () => void;
+  /** Must fetch the page again: Next's `reset` alone re-renders a server failure unchanged. */
+  retry: () => void;
 }): ReactNode {
   return (
     <StatusScreen
       actions={
         <>
-          <Button onClick={reset} size="lg">
+          <Button onClick={retry} size="lg">
             Tentar novamente
           </Button>
           <Button nativeButton={false} render={<Link href="/" />} size="lg" variant="secondary">

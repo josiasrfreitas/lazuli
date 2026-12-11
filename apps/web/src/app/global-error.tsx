@@ -11,10 +11,8 @@ import "./globals.css";
 /** Replaces the root layout, so it brings its own document, styles, fonts and theme. */
 export default function GlobalError({
   error,
-  reset,
 }: {
   error: Error & { digest?: string };
-  reset: () => void;
 }): ReactElement {
   useEffect(() => {
     // Server render failures are captured by onRequestError with their original stack.
@@ -34,7 +32,14 @@ export default function GlobalError({
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOTSTRAP }} />
       </head>
       <body>
-        <ErrorScreen digest={error.digest} placement="page" reset={reset} />
+        {/* The root layout failed, so only a full load can fetch the page again. */}
+        <ErrorScreen
+          digest={error.digest}
+          placement="page"
+          retry={() => {
+            window.location.reload();
+          }}
+        />
       </body>
     </html>
   );
