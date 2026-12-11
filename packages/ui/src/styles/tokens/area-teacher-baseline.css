@@ -1,0 +1,49 @@
+/*
+ * The teacher area keeps its look while the admin moves to Pedra (decision 0028).
+ * area-teacher.css overrides most semantic roles; these are the remaining tokens it
+ * inherited from :root before Pedra, pinned to their previous values. Remove a line
+ * here only when the teacher area is redesigned or area-teacher.css takes it over.
+ */
+html[data-area="teacher"] {
+  --lz-font-display: Cambria, Georgia, "Times New Roman", serif;
+  --lz-font-numeric: Calibri, "Segoe UI", Helvetica, Arial, sans-serif;
+  --lz-leading-display: 1.1;
+  --lz-text-h1: 2rem;
+  --lz-leading-h1: 1.15;
+  --lz-text-h2: 1.5rem;
+  --lz-leading-h2: 1.25;
+  --lz-text-h3: 1.1875rem;
+  --lz-text-panel-title: 1.125rem;
+  --lz-text-body: 1rem;
+  --lz-text-control: 0.84375rem;
+  --lz-leading-control: 1.25;
+  --lz-leading-caption: 1.385;
+  --lz-text-micro: 0.6875rem;
+  --lz-leading-micro: 1.36;
+  --lz-tracking-label: 0.04em;
+  --lz-radius-sm: 0.125rem;
+  --lz-radius-md: 0.25rem;
+  --lz-radius-lg: 0.375rem;
+  --lz-radius-xl: 0.5rem;
+  --lz-shadow-sm: 0 1px 2px rgb(15 27 51 / 8%);
+  --lz-shadow-md: 0 4px 10px rgb(15 27 51 / 12%);
+  --lz-shadow-lg: 0 12px 28px rgb(15 27 51 / 16%);
+  --lz-duration-base: 180ms;
+  --lz-duration-slow: 280ms;
+  --lz-opacity-disabled: 0.5;
+}
+
+html[data-area="teacher"]:not(.dark) {
+  --conversion-panel: var(--lz-ref-blue-800);
+  --financial-ink: var(--lz-ref-espresso);
+  --financial-muted: #4f6074;
+  --financial-received: var(--lz-ref-blue-700);
+}
+
+html[data-area="teacher"].dark {
+  --conversion-panel: #213e7b;
+  --financial-received: #80b3ff;
+  --lz-shadow-sm: 0 1px 2px rgb(0 0 0 / 32%);
+  --lz-shadow-md: 0 4px 10px rgb(0 0 0 / 40%);
+  --lz-shadow-lg: 0 12px 28px rgb(0 0 0 / 48%);
+}

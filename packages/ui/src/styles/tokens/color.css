@@ -49,34 +49,37 @@
 .light {
   color-scheme: light;
 
-  /* Surfaces: canvas → work surface → floating surface; fields stay identifiable. */
-  --background: #e7dedb;
-  --foreground: var(--lz-ref-espresso);
+  /* Pedra (decision 0028). Surfaces step by tone: background → surface → raised; borders stay
+     on tables and fields only, shadows only on floating layers. Contrast (WCAG 2.x) beside. */
+  --background: #f2f3f6;
+  --foreground: #14182b; /* 15.83:1 on background */
   --heading: var(--foreground);
-  --card: var(--lz-ref-blush);
+  --card: #ffffff;
   --record-summary-surface: var(--card);
   --card-foreground: var(--foreground);
-  --popover: #fffaf8;
+  --surface-sunken: #e8eaf0; /* well inside a card */
+  --popover: #ffffff; /* raised: same tone as the surface plus a shadow */
   --popover-foreground: var(--foreground);
-  --field: #fffaf8;
-  --table-heading: #d7cbc7;
-  --table-heading-foreground: var(--lz-ref-espresso);
+  --field: #ffffff;
+  --table-heading: var(--card); /* the heading is no longer a coloured band */
+  --table-heading-foreground: #5a6178;
   --table-heading-border: var(--border);
   --toolbar: color-mix(in oklch, var(--table-heading) 58%, var(--card));
-  --muted: #ece3e0;
-  --muted-foreground: #655853;
+  --muted: #e8eaf0;
+  --muted-foreground: #5a6178; /* 6.15 on #fff · 5.54 on background · 5.11 on sunken */
 
-  /* Blue carries actions and selection. Warm surfaces anchor operational data. */
-  --primary: var(--lz-ref-blue-700);
-  --primary-hover: var(--lz-ref-blue-800);
-  --primary-active: var(--lz-ref-navy);
-  --primary-foreground: var(--lz-ref-blush);
-  --secondary: #eee6e2;
+  /* Ultramarine carries actions and selection: a single action blue. */
+  --primary: #2740a8; /* 8.80 with #fff */
+  --primary-hover: #1f3590;
+  --primary-active: #182a75;
+  --primary-foreground: #ffffff;
+  --secondary: #e8eaf0;
+  --secondary-hover: #dde0ea;
   --secondary-foreground: var(--foreground);
-  --accent: var(--lz-ref-blue-100);
-  --accent-hover: #d4e1f0;
-  --accent-active: #cfdfed;
-  --accent-foreground: var(--lz-ref-blue-800);
+  --accent: #e9edfb;
+  --accent-hover: #dfe5fa;
+  --accent-active: #d6def8;
+  --accent-foreground: #1f3590; /* 8.96 on accent */
   --agenda-regular-surface: #1765b5;
   --agenda-personalized-surface: #7041aa;
   --agenda-vip-surface: #007378;
@@ -94,31 +97,37 @@
   --contract-foreground: #9d4c12;
   --experimental-surface: #e3f2ee;
   --experimental-foreground: #24665c;
-  --interactive: var(--lz-ref-blue-700);
+  --interactive: #2740a8;
   --interactive-hover: var(--primary-hover);
   --interactive-active: var(--primary-active);
   --chart-gold: #79502c;
-  --brand-link: var(--lz-ref-blue-700);
+  --brand-link: var(--interactive);
   --brand-link-hover: var(--primary-hover);
   --brand-link-active: var(--primary-active);
-  --ring: var(--lz-ref-blue-600);
+  --ring: #2740a8;
 
-  /* Nested separators are quieter than frames; control borders remain distinct. */
-  --border: #c8bab5;
-  --border-subtle: #e3d8d4;
-  --border-strong: #aa9993;
-  --input: #796861;
-  --brand: var(--lz-ref-blue-700);
-  --brand-foreground: var(--lz-ref-blush);
+  /* Pyrite gold means "needs attention now" and nothing else: only pending items classified
+     critical or attention (pending-urgency.ts), as a mark. Never a button, never decoration. */
+  --attention: #a27810; /* mark · 4.02 on #fff · 3.62 background · 3.44 selected row */
+  --attention-foreground: #7a5a10; /* gold text · 6.37 on #fff · reserved */
+  --attention-muted: #fbf3df;
+
+  /* Rules only where the web expects them: table rows and fields. */
+  --border: #dfe2ea;
+  --border-subtle: #eceef3;
+  --border-strong: #b9becd;
+  --input: #7d839a; /* field outline · 3.76 on #fff · 3.13 on muted (Pedra #868ca3 gave 2.77) */
+  --brand: var(--primary);
+  --brand-foreground: var(--primary-foreground);
   --brand-rule: var(--border);
-  --icon: var(--lz-ref-blue-700);
-  --selection-indicator: var(--lz-ref-blue-700);
+  --icon: var(--primary);
+  --selection-indicator: var(--primary);
   --icon-active: var(--selection-indicator);
 
-  /* The top bar blends into the light canvas; the sidebar anchors navigation. */
-  --navigation: var(--primary);
+  /* Ultramarine rail. */
+  --navigation: #1b2a6b;
   --navigation-bar: var(--background);
-  --conversion-panel: var(--lz-ref-blue-800);
+  --conversion-panel: var(--navigation);
   --pending-panel: var(--card);
   /* Pending areas: identity hues by meaning (money, teaching, registration, lessons, meetings).
      Urgency stays on the status roles. Ink on surface ≥ 5.6:1. */
@@ -133,36 +142,54 @@
   --pending-area-appointments-ink: #1b6466;
   --pending-area-appointments-surface: #dcefee;
   --financial-panel: var(--card);
-  --financial-ink: var(--lz-ref-espresso);
-  --financial-muted: #4f6074;
-  --financial-received: var(--lz-ref-blue-700);
+  --financial-ink: var(--foreground);
+  --financial-muted: var(--muted-foreground);
+  --financial-received: var(--chart-received);
   --financial-contracts: var(--lz-ref-espresso);
-  --navigation-foreground: var(--lz-ref-white);
-  --navigation-muted: var(--lz-ref-blue-50);
-  --navigation-active: var(--lz-ref-blue-800);
-  --navigation-border: var(--lz-ref-blue-900);
-  --navigation-icon: var(--lz-ref-ink-light);
-  --navigation-marker: var(--lz-ref-gold);
-  --navigation-focus: var(--lz-ref-blue-200);
+  --navigation-foreground: #ffffff; /* 13.21 */
+  --navigation-muted: #b8c2ec; /* 7.53 */
+  --navigation-group: #9aa6de; /* group label · 5.59 */
+  --navigation-hover: #22337a;
+  --navigation-active: #2a3a82;
+  --navigation-border: var(--navigation-hover);
+  --navigation-icon: var(--navigation-muted);
+  --navigation-marker: var(--navigation-foreground);
+  --navigation-attention: #e0b24a; /* gold dot on the rail · 6.69 */
+  --navigation-focus: #b8c2ec;
 
-  --success: #205333;
-  --success-muted: #e9f3ed;
-  --warning: #805d16;
-  --warning-muted: #faf1db;
-  --info: var(--lz-ref-blue-700);
-  --info-muted: var(--lz-ref-blue-50);
-  --destructive: #ad354b;
-  --destructive-hover: #91283d;
-  --destructive-active: #772134;
-  --destructive-foreground: var(--lz-ref-white);
-  --destructive-muted: #faecef;
+  /* Row states. */
+  --row-hover: #f5f6fa;
+  --row-selected: var(--accent);
+
+  /* Status. Warning is amber, kept apart from the attention gold: amber is text or badge,
+     gold is only a mark. */
+  --success: #205333; /* 8.95 on #fff · Pedra #1f7a4d fails the success button at 80% opacity */
+  --success-muted: #e3f3ea;
+  --warning: #a85200; /* 5.42 on #fff · 4.89 on background · 4.51 on sunken */
+  --warning-muted: #fdf2e8;
+  --info: var(--primary);
+  --info-muted: var(--accent);
+  --destructive: #b3261e; /* 6.54 on #fff */
+  --destructive-hover: #951f18;
+  --destructive-active: #7c1912;
+  --destructive-foreground: #ffffff;
+  --destructive-muted: #fbe9e7;
   --over-capacity: #763c98;
   --over-capacity-muted: #f3ebf8;
 
-  --overlay: rgb(46 39 39 / 40%);
+  /* Data series: ultramarine, teal, orchid; apart from the gold and the status colours. */
+  --chart-1: #2f4fd0;
+  --chart-2: #15a09a;
+  --chart-3: #cc5fdd;
+  --chart-received: var(--chart-1);
+  --chart-forecast: var(--chart-2);
+  --chart-grid: #e6e8ee;
+
+  --overlay: rgb(20 24 43 / 40%);
+  --selection: rgb(39 64 168 / 18%);
   --scrollbar-track: transparent;
-  --scrollbar-thumb: var(--lz-ref-neutral-300);
-  --scrollbar-thumb-hover: var(--lz-ref-neutral-500);
+  --scrollbar-thumb: #868ca3; /* 3.34 on #fff · 3.01 on background */
+  --scrollbar-thumb-hover: #5a6178;
   --loading-book-cover-start: var(--lz-ref-blue-600);
   --loading-book-cover-end: var(--lz-ref-blue-800);
   --loading-book-paper: var(--lz-ref-white);
@@ -182,34 +209,37 @@
 .dark {
   color-scheme: dark;
 
-  --background: #0d1428;
-  --foreground: #e5ebfa;
+  /* Lapis night: near-black ultramarine, surfaces rise in light. */
+  --background: #0b1026;
+  --foreground: #e9ecf8; /* 15.96 */
   --academic-panel-surface: var(--card);
   --academic-panel-foreground: var(--foreground);
   --academic-panel-accent: var(--brand);
   --heading: var(--foreground);
-  --card: #151f38;
+  --card: #131a3a;
   --record-summary-surface: var(--card);
   --card-foreground: var(--foreground);
-  --popover: #1e2d4b;
+  --surface-sunken: #0e1431;
+  --popover: #1b2450; /* raised */
   --popover-foreground: var(--foreground);
-  --field: #101a30;
-  --table-heading: #202e4e;
-  --table-heading-foreground: var(--foreground);
+  --field: #0e1431;
+  --table-heading: var(--card);
+  --table-heading-foreground: #a3abcb;
   --table-heading-border: var(--border);
   --toolbar: color-mix(in oklch, var(--table-heading) 58%, var(--card));
-  --muted: #1b2944;
-  --muted-foreground: #aebcda;
-  --primary: #295fc9;
-  --primary-hover: #3066ce;
-  --primary-active: #214fae;
-  --primary-foreground: #f4f7ff;
-  --secondary: #213253;
+  --muted: #0e1431;
+  --muted-foreground: #a3abcb; /* 7.48 on surface · 6.53 on raised */
+  --primary: #8fa4ff; /* 7.22 on surface */
+  --primary-hover: #a9b8ff;
+  --primary-active: #bcc8ff;
+  --primary-foreground: #0b1026; /* 7.99 on primary */
+  --secondary: #1b2450;
+  --secondary-hover: #222c5e;
   --secondary-foreground: var(--foreground);
-  --accent: #223761;
-  --accent-hover: #293e65;
-  --accent-active: #26395c;
-  --accent-foreground: #d2e1f5;
+  --accent: #1e2b66;
+  --accent-hover: #24326f;
+  --accent-active: #293878;
+  --accent-foreground: #c7d0f8; /* 8.67 */
   --agenda-regular-surface: #284366;
   --agenda-regular-edge: #73acfa;
   --agenda-personalized-surface: #453457;
@@ -232,28 +262,34 @@
   --contract-foreground: #dcb596;
   --experimental-surface: #1c302d;
   --experimental-foreground: #92d0c2;
-  --interactive: #95bdff;
-  --interactive-hover: #b4d1ff;
-  --interactive-active: #c7ddff;
-  --chart-gold: var(--brand);
+  --interactive: #8fa4ff;
+  --interactive-hover: #a9b8ff;
+  --interactive-active: #bcc8ff;
+  --chart-gold: #d0b786;
   --brand-link: var(--interactive);
   --brand-link-hover: var(--interactive-hover);
   --brand-link-active: var(--interactive-active);
-  --ring: #81a9ff;
-  --border: #31415f;
-  --border-subtle: #24324e;
-  --border-strong: #485d84;
-  --input: #788db4;
-  --brand: #d0b786;
-  --brand-foreground: var(--lz-ref-navy);
+  --ring: #8fa4ff;
+
+  --attention: #e2b84c; /* mark · 9.05 on surface */
+  --attention-foreground: #e9c46a; /* 10.16 · reserved */
+  --attention-muted: #2e2814;
+
+  --border: #232c5a;
+  --border-subtle: #1b2350;
+  --border-strong: #36417a;
+  --input: #7782b3; /* 3.98 on raised · 3.53 on accent (Pedra #6b76a8 gave 3.00) */
+  --brand: var(--primary);
+  --brand-foreground: var(--primary-foreground);
   --brand-rule: var(--border);
-  --icon: #a6bce5;
-  --selection-indicator: #83acff;
+  --icon: var(--interactive);
+  --selection-indicator: var(--primary);
   --icon-active: var(--selection-indicator);
 
-  --navigation: #020619;
+  /* The rail is more saturated than the background: ultramarine stays the shell. */
+  --navigation: #101a4e;
   --navigation-bar: var(--background);
-  --conversion-panel: #213e7b;
+  --conversion-panel: var(--primary); /* carries --primary-foreground text: 7.99 */
   --pending-planning-ink: #d3b4ff;
   --pending-planning-surface: #402b59;
   --pending-follow-up-ink: #ffba78;
@@ -278,29 +314,45 @@
   --financial-ink: var(--foreground);
   --financial-muted: var(--muted-foreground);
   --financial-contracts: #bfadf3;
-  --financial-received: #80b3ff;
-  --navigation-marker: var(--selection-indicator);
-  --navigation-focus: var(--lz-ref-blue-200);
-  --navigation-foreground: var(--foreground);
-  --navigation-muted: var(--lz-ref-blue-100);
-  --navigation-active: #233c6b;
-  --navigation-border: var(--border-subtle);
-  --navigation-icon: var(--icon);
+  --financial-received: var(--chart-received);
+  --navigation-foreground: #ffffff;
+  --navigation-muted: #b8c2ec; /* 9.35 */
+  --navigation-group: #9aa6de; /* 6.94 */
+  --navigation-hover: #17225e;
+  --navigation-active: #1f2c70;
+  --navigation-border: var(--navigation-hover);
+  --navigation-icon: var(--navigation-muted);
+  --navigation-marker: var(--navigation-foreground);
+  --navigation-attention: #e2b84c; /* 8.75 */
+  --navigation-focus: #b8c2ec;
 
-  --success: #a1c6b0;
-  --success-muted: #20352b;
-  --warning: #d6bf8e;
-  --warning-muted: #3a3120;
-  --info: var(--interactive);
-  --info-muted: #192d50;
-  --destructive: #dfa2af;
-  --destructive-hover: #f3b0bd;
-  --destructive-active: #f7c5cf;
-  --destructive-foreground: #351520;
-  --destructive-muted: #3e252f;
+  --row-hover: #17204a;
+  --row-selected: #1e2a62;
+
+  --success: #6fcf9e;
+  --success-muted: #13302a; /* 7.48 */
+  --warning: #ff8a24; /* amber · 7.21 on surface · 7.98 on background */
+  --warning-muted: #33210f;
+  --info: var(--primary);
+  --info-muted: var(--accent);
+  --destructive: #f28b82;
+  --destructive-hover: #f6a39c;
+  --destructive-active: #f9b8b2;
+  --destructive-foreground: #2a0b08;
+  --destructive-muted: #3a1a1e; /* 6.53 */
   --over-capacity: #cdabe3;
   --over-capacity-muted: #34283f;
-  --overlay: rgb(5 8 14 / 64%);
-  --scrollbar-thumb: #465c80;
-  --scrollbar-thumb-hover: #7186ad;
+
+  /* Data series on #131a3a: always with direct labels and a 2px gap. */
+  --chart-1: #7088ff;
+  --chart-2: #1e9a90;
+  --chart-3: #d064c8;
+  --chart-received: var(--chart-1);
+  --chart-forecast: var(--chart-2);
+  --chart-grid: #1f2852;
+
+  --overlay: rgb(3 5 15 / 64%);
+  --selection: rgb(143 164 255 / 28%);
+  --scrollbar-thumb: #6b76a8; /* 3.87 on surface · 4.28 on background */
+  --scrollbar-thumb-hover: #8f9ac8;
 }
