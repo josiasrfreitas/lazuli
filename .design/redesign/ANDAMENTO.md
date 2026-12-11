@@ -12,7 +12,7 @@ Quem retomar começa por aqui. Atualizado a cada fatia.
 ## Agora
 
 - **Fase:** 1
-- **Fatia atual:** 1.3c · DetailHeader, abas, diálogo, popover, toast (construtor em andamento).
+- **Fatia atual:** 1.4 · página do design system + Storybook (não iniciada).
 
 ## Feito
 
@@ -27,6 +27,7 @@ Quem retomar começa por aqui. Atualizado a cada fatia.
 - 1.3a · primitivos básicos (commits 25e90f3d, 20b6744f; PR #346): botão, badge, segmentado, avatar, folga do foco, cartão utilitário sem fio. Adversário 7 → conferência 6 corrigidos + 1 adiado. Comentário postado.
 - Correção de paridade (f747b808, b6430538, 518f573a, 8e7615ea; comentário no PR #346): navegação da `main` de volta (trilho que abre por cima, avatar no topo, rodapé da conta), `AdminRail` apagado; varredura de paridade da Fase 1 e correções; controle 13,5 px e micro 11 px como na `main`, entrelinhas com px idêntico.
 - 1.3b · tabela e filtros (7c821e95; comentário no PR #346): só cor, fio e tom; adversário sem bloqueantes, diff de geometria vazio contra a `main` emulada.
+- 1.3c · ficha, abas, flutuantes (0f74a3b1, 791108e8, 24e834c2; comentário no PR #346): sem defeito de paridade; hover/pressionado em superfície elevada; regressão do checkbox inválido corrigida.
 - Pilha iniciada com `gh stack init --base main redesign-pedra`; PR #341 aberto como rascunho.
 
 ## Ambiente (diferenças em relação ao `RETOMADA.md`, que foi escrito num Mac)
