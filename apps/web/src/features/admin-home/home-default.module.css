@@ -24,11 +24,14 @@
   margin-bottom: 1.125rem;
 }
 
+/* Compact page header: the greeting uses the page-title step, on one line with its subtitle. */
 .welcome h1 {
   color: var(--heading);
-  font-size: 2rem;
-  line-height: 1.15;
-  letter-spacing: -0.035em;
+  font-family: var(--lz-font-display);
+  font-size: var(--lz-text-page-title);
+  font-weight: 500;
+  line-height: var(--lz-leading-page-title);
+  letter-spacing: var(--lz-tracking-display);
   overflow-wrap: anywhere;
 }
 
@@ -52,9 +55,6 @@
     align-items: flex-start;
     flex-direction: column;
     gap: 0.5rem;
-  }
-  .welcome h1 {
-    font-size: var(--lz-text-h1);
   }
 }
 

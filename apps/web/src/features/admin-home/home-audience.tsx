@@ -106,7 +106,7 @@ export function LeadConversion({ data }: { data: HomeData["leadConversion"] }): 
         preserveAspectRatio="none"
         aria-hidden="true"
       >
-        <rect width="100" height="8" rx="2" fill="currentColor" opacity="0.12" />
+        <rect width="100" height="8" rx="2" fill="var(--muted)" />
         <rect width={rate * PERCENT} height="8" rx="2" fill="currentColor" />
       </svg>
       <div

@@ -483,7 +483,6 @@
   background: var(--financial-panel);
   color: var(--financial-ink);
   --chart-gold: var(--financial-contracts);
-  --brand-link-hover: var(--financial-contracts);
 }
 
 .financialPanel .cashFigures > div:first-child dd,
@@ -491,8 +490,9 @@
   color: var(--financial-received);
 }
 
+/* The forecast figure takes the color of the "Previsto" series and legend. */
 .financialPanel .cashFigures > div:last-child dd {
-  color: var(--financial-contracts);
+  color: var(--financial-muted);
 }
 
 .financialPanel .cashFigures dt {
