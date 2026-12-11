@@ -14,9 +14,7 @@ export function Sidebar({ identity }: { identity: StaffIdentity }): ReactNode {
       data-slot="app-sidebar"
       className="group/sidebar hidden w-11.75 shrink-0 flex-col overflow-hidden border-r border-navigation-border bg-navigation text-navigation-foreground transition-[width] duration-300 ease-standard hover:w-43.75 has-[:focus-visible]:w-43.75 has-[[data-popup-open]]:w-43.75 motion-reduce:transition-none sm:flex"
     >
-      <div
-        className={`flex w-43.75 shrink-0 items-center border-b border-navigation-border px-1.75 ${identity.role === "TEACHER" ? "h-12" : "h-14"}`}
-      >
+      <div className="flex h-12 w-43.75 shrink-0 items-center border-b border-navigation-border px-1.75">
         <BrandSignature onNavy teacher={identity.role === "TEACHER"} />
       </div>
       <div

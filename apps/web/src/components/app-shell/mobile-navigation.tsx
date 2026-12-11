@@ -10,21 +10,13 @@ import { Button, Popover, PopoverContent, PopoverTrigger } from "@lazuli/ui";
 import { matchesNavHref, navSectionsFor } from "./nav-items";
 import styles from "./mobile-navigation.module.css";
 
-export function MobileNavigation({
-  identity,
-  hiddenFrom = "sm",
-}: {
-  identity: StaffIdentity;
-  /** The breakpoint where the desktop navigation takes over: the teacher sidebar at sm, the
-   * administrative rail at lg. */
-  hiddenFrom?: "sm" | "lg";
-}): ReactElement {
+export function MobileNavigation({ identity }: { identity: StaffIdentity }): ReactElement {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const [keyboard, setKeyboard] = useState(false);
   useEffect(() => setOpen(false), [pathname]);
   return (
-    <div className={hiddenFrom === "lg" ? "lg:hidden" : "sm:hidden"}>
+    <div className="sm:hidden">
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger
           render={

@@ -85,31 +85,6 @@
   background: var(--accent);
   color: var(--accent-foreground);
 }
-@media (min-width: 640px) {
-  :global(
-      [data-slot="app-sidebar"]:not([data-variant="rail"]):not(:hover):not(
-          :has(:focus-visible)
-        ):not(:has([data-popup-open]))
-    )
-    .panel {
-    display: none;
-  }
-  :global(
-      [data-slot="app-sidebar"]:not([data-variant="rail"]):not(:hover):not(
-          :has(:focus-visible)
-        ):not(:has([data-popup-open]))
-    )
-    .trigger
-    span,
-  :global(
-      [data-slot="app-sidebar"]:not([data-variant="rail"]):not(:hover):not(
-          :has(:focus-visible)
-        ):not(:has([data-popup-open]))
-    )
-    .chevron {
-    visibility: hidden;
-  }
-}
 @media (prefers-reduced-motion: reduce) {
   .trigger .chevron {
     transition: none;
@@ -149,22 +124,23 @@
   color: var(--selection-indicator);
 }
 
-/* Administrative rail: 30px rows like the rail links, 28px children without icons. */
+/* Administrative rail: 28px rows like the rail links, 26px children without icons. Hover only
+   brightens text; the current child carries the tone step and the marker. When a child is current,
+   the trigger stays open with strong text and no fill, so it never reads as the current page. */
 .group[data-rail="true"] .trigger {
   position: relative;
-  height: 1.875rem;
+  height: 1.75rem;
   padding: 0 0.625rem;
   white-space: nowrap;
-  transition:
-    background-color var(--lz-duration-fast) var(--lz-ease-standard),
-    color var(--lz-duration-fast) var(--lz-ease-standard);
+  transition: color var(--lz-duration-fast) var(--lz-ease-standard);
 }
-.group[data-rail="true"] .trigger:hover {
-  background: var(--navigation-hover);
+.group[data-rail="true"] .trigger:hover,
+.group[data-rail="true"] .trigger:hover > svg {
+  background: none;
   color: var(--navigation-foreground);
 }
 .group[data-rail="true"] .trigger[data-active="true"] {
-  background: var(--navigation-active);
+  background: none;
   color: var(--navigation-foreground);
   font-weight: 600;
 }
@@ -176,7 +152,7 @@
   padding: 0;
 }
 .group[data-rail="true"] .children a {
-  height: 1.75rem;
+  height: 1.625rem;
   padding: 0 0.625rem 0 2.25rem;
   border-radius: var(--radius-md);
   color: var(--navigation-muted);
@@ -185,7 +161,7 @@
   display: none;
 }
 .group[data-rail="true"] .children a:hover {
-  background: var(--navigation-hover);
+  background: none;
   color: var(--navigation-foreground);
 }
 .group[data-rail="true"] .children a[aria-current="page"] {

@@ -3,19 +3,12 @@
 import { LogOut } from "lucide-react";
 import type { ReactNode } from "react";
 
-import type { StaffIdentity, StaffRole } from "@lazuli/auth/server";
+import type { StaffIdentity } from "@lazuli/auth/server";
 import { Button } from "@lazuli/ui";
 import { AccountMenu } from "./account-menu";
+import { ROLE_LABELS } from "./role-labels";
 
 import { useSignOut } from "~/lib/use-sign-out";
-
-const ROLE_LABELS: Record<StaffRole, string> = {
-  SYSTEM_ADMIN: "Administração do sistema",
-  ADMIN: "Administração",
-  SECRETARY: "Secretaria",
-  TEACHER: "Docente",
-  FINANCE: "Financeiro",
-};
 
 export function AccountFooter({ identity }: { identity: StaffIdentity }): ReactNode {
   const { pending, failed, signOut } = useSignOut();

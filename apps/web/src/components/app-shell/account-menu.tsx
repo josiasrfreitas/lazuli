@@ -8,6 +8,7 @@ import { Avatar, Button, Popover, PopoverContent, PopoverTitle, PopoverTrigger }
 import { activateExperience, experienceHome } from "~/lib/staff-experience";
 import { useSignOut } from "~/lib/use-sign-out";
 import styles from "./account-menu.module.css";
+import { ROLE_LABELS } from "./role-labels";
 
 export function AccountMenu({ identity }: { identity: StaffIdentity }): ReactJSX.Element {
   const { pending, failed, signOut } = useSignOut();
@@ -73,7 +74,7 @@ function AccountTrigger({
 }): ReactJSX.Element {
   return (
     <PopoverTrigger
-      aria-label={`Conta de ${identity.name} · ${identity.role === "TEACHER" ? "Docente" : "Administração"}`}
+      aria-label={`Conta de ${identity.name} · ${ROLE_LABELS[identity.role]}`}
       title="Conta e perfis"
       data-keyboard={keyboard}
       data-account-trigger
@@ -121,6 +122,7 @@ function AccountMenuPanel(props: AccountMenuPanelProps): ReactJSX.Element {
     >
       <div className={styles.identity} data-menu-item>
         <PopoverTitle>{identity.name}</PopoverTitle>
+        {identity.role !== "TEACHER" && <p className={styles.role}>{ROLE_LABELS[identity.role]}</p>}
         <p className={styles.email}>{identity.email}</p>
       </div>
       <AccountRoles {...props} />

@@ -2,16 +2,15 @@
   position: relative;
 }
 
-/* Keep every page's width stable while the teacher navigation expands. The administrative
-   rail (`data-variant="rail"`) sits in the flow instead. */
+/* Keep every page's width stable while the teacher navigation expands. */
 @media (min-width: 640px) {
-  .shell > :global([data-slot="app-sidebar"]:not([data-variant="rail"])) {
+  .shell > :global([data-slot="app-sidebar"]) {
     position: absolute;
     inset-block: 0;
     inset-inline-start: 0;
     z-index: 30;
   }
-  .shell > :global([data-slot="app-sidebar"]:not([data-variant="rail"])) + div {
+  .shell > :global([data-slot="app-sidebar"]) + div {
     margin-inline-start: 2.9375rem;
   }
 }
