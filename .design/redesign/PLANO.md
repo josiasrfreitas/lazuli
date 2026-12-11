@@ -90,8 +90,23 @@ Remover tokens e estilos antigos sem uso, revisar Storybook, passada do adversá
    - todo modal, wizard e popover da fatia aberto e conferido;
    - largura estreita onde o admin a suporta;
    - subcaso do inventário que não foi tocado;
-   - regressão de comportamento em relação ao "antes".
+   - regressão de comportamento em relação ao "antes" (ver abaixo).
      Devolve uma lista de defeitos com captura. Não corrige.
+
+   **Paridade de comportamento com a `main` é item obrigatório e vem primeiro** em todo briefing de
+   adversário (pedido do dono em 2026-12-11, depois que a 1.2 trocou o trilho que abre por cima por
+   uma coluna fixa). O redesign muda aparência, nunca comportamento. O adversário lê o código da
+   `main` (`git show main:<arquivo>`) de tudo o que a fatia tocou e compara, medindo no browser
+   quando der:
+   - largura e altura úteis do conteúdo em 1024, 1366 e 1440 (o que empurra, o que sobrepõe);
+   - o que abre, fecha, expande, rola ou some, e com qual gatilho (hover, foco, clique, tecla);
+   - onde ficam as ações e os menus (posição e quantidade de cliques até elas);
+   - ordem de Tab, atalhos, Esc, Enter;
+   - o que aparece em cada largura (quebras de 640/1024/1280).
+     Toda diferença que não seja só de cor, tipo, raio, fio, sombra ou espaçamento é defeito
+     bloqueante, mesmo que o protótipo ou este plano a peçam: o protótipo é contrato visual, não de
+     comportamento. Mudança de comportamento só com pedido explícito do dono.
+
 3. **Construtor** corrige em lote. O adversário confere uma vez. Defeito que sobrar vai para o
    comentário da fatia como pendente, com motivo.
 4. **Commit** da fatia na branch da camada. As capturas não entram nela: vão para a branch
