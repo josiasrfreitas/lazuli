@@ -53,6 +53,13 @@ da aba 3px `#2f7a60` externo, X do diálogo com hover accent, toast com fio e ti
    hover `#dde0ea` claro / `#2a3570` escuro (1,32 / 1,30; antes `accent` 1,17 / 1,13); "Vencida"
    marcada ao lado mantém o checkbox `#2740a8` / `#8fa4ff` (em hover `#1f3590` / `#a9b8ff`).
    Professor: linha em hover `#dcebe3` (accent), como antes.
+   Ajuste após a conferência (791108e8): o `:not(...)` ganhou `[aria-invalid="true"]` e
+   `[data-invalid]` (checkbox inválido em hover volta a `--destructive-muted`: medido `#fbe9e7` /
+   `#3a1a1e` no popover "Situação" com `aria-invalid` posto no DOM); a regra de hover fica em
+   `@media (hover: hover)`; `focus-visible:bg-accent` (ações de `student-finance.tsx`, linhas de
+   `payment-method-field.tsx`) também resolve para `--popover-hover` (medido `#2a3570` no escuro).
+   Nenhum outro elemento com `hover:bg-accent` tem hover de status próprio; `data-[selected]` já
+   estava excluído.
 2. **Pressionado em superfície elevada:** token `--popover-active` (claro `#cdd1de`, 1,52 sobre o
    popover e 1,16 sobre o hover; escuro `#364384`, 1,62 e 1,25). Secundária e fantasma em
    `.bg-popover`/⌘K: hover `--popover-hover`, pressionado `--popover-active`. Professor segue

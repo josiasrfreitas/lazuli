@@ -59,25 +59,46 @@ html:not([data-area="teacher"]) [data-slot="table-header"] {
 }
 
 /*
- * Hover on a raised surface (dialog, sheet, popover, select, ⌘K). `--accent` on `--popover` is
- * 1.17:1 light and 1.13:1 dark, so a row, option or checkbox with `hover:bg-accent` (or a
- * keyboard-highlighted option with `data-highlighted:bg-accent`) barely moved. There the hover
- * resolves to --popover-hover (1.32 / 1.30). Only the hover utilities are remapped: selected and
- * pressed states that paint `bg-accent` keep their tint, and a checked or selected control is
- * left alone so hover never hides its state. The teacher area keeps the accent.
+ * Hover and focus on a raised surface (dialog, sheet, popover, select, ⌘K). `--accent` on
+ * `--popover` is 1.17:1 light and 1.13:1 dark, so a row, option or checkbox with
+ * `hover:bg-accent` or `focus-visible:bg-accent` (or a keyboard-highlighted option with
+ * `data-highlighted:bg-accent`) barely moved. There these resolve to --popover-hover (1.32 / 1.30).
+ * Only these utilities are remapped: selected and pressed states that paint `bg-accent` keep their
+ * tint, and a checked, selected or invalid control is left alone so its own state colour wins.
+ * Hover follows Tailwind's `hover:` and applies only where the pointer can hover. The teacher area
+ * keeps the accent.
  */
+@media (hover: hover) {
+  html:not([data-area="teacher"])
+    :is(.bg-popover, .lz-command-menu)
+    .hover\:bg-accent:hover:not(
+      [aria-checked="true"],
+      [aria-selected="true"],
+      [aria-pressed="true"],
+      [aria-invalid="true"],
+      [data-checked],
+      [data-selected],
+      [data-pressed],
+      [data-invalid]
+    ) {
+    background-color: var(--popover-hover);
+  }
+}
+
 html:not([data-area="teacher"])
   :is(.bg-popover, .lz-command-menu)
   :is(
-    .hover\:bg-accent:hover,
+    .focus-visible\:bg-accent:focus-visible,
     :is(.data-highlighted\:bg-accent, .data-\[highlighted\]\:bg-accent)[data-highlighted]
   ):not(
     [aria-checked="true"],
     [aria-selected="true"],
     [aria-pressed="true"],
+    [aria-invalid="true"],
     [data-checked],
     [data-selected],
-    [data-pressed]
+    [data-pressed],
+    [data-invalid]
   ) {
   background-color: var(--popover-hover);
 }
