@@ -4,7 +4,11 @@
  *
  *   node --import tsx scripts/tutorial/seed-turma-historia.ts --hora 14:00
  *
- * `--hora` é o início da aula de sexta (a aula dura 1h30). Rodar na manhã da gravação, antes da
+ * `--hora` é o início da aula de sexta (a aula dura 1h30). `--aula-hoje HH:MM-HH:MM` (opcional) põe a
+ * aula de hoje num horário em que a tela já a libera, para gravar fora do horário real: cancela a
+ * aula de hoje presa ao horário semanal (sem apagá-la) e cria uma aula avulsa de hoje nesse horário;
+ * cancela também as outras aulas de hoje do professor, para a da história ser a primeira do Início.
+ * Pode ser rodado de novo só para mover o horário. Rodar na manhã da gravação, antes da
  * aula: as aulas de hoje em diante vêm do mesmo gerador do worker; as anteriores, de
  * `past-sessions.ts`. Todas as aulas passadas recebem chamada e conteúdo pelo mesmo comando da tela
  * de registro, exceto a última antes de hoje, que fica sem baixa (cena 4.8). Não cria notas (o
@@ -39,6 +43,7 @@ const ACCOUNTS = [
 ];
 
 const { startTime, endTime } = parseHour(process.argv);
+const todayLesson = parseToday(process.argv);
 const database = stagingDatabase();
 try {
   const teacher = await database.user.findUniqueOrThrow({
@@ -61,6 +66,58 @@ function parseHour(argv: string[]): { startTime: string; endTime: string } {
   const hhmm = (minutes: number) =>
     `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
   return { startTime: hhmm(start), endTime: hhmm(end) };
+}
+
+function parseToday(argv: string[]): { start: string; end: string } | null {
+  const index = argv.indexOf("--aula-hoje");
+  if (index < 0) return null;
+  const match = /^([0-2]\d:[0-5]\d)-([0-2]\d:[0-5]\d)$/.exec(argv[index + 1] ?? "");
+  if (!match || match[1]! >= match[2]!)
+    throw new Error("Use --aula-hoje HH:MM-HH:MM, com início antes do fim.");
+  return { start: match[1]!, end: match[2]! };
+}
+
+const clock = (hhmm: string): Date => new Date(`1970-01-01T${hhmm}:00.000Z`);
+
+async function moveTodayLesson(
+  classId: string,
+  teacherId: string,
+  todayIso: string,
+  lesson: { start: string; end: string },
+): Promise<string> {
+  const today = new Date(`${todayIso}T00:00:00Z`);
+  // Other lessons of the teacher today would take the top of his Início.
+  await database.classSession.updateMany({
+    where: {
+      usualTeacherId: teacherId,
+      date: today,
+      deletedAt: null,
+      status: "SCHEDULED",
+      classRecord: { is: null },
+      NOT: { classId, scheduleSlotId: null },
+    },
+    data: { status: "CANCELLED" },
+  });
+  const loose = await database.classSession.findFirst({
+    where: { classId, date: today, scheduleSlotId: null, deletedAt: null },
+  });
+  if (loose) {
+    await database.classSession.update({
+      where: { id: loose.id },
+      data: { startTime: clock(lesson.start), endTime: clock(lesson.end), status: "SCHEDULED" },
+    });
+    return loose.id;
+  }
+  const created = await database.classSession.create({
+    data: {
+      classId,
+      usualTeacherId: teacherId,
+      date: today,
+      startTime: clock(lesson.start),
+      endTime: clock(lesson.end),
+    },
+  });
+  return created.id;
 }
 
 async function seed(teacher: {
@@ -209,6 +266,10 @@ async function seed(teacher: {
     );
   }
 
+  const lessonToday = todayLesson
+    ? await moveTodayLesson(classId, teacher.id, todayIso, todayLesson)
+    : null;
+
   const klass = await database.class.findUniqueOrThrow({
     where: { id: classId },
     select: { portalClassName: true },
@@ -226,6 +287,7 @@ async function seed(teacher: {
       recordedNow: toRecord.length,
       leftPending: leftPending?.date.toISOString().slice(0, 10) ?? null,
       lessonToday: today > 0,
+      looseLessonToday: lessonToday ? { id: lessonToday, ...todayLesson } : null,
     }),
   );
 }
