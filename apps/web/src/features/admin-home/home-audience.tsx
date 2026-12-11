@@ -7,9 +7,9 @@ import styles from "./home-audience.module.css";
 
 type AgeGroups = HomeData["studentAges"];
 const COLORS: Record<string, string> = {
-  children: "var(--chart-gold)",
-  teens: "var(--lesson-personalized-foreground)",
-  adults: "var(--interactive)",
+  children: "var(--chart-2)",
+  teens: "var(--chart-3)",
+  adults: "var(--chart-1)",
   unknown: "var(--muted-foreground)",
 };
 const PERCENT = 100;

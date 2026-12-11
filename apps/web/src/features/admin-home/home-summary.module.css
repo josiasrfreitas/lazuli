@@ -8,9 +8,13 @@
   min-width: 0;
   border-radius: var(--radius-lg);
   padding: 0.875rem 1rem;
-  border: 1px solid var(--border);
+  /* Pedra: a card is a tone step over the page. The border stays transparent so nothing moves. */
+  border: 1px solid transparent;
   background: var(--card);
   color: var(--card-foreground);
+  --focus-gap: var(--card);
+  --lz-shadow-focus: 0 0 0 2px var(--focus-gap), 0 0 0 4px var(--ring);
+  --lz-shadow-focus-invalid: 0 0 0 2px var(--focus-gap), 0 0 0 4px var(--destructive);
 }
 
 .enrollments {
@@ -161,15 +165,15 @@
 
 .chartLegend i {
   width: 1rem;
-  border-top: 2px solid var(--success);
+  border-top: 2px solid currentColor;
 }
 
+/* The legend marks draw the same colors as the plotted lines. */
 .chartLegend span:first-child i {
   color: var(--financial-received);
 }
 
 .chartLegend span:nth-child(2) i {
-  border-color: var(--info);
   border-top-style: dashed;
   color: var(--financial-muted);
 }
@@ -248,6 +252,7 @@
   background: var(--popover);
   color: var(--popover-foreground);
   font-size: var(--lz-text-caption);
+  box-shadow: var(--lz-shadow-md);
 }
 
 .loading {
@@ -477,10 +482,8 @@
 .composition .financialPanel {
   background: var(--financial-panel);
   color: var(--financial-ink);
-  border-color: color-mix(in oklch, var(--financial-panel) 78%, var(--financial-muted));
   --chart-gold: var(--financial-contracts);
   --brand-link-hover: var(--financial-contracts);
-  --ring: var(--financial-muted);
 }
 
 .financialPanel .cashFigures > div:first-child dd,
@@ -494,12 +497,4 @@
 
 .financialPanel .cashFigures dt {
   color: var(--financial-muted);
-}
-
-.composition > .conversion {
-  background: var(--conversion-panel);
-  border-color: var(--conversion-panel);
-  color: var(--primary-foreground);
-  --brand-link-hover: var(--primary-foreground);
-  --ring: var(--primary-foreground);
 }
