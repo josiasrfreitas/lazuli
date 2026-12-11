@@ -3,6 +3,7 @@ import type { StudentPendingFacts, StudentPendingKind } from "@lazuli/validators
 
 import { EM_DASH, formatBRLFromCents, formatDateOnlyBR } from "~/lib/format";
 import {
+  documentsTone,
   healthTone,
   occurrenceTone,
   renewalTone,
@@ -112,7 +113,7 @@ function nextClassWaitingCell({ nextClass }: Facts): PendingCellVm {
 
 function documentsCell({ documents }: Facts): PendingCellVm {
   if (!documents) return EMPTY;
-  const tone = tier(documents.missing.length, URGENCY_LIMITS.documents);
+  const tone = documentsTone(documents.missing.length);
   return {
     kind: "badges",
     badges: documents.missing.map((kind) => ({ label: DOCUMENT_LABELS[kind], tone })),
@@ -318,7 +319,7 @@ const CHIPS: Record<StudentPendingKind, ChipBuilder> = {
     documents
       ? {
           label: `Anexos (${documents.missing.length})`,
-          tone: tier(documents.missing.length, URGENCY_LIMITS.documents),
+          tone: documentsTone(documents.missing.length),
         }
       : null,
   health: ({ health }) =>
