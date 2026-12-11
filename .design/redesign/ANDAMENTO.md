@@ -12,7 +12,7 @@ Quem retomar começa por aqui. Atualizado a cada fatia.
 ## Agora
 
 - **Fase:** 1
-- **Fatia atual:** 1.1 · tokens e fontes (camada `redesign/fundacao`)
+- **Fatia atual:** 1.2 · casca (trilho, barra de topo, moldura de página)
 
 ## Feito
 
@@ -22,6 +22,7 @@ Quem retomar começa por aqui. Atualizado a cada fatia.
 - 0.1 · inventário concluído (commit 61233aa9): 158 telas, `RELATORIO.md`, galeria. Publicado no PR #341 (comentário de fatia + 10 de galeria, imagens na branch `screenshots/pr-341`). Problemas de fluxo → issue #344. Fora: área do professor (login de docente negado pelo controle de permissões) e `/login`/`/cadastrar-senha` (derrubam a ponte do Orca).
 - 0.2 · protótipo A revisado (commit 4db083e8): construtor → adversário (16 defeitos) → correção → conferência (13 corrigidos, 2 parciais, 1 fora). Pendências viram critério de aceite das fatias 1.2 (casca) e 1.3 (primitivos); lista no comentário da fatia no PR #341.
 - PR #341 fechado: bateria rodada (format, lint, typecheck, test, build ok; test:integration e test:transport falham por `Semester_no_overlap_excl`, sem mudança de código no ramo → issue #345). Perguntas no #339 (volume do dourado, score em duas cores, marca no trilho).
+- 1.1 · tokens e fontes (commits 282d2374, 2299565f; PR #346): construtor → adversário (14) → correção → conferência (8 corrigidos, 2 parciais, resto adiado). Fontes locais via `next/font/local` em `apps/web/src/app/fonts/`. Área do professor preservada por `area-teacher-baseline.css`. Pendências no comentário da fatia (saídas × permanência no analytics, vizinhanças de cor, painel acadêmico circular, legenda do Início, folga do foco, abas cortadas, avatar em serifa, borda em cartão, copy "Turquesa", Storybook).
 - Pilha iniciada com `gh stack init --base main redesign-pedra`; PR #341 aberto como rascunho.
 
 ## Ambiente (diferenças em relação ao `RETOMADA.md`, que foi escrito num Mac)
@@ -64,7 +65,11 @@ Quem retomar começa por aqui. Atualizado a cada fatia.
 - Score em duas cores (nível da pendência × faixa de saúde): manter as duas regras (pergunta no #339).
 - Marca no trilho: usar coruja e letreiro atuais como estão (pergunta no #339).
 
-## Pendências do protótipo que viram aceite na Fase 1
+## Pendências que viram aceite nas próximas fatias
+
+Da 1.1 → 1.3 (primitivos): folga do anel de foco na superfície real; foco das abas sem corte; avatar/eventos em Hanken; cartão sem borda. → módulos: saídas no analytics, vizinhanças de cor, painel acadêmico, legenda do Início, copy de legenda sem nome de cor.
+
+Do protótipo:
 
 1. Grupo aberto do trilho não pode fazer o trilho passar do viewport em 1366×768.
 2. Acordeão de pendências: o painel aberto entra na área visível; `aria-controls` válido.
