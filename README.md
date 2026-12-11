@@ -4,24 +4,47 @@ Lazuli is a management system for one English-language school in Brazil. It supp
 attendance, finance, reporting, and Portal responsibilities. The interface is Portuguese-BR and
 business time is `America/Sao_Paulo`.
 
-## Development status — 2026-07-27
+## Development status — 2026-12-11
 
 This is a dated, non-executable status snapshot, not a backlog or implementation specification.
-Lazuli is not production-ready. Data migration, report/PDF worker execution, and all frontend
-implementation remain unfinished. Portal submission is required in the final MVP phase as a daily
-automated attendance job that displays errors or required information; it is not implemented yet.
-Credentials, 2FA, name matching, retries, and exact failure handling remain future work-item
-details. Non-authentication operational messaging is deferred pending management review; Better
-Auth magic-link delivery is not part of that deferral.
 
-Use the assigned work item for current scope, completion checks, dependencies, and tests.
+Lazuli runs on AWS in two remote environments, `staging` and `prod`, each with its own EC2 host,
+database, bucket, and Hatchet namespace. The web app covers the administrative areas (home and
+pending work, leads and placement, students, contracts, finance, classes and class formation,
+lessons, assessments, staff, calendar and settings) and a separate teacher area under
+`/professor`. The worker handles scheduled and heavy work such as exports, reports, e-mail, and
+calendar reconciliation.
+
+This snapshot does not assert the state of legacy data migration or of the daily Portal attendance
+submission; check the assigned work item for those. Use the work item for current scope,
+completion checks, dependencies, and tests.
 
 ## Repository map
 
-- `apps/` — web and worker applications.
-- `packages/` — API, auth, database, domain, job contracts, integrations, worker handlers, UI, and validators.
-- `infra/` — infrastructure placeholders and local support.
+- `apps/web` and `apps/worker` — the Next.js application and the worker process. `apps/storybook`
+  hosts component stories; `apps/document-prototype` is a prototype, not product code.
+- `packages/` — `api`, `auth`, `db`, and `domain` hold orchestration, identity, persistence, and
+  pure rules; `job-contracts`, `integrations`, and `worker-handlers` define the worker boundary;
+  `storage` and `logging` are shared services; `ui` and `validators` are shared libraries.
+- `tooling/` — shared configuration.
+- `infra/` — [environment map](infra/README.md), the [Pulumi project](infra/pulumi/README.md) for
+  AWS, deploy scripts, and local support.
+- `scripts/` — workspace setup, seed, checks run by the Git hooks, and one-off maintenance scripts.
+- [`CONTEXT.md`](CONTEXT.md) — domain vocabulary. [`AGENTS.md`](AGENTS.md) — constraints for coding
+  agents.
 - [`docs/decisions/`](docs/decisions/README.md) — accepted durable engineering constraints.
+  [`docs/frontend/`](docs/frontend/README.md) and [`docs/testing/`](docs/testing/README.md) own the
+  frontend and test standards.
+
+## Environments and delivery
+
+Pull requests run the `CI` workflow (static checks, unit, integration and transport tests, build).
+A successful `CI` run on `main` triggers the `Deploy application` workflow for the environment
+named by the repository variable `CD_TARGET_ENVIRONMENT`. The same workflow can be dispatched by
+hand for `staging` or `prod`, in `smoke` or `application` mode; `application` applies migrations and
+replaces web and worker. Remote processes start through `pnpm start:remote` and
+`pnpm start:worker:remote`, which validate the environment before starting. See
+[`infra/README.md`](infra/README.md) for what each environment owns.
 
 ## Setup
 
@@ -34,7 +57,8 @@ Docker Compose for local services.
    `pnpm dev:worker`. Web is available at the hostname shown by `pnpm workspace:status`.
 
 Common commands: `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm test:integration`,
-`pnpm test:transport`, `pnpm build`, and `pnpm format:check`.
+`pnpm test:transport`, `pnpm build`, and `pnpm format:check`. The full lint and static-check pass is
+memory-heavy; [`AGENTS.md`](AGENTS.md) reserves it for the delivery gate, one command at a time.
 
 Web development and production builds use Turbopack with the Rayon/SWC thread pool defaulting to
 two threads. Override it when needed with `RAYON_NUM_THREADS=4 pnpm dev` or
@@ -201,9 +225,6 @@ for component implementation files.
 `styles.css` export contains only shared theme and base CSS; each host must import it from a
 host-owned Tailwind entrypoint. The web `components.json` is for product compositions and hooks
 local to `apps/web`, while shared primitives remain in `packages/ui`.
-
-Web development and builds use Webpack because workspace packages use `.js` specifiers that
-resolve to TypeScript source. The current setup is intentionally not compatible with Turbopack.
 
 ### Issue implementation command
 
