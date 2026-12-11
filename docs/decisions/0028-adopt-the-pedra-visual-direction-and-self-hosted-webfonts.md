@@ -19,7 +19,10 @@ their values, so components keep consuming roles, not raw colours:
 - An ultramarine labelled rail, grouped by area, replaces the current navigation.
 - Gold means "needs attention now" and nothing else. It lights only for pending items classified
   `critical` or `attention` by `apps/web/src/lib/pending-urgency.ts`, and is never used for
-  buttons or decoration. `--warning` maps to the attention role; there is no separate amber.
+  buttons or decoration. Gold is only ever a mark (stripe, dot), never text. Warnings keep a
+  separate amber role (`--warning`) for text and badges, calibrated apart from gold, and a
+  pending item's level is never conveyed by colour alone: critical and attention also carry an
+  icon and a word.
 - Three chart series (`--chart-1..3`) are kept apart from the signature and status colours.
 - Light and dark themes are both designed and use the same roles; text keeps 4.5:1 and
   interface elements 3:1 contrast.
