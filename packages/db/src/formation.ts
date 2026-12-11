@@ -31,6 +31,27 @@ export async function readNextActiveStageIds(
   return new Map(rows.map(({ id, nextStageId }) => [id, nextStageId]));
 }
 
+/**
+ * Source assessments with at least one live grade. Absent grades let re-enrollment assume
+ * continuity; the board and the pre-entry re-check must read this through the same rule.
+ */
+export async function readAssessmentsWithGrades(
+  database: Pick<TransactionClient, "$kysely">,
+  assessmentIds: string[],
+): Promise<Set<string>> {
+  if (assessmentIds.length === 0) return new Set();
+  const rows = await database.$kysely
+    .selectFrom("AssessmentGrade as grade")
+    .innerJoin("StageAssessment as assessment", "assessment.id", "grade.assessment_id")
+    .select("grade.assessment_id as assessmentId")
+    .distinct()
+    .where("grade.assessment_id", "in", assessmentIds)
+    .where("grade.deleted_at", "is", null)
+    .where("assessment.deleted_at", "is", null)
+    .execute();
+  return new Set(rows.map((row) => row.assessmentId));
+}
+
 export const contractAt = (at: Date): Prisma.ContractWhereInput => ({
   deletedAt: null,
   terminatedAt: null,

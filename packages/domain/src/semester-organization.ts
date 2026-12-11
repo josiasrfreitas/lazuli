@@ -14,6 +14,8 @@ export type SemesterEligibility = {
     scheduleType: "REGULAR" | "PERSONALIZED" | "VIP";
     decision: string | null;
     confirmed: boolean;
+    /** Any non-deleted grade on the source stage assessment, whatever its date or completeness. */
+    gradesRecorded: boolean;
   } | null;
   plan: {
     scheduleType: "REGULAR" | "PERSONALIZED" | "VIP";
@@ -80,8 +82,24 @@ function academicDecisionBlockers(input: SemesterEligibility, source: Source): s
   return blockers;
 }
 
+/**
+ * Without any grade or decision for the source stage, the school has no academic evidence to
+ * stop progression, so advancing or repeating is assumed instead of waiting for a decision that
+ * cannot be confirmed. Attendance does not count: it never yields a decision.
+ */
+export function assumesContinuityWithoutRecords(input: SemesterEligibility): boolean {
+  const source = input.source;
+  return (
+    (input.mode === "ADVANCE" || input.mode === "REPEAT") &&
+    Boolean(source) &&
+    !source?.decision &&
+    !source?.gradesRecorded
+  );
+}
+
 function hasAcademicDecision(input: SemesterEligibility, source: Source): boolean {
   const advancing = input.mode === "ADVANCE";
+  if (assumesContinuityWithoutRecords(input)) return true;
   if (advancing && input.cohortAdvance && !source.decision) return true;
   return source.confirmed && source.decision === (advancing ? "APPROVED" : "REPEAT");
 }

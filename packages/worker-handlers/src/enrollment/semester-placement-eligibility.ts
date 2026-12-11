@@ -1,5 +1,5 @@
 import type { TransactionClient } from "@lazuli/db";
-import { readNextActiveStageIds } from "@lazuli/db/formation";
+import { readAssessmentsWithGrades, readNextActiveStageIds } from "@lazuli/db/formation";
 import { effectiveTeacherId, type SemesterEligibility } from "@lazuli/domain";
 import { dateOnly, type Placement } from "./semester-placement-data.js";
 
@@ -9,6 +9,8 @@ export async function eligibility(
 ): Promise<SemesterEligibility> {
   const entryOn = dateOnly(row.entryAction!.effectiveDate);
   const nextStageId = await scheduledNextStageId(database, row);
+  const assessmentId = row.sourceProgress?.assessmentId;
+  const graded = await readAssessmentsWithGrades(database, assessmentId ? [assessmentId] : []);
   return {
     entryOn,
     semesterId: row.semesterId,
@@ -20,7 +22,10 @@ export async function eligibility(
       row.stage && !row.stage.deletedAt && row.stage.track.status === "ACTIVE"
         ? { id: row.stage.id, trackId: row.stage.trackId }
         : null,
-    source: sourceEligibility(row, nextStageId),
+    source: sourceEligibility(row, {
+      nextStageId,
+      gradesRecorded: Boolean(assessmentId && graded.has(assessmentId)),
+    }),
     plan: planEligibility(row, entryOn),
   };
 }
@@ -37,7 +42,7 @@ async function scheduledNextStageId(
 
 function sourceEligibility(
   row: Placement,
-  nextStageId: string | null,
+  { nextStageId, gradesRecorded }: { nextStageId: string | null; gradesRecorded: boolean },
 ): SemesterEligibility["source"] {
   const source = row.sourceProgress;
   const enrollment = row.sourceEnrollment;
@@ -51,6 +56,7 @@ function sourceEligibility(
     scheduleType: enrollment.class.scheduleType,
     decision: source.assessment?.decision ?? null,
     confirmed: Boolean(source.assessment?.confirmedAt && !source.assessment.deletedAt),
+    gradesRecorded,
   };
 }
 function planEligibility(row: Placement, entryOn: string): SemesterEligibility["plan"] {

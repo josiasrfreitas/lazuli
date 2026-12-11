@@ -7,6 +7,7 @@ const riskLabels = {
   classClosed: formationBlocker.classClosed,
   lowGrade: "Notas insuficientes",
   incomplete: "Notas incompletas",
+  continuityAssumed: "Sem registro acadêmico: continuidade assumida",
   lowAttendance: "Frequência baixa",
   missingAttendance: "Presença sem registros",
   lowHealth: "Health Score baixo",
@@ -46,7 +47,9 @@ function academicReasons(row: Placement): AttentionReason[] {
   const { attention } = row;
   const reasons: AttentionReason[] = [];
   if (attention.grades === "NEEDS_SUPPORT") reasons.push(reason("grades", "lowGrade"));
-  if (attention.gradesIncomplete || attention.grades === "INCOMPLETE")
+  // Without any grade or decision the review accepts the advance or repeat; say so instead.
+  if (row.continuityAssumed) reasons.push(reason("grades", "continuityAssumed"));
+  else if (attention.gradesIncomplete || attention.grades === "INCOMPLETE")
     reasons.push(reason("grades", "incomplete"));
   if (attention.attendance === null) reasons.push(reason("attendance", "missingAttendance"));
   else if (attention.attendanceFlagged) reasons.push(reason("attendance", "lowAttendance"));
@@ -161,7 +164,7 @@ export function matchesFilter(row: Placement, filter: string): boolean {
 
 const legacyAttentionGroups: Record<string, string[]> = {
   contract: ["missingContract", "earlyContractEnd"],
-  grades: ["lowGrade", "incomplete"],
+  grades: ["lowGrade", "incomplete", "continuityAssumed"],
   attendance: ["lowAttendance", "missingAttendance"],
   engagement: ["leaving", "lowHealth", "other"],
 };

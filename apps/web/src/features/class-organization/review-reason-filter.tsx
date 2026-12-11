@@ -28,6 +28,7 @@ const reasons = [
   [contractGroup, "material", "Material sem compra registrada"],
   [academicGroup, "lowGrade", "Notas insuficientes"],
   [academicGroup, "incomplete", "Notas incompletas"],
+  [academicGroup, "continuityAssumed", "Sem registro acadêmico: continuidade assumida"],
   [academicGroup, "lowAttendance", "Frequência baixa"],
   [academicGroup, "missingAttendance", "Presença sem registros"],
   ["Continuidade", "leaving", "Risco de saída"],

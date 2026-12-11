@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import {
+  assumesContinuityWithoutRecords,
   semesterPlacementBlockers,
   type SemesterEligibility,
 } from "../src/semester-organization.js";
@@ -19,6 +20,7 @@ const eligible: SemesterEligibility = {
     scheduleType: "REGULAR",
     decision: "APPROVED",
     confirmed: true,
+    gradesRecorded: true,
   },
   plan: {
     scheduleType: "REGULAR",
@@ -105,5 +107,80 @@ void it("permits a current-semester transfer and only PPT continuity across seme
       source: { ...continuation.source!, decision: "REPEAT" },
     }),
     [],
+  );
+});
+
+const withoutRecords: SemesterEligibility = {
+  ...eligible,
+  source: { ...eligible.source!, decision: null, confirmed: false, gradesRecorded: false },
+};
+
+void it("assumes continuity when the source stage has no grade and no decision", () => {
+  assert.deepEqual(semesterPlacementBlockers(withoutRecords), []);
+  assert.equal(assumesContinuityWithoutRecords(withoutRecords), true);
+  const repeat: SemesterEligibility = {
+    ...withoutRecords,
+    mode: "REPEAT",
+    stage: { id: "C1", trackId: "connect" },
+    plan: { ...withoutRecords.plan!, sharedStageId: "C1" },
+  };
+  assert.deepEqual(semesterPlacementBlockers(repeat), []);
+  assert.equal(assumesContinuityWithoutRecords(repeat), true);
+});
+
+void it("still enforces stage progression when continuity is assumed without records", () => {
+  assert.deepEqual(
+    semesterPlacementBlockers({
+      ...withoutRecords,
+      stage: { id: "C3", trackId: "connect" },
+      plan: { ...withoutRecords.plan!, sharedStageId: "C3" },
+    }),
+    ["Avanço exige o próximo estágio da mesma trilha"],
+  );
+  assert.deepEqual(
+    semesterPlacementBlockers({
+      ...withoutRecords,
+      mode: "REPEAT",
+      stage: { id: "C2", trackId: "connect" },
+    }),
+    ["Repetência deve manter o estágio"],
+  );
+});
+
+void it("keeps requiring a confirmed decision once any grade or decision is recorded", () => {
+  const partial = { ...withoutRecords.source!, gradesRecorded: true };
+  assert.deepEqual(semesterPlacementBlockers({ ...withoutRecords, source: partial }), [
+    "Aprovação pedagógica pendente",
+  ]);
+  assert.equal(assumesContinuityWithoutRecords({ ...withoutRecords, source: partial }), false);
+  assert.deepEqual(
+    semesterPlacementBlockers({
+      ...withoutRecords,
+      mode: "REPEAT",
+      stage: { id: "C1", trackId: "connect" },
+      plan: { ...withoutRecords.plan!, sharedStageId: "C1" },
+      source: partial,
+    }),
+    ["Confirmação de repetência pendente"],
+  );
+  const decided = { ...withoutRecords.source!, decision: "REPEAT" };
+  assert.deepEqual(semesterPlacementBlockers({ ...withoutRecords, source: decided }), [
+    "Aprovação pedagógica pendente",
+  ]);
+  assert.equal(assumesContinuityWithoutRecords({ ...withoutRecords, source: decided }), false);
+});
+
+void it("does not mark continuation or new entries as assumed continuity", () => {
+  assert.equal(
+    assumesContinuityWithoutRecords({
+      ...withoutRecords,
+      mode: "CONTINUE",
+      stage: { id: "C1", trackId: "connect" },
+    }),
+    false,
+  );
+  assert.equal(
+    assumesContinuityWithoutRecords({ ...withoutRecords, mode: "ENTRY", source: null }),
+    false,
   );
 });
