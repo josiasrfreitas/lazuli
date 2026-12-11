@@ -28,6 +28,11 @@ export const TUTORIAL_TEACHER = {
   name: "Rafael Tavares",
 } as const;
 
+export const TUTORIAL_COORDINATION = {
+  email: "tutorial.coordenacao@lazuli.local",
+  name: "Helena Duarte",
+} as const;
+
 export async function requireUser(database: DatabaseClient, email: string): Promise<string> {
   const user = await database.user.findUniqueOrThrow({ where: { email }, select: { id: true } });
   return user.id;

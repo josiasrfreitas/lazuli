@@ -7,11 +7,20 @@
  * válida por dez minutos e consumida no primeiro uso. Só aceita os e-mails do tutorial.
  */
 import { randomBytes } from "node:crypto";
-import { stagingDatabase, TUTORIAL_ADMIN, TUTORIAL_TEACHER } from "./staging-guard.js";
+import {
+  stagingDatabase,
+  TUTORIAL_ADMIN,
+  TUTORIAL_COORDINATION,
+  TUTORIAL_TEACHER,
+} from "./staging-guard.js";
 
 const email = process.argv[2];
-if (email !== TUTORIAL_ADMIN.email && email !== TUTORIAL_TEACHER.email)
-  throw new Error("Informe um dos e-mails do tutorial.");
+const allowed: string[] = [
+  TUTORIAL_ADMIN.email,
+  TUTORIAL_COORDINATION.email,
+  TUTORIAL_TEACHER.email,
+];
+if (!email || !allowed.includes(email)) throw new Error("Informe um dos e-mails do tutorial.");
 
 const database = stagingDatabase();
 const token = randomBytes(24).toString("base64url");
