@@ -1,0 +1,84 @@
+/*
+ * Pedra values that differ from the teacher area (decision 0028). Button and badge classes read
+ * these properties, so a consumer's own utility (`border-l-0`, `shadow-none`, `hover:text-*`)
+ * still wins in both areas. They hang on the `lz-button`/`lz-badge` classes, because a trigger
+ * that renders the control replaces its data-slot. They are declared on the control itself, so `var()` resolves against
+ * the roles of the surface it sits on, as the previous utilities did.
+ */
+.lz-button {
+  --lz-button-shadow: 0 0 #0000;
+  --lz-button-secondary-border: transparent;
+  --lz-button-secondary-hover: var(--secondary-hover);
+  --lz-button-secondary-hover-foreground: var(--secondary-foreground);
+  --lz-button-secondary-active: var(--secondary-hover);
+  --lz-button-ghost-hover: var(--secondary);
+  --lz-button-ghost-hover-foreground: var(--foreground);
+  --lz-button-ghost-active: var(--secondary-hover);
+}
+
+/* On a raised surface (dialog, popover, menu) the secondary fill matches the surface in the dark
+   theme and the ghost hover in the light one. There the secondary gains the 3:1 field outline,
+   so a selected option keeps its shape, hover steps to --popover-hover, a tone visible on the
+   raised surface in both themes (1.32 light, 1.30 dark), and pressed one step further to
+   --popover-active (1.52 / 1.62). */
+html:not([data-area="teacher"]) :is(.bg-popover, .lz-command-menu) .lz-button {
+  --lz-button-secondary-border: var(--input);
+  --lz-button-secondary-hover: var(--popover-hover);
+  --lz-button-secondary-active: var(--popover-active);
+  --lz-button-ghost-hover: var(--popover-hover);
+  --lz-button-ghost-active: var(--popover-active);
+}
+
+html[data-area="teacher"] .lz-button {
+  --lz-button-shadow: var(--lz-shadow-sm);
+  --lz-button-secondary-border: var(--border-strong);
+  --lz-button-secondary-hover: var(--accent-hover);
+  --lz-button-secondary-hover-foreground: var(--accent-foreground);
+  --lz-button-secondary-active: var(--accent-active);
+  --lz-button-ghost-hover: var(--accent);
+  --lz-button-ghost-hover-foreground: var(--accent-foreground);
+  --lz-button-ghost-active: var(--accent-active);
+}
+
+/* Pedra: a status is tone and text, with no outline. */
+.lz-badge {
+  --lz-badge-border: transparent;
+  --lz-badge-neutral: var(--secondary);
+}
+
+html:not([data-area="teacher"]) :is(.bg-popover, .lz-command-menu) .lz-badge {
+  --lz-badge-neutral: var(--secondary-hover);
+}
+
+html[data-area="teacher"] .lz-badge {
+  --lz-badge-border: color-mix(in oklab, currentcolor 20%, transparent);
+  --lz-badge-neutral: var(--muted);
+}
+
+html[data-area="teacher"] .lz-badge[data-variant="neutral"],
+html[data-area="teacher"] .lz-badge:not([data-variant]) {
+  --lz-badge-border: var(--border);
+}
+
+/*
+ * Table filters (Pedra): a filter that is on reads as on by tone, never by size. The trigger of an
+ * active filter and the "Filtros ativos" chip take the accent surface (text 9.12:1 light,
+ * 8.67:1 dark); the clear-all half keeps its muted ink (5.26 / 5.80) and its destructive hover,
+ * and a hairline divides it from the chip without changing its box. The teacher area keeps the
+ * secondary look.
+ */
+html:not([data-area="teacher"]) .lz-button:is([data-filter-active], [data-filter-clear]) {
+  background-color: var(--accent);
+}
+
+html:not([data-area="teacher"]) .lz-button:is([data-filter-active], [data-filter-clear]):hover {
+  background-color: var(--accent-hover);
+}
+
+html:not([data-area="teacher"]) .lz-button[data-filter-active] {
+  color: var(--accent-foreground);
+}
+
+html:not([data-area="teacher"]) .lz-button[data-filter-clear]:not(:focus-visible) {
+  box-shadow: inset 1px 0 0 color-mix(in oklab, var(--accent-foreground) 22%, var(--accent));
+}

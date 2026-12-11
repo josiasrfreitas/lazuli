@@ -12,7 +12,7 @@ Quem retomar começa por aqui. Atualizado a cada fatia.
 ## Agora
 
 - **Fase:** 1
-- **Fatia atual:** 1.1 · tokens e fontes (camada `redesign/fundacao`)
+- **Fatia atual:** 1.5 · docs (`docs/frontend/README.md`, `semantic-colors.md`).
 
 ## Feito
 
@@ -22,6 +22,14 @@ Quem retomar começa por aqui. Atualizado a cada fatia.
 - 0.1 · inventário concluído (commit 61233aa9): 158 telas, `RELATORIO.md`, galeria. Publicado no PR #341 (comentário de fatia + 10 de galeria, imagens na branch `screenshots/pr-341`). Problemas de fluxo → issue #344. Fora: área do professor (login de docente negado pelo controle de permissões) e `/login`/`/cadastrar-senha` (derrubam a ponte do Orca).
 - 0.2 · protótipo A revisado (commit 4db083e8): construtor → adversário (16 defeitos) → correção → conferência (13 corrigidos, 2 parciais, 1 fora). Pendências viram critério de aceite das fatias 1.2 (casca) e 1.3 (primitivos); lista no comentário da fatia no PR #341.
 - PR #341 fechado: bateria rodada (format, lint, typecheck, test, build ok; test:integration e test:transport falham por `Semester_no_overlap_excl`, sem mudança de código no ramo → issue #345). Perguntas no #339 (volume do dourado, score em duas cores, marca no trilho).
+- 1.1 · tokens e fontes (commits 282d2374, 2299565f; PR #346): construtor → adversário (14) → correção → conferência (8 corrigidos, 2 parciais, resto adiado). Fontes locais via `next/font/local` em `apps/web/src/app/fonts/`. Área do professor preservada por `area-teacher-baseline.css`. Pendências no comentário da fatia (saídas × permanência no analytics, vizinhanças de cor, painel acadêmico circular, legenda do Início, folga do foco, abas cortadas, avatar em serifa, borda em cartão, copy "Turquesa", Storybook).
+- 1.2 · casca (commits a4bf60b3, dad6b48d; PR #346): trilho rotulado ≥1280, recolhido 640–1279, hambúrguer <640; `PageFrame` em `apps/web/src/components/page-frame/`. Adversário 9 → conferência 8 corrigidos + 1 parcial intencional.
+- 1.3a · primitivos básicos (commits 25e90f3d, 20b6744f; PR #346): botão, badge, segmentado, avatar, folga do foco, cartão utilitário sem fio. Adversário 7 → conferência 6 corrigidos + 1 adiado. Comentário postado.
+- Correção de paridade (f747b808, b6430538, 518f573a, 8e7615ea; comentário no PR #346): navegação da `main` de volta (trilho que abre por cima, avatar no topo, rodapé da conta), `AdminRail` apagado; varredura de paridade da Fase 1 e correções; controle 13,5 px e micro 11 px como na `main`, entrelinhas com px idêntico.
+- 1.3b · tabela e filtros (7c821e95; comentário no PR #346): só cor, fio e tom; adversário sem bloqueantes, diff de geometria vazio contra a `main` emulada.
+- 1.3c · ficha, abas, flutuantes (0f74a3b1, 791108e8, 24e834c2; comentário no PR #346): sem defeito de paridade; hover/pressionado em superfície elevada; regressão do checkbox inválido corrigida.
+- 1.4 · página `/design-system` + Storybook com fontes (5c9e04dc, 0ef4d75b; comentário no PR #346).
+- Recalibração do dourado aprovada pelo dono: PR #350 (fora da pilha, base `main`).
 - Pilha iniciada com `gh stack init --base main redesign-pedra`; PR #341 aberto como rascunho.
 
 ## Ambiente (diferenças em relação ao `RETOMADA.md`, que foi escrito num Mac)
@@ -38,7 +46,10 @@ Quem retomar começa por aqui. Atualizado a cada fatia.
   dessa janela com h1 vazio ou PNG pequeno foram mandadas refazer.
 - **A EC2 desliga sozinha 4 h depois de cada boot** (desligamento limpo; boots de 2026-12-09 a 11
   duram 4h00m10s). Depois de cada boot: subir o vigia, conferir login na aba do Orca e retomar.
-  O disco sobrevive; processos e agentes, não.
+  O disco sobrevive; processos e agentes, não. O desligamento serve só para a máquina não ficar
+  ligada à toa: o dono religa enquanto houver trabalho. Não é prazo de entrega; basta ter tudo
+  commitado e enviado e o andamento atualizado antes dele.
+- O `next-server` sai do grupo de processos do `pnpm dev`. O vigia antigo o deixava vivo ao reiniciar, o novo falhava com a porta ocupada e o `development.mjs` desregistrava a rota do proxy (404 em tudo, 05:43 e 06:23 de 2026-12-11). Corrigido: o vigia mata o `next-server` desta worktree pelo `cwd`.
 - Nunca usar `pkill -f` com padrão que case com a própria linha de comando do shell (mata o shell).
 - **Vídeo:** gravação real (`record`) só existe em página hospedada no host SSH; com página
   hospedada no desktop do dono, `exec` é bloqueado. Ver "Pedidos do dono".
@@ -47,9 +58,27 @@ Quem retomar começa por aqui. Atualizado a cada fatia.
 
 ## Falta
 
+- **2026-12-11 ~15:30 Maceió: Fase 1 FECHADA.** #346 ready, CI verde em 0285d089, corpo atualizado, menção feita. #341 e #350 verdes. Próximo: Fase 2 começa pela 2.0 (empilhada sobre #346), prioridade 1º visual, 2º desacoplamento. Este commit de ANDAMENTO ficou local para não reabrir a CI do #346; enviar junto com o primeiro push da Fase 2.
+
+- **Agora:** construtor da 1.5 corrigindo a conferência dos docs + regressão do professor (entrelinhas h3/body sem fixar na baseline; popups select/search-select/floating-toolbar com fio). Depois: commit, CI verde em #341/#346/#350 (avisar o dono), fechamento do #346 (corpo, ready, menção). Capturas da 1.4 `claro-00/01` no comentário são anteriores à correção de alinhamento: usar capturas novas no fechamento.
+
+- 1.3 dividida: 1.3a (cartão, botão, badge, campo, foco, avatar), 1.3b (DataTable, barra de filtros), 1.3c (DetailHeader, RecordTabs, diálogo, popover, toast, pendências da 1.2).
+
 - Fases 1, 2 e 3.
 
 ## Pedidos do dono
+
+- 2026-12-11: **prioridade da Fase 2: 1º melhoria visual, 2º desacoplamento** (o dono corrigiu a primeira leitura). O desacoplamento (fatia 2.0, primitivos e tokens de papel) continua no plano, mas não pode atrasar nem empobrecer a melhoria visual; na dúvida entre os dois, o visual vence.
+
+- 2026-12-11: **Fase 2 começa pela fatia 2.0 · desacoplamento** (detalhe no #339): primitivo de superfície `Card`/`Surface` em `packages/ui` + lint contra `var(--card)`/`border` soltos em CSS de tela; tokens de papel para gráficos e categorias (sem colidir com status e dourado); legendas por significado, nunca nome de cor. Módulos depois só migram.
+
+- 2026-12-11: **adversário: no máximo 15 minutos por rodada** (passada e conferência). Prazo no briefing = início + 15 min. Construtor segue com o prazo do briefing.
+
+- 2026-12-11: **regressão de comportamento não pode acontecer.** Paridade com a `main` é o primeiro item de todo adversário (ver PLANO, ciclo de fatia). Antes de fechar a Fase 1: varredura de paridade da fase inteira, por adversário sem contexto.
+
+- 2026-12-11: **trilho volta ao comportamento da `main`.** É estreito, só de ícones, e se abre **por cima** do conteúdo ao passar o mouse, receber foco ou abrir um menu, sem estreitar a página. O trilho rotulado fixo de 232 px a partir de 1280 px sai.
+- 2026-12-11: **avatar onde estava na `main`.** Fica sempre no canto superior direito da barra, e o rodapé da conta volta ao trilho.
+- 2026-12-11: **lint em tudo (Fases 0 e 1).** Sem cota de GitHub Actions: a bateria local é a única barreira.
 
 - 2026-12-10: **fotos e vídeos dentro dos PRs.** Cada comentário de fatia traz as capturas
   embutidas (antes/depois, claro, escuro, 1366×768) e um vídeo curto da interação (abrir modais,
@@ -60,11 +89,19 @@ Quem retomar começa por aqui. Atualizado a cada fatia.
 
 ## Decisões provisórias
 
+- Foco do segmentado passou a aparecer também na área do professor (antes era invisível por `outline-none`): única mudança visível no professor, por ser correção de acessibilidade. Registrar no comentário da 1.3a.
+
 - Volume do dourado: manter `URGENCY_LIMITS` e a regra (pergunta no #339).
 - Score em duas cores (nível da pendência × faixa de saúde): manter as duas regras (pergunta no #339).
 - Marca no trilho: usar coruja e letreiro atuais como estão (pergunta no #339).
 
-## Pendências do protótipo que viram aceite na Fase 1
+## Pendências que viram aceite nas próximas fatias
+
+Da 1.2 → 1.3: gatilho da Agenda fechado com filho ativo ganha fundo e marcador; `Tooltip` no gatilho recolhido; papel duplicado no menu da conta. → Início: ponto dourado no trilho.
+
+Da 1.1 → 1.3 (primitivos): folga do anel de foco na superfície real; foco das abas sem corte; avatar/eventos em Hanken; cartão sem borda. → módulos: saídas no analytics, vizinhanças de cor, painel acadêmico, legenda do Início, copy de legenda sem nome de cor.
+
+Do protótipo:
 
 1. Grupo aberto do trilho não pode fazer o trilho passar do viewport em 1366×768.
 2. Acordeão de pendências: o painel aberto entra na área visível; `aria-controls` válido.

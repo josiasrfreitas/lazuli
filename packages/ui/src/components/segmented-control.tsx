@@ -87,8 +87,14 @@ export const SegmentedControlItem = forwardRef<HTMLButtonElement, SegmentedContr
           "inline-flex min-w-0 flex-auto select-none items-center justify-center whitespace-nowrap rounded-full px-3",
           "text-caption font-medium text-muted-foreground outline-none",
           "transition-[background-color,color,box-shadow] duration-fast ease-standard motion-reduce:transition-none",
-          "hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
-          "data-pressed:bg-accent data-pressed:font-semibold data-pressed:text-accent-foreground data-pressed:inset-ring data-pressed:inset-ring-interactive",
+          "hover:text-foreground",
+          // Pedra focus is the double-ring shadow; the teacher area keeps main's outline.
+          "focus-visible:shadow-focus teacher:focus-visible:shadow-none teacher:focus-visible:outline-2 teacher:focus-visible:outline-offset-2 teacher:focus-visible:outline-ring",
+          "data-pressed:bg-accent data-pressed:font-semibold data-pressed:text-accent-foreground",
+          // Pedra marks the pressed segment with a 1px line drawn inside (an outline takes no layout
+          // space, so widths and consumer padding stay main's); the teacher area keeps the inset ring.
+          "data-pressed:outline-solid data-pressed:outline-1 data-pressed:-outline-offset-1 data-pressed:outline-interactive",
+          "teacher:data-pressed:not-focus-visible:outline-none teacher:data-pressed:inset-ring teacher:data-pressed:inset-ring-interactive",
           "data-disabled:pointer-events-none",
           "group-data-[size=sm]/segmented:min-h-6 group-data-[size=md]/segmented:min-h-8",
           "group-data-[size=md]/segmented:px-4",

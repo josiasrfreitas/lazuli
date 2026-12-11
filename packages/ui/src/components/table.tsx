@@ -205,9 +205,9 @@ export const TableRow = forwardRef<HTMLTableRowElement, TableRowProps>(
       {...props}
       aria-selected={selected || undefined}
       className={cn(
-        "border-b border-border-subtle data-[selected]:bg-accent",
+        "border-b border-border-subtle data-[selected]:bg-(--lz-row-selected)",
         interactive &&
-          "transition-colors duration-fast ease-standard hover:bg-muted data-[selected]:hover:bg-accent-hover",
+          "transition-colors duration-fast ease-standard hover:bg-(--lz-row-hover) data-[selected]:hover:bg-accent-hover",
         className,
       )}
       data-selected={selected || undefined}
@@ -243,9 +243,9 @@ export function TableActionRow({
       interactive={Boolean(onActivate)}
       selected={selected}
       className={cn(
-        selected && "outline outline-1 -outline-offset-1 outline-interactive",
+        selected && "outline outline-1 -outline-offset-1 outline-(color:--lz-row-selected-outline)",
         onActivate &&
-          "cursor-pointer hover:bg-muted/60 focus-within:bg-muted/60 data-[selected]:focus-within:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+          "cursor-pointer hover:bg-(--lz-row-action-hover) focus-within:bg-(--lz-row-action-hover) data-[selected]:focus-within:bg-(--lz-row-selected) focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
       )}
       tabIndex={onActivate ? 0 : undefined}
       onClick={

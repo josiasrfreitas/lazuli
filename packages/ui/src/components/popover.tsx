@@ -12,13 +12,14 @@ const DEFAULT_SIDE_OFFSET = 8;
 
 // The arrow stays inside the panel to follow its animation and collision position.
 const popoverArrowClassName = [
-  "size-3 -z-10 rotate-45 rounded-[2px] border border-border bg-popover",
+  "size-3 -z-10 rotate-45 rounded-[2px] border border-transparent teacher:border-border bg-popover",
   "data-[side=top]:-bottom-1.5 data-[side=bottom]:-top-1.5 data-[side=left]:-right-1.5 data-[side=right]:-left-1.5",
 ].join(" ");
 
 export const popoverContentVariants = cva(
   [
-    "relative isolate rounded-lg border border-border bg-popover text-popover-foreground shadow-lg outline-none",
+    // Pedra: tone plus shadow, the edge kept transparent (same box); the teacher keeps the line.
+    "relative isolate rounded-lg border border-transparent teacher:border-border bg-popover text-popover-foreground shadow-lg outline-none",
     "text-caption focus-visible:shadow-focus origin-(--transform-origin)",
   ],
   {

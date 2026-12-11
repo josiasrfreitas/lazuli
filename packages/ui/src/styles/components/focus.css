@@ -1,0 +1,17 @@
+/*
+ * Forced colors (Windows high contrast): the Pedra focus ring is a box-shadow, and the browser
+ * drops box-shadow in this mode, so keyboard focus would vanish on every control that uses it.
+ * Draw a system-colour outline instead, offset outward so it reads apart from the 1px line a
+ * pressed segment draws inside itself. Underline tabs sit in a clipping scroller, so their outline
+ * goes inside. Only forced-colors mode is affected; the teacher area keeps its own outline rules.
+ */
+@media (forced-colors: active) {
+  html:not([data-area="teacher"]) :focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+
+  html:not([data-area="teacher"]) [data-slot="tabs-tab"][data-variant="underline"]:focus-visible {
+    outline-offset: -2px;
+  }
+}

@@ -5,3 +5,41 @@
 .scrollViewport::-webkit-scrollbar {
   width: 0;
 }
+
+/*
+ * Pedra skin for the administrative rail. Behaviour, markup and Tab order are those of `main`;
+ * every rule below is scoped away from the teacher area, whose rail keeps its own look.
+ */
+:global(html:not([data-area="teacher"])) .sidebar {
+  /* The shell's double focus ring, on the rail's own ultramarine surface. */
+  --lz-shadow-focus: 0 0 0 2px var(--navigation), 0 0 0 4px var(--navigation-focus);
+  /* Surfaces separate by tone, not rules. */
+  border-color: var(--navigation);
+}
+:global(html:not([data-area="teacher"])) .sidebar :is(header, footer, div) {
+  border-color: var(--navigation);
+}
+
+/* Brand dot in the rail's text colour, so it keeps 3:1 against ultramarine. */
+:global(html:not([data-area="teacher"])) .sidebar :global([data-brand-dot]) {
+  fill: var(--navigation-foreground);
+}
+
+/* Group labels: sentence case, quiet tone, no spaced capitals. */
+:global(html:not([data-area="teacher"])) .sidebar nav [role="group"] > div > p {
+  color: var(--navigation-group);
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* The current Agenda child also carries a marker, like every current rail item. */
+:global(html:not([data-area="teacher"])) .sidebar nav [id] a[aria-current="page"]::before {
+  content: "";
+  position: absolute;
+  inset-block: 0.375rem;
+  inset-inline-start: 0;
+  width: 0.125rem;
+  border-radius: var(--lz-radius-full);
+  background: var(--navigation-marker);
+}

@@ -19,6 +19,7 @@ import { assertComponentContracts } from "./test-component-contracts.mjs";
 const repositoryRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const colorTokenPath = "packages/ui/src/styles/tokens/color.css";
 const teacherAreaTokenPath = "packages/ui/src/styles/tokens/area-teacher.css";
+const teacherBaselinePath = "packages/ui/src/styles/tokens/area-teacher-baseline.css";
 const typographyTokenPath = "packages/ui/src/styles/tokens/typography.css";
 const scaleTokenPath = "packages/ui/src/styles/tokens/scale.css";
 const effectsTokenPath = "packages/ui/src/styles/tokens/effects.css";
@@ -262,28 +263,30 @@ for (const [theme, tokens, expected] of [
     "light",
     lightTokens,
     {
-      background: "#e7dedb",
-      card: "#fcf5f3",
-      foreground: "#2e2727",
-      primary: "#305985",
-      interactive: "#305985",
-      ring: "#456f9f",
-      brand: "#305985",
-      destructive: "#ad354b",
+      background: "#f2f3f6",
+      card: "#ffffff",
+      foreground: "#14182b",
+      primary: "#2740a8",
+      interactive: "#2740a8",
+      brand: "#2740a8",
+      attention: "#a27810",
+      warning: "#a85200",
+      destructive: "#b3261e",
     },
   ],
   [
     "dark",
     darkTokens,
     {
-      background: "#0d1428",
-      [mutedForegroundRole]: "#aebcda",
-      foreground: "#e5ebfa",
-      primary: "#295fc9",
-      interactive: "#95bdff",
-      ring: "#81a9ff",
-      brand: "#d0b786",
-      destructive: "#dfa2af",
+      background: "#0b1026",
+      [mutedForegroundRole]: "#a3abcb",
+      foreground: "#e9ecf8",
+      primary: "#8fa4ff",
+      interactive: "#8fa4ff",
+      brand: "#8fa4ff",
+      attention: "#e2b84c",
+      warning: "#ff8a24",
+      destructive: "#f28b82",
     },
   ],
 ]) {
@@ -293,6 +296,15 @@ for (const [theme, tokens, expected] of [
 
   for (const [foreground, background] of textContrastPairs) {
     assertContrast(tokens, { foreground, background, minimum: normalTextContrastMinimum });
+  }
+  // The double focus ring (background gap, then ring) must read against the page and against
+  // filled controls, including a primary button whose fill may share the ring's hue.
+  for (const [foreground, background] of [
+    ["ring", "background"],
+    ["background", "primary"],
+    ["background", "destructive"],
+  ]) {
+    assertContrast(tokens, { foreground, background, minimum: nonTextContrastMinimum });
   }
   const card = resolveColor(tokens, "card");
   const successInk = resolveColor(tokens, successMutedRole);
@@ -344,18 +356,30 @@ for (const surface of ["field", "navigation-active", "marquee"]) {
 
 // The teacher area overrides semantic roles on <html>; every shared pair still holds there.
 const teacherTokens = await readFile(path.join(repositoryRoot, teacherAreaTokenPath), "utf8");
+// Tokens the teacher area inherited before Pedra stay pinned to their previous values.
+const teacherBaseline = await readFile(path.join(repositoryRoot, teacherBaselinePath), "utf8");
 const teacherReference = getDeclarations(teacherTokens, ":root");
 const teacherLight = new Map([
   ...lightTokens,
   ...teacherReference,
+  ...getDeclarations(teacherBaseline, 'html[data-area="teacher"]:not(.dark)'),
   ...getDeclarations(teacherTokens, 'html[data-area="teacher"]:not(.dark)'),
 ]);
 const teacherDark = new Map([
   ...darkTokens,
   ...teacherReference,
+  ...getDeclarations(teacherBaseline, 'html[data-area="teacher"].dark'),
   ...getDeclarations(teacherTokens, 'html[data-area="teacher"].dark'),
 ]);
 assert.match(globalStyles, /@import "\.\/tokens\/area-teacher\.css";/u);
+assert.match(
+  globalStyles,
+  /@import "\.\/tokens\/effects\.css";\n@import "\.\/tokens\/area-teacher-baseline\.css";/u,
+);
+assert.equal(
+  getDeclarations(teacherBaseline, 'html[data-area="teacher"]').get("--lz-font-display"),
+  'Cambria, Georgia, "Times New Roman", serif',
+);
 for (const tokens of [teacherLight, teacherDark]) {
   for (const [foreground, background] of [
     ...textContrastPairs,
@@ -375,12 +399,11 @@ for (const tokens of [teacherLight, teacherDark]) {
   }
 }
 
-assert.match(typographyTokens, /--lz-font-body: Cambria, Georgia, "Times New Roman", serif;/u);
-assert.match(typographyTokens, /--lz-font-display: Cambria, Georgia, "Times New Roman", serif;/u);
-assert.match(
-  typographyTokens,
-  /--lz-font-numeric: Calibri, "Segoe UI", Helvetica, Arial, sans-serif;/u,
-);
+// Pedra typography (decision 0028): next/font self-hosts both families and exposes them on <html>.
+assert.match(typographyTokens, /--lz-font-body:\s+var\(--font-hanken-grotesk, "Hanken Grotesk"\)/u);
+assert.match(typographyTokens, /--lz-font-display: var\(--font-newsreader, "Newsreader"\)/u);
+assert.match(typographyTokens, /--lz-font-numeric: var\(--lz-font-body\);/u);
+assert.doesNotMatch(typographyTokens, /no-webfont/u);
 assert.doesNotMatch(globalStyles, /@fontsource/u);
 for (const token of [
   "font-body",
@@ -399,6 +422,11 @@ for (const token of [
   assert.match(typographyTokens, new RegExp(`--lz-${token}:`, "u"));
   assert.match(tailwindBridge, new RegExp(`--${token}: var\\(--lz-${token}\\);`, "u"));
 }
+const headingSizes = getDeclarations(typographyTokens, ":root");
+const [h1Size, h2Size, h3Size] = ["h1", "h2", "h3"].map((level) =>
+  Number.parseFloat(headingSizes.get(`--lz-text-${level}`)),
+);
+assert.ok(h1Size > h2Size && h2Size > h3Size, "Heading scale must grow from h3 to h1.");
 for (const token of ["display", "h1", "h2", "h3", "body", "control", "caption", "micro"]) {
   assert.match(
     tailwindBridge,
@@ -433,9 +461,25 @@ for (const shadow of ["sm", "md", "lg", "focus"]) {
   );
 }
 for (const effects of [rootEffects, darkEffects]) {
-  assert.equal(effects.get("--lz-shadow-focus"), "0 0 0 3px var(--ring)");
-  assert.equal(effects.get("--lz-shadow-focus-invalid"), "0 0 0 3px var(--destructive)");
+  assert.equal(
+    effects.get("--lz-shadow-focus"),
+    "0 0 0 2px var(--focus-gap), 0 0 0 4px var(--ring)",
+  );
+  assert.equal(
+    effects.get("--lz-shadow-focus-invalid"),
+    "0 0 0 2px var(--focus-gap), 0 0 0 4px var(--destructive)",
+  );
 }
+// The focus gap follows the surface: each surface that changes it redeclares the shadow.
+assert.equal(rootEffects.get("--focus-gap"), "var(--background)");
+const focusSurfaceEffects = getDeclarations(
+  effectsTokens,
+  ":is(.bg-card, .bg-popover, .lz-command-menu)",
+);
+assert.equal(
+  focusSurfaceEffects.get("--lz-shadow-focus"),
+  "0 0 0 2px var(--focus-gap), 0 0 0 4px var(--ring)",
+);
 assert.match(tailwindBridge, /--ease-standard: var\(--lz-ease-standard\);/u);
 for (const duration of ["fast", "base", "slow"]) {
   assert.match(effectsTokens, new RegExp(`--lz-duration-${duration}:`, "u"));
@@ -449,7 +493,7 @@ for (const duration of ["fast", "base", "slow"]) {
     ),
   );
 }
-assert.match(effectsTokens, /--lz-opacity-disabled: 0\.5;/u);
+assert.match(effectsTokens, /--lz-opacity-disabled: 0\.45;/u);
 assert.match(tailwindBridge, /--opacity-disabled: var\(--lz-opacity-disabled\);/u);
 
 assert.match(storybookMain, /"@storybook\/addon-a11y"/u);

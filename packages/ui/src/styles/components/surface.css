@@ -1,0 +1,104 @@
+/*
+ * Pedra (decision 0028, guideline 4): a card is a tone step, --card on --background, with no
+ * line and no shadow. Screens build cards as `rounded-* border border-border bg-card`; this rule
+ * drops the line there so every screen follows without a per-screen hunt. The border stays
+ * transparent, so the layout does not move. The shared table frame (`TableContainer`) and a box
+ * that holds a bare table are cards too: the line lives inside the table (heading rule and row
+ * separators), not around it. Interactive cards keep their hover outline, and the teacher area
+ * keeps its look. Inside a dialog or popover the card and the raised surface share a tone in the
+ * light theme, so the line stays there. A box whose direct children are controls (a year stepper,
+ * a segmented group) is a control group, not a card: its outline is the control's shape, so it
+ * stays.
+ */
+html:not([data-area="teacher"])
+  .bg-card.border-border[class*="rounded-"]:not(
+    [class*="hover:border"],
+    :has(> :is(button, a[href], input, select, textarea, [role="button"])),
+    :is(.bg-popover, [role="dialog"]) *
+  ) {
+  border-color: transparent;
+}
+
+/*
+ * Table rows (Pedra): hover and selection are tone steps (--row-hover, --row-selected), and a
+ * selected row carries an ultramarine marker on its leading edge instead of a full outline. The
+ * marker is a background stripe on the first cell, so no cell moves (an inset shadow leaks along a
+ * collapsed border). Gold never marks selection: it belongs to critical and attention pendencies
+ * only. The teacher area keeps the previous muted hover and the outline.
+ */
+[data-slot="table-row"] {
+  --lz-row-hover: var(--row-hover);
+  --lz-row-action-hover: var(--row-hover);
+  --lz-row-selected: var(--row-selected);
+  --lz-row-selected-outline: transparent;
+}
+
+html:not([data-area="teacher"]) [data-slot="table-row"][data-selected] > td:first-child {
+  background-image: linear-gradient(to right, var(--interactive) 3px, transparent 3px);
+}
+
+html[data-area="teacher"] [data-slot="table-row"] {
+  --lz-row-hover: var(--muted);
+  --lz-row-action-hover: color-mix(in oklab, var(--muted) 60%, transparent);
+  --lz-row-selected: var(--accent);
+  --lz-row-selected-outline: var(--interactive);
+}
+
+/*
+ * The heading reads by tone and a single rule under it. A collapsed border on a sticky heading
+ * row is painted in pieces by the browser (it vanished under some columns), so the admin draws
+ * that rule as an inset shadow on the heading group; the row border stays, transparent, so the
+ * heading keeps its height.
+ */
+html:not([data-area="teacher"]) [data-slot="table-header"] > tr {
+  border-bottom-color: transparent;
+}
+
+html:not([data-area="teacher"]) [data-slot="table-header"] {
+  box-shadow: inset 0 -1px 0 var(--table-heading-border);
+}
+
+/*
+ * Hover and focus on a raised surface (dialog, sheet, popover, select, ⌘K). `--accent` on
+ * `--popover` is 1.17:1 light and 1.13:1 dark, so a row, option or checkbox with
+ * `hover:bg-accent` or `focus-visible:bg-accent` (or a keyboard-highlighted option with
+ * `data-highlighted:bg-accent`) barely moved. There these resolve to --popover-hover (1.32 / 1.30).
+ * Only these utilities are remapped: selected and pressed states that paint `bg-accent` keep their
+ * tint, and a checked, selected or invalid control is left alone so its own state colour wins.
+ * Hover follows Tailwind's `hover:` and applies only where the pointer can hover. The teacher area
+ * keeps the accent.
+ */
+@media (hover: hover) {
+  html:not([data-area="teacher"])
+    :is(.bg-popover, .lz-command-menu)
+    .hover\:bg-accent:hover:not(
+      [aria-checked="true"],
+      [aria-selected="true"],
+      [aria-pressed="true"],
+      [aria-invalid="true"],
+      [data-checked],
+      [data-selected],
+      [data-pressed],
+      [data-invalid]
+    ) {
+    background-color: var(--popover-hover);
+  }
+}
+
+html:not([data-area="teacher"])
+  :is(.bg-popover, .lz-command-menu)
+  :is(
+    .focus-visible\:bg-accent:focus-visible,
+    :is(.data-highlighted\:bg-accent, .data-\[highlighted\]\:bg-accent)[data-highlighted]
+  ):not(
+    [aria-checked="true"],
+    [aria-selected="true"],
+    [aria-pressed="true"],
+    [aria-invalid="true"],
+    [data-checked],
+    [data-selected],
+    [data-pressed],
+    [data-invalid]
+  ) {
+  background-color: var(--popover-hover);
+}

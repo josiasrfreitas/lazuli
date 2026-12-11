@@ -1,13 +1,19 @@
 :root {
-  --lz-font-body: Cambria, Georgia, "Times New Roman", serif;
-  --lz-font-display: Cambria, Georgia, "Times New Roman", serif;
-  --lz-font-numeric: Calibri, "Segoe UI", Helvetica, Arial, sans-serif;
+  /*
+   * Pedra typography (decision 0028): Hanken Grotesk for the interface and data,
+   * Newsreader for page titles and highlight numbers. Both are self-hosted by
+   * next/font, which sets --font-hanken-grotesk and --font-newsreader on <html>
+   * (apps/web/src/app/fonts.ts). The family names after var() keep the stacks
+   * valid where next/font does not run.
+   */
+  --lz-font-body: var(--font-hanken-grotesk, "Hanken Grotesk"), "Segoe UI", system-ui, sans-serif;
+  --lz-font-display: var(--font-newsreader, "Newsreader"), Georgia, serif;
+  --lz-font-numeric: var(--lz-font-body); /* pair with tabular-nums */
 
   /*
    * Front-of-house voice, used only by the screens outside the authenticated
-   * product (login, 403, future error pages). The tool speaks in Cambria; its
-   * cover speaks in a tight grotesk with monospaced labels. Keeping both as
-   * system stacks preserves the no-webfont rule.
+   * product (login, 403, future error pages): a tight grotesk with monospaced
+   * labels, kept as system stacks.
    */
   --lz-font-grotesk:
     "Helvetica Neue", "Segoe UI Variable Display", "Segoe UI", system-ui, Arial, sans-serif;
@@ -27,22 +33,28 @@
   --lz-tracking-hero: -0.035em;
   --lz-tracking-eyebrow: 0.18em;
 
-  --lz-text-display: 3rem;
-  --lz-leading-display: 1.1;
-  --lz-text-h1: 2rem;
+  /* Leadings reproduce main's line height in px (and control and micro keep main's sizes), so
+     rows, rails and grids keep main's geometry. */
+  --lz-text-display: 3rem; /* 48 · hero number */
+  --lz-leading-display: 1.1; /* 52.8px line, as on main */
+  --lz-text-h1: 2rem; /* 32 · the scale grows h3 < h2 < h1 */
   --lz-leading-h1: 1.15;
-  --lz-text-h2: 1.5rem;
-  --lz-leading-h2: 1.25;
-  --lz-text-h3: 1.1875rem;
-  --lz-leading-h3: 1.3;
-  --lz-text-panel-title: 1.125rem;
-  --lz-text-body: 1rem;
-  --lz-leading-body: 1.5;
-  --lz-text-control: 0.84375rem;
+  /* Pedra's compact page header (22px Newsreader). The shell consumes it instead of shrinking h1. */
+  --lz-text-page-title: 1.375rem;
+  --lz-leading-page-title: 1.2;
+  --lz-text-h2: 1.75rem; /* 28 · card number, record name */
+  --lz-leading-h2: 1.0714; /* 30px line, as main's 24px × 1.25 */
+  --lz-text-h3: 1.0625rem; /* 17 · card title */
+  --lz-leading-h3: 1.4529; /* 24.7px line, as main's 19px × 1.3 */
+  --lz-text-panel-title: 1.0625rem;
+  --lz-text-body: 0.9375rem; /* 15 · running text */
+  --lz-leading-body: 1.6; /* 24px line, as main's 16px × 1.5 */
+  --lz-text-control: 0.84375rem; /* 13.5 · buttons, fields, cells (main's size) */
   --lz-leading-control: 1.25;
-  --lz-text-caption: 0.8125rem;
-  --lz-leading-caption: 1.385;
-  --lz-text-micro: 0.6875rem;
+  --lz-text-caption: 0.8125rem; /* 13 · support text, table heading */
+  --lz-leading-caption: 1.385; /* 18px line, as on main */
+  --lz-text-micro: 0.6875rem; /* 11 · badges, counters (main's size) */
   --lz-leading-micro: 1.36;
-  --lz-tracking-label: 0.04em;
+  --lz-tracking-display: -0.02em;
+  --lz-tracking-label: 0; /* no spaced capitals */
 }

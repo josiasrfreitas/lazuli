@@ -176,7 +176,7 @@ export function SelectContent({
           className={cn(
             [
               "scrollbar-subtle z-50 max-h-(--available-height) min-w-(--anchor-width) overflow-x-hidden overflow-y-auto",
-              "rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-md",
+              "rounded-md border border-transparent teacher:border-border bg-popover p-1 text-popover-foreground shadow-md",
               anchoredMotion,
             ],
             className,

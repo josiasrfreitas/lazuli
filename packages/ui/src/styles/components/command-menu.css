@@ -95,6 +95,16 @@
   background: var(--accent);
   color: var(--accent-foreground);
 }
+/* Pedra: the menu is a raised layer, tone plus shadow; its edge stays, transparent, so the box keeps
+   its size. The highlighted result steps to --accent-active, visible on the raised tone in both
+   themes (1.34 light, 1.36 dark; accent gave 1.17 / 1.13). The teacher area keeps its look. */
+html:not([data-area="teacher"]) .lz-command-menu {
+  border-color: transparent;
+  box-shadow: var(--lz-shadow-lg);
+}
+html:not([data-area="teacher"]) .lz-command-item[data-highlighted] {
+  background: var(--accent-active);
+}
 .lz-command-icon {
   display: grid;
   place-items: center;

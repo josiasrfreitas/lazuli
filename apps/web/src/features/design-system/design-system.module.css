@@ -1,0 +1,40 @@
+/* Samples read tokens through private custom properties set by computed-style.ts. */
+.swatch {
+  background-color: var(--ds-swatch);
+}
+
+.pair {
+  background-color: var(--ds-background);
+  color: var(--ds-foreground);
+}
+
+.pairMark {
+  background-color: currentColor;
+}
+
+/*
+ * Forced states, so focus and hover can be compared side by side without the keyboard or the
+ * pointer. They mirror the components' own rules (border-ring + --lz-shadow-focus; row hover
+ * on --lz-row-hover); the real states still work on every sample.
+ */
+.forceFocus
+  :is(
+    [data-slot="input"],
+    [data-slot="textarea"],
+    [data-slot="select-trigger"],
+    [data-slot="checkbox"],
+    [data-slot="switch"]
+  ) {
+  border-color: var(--ring);
+  box-shadow: var(--lz-shadow-focus);
+  outline: none;
+}
+
+.forceFocus :is([data-slot="button"], [data-slot="segmented-control-item"]:first-child) {
+  box-shadow: var(--lz-shadow-focus);
+  outline: none;
+}
+
+.forceHover [data-slot="table-row"]:nth-child(2):not([data-selected]) {
+  background-color: var(--lz-row-hover);
+}

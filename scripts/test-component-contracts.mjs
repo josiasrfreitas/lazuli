@@ -57,7 +57,8 @@ function assertButtonContract({ buttonSource, buttonStory }) {
   for (const variant of ["primary", "secondary", "ghost", "destructive", "link"]) {
     assert.match(buttonSource, new RegExp(`${variant}:`, "u"));
   }
-  assert.match(buttonSource, /secondary:[\s\S]*?hover:bg-accent-hover/u);
+  // Pedra hover tone comes from control-variants.css, where the teacher area keeps accent-hover.
+  assert.match(buttonSource, /secondary:[\s\S]*?hover:bg-\(--lz-button-secondary-hover\)/u);
   for (const size of ["sm", "md", "lg", "icon-sm", "icon-md", "icon-lg"]) {
     assert.match(buttonSource, new RegExp(`(?:"${size}"|${size}):`, "u"));
   }

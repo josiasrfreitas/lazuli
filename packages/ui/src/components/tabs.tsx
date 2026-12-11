@@ -61,8 +61,12 @@ const tabsIndicatorVariants = cva(
         // Sits behind the tabs (`z-0` under their `z-10`) and fills the active
         // one, so the label keeps its own color instead of being covered. The
         // vertical translate is what clears the list's own padding.
-        segmented:
-          "top-0 h-(--active-tab-height) translate-y-(--active-tab-top) rounded-sm bg-card shadow-sm",
+        // Pedra marks the filled segment with a 1px outline inside its box (border-box), never a
+        // shadow; the teacher area keeps the raised segment it had.
+        segmented: [
+          "top-0 h-(--active-tab-height) translate-y-(--active-tab-top) rounded-sm bg-card",
+          "border border-interactive teacher:border-0 teacher:shadow-sm",
+        ],
         // Rides the list's bottom rule; `-bottom-px` covers the border itself.
         underline: "-bottom-px h-0.5 rounded-full bg-selection-indicator",
       },
@@ -182,6 +186,7 @@ export const TabsTab = forwardRef<HTMLButtonElement, TabsTabProps>(
           className,
         )}
         data-slot="tabs-tab"
+        data-variant={variant}
         ref={ref}
       />
     );

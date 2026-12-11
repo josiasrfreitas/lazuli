@@ -14,7 +14,7 @@ export const FloatingToolbar = forwardRef<HTMLDivElement, ComponentProps<"div">>
         role="region"
         data-slot="floating-toolbar"
         className={cn(
-          "pointer-events-auto flex w-fit max-w-full flex-wrap items-center justify-center gap-3 rounded-lg border border-border bg-popover px-4 py-2 shadow-lg",
+          "pointer-events-auto flex w-fit max-w-full flex-wrap items-center justify-center gap-3 rounded-lg border border-transparent teacher:border-border bg-popover px-4 py-2 shadow-lg",
           className,
         )}
       >

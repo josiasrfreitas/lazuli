@@ -8,7 +8,9 @@ import { cn } from "../lib/utils";
 
 export const buttonVariants = cva(
   [
-    "relative inline-flex shrink-0 select-none items-center justify-center whitespace-nowrap",
+    // Stable hook for styles/components/control-variants.css: a trigger that renders a Button
+    // replaces data-slot, but keeps the class.
+    "lz-button relative inline-flex shrink-0 select-none items-center justify-center whitespace-nowrap",
     "text-control font-semibold transition-colors duration-fast ease-standard",
     "focus-visible:outline-none focus-visible:shadow-focus",
     "disabled:pointer-events-none disabled:opacity-disabled",
@@ -18,19 +20,24 @@ export const buttonVariants = cva(
     variants: {
       variant: {
         primary:
-          "bg-primary text-primary-foreground shadow-sm hover:bg-primary-hover active:bg-primary-active",
-        secondary:
-          "border border-border-strong bg-secondary text-secondary-foreground hover:bg-accent-hover hover:text-accent-foreground active:bg-accent-active",
-        ghost:
-          "bg-transparent text-foreground hover:bg-accent hover:text-accent-foreground active:bg-accent-active",
+          "bg-primary text-primary-foreground shadow-(--lz-button-shadow) hover:bg-primary-hover active:bg-primary-active",
+        secondary: [
+          "border border-(color:--lz-button-secondary-border) bg-secondary text-secondary-foreground",
+          "hover:bg-(--lz-button-secondary-hover) hover:text-(--lz-button-secondary-hover-foreground) active:bg-(--lz-button-secondary-active)",
+        ],
+        ghost: [
+          "bg-transparent text-foreground",
+          "hover:bg-(--lz-button-ghost-hover) hover:text-(--lz-button-ghost-hover-foreground) active:bg-(--lz-button-ghost-active)",
+        ],
         text: "bg-transparent text-muted-foreground underline-offset-4 hover:text-foreground hover:underline",
         destructive:
-          "bg-destructive text-destructive-foreground shadow-sm hover:bg-destructive-hover active:bg-destructive-active",
+          "bg-destructive text-destructive-foreground shadow-(--lz-button-shadow) hover:bg-destructive-hover active:bg-destructive-active",
         "destructive-ghost":
           "bg-transparent text-destructive hover:bg-destructive-muted active:bg-destructive-muted",
         "destructive-outline":
           "border border-destructive/40 bg-transparent text-destructive hover:bg-destructive-muted active:bg-destructive-muted",
-        success: "bg-success text-success-muted shadow-sm hover:bg-success/90 active:bg-success/80",
+        success:
+          "bg-success text-success-muted shadow-(--lz-button-shadow) hover:bg-success/90 active:bg-success/80",
         warning:
           "border border-warning/40 bg-transparent text-warning hover:bg-warning-muted active:bg-warning-muted",
         info: "border border-info/40 bg-transparent text-info hover:bg-info-muted active:bg-info-muted",

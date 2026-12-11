@@ -57,11 +57,11 @@ data and actions; the shared component owns the frame, density, states and pagin
 - Keep source code, technical documentation, and Storybook examples in English unless a work item
   explicitly identifies user-facing content that must be localized.
 
-See [semantic colors](semantic-colors.md) for the school palettes, status meanings and badge usage.
+See [semantic colors](semantic-colors.md) for the color roles, status meanings and badge usage.
 The teacher workspace has its own scoped palette and composition rules in
 [the teacher area guide](teacher-area.md).
-The [theme review](auditoria-visual/revisao-cores.html) tracks contrast measurements and the
-remaining desktop and mobile comparisons for the school.
+The [theme review](auditoria-visual/revisao-cores.html) is historical: it measures the palette
+before Pedra. Current contrast lives on `/design-system`.
 
 Use the shared [file attachment components](file-attachments.md) for file selection and
 event-bound uploads, including placement and academic assessment proofs.
@@ -90,6 +90,109 @@ justified exception, first check whether an existing variant, semantic token, or
 expresses the intent. If not, document the visual reason in the work item and propose either a
 narrow component contract or a reusable shared API. Do not add inline ESLint disables: this
 repository forbids them.
+
+## Visual direction: Pedra
+
+The admin follows direction **A · Pedra**
+([decision 0028](../decisions/0028-adopt-the-pedra-visual-direction-and-self-hosted-webfonts.md)).
+It changes token values, not role names, so components keep consuming roles.
+
+- **Tone steps, not rules.** Surfaces separate by tone: `--background` → `--card` → `--popover`,
+  with `--surface-sunken` as a well inside a card. Rules stay only on tables and fields. Shadows
+  are only for what floats: dialog, sheet, popover, select and combobox popups, tooltip, ⌘K,
+  toast and the floating toolbar. One exception: the switch thumb keeps `shadow-sm`, as a knob
+  raised over its track.
+- **Typography.** Newsreader (`font-display`) for page titles and highlight numbers; Hanken
+  Grotesk (`font-body`) for the interface and data. Both are self-hosted woff2 files in
+  `apps/web/src/app/fonts/`, loaded by `apps/web/src/app/fonts.ts`; no request goes to a font CDN.
+  Control (13.5px), caption (13px), micro (11px), h1 (32px) and display (48px) keep main's sizes.
+  The leadings of display, h1, h2, h3, body, control, caption and micro in
+  `packages/ui/src/styles/tokens/typography.css` give main's line height in px (h2 30px, h3
+  24.7px, body 24px, caption 18px), so rows, rails and grids keep their geometry. `page-title`
+  (22px) is new, for the compact page header; `panel-title` went from 18px to 17px. **Do not
+  change a size or leading without measuring what still fits on screen** at 1366×768 and
+  1440×900.
+- **Gold means "needs attention now".** `--attention` and `--navigation-attention` are only a mark
+  (a stripe on a row, a dot on the rail), never text, a button or decoration. They light only for
+  pending items classified `critical` or `attention` by `apps/web/src/lib/pending-urgency.ts`,
+  which also carry an icon and a word. Warnings use the separate amber `--warning`. The urgency
+  bands are being recalibrated in PR #350.
+- **Light and dark** use the same roles; text keeps 4.5:1 and interface marks 3:1.
+
+### Behavior parity
+
+The redesign changes appearance, never behavior. Compared with `main`, a screen keeps its usable
+width and height, what scrolls, what overlays what, every trigger (hover, focus, click, key), the
+position of actions and menus, the Tab order, Enter and Esc, and what each breakpoint
+(640/1024/1280) shows. Measure usable width and height against `main` at 1024, 1366 and 1440px
+wide (what pushes, what overlays). A difference that is not only color, type, radius, rule, shadow
+or spacing is a blocking defect, even when the prototype asks for it: the workshop prototype is a
+visual contract, not a behavioral one. A behavior change needs an explicit request from the owner.
+The navigation stays main's narrow icon rail that opens over the content on
+hover, keyboard focus or an open menu, without narrowing the page.
+
+### Mechanisms a module must know
+
+- **Stable `lz-button` and `lz-badge` classes.** `Button` and `Badge` carry them because a trigger
+  that renders the control (`PopoverTrigger`, `TooltipTrigger`, `DialogTrigger` with
+  `render={<Button />}`) replaces its `data-slot`. The Pedra values that differ from the teacher
+  area live as `--lz-button-*` and `--lz-badge-*` properties on these classes in
+  `packages/ui/src/styles/components/control-variants.css`, so a consumer's own utility still
+  wins. Select them by class, not by `data-slot`.
+- **`--focus-gap`.** Focus is a double ring: a 2px gap in the color of the surface, then a 2px
+  `--ring`. `effects.css` sets the gap to `--background` and redefines it on `.bg-card` (`--card`)
+  and on `.bg-popover` and `.lz-command-menu` (`--popover`). A custom property resolves where it
+  is declared, so each of those surfaces also redeclares `--lz-shadow-focus` and
+  `--lz-shadow-focus-invalid`. A CSS module that paints its own card with `var(--card)` and holds
+  focusable controls must declare `--focus-gap: var(--card)` **and** repeat both focus shadows, or
+  use the `bg-card` class; otherwise the gap shows the page tone. A control on `bg-background`
+  inside a card inherits the card's gap.
+- **Utility cards without a rule.** `packages/ui/src/styles/components/surface.css` makes the
+  border of `bg-card border-border rounded-*` transparent (the width stays, so nothing moves),
+  including `TableContainer`. It keeps the rule on interactive cards with a `hover:border*`
+  class, inside a dialog or popover, in the teacher area, and on a control group: a box whose
+  direct children are controls (`button`, `a[href]`, `input`, `select`, `textarea`,
+  `[role=button]`).
+- **Hover and pressed on raised surfaces.** Inside `.bg-popover` and `.lz-command-menu` the
+  secondary and ghost buttons use `--popover-hover` and `--popover-active`, and the secondary gains
+  the `--input` outline. `hover:bg-accent`, `focus-visible:bg-accent` and highlighted
+  `data-highlighted:bg-accent` resolve to `--popover-hover` there, except on checked, selected,
+  pressed or invalid controls. The `hover:` remap applies only under `@media (hover: hover)`; the
+  `focus-visible:` and `data-highlighted` remaps always apply. `--accent` itself is not
+  redefined, so selected states keep it. ⌘K is the exception: its highlighted result
+  (`.lz-command-item[data-highlighted]` in `command-menu.css`) uses `--accent-active`, not
+  `--popover-hover`; the teacher area keeps `--accent` there. `--popover-hover` covers only the
+  hover and focus utilities and the buttons.
+- **Table rows.** `TableRow` reads `--lz-row-hover`, `--lz-row-action-hover`,
+  `--lz-row-selected` and `--lz-row-selected-outline`, set in `surface.css`. In the admin a
+  selected row carries a 3px `--interactive` stripe on its first cell instead of an outline, and
+  the heading rule is an inset shadow on the `thead`.
+- **Underline tabs** draw focus as a 2px inset ring (`styles/components/tabs.css`), because the
+  record tab strip scrolls horizontally and clips an outer ring.
+- **Teacher area.** `<html data-area="teacher">` keeps its previous look.
+  `tokens/area-teacher.css` overrides the color roles; `tokens/area-teacher-baseline.css` pins the
+  fonts, sizes, radii, shadows and focus ring it inherited before Pedra. Every Pedra rule above is
+  scoped with `html:not([data-area="teacher"])` or has a teacher counterpart. In components, the
+  `teacher:` Tailwind variant restores a previous value; it outranks a consumer's override, so use
+  it only where consumers do not restyle the same property, and use a `control-variants.css`
+  property otherwise.
+
+### Living reference
+
+`/design-system` (admin only, outside the navigation; code in `apps/web/src/features/design-system/`)
+shows the color roles, contrast pairs, type scale, radii, shadows, focus rings and the real
+components in their states. It reads values from the CSS tokens at runtime, in both themes.
+Storybook loads the same woff2 files through `apps/storybook/.storybook/globals.css`.
+
+### Left for the modules
+
+- 52 CSS modules in `apps/web/src` use `var(--card)`; 39 of them also draw `1px solid
+  var(--border)`. Those drop the rule, and every one that holds a focusable control handles
+  `--focus-gap` as described above.
+- `/recebiveis` grouped by payer still renders payer cards with a grey band
+  (`installments-table.tsx`).
+- The gold stripe on pending rows and the gold dot on the rail are not wired yet; `--attention`
+  has no consumer outside `/design-system`.
 
 ## Forms
 

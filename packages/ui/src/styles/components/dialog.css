@@ -80,3 +80,10 @@
     transition-duration: 100ms;
   }
 }
+
+/* Pedra: the corner close sits on a raised surface; its hover takes the raised hover tone, which
+   stays visible in the dark theme (accent gave 1.13 there). The teacher area keeps the accent. */
+html:not([data-area="teacher"]) [data-slot="dialog-close-button"]:hover {
+  background-color: var(--popover-hover);
+  color: var(--foreground);
+}

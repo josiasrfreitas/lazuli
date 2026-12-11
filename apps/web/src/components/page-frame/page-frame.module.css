@@ -1,0 +1,73 @@
+.frame {
+  --page-frame-gutter: 1rem;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  height: 100%;
+  min-height: 0;
+}
+
+/* One 48px row: the compact header replaces greetings and 32px titles. */
+.header {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  min-height: 3rem;
+  min-width: 0;
+  padding: 0.25rem var(--page-frame-gutter);
+}
+
+.title {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-family: var(--lz-font-display);
+  font-size: var(--lz-text-page-title);
+  font-weight: 500;
+  line-height: var(--lz-leading-page-title);
+  letter-spacing: var(--lz-tracking-display);
+  white-space: nowrap;
+}
+
+.context {
+  flex: 1 1 8rem;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-caption);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  min-width: 0;
+  margin-inline-start: auto;
+}
+
+.body {
+  min-height: 0;
+  padding: 0 var(--page-frame-gutter) var(--page-frame-gutter);
+}
+
+.body[data-scroll="body"] {
+  overflow-y: auto;
+}
+
+.body[data-scroll="contained"] {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+@media (min-width: 1024px) {
+  .frame {
+    --page-frame-gutter: 1.5rem;
+  }
+}

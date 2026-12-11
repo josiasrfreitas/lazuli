@@ -4,3 +4,48 @@
 @source "../src";
 @source ".";
 @source "../../../packages/ui/src";
+
+/*
+ * Pedra typography (decision 0028). The app loads these through next/font
+ * (apps/web/src/app/fonts.ts), which Storybook does not run, so the same
+ * versioned woff2 files are declared here: no CDN, same files. The variables
+ * mirror the ones next/font sets on <html>, which tokens/typography.css reads
+ * into --lz-font-body and --lz-font-display.
+ */
+@font-face {
+  font-family: "Hanken Grotesk";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("../../web/src/app/fonts/hanken-grotesk/HankenGrotesk-Variable.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Hanken Grotesk";
+  font-style: italic;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("../../web/src/app/fonts/hanken-grotesk/HankenGrotesk-Italic-Variable.woff2")
+    format("woff2");
+}
+
+@font-face {
+  font-family: "Newsreader";
+  font-style: normal;
+  font-weight: 200 800;
+  font-display: swap;
+  src: url("../../web/src/app/fonts/newsreader/Newsreader-Variable.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Newsreader";
+  font-style: italic;
+  font-weight: 200 800;
+  font-display: swap;
+  src: url("../../web/src/app/fonts/newsreader/Newsreader-Italic-Variable.woff2") format("woff2");
+}
+
+:root {
+  --font-hanken-grotesk: "Hanken Grotesk";
+  --font-newsreader: "Newsreader";
+}
