@@ -93,4 +93,9 @@ def page(folder,path,name="tela",theme="light",w=1440,h=900,expect=None,**k):
         cur=ev('location.pathname') or ""
         if cur==want or (expect is None and cur.startswith(want)) or expect=="*": break
         print("  retry",path,"->",cur,flush=True)
+    else:
+        # Never file a capture of the wrong route under the expected name: an unexpected
+        # redirect (e.g. to /login) after all retries is an error. Pass `expect` for redirects
+        # the capture means to record.
+        raise SystemExit(f"capture aborted: {path} ended on {cur!r}, expected {want!r}")
     return shot(folder,name,w,h,**k)
