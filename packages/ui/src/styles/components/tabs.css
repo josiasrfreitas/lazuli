@@ -1,0 +1,8 @@
+/*
+ * Underline tabs (Pedra): the focus ring is drawn inside the tab. Record pages put the tab strip in
+ * a horizontal scroller, which also clips vertically, so the outer double ring lost its top and
+ * bottom. A 2px inset ring keeps the tab's box and stays whole. The teacher area keeps its ring.
+ */
+html:not([data-area="teacher"]) [data-slot="tabs-tab"][data-variant="underline"]:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--ring);
+}

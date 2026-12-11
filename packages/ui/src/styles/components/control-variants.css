@@ -18,10 +18,14 @@
 
 /* On a raised surface (dialog, popover, menu) the secondary fill matches the surface in the dark
    theme and the ghost hover in the light one. There the secondary gains the 3:1 field outline,
-   so a selected option keeps its shape, and the ghost hover steps one tone above. */
+   so a selected option keeps its shape, and hover steps to --popover-hover, a tone visible on the
+   raised surface in both themes (1.32 light, 1.30 dark). */
 html:not([data-area="teacher"]) :is(.bg-popover, .lz-command-menu) .lz-button {
   --lz-button-secondary-border: var(--input);
-  --lz-button-ghost-hover: var(--secondary-hover);
+  --lz-button-secondary-hover: var(--popover-hover);
+  --lz-button-secondary-active: var(--popover-hover);
+  --lz-button-ghost-hover: var(--popover-hover);
+  --lz-button-ghost-active: var(--popover-hover);
 }
 
 html[data-area="teacher"] .lz-button {

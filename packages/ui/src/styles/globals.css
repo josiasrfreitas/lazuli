@@ -22,6 +22,7 @@
 @import "./components/table-motion.css";
 @import "./components/surface.css";
 @import "./components/control-variants.css";
+@import "./components/tabs.css";
 
 @custom-variant dark (&:is(.dark *));
 /* Teacher area keeps its previous look (decision 0028). A `teacher:` class outranks a consumer's

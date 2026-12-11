@@ -59,6 +59,7 @@
   --card-foreground: var(--foreground);
   --surface-sunken: #e8eaf0; /* well inside a card */
   --popover: #ffffff; /* raised: same tone as the surface plus a shadow */
+  --popover-hover: var(--secondary-hover); /* hover on raised · 1.32 on popover */
   --popover-foreground: var(--foreground);
   --field: #ffffff;
   --table-heading: var(--card); /* the heading is no longer a coloured band */
@@ -222,6 +223,7 @@
   --card-foreground: var(--foreground);
   --surface-sunken: #0e1431;
   --popover: #1b2450; /* raised */
+  --popover-hover: #2a3570; /* hover on raised · 1.30 on popover (secondary-hover gave 1.12) */
   --popover-foreground: var(--foreground);
   --field: #0e1431;
   --table-heading: var(--card);

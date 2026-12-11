@@ -2,7 +2,7 @@
 import type { ReactNode } from "react";
 import { Button } from "./button";
 import { Toast } from "@base-ui/react/toast";
-import { CircleAlert, CircleCheck, LoaderCircle, X } from "lucide-react";
+import { CircleAlert, CircleCheck, LoaderCircle, TriangleAlert, X } from "lucide-react";
 
 export const toastManager = Toast.createToastManager();
 export function ToastProvider({ children }: { children: ReactNode }): ReactNode {
@@ -26,7 +26,7 @@ function ToastList(): ReactNode {
             key={toast.id}
             toast={toast}
             swipeDirection={[]}
-            className="lz-toast relative rounded-lg border border-border bg-popover p-3 pr-9 text-popover-foreground shadow-lg data-[limited]:hidden data-[type=error]:border-destructive/40 data-[type=warning]:border-warning/40"
+            className="lz-toast relative rounded-lg border border-transparent bg-popover p-3 pr-9 text-popover-foreground shadow-lg data-[limited]:hidden teacher:border-border teacher:data-[type=error]:border-destructive/40 teacher:data-[type=warning]:border-warning/40"
           >
             <Toast.Content>
               <div className="flex items-start gap-3">
@@ -39,15 +39,25 @@ function ToastList(): ReactNode {
                 {toast.type === "job-success" && (
                   <CircleCheck aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-success" />
                 )}
-                {(toast.type === "error" || toast.type === "warning") && (
+                {toast.type === "error" && (
                   <CircleAlert
                     aria-hidden="true"
-                    className={
-                      toast.type === "warning"
-                        ? "lz-toast-icon mt-0.5 size-5 shrink-0 text-warning"
-                        : "lz-toast-icon mt-0.5 size-5 shrink-0 text-destructive"
-                    }
+                    className="lz-toast-icon mt-0.5 size-5 shrink-0 text-destructive"
                   />
+                )}
+                {/* Pedra tells warning from error by shape as well as hue (amber and red are
+                    1.01:1 apart in the dark theme); the teacher area keeps the circle. */}
+                {toast.type === "warning" && (
+                  <>
+                    <TriangleAlert
+                      aria-hidden="true"
+                      className="lz-toast-icon mt-0.5 size-5 shrink-0 text-warning teacher:hidden"
+                    />
+                    <CircleAlert
+                      aria-hidden="true"
+                      className="lz-toast-icon mt-0.5 hidden size-5 shrink-0 text-warning teacher:block"
+                    />
+                  </>
                 )}
                 <div className="min-w-0">
                   <Toast.Title render={<div />} className="text-sm font-medium" />

@@ -30,7 +30,11 @@ export function DetailHeader({
       data-slot="detail-header"
       className={cn(
         "grid min-w-0",
-        variant === "card" ? "gap-4 border border-border bg-accent px-5 py-4" : "gap-2 pb-2",
+        // Pedra: the card band is a surface tone with no line (edges kept, transparent, so the box
+        // does not move); the teacher area keeps the outlined accent band.
+        variant === "card"
+          ? "gap-4 border border-transparent bg-card px-5 py-4 teacher:border-border teacher:bg-accent"
+          : "gap-2 pb-2",
       )}
     >
       <div className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-2">
@@ -54,7 +58,13 @@ export function DetailHeader({
         {actions}
       </div>
       {children && (
-        <div className={variant === "card" ? "border-t border-border/60 pt-4" : undefined}>
+        <div
+          className={
+            variant === "card"
+              ? "border-t border-transparent pt-4 teacher:border-border/60"
+              : undefined
+          }
+        >
           {children}
         </div>
       )}

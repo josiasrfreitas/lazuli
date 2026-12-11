@@ -16,13 +16,13 @@ const DEFAULT_SIDE_OFFSET = 8;
 // possible because the panel opens no stacking context — the positioner owns
 // the `z-50`.
 const tooltipTailClassName = [
-  "size-3 -z-10 rotate-45 rounded-[2px] border border-border bg-popover",
+  "size-3 -z-10 rotate-45 rounded-[2px] border border-transparent teacher:border-border bg-popover",
   "data-[side=top]:-bottom-1.5 data-[side=bottom]:-top-1.5",
   "data-[side=left]:-right-1.5 data-[side=right]:-left-1.5",
 ].join(" ");
 
 const tooltipContentClassName = [
-  "relative max-w-xs rounded-lg border border-border bg-popover px-3 py-2",
+  "relative max-w-xs rounded-lg border border-transparent teacher:border-border bg-popover px-3 py-2",
   "text-micro leading-4 text-popover-foreground shadow-lg",
   "origin-(--transform-origin) will-change-[opacity,transform] transition-[opacity,transform] duration-base ease-standard",
   "data-[ending-style]:duration-fast",
