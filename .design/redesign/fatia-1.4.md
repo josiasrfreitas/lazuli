@@ -29,9 +29,15 @@ Só acrescenta: uma rota fora da navegação e ajustes no Storybook. Nenhum comp
 - **Estados forçados:** foco e hover vêm de `design-system.module.css`, que repete a regra do
   componente (borda `--ring` + `--lz-shadow-focus`; `--lz-row-hover`). Está escrito na página; o
   foco real continua por Tab.
-- **Inventário:** link absoluto para
-  `github.com/josiasrfreitas/lazuli/blob/redesign-pedra/.design/redesign/screenshots/atual/index.html`
-  com nota curta.
+- **Inventário:** link para o PR #341 (`github.com/josiasrfreitas/lazuli/pull/341`), cuja galeria
+  de capturas anteriores ao redesign está nos comentários; nota curta diz isso.
+
+## Correções após o adversário (sem commit)
+
+1. Texto: "os exemplos desta página usam dados fictícios e não gravam nada" (a casca compartilhada
+   ainda chama `get-session` e `assessmentFiles.recent`).
+2. Link do inventário: da visão `blob` do `index.html` (mostrava código) para o PR #341.
+3. "Mostrar dica": sem `aria-pressed`; fica só a troca de rótulo.
 
 ## Storybook
 

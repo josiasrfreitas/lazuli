@@ -12,9 +12,8 @@ import { OverlaysSection } from "./overlays-section";
 import { PaletteSection } from "./palette-section";
 import { TableSection } from "./table-section";
 
-/** Screen inventory of the redesign, kept on the redesign branch of the repository. */
-const INVENTORY_URL =
-  "https://github.com/josiasrfreitas/lazuli/blob/redesign-pedra/.design/redesign/screenshots/atual/index.html";
+/** Pre-redesign screen inventory: its gallery is posted in the comments of PR #341. */
+const INVENTORY_URL = "https://github.com/josiasrfreitas/lazuli/pull/341";
 
 const SECTIONS = [
   { id: "cores", label: "Cores" },
@@ -35,9 +34,9 @@ export function DesignSystemPage(): ReactElement {
         <div className="grid gap-3">
           <p className="max-w-3xl text-body">
             Referência viva da Pedra: as amostras leem os tokens em CSS e mostram o valor que o
-            navegador calcula no tema atual. Os componentes são os mesmos das telas, com dados
-            fictícios; nada aqui grava ou consulta o sistema. Use o alternador de tema para conferir
-            claro e escuro.
+            navegador calcula no tema atual. Os componentes são os mesmos das telas; os exemplos
+            desta página usam dados fictícios e não gravam nada. Use o alternador de tema para
+            conferir claro e escuro.
           </p>
           <p className="max-w-3xl text-caption text-muted-foreground">
             O{" "}
@@ -51,8 +50,8 @@ export function DesignSystemPage(): ReactElement {
               <ExternalLink aria-hidden="true" className="size-3.5" />
               <span className="sr-only">(abre em nova aba)</span>
             </a>{" "}
-            reúne as capturas do sistema antes da redesign, por módulo e estado. Ele fica na branch
-            redesign-pedra do repositório.
+            reúne as capturas do sistema antes do redesign, por módulo e estado, nos comentários do
+            PR #341.
           </p>
           <nav aria-label="Seções do design system">
             <ul className="flex flex-wrap gap-x-4 gap-y-1 text-caption">

@@ -163,7 +163,7 @@ function TooltipSample(): ReactElement {
   const [open, setOpen] = useState(false);
   return (
     <div className="flex items-center gap-2">
-      <Button aria-pressed={open} onClick={() => setOpen(!open)} variant="secondary">
+      <Button onClick={() => setOpen(!open)} variant="secondary">
         {open ? "Esconder dica" : "Mostrar dica"}
       </Button>
       <Tooltip onOpenChange={setOpen} open={open}>
