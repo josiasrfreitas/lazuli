@@ -15,7 +15,7 @@ export function ClassPerformance({ classId }: { classId: string }): ReactElement
   const query = trpc.assessments.class.useQuery({ classId });
   if (query.isPending)
     return (
-      <div className={`dark ${styles.loading}`}>
+      <div className={styles.loading}>
         <ClassPerformanceLoading />
       </div>
     );
@@ -31,7 +31,7 @@ export function ClassPerformance({ classId }: { classId: string }): ReactElement
     );
   if (!query.data.some((row) => row.grades.length > 0))
     return (
-      <section className={`dark ${styles.workspace}`} aria-label="Desempenho da turma">
+      <section className={styles.workspace} aria-label="Desempenho da turma">
         <h2 className={styles.heading}>Desempenho da turma</h2>
         <div className={styles.empty} role="status">
           <ChartNoAxesCombined aria-hidden="true" />
@@ -49,7 +49,7 @@ function PerformanceWorkspace({ rows }: { rows: Assessment[] }): ReactElement {
   const visible = stageId === "all" ? rows : rows.filter((row) => row.stage.id === stageId);
   const selected = visible.find((row) => row.student.id === studentId);
   return (
-    <section className={`dark ${styles.workspace}`} aria-label="Desempenho da turma">
+    <section className={styles.workspace} aria-label="Desempenho da turma">
       <PerformanceHeader
         stages={stages}
         stageId={stageId}
