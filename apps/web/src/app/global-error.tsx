@@ -37,7 +37,7 @@ export default function GlobalError({
           digest={error.digest}
           placement="page"
           retry={() => {
-            window.location.reload();
+            globalThis.location.reload();
           }}
         />
       </body>
