@@ -12,7 +12,7 @@ Quem retomar começa por aqui. Atualizado a cada fatia.
 ## Agora
 
 - **Fase:** 1
-- **Fatia atual:** 1.3a · primitivos básicos (cartão, botão, badge, campo, folga do foco, avatar)
+- **Fatia atual:** 1.3a · primitivos básicos — construída (commit 25e90f3d), adversário rodando; se a sessão caiu, retomar com a passada do adversário (ver `fatia-1.3a.md`)
 
 ## Feito
 
