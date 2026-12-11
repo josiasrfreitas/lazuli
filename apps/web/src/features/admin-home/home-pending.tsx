@@ -145,6 +145,7 @@ function groupView(meta: PendingGroupMeta, input: GroupInput): PendingGroupView 
 function formationView(meta: PendingGroupMeta, formation: FormationRisk): PendingGroupView | null {
   if (formation.plans.length === 0) return null;
   const rows = formation.plans.map((plan) => formationRow(plan, formation.semesterId));
+  const tone = strongestTier(rows.map((row) => row.tone));
   return {
     meta: {
       ...meta,
@@ -154,8 +155,8 @@ function formationView(meta: PendingGroupMeta, formation: FormationRisk): Pendin
       },
     },
     total: rows.length,
-    tone: "attention",
-    subtitle: [{ text: "Abaixo do mínimo de alunos", tone: "attention" }],
+    tone,
+    subtitle: [{ text: "Abaixo do mínimo de alunos", tone }],
     source: {
       type: "static",
       state: staticRows({ rows, pending: false, error: false, retry: formation.retry }),

@@ -161,8 +161,12 @@ void it("colours a pending case by its own urgency tier, never by its group", ()
     action: { kind: "link", href: "/alunos/aluno-1" },
   });
   const waiting = homeItemRow("students", { item: student("2026-09-20"), today: "2026-10-23" });
-  assert.equal(waiting?.tone, "critical");
+  assert.equal(waiting?.tone, "attention");
   assert.equal(waiting?.fact, "Há 33 dias");
+  assert.equal(
+    homeItemRow("students", { item: student("2026-09-08"), today: "2026-10-23" })?.tone,
+    "critical",
+  );
   assert.equal(waiting?.href, "/alunos/aluno-1?voltar=%2F");
   assert.equal(
     homeItemRow("students", { item: student("2026-10-20"), today: "2026-10-23" })?.tone,
@@ -210,7 +214,7 @@ void it("sums up a closed group in one terse fact, urgent parts in their tier", 
     ],
   };
   assert.deepEqual(groupSubtitle(students, "2026-10-23"), [
-    { text: "Mais antigo há 33 dias", tone: "critical" },
+    { text: "Mais antigo há 33 dias", tone: "attention" },
   ]);
   assert.deepEqual(groupSubtitle({ ...students, items: [] }, "2026-10-23"), [
     { text: "Definir turma." },

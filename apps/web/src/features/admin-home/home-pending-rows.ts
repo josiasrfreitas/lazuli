@@ -21,6 +21,8 @@ import {
 import type { RouterOutputs } from "@lazuli/api";
 import { formatBRLFromCents } from "~/lib/format";
 import {
+  departureTone,
+  documentsTone,
   healthTone,
   occurrenceTone,
   renewalTone,
@@ -91,8 +93,9 @@ export type FormationPlan = RouterOutputs["semesterOrganization"]["detail"]["pla
 const DAY_MS = 86_400_000;
 const FOURTEEN_DAYS_OR_MORE = "há 14+ dias";
 const SEVEN_TO_THIRTEEN_DAYS = "há 7–13 dias";
-const THIRTY_PLUS_DAYS = "há 30+ dias";
-const FOURTEEN_TO_TWENTY_NINE_DAYS = "há 14–29 dias";
+const FORTY_FIVE_PLUS_DAYS = "há 45+ dias";
+const TWENTY_ONE_TO_FORTY_FOUR_DAYS = "há 21–44 dias";
+const SEVEN_TO_TWENTY_DAYS = "há 7–20 dias";
 const RECORD_TIERS = {
   critical: FOURTEEN_DAYS_OR_MORE,
   attention: SEVEN_TO_THIRTEEN_DAYS,
@@ -124,8 +127,8 @@ export const PENDING_GROUPS: readonly PendingGroupMeta[] = [
     destination: students("occurrences", "alunos com ocorrências pendentes"),
     tierLabels: {
       critical: "abertas há 7+ dias",
-      attention: "a tratar",
-      info: "em acompanhamento",
+      attention: "em acompanhamento há 30+ dias",
+      info: "a tratar ou em acompanhamento",
     },
     empty: "Nenhuma ocorrência pendente.",
   },
@@ -136,7 +139,7 @@ export const PENDING_GROUPS: readonly PendingGroupMeta[] = [
     area: "pedagogical",
     noun: ["aluno", "alunos"],
     destination: students("health", "alunos com score baixo"),
-    tierLabels: { critical: "abaixo de 50", attention: "entre 50 e 69", info: "em observação" },
+    tierLabels: { critical: "abaixo de 50", info: "entre 50 e 69 ou em observação" },
     empty: "Nenhum aluno com score baixo.",
   },
   {
@@ -146,7 +149,11 @@ export const PENDING_GROUPS: readonly PendingGroupMeta[] = [
     area: "lessons",
     noun: ["docente de saída", "docentes de saída"],
     destination: { href: "/turmas", label: "turmas" },
-    tierLabels: { critical: "saída já ocorrida", attention: "saída marcada" },
+    tierLabels: {
+      critical: "saída já ocorrida",
+      attention: "saída em até 14 dias ou sem docente",
+      info: "saída marcada",
+    },
     empty: "Nenhuma turma sem docente.",
   },
   {
@@ -156,7 +163,7 @@ export const PENDING_GROUPS: readonly PendingGroupMeta[] = [
     area: "lessons",
     noun: ["turma", "turmas"],
     destination: { href: "/turmas/formacao", label: "formação de turmas" },
-    tierLabels: { attention: "abaixo do mínimo" },
+    tierLabels: { info: "abaixo do mínimo" },
     empty: "Nenhuma turma em risco.",
   },
   {
@@ -166,7 +173,7 @@ export const PENDING_GROUPS: readonly PendingGroupMeta[] = [
     area: "lessons",
     noun: ["pendência", "pendências"],
     destination: { href: "/turmas", label: "turmas" },
-    tierLabels: { attention: "a revisar" },
+    tierLabels: { info: "a revisar" },
     empty: "Nenhum planejamento fora do período letivo ou sem programação.",
   },
   {
@@ -231,9 +238,9 @@ export const PENDING_GROUPS: readonly PendingGroupMeta[] = [
     noun: ["aluno", "alunos"],
     destination: students("class", "alunos sem turma"),
     tierLabels: {
-      critical: THIRTY_PLUS_DAYS,
-      attention: FOURTEEN_TO_TWENTY_NINE_DAYS,
-      info: SEVEN_TO_THIRTEEN_DAYS,
+      critical: FORTY_FIVE_PLUS_DAYS,
+      attention: TWENTY_ONE_TO_FORTY_FOUR_DAYS,
+      info: SEVEN_TO_TWENTY_DAYS,
     },
     empty: "Nenhum aluno aguardando a primeira turma.",
   },
@@ -244,7 +251,7 @@ export const PENDING_GROUPS: readonly PendingGroupMeta[] = [
     area: "registration",
     noun: ["aluno", "alunos"],
     destination: students("documents", "alunos com anexos incompletos"),
-    tierLabels: { critical: "sem 3+ anexos", attention: "sem 2 anexos", info: "sem 1 anexo" },
+    tierLabels: { info: "anexos a completar" },
     empty: "Nenhum aluno com anexos cadastrais pendentes.",
   },
   {
@@ -256,9 +263,9 @@ export const PENDING_GROUPS: readonly PendingGroupMeta[] = [
     noun: ["indicação", "indicações"],
     destination: students("nextClass", "alunos sem turma no próximo semestre"),
     tierLabels: {
-      critical: THIRTY_PLUS_DAYS,
-      attention: FOURTEEN_TO_TWENTY_NINE_DAYS,
-      info: SEVEN_TO_THIRTEEN_DAYS,
+      critical: FORTY_FIVE_PLUS_DAYS,
+      attention: TWENTY_ONE_TO_FORTY_FOUR_DAYS,
+      info: SEVEN_TO_TWENTY_DAYS,
     },
     empty: "Nenhum aluno sem turma no próximo semestre.",
   },
@@ -290,9 +297,9 @@ export const PENDING_GROUPS: readonly PendingGroupMeta[] = [
     noun: ["interessado", "interessados"],
     destination: students("allocation", "alunos aguardando alocação"),
     tierLabels: {
-      critical: THIRTY_PLUS_DAYS,
-      attention: FOURTEEN_TO_TWENTY_NINE_DAYS,
-      info: SEVEN_TO_THIRTEEN_DAYS,
+      critical: FORTY_FIVE_PLUS_DAYS,
+      attention: TWENTY_ONE_TO_FORTY_FOUR_DAYS,
+      info: SEVEN_TO_TWENTY_DAYS,
     },
     empty: "Nenhum interessado aguardando turma.",
   },
@@ -397,7 +404,7 @@ function coverageRow({ item, today }: RowInput): PendingRow | null {
     title: item.title,
     href,
     fact: departure ? departureDayLabel(today, departure) : "Sem docente",
-    tone: departure && departure < today ? "critical" : "attention",
+    tone: departureTone(departure ? daysBetween(today, departure) : null),
     detail: item.detail,
   };
 }
@@ -416,7 +423,7 @@ function planningRow({ item }: RowInput): PendingRow | null {
     title: item.title,
     href,
     fact: planningFact(item.detail),
-    tone: "attention",
+    tone: "info",
     detail: item.detail,
   };
 }
@@ -465,7 +472,7 @@ function documentRow({ item }: RowInput): PendingRow {
     title: item.title,
     href: `/alunos/${item.id}?secao=cadastro`,
     fact: `Sem ${plural(missing.length, ["anexo", "anexos"])}`,
-    tone: tier(missing.length, URGENCY_LIMITS.documents),
+    tone: documentsTone(missing.length),
     detail: `Faltam: ${missing.map((kind) => DOCUMENT_LABELS[kind]).join(", ")}`,
     chips: missing.map((kind) => DOCUMENT_LABELS[kind]),
   };
@@ -568,7 +575,7 @@ export function formationRow(plan: FormationPlan, semesterId: string): PendingRo
     title: plan.name,
     href: `/turmas/formacao?semestre=${semesterId}&turma=${plan.id}`,
     fact: "Abaixo do mínimo",
-    tone: "attention",
+    tone: "info",
     detail: "Alunos previstos abaixo do mínimo",
   };
 }

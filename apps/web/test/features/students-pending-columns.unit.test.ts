@@ -5,7 +5,15 @@ import type { StudentPendingFacts } from "@lazuli/validators";
 
 import { pendingLayout } from "../../src/features/students/pending-columns.js";
 import { pendingCellVm, pendingChip } from "../../src/features/students/pending-facts-vm.js";
-import { renewalTone, tier, URGENCY_LIMITS } from "../../src/lib/pending-urgency.js";
+import {
+  departureTone,
+  documentsTone,
+  healthTone,
+  occurrenceTone,
+  renewalTone,
+  tier,
+  URGENCY_LIMITS,
+} from "../../src/lib/pending-urgency.js";
 
 const ids = (layout: ReturnType<typeof pendingLayout>): string[] =>
   layout.columns.map((column) => column.id);
@@ -125,6 +133,24 @@ void describe("students pending urgency", () => {
     assert.equal(renewalTone(7), "attention");
     assert.equal(renewalTone(8), "info");
     assert.equal(renewalTone(31), "calm");
+    assert.equal(tier(20, URGENCY_LIMITS.classWaiting), "info");
+    assert.equal(tier(21, URGENCY_LIMITS.classWaiting), "attention");
+    assert.equal(tier(45, URGENCY_LIMITS.classWaiting), "critical");
+  });
+
+  void it("keeps gold for work that is late or due now", () => {
+    assert.equal(healthTone({ score: 49, observing: false }), "critical");
+    assert.equal(healthTone({ score: 55, observing: false }), "info");
+    assert.equal(occurrenceTone({ oldestOpen: true, oldestDays: 7 }), "critical");
+    assert.equal(occurrenceTone({ oldestOpen: true, oldestDays: 6 }), "info");
+    assert.equal(occurrenceTone({ oldestOpen: false, oldestDays: 30 }), "attention");
+    assert.equal(occurrenceTone({ oldestOpen: false, oldestDays: 29 }), "info");
+    assert.equal(departureTone(-1), "critical");
+    assert.equal(departureTone(14), "attention");
+    assert.equal(departureTone(15), "info");
+    assert.equal(departureTone(null), "attention");
+    assert.equal(documentsTone(3), "info");
+    assert.equal(documentsTone(0), "calm");
   });
 
   void it("renders facts and an em dash when the student lacks the pending", () => {
@@ -141,8 +167,8 @@ void describe("students pending urgency", () => {
     assert.deepEqual(pendingCellVm({ column: "documents", facts, kinds: [] }), {
       kind: "badges",
       badges: [
-        { label: "Identidade", tone: "attention" },
-        { label: "Foto", tone: "attention" },
+        { label: "Identidade", tone: "info" },
+        { label: "Foto", tone: "info" },
       ],
     });
     assert.deepEqual(pendingCellVm({ column: "renewalEnd", facts, kinds: [] }), {
@@ -171,7 +197,7 @@ void describe("students pending urgency", () => {
       kind: "text",
       label: "há 15 dias",
       detail: "em 01/11/2026",
-      tone: "attention",
+      tone: "info",
     });
     assert.deepEqual(
       pendingCellVm({ column: "pendings", facts, kinds: ["overdue", "renewals", "documents"] }),
@@ -179,7 +205,7 @@ void describe("students pending urgency", () => {
         kind: "badges",
         badges: [
           { label: "Atraso 95 d", tone: "critical" },
-          { label: "Anexos (2)", tone: "attention" },
+          { label: "Anexos (2)", tone: "info" },
         ],
       },
     );
