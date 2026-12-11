@@ -28,11 +28,6 @@
 .identity {
   padding: 0.5rem 0.625rem 0.625rem;
 }
-.role {
-  margin-top: 0.125rem;
-  color: var(--muted-foreground);
-  font-size: var(--lz-text-caption);
-}
 .email {
   margin-top: 0.125rem;
   overflow-wrap: anywhere;

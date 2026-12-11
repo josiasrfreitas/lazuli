@@ -5,3 +5,83 @@
 .scrollViewport::-webkit-scrollbar {
   width: 0;
 }
+
+/*
+ * Pedra skin for the administrative rail. Behaviour, markup and Tab order are those of `main`;
+ * every rule below is scoped away from the teacher area, whose rail keeps its own look.
+ */
+:global(html:not([data-area="teacher"])) .sidebar {
+  /* The shell's double focus ring, on the rail's own ultramarine surface. */
+  --lz-shadow-focus: 0 0 0 2px var(--navigation), 0 0 0 4px var(--navigation-focus);
+  /* Surfaces separate by tone, not rules. */
+  border-color: var(--navigation);
+}
+:global(html:not([data-area="teacher"])) .sidebar :is(header, footer, div) {
+  border-color: var(--navigation);
+}
+
+/* Brand dot in the rail's text colour, so it keeps 3:1 against ultramarine. */
+:global(html:not([data-area="teacher"])) .sidebar :global([data-brand-dot]) {
+  fill: var(--navigation-foreground);
+}
+
+/* Group labels: sentence case, quiet tone, no spaced capitals. */
+:global(html:not([data-area="teacher"])) .sidebar nav [role="group"] > div > p {
+  color: var(--navigation-group);
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* Compact 28px rows, so the open Agenda still fits 768px without the rail scrolling. */
+:global(html:not([data-area="teacher"])) .sidebar nav [role="group"] > div > a,
+:global(html:not([data-area="teacher"])) .sidebar nav button[aria-expanded] {
+  height: 1.75rem;
+  min-height: 0;
+  padding-block: 0;
+}
+:global(html:not([data-area="teacher"])) .sidebar nav [id] a {
+  height: 1.5rem;
+  padding-block: 0;
+}
+
+/* Hover brightens text only; the tone step and the marker belong to the current page. */
+:global(html:not([data-area="teacher"])) .sidebar nav a:not([aria-current]):hover,
+:global(html:not([data-area="teacher"])) .sidebar nav button[aria-expanded]:hover {
+  background: transparent;
+  color: var(--navigation-foreground);
+}
+
+/* With a current child, the Agenda trigger reads as open, not as the current page. */
+:global(html:not([data-area="teacher"])) .sidebar nav button[data-active="true"] {
+  background: transparent;
+  color: var(--navigation-foreground);
+  font-weight: 600;
+}
+:global(html:not([data-area="teacher"])) .sidebar nav [id] a[aria-current="page"] {
+  color: var(--navigation-foreground);
+}
+:global(html:not([data-area="teacher"])) .sidebar nav [id] a[aria-current="page"]::before {
+  content: "";
+  position: absolute;
+  inset-block: 0.375rem;
+  inset-inline-start: 0;
+  width: 0.125rem;
+  border-radius: var(--lz-radius-full);
+  background: var(--navigation-marker);
+}
+
+/* Height budget: rows touch, labels and foot tighten, so the open Agenda fits 768px. */
+:global(html:not([data-area="teacher"])) .sidebar nav [role="group"] > div:last-child {
+  gap: 0;
+}
+:global(html:not([data-area="teacher"])) .sidebar nav [role="group"] > div:first-child:has(> p) {
+  height: 1.25rem;
+}
+:global(html:not([data-area="teacher"])) .sidebar .scrollViewport {
+  padding-top: 0.25rem;
+  padding-bottom: 0.5rem;
+}
+:global(html:not([data-area="teacher"])) .sidebar footer {
+  padding-block: 0.625rem;
+}
