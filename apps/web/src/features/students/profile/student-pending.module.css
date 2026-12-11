@@ -46,7 +46,7 @@
   cursor: pointer;
 }
 .row:hover {
-  background: var(--row-selected);
+  background: var(--accent-hover);
 }
 .row:focus-visible,
 .feedback button:focus-visible {
