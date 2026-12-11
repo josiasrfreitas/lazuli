@@ -99,7 +99,6 @@
   justify-content: space-between;
 }
 .identity h3 {
-  font-family: var(--lz-font-display);
   font-size: var(--lz-text-h3);
   font-weight: 600;
   color: var(--heading);

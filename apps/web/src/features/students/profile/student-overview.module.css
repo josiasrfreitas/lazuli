@@ -440,22 +440,6 @@
   align-items: stretch;
   gap: 2rem;
 }
-:global(.dark) .registrationFacts {
-  --heading: var(--marquee-foreground);
-  --foreground: var(--marquee-foreground);
-  --muted-foreground: color-mix(in srgb, var(--marquee-foreground) 76%, var(--marquee));
-  --icon: var(--marquee-accent);
-  --interactive: var(--marquee-accent);
-  --interactive-hover: var(--marquee-foreground);
-  --border: var(--marquee-border);
-  --border-strong: var(--marquee-muted);
-  --ring: var(--marquee-accent);
-  --accent: var(--marquee-border);
-  --accent-foreground: var(--marquee-foreground);
-  --accent-hover: var(--marquee-border);
-  --focus-gap: var(--marquee);
-  background: var(--marquee);
-}
 .registrationFacts {
   min-width: 0;
   padding: 0.5rem 1.5rem;

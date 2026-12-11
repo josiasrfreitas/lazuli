@@ -19,7 +19,6 @@
   align-items: center;
   gap: 0.5rem;
   color: var(--heading);
-  font-family: var(--lz-font-display);
   font-size: var(--lz-text-panel-title);
   font-weight: 600;
 }
