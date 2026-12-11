@@ -10,8 +10,8 @@
   --lz-shadow-focus-invalid: 0 0 0 2px var(--focus-gap), 0 0 0 4px var(--destructive);
   --lz-ease-standard: cubic-bezier(0.2, 0, 0, 1);
   --lz-duration-fast: 120ms;
-  --lz-duration-base: 160ms;
-  --lz-duration-slow: 180ms;
+  --lz-duration-base: 180ms;
+  --lz-duration-slow: 280ms;
   --lz-opacity-disabled: 0.45;
 }
 

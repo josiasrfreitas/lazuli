@@ -12,9 +12,6 @@ export const buttonVariants = cva(
     // replaces data-slot, but keeps the class.
     "lz-button relative inline-flex shrink-0 select-none items-center justify-center whitespace-nowrap",
     "text-control font-semibold transition-colors duration-fast ease-standard",
-    // Pedra presses the button slightly; values that differ from the teacher area live in
-    // styles/components/control-variants.css.
-    "enabled:active:scale-(--lz-button-press-scale)",
     "focus-visible:outline-none focus-visible:shadow-focus",
     "disabled:pointer-events-none disabled:opacity-disabled",
     "[&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",

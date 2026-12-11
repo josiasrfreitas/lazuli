@@ -33,34 +33,7 @@
   text-transform: none;
 }
 
-/* Compact 28px rows, so the open Agenda still fits 768px without the rail scrolling. */
-:global(html:not([data-area="teacher"])) .sidebar nav [role="group"] > div > a,
-:global(html:not([data-area="teacher"])) .sidebar nav button[aria-expanded] {
-  height: 1.75rem;
-  min-height: 0;
-  padding-block: 0;
-}
-:global(html:not([data-area="teacher"])) .sidebar nav [id] a {
-  height: 1.5rem;
-  padding-block: 0;
-}
-
-/* Hover brightens text only; the tone step and the marker belong to the current page. */
-:global(html:not([data-area="teacher"])) .sidebar nav a:not([aria-current]):hover,
-:global(html:not([data-area="teacher"])) .sidebar nav button[aria-expanded]:hover {
-  background: transparent;
-  color: var(--navigation-foreground);
-}
-
-/* With a current child, the Agenda trigger reads as open, not as the current page. */
-:global(html:not([data-area="teacher"])) .sidebar nav button[data-active="true"] {
-  background: transparent;
-  color: var(--navigation-foreground);
-  font-weight: 600;
-}
-:global(html:not([data-area="teacher"])) .sidebar nav [id] a[aria-current="page"] {
-  color: var(--navigation-foreground);
-}
+/* The current Agenda child also carries a marker, like every current rail item. */
 :global(html:not([data-area="teacher"])) .sidebar nav [id] a[aria-current="page"]::before {
   content: "";
   position: absolute;
@@ -69,19 +42,4 @@
   width: 0.125rem;
   border-radius: var(--lz-radius-full);
   background: var(--navigation-marker);
-}
-
-/* Height budget: rows touch, labels and foot tighten, so the open Agenda fits 768px. */
-:global(html:not([data-area="teacher"])) .sidebar nav [role="group"] > div:last-child {
-  gap: 0;
-}
-:global(html:not([data-area="teacher"])) .sidebar nav [role="group"] > div:first-child:has(> p) {
-  height: 1.25rem;
-}
-:global(html:not([data-area="teacher"])) .sidebar .scrollViewport {
-  padding-top: 0.25rem;
-  padding-bottom: 0.5rem;
-}
-:global(html:not([data-area="teacher"])) .sidebar footer {
-  padding-block: 0.625rem;
 }

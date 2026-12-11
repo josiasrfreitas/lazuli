@@ -84,8 +84,9 @@ export const SegmentedControlItem = forwardRef<HTMLButtonElement, SegmentedContr
       {...props}
       className={cn(
         [
-          "inline-flex min-w-0 flex-auto select-none items-center justify-center whitespace-nowrap rounded-full px-3",
-          "border border-transparent text-caption font-medium text-muted-foreground outline-none",
+          "inline-flex min-w-0 flex-auto select-none items-center justify-center whitespace-nowrap rounded-full",
+          // The 1px Pedra border is paid for by 1px less padding, so segments keep main's width.
+          "px-2.75 teacher:px-3 border border-transparent text-caption font-medium text-muted-foreground outline-none",
           "transition-[background-color,border-color,color,box-shadow] duration-fast ease-standard motion-reduce:transition-none",
           // `outline-none` above cancelled the old outline focus; the double ring is a shadow.
           "hover:text-foreground focus-visible:shadow-focus",
@@ -94,7 +95,7 @@ export const SegmentedControlItem = forwardRef<HTMLButtonElement, SegmentedContr
           "teacher:border-0 teacher:data-pressed:inset-ring teacher:data-pressed:inset-ring-interactive",
           "data-disabled:pointer-events-none",
           "group-data-[size=sm]/segmented:min-h-6 group-data-[size=md]/segmented:min-h-8",
-          "group-data-[size=md]/segmented:px-4",
+          "group-data-[size=md]/segmented:px-3.75 teacher:group-data-[size=md]/segmented:px-4",
         ],
         className,
       )}

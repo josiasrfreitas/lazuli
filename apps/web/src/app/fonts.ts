@@ -19,6 +19,8 @@ const hankenGrotesk = localFont({
     },
   ],
   display: "swap",
+  // A metric-matched fallback keeps the swap from shifting layout (next/font's default, explicit).
+  adjustFontFallback: "Arial",
   fallback: ["Segoe UI", "system-ui", "sans-serif"],
   variable: "--font-hanken-grotesk",
 });
@@ -33,6 +35,8 @@ const newsreader = localFont({
     },
   ],
   display: "swap",
+  // Serif metrics for the display face's fallback, so the swap barely moves headings.
+  adjustFontFallback: "Times New Roman",
   fallback: ["Georgia", "serif"],
   variable: "--font-newsreader",
 });
