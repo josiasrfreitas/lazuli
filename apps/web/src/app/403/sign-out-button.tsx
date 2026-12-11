@@ -16,7 +16,7 @@ export function SignOutButton(): ReactNode {
         Sair
       </Button>
       {failed && (
-        <p className="mt-2 text-caption text-marquee-muted" role="alert">
+        <p className="mt-2 text-caption text-muted-foreground" role="alert">
           Não foi possível sair. Tente novamente.
         </p>
       )}
