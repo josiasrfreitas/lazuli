@@ -77,7 +77,9 @@ function parseToday(argv: string[]): { start: string; end: string } | null {
   return { start: match[1]!, end: match[2]! };
 }
 
-const clock = (hhmm: string): Date => new Date(`1970-01-01T${hhmm}:00.000Z`);
+function clock(hhmm: string): Date {
+  return new Date(`1970-01-01T${hhmm}:00.000Z`);
+}
 
 async function moveTodayLesson(
   classId: string,
@@ -89,14 +91,19 @@ async function moveTodayLesson(
   // Other lessons of the teacher today would take the top of his Início.
   await database.classSession.updateMany({
     where: {
-      usualTeacherId: teacherId,
+      // Generated lessons may leave usualTeacherId empty; the class teacher still owns them.
+      OR: [{ usualTeacherId: teacherId }, { usualTeacherId: null, class: { teacherId } }],
       date: today,
       deletedAt: null,
       status: "SCHEDULED",
       classRecord: { is: null },
       NOT: { classId, scheduleSlotId: null },
     },
-    data: { status: "CANCELLED" },
+    data: {
+      status: "CANCELLED",
+      cancelledAt: new Date(),
+      cancelReason: "Gravação do vídeo tutorial",
+    },
   });
   const loose = await database.classSession.findFirst({
     where: { classId, date: today, scheduleSlotId: null, deletedAt: null },
