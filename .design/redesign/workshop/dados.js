@@ -49,10 +49,15 @@
     { id: "config", rotulo: "Configurações", curto: "Config.", icone: "settings", pendencias: 0 },
   ];
 
-  /* Pendências da home. area = onde se resolve; mais_antiga em dias; tom = gravidade. */
+  /* Pendências da home: os 14 grupos da home real (screenshots/atual/inicio/home/01-home-full.png),
+     na ordem de home-pending-rows.ts. area = onde se resolve; mais_antiga em dias; tom = legado.
+     destino = para onde o app leva (tela do protótipo ou "fora" do recorte).
+     nivel = o nível que o app daria ao grupo (o pior caso), pelas regras de
+     apps/web/src/lib/pending-urgency.ts: critical | attention | info | calm. */
   const pendencias = [
     {
       id: "parcelas",
+      nivel: "critical", // overdue: mais antiga 132 dias ≥ 90
       titulo: "Parcelas em atraso",
       qtd: 141,
       detalhe: "R$ 40.700,00",
@@ -61,9 +66,15 @@
       area: "financeiro",
       tom: "critico",
       icone: "money",
+      destino: {
+        tela: "alunos",
+        rotulo: "alunos com parcelas em atraso",
+        filtro: "Parcela em atraso",
+      },
     },
     {
       id: "ocorrencias",
+      nivel: "critical", // occurrenceTone: aberta há 91 dias ≥ 7
       titulo: "Ocorrências pendentes",
       qtd: 38,
       detalhe: "Mais antiga há 91 dias",
@@ -71,29 +82,35 @@
       area: "pedagogico",
       tom: "critico",
       icone: "alert",
+      destino: { tela: "alunos", rotulo: "alunos com ocorrências pendentes" },
     },
     {
       id: "score",
+      nivel: "attention", // healthTone: menor score 56, entre 50 e 69
       titulo: "Score baixo",
       qtd: 8,
-      detalhe: "Menor score 41",
-      maisAntiga: 17,
+      detalhe: "Menor score 56",
+      maisAntiga: 0,
       area: "pedagogico",
       tom: "atencao",
       icone: "trend",
+      destino: { tela: "alunos", rotulo: "alunos com score baixo", filtro: "Score baixo" },
     },
     {
       id: "turmas",
+      nivel: "attention", // formationRow: sempre attention
       titulo: "Turmas em risco",
       qtd: 3,
       detalhe: "Abaixo do mínimo de alunos",
-      maisAntiga: 12,
+      maisAntiga: 0,
       area: "pedagogico",
       tom: "atencao",
       icone: "target",
+      destino: { fora: "Formação de turmas" },
     },
     {
       id: "aulas",
+      nivel: "critical", // lessons: 31 dias ≥ 14
       titulo: "Aulas sem registro",
       qtd: 120,
       detalhe: "7 docentes · mais antiga há 31 dias",
@@ -101,56 +118,123 @@
       area: "pedagogico",
       tom: "critico",
       icone: "edit",
+      destino: { fora: "Agenda de aulas" },
     },
     {
       id: "atendimentos",
+      nivel: "critical", // appointments: 20 dias ≥ 14
       titulo: "Atendimentos sem registro",
       qtd: 6,
       detalhe: "Mais antigo há 20 dias",
       maisAntiga: 20,
       area: "comercial",
-      tom: "atencao",
+      tom: "critico",
       icone: "clock",
+      destino: { tela: "alunos", rotulo: "alunos com atendimentos sem registro" },
     },
     {
       id: "contratos",
+      nivel: "critical", // contractWaiting: 22 dias ≥ 14
       titulo: "Contratos a criar",
       qtd: 12,
       detalhe: "Mais antigo há 22 dias",
       maisAntiga: 22,
       area: "financeiro",
-      tom: "atencao",
+      tom: "critico",
       icone: "file",
+      destino: { tela: "alunos", rotulo: "alunos sem contrato" },
     },
     {
       id: "livros",
+      nivel: "calm", // materials: plainRow, sempre calm
       titulo: "Próximos livros a adquirir",
       qtd: 39,
-      detalhe: "Fim do estágio em janeiro",
+      detalhe: "Fim do estágio",
       maisAntiga: 0,
       area: "financeiro",
       tom: "neutro",
       icone: "book",
+      destino: { tela: "alunos", rotulo: "alunos com livro a adquirir" },
     },
     {
       id: "semturma",
+      nivel: "attention", // classWaiting: 22 dias entre 14 e 29
       titulo: "Alunos sem turma",
       qtd: 10,
       detalhe: "Mais antigo há 22 dias",
       maisAntiga: 22,
-      area: "pedagogico",
+      area: "secretaria",
       tom: "atencao",
       icone: "userplus",
+      destino: { tela: "alunos", rotulo: "alunos sem turma", filtro: "Sem turma" },
     },
     {
       id: "anexos",
+      nivel: "info", // documents: o pior caso da fixture tem 1 anexo faltando (o app pinta info)
       titulo: "Anexos cadastrais incompletos",
       qtd: 13,
-      detalhe: "Documentos do cadastro a completar",
-      maisAntiga: 40,
+      detalhe: "Anexos do cadastro a completar",
+      maisAntiga: 0,
       area: "secretaria",
       tom: "neutro",
       icone: "clip",
+      destino: {
+        tela: "alunos",
+        rotulo: "alunos com anexos incompletos",
+        filtro: "Anexo incompleto",
+      },
+    },
+    {
+      id: "proxsemestre",
+      nivel: "attention", // nextClassRow, classWaiting: 22 dias entre 14 e 29
+      titulo: "Sem turma no próximo semestre",
+      qtd: 2,
+      detalhe: "Mais antigo há 22 dias",
+      maisAntiga: 22,
+      area: "secretaria",
+      tom: "atencao",
+      icone: "calx",
+      destino: { tela: "alunos", rotulo: "alunos sem turma no próximo semestre" },
+    },
+    {
+      id: "entradas",
+      nivel: "calm", // semester: plainRow, sempre calm
+      titulo: "Entradas em turma por confirmar",
+      qtd: 221,
+      detalhe: "Primeira entrada 23 nov",
+      maisAntiga: 0,
+      area: "secretaria",
+      tom: "neutro",
+      icone: "door",
+      destino: {
+        tela: "alunos",
+        rotulo: "alunos com entrada por confirmar",
+        filtro: "Confirmar turma proposta",
+      },
+    },
+    {
+      id: "nivelamentos",
+      nivel: "calm", // placement: plainRow, sempre calm
+      titulo: "Nivelamentos pendentes",
+      qtd: 1,
+      detalhe: "Aplicação ou correção pendente",
+      maisAntiga: 0,
+      area: "secretaria",
+      tom: "neutro",
+      icone: "grad",
+      destino: { tela: "alunos", rotulo: "alunos com nivelamento pendente" },
+    },
+    {
+      id: "interessados",
+      nivel: "attention", // allocation, classWaiting: 22 dias entre 14 e 29
+      titulo: "Interessados aguardando turma",
+      qtd: 6,
+      detalhe: "Mais antigo há 22 dias",
+      maisAntiga: 22,
+      area: "comercial",
+      tom: "atencao",
+      icone: "usersearch",
+      destino: { tela: "alunos", rotulo: "alunos aguardando alocação" },
     },
   ];
 
@@ -208,7 +292,8 @@
   };
 
   /* Alunos da tabela (página 1). score null = sem dados; financeiro 0 = em dia.
-     situacao: ativo | trancado | pre. pendencia: texto curto ou null. */
+     situacao: ativo | trancado | pre. pendencia: texto curto ou null.
+     nivel e fato: nível da pendência pelas regras do app (pending-urgency.ts) e o fato que o decide. */
   const alunos = [
     {
       id: 1,
@@ -220,6 +305,8 @@
       aberto: 0,
       situacao: "ativo",
       pendencia: "Confirmar turma proposta",
+      nivel: "calm", // semester com turma proposta: plain
+      fato: "CN2 · 2027.1",
     },
     {
       id: 2,
@@ -231,6 +318,8 @@
       aberto: 250,
       situacao: "ativo",
       pendencia: "Parcela em atraso",
+      nivel: "info", // overdue: 12 dias < 30
+      fato: "Há 12 dias",
     },
     {
       id: 3,
@@ -241,7 +330,9 @@
       freq: 50,
       aberto: 230,
       situacao: "ativo",
-      pendencia: "Frequência crítica",
+      pendencia: "Score baixo",
+      nivel: "attention", // healthTone: score 58 entre 50 e 69
+      fato: "Score 58",
     },
     {
       id: 4,
@@ -264,6 +355,8 @@
       aberto: 0,
       situacao: "pre",
       pendencia: "Sem turma",
+      nivel: "attention", // classWaiting: 22 dias
+      fato: "Há 22 dias",
     },
     {
       id: 6,
@@ -292,11 +385,13 @@
       nome: "Gabriela Tavares",
       menor: true,
       turma: "T1-SEG/QUA-19:00",
-      score: 41,
+      score: 56,
       freq: 71,
       aberto: 960,
       situacao: "ativo",
       pendencia: "Score baixo",
+      nivel: "attention", // healthTone: score 56 entre 50 e 69 (o menor score da home real)
+      fato: "Score 56",
     },
     {
       id: 9,
@@ -330,6 +425,8 @@
       aberto: 690,
       situacao: "ativo",
       pendencia: "Parcela em atraso",
+      nivel: "attention", // overdue: 45 dias entre 30 e 89
+      fato: "Há 45 dias",
     },
     {
       id: 12,
@@ -352,6 +449,8 @@
       aberto: 1250,
       situacao: "ativo",
       pendencia: "Parcela em atraso",
+      nivel: "critical", // overdue: 95 dias ≥ 90
+      fato: "Há 95 dias",
     },
     {
       id: 14,
@@ -374,6 +473,8 @@
       aberto: 210,
       situacao: "ativo",
       pendencia: "Anexo incompleto",
+      nivel: "info", // documents: 1 anexo
+      fato: "Sem 1 anexo",
     },
     {
       id: 16,
@@ -407,6 +508,8 @@
       aberto: 630,
       situacao: "ativo",
       pendencia: "Parcela em atraso",
+      nivel: "info", // overdue: 18 dias < 30
+      fato: "Há 18 dias",
     },
   ];
   alunos.forEach((a) => {
@@ -470,6 +573,7 @@
         titulo: "Confirmar turma proposta",
         detalhe: "CN2-SEG/QUA-14:00 · 2027.1",
         area: "pedagogico",
+        nivel: "calm", // semester com turma proposta: plain
       },
     ],
     historico: [

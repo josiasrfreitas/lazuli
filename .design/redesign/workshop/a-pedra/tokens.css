@@ -11,8 +11,8 @@
 
   --lz-text-display: 3rem; /* 48 · número-herói (Saúde do vínculo) */
   --lz-leading-display: 1;
-  --lz-text-h1: 2.25rem; /* 36 · título de página (Newsreader) */
-  --lz-leading-h1: 1.1;
+  --lz-text-h1: 1.375rem; /* 22 · título de página (Newsreader) · R2: cabeçalho compacto, era 36 */
+  --lz-leading-h1: 1.2;
   --lz-text-h2: 1.75rem; /* 28 · número de cartão / nome na ficha */
   --lz-leading-h2: 1.15;
   --lz-text-h3: 1.0625rem; /* 17 · título de cartão (Hanken 600) */
@@ -89,9 +89,11 @@
   --brand-link: var(--interactive);
   --ring: #2740a8;
 
-  /* Pirita: dourado = "pede atenção agora". Nunca botão, nunca decoração. (novo) */
-  --attention: #b08214; /* marca (ponto, veio) · 3.57 sobre #fff */
-  --attention-foreground: #7a5a10; /* texto · 6.37 sobre #fff */
+  /* Pirita: dourado = "pede atenção agora". Nunca botão, nunca decoração. (novo)
+     R2: acende só em pendência de nível critical ou attention (pending-urgency.ts), como veio de
+     3px na linha e ponto no trilho. É marca, nunca texto: o número usa a cor do nível. */
+  --attention: #a27810; /* marca (ponto, veio) · R3: era #b08214 (2.97 sobre a linha selecionada). 4.02 sobre #fff · 3.62 fundo · 3.72 hover · 3.44 selecionada · 3.20 accent-hover */
+  --attention-foreground: #7a5a10; /* texto dourado · 6.37 sobre #fff · reservado: R2 não usa */
   --attention-muted: #fbf3df; /* 5.76 com o texto dourado */
 
   /* Linhas só onde a web espera linha: tabela e campo. */
@@ -114,11 +116,13 @@
   --row-hover: #f5f6fa;
   --row-selected: var(--accent);
 
-  /* Status. Aviso = atenção: na Pedra não existe um segundo amarelo. */
+  /* Status. R2: aviso é âmbar, separado do dourado. Âmbar é texto/selo (nível attention, score
+     e frequência a acompanhar); dourado é só marca. Matiz HSL 29° contra 42° do dourado e 3° do
+     vermelho; ΔE2000 17.3 do dourado-marca (R3) e 16.9 do vermelho. */
   --success: #1f7a4d; /* 5.32 sobre #fff */
   --success-muted: #e3f3ea; /* 4.63 com texto */
-  --warning: var(--attention-foreground);
-  --warning-muted: var(--attention-muted);
+  --warning: #a85200; /* âmbar · 5.42 sobre #fff · 4.89 sobre o fundo · 4.51 sobre afundada */
+  --warning-muted: #fdf2e8; /* 4.92 com o texto âmbar */
   --info: var(--primary);
   --info-muted: var(--accent);
   --destructive: #b3261e; /* 6.54 sobre #fff */
@@ -138,8 +142,8 @@
   --chart-grid: #e6e8ee; /* novo */
 
   --overlay: rgb(20 24 43 / 40%);
-  --scrollbar-thumb: #c3c7d4;
-  --scrollbar-thumb-hover: #8d93a8;
+  --scrollbar-thumb: #868ca3; /* R3: 3.34 sobre #fff · 3.01 sobre o fundo (a barra é o sinal da diretriz 2) */
+  --scrollbar-thumb-hover: #5a6178;
   --selection: rgb(39 64 168 / 18%); /* novo */
 }
 
@@ -176,8 +180,8 @@
   --brand-link: var(--interactive);
   --ring: #8fa4ff;
 
-  --attention: #e2b84c; /* 9.05 sobre superfície */
-  --attention-foreground: #e9c46a; /* 10.16 */
+  --attention: #e2b84c; /* marca · 9.05 sobre superfície */
+  --attention-foreground: #e9c46a; /* 10.16 · reservado: R2 não usa */
   --attention-muted: #2e2814;
 
   --border: #232c5a;
@@ -199,8 +203,10 @@
 
   --success: #6fcf9e;
   --success-muted: #13302a; /* 7.48 */
-  --warning: var(--attention-foreground);
-  --warning-muted: var(--attention-muted);
+  /* Âmbar escuro: matiz HSL 28° contra 43° do dourado e 5° do vermelho; ΔE2000 20.3 do dourado-marca
+     e 21.2 do vermelho. */
+  --warning: #ff8a24; /* 7.21 sobre superfície · 7.98 sobre o fundo */
+  --warning-muted: #33210f; /* 6.53 com o texto âmbar */
   --info: var(--primary);
   --info-muted: var(--accent);
   --destructive: #f28b82;
@@ -219,8 +225,8 @@
   --chart-grid: #1f2852;
 
   --overlay: rgb(3 5 15 / 64%);
-  --scrollbar-thumb: #2c3770;
-  --scrollbar-thumb-hover: #4a578f;
+  --scrollbar-thumb: #6b76a8; /* R3: 3.87 sobre superfície · 4.28 sobre o fundo */
+  --scrollbar-thumb-hover: #8f9ac8;
   --selection: rgb(143 164 255 / 28%);
 
   --lz-shadow-sm: 0 1px 2px rgb(0 0 0 / 40%);

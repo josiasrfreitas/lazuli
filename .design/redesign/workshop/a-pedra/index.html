@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="./tokens.css">
+<link rel="stylesheet" href="./tokens.css?v=r3">
 <style>
 *,*::before,*::after{box-sizing:border-box}
 :root{--proto-bar:#e3e6ee}
@@ -15,8 +15,8 @@
 html,body{margin:0;height:100%}
 body{background:var(--background);color:var(--foreground);font-family:var(--lz-font-body);font-size:var(--lz-text-control);line-height:var(--lz-leading-control);-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums}
 ::selection{background:var(--selection)}
-*{scrollbar-width:thin;scrollbar-color:var(--scrollbar-thumb) transparent}
-::-webkit-scrollbar{width:10px;height:10px}::-webkit-scrollbar-thumb{background:var(--scrollbar-thumb);border-radius:10px;border:3px solid transparent;background-clip:content-box}::-webkit-scrollbar-thumb:hover{background-color:var(--scrollbar-thumb-hover)}
+/* R3 · barra sempre visível (sem sobreposição) e com 3:1: ela é o sinal de que o contêiner rola. */
+::-webkit-scrollbar{width:10px;height:10px;background:transparent}::-webkit-scrollbar-thumb{background:var(--scrollbar-thumb);border-radius:10px;border:2px solid transparent;background-clip:content-box;min-height:32px}::-webkit-scrollbar-thumb:hover{background-color:var(--scrollbar-thumb-hover)}
 button,input,select{font:inherit;color:inherit}
 a{color:var(--brand-link);text-decoration:none}
 :focus-visible{outline:2px solid var(--ring);outline-offset:2px}
@@ -29,32 +29,45 @@ svg.i.sm{width:16px;height:16px}
 
 /* ===== Casca ===== */
 .app{display:grid;grid-template-columns:var(--lz-rail-width) minmax(0,1fr);height:calc(100vh - 40px)}
-.rail{background:var(--navigation);color:var(--navigation-muted);display:flex;flex-direction:column;padding:16px 12px 12px;overflow-y:auto}
-.brand{display:flex;align-items:center;gap:10px;padding:2px 8px 14px}
+.rail{background:var(--navigation);color:var(--navigation-muted);display:flex;flex-direction:column;padding:12px 12px 10px;overflow-y:auto}
+.brand{display:flex;align-items:center;gap:10px;padding:0 2px 10px 8px}
+.brand .grow{flex:1}
+.acct{width:32px;height:32px;border-radius:50%;border:0;padding:0;background:var(--navigation-active);color:#fff;font-size:12px;font-weight:600;cursor:pointer;display:grid;place-items:center}
+.acct:hover{background:var(--navigation-hover);box-shadow:inset 0 0 0 1.5px var(--navigation-muted)}
+.acct:focus-visible{outline-color:var(--navigation-focus)}
 .brand-mark{width:28px;height:28px;border-radius:8px;background:var(--navigation-active);display:grid;place-items:center;color:#fff}
 .brand-mark svg{width:16px;height:16px;fill:none;stroke:#fff;stroke-width:1.6;stroke-linejoin:round}
 .brand b{font-family:var(--lz-font-display);font-weight:500;font-size:22px;color:var(--navigation-foreground);letter-spacing:-.01em}
 .rail-search{display:flex;align-items:center;gap:8px;height:34px;padding:0 10px;border-radius:var(--lz-radius-md);background:var(--navigation-hover);border:0;color:var(--navigation-muted);cursor:pointer;width:100%;text-align:left;transition:background-color var(--lz-duration-fast) var(--lz-ease-standard)}
 .rail-search:hover{background:var(--navigation-active);color:#fff}
 .rail-search kbd{margin-left:auto;font:inherit;font-size:12px;opacity:.8}
-.rail-group{margin-top:12px}
-.rail-group>span{display:block;font-size:12px;color:var(--navigation-group);padding:0 10px 6px}
-.nav{display:flex;align-items:center;gap:10px;height:34px;padding:0 10px;border-radius:var(--lz-radius-md);color:var(--navigation-muted);cursor:pointer;border:0;background:none;width:100%;text-align:left;font-size:14px;transition:background-color var(--lz-duration-fast) var(--lz-ease-standard),color var(--lz-duration-fast)}
+.rail-group{margin-top:6px}
+.rail-group>span{display:block;font-size:12px;color:var(--navigation-group);padding:0 10px 3px}
+.nav{display:flex;align-items:center;gap:10px;height:30px;padding:0 10px;border-radius:var(--lz-radius-md);color:var(--navigation-muted);cursor:pointer;border:0;background:none;width:100%;text-align:left;font-size:14px;transition:background-color var(--lz-duration-fast) var(--lz-ease-standard),color var(--lz-duration-fast)}
 .nav:hover{background:var(--navigation-hover);color:var(--navigation-foreground)}
 .nav:active{background:var(--navigation-active)}
 .nav[aria-current="page"]{background:var(--navigation-active);color:var(--navigation-foreground);font-weight:600}
 .nav:focus-visible{outline-color:var(--navigation-focus);outline-offset:-2px}
-.nav .vein{margin-left:auto;display:inline-flex;align-items:center;gap:6px;color:var(--navigation-attention);font-size:12px;font-weight:600}
-.nav .vein::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--navigation-attention)}
-.rail-foot{margin-top:auto;padding-top:16px;display:flex;align-items:center;gap:10px;padding-left:6px}
+.nav .vein{margin-left:auto;width:7px;height:7px;border-radius:50%;background:var(--navigation-attention);flex:none}
+.nav .tw{margin-left:auto;color:var(--navigation-group);display:inline-flex;transition:transform var(--lz-duration-fast)}
+.nav[aria-expanded="true"] .tw{transform:rotate(180deg)}
+.nav .vein+.tw{margin-left:6px}
+.nav.sub{padding-left:38px;height:28px;font-size:13px}
 .avatar{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:600;flex:none}
-.rail-foot .avatar{background:var(--navigation-active);color:#fff}
-.rail-foot b{display:block;color:var(--navigation-foreground);font-weight:600;font-size:13px}
-.rail-foot small{font-size:12px;color:var(--navigation-group)}
 
-.main{overflow-y:auto;position:relative}
-.topbar{display:flex;align-items:center;gap:16px;height:56px;padding:0 40px;position:sticky;top:0;z-index:5;background:var(--background)}
-.crumbs{display:flex;align-items:center;gap:6px;color:var(--muted-foreground);font-size:13px}
+.main{position:relative;display:flex;flex-direction:column;min-height:0;min-width:0;overflow:hidden}
+.main.doc{display:block;overflow-y:auto}
+/* R2 · cabeçalho de página compacto: uma linha de 56px com título modesto, contexto e a ação primária. */
+.topbar{display:flex;align-items:center;gap:12px;height:56px;flex:none;padding:0 32px;position:sticky;top:0;z-index:5;background:var(--background);width:100%;max-width:1360px}
+.skip{position:fixed;left:12px;top:-60px;z-index:100;background:var(--primary);color:var(--primary-foreground);padding:10px 14px;border-radius:var(--lz-radius-md);font-weight:600}
+.skip:focus{top:8px}
+.toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,8px);z-index:90;background:var(--popover);color:var(--popover-foreground);box-shadow:var(--lz-shadow-lg);border-radius:var(--lz-radius-lg);padding:12px 16px;font-size:14px;opacity:0;pointer-events:none;transition:opacity var(--lz-duration-base),transform var(--lz-duration-base) var(--lz-ease-standard);max-width:520px}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+.topbar h1{font-family:var(--lz-font-display);font-weight:500;font-size:var(--lz-text-h1);line-height:var(--lz-leading-h1);letter-spacing:-.01em;margin:0;white-space:nowrap}
+.topbar .ctx{color:var(--muted-foreground);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.topbar .ctx b{color:var(--foreground);font-weight:600}
+.topbar .sep{width:4px;flex:none}
+.crumbs{display:flex;align-items:center;gap:4px;color:var(--muted-foreground);font-size:13px;white-space:nowrap}
 .crumbs button{background:none;border:0;padding:4px 6px;border-radius:6px;color:inherit;cursor:pointer}
 .crumbs button:hover{background:var(--secondary);color:var(--foreground)}
 .crumbs b{color:var(--foreground);font-weight:600;padding:4px 6px}
@@ -70,8 +83,9 @@ svg.i.sm{width:16px;height:16px}
 .seg{display:inline-flex;background:var(--secondary);border-radius:var(--lz-radius-md);padding:3px;gap:2px}
 .seg button{border:0;background:none;height:28px;padding:0 10px;border-radius:6px;font-size:13px;color:var(--muted-foreground);cursor:pointer;transition:background-color var(--lz-duration-fast),color var(--lz-duration-fast)}
 .seg button:hover{color:var(--foreground)}
-.seg button[aria-pressed="true"]{background:var(--card);color:var(--foreground);font-weight:600;box-shadow:var(--lz-shadow-sm)}
-.page{padding:8px 40px 48px;max-width:1320px}
+.seg button[aria-pressed="true"]{background:var(--card);color:var(--foreground);font-weight:600;box-shadow:inset 0 -2px 0 var(--primary)} /* R3: indicador ultramar, 7.32:1 contra a trilha */
+.page{flex:1;min-height:0;display:flex;flex-direction:column;padding:0 32px 20px;max-width:1360px;width:100%}
+.main.doc .page{display:block;padding:4px 32px 48px}
 .page.enter{animation:enter var(--lz-duration-slow) var(--lz-ease-standard)}
 @keyframes enter{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
 
@@ -109,7 +123,7 @@ svg.i.sm{width:16px;height:16px}
 .field svg{color:var(--muted-foreground)}
 .badge{font-family:var(--lz-font-body);letter-spacing:0;display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 8px;border-radius:var(--lz-radius-sm);font-size:12px;font-weight:600;white-space:nowrap}
 .badge.ok{background:var(--success-muted);color:var(--success)}
-.badge.att{background:var(--attention-muted);color:var(--attention-foreground)}
+.badge.att{background:var(--warning-muted);color:var(--warning)}
 .badge.bad{background:var(--destructive-muted);color:var(--destructive)}
 .badge.info{background:var(--accent);color:var(--accent-foreground)}
 .badge.neu{background:var(--secondary);color:var(--muted-foreground)}
@@ -129,47 +143,55 @@ svg.i.sm{width:16px;height:16px}
 .chk:checked::after{content:"";width:8px;height:4px;border:2px solid var(--primary-foreground);border-top:0;border-right:0;transform:rotate(-45deg) translate(1px,-1px)}
 
 /* ===== Início ===== */
-.head{display:flex;align-items:flex-end;gap:16px;margin:12px 0 24px}
-.head h1{font-family:var(--lz-font-display);font-weight:500;font-size:var(--lz-text-h1);line-height:var(--lz-leading-h1);letter-spacing:var(--lz-tracking-display);margin:0}
-.head p{margin:6px 0 0;color:var(--muted-foreground);font-size:15px;display:flex;align-items:center;gap:8px}
-.head .grow{flex:1}
-.home{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:20px;align-items:start}
-.stack{display:grid;gap:20px}
-.pend-h{display:flex;align-items:center;gap:12px;margin-bottom:10px}
-.pend-h h2{font-family:var(--lz-font-display);font-weight:500;font-size:24px;margin:0;letter-spacing:-.01em}
-.pend-list{display:grid;gap:2px;margin:0 -10px}
-.pend{position:relative;display:grid;grid-template-columns:36px minmax(0,1fr) auto 18px;align-items:center;gap:12px;padding:10px 10px 10px 16px;border-radius:var(--lz-radius-md);cursor:pointer;border:0;background:none;text-align:left;width:100%;transition:background-color var(--lz-duration-fast)}
+.stack{display:grid;gap:16px;align-content:start}
+.home{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:16px}
+.home>*{min-height:0}
+.home .stack{overflow-y:auto;gap:12px}
+.home .card{padding:16px 18px}
+.home .card-h{margin-bottom:10px}
+.pend-card{display:flex;flex-direction:column;padding:14px 10px 8px 18px!important}
+.pend-h{display:flex;align-items:center;gap:12px;margin:0 8px 8px 0;flex:none}
+.pend-h h2{font-size:var(--lz-text-h3);font-weight:600;margin:0}
+.pend-list{display:grid;gap:2px;margin:0 0 0 -10px;padding-right:6px;align-content:start;overflow-y:auto;flex:1;min-height:0}
+.pend{position:relative;display:grid;grid-template-columns:32px minmax(0,1fr) 78px auto 16px;align-items:center;gap:12px;padding:7px 8px 7px 14px;border-radius:var(--lz-radius-md);cursor:pointer;border:0;background:none;text-align:left;width:100%;transition:background-color var(--lz-duration-fast)}
 .pend:hover{background:var(--row-hover)}
 .pend:active{background:var(--accent)}
-.pend .ic{width:36px;height:36px;border-radius:var(--lz-radius-md);background:var(--surface-sunken);display:grid;place-items:center;color:var(--muted-foreground)}
-.pend b{display:block;font-size:15px;font-weight:600}
-.pend small{display:block;font-size:13px;color:var(--muted-foreground);margin-top:2px}
+.pend .ic{width:32px;height:32px;border-radius:var(--lz-radius-md);background:var(--surface-sunken);display:grid;place-items:center;color:var(--muted-foreground)}
+.pend b{display:block;font-size:14px;font-weight:600}
+.pend small{display:block;font-size:13px;color:var(--muted-foreground);margin-top:1px}
 .pend small em{font-style:normal;color:var(--destructive);font-weight:600}
-.pend .q{font-family:var(--lz-font-display);font-size:26px;font-weight:500;min-width:56px;text-align:right;letter-spacing:-.01em}
-.pend.rotina .q{color:var(--muted-foreground)}
-.pend:not(.rotina)::before{content:"";position:absolute;left:0;top:4px;bottom:4px;width:3px;border-radius:3px;background:var(--attention)}
-.pend:not(.rotina) .q{color:var(--attention-foreground);font-weight:600}
+.lv{font-size:12px;font-weight:600;display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+.lv svg{width:13px;height:13px;stroke-width:2.2}
+.pend .chev{transition:transform var(--lz-duration-fast)}
+.pend[aria-expanded="true"] .chev{transform:rotate(90deg)}
+.pend-x{margin:0 0 6px 56px;padding:10px 12px;border-radius:var(--lz-radius-md);background:var(--surface-sunken);display:flex;align-items:center;gap:12px;font-size:13px;color:var(--muted-foreground)}
+.pend-x .grow{flex:1}
+.pend .q{font-family:var(--lz-font-display);font-size:22px;font-weight:600;min-width:48px;text-align:right;letter-spacing:-.01em;line-height:1}
+/* R2 · diretriz 5: o número usa a cor do nível; o veio dourado só em critical e attention. */
+.nv-critical{color:var(--destructive)}.nv-attention{color:var(--warning)}.nv-info{color:var(--info)}.nv-calm{color:var(--foreground)}
+.pend.veio::before,.item.veio::before{content:"";position:absolute;left:0;top:4px;bottom:4px;width:3px;border-radius:3px;background:var(--attention)}
 .pend .chev{color:var(--muted-foreground);transition:transform var(--lz-duration-fast)}
 .pend:hover .chev{transform:translateX(2px);color:var(--foreground)}
-.money{display:flex;align-items:baseline;gap:28px;margin-bottom:6px}
-.money .serif{font-size:32px;line-height:1}
+.money{display:flex;align-items:baseline;gap:28px;margin-bottom:8px}
+.money .serif{font-size:28px;line-height:1}
 .meter{height:6px;background:var(--surface-sunken);border-radius:6px;overflow:hidden}
 .meter i{display:block;height:100%;background:var(--chart-received);border-radius:6px}
+.meter i.bg-ok{background:var(--success)}.meter i.bg-att{background:var(--warning)}.meter i.bg-bad{background:var(--destructive)}
 .legend{display:flex;gap:16px;font-size:12px;color:var(--muted-foreground);align-items:center}
 .legend span{display:inline-flex;align-items:center;gap:6px}
-.chart{position:relative;margin-top:10px}
+.chart{position:relative;margin-top:6px}
 .chart svg{display:block;width:100%;height:auto;overflow:visible}
 .tip{position:absolute;pointer-events:none;background:var(--popover);color:var(--popover-foreground);border-radius:var(--lz-radius-md);box-shadow:var(--lz-shadow-md);padding:10px 12px;font-size:13px;min-width:170px;opacity:0;transform:translateY(4px);transition:opacity var(--lz-duration-fast),transform var(--lz-duration-fast)}
 .tip.on{opacity:1;transform:none}
 .tip b{display:block;margin-bottom:6px}
 .tip div{display:flex;justify-content:space-between;gap:16px}
-.stackbar{display:flex;gap:2px;height:12px;margin:14px 0 12px}
+.stackbar{display:flex;gap:2px;height:10px;margin:4px 0 10px}
 .stackbar i{display:block;height:100%;border-radius:3px}
-.rows3{display:grid;gap:8px}
+.rows3{display:grid;gap:4px}
 .rows3 div{display:grid;grid-template-columns:12px 1fr auto 44px;gap:10px;align-items:center;font-size:14px}
 .rows3 .sw{width:12px;height:12px;border-radius:3px}
 .rows3 .muted{text-align:right;font-size:13px}
-.funnel{display:grid;gap:10px;margin-top:12px}
+.funnel{display:grid;gap:6px;margin-top:8px}
 .funnel div{display:grid;grid-template-columns:130px 1fr 32px;gap:12px;align-items:center;font-size:13px}
 .funnel .tr{height:8px;background:var(--surface-sunken);border-radius:8px}
 .funnel .tr i{display:block;height:100%;border-radius:8px}
@@ -177,80 +199,107 @@ svg.i.sm{width:16px;height:16px}
 .delta{color:var(--success);font-weight:600;font-size:13px;display:inline-flex;align-items:center;gap:4px}
 
 /* ===== Alunos ===== */
-.toolbar{display:flex;align-items:center;gap:8px;margin-bottom:12px;flex-wrap:wrap}
+.toolbar{display:flex;align-items:center;gap:8px;margin-bottom:12px;flex-wrap:wrap;flex:none}
 .toolbar .field{width:320px;background:var(--card)}
 .toolbar .grow{flex:1}
-.chips{display:flex;gap:6px;align-items:center;margin:-2px 0 12px;flex-wrap:wrap}
+.chips{display:flex;gap:6px;align-items:center;margin:-2px 0 12px;flex-wrap:wrap;flex:none}
 .chip{display:inline-flex;align-items:center;gap:4px;height:26px;padding:0 4px 0 10px;border-radius:999px;background:var(--accent);color:var(--accent-foreground);font-size:12px;font-weight:600;border:0}
 .chip button{border:0;background:none;color:inherit;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;cursor:pointer}
 .chip button:hover{background:var(--accent-hover)}
 .tsurf{background:var(--card);border-radius:var(--lz-radius-lg);overflow:hidden;position:relative}
+.tsurf.fill{flex:1;min-height:0;display:flex;flex-direction:column}
+.tscroll{flex:1;min-height:0;overflow:auto}
+.tscroll table.dt{border-collapse:separate;border-spacing:0}
+.tscroll thead{position:sticky;top:0;z-index:1;background:var(--card);box-shadow:inset 0 -1px 0 var(--border)}
+.tscroll thead th{border-bottom:0}
 table.dt{width:100%;border-collapse:collapse;font-size:14px}
 .dt th{font-size:13px;font-weight:500;color:var(--table-heading-foreground);text-align:left;height:42px;padding:0 12px;border-bottom:1px solid var(--border);white-space:nowrap}
-.dt td{height:52px;padding:0 12px;border-bottom:1px solid var(--border-subtle);white-space:nowrap}
+.dt td{height:50px;padding:0 12px;border-bottom:1px solid var(--border-subtle);white-space:nowrap}
 .dt tbody tr{cursor:pointer;transition:background-color var(--lz-duration-fast)}
-.dt tbody tr:hover,.dt tbody tr.is-hover{background:var(--row-hover)}
-.dt tbody tr[aria-selected="true"]{background:var(--row-selected)}
+.dt tbody tr:hover td,.dt tbody tr.is-hover td{background:var(--row-hover);box-shadow:1px 0 0 var(--row-hover)}
+.dt tbody tr[aria-selected="true"] td{background:var(--row-selected);box-shadow:1px 0 0 var(--row-selected)}
+.dt tbody tr:active td{background:var(--accent);box-shadow:1px 0 0 var(--accent)}
 .dt tbody tr:focus-visible{outline:2px solid var(--ring);outline-offset:-2px}
 .dt tbody tr:last-child td{border-bottom:0}
-.dt tbody tr.att td:first-child{box-shadow:inset 3px 0 0 var(--attention)}
+.dt tbody td:first-child{position:relative}
+.dt tbody tr.veio td:first-child::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--attention)}
+.trunc{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tw-turma{max-width:168px}.tw-doc{max-width:150px}
+.empty-row .ev{display:block;color:var(--foreground);margin-bottom:4px}
+.who>span:last-child{min-width:0}
+.who b.trunc{max-width:200px;display:inline-block;vertical-align:bottom}
 .dt .num{text-align:right}
 .dt td.c0,.dt th.c0{width:44px;padding-right:0;padding-left:18px}
 .who{display:flex;align-items:center;gap:10px}
 .who .avatar{background:var(--surface-sunken);color:var(--muted-foreground);width:30px;height:30px;font-size:11px}
 .who b{font-weight:600}
-.who small{display:block;font-size:12px;color:var(--attention-foreground);margin-top:1px}
+.who small{display:block;font-size:12px;margin-top:1px}
+.who small span{color:var(--muted-foreground);font-weight:400}
 .code{font-size:13px;letter-spacing:.01em}
 .score{display:inline-flex;align-items:center;gap:8px;justify-content:flex-end}
 .score .bar{width:44px;height:4px;border-radius:4px;background:var(--surface-sunken);overflow:hidden}
 .score .bar i{display:block;height:100%}
-.st-ok{color:var(--success)}.st-att{color:var(--attention-foreground)}.st-bad{color:var(--destructive)}
-.bg-ok{background:var(--success)}.bg-neu{background:var(--muted-foreground)}.bg-att{background:var(--attention)}.bg-bad{background:var(--destructive)}
-.tfoot{display:flex;align-items:center;gap:16px;padding:12px 18px;font-size:13px;color:var(--muted-foreground);border-top:1px solid var(--border)}
+.st-ok{color:var(--success)}.st-att{color:var(--warning)}.st-bad{color:var(--destructive)}
+.bg-ok{background:var(--success)}.bg-neu{background:var(--muted-foreground)}.bg-att{background:var(--warning)}.bg-bad{background:var(--destructive)}
+.tfoot{display:flex;align-items:center;gap:16px;padding:8px 18px;flex:none;font-size:13px;color:var(--muted-foreground);border-top:1px solid var(--border)}
 .tfoot .grow{flex:1}
 .bulk{display:flex;align-items:center;gap:8px;padding:8px 12px 8px 18px;background:var(--accent);color:var(--accent-foreground);font-size:13px;font-weight:600}
 .empty-row td{height:120px;text-align:center;color:var(--muted-foreground);white-space:normal}
+.dt tbody tr.empty-row:hover td{background:none;box-shadow:none}
 
 /* Popover */
 .pop{position:fixed;z-index:50;width:280px;background:var(--popover);color:var(--popover-foreground);border-radius:var(--lz-radius-lg);box-shadow:var(--lz-shadow-lg);padding:8px;opacity:0;transform:translateY(-4px) scale(.98);transform-origin:top left;transition:opacity var(--lz-duration-fast),transform var(--lz-duration-fast) var(--lz-ease-standard);pointer-events:none}
 .pop.on{opacity:1;transform:none;pointer-events:auto}
+.pop[hidden]{display:block;visibility:hidden}
 .pop h4{margin:4px 8px 8px;font-size:13px;font-weight:600}
 .pop label{display:flex;align-items:center;gap:10px;height:34px;padding:0 8px;border-radius:6px;cursor:pointer;font-size:14px}
 .pop label:hover{background:var(--row-hover)}
 .pop label span{flex:1}
 .pop label em{font-style:normal;color:var(--muted-foreground);font-size:12px}
-.pop .pf{display:flex;gap:8px;justify-content:space-between;padding:8px 4px 2px;margin-top:6px;border-top:1px solid var(--border-subtle)}
+.pop .pf{display:flex;gap:8px;justify-content:space-between;padding:6px 4px 2px;margin-top:8px}
 
 /* ===== Ficha ===== */
-.band{background:var(--card);border-radius:var(--lz-radius-xl);padding:22px 24px 0;margin:8px 0 20px}
-.band-top{display:flex;align-items:center;gap:16px}
-.band .avatar{width:60px;height:60px;font-size:20px;background:var(--accent);color:var(--accent-foreground);font-weight:600}
-.band h1{font-family:var(--lz-font-display);font-weight:500;font-size:30px;margin:0;letter-spacing:-.015em;line-height:1.15;display:flex;align-items:center;gap:12px}
+.band{background:var(--card);border-radius:var(--lz-radius-xl);padding:14px 20px 0;margin:0 0 12px;flex:none}
+.band-top{display:flex;align-items:center;gap:14px}
+.band .avatar{width:44px;height:44px;font-size:15px;background:var(--accent);color:var(--accent-foreground);font-weight:600}
+.band h1{font-family:var(--lz-font-display);font-weight:500;font-size:24px;margin:0;letter-spacing:-.015em;line-height:1.15;display:flex;align-items:center;gap:10px;min-width:0}
+.band h1 .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.band h1 .badge{flex:none}
+.band-top>div{min-width:0}
 .band .grow{flex:1}
-.facts{display:grid;grid-template-columns:repeat(6,minmax(0,auto));justify-content:start;gap:0 40px;padding:18px 0 18px;margin-top:18px;background:transparent}
+.facts{display:grid;grid-template-columns:repeat(6,minmax(0,auto));justify-content:start;gap:0 36px;padding:12px 0 10px;margin-top:4px;background:transparent}
 .facts div small{display:block;font-size:12px;color:var(--muted-foreground);margin-bottom:4px}
 .facts div b{font-weight:600;font-size:14px;display:flex;align-items:center;gap:6px}
-.band .tabs{margin:0 -24px;padding:0 16px;border-bottom:0;border-top:1px solid var(--border-subtle)}
+.band .tabs{margin:0 -20px;padding:0 12px;border-bottom:0}
+.band .tab{height:40px}
+#painel{flex:1;min-height:0;overflow-y:auto}
 .panel.enter{animation:enter var(--lz-duration-slow) var(--lz-ease-standard)}
-.grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;align-items:start}
-.dl{display:grid;grid-template-columns:120px 1fr;gap:10px 16px;margin:0;font-size:14px}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:start}
+.grid2 .stack{gap:12px}
+#painel .card{padding:16px 20px}
+#painel .card-h{margin-bottom:10px}
+.dl{display:grid;grid-template-columns:120px 1fr;gap:8px 16px;margin:0;font-size:14px}
 .dl dt{color:var(--muted-foreground)}
 .dl dd{margin:0}
 .big{display:flex;align-items:baseline;gap:6px}
-.big .serif{font-size:56px;line-height:1}
-.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:24px;margin-top:20px}
+.big .serif{font-size:40px;line-height:1}
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:20px;margin-top:14px}
 .tile{padding:0}
 .tile small{display:block;font-size:12px;color:var(--muted-foreground)}
-.tile b{display:block;font-size:20px;font-weight:600;margin:4px 0 2px}
+.tile b{display:block;font-size:18px;font-weight:600;margin:2px 0 0}
 .tile span{font-size:12px;color:var(--muted-foreground)}
 .empty{display:grid;justify-items:center;text-align:center;padding:24px 16px 12px;gap:8px}
+.empty.inline{grid-template-columns:40px 1fr auto;justify-items:start;text-align:left;align-items:center;padding:4px 0;gap:4px 14px}
+.empty.inline .ei{width:40px;height:40px;grid-row:span 2}
+.empty.inline p{margin:0;max-width:none;font-size:13px}
+.empty.inline .btn{grid-row:1 / span 2;grid-column:3}
 .empty .ei{width:48px;height:48px;border-radius:50%;background:var(--surface-sunken);display:grid;place-items:center;color:var(--muted-foreground)}
 .empty b{font-size:15px}
 .empty p{margin:0 0 8px;color:var(--muted-foreground);max-width:36ch;font-size:14px;line-height:1.5}
 .item{display:flex;align-items:center;gap:12px;padding:12px;border-radius:var(--lz-radius-md);background:var(--surface-sunken);cursor:pointer;transition:background-color var(--lz-duration-fast);border:0;width:100%;text-align:left}
 .item:hover{background:var(--accent)}
-.item.att{position:relative;padding-left:16px}
-.item.att::before{content:"";position:absolute;left:0;top:4px;bottom:4px;width:3px;border-radius:3px;background:var(--attention)}
+.item{position:relative}
+.item.veio{padding-left:16px}
 .item b{display:block;font-size:14px;font-weight:600}
 .item small{font-size:13px;color:var(--muted-foreground)}
 
@@ -266,8 +315,7 @@ table.dt{width:100%;border-collapse:collapse;font-size:14px}
 .sw2{display:inline-flex;align-items:center;gap:8px}
 .sw2 i{width:28px;height:28px;border-radius:6px;box-shadow:inset 0 0 0 1px var(--border);display:inline-grid;place-items:center;font-style:normal;font-size:12px;font-weight:700}
 .pass{font-size:12px;font-weight:600}
-.typo div{display:grid;grid-template-columns:200px 1fr;gap:16px;align-items:baseline;padding:10px 0;border-bottom:1px solid var(--border-subtle)}
-.typo div:last-child{border:0}
+.typo div{display:grid;grid-template-columns:240px 1fr;gap:16px;align-items:baseline;padding:8px 0}
 .spaces{display:flex;gap:16px;align-items:flex-end}
 .spaces div{display:grid;gap:6px;justify-items:center;font-size:12px;color:var(--muted-foreground)}
 .spaces i{display:block;background:var(--chart-1);border-radius:2px}
@@ -276,20 +324,24 @@ table.dt{width:100%;border-collapse:collapse;font-size:14px}
 .lab>small{font-size:12px;color:var(--muted-foreground)}
 .levels{display:grid;grid-template-columns:repeat(3,1fr);gap:0;border-radius:var(--lz-radius-lg);overflow:hidden}
 .levels>div{padding:20px;min-height:150px}
+.calib{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.calib>div{border-radius:var(--lz-radius-lg);padding:16px 18px;display:grid;gap:10px}
+.calib .row-demo{gap:16px}
+.mk{display:inline-block;width:3px;height:28px;border-radius:3px}
+.nivtab td{white-space:normal}
 .rules{display:grid;gap:8px;margin:0;padding:0;list-style:none}
-.rules li{display:grid;grid-template-columns:180px 1fr;gap:16px;padding:10px 0;border-bottom:1px solid var(--border-subtle);font-size:14px}
+.rules li{display:grid;grid-template-columns:180px 1fr;gap:16px;padding:8px 0;font-size:14px}
 .rules li b{font-weight:600}
 .railmini{background:var(--navigation);border-radius:var(--lz-radius-lg);padding:10px;width:232px;display:grid;gap:2px}
 
 @media (max-width:1180px){
-  .page{padding:8px 28px 40px}.topbar{padding:0 28px}
+  .page{padding:0 24px 16px}.topbar{padding:0 24px}.topbar .cap.date{display:none}
   .facts{grid-template-columns:repeat(3,auto)}
   .proto .lbl{display:none}
   .toolbar .field{width:220px}
   .hide-narrow{display:none}
   .app{grid-template-columns:13rem minmax(0,1fr)}
   .dt td.c0,.dt th.c0{padding-left:12px;width:32px}
-  .topbar>.cap{display:none}
   .tsurf{overflow-x:auto}
   .score .bar{display:none}
   .dt th,.dt td{padding:0 6px}
@@ -304,6 +356,7 @@ table.dt{width:100%;border-collapse:collapse;font-size:14px}
 </style>
 </head>
 <body>
+<a class="skip" href="#page">Pular para o conteúdo</a>
 <div class="proto" role="region" aria-label="Controles do protótipo">
   <a class="back" href="../index.html"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>Direções</a>
   <span><b>Protótipo A · Pedra</b> · proposta, nada aceito</span>
@@ -321,11 +374,12 @@ table.dt{width:100%;border-collapse:collapse;font-size:14px}
   <nav class="rail" id="rail" aria-label="Navegação principal"></nav>
   <div class="main" id="main">
     <header class="topbar" id="topbar"></header>
-    <main class="page" id="page"></main>
+    <main class="page" id="page" tabindex="-1"></main>
   </div>
 </div>
-<div class="pop" id="pop" role="dialog" aria-modal="false"></div>
-<script src="../dados.js"></script>
+<div class="pop" id="pop" role="dialog" aria-modal="false" hidden inert></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="../dados.js?v=r3"></script>
 <script>
 (() => {
 const LZ = window.LZ;
@@ -372,16 +426,29 @@ const P = {
   layers: '<path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/>',
   gem: '<path d="M6 3h12l3 6-9 12L3 9z"/><path d="M3 9h18M9 3l3 6 3-6M12 9v12"/>',
   check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  calx: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M10 13.5l4 4M14 13.5l-4 4"/>',
+  door: '<path d="M4 21h16"/><path d="M6 21V4h9v17"/><path d="M15 6h3v15"/><path d="M12 12v.01"/>',
+  usersearch: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5 1.3 0 2.5.3 3.5 1"/><circle cx="17.5" cy="16.5" r="2.5"/><path d="M19.5 18.5 21 20"/>',
+  tri: '<path d="M12 4 2.5 20h19z"/><path d="M12 10v4M12 17v.01"/>',
+  circ: '<circle cx="12" cy="12" r="8.5"/><path d="M12 8v5M12 16v.01"/>',
+  cal: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+  hist: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/>',
+  dollar: '<path d="M12 3v18"/><path d="M16.5 7.5C16 6 14.3 5 12 5c-2.6 0-4.5 1.3-4.5 3.3 0 4.7 9 2.6 9 7.3 0 2-2 3.4-4.5 3.4-2.4 0-4.2-1-4.8-2.6"/>',
 };
+/* R2 · níveis de pendência (apps/web/src/lib/pending-urgency.ts). Dourado só nos dois primeiros. */
+const NIVEL = { critical: "Crítico", attention: "Atenção", info: "Informativo", calm: "Rotina" };
+const acende = (n) => n === "critical" || n === "attention";
 const ic = (n, cls = "") => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${P[n] || ""}</svg>`;
-const pendIcon = { money: "money", alert: "alert", trend: "trend", target: "target", edit: "edit", clock: "clock", file: "file", book: "book", userplus: "userplus", clip: "clip" };
+const pendIcon = { money: "money", alert: "alert", trend: "trend", target: "target", edit: "edit", clock: "clock", file: "file", book: "book", userplus: "userplus", clip: "clip", calx: "calx", door: "door", grad: "grad", usersearch: "usersearch" };
+/* R3 · segundo sinal do nível, além da cor: ícone e palavra curta. Só critical e attention. */
+const lvTag = (n) => (acende(n) ? `<span class="lv nv-${n}">${ic(n === "critical" ? "tri" : "circ")}${NIVEL[n]}</span>` : "<span></span>");
 
 /* ---------- Estado e URL ---------- */
 const TELAS = ["inicio", "alunos", "ficha", "fundamentos"];
 const st = {
   tela: "inicio", tema: "claro", aluno: 1, aba: "visao", area: "todas", busca: "",
   f: { situacao: new Set(), pendencia: new Set(), turma: new Set(), mais: new Set() },
-  sel: new Set(), pop: null,
+  sel: new Set(), pop: null, aberta: null, agenda: false,
 };
 function lerURL() {
   const q = new URLSearchParams(location.search);
@@ -399,78 +466,92 @@ function ir(tela, extra = {}) { Object.assign(st, extra); st.tela = tela; fechar
 function aplicarTema() { document.documentElement.classList.toggle("dark", st.tema === "escuro"); }
 
 /* ---------- Casca ---------- */
+/* R3 · trilho fiel a apps/web/src/components/app-shell/nav-items.ts (papel ADMIN).
+   nv = pior nível das pendências que o app manda para a tela: Alunos recebe parcelas, ocorrências,
+   score, atendimentos, contratos e cadastro; Turmas recebe formação (attention); Agenda recebe aulas. */
 const NAV = [
   { g: null, itens: [{ id: "inicio", r: "Início", i: "home", tela: "inicio" }] },
   { g: "Pedagógico", itens: [
-    { id: "alunos", r: "Alunos", i: "users", tela: "alunos", n: 10 },
-    { id: "turmas", r: "Turmas", i: "grad", n: 3 },
-    { id: "docentes", r: "Docentes", i: "idcard" },
-    { id: "ocorrencias", r: "Ocorrências", i: "alert", n: 38 },
-    { id: "aulas", r: "Aulas", i: "edit", n: 120 },
+    { id: "pan", r: "Analytics", i: "chart" },
+    { id: "alunos", r: "Alunos", i: "users", tela: "alunos", nv: "critical" },
+    { id: "docentes", r: "Docentes", i: "grad" },
+    { id: "turmas", r: "Turmas", i: "book", nv: "attention" },
+    { id: "agenda", r: "Agenda", i: "cal", nv: "critical", filhos: [["aulas", "Aulas"], ["calendario", "Calendário"]] },
+    { id: "estagios", r: "Estágios", i: "book" },
   ] },
-  { g: "Comercial", itens: [
-    { id: "leads", r: "Leads", i: "funnel" },
-    { id: "atend", r: "Atendimentos", i: "clock", n: 6 },
+  { g: "Comercial e Pessoas", itens: [
+    { id: "can", r: "Analytics", i: "chart" },
+    { id: "colab", r: "Colaboradores", i: "users" },
+    { id: "leads", r: "Leads", i: "userplus" },
   ] },
   { g: "Financeiro", itens: [
-    { id: "receb", r: "Recebíveis", i: "wallet", n: 141 },
-    { id: "contratos", r: "Contratos", i: "file", n: 12 },
-    { id: "livros", r: "Livros", i: "book" },
-  ] },
-  { g: "Secretaria", itens: [
-    { id: "agenda", r: "Agenda", i: "calendar" },
-    { id: "docs", r: "Documentos", i: "folder" },
+    { id: "fan", r: "Analytics financeiro", i: "chart" },
+    { id: "contratos", r: "Contratos", i: "file" },
+    { id: "receb", r: "Recebíveis", i: "dollar" },
+    { id: "despesas", r: "Despesas", i: "file" },
+    { id: "pagar", r: "Parcelas a pagar", i: "dollar" },
   ] },
   { g: "Sistema", itens: [
-    { id: "fundamentos", r: "Fundamentos", i: "layers", tela: "fundamentos" },
-    { id: "config", r: "Configurações", i: "sliders" },
+    { id: "log", r: "Log de atividades", i: "hist" },
+    { id: "ajustes", r: "Ajustes", i: "sliders" },
   ] },
 ];
 function railHTML() {
   const atual = st.tela === "ficha" ? "alunos" : st.tela;
-  return `<div class="brand"><span class="brand-mark"><svg viewBox="0 0 24 24">${P.gem}</svg></span><b>Lazuli</b></div>
-  <button class="rail-search" type="button">${ic("search", "sm")}<span>Buscar</span><kbd>⌘K</kbd></button>
-  ${NAV.map((g) => `<div class="rail-group">${g.g ? `<span>${g.g}</span>` : ""}
-    ${g.itens.map((it) => `<button class="nav" type="button" data-nav="${it.tela || ""}" ${it.id === atual ? 'aria-current="page"' : ""} ${it.n ? `aria-label="${it.r}, ${it.n} pendências"` : ""}>${ic(it.i)}<span>${it.r}</span>${it.n ? `<span class="vein">${it.n}</span>` : ""}</button>`).join("")}
-  </div>`).join("")}
-  <div class="rail-foot"><span class="avatar">${LZ.usuario.iniciais}</span><span><b>${LZ.usuario.nome}</b><small>${LZ.usuario.papel}</small></span></div>`;
+  const item = (it) => {
+    const dot = acende(it.nv) ? '<span class="vein" aria-hidden="true"></span>' : "";
+    const lbl = `${it.r}${acende(it.nv) ? ", tem pendência que pede atenção" : ""}`;
+    if (it.filhos) return `<button class="nav" type="button" data-agenda aria-expanded="${st.agenda}" aria-label="${lbl}">${ic(it.i)}<span>${it.r}</span>${dot}<span class="tw">${ic("down", "sm")}</span></button>
+      ${st.agenda ? it.filhos.map(([id, r]) => `<button class="nav sub" type="button" data-nav="" data-fora="${r}">${r}</button>`).join("") : ""}`;
+    return `<button class="nav" type="button" data-nav="${it.tela || ""}" ${it.tela ? "" : `data-fora="${it.r}"`} ${it.id === atual ? 'aria-current="page"' : ""} aria-label="${lbl}">${ic(it.i)}<span>${it.r}</span>${dot}</button>`;
+  };
+  return `<div class="brand"><span class="brand-mark"><svg viewBox="0 0 24 24">${P.gem}</svg></span><b>Lazuli</b><span class="grow"></span>
+    <button class="acct" type="button" data-fora="Menu da conta" aria-label="Conta de ${LZ.usuario.nome}, ${LZ.usuario.papel}" title="${LZ.usuario.nome} · ${LZ.usuario.papel}">${LZ.usuario.iniciais}</button></div>
+  <button class="rail-search" type="button" data-fora="Busca">${ic("search", "sm")}<span>Buscar</span><kbd>⌘K</kbd></button>
+  ${NAV.map((g) => `<div class="rail-group">${g.g ? `<span>${g.g}</span>` : ""}${g.itens.map(item).join("")}</div>`).join("")}`;
+}
+function ctxAlunos() {
+  const rows = filtrados(), filtrando = Object.values(st.f).some((x) => x.size) || st.busca.trim();
+  const urg = rows.filter((x) => acende(x.nivel)).length;
+  if (filtrando) return rows.length ? `${rows.length} de ${LZ.paginacao.total} alunos · <b>${urg}</b> ${urg === 1 ? "pede" : "pedem"} atenção` : `Nenhum aluno de ${LZ.paginacao.total}`;
+  return `${LZ.paginacao.total} alunos · ${LZ.faixas.reduce((n, f) => n + f.qtd, 0)} ativos · <b>${urg}</b> pedem atenção nesta página`;
 }
 function topbarHTML() {
-  const a = alunoAtual();
-  const crumbs = {
-    inicio: `<b>Início</b>`,
-    alunos: `<span>Pedagógico</span>${ic("right", "sm")}<b>Alunos</b>`,
-    ficha: `<span>Pedagógico</span>${ic("right", "sm")}<button type="button" data-go="alunos">Alunos</button>${ic("right", "sm")}<b>${esc(a.nome)}</b>`,
-    fundamentos: `<span>Sistema</span>${ic("right", "sm")}<b>Fundamentos</b>`,
+  const a = alunoAtual(), sep = ic("right", "sm");
+  const urg = LZ.pendencias.filter((p) => acende(p.nivel)).length;
+  const head = {
+    inicio: { t: "Início", ctx: `<b>${urg} pendências</b> pedem atenção agora · ${LZ.pendencias.length - urg} informativas ou de rotina`, acao: `<button class="btn btn-primary" type="button">${ic("plus")}Nova matrícula</button>` },
+    alunos: { pre: `<span>Pedagógico</span>${sep}`, t: "Alunos", ctx: ctxAlunos(), acao: `<button class="btn btn-primary" type="button">${ic("plus")}Novo aluno</button>` },
+    ficha: { pre: `<span>Pedagógico</span>${sep}<button type="button" data-go="alunos">Alunos</button>${sep}<b>${esc(a.nome)}</b>` },
+    fundamentos: { pre: `<span>Sistema</span>${sep}`, t: "Fundamentos", ctx: "Proposta de sistema da direção Pedra · nada aqui foi aceito" },
   }[st.tela];
-  return `<nav class="crumbs" aria-label="Você está em">${crumbs}</nav><span class="grow"></span>
-  <span class="cap">${LZ.hoje.replace(/^./, (c) => c.toUpperCase())}</span>
-  <button class="btn btn-ghost btn-icon" type="button" data-act="tema" aria-label="${st.tema === "claro" ? "Usar tema escuro" : "Usar tema claro"}" title="Alternar tema">${ic(st.tema === "claro" ? "moon" : "sun")}</button>`;
+  return `${head.pre ? `<nav class="crumbs" aria-label="Você está em">${head.pre}</nav>` : ""}${head.t ? `<h1>${head.t}</h1>` : ""}
+  ${head.ctx ? `<span class="sep" aria-hidden="true"></span><span class="ctx">${head.ctx}</span>` : ""}<span class="grow"></span>
+  <span class="cap date">${LZ.hoje.replace(/^./, (c) => c.toUpperCase())}</span>
+  <button class="btn btn-ghost btn-icon" type="button" data-act="tema" aria-label="${st.tema === "claro" ? "Usar tema escuro" : "Usar tema claro"}" title="Alternar tema">${ic(st.tema === "claro" ? "moon" : "sun")}</button>${head.acao || ""}`;
 }
 
 /* ---------- Início ---------- */
 const AREAS = [["todas", "Todas"], ["financeiro", "Financeiro"], ["pedagogico", "Pedagógico"], ["comercial", "Comercial"], ["secretaria", "Secretaria"]];
-const PEND_FILTRO = { parcelas: "Parcela em atraso", score: "Score baixo", semturma: "Sem turma", anexos: "Anexo incompleto" };
 function inicioHTML() {
-  const atencao = LZ.pendencias.filter((p) => p.tom !== "neutro").length;
   const lista = LZ.pendencias.filter((p) => st.area === "todas" || p.area === st.area);
   const F = LZ.financeiro;
   const pct = Math.round((F.recebidoMes / F.previstoMes) * 100);
   const totalF = LZ.faixas.reduce((s, f) => s + f.qtd, 0);
   const L = LZ.leads;
-  return `<div class="head"><div><h1>Olá, ${LZ.usuario.primeiroNome}.</h1>
-    <p><span class="dot" aria-hidden="true"></span>${atencao} pendências pedem atenção agora · ${LZ.pendencias.length - atencao} de rotina</p></div>
-    <span class="grow"></span><button class="btn btn-primary" type="button">${ic("plus")}Nova matrícula</button></div>
-  <div class="home">
-    <section class="card" aria-labelledby="pend-t">
+  return `<div class="home">
+    <section class="card pend-card" aria-labelledby="pend-t">
       <div class="pend-h"><h2 id="pend-t">Pendências</h2><span class="grow" style="flex:1"></span>
         <div class="seg" role="group" aria-label="Filtrar por área">${AREAS.map(([id, r]) => `<button type="button" data-area="${id}" aria-pressed="${st.area === id}">${r}</button>`).join("")}</div></div>
-      <div class="pend-list">${lista.map((p) => {
+      <div class="pend-list" tabindex="-1">${lista.map((p) => {
         const det = p.alerta ? `${esc(p.detalhe)} · <em>${esc(p.alerta)}</em>` : esc(p.detalhe);
-        return `<button class="pend ${p.tom === "neutro" ? "rotina" : ""}" type="button" data-pend="${p.id}" ${p.tom !== "neutro" ? 'aria-description="Pede atenção agora"' : ""}>
+        const aberta = st.aberta === p.id, d = p.destino;
+        return `<button class="pend${acende(p.nivel) ? " veio" : ""}" type="button" data-pend="${p.id}" data-nivel="${p.nivel}" aria-expanded="${aberta}" aria-controls="px-${p.id}">
           <span class="ic">${ic(pendIcon[p.icone])}</span>
           <span><b>${esc(p.titulo)}</b><small>${det}</small></span>
-          <span class="q">${p.qtd}</span>${ic("right", "sm chev")}</button>`;
+          ${lvTag(p.nivel)}<span class="q nv-${p.nivel}">${p.qtd}</span>${ic("right", "sm chev")}</button>
+          ${aberta ? `<div class="pend-x" id="px-${p.id}"><span>Nível ${NIVEL[p.nivel].toLowerCase()}. No app, este grupo abre a lista de casos e leva a ${d.tela ? esc(d.rotulo) : esc(d.fora)}.</span><span class="grow"></span>
+            <button class="btn btn-secondary btn-sm" type="button" data-destino="${p.id}">${d.tela ? "Ver " + esc(d.rotulo) : "Abrir " + esc(d.fora)}${ic("arrowr", "sm")}</button></div>` : ""}`;
       }).join("") || `<div class="empty"><b>Nada pendente nesta área</b><p>Dia limpo por aqui.</p></div>`}</div>
     </section>
     <div class="stack">
@@ -479,25 +560,25 @@ function inicioHTML() {
         <div class="money"><div><div class="serif">${LZ.brlCurto(F.recebidoMes)}</div><div class="cap">${F.corte}</div></div>
           <div><div style="font-size:18px;font-weight:600">${LZ.brlCurto(F.previstoMes)}</div><div class="cap">Previsto para dezembro</div></div></div>
         <div class="meter" role="meter" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100" aria-label="${pct}% do previsto recebido"><i style="width:${pct}%"></i></div>
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:16px"><span class="cap">Julho a dezembro</span>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px"><span class="cap">Julho a dezembro</span>
           <div class="legend"><span><svg width="18" height="4"><line x1="0" y1="2" x2="18" y2="2" stroke="var(--chart-received)" stroke-width="2"/></svg>Recebido</span><span><svg width="18" height="4"><line x1="0" y1="2" x2="18" y2="2" stroke="var(--chart-forecast)" stroke-width="2" stroke-dasharray="4 3"/></svg>Previsto</span></div></div>
         <div class="chart" id="chart">${chartSVG()}<div class="tip" id="tip"></div></div>
       </section>
       <section class="card" aria-labelledby="fx-t">
-        <div class="card-h"><h2 id="fx-t">Alunos por faixa etária</h2><span class="grow"></span><span class="serif" style="font-size:24px">${totalF}</span><span class="cap">ativos</span></div>
+        <div class="card-h"><h2 id="fx-t">Alunos por faixa etária</h2><span class="grow"></span><span style="font-size:17px;font-weight:600">${totalF}</span><span class="cap">ativos</span></div>
         <div class="stackbar" role="img" aria-label="${LZ.faixas.map((f) => `${f.rotulo} ${f.qtd}`).join(", ")}">${LZ.faixas.map((f, i) => `<i style="flex:${f.qtd};background:var(--chart-${i + 1})" title="${f.rotulo}: ${f.qtd}"></i>`).join("")}</div>
         <div class="rows3">${LZ.faixas.map((f, i) => `<div><span class="sw" style="background:var(--chart-${i + 1})"></span><span>${f.rotulo}</span><b>${f.qtd}</b><span class="muted">${Math.round((f.qtd / totalF) * 100)}%</span></div>`).join("")}</div>
       </section>
       <section class="card" aria-labelledby="cv-t">
         <div class="card-h"><h2 id="cv-t">Conversão de leads</h2><span class="grow"></span><span class="cap">Dezembro</span></div>
-        <div style="display:flex;align-items:baseline;gap:12px"><span class="serif" style="font-size:32px">${L.taxa.toLocaleString("pt-BR")}%</span><span class="delta">${ic("up", "sm")}+${(L.taxa - L.taxaAnterior).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} p.p. sobre novembro</span></div>
+        <div style="display:flex;align-items:baseline;gap:12px"><span class="serif" style="font-size:28px">${L.taxa.toLocaleString("pt-BR")}%</span><span class="delta">${ic("up", "sm")}+${(L.taxa - L.taxaAnterior).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} p.p. sobre novembro</span></div>
         <div class="funnel">${L.etapas.map((e, i) => `<div><span>${e.rotulo}</span><span class="tr"><i style="width:${(e.qtd / L.etapas[0].qtd) * 100}%;background:var(--chart-${i + 1})"></i></span><b>${e.qtd}</b></div>`).join("")}</div>
       </section>
     </div>
   </div>`;
 }
 function chartSVG() {
-  const F = LZ.financeiro, W = 440, H = 150, pl = 40, pr = 8, pt = 8, pb = 24, max = 70000;
+  const F = LZ.financeiro, W = 440, H = 124, pl = 40, pr = 8, pt = 8, pb = 24, max = 70000;
   const x = (i) => pl + (i * (W - pl - pr)) / (F.meses.length - 1);
   const y = (v) => pt + (1 - v / max) * (H - pt - pb);
   const path = (arr) => arr.map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join(" ");
@@ -530,7 +611,8 @@ function ligarChart() {
 
 /* ---------- Alunos ---------- */
 const SITU = { ativo: "Ativo", pre: "Pré-matrícula", trancado: "Trancado" };
-const scoreTom = (s) => (s == null ? null : s >= 75 ? "ok" : s >= 50 ? "att" : "bad");
+/* R3 · faixas de packages/domain/src/student-health.ts: saudável ≥ 80, atenção 60–79, prioridade < 60. */
+const scoreTom = (s) => (s == null ? null : s >= 80 ? "ok" : s >= 60 ? "att" : "bad");
 const freqTom = (f) => (f == null ? null : f < 60 ? "bad" : f < 75 ? "att" : null);
 function filtrados() {
   const b = st.busca.trim().toLowerCase(), f = st.f;
@@ -555,37 +637,41 @@ function alunosHTML() {
   const filtrando = Object.values(st.f).some((s) => s.size) || st.busca;
   const chips = Object.entries(st.f).flatMap(([k, s]) => [...s].map((v) => [k, v]));
   const rotuloChip = (k, v) => (k === "situacao" ? SITU[v] : k === "mais" ? FILTROS.mais.ops().find((o) => o[0] === v)[1] : v);
-  const comPend = rows.filter((a) => a.pendencia).length;
-  return `<div class="head"><div><h1>Alunos</h1><p>${LZ.paginacao.total} alunos · ${LZ.faixas.reduce((s, f) => s + f.qtd, 0)} ativos · <span class="dot" aria-hidden="true"></span>${comPend} com pendência nesta página</p></div>
-    <span class="grow"></span><button class="btn btn-primary" type="button">${ic("plus")}Novo aluno</button></div>
-  <div class="toolbar">
+  return `<div class="toolbar">
     <label class="field">${ic("search", "sm")}<span class="sr">Buscar</span><input id="busca" type="search" placeholder="Buscar por nome, turma ou docente" value="${esc(st.busca)}"></label>
     ${["situacao", "pendencia", "turma"].map((k) => `<button class="btn btn-filter" type="button" data-filter="${k}" aria-haspopup="dialog" aria-expanded="${st.pop === k}">${FILTROS[k].r}${st.f[k].size ? `<span class="n">${st.f[k].size}</span>` : ""}${ic("down", "sm")}</button>`).join("")}
     <button class="btn btn-filter" type="button" data-filter="mais" aria-haspopup="dialog" aria-expanded="${st.pop === "mais"}">${ic("sliders", "sm")}Mais filtros${st.f.mais.size ? `<span class="n">${st.f.mais.size}</span>` : ""}</button>
     <span class="grow"></span><button class="btn btn-ghost" type="button" aria-label="Exportar">${ic("export", "sm")}<span class="hide-narrow">Exportar</span></button>
   </div>
   ${chips.length ? `<div class="chips">${chips.map(([k, v]) => `<span class="chip">${esc(rotuloChip(k, v))}<button type="button" data-unchip="${k}|${esc(v)}" aria-label="Remover filtro ${esc(rotuloChip(k, v))}">${ic("x", "sm")}</button></span>`).join("")}<button class="btn btn-link" type="button" data-act="limpar">Limpar filtros</button></div>` : ""}
-  <div class="tsurf">
+  <div class="tsurf fill">
     ${st.sel.size ? `<div class="bulk">${st.sel.size} ${st.sel.size > 1 ? "selecionados" : "selecionado"}<span style="flex:1"></span><button class="btn btn-sm btn-ghost" type="button" style="color:inherit">${ic("msg", "sm")}Enviar mensagem</button><button class="btn btn-sm btn-ghost" type="button" style="color:inherit">${ic("export", "sm")}Exportar seleção</button><button class="btn btn-sm btn-ghost btn-icon" type="button" data-act="dessel" aria-label="Limpar seleção" style="color:inherit">${ic("x", "sm")}</button></div>` : ""}
-    <table class="dt"><thead><tr><th class="c0"><input class="chk" type="checkbox" data-act="selall" aria-label="Selecionar todos" ${rows.length && rows.every((a) => st.sel.has(a.id)) ? "checked" : ""}></th>
+    <div class="tscroll"><table class="dt"><thead><tr><th class="c0"><input class="chk" type="checkbox" data-act="selall" aria-label="Selecionar todos" ${rows.length && rows.every((a) => st.sel.has(a.id)) ? "checked" : ""}></th>
       <th>Aluno</th><th>Turma</th><th>Docente</th><th class="num">Score</th><th class="num">Frequência</th><th class="num">Financeiro</th><th style="width:56px"><span class="sr">Ações</span></th></tr></thead>
-    <tbody>${rows.length ? rows.map(linhaAluno).join("") : `<tr class="empty-row"><td colspan="8"><b style="display:block;color:var(--foreground);margin-bottom:4px">Nenhum aluno com esses filtros</b>Remova um filtro ou <button class="btn btn-link" type="button" data-act="limpar">limpe todos</button>.</td></tr>`}</tbody></table>
-    <div class="tfoot"><span>${filtrando ? `${rows.length} de ${LZ.paginacao.total} alunos` : `${LZ.paginacao.de}–${LZ.paginacao.ate} de ${LZ.paginacao.total} alunos`}</span><span class="grow"></span>
-      <span>Página ${LZ.paginacao.pagina} de ${LZ.paginacao.paginas}</span>
-      <button class="btn btn-ghost btn-icon btn-sm" type="button" aria-label="Página anterior" disabled>${ic("left", "sm")}</button><button class="btn btn-ghost btn-icon btn-sm" type="button" aria-label="Próxima página">${ic("right", "sm")}</button></div>
+    <tbody>${rows.length ? rows.map(linhaAluno).join("") : vazioHTML()}</tbody></table></div>
+    <div class="tfoot"><span>${!rows.length ? "0 resultados" : filtrando ? `${rows.length} de ${LZ.paginacao.total} alunos` : `${LZ.paginacao.de}–${LZ.paginacao.ate} de ${LZ.paginacao.total} alunos`}</span><span class="grow"></span>
+      ${!rows.length ? "" : filtrando ? `<span>Página 1 de 1</span>` : `<span>Página ${LZ.paginacao.pagina} de ${LZ.paginacao.paginas}</span>`}
+      <button class="btn btn-ghost btn-icon btn-sm" type="button" aria-label="Página anterior" disabled>${ic("left", "sm")}</button><button class="btn btn-ghost btn-icon btn-sm" type="button" aria-label="Próxima página" ${filtrando ? "disabled" : ""}>${ic("right", "sm")}</button></div>
   </div>`;
+}
+function vazioHTML() {
+  const filtros = Object.values(st.f).some((x) => x.size), b = st.busca.trim();
+  const msg = filtros
+    ? `<b class="ev">Nenhum aluno com esses filtros${b ? ` e a busca “${esc(b)}”` : ""}</b>Remova um filtro ou <button class="btn btn-link" type="button" data-act="limpar">limpe todos</button>`
+    : `<b class="ev">Nenhum aluno encontrado para “${esc(b)}”</b>Confira a grafia ou busque por turma ou docente. <button class="btn btn-link" type="button" data-act="limparbusca">Limpar busca</button>`;
+  return `<tr class="empty-row"><td colspan="8">${msg}</td></tr>`;
 }
 function linhaAluno(a) {
   const s = scoreTom(a.score), fr = freqTom(a.freq);
-  return `<tr tabindex="0" data-aluno="${a.id}" aria-selected="${st.sel.has(a.id)}"${a.pendencia ? ` class="att" aria-description="Pede atenção: ${esc(a.pendencia)}"` : ""}>
+  return `<tr tabindex="0" data-aluno="${a.id}" aria-selected="${st.sel.has(a.id)}"${a.pendencia ? `${acende(a.nivel) ? ' class="veio"' : ""} aria-description="${esc(a.pendencia)} · nível ${NIVEL[a.nivel]}"` : ""}>
     <td class="c0"><input class="chk" type="checkbox" data-sel="${a.id}" aria-label="Selecionar ${esc(a.nome)}" ${st.sel.has(a.id) ? "checked" : ""}></td>
     <td><div class="who"><span class="avatar">${a.iniciais}</span>
-      <span><b>${esc(a.nome)}</b>${a.menor ? ` <span class="badge neu" style="height:20px;margin-left:6px">menor</span>` : ""}${a.pendencia ? `<small>${esc(a.pendencia)}</small>` : ""}</span></div></td>
-    <td class="code">${a.turma ? esc(a.turma) : '<span class="muted">Sem turma</span>'}</td>
-    <td>${a.docente ? esc(a.docente) : '<span class="muted">—</span>'}</td>
+      <span><b class="trunc" title="${esc(a.nome)}">${esc(a.nome)}</b>${a.menor ? ` <span class="badge neu" style="height:20px;margin-left:6px">menor</span>` : ""}${a.pendencia ? `<small class="nv-${a.nivel === "calm" ? "calm muted" : a.nivel}">${acende(a.nivel) ? `<b>${NIVEL[a.nivel]}</b> · ` : ""}${esc(a.pendencia)}${a.fato ? ` <span>· ${esc(a.fato)}</span>` : ""}</small>` : ""}</span></div></td>
+    <td class="code">${a.turma ? `<span class="trunc tw-turma" title="${esc(a.turma)}">${esc(a.turma)}</span>` : '<span class="muted">Sem turma</span>'}</td>
+    <td>${a.docente ? `<span class="trunc tw-doc" title="${esc(a.docente)}">${esc(a.docente)}</span>` : '<span class="muted">—</span>'}</td>
     <td class="num">${a.score == null ? '<span class="muted">—</span>' : `<span class="score"><span class="bar"><i class="${s === "ok" ? "bg-neu" : "bg-" + s}" style="width:${a.score}%"></i></span><b class="${s === "ok" ? "" : "st-" + s}" style="min-width:22px">${a.score}</b></span>`}</td>
     <td class="num ${fr ? "st-" + fr : ""}" ${fr ? 'style="font-weight:600"' : ""}>${a.freq == null ? '<span class="muted">—</span>' : a.freq.toLocaleString("pt-BR") + "%"}</td>
-    <td class="num">${a.aberto ? `<span style="font-weight:600">${LZ.brl(a.aberto)}</span>` : '<span class="muted">Em dia</span>'}</td>
+    <td class="num">${a.aberto ? `<span style="font-weight:600" class="${a.pendencia === "Parcela em atraso" && acende(a.nivel) ? "nv-" + a.nivel : ""}">${LZ.brl(a.aberto)}</span>` : '<span class="muted">Em dia</span>'}</td>
     <td><button class="btn btn-ghost btn-icon btn-sm" type="button" data-msg aria-label="Mensagem para ${esc(a.nome)}">${ic("msg", "sm")}</button></td></tr>`;
 }
 
@@ -599,6 +685,7 @@ function abrirPop(k, btn) {
   pop.setAttribute("aria-label", "Filtro " + F.r);
   const r = btn.getBoundingClientRect();
   pop.style.left = Math.min(r.left, innerWidth - 296) + "px"; pop.style.top = r.bottom + 6 + "px";
+  pop.hidden = false; pop.inert = false;
   requestAnimationFrame(() => pop.classList.add("on"));
   document.querySelectorAll("[data-filter]").forEach((b) => b.setAttribute("aria-expanded", b.dataset.filter === k));
   setTimeout(() => pop.querySelector("input")?.focus(), 30);
@@ -606,7 +693,8 @@ function abrirPop(k, btn) {
 function fecharPop(devolverFoco) {
   if (!st.pop) return;
   const k = st.pop; st.pop = null;
-  $("#pop").classList.remove("on");
+  const pop = $("#pop"); pop.classList.remove("on"); pop.inert = true;
+  setTimeout(() => { if (!st.pop) pop.hidden = true; }, 160);
   document.querySelectorAll("[data-filter]").forEach((b) => b.setAttribute("aria-expanded", "false"));
   if (devolverFoco) document.querySelector(`[data-filter="${k}"]`)?.focus();
 }
@@ -614,6 +702,7 @@ function atualizarTabela() {
   const pg = $("#page"), foco = document.activeElement?.id, k = st.pop;
   const sel = foco === "busca" ? [$("#busca").selectionStart] : null;
   pg.innerHTML = alunosHTML();
+  $("#topbar").innerHTML = topbarHTML();
   if (sel) { const i = $("#busca"); i.focus(); i.setSelectionRange(sel[0], sel[0]); }
   if (k) document.querySelector(`[data-filter="${k}"]`)?.setAttribute("aria-expanded", "true");
 }
@@ -621,14 +710,40 @@ function atualizarTabela() {
 /* ---------- Ficha ---------- */
 function alunoAtual() { return LZ.alunos.find((a) => a.id === st.aluno) || LZ.alunos[0]; }
 const ABAS = [["visao", "Visão geral"], ["cadastro", "Cadastro"], ["pedagogico", "Pedagógico"], ["financeiro", "Financeiro"]];
+/* R3 · ficha coerente por aluno: matrícula, livro, contrato e parcelas derivados do próprio aluno. */
+const DIA = { SEG: "Seg", TER: "Ter", QUA: "Qua", QUI: "Qui", SEX: "Sex", "SÁB": "Sáb" };
+function matriculaDe(a) {
+  const M = LZ.ficha.matricula;
+  if (a.id === LZ.ficha.alunoId) return M;
+  if (!a.turma) return null;
+  const [cod, dias, hora] = a.turma.split("-"), [h, m] = hora.split(":").map(Number);
+  const fim = `${String(h + 1 + Math.floor((m + 30) / 60)).padStart(2, "0")}:${String((m + 30) % 60).padStart(2, "0")}`;
+  const nome = a.estagio === "personalizado" ? "Personalizado" : cod;
+  return { estagio: nome, modalidade: a.estagio === "personalizado" ? "Personalizado" : "Regular", periodo: "2026.2", formato: "Presencial", desde: "29/07/2026",
+    horarios: dias.split("/").map((d) => ({ dia: DIA[d] || d, hora: `${hora}–${fim}` })), livro: `${cod.split("/")[0]} · Student's Book`, contrato: `Contrato 2026/${String(100 + a.id).padStart(3, "0")} · 12 parcelas` };
+}
+const emAtraso = (a) => a.pendencia === "Parcela em atraso";
+const dividaCls = (a) => (emAtraso(a) && acende(a.nivel) ? "nv-" + a.nivel : "");
+function parcelasDe(a) {
+  if (a.id === LZ.ficha.alunoId) return LZ.ficha.parcelas;
+  const v = (n) => LZ.brl(n), base = [{ n: "09/12", venc: "10/10/2026", valor: v(420), estado: "Paga" }, { n: "10/12", venc: "10/11/2026", valor: v(420), estado: "Paga" }];
+  if (!a.aberto) return [...base, { n: "11/12", venc: "10/12/2026", valor: v(420), estado: "Paga" }, { n: "12/12", venc: "10/01/2027", valor: v(420), estado: "A vencer" }];
+  if (emAtraso(a)) {
+    const dias = +(/\d+/.exec(a.fato || "") || [0])[0], d = new Date(Date.UTC(2026, 11, 10) - dias * 86400000);
+    const venc = d.toISOString().slice(0, 10).split("-").reverse().join("/");
+    return [{ n: "08/12", venc, valor: v(a.aberto), estado: "Atrasada", nivel: a.nivel, dias }, { n: "11/12", venc: "10/12/2026", valor: v(420), estado: "Paga" }, { n: "12/12", venc: "10/01/2027", valor: v(420), estado: "A vencer" }];
+  }
+  return [...base, { n: "11/12", venc: "10/12/2026", valor: v(a.aberto), estado: "Em aberto" }, { n: "12/12", venc: "10/01/2027", valor: v(420), estado: "A vencer" }];
+}
 function fichaHTML() {
   const a = alunoAtual(), F = LZ.ficha, M = F.matricula, s = scoreTom(a.score);
   const principal = a.id === F.alunoId;
   const sit = { ativo: ["ok", "Ativo"], pre: ["info", "Pré-matrícula"], trancado: ["neu", "Trancado"] }[a.situacao];
   const estagioNome = a.turma ? (principal ? M.estagio : ({ kids: "Kids", teens: "Teens", adultos: "Adultos", connect: "Connect", transitions: "Transitions", personalizado: "Personalizado" }[a.estagio])) : "—";
+  const mt = matriculaDe(a);
   return `<section class="band" aria-label="Resumo do aluno">
     <div class="band-top"><span class="avatar">${a.iniciais}</span>
-      <div><h1>${esc(a.nome)} <span class="badge ${sit[0]}">${sit[1]}</span>${a.menor ? '<span class="badge neu">menor</span>' : ""}</h1>
+      <div><h1><span class="nm" title="${esc(a.nome)}">${esc(a.nome)}</span> <span class="badge ${sit[0]}">${sit[1]}</span>${a.menor ? '<span class="badge neu">menor</span>' : ""}</h1>
       <div class="cap" style="margin-top:4px">${principal ? `${F.idade} · ${F.desde} · ${F.contato.telefone}` : `${a.menor ? "Menor de idade · responsável cadastrado" : "Maior de idade"} · Aluno desde 2025`}</div></div>
       <span class="grow"></span>
       <button class="btn btn-ghost btn-icon" type="button" aria-label="Enviar mensagem">${ic("msg")}</button>
@@ -636,46 +751,46 @@ function fichaHTML() {
       <button class="btn btn-primary" type="button">${ic("calendar")}Agenda</button></div>
     <div class="facts">
       <div><small>Estágio</small><b>${estagioNome}</b></div>
-      <div><small>Turma</small><b class="code">${a.turma ? esc(a.turma) : '<span class="muted">Sem turma</span>'}</b></div>
+      <div><small>Turma</small><b class="code">${a.turma ? `<span class="trunc tw-turma" title="${esc(a.turma)}">${esc(a.turma)}</span>` : '<span class="muted">Sem turma</span>'}</b></div>
       <div><small>Docente</small><b>${a.docente ? esc(a.docente) : "—"}</b></div>
       <div><small>Score</small><b class="${s && s !== "ok" ? "st-" + s : ""}">${a.score ?? "—"}${a.score != null ? '<span class="muted" style="font-weight:400">/100</span>' : ""}</b></div>
       <div><small>Frequência</small><b class="${freqTom(a.freq) ? "st-" + freqTom(a.freq) : ""}">${a.freq == null ? "—" : (principal ? "89,7" : a.freq.toLocaleString("pt-BR")) + "%"}</b></div>
-      <div><small>Financeiro</small><b>${a.aberto ? `<span class="dot"></span><span class="st-att">${LZ.brl(a.aberto)} em aberto</span>` : "Em dia"}</b></div>
+      <div><small>Financeiro</small><b>${a.aberto ? `<span class="${dividaCls(a)}">${LZ.brl(a.aberto)} ${emAtraso(a) ? "em atraso" : "em aberto"}</span>` : "Em dia"}</b></div>
     </div>
     <div class="tabs" role="tablist" aria-label="Seções da ficha">${ABAS.map(([id, r]) => `<button class="tab" role="tab" type="button" id="tab-${id}" data-aba="${id}" aria-selected="${st.aba === id}" aria-controls="painel" tabindex="${st.aba === id ? 0 : -1}">${r}</button>`).join("")}</div>
   </section>
   <div id="painel" class="panel" role="tabpanel" aria-labelledby="tab-${st.aba}">${painelHTML(a)}</div>`;
 }
 function painelHTML(a) {
-  const F = LZ.ficha, M = F.matricula, principal = a.id === F.alunoId;
+  const F = LZ.ficha, M = matriculaDe(a) || F.matricula, principal = a.id === F.alunoId;
   if (st.aba === "visao") {
     const sc = a.score, tom = scoreTom(sc);
-    const estado = sc == null ? "Sem dados" : tom === "ok" ? "Vínculo saudável" : tom === "att" ? "Pede acompanhamento" : "Vínculo em risco";
-    const pend = principal ? F.pendencias : a.pendencia ? [{ titulo: a.pendencia, detalhe: a.turma || "Sem turma definida" }] : [];
+    const estado = sc == null ? "Sem dados" : tom === "ok" ? "Vínculo saudável" : tom === "att" ? "Pede acompanhamento" : "Prioridade";
+    const pend = principal ? F.pendencias : a.pendencia ? [{ titulo: a.pendencia, detalhe: a.fato || a.turma || "Sem turma definida", nivel: a.nivel }] : [];
     return `<div class="grid2"><div class="stack">
       <section class="card"><div class="card-h"><h2>Matrícula atual</h2><span class="grow"></span><button class="btn btn-link" type="button" data-aba="pedagogico">Pedagógico ${ic("arrowr", "sm")}</button></div>
-        ${a.turma ? `<div style="display:flex;align-items:center;gap:10px;margin-bottom:4px"><span class="serif" style="font-size:26px">${principal ? M.estagio : esc(a.turma.split("-")[0])}</span><span class="badge neu">${M.modalidade}</span></div>
-        <div class="cap" style="margin-bottom:16px">${M.periodo} · ${M.formato} · Desde ${M.desde}</div>
+        ${a.turma ? `<div style="display:flex;align-items:center;gap:10px;margin-bottom:4px"><span class="serif" style="font-size:22px">${esc(M.estagio)}</span><span class="badge neu">${M.modalidade}</span></div>
+        <div class="cap" style="margin-bottom:12px">${M.periodo} · ${M.formato} · Desde ${M.desde}</div>
         <dl class="dl"><dt>Turma</dt><dd class="code">${esc(a.turma)}</dd><dt>Docente</dt><dd>${esc(a.docente)}</dd>
           <dt>Aulas</dt><dd>${M.horarios.map((h) => `<span style="margin-right:16px"><b style="font-weight:600">${h.dia}</b> ${h.hora}</span>`).join("")}</dd>
           <dt>Livro</dt><dd>${M.livro}</dd><dt>Contrato</dt><dd>${M.contrato}</dd></dl>`
-        : `<div class="empty"><span class="ei">${ic("grad")}</span><b>Sem turma</b><p>Este aluno ainda não foi enturmado. Escolha uma turma compatível com o estágio e o horário.</p><button class="btn btn-secondary" type="button">Escolher turma</button></div>`}
+        : `<div class="empty inline"><span class="ei">${ic("grad")}</span><b>Sem turma</b><p>Este aluno ainda não foi enturmado. Escolha uma turma compatível com o estágio e o horário.</p><button class="btn btn-secondary" type="button">Escolher turma</button></div>`}
       </section>
       <section class="card"><div class="card-h"><h2>Anotações</h2></div>
-        <div class="empty"><span class="ei">${ic("note")}</span><b>Nenhuma anotação ainda</b><p>Registre combinados, preferências de horário e o que vale lembrar no próximo contato.</p><button class="btn btn-secondary" type="button">${ic("plus", "sm")}Adicionar anotação</button></div>
+        <div class="empty inline"><span class="ei">${ic("note")}</span><b>Nenhuma anotação ainda</b><p>Registre combinados, preferências de horário e o que vale lembrar no próximo contato.</p><button class="btn btn-secondary btn-sm" type="button">${ic("plus", "sm")}Adicionar</button></div>
       </section></div>
       <div class="stack">
       <section class="card"><div class="card-h"><h2>Saúde do vínculo</h2><span class="grow"></span><button class="btn btn-ghost btn-icon btn-sm" type="button" aria-label="Como o score é calculado">${ic("info", "sm")}</button></div>
-        <div style="display:flex;align-items:center;gap:16px"><div class="big"><span class="serif">${sc ?? "—"}</span><span class="muted" style="font-size:16px">/100</span></div><span class="badge ${tom || "neu"}">${estado}</span></div>
-        ${sc != null ? `<div class="meter" style="margin-top:14px"><i class="bg-${tom}" style="width:${sc}%"></i></div>` : ""}
+        <div style="display:flex;align-items:center;gap:16px"><div class="big"><span class="serif">${sc ?? "—"}</span><span class="muted" style="font-size:15px">/100</span></div><span class="badge ${tom || "neu"}">${estado}</span></div>
+        ${sc != null ? `<div class="meter" style="margin-top:12px"><i class="bg-${tom}" style="width:${sc}%"></i></div>` : ""}
         <div class="tiles">${(principal ? F.saude.indicadores : [
           { rotulo: "Frequência", valor: a.freq == null ? "—" : a.freq.toLocaleString("pt-BR") + "%", nota: "no período" },
           { rotulo: "Notas", valor: "—", nota: "sem avaliações" }, { rotulo: "Ocorrências", valor: "0", nota: "no período" }, { rotulo: "Intervenções", valor: "—", nota: "Não se aplica" }]
         ).map((t) => `<div class="tile"><small>${t.rotulo}</small><b>${t.valor}</b><span>${t.nota}</span></div>`).join("")}</div>
-        <p class="cap" style="margin:14px 0 0">${F.saude.rodape}</p>
+        <p class="cap" style="margin:12px 0 0">${F.saude.rodape}</p>
       </section>
       <section class="card"><div class="card-h"><h2>Pendências</h2><span class="grow"></span><span class="cap">${pend.length}</span></div>
-        ${pend.length ? pend.map((p) => `<button class="item att" type="button" aria-description="Pede atenção agora"><span class="ic">${ic("users", "sm")}</span><span style="flex:1"><b>${esc(p.titulo)}</b><small>${esc(p.detalhe)}</small></span>${ic("arrowr", "sm")}</button>`).join("")
+        ${pend.length ? pend.map((p) => `<button class="item${acende(p.nivel) ? " veio" : ""}" type="button" aria-description="Nível: ${NIVEL[p.nivel]}"><span class="ic">${ic("users", "sm")}</span><span style="flex:1"><b>${esc(p.titulo)}</b><small>${esc(p.detalhe)}</small></span>${p.nivel === "calm" ? "" : lvTag(p.nivel)}${ic("arrowr", "sm")}</button>`).join("")
           : `<div class="empty"><b>Nenhuma pendência</b><p>Tudo em dia com este aluno.</p></div>`}
       </section></div></div>`;
   }
@@ -683,16 +798,17 @@ function painelHTML(a) {
     const rows = principal ? F.cadastro : [["Nome completo", a.nome], ["Situação", SITU[a.situacao]], ["Menor de idade", a.menor ? "Sim" : "Não"]];
     return `<div class="grid2"><section class="card"><div class="card-h"><h2>Dados pessoais</h2><span class="grow"></span><button class="btn btn-secondary btn-sm" type="button">${ic("edit", "sm")}Editar</button></div>
       <dl class="dl">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}</dl></section>
-      <section class="card"><div class="card-h"><h2>Responsável e anexos</h2></div><dl class="dl"><dt>Responsável</dt><dd>${a.menor ? "Cadastrado" : "Não se aplica"}</dd><dt>Documento</dt><dd>RG · enviado em 20/07/2026</dd><dt>Comprovante</dt><dd>Enviado em 20/07/2026</dd><dt>Contrato</dt><dd>Assinado em 29/07/2026</dd></dl></section></div>`;
+      <section class="card"><div class="card-h"><h2>Responsável e anexos</h2></div><dl class="dl"><dt>Responsável</dt><dd>${a.menor ? "Cadastrado" : "Não se aplica"}</dd><dt>Documento</dt><dd>RG · enviado em 20/07/2026</dd><dt>Comprovante</dt><dd>${a.pendencia === "Anexo incompleto" ? '<span class="nv-info">Pendente</span>' : "Enviado em 20/07/2026"}</dd><dt>Contrato</dt><dd>Assinado em 29/07/2026</dd></dl></section></div>`;
   }
   if (st.aba === "pedagogico") {
+    if (!principal) return `<section class="card"><div class="empty inline"><span class="ei">${ic("grad")}</span><b>Sem avaliações lançadas no período</b><p>As notas e o histórico deste aluno aparecem aqui quando a turma registrar aulas e avaliações.</p></div></section>`;
     return `<section class="tsurf"><table class="dt"><thead><tr><th style="padding-left:22px">Avaliação</th><th>Data</th><th class="num" style="padding-right:22px">Resultado</th></tr></thead>
       <tbody>${F.pedagogico.map((p) => `<tr><td style="padding-left:22px"><b style="font-weight:600">${p.avaliacao}</b></td><td>${p.data}</td><td class="num" style="padding-right:22px">${p.nota}</td></tr>`).join("")}</tbody></table></section>
-      <section class="card" style="margin-top:20px"><div class="card-h"><h2>Histórico recente</h2></div><dl class="dl" style="grid-template-columns:110px 110px 1fr">${F.historico.map((h) => `<dt>${h.data}</dt><dd class="muted">${h.tipo}</dd><dd>${h.texto}</dd>`).join("")}</dl></section>`;
+      <section class="card" style="margin-top:12px"><div class="card-h"><h2>Histórico recente</h2></div><dl class="dl" style="grid-template-columns:110px 110px 1fr">${F.historico.map((h) => `<dt>${h.data}</dt><dd class="muted">${h.tipo}</dd><dd>${h.texto}</dd>`).join("")}</dl></section>`;
   }
   return `<section class="tsurf"><table class="dt"><thead><tr><th style="padding-left:22px">Parcela</th><th>Vencimento</th><th class="num">Valor</th><th style="padding-right:22px">Situação</th></tr></thead>
-    <tbody>${F.parcelas.map((p) => `<tr><td style="padding-left:22px">${p.n}</td><td>${p.venc}</td><td class="num">${p.valor}</td><td style="padding-right:22px"><span class="badge ${p.estado === "Paga" ? "ok" : "neu"}">${p.estado}</span></td></tr>`).join("")}</tbody></table>
-    <div class="tfoot"><span>${a.aberto ? `<span class="st-att" style="font-weight:600">${LZ.brl(a.aberto)} em aberto</span>` : "Em dia · próxima parcela em 10/01/2027"}</span></div></section>`;
+    <tbody>${parcelasDe(a).map((p) => `<tr><td style="padding-left:22px">${p.n}</td><td>${p.venc}</td><td class="num ${p.nivel && acende(p.nivel) ? "nv-" + p.nivel : ""}">${p.valor}</td><td style="padding-right:22px"><span class="badge ${p.estado === "Paga" ? "ok" : p.estado === "Atrasada" ? { critical: "bad", attention: "att", info: "info" }[p.nivel] : "neu"}">${p.estado}${p.dias ? ` · ${p.dias} dias` : ""}</span></td></tr>`).join("")}</tbody></table>
+    <div class="tfoot"><span>${a.aberto ? `<span class="${dividaCls(a)}" style="font-weight:600">${LZ.brl(a.aberto)} ${emAtraso(a) ? "em atraso" : "em aberto"}</span>` : "Em dia · próxima parcela em 10/01/2027"}</span></div></section>`;
 }
 
 /* ---------- Fundamentos ---------- */
@@ -703,19 +819,56 @@ const ROLES = [
   ["Superfície · secundária", "--card", "--muted-foreground", "Apoio, legenda, cabeçalho de tabela.", 4.5],
   ["Ação primária", "--primary", "--primary-foreground", "Um botão dominante por tela.", 4.5],
   ["Seleção", "--accent", "--accent-foreground", "Linha selecionada, filtro ativo.", 4.5],
-  ["Atenção · marca", "--attention", "--card", "Ponto/veio de pendência. Nada mais.", 3],
-  ["Atenção · texto", "--attention-foreground", "--card", "Texto de pendência e valor em aberto.", 4.5],
+  ["Atenção · marca", "--attention", "--card", "Veio e ponto de pendência critical ou attention. Nada mais.", 3],
+  ["Atenção · marca no fundo", "--attention", "--background", "Mesmo veio quando a linha está sobre o fundo.", 3],
+  ["Veio · linha em hover", "--row-hover", "--attention", "Veio sobre a linha com o ponteiro.", 3],
+  ["Veio · linha selecionada", "--row-selected", "--attention", "Veio sobre a linha marcada.", 3],
+  ["Veio · pressionado", "--accent", "--attention", "Veio sobre a linha em :active.", 3],
+  ["Veio · seleção em hover", "--accent-hover", "--attention", "Pior fundo possível do veio.", 3],
+  ["Aviso · âmbar", "--card", "--warning", "Número de nível attention, score e frequência a acompanhar.", 4.5],
+  ["Aviso · selo", "--warning-muted", "--warning", "Selo de aviso.", 4.5],
+  ["Informativo", "--card", "--info", "Número e rótulo de nível info.", 4.5],
   ["Trilho", "--navigation", "--navigation-foreground", "Casca ultramar da navegação.", 4.5],
   ["Trilho · rótulo", "--navigation", "--navigation-muted", "Itens inativos do trilho.", 4.5],
   ["Trilho · atenção", "--navigation", "--navigation-attention", "Contagem dourada no item com pendência.", 3],
   ["Sucesso", "--card", "--success", "Saudável, pago, em alta.", 4.5],
-  ["Crítico", "--card", "--destructive", "Atraso de 90+ dias, frequência crítica.", 4.5],
+  ["Crítico", "--card", "--destructive", "Número de nível critical, atraso de 90+ dias.", 4.5],
   ["Contorno de campo", "--card", "--input", "Borda de campo e checkbox.", 3],
+  ["Barra de rolagem", "--card", "--scrollbar-thumb", "Polegar da barra: o sinal de que o contêiner rola.", 3],
+  ["Barra de rolagem no fundo", "--background", "--scrollbar-thumb", "Mesmo polegar sobre o fundo.", 3],
+  ["Segmentado · indicador", "--secondary", "--primary", "Traço do segmento ativo contra a trilha.", 3],
   ["Série 1 · ultramar", "--card", "--chart-1", "Recebido, crianças, leads.", 3],
   ["Série 2 · turquesa", "--card", "--chart-2", "Previsto (tracejado), adolescentes, aula experimental.", 3],
   ["Série 3 · orquídea", "--card", "--chart-3", "Adultos, matriculados.", 3],
 ];
 function lum(hex) { const h = hex.replace("#", ""); const c = [0, 2, 4].map((i) => parseInt(h.substr(i, 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; }
+/* ΔE2000 (CIELAB, D65) para a calibração dourado × âmbar. */
+function lab(hex) {
+  const h = hex.replace("#", ""), [r, g, b] = [0, 2, 4].map((i) => parseInt(h.substr(i, 2), 16) / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+  const f = (t) => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116);
+  const X = f((r * 0.4124 + g * 0.3576 + b * 0.1805) / 0.95047), Y = f(r * 0.2126 + g * 0.7152 + b * 0.0722), Z = f((r * 0.0193 + g * 0.1192 + b * 0.9505) / 1.08883);
+  return [116 * Y - 16, 500 * (X - Y), 200 * (Y - Z)];
+}
+function dE(x, y) {
+  const [L1, a1, b1] = lab(x), [L2, a2, b2] = lab(y), rad = Math.PI / 180, C7 = (c) => Math.sqrt(c ** 7 / (c ** 7 + 25 ** 7));
+  const G = 0.5 * (1 - C7((Math.hypot(a1, b1) + Math.hypot(a2, b2)) / 2)), A1 = (1 + G) * a1, A2 = (1 + G) * a2;
+  const C1 = Math.hypot(A1, b1), C2 = Math.hypot(A2, b2), h1 = (Math.atan2(b1, A1) / rad + 360) % 360, h2 = (Math.atan2(b2, A2) / rad + 360) % 360;
+  let dh = h2 - h1; if (Math.abs(dh) > 180) dh -= 360 * Math.sign(dh);
+  const dL = L2 - L1, dC = C2 - C1, dH = 2 * Math.sqrt(C1 * C2) * Math.sin((dh / 2) * rad);
+  const Lb = (L1 + L2) / 2, Cb = (C1 + C2) / 2, hb = Math.abs(h1 - h2) <= 180 ? (h1 + h2) / 2 : (h1 + h2 + 360) / 2;
+  const T = 1 - 0.17 * Math.cos((hb - 30) * rad) + 0.24 * Math.cos(2 * hb * rad) + 0.32 * Math.cos((3 * hb + 6) * rad) - 0.2 * Math.cos((4 * hb - 63) * rad);
+  const SL = 1 + (0.015 * (Lb - 50) ** 2) / Math.sqrt(20 + (Lb - 50) ** 2), SC = 1 + 0.045 * Cb, SH = 1 + 0.015 * Cb * T;
+  const RT = -2 * C7(Cb) * Math.sin(60 * Math.exp(-(((hb - 275) / 25) ** 2)) * rad);
+  return Math.sqrt((dL / SL) ** 2 + (dC / SC) ** 2 + (dH / SH) ** 2 + RT * (dC / SC) * (dH / SH));
+}
+/* Simulação de daltonismo (Machado, Oliveira e Fernandes 2009, severidade 1), em RGB linear. */
+const CVD = { deuteranopia: [[0.367322, 0.860646, -0.227968], [0.280085, 0.672501, 0.047413], [-0.01182, 0.04294, 0.968881]], tritanopia: [[1.255528, -0.076749, -0.178779], [-0.078411, 0.930809, 0.147602], [0.004733, 0.691367, 0.3039]] };
+function simular(hex, m) {
+  const h = hex.replace("#", ""), r = [0, 2, 4].map((i) => parseInt(h.substr(i, 2), 16) / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+  return "#" + m.map((row) => Math.max(0, Math.min(1, row[0] * r[0] + row[1] * r[1] + row[2] * r[2]))).map((v) => Math.round((v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055) * 255).toString(16).padStart(2, "0")).join("");
+}
+const dEcvd = (x, y, k) => dE(simular(x, CVD[k]), simular(y, CVD[k]));
+function matiz(hex) { const [, a, b] = lab(hex); return Math.round((Math.atan2(b, a) * 180 / Math.PI + 360) % 360); }
 function ratio(a, b) { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); }
 function tokensDe(cls) {
   const d = document.createElement("div"); d.className = cls; d.style.display = "none"; document.body.appendChild(d);
@@ -728,9 +881,33 @@ function fundHTML() {
   const sw = (t, bg, fg) => `<span class="sw2"><i style="background:${bg};color:${fg}">Aa</i><span class="code">${bg.toUpperCase()}</span></span>`;
   const rt = (bg, fg, min) => { const r = ratio(bg, fg); return `<span class="pass ${r >= min ? "st-ok" : "st-bad"}">${r.toFixed(2)}:1 ${r >= min ? (min === 3 ? "AA UI" : "AA") : "falha"}</span>`; };
   const btnRow = (cls, r) => `<div class="lab"><small>${r}</small><div class="row-demo">${["", "is-hover", "is-active", "is-focus"].map((s) => `<button class="btn ${cls} ${s}" type="button">${r}</button>`).join("")}<button class="btn ${cls}" type="button" disabled>${r}</button></div></div>`;
-  return `<div class="head"><div><h1>Fundamentos</h1><p>Proposta de sistema da direção Pedra · nada aqui foi aceito</p></div></div>
-  <div class="fund"><nav class="toc" aria-label="Seções">${[["cores", "Cores por papel"], ["tipo", "Tipografia"], ["espaco", "Espaço e raio"], ["elev", "Elevação"], ["mov", "Movimento"], ["status", "Status e dados"], ["comp", "Componentes"], ["regras", "Regras"]].map(([i, r]) => `<a href="#${i}">${r}</a>`).join("")}</nav>
+  const calib = (cls, t, nome) => `<div class="${cls}" style="background:var(--card);color:var(--foreground)">
+      <b>${nome}</b>
+      <div class="row-demo"><span class="sw2"><span class="mk" style="background:${t["--attention"]}"></span><span><span class="code">${t["--attention"].toUpperCase()}</span><br><span class="cap">dourado · marca</span></span></span>
+        <span class="sw2"><b style="color:${t["--warning"]};font-size:20px">3</b><span><span class="code">${t["--warning"].toUpperCase()}</span><br><span class="cap">âmbar · aviso</span></span></span>
+        <span class="sw2"><b style="color:${t["--destructive"]};font-size:20px">141</b><span><span class="code">${t["--destructive"].toUpperCase()}</span><br><span class="cap">vermelho · crítico</span></span></span></div>
+      <dl class="dl" style="grid-template-columns:190px 1fr;font-size:13px">
+        <dt>Matiz (CIELAB)</dt><dd>dourado ${matiz(t["--attention"])}° · âmbar ${matiz(t["--warning"])}° · vermelho ${matiz(t["--destructive"])}°</dd>
+        <dt>ΔE2000 dourado × âmbar</dt><dd><b>${dE(t["--attention"], t["--warning"]).toFixed(1)}</b></dd>
+        <dt>ΔE2000 âmbar × vermelho</dt><dd><b>${dE(t["--warning"], t["--destructive"]).toFixed(1)}</b></dd>
+        <dt>Deuteranopia (ΔE)</dt><dd>dourado × âmbar ${dEcvd(t["--attention"], t["--warning"], "deuteranopia").toFixed(1)} · âmbar × vermelho ${dEcvd(t["--warning"], t["--destructive"], "deuteranopia").toFixed(1)}</dd>
+        <dt>Tritanopia (ΔE)</dt><dd>dourado × âmbar ${dEcvd(t["--attention"], t["--warning"], "tritanopia").toFixed(1)} · âmbar × vermelho ${dEcvd(t["--warning"], t["--destructive"], "tritanopia").toFixed(1)}</dd>
+        <dt>Âmbar sobre superfície</dt><dd>${rt(t["--card"], t["--warning"], 4.5)}</dd>
+        <dt>Dourado sobre superfície</dt><dd>${rt(t["--card"], t["--attention"], 3)}</dd>
+      </dl></div>`;
+  const amostra = ["critical", "attention", "info", "calm"].map((n) => LZ.pendencias.find((p) => p.nivel === n));
+  const REGRA = { critical: "overdue 90+ dias · ocorrência aberta 7+ dias · score &lt; 50 · aula, atendimento ou contrato parado 14+ dias", attention: "overdue 30–89 · score 50–69 · turma em risco · sem turma 14–29 dias · renovação em até 7 dias", info: "overdue até 29 · 1 anexo faltando · sem turma 7–13 dias · renovação em 8–30 dias", calm: "livros, entradas por confirmar, nivelamentos e o que não passa do piso" };
+  return `<div class="fund"><nav class="toc" aria-label="Seções">${[["cab", "Cabeçalho de página"], ["niveis", "Níveis de pendência"], ["calib", "Dourado × âmbar"], ["cores", "Cores por papel"], ["tipo", "Tipografia"], ["espaco", "Espaço e raio"], ["elev", "Elevação"], ["mov", "Movimento"], ["status", "Status e dados"], ["comp", "Componentes"], ["regras", "Regras"]].map(([i, r]) => `<a href="#${i}">${r}</a>`).join("")}</nav>
   <div>
+  <section class="fsec" id="cab"><h2>Cabeçalho de página</h2><p>Uma linha de 56px: trilha (quando há), título Newsreader 22, contexto em 13 e, à direita, data, tema e a única ação primária. Sem saudação e sem título grande com espaço em branco. Início, Alunos e Ficha cabem em 1366×768 e 1440×900; quem rola é a lista, a tabela ou o painel, nunca a página. Fundamentos é a exceção registrada: documento longo.</p>
+    <div class="card" style="padding:0 18px;background:var(--background)"><div class="topbar" style="position:static;padding:0;background:transparent"><nav class="crumbs"><span>Pedagógico</span>${ic("right", "sm")}</nav><h1>Alunos</h1><span class="sep"></span><span class="ctx">253 alunos · 233 ativos · <b>5</b> pedem atenção nesta página</span><span class="grow"></span><button class="btn btn-primary" type="button">${ic("plus")}Novo aluno</button></div></div></section>
+  <section class="fsec" id="niveis"><h2>Níveis de pendência</h2><p>O nível vem de <span class="code">apps/web/src/lib/pending-urgency.ts</span>, o mesmo que o app usa. O veio dourado na linha e o ponto no trilho acendem só em critical e attention. O número usa a cor do nível, e crítico e atenção levam também ícone e palavra (o nível nunca é só cor). Rotina não ganha cor, rótulo nem ponto.</p>
+    <div class="tsurf"><table class="dt nivtab"><thead><tr><th style="padding-left:20px">Nível</th><th>Quando (exemplos do app)</th><th>Veio e ponto</th><th>Número</th></tr></thead><tbody>
+      ${["critical", "attention", "info", "calm"].map((n) => `<tr><td style="padding-left:20px"><b>${NIVEL[n]}</b> <span class="cap code">${n}</span></td><td class="cap">${REGRA[n]}</td><td>${acende(n) ? '<span class="sw2"><span class="mk" style="background:var(--attention);height:20px"></span>dourado</span>' : '<span class="muted">não</span>'}</td><td style="white-space:nowrap">${lvTag(n)} <b class="serif nv-${n}" style="font-size:22px;font-weight:600">${n === "calm" ? 39 : n === "info" ? 13 : n === "attention" ? 3 : 141}</b> <span class="cap">${{ critical: "--destructive", attention: "--warning", info: "--info", calm: "--foreground" }[n]}</span></td></tr>`).join("")}
+    </tbody></table></div>
+    <div class="card pend-card" style="margin-top:12px;padding:10px 10px 10px 18px!important"><div class="pend-list" style="overflow:visible">${amostra.map((p) => `<button class="pend${acende(p.nivel) ? " veio" : ""}" type="button" tabindex="-1"><span class="ic">${ic(pendIcon[p.icone])}</span><span><b>${esc(p.titulo)}</b><small>${NIVEL[p.nivel]} · ${esc(p.detalhe)}</small></span>${lvTag(p.nivel)}<span class="q nv-${p.nivel}">${p.qtd}</span>${ic("right", "sm chev")}</button>`).join("")}</div></div></section>
+  <section class="fsec" id="calib"><h2>Dourado × âmbar</h2><p>Dourado é marca (veio de 3px, ponto de 6px) e nunca texto. Âmbar é o aviso: texto e selo do nível attention, score e frequência a acompanhar. Os dois se separam por forma e por matiz, e o âmbar fica a meio caminho entre o dourado e o vermelho. Valores medidos nesta página a partir de tokens.css. Para daltônicos a separação cai a 4–7 em alguns pares; por isso crítico e atenção nunca dependem só da cor: levam ícone (triângulo, círculo) e a palavra.</p>
+    <div class="calib">${calib("light", cl, "Claro")}${calib("dark", dk, "Escuro")}</div></section>
   <section class="fsec" id="cores"><h2>Cores por papel</h2><p>Contraste medido nesta página a partir de tokens.css (WCAG 2.x). Texto pede 4,5:1; marca e contorno pedem 3:1.</p>
     <div class="tsurf"><table class="dt pal"><thead><tr><th style="padding-left:20px">Papel</th><th>Par</th><th>Claro</th><th>Contraste</th><th>Escuro</th><th>Contraste</th><th>Uso</th></tr></thead><tbody>
     ${ROLES.map(([r, a, b, uso, min]) => `<tr><td style="padding-left:20px"><b style="font-weight:600">${r}</b></td><td class="cap code">${a}<br>${b}</td>
@@ -738,17 +915,18 @@ function fundHTML() {
     </tbody></table></div></section>
   <section class="fsec" id="tipo"><h2>Tipografia</h2><p>Newsreader só em títulos de página e números grandes. Hanken Grotesk em toda a interface e nos dados, sempre com algarismos tabulares.</p>
     <div class="card typo">
-      <div><span class="cap">Display · Newsreader 500 · 48/48</span><span class="serif" style="font-size:48px;line-height:1">86</span></div>
-      <div><span class="cap">Título de página · Newsreader 500 · 36/40</span><span class="serif" style="font-size:36px">Alunos</span></div>
-      <div><span class="cap">Número de cartão · Newsreader 500 · 32</span><span class="serif" style="font-size:32px">R$ 21.400</span></div>
-      <div><span class="cap">Título de seção · Newsreader 500 · 24</span><span class="serif" style="font-size:24px">Pendências</span></div>
+      <div><span class="cap">Número-herói · Newsreader 500 · 40/40</span><span class="serif" style="font-size:40px;line-height:1">86</span></div>
+      <div><span class="cap">Número de cartão · Newsreader 500 · 28</span><span class="serif" style="font-size:28px">R$ 21.400</span></div>
+      <div><span class="cap">Nome na ficha · Newsreader 500 · 24</span><span class="serif" style="font-size:24px">Helena Martins Prado</span></div>
+      <div><span class="cap">Título de página · Newsreader 500 · 22</span><span class="serif" style="font-size:22px">Alunos</span></div>
+      <div><span class="cap">Número de pendência · Newsreader 600 · 22, cor do nível</span><span class="serif nv-critical" style="font-size:22px;font-weight:600">141</span></div>
       <div><span class="cap">Título de cartão · Hanken 600 · 17</span><span style="font-size:17px;font-weight:600">Saúde do vínculo</span></div>
       <div><span class="cap">Corpo · Hanken 400 · 15/22</span><span style="font-size:15px">Registre combinados e preferências de horário.</span></div>
       <div><span class="cap">Controle e célula · Hanken 500 · 14</span><span style="font-size:14px;font-weight:500">TC1-SEG/QUA-14:00 · R$ 1.250,00 · 89,7%</span></div>
       <div><span class="cap">Apoio · Hanken 400 · 13</span><span class="cap">Mais antiga há 91 dias</span></div>
       <div><span class="cap">Selo · Hanken 600 · 12</span><span><span class="badge ok">Ativo</span></span></div>
     </div></section>
-  <section class="fsec" id="espaco"><h2>Espaço e raio</h2><p>Unidade de 4px. Grupos apertados (8–12), separação generosa (20–24), página com 40 de margem.</p>
+  <section class="fsec" id="espaco"><h2>Espaço e raio</h2><p>Unidade de 4px. Grupos apertados (8–12), separação entre blocos de 12–16, página com 32 de margem.</p>
     <div class="card" style="display:flex;gap:48px;flex-wrap:wrap;align-items:flex-end">
       <div class="spaces">${[4, 8, 12, 16, 20, 24, 32, 40].map((v) => `<div><i style="width:${v}px;height:${v}px"></i>${v}</div>`).join("")}</div>
       <div class="spaces">${[["sm", 6, "selo"], ["md", 8, "botão, campo"], ["lg", 12, "cartão, popover"], ["xl", 16, "faixa de resumo"]].map(([n, v, u]) => `<div><i style="width:56px;height:40px;border-radius:${v}px;background:var(--surface-sunken)"></i>${n} · ${v}px<span class="cap">${u}</span></div>`).join("")}</div>
@@ -759,9 +937,9 @@ function fundHTML() {
       <div style="background:var(--surface-sunken);display:grid;place-items:center"><div style="background:var(--popover);box-shadow:var(--lz-shadow-lg);border-radius:var(--lz-radius-lg);padding:14px 16px;width:80%"><b>Elevada</b><p class="cap" style="margin:4px 0 0">--popover + --lz-shadow-lg · só popover, menu, tooltip</p></div></div></div></section>
   <section class="fsec" id="mov"><h2>Movimento</h2><p>Só cor, opacidade e transform. Desliga com redução de movimento.</p>
     <div class="card"><dl class="dl" style="grid-template-columns:200px 1fr"><dt>Rápido · 120ms</dt><dd>Hover e pressionado de botão, linha, item de menu.</dd><dt>Base · 160ms</dt><dd>Indicador de aba, popover abrindo.</dd><dt>Lento · 180ms</dt><dd>Troca de tela e de aba (opacidade + 4px).</dd><dt>Curva</dt><dd class="code">cubic-bezier(0.2, 0, 0, 1)</dd></dl></div></section>
-  <section class="fsec" id="status"><h2>Status e dados</h2><p>Aviso e pendência são a mesma coisa nesta direção: dourado. Verde e vermelho por cima, sempre com texto. Dados usam três matizes próprios (ultramar, turquesa, orquídea), validados com o validador dataviz nos dois temas, e nunca reaproveitam dourado ou cor de status.</p>
+  <section class="fsec" id="status"><h2>Status e dados</h2><p>Revisão 2: aviso é âmbar e deixou de ser o dourado. Dourado é só a marca de pendência critical ou attention. Verde, âmbar e vermelho sempre com texto. Dados usam três matizes próprios (ultramar, turquesa, orquídea), validados com o validador dataviz nos dois temas, e nunca reaproveitam dourado ou cor de status.</p>
     <div class="card" style="display:grid;gap:18px">
-      <div class="row-demo"><span class="badge ok">Em dia</span><span class="badge att"><span class="dot"></span>Pede atenção</span><span class="badge bad">Crítico</span><span class="badge info">Selecionado</span><span class="badge neu">menor</span></div>
+      <div class="row-demo"><span class="badge ok">Em dia</span><span class="badge att">Aviso</span><span class="badge bad">Crítico</span><span class="badge info">Selecionado</span><span class="badge neu">menor</span></div>
       <div class="row-demo"><span class="legend"><span><svg width="24" height="4"><line x1="0" y1="2" x2="24" y2="2" stroke="var(--chart-received)" stroke-width="2"/></svg>Série realizada</span><span><svg width="24" height="4"><line x1="0" y1="2" x2="24" y2="2" stroke="var(--chart-forecast)" stroke-width="2" stroke-dasharray="5 4"/></svg>Série prevista</span></span>
       <span style="display:flex;gap:2px;width:240px;height:12px">${[1, 2, 3].map((i) => `<i style="flex:1;background:var(--chart-${i});border-radius:3px"></i>`).join("")}</span><span class="cap">Séries: ultramar, turquesa, orquídea, nessa ordem fixa. Sempre com rótulo direto e vão de 2px. Nunca dourado, nunca cor de status.</span></div>
     </div></section>
@@ -780,18 +958,24 @@ function fundHTML() {
       </tbody></table></div></div>
       <div class="row-demo" style="align-items:flex-start">
         <div class="lab"><small>Item de menu · padrão, hover, atual, com pendência</small><div class="railmini">
-          <button class="nav" type="button">${ic("idcard")}<span>Docentes</span></button><button class="nav" type="button" style="background:var(--navigation-hover);color:#fff">${ic("grad")}<span>Turmas</span></button>
-          <button class="nav" type="button" aria-current="page">${ic("users")}<span>Alunos</span></button><button class="nav" type="button">${ic("alert")}<span>Ocorrências</span><span class="vein">38</span></button></div></div>
+          <button class="nav" type="button">${ic("grad")}<span>Docentes</span></button><button class="nav" type="button" style="background:var(--navigation-hover);color:#fff">${ic("book")}<span>Estágios</span></button>
+          <button class="nav" type="button" aria-current="page">${ic("users")}<span>Alunos</span></button><button class="nav" type="button">${ic("cal")}<span>Agenda</span><span class="vein"></span></button></div></div>
         <div class="lab" style="flex:1;min-width:280px"><small>Cartão e estado vazio</small><section class="card" style="background:var(--background)"><div class="card-h"><h3>Anotações</h3></div><div class="empty"><span class="ei">${ic("note")}</span><b>Nenhuma anotação ainda</b><p>Registre combinados e o que vale lembrar no próximo contato.</p><button class="btn btn-secondary" type="button">${ic("plus", "sm")}Adicionar anotação</button></div></section></div>
       </div>
     </div></section>
   <section class="fsec" id="regras"><h2>Regras</h2><ul class="rules">
-    <li><b>Dourado</b><span>Dourado só significa "pede atenção agora": nunca botão, nunca decoração, nunca logotipo. Tela sem dourado é dia limpo.</span></li>
+    <li><b>Dourado</b><span>Dourado só acende em pendência de nível critical ou attention (pending-urgency.ts): veio na linha e ponto no trilho. Nunca texto, botão, decoração ou logotipo. Tela sem dourado é dia limpo.</span></li>
+    <li><b>Número de pendência</b><span>Usa a cor do nível: vermelho (critical), âmbar (attention), ultramar (info), tinta (rotina).</span></li>
+    <li><b>Cabeçalho</b><span>Uma linha de 56px com título 22, contexto e a ação primária. Sem saudação.</span></li>
+    <li><b>Rolagem</b><span>A página cabe em 1366×768; rolam lista, tabela e painel, sempre com barra visível de 3:1. Só documento longo rola inteiro.</span></li>
+    <li><b>Trilho</b><span>Itens reais de nav-items.ts. Conta no topo, ao lado da marca; grupos com filhos (Agenda) recolhem. Ponto dourado só no item que recebe pendência critical ou attention.</span></li>
+    <li><b>Nível</b><span>Nunca só cor: crítico leva triângulo e "Crítico", atenção leva círculo e "Atenção".</span></li>
     <li><b>Ultramar</b><span>Ultramar é a casca (trilho) e a ação; um só azul de ação na tela.</span></li>
     <li><b>Superfícies</b><span>Camadas se separam por degrau de tom, nunca por fio; linha só em tabela e campo.</span></li>
+    <li><b>Enfeite</b><span>Só pontual (marca no trilho) e nunca em tela de operação: lista, ficha, formulário, agenda, financeiro.</span></li>
     <li><b>Sombra</b><span>Sombra só no que flutua: popover, menu, tooltip.</span></li>
     <li><b>Serifa</b><span>Newsreader só em título de página e número grande; rótulo, botão e dado são Hanken.</span></li>
-    <li><b>Ação primária</b><span>Um botão primário por tela, no canto do título; o resto é secundário ou fantasma.</span></li>
+    <li><b>Ação primária</b><span>Um botão primário por contexto, no fim do cabeçalho (ou da faixa de resumo, na ficha); o resto é secundário ou fantasma.</span></li>
     <li><b>Status</b><span>Verde e vermelho sempre acompanham texto; cor nunca é o único sinal.</span></li>
     <li><b>Dados</b><span>Séries de dados seguem a ordem fixa ultramar, turquesa, orquídea; nunca dourado, nunca verde ou vermelho de status.</span></li>
     <li><b>Números</b><span>Todo número em tabela ou cartão usa algarismos tabulares e alinha à direita.</span></li>
@@ -809,6 +993,7 @@ function render(anim) {
   protoSync();
   $("#rail").innerHTML = railHTML();
   $("#topbar").innerHTML = topbarHTML();
+  $("#main").classList.toggle("doc", st.tela === "fundamentos");
   const pg = $("#page");
   pg.innerHTML = { inicio: inicioHTML, alunos: alunosHTML, ficha: fichaHTML, fundamentos: fundHTML }[st.tela]();
   document.title = { inicio: "Início", alunos: "Alunos", ficha: alunoAtual().nome, fundamentos: "Fundamentos" }[st.tela] + " · Lazuli · Pedra";
@@ -816,13 +1001,21 @@ function render(anim) {
   ligarChart();
 }
 document.addEventListener("click", (e) => {
-  const t = e.target.closest("[data-tema],[data-go],[data-nav],[data-act],[data-area],[data-pend],[data-filter],[data-opt],[data-unchip],[data-sel],[data-aba],[data-msg],tr[data-aluno]");
+  const t = e.target.closest("[data-fora],[data-agenda],[data-destino],[data-tema],[data-go],[data-nav],[data-act],[data-area],[data-pend],[data-filter],[data-opt],[data-unchip],[data-sel],[data-aba],[data-msg],tr[data-aluno]");
   if (!t) { if (st.pop && !e.target.closest("#pop")) fecharPop(); return; }
+  if (t.dataset.fora) { return avisar(`${t.dataset.fora} está fora do recorte deste protótipo.`); }
+  if ("agenda" in t.dataset) { st.agenda = !st.agenda; $("#rail").innerHTML = railHTML(); $("#rail [data-agenda]").focus(); return; }
+  if (t.dataset.destino) {
+    const p = LZ.pendencias.find((x) => x.id === t.dataset.destino), d = p.destino;
+    if (!d.tela) return avisar(`${d.fora} está fora do recorte deste protótipo.`);
+    if (!d.filtro) return avisar(`A lista de ${d.rotulo} não tem exemplos no protótipo.`);
+    Object.values(st.f).forEach((x) => x.clear()); st.busca = ""; st.f.pendencia.add(d.filtro); return ir("alunos");
+  }
   if (t.dataset.tema) { if (t.dataset.tema !== st.tema) { st.tema = t.dataset.tema; escreverURL(false); aplicarTema(); protoSync(); $("#topbar").innerHTML = topbarHTML(); if (st.tela === "fundamentos") render(false); } return; }
   if (t.dataset.go) return ir(t.dataset.go);
   if ("nav" in t.dataset) { if (t.dataset.nav) ir(t.dataset.nav); return; }
   if (t.dataset.area) { st.area = t.dataset.area; $("#page").innerHTML = inicioHTML(); ligarChart(); return; }
-  if (t.dataset.pend) { const v = PEND_FILTRO[t.dataset.pend]; Object.values(st.f).forEach((s) => s.clear()); if (v) st.f.pendencia.add(v); return ir("alunos"); }
+  if (t.dataset.pend) { const id = t.dataset.pend; st.aberta = st.aberta === id ? null : id; const l = $(".pend-list"), y = l.scrollTop; $("#page").innerHTML = inicioHTML(); ligarChart(); $(".pend-list").scrollTop = y; document.querySelector(`[data-pend="${id}"]`).focus(); return; }
   if (t.dataset.filter) { e.stopPropagation(); return abrirPop(t.dataset.filter, t); }
   if (t.dataset.opt !== undefined) { const s = st.f[st.pop]; t.checked ? s.add(t.dataset.opt) : s.delete(t.dataset.opt); atualizarTabela(); return; }
   if (t.dataset.unchip) { const [k, v] = t.dataset.unchip.split("|"); st.f[k].delete(v); atualizarTabela(); return; }
@@ -832,6 +1025,7 @@ document.addEventListener("click", (e) => {
   if (t.matches("tr[data-aluno]")) { if (t.closest(".fsec")) return; return ir("ficha", { aluno: +t.dataset.aluno, aba: "visao" }); }
   const a = t.dataset.act;
   if (a === "tema") { st.tema = st.tema === "claro" ? "escuro" : "claro"; escreverURL(false); aplicarTema(); protoSync(); $("#topbar").innerHTML = topbarHTML(); if (st.tela === "fundamentos") render(false); return; }
+  if (a === "limparbusca") { st.busca = ""; atualizarTabela(); $("#busca").focus(); return; }
   if (a === "limpar") { Object.values(st.f).forEach((s) => s.clear()); st.busca = ""; fecharPop(); atualizarTabela(); return; }
   if (a === "selall") { const rows = filtrados(); t.checked ? rows.forEach((r) => st.sel.add(r.id)) : rows.forEach((r) => st.sel.delete(r.id)); atualizarTabela(); return; }
   if (a === "dessel") { st.sel.clear(); atualizarTabela(); return; }
@@ -853,6 +1047,14 @@ document.addEventListener("keydown", (e) => {
   }
 });
 addEventListener("resize", () => fecharPop());
+/* Popover não modal: se o foco sai dele (Tab ou clique), ele fecha. */
+$("#pop").addEventListener("focusout", () => setTimeout(() => {
+  const ae = document.activeElement;
+  if (!st.pop || $("#pop").contains(ae) || ae?.dataset?.filter === st.pop) return;
+  fecharPop(ae === document.body || !ae); /* Tab além do último item: fecha e devolve o foco ao gatilho */
+}, 60));
+let toastT;
+function avisar(msg) { const t = $("#toast"); t.textContent = msg; t.classList.add("on"); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("on"), 3200); }
 $("#main").addEventListener("scroll", () => fecharPop(), { passive: true });
 addEventListener("popstate", () => { lerURL(); render(true); });
 lerURL(); escreverURL(false); render(false);
