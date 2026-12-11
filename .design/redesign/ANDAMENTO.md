@@ -12,7 +12,7 @@ Quem retomar começa por aqui. Atualizado a cada fatia.
 ## Agora
 
 - **Fase:** 1
-- **Fatia atual:** 1.2 · casca (trilho, barra de topo, moldura de página)
+- **Fatia atual:** 1.3a · primitivos básicos (cartão, botão, badge, campo, folga do foco, avatar)
 
 ## Feito
 
@@ -23,6 +23,7 @@ Quem retomar começa por aqui. Atualizado a cada fatia.
 - 0.2 · protótipo A revisado (commit 4db083e8): construtor → adversário (16 defeitos) → correção → conferência (13 corrigidos, 2 parciais, 1 fora). Pendências viram critério de aceite das fatias 1.2 (casca) e 1.3 (primitivos); lista no comentário da fatia no PR #341.
 - PR #341 fechado: bateria rodada (format, lint, typecheck, test, build ok; test:integration e test:transport falham por `Semester_no_overlap_excl`, sem mudança de código no ramo → issue #345). Perguntas no #339 (volume do dourado, score em duas cores, marca no trilho).
 - 1.1 · tokens e fontes (commits 282d2374, 2299565f; PR #346): construtor → adversário (14) → correção → conferência (8 corrigidos, 2 parciais, resto adiado). Fontes locais via `next/font/local` em `apps/web/src/app/fonts/`. Área do professor preservada por `area-teacher-baseline.css`. Pendências no comentário da fatia (saídas × permanência no analytics, vizinhanças de cor, painel acadêmico circular, legenda do Início, folga do foco, abas cortadas, avatar em serifa, borda em cartão, copy "Turquesa", Storybook).
+- 1.2 · casca (commits a4bf60b3, dad6b48d; PR #346): trilho rotulado ≥1280, recolhido 640–1279, hambúrguer <640; `PageFrame` em `apps/web/src/components/page-frame/`. Adversário 9 → conferência 8 corrigidos + 1 parcial intencional.
 - Pilha iniciada com `gh stack init --base main redesign-pedra`; PR #341 aberto como rascunho.
 
 ## Ambiente (diferenças em relação ao `RETOMADA.md`, que foi escrito num Mac)
@@ -49,6 +50,8 @@ Quem retomar começa por aqui. Atualizado a cada fatia.
 
 ## Falta
 
+- 1.3 dividida: 1.3a (cartão, botão, badge, campo, foco, avatar), 1.3b (DataTable, barra de filtros), 1.3c (DetailHeader, RecordTabs, diálogo, popover, toast, pendências da 1.2).
+
 - Fases 1, 2 e 3.
 
 ## Pedidos do dono
@@ -67,6 +70,8 @@ Quem retomar começa por aqui. Atualizado a cada fatia.
 - Marca no trilho: usar coruja e letreiro atuais como estão (pergunta no #339).
 
 ## Pendências que viram aceite nas próximas fatias
+
+Da 1.2 → 1.3: gatilho da Agenda fechado com filho ativo ganha fundo e marcador; `Tooltip` no gatilho recolhido; papel duplicado no menu da conta. → Início: ponto dourado no trilho.
 
 Da 1.1 → 1.3 (primitivos): folga do anel de foco na superfície real; foco das abas sem corte; avatar/eventos em Hanken; cartão sem borda. → módulos: saídas no analytics, vizinhanças de cor, painel acadêmico, legenda do Início, copy de legenda sem nome de cor.
 
