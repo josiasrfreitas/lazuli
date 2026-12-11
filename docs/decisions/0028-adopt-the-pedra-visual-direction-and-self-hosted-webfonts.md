@@ -16,7 +16,9 @@ their values, so components keep consuming roles, not raw colours:
 
 - Surfaces are separated by tone steps (background, surface, raised), not borders. Rules remain
   only on tables and fields; shadows only on floating layers.
-- An ultramarine labelled rail, grouped by area, replaces the current navigation.
+- The navigation keeps its current behaviour, restyled in ultramarine and grouped by area: a
+  narrow icon rail that opens over the content (on hover, keyboard focus or an open menu) and
+  never narrows the page.
 - Gold means "needs attention now" and nothing else. It lights only for pending items classified
   `critical` or `attention` by `apps/web/src/lib/pending-urgency.ts`, and is never used for
   buttons or decoration. Gold is only ever a mark (stripe, dot), never text. Warnings keep a
@@ -28,8 +30,8 @@ their values, so components keep consuming roles, not raw colours:
   interface elements 3:1 contrast.
 
 Typography switches to Newsreader for headings and highlight numbers and Hanken Grotesk for the
-interface and data. Both are self-hosted through `next/font`, which bundles the files with the
-app at build time: no runtime request leaves for a font CDN and no student data is involved.
+interface and data. Both are self-hosted through `next/font/local` from woff2 files versioned in the
+repository (with their OFL licences), bundled with the app at build time: no runtime request leaves for a font CDN and no student data is involved.
 This revokes the earlier no-webfont rule. The teacher area (`data-area="teacher"`) keeps its own
 styles and is out of scope until revisited.
 

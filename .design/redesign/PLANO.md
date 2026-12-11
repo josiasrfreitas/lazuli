@@ -57,7 +57,8 @@ Fatias, nesta ordem:
 
 1. Tokens em `packages/ui/src/styles/tokens/` (cor, tipografia, escala, efeitos), claro e escuro,
    mantendo os nomes de papel. Fontes Newsreader e Hanken Grotesk via `next/font`.
-2. Casca: trilho com rótulos agrupado por área, barra de topo, moldura de página com altura de
+2. Casca: trilho estreito agrupado por área que abre por cima do conteúdo (comportamento atual,
+   sem estreitar a página; pedido do dono em 2026-12-11), barra de topo, moldura de página com altura de
    viewport e contêiner interno rolável.
 3. Primitivos de estrutura em `packages/ui`: cartão, moldura e cabeçalho do DataTable, barra de
    filtros, `DetailHeader`, `RecordTabs`, badge, botão, campo, diálogo, popover, toast.
