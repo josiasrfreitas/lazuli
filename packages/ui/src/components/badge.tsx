@@ -11,7 +11,7 @@ export const badgeVariants = cva(
   // colour and the neutral tone come from styles/components/control-variants.css, where the
   // teacher area keeps its tinted outline.
   [
-    "inline-flex shrink-0 items-center rounded-sm border border-(color:--lz-badge-border) leading-none",
+    "lz-badge inline-flex shrink-0 items-center rounded-sm border border-(color:--lz-badge-border) leading-none",
   ],
   {
     variants: {

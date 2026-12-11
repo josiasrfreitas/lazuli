@@ -8,8 +8,10 @@ import { cn } from "../lib/utils";
 
 export const buttonVariants = cva(
   [
-    "relative inline-flex shrink-0 select-none items-center justify-center whitespace-nowrap",
-    "text-control font-semibold transition-[color,background-color,border-color,scale] duration-fast ease-standard",
+    // Stable hook for styles/components/control-variants.css: a trigger that renders a Button
+    // replaces data-slot, but keeps the class.
+    "lz-button relative inline-flex shrink-0 select-none items-center justify-center whitespace-nowrap",
+    "text-control font-semibold transition-colors duration-fast ease-standard",
     // Pedra presses the button slightly; values that differ from the teacher area live in
     // styles/components/control-variants.css.
     "enabled:active:scale-(--lz-button-press-scale)",
@@ -37,7 +39,8 @@ export const buttonVariants = cva(
           "bg-transparent text-destructive hover:bg-destructive-muted active:bg-destructive-muted",
         "destructive-outline":
           "border border-destructive/40 bg-transparent text-destructive hover:bg-destructive-muted active:bg-destructive-muted",
-        success: "bg-success text-success-muted shadow-sm hover:bg-success/90 active:bg-success/80",
+        success:
+          "bg-success text-success-muted shadow-(--lz-button-shadow) hover:bg-success/90 active:bg-success/80",
         warning:
           "border border-warning/40 bg-transparent text-warning hover:bg-warning-muted active:bg-warning-muted",
         info: "border border-info/40 bg-transparent text-info hover:bg-info-muted active:bg-info-muted",

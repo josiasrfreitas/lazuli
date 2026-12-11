@@ -45,3 +45,27 @@ Quem retomar começa por aqui. Branch `redesign/fundacao`, sem commit. Próximo 
 - Botão `sm` manteve `rounded-sm` (6px) e badge manteve 21px sem `gap`: mudar exigiria `teacher:` em propriedade
   que consumidores sobrescrevem (`rounded-r-none`, `gap-2`), o que quebraria o professor.
 - Hover de campo (fio `foreground`) não entrou: conflita na ordem de variantes com `aria-invalid`.
+
+## Correções após o adversário (sobre 25e90f3d, sem commit)
+
+1. **Gatilho com `render={<Button/>}`:** `PopoverTrigger`/`TooltipTrigger`/`DialogTrigger` trocam o `data-slot`.
+   `Button` agora carrega a classe estável `lz-button` (e `Badge`, `lz-badge`); `control-variants.css` usa as
+   classes, inclusive no escopo do professor. `/recebiveis`: gatilho secundário "Situação" (`popover-trigger`) com
+   fio transparente no admin e `#9aa59e` (`border-strong`) no professor; fantasma "Registrar pagamento: parcela 3"
+   (`tooltip-trigger`) com `--lz-button-ghost-hover` resolvido (`#e8eaf0` admin, `#dcebe3` professor).
+2. **Superfície elevada:** em `:is(.bg-popover, .lz-command-menu) .lz-button` (fora do professor) a secundária
+   ganha fio `--input` (3,76:1 claro / 3,98:1 escuro) e o hover do fantasma sobe para `secondary-hover`; badge
+   neutro sobe para `secondary-hover` (texto 4,66 claro / 5,81 escuro). Medido: "Cancelar" em "Nova despesa"
+   escuro com fio `#7782b3` 1px; popover "Situação do aluno" escuro: "Todos" (pressionado) com fio `#7782b3`,
+   demais sem fio e hover `#222c5e`.
+3. **Cartão × controle:** `surface.css` não tira o fio de caixa cujo filho direto é controle
+   (`button`, `a[href]`, `input`, `select`, `textarea`, `[role=button]`): é grupo de controle, não cartão.
+   Seletor de ano de `/financeiro` voltou a ter fio. Escolhido por não depender de atributo por tela.
+4. **Segmentado:** foco agora `focus-visible:shadow-focus` (anel duplo; no professor, anel de 3px; antes o
+   professor não tinha foco visível por causa do `outline-none`). Medido em "Nova despesa" escuro: "Compra" com
+   folga `#1b2450` 2px + anel `#8fa4ff` 4px.
+5. `success` usa `shadow-(--lz-button-shadow)`; transição do botão voltou a `transition-colors`; segmentado
+   transiciona `background-color, border-color, color, box-shadow` (inclui o `inset-ring` do professor).
+
+Checagens: `test-styles`, typecheck `@lazuli/ui`, `test:component-lines`, `@lazuli/ui test` 44/44, `git diff --check`.
+Fica: folga do foco em cartão de CSS module (módulos); o anel do segmentado usa a folga da superfície, não a trilha.

@@ -6,13 +6,15 @@
  * table as a direct child) keep their line until the DataTable slice;
  * interactive cards keep their hover outline, and the teacher area keeps its look. Inside a
  * dialog or popover the card and the raised surface share a tone in the light theme, so the
- * line stays there.
+ * line stays there. A box whose direct children are controls (a year stepper, a segmented
+ * group) is a control group, not a card: its outline is the control's shape, so it stays.
  */
 html:not([data-area="teacher"])
   .bg-card.border-border[class*="rounded-"]:not(
     [class*="hover:border"],
     [data-slot="table-container"],
     :has(> table, > div > table),
+    :has(> :is(button, a[href], input, select, textarea, [role="button"])),
     :is(.bg-popover, [role="dialog"]) *
   ) {
   border-color: transparent;
