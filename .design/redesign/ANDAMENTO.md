@@ -12,7 +12,7 @@ Quem retomar começa por aqui. Atualizado a cada fatia.
 ## Agora
 
 - **Fase:** 1
-- **Fatia atual:** 1.3a · primitivos básicos — adversário achou regressão bloqueante (Button como `render` de gatilho perde `--lz-button-*`, afeta professor). Construtor corrigindo; se a sessão caiu, ler `fatia-1.3a.md`, conferir o `git status` (correções não commitadas) e terminar a correção antes de qualquer outra coisa. Evidências: `1.3a-primitivos/adversario/` em `screenshots/pr-346`.
+- **Fatia atual:** 1.3a · primitivos básicos — correção do adversário commitada (20b6744f: classe `lz-button`/`lz-badge`, superfícies elevadas, grupo de controle, foco do segmentado). Conferência do adversário em andamento; se a sessão caiu, refazer a conferência e postar o comentário da fatia no PR #346 (capturas em `1.3a-primitivos/` na branch `screenshots/pr-346`).
 
 ## Feito
 
@@ -64,6 +64,8 @@ Quem retomar começa por aqui. Atualizado a cada fatia.
   ele sair.
 
 ## Decisões provisórias
+
+- Foco do segmentado passou a aparecer também na área do professor (antes era invisível por `outline-none`): única mudança visível no professor, por ser correção de acessibilidade. Registrar no comentário da 1.3a.
 
 - Volume do dourado: manter `URGENCY_LIMITS` e a regra (pergunta no #339).
 - Score em duas cores (nível da pendência × faixa de saúde): manter as duas regras (pergunta no #339).
