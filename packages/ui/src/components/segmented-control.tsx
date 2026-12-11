@@ -85,10 +85,12 @@ export const SegmentedControlItem = forwardRef<HTMLButtonElement, SegmentedContr
       className={cn(
         [
           "inline-flex min-w-0 flex-auto select-none items-center justify-center whitespace-nowrap rounded-full px-3",
-          "text-caption font-medium text-muted-foreground outline-none",
-          "transition-[background-color,color,box-shadow] duration-fast ease-standard motion-reduce:transition-none",
+          "border border-transparent text-caption font-medium text-muted-foreground outline-none",
+          "transition-[background-color,border-color,color] duration-fast ease-standard motion-reduce:transition-none",
           "hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
-          "data-pressed:bg-accent data-pressed:font-semibold data-pressed:text-accent-foreground data-pressed:inset-ring data-pressed:inset-ring-interactive",
+          // Pedra: the pressed segment is marked by a line, never a shadow (guideline 4).
+          "data-pressed:border-interactive data-pressed:bg-accent data-pressed:font-semibold data-pressed:text-accent-foreground",
+          "teacher:border-0 teacher:data-pressed:inset-ring teacher:data-pressed:inset-ring-interactive",
           "data-disabled:pointer-events-none",
           "group-data-[size=sm]/segmented:min-h-6 group-data-[size=md]/segmented:min-h-8",
           "group-data-[size=md]/segmented:px-4",

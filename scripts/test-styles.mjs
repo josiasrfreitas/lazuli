@@ -463,13 +463,23 @@ for (const shadow of ["sm", "md", "lg", "focus"]) {
 for (const effects of [rootEffects, darkEffects]) {
   assert.equal(
     effects.get("--lz-shadow-focus"),
-    "0 0 0 2px var(--background), 0 0 0 4px var(--ring)",
+    "0 0 0 2px var(--focus-gap), 0 0 0 4px var(--ring)",
   );
   assert.equal(
     effects.get("--lz-shadow-focus-invalid"),
-    "0 0 0 2px var(--background), 0 0 0 4px var(--destructive)",
+    "0 0 0 2px var(--focus-gap), 0 0 0 4px var(--destructive)",
   );
 }
+// The focus gap follows the surface: each surface that changes it redeclares the shadow.
+assert.equal(rootEffects.get("--focus-gap"), "var(--background)");
+const focusSurfaceEffects = getDeclarations(
+  effectsTokens,
+  ":is(.bg-card, .bg-popover, .lz-command-menu)",
+);
+assert.equal(
+  focusSurfaceEffects.get("--lz-shadow-focus"),
+  "0 0 0 2px var(--focus-gap), 0 0 0 4px var(--ring)",
+);
 assert.match(tailwindBridge, /--ease-standard: var\(--lz-ease-standard\);/u);
 for (const duration of ["fast", "base", "slow"]) {
   assert.match(effectsTokens, new RegExp(`--lz-duration-${duration}:`, "u"));

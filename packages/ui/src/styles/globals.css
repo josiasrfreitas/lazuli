@@ -20,8 +20,14 @@
 @import "./components/typewriter-loader.css";
 @import "./components/file-upload.css";
 @import "./components/table-motion.css";
+@import "./components/surface.css";
+@import "./components/control-variants.css";
 
 @custom-variant dark (&:is(.dark *));
+/* Teacher area keeps its previous look (decision 0028). A `teacher:` class outranks a consumer's
+   override, so use it only where consumers do not restyle the same property; otherwise read a
+   property from components/control-variants.css. */
+@custom-variant teacher (&:is(html[data-area="teacher"] *));
 
 @layer base {
   * {

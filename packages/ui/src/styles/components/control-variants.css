@@ -1,0 +1,45 @@
+/*
+ * Pedra values that differ from the teacher area (decision 0028). Button and badge classes read
+ * these properties, so a consumer's own utility (`border-l-0`, `shadow-none`, `hover:text-*`)
+ * still wins in both areas. They are declared on the control itself, so `var()` resolves against
+ * the roles of the surface it sits on, as the previous utilities did.
+ */
+[data-slot="button"] {
+  --lz-button-shadow: 0 0 #0000;
+  --lz-button-press-scale: 0.98;
+  --lz-button-secondary-border: transparent;
+  --lz-button-secondary-hover: var(--secondary-hover);
+  --lz-button-secondary-hover-foreground: var(--secondary-foreground);
+  --lz-button-secondary-active: var(--secondary-hover);
+  --lz-button-ghost-hover: var(--secondary);
+  --lz-button-ghost-hover-foreground: var(--foreground);
+  --lz-button-ghost-active: var(--secondary-hover);
+}
+
+html[data-area="teacher"] [data-slot="button"] {
+  --lz-button-shadow: var(--lz-shadow-sm);
+  --lz-button-press-scale: 1;
+  --lz-button-secondary-border: var(--border-strong);
+  --lz-button-secondary-hover: var(--accent-hover);
+  --lz-button-secondary-hover-foreground: var(--accent-foreground);
+  --lz-button-secondary-active: var(--accent-active);
+  --lz-button-ghost-hover: var(--accent);
+  --lz-button-ghost-hover-foreground: var(--accent-foreground);
+  --lz-button-ghost-active: var(--accent-active);
+}
+
+/* Pedra: a status is tone and text, with no outline. */
+[data-slot="badge"] {
+  --lz-badge-border: transparent;
+  --lz-badge-neutral: var(--secondary);
+}
+
+html[data-area="teacher"] [data-slot="badge"] {
+  --lz-badge-border: color-mix(in oklab, currentcolor 20%, transparent);
+  --lz-badge-neutral: var(--muted);
+}
+
+html[data-area="teacher"] [data-slot="badge"][data-variant="neutral"],
+html[data-area="teacher"] [data-slot="badge"]:not([data-variant]) {
+  --lz-badge-border: var(--border);
+}

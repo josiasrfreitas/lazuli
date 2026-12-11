@@ -7,7 +7,12 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "../lib/utils";
 
 export const badgeVariants = cva(
-  ["inline-flex shrink-0 items-center rounded-sm border leading-none"],
+  // Pedra: a status is tone and text, no line (decision 0028). The border keeps the box size; its
+  // colour and the neutral tone come from styles/components/control-variants.css, where the
+  // teacher area keeps its tinted outline.
+  [
+    "inline-flex shrink-0 items-center rounded-sm border border-(color:--lz-badge-border) leading-none",
+  ],
   {
     variants: {
       size: {
@@ -15,12 +20,12 @@ export const badgeVariants = cva(
         field: "h-control-sm w-full min-w-0 justify-start px-2.5 text-control font-normal",
       },
       variant: {
-        neutral: "border-border bg-muted text-muted-foreground",
-        success: "border-success/20 bg-success-muted text-success",
-        warning: "border-warning/20 bg-warning-muted text-warning",
-        destructive: "border-destructive/20 bg-destructive-muted text-destructive",
-        info: "border-info/20 bg-info-muted text-info",
-        "over-capacity": "border-over-capacity/20 bg-over-capacity-muted text-over-capacity",
+        neutral: "bg-(--lz-badge-neutral) text-muted-foreground",
+        success: "bg-success-muted text-success",
+        warning: "bg-warning-muted text-warning",
+        destructive: "bg-destructive-muted text-destructive",
+        info: "bg-info-muted text-info",
+        "over-capacity": "bg-over-capacity-muted text-over-capacity",
       },
     },
     defaultVariants: {

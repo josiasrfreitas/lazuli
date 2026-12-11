@@ -68,3 +68,9 @@ html[data-area="teacher"].dark {
   --lz-shadow-focus: 0 0 0 3px var(--ring);
   --lz-shadow-focus-invalid: 0 0 0 3px var(--destructive);
 }
+
+/* effects.css redeclares the Pedra double ring on each surface; the teacher keeps one ring. */
+html[data-area="teacher"] :is(.bg-card, .bg-popover, .lz-command-menu) {
+  --lz-shadow-focus: 0 0 0 3px var(--ring);
+  --lz-shadow-focus-invalid: 0 0 0 3px var(--destructive);
+}

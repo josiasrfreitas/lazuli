@@ -7,7 +7,7 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "../lib/utils";
 
 export const avatarVariants = cva(
-  "inline-flex shrink-0 select-none items-center justify-center rounded-full font-display font-semibold",
+  "inline-flex shrink-0 select-none items-center justify-center rounded-full font-body font-semibold teacher:font-display",
   {
     variants: {
       size: {

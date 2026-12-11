@@ -1,0 +1,19 @@
+/*
+ * Pedra (decision 0028, guideline 4): a card is a tone step, --card on --background, with no
+ * line and no shadow. Screens build cards as `rounded-* border border-border bg-card`; this rule
+ * drops the line there so every screen follows without a per-screen hunt. The border stays
+ * transparent, so the layout does not move. Table frames (the shared container or a
+ * table as a direct child) keep their line until the DataTable slice;
+ * interactive cards keep their hover outline, and the teacher area keeps its look. Inside a
+ * dialog or popover the card and the raised surface share a tone in the light theme, so the
+ * line stays there.
+ */
+html:not([data-area="teacher"])
+  .bg-card.border-border[class*="rounded-"]:not(
+    [class*="hover:border"],
+    [data-slot="table-container"],
+    :has(> table, > div > table),
+    :is(.bg-popover, [role="dialog"]) *
+  ) {
+  border-color: transparent;
+}
