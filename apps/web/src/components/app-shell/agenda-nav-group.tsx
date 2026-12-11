@@ -19,11 +19,14 @@ export function AgendaNavGroup({
   item,
   pathname,
   mobile = false,
+  rail = false,
   onNavigate,
 }: {
   item: NavItem;
   pathname: string;
   mobile?: boolean;
+  /** Administrative labelled rail: compact rows, children aligned with the parent label. */
+  rail?: boolean;
   onNavigate?: () => void;
 }): ReactElement {
   const query = useSearchParams();
@@ -38,7 +41,7 @@ export function AgendaNavGroup({
     if (active) setOpen(true);
   }, [active, academic]);
   return (
-    <div className={styles.group} data-mobile={mobile} data-instant={instant}>
+    <div className={styles.group} data-mobile={mobile} data-rail={rail} data-instant={instant}>
       <button
         type="button"
         className={styles.trigger}

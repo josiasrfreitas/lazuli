@@ -1,0 +1,59 @@
+.frame {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  height: 100%;
+  min-height: 0;
+}
+
+/* One 48px row: the compact header replaces greetings and 32px titles. */
+.header {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 3rem;
+  min-width: 0;
+  padding: 0.25rem 1.5rem;
+}
+
+.title {
+  flex-shrink: 0;
+  margin: 0;
+  font-family: var(--lz-font-display);
+  font-size: var(--lz-text-page-title);
+  font-weight: 500;
+  line-height: var(--lz-leading-page-title);
+  letter-spacing: var(--lz-tracking-display);
+  white-space: nowrap;
+}
+
+.context {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-caption);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.actions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.5rem;
+  margin-inline-start: auto;
+}
+
+.body {
+  min-height: 0;
+  padding: 0 1.5rem 1.5rem;
+}
+
+.body[data-scroll="body"] {
+  overflow-y: auto;
+}
+
+.body[data-scroll="contained"] {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}

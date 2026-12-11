@@ -87,18 +87,24 @@
 }
 @media (min-width: 640px) {
   :global(
-      [data-slot="app-sidebar"]:not(:hover):not(:has(:focus-visible)):not(:has([data-popup-open]))
+      [data-slot="app-sidebar"]:not([data-variant="rail"]):not(:hover):not(
+          :has(:focus-visible)
+        ):not(:has([data-popup-open]))
     )
     .panel {
     display: none;
   }
   :global(
-      [data-slot="app-sidebar"]:not(:hover):not(:has(:focus-visible)):not(:has([data-popup-open]))
+      [data-slot="app-sidebar"]:not([data-variant="rail"]):not(:hover):not(
+          :has(:focus-visible)
+        ):not(:has([data-popup-open]))
     )
     .trigger
     span,
   :global(
-      [data-slot="app-sidebar"]:not(:hover):not(:has(:focus-visible)):not(:has([data-popup-open]))
+      [data-slot="app-sidebar"]:not([data-variant="rail"]):not(:hover):not(
+          :has(:focus-visible)
+        ):not(:has([data-popup-open]))
     )
     .chevron {
     visibility: hidden;
@@ -141,4 +147,68 @@
 .group .trigger[data-active="true"],
 .group .trigger[data-active="true"] > svg {
   color: var(--selection-indicator);
+}
+
+/* Administrative rail: 30px rows like the rail links, 28px children without icons. */
+.group[data-rail="true"] .trigger {
+  position: relative;
+  height: 1.875rem;
+  padding: 0 0.625rem;
+  white-space: nowrap;
+  transition:
+    background-color var(--lz-duration-fast) var(--lz-ease-standard),
+    color var(--lz-duration-fast) var(--lz-ease-standard);
+}
+.group[data-rail="true"] .trigger:hover {
+  background: var(--navigation-hover);
+  color: var(--navigation-foreground);
+}
+.group[data-rail="true"] .trigger[data-active="true"] {
+  background: var(--navigation-active);
+  color: var(--navigation-foreground);
+  font-weight: 600;
+}
+.group[data-rail="true"] .trigger[data-active="true"] > svg {
+  color: var(--navigation-foreground);
+}
+.group[data-rail="true"] .children {
+  margin: 0;
+  padding: 0;
+}
+.group[data-rail="true"] .children a {
+  height: 1.75rem;
+  padding: 0 0.625rem 0 2.25rem;
+  border-radius: var(--radius-md);
+  color: var(--navigation-muted);
+}
+.group[data-rail="true"] .children a svg {
+  display: none;
+}
+.group[data-rail="true"] .children a:hover {
+  background: var(--navigation-hover);
+  color: var(--navigation-foreground);
+}
+.group[data-rail="true"] .children a[aria-current="page"] {
+  background: var(--navigation-active);
+  color: var(--navigation-foreground);
+}
+.group[data-rail="true"] .children a[aria-current="page"]::before {
+  content: "";
+  position: absolute;
+  inset-block: 0.375rem;
+  inset-inline-start: 0;
+  width: 0.125rem;
+  border-radius: var(--lz-radius-full);
+  background: var(--navigation-marker);
+}
+.group[data-rail="true"] .trigger:focus-visible,
+.group[data-rail="true"] .children a:focus-visible {
+  z-index: 1;
+  outline: none;
+  box-shadow: var(--lz-shadow-focus);
+}
+/* Let the double focus ring of a child escape the collapsing panel. */
+.group[data-rail="true"] .panel {
+  overflow: clip;
+  overflow-clip-margin: 0.25rem;
 }

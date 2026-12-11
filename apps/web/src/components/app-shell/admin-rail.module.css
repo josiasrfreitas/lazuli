@@ -1,0 +1,128 @@
+/*
+ * Administrative rail (direction Pedra). Labels stay visible; groups separate by spacing and a
+ * quiet label, never by a rule. Height budget at 768px: brand row 52, Início 30, four groups of
+ * label 22 + items 30 each (17 items in all), Agenda children 2 × 28 when open: ~730px.
+ */
+.rail[data-navigation-surface] {
+  /* The rail repeats the shell's double focus ring on its own ultramarine surface; the
+     attribute outranks the single ring the shared navigation surface declares in globals. */
+  --lz-shadow-focus: 0 0 0 2px var(--navigation), 0 0 0 4px var(--navigation-focus);
+}
+
+.rail {
+  --rail-width: 14.5rem;
+  display: none;
+  flex-direction: column;
+  width: var(--rail-width);
+  flex-shrink: 0;
+  min-height: 0;
+  overflow-x: hidden;
+  /* A safety valve for very short windows; the acceptance sizes never reach it. */
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--navigation-active) transparent;
+  padding: 0.625rem 0.75rem 0.75rem;
+  background: var(--navigation);
+  color: var(--navigation-muted);
+}
+
+@media (min-width: 1024px) {
+  .rail {
+    display: flex;
+  }
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-height: 2.5rem;
+  padding: 0 0 0.375rem 0.25rem;
+  flex-shrink: 0;
+}
+
+.nav {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+}
+
+.groupLabel {
+  padding: 0.25rem 0.625rem 0.1875rem;
+  color: var(--navigation-group);
+  font-size: var(--lz-text-micro);
+  line-height: var(--lz-leading-micro);
+}
+
+.item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  height: 1.875rem;
+  padding: 0 0.625rem;
+  border-radius: var(--lz-radius-md);
+  color: var(--navigation-muted);
+  font-size: var(--lz-text-control);
+  white-space: nowrap;
+  transition:
+    background-color var(--lz-duration-fast) var(--lz-ease-standard),
+    color var(--lz-duration-fast) var(--lz-ease-standard);
+}
+
+.item > svg {
+  width: 1rem;
+  height: 1rem;
+  flex-shrink: 0;
+  color: var(--navigation-icon);
+}
+
+.item > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.item:hover {
+  background: var(--navigation-hover);
+  color: var(--navigation-foreground);
+}
+
+.item[aria-current="page"] {
+  background: var(--navigation-active);
+  color: var(--navigation-foreground);
+  font-weight: 600;
+}
+
+.item[aria-current="page"] > svg {
+  color: var(--navigation-foreground);
+}
+
+/* The current item also carries a marker, so state never relies on the tone step alone. */
+.item[aria-current="page"]::before {
+  content: "";
+  position: absolute;
+  inset-block: 0.4375rem;
+  inset-inline-start: 0;
+  width: 0.125rem;
+  border-radius: var(--lz-radius-full);
+  background: var(--navigation-marker);
+}
+
+.item:focus-visible {
+  z-index: 1;
+  outline: none;
+  box-shadow: var(--lz-shadow-focus);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .item {
+    transition: none;
+  }
+}
