@@ -57,7 +57,7 @@ export function TableSkeleton({
       </tr>
       {Array.from({ length: rows }, (__, row) => (
         <tr
-          className="border-b border-border"
+          className="border-b border-border-subtle teacher:border-border"
           data-slot="table-skeleton-row"
           key={`skeleton-row-${row}`}
         >

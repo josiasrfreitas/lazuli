@@ -54,3 +54,26 @@ html[data-area="teacher"] .lz-badge[data-variant="neutral"],
 html[data-area="teacher"] .lz-badge:not([data-variant]) {
   --lz-badge-border: var(--border);
 }
+
+/*
+ * Table filters (Pedra): a filter that is on reads as on by tone, never by size. The trigger of an
+ * active filter and the "Filtros ativos" chip take the accent surface (text 9.12:1 light,
+ * 8.67:1 dark); the clear-all half keeps its muted ink (5.26 / 5.80) and its destructive hover,
+ * and a hairline divides it from the chip without changing its box. The teacher area keeps the
+ * secondary look.
+ */
+html:not([data-area="teacher"]) .lz-button:is([data-filter-active], [data-filter-clear]) {
+  background-color: var(--accent);
+}
+
+html:not([data-area="teacher"]) .lz-button:is([data-filter-active], [data-filter-clear]):hover {
+  background-color: var(--accent-hover);
+}
+
+html:not([data-area="teacher"]) .lz-button[data-filter-active] {
+  color: var(--accent-foreground);
+}
+
+html:not([data-area="teacher"]) .lz-button[data-filter-clear]:not(:focus-visible) {
+  box-shadow: inset 1px 0 0 color-mix(in oklab, var(--accent-foreground) 22%, var(--accent));
+}

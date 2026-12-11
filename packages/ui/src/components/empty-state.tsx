@@ -30,7 +30,7 @@ export const EmptyState = forwardRef<HTMLDivElement, EmptyStateProps>(
       {icon ? (
         <span
           aria-hidden="true"
-          className="mb-2 flex size-12 items-center justify-center rounded-full border border-brand-rule bg-muted text-icon [&_svg]:size-5"
+          className="mb-2 flex size-12 items-center justify-center rounded-full border border-transparent bg-muted text-icon teacher:border-brand-rule [&_svg]:size-5"
           data-slot="empty-state-icon"
         >
           {icon}

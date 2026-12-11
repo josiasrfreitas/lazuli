@@ -129,7 +129,14 @@ export function TableFilterChips({
           openOnHover
           delay={150}
           closeDelay={200}
-          render={<Button variant="secondary" size="sm" className="rounded-r-none" />}
+          render={
+            <Button
+              variant="secondary"
+              size="sm"
+              className="rounded-r-none"
+              data-filter-active=""
+            />
+          }
         >
           Filtros ativos · {active.length}
           <ChevronDown aria-hidden="true" className="size-3" />
@@ -173,6 +180,7 @@ function ClearAllFilters({
             size="icon-sm"
             className="rounded-l-none border-l-0 text-muted-foreground hover:text-destructive"
             aria-label="Limpar todos os filtros"
+            data-filter-clear=""
             onClick={clear}
           >
             <X aria-hidden="true" />

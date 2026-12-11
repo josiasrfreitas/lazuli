@@ -394,6 +394,7 @@ export function InlineField({ field }: { field: TableFilterField }): ReactElemen
             variant="secondary"
             size="sm"
             aria-label={`${field.label}${active ? `: ${active}` : ""}`}
+            data-filter-active={active ? "" : undefined}
           />
         }
       >
@@ -461,6 +462,7 @@ export function MoreFilters({
             size="sm"
             className="max-w-full px-1.5"
             aria-label={`Mais filtros${activeCount > 0 ? `, ${activeCount} ativos` : ""}`}
+            data-filter-active={activeCount > 0 ? "" : undefined}
           />
         }
       >
