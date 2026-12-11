@@ -82,7 +82,10 @@
   background: var(--card);
   color: var(--card-foreground);
   padding: 0.75rem;
-  border: 1px solid var(--border);
+  border: 1px solid transparent;
+  --focus-gap: var(--card);
+  --lz-shadow-focus: 0 0 0 2px var(--focus-gap), 0 0 0 4px var(--ring);
+  --lz-shadow-focus-invalid: 0 0 0 2px var(--focus-gap), 0 0 0 4px var(--destructive);
   border-radius: var(--lz-radius-lg);
 }
 .periodHeading {
@@ -140,7 +143,10 @@
   align-content: start;
   background: var(--card);
   color: var(--card-foreground);
-  border: 1px solid var(--border);
+  border: 1px solid transparent;
+  --focus-gap: var(--card);
+  --lz-shadow-focus: 0 0 0 2px var(--focus-gap), 0 0 0 4px var(--ring);
+  --lz-shadow-focus-invalid: 0 0 0 2px var(--focus-gap), 0 0 0 4px var(--destructive);
   border-radius: var(--lz-radius-lg);
 }
 .interruptionHeader {

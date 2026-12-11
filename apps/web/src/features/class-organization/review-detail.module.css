@@ -34,9 +34,12 @@
   gap: 1rem;
   min-width: 0;
   padding: 1.25rem;
-  border: 1px solid var(--border);
+  border: 1px solid transparent;
   border-radius: var(--lz-radius-lg);
   background: var(--card);
+  --focus-gap: var(--card);
+  --lz-shadow-focus: 0 0 0 2px var(--focus-gap), 0 0 0 4px var(--ring);
+  --lz-shadow-focus-invalid: 0 0 0 2px var(--focus-gap), 0 0 0 4px var(--destructive);
 }
 
 .caseTitle {
