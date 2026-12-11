@@ -116,9 +116,11 @@
 .group[data-open="true"] + .group {
   border-top-color: transparent;
 }
-/* An open group is the selected line: one row tone step, never urgency. */
+/* An open group sits one row tone step above the panel (--row-hover); the case under the pointer
+   takes the next step (--row-selected), so hover always moves away from the panel in both themes.
+   Tone here is never urgency. */
 .group[data-open="true"] {
-  --surface: var(--row-selected);
+  --surface: var(--row-hover);
   --focus-gap: var(--surface);
   --lz-shadow-focus: 0 0 0 2px var(--focus-gap), 0 0 0 4px var(--ring);
   --lz-shadow-focus-invalid: 0 0 0 2px var(--focus-gap), 0 0 0 4px var(--destructive);
@@ -365,7 +367,7 @@
   line-height: 1.35;
 }
 .row:hover {
-  background: var(--row-hover);
+  background: var(--row-selected);
 }
 .row:focus-visible {
   outline: 2px solid var(--ring);
