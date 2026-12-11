@@ -12,7 +12,7 @@ Quem retomar começa por aqui. Atualizado a cada fatia.
 ## Agora
 
 - **Fase:** 1
-- **Fatia atual:** 1.3b · DataTable e barra de filtros (ainda não iniciada). Antes: conferir ambiente (vigia, proxy, login) e comentários do dono nos PRs #341/#346.
+- **Fatia atual:** 1.3b · DataTable e barra de filtros (não iniciada). Adversário começa pela paridade de comportamento com a `main` (PLANO, ciclo de fatia).
 
 ## Feito
 
@@ -25,6 +25,7 @@ Quem retomar começa por aqui. Atualizado a cada fatia.
 - 1.1 · tokens e fontes (commits 282d2374, 2299565f; PR #346): construtor → adversário (14) → correção → conferência (8 corrigidos, 2 parciais, resto adiado). Fontes locais via `next/font/local` em `apps/web/src/app/fonts/`. Área do professor preservada por `area-teacher-baseline.css`. Pendências no comentário da fatia (saídas × permanência no analytics, vizinhanças de cor, painel acadêmico circular, legenda do Início, folga do foco, abas cortadas, avatar em serifa, borda em cartão, copy "Turquesa", Storybook).
 - 1.2 · casca (commits a4bf60b3, dad6b48d; PR #346): trilho rotulado ≥1280, recolhido 640–1279, hambúrguer <640; `PageFrame` em `apps/web/src/components/page-frame/`. Adversário 9 → conferência 8 corrigidos + 1 parcial intencional.
 - 1.3a · primitivos básicos (commits 25e90f3d, 20b6744f; PR #346): botão, badge, segmentado, avatar, folga do foco, cartão utilitário sem fio. Adversário 7 → conferência 6 corrigidos + 1 adiado. Comentário postado.
+- Correção de paridade (f747b808, b6430538, 518f573a, 8e7615ea; comentário no PR #346): navegação da `main` de volta (trilho que abre por cima, avatar no topo, rodapé da conta), `AdminRail` apagado; varredura de paridade da Fase 1 e correções; controle 13,5 px e micro 11 px como na `main`, entrelinhas com px idêntico.
 - Pilha iniciada com `gh stack init --base main redesign-pedra`; PR #341 aberto como rascunho.
 
 ## Ambiente (diferenças em relação ao `RETOMADA.md`, que foi escrito num Mac)
