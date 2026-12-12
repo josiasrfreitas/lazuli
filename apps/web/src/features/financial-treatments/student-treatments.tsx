@@ -13,7 +13,7 @@ export function StudentTreatments({ studentId }: { studentId: string }): ReactEl
   const history = trpc.finance.treatmentHistory.useQuery({ studentId }, { staleTime: 0 });
   return (
     <section className="grid gap-3 border-t border-border pt-4" aria-label="Tratativas financeiras">
-      <h2 className="font-display text-xl font-semibold text-heading">Histórico de tratativas</h2>
+      <h2 className="text-h3 font-semibold text-heading">Histórico de tratativas</h2>
       {history.isPending && (
         <div role="status" aria-label="Carregando tratativas">
           <InlineSkeleton className="h-4 w-48 max-w-full" />
