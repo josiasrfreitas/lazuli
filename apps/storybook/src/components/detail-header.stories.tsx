@@ -24,7 +24,7 @@ const meta = {
   },
   argTypes: {
     variant: { control: "radio", options: ["plain", "card"] },
-    size: { control: "radio", options: ["sm", "md"] },
+    size: { control: "radio", options: ["sm", "md", "page"] },
     metadataPlacement: { control: "radio", options: ["inline", "below"] },
   },
   args: {
@@ -38,6 +38,16 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Plain: Story = {};
+/** A listing that reuses the record header takes the page title (22px), not the record name. */
+export const ListingPage: Story = {
+  args: {
+    title: "Estágios",
+    size: "page",
+    metadataPlacement: "below",
+    metadata: <span>5 tracks · 30 estágios</span>,
+    actions: <Button>Nova track</Button>,
+  },
+};
 export const WithNavigation: Story = {
   render: (args) => (
     <Tabs defaultValue="academic" variant="underline" size="md">

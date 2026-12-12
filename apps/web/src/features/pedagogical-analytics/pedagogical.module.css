@@ -38,9 +38,9 @@
 .heading h1 {
   margin-inline-end: auto;
   font-family: var(--lz-font-display);
-  font-size: var(--lz-text-h2);
-  font-weight: 600;
-  letter-spacing: -0.025em;
+  font-size: var(--lz-text-page-title);
+  font-weight: 500;
+  letter-spacing: var(--lz-tracking-display);
   color: var(--heading);
 }
 .heading .field {

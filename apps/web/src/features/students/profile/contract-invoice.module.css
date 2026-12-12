@@ -107,8 +107,7 @@
 .itemStatus,
 .terms span,
 .value span,
-.conditions,
-.note {
+.conditions {
   color: var(--muted-foreground);
 }
 

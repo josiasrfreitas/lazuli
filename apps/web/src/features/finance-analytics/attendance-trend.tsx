@@ -1,4 +1,3 @@
-import { useState } from "react";
 import {
   CartesianGrid,
   Line,
@@ -10,11 +9,7 @@ import {
 } from "recharts";
 import type { RouterOutputs } from "@lazuli/api";
 import { formatAttendancePercent, formatDateOnlyBR } from "~/lib/format";
-import { trpc } from "~/lib/trpc";
-import { AnalyticsFilters } from "./analytics-filters";
-import { QueryNotice } from "./query-notice";
 import { TOOLTIP_STYLE } from "./chart-shared";
-import styles from "./operations.module.css";
 import type { ReactElement } from "react";
 const WEEK_DAYS = 7;
 const ISO_DATE_LENGTH = 10;
@@ -96,40 +91,5 @@ export function AttendanceTrend({
         </LineChart>
       </ResponsiveContainer>
     </div>
-  );
-}
-export function SchoolAttendanceTrend({ year }: { year: number }): ReactElement {
-  const query = trpc.dashboard.weeklyAttendance.useQuery({ year });
-  const [group, setGroup] = useState("");
-  const classes = new Map(query.data?.map((row) => [row.classId, row.className]));
-  return (
-    <section className={styles.panel}>
-      <header className={styles.header}>
-        <div>
-          <h2>Frequência semanal</h2>
-          <p>
-            {classes.get(group) ?? "Todas as turmas"} · presenças entre as chamadas confirmadas.
-          </p>
-        </div>
-        <AnalyticsFilters label="Turma">
-          <label>
-            Turma
-            <select value={group} onChange={(event) => setGroup(event.target.value)}>
-              <option value="">Todas as turmas</option>
-              {[...classes].map(([id, name]) => (
-                <option key={id} value={id}>
-                  {name}
-                </option>
-              ))}
-            </select>
-          </label>
-        </AnalyticsFilters>
-      </header>
-      {query.data ? (
-        <AttendanceTrend rows={query.data} group={group} />
-      ) : (
-        <QueryNotice failed={query.isError} retry={() => void query.refetch()} />
-      )}
-    </section>
   );
 }

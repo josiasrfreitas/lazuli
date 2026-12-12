@@ -72,6 +72,11 @@
   outline: 2px solid var(--ring);
   outline-offset: -2px;
 }
+/* Admin: the shell's single focus rule (double ring, gap from the navigation surface). */
+:global(html:not([data-area="teacher"])) .link:focus-visible {
+  outline: none;
+  box-shadow: var(--lz-shadow-focus);
+}
 @media (hover: hover) and (pointer: fine) {
   .link:hover {
     background: var(--accent);

@@ -11,9 +11,7 @@
 .header,
 .headerActions,
 .panelTitle,
-.planCounts,
 .match,
-.planHeading,
 .weekControls {
   display: flex;
   align-items: center;
@@ -29,8 +27,8 @@
   font-family: var(--lz-font-display);
   font-weight: 500;
   letter-spacing: var(--lz-tracking-display);
-  font-size: var(--lz-text-h3);
-  line-height: 1.2;
+  font-size: var(--lz-text-page-title);
+  line-height: var(--lz-leading-page-title);
 }
 .header > [data-slot="field"] {
   width: auto;
@@ -209,7 +207,6 @@
   gap: 0.13rem;
 }
 .riskIndicator,
-.studentFacts .warning,
 .notice {
   color: var(--warning);
 }
@@ -231,18 +228,10 @@
   outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
-.planCounts,
-.planHeading,
 .item small,
 .item svg {
   color: var(--muted-foreground);
   font-size: var(--lz-text-caption);
-}
-.studentFacts {
-  padding: 0.15rem 0.85rem 0.6rem;
-  display: grid;
-  gap: 0.45rem;
-  border-bottom: 1px solid var(--border);
 }
 .panelScroll {
   flex: 1;
@@ -273,7 +262,6 @@
 .item > svg {
   flex: none;
 }
-.suggestionNote,
 .emptyDay {
   padding: 0.6rem 0.85rem;
   color: var(--muted-foreground);
@@ -301,9 +289,6 @@
   font-size: var(--lz-text-body);
   font-weight: 600;
   color: var(--heading);
-}
-.planHeading {
-  justify-content: space-between;
 }
 .match {
   padding: 0.25rem 0.85rem;
@@ -334,7 +319,6 @@
   margin-top: 1rem;
 }
 .gate p,
-.studentFacts p,
 .zero p {
   font-size: var(--lz-text-caption);
   color: var(--muted-foreground);
@@ -537,12 +521,6 @@
 }
 .workspace[data-formation-expanded] .panelTitle {
   border-bottom: 1px solid var(--border);
-}
-.workspace[data-formation-expanded] .studentFacts {
-  padding: 0.85rem 1rem;
-}
-.workspace[data-formation-expanded] .studentFacts > :is(button, a) {
-  justify-self: start;
 }
 .place[data-highlighted="true"] {
   background: var(--accent);

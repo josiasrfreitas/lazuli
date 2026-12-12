@@ -10,7 +10,6 @@
 .indexHead,
 .lessonHead,
 .sectionHead,
-.partBar,
 .pageHead,
 .activityList li {
   display: flex;
@@ -18,8 +17,7 @@
   gap: 0.5rem;
 }
 .indexHead,
-.lessonHead,
-.partBar {
+.lessonHead {
   justify-content: space-between;
 }
 .indexHead {
@@ -93,30 +91,12 @@
 .lessonHead .facts {
   margin-top: 0.25rem;
 }
-.partBar {
-  flex-wrap: wrap;
-  gap: 0.375rem 0.75rem;
-  padding-block: 0.875rem;
-  border-bottom: 1px solid var(--border);
-}
-.partBar > div {
-  max-width: 100%;
-}
-.partChooser {
-  display: flex;
-  align-items: center;
-  gap: 0.25rem;
-  min-width: 0;
-}
 .pages {
   padding-block: 0.75rem;
 }
 .sectionHead {
   flex-wrap: wrap;
   margin-bottom: 0.5rem;
-}
-.endAction {
-  margin-inline-start: auto;
 }
 .page {
   border-bottom: 1px solid var(--border);
@@ -186,9 +166,6 @@
   .mobileBack {
     display: block;
     margin-bottom: 0.5rem;
-  }
-  .partBar {
-    padding-block: 0.625rem;
   }
 }
 

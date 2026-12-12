@@ -157,18 +157,6 @@
 .secondary > button {
   justify-self: start;
 }
-.footer {
-  display: flex;
-  flex-direction: row;
-  justify-content: flex-end;
-  gap: 0.75rem;
-  margin-top: 1rem;
-  padding-top: 1rem;
-  border-top: 1px solid var(--border);
-}
-.dialog {
-  max-height: calc(100dvh - 2rem);
-}
 @media (max-width: 40rem) {
   .proof {
     display: grid;
@@ -182,14 +170,7 @@
     width: 100%;
     min-height: 2.75rem;
   }
-  .form > button,
-  .footer > button {
+  .form > button {
     min-height: 2.75rem;
-  }
-  .footer > button {
-    flex: 1;
-    min-width: 0;
-    padding-inline: 0.75rem;
-    white-space: normal;
   }
 }

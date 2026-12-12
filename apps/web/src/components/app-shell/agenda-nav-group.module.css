@@ -65,6 +65,11 @@
   outline: 2px solid var(--ring);
   outline-offset: -2px;
 }
+/* Admin: the shell's single focus rule (double ring, gap from the navigation surface). */
+:global(html:not([data-area="teacher"])) :is(.trigger, .children a):focus-visible {
+  outline: none;
+  box-shadow: var(--lz-shadow-focus);
+}
 .group[data-mobile="true"] {
   color: var(--muted-foreground);
 }

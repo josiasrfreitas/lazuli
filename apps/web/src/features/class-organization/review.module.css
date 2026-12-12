@@ -58,12 +58,6 @@
   overflow-y: auto;
   overscroll-behavior: contain;
 }
-.scopeWide {
-  margin-inline-end: auto;
-}
-.scopeNarrow {
-  display: none;
-}
 .count,
 .batchHeading span {
   margin-inline-start: 0.2rem;
@@ -165,9 +159,6 @@
   font-size: var(--lz-text-control);
 }
 @media (max-width: 70rem) {
-  .scopeWide {
-    flex-basis: 100%;
-  }
   .search {
     flex: 1;
     max-width: 26.4rem;
@@ -205,12 +196,6 @@
     gap: 0.4rem 0.5rem;
     padding-block: 0.4rem 0.65rem;
   }
-  .scopeWide {
-    display: none;
-  }
-  .scopeNarrow {
-    display: block;
-  }
   .search {
     width: 100%;
     max-width: none;
@@ -244,12 +229,8 @@
   .toolbar {
     grid-template-columns: auto minmax(0, 1fr);
   }
-  .scopeNarrow,
   .search {
     grid-column: 1 / -1;
-  }
-  .scopeNarrow {
-    grid-row: 1;
   }
   .search {
     grid-row: auto;

@@ -130,7 +130,6 @@
   /* Ultramarine rail. */
   --navigation: #1b2a6b;
   --navigation-bar: var(--background);
-  --conversion-panel: var(--navigation);
   --pending-panel: var(--card);
   /* Pending areas: identity hues by meaning (money, teaching, registration, lessons, meetings).
      Urgency stays on the status roles. Ink on surface ≥ 5.6:1. */
@@ -291,15 +290,6 @@
   /* The rail is more saturated than the background: ultramarine stays the shell. */
   --navigation: #101a4e;
   --navigation-bar: var(--background);
-  --conversion-panel: var(--primary); /* carries --primary-foreground text: 7.99 */
-  --pending-planning-ink: #d3b4ff;
-  --pending-planning-surface: #402b59;
-  --pending-follow-up-ink: #ffba78;
-  --pending-follow-up-surface: #4a3021;
-  --pending-missing-ink: #8fd3e8;
-  --pending-missing-surface: #163442;
-  --pending-risk-ink: #ffa4ab;
-  --pending-risk-surface: #4c2833;
   --pending-panel: var(--card);
   /* Pending areas in dark mode. Ink on surface ≥ 6.7:1. */
   --pending-area-finance-ink: #7fd3a5;

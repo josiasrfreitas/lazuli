@@ -96,31 +96,6 @@
   gap: 1.5rem;
   min-width: 0;
 }
-.semester {
-  min-width: 0;
-}
-.semesterHeading {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem 1rem;
-  margin-bottom: 0.75rem;
-  padding: 0.625rem 0.875rem;
-  border-radius: var(--lz-radius-md);
-  background: var(--accent);
-  color: var(--accent-foreground);
-}
-.semesterHeading h2 {
-  margin: 0;
-  font-size: var(--lz-text-body);
-  font-weight: 600;
-}
-.semesterHeading span {
-  font-size: var(--lz-text-caption);
-}
-.semesterHeading button {
-  margin-left: auto;
-}
 .months {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
