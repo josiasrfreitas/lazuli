@@ -159,7 +159,6 @@
 }
 .month[data-outside="true"][data-compact="true"]:not([data-vacation="after"]) {
   background: color-mix(in srgb, var(--card) 45%, transparent);
-  border-color: var(--border-subtle);
 }
 .month[data-outside="true"][data-compact="true"]:not([data-vacation="after"]) .monthHeading,
 .month[data-outside="true"][data-compact="true"]:not([data-vacation="after"]) .weekdays {
