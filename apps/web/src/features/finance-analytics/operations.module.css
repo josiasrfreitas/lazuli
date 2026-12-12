@@ -16,15 +16,23 @@
   flex-wrap: wrap;
 }
 .page h1 {
-  font-size: var(--lz-text-h2);
-  font-weight: 600;
+  font-family: var(--lz-font-display);
+  font-size: var(--lz-text-page-title);
+  font-weight: 500;
+  letter-spacing: var(--lz-tracking-display);
+  /* Keeps main's 42px line so the header row does not move. */
+  line-height: 2.625rem;
   color: var(--heading);
 }
 .panel {
   min-width: 0;
   background: var(--card);
-  border: 1px solid var(--border);
+  /* Pedra: a card is a tone step over the page. The border stays transparent so nothing moves. */
+  border: 1px solid transparent;
   border-radius: 0.75rem;
+  --focus-gap: var(--card);
+  --lz-shadow-focus: 0 0 0 2px var(--focus-gap), 0 0 0 4px var(--ring);
+  --lz-shadow-focus-invalid: 0 0 0 2px var(--focus-gap), 0 0 0 4px var(--destructive);
   padding: clamp(1rem, 2vw, 1.5rem);
   display: grid;
   gap: 0.75rem;
@@ -48,7 +56,7 @@
   width: 5.5rem;
   padding: 0.4rem 0.65rem;
   background: var(--field);
-  border: 1px solid var(--border);
+  border: 1px solid var(--input);
   border-radius: 0.4rem;
   font-variant-numeric: tabular-nums;
 }
@@ -72,7 +80,8 @@
   white-space: normal;
 }
 .scroll thead {
-  background: var(--muted);
+  background: var(--table-heading);
+  box-shadow: inset 0 -1px 0 var(--table-heading-border);
   color: var(--muted-foreground);
 }
 .scroll th {
@@ -82,7 +91,7 @@
   border-top: 1px solid var(--border);
 }
 .scroll tbody tr:hover {
-  background: var(--muted);
+  background: var(--row-hover);
 }
 .rate {
   display: flex;
@@ -153,9 +162,15 @@
 }
 .filterFields select {
   background: var(--field);
-  border: 1px solid var(--border);
-  border-radius: 0.4rem;
+  border: 1px solid var(--input);
+  border-radius: var(--lz-radius-sm);
   padding: 0.45rem;
+}
+/* The popover is portaled out of .page, so its select takes the system focus here. */
+.filterFields select:focus-visible {
+  outline: none;
+  border-color: var(--ring);
+  box-shadow: var(--lz-shadow-focus);
 }
 @media (max-width: 40rem) {
   .scroll thead th {
@@ -163,6 +178,7 @@
   }
   .page h1 {
     font-size: 1.25rem;
+    line-height: 1.875rem;
   }
   .page > .header {
     gap: 0.5rem;

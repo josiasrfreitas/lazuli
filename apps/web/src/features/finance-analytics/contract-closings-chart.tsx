@@ -70,7 +70,7 @@ export function ContractClosingsChart({
       >
         <ResponsiveContainer width="100%" height={CHART_HEIGHT} minWidth={0}>
           <BarChart data={rows} margin={CHART_MARGIN} accessibilityLayer>
-            <CartesianGrid vertical={false} stroke="var(--border)" />
+            <CartesianGrid vertical={false} stroke="var(--chart-grid)" />
             <XAxis {...AXIS_PROPS} dataKey="month" tickFormatter={monthLabel} />
             <YAxis
               {...AXIS_PROPS}
@@ -84,7 +84,7 @@ export function ContractClosingsChart({
             />
             <Bar
               dataKey={measure}
-              fill="var(--info)"
+              fill="var(--chart-1)"
               radius={[BAR_CORNER_RADIUS, BAR_CORNER_RADIUS, 0, 0]}
               maxBarSize={40}
               isAnimationActive={false}
@@ -92,7 +92,7 @@ export function ContractClosingsChart({
               {rows.map((row) => (
                 <Cell
                   key={row.month}
-                  fill={row.month === currentMonth ? "var(--muted-foreground)" : "var(--info)"}
+                  fill={row.month === currentMonth ? "var(--muted-foreground)" : "var(--chart-1)"}
                 />
               ))}
             </Bar>
