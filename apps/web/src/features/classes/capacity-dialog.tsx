@@ -147,7 +147,7 @@ export function CapacityForm({
             As matrículas existentes serão mantidas.
           </p>
           {Number(value) > 0 && Number(value) < occupancy && (
-            <p role="status" className="text-caption text-warning-foreground">
+            <p role="status" className="text-caption text-warning">
               A turma ficará acima da capacidade informada.
             </p>
           )}

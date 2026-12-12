@@ -107,7 +107,12 @@ function ResetContents({
 }): ReactElement {
   return (
     <>
-      <div id="formation-reset-summary" tabIndex={-1} aria-live="polite" className="grid gap-2">
+      <div
+        id="formation-reset-summary"
+        tabIndex={-1}
+        aria-live="polite"
+        className="grid gap-2 outline-none"
+      >
         {!scope && !failed && <p>Conferindo os vínculos deste semestre…</p>}
         {scope && (
           <>

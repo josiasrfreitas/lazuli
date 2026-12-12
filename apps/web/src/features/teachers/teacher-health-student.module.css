@@ -10,8 +10,8 @@
   padding: 1rem;
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
-  background: var(--card);
-  box-shadow: 0 8px 24px rgb(0 0 0 / 20%);
+  background: var(--popover);
+  box-shadow: var(--lz-shadow-lg);
   opacity: 0;
   visibility: hidden;
   transform: scale(0.97);
