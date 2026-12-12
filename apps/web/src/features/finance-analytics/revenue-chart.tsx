@@ -48,7 +48,7 @@ function CashTooltip({
   const row = payload?.[0]?.payload;
   if (!active || !row) return null;
   return (
-    <div className="grid gap-2 rounded-sm border border-border bg-popover p-3 text-caption text-popover-foreground shadow-md">
+    <div className="grid gap-2 rounded-lg border border-border bg-popover p-3 text-caption text-popover-foreground shadow-md">
       <p className="font-semibold capitalize">
         {monthLabel(row.month)} / {row.month.slice(0, YEAR_LENGTH)}
       </p>
@@ -136,7 +136,7 @@ function CashLegend(): ReactElement {
   return (
     <div className="flex flex-wrap gap-5 text-caption text-muted-foreground">
       <span className="inline-flex items-center gap-2">
-        <span aria-hidden="true" className="size-2.5 rounded-sm bg-info" />
+        <span aria-hidden="true" className="size-2.5 rounded-sm bg-(--chart-1) opacity-65" />
         Cobranças (barras)
       </span>
       <span className="inline-flex items-center gap-2">
@@ -214,7 +214,7 @@ function CashPlot({
           margin={{ top: 16, right: 12, left: 0, bottom: 8 }}
           accessibilityLayer
         >
-          <CartesianGrid vertical={false} stroke="var(--border)" />
+          <CartesianGrid vertical={false} stroke="var(--chart-grid)" />
           <XAxis {...AXIS_PROPS} dataKey="month" tickFormatter={monthLabel} />
           <YAxis {...AXIS_PROPS} tickFormatter={compactMoney} width={52} />
           <Tooltip
@@ -225,13 +225,14 @@ function CashPlot({
             <Bar
               dataKey={forecast ? "balanceCents" : "expectedCents"}
               name={forecast ? "A receber" : "Cobranças"}
-              fill="var(--info)"
+              fill="var(--chart-1)"
               fillOpacity={0.65}
               radius={[CORNER_RADIUS, CORNER_RADIUS, 0, 0]}
               maxBarSize={32}
               isAnimationActive={false}
             />
           )}
+          {/* Received stays green like the "Recebido no ano" figure; it also keeps it apart in luminance from the bars. */}
           {!forecast && (
             <Line
               dataKey="receivedCents"

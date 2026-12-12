@@ -80,7 +80,9 @@ function AnalyticsHeader({
   return (
     <header className="flex flex-wrap items-start justify-between gap-4">
       <div>
-        <h1 className="text-xl font-semibold tracking-tight text-heading">Visão financeira</h1>
+        <h1 className="font-display text-(length:--lz-text-page-title) leading-7 font-medium tracking-(--lz-tracking-display) text-heading">
+          Visão financeira
+        </h1>
         <p className="mt-1 text-sm text-muted-foreground">
           Recebimentos, cobranças e mensalidades por turma.
         </p>
