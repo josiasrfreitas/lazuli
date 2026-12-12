@@ -265,6 +265,7 @@
 }
 .item:hover:enabled {
   background: var(--row-hover);
+  color: var(--interactive);
 }
 .item:disabled {
   cursor: default;
