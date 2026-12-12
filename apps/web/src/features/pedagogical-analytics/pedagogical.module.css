@@ -37,8 +37,9 @@
 }
 .heading h1 {
   margin-inline-end: auto;
+  font-family: var(--lz-font-display);
   font-size: var(--lz-text-h2);
-  font-weight: 650;
+  font-weight: 600;
   letter-spacing: -0.025em;
   color: var(--heading);
 }
@@ -109,7 +110,10 @@
 .lead,
 .detail {
   background: var(--card);
-  border: 1px solid var(--border);
+  border: 1px solid transparent;
+  --focus-gap: var(--card);
+  --lz-shadow-focus: 0 0 0 2px var(--focus-gap), 0 0 0 4px var(--ring);
+  --lz-shadow-focus-invalid: 0 0 0 2px var(--focus-gap), 0 0 0 4px var(--destructive);
   border-radius: 0.85rem;
   padding: clamp(1rem, 2vw, 1.6rem);
   min-width: 0;
@@ -137,11 +141,6 @@
 }
 .lead {
   justify-content: flex-start;
-  background: linear-gradient(
-    125deg,
-    var(--card) 45%,
-    color-mix(in srgb, var(--success) 9%, var(--card))
-  );
 }
 .loss {
   display: block;
@@ -376,7 +375,7 @@
   gap: 0.55rem;
 }
 .column h3 {
-  font-weight: 650;
+  font-weight: 600;
   color: var(--heading);
   overflow-wrap: anywhere;
 }

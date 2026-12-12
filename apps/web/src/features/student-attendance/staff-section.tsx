@@ -30,7 +30,7 @@ export function StudentAttendanceSection({ sessionId }: { sessionId: string }): 
   const count = query.data?.declarations.length ?? 0;
   return (
     <section
-      className="grid gap-3 rounded-lg border border-border p-4"
+      className="grid gap-3 rounded-lg border border-transparent bg-card p-4 teacher:border-border teacher:bg-transparent"
       aria-label="Declarações de presença"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">

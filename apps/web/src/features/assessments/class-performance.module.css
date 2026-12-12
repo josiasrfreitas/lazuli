@@ -60,9 +60,8 @@
 }
 .heading {
   color: var(--academic-panel-foreground);
-  font-family: var(--font-display);
   font-size: 1.125rem;
-  font-weight: 500;
+  font-weight: 600;
 }
 .loading {
   composes: surface from "../classes/class-panel.module.css";

@@ -11,7 +11,7 @@ const PLACEHOLDER_ROWS = Array.from({ length: PLACEHOLDER_ROW_COUNT }, (_unused,
 export function ClassLessonsLoading(): ReactElement {
   return (
     <div id="aulas-da-turma" className={styles.container}>
-      <div className={`dark ${panelStyles.surface} ${styles.desk}`} data-show-list="false">
+      <div className={`${panelStyles.surface} ${styles.desk}`} data-show-list="false">
         <div className={`${styles.rail} ${styles.loadingRail}`} aria-hidden="true">
           <div className={styles.railHeading}>
             <InlineSkeleton className="h-4 w-20" />

@@ -189,16 +189,17 @@ The teacher area overrides these roles on `<html data-area="teacher">`; see
 
 ### Academic reading panels
 
-The class page's reading panels (recent occurrences, performance, lessons) keep a dark surface in
-both themes.
+The class page's reading panels (performance, lessons) are ordinary cards in both themes: a tone
+step over the page, with the shared roles inside. The aliases resolve on the root, so they follow
+the active theme.
 
-| Role                        | Light root | Dark         | Use                                                                     |
-| --------------------------- | ---------- | ------------ | ----------------------------------------------------------------------- |
-| `academic-panel-surface`    | `#131A3A`  | `card`       | Panel background                                                        |
-| `academic-panel-foreground` | `#E9ECF8`  | `foreground` | Titles, names, main content, selected-student bars                      |
-| `academic-panel-muted`      | `#A3ABCB`  | `#A3ABCB`    | Dates, authors, supporting labels                                       |
-| `academic-panel-accent`     | `#5CC8C0`  | `#5CC8C0`    | Teal for chart data, lesson selection, interactions (8.47 on the panel) |
-| `academic-panel-divider`    | `#232C5A`  | `#232C5A`    | Separators, contextual hover, scrollbar thumbs                          |
+| Role                        | Light and dark     | Use                                                |
+| --------------------------- | ------------------ | -------------------------------------------------- |
+| `academic-panel-surface`    | `card`             | Panel background                                   |
+| `academic-panel-foreground` | `foreground`       | Titles, names, main content, selected-student bars |
+| `academic-panel-muted`      | `muted-foreground` | Dates, authors, supporting labels                  |
+| `academic-panel-accent`     | `chart-gold`       | Teal series for the class average and empty states |
+| `academic-panel-divider`    | `border`           | Separators                                         |
 
 Titles and names stay `academic-panel-foreground`, including student names that link to profiles.
 The accent marks data and interaction, not severity or status; keep status explicit in text with
