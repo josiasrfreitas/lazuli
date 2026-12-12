@@ -241,8 +241,8 @@ const FIELD_BY_SERVER_KEY = new Map<string, NewStudentFieldName>([
   ["phone", "phone"],
   ["email", "email"],
   ["birthDate", "birthDate"],
-  ["documentType", "documentType"],
-  ["documentNumber", "documentNumber"],
+  ["rg", "rg"],
+  ["cpf", "cpf"],
   ["guardian", "guardianName"],
 ]);
 

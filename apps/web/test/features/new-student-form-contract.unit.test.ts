@@ -54,11 +54,14 @@ void describe("new-student form contract", () => {
     assert.deepEqual(names, [
       "fullName",
       "birthDate",
-      "documentNumber",
+      "cpf",
+      "rg",
       "phone",
       "email",
       "guardianName",
-      "guardianDocumentNumber",
+      "guardianBirthDate",
+      "guardianCpf",
+      "guardianRg",
       "guardianPhone",
       "guardianEmail",
     ]);
@@ -72,9 +75,10 @@ void describe("new-student form contract", () => {
     }
   });
 
-  void it("offers the native calendar for the birth date without a document selector", () => {
+  void it("uses masked text for both birth dates without a document selector", () => {
     const birthDate = inputs.find((tag) => attribute(tag, "name") === "birthDate") ?? "";
-    assert.equal(attribute(birthDate, "type"), "date");
+    assert.equal(attribute(birthDate, "inputmode"), "numeric");
+    assert.doesNotMatch(markup, /type="date"/u);
     assert.doesNotMatch(markup, /role="radiogroup"|CPF<\/button>|RG<\/button>/u);
   });
 
@@ -82,20 +86,15 @@ void describe("new-student form contract", () => {
     assert.equal((markup.match(FORM_TAG) ?? []).length, 1);
   });
 
-  void it("uses one document field without a type selector", () => {
+  void it("shows CPF and RG without making either individually mandatory", () => {
     assert.equal(markup.includes('role="combobox"'), false);
     assert.equal(markup.includes("<select"), false);
     assert.equal(markup.includes('data-slot="segmented-control"'), false);
-    const studentDocument = inputs.find((tag) => attribute(tag, "name") === "documentNumber") ?? "";
-    assert.equal(attribute(studentDocument, "aria-required"), "true");
-    assert.equal(
-      inputs.filter(
-        (tag) =>
-          attribute(tag, "name")?.includes("documentNumber") ||
-          attribute(tag, "name") === "guardianDocumentNumber",
-      ).length,
-      2,
-    );
+    for (const name of ["cpf", "rg", "guardianCpf", "guardianRg"]) {
+      const control = inputs.find((tag) => attribute(tag, "name") === name);
+      assert.ok(control);
+      assert.equal(attribute(control, "aria-required"), null);
+    }
   });
 
   void it("keeps guardian fields visible with an optional badge for adults", () => {

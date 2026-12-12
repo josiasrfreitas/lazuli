@@ -1,4 +1,8 @@
-import { processContractPreviewPdf, processTableExport } from "@lazuli/worker-handlers/exports";
+import {
+  processContractPreviewDocx,
+  processContractPreviewPdf,
+  processTableExport,
+} from "@lazuli/worker-handlers/exports";
 import { flush } from "./instrumentation.js";
 import { refreshStudentHealthPending } from "@lazuli/worker-handlers";
 import { processAssessmentFile } from "@lazuli/worker-handlers/assessment-files";
@@ -6,6 +10,8 @@ import { processStudentDocument } from "@lazuli/worker-handlers/student-document
 import { processCalendarReconciliation } from "@lazuli/worker-handlers/calendar";
 import { processSessionGeneration } from "@lazuli/worker-handlers/sessions";
 import {
+  CONTRACT_PREVIEW_DOCX_WORKFLOW,
+  contractPreviewDocxPayloadSchema,
   CONTRACT_PREVIEW_PDF_WORKFLOW,
   contractPreviewPdfPayloadSchema,
   TABLE_EXPORT_WORKFLOW,
@@ -116,7 +122,7 @@ async function createWorker(
     handleKill: false,
   });
 }
-/** Generated files: the contract preview PDF and table exports. */
+/** Generated files: contract previews and table exports. */
 function createArtifactTasks(
   hatchet: Awaited<ReturnType<typeof getHatchetClient>>,
 ): ReturnType<Awaited<ReturnType<typeof getHatchetClient>>["task"]>[] {
@@ -127,6 +133,13 @@ function createArtifactTasks(
     scheduleTimeout: "5m",
     fn: runContractPreviewPdf,
   });
+  const editablePreviews = hatchet.task<{ artifactId: string }, { status: string }>({
+    name: CONTRACT_PREVIEW_DOCX_WORKFLOW,
+    retries: 0,
+    executionTimeout: "2m",
+    scheduleTimeout: "5m",
+    fn: runContractPreviewDocx,
+  });
   const exports = hatchet.task<{ artifactId: string }, { status: string }>({
     name: TABLE_EXPORT_WORKFLOW,
     retries: 0,
@@ -134,11 +147,16 @@ function createArtifactTasks(
     scheduleTimeout: "10m",
     fn: runTableExport,
   });
-  return [previews, exports];
+  return [previews, editablePreviews, exports];
 }
 function runContractPreviewPdf(payload: { artifactId: string }): Promise<{ status: string }> {
   return runJob(CONTRACT_PREVIEW_PDF_WORKFLOW, () =>
     processContractPreviewPdf(db, contractPreviewPdfPayloadSchema.parse(payload).artifactId),
+  );
+}
+function runContractPreviewDocx(payload: { artifactId: string }): Promise<{ status: string }> {
+  return runJob(CONTRACT_PREVIEW_DOCX_WORKFLOW, () =>
+    processContractPreviewDocx(db, contractPreviewDocxPayloadSchema.parse(payload).artifactId),
   );
 }
 function runTableExport(payload: { artifactId: string }): Promise<{ status: string }> {

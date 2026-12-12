@@ -78,7 +78,7 @@ export async function removeExpiredExports(db: DatabaseClient): Promise<void> {
   for (;;) {
     const rows = await db.generatedArtifact.findMany({
       where: {
-        kind: { in: ["TABLE_XLSX", "CONTRACT_PREVIEW_PDF"] },
+        kind: { in: ["TABLE_XLSX", "CONTRACT_PREVIEW_PDF", "CONTRACT_PREVIEW_DOCX"] },
         deletedAt: null,
         expiresAt: { lte: cutoff },
       },
@@ -95,4 +95,4 @@ export async function removeExpiredExports(db: DatabaseClient): Promise<void> {
     }
   }
 }
-export { processContractPreviewPdf } from "./contract/process.js";
+export { processContractPreviewPdf, processContractPreviewDocx } from "./contract/process.js";

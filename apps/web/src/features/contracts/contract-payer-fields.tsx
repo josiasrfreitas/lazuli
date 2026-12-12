@@ -15,7 +15,7 @@ import {
 import { trpc } from "~/lib/trpc";
 import type { FormProps } from "./contract-form-fields";
 import { PartyPicker, type ContractPartyOption } from "./party-picker";
-import { InlinePersonFields, PersonDocument } from "./contract-person-fields";
+import { InlinePersonFields, PayerDocument } from "./contract-person-fields";
 
 type PayerProps = Pick<FormProps, "fields" | "errors" | "change"> & {
   showCopyHint?: boolean;
@@ -92,8 +92,8 @@ function studentSource(fields: PayerProps["fields"], profile?: Profile): Source 
   if (fields.studentMode === "create")
     return {
       name: fields.studentDraftName,
-      documentType: fields.studentDocumentType,
-      documentNumber: fields.studentDocumentNumber,
+      documentType: fields.studentCpf.trim() ? "CPF" : "RG",
+      documentNumber: fields.studentCpf.trim() || fields.studentRg,
       phone: fields.studentPhone,
       email: fields.studentEmail,
     };
@@ -106,8 +106,8 @@ function guardianSource(fields: PayerProps["fields"], profile?: Profile): Source
     if (fields.studentGuardianMode !== "create") return null;
     return {
       name: fields.studentGuardianName,
-      documentType: fields.studentGuardianDocumentType,
-      documentNumber: fields.studentGuardianDocumentNumber,
+      documentType: fields.studentGuardianCpf.trim() ? "CPF" : "RG",
+      documentNumber: fields.studentGuardianCpf.trim() || fields.studentGuardianRg,
       phone: fields.studentGuardianPhone,
       email: fields.studentGuardianEmail,
     };
@@ -376,9 +376,7 @@ export function ContractPayerFields({
           {...{ fields, errors, tag, showCopy, showCopyHint, expanded, setCopiedComplete }}
           change={edit}
         />
-        {showDraftFields && (
-          <PersonDocument fields={fields} errors={errors} change={editDetails} kind="payer" />
-        )}
+        {showDraftFields && <PayerDocument fields={fields} errors={errors} change={editDetails} />}
       </FormRow>
       {showDraftFields && (
         <InlinePersonFields fields={fields} errors={errors} change={editDetails} kind="payer" />

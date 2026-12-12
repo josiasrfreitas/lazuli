@@ -17,12 +17,12 @@ import {
   Label,
   Textarea,
 } from "@lazuli/ui";
-import { useContractPdf, type ContractPdfRequest } from "./contract-pdf-logic";
+import { useContractDownload, type ContractDownloadRequest } from "./contract-download-logic";
 
 export type DocumentOptions = { observations: string; includeImageClause: boolean };
 type PreviewProps = {
   input: StudentContractPreviewInput;
-  request: ContractPdfRequest;
+  request: ContractDownloadRequest;
   setOptions: (options: DocumentOptions) => void;
   onClose: () => void;
 };
@@ -30,8 +30,8 @@ const MAX_NOTES_LENGTH = 4000;
 
 export function DraftPreview({ input, request, setOptions, onClose }: PreviewProps): ReactElement {
   const title = useRef<HTMLHeadingElement>(null);
-  const pdf = useContractPdf();
-  const busy = pdf.state === "pending";
+  const { state, format, download, reset } = useContractDownload();
+  const busy = state === "pending";
   const { observations, includeImageClause } = request;
   const documentInput: StudentContractPreviewInput = {
     ...input,
@@ -40,7 +40,7 @@ export function DraftPreview({ input, request, setOptions, onClose }: PreviewPro
   };
   const draft = previewStudentContract(documentInput);
   function change(options: DocumentOptions): void {
-    pdf.reset();
+    reset();
     setOptions(options);
   }
   return (
@@ -60,7 +60,7 @@ export function DraftPreview({ input, request, setOptions, onClose }: PreviewPro
             <DialogDescription>Rascunho de {draft.issuedOn} para conferência.</DialogDescription>
           </DialogHeader>
           <DialogBody className="mt-4">
-            <div className="grid gap-4 text-sm wrap-anywhere">
+            <div className="grid gap-3 text-control wrap-anywhere">
               <DraftData draft={draft} />
               <PreviewOptions
                 options={{ observations, includeImageClause }}
@@ -70,14 +70,27 @@ export function DraftPreview({ input, request, setOptions, onClose }: PreviewPro
               <ClauseReview draft={draft} />
             </div>
           </DialogBody>
-          <DialogFooter>
-            <DownloadStatus state={pdf.state} />
+          <DialogFooter className="mt-4 sm:flex-wrap">
+            <DownloadStatus state={state} format={format} />
             <Button variant="secondary" onClick={onClose}>
               Voltar
             </Button>
-            <Button loading={busy} onClick={() => void pdf.download(request, documentInput)}>
+            <Button
+              variant="secondary"
+              disabled={busy}
+              loading={busy && format === "docx"}
+              onClick={() => void download("docx", { request, input: documentInput })}
+            >
               <Download aria-hidden="true" />
-              {busy ? "Preparando PDF…" : "Baixar PDF"}
+              {busy && format === "docx" ? "Preparando DOCX…" : "Baixar DOCX editável"}
+            </Button>
+            <Button
+              disabled={busy}
+              loading={busy && format === "pdf"}
+              onClick={() => void download("pdf", { request, input: documentInput })}
+            >
+              <Download aria-hidden="true" />
+              {busy && format === "pdf" ? "Preparando PDF…" : "Baixar PDF"}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -88,9 +101,8 @@ export function DraftPreview({ input, request, setOptions, onClose }: PreviewPro
 
 function DownloadStatus({
   state,
-}: {
-  state: ReturnType<typeof useContractPdf>["state"];
-}): ReactElement | null {
+  format,
+}: Pick<ReturnType<typeof useContractDownload>, "state" | "format">): ReactElement | null {
   if (state === "conflict")
     return (
       <p role="alert" className="self-center text-sm text-destructive">
@@ -100,7 +112,7 @@ function DownloadStatus({
   if (state === "failed")
     return (
       <p role="alert" className="self-center text-sm text-destructive">
-        Não foi possível baixar o PDF. Tente novamente.
+        Não foi possível baixar o {format.toUpperCase()}. Tente novamente.
       </p>
     );
   if (state === "downloaded")
@@ -150,8 +162,7 @@ function PartySummary({
       <p className="text-muted-foreground">{title}</p>
       <strong>{data.name}</strong>
       <p>
-        CPF {data.cpf}
-        {data.rg && " · RG " + data.rg}
+        {[data.cpf && "CPF " + data.cpf, data.rg && "RG " + data.rg].filter(Boolean).join(" · ")}
       </p>
       <p>Nascimento {data.birthDate}</p>
       <p>{data.phone}</p>

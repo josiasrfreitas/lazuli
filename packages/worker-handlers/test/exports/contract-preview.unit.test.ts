@@ -1,18 +1,20 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { previewStudentContract } from "@lazuli/domain";
-import { contractPreviewPdfPayloadSchema } from "@lazuli/job-contracts";
+import {
+  contractPreviewDocxPayloadSchema,
+  contractPreviewPdfPayloadSchema,
+} from "@lazuli/job-contracts";
 import { studentContractExamples } from "../../../domain/test/support/student-contract-examples.js";
 import { studentContractPdf } from "../../src/exports/contract/pdf.js";
 import { contractFields } from "../../src/exports/contract/template.js";
 
 void test("Hatchet receives only an artifact identifier", () => {
   const artifactId = "234fc16b-129a-4293-81a7-eb979fca4180";
-  assert.deepEqual(contractPreviewPdfPayloadSchema.parse({ artifactId }), { artifactId });
-  assert.equal(
-    contractPreviewPdfPayloadSchema.safeParse({ artifactId, student: { name: "Example" } }).success,
-    false,
-  );
+  for (const schema of [contractPreviewPdfPayloadSchema, contractPreviewDocxPayloadSchema]) {
+    assert.deepEqual(schema.parse({ artifactId }), { artifactId });
+    assert.equal(schema.safeParse({ artifactId, student: { name: "Example" } }).success, false);
+  }
 });
 
 void test("the printable draft keeps observations and amounts and omits only clause VI on request", () => {
@@ -62,4 +64,28 @@ void test("the renderer refuses a draft with missing fields", async () => {
     studentContractPdf(incomplete, "37876528-62af-406c-84f9-8ff57f0c99bc"),
     /Confirmar contratante/u,
   );
+});
+
+void test("single and paired documents retain their labels without placeholder values", () => {
+  const example = studentContractExamples.EX1;
+  const student = { ...example.student, cpf: null, rg: "12.345.678-X" };
+  const contractingParty = { ...example.student, rg: null };
+  const draft = previewStudentContract({ ...example, student, contractingParty });
+  assert.deepEqual(draft.pending, []);
+  const fields = contractFields(draft);
+  assert.deepEqual(fields.student[1]?.slice(2), ["RG", student.rg]);
+  assert.deepEqual(fields.contractingParty[1]?.slice(2), ["CPF", contractingParty.cpf]);
+  assert.equal(fields.contractingParty[2]?.[2], "NASC.");
+  const both = contractFields(
+    previewStudentContract({ ...example, student: { ...student, cpf: contractingParty.cpf } }),
+  );
+  assert.deepEqual(both.student[2]?.slice(2), ["RG", student.rg]);
+  assert.equal(both.student[3]?.[2], "NASC.");
+  const missing = previewStudentContract({
+    ...example,
+    student: { ...student, rg: "A conferir" },
+    contractingParty: { ...contractingParty, cpf: null },
+  });
+  assert.deepEqual(missing.pending, ["CPF ou RG do contratante", "CPF ou RG do aluno"]);
+  assert.throws(() => contractFields(missing), /CPF ou RG/u);
 });

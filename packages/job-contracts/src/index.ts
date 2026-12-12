@@ -261,3 +261,5 @@ export const tableExportPayloadSchema = z.object({ artifactId: z.string().uuid()
 
 export const CONTRACT_PREVIEW_PDF_WORKFLOW = "contract-preview-pdf";
 export const contractPreviewPdfPayloadSchema = z.object({ artifactId: z.string().uuid() }).strict();
+export const CONTRACT_PREVIEW_DOCX_WORKFLOW = "contract-preview-docx";
+export const contractPreviewDocxPayloadSchema = contractPreviewPdfPayloadSchema;

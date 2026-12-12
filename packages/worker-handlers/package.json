@@ -29,6 +29,7 @@
     "@lazuli/logging": "workspace:*",
     "@lazuli/storage": "workspace:*",
     "@lazuli/validators": "workspace:*",
+    "docx": "^9.16.2",
     "pdfmake": "0.3.16",
     "write-excel-file": "2.3.10"
   },

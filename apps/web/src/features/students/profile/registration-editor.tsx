@@ -8,20 +8,12 @@ import {
   type RefObject,
   type SetStateAction,
 } from "react";
-import {
-  ToastAlert,
-  Button,
-  Field,
-  Input,
-  Label,
-  Textarea,
-  SegmentedControl,
-  SegmentedControlItem,
-} from "@lazuli/ui";
+import { ToastAlert, Button, Field, Input, Label, Textarea } from "@lazuli/ui";
 import { studentUpdateContactInputSchema } from "@lazuli/validators";
 import { trpc } from "~/lib/trpc";
 import { maskDateBR, maskPhoneBR, parseDateBR } from "~/lib/masks";
 import { formatDateOnlyBR } from "~/lib/format";
+import { registrationDocuments } from "../registration-documents";
 import type { StudentProfile } from "./logic";
 import styles from "./student-registration.module.css";
 
@@ -63,7 +55,8 @@ const ADDRESS_FIELDS = [
 const FIELDS: Record<string, [string, string]> = {
   fullName: ["Nome completo", "Nome completo"],
   birthDate: ["Nascimento", "dd/mm/aaaa"],
-  documentNumber: ["Número do documento", "Número do CPF ou RG"],
+  cpf: ["CPF", "000.000.000-00"],
+  rg: ["RG", "00.000.000-X"],
   phone: ["Telefone", "(82) 99999-9999"],
   email: ["E-mail", "nome@exemplo.com"],
   relationship: ["Parentesco", "Ex.: mãe, pai, avó"],
@@ -90,13 +83,10 @@ function initialPersonValues(
   target: "student" | "guardian",
 ): Record<string, string> {
   const person = target === "guardian" ? profile.guardian : profile.contact;
-  const common = { ...initialContactValues(person), documentNumber: person?.documentNumber ?? "" };
+  const common = initialContactValues(person);
   if (target === "guardian")
     return { ...common, relationship: profile.guardian?.relationship ?? "" };
-  return {
-    ...common,
-    birthDate: profile.contact.birthDate ? formatDateOnlyBR(profile.contact.birthDate) : "",
-  };
+  return common;
 }
 
 function initialContactValues(
@@ -106,7 +96,8 @@ function initialContactValues(
     fullName: person?.fullName ?? "",
     phone: person?.phone ?? "",
     email: person?.email ?? "",
-    documentType: person?.documentType ?? "",
+    ...registrationDocuments(person),
+    birthDate: person?.birthDate ? formatDateOnlyBR(person.birthDate) : "",
   };
 }
 
@@ -152,21 +143,31 @@ function validateFieldValues(
     else errors.birthDate = "Informe uma data válida.";
   }
   Object.assign(errors, requiredEditorErrors(values));
-  if (values.documentNumber && !values.documentType) errors.documentType = "Escolha CPF ou RG.";
+
   return errors;
+}
+
+function missingPair(first: string | undefined, second: string | undefined): boolean {
+  return !first?.trim() && !second?.trim();
 }
 
 function requiredEditorErrors(values: Record<string, string>): Record<string, string> {
   const errors: Record<string, string> = {};
-  for (const [field, message] of [
-    ["documentNumber", "Informe o CPF ou RG."],
-    ["birthDate", "Informe o nascimento."],
-  ] as const) {
-    if (field in values && !values[field]?.trim()) errors[field] = message;
-  }
-  if ("phone" in values && !values.phone?.trim() && !values.email?.trim())
-    errors.phone = "Informe telefone ou e-mail.";
+  if (!("fullName" in values)) return errors;
+  if (missingPair(values.cpf, values.rg)) errors.cpf = "Informe o CPF ou RG.";
+  if (!("relationship" in values) && !values.birthDate?.trim())
+    errors.birthDate = "Informe o nascimento.";
+  if (missingPair(values.phone, values.email)) errors.phone = "Informe telefone ou e-mail.";
   return errors;
+}
+
+function omitUnchangedDocuments(
+  person: Record<string, string | null>,
+  source: StudentProfile["contact"] | StudentProfile["guardian"],
+): void {
+  const previous = registrationDocuments(source);
+  if ((person.cpf ?? "") === previous.cpf) delete person.cpf;
+  if ((person.rg ?? "") === previous.rg) delete person.rg;
 }
 
 function validateEditorValues({
@@ -182,6 +183,8 @@ function validateEditorValues({
     Object.entries(values).map(([key, value]) => [key, emptyToNull(value)]),
   );
   const errors = validateFieldValues(values, person);
+  if (target === "student") omitUnchangedDocuments(person, profile.contact);
+  if (target === "guardian" && profile.guardian) omitUnchangedDocuments(person, profile.guardian);
   const parsed =
     target === "notes"
       ? null
@@ -259,7 +262,11 @@ function useEditorModel(props: EditorProps): EditorModel {
   function change(key: string, value: string): void {
     const next = { ...values, [key]: value };
     setValues(next);
-    setErrors((current) => ({ ...current, [key]: "" }));
+    setErrors((current) => ({
+      ...current,
+      [key]: "",
+      ...(key === "rg" && !values.cpf?.trim() ? { cpf: "" } : {}),
+    }));
     setFailure("");
     props.onDirtyChange(Object.keys(next).some((field) => next[field] !== initial[field]));
   }
@@ -313,10 +320,11 @@ function editorFieldNames(target: ContactEditTarget): string[] {
   if (target === "notes") return [];
   return [
     "fullName",
-    target === "student" ? "birthDate" : "relationship",
+    ...(target === "guardian" ? ["relationship"] : []),
+    "birthDate",
+    "cpf",
+    "rg",
     "phone",
-    "documentType",
-    "documentNumber",
     "email",
   ];
 }
@@ -325,45 +333,17 @@ function EditorFields(props: EditorFieldsProps): ReactElement {
   return (
     <fieldset disabled={props.saving} className={styles.editFields}>
       <legend className="sr-only">{REGISTRATION_EDIT_TITLES[props.target]}</legend>
-      {editorFieldNames(props.target).map((key) =>
-        key === "documentType" ? (
-          <DocumentTypeField key={key} {...props} />
-        ) : (
-          <EditorTextField key={key} name={key} {...props} />
-        ),
-      )}
+      {editorFieldNames(props.target).map((key) => (
+        <EditorTextField key={key} name={key} {...props} />
+      ))}
       {props.target === "notes" && <EditorNotesField {...props} />}
     </fieldset>
   );
 }
 
-function DocumentTypeField({ values, errors, onChange }: EditorFieldsProps): ReactElement {
-  return (
-    <Field className="registration-edit-field">
-      <Label id="registration-document-type">Documento</Label>
-      <SegmentedControl
-        size="sm"
-        aria-labelledby="registration-document-type"
-        aria-describedby={errors.documentType ? "registration-error-documentType" : undefined}
-        value={values.documentType || null}
-        invalid={Boolean(errors.documentType)}
-        onValueChange={(value) => onChange("documentType", value ?? "")}
-      >
-        <SegmentedControlItem value="CPF">CPF</SegmentedControlItem>
-        <SegmentedControlItem value="RG">RG</SegmentedControlItem>
-      </SegmentedControl>
-      {errors.documentType && (
-        <p id="registration-error-documentType" className={styles.fieldError}>
-          {errors.documentType}
-        </p>
-      )}
-    </Field>
-  );
-}
-
 function editorInputMode(name: string): "tel" | "numeric" | "email" | "text" {
   if (name === "phone") return "tel";
-  if (name === "birthDate" || name === "postalCode") return "numeric";
+  if (name === "cpf" || name === "birthDate" || name === "postalCode") return "numeric";
   if (name === "email") return "email";
   return "text";
 }
@@ -383,11 +363,17 @@ function EditorTextField({
   return (
     <Field
       className="registration-edit-field"
-      data-wide={name === "fullName" || name === "email" || name === "street"}
+      data-wide={
+        name === "fullName" ||
+        (name === "email" && !("relationship" in values)) ||
+        name === "street"
+      }
     >
       <Label htmlFor={`registration-${name}`}>{FIELDS[name]![0]}</Label>
       <Input
-        aria-required={["fullName", "birthDate", "documentNumber"].includes(name) || undefined}
+        aria-required={
+          name === "fullName" || (name === "birthDate" && !("relationship" in values)) || undefined
+        }
         id={`registration-${name}`}
         name={name}
         autoComplete="off"

@@ -6,6 +6,7 @@ import type {
 } from "@lazuli/validators";
 
 import type { Context } from "../trpc/context.js";
+import { documentData, hasDocumentChange } from "./documents.js";
 import { notFound } from "../trpc/errors.js";
 import { GUARDIAN_NOT_FOUND_MESSAGE } from "./errors.js";
 
@@ -119,6 +120,14 @@ async function updateExistingGuardian(input: {
 
   const addressId = await resolveGuardianUpdateAddress(input);
   const data = toGuardianUpdateData(input.guardian.input);
+  if (hasDocumentChange(input.guardian.input)) {
+    const previous = await input.database.guardian.findUnique({
+      where: { id: input.existingGuardianId },
+      select: { documentType: true, documentNumber: true, additionalRg: true },
+    });
+    if (!previous) throw notFound(GUARDIAN_NOT_FOUND_MESSAGE);
+    Object.assign(data, documentData(input.guardian.input, previous));
+  }
   if (addressId !== undefined) data.addressId = addressId;
 
   await input.database.guardian.update({
@@ -192,8 +201,8 @@ function toAddressUpdateData(address: AddressInput): Prisma.AddressUncheckedUpda
 
 function toGuardianData(input: GuardianCreateValues): Prisma.GuardianUncheckedCreateInput {
   return {
-    documentNumber: input.documentNumber ?? null,
-    documentType: input.documentType ?? null,
+    ...documentData(input),
+    birthDate: input.birthDate ?? null,
     email: input.email ?? null,
     fullName: input.fullName,
     phone: input.phone ?? null,
@@ -206,8 +215,7 @@ function toGuardianUpdateData(
 ): Prisma.GuardianUncheckedUpdateInput {
   const data: Prisma.GuardianUncheckedUpdateInput = {};
 
-  if (input.documentNumber !== undefined) data.documentNumber = input.documentNumber;
-  if (input.documentType !== undefined) data.documentType = input.documentType;
+  if (input.birthDate !== undefined) data.birthDate = input.birthDate;
   if (input.email !== undefined) data.email = input.email;
   if (input.fullName !== undefined) data.fullName = input.fullName;
   if (input.phone !== undefined) data.phone = input.phone;

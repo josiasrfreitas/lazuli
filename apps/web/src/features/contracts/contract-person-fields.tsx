@@ -10,8 +10,6 @@ import { TextField } from "./contract-text-field";
 type PersonProps = Pick<FormProps, "fields" | "errors" | "change"> & { kind: "student" | "payer" };
 const PERSON_FIELDS = {
   student: {
-    documentType: "studentDocumentType",
-    documentNumber: "studentDocumentNumber",
     phone: "studentPhone",
     email: "studentEmail",
   },
@@ -23,8 +21,8 @@ const PERSON_FIELDS = {
   },
 } as const;
 
-export function PersonDocument({ kind, fields, errors, change }: PersonProps): ReactElement {
-  const names = PERSON_FIELDS[kind];
+export function PayerDocument({ fields, errors, change }: Omit<PersonProps, "kind">): ReactElement {
+  const names = PERSON_FIELDS.payer;
   return (
     <PersonDocumentField
       required

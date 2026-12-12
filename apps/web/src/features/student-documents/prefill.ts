@@ -14,14 +14,19 @@ function extractedValues(file: DocumentRow): Partial<Record<NewStudentFieldName,
   const result = extractionSchema.safeParse(file.extraction);
   if (!result.success) return {};
   const fields = result.data.fields;
-  if (file.kind === "guardian") return { guardianName: fields.name };
+  if (file.kind === "guardian")
+    return {
+      guardianName: fields.name,
+      guardianCpf: fields.cpf,
+      guardianRg: fields.rg,
+      guardianBirthDate: fields.birthDate,
+    };
   if (file.kind !== "student") return {};
-  const documentType = fields.cpf ? "CPF" : "RG";
   return {
     fullName: fields.name,
     birthDate: fields.birthDate,
-    documentNumber: fields.cpf ?? fields.rg,
-    documentType: fields.cpf || fields.rg ? documentType : null,
+    cpf: fields.cpf,
+    rg: fields.rg,
   };
 }
 export function documentPrefill(
@@ -59,10 +64,5 @@ function shouldPrefill(
 ): boolean {
   const wasAutomatic = automatic.has(field) && automatic.get(field) === fields[field];
   if (touched.has(field) || (fields[field] && !wasAutomatic)) return false;
-  if (!value && !wasAutomatic) return false;
-  if (field !== "documentType") return true;
-  return (
-    !touched.has("documentNumber") &&
-    !(fields.documentNumber && automatic.get("documentNumber") !== fields.documentNumber)
-  );
+  return Boolean(value) || wasAutomatic;
 }

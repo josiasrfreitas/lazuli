@@ -4,6 +4,7 @@ type ContractParty = {
   address: string | null;
   cityState: string | null;
   cpf: string | null;
+  rg?: string | null;
   birthDate: string | null;
   email: string | null;
 };
@@ -52,19 +53,11 @@ const currency = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "
 const fullDate = new Intl.DateTimeFormat("pt-BR", { dateStyle: "long", timeZone: "UTC" });
 
 type PaymentTerms = { total: string; payment: string };
-type PartyFields = {
-  name: string | null;
-  phone: string | null;
-  address: string | null;
-  cityState: string | null;
-  cpf: string | null;
-  email: string | null;
-  birthDate: string | null;
-};
+type PartyFields = ContractParty & { rg: string | null };
 
 export type StudentContractPreview = {
   student: PartyFields;
-  contractingParty: (PartyFields & { rg: string | null }) | null;
+  contractingParty: PartyFields | null;
   classLabel: string | null;
   stages: string;
   enrollmentFee: string | null;
@@ -126,7 +119,8 @@ function partyFields(party: ContractParty): PartyFields {
     phone: party.phone,
     address: party.address,
     cityState: party.cityState,
-    cpf: party.cpf,
+    cpf: absent(party.cpf) ? null : party.cpf,
+    rg: absent(party.rg ?? null) ? null : (party.rg ?? null),
     email: party.email,
     birthDate: optionalDate(party.birthDate),
   };
@@ -174,29 +168,26 @@ const PARTY_FIELDS: readonly [keyof ContractParty, string][] = [
   ["name", "Nome"],
   ["phone", "Telefone"],
   ["email", "E-mail"],
-  ["cpf", "CPF"],
   ["address", "Endereço"],
   ["cityState", "Cidade/UF"],
   ["birthDate", "Nascimento"],
 ];
 
-function isMissing(field: string | number | null): boolean {
+function isMissing(field: string | number | null | undefined): boolean {
   return field === null || field === undefined || (typeof field === "string" && absent(field));
 }
 
 function missingPartyFields(person: ContractParty, role: string): string[] {
-  return PARTY_FIELDS.filter(([key]) => isMissing(person[key])).map(
+  const missing = PARTY_FIELDS.filter(([key]) => isMissing(person[key])).map(
     ([, label]) => `${label} do ${role}`,
   );
+  if (isMissing(person.cpf) && isMissing(person.rg)) missing.push(`CPF ou RG do ${role}`);
+  return missing;
 }
 
 function missingContractingParty(input: StudentContractPreviewInput): string[] {
   const party = input.contractingParty;
-  if (!party) return ["Confirmar contratante"];
-  return [
-    ...missingPartyFields(party, "contratante"),
-    ...(isMissing(party.rg) ? ["RG do contratante"] : []),
-  ];
+  return party ? missingPartyFields(party, "contratante") : ["Confirmar contratante"];
 }
 
 function stagesNeedReview(input: StudentContractPreviewInput): boolean {
@@ -265,7 +256,7 @@ export function previewStudentContract(input: StudentContractPreviewInput): Stud
   const party = input.contractingParty;
   return {
     student: partyFields(input.student),
-    contractingParty: party && { ...partyFields(party), rg: party.rg },
+    contractingParty: party && partyFields(party),
     classLabel: input.classLabel,
     stages: input.stages.join(" / "),
     enrollmentFee: optionalMoney(input.enrollmentFeeCents),

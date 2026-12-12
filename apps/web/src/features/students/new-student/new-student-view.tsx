@@ -416,7 +416,7 @@ function updatePedagogyFilters(model: EnrollmentModel, filters: IntakeFilters): 
 function EnrollmentFooter({ model }: { model: EnrollmentModel }): ReactJSX.Element {
   return (
     <DialogFooter
-      className="max-sm:data-[step=address]:grid max-sm:data-[step=address]:grid-cols-[auto_1fr] max-sm:data-[step=address]:[&>button:last-child]:justify-self-end mt-4 items-center border-t border-border pt-4 data-[step=pedagogy]:mt-3 data-[step=pedagogy]:border-t-0 data-[step=pedagogy]:pt-1 max-sm:data-[step=pedagogy]:grid max-sm:data-[step=pedagogy]:grid-cols-[auto_minmax(0,1fr)] max-sm:data-[step=pedagogy]:gap-x-2 max-sm:data-[step=pedagogy]:gap-y-2 max-sm:data-[step=pedagogy]:[&>p]:col-span-2 max-sm:data-[step=pedagogy]:[&>p]:row-start-1 max-sm:data-[step=pedagogy]:[&>button]:row-start-2 max-sm:data-[step=pedagogy]:[&>button:last-child]:justify-self-end"
+      className="max-sm:data-[step=student]:flex-row max-sm:data-[step=student]:flex-wrap max-sm:data-[step=student]:justify-between max-sm:data-[step=address]:grid max-sm:data-[step=address]:grid-cols-[auto_1fr] max-sm:data-[step=address]:[&>button:last-child]:justify-self-end mt-4 items-center border-t border-border pt-4 data-[step=pedagogy]:mt-3 data-[step=pedagogy]:border-t-0 data-[step=pedagogy]:pt-1 max-sm:data-[step=pedagogy]:grid max-sm:data-[step=pedagogy]:grid-cols-[auto_minmax(0,1fr)] max-sm:data-[step=pedagogy]:gap-x-2 max-sm:data-[step=pedagogy]:gap-y-2 max-sm:data-[step=pedagogy]:[&>p]:col-span-2 max-sm:data-[step=pedagogy]:[&>p]:row-start-1 max-sm:data-[step=pedagogy]:[&>button]:row-start-2 max-sm:data-[step=pedagogy]:[&>button:last-child]:justify-self-end"
       data-step={model.step}
     >
       <EnrollmentBackButton model={model} />
@@ -567,12 +567,13 @@ function conciseBlockingLabel(item: { field?: string | undefined; label: string 
   const labels: Record<string, string> = {
     fullName: "Nome do aluno",
     birthDate: "Data de nascimento",
-    documentNumber: "CPF ou RG do aluno",
-    documentType: "Tipo de documento do aluno",
+    cpf: "CPF ou RG do aluno",
+    rg: "RG do aluno",
     phone: "Telefone ou e-mail do aluno",
     guardianName: "Nome do responsável",
-    guardianDocumentNumber: "CPF ou RG do responsável",
-    guardianDocumentType: "Tipo de documento do responsável",
+    guardianBirthDate: "Nascimento do responsável",
+    guardianCpf: "CPF ou RG do responsável",
+    guardianRg: "RG do responsável",
     guardianPhone: "Telefone ou e-mail do responsável",
   };
   if (item.field === "birthDate" && item.label.includes("inválida"))

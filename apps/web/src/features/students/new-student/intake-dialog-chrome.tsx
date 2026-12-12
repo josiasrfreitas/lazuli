@@ -60,7 +60,9 @@ export function IntakeDialogHeading({
           {avatar && <div className="shrink-0">{avatar}</div>}
           <DialogHeader className="min-w-0 flex-1 shrink">
             <DialogTitle>{continuing ? "Continuar cadastro" : "Novo aluno"}</DialogTitle>
-            <DialogDescription>{description}</DialogDescription>
+            <DialogDescription className={compact ? "sr-only" : undefined}>
+              {description}
+            </DialogDescription>
           </DialogHeader>
         </div>
       )}

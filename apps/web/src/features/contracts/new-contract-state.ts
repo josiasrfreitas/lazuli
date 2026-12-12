@@ -43,15 +43,19 @@ type ContractIssue = { path: (string | number)[]; message: string; code?: string
 const STUDENT_KEYS: Record<string, keyof ContractFields> = {
   fullName: "studentDraftName",
   birthDate: "studentBirthDate",
-  documentType: "studentDocumentNumber",
-  documentNumber: "studentDocumentNumber",
+  cpf: "studentCpf",
+  rg: "studentRg",
+  documentType: "studentCpf",
+  documentNumber: "studentCpf",
   phone: "studentPhone",
   email: "studentEmail",
 };
 const GUARDIAN_KEYS: Record<string, keyof ContractFields> = {
   fullName: "studentGuardianName",
-  documentType: "studentGuardianDocumentNumber",
-  documentNumber: "studentGuardianDocumentNumber",
+  cpf: "studentGuardianCpf",
+  rg: "studentGuardianRg",
+  documentType: "studentGuardianCpf",
+  documentNumber: "studentGuardianCpf",
   phone: "studentGuardianPhone",
   email: "studentGuardianEmail",
 };

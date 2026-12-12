@@ -1,3 +1,4 @@
+import { registrationDocuments } from "../registration-documents";
 import type { RouterOutputs } from "@lazuli/api";
 import { formatDateOnlyBR, toDateOnlySaoPaulo } from "~/lib/format";
 import { dateLabel } from "~/features/admissions/labels";
@@ -13,8 +14,7 @@ export function existingStudentFields(student: ExistingStudent): NewStudentField
     fullName: contact.fullName,
     phone: contact.phone ?? "",
     email: contact.email ?? "",
-    documentType: contact.documentType ?? "",
-    documentNumber: contact.documentNumber ?? "",
+    ...registrationDocuments(contact),
     birthDate: formatDateOnlyBR(contact.birthDate ?? undefined),
     ...existingGuardianFields(guardian),
   };
@@ -27,23 +27,18 @@ function existingGuardianFields(
   | "guardianName"
   | "guardianPhone"
   | "guardianEmail"
-  | "guardianDocumentType"
-  | "guardianDocumentNumber"
+  | "guardianCpf"
+  | "guardianRg"
+  | "guardianBirthDate"
 > {
-  if (!guardian)
-    return {
-      guardianDocumentType: "",
-      guardianDocumentNumber: "",
-      guardianName: "",
-      guardianPhone: "",
-      guardianEmail: "",
-    };
+  const { cpf, rg } = registrationDocuments(guardian);
   return {
-    guardianDocumentType: guardian.documentType ?? "",
-    guardianDocumentNumber: guardian.documentNumber ?? "",
-    guardianName: guardian.fullName ?? "",
-    guardianPhone: guardian.phone ?? "",
-    guardianEmail: guardian.email ?? "",
+    guardianCpf: cpf,
+    guardianRg: rg,
+    guardianBirthDate: formatDateOnlyBR(guardian?.birthDate ?? undefined),
+    guardianName: guardian?.fullName ?? "",
+    guardianPhone: guardian?.phone ?? "",
+    guardianEmail: guardian?.email ?? "",
   };
 }
 

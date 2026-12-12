@@ -47,15 +47,15 @@ actions are left unchanged; the existing same-day enrollment commands still appl
 Each run fixes the São Paulo business date at its start. Semester placements retain their existing
 eligibility revalidation before any due movement is applied.
 
-## Contract preview PDFs
+## Contract previews
 
-The `contract-preview-pdf` task receives only the generated artifact UUID. It claims the
+The `contract-preview-pdf` and `contract-preview-docx` tasks receive only the generated artifact UUID. Each claims the
 unexpired request once, clears its temporary PostgreSQL snapshot before rendering, and uploads
 the draft to private storage. The requester must still be an active administrator and the student
 must still exist when the upload completes. Repeated delivery skips a claimed artifact. A new
 download request creates a separate artifact if the original worker stops during rendering.
 
-The PDF's `RequestId` property is the artifact UUID used by the status and download routes.
-Use `pdfinfo -custom file.pdf` to inspect it and `Operation`. The same values appear under
+The `RequestId` property is the artifact UUID used by the status and download routes.
+Use `pdfinfo -custom file.pdf` or `unzip -p file.docx docProps/custom.xml` to inspect it and `Operation`. The same values appear under
 `Keywords` in readers that only support standard metadata. The daily file recovery task deletes
 expired requests and removes private files when a storage reference exists.

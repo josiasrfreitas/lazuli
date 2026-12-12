@@ -1,8 +1,8 @@
 import type { ReactElement } from "react";
 import type { RouterOutputs } from "@lazuli/api";
 import { formatBRLFromCents as money } from "~/lib/format";
-import type { StudentProfile } from "./logic";
-import { ContractDraft } from "./contract-draft";
+import { Button } from "@lazuli/ui";
+import { FilePenLine } from "lucide-react";
 import { ContractInvoice } from "./contract-invoice";
 
 const ANNUAL_CONTRACT_MONTHS = 12;
@@ -11,10 +11,10 @@ type Contract = Summary["contracts"][number];
 
 export function FinanceContractTerms({
   summary,
-  profile,
+  prepare,
 }: {
   summary: Summary;
-  profile: StudentProfile;
+  prepare: (contract: Contract) => void;
 }): ReactElement {
   const visible = visibleFinanceContracts(summary);
   return (
@@ -24,17 +24,15 @@ export function FinanceContractTerms({
       )}
       {visible.map((contract) => (
         <section key={contract.id} className="min-w-0" aria-label={contractLabel(contract)}>
-          <ContractDetailsHeading contract={contract} />
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <ContractDetailsHeading contract={contract} />
+            {contract.draftTerms && (
+              <Button size="sm" onClick={() => prepare(contract)}>
+                <FilePenLine aria-hidden="true" /> Preparar contrato
+              </Button>
+            )}
+          </div>
           <ContractInvoice contract={contract} />
-          {contract.draftTerms && (
-            <ContractDraft
-              key={profile.id}
-              contractId={contract.id}
-              profile={profile}
-              terms={contract.draftTerms}
-              today={summary.asOf}
-            />
-          )}
         </section>
       ))}
     </div>
@@ -43,7 +41,7 @@ export function FinanceContractTerms({
 
 function ContractDetailsHeading({ contract }: { contract: Contract }): ReactElement {
   return (
-    <>
+    <div>
       <h3 className="text-sm font-semibold text-heading">{contractLabel(contract)}</h3>
       {contract.renegotiations?.[0] && (
         <p className="mt-1 text-caption text-muted-foreground">
@@ -51,7 +49,7 @@ function ContractDetailsHeading({ contract }: { contract: Contract }): ReactElem
           {money(contract.renegotiations[0].newAmountCents)}
         </p>
       )}
-    </>
+    </div>
   );
 }
 

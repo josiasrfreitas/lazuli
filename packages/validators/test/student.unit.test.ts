@@ -222,8 +222,7 @@ void describe("required student identity and contact", () => {
     assert.equal(result.success, false);
     assert.deepEqual(result.error?.issues.map((issue) => issue.path[0]).toSorted(), [
       "birthDate",
-      "documentNumber",
-      "documentType",
+      "cpf",
     ]);
   });
   void it("accepts either student contact and rejects removing both", () => {
@@ -256,9 +255,39 @@ void describe("required student identity and contact", () => {
     assert.deepEqual(
       result.error?.issues.map((issue) => issue.path),
       [
-        ["guardian", "input", "documentNumber"],
+        ["guardian", "input", "cpf"],
         ["guardian", "input", "phone"],
       ],
     );
+  });
+});
+
+void describe("separate documents", () => {
+  const student = { fullName: "Ana", birthDate: "1990-05-01", phone: "82999990000" };
+  const cpf = "529.982.247-25";
+  const rg = "12.345.678-X";
+  void it("accepts either or both documents for students and guardians", () => {
+    for (const documents of [{ cpf }, { rg }, { cpf, rg }]) {
+      const result = studentCreateInputSchema.parse({
+        ...student,
+        ...documents,
+        guardian: { mode: "create", input: { ...student, ...documents } },
+      });
+      assert.equal(result.cpf, documents.cpf);
+      assert.equal(result.rg, documents.rg);
+      assert.deepEqual(result.guardian, {
+        mode: "create",
+        input: { ...student, birthDate: new Date(student.birthDate), ...documents },
+      });
+    }
+  });
+  void it("rejects invalid explicit fields instead of changing the document type", () => {
+    for (const documents of [
+      { cpf: "1234", rg },
+      { rg: "---", cpf },
+      { cpf, documentNumber: "1234", documentType: "RG" },
+    ])
+      assert.equal(studentCreateInputSchema.safeParse({ ...student, ...documents }).success, false);
+    assert.equal(studentUpdateContactInputSchema.safeParse({ cpf: null, rg: null }).success, false);
   });
 });

@@ -5,7 +5,7 @@ import {
   contractPreviewPerson,
   supplementContractPerson,
 } from "@lazuli/domain";
-import { createCaller, downloadContractPreviewPdf } from "@lazuli/api";
+import { createCaller, downloadContractPreviewDocx, downloadContractPreviewPdf } from "@lazuli/api";
 import { contextFor, TEACHER_FIXTURE } from "../support/support.js";
 import { requestContractPreviewPdfSchema } from "@lazuli/validators";
 import { contractPreviewSnapshot } from "../../src/finance/contract-preview-pdf.js";
@@ -86,11 +86,49 @@ void it("builds only printable values and cannot override registered identity or
   assert.equal(snapshot.student.birthDate, "2000-02-29");
   assert.equal(snapshot.contractingParty.cpf, "11111111111");
   assert.equal(snapshot.contractingParty.rg, "1234");
-  assert.equal("rg" in snapshot.student, false);
+  assert.equal(snapshot.student.rg, null);
   assert.equal(snapshot.enrollmentFeeCents, 5000);
   assert.equal(snapshot.contractualObservations, input.observations);
   assert.equal(snapshot.imageClause, "included");
   assert.equal(snapshot.issuedOn, source.today);
+});
+
+void it("builds a draft using only a registered RG and structured address", async () => {
+  const contact = {
+    ...source.profile.contact,
+    birthDate: "2000-02-29",
+    documentType: "RG",
+    documentNumber: "12.345.678-X",
+  };
+  const address = {
+    id: "c4d66d3d-8b51-4369-899f-8cf214b6ff5f",
+    street: "Rua A",
+    number: "12",
+    complement: null,
+    neighborhood: "Centro",
+    postalCode: "57000-000",
+    city: "Maceió",
+    state: "AL",
+  };
+  const student = contractPreviewPerson(contact, address);
+  const previewFingerprint = await contractPreviewFingerprint({
+    ...source.terms,
+    student,
+    contractingParty: student,
+    materialOffers: [],
+    issuedOn: source.today,
+    imageClause: "included",
+    contractualObservations: input.observations,
+  });
+  const snapshot = await contractPreviewSnapshot(
+    { ...input, studentValues: {}, partyValues: {}, previewFingerprint },
+    { ...source, profile: { contact, address, guardian: null } },
+  );
+  assert.equal(snapshot.student.cpf, null);
+  assert.equal(snapshot.student.rg, "12.345.678-X");
+  assert.equal(snapshot.contractingParty.rg, "12.345.678-X");
+  assert.equal(snapshot.student.address, "Rua A, 12, Centro, 57000-000");
+  assert.equal(snapshot.student.cityState, "Maceió/AL");
 });
 
 void it("prints only the typed contracting party when another person signs, even with a registered guardian", async () => {
@@ -197,8 +235,19 @@ void it("denies teachers and guests at request, status and download", async () =
     const ctx = contextFor(staff);
     const code = staff ? "FORBIDDEN" : "UNAUTHORIZED";
     const api = createCaller(ctx);
+    await assert.rejects(
+      api.students.saveContractDetails({
+        studentId: input.studentId,
+        studentValues: { rg: "1234567" },
+      }),
+      { code },
+    );
     await assert.rejects(api.finance.requestContractPreviewPdf(input), { code });
     await assert.rejects(api.finance.contractPreviewPdfStatus({ id: input.contractId }), { code });
+    await assert.rejects(api.finance.requestContractPreviewDocx(input), { code });
+    await assert.rejects(api.finance.contractPreviewDocxStatus({ id: input.contractId }), { code });
+    const docx = await downloadContractPreviewDocx(ctx, input.contractId);
+    assert.equal(docx.status, 403);
     const response = await downloadContractPreviewPdf(ctx, input.contractId);
     assert.equal(response.status, 403);
   }

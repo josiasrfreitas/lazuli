@@ -2,6 +2,7 @@ import type { Address, Guardian, Student } from "@lazuli/db";
 
 import { toWhatsAppUrl } from "@lazuli/domain";
 
+import { personDocuments } from "./documents.js";
 import { toDateOnlyString } from "./date-rules.js";
 
 type AddressProfile = {
@@ -16,6 +17,9 @@ type AddressProfile = {
 };
 
 type GuardianProfile = {
+  birthDate?: string | null;
+  cpf?: string | null;
+  rg?: string | null;
   address: AddressProfile | null;
   documentNumber: string | null;
   documentType: string | null;
@@ -43,6 +47,8 @@ export type StudentProfile = {
   attendanceSummary: { semesters: [] };
   classes: [];
   contact: {
+    cpf?: string | null;
+    rg?: string | null;
     birthDate: string | null;
     documentNumber: string | null;
     documentType: string | null;
@@ -69,6 +75,7 @@ export function toStudentProfile(
     hasCurrentEnrollment: (student._count?.enrollments ?? 0) > 0,
     isScholarshipStudent: Boolean(student.contracts?.length),
     contact: {
+      ...personDocuments(student),
       birthDate: toDateOnlyString(student.birthDate),
       documentNumber: student.documentNumber,
       documentType: student.documentType,
@@ -88,12 +95,14 @@ export function toStudentProfile(
 }
 
 function toGuardianProfile(guardian: StudentRecord["guardian"]): GuardianProfile | null {
-  if (guardian === null) {
+  if (guardian === null || guardian.deletedAt) {
     return null;
   }
 
   return {
     id: guardian.id,
+    ...personDocuments(guardian),
+    birthDate: toDateOnlyString(guardian.birthDate ?? null),
     address: toAddressProfile(guardian.address),
     documentNumber: guardian.documentNumber,
     documentType: guardian.documentType,

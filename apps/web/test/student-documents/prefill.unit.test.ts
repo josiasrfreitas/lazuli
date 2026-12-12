@@ -18,12 +18,11 @@ const file: DocumentRow = {
 void it("prefills identity but preserves manually cleared and pre-existing fields", () => {
   const fields = { ...initialNewStudentState.fields, fullName: "Nome já confirmado" };
   assert.deepEqual(documentPrefill(file, { fields, touched: new Set(["birthDate"]) }), [
-    ["documentNumber", "529.982.247-25"],
-    ["documentType", "CPF"],
+    ["cpf", "529.982.247-25"],
   ]);
   assert.deepEqual(
     documentPrefill(file, {
-      fields: { ...fields, documentNumber: "RG EXISTENTE" },
+      fields: { ...fields, cpf: "CPF EXISTENTE" },
       touched: new Set(["birthDate"]),
     }),
     [],
@@ -35,7 +34,11 @@ void it("guardian identity cannot populate student fields and unfinished OCR can
       { ...file, kind: "guardian" },
       { fields: initialNewStudentState.fields, touched: new Set() },
     ),
-    [["guardianName", "MARIA EXEMPLO"]],
+    [
+      ["guardianName", "MARIA EXEMPLO"],
+      ["guardianCpf", "529.982.247-25"],
+      ["guardianBirthDate", "03/07/1988"],
+    ],
   );
   assert.deepEqual(
     documentPrefill(

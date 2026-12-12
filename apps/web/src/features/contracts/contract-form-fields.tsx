@@ -17,14 +17,14 @@ import {
 import { Info, UserMinus, UserPlus } from "lucide-react";
 import { formatBRLFromCents } from "~/lib/format";
 import { maskPhoneBR } from "~/lib/masks";
-import { PersonDocumentField } from "~/components/person-document-field";
+import { type DocumentInput, IdentityDocuments } from "~/components/identity-documents";
 import type { ContractFields } from "./contract-form-model";
 import { PaymentSection } from "./contract-payment-section";
 import { TextField } from "./contract-text-field";
 import { ContractPayerFields } from "./contract-payer-fields";
 import { ContractSelectedStudent } from "./contract-selected-student";
 import { PartyPicker } from "./party-picker";
-import { InlinePersonFields, PersonDocument } from "./contract-person-fields";
+import { InlinePersonFields } from "./contract-person-fields";
 
 const CENTS_PER_REAL = 100;
 
@@ -64,8 +64,8 @@ function GuardianFields(props: StudentProps): ReactElement {
     change("studentGuardianMode", open ? "" : "create");
     if (!open) return;
     change("studentGuardianName", "");
-    change("studentGuardianDocumentType", "");
-    change("studentGuardianDocumentNumber", "");
+    change("studentGuardianCpf", "");
+    change("studentGuardianRg", "");
     change("studentGuardianPhone", "");
     change("studentGuardianEmail", "");
   };
@@ -80,10 +80,32 @@ function GuardianFields(props: StudentProps): ReactElement {
   );
 }
 
+function StudentDocuments({
+  fields,
+  errors,
+  change,
+  guardian = false,
+}: StudentProps & { guardian?: boolean }): ReactElement {
+  const field = (
+    name: "studentGuardianCpf" | "studentCpf" | "studentGuardianRg" | "studentRg",
+  ): DocumentInput => ({
+    name,
+    value: fields[name],
+    error: errors[name],
+    change: (value: string) => change(name, value),
+  });
+  return (
+    <IdentityDocuments
+      cpf={field(guardian ? "studentGuardianCpf" : "studentCpf")}
+      rg={field(guardian ? "studentGuardianRg" : "studentRg")}
+    />
+  );
+}
+
 function GuardianInputs({ fields, errors, change }: StudentProps): ReactElement {
   return (
     <div className="space-y-3">
-      <FormRow columns={2}>
+      <FormRow columns={3}>
         <TextField
           name="studentGuardianName"
           label="Nome do responsável"
@@ -92,16 +114,7 @@ function GuardianInputs({ fields, errors, change }: StudentProps): ReactElement 
           error={errors.studentGuardianName}
           onChange={(value) => change("studentGuardianName", value)}
         />
-        <PersonDocumentField
-          name="studentGuardianDocumentNumber"
-          required
-          value={fields.studentGuardianDocumentNumber}
-          error={errors.studentGuardianDocumentNumber}
-          onChange={(document) => {
-            change("studentGuardianDocumentNumber", document.documentNumber);
-            change("studentGuardianDocumentType", document.documentType ?? "");
-          }}
-        />
+        <StudentDocuments fields={fields} errors={errors} change={change} guardian />
       </FormRow>
       <FormRow columns={2}>
         <TextField
@@ -149,13 +162,10 @@ export function ContractStudentField(props: StudentProps): ReactElement {
   }
   return (
     <div className="space-y-3">
-      <FormRow columns={fields.studentMode === "create" ? 2 : 1}>
-        <StudentPartyPicker {...props} />
-        {fields.studentMode === "create" && <PersonDocument {...props} kind="student" />}
-      </FormRow>
+      <StudentPartyPicker {...props} />
       {fields.studentMode === "create" && (
         <>
-          <div className="max-w-40">
+          <FormRow columns={3}>
             <TextField
               name="studentBirthDate"
               label="Nascimento"
@@ -166,7 +176,8 @@ export function ContractStudentField(props: StudentProps): ReactElement {
               error={errors.studentBirthDate}
               onChange={(value) => change("studentBirthDate", value)}
             />
-          </div>
+            <StudentDocuments {...props} />
+          </FormRow>
           <InlinePersonFields {...props} kind="student" />
           <GuardianFields {...props} />
         </>

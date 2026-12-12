@@ -12,6 +12,7 @@ const MAX_MONTH = 12;
 
 export const artifactKindSchema = z.enum([
   "CONTRACT_PREVIEW_PDF",
+  "CONTRACT_PREVIEW_DOCX",
   "TABLE_XLSX",
   "STUDENT_STATEMENT_PDF",
   "CLASS_ROSTER_PDF",

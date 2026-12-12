@@ -3,7 +3,7 @@ import { getStorage } from "@lazuli/storage";
 import { deriveArtifactStatus, getArtifactInputSchema } from "@lazuli/validators";
 import type { Context } from "./trpc/context.js";
 
-type ExportKind = "TABLE_XLSX" | "CONTRACT_PREVIEW_PDF";
+type ExportKind = "TABLE_XLSX" | "CONTRACT_PREVIEW_PDF" | "CONTRACT_PREVIEW_DOCX";
 type ExportTarget = { id: string; kind: ExportKind };
 const FORBIDDEN = 403;
 const NOT_FOUND = 404;
@@ -16,9 +16,9 @@ export async function exportStatus(
     where: {
       id,
       kind,
-      ...(kind === "CONTRACT_PREVIEW_PDF"
-        ? { student: { deletedAt: null }, expiresAt: { gt: ctx.now ?? new Date() } }
-        : {}),
+      ...(kind === "TABLE_XLSX"
+        ? {}
+        : { student: { deletedAt: null }, expiresAt: { gt: ctx.now ?? new Date() } }),
       requestedById: ctx.staffUser.id,
       deletedAt: null,
     },
@@ -45,7 +45,7 @@ function downloadable(
     where: {
       id,
       kind,
-      ...(kind === "CONTRACT_PREVIEW_PDF" ? { student: { deletedAt: null } } : {}),
+      ...(kind === "TABLE_XLSX" ? {} : { student: { deletedAt: null } }),
       requestedById,
       deletedAt: null,
       expiresAt: { gt: ctx.now ?? new Date() },

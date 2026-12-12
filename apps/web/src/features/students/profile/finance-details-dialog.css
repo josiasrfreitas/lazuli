@@ -17,3 +17,11 @@
 body:has([data-contract-preview]) .finance-details-dialog[data-nested-dialog-open] {
   opacity: 0;
 }
+
+.finance-details-dialog[data-preparing] {
+  --contract-dialog-min-height: 0rem;
+}
+
+.finance-details-dialog[data-preparing]:has([name^="other-"], [name^="guardian-"]) {
+  --contract-dialog-width: 60rem;
+}

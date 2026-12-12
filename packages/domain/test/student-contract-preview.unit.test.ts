@@ -95,12 +95,35 @@ void test("os exemplos podem ser gerados mesmo com cláusulas para revisão", ()
   }
 });
 
-void test("cada campo pessoal impresso bloqueia a geração quando ausente", () => {
+void test("CPF e RG são alternativas para aluno e contratante", () => {
   const example = studentContractExamples.EX1;
   for (const role of ["student", "contractingParty"] as const) {
     const person = example[role];
     assert.ok(person);
-    for (const field of Object.keys(person)) {
+    for (const documents of [
+      { cpf: "52998224725", rg: " " },
+      { cpf: " ", rg: "1234567" },
+      { cpf: "52998224725", rg: "1234567" },
+    ]) {
+      const preview = previewStudentContract({ ...example, [role]: { ...person, ...documents } });
+      assert.deepEqual(preview.pending, []);
+    }
+    const missing = previewStudentContract({
+      ...example,
+      [role]: { ...person, cpf: " ", rg: null },
+    });
+    assert.deepEqual(missing.pending, [
+      role === "student" ? "CPF ou RG do aluno" : "CPF ou RG do contratante",
+    ]);
+  }
+});
+
+void test("cada campo pessoal obrigatório bloqueia a geração quando ausente", () => {
+  const example = studentContractExamples.EX1;
+  for (const role of ["student", "contractingParty"] as const) {
+    const person = example[role];
+    assert.ok(person);
+    for (const field of ["name", "birthDate", "address", "cityState", "phone", "email"]) {
       const preview = previewStudentContract({
         ...example,
         [role]: { ...person, [field]: "   " },

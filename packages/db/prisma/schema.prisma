@@ -130,6 +130,7 @@ enum PaymentReversalKind {
 
 enum ArtifactKind {
   CONTRACT_PREVIEW_PDF
+  CONTRACT_PREVIEW_DOCX
   TABLE_XLSX
   STUDENT_STATEMENT_PDF
   CLASS_ROSTER_PDF
@@ -310,6 +311,7 @@ model Student {
   birthDate      DateTime?     @map("birth_date") @db.Date
   documentType   DocumentType? @map("document_type")
   documentNumber String?       @map("document_number")
+  additionalRg   String?       @map("additional_rg")
   addressId      String?       @map("address_id") @db.Uuid
   guardianId     String?       @map("guardian_id") @db.Uuid
   status         StudentStatus @default(ACTIVE)
@@ -343,8 +345,10 @@ model Guardian {
   deletedAt      DateTime?     @map("deleted_at") @db.Timestamptz
   fullName       String        @map("full_name")
   relationship   String?
+  birthDate      DateTime?     @map("birth_date") @db.Date
   documentType   DocumentType? @map("document_type")
   documentNumber String?       @map("document_number")
+  additionalRg   String?       @map("additional_rg")
   phone          String?
   email          String?
   addressId      String?       @map("address_id") @db.Uuid

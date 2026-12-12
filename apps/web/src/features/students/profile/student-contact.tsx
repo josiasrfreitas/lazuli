@@ -5,6 +5,7 @@ import type { ReactElement, ReactNode } from "react";
 import { ExternalLink, MapPin, Pencil, UserRound, UsersRound, type LucideIcon } from "lucide-react";
 import { Button, InlineSkeleton } from "@lazuli/ui";
 import { formatDateOnlyBR, toWhatsAppUrl } from "~/lib/format";
+import { registrationDocuments } from "../registration-documents";
 import type { StudentProfile } from "./logic";
 import type { RegistrationEditTarget } from "./registration-editor";
 import styles from "./student-registration.module.css";
@@ -93,15 +94,27 @@ export function RegistrationFactsLoading(): ReactElement {
   );
 }
 
+function DocumentFacts({
+  person,
+}: {
+  person: StudentProfile["contact"] | StudentProfile["guardian"];
+}): ReactElement {
+  const { cpf, rg } = registrationDocuments(person);
+  return (
+    <>
+      <ProfileFact label="CPF">{cpf || NOT_INFORMED}</ProfileFact>
+      <ProfileFact label="RG">{rg || NOT_INFORMED}</ProfileFact>
+    </>
+  );
+}
+
 function StudentContactFacts({ profile }: { profile: StudentProfile }): ReactElement {
   return (
     <dl className={styles.facts}>
       <ProfileFact label="Nome completo" wide>
         {profile.contact.fullName}
       </ProfileFact>
-      <ProfileFact label={profile.contact.documentType ?? "Documento"}>
-        {profile.contact.documentNumber ?? NOT_INFORMED}
-      </ProfileFact>
+      <DocumentFacts person={profile.contact} />
       <ProfileFact label="Nascimento">
         {profile.contact.birthDate ? formatDateOnlyBR(profile.contact.birthDate) : NOT_INFORMED}
       </ProfileFact>
@@ -127,8 +140,9 @@ function GuardianContact({
         {guardian.relationship && <span>{guardian.relationship}</span>}
       </div>
       <dl className={styles.facts}>
-        <ProfileFact label={guardian.documentType ?? "Documento"}>
-          {guardian.documentNumber ?? NOT_INFORMED}
+        <DocumentFacts person={guardian} />
+        <ProfileFact label="Nascimento">
+          {guardian.birthDate ? formatDateOnlyBR(guardian.birthDate) : NOT_INFORMED}
         </ProfileFact>
         <ProfileFact label="Telefone">
           <PhoneLink phone={guardian.phone} />

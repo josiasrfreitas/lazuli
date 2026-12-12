@@ -3,61 +3,83 @@ import { test } from "node:test";
 import { type DatabaseClient, Prisma } from "@lazuli/db";
 import { getStorage, type StoredFileReference } from "@lazuli/storage";
 import { studentContractExamples } from "../../../domain/test/support/student-contract-examples.js";
-import { processContractPreviewPdf, removeExpiredExports } from "../../src/exports/process.js";
+import {
+  processContractPreviewDocx,
+  processContractPreviewPdf,
+  removeExpiredExports,
+} from "../../src/exports/process.js";
 
 const id = "4fbca9ba-4f16-4c8c-9257-a08070685682";
 
-void test("a revoked PDF cannot complete or publish, and redelivery cannot reuse its snapshot", async (context) => {
-  const storage = getStorage();
-  const file = { bucket: storage.bucket, key: "contract-previews/" + id + ".pdf" };
-  const removed: StoredFileReference[] = [];
-  const writes: Prisma.GeneratedArtifactUpdateManyArgs[] = [];
-  let uploaded = 0;
-  context.mock.method(
-    storage,
-    "put",
-    ({ key, contentType, bytes }: Parameters<typeof storage.put>[0]) => {
-      assert.equal(key, file.key);
-      assert.equal(contentType, "application/pdf");
-      assert.equal(Buffer.from(bytes.subarray(0, 5)).toString(), "%PDF-");
-      assert.equal(writes[0]?.data.exportRequest, Prisma.DbNull);
-      uploaded++;
-      return Promise.resolve(file);
-    },
-  );
-  context.mock.method(storage, "remove", (ref: StoredFileReference) => {
-    removed.push(ref);
-    return Promise.resolve();
-  });
-  const db = {
-    generatedArtifact: {
-      // Only the delegate methods used by the job are needed.
-      updateManyAndReturn: ({ where, data }: Prisma.GeneratedArtifactUpdateManyAndReturnArgs) => {
-        assert.equal(where?.startedAt, null);
-        assert.equal(where?.kind, "CONTRACT_PREVIEW_PDF");
-        assert.equal(data.storageObject, file.key);
-        return Promise.resolve(uploaded ? [] : [{ exportRequest: studentContractExamples.EX1 }]);
+for (const { kind, extension, processPreview, contentType: expectedType, signature } of [
+  {
+    kind: "CONTRACT_PREVIEW_PDF",
+    extension: "pdf",
+    processPreview: processContractPreviewPdf,
+    contentType: "application/pdf",
+    signature: "%PDF-",
+  },
+  {
+    kind: "CONTRACT_PREVIEW_DOCX",
+    extension: "docx",
+    processPreview: processContractPreviewDocx,
+    contentType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    signature: "PK",
+  },
+]) {
+  void test(`a revoked ${extension} cannot complete or publish, and redelivery cannot reuse its snapshot`, async (context) => {
+    const storage = getStorage();
+    const file = { bucket: storage.bucket, key: "contract-previews/" + id + "." + extension };
+    const removed: StoredFileReference[] = [];
+    const writes: Prisma.GeneratedArtifactUpdateManyArgs[] = [];
+    let uploaded = 0;
+    context.mock.method(
+      storage,
+      "put",
+      ({ key, contentType, bytes }: Parameters<typeof storage.put>[0]) => {
+        assert.equal(key, file.key);
+        assert.equal(contentType, expectedType);
+        assert.equal(Buffer.from(bytes.subarray(0, signature.length)).toString(), signature);
+        assert.equal(writes[0]?.data.exportRequest, Prisma.DbNull);
+        uploaded++;
+        return Promise.resolve(file);
       },
-      updateMany: (input: Prisma.GeneratedArtifactUpdateManyArgs) => {
-        writes.push(input);
-        // Authorization is revoked while uploading the bytes.
-        return Promise.resolve({ count: input.data.completedAt ? 0 : 1 });
+    );
+    context.mock.method(storage, "remove", (ref: StoredFileReference) => {
+      removed.push(ref);
+      return Promise.resolve();
+    });
+    const db = {
+      generatedArtifact: {
+        // Only the delegate methods used by the job are needed.
+        updateManyAndReturn: ({ where, data }: Prisma.GeneratedArtifactUpdateManyAndReturnArgs) => {
+          assert.equal(where?.startedAt, null);
+          assert.equal(where?.kind, kind);
+          assert.equal(data.storageObject, file.key);
+          return Promise.resolve(uploaded ? [] : [{ exportRequest: studentContractExamples.EX1 }]);
+        },
+        updateMany: (input: Prisma.GeneratedArtifactUpdateManyArgs) => {
+          writes.push(input);
+          // Authorization is revoked while uploading the bytes.
+          return Promise.resolve({ count: input.data.completedAt ? 0 : 1 });
+        },
       },
-    },
-  } as never as DatabaseClient;
-  await assert.rejects(processContractPreviewPdf(db, id), /^Error: CONTRACT_PREVIEW_PDF_FAILED$/u);
-  assert.deepEqual(writes[1]?.where?.student, { deletedAt: null });
-  assert.deepEqual(writes[1]?.where?.requestedBy, {
-    isEnabled: true,
-    deletedAt: null,
-    role: { in: ["ADMIN", "SYSTEM_ADMIN"] },
+    } as never as DatabaseClient;
+    await assert.rejects(processPreview(db, id), { message: kind + "_FAILED" });
+    assert.equal(writes[1]?.data.contentType, expectedType);
+    assert.deepEqual(writes[1]?.where?.student, { deletedAt: null });
+    assert.deepEqual(writes[1]?.where?.requestedBy, {
+      isEnabled: true,
+      deletedAt: null,
+      role: { in: ["ADMIN", "SYSTEM_ADMIN"] },
+    });
+    assert.equal(writes.at(-1)?.data.errorCode, "EXPORT_FAILED");
+    assert.equal(writes.at(-1)?.data.exportRequest, Prisma.DbNull);
+    assert.deepEqual(removed, [file]);
+    assert.deepEqual(await processPreview(db, id), { status: "SKIPPED" });
+    assert.equal(uploaded, 1);
   });
-  assert.equal(writes.at(-1)?.data.errorCode, "EXPORT_FAILED");
-  assert.equal(writes.at(-1)?.data.exportRequest, Prisma.DbNull);
-  assert.deepEqual(removed, [file]);
-  assert.deepEqual(await processContractPreviewPdf(db, id), { status: "SKIPPED" });
-  assert.equal(uploaded, 1);
-});
+}
 
 void test("recovery deletes expired requests with and without files, retaining unexpired exports", async (context) => {
   const removed: StoredFileReference[] = [];
@@ -71,7 +93,9 @@ void test("recovery deletes expired requests with and without files, retaining u
     generatedArtifact: {
       // Only the delegate methods used by the job are needed.
       findMany: ({ where }: Prisma.GeneratedArtifactFindManyArgs) => {
-        assert.deepEqual(where?.kind, { in: ["TABLE_XLSX", "CONTRACT_PREVIEW_PDF"] });
+        assert.deepEqual(where?.kind, {
+          in: ["TABLE_XLSX", "CONTRACT_PREVIEW_PDF", "CONTRACT_PREVIEW_DOCX"],
+        });
         const expiresAt = where?.expiresAt;
         assert.ok(
           expiresAt &&

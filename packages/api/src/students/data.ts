@@ -1,4 +1,5 @@
 import { saoPauloDateOnly } from "@lazuli/domain";
+import { documentData, hasDocumentChange } from "./documents.js";
 import { currentScholarshipContractWhere } from "./scholarship.js";
 import type { Prisma, TransactionClient } from "@lazuli/db";
 import { hasEffectiveEnrollment, studentStatusOptions } from "./status-options.js";
@@ -82,6 +83,8 @@ export async function createStudent(input: {
   values: StudentCreateInput;
 }): Promise<{ id: string }> {
   assertStudentIdentity({
+    cpf: input.values.cpf,
+    rg: input.values.rg,
     fullName: input.values.fullName,
     documentNumber: input.values.documentNumber,
     documentType: input.values.documentType,
@@ -117,14 +120,11 @@ export async function updateStudentContact(input: {
   values: StudentUpdateContactInput;
 }): Promise<{ id: string }> {
   const student = await loadStudentForUpdate(input.database, input.id);
+  const documents = documentData(input.values, student);
   assertStudentIdentity({
     fullName: input.values.fullName ?? student.fullName,
-    documentNumber:
-      input.values.documentNumber === undefined
-        ? student.documentNumber
-        : input.values.documentNumber,
-    documentType:
-      input.values.documentType === undefined ? student.documentType : input.values.documentType,
+    documentNumber: documents.documentNumber,
+    documentType: documents.documentType,
     birthDate: input.values.birthDate === undefined ? student.birthDate : input.values.birthDate,
     phone: input.values.phone === undefined ? student.phone : input.values.phone,
     email: input.values.email === undefined ? student.email : input.values.email,
@@ -151,7 +151,10 @@ export async function updateStudentContact(input: {
 
   await input.database.student.update({
     where: { id: input.id },
-    data: toStudentUpdateData({ addressId, guardianId, values: input.values }),
+    data: {
+      ...toStudentUpdateData({ addressId, guardianId, values: input.values }),
+      ...(hasDocumentChange(input.values) ? documents : {}),
+    },
   });
 
   return { id: input.id };
@@ -165,8 +168,7 @@ function toStudentCreateData(input: {
   return {
     addressId: input.addressId,
     birthDate: input.values.birthDate ?? null,
-    documentNumber: input.values.documentNumber ?? null,
-    documentType: input.values.documentType ?? null,
+    ...documentData(input.values),
     email: input.values.email ?? null,
     fullName: input.values.fullName,
     guardianId: input.guardianId,
@@ -185,8 +187,6 @@ function toStudentUpdateData(input: {
 
   if (input.addressId !== undefined) data.addressId = input.addressId;
   if (input.values.birthDate !== undefined) data.birthDate = input.values.birthDate;
-  if (input.values.documentNumber !== undefined) data.documentNumber = input.values.documentNumber;
-  if (input.values.documentType !== undefined) data.documentType = input.values.documentType;
   if (input.values.email !== undefined) data.email = input.values.email;
   if (input.values.fullName !== undefined) data.fullName = input.values.fullName;
   if (input.guardianId !== undefined) data.guardianId = input.guardianId;
@@ -201,6 +201,7 @@ async function loadStudentForUpdate(
 ): Promise<
   Pick<
     Prisma.StudentGetPayload<Prisma.StudentDefaultArgs>,
+    | "additionalRg"
     | "addressId"
     | "birthDate"
     | "guardianId"
@@ -214,6 +215,7 @@ async function loadStudentForUpdate(
   const student = await database.student.findUnique({
     where: { id },
     select: {
+      additionalRg: true,
       addressId: true,
       birthDate: true,
       guardianId: true,
@@ -277,7 +279,7 @@ async function assertMinorGuardianContactRequirement(input: {
 function assertStudentIdentity(
   values: Pick<
     StudentCreateInput,
-    "fullName" | "documentNumber" | "documentType" | "birthDate" | "phone" | "email"
+    "fullName" | "cpf" | "rg" | "documentNumber" | "documentType" | "birthDate" | "phone" | "email"
   >,
 ): void {
   const parsed = studentCreateInputSchema.safeParse(values);

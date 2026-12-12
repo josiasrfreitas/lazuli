@@ -37,14 +37,14 @@ export type ContractFields = {
   studentMode: string;
   studentDraftName: string;
   studentBirthDate: string;
-  studentDocumentType: string;
-  studentDocumentNumber: string;
+  studentCpf: string;
+  studentRg: string;
   studentPhone: string;
   studentEmail: string;
   studentGuardianMode: string;
   studentGuardianName: string;
-  studentGuardianDocumentType: string;
-  studentGuardianDocumentNumber: string;
+  studentGuardianCpf: string;
+  studentGuardianRg: string;
   studentGuardianPhone: string;
   studentGuardianEmail: string;
   studentId: string;
@@ -88,14 +88,14 @@ export const emptyContractFields: ContractFields = {
   studentMode: "existing",
   studentDraftName: "",
   studentBirthDate: "",
-  studentDocumentType: "",
-  studentDocumentNumber: "",
+  studentCpf: "",
+  studentRg: "",
   studentPhone: "",
   studentEmail: "",
   studentGuardianMode: "",
   studentGuardianName: "",
-  studentGuardianDocumentType: "",
-  studentGuardianDocumentNumber: "",
+  studentGuardianCpf: "",
+  studentGuardianRg: "",
   studentGuardianPhone: "",
   studentGuardianEmail: "",
   studentId: "",
@@ -164,8 +164,8 @@ function studentInput(fields: ContractFields): object {
     newStudent: {
       fullName: fields.studentDraftName,
       birthDate: birthDate ? new Date(`${birthDate}T00:00:00.000Z`) : undefined,
-      documentType: fields.studentDocumentType || undefined,
-      documentNumber: fields.studentDocumentNumber.trim() || undefined,
+      cpf: fields.studentCpf.trim() || undefined,
+      rg: fields.studentRg.trim() || undefined,
       phone: fields.studentPhone.trim() || undefined,
       email: fields.studentEmail.trim() || undefined,
       guardian: guardianInput(fields),
@@ -179,8 +179,8 @@ function guardianInput(fields: ContractFields): object | undefined {
     mode: "create",
     input: {
       fullName: fields.studentGuardianName,
-      documentType: fields.studentGuardianDocumentType || undefined,
-      documentNumber: fields.studentGuardianDocumentNumber.trim() || undefined,
+      cpf: fields.studentGuardianCpf.trim() || undefined,
+      rg: fields.studentGuardianRg.trim() || undefined,
       phone: fields.studentGuardianPhone.trim() || undefined,
       email: fields.studentGuardianEmail.trim() || undefined,
     },
