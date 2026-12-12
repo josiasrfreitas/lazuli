@@ -24,6 +24,10 @@ it is never required. `camera` exposes a camera action on narrow or touch screen
 the device's native file capture support. Image previews use temporary object URLs that
 are released when the selected file changes or the component unmounts.
 
+`fill` stretches the drop area over its container and drops the area's own background, for a
+panel whose only content is the pending file, such as a record's document slot. The container
+sets the size.
+
 `renderTrigger({ open, disabled })` replaces the default picker surface for contextual controls
 such as an avatar or a section-header attachment button. File type/size validation, selection,
 and error announcements remain owned by `FileUpload`.
