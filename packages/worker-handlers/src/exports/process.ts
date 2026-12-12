@@ -73,11 +73,15 @@ export async function processTableExport(
 }
 
 /** The existing daily file recovery job also disposes of expired private exports. */
-export async function removeExpiredTableExports(db: DatabaseClient): Promise<void> {
+export async function removeExpiredExports(db: DatabaseClient): Promise<void> {
   const cutoff = new Date();
   for (;;) {
     const rows = await db.generatedArtifact.findMany({
-      where: { kind: "TABLE_XLSX", deletedAt: null, expiresAt: { lte: cutoff } },
+      where: {
+        kind: { in: ["TABLE_XLSX", "CONTRACT_PREVIEW_PDF"] },
+        deletedAt: null,
+        expiresAt: { lte: cutoff },
+      },
       select: { id: true, storageBucket: true, storageObject: true },
       take: 50,
       orderBy: { id: "asc" },
@@ -91,3 +95,4 @@ export async function removeExpiredTableExports(db: DatabaseClient): Promise<voi
     }
   }
 }
+export { processContractPreviewPdf } from "./contract/process.js";

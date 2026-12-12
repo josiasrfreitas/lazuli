@@ -1,12 +1,28 @@
 "use client";
-import { CurrencyInput, Field, Label, SegmentedControl, SegmentedControlItem } from "@lazuli/ui";
+import {
+  Button,
+  CurrencyInput,
+  Field,
+  FieldError,
+  Label,
+  SegmentedControl,
+  SegmentedControlItem,
+} from "@lazuli/ui";
+import { Plus, Trash2 } from "lucide-react";
+import { bookQuote } from "./book-agreement";
+import { BookScholarship } from "./book-scholarship";
+import { withoutAmounts } from "./book-schedule-model";
+import styles from "./material-plan.module.css";
 import { MaterialBookSelection } from "./material-book-fields";
 import { materialBookOptions } from "./material-book-options";
-import { BookReceiptTerms, initialBookTerms } from "./book-receipt-terms";
+import { initialBookTerms } from "./book-receipt-terms";
+import { BookSchedule } from "./book-schedule";
 import { SelectControl } from "~/features/classes/form-controls";
 import { useEffect, useState, type ReactElement } from "react";
 import type { ContractMaterialInput } from "@lazuli/validators";
 import type { FormProps } from "./contract-form-fields";
+import { formatBRLFromCents as money, formatDateOnlyBR } from "~/lib/format";
+import { parseDateBR } from "~/lib/masks";
 import { durationFromDates, MONTHS_PER_SEMESTER } from "./contract-form-model";
 import type { SetupMaterial } from "./contract-setup-material";
 
@@ -24,39 +40,31 @@ export function SemesterBooks({
   fields,
   change,
   errors,
+  requireReceivable = false,
+  billingDueDate,
+  contractId,
   material,
-}: Pick<FormProps, "fields" | "change" | "errors"> & { material: SetupMaterial }): ReactElement {
-  const count = durationFromDates(fields, MONTHS_PER_SEMESTER);
-  const stored = contractBooks(fields.materialBooks);
-  const suggestions = fields.materialStageIds.split(",");
+}: Pick<FormProps, "fields" | "change" | "errors"> & {
+  material: SetupMaterial;
+  requireReceivable?: boolean;
+  billingDueDate?: string | undefined;
+  contractId?: string;
+}): ReactElement {
   const catalog = material.stages.data ?? [];
-  const prices = material.prices.data;
-  const rows: Book[] = Array.from({ length: count }, (_entry, index) => {
-    const book = stored[index] ?? {
-      stageId: suggestions[index] || null,
-      acquisitionSemester: index === 0 ? 1 : null,
-    };
-    const stage = catalog.find((stage) => stage.id === book.stageId);
-    if (!stage || !prices || book.acquisition || book.agreedPriceCents !== undefined) return book;
-    const reference = initialBookTerms(stage, prices).expectedTotalCents;
-    return reference > 0 ? { ...book, agreedPriceCents: reference } : book;
-  });
+  const rows = draftBooks({ fields, material, requireReceivable, contractId });
   const serialized = JSON.stringify(rows);
   useEffect(() => {
     if (fields.materialBooks !== serialized) change("materialBooks", serialized);
   }, [serialized, change, fields.materialBooks]);
-  const update = (index: number, row: Book): void =>
-    change(
-      "materialBooks",
-      JSON.stringify(rows.map((old, rowIndex) => (rowIndex === index ? row : old))),
-    );
+  const save = (next: Book[]): void => change("materialBooks", JSON.stringify(next));
+  const defaultDueDate =
+    parseDateBR(billingDueDate ?? fields.billingFirstDueDate ?? fields.firstDueDate) ?? "";
   return (
-    <section className="grid gap-4">
-      <p>Registre os livros pagos no ato. Os demais podem ser pagos depois pelo perfil do aluno.</p>
-      {!prices && !material.prices.isLoading && (
-        <p className="text-sm text-muted-foreground">
-          Para registrar um pagamento agora, confira os preços em Ajustes financeiros. Você pode
-          deixar os livros previstos.
+    <section className={styles.plan}>
+      <MaterialStatus material={material} />
+      {rows.length === 0 && (
+        <p className={styles.empty}>
+          Nenhum livro neste contrato. Adicione os livros que o aluno vai usar no período.
         </p>
       )}
       {rows.map((book, index) => (
@@ -65,13 +73,100 @@ export function SemesterBooks({
           book={book}
           index={index}
           rows={rows}
+          requireReceivable={requireReceivable}
+          periods={durationFromDates(fields, MONTHS_PER_SEMESTER)}
+          defaultDueDate={defaultDueDate}
+          remove={() => save(rows.filter((_book, position) => position !== index))}
           catalog={catalog}
           material={material}
-          update={(row) => update(index, row)}
+          update={(row) => save(rows.map((old, position) => (position === index ? row : old)))}
         />
       ))}
-      {errors.materialBooks && <p role="alert">{errors.materialBooks}</p>}
+      <Button
+        type="button"
+        variant="secondary"
+        className="justify-self-start"
+        onClick={() => save([...rows, { stageId: null, acquisitionSemester: null }])}
+      >
+        <Plus aria-hidden="true" /> Adicionar livro
+      </Button>
+      {errors.materialBooks && (
+        <p role="alert" className={styles.issue}>
+          {errors.materialBooks}
+        </p>
+      )}
     </section>
+  );
+}
+
+/** Books of the draft; the first visit seeds them from the stage suggestions and the price table. */
+function draftBooks({
+  fields,
+  material,
+  requireReceivable,
+  contractId,
+}: {
+  fields: FormProps["fields"];
+  material: SetupMaterial;
+  requireReceivable: boolean;
+  contractId: string | undefined;
+}): Book[] {
+  const stored = contractBooks(fields.materialBooks);
+  const suggestions = fields.materialStageIds.split(",");
+  const length = fields.materialBooks ? stored.length : suggestions.filter(Boolean).length;
+  return Array.from({ length }, (_entry, index) =>
+    seededBook(
+      stored[index] ?? {
+        stageId: suggestions[index] || null,
+        acquisitionSemester: index === 0 ? 1 : null,
+      },
+      { material, requireReceivable, contractId },
+    ),
+  );
+}
+
+function seededBook(
+  book: Book,
+  {
+    material,
+    requireReceivable,
+    contractId,
+  }: { material: SetupMaterial; requireReceivable: boolean; contractId: string | undefined },
+): Book {
+  const catalog = material.stages.data ?? [];
+  const prices = material.prices.data;
+  const stage = catalog.find((item) => item.id === book.stageId);
+  if (!stage || !prices || book.acquisition || book.agreedPriceCents !== undefined) return book;
+  if (requireReceivable) {
+    const reserved = material.status.data?.plannedBooks.find(
+      (item) => item.contractId === contractId && item.stageId === stage.id,
+    );
+    const agreed = { ...book, agreedPriceCents: reserved?.agreedPriceCents };
+    return bookForPayment({ book: agreed, value: "now", catalog, prices });
+  }
+  const reference = initialBookTerms(stage, prices).expectedTotalCents;
+  return reference > 0 ? { ...book, agreedPriceCents: reference } : book;
+}
+
+function MaterialStatus({ material }: { material: SetupMaterial }): ReactElement | null {
+  const current = material.status.data?.current ?? [];
+  const next = material.status.data?.nextAcquisitions ?? [];
+  if (current.length === 0 && next.length === 0) return null;
+  return (
+    <ul className={styles.status}>
+      {current.map((item) => (
+        <li key={item.id}>
+          Em uso: <strong>{item.code}</strong>
+          {item.acquired ? ", já adquirido" : ", sem aquisição registrada"}
+        </li>
+      ))}
+      {next.map((item) => (
+        <li key={item.id}>
+          Próximo a adquirir: <strong>{item.code}</strong>,{" "}
+          {item.neededOn ? `até ${formatDateOnlyBR(item.neededOn)}` : "conforme a evolução"}
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -79,6 +174,10 @@ type BookRowProps = {
   book: Book;
   index: number;
   rows: Book[];
+  requireReceivable: boolean;
+  periods: number;
+  defaultDueDate: string;
+  remove: () => void;
   catalog: NonNullable<SetupMaterial["stages"]["data"]>;
   material: SetupMaterial;
   update: (book: Book) => void;
@@ -88,71 +187,173 @@ function SemesterBookRow({
   book,
   index,
   rows,
+  requireReceivable,
+  periods,
+  defaultDueDate,
+  remove,
   catalog,
   material,
   update,
 }: BookRowProps): ReactElement {
   const prices = material.prices.data;
+  const stage = catalog.find((item) => item.id === book.stageId);
+  const label = stage ? `${stage.name} · ${stage.internalCode}` : `Livro ${index + 1}`;
   return (
-    <fieldset className="grid gap-3 border-t border-border py-3 sm:grid-cols-2">
-      <legend className="pr-3 font-semibold">{index + 1}º semestre</legend>
-      <SemesterBookSearch
-        index={index}
-        catalog={catalog}
-        selected={rows.map((row) => row.stageId ?? "")}
-        pending={material.stages.isLoading}
-        failed={material.stages.isError}
-        onChange={(stageId) =>
-          update({
-            stageId: stageId || null,
-            acquisitionSemester: index === 0 ? 1 : book.acquisitionSemester,
-          })
-        }
-      />
-      <SemesterBookPayment
-        book={book}
-        index={index}
-        catalog={catalog}
-        prices={prices}
-        update={update}
-      />
-      {book.stageId &&
-        !book.acquisition &&
-        (index === 0 ? (
-          <p className="self-center text-sm">Pagamento previsto no 1º semestre</p>
-        ) : (
-          <SelectControl
-            name={`book-timing-${index}`}
-            label="Previsão de pagamento"
-            value={String(book.acquisitionSemester ?? "open")}
-            choices={[
-              { value: "open", label: "Data em aberto" },
-              ...rows.map((_entry, semesterIndex) => ({
-                value: String(semesterIndex + 1),
-                label: `No ${semesterIndex + 1}º semestre`,
-              })),
-            ]}
-            onChange={(value) => update(bookForPayment({ book, value, catalog, prices }))}
+    <article className={styles.book} aria-label={label}>
+      <div className={styles.bookHeader}>
+        <SemesterBookSearch
+          index={index}
+          catalog={catalog}
+          selected={rows.map((row) => row.stageId ?? "")}
+          pending={material.stages.isLoading}
+          failed={material.stages.isError}
+          onChange={(stageId) =>
+            update({
+              stageId: stageId || null,
+              acquisitionSemester: book.acquisitionSemester,
+            })
+          }
+        />
+        {book.stageId && <BookPrice book={book} index={index} prices={prices} update={update} />}
+        {!requireReceivable && (
+          <SemesterBookPayment
+            book={book}
+            index={index}
+            catalog={catalog}
+            prices={prices}
+            update={update}
           />
-        ))}
-      {!book.acquisition && book.stageId && (
-        <Field name={`book-price-${index}`} className="max-w-48">
-          <Label>Valor combinado</Label>
-          <CurrencyInput
-            name={`book-price-${index}`}
-            value={book.agreedPriceCents ?? null}
-            onValueChange={(value) => update({ ...book, agreedPriceCents: value })}
-          />
-        </Field>
-      )}
-      {book.acquisition && prices && (
-        <BookReceiptTerms
-          terms={book.acquisition}
-          prices={prices}
-          change={(terms) => update({ ...book, acquisition: terms })}
+        )}
+        <RemoveBook label={label} onRemove={remove} />
+      </div>
+      {book.stageId && !book.acquisition && (
+        <BookTiming
+          book={book}
+          index={index}
+          periods={periods}
+          onChange={(value) => update(bookForPayment({ book, value, catalog, prices }))}
         />
       )}
-    </fieldset>
+      {book.acquisition && prices && (
+        <div className={styles.bookBody}>
+          <BookSchedule
+            label={label}
+            terms={book.acquisition}
+            prices={prices}
+            firstDueDate={defaultDueDate}
+            change={(terms) => update({ ...book, acquisition: terms })}
+          />
+          <BookScholarship
+            terms={book.acquisition}
+            change={(terms) => update({ ...book, acquisition: terms })}
+          />
+        </div>
+      )}
+    </article>
+  );
+}
+
+function RemoveBook({ label, onRemove }: { label: string; onRemove: () => void }): ReactElement {
+  return (
+    <div className={styles.removeBook}>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-sm"
+        aria-label={`Tirar ${label} do contrato`}
+        onClick={onRemove}
+      >
+        <Trash2 aria-hidden="true" />
+      </Button>
+    </div>
+  );
+}
+
+function BookTiming({
+  book,
+  index,
+  periods,
+  onChange,
+}: Pick<BookRowProps, "book" | "index" | "periods"> & {
+  onChange: (value: string) => void;
+}): ReactElement {
+  return (
+    <div className={styles.bookBody}>
+      <SelectControl
+        name={`book-timing-${index}`}
+        label="Previsão de compra"
+        value={String(book.acquisitionSemester ?? "open")}
+        choices={[
+          { value: "open", label: "Data em aberto" },
+          ...Array.from({ length: periods }, (_entry, semesterIndex) => ({
+            value: String(semesterIndex + 1),
+            label: `No ${semesterIndex + 1}º semestre`,
+          })),
+        ]}
+        onChange={onChange}
+      />
+      <p className={styles.quiet}>
+        Fica reservado no contrato, sem cobrança. A cobrança pode ser criada depois, na ficha do
+        aluno.
+      </p>
+    </div>
+  );
+}
+
+/** A new agreed price; a manual split no longer adds up, so it returns to the even split. */
+function repricedBook(
+  book: Book,
+  { next, prices }: { next: number | null; prices: SetupMaterial["prices"]["data"] },
+): { book: Book; error: string } {
+  const terms = book.acquisition;
+  if (!terms || !prices) return { book: { ...book, agreedPriceCents: next }, error: "" };
+  const candidate: ContractMaterialInput = {
+    ...terms,
+    priceOverrideCents: next ?? undefined,
+    schedule: terms.schedule && withoutAmounts(terms.schedule),
+  };
+  let error = "";
+  try {
+    bookQuote(candidate, prices);
+  } catch (error_) {
+    error = error_ instanceof Error ? error_.message : "Confira o valor do livro.";
+  }
+  return { book: { ...book, acquisition: candidate }, error };
+}
+
+function BookPrice({
+  book,
+  index,
+  prices,
+  update,
+}: Pick<BookRowProps, "book" | "index" | "update"> & {
+  prices: SetupMaterial["prices"]["data"];
+}): ReactElement {
+  const [error, setError] = useState("");
+  const terms = book.acquisition;
+  const reference = terms && prices ? bookQuote(terms, prices).reference : null;
+  const value = terms ? (terms.priceOverrideCents ?? reference) : (book.agreedPriceCents ?? null);
+  return (
+    <Field name={`book-price-${index}`} render={<div className={styles.price} />}>
+      <Label>Valor combinado</Label>
+      <CurrencyInput
+        size="compact-responsive"
+        name={`book-price-${index}`}
+        value={value}
+        invalid={Boolean(error)}
+        onValueChange={(next) => {
+          const repriced = repricedBook(book, { next, prices });
+          setError(repriced.error);
+          update(repriced.book);
+        }}
+      />
+      {error ? (
+        <FieldError match>{error}</FieldError>
+      ) : (
+        reference !== null &&
+        value !== reference && <small className={styles.quiet}>Tabela {money(reference)}</small>
+      )}
+    </Field>
   );
 }
 
@@ -168,11 +369,11 @@ function SemesterBookPayment({
   const paymentMode = book.acquisition ? "now" : "later";
   const deferredValue = index === 0 ? "1" : "open";
   return (
-    <div className="grid content-start justify-items-start gap-1">
-      <span>Pagamento do livro</span>
+    <div className={styles.mode}>
+      <span className={styles.modeLabel}>Cobrança</span>
       <SegmentedControl
         size="sm"
-        aria-label={`Pagamento do livro do ${index + 1}º semestre`}
+        aria-label={`Cobrança do livro ${index + 1}`}
         disabled={!book.stageId}
         value={book.stageId ? paymentMode : null}
         onValueChange={(mode) => {
@@ -181,12 +382,11 @@ function SemesterBookPayment({
           update(bookForPayment({ book, value, catalog, prices }));
         }}
       >
-        <SegmentedControlItem value="later">Registrar depois</SegmentedControlItem>
+        <SegmentedControlItem value="later">Só prever</SegmentedControlItem>
         <SegmentedControlItem value="now" disabled={!book.stageId || !prices}>
-          Registrar agora
+          Criar recebível
         </SegmentedControlItem>
       </SegmentedControl>
-      {!book.stageId && <small>Selecione o livro para definir o pagamento.</small>}
     </div>
   );
 }
@@ -209,6 +409,8 @@ function bookForPayment({
       acquisitionSemester: null,
       acquisition: {
         ...initialBookTerms(stage, prices),
+        receivedMethod: undefined,
+        schedule: [{ method: "PIX", externalInstallments: 1 }],
         priceOverrideCents: book.agreedPriceCents ?? undefined,
       },
     };

@@ -222,3 +222,15 @@ export {
 } from "./formation.js";
 
 export { bookPageRange } from "./book-page-range.js";
+
+export {
+  contractPreviewFingerprint,
+  missingStudentContractFields,
+  previewStudentContract,
+  type StudentContractPreviewInput,
+} from "./student-contract-preview.js";
+export {
+  contractPreviewPerson,
+  supplementContractPerson,
+  contractSupplementValue,
+} from "./contract-preview-person.js";

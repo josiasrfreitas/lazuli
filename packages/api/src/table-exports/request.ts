@@ -1,11 +1,7 @@
 import { TRPCError } from "@trpc/server";
 import { dispatchTableExport } from "@lazuli/integrations/hatchet";
-import { getStorage } from "@lazuli/storage";
-import {
-  deriveArtifactStatus,
-  getArtifactInputSchema,
-  tableExportSchema,
-} from "@lazuli/validators";
+import { downloadExport, exportStatus } from "../private-export.js";
+import { getArtifactInputSchema, tableExportSchema } from "@lazuli/validators";
 import type { Context } from "../trpc/context.js";
 import { adminProcedure } from "../trpc/init.js";
 
@@ -42,39 +38,8 @@ export const requestTableExport = adminProcedure
 
 export const tableExportStatus = adminProcedure
   .input(getArtifactInputSchema)
-  .query(async ({ ctx, input }) => {
-    const row = await ctx.db.generatedArtifact.findFirst({
-      where: { id: input.id, kind: "TABLE_XLSX", requestedById: ctx.staffUser.id, deletedAt: null },
-      select: { startedAt: true, completedAt: true, failedAt: true },
-    });
-    if (!row) throw new TRPCError({ code: "NOT_FOUND" });
-    return deriveArtifactStatus(row);
-  });
+  .query(({ ctx, input }) => exportStatus(ctx, { id: input.id, kind: "TABLE_XLSX" }));
 
-export async function downloadTableExport(ctx: Context, id: string): Promise<Response> {
-  const user = ctx.staffUser;
-  if (!user || (user.role !== "ADMIN" && user.role !== "SYSTEM_ADMIN"))
-    return new Response(null, { status: 403 });
-  if (!getArtifactInputSchema.safeParse({ id }).success) return new Response(null, { status: 404 });
-  const row = await ctx.db.generatedArtifact.findFirst({
-    where: {
-      id,
-      kind: "TABLE_XLSX",
-      requestedById: user.id,
-      deletedAt: null,
-      expiresAt: { gt: new Date() },
-      completedAt: { not: null },
-      failedAt: null,
-    },
-  });
-  if (!row?.storageBucket || !row.storageObject || !row.fileName)
-    return new Response(null, { status: 404 });
-  const file = await getStorage().read({ bucket: row.storageBucket, key: row.storageObject });
-  return new Response(new Uint8Array(file.bytes), {
-    headers: {
-      "Content-Type": file.contentType,
-      "Content-Disposition": "attachment; filename*=UTF-8''" + encodeURIComponent(row.fileName),
-      "Cache-Control": "private, no-store",
-    },
-  });
+export function downloadTableExport(ctx: Context, id: string): Promise<Response> {
+  return downloadExport(ctx, { id, kind: "TABLE_XLSX" });
 }

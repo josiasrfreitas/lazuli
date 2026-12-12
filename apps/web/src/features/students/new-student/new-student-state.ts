@@ -13,6 +13,7 @@ import { useContractFormState, useContractOffer } from "~/features/contracts/new
 import type { LeadRegistration } from "~/features/admissions/lead-capture-dialog";
 import { initialNewStudentState, newStudentReducer } from "./reducer";
 import type { IntakeStep } from "./new-student-dialog";
+import type { SetupStep } from "~/features/contracts/contract-setup-model";
 
 type Format = "IN_PERSON" | "ONLINE";
 type ScheduleType = "REGULAR" | "PERSONALIZED" | "VIP";
@@ -148,13 +149,17 @@ export function useEnrollmentFlow(initialStep: IntakeStep = "student"): Enrollme
 export type EnrollmentContract = {
   contract: ReturnType<typeof useContractFormState>;
   offer: ReturnType<typeof useContractOffer>;
+  /** Wizard step the contract part opens on when the registration returns to it. */
+  contractEntry: SetupStep | undefined;
+  setContractEntry: Dispatch<SetStateAction<SetupStep | undefined>>;
 };
 
 export function useEnrollmentContract(
   flow: EnrollmentFlow,
   contractStart: string | undefined,
 ): EnrollmentContract {
-  const contractState = useContractFormState(flow.step === "contract", {
+  const contractOpen = flow.step === "contract" || flow.step === "material";
+  const contractState = useContractFormState(contractOpen, {
     suggestedStart: contractStart,
   });
   const contract = {
@@ -164,6 +169,7 @@ export function useEnrollmentContract(
       contractState.change(...args);
     },
   };
-  const offer = useContractOffer(flow.step === "contract", contract.setSuggestedMonthlyAmount);
-  return { contract, offer };
+  const offer = useContractOffer(contractOpen, contract.setSuggestedMonthlyAmount);
+  const [contractEntry, setContractEntry] = useState<SetupStep | undefined>();
+  return { contract, offer, contractEntry, setContractEntry };
 }

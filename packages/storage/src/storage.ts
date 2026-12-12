@@ -19,12 +19,13 @@ export type StorageOptions = {
 };
 
 /** Server-only. Callers own authorization, size limits and database metadata. */
-export function createStorage(options: StorageOptions): Storage {
+export function createStorage(options: StorageOptions): Storage & { readonly bucket: string } {
   if (!options.bucket.trim()) throw new Error("Storage requires a configured bucket.");
   const buckets = new Set([options.bucket, ...(options.additionalBuckets ?? [])]);
   const client = new S3Client(options.client);
   const prepareBucket = bucketInitializer(client, options);
   return {
+    bucket: options.bucket,
     async put(file) {
       const reference = { bucket: options.bucket, key: file.key };
       const input = objectInput(reference, buckets);

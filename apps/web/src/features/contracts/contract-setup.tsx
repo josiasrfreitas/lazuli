@@ -30,7 +30,9 @@ import {
 import { useSetupMaterial, type SetupMaterial } from "./contract-setup-material";
 import { SetupParties, SetupReview, SetupTuition } from "./contract-setup-sections";
 import { SetupSummary } from "./contract-setup-summary";
+import { booksScheduleIssue } from "./book-schedule-model";
 import styles from "./contract-setup.module.css";
+import { focusPanel } from "./contract-setup-focus";
 
 type Props = {
   state: ContractFormState;
@@ -50,63 +52,25 @@ type Props = {
   onBack: () => void;
   onRestoreTerms?: () => void;
   onSaveWithout?: () => void;
+  /** Part of the wizard this instance shows; the registration splits contract and material. */
+  steps?: readonly SetupStep[];
+  initialStep?: SetupStep | undefined;
+  /** Keeps the side summary; the material step always uses the full width. */
+  showSummary?: boolean;
+  /** Called when validation points to a step outside `steps`. */
+  onLeaveSteps?: (step: SetupStep) => void;
 };
 
 const introductions: Record<SetupStep, string> = {
   parties: "Defina quem paga e por quanto tempo vale o contrato.",
   tuition: "Combine os valores e as datas de cobrança do ensino.",
-  material: "Selecione os livros e defina as condições de pagamento.",
+  material: "Escolha os livros e combine como cada um será pago.",
   review: "Confira o combinado antes de concluir.",
 };
 
-function focusPanel(panel: HTMLDivElement | null, invalidOnly = false): void {
-  requestAnimationFrame(() => {
-    if (focusInvalidField(panel)) return;
-    if (!invalidOnly) focusFirstField(panel);
-  });
-}
-
-function focusInvalidField(panel: HTMLDivElement | null): boolean {
-  const target = invalidTarget(panel);
-  if (!target) return false;
-  for (
-    let ancestor = target.parentElement;
-    ancestor && ancestor !== panel;
-    ancestor = ancestor.parentElement
-  ) {
-    if (ancestor instanceof HTMLDetailsElement) ancestor.open = true;
-  }
-  target.focus();
-  target.scrollIntoView({ block: "nearest" });
-  return true;
-}
-
-function invalidTarget(panel: HTMLDivElement | null): HTMLElement | null | undefined {
-  const invalid = panel?.querySelector<HTMLElement>('[aria-invalid="true"]');
-  const bookIndex = invalid?.dataset.invalidBook;
-  const emptyBook =
-    bookIndex === undefined
-      ? null
-      : invalid?.querySelector<HTMLElement>(`[name="material-stage-${bookIndex}"]`);
-  return (
-    emptyBook ??
-    invalid?.querySelector<HTMLElement>('input:not([type="hidden"]), button, textarea') ??
-    invalid
-  );
-}
-
-function focusFirstField(panel: HTMLDivElement | null): void {
-  panel?.scrollTo({ top: 0 });
-  panel?.closest("form")?.scrollTo({ top: 0 });
-  const first =
-    panel?.querySelector<HTMLElement>(
-      'input:not([type="hidden"]), textarea, [data-slot="segmented-control"] button',
-    ) ?? panel?.querySelector<HTMLElement>("h2");
-  first?.focus({ preventScroll: true });
-}
-
 type SubmitContext = {
   props: Props;
+  steps: readonly SetupStep[];
   fields: FormProps["fields"];
   material: SetupMaterial;
   step: SetupStep;
@@ -148,6 +112,8 @@ function collectSetupErrors({
     if (material.installmentError) all.materialInstallments = material.installmentError;
     if (material.priceError) all.materialCustomPrice = material.priceError;
   }
+  const scheduleError = booksScheduleIssue(fields.materialBooks, material.prices.data);
+  if (scheduleError) all.materialBooks = scheduleError;
   if (props.deferStudentValidation) removeStudentErrors(all);
   return step === "review"
     ? all
@@ -162,7 +128,7 @@ function removeStudentErrors(errors: ReturnType<typeof setupValidation>): void {
 function createSubmitHandler(context: SubmitContext): (event: FormEvent<HTMLFormElement>) => void {
   return (event) => {
     event.preventDefault();
-    const { props, fields, material, step, index, go, panel, setDueError } = context;
+    const { props, steps, fields, material, step, index, go, panel, setDueError } = context;
     if (props.pending || !props.offer.data) return;
     if (billingDueIsInvalid({ props, fields, step })) {
       setDueError("Informe um vencimento válido a partir do início do contrato.");
@@ -175,13 +141,23 @@ function createSubmitHandler(context: SubmitContext): (event: FormEvent<HTMLForm
     props.state.setErrors(errors);
     const invalidStep = firstInvalidStep(errors);
     if (invalidStep) {
-      go(invalidStep);
-      focusPanel(panel.current, true);
+      showInvalidStep(context, invalidStep);
       return;
     }
-    if (step === "review") void props.onComplete(event);
-    else go(setupSteps[index + 1] ?? "review");
+    const next = steps[index + 1];
+    if (next) go(next);
+    else void props.onComplete(event);
   };
+}
+
+/** A step outside this subset belongs to the host, which shows it instead. */
+function showInvalidStep({ props, steps, go, panel }: SubmitContext, invalidStep: SetupStep): void {
+  if (!steps.includes(invalidStep)) {
+    props.onLeaveSteps?.(invalidStep);
+    return;
+  }
+  go(invalidStep);
+  focusPanel(panel.current, true);
 }
 
 function useSetupData(props: Props): {
@@ -218,21 +194,31 @@ function useSetupData(props: Props): {
 
 export function ContractSetup(props: Props): ReactElement {
   const { fields, material, preview, formProps } = useSetupData(props);
-  const [step, setStep] = useState<SetupStep>("parties");
+  const steps = props.steps ?? setupSteps;
+  const [step, setStep] = useState<SetupStep>(
+    props.initialStep && steps.includes(props.initialStep)
+      ? props.initialStep
+      : (steps[0] ?? "parties"),
+  );
   const [dueError, setDueError] = useState("");
   const [summaryOpen, setSummaryOpen] = useState(false);
   const panel = useRef<HTMLDivElement>(null);
   const id = useId();
-  const index = setupSteps.indexOf(step);
+  const index = steps.indexOf(step);
   useEffect(() => focusPanel(panel.current), [step]);
   const go = (next: SetupStep): void => {
     if (props.pending) return;
     setSummaryOpen(false);
     if (next === step) return;
+    if (!steps.includes(next)) {
+      props.onLeaveSteps?.(next);
+      return;
+    }
     setStep(next);
   };
   const submit = createSubmitHandler({
     props,
+    steps,
     fields,
     material,
     step,
@@ -257,6 +243,7 @@ export function ContractSetup(props: Props): ReactElement {
         index,
         go,
         submit,
+        steps,
       }}
       onToggleSummary={() => setSummaryOpen(!summaryOpen)}
       onClearDueError={() => setDueError("")}
@@ -278,6 +265,7 @@ type SetupLayoutProps = {
   index: number;
   go: (step: SetupStep) => void;
   submit: (event: FormEvent<HTMLFormElement>) => void;
+  steps: readonly SetupStep[];
   onToggleSummary: () => void;
   onClearDueError: () => void;
 };
@@ -296,27 +284,32 @@ function SetupLayout({
   index,
   go,
   submit,
+  steps,
   onToggleSummary,
   onClearDueError,
 }: SetupLayoutProps): ReactElement {
+  const summary = props.showSummary !== false && step !== "material";
   return (
     <div className={styles.root} ref={props.state.popup}>
-      <form id={id} noValidate onSubmit={submit} className={styles.layout}>
-        <SetupAside
-          id={id}
-          fields={fields}
-          preview={preview}
-          material={material}
-          step={step}
-          pending={props.pending}
-          onEdit={go}
-          open={summaryOpen}
-          onToggle={onToggleSummary}
-        />
+      <form id={id} noValidate onSubmit={submit} className={styles.layout} data-summary={summary}>
+        {summary && (
+          <SetupAside
+            id={id}
+            fields={fields}
+            preview={preview}
+            material={material}
+            step={step}
+            pending={props.pending}
+            onEdit={go}
+            open={summaryOpen}
+            onToggle={onToggleSummary}
+          />
+        )}
         <SetupPanel
           panel={panel}
           step={step}
           index={index}
+          count={steps.length}
           props={props}
           formProps={formProps}
           material={material}
@@ -325,7 +318,7 @@ function SetupLayout({
           onEdit={go}
         />
       </form>
-      <SetupFooter id={id} step={step} index={index} props={props} onEdit={go} />
+      <SetupFooter id={id} step={step} steps={steps} index={index} props={props} onEdit={go} />
     </div>
   );
 }
@@ -385,6 +378,7 @@ type PanelProps = {
   panel: RefObject<HTMLDivElement | null>;
   step: SetupStep;
   index: number;
+  count: number;
   props: Props;
   formProps: FormProps;
   material: SetupMaterial;
@@ -397,6 +391,7 @@ function SetupPanel({
   panel,
   step,
   index,
+  count,
   props,
   formProps,
   material,
@@ -410,6 +405,7 @@ function SetupPanel({
         <SetupHeader
           step={step}
           index={index}
+          count={count}
           pending={props.pending}
           onRestoreTerms={props.onRestoreTerms}
           onClearDueError={onClearDueError}
@@ -438,12 +434,14 @@ function SetupPanel({
 function SetupHeader({
   step,
   index,
+  count,
   pending,
   onRestoreTerms,
   onClearDueError,
 }: {
   step: SetupStep;
   index: number;
+  count: number;
   pending: boolean;
   onRestoreTerms: Props["onRestoreTerms"];
   onClearDueError: () => void;
@@ -469,9 +467,11 @@ function SetupHeader({
             Renovar termos
           </Button>
         )}
-        <span>
-          {index + 1} de {setupSteps.length}
-        </span>
+        {count > 1 && (
+          <span>
+            {index + 1} de {count}
+          </span>
+        )}
       </div>
     </header>
   );
@@ -503,14 +503,14 @@ function SetupStepFields({
     );
   if (step === "tuition")
     return <SetupTuition {...formProps} allowEnrollmentFee={props.allowEnrollmentFee ?? false} />;
-  if (step === "material") {
-    const months = durationFromDates(formProps.fields);
-    return months >= 1 && months <= MAX_CONTRACT_MONTHS ? (
-      <SemesterBooks {...formProps} material={material} />
-    ) : (
-      <p>Defina a vigência do contrato para selecionar os livros.</p>
+  if (step === "material")
+    return (
+      <SetupMaterialStep
+        formProps={formProps}
+        material={material}
+        billingDueDate={props.billingFirstDueDate?.value}
+      />
     );
-  }
   if (step === "review")
     return (
       <SetupReview
@@ -523,28 +523,46 @@ function SetupStepFields({
   return null;
 }
 
-function nextButtonLabel(step: SetupStep, completeLabel: string): string {
-  if (step === "review") return completeLabel;
-  if (step === "material") return "Conferir contrato";
+function SetupMaterialStep({
+  formProps,
+  material,
+  billingDueDate,
+}: {
+  formProps: FormProps;
+  material: SetupMaterial;
+  billingDueDate: string | undefined;
+}): ReactElement {
+  const months = durationFromDates(formProps.fields);
+  if (months < 1 || months > MAX_CONTRACT_MONTHS)
+    return <p>Defina a vigência do contrato para selecionar os livros.</p>;
+  return <SemesterBooks {...formProps} material={material} billingDueDate={billingDueDate} />;
+}
+
+function nextButtonLabel(next: SetupStep | undefined, completeLabel: string): string {
+  if (!next) return completeLabel;
+  if (next === "review") return "Conferir contrato";
+  if (next === "material") return "Ir para material";
   return "Continuar";
 }
 
 function SetupFooter({
   id,
   step,
+  steps,
   index,
   props,
   onEdit,
 }: {
   id: string;
   step: SetupStep;
+  steps: readonly SetupStep[];
   index: number;
   props: Props;
   onEdit: SetupNavigation;
 }): ReactElement {
   const back = (): void => {
     if (index === 0) props.onBack();
-    else onEdit(setupSteps[index - 1] ?? "parties");
+    else onEdit(steps[index - 1] ?? "parties");
   };
   return (
     <div className={styles.footer}>
@@ -577,7 +595,7 @@ function SetupFooter({
           disabled={props.pending || !props.offer.data}
         >
           {step === "review" ? <Check aria-hidden="true" /> : <ArrowRight aria-hidden="true" />}
-          {nextButtonLabel(step, props.completeLabel)}
+          {nextButtonLabel(steps[index + 1], props.completeLabel)}
         </Button>
       </div>
     </div>

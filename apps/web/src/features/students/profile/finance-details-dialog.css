@@ -1,13 +1,19 @@
-.finance-details-dialog {
+.finance-details-dialog,
+[data-contract-preview] {
   --contract-dialog-width: 43.2rem;
   --contract-dialog-min-height: 36.625rem;
 }
 
 @media (min-width: 48rem) {
-  .finance-details-dialog {
+  .finance-details-dialog,
+  [data-contract-preview] {
     /* User-requested proportions relative to the restored 768 × 533 px invoice. */
     max-width: min(var(--contract-dialog-width), calc(100vw - 2rem));
     min-height: min(var(--contract-dialog-min-height), calc(100dvh - 4rem));
   }
 }
 
+/* The preview has its own heading and footer. Keep the form mounted for Back. */
+body:has([data-contract-preview]) .finance-details-dialog[data-nested-dialog-open] {
+  opacity: 0;
+}

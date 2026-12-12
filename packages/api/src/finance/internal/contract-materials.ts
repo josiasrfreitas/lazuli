@@ -9,11 +9,19 @@ import {
   materialInstallmentPlan,
 } from "@lazuli/domain";
 import type { FinanceSettings, Prisma } from "@lazuli/db";
-import type { AddContractMaterialInput, ContractMaterialInput } from "@lazuli/validators";
+import { type AddContractMaterialInput, type ContractMaterialInput } from "@lazuli/validators";
 import { TRPCError } from "@trpc/server";
+import { badRequest } from "../../trpc/errors.js";
 import { lockCreationCommand } from "../../creation-command.js";
 import { toDateOnly, toDateOnlyString, type FinanceDatabase } from "./shared.js";
 import { readMaterialCardFeeRates } from "./settings.js";
+import {
+  assertScheduleInPeriod,
+  plannedTerms,
+  receivableAmounts,
+  scheduleMethods,
+  withScheduleFees,
+} from "./material-schedule.js";
 
 const ISO_DAY_START_INDEX = 8;
 const ISO_DATE_LENGTH = 10;
@@ -40,6 +48,7 @@ export async function materialOrderData(input: {
   settings: FinanceSettings | null;
   firstDueDate: string;
   scheduleAnchor?: { date: string; offset: number };
+  period?: { start: string; end: string };
   staffUserId: string;
 }): Promise<Prisma.OrderCreateWithoutContractInput> {
   const { database, material, settings, firstDueDate, staffUserId } = input;
@@ -47,8 +56,27 @@ export async function materialOrderData(input: {
   const { quote, cash, cardFeePct } = settings
     ? quotedMaterial(material, settings)
     : receivedPrice(material);
-  const scholarship = scholarshipQuote(quote, { material, cardFeePct });
-  const receivableCents = scholarship.receivableCents;
+  const { receivableCents } = scholarshipQuote(quote, { material, cardFeePct });
+  const amounts = receivableAmounts(material, receivableCents);
+  assertScheduleInPeriod(material, { firstDueDate, period: input.period });
+  const plan = {
+    methods: await scheduleMethods(database, material),
+    rates: settings
+      ? readMaterialCardFeeRates(settings.materialCardFeeRates, Number(settings.materialCardFeePct))
+      : {},
+  };
+  const installments = amounts.map((amountCents, index) => ({
+    sequenceNumber: index + 1,
+    amountCents,
+    dueDate: toDateOnly(
+      material.schedule?.[index]?.dueDate ?? addCalendarMonths(firstDueDate, index),
+    ),
+    createdById: staffUserId,
+    updatedById: staffUserId,
+    ...plannedTerms(material.schedule?.[index], { amountCents, ...plan }),
+  }));
+  const sale = materialCreateData({ orderedStages, material, quote, cash, cardFeePct });
+  if (material.schedule) withScheduleFees(sale, { receivableCents, installments });
   return {
     kind: "MATERIAL",
     principalAmountCents: receivableCents,
@@ -57,26 +85,13 @@ export async function materialOrderData(input: {
     dueDay: Number(
       (input.scheduleAnchor?.date ?? firstDueDate).slice(ISO_DAY_START_INDEX, ISO_DATE_LENGTH),
     ),
-    installmentCount: receivableCents > 0 ? 1 : 0,
+    installmentCount: amounts.length,
     createdBy: { connect: { id: staffUserId } },
     updatedBy: { connect: { id: staffUserId } },
     material: {
-      create: materialCreateData({ orderedStages, material, quote, cash, cardFeePct }),
+      create: sale,
     },
-    installments: {
-      create:
-        receivableCents > 0
-          ? [
-              {
-                sequenceNumber: 1,
-                amountCents: receivableCents,
-                dueDate: toDateOnly(firstDueDate),
-                createdById: staffUserId,
-                updatedById: staffUserId,
-              },
-            ]
-          : [],
-    },
+    installments: { create: installments },
   };
 }
 
@@ -329,14 +344,15 @@ export async function addContractMaterial(input: {
       });
     return { orderId: existing.orderId, contractId: existing.order.contractId! };
   }
-  const { contractId, anchor, monthDistance } = await materialContract(database, values);
+  const { contractId, anchor, monthDistance, period } = await materialContract(database, values);
   const settings = await database.financeSettings.findUnique({ where: { id: "singleton" } });
   const data = await materialOrderData({
     database,
     settings,
     material: values.material,
+    ...(period && { period }),
     firstDueDate: values.firstDueDate,
-    ...(values.material.receivedMethod
+    ...(values.material.receivedMethod || values.material.schedule
       ? {}
       : { scheduleAnchor: { date: anchor, offset: monthDistance } }),
     staffUserId,
@@ -363,7 +379,12 @@ export async function addContractMaterial(input: {
 async function materialContract(
   database: FinanceDatabase,
   values: AddContractMaterialInput,
-): Promise<{ contractId: string; anchor: string; monthDistance: number }> {
+): Promise<{
+  contractId: string;
+  anchor: string;
+  monthDistance: number;
+  period: { start: string; end: string } | null;
+}> {
   await database.$queryRaw`SELECT id FROM "Contract" WHERE id = ${values.contractId}::uuid FOR UPDATE`;
   const contract = await database.contract.findFirst({
     where: { id: values.contractId, deletedAt: null, terminatedAt: null },
@@ -371,27 +392,55 @@ async function materialContract(
       orders: { where: { kind: "TUITION", deletedAt: null, cancelledAt: null }, take: 1 },
     },
   });
-  const first = contract ? materialDueAnchor(contract) : null;
-  if (!contract || !first)
-    throw new TRPCError({
-      code: "BAD_REQUEST",
-      message: "Contrato indisponível para adquirir material.",
-    });
+  const first = contract && materialDueAnchor(contract);
+  if (!contract || !first) throw badRequest("Contrato indisponível para adquirir material.");
   const slots = await database.contractBook.findMany({
     where: { contractId: contract.id },
     orderBy: { semester: "asc" },
   });
   await claimPlannedBooks(database, { values, slots });
   const anchor = toDateOnlyString(first);
-  const monthDistance =
-    (Number(values.firstDueDate.slice(0, ISO_YEAR_END_INDEX)) -
-      Number(anchor.slice(0, ISO_YEAR_END_INDEX))) *
-      MONTHS_PER_YEAR +
-    Number(values.firstDueDate.slice(ISO_MONTH_START_INDEX, ISO_MONTH_END_INDEX)) -
-    Number(anchor.slice(ISO_MONTH_START_INDEX, ISO_MONTH_END_INDEX));
+  const monthDistance = monthsBetween(anchor, values.firstDueDate);
+  const period = contractPeriod(contract);
+  assertFirstDueDate(values, { anchor, monthDistance, period });
+  return { contractId: contract.id, anchor, monthDistance, period };
+}
+
+function assertFirstDueDate(
+  values: AddContractMaterialInput,
+  {
+    anchor,
+    monthDistance,
+    period,
+  }: { anchor: string; monthDistance: number; period: { start: string; end: string } | null },
+): void {
+  // A planned schedule may start any day inside the contract; other purchases follow tuition.
+  if (values.material.schedule) {
+    if (!period || values.firstDueDate < period.start || values.firstDueDate > period.end)
+      throw badRequest("O primeiro vencimento deve estar na vigência do contrato.");
+    return;
+  }
   if (!values.material.receivedMethod && values.semester === undefined)
     assertMaterialDueDate({ anchor, monthDistance, firstDueDate: values.firstDueDate });
-  return { contractId: contract.id, anchor, monthDistance };
+}
+
+function monthIndex(date: string): number {
+  return (
+    Number(date.slice(0, ISO_YEAR_END_INDEX)) * MONTHS_PER_YEAR +
+    Number(date.slice(ISO_MONTH_START_INDEX, ISO_MONTH_END_INDEX))
+  );
+}
+
+function monthsBetween(from: string, to: string): number {
+  return monthIndex(to) - monthIndex(from);
+}
+
+function contractPeriod(contract: {
+  startsOn: Date | null;
+  endsOn: Date | null;
+}): { start: string; end: string } | null {
+  if (!contract.startsOn || !contract.endsOn) return null;
+  return { start: toDateOnlyString(contract.startsOn), end: toDateOnlyString(contract.endsOn) };
 }
 
 function materialDueAnchor(contract: {
@@ -417,7 +466,7 @@ async function claimPlannedBooks(
     slots: PlannedBook[];
   },
 ): Promise<void> {
-  if (slots.length === 0 && !values.material.receivedMethod) return;
+  if (slots.length === 0 && !values.material.receivedMethod && !values.material.schedule) return;
   const acquired = await database.materialOrder.findMany({
     where: { order: { contractId: values.contractId, deletedAt: null, cancelledAt: null } },
     select: { stageId: true, items: { select: { stageId: true } } },
@@ -431,17 +480,42 @@ async function claimPlannedBooks(
         code: "CONFLICT",
         message: "Este livro já foi adquirido neste contrato.",
       });
-    if (slots.length === 0 && values.semester === undefined) continue;
-    const slot = findPlannedBook(slots, { semester: values.semester, stageId });
-    assertAgreedPrice(slot, values.material);
-    if (slot.stageId === null) {
-      slot.stageId = stageId;
-      await database.contractBook.update({
-        where: { contractId_semester: { contractId: values.contractId, semester: slot.semester } },
-        data: { stageId },
-      });
-    }
+    await claimPlannedBook(database, { values, slots, stageId });
   }
+}
+
+/** Uses the book reserved for this stage, fills an open slot, or reserves a new one. */
+async function claimPlannedBook(
+  database: FinanceDatabase,
+  {
+    values,
+    slots,
+    stageId,
+  }: { values: AddContractMaterialInput; slots: PlannedBook[]; stageId: string },
+): Promise<void> {
+  const reserved = slots.some((slot) => slot.stageId === stageId || slot.stageId === null);
+  if (values.material.schedule && !reserved) {
+    slots.push(
+      await database.contractBook.create({
+        data: {
+          contractId: values.contractId,
+          semester: (slots.at(-1)?.semester ?? 0) + 1,
+          stageId,
+          agreedPriceCents: values.material.priceOverrideCents ?? null,
+        },
+      }),
+    );
+    return;
+  }
+  if (slots.length === 0 && values.semester === undefined) return;
+  const slot = findPlannedBook(slots, { semester: values.semester, stageId });
+  assertAgreedPrice(slot, values.material);
+  if (slot.stageId !== null) return;
+  slot.stageId = stageId;
+  await database.contractBook.update({
+    where: { contractId_semester: { contractId: values.contractId, semester: slot.semester } },
+    data: { stageId },
+  });
 }
 
 function findPlannedBook(

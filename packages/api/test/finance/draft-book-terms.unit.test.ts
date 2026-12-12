@@ -1,0 +1,46 @@
+import assert from "node:assert/strict";
+import { it } from "node:test";
+import { draftBookTerms } from "../../src/finance/draft-book-terms.js";
+
+const books = ["S1", "S2"].map((stageCode) => ({ stageCode, stageId: stageCode }));
+const plan = {
+  contractId: "new",
+  startsOn: "2027-01-01",
+  asOf: "2026-12-11",
+  planned: books.map(({ stageId }) => ({ stageId, stage: { internalCode: stageId } })),
+  history: [],
+  sales: [],
+  payments: [],
+};
+const paid = { contractId: "old", paidOn: "2026-01-15", books };
+
+void it("keeps the agreed order, and blocks a partial or unknown material price", () => {
+  const sale = { ...plan, sales: books.toReversed(), payments: [[69500], [69500]] };
+  assert.deepEqual(draftBookTerms(sale), {
+    stages: ["S1", "S2"],
+    materialInstallmentsCents: [69500, 69500],
+    priorMaterialPayments: [],
+  });
+  assert.equal(
+    draftBookTerms({ ...sale, sales: books.slice(0, 1) }).materialInstallmentsCents,
+    null,
+  );
+  assert.equal(draftBookTerms({ ...sale, payments: [null] }).materialInstallmentsCents, null);
+});
+
+void it("requires a unique paid acquisition for every planned book to show zero", () => {
+  assert.deepEqual(draftBookTerms({ ...plan, history: [paid] }), {
+    stages: [],
+    materialInstallmentsCents: [],
+    priorMaterialPayments: [{ books: ["S1", "S2"], paidOn: "2026-01-15" }],
+  });
+  for (const history of [
+    [],
+    [paid, paid],
+    [{ ...paid, books: books.slice(0, 1) }],
+    [{ ...paid, contractId: "new" }],
+    [{ ...paid, paidOn: "2027-01-15" }],
+  ]) {
+    assert.equal(draftBookTerms({ ...plan, history }).materialInstallmentsCents, null);
+  }
+});

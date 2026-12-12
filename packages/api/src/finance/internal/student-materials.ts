@@ -195,6 +195,26 @@ async function openMaterialBalances(
   return openRows.map((row) => toPublicRow(row, beneficiaries));
 }
 
+export async function paidMaterialHistory(
+  database: FinanceDatabase,
+  { studentId, now }: { studentId: string; now: Date },
+): Promise<{ contractId: string | null; books: Acquisition["books"]; paidOn: string }[]> {
+  const sales = await materialSales(database, studentId);
+  return sales.flatMap((sale) => {
+    if (orderFinancialSummary(sale.order, now).status !== "QUITADO") return [];
+    const acquisition = toAcquisition(sale, now);
+    return acquisition.lastReceipt
+      ? [
+          {
+            contractId: acquisition.contractId,
+            books: acquisition.books,
+            paidOn: acquisition.lastReceipt.date,
+          },
+        ]
+      : [];
+  });
+}
+
 function toAcquisition(sale: MaterialSale, now: Date): Acquisition {
   const { financialSummary } = orderFinancialSummary(sale.order, now);
   const receipts = sale.order.installments
@@ -224,6 +244,18 @@ function toAcquisition(sale: MaterialSale, now: Date): Acquisition {
       stageCode: sale.stageCode,
     }),
   };
+}
+
+export function enrollmentForecast(input: {
+  enrollments: Awaited<ReturnType<typeof activeEnrollments>>;
+  catalog: Book[];
+  acquired: Set<string>;
+  asOf: string;
+}): string[] {
+  const collector = createCollector(input);
+  for (const enrollment of input.enrollments)
+    applyEnrollment(enrollment, { catalog: input.catalog, add: collector.add });
+  return collector.nextAcquisitions.map((book) => book.id);
 }
 
 function applyCoverage({
@@ -260,8 +292,18 @@ function applyEnrollment(
   const validPlan = plan && !plan.deletedAt && plan.stageId === book.id;
   add(book, {
     plannedId: enrollment.sourceSemesterPlacements[0]?.stage?.id,
-    neededOn: validPlan ? toDateOnlyString(plan.plannedEndOn) : null,
+    neededOn: neededOn(enrollment, validPlan ? plan : null),
   });
+}
+
+/** Regular classes need the book by the end of the semester; others follow the stage plan. */
+function neededOn(
+  enrollment: Awaited<ReturnType<typeof activeEnrollments>>[number],
+  plan: { plannedEndOn: Date } | null | undefined,
+): string | null {
+  if (enrollment.class.scheduleType === "REGULAR")
+    return toDateOnlyString(enrollment.class.semester.endDate);
+  return plan ? toDateOnlyString(plan.plannedEndOn) : null;
 }
 
 async function materialSales(

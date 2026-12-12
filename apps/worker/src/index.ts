@@ -1,4 +1,4 @@
-import { processTableExport } from "@lazuli/worker-handlers/exports";
+import { processContractPreviewPdf, processTableExport } from "@lazuli/worker-handlers/exports";
 import { flush } from "./instrumentation.js";
 import { refreshStudentHealthPending } from "@lazuli/worker-handlers";
 import { processAssessmentFile } from "@lazuli/worker-handlers/assessment-files";
@@ -6,6 +6,8 @@ import { processStudentDocument } from "@lazuli/worker-handlers/student-document
 import { processCalendarReconciliation } from "@lazuli/worker-handlers/calendar";
 import { processSessionGeneration } from "@lazuli/worker-handlers/sessions";
 import {
+  CONTRACT_PREVIEW_PDF_WORKFLOW,
+  contractPreviewPdfPayloadSchema,
   TABLE_EXPORT_WORKFLOW,
   tableExportPayloadSchema,
   STUDENT_HEALTH_REFRESH_WORKFLOW,
@@ -99,18 +101,11 @@ async function createWorker(
         return { status: "COMPLETED" };
       }),
   });
-  const exports = hatchet.task<{ artifactId: string }, { status: string }>({
-    name: TABLE_EXPORT_WORKFLOW,
-    retries: 0,
-    executionTimeout: "5m",
-    scheduleTimeout: "10m",
-    fn: runTableExport,
-  });
   return hatchet.worker("school", {
     slots: 1,
     durableSlots: 1,
     workflows: [
-      exports,
+      ...createArtifactTasks(hatchet),
       sessions,
       files,
       documents,
@@ -120,6 +115,31 @@ async function createWorker(
     ],
     handleKill: false,
   });
+}
+/** Generated files: the contract preview PDF and table exports. */
+function createArtifactTasks(
+  hatchet: Awaited<ReturnType<typeof getHatchetClient>>,
+): ReturnType<Awaited<ReturnType<typeof getHatchetClient>>["task"]>[] {
+  const previews = hatchet.task<{ artifactId: string }, { status: string }>({
+    name: CONTRACT_PREVIEW_PDF_WORKFLOW,
+    retries: 0,
+    executionTimeout: "2m",
+    scheduleTimeout: "5m",
+    fn: runContractPreviewPdf,
+  });
+  const exports = hatchet.task<{ artifactId: string }, { status: string }>({
+    name: TABLE_EXPORT_WORKFLOW,
+    retries: 0,
+    executionTimeout: "5m",
+    scheduleTimeout: "10m",
+    fn: runTableExport,
+  });
+  return [previews, exports];
+}
+function runContractPreviewPdf(payload: { artifactId: string }): Promise<{ status: string }> {
+  return runJob(CONTRACT_PREVIEW_PDF_WORKFLOW, () =>
+    processContractPreviewPdf(db, contractPreviewPdfPayloadSchema.parse(payload).artifactId),
+  );
 }
 function runTableExport(payload: { artifactId: string }): Promise<{ status: string }> {
   return runJob(TABLE_EXPORT_WORKFLOW, () =>

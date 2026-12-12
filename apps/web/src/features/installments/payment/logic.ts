@@ -14,6 +14,7 @@ import {
   initialPaymentDraft,
   paymentDraftError,
   paymentDraftReducer,
+  withPlannedMethod,
   type DraftAction,
   type PaymentDraft,
   type PreviewRow,
@@ -55,8 +56,12 @@ export function usePaymentForm(input: PaymentFormInput): PaymentFormState {
   const methods = trpc.finance.paymentMethods.useQuery();
   const confirmation = usePaymentConfirmation(input.onRegistered);
   const proofEditor = usePaymentProofEditor(confirmation.locked, setError);
-  const draft = withReceiptFields(manualDraft, proofEditor.proofs);
-  const query = usePaymentPreview(draft);
+  const receiptDraft = withReceiptFields(manualDraft, proofEditor.proofs);
+  const query = usePaymentPreview(receiptDraft);
+  const draft = withPlannedMethod(receiptDraft, {
+    preview: query.data ?? [],
+    methods: methods.data ?? [],
+  });
   useIncomingRows({ rows: input.rows, dispatch, locked: confirmation.locked });
   const change = paymentDraftDispatch({ locked: confirmation.locked, setError, dispatch });
   const submit = createPaymentSubmit({

@@ -518,3 +518,7 @@
 .materialBook[data-selected="false"] {
   width: min(100%, 15rem);
 }
+
+.layout[data-summary="false"] {
+  grid-template-columns: minmax(0, 1fr);
+}

@@ -159,6 +159,13 @@ function InvoiceTerms({ item }: { item: FinanceSchedule }): ReactElement {
     <div className={styles.terms}>
       <p>
         {paymentTerms(item)}
+        {item.plannedPayments?.map((line, index) => (
+          <span className="block text-caption" key={index}>
+            {formatDateOnlyBR(line.dueDate)} · {line.method}{" "}
+            {line.externalInstallments > 1 && `em ${line.externalInstallments}×`} ·{" "}
+            {money(line.amountCents + line.feeCents)} · Taxa {line.feePct}% ({money(line.feeCents)})
+          </span>
+        ))}
         {card ? " no cartão" : ""}
       </p>
       {card && <span>Recebimento único pela escola</span>}
@@ -234,6 +241,10 @@ export function itemAmount(schedule: FinanceSchedule): number {
   return schedule.material?.chargedAmountCents ?? schedule.totalCents;
 }
 export function paymentTerms(schedule: FinanceSchedule): string {
+  if (schedule.plannedPayments?.length)
+    return schedule.plannedPayments.length === 1
+      ? "1 parcela prevista"
+      : `${schedule.plannedPayments.length} parcelas previstas`;
   const materialValue = schedule.material;
   if (materialValue?.scholarshipPct === FULL_SCHOLARSHIP_PCT) return "Bolsa integral";
   if (typeof materialValue?.chargedAmountCents === "number")

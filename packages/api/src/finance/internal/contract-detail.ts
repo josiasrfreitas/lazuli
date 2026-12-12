@@ -45,6 +45,13 @@ type OrderView = {
   material: MaterialView | null;
   installments: {
     id: string;
+    plannedPayment?: {
+      method: string;
+      externalInstallments: number;
+      feePct: number;
+      feeCents: number;
+      chargedCents: number;
+    };
     sequence: number;
     dueDate: string;
     amountCents: number;
@@ -150,6 +157,15 @@ function projectInstallment(input: {
   return {
     id: entry.id,
     sequence: entry.sequenceNumber,
+    ...(entry.plannedMethod && {
+      plannedPayment: {
+        method: entry.plannedMethod,
+        externalInstallments: entry.plannedExternalInstallments ?? 1,
+        feePct: Number(entry.plannedCardFeePct),
+        feeCents: entry.plannedCardFeeCents ?? 0,
+        chargedCents: entry.amountCents + (entry.plannedCardFeeCents ?? 0),
+      },
+    }),
     dueDate,
     amountCents: renegotiatedInstallmentAmount(entry),
     balanceCents: ledger.collectibleRemainingCents,

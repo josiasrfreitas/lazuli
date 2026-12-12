@@ -8,7 +8,7 @@ import { studentCreateInputSchema } from "./student.js";
 const MAX_PERCENT = 100;
 const PERCENT_DECIMAL_PLACES = 4;
 const MAX_DURATION_MONTHS = 120;
-const MAX_PLANNED_BOOKS = 20;
+const MAX_PLANNED_BOOKS = 120;
 const MONTHS_PER_SEMESTER = 6;
 const MAX_MONTHLY_AMOUNT_CENTS = 1_000_000_000;
 const MAX_PERSISTED_AMOUNT_CENTS = 2_147_483_647;
@@ -35,6 +35,22 @@ const newContractPayerSchema = payerCreateInputSchema;
 export const contractMaterialInputSchema = z
   .object({
     receivedMethod: paymentMethodSchema.optional(),
+    firstDueDate: civilDateSchema.optional(),
+    schedule: z
+      .array(
+        z
+          .object({
+            method: paymentMethodSchema,
+            dueDate: civilDateSchema.optional(),
+            externalInstallments: z.number().int().min(1).max(MAX_DURATION_MONTHS),
+            amountCents: z.number().int().positive().max(MAX_PERSISTED_AMOUNT_CENTS).optional(),
+            cardFeePct: percentage.refine((value) => value < MAX_PERCENT).optional(),
+          })
+          .strict(),
+      )
+      .min(1)
+      .max(MAX_DURATION_MONTHS)
+      .optional(),
     stageIds: z.array(z.string().uuid()).min(1, "Selecione pelo menos um livro."),
     category: z.enum(["CHILD", "ADULT"]),
     scholarshipPct: scholarshipPercentage.optional(),
@@ -92,19 +108,64 @@ export const contractMaterialInputSchema = z
     },
   )
   .superRefine((input, context) => {
-    if ((input.scholarshipPct ?? 0) > 0 && !input.scholarshipAgreement?.trim())
-      context.addIssue({
-        code: "custom",
-        path: ["scholarshipAgreement"],
-        message: "Informe o motivo da bolsa do material.",
-      });
-    if (!(input.scholarshipPct ?? 0) && input.scholarshipAgreement?.trim())
-      context.addIssue({
-        code: "custom",
-        path: ["scholarshipPct"],
-        message: "Informe o percentual da bolsa de material.",
-      });
+    for (const issue of [...scheduleIssues(input), ...scholarshipIssues(input)])
+      context.addIssue({ code: "custom", ...issue });
   });
+
+type MaterialIssue = { path: string[]; message: string };
+type MaterialTerms = {
+  payment: "INSTALLMENTS" | "CASH";
+  installmentCount: number;
+  receivedMethod?: string | null | undefined;
+  schedule?: { amountCents?: number | undefined }[] | undefined;
+  scholarshipPct?: number | null | undefined;
+  scholarshipAgreement?: string | null | undefined;
+};
+
+function scheduleIssues(input: MaterialTerms): MaterialIssue[] {
+  if (!input.schedule) return [];
+  const issues: MaterialIssue[] = [];
+  const amounts = input.schedule.filter((line) => line.amountCents !== undefined).length;
+  if (amounts > 0 && amounts !== input.schedule.length)
+    issues.push({
+      path: ["schedule"],
+      message: "Informe o valor de todas as parcelas ou de nenhuma.",
+    });
+  // The schedule replaces the single purchase terms, so those must stay at their defaults.
+  if (input.payment !== "CASH" || input.installmentCount !== 1 || input.receivedMethod)
+    issues.push({
+      path: ["schedule"],
+      message: "Informe os termos de pagamento em cada parcela prevista.",
+    });
+  return issues;
+}
+
+function scholarshipIssues(input: MaterialTerms): MaterialIssue[] {
+  const percent = input.scholarshipPct ?? 0;
+  const reason = input.scholarshipAgreement?.trim();
+  if (percent > 0 && !reason)
+    return [{ path: ["scholarshipAgreement"], message: "Informe o motivo da bolsa do material." }];
+  if (percent === 0 && reason)
+    return [{ path: ["scholarshipPct"], message: "Informe o percentual da bolsa de material." }];
+  return [];
+}
+
+export function materialDueDatesInPeriod(
+  schedule: NonNullable<ContractMaterialInput["schedule"]>,
+  period: { firstDueDate: string; startsOn: string; endsOn: string },
+): boolean {
+  let previous = "";
+  return schedule.every((row, index) => {
+    const due = row.dueDate ?? addCalendarMonths(period.firstDueDate, index);
+    const valid =
+      (index !== 0 || due === period.firstDueDate) &&
+      due >= previous &&
+      due >= period.startsOn &&
+      due <= period.endsOn;
+    previous = due;
+    return valid;
+  });
+}
 
 export const addContractMaterialInputSchema = z
   .object({
@@ -115,6 +176,29 @@ export const addContractMaterialInputSchema = z
     material: contractMaterialInputSchema,
   })
   .strict();
+
+function acquisitionsFitContract(
+  input: {
+    books?: { acquisition?: ContractMaterialInput | undefined }[] | undefined;
+    material?: ContractMaterialInput | undefined;
+    startsOn: string;
+    firstDueDate: string;
+  },
+  endsOn: string,
+): boolean {
+  const acquisitions =
+    input.books?.flatMap((book) => (book.acquisition ? [book.acquisition] : [])) ??
+    (input.material ? [input.material] : []);
+  return acquisitions.every(
+    (material) =>
+      !material.schedule ||
+      materialDueDatesInPeriod(material.schedule, {
+        startsOn: input.startsOn,
+        endsOn,
+        firstDueDate: material.firstDueDate ?? input.firstDueDate,
+      }),
+  );
+}
 
 export type ContractMaterialInput = z.infer<typeof contractMaterialInputSchema>;
 export type AddContractMaterialInput = z.infer<typeof addContractMaterialInputSchema>;
@@ -128,9 +212,8 @@ type PlannedBook = {
 function booksMatchContract(books: readonly PlannedBook[], semesters: number): boolean {
   const stageIds = books.flatMap(({ stageId }) => (stageId ? [stageId] : []));
   return (
-    books.length === semesters &&
     new Set(stageIds).size === stageIds.length &&
-    books.every((book) => bookMatchesSemester(book, books.length))
+    books.every((book) => bookMatchesSemester(book, semesters))
   );
 }
 
@@ -145,11 +228,19 @@ function bookMatchesSemester(book: PlannedBook, semesters: number): boolean {
   );
 }
 
+const contractMaterialIntentSchema = contractMaterialInputSchema.refine(
+  (input) => !input.receivedMethod,
+  {
+    path: ["receivedMethod"],
+    message: "Registre o pagamento no financeiro do aluno após criar o contrato.",
+  },
+);
+
 export const createMonthlyContractInputSchema = z
   .object({
     commandId: z.string().uuid(),
     renewedFromId: z.string().uuid().optional(),
-    material: contractMaterialInputSchema.optional(),
+    material: contractMaterialIntentSchema.optional(),
     books: z
       .array(
         z
@@ -157,11 +248,10 @@ export const createMonthlyContractInputSchema = z
             stageId: z.string().uuid().nullable(),
             agreedPriceCents: z.number().int().positive().max(MAX_PERSISTED_AMOUNT_CENTS).nullish(),
             acquisitionSemester: z.number().int().positive().nullable(),
-            acquisition: contractMaterialInputSchema.optional(),
+            acquisition: contractMaterialIntentSchema.optional(),
           })
           .strict(),
       )
-      .min(1)
       .max(MAX_PLANNED_BOOKS)
       .optional(),
     studentId: z.string().uuid().optional(),
@@ -221,18 +311,14 @@ export const createMonthlyContractInputSchema = z
     }
   })
   .superRefine((input, context) => {
-    const firstBook = input.books?.[0];
-    if (firstBook && !firstBook.acquisition && firstBook.acquisitionSemester !== 1) {
-      context.addIssue({
-        code: "custom",
-        path: ["books", 0, "acquisitionSemester"],
-        message: "O pagamento do primeiro livro deve ocorrer no primeiro semestre.",
-      });
-    }
-  })
-  .superRefine((input, context) => {
     const end = input.endsOn ?? addCalendarMonths(input.startsOn, input.durationMonths);
     const semesters = nearestContractUnits({ start: input.startsOn, end }, MONTHS_PER_SEMESTER);
+    if (!acquisitionsFitContract(input, end))
+      context.addIssue({
+        code: "custom",
+        path: ["books"],
+        message: "Confira a ordem dos vencimentos e a vigência do contrato.",
+      });
     if (input.books && (input.material || !booksMatchContract(input.books, semesters))) {
       context.addIssue({
         code: "custom",

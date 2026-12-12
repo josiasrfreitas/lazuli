@@ -7,7 +7,6 @@ import Link from "next/link";
 import { ArrowLeft, ArrowRight, Check, X } from "lucide-react";
 import {
   ToastAlert,
-  Alert,
   Button,
   Dialog,
   DialogBackdrop,
@@ -23,7 +22,7 @@ import { IntakeNameField } from "./intake-name-field";
 import { AddressStep } from "./address-step";
 import { IntakeStudentFields } from "./dados-step";
 import { IntakePedagogy, IntakePedagogyControls, type IntakeFilters } from "./intake-pedagogy";
-import { IntakeContract } from "./intake-contract";
+import { EnrollmentContractFields } from "./intake-contract";
 import { IntakeDialogHeading, IntakeDialogLoading } from "./intake-dialog-chrome";
 import type { EnrollmentModel, IntakeStep } from "./new-student-dialog";
 
@@ -31,6 +30,7 @@ const DOCUMENT_PANEL_EXIT_MS = 160;
 
 function previousStep(model: EnrollmentModel): IntakeStep {
   const { step } = model;
+  if (step === "material") return "contract";
   if (step === "contract") return "pedagogy";
   if (step === "pedagogy") {
     if (model.existingStudentId && model.stepCompletion.address && !model.stepCompletion.student)
@@ -117,7 +117,7 @@ function EnrollmentMainContent({ model }: { model: EnrollmentModel }): ReactJSX.
   const panelVisible = step === "student" && (panelOpen || panelPresent);
   return (
     <DialogContent
-      className="enrollment-dialog-motion w-[calc(100%-2rem)] md:w-[calc(100%-2rem)] max-w-7xl md:max-w-7xl data-[step=address]:md:max-w-4xl data-[step=student]:data-[documents=false]:md:max-w-4xl data-[documents=true]:md:max-w-7xl data-[step=pedagogy]:h-[min(54rem,calc(100dvh-2rem))] data-[step=pedagogy]:max-h-[calc(100dvh-2rem)] data-[step=pedagogy]:pb-3 data-[step=contract]:md:max-w-6xl data-[step=contract]:h-[min(48rem,calc(100dvh-4rem))]"
+      className="enrollment-dialog-motion w-[calc(100%-2rem)] md:w-[calc(100%-2rem)] max-w-7xl md:max-w-7xl data-[step=address]:md:max-w-4xl data-[step=student]:data-[documents=false]:md:max-w-4xl data-[documents=true]:md:max-w-7xl data-[step=pedagogy]:h-[min(54rem,calc(100dvh-2rem))] data-[step=pedagogy]:max-h-[calc(100dvh-2rem)] data-[step=pedagogy]:pb-3 data-[step=contract]:md:max-w-6xl data-[step=contract]:h-[min(48rem,calc(100dvh-4rem))] data-[step=material]:md:max-w-6xl data-[step=material]:h-[min(48rem,calc(100dvh-4rem))]"
       data-step={step}
       data-documents={panelVisible}
       ref={popup}
@@ -126,7 +126,7 @@ function EnrollmentMainContent({ model }: { model: EnrollmentModel }): ReactJSX.
       }
     >
       <EnrollmentDialogHeader model={model} />
-      {step === "contract" && !model.existingContract ? (
+      {(step === "contract" || step === "material") && !model.existingContract ? (
         <div key={step} className={`${documentStyles.stepTransition} flex min-h-0 flex-1 flex-col`}>
           <EnrollmentContractFields model={model} />
         </div>
@@ -150,10 +150,12 @@ function EnrollmentDialogHeader({ model }: { model: EnrollmentModel }): ReactJSX
       <IntakeDialogHeading
         compact={step === "student"}
         onStepChange={(next) => {
-          if (!model.pending && !(next === "contract" && model.existingContract)) {
+          const contractPart = next === "contract" || next === "material";
+          if (!model.pending && !(contractPart && model.existingContract)) {
             model.setStep(next);
             model.setError("");
-            if (next === "contract") model.setVisitedContract(true);
+            if (contractPart) model.setVisitedContract(true);
+            model.setContractEntry(undefined);
           }
         }}
         avatar={
@@ -230,30 +232,6 @@ function EnrollmentForm({ model }: { model: EnrollmentModel }): ReactJSX.Element
         {error && <ToastAlert variant="destructive">{error}</ToastAlert>}
       </form>
     </DialogBody>
-  );
-}
-
-function EnrollmentContractFields({ model }: { model: EnrollmentModel }): ReactJSX.Element {
-  if (model.existingContract)
-    return (
-      <Alert variant="success">
-        O contrato deste aluno já está cadastrado. Confirme para salvar as alterações das outras
-        etapas.
-      </Alert>
-    );
-  return (
-    <IntakeContract
-      state={model.contract}
-      student={model.state.fields}
-      existingStudentId={model.existingStudentId}
-      offer={model.offer}
-      pending={model.pending}
-      error={model.error}
-      suggestedStageId={model.stageId}
-      onComplete={() => model.requestSave(true)}
-      onBack={() => model.setStep("pedagogy")}
-      onSaveWithout={() => model.requestSave(false)}
-    />
   );
 }
 

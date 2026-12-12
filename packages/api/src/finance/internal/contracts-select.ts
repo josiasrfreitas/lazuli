@@ -123,6 +123,10 @@ export const contractSelect = {
         orderBy: { sequenceNumber: "asc" },
         select: {
           id: true,
+          plannedMethod: true,
+          plannedCardFeeCents: true,
+          plannedCardFeePct: true,
+          plannedExternalInstallments: true,
           sequenceNumber: true,
           amountCents: true,
           dueDate: true,

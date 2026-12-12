@@ -258,3 +258,6 @@ export const PERIODIC_WORKFLOWS = {
 
 export const TABLE_EXPORT_WORKFLOW = "table-export";
 export const tableExportPayloadSchema = z.object({ artifactId: z.string().uuid() }).strict();
+
+export const CONTRACT_PREVIEW_PDF_WORKFLOW = "contract-preview-pdf";
+export const contractPreviewPdfPayloadSchema = z.object({ artifactId: z.string().uuid() }).strict();

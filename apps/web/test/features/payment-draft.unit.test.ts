@@ -5,6 +5,7 @@ import {
   paymentDraftError,
   paymentDraftReducer,
   receiptInstallmentCount,
+  withPlannedMethod,
   type PaymentDraft,
 } from "../../src/features/installments/payment/draft.js";
 import {
@@ -108,4 +109,35 @@ void it("selects only visible eligible rows and preserves selections outside the
   );
   assert.deepEqual(toggleVisibleSelection(added, [PAYMENT_ROW, paid]), [outside]);
   assert.deepEqual(toggleSelected([outside], paid), [outside]);
+});
+
+void it("suggests the planned method and card installments until someone picks a method", () => {
+  const methods = [
+    { code: "PIX", allowsExternalInstallments: false },
+    { code: "CREDIT", allowsExternalInstallments: true },
+  ];
+  const planned = PAYMENT_PREVIEW.map((row) => ({
+    ...row,
+    line: row.line && {
+      ...row.line,
+      materialReceipt: {
+        name: "Essentials 1",
+        chargedCents: 25_556,
+        feeCents: 2556,
+        netCents: 23_000,
+        plannedMethod: "CREDIT",
+        plannedExternalInstallments: 2,
+      },
+    },
+  }));
+  const suggested = withPlannedMethod(PAYMENT_DRAFT, { preview: planned, methods });
+  assert.equal(suggested.method, "CREDIT");
+  assert.equal(suggested.externalFinancing, true);
+  assert.equal(draftReceipts(suggested, planned)[0]?.externalInstallments, 2);
+  const chosen = paymentDraftReducer(PAYMENT_DRAFT, { type: "method", value: "PIX" });
+  assert.equal(withPlannedMethod(chosen, { preview: planned, methods }).method, "PIX");
+  assert.equal(
+    withPlannedMethod(PAYMENT_DRAFT, { preview: PAYMENT_PREVIEW, methods }),
+    PAYMENT_DRAFT,
+  );
 });

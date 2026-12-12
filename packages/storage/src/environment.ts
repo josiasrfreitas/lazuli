@@ -1,10 +1,9 @@
 import { createStorage } from "./storage.js";
-import type { Storage } from "./contracts.js";
 import { storageConfig } from "./config.js";
 
-let instance: Storage | undefined;
+let instance: ReturnType<typeof createStorage> | undefined;
 
-export function getStorage(): Storage {
+export function getStorage(): ReturnType<typeof createStorage> {
   instance ??= createStorage(storageConfig());
   return instance;
 }

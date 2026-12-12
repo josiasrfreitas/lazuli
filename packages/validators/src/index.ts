@@ -6,7 +6,11 @@ export {
   listContractsInputSchema,
   contractPartySearchInputSchema,
 } from "./contracts.js";
-export { contractMaterialInputSchema, addContractMaterialInputSchema } from "./contracts.js";
+export {
+  contractMaterialInputSchema,
+  addContractMaterialInputSchema,
+  materialDueDatesInPeriod,
+} from "./contracts.js";
 export type { ContractMaterialInput, AddContractMaterialInput } from "./contracts.js";
 export type { CreateMonthlyContractInput } from "./contracts.js";
 export { financeSettingsInputSchema, tuitionFloorCents } from "./finance-settings.js";
@@ -295,3 +299,7 @@ export { teachingProgramImportSchema, trackAgeGroupSchema } from "./teaching-pro
 export * from "./formation-case.js";
 export { tableExportSchema, type TableExportRequest } from "./table-export.js";
 export * from "./expense.js";
+export {
+  requestContractPreviewPdfSchema,
+  contractPreviewSnapshotSchema,
+} from "./contract-preview.js";
