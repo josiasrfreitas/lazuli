@@ -1,8 +1,14 @@
 "use client";
 import * as Sentry from "@sentry/nextjs";
-import NextError from "next/error";
 import { useEffect, type ReactElement } from "react";
 
+import { ErrorScreen } from "~/components/status-screen/error-screen";
+import { applyStoredTheme, THEME_BOOTSTRAP } from "~/lib/theme";
+import { fontVariables } from "./fonts";
+
+import "./globals.css";
+
+/** Replaces the root layout, so it brings its own document, styles, fonts and theme. */
 export default function GlobalError({
   error,
 }: {
@@ -12,10 +18,28 @@ export default function GlobalError({
     // Server render failures are captured by onRequestError with their original stack.
     if (!error.digest) Sentry.captureException(error);
   }, [error]);
+  // The head script covers a server render; a client render does not run it.
+  useEffect(applyStoredTheme, []);
   return (
-    <html lang="pt-BR">
+    <html
+      lang="pt-BR"
+      className={`dark ${fontVariables}`}
+      data-theme="dark"
+      suppressHydrationWarning
+    >
+      <head>
+        <title>Algo deu errado | Lazuli</title>
+        <script dangerouslySetInnerHTML={{ __html: THEME_BOOTSTRAP }} />
+      </head>
       <body>
-        <NextError statusCode={0} />
+        {/* The root layout failed, so only a full load can fetch the page again. */}
+        <ErrorScreen
+          digest={error.digest}
+          placement="page"
+          retry={() => {
+            globalThis.location.reload();
+          }}
+        />
       </body>
     </html>
   );
