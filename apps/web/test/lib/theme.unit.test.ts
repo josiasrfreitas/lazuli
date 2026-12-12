@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { runInNewContext } from "node:vm";
-import { THEME_BOOTSTRAP, THEME_STORAGE_KEY, toggleTheme } from "../../src/lib/theme.js";
+import {
+  applyStoredTheme,
+  THEME_BOOTSTRAP,
+  THEME_STORAGE_KEY,
+  toggleTheme,
+} from "../../src/lib/theme.js";
 
 type TestPage = {
   document: object;
@@ -81,6 +86,27 @@ for (const blocked of [false, true]) {
     toggleTheme();
     tab.expectTheme("dark");
     if (!blocked) assert.equal(tab.localStorage.getItem(THEME_STORAGE_KEY), "dark");
+  });
+}
+
+for (const blocked of [false, true]) {
+  void it(`keeps the chosen theme on an error screen with storage ${blocked ? "blocked" : "available"}`, (context) => {
+    const tab = page(null, blocked);
+    context.after(() => {
+      Reflect.deleteProperty(globalThis, "document");
+      Reflect.deleteProperty(globalThis, "localStorage");
+    });
+    Object.defineProperty(globalThis, "document", { configurable: true, value: tab.document });
+    Object.defineProperty(globalThis, "localStorage", {
+      configurable: true,
+      value: tab.localStorage,
+    });
+    tab.load();
+    applyStoredTheme();
+    tab.expectTheme("dark");
+    toggleTheme();
+    applyStoredTheme();
+    tab.expectTheme("light");
   });
 }
 

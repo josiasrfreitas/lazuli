@@ -37,14 +37,15 @@ export function toggleTheme(): void {
  * global error boundary): the saved choice, or dark, the app's default.
  */
 export function applyStoredTheme(): void {
-  let saved: string | null = null;
+  const root = document.documentElement;
+  let saved: string | null | undefined;
   try {
     saved = localStorage.getItem(THEME_STORAGE_KEY);
   } catch {
-    // Storage blocked: keep the default.
+    // Storage blocked: a choice made in this document lives only on the root.
+    saved = root.dataset.theme;
   }
   const light = saved === "light";
-  const root = document.documentElement;
   root.classList.toggle("light", light);
   root.classList.toggle("dark", !light);
   root.dataset.theme = light ? "light" : "dark";
