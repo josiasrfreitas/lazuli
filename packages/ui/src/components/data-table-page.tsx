@@ -33,14 +33,25 @@ export const DataTablePage = forwardRef<HTMLDivElement, DataTablePageProps>(
       ref={ref}
     >
       <div
-        className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-lg bg-toolbar px-3 py-2.5 dark:bg-transparent"
+        className={cn(
+          "flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-lg px-3 py-2.5",
+          // Pedra sets the toolbar straight on the page; the teacher area keeps its band.
+          "teacher:bg-toolbar teacher:dark:bg-transparent",
+        )}
         data-slot="data-table-page-toolbar"
       >
         <div
           className="flex flex-wrap items-baseline gap-x-3 gap-y-1"
           data-slot="data-table-page-header"
         >
-          <h1 className="font-display text-h2 font-semibold text-heading">{title}</h1>
+          <h1
+            className={cn(
+              "font-display text-page-title font-medium text-heading",
+              "teacher:text-h2 teacher:font-semibold teacher:tracking-normal",
+            )}
+          >
+            {title}
+          </h1>
           {summary === undefined ? null : (
             <p className="text-caption text-muted-foreground">{summary}</p>
           )}

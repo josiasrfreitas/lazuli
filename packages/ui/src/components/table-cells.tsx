@@ -33,8 +33,12 @@ function TableSortIcon({ direction }: { direction: TableSortDirection | undefine
   );
 }
 
-/** Column-label typography, shared by the header cell and its sort button. */
-const tableHeadLabel = "text-micro font-semibold tracking-label uppercase";
+/**
+ * Column-label typography, shared by the header cell and its sort button. Pedra
+ * reads the label in sentence case; the teacher area keeps its small capitals.
+ */
+const tableHeadLabel =
+  "text-caption font-medium tracking-label teacher:text-micro teacher:font-semibold teacher:uppercase";
 const tableHeadSpacing = {
   dense: "h-8 px-1.5",
   compact: "h-8 px-3",
@@ -44,7 +48,9 @@ const tableHeadSpacing = {
 export function tableHeadClassName(density: TableDensity = "default"): string {
   return cn(
     tableHeadSpacing[density],
-    "text-left align-middle whitespace-nowrap text-table-heading-foreground",
+    "text-left align-middle whitespace-nowrap",
+    // Pedra's column labels take the muted ink; panels still derive from the strong heading role.
+    "text-muted-foreground teacher:text-table-heading-foreground",
     tableHeadLabel,
   );
 }

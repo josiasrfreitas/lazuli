@@ -12,7 +12,7 @@ const mergeClassNames = extendTailwindMerge({
   extend: {
     theme: {
       spacing: ["control-xs", "control-sm", "control-md", "control-lg"],
-      text: ["display", "h1", "h2", "h3", "body", "control", "caption", "micro"],
+      text: ["display", "h1", "page-title", "h2", "h3", "body", "control", "caption", "micro"],
     },
   },
 });
