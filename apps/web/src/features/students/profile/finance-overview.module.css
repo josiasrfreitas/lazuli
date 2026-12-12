@@ -81,14 +81,6 @@
 .contractDatesRow dd.dueValue {
   font-weight: 700;
 }
-.management {
-  display: grid;
-  min-width: 12rem;
-  gap: 0.25rem;
-}
-.management > button {
-  justify-content: flex-start;
-}
 @media (max-width: 640px) {
   .essentials {
     grid-template-columns: repeat(2, minmax(0, 1fr));

@@ -117,38 +117,6 @@
 .rate meter::-moz-meter-bar {
   background: var(--info);
 }
-.headline {
-  font-size: 2rem;
-  font-weight: 600;
-  line-height: 1.1;
-  color: var(--heading);
-  font-variant-numeric: tabular-nums;
-}
-.strip {
-  overflow: hidden;
-  border-radius: 0.25rem;
-}
-.legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem 1.25rem;
-  font-size: 0.875rem;
-}
-.legend span::before {
-  content: "";
-  display: inline-block;
-  width: 0.55rem;
-  height: 0.55rem;
-  margin-right: 0.4rem;
-  border-radius: 50%;
-  background: var(--success);
-}
-.legend span:nth-child(2)::before {
-  background: var(--destructive);
-}
-.legend span:nth-child(3)::before {
-  background: var(--warning);
-}
 .warning {
   color: var(--warning);
 }
@@ -217,12 +185,4 @@
 .page header :is(input, select):focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
-}
-
-.attendanceValue {
-  font-size: 2rem;
-  font-weight: 600;
-  line-height: 1.1;
-  color: var(--info);
-  font-variant-numeric: tabular-nums;
 }

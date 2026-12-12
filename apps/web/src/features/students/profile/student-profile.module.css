@@ -49,17 +49,6 @@
   align-items: center;
   gap: 0.5rem;
 }
-.pedagogyContent {
-  display: grid;
-  min-width: 0;
-  gap: 1.25rem;
-}
-.pedagogyContent > :first-child {
-  justify-self: start;
-}
-.pedagogyContent > :only-child {
-  justify-self: stretch;
-}
 
 .sections[data-entering] > :global([data-slot="tabs"]) > :global([data-slot="tabs-panel"]) > * {
   animation: student-data-arrive 560ms cubic-bezier(0.16, 1, 0.3, 1) 80ms both;
@@ -148,12 +137,6 @@
   to {
     opacity: 1;
   }
-}
-
-.detailLink {
-  --interactive: var(--brand-link);
-  --interactive-hover: var(--brand-link-hover);
-  --interactive-active: var(--brand-link-active);
 }
 
 .sections {

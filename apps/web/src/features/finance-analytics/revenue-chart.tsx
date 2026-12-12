@@ -21,7 +21,7 @@ const MONTHS_PER_YEAR = 12;
 const MONTHS_PER_HALF = 6;
 
 export type Analytics = RouterOutputs["finance"]["analytics"];
-export type CashMonth = Analytics["months"][number];
+type CashMonth = Analytics["months"][number];
 
 const MONTH_KEY_LENGTH = 7;
 const YEAR_LENGTH = 4;

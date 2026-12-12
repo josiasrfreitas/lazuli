@@ -187,10 +187,18 @@ Storybook loads the same woff2 files through `apps/storybook/.storybook/globals.
 
 ### Left for the modules
 
-- 52 CSS modules in `apps/web/src` use `var(--card)`; 39 of them also draw `1px solid
-  var(--border)`. Those drop the rule, and every one that holds a focusable control handles
-  `--focus-gap` as described above.
-- The gold stripe on pending rows and the gold dot on the rail are not wired yet; `--attention`
+The module pass is done. What remains:
+
+- 49 CSS modules in `apps/web/src` use `var(--card)`; 34 of them still draw `1px solid
+  var(--border)`, 17 on the same rule as the card tone. Most of these are boxes nested inside a
+  card, dialog or popover (list items, proposals, notices, summaries), where tone alone does not
+  separate them from their parent, so the rule stays, as `surface.css` keeps it inside overlays.
+  The rest are modules shared with the teacher area (`stage-planning`,
+  `pedagogical-follow-up`) and the `follow-up-workshop` prototypes, which keep their rules. Two
+  are not nested and were not reviewed: `.panel` in `class-organization/formation.module.css` and
+  the floating `.rail` in `components/record-tabs-rail.module.css`.
+- The gold stripe is wired: `--attention` marks pending groups on Início
+  (`admin-home/home-pending.module.css`). The gold dot on the rail is not; `--navigation-attention`
   has no consumer outside `/design-system`.
 
 ## Forms

@@ -2,10 +2,6 @@
   height: min(44rem, calc(100dvh - 4rem));
 }
 
-.wideDialog {
-  height: min(52rem, calc(100dvh - 4rem));
-}
-
 .dialogHeading {
   display: grid;
   min-width: 0;
@@ -327,25 +323,6 @@
 
   .dialogHeading :global([data-slot="stepper-step"] > [aria-hidden]) {
     display: none;
-  }
-
-  .pedagogyFooter {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    gap: 0.5rem 1rem;
-  }
-
-  .pedagogyFooter > p {
-    grid-column: 1 / -1;
-    grid-row: 1;
-  }
-
-  .pedagogyFooter > button {
-    grid-row: 2;
-  }
-
-  .pedagogyFooter > button:last-child {
-    justify-self: end;
   }
 
   .weeklySchedule {

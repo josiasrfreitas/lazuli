@@ -22,7 +22,6 @@
 .activity strong {
   font-weight: 600;
 }
-.ordinal,
 .hourNumber {
   font-variant-numeric: tabular-nums;
   font-family: var(--font-numeric);
@@ -92,9 +91,7 @@
 }
 .mapToolbar,
 .programControls,
-.unitControls,
 .programSelection,
-.unitPicker,
 .unitActions {
   display: flex;
   align-items: center;
@@ -110,14 +107,10 @@
 .mapToolbar:has([data-slot="segmented-control"]) > button {
   margin-inline-end: var(--capsule-inset);
 }
-.programControls,
-.unitControls {
+.programControls {
   gap: 0.75rem;
   min-width: 0;
   flex-wrap: wrap;
-}
-.unitControls {
-  flex: 1 1 auto;
 }
 .programSelection {
   gap: 0.625rem;
@@ -127,21 +120,6 @@
 .programLoad {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-}
-.unitPicker {
-  max-width: 100%;
-}
-.unitPicker select {
-  max-width: 100%;
-  min-height: 2rem;
-  padding: 0.25rem 0.5rem;
-  border: 1px solid var(--input);
-  border-radius: var(--radius-md);
-  background: var(--card);
-  color: var(--foreground);
-  font: inherit;
-  font-size: var(--lz-text-control);
-  cursor: pointer;
 }
 .unitActions {
   gap: 0.25rem;
@@ -257,40 +235,12 @@
 .pageNumberField {
   max-width: 9rem;
 }
-.referenceBlock {
-  min-width: 0;
-}
-.referenceBlock + .referenceBlock {
-  border-top: 1px solid var(--border);
-  padding-block-start: 0.625rem;
-}
-.referenceHead {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: var(--lz-text-caption);
-}
-.bookIdentity,
-.referenceFields,
 .pages,
 .durationRows {
   display: grid;
   gap: 0.625rem 1rem;
   min-width: 0;
   align-items: start;
-}
-.freePages {
-  color: var(--muted-foreground);
-  font-size: var(--lz-text-control);
-}
-.freePages summary {
-  width: fit-content;
-  cursor: pointer;
-  padding-block: 0.25rem;
-}
-.freePages[open] .pages {
-  margin-block-start: 0.5rem;
-  color: var(--foreground);
 }
 .pages {
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -328,18 +278,6 @@
 .fieldLabel {
   font-weight: 500;
 }
-
-@container (min-width: 28rem) {
-  .bookIdentity {
-    grid-template-columns: minmax(0, 1fr) minmax(9rem, 34%);
-    align-items: start;
-  }
-}
-@container (min-width: 28rem) {
-  .referenceFields {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
 @media (max-width: 700px) {
   .detailHeading {
     grid-template-columns: minmax(0, 1fr) auto;
@@ -365,13 +303,9 @@
     display: grid;
     gap: 0.375rem;
   }
-  .programControls,
-  .unitControls {
+  .programControls {
     justify-content: space-between;
     gap: 0.25rem;
-  }
-  .unitPicker select {
-    min-height: 2.25rem;
   }
   .activity {
     grid-template-columns: 1.5rem minmax(0, 1fr) auto auto;

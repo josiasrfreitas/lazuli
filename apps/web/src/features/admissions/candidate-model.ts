@@ -56,16 +56,3 @@ export function parseCandidateDraft(
     ...draft,
   });
 }
-export function candidateSubmitLabel(
-  pending: boolean,
-  options: {
-    step: number;
-    editing: boolean;
-  },
-): string {
-  const { step, editing } = options;
-
-  if (pending) return "Salvando…";
-  if (step === 0) return "Continuar";
-  return editing ? "Salvar alterações" : "Cadastrar lead";
-}

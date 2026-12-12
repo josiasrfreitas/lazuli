@@ -1,8 +1,3 @@
-.dialog {
-  width: calc(100vw - 48px);
-  max-width: 1280px;
-}
-
 .layout {
   display: grid;
   grid-template-columns: minmax(0, 1.8fr) minmax(320px, 1fr);
@@ -188,10 +183,6 @@
 }
 
 @media (max-width: 959px) {
-  .dialog {
-    width: calc(100vw - 24px);
-  }
-
   .layout {
     grid-template-columns: minmax(0, 1fr);
     gap: 20px;

@@ -127,8 +127,7 @@
   background: var(--card);
 }
 .metricCard h2,
-.agenda h2,
-.details h2 {
+.agenda h2 {
   display: flex;
   align-items: center;
   gap: 0.5rem;
@@ -147,9 +146,7 @@
 .metricCard[data-health] h2 svg {
   color: var(--destructive);
 }
-.metricCard p,
-.explanation,
-.details > p {
+.metricCard p {
   color: var(--muted-foreground);
   font-size: var(--lz-text-caption);
   line-height: 1.5;
@@ -245,40 +242,6 @@
   font-family: var(--lz-font-numeric);
   font-variant-numeric: tabular-nums;
 }
-.previewRows {
-  display: grid;
-  gap: 0.5rem;
-  min-height: 3rem;
-  font-size: var(--lz-text-caption);
-}
-.previewRows > div {
-  display: flex;
-  justify-content: space-between;
-  gap: 1rem;
-}
-.previewRows > span {
-  color: var(--muted-foreground);
-}
-.previewRows strong {
-  font-family: var(--lz-font-numeric);
-}
-.details {
-  display: grid;
-  gap: 1rem;
-  min-width: 0;
-  padding-block: 1.25rem;
-  border-top: 1px solid var(--border);
-}
-.details header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 1rem;
-}
-.details h2:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 0.25rem;
-}
 .detailLink {
   color: var(--interactive);
   text-decoration: underline;
@@ -297,25 +260,6 @@
   gap: 0.75rem;
   height: 36rem;
   min-width: 0;
-}
-.calendarSkeleton {
-  flex: 1;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--muted);
-}
-.registrationSkeleton {
-  display: grid;
-  align-content: start;
-  gap: 2.25rem;
-  min-height: 28rem;
-  padding-block: 1.25rem;
-}
-.documentSkeleton {
-  min-height: 26rem;
-  margin-top: 1rem;
-  background: var(--muted);
-  border-radius: var(--radius-md);
 }
 @media (min-width: 901px) {
   .overviewGrid {
@@ -422,13 +366,6 @@
   .healthBands strong {
     font-size: 1.25rem;
   }
-}
-
-.previewRows > div > span {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .occurrenceTotals {
@@ -664,12 +601,6 @@
   color: var(--heading);
   font-weight: 500;
 }
-.healthFocusName {
-  grid-column: 1 / -1;
-  display: grid;
-  gap: 0.25rem;
-  min-width: 0;
-}
 .healthFocus small {
   font-size: var(--lz-text-micro);
   color: var(--muted-foreground);
@@ -743,8 +674,7 @@
     grid-column: 3;
     grid-row: 1;
   }
-  .healthFocus strong,
-  .healthFocusName {
+  .healthFocus strong {
     grid-column: 2;
     grid-row: 1;
   }
