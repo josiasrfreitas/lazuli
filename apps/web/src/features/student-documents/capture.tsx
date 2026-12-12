@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useMemo, type ReactElement } from "react";
 import { documentToastKey, fileJobState, notifyFileJob } from "~/features/shared/file-job-toast";
-import { Button, FileUpload, ToastAlert } from "@lazuli/ui";
+import { Button, FileUpload, type FileUploadProps, ToastAlert } from "@lazuli/ui";
 import { ArrowLeft } from "lucide-react";
 import type { CapturedDocument, DocumentDefinition } from "./model";
 import { useCapture, type CaptureOptions, type CaptureState } from "./use-capture";
@@ -26,6 +26,8 @@ export function DocumentCapture(
     doneLabel?: string;
     result?: CapturedDocument | undefined;
     pollResult?: boolean;
+    /** Offers a full drop area for the first file instead of the inline picker. */
+    dropzone?: boolean;
   },
 ): ReactElement {
   const state = useCapture(props);
@@ -53,7 +55,7 @@ export function DocumentCapture(
     [state.pages],
   );
   return (
-    <section className={styles.capture}>
+    <section className={styles.capture} data-dropzone={awaitsFirstFile(props, state) || undefined}>
       <CaptureHeading props={props} busy={state.busy} />
       {state.error && <ToastAlert variant="destructive">{state.error}</ToastAlert>}
       <CaptureStateView props={props} state={state} tracking={tracking} previews={previews} />
@@ -61,6 +63,11 @@ export function DocumentCapture(
   );
 }
 type CaptureProps = Parameters<typeof DocumentCapture>[0];
+function awaitsFirstFile(props: CaptureProps, state: CaptureState): boolean {
+  return Boolean(
+    props.dropzone && !state.sent && !state.source && !state.pdf && state.pages.length === 0,
+  );
+}
 function CaptureHeading({ props, busy }: { props: CaptureProps; busy: boolean }): ReactElement {
   if (props.embedded) return <></>;
   return (
@@ -91,7 +98,14 @@ function CaptureStateView({
   previews: string[];
 }): ReactElement {
   if (!state.sent)
-    return <CaptureBody state={state} document={props.document} camera={props.camera ?? false} />;
+    return (
+      <CaptureBody
+        state={state}
+        document={props.document}
+        camera={props.camera ?? false}
+        dropzone={props.dropzone ?? false}
+      />
+    );
   const result = currentCaptureResult(
     props.result ?? tracking.session?.documents[props.document.id],
     state.receipt,
@@ -122,15 +136,13 @@ function currentCaptureResult(
   if (latest && (!receipt || latest.revision >= receipt.revision)) return latest;
   return receipt ?? undefined;
 }
-function CaptureBody({
-  state,
-  document,
-  camera,
-}: {
+type CapturePickerProps = {
   state: CaptureState;
   document: DocumentDefinition;
   camera: boolean;
-}): ReactElement {
+  dropzone: boolean;
+};
+function CaptureBody({ state, document, camera, dropzone }: CapturePickerProps): ReactElement {
   const pdfUrl = useFileUrl(state.pdf);
   if (state.source)
     return (
@@ -150,7 +162,7 @@ function CaptureBody({
       ) : (
         <CapturePreviews pages={state.pages} document={document} />
       )}
-      <CaptureFilePicker state={state} document={document} camera={camera} />
+      <CaptureFilePicker state={state} document={document} camera={camera} dropzone={dropzone} />
       {state.error && <p role="alert">{state.error}</p>}
       <CaptureActions state={state} document={document} />
     </>
@@ -160,28 +172,37 @@ function CaptureFilePicker({
   state,
   document,
   camera,
-}: {
-  state: CaptureState;
-  document: DocumentDefinition;
-  camera: boolean;
-}): ReactElement | null {
+  dropzone,
+}: CapturePickerProps): ReactElement | null {
   if (state.pdf || state.pages.length >= (document.extracts ? 2 : 1)) return null;
+  const picker = filePickerProps({ state, document, camera });
+  // The reverse side is added beside the front preview, so it keeps the inline picker.
+  return dropzone && state.pages.length === 0 ? (
+    <div className={styles.dropStage}>
+      <FileUpload {...picker} fill />
+    </div>
+  ) : (
+    <FileUpload {...picker} compact />
+  );
+}
+function filePickerProps({
+  state,
+  document,
+  camera,
+}: Omit<CapturePickerProps, "dropzone">): FileUploadProps {
   const isPhoto = document.id === "photo";
   const reverse = state.pages.length > 0;
-  return (
-    <FileUpload
-      compact
-      camera={camera && !isPhoto}
-      value={[]}
-      onValueChange={(files) => void state.choose(files)}
-      accept={isPhoto || reverse ? "image/jpeg,image/png" : DOCUMENT_ACCEPT}
-      acceptLabel={captureAcceptLabel(isPhoto, reverse)}
-      maxSize={MAX_SOURCE_BYTES}
-      maxSizeByType={DOCUMENT_SIZE_LIMITS}
-      sizeLabel={!isPhoto && !reverse ? DOCUMENT_SIZE_LABEL : undefined}
-      disabled={state.busy}
-    />
-  );
+  return {
+    camera: camera && !isPhoto,
+    value: [],
+    onValueChange: (files) => void state.choose(files),
+    accept: isPhoto || reverse ? "image/jpeg,image/png" : DOCUMENT_ACCEPT,
+    acceptLabel: captureAcceptLabel(isPhoto, reverse),
+    maxSize: MAX_SOURCE_BYTES,
+    maxSizeByType: DOCUMENT_SIZE_LIMITS,
+    sizeLabel: !isPhoto && !reverse ? DOCUMENT_SIZE_LABEL : undefined,
+    disabled: state.busy,
+  };
 }
 function captureAcceptLabel(isPhoto: boolean, reverse: boolean): string {
   if (reverse) return "Foto do verso · JPG ou PNG";

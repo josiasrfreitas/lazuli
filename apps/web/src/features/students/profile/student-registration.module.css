@@ -349,7 +349,8 @@
   font-size: 0.9375rem;
   font-weight: 600;
 }
-.documentPlaceholder span,
+/* Only the detail line: a bare span selector also repainted the button label. */
+.documentPlaceholder > div > span,
 .uploadHint {
   color: var(--muted-foreground);
   font-size: var(--lz-text-caption);
@@ -433,6 +434,11 @@
 }
 .upload > .preview {
   min-height: 18rem;
+}
+/* While the drop area waits for the first file, it fills the panel. */
+.upload:has([data-dropzone]) {
+  flex: 1;
+  grid-template-rows: auto minmax(0, 1fr);
 }
 .uploadHeader {
   display: flex;

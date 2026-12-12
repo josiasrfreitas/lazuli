@@ -89,6 +89,21 @@
   display: grid;
   gap: 0.375rem;
 }
+/* First-file drop area: takes the room the empty preview had. */
+.capture[data-dropzone] {
+  flex: 1;
+  min-height: 0;
+}
+.dropStage {
+  display: grid;
+  flex: 1;
+  min-height: 18rem;
+}
+/* `.capture p` above also reaches the picker's own title. */
+.dropStage :global(.file-upload__title) {
+  color: var(--heading);
+  font-size: 0.9375rem;
+}
 .editor {
   width: 100%;
   min-height: 20rem;
