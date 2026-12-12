@@ -1,0 +1,6 @@
+/* Page title at the compact scale; keeps the h2 line so the header does not move. */
+.title {
+  font: 500 var(--lz-text-page-title) / calc(var(--lz-text-h2) * var(--lz-leading-h2))
+    var(--lz-font-display);
+  letter-spacing: var(--lz-tracking-display);
+}
