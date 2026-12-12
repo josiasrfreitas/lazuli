@@ -25,7 +25,7 @@ export function CurrentEnrollment({
   return (
     <article
       aria-label="Matrícula vigente"
-      className="min-w-0 border border-border bg-record-summary-surface"
+      className="min-w-0 rounded-lg border border-transparent bg-card"
     >
       <div className="grid gap-5 px-5 py-4 lg:grid-cols-2 lg:gap-8">
         <div className="grid content-start gap-3">
@@ -70,7 +70,7 @@ function EnrollmentHeading({ enrollment, today }: EnrollmentProps): ReactElement
   return (
     <div className="grid gap-1">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <h2 className="font-display text-3xl font-medium tracking-tight text-heading">
+        <h2 className="font-display text-(length:--lz-text-page-title) leading-9 font-medium tracking-tight text-heading">
           {stage?.stage ?? "Estágio não informado"}
         </h2>
         <p className="text-base text-muted-foreground">{stage?.track ?? "Trilha não informada"}</p>

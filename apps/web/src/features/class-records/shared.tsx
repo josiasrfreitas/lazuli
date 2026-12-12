@@ -116,7 +116,7 @@ export function SnapshotView({
           <PlannedReference value={snapshot.sharedPlanned} />
         </section>
       )}
-      <div className="divide-y divide-border rounded-md border border-border">
+      <div className="divide-y divide-border rounded-md border border-border bg-card teacher:bg-transparent">
         {snapshot.entries.map((row) => (
           <article key={row.enrollmentId} className="grid gap-3 p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">

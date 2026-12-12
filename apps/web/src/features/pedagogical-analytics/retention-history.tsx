@@ -124,7 +124,7 @@ function HistoryFigure({
             if (point) select(point.id);
           }}
         >
-          <CartesianGrid vertical={false} stroke="var(--border)" strokeDasharray="3 4" />
+          <CartesianGrid vertical={false} stroke="var(--chart-grid)" strokeDasharray="3 4" />
           <XAxis {...axis} dataKey="period" scale="band" minTickGap={12} />
           <YAxis
             {...axis}

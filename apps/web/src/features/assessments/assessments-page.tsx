@@ -53,7 +53,9 @@ function AssessmentsHeader({
   return (
     <header className="flex flex-wrap items-end justify-between gap-3">
       <div>
-        <h1 className="font-display text-h3 font-semibold">Avaliações</h1>
+        <h1 className="font-display text-(length:--lz-text-page-title) leading-(--lz-leading-page-title) font-medium tracking-(--lz-tracking-display)">
+          Avaliações
+        </h1>
         <p className="mt-1 text-caption text-muted-foreground">
           Acompanhe as competências e registre as notas das suas turmas.
         </p>

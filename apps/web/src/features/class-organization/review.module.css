@@ -9,9 +9,10 @@
   margin: 0;
   color: var(--heading);
   font-family: var(--lz-font-display);
-  font-size: var(--lz-text-h1);
-  font-weight: 600;
-  line-height: var(--lz-leading-h1);
+  font-size: var(--lz-text-page-title);
+  font-weight: 500;
+  line-height: var(--lz-leading-page-title);
+  letter-spacing: var(--lz-tracking-display);
 }
 .header > [data-slot="field"] {
   width: 7rem;

@@ -63,11 +63,11 @@
   cursor: pointer;
 }
 .lesson:hover {
-  background: var(--muted);
+  background: var(--row-hover);
 }
 .lesson[aria-pressed="true"] {
-  background: color-mix(in srgb, var(--academic-panel-accent) 12%, transparent);
-  box-shadow: inset 1px 0 var(--academic-panel-accent);
+  background: var(--row-selected);
+  box-shadow: inset 1px 0 var(--interactive);
 }
 .lesson:focus-visible,
 .detailBody:focus-visible {

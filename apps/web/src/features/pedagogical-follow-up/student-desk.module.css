@@ -325,3 +325,28 @@
 :global(html[data-area="teacher"]) .rail {
   border-right-color: var(--border-subtle);
 }
+
+/* Pedra (admin only): the desk is a card separated by tone; titles use the interface face. */
+:global(html:not([data-area="teacher"])) .desk {
+  border-color: transparent;
+  border-radius: var(--radius-lg);
+  --focus-gap: var(--card);
+  --lz-shadow-focus: 0 0 0 2px var(--focus-gap), 0 0 0 4px var(--ring);
+  --lz-shadow-focus-invalid: 0 0 0 2px var(--focus-gap), 0 0 0 4px var(--destructive);
+}
+:global(html:not([data-area="teacher"])) .heading h2 {
+  font-size: var(--lz-text-h3);
+  line-height: 27px;
+}
+:global(html:not([data-area="teacher"])) .recordHeading h3 {
+  font-family: var(--lz-font-body);
+  font-size: var(--lz-text-h3);
+  line-height: 25px;
+}
+:global(html:not([data-area="teacher"])) .recordButton:hover,
+:global(html:not([data-area="teacher"])) .related:hover {
+  background: var(--row-hover);
+}
+:global(html:not([data-area="teacher"])) .recordButton[aria-pressed="true"] {
+  background: var(--row-selected);
+}
