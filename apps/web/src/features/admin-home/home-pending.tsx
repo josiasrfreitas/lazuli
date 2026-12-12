@@ -2,6 +2,7 @@
 import { useId, useRef, type ReactElement } from "react";
 import { Inbox } from "lucide-react";
 import type { RouterOutputs } from "@lazuli/api";
+import { EmptyState } from "@lazuli/ui";
 import { strongestTier } from "~/lib/pending-urgency";
 import { trpc } from "~/lib/trpc";
 import type { BusinessData } from "./home-metrics";
@@ -67,10 +68,11 @@ export function HomePending({
       {groups.length > 0 && <PendingList groups={groups} />}
       {!data && loading && <ListSkeleton />}
       {quiet && (
-        <p className={styles.empty}>
-          <Inbox aria-hidden="true" />
-          Nenhuma pendência neste período.
-        </p>
+        <EmptyState
+          className="min-h-48"
+          icon={<Inbox />}
+          title="Nenhuma pendência neste período."
+        />
       )}
       <PendingNotices
         lessons={{ error: lessons.isError, retry: () => void lessons.refetch() }}
