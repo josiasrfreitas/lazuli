@@ -114,9 +114,10 @@ It changes token values, not role names, so components keep consuming roles.
   1440×900.
 - **Gold means "needs attention now".** `--attention` and `--navigation-attention` are only a mark
   (a stripe on a row, a dot on the rail), never text, a button or decoration. They light only for
-  pending items classified `critical` or `attention` by `apps/web/src/lib/pending-urgency.ts`,
-  which also carry an icon and a word. Warnings use the separate amber `--warning`. The urgency
-  bands are being recalibrated in PR #350.
+  pending group lines classified `critical` or `attention` by `apps/web/src/lib/pending-urgency.ts`
+  (bands from PR #350); cases inside an open group show their level by the colour of the fact.
+  The level is also stated in words by the fact, never by colour alone. Warnings use the separate
+  amber `--warning`.
 - **Light and dark** use the same roles; text keeps 4.5:1 and interface marks 3:1.
 
 ### Behavior parity
