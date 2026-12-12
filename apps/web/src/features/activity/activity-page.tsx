@@ -23,6 +23,7 @@ import {
 } from "@lazuli/ui";
 import { trpc } from "~/lib/trpc";
 import { ActivityTimeline } from "./activity-timeline";
+import styles from "./activity-page.module.css";
 
 const periods = ["TODAY", "7", "30", "90", "ALL"] as const;
 const areaChoices = [
@@ -149,7 +150,7 @@ function ActivityHeader({
     <div className="shrink-0 space-y-3 border-b border-border px-4 py-3 sm:px-6">
       <header className="flex items-center justify-between gap-3">
         <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-4 gap-y-1">
-          <h1 className="font-display text-h2 font-semibold text-heading">Log de atividades</h1>
+          <h1 className={`${styles.title} text-heading`}>Log de atividades</h1>
           <ActivityCount query={model.query} />
         </div>
         <Button
