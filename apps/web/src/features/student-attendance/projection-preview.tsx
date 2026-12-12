@@ -2,6 +2,7 @@
 
 import type { JSX as ReactJSX } from "react";
 import { useEffect, useState } from "react";
+import { LanguageToggle } from "~/i18n/language-toggle";
 import { ProjectionCode } from "./projection-code";
 import styles from "./projection.module.css";
 
@@ -14,6 +15,7 @@ export function AttendanceProjectionPreview(): ReactJSX.Element {
     <main className={styles.page}>
       <div className={styles.layout}>
         <div className={styles.copy}>
+          <LanguageToggle />
           <p className={styles.className}>Essentials 1 · prévia</p>
           <h1 className={styles.title}>Confirme sua presença</h1>
           <p className={styles.instruction}>

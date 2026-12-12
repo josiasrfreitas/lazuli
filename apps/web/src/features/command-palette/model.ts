@@ -46,6 +46,9 @@ export type SearchIntent = {
 };
 
 const FINANCE = new Set([
+  "finance",
+  "payments",
+  "tuition",
   "financeiro",
   "financeira",
   "financas",
@@ -57,6 +60,9 @@ const FINANCE = new Set([
   "mensalidades",
 ]);
 const PEDAGOGY = new Set([
+  "academics",
+  "attendance",
+  "grades",
   "pedagogico",
   "pedagogica",
   "pedagogia",
@@ -65,6 +71,9 @@ const PEDAGOGY = new Set([
   "notas",
 ]);
 const ENTITY: Record<string, CommandKind> = {
+  student: "student",
+  teacher: "teacher",
+  class: "class",
   aluno: "student",
   aluna: "student",
   docente: "teacher",

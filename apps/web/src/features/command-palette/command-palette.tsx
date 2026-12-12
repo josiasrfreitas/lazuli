@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import type { StaffRole } from "@lazuli/auth";
 import { Badge, Button, type ButtonProps, CommandMenu, type CommandMenuItem } from "@lazuli/ui";
+import { useLocale } from "~/i18n/locale";
 import { contextCommands, entityCommands, pageCommands } from "./catalog";
 import { useCommandSearch } from "./logic";
 import {
@@ -105,8 +106,18 @@ function useRankedPaletteCommands(input: {
   lookupData: ReturnType<typeof useCommandSearch>["data"];
 }): Command[] {
   const { role, pathname, studentSection, scope, query, lookupData } = input;
+  const { translate } = useLocale();
   return useMemo(() => {
     const context = { pathname, studentSection };
+    function localize(command: Command): Command {
+      return {
+        ...command,
+        title: translate(command.title),
+        section: translate(command.section),
+        description: translate(command.description),
+        keywords: [...command.keywords, command.title],
+      };
+    }
     if (scope) {
       const actions: Command[] = (scope.command.actions ?? []).map((action) => ({
         ...action,
@@ -114,13 +125,21 @@ function useRankedPaletteCommands(input: {
         section: "Destinos do aluno",
         keywords: [action.description],
       }));
-      return rankCommands(actions, { query, context });
+      return rankCommands(
+        actions.map((command) => localize(command)),
+        { query, context },
+      );
     }
     return rankCommands(
-      [...contextCommands(role, pathname), ...pageCommands(role), ...entityCommands(lookupData)],
+      [
+        ...[...contextCommands(role, pathname), ...pageCommands(role)].map((command) =>
+          localize(command),
+        ),
+        ...entityCommands(lookupData),
+      ],
       { query, context },
     ).map((command) => preferredCommand(command, { intent: searchIntent(query), context }));
-  }, [scope, pathname, studentSection, role, query, lookupData]);
+  }, [scope, pathname, studentSection, role, query, lookupData, translate]);
 }
 
 function usePaletteItems(input: {

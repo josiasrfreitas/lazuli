@@ -3,6 +3,7 @@
 import { useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
 
 import { BookLoader } from "@lazuli/ui";
+import { LanguageToggle } from "~/i18n/language-toggle";
 import { waitForAnimationPreview } from "~/lib/animation-preview";
 import { isDevelopment } from "~/lib/env";
 
@@ -170,6 +171,7 @@ function LoginBrand(): ReactNode {
           </svg>
         </span>
       </p>
+      <LanguageToggle />
     </header>
   );
 }

@@ -1,4 +1,5 @@
 import type { ReactNode, ReactElement } from "react";
+import { LanguageToggle } from "~/i18n/language-toggle";
 import styles from "./student-frame.module.css";
 
 export function StudentAttendanceFrame({
@@ -18,7 +19,8 @@ export function StudentAttendanceFrame({
             alt=""
             className="hidden dark:block"
           />
-          <span>Lazuli</span>
+          <span className="mr-auto">Lazuli</span>
+          <LanguageToggle />
         </header>
         <section className={styles.lesson} aria-labelledby="attendance-title">
           <h1 id="attendance-title">Confirme sua presença</h1>

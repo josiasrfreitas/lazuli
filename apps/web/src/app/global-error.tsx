@@ -6,6 +6,7 @@ import { ErrorScreen } from "~/components/status-screen/error-screen";
 import { applyStoredTheme, THEME_BOOTSTRAP } from "~/lib/theme";
 import { fontVariables } from "./fonts";
 
+import { LocaleProvider } from "~/i18n/locale";
 import "./globals.css";
 
 /** Replaces the root layout, so it brings its own document, styles, fonts and theme. */
@@ -32,14 +33,16 @@ export default function GlobalError({
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOTSTRAP }} />
       </head>
       <body>
-        {/* The root layout failed, so only a full load can fetch the page again. */}
-        <ErrorScreen
-          digest={error.digest}
-          placement="page"
-          retry={() => {
-            globalThis.location.reload();
-          }}
-        />
+        <LocaleProvider>
+          {/* The root layout failed, so only a full load can fetch the page again. */}
+          <ErrorScreen
+            digest={error.digest}
+            placement="page"
+            retry={() => {
+              globalThis.location.reload();
+            }}
+          />
+        </LocaleProvider>
       </body>
     </html>
   );

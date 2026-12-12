@@ -2,6 +2,7 @@
 import { useEffect, useState, type ReactElement } from "react";
 import { Alert } from "@lazuli/ui";
 import { attendanceTokenSchema } from "@lazuli/validators";
+import { LanguageToggle } from "~/i18n/language-toggle";
 import { trpc } from "~/lib/trpc";
 import { ProjectionCode } from "./projection-code";
 import { useDocumentVisible } from "./use-media-query";
@@ -46,6 +47,7 @@ function ProjectionLayout({
   return (
     <div className={styles.layout}>
       <div className={styles.copy}>
+        <LanguageToggle />
         {className && <p className={styles.className}>{className}</p>}
         <h1 className={styles.title}>Confirme sua presença</h1>
         {children}

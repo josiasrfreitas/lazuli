@@ -5,6 +5,7 @@ import { THEME_BOOTSTRAP } from "~/lib/theme";
 import { fontVariables } from "./fonts";
 import { Providers } from "./providers";
 
+import { LocaleProvider } from "~/i18n/locale";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -43,7 +44,9 @@ export default function RootLayout({ children }: { children: ReactNode }): React
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOTSTRAP }} />
       </head>
       <body>
-        <Providers>{children}</Providers>
+        <LocaleProvider>
+          <Providers>{children}</Providers>
+        </LocaleProvider>
       </body>
     </html>
   );
