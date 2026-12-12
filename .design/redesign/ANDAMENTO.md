@@ -4,15 +4,27 @@ Quem retomar começa por aqui. Atualizado a cada fatia.
 
 ## Pilha
 
-| Camada              | Branch              | PR   | Estado              |
-| ------------------- | ------------------- | ---- | ------------------- |
-| Fase 0 · Preparação | `redesign-pedra`    | #341 | pronto para revisão |
-| Fase 1 · Fundação   | `redesign/fundacao` | —    | —                   |
+| Camada                                   | PR         | Estado                  |
+| ---------------------------------------- | ---------- | ----------------------- |
+| Fase 0 · Preparação                      | #341       | mesclado                |
+| Fase 1 · Fundação                        | #346, #350 | mesclado                |
+| Fase 2 · Módulos                         | #351–#357  | mesclados em 2026-12-12 |
+| Correção: Buscar e relacionar ocorrência | #359       | mesclado, em produção   |
+| Correção: anexo de documento do cadastro | #360       | mesclado, em produção   |
+| Fase 3 · Fechamento                      | #361       | pronto para revisão     |
+
+O #358 (Fase 2 em um PR só) foi fechado sem mesclar: a `main` ficou idêntica a ele.
 
 ## Agora
 
-- **Fase:** 1
-- **Fatia atual: 2.1b · Início (pendências e dourado) — PR #351 rascunho, branch `redesign/inicio`
+- **Fase:** 3, branch `redesign/fechamento`, PR #361.
+- **Feito na Fase 3:** remoção de código, classes e tokens sem uso; títulos de página e de seção;
+  anel de foco do shell; Storybook e `docs/frontend/README.md`. Evidências nos comentários do PR.
+- **Decisão do dono em 2026-12-12:** sem adversário no app inteiro; o adversário da fatia de
+  remoção foi encerrado antes do tempo, só com a parte estática.
+- **Fica para depois, se o dono quiser:** normalizar o recuo das regras de foco dos CSS modules,
+  a história `Label · Standalone` do Storybook (quebra ao renderizar), as telas de login, e as
+  perguntas abertas no #339.
 
 ## Feito
 
@@ -49,6 +61,9 @@ Quem retomar começa por aqui. Atualizado a cada fatia.
   O disco sobrevive; processos e agentes, não. O desligamento serve só para a máquina não ficar
   ligada à toa: o dono religa enquanto houver trabalho. Não é prazo de entrega; basta ter tudo
   commitado e enviado e o andamento atualizado antes dele.
+- **Rota do proxy:** outra worktree, ao registrar ou tirar a rota dela (por exemplo num `pnpm test`), pode
+  regravar o Caddy sem a nossa; o endereço da worktree passa a dar 404 com o servidor de pé na porta.
+  O vigia repõe a rota a cada 30 s.
 - O `next-server` sai do grupo de processos do `pnpm dev`. O vigia antigo o deixava vivo ao reiniciar, o novo falhava com a porta ocupada e o `development.mjs` desregistrava a rota do proxy (404 em tudo, 05:43 e 06:23 de 2026-12-11). Corrigido: o vigia mata o `next-server` desta worktree pelo `cwd`.
 - Nunca usar `pkill -f` com padrão que case com a própria linha de comando do shell (mata o shell).
 - **Vídeo:** gravação real (`record`) só existe em página hospedada no host SSH; com página
