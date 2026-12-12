@@ -25,7 +25,9 @@ export function FinanceAnalyticsLoading(): ReactElement {
   return (
     <div className="mx-auto w-full min-w-0 max-w-7xl space-y-5 p-4 sm:p-6 lg:p-8">
       <header>
-        <h1 className="text-2xl font-semibold tracking-tight text-heading">Visão financeira</h1>
+        <h1 className="font-display text-(length:--lz-text-page-title) leading-8 font-medium tracking-(--lz-tracking-display) text-heading">
+          Visão financeira
+        </h1>
         <p className="mt-1 text-sm text-muted-foreground">
           Recebimentos, cobranças e mensalidades por turma.
         </p>

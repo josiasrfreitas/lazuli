@@ -65,7 +65,7 @@ function ProductionChart({ points }: { points: { month: string; count: number }[
   return (
     <ResponsiveContainer width="100%" minWidth={0} height={180}>
       <BarChart data={points} accessibilityLayer>
-        <CartesianGrid vertical={false} stroke="var(--border)" />
+        <CartesianGrid vertical={false} stroke="var(--chart-grid)" />
         <XAxis
           dataKey="month"
           tickFormatter={monthLabel}
@@ -84,12 +84,13 @@ function ProductionChart({ points }: { points: { month: string; count: number }[
         />
         <Tooltip
           contentStyle={TOOLTIP_STYLE}
+          cursor={{ fill: "var(--muted)", fillOpacity: 0.5 }}
           labelFormatter={(value) => (typeof value === "string" ? monthLabel(value) : "")}
         />
         <Bar
           dataKey="count"
           name="Matrículas"
-          fill="var(--info)"
+          fill="var(--chart-1)"
           maxBarSize={36}
           radius={[BAR_RADIUS, BAR_RADIUS, 0, 0]}
           isAnimationActive={false}
