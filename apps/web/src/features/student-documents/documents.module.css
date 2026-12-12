@@ -163,7 +163,7 @@
 .profilePhotoTrigger:where(:hover, :focus-visible) {
   z-index: 2;
   transform: scale(1.85);
-  box-shadow: 0 4px 18px rgb(0 0 0 / 0.2);
+  box-shadow: var(--lz-shadow-md);
 }
 .profilePhotoTrigger + :global(h1),
 .profilePhotoTrigger + :global(h1) + :global(span) {
