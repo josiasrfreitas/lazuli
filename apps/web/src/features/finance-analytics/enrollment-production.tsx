@@ -84,6 +84,7 @@ function ProductionChart({ points }: { points: { month: string; count: number }[
         />
         <Tooltip
           contentStyle={TOOLTIP_STYLE}
+          cursor={{ fill: "var(--muted)", fillOpacity: 0.5 }}
           labelFormatter={(value) => (typeof value === "string" ? monthLabel(value) : "")}
         />
         <Bar

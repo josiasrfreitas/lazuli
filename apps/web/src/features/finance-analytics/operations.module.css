@@ -162,9 +162,15 @@
 }
 .filterFields select {
   background: var(--field);
-  border: 1px solid var(--border);
-  border-radius: 0.4rem;
+  border: 1px solid var(--input);
+  border-radius: var(--lz-radius-sm);
   padding: 0.45rem;
+}
+/* The popover is portaled out of .page, so its select takes the system focus here. */
+.filterFields select:focus-visible {
+  outline: none;
+  border-color: var(--ring);
+  box-shadow: var(--lz-shadow-focus);
 }
 @media (max-width: 40rem) {
   .scroll thead th {

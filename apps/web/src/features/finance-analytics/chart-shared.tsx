@@ -14,6 +14,7 @@ export const TOOLTIP_STYLE = {
   borderRadius: "var(--radius-lg)",
   color: "var(--foreground)",
   fontFamily: "var(--font-numeric)",
+  boxShadow: "var(--lz-shadow-md)",
 };
 const CENTS_PER_UNIT = 100;
 export const CHART_HEIGHT = 280;
