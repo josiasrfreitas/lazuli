@@ -29,7 +29,7 @@
 .indexHead h2,
 .sectionHead h3 {
   color: var(--heading);
-  font: 600 var(--lz-text-body)/1.3 var(--font-display);
+  font: 600 var(--lz-text-body)/1.3 var(--lz-font-body);
 }
 .indexList,
 .activityList {
@@ -83,7 +83,7 @@
 }
 .lessonHead h2 {
   color: var(--heading);
-  font: 600 var(--lz-text-h2)/1.25 var(--font-display);
+  font: 600 var(--lz-text-h3)/1.25 var(--lz-font-body);
 }
 .facts,
 .empty {

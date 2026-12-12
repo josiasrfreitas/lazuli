@@ -232,7 +232,7 @@
 }
 .activityContent strong {
   color: var(--heading);
-  font: 600 var(--lz-text-body)/1.35 var(--font-display);
+  font: 600 var(--lz-text-body)/1.35 var(--lz-font-body);
 }
 .activityMinutes {
   white-space: nowrap;
