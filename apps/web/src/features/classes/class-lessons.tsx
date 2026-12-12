@@ -107,7 +107,7 @@ function ClassLessonsView({
   const query = useLessonDetail(active.id);
   return (
     <div id="aulas-da-turma" className={styles.container}>
-      <div className={`dark ${panelStyles.surface} ${styles.desk}`} data-show-list={showList}>
+      <div className={`${panelStyles.surface} ${styles.desk}`} data-show-list={showList}>
         <LessonRail
           rows={rows}
           activeId={active.id}

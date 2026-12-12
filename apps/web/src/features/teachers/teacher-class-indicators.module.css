@@ -5,7 +5,7 @@
   min-width: 0;
   padding: 0.75rem 1rem;
   background: var(--card);
-  border: 1px solid var(--border);
+  border: 1px solid transparent;
   border-radius: var(--radius-lg);
 }
 .header {
@@ -19,7 +19,6 @@
   align-items: center;
   gap: 0.5rem;
   color: var(--heading);
-  font-family: var(--lz-font-display);
   font-size: var(--lz-text-panel-title);
   font-weight: 600;
 }

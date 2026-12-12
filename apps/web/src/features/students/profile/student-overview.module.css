@@ -38,7 +38,6 @@
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  font-family: var(--lz-font-display);
   font-size: var(--lz-text-panel-title);
   font-weight: 600;
   color: var(--heading);
@@ -55,8 +54,12 @@
 }
 .enrollment {
   padding: 1rem 1.25rem;
-  border: 1px solid var(--border);
+  border: 1px solid transparent;
   border-radius: var(--radius-lg);
+  background: var(--card);
+  --focus-gap: var(--card);
+  --lz-shadow-focus: 0 0 0 2px var(--focus-gap), 0 0 0 4px var(--ring);
+  --lz-shadow-focus-invalid: 0 0 0 2px var(--focus-gap), 0 0 0 4px var(--destructive);
 }
 .enrollment > :global([data-slot="alert"]) {
   margin-top: 1rem;
@@ -181,9 +184,12 @@
 .notes {
   min-height: 0;
   padding: 1.25rem;
-  border: 1px solid var(--border);
+  border: 1px solid transparent;
   border-radius: var(--radius-lg);
   background: var(--card);
+  --focus-gap: var(--card);
+  --lz-shadow-focus: 0 0 0 2px var(--focus-gap), 0 0 0 4px var(--ring);
+  --lz-shadow-focus-invalid: 0 0 0 2px var(--focus-gap), 0 0 0 4px var(--destructive);
 }
 .notesText {
   max-height: 20rem;
@@ -228,6 +234,9 @@
   padding: 1rem 1.25rem;
   background: var(--record-summary-surface);
   border-radius: var(--radius-lg);
+  --focus-gap: var(--record-summary-surface);
+  --lz-shadow-focus: 0 0 0 2px var(--focus-gap), 0 0 0 4px var(--ring);
+  --lz-shadow-focus-invalid: 0 0 0 2px var(--focus-gap), 0 0 0 4px var(--destructive);
 }
 .healthReading {
   display: flex;
@@ -431,27 +440,15 @@
   align-items: stretch;
   gap: 2rem;
 }
-:global(.dark) .registrationFacts {
-  --heading: var(--marquee-foreground);
-  --foreground: var(--marquee-foreground);
-  --muted-foreground: color-mix(in srgb, var(--marquee-foreground) 76%, var(--marquee));
-  --icon: var(--marquee-accent);
-  --interactive: var(--marquee-accent);
-  --interactive-hover: var(--marquee-foreground);
-  --border: var(--marquee-border);
-  --border-strong: var(--marquee-muted);
-  --ring: var(--marquee-accent);
-  --accent: var(--marquee-border);
-  --accent-foreground: var(--marquee-foreground);
-  --accent-hover: var(--marquee-border);
-  background: var(--marquee);
-}
 .registrationFacts {
   min-width: 0;
   padding: 0.5rem 1.5rem;
   color: var(--foreground);
   background: var(--card);
   border-radius: var(--radius-lg);
+  --focus-gap: var(--card);
+  --lz-shadow-focus: 0 0 0 2px var(--focus-gap), 0 0 0 4px var(--ring);
+  --lz-shadow-focus-invalid: 0 0 0 2px var(--focus-gap), 0 0 0 4px var(--destructive);
 }
 .registrationDocuments {
   min-width: 0;
@@ -459,9 +456,12 @@
   display: flex;
   flex-direction: column;
   padding: 1rem 1.5rem;
-  border: 1px solid var(--border);
+  border: 1px solid transparent;
   border-radius: var(--radius-lg);
   background: var(--card);
+  --focus-gap: var(--card);
+  --lz-shadow-focus: 0 0 0 2px var(--focus-gap), 0 0 0 4px var(--ring);
+  --lz-shadow-focus-invalid: 0 0 0 2px var(--focus-gap), 0 0 0 4px var(--destructive);
 }
 .registration[data-loading="true"] .registrationFacts {
   max-height: calc(100dvh - 13rem);

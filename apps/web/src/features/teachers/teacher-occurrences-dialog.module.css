@@ -54,9 +54,9 @@
   margin-top: 0.125rem;
 }
 .item h3 {
-  font-family: var(--lz-font-display);
+  font-family: var(--lz-font-body);
   font-size: var(--lz-text-h3);
-  font-weight: 500;
+  font-weight: 600;
   color: var(--heading);
 }
 .report {

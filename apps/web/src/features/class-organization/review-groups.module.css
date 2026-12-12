@@ -241,7 +241,7 @@
 }
 
 .student[data-selected] > .studentBar {
-  background: var(--accent);
+  background: var(--row-selected);
 }
 
 .pick {

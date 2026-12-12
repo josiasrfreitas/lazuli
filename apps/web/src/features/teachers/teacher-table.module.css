@@ -15,12 +15,12 @@
   overflow: hidden;
   border: 0;
   border-radius: var(--radius-full);
-  background: var(--border);
+  background: var(--border-strong);
   color: var(--primary);
 }
 
 .progress::-webkit-progress-bar {
-  background: var(--border);
+  background: var(--border-strong);
 }
 
 .progress::-webkit-progress-value {

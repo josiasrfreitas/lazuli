@@ -36,13 +36,13 @@
   --lz-ref-blue-900: #213149;
   --lz-ref-blue-950: #192638;
 
-  /* Academic reading panels retain their dark surface in either theme (the Pedra night card).
-     A teal series highlights data and interactions; gold stays reserved for attention. */
-  --academic-panel-surface: #131a3a;
-  --academic-panel-foreground: #e9ecf8;
-  --academic-panel-muted: #a3abcb;
-  --academic-panel-accent: #5cc8c0; /* 8.47 on the panel */
-  --academic-panel-divider: #232c5a;
+  /* Academic reading panels are ordinary cards in either theme; resolved on the root, so a
+     panel reads the theme's roles. The teal chart series marks the class average. */
+  --academic-panel-surface: var(--card);
+  --academic-panel-foreground: var(--foreground);
+  --academic-panel-muted: var(--muted-foreground);
+  --academic-panel-accent: var(--chart-gold); /* teal series, 5.18 light · 7.94 dark */
+  --academic-panel-divider: var(--border);
 }
 
 :root,
@@ -215,9 +215,6 @@
   /* Lapis night: near-black ultramarine, surfaces rise in light. */
   --background: #0b1026;
   --foreground: #e9ecf8; /* 15.96 */
-  --academic-panel-surface: var(--card);
-  --academic-panel-foreground: var(--foreground);
-  --academic-panel-accent: #5cc8c0;
   --heading: var(--foreground);
   --card: #131a3a;
   --record-summary-surface: var(--card);

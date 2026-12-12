@@ -66,7 +66,9 @@ function ExistingEnrollmentSummary({
 }): ReactJSX.Element {
   return (
     <section className="grid gap-2 rounded-lg border border-border p-5">
-      <h2 className="font-display text-xl font-medium">{enrollment.class.portalClassName}</h2>
+      <h2 className="font-body text-(length:--lz-text-h3) leading-(--lz-leading-h3) font-semibold">
+        {enrollment.class.portalClassName}
+      </h2>
       <p className="text-sm">
         {enrollment.class.format === "ONLINE" ? "Online" : "Presencial"} ·{" "}
         {enrollment.class.sharedStage?.name ?? "PPT"}
