@@ -100,6 +100,27 @@
   display: none;
 }
 
+.file-upload[data-fill] {
+  grid-template-rows: minmax(0, 1fr);
+  grid-auto-rows: auto;
+}
+
+/* Over a card the fill would read as a second panel: the dashed edge marks the area alone,
+   so at rest it takes the field border. Drag, focus and error keep their own edge. */
+.file-upload[data-fill] .file-upload__dropzone {
+  align-content: center;
+  padding: 2rem 1.5rem;
+}
+
+.file-upload[data-fill]:not([data-dragging]) .file-upload__dropzone {
+  background: transparent;
+}
+
+.file-upload[data-fill]:not([data-dragging], [data-state="error"])
+  .file-upload__dropzone:not(:focus-within) {
+  border-color: var(--input);
+}
+
 .file-upload__files {
   display: grid;
   gap: 0.625rem;

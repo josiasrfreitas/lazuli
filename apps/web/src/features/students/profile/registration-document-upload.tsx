@@ -111,6 +111,7 @@ function UploadBody({
   return (
     <DocumentCapture
       embedded
+      dropzone
       document={document}
       token={upload.session.token}
       doneLabel="Ver documentos"

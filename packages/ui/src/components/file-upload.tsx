@@ -43,6 +43,8 @@ export type FileUploadProps = {
   className?: string | undefined;
   /** An inline picker for files attached to an existing form row. */
   compact?: boolean | undefined;
+  /** Stretches the drop area over its container, for a panel that waits only for the file. */
+  fill?: boolean | undefined;
   /** Places the selected file beside the picker when space permits. */
   layout?: "stacked" | "inline" | undefined;
   /** Reuse selection/validation with a contextual picker such as a profile avatar. */
@@ -237,6 +239,7 @@ function UploadSurface({ view }: UploadViewProps): ReactElement {
       data-dragging={dragging || undefined}
       data-disabled={disabled || undefined}
       data-compact={compact || undefined}
+      data-fill={view.fill || undefined}
       data-layout={view.layout ?? "stacked"}
       onDragEnter={view.onDragEnter}
       onDragOver={view.onDragOver}

@@ -46,6 +46,15 @@ export const Multiple: Story = {
   render: (args) => <PlaygroundUpload {...args} />,
 };
 export const Disabled: Story = { args: { disabled: true } };
+/** The drop area takes the whole panel while the panel waits only for the file. */
+export const Fill: Story = {
+  args: { fill: true },
+  render: (args) => (
+    <div className="grid h-96 rounded-lg bg-card p-6">
+      <PlaygroundUpload {...args} />
+    </div>
+  ),
+};
 export const FormatSizeLimits: Story = {
   args: {
     maxSize: 26_214_400,
