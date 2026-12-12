@@ -156,3 +156,30 @@ void it("allows incremental completion of a historical profile before either doc
   assert.equal(updated.address?.city, "Recife");
   assert.equal(updated.contact.rg, rg);
 });
+
+void it("corrects a guardian address without changing the student's shared address", async () => {
+  const api = caller().students;
+  const { id } = await api.create({
+    ...student,
+    cpf,
+    address: { street: "Rua Um", number: "12" },
+    guardian: {
+      mode: "create",
+      useStudentAddress: true,
+      input: { fullName: TEST_PREFIX + "Responsável", phone: "82999992222", rg },
+    },
+  });
+  const beforeEdit = await api.byId({ id });
+  assert.ok(beforeEdit.address);
+  assert.equal(beforeEdit.guardian?.address?.id, beforeEdit.address.id);
+  await api.updateContact({
+    id,
+    input: {
+      guardian: { mode: "update", input: { address: { street: "Rua Dois", number: "12" } } },
+    },
+  });
+  const edited = await api.byId({ id });
+  assert.equal(edited.address?.street, "Rua Um");
+  assert.equal(edited.guardian?.address?.street, "Rua Dois");
+  assert.equal(edited.guardian?.address?.number, "12");
+});

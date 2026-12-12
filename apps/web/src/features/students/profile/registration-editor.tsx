@@ -17,13 +17,14 @@ import { registrationDocuments } from "../registration-documents";
 import type { StudentProfile } from "./logic";
 import styles from "./student-registration.module.css";
 
-type ContactEditTarget = "student" | "guardian" | "address" | "notes";
+type ContactEditTarget = "student" | "guardian" | "address" | "guardianAddress" | "notes";
 export type RegistrationEditTarget = ContactEditTarget | "status";
 export const REGISTRATION_EDIT_TITLES: Record<RegistrationEditTarget, string> = {
   status: "Situação acadêmica",
   student: "Dados do aluno",
   guardian: "Responsável pelo aluno",
   address: "Endereço do aluno",
+  guardianAddress: "Endereço do responsável",
   notes: "Anotações sobre o aluno",
 };
 type EditorProps = {
@@ -70,12 +71,15 @@ const FIELDS: Record<string, [string, string]> = {
 };
 function initialValues(profile: StudentProfile, target: ContactEditTarget): Record<string, string> {
   if (target === "notes") return { notes: profile.notes ?? "" };
-  if (target === "address") return initialAddressValues(profile);
+  if (target === "address") return initialAddressValues(profile.address);
+  if (target === "guardianAddress") return initialAddressValues(profile.guardian?.address);
   return initialPersonValues(profile, target);
 }
 
-function initialAddressValues(profile: StudentProfile): Record<string, string> {
-  return Object.fromEntries(ADDRESS_FIELDS.map((key) => [key, profile.address?.[key] ?? ""]));
+function initialAddressValues(
+  address: StudentProfile["address"] | undefined,
+): Record<string, string> {
+  return Object.fromEntries(ADDRESS_FIELDS.map((key) => [key, address?.[key] ?? ""]));
 }
 
 function initialPersonValues(
@@ -116,7 +120,10 @@ function contactInput({
 }):
   | Record<string, string | null>
   | { guardian: { mode: "update" | "create"; input: Record<string, string | null> } }
-  | { address: Record<string, string | null> } {
+  | { address: Record<string, string | null> }
+  | { guardian: { mode: "update"; input: { address: Record<string, string | null> } } } {
+  if (target === "guardianAddress")
+    return { guardian: { mode: "update", input: { address: person } } };
   if (target === "guardian")
     return { guardian: { mode: profile.guardian ? "update" : "create", input: person } };
   if (target === "address") return { address: person };
@@ -316,7 +323,7 @@ type EditorFieldsProps = {
 };
 
 function editorFieldNames(target: ContactEditTarget): string[] {
-  if (target === "address") return [...ADDRESS_FIELDS];
+  if (target === "address" || target === "guardianAddress") return [...ADDRESS_FIELDS];
   if (target === "notes") return [];
   return [
     "fullName",

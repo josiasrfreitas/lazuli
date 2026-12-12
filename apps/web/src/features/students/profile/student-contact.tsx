@@ -43,9 +43,20 @@ export function RegistrationFactsSections({
         )}
       </section>
       <section className={styles.section}>
-        <SectionHeading title="Endereço" icon={MapPin} target="address" onEdit={onEdit} />
+        <SectionHeading title="Endereço do aluno" icon={MapPin} target="address" onEdit={onEdit} />
         <StudentAddress address={profile.address} />
       </section>
+      {profile.guardian && (
+        <section className={styles.section}>
+          <SectionHeading
+            title="Endereço do responsável"
+            icon={MapPin}
+            target="guardianAddress"
+            onEdit={onEdit}
+          />
+          <StudentAddress address={profile.guardian.address} />
+        </section>
+      )}
     </>
   );
 }
