@@ -242,7 +242,10 @@ function ClosingPanel({ data }: { data: Closings }): ReactElement {
 function ClosingPanelTitle(): ReactElement {
   return (
     <div>
-      <h2 id="contract-closings-title" className="text-lg font-semibold text-heading">
+      <h2
+        id="contract-closings-title"
+        className="text-(length:--lz-text-h3) leading-7 font-semibold text-heading"
+      >
         Volume contratado
       </h2>
       <p className="mt-1 text-caption text-muted-foreground">

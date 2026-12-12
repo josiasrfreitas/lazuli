@@ -166,7 +166,7 @@ function AnalyticsContent({ data }: { data: Analytics }): ReactElement {
 function AnalyticsMetrics({ data }: { data: Analytics }): ReactElement {
   const collection = data.maturedCents > 0 ? data.settledMaturedCents / data.maturedCents : null;
   return (
-    <dl className="grid gap-px overflow-hidden rounded-xl border border-border bg-border sm:grid-cols-2 xl:grid-cols-4">
+    <dl className="grid gap-px overflow-hidden rounded-xl border border-transparent bg-border bg-clip-padding sm:grid-cols-2 xl:grid-cols-4">
       <Metric
         label="Recebido no ano"
         value={formatBRLFromCents(data.receivedCents)}
