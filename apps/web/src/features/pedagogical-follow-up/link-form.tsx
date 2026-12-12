@@ -177,9 +177,11 @@ function LinkOccurrenceDialog({ target, onClose, model }: Props & { model: Model
           retry={() => void model.rows.refetch()}
         />
         <LinkResults model={model} />
-        <FieldError match={Boolean(model.validation.errors.id)}>
-          {model.validation.errors.id}
-        </FieldError>
+        {model.validation.errors.id && (
+          <Field invalid>
+            <FieldError match>{model.validation.errors.id}</FieldError>
+          </Field>
+        )}
         <p className={styles.selection} aria-live="polite">
           {model.selectedRow ? (
             <>

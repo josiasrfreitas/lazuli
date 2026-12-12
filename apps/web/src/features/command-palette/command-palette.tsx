@@ -17,7 +17,7 @@ import {
   Users,
 } from "lucide-react";
 import type { StaffRole } from "@lazuli/auth";
-import { Badge, Button, CommandMenu, type CommandMenuItem } from "@lazuli/ui";
+import { Badge, Button, type ButtonProps, CommandMenu, type CommandMenuItem } from "@lazuli/ui";
 import { contextCommands, entityCommands, pageCommands } from "./catalog";
 import { useCommandSearch } from "./logic";
 import {
@@ -223,9 +223,10 @@ function PaletteMenuView({
   );
 }
 
-function PaletteTrigger(): ReactJSX.Element {
+// Dialog.Trigger renders this element with its own props (onClick, aria-expanded, ref).
+export function PaletteTrigger(props: ButtonProps): ReactJSX.Element {
   return (
-    <Button variant="ghost" size="compact-responsive" aria-label="Buscar no sistema">
+    <Button variant="ghost" size="compact-responsive" aria-label="Buscar no sistema" {...props}>
       <Search className="md:hidden" aria-hidden="true" />
       <Badge className="hidden md:inline-flex" aria-hidden="true">
         ⌘ + K
