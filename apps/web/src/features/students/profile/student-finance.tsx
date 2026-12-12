@@ -355,7 +355,10 @@ function FinanceHeadingCopy({ situations }: Pick<StudentFinanceState, "situation
   else if (paid) description = "Cobranças quitadas deste aluno.";
   return (
     <div>
-      <h2 id="student-charges-heading" className="font-display text-xl font-semibold text-heading">
+      <h2
+        id="student-charges-heading"
+        className="text-(length:--lz-text-h3) leading-7 font-semibold text-heading"
+      >
         {overdue ? "Cobranças em atraso" : "Cobranças"}
       </h2>
       <p className="mt-1 text-caption text-muted-foreground">{description}</p>

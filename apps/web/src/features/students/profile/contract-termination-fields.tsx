@@ -238,7 +238,7 @@ function EnrollmentChoice({
   state: TerminationViewProps["state"];
 }): ReactJSX.Element {
   return (
-    <label className="flex cursor-pointer items-start gap-2 rounded-sm border px-2.5 py-2 text-sm has-[[data-checked]]:border-primary/50 has-[[data-checked]]:bg-accent/30">
+    <label className="flex cursor-pointer items-start gap-2 rounded-sm border px-2.5 py-2 text-sm has-[[data-checked]]:border-interactive has-[[data-checked]]:bg-accent">
       <Checkbox
         className="mt-0.5"
         aria-label={`Encerrar matrícula ${row.className}`}
