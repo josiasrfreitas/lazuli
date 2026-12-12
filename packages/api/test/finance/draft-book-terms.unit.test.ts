@@ -44,3 +44,26 @@ void it("requires a unique paid acquisition for every planned book to show zero"
     assert.equal(draftBookTerms({ ...plan, history }).materialInstallmentsCents, null);
   }
 });
+
+void it("charges books bought on this contract and prints a planned book paid earlier as prior", () => {
+  const [first, second] = books;
+  const mixed = {
+    ...plan,
+    sales: [second!],
+    payments: [[69500]],
+    history: [{ ...paid, books: [first!] }],
+  };
+  assert.deepEqual(draftBookTerms(mixed), {
+    stages: ["S2"],
+    materialInstallmentsCents: [69500],
+    priorMaterialPayments: [{ books: ["S1"], paidOn: "2026-01-15" }],
+  });
+  for (const history of [[], [{ ...paid, paidOn: "2027-01-15", books: [first!] }]]) {
+    assert.equal(draftBookTerms({ ...mixed, history }).materialInstallmentsCents, null);
+  }
+  const foreign = { stageCode: "S9", stageId: "S9" };
+  assert.equal(
+    draftBookTerms({ ...mixed, sales: [second!, foreign] }).materialInstallmentsCents,
+    null,
+  );
+});

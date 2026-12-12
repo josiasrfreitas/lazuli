@@ -25,15 +25,36 @@ export function draftBookTerms(input: DraftInput): BookTerms {
   const unknown = { stages, materialInstallmentsCents: null, priorMaterialPayments: [] };
   if (payments.length > 0) {
     if (!payments.every((row) => row !== null)) return unknown;
-    if (
-      planned.length > 0 &&
-      (sales.length !== planned.length ||
-        !planned.every((plan) => sales.some((book) => book.stageId === plan.stageId)))
-    )
-      return unknown;
-    return { ...unknown, materialInstallmentsCents: payments.flat() };
+    return withCurrentSales(input, { unknown, cents: payments.flat() });
   }
   return previouslyPaid(input, unknown);
+}
+
+/**
+ * Books bought on this contract are charged now. A planned book without a sale here
+ * prints as previously paid only when one earlier paid acquisition covers it.
+ */
+function withCurrentSales(
+  input: DraftInput,
+  { unknown, cents }: { unknown: BookTerms; cents: number[] },
+): BookTerms {
+  const { planned, sales } = input;
+  const current = { ...unknown, materialInstallmentsCents: cents };
+  if (planned.length === 0) return current;
+  const sold = (plan: DraftInput["planned"][number]): boolean =>
+    sales.some((book) => book.stageId === plan.stageId);
+  const remaining = planned.filter((plan) => !sold(plan));
+  const covered = planned.filter((plan) => sold(plan));
+  const unplanned = sales.some((book) => !planned.some((plan) => plan.stageId === book.stageId));
+  if (unplanned || sales.length !== covered.length) return unknown;
+  if (remaining.length === 0) return current;
+  const prior = previouslyPaid({ ...input, planned: remaining }, unknown);
+  if (prior.materialInstallmentsCents === null) return unknown;
+  return {
+    stages: covered.map((plan) => plan.stage?.internalCode ?? ""),
+    materialInstallmentsCents: cents,
+    priorMaterialPayments: prior.priorMaterialPayments,
+  };
 }
 
 function previouslyPaid(

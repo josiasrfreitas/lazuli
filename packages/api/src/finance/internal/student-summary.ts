@@ -320,10 +320,9 @@ export async function readContractDraftTerms(
     select: studentContractSelect,
   });
   if (!contract) throw notFound("Contrato não encontrado.");
+  // A planned book may have been paid before this contract even when others are bought on it.
   const history =
-    contract.plannedBooks.length > 0 && !contract.orders.some((row) => row.kind === "MATERIAL")
-      ? await paidMaterialHistory(database, { studentId, now })
-      : [];
+    contract.plannedBooks.length > 0 ? await paidMaterialHistory(database, { studentId, now }) : [];
   return draftTerms(contract, { asOf: saoPauloDateOnly(now), history });
 }
 
@@ -343,9 +342,7 @@ async function readStudentContractTerms(
     select: studentContractSelect,
     orderBy: { startsOn: "desc" },
   });
-  const needHistory = contracts.some(
-    (row) => row.plannedBooks.length > 0 && !row.orders.some((order) => order.kind === "MATERIAL"),
-  );
+  const needHistory = contracts.some((row) => row.plannedBooks.length > 0);
   const history = needHistory ? await paidMaterialHistory(database, options) : [];
   return contracts.map((contract) =>
     projectStudentContract(contract, {

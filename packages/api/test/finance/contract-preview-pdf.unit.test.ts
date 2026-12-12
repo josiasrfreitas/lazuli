@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { contractPreviewFingerprint } from "@lazuli/domain";
+import {
+  contractPreviewFingerprint,
+  contractPreviewPerson,
+  supplementContractPerson,
+} from "@lazuli/domain";
 import { createCaller, downloadContractPreviewPdf } from "@lazuli/api";
 import { contextFor, TEACHER_FIXTURE } from "../support/support.js";
 import { requestContractPreviewPdfSchema } from "@lazuli/validators";
@@ -87,6 +91,61 @@ void it("builds only printable values and cannot override registered identity or
   assert.equal(snapshot.contractualObservations, input.observations);
   assert.equal(snapshot.imageClause, "included");
   assert.equal(snapshot.issuedOn, source.today);
+});
+
+void it("prints only the typed contracting party when another person signs, even with a registered guardian", async () => {
+  const partyValues = {
+    name: "Pessoa Contratante",
+    cpf: "52998224725",
+    rg: "778899",
+    birthDate: "10/05/1980",
+    phone: "79911112222",
+    email: "contratante@example.org",
+    address: "Rua B, 20",
+    cityState: "Lagarto/SE",
+  };
+  const withGuardian: typeof source = {
+    ...source,
+    profile: {
+      ...source.profile,
+      guardian: {
+        id: "0b8f9f0e-3c55-4d0e-9b8b-2a5c4b0f3a11",
+        fullName: "Responsável Cadastrado",
+        documentNumber: "11144477735",
+        documentType: "CPF",
+        email: "responsavel@example.org",
+        phone: "79933334444",
+        relationship: "Mãe",
+        address: null,
+      },
+    },
+  };
+  const other = { ...input, signer: "other" as const, partyValues };
+  const student = supplementContractPerson(
+    contractPreviewPerson(source.profile.contact, source.profile.address),
+    { values: input.studentValues, today: source.today },
+  );
+  const contractingParty = supplementContractPerson(contractPreviewPerson(null, null), {
+    values: partyValues,
+    today: source.today,
+  });
+  const previewFingerprint = await contractPreviewFingerprint({
+    ...source.terms,
+    student,
+    contractingParty,
+    materialOffers: [],
+    enrollmentFeeCents: 5000,
+    imageClause: "included",
+    issuedOn: source.today,
+    contractualObservations: input.observations,
+  });
+  const snapshot = await contractPreviewSnapshot({ ...other, previewFingerprint }, withGuardian);
+  assert.equal(snapshot.contractingParty.name, "Pessoa Contratante");
+  assert.equal(snapshot.contractingParty.cpf, partyValues.cpf);
+  assert.equal(snapshot.contractingParty.email, partyValues.email);
+  assert.notEqual(snapshot.contractingParty.phone, "79933334444");
+  const noGuardian = await contractPreviewSnapshot({ ...other, previewFingerprint }, source);
+  assert.deepEqual(noGuardian.contractingParty, snapshot.contractingParty);
 });
 
 void it("rejects forged terms, missing guardians, impossible dates and incomplete contracts", async () => {

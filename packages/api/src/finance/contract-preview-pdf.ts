@@ -40,6 +40,8 @@ function contractSigner(
   },
 ): ReturnType<typeof contractPreviewPerson> {
   if (input.signer === "student") return student;
+  // "Outra pessoa" starts empty: only the values typed for this document are printed.
+  if (input.signer === "other") return contractPreviewPerson(null, null);
   const guardian = profile.guardian;
   if (!guardian) throw badRequest("Confira o responsável do aluno.");
   return contractPreviewPerson(guardian, guardian.address ?? null);
