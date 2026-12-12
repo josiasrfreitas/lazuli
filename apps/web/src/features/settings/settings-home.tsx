@@ -26,7 +26,7 @@ export function SettingsHome({ systemAdmin }: { systemAdmin: boolean }): ReactEl
         size="sm"
       >
         <header className={styles.header}>
-          <h1 className="font-display text-h3 text-heading">Ajustes</h1>
+          <h1 className={`${styles.title} text-heading`}>Ajustes</h1>
           {systemAdmin && (
             <TabsList aria-label="Seções de ajustes">
               <TabsTab value="localizacao">
