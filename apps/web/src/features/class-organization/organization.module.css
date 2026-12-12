@@ -140,13 +140,3 @@
 .queueItem:disabled {
   cursor: default;
 }
-@media (prefers-reduced-motion: no-preference) {
-  @keyframes expand-class {
-    from {
-      transform: translateY(6px);
-    }
-    to {
-      transform: translateY(0);
-    }
-  }
-}

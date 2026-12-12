@@ -160,15 +160,6 @@
     transform: translateX(100%);
   }
 }
-@keyframes bar-wave {
-  0%,
-  100% {
-    opacity: 0.1;
-  }
-  50% {
-    opacity: 0.3;
-  }
-}
 @media (prefers-reduced-motion: reduce) {
   .card::after {
     display: none;
