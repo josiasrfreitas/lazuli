@@ -21,8 +21,11 @@
 .header h1 {
   color: var(--heading);
   margin: 0;
-  font-size: var(--lz-text-h2);
-  line-height: 1.2;
+  font-family: var(--lz-font-display);
+  font-weight: 500;
+  font-size: var(--lz-text-page-title);
+  line-height: var(--lz-leading-page-title);
+  letter-spacing: var(--lz-tracking-display);
 }
 .subtitle {
   margin: 0.375rem 0 0;
