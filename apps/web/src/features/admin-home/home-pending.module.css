@@ -26,6 +26,7 @@
   margin: 0;
   color: var(--heading);
   font-size: var(--lz-text-h3);
+  font-weight: 600;
   line-height: var(--lz-leading-h3);
 }
 
