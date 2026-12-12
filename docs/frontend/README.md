@@ -189,8 +189,6 @@ Storybook loads the same woff2 files through `apps/storybook/.storybook/globals.
 - 52 CSS modules in `apps/web/src` use `var(--card)`; 39 of them also draw `1px solid
   var(--border)`. Those drop the rule, and every one that holds a focusable control handles
   `--focus-gap` as described above.
-- `/recebiveis` grouped by payer still renders payer cards with a grey band
-  (`installments-table.tsx`).
 - The gold stripe on pending rows and the gold dot on the rail are not wired yet; `--attention`
   has no consumer outside `/design-system`.
 

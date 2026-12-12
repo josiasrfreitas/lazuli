@@ -282,7 +282,7 @@ function PaymentChoice({
       data-payment-choice
       disabled={disabled}
       onClick={onSelect}
-      className="grid w-full gap-1 rounded-md border border-border p-2.5 text-left text-caption outline-none transition-colors duration-fast ease-standard hover:bg-accent focus-visible:border-ring focus-visible:shadow-focus aria-pressed:border-primary aria-pressed:bg-accent/40 disabled:cursor-not-allowed disabled:opacity-disabled"
+      className="grid w-full gap-1 rounded-md border border-border p-2.5 text-left text-caption outline-none transition-colors duration-fast ease-standard hover:bg-accent focus-visible:border-ring focus-visible:shadow-focus aria-pressed:border-primary aria-pressed:bg-accent disabled:cursor-not-allowed disabled:opacity-disabled"
     >
       <span className="flex justify-between gap-2 font-medium">
         <span className="flex min-w-0 items-start gap-1.5">
