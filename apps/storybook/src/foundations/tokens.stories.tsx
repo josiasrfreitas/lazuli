@@ -63,6 +63,51 @@ export const Colors: Story = {
   ),
 };
 
+const rowStates = [
+  ["Row at rest", "bg-card"],
+  ["Row on hover", "bg-(--row-hover)"],
+  ["Row selected", "bg-(--row-selected)"],
+] as const;
+
+/** Pedra separates by tone: the card is a step over the page, with no rule and no shadow. */
+function Surface({ theme, title }: { theme: "light" | "dark"; title: string }): ReactElement {
+  return (
+    <section className={`${theme} bg-background p-6 text-foreground`}>
+      <h2 className="font-display text-page-title font-medium">{title}</h2>
+      <div className="mt-4 overflow-hidden rounded-lg bg-card text-card-foreground">
+        <p className="bg-table-heading px-4 py-3 text-caption font-semibold text-table-heading-foreground">
+          Table heading
+        </p>
+        {rowStates.map(([label, classes]) => (
+          <p className={`${classes} px-4 py-3 text-control`} key={label}>
+            {label}
+          </p>
+        ))}
+        <p className="border-l-2 border-(--attention) px-4 py-3 text-control">
+          Attention · the gold mark is only for what needs action now
+        </p>
+      </div>
+      <div className="mt-4 rounded-lg bg-card p-4">
+        <button
+          className="rounded-md bg-secondary px-3 py-2 text-control text-secondary-foreground shadow-focus"
+          type="button"
+        >
+          Focus ring on a card · bg-card sets the gap to the card tone
+        </button>
+      </div>
+    </section>
+  );
+}
+
+export const Surfaces: Story = {
+  render: () => (
+    <main className="mx-auto grid w-full max-w-6xl gap-6">
+      <Surface theme="light" title="Light" />
+      <Surface theme="dark" title="Dark" />
+    </main>
+  ),
+};
+
 export const Typography: Story = {
   render: () => (
     <main className="mx-auto grid w-full max-w-4xl gap-6 bg-card p-6 text-foreground">
@@ -70,6 +115,8 @@ export const Typography: Story = {
       <p className="font-display text-h1 font-bold">First-level heading</p>
       <p className="font-display text-h2 font-semibold">Second-level heading</p>
       <p className="font-display text-h3 font-semibold">Third-level heading</p>
+      <p className="font-display text-page-title font-medium">Page title · display, 22 px, 500</p>
+      <p className="text-h3 font-semibold">Section title · text font, 600, 17 px at most</p>
       <p className="text-body">
         The school brings families, students, and educators together in a clear, welcoming routine.
       </p>
@@ -119,13 +166,13 @@ export const ScaleAndEffects: Story = {
         <h2 className="font-display text-h3 font-semibold">Radii and shadows</h2>
         <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <div className="rounded-sm border border-border p-4 shadow-sm">6 px</div>
-          <div className="rounded-md border border-border p-4 shadow-md">10 px</div>
-          <div className="rounded-lg border border-border p-4 shadow-lg">14 px</div>
+          <div className="rounded-md border border-border p-4 shadow-md">8 px</div>
+          <div className="rounded-lg border border-border p-4 shadow-lg">12 px</div>
           <button
             className="rounded-xl bg-secondary p-4 text-secondary-foreground shadow-focus"
             type="button"
           >
-            3px focus
+            16 px · focus ring
           </button>
         </div>
       </section>

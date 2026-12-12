@@ -157,7 +157,10 @@ function NoCurrentEnrollment({
       className="flex flex-1 flex-col items-center justify-center gap-3 px-6 py-16 text-center"
     >
       <Icon aria-hidden="true" className="mb-2 size-12 text-icon" strokeWidth={1.5} />
-      <h2 id="enrollment-empty-title" className="font-display text-2xl font-semibold text-heading">
+      <h2
+        id="enrollment-empty-title"
+        className="font-display text-(length:--lz-text-h3) leading-(--lz-leading-h3) font-semibold text-heading"
+      >
         {title}
       </h2>
       <p className="max-w-md text-sm leading-relaxed text-muted-foreground">{description}</p>

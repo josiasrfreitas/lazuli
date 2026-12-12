@@ -138,6 +138,7 @@ function CatalogHeader({
   return (
     <DetailHeader
       title="Estágios"
+      size="page"
       metadataPlacement="below"
       metadata={
         data && (

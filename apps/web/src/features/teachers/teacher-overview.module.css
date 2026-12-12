@@ -448,10 +448,12 @@
 }
 .occurrenceColumns h3 {
   color: var(--heading);
-  font-family: var(--lz-font-display);
-  font-weight: 500;
-  font-size: var(--lz-text-panel-title);
-  line-height: 1.3;
+  font-family: var(--lz-font-body);
+  font-weight: 600;
+  /* Section-title role in the body face; 15px keeps a typical report title on one line in the
+     card at 1366 and 1440 (17px wrapped it). The line box stays 22.1px, as with the serif. */
+  font-size: 0.9375rem;
+  line-height: calc(var(--lz-text-panel-title) * 1.3);
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;

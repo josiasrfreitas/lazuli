@@ -27,8 +27,8 @@
   font-family: var(--lz-font-display);
   font-weight: 500;
   letter-spacing: var(--lz-tracking-display);
-  font-size: var(--lz-text-h3);
-  line-height: 1.2;
+  font-size: var(--lz-text-page-title);
+  line-height: var(--lz-leading-page-title);
 }
 .header > [data-slot="field"] {
   width: auto;

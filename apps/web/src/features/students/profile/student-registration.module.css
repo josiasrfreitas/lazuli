@@ -10,7 +10,7 @@
   display: flex;
   align-items: center;
   gap: 0.625rem;
-  font-size: 1.25rem;
+  font-size: var(--lz-text-panel-title);
   font-weight: 600;
   color: var(--heading);
 }

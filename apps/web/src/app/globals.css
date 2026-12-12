@@ -32,6 +32,16 @@ a[href]:not([data-slot="button"]):is(:hover, :focus-visible) {
   --ring: var(--navigation-focus);
   --lz-shadow-focus: 0 0 0 3px var(--ring);
 }
+/* Admin: the shell's double focus ring, its gap in the colour of the navigation surface. The
+   teacher area keeps the single ring above. */
+html:not([data-area="teacher"]) [data-navigation-surface] {
+  --focus-gap: var(--navigation);
+  --lz-shadow-focus: 0 0 0 2px var(--focus-gap), 0 0 0 4px var(--ring);
+}
+html.dark:not([data-area="teacher"]) [data-top-bar] {
+  --focus-gap: var(--navigation-bar);
+  --lz-shadow-focus: 0 0 0 2px var(--focus-gap), 0 0 0 4px var(--ring);
+}
 
 [data-slot="app-sidebar"] a[href]:is(:hover, :focus-visible) {
   color: var(--icon-active);

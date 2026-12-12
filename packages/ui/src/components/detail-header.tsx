@@ -8,7 +8,8 @@ type DetailHeaderProps = Pick<AriaAttributes, "aria-label" | "aria-busy"> & {
   actions?: ReactNode;
   children?: ReactNode;
   variant?: "plain" | "card";
-  size?: "sm" | "md";
+  /** `page` is the compact page title (22px) for a listing that reuses this header. */
+  size?: "sm" | "md" | "page";
   metadataPlacement?: "inline" | "below";
 };
 
@@ -47,7 +48,8 @@ export function DetailHeader({
           {leading}
           <h1
             className={cn(
-              "break-words font-display text-h2 font-medium tracking-tight text-heading",
+              "break-words font-display font-medium text-heading",
+              size === "page" ? "text-page-title" : "text-h2 tracking-tight",
               size === "md" && "sm:text-3xl",
             )}
           >

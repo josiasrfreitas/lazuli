@@ -147,7 +147,12 @@ hover, keyboard focus or an open menu, without narrowing the page.
   `--lz-shadow-focus-invalid`. A CSS module that paints its own card with `var(--card)` and holds
   focusable controls must declare `--focus-gap: var(--card)` **and** repeat both focus shadows, or
   use the `bg-card` class; otherwise the gap shows the page tone. A control on `bg-background`
-  inside a card inherits the card's gap.
+  inside a card inherits the card's gap. The admin shell follows the same rule:
+  `apps/web/src/app/globals.css` sets the gap to `--navigation` on `[data-navigation-surface]` and
+  to `--navigation-bar` on the dark top bar. The teacher area keeps its single 3px ring. A row,
+  link or custom trigger that draws its own focus uses `outline: 2px solid var(--ring)` with
+  `outline-offset: 2px`, which reads as the same ring with the surface as the gap, or a negative
+  offset where its container clips.
 - **Utility cards without a rule.** `packages/ui/src/styles/components/surface.css` makes the
   border of `bg-card border-border rounded-*` transparent (the width stays, so nothing moves),
   including `TableContainer`. It keeps the rule on interactive cards with a `hover:border*`
@@ -197,6 +202,9 @@ The module pass is done. What remains:
   `pedagogical-follow-up`) and the `follow-up-workshop` prototypes, which keep their rules. Two
   are not nested and were not reviewed: `.panel` in `class-organization/formation.module.css` and
   the floating `.rail` in `components/record-tabs-rail.module.css`.
+- About 100 focus rules in `apps/web/src` CSS modules draw `outline: 2px solid var(--ring)` with
+  offsets from -2px to 4px. The 3px and 4px ones were not normalized to 2px, because some of those
+  modules are shared with the teacher area.
 - The gold stripe is wired: `--attention` marks pending groups on Início
   (`admin-home/home-pending.module.css`). The gold dot on the rail is not; `--navigation-attention`
   has no consumer outside `/design-system`.
@@ -221,7 +229,9 @@ The administrative student, class and teacher records use `DetailHeader`, `Recor
 `RecordTabsList` for the header, tab-strip overflow and panel transitions.
 Each owns the selected URL section, its allowed tabs and edit locks. The teacher record opens
 on the overview and accepts both `?secao=` links and previous section fragments.
-The compact record title uses `--lz-text-h2`; the operational listing title (`DataTablePage`) uses
-`--lz-text-page-title`, like `PageFrame`.
-Section headings using the 18px panel scale read `--lz-text-panel-title` in
-`packages/ui/src/styles/tokens/typography.css`.
+The compact record title uses `--lz-text-h2` (28px, `DetailHeader size="sm"`). Every other page
+title uses `--lz-text-page-title` (22px, display face, weight 500): `PageFrame`, `DataTablePage`,
+and `DetailHeader size="page"` for a listing that reuses the record header (`/estagios`).
+Section headings inside a record use the body face, weight 600, at `--lz-text-panel-title` (17px)
+at most; a heading that must stay on one line in a narrow card may go down to 15px. An empty state
+inside a record uses `--lz-text-h3`, so it stays below the record name.
