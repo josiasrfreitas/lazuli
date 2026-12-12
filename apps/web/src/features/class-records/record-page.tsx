@@ -54,7 +54,9 @@ function RecordHeader({ data }: { data: ClassRecord }): ReactElement {
   return (
     <header className="grid gap-2 border-b border-border pb-4">
       <div className="flex flex-wrap items-center gap-3">
-        <h1 className="font-display text-h1 text-heading">{data.session.className}</h1>
+        <h1 className="font-display text-(length:--lz-text-page-title) leading-(--lz-leading-page-title) font-medium tracking-(--lz-tracking-display) text-heading teacher:text-h1 teacher:leading-(--lz-leading-h1) teacher:font-normal teacher:tracking-normal">
+          {data.session.className}
+        </h1>
         <Badge variant={badge.variant}>{badge.label}</Badge>
       </div>
       <p>

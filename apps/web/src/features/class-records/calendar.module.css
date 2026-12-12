@@ -305,3 +305,16 @@
   font-size: var(--lz-text-caption);
   font-weight: 600;
 }
+
+/* Pedra: the agenda shell sits on the page background as a tone step, so its frame drops the
+   line. The border stays (transparent) because its width enters the grid's lane widths. The
+   compact page title replaces the 28px one. The teacher area keeps its look. */
+:global(html:not([data-area="teacher"])) .calendar :global(.lz-calendar-viewport) {
+  border-color: transparent;
+}
+:global(html:not([data-area="teacher"])) .agendaTitle {
+  font-size: var(--lz-text-page-title);
+  font-weight: 500;
+  line-height: var(--lz-leading-page-title);
+  letter-spacing: var(--lz-tracking-display);
+}
