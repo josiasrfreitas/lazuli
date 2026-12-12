@@ -31,3 +31,22 @@ export function toggleTheme(): void {
     // The choice still applies to this document when storage is blocked.
   }
 }
+
+/**
+ * The bootstrap's rule for screens that render without the root layout (the
+ * global error boundary): the saved choice, or dark, the app's default.
+ */
+export function applyStoredTheme(): void {
+  const root = document.documentElement;
+  let saved: string | null | undefined;
+  try {
+    saved = localStorage.getItem(THEME_STORAGE_KEY);
+  } catch {
+    // Storage blocked: a choice made in this document lives only on the root.
+    saved = root.dataset.theme;
+  }
+  const light = saved === "light";
+  root.classList.toggle("light", light);
+  root.classList.toggle("dark", !light);
+  root.dataset.theme = light ? "light" : "dark";
+}
