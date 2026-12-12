@@ -156,14 +156,17 @@
   display: flex;
   align-items: baseline;
   gap: 0.625rem;
-  font-family: var(--font-display);
-  font-size: 1.375rem;
-  font-weight: 500;
+  /* Section title in the interface face; serif stays for the page title and the lead's name. */
+  font-family: var(--lz-font-body);
+  font-size: var(--lz-text-h3);
+  font-weight: 600;
+  line-height: 1.5rem;
   color: var(--heading);
 }
 .agendaHeader h2 span {
   font-family: var(--font-body);
   font-size: 0.8125rem;
+  line-height: 1;
   color: var(--muted-foreground);
 }
 .agendaHeader p {
@@ -188,12 +191,19 @@
   min-width: 0;
   gap: 1rem;
   padding: 1.25rem;
-  border: 1px solid var(--border);
+  /* Pedra: a card is a tone step over the page. The border stays transparent so nothing moves. */
+  border: 1px solid transparent;
   border-radius: var(--lz-radius-xl);
   background: var(--card);
+  --focus-gap: var(--card);
+  --lz-shadow-focus: 0 0 0 2px var(--focus-gap), 0 0 0 4px var(--ring);
+  --lz-shadow-focus-invalid: 0 0 0 2px var(--focus-gap), 0 0 0 4px var(--destructive);
 }
 .event[data-inactive] {
+  /* A cancelled visit sinks below the page tone; in dark that step is too faint, so the rule stays. */
+  border-color: var(--border);
   background: var(--muted);
+  --focus-gap: var(--muted);
 }
 .eventMain {
   display: flex;

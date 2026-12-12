@@ -121,7 +121,7 @@ function AgingBarPlot({ aging }: { aging: Analytics["aging"] }): ReactElement {
     >
       <ResponsiveContainer width="100%" height={AGING_HEIGHT} minWidth={0}>
         <BarChart data={aging} layout="vertical" margin={{ left: 0, right: 16 }} accessibilityLayer>
-          <CartesianGrid horizontal={false} stroke="var(--border)" strokeDasharray="3 5" />
+          <CartesianGrid horizontal={false} stroke="var(--chart-grid)" strokeDasharray="3 5" />
           <XAxis
             type="number"
             tickFormatter={compactMoney}
