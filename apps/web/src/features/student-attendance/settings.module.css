@@ -59,7 +59,7 @@
 }
 .introduction h2 {
   color: var(--heading);
-  font: 500 var(--lz-text-body) var(--lz-font-display);
+  font: 600 var(--lz-text-body) var(--lz-font-body);
   line-height: 1.2;
 }
 .introduction p,
