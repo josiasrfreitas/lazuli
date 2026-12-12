@@ -232,7 +232,7 @@ function ContractGroup({
       <header className={styles.student}>
         <StudentAvatar colorKey={student.id} name={student.fullName} size="sm" />
         <div className="min-w-0">
-          <h2 id={`contract-group-${student.id}`} className="font-display font-semibold">
+          <h2 id={`contract-group-${student.id}`} className="font-semibold">
             {student.fullName}
           </h2>
           {student.placements.map((placement) => (

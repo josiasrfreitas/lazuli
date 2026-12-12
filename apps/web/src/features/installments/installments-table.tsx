@@ -231,13 +231,13 @@ function PayerGroupHeader({ group, paid }: { group: PayerGroup; paid: boolean })
     : amount;
   const headingId = `installments-payer-${group.payer.id}`;
   return (
-    <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border bg-muted px-4 py-2">
+    <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border px-4 py-2">
       <div className="flex min-w-0 items-center gap-2.5">
         <Avatar aria-hidden colorKey={group.payer.id} name={group.payer.name} size="sm" />
         <div className="min-w-0">
           <h2
             id={headingId}
-            className="break-words font-display font-semibold text-foreground"
+            className="break-words font-semibold text-foreground"
             title={group.payer.name}
           >
             {firstTwoNames(group.payer.name)}
