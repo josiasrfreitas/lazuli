@@ -377,14 +377,23 @@
 @media (max-width: 40rem) {
   .dialogHeading :global([data-slot="stepper"]) {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(5, minmax(0, 1fr));
   }
   .dialogHeading :global([data-slot="stepper-step"]) {
     justify-content: center;
     min-width: 0;
   }
-  .dialogHeading :global([data-slot="stepper-step"] > span:last-child) {
+  .dialogHeading :global([data-slot="stepper-step"] > span:last-child),
+  .dialogHeading :global([data-slot="stepper-step"] > span:last-child > button) {
     flex-direction: column;
     gap: 0.25rem;
+    min-width: 0;
+    max-width: 100%;
+  }
+  .dialogHeading :global([data-slot="stepper-step"] > span:last-child > button > span:last-child) {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 }

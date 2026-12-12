@@ -1,3 +1,7 @@
+import { readAcquiredStages } from "@lazuli/db/material-purchases";
+import { saoPauloDateOnly } from "@lazuli/domain";
+import { activeEnrollments } from "./material-needs.js";
+import { enrollmentForecast } from "./student-materials.js";
 import type { Prisma } from "@lazuli/db";
 import type { FinanceDatabase } from "./shared.js";
 import { contractMaterialOptions } from "./contract-materials.js";
@@ -19,9 +23,10 @@ type Stage = { id: string; trackId: string; sequence: number };
 
 export async function renewalMaterials(
   database: FinanceDatabase,
-  contractId: string,
+  { contractId, studentId, now }: { contractId: string; studentId: string; now: Date },
 ): Promise<RenewalMaterials | null> {
-  const [sales, catalog, planned] = await Promise.all([
+  const asOf = saoPauloDateOnly(now);
+  const [sales, catalog, planned, coverage, enrollments] = await Promise.all([
     database.materialOrder.findMany({
       where: { order: { contractId, deletedAt: null, cancelledAt: null } },
       include: {
@@ -36,8 +41,12 @@ export async function renewalMaterials(
       orderBy: { semester: "asc" },
       include: { stage: { select: { id: true, trackId: true, sequence: true } } },
     }),
+    readAcquiredStages(database, [studentId]),
+    activeEnrollments(database, { studentId, today: new Date(asOf) }),
   ]);
-  if (sales.length === 0 && planned.length === 0) return null;
+  const acquired = new Set(coverage.get(studentId));
+  const academic = enrollmentForecast({ enrollments, acquired, catalog, asOf });
+  if (academic.length === 0 && sales.length === 0 && planned.length === 0) return null;
   const books = new Map(
     sales.flatMap((sale) =>
       (sale.items.length > 0 ? sale.items.map((item) => item.stage) : [sale.stage]).map(
@@ -46,7 +55,12 @@ export async function renewalMaterials(
     ),
   );
   for (const slot of planned) if (slot.stage) books.set(slot.stage.id, slot.stage);
-  const stageIds = suggestedStages(books.values(), { catalog, minimumSlots: planned.length });
+  const stageIds =
+    enrollments.length > 0
+      ? academic
+      : suggestedStages(books.values(), { catalog, minimumSlots: planned.length }).filter(
+          (id) => !acquired.has(id),
+        );
   return {
     stageIds,
     acquisitionSemesters: planned.map((slot) => slot.acquisitionSemester),

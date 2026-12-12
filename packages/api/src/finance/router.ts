@@ -43,6 +43,7 @@ import {
 } from "@lazuli/validators";
 
 import { adminProcedure, router, systemAdminProcedure } from "../trpc/init.js";
+import { requestContractPreviewPdf, contractPreviewPdfStatus } from "./contract-preview-pdf.js";
 import { finance } from "./index.js";
 import { installmentPayments, studentPayments } from "./payment-proofs.js";
 import { createPaymentMethod } from "./payment-methods.js";
@@ -50,9 +51,14 @@ import { renewalTerms } from "./internal/renewal.js";
 
 const AGREEMENT_TRANSACTION_TIMEOUT_MS = 30_000;
 const INSTALLMENTS_TRANSACTION_TIMEOUT_MS = 15_000;
+/** Ten years of monthly receivables is far beyond any material plan. */
+const MAX_PLANNED_MATERIAL_LINES = 120;
+const CREATE_ORDER_ACTION = "finance.createOrder";
 const processLogger = createServiceLogger("web");
 
 export const financeRouter = router({
+  requestContractPreviewPdf,
+  contractPreviewPdfStatus,
   expenseReasons: adminProcedure
     .input(expenseReasonSearchSchema)
     .query(({ ctx, input }) => finance(ctx.db, ctx.staffUser.id).expenseReasons(input.query)),
@@ -206,7 +212,9 @@ export const financeRouter = router({
     ),
   renewalTerms: adminProcedure
     .input(z.object({ contractId: z.string().uuid() }))
-    .query(({ ctx, input }) => renewalTerms(ctx.db, input.contractId)),
+    .query(({ ctx, input }) =>
+      renewalTerms(ctx.db, { contractId: input.contractId, now: ctx.now ?? new Date() }),
+    ),
   previewTermination: adminProcedure
     .input(contractTerminationPreviewSchema)
     .query(({ ctx, input }) =>
@@ -380,11 +388,44 @@ export const financeRouter = router({
   contractMaterialOptions: adminProcedure.query(({ ctx }) =>
     finance(ctx.db, ctx.staffUser.id).contractMaterialOptions(),
   ),
+  planContractMaterials: adminProcedure
+    .input(
+      z
+        .array(addContractMaterialInputSchema)
+        .min(1)
+        .max(MAX_PLANNED_MATERIAL_LINES)
+        .refine(
+          (rows) =>
+            rows.every(
+              (row) =>
+                row.contractId === rows[0]?.contractId &&
+                row.material.schedule &&
+                !row.material.receivedMethod,
+            ),
+          "Confira os recebíveis do contrato.",
+        ),
+    )
+    .mutation(({ ctx, input }) =>
+      activityTransaction(ctx, {
+        action: CREATE_ORDER_ACTION,
+        work: async (tx) => {
+          const service = finance(tx, ctx.staffUser.id);
+          const orders = [];
+          for (const line of input) orders.push(await service.addContractMaterial(line));
+          return orders;
+        },
+        describe: async (orders, database) => ({
+          subject: await orderSubject(database, orders[0]!.orderId),
+          description: "Planejamento de cobrança de material registrado.",
+          deduplicationKey: `finance.createOrder:${orders[0]!.orderId}`,
+        }),
+      }),
+    ),
   addContractMaterial: adminProcedure
     .input(addContractMaterialInputSchema)
     .mutation(({ ctx, input }) =>
       activityTransaction(ctx, {
-        action: input.material.receivedMethod ? "finance.registerPayment" : "finance.createOrder",
+        action: input.material.receivedMethod ? "finance.registerPayment" : CREATE_ORDER_ACTION,
         work: (tx) => finance(tx, ctx.staffUser.id).addContractMaterial(input),
         describe: async (result, database) => ({
           subject: await orderSubject(database, result.orderId),
@@ -421,7 +462,7 @@ export const financeRouter = router({
   ),
   createOrder: adminProcedure.input(financeCreateOrderInputSchema).mutation(({ ctx, input }) =>
     activityTransaction(ctx, {
-      action: "finance.createOrder",
+      action: CREATE_ORDER_ACTION,
       work: (tx) => finance(tx, ctx.staffUser.id).createOrder(input),
       describe: async (result, database) => ({
         subject: await orderSubject(database, result.order.id),

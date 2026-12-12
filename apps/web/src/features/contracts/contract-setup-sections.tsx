@@ -1,7 +1,8 @@
 "use client";
 
 import type { ReactElement } from "react";
-import { bookQuote } from "./book-agreement";
+import { BookScheduleSummary } from "./book-schedule";
+import { parseDateBR } from "~/lib/masks";
 import { contractBooks } from "./semester-books";
 import {
   Button,
@@ -294,7 +295,7 @@ export function SetupReview({
         billingFirstDueDate={billingFirstDueDate}
       />
       <p className={styles.help}>
-        Ao concluir, os pagamentos informados no ato serão registrados no financeiro.
+        Ao concluir, as cobranças ficarão disponíveis no financeiro do aluno.
       </p>
     </div>
   );
@@ -439,7 +440,14 @@ function ReviewMaterial({
       }
     >
       {fields.materialBooks ? (
-        <ContractBooksReview value={fields.materialBooks} material={material} />
+        <ContractBooksReview
+          value={fields.materialBooks}
+          material={material}
+          firstDueDate={
+            parseDateBR(billingFirstDueDate ?? fields.billingFirstDueDate ?? fields.firstDueDate) ??
+            ""
+          }
+        />
       ) : (
         <MaterialQuoteReview
           fields={fields}
@@ -452,40 +460,56 @@ function ReviewMaterial({
   );
 }
 
-function ContractBooksReview({
+export function ContractBooksReview({
   value,
+  firstDueDate,
   material,
 }: {
   value: string;
+  firstDueDate: string;
   material: SetupMaterial;
 }): ReactElement {
+  const books = contractBooks(value);
+  if (books.length === 0) return <p className={styles.help}>Nenhum livro neste contrato.</p>;
+  const charged = books.filter((book) => book.acquisition).length;
+  const headline = [
+    books.length === 1 ? "1 livro" : `${books.length} livros`,
+    chargedLabel(charged, books.length),
+  ].join(" · ");
   return (
-    <ol>
-      {contractBooks(value).map((book, index) => (
-        <li key={index}>
-          {index + 1}º semestre ·{" "}
-          {material.stages.data?.find((stage) => stage.id === book.stageId)?.name ??
-            "Livro a definir"}{" "}
-          · {bookPaymentLabel(book, material.prices.data)}
-        </li>
-      ))}
-    </ol>
+    <div className="grid gap-2">
+      <p className="font-medium">{headline}</p>
+      <ul className="grid gap-1 text-caption text-muted-foreground">
+        {books.map((book, index) => (
+          <li key={index}>
+            <span className="text-foreground">
+              {material.stages.data?.find((stage) => stage.id === book.stageId)?.internalCode ??
+                "Livro a definir"}
+            </span>
+            {" · "}
+            {book.acquisition && material.prices.data ? (
+              <BookScheduleSummary
+                terms={book.acquisition}
+                prices={material.prices.data}
+                firstDueDate={firstDueDate}
+              />
+            ) : (
+              <span>
+                {bookPaymentLabel(book)}
+                {book.agreedPriceCents ? ` · ${money(book.agreedPriceCents)}` : ""}
+              </span>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
-function bookPaymentLabel(
-  book: ReturnType<typeof contractBooks>[number],
-  prices: SetupMaterial["prices"]["data"],
-): string {
-  if (book.acquisition) {
-    const cents = prices
-      ? bookQuote(book.acquisition, prices).charged
-      : book.acquisition.expectedTotalCents;
-    return `Pago no ato · ${money(cents)}`;
-  }
+function bookPaymentLabel(book: ReturnType<typeof contractBooks>[number]): string {
   return book.acquisitionSemester
-    ? `Previsto para o ${book.acquisitionSemester}º semestre`
-    : "Data em aberto";
+    ? `Reservado para o ${book.acquisitionSemester}º semestre`
+    : "Reservado, data em aberto";
 }
 
 function MaterialQuoteReview({
@@ -519,4 +543,10 @@ function MaterialQuoteReview({
       )}
     </>
   );
+}
+
+function chargedLabel(charged: number, total: number): string {
+  if (charged === 0) return "só reservados";
+  if (charged < total) return `${charged} com cobrança`;
+  return total === 1 ? "com cobrança" : "todos com cobrança";
 }

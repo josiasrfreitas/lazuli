@@ -101,7 +101,7 @@ function DetailsBody({
   profile: StudentProfile;
   onPendingChange: (pending: boolean) => void;
 }): ReactElement {
-  if (view === "contract") return <FinanceContractTerms summary={summary} />;
+  if (view === "contract") return <FinanceContractTerms summary={summary} profile={profile} />;
   return (
     <FinancePaymentHistory
       summary={summary}

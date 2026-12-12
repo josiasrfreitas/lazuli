@@ -21,6 +21,7 @@ import { trpc } from "~/lib/trpc";
 import { formatBRLFromCents as money, formatDateOnlyBR } from "~/lib/format";
 import { PaymentDialog } from "~/features/installments/payment/payment-dialog";
 import { visibleFinanceContracts } from "./finance-contract-terms";
+import { StudentMaterialPlan } from "./student-material-plan";
 import { MaterialReceipt, type MaterialTarget } from "./material-receipt";
 import styles from "./student-materials.module.css";
 
@@ -41,16 +42,15 @@ export function StudentMaterials({
   const open = requested === "1";
   const [target, setTarget] = useState<MaterialTarget | null>(null);
   const [rows, setRows] = useState<FinanceInstallmentRow[]>([]);
+  const [planning, setPlanning] = useState(false);
   const [pending, setPending] = useState(false);
   const query = trpc.finance.studentMaterials.useQuery({ studentId }, { enabled: open });
-  const utils = trpc.useUtils();
+  const refresh = useMaterialsRefresh();
   const contract = visibleFinanceContracts(summary).find((row) => row.hasDetail);
+  const plannable = plannableContract(contract, summary.asOf);
   function saved(): void {
-    void Promise.all([
-      utils.finance.invalidate(),
-      utils.students.invalidate(),
-      utils.dashboard.invalidate(),
-    ]);
+    refresh();
+    setPlanning(false);
     setTarget(null);
     setRows([]);
   }
@@ -61,40 +61,113 @@ export function StudentMaterials({
         pending={pending}
         passingToPayment={rows.length > 0}
         studentName={studentName}
-        title={target ? "Pagamento do material" : "Material didático"}
+        title={materialsTitle({ planning, paying: target !== null })}
         onClose={() => {
           void setRequested(null);
+          setPlanning(false);
           setTarget(null);
         }}
       >
-        {target ? (
-          <MaterialReceipt
-            target={target}
-            onBack={() => setTarget(null)}
-            onPending={setPending}
+        {planning && plannable ? (
+          <StudentMaterialPlan
+            contractId={plannable.id}
+            startsOn={plannable.startsOn}
+            endsOn={plannable.endsOn}
+            today={summary.asOf}
+            studentId={studentId}
+            onBack={() => setPlanning(false)}
             onSaved={saved}
+            onPending={setPending}
           />
         ) : (
-          <MaterialLibrary
-            query={query}
-            onPay={setTarget}
-            onReceive={setRows}
-            contractId={contract?.id}
+          <MaterialsChoice
+            target={target}
+            setTarget={setTarget}
+            setPending={setPending}
+            saved={saved}
+            library={{
+              query,
+              onReceive: setRows,
+              onPlan: plannable ? () => setPlanning(true) : undefined,
+              contractId: contract?.id,
+            }}
           />
         )}
       </StudentMaterialsDialog>
       {open && rows.length > 0 && (
-        <PaymentDialog
-          open
-          rows={rows}
-          onOpenChange={(next) => {
-            if (!next) setRows([]);
-          }}
-          onRegistered={saved}
-        />
+        <MaterialPayment rows={rows} onClose={() => setRows([])} onRegistered={saved} />
       )}
     </>
   );
+}
+
+function MaterialPayment({
+  rows,
+  onClose,
+  onRegistered,
+}: {
+  rows: FinanceInstallmentRow[];
+  onClose: () => void;
+  onRegistered: () => void;
+}): ReactElement {
+  return (
+    <PaymentDialog
+      open
+      rows={rows}
+      onOpenChange={(next) => !next && onClose()}
+      onRegistered={onRegistered}
+    />
+  );
+}
+
+function useMaterialsRefresh(): () => void {
+  const utils = trpc.useUtils();
+  return () =>
+    void Promise.all([
+      utils.finance.invalidate(),
+      utils.students.invalidate(),
+      utils.dashboard.invalidate(),
+    ]);
+}
+
+/** Material can be planned only inside the vigência of the current contract. */
+function plannableContract(
+  contract: { id: string; startsOn?: string | null; endsOn?: string | null } | undefined,
+  today: string,
+): { id: string; startsOn: string; endsOn: string } | null {
+  if (!contract?.startsOn || !contract.endsOn) return null;
+  if (contract.startsOn > today || contract.endsOn < today) return null;
+  return { id: contract.id, startsOn: contract.startsOn, endsOn: contract.endsOn };
+}
+
+function materialsTitle({ planning, paying }: { planning: boolean; paying: boolean }): string {
+  if (planning) return "Planejar material";
+  return paying ? "Pagamento do material" : "Material didático";
+}
+
+function MaterialsChoice({
+  target,
+  setTarget,
+  setPending,
+  saved,
+  library,
+}: {
+  target: MaterialTarget | null;
+  setTarget: (target: MaterialTarget | null) => void;
+  setPending: (pending: boolean) => void;
+  saved: () => void;
+  library: Omit<Parameters<typeof MaterialLibrary>[0], "onPay">;
+}): ReactElement {
+  if (target)
+    return (
+      <MaterialReceipt
+        target={target}
+        onBack={() => setTarget(null)}
+        onPending={setPending}
+        onSaved={saved}
+      />
+    );
+  return <MaterialLibrary {...library} onPay={setTarget} />;
 }
 
 function StudentMaterialsDialog({
@@ -151,10 +224,12 @@ function StudentMaterialsDialog({
 
 function MaterialLibrary({
   query,
+  onPlan,
   onPay,
   onReceive,
   contractId,
 }: {
+  onPlan: (() => void) | undefined;
   query: { data: Materials | undefined; isError: boolean; refetch: () => void };
   onPay: (target: MaterialTarget) => void;
   onReceive: (rows: FinanceInstallmentRow[]) => void;
@@ -177,7 +252,14 @@ function MaterialLibrary({
   }
   return (
     <DialogBody>
-      <div className={styles.body}>{content}</div>
+      <div className={styles.body}>
+        {onPlan && (
+          <Button className="justify-self-start" onClick={onPlan}>
+            Planejar material
+          </Button>
+        )}
+        {content}
+      </div>
     </DialogBody>
   );
 }
@@ -332,7 +414,7 @@ function PlannedBook({
     <li>
       <div className={styles.identity}>
         <strong>{name}</strong>
-        <span>{book.semester}º semestre</span>
+        <span>Livro {book.semester}</span>
       </div>
       {sale && <BookPayment sale={sale} openRows={openRows} onReceive={onReceive} />}
       {!sale && book.acquired && (

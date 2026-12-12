@@ -249,19 +249,13 @@ export function contractInputFromFields(
 }
 
 function contractMaterialInput(fields: ContractFields): object {
-  const semesters = durationFromDates(fields, MONTHS_PER_SEMESTER);
-  if (Number.isInteger(semesters) && (fields.materialBooks || fields.materialPayment === "NONE")) {
-    const books = fields.materialBooks
-      ? (JSON.parse(fields.materialBooks) as z.input<
-          typeof createMonthlyContractInputSchema
-        >["books"])
-      : Array.from({ length: semesters }, (_unused, index) => ({
-          stageId: null,
-          acquisitionSemester: index === 0 ? 1 : null,
-        }));
+  if (fields.materialBooks) {
+    const books = JSON.parse(fields.materialBooks) as z.input<
+      typeof createMonthlyContractInputSchema
+    >["books"];
     return { books };
   }
-  if (fields.materialPayment === "NONE") return {};
+  if (fields.materialPayment === "NONE") return { books: [] };
   return {
     material: {
       ...scholarshipInput(fields, true),

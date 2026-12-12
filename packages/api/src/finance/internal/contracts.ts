@@ -272,26 +272,7 @@ async function persistContract(input: PersistContractInput): Promise<ContractLis
   );
   if (received.length === 0)
     return toRow(await database.contract.create({ data, select: contractSelect }));
-
-  // Only material installment IDs and amounts are needed to post receipts.
-  // Load the contract summary once, after all allocations are visible.
-  const contract = await database.contract.create({
-    data,
-    select: {
-      id: true,
-      orders: {
-        where: { kind: "MATERIAL", deletedAt: null },
-        select: {
-          material: { select: { stageId: true } },
-          installments: {
-            where: { deletedAt: null },
-            orderBy: { sequenceNumber: "asc" },
-            select: { id: true, amountCents: true },
-          },
-        },
-      },
-    },
-  });
+  const contract = await database.contract.create({ data, select: receivedMaterialSelect });
   for (const material of received) {
     const order = contract.orders.find((row) => row.material?.stageId === material.stageIds[0]);
     if (!order) throw new Error("Cobrança do material não encontrada.");
@@ -304,6 +285,22 @@ async function persistContract(input: PersistContractInput): Promise<ContractLis
     }),
   );
 }
+
+/** Only material installment IDs and amounts are needed to post receipts at creation. */
+const receivedMaterialSelect = {
+  id: true,
+  orders: {
+    where: { kind: "MATERIAL", deletedAt: null },
+    select: {
+      material: { select: { stageId: true } },
+      installments: {
+        where: { deletedAt: null },
+        orderBy: { sequenceNumber: "asc" },
+        select: { id: true, amountCents: true },
+      },
+    },
+  },
+} satisfies Prisma.ContractSelect;
 
 async function contractOrders(
   input: PersistContractInput,
@@ -327,7 +324,8 @@ async function contractOrders(
         database,
         material,
         settings,
-        firstDueDate: values.books ? values.agreedOn : values.firstDueDate,
+        firstDueDate: material.firstDueDate ?? values.firstDueDate,
+        period: { start: values.startsOn, end: preview.endsOn },
         staffUserId,
       }),
     );

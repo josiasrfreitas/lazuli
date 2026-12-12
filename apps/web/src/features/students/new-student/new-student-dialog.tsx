@@ -27,7 +27,7 @@ import { useEnrollmentPersistence, type EnrollmentPersistence } from "./new-stud
 import { createRequestSave } from "./new-student-request-save";
 import { intakeStepCompletion } from "./new-student-completion";
 
-export type IntakeStep = "student" | "address" | "pedagogy" | "contract";
+export type IntakeStep = "student" | "address" | "pedagogy" | "contract" | "material";
 const MOBILE_HINT_DELAY_MS = 2500;
 
 export type NewStudentDialogProps = {
@@ -94,7 +94,8 @@ function useEnrollmentController(props: NewStudentDialogProps): EnrollmentModel 
     identity.entryPeriod === "NEXT" && nextPeriodStart ? dateOnly(nextPeriodStart) : undefined;
   const contractData = useEnrollmentContract(flow, contractStart);
   useEffect(() => {
-    if (existingSources.existingContract && flow.step === "contract") flow.setStep("pedagogy");
+    if (existingSources.existingContract && (flow.step === "contract" || flow.step === "material"))
+      flow.setStep("pedagogy");
   }, [existingSources.existingContract, flow.step, flow.setStep]);
   const navigation = createEnrollmentNavigation({
     identity,

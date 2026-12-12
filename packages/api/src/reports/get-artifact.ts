@@ -34,7 +34,7 @@ export async function getArtifact(input: {
   id: string;
 }): Promise<GetArtifactOutput> {
   const artifact = await input.database.generatedArtifact.findFirst({
-    where: { id: input.id, deletedAt: null },
+    where: { id: input.id, deletedAt: null, kind: { not: "CONTRACT_PREVIEW_PDF" } },
   });
 
   if (

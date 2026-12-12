@@ -15,6 +15,8 @@ export type PaymentDraft = {
   date: string;
   dateEdited?: boolean;
   method: PaymentOperationInput["method"];
+  /** Set once someone picks a method; a planned method is only a suggestion before that. */
+  methodEdited?: boolean;
   items: DraftItem[];
   totals: Record<string, number | null>;
   thirdPartyNames: Record<string, string>;
@@ -49,6 +51,7 @@ function updateDraft(
       return {
         ...state,
         method: action.value,
+        methodEdited: true,
         externalFinancing: action.externalFinancing ?? false,
       };
     }
@@ -203,4 +206,40 @@ function itemError(item: DraftItem, preview: PreviewRow[]): string | null {
 }
 export function paymentDateLabel(date: string): string {
   return formatDateOnlyBR(date);
+}
+
+/**
+ * Suggests the method planned for the selected receivables, when they all agree on one. The
+ * cashier can still choose another: the plan is an intention, the receipt records what happened.
+ */
+export function withPlannedMethod(
+  draft: PaymentDraft,
+  {
+    preview,
+    methods,
+  }: {
+    preview: PreviewRow[];
+    methods: readonly { code: string; allowsExternalInstallments: boolean }[];
+  },
+): PaymentDraft {
+  if (draft.methodEdited || draft.items.length === 0) return draft;
+  const planned = draft.items.map((item) => ({
+    item,
+    plan: preview.find((row) => row.installmentId === item.row.installmentId)?.line
+      ?.materialReceipt,
+  }));
+  if (planned.some(({ plan }) => !plan?.plannedMethod)) return draft;
+  const codes = new Set(planned.map(({ plan }) => plan?.plannedMethod));
+  const method = methods.find((entry) => codes.size === 1 && codes.has(entry.code));
+  if (!method) return draft;
+  const installments: Record<string, string> = {};
+  if (method.allowsExternalInstallments)
+    for (const { item, plan } of planned)
+      installments[item.receiptId] = String(plan?.plannedExternalInstallments ?? 1);
+  return {
+    ...draft,
+    method: method.code,
+    externalFinancing: method.allowsExternalInstallments,
+    externalInstallments: { ...installments, ...draft.externalInstallments },
+  };
 }

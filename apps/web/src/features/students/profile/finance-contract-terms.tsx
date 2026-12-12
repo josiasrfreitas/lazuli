@@ -1,13 +1,21 @@
 import type { ReactElement } from "react";
 import type { RouterOutputs } from "@lazuli/api";
 import { formatBRLFromCents as money } from "~/lib/format";
+import type { StudentProfile } from "./logic";
+import { ContractDraft } from "./contract-draft";
 import { ContractInvoice } from "./contract-invoice";
 
 const ANNUAL_CONTRACT_MONTHS = 12;
 type Summary = RouterOutputs["finance"]["studentSummary"];
 type Contract = Summary["contracts"][number];
 
-export function FinanceContractTerms({ summary }: { summary: Summary }): ReactElement {
+export function FinanceContractTerms({
+  summary,
+  profile,
+}: {
+  summary: Summary;
+  profile: StudentProfile;
+}): ReactElement {
   const visible = visibleFinanceContracts(summary);
   return (
     <div className="grid min-w-0 gap-5">
@@ -15,18 +23,21 @@ export function FinanceContractTerms({ summary }: { summary: Summary }): ReactEl
         <p className="text-sm text-muted-foreground">Nenhum contrato para exibir.</p>
       )}
       {visible.map((contract) => (
-        <ContractDetails key={contract.id} contract={contract} />
+        <section key={contract.id} className="min-w-0" aria-label={contractLabel(contract)}>
+          <ContractDetailsHeading contract={contract} />
+          <ContractInvoice contract={contract} />
+          {contract.draftTerms && (
+            <ContractDraft
+              key={profile.id}
+              contractId={contract.id}
+              profile={profile}
+              terms={contract.draftTerms}
+              today={summary.asOf}
+            />
+          )}
+        </section>
       ))}
     </div>
-  );
-}
-
-function ContractDetails({ contract }: { contract: Contract }): ReactElement {
-  return (
-    <section className="min-w-0" aria-label={contractLabel(contract)}>
-      <ContractDetailsHeading contract={contract} />
-      <ContractInvoice contract={contract} />
-    </section>
   );
 }
 

@@ -1,0 +1,288 @@
+.plan {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-caption);
+  color: var(--muted-foreground);
+}
+.status strong {
+  font-weight: 600;
+  color: var(--foreground);
+}
+
+.empty {
+  padding: 1.5rem 1.25rem;
+  border-radius: var(--radius-lg);
+  background: var(--surface-sunken);
+  color: var(--muted-foreground);
+}
+
+/* A book is a well inside the card: a tone step, no rule. */
+.book {
+  --focus-gap: var(--surface-sunken);
+  --lz-shadow-focus: 0 0 0 2px var(--focus-gap), 0 0 0 4px var(--ring);
+  --lz-shadow-focus-invalid: 0 0 0 2px var(--focus-gap), 0 0 0 4px var(--destructive);
+  container-type: inline-size;
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+  padding: 1rem 1.25rem 1.125rem;
+  border-radius: var(--radius-lg);
+  background: var(--surface-sunken);
+}
+
+.bookHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.75rem 1rem;
+}
+.bookHeader > :first-child {
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+.price {
+  flex: 0 0 9.5rem;
+  min-width: 0;
+}
+.mode {
+  display: grid;
+  gap: 0.375rem;
+  justify-items: start;
+}
+.modeLabel {
+  font-size: var(--text-control);
+  font-weight: 500;
+}
+.removeBook {
+  margin-top: 1.625rem;
+  margin-left: auto;
+}
+
+.bookBody {
+  display: grid;
+  gap: 0.875rem;
+  min-width: 0;
+}
+.bookBody:has(> [data-slot="field"]) {
+  grid-template-columns: minmax(12rem, 16rem) minmax(0, 1fr);
+  align-items: end;
+}
+
+.quiet {
+  font-size: var(--text-caption);
+  color: var(--muted-foreground);
+}
+.issue {
+  font-size: var(--text-caption);
+  color: var(--destructive);
+}
+
+/* Receivables */
+.schedule {
+  display: grid;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.scheduleHeading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.scheduleHeading h4 {
+  font-size: var(--text-control);
+  font-weight: 600;
+}
+
+.lines {
+  counter-reset: schedule-line;
+  display: grid;
+  gap: 0.375rem;
+  min-width: 0;
+}
+.columns,
+.line {
+  display: grid;
+  grid-template-columns:
+    minmax(8.5rem, 9.5rem) minmax(7rem, 8.5rem) minmax(8rem, 1fr) 5.5rem 5.75rem
+    minmax(9rem, 1.2fr) 2rem;
+  align-items: center;
+  gap: 0.75rem;
+}
+.columns {
+  padding-inline: 0.5rem;
+  font-size: var(--text-caption);
+  color: var(--muted-foreground);
+}
+.line {
+  counter-increment: schedule-line;
+  padding: 0.375rem 0.5rem;
+  border-radius: var(--radius-md);
+  background: var(--card);
+  --focus-gap: var(--card);
+  --lz-shadow-focus: 0 0 0 2px var(--focus-gap), 0 0 0 4px var(--ring);
+  --lz-shadow-focus-invalid: 0 0 0 2px var(--focus-gap), 0 0 0 4px var(--destructive);
+}
+.cell {
+  display: grid;
+  min-width: 0;
+}
+.cellLabel {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.removeCell {
+  display: flex;
+  justify-content: flex-end;
+}
+.amount {
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+}
+.amount[data-derived] {
+  color: var(--muted-foreground);
+}
+.pays {
+  display: grid;
+  line-height: 1.25;
+}
+.pays small {
+  font-size: var(--text-caption);
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+.rate {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.rate input {
+  padding-right: 1.5rem;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.rate span {
+  position: absolute;
+  right: 0.5rem;
+  color: var(--muted-foreground);
+  pointer-events: none;
+}
+
+.scheduleFooter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1.5rem;
+}
+.totals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.75rem;
+  margin: 0;
+}
+.totals div {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+.totals dt {
+  font-size: var(--text-caption);
+  color: var(--muted-foreground);
+}
+.totals dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+}
+.totals [data-emphasis] dd {
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+
+.scholarship summary {
+  width: fit-content;
+  cursor: pointer;
+  font-size: var(--text-caption);
+  color: var(--muted-foreground);
+}
+.scholarship summary:hover {
+  color: var(--foreground);
+}
+.scholarshipFields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  gap: 0.75rem 1rem;
+  margin-top: 0.625rem;
+}
+.reason {
+  width: min(24rem, 100%);
+}
+
+/* Narrow books: each receivable becomes a small two-column form with visible labels. */
+@container (max-width: 46rem) {
+  .bookHeader > :first-child {
+    flex-basis: calc(100% - 3rem);
+  }
+  .removeBook {
+    order: 1;
+    margin-left: 0;
+  }
+  .price,
+  .mode {
+    order: 2;
+  }
+  .bookBody:has(> [data-slot="field"]) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .columns {
+    display: none;
+  }
+  .line {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: 0.625rem 0.75rem;
+    padding: 0.75rem;
+  }
+  .cellLabel {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip-path: none;
+    margin-bottom: 0.25rem;
+    font-size: var(--text-caption);
+    color: var(--muted-foreground);
+  }
+  /* Each receivable becomes a card titled "Parcela N", with its remove action beside the title. */
+  .line::before {
+    content: "Parcela " counter(schedule-line);
+    grid-row: 1;
+    grid-column: 1;
+    align-self: center;
+    font-weight: 500;
+  }
+  .removeCell {
+    grid-row: 1;
+    grid-column: 2;
+  }
+  .line:has(.removeCell:empty)::before,
+  .removeCell:empty {
+    display: none;
+  }
+}

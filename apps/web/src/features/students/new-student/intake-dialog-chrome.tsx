@@ -13,11 +13,12 @@ import {
   Stepper,
 } from "@lazuli/ui";
 import styles from "./intake-schedule.module.css";
+import type { IntakeStep } from "./new-student-dialog";
 
 export const studentDialogClassName = `w-[calc(100%-2rem)] md:w-[calc(100%-2rem)] md:max-w-2xl ${styles.studentDialog}`;
 type IntakeHeadingProps = {
   continuing: boolean;
-  step: "student" | "address" | "pedagogy" | "contract";
+  step: IntakeStep;
   hasClass: boolean;
   hasStudent: boolean;
   hasAddress: boolean;
@@ -25,15 +26,13 @@ type IntakeHeadingProps = {
   compact?: boolean;
   avatar?: ReactNode;
   pedagogyControls?: ReactNode;
-  onStepChange: (step: "student" | "address" | "pedagogy" | "contract") => void;
+  onStepChange: (step: IntakeStep) => void;
 };
 
-function stepIndex(step: "student" | "address" | "pedagogy" | "contract"): number {
-  const CONTRACT_STEP_INDEX = 3;
-  if (step === "contract") return CONTRACT_STEP_INDEX;
-  if (step === "pedagogy") return 2;
-  if (step === "address") return 1;
-  return 0;
+const intakeSteps = ["student", "address", "pedagogy", "contract", "material"] as const;
+
+function stepIndex(step: IntakeStep): number {
+  return intakeSteps.indexOf(step);
 }
 
 export function IntakeDialogHeading({
@@ -82,12 +81,9 @@ export function IntakeDialogHeading({
           { label: "Endereço", completed: hasAddress },
           { label: "Pedagógico", completed: hasClass },
           { label: "Contrato", completed: hasContract, disabled: hasContract },
+          { label: "Material", completed: hasContract, disabled: hasContract },
         ]}
-        onStepChange={(index) =>
-          onStepChange(
-            (["student", "address", "pedagogy", "contract"] as const)[index] ?? "student",
-          )
-        }
+        onStepChange={(index) => onStepChange(intakeSteps[index] ?? "student")}
         activeIndex={stepIndex(step)}
         label="Entrada do aluno"
       />
@@ -100,7 +96,7 @@ function intakeDialogDescription({
   step,
 }: {
   continuing: boolean;
-  step: "student" | "address" | "pedagogy" | "contract";
+  step: IntakeStep;
 }): string {
   if (step === "student")
     return continuing
@@ -109,7 +105,8 @@ function intakeDialogDescription({
   if (step === "address")
     return "Busque o endereço do aluno e confira os dados. Você também pode preencher manualmente.";
   if (step === "pedagogy") return "";
-  return "Defina o contrato e confirme o cadastro. As alterações serão salvas ao confirmar.";
+  if (step === "material") return "Escolha os livros, combine o pagamento e confira o contrato.";
+  return "Defina quem paga, o período e as mensalidades.";
 }
 
 export function IntakeDialogLoading({

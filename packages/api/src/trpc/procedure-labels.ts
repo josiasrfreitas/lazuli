@@ -33,6 +33,8 @@ const labels: Record<string, string> = {
   "dashboard.business": "Financial indicators retrieved",
   "enrollment.create": "Enrollment created",
   "finance.studentSummary": "Student financial summary retrieved",
+  "finance.requestContractPreviewPdf": "Contract preview PDF requested",
+  "finance.contractPreviewPdfStatus": "Contract preview PDF status retrieved",
   "finance.listContracts": "Contracts retrieved",
   "finance.searchContractParties": "Matching students and payers retrieved",
   "finance.readContractOffer": "Contract terms retrieved",

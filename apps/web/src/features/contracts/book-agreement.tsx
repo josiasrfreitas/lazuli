@@ -11,22 +11,26 @@ const FULL_PERCENT = 100;
 export function bookQuote(
   terms: ContractMaterialInput,
   prices: Prices,
-): { reference: number; charged: number } {
+): { reference: number; charged: number; net: number; fee: number; rate: number } {
   const unit = terms.category === "CHILD" ? prices.child : prices.adult;
   const fee =
     terms.payment === "CASH"
       ? 0
       : (terms.cardFeeOverridePct ?? prices.cardFeeRates[String(terms.installmentCount)] ?? 0);
   const quote = materialFinalPriceQuote({ cashCents: unit.cashCents, cardFeePct: fee });
+  const sale = materialFinalSaleQuote({
+    quote,
+    payment: terms.payment,
+    scholarshipPct: terms.scholarshipPct ?? 0,
+    priceOverrideCents: terms.priceOverrideCents,
+    cardFeePct: fee,
+  });
   return {
     reference: terms.payment === "CASH" ? quote.cashCents : quote.totalCents,
-    charged: materialFinalSaleQuote({
-      quote,
-      payment: terms.payment,
-      scholarshipPct: terms.scholarshipPct ?? 0,
-      priceOverrideCents: terms.priceOverrideCents,
-      cardFeePct: fee,
-    }).chargedCents,
+    charged: sale.chargedCents,
+    net: sale.receivableCents,
+    fee: sale.feeCents,
+    rate: fee,
   };
 }
 

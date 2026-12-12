@@ -42,7 +42,15 @@ export type SettlementLine = {
   version: string;
   quote: SettlementQuote;
   interestDetails?: ReturnType<typeof settlementInterestDetails>;
-  materialReceipt?: { name: string; chargedCents: number; feeCents: number; netCents: number };
+  materialReceipt?: {
+    name: string;
+    chargedCents: number;
+    feeCents: number;
+    netCents: number;
+    /** What was agreed when the receivable was planned; the actual payment may differ. */
+    plannedMethod?: string;
+    plannedExternalInstallments?: number;
+  };
 };
 
 export function settlementLine(input: {
@@ -205,9 +213,15 @@ function materialReceipt(item: SettlementItem): Pick<SettlementLine, "materialRe
   return {
     materialReceipt: {
       name: material.name,
-      chargedCents: material.chargedAmountCents,
-      feeCents: material.cardFeeCents ?? 0,
-      netCents: item.order.principalAmountCents,
+      chargedCents: item.plannedMethod
+        ? item.amountCents + (item.plannedCardFeeCents ?? 0)
+        : material.chargedAmountCents,
+      feeCents: item.plannedCardFeeCents ?? material.cardFeeCents ?? 0,
+      netCents: item.amountCents,
+      ...(item.plannedMethod && {
+        plannedMethod: item.plannedMethod,
+        plannedExternalInstallments: item.plannedExternalInstallments ?? 1,
+      }),
     },
   };
 }

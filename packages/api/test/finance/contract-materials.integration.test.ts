@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 import { after, before, it } from "node:test";
-import { db, type TransactionClient } from "@lazuli/db";
+import { db, Prisma, type TransactionClient } from "@lazuli/db";
 import { readAcquiredStages } from "../../src/finance/index.js";
 import { finance } from "../../src/finance/index.js";
 import { ADMIN, ensureAdminUser } from "../support/finance-test-support.js";
@@ -11,6 +11,9 @@ const CHILD_VERSION = createHash("sha256").update('["single-receipt-v1",6,12300,
 const NOW = new Date("2026-02-02T12:00:00Z");
 const ROLLBACK = new Error("Rollback isolated material scenario");
 const prices = {
+  childMaterialCashPriceCents: null,
+  adultMaterialCashPriceCents: null,
+  materialCardFeeRates: Prisma.DbNull,
   childMaterialInstallments: 6,
   childMaterialInstallmentCents: 12300,
   adultMaterialInstallments: 6,
@@ -1016,7 +1019,7 @@ void it("reserves one book per semester and bills a deferred acquisition only on
   });
 });
 
-void it("settles payment at signing and receives scheduled and open-date books once on their actual payment date", async () => {
+void it("creates open receivables at signing and receives later books once on their actual payment date", async () => {
   await scenario(async (tx, { stageId, values }) => {
     const service = finance(tx, ADMIN.id);
     const stage = await tx.stage.findUniqueOrThrow({ where: { id: stageId } });
@@ -1046,15 +1049,56 @@ void it("settles payment at signing and receives scheduled and open-date books o
       ...values,
       durationMonths: 18,
       books: [
-        { stageId, acquisitionSemester: null, acquisition: terms },
+        {
+          stageId,
+          acquisitionSemester: null,
+          acquisition: {
+            ...terms,
+            receivedMethod: undefined,
+            firstDueDate: "2026-01-31",
+            schedule: [
+              { method: "PIX", externalInstallments: 1 },
+              { method: "CREDIT", externalInstallments: 3 },
+              { method: "PIX", externalInstallments: 1 },
+            ],
+          },
+        },
         { stageId: later[0]!.id, acquisitionSemester: 2, agreedPriceCents: 50000 },
         { stageId: later[1]!.id, acquisitionSemester: null, agreedPriceCents: 50000 },
       ],
     };
     const contract = await service.createMonthlyContract(input);
     await service.createMonthlyContract(input);
-    assert.equal(await tx.paymentEntry.count({ where: { payerId: values.payerId } }), 1);
+    assert.equal(await tx.paymentEntry.count({ where: { payerId: values.payerId } }), 0);
     assert.equal(contract.materials.length, 1);
+    const lines = await tx.installment.findMany({
+      where: { order: { contractId: contract.id, kind: "MATERIAL" } },
+      orderBy: { sequenceNumber: "asc" },
+    });
+    assert.deepEqual(
+      lines.map((line) => [line.plannedMethod, line.dueDate.toISOString().slice(0, 10)]),
+      [
+        ["PIX", "2026-01-31"],
+        ["CREDIT", "2026-02-28"],
+        ["PIX", "2026-03-31"],
+      ],
+    );
+    assert.equal(
+      lines.reduce((sum, line) => sum + line.amountCents, 0),
+      price.cashCents,
+    );
+    const credit = lines[1]!;
+    assert.equal(credit.plannedExternalInstallments, 3);
+    assert.equal(Number(credit.plannedCardFeePct), 10);
+    assert.ok(credit.plannedCardFeeCents! > 0);
+    const preview = await service.previewPayments(
+      { date: "2026-02-02", items: [{ installmentId: credit.id }] },
+      NOW,
+    );
+    assert.equal(
+      preview[0]?.line?.materialReceipt?.chargedCents,
+      credit.amountCents + credit.plannedCardFeeCents!,
+    );
     for (const [index, book] of later.entries()) {
       const payment = {
         commandId: randomUUID(),
@@ -1081,7 +1125,6 @@ void it("settles payment at signing and receives scheduled and open-date books o
         payment.date.toISOString().slice(0, 10),
       ]),
       [
-        ["PIX", price.cashCents, values.agreedOn],
         ["PIX", 50000, "2026-02-03"],
         ["PIX", 50000, "2026-02-03"],
       ],
@@ -1091,8 +1134,8 @@ void it("settles payment at signing and receives scheduled and open-date books o
       now: new Date("2026-02-04T14:00:00Z"),
     });
     assert.equal(materials.acquisitions.length, 3);
-    assert.equal(materials.openMaterialRows.length, 0);
-    assert.ok(materials.acquisitions.every((order) => order.balanceCents === 0));
+    assert.equal(materials.openMaterialRows.length, 3);
+    assert.equal(materials.acquisitions.filter((order) => order.balanceCents === 0).length, 2);
   });
 });
 
@@ -1139,5 +1182,69 @@ void it("matches formation material coverage to purchased contract books, includ
     });
     const cancelled = await read();
     assert.equal(cancelled.has(values.studentId), false);
+  });
+});
+
+void it("keeps a manual split and a manual card fee per receivable", async () => {
+  await scenario(async (tx, { stageId, values }) => {
+    const service = finance(tx, ADMIN.id);
+    const price = (await service.readMaterialPrice())!.adult;
+    const book = (
+      schedule: {
+        method: string;
+        externalInstallments: number;
+        amountCents?: number;
+        cardFeePct?: number;
+      }[],
+    ): Parameters<typeof service.createMonthlyContract>[0] => ({
+      ...values,
+      commandId: randomUUID(),
+      durationMonths: 12,
+      books: [
+        {
+          stageId,
+          acquisitionSemester: null,
+          acquisition: {
+            stageIds: [stageId],
+            category: "ADULT" as const,
+            payment: "CASH" as const,
+            installmentCount: 1,
+            quoteVersion: price.version,
+            expectedTotalCents: price.cashCents,
+            priceOverrideCents: 60000,
+            firstDueDate: "2026-01-31",
+            schedule,
+          },
+        },
+      ],
+    });
+    await assert.rejects(
+      service.createMonthlyContract(
+        book([
+          { method: "PIX", externalInstallments: 1, amountCents: 20000 },
+          { method: "PIX", externalInstallments: 1, amountCents: 30000 },
+        ]),
+      ),
+      /soma das parcelas/,
+    );
+    const contract = await service.createMonthlyContract(
+      book([
+        { method: "CREDIT", externalInstallments: 2, amountCents: 20000, cardFeePct: 4.5 },
+        { method: "PIX", externalInstallments: 1, amountCents: 40000 },
+      ]),
+    );
+    const lines = await tx.installment.findMany({
+      where: { order: { contractId: contract.id, kind: "MATERIAL" } },
+      orderBy: { sequenceNumber: "asc" },
+    });
+    assert.deepEqual(
+      lines.map((line) => [line.amountCents, line.plannedMethod, Number(line.plannedCardFeePct)]),
+      [
+        [20000, "CREDIT", 4.5],
+        [40000, "PIX", 0],
+      ],
+    );
+    assert.equal(lines[0]!.plannedCardFeeCents, 942);
+    assert.equal(await tx.paymentEntry.count({ where: { payerId: values.payerId } }), 0);
   });
 });

@@ -20,20 +20,23 @@
     "clean": "rm -rf .turbo dist"
   },
   "dependencies": {
-    "@lazuli/storage": "workspace:*",
+    "@fontsource/eb-garamond": "5.3.1",
+    "@lazuli/api": "workspace:*",
     "@lazuli/db": "workspace:*",
     "@lazuli/domain": "workspace:*",
     "@lazuli/integrations": "workspace:*",
     "@lazuli/job-contracts": "workspace:*",
-    "@lazuli/validators": "workspace:*",
     "@lazuli/logging": "workspace:*",
-    "write-excel-file": "2.3.10",
-    "@lazuli/api": "workspace:*"
+    "@lazuli/storage": "workspace:*",
+    "@lazuli/validators": "workspace:*",
+    "pdfmake": "0.3.16",
+    "write-excel-file": "2.3.10"
   },
   "devDependencies": {
     "@lazuli/eslint-config": "workspace:*",
     "@lazuli/tsconfig": "workspace:*",
     "@types/node": "catalog:",
+    "@types/pdfmake": "0.3.6",
     "dotenv": "catalog:",
     "dotenv-cli": "catalog:",
     "tsx": "catalog:",

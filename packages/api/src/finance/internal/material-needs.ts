@@ -11,6 +11,7 @@ const enrollmentSelect = {
       portalClassName: true,
       scheduleType: true,
       sharedStageId: true,
+      semester: { select: { endDate: true } },
       stagePlan: { select: { stageId: true, plannedEndOn: true, deletedAt: true } },
     },
   },

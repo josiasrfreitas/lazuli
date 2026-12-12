@@ -57,30 +57,26 @@ void it("rejects duplicate or unfinished book choices", () => {
   }
 });
 
-void it("reserves books for both semesters without an immediate acquisition on creation or renewal", () => {
+void it("does not create planned book slots when material is omitted at creation or renewal", () => {
   const fields = { ...base, materialPayment: "NONE" };
   const initial = contractInputFromFields(fields, command);
   const renewal = contractInputFromFields(fields, command, books[0]);
-  const deferredBooks = [
-    { stageId: null, acquisitionSemester: 1 },
-    { stageId: null, acquisitionSemester: null },
-  ];
   for (const parsed of [initial, renewal]) {
     assert.equal(parsed.success, true);
-    assert.deepEqual(parsed.data.books, deferredBooks);
+    assert.deepEqual(parsed.data.books, []);
     assert.equal(parsed.data.material, undefined);
   }
 });
 
-void it("rejects an open or later payment semester for the first book", () => {
+void it("accepts an open or later payment semester for the first book", () => {
   for (const acquisitionSemester of [null, 2]) {
     const materialBooks = JSON.stringify([
       { stageId: books[0], acquisitionSemester },
       { stageId: books[1], acquisitionSemester: null },
     ]);
     const parsed = contractInputFromFields({ ...base, materialBooks }, command);
-    assert.equal(parsed.success, false);
-    assert.deepEqual(parsed.error.issues[0]?.path, ["books", 0, "acquisitionSemester"]);
+    assert.equal(parsed.success, true);
+    assert.equal(parsed.data.books?.[0]?.acquisitionSemester, acquisitionSemester);
   }
 });
 

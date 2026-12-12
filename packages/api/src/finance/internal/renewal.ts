@@ -48,7 +48,7 @@ type RenewalTerms = {
 
 export async function renewalTerms(
   database: FinanceDatabase,
-  contractId: string,
+  { contractId, now = new Date() }: { contractId: string; now?: Date },
 ): Promise<RenewalTerms> {
   const row = await database.contract.findFirst({
     where: { id: contractId, deletedAt: null, terminatedAt: null },
@@ -61,7 +61,14 @@ export async function renewalTerms(
     select: { id: true },
   });
   if (existing) throw badRequest("Este contrato já foi renovado. Consulte os contratos do aluno.");
-  return { ...projectRenewal(row), material: await renewalMaterials(database, row.id) };
+  return {
+    ...projectRenewal(row),
+    material: await renewalMaterials(database, {
+      contractId: row.id,
+      studentId: row.student.id,
+      now,
+    }),
+  };
 }
 
 function assertRenewalReady(row: RenewalRow): void {

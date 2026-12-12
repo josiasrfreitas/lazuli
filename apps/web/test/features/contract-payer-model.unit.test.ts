@@ -101,10 +101,10 @@ for (const [firstDueDate, endsOn] of [
   });
 }
 
-for (const [endsOn, months, books] of [
-  ["17/03/2028", 13, 2],
-  ["20/03/2028", 13, 2],
-  ["18/05/2028", 15, 3],
+for (const [endsOn, months] of [
+  ["17/03/2028", 13],
+  ["20/03/2028", 13],
+  ["18/05/2028", 15],
 ] as const) {
   void it(`keeps the selected end and rounds the term for ${endsOn}`, () => {
     const parsed = contractInputFromFields(
@@ -112,7 +112,8 @@ for (const [endsOn, months, books] of [
       COMMAND,
     );
     assert.equal(parsed.data?.durationMonths, months);
-    assert.equal(parsed.data?.books?.length, books);
+    // Without chosen books the contract reserves none; the material step adds them explicitly.
+    assert.deepEqual(parsed.data?.books, []);
     assert.equal(parsed.data?.endsOn, endsOn.split("/").toReversed().join("-"));
   });
 }

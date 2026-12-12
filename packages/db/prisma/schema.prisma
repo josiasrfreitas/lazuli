@@ -129,6 +129,7 @@ enum PaymentReversalKind {
 
 
 enum ArtifactKind {
+  CONTRACT_PREVIEW_PDF
   TABLE_XLSX
   STUDENT_STATEMENT_PDF
   CLASS_ROSTER_PDF
@@ -1046,6 +1047,11 @@ model OrderBeneficiary {
 }
 
 model Installment {
+  plannedPaymentMethod PaymentMethod? @relation(fields: [plannedMethod], references: [code], onDelete: NoAction, onUpdate: NoAction)
+  plannedMethod String? @map("planned_method")
+  plannedExternalInstallments Int? @map("planned_external_installments")
+  plannedCardFeePct Decimal? @map("planned_card_fee_pct") @db.Decimal(7, 4)
+  plannedCardFeeCents Int? @map("planned_card_fee_cents")
   agreements     InstallmentAgreement[]
   suspendedUntil DateTime? @map("suspended_until") @db.Date
   sequenceNumber        Int       @map("sequence_number")
@@ -1098,6 +1104,7 @@ model InstallmentAdjustment {
 }
 
 model PaymentMethod {
+  plannedInstallments Installment[]
   supplierPayments SupplierPayment[]
   id        String    @id @default(uuid()) @db.Uuid
   createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz

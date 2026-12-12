@@ -4,6 +4,8 @@ import { contractPeriodLabel } from "./contract-form-model";
 import { contractBooks } from "./semester-books";
 import { type ReactElement } from "react";
 import { ChevronRight } from "lucide-react";
+import { trpc } from "~/lib/trpc";
+import { methodMix, type PaymentMethodOption } from "./book-schedule-model";
 import { formatBRLFromCents as money } from "~/lib/format";
 import type { FormProps } from "./contract-form-fields";
 import type { SetupMaterial } from "./contract-setup-material";
@@ -21,7 +23,8 @@ type SummaryRow = {
 function materialValue(fields: FormProps["fields"], material: SetupMaterial): string {
   if (fields.materialBooks) {
     const count = contractBooks(fields.materialBooks).length;
-    return count === 1 ? "1 livro previsto" : `${count} livros previstos`;
+    if (count === 0) return "Sem livros";
+    return count === 1 ? "1 livro" : `${count} livros`;
   }
   if (fields.materialPayment === "NONE") return "Sem nova aquisição";
   if (!material.effective) return "Livros e valores a definir";
@@ -29,8 +32,17 @@ function materialValue(fields: FormProps["fields"], material: SetupMaterial): st
   return `${material.count} ${books} · ${money(material.effective.chargedCents)}`;
 }
 
-function materialDetail(fields: FormProps["fields"]): string | undefined {
-  if (fields.materialBooks || fields.materialPayment === "NONE") return undefined;
+function materialDetail(
+  fields: FormProps["fields"],
+  methods: PaymentMethodOption[] | undefined,
+): string | undefined {
+  if (fields.materialBooks) {
+    const schedules = contractBooks(fields.materialBooks).flatMap(
+      (book) => book.acquisition?.schedule ?? [],
+    );
+    return schedules.length > 0 ? methodMix(schedules, methods) : undefined;
+  }
+  if (fields.materialPayment === "NONE") return undefined;
   if (fields.materialScholarshipMode === "FULL") return "Bolsa integral";
   if (fields.materialPayment === "CASH") return "À vista · repasse";
   return `${fields.materialInstallments || "—"} parcelas · cartão · repasse`;
@@ -40,10 +52,12 @@ function summaryRows({
   fields,
   preview,
   material,
+  methods,
 }: {
   fields: FormProps["fields"];
   preview: FormProps["preview"];
   material: SetupMaterial;
+  methods: PaymentMethodOption[] | undefined;
 }): SummaryRow[] {
   const payer = fields.payerMode === "create" ? fields.payerName : fields.payerLabel;
   const fee = Math.round(Number(fields.enrollmentFee.replace(",", ".")) * CENTS_PER_REAL);
@@ -64,7 +78,7 @@ function summaryRows({
       step: "material",
       title: "Material",
       value: materialValue(fields, material),
-      detail: materialDetail(fields),
+      detail: materialDetail(fields, methods),
     },
     { step: "review", title: "Conferência", value: "Revisar o combinado" },
   ];
@@ -83,7 +97,8 @@ export function SetupSummary({
   onEdit: (step: SetupStep) => void;
   pending: boolean;
 }): ReactElement {
-  const rows = summaryRows({ fields, preview, material });
+  const methods = trpc.finance.paymentMethods.useQuery().data;
+  const rows = summaryRows({ fields, preview, material, methods });
   return (
     <nav aria-label="Assuntos do contrato">
       <ol className={styles.summaryList}>
