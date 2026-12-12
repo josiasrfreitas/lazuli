@@ -7,9 +7,9 @@ import styles from "./home-audience.module.css";
 
 type AgeGroups = HomeData["studentAges"];
 const COLORS: Record<string, string> = {
-  children: "var(--chart-gold)",
-  teens: "var(--lesson-personalized-foreground)",
-  adults: "var(--interactive)",
+  children: "var(--chart-2)",
+  teens: "var(--chart-3)",
+  adults: "var(--chart-1)",
   unknown: "var(--muted-foreground)",
 };
 const PERCENT = 100;
@@ -106,7 +106,7 @@ export function LeadConversion({ data }: { data: HomeData["leadConversion"] }): 
         preserveAspectRatio="none"
         aria-hidden="true"
       >
-        <rect width="100" height="8" rx="2" fill="currentColor" opacity="0.12" />
+        <rect width="100" height="8" rx="2" fill="var(--muted)" />
         <rect width={rate * PERCENT} height="8" rx="2" fill="currentColor" />
       </svg>
       <div

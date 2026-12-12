@@ -12,7 +12,7 @@ Quem retomar começa por aqui. Atualizado a cada fatia.
 ## Agora
 
 - **Fase:** 1
-- **Fatia atual:** 1.5 · docs (`docs/frontend/README.md`, `semantic-colors.md`).
+- **Fatia atual: 2.1b · Início (pendências e dourado) — PR #351 rascunho, branch `redesign/inicio`
 
 ## Feito
 
@@ -58,6 +58,15 @@ Quem retomar começa por aqui. Atualizado a cada fatia.
 
 ## Falta
 
+- **2026-12-11 ~17:10 Maceió (estado para retomar):**
+  - **Início (#351, rascunho):** 2.1a e 2.1b feitas, com adversário e comentários de antes/depois postados (capturas em `screenshots/pr-351`, commit db0b9f17). Último commit de código: 91a434bc. **Falta o fechamento:** apagar `ItemDate`/`OpenAction` mortos de `home-parts.tsx`, bateria do AGENTS.md um comando por vez, CI verde, corpo do PR, `gh pr ready 351`, menção ao dono.
+  - **Adianto dos outros módulos (sem browser, só `*.module.css`):** guardado em branches empilhadas sobre `redesign/inicio`, **sem PR**: `redesign/pedagogico` (12 arquivos + as notas `.design/redesign/fase2/*.md`), `redesign/comercial` (2 arquivos), `redesign/administracao` (1 arquivo). Só borda de cartão transparente e `--focus-gap`. Conferido por grafo de imports que nenhum dos 15 arquivos chega à área do professor. **Nada foi visto no browser**: cada módulo ainda precisa das fatias de verdade (construtor + adversário), listadas nas notas de `fase2/`.
+  - **Área do professor:** as rotas são `apps/web/src/app/(app)/professor/*` e `features/teacher-workspace` (não existe `app/(teacher)`). `class-records`, `stage-planning` (menos `planning-band`), `assessments`, `appointments/student-carousel`, `student-desk`, `occurrence-*` são compartilhados com o professor: não mexer sem escopo `html:not([data-area="teacher"])`.
+  - **Código morto provável** (não apagado; lista completa nas notas de `fase2/`): 7 em alunos, 7 em turmas/docentes, 5 em agenda/estágios, 3 em comercial/financeiro.
+  - **Dev server:** um supervisor só (`ps -eo pid,args | awk '$2 ~ /bash/ && $3 ~ /dev-supervisor/'`).
+  - **Perguntas acumuladas para o dono (também no #339):** (1) ponto dourado no trilho; (2) apagar o código morto dos outros módulos, como no Início?; (3) `action-history` e `class-lessons-dialog` estão no inventário como subcasos da ficha de turma mas ninguém os importa; (4) 404 padrão do Next (inglês, fundo preto) e `global-error` sem estilo: criar telas Pedra?; (5) 403 com título grande e grade em gradiente: compactar?
+- **2026-12-11 ~15:30 Maceió: #341 e #346 MESCLADOS.** Fase 2 começou: `redesign/inicio` a partir de `origin/main` (dda4e8b6). Fatias: 2.1a (página/cartões/resumo/gráficos/estados/390) e 2.1b (pendências + dourado). Decisões provisórias no #339: 2.0 não abre a fase (visual primeiro); paridade vence diretriz 2; conteúdo/texto não muda sem perguntar; #350 segue independente. Capturas: `screenshots/pr-<n>` quando o PR do Início existir.
+
 - **2026-12-11 ~15:30 Maceió: Fase 1 FECHADA.** #346 ready, CI verde em 0285d089, corpo atualizado, menção feita. #341 e #350 verdes. Próximo: Fase 2 começa pela 2.0 (empilhada sobre #346), prioridade 1º visual, 2º desacoplamento. Este commit de ANDAMENTO ficou local para não reabrir a CI do #346; enviar junto com o primeiro push da Fase 2.
 
 - **Agora:** construtor da 1.5 corrigindo a conferência dos docs + regressão do professor (entrelinhas h3/body sem fixar na baseline; popups select/search-select/floating-toolbar com fio). Depois: commit, CI verde em #341/#346/#350 (avisar o dono), fechamento do #346 (corpo, ready, menção). Capturas da 1.4 `claro-00/01` no comentário são anteriores à correção de alinhamento: usar capturas novas no fechamento.
@@ -67,6 +76,8 @@ Quem retomar começa por aqui. Atualizado a cada fatia.
 - Fases 1, 2 e 3.
 
 ## Pedidos do dono
+
+- 2026-12-11: **pode perguntar, mas sem parar o trabalho**: seguir outras frentes e acumular as dúvidas. Quando pedir, abrir vários subagentes em paralelo (sem browser compartilhado e sem checagens pesadas ao mesmo tempo, por causa da RAM).
 
 - 2026-12-11: **prioridade da Fase 2: 1º melhoria visual, 2º desacoplamento** (o dono corrigiu a primeira leitura). O desacoplamento (fatia 2.0, primitivos e tokens de papel) continua no plano, mas não pode atrasar nem empobrecer a melhoria visual; na dúvida entre os dois, o visual vence.
 

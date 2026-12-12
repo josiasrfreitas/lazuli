@@ -111,9 +111,9 @@ Do not:
 | `navigation-attention` | `#E0B24A` | `#E2B84C` | Dot on the navigation rail            |
 
 Gold means "needs attention now" and nothing else. It lights only for pending items classified
-`critical` or `attention` by `apps/web/src/lib/pending-urgency.ts`, and those items also carry an
-icon and a word. The urgency bands are being recalibrated in PR #350. Today `attention` has no
-consumer outside `/design-system`; the row stripe and the rail dot arrive with the modules.
+`critical` or `attention` by `apps/web/src/lib/pending-urgency.ts` (bands from PR #350), and the
+fact states the level in words. On the home page it marks the pending group line with a stripe;
+cases inside an open group keep only the coloured fact. The rail dot arrives with a later module.
 
 Minimum pairs (3:1, mark): `attention` on `card` 4.02 / 9.05, on `background` 3.62 / 10.03;
 `navigation-attention` on `navigation` 6.69 / 8.75.
