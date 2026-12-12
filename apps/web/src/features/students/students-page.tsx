@@ -34,6 +34,8 @@ import { studentFilterOptionResult } from "./filter-options";
 import { pendingLayout } from "./pending-columns";
 import { StudentsTable } from "./students-table";
 import { tableStateVm } from "./view-model";
+import { useGuideRequest } from "~/features/guidance/memory";
+import { enrollmentTour } from "./new-student/enrollment-guide";
 
 const STUDENT_PREVIEW_DELAY_MS = 1600;
 const NewStudentDialog = dynamic(
@@ -362,6 +364,11 @@ export function StudentsPage({ initial }: { initial?: InitialStudentsData }): Re
   const [resuming, setResuming] = useState<string | null>(null);
   const pagination = paginationFor(filters);
   const startCreating = (): void => setCreating(true);
+  // The palette's "Como funciona: matrícula" opens the intake; its own button starts the tour.
+  const tourRequested = useGuideRequest(enrollmentTour.id).requested;
+  useEffect(() => {
+    if (tourRequested) setCreating(true);
+  }, [tourRequested]);
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent): void {

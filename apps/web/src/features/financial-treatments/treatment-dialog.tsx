@@ -19,6 +19,8 @@ import { FinancialDialogLoading } from "./financial-dialog-loading";
 import { TreatmentConditions, TreatmentInstallments } from "./treatment-fields";
 import { TreatmentReviewPanel } from "./treatment-review";
 import { useTreatment, type TreatmentState } from "./use-treatment";
+import { Hint } from "~/features/guidance/hint";
+import { treatmentHints } from "./treatment-guide";
 
 export const TREATMENT_FORM_ID = "financial-treatment";
 export type TreatmentDialogProps = {
@@ -91,6 +93,7 @@ function TreatmentHeader({ review }: { review: boolean }): ReactElement {
           ? "Confira o efeito em cada parcela antes de confirmar."
           : "Selecione as parcelas vencidas e defina as condições combinadas com o responsável."}
       </DialogDescription>
+      {!review && <Hint hint={treatmentHints.conditions} />}
     </DialogHeader>
   );
 }

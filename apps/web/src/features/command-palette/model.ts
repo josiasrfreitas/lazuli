@@ -23,7 +23,7 @@ const SEARCH_SCORES = {
 } as const;
 
 export type CommandKind = "page" | "student" | "teacher" | "class" | "lead" | "action";
-export type CommandIcon = CommandKind | "finance" | "pedagogy" | "calendar" | "contract";
+export type CommandIcon = CommandKind | "finance" | "pedagogy" | "calendar" | "contract" | "help";
 export type CommandAction = {
   id: string;
   title: string;

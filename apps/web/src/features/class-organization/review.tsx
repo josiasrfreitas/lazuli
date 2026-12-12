@@ -18,6 +18,8 @@ import { useReviewPublish } from "./review-publish";
 import { ReviewToolbar } from "./review-toolbar";
 import { ReviewFooter } from "./review-view";
 import styles from "./review.module.css";
+import { guideAnchor } from "~/features/guidance/model";
+import { reviewAnchors } from "./review-guide";
 
 type ReviewProps = {
   board: OrganizationBoard;
@@ -402,6 +404,7 @@ function FormGroup({
     <Button
       size="sm"
       variant="secondary"
+      {...guideAnchor(reviewAnchors.formClass)}
       onClick={() =>
         onAction({
           kind: "plan",

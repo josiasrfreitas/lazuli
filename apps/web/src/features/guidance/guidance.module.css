@@ -1,0 +1,19 @@
+/* Applied to the element a tour step points at, only while that step is open. */
+.activeAnchor {
+  outline: 2px solid var(--ring);
+  outline-offset: 3px;
+}
+
+.unseen {
+  width: 0.375rem;
+  height: 0.375rem;
+  border-radius: 9999px;
+  background: var(--primary);
+}
+
+.steps {
+  display: grid;
+  gap: 0.25rem;
+  padding-left: 1.1rem;
+  list-style: decimal;
+}

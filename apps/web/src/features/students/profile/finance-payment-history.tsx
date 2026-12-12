@@ -6,6 +6,8 @@ import type { StudentFinanceSummary } from "@lazuli/domain";
 import { StudentPayments } from "./student-payments";
 import { FinanceHistoryDialog } from "./finance-history-dialog";
 import styles from "./finance-details-dialog.module.css";
+import { Hint } from "~/features/guidance/hint";
+import { studentFinanceHints } from "./student-finance-guide";
 
 export function FinancePaymentHistory({
   summary,
@@ -23,6 +25,7 @@ export function FinancePaymentHistory({
       <div className={styles.historyHeading}>
         <h3>Recebimentos do aluno</h3>
         <p>Mais recentes primeiro · selecione para ver os comprovantes</p>
+        <Hint hint={studentFinanceHints.reversePayment} />
       </div>
       <StudentPayments studentId={studentId} onPendingChange={onPendingChange} />
       {summary.history.settledCount > 0 && <PaymentBehavior history={summary.history} />}

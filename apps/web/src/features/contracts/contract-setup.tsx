@@ -31,6 +31,8 @@ import { useSetupMaterial, type SetupMaterial } from "./contract-setup-material"
 import { SetupParties, SetupReview, SetupTuition } from "./contract-setup-sections";
 import { SetupSummary } from "./contract-setup-summary";
 import styles from "./contract-setup.module.css";
+import { guideAnchor } from "~/features/guidance/model";
+import { contractSetupAnchors } from "./contract-guide";
 
 type Props = {
   state: ContractFormState;
@@ -354,7 +356,11 @@ function SetupAside({
   onToggle: () => void;
 }): ReactElement {
   return (
-    <aside className={styles.summary} data-expanded={open}>
+    <aside
+      className={styles.summary}
+      data-expanded={open}
+      {...guideAnchor(contractSetupAnchors.summary)}
+    >
       <div className={styles.summaryHeading}>
         <h2>Resumo do contrato</h2>
       </div>
@@ -449,7 +455,7 @@ function SetupHeader({
   onClearDueError: () => void;
 }): ReactElement {
   return (
-    <header className={styles.panelHeading}>
+    <header className={styles.panelHeading} {...guideAnchor(contractSetupAnchors.stepHeading)}>
       <div>
         <h2 tabIndex={-1}>{setupTitles[step]}</h2>
         <p>{introductions[step]}</p>
@@ -555,6 +561,7 @@ function SetupFooter({
           size="sm"
           disabled={props.pending}
           onClick={props.onSaveWithout}
+          {...guideAnchor(contractSetupAnchors.saveWithout)}
         >
           Salvar sem contrato
         </Button>

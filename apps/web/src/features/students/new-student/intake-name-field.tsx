@@ -8,6 +8,8 @@ import {
   SearchSelect,
   type SearchSelectOption,
 } from "@lazuli/ui";
+import { guideAnchor } from "~/features/guidance/model";
+import { enrollmentAnchors } from "./enrollment-guide";
 type Props = {
   name: string;
   action?: ReactNode;
@@ -27,10 +29,14 @@ export function IntakeNameField(props: Props): ReactElement {
     <Field>
       <Label>Nome do aluno</Label>
       <div className="flex min-w-0 items-center gap-3">
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1" {...guideAnchor(enrollmentAnchors.name)}>
           <NameControl {...props} />
         </div>
-        {props.action && <div className="shrink-0">{props.action}</div>}
+        {props.action && (
+          <div className="shrink-0" {...guideAnchor(enrollmentAnchors.attachments)}>
+            {props.action}
+          </div>
+        )}
       </div>
       {props.error && <FieldError match>{props.error}</FieldError>}
     </Field>

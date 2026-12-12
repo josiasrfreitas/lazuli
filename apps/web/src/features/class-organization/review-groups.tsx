@@ -14,6 +14,7 @@ import { useReviewStudentHref } from "./review-navigation";
 import { ReviewRow } from "./review-row";
 import { compactSchedule } from "./shared";
 import styles from "./review-groups.module.css";
+import { reviewAnchors } from "./review-guide";
 
 type Props = {
   board: OrganizationBoard;
@@ -270,6 +271,7 @@ export function ReviewGroups(props: Props): ReactElement | null {
       aria-label="Vínculos por turma de destino ou de origem"
       role="region"
       data-review-groups=""
+      data-guide={reviewAnchors.groups}
       inert={props.working}
     >
       {props.groups.map((group) => (

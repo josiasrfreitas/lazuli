@@ -7,6 +7,8 @@ import { MembershipDialog } from "./membership-dialog";
 import type { RosterRow } from "./roster-status";
 import { RosterList } from "./roster-list";
 import styles from "./class-page.module.css";
+import { Hint } from "~/features/guidance/hint";
+import { rosterHints } from "./roster-guide";
 
 export function RosterSection({
   classId,
@@ -32,6 +34,11 @@ export function RosterSection({
           resume={setReturning}
           close={(row) => state.setClosing({ id: row.id, studentName: row.student.fullName })}
         />
+        {Boolean(state.query.data?.total) && (
+          <div className="mt-2">
+            <Hint hint={rosterHints.pauseOrMove} />
+          </div>
+        )}
       </div>
       <RosterReturnDialog
         returning={returning}

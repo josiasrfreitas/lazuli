@@ -27,6 +27,10 @@ import { OrganizationLoading, FormationProgress } from "./page-loading";
 import { trpc } from "~/lib/trpc";
 import styles from "./formation.module.css";
 import reviewStyles from "./review.module.css";
+import { guideAnchor } from "~/features/guidance/model";
+import { reviewAnchors } from "./review-guide";
+import { TourButton } from "~/features/guidance/tour";
+import { linkReviewTour } from "./review-guide";
 
 type ModelProps = { model: OrganizationPageModel };
 type FilterProps = {
@@ -161,6 +165,7 @@ function FormationHeader({
             {ended ? "Consultar vínculos" : "Revisar vínculos"} <ChevronRight size={15} />
           </Button>
         )}
+        {review && <TourButton tour={linkReviewTour} />}
         <OptionsMenu model={model} />
       </div>
     </header>
@@ -174,7 +179,7 @@ function FormationPageHeading({
   ended: boolean;
 }): ReactElement {
   return (
-    <div className={styles.heading}>
+    <div className={styles.heading} {...(review ? guideAnchor(reviewAnchors.heading) : {})}>
       <h1 id="formation-page-heading" tabIndex={-1}>
         {review ? "Revisão de vínculos" : "Grade semanal"}
       </h1>
@@ -217,7 +222,10 @@ function OptionsMenu({ model }: ModelProps): ReactElement {
   const { board, ended, prepare, semesterId, setAction } = model;
   return (
     <Popover open={model.setupOpen} onOpenChange={model.setSetupOpen}>
-      <PopoverTrigger render={<Button size="sm" variant="ghost" aria-label="Opções da formação" />}>
+      <PopoverTrigger
+        {...guideAnchor(reviewAnchors.options)}
+        render={<Button size="sm" variant="ghost" aria-label="Opções da formação" />}
+      >
         <Settings2 size={16} />
       </PopoverTrigger>
       <PopoverContent align="end" size="menu">
