@@ -26,7 +26,9 @@
 .heading h1 {
   margin: 0;
   color: var(--heading);
-  font-weight: 600;
+  font-family: var(--lz-font-display);
+  font-weight: 500;
+  letter-spacing: var(--lz-tracking-display);
   font-size: var(--lz-text-h3);
   line-height: 1.2;
 }
@@ -165,7 +167,6 @@
 }
 .place[aria-pressed="true"],
 .place:hover,
-.item:hover:enabled,
 .dayPicker button[aria-pressed="true"] {
   background: var(--accent);
   color: var(--interactive);
@@ -261,6 +262,9 @@
   padding: 0.25rem 0.85rem 0.7rem;
   font-size: var(--lz-text-caption);
   overflow-wrap: anywhere;
+}
+.item:hover:enabled {
+  background: var(--row-hover);
 }
 .item:disabled {
   cursor: default;
