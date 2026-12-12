@@ -12,6 +12,9 @@
   --text-display--line-height: var(--lz-leading-display);
   --text-h1: var(--lz-text-h1);
   --text-h1--line-height: var(--lz-leading-h1);
+  --text-page-title: var(--lz-text-page-title);
+  --text-page-title--line-height: var(--lz-leading-page-title);
+  --text-page-title--letter-spacing: var(--lz-tracking-display);
   --text-h2: var(--lz-text-h2);
   --text-h2--line-height: var(--lz-leading-h2);
   --text-h3: var(--lz-text-h3);

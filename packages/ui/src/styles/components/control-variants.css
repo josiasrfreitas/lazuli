@@ -7,6 +7,7 @@
  */
 .lz-button {
   --lz-button-shadow: 0 0 #0000;
+  --lz-button-secondary: var(--secondary);
   --lz-button-secondary-border: transparent;
   --lz-button-secondary-hover: var(--secondary-hover);
   --lz-button-secondary-hover-foreground: var(--secondary-foreground);
@@ -27,6 +28,14 @@ html:not([data-area="teacher"]) :is(.bg-popover, .lz-command-menu) .lz-button {
   --lz-button-secondary-active: var(--popover-active);
   --lz-button-ghost-hover: var(--popover-hover);
   --lz-button-ghost-active: var(--popover-active);
+}
+
+/* The list toolbar sits straight on the page, where the secondary fill is one faint step from
+   --background. Its controls take the card tone instead, the same step as the table below them;
+   hover and pressed keep the secondary steps. A popover opened from the toolbar renders outside
+   it and keeps the rule above. */
+html:not([data-area="teacher"]) [data-slot="data-table-page-toolbar"] .lz-button {
+  --lz-button-secondary: var(--card);
 }
 
 html[data-area="teacher"] .lz-button {

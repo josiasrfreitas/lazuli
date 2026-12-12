@@ -22,7 +22,7 @@ export const buttonVariants = cva(
         primary:
           "bg-primary text-primary-foreground shadow-(--lz-button-shadow) hover:bg-primary-hover active:bg-primary-active",
         secondary: [
-          "border border-(color:--lz-button-secondary-border) bg-secondary text-secondary-foreground",
+          "border border-(color:--lz-button-secondary-border) bg-(--lz-button-secondary) text-secondary-foreground",
           "hover:bg-(--lz-button-secondary-hover) hover:text-(--lz-button-secondary-hover-foreground) active:bg-(--lz-button-secondary-active)",
         ],
         ghost: [
