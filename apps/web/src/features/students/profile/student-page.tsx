@@ -30,6 +30,7 @@ import { StudentAgendaAction } from "./student-agenda-action";
 
 import { PedagogyLoading, EnrollmentLoading } from "./student-loading";
 import { useSectionCarousel } from "~/lib/use-section-carousel";
+import { useStaffAccess } from "~/lib/staff-access-context";
 import styles from "./student-profile.module.css";
 
 // Only the active section participates in the initial client graph.
@@ -107,11 +108,18 @@ export function StudentPage({ id, pedagogyWorkspacePreview }: PageProps): ReactE
 }
 
 function StudentSections({ id, profile, pedagogyWorkspacePreview }: SectionsProps): ReactElement {
-  const [requestedSection, setSection] = useQueryState(
+  const [linkedSection, setSection] = useQueryState(
     SECTION_QUERY,
     parseAsStringLiteral(SECTIONS).withDefault(OVERVIEW_SECTION),
   );
-  const { pedagogy, finance, hasPpt } = useStudentSectionData(id, requestedSection);
+  // The financial section is a student's contracts and receivables; without them it is absent.
+  const showFinance = useStaffAccess().can("contracts-receivables");
+  const requestedSection =
+    !showFinance && linkedSection === "financeiro" ? OVERVIEW_SECTION : linkedSection;
+  const { pedagogy, finance, hasPpt } = useStudentSectionData(id, {
+    section: requestedSection,
+    canViewFinance: showFinance,
+  });
   const entranceComplete = useEntranceComplete(Boolean(profile));
   const [registrationBusy, setRegistrationBusy] = useState(false);
   const { activeSection, activeTab, navigate } = useStudentSectionNavigation({
@@ -124,6 +132,7 @@ function StudentSections({ id, profile, pedagogyWorkspacePreview }: SectionsProp
     registrationBusy,
   });
   const header = studentHeaderProps({
+    showFinance,
     id,
     profile,
     pedagogy,
@@ -202,6 +211,7 @@ function StudentSectionsView({
 }
 
 function studentHeaderProps({
+  showFinance,
   id,
   profile,
   pedagogy,
@@ -212,6 +222,7 @@ function studentHeaderProps({
   pendingRenewals,
   overdueCents,
 }: {
+  showFinance: boolean;
   id: string;
   profile: StudentProfile | undefined;
   pedagogy: ReturnType<typeof useStudentPedagogy>;
@@ -223,6 +234,7 @@ function studentHeaderProps({
   overdueCents: number;
 }): Omit<Parameters<typeof SectionsHeader>[0], "showPlanning"> {
   return {
+    showFinance,
     id,
     profile,
     canSchedule: pedagogy.data
@@ -283,6 +295,7 @@ function resolveSection(
 
 function SectionsHeader({
   showPlanning,
+  showFinance,
   id,
   profile,
   canSchedule,
@@ -295,6 +308,7 @@ function SectionsHeader({
   id: string;
   profile: StudentProfile | undefined;
   showPlanning: boolean;
+  showFinance: boolean;
   canSchedule: boolean;
   registrationBusy: boolean;
   financeActive: boolean;
@@ -319,7 +333,11 @@ function SectionsHeader({
           ) : undefined
         }
         navigation={
-          <StudentTabsNavigation showPlanning={showPlanning} disabled={registrationBusy} />
+          <StudentTabsNavigation
+            showPlanning={showPlanning}
+            showFinance={showFinance}
+            disabled={registrationBusy}
+          />
         }
       />
     </div>
@@ -469,9 +487,11 @@ function StudentHeaderActions({
 function StudentTabsNavigation({
   disabled,
   showPlanning,
+  showFinance,
 }: {
   disabled: boolean;
   showPlanning: boolean;
+  showFinance: boolean;
 }): ReactElement {
   return (
     <RecordTabsList label={copyPt.studentSections}>
@@ -489,9 +509,11 @@ function StudentTabsNavigation({
           <CalendarDays aria-hidden="true" /> {copyPt.planning}
         </TabsTab>
       )}
-      <TabsTab value="financeiro" disabled={disabled}>
-        <Wallet aria-hidden="true" /> {copyPt.finance}
-      </TabsTab>
+      {showFinance && (
+        <TabsTab value="financeiro" disabled={disabled}>
+          <Wallet aria-hidden="true" /> {copyPt.finance}
+        </TabsTab>
+      )}
     </RecordTabsList>
   );
 }

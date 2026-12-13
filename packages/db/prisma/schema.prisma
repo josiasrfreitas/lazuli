@@ -16,9 +16,9 @@ datasource db {
 enum UserRole {
   SYSTEM_ADMIN
   ADMIN
+  COORDINATOR
   SECRETARY
   TEACHER
-  FINANCE
 }
 
 enum StudentStatus {

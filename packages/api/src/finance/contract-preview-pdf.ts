@@ -23,7 +23,7 @@ import { readStudentProfile } from "../students/data.js";
 import type { StudentProfile } from "../students/profile.js";
 import type { Context } from "../trpc/context.js";
 import { badRequest } from "../trpc/errors.js";
-import { adminProcedure } from "../trpc/init.js";
+import { adminProcedure, capabilityProcedure } from "../trpc/init.js";
 import { readContractDraftTerms } from "./internal/student-summary.js";
 
 const MILLISECONDS_PER_MINUTE = 60_000;
@@ -91,7 +91,9 @@ export async function contractPreviewSnapshot(
   return snapshot.data;
 }
 
-const requestPreview = adminProcedure.input(requestContractPreviewPdfSchema);
+const requestPreview = capabilityProcedure("contracts-receivables").input(
+  requestContractPreviewPdfSchema,
+);
 export const requestContractPreviewPdf = requestPreview.mutation(({ ctx, input }) =>
   generatePreview(ctx, { input, format: "pdf" }),
 );

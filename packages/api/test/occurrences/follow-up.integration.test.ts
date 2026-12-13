@@ -358,7 +358,7 @@ void it("restricts narratives, roster and writes to the responsible teachers and
     }),
     { code: "FORBIDDEN" },
   );
-  await assert.rejects(caller({ ...admin, role: "FINANCE" }).occurrences.list({}), {
+  await assert.rejects(caller({ ...admin, role: "UNKNOWN" as never }).occurrences.list({}), {
     code: "FORBIDDEN",
   });
   const intervention = await caller().interventions.create({

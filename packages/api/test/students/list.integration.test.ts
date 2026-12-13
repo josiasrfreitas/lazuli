@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 
+import { createCaller } from "@lazuli/api";
 import { db } from "@lazuli/db";
 
 import {
@@ -17,8 +18,10 @@ import {
   STUDENT_SEEDS,
   TEACHER_A_NAME,
   TEACHER_B_NAME,
+  NOW,
   caller,
   cleanStudentsListFixture,
+  contextFor,
   fullNameOf,
   seedStudentsListFixture,
 } from "../support/students-list-test-support.js";
@@ -479,6 +482,10 @@ function registerAttendanceTest(): void {
   });
 }
 
+function asRole(role: "COORDINATOR" | "SECRETARY"): ReturnType<typeof createCaller> {
+  return createCaller({ ...contextFor(NOW), staffUser: { ...ADMIN, role } });
+}
+
 function registerFinanceTest(): void {
   void it("reports the open overdue balance, settled orders and missing orders", async () => {
     const { rows } = await caller().students.list({ search: PREFIX });
@@ -489,6 +496,27 @@ function registerFinanceTest(): void {
     });
     assert.deepEqual(rowFor(rows, FELIPE).finance, { kind: "upToDate" });
     assert.deepEqual(rowFor(rows, ANA).finance, { kind: "none" });
+  });
+
+  void it("withholds every finance fact from a profile without contracts and receivables", async () => {
+    const coordinator = await asRole("COORDINATOR").students.list({ search: PREFIX });
+    const secretary = await asRole("SECRETARY").students.list({ search: PREFIX });
+    const preview = await asRole("SECRETARY").students.preview({
+      id: rowFor(secretary.rows, ELISA).id,
+    });
+
+    assert.deepEqual(rowFor(coordinator.rows, ELISA).finance, {
+      kind: "overdue",
+      overdueCents: OVERDUE_CENTS,
+    });
+    assert.deepEqual(
+      [ELISA, FELIPE, ANA].map((name) => rowFor(secretary.rows, name).finance),
+      [{ kind: "withheld" }, { kind: "withheld" }, { kind: "withheld" }],
+    );
+    assert.deepEqual(preview.finance, { kind: "withheld" });
+    // The rest of the row is the same one an administrator sees.
+    assert.equal(secretary.total, coordinator.total);
+    assert.equal(rowFor(secretary.rows, ANA).enrollment?.classCode, `${CLASS_A_CODE} portal`);
   });
 }
 

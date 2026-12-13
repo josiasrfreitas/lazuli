@@ -5,6 +5,7 @@ import { useState } from "react";
 import { SegmentedControl, SegmentedControlItem } from "@lazuli/ui";
 import { leadSourceLabels } from "@lazuli/validators";
 import { trpc } from "~/lib/trpc";
+import { useStaffAccess } from "~/lib/staff-access-context";
 import { formatAttendancePercent, toDateOnlySaoPaulo } from "~/lib/format";
 import { EnrollmentProduction } from "./enrollment-production";
 import { AnalyticsSections } from "./analytics-sections";
@@ -26,6 +27,9 @@ export function OperationsPage(): ReactElement {
   const [tab, setTab] = useState("leads");
   const current = Number(toDateOnlySaoPaulo(new Date()).slice(0, YEAR_DIGITS));
   const [year, setYear] = useState(current);
+  // Contract closings by value are school-level billing; without it only leads remain.
+  const closings = useStaffAccess().can("revenue-totals");
+  const active = closings ? tab : "leads";
   return (
     <div className={styles.page}>
       <header className={styles.header}>
@@ -50,13 +54,15 @@ export function OperationsPage(): ReactElement {
           />
         </label>
       </header>
-      <AnalyticsSections
-        active={tab}
-        setActive={setTab}
-        sections={{ leads: copyPt.leadsAndEnrollments, contracts: copyPt.closures }}
-      />
-      {tab === "contracts" && <ContractClosings year={year} />}
-      {tab === "leads" && (
+      {closings && (
+        <AnalyticsSections
+          active={active}
+          setActive={setTab}
+          sections={{ leads: copyPt.leadsAndEnrollments, contracts: copyPt.closures }}
+        />
+      )}
+      {active === "contracts" && <ContractClosings year={year} />}
+      {active === "leads" && (
         <>
           <LeadPanel year={year} />
           <EnrollmentProduction key={year} year={year} />

@@ -12,7 +12,9 @@ import type { StudentListInput, StudentListOutput, StudentListRow } from "@lazul
 import { responsibilitySelect, usualTeacherOn } from "../teachers/responsibility.js";
 import { computeEnrollmentsPercentInWindow } from "../attendance/percent.js";
 import { finance, type StudentOverdueTotal } from "../finance/index.js";
+import { TRPCError } from "@trpc/server";
 import { notFound } from "../trpc/errors.js";
+import { selectsByFinance } from "./finance-pending.js";
 import { isMinorInSaoPaulo } from "./date-rules.js";
 import { STUDENT_NOT_FOUND_MESSAGE } from "./errors.js";
 import {
@@ -35,7 +37,13 @@ import {
  * column degrades to "sem dados" instead of failing the whole page.
  */
 
-type ListStudentsValues = StudentListInput & { now: Date; staffUserId: string };
+/**
+ * `finance` says whether the caller may see a student's contracts and receivables. Without it
+ * the finance fact of every row is withheld and the finance pending filters are refused. It
+ * has no default, so each caller decides from the requester's capability.
+ */
+type FinanceAccess = { finance: boolean };
+type ListStudentsValues = StudentListInput & { now: Date; staffUserId: string } & FinanceAccess;
 
 type ListStudentsInput = {
   database: StudentListDatabase;
@@ -47,23 +55,12 @@ type AttendanceFacts = StudentListRow["attendance"];
 const NO_ATTENDANCE_DATA: AttendanceFacts = { percent: null, flagged: false };
 
 export async function listStudents(input: ListStudentsInput): Promise<StudentListOutput> {
+  assertFinanceFilterAllowed(input.values);
   const searchWhere = await normalizedStudentSearch(input.database, {
     search: input.values.search,
     now: input.values.now,
   });
-  const base = buildStudentListWhere({ ...input.values, teacherIds: [] }, searchWhere);
-  const where = input.values.pending?.length
-    ? {
-        AND: [
-          base,
-          await studentPendingFilter(input.database, {
-            kinds: input.values.pending,
-            now: input.values.now,
-            match: input.values.pendingMatch,
-          }),
-        ],
-      }
-    : base;
+  const where = await studentListWhere(input, searchWhere);
   await applyTeacherFilter(input, where);
   const semester = await resolveCurrentSemester(input.database, input.values.now);
   const { page, pageSize } = input.values;
@@ -112,6 +109,26 @@ export async function listStudents(input: ListStudentsInput): Promise<StudentLis
   };
 }
 
+/** A profile without contracts-receivables may not select students by their finance state. */
+function assertFinanceFilterAllowed(values: ListStudentsValues): void {
+  if (!values.finance && selectsByFinance(values.pending))
+    throw new TRPCError({ code: "FORBIDDEN" });
+}
+
+async function studentListWhere(
+  input: ListStudentsInput,
+  searchWhere: Parameters<typeof buildStudentListWhere>[1],
+): Promise<Prisma.StudentWhereInput> {
+  const base = buildStudentListWhere({ ...input.values, teacherIds: [] }, searchWhere);
+  if (!input.values.pending?.length) return base;
+  const pending = await studentPendingFilter(input.database, {
+    kinds: input.values.pending,
+    now: input.values.now,
+    match: input.values.pendingMatch,
+  });
+  return { AND: [base, pending] };
+}
+
 function hasAdditionalStudentFilters(values: StudentListInput): boolean {
   return Boolean(
     [
@@ -130,7 +147,7 @@ function hasAdditionalStudentFilters(values: StudentListInput): boolean {
 
 type PreviewStudentInput = {
   database: StudentListDatabase;
-  values: { id: string; now: Date; staffUserId: string };
+  values: { id: string; now: Date; staffUserId: string } & FinanceAccess;
 };
 
 /**
@@ -166,7 +183,7 @@ export async function previewStudent(input: PreviewStudentInput): Promise<Studen
 
 type BuildRowsInput = {
   database: StudentListDatabase;
-  values: { now: Date; staffUserId: string };
+  values: { now: Date; staffUserId: string } & FinanceAccess;
   students: StudentPageRow[];
   semester: SemesterWindow | null;
 };
@@ -192,7 +209,9 @@ export async function buildRows(input: BuildRowsInput): Promise<StudentListRow[]
     phone: student.phone,
     enrollment: toEnrollmentFacts(student.enrollments[0]),
     attendance: attendanceByStudent.get(student.id) ?? NO_ATTENDANCE_DATA,
-    finance: toFinanceFacts(financeByStudent.get(student.id)),
+    finance: input.values.finance
+      ? toFinanceFacts(financeByStudent.get(student.id))
+      : { kind: "withheld" },
   }));
 }
 
@@ -223,9 +242,11 @@ async function readAttendanceByStudent(
   );
 }
 
+/** Without the capability nothing about the students' receivables is read. */
 async function readFinanceByStudent(
   input: BuildRowsInput,
 ): Promise<Map<string, StudentOverdueTotal>> {
+  if (!input.values.finance) return new Map();
   const totals = await finance(input.database, input.values.staffUserId).studentOverdueTotals({
     studentIds: input.students.map((student) => student.id),
     now: input.values.now,

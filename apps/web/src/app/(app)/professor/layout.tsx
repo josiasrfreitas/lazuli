@@ -1,10 +1,10 @@
 import type { ReactNode } from "react";
-import { requireRole } from "~/lib/require-role";
+import { requirePageAccess } from "~/lib/require-access";
 export default async function TeacherLayout({
   children,
 }: {
   children: ReactNode;
 }): Promise<ReactNode> {
-  await requireRole(["TEACHER"]);
+  await requirePageAccess("/professor");
   return children;
 }

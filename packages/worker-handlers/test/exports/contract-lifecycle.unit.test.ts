@@ -71,7 +71,8 @@ for (const { kind, extension, processPreview, contentType: expectedType, signatu
     assert.deepEqual(writes[1]?.where?.requestedBy, {
       isEnabled: true,
       deletedAt: null,
-      role: { in: ["ADMIN", "SYSTEM_ADMIN"] },
+      // Only a requester still holding contracts-receivables may receive the preview.
+      role: { in: ["SYSTEM_ADMIN", "ADMIN", "COORDINATOR"] },
     });
     assert.equal(writes.at(-1)?.data.errorCode, "EXPORT_FAILED");
     assert.equal(writes.at(-1)?.data.exportRequest, Prisma.DbNull);

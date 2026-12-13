@@ -3,7 +3,7 @@ import { it } from "node:test";
 import { ADMIN, callHttpQuery } from "../support/finance-test-support.js";
 
 void it("keeps contract projections private to administrators", async () => {
-  for (const role of ["TEACHER", "FINANCE", "SECRETARY"] as const) {
+  for (const role of ["TEACHER", "SECRETARY"] as const) {
     const response = await callHttpQuery({
       path: "finance.contractClosings",
       body: { year: 2026 },

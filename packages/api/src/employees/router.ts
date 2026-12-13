@@ -7,16 +7,19 @@ import {
   teacherListInputSchema,
   z,
 } from "@lazuli/validators";
-import { adminProcedure, router } from "../trpc/init.js";
+import { capabilityProcedure, router } from "../trpc/init.js";
 import { badRequest } from "../trpc/errors.js";
 import { activityTransaction } from "../activity/record.js";
 import { readEmployee } from "./read.js";
 
+/** Collaborator registration data, and administering staff accounts. */
+const staffRecordsProcedure = capabilityProcedure("staff-records");
+
 export const employeesRouter = router({
-  byId: adminProcedure
+  byId: staffRecordsProcedure
     .input(teacherIdInputSchema)
     .query(({ ctx, input }) => readEmployee(ctx.db, input.id)),
-  list: adminProcedure
+  list: staffRecordsProcedure
     .input(
       teacherListInputSchema.pick({ search: true, page: true, pageSize: true }).extend({
         areas: employeeFields.shape.area.array().optional(),
@@ -61,7 +64,7 @@ export const employeesRouter = router({
         today: saoPauloDateOnly(ctx.now ?? new Date()),
       };
     }),
-  save: adminProcedure
+  save: staffRecordsProcedure
     .input(employeeFields.extend({ id: z.string().uuid().optional() }))
     .mutation(async ({ ctx, input }) => {
       try {

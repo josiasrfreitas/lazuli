@@ -42,7 +42,7 @@ import {
   contractPartySearchInputSchema,
 } from "@lazuli/validators";
 
-import { adminProcedure, router, systemAdminProcedure } from "../trpc/init.js";
+import { adminProcedure, capabilityProcedure, router, systemAdminProcedure } from "../trpc/init.js";
 import {
   requestContractPreviewDocx,
   contractPreviewDocxStatus,
@@ -60,38 +60,42 @@ const INSTALLMENTS_TRANSACTION_TIMEOUT_MS = 15_000;
 const MAX_PLANNED_MATERIAL_LINES = 120;
 const CREATE_ORDER_ACTION = "finance.createOrder";
 const processLogger = createServiceLogger("web");
+/** Each finance procedure is wholly of one data class, so the builder carries the capability. */
+const expensesProcedure = capabilityProcedure("expenses");
+const contractsProcedure = capabilityProcedure("contracts-receivables");
+const totalsProcedure = capabilityProcedure("revenue-totals");
 
 export const financeRouter = router({
   requestContractPreviewDocx,
   contractPreviewDocxStatus,
   requestContractPreviewPdf,
   contractPreviewPdfStatus,
-  expenseReasons: adminProcedure
+  expenseReasons: expensesProcedure
     .input(expenseReasonSearchSchema)
     .query(({ ctx, input }) => finance(ctx.db, ctx.staffUser.id).expenseReasons(input.query)),
-  createExpenseReason: adminProcedure
+  createExpenseReason: expensesProcedure
     .input(createExpenseReasonSchema)
     .mutation(({ ctx, input }) => finance(ctx.db, ctx.staffUser.id).createExpenseReason(input)),
-  suppliers: adminProcedure.query(({ ctx }) => finance(ctx.db, ctx.staffUser.id).suppliers()),
-  expenseFilterOptions: adminProcedure
+  suppliers: expensesProcedure.query(({ ctx }) => finance(ctx.db, ctx.staffUser.id).suppliers()),
+  expenseFilterOptions: expensesProcedure
     .input(expenseFilterOptionsSchema)
     .query(({ ctx, input }) => finance(ctx.db, ctx.staffUser.id).expenseFilterOptions(input)),
-  expenses: adminProcedure.input(expenseListSchema).query(({ ctx, input }) =>
+  expenses: expensesProcedure.input(expenseListSchema).query(({ ctx, input }) =>
     ctx.db.$transaction((tx) => finance(tx, ctx.staffUser.id).expenses(input), {
       isolationLevel: "RepeatableRead",
     }),
   ),
-  payables: adminProcedure.input(payableListSchema).query(({ ctx, input }) =>
+  payables: expensesProcedure.input(payableListSchema).query(({ ctx, input }) =>
     ctx.db.$transaction((tx) => finance(tx, ctx.staffUser.id).payables(input), {
       isolationLevel: "RepeatableRead",
     }),
   ),
-  supplierPaymentHistory: adminProcedure
+  supplierPaymentHistory: expensesProcedure
     .input(z.object({ installmentId: z.string().uuid() }).strict())
     .query(({ ctx, input }) =>
       finance(ctx.db, ctx.staffUser.id).supplierPaymentHistory(input.installmentId),
     ),
-  reverseSupplierPayment: adminProcedure
+  reverseSupplierPayment: expensesProcedure
     .input(supplierPaymentReversalSchema)
     .mutation(({ ctx, input }) =>
       ctx.db.$transaction(
@@ -101,24 +105,24 @@ export const financeRouter = router({
         },
       ),
     ),
-  recordSupplierPayment: adminProcedure.input(supplierPaymentSchema).mutation(({ ctx, input }) =>
+  recordSupplierPayment: expensesProcedure.input(supplierPaymentSchema).mutation(({ ctx, input }) =>
     ctx.db.$transaction((tx) => finance(tx, ctx.staffUser.id).recordSupplierPayment(input), {
       isolationLevel: "ReadCommitted",
     }),
   ),
-  changeExpenseRecurrence: adminProcedure
+  changeExpenseRecurrence: expensesProcedure
     .input(changeExpenseRecurrenceSchema)
     .mutation(({ ctx, input }) =>
       ctx.db.$transaction((tx) => finance(tx, ctx.staffUser.id).changeExpenseRecurrence(input), {
         isolationLevel: "ReadCommitted",
       }),
     ),
-  createExpense: adminProcedure.input(expenseInputSchema).mutation(({ ctx, input }) =>
+  createExpense: expensesProcedure.input(expenseInputSchema).mutation(({ ctx, input }) =>
     ctx.db.$transaction((tx) => finance(tx, ctx.staffUser.id).createExpense(input), {
       isolationLevel: "ReadCommitted",
     }),
   ),
-  contractInstallments: adminProcedure
+  contractInstallments: contractsProcedure
     .input(z.object({ orderId: z.string().uuid() }).strict())
     .query(({ ctx, input }) =>
       ctx.db.$transaction(
@@ -130,15 +134,15 @@ export const financeRouter = router({
         { isolationLevel: "RepeatableRead", timeout: INSTALLMENTS_TRANSACTION_TIMEOUT_MS },
       ),
     ),
-  paymentReversalOptions: adminProcedure
+  paymentReversalOptions: contractsProcedure
     .input(z.object({ paymentEntryId: z.string().uuid() }))
     .query(({ ctx, input }) =>
       finance(ctx.db, ctx.staffUser.id).paymentReversalOptions(input.paymentEntryId),
     ),
-  installmentPayments: adminProcedure
+  installmentPayments: contractsProcedure
     .input(z.object({ installmentId: z.string().uuid() }))
     .query(({ ctx, input }) => installmentPayments(ctx, input.installmentId)),
-  studentPayments: adminProcedure
+  studentPayments: contractsProcedure
     .input(
       z.object({
         studentId: z.string().uuid(),
@@ -171,7 +175,7 @@ export const financeRouter = router({
       const { active: _active, ...method } = result.method;
       return method;
     }),
-  renegotiationOptions: adminProcedure
+  renegotiationOptions: contractsProcedure
     .input(contractTerminationPreviewSchema)
     .query(({ ctx, input }) =>
       ctx.db.$transaction(
@@ -183,7 +187,7 @@ export const financeRouter = router({
         { isolationLevel: "RepeatableRead" },
       ),
     ),
-  previewRenegotiation: adminProcedure
+  previewRenegotiation: contractsProcedure
     .input(contractRenegotiationPreviewSchema)
     .query(({ ctx, input }) =>
       ctx.db.$transaction(
@@ -193,7 +197,7 @@ export const financeRouter = router({
         },
       ),
     ),
-  confirmRenegotiation: adminProcedure
+  confirmRenegotiation: contractsProcedure
     .input(contractRenegotiationConfirmSchema)
     .mutation(({ ctx, input }) =>
       activityTransaction(ctx, {
@@ -217,12 +221,12 @@ export const financeRouter = router({
         options: { timeout: AGREEMENT_TRANSACTION_TIMEOUT_MS },
       }),
     ),
-  renewalTerms: adminProcedure
+  renewalTerms: contractsProcedure
     .input(z.object({ contractId: z.string().uuid() }))
     .query(({ ctx, input }) =>
       renewalTerms(ctx.db, { contractId: input.contractId, now: ctx.now ?? new Date() }),
     ),
-  previewTermination: adminProcedure
+  previewTermination: contractsProcedure
     .input(contractTerminationPreviewSchema)
     .query(({ ctx, input }) =>
       ctx.db.$transaction(
@@ -231,7 +235,7 @@ export const financeRouter = router({
         { isolationLevel: "RepeatableRead" },
       ),
     ),
-  confirmTermination: adminProcedure
+  confirmTermination: contractsProcedure
     .input(contractTerminationConfirmSchema)
     .mutation(({ ctx, input }) =>
       activityTransaction(ctx, {
@@ -256,7 +260,7 @@ export const financeRouter = router({
         options: { timeout: 30_000 },
       }),
     ),
-  treatmentInstallments: adminProcedure
+  treatmentInstallments: contractsProcedure
     .input(financialTreatmentInstallmentsSchema)
     .query(({ ctx, input }) =>
       ctx.db.$transaction(
@@ -268,10 +272,10 @@ export const financeRouter = router({
         { isolationLevel: "RepeatableRead" },
       ),
     ),
-  treatmentHistory: adminProcedure
+  treatmentHistory: contractsProcedure
     .input(financeStudentSummaryInputSchema)
     .query(({ ctx, input }) => finance(ctx.db, ctx.staffUser.id).treatmentHistory(input.studentId)),
-  previewTreatment: adminProcedure
+  previewTreatment: contractsProcedure
     .input(financialTreatmentPreviewSchema)
     .query(({ ctx, input }) =>
       ctx.db.$transaction(
@@ -280,7 +284,7 @@ export const financeRouter = router({
         { isolationLevel: "RepeatableRead" },
       ),
     ),
-  confirmTreatment: adminProcedure
+  confirmTreatment: contractsProcedure
     .input(financialTreatmentConfirmSchema)
     .mutation(({ ctx, input }) =>
       ctx.db.$transaction(
@@ -292,23 +296,27 @@ export const financeRouter = router({
         { timeout: AGREEMENT_TRANSACTION_TIMEOUT_MS },
       ),
     ),
-  studentMaterials: adminProcedure.input(financeStudentSummaryInputSchema).query(({ ctx, input }) =>
-    finance(ctx.db, ctx.staffUser.id).studentMaterials({
-      studentId: input.studentId,
-      now: ctx.now ?? new Date(),
-    }),
-  ),
-  studentSummary: adminProcedure.input(financeStudentSummaryInputSchema).query(({ ctx, input }) =>
-    ctx.db.$transaction(
-      (transaction) =>
-        finance(transaction, ctx.staffUser.id).studentSummary({
-          studentId: input.studentId,
-          now: ctx.now ?? new Date(),
-        }),
-      { isolationLevel: "RepeatableRead" },
+  studentMaterials: contractsProcedure
+    .input(financeStudentSummaryInputSchema)
+    .query(({ ctx, input }) =>
+      finance(ctx.db, ctx.staffUser.id).studentMaterials({
+        studentId: input.studentId,
+        now: ctx.now ?? new Date(),
+      }),
     ),
-  ),
-  analytics: adminProcedure.input(contractClosingsInputSchema).query(({ ctx, input }) =>
+  studentSummary: contractsProcedure
+    .input(financeStudentSummaryInputSchema)
+    .query(({ ctx, input }) =>
+      ctx.db.$transaction(
+        (transaction) =>
+          finance(transaction, ctx.staffUser.id).studentSummary({
+            studentId: input.studentId,
+            now: ctx.now ?? new Date(),
+          }),
+        { isolationLevel: "RepeatableRead" },
+      ),
+    ),
+  analytics: totalsProcedure.input(contractClosingsInputSchema).query(({ ctx, input }) =>
     ctx.db.$transaction(
       (transaction) =>
         finance(transaction, ctx.staffUser.id).analytics({
@@ -318,12 +326,12 @@ export const financeRouter = router({
       { isolationLevel: "RepeatableRead" },
     ),
   ),
-  contractClosings: adminProcedure
+  contractClosings: totalsProcedure
     .input(contractClosingsInputSchema)
     .query(({ ctx, input }) =>
       finance(ctx.db, ctx.staffUser.id).contractClosings(input.year, ctx.now ?? new Date()),
     ),
-  previewPayments: adminProcedure
+  previewPayments: contractsProcedure
     .input(paymentPreviewSchema)
     .query(({ ctx, input }) =>
       ctx.db.$transaction(
@@ -331,7 +339,7 @@ export const financeRouter = router({
         { isolationLevel: "RepeatableRead" },
       ),
     ),
-  confirmPayments: adminProcedure.input(paymentOperationSchema).mutation(({ ctx, input }) =>
+  confirmPayments: contractsProcedure.input(paymentOperationSchema).mutation(({ ctx, input }) =>
     activityTransaction(ctx, {
       action: "finance.confirmPayments",
       work: (tx) => finance(tx, ctx.staffUser.id).confirmPayments(input, ctx.now ?? new Date()),
@@ -358,17 +366,19 @@ export const financeRouter = router({
       describe: () => ({ subject: { type: "school", name: "Condições financeiras da escola" } }),
     }),
   ),
-  createPayer: adminProcedure.input(payerCreateProcedureInputSchema).mutation(({ ctx, input }) =>
-    activityTransaction(ctx, {
-      action: "finance.createPayer",
-      work: (tx) => finance(tx, ctx.staffUser.id).createPayer(input),
-      describe: (result) => ({
-        subject: { type: "payer", id: result.id, name: result.name },
-        deduplicationKey: `finance.createPayer:${result.id}`,
+  createPayer: contractsProcedure
+    .input(payerCreateProcedureInputSchema)
+    .mutation(({ ctx, input }) =>
+      activityTransaction(ctx, {
+        action: "finance.createPayer",
+        work: (tx) => finance(tx, ctx.staffUser.id).createPayer(input),
+        describe: (result) => ({
+          subject: { type: "payer", id: result.id, name: result.name },
+          deduplicationKey: `finance.createPayer:${result.id}`,
+        }),
       }),
-    }),
-  ),
-  createMonthlyContract: adminProcedure
+    ),
+  createMonthlyContract: contractsProcedure
     .input(createMonthlyContractInputSchema)
     .mutation(async ({ ctx, input }) => {
       try {
@@ -387,7 +397,7 @@ export const financeRouter = router({
         throw error;
       }
     }),
-  readContract: adminProcedure
+  readContract: contractsProcedure
     .input(z.object({ contractId: z.string().uuid() }))
     .query(({ ctx, input }) =>
       finance(ctx.db, ctx.staffUser.id).readContract(input.contractId, ctx.now ?? new Date()),
@@ -395,7 +405,7 @@ export const financeRouter = router({
   contractMaterialOptions: adminProcedure.query(({ ctx }) =>
     finance(ctx.db, ctx.staffUser.id).contractMaterialOptions(),
   ),
-  planContractMaterials: adminProcedure
+  planContractMaterials: contractsProcedure
     .input(
       z
         .array(addContractMaterialInputSchema)
@@ -428,7 +438,7 @@ export const financeRouter = router({
         }),
       }),
     ),
-  addContractMaterial: adminProcedure
+  addContractMaterial: contractsProcedure
     .input(addContractMaterialInputSchema)
     .mutation(({ ctx, input }) =>
       activityTransaction(ctx, {
@@ -443,12 +453,12 @@ export const financeRouter = router({
         }),
       }),
     ),
-  listContracts: adminProcedure
+  listContracts: contractsProcedure
     .input(listContractsInputSchema)
     .query(({ ctx, input }) =>
       finance(ctx.db, ctx.staffUser.id).listContracts({ ...input, now: ctx.now ?? new Date() }),
     ),
-  searchContractParties: adminProcedure
+  searchContractParties: contractsProcedure
     .input(contractPartySearchInputSchema)
     .query(async ({ ctx, input }) => {
       const started = performance.now();
@@ -467,7 +477,7 @@ export const financeRouter = router({
   readContractOffer: adminProcedure.query(({ ctx }) =>
     finance(ctx.db, ctx.staffUser.id).readContractOffer(),
   ),
-  createOrder: adminProcedure.input(financeCreateOrderInputSchema).mutation(({ ctx, input }) =>
+  createOrder: contractsProcedure.input(financeCreateOrderInputSchema).mutation(({ ctx, input }) =>
     activityTransaction(ctx, {
       action: CREATE_ORDER_ACTION,
       work: (tx) => finance(tx, ctx.staffUser.id).createOrder(input),
@@ -478,7 +488,7 @@ export const financeRouter = router({
       }),
     }),
   ),
-  updateOrder: adminProcedure.input(financeUpdateOrderInputSchema).mutation(({ ctx, input }) =>
+  updateOrder: contractsProcedure.input(financeUpdateOrderInputSchema).mutation(({ ctx, input }) =>
     activityTransaction(ctx, {
       action: "finance.updateOrder",
       work: (tx) => finance(tx, ctx.staffUser.id).updateOrder(input),
@@ -488,7 +498,7 @@ export const financeRouter = router({
       }),
     }),
   ),
-  registerPayment: adminProcedure
+  registerPayment: contractsProcedure
     .input(financeRegisterPaymentInputSchema)
     .mutation(async ({ ctx, input }) => {
       try {
@@ -508,7 +518,7 @@ export const financeRouter = router({
         throw error;
       }
     }),
-  reversePayment: adminProcedure
+  reversePayment: contractsProcedure
     .input(financeReversePaymentInputSchema)
     .mutation(({ ctx, input }) =>
       activityTransaction(ctx, {
@@ -527,7 +537,7 @@ export const financeRouter = router({
         },
       }),
     ),
-  batchReconcile: adminProcedure
+  batchReconcile: contractsProcedure
     .input(financeBatchReconcileInputSchema)
     .mutation(({ ctx, input }) =>
       activityTransaction(ctx, {
@@ -546,7 +556,7 @@ export const financeRouter = router({
               },
       }),
     ),
-  waiveInstallment: adminProcedure
+  waiveInstallment: contractsProcedure
     .input(financeWaiveInstallmentInputSchema)
     .mutation(({ ctx, input }) =>
       activityTransaction(ctx, {
@@ -558,7 +568,7 @@ export const financeRouter = router({
         }),
       }),
     ),
-  addInstallmentAdjustment: adminProcedure
+  addInstallmentAdjustment: contractsProcedure
     .input(financeAddInstallmentAdjustmentInputSchema)
     .mutation(({ ctx, input }) =>
       activityTransaction(ctx, {
@@ -570,11 +580,13 @@ export const financeRouter = router({
         }),
       }),
     ),
-  receivablesSnapshot: adminProcedure.query(({ ctx }) =>
+  receivablesSnapshot: totalsProcedure.query(({ ctx }) =>
     finance(ctx.db, ctx.staffUser.id).receivablesSnapshot(),
   ),
-  overdueList: adminProcedure.query(({ ctx }) => finance(ctx.db, ctx.staffUser.id).overdueList()),
-  installments: adminProcedure
+  overdueList: contractsProcedure.query(({ ctx }) =>
+    finance(ctx.db, ctx.staffUser.id).overdueList(),
+  ),
+  installments: contractsProcedure
     .input(financeInstallmentsInputSchema)
     .output(financeInstallmentsOutputSchema)
     .query(({ ctx, input }) => {

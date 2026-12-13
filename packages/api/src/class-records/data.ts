@@ -1,3 +1,4 @@
+import { reachesAll, reachesOwnOnly } from "../trpc/rbac.js";
 import type { Prisma } from "@lazuli/db";
 import type { StaffUser } from "../trpc/context.js";
 import { TRPCError } from "@trpc/server";
@@ -39,16 +40,14 @@ export const recordSessionInclude = {
 } satisfies Prisma.ClassSessionInclude;
 export type RecordSession = Prisma.ClassSessionGetPayload<{ include: typeof recordSessionInclude }>;
 export function canRead(context: RecordContext, session: RecordSession): boolean {
-  return (
-    context.staffUser.role !== "TEACHER" || responsibleTeacher(session)?.id === context.staffUser.id
-  );
+  return reachesAll(context.staffUser) || responsibleTeacher(session)?.id === context.staffUser.id;
 }
 export function writeRestriction(context: RecordContext, session: RecordSession): string | null {
   if (session.status === "CANCELLED") return "Esta aula foi cancelada.";
   if (sessionEndInstant(session) > context.now)
     return "A baixa fica disponível após o término da aula.";
   if (
-    context.staffUser.role === "TEACHER" &&
+    reachesOwnOnly(context.staffUser) &&
     session.classRecord !== null &&
     dateOnly(session.date) !== saoPauloDateOnly(context.now)
   )

@@ -4,6 +4,7 @@ import { downloadExport, exportStatus } from "../private-export.js";
 import { getArtifactInputSchema, tableExportSchema } from "@lazuli/validators";
 import type { Context } from "../trpc/context.js";
 import { adminProcedure } from "../trpc/init.js";
+import { tableExportAccess } from "../reports/artifact-access.js";
 
 const MILLISECONDS_PER_DAY = 86_400_000;
 const EXPORT_LIFETIME_MS = MILLISECONDS_PER_DAY;
@@ -11,6 +12,9 @@ const EXPORT_LIFETIME_MS = MILLISECONDS_PER_DAY;
 export const requestTableExport = adminProcedure
   .input(tableExportSchema)
   .mutation(async ({ ctx, input }) => {
+    // The listing decides the classes; the worker checks the same rule again when it renders.
+    if (!tableExportAccess(ctx.staffUser.role, input.source).allowed)
+      throw new TRPCError({ code: "FORBIDDEN" });
     const artifact = await ctx.db.generatedArtifact.create({
       data: {
         kind: "TABLE_XLSX",

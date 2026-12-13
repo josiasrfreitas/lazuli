@@ -2,7 +2,8 @@ import type { Prisma } from "@lazuli/db";
 import type { ArtifactKind, GetArtifactOutput } from "@lazuli/validators";
 import { deriveArtifactStatus } from "@lazuli/validators";
 
-import { assertResourceScope } from "../trpc/rbac.js";
+import { assertResourceScope, isAdministrator } from "../trpc/rbac.js";
+import { artifactAccess, storedTableExportAccess } from "./artifact-access.js";
 import type { StaffUser } from "../trpc/context.js";
 import { reportForbidden, reportNotFound } from "./errors.js";
 
@@ -90,9 +91,16 @@ async function assertArtifactAccess(input: {
   artifact: {
     kind: ArtifactKind;
     classId: string | null;
+    exportRequest: unknown;
   };
 }): Promise<void> {
-  if (input.staffUser.role === "ADMIN") {
+  const { staffUser, artifact } = input;
+  if (isAdministrator(staffUser)) {
+    const allowed =
+      artifact.kind === "TABLE_XLSX"
+        ? storedTableExportAccess(staffUser.role, artifact.exportRequest)
+        : artifactAccess(staffUser.role, artifact.kind);
+    if (!allowed) reportForbidden();
     return;
   }
 

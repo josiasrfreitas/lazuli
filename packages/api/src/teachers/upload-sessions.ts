@@ -4,7 +4,7 @@ import { TRPCError } from "@trpc/server";
 import { getStorage } from "@lazuli/storage";
 import type { Prisma } from "@lazuli/db";
 import { z, teacherFileUploadSchema } from "@lazuli/validators";
-import { adminProcedure, router } from "../trpc/init.js";
+import { capabilityProcedure, router } from "../trpc/init.js";
 import type { Context } from "../trpc/context.js";
 import { proofBytes } from "../finance/payment-proof-transport.js";
 import { readEmployee, requireEmployeeEditor } from "../employees/read.js";
@@ -31,8 +31,9 @@ const HEADERS = {
   "Referrer-Policy": "no-referrer",
   "X-Content-Type-Options": "nosniff",
 };
+const staffRecordsProcedure = capabilityProcedure("staff-records");
 export const teacherUploadsRouter = router({
-  renew: adminProcedure.input(sessionIdSchema).mutation(async ({ ctx, input }) => {
+  renew: staffRecordsProcedure.input(sessionIdSchema).mutation(async ({ ctx, input }) => {
     const token = randomBytes(TOKEN_BYTES).toString("base64url");
     const session = await ctx.db.$transaction(async (tx) => {
       await lockSession(tx, input.id);
@@ -58,7 +59,7 @@ export const teacherUploadsRouter = router({
     });
     return { ...session, token };
   }),
-  create: adminProcedure
+  create: staffRecordsProcedure
     .input(z.object({ teacherId: z.string().uuid().optional() }).strict())
     .mutation(async ({ ctx, input }) => {
       if (input.teacherId) {
@@ -77,7 +78,7 @@ export const teacherUploadsRouter = router({
       });
       return { ...session, token };
     }),
-  status: adminProcedure.input(sessionIdSchema).query(async ({ ctx, input }) => {
+  status: staffRecordsProcedure.input(sessionIdSchema).query(async ({ ctx, input }) => {
     const session = await ctx.db.teacherUploadSession.findFirst({
       where: { id: input.id, createdById: ctx.staffUser.id, deletedAt: null },
     });
@@ -92,7 +93,7 @@ export const teacherUploadsRouter = router({
     });
     return { files, closed: Boolean(session.closedAt) || session.expiresAt <= new Date() };
   }),
-  close: adminProcedure.input(sessionIdSchema).mutation(async ({ ctx, input }) => {
+  close: staffRecordsProcedure.input(sessionIdSchema).mutation(async ({ ctx, input }) => {
     await ctx.db.$transaction(async (tx) => {
       await lockSession(tx, input.id);
       await tx.teacherUploadSession.updateMany({

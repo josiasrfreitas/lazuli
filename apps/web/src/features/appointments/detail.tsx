@@ -16,6 +16,7 @@ import { AppointmentAccount } from "./appointment-account";
 import { AppointmentRecordForm } from "./record-form";
 import { ScheduleAppointmentDialog } from "./schedule-dialog";
 import { AppointmentBadge, purposes, useAppointmentRefresh, type Appointment } from "./shared";
+import { isAdministrativeRole } from "~/lib/access";
 
 const APPOINTMENT_REFRESH_INTERVAL_MS = 30_000;
 const MISSING_AUTHOR = copyPt.unregisteredAuthorship;
@@ -45,7 +46,7 @@ export function AppointmentDetailPage({ id }: { id: string }): ReactJSX.Element 
     },
   );
   const me = trpc.me.useQuery();
-  const admin = me.data?.role === "ADMIN" || me.data?.role === "SYSTEM_ADMIN";
+  const admin = me.data !== undefined && isAdministrativeRole(me.data.role);
   return (
     <div className="mx-auto grid h-full w-full max-w-6xl content-start gap-6 overflow-y-auto p-4 sm:p-6 lg:p-8">
       <div>

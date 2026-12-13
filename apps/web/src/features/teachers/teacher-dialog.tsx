@@ -11,7 +11,7 @@ import {
   type ReactElement,
 } from "react";
 import { SelectControl } from "../classes/form-controls";
-import { ROLE_LABELS } from "./employee-labels";
+import { ASSIGNABLE_ROLES, ROLE_LABELS, accessNeedsTeaching } from "./employee-labels";
 import type { Employee } from "./teacher-form";
 import {
   ToastAlert,
@@ -265,9 +265,7 @@ function TeacherFormBody(props: TeacherFormBodyProps): ReactElement {
               name="role"
               label={copyPt.accessPaper}
               value={props.draft.role}
-              choices={Object.entries(ROLE_LABELS)
-                .filter(([role]) => role !== "SYSTEM_ADMIN")
-                .map(([value, label]) => ({ value, label }))}
+              choices={ASSIGNABLE_ROLES.map((value) => ({ value, label: ROLE_LABELS[value] }))}
               onChange={(value) => props.change("role", value as TeacherDraft["role"])}
             />
           )}
@@ -282,11 +280,9 @@ function TeacherFormBody(props: TeacherFormBodyProps): ReactElement {
             <Label htmlFor="teacher-access">{copyPt.enableSystemAccess}</Label>
           </Field>
         </FormSection>
-        {props.draft.isEnabled &&
-          !props.draft.teaches &&
-          ["SECRETARY", "FINANCE", "TEACHER"].includes(props.draft.role) && (
-            <p className="text-caption">{copyPt.thisRoleStillDoesNotOfferAccessWithoutTeaching}</p>
-          )}
+        {props.draft.isEnabled && !props.draft.teaches && accessNeedsTeaching(props.draft.role) && (
+          <p className="text-caption">{copyPt.thisRoleStillDoesNotOfferAccessWithoutTeaching}</p>
+        )}
         {props.failure && <ToastAlert variant="destructive">{props.failure}</ToastAlert>}
       </form>
     </DialogBody>

@@ -1,3 +1,4 @@
+import { reachesAll } from "../trpc/rbac.js";
 import { ACADEMIC_COMPETENCES, saoPauloDateOnly } from "@lazuli/domain";
 import type { AssessmentSave } from "@lazuli/validators";
 import { badRequest } from "../trpc/errors.js";
@@ -84,7 +85,7 @@ async function assertCorrectionAccess(
 ): Promise<void> {
   const { progress, grade } = options;
 
-  if (context.staffUser.role !== "TEACHER") return;
+  if (reachesAll(context.staffUser)) return;
   const previous = progress.assessment?.grades.find(
     (row) => row.phase === grade.phase && row.competence === grade.competence,
   );

@@ -16,7 +16,7 @@ import {
   publishSemesterSchema,
   withdrawSemesterSchema,
 } from "@lazuli/validators";
-import { adminProcedure, router } from "../trpc/init.js";
+import { adminProcedure, capabilityProcedure, router } from "../trpc/init.js";
 import type { Context, StaffUser } from "../trpc/context.js";
 import { readSemester } from "./queries.js";
 import { organizationStudent, organizationStudents } from "./students.js";
@@ -55,7 +55,7 @@ export const semesterOrganizationRouter = router({
   caseHistory: adminProcedure
     .input(z.object({ id: z.string().uuid() }))
     .query(({ ctx, input }) => caseHistory(context(ctx), input.id)),
-  caseFinance: adminProcedure
+  caseFinance: capabilityProcedure("contracts-receivables")
     .input(z.object({ id: z.string().uuid() }))
     .query(({ ctx, input }) => caseFinanceOptions(context(ctx), input.id)),
   recordCase: adminProcedure

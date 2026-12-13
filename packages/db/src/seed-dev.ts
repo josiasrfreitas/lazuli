@@ -4,6 +4,8 @@ import { seedClass } from "./seed-dev-classes.js";
 import {
   DEV_ADMIN,
   DEV_SYSTEM_ADMIN,
+  DEV_COORDINATOR,
+  DEV_SECRETARY,
   DEV_CLASSES,
   DEV_STUDENTS,
   DEV_TEACHERS,
@@ -80,6 +82,14 @@ async function createStaff(database: DatabaseClient): Promise<Map<string, string
   await database.user.create({
     data: { ...DEV_SYSTEM_ADMIN, role: "SYSTEM_ADMIN", emailVerified: true },
   });
+  for (const [staff, role] of [
+    [DEV_COORDINATOR, "COORDINATOR"],
+    [DEV_SECRETARY, "SECRETARY"],
+  ] as const) {
+    await database.user.create({
+      data: { ...staff, role, employeeProfile: { create: {} }, emailVerified: true },
+    });
+  }
   const teachers = new Map<string, string>();
   for (const { key, name, email, role } of DEV_TEACHERS) {
     const teacher = await database.user.create({

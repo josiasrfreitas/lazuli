@@ -15,6 +15,7 @@ import { abbreviatedPersonName } from "~/lib/format";
 import { dateLabel } from "../teachers/format";
 
 import styles from "./class-page.module.css";
+import { useTeacherRecordAccess } from "~/features/teachers/teacher-record-access";
 
 type Detail = RouterOutputs["classes"]["byId"];
 
@@ -25,6 +26,7 @@ export function ClassTeacher({
   detail: Detail;
   onAssign: () => void;
 }): ReactElement {
+  const teacherRecord = useTeacherRecordAccess();
   if (!detail.currentTeacher)
     return (
       <div className={styles.missingTeacher}>
@@ -48,7 +50,7 @@ export function ClassTeacher({
       <PopoverContent>
         <PopoverTitle>{copyPt.responsibleTeacher}</PopoverTitle>
         <div className="grid gap-3 pt-3">
-          {detail.currentTeacher && (
+          {detail.currentTeacher && teacherRecord && (
             <Link
               className="text-sm text-interactive hover:underline"
               href={`/professores/${detail.currentTeacher.id}`}

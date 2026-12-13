@@ -1,3 +1,4 @@
+import { reachesAll } from "../trpc/rbac.js";
 import { searchIds } from "../search.js";
 import type { Prisma } from "@lazuli/db";
 import type { OccurrenceList, PedagogicalList } from "@lazuli/validators";
@@ -191,8 +192,8 @@ export async function occurrenceDetail(
     statusChanges,
     related: relations.map((link) => (link.fromId === id ? link.to : link.from)),
     interventions,
-    canEdit: context.staffUser.role !== "TEACHER" || row.recordedById === context.staffUser.id,
-    canOrganize: context.staffUser.role !== "TEACHER",
+    canEdit: reachesAll(context.staffUser) || row.recordedById === context.staffUser.id,
+    canOrganize: reachesAll(context.staffUser),
   };
 }
 
@@ -242,7 +243,7 @@ export async function interventionDetail(
     ...row,
     occurrences,
     followUps,
-    canOrganize: context.staffUser.role !== "TEACHER",
+    canOrganize: reachesAll(context.staffUser),
   };
 }
 export async function studentOccurrences(

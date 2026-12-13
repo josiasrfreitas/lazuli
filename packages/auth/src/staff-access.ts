@@ -26,8 +26,21 @@ export function isStaffAccessDeniedCode(code: string): boolean {
   return code === STAFF_ACCESS_DENIED_CODE || code === SOCIAL_SIGNUP_DISABLED_CODE;
 }
 
-export type StaffRole = "SYSTEM_ADMIN" | "ADMIN" | "SECRETARY" | "TEACHER" | "FINANCE";
+/**
+ * Every value of the `UserRole` enum. COORDINATOR ("admin restrito") and SECRETARY ("operação")
+ * are administrative profiles that cannot sign in yet. What each profile may see lives in
+ * `capabilities.ts`.
+ */
+export type StaffRole = "SYSTEM_ADMIN" | "ADMIN" | "COORDINATOR" | "SECRETARY" | "TEACHER";
 const ENABLED_ROLES = new Set<StaffRole>(["SYSTEM_ADMIN", "ADMIN", "TEACHER"]);
+
+/**
+ * Whether a role may sign in today. TEACHER also needs a current teaching profile; a role that is
+ * not enabled signs in only through that profile.
+ */
+export function isSignInEnabledRole(role: StaffRole): boolean {
+  return ENABLED_ROLES.has(role);
+}
 
 export type StaffAccessUser = {
   email: string;

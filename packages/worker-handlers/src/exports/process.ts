@@ -1,3 +1,4 @@
+import { tableExportAccess } from "@lazuli/api/artifact-access";
 import type { DatabaseClient } from "@lazuli/db";
 import { getStorage } from "@lazuli/storage";
 import { tableExportSchema } from "@lazuli/validators";
@@ -33,16 +34,18 @@ export async function processTableExport(
     const data = await db.$transaction(
       async (tx) => {
         const user = await tx.user.findFirst({
-          where: {
-            id: actor,
-            isEnabled: true,
-            deletedAt: null,
-            role: { in: ["ADMIN", "SYSTEM_ADMIN"] },
-          },
-          select: { id: true },
+          where: { id: actor, isEnabled: true, deletedAt: null },
+          select: { role: true },
         });
-        if (!user) throw new Error("EXPORT_ACCESS_DENIED");
-        return readExport(tx, { source: request.source, actor, now: artifact.requestedAt });
+        // The requester's profile may have changed since the request, so the rule runs again.
+        const access = user ? tableExportAccess(user.role, request.source) : null;
+        if (!access?.allowed) throw new Error("EXPORT_ACCESS_DENIED");
+        return readExport(tx, {
+          source: request.source,
+          actor,
+          now: artifact.requestedAt,
+          finance: access.finance,
+        });
       },
       { isolationLevel: "RepeatableRead", timeout: 180_000 },
     );

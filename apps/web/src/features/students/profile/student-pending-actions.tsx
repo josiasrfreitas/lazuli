@@ -17,6 +17,7 @@ import { trpc } from "~/lib/trpc";
 import { NewStudentDialog, type IntakeStep } from "../new-student/new-student-dialog";
 import type { useStudentPedagogy } from "./logic";
 import styles from "./student-pending.module.css";
+import { useIntakeAvailable } from "../new-student/intake-access";
 
 type PendingAction = RouterOutputs["students"]["pendingActions"]["items"][number];
 type Intent = RouterOutputs["semesterOrganization"]["studentIntent"];
@@ -32,6 +33,7 @@ export function StudentPendingActions({ studentId, pedagogy, onNavigate }: Props
   const intentions = trpc.semesterOrganization.studentIntent.useQuery({ studentId });
   const [step, setStep] = useState<IntakeStep | null>(null);
   const [createContract, setCreateContract] = useQueryState("criarContrato");
+  const intake = useIntakeAvailable();
   const utils = trpc.useUtils();
   const ready = [query.data, intentions.data, pedagogy.data].every(Boolean);
   const failed = [query.isError, intentions.isError, pedagogy.isError].some(Boolean);
@@ -41,7 +43,7 @@ export function StudentPendingActions({ studentId, pedagogy, onNavigate }: Props
     intentions: intentions.data,
     today: pedagogy.data?.today,
     ready,
-    createContract,
+    createContract: intake ? createContract : null,
   });
   const closeIntake = (): void => {
     setStep(null);
@@ -68,8 +70,8 @@ export function StudentPendingActions({ studentId, pedagogy, onNavigate }: Props
       <PendingActionList
         items={items}
         destinations={destinations}
-        nextPeriod={Boolean(query.data?.futurePlacement || query.data?.undatedIntake)}
-        onContinue={setStep}
+        nextPeriod={awaitsNextPeriod(query.data)}
+        onContinue={intake ? setStep : null}
         onNavigate={onNavigate}
       />
       <NewStudentDialog
@@ -83,6 +85,11 @@ export function StudentPendingActions({ studentId, pedagogy, onNavigate }: Props
       />
     </section>
   );
+}
+
+/** Whether the student's placement or intake points to the next period. */
+function awaitsNextPeriod(data: RouterOutputs["students"]["pendingActions"] | undefined): boolean {
+  return Boolean(data?.futurePlacement || data?.undatedIntake);
 }
 
 function PendingHeader({ count, ready }: { count: number; ready: boolean }): ReactElement {
@@ -155,7 +162,8 @@ function PendingActionList({
   items: PendingAction[];
   destinations: Intent;
   nextPeriod: boolean;
-  onContinue: (step: IntakeStep) => void;
+  /** `null` when the profile may not run the intake: the work stays listed, without action. */
+  onContinue: ((step: IntakeStep) => void) | null;
   onNavigate: (section: "cadastro") => void;
 }): ReactElement {
   return (
@@ -193,7 +201,7 @@ function RegistrationWork({
 }: {
   item: PendingAction;
   nextPeriod: boolean;
-  onContinue: (step: IntakeStep) => void;
+  onContinue: ((step: IntakeStep) => void) | null;
   onNavigate: (section: "cadastro") => void;
 }): ReactElement {
   if (item.type === "DOCUMENTS")
@@ -223,8 +231,8 @@ function RegistrationWork({
       title={registrationTitle({ allocation, nextPeriod })}
       detail={registrationDetail({ allocation, blocked: item.blockedBy.length > 0, nextPeriod })}
       action={allocation ? copyPt.setClass : copyPt.createContract}
-      disabled={item.blockedBy.length > 0}
-      onClick={() => onContinue(allocation ? "pedagogy" : "contract")}
+      disabled={item.blockedBy.length > 0 || onContinue === null}
+      onClick={() => onContinue?.(allocation ? "pedagogy" : "contract")}
     />
   );
 }

@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./roles": "./src/staff-access.ts",
+    "./capabilities": "./src/capabilities.ts",
     "./server": "./src/server.ts"
   },
   "scripts": {

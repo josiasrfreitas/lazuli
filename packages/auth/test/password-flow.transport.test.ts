@@ -137,7 +137,7 @@ void describe("staff password access", () => {
     await setPassword(user.email);
     for (const { data, code } of [
       { data: { isEnabled: false }, code: STAFF_ACCESS_DENIED_CODE },
-      { data: { isEnabled: true, role: "FINANCE" as const }, code: STAFF_ACCESS_DENIED_CODE },
+      { data: { isEnabled: true, role: "SECRETARY" as const }, code: STAFF_ACCESS_DENIED_CODE },
       {
         data: { role: "ADMIN" as const, deletedAt: new Date() },
         code: "INVALID_EMAIL_OR_PASSWORD",

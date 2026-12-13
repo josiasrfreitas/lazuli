@@ -6,6 +6,8 @@ import { LanguageToggle } from "~/i18n/language-toggle";
 import { CommandPalette } from "~/features/command-palette/command-palette";
 
 import { formatLongDateSaoPaulo } from "~/lib/format";
+import { isAdministrativeRole } from "~/lib/access";
+import { StaffAccessProvider } from "~/lib/staff-access-context";
 
 import { AppBreadcrumb } from "./app-breadcrumb";
 import { AdminMobileNotice } from "./admin-mobile-notice";
@@ -34,21 +36,27 @@ export function AppShell({
   isMobileDevice: boolean;
 }): ReactNode {
   return (
-    <div className={`${styles.shell} flex h-svh bg-background text-foreground`}>
-      <SessionSync renderedEmail={identity.email} />
-      {identity.role === "TEACHER" && <AreaAttribute area="teacher" />}
-      {(identity.role === "ADMIN" || identity.role === "SYSTEM_ADMIN") && (
-        <AdminMobileNotice key={identity.id} userId={identity.id} isMobileDevice={isMobileDevice} />
-      )}
-      <Sidebar identity={identity} />
-      <div className="flex min-w-0 flex-1 flex-col">
-        <AssessmentUploadProvider userId={identity.id} email={identity.email}>
-          <TopBar identity={identity} />
-          <main className="scrollbar-subtle min-h-0 flex-1 overflow-y-auto">{children}</main>
-          {identity.role === "TEACHER" && <TeacherNavigation />}
-        </AssessmentUploadProvider>
+    <StaffAccessProvider role={identity.role}>
+      <div className={`${styles.shell} flex h-svh bg-background text-foreground`}>
+        <SessionSync renderedEmail={identity.email} />
+        {identity.role === "TEACHER" && <AreaAttribute area="teacher" />}
+        {isAdministrativeRole(identity.role) && (
+          <AdminMobileNotice
+            key={identity.id}
+            userId={identity.id}
+            isMobileDevice={isMobileDevice}
+          />
+        )}
+        <Sidebar identity={identity} />
+        <div className="flex min-w-0 flex-1 flex-col">
+          <AssessmentUploadProvider userId={identity.id} email={identity.email}>
+            <TopBar identity={identity} />
+            <main className="scrollbar-subtle min-h-0 flex-1 overflow-y-auto">{children}</main>
+            {identity.role === "TEACHER" && <TeacherNavigation />}
+          </AssessmentUploadProvider>
+        </div>
       </div>
-    </div>
+    </StaffAccessProvider>
   );
 }
 
