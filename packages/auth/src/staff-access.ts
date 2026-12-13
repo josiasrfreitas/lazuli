@@ -34,6 +34,14 @@ export function isStaffAccessDeniedCode(code: string): boolean {
 export type StaffRole = "SYSTEM_ADMIN" | "ADMIN" | "COORDINATOR" | "SECRETARY" | "TEACHER";
 const ENABLED_ROLES = new Set<StaffRole>(["SYSTEM_ADMIN", "ADMIN", "TEACHER"]);
 
+/**
+ * Whether a role may sign in today. TEACHER also needs a current teaching profile; a role that is
+ * not enabled signs in only through that profile.
+ */
+export function isSignInEnabledRole(role: StaffRole): boolean {
+  return ENABLED_ROLES.has(role);
+}
+
 export type StaffAccessUser = {
   email: string;
   role: StaffRole;
