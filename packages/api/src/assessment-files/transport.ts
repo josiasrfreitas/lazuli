@@ -5,6 +5,7 @@ import { getStorage } from "@lazuli/storage";
 import { MAX_UPLOAD_FILE_MB } from "@lazuli/validators";
 import { enqueueAssessmentFile } from "@lazuli/integrations/hatchet";
 import type { Context } from "../trpc/context.js";
+import { isAdministrator } from "../trpc/rbac.js";
 import {
   authorizedFile,
   fileInputSchema,
@@ -25,7 +26,7 @@ function staffContext(ctx: Context): {
   staffUser: NonNullable<Context["staffUser"]>;
   now: Date;
 } {
-  if (!ctx.staffUser || !["TEACHER", "ADMIN", "SYSTEM_ADMIN"].includes(ctx.staffUser.role))
+  if (!ctx.staffUser || !(isAdministrator(ctx.staffUser) || ctx.staffUser.role === "TEACHER"))
     throw new TRPCError({ code: "UNAUTHORIZED" });
   return { database: ctx.db, staffUser: ctx.staffUser, now: ctx.now ?? new Date() };
 }

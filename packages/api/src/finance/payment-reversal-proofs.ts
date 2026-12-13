@@ -11,7 +11,7 @@ export async function savePaymentReversalProof(
   ctx: Context,
   { input, bytes }: { input: PaymentReversalProofUpload; bytes: Buffer },
 ): Promise<{ id: string }> {
-  const staffUser = paymentProofStaff(ctx);
+  const staffUser = paymentProofStaff(ctx, "contracts-receivables");
   const reversal = await ctx.db.paymentReversal.findFirst({
     where: { id: input.paymentReversalId, deletedAt: null, kind: "REFUND" },
     select: { id: true, paymentEntry: { select: { payerId: true } } },

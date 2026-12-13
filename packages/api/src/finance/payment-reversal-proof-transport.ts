@@ -17,7 +17,7 @@ export async function receivePaymentReversalProof(
   request: Request,
 ): Promise<Response> {
   try {
-    paymentProofStaff(ctx);
+    paymentProofStaff(ctx, "contracts-receivables");
     requireSameOrigin(request);
     let metadata: PaymentReversalProofUpload;
     try {
@@ -45,7 +45,7 @@ export async function receivePaymentReversalProof(
 
 export async function downloadPaymentReversalProof(ctx: Context, id: string): Promise<Response> {
   try {
-    paymentProofStaff(ctx);
+    paymentProofStaff(ctx, "contracts-receivables");
     if (!z.string().uuid().safeParse(id).success)
       throw new TRPCError({ code: "NOT_FOUND", message: "Comprovante não encontrado." });
     const row = await ctx.db.paymentReversalProof.findFirst({
