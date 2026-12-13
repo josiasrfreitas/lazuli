@@ -55,10 +55,7 @@ function StageWorkspace({ stage }: { stage: StageDetail }): React.JSX.Element {
   const [notice, setNotice] = useState("");
 
   const { programs } = stage;
-  const program =
-    programs.find((candidate) => candidate.id === programId) ??
-    programs.find((candidate) => candidate.scheduleType === "REGULAR") ??
-    programs[0];
+  const program = selectedProgram(programs, programId);
   return (
     <>
       <StageHeader
@@ -267,5 +264,16 @@ function ProgramSelector({
         </Button>
       )}
     </div>
+  );
+}
+
+function selectedProgram(
+  programs: StageDetail["programs"],
+  programId: string | null,
+): StageDetail["programs"][number] | undefined {
+  return (
+    programs.find((candidate) => candidate.id === programId) ??
+    programs.find((candidate) => candidate.scheduleType === "REGULAR") ??
+    programs[0]
   );
 }

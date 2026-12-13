@@ -23,10 +23,8 @@ export function MaterialCardFeeField({ fields, change, defaultRate, error }: Pro
     editButton.current?.focus();
   }, [custom]);
   function edit(): void {
-    change(
-      "materialCardFeePct",
-      defaultRate === undefined ? "" : String(defaultRate).replace(".", ","),
-    );
+    const rate = defaultRate === undefined ? "" : String(defaultRate).replace(".", ",");
+    change("materialCardFeePct", rate);
     change("materialCardFeeMode", "CUSTOM");
     requestAnimationFrame(() => {
       input.current?.focus();

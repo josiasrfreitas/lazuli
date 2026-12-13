@@ -67,13 +67,13 @@ export function QuickOccurrenceButton(props: QuickOccurrenceProps): ReactNode {
 type Values = { category: Category; title: string; account: string; initialResponse: string };
 const EMPTY: Values = { category: "LEARNING", title: "", account: "", initialResponse: "" };
 
-export function QuickOccurrenceDialog({
-  student,
-  lesson,
-  roster = [],
-  onRecorded,
-  onClose,
-}: QuickOccurrenceProps & { lesson: QuickOccurrenceLesson; onClose: () => void }): ReactNode {
+type QuickOccurrenceDialogProps = QuickOccurrenceProps & {
+  lesson: QuickOccurrenceLesson;
+  onClose: () => void;
+};
+
+export function QuickOccurrenceDialog(props: QuickOccurrenceDialogProps): ReactNode {
+  const { student, lesson, roster = [], onRecorded, onClose } = props;
   const [values, setValues] = useState<Values>(EMPTY);
   const [selected, setSelected] = useState<string[]>([student.id]);
   const validation = useValidation();

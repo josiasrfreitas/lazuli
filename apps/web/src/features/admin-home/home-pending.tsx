@@ -1,4 +1,5 @@
 "use client";
+import { GROUP_OF_KIND } from "./home-pending-groups";
 import copyPt from "../../i18n/pt";
 import { useId, useRef, type ReactElement } from "react";
 import { Inbox } from "lucide-react";
@@ -20,7 +21,6 @@ import { PendingAccordionGroup, type PendingGroupView } from "./home-pending-gro
 import {
   agingTier,
   formationRow,
-  GROUP_OF_KIND,
   groupSubtitle,
   homeItemRow,
   lessonPreviewTiers,

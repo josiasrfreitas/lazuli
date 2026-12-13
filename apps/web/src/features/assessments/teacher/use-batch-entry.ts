@@ -37,16 +37,15 @@ export type BatchEntryState = {
   submit: () => Promise<boolean>;
 };
 
-/** Drafts for one slot of a class entry, keyed by progress, and the per-student save. */
-export function useBatchEntry({
-  rows,
-  slot,
-  today,
-}: {
+type UseBatchEntryProps = {
   rows: Assessment[];
   slot: BatchSlot;
   today: string;
-}): BatchEntryState {
+};
+
+/** Drafts for one slot of a class entry, keyed by progress, and the per-student save. */
+export function useBatchEntry(props: UseBatchEntryProps): BatchEntryState {
+  const { rows, slot, today } = props;
   const { drafts, setDrafts, errors, setErrors, saved, setSaved, notice, setNotice, change } =
     useDrafts(rows, slot);
   const { date, dateError, setDateError, changeDate } = useDateField(today);
@@ -75,12 +74,8 @@ export function useBatchEntry({
     const plan = planBatch({ rows, drafts, slot, assessedOn, recoveryReason, correctionReason });
     if (!plan.ok) {
       setErrors(Object.fromEntries(plan.errors.map((item) => [item.progressId, item.message])));
-      setNotice(
-        formatMessage(
-          copyPt.formatReviewBeforeSaving,
-          countLabel(plan.errors.length, ["aluno", "alunos"]),
-        ),
-      );
+      const students = countLabel(plan.errors.length, ["aluno", "alunos"]);
+      setNotice(formatMessage(copyPt.formatReviewBeforeSaving, students));
       return false;
     }
     if (plan.entries.length === 0) return false;

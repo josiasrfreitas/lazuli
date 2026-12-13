@@ -20,13 +20,13 @@ const HALF = 0.5;
 const MONTHS_PER_YEAR = 12;
 
 type WeeklyRows = RouterOutputs["dashboard"]["weeklyAttendance"];
-export function AttendanceTrend({
-  rows,
-  group,
-}: {
+type AttendanceTrendProps = {
   rows: WeeklyRows;
   group: string;
-}): ReactElement {
+};
+
+export function AttendanceTrend(props: AttendanceTrendProps): ReactElement {
+  const { rows, group } = props;
   const aggregate = new Map<string, { present: number; marked: number }>();
   for (const row of rows) {
     if (group && row.classId !== group) continue;
