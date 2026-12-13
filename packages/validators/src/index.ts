@@ -57,6 +57,7 @@ export {
   studentListFinanceSchema,
   studentListInputSchema,
   studentPendingFactsSchema,
+  financePendingKinds,
   studentPendingFilterSchema,
   studentPendingMatchSchema,
   studentListOutputSchema,

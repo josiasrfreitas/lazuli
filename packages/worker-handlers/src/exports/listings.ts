@@ -98,7 +98,7 @@ function studentExport(
     [
       "Aluno",
       "Situação",
-      "Bolsa",
+      ...(holdsFinance ? ["Bolsa"] : []),
       "Turma",
       "Horário",
       "Docente",
@@ -125,7 +125,7 @@ function studentExport(
           return [
             row.fullName,
             STUDENT_STATUS_LABELS[row.status],
-            row.isScholarshipStudent ? "Bolsista" : "Sem bolsa",
+            ...(holdsFinance ? [row.isScholarshipStudent ? "Bolsista" : "Sem bolsa"] : []),
             row.enrollment?.classCode ?? "",
             row.enrollment?.scheduleLabel ?? "",
             row.enrollment?.teacherName ?? "",

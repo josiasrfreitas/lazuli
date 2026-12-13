@@ -138,11 +138,7 @@ void describe("staff password access", () => {
     await setPassword(user.email);
     for (const { data, code } of [
       { data: { isEnabled: false }, code: STAFF_ACCESS_DENIED_CODE },
-      // A teacher without a teaching profile has no profile to enter with.
-      {
-        data: { isEnabled: true, role: "TEACHER" as const, employeeProfile: { create: {} } },
-        code: STAFF_ACCESS_DENIED_CODE,
-      },
+      { data: { isEnabled: true, role: "SECRETARY" as const }, code: STAFF_ACCESS_DENIED_CODE },
       {
         data: { role: "ADMIN" as const, deletedAt: new Date() },
         code: "INVALID_EMAIL_OR_PASSWORD",

@@ -11,8 +11,9 @@
  * - ANON is a request without a staff identity. The other columns are the acting role
  *   (`staffUser.role`). An administrator who switched to the teaching profile is the TEACHER
  *   column: the API reads only the acting role, and the test pins that.
- * - COORDINATOR ("admin restrito") and SECRETARY ("operação") sign in like ADMIN
- *   (`packages/auth/src/staff-access.ts`); their columns are what the gates do with them.
+ * - COORDINATOR ("admin restrito") and SECRETARY ("operação") cannot sign in today
+ *   (`packages/auth/src/staff-access.ts`), so a real request from one arrives as ANON. Their
+ *   columns record what the gates do with such an identity once sign-in is enabled.
  * - `handler`: `-`, or keys of `HANDLER_RULES` separated by commas. These rules run inside the
  *   handler, mostly after data is loaded, and narrow a `yes`. They were read from the code and are
  *   NOT exercised by this test, which only checks that each key exists and is used.
@@ -204,14 +205,14 @@ health                                       query     yes   yes           yes  
 
 me                                           query     -     yes           yes    yes          yes        yes      -                    -
 
-students.saveContractDetails                 mutation  -     yes           yes    yes          yes        -        -                    -
+students.saveContractDetails                 mutation  -     yes           yes    yes          yes        -        capability-part      contracts-receivables
 students.refreshHealth                       mutation  -     yes           yes    yes          yes        -        -                    -
 students.healthRefreshStatus                 query     -     yes           yes    yes          yes        -        -                    -
 students.healthBatch                         query     -     yes           yes    yes          yes        -        -                    -
 students.health                              query     -     yes           yes    yes          yes        -        -                    -
 students.agenda                              query     -     yes           yes    yes          yes        -        -                    -
 students.resumeIntake                        mutation  -     yes           yes    yes          -          -        -                    contracts-receivables
-students.pendingActions                      query     -     yes           yes    yes          yes        -        -                    -
+students.pendingActions                      query     -     yes           yes    yes          yes        -        capability-part      contracts-receivables
 students.allocate                            mutation  -     yes           yes    yes          yes        -        -                    -
 students.intakeOptions                       query     -     yes           yes    yes          yes        -        -                    -
 students.enrollNew                           mutation  -     yes           yes    yes          -          -        -                    contracts-receivables
@@ -220,7 +221,7 @@ students.list                                query     -     yes           yes  
 students.preview                             query     -     yes           yes    yes          yes        -        capability-part      contracts-receivables
 students.pedagogy                            query     -     yes           yes    yes          yes        -        -                    -
 students.attendanceHistory                   query     -     yes           yes    yes          yes        -        -                    -
-students.byId                                query     -     yes           yes    yes          yes        -        -                    -
+students.byId                                query     -     yes           yes    yes          yes        -        capability-part      contracts-receivables
 students.search                              query     -     yes           yes    yes          yes        -        -                    -
 students.create                              mutation  -     yes           yes    yes          yes        -        -                    -
 students.completeCreation                    mutation  -     yes           yes    yes          -          -        -                    contracts-receivables
