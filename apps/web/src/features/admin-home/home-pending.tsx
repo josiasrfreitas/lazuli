@@ -6,6 +6,7 @@ import { Inbox } from "lucide-react";
 import type { RouterOutputs } from "@lazuli/api";
 import { EmptyState } from "@lazuli/ui";
 import { strongestTier } from "~/lib/pending-urgency";
+import { useStaffAccess } from "~/lib/staff-access-context";
 import { trpc } from "~/lib/trpc";
 import type { BusinessData } from "./home-metrics";
 import type { InitialDashboardData } from "./home";
@@ -60,7 +61,7 @@ export function HomePending({
   initialLessons?: InitialDashboardData["pendingLessons"];
 }): ReactElement {
   const { groups, lessons, formation } = useHomePendingGroups({ data, business, initialLessons });
-  const quiet = Boolean(data) && groups.length === 0 && !lessons.isPending;
+  const quiet = Boolean(data) && groups.length === 0 && !lessons.waiting;
   return (
     <section className={styles.pending} aria-labelledby="home-pending-title">
       <header className={styles.heading}>
@@ -95,10 +96,14 @@ function useHomePendingGroups({
   initialLessons: InitialDashboardData["pendingLessons"] | undefined;
 }): {
   groups: PendingGroupView[];
-  lessons: { isPending: boolean; isError: boolean; refetch: () => Promise<object> };
+  lessons: { waiting: boolean; isError: boolean; refetch: () => Promise<object> };
   formation: FormationRisk;
 } {
+  const access = useStaffAccess();
+  // Unrecorded lessons are listed per teacher, which is teacher performance.
+  const lessonsByTeacher = access.can("teacher-performance");
   const lessons = trpc.dashboard.pendingLessonSummaries.useQuery(undefined, {
+    enabled: lessonsByTeacher,
     refetchInterval: PENDING_REFRESH_MS,
     ...(initialLessons
       ? { initialData: initialLessons.data, initialDataUpdatedAt: initialLessons.updatedAt }
@@ -115,18 +120,30 @@ function useHomePendingGroups({
         data,
         business: hasFinance ? business : undefined,
         overdue,
-        teachers: lessons.data ?? [],
+        teachers: lessonsByTeacher ? (lessons.data ?? []) : null,
+        contracts: access.can("contracts-receivables"),
         formation,
       })
     : [];
-  return { groups, lessons, formation };
+  return {
+    groups,
+    lessons: {
+      waiting: lessonsByTeacher && lessons.isPending,
+      isError: lessons.isError,
+      refetch: lessons.refetch,
+    },
+    formation,
+  };
 }
 
 function pendingGroups(input: {
   data: HomeData;
   business: BusinessData | undefined;
   overdue: OverdueQuery;
-  teachers: Teachers;
+  /** `null` for a profile that may not see lessons per teacher. */
+  teachers: Teachers | null;
+  /** Whether the profile sees individual contracts, renewals and materials. */
+  contracts: boolean;
   formation: FormationRisk;
 }): PendingGroupView[] {
   return PENDING_GROUPS.flatMap((meta) => {
@@ -141,8 +158,11 @@ function groupView(meta: PendingGroupMeta, input: GroupInput): PendingGroupView 
   const { business, overdue } = input;
   if (meta.id === "overdue") return business ? overdueView(meta, { business, overdue }) : null;
   if (meta.id === "formation") return formationView(meta, input.formation);
-  if (meta.id === "lessons") return lessonsView(meta, input);
-  return pagesView(meta, input.data);
+  if (meta.id === "lessons")
+    return input.teachers
+      ? lessonsView(meta, { data: input.data, teachers: input.teachers })
+      : null;
+  return pagesView(meta, input);
 }
 
 function formationView(meta: PendingGroupMeta, formation: FormationRisk): PendingGroupView | null {
@@ -169,7 +189,7 @@ function formationView(meta: PendingGroupMeta, formation: FormationRisk): Pendin
 
 function lessonsView(
   meta: PendingGroupMeta,
-  { data, teachers }: Pick<GroupInput, "data" | "teachers">,
+  { data, teachers }: { data: HomeData; teachers: Teachers },
 ): PendingGroupView {
   const total = teachers.reduce((sum, teacher) => sum + teacher.total, 0);
   const late = teachers.some((teacher) => teacher.high > 0);
@@ -184,10 +204,13 @@ function lessonsView(
   };
 }
 
-function pagesView(meta: PendingGroupMeta, data: HomeData): PendingGroupView | null {
+function pagesView(
+  meta: PendingGroupMeta,
+  { data, contracts }: Pick<GroupInput, "data" | "contracts">,
+): PendingGroupView | null {
   const kind = kindOf(meta.id);
   const group = data.groups.find((item) => item.kind === kind);
-  if (!kind || !group || (FINANCE_KINDS.has(kind) && !data.canViewFinance)) return null;
+  if (!kind || !group || (FINANCE_KINDS.has(kind) && !contracts)) return null;
   const preview = [...group.items, ...(group.historyItem ? [group.historyItem] : [])];
   const tones = preview.flatMap(
     (item) => homeItemRow(kind, { item, today: data.today })?.tone ?? [],
