@@ -1,12 +1,11 @@
 import { saoPauloMonthInstantBounds } from "@lazuli/domain";
 import type { StaffUser } from "../trpc/context.js";
 import { chatLimitState, saoPauloWeekBounds, type ChatLimitState } from "./limits.js";
-import { activeChatPlan, type ChatSettingsValues } from "./settings.js";
+import { type ChatSettingsValues } from "./settings.js";
 import type { ChatStore } from "./store.js";
 
 type RequestContext = { store: ChatStore; staffUser: Pick<StaffUser, "id" | "role">; now: Date };
 export type ChatOwnUsage = Omit<ChatLimitState, "amounts"> & {
-  plan: { key: string; label: string };
   amounts?: ChatLimitState["amounts"];
 };
 
@@ -32,7 +31,7 @@ export async function readLimits(
 
 export async function readOwnUsage(input: RequestContext): Promise<ChatOwnUsage> {
   const settings = await input.store.readSettings();
-  const { key, label } = activeChatPlan(settings);
+
   const { amounts, ...state } = await readLimits(input, settings);
-  return { ...state, plan: { key, label }, ...(state.exempt ? { amounts } : {}) };
+  return { ...state, ...(state.exempt ? { amounts } : {}) };
 }

@@ -14,10 +14,13 @@ import { elementsCopy } from "./copy";
 
 export type ChatModelOption = RouterOutputs["chat"]["models"][number];
 
+const relative = new Intl.NumberFormat("pt-BR", { maximumSignificantDigits: 3 });
 const priceFormatter = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "USD" });
 
 /** `entrada US$ 0,10 · saída US$ 0,50 por 1M tokens`, from the server's price table. */
 export function modelPriceLabel(model: ChatModelOption): string {
+  if ("multiplier" in model)
+    return `${elementsCopy.relative} ${relative.format(model.multiplier)}× ${elementsCopy.weekly}`;
   return [
     `${elementsCopy.priceInput} ${priceFormatter.format(model.inputUsdPerMillion)}`,
     `${elementsCopy.priceOutput} ${priceFormatter.format(model.outputUsdPerMillion)} ${elementsCopy.pricePerMillion}`,

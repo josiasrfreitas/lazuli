@@ -55,22 +55,27 @@ type ChatSession = ReturnType<typeof useChat<ChatUIMessage>> & {
  */
 export function useChatSession({
   defaultModelId,
+  models,
   personId,
 }: {
   defaultModelId: ChatModelId;
+  models: { id: ChatModelId }[];
   personId: string;
 }): ChatSession {
   const utils = trpc.useUtils();
   const [restored] = useState(() => readSession(personId));
-  const [settings, setSettings] = useState<LabSettings>({
+  const [selection, setSettings] = useState<LabSettings>({
     modelId: defaultModelId,
     simulateToolFailure: false,
     viewAs: restored?.viewAs ?? "dev",
   });
+  const settings = models.some((model) => model.id === selection.modelId)
+    ? selection
+    : { ...selection, modelId: defaultModelId };
   const chat = useChat<ChatUIMessage>({
     transport,
     messages: restored?.messages ?? [],
-    // The usage row is written when the answer ends, so the usage queries are read again then;
+    // The usage row is finalized when the answer ends, so the usage queries are read again then;
     // a refusal may also mean a limit was reached meanwhile.
     onFinish: () => void utils.chat.invalidate(),
     onError: () => void utils.chat.myUsage.invalidate(),

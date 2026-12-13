@@ -1,6 +1,6 @@
 "use client";
 
-import type { ChatSettingsValues } from "@lazuli/api";
+import type { ChatModelId, ChatSettingsValues } from "@lazuli/api";
 
 import { Button } from "@lazuli/ui/components/button";
 import { Checkbox } from "@lazuli/ui/components/checkbox";
@@ -32,7 +32,7 @@ export function ChatSettingsEditor(): ReactElement {
 function SettingsForm({
   initial,
 }: {
-  initial: ChatSettingsValues & { updatedByName: string | null };
+  initial: ChatSettingsValues & { updatedByName: string | null; catalog: ChatModelId[] };
 }): ReactElement {
   const utils = trpc.useUtils();
   const [draft, setDraft] = useState<ChatSettingsValues>(initial);
@@ -68,10 +68,7 @@ function SettingsForm({
         roles={draft.allowedRoles}
       />
       <PoolFields draft={draft} change={setDraft} />
-      <PlansFields
-        draft={draft}
-        onActive={(activePlanKey) => setDraft({ ...draft, activePlanKey })}
-      />
+      <ModelFields draft={draft} catalog={initial.catalog} change={setDraft} />
       <div className="grid grid-cols-2 gap-3">
         <TokenField
           label={sheetCopy.complimentaryLarger}
@@ -160,7 +157,8 @@ function AccessFields({
           {ROLES.map((role) => (
             <label className="flex items-center gap-2 text-caption" key={role}>
               <Checkbox
-                checked={roles.includes(role)}
+                disabled={role === "SYSTEM_ADMIN"}
+                checked={role === "SYSTEM_ADMIN" || roles.includes(role)}
                 onCheckedChange={(checked) => onRole(role, checked)}
                 size="sm"
               />
@@ -257,44 +255,55 @@ function PoolFields({
     </fieldset>
   );
 }
-function PlansFields({
+function ModelFields({
   draft,
-  onActive,
+  catalog,
+  change,
 }: {
   draft: ChatSettingsValues;
-  onActive: (key: string) => void;
+  catalog: ChatModelId[];
+  change: (values: ChatSettingsValues) => void;
 }): ReactElement {
+  const { offeredModelIds, defaultModelId } = draft;
   return (
-    <fieldset className="grid gap-3">
-      <legend className="text-caption font-medium text-foreground">{sheetCopy.plans}</legend>
-
-      <div className="grid gap-1">
-        <span className="text-caption text-muted-foreground">{sheetCopy.activePlan}</span>
-        <SegmentedControl
-          aria-label={sheetCopy.activePlan}
-          onValueChange={(key) => {
-            if (key !== null) onActive(key);
-          }}
-          size="sm"
-          value={draft.activePlanKey}
-        >
-          {draft.plans.map((plan) => (
-            <SegmentedControlItem key={plan.key} value={plan.key}>
-              {plan.label}
-            </SegmentedControlItem>
-          ))}
-        </SegmentedControl>
+    <fieldset className={`grid gap-2 text-caption ${motion.enter}`}>
+      <legend>{sheetCopy.models}</legend>
+      <div className="flex flex-wrap gap-3">
+        {catalog.map((id) => (
+          <label key={id} className="flex items-center gap-2">
+            <Checkbox
+              size="sm"
+              checked={offeredModelIds.includes(id)}
+              disabled={id === defaultModelId}
+              onCheckedChange={(checked) =>
+                change({
+                  ...draft,
+                  offeredModelIds: checked
+                    ? [...offeredModelIds, id]
+                    : offeredModelIds.filter((item) => item !== id),
+                })
+              }
+            />
+            {id}
+          </label>
+        ))}
       </div>
-      {draft.plans.map((plan) => (
-        <div className="grid gap-2" key={plan.key}>
-          <span className="text-caption font-semibold text-foreground">
-            {plan.label}{" "}
-            <span className="font-normal text-muted-foreground">
-              · {sheetCopy.planModel} {plan.modelId}
-            </span>
-          </span>
-        </div>
-      ))}
+      <Label>{sheetCopy.defaultModel}</Label>
+      <SegmentedControl
+        aria-label={sheetCopy.defaultModel}
+        size="sm"
+        value={defaultModelId}
+        onValueChange={(value) => {
+          const selected = offeredModelIds.find((id) => id === value);
+          if (selected) change({ ...draft, defaultModelId: selected });
+        }}
+      >
+        {offeredModelIds.map((id) => (
+          <SegmentedControlItem key={id} value={id}>
+            <span className={motion.status}>{id}</span>
+          </SegmentedControlItem>
+        ))}
+      </SegmentedControl>
     </fieldset>
   );
 }

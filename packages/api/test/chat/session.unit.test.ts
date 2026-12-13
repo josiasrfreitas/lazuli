@@ -5,7 +5,7 @@ import type { Context, StaffUser } from "@lazuli/api";
 
 import type { CostedChatRun } from "../../src/chat/limits.js";
 import type { ChatRunRecord } from "../../src/chat/store.js";
-import { DEFAULT_CHAT_SETTINGS } from "../../src/chat/settings.js";
+
 import { readOwnUsage } from "../../src/chat/usage-state.js";
 
 import {
@@ -93,7 +93,11 @@ void it("tells the browser its session and records the run without the tool's da
   )(at(SYSTEM_ADMIN), chatRequest({ messages: [userMessage(QUESTION)], viewAs: "operations" }));
   const chunks = await readUiChunks(response);
   const start = chunks.find((chunk) => chunk.type === "start");
-  assert.deepEqual(start?.messageMetadata, { sessionId: MEMORY_SESSION_ID });
+  assert.deepEqual(start?.messageMetadata, {
+    sessionId: MEMORY_SESSION_ID,
+    modelId: "gpt-6-luna",
+    modelFallback: false,
+  });
 
   const [turn] = store.turns;
   assert.equal(turn?.question, QUESTION);
@@ -117,7 +121,6 @@ void it("gives a regular person proportions and reset times only, and a SYSTEM_A
     week: { fraction: 1, reached: true, resetsAt: "2026-12-21T03:00:00.000Z" },
     blockedBy: "week",
     exempt: false,
-    plan: { key: "luna", label: "Luna" },
   });
   assert.doesNotMatch(JSON.stringify(own), /Tokens|Usd|people|amounts/u);
 
@@ -128,56 +131,35 @@ void it("gives a regular person proportions and reset times only, and a SYSTEM_A
   assert.equal(admin.amounts?.people, 1);
 });
 
-void it("runs everyone but a SYSTEM_ADMIN on the active plan's model, whatever the browser asks", async () => {
-  const asked: string[] = [];
-  const store = memoryChatStore();
-  const createModel = (modelId: string): ReturnType<typeof scriptedChatModel> => {
-    asked.push(modelId);
-    return scriptedChatModel([textStep("Olá", USAGE)]);
-  };
-  const body = { messages: [userMessage(QUESTION)], modelId: "gpt-6.1-terra" };
-  await readUiChunks(
-    await memoryResponder({ createModel }, store)(at(ADMIN_FIXTURE), chatRequest(body)),
-  );
-  const recorded = await waitForRecord(store);
-  assert.equal(recorded.modelId, "gpt-6-luna");
-  assert.equal(recorded.planKey, "luna");
-
-  // A SYSTEM_ADMIN may pick another model in the lab; the run is recorded with the real model.
-  const lab = memoryChatStore();
-  await readUiChunks(
-    await memoryResponder({ createModel }, lab)(at(SYSTEM_ADMIN), chatRequest(body)),
-  );
-  const labRun = await waitForRecord(lab);
-  assert.equal(labRun.modelId, "gpt-6.1-terra");
-  assert.equal(labRun.planKey, "luna");
-  assert.deepEqual(asked, ["gpt-6-luna", "gpt-6.1-terra"]);
-});
-
-void it("switching the active plan changes the model of the next question", async () => {
-  const plans = DEFAULT_CHAT_SETTINGS.plans;
-  const createModel = greeter;
-  const onLuna = memoryChatStore({ plans, activePlanKey: "luna" });
-
-  const allowed = await memoryResponder({ createModel }, onLuna)(
-    at(ADMIN_FIXTURE),
-    chatRequest({ messages: [userMessage(QUESTION)] }),
-  );
-  assert.equal(allowed.status, 200);
-  await readUiChunks(allowed);
-  const lunaRun = await waitForRecord(onLuna);
-  assert.equal(lunaRun.modelId, "gpt-6-luna");
-
-  const onSol = memoryChatStore({ plans, activePlanKey: "sol" });
-
-  await readUiChunks(
-    await memoryResponder({ createModel }, onSol)(
-      at(ADMIN_FIXTURE),
-      chatRequest({ messages: [userMessage(QUESTION)] }),
-    ),
-  );
-  const solRun = await waitForRecord(onSol);
-  assert.deepEqual([solRun.modelId, solRun.planKey], ["gpt-6.2-sol", "sol"]);
+void it("honours an offered choice and reports fallback for unavailable models", async () => {
+  for (const [choice, expected, modelFallback] of [
+    ["gpt-6.2-sol", "gpt-6.2-sol", false],
+    ["gpt-6.1-terra", "gpt-6-luna", true],
+    ["unknown", "gpt-6-luna", true],
+    ["", "gpt-6-luna", false],
+    [undefined, "gpt-6-luna", false],
+  ] as const) {
+    const store = memoryChatStore();
+    const asked: string[] = [];
+    const response = await memoryResponder(
+      {
+        createModel: (id) => {
+          asked.push(id);
+          return greeter();
+        },
+      },
+      store,
+    )(at(ADMIN_FIXTURE), chatRequest({ messages: [userMessage(QUESTION)], modelId: choice }));
+    const chunks = await readUiChunks(response);
+    assert.deepEqual(asked, [expected]);
+    assert.deepEqual(chunks.find((chunk) => chunk.type === "start")?.messageMetadata, {
+      sessionId: MEMORY_SESSION_ID,
+      modelId: expected,
+      modelFallback,
+    });
+    const recorded = await waitForRecord(store);
+    assert.equal(recorded.modelId, expected);
+  }
 });
 
 function greeter(): ReturnType<typeof scriptedChatModel> {

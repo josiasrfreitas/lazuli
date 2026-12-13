@@ -26,6 +26,8 @@ export const elementsCopy = {
   usageDescription: "Visível só para SYSTEM_ADMIN. Atualizado ao fim de cada resposta.",
   promptHint: "Enter envia · Shift+Enter quebra a linha",
   model: "Modelo",
+  relative: "Consumo da cota semanal · cerca de",
+  weekly: "o do modelo padrão",
   priceInput: "entrada",
   priceOutput: "saída",
   pricePerMillion: "por 1M tokens",

@@ -100,7 +100,7 @@ void it("keeps sessions, the daily allowance and the chat setting for SYSTEM_ADM
   await assert.rejects(createCaller(contextFor(null)).chat.myUsage(), { code: "UNAUTHORIZED" });
 });
 
-void it("keeps the usage totals and the model price list for SYSTEM_ADMIN only", async () => {
+void it("keeps the usage totals for SYSTEM_ADMIN only", async () => {
   for (const [staffUser, code] of [
     [null, "UNAUTHORIZED"],
     [ADMIN_FIXTURE, "FORBIDDEN"],
@@ -108,7 +108,7 @@ void it("keeps the usage totals and the model price list for SYSTEM_ADMIN only",
   ] as const) {
     const caller = createCaller(contextFor(staffUser));
     await assert.rejects(caller.chat.usageByPerson(), { code });
-    await assert.rejects(caller.chat.models(), { code });
+    if (!staffUser) await assert.rejects(caller.chat.models(), { code });
   }
 });
 

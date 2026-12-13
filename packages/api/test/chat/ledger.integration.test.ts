@@ -84,7 +84,7 @@ void it("records the session, the question, the answer with its tool calls, and 
       toolCallStep(SEMESTER, TOOL_STEP_USAGE),
       textStep("Foram matrículas fictícias no semestre.", ANSWER_STEP_USAGE),
     ],
-    body: { messages: [userMessage(QUESTION)], modelId: "gpt-6.1-terra" },
+    body: { messages: [userMessage(QUESTION)], modelId: "gpt-6.2-sol" },
   });
   const [usage] = await waitForUsage(1);
   assert.equal(usage?.status, "finished");
@@ -145,14 +145,14 @@ void it("records the session, the question, the answer with its tool calls, and 
     {
       sessionId,
       messageId: session.messages[1]!.id,
-      modelId: "gpt-6.1-terra",
+      modelId: "gpt-6.2-sol",
       inputTokens: 320,
       outputTokens: 80,
       cachedInputTokens: 100,
       reasoningTokens: 10,
       modelRequests: 2,
       finishReason: "stop",
-      prices: [1, 0.05, 5],
+      prices: [2, 0.1, 10],
     },
   );
 
@@ -160,9 +160,9 @@ void it("records the session, the question, the answer with its tool calls, and 
     days: 30,
   });
   const mine = perDay.filter((group) => group.staffUserId === systemAdmin.id);
-  // gpt-6.1-terra: (220 uncached x $1 + 100 cached x $0.05 + 80 output x $5) / 1M tokens.
+  // gpt-6.2-sol: (220 uncached x $2 + 100 cached x $0.1 + 80 output x $10) / 1M tokens.
   assert.equal(mine.length, 1);
-  assert.equal(mine[0]!.estimatedCostUsd.toFixed(COST_DIGITS), "0.000625");
+  assert.equal(mine[0]!.estimatedCostUsd.toFixed(COST_DIGITS), "0.001250");
   assert.equal(mine[0]!.questions, 1);
 });
 
@@ -329,6 +329,7 @@ void it("counts the complimentary allowance from 00:00 UTC", async () => {
   assert.equal(meter.utcDay, "2026-01-05");
   assert.equal(larger?.usedTokens, 1000);
   assert.equal(larger.over, true);
+  assert.equal(larger.usedCostUsd, 0.002);
 });
 
 void it("saves the chat setting and lets the person-facing usage through only to allowed people", async () => {
@@ -345,14 +346,14 @@ void it("saves the chat setting and lets the person-facing usage through only to
       ...DEFAULT_CHAT_SETTINGS,
       allowedRoles: ["SYSTEM_ADMIN", "ADMIN", "ADMIN"],
       monthlyPoolUsd: 55.25,
-      activePlanKey: "sol",
+      defaultModelId: "gpt-6.2-sol",
     });
     assert.deepEqual(saved.allowedRoles, ["SYSTEM_ADMIN", "ADMIN"]);
-    assert.equal(saved.activePlanKey, "sol");
+    assert.equal(saved.defaultModelId, "gpt-6.2-sol");
     assert.equal(saved.monthlyPoolUsd, 55.25);
     assert.equal(saved.updatedByName, systemAdmin.name);
     await assert.rejects(
-      admin.chat.saveSettings({ ...DEFAULT_CHAT_SETTINGS, activePlanKey: "terra" }),
+      admin.chat.saveSettings({ ...DEFAULT_CHAT_SETTINGS, defaultModelId: "gpt-6.1-terra" }),
       { code: "BAD_REQUEST" },
     );
 
@@ -361,7 +362,12 @@ void it("saves the chat setting and lets the person-facing usage through only to
     await admin.chat.saveSettings({ ...DEFAULT_CHAT_SETTINGS, allowedUserIds: [teacher.id] });
     const own = await asTeacher.chat.myUsage();
     assert.equal(own.amounts, undefined);
-    assert.deepEqual(own.plan, { key: "luna", label: "Luna" });
+    const options = await asTeacher.chat.models();
+    assert.deepEqual(options, [
+      { id: "gpt-6-luna", multiplier: 1 },
+      { id: "gpt-6.2-sol", multiplier: 20 },
+    ]);
+    assert.doesNotMatch(JSON.stringify(options), /price|usd/iu);
     const values = { ...DEFAULT_CHAT_SETTINGS, allowedRoles: [], allowedUserIds: PEOPLE };
     await admin.chat.saveSettings(values);
     const initial = await admin.chat.myUsage();
@@ -371,8 +377,13 @@ void it("saves the chat setting and lets the person-facing usage through only to
     assert.equal(reduced.amounts?.people, initial.amounts.people - 1);
     assert.ok(reduced.amounts && reduced.amounts.week.limitUsd > initial.amounts.week.limitUsd);
     await db.user.update({ where: { id: otherAdmin.id }, data: { isEnabled: true } });
-    await admin.chat.saveSettings({ ...values, overridePoolUsd: 0 });
     const body = { messages: [userMessage(QUESTION)] };
+    await admin.chat.saveSettings({ ...values, overridePoolUsd: 1 });
+    await ask({
+      steps: [textStep("Certo.", { input: 0, output: 100_000 })],
+      body: { ...body, modelId: "gpt-6.2-sol" },
+    });
+    await waitForUsage(1);
     const response = await createChatResponder({ createModel: () => scriptedChatModel([]) })(
       { ...context, staffUser: otherAdmin },
       chatRequest(body),
@@ -384,27 +395,28 @@ void it("saves the chat setting and lets the person-facing usage through only to
       limit: "month",
       resetsAt: "2027-01-01T03:00:00.000Z",
     });
-    assert.equal((await ask({ steps: [textStep("Certo.", ANSWER_STEP_USAGE)], body })).status, 200);
-    await waitForUsage(1);
+    const exempt = await ask({ steps: [textStep("Certo.", ANSWER_STEP_USAGE)], body });
+    assert.equal(exempt.status, 200);
+    await waitForUsage(2);
   } finally {
     await db.user.update({ where: { id: otherAdmin.id }, data: { isEnabled: true } });
     await (previous === null
       ? db.chatSettings.deleteMany({ where: { id: "singleton" } })
       : db.chatSettings.update({
           where: { id: "singleton" },
-          data: { ...previous, plans: previous.plans ?? [] },
+          data: previous,
         }));
   }
 });
 
-void it("records the active plan on each run, so usage can be compared by plan", async () => {
+void it("records the default model on each run, so usage can be compared by plan", async () => {
   await ask({
     steps: [textStep("Certo.", ANSWER_STEP_USAGE)],
     body: { messages: [userMessage(QUESTION)] },
   });
   const [row] = await waitForUsage(1);
   const settings = await readChatSettings(db);
-  assert.equal(row?.planKey, settings.activePlanKey);
+  assert.equal(row?.modelId, settings.defaultModelId);
 });
 
 function usageRows(): ReturnType<typeof db.chatUsage.findMany> {
@@ -427,7 +439,7 @@ async function waitForUsage(count: number): Promise<Awaited<ReturnType<typeof us
 
 void it("counts the running answer and keeps the first step when the second throws", async () => {
   let calls = 0;
-  const snapshots: unknown[][] = [];
+  const snapshots: (string | number | undefined)[][] = [];
   const model = new MockLanguageModelV4({
     doStream: async () => {
       calls += 1;

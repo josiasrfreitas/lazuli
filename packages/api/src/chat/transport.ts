@@ -11,9 +11,9 @@ import {
   type ChatViewAsProfile,
 } from "./access.js";
 import { type ChatLimitState } from "./limits.js";
-import { isChatModelId, type ChatModelId } from "./models.js";
+import { type ChatModelId } from "./models.js";
 import { streamChatAnswer } from "./run.js";
-import { activeChatPlan, mayUseChat, type ChatPlan } from "./settings.js";
+import { mayUseChat } from "./settings.js";
 import { prismaChatStore, type ChatStore } from "./store.js";
 import { createChatTools, type ChatUIMessage } from "./tools.js";
 
@@ -28,7 +28,7 @@ const HTTP_SERVICE_UNAVAILABLE = 503;
 
 const bodySchema = z.object({
   messages: z.array(z.unknown()).min(1).max(MAX_MESSAGES),
-  modelId: z.string().refine(isChatModelId).optional(),
+  modelId: z.string().trim().optional(),
   simulateToolFailure: z.boolean().optional(),
   viewAs: z.string().refine(isChatViewAsProfile).optional(),
   sessionId: z.string().uuid().optional(),
@@ -76,8 +76,7 @@ function limitRefusal(state: ChatLimitState): Response | null {
 type ChatQuestion = {
   messages: ChatUIMessage[];
   question: string;
-  /** The model a SYSTEM_ADMIN picked in the lab; ignored for everyone else. */
-  modelId: ChatModelId | undefined;
+  modelId: string | undefined;
   simulateToolFailure: boolean;
   viewAs: ChatViewAsProfile | undefined;
   sessionId: string | undefined;
@@ -101,7 +100,7 @@ export function createChatResponder(
     };
     const admitted = await admit(gate, request);
     if (admitted instanceof Response) return admitted;
-    const { asked, model, modelId, plan } = admitted;
+    const { asked, model, modelId } = admitted;
 
     // Only the lab honours "Ver como", and only for a real SYSTEM_ADMIN (`chatAccessFor` checks the
     // role again); otherwise the profile is ignored and not recorded on the session.
@@ -129,8 +128,8 @@ export function createChatResponder(
 
       messages: asked.messages,
       modelId,
-      planKey: plan.key,
-      simulateToolFailure: asked.simulateToolFailure,
+      modelFallback: !!asked.modelId && asked.modelId !== modelId,
+      simulateToolFailure: gate.staffUser.role === "SYSTEM_ADMIN" && asked.simulateToolFailure,
       access: chatAccessFor(gate.staffUser, viewAs),
       staffUser: gate.staffUser,
       model,
@@ -145,7 +144,6 @@ type Admitted = {
   asked: ChatQuestion;
   model: LanguageModel;
   modelId: ChatModelId;
-  plan: ChatPlan;
 };
 
 type ChatGate = {
@@ -168,11 +166,8 @@ async function admit(gate: ChatGate, request: Request): Promise<Response | Admit
   if (asked === null)
     return Response.json({ message: "Pergunta inválida." }, { status: HTTP_BAD_REQUEST });
 
-  // Everyone runs on the school's active plan: its model. Only a SYSTEM_ADMIN may
-  // pick another model in the lab; the run is then recorded with the model that really ran.
-  const plan = activeChatPlan(settings);
   const modelId =
-    gate.staffUser.role === "SYSTEM_ADMIN" ? (asked.modelId ?? plan.modelId) : plan.modelId;
+    settings.offeredModelIds.find((id) => id === asked.modelId) ?? settings.defaultModelId;
   const model = gate.dependencies.createModel(modelId);
   if (model === null)
     return Response.json(
@@ -182,10 +177,10 @@ async function admit(gate: ChatGate, request: Request): Promise<Response | Admit
 
   // Measured for everyone; a SYSTEM_ADMIN is never blocked. A streaming answer is not stopped.
   const limits = await readLimits(gate, settings);
-  return limitRefusal(limits) ?? { asked, model, modelId, plan };
+  return limitRefusal(limits) ?? { asked, model, modelId };
 }
 
-/** The lab's responder: the whole route is the SYSTEM_ADMIN lab, so "Ver como" is accepted. */
+/** The lab's responder: only SYSTEM_ADMIN may simulate a profile, so "Ver como" is accepted. */
 export const chatResponse = createChatResponder({
   createModel: (modelId) => createChatLanguageModel(modelId),
   allowSimulatedProfile: true,

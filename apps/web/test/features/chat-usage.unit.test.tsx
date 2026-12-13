@@ -19,7 +19,6 @@ const PERSON: ChatOwnUsage = {
   week: { fraction: 1, reached: true, resetsAt: "2026-12-21T03:00:00.000Z" },
   blockedBy: "week",
   exempt: false,
-  plan: { key: "luna", label: "Luna" },
 };
 
 void it("says when a limit renews in plain language", () => {
@@ -71,7 +70,7 @@ void it("reads the typed refusal of the chat route and ignores other failures", 
     code: "CHAT_LIMIT_REACHED",
     message: "Você atingiu o limite de uso do chat.",
     limit: "month",
-    resetsAt: "2026-12-16T17:10:00.000Z",
+    resetsAt: "2027-01-01T03:00:00.000Z",
   };
   const refusal = chatRefusalOf(new Error(JSON.stringify(body)));
   assert.deepEqual(refusal, body);
@@ -81,5 +80,5 @@ void it("reads the typed refusal of the chat route and ignores other failures", 
     <ChatLimitNotice now={NOW} reached={{ limit: "month", resetsAt: body.resetsAt }} />,
   );
   assert.match(html, /limite mensal do chat/u);
-  assert.match(html, /O chat volta a responder 16 de dezembro às 14:10/u);
+  assert.match(html, /O chat volta a responder 1 de janeiro às 00:00/u);
 });

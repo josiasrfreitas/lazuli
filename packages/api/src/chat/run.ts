@@ -38,10 +38,10 @@ export type ChatRun = {
   /** The session the question was recorded in; sent to the browser with the answer. */
   sessionId: string;
   startedAt: Date;
-  /** The school's active plan; recorded so usage can be compared by plan. */
-  planKey: string;
+
   model: LanguageModel;
   modelId: ChatModelId;
+  modelFallback: boolean;
   /** Today in `America/Sao_Paulo`, as `YYYY-MM-DD`. */
   today: string;
   simulateToolFailure: boolean;
@@ -149,7 +149,9 @@ export async function streamChatAnswer(run: ChatRun): Promise<Response> {
       tools,
       sendReasoning: false,
       messageMetadata: ({ part }) =>
-        part.type === "start" ? { sessionId: run.sessionId } : undefined,
+        part.type === "start"
+          ? { sessionId: run.sessionId, modelId: run.modelId, modelFallback: run.modelFallback }
+          : undefined,
       // Also replaces a tool's own error text, so internal messages never reach the browser.
       onError: () => "Não foi possível gerar a resposta. Tente novamente.",
     }),
@@ -217,7 +219,6 @@ async function writeUsage(
         serviceTier: outcome.serviceTiers.length === 0 ? null : outcome.serviceTiers.join(","),
         clientDisconnected: disconnected,
         prices: chatModelPrice(run.modelId),
-        planKey: run.planKey,
       });
       return;
     } catch (error) {

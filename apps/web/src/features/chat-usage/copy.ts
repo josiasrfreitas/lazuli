@@ -3,7 +3,7 @@ export const chatUsageCopy = {
   trigger: "Limites de uso",
   heading: "Seus limites de uso do chat",
   description: "Cada pergunta consome um pouco do limite semanal.",
-  plan: "Plano",
+
   ringLabel: "Uso do chat",
   ofWeek: "da semana",
   allowance: "Cota diária da escola",

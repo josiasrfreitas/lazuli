@@ -54,6 +54,7 @@ export function ChatElementsPage({ personId }: { personId: string }): ReactEleme
       <ChatLab
         defaultModelId={status.data.defaultModelId}
         models={models.data}
+        systemAdmin={status.data.systemAdmin}
         personId={personId}
       />
     );
@@ -102,14 +103,16 @@ function LabFrame({
 
 function ChatLab({
   defaultModelId,
+  systemAdmin,
   models,
   personId,
 }: {
   defaultModelId: ChatModelId;
+  systemAdmin: boolean;
   models: ChatModelOption[];
   personId: string;
 }): ReactElement {
-  const chat = useChatSession({ defaultModelId, personId });
+  const chat = useChatSession({ defaultModelId, personId, models });
   const { settings, setSettings } = chat;
   const busy = chat.status === "submitted" || chat.status === "streaming";
   const empty = chat.messages.length === 0;
@@ -137,15 +140,19 @@ function ChatLab({
     <LabFrame
       actions={
         <>
-          <LabControls
-            onSimulateFailureChange={(simulateToolFailure) =>
-              setSettings({ ...settings, simulateToolFailure })
-            }
-            onViewAsChange={(viewAs) => chat.restart(viewAs)}
-            simulateFailure={settings.simulateToolFailure}
-            viewAs={settings.viewAs}
-          />
-          <UsageSheet />
+          {systemAdmin ? (
+            <>
+              <LabControls
+                onSimulateFailureChange={(simulateToolFailure) =>
+                  setSettings({ ...settings, simulateToolFailure })
+                }
+                onViewAsChange={(viewAs) => chat.restart(viewAs)}
+                simulateFailure={settings.simulateToolFailure}
+                viewAs={settings.viewAs}
+              />
+              <UsageSheet />
+            </>
+          ) : null}
           <Button disabled={empty} onClick={() => chat.restart()} size="sm" variant="secondary">
             <SquarePen aria-hidden="true" />
             {elementsCopy.newConversation}

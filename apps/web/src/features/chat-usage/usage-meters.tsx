@@ -157,9 +157,7 @@ export function ChatUsageButton(): ReactElement | null {
         <div className="grid gap-2">
           <div className="grid gap-0.5">
             <PopoverTitle>{chatUsageCopy.heading}</PopoverTitle>
-            <PopoverDescription>
-              {chatUsageCopy.plan} {usage.data.plan.label}
-            </PopoverDescription>
+            <PopoverDescription>{chatUsageCopy.description}</PopoverDescription>
           </div>
           <ChatUsageDetails allowance={allowance} now={new Date()} usage={usage.data} />
         </div>

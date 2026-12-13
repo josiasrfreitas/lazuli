@@ -104,3 +104,29 @@ export function chatCostUsd(usage: ChatTokenUsage, price: ChatModelPrice): numbe
     TOKENS_PER_PRICE_UNIT
   );
 }
+
+// Measured questions averaged 93% input and 7% output. Use uncached input for comparison.
+const MULTIPLIER_DIGITS = 3;
+const MEASURED_MIX = { inputTokens: 93, outputTokens: 7, cachedInputTokens: null };
+type RelativeOption = { id: ChatModelId; multiplier: number };
+function mixCost(id: ChatModelId): number {
+  const amount = estimateChatCostUsd(id, MEASURED_MIX);
+  if (!amount) throw new Error("Missing model price");
+  return amount;
+}
+export function offeredOptions(
+  settings: { offeredModelIds: ChatModelId[]; defaultModelId: ChatModelId },
+  admin: boolean,
+): (ChatModelOption | RelativeOption)[] {
+  const base = mixCost(settings.defaultModelId);
+  return chatModelOptions()
+    .filter((model) => settings.offeredModelIds.includes(model.id))
+    .map((model) =>
+      admin
+        ? model
+        : {
+            id: model.id,
+            multiplier: Number((mixCost(model.id) / base).toPrecision(MULTIPLIER_DIGITS)),
+          },
+    );
+}

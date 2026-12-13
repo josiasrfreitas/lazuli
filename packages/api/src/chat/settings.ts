@@ -1,4 +1,3 @@
-import type { Prisma } from "@lazuli/db/prisma";
 import { z } from "@lazuli/validators";
 
 import type { Context, StaffUser } from "../trpc/context.js";
@@ -11,26 +10,12 @@ type UserRole = StaffUser["role"];
 const SINGLETON = "singleton";
 const MAX_TOKENS = 1_000_000_000;
 const MAX_ALLOWED_PEOPLE = 200;
-const MAX_PLANS = 10;
-const MAX_LABEL_LENGTH = 40;
-const PLAN_KEY = /^[a-z][a-z0-9-]{0,31}$/u;
-
-export type ChatPlan = { key: string; label: string; modelId: ChatModelId };
-
-const LUNA_PLAN: ChatPlan = {
-  key: "luna",
-  label: "Luna",
-  modelId: "gpt-6-luna",
-};
-
-export const DEFAULT_CHAT_PLANS: ChatPlan[] = [
-  LUNA_PLAN,
-  {
-    key: "sol",
-    label: "Sol",
-    modelId: "gpt-6.2-sol",
-  },
-];
+const modelId = z.enum(CHAT_MODEL_IDS);
+const offeredModels = z
+  .array(modelId)
+  .min(1)
+  .max(CHAT_MODEL_IDS.length)
+  .refine((ids) => new Set(ids).size === ids.length);
 
 /**
  * Who may use the chat and how much: a global setting read and saved only by a SYSTEM_ADMIN, kept
@@ -43,8 +28,8 @@ export type ChatSettingsValues = {
   overridePoolUsd: number | null;
   allowedRoles: UserRole[];
   allowedUserIds: string[];
-  plans: ChatPlan[];
-  activePlanKey: string;
+  offeredModelIds: ChatModelId[];
+  defaultModelId: ChatModelId;
   /**
    * The provider's complimentary tokens per UTC day for the whole school, per allowance group of
    * the model table. Informational, for the SYSTEM_ADMIN meter: never blocks anyone.
@@ -64,8 +49,8 @@ export const DEFAULT_CHAT_SETTINGS: ChatSettingsValues = {
   overridePoolUsd: 75,
   allowedRoles: ["SYSTEM_ADMIN", "ADMIN"],
   allowedUserIds: [],
-  plans: DEFAULT_CHAT_PLANS,
-  activePlanKey: "luna",
+  offeredModelIds: ["gpt-6-luna", "gpt-6.2-sol"],
+  defaultModelId: "gpt-6-luna",
   complimentaryLargerDailyTokens: 250_000,
   complimentarySmallerDailyTokens: 2_500_000,
 };
@@ -80,21 +65,9 @@ const STAFF_ROLES = [
 
 const tokens = z.number().int().min(0).max(MAX_TOKENS);
 
-const dollars = z.number().min(0).max(9999999999).multipleOf(0.01);
-const planSchema = z.object({
-  key: z.string().regex(PLAN_KEY),
-  label: z.string().trim().min(1).max(MAX_LABEL_LENGTH),
-  modelId: z.enum(CHAT_MODEL_IDS),
-});
-
-const plansSchema = z
-  .array(planSchema)
-  .min(1)
-  .max(MAX_PLANS)
-  .refine((plans) => new Set(plans.map((plan) => plan.key)).size === plans.length, {
-    message: "Cada plano precisa de uma chave própria.",
-  });
-
+const MAX_POOL_USD = 9_999_999_999;
+const CENT_USD = 0.01;
+const dollars = z.number().min(0).max(MAX_POOL_USD).multipleOf(CENT_USD);
 export const chatSettingsInputSchema = z
   .object({
     monthlyPoolUsd: dollars,
@@ -105,33 +78,16 @@ export const chatSettingsInputSchema = z
     overridePoolUsd: dollars.nullable(),
     allowedRoles: z.array(z.enum(STAFF_ROLES)).max(STAFF_ROLES.length),
     allowedUserIds: z.array(z.string().uuid()).max(MAX_ALLOWED_PEOPLE),
-    plans: plansSchema,
-    activePlanKey: z.string(),
+    offeredModelIds: offeredModels,
+    defaultModelId: modelId,
     complimentaryLargerDailyTokens: tokens,
     complimentarySmallerDailyTokens: tokens,
   })
   .refine((values) => (values.overrideMonth === null) === (values.overridePoolUsd === null))
-  .refine((values) => values.plans.some((plan) => plan.key === values.activePlanKey), {
-    message: "O plano ativo precisa estar na lista.",
-    path: ["activePlanKey"],
+  .refine((values) => values.offeredModelIds.includes(values.defaultModelId), {
+    message: "O modelo padrão precisa estar entre os modelos oferecidos.",
+    path: ["defaultModelId"],
   });
-
-/** The stored list, or the defaults when the column holds something this version cannot read. */
-function storedPlans(value: Prisma.JsonValue): ChatPlan[] {
-  const parsed = plansSchema.safeParse(value);
-  return parsed.success ? parsed.data : DEFAULT_CHAT_PLANS;
-}
-
-/** The school's active plan; the first plan when the key no longer names one. */
-export function activeChatPlan(
-  settings: Pick<ChatSettingsValues, "plans" | "activePlanKey">,
-): ChatPlan {
-  return (
-    settings.plans.find((plan) => plan.key === settings.activePlanKey) ??
-    settings.plans[0] ??
-    LUNA_PLAN
-  );
-}
 
 export async function readChatSettings(db: Db): Promise<ChatSettingsView> {
   const row = await db.chatSettings.findUnique({
@@ -142,8 +98,8 @@ export async function readChatSettings(db: Db): Promise<ChatSettingsView> {
       overridePoolUsd: true,
       allowedRoles: true,
       allowedUserIds: true,
-      plans: true,
-      activePlanKey: true,
+      offeredModelIds: true,
+      defaultModelId: true,
       complimentaryLargerDailyTokens: true,
       complimentarySmallerDailyTokens: true,
       updatedAt: true,
@@ -157,8 +113,8 @@ export async function readChatSettings(db: Db): Promise<ChatSettingsView> {
     overridePoolUsd: row.overridePoolUsd === null ? null : Number(row.overridePoolUsd),
     allowedRoles: row.allowedRoles,
     allowedUserIds: row.allowedUserIds,
-    plans: storedPlans(row.plans),
-    activePlanKey: row.activePlanKey,
+    offeredModelIds: offeredModels.parse(row.offeredModelIds),
+    defaultModelId: modelId.parse(row.defaultModelId),
     complimentaryLargerDailyTokens: row.complimentaryLargerDailyTokens,
     complimentarySmallerDailyTokens: row.complimentarySmallerDailyTokens,
     updatedAt: row.updatedAt,

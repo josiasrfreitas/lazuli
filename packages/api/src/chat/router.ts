@@ -6,7 +6,7 @@ import { activityTransaction } from "../activity/record.js";
 import { protectedProcedure, router, systemAdminProcedure } from "../trpc/init.js";
 import { readDailyAllowance } from "./allowance.js";
 import { chatUsageByPerson, chatUsageByPersonDay } from "./ledger.js";
-import { CHAT_MODEL_IDS, chatModelOptions, DEFAULT_CHAT_MODEL } from "./models.js";
+import { CHAT_MODEL_IDS, offeredOptions } from "./models.js";
 import { chatSessionsInputSchema, listChatSessions } from "./sessions.js";
 import {
   chatSettingsInputSchema,
@@ -22,17 +22,18 @@ const MAX_USAGE_DAYS = 90;
 
 /** Open to anyone the chat setting lets use the chat. */
 const chatUserProcedure = protectedProcedure.use(async ({ ctx, next }) => {
-  if (!mayUseChat(await readChatSettings(ctx.db), ctx.staffUser))
-    throw new TRPCError({ code: "FORBIDDEN" });
-  return next();
+  const settings = await readChatSettings(ctx.db);
+  if (!mayUseChat(settings, ctx.staffUser)) throw new TRPCError({ code: "FORBIDDEN" });
+  return next({ ctx: { settings } });
 });
 
 export const chatRouter = router({
   /** Whether the provider key is present, so the interface can say "not configured". */
-  status: systemAdminProcedure.query(() => ({
+  status: chatUserProcedure.query(({ ctx }) => ({
     configured: isChatModelConfigured(),
-    defaultModelId: DEFAULT_CHAT_MODEL,
-    modelIds: [...CHAT_MODEL_IDS],
+    defaultModelId: ctx.settings.defaultModelId,
+    systemAdmin: ctx.staffUser.role === "SYSTEM_ADMIN",
+    modelIds: ctx.settings.offeredModelIds,
   })),
   usageByPersonDay: systemAdminProcedure
     .input(
@@ -43,8 +44,10 @@ export const chatRouter = router({
     .query(({ ctx, input }) =>
       chatUsageByPersonDay(ctx.db, { days: input.days, now: ctx.now ?? new Date() }),
     ),
-  /** The accepted models with their list prices, for the model selector. */
-  models: systemAdminProcedure.query(() => chatModelOptions()),
+  /** Only SYSTEM_ADMIN receives dollar prices. */
+  models: chatUserProcedure.query(({ ctx }) =>
+    offeredOptions(ctx.settings, ctx.staffUser.role === "SYSTEM_ADMIN"),
+  ),
   /** Totals per person over every recorded question. */
   usageByPerson: systemAdminProcedure.query(({ ctx }) => chatUsageByPerson(ctx.db)),
   /** One person's sessions with their questions and tool calls, newest first. */
@@ -67,7 +70,10 @@ export const chatRouter = router({
     }),
   ),
   /** Who may use the chat and its limits (decision 0022: SYSTEM_ADMIN only). */
-  readSettings: systemAdminProcedure.query(({ ctx }) => readChatSettings(ctx.db)),
+  readSettings: systemAdminProcedure.query(async ({ ctx }) => ({
+    ...(await readChatSettings(ctx.db)),
+    catalog: [...CHAT_MODEL_IDS],
+  })),
   saveSettings: systemAdminProcedure.input(chatSettingsInputSchema).mutation(({ ctx, input }) =>
     activityTransaction(ctx, {
       action: "chat.saveSettings",
