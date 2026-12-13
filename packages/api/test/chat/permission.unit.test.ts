@@ -4,6 +4,7 @@ import { it } from "node:test";
 import type { Context, StaffUser } from "@lazuli/api";
 
 import { chatAccessFor, NO_CHAT_ACCESS, type ChatAccess } from "../../src/chat/access.js";
+import { MAX_HISTORY_TURNS } from "../../src/chat/history.js";
 import { CHAT_TOOL_DATA_CLASS, restrictedRead, revenueModelOutput } from "../../src/chat/tools.js";
 import { createChatResponder } from "../../src/chat/transport.js";
 
@@ -174,4 +175,81 @@ void it("answers with the revenue when the profile has the capability, and ignor
     assert.equal(output?.status, "ok");
     assert.equal(output?.months.length, 6);
   }
+});
+
+/** An earlier answer, as the browser sends it back: the revenue obtained under a broader profile. */
+const PAST_REVENUE_ANSWER = {
+  id: "assistant-1",
+  role: "assistant",
+  parts: [
+    {
+      type: "tool-revenueByMonth",
+      toolCallId: "call-1",
+      state: "output-available",
+      input: { startMonth: "2026-08", endMonth: "2026-08" },
+      output: {
+        status: "ok",
+        fictitious: true,
+        startMonth: "2026-08",
+        endMonth: "2026-08",
+        months: [{ month: "2026-08", expectedCents: 19_876_543, receivedCents: 17_654_321 }],
+        expectedCents: 19_876_543,
+        receivedCents: 17_654_321,
+      },
+    },
+    { type: "text", text: "Em agosto recebemos R$ 176.543,21 de R$ 198.765,43 previstos." },
+  ],
+};
+
+async function promptAfterPastRevenue(viewAs: string): Promise<string> {
+  const model = scriptedChatModel([textStep("Certo.", USAGE)]);
+  const response = await createChatResponder({
+    createModel: () => model,
+    allowSimulatedProfile: true,
+  })(
+    systemAdminContext(),
+    chatRequest({
+      messages: [
+        userMessage(QUESTION),
+        PAST_REVENUE_ANSWER,
+        userMessage("E qual foi o percentual recebido?", "user-2"),
+      ],
+      viewAs,
+    }),
+  );
+  await readUiChunks(response);
+  return JSON.stringify(model.doStreamCalls[0]!.prompt);
+}
+
+void it("does not pass a past revenue result to the model under a profile that may not see it", async () => {
+  const narrower = await promptAfterPastRevenue("restricted-admin");
+  assert.match(narrower, /"status":"denied","reason":"missing-permission"/u);
+  assert.doesNotMatch(narrower, /Cents|19876543|17654321|176\.543|198\.765/u);
+
+  // The same history under a profile with the capability still reaches the model as data.
+  const allowedProfile = await promptAfterPastRevenue("admin");
+  assert.match(allowedProfile, /"receivedCents":17654321/u);
+});
+
+void it("sends the model only the latest turns of a long session", async () => {
+  const turns = MAX_HISTORY_TURNS + 3;
+  const messages = Array.from({ length: turns }, (_unused, index) => [
+    userMessage(`Pergunta número ${index + 1}`, `user-${index + 1}`),
+    { id: `assistant-${index + 1}`, role: "assistant", parts: [{ type: "text", text: "Certo." }] },
+  ])
+    .flat()
+    .slice(0, -1);
+  const model = scriptedChatModel([textStep("Certo.", USAGE)]);
+  const response = await createChatResponder({ createModel: () => model })(
+    systemAdminContext(),
+    chatRequest({ messages }),
+  );
+  await readUiChunks(response);
+
+  const asked = model.doStreamCalls[0]!.prompt.filter((message) => message.role === "user");
+  assert.equal(asked.length, MAX_HISTORY_TURNS);
+  const prompt = JSON.stringify(asked);
+  assert.doesNotMatch(prompt, /Pergunta número 3"/u);
+  assert.match(prompt, /Pergunta número 4"/u);
+  assert.ok(prompt.includes(`Pergunta número ${turns}"`));
 });

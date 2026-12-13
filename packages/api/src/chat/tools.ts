@@ -105,7 +105,16 @@ export function createChatTools(options: ChatToolOptions): ChatTools {
         read: ({ startMonth, endMonth }: Period) =>
           fictitiousRevenue({ startMonth, endMonth, currentMonth }),
       }),
-      toModelOutput: ({ output }) => ({ type: "json", value: revenueModelOutput(output) }),
+      // Also applied to results the browser sends back in the history, so the access of this
+      // request decides again: a result from a broader profile becomes the refusal fact.
+      toModelOutput: ({ output }) => ({
+        type: "json",
+        value: revenueModelOutput(
+          options.access.allows(CHAT_TOOL_DATA_CLASS.revenueByMonth)
+            ? output
+            : { status: "denied", dataClass: CHAT_TOOL_DATA_CLASS.revenueByMonth },
+        ),
+      }),
     }),
   };
 }
@@ -132,7 +141,10 @@ export function chatInstructions(today: string): string {
       "pedido; um semestre são seis meses e o período termina no mês atual quando não for dito.",
     "Para qualquer pergunta sobre faturamento ou receita, chame a ferramenta revenueByMonth com o " +
       "período pedido; os valores vêm em centavos de real.",
-    "A interface já mostra o gráfico e a lista: comente o total e o destaque, sem repetir a tabela.",
+    "A interface já mostra o gráfico e a lista: responda em uma ou duas frases, com o total e um " +
+      "destaque, e não liste os valores mês a mês.",
+    "A conversa continua: numa pergunta de continuação, como 'e no semestre anterior?' ou 'mostre " +
+      "só agosto', use o assunto e o período das perguntas anteriores e chame a ferramenta de novo.",
     'Quando uma ferramenta devolver status "denied", a pessoa não tem permissão para ver esse ' +
       "dado: diga isso em uma frase, não chame a ferramenta de novo e não estime, deduza nem " +
       "invente valores. A interface já mostra o aviso de permissão.",

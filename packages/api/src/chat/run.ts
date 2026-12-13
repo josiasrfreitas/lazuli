@@ -11,6 +11,7 @@ import {
 
 import type { Context, StaffUser } from "../trpc/context.js";
 import type { ChatAccess } from "./access.js";
+import { recentTurns, redactHistory } from "./history.js";
 import { recordChatUsage, type ChatToolCallRecord } from "./ledger.js";
 import type { ChatModelId } from "./models.js";
 import {
@@ -94,7 +95,9 @@ export async function streamChatAnswer(run: ChatRun): Promise<Response> {
     instructions: chatInstructions(run.today),
     // The same tools go to the conversion: it re-applies `toModelOutput` to tool results that
     // the client sends back in the history, so rows never reach the model on later turns either.
-    messages: await convertToModelMessages(run.messages, {
+    // Before that, the history is cut to the latest turns and cleared of what the acting profile
+    // may not see: it comes from the browser, which may hold a session from a broader profile.
+    messages: await convertToModelMessages(redactHistory(recentTurns(run.messages), run.access), {
       tools,
       ignoreIncompleteToolCalls: true,
     }),
