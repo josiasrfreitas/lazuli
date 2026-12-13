@@ -4,6 +4,13 @@ import { z } from "@lazuli/validators";
 import { safeValidateUIMessages, type LanguageModel } from "ai";
 
 import type { Context } from "../trpc/context.js";
+import {
+  chatAccessFor,
+  isChatViewAsProfile,
+  NO_CHAT_ACCESS,
+  type ChatAccess,
+  type ChatViewAsProfile,
+} from "./access.js";
 import { DEFAULT_CHAT_MODEL, isChatModelId, type ChatModelId } from "./models.js";
 import { streamChatAnswer } from "./run.js";
 import { createChatTools, type ChatUIMessage } from "./tools.js";
@@ -19,11 +26,17 @@ const bodySchema = z.object({
   messages: z.array(z.unknown()).min(1).max(MAX_MESSAGES),
   modelId: z.string().refine(isChatModelId).optional(),
   simulateToolFailure: z.boolean().optional(),
+  viewAs: z.string().refine(isChatViewAsProfile).optional(),
 });
 
 export type ChatDependencies = {
   /** Returns null when the provider key is not configured. Tests inject a fake model here. */
   createModel: (modelId: ChatModelId) => LanguageModel | null;
+  /**
+   * Lab only: lets a SYSTEM_ADMIN ask as a simulated profile with less access ("Ver como"). A
+   * responder built without it ignores the field, which is what a product route must do.
+   */
+  allowSimulatedProfile?: boolean;
 };
 
 type ChatQuestion = {
@@ -31,6 +44,7 @@ type ChatQuestion = {
   question: string;
   modelId: ChatModelId;
   simulateToolFailure: boolean;
+  viewAs: ChatViewAsProfile | undefined;
 };
 
 /**
@@ -60,8 +74,19 @@ export function createChatResponder(
         { status: HTTP_SERVICE_UNAVAILABLE },
       );
 
+    // Identity was checked above: only a SYSTEM_ADMIN reaches this point, and `chatAccessFor`
+    // checks the role again before it lets a simulated profile narrow the access.
+    const access: ChatAccess = chatAccessFor(
+      context.staffUser,
+      dependencies.allowSimulatedProfile === true ? asked.viewAs : undefined,
+    );
+
     return streamChatAnswer({
-      ...asked,
+      messages: asked.messages,
+      question: asked.question,
+      modelId: asked.modelId,
+      simulateToolFailure: asked.simulateToolFailure,
+      access,
       db: context.db,
       staffUser: context.staffUser,
       model,
@@ -72,8 +97,10 @@ export function createChatResponder(
   };
 }
 
+/** The lab's responder: the whole route is the SYSTEM_ADMIN lab, so "Ver como" is accepted. */
 export const chatResponse = createChatResponder({
   createModel: (modelId) => createChatLanguageModel(modelId),
+  allowSimulatedProfile: true,
 });
 
 /** Null when the body is not a valid conversation that ends with a question from the user. */
@@ -82,7 +109,8 @@ async function readQuestion(request: Request, today: string): Promise<ChatQuesti
   if (!body.success) return null;
   const validated = await safeValidateUIMessages<ChatUIMessage>({
     messages: body.data.messages,
-    tools: createChatTools({ today }),
+    // Only validates the shape of the history; no tool runs here.
+    tools: createChatTools({ today, access: NO_CHAT_ACCESS }),
   });
   if (!validated.success) return null;
   const question = lastUserText(validated.data);
@@ -92,6 +120,7 @@ async function readQuestion(request: Request, today: string): Promise<ChatQuesti
     question,
     modelId: body.data.modelId ?? DEFAULT_CHAT_MODEL,
     simulateToolFailure: body.data.simulateToolFailure ?? false,
+    viewAs: body.data.viewAs,
   };
 }
 

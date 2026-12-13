@@ -18,6 +18,9 @@ export type UiChunk = {
     months: { month: string; enrollments: number }[];
     total: number;
     rows: { studentName: string }[];
+    /** Present on the result of a tool that reads a restricted data class. */
+    status?: string;
+    dataClass?: string;
   };
 };
 
@@ -45,23 +48,34 @@ function step(chunks: StreamPart[], chunkDelayInMs: number | null): StreamResult
   return { stream: simulateReadableStream({ chunks, chunkDelayInMs, initialDelayInMs: null }) };
 }
 
-/** A model request that answers with one call to the enrollments tool. */
-export function toolCallStep(
-  period: { startMonth: string; endMonth: string },
-  usage: StepUsage,
+type Period = { startMonth: string; endMonth: string };
+
+function periodToolCallStep(
+  toolName: "enrollmentsByMonth" | "revenueByMonth",
+  call: { period: Period; usage: StepUsage },
 ): StreamResult {
   return step(
     [
       {
         type: "tool-call",
         toolCallId: "call-1",
-        toolName: "enrollmentsByMonth",
-        input: JSON.stringify(period),
+        toolName,
+        input: JSON.stringify(call.period),
       },
-      finish(usage, "tool-calls"),
+      finish(call.usage, "tool-calls"),
     ],
     null,
   );
+}
+
+/** A model request that answers with one call to the enrollments tool. */
+export function toolCallStep(period: Period, usage: StepUsage): StreamResult {
+  return periodToolCallStep("enrollmentsByMonth", { period, usage });
+}
+
+/** A model request that answers with one call to the revenue tool. */
+export function revenueCallStep(period: Period, usage: StepUsage): StreamResult {
+  return periodToolCallStep("revenueByMonth", { period, usage });
 }
 
 function textChunks(text: string, usage: StepUsage): StreamPart[] {

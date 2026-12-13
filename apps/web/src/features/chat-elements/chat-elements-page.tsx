@@ -1,7 +1,7 @@
 "use client";
 
 import { useChat } from "@ai-sdk/react";
-import type { ChatModelId, ChatUIMessage } from "@lazuli/api";
+import type { ChatModelId, ChatUIMessage, ChatViewAsProfile } from "@lazuli/api";
 import {
   Alert,
   AlertAction,
@@ -21,6 +21,13 @@ import {
   MessageScrollerProvider,
   MessageScrollerViewport,
 } from "@lazuli/ui/components/message-scroller";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@lazuli/ui/components/select";
 import { Switch } from "@lazuli/ui/components/switch";
 import { Trace, TraceIcon, TraceLine, TraceTitle } from "@lazuli/ui/components/trace";
 import { DefaultChatTransport, type ChatStatus } from "ai";
@@ -36,12 +43,26 @@ import { elementsCopy } from "./copy";
 import { Markdown } from "./markdown";
 import { ModelSelect, modelPriceLabel, type ChatModelOption } from "./model-select";
 import { PromptInput } from "./prompt-input";
-import { EnrollmentsToolRow } from "./tool-row";
+import { EnrollmentsToolRow, RevenueToolRow } from "./tool-row";
 import { ChatUsageTotals } from "./usage-totals";
 
 const transport = new DefaultChatTransport<ChatUIMessage>({ api: "/api/chat" });
 
-type LabSettings = { modelId: ChatModelId; simulateToolFailure: boolean };
+type LabSettings = {
+  modelId: ChatModelId;
+  simulateToolFailure: boolean;
+  /** Simulated profile; the server honours it only for a SYSTEM_ADMIN and only to reduce access. */
+  viewAs: ChatViewAsProfile;
+};
+
+const VIEW_AS_ITEMS = Object.entries(elementsCopy.viewAsProfiles).map(([value, label]) => ({
+  label,
+  value,
+}));
+
+function isViewAsProfile(value: string): value is ChatViewAsProfile {
+  return Object.hasOwn(elementsCopy.viewAsProfiles, value);
+}
 
 /**
  * Trial of the shadcn/ui AI Elements patterns (Chat, Message, Prompt Input, Tool) over the same
@@ -104,11 +125,11 @@ function Conversation({
   models: ChatModelOption[];
 }): ReactElement {
   const utils = trpc.useUtils();
-  const failureId = useId();
   // Kept here, above the questions, so the choice lasts for the whole visit.
   const [settings, setSettings] = useState<LabSettings>({
     modelId: defaultModelId,
     simulateToolFailure: false,
+    viewAs: "dev",
   });
   const chat = useChat<ChatUIMessage>({
     transport,
@@ -123,19 +144,7 @@ function Conversation({
 
   return (
     <section className="flex min-h-0 flex-1 flex-col gap-3">
-      <label
-        className="flex shrink-0 items-center gap-2 self-end text-caption text-foreground"
-        htmlFor={failureId}
-      >
-        <Switch
-          checked={settings.simulateToolFailure}
-          id={failureId}
-          onCheckedChange={(simulateToolFailure) =>
-            setSettings({ ...settings, simulateToolFailure })
-          }
-        />
-        {labCopy.simulateFailure}
-      </label>
+      <LabControls onChange={setSettings} settings={settings} />
       <div className="min-h-0 flex-1">
         {chat.messages.length === 0 ? (
           <EmptyState className="h-full" title={labCopy.emptyConversation} />
@@ -269,9 +278,60 @@ function Turn({
             );
           if (part.type === "tool-enrollmentsByMonth")
             return <EnrollmentsToolRow key={key} part={part} streaming={streaming} />;
+          if (part.type === "tool-revenueByMonth")
+            return <RevenueToolRow key={key} part={part} streaming={streaming} />;
           return null;
         })}
       </MessageContent>
     </Message>
+  );
+}
+
+/** Lab-only switches: the simulated profile and the tool failure. Neither is product UI. */
+function LabControls({
+  onChange,
+  settings,
+}: {
+  onChange: (settings: LabSettings) => void;
+  settings: LabSettings;
+}): ReactElement {
+  const failureId = useId();
+  const viewAsId = useId();
+  return (
+    <div className="flex shrink-0 flex-wrap items-center justify-end gap-x-6 gap-y-2">
+      <div className="flex items-center gap-2">
+        <span className="text-caption text-foreground" id={viewAsId}>
+          {elementsCopy.viewAs}
+        </span>
+        <div className="w-40">
+          <Select<string>
+            items={VIEW_AS_ITEMS}
+            onValueChange={(viewAs) => {
+              if (viewAs !== null && isViewAsProfile(viewAs)) onChange({ ...settings, viewAs });
+            }}
+            value={settings.viewAs}
+          >
+            <SelectTrigger aria-labelledby={viewAsId} size="sm">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {VIEW_AS_ITEMS.map((item) => (
+                <SelectItem key={item.value} value={item.value}>
+                  {item.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      </div>
+      <label className="flex items-center gap-2 text-caption text-foreground" htmlFor={failureId}>
+        <Switch
+          checked={settings.simulateToolFailure}
+          id={failureId}
+          onCheckedChange={(simulateToolFailure) => onChange({ ...settings, simulateToolFailure })}
+        />
+        {labCopy.simulateFailure}
+      </label>
+    </div>
   );
 }

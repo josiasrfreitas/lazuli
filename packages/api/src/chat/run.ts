@@ -10,9 +10,15 @@ import {
 } from "ai";
 
 import type { Context, StaffUser } from "../trpc/context.js";
+import type { ChatAccess } from "./access.js";
 import { recordChatUsage, type ChatToolCallRecord } from "./ledger.js";
 import type { ChatModelId } from "./models.js";
-import { chatInstructions, createChatTools, type ChatUIMessage } from "./tools.js";
+import {
+  chatInstructions,
+  createChatTools,
+  type ChatToolOutput,
+  type ChatUIMessage,
+} from "./tools.js";
 
 const logger = createServiceLogger("web");
 
@@ -32,6 +38,8 @@ export type ChatRun = {
   /** Today in `America/Sao_Paulo`, as `YYYY-MM-DD`. */
   today: string;
   simulateToolFailure: boolean;
+  /** What the acting profile may read; a tool without the capability returns a typed refusal. */
+  access: ChatAccess;
   /** The request's signal: only observed, so the ledger can say the client left early. */
   clientSignal?: AbortSignal | undefined;
   /** Lowest level every listed model accepts; raised only by measurement scripts. */
@@ -58,6 +66,7 @@ type UsageTotals = {
 export async function streamChatAnswer(run: ChatRun): Promise<Response> {
   const tools = createChatTools({
     today: run.today,
+    access: run.access,
     simulateToolFailure: run.simulateToolFailure,
   });
   const started = performance.now();
@@ -95,8 +104,16 @@ export async function streamChatAnswer(run: ChatRun): Promise<Response> {
     maxOutputTokens: MAX_OUTPUT_TOKENS,
     onStepEnd: (step) => {
       addStepUsage(totals, step.usage);
-      for (const call of step.staticToolCalls)
-        totals.toolCalls.push({ toolName: call.toolName, input: call.input });
+      for (const call of step.staticToolCalls) {
+        const result = step.staticToolResults.find(
+          (candidate) => candidate.toolCallId === call.toolCallId,
+        );
+        totals.toolCalls.push({
+          toolName: call.toolName,
+          input: call.input,
+          ...refusalRecord(result?.output),
+        });
+      }
     },
     onEnd: ({ finishReason }) => record(finishReason),
     onError: async ({ error }) => {
@@ -121,6 +138,15 @@ export async function streamChatAnswer(run: ChatRun): Promise<Response> {
       onError: () => "Não foi possível gerar a resposta. Tente novamente.",
     }),
   });
+}
+
+/** The ledger fields of a refused call; empty for a call that ran or produced no result. */
+function refusalRecord(
+  output: ChatToolOutput | undefined,
+): Pick<ChatToolCallRecord, "outcome" | "dataClass"> {
+  return output !== undefined && "status" in output && output.status === "denied"
+    ? { outcome: "denied", dataClass: output.dataClass }
+    : {};
 }
 
 function addStepUsage(totals: UsageTotals, usage: LanguageModelUsage): void {

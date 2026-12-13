@@ -8,6 +8,7 @@ import { createChatResponder } from "../../src/chat/transport.js";
 import {
   chatRequest,
   readUiChunks,
+  revenueCallStep,
   scriptedChatModel,
   SLOW_CHUNK_DELAY_MS,
   slowTextStep,
@@ -164,6 +165,28 @@ void it("totals every recorded question per person, priced by the model of each 
       unpricedQuestions: 1,
     },
   );
+});
+
+void it("records a call refused for lack of permission with its outcome and data class", async () => {
+  const model = scriptedChatModel([
+    revenueCallStep(SEMESTER, TOOL_STEP_USAGE),
+    textStep("Você não tem permissão para ver esse dado.", ANSWER_STEP_USAGE),
+  ]);
+  const response = await createChatResponder({
+    createModel: () => model,
+    allowSimulatedProfile: true,
+  })(context, chatRequest({ messages: [userMessage(QUESTION)], viewAs: "operations" }));
+  await readUiChunks(response);
+
+  const row = await waitForRow();
+  assert.deepEqual(row.toolCalls, [
+    {
+      toolName: "revenueByMonth",
+      input: SEMESTER,
+      outcome: "denied",
+      dataClass: "revenue-totals",
+    },
+  ]);
 });
 
 void it("finishes the answer and records full usage when the client disconnects mid-stream", async () => {

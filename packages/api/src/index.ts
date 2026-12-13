@@ -60,3 +60,4 @@ export {
 export { chatResponse } from "./chat/transport.js";
 export type { ChatModelId } from "./chat/models.js";
 export type { ChatUIMessage } from "./chat/tools.js";
+export type { ChatViewAsProfile } from "./chat/access.js";

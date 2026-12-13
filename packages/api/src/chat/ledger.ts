@@ -1,12 +1,21 @@
 import { saoPauloDateOnly } from "@lazuli/domain";
 
 import type { Context, StaffUser } from "../trpc/context.js";
+import type { ChatDataClass } from "./access.js";
 import { estimateChatCostUsd } from "./models.js";
 
 type Db = Context["db"];
 
-/** Tool arguments as the model produced them; JSON by construction. */
-export type ChatToolCallRecord = { toolName: string; input: Record<string, string> };
+/**
+ * Tool arguments as the model produced them; JSON by construction. A call refused for lack of
+ * permission also records the refusal and the data class it asked for; a call that ran has neither.
+ */
+export type ChatToolCallRecord = {
+  toolName: string;
+  input: Record<string, string>;
+  outcome?: "denied";
+  dataClass?: ChatDataClass;
+};
 
 export type ChatUsageEntry = {
   staffUser: Pick<StaffUser, "id" | "role">;

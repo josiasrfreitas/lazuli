@@ -10,7 +10,7 @@ import {
   TraceLine,
   TraceTitle,
 } from "@lazuli/ui/components/trace";
-import { CircleAlert, CircleCheck, LoaderCircle } from "lucide-react";
+import { CircleAlert, CircleCheck, LoaderCircle, Lock } from "lucide-react";
 import type { ReactElement } from "react";
 
 import { labCopy } from "~/features/chat-lab/copy";
@@ -18,14 +18,22 @@ import { EnrollmentsToolPart } from "~/features/chat-lab/enrollments-part";
 import { monthLabel } from "~/features/finance-analytics/chart-shared";
 
 import { elementsCopy } from "./copy";
+import { PermissionRefusal } from "./permission-refusal";
+import { RevenueChart } from "./revenue-chart";
 
-type EnrollmentsPart = Extract<ChatUIMessage["parts"][number], { type: "tool-enrollmentsByMonth" }>;
+type Part = ChatUIMessage["parts"][number];
+type EnrollmentsPart = Extract<Part, { type: "tool-enrollmentsByMonth" }>;
+type RevenuePart = Extract<Part, { type: "tool-revenueByMonth" }>;
 
 const YEAR_START = 2;
 const YEAR_END = 4;
 
 function monthTick(month: string): string {
   return `${monthLabel(month)}/${month.slice(YEAR_START, YEAR_END)}`;
+}
+
+function period(input: { startMonth: string; endMonth: string }): string {
+  return `${monthTick(input.startMonth)} ${elementsCopy.periodSeparator} ${monthTick(input.endMonth)}`;
 }
 
 /**
@@ -42,38 +50,108 @@ export function EnrollmentsToolRow({
   if (part.state === "output-available")
     return (
       <>
-        <Trace>
-          <TraceLine>
-            <TraceIcon>
-              <CircleCheck />
-            </TraceIcon>
-            <TraceTitle>
-              {elementsCopy.toolDone} · {monthTick(part.input.startMonth)}{" "}
-              {elementsCopy.periodSeparator} {monthTick(part.input.endMonth)}
-            </TraceTitle>
-          </TraceLine>
-        </Trace>
+        <DoneLine title={`${elementsCopy.toolDone} · ${period(part.input)}`} />
         <EnrollmentsToolPart part={part} />
       </>
     );
   if (part.state === "output-error")
-    return (
-      <Trace>
-        <TraceCollapsible defaultOpen>
-          <TraceCollapsibleTrigger>
-            <TraceLine status="error">
-              <TraceIcon>
-                <CircleAlert />
-              </TraceIcon>
-              <TraceTitle>{labCopy.toolErrorTitle}</TraceTitle>
-            </TraceLine>
-          </TraceCollapsibleTrigger>
-          <TraceCollapsibleContent>{part.errorText}</TraceCollapsibleContent>
-        </TraceCollapsible>
-      </Trace>
-    );
+    return <ErrorLine detail={part.errorText} title={labCopy.toolErrorTitle} />;
   if (part.state !== "input-streaming" && part.state !== "input-available") return null;
-  // A call still waiting for its result after the answer ended was stopped, not left running.
+  return (
+    <WaitingLine
+      interrupted={elementsCopy.toolInterrupted}
+      running={elementsCopy.toolRunning}
+      streaming={streaming}
+    />
+  );
+}
+
+/**
+ * The revenue tool call. Its result is either the data or a typed refusal: the refusal is drawn
+ * here as a fixed card, never from wording written by the model.
+ */
+export function RevenueToolRow({
+  part,
+  streaming,
+}: {
+  part: RevenuePart;
+  streaming: boolean;
+}): ReactElement | null {
+  if (part.state === "output-available") {
+    if (part.output.status === "ok")
+      return (
+        <>
+          <DoneLine title={`${elementsCopy.revenueDone} · ${period(part.input)}`} />
+          <RevenueChart result={part.output} />
+        </>
+      );
+    return (
+      <>
+        <Trace>
+          <TraceLine>
+            <TraceIcon>
+              <Lock />
+            </TraceIcon>
+            <TraceTitle>{elementsCopy.revenueRefused}</TraceTitle>
+          </TraceLine>
+        </Trace>
+        <PermissionRefusal dataClass={part.output.dataClass} />
+      </>
+    );
+  }
+  if (part.state === "output-error")
+    return <ErrorLine detail={part.errorText} title={elementsCopy.revenueErrorTitle} />;
+  if (part.state !== "input-streaming" && part.state !== "input-available") return null;
+  return (
+    <WaitingLine
+      interrupted={elementsCopy.revenueInterrupted}
+      running={elementsCopy.revenueRunning}
+      streaming={streaming}
+    />
+  );
+}
+
+function DoneLine({ title }: { title: string }): ReactElement {
+  return (
+    <Trace>
+      <TraceLine>
+        <TraceIcon>
+          <CircleCheck />
+        </TraceIcon>
+        <TraceTitle>{title}</TraceTitle>
+      </TraceLine>
+    </Trace>
+  );
+}
+
+function ErrorLine({ detail, title }: { detail: string; title: string }): ReactElement {
+  return (
+    <Trace>
+      <TraceCollapsible defaultOpen>
+        <TraceCollapsibleTrigger>
+          <TraceLine status="error">
+            <TraceIcon>
+              <CircleAlert />
+            </TraceIcon>
+            <TraceTitle>{title}</TraceTitle>
+          </TraceLine>
+        </TraceCollapsibleTrigger>
+        <TraceCollapsibleContent>{detail}</TraceCollapsibleContent>
+      </TraceCollapsible>
+    </Trace>
+  );
+}
+
+/** A call still waiting for its result after the answer ended was stopped, not left running. */
+function WaitingLine({
+  interrupted,
+  running,
+  streaming,
+}: {
+  interrupted: string;
+  running: string;
+  streaming: boolean;
+}): ReactElement {
   return (
     <Trace>
       <TraceLine role="status" status={streaming ? "running" : "error"}>
@@ -84,9 +162,7 @@ export function EnrollmentsToolRow({
             <CircleAlert />
           )}
         </TraceIcon>
-        <TraceTitle>
-          {streaming ? elementsCopy.toolRunning : elementsCopy.toolInterrupted}
-        </TraceTitle>
+        <TraceTitle>{streaming ? running : interrupted}</TraceTitle>
       </TraceLine>
     </Trace>
   );
