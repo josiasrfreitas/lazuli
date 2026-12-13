@@ -14,9 +14,9 @@ void it("offers the restricted administrative profiles with their own labels, ne
   );
 });
 
-void it("warns only for teachers that access needs a teaching profile", () => {
+void it("warns that a role reaches the system only through teaching until sign-in enables it", () => {
   assert.equal(accessNeedsTeaching("TEACHER"), true);
-  assert.equal(accessNeedsTeaching("COORDINATOR"), false);
-  assert.equal(accessNeedsTeaching("SECRETARY"), false);
+  assert.equal(accessNeedsTeaching("COORDINATOR"), true);
+  assert.equal(accessNeedsTeaching("SECRETARY"), true);
   assert.equal(accessNeedsTeaching("ADMIN"), false);
 });

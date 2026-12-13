@@ -61,12 +61,12 @@ void describe("profile capabilities", () => {
   });
 });
 
-void describe("sign-in opens to the restricted administrative profiles", () => {
-  void it("enables every profile, including COORDINATOR and SECRETARY", () => {
+void describe("sign-in stays closed to the new profiles", () => {
+  void it("enables exactly the three profiles that could sign in before", () => {
     const enabled = ROLES.filter(
       (role) => evaluateStaffAccess({ email: "probe@example.com", role, isEnabled: true }).allowed,
     );
 
-    assert.deepEqual(enabled, ["SYSTEM_ADMIN", "ADMIN", "COORDINATOR", "SECRETARY", "TEACHER"]);
+    assert.deepEqual(enabled, ["SYSTEM_ADMIN", "ADMIN", "TEACHER"]);
   });
 });
