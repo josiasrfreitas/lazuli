@@ -80,16 +80,15 @@ export function weeklyPoints(rows: WeeklyRows, classId = ""): Point[] {
   return points;
 }
 
-/** Weekly attendance of the teacher's confirmed lessons, with the 75% attention line. */
-export function AttendanceChart({
-  rows,
-  classId = "",
-  label = copyPt.weeklyAttendance,
-}: {
+type AttendanceChartProps = {
   rows: WeeklyRows;
   classId?: string;
   label?: string;
-}): ReactElement {
+};
+
+/** Weekly attendance of the teacher's confirmed lessons, with the 75% attention line. */
+export function AttendanceChart(props: AttendanceChartProps): ReactElement {
+  const { rows, classId = "", label = copyPt.weeklyAttendance } = props;
   const points = weeklyPoints(rows, classId);
   if (points.length === 0)
     return <p className={styles.quiet}>{copyPt.noConfirmedAttendanceRecordsInThisPeriod}</p>;

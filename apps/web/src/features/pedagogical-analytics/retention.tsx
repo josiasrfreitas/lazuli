@@ -108,15 +108,8 @@ type RetentionProps = {
   expanded: boolean;
 };
 
-export function RetentionSection({
-  period,
-  periods,
-  today,
-  demo,
-  scenario,
-  select,
-  expanded,
-}: RetentionProps): ReactElement {
+export function RetentionSection(props: RetentionProps): ReactElement {
+  const { period, periods, today, demo, scenario, select, expanded } = props;
   const comparison = demo && scenario === "compare";
   const [group, setGroup] = useState<Group>(comparison ? "teacher" : "school");
   const [teacherIds, setTeacherIds] = useState<string[]>(comparison ? ["Bia", "João"] : []);
@@ -277,20 +270,15 @@ function HistoryCard({ period, data, grouped, select }: CardProps & SelectTurn):
     </Card>
   );
 }
-function RenewalCard({
-  period,
-  data,
-  grouped,
-  select,
-  today,
-  through,
-  setThrough,
-}: CardProps &
+type RenewalCardProps = CardProps &
   SelectTurn & {
     today: string;
     through: string;
     setThrough: (value: string) => void;
-  }): ReactElement {
+  };
+
+function RenewalCard(props: RenewalCardProps): ReactElement {
+  const { period, data, grouped, select, today, through, setThrough } = props;
   const cutoff = through || today;
   const cutoffSource = cutoff === today ? data.historyQuery : data.cutoffQuery;
   const { renewalSeries } = data;

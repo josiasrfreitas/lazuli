@@ -18,30 +18,30 @@ export function IdentityDocuments({
 }): ReactElement {
   return (
     <>
-      <DocumentInputField field={cpf} label={copyPt.cpf} />
-      <DocumentInputField field={rg} label={copyPt.rg} />
+      <DocumentInputField field={cpf} kind="cpf" />
+      <DocumentInputField field={rg} kind="rg" />
     </>
   );
 }
 
 function DocumentInputField({
   field,
-  label,
+  kind,
 }: {
   field: DocumentInput;
-  label: "CPF" | "RG";
+  kind: "cpf" | "rg";
 }): ReactElement {
   return (
     <Field name={field.name}>
-      <Label>{label}</Label>
+      <Label>{copyPt[kind]}</Label>
       <Input
         name={field.name}
         autoComplete="off"
         size="sm"
-        inputMode={label === "CPF" ? "numeric" : "text"}
+        inputMode={kind === "cpf" ? "numeric" : "text"}
         value={field.value}
         invalid={Boolean(field.error)}
-        placeholder={label === "CPF" ? "000.000.000-00" : "00.000.000-X"}
+        placeholder={kind === "cpf" ? "000.000.000-00" : "00.000.000-X"}
         onChange={(event) => field.change(event.target.value)}
       />
       {field.error && <FieldError match>{field.error}</FieldError>}

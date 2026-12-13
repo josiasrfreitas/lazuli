@@ -311,25 +311,6 @@ export const PENDING_GROUPS: readonly PendingGroupMeta[] = [
   },
 ];
 
-/** The home API names two queues differently from the students filter. */
-export const GROUP_OF_KIND: Record<HomeGroup["kind"], PendingGroupId> = {
-  health: "health",
-  occurrences: "occurrences",
-  coverage: "coverage",
-  planning: "planning",
-  lessons: "lessons",
-  appointments: "appointments",
-  placement: "placement",
-  allocation: "allocation",
-  students: "class",
-  documents: "documents",
-  contracts: "contract",
-  renewals: "renewals",
-  materials: "materials",
-  semester: "semester",
-  nextClass: "nextClass",
-};
-
 export const plural = (count: number, [one, many]: readonly [string, string]): string =>
   `${count.toLocaleString("pt-BR")} ${count === 1 ? one : many}`;
 const days = (count: number): string => plural(count, ["dia", "dias"]);

@@ -132,15 +132,14 @@ function outlookCopy(
     explanation: copyPt.expectedLoadRemainsAvailableLessonsSlackAccommodateRhythmSettings,
   };
 }
-function SemesterSummary({
-  data,
-  outlook,
-  actions,
-}: {
+type SemesterSummaryProps = {
   data: Planning;
   outlook: Outlook;
   actions?: ReactNode;
-}): ReactElement {
+};
+
+function SemesterSummary(props: SemesterSummaryProps): ReactElement {
+  const { data, outlook, actions } = props;
   const copy = outlookCopy(outlook, Boolean(data.scope.student));
   const max = Math.max(1, outlook.availableMinutes, outlook.remainingMinutes);
   return (

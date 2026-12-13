@@ -28,16 +28,17 @@ void test("unrecognized content, whitespace and Brazilian input formats remain i
 });
 
 void test("the catalogs share stable keys and unambiguous Portuguese labels", () => {
-  assert.deepEqual(Object.keys(pt).sort(), Object.keys(en).sort());
+  assert.deepEqual(Object.keys(pt).toSorted(), Object.keys(en).toSorted());
   assert.equal(new Set(Object.values(pt)).size, Object.keys(pt).length);
   assert.equal(pt.students, "Alunos");
   assert.equal(en.students, "Students");
   assert.equal(translate(pt.signIn), en.signIn);
 });
 
+const slots = (message: string): string[] => message.match(/\{\d+\}/gu)?.toSorted() ?? [];
+
 void test("catalog interpolation preserves values and placeholder parity", () => {
   for (const key of Object.keys(pt) as (keyof typeof pt)[]) {
-    const slots = (s: string) => s.match(/\{\d+\}/gu)?.sort() ?? [];
     assert.deepEqual(slots(pt[key]), slots(en[key]), key);
   }
   assert.equal(formatMessage("{1} {0}", "A{1}", "$&"), "$& A{1}");

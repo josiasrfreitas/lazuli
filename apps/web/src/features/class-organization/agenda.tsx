@@ -409,18 +409,7 @@ function UnscheduledPlans({
     </section>
   );
 }
-function TeachingSlot({
-  plan,
-  clock,
-  confirmed,
-  preconfirmed,
-  highlighted,
-  onHover,
-  onFocusPlan,
-  limit,
-  selected,
-  onSelect,
-}: {
+type TeachingSlotProps = {
   plan: ClassPlan;
   clock: { start: string; endTime: string; day: TeachingDay };
   confirmed: number;
@@ -431,7 +420,21 @@ function TeachingSlot({
   limit: number;
   selected: boolean;
   onSelect: (plan: ClassPlan, origin: HTMLElement) => void;
-}): ReactElement {
+};
+
+function TeachingSlot(props: TeachingSlotProps): ReactElement {
+  const {
+    plan,
+    clock,
+    confirmed,
+    preconfirmed,
+    highlighted,
+    onHover,
+    onFocusPlan,
+    limit,
+    selected,
+    onSelect,
+  } = props;
   const { start, endTime, day } = clock;
   const risk = plan.active && confirmed + preconfirmed < limit;
   const title = gridStageLabel(plan, copyPt.regularStageToBeDefined);
