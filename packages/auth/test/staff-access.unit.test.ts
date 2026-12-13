@@ -81,10 +81,16 @@ void describe("pre-provisioned staff access denials", () => {
     );
   });
 
-  void it("rejects deferred roles until they are enabled after MVP", () => {
+  void it("admits the restricted administrative profiles and refuses a role it does not know", () => {
+    for (const role of ["COORDINATOR", "SECRETARY"] as const)
+      assert.deepEqual(
+        evaluateStaffAccess({ email: "staff@example.com", role, isEnabled: true }),
+        { allowed: true },
+        role,
+      );
     const result = evaluateStaffAccess({
       email: "finance@example.com",
-      role: "SECRETARY",
+      role: "FINANCE" as never,
       isEnabled: true,
     });
 
@@ -167,15 +173,23 @@ void describe("staff identity resolution", () => {
     assert.equal(result, null);
   });
 
-  void it("returns null for staff roles not enabled for the MVP", () => {
-    const result = resolveStaffIdentity({
-      id: "user-finance-1",
-      name: "Financeiro Pendente",
-      email: "finance.identity@example.com",
+  void it("resolves a restricted administrative profile and returns null for an unknown role", () => {
+    const secretary = {
+      id: "user-secretary-1",
+      name: "Secretaria Teste",
+      email: "secretary.identity@example.com",
+      role: "SECRETARY" as const,
+      isEnabled: true,
+    };
+
+    assert.deepEqual(resolveStaffIdentity(secretary), {
+      id: secretary.id,
+      name: secretary.name,
+      email: secretary.email,
       role: "SECRETARY",
+      roles: ["SECRETARY"],
       isEnabled: true,
     });
-
-    assert.equal(result, null);
+    assert.equal(resolveStaffIdentity({ ...secretary, role: "FINANCE" as never }), null);
   });
 });
