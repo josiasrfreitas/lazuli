@@ -63,12 +63,12 @@ void describe("table export access", () => {
     assert.deepEqual(finance, ["SYSTEM_ADMIN", "ADMIN", "COORDINATOR"]);
   });
 
-  void it("judges a stored spreadsheet by its saved request, and an unreadable one as carrying every class", () => {
+  void it("requires every class for a legacy or unreadable spreadsheet", () => {
     const saved = { source: source("Turmas", { page: 1 }), criteria: [] };
 
     assert.deepEqual(
       ROLES.filter((role) => storedTableExportAccess(role, saved)),
-      ["SYSTEM_ADMIN", "ADMIN", "COORDINATOR", "SECRETARY"],
+      ["SYSTEM_ADMIN", "ADMIN"],
     );
     assert.deepEqual(
       ROLES.filter((role) => storedTableExportAccess(role, { legacy: true })),

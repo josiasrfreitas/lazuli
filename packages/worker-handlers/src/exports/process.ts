@@ -1,4 +1,8 @@
-import { tableExportAccess } from "@lazuli/api/artifact-access";
+import {
+  administrativeRolesHolding,
+  TABLE_EXPORT_CAPABILITIES,
+  tableExportAccess,
+} from "@lazuli/api/artifact-access";
 import type { DatabaseClient } from "@lazuli/db";
 import { getStorage } from "@lazuli/storage";
 import { tableExportSchema } from "@lazuli/validators";
@@ -31,7 +35,7 @@ export async function processTableExport(
     const request = tableExportSchema.parse(artifact.exportRequest);
     const actor = artifact.requestedById;
     if (!actor) throw new Error("EXPORT_ACCESS_DENIED");
-    const data = await db.$transaction(
+    const { data, writtenCapabilities } = await db.$transaction(
       async (tx) => {
         const user = await tx.user.findFirst({
           where: { id: actor, isEnabled: true, deletedAt: null },
@@ -40,12 +44,16 @@ export async function processTableExport(
         // The requester's profile may have changed since the request, so the rule runs again.
         const access = user ? tableExportAccess(user.role, request.source) : null;
         if (!access?.allowed) throw new Error("EXPORT_ACCESS_DENIED");
-        return readExport(tx, {
+        const data = await readExport(tx, {
           source: request.source,
           actor,
           now: artifact.requestedAt,
           finance: access.finance,
         });
+        const writtenCapabilities = [...TABLE_EXPORT_CAPABILITIES[request.source.listing]];
+        if (request.source.listing === "Alunos" && access.finance)
+          writtenCapabilities.push("contracts-receivables");
+        return { data, writtenCapabilities };
       },
       { isolationLevel: "RepeatableRead", timeout: 180_000 },
     );
@@ -56,15 +64,30 @@ export async function processTableExport(
       bytes,
     });
     const committed = await db.generatedArtifact.updateMany({
-      where: { ...where, startedAt },
+      where: {
+        ...where,
+        startedAt,
+        requestedBy: {
+          isEnabled: true,
+          deletedAt: null,
+          role: { in: administrativeRolesHolding(writtenCapabilities) },
+        },
+      },
       data: {
+        exportRequest: { ...request, writtenCapabilities },
         storageBucket: file.bucket,
         storageObject: file.key,
         contentType: TYPE,
         completedAt: new Date(),
       },
     });
-    if (!committed.count) await getStorage().remove(file);
+    if (!committed.count) {
+      await getStorage().remove(file);
+      await db.generatedArtifact.updateMany({
+        where: { ...where, startedAt },
+        data: { failedAt: new Date(), errorCode: "EXPORT_ACCESS_DENIED" },
+      });
+    }
     return { status: committed.count ? "COMPLETED" : "SKIPPED" };
   } catch {
     await db.generatedArtifact.updateMany({
