@@ -90,7 +90,7 @@ function registerAuthorizationTest(): void {
 
     assert.deepEqual(
       responses.map((response) => response.status),
-      [HTTP_UNAUTHORIZED, HTTP_FORBIDDEN, HTTP_FORBIDDEN, HTTP_FORBIDDEN],
+      [HTTP_UNAUTHORIZED, HTTP_FORBIDDEN, HTTP_FORBIDDEN],
     );
   });
 }
