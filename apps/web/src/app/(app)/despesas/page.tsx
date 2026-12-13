@@ -3,11 +3,11 @@ import type { Metadata } from "next";
 import type { ReactElement } from "react";
 
 import { ExpensesPage } from "~/features/expenses/pages";
-import { requireRole } from "~/lib/require-role";
+import { requirePageAccess } from "~/lib/require-access";
 
 export const metadata: Metadata = { title: copyPt.expenses };
 
 export default async function ExpensesPageRoute(): Promise<ReactElement> {
-  await requireRole(["ADMIN", "SYSTEM_ADMIN"]);
+  await requirePageAccess("/despesas");
   return <ExpensesPage />;
 }

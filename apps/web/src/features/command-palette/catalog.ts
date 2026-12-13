@@ -1,8 +1,9 @@
 import { formatMessage } from "../../i18n/format-message";
 import copyPt from "../../i18n/pt";
-import type { StaffRole } from "@lazuli/auth";
+import type { StaffRole } from "@lazuli/auth/roles";
 import type { RouterOutputs } from "@lazuli/api";
 import { navSectionsFor } from "~/components/app-shell/nav-items";
+import { canAccess, isAdministrativeRole, requires, type Access } from "~/lib/access";
 import type { Command, CommandAction } from "./model";
 
 const ALIASES: Record<string, string[]> = {
@@ -56,9 +57,16 @@ function pageIcon(href: string): Command["icon"] {
   return "page";
 }
 
-export function studentActions(id: string): CommandAction[] {
+/** The student's financial section and receivables, as the API gates them. */
+const STUDENT_FINANCE: Access = requires("contracts-receivables");
+/** The teacher record: registration and metrics. */
+const TEACHER_RECORD: Access = requires("staff-records", "teacher-performance");
+
+type StudentAction = CommandAction & { access?: Access };
+
+export function studentActions(id: string, role: StaffRole): CommandAction[] {
   const path = `/alunos/${encodeURIComponent(id)}`;
-  return [
+  const actions: StudentAction[] = [
     {
       id: `student:${id}:pedagogy`,
       title: copyPt.openAcademic,
@@ -72,6 +80,7 @@ export function studentActions(id: string): CommandAction[] {
       description: copyPt.balancesInstallmentsAndTreatatives,
       href: `${path}?secao=financeiro`,
       icon: "finance",
+      access: STUDENT_FINANCE,
     },
     {
       id: `student:${id}:follow-up`,
@@ -86,15 +95,19 @@ export function studentActions(id: string): CommandAction[] {
       description: copyPt.allChargesOfThisStudent,
       href: `/recebiveis?aluno=${encodeURIComponent(id)}`,
       icon: "finance",
+      access: STUDENT_FINANCE,
     },
   ];
+  return actions.flatMap(({ access, ...action }) =>
+    access === undefined || canAccess(role, access) ? [action] : [],
+  );
 }
 
 export function contextCommands(role: StaffRole, pathname: string): Command[] {
-  if (role !== "ADMIN" && role !== "SYSTEM_ADMIN") return [];
+  if (!isAdministrativeRole(role)) return [];
   const student = /^\/alunos\/([\da-f-]+)$/i.exec(pathname)?.[1];
   if (!student) return [];
-  return studentActions(student).map((action) => ({
+  return studentActions(student, role).map((action) => ({
     ...action,
     title: action.title.replace("Abrir ", "") + (" " + copyPt.ofThisStudent),
     kind: "action",
@@ -104,17 +117,21 @@ export function contextCommands(role: StaffRole, pathname: string): Command[] {
 }
 
 type Lookup = RouterOutputs["commandSearch"]["lookup"];
-export function entityCommands(data: Lookup | undefined): Command[] {
+export function entityCommands(data: Lookup | undefined, role: StaffRole): Command[] {
   if (!data) return [];
+  const teacherRecord = canAccess(role, TEACHER_RECORD);
   return [
-    ...studentEntityCommands(data.students),
+    ...studentEntityCommands(data.students, role),
     ...data.teachers.map((row): Command => ({
       id: `teacher:${row.id}`,
       kind: "teacher",
       title: row.name,
       description: copyPt.teachersScheduleAndClasses,
       section: copyPt.teachers,
-      href: `/professores/${row.id}`,
+      // Without the record, the teacher list filtered by name shows classes and schedule.
+      href: teacherRecord
+        ? `/professores/${row.id}`
+        : `/professores?${new URLSearchParams({ busca: row.name })}`,
       icon: "teacher",
       keywords: [],
       matchedEntity: true,
@@ -144,7 +161,7 @@ export function entityCommands(data: Lookup | undefined): Command[] {
   ];
 }
 
-function studentEntityCommands(rows: Lookup["students"]): Command[] {
+function studentEntityCommands(rows: Lookup["students"], role: StaffRole): Command[] {
   return rows.map((row): Command => ({
     id: `student:${row.id}`,
     kind: "student",
@@ -159,7 +176,7 @@ function studentEntityCommands(rows: Lookup["students"]): Command[] {
     keywords: [],
     matchedEntity: true,
     actions: [
-      ...studentActions(row.id),
+      ...studentActions(row.id, role),
       ...row.classes.map((group): CommandAction => ({
         id: `class:${group.id}`,
         title: formatMessage(copyPt.formatOpenClass, group.name),

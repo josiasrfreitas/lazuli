@@ -14,6 +14,7 @@ import { AdminHome, type InitialDashboardData } from "~/features/admin-home/home
 import { homeHrefFor } from "~/components/app-shell/nav-items";
 import { experienceActivationHref } from "~/lib/staff-experience";
 import { createPageCaller } from "~/lib/page-caller";
+import { isAdministrativeRole } from "~/lib/access";
 
 const logger = createServiceLogger("web");
 const INITIAL_DASHBOARD_REQUESTS = 3;
@@ -48,7 +49,7 @@ export default async function HomePage({
     redirect(experienceActivationHref("TEACHER", "/professor"));
   }
 
-  if (identity.role === "ADMIN" || identity.role === "SYSTEM_ADMIN") {
+  if (isAdministrativeRole(identity.role)) {
     const params = await searchParams;
     const initial = await loadDashboardInitialData(identity.email, requestLogger);
     return (

@@ -21,6 +21,7 @@ import { Badge, Button, type ButtonProps, CommandMenu, type CommandMenuItem } fr
 import { useLocale } from "~/i18n/locale";
 import { contextCommands, entityCommands, pageCommands } from "./catalog";
 import { useCommandSearch } from "./logic";
+import { isAdministrativeRole } from "~/lib/access";
 import {
   preferredCommand,
   rankCommands,
@@ -135,7 +136,7 @@ function useRankedPaletteCommands(input: {
         ...[...contextCommands(role, pathname), ...pageCommands(role)].map((command) =>
           localize(command),
         ),
-        ...entityCommands(lookupData),
+        ...entityCommands(lookupData, role),
       ],
       { query, context },
     ).map((command) => preferredCommand(command, { intent: searchIntent(query), context }));
@@ -177,10 +178,7 @@ export function CommandPalette({ role }: { role: StaffRole }): ReactJSX.Element 
   const controls = usePaletteControls(pathname, studentSection);
   const { open, query, scope } = controls;
   const intent = searchIntent(query);
-  const lookup = useCommandSearch(
-    intent.entityQuery,
-    open && !scope && (role === "ADMIN" || role === "SYSTEM_ADMIN"),
-  );
+  const lookup = useCommandSearch(intent.entityQuery, open && !scope && isAdministrativeRole(role));
   const commands = useRankedPaletteCommands({
     role,
     pathname,

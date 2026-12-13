@@ -1,8 +1,8 @@
 import { OperationsPage } from "~/features/finance-analytics/operations-page";
-import { requireRole } from "~/lib/require-role";
+import { requirePageAccess } from "~/lib/require-access";
 import type { ReactElement } from "react";
 
 export default async function Page(): Promise<ReactElement> {
-  await requireRole(["ADMIN", "SYSTEM_ADMIN"]);
+  await requirePageAccess("/comercial/analytics");
   return <OperationsPage />;
 }

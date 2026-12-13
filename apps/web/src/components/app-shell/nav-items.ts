@@ -14,20 +14,20 @@ import {
   Users,
   UserRoundPlus,
 } from "lucide-react";
-import type { StaffRole } from "@lazuli/auth/server";
+import type { StaffRole } from "@lazuli/auth/roles";
+import { canAccess, isAdministrativeRole } from "~/lib/access";
+import { pageAccessFor } from "~/lib/page-access";
 
 /**
- * Single source of which screens each role can open. The sidebar renders from
- * it, and the home route redirects by it, so a link never points a role at a
- * procedure that will deny them.
+ * Single source of which screens each role can open. The sidebar and the command palette render
+ * from it, and the home route redirects by it. An item is shown by its page's entry in
+ * `PAGE_ACCESS`, the rule the page guard applies, so a link never points a profile at `/403`.
  */
 
 export type NavItem = {
   href: string;
   label: string;
   icon: LucideIcon;
-  /** Roles that can open the target screen; mirrors the backend procedures. */
-  roles: readonly StaffRole[];
   children?: readonly { href: string; label: string; icon: LucideIcon }[];
 };
 
@@ -39,8 +39,6 @@ export type NavSection = {
 
 export type NavBreadcrumb = { section: string; page: string };
 
-const EVERY_ROLE: readonly StaffRole[] = ["SYSTEM_ADMIN", "ADMIN", "SECRETARY", "TEACHER"];
-
 /*
  * Only what exists today. Sections grow with shipped verticals instead of
  * promising screens that are not built (IA: navigation model).
@@ -49,27 +47,24 @@ export const NAV_SECTIONS: readonly NavSection[] = [
   {
     id: "primary",
     label: null,
-    items: [{ href: "/", label: copyPt.home, icon: Home, roles: EVERY_ROLE }],
+    items: [{ href: "/", label: copyPt.home, icon: Home }],
   },
   {
     id: "pedagogico",
     label: copyPt.academics,
-    // students.* is adminProcedure; staffProcedure is deferred debt (PR #46).
     items: [
       {
         href: "/pedagogico/analytics",
         label: copyPt.analytics,
         icon: ChartNoAxesCombined,
-        roles: ["ADMIN", "SYSTEM_ADMIN"],
       },
-      { href: "/alunos", label: copyPt.students, icon: Users, roles: ["ADMIN", "SYSTEM_ADMIN"] },
+      { href: "/alunos", label: copyPt.students, icon: Users },
       {
         href: "/professores",
         label: copyPt.teachers,
         icon: GraduationCap,
-        roles: ["ADMIN", "SYSTEM_ADMIN"],
       },
-      { href: "/turmas", label: copyPt.classes, icon: BookOpen, roles: ["ADMIN", "SYSTEM_ADMIN"] },
+      { href: "/turmas", label: copyPt.classes, icon: BookOpen },
       {
         href: "/aulas",
         label: copyPt.schedule,
@@ -78,15 +73,12 @@ export const NAV_SECTIONS: readonly NavSection[] = [
           { href: "/aulas?visao=academico", label: copyPt.calendar, icon: CalendarDays },
         ],
         icon: CalendarRange,
-        roles: ["ADMIN", "SYSTEM_ADMIN", "TEACHER"],
       },
       {
         href: "/estagios",
         label: copyPt.stages,
         icon: BookOpen,
-        roles: ["ADMIN", "SYSTEM_ADMIN"],
       },
-      { href: "/avaliacoes", label: copyPt.assessments, icon: GraduationCap, roles: ["TEACHER"] },
     ],
   },
   {
@@ -97,19 +89,16 @@ export const NAV_SECTIONS: readonly NavSection[] = [
         href: "/comercial/analytics",
         label: copyPt.analytics,
         icon: ChartNoAxesCombined,
-        roles: ["ADMIN", "SYSTEM_ADMIN"],
       },
       {
         href: "/colaboradores",
         label: copyPt.staff,
         icon: Users,
-        roles: ["ADMIN", "SYSTEM_ADMIN"],
       },
       {
         href: "/interessados",
         label: copyPt.leads,
         icon: UserRoundPlus,
-        roles: ["ADMIN", "SYSTEM_ADMIN"],
       },
     ],
   },
@@ -121,31 +110,26 @@ export const NAV_SECTIONS: readonly NavSection[] = [
         href: "/financeiro",
         label: copyPt.financialAnalytics,
         icon: ChartNoAxesCombined,
-        roles: ["ADMIN", "SYSTEM_ADMIN"],
       },
       {
         href: "/contratos",
         label: copyPt.contracts,
         icon: FileText,
-        roles: ["ADMIN", "SYSTEM_ADMIN"],
       },
       {
         href: "/recebiveis",
         label: copyPt.receivables,
         icon: DollarSign,
-        roles: ["ADMIN", "SYSTEM_ADMIN"],
       },
       {
         href: "/despesas",
         label: copyPt.expenses,
         icon: FileText,
-        roles: ["ADMIN", "SYSTEM_ADMIN"],
       },
       {
         href: "/parcelas-a-pagar",
         label: copyPt.payables,
         icon: DollarSign,
-        roles: ["ADMIN", "SYSTEM_ADMIN"],
       },
     ],
   },
@@ -157,13 +141,11 @@ export const NAV_SECTIONS: readonly NavSection[] = [
         href: "/atividades",
         label: copyPt.activityLog,
         icon: History,
-        roles: ["ADMIN", "SYSTEM_ADMIN"],
       },
       {
         href: "/ajustes",
         label: copyPt.settings,
         icon: Settings,
-        roles: ["ADMIN", "SYSTEM_ADMIN"],
       },
     ],
   },
@@ -181,33 +163,33 @@ export function navSectionsFor(role: StaffRole): NavSection[] {
         id: "professor",
         label: null,
         items: [
-          { href: "/professor", label: copyPt.home, icon: Home, roles: ["TEACHER"] },
+          { href: "/professor", label: copyPt.home, icon: Home },
           {
             href: "/professor/agenda",
             label: copyPt.schedule,
             icon: CalendarRange,
-            roles: ["TEACHER"],
           },
-          { href: "/professor/turmas", label: copyPt.classes, icon: BookOpen, roles: ["TEACHER"] },
-          { href: "/professor/alunos", label: copyPt.students, icon: Users, roles: ["TEACHER"] },
-          { href: "/avaliacoes", label: copyPt.grades, icon: GraduationCap, roles: ["TEACHER"] },
+          { href: "/professor/turmas", label: copyPt.classes, icon: BookOpen },
+          { href: "/professor/alunos", label: copyPt.students, icon: Users },
+          { href: "/avaliacoes", label: copyPt.grades, icon: GraduationCap },
           {
             href: "/professor/acompanhamento",
             label: copyPt.incidents,
             icon: History,
-            roles: ["TEACHER"],
           },
           {
             href: "/professor/analytics",
             label: copyPt.indicators,
             icon: ChartNoAxesCombined,
-            roles: ["TEACHER"],
           },
         ],
       },
     ];
   return NAV_SECTIONS.flatMap((section) => {
-    const items = section.items.filter((item) => item.roles.includes(role));
+    const items = section.items.filter((item) => {
+      const access = pageAccessFor(item.href);
+      return access !== null && canAccess(role, access);
+    });
 
     return items.length === 0 ? [] : [{ ...section, items }];
   });
@@ -238,7 +220,7 @@ export function navBreadcrumbFor(pathname: string, role: StaffRole): NavBreadcru
 
 /** Administrative home or the role workspace; null when no workspace is enabled. */
 export function homeHrefFor(role: StaffRole): string | null {
-  if (role === "ADMIN" || role === "SYSTEM_ADMIN") return "/";
+  if (isAdministrativeRole(role)) return "/";
   const vertical = navItemsFor(role).find((item) => item.href !== "/");
 
   return vertical?.href ?? null;
