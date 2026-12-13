@@ -8,6 +8,7 @@ import type { Context } from "./context.js";
 import { parseTrpcDevelopmentDelay, withDevelopmentTiming } from "./development-timing.js";
 import { procedureOutcomeLabel } from "./procedure-labels.js";
 import { assertCapability, isAdministrator, resourceScope } from "./rbac.js";
+import { isCatalogReadContext } from "../catalog/read-context.js";
 
 const isDevelopment = globalThis.process.env.NODE_ENV === "development";
 const logger = createServiceLogger("web");
@@ -100,8 +101,25 @@ const timingMiddleware = trpc.middleware(async ({ next, path, type, ctx }) => {
   }
 });
 
+/**
+ * The client boundary, under every procedure of the router because every builder below starts
+ * here. Only the web application (`app`) reaches procedures. Any other client (`chat`, `cli`) is
+ * refused with FORBIDDEN before authentication, input parsing or the handler, so code that wrongly
+ * obtained a router caller with a chat context reads nothing. The one exception is the catalog's
+ * own read context (`catalog/read-context.ts`): it keeps the person and their client scope, and it
+ * reaches queries only, never a mutation.
+ */
+const clientBoundary = trpc.middleware(({ ctx, type, next }) => {
+  if (isCatalogReadContext(ctx)) {
+    if (type !== "query") throw new TRPCError({ code: "FORBIDDEN" });
+    return next();
+  }
+  if ((ctx.client ?? "app") !== "app") throw new TRPCError({ code: "FORBIDDEN" });
+  return next();
+});
+
 /** Open to anyone; no session required. */
-export const publicProcedure = trpc.procedure.use(timingMiddleware);
+export const publicProcedure = trpc.procedure.use(timingMiddleware).use(clientBoundary);
 
 /**
  * Authenticated + enabled-staff gate. Rejects unless `ctx.staffUser` resolved, then
@@ -116,7 +134,7 @@ const enforceStaffAuth = trpc.middleware(({ ctx, next }) => {
 });
 
 /** Any authenticated, enabled staff member; no role restriction. */
-export const protectedProcedure = trpc.procedure.use(timingMiddleware).use(enforceStaffAuth);
+export const protectedProcedure = publicProcedure.use(enforceStaffAuth);
 
 /*
  * Role gates. Each chains onto `protectedProcedure`, so `ctx.staffUser` is already non-null, and

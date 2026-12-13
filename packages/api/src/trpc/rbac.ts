@@ -1,6 +1,10 @@
 import { TRPCError } from "@trpc/server";
 
-import { hasCapabilities, isAdministrativeRole, type Capability } from "@lazuli/auth/capabilities";
+import {
+  hasCapabilitiesThrough,
+  isAdministrativeRole,
+  type Capability,
+} from "@lazuli/auth/capabilities";
 
 import type { StaffUser } from "./context.js";
 
@@ -8,9 +12,13 @@ import type { StaffUser } from "./context.js";
  * Every authorization decision in the API reads the profile map in `@lazuli/auth/capabilities`
  * through the functions below. Each check names who is admitted, so a role that is unknown or
  * dormant is refused instead of inheriting administrator reach.
+ *
+ * A capability is held when the person holds it and the client the identity acts through carries
+ * it (`staffUser.client`, absent for the web application). So a read the catalog makes for the
+ * chat is refused here for staff records even when the person is an administrator.
  */
 
-type Actor = Pick<StaffUser, "role">;
+type Actor = Pick<StaffUser, "role" | "client">;
 
 /** Whether the caller is one of the administrative profiles. */
 export function isAdministrator(staffUser: Actor): boolean {
@@ -19,7 +27,10 @@ export function isAdministrator(staffUser: Actor): boolean {
 
 /** Whether the caller holds every capability named. */
 export function holdsCapability(staffUser: Actor, ...capabilities: Capability[]): boolean {
-  return hasCapabilities(staffUser.role, capabilities);
+  return hasCapabilitiesThrough(staffUser.role, {
+    client: staffUser.client ?? "app",
+    capabilities,
+  });
 }
 
 /**

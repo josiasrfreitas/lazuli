@@ -52,6 +52,44 @@ export function hasCapabilities(role: StaffRole, capabilities: readonly Capabili
   return capabilities.every((capability) => hasCapability(role, capability));
 }
 
+/**
+ * The clients that act for a signed-in person. The person grants, the client restricts: what a
+ * request may see is the person's capabilities intersected with the client's scope.
+ * - `app`: the web application, the whole API, everything the person may do.
+ * - `chat`: the home-page chat. It reaches only the read catalog, never the rest of the API.
+ * - `cli`: a future command-line client with a personal token; read catalog only, like `chat`.
+ */
+export const API_CLIENTS = ["app", "chat", "cli"] as const;
+export type ApiClient = (typeof API_CLIENTS)[number];
+
+/**
+ * The capabilities each client may carry. In its first version the chat never carries
+ * collaborator and teacher registration data, whoever the person is.
+ */
+const CATALOG_CLIENT_SCOPE: readonly Capability[] = CAPABILITIES.filter(
+  (capability) => capability !== "staff-records",
+);
+export const CLIENT_SCOPES: Readonly<Record<ApiClient, readonly Capability[]>> = {
+  app: CAPABILITIES,
+  chat: CATALOG_CLIENT_SCOPE,
+  cli: CATALOG_CLIENT_SCOPE,
+};
+
+/**
+ * Whether `role`, acting through `client`, holds every one of `capabilities`: the person must
+ * hold each one and the client must carry it. An unknown client carries nothing.
+ */
+export function hasCapabilitiesThrough(
+  role: StaffRole,
+  { client, capabilities }: { client: ApiClient; capabilities: readonly Capability[] },
+): boolean {
+  const scope = CLIENT_SCOPES[client] ?? [];
+  return (
+    hasCapabilities(role, capabilities) &&
+    capabilities.every((capability) => scope.includes(capability))
+  );
+}
+
 /** Whether `role` is an administrative profile. An unknown role is not. */
 export function isAdministrativeRole(role: StaffRole): boolean {
   return ADMINISTRATIVE_ROLES.includes(role);
