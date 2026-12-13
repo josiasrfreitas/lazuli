@@ -17,6 +17,7 @@ import { selectsByFinance } from "../students/finance-pending.js";
  * profile may change in between. The worker imports this module as `@lazuli/api/artifact-access`.
  */
 
+export type { Capability };
 type ExportSource = TableExportRequest["source"];
 type Listing = ExportSource["listing"];
 

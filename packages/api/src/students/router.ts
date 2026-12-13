@@ -162,15 +162,13 @@ export const studentsRouter = router({
       },
     }),
   ),
-  pendingActions: adminProcedure
-    .input(studentIdInputSchema)
-    .query(({ ctx, input }) =>
-      readStudentPendingActions(ctx.db, {
-        finance: holdsCapability(ctx.staffUser, CONTRACTS),
-        id: input.id,
-        now: ctx.now ?? new Date(),
-      }),
-    ),
+  pendingActions: adminProcedure.input(studentIdInputSchema).query(({ ctx, input }) =>
+    readStudentPendingActions(ctx.db, {
+      finance: holdsCapability(ctx.staffUser, CONTRACTS),
+      id: input.id,
+      now: ctx.now ?? new Date(),
+    }),
+  ),
   allocate: adminProcedure.input(studentIntakeAllocateSchema).mutation(({ ctx, input }) =>
     activityTransaction(ctx, {
       action: "enrollment.create",
@@ -320,16 +318,14 @@ export const studentsRouter = router({
     .query(({ ctx, input }) =>
       readStudentAttendanceHistory({ ...input, database: ctx.db, now: ctx.now ?? new Date() }),
     ),
-  byId: adminProcedure
-    .input(studentIdInputSchema)
-    .query(({ ctx, input }) =>
-      readStudentProfile({
-        finance: holdsCapability(ctx.staffUser, CONTRACTS),
-        database: ctx.db,
-        id: input.id,
-        now: ctx.now ?? new Date(),
-      }),
-    ),
+  byId: adminProcedure.input(studentIdInputSchema).query(({ ctx, input }) =>
+    readStudentProfile({
+      finance: holdsCapability(ctx.staffUser, CONTRACTS),
+      database: ctx.db,
+      id: input.id,
+      now: ctx.now ?? new Date(),
+    }),
+  ),
   search: adminProcedure
     .input(studentSearchInputSchema)
     .query(({ ctx, input }) => searchStudents({ database: ctx.db, values: input })),

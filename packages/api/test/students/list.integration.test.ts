@@ -519,7 +519,8 @@ function registerFinanceTest(): void {
     assert.equal(rowFor(secretary.rows, ANA).registrationPending, false);
     assert.equal(rowFor(secretary.rows, ANA).isScholarshipStudent, undefined);
     const restricted = asRole("SECRETARY").students;
-    assert.equal((await restricted.byId({ id })).isScholarshipStudent, undefined);
+    const profile = await restricted.byId({ id });
+    assert.equal(profile.isScholarshipStudent, undefined);
     const pending = await restricted.pendingActions({ id });
     assert.equal(pending.contract, null);
     assert.equal(

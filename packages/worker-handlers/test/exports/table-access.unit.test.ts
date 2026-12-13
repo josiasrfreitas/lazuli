@@ -7,8 +7,10 @@ import { processTableExport } from "../../src/exports/process.js";
 
 const id = "4fbca9ba-4f16-4c8c-9257-a08070685682";
 
+const empty = (): Promise<never[]> => Promise.resolve([]);
+
 for (const role of ["ADMIN", "SECRETARY"] as const) {
-  void test(`Alunos generated as ${role} requires the classes written at generation`, async (t) => {
+  void test(`Alunos generated as ${role} requires the classes written at generation`, async (testContext) => {
     const storage = getStorage();
     const artifact = {
       id,
@@ -19,7 +21,6 @@ for (const role of ["ADMIN", "SECRETARY"] as const) {
       fileName: "Alunos.xlsx",
       exportRequest: { source: { listing: "Alunos", filters: {} }, criteria: [] },
     };
-    const empty = () => Promise.resolve([]);
     const tx = {
       user: { findFirst: () => Promise.resolve({ role }) },
       period: { findMany: empty },
@@ -37,10 +38,12 @@ for (const role of ["ADMIN", "SECRETARY"] as const) {
     };
     const db = {
       ...client,
-      $transaction: (run: (transaction: typeof client) => Promise<unknown>) => run(client),
+      $transaction: <Result>(run: (transaction: typeof client) => Promise<Result>) => run(client),
     } as never as DatabaseClient;
-    t.mock.method(storage, "put", () => Promise.resolve({ bucket: storage.bucket, key: id }));
-    const read = t.mock.method(storage, "read", () =>
+    testContext.mock.method(storage, "put", () =>
+      Promise.resolve({ bucket: storage.bucket, key: id }),
+    );
+    const read = testContext.mock.method(storage, "read", () =>
       Promise.resolve({ bytes: new Uint8Array(), contentType: "application/octet-stream" }),
     );
     assert.deepEqual(await processTableExport(db, id), { status: "COMPLETED" });
@@ -55,11 +58,15 @@ for (const role of ["ADMIN", "SECRETARY"] as const) {
         roles: [current],
       },
     });
-    const download = (current: typeof role) => downloadTableExport(context(current), id);
-    assert.equal((await download(role)).status, 200);
-    assert.equal((await createCaller(context(role)).reports.getArtifact({ id })).id, id);
+    const download = (current: typeof role): Promise<Response> =>
+      downloadTableExport(context(current), id);
+    const own = await download(role);
+    assert.equal(own.status, 200);
+    const metadata = await createCaller(context(role)).reports.getArtifact({ id });
+    assert.equal(metadata.id, id);
     if (role === "ADMIN") {
-      assert.equal((await download("SECRETARY")).status, 403);
+      const afterDemotion = await download("SECRETARY");
+      assert.equal(afterDemotion.status, 403);
       await assert.rejects(createCaller(context("SECRETARY")).reports.getArtifact({ id }), {
         code: "FORBIDDEN",
       });
