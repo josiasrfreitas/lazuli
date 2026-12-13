@@ -2841,6 +2841,7 @@ model ChatUsage {
   /// Model requests made for this answer (a tool-using answer takes at least two).
   modelRequests            Int         @map("model_requests")
   durationMs               Int         @map("duration_ms")
+  status                   String      @default("finished")
   /// The SDK's unified finish reason, or `error` / `aborted` when the run did not finish.
   finishReason             String      @map("finish_reason")
   clientDisconnected       Boolean     @default(false) @map("client_disconnected")

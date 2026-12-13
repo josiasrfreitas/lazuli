@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, beforeEach, it } from "node:test";
 
+import { MockLanguageModelV4 } from "ai/test";
 import { createCaller, type Context, type StaffUser } from "@lazuli/api";
 import { db } from "@lazuli/db";
 
@@ -86,6 +87,7 @@ void it("records the session, the question, the answer with its tool calls, and 
     body: { messages: [userMessage(QUESTION)], modelId: "gpt-6.1-terra" },
   });
   const [usage] = await waitForUsage(1);
+  assert.equal(usage?.status, "finished");
   const session = await db.chatSession.findUniqueOrThrow({
     where: { id: sessionId ?? "" },
     include: { messages: { orderBy: { position: "asc" }, include: { toolCalls: true } } },
@@ -256,6 +258,7 @@ void it("finishes the answer and records full usage when the client disconnects 
   await reader.cancel();
 
   const [row] = await waitForUsage(1);
+  assert.equal(row?.status, "disconnected");
   assert.deepEqual(
     [
       row?.inputTokens,
@@ -411,13 +414,44 @@ function usageRows(): ReturnType<typeof db.chatUsage.findMany> {
   });
 }
 
-/** Rows are written when the run ends, which can be after the response body closed. */
+/** Rows are finalized when the run ends, which can be after the response body closed. */
 async function waitForUsage(count: number): Promise<Awaited<ReturnType<typeof usageRows>>> {
   const deadline = Date.now() + 5000;
   for (;;) {
     const rows = await usageRows();
-    if (rows.length >= count) return rows;
+    if (rows.length >= count && rows.every((row) => row.status !== "running")) return rows;
     if (Date.now() > deadline) throw new Error(`Expected ${count} usage rows before the deadline`);
     await new Promise((resolve) => setTimeout(resolve, SLOW_CHUNK_DELAY_MS));
   }
 }
+
+void it("counts the running answer and keeps the first step when the second throws", async () => {
+  let calls = 0;
+  const snapshots: unknown[][] = [];
+  const model = new MockLanguageModelV4({
+    doStream: async () => {
+      calls += 1;
+      const [row] = await usageRows();
+      const usage = await createCaller(context).chat.myUsage();
+      snapshots.push([
+        row?.status,
+        row?.inputTokens,
+        row?.outputTokens,
+        usage.amounts?.week.estimatedCostUsd,
+      ]);
+      if (calls === 1) return toolCallStep(SEMESTER, TOOL_STEP_USAGE);
+      throw new Error("second step failed");
+    },
+  });
+  const response = await createChatResponder({ createModel: () => model })(
+    context,
+    chatRequest({ messages: [userMessage(QUESTION)], modelId: "gpt-6-luna" }),
+  );
+  await readUiChunks(response);
+  const [row] = await waitForUsage(1);
+  assert.deepEqual(snapshots, [
+    ["running", 0, 0, 0],
+    ["running", 120, 30, 0.000027],
+  ]);
+  assert.deepEqual([row?.status, row?.inputTokens, row?.outputTokens], ["failed", 120, 30]);
+});

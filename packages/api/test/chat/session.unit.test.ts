@@ -193,3 +193,18 @@ async function waitForRecord(store: MemoryChatStore): Promise<ChatRunRecord> {
     await new Promise((resolve) => setTimeout(resolve, 20));
   }
 }
+
+void it("retries each failed write once without interrupting the answer", async () => {
+  const store = memoryChatStore();
+  const attempts: string[] = [];
+  store.recordRun = (run) => {
+    attempts.push(run.status);
+    return Promise.reject(new Error("write unavailable"));
+  };
+  const response = await memoryResponder({ createModel: greeter }, store)(
+    at(ADMIN_FIXTURE),
+    chatRequest({ messages: [userMessage(QUESTION)] }),
+  );
+  assert.match(await response.text(), /Olá/u);
+  assert.deepEqual(attempts, ["running", "running", "running", "running", "finished", "finished"]);
+});

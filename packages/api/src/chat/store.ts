@@ -27,6 +27,9 @@ export type ChatTurnStart = {
 };
 
 export type ChatRunRecord = {
+  messageId: string;
+  startedAt: Date;
+  status: "running" | "finished" | "failed" | "disconnected";
   staffUserId: string;
   sessionId: string;
   modelId: string;
@@ -174,11 +177,56 @@ export function prismaChatStore(db: Db): ChatStore {
 
 async function recordRun(db: Db, run: ChatRunRecord): Promise<void> {
   await db.$transaction(async (tx) => {
-    const message = await tx.chatMessage.create({
+    const messageId = run.messageId;
+    const counts = {
+      status: run.status,
+      inputTokens: run.inputTokens,
+      outputTokens: run.outputTokens,
+      cachedInputTokens: run.cachedInputTokens,
+      reasoningTokens: run.reasoningTokens,
+      modelRequests: run.modelRequests,
+      durationMs: run.durationMs,
+      finishReason: run.finishReason,
+      clientDisconnected: run.clientDisconnected,
+      serviceTier: run.serviceTier,
+    };
+    const existing = await tx.chatUsage.findUnique({
+      where: { messageId },
+      select: { status: true },
+    });
+    if (existing === null) {
+      await tx.chatMessage.create({
+        data: {
+          id: messageId,
+          sessionId: run.sessionId,
+          position: await nextPosition(tx, run.sessionId),
+          role: "ASSISTANT",
+          text: "",
+        },
+      });
+      await tx.chatUsage.create({
+        data: {
+          ...counts,
+          createdAt: run.startedAt,
+          staffUserId: run.staffUserId,
+          sessionId: run.sessionId,
+          messageId,
+          modelId: run.modelId,
+          inputUsdPerMillion: run.prices?.input ?? null,
+          cachedInputUsdPerMillion: run.prices?.cachedInput ?? null,
+          outputUsdPerMillion: run.prices?.output ?? null,
+
+          planKey: run.planKey,
+        },
+      });
+    } else {
+      if (existing.status !== "running") return;
+      await tx.chatUsage.update({ where: { messageId }, data: counts });
+    }
+    if (run.status === "running") return;
+    await tx.chatMessage.update({
+      where: { id: messageId },
       data: {
-        sessionId: run.sessionId,
-        position: await nextPosition(tx, run.sessionId),
-        role: "ASSISTANT",
         text: run.text.slice(0, MAX_TEXT_LENGTH),
         toolCalls: {
           create: run.toolCalls.map((call, position) => ({
@@ -189,28 +237,6 @@ async function recordRun(db: Db, run: ChatRunRecord): Promise<void> {
             outcome: OUTCOME[call.outcome],
           })),
         },
-      },
-      select: { id: true },
-    });
-    await tx.chatUsage.create({
-      data: {
-        staffUserId: run.staffUserId,
-        sessionId: run.sessionId,
-        messageId: message.id,
-        modelId: run.modelId,
-        inputTokens: run.inputTokens,
-        outputTokens: run.outputTokens,
-        cachedInputTokens: run.cachedInputTokens,
-        reasoningTokens: run.reasoningTokens,
-        modelRequests: run.modelRequests,
-        durationMs: run.durationMs,
-        finishReason: run.finishReason,
-        clientDisconnected: run.clientDisconnected,
-        inputUsdPerMillion: run.prices?.input ?? null,
-        cachedInputUsdPerMillion: run.prices?.cachedInput ?? null,
-        outputUsdPerMillion: run.prices?.output ?? null,
-        serviceTier: run.serviceTier,
-        planKey: run.planKey,
       },
     });
   });

@@ -125,6 +125,7 @@ export function createChatResponder(
     return streamChatAnswer({
       store: gate.store,
       sessionId: turn.sessionId,
+      startedAt: gate.now,
 
       messages: asked.messages,
       modelId,

@@ -160,7 +160,7 @@ export function memoryChatStore(overrides: Partial<ChatSettingsValues> = {}): Me
       return Promise.resolve({ sessionId: turn.sessionId ?? MEMORY_SESSION_ID });
     },
     recordRun: (run) => {
-      store.records.push(run);
+      if (run.status !== "running") store.records.push(run);
       return Promise.resolve();
     },
   };

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { createServiceLogger, safeError } from "@lazuli/logging";
 import {
   convertToModelMessages,
@@ -36,6 +37,7 @@ export type ChatRun = {
   messages: ChatUIMessage[];
   /** The session the question was recorded in; sent to the browser with the answer. */
   sessionId: string;
+  startedAt: Date;
   /** The school's active plan; recorded so usage can be compared by plan. */
   planKey: string;
   model: LanguageModel;
@@ -65,7 +67,7 @@ type UsageTotals = {
 };
 
 /**
- * Streams one answer as a UI message stream and writes its usage row when the run ends.
+ * Streams one answer as a UI message stream and writes its usage row after each completed step.
  *
  * The run is consumed on the server independently of the response body, so a client that
  * disconnects mid-stream does not abort the model call: the answer finishes, the provider reports
@@ -79,17 +81,20 @@ export async function streamChatAnswer(run: ChatRun): Promise<Response> {
   });
   const started = performance.now();
   const totals = emptyTotals();
+  const messageId = randomUUID();
   let recorded = false;
   const record = async (finishReason: string): Promise<void> => {
     if (recorded) return;
-    recorded = true;
+    recorded = finishReason !== "running";
     await writeUsage(run, {
+      messageId,
       ...totals,
       durationMs: Math.round(performance.now() - started),
       finishReason,
     });
   };
 
+  await record("running");
   const result = streamText({
     model: run.model,
     instructions: chatInstructions(run.today),
@@ -105,7 +110,7 @@ export async function streamChatAnswer(run: ChatRun): Promise<Response> {
     stopWhen: isStepCount(MAX_MODEL_REQUESTS),
     reasoning: run.reasoning ?? "low",
     maxOutputTokens: MAX_OUTPUT_TOKENS,
-    onStepEnd: (step) => {
+    onStepEnd: async (step) => {
       addStepUsage(totals, step.usage);
       totals.text += step.text;
       const tier = step.providerMetadata?.["openai"]?.["serviceTier"];
@@ -122,6 +127,7 @@ export async function streamChatAnswer(run: ChatRun): Promise<Response> {
           outcome: callOutcome(result === undefined ? undefined : { output: result.output }),
         });
       }
+      await record("running");
     },
     onEnd: ({ finishReason }) => record(finishReason),
     onError: async ({ error }) => {
@@ -191,26 +197,42 @@ function sumReported(total: number | null, value: number | undefined): number | 
   return value === undefined ? total : (total ?? 0) + value;
 }
 
-/** A failed write is logged, never surfaced: the answer already reached the person. */
+/** Retry the same cumulative snapshot once. Duplicate writes cannot add tokens. */
 async function writeUsage(
   run: ChatRun,
-  outcome: UsageTotals & { durationMs: number; finishReason: string },
+  outcome: UsageTotals & { messageId: string; durationMs: number; finishReason: string },
 ): Promise<void> {
-  try {
-    await run.store.recordRun({
-      staffUserId: run.staffUser.id,
-      sessionId: run.sessionId,
-      modelId: run.modelId,
-      ...outcome,
-      serviceTier: outcome.serviceTiers.length === 0 ? null : outcome.serviceTiers.join(","),
-      clientDisconnected: run.clientSignal?.aborted ?? false,
-      prices: chatModelPrice(run.modelId),
-      planKey: run.planKey,
-    });
-  } catch (error) {
-    logger.error(
-      { request_id: run.requestId, user_id: run.staffUser.id, ...safeError(error) },
-      "Chat usage could not be recorded",
-    );
+  const disconnected = run.clientSignal?.aborted ?? false;
+  const status = runStatus(outcome.finishReason, disconnected);
+  const attempts = 2;
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
+    try {
+      await run.store.recordRun({
+        status,
+        startedAt: run.startedAt,
+        staffUserId: run.staffUser.id,
+        sessionId: run.sessionId,
+        modelId: run.modelId,
+        ...outcome,
+        serviceTier: outcome.serviceTiers.length === 0 ? null : outcome.serviceTiers.join(","),
+        clientDisconnected: disconnected,
+        prices: chatModelPrice(run.modelId),
+        planKey: run.planKey,
+      });
+      return;
+    } catch (error) {
+      logger.error(
+        { request_id: run.requestId, user_id: run.staffUser.id, ...safeError(error) },
+        "Chat usage could not be recorded",
+      );
+    }
   }
+}
+function runStatus(
+  reason: string,
+  disconnected: boolean,
+): "running" | "finished" | "failed" | "disconnected" {
+  if (reason === "running") return "running";
+  if (reason === "error" || reason === "aborted") return "failed";
+  return disconnected ? "disconnected" : "finished";
 }
