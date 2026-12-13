@@ -1,13 +1,7 @@
 import type { AppliedPeriod, CellValue, ColumnType, Row } from "./definition.js";
 
-/*
- * What the model receives of a result. Every row always goes to the interface; the model gets
- * the shape (column types, row count, per-column summaries) and, only for a small aggregated
- * result with no person-identifying column, the rows themselves. Measured on the chat-measurement
- * branch (issue #365): one result of 3,030 rows is about 219k tokens as rows and under 500 as a
- * shape, but a shape alone once led the model to read a rise as a fall, so small aggregates go
- * with their rows.
- */
+/** Minimum number of people behind every group before exposing group-level values. */
+export const MODEL_MIN_GROUP_SIZE = 5;
 
 /** The most rows of an aggregated result the model may receive. */
 export const MODEL_ROW_LIMIT = 50;
@@ -100,38 +94,55 @@ export function summarizeColumn(column: ResultColumn, rows: readonly Row[]): Col
   return { ...base, ...textSummary(present.map(String), column) };
 }
 
-/**
- * The single rule for sending rows to the model: the result is aggregated (grouped, not one row
- * per record), has at most {@link MODEL_ROW_LIMIT} rows, and no column identifies a person.
- */
-export function modelReceivesRows(result: {
+type ModelResult = {
   aggregated: boolean;
-  rowCount: number;
-  columns: readonly Pick<ResultColumn, "identifiesPerson">[];
-}): boolean {
+  groupSizeMeasure?: string | undefined;
+  columns: readonly ResultColumn[];
+  rows: readonly Row[];
+};
+
+/** Evaluate the entire result before the caller's limit, including groups outside the page. */
+function permitsDetail(result: ModelResult): boolean {
+  const measure = result.groupSizeMeasure;
   return (
     result.aggregated &&
-    result.rowCount <= MODEL_ROW_LIMIT &&
-    !result.columns.some((column) => column.identifiesPerson)
+    measure !== undefined &&
+    !result.columns.some((column) => column.identifiesPerson) &&
+    result.rows.every((row) => {
+      const size = row[measure];
+      return typeof size === "number" && Number.isSafeInteger(size) && size >= MODEL_MIN_GROUP_SIZE;
+    })
   );
 }
 
-/** The model's copy of a result. */
-export function modelView(result: {
-  item: string;
-  period: AppliedPeriod;
-  aggregated: boolean;
-  truncated: boolean;
-  columns: readonly ResultColumn[];
-  rows: readonly Row[];
-}): ModelView {
+export function modelReceivesRows(result: ModelResult): boolean {
+  return result.rows.length <= MODEL_ROW_LIMIT && permitsDetail(result);
+}
+
+function totalsOnly(summary: ColumnSummary): ColumnSummary {
+  const { min: _min, max: _max, top: _top, ...totals } = summary;
+  return totals;
+}
+
+/** Summaries always cover all rows, so a top-one request cannot isolate a teacher's metrics. */
+export function modelView(
+  result: ModelResult & {
+    item: string;
+    period: AppliedPeriod;
+    limit?: number;
+  },
+): ModelView {
+  const detail = permitsDetail(result);
   const view: ModelView = {
     item: result.item,
     period: result.period,
     rowCount: result.rows.length,
-    truncated: result.truncated,
-    columns: result.columns.map((column) => summarizeColumn(column, result.rows)),
+    truncated: result.limit !== undefined && result.limit < result.rows.length,
+    columns: result.columns.map((column) => {
+      const summary = summarizeColumn(column, result.rows);
+      return detail ? summary : totalsOnly(summary);
+    }),
   };
-  if (modelReceivesRows({ ...result, rowCount: result.rows.length })) view.rows = [...result.rows];
+  if (modelReceivesRows(result)) view.rows = result.rows.slice(0, result.limit);
   return view;
 }

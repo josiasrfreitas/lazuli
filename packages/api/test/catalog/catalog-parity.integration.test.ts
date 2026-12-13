@@ -3,7 +3,7 @@ import { after, before, describe, it } from "node:test";
 
 import { db } from "@lazuli/db";
 
-import { catalogClientFor, createCaller, type Context } from "@lazuli/api";
+import { createCatalogClientForRequest, createCaller, type Context } from "@lazuli/api";
 
 import {
   ADMIN,
@@ -164,11 +164,25 @@ void describe("catalog items that mirror an existing read", () => {
     await db.$disconnect();
   });
 
+  void it("refuses the next request after the same person loses administrative access", async () => {
+    const first = createCatalogClientForRequest(context);
+    const next = createCatalogClientForRequest({
+      ...context,
+      staffUser: { ...ADMIN, role: "TEACHER" },
+    });
+    const allowed = await first.run("receita_mensal");
+    assert.equal(allowed.status, "ok");
+    assert.deepEqual(await next.run("receita_mensal"), {
+      status: "denied",
+      dataClass: "administrative",
+    });
+  });
+
   for (const [key, cases] of Object.entries(PARITY_CASES))
     for (const parity of cases)
       void it(`returns exactly the mirrored read's rows: ${key}, ${parity.name}`, async () => {
         const expected = await parity.expected(createCaller(context));
-        const result = await catalogClientFor(context).run(key, parity.input);
+        const result = await createCatalogClientForRequest(context).run(key, parity.input);
 
         assert.equal(result.status, "ok");
         const rows = result.status === "ok" ? result.rows : [];

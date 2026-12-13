@@ -1,5 +1,6 @@
 import { TRPCError } from "@trpc/server";
 
+import { setErrorReporter } from "@lazuli/logging";
 import type { Context, StaffUser } from "@lazuli/api";
 
 /*
@@ -67,4 +68,17 @@ export function failureOutcome(error: Error): Outcome {
 
 export function isRefusal(outcome: Outcome): boolean {
   return outcome === "UNAUTHORIZED" || outcome === "FORBIDDEN";
+}
+
+/** Observe the server-side cause independently of the sanitized catalog response. */
+export async function captureCatalogRead<T>(
+  read: () => Promise<T>,
+): Promise<{ result: T; errors: Error[] }> {
+  const errors: Error[] = [];
+  setErrorReporter((error) => errors.push(error));
+  try {
+    return { result: await read(), errors };
+  } finally {
+    setErrorReporter(undefined);
+  }
 }

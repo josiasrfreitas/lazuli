@@ -36,7 +36,7 @@ export {
   teacherProcedure,
 } from "./trpc/init.js";
 export { createTRPCContext } from "./trpc/context.js";
-export { catalogClientFor } from "./catalog/client.js";
+export { createCatalogClientForRequest } from "./catalog/client.js";
 export type { CatalogClient } from "./catalog/client.js";
 export type { CatalogListing, CatalogEntry } from "./catalog/listing.js";
 export type { CatalogResult, DeniedClass } from "./catalog/run.js";

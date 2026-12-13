@@ -1,16 +1,19 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { TRPCError } from "@trpc/server";
-
 import type { ApiClient } from "@lazuli/auth/capabilities";
 
 import type { JsonValue } from "../../src/catalog/definition.js";
 import { exportAccess } from "../../src/catalog/export.js";
 import { runCatalogKey, type CatalogResult } from "../../src/catalog/run.js";
 import { FIXTURE_ITEMS, sessionFor } from "../support/catalog-fixtures.js";
-import { CATALOG_ITEMS } from "../../src/catalog/items/index.js";
-import { PROFILES, databaseReached, type Profile } from "../support/catalog-probes.js";
+import { CATALOG_ITEMS } from "../../src/catalog/registry.js";
+import {
+  PROFILES,
+  captureCatalogRead,
+  databaseReached,
+  type Profile,
+} from "../support/catalog-probes.js";
 
 /*
  * Who may run and export each catalog item, for every profile and client, written out by hand.
@@ -36,28 +39,40 @@ const EXPECTED = `
 action  call                   client  ANON            SYSTEM_ADMIN  ADMIN               COORDINATOR          SECRETARY             TEACHER
 run     indicadores            app     administrative  read          read                read                 read                  administrative
 run     indicadores            chat    administrative  read          read                read                 read                  administrative
+run     indicadores            cli     administrative  read          read                read                 read                  administrative
 run     indicadores/professor  app     administrative  read          read                teacher-performance  teacher-performance   administrative
 run     indicadores/professor  chat    administrative  read          read                teacher-performance  teacher-performance   administrative
+run     indicadores/professor  cli     administrative  read          read                teacher-performance  teacher-performance   administrative
 run     receita                app     administrative  read          read                revenue-totals       revenue-totals        administrative
 run     receita                chat    administrative  read          read                revenue-totals       revenue-totals        administrative
+run     receita                cli     administrative  read          read                revenue-totals       revenue-totals        administrative
 run     alunos/situacao        app     administrative  ok            ok                  ok                   contracts-receivables administrative
 run     alunos/situacao        chat    administrative  ok            ok                  ok                   contracts-receivables administrative
+run     alunos/situacao        cli     administrative  ok            ok                  ok                   contracts-receivables administrative
 run     pendente               app     administrative  ok            pending-validation  pending-validation   pending-validation    administrative
 run     pendente               chat    invalid         invalid       invalid             invalid              invalid               invalid
+run     pendente               cli     invalid         invalid       invalid             invalid              invalid               invalid
 run     colaboradores          app     administrative  ok            ok                  staff-records        staff-records         administrative
 run     colaboradores          chat    administrative  staff-records staff-records       staff-records        staff-records         administrative
+run     colaboradores          cli     administrative  staff-records staff-records       staff-records        staff-records         administrative
 export  indicadores            app     administrative  allowed       allowed             allowed              allowed               administrative
 export  indicadores            chat    client          client        client              client               client                client
+export  indicadores            cli     client          client        client              client               client                client
 export  indicadores/professor  app     administrative  allowed       allowed             teacher-performance  teacher-performance   administrative
 export  indicadores/professor  chat    client          client        client              client               client                client
+export  indicadores/professor  cli     client          client        client              client               client                client
 export  receita                app     administrative  allowed       allowed             revenue-totals       revenue-totals        administrative
 export  receita                chat    client          client        client              client               client                client
+export  receita                cli     client          client        client              client               client                client
 export  alunos/situacao        app     administrative  allowed       allowed             allowed              contracts-receivables administrative
 export  alunos/situacao        chat    client          client        client              client               client                client
+export  alunos/situacao        cli     client          client        client              client               client                client
 export  pendente               app     administrative  allowed       pending-validation  pending-validation   pending-validation    administrative
 export  pendente               chat    client          client        client              client               client                client
+export  pendente               cli     client          client        client              client               client                client
 export  colaboradores          app     administrative  allowed       allowed             staff-records        staff-records         administrative
 export  colaboradores          chat    client          client        client              client               client                client
+export  colaboradores          cli     client          client        client              client               client                client
 `;
 
 type Expected = { action: string; call: string; client: ApiClient; cells: Record<Profile, string> };
@@ -84,14 +99,6 @@ function resultOutcome(result: CatalogResult): string {
   return result.status === "denied" ? result.dataClass : "invalid";
 }
 
-/** A thrown read is `read` only when it is the stand-in database; a gate refusing is a defect. */
-function thrownOutcome(error: Error): string {
-  if (error instanceof TRPCError && error.cause === databaseReached) return "read";
-  return error instanceof TRPCError
-    ? `procedure refused ${error.code}`
-    : `unexpected ${String(error)}`;
-}
-
 async function observe(
   row: Pick<Expected, "action" | "call" | "client">,
   profile: Profile,
@@ -102,7 +109,13 @@ async function observe(
     const decision = exportAccess(session, call);
     return decision.status === "allowed" ? "allowed" : resultOutcome(decision);
   }
-  return runCatalogKey(session, call).then(resultOutcome, thrownOutcome);
+  const { result, errors } = await captureCatalogRead(() => runCatalogKey(session, call));
+  if (result.status === "error") {
+    assert.equal(errors[0], databaseReached);
+    return "read";
+  }
+  assert.deepEqual(errors, []);
+  return resultOutcome(result);
 }
 
 void describe("catalog access: every item × profile × client, viewing and exporting", () => {
@@ -120,13 +133,13 @@ void describe("catalog access: every item × profile × client, viewing and expo
     assert.deepEqual(differences, []);
   });
 
-  void it("covers every item of the registry and every test item, for both actions and both clients", () => {
+  void it("covers every item of the registry and every test item, for both actions and all three clients", () => {
     const covered = new Set(
       expectedRows().map((row) => `${row.action} ${CALLS[row.call]!.key} ${row.client}`),
     );
     const missing = [...CATALOG_ITEMS, ...FIXTURE_ITEMS].flatMap((item) =>
       ["run", "export"].flatMap((action) =>
-        ["app", "chat"].flatMap((client) => {
+        ["app", "chat", "cli"].flatMap((client) => {
           const cell = `${action} ${item.key} ${client}`;
           return covered.has(cell) ? [] : [cell];
         }),

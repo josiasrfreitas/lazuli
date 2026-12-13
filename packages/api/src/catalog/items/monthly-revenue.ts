@@ -26,6 +26,7 @@ export const monthlyRevenue = defineCatalogItem({
   dimensions: { mes: { label: "Mês", type: "date" } },
   groupBy: { default: ["mes"], min: 1, max: 1 },
   filters: {},
+  // No groupSizeMeasure: finance.analytics reports amounts, not a distinct payer count.
   measures: {
     previsto: { label: "Previsto", type: "money" },
     recebido: { label: "Recebido", type: "money" },

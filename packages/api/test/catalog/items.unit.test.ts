@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { runCatalogKey } from "../../src/catalog/run.js";
-import { sessionFor } from "../support/catalog-fixtures.js";
+import { TRPCError } from "@trpc/server";
+
+import { runCatalogItem, runCatalogKey } from "../../src/catalog/run.js";
+import { personLevelItem, sessionFor } from "../support/catalog-fixtures.js";
 import { CANNED, recordingReads } from "../support/catalog-reads.js";
 import type { Profile } from "../support/catalog-probes.js";
 
@@ -66,6 +68,22 @@ void describe("indicadores_pedagogicos", () => {
     assert.equal(admin.calls[1]?.input?.periodId, "00000000-0000-0000-0000-00000000d001");
     assert.equal(result.status === "ok" && result.rows[0]?.professor, "Professora Ana");
     assert.equal(result.status === "ok" && /Ana|Beto/u.test(JSON.stringify(result.model)), false);
+  });
+
+  void it("withholds teacher extrema even when sorting and limiting to one teacher", async () => {
+    const result = await runCatalogKey(session("ADMIN", "chat"), {
+      key: "indicadores_pedagogicos",
+      input: { groupBy: ["professor"], sort: { column: "alunos", direction: "desc" }, limit: 1 },
+    });
+    assert.equal(result.status, "ok");
+    if (result.status !== "ok") return;
+    assert.equal(result.rows.length, 1);
+    assert.equal(result.model.rows, undefined);
+    assert.equal(result.model.rowCount, 2);
+    const students = result.model.columns.find((column) => column.name === "alunos");
+    assert.equal(students?.mean, 10);
+    assert.equal(students?.min, undefined);
+    assert.equal(students?.max, undefined);
   });
 
   void it("refuses grouping by teacher to COORDINATOR before reading anything", async () => {
@@ -139,5 +157,33 @@ void describe("receita_mensal", () => {
       assert.deepEqual(result, { status: "denied", dataClass: "revenue-totals" });
       assert.deepEqual(restricted.calls, []);
     }
+  });
+});
+
+void describe("catalog failure boundary", () => {
+  void it("returns a bare failure for database and nested procedure errors", async () => {
+    const error = new Error("private student data");
+    for (const failure of [error, new TRPCError({ code: "INTERNAL_SERVER_ERROR", cause: error })]) {
+      const result = await runCatalogItem(session("ADMIN", "chat"), {
+        item: { ...personLevelItem, run: () => Promise.reject(failure) },
+      });
+      assert.deepEqual(result, { status: "error" });
+    }
+  });
+
+  void it("maps a forbidden read to a denial without the procedure message", async () => {
+    const result = await runCatalogItem(session("ADMIN", "chat"), {
+      item: {
+        ...personLevelItem,
+        run: () =>
+          Promise.reject(
+            new TRPCError({
+              code: "FORBIDDEN",
+              message: "private student data",
+            }),
+          ),
+      },
+    });
+    assert.deepEqual(result, { status: "denied", dataClass: "procedure" });
   });
 });

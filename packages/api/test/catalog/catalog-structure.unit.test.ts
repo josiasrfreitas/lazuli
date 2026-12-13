@@ -1,22 +1,23 @@
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync } from "node:fs";
 import path from "node:path";
 import { describe, it } from "node:test";
 
 import { TRPCError } from "@trpc/server";
 
-import { catalogClientFor, createCaller, type Context } from "@lazuli/api";
+import { createCatalogClientForRequest, createCaller, type Context } from "@lazuli/api";
 
 import type { CatalogItem } from "../../src/catalog/definition.js";
-import { CATALOG_ITEMS } from "../../src/catalog/items/index.js";
+import { CATALOG_ITEMS } from "../../src/catalog/registry.js";
 import { listCatalog } from "../../src/catalog/listing.js";
-import { dashboardRouter } from "../../src/dashboard/router.js";
-import { financeRouter } from "../../src/finance/router.js";
+import { catalogReadRouter } from "../../src/catalog/reads.js";
+import { forbiddenImports } from "../support/catalog-imports.js";
 import { PROCEDURE_ACCESS_TABLE } from "../trpc/procedure-access.expected.js";
 import { PARITY_CASES } from "../support/catalog-parity.js";
 import { pendingItem, sessionFor } from "../support/catalog-fixtures.js";
 import {
   PROFILES,
+  captureCatalogRead,
   databaseReached,
   identity,
   unreachableDatabase,
@@ -24,54 +25,19 @@ import {
 
 const CATALOG_SOURCE = path.resolve(import.meta.dirname, "../../src/catalog");
 
-/** What catalog code may import. No database, no Prisma, no Kysely, no write module. */
-const ALLOWED_IMPORTS = new Set([
-  "@lazuli/auth/capabilities",
-  "@lazuli/domain",
-  "@lazuli/validators",
-  "../trpc/context.js",
-  "../trpc/init.js",
-  "../trpc/rbac.js",
-  "../dashboard/router.js",
-  "../finance/router.js",
-  "../reports/artifact-access.js",
-]);
-/** An item file may import only the definition: it reaches data through `reads` alone. */
-const ITEM_IMPORTS = new Set(["../definition.js"]);
-
 function catalogFiles(): string[] {
   return readdirSync(CATALOG_SOURCE, { recursive: true, withFileTypes: true })
-    .filter((entry) => entry.isFile() && entry.name.endsWith(".ts"))
+    .filter((entry) => entry.isFile() && /\.[cm]?[jt]sx?$/u.test(entry.name))
     .map((entry) => path.join(entry.parentPath, entry.name));
 }
 
-function importsOf(file: string): string[] {
-  return [...readFileSync(file, "utf8").matchAll(/from\s+"([^"]+)"/gu)].map((match) => match[1]!);
-}
-
-function forbiddenImports(file: string): string[] {
-  const relative = path.relative(CATALOG_SOURCE, file);
-  const inItems = relative.startsWith("items/");
-  // The registry also imports its sibling item files.
-  const allowed = (specifier: string): boolean =>
-    inItems
-      ? ITEM_IMPORTS.has(specifier) || (relative === "items/index.ts" && specifier.startsWith("./"))
-      : ALLOWED_IMPORTS.has(specifier) || specifier.startsWith("./");
-  return importsOf(file)
-    .filter((specifier) => !allowed(specifier))
-    .map((specifier) => `${relative}: ${specifier}`);
-}
-
-type Kind = { _def: { type: string } };
 function readQueries(): string[] {
-  const dashboard: Record<string, Kind> = dashboardRouter._def.procedures;
-  const finance: Record<string, Kind> = financeRouter._def.procedures;
-  const routers = { dashboard, finance };
-  return Object.entries(routers).flatMap(([name, procedures]) =>
-    Object.entries(procedures)
-      .filter(([, procedure]) => procedure._def.type === "query")
-      .map(([procedure]) => `${name}.${procedure}`),
-  );
+  // tRPC flattens nested procedure names at runtime.
+  const flat: Record<string, { _def: { type: string } }> = catalogReadRouter._def
+    .procedures as never;
+  const procedures = Object.entries(flat);
+  assert.ok(procedures.every(([, procedure]) => procedure._def.type === "query"));
+  return procedures.map(([name]) => name);
 }
 
 function derivedProblem(item: CatalogItem): string | false {
@@ -86,6 +52,14 @@ function derivedProblem(item: CatalogItem): string | false {
   );
 }
 
+function groupSizeProblem(item: CatalogItem): string | false {
+  return (
+    item.groupSizeMeasure !== undefined &&
+    item.measures[item.groupSizeMeasure]?.type !== "number" &&
+    "group size must name a numeric measure"
+  );
+}
+
 function declarationProblems(item: CatalogItem): string[] {
   const dimensions = Object.keys(item.dimensions);
   const problems = [
@@ -97,6 +71,7 @@ function declarationProblems(item: CatalogItem): string[] {
     (item.groupBy.default.length < item.groupBy.min ||
       item.groupBy.default.length > item.groupBy.max) &&
       "default groupBy outside min/max",
+    groupSizeProblem(item),
     derivedProblem(item),
     item.provenance.kind === "new-validated" &&
       !/^\d{4}-\d{2}-\d{2}$/u.test(item.provenance.validatedOn) &&
@@ -126,10 +101,26 @@ void describe("catalog structure", () => {
     );
 
     assert.deepEqual(
-      files.flatMap((file) => forbiddenImports(file)),
+      files.flatMap((file) => forbiddenImports(file, path.relative(CATALOG_SOURCE, file))),
       [],
     );
   });
+
+  void it("exposes exactly the three named queries to catalog items", () => {
+    assert.deepEqual(readQueries().toSorted(), [
+      "dashboard.pedagogicalIndicators",
+      "dashboard.pedagogicalPeriods",
+      "finance.analytics",
+    ]);
+  });
+
+  const fixtures = path.join(import.meta.dirname, "fixtures");
+  for (const name of readdirSync(fixtures)) {
+    void it(`rejects the import bypass in ${name}`, () => {
+      const relative = name.startsWith("item-") ? "items/example.ts" : "definition.ts";
+      assert.ok(forbiddenImports(path.join(fixtures, name), relative).length > 0);
+    });
+  }
 
   void it("declares every item consistently", () => {
     const keys = CATALOG_ITEMS.map((item) => item.key);
@@ -239,18 +230,17 @@ function context(profile: (typeof PROFILES)[number]): Context {
 
 void describe("the chat's entry point", () => {
   void it("hands out only list and run, bound to the person through the chat", async () => {
-    const coordinator = catalogClientFor(context("COORDINATOR"));
-    const admin = catalogClientFor(context("ADMIN"));
+    const coordinator = createCatalogClientForRequest(context("COORDINATOR"));
+    const admin = createCatalogClientForRequest(context("ADMIN"));
 
     assert.deepEqual(Object.keys(coordinator).toSorted(), ["list", "run"]);
     assert.deepEqual(await coordinator.run("receita_mensal"), {
       status: "denied",
       dataClass: "revenue-totals",
     });
-    await assert.rejects(
-      admin.run("receita_mensal"),
-      (error: Error) => error instanceof TRPCError && error.cause === databaseReached,
-    );
+    const { result, errors } = await captureCatalogRead(() => admin.run("receita_mensal"));
+    assert.deepEqual(result, { status: "error" });
+    assert.equal(errors[0], databaseReached);
     assert.equal(
       admin.list().prompt,
       listCatalog(sessionFor("ADMIN", { client: "chat", items: CATALOG_ITEMS })).prompt,

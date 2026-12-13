@@ -25,6 +25,7 @@ export const pedagogicalIndicators = defineCatalogItem({
   },
   groupBy: { default: ["faixa_etaria"], min: 1, max: 1 },
   filters: {},
+  groupSizeMeasure: "alunos",
   measures: {
     alunos: { label: "Alunos", type: "number" },
     frequencia_pct: { label: "Frequência", type: "percent" },

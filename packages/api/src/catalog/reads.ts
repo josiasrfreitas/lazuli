@@ -6,14 +6,16 @@ import type { Context } from "../trpc/context.js";
 import { createCallerFactory, router } from "../trpc/init.js";
 import { catalogReadContext } from "./read-context.js";
 
-/*
- * The existing reads the catalog may call, and nothing else: the dashboard reads and the finance
- * module's router (finance data only through the finance module, ADR 0018). Add a sub-router here
- * only when an item needs one of its reads. The callers are bound to a catalog read context, so
- * every procedure runs its own role and capability gates as the person, narrowed to the client,
- * and refuses every mutation (`trpc/init.ts`, client boundary).
- */
-const catalogReadRouter = router({ dashboard: dashboardRouter, finance: financeRouter });
+/** Add only the named queries an item needs, retaining each procedure's own gates. */
+export const catalogReadRouter = router({
+  dashboard: {
+    pedagogicalPeriods: dashboardRouter.pedagogicalPeriods, // administrative
+    pedagogicalIndicators: dashboardRouter.pedagogicalIndicators, // administrative + teacher-performance by teacher
+  },
+  finance: {
+    analytics: financeRouter.analytics, // revenue-totals
+  },
+});
 const createReadCaller = createCallerFactory(catalogReadRouter);
 
 type ProcedureKind = { _def: { type: string } };

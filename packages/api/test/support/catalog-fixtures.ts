@@ -2,7 +2,7 @@ import type { ApiClient } from "@lazuli/auth/capabilities";
 
 import { catalogSession } from "../../src/catalog/client.js";
 import { defineCatalogItem, type CatalogItem, type Row } from "../../src/catalog/definition.js";
-import { CATALOG_ITEMS } from "../../src/catalog/items/index.js";
+import { CATALOG_ITEMS } from "../../src/catalog/registry.js";
 import type { CatalogSession } from "../../src/catalog/run.js";
 import { identity, unreachableDatabase, type Profile } from "./catalog-probes.js";
 

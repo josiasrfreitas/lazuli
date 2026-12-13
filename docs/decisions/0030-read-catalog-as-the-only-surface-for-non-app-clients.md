@@ -33,20 +33,26 @@ personal token may follow. Sensitive data is already separated by capability
   (an unforgeable mark that a copy drops). That context keeps the person, narrows the capability
   checks in `rbac.ts` to the client's scope, and reaches queries only; its type removes mutations,
   so an item calling one does not compile. Items get no database handle.
-- **The chat calls the catalog in-process.** `catalogClientFor(context)` returns an object with
+- **The chat calls the catalog in-process.** `createCatalogClientForRequest(context)` returns an object with
   `list` and `run` bound to the person through `chat`; no token travels over HTTP and no new
   process exists. The web application is also a catalog client (`catalog.list`, `catalog.run`)
-  for the fixed views on the same page.
+  for the fixed views on the same page. Resolve the session and build a fresh client on every
+  request, including every conversation turn. Never cache the client across requests.
 - **Refusals are typed results**, not exceptions: `denied` carries only the data class refused
   (a capability, `administrative`, `pending-validation` or `client`), never rows or a row count;
   `invalid` carries a message the model can act on. A pending item hidden from a client is
-  answered like a key that does not exist.
-- **The interface and the model receive different things.** Every row goes to the interface. The
-  model receives the shape (column types, row count, per-column min, max, sum and mean, or
-  distinct count and top values) and, only when the result is grouped, has at most 50 rows
-  (`MODEL_ROW_LIMIT`) and no person-identifying column, the rows themselves. Values of
-  person-identifying columns never reach the model. A person-level item may still be filtered by
-  a name typed in the question; the rows go to the interface only.
+  answered like a key that does not exist. A forbidden procedure returns `denied` with class
+  `procedure`. Unexpected failures return only `{ status: "error" }`. Server logs retain the request
+  ID and sanitized failure details without messages, inputs or student data.
+- **The interface and the model receive different things.** The interface receives the requested
+  rows. The provider receives the shape, full row count and numeric totals or means calculated
+  before applying the requested limit. Only grouped results with a declared people count
+  (`groupSizeMeasure`), at least five people in every group (`MODEL_MIN_GROUP_SIZE`) and no
+  person-identifying column may include extrema and frequent values. Such results may include
+  the requested rows when the full result has at most 50 rows (`MODEL_ROW_LIMIT`).
+  Pedagogical indicators use `alunos`. Monthly revenue has no reliable payer count and sends
+  summaries only. These rules suppress direct identifiers and small-group rows. Totals and means
+  can still reveal a value when only one observation contributes.
 - **The listing is the same for every profile.** It lists every item offered to the client,
   denied or not, with a compact deterministic prompt text, so the provider's prompt cache holds
   and a restricted person gets a refusal rather than a model unaware the data exists. Only the
@@ -72,8 +78,19 @@ personal token may follow. Sensitive data is already separated by capability
   the procedure access table must equal what its items require.
 - A procedure added to the router is refused to the chat without anyone remembering to do so.
 - Items are queries; heavy or scheduled work still crosses the worker boundary (ADR 0003).
-- The chat, in its first version, carries no staff records and sends no person's values to the
-  model provider.
+- The chat carries no staff records. Only the model view may be forwarded to the provider.
+
+## How to add an item
+
+1. Add each required query explicitly in `reads.ts`, document its capability gate and update the
+   exact query list test. Never mount a whole sub-router. Review downstream checks before adding
+   any path through `table-exports/request.ts`, `reports/get-artifact.ts` or `private-export.ts`.
+   Those paths check the role alone and would ignore the client scope.
+2. Import only `../definition.js` in the item. Declare provenance, capabilities, export rules and
+   identifying columns. Set `groupSizeMeasure` only for a reliable count of people per row.
+   Without it the model receives summaries only. Test small groups, limits and the model view.
+3. Append the item in `registry.ts`. Cover all profiles for app, chat and CLI in the access table,
+   update procedure data classes and add real-data parity cases for mirrored queries.
 
 ## Alternatives
 

@@ -1,3 +1,5 @@
+import { TRPCError } from "@trpc/server";
+import { createServiceLogger, safeError } from "@lazuli/logging";
 import type { ApiClient, Capability } from "@lazuli/auth/capabilities";
 import { saoPauloDateOnly } from "@lazuli/domain";
 
@@ -22,6 +24,7 @@ import { modelView, type ModelView, type ResultColumn } from "./shape.js";
  * client's scope (`holdsCapability` in `trpc/rbac.ts`, the same check every procedure uses).
  */
 export type CatalogSession = {
+  requestId?: string | undefined;
   staffUser: StaffUser | null;
   client: ApiClient;
   reads: CatalogReads;
@@ -39,7 +42,12 @@ export type CatalogSession = {
  * - `pending-validation`: a `new-pending` item, open to SYSTEM_ADMIN only;
  * - `client`: the action is not open to this client (exports are `app` only).
  */
-export type DeniedClass = Capability | "administrative" | "pending-validation" | "client";
+export type DeniedClass =
+  | Capability
+  | "administrative"
+  | "pending-validation"
+  | "client"
+  | "procedure";
 
 /**
  * The result of running an item. A refusal is a value, not an exception: `denied` names the data
@@ -56,8 +64,10 @@ export type CatalogResult =
       model: ModelView;
     }
   | { status: "denied"; dataClass: DeniedClass }
-  | { status: "invalid"; message: string };
+  | { status: "invalid"; message: string }
+  | { status: "error" };
 
+const logger = createServiceLogger("web");
 const MONTH_LENGTH = 7;
 const YEAR_LENGTH = 4;
 
@@ -171,27 +181,45 @@ export function authorize(
 /** Runs `item` for the session. Nothing is read before every check has passed. */
 export async function runCatalogItem(
   session: CatalogSession,
+  request: { item: CatalogItem; input?: JsonValue | undefined },
+): Promise<CatalogResult> {
+  try {
+    return await executeItem(session, request);
+  } catch (error) {
+    if (error instanceof CatalogInputError) return invalid(error.message);
+    if (error instanceof TRPCError && error.code === "FORBIDDEN")
+      return { status: "denied", dataClass: "procedure" };
+    const failure = safeError(error instanceof TRPCError ? (error.cause ?? error) : error);
+    logger.error(
+      {
+        request_id: session.requestId,
+        error_name: failure.error_name,
+        error_code: failure.error_code,
+        error_stack: failure.error_stack,
+      },
+      "Catalog read failed",
+    );
+    return { status: "error" };
+  }
+}
+
+async function executeItem(
+  session: CatalogSession,
   { item, input: rawInput }: { item: CatalogItem; input?: JsonValue | undefined },
 ): Promise<CatalogResult> {
   const decision = authorize(session, { item, input: rawInput });
   if ("status" in decision) return decision;
   const { input, groupBy } = decision;
   const today = saoPauloDateOnly(session.now);
-  let output;
-  try {
-    output = await item.run(
-      {
-        period: requestedPeriod(item, { input, today }),
-        groupBy,
-        filters: definedFilters(input),
-        today,
-      },
-      session.reads,
-    );
-  } catch (error) {
-    if (error instanceof CatalogInputError) return invalid(error.message);
-    throw error;
-  }
+  const output = await item.run(
+    {
+      period: requestedPeriod(item, { input, today }),
+      groupBy,
+      filters: definedFilters(input),
+      today,
+    },
+    session.reads,
+  );
   const columns = resultColumns(item, {
     groupBy,
     visible: (name) => missingCapability(session, columnRequires(item, name)) === null,
@@ -212,9 +240,10 @@ export async function runCatalogItem(
       item: item.key,
       period: output.period,
       aggregated: groupBy.length > 0,
-      truncated: rows.length < all.length,
+      groupSizeMeasure: item.groupSizeMeasure,
+      limit: rows.length,
       columns,
-      rows,
+      rows: all,
     }),
   };
 }

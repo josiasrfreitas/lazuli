@@ -10,7 +10,7 @@ import {
   summarizeColumn,
   type ResultColumn,
 } from "../../src/catalog/shape.js";
-import { personLevelItem, sessionFor } from "../support/catalog-fixtures.js";
+import { pendingItem, personLevelItem, sessionFor } from "../support/catalog-fixtures.js";
 
 const MONTH: ResultColumn = { name: "mes", label: "Mês", type: "date", identifiesPerson: false };
 const AMOUNT: ResultColumn = {
@@ -39,7 +39,11 @@ const STUDENT: ResultColumn = {
 };
 
 function rowsOf(count: number): Row[] {
-  return Array.from({ length: count }, (_unused, index) => ({ turma: `T${index}`, valor: index }));
+  return Array.from({ length: count }, (_unused, index) => ({
+    turma: `T${index}`,
+    valor: index,
+    alunos: 5,
+  }));
 }
 
 void describe("what the model receives", () => {
@@ -48,18 +52,35 @@ void describe("what the model receives", () => {
 
     assert.equal(MODEL_ROW_LIMIT, 50);
     assert.deepEqual(
-      [49, 50, 51].map((rowCount) => modelReceivesRows({ aggregated: true, rowCount, columns })),
+      [49, 50, 51].map((rowCount) =>
+        modelReceivesRows({
+          aggregated: true,
+          rows: rowsOf(rowCount),
+          groupSizeMeasure: "alunos",
+          columns,
+        }),
+      ),
       [true, true, false],
     );
   });
 
   void it("never sends rows holding a person-identifying column, nor one row per record", () => {
     assert.equal(
-      modelReceivesRows({ aggregated: true, rowCount: 3, columns: [STUDENT, AMOUNT] }),
+      modelReceivesRows({
+        aggregated: true,
+        rows: rowsOf(3),
+        groupSizeMeasure: "alunos",
+        columns: [STUDENT, AMOUNT],
+      }),
       false,
     );
     assert.equal(
-      modelReceivesRows({ aggregated: false, rowCount: 3, columns: [CLASS, AMOUNT] }),
+      modelReceivesRows({
+        aggregated: false,
+        rows: rowsOf(3),
+        groupSizeMeasure: "alunos",
+        columns: [CLASS, AMOUNT],
+      }),
       false,
     );
   });
@@ -126,7 +147,7 @@ void describe("what the model receives", () => {
         item: "x",
         period: { kind: "none" },
         aggregated: true,
-        truncated: false,
+        groupSizeMeasure: "alunos",
         columns: [STUDENT, AMOUNT],
         rows,
       });
@@ -144,7 +165,7 @@ void describe("what the model receives", () => {
       item: "x",
       period: { kind: "none" },
       aggregated: true,
-      truncated: false,
+      groupSizeMeasure: "alunos",
       columns: [CLASS, AMOUNT],
       rows,
     });
@@ -173,12 +194,78 @@ void describe("questions about one person", () => {
     assert.equal(result.model.rows, undefined);
   });
 
-  void it("sends the rows of the same item to the model once grouped by a column that names no one", async () => {
+  void it("withholds grouped rows when the item has no people count", async () => {
     const result = await runCatalogItem(sessionFor("ADMIN", { client: "chat" }), {
       item: personLevelItem,
       input: { groupBy: ["turma"] },
     });
 
-    assert.equal(result.status === "ok" && result.model.rows?.length, 2);
+    assert.equal(result.status, "ok");
+    if (result.status !== "ok") return;
+    assert.equal(result.rows.length, 2);
+    assert.equal(result.model.rows, undefined);
+  });
+});
+
+void describe("minimum group size for the model", () => {
+  for (const size of [4, 5, 6]) {
+    void it(`checks group size ${size} and retains totals over a single row`, () => {
+      const rows = [{ alunos: size, valor: 20 }];
+      const view = modelView({
+        item: "x",
+        period: { kind: "none" },
+        aggregated: true,
+        columns: [AMOUNT],
+        rows,
+        groupSizeMeasure: "alunos",
+      });
+      assert.equal(view.columns[0]?.sum, 20);
+      assert.equal(view.columns[0]?.mean, 20);
+      assert.deepEqual(view.rows, size === 4 ? undefined : rows);
+      assert.equal(view.columns[0]?.min, size === 4 ? undefined : 20);
+      assert.equal(view.columns[0]?.max, size === 4 ? undefined : 20);
+    });
+  }
+
+  void it("withholds rows, values and extrema without a declared size measure", () => {
+    const view = modelView({
+      item: "x",
+      period: { kind: "none" },
+      aggregated: true,
+      columns: [AMOUNT, MONTH],
+      rows: [{ alunos: 50, valor: 12, mes: "2026-01" }],
+    });
+    assert.equal(view.rows, undefined);
+    assert.equal(view.columns[0]?.min, undefined);
+    assert.equal(view.columns[0]?.max, undefined);
+    assert.equal(view.columns[1]?.top, undefined);
+    assert.equal(view.columns[1]?.min, undefined);
+    assert.equal(view.columns[1]?.max, undefined);
+  });
+
+  void it("checks every group and summarizes before sorting and limiting to one row", async () => {
+    const result = await runCatalogItem(sessionFor("SYSTEM_ADMIN", { client: "app" }), {
+      item: {
+        ...pendingItem,
+        groupSizeMeasure: "alunos",
+        run: () =>
+          Promise.resolve({
+            period: { kind: "none" },
+            rows: [
+              { turma: "A", alunos: 4 },
+              { turma: "B", alunos: 6 },
+            ],
+          }),
+      },
+      input: { sort: { column: "alunos", direction: "desc" }, limit: 1 },
+    });
+    assert.equal(result.status, "ok");
+    if (result.status !== "ok") return;
+    assert.deepEqual(result.rows, [{ turma: "B", alunos: 6 }]);
+    assert.equal(result.model.rows, undefined);
+    assert.equal(result.model.rowCount, 2);
+    assert.equal(result.model.columns[1]?.sum, 10);
+    assert.equal(result.model.columns[1]?.min, undefined);
+    assert.equal(result.model.columns[1]?.max, undefined);
   });
 });

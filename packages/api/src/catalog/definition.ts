@@ -136,6 +136,8 @@ export type CatalogItem = {
   /** Dimensions grouped when the call names none, and how many a call may name. */
   groupBy: { default: readonly string[]; min: number; max: number };
   filters: Readonly<Record<string, FilterDeclaration>>;
+  /** Measure counting people behind each group. Omit when no reliable count exists. */
+  groupSizeMeasure?: string;
   measures: Readonly<Record<string, ColumnDeclaration>>;
   derived?: Readonly<Record<string, DerivedColumnDeclaration>>;
   /**
