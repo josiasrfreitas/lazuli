@@ -16,7 +16,6 @@ const ROLES: readonly StaffRole[] = [
   "COORDINATOR",
   "SECRETARY",
   "TEACHER",
-  "FINANCE",
 ];
 
 /** The owner's decision of 13/12/2026, written out by hand: who holds each data class. */

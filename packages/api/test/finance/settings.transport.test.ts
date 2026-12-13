@@ -94,12 +94,7 @@ void describe("settings over HTTP", { concurrency: 1 }, () => {
       assert.equal(price.adult.cashCents, 73440);
       assert.equal(price.cardFeeRates["6"], 10);
     }
-    for (const staffUser of [
-      TEACHER,
-      { ...ADMIN, role: "SECRETARY" as const },
-      { ...ADMIN, role: "FINANCE" as const },
-      null,
-    ]) {
+    for (const staffUser of [TEACHER, { ...ADMIN, role: "SECRETARY" as const }, null]) {
       const read = await callHttpQuery({ path: "finance.readMaterialPrice", staffUser });
       assert.equal(read.status, staffUser === null ? HTTP_UNAUTHORIZED : HTTP_FORBIDDEN);
     }

@@ -16,7 +16,6 @@ const ROLE_LABELS: Record<StaffRole, string> = {
   COORDINATOR: copyPt.administration,
   SECRETARY: copyPt.schoolOffice,
   TEACHER: copyPt.teacher,
-  FINANCE: copyPt.finance,
 };
 
 export function AccountFooter({ identity }: { identity: StaffIdentity }): ReactNode {

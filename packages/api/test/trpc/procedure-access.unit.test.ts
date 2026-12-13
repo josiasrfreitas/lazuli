@@ -20,7 +20,7 @@ import {
  * which the last test pins.
  */
 
-const COLUMNS = ["ANON", "SYSTEM_ADMIN", "ADMIN", "SECRETARY", "TEACHER", "FINANCE"] as const;
+const COLUMNS = ["ANON", "SYSTEM_ADMIN", "ADMIN", "SECRETARY", "TEACHER"] as const;
 type Column = (typeof COLUMNS)[number];
 type StaffRole = StaffUser["role"];
 
@@ -66,7 +66,6 @@ const IDENTITIES: Record<Column, StaffUser | null> = {
   ADMIN: staff("ADMIN"),
   SECRETARY: staff("SECRETARY"),
   TEACHER: staff("TEACHER"),
-  FINANCE: staff("FINANCE"),
 };
 
 const databaseReached = new Error("The stand-in database was reached.");
@@ -271,6 +270,19 @@ void describe("appRouter procedure access", () => {
       refusals.some(({ column }) => column === "ANON"),
       true,
     );
+  });
+
+  // `me` only requires a staff identity, so it is the one protected procedure without a role gate.
+  void it("refuses a role outside the known profiles wherever a role is required", async () => {
+    const stranger = staff("UNKNOWN" as StaffRole);
+    const admitted: string[] = [];
+    for (const [path, row] of await observed()) {
+      if (!isRefusal(row.outcomes.ANON) || path === "me") continue;
+      const outcome = await probe(stranger, path);
+      if (outcome !== FORBIDDEN) admitted.push(`${path}: ${outcome}`);
+    }
+
+    assert.deepEqual(admitted, []);
   });
 
   void it("decides by the acting role alone when a member holds two roles", async () => {

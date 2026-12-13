@@ -28,16 +28,10 @@ export function isStaffAccessDeniedCode(code: string): boolean {
 
 /**
  * Every value of the `UserRole` enum. COORDINATOR ("admin restrito") and SECRETARY ("operação")
- * are administrative profiles that cannot sign in yet; FINANCE is dormant. What each profile may
- * see lives in `capabilities.ts`.
+ * are administrative profiles that cannot sign in yet. What each profile may see lives in
+ * `capabilities.ts`.
  */
-export type StaffRole =
-  | "SYSTEM_ADMIN"
-  | "ADMIN"
-  | "COORDINATOR"
-  | "SECRETARY"
-  | "TEACHER"
-  | "FINANCE";
+export type StaffRole = "SYSTEM_ADMIN" | "ADMIN" | "COORDINATOR" | "SECRETARY" | "TEACHER";
 const ENABLED_ROLES = new Set<StaffRole>(["SYSTEM_ADMIN", "ADMIN", "TEACHER"]);
 
 export type StaffAccessUser = {

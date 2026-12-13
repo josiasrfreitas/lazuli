@@ -142,9 +142,10 @@ void describe("teacher resource scope through a tRPC procedure", () => {
     assert.equal(result.teacherId, ANOTHER_TEACHER);
   });
 
-  void it("rejects a non-teacher with a matching owner id", () => {
+  void it("rejects a role outside the known profiles even with a matching owner id", () => {
     assert.throws(
-      () => assertResourceScope({ ...TEACHER, role: "FINANCE" }, { teacherId: TEACHER.id }),
+      () =>
+        assertResourceScope({ ...TEACHER, role: "UNKNOWN" as never }, { teacherId: TEACHER.id }),
       isTRPCError(FORBIDDEN),
     );
   });

@@ -289,7 +289,9 @@ void it("restricts the plan to its class owner and rejects financial access and 
     code: "FORBIDDEN",
   });
   await assert.rejects(
-    caller("2075-02-15", { ...admin, role: "FINANCE" }).planning.detail(fixtureData.target),
+    caller("2075-02-15", { ...admin, role: "UNKNOWN" as never }).planning.detail(
+      fixtureData.target,
+    ),
     { code: "FORBIDDEN" },
   );
   const groupB = await createPersonalizedClassFor(config, {

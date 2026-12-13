@@ -284,7 +284,7 @@ function TeacherFormBody(props: TeacherFormBodyProps): ReactElement {
         </FormSection>
         {props.draft.isEnabled &&
           !props.draft.teaches &&
-          ["SECRETARY", "FINANCE", "TEACHER"].includes(props.draft.role) && (
+          ["SECRETARY", "TEACHER"].includes(props.draft.role) && (
             <p className="text-caption">{copyPt.thisRoleStillDoesNotOfferAccessWithoutTeaching}</p>
           )}
         {props.failure && <ToastAlert variant="destructive">{props.failure}</ToastAlert>}

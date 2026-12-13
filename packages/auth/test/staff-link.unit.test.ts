@@ -8,12 +8,12 @@ void test("reports unsupported staff roles while keeping link requests generic",
   setErrorReporter((error, tags) => events.push({ message: error.message, tags }));
   context.after(() => setErrorReporter(undefined));
   const deliver = context.mock.fn(() => Promise.resolve());
-  const staff = { role: "FINANCE", email: "staff@example.test", isEnabled: true } as const;
+  const staff = { role: "SECRETARY", email: "staff@example.test", isEnabled: true } as const;
   for (const operation of ["magic-link", "password-reset"] as const) {
     await sendStaffLink(staff, { operation, deliver });
     assert.deepEqual(events.at(-1), {
       message: "ROLE_NOT_ENABLED",
-      tags: { service: "web", role: "FINANCE", operation },
+      tags: { service: "web", role: "SECRETARY", operation },
     });
     await sendStaffLink(null, { operation, deliver });
     await sendStaffLink({ ...staff, isEnabled: false }, { operation, deliver });

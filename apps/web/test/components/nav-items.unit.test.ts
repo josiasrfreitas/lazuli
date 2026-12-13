@@ -116,7 +116,6 @@ void describe("role-aware navigation", () => {
     assert.equal(homeHrefFor("SYSTEM_ADMIN"), "/");
     assert.equal(homeHrefFor("TEACHER"), "/professor");
     assert.equal(homeHrefFor("SECRETARY"), null);
-    assert.equal(homeHrefFor("FINANCE"), null);
   });
 });
 
@@ -129,7 +128,7 @@ void it("limits Financeiro to ADMIN and supplies its breadcrumb", () => {
     section: "Financeiro",
     page: "Recebíveis",
   });
-  for (const role of ["SECRETARY", "FINANCE", "TEACHER"] as const) {
+  for (const role of ["SECRETARY", "TEACHER"] as const) {
     assert.equal(navBreadcrumbFor(RECEIVABLES_PATH, role), null);
     assert.deepEqual(
       navItemsFor(role).map((item) => item.href),

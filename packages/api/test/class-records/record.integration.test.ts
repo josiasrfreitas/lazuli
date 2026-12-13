@@ -406,7 +406,7 @@ void it("authorizes the dated substitute, freezes responsibility and keeps teach
     { code: "BAD_REQUEST", message: /administração/ },
   );
   await assert.rejects(
-    caller(undefined, { ...admin, role: "FINANCE" }).classRecords.detail({
+    caller(undefined, { ...admin, role: "UNKNOWN" as never }).classRecords.detail({
       sessionId: fixtureData.session.id,
     }),
     { code: "FORBIDDEN" },

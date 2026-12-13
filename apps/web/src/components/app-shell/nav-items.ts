@@ -39,13 +39,7 @@ export type NavSection = {
 
 export type NavBreadcrumb = { section: string; page: string };
 
-const EVERY_ROLE: readonly StaffRole[] = [
-  "SYSTEM_ADMIN",
-  "ADMIN",
-  "SECRETARY",
-  "TEACHER",
-  "FINANCE",
-];
+const EVERY_ROLE: readonly StaffRole[] = ["SYSTEM_ADMIN", "ADMIN", "SECRETARY", "TEACHER"];
 
 /*
  * Only what exists today. Sections grow with shipped verticals instead of

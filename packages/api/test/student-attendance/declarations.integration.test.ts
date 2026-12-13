@@ -224,7 +224,10 @@ void it("authorizes the dated teacher and administrative roles within the encoun
     { code: "UNAUTHORIZED" },
   );
   await assert.rejects(
-    declarationCaller(now, { ...declarationAdmin, role: "FINANCE" }).studentAttendance.status({
+    declarationCaller(now, {
+      ...declarationAdmin,
+      role: "UNKNOWN" as never,
+    }).studentAttendance.status({
       sessionId: fixture.session.id,
     }),
     { code: "FORBIDDEN" },

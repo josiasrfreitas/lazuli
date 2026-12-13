@@ -5,7 +5,7 @@ import { ADMIN, callHttpQuery } from "../support/finance-test-support.js";
 type ErrorPayload = { error: { json: { data: { code: string } } } };
 
 void it("keeps cash and charge aggregates private to administrators", async () => {
-  for (const role of ["TEACHER", "FINANCE", "SECRETARY"] as const) {
+  for (const role of ["TEACHER", "SECRETARY"] as const) {
     const response = await callHttpQuery({
       path: "finance.analytics",
       body: { year: 2026 },

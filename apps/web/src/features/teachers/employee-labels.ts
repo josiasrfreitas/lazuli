@@ -9,6 +9,5 @@ export const ROLE_LABELS = {
   ADMIN: copyPt.administration,
   TEACHER: copyPt.teacher,
   SECRETARY: copyPt.schoolOffice,
-  FINANCE: copyPt.finance,
   SYSTEM_ADMIN: copyPt.systemAdministration,
 };

@@ -84,7 +84,7 @@ void describe("pre-provisioned staff access denials", () => {
   void it("rejects deferred roles until they are enabled after MVP", () => {
     const result = evaluateStaffAccess({
       email: "finance@example.com",
-      role: "FINANCE",
+      role: "SECRETARY",
       isEnabled: true,
     });
 
@@ -172,7 +172,7 @@ void describe("staff identity resolution", () => {
       id: "user-finance-1",
       name: "Financeiro Pendente",
       email: "finance.identity@example.com",
-      role: "FINANCE",
+      role: "SECRETARY",
       isEnabled: true,
     });
 

@@ -23,8 +23,8 @@ export const CAPABILITIES = [
 export type Capability = (typeof CAPABILITIES)[number];
 
 /**
- * A profile absent from a capability holds nothing of that class. TEACHER and the dormant
- * FINANCE role hold none: a teacher reaches their own metrics through teacher-only procedures.
+ * A profile absent from a capability holds nothing of that class. TEACHER holds none: a teacher
+ * reaches their own metrics through teacher-only procedures.
  */
 export const ROLE_CAPABILITIES: Readonly<Record<StaffRole, readonly Capability[]>> = {
   SYSTEM_ADMIN: CAPABILITIES,
@@ -32,7 +32,6 @@ export const ROLE_CAPABILITIES: Readonly<Record<StaffRole, readonly Capability[]
   COORDINATOR: ["contracts-receivables"],
   SECRETARY: [],
   TEACHER: [],
-  FINANCE: [],
 };
 
 /** Profiles that reach the administrative area. Sign-in is decided separately, in `staff-access.ts`. */
@@ -53,7 +52,7 @@ export function hasCapabilities(role: StaffRole, capabilities: readonly Capabili
   return capabilities.every((capability) => hasCapability(role, capability));
 }
 
-/** Whether `role` is an administrative profile. An unknown or dormant role is not. */
+/** Whether `role` is an administrative profile. An unknown role is not. */
 export function isAdministrativeRole(role: StaffRole): boolean {
   return ADMINISTRATIVE_ROLES.includes(role);
 }
