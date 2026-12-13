@@ -127,6 +127,7 @@ void it("marks the complimentary allowance as passed from the first run that cro
     group: "larger",
     usedTokens: 1000,
     dailyTokens: 1000,
+    usedCostUsd: 0.0001,
     over: false,
     excessCostUsd: 0,
   });

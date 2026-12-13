@@ -9,6 +9,8 @@ export type ChatAllowanceGroupMeter = {
   group: "larger" | "smaller";
   usedTokens: number;
   dailyTokens: number;
+  /** What today's tokens of the group would cost at their stored prices: the allowance's value. */
+  usedCostUsd: number;
   /** True from the first run that took the day's total past the figure: it is billed in full. */
   over: boolean;
   /** Estimated cost of the runs from that one on, at their stored prices. */
@@ -45,12 +47,22 @@ function groupMeter(
 ): ChatAllowanceGroupMeter {
   const { group, dailyTokens } = figure;
   let usedTokens = 0;
+  let usedCostUsd = 0;
   let excessCostUsd = 0;
   for (const run of runs) {
     usedTokens += run.inputTokens + run.outputTokens;
-    if (usedTokens > dailyTokens) excessCostUsd += storedCostUsd(run) ?? 0;
+    const cost = storedCostUsd(run) ?? 0;
+    usedCostUsd += cost;
+    if (usedTokens > dailyTokens) excessCostUsd += cost;
   }
-  return { group, usedTokens, dailyTokens, over: usedTokens > dailyTokens, excessCostUsd };
+  return {
+    group,
+    usedTokens,
+    dailyTokens,
+    usedCostUsd,
+    over: usedTokens > dailyTokens,
+    excessCostUsd,
+  };
 }
 
 /**

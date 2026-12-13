@@ -293,3 +293,4 @@ export {
   type UsageMeterProps,
   type UsageMeterState,
 } from "./components/usage-meter";
+export { UsageRing, usageRingState, type UsageRingProps } from "./components/usage-ring";

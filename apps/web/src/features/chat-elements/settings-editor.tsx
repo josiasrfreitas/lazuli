@@ -13,6 +13,7 @@ import { useState, type ReactElement } from "react";
 
 import { trpc } from "~/lib/trpc";
 
+import motion from "./motion.module.css";
 import { sheetCopy } from "./sheet-copy";
 
 type Role = ChatSettingsValues["allowedRoles"][number];
@@ -103,6 +104,8 @@ function SettingsForm({
   );
 }
 
+const failedClass = `text-destructive ${motion.status}`;
+
 function SaveRow({
   pending,
   saved,
@@ -120,9 +123,22 @@ function SaveRow({
         {sheetCopy.save}
       </Button>
       <span aria-live="polite" className="text-caption text-muted-foreground">
-        {saved ? sheetCopy.saved : null}
-        {failed ? <span className="text-destructive">{sheetCopy.saveFailed}</span> : null}
-        {!saved && !failed && updatedByName ? `${sheetCopy.updatedBy} ${updatedByName}` : null}
+        {/* Each status is its own element, so a new one fades in instead of replacing text. */}
+        {saved ? (
+          <span className={motion.status} key="saved">
+            {sheetCopy.saved}
+          </span>
+        ) : null}
+        {failed ? (
+          <span className={failedClass} key="failed">
+            {sheetCopy.saveFailed}
+          </span>
+        ) : null}
+        {!saved && !failed && updatedByName ? (
+          <span className={motion.status} key="updated">
+            {sheetCopy.updatedBy} {updatedByName}
+          </span>
+        ) : null}
       </span>
     </div>
   );

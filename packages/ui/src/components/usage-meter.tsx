@@ -20,7 +20,7 @@ const fillVariants = cva(
     "h-full w-full origin-left scale-x-(--usage-meter-fraction) rounded-full",
     // Grows from empty to its value when it appears and glides when the value changes: only the
     // scale moves, so nothing around it shifts.
-    "transition-transform duration-slow ease-standard starting:scale-x-0",
+    "transition-[scale,background-color] duration-slow ease-standard starting:scale-x-0",
     "motion-reduce:transition-none",
   ],
   {

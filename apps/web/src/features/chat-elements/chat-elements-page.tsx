@@ -113,7 +113,8 @@ function ChatLab({
   const { settings, setSettings } = chat;
   const busy = chat.status === "submitted" || chat.status === "streaming";
   const empty = chat.messages.length === 0;
-  const ask = (text: string): void => void chat.sendMessage({ text }, { body: chat.requestBody });
+  const ask = chat.ask;
+
   const reached = useReachedLimit();
 
   const composer = (

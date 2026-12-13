@@ -44,7 +44,7 @@ export function UsageSessions(): ReactElement {
                 {person.questions === 1 ? sheetCopy.questionCount : sheetCopy.questionsCount}
               </span>
             </CollapsibleTrigger>
-            <CollapsibleContent>
+            <CollapsibleContent motion="fade">
               <PersonSessions staffUserId={person.staffUserId} />
             </CollapsibleContent>
           </Collapsible>

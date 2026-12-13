@@ -19,6 +19,17 @@
   }
 }
 
+/* A status line (saved, failed, last updated by) fades in when it changes. */
+.status {
+  transition: opacity var(--lz-duration-base) var(--lz-ease-standard);
+}
+
+@starting-style {
+  .status {
+    opacity: 0;
+  }
+}
+
 /* The suggestions arrive one after another. */
 .stagger > * {
   transition:
@@ -99,6 +110,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .enter,
+  .status,
   .stagger > *,
   .swap {
     transition: none;

@@ -8,7 +8,7 @@ import type { ChatOwnUsage } from "@lazuli/api";
 import { ChatLimitNotice } from "../../src/features/chat-usage/chat-notice.js";
 import { chatRefusalOf } from "../../src/features/chat-usage/refusal.js";
 import { resetLabel, resetMoment } from "../../src/features/chat-usage/reset-label.js";
-import { ChatUsageMeters } from "../../src/features/chat-usage/usage-meters.js";
+import { ChatUsageDetails, ringLabel } from "../../src/features/chat-usage/usage-meters.js";
 
 Object.assign(globalThis, { React });
 
@@ -31,19 +31,26 @@ void it("says when a limit renews in plain language", () => {
   assert.equal(resetMoment("2026-12-21T03:00:00.000Z", NOW), "segunda-feira às 00:00");
 });
 
-void it("shows a regular person proportions and states, never tokens or money", () => {
-  const html = renderToStaticMarkup(<ChatUsageMeters now={NOW} usage={PERSON} />);
-  assert.match(html, /Janela de 5 horas/u);
-  assert.match(html, /Perto do limite · renova em 2 h 10 min/u);
-  assert.match(html, /Limite atingido · renova na segunda-feira/u);
-  assert.match(html, /aria-valuenow="85"/u);
-  assert.doesNotMatch(html, /tokens|US\$|não bloqueia/u);
+void it("names the ring after the week, the only limit", () => {
+  assert.equal(ringLabel(PERSON), "Uso do chat: 100% da semana");
+  const early = { ...PERSON, week: { ...PERSON.week, fraction: 0.04, reached: false } };
+  assert.equal(ringLabel(early), "Uso do chat: 4% da semana");
 });
 
-void it("adds the amounts and the exemption for a SYSTEM_ADMIN", () => {
+void it("discloses the week's share and renewal to a regular person, never tokens or money", () => {
+  const html = renderToStaticMarkup(<ChatUsageDetails now={NOW} usage={PERSON} />);
+  assert.match(html, /Semana/u);
+  assert.match(html, /100%/u);
+  assert.match(html, /Limite atingido/u);
+  assert.match(html, /renova na segunda-feira/u);
+  assert.doesNotMatch(html, /Janela de 5 horas|tokens|US\$|não bloqueia|Cota/u);
+});
+
+void it("adds tokens, dollars, the allowance and the exemption for a SYSTEM_ADMIN", () => {
   const amounts = { usedTokens: 85_000, limitTokens: 100_000, estimatedCostUsd: 0.0123 };
   const html = renderToStaticMarkup(
-    <ChatUsageMeters
+    <ChatUsageDetails
+      allowance={{ fraction: 0.14, usedCostUsd: 0.0035 }}
       now={NOW}
       usage={{
         ...PERSON,
@@ -54,7 +61,9 @@ void it("adds the amounts and the exemption for a SYSTEM_ADMIN", () => {
     />,
   );
   assert.match(html, /85\.000 de 100\.000 tokens/u);
+  assert.doesNotMatch(html, /Janela de 5 horas/u);
   assert.match(html, /US\$/u);
+  assert.match(html, /Cota diária da escola.*14%.*usada/u);
   assert.match(html, /não bloqueia SYSTEM_ADMIN/u);
 });
 

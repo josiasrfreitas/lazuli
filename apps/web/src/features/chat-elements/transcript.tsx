@@ -156,6 +156,20 @@ function Entering({ children }: { children: ReactNode }): ReactElement {
   return <div className={motion.enter}>{children}</div>;
 }
 
+function blockKey({
+  id,
+  index,
+  part,
+}: {
+  id: string;
+  index: number;
+  part: ChatUIMessage["parts"][number];
+}): string {
+  return part.type === "text"
+    ? `${id}-${index}`
+    : `${id}-${index}-${"state" in part ? part.state : ""}`;
+}
+
 function answerBlock(
   part: ChatUIMessage["parts"][number],
   streaming: boolean,
@@ -204,7 +218,12 @@ function Turn({
           const block = answerBlock(part, streaming);
           return block === null ? null : (
             // Each answer block rises into place as it arrives.
-            <div className={live ? blockEnter : "grid gap-3"} key={`${message.id}-${index}`}>
+            // A tool block is keyed by its state too, so its result replaces the running line
+            // by entering, not by snapping in place.
+            <div
+              className={live ? blockEnter : "grid gap-3"}
+              key={blockKey({ id: message.id, index, part })}
+            >
               {block}
             </div>
           );

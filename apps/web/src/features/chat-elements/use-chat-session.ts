@@ -4,12 +4,25 @@ import { useChat } from "@ai-sdk/react";
 import type { ChatModelId, ChatUIMessage, ChatViewAsProfile } from "@lazuli/api";
 import { DefaultChatTransport } from "ai";
 import { useEffect, useState } from "react";
+import { flushSync } from "react-dom";
 
 import { trpc } from "~/lib/trpc";
 
 import { readSession, writeSession } from "./session-store";
 
 const transport = new DefaultChatTransport<ChatUIMessage>({ api: "/api/chat" });
+
+const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
+
+/** Runs a change that reshapes the page inside a view transition, when motion is allowed. */
+export function withViewTransition(change: () => void): void {
+  const reduced = globalThis.matchMedia?.(REDUCED_MOTION).matches ?? true;
+  if (reduced || typeof document.startViewTransition !== "function") {
+    change();
+    return;
+  }
+  document.startViewTransition(() => flushSync(change));
+}
 
 /** What goes in the body of each request besides the messages. */
 export type LabSettings = {
@@ -24,6 +37,8 @@ type ChatSession = ReturnType<typeof useChat<ChatUIMessage>> & {
   /** The body of the next request: the lab settings and the server's session, once it has one. */
   requestBody: LabSettings & { sessionId?: string };
   setSettings: (settings: LabSettings) => void;
+  /** Sends a question with the request body; the first one moves the composer by a view transition. */
+  ask: (text: string) => void;
   /** Stops any answer and empties the conversation, here and in the tab's storage. */
   restart: (viewAs?: ChatViewAsProfile) => void;
 };
@@ -68,15 +83,30 @@ export function useChatSession({
     writeSession(personId, { viewAs: settings.viewAs, messages });
   }, [messages, personId, settings.viewAs, status]);
 
-  function restart(viewAs: ChatViewAsProfile = settings.viewAs): void {
+  function clear(viewAs: ChatViewAsProfile): void {
     void chat.stop();
     chat.setMessages([]);
     chat.clearError();
     setSettings({ ...settings, viewAs });
   }
 
+  // The conversation leaves and the empty composer settles in its place through a view
+  // transition (a cross-fade and a slide, done by the browser on transform and opacity); without
+  // the API or under reduced motion the change is instant.
+  function restart(viewAs: ChatViewAsProfile = settings.viewAs): void {
+    withViewTransition(() => clear(viewAs));
+  }
+
   const sessionId = messages.findLast((message) => message.metadata?.sessionId !== undefined)
     ?.metadata?.sessionId;
   const requestBody = sessionId === undefined ? settings : { ...settings, sessionId };
-  return { ...chat, settings, setSettings, restart, requestBody };
+  // The first question turns the centred composer into a conversation: a view transition moves
+  // it instead of letting it jump.
+  function ask(text: string): void {
+    const send = (): void => void chat.sendMessage({ text }, { body: requestBody });
+    if (messages.length === 0) withViewTransition(send);
+    else send();
+  }
+
+  return { ...chat, settings, setSettings, restart, requestBody, ask };
 }

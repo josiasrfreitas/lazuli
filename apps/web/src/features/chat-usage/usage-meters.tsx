@@ -9,115 +9,165 @@ import {
   PopoverTitle,
   PopoverTrigger,
 } from "@lazuli/ui/components/popover";
-import { UsageMeter, usageMeterState } from "@lazuli/ui/components/usage-meter";
-import { Gauge } from "lucide-react";
-import type { ReactElement } from "react";
+import { UsageRing } from "@lazuli/ui/components/usage-ring";
+import { useState, type ReactElement } from "react";
 
 import { trpc } from "~/lib/trpc";
 
 import { chatUsageCopy } from "./copy";
+import motion from "./motion.module.css";
 import { resetLabel } from "./reset-label";
 
 type Meter = ChatOwnUsage["window"];
 type Amounts = NonNullable<ChatOwnUsage["amounts"]>["window"];
 
 const COST_DIGITS = 4;
+const PERCENT = 100;
+const HOVER_DELAY_MS = 150;
 const tokenFormatter = new Intl.NumberFormat("pt-BR");
+const percentFormatter = new Intl.NumberFormat("pt-BR", { style: "percent" });
 const costFormatter = new Intl.NumberFormat("pt-BR", {
   style: "currency",
   currency: "USD",
   minimumFractionDigits: COST_DIGITS,
   maximumFractionDigits: COST_DIGITS,
 });
-const STATE_LABELS = { near: chatUsageCopy.near, reached: chatUsageCopy.reached };
 
 function shownFraction(meter: Meter): number {
   return meter.reached ? 1 : meter.fraction;
 }
 
-/** Tokens and the estimated dollar value, sent by the server to a SYSTEM_ADMIN only. */
-function AmountsDetail({ amounts }: { amounts: Amounts }): ReactElement {
+/** "Uso do chat: 4% da semana", the ring's text alternative. The week is the only limit shown. */
+export function ringLabel(usage: ChatOwnUsage): string {
+  return `${chatUsageCopy.ringLabel}: ${percentFormatter.format(shownFraction(usage.week))} ${chatUsageCopy.ofWeek}`;
+}
+
+const figureClass = `whitespace-nowrap tabular-nums ${motion.value}`;
+const reachedClass = `font-semibold text-destructive ${motion.value}`;
+
+/** A figure that fades in whenever its value changes: the key makes each value a new element. */
+function Figure({ value }: { value: string }): ReactElement {
   return (
-    <>
-      <span className="tabular-nums">
-        {tokenFormatter.format(amounts.usedTokens)} {chatUsageCopy.tokensOf}{" "}
-        {tokenFormatter.format(amounts.limitTokens)} {chatUsageCopy.tokens}
-      </span>{" "}
-      <span className="tabular-nums">
-        · {costFormatter.format(amounts.estimatedCostUsd)} {chatUsageCopy.estimated}
+    <span className={figureClass} key={value}>
+      {value}
+    </span>
+  );
+}
+
+function LimitLine({
+  name,
+  meter,
+  amounts,
+  now,
+}: {
+  name: string;
+  meter: Meter;
+  amounts: Amounts | undefined;
+  now: Date;
+}): ReactElement {
+  return (
+    <li className="grid gap-0.5">
+      <span>
+        <span className="font-semibold text-foreground">{name}</span> ·{" "}
+        <Figure value={percentFormatter.format(shownFraction(meter))} />
+        {meter.reached ? (
+          <span className={reachedClass}> · {chatUsageCopy.reached}</span>
+        ) : null} ·{" "}
+        <Figure value={resetLabel(meter.resetsAt, now)} />
       </span>
-    </>
+      {amounts ? (
+        <span className={figureClass} key={`${amounts.usedTokens}-${amounts.limitTokens}`}>
+          {tokenFormatter.format(amounts.usedTokens)} {chatUsageCopy.tokensOf}{" "}
+          {tokenFormatter.format(amounts.limitTokens)} {chatUsageCopy.tokens} ·{" "}
+          {costFormatter.format(amounts.estimatedCostUsd)} {chatUsageCopy.estimated}
+        </span>
+      ) : null}
+    </li>
   );
 }
 
 /**
- * The person's two limits as meters. A regular person sees a proportion and when it renews; the
- * amounts appear only when the server sent them, which it does for a SYSTEM_ADMIN only.
+ * What the hover discloses: the week's share and when it renews, and the active plan (the 5-hour
+ * fields the server may still send are ignored: the week is the only limit). Tokens
+ * and dollars appear only when the server sent them, which it does for a SYSTEM_ADMIN only.
  */
-export function ChatUsageMeters({ usage, now }: { usage: ChatOwnUsage; now: Date }): ReactElement {
+export function ChatUsageDetails({
+  usage,
+  now,
+  allowance,
+}: {
+  usage: ChatOwnUsage;
+  now: Date;
+  allowance?: { fraction: number; usedCostUsd: number } | undefined;
+}): ReactElement {
   return (
-    <div className="grid gap-4">
-      <UsageMeter
-        detail={usage.amounts ? <AmountsDetail amounts={usage.amounts.window} /> : undefined}
-        fraction={shownFraction(usage.window)}
-        label={chatUsageCopy.window}
-        resetLabel={resetLabel(usage.window.resetsAt, now)}
-        stateLabels={STATE_LABELS}
-      />
-      <UsageMeter
-        detail={usage.amounts ? <AmountsDetail amounts={usage.amounts.week} /> : undefined}
-        fraction={shownFraction(usage.week)}
-        label={chatUsageCopy.week}
-        resetLabel={resetLabel(usage.week.resetsAt, now)}
-        stateLabels={STATE_LABELS}
-      />
-      {usage.exempt ? (
-        <p className="text-caption text-muted-foreground">{chatUsageCopy.exempt}</p>
+    <div className="grid gap-2 text-caption text-muted-foreground">
+      <ul className="grid gap-1.5">
+        <LimitLine
+          amounts={usage.amounts?.week}
+          meter={usage.week}
+          name={chatUsageCopy.week}
+          now={now}
+        />
+      </ul>
+      {allowance ? (
+        <p>
+          <span className="font-semibold text-foreground">{chatUsageCopy.allowance}</span>{" "}
+          <Figure value={percentFormatter.format(allowance.fraction)} />{" "}
+          {chatUsageCopy.allowanceUsed} · {chatUsageCopy.allowanceWorth}{" "}
+          <Figure value={costFormatter.format(allowance.usedCostUsd)} />
+        </p>
       ) : null}
+      {usage.exempt ? <p>{chatUsageCopy.exempt}</p> : null}
     </div>
   );
 }
 
-/** The most pressing of the two meters, which colours the compact trigger. */
-function worstState(usage: ChatOwnUsage | undefined): "normal" | "near" | "reached" {
-  if (!usage) return "normal";
-  return usageMeterState(Math.max(shownFraction(usage.window), shownFraction(usage.week)));
-}
-
-function triggerTone(state: "normal" | "near" | "reached"): string {
-  if (state === "reached") return "text-destructive";
-  return state === "near" ? "text-warning" : "text-muted-foreground";
+/** The larger-model allowance today, for the SYSTEM_ADMIN's hover; never fetched for others. */
+function useAllowance(enabled: boolean): { fraction: number; usedCostUsd: number } | undefined {
+  const allowance = trpc.chat.dailyAllowance.useQuery(undefined, { enabled });
+  const larger = allowance.data?.groups.find((group) => group.group === "larger");
+  if (!larger) return undefined;
+  const fraction = larger.dailyTokens === 0 ? 1 : larger.usedTokens / larger.dailyTokens;
+  return { fraction: Math.round(fraction * PERCENT) / PERCENT, usedCostUsd: larger.usedCostUsd };
 }
 
 /**
- * A compact gauge beside the composer that opens the meters in a popover. It reads the caller's
- * own state only and is refreshed after each answer by invalidating `chat.myUsage`.
+ * A usage ring in the composer, always visible and without figures at rest. Hover, keyboard
+ * focus or a tap opens the details; it reads the caller's own state only and refreshes after
+ * each answer by invalidating `chat.myUsage`. The blocked notice in the conversation stays the
+ * place that says a limit stopped the questions.
  */
-export function ChatUsageButton(): ReactElement {
+export function ChatUsageButton(): ReactElement | null {
   const usage = trpc.chat.myUsage.useQuery();
-  const state = worstState(usage.data);
+  const allowance = useAllowance(usage.data?.exempt === true);
+  const [open, setOpen] = useState(false);
+  if (!usage.data) return null;
+  const label = ringLabel(usage.data);
   return (
-    <Popover>
+    <Popover onOpenChange={setOpen} open={open}>
       <PopoverTrigger
-        render={
-          <Button aria-label={chatUsageCopy.trigger} size="icon-sm" type="button" variant="ghost" />
-        }
+        delay={HOVER_DELAY_MS}
+        onBlur={() => setOpen(false)}
+        onFocus={() => setOpen(true)}
+        openOnHover
+        render={<Button aria-label={label} size="icon-sm" type="button" variant="ghost" />}
       >
-        <Gauge aria-hidden="true" className={triggerTone(state)} />
+        <UsageRing
+          fraction={shownFraction(usage.data.week)}
+          label={label}
+          neverBlocks={usage.data.exempt}
+        />
       </PopoverTrigger>
-      <PopoverContent align="start" side="top" size="lg">
-        <div className="grid gap-3">
-          <div className="grid gap-1">
+      <PopoverContent align="start" finalFocus={false} initialFocus={false} side="top" size="lg">
+        <div className="grid gap-2">
+          <div className="grid gap-0.5">
             <PopoverTitle>{chatUsageCopy.heading}</PopoverTitle>
             <PopoverDescription>
-              {usage.data ? `${chatUsageCopy.plan} ${usage.data.plan.label} · ` : null}
-              {chatUsageCopy.description}
+              {chatUsageCopy.plan} {usage.data.plan.label}
             </PopoverDescription>
           </div>
-          {usage.isError ? (
-            <p className="text-caption text-destructive">{chatUsageCopy.failed}</p>
-          ) : null}
-          {usage.data ? <ChatUsageMeters now={new Date()} usage={usage.data} /> : null}
+          <ChatUsageDetails allowance={allowance} now={new Date()} usage={usage.data} />
         </div>
       </PopoverContent>
     </Popover>
