@@ -3,7 +3,11 @@ import { describe, it } from "node:test";
 
 import type { StudentPendingFacts } from "@lazuli/validators";
 
-import { pendingLayout } from "../../src/features/students/pending-columns.js";
+import {
+  pendingLayout,
+  studentPendingKindsFor,
+  withoutFinanceColumn,
+} from "../../src/features/students/pending-columns.js";
 import { pendingCellVm, pendingChip } from "../../src/features/students/pending-facts-vm.js";
 import {
   departureTone,
@@ -208,6 +212,29 @@ void describe("students pending urgency", () => {
           { label: "Anexos (2)", tone: "info" },
         ],
       },
+    );
+  });
+});
+
+void describe("students list without contracts and receivables", () => {
+  void it("drops the finance column and keeps the layout key distinct", () => {
+    const regular = pendingLayout([], "any");
+    const restricted = withoutFinanceColumn(regular);
+    assert.deepEqual(ids(restricted), ["student", "class", "teacher", "score", "attendance"]);
+    assert.notEqual(restricted.key, regular.key);
+    const occurrences = pendingLayout(["occurrences"], "any");
+    assert.equal(ids(withoutFinanceColumn(occurrences)).includes("finance"), false);
+  });
+
+  void it("offers no finance pending to a profile the API would refuse", () => {
+    const restricted = studentPendingKindsFor(false);
+    for (const kind of ["materials", "renewals", "overdue"] as const)
+      assert.equal(restricted.includes(kind), false, kind);
+    assert.ok(restricted.includes("contract"));
+    assert.ok(restricted.includes("occurrences"));
+    assert.deepEqual(
+      studentPendingKindsFor(true).filter((kind) => !restricted.includes(kind)),
+      ["materials", "renewals", "overdue"],
     );
   });
 });

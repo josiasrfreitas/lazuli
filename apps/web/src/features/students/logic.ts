@@ -4,6 +4,8 @@ import { useCallback, useEffect } from "react";
 
 import { keepPreviousData } from "@tanstack/react-query";
 import { parseAsString, useQueryStates } from "nuqs";
+import { useStaffAccess } from "~/lib/staff-access-context";
+import { studentPendingKindsFor } from "./pending-columns";
 
 import {
   MINOR_GUARDIAN_REQUIRES_CONTACT_MESSAGE,
@@ -11,7 +13,6 @@ import {
   civilDateSchema,
   z,
   studentPaginationPolicy,
-  studentPendingFilterSchema,
   studentSituationSchema,
   type StudentListInput,
   type StudentListOutput,
@@ -139,6 +140,7 @@ export type StudentsFilters = {
 
 /** Filters live in the URL; changing one resets the page. */
 export function useStudentsFilters(): StudentsFilters {
+  const access = useStaffAccess();
   const [params, setParams] = useQueryStates(searchParamsConfig);
   const pagination = useUrlPagination(studentPaginationPolicy);
   const registeredFrom = validDate(params.cadastroDe);
@@ -160,7 +162,11 @@ export function useStudentsFilters(): StudentsFilters {
   );
 
   return {
-    pending: filterValues(params.pendencias, studentPendingFilterSchema.options),
+    // A finance pending in a shared link is dropped for a profile the API would refuse.
+    pending: filterValues(
+      params.pendencias,
+      studentPendingKindsFor(access.can("contracts-receivables")),
+    ),
     pendingMatch: params.pendenciasModo === PENDING_MATCH_ALL_PARAM ? "all" : "any",
     situations: studentSituations(params.status, params.situacoes),
     scheduleType:

@@ -121,6 +121,7 @@ void test("first load preserves pagination furniture and only skeletonizes fetch
 void test("first load keeps header and filter controls", () => {
   const filterFields = studentFilterFields({
     filters,
+    finance: true,
     classOptions: [],
     teacherOptions: [],
     classSearch: "",
@@ -159,6 +160,7 @@ void test("first load keeps header and filter controls", () => {
 void test("selected student filter fields expose an active-filter menu and clear action", () => {
   const fields = studentFilterFields({
     filters: { ...filters, teacherIds: [TABLE_ROW.id] },
+    finance: true,
     classOptions: [],
     teacherOptions: [{ id: TABLE_ROW.id, label: "João Silva" }],
     classSearch: "",

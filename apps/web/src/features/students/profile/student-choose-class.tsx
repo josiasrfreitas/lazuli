@@ -8,6 +8,7 @@ import { Button } from "@lazuli/ui";
 import { trpc } from "~/lib/trpc";
 import { NewStudentDialog } from "../new-student/new-student-dialog";
 import { visibleActions } from "./student-pending-actions";
+import { useIntakeAvailable } from "../new-student/intake-access";
 
 const DIALOG_OPEN_DELAY_MS = 180;
 
@@ -19,6 +20,7 @@ export function StudentChooseClass({
   showButton?: boolean;
 }): ReactElement | null {
   const [open, setOpen] = useState(false);
+  const intake = useIntakeAvailable();
   const [requested, setRequested] = useQueryState("definirTurma");
   const anchor = useRef<HTMLDivElement>(null);
   const consumed = useRef(false);
@@ -48,7 +50,7 @@ export function StudentChooseClass({
         {placement.action.label} <ArrowRight aria-hidden="true" />
       </Button>
     );
-  if (!allocation) return null;
+  if (!allocation || !intake) return null;
   return (
     <div ref={anchor}>
       {showButton && (

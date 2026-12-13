@@ -8,10 +8,12 @@ import { ArrowUpRight, UserRoundPlus } from "lucide-react";
 import { Button } from "@lazuli/ui";
 import { NewStudentDialog } from "~/features/students/new-student/new-student-dialog";
 import type { Candidate } from "./labels";
+import { useIntakeAvailable } from "~/features/students/new-student/intake-access";
 
 export function LeadEnrollment({ candidate }: { candidate: Candidate }): ReactJSX.Element {
   const [open, setOpen] = useState(false);
   const router = useRouter();
+  const intake = useIntakeAvailable();
   const waitingForPlacement = candidate.englishExperience === "SOME" && !candidate.stageId;
   return (
     <>
@@ -26,9 +28,11 @@ export function LeadEnrollment({ candidate }: { candidate: Candidate }): ReactJS
         </Button>
       ) : (
         candidate.status === "WAITING" &&
-        (waitingForPlacement ? (
+        (waitingForPlacement || !intake ? (
           <p className="text-caption text-muted-foreground">
-            {copyPt.completeThePlacementTestToCreateTheStudent}
+            {waitingForPlacement
+              ? copyPt.completeThePlacementTestToCreateTheStudent
+              : copyPt.creatingTheStudentIsLeftToWhoeverHandlesContracts}
           </p>
         ) : (
           <Button size="compact-responsive" onClick={() => setOpen(true)}>
@@ -37,12 +41,14 @@ export function LeadEnrollment({ candidate }: { candidate: Candidate }): ReactJS
           </Button>
         ))
       )}
-      <NewStudentDialog
-        open={open}
-        initialCandidateId={candidate.id}
-        onOpenChange={setOpen}
-        onCreated={(id) => router.push(`/alunos/${id}`)}
-      />
+      {intake && (
+        <NewStudentDialog
+          open={open}
+          initialCandidateId={candidate.id}
+          onOpenChange={setOpen}
+          onCreated={(id) => router.push(`/alunos/${id}`)}
+        />
+      )}
     </>
   );
 }

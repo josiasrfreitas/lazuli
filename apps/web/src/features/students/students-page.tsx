@@ -31,7 +31,9 @@ import {
   type StudentsFilters,
 } from "./logic";
 import { studentFilterOptionResult } from "./filter-options";
-import { pendingLayout } from "./pending-columns";
+import { pendingLayout, studentPendingKindsFor, withoutFinanceColumn } from "./pending-columns";
+import { useStaffAccess } from "~/lib/staff-access-context";
+import { useIntakeAvailable } from "./new-student/intake-access";
 import { StudentsTable } from "./students-table";
 import { tableStateVm } from "./view-model";
 
@@ -48,6 +50,8 @@ export type InitialStudentsData = {
 
 export type StudentsFilterFieldsProps = {
   filters: StudentsFilters;
+  /** Whether the profile sees contracts and receivables, and so the finance pendings. */
+  finance: boolean;
   classOptions: { id: string; label: string }[];
   teacherOptions: { id: string; label: string }[];
   classSearch: string;
@@ -108,7 +112,8 @@ const scheduleTypeOptions = [
   { id: "VIP", label: "VIP" },
 ];
 
-function registrationFilterFields(filters: StudentsFilters): TableFilterField[] {
+function registrationFilterFields(filters: StudentsFilters, finance: boolean): TableFilterField[] {
+  const kinds = studentPendingKindsFor(finance);
   return [
     {
       id: "pending",
@@ -129,7 +134,7 @@ function registrationFilterFields(filters: StudentsFilters): TableFilterField[] 
         { id: "materials", label: copyPt.nextBookToAcquire },
         { id: "renewals", label: copyPt.contractToBeRenewed },
         { id: "overdue", label: copyPt.overdueInstallments2 },
-      ],
+      ].filter((option) => kinds.some((kind) => kind === option.id)),
       selected: filters.pending,
       match: {
         value: filters.pendingMatch,
@@ -176,7 +181,7 @@ export function studentFilterFields(props: StudentsFilterFieldsProps): TableFilt
       onChange: (values) => filters.setFilters({ situations: values.join(",") || null }),
       onClear: () => filters.setFilters({ situations: null }),
     },
-    ...registrationFilterFields(filters),
+    ...registrationFilterFields(filters, props.finance),
     {
       id: "scholarship",
       label: copyPt.scholarship,
@@ -243,7 +248,8 @@ export function StudentsControls({
 }: {
   filters: StudentsFilters;
   fields: TableFilterField[];
-  onNewStudent: () => void;
+  /** Absent for a profile that may not run the intake. */
+  onNewStudent: (() => void) | undefined;
 }): ReactElement {
   return (
     <div className="flex flex-wrap items-center gap-3">
@@ -270,10 +276,12 @@ export function StudentsControls({
         fields={fields}
         search={filters.search}
       />
-      <Button onClick={onNewStudent} size="sm">
-        <Plus aria-hidden="true" className="size-4" />
-        {copyPt.newStudent}
-      </Button>
+      {onNewStudent && (
+        <Button onClick={onNewStudent} size="sm">
+          <Plus aria-hidden="true" className="size-4" />
+          {copyPt.newStudent}
+        </Button>
+      )}
     </div>
   );
 }
@@ -292,6 +300,7 @@ function useStudentFilterFields(
   filters: ReturnType<typeof useStudentsFilters>,
   initialClassOptions?: InitialStudentsData["classOptions"],
 ): TableFilterField[] {
+  const finance = useStaffAccess().can("contracts-receivables");
   const [classSearch, setClassSearch] = useState("");
   const [teacherSearch, setTeacherSearch] = useState("");
   const classes = useStudentFilterOptions("class", {
@@ -303,6 +312,7 @@ function useStudentFilterFields(
   const selectedTeachers = useSelectedStudentFilterOptions("teacher", filters.teacherIds);
   return studentFilterFields({
     filters,
+    finance,
     classOptions: (selectedClasses.data ?? []).filter((option) =>
       filters.classIds.includes(option.id),
     ),
@@ -361,11 +371,13 @@ export function StudentsPage({ initial }: { initial?: InitialStudentsData }): Re
   const [creating, setCreating] = useState(false);
   const [resuming, setResuming] = useState<string | null>(null);
   const pagination = paginationFor(filters);
+  const intake = useIntakeAvailable();
   const startCreating = (): void => setCreating(true);
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent): void {
       if (
+        !intake ||
         event.key.toLowerCase() !== "n" ||
         !(event.metaKey || event.ctrlKey) ||
         event.altKey ||
@@ -378,13 +390,17 @@ export function StudentsPage({ initial }: { initial?: InitialStudentsData }): Re
     }
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, [creating, resuming]);
+  }, [creating, resuming, intake]);
 
   return (
     <>
       <DataTablePage
         controls={
-          <StudentsControls filters={filters} fields={fields} onNewStudent={startCreating} />
+          <StudentsControls
+            filters={filters}
+            fields={fields}
+            onNewStudent={intake ? startCreating : undefined}
+          />
         }
         title={copyPt.students}
       >
@@ -394,7 +410,7 @@ export function StudentsPage({ initial }: { initial?: InitialStudentsData }): Re
           previewReady={previewReady}
           pagination={pagination}
           onOpenStudent={openStudent}
-          onContinue={setResuming}
+          onContinue={intake ? setResuming : undefined}
         />
       </DataTablePage>
       {(creating || Boolean(resuming)) && (
@@ -460,9 +476,11 @@ function StudentsTableSection({
   previewReady: boolean;
   pagination: ReturnType<typeof paginationFor>;
   onOpenStudent: (id: string) => void;
-  onContinue: (id: string) => void;
+  onContinue: ((id: string) => void) | undefined;
 }): ReactElement {
-  const layout = pendingLayout(filters.pending, filters.pendingMatch);
+  const finance = useStaffAccess().can("contracts-receivables");
+  const selected = pendingLayout(filters.pending, filters.pendingMatch);
+  const layout = finance ? selected : withoutFinanceColumn(selected);
   const stale = useStaleLayout(students, layout.key);
   const ready = previewReady && !stale;
   return (

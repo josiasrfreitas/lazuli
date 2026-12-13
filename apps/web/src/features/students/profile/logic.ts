@@ -15,6 +15,8 @@ export function useStudentPedagogy(id: string, enabled = true): QueryResult<Stud
 export function useStudentSectionData(
   id: string,
   section: string,
+  /** Whether the profile sees the student's contracts and receivables. */
+  canViewFinance: boolean,
 ): {
   pedagogy: QueryResult<StudentPedagogy>;
   finance: QueryResult<RouterOutputs["finance"]["studentSummary"]>;
@@ -27,10 +29,12 @@ export function useStudentSectionData(
   const finance = trpc.finance.studentSummary.useQuery(
     { studentId: id },
     {
-      enabled: needsStudentFinanceSummary(section, {
-        ready: Boolean(pedagogy.data),
-        hasPersonalizedEnrollment: hasPpt,
-      }),
+      enabled:
+        canViewFinance &&
+        needsStudentFinanceSummary(section, {
+          ready: Boolean(pedagogy.data),
+          hasPersonalizedEnrollment: hasPpt,
+        }),
     },
   );
   return { pedagogy, finance, hasPpt };

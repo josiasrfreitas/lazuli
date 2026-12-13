@@ -6,6 +6,7 @@ import { Activity, ArrowUpRight, ClipboardList, TriangleAlert } from "lucide-rea
 import { LOW_HEALTH_SCORE } from "@lazuli/domain";
 import { Alert, AlertContent, AlertIcon, AlertTitle, Button } from "@lazuli/ui";
 import { formatAttendancePercent, formatDateOnlyBR } from "~/lib/format";
+import { useStaffAccess } from "~/lib/staff-access-context";
 import { trpc } from "~/lib/trpc";
 import { reviewBlockers } from "./review-model";
 import type { ClassPlan, OrganizationAction, Placement } from "./model";
@@ -170,7 +171,11 @@ const academicDecisions = new Set([
   copyPt.thePptPlanOrAssessmentChangedAfterPublication,
 ]);
 
-function followUpLinks(row: Placement, { profile, requested }: ProfileLinks): ReviewLink[] {
+function followUpLinks(
+  row: Placement,
+  { profile, requested }: ProfileLinks,
+  finance: boolean,
+): ReviewLink[] {
   const links: ReviewLink[] = [];
   if (
     row.sourceProgressId &&
@@ -183,7 +188,7 @@ function followUpLinks(row: Placement, { profile, requested }: ProfileLinks): Re
     (row.attention.attendanceFlagged || row.attention.attendance === null)
   )
     links.push({ label: copyPt.checkAttendanceRecords, href: requested("presenca") });
-  if (row.attention.materialMissing && (row.contract || row.lastContract))
+  if (finance && row.attention.materialMissing && (row.contract || row.lastContract))
     links.push({
       label: copyPt.checkMaterial,
       href: profile({ secao: "financeiro", material: "1" }),
@@ -191,17 +196,24 @@ function followUpLinks(row: Placement, { profile, requested }: ProfileLinks): Re
   return links;
 }
 
+/** The contract step for the student; `null` for a profile without contracts and receivables. */
 export function useReviewContractLink(
   row: Placement,
   { links, enabled }: { links: ProfileLinks; enabled: boolean },
 ): ReviewLink | null {
+  const finance = useStaffAccess().can("contracts-receivables");
   const summary = trpc.finance.studentSummary.useQuery(
     { studentId: row.studentId },
     {
-      enabled: enabled && row.attention.contractStatus !== "COVERED" && Boolean(row.lastContract),
+      enabled:
+        finance &&
+        enabled &&
+        row.attention.contractStatus !== "COVERED" &&
+        Boolean(row.lastContract),
       staleTime: 60_000,
     },
   );
+  if (!finance) return null;
   const renewal = summary.data?.pendingRenewals.find((item) => item.id === row.lastContract?.id);
   return contractAction(row, { profile: links.profile, renewalId: renewal?.id });
 }
@@ -216,8 +228,9 @@ export function ReviewFollowUps({
   task: "turma" | "decisao" | "historico";
 }): ReactElement {
   const historical = task === "historico";
+  const finance = useStaffAccess().can("contracts-receivables");
   const financial = useReviewContractLink(row, { links, enabled: !historical });
-  const actions = historical ? [] : profileActions(row, { links, financial });
+  const actions = historical ? [] : profileActions(row, { links, financial, finance });
   const profileLabel = historical ? copyPt.viewProfileHistory : copyPt.openProfile;
   return (
     <section className={styles.followUps}>
@@ -253,11 +266,15 @@ export function ReviewFollowUps({
 
 function profileActions(
   row: Placement,
-  { links, financial }: { links: ProfileLinks; financial: ReviewLink | null },
+  {
+    links,
+    financial,
+    finance,
+  }: { links: ProfileLinks; financial: ReviewLink | null; finance: boolean },
 ): ReviewLink[] {
-  const actions = followUpLinks(row, links);
+  const actions = followUpLinks(row, links, finance);
   if (financial) actions.unshift(financial);
-  else if (row.exitRiskActive || row.continuity === "LEAVING")
+  else if (finance && (row.exitRiskActive || row.continuity === "LEAVING"))
     actions.push({ label: copyPt.financialConsult, href: links.profile({ secao: "financeiro" }) });
   return actions;
 }
