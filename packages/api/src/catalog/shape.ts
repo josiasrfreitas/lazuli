@@ -17,10 +17,10 @@ export type ResultColumn = {
 };
 
 export type ColumnSummary = {
-  name: string;
+  name?: string;
   label: string;
   type: ColumnType;
-  identifiesPerson: boolean;
+  identifiesPerson?: boolean;
   nulls: number;
   min?: number | string;
   max?: number | string;
@@ -96,27 +96,47 @@ export function summarizeColumn(column: ResultColumn, rows: readonly Row[]): Col
 
 type ModelResult = {
   aggregated: boolean;
+  population?: "school" | undefined;
   groupSizeMeasure?: string | undefined;
   columns: readonly ResultColumn[];
   rows: readonly Row[];
 };
 
-/** Evaluate the entire result before the caller's limit, including groups outside the page. */
+/** Missing or malformed counts contribute nothing. Without a measure each row counts once. */
+function observations(row: Row, measure: string | undefined): number {
+  if (measure === undefined) return 1;
+  const size = row[measure];
+  return typeof size === "number" && Number.isSafeInteger(size) && size > 0 ? size : 0;
+}
+
 function permitsDetail(result: ModelResult): boolean {
-  const measure = result.groupSizeMeasure;
   return (
     result.aggregated &&
-    measure !== undefined &&
+    result.groupSizeMeasure !== undefined &&
     !result.columns.some((column) => column.identifiesPerson) &&
-    result.rows.every((row) => {
-      const size = row[measure];
-      return typeof size === "number" && Number.isSafeInteger(size) && size >= MODEL_MIN_GROUP_SIZE;
-    })
+    result.rows.every((row) => observations(row, result.groupSizeMeasure) >= MODEL_MIN_GROUP_SIZE)
   );
 }
 
+/** The school exception applies only to rows, never to summary statistics. */
 export function modelReceivesRows(result: ModelResult): boolean {
-  return result.rows.length <= MODEL_ROW_LIMIT && permitsDetail(result);
+  if (result.rows.length > MODEL_ROW_LIMIT) return false;
+  if (result.population === "school")
+    return result.aggregated && !result.columns.some((column) => column.identifiesPerson);
+  return permitsDetail(result);
+}
+
+/** Null cells do not contribute observations to a column's sum or mean. */
+function modelColumn(column: ResultColumn, result: ModelResult): ColumnSummary {
+  let count = 0;
+  let nulls = 0;
+  for (const row of result.rows) {
+    const cell = row[column.name];
+    if (cell === null || cell === undefined) nulls++;
+    else count += observations(row, result.groupSizeMeasure);
+  }
+  if (count < MODEL_MIN_GROUP_SIZE) return { label: column.label, type: column.type, nulls };
+  return summarizeColumn(column, result.rows);
 }
 
 function totalsOnly(summary: ColumnSummary): ColumnSummary {
@@ -132,16 +152,13 @@ export function modelView(
     limit?: number;
   },
 ): ModelView {
-  const detail = permitsDetail(result);
+  const columns = result.columns.map((column) => modelColumn(column, result));
   const view: ModelView = {
     item: result.item,
     period: result.period,
     rowCount: result.rows.length,
     truncated: result.limit !== undefined && result.limit < result.rows.length,
-    columns: result.columns.map((column) => {
-      const summary = summarizeColumn(column, result.rows);
-      return detail ? summary : totalsOnly(summary);
-    }),
+    columns: permitsDetail(result) ? columns : columns.map((column) => totalsOnly(column)),
   };
   if (modelReceivesRows(result)) view.rows = result.rows.slice(0, result.limit);
   return view;

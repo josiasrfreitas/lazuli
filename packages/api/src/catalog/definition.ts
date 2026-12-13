@@ -136,6 +136,8 @@ export type CatalogItem = {
   /** Dimensions grouped when the call names none, and how many a call may name. */
   groupBy: { default: readonly string[]; min: number; max: number };
   filters: Readonly<Record<string, FilterDeclaration>>;
+  /** Reviewed exception for whole-school totals, grouped only by calendar month. */
+  population?: "school";
   /** Measure counting people behind each group. Omit when no reliable count exists. */
   groupSizeMeasure?: string;
   measures: Readonly<Record<string, ColumnDeclaration>>;
@@ -153,7 +155,22 @@ export type CatalogItem = {
 /** Thrown by `run` when the request cannot be served; the caller receives `invalid`. */
 export class CatalogInputError extends Error {}
 
-/** Identity helper: typing an item through it checks the declaration where it is written. */
+/** Only the reviewed time dimension may split a school total. New dimensions need review. */
+function validateSchoolPopulation(item: CatalogItem): void {
+  const timeOnly = Object.entries(item.dimensions).every(
+    ([name, column]) => name === "mes" && column.type === "date" && !column.identifiesPerson,
+  );
+  const numericTotals = Object.values(item.measures).every(
+    (column) => !column.identifiesPerson && ["number", "money", "percent"].includes(column.type),
+  );
+  if (!timeOnly || !numericTotals || Object.keys(item.filters).length > 0)
+    throw new Error(
+      `${item.key}: school totals require only calendar months, numeric measures and no filters`,
+    );
+}
+
+/** Validate declarations when registering items, before any request. */
 export function defineCatalogItem(item: CatalogItem): CatalogItem {
+  if (item.population === "school") validateSchoolPopulation(item);
   return item;
 }

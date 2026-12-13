@@ -45,14 +45,16 @@ personal token may follow. Sensitive data is already separated by capability
   `procedure`. Unexpected failures return only `{ status: "error" }`. Server logs retain the request
   ID and sanitized failure details without messages, inputs or student data.
 - **The interface and the model receive different things.** The interface receives the requested
-  rows. The provider receives the shape, full row count and numeric totals or means calculated
-  before applying the requested limit. Only grouped results with a declared people count
-  (`groupSizeMeasure`), at least five people in every group (`MODEL_MIN_GROUP_SIZE`) and no
-  person-identifying column may include extrema and frequent values. Such results may include
-  the requested rows when the full result has at most 50 rows (`MODEL_ROW_LIMIT`).
-  Pedagogical indicators use `alunos`. Monthly revenue has no reliable payer count and sends
-  summaries only. These rules suppress direct identifiers and small-group rows. Totals and means
-  can still reveal a value when only one observation contributes.
+  rows. The provider receives the shape and full row count. Compute each column's summary before
+  applying the requested limit. Count only rows contributing a non-null value, adding their
+  `groupSizeMeasure` counts when declared or counting each row once otherwise. Below five
+  observations (`MODEL_MIN_GROUP_SIZE`), send only type, label and null count. At five or more,
+  sums and means are allowed. Extrema and frequent values require a grouped result with at least
+  five people in every group and no person-identifying column. Pedagogical indicators use
+  `alunos`. Rows follow the same group rule and the full result must have at most 50 rows
+  (`MODEL_ROW_LIMIT`). Reviewed `population: "school"` items may send grouped rows within that
+  limit without a head count. This exception applies only to rows. Monthly revenue qualifies
+  because every month covers the entire school.
 - **The listing is the same for every profile.** It lists every item offered to the client,
   denied or not, with a compact deterministic prompt text, so the provider's prompt cache holds
   and a restricted person gets a refusal rather than a model unaware the data exists. Only the
@@ -88,7 +90,10 @@ personal token may follow. Sensitive data is already separated by capability
    Those paths check the role alone and would ignore the client scope.
 2. Import only `../definition.js` in the item. Declare provenance, capabilities, export rules and
    identifying columns. Set `groupSizeMeasure` only for a reliable count of people per row.
-   Without it the model receives summaries only. Test small groups, limits and the model view.
+   Without it the model receives summaries only unless the item qualifies for the reviewed
+   `population: "school"` exception. Write the reason beside that declaration and verify that every
+   row covers the whole school. Only calendar month grouping and numeric measures are allowed,
+   with no filters or person-identifying columns. Test small groups, limits and the model view.
 3. Append the item in `registry.ts`. Cover all profiles for app, chat and CLI in the access table,
    update procedure data classes and add real-data parity cases for mirrored queries.
 

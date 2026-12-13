@@ -142,7 +142,9 @@ void describe("what the model receives", () => {
   void it("keeps every value of a person column out of the model's copy, small result or large", () => {
     const names = Array.from({ length: 60 }, (_unused, index) => `Pessoa Identificável ${index}`);
     for (const count of [3, 60]) {
-      const rows = names.slice(0, count).map((aluno, index) => ({ aluno, valor: index }));
+      const rows = names
+        .slice(0, count)
+        .map((aluno, index) => ({ aluno, valor: index, alunos: 5 }));
       const view = modelView({
         item: "x",
         period: { kind: "none" },
@@ -208,8 +210,8 @@ void describe("questions about one person", () => {
 });
 
 void describe("minimum group size for the model", () => {
-  for (const size of [4, 5, 6]) {
-    void it(`checks group size ${size} and retains totals over a single row`, () => {
+  for (const size of [1, 4, 5, 6]) {
+    void it(`checks rows and totals for one group of size ${size}`, () => {
       const rows = [{ alunos: size, valor: 20 }];
       const view = modelView({
         item: "x",
@@ -219,15 +221,54 @@ void describe("minimum group size for the model", () => {
         rows,
         groupSizeMeasure: "alunos",
       });
-      assert.equal(view.columns[0]?.sum, 20);
-      assert.equal(view.columns[0]?.mean, 20);
-      assert.deepEqual(view.rows, size === 4 ? undefined : rows);
-      assert.equal(view.columns[0]?.min, size === 4 ? undefined : 20);
-      assert.equal(view.columns[0]?.max, size === 4 ? undefined : 20);
+      assert.equal(view.columns[0]?.sum, size < 5 ? undefined : 20);
+      assert.equal(view.columns[0]?.mean, size < 5 ? undefined : 20);
+      assert.deepEqual(view.rows, size < 5 ? undefined : rows);
+      assert.equal(view.columns[0]?.min, size < 5 ? undefined : 20);
+      assert.equal(view.columns[0]?.max, size < 5 ? undefined : 20);
     });
   }
 
+  for (const count of [4, 5]) {
+    void it(`checks totals for ${count} rows without a size measure`, () => {
+      const view = modelView({
+        item: "x",
+        period: { kind: "none" },
+        aggregated: true,
+        columns: [AMOUNT],
+        rows: rowsOf(count),
+      });
+      assert.equal(view.rows, undefined);
+      assert.equal(view.columns[0]?.sum, count === 5 ? 10 : undefined);
+      assert.equal(view.columns[0]?.mean, count === 5 ? 2 : undefined);
+      assert.equal(view.columns[0]?.min, undefined);
+      assert.equal(view.columns[0]?.max, undefined);
+    });
+  }
+
+  void it("keeps only metadata when one observation contributes to a numeric column", () => {
+    const view = modelView({
+      item: "x",
+      period: { kind: "none" },
+      aggregated: true,
+      columns: [AMOUNT],
+      groupSizeMeasure: "alunos",
+      rows: [
+        { alunos: 1, valor: 10 },
+        { alunos: 8, valor: null },
+      ],
+    });
+    assert.deepEqual(view.columns, [{ label: "Valor", type: "money", nulls: 1 }]);
+  });
+
+  void it("limits school-wide rows to 50 even without a size measure", () => {
+    const school = { aggregated: true, population: "school", columns: [MONTH, AMOUNT] } as const;
+    assert.equal(modelReceivesRows({ ...school, rows: rowsOf(50) }), true);
+    assert.equal(modelReceivesRows({ ...school, rows: rowsOf(51) }), false);
+  });
+
   void it("withholds rows, values and extrema without a declared size measure", () => {
+    assert.equal(modelReceivesRows({ aggregated: true, columns: [AMOUNT], rows: [] }), false);
     const view = modelView({
       item: "x",
       period: { kind: "none" },

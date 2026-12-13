@@ -3,6 +3,8 @@ import { describe, it } from "node:test";
 
 import { TRPCError } from "@trpc/server";
 
+import { defineCatalogItem } from "../../src/catalog/definition.js";
+import { monthlyRevenue } from "../../src/catalog/items/monthly-revenue.js";
 import { runCatalogItem, runCatalogKey } from "../../src/catalog/run.js";
 import { personLevelItem, sessionFor } from "../support/catalog-fixtures.js";
 import { CANNED, recordingReads } from "../support/catalog-reads.js";
@@ -111,6 +113,57 @@ void describe("indicadores_pedagogicos", () => {
 });
 
 void describe("receita_mensal", () => {
+  void it("sends monthly school revenue rows while suppressing short-period summaries", async () => {
+    const result = await runCatalogKey(session("ADMIN", "chat"), {
+      key: "receita_mensal",
+      input: { period: { from: "2026-01", to: "2026-02" } },
+    });
+    assert.equal(result.status, "ok");
+    if (result.status !== "ok") return;
+    assert.equal(result.rows.length, 2);
+    assert.deepEqual(result.model.rows, result.rows);
+    assert.deepEqual(result.model.columns[1], { label: "Previsto", type: "money", nulls: 0 });
+  });
+
+  void it("rejects a person column on a school-wide item", () => {
+    assert.throws(
+      () =>
+        defineCatalogItem({
+          ...monthlyRevenue,
+          population: "school",
+          measures: { aluno: { label: "Matrícula", type: "number", identifiesPerson: true } },
+        }),
+      /school/u,
+    );
+  });
+
+  void it("rejects a teacher dimension even without a person flag on a school-wide item", () => {
+    assert.throws(
+      () =>
+        defineCatalogItem({
+          ...monthlyRevenue,
+          population: "school",
+          dimensions: {
+            ...monthlyRevenue.dimensions,
+            professor: { label: "Professor", type: "category" },
+          },
+        }),
+      /school/u,
+    );
+  });
+
+  void it("rejects a class filter on a school-wide item", () => {
+    assert.throws(
+      () =>
+        defineCatalogItem({
+          ...monthlyRevenue,
+          population: "school",
+          filters: { turma: { label: "Turma" } },
+        }),
+      /school/u,
+    );
+  });
+
   void it("defaults to January through the current month and converts cents to reais", async () => {
     const admin = session("ADMIN");
     const result = await runCatalogKey(admin, { key: "receita_mensal" });

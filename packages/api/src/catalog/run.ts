@@ -240,6 +240,7 @@ async function executeItem(
       item: item.key,
       period: output.period,
       aggregated: groupBy.length > 0,
+      population: item.population,
       groupSizeMeasure: item.groupSizeMeasure,
       limit: rows.length,
       columns,
