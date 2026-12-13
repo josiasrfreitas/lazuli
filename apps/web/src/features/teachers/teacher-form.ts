@@ -51,8 +51,7 @@ function employeeDraft(employee?: Employee): TeacherDraft {
     name: employee.name,
     email: employee.email,
     isEnabled: employee.isEnabled,
-    // COORDINATOR is not assignable here yet: saving such a record fails validation, on purpose.
-    role: employee.role as TeacherDraft["role"],
+    role: employee.role,
     teaches: Boolean(teaching && !teaching.deletedAt),
     notes: teaching?.notes ?? "",
   };
