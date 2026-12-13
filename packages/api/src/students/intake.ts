@@ -484,7 +484,11 @@ export async function resumeStudentIntake({
       : await lockIntakeSemester(database, { now });
   await lockTeacher(database, "");
   await database.$executeRaw`SELECT id FROM "Student" WHERE id = ${values.studentId}::uuid FOR UPDATE`;
-  const state = await readStudentPendingActions(database, { id: values.studentId, now });
+  const state = await readStudentPendingActions(database, {
+    finance: true,
+    id: values.studentId,
+    now,
+  });
   await assertResumeState(database, { state, values });
   if (!state.enrollment)
     await clearOtherStudentIntake(database, {

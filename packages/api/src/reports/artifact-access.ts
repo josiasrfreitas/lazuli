@@ -64,7 +64,7 @@ export function tableExportAccess(
   const allowed =
     isAdministrativeRole(role) &&
     hasCapabilities(role, TABLE_EXPORT_CAPABILITIES[source.listing]) &&
-    !(source.listing === "Alunos" && !finance && selectsByFinance(source.filters.pending));
+    !(source.listing === "Alunos" && !finance && selectsByFinance(source.filters));
   return { allowed, finance };
 }
 

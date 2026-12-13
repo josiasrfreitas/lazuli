@@ -205,14 +205,14 @@ health                                       query     yes   yes           yes  
 
 me                                           query     -     yes           yes    yes          yes        yes      -                    -
 
-students.saveContractDetails                 mutation  -     yes           yes    yes          yes        -        -                    -
+students.saveContractDetails                 mutation  -     yes           yes    yes          yes        -        capability-part      contracts-receivables
 students.refreshHealth                       mutation  -     yes           yes    yes          yes        -        -                    -
 students.healthRefreshStatus                 query     -     yes           yes    yes          yes        -        -                    -
 students.healthBatch                         query     -     yes           yes    yes          yes        -        -                    -
 students.health                              query     -     yes           yes    yes          yes        -        -                    -
 students.agenda                              query     -     yes           yes    yes          yes        -        -                    -
 students.resumeIntake                        mutation  -     yes           yes    yes          -          -        -                    contracts-receivables
-students.pendingActions                      query     -     yes           yes    yes          yes        -        -                    -
+students.pendingActions                      query     -     yes           yes    yes          yes        -        capability-part      contracts-receivables
 students.allocate                            mutation  -     yes           yes    yes          yes        -        -                    -
 students.intakeOptions                       query     -     yes           yes    yes          yes        -        -                    -
 students.enrollNew                           mutation  -     yes           yes    yes          -          -        -                    contracts-receivables
@@ -221,7 +221,7 @@ students.list                                query     -     yes           yes  
 students.preview                             query     -     yes           yes    yes          yes        -        capability-part      contracts-receivables
 students.pedagogy                            query     -     yes           yes    yes          yes        -        -                    -
 students.attendanceHistory                   query     -     yes           yes    yes          yes        -        -                    -
-students.byId                                query     -     yes           yes    yes          yes        -        -                    -
+students.byId                                query     -     yes           yes    yes          yes        -        capability-part      contracts-receivables
 students.search                              query     -     yes           yes    yes          yes        -        -                    -
 students.create                              mutation  -     yes           yes    yes          yes        -        -                    -
 students.completeCreation                    mutation  -     yes           yes    yes          -          -        -                    contracts-receivables

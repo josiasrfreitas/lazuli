@@ -118,6 +118,25 @@ void test("first load preserves pagination furniture and only skeletonizes fetch
   assert.equal((paginationMarkup.match(/data-slot="inline-skeleton"/gu) ?? []).length, 2);
 });
 
+void test("hides scholarship filters without contracts", () => {
+  const filterFields = studentFilterFields({
+    filters,
+    finance: false,
+    classOptions: [],
+    teacherOptions: [],
+    classSearch: "",
+    teacherSearch: "",
+    classResult: { status: "idle", query: "" },
+    teacherResult: { status: "idle", query: "" },
+    onClassSearchChange: () => {},
+    onTeacherSearchChange: () => {},
+  });
+  assert.equal(
+    filterFields.some((field) => field.id === "scholarship"),
+    false,
+  );
+});
+
 void test("first load keeps header and filter controls", () => {
   const filterFields = studentFilterFields({
     filters,

@@ -4,6 +4,7 @@ import { civilDateSchema, z } from "@lazuli/validators";
 import { TRPCError } from "@trpc/server";
 import { activityTransaction } from "../activity/record.js";
 import { studentSubject } from "../activity/subjects.js";
+import { holdsCapability } from "../trpc/rbac.js";
 import { adminProcedure } from "../trpc/init.js";
 import { badRequest, notFound } from "../trpc/errors.js";
 import { readStudentProfile } from "./data.js";
@@ -168,7 +169,7 @@ const includeAddress = {
 } as const;
 async function save(
   database: TransactionClient,
-  { input, now }: { input: z.infer<typeof request>; now: Date },
+  { input, now, finance }: { finance: boolean; input: z.infer<typeof request>; now: Date },
 ): Promise<StudentProfile> {
   const student = await database.student.findUnique({
     where: { id: input.studentId, deletedAt: null },
@@ -186,7 +187,7 @@ async function save(
   if (Object.keys(data).length > 0)
     await database.student.update({ where: { id: student.id }, data });
 
-  return readStudentProfile({ database, id: student.id, now });
+  return readStudentProfile({ database, finance, id: student.id, now });
 }
 
 export const saveContractDetails = adminProcedure
@@ -196,7 +197,12 @@ export const saveContractDetails = adminProcedure
       return await activityTransaction(ctx, {
         action: "students.updateContact",
         options: { isolationLevel: "Serializable" },
-        work: (database) => save(database, { input, now: ctx.now ?? new Date() }),
+        work: (database) =>
+          save(database, {
+            finance: holdsCapability(ctx.staffUser, "contracts-receivables"),
+            input,
+            now: ctx.now ?? new Date(),
+          }),
         describe: async (_result, database) => ({
           subject: await studentSubject(database, input.studentId),
         }),

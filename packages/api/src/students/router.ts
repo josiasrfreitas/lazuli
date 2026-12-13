@@ -165,7 +165,11 @@ export const studentsRouter = router({
   pendingActions: adminProcedure
     .input(studentIdInputSchema)
     .query(({ ctx, input }) =>
-      readStudentPendingActions(ctx.db, { id: input.id, now: ctx.now ?? new Date() }),
+      readStudentPendingActions(ctx.db, {
+        finance: holdsCapability(ctx.staffUser, CONTRACTS),
+        id: input.id,
+        now: ctx.now ?? new Date(),
+      }),
     ),
   allocate: adminProcedure.input(studentIntakeAllocateSchema).mutation(({ ctx, input }) =>
     activityTransaction(ctx, {
@@ -319,7 +323,12 @@ export const studentsRouter = router({
   byId: adminProcedure
     .input(studentIdInputSchema)
     .query(({ ctx, input }) =>
-      readStudentProfile({ database: ctx.db, id: input.id, now: ctx.now ?? new Date() }),
+      readStudentProfile({
+        finance: holdsCapability(ctx.staffUser, CONTRACTS),
+        database: ctx.db,
+        id: input.id,
+        now: ctx.now ?? new Date(),
+      }),
     ),
   search: adminProcedure
     .input(studentSearchInputSchema)

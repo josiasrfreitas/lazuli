@@ -514,6 +514,18 @@ function registerFinanceTest(): void {
       [{ kind: "withheld" }, { kind: "withheld" }, { kind: "withheld" }],
     );
     assert.deepEqual(preview.finance, { kind: "withheld" });
+    assert.equal(preview.isScholarshipStudent, undefined);
+    const id = rowFor(secretary.rows, ANA).id;
+    assert.equal(rowFor(secretary.rows, ANA).registrationPending, false);
+    assert.equal(rowFor(secretary.rows, ANA).isScholarshipStudent, undefined);
+    const restricted = asRole("SECRETARY").students;
+    assert.equal((await restricted.byId({ id })).isScholarshipStudent, undefined);
+    const pending = await restricted.pendingActions({ id });
+    assert.equal(pending.contract, null);
+    assert.equal(
+      pending.items.some((item) => item.type === "CONTRACT"),
+      false,
+    );
     // The rest of the row is the same one an administrator sees.
     assert.equal(secretary.total, coordinator.total);
     assert.equal(rowFor(secretary.rows, ANA).enrollment?.classCode, `${CLASS_A_CODE} portal`);

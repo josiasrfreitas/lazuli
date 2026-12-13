@@ -111,8 +111,7 @@ export async function listStudents(input: ListStudentsInput): Promise<StudentLis
 
 /** A profile without contracts-receivables may not select students by their finance state. */
 function assertFinanceFilterAllowed(values: ListStudentsValues): void {
-  if (!values.finance && selectsByFinance(values.pending))
-    throw new TRPCError({ code: "FORBIDDEN" });
+  if (!values.finance && selectsByFinance(values)) throw new TRPCError({ code: "FORBIDDEN" });
 }
 
 async function studentListWhere(
@@ -194,6 +193,7 @@ export async function buildRows(input: BuildRowsInput): Promise<StudentListRow[]
     readAttendanceByStudent(input),
     readFinanceByStudent(input),
     studentsWithPendingRegistration(input.database, {
+      finance: input.values.finance,
       ids: input.students.map((row) => row.id),
       now: input.values.now,
     }),
@@ -205,7 +205,7 @@ export async function buildRows(input: BuildRowsInput): Promise<StudentListRow[]
     registrationPending: pendingRegistration.has(student.id),
     isMinor: isMinorInSaoPaulo({ birthDate: student.birthDate, now: input.values.now }),
     status: student.status,
-    isScholarshipStudent: student.contracts.length > 0,
+    ...(input.values.finance ? { isScholarshipStudent: student.contracts.length > 0 } : {}),
     phone: student.phone,
     enrollment: toEnrollmentFacts(student.enrollments[0]),
     attendance: attendanceByStudent.get(student.id) ?? NO_ATTENDANCE_DATA,

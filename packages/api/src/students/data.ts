@@ -35,6 +35,7 @@ const studentProfileInclude = {
 } as const;
 
 export async function readStudentProfile(input: {
+  finance: boolean;
   database: StudentDatabase & Pick<TransactionClient, "enrollment">;
   id: string;
   now?: Date;
@@ -75,7 +76,7 @@ export async function readStudentProfile(input: {
   }
 
   const started = await hasEffectiveEnrollment(input.database, { studentId: student.id, today });
-  return toStudentProfile(student, studentStatusOptions(student.status, started));
+  return toStudentProfile(student, studentStatusOptions(student.status, started), input.finance);
 }
 
 export async function createStudent(input: {
