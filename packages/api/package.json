@@ -26,8 +26,10 @@
     "@lazuli/logging": "workspace:*",
     "@lazuli/validators": "workspace:*",
     "@trpc/server": "catalog:",
+    "ai": "catalog:",
     "kysely": "catalog:",
-    "superjson": "catalog:"
+    "superjson": "catalog:",
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@lazuli/eslint-config": "workspace:*",
