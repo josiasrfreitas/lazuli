@@ -5,9 +5,11 @@ import { TRPCError } from "@trpc/server";
 
 import {
   adminProcedure,
+  assertCapability,
   assertResourceScope,
-  canAccess,
   createCallerFactory,
+  holdsCapability,
+  resourceScope,
   router,
   staffProcedure,
   systemAdminProcedure,
@@ -148,10 +150,45 @@ void describe("teacher resource scope through a tRPC procedure", () => {
   });
 });
 
-void describe("canAccess", () => {
-  void it("reports whether the matrix grants access", () => {
-    assert.equal(canAccess("ADMIN", "finance"), true);
-    assert.equal(canAccess("TEACHER", "attendance"), true);
-    assert.equal(canAccess("TEACHER", "finance"), false);
+void describe("capability checks", () => {
+  void it("grants every data class to both administrators and none to a teacher", () => {
+    assert.equal(holdsCapability(ADMIN, "expenses", "revenue-totals", "staff-records"), true);
+    assert.equal(holdsCapability(SYSTEM_ADMIN, "contracts-receivables"), true);
+    assert.equal(holdsCapability(TEACHER, "teacher-performance"), false);
+  });
+
+  void it("requires every capability named, not just one", () => {
+    const coordinator: StaffUser = { ...ADMIN, role: "COORDINATOR" };
+
+    assert.equal(holdsCapability(coordinator, "contracts-receivables"), true);
+    assert.equal(holdsCapability(coordinator, "contracts-receivables", "revenue-totals"), false);
+    assert.throws(
+      () => assertCapability(coordinator, "contracts-receivables", "revenue-totals"),
+      isTRPCError(FORBIDDEN),
+    );
+  });
+
+  void it("refuses a profile without the capability with FORBIDDEN", () => {
+    assert.throws(
+      () => assertCapability({ ...ADMIN, role: "SECRETARY" }, "contracts-receivables"),
+      isTRPCError(FORBIDDEN),
+    );
+  });
+});
+
+void describe("resource scope", () => {
+  void it("gives administrative profiles every resource and a teacher only their own", () => {
+    assert.equal(resourceScope(SYSTEM_ADMIN), "all");
+    assert.equal(resourceScope(ADMIN), "all");
+    assert.equal(resourceScope({ ...ADMIN, role: "COORDINATOR" }), "all");
+    assert.equal(resourceScope({ ...ADMIN, role: "SECRETARY" }), "all");
+    assert.equal(resourceScope(TEACHER), "own");
+  });
+
+  void it("refuses a role outside the known profiles instead of defaulting to full reach", () => {
+    assert.throws(
+      () => resourceScope({ role: "INTERN" as StaffUser["role"] }),
+      isTRPCError(FORBIDDEN),
+    );
   });
 });

@@ -1,3 +1,4 @@
+import { reachesOwnOnly } from "../trpc/rbac.js";
 import { z } from "@lazuli/validators";
 import { router, staffProcedure } from "../trpc/init.js";
 import { enqueueAssessmentFile } from "@lazuli/integrations/hatchet";
@@ -35,7 +36,7 @@ export const assessmentFilesRouter = router({
         { database: ctx.db, staffUser: ctx.staffUser, now: ctx.now ?? new Date() },
         input.id,
       );
-      if (ctx.staffUser.role === "TEACHER" && row.uploadedById !== ctx.staffUser.id)
+      if (reachesOwnOnly(ctx.staffUser) && row.uploadedById !== ctx.staffUser.id)
         throw badRequest("Somente o autor ou a administração pode identificar este anexo.");
       if (row.competence) throw badRequest("Esta prova já está identificada. Atualize a página.");
       await ctx.db.assessmentFile.updateMany({
@@ -123,7 +124,7 @@ export const assessmentFilesRouter = router({
         { database: ctx.db, staffUser: ctx.staffUser, now: ctx.now ?? new Date() },
         input.id,
       );
-      if (ctx.staffUser.role === "TEACHER" && row.uploadedById !== ctx.staffUser.id)
+      if (reachesOwnOnly(ctx.staffUser) && row.uploadedById !== ctx.staffUser.id)
         throw badRequest("Somente o autor ou a administração pode retirar este anexo.");
       await ctx.db.assessmentFile.update({
         where: { id: row.id },

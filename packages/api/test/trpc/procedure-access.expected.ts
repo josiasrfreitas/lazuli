@@ -28,7 +28,7 @@ export const HANDLER_RULES = {
   "own-session":
     "TEACHER only for sessions where they are the responsible teacher, and may not rewrite a record from an earlier day; other roles unrestricted (class-records/data.ts, student-attendance/review.ts)",
   "own-class":
-    "TEACHER only for classes they usually teach; attendance writes also only on the session day; ADMIN and SYSTEM_ADMIN unrestricted; any other role refused (trpc/rbac.ts assertResourceScope, attendance/access.ts, session-generation/router.ts)",
+    "TEACHER only for classes they usually teach; attendance writes also only on the session day; administrative profiles unrestricted; any other role refused (trpc/rbac.ts assertResourceScope, attendance/access.ts, session-generation/router.ts)",
   "own-plan":
     "TEACHER only for classes they teach or substitute in, and cannot adjust the plan window; other roles unrestricted (stage-planning/data.ts, stage-planning/read.ts)",
   "own-assessment":
@@ -44,7 +44,7 @@ export const HANDLER_RULES = {
   "system-admin-target":
     "only SYSTEM_ADMIN may change a staff record whose role is SYSTEM_ADMIN; ADMIN is refused for that target (employees/read.ts requireEmployeeEditor, employees/save.ts, teachers/commands.ts)",
   "finance-matrix":
-    "finance content requires ROLE_MATRIX finance access, which ADMIN and SYSTEM_ADMIN both hold today, so nothing is refused yet (dashboard/router.ts, dashboard/home.ts)",
+    "finance content requires the capability of its data class, which ADMIN and SYSTEM_ADMIN both hold, so neither is refused (dashboard/router.ts, dashboard/home.ts)",
   "assigned-visit":
     "only the teacher assigned to the entry visit (teacher-workspace/visits.ts, admissions/placement.ts)",
   "own-placement":

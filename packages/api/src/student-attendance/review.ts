@@ -1,3 +1,4 @@
+import { reachesOwnOnly } from "../trpc/rbac.js";
 import { TRPCError } from "@trpc/server";
 import { saoPauloDateOnly, sessionEndInstant } from "@lazuli/domain";
 import type { attendanceReviewSchema, z } from "@lazuli/validators";
@@ -21,10 +22,7 @@ export function attendanceReviewRestriction(
   if (session.status === "CANCELLED") return "Esta aula foi cancelada.";
   if (session.classRecord)
     return "A aula já tem um registro completo. Use Corrigir registro para alterar a presença.";
-  if (
-    context.staffUser.role === "TEACHER" &&
-    dateOnly(session.date) !== saoPauloDateOnly(context.now)
-  )
+  if (reachesOwnOnly(context.staffUser) && dateOnly(session.date) !== saoPauloDateOnly(context.now))
     return "A chamada pode ser confirmada no dia da aula. Para aulas anteriores, use Registrar aula.";
   if (sessionEndInstant({ date: session.date, endTime: session.startTime }) > context.now)
     return "Você pode confirmar a chamada a partir do início da aula.";

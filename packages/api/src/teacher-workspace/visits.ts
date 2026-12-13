@@ -1,3 +1,4 @@
+import { reachesOwnOnly } from "../trpc/rbac.js";
 import { responsibleTeacherId, sessionEndInstant } from "@lazuli/domain";
 import type { RecordContext } from "../class-records/data.js";
 import { dateOnly, timeOnly } from "../class-records/data.js";
@@ -43,7 +44,7 @@ export async function assignedVisit(context: RecordContext, id: string): Promise
   });
   if (!visit) throw notFound("Encontro não encontrado.");
   const teacherId = await visitTeacherId(context, { visit });
-  if (context.staffUser.role === "TEACHER" && teacherId !== context.staffUser.id)
+  if (reachesOwnOnly(context.staffUser) && teacherId !== context.staffUser.id)
     throw notFound("Encontro não encontrado entre suas atribuições.");
   return presentVisit(visit, context.now);
 }

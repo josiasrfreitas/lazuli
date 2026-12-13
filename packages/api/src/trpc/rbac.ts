@@ -1,128 +1,68 @@
 import { TRPCError } from "@trpc/server";
 
-import type { StaffRole } from "@lazuli/auth";
+import { hasCapabilities, isAdministrativeRole, type Capability } from "@lazuli/auth/capabilities";
 
 import type { StaffUser } from "./context.js";
 
-/** tRPC routers governed by the §5.2 RBAC matrix (mirrors §5.1 router organization). */
-export type RouterName =
-  | "users"
-  | "students"
-  | "catalog"
-  | "classes"
-  | "calendar"
-  | "enrollment"
-  | "attendance"
-  | "portal"
-  | "finance"
-  | "reports"
-  | "dashboard";
-
-/**
- * Access a role holds over a router (§5.2):
- * - `full`   — reachable with no scope restriction.
- * - `scoped` — reachable but restricted: to resources the teacher owns (enforced
- *   in-resolver by {@link assertResourceScope}) or to the role's own context, e.g. the
- *   teacher home and current-stage reads. Finer read/write and same-day rules live in
- *   the procedures, not here.
- * - `none`   — not reachable; procedures reject with FORBIDDEN (HTTP 403).
+/*
+ * Every authorization decision in the API reads the profile map in `@lazuli/auth/capabilities`
+ * through the functions below. Each check names who is admitted, so a role that is unknown or
+ * dormant is refused instead of inheriting administrator reach.
  */
-export type RouterAccess = "full" | "scoped" | "none";
 
-/** A role with no access to any router (the deferred SECRETARY/FINANCE default). */
-function deniedAll(): Record<RouterName, RouterAccess> {
-  return {
-    users: "none",
-    students: "none",
-    catalog: "none",
-    classes: "none",
-    calendar: "none",
-    enrollment: "none",
-    attendance: "none",
-    portal: "none",
-    finance: "none",
-    reports: "none",
-    dashboard: "none",
-  };
+type Actor = Pick<StaffUser, "role">;
+
+/** Whether the caller is one of the administrative profiles. */
+export function isAdministrator(staffUser: Actor): boolean {
+  return isAdministrativeRole(staffUser.role);
+}
+
+/** Whether the caller holds every capability named. */
+export function holdsCapability(staffUser: Actor, ...capabilities: Capability[]): boolean {
+  return hasCapabilities(staffUser.role, capabilities);
 }
 
 /**
- * The §5.2 RBAC matrix as data — the single source of truth consumed by the
- * role-based menu (GRE-16) and asserted by tests. It encodes router-level
- * reachability only; finer rules (e.g. catalog writes being seed/dev-only per §5.2)
- * live in the procedures, not the matrix. SYSTEM_ADMIN, ADMIN and TEACHER are enabled;
- * SECRETARY and FINANCE exist in the enum but hold `none` everywhere until
- * the expense/bank modules enable them.
+ * Refuses with FORBIDDEN (HTTP 403) unless the caller holds every capability named. Procedures
+ * that are wholly of a data class use `capabilityProcedure` instead; this is for the handler
+ * that assembles a sensitive part next to data every administrative profile keeps.
  */
-export const ROLE_MATRIX: Record<StaffRole, Record<RouterName, RouterAccess>> = {
-  SYSTEM_ADMIN: {
-    users: "full",
-    students: "full",
-    catalog: "full",
-    classes: "full",
-    calendar: "full",
-    enrollment: "full",
-    attendance: "full",
-    portal: "full",
-    finance: "full",
-    reports: "full",
-    dashboard: "full",
-  },
-  ADMIN: {
-    users: "full",
-    students: "full",
-    catalog: "full",
-    classes: "full",
-    calendar: "full",
-    enrollment: "full",
-    attendance: "full",
-    portal: "full",
-    finance: "full",
-    reports: "full",
-    dashboard: "full",
-  },
-  TEACHER: {
-    users: "none",
-    students: "scoped",
-    catalog: "scoped",
-    classes: "scoped",
-    calendar: "scoped",
-    enrollment: "scoped",
-    attendance: "scoped",
-    portal: "none",
-    finance: "none",
-    reports: "scoped",
-    dashboard: "scoped",
-  },
-  COORDINATOR: deniedAll(),
-  SECRETARY: deniedAll(),
-  FINANCE: deniedAll(),
-};
-
-/** Access `role` holds over `router` per the §5.2 matrix; unknown pairs deny by default. */
-export function routerAccess(role: StaffRole, router: RouterName): RouterAccess {
-  return ROLE_MATRIX[role]?.[router] ?? "none";
-}
-
-/** Whether `role` may reach `router` at all (`full` or `scoped`); consumed by GRE-16's role-filtered menu. */
-export function canAccess(role: StaffRole, router: RouterName): boolean {
-  return routerAccess(role, router) !== "none";
+export function assertCapability(staffUser: Actor, ...capabilities: Capability[]): void {
+  if (!holdsCapability(staffUser, ...capabilities)) {
+    throw new TRPCError({ code: "FORBIDDEN" });
+  }
 }
 
 /**
- * Teacher resource-scope guard (§5.2). Call inside a shared-router resolver after
- * loading the owning resource. ADMIN has full access; a TEACHER may only touch
- * resources owned by their dated usual-teacher responsibility. Every other case —
- * including the deferred SECRETARY/FINANCE roles — rejects with FORBIDDEN (HTTP 403).
+ * How far the caller of a shared procedure reaches: an administrative profile reaches every
+ * resource, a teacher only what they own. Any other role is refused with FORBIDDEN.
+ */
+export function resourceScope(staffUser: Actor): "all" | "own" {
+  if (isAdministrator(staffUser)) return "all";
+  if (staffUser.role === "TEACHER") return "own";
+  throw new TRPCError({ code: "FORBIDDEN" });
+}
+
+/** Administrative profiles: no ownership restriction. Refuses a role that is neither. */
+export function reachesAll(staffUser: Actor): boolean {
+  return resourceScope(staffUser) === "all";
+}
+
+/** A teacher, who is limited to what they own. Refuses a role that is neither. */
+export function reachesOwnOnly(staffUser: Actor): boolean {
+  return resourceScope(staffUser) === "own";
+}
+
+/**
+ * Teacher resource-scope guard. Call inside a shared-router resolver after loading the owning
+ * resource. An administrative profile has full access; a TEACHER may only touch resources owned
+ * by their dated usual-teacher responsibility. Every other case rejects with FORBIDDEN.
  */
 export function assertResourceScope(
   staffUser: StaffUser,
   resource: { teacherId: string | null },
 ): void {
-  if (staffUser.role === "ADMIN" || staffUser.role === "SYSTEM_ADMIN") {
-    return;
-  }
-  if (staffUser.role === "TEACHER" && resource.teacherId === staffUser.id) {
+  if (reachesAll(staffUser) || resource.teacherId === staffUser.id) {
     return;
   }
   throw new TRPCError({ code: "FORBIDDEN" });

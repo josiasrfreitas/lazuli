@@ -17,9 +17,8 @@ import {
   placementDemand,
 } from "./operational-analytics.js";
 import { z } from "@lazuli/validators";
-import { TRPCError } from "@trpc/server";
-import { canAccess } from "../trpc/rbac.js";
-import { HOME_GROUPS, HOME_GROUP_INFO } from "./home-model.js";
+import { assertCapability } from "../trpc/rbac.js";
+import { HOME_GROUPS, homeGroupCapability } from "./home-model.js";
 import { readHomePending } from "./home-pending.js";
 import { readAdminHome, readHomeBusiness } from "./home.js";
 import { adminProcedure, router, teacherProcedure } from "../trpc/init.js";
@@ -79,11 +78,8 @@ export const dashboardRouter = router({
       }),
     )
     .query(({ ctx, input }) => {
-      if (
-        HOME_GROUP_INFO[input.kind].area === "finance" &&
-        !canAccess(ctx.staffUser.role, "finance")
-      )
-        throw new TRPCError({ code: "FORBIDDEN" });
+      const capability = homeGroupCapability(input.kind);
+      if (capability) assertCapability(ctx.staffUser, capability);
       return readHomePending(ctx.db, { ...input, now: ctx.now ?? new Date() });
     }),
   pendingLessons: adminProcedure.query(({ ctx }) =>
@@ -104,11 +100,11 @@ export const dashboardRouter = router({
       readPendingLessonPage(ctx.db, { ...input, now: ctx.now ?? new Date() }),
     ),
   overdueContracts: adminProcedure.query(({ ctx }) => {
-    if (!canAccess(ctx.staffUser.role, "finance")) throw new TRPCError({ code: "FORBIDDEN" });
+    assertCapability(ctx.staffUser, "contracts-receivables");
     return readOverdueContracts(ctx.db, ctx.now ?? new Date());
   }),
   business: adminProcedure.input(homePeriodInput).query(({ ctx, input }) => {
-    if (!canAccess(ctx.staffUser.role, "finance")) throw new TRPCError({ code: "FORBIDDEN" });
+    assertCapability(ctx.staffUser, "revenue-totals");
     return readHomeBusiness({
       database: ctx.db,
       now: ctx.now ?? new Date(),

@@ -1,3 +1,4 @@
+import { reachesAll, reachesOwnOnly } from "../trpc/rbac.js";
 import type { PlanSnapshot } from "./types.js";
 import type { Prisma } from "@lazuli/db";
 import type { StaffUser } from "../trpc/context.js";
@@ -88,7 +89,7 @@ export async function loadPlanningScope(
   assertReadableEnrollment(context, { progress, today });
   return {
     ...scopeFor({ classRow, progress, today, substituteOnly }),
-    canAdjust: context.staffUser.role !== "TEACHER",
+    canAdjust: reachesAll(context.staffUser),
   };
 }
 async function assertTeacherAccess(
@@ -96,7 +97,7 @@ async function assertTeacherAccess(
   input: { classRow: PlanningClass; today: string },
 ): Promise<boolean> {
   if (
-    context.staffUser.role !== "TEACHER" ||
+    reachesAll(context.staffUser) ||
     usualTeacherOn(input.classRow, new Date(input.today))?.id === context.staffUser.id
   )
     return false;
@@ -154,7 +155,7 @@ function assertReadableEnrollment(
   input: { progress: PlanningProgress | null; today: string },
 ): void {
   if (
-    context.staffUser.role === "TEACHER" &&
+    reachesOwnOnly(context.staffUser) &&
     input.progress?.enrollment.exitDate &&
     dateOnly(input.progress.enrollment.exitDate) <= input.today
   )

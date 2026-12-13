@@ -1,3 +1,4 @@
+import { reachesOwnOnly } from "../trpc/rbac.js";
 import type {
   OccurrenceBatchCreate,
   OccurrenceCreate,
@@ -75,7 +76,7 @@ async function occurrenceStudent(
     select: { id: true, fullName: true },
   });
   if (!student) invalid("Aluno indisponível para este registro.");
-  if (context.staffUser.role === "TEACHER") {
+  if (reachesOwnOnly(context.staffUser)) {
     const accessible = await workspaceStudents(context);
     if (!accessible.some((row) => row.id === input.studentId))
       invalid("Aluno não encontrado entre suas atribuições.");
@@ -112,7 +113,7 @@ export async function updateOccurrence(
   input: { id: string; account: string; expectedUpdatedAt: Date },
 ): Promise<void> {
   const occurrence = await loadOccurrence(context, input.id);
-  if (context.staffUser.role === "TEACHER" && occurrence.recordedById !== context.staffUser.id)
+  if (reachesOwnOnly(context.staffUser) && occurrence.recordedById !== context.staffUser.id)
     throw new TRPCError({
       code: "FORBIDDEN",
       message: "Somente o autor ou a coordenação pode editar este relato.",
@@ -122,7 +123,7 @@ export async function updateOccurrence(
       id: occurrence.id,
       updatedAt: input.expectedUpdatedAt,
       deletedAt: null,
-      ...(context.staffUser.role === "TEACHER" ? { recordedById: context.staffUser.id } : {}),
+      ...(reachesOwnOnly(context.staffUser) ? { recordedById: context.staffUser.id } : {}),
     },
     data: { account: input.account },
   });

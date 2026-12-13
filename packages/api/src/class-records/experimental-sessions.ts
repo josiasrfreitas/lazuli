@@ -1,3 +1,4 @@
+import { reachesOwnOnly } from "../trpc/rbac.js";
 import { sessionEndInstant } from "@lazuli/domain";
 import type { Prisma } from "@lazuli/db";
 import type { classRecordListSchema, z } from "@lazuli/validators";
@@ -41,7 +42,7 @@ export async function individualExperimentalSessions(
       deletedAt: null,
       candidate: { deletedAt: null },
       date: { gte: new Date(input.from), lte: new Date(input.to) },
-      ...(context.staffUser.role === "TEACHER" ? { teacherId: context.staffUser.id } : {}),
+      ...(reachesOwnOnly(context.staffUser) ? { teacherId: context.staffUser.id } : {}),
     },
     select: individualSessionSelect,
     orderBy: [{ date: "asc" }, { startTime: "asc" }, { id: "asc" }],

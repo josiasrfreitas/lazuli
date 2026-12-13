@@ -1,3 +1,4 @@
+import { reachesAll } from "../trpc/rbac.js";
 import { z } from "@lazuli/validators";
 import { createServiceLogger, logDevelopmentProcess } from "@lazuli/logging";
 import { saoPauloDateOnly } from "@lazuli/domain";
@@ -93,10 +94,9 @@ export const sessionGenerationRouter = router({
       });
       const status = classes
         .filter(
-          (row) =>
-            ctx.staffUser.role !== "TEACHER" || usualTeacherOn(row, date)?.id === ctx.staffUser.id,
+          (row) => reachesAll(ctx.staffUser) || usualTeacherOn(row, date)?.id === ctx.staffUser.id,
         )
-        .map((row) => generationStatus(row, { now, canRequest: ctx.staffUser.role !== "TEACHER" }));
+        .map((row) => generationStatus(row, { now, canRequest: reachesAll(ctx.staffUser) }));
       logDevelopmentProcess(processLogger, {
         requestId: ctx.requestId,
         userId: ctx.staffUser.id,
