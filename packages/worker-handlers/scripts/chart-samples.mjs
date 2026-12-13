@@ -53,6 +53,7 @@ for (const [name, series] of Object.entries(kinds)) {
         totals: groups,
         chart: {
           category: "mes",
+          valueAxisLabel: "Presenças",
           series: series.map((kind, index) => ({
             column: groups[index],
             kind,

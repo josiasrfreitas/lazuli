@@ -100,7 +100,8 @@ void test("formatted data, selected totals and São Paulo time", async () => {
     assert.ok(styles.includes(`formatCode="${format}"`), styles);
   assert.match(data, /<v>32.25<\/v>.*<v>0.25<\/v>.*<v>45658<\/v>/);
   assert.ok(!Object.values(files).join("").includes("omitido"));
-  assert.ok(!files["docProps/core.xml"]);
+  assert.doesNotMatch(Object.keys(files).join("\n"), /docProps\//i);
+  assert.doesNotMatch(Object.values(files).join(""), /author|creator|company|lastModifiedBy/i);
 });
 void test("table alone stores formula-like input only as shared strings", async () => {
   const values = ["=1+2", "+1", "-1", "@SUM(A1)", "\t=1", "\r=1"];
@@ -135,4 +136,31 @@ void test("rejects invalid references, non-numeric series and oversized data", a
   ];
   for (const input of cases)
     await assert.rejects(buildChartWorkbook({ ...sample, ...input }, now), ChartWorkbookError);
+});
+
+void test("value axis has no title by default", async () => {
+  const files = await unpack();
+  const axis = files[chartPath]?.match(/<c:valAx>.*?<\/c:valAx>/s)?.[0];
+  assert.ok(axis);
+  assert.doesNotMatch(axis, /<c:title>/);
+});
+
+void test("value axis uses the supplied label as text", async () => {
+  const files = await unpack({
+    chart: {
+      category: "month",
+      valueAxisLabel: "A & B",
+      series: [{ column: "count", kind: "bar" }],
+    },
+  });
+  const axis = files[chartPath]?.match(/<c:valAx>.*?<\/c:valAx>/s)?.[0];
+  assert.match(axis ?? "", /<c:title>.*<a:t>A &amp; B<\/a:t>/s);
+});
+
+void test("only line series disable smoothing in a combined chart", async () => {
+  const files = await unpack();
+  const xml = files[chartPath] ?? "";
+  const line = xml.match(/<c:lineChart>.*?<\/c:lineChart>/s)?.[0];
+  assert.match(line ?? "", /<c:smooth val="0"\/><\/c:ser>/);
+  assert.doesNotMatch(xml.match(/<c:barChart>.*?<\/c:barChart>/s)?.[0] ?? "", /<c:smooth/);
 });

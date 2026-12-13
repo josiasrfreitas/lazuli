@@ -19,7 +19,7 @@ export type ChartWorkbook = {
   filters: { label: string; value: string }[];
   columns: Column[];
   rows: Record<string, string | number | null>[];
-  chart: { category: string; series: ChartSeries[] } | null;
+  chart: { category: string; valueAxisLabel?: string; series: ChartSeries[] } | null;
   totals?: string[];
 };
 export class ChartWorkbookError extends Error {}

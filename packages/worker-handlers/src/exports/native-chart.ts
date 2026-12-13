@@ -5,6 +5,7 @@ type WithChart = ChartWorkbook & { chart: NonNullable<ChartWorkbook["chart"]> };
 const drawing = "http://schemas.openxmlformats.org/drawingml/2006";
 const relations = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 const axes = '<c:axId val="1"/><c:axId val="2"/>';
+const straightLines = '<c:smooth val="0"/>';
 const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 
 export function columnLetter(index: number): string {
@@ -38,7 +39,7 @@ function seriesXml(
   return `<c:ser><c:idx val="${index}"/><c:order val="${index}"/>
  <c:tx><c:strRef><c:f>'Dados'!$${letter(column)}$1</c:f></c:strRef></c:tx><c:spPr>${style}</c:spPr>${marker}
  <c:cat><c:${ref}><c:f>${range(category)}</c:f></c:${ref}></c:cat>
- <c:val><c:numRef><c:f>${range(column)}</c:f></c:numRef></c:val></c:ser>`;
+ <c:val><c:numRef><c:f>${range(column)}</c:f></c:numRef></c:val>${kind === "line" ? straightLines : ""}</c:ser>`;
 }
 
 function groupSeries(input: WithChart): Map<string, ChartSeries[]> {
@@ -51,6 +52,13 @@ function groupSeries(input: WithChart): Map<string, ChartSeries[]> {
   }
   return groups;
 }
+
+function plotOptions({ kind, stack }: ChartSeries): string {
+  if (kind === "line") return straightLines;
+  if (kind === "bar" && stack) return '<c:overlap val="100"/>';
+  return "";
+}
+
 function plots(input: WithChart): string {
   const groups = groupSeries(input);
   let index = 0;
@@ -64,21 +72,21 @@ function plots(input: WithChart): string {
     const grouping = stack ? "stacked" : normal;
     xml += `<c:${kind}Chart>${bar ? '<c:barDir val="col"/>' : ""}<c:grouping val="${grouping}"/>`;
     for (const series of group) xml += seriesXml(input, { ...series, index: index++ });
-    if (bar && stack) xml += '<c:overlap val="100"/>';
+    xml += plotOptions(first);
     xml += `${axes}</c:${kind}Chart>`;
   }
   return xml;
 }
 
 function chartXml(input: WithChart): string {
-  const label = (key: string): string =>
-    input.columns.find((column) => column.key === key)?.label ?? "";
-  const values = input.chart.series.map((entry) => label(entry.column)).join(" / ");
+  const { category, valueAxisLabel } = input.chart;
+  const categoryLabel = input.columns.find((column) => column.key === category)?.label ?? "";
+  const valueTitle = valueAxisLabel?.trim() ? title(valueAxisLabel) : "";
   const scaling = '<c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/>';
   return `<c:chartSpace xmlns:c="${drawing}/chart" xmlns:a="${drawing}/main">
  <c:lang val="pt-BR"/><c:chart>${title(input.title)}<c:plotArea><c:layout/>${plots(input)}
- <c:catAx><c:axId val="1"/>${scaling}<c:axPos val="b"/>${title(label(input.chart.category))}<c:crossAx val="2"/></c:catAx>
- <c:valAx><c:axId val="2"/>${scaling}<c:axPos val="l"/><c:majorGridlines/>${title(values)}<c:crossAx val="1"/><c:crossBetween val="between"/></c:valAx>
+ <c:catAx><c:axId val="1"/>${scaling}<c:axPos val="b"/>${title(categoryLabel)}<c:crossAx val="2"/></c:catAx>
+ <c:valAx><c:axId val="2"/>${scaling}<c:axPos val="l"/><c:majorGridlines/>${valueTitle}<c:crossAx val="1"/><c:crossBetween val="between"/></c:valAx>
  </c:plotArea><c:legend><c:legendPos val="b"/><c:overlay val="0"/></c:legend><c:plotVisOnly val="1"/></c:chart></c:chartSpace>`;
 }
 
