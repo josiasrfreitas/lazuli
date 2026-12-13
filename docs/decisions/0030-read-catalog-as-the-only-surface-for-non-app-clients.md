@@ -22,10 +22,11 @@ personal token may follow. Sensitive data is already separated by capability
   generated from its declaration (period, grouping, filters, sort, limit), typed output columns
   with a person-identifying flag, a declared provenance, and an export rule.
 - **The person grants, the client restricts.** Effective access is the signed-in person's
-  capabilities intersected with the client's scope (`CLIENT_SCOPES`): `app` carries everything,
-  `chat` and `cli` carry everything except `staff-records`. The person is always proven by the
-  session (later by a personal token), never declared by the caller. The client is set by server
-  code only; no header or input chooses it.
+  capabilities intersected with the client's scope (`CLIENT_SCOPES`). The `app` client
+  carries every capability the person holds. The `chat` and `cli` clients share an explicit allowlist
+  of `expenses`, `revenue-totals`, `contracts-receivables` and `teacher-performance`. New capabilities
+  stay outside both scopes until explicitly added. The session (later a personal token) proves the
+  person's identity. Only server code sets the client. No header or input chooses it.
 - **The client boundary is in the base procedure.** Every procedure builder starts from one base
   that refuses any client other than `app` with FORBIDDEN, before authentication, input or
   handler. The catalog reads through existing procedures with a read context only it can create

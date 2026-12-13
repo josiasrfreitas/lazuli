@@ -1,5 +1,7 @@
 import type { StaffRole } from "./staff-access.js";
 
+const CONTRACTS_RECEIVABLES = "contracts-receivables";
+
 /**
  * The single source for what each staff profile may see. The API gates on it, and the web app
  * derives pages, navigation and controls from the same map.
@@ -14,7 +16,7 @@ export const CAPABILITIES = [
   /** School-level billing: how much came in and is expected, analytics, totals, average ticket. */
   "revenue-totals",
   /** One payer's or student's contracts, receivables, ledger, overdue state and payment proofs. */
-  "contracts-receivables",
+  CONTRACTS_RECEIVABLES,
   /** Collaborator and teacher registration data, and administering those records. */
   "staff-records",
   /** Any metric that exposes or ranks an individual teacher. A teacher's own view is scope. */
@@ -29,7 +31,7 @@ export type Capability = (typeof CAPABILITIES)[number];
 export const ROLE_CAPABILITIES: Readonly<Record<StaffRole, readonly Capability[]>> = {
   SYSTEM_ADMIN: CAPABILITIES,
   ADMIN: CAPABILITIES,
-  COORDINATOR: ["contracts-receivables"],
+  COORDINATOR: [CONTRACTS_RECEIVABLES],
   SECRETARY: [],
   TEACHER: [],
 };
@@ -62,18 +64,19 @@ export function hasCapabilities(role: StaffRole, capabilities: readonly Capabili
 export const API_CLIENTS = ["app", "chat", "cli"] as const;
 export type ApiClient = (typeof API_CLIENTS)[number];
 
-/**
- * The capabilities each client may carry. In its first version the chat never carries
- * collaborator and teacher registration data, whoever the person is.
- */
-const CATALOG_CLIENT_SCOPE: readonly Capability[] = CAPABILITIES.filter(
-  (capability) => capability !== "staff-records",
-);
-export const CLIENT_SCOPES: Readonly<Record<ApiClient, readonly Capability[]>> = {
+/** New capabilities stay outside both catalog clients until explicitly granted here. */
+const CATALOG_CLIENT_SCOPE = [
+  "expenses",
+  "revenue-totals",
+  CONTRACTS_RECEIVABLES,
+  "teacher-performance",
+] as const satisfies readonly Capability[];
+
+export const CLIENT_SCOPES = {
   app: CAPABILITIES,
   chat: CATALOG_CLIENT_SCOPE,
   cli: CATALOG_CLIENT_SCOPE,
-};
+} as const satisfies Record<ApiClient, readonly Capability[]>;
 
 /**
  * Whether `role`, acting through `client`, holds every one of `capabilities`: the person must
@@ -83,7 +86,7 @@ export function hasCapabilitiesThrough(
   role: StaffRole,
   { client, capabilities }: { client: ApiClient; capabilities: readonly Capability[] },
 ): boolean {
-  const scope = CLIENT_SCOPES[client] ?? [];
+  const scope: readonly Capability[] = CLIENT_SCOPES[client] ?? [];
   return (
     hasCapabilities(role, capabilities) &&
     capabilities.every((capability) => scope.includes(capability))

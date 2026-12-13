@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 
 import {
   CAPABILITIES,
+  CLIENT_SCOPES,
   hasCapabilities,
   hasCapabilitiesThrough,
   hasCapability,
@@ -75,6 +76,27 @@ void describe("client scopes: the person grants, the client restricts", () => {
     );
 
     assert.deepEqual(holders, DECIDED_HOLDERS);
+  });
+
+  void it("limits chat and cli to explicitly listed capabilities as the registry grows", () => {
+    const allowed = [
+      "expenses",
+      "revenue-totals",
+      "contracts-receivables",
+      "teacher-performance",
+    ] as const satisfies readonly Capability[];
+
+    // A filtered registry has variable length and cannot satisfy this literal tuple.
+    const chat: typeof allowed = CLIENT_SCOPES.chat;
+    const cli: typeof allowed = CLIENT_SCOPES.cli;
+    assert.deepEqual(chat, allowed);
+    assert.deepEqual(cli, allowed);
+    const granted = (client: ApiClient): Capability[] =>
+      CAPABILITIES.filter((capability) =>
+        hasCapabilitiesThrough("SYSTEM_ADMIN", { client, capabilities: [capability] }),
+      );
+    assert.deepEqual(granted("chat"), allowed);
+    assert.deepEqual(granted("cli"), allowed);
   });
 
   void it("never lets the chat or the command line carry staff records, even for SYSTEM_ADMIN", () => {
