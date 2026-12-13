@@ -1,3 +1,4 @@
+import { reachesOwnOnly } from "../trpc/rbac.js";
 import type { Prisma } from "@lazuli/db";
 import type { StaffUser } from "../trpc/context.js";
 import { TRPCError } from "@trpc/server";
@@ -33,7 +34,7 @@ export type FollowUpRow = Prisma.PedagogicalFollowUpGetPayload<{ include: typeof
 export function occurrenceScope(context: FollowUpContext): Prisma.PedagogicalOccurrenceWhereInput {
   return {
     deletedAt: null,
-    ...(context.staffUser.role === "TEACHER"
+    ...(reachesOwnOnly(context.staffUser)
       ? {
           OR: [
             { recordedById: context.staffUser.id },
@@ -55,7 +56,7 @@ export function interventionScope(
 ): Prisma.PedagogicalInterventionWhereInput {
   return {
     deletedAt: null,
-    ...(context.staffUser.role === "TEACHER" ? { responsibleId: context.staffUser.id } : {}),
+    ...(reachesOwnOnly(context.staffUser) ? { responsibleId: context.staffUser.id } : {}),
   };
 }
 export async function loadOccurrence(context: FollowUpContext, id: string): Promise<OccurrenceRow> {

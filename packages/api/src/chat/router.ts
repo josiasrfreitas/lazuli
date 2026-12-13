@@ -3,7 +3,7 @@ import { z } from "@lazuli/validators";
 import { TRPCError } from "@trpc/server";
 
 import { activityTransaction } from "../activity/record.js";
-import { protectedProcedure, router, systemAdminProcedure } from "../trpc/init.js";
+import { staffProcedure, router, systemAdminProcedure } from "../trpc/init.js";
 import { readDailyAllowance } from "./allowance.js";
 import { chatUsageByPerson, chatUsageByPersonDay } from "./ledger.js";
 import { CHAT_MODEL_IDS, offeredOptions } from "./models.js";
@@ -21,7 +21,7 @@ const DEFAULT_USAGE_DAYS = 30;
 const MAX_USAGE_DAYS = 90;
 
 /** Open to anyone the chat setting lets use the chat. */
-const chatUserProcedure = protectedProcedure.use(async ({ ctx, next }) => {
+const chatUserProcedure = staffProcedure.use(async ({ ctx, next }) => {
   const settings = await readChatSettings(ctx.db);
   if (!mayUseChat(settings, ctx.staffUser)) throw new TRPCError({ code: "FORBIDDEN" });
   return next({ ctx: { settings } });

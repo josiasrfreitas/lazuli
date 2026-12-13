@@ -5,7 +5,7 @@ import { financeInstallmentsPaginationPolicy } from "@lazuli/validators";
 
 import { normalizeFilters, queryInput } from "~/features/installments/filters";
 import { InstallmentsPage } from "~/features/installments/installments-page";
-import { requireRole } from "~/lib/require-role";
+import { requirePageAccess } from "~/lib/require-access";
 import { createPageCaller } from "~/lib/page-caller";
 
 export const metadata: Metadata = { title: copyPt.receivables };
@@ -15,7 +15,7 @@ export default async function RecebiveisRoute({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }): Promise<ReactElement> {
-  const identity = await requireRole(["ADMIN", "SYSTEM_ADMIN"]);
+  const identity = await requirePageAccess("/recebiveis");
   if (Object.keys(await searchParams).length > 0) return <InstallmentsPage />;
 
   const caller = await createPageCaller(identity.email);

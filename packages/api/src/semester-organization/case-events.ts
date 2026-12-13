@@ -1,3 +1,4 @@
+import { reachesAll } from "../trpc/rbac.js";
 import { requireStudentAgreement, readStudentAgreements } from "../finance/index.js";
 import type { Prisma } from "@lazuli/db";
 import { hasFormationSignal, LOW_HEALTH_SCORE, saoPauloDateOnly } from "@lazuli/domain";
@@ -188,7 +189,7 @@ async function checkTeacherAccess(
   context: OrganizationContext,
   { row, kind }: { row: Placement; kind: FormationCaseInput["kind"] },
 ): Promise<void> {
-  if (context.staffUser.role !== "TEACHER") return;
+  if (reachesAll(context.staffUser)) return;
   const allowed = await teacherPlacements(context, row.studentId);
   if (kind !== "RISK" || !allowed.some((item) => item.id === row.id))
     throw notFound("Proposta fora das suas atribuições.");

@@ -22,6 +22,7 @@ import { StudentHealth, StudentHealthLoading } from "./student-health";
 import { ProfileError } from "./profile-shared";
 import styles from "./student-overview.module.css";
 import loading from "./student-loading.module.css";
+import { useTeacherRecordAccess } from "~/features/teachers/teacher-record-access";
 
 type Navigate = (section: "cadastro" | "pedagogico" | "financeiro") => void;
 const DAYS: Record<string, string> = {
@@ -203,13 +204,7 @@ function EnrollmentFacts({ row, back }: { row: StudentEnrollment; back: string }
           <GraduationCap aria-hidden="true" /> {copyPt.teacher}
         </dt>
         <dd>
-          {row.class.teacher ? (
-            <Link href={`/professores/${row.class.teacher.id}?voltar=${back}`}>
-              {row.class.teacher.name}
-            </Link>
-          ) : (
-            copyPt.tbd
-          )}
+          {row.class.teacher ? <TeacherName teacher={row.class.teacher} back={back} /> : copyPt.tbd}
         </dd>
       </div>
       <div>
@@ -316,4 +311,16 @@ export function StudentOverviewLoading(): ReactElement {
       </div>
     </div>
   );
+}
+
+/** The teacher's name, linked to their record for a profile that may open it. */
+function TeacherName({
+  teacher,
+  back,
+}: {
+  teacher: { id: string; name: string };
+  back: string;
+}): ReactElement {
+  if (!useTeacherRecordAccess()) return <>{teacher.name}</>;
+  return <Link href={`/professores/${teacher.id}?voltar=${back}`}>{teacher.name}</Link>;
 }

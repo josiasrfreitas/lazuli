@@ -5,6 +5,7 @@ import { TRPCError } from "@trpc/server";
 import { getStorage } from "@lazuli/storage";
 import { teacherFileUploadSchema, z } from "@lazuli/validators";
 import type { Context } from "../trpc/context.js";
+import { holdsCapability } from "../trpc/rbac.js";
 import { proofBytes, requireSameOrigin } from "../finance/payment-proof-transport.js";
 import { readEmployee, requireEmployeeEditor } from "../employees/read.js";
 
@@ -21,8 +22,9 @@ const fileSelect = {
   contentType: true,
   createdAt: true,
 } as const;
+/** A collaborator's or teacher's files are staff records. */
 function requireAdmin(ctx: Context): void {
-  if (!ctx.staffUser || !["ADMIN", "SYSTEM_ADMIN"].includes(ctx.staffUser.role))
+  if (!ctx.staffUser || !holdsCapability(ctx.staffUser, "staff-records"))
     throw new TRPCError({ code: "FORBIDDEN", message: "Acesso restrito à administração." });
 }
 export async function listTeacherFiles(

@@ -1,3 +1,4 @@
+import type { Capability } from "@lazuli/auth/capabilities";
 import { saoPauloDateOnly } from "@lazuli/domain";
 
 export const HOME_GROUPS = [
@@ -54,6 +55,10 @@ export type HomeGroup = {
   historyTotal?: number;
   historyItem?: HomeItem;
 };
+/** The data class a queue belongs to, or `null` when every administrative profile sees it. */
+export function homeGroupCapability(kind: HomeGroupKind): Capability | null {
+  return HOME_GROUP_INFO[kind].area === "finance" ? "contracts-receivables" : null;
+}
 export const HOME_GROUP_INFO: Record<HomeGroupKind, Omit<HomeGroup, "kind" | "total" | "items">> = {
   health: {
     title: "Score baixo",

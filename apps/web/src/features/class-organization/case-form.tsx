@@ -16,6 +16,7 @@ import { trpc } from "~/lib/trpc";
 import { SelectControl, TextControl } from "~/features/classes/form-controls";
 import { Choices, dateOnly } from "./shared";
 import styles from "./organization.module.css";
+import { useStaffAccess } from "~/lib/staff-access-context";
 
 type Kind = FormationCaseInput["kind"];
 type Props = {
@@ -53,6 +54,7 @@ const narratives: Record<Kind, [string, string]> = {
 
 function kindOptions(
   props: Pick<Props, "mode" | "hasBlock" | "hasRequest" | "hasRisk">,
+  finance: boolean,
 ): Partial<Record<Kind, string>> {
   const options: Partial<Record<Kind, string>> =
     props.mode === "signal"
@@ -64,7 +66,8 @@ function kindOptions(
       : {
           CONTACT: copyPt.contact,
           HANDOFF: copyPt.referral2,
-          AGREEMENT: copyPt.negotiation,
+          // A negotiation must point at the student's contract or renewal.
+          ...(finance ? { AGREEMENT: copyPt.negotiation } : {}),
           ...(props.hasRisk ? { REVIEW: copyPt.reassessmentOfRisk } : {}),
           CHANGE_REQUEST: copyPt.exchangeRequest,
           ...(props.hasRequest ? { RETRACT_REQUEST: copyPt.withdrawRequest } : {}),
@@ -210,7 +213,8 @@ export function CaseEntryForm(props: EntryProps): ReactElement {
   const [drafts, setDrafts] = useState<Partial<Record<Kind, Draft>>>({});
   const [eventId] = useState(() => crypto.randomUUID());
   const draft = drafts[kind] ?? emptyDraft;
-  const options = kindOptions(props);
+  const finance = useStaffAccess().can("contracts-receivables");
+  const options = kindOptions(props, finance);
   function submit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
     if (props.pending) return;
@@ -252,7 +256,7 @@ export function CaseEntryForm(props: EntryProps): ReactElement {
       )}
       <FormSection title={props.mode === "teacher" ? copyPt.flag : options[kind]}>
         <EventFields kind={kind} field={field} />
-        {(kind === "HANDOFF" || kind === "AGREEMENT") && (
+        {finance && (kind === "HANDOFF" || kind === "AGREEMENT") && (
           <div className="grid justify-items-start gap-2">
             <FinanceChoice id={props.id} required={kind === "AGREEMENT"} {...field("reference")} />
             {props.financeHref && (

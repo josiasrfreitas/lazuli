@@ -1,3 +1,4 @@
+import { reachesOwnOnly } from "../trpc/rbac.js";
 import { sessionEndInstant, saoPauloDateOnly } from "@lazuli/domain";
 import type { Prisma } from "@lazuli/db";
 import type { classRecordListSchema, z } from "@lazuli/validators";
@@ -145,7 +146,7 @@ function recordMetadata({
     attendanceStamp: session.attendanceLastCommittedAt?.toISOString() ?? null,
     attendanceOnly: summary.attendanceOnly,
     attendanceReadOnly:
-      context.staffUser.role === "TEACHER" &&
+      reachesOwnOnly(context.staffUser) &&
       summary.attendanceOnly &&
       dateOnly(session.date) !== saoPauloDateOnly(context.now),
     restriction: writeRestriction(context, session),

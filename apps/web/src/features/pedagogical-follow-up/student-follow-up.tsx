@@ -21,6 +21,7 @@ import {
   type SelectFollowUp,
 } from "./student-navigation";
 import styles from "./student-desk.module.css";
+import { isAdministrativeRole } from "~/lib/access";
 type Props = {
   studentId: string;
   studentName: string;
@@ -39,7 +40,7 @@ export function StudentFollowUp({
   const [record, setRecord] = useQueryState("registro", parseAsString.withDefault(""));
   const [action, setAction] = useState<Action>(null);
   const me = trpc.me.useQuery();
-  const admin = me.data?.role === "ADMIN" || me.data?.role === "SYSTEM_ADMIN";
+  const admin = me.data !== undefined && isAdministrativeRole(me.data.role);
   const selection = parseFollowUpSelection(record);
   const select: SelectFollowUp = (next) => {
     void setRecord(`${next.kind}:${next.id}`);

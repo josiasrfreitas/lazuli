@@ -1,3 +1,4 @@
+import { ADMINISTRATIVE_ROLES } from "@lazuli/auth/capabilities";
 import { z } from "@lazuli/validators";
 
 import type { Context, StaffUser } from "../trpc/context.js";
@@ -55,13 +56,7 @@ export const DEFAULT_CHAT_SETTINGS: ChatSettingsValues = {
   complimentarySmallerDailyTokens: 2_500_000,
 };
 
-const STAFF_ROLES = [
-  "SYSTEM_ADMIN",
-  "ADMIN",
-  "SECRETARY",
-  "TEACHER",
-  "FINANCE",
-] as const satisfies UserRole[];
+const STAFF_ROLES = ["TEACHER", ...ADMINISTRATIVE_ROLES] as const;
 
 const tokens = z.number().int().min(0).max(MAX_TOKENS);
 
@@ -111,7 +106,7 @@ export async function readChatSettings(db: Db): Promise<ChatSettingsView> {
     monthlyPoolUsd: Number(row.monthlyPoolUsd),
     overrideMonth: row.overrideMonth,
     overridePoolUsd: row.overridePoolUsd === null ? null : Number(row.overridePoolUsd),
-    allowedRoles: row.allowedRoles,
+    allowedRoles: row.allowedRoles.filter((role) => STAFF_ROLES.includes(role)),
     allowedUserIds: row.allowedUserIds,
     offeredModelIds: offeredModels.parse(row.offeredModelIds),
     defaultModelId: modelId.parse(row.defaultModelId),

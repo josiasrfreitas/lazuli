@@ -344,11 +344,11 @@ void it("saves the chat setting and lets the person-facing usage through only to
   try {
     const saved = await admin.chat.saveSettings({
       ...DEFAULT_CHAT_SETTINGS,
-      allowedRoles: ["SYSTEM_ADMIN", "ADMIN", "ADMIN"],
+      allowedRoles: ["SYSTEM_ADMIN", "ADMIN", "ADMIN", "COORDINATOR"],
       monthlyPoolUsd: 55.25,
       defaultModelId: "gpt-6.2-sol",
     });
-    assert.deepEqual(saved.allowedRoles, ["SYSTEM_ADMIN", "ADMIN"]);
+    assert.deepEqual(saved.allowedRoles, ["SYSTEM_ADMIN", "ADMIN", "COORDINATOR"]);
     assert.equal(saved.defaultModelId, "gpt-6.2-sol");
     assert.equal(saved.monthlyPoolUsd, 55.25);
     assert.equal(saved.updatedByName, systemAdmin.name);

@@ -1,3 +1,4 @@
+import { reachesAll } from "../trpc/rbac.js";
 import type { Prisma } from "@lazuli/db";
 import { saoPauloDateOnly } from "@lazuli/domain";
 import { responsibilitySelect, usualTeacherOn } from "../teachers/responsibility.js";
@@ -66,8 +67,7 @@ function reportTeacher(session: Session): {
 }
 function canReport(context: FollowUpContext, session: Session): boolean {
   return (
-    context.staffUser.role !== "TEACHER" ||
-    reportTeacher(session).teacher?.id === context.staffUser.id
+    reachesAll(context.staffUser) || reportTeacher(session).teacher?.id === context.staffUser.id
   );
 }
 const schoolTime = new Intl.DateTimeFormat("en-GB", {

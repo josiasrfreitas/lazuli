@@ -1,3 +1,4 @@
+import { reachesAll } from "../trpc/rbac.js";
 import type { Prisma } from "@lazuli/db";
 import { TRPCError } from "@trpc/server";
 import { MAX_UPLOAD_FILE_BYTES, z } from "@lazuli/validators";
@@ -192,7 +193,7 @@ export async function authorizedFile(
     },
   });
   if (!row || row.removedAt || row.assessment.deletedAt) throw notFound("Anexo não encontrado.");
-  if (context.staffUser.role !== "TEACHER" || row.uploadedById === context.staffUser.id) return row;
+  if (reachesAll(context.staffUser) || row.uploadedById === context.staffUser.id) return row;
   for (const reference of row.assessment.progressRecords) {
     const progress = await loadProgress(context.database, reference.id);
     try {

@@ -3,12 +3,12 @@ import type { Metadata } from "next";
 import { Suspense, type ReactElement } from "react";
 import { FinanceAnalyticsLoading } from "~/features/finance-analytics/finance-analytics-loading";
 import { FinanceAnalyticsPage } from "~/features/finance-analytics/finance-analytics-page";
-import { requireRole } from "~/lib/require-role";
+import { requirePageAccess } from "~/lib/require-access";
 import { createPageCaller } from "~/lib/page-caller";
 import { toDateOnlySaoPaulo } from "~/lib/format";
 export const metadata: Metadata = { title: copyPt.financialVision };
 export default async function FinanceiroRoute(): Promise<ReactElement> {
-  const identity = await requireRole(["ADMIN", "SYSTEM_ADMIN"]);
+  const identity = await requirePageAccess("/financeiro");
   return (
     <Suspense fallback={<FinanceAnalyticsLoading />}>
       <FinanceAnalyticsData email={identity.email} />

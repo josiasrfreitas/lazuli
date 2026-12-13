@@ -21,6 +21,7 @@ import { trpc } from "~/lib/trpc";
 import { AttendanceSharePanel } from "./share-panel";
 import { AttendanceWindowHistory } from "./window-history";
 import { attendanceTime } from "./location";
+import { isAdministrativeRole } from "~/lib/access";
 export type AttendanceStatus = RouterOutputs["studentAttendance"]["status"];
 const DECLARATION_POLL_MS = 5000;
 export function StudentAttendanceSection({ sessionId }: { sessionId: string }): ReactElement {
@@ -111,7 +112,7 @@ function DeclarationEvidence({
 
 function AttendanceSettingsLink(): ReactElement | null {
   const me = trpc.me.useQuery();
-  if (me.data?.role !== "ADMIN" && me.data?.role !== "SYSTEM_ADMIN") return null;
+  if (me.data === undefined || !isAdministrativeRole(me.data.role)) return null;
   return (
     <Link
       href="/ajustes?secao=localizacao"

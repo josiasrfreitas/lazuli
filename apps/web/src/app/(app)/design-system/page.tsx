@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import type { ReactElement } from "react";
 
 import { DesignSystemPage } from "~/features/design-system/design-system-page";
-import { requireRole } from "~/lib/require-role";
+import { requirePageAccess } from "~/lib/require-access";
 
 export const metadata: Metadata = { title: copyPt.designSystem };
 
@@ -12,6 +12,6 @@ export const metadata: Metadata = { title: copyPt.designSystem };
  * palette and the breadcrumb: it is reached by URL only. Static sample data, no API calls.
  */
 export default async function DesignSystemRoute(): Promise<ReactElement> {
-  await requireRole(["ADMIN", "SYSTEM_ADMIN"]);
+  await requirePageAccess("/design-system");
   return <DesignSystemPage />;
 }

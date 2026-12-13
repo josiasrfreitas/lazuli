@@ -1,9 +1,9 @@
 import { saoPauloDateOnly } from "@lazuli/domain";
 import { createServiceLogger, withCheckpoint } from "@lazuli/logging";
 import type { Context, StaffUser } from "../trpc/context.js";
-import { canAccess } from "../trpc/rbac.js";
+import { holdsCapability } from "../trpc/rbac.js";
 import { readAnalytics } from "../finance/internal/analytics.js";
-import { HOME_GROUPS, HOME_PREVIEW_SIZE } from "./home-model.js";
+import { HOME_GROUPS, HOME_PREVIEW_SIZE, homeGroupCapability } from "./home-model.js";
 import { readHomePending } from "./home-pending.js";
 import { readHomeAgenda } from "./home-schedule.js";
 import { homePeriod, readHomeSchool, readBusinessComparison } from "./home-insights.js";
@@ -60,12 +60,11 @@ export async function readAdminHome({
 }: HomeContext): Promise<HomeSummary> {
   const requestLogger = logger.child({ request_id: requestId, procedure: "dashboard.home" });
   const today = saoPauloDateOnly(now);
-  const finance = canAccess(staffUser.role, "finance");
-  const kinds = finance
-    ? HOME_GROUPS
-    : HOME_GROUPS.filter(
-        (kind) => kind !== "contracts" && kind !== "renewals" && kind !== "materials",
-      );
+  // A queue of a data class the caller lacks is left out, not returned empty.
+  const kinds = HOME_GROUPS.filter((kind) => {
+    const capability = homeGroupCapability(kind);
+    return capability === null || holdsCapability(staffUser, capability);
+  });
   const [groups, agenda, audience, school, leadConversion] = await Promise.all([
     withCheckpoint(requestLogger, {
       checkpoint: "home_groups",
@@ -96,7 +95,9 @@ export async function readAdminHome({
     studentAges: audience.groups,
     leadConversion,
     school,
-    canViewFinance: finance,
+    // The page reads one flag for the contract queues and for the receipts card, so it is true
+    // only for a caller who may see both.
+    canViewFinance: holdsCapability(staffUser, "contracts-receivables", "revenue-totals"),
     groups,
     agenda,
   };

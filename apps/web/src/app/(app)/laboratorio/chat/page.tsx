@@ -3,7 +3,7 @@ import type { ReactElement } from "react";
 
 import { ChatLabPage } from "~/features/chat-lab/chat-lab-page";
 import { labCopy } from "~/features/chat-lab/copy";
-import { requireRole } from "~/lib/require-role";
+import { requirePageAccess } from "~/lib/require-access";
 
 export const metadata: Metadata = { title: labCopy.title };
 
@@ -12,6 +12,6 @@ export const metadata: Metadata = { title: labCopy.title };
  * command palette and the breadcrumb: it is reached by URL only, by SYSTEM_ADMIN only.
  */
 export default async function ChatLabRoute(): Promise<ReactElement> {
-  await requireRole(["SYSTEM_ADMIN"]);
+  await requirePageAccess("/laboratorio/chat");
   return <ChatLabPage />;
 }

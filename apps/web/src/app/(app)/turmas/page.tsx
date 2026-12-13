@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 
 import { ClassesPage, type InitialClassesData } from "~/features/classes/classes-page";
 import { classListQueryInput } from "~/features/classes/class-list-model";
-import { requireRole } from "~/lib/require-role";
+import { requirePageAccess } from "~/lib/require-access";
 import { createPageCaller } from "~/lib/page-caller";
 import { redirect } from "next/navigation";
 import { formationUrl } from "~/features/class-organization/links";
@@ -16,7 +16,7 @@ export default async function TurmasRoute({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }): Promise<ReactNode> {
-  const identity = await requireRole(["ADMIN", "SYSTEM_ADMIN"]);
+  const identity = await requirePageAccess("/turmas");
   const params = await searchParams;
   if (params.secao === "organizacao") redirect(formationUrl(params));
   if (Object.keys(params).length > 0) return <ClassesPage />;

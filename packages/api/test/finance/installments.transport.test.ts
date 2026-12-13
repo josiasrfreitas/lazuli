@@ -80,12 +80,7 @@ function registerSerializationTest(): void {
 
 function registerAuthorizationTest(): void {
   void it("rejects anonymous and every non-admin staff role", async () => {
-    const identities: Array<StaffUser | null> = [
-      null,
-      staff("TEACHER"),
-      staff("SECRETARY"),
-      staff("FINANCE"),
-    ];
+    const identities: Array<StaffUser | null> = [null, staff("TEACHER"), staff("SECRETARY")];
 
     const responses = await Promise.all(
       identities.map((staffUser) =>
@@ -95,7 +90,7 @@ function registerAuthorizationTest(): void {
 
     assert.deepEqual(
       responses.map((response) => response.status),
-      [HTTP_UNAUTHORIZED, HTTP_FORBIDDEN, HTTP_FORBIDDEN, HTTP_FORBIDDEN],
+      [HTTP_UNAUTHORIZED, HTTP_FORBIDDEN, HTTP_FORBIDDEN],
     );
   });
 }

@@ -256,6 +256,30 @@ function pairLayout(
 
 export const DEFAULT_LAYOUT: PendingLayout = layout("default", BASE_COLUMNS);
 
+/** Pendings about a student's contracts and receivables: refused without that capability. */
+export const FINANCE_PENDING_KINDS: readonly StudentPendingKind[] = [
+  "materials",
+  "renewals",
+  "overdue",
+];
+
+/** The pendings a profile may filter by, in canonical order. */
+export function studentPendingKindsFor(finance: boolean): StudentPendingKind[] {
+  return studentPendingFilterSchema.options.filter(
+    (kind) => finance || !FINANCE_PENDING_KINDS.includes(kind),
+  );
+}
+
+/**
+ * The layout for a profile without contracts and receivables: the finance fact is withheld for
+ * every row, so its column is left out and the others take the room.
+ */
+export function withoutFinanceColumn(input: PendingLayout): PendingLayout {
+  const columns = input.columns.filter((column) => column.id !== "finance");
+  if (columns.length === input.columns.length) return input;
+  return { ...input, key: `${input.key}:no-finance`, columns };
+}
+
 export function pendingLayout(
   selected: readonly StudentPendingKind[],
   match: StudentPendingMatch,

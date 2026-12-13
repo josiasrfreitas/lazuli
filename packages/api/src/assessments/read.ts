@@ -1,3 +1,4 @@
+import { reachesAll } from "../trpc/rbac.js";
 import {
   assessmentResults,
   assessmentStatus,
@@ -66,7 +67,7 @@ export function assessmentView(progress: Progress, context: AssessmentContext): 
     grades,
     results,
     status: assessmentStatus(results),
-    canConfirm: context.staffUser.role !== "TEACHER",
+    canConfirm: reachesAll(context.staffUser),
     today,
   };
 }
@@ -221,7 +222,7 @@ export async function assessmentClasses(
   return rows
     .filter(
       (row) =>
-        context.staffUser.role !== "TEACHER" ||
+        reachesAll(context.staffUser) ||
         usualTeacherOn(row, today)?.id === context.staffUser.id ||
         row.substitutions.length > 0,
     )

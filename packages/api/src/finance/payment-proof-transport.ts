@@ -100,7 +100,7 @@ export function proofFailure(error: Error | null): Response {
 
 export async function receivePaymentProof(ctx: Context, request: Request): Promise<Response> {
   try {
-    paymentProofStaff(ctx);
+    paymentProofStaff(ctx, "contracts-receivables");
     const input = proofUploadInput(request, paymentProofUploadSchema);
     const bytes = await proofBytes(request, input);
     return Response.json(await savePaymentProof(ctx, { input, bytes }), {
@@ -113,7 +113,7 @@ export async function receivePaymentProof(ctx: Context, request: Request): Promi
 
 export async function downloadPaymentProof(ctx: Context, id: string): Promise<Response> {
   try {
-    paymentProofStaff(ctx);
+    paymentProofStaff(ctx, "contracts-receivables");
     if (!z.string().uuid().safeParse(id).success)
       throw new TRPCError({ code: "NOT_FOUND", message: "Comprovante não encontrado." });
     const row = await ctx.db.paymentProof.findFirst({

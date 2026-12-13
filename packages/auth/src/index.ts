@@ -13,6 +13,15 @@ export { getAuthEnvironment } from "./env.js";
 export type { AuthEnvironment } from "./env.js";
 export type { AuthOptionsInput, MagicLinkDelivery, MagicLinkSender } from "./auth-options.js";
 export {
+  ADMINISTRATIVE_ROLES,
+  CAPABILITIES,
+  hasCapabilities,
+  hasCapability,
+  isAdministrativeRole,
+  ROLE_CAPABILITIES,
+} from "./capabilities.js";
+export type { Capability } from "./capabilities.js";
+export {
   availableStaffRoles,
   staffRoleFromHeaders,
   STAFF_ROLE_COOKIE,

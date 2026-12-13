@@ -59,6 +59,7 @@ void it("reuses tab totals for unfiltered headers and status pagination", async 
         ...studentListInputSchema.parse({ status, situations: [], classIds: [], teacherIds: [] }),
         now,
         staffUserId: "admin",
+        finance: true,
       },
     });
     assert.equal(result.total, expected, status);
@@ -82,6 +83,7 @@ void it("keeps a separate pagination count whenever additional filters narrow th
         ...studentListInputSchema.parse(filter),
         now,
         staffUserId: "admin",
+        finance: true,
       },
     });
     assert.equal(result.total, 2, JSON.stringify(filter));

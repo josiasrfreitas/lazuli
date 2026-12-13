@@ -33,7 +33,7 @@ export function attendanceCellVm(attendance: StudentListRow["attendance"]): Fact
 }
 
 export function financeCellVm(finance: StudentListRow["finance"]): FactCellVm {
-  if (finance.kind === "none") {
+  if (finance.kind === "none" || finance.kind === "withheld") {
     return { label: EM_DASH, tone: "muted", numeric: false };
   }
 

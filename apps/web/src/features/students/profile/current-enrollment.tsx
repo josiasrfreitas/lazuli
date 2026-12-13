@@ -12,6 +12,7 @@ import { EnrollmentAttendance } from "./enrollment-attendance";
 import { EnrollmentGradeAverage } from "./enrollment-grade-average";
 
 import styles from "./student-profile.module.css";
+import { useTeacherRecordAccess } from "~/features/teachers/teacher-record-access";
 
 type EnrollmentProps = { enrollment: StudentEnrollment; today: string };
 
@@ -106,6 +107,7 @@ function EnrollmentSchedule({
   studentId: string;
 }): ReactElement {
   const back = encodeURIComponent(`/alunos/${studentId}`);
+  const teacherRecord = useTeacherRecordAccess();
   return (
     <div className="grid gap-2">
       <div className="flex flex-wrap items-center gap-x-6 gap-y-1">
@@ -115,15 +117,21 @@ function EnrollmentSchedule({
         >
           {copyPt.viewClass} <ArrowUpRight aria-hidden="true" className="size-3.5" />
         </Link>
-        {enrollment.class.teacher && (
-          <Link
-            className="inline-flex min-h-11 items-center gap-2 text-base text-muted-foreground hover:text-foreground sm:min-h-0 sm:text-sm"
-            href={`/professores/${enrollment.class.teacher.id}?voltar=${back}`}
-          >
-            <GraduationCap aria-hidden="true" className="size-4 shrink-0 text-icon" />
-            {enrollment.class.teacher.name}
-          </Link>
-        )}
+        {enrollment.class.teacher &&
+          (teacherRecord ? (
+            <Link
+              className="inline-flex min-h-11 items-center gap-2 text-base text-muted-foreground hover:text-foreground sm:min-h-0 sm:text-sm"
+              href={`/professores/${enrollment.class.teacher.id}?voltar=${back}`}
+            >
+              <GraduationCap aria-hidden="true" className="size-4 shrink-0 text-icon" />
+              {enrollment.class.teacher.name}
+            </Link>
+          ) : (
+            <span className="inline-flex min-h-11 items-center gap-2 text-base text-muted-foreground sm:min-h-0 sm:text-sm">
+              <GraduationCap aria-hidden="true" className="size-4 shrink-0 text-icon" />
+              {enrollment.class.teacher.name}
+            </span>
+          ))}
       </div>
       <div className="flex items-start gap-2 text-base sm:text-sm">
         <CalendarDays aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-icon" />

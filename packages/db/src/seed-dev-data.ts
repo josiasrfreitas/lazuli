@@ -81,6 +81,17 @@ export const DEV_SYSTEM_ADMIN = {
   name: "Marcelo Nogueira",
 } as const;
 
+/** Administrative profiles with restricted data ("admin restrito" and "operação"), not teaching. */
+export const DEV_COORDINATOR = {
+  email: "coordenacao@lazuli.local",
+  name: "Lívia Prado",
+} as const;
+
+export const DEV_SECRETARY = {
+  email: "secretaria@lazuli.local",
+  name: "Otávio Mendes",
+} as const;
+
 export const DEV_TEACHERS: readonly DevTeacherSeed[] = [
   { key: "camila", name: "Josias Ribeiro", email: "josias@fisklagarto.com.br", role: "ADMIN" },
   { key: "rafael", name: "Bruno Almeida", email: "bruno@fisklagarto.com.br", role: "ADMIN" },

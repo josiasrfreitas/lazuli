@@ -20,6 +20,7 @@ import type { ClassRecord } from "./shared";
 import { kindLabels, activityStatusLabel } from "./shared";
 import type { ClassRecordContent } from "@lazuli/validators";
 import styles from "./class-record-dialog.module.css";
+import { isAdministrativeRole } from "~/lib/access";
 
 export function LessonDetails({
   data,
@@ -33,7 +34,7 @@ export function LessonDetails({
   const [appointment, setAppointment] = useState<string | null>(null);
   const [experimental, setExperimental] = useState<string | null>(null);
   const me = trpc.me.useQuery();
-  const admin = me.data?.role === "ADMIN" || me.data?.role === "SYSTEM_ADMIN";
+  const admin = me.data !== undefined && isAdministrativeRole(me.data.role);
   const visit = data.leadGuests.find((item) => item.id === experimental);
   return (
     <div className={styles.body}>

@@ -4,6 +4,7 @@ import { z } from "@lazuli/validators";
 import { getStorage } from "@lazuli/storage";
 import { enqueueStudentDocument } from "@lazuli/integrations/hatchet";
 import type { Context } from "../trpc/context.js";
+import { isAdministrator } from "../trpc/rbac.js";
 import { tokenHash } from "./router.js";
 import { JPEG, PDF, documentFormat, readDocumentImage, storeDocument } from "./upload.js";
 import { deleteStudentDocument } from "./delete.js";
@@ -187,7 +188,7 @@ async function readCaptureStatus(ctx: Context, sessionId: string): Promise<Respo
   });
 }
 export async function downloadStudentDocument(ctx: Context, id: string): Promise<Response> {
-  if (!ctx.staffUser || !["ADMIN", "SYSTEM_ADMIN"].includes(ctx.staffUser.role))
+  if (!ctx.staffUser || !isAdministrator(ctx.staffUser))
     return json({ code: "FORBIDDEN" }, HTTP.forbidden);
   const row = await ctx.db.studentDocumentFile.findFirst({
     where: {

@@ -17,12 +17,11 @@ import {
   placementDemand,
 } from "./operational-analytics.js";
 import { z } from "@lazuli/validators";
-import { TRPCError } from "@trpc/server";
-import { canAccess } from "../trpc/rbac.js";
-import { HOME_GROUPS, HOME_GROUP_INFO } from "./home-model.js";
+import { assertCapability } from "../trpc/rbac.js";
+import { HOME_GROUPS, homeGroupCapability } from "./home-model.js";
 import { readHomePending } from "./home-pending.js";
 import { readAdminHome, readHomeBusiness } from "./home.js";
-import { adminProcedure, router, teacherProcedure } from "../trpc/init.js";
+import { adminProcedure, capabilityProcedure, router, teacherProcedure } from "../trpc/init.js";
 import { readAdminDashboardMetrics, readTeacherHome } from "./data.js";
 
 import {
@@ -34,6 +33,7 @@ import { readOverdueContracts } from "../finance/internal/overdue-contracts.js";
 
 const MAX_HOME_PAGE = 100_000;
 const MAX_HOME_PAGE_SIZE = 12;
+const teacherPerformanceProcedure = capabilityProcedure("teacher-performance");
 const homePeriodInput = z
   .object({
     month: z
@@ -49,7 +49,7 @@ export const dashboardRouter = router({
   pedagogicalRetentionTeachers,
   pedagogicalDemand,
   pedagogicalIndicators,
-  overdueStudents: adminProcedure.query(({ ctx }) =>
+  overdueStudents: capabilityProcedure("contracts-receivables").query(({ ctx }) =>
     overdueStudents(ctx.db, ctx.now ?? new Date()),
   ),
   weeklyAttendance: schoolAttendanceTrend,
@@ -79,20 +79,17 @@ export const dashboardRouter = router({
       }),
     )
     .query(({ ctx, input }) => {
-      if (
-        HOME_GROUP_INFO[input.kind].area === "finance" &&
-        !canAccess(ctx.staffUser.role, "finance")
-      )
-        throw new TRPCError({ code: "FORBIDDEN" });
+      const capability = homeGroupCapability(input.kind);
+      if (capability) assertCapability(ctx.staffUser, capability);
       return readHomePending(ctx.db, { ...input, now: ctx.now ?? new Date() });
     }),
-  pendingLessons: adminProcedure.query(({ ctx }) =>
+  pendingLessons: teacherPerformanceProcedure.query(({ ctx }) =>
     readPendingLessons(ctx.db, ctx.now ?? new Date()),
   ),
-  pendingLessonSummaries: adminProcedure.query(({ ctx }) =>
+  pendingLessonSummaries: teacherPerformanceProcedure.query(({ ctx }) =>
     readPendingLessonSummaries(ctx.db, ctx.now ?? new Date()),
   ),
-  pendingLessonPage: adminProcedure
+  pendingLessonPage: teacherPerformanceProcedure
     .input(
       z.object({
         teacherId: z.string().min(1).nullable(),
@@ -103,19 +100,19 @@ export const dashboardRouter = router({
     .query(({ ctx, input }) =>
       readPendingLessonPage(ctx.db, { ...input, now: ctx.now ?? new Date() }),
     ),
-  overdueContracts: adminProcedure.query(({ ctx }) => {
-    if (!canAccess(ctx.staffUser.role, "finance")) throw new TRPCError({ code: "FORBIDDEN" });
-    return readOverdueContracts(ctx.db, ctx.now ?? new Date());
-  }),
-  business: adminProcedure.input(homePeriodInput).query(({ ctx, input }) => {
-    if (!canAccess(ctx.staffUser.role, "finance")) throw new TRPCError({ code: "FORBIDDEN" });
-    return readHomeBusiness({
-      database: ctx.db,
-      now: ctx.now ?? new Date(),
-      requestedMonth: input?.month,
-      requestId: ctx.requestId,
-    });
-  }),
+  overdueContracts: capabilityProcedure("contracts-receivables").query(({ ctx }) =>
+    readOverdueContracts(ctx.db, ctx.now ?? new Date()),
+  ),
+  business: capabilityProcedure("revenue-totals")
+    .input(homePeriodInput)
+    .query(({ ctx, input }) =>
+      readHomeBusiness({
+        database: ctx.db,
+        now: ctx.now ?? new Date(),
+        requestedMonth: input?.month,
+        requestId: ctx.requestId,
+      }),
+    ),
   adminMetrics: adminProcedure.query(({ ctx }) =>
     readAdminDashboardMetrics({ database: ctx.db, now: ctx.now ?? new Date() }),
   ),

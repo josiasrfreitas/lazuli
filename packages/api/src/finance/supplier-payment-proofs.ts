@@ -20,7 +20,7 @@ export async function receiveSupplierPaymentProof(
   { paymentId, request }: { paymentId: string; request: Request },
 ): Promise<Response> {
   try {
-    const staff = paymentProofStaff(ctx);
+    const staff = paymentProofStaff(ctx, "expenses");
     requirePaymentId(paymentId);
     const metadata = proofUploadInput(request, proofFileSchema);
     const bytes = await proofBytes(request, metadata);
@@ -36,7 +36,7 @@ export async function downloadSupplierPaymentProof(
   paymentId: string,
 ): Promise<Response> {
   try {
-    const staff = paymentProofStaff(ctx);
+    const staff = paymentProofStaff(ctx, "expenses");
     requirePaymentId(paymentId);
     const proof = await finance(ctx.db, staff.id).supplierProof(paymentId);
     return await privateProofResponse(proof, "inline");

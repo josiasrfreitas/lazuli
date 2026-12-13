@@ -1,5 +1,5 @@
 import copyPt from "../../../../i18n/pt";
-import { requireRole } from "~/lib/require-role";
+import { requirePageAccess } from "~/lib/require-access";
 import { TeacherClass } from "~/features/teacher-workspace/classes";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
@@ -13,7 +13,7 @@ export default async function TurmaRoute({
 }: {
   params: Promise<{ id: string }>;
 }): Promise<ReactNode> {
-  const identity = await requireRole(["ADMIN", "SYSTEM_ADMIN", "TEACHER"]);
+  const identity = await requirePageAccess("/turmas/[id]");
   const { id } = await params;
   if (identity.role === "TEACHER") return <TeacherClass id={id} defaultSection="planejamento" />;
   return <ClassPage id={id} />;

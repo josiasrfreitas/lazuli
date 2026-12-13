@@ -4,7 +4,8 @@ import type { JSX as ReactJSX } from "react";
 import type { Metadata } from "next";
 import { ClassAgenda, type InitialAgendaData } from "~/features/class-records/agenda";
 import { monday, schoolToday, shiftDate } from "~/features/class-records/calendar-model";
-import { requireRole } from "~/lib/require-role";
+import { requirePageAccess } from "~/lib/require-access";
+import { isAdministrativeRole } from "~/lib/access";
 import { createPageCaller } from "~/lib/page-caller";
 const LAST_WEEKDAY_OFFSET = 6;
 export const metadata: Metadata = { title: copyPt.schedule };
@@ -13,9 +14,9 @@ export default async function Page({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }): Promise<ReactJSX.Element> {
-  const identity = await requireRole(["ADMIN", "SYSTEM_ADMIN", "TEACHER"]);
+  const identity = await requirePageAccess("/aulas");
   const teacherView = identity.role === "TEACHER";
-  const admin = identity.role === "ADMIN" || identity.role === "SYSTEM_ADMIN";
+  const admin = isAdministrativeRole(identity.role);
   const params = await searchParams;
   if (admin && params.visao === "academico") return <AcademicCalendar />;
   if (Object.keys(params).length > 0)

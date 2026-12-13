@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { requireRole } from "~/lib/require-role";
+import { requirePageAccess } from "~/lib/require-access";
 import { formationUrl } from "~/features/class-organization/links";
 
 export default async function Page({
@@ -7,6 +7,6 @@ export default async function Page({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }): Promise<never> {
-  await requireRole(["ADMIN", "SYSTEM_ADMIN"]);
+  await requirePageAccess("/organizacao");
   redirect(formationUrl(await searchParams));
 }

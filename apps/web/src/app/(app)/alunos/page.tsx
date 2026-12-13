@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { studentPaginationPolicy } from "@lazuli/validators";
 
 import { StudentsPage, type InitialStudentsData } from "~/features/students/students-page";
-import { requireRole } from "~/lib/require-role";
+import { requirePageAccess } from "~/lib/require-access";
 import { createPageCaller } from "~/lib/page-caller";
 
 export const metadata: Metadata = { title: copyPt.students };
@@ -14,7 +14,7 @@ export default async function AlunosRoute({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }): Promise<ReactNode> {
-  const identity = await requireRole(["ADMIN", "SYSTEM_ADMIN"]);
+  const identity = await requirePageAccess("/alunos");
   if (Object.keys(await searchParams).length > 0) return <StudentsPage />;
 
   const caller = await createPageCaller(identity.email);

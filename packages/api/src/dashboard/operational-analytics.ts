@@ -1,7 +1,7 @@
 import { saoPauloDateOnly } from "@lazuli/domain";
 import { z } from "@lazuli/validators";
 import type { leadSourceLabels } from "@lazuli/validators";
-import { adminProcedure } from "../trpc/init.js";
+import { adminProcedure, capabilityProcedure } from "../trpc/init.js";
 
 type LeadSource = keyof typeof leadSourceLabels;
 
@@ -43,7 +43,7 @@ export const leadPerformance = adminProcedure
     GROUP BY l.source, u.id, u.name`;
   });
 
-export const classTickets = adminProcedure
+export const classTickets = capabilityProcedure("revenue-totals")
   .input(yearInput.extend({ date: z.string().date().optional() }))
   .query(async ({ ctx, input }) => {
     let date = input.date;
@@ -218,9 +218,11 @@ export const placementDemand = adminProcedure.query(({ ctx }) => {
    GROUP BY st.id,st.name,x.format HAVING sum(waiting)>0 OR sum(free)>0 ORDER BY waiting DESC,stage,format`;
 });
 
-export const receiptTypes = adminProcedure.input(yearInput).query(({ ctx, input }) => {
-  const today = saoPauloDateOnly(ctx.now ?? new Date());
-  return ctx.db.$queryRaw<{ month: string; kind: string; cents: number }[]>`
+export const receiptTypes = capabilityProcedure("revenue-totals")
+  .input(yearInput)
+  .query(({ ctx, input }) => {
+    const today = saoPauloDateOnly(ctx.now ?? new Date());
+    return ctx.db.$queryRaw<{ month: string; kind: string; cents: number }[]>`
  WITH parts AS (
    SELECT p.date AS day,o.kind,a.amount_cents AS cents FROM "PaymentAllocation" a
    JOIN "PaymentEntry" p ON p.id=a.payment_entry_id JOIN "Installment" i ON i.id=a.installment_id JOIN "Order" o ON o.id=i.order_id
@@ -234,7 +236,7 @@ export const receiptTypes = adminProcedure.input(yearInput).query(({ ctx, input 
  ) SELECT to_char(day,'YYYY-MM') AS month,kind::text AS kind,sum(cents)::float8 AS cents
  FROM parts WHERE day >= make_date(${input.year}::int,1,1) AND day < make_date(${input.year + 1}::int,1,1)
  AND day<=${today}::date GROUP BY month,kind ORDER BY month,kind`;
-});
+  });
 
 export const enrollmentProduction = adminProcedure.input(yearInput).query(({ ctx, input }) => {
   const today = saoPauloDateOnly(ctx.now ?? new Date());

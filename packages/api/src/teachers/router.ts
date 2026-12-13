@@ -18,7 +18,7 @@ import {
   classTeacherAssignInputSchema,
   classSubstituteInputSchema,
 } from "@lazuli/validators";
-import { adminProcedure, router } from "../trpc/init.js";
+import { adminProcedure, capabilityProcedure, router } from "../trpc/init.js";
 import type { Context, StaffUser } from "../trpc/context.js";
 import { activityTransaction, type ActivityDetails } from "../activity/record.js";
 import { teacherSubject, classSubject } from "../activity/subjects.js";
@@ -34,6 +34,7 @@ import {
   teacherCurrentCohort,
 } from "./read.js";
 import { teacherAgenda } from "./agenda.js";
+import { teacherDirectory } from "./directory.js";
 import { teacherWeek } from "./schedule.js";
 import { lockTeacher } from "./availability.js";
 const MAX_PAGE_SIZE = 100;
@@ -75,19 +76,26 @@ async function command<T>(
   }
 }
 
+/*
+ * Names, classes and schedules stay open to every administrative profile. Registration data and
+ * staff administration require `staff-records`; metrics of one teacher, `teacher-performance`.
+ */
+const staffRecordsProcedure = capabilityProcedure("staff-records");
+const performanceProcedure = capabilityProcedure("teacher-performance");
+
 export const teachersRouter = router({
-  listScores: adminProcedure
+  listScores: performanceProcedure
     .input(z.object({ ids: z.array(z.string().uuid()).max(MAX_PAGE_SIZE) }))
     .query(({ ctx, input }) =>
       teacherListScores(ctx.db, { ids: input.ids, now: ctx.now ?? new Date() }),
     ),
-  metrics: adminProcedure
+  metrics: performanceProcedure
     .input(teacherIdInputSchema)
     .query(({ ctx, input }) =>
       teacherMetrics(ctx.db, { teacherId: input.id, now: ctx.now ?? new Date() }),
     ),
   uploads: teacherUploadsRouter,
-  files: adminProcedure
+  files: staffRecordsProcedure
     .input(teacherIdInputSchema)
     .query(({ ctx, input }) => listTeacherFiles(ctx, input.id)),
   classes: adminProcedure
@@ -101,17 +109,17 @@ export const teachersRouter = router({
     .query(({ ctx, input }) =>
       teacherClasses({ database: ctx.db, input, now: ctx.now ?? new Date() }),
     ),
-  list: adminProcedure
+  list: staffRecordsProcedure
     .input(teacherListInputSchema)
     .query(({ ctx, input }) =>
       listTeachers({ database: ctx.db, input, now: ctx.now ?? new Date() }),
     ),
   // The list carries this profile. The class tab can request the cohort separately with byId.
-  profile: adminProcedure.input(teacherIdInputSchema).query(async ({ ctx, input }) => ({
+  profile: staffRecordsProcedure.input(teacherIdInputSchema).query(async ({ ctx, input }) => ({
     ...(await readTeacher(ctx.db, input.id)),
     today: saoPauloDateOnly(ctx.now ?? new Date()),
   })),
-  byId: adminProcedure.input(teacherIdInputSchema).query(async ({ ctx, input }) => {
+  byId: staffRecordsProcedure.input(teacherIdInputSchema).query(async ({ ctx, input }) => {
     const now = ctx.now ?? new Date();
     const [teacher, cohort] = await Promise.all([
       readTeacher(ctx.db, input.id),
@@ -119,6 +127,20 @@ export const teachersRouter = router({
     ]);
     return { ...teacher, today: saoPauloDateOnly(now), ...cohort };
   }),
+  // Names, current classes and schedule only, for profiles without the teacher record.
+  directory: adminProcedure
+    .input(
+      z
+        .object({
+          search: z.string().trim().max(MAX_SEARCH_LENGTH).default(""),
+          page: z.number().int().min(1).default(1),
+          pageSize: z.number().int().min(1).max(MAX_PAGE_SIZE).default(DEFAULT_PAGE_SIZE),
+        })
+        .strict(),
+    )
+    .query(({ ctx, input }) =>
+      teacherDirectory({ database: ctx.db, input, now: ctx.now ?? new Date() }),
+    ),
   options: adminProcedure
     .input(
       z.object({ date: civilDateSchema, search: z.string().max(MAX_SEARCH_LENGTH).default("") }),
@@ -126,7 +148,7 @@ export const teachersRouter = router({
     .query(({ ctx, input }) =>
       teacherOptions({ database: ctx.db, date: input.date, search: input.search }),
     ),
-  create: adminProcedure.input(teacherCreateInputSchema).mutation(({ ctx, input }) =>
+  create: staffRecordsProcedure.input(teacherCreateInputSchema).mutation(({ ctx, input }) =>
     command(ctx, {
       action: "teachers.create",
       work: (database) =>
@@ -142,7 +164,7 @@ export const teachersRouter = router({
       }),
     }),
   ),
-  update: adminProcedure.input(teacherUpdateInputSchema).mutation(({ ctx, input }) =>
+  update: staffRecordsProcedure.input(teacherUpdateInputSchema).mutation(({ ctx, input }) =>
     command(ctx, {
       action: "teachers.update",
       work: (database) =>
@@ -187,15 +209,17 @@ export const teachersRouter = router({
     .query(({ ctx, input }) =>
       uncoveredMeetings({ database: ctx.db, input, now: ctx.now ?? new Date() }),
     ),
-  previewDeparture: adminProcedure.input(teacherDepartureInputSchema).query(({ ctx, input }) =>
-    departurePreview({
-      database: ctx.db,
-      teacherId: input.id,
-      effectiveDate: input.effectiveDate,
-      now: ctx.now ?? new Date(),
-    }),
-  ),
-  depart: adminProcedure
+  previewDeparture: staffRecordsProcedure
+    .input(teacherDepartureInputSchema)
+    .query(({ ctx, input }) =>
+      departurePreview({
+        database: ctx.db,
+        teacherId: input.id,
+        effectiveDate: input.effectiveDate,
+        now: ctx.now ?? new Date(),
+      }),
+    ),
+  depart: staffRecordsProcedure
     .input(teacherDepartureInputSchema.extend({ token: z.string().min(1) }))
     .mutation(({ ctx, input }) =>
       command(ctx, {

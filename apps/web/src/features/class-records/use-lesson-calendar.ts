@@ -6,6 +6,7 @@ import { trpc } from "~/lib/trpc";
 import type { CalendarLesson } from "./calendar-model";
 import { filterLessons, filtersRestricted } from "./calendar-filter";
 import { EVENT_LABELS } from "./lesson-presentation";
+import { isAdministrativeRole } from "~/lib/access";
 
 type LessonCalendarModel = CalendarSelection & {
   admin: boolean;
@@ -24,7 +25,7 @@ type LessonCalendarModel = CalendarSelection & {
 
 export function useLessonCalendarModel(lessons: CalendarLesson[]): LessonCalendarModel {
   const me = trpc.me.useQuery();
-  const admin = me.data?.role === "ADMIN" || me.data?.role === "SYSTEM_ADMIN";
+  const admin = me.data !== undefined && isAdministrativeRole(me.data.role);
   const selection = useCalendarSelection();
   const [types, setTypes] = useState<string[]>(() => Object.keys(EVENT_LABELS));
   const [teacherSearch, setTeacherSearch] = useState("");

@@ -1,3 +1,4 @@
+import { reachesAll, reachesOwnOnly } from "../trpc/rbac.js";
 import type { Prisma } from "@lazuli/db";
 import type { StaffUser } from "../trpc/context.js";
 import { TRPCError } from "@trpc/server";
@@ -56,7 +57,7 @@ export async function assertProgressAccess(
   context: AssessmentContext,
   progress: Progress,
 ): Promise<void> {
-  if (context.staffUser.role !== "TEACHER") return;
+  if (reachesAll(context.staffUser)) return;
   const today = saoPauloDateOnly(context.now);
   const assignedAssessment = await context.database.pedagogicalAppointment.findFirst({
     where: {
@@ -106,7 +107,7 @@ export function assertTeacherAccess(
 ): void {
   const { classRow, date } = options;
 
-  if (staff.role === "TEACHER" && usualTeacherOn(classRow, date)?.id !== staff.id)
+  if (reachesOwnOnly(staff) && usualTeacherOn(classRow, date)?.id !== staff.id)
     throw new TRPCError({
       code: "FORBIDDEN",
       message: "Somente o docente responsável por este percurso pode acessar as avaliações.",
@@ -123,7 +124,7 @@ export async function assertAssessmentDateAccess(
   const { progress, date } = options;
 
   if (
-    context.staffUser.role !== "TEACHER" ||
+    reachesAll(context.staffUser) ||
     usualTeacherOn(progress.enrollment.class, date)?.id === context.staffUser.id
   )
     return;

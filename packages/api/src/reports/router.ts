@@ -9,14 +9,14 @@ import {
   requestStudentStatementInputSchema,
 } from "@lazuli/validators";
 
-import { adminProcedure, router, staffProcedure } from "../trpc/init.js";
+import { adminProcedure, capabilityProcedure, router, staffProcedure } from "../trpc/init.js";
 import { getArtifact, assertClassRosterScope } from "./get-artifact.js";
 import { requestReportArtifact, resolveReportGenerateQueue } from "./request-artifact.js";
 
 export const reportsRouter = router({
   requestTableExport,
   tableExportStatus,
-  requestStudentStatement: adminProcedure
+  requestStudentStatement: capabilityProcedure("contracts-receivables")
     .input(requestStudentStatementInputSchema)
     .mutation(({ ctx, input }) =>
       ctx.db.$transaction((database) =>
@@ -67,19 +67,21 @@ export const reportsRouter = router({
         }),
       ),
     ),
-  requestOverdueCsv: adminProcedure.input(requestOverdueCsvInputSchema).mutation(({ ctx }) =>
-    ctx.db.$transaction((database) =>
-      requestReportArtifact({
-        database,
-        reportGenerateQueue: resolveReportGenerateQueue(ctx.reportGenerateQueue),
-        staffUser: ctx.staffUser,
-        kind: "OVERDUE_RECEIVABLES_CSV" satisfies ArtifactKind,
-        requestId: ctx.requestId,
-        ...optionalNow(ctx.now),
-      }),
+  requestOverdueCsv: capabilityProcedure("contracts-receivables", "revenue-totals")
+    .input(requestOverdueCsvInputSchema)
+    .mutation(({ ctx }) =>
+      ctx.db.$transaction((database) =>
+        requestReportArtifact({
+          database,
+          reportGenerateQueue: resolveReportGenerateQueue(ctx.reportGenerateQueue),
+          staffUser: ctx.staffUser,
+          kind: "OVERDUE_RECEIVABLES_CSV" satisfies ArtifactKind,
+          requestId: ctx.requestId,
+          ...optionalNow(ctx.now),
+        }),
+      ),
     ),
-  ),
-  requestMonthlyAccountantCsv: adminProcedure
+  requestMonthlyAccountantCsv: capabilityProcedure("contracts-receivables", "revenue-totals")
     .input(requestMonthlyAccountantCsvInputSchema)
     .mutation(({ ctx, input }) => {
       void input;

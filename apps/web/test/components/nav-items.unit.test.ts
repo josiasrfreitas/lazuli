@@ -115,27 +115,52 @@ void describe("role-aware navigation", () => {
     assert.equal(homeHrefFor("ADMIN"), "/");
     assert.equal(homeHrefFor("SYSTEM_ADMIN"), "/");
     assert.equal(homeHrefFor("TEACHER"), "/professor");
-    assert.equal(homeHrefFor("SECRETARY"), null);
-    assert.equal(homeHrefFor("FINANCE"), null);
+    assert.equal(homeHrefFor("COORDINATOR"), "/");
+    assert.equal(homeHrefFor("SECRETARY"), "/");
   });
 });
 
-void it("limits Financeiro to ADMIN and supplies its breadcrumb", () => {
+void it("limits Financeiro to the profiles holding each class and supplies its breadcrumb", () => {
   assert.deepEqual(navBreadcrumbFor(CONTRACTS_PATH, "ADMIN"), {
     section: "Financeiro",
     page: "Contratos",
   });
-  assert.deepEqual(navBreadcrumbFor(RECEIVABLES_PATH, "ADMIN"), {
+  assert.deepEqual(navBreadcrumbFor(RECEIVABLES_PATH, "COORDINATOR"), {
     section: "Financeiro",
     page: "Recebíveis",
   });
-  for (const role of ["SECRETARY", "FINANCE", "TEACHER"] as const) {
+  for (const role of ["SECRETARY", "TEACHER"] as const) {
     assert.equal(navBreadcrumbFor(RECEIVABLES_PATH, role), null);
-    assert.deepEqual(
-      navItemsFor(role).map((item) => item.href),
-      role === "TEACHER" ? TEACHER_PATHS : ["/"],
-    );
   }
+  assert.deepEqual(
+    navItemsFor("TEACHER").map((item) => item.href),
+    TEACHER_PATHS,
+  );
+});
+
+void it("shows the restricted profiles only the pages their capabilities open", () => {
+  assert.deepEqual(sectionsSummary(navSectionsFor("COORDINATOR")), [
+    { label: null, items: ["Início"] },
+    {
+      label: PEDAGOGICAL_LABEL,
+      items: ["Analytics", STUDENTS_LABEL, "Docentes", "Turmas", "Agenda", "Estágios"],
+    },
+    { label: "Comercial e Pessoas", items: ["Analytics", "Leads"] },
+    { label: "Financeiro", items: ["Contratos", "Recebíveis"] },
+    { label: "Sistema", items: ["Ajustes"] },
+  ]);
+  assert.deepEqual(sectionsSummary(navSectionsFor("SECRETARY")), [
+    { label: null, items: ["Início"] },
+    {
+      label: PEDAGOGICAL_LABEL,
+      items: ["Analytics", STUDENTS_LABEL, "Docentes", "Turmas", "Agenda", "Estágios"],
+    },
+    { label: "Comercial e Pessoas", items: ["Analytics", "Leads"] },
+    { label: "Sistema", items: ["Ajustes"] },
+  ]);
+  assert.equal(navBreadcrumbFor("/colaboradores", "COORDINATOR"), null);
+  assert.equal(navBreadcrumbFor(ACTIVITY_PATH, "COORDINATOR"), null);
+  assert.equal(navBreadcrumbFor("/despesas", "COORDINATOR"), null);
 });
 
 void it("keeps school location under Ajustes for administrators without a separate menu entry", () => {

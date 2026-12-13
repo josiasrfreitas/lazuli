@@ -6,6 +6,7 @@ import type { PaymentProofUpload } from "@lazuli/validators";
 import type { Context, StaffUser } from "../trpc/context.js";
 import { recordActivity } from "../activity/record.js";
 import { payerSubject } from "../activity/subjects.js";
+import { holdsCapability } from "../trpc/rbac.js";
 import { toDateOnlyString } from "./internal/shared.js";
 import {
   studentPaymentAllocationWhere,
@@ -13,11 +14,20 @@ import {
 } from "./internal/student-payments-query.js";
 
 const PAYMENT_PAGE_SIZE = 20;
+/** The class of a student's payments and refunds. */
+const STUDENT_PAYMENTS = "contracts-receivables";
 
-export function paymentProofStaff(ctx: Context): StaffUser {
+/**
+ * The signed-in caller, when they hold the class the proof belongs to: contracts-receivables
+ * for a student's payments and refunds, expenses for supplier payments.
+ */
+export function paymentProofStaff(
+  ctx: Context,
+  capability: "contracts-receivables" | "expenses",
+): StaffUser {
   if (!ctx.staffUser)
     throw new TRPCError({ code: "UNAUTHORIZED", message: "Entre no sistema novamente." });
-  if (!["ADMIN", "SYSTEM_ADMIN"].includes(ctx.staffUser.role))
+  if (!holdsCapability(ctx.staffUser, capability))
     throw new TRPCError({
       code: "FORBIDDEN",
       message: "Sem acesso aos comprovantes de pagamento.",
@@ -29,7 +39,7 @@ export async function savePaymentProof(
   ctx: Context,
   { input, bytes }: { input: PaymentProofUpload; bytes: Buffer },
 ): Promise<{ id: string }> {
-  const staffUser = paymentProofStaff(ctx);
+  const staffUser = paymentProofStaff(ctx, STUDENT_PAYMENTS);
   const payment = await ctx.db.paymentEntry.findFirst({
     where: { id: input.paymentEntryId, deletedAt: null },
     select: { id: true, payerId: true },
@@ -131,7 +141,7 @@ export async function studentPayments(
   ctx: Context,
   input: { studentId: string; cursor?: string | undefined; withProofs?: boolean | undefined },
 ): Promise<StudentPaymentsPage> {
-  paymentProofStaff(ctx);
+  paymentProofStaff(ctx, STUDENT_PAYMENTS);
   const rows = await ctx.db.paymentEntry.findMany({
     where: {
       ...studentPaymentWhere(input.studentId),
@@ -201,7 +211,7 @@ export async function installmentPayments(
     proofs: Array<{ id: string; fileName: string; byteLength: number }>;
   }>;
 }> {
-  paymentProofStaff(ctx);
+  paymentProofStaff(ctx, STUDENT_PAYMENTS);
   const allocations = await ctx.db.paymentAllocation.findMany({
     where: {
       installmentId,

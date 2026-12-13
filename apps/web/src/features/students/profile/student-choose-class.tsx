@@ -8,6 +8,7 @@ import { Button } from "@lazuli/ui";
 import { trpc } from "~/lib/trpc";
 import { NewStudentDialog } from "../new-student/new-student-dialog";
 import { visibleActions } from "./student-pending-actions";
+import { useIntakeAvailable } from "../new-student/intake-access";
 
 const DIALOG_OPEN_DELAY_MS = 180;
 
@@ -19,6 +20,7 @@ export function StudentChooseClass({
   showButton?: boolean;
 }): ReactElement | null {
   const [open, setOpen] = useState(false);
+  const intake = useIntakeAvailable();
   const [requested, setRequested] = useQueryState("definirTurma");
   const anchor = useRef<HTMLDivElement>(null);
   const consumed = useRef(false);
@@ -30,7 +32,6 @@ export function StudentChooseClass({
   const pending = trpc.students.pendingActions.useQuery({ id: studentId });
   const intentions = trpc.semesterOrganization.studentIntent.useQuery({ studentId });
   const allocation = classAllocation(pending.data?.items, intentions.data);
-  const placement = pending.data?.items.find((item) => item.type === "PLACEMENT");
   const ready = [
     allocation,
     pending.isSuccess,
@@ -39,16 +40,14 @@ export function StudentChooseClass({
     interventions.isSuccess,
   ].every(Boolean);
   useRequestedClassDialog({ requested, ready, setRequested, setOpen, anchor, consumed });
-  if (placement?.action.type === "OPEN_LEAD" && (showButton || requested === "1"))
+  const lead = leadAction(pending.data?.items, showButton || requested === "1");
+  if (lead)
     return (
-      <Button
-        nativeButton={false}
-        render={<Link href={`/interessados/${placement.action.resourceId}`} />}
-      >
-        {placement.action.label} <ArrowRight aria-hidden="true" />
+      <Button nativeButton={false} render={<Link href={`/interessados/${lead.resourceId}`} />}>
+        {lead.label} <ArrowRight aria-hidden="true" />
       </Button>
     );
-  if (!allocation) return null;
+  if (!allocation || !intake) return null;
   return (
     <div ref={anchor}>
       {showButton && (
@@ -65,6 +64,18 @@ export function StudentChooseClass({
       />
     </div>
   );
+}
+
+type PendingItem = Parameters<typeof visibleActions>[0][number];
+
+/** The lead a placement points to, when the student still has to be enrolled from it. */
+function leadAction(
+  items: PendingItem[] | undefined,
+  visible: boolean,
+): PendingItem["action"] | null {
+  if (!visible) return null;
+  const action = items?.find((item) => item.type === "PLACEMENT")?.action;
+  return action?.type === "OPEN_LEAD" ? action : null;
 }
 
 function classAllocation(

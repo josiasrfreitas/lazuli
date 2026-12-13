@@ -2,6 +2,7 @@ import { Prisma } from "@lazuli/db/prisma";
 import { saoPauloDateOnly } from "@lazuli/domain";
 import { z } from "@lazuli/validators";
 import { adminProcedure } from "../trpc/init.js";
+import { assertCapability } from "../trpc/rbac.js";
 
 import { ageBand, groupColumns, teachersAtCut } from "./pedagogical-groups.js";
 
@@ -81,8 +82,8 @@ export const pedagogicalRetention = adminProcedure
     }),
   )
   .query(async ({ ctx, input }) => {
-    const today = saoPauloDateOnly(ctx.now ?? new Date());
-    const cutoff = input.through && input.through < today ? input.through : today;
+    assertRetentionCut(ctx.staffUser, input);
+    const { today, cutoff } = retentionWindow(ctx.now ?? new Date(), input.through);
     const teachers = teacherScope(input.group, input.teacherIds ?? []);
     const rows = await ctx.db.$queryRaw<RetentionRow[]>`
   WITH ${retentionPeriods(today, input.periodId)}, teacher_labels AS (${retentionTeacherLabels}), members AS (
@@ -155,6 +156,24 @@ export const pedagogicalRetention = adminProcedure
   GROUP BY p.id,p.name,p.previous,p.start_date,p.end_date,f.grp,f.label ORDER BY p.start_date,p.id,label`;
     return { rows, cutoff, today };
   });
+
+/** Today in São Paulo, and the cutoff: the chosen "through" date, never later than today. */
+function retentionWindow(
+  now: Date,
+  through: string | undefined,
+): { today: string; cutoff: string } {
+  const today = saoPauloDateOnly(now);
+  return { today, cutoff: through && through < today ? through : today };
+}
+
+/** Grouping or filtering by teacher exposes each teacher's retention; the school and age cuts do not. */
+function assertRetentionCut(
+  staffUser: Parameters<typeof assertCapability>[0],
+  input: { group: "school" | "teacher" | "age"; teacherIds?: string[] | undefined },
+): void {
+  if (input.group === "teacher" || (input.teacherIds?.length ?? 0) > 0)
+    assertCapability(staffUser, "teacher-performance");
+}
 
 export const pedagogicalPeriods = adminProcedure.query(async ({ ctx }) => {
   const today = saoPauloDateOnly(ctx.now ?? new Date());

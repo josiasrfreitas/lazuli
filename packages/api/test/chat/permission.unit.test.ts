@@ -86,7 +86,7 @@ void it("lets a simulated profile only narrow the access of a real SYSTEM_ADMIN"
   // Any other identity keeps its own access: a simulated profile neither grants nor narrows.
   assert.equal(allowed("ADMIN"), true);
   assert.equal(allowed("ADMIN", "operations"), true);
-  for (const role of ["SECRETARY", "TEACHER", "FINANCE"] as const) {
+  for (const role of ["SECRETARY", "TEACHER", "COORDINATOR"] as const) {
     assert.equal(allowed(role), false);
     assert.equal(allowed(role, "dev"), false);
     assert.equal(allowed(role, "admin"), false);

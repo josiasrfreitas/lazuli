@@ -1,3 +1,4 @@
+import { reachesOwnOnly } from "../trpc/rbac.js";
 import { randomUUID } from "node:crypto";
 import type { Prisma } from "@lazuli/db";
 import { intervalsOverlap, sessionEndInstant } from "@lazuli/domain";
@@ -228,7 +229,7 @@ export async function uploadPlacementFile(
   const kind = values.kind ?? "ORIGINAL";
   const bytes = placementFileBytes(values);
   const visit = await placementVisit(ctx.db, values.id);
-  if (ctx.staffUser.role === "TEACHER" && visit.teacherId !== ctx.staffUser.id)
+  if (reachesOwnOnly(ctx.staffUser) && visit.teacherId !== ctx.staffUser.id)
     throw notFound("Nivelamento não atribuído a você.");
   assertEditable(visit, now);
   assertFileCanBeAttached(visit, kind);
@@ -288,7 +289,7 @@ async function persistPlacementUpload(
 ): Promise<{ id: string }> {
   await lockCandidate(database, visit.candidateId);
   const current = await placementVisit(database, values.id);
-  if (staffUser.role === "TEACHER" && current.teacherId !== staffUser.id)
+  if (reachesOwnOnly(staffUser) && current.teacherId !== staffUser.id)
     throw notFound("Nivelamento não atribuído a você.");
   assertEditable(current, now);
   assertFileCanBeAttached(current, kind);

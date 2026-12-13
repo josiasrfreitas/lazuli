@@ -112,6 +112,12 @@ void it("keeps the usage totals for SYSTEM_ADMIN only", async () => {
   }
 });
 
+void it("reports the unconfigured state to the laboratory without a provider key", async () => {
+  const db = { chatSettings: { findUnique: () => Promise.resolve(null) } };
+  const caller = createCaller({ ...systemAdminContext(), db: db as object as Context["db"] });
+  const status = await caller.chat.status();
+  assert.equal(status.configured, false);
+});
 void it("reports that the chat is not configured when there is no provider key", async () => {
   const response = await memoryResponder({ createModel: () => null })(
     systemAdminContext(),

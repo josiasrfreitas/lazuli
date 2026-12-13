@@ -1,3 +1,4 @@
+import { reachesAll, reachesOwnOnly } from "../trpc/rbac.js";
 import { readActivityContexts, type ActivityContext } from "../teaching-programs/labels.js";
 import { previewProgramSchedule, type ProgramPreview } from "./program-schedule.js";
 import { programActivityKind } from "./program-activity.js";
@@ -59,7 +60,7 @@ export async function planningContexts(
   return rows
     .filter(
       (row) =>
-        context.staffUser.role !== "TEACHER" ||
+        reachesAll(context.staffUser) ||
         usualTeacherOn(row, today)?.id === context.staffUser.id ||
         row.substitutions.length > 0,
     )
@@ -67,7 +68,7 @@ export async function planningContexts(
 }
 async function loadContextRows(context: PlanningContext, classId?: string): Promise<ContextRow[]> {
   const today = new Date(saoPauloDateOnly(context.now));
-  const teacher = context.staffUser.role === "TEACHER";
+  const teacher = reachesOwnOnly(context.staffUser);
   return context.database.class.findMany({
     where: {
       ...(classId ? { id: classId } : {}),

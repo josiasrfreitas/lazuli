@@ -1,3 +1,4 @@
+import { isAdministrator, reachesAll, reachesOwnOnly } from "../trpc/rbac.js";
 import type { Prisma } from "@lazuli/db";
 export { evidenceSourceApplicable as sourceApplicable } from "@lazuli/db/appointment-evidence";
 import { TRPCError } from "@trpc/server";
@@ -54,9 +55,7 @@ export function canReadAppointment(
   context: AppointmentContext,
   row: AppointmentAssignment,
 ): boolean {
-  return (
-    context.staffUser.role !== "TEACHER" || appointmentTeacher(row)?.id === context.staffUser.id
-  );
+  return reachesAll(context.staffUser) || appointmentTeacher(row)?.id === context.staffUser.id;
 }
 export function appointmentRestriction(
   context: AppointmentContext,
@@ -71,7 +70,7 @@ export function appointmentRestriction(
   if (sessionEndInstant(row) > context.now)
     return "O registro fica disponível após o término do atendimento.";
   if (
-    context.staffUser.role === "TEACHER" &&
+    reachesOwnOnly(context.staffUser) &&
     row.recordedAt !== null &&
     dateOnly(row.date) !== saoPauloDateOnly(context.now)
   )
@@ -95,6 +94,6 @@ export async function loadAppointment(
   return row;
 }
 export function requireAppointmentAdmin(context: AppointmentContext): void {
-  if (context.staffUser.role !== "ADMIN" && context.staffUser.role !== "SYSTEM_ADMIN")
+  if (!isAdministrator(context.staffUser))
     throw new TRPCError({ code: "FORBIDDEN", message: "Esta operação é da administração." });
 }

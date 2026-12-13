@@ -1,3 +1,4 @@
+import { reachesOwnOnly } from "../trpc/rbac.js";
 import { TRPCError } from "@trpc/server";
 import type { OccurrenceStatusChange } from "@lazuli/validators";
 import { loadOccurrence, invalid, type FollowUpContext } from "./data.js";
@@ -6,7 +7,7 @@ export async function changeOccurrenceStatus(
   context: FollowUpContext,
   input: OccurrenceStatusChange,
 ): Promise<void> {
-  if (context.staffUser.role === "TEACHER") throw new TRPCError({ code: "FORBIDDEN" });
+  if (reachesOwnOnly(context.staffUser)) throw new TRPCError({ code: "FORBIDDEN" });
   const row = await loadOccurrence(context, input.id);
   let allowed: string[];
   if (row.status === "OPEN") allowed = ["FOLLOWING_UP", "CLOSED"];

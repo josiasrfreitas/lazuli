@@ -81,7 +81,13 @@ void describe("settings over HTTP", { concurrency: 1 }, () => {
       staffUser: SYSTEM_ADMIN,
     });
     assert.equal(write.status, HTTP_OK);
-    for (const staffUser of [ADMIN, SYSTEM_ADMIN]) {
+    // The price list is no separated data class, so every administrative profile reads it.
+    for (const staffUser of [
+      ADMIN,
+      SYSTEM_ADMIN,
+      { ...ADMIN, role: "COORDINATOR" as const },
+      { ...ADMIN, role: "SECRETARY" as const },
+    ]) {
       const read = await callHttpQuery({ path: "finance.readMaterialPrice", staffUser });
       assert.equal(read.status, HTTP_OK);
       const payload = (await read.json()) as { result: { data: { json: object } } };
@@ -94,12 +100,7 @@ void describe("settings over HTTP", { concurrency: 1 }, () => {
       assert.equal(price.adult.cashCents, 73440);
       assert.equal(price.cardFeeRates["6"], 10);
     }
-    for (const staffUser of [
-      TEACHER,
-      { ...ADMIN, role: "SECRETARY" as const },
-      { ...ADMIN, role: "FINANCE" as const },
-      null,
-    ]) {
+    for (const staffUser of [TEACHER, null]) {
       const read = await callHttpQuery({ path: "finance.readMaterialPrice", staffUser });
       assert.equal(read.status, staffUser === null ? HTTP_UNAUTHORIZED : HTTP_FORBIDDEN);
     }
