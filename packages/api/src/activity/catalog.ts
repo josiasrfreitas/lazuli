@@ -101,6 +101,7 @@ export const ACTIVITY_ACTIONS = {
   "finance.waiveInstallment": ["FINANCIAL", "Parcela dispensada"],
   "finance.addInstallmentAdjustment": ["FINANCIAL", "Parcela ajustada"],
   "finance.saveSettings": ["FINANCIAL", "Condições financeiras atualizadas"],
+  "chat.saveSettings": ["SCHOOL", "Configuração do chat atualizada"],
   "employees.create": ["SCHOOL", "Colaborador cadastrado"],
   "employees.update": ["SCHOOL", "Cadastro de colaborador atualizado"],
   "teachers.create": ["SCHOOL", "Docente cadastrado"],

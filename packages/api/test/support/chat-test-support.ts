@@ -1,6 +1,11 @@
 import { simulateReadableStream } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 
+import type { CostedChatRun } from "../../src/chat/limits.js";
+import { DEFAULT_CHAT_SETTINGS, type ChatSettingsValues } from "../../src/chat/settings.js";
+import type { ChatRunRecord, ChatStore, ChatTurnStart } from "../../src/chat/store.js";
+import { createChatResponder, type ChatDependencies } from "../../src/chat/transport.js";
+
 type MockOptions = NonNullable<ConstructorParameters<typeof MockLanguageModelV4>[0]>;
 type StreamResult = Extract<MockOptions["doStream"], object[]>[number];
 type StreamPart = StreamResult["stream"] extends ReadableStream<infer Part> ? Part : never;
@@ -14,6 +19,7 @@ export type UiChunk = {
   type: string;
   delta?: string;
   errorText?: string;
+  messageMetadata?: { sessionId?: string };
   output?: {
     months: { month: string; enrollments: number }[];
     total: number;
@@ -123,4 +129,47 @@ export async function readUiChunks(response: Response): Promise<UiChunk[]> {
     .split("\n")
     .filter((line) => line.startsWith("data: ") && line !== "data: [DONE]")
     .map((line) => JSON.parse(line.slice("data: ".length)) as UiChunk);
+}
+
+/** An in-memory chat store for unit tests: no database, records what the responder wrote. */
+export type MemoryChatStore = ChatStore & {
+  settings: ChatSettingsValues;
+  runs: CostedChatRun[];
+  turns: ChatTurnStart[];
+  records: ChatRunRecord[];
+  /** Session ids owned by someone else, which `startTurn` refuses. */
+  foreignSessions: Set<string>;
+};
+
+export const MEMORY_SESSION_ID = "00000000-0000-0000-0000-00000000c4a7";
+
+export function memoryChatStore(overrides: Partial<ChatSettingsValues> = {}): MemoryChatStore {
+  const store: MemoryChatStore = {
+    settings: { ...DEFAULT_CHAT_SETTINGS, ...overrides },
+    runs: [],
+    turns: [],
+    records: [],
+    foreignSessions: new Set(),
+    readSettings: () => Promise.resolve(store.settings),
+    limitRuns: () => Promise.resolve(store.runs),
+    startTurn: (turn) => {
+      store.turns.push(turn);
+      if (turn.sessionId !== undefined && store.foreignSessions.has(turn.sessionId))
+        return Promise.resolve(null);
+      return Promise.resolve({ sessionId: turn.sessionId ?? MEMORY_SESSION_ID });
+    },
+    recordRun: (run) => {
+      store.records.push(run);
+      return Promise.resolve();
+    },
+  };
+  return store;
+}
+
+/** The responder with an in-memory store, as the unit tests build it. */
+export function memoryResponder(
+  dependencies: Omit<ChatDependencies, "createStore">,
+  store: ChatStore = memoryChatStore(),
+): ReturnType<typeof createChatResponder> {
+  return createChatResponder({ ...dependencies, createStore: () => store });
 }

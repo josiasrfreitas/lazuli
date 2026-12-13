@@ -1,12 +1,31 @@
 import { isChatModelConfigured } from "@lazuli/integrations/chat-model";
 import { z } from "@lazuli/validators";
+import { TRPCError } from "@trpc/server";
 
-import { router, systemAdminProcedure } from "../trpc/init.js";
+import { activityTransaction } from "../activity/record.js";
+import { protectedProcedure, router, systemAdminProcedure } from "../trpc/init.js";
+import { readDailyAllowance } from "./allowance.js";
 import { chatUsageByPerson, chatUsageByPersonDay } from "./ledger.js";
 import { CHAT_MODEL_IDS, chatModelOptions, DEFAULT_CHAT_MODEL } from "./models.js";
+import { chatSessionsInputSchema, listChatSessions } from "./sessions.js";
+import {
+  chatSettingsInputSchema,
+  mayUseChat,
+  readChatSettings,
+  saveChatSettings,
+} from "./settings.js";
+import { prismaChatStore } from "./store.js";
+import { readOwnUsage } from "./usage-state.js";
 
 const DEFAULT_USAGE_DAYS = 30;
 const MAX_USAGE_DAYS = 90;
+
+/** Open to anyone the chat setting lets use the chat. */
+const chatUserProcedure = protectedProcedure.use(async ({ ctx, next }) => {
+  if (!mayUseChat(await readChatSettings(ctx.db), ctx.staffUser))
+    throw new TRPCError({ code: "FORBIDDEN" });
+  return next();
+});
 
 export const chatRouter = router({
   /** Whether the provider key is present, so the interface can say "not configured". */
@@ -28,4 +47,32 @@ export const chatRouter = router({
   models: systemAdminProcedure.query(() => chatModelOptions()),
   /** Totals per person over every recorded question. */
   usageByPerson: systemAdminProcedure.query(({ ctx }) => chatUsageByPerson(ctx.db)),
+  /** One person's sessions with their questions and tool calls, newest first. */
+  sessions: systemAdminProcedure
+    .input(chatSessionsInputSchema)
+    .query(({ ctx, input }) => listChatSessions(ctx.db, input)),
+  /** The school's tokens today against the provider's complimentary allowance. */
+  dailyAllowance: systemAdminProcedure.query(async ({ ctx }) =>
+    readDailyAllowance(ctx.db, {
+      settings: await readChatSettings(ctx.db),
+      now: ctx.now ?? new Date(),
+    }),
+  ),
+  /** The caller's own limits; amounts only for a SYSTEM_ADMIN. */
+  myUsage: chatUserProcedure.query(({ ctx }) =>
+    readOwnUsage({
+      store: prismaChatStore(ctx.db),
+      staffUser: ctx.staffUser,
+      now: ctx.now ?? new Date(),
+    }),
+  ),
+  /** Who may use the chat and its limits (decision 0022: SYSTEM_ADMIN only). */
+  readSettings: systemAdminProcedure.query(({ ctx }) => readChatSettings(ctx.db)),
+  saveSettings: systemAdminProcedure.input(chatSettingsInputSchema).mutation(({ ctx, input }) =>
+    activityTransaction(ctx, {
+      action: "chat.saveSettings",
+      work: (tx) => saveChatSettings({ db: tx, staffUserId: ctx.staffUser.id, values: input }),
+      describe: () => ({ subject: { type: "school", name: "Configuração do chat" } }),
+    }),
+  ),
 });

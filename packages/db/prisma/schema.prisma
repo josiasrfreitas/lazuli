@@ -241,6 +241,8 @@ model User {
   placementResults EntryVisitAssessment[] @relation("PlacementResultAuthor")
   correctedPlacementFiles EntryVisitCorrectedFile[]
   chatUsage ChatUsage[]
+  chatSessions ChatSession[]
+  updatedChatSettings ChatSettings[] @relation("ChatSettingsUpdater")
 }
 
 model Account {
@@ -2736,32 +2738,146 @@ model SupplierPaymentAllocation {
 
 /// Usage ledger of the chat on Início (issue #365): one row per request that reached the model.
 /// Cost is not stored; it is computed at read time from the price table in `@lazuli/api`.
+enum ChatClient {
+  APP
+}
+
+enum ChatMessageRole {
+  USER
+  ASSISTANT
+}
+
+enum ChatToolCallOutcome {
+  OK
+  DENIED
+  ERROR
+}
+
+/// One conversation of a staff member with the chat assistant. The interface shows one session
+/// per tab today; the table is shaped so a later "list or reopen my conversations" needs no change.
+model ChatSession {
+  id               String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  createdAt        DateTime      @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt        DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+  deletedAt        DateTime?     @map("deleted_at") @db.Timestamptz
+  staffUserId      String        @map("staff_user_id") @db.Uuid
+  staffUser        User          @relation(fields: [staffUserId], references: [id], onDelete: Restrict)
+  /// Active role when the session started, not the member's current role.
+  role             UserRole
+  /// The lab's "Ver como" profile when one narrowed the access; null for the person's own access.
+  simulatedProfile String?       @map("simulated_profile")
+  client           ChatClient    @default(APP)
+  /// When the session started is `createdAt`; this moves with every question.
+  lastActiveAt     DateTime      @default(now()) @map("last_active_at") @db.Timestamptz
+  /// Left empty for now; a future conversation list may name sessions.
+  title            String?
+  messages         ChatMessage[]
+  usage            ChatUsage[]
+
+  @@index([staffUserId, lastActiveAt])
+}
+
+/// One message of a session, in order. The record keeps what was asked, what was answered and
+/// which queries ran, never the data: tool results (neither the rows the interface draws nor the
+/// aggregate the model reads) are not stored. Reopening a conversation must run the queries again
+/// under the permissions the person has at that time.
+model ChatMessage {
+  id        String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  createdAt DateTime        @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime        @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+  deletedAt DateTime?       @map("deleted_at") @db.Timestamptz
+  sessionId String          @map("session_id") @db.Uuid
+  session   ChatSession     @relation(fields: [sessionId], references: [id], onDelete: Restrict)
+  /// 0-based order within the session.
+  position  Int
+  role      ChatMessageRole
+  /// The question, or the answer's text without tool results.
+  text      String
+  toolCalls ChatToolCall[]
+  usage     ChatUsage?
+
+  @@unique([sessionId, position])
+}
+
+/// A tool call made for an assistant message: what was asked and how it ended, never its result.
+model ChatToolCall {
+  id        String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  createdAt DateTime            @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime            @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+  deletedAt DateTime?           @map("deleted_at") @db.Timestamptz
+  messageId String              @map("message_id") @db.Uuid
+  message   ChatMessage         @relation(fields: [messageId], references: [id], onDelete: Restrict)
+  /// 0-based call order within the message.
+  position  Int
+  toolName  String              @map("tool_name")
+  /// Tool arguments as the model produced them.
+  input     Json
+  /// The restricted data class the tool exposes, or null when it reads nothing restricted.
+  dataClass String?             @map("data_class")
+  outcome   ChatToolCallOutcome
+
+  @@unique([messageId, position])
+}
+
+/// One model run: the usage and cost of producing one assistant message.
 model ChatUsage {
-  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
-  deletedAt DateTime? @map("deleted_at") @db.Timestamptz
-  staffUserId String @map("staff_user_id") @db.Uuid
-  staffUser User @relation(fields: [staffUserId], references: [id], onDelete: Restrict)
-  /// Active role when the question was asked, not the member's current role.
-  role UserRole
-  modelId String @map("model_id")
-  question String
+  id                       String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  createdAt                DateTime    @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt                DateTime    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+  deletedAt                DateTime?   @map("deleted_at") @db.Timestamptz
+  /// Repeats the session's owner so per-person sums and limits read one table.
+  staffUserId              String      @map("staff_user_id") @db.Uuid
+  staffUser                User        @relation(fields: [staffUserId], references: [id], onDelete: Restrict)
+  sessionId                String      @map("session_id") @db.Uuid
+  session                  ChatSession @relation(fields: [sessionId], references: [id], onDelete: Restrict)
+  messageId                String      @unique @map("message_id") @db.Uuid
+  message                  ChatMessage @relation(fields: [messageId], references: [id], onDelete: Restrict)
+  modelId                  String      @map("model_id")
   /// Totals across every model request of the answer. Cached and reasoning tokens are subsets of
   /// input and output; null when the provider did not report them.
-  inputTokens Int @map("input_tokens")
-  outputTokens Int @map("output_tokens")
-  cachedInputTokens Int? @map("cached_input_tokens")
-  reasoningTokens Int? @map("reasoning_tokens")
+  inputTokens              Int         @map("input_tokens")
+  outputTokens             Int         @map("output_tokens")
+  cachedInputTokens        Int?        @map("cached_input_tokens")
+  reasoningTokens          Int?        @map("reasoning_tokens")
   /// Model requests made for this answer (a tool-using answer takes at least two).
-  modelRequests Int @map("model_requests")
-  /// `[{ "toolName": string, "input": object }]` in call order.
-  toolCalls Json @map("tool_calls")
-  durationMs Int @map("duration_ms")
+  modelRequests            Int         @map("model_requests")
+  durationMs               Int         @map("duration_ms")
   /// The SDK's unified finish reason, or `error` / `aborted` when the run did not finish.
-  finishReason String @map("finish_reason")
-  clientDisconnected Boolean @default(false) @map("client_disconnected")
+  finishReason             String      @map("finish_reason")
+  clientDisconnected       Boolean     @default(false) @map("client_disconnected")
+  /// USD per 1M tokens in force when the run happened, copied from the price table, so a later
+  /// price change does not rewrite history. All null when the model had no price ("no estimate").
+  inputUsdPerMillion       Decimal?    @map("input_usd_per_million") @db.Decimal(12, 6)
+  cachedInputUsdPerMillion Decimal?    @map("cached_input_usd_per_million") @db.Decimal(12, 6)
+  outputUsdPerMillion      Decimal?    @map("output_usd_per_million") @db.Decimal(12, 6)
+  /// The provider's service tier for the run's requests as reported in its response metadata,
+  /// distinct values joined by commas; null when it reported none.
+  serviceTier              String?     @map("service_tier")
+  /// Start of the person's 5-hour usage window this run counts against (see the chat limits).
+  windowStartedAt          DateTime    @map("window_started_at") @db.Timestamptz
 
   @@index([staffUserId, createdAt])
   @@index([createdAt])
+  @@index([sessionId])
+}
+
+/// Who may use the chat and how much, a SYSTEM_ADMIN-only global setting (decision 0022).
+model ChatSettings {
+  id                              String     @id @default("singleton")
+  /// Roles whose members may use the chat.
+  allowedRoles                    UserRole[] @default([SYSTEM_ADMIN, ADMIN]) @map("allowed_roles")
+  /// People allowed individually, whatever their role.
+  allowedUserIds                  String[]   @default([]) @map("allowed_user_ids") @db.Uuid
+  /// Tokens (input plus output) a person may use in one 5-hour window and in one São Paulo week.
+  windowLimitTokens               Int        @default(100000) @map("window_limit_tokens")
+  weeklyLimitTokens               Int        @default(1000000) @map("weekly_limit_tokens")
+  /// The provider's complimentary tokens per UTC day for the whole school, per model group;
+  /// informational only (see the allowance groups in the chat's model table).
+  complimentaryLargerDailyTokens  Int        @default(250000) @map("complimentary_larger_daily_tokens")
+  complimentarySmallerDailyTokens Int        @default(2500000) @map("complimentary_smaller_daily_tokens")
+  updatedAt                       DateTime   @updatedAt @map("updated_at") @db.Timestamptz
+  updatedById                     String?    @map("updated_by_id") @db.Uuid
+  updatedBy                       User?      @relation("ChatSettingsUpdater", fields: [updatedById], references: [id], onDelete: Restrict)
+
+  @@index([updatedById])
 }

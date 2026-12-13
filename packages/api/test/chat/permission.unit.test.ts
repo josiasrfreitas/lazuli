@@ -6,17 +6,18 @@ import type { Context, StaffUser } from "@lazuli/api";
 import { chatAccessFor, NO_CHAT_ACCESS, type ChatAccess } from "../../src/chat/access.js";
 import { MAX_HISTORY_TURNS } from "../../src/chat/history.js";
 import { CHAT_TOOL_DATA_CLASS, restrictedRead, revenueModelOutput } from "../../src/chat/tools.js";
-import { createChatResponder } from "../../src/chat/transport.js";
 
 import {
   chatRequest,
+  memoryChatStore,
+  memoryResponder,
   readUiChunks,
   scriptedChatModel,
   revenueCallStep,
   textStep,
   userMessage,
 } from "../support/chat-test-support.js";
-import { ADMIN_FIXTURE, contextFor } from "../support/support.js";
+import { contextFor, TEACHER_FIXTURE } from "../support/support.js";
 
 const SYSTEM_ADMIN: StaffUser = {
   id: "00000000-0000-0000-0000-0000000005ad",
@@ -82,33 +83,36 @@ void it("lets a simulated profile only narrow the access of a real SYSTEM_ADMIN"
   assert.equal(allowed("SYSTEM_ADMIN", "admin"), true);
   assert.equal(allowed("SYSTEM_ADMIN", "restricted-admin"), false);
   assert.equal(allowed("SYSTEM_ADMIN", "operations"), false);
-  // Any other identity keeps its own access: a simulated profile never grants a class.
-  for (const role of ["ADMIN", "SECRETARY", "TEACHER", "FINANCE"] as const) {
+  // Any other identity keeps its own access: a simulated profile neither grants nor narrows.
+  assert.equal(allowed("ADMIN"), true);
+  assert.equal(allowed("ADMIN", "operations"), true);
+  for (const role of ["SECRETARY", "TEACHER", "FINANCE"] as const) {
     assert.equal(allowed(role), false);
     assert.equal(allowed(role, "dev"), false);
     assert.equal(allowed(role, "admin"), false);
   }
 });
 
-void it("refuses a non-SYSTEM_ADMIN identity that sends a simulated profile before a model exists", async () => {
-  let modelsCreated = 0;
-  const respond = createChatResponder({
-    createModel: () => {
-      modelsCreated += 1;
-      return scriptedChatModel([textStep("Olá", USAGE)]);
-    },
-    allowSimulatedProfile: true,
-  });
-  const response = await respond(
-    contextFor(ADMIN_FIXTURE),
-    chatRequest({ messages: [userMessage(QUESTION)], viewAs: "dev" }),
-  );
-  assert.equal(response.status, 403);
-  assert.equal(modelsCreated, 0);
+void it("keeps the own access of a non-SYSTEM_ADMIN that sends a simulated profile", async () => {
+  // A teacher allowed individually asks as "Dev": the profile is ignored, so revenue stays refused.
+  const store = memoryChatStore({ allowedUserIds: [TEACHER_FIXTURE.id] });
+  const model = scriptedChatModel([
+    revenueCallStep(SEMESTER, USAGE),
+    textStep("Você não tem permissão para ver esse dado.", USAGE),
+  ]);
+  const response = await memoryResponder(
+    { createModel: () => model, allowSimulatedProfile: true },
+    store,
+  )(contextFor(TEACHER_FIXTURE), chatRequest({ messages: [userMessage(QUESTION)], viewAs: "dev" }));
+  const chunks = await readUiChunks(response);
+
+  const toolOutput = chunks.find((chunk) => chunk.type === "tool-output-available");
+  assert.deepEqual(toolOutput?.output, { status: "denied", dataClass: "revenue-totals" });
+  assert.equal(store.turns[0]?.simulatedProfile, null);
 });
 
 void it("rejects a simulated profile that is not in the lab's list", async () => {
-  const response = await createChatResponder({
+  const response = await memoryResponder({
     createModel: () => scriptedChatModel([textStep("Olá", USAGE)]),
     allowSimulatedProfile: true,
   })(systemAdminContext(), chatRequest({ messages: [userMessage(QUESTION)], viewAs: "owner" }));
@@ -120,7 +124,7 @@ void it("sends the refusal to the interface as a result and only the bare fact t
     revenueCallStep(SEMESTER, USAGE),
     textStep("Você não tem permissão para ver dados de faturamento.", USAGE),
   ]);
-  const response = await createChatResponder({
+  const response = await memoryResponder({
     createModel: () => model,
     allowSimulatedProfile: true,
   })(
@@ -163,7 +167,7 @@ void it("answers with the revenue when the profile has the capability, and ignor
       revenueCallStep(SEMESTER, USAGE),
       textStep("O faturamento fictício do semestre está no gráfico.", USAGE),
     ]);
-    const response = await createChatResponder({
+    const response = await memoryResponder({
       createModel: () => model,
       allowSimulatedProfile: dependencies.allowSimulatedProfile,
     })(
@@ -203,7 +207,7 @@ const PAST_REVENUE_ANSWER = {
 
 async function promptAfterPastRevenue(viewAs: string): Promise<string> {
   const model = scriptedChatModel([textStep("Certo.", USAGE)]);
-  const response = await createChatResponder({
+  const response = await memoryResponder({
     createModel: () => model,
     allowSimulatedProfile: true,
   })(
@@ -240,7 +244,7 @@ void it("sends the model only the latest turns of a long session", async () => {
     .flat()
     .slice(0, -1);
   const model = scriptedChatModel([textStep("Certo.", USAGE)]);
-  const response = await createChatResponder({ createModel: () => model })(
+  const response = await memoryResponder({ createModel: () => model })(
     systemAdminContext(),
     chatRequest({ messages }),
   );

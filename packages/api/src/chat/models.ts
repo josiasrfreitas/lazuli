@@ -2,9 +2,9 @@
  * Models the chat may use and their prices, in USD per 1M tokens (Standard tier, short context).
  *
  * Source: https://developers.openai.com/api/docs/pricing — read on 2026-12-13.
- * Cost is computed at read time from this table, so a price change only edits this file.
+ * Each usage row copies the prices in force when it ran, so a change here prices new runs only.
  */
-type ChatModelPrice = { input: number; cachedInput: number; output: number };
+export type ChatModelPrice = { input: number; cachedInput: number; output: number };
 
 const LUNA = "gpt-6-luna";
 const TERRA = "gpt-6.1-terra";
@@ -19,6 +19,28 @@ const CHAT_MODEL_PRICES = new Map<string, ChatModelPrice>([
   [TERRA, { input: 1, cachedInput: 0.05, output: 5 }],
   [SOL, { input: 2, cachedInput: 0.1, output: 10 }],
 ]);
+
+/**
+ * The provider's complimentary daily tokens for shared traffic are counted per group of models,
+ * in input plus output tokens, resetting at 00:00 UTC; a request that would take the day past the
+ * group's figure is billed in full. `none` means the model is not eligible and always charged.
+ *
+ * Source: https://help.openai.com/en/articles/10306912-sharing-feedback-evaluation-and-fine-tuning-data-and-api-inputs-and-outputs-with-openai
+ * — read on 2026-12-13. Of the listed models, `gpt-6-sol`, `gpt-6.1-sol` and `gpt-6-astra` are
+ * also in the larger group and `gpt-5.6-terra` and `gpt-5.6-luna` in the smaller one.
+ */
+export type ChatAllowanceGroup = "larger" | "smaller" | "none";
+
+const CHAT_MODEL_ALLOWANCE = new Map<string, ChatAllowanceGroup>([
+  [LUNA, "larger"],
+  [TERRA, "none"],
+  [SOL, "none"],
+]);
+
+/** The complimentary-token group of a model; a model outside the table is taken as charged. */
+export function chatAllowanceGroup(modelId: string): ChatAllowanceGroup {
+  return CHAT_MODEL_ALLOWANCE.get(modelId) ?? "none";
+}
 
 /** Cheapest tier; it chose the right tool arguments in every question of the phase 2 comparison. */
 export const DEFAULT_CHAT_MODEL: ChatModelId = LUNA;
@@ -54,13 +76,22 @@ export type ChatTokenUsage = {
   cachedInputTokens: number | null;
 };
 
-/**
- * Estimated cost in USD, or null for a model that is no longer in the price table. Reasoning
- * tokens are already part of `outputTokens` and are billed as output.
- */
+/** The price in force now, or null for a model outside the table. */
+export function chatModelPrice(modelId: string): ChatModelPrice | null {
+  return CHAT_MODEL_PRICES.get(modelId) ?? null;
+}
+
+/** Estimated cost in USD of the current table's price, or null for a model outside it. */
 export function estimateChatCostUsd(modelId: string, usage: ChatTokenUsage): number | null {
-  const price = CHAT_MODEL_PRICES.get(modelId);
-  if (price === undefined) return null;
+  const price = chatModelPrice(modelId);
+  return price === null ? null : chatCostUsd(usage, price);
+}
+
+/**
+ * Cost in USD at the given unit prices. Reasoning tokens are already part of `outputTokens` and are
+ * billed as output; cached tokens are a subset of the input billed at the cached rate.
+ */
+export function chatCostUsd(usage: ChatTokenUsage, price: ChatModelPrice): number {
   const cached = Math.min(usage.cachedInputTokens ?? 0, usage.inputTokens);
   return (
     ((usage.inputTokens - cached) * price.input +

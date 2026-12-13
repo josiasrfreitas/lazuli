@@ -15,6 +15,7 @@ const UUID_ENTITY_EXCEPTIONS = new Set([
   "Account",
   "ContractBook",
   "FinanceSettings",
+  "ChatSettings",
   "RateLimit",
   "Session",
   "Verification",

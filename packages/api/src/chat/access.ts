@@ -37,9 +37,12 @@ const DEMO_PROFILE_CAPABILITIES = new Map<ChatViewAsProfile, readonly ChatDataCl
   ["operations", []],
 ]);
 
-/** DEMO SCAFFOLDING: until the real catalog exists, only the lab's own role reads restricted data. */
+/**
+ * DEMO SCAFFOLDING: until the real catalog exists, the two administrator roles read the restricted
+ * data, as the owner assigned `revenue-totals` to Dev (SYSTEM_ADMIN) and Admin (ADMIN).
+ */
 function ownCapabilities(staffUser: Pick<StaffUser, "role">): readonly ChatDataClass[] {
-  return staffUser.role === "SYSTEM_ADMIN" ? CHAT_DATA_CLASSES : [];
+  return staffUser.role === "SYSTEM_ADMIN" || staffUser.role === "ADMIN" ? CHAT_DATA_CLASSES : [];
 }
 
 /**

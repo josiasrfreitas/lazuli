@@ -130,7 +130,10 @@ export function revenueModelOutput(
 }
 
 /** Message shape shared by the route and the interface; tool parts are `tool-<toolName>`. */
-export type ChatUIMessage = UIMessage<never, UIDataTypes, InferUITools<ChatTools>>;
+/** Sent with each answer: the session the server recorded it in, which the browser sends back. */
+export type ChatMessageMetadata = { sessionId?: string };
+
+export type ChatUIMessage = UIMessage<ChatMessageMetadata, UIDataTypes, InferUITools<ChatTools>>;
 
 export function chatInstructions(today: string): string {
   return [

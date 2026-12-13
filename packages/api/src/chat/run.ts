@@ -9,12 +9,13 @@ import {
   type LanguageModelUsage,
 } from "ai";
 
-import type { Context, StaffUser } from "../trpc/context.js";
+import type { StaffUser } from "../trpc/context.js";
 import type { ChatAccess } from "./access.js";
 import { recentTurns, redactHistory } from "./history.js";
-import { recordChatUsage, type ChatToolCallRecord } from "./ledger.js";
-import type { ChatModelId } from "./models.js";
+import { chatModelPrice, type ChatModelId } from "./models.js";
+import type { ChatStore, ChatToolCallRecord } from "./store.js";
 import {
+  CHAT_TOOL_DATA_CLASS,
   chatInstructions,
   createChatTools,
   type ChatToolOutput,
@@ -30,10 +31,13 @@ const MAX_OUTPUT_TOKENS = 800;
 type ReasoningLevel = NonNullable<Parameters<typeof streamText>[0]["reasoning"]>;
 
 export type ChatRun = {
-  db: Context["db"];
+  store: ChatStore;
   staffUser: StaffUser;
   messages: ChatUIMessage[];
-  question: string;
+  /** The session the question was recorded in; sent to the browser with the answer. */
+  sessionId: string;
+  /** The 5-hour window this run counts against. */
+  windowStartedAt: Date;
   model: LanguageModel;
   modelId: ChatModelId;
   /** Today in `America/Sao_Paulo`, as `YYYY-MM-DD`. */
@@ -55,6 +59,9 @@ type UsageTotals = {
   reasoningTokens: number | null;
   modelRequests: number;
   toolCalls: ChatToolCallRecord[];
+  text: string;
+  /** Service tiers the provider reported for the run's requests. */
+  serviceTiers: string[];
 };
 
 /**
@@ -71,14 +78,7 @@ export async function streamChatAnswer(run: ChatRun): Promise<Response> {
     simulateToolFailure: run.simulateToolFailure,
   });
   const started = performance.now();
-  const totals: UsageTotals = {
-    inputTokens: 0,
-    outputTokens: 0,
-    cachedInputTokens: null,
-    reasoningTokens: null,
-    modelRequests: 0,
-    toolCalls: [],
-  };
+  const totals = emptyTotals();
   let recorded = false;
   const record = async (finishReason: string): Promise<void> => {
     if (recorded) return;
@@ -107,6 +107,10 @@ export async function streamChatAnswer(run: ChatRun): Promise<Response> {
     maxOutputTokens: MAX_OUTPUT_TOKENS,
     onStepEnd: (step) => {
       addStepUsage(totals, step.usage);
+      totals.text += step.text;
+      const tier = step.providerMetadata?.["openai"]?.["serviceTier"];
+      if (typeof tier === "string" && !totals.serviceTiers.includes(tier))
+        totals.serviceTiers.push(tier);
       for (const call of step.staticToolCalls) {
         const result = step.staticToolResults.find(
           (candidate) => candidate.toolCallId === call.toolCallId,
@@ -114,7 +118,8 @@ export async function streamChatAnswer(run: ChatRun): Promise<Response> {
         totals.toolCalls.push({
           toolName: call.toolName,
           input: call.input,
-          ...refusalRecord(result?.output),
+          dataClass: CHAT_TOOL_DATA_CLASS[call.toolName],
+          outcome: callOutcome(result === undefined ? undefined : { output: result.output }),
         });
       }
     },
@@ -137,19 +142,34 @@ export async function streamChatAnswer(run: ChatRun): Promise<Response> {
       stream: result.stream,
       tools,
       sendReasoning: false,
+      messageMetadata: ({ part }) =>
+        part.type === "start" ? { sessionId: run.sessionId } : undefined,
       // Also replaces a tool's own error text, so internal messages never reach the browser.
       onError: () => "Não foi possível gerar a resposta. Tente novamente.",
     }),
   });
 }
 
-/** The ledger fields of a refused call; empty for a call that ran or produced no result. */
-function refusalRecord(
-  output: ChatToolOutput | undefined,
-): Pick<ChatToolCallRecord, "outcome" | "dataClass"> {
-  return output !== undefined && "status" in output && output.status === "denied"
-    ? { outcome: "denied", dataClass: output.dataClass }
-    : {};
+/** How a call ended: no result means the tool threw; a typed refusal means it was denied. */
+function callOutcome(
+  result: { output: ChatToolOutput } | undefined,
+): ChatToolCallRecord["outcome"] {
+  if (result === undefined) return "error";
+  const { output } = result;
+  return "status" in output && output.status === "denied" ? "denied" : "ok";
+}
+
+function emptyTotals(): UsageTotals {
+  return {
+    inputTokens: 0,
+    outputTokens: 0,
+    cachedInputTokens: null,
+    reasoningTokens: null,
+    modelRequests: 0,
+    toolCalls: [],
+    text: "",
+    serviceTiers: [],
+  };
 }
 
 function addStepUsage(totals: UsageTotals, usage: LanguageModelUsage): void {
@@ -171,18 +191,21 @@ function sumReported(total: number | null, value: number | undefined): number | 
   return value === undefined ? total : (total ?? 0) + value;
 }
 
-/** A failed ledger write is logged, never surfaced: the answer already reached the person. */
+/** A failed write is logged, never surfaced: the answer already reached the person. */
 async function writeUsage(
   run: ChatRun,
   outcome: UsageTotals & { durationMs: number; finishReason: string },
 ): Promise<void> {
   try {
-    await recordChatUsage(run.db, {
-      staffUser: run.staffUser,
+    await run.store.recordRun({
+      staffUserId: run.staffUser.id,
+      sessionId: run.sessionId,
       modelId: run.modelId,
-      question: run.question,
       ...outcome,
+      serviceTier: outcome.serviceTiers.length === 0 ? null : outcome.serviceTiers.join(","),
       clientDisconnected: run.clientSignal?.aborted ?? false,
+      prices: chatModelPrice(run.modelId),
+      windowStartedAt: run.windowStartedAt,
     });
   } catch (error) {
     logger.error(

@@ -3,10 +3,11 @@ import { it } from "node:test";
 
 import { createCaller, type Context, type StaffUser } from "@lazuli/api";
 
-import { createChatResponder } from "../../src/chat/transport.js";
-
 import {
   chatRequest,
+  memoryChatStore,
+  memoryResponder,
+  type MemoryChatStore,
   readUiChunks,
   scriptedChatModel,
   textStep,
@@ -33,29 +34,42 @@ function systemAdminContext(): Context {
   return { db: db as object as Context["db"], staffUser: SYSTEM_ADMIN, now: NOW };
 }
 
-void it("refuses every identity that is not an active SYSTEM_ADMIN before a model exists", async () => {
-  const cases: [StaffUser | null, number][] = [
-    [null, 401],
-    [ADMIN_FIXTURE, 403],
-    [TEACHER_FIXTURE, 403],
-  ];
-  for (const [staffUser, status] of cases) {
-    const model = scriptedChatModel([textStep("Olá", USAGE)]);
-    let modelsCreated = 0;
-    const respond = createChatResponder({
-      createModel: () => {
-        modelsCreated += 1;
-        return model;
-      },
-    });
-    const response = await respond(
-      contextFor(staffUser),
-      chatRequest({ messages: [userMessage(QUESTION)] }),
-    );
-    assert.equal(response.status, status, `status for ${staffUser?.role ?? "no session"}`);
-    assert.equal(modelsCreated, 0, `model created for ${staffUser?.role ?? "no session"}`);
-    assert.equal(model.doStreamCalls.length, 0);
-  }
+async function askAs(
+  staffUser: StaffUser | null,
+  store: MemoryChatStore,
+): Promise<{ status: number; body: string; modelCalls: number }> {
+  const model = scriptedChatModel([textStep("Olá", USAGE)]);
+  const response = await memoryResponder({ createModel: () => model }, store)(
+    contextFor(staffUser),
+    chatRequest({ messages: [userMessage(QUESTION)] }),
+  );
+  const body = await response.text();
+  return { status: response.status, body, modelCalls: model.doStreamCalls.length };
+}
+
+void it("lets in only the roles and people the chat setting allows, before any model call", async () => {
+  const defaults = memoryChatStore();
+  const anonymous = await askAs(null, defaults);
+  assert.equal(anonymous.status, 401);
+  const admin = await askAs(ADMIN_FIXTURE, defaults);
+  assert.equal(admin.status, 200);
+
+  const refused = await askAs(TEACHER_FIXTURE, defaults);
+  assert.equal(refused.status, 403);
+  assert.equal(refused.modelCalls, 0);
+  assert.deepEqual(JSON.parse(refused.body), {
+    code: "CHAT_NOT_ENABLED",
+    message: "O chat não está habilitado para o seu perfil.",
+  });
+
+  // A person allowed individually gets in whatever the role; a role taken off the list does not.
+  const individually = memoryChatStore({ allowedUserIds: [TEACHER_FIXTURE.id] });
+  const teacher = await askAs(TEACHER_FIXTURE, individually);
+  assert.equal(teacher.status, 200);
+  const systemAdminOnly = memoryChatStore({ allowedRoles: ["SYSTEM_ADMIN"] });
+  const narrowed = await askAs(ADMIN_FIXTURE, systemAdminOnly);
+  assert.equal(narrowed.status, 403);
+  assert.equal(narrowed.modelCalls, 0);
 });
 
 void it("keeps the usage query for SYSTEM_ADMIN only", async () => {
@@ -65,6 +79,29 @@ void it("keeps the usage query for SYSTEM_ADMIN only", async () => {
   await assert.rejects(createCaller(contextFor(ADMIN_FIXTURE)).chat.usageByPersonDay(), {
     code: "FORBIDDEN",
   });
+});
+
+void it("keeps sessions, the daily allowance and the chat setting for SYSTEM_ADMIN only", async () => {
+  const settings = {
+    allowedRoles: ["SYSTEM_ADMIN" as const],
+    allowedUserIds: [],
+    windowLimitTokens: 1,
+    weeklyLimitTokens: 1,
+    complimentaryLargerDailyTokens: 1,
+    complimentarySmallerDailyTokens: 1,
+  };
+  for (const [staffUser, code] of [
+    [null, "UNAUTHORIZED"],
+    [ADMIN_FIXTURE, "FORBIDDEN"],
+    [TEACHER_FIXTURE, "FORBIDDEN"],
+  ] as const) {
+    const caller = createCaller(contextFor(staffUser));
+    await assert.rejects(caller.chat.sessions({ staffUserId: SYSTEM_ADMIN.id }), { code });
+    await assert.rejects(caller.chat.dailyAllowance(), { code });
+    await assert.rejects(caller.chat.readSettings(), { code });
+    await assert.rejects(caller.chat.saveSettings(settings), { code });
+  }
+  await assert.rejects(createCaller(contextFor(null)).chat.myUsage(), { code: "UNAUTHORIZED" });
 });
 
 void it("keeps the usage totals and the model price list for SYSTEM_ADMIN only", async () => {
@@ -80,7 +117,7 @@ void it("keeps the usage totals and the model price list for SYSTEM_ADMIN only",
 });
 
 void it("reports that the chat is not configured when there is no provider key", async () => {
-  const response = await createChatResponder({ createModel: () => null })(
+  const response = await memoryResponder({ createModel: () => null })(
     systemAdminContext(),
     chatRequest({ messages: [userMessage(QUESTION)] }),
   );
@@ -96,7 +133,7 @@ void it("sends the full tool result to the interface and only the aggregate to t
     toolCallStep(SEMESTER, USAGE),
     textStep("Foram matrículas fictícias.", USAGE),
   ]);
-  const response = await createChatResponder({ createModel: () => model })(
+  const response = await memoryResponder({ createModel: () => model })(
     systemAdminContext(),
     chatRequest({ messages: [userMessage(QUESTION)] }),
   );
@@ -169,7 +206,7 @@ void it("keeps rows away from the model when the client sends a past tool result
       { type: "text", text: "Foram 2 matrículas fictícias." },
     ],
   };
-  const response = await createChatResponder({ createModel: () => model })(
+  const response = await memoryResponder({ createModel: () => model })(
     systemAdminContext(),
     chatRequest({
       messages: [
@@ -192,7 +229,7 @@ void it("streams a tool failure to the interface as an error state and still ans
     toolCallStep(SEMESTER, USAGE),
     textStep("Não consegui consultar as matrículas.", USAGE),
   ]);
-  const response = await createChatResponder({ createModel: () => model })(
+  const response = await memoryResponder({ createModel: () => model })(
     systemAdminContext(),
     chatRequest({ messages: [userMessage(QUESTION)], simulateToolFailure: true }),
   );

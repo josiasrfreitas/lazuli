@@ -8,11 +8,13 @@ import {
   chatAccessFor,
   isChatViewAsProfile,
   NO_CHAT_ACCESS,
-  type ChatAccess,
   type ChatViewAsProfile,
 } from "./access.js";
+import { chatLimitHorizon, chatLimitState, type ChatLimitState } from "./limits.js";
 import { DEFAULT_CHAT_MODEL, isChatModelId, type ChatModelId } from "./models.js";
 import { streamChatAnswer } from "./run.js";
+import { mayUseChat } from "./settings.js";
+import { prismaChatStore, type ChatStore } from "./store.js";
 import { createChatTools, type ChatUIMessage } from "./tools.js";
 
 const MAX_MESSAGES = 40;
@@ -20,6 +22,7 @@ const MAX_QUESTION_LENGTH = 1000;
 const HTTP_BAD_REQUEST = 400;
 const HTTP_UNAUTHORIZED = 401;
 const HTTP_FORBIDDEN = 403;
+const HTTP_TOO_MANY_REQUESTS = 429;
 const HTTP_SERVICE_UNAVAILABLE = 503;
 
 const bodySchema = z.object({
@@ -27,6 +30,7 @@ const bodySchema = z.object({
   modelId: z.string().refine(isChatModelId).optional(),
   simulateToolFailure: z.boolean().optional(),
   viewAs: z.string().refine(isChatViewAsProfile).optional(),
+  sessionId: z.string().uuid().optional(),
 });
 
 export type ChatDependencies = {
@@ -37,7 +41,33 @@ export type ChatDependencies = {
    * responder built without it ignores the field, which is what a product route must do.
    */
   allowSimulatedProfile?: boolean;
+  /** The chat's persistence; tests inject an in-memory store. Defaults to the request's database. */
+  createStore?: (db: Context["db"]) => ChatStore;
 };
+
+/** The typed refusals of `POST /api/chat`, read by the interface to draw fixed notices. */
+export type ChatRefusal =
+  | { code: "CHAT_NOT_ENABLED"; message: string }
+  | { code: "CHAT_SESSION_FORBIDDEN"; message: string }
+  | { code: "CHAT_LIMIT_REACHED"; message: string; limit: "window" | "week"; resetsAt: string };
+
+function refuse(refusal: ChatRefusal, status: number): Response {
+  return Response.json(refusal, { status });
+}
+
+function limitRefusal(state: ChatLimitState): Response | null {
+  if (state.blockedBy === null) return null;
+  const meter = state.blockedBy === "week" ? state.week : state.window;
+  return refuse(
+    {
+      code: "CHAT_LIMIT_REACHED",
+      message: "Você atingiu o limite de uso do chat.",
+      limit: state.blockedBy,
+      resetsAt: (meter.resetsAt ?? new Date()).toISOString(),
+    },
+    HTTP_TOO_MANY_REQUESTS,
+  );
+}
 
 type ChatQuestion = {
   messages: ChatUIMessage[];
@@ -45,56 +75,103 @@ type ChatQuestion = {
   modelId: ChatModelId;
   simulateToolFailure: boolean;
   viewAs: ChatViewAsProfile | undefined;
+  sessionId: string | undefined;
 };
 
 /**
- * Builds the `POST /api/chat` handler. Only an authenticated staff member whose active role is
- * SYSTEM_ADMIN reaches the model: identity is checked before the body is read or a model exists.
+ * Builds the `POST /api/chat` handler. Before any model call it checks, in order: identity, the
+ * chat setting (who may use it), the question, the person's usage limits, and that a session id
+ * sent by the browser belongs to the person. Each refusal is typed.
  */
 export function createChatResponder(
   dependencies: ChatDependencies,
 ): (context: Context, request: Request) => Promise<Response> {
   return async (context, request) => {
     if (!context.staffUser) return new Response(null, { status: HTTP_UNAUTHORIZED });
-    if (context.staffUser.role !== "SYSTEM_ADMIN")
-      return new Response(null, { status: HTTP_FORBIDDEN });
+    const gate: ChatGate = {
+      dependencies,
+      staffUser: context.staffUser,
+      store: (dependencies.createStore ?? prismaChatStore)(context.db),
+      now: context.now ?? new Date(),
+    };
+    const admitted = await admit(gate, request);
+    if (admitted instanceof Response) return admitted;
+    const { asked, model, limits } = admitted;
 
-    const today = saoPauloDateOnly(context.now ?? new Date());
-    const asked = await readQuestion(request, today);
-    if (asked === null)
-      return Response.json({ message: "Pergunta inválida." }, { status: HTTP_BAD_REQUEST });
-
-    const model = dependencies.createModel(asked.modelId);
-    if (model === null)
-      return Response.json(
-        {
-          code: "CHAT_NOT_CONFIGURED",
-          message: "O chat ainda não está configurado neste ambiente.",
-        },
-        { status: HTTP_SERVICE_UNAVAILABLE },
+    // Only the lab honours "Ver como", and only for a real SYSTEM_ADMIN (`chatAccessFor` checks the
+    // role again); otherwise the profile is ignored and not recorded on the session.
+    const viewAs =
+      dependencies.allowSimulatedProfile === true && gate.staffUser.role === "SYSTEM_ADMIN"
+        ? asked.viewAs
+        : undefined;
+    const turn = await gate.store.startTurn({
+      staffUser: gate.staffUser,
+      sessionId: asked.sessionId,
+      simulatedProfile: viewAs ?? null,
+      question: asked.question,
+      now: gate.now,
+    });
+    if (turn === null)
+      return refuse(
+        { code: "CHAT_SESSION_FORBIDDEN", message: "Esta conversa pertence a outra pessoa." },
+        HTTP_FORBIDDEN,
       );
 
-    // Identity was checked above: only a SYSTEM_ADMIN reaches this point, and `chatAccessFor`
-    // checks the role again before it lets a simulated profile narrow the access.
-    const access: ChatAccess = chatAccessFor(
-      context.staffUser,
-      dependencies.allowSimulatedProfile === true ? asked.viewAs : undefined,
-    );
-
     return streamChatAnswer({
+      store: gate.store,
+      sessionId: turn.sessionId,
+      windowStartedAt: limits.nextWindowStartedAt,
       messages: asked.messages,
-      question: asked.question,
       modelId: asked.modelId,
       simulateToolFailure: asked.simulateToolFailure,
-      access,
-      db: context.db,
-      staffUser: context.staffUser,
+      access: chatAccessFor(gate.staffUser, viewAs),
+      staffUser: gate.staffUser,
       model,
-      today,
+      today: saoPauloDateOnly(gate.now),
       clientSignal: request.signal,
       requestId: context.requestId,
     });
   };
+}
+
+type ChatGate = {
+  dependencies: ChatDependencies;
+  staffUser: NonNullable<Context["staffUser"]>;
+  store: ChatStore;
+  now: Date;
+};
+
+/** Every check before a model call except the session's owner; a refusal is the response. */
+async function admit(
+  gate: ChatGate,
+  request: Request,
+): Promise<Response | { asked: ChatQuestion; model: LanguageModel; limits: ChatLimitState }> {
+  const settings = await gate.store.readSettings();
+  if (!mayUseChat(settings, gate.staffUser))
+    return refuse(
+      { code: "CHAT_NOT_ENABLED", message: "O chat não está habilitado para o seu perfil." },
+      HTTP_FORBIDDEN,
+    );
+
+  const asked = await readQuestion(request, saoPauloDateOnly(gate.now));
+  if (asked === null)
+    return Response.json({ message: "Pergunta inválida." }, { status: HTTP_BAD_REQUEST });
+
+  const model = gate.dependencies.createModel(asked.modelId);
+  if (model === null)
+    return Response.json(
+      { code: "CHAT_NOT_CONFIGURED", message: "O chat ainda não está configurado neste ambiente." },
+      { status: HTTP_SERVICE_UNAVAILABLE },
+    );
+
+  // Measured for everyone; a SYSTEM_ADMIN is never blocked. A streaming answer is not stopped.
+  const limits = chatLimitState({
+    runs: await gate.store.limitRuns(gate.staffUser.id, chatLimitHorizon(gate.now)),
+    settings,
+    now: gate.now,
+    exempt: gate.staffUser.role === "SYSTEM_ADMIN",
+  });
+  return limitRefusal(limits) ?? { asked, model, limits };
 }
 
 /** The lab's responder: the whole route is the SYSTEM_ADMIN lab, so "Ver como" is accepted. */
@@ -121,6 +198,7 @@ async function readQuestion(request: Request, today: string): Promise<ChatQuesti
     modelId: body.data.modelId ?? DEFAULT_CHAT_MODEL,
     simulateToolFailure: body.data.simulateToolFailure ?? false,
     viewAs: body.data.viewAs,
+    sessionId: body.data.sessionId,
   };
 }
 
