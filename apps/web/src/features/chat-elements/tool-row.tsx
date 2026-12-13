@@ -18,6 +18,7 @@ import { EnrollmentsToolPart } from "~/features/chat-lab/enrollments-part";
 import { monthLabel } from "~/features/finance-analytics/chart-shared";
 
 import { elementsCopy } from "./copy";
+import motion from "./motion.module.css";
 import { PermissionRefusal } from "./permission-refusal";
 import { RevenueChart } from "./revenue-chart";
 
@@ -50,7 +51,7 @@ export function EnrollmentsToolRow({
   if (part.state === "output-available")
     return (
       <>
-        <EnrollmentsToolPart part={part} />
+        <EnrollmentsToolPart live={streaming} part={part} />
         <QueryCaption period={period(part.input)} query="enrollmentsByMonth" />
       </>
     );
@@ -81,7 +82,7 @@ export function RevenueToolRow({
     if (part.output.status === "ok")
       return (
         <>
-          <RevenueChart result={part.output} />
+          <RevenueChart live={streaming} result={part.output} />
           <QueryCaption period={period(part.input)} query="revenueByMonth" />
         </>
       );
@@ -139,17 +140,19 @@ function WaitingLine({
   streaming: boolean;
 }): ReactElement {
   return (
-    <Trace>
-      <TraceLine role="status" status={streaming ? "running" : "error"}>
-        <TraceIcon>
-          {streaming ? (
-            <LoaderCircle className="animate-spin motion-reduce:animate-none" />
-          ) : (
-            <CircleAlert />
-          )}
-        </TraceIcon>
-        <TraceTitle>{streaming ? running : interrupted}</TraceTitle>
-      </TraceLine>
-    </Trace>
+    <div className={streaming ? motion.shimmer : undefined}>
+      <Trace>
+        <TraceLine role="status" status={streaming ? "running" : "error"}>
+          <TraceIcon>
+            {streaming ? (
+              <LoaderCircle className="animate-spin motion-reduce:animate-none" />
+            ) : (
+              <CircleAlert />
+            )}
+          </TraceIcon>
+          <TraceTitle>{streaming ? running : interrupted}</TraceTitle>
+        </TraceLine>
+      </Trace>
+    </div>
   );
 }

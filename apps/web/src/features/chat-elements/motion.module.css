@@ -1,0 +1,111 @@
+/*
+ * Motion of the chat: only opacity and transform move, so nothing around an element shifts.
+ * Durations and easing come from the motion tokens (effects.css). Everything is switched off
+ * under prefers-reduced-motion at the end of this file.
+ */
+
+/* A message, an answer block, a refusal card or a limit notice rising into place once, when it
+   first appears. Items restored from the tab's storage are rendered without this class. */
+.enter {
+  transition:
+    opacity var(--lz-duration-slow) var(--lz-ease-standard),
+    transform var(--lz-duration-slow) var(--lz-ease-standard);
+}
+
+@starting-style {
+  .enter {
+    opacity: 0;
+    transform: translateY(0.5rem);
+  }
+}
+
+/* The suggestions arrive one after another. */
+.stagger > * {
+  transition:
+    opacity var(--lz-duration-slow) var(--lz-ease-standard),
+    transform var(--lz-duration-slow) var(--lz-ease-standard);
+}
+
+.stagger > :nth-child(2) {
+  transition-delay: 60ms;
+}
+
+.stagger > :nth-child(3) {
+  transition-delay: 120ms;
+}
+
+.stagger > :nth-child(n + 4) {
+  transition-delay: 180ms;
+}
+
+@starting-style {
+  .stagger > * {
+    opacity: 0;
+    transform: translateY(0.375rem);
+  }
+}
+
+/* Send and Stop share one button; the new icon settles in when they swap. */
+.swap {
+  transition:
+    opacity var(--lz-duration-base) var(--lz-ease-standard),
+    transform var(--lz-duration-base) var(--lz-ease-standard);
+}
+
+@starting-style {
+  .swap {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+
+/* A running query: a soft highlight sweeps across the trace line until the result arrives. */
+.shimmer {
+  position: relative;
+  overflow: hidden;
+}
+
+.shimmer::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in oklab, var(--foreground) 9%, transparent),
+    transparent
+  );
+  transform: translateX(-100%);
+  animation: sweep 1.4s var(--lz-ease-standard) infinite;
+}
+
+@keyframes sweep {
+  to {
+    transform: translateX(100%);
+  }
+}
+
+/* Streamdown marks each new word while an answer streams; the word fades in (opacity only). */
+.streaming [data-sd-animate] {
+  animation: word-in var(--sd-duration, 150ms) var(--sd-easing, ease) var(--sd-delay, 0ms) both;
+}
+
+@keyframes word-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .enter,
+  .stagger > *,
+  .swap {
+    transition: none;
+  }
+
+  .shimmer::after,
+  .streaming [data-sd-animate] {
+    animation: none;
+  }
+}

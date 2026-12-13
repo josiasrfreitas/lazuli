@@ -15,6 +15,7 @@ import {
   TOOLTIP_STYLE,
 } from "~/features/finance-analytics/chart-shared";
 import { formatBRLFromCents } from "~/lib/format";
+import { drawIn, useDrawOnce } from "~/lib/use-draw-once";
 
 import { elementsCopy } from "./copy";
 
@@ -38,7 +39,9 @@ function monthTick(month: string): string {
 }
 
 /** Expected and received revenue per month, from an allowed call to the fictitious revenue tool. */
-export function RevenueChart({ result }: { result: Revenue }): ReactElement {
+/** `live` draws the bars in once, for a result that arrived while its answer streamed. */
+export function RevenueChart({ result, live }: { result: Revenue; live: boolean }): ReactElement {
+  const animate = useDrawOnce(live);
   if (result.months.length === 0)
     return (
       <EmptyState
@@ -87,7 +90,7 @@ export function RevenueChart({ result }: { result: Revenue }): ReactElement {
           <Bar
             dataKey="expectedCents"
             fill={EXPECTED_COLOR}
-            isAnimationActive={false}
+            {...drawIn(animate)}
             maxBarSize={28}
             name={elementsCopy.revenueExpected}
             radius={[BAR_RADIUS, BAR_RADIUS, 0, 0]}
@@ -95,7 +98,7 @@ export function RevenueChart({ result }: { result: Revenue }): ReactElement {
           <Bar
             dataKey="receivedCents"
             fill={RECEIVED_COLOR}
-            isAnimationActive={false}
+            {...drawIn(animate)}
             maxBarSize={28}
             name={elementsCopy.revenueReceived}
             radius={[BAR_RADIUS, BAR_RADIUS, 0, 0]}

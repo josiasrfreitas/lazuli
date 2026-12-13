@@ -18,6 +18,7 @@ import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxi
 
 import { monthLabel, TOOLTIP_STYLE } from "~/features/finance-analytics/chart-shared";
 import { formatDateOnlyBR } from "~/lib/format";
+import { drawIn, useDrawOnce } from "~/lib/use-draw-once";
 
 import { labCopy } from "./copy";
 
@@ -35,7 +36,14 @@ function monthTick(month: string): string {
 }
 
 /** Renders the enrollments tool part in each of its states: loading, error, empty and chart. */
-export function EnrollmentsToolPart({ part }: { part: EnrollmentsPart }): ReactElement | null {
+/** `live` draws the chart in once, for a result that arrived while its answer streamed. */
+export function EnrollmentsToolPart({
+  part,
+  live = false,
+}: {
+  part: EnrollmentsPart;
+  live?: boolean;
+}): ReactElement | null {
   if (part.state === "input-streaming" || part.state === "input-available")
     return (
       <p className="flex items-center gap-2 text-caption text-muted-foreground" role="status">
@@ -55,10 +63,11 @@ export function EnrollmentsToolPart({ part }: { part: EnrollmentsPart }): ReactE
   if (part.state !== "output-available") return null;
   if (part.output.months.length === 0)
     return <EmptyState description={labCopy.toolEmptyDescription} title={labCopy.toolEmptyTitle} />;
-  return <EnrollmentsResult result={part.output} />;
+  return <EnrollmentsResult live={live} result={part.output} />;
 }
 
-function EnrollmentsResult({ result }: { result: Enrollments }): ReactElement {
+function EnrollmentsResult({ result, live }: { result: Enrollments; live: boolean }): ReactElement {
+  const animate = useDrawOnce(live);
   return (
     <section className="grid min-w-0 gap-3 rounded-xl border border-border bg-card p-4">
       <header className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -95,7 +104,7 @@ function EnrollmentsResult({ result }: { result: Enrollments }): ReactElement {
           <Bar
             dataKey="enrollments"
             fill="var(--chart-1)"
-            isAnimationActive={false}
+            {...drawIn(animate)}
             maxBarSize={36}
             name={labCopy.series}
             radius={[BAR_RADIUS, BAR_RADIUS, 0, 0]}

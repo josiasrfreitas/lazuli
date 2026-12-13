@@ -12,6 +12,7 @@ import type { ReactElement, ReactNode } from "react";
 import { Streamdown, type Components, type ExtraProps } from "streamdown";
 
 import { elementsCopy } from "./copy";
+import motion from "./motion.module.css";
 
 /** `ExtraProps` carries the syntax-tree node Streamdown passes to every component; not rendered. */
 type Children = { children?: ReactNode } & ExtraProps;
@@ -87,6 +88,10 @@ function Heading({ children }: Children): ReactElement {
 }
 
 /** The assistant's reply as markdown, tolerant of the unfinished syntax of a streaming answer. */
+const WORD_FADE = { animation: "fadeIn", duration: 150, sep: "word" } as const;
+const staticClass = "grid min-w-0 gap-3 text-body text-foreground";
+const streamingClass = `${staticClass} ${motion.streaming}`;
+
 export function Markdown({
   children,
   streaming,
@@ -96,7 +101,10 @@ export function Markdown({
 }): ReactElement {
   return (
     <Streamdown
-      className="grid min-w-0 gap-3 text-body text-foreground"
+      // While streaming, Streamdown marks each new word and motion.module.css fades it in
+      // (opacity only, off under reduced motion). A finished answer renders without the marks.
+      animated={streaming ? WORD_FADE : false}
+      className={streaming ? streamingClass : staticClass}
       components={components}
       controls={false}
       disallowedElements={["img"]}

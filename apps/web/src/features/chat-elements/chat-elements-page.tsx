@@ -8,11 +8,16 @@ import { useSyncExternalStore, type ReactElement, type ReactNode } from "react";
 
 import { PageFrame } from "~/components/page-frame/page-frame";
 import { labCopy } from "~/features/chat-lab/copy";
-import { ChatLimitNotice, useReachedLimit } from "~/features/chat-usage/chat-notice";
+import {
+  ChatLimitNotice,
+  useReachedLimit,
+  type ReachedLimit,
+} from "~/features/chat-usage/chat-notice";
 import { ChatUsageButton } from "~/features/chat-usage/usage-meters";
 import { trpc } from "~/lib/trpc";
 
 import { elementsCopy } from "./copy";
+import motion from "./motion.module.css";
 import { LabControls } from "./lab-controls";
 import { ModelSelect, modelPriceLabel, type ChatModelOption } from "./model-select";
 import { PromptInput } from "./prompt-input";
@@ -161,7 +166,7 @@ function ChatLab({
           />
         </div>
       )}
-      {reached ? <ChatLimitNotice now={new Date()} reached={reached} /> : null}
+      {reached ? <EnteringLimitNotice reached={reached} /> : null}
       {composer}
       {empty ? (
         <div className="flex-1">
@@ -173,6 +178,15 @@ function ChatLab({
 }
 
 /** Left side of the composer's toolbar: the person's limits, the model and its price. */
+/** The limit notice rises into place above the composer when a limit is reached. */
+function EnteringLimitNotice({ reached }: { reached: ReachedLimit }): ReactElement {
+  return (
+    <div className={motion.enter}>
+      <ChatLimitNotice now={new Date()} reached={reached} />
+    </div>
+  );
+}
+
 function ModelOptions({
   models,
   onChange,

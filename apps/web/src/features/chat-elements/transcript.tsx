@@ -22,13 +22,14 @@ import {
 import { Trace, TraceIcon, TraceLine, TraceTitle } from "@lazuli/ui/components/trace";
 import type { ChatStatus } from "ai";
 import { LoaderCircle } from "lucide-react";
-import type { ReactElement } from "react";
+import { useState, type ReactElement, type ReactNode } from "react";
 
 import { labCopy } from "~/features/chat-lab/copy";
 import { ChatRefusalNotice } from "~/features/chat-usage/chat-notice";
 import { chatRefusalOf } from "~/features/chat-usage/refusal";
 
 import { elementsCopy } from "./copy";
+import motion from "./motion.module.css";
 import { Markdown } from "./markdown";
 import { AnswerActions } from "./message-actions";
 import { EnrollmentsToolRow, RevenueToolRow } from "./tool-row";
@@ -51,6 +52,9 @@ export function Transcript({
   const busy = status === "submitted" || status === "streaming";
   const lastMessage = messages.at(-1);
   const refusal = chatRefusalOf(error);
+  // Messages already there when the transcript mounts (restored from the tab) appear as they are;
+  // only those that arrive afterwards rise into place.
+  const [restored] = useState(() => new Set(messages.map((message) => message.id)));
   return (
     <MessageScrollerProvider autoScroll>
       <MessageScroller>
@@ -62,39 +66,39 @@ export function Transcript({
                 messageId={message.id}
                 scrollAnchor={message.role === "user"}
               >
-                <Turn message={message} streaming={busy && message === lastMessage} />
+                <Turn
+                  live={!restored.has(message.id)}
+                  message={message}
+                  streaming={busy && message === lastMessage}
+                />
               </MessageScrollerItem>
             ))}
             {status === "submitted" ? (
               <MessageScrollerItem>
-                <Trace>
-                  <TraceLine role="status" status="running">
-                    <TraceIcon>
-                      <LoaderCircle className="animate-spin motion-reduce:animate-none" />
-                    </TraceIcon>
-                    <TraceTitle>{labCopy.thinking}</TraceTitle>
-                  </TraceLine>
-                </Trace>
+                <Entering>
+                  <Trace>
+                    <TraceLine role="status" status="running">
+                      <TraceIcon>
+                        <LoaderCircle className="animate-spin motion-reduce:animate-none" />
+                      </TraceIcon>
+                      <TraceTitle>{labCopy.thinking}</TraceTitle>
+                    </TraceLine>
+                  </Trace>
+                </Entering>
               </MessageScrollerItem>
             ) : null}
             {refusal ? (
               <MessageScrollerItem>
-                <ChatRefusalNotice now={new Date()} refusal={refusal} />
+                <Entering>
+                  <ChatRefusalNotice now={new Date()} refusal={refusal} />
+                </Entering>
               </MessageScrollerItem>
             ) : null}
             {error && !refusal ? (
               <MessageScrollerItem>
-                <Alert variant="destructive">
-                  <AlertContent>
-                    <AlertTitle>{labCopy.requestFailed}</AlertTitle>
-                    <AlertDescription>{error.message}</AlertDescription>
-                  </AlertContent>
-                  <AlertAction>
-                    <Button onClick={onRetry} size="sm" variant="secondary">
-                      {labCopy.retry}
-                    </Button>
-                  </AlertAction>
-                </Alert>
+                <Entering>
+                  <RequestFailed message={error.message} onRetry={onRetry} />
+                </Entering>
               </MessageScrollerItem>
             ) : null}
           </MessageScrollerContent>
@@ -103,6 +107,66 @@ export function Transcript({
       </MessageScroller>
     </MessageScrollerProvider>
   );
+}
+
+const blockEnter = `grid gap-3 ${motion.enter}`;
+
+/** The person's question as a compact bubble on the right. */
+function Question({ message }: { message: ChatUIMessage }): ReactElement {
+  return (
+    <Message align="end">
+      <MessageContent>
+        <MessageHeader className="sr-only">{labCopy.you}</MessageHeader>
+        {message.parts.map((part, index) =>
+          part.type === "text" ? (
+            <Bubble align="end" key={`${message.id}-${index}`}>
+              {part.text}
+            </Bubble>
+          ) : null,
+        )}
+      </MessageContent>
+    </Message>
+  );
+}
+
+function RequestFailed({
+  message,
+  onRetry,
+}: {
+  message: string;
+  onRetry: () => void;
+}): ReactElement {
+  return (
+    <Alert variant="destructive">
+      <AlertContent>
+        <AlertTitle>{labCopy.requestFailed}</AlertTitle>
+        <AlertDescription>{message}</AlertDescription>
+      </AlertContent>
+      <AlertAction>
+        <Button onClick={onRetry} size="sm" variant="secondary">
+          {labCopy.retry}
+        </Button>
+      </AlertAction>
+    </Alert>
+  );
+}
+
+/** Rises into place once, when it first appears (motion.module.css). */
+function Entering({ children }: { children: ReactNode }): ReactElement {
+  return <div className={motion.enter}>{children}</div>;
+}
+
+function answerBlock(
+  part: ChatUIMessage["parts"][number],
+  streaming: boolean,
+): ReactElement | null {
+  if (part.type === "text")
+    return <Markdown streaming={streaming && part.state === "streaming"}>{part.text}</Markdown>;
+  if (part.type === "tool-enrollmentsByMonth")
+    return <EnrollmentsToolRow part={part} streaming={streaming} />;
+  if (part.type === "tool-revenueByMonth")
+    return <RevenueToolRow part={part} streaming={streaming} />;
+  return null;
 }
 
 function answerText(message: ChatUIMessage): string {
@@ -114,26 +178,22 @@ function answerText(message: ChatUIMessage): string {
 
 /** The person's question as a compact bubble on the right; the answer as flowing text. */
 function Turn({
+  live,
   message,
   streaming,
 }: {
+  /** False for a message restored from the tab: its blocks appear without motion. */
+  live: boolean;
   message: ChatUIMessage;
   streaming: boolean;
 }): ReactElement {
   if (message.role === "user")
-    return (
-      <Message align="end">
-        <MessageContent>
-          <MessageHeader className="sr-only">{labCopy.you}</MessageHeader>
-          {message.parts.map((part, index) =>
-            part.type === "text" ? (
-              <Bubble align="end" key={`${message.id}-${index}`}>
-                {part.text}
-              </Bubble>
-            ) : null,
-          )}
-        </MessageContent>
-      </Message>
+    return live ? (
+      <Entering>
+        <Question message={message} />
+      </Entering>
+    ) : (
+      <Question message={message} />
     );
   const text = answerText(message);
   return (
@@ -141,18 +201,13 @@ function Turn({
       <MessageContent>
         <MessageHeader className="sr-only">{labCopy.assistant}</MessageHeader>
         {message.parts.map((part, index) => {
-          const key = `${message.id}-${index}`;
-          if (part.type === "text")
-            return (
-              <Markdown key={key} streaming={streaming && part.state === "streaming"}>
-                {part.text}
-              </Markdown>
-            );
-          if (part.type === "tool-enrollmentsByMonth")
-            return <EnrollmentsToolRow key={key} part={part} streaming={streaming} />;
-          if (part.type === "tool-revenueByMonth")
-            return <RevenueToolRow key={key} part={part} streaming={streaming} />;
-          return null;
+          const block = answerBlock(part, streaming);
+          return block === null ? null : (
+            // Each answer block rises into place as it arrives.
+            <div className={live ? blockEnter : "grid gap-3"} key={`${message.id}-${index}`}>
+              {block}
+            </div>
+          );
         })}
         {!streaming && text.length > 0 ? <AnswerActions text={text} /> : null}
       </MessageContent>

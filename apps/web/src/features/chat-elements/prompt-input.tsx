@@ -14,6 +14,7 @@ import {
 } from "react";
 
 import { elementsCopy } from "./copy";
+import motion from "./motion.module.css";
 
 const MAX_QUESTION_LENGTH = 1000;
 
@@ -110,7 +111,7 @@ function SendOrStop({
         size="icon-sm"
         variant="secondary"
       >
-        <Square aria-hidden="true" />
+        <Square aria-hidden="true" className={motion.swap} />
       </Button>
     );
   return (
@@ -121,7 +122,7 @@ function SendOrStop({
       size="icon-sm"
       type="submit"
     >
-      <ArrowUp aria-hidden="true" />
+      <ArrowUp aria-hidden="true" className={motion.swap} />
     </Button>
   );
 }
