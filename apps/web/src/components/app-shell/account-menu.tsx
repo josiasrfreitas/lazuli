@@ -8,7 +8,13 @@ import type { StaffIdentity, StaffRole } from "@lazuli/auth/server";
 import { Avatar, Button, Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@lazuli/ui";
 import { activateExperience, experienceHome } from "~/lib/staff-experience";
 import { useSignOut } from "~/lib/use-sign-out";
+import { ROLE_LABELS } from "~/features/teachers/employee-labels";
 import styles from "./account-menu.module.css";
+
+/** Both full administrative roles enter the same "Administração" experience. */
+function experienceLabel(role: StaffRole): string {
+  return role === "SYSTEM_ADMIN" ? copyPt.administration : ROLE_LABELS[role];
+}
 
 export function AccountMenu({ identity }: { identity: StaffIdentity }): ReactJSX.Element {
   const { pending, failed, signOut } = useSignOut();
@@ -77,7 +83,7 @@ function AccountTrigger({
       aria-label={formatMessage(
         copyPt.formatAccountFor,
         identity.name,
-        identity.role === "TEACHER" ? copyPt.teacher : copyPt.administration,
+        experienceLabel(identity.role),
       )}
       title={copyPt.accountAndProfiles}
       data-keyboard={keyboard}
@@ -165,7 +171,7 @@ function AccountRoles({
           ) : (
             <Shield aria-hidden="true" />
           )}
-          {role === "TEACHER" ? copyPt.teacher : copyPt.administration}
+          {experienceLabel(role)}
           <Check className={styles.check} aria-hidden="true" />
         </Button>
       ))}
