@@ -49,6 +49,7 @@ export const DEFAULT_CHAT_MODEL: ChatModelId = LUNA;
 export function maximumChatCostUsd(usage: ChatTokenUsage): number {
   return Math.max(...Array.from(CHAT_MODEL_PRICES.values(), (price) => chatCostUsd(usage, price)));
 }
+const CACHE_WRITE_PRICE_MULTIPLIER = 1.25;
 const TOKENS_PER_PRICE_UNIT = 1_000_000;
 
 export type ChatModelOption = {
@@ -78,6 +79,8 @@ export type ChatTokenUsage = {
   outputTokens: number;
   /** Subset of `inputTokens` billed at the cached rate; null when the provider did not report it. */
   cachedInputTokens: number | null;
+  /** Cache writes are included in the total input and distinct from reads. */
+  cacheWriteTokens: number | null;
 };
 
 /** The price in force now, or null for a model outside the table. */
@@ -97,8 +100,11 @@ export function estimateChatCostUsd(modelId: string, usage: ChatTokenUsage): num
  */
 export function chatCostUsd(usage: ChatTokenUsage, price: ChatModelPrice): number {
   const cached = Math.min(usage.cachedInputTokens ?? 0, usage.inputTokens);
+  const uncached = usage.inputTokens - cached;
+  const writes = Math.min(usage.cacheWriteTokens ?? 0, uncached);
   return (
-    ((usage.inputTokens - cached) * price.input +
+    ((uncached - writes) * price.input +
+      writes * price.input * CACHE_WRITE_PRICE_MULTIPLIER +
       cached * price.cachedInput +
       usage.outputTokens * price.output) /
     TOKENS_PER_PRICE_UNIT
@@ -107,7 +113,12 @@ export function chatCostUsd(usage: ChatTokenUsage, price: ChatModelPrice): numbe
 
 // Measured questions averaged 93% input and 7% output. Use uncached input for comparison.
 const MULTIPLIER_DIGITS = 3;
-const MEASURED_MIX = { inputTokens: 93, outputTokens: 7, cachedInputTokens: null };
+const MEASURED_MIX = {
+  inputTokens: 93,
+  outputTokens: 7,
+  cachedInputTokens: null,
+  cacheWriteTokens: null,
+};
 type RelativeOption = { id: ChatModelId; multiplier: number };
 function mixCost(id: ChatModelId): number {
   const amount = estimateChatCostUsd(id, MEASURED_MIX);

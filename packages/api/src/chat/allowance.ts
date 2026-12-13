@@ -32,6 +32,7 @@ type Run = {
   inputTokens: number;
   outputTokens: number;
   cachedInputTokens: number | null;
+  cacheWriteTokens: number | null;
   inputUsdPerMillion: { toString: () => string } | null;
   cachedInputUsdPerMillion: { toString: () => string } | null;
   outputUsdPerMillion: { toString: () => string } | null;
@@ -128,6 +129,7 @@ export async function readDailyAllowance(
       inputTokens: true,
       outputTokens: true,
       cachedInputTokens: true,
+      cacheWriteTokens: true,
       inputUsdPerMillion: true,
       cachedInputUsdPerMillion: true,
       outputUsdPerMillion: true,

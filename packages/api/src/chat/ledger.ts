@@ -15,6 +15,7 @@ const USAGE_SELECT = {
   inputTokens: true,
   outputTokens: true,
   cachedInputTokens: true,
+  cacheWriteTokens: true,
   reasoningTokens: true,
   modelRequests: true,
   inputUsdPerMillion: true,
@@ -28,6 +29,7 @@ export function storedCostUsd(
     inputTokens: number;
     outputTokens: number;
     cachedInputTokens: number | null;
+    cacheWriteTokens: number | null;
   },
 ): number | null {
   const prices = storedPrices(row);

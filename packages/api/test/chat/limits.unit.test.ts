@@ -49,6 +49,7 @@ function allowanceRun(
     inputTokens,
     outputTokens: 0,
     cachedInputTokens: null,
+    cacheWriteTokens: null,
     serviceTier: null,
     ...PRICES,
   };

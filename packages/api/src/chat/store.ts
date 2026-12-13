@@ -39,6 +39,7 @@ export type ChatRunRecord = {
   inputTokens: number;
   outputTokens: number;
   cachedInputTokens: number | null;
+  cacheWriteTokens: number | null;
   reasoningTokens: number | null;
   modelRequests: number;
   durationMs: number;
@@ -126,6 +127,7 @@ export function prismaChatStore(db: Db): ChatStore {
           inputTokens: true,
           outputTokens: true,
           cachedInputTokens: true,
+          cacheWriteTokens: true,
           inputUsdPerMillion: true,
           cachedInputUsdPerMillion: true,
           outputUsdPerMillion: true,
@@ -181,6 +183,7 @@ async function recordRun(db: Db, run: ChatRunRecord): Promise<void> {
       inputTokens: run.inputTokens,
       outputTokens: run.outputTokens,
       cachedInputTokens: run.cachedInputTokens,
+      cacheWriteTokens: run.cacheWriteTokens,
       reasoningTokens: run.reasoningTokens,
       modelRequests: run.modelRequests,
       durationMs: run.durationMs,

@@ -2837,6 +2837,7 @@ model ChatUsage {
   inputTokens              Int         @map("input_tokens")
   outputTokens             Int         @map("output_tokens")
   cachedInputTokens        Int?        @map("cached_input_tokens")
+  cacheWriteTokens         Int?        @map("cache_write_tokens")
   reasoningTokens          Int?        @map("reasoning_tokens")
   /// Model requests made for this answer (a tool-using answer takes at least two).
   modelRequests            Int         @map("model_requests")
@@ -2867,8 +2868,8 @@ model ChatSettings {
   /// People allowed individually, whatever their role.
   allowedUserIds                  String[]   @default([]) @map("allowed_user_ids") @db.Uuid
   monthlyPoolUsd                  Decimal @default(100) @map("monthly_pool_usd") @db.Decimal(12,2)
-  overrideMonth                   String? @default("2026-12") @map("override_month")
-  overridePoolUsd                 Decimal? @default(75) @map("override_pool_usd") @db.Decimal(12,2)
+  overrideMonth                   String? @map("override_month")
+  overridePoolUsd                 Decimal? @map("override_pool_usd") @db.Decimal(12,2)
   offeredModelIds                 String[]   @default(["gpt-6-luna", "gpt-6.2-sol"]) @map("offered_model_ids")
   defaultModelId                  String     @default("gpt-6-luna") @map("default_model_id")
   /// The provider's complimentary tokens per UTC day for the whole school, per model group;

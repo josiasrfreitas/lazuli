@@ -58,6 +58,7 @@ type UsageTotals = {
   inputTokens: number;
   outputTokens: number;
   cachedInputTokens: number | null;
+  cacheWriteTokens: number | null;
   reasoningTokens: number | null;
   modelRequests: number;
   toolCalls: ChatToolCallRecord[];
@@ -172,6 +173,7 @@ function emptyTotals(): UsageTotals {
     inputTokens: 0,
     outputTokens: 0,
     cachedInputTokens: null,
+    cacheWriteTokens: null,
     reasoningTokens: null,
     modelRequests: 0,
     toolCalls: [],
@@ -187,6 +189,10 @@ function addStepUsage(totals: UsageTotals, usage: LanguageModelUsage): void {
   totals.cachedInputTokens = sumReported(
     totals.cachedInputTokens,
     usage.inputTokenDetails.cacheReadTokens,
+  );
+  totals.cacheWriteTokens = sumReported(
+    totals.cacheWriteTokens,
+    usage.inputTokenDetails.cacheWriteTokens,
   );
   totals.reasoningTokens = sumReported(
     totals.reasoningTokens,

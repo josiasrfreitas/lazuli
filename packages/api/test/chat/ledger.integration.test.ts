@@ -81,8 +81,8 @@ async function ask(input: {
 void it("records the session, the question, the answer with its tool calls, and the usage with prices", async () => {
   const { sessionId } = await ask({
     steps: [
-      toolCallStep(SEMESTER, TOOL_STEP_USAGE),
-      textStep("Foram matrículas fictícias no semestre.", ANSWER_STEP_USAGE),
+      toolCallStep(SEMESTER, { ...TOOL_STEP_USAGE, written: 10 }),
+      textStep("Foram matrículas fictícias no semestre.", { ...ANSWER_STEP_USAGE, written: 30 }),
     ],
     body: { messages: [userMessage(QUESTION)], modelId: "gpt-6.2-sol" },
   });
@@ -133,6 +133,7 @@ void it("records the session, the question, the answer with its tool calls, and 
       inputTokens: usage.inputTokens,
       outputTokens: usage.outputTokens,
       cachedInputTokens: usage.cachedInputTokens,
+      cacheWriteTokens: usage.cacheWriteTokens,
       reasoningTokens: usage.reasoningTokens,
       modelRequests: usage.modelRequests,
       finishReason: usage.finishReason,
@@ -149,6 +150,7 @@ void it("records the session, the question, the answer with its tool calls, and 
       inputTokens: 320,
       outputTokens: 80,
       cachedInputTokens: 100,
+      cacheWriteTokens: 40,
       reasoningTokens: 10,
       modelRequests: 2,
       finishReason: "stop",
@@ -160,9 +162,9 @@ void it("records the session, the question, the answer with its tool calls, and 
     days: 30,
   });
   const mine = perDay.filter((group) => group.staffUserId === systemAdmin.id);
-  // gpt-6.2-sol: (220 uncached x $2 + 100 cached x $0.1 + 80 output x $10) / 1M tokens.
+  // gpt-6.2-sol: (180 regular x $2 + 40 writes x $2.50 + 100 reads x $0.1 + 80 output x $10) / 1M tokens.
   assert.equal(mine.length, 1);
-  assert.equal(mine[0]!.estimatedCostUsd.toFixed(COST_DIGITS), "0.001250");
+  assert.equal(mine[0]!.estimatedCostUsd.toFixed(COST_DIGITS), "0.001270");
   assert.equal(mine[0]!.questions, 1);
 });
 
@@ -332,6 +334,28 @@ void it("counts the complimentary allowance from 00:00 UTC", async () => {
   assert.equal(larger.usedCostUsd, 0.002);
 });
 
+void it("starts with the December 2026 override and keeps the owner’s decision to clear it", async () => {
+  const where = { id: "singleton" };
+  const previous = await db.chatSettings.findUnique({ where });
+  const admin = createCaller(context);
+  try {
+    if (previous) await db.chatSettings.delete({ where });
+    const initial = await admin.chat.readSettings();
+    assert.equal(initial.overrideMonth, "2026-12");
+    assert.equal(initial.overridePoolUsd, 75);
+    await admin.chat.saveSettings(initial);
+    const persisted = await db.chatSettings.findUniqueOrThrow({ where });
+    assert.equal(persisted.overrideMonth, "2026-12");
+    assert.equal(Number(persisted.overridePoolUsd), 75);
+    await admin.chat.saveSettings({ ...initial, overrideMonth: null, overridePoolUsd: null });
+    const cleared = await admin.chat.readSettings();
+    assert.equal(cleared.overrideMonth, null);
+    assert.equal(cleared.overridePoolUsd, null);
+  } finally {
+    await db.chatSettings.deleteMany({ where });
+    if (previous) await db.chatSettings.create({ data: previous });
+  }
+});
 void it("saves the chat setting and lets the person-facing usage through only to allowed people", async () => {
   const previous = await db.chatSettings.findUnique({ where: { id: "singleton" } });
 
@@ -409,7 +433,7 @@ void it("saves the chat setting and lets the person-facing usage through only to
   }
 });
 
-void it("records the default model on each run, so usage can be compared by plan", async () => {
+void it("records the default model when no model was selected", async () => {
   await ask({
     steps: [textStep("Certo.", ANSWER_STEP_USAGE)],
     body: { messages: [userMessage(QUESTION)] },

@@ -44,10 +44,12 @@ export type ChatSettingsView = ChatSettingsValues & {
   updatedByName: string | null;
 };
 
+// Seed the first month only in the initial form. Saving or clearing it makes the owner's choice permanent.
+const INITIAL_MONTH_OVERRIDE = { overrideMonth: "2026-12", overridePoolUsd: 75 };
+
 export const DEFAULT_CHAT_SETTINGS: ChatSettingsValues = {
   monthlyPoolUsd: 100,
-  overrideMonth: "2026-12",
-  overridePoolUsd: 75,
+  ...INITIAL_MONTH_OVERRIDE,
   allowedRoles: ["SYSTEM_ADMIN", "ADMIN"],
   allowedUserIds: [],
   offeredModelIds: ["gpt-6-luna", "gpt-6.2-sol"],

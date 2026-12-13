@@ -12,7 +12,13 @@ type StreamPart = StreamResult["stream"] extends ReadableStream<infer Part> ? Pa
 
 export const SLOW_CHUNK_DELAY_MS = 20;
 
-export type StepUsage = { input: number; cached?: number; output: number; reasoning?: number };
+export type StepUsage = {
+  input: number;
+  cached?: number;
+  written?: number;
+  output: number;
+  reasoning?: number;
+};
 
 /** The fields these tests read from a UI message stream chunk (`data: {...}` in the SSE body). */
 export type UiChunk = {
@@ -37,9 +43,9 @@ function finish(usage: StepUsage, reason: "stop" | "tool-calls"): StreamPart {
     usage: {
       inputTokens: {
         total: usage.input,
-        noCache: usage.input - (usage.cached ?? 0),
+        noCache: usage.input - (usage.cached ?? 0) - (usage.written ?? 0),
         cacheRead: usage.cached,
-        cacheWrite: undefined,
+        cacheWrite: usage.written,
       },
       outputTokens: {
         total: usage.output,
