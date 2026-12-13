@@ -5,7 +5,7 @@ import {
   fictitiousEnrollments,
   FictitiousEnrollmentPeriodError,
 } from "../../src/chat/fictitious-enrollments.js";
-import { estimateChatCostUsd } from "../../src/chat/models.js";
+import { CHAT_MODEL_IDS, chatModelOptions, estimateChatCostUsd } from "../../src/chat/models.js";
 
 void it("prices cached input at the cached rate and reasoning as part of output", () => {
   // gpt-6-luna: (600 uncached x $0.10 + 400 cached x $0.01 + 200 output x $0.50) / 1M tokens.
@@ -54,4 +54,17 @@ void it("has no fictitious enrollments after the current month and rejects an in
       }),
     FictitiousEnrollmentPeriodError,
   );
+});
+
+void it("offers exactly the accepted models, each with its list price per million tokens", () => {
+  const options = chatModelOptions();
+  assert.deepEqual(
+    options.map((option) => option.id),
+    [...CHAT_MODEL_IDS],
+  );
+  assert.deepEqual(options[0], {
+    id: "gpt-6-luna",
+    inputUsdPerMillion: 0.1,
+    outputUsdPerMillion: 0.5,
+  });
 });

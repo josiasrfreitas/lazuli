@@ -117,3 +117,63 @@ export async function chatUsageByPersonDay(
       right.day.localeCompare(left.day) || left.staffName.localeCompare(right.staffName, "pt-BR"),
   );
 }
+
+export type ChatUsageByPerson = {
+  staffUserId: string;
+  staffName: string;
+  questions: number;
+  inputTokens: number;
+  outputTokens: number;
+  /** Sum of the estimates per model; questions on a model without a known price count as zero. */
+  estimatedCostUsd: number;
+  unpricedQuestions: number;
+};
+
+/**
+ * Usage and estimated cost per person over every recorded question, largest cost first.
+ *
+ * The database sums tokens per person and model, and each sum is priced once. That equals the sum
+ * of the per-answer estimates because cached tokens are a subset of the input tokens of each row.
+ */
+export async function chatUsageByPerson(db: Db): Promise<ChatUsageByPerson[]> {
+  const sums = await db.chatUsage.groupBy({
+    by: ["staffUserId", "modelId"],
+    _count: { _all: true },
+    _sum: { inputTokens: true, outputTokens: true, cachedInputTokens: true },
+  });
+  const people = await db.user.findMany({
+    where: { id: { in: [...new Set(sums.map((sum) => sum.staffUserId))] } },
+    select: { id: true, name: true },
+  });
+  const names = new Map(people.map((person) => [person.id, person.name]));
+  const totals = new Map<string, ChatUsageByPerson>();
+  for (const sum of sums) {
+    const total = totals.get(sum.staffUserId) ?? {
+      staffUserId: sum.staffUserId,
+      staffName: names.get(sum.staffUserId) ?? "",
+      questions: 0,
+      inputTokens: 0,
+      outputTokens: 0,
+      estimatedCostUsd: 0,
+      unpricedQuestions: 0,
+    };
+    const inputTokens = sum._sum.inputTokens ?? 0;
+    const outputTokens = sum._sum.outputTokens ?? 0;
+    const cost = estimateChatCostUsd(sum.modelId, {
+      inputTokens,
+      outputTokens,
+      cachedInputTokens: sum._sum.cachedInputTokens,
+    });
+    total.questions += sum._count._all;
+    total.inputTokens += inputTokens;
+    total.outputTokens += outputTokens;
+    total.estimatedCostUsd += cost ?? 0;
+    total.unpricedQuestions += cost === null ? sum._count._all : 0;
+    totals.set(sum.staffUserId, total);
+  }
+  return [...totals.values()].toSorted(
+    (left, right) =>
+      right.estimatedCostUsd - left.estimatedCostUsd ||
+      left.staffName.localeCompare(right.staffName, "pt-BR"),
+  );
+}

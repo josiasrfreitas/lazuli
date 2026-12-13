@@ -2,8 +2,8 @@ import { isChatModelConfigured } from "@lazuli/integrations/chat-model";
 import { z } from "@lazuli/validators";
 
 import { router, systemAdminProcedure } from "../trpc/init.js";
-import { chatUsageByPersonDay } from "./ledger.js";
-import { CHAT_MODEL_IDS, DEFAULT_CHAT_MODEL } from "./models.js";
+import { chatUsageByPerson, chatUsageByPersonDay } from "./ledger.js";
+import { CHAT_MODEL_IDS, chatModelOptions, DEFAULT_CHAT_MODEL } from "./models.js";
 
 const DEFAULT_USAGE_DAYS = 30;
 const MAX_USAGE_DAYS = 90;
@@ -24,4 +24,8 @@ export const chatRouter = router({
     .query(({ ctx, input }) =>
       chatUsageByPersonDay(ctx.db, { days: input.days, now: ctx.now ?? new Date() }),
     ),
+  /** The accepted models with their list prices, for the model selector. */
+  models: systemAdminProcedure.query(() => chatModelOptions()),
+  /** Totals per person over every recorded question. */
+  usageByPerson: systemAdminProcedure.query(({ ctx }) => chatUsageByPerson(ctx.db)),
 });

@@ -67,6 +67,18 @@ void it("keeps the usage query for SYSTEM_ADMIN only", async () => {
   });
 });
 
+void it("keeps the usage totals and the model price list for SYSTEM_ADMIN only", async () => {
+  for (const [staffUser, code] of [
+    [null, "UNAUTHORIZED"],
+    [ADMIN_FIXTURE, "FORBIDDEN"],
+    [TEACHER_FIXTURE, "FORBIDDEN"],
+  ] as const) {
+    const caller = createCaller(contextFor(staffUser));
+    await assert.rejects(caller.chat.usageByPerson(), { code });
+    await assert.rejects(caller.chat.models(), { code });
+  }
+});
+
 void it("reports that the chat is not configured when there is no provider key", async () => {
   const response = await createChatResponder({ createModel: () => null })(
     systemAdminContext(),

@@ -25,6 +25,24 @@ export const DEFAULT_CHAT_MODEL: ChatModelId = LUNA;
 
 const TOKENS_PER_PRICE_UNIT = 1_000_000;
 
+export type ChatModelOption = {
+  id: ChatModelId;
+  /** USD per 1M input tokens. */
+  inputUsdPerMillion: number;
+  /** USD per 1M output tokens. */
+  outputUsdPerMillion: number;
+};
+
+/** The models the route accepts, each with the list price the interface shows beside it. */
+export function chatModelOptions(): ChatModelOption[] {
+  return CHAT_MODEL_IDS.flatMap((id) => {
+    const price = CHAT_MODEL_PRICES.get(id);
+    return price === undefined
+      ? []
+      : [{ id, inputUsdPerMillion: price.input, outputUsdPerMillion: price.output }];
+  });
+}
+
 export function isChatModelId(value: string): value is ChatModelId {
   return CHAT_MODEL_IDS.some((modelId) => modelId === value);
 }

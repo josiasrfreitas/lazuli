@@ -28,6 +28,7 @@ const QUESTION = "Quantas matrículas tivemos por mês no último semestre?";
 const SEMESTER = { startMonth: "2026-07", endMonth: "2026-12" };
 const TOOL_STEP_USAGE = { input: 120, output: 30, reasoning: 10 };
 const ANSWER_STEP_USAGE = { input: 200, cached: 100, output: 50 };
+const COST_DIGITS = 6;
 const context: Context = { db, staffUser: systemAdmin, now: NOW };
 
 async function clean(): Promise<void> {
@@ -115,6 +116,52 @@ void it("writes one usage row when a tool-using answer finishes and prices it pe
       reasoningTokens: 10,
       estimatedCostUsd: 0.000625,
       unpricedQuestions: 0,
+    },
+  );
+});
+
+void it("totals every recorded question per person, priced by the model of each one", async () => {
+  const row = {
+    staffUserId: systemAdmin.id,
+    role: "SYSTEM_ADMIN" as const,
+    question: QUESTION,
+    modelRequests: 1,
+    toolCalls: [],
+    durationMs: 1,
+    finishReason: "stop",
+  };
+  await db.chatUsage.createMany({
+    data: [
+      // Older than the 90 days the per-day query can read: the totals have no window.
+      {
+        ...row,
+        createdAt: new Date("2026-01-05T12:00:00Z"),
+        modelId: "gpt-6-luna",
+        inputTokens: 1000,
+        cachedInputTokens: 400,
+        outputTokens: 200,
+      },
+      { ...row, modelId: "gpt-6.2-sol", inputTokens: 1000, outputTokens: 200 },
+      { ...row, modelId: "retired-model", inputTokens: 50, outputTokens: 5 },
+    ],
+  });
+
+  const totals = await createCaller(context).chat.usageByPerson();
+  const mine = totals.filter((total) => total.staffUserId === systemAdmin.id);
+  assert.equal(mine.length, 1);
+  // gpt-6-luna $0.000164 + gpt-6.2-sol (1000 x $2 + 200 x $10) / 1M = $0.004; retired: unpriced.
+  // The sum depends on the order the database returns the groups in, so it is compared rounded.
+  assert.equal(mine[0]!.estimatedCostUsd.toFixed(COST_DIGITS), "0.004164");
+  assert.deepEqual(
+    { ...mine[0], estimatedCostUsd: undefined },
+    {
+      staffUserId: systemAdmin.id,
+      staffName: systemAdmin.name,
+      questions: 3,
+      inputTokens: 2050,
+      outputTokens: 405,
+      estimatedCostUsd: undefined,
+      unpricedQuestions: 1,
     },
   );
 });
