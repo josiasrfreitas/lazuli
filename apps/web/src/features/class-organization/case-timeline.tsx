@@ -8,6 +8,7 @@ import Link from "next/link";
 import { Button } from "@lazuli/ui";
 import type { RouterOutputs } from "@lazuli/api";
 import { formatBRLFromCents, formatDateOnlyBR } from "~/lib/format";
+import { useStaffAccess } from "~/lib/staff-access-context";
 import { trpc } from "~/lib/trpc";
 import { hasFormationSignal } from "@lazuli/domain";
 import { CaseForm } from "./case-form";
@@ -147,6 +148,8 @@ function verbalDescription(verbal: boolean | null): string {
 }
 
 function TimelineItem({ item, id, links }: TimelineProps & { item: Event }): ReactElement {
+  // The negotiation a case points at is the student's contract; without it the link is absent.
+  const finance = useStaffAccess().can("contracts-receivables");
   return (
     <li>
       <h3>{(item.reassessment && outcomes[item.reassessment]) || titles[item.kind]}</h3>
@@ -167,7 +170,7 @@ function TimelineItem({ item, id, links }: TimelineProps & { item: Event }): Rea
         </small>
       )}
       <InterventionOutcome item={item} />
-      {(item.renewalId || item.renegotiationId) && (
+      {finance && (item.renewalId || item.renegotiationId) && (
         <FinancialReference item={item} id={id} links={links} />
       )}
     </li>
