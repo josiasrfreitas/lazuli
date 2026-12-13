@@ -1,4 +1,5 @@
 import { TRPCError } from "@trpc/server";
+import type { Prisma } from "@lazuli/db";
 import { getStorage } from "@lazuli/storage";
 import { deriveArtifactStatus, getArtifactInputSchema } from "@lazuli/validators";
 import { artifactAccess, storedTableExportAccess } from "./reports/artifact-access.js";
@@ -36,7 +37,7 @@ export async function exportStatus(
  */
 function mayDownload(
   staffUser: StaffUser,
-  { kind, exportRequest }: { kind: ExportKind; exportRequest: unknown },
+  { kind, exportRequest }: { kind: ExportKind; exportRequest: Prisma.JsonValue | null },
 ): boolean {
   return kind === "TABLE_XLSX"
     ? storedTableExportAccess(staffUser.role, exportRequest)
@@ -50,7 +51,7 @@ function downloadable(
   storageBucket: string | null;
   storageObject: string | null;
   fileName: string | null;
-  exportRequest: unknown;
+  exportRequest: Prisma.JsonValue | null;
 } | null> {
   return ctx.db.generatedArtifact.findFirst({
     where: {

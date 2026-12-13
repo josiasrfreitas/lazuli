@@ -14,6 +14,8 @@ import {
 } from "./internal/student-payments-query.js";
 
 const PAYMENT_PAGE_SIZE = 20;
+/** The class of a student's payments and refunds. */
+const STUDENT_PAYMENTS = "contracts-receivables";
 
 /**
  * The signed-in caller, when they hold the class the proof belongs to: contracts-receivables
@@ -37,7 +39,7 @@ export async function savePaymentProof(
   ctx: Context,
   { input, bytes }: { input: PaymentProofUpload; bytes: Buffer },
 ): Promise<{ id: string }> {
-  const staffUser = paymentProofStaff(ctx, "contracts-receivables");
+  const staffUser = paymentProofStaff(ctx, STUDENT_PAYMENTS);
   const payment = await ctx.db.paymentEntry.findFirst({
     where: { id: input.paymentEntryId, deletedAt: null },
     select: { id: true, payerId: true },
@@ -139,7 +141,7 @@ export async function studentPayments(
   ctx: Context,
   input: { studentId: string; cursor?: string | undefined; withProofs?: boolean | undefined },
 ): Promise<StudentPaymentsPage> {
-  paymentProofStaff(ctx, "contracts-receivables");
+  paymentProofStaff(ctx, STUDENT_PAYMENTS);
   const rows = await ctx.db.paymentEntry.findMany({
     where: {
       ...studentPaymentWhere(input.studentId),
@@ -209,7 +211,7 @@ export async function installmentPayments(
     proofs: Array<{ id: string; fileName: string; byteLength: number }>;
   }>;
 }> {
-  paymentProofStaff(ctx, "contracts-receivables");
+  paymentProofStaff(ctx, STUDENT_PAYMENTS);
   const allocations = await ctx.db.paymentAllocation.findMany({
     where: {
       installmentId,

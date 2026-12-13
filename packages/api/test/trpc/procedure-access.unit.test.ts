@@ -249,11 +249,21 @@ function markerProblems(path: string, row: ExpectedRow): string[] {
   if (row.dataClasses.length === 0)
     return part || own ? [`${path}: marked without a data class`] : [];
   if (part && own) return [`${path}: both markers`];
-  if (part && administrators.length !== ADMINISTRATIVE.length)
-    return [`${path}: ${PART} must admit every administrative profile`];
-  if (own && (administrators.length > 0 || !row.admits.TEACHER))
-    return [`${path}: ${OWN} is for teacher-only procedures`];
-  return [];
+  const problem = part ? partProblem(administrators) : own && ownProblem(row, administrators);
+  return problem ? [`${path}: ${problem}`] : [];
+}
+
+function partProblem(administrators: StaffRole[]): string | false {
+  return (
+    administrators.length !== ADMINISTRATIVE.length &&
+    `${PART} must admit every administrative profile`
+  );
+}
+
+function ownProblem(row: ExpectedRow, administrators: StaffRole[]): string | false {
+  return (
+    (administrators.length > 0 || !row.admits.TEACHER) && `${OWN} is for teacher-only procedures`
+  );
 }
 
 const ADMINISTRATOR_WHO_TEACHES: StaffRole[] = ["ADMIN", "TEACHER"];

@@ -780,19 +780,22 @@ void it("day agenda keeps projected slots and materialized exceptions while excl
   assert.equal(own.find((row) => row.classId === exception)?.sessionId, stored);
 });
 
-void it("leaves the contract queues out for a profile without contracts and keeps the finance flag for full administrators", async () => {
-  const groupsOf = async (role: "COORDINATOR" | "SECRETARY") => {
-    const home = await caller({ ...ADMIN, role }, NOW).dashboard.home();
-    return { kinds: home.groups.map((group) => group.kind), canViewFinance: home.canViewFinance };
-  };
-  const contractQueues = ["contracts", "renewals", "materials"];
+const CONTRACT_QUEUES = new Set<string>(["contracts", "renewals", "materials"]);
 
+async function groupsOf(
+  role: "COORDINATOR" | "SECRETARY",
+): Promise<{ kinds: string[]; canViewFinance: boolean }> {
+  const home = await caller({ ...ADMIN, role }, NOW).dashboard.home();
+  return { kinds: home.groups.map((group) => group.kind), canViewFinance: home.canViewFinance };
+}
+
+void it("leaves the contract queues out for a profile without contracts and keeps the finance flag for full administrators", async () => {
   assert.deepEqual(await groupsOf("COORDINATOR"), {
     kinds: [...HOME_GROUPS],
     canViewFinance: false,
   });
   assert.deepEqual(await groupsOf("SECRETARY"), {
-    kinds: HOME_GROUPS.filter((kind) => !contractQueues.includes(kind)),
+    kinds: HOME_GROUPS.filter((kind) => !CONTRACT_QUEUES.has(kind)),
     canViewFinance: false,
   });
 });

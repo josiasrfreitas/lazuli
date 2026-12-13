@@ -44,8 +44,13 @@ function staff(role: Role): StaffUser {
 }
 
 type Caller = ReturnType<typeof createCaller>;
+/** What a procedure under test resolves to; the outcome only looks at whether it throws. */
+type ProcedureResult = object | string | number | boolean | null | void;
 
-async function outcome(role: Role, call: (caller: Caller) => Promise<unknown>): Promise<Outcome> {
+async function outcome(
+  role: Role,
+  call: (caller: Caller) => Promise<ProcedureResult>,
+): Promise<Outcome> {
   try {
     await call(createCaller({ db: unreachableDatabase, staffUser: staff(role) }));
     return "unexpected success";
@@ -78,7 +83,7 @@ const EVERYONE: Expectation = { ...CONTRACT_HOLDERS, SECRETARY: PASSED };
 
 const CASES: Array<{
   name: string;
-  call: (caller: Caller) => Promise<unknown>;
+  call: (caller: Caller) => Promise<ProcedureResult>;
   expected: Expectation;
 }> = [
   {
@@ -156,7 +161,7 @@ const CASES: Array<{
     name: "reports.requestTableExport of the receivable rows",
     call: (caller) =>
       caller.reports.requestTableExport({
-        source: { listing: "Recebíveis", filters: {} as never },
+        source: { listing: "Recebíveis", filters: {} },
         criteria: [],
       }),
     expected: ONLY_FULL_ADMIN,
@@ -165,7 +170,7 @@ const CASES: Array<{
     name: "reports.requestTableExport of the teachers",
     call: (caller) =>
       caller.reports.requestTableExport({
-        source: { listing: "Docentes", filters: {} as never },
+        source: { listing: "Docentes", filters: {} },
         criteria: [],
       }),
     expected: ONLY_FULL_ADMIN,
@@ -174,7 +179,7 @@ const CASES: Array<{
     name: "reports.requestTableExport of the students filtered by overdue receivables",
     call: (caller) =>
       caller.reports.requestTableExport({
-        source: { listing: "Alunos", filters: { pending: ["overdue"] } as never },
+        source: { listing: "Alunos", filters: { pending: ["overdue"] } },
         criteria: [],
       }),
     expected: CONTRACT_HOLDERS,
@@ -183,7 +188,7 @@ const CASES: Array<{
     name: "reports.requestTableExport of the students",
     call: (caller) =>
       caller.reports.requestTableExport({
-        source: { listing: "Alunos", filters: {} as never },
+        source: { listing: "Alunos", filters: {} },
         criteria: [],
       }),
     expected: EVERYONE,

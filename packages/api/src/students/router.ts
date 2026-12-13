@@ -62,7 +62,8 @@ function currentIntakeDescription(hasClass: boolean): string {
  * for now the whole mutation requires the contract capability. Splitting them, so a profile
  * without it can register and leave the contract pending, awaits the owner's decision.
  */
-const intakeProcedure = capabilityProcedure("contracts-receivables");
+const CONTRACTS = "contracts-receivables";
+const intakeProcedure = capabilityProcedure(CONTRACTS);
 
 export const studentsRouter = router({
   saveContractDetails,
@@ -281,7 +282,7 @@ export const studentsRouter = router({
           ...input,
           now: ctx.now ?? new Date(),
           staffUserId: ctx.staffUser.id,
-          finance: holdsCapability(ctx.staffUser, "contracts-receivables"),
+          finance: holdsCapability(ctx.staffUser, CONTRACTS),
         },
       }),
     ),
@@ -295,7 +296,7 @@ export const studentsRouter = router({
           id: input.id,
           now: ctx.now ?? new Date(),
           staffUserId: ctx.staffUser.id,
-          finance: holdsCapability(ctx.staffUser, "contracts-receivables"),
+          finance: holdsCapability(ctx.staffUser, CONTRACTS),
         },
       }),
     ),

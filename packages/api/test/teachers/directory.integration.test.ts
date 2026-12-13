@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
 import { createCaller, type StaffUser } from "@lazuli/api";
-import { db } from "@lazuli/db";
+import { db, type Prisma } from "@lazuli/db";
 
 // A token no seed name carries, so every query below sees only this file's teachers.
 const PREFIX = "Zqdiretorio";
@@ -29,6 +29,25 @@ const staff = (role: StaffUser["role"]): StaffUser => ({
   isEnabled: true,
 });
 const input = { search: PREFIX, page: 1, pageSize: 100 };
+const idsOf = (rows: { id: string }[]): string[] => rows.map((row) => row.id).toSorted();
+
+type TeacherSeed = { id: string; name: string; extra?: Partial<Prisma.UserCreateInput> };
+const profile = (
+  data: Prisma.TeacherProfileCreateWithoutUserInput = {},
+): Partial<Prisma.UserCreateInput> => ({ teacherProfile: { create: data } });
+
+async function createTeacher({ id, name, extra = {} }: TeacherSeed): Promise<void> {
+  await db.user.create({
+    data: {
+      id,
+      name: `${PREFIX} ${name}`,
+      email: `${PREFIX.toLowerCase()}-${id}@example.com`,
+      role: "TEACHER",
+      isEnabled: true,
+      ...extra,
+    },
+  });
+}
 
 void describe("teachers.directory", () => {
   let classId = "";
@@ -42,13 +61,18 @@ void describe("teachers.directory", () => {
   });
 
   void it("serves the list to every administrative profile", async () => {
-    for (const role of ["SYSTEM_ADMIN", "ADMIN", "COORDINATOR", "SECRETARY"] as const) {
-      const result = await caller(staff(role)).teachers.directory(input);
-      assert.ok(
-        result.rows.some((row) => row.id === ids.active),
-        role,
-      );
-    }
+    const roles = ["SYSTEM_ADMIN", "ADMIN", "COORDINATOR", "SECRETARY"] as const;
+    const served = await Promise.all(
+      roles.map(async (role) => {
+        const result = await caller(staff(role)).teachers.directory(input);
+        return [role, result.rows.some((row) => row.id === ids.active)] as const;
+      }),
+    );
+
+    assert.deepEqual(
+      served,
+      roles.map((role) => [role, true]),
+    );
   });
 
   void it("refuses the teaching profile and an anonymous caller", async () => {
@@ -61,20 +85,25 @@ void describe("teachers.directory", () => {
     const row = result.rows.find((item) => item.id === ids.active);
     assert.ok(row);
 
-    assert.deepEqual(Object.keys(result).sort(), [
+    assert.deepEqual(Object.keys(result).toSorted(), [
       "page",
       "pageCount",
       "pageSize",
       "rows",
       "total",
     ]);
-    assert.deepEqual(Object.keys(row).sort(), ["classes", "id", "name"]);
+    assert.deepEqual(Object.keys(row).toSorted(), ["classes", "id", "name"]);
     assert.equal(row.classes.length, 1);
     const [classRow] = row.classes;
     assert.ok(classRow);
-    assert.deepEqual(Object.keys(classRow).sort(), ["id", "name", "scheduleSlots", "scheduleType"]);
+    assert.deepEqual(Object.keys(classRow).toSorted(), [
+      "id",
+      "name",
+      "scheduleSlots",
+      "scheduleType",
+    ]);
     assert.deepEqual(
-      classRow.scheduleSlots.map((slot) => Object.keys(slot).sort()),
+      classRow.scheduleSlots.map((slot) => Object.keys(slot).toSorted()),
       [["endTime", "startTime", "weekday"]],
     );
     assert.deepEqual(
@@ -94,46 +123,30 @@ void describe("teachers.directory", () => {
     const directory = await caller(staff("ADMIN")).teachers.directory(input);
     const active = await caller(staff("ADMIN")).teachers.list({ ...input, active: "active" });
     const all = await caller(staff("ADMIN")).teachers.list(input);
-    const idsOf = (rows: { id: string }[]): string[] => rows.map((row) => row.id).sort();
 
     assert.deepEqual(idsOf(directory.rows), idsOf(active.rows));
     assert.deepEqual(
       idsOf(directory.rows),
-      [ids.active, ids.legacy, ids.disabled, ids.leaving].sort(),
+      [ids.active, ids.legacy, ids.disabled, ids.leaving].toSorted(),
     );
     // The full list also keeps a departed teacher; neither shows a deleted user or profile.
-    assert.deepEqual(idsOf(all.rows), [...idsOf(directory.rows), ids.departed].sort());
+    assert.deepEqual(idsOf(all.rows), [...idsOf(directory.rows), ids.departed].toSorted());
   });
 });
 
 async function seed(): Promise<string> {
-  const teacher = (id: string, name: string, extra: object = {}): Promise<unknown> =>
-    db.user.create({
-      data: {
-        id,
-        name: `${PREFIX} ${name}`,
-        email: `${PREFIX.toLowerCase()}-${id}@example.com`,
-        role: "TEACHER",
-        isEnabled: true,
-        ...extra,
-      },
-    });
-  const profile = (data: object = {}): object => ({ teacherProfile: { create: data } });
-  await teacher(ids.active, "Ana", profile());
-  await teacher(ids.legacy, "Bia");
-  await teacher(ids.disabled, "Caio", { isEnabled: false, ...profile() });
-  await teacher(
-    ids.leaving,
-    "Davi",
-    profile({ departureDate: new Date(NOW.getTime() + 30 * DAY_MS) }),
-  );
-  await teacher(
-    ids.departed,
-    "Eva",
-    profile({ departureDate: new Date(NOW.getTime() - 30 * DAY_MS) }),
-  );
-  await teacher(ids.deleted, "Fabio", { deletedAt: NOW, ...profile() });
-  await teacher(ids.profileDeleted, "Gil", profile({ deletedAt: NOW }));
+  const inThirtyDays = new Date(NOW.getTime() + 30 * DAY_MS);
+  const thirtyDaysAgo = new Date(NOW.getTime() - 30 * DAY_MS);
+  const teachers: TeacherSeed[] = [
+    { id: ids.active, name: "Ana", extra: profile() },
+    { id: ids.legacy, name: "Bia" },
+    { id: ids.disabled, name: "Caio", extra: { isEnabled: false, ...profile() } },
+    { id: ids.leaving, name: "Davi", extra: profile({ departureDate: inThirtyDays }) },
+    { id: ids.departed, name: "Eva", extra: profile({ departureDate: thirtyDaysAgo }) },
+    { id: ids.deleted, name: "Fabio", extra: { deletedAt: NOW, ...profile() } },
+    { id: ids.profileDeleted, name: "Gil", extra: profile({ deletedAt: NOW }) },
+  ];
+  for (const teacher of teachers) await createTeacher(teacher);
 
   const line = await db.productLine.create({
     data: { key: `${PREFIX.toLowerCase()}_line`, name: `${PREFIX} linha`, status: "ACTIVE" },

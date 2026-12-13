@@ -33,6 +33,7 @@ import { readOverdueContracts } from "../finance/internal/overdue-contracts.js";
 
 const MAX_HOME_PAGE = 100_000;
 const MAX_HOME_PAGE_SIZE = 12;
+const teacherPerformanceProcedure = capabilityProcedure("teacher-performance");
 const homePeriodInput = z
   .object({
     month: z
@@ -82,13 +83,13 @@ export const dashboardRouter = router({
       if (capability) assertCapability(ctx.staffUser, capability);
       return readHomePending(ctx.db, { ...input, now: ctx.now ?? new Date() });
     }),
-  pendingLessons: capabilityProcedure("teacher-performance").query(({ ctx }) =>
+  pendingLessons: teacherPerformanceProcedure.query(({ ctx }) =>
     readPendingLessons(ctx.db, ctx.now ?? new Date()),
   ),
-  pendingLessonSummaries: capabilityProcedure("teacher-performance").query(({ ctx }) =>
+  pendingLessonSummaries: teacherPerformanceProcedure.query(({ ctx }) =>
     readPendingLessonSummaries(ctx.db, ctx.now ?? new Date()),
   ),
-  pendingLessonPage: capabilityProcedure("teacher-performance")
+  pendingLessonPage: teacherPerformanceProcedure
     .input(
       z.object({
         teacherId: z.string().min(1).nullable(),

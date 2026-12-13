@@ -55,25 +55,12 @@ type AttendanceFacts = StudentListRow["attendance"];
 const NO_ATTENDANCE_DATA: AttendanceFacts = { percent: null, flagged: false };
 
 export async function listStudents(input: ListStudentsInput): Promise<StudentListOutput> {
-  if (!input.values.finance && selectsByFinance(input.values.pending))
-    throw new TRPCError({ code: "FORBIDDEN" });
+  assertFinanceFilterAllowed(input.values);
   const searchWhere = await normalizedStudentSearch(input.database, {
     search: input.values.search,
     now: input.values.now,
   });
-  const base = buildStudentListWhere({ ...input.values, teacherIds: [] }, searchWhere);
-  const where = input.values.pending?.length
-    ? {
-        AND: [
-          base,
-          await studentPendingFilter(input.database, {
-            kinds: input.values.pending,
-            now: input.values.now,
-            match: input.values.pendingMatch,
-          }),
-        ],
-      }
-    : base;
+  const where = await studentListWhere(input, searchWhere);
   await applyTeacherFilter(input, where);
   const semester = await resolveCurrentSemester(input.database, input.values.now);
   const { page, pageSize } = input.values;
@@ -120,6 +107,26 @@ export async function listStudents(input: ListStudentsInput): Promise<StudentLis
     counts,
     ...header,
   };
+}
+
+/** A profile without contracts-receivables may not select students by their finance state. */
+function assertFinanceFilterAllowed(values: ListStudentsValues): void {
+  if (!values.finance && selectsByFinance(values.pending))
+    throw new TRPCError({ code: "FORBIDDEN" });
+}
+
+async function studentListWhere(
+  input: ListStudentsInput,
+  searchWhere: Parameters<typeof buildStudentListWhere>[1],
+): Promise<Prisma.StudentWhereInput> {
+  const base = buildStudentListWhere({ ...input.values, teacherIds: [] }, searchWhere);
+  if (!input.values.pending?.length) return base;
+  const pending = await studentPendingFilter(input.database, {
+    kinds: input.values.pending,
+    now: input.values.now,
+    match: input.values.pendingMatch,
+  });
+  return { AND: [base, pending] };
 }
 
 function hasAdditionalStudentFilters(values: StudentListInput): boolean {

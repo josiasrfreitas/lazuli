@@ -482,6 +482,10 @@ function registerAttendanceTest(): void {
   });
 }
 
+function asRole(role: "COORDINATOR" | "SECRETARY"): ReturnType<typeof createCaller> {
+  return createCaller({ ...contextFor(NOW), staffUser: { ...ADMIN, role } });
+}
+
 function registerFinanceTest(): void {
   void it("reports the open overdue balance, settled orders and missing orders", async () => {
     const { rows } = await caller().students.list({ search: PREFIX });
@@ -495,8 +499,6 @@ function registerFinanceTest(): void {
   });
 
   void it("withholds every finance fact from a profile without contracts and receivables", async () => {
-    const asRole = (role: "COORDINATOR" | "SECRETARY"): ReturnType<typeof createCaller> =>
-      createCaller({ ...contextFor(NOW), staffUser: { ...ADMIN, role } });
     const coordinator = await asRole("COORDINATOR").students.list({ search: PREFIX });
     const secretary = await asRole("SECRETARY").students.list({ search: PREFIX });
     const preview = await asRole("SECRETARY").students.preview({
