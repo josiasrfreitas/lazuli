@@ -140,19 +140,7 @@ function ChatLab({
     <LabFrame
       actions={
         <>
-          {systemAdmin ? (
-            <>
-              <LabControls
-                onSimulateFailureChange={(simulateToolFailure) =>
-                  setSettings({ ...settings, simulateToolFailure })
-                }
-                onViewAsChange={(viewAs) => chat.restart(viewAs)}
-                simulateFailure={settings.simulateToolFailure}
-                viewAs={settings.viewAs}
-              />
-              <UsageSheet />
-            </>
-          ) : null}
+          {systemAdmin ? <DeveloperActions chat={chat} /> : null}
           <Button disabled={empty} onClick={() => chat.restart()} size="sm" variant="secondary">
             <SquarePen aria-hidden="true" />
             {elementsCopy.newConversation}
@@ -185,7 +173,23 @@ function ChatLab({
   );
 }
 
-/** Left side of the composer's toolbar: the person's limits, the model and its price. */
+function DeveloperActions({ chat }: { chat: ReturnType<typeof useChatSession> }): ReactElement {
+  const { settings, setSettings } = chat;
+  return (
+    <>
+      <LabControls
+        onSimulateFailureChange={(simulateToolFailure) =>
+          setSettings({ ...settings, simulateToolFailure })
+        }
+        onViewAsChange={(viewAs) => chat.restart(viewAs)}
+        simulateFailure={settings.simulateToolFailure}
+        viewAs={settings.viewAs}
+      />
+      <UsageSheet />
+    </>
+  );
+}
+
 /** The limit notice rises into place above the composer when a limit is reached. */
 function EnteringLimitNotice({ reached }: { reached: ReachedLimit }): ReactElement {
   return (

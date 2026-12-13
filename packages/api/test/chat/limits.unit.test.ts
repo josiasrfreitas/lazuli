@@ -8,7 +8,7 @@ const NOW = new Date("2026-12-16T15:00:00Z");
 const staffUserId = "person";
 const spent = new Date("2026-11-30T02:59:59Z");
 const monday = new Date("2026-11-30T03:00:00Z");
-function state(now: Date, people: number) {
+function state(now: Date, people: number): ReturnType<typeof chatLimitState> {
   return chatLimitState({
     settings: DEFAULT_CHAT_SETTINGS,
     now,

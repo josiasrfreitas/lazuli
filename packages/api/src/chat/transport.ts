@@ -125,10 +125,9 @@ export function createChatResponder(
       store: gate.store,
       sessionId: turn.sessionId,
       startedAt: gate.now,
-
       messages: asked.messages,
       modelId,
-      modelFallback: !!asked.modelId && asked.modelId !== modelId,
+      modelFallback: admitted.modelFallback,
       simulateToolFailure: gate.staffUser.role === "SYSTEM_ADMIN" && asked.simulateToolFailure,
       access: chatAccessFor(gate.staffUser, viewAs),
       staffUser: gate.staffUser,
@@ -144,6 +143,7 @@ type Admitted = {
   asked: ChatQuestion;
   model: LanguageModel;
   modelId: ChatModelId;
+  modelFallback: boolean;
 };
 
 type ChatGate = {
@@ -177,7 +177,14 @@ async function admit(gate: ChatGate, request: Request): Promise<Response | Admit
 
   // Measured for everyone; a SYSTEM_ADMIN is never blocked. A streaming answer is not stopped.
   const limits = await readLimits(gate, settings);
-  return limitRefusal(limits) ?? { asked, model, modelId };
+  return (
+    limitRefusal(limits) ?? {
+      asked,
+      model,
+      modelId,
+      modelFallback: Boolean(asked.modelId) && asked.modelId !== modelId,
+    }
+  );
 }
 
 /** The lab's responder: only SYSTEM_ADMIN may simulate a profile, so "Ver como" is accepted. */

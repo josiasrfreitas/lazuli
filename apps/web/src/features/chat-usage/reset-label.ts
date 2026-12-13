@@ -32,14 +32,14 @@ export function resetLabel(resetsAt: string, now: Date): string {
 }
 
 /** "às 16:40" today, "segunda-feira às 00:00" another day: when a refused chat answers again. */
-export function resetMoment(resetsAt: string, now: Date, monthly = false): string {
+export function resetMoment(resetsAt: string, now: Date | "month"): string {
   const reset = new Date(resetsAt);
   const time = timeFormatter.format(reset);
+  const at = `${chatUsageCopy.at} ${time}`;
+  if (now === "month")
+    return `${reset.toLocaleDateString("pt-BR", { timeZone: SAO_PAULO, day: "numeric", month: "long" })} ${at}`;
   const sameDay = weekdayFormatter.format(reset) === weekdayFormatter.format(now);
   const soon =
     reset.getTime() - now.getTime() < HOURS_PER_DAY * MINUTES_PER_HOUR * MILLISECONDS_PER_MINUTE;
-  const at = `${chatUsageCopy.at} ${time}`;
-  if (monthly)
-    return `${reset.toLocaleDateString("pt-BR", { timeZone: SAO_PAULO, day: "numeric", month: "long" })} ${at}`;
   return sameDay && soon ? at : `${weekdayFormatter.format(reset)} ${at}`;
 }

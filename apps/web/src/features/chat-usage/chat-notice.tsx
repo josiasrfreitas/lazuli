@@ -52,7 +52,8 @@ export function ChatLimitNotice({
             : chatUsageCopy.monthReachedTitle}
         </AlertTitle>
         <AlertDescription>
-          {chatUsageCopy.renewsAt} {resetMoment(reached.resetsAt, now, reached.limit === "month")}.{" "}
+          {chatUsageCopy.renewsAt}{" "}
+          {resetMoment(reached.resetsAt, reached.limit === "month" ? "month" : now)}.{" "}
           {chatUsageCopy.reachedDescription}
         </AlertDescription>
       </AlertContent>
