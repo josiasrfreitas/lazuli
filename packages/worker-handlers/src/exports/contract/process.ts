@@ -1,3 +1,4 @@
+import { ARTIFACT_CAPABILITIES, administrativeRolesHolding } from "@lazuli/api/artifact-access";
 import { Prisma, type DatabaseClient } from "@lazuli/db";
 import { previewStudentContract } from "@lazuli/domain";
 import { getStorage } from "@lazuli/storage";
@@ -49,7 +50,11 @@ async function processContractPreview(
   const authorized = {
     ...where,
     startedAt,
-    requestedBy: { isEnabled: true, deletedAt: null, role: { in: ["ADMIN", "SYSTEM_ADMIN"] } },
+    requestedBy: {
+      isEnabled: true,
+      deletedAt: null,
+      role: { in: administrativeRolesHolding(ARTIFACT_CAPABILITIES[kind]) },
+    },
     student: { deletedAt: null },
   } satisfies Prisma.GeneratedArtifactWhereInput;
   let uploaded = false;

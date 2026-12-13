@@ -43,7 +43,8 @@ const origin = {
 };
 type Source = TableExportRequest["source"];
 type Filters<Listing extends Source["listing"]> = Extract<Source, { listing: Listing }>["filters"];
-type ExportOptions = { source: Source; actor: string; now: Date };
+/** `finance`: whether the requester holds contracts-receivables, for the student finance column. */
+type ExportOptions = { source: Source; actor: string; now: Date; finance: boolean };
 type ExportContext = Omit<ExportOptions, "source"> & { db: TransactionClient; today: string };
 
 const ISO_TIME_START = 11;
@@ -55,9 +56,9 @@ const PERCENT_TOTAL = 100;
 
 export function readExport(
   db: TransactionClient,
-  { source, actor, now }: ExportOptions,
+  { source, actor, now, finance: holdsFinance }: ExportOptions,
 ): Promise<ExportTable> {
-  const context = { db, now, actor, today: saoPauloDateOnly(now) };
+  const context = { db, now, actor, finance: holdsFinance, today: saoPauloDateOnly(now) };
   switch (source.listing) {
     case "Alunos": {
       return studentExport(context, source.filters);
@@ -90,7 +91,7 @@ export function readExport(
 }
 
 function studentExport(
-  { db, now, actor }: ExportContext,
+  { db, now, actor, finance: holdsFinance }: ExportContext,
   filters: Filters<"Alunos">,
 ): Promise<ExportTable> {
   return pages(
@@ -103,12 +104,13 @@ function studentExport(
       "Docente",
       "Score",
       "Frequência",
-      "Financeiro",
+      // Without contracts-receivables the column is left out, not emptied.
+      ...(holdsFinance ? ["Financeiro"] : []),
     ],
     async (page) => {
       const result = await listStudents({
         database: db,
-        values: { ...filters, page, pageSize: 50, now, staffUserId: actor, finance: true },
+        values: { ...filters, page, pageSize: 50, now, staffUserId: actor, finance: holdsFinance },
       });
       const health = await readStudentHealthBatch({
         database: db,
@@ -129,7 +131,7 @@ function studentExport(
             row.enrollment?.teacherName ?? "",
             studentScore(score),
             studentAttendance(row.attendance),
-            studentFinance(row.finance),
+            ...(holdsFinance ? [studentFinance(row.finance)] : []),
           ];
         }),
       };
