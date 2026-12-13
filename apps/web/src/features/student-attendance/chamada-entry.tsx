@@ -1,4 +1,6 @@
 "use client";
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 import Link from "next/link";
 import { ClipboardCheck, ClipboardList } from "lucide-react";
@@ -29,10 +31,16 @@ function chamadaSummary(
     return `${plural(present, ["presente", "presentes"])} · ${plural(entries - present, ["falta", "faltas"])}`;
   }
   if (declarations > 0)
-    return `${plural(declarations, ["aluno confirmou", "alunos confirmaram"])} pelo QR Code ou link.`;
+    return formatMessage(
+      copyPt.formatViaQrCodeOrLink,
+      plural(declarations, [copyPt.studentConfirmed, copyPt.studentsConfirmed]),
+    );
   if (entries > 0)
-    return `${plural(entries, ["aluno", "alunos"])} na lista. Marque a turma ou abra o QR Code.`;
-  return "Abra a chamada para marcar a turma ou receber confirmações pelo QR Code.";
+    return formatMessage(
+      copyPt.formatOnTheListTakeAttendanceOrOpenTheQr,
+      plural(entries, ["aluno", "alunos"]),
+    );
+  return copyPt.openAttendanceScheduleClassOrReceiveConfirmationsQrCode;
 }
 
 export function ChamadaEntry({
@@ -47,12 +55,14 @@ export function ChamadaEntry({
   const summary = chamadaSummary(data, { recorded, declarations });
   const Icon = recorded ? ClipboardCheck : ClipboardList;
   return (
-    <section className={styles.entry} data-recorded={recorded} aria-label="Chamada da aula">
+    <section className={styles.entry} data-recorded={recorded} aria-label={copyPt.lessonAttendance}>
       <span className={styles.icon} aria-hidden="true">
         <Icon className="size-5" />
       </span>
       <div className={styles.text}>
-        <h3 className={styles.title}>{recorded ? "Chamada registrada" : "Chamada"}</h3>
+        <h3 className={styles.title}>
+          {recorded ? copyPt.registeredAttendance : copyPt.attendance2}
+        </h3>
         <p className={styles.summary}>{summary}</p>
       </div>
       <Button
@@ -61,7 +71,7 @@ export function ChamadaEntry({
         nativeButton={false}
         render={<Link href={`/professor/agenda/${data.session.id}/chamada`} />}
       >
-        {recorded ? "Ver chamada" : "Fazer chamada"}
+        {recorded ? copyPt.viewAttendance : copyPt.makeAttendance}
       </Button>
     </section>
   );

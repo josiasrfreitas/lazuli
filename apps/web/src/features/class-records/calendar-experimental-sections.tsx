@@ -1,3 +1,5 @@
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 import Link from "next/link";
 import { ArrowUpRight, CalendarDays, Check, MapPin, Pencil, UserRound, X } from "lucide-react";
@@ -40,12 +42,14 @@ export function ExperimentalHeader({
       <div className={styles.title}>
         <DialogTitle>{lead?.fullName ?? visit.candidate.fullName}</DialogTitle>
         <Badge variant={statusVariant(status, pending)}>
-          {pending ? "Presença não registrada" : visitLabels[status]}
+          {pending ? copyPt.unregisteredAttendance : visitLabels[status]}
         </Badge>
       </div>
       <DialogDescription>
-        Aula experimental ·{" "}
-        {visit.className ? `Convidado na turma ${visit.className}` : "Individual"}
+        {copyPt.trialLessonSeparator}{" "}
+        {visit.className
+          ? formatMessage(copyPt.formatGuestInClass, visit.className)
+          : copyPt.individual}
       </DialogDescription>
     </DialogHeader>
   );
@@ -84,7 +88,7 @@ function VisitDateFact({
     <div>
       <dt>
         <CalendarDays aria-hidden="true" />
-        <span className="sr-only">Data e horário</span>
+        <span className="sr-only">{copyPt.dateAndTime}</span>
       </dt>
       <dd>
         {dateLabel(record?.date ?? visit.date)}
@@ -108,9 +112,9 @@ function VisitTeacherFact({
     <div>
       <dt>
         <UserRound aria-hidden="true" />
-        Docente
+        {copyPt.teacher}
       </dt>
-      <dd>{record?.teacherName ?? visit.teacher?.name ?? "A definir"}</dd>
+      <dd>{record?.teacherName ?? visit.teacher?.name ?? copyPt.tbd}</dd>
     </div>
   );
 }
@@ -126,7 +130,7 @@ function VisitMeetingFact({
     <div>
       <dt>
         <MapPin aria-hidden="true" />
-        Encontro
+        {copyPt.meeting}
       </dt>
       <dd>
         {formatLabel(record?.format ?? visit.format)}
@@ -140,10 +144,10 @@ function VisitMeetingFact({
 }
 
 function ClassVisitLink({ visit }: { visit: ExperimentalVisit }): ReactElement {
-  if (!visit.classId) return <>Individual</>;
+  if (!visit.classId) return <>{copyPt.individual}</>;
   return (
     <Link className={styles.textLink} href={`/turmas/${visit.classId}`}>
-      {visit.className ?? "Ver turma"}
+      {visit.className ?? copyPt.viewClass}
       <ArrowUpRight aria-hidden="true" />
     </Link>
   );
@@ -159,9 +163,9 @@ export function ExperimentalNotes({
   if (!hasNotes(record, lead)) return null;
   return (
     <div className={styles.followUp}>
-      <Narrative title="Motivo do cancelamento" text={record?.cancellationReason} />
-      <Narrative title="Registro da experimental" text={record?.notes} />
-      <Narrative title="Observações sobre o lead" text={lead?.notes} />
+      <Narrative title={copyPt.reasonForCancellation} text={record?.cancellationReason} />
+      <Narrative title={copyPt.trialLessonRecord} text={record?.notes} />
+      <Narrative title={copyPt.remarksOnTheLead} text={lead?.notes} />
     </div>
   );
 }
@@ -204,7 +208,7 @@ export function ExperimentalBodyContent({
       <ExperimentalFacts visit={visit} record={record} />
       {record?.needsReschedule && (
         <ToastAlert variant="warning">
-          O encontro mudou ou está sem docente. Abra o lead para remarcar a experimental.
+          {copyPt.theMeetingHasChangedOrWithoutLeadRescheduleTrial}
         </ToastAlert>
       )}
       <div className={styles.body}>
@@ -245,7 +249,7 @@ export function ExperimentalFooter({
               nativeButton={false}
               render={<Link href={`/interessados/${visit.candidate.id}`} />}
             >
-              Abrir lead
+              {copyPt.openLead}
               <ArrowUpRight aria-hidden="true" />
             </Button>
           )}
@@ -253,7 +257,7 @@ export function ExperimentalFooter({
         <div className={styles.actions}>
           <Button variant="secondary" size="sm" onClick={onClose}>
             <X aria-hidden="true" />
-            Fechar
+            {copyPt.close}
           </Button>
           {canRecord && <RecordVisitButton status={status} onRecord={onRecord} />}
         </div>
@@ -273,7 +277,7 @@ function RecordVisitButton({
   return (
     <Button size="sm" onClick={onRecord}>
       {scheduled ? <Check aria-hidden="true" /> : <Pencil aria-hidden="true" />}
-      {scheduled ? "Registrar comparecimento" : "Editar registro"}
+      {scheduled ? copyPt.registerAttendance : copyPt.editLog}
     </Button>
   );
 }

@@ -1,3 +1,5 @@
+import { formatMessage } from "../../../i18n/format-message";
+import copyPt from "../../../i18n/pt";
 import { useEffect, useRef, useState } from "react";
 import type { RouterInputs } from "@lazuli/api";
 import { contractPreviewFingerprint, type StudentContractPreviewInput } from "@lazuli/domain";
@@ -37,7 +39,7 @@ async function saveDocument(
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
-  link.download = `Lazuli - Contrato.${format}`;
+  link.download = formatMessage(copyPt.formatLazuliContract, format);
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), URL_LIFETIME_MS);
 }

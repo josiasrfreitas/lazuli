@@ -1,5 +1,6 @@
 "use client";
-
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import { useEffect, useMemo, type Dispatch, type ReactElement, type SetStateAction } from "react";
 import { Button, EmptyState } from "@lazuli/ui";
 import { ArrowLeft, ListChecks, SearchX } from "lucide-react";
@@ -70,8 +71,11 @@ function useReviewSelection({
     });
     onFeedback(
       dropped.length === 1
-        ? "Uma proposta mudou e saiu do lote. Confira os dados antes de selecioná-la novamente."
-        : `${dropped.length} propostas mudaram e saíram do lote. Confira os dados antes de selecioná-las novamente.`,
+        ? copyPt.aProposalChangedCameOutBatchSelectingItAgain
+        : formatMessage(
+            copyPt.formatProposalsChangedAndWereRemovedFromTheBatchCheck,
+            dropped.length,
+          ),
     );
   }, [onFeedback, selectedIds, setVersions, versions]);
 
@@ -161,7 +165,7 @@ export function OrganizationReview(props: ReviewProps): ReactElement {
   return (
     <section
       className={styles.review}
-      aria-label="Revisão dos vínculos"
+      aria-label={copyPt.revisionOfLinks}
       aria-busy={publication.working}
     >
       <ReviewHeading
@@ -172,7 +176,7 @@ export function OrganizationReview(props: ReviewProps): ReactElement {
       />
       {selected.length > 0 && (
         <a href="#review-batch" className={styles.skip}>
-          Ir para a confirmação do lote
+          {copyPt.goToBatchConfirmation}
         </a>
       )}
       <ReviewBoardResults
@@ -216,14 +220,14 @@ function ReviewHeading({
   if (viewBatch)
     return (
       <div className={styles.batchHeading}>
-        <h2>Lote selecionado</h2>
+        <h2>{copyPt.selectedLot}</h2>
         <Button
           variant="secondary"
           size="sm"
           disabled={working}
           onClick={() => setViewBatch(false)}
         >
-          <ArrowLeft /> Voltar aos resultados
+          <ArrowLeft /> {copyPt.backToResults}
         </Button>
       </div>
     );
@@ -298,16 +302,16 @@ function ReviewBoardResults({
 
 const emptyReviewCopy = {
   batch: {
-    title: "O lote está vazio",
-    description: "Volte aos resultados para selecionar os alunos de uma turma.",
+    title: copyPt.lotIsEmpty,
+    description: copyPt.goBackResultsSelectStudentsClass,
   },
   period: {
-    title: "Nenhum vínculo neste período",
-    description: "Os alunos aparecerão aqui quando a formação tiver propostas.",
+    title: copyPt.noBondInThisPeriod,
+    description: copyPt.theStudentsWillShowUpHereTrainingHasProposals,
   },
   filters: {
-    title: "Nenhum resultado",
-    description: "Ajuste a busca ou os filtros para consultar outros alunos.",
+    title: copyPt.noResults,
+    description: copyPt.adjustTheSearchOrFiltersToConsultOtherStudents,
   },
 } as const;
 
@@ -334,7 +338,7 @@ function ReviewEmpty({
         action={
           !viewBatch && filtered && !emptyPeriod ? (
             <Button variant="secondary" size="sm" onClick={() => changeCriteria(null)}>
-              Limpar filtros
+              {copyPt.clearFilters}
             </Button>
           ) : undefined
         }
@@ -409,7 +413,7 @@ function FormGroup({
         })
       }
     >
-      Formar turma de {stageCode}
+      {copyPt.formClassOf} {stageCode}
     </Button>
   );
 }

@@ -1,3 +1,5 @@
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import { nearestContractUnits, previewMonthlyContract } from "@lazuli/domain";
 import {
   createMonthlyContractInputSchema,
@@ -117,9 +119,9 @@ export const emptyContractFields: ContractFields = {
 };
 
 export function paymentPlanLabel(count: number, uniformAmountCents: number | null): string {
-  if (count === 0) return "Sem parcelas de mensalidade";
+  if (count === 0) return copyPt.noMonthlyInstalments;
   return uniformAmountCents === null
-    ? `${count} parcelas · valores variáveis`
+    ? formatMessage(copyPt.formatInstallmentsVariableAmounts, count)
     : `${count} × ${formatBRLFromCents(uniformAmountCents)}`;
 }
 
@@ -153,8 +155,8 @@ export function boundedInstallmentInput(value: string, duration: number): string
 
 export function contractPeriodLabel(fields: ContractFields): string {
   const months = durationFromDates(fields);
-  if (!Number.isFinite(months)) return "Período a definir";
-  return `${fields.firstDueDate} a ${fields.endsOn} (${months} ${months === 1 ? "mês" : "meses"})`;
+  if (!Number.isFinite(months)) return copyPt.periodToBeDefined;
+  return `${fields.firstDueDate} a ${fields.endsOn} (${months} ${months === 1 ? copyPt.month2 : "meses"})`;
 }
 
 function studentInput(fields: ContractFields): object {

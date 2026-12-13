@@ -1,4 +1,6 @@
 "use client";
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 import type { Placement, OrganizationBoard } from "./model";
 import { CaseForm } from "./case-form";
@@ -24,7 +26,7 @@ export function ContinuityDialog(props: Props): ReactElement {
       onClose={props.onClose}
       onSaved={async () => {
         await refresh();
-        props.onFeedback(`${props.row.studentName} · Sinalização registrada.`);
+        props.onFeedback(formatMessage(copyPt.formatFlagRecorded, props.row.studentName));
       }}
     />
   );

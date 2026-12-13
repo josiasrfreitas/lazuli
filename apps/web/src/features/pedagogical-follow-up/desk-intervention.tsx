@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import { Link2, Pencil } from "lucide-react";
 import { useState, type ReactElement } from "react";
 import { Button } from "@lazuli/ui";
@@ -31,7 +32,7 @@ export function DeskIntervention({ id, studentId, select, readOnly = false }: Pr
         (query.data.studentId === studentId ? (
           <InterventionRecord key={id} row={query.data} select={select} readOnly={readOnly} />
         ) : (
-          <p role="alert">Esta intervenção pertence a outro aluno.</p>
+          <p role="alert">{copyPt.thisInterventionBelongsToAnotherStudent}</p>
         ))}
     </>
   );
@@ -56,7 +57,7 @@ function InterventionRecord({
               {dateLabel(row.performedOn)} · {row.responsible.name}
             </p>
             <span aria-hidden="true">·</span>
-            <span className={styles.recordType}>Intervenção</span>
+            <span className={styles.recordType}>{copyPt.intervention}</span>
           </div>
           {!readOnly && <InterventionActions row={row} open={setAction} />}
         </div>
@@ -65,7 +66,7 @@ function InterventionRecord({
         className={styles.recordBody}
         tabIndex={0}
         role="region"
-        aria-label="Conteúdo do registro"
+        aria-label={copyPt.registrationContent}
       >
         <InterventionBody row={row} select={select} />
       </div>
@@ -93,18 +94,18 @@ function InterventionBody({
   return (
     <>
       <section className={styles.occurrenceSection}>
-        <h4>Tratativa realizada</h4>
+        <h4>{copyPt.treatmentPerformed}</h4>
         <p>{row.treatment}</p>
         <small>
-          Registrada por {row.recordedBy.name} · {recordedLabel(row.createdAt)}
+          {copyPt.registeredBy} {row.recordedBy.name} · {recordedLabel(row.createdAt)}
         </small>
       </section>
       <section className={styles.occurrenceSection}>
-        <h4>Evoluções</h4>
+        <h4>{copyPt.progress}</h4>
         {row.followUps.length > 0 ? (
           <FollowUpTimeline rows={row.followUps} />
         ) : (
-          <p className={styles.muted}>Nenhuma evolução registrada.</p>
+          <p className={styles.muted}>{copyPt.noRecordedEvolution}</p>
         )}
       </section>
       <InterventionSources row={row} select={select} />
@@ -124,12 +125,12 @@ function InterventionActions({
       {row.canOrganize && (
         <Button size="sm" variant="ghost" onClick={() => open("LINK")}>
           <Link2 aria-hidden="true" />
-          Vincular ocorrência
+          {copyPt.linkIncident}
         </Button>
       )}
       <Button size="sm" onClick={() => open("followUp")}>
         <Pencil aria-hidden="true" />
-        Registrar evolução
+        {copyPt.registerEvolution}
       </Button>
     </div>
   );
@@ -144,7 +145,9 @@ function InterventionSources({
 }): ReactElement {
   return (
     <section>
-      <h4>Ocorrências motivadoras · {row.occurrences.length}</h4>
+      <h4>
+        {copyPt.motivatingIncidentsWithSeparator} {row.occurrences.length}
+      </h4>
       {row.occurrences.map((item) => (
         <button
           key={item.id}
@@ -153,13 +156,13 @@ function InterventionSources({
         >
           <small>
             {dateLabel(item.classSession?.date ?? item.occurredOn ?? item.createdAt)} ·{" "}
-            {item.classSession?.class.portalClassName ?? "Fora de Aula"}
+            {item.classSession?.class.portalClassName ?? copyPt.outOfLessonTitle}
           </small>
           <strong>{item.title}</strong>
         </button>
       ))}
       {row.occurrences.length === 0 && (
-        <p className={styles.muted}>Intervenção registrada sem ocorrência de origem.</p>
+        <p className={styles.muted}>{copyPt.interventionRecordedWithoutIncidentOfOrigin}</p>
       )}
     </section>
   );

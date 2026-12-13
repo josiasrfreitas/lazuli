@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import type { ContractFields } from "./contract-form-model";
 
 const MAX_PERCENT = 100;
@@ -37,11 +38,11 @@ export function materialCardFeeError(
     return "";
   const rate = selectedMaterialCardFee(fields, rates);
   if (rate === undefined)
-    return rates ? "Informe a taxa desta compra ou cadastre a taxa padrão em Ajustes." : "";
+    return rates ? copyPt.pleaseEnterRatePurchaseOrRegisterDefaultRateSettings : "";
   if (!Number.isFinite(rate) || rate < 0 || rate >= MAX_PERCENT)
-    return "Informe uma taxa de 0% a menos de 100%.";
+    return copyPt.enterRateFrom0PercentLessThan100Percent;
   if (Number(rate.toFixed(PERCENT_DECIMAL_PLACES)) !== rate)
-    return "Use até quatro casas decimais na taxa.";
+    return copyPt.useUpToFourDecimalPlacesInTheFee;
   return "";
 }
 

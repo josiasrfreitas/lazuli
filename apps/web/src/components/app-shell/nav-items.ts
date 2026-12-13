@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import {
   type LucideIcon,
   ChartNoAxesCombined,
@@ -54,65 +55,65 @@ export const NAV_SECTIONS: readonly NavSection[] = [
   {
     id: "primary",
     label: null,
-    items: [{ href: "/", label: "Início", icon: Home, roles: EVERY_ROLE }],
+    items: [{ href: "/", label: copyPt.home, icon: Home, roles: EVERY_ROLE }],
   },
   {
     id: "pedagogico",
-    label: "Pedagógico",
+    label: copyPt.academics,
     // students.* is adminProcedure; staffProcedure is deferred debt (PR #46).
     items: [
       {
         href: "/pedagogico/analytics",
-        label: "Analytics",
+        label: copyPt.analytics,
         icon: ChartNoAxesCombined,
         roles: ["ADMIN", "SYSTEM_ADMIN"],
       },
-      { href: "/alunos", label: "Alunos", icon: Users, roles: ["ADMIN", "SYSTEM_ADMIN"] },
+      { href: "/alunos", label: copyPt.students, icon: Users, roles: ["ADMIN", "SYSTEM_ADMIN"] },
       {
         href: "/professores",
-        label: "Docentes",
+        label: copyPt.teachers,
         icon: GraduationCap,
         roles: ["ADMIN", "SYSTEM_ADMIN"],
       },
-      { href: "/turmas", label: "Turmas", icon: BookOpen, roles: ["ADMIN", "SYSTEM_ADMIN"] },
+      { href: "/turmas", label: copyPt.classes, icon: BookOpen, roles: ["ADMIN", "SYSTEM_ADMIN"] },
       {
         href: "/aulas",
-        label: "Agenda",
+        label: copyPt.schedule,
         children: [
-          { href: "/aulas", label: "Aulas", icon: BookOpen },
-          { href: "/aulas?visao=academico", label: "Calendário", icon: CalendarDays },
+          { href: "/aulas", label: copyPt.lessons, icon: BookOpen },
+          { href: "/aulas?visao=academico", label: copyPt.calendar, icon: CalendarDays },
         ],
         icon: CalendarRange,
         roles: ["ADMIN", "SYSTEM_ADMIN", "TEACHER"],
       },
       {
         href: "/estagios",
-        label: "Estágios",
+        label: copyPt.stages,
         icon: BookOpen,
         roles: ["ADMIN", "SYSTEM_ADMIN"],
       },
-      { href: "/avaliacoes", label: "Avaliações", icon: GraduationCap, roles: ["TEACHER"] },
+      { href: "/avaliacoes", label: copyPt.assessments, icon: GraduationCap, roles: ["TEACHER"] },
     ],
   },
   {
     id: "comercial",
-    label: "Comercial e Pessoas",
+    label: copyPt.salesPeople,
     items: [
       {
         href: "/comercial/analytics",
-        label: "Analytics",
+        label: copyPt.analytics,
         icon: ChartNoAxesCombined,
         roles: ["ADMIN", "SYSTEM_ADMIN"],
       },
       {
         href: "/colaboradores",
-        label: "Colaboradores",
+        label: copyPt.staff,
         icon: Users,
         roles: ["ADMIN", "SYSTEM_ADMIN"],
       },
       {
         href: "/interessados",
-        label: "Leads",
+        label: copyPt.leads,
         icon: UserRoundPlus,
         roles: ["ADMIN", "SYSTEM_ADMIN"],
       },
@@ -120,25 +121,35 @@ export const NAV_SECTIONS: readonly NavSection[] = [
   },
   {
     id: "financeiro",
-    label: "Financeiro",
+    label: copyPt.finance,
     items: [
       {
         href: "/financeiro",
-        label: "Analytics financeiro",
+        label: copyPt.financialAnalytics,
         icon: ChartNoAxesCombined,
         roles: ["ADMIN", "SYSTEM_ADMIN"],
       },
-      { href: "/contratos", label: "Contratos", icon: FileText, roles: ["ADMIN", "SYSTEM_ADMIN"] },
+      {
+        href: "/contratos",
+        label: copyPt.contracts,
+        icon: FileText,
+        roles: ["ADMIN", "SYSTEM_ADMIN"],
+      },
       {
         href: "/recebiveis",
-        label: "Recebíveis",
+        label: copyPt.receivables,
         icon: DollarSign,
         roles: ["ADMIN", "SYSTEM_ADMIN"],
       },
-      { href: "/despesas", label: "Despesas", icon: FileText, roles: ["ADMIN", "SYSTEM_ADMIN"] },
+      {
+        href: "/despesas",
+        label: copyPt.expenses,
+        icon: FileText,
+        roles: ["ADMIN", "SYSTEM_ADMIN"],
+      },
       {
         href: "/parcelas-a-pagar",
-        label: "Parcelas a pagar",
+        label: copyPt.payables,
         icon: DollarSign,
         roles: ["ADMIN", "SYSTEM_ADMIN"],
       },
@@ -146,15 +157,20 @@ export const NAV_SECTIONS: readonly NavSection[] = [
   },
   {
     id: "sistema",
-    label: "Sistema",
+    label: copyPt.system,
     items: [
       {
         href: "/atividades",
-        label: "Log de atividades",
+        label: copyPt.activityLog,
         icon: History,
         roles: ["ADMIN", "SYSTEM_ADMIN"],
       },
-      { href: "/ajustes", label: "Ajustes", icon: Settings, roles: ["ADMIN", "SYSTEM_ADMIN"] },
+      {
+        href: "/ajustes",
+        label: copyPt.settings,
+        icon: Settings,
+        roles: ["ADMIN", "SYSTEM_ADMIN"],
+      },
     ],
   },
 ];
@@ -171,20 +187,25 @@ export function navSectionsFor(role: StaffRole): NavSection[] {
         id: "professor",
         label: null,
         items: [
-          { href: "/professor", label: "Início", icon: Home, roles: ["TEACHER"] },
-          { href: "/professor/agenda", label: "Agenda", icon: CalendarRange, roles: ["TEACHER"] },
-          { href: "/professor/turmas", label: "Turmas", icon: BookOpen, roles: ["TEACHER"] },
-          { href: "/professor/alunos", label: "Alunos", icon: Users, roles: ["TEACHER"] },
-          { href: "/avaliacoes", label: "Notas", icon: GraduationCap, roles: ["TEACHER"] },
+          { href: "/professor", label: copyPt.home, icon: Home, roles: ["TEACHER"] },
+          {
+            href: "/professor/agenda",
+            label: copyPt.schedule,
+            icon: CalendarRange,
+            roles: ["TEACHER"],
+          },
+          { href: "/professor/turmas", label: copyPt.classes, icon: BookOpen, roles: ["TEACHER"] },
+          { href: "/professor/alunos", label: copyPt.students, icon: Users, roles: ["TEACHER"] },
+          { href: "/avaliacoes", label: copyPt.grades, icon: GraduationCap, roles: ["TEACHER"] },
           {
             href: "/professor/acompanhamento",
-            label: "Ocorrências",
+            label: copyPt.incidents,
             icon: History,
             roles: ["TEACHER"],
           },
           {
             href: "/professor/analytics",
-            label: "Indicadores",
+            label: copyPt.indicators,
             icon: ChartNoAxesCombined,
             roles: ["TEACHER"],
           },
@@ -274,9 +295,9 @@ function returnDestination({
   );
   if (!item) return null;
   const detailLabel: Record<string, string> = {
-    "/alunos": "Aluno",
-    "/professores": "Docente",
-    "/turmas": "Turma",
+    "/alunos": copyPt.student,
+    "/professores": copyPt.teacher,
+    "/turmas": copyPt.class,
   };
   return {
     href: `${url.pathname}${url.search}`,

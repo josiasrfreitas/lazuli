@@ -521,12 +521,8 @@
 
 @media (max-height: 420px) and (max-width: 560px) {
   .entrance {
-    grid-template-rows: minmax(0, 1fr);
+    grid-template-rows: auto auto;
     padding: 8px;
-  }
-
-  .masthead {
-    display: none;
   }
 
   .access {

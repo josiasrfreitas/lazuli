@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import type { Metadata, Viewport } from "next";
 import Image from "next/image";
 import { headers } from "next/headers";
@@ -13,7 +14,7 @@ import type { LoginMode } from "./login-form";
 import styles from "./login-entrance.module.css";
 
 export const metadata: Metadata = {
-  title: "Entrar",
+  title: copyPt.signIn,
 };
 
 export const viewport: Viewport = {
@@ -106,14 +107,14 @@ function LoginHero(): ReactNode {
     <section data-login-hero className={styles.hero}>
       <h1 className={styles.headline} data-login-caption>
         <span className={styles.line}>
-          <span data-login-reveal="line-one">Mais tempo para</span>
+          <span data-login-reveal="line-one">{copyPt.moreTimeFor}</span>
         </span>
         <span className={styles.line}>
-          <span data-login-reveal="line-two">o que transforma.</span>
+          <span data-login-reveal="line-two">{copyPt.whatMakesADifference}</span>
         </span>
       </h1>
       <p data-login-reveal="description" className={styles.description}>
-        Uma gestão mais clara para quem faz a aprendizagem acontecer todos os dias.
+        {copyPt.simplerSchoolManagementPeopleWhoMakeHappenEveryDay}
       </p>
     </section>
   );

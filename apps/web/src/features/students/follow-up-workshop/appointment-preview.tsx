@@ -1,3 +1,4 @@
+import copyPt from "../../../i18n/pt";
 import { useEffect, useRef, useState, type ReactElement, type RefObject } from "react";
 import Link from "next/link";
 import { ArrowLeft, ArrowRight, ArrowUpRight, CalendarDays, ChevronDown } from "lucide-react";
@@ -15,25 +16,25 @@ export type PreviewAppointment = {
   status: "SCHEDULED" | "ATTENDED" | "CANCELLED";
 };
 const SUPPORT_TIME = "14h–14h45";
-const SUPPORT_TEACHER = "Beatriz Albuquerque";
-const SUPPORT_PURPOSE = "Reforço";
+const SUPPORT_TEACHER = copyPt.beatrizAlbuquerque;
+const SUPPORT_PURPOSE = copyPt.tutoring;
 const EXAMPLES: PreviewAppointment[] = [
   {
     id: "support",
-    day: "15 out",
+    day: copyPt.value15Oct,
     time: SUPPORT_TIME,
     purpose: SUPPORT_PURPOSE,
     teacher: SUPPORT_TEACHER,
-    note: "Praticar a organização de frases a partir da última produção escrita.",
+    note: copyPt.practiceOrganizationSentencesLatestWrittenProduction,
     status: "SCHEDULED",
   },
   {
     id: "makeup",
-    day: "20 out",
+    day: copyPt.value20Oct,
     time: "10h–11h",
-    purpose: "Reposição",
+    purpose: copyPt.makeupLesson,
     teacher: "Rafael Lima",
-    note: "Retomar o conteúdo da aula perdida e realizar a atividade de compreensão oral.",
+    note: copyPt.resumingContentsMissedLessonPerformingOralComprehensionActivity,
     status: "SCHEDULED",
   },
   {
@@ -42,25 +43,25 @@ const EXAMPLES: PreviewAppointment[] = [
     time: SUPPORT_TIME,
     purpose: SUPPORT_PURPOSE,
     teacher: SUPPORT_TEACHER,
-    note: "Conseguiu iniciar o exercício após a retomada das instruções.",
+    note: copyPt.heWasAbleStartExerciseAfterResumptionInstructions,
     status: "ATTENDED",
   },
   {
     id: "makeup-past",
     day: "01 out",
     time: "10h–11h",
-    purpose: "Reposição",
+    purpose: copyPt.makeupLesson,
     teacher: "Rafael Lima",
-    note: "Conteúdo reposto e atividade concluída.",
+    note: copyPt.contentRestoredAndActivityCompleted,
     status: "ATTENDED",
   },
   {
     id: "cancelled-example",
-    day: "24 set",
+    day: copyPt.value24Sep,
     time: SUPPORT_TIME,
     purpose: SUPPORT_PURPOSE,
     teacher: SUPPORT_TEACHER,
-    note: "Encontro cancelado a pedido da família.",
+    note: copyPt.meetingCancelledAtTheRequestOfTheFamily,
     status: "CANCELLED",
   },
 ];
@@ -84,15 +85,15 @@ export function AppointmentPreview({
     <section
       className={styles.appointments}
       data-compact={compact}
-      aria-label="Atendimentos de exemplo"
+      aria-label={copyPt.exampleAppointments}
     >
       <header className={styles.appointmentHeading}>
         <div>
           <h3>
             <CalendarDays aria-hidden="true" />
-            Atendimentos <span>{rows.length}</span>
+            {copyPt.services} <span>{rows.length}</span>
           </h3>
-          {!compact && <p>Reposições, reforço e apoio ao aluno</p>}
+          {!compact && <p>{copyPt.repositionsReinforcementAndSupportToTheStudent}</p>}
         </div>
         <Button
           variant="link"
@@ -100,7 +101,7 @@ export function AppointmentPreview({
           nativeButton={false}
           render={<Link href={`/aulas?aluno=${studentId}`} target="_blank" />}
         >
-          Ver agenda <ArrowUpRight aria-hidden="true" />
+          {copyPt.viewSchedule} <ArrowUpRight aria-hidden="true" />
         </Button>
       </header>
       {compact ? <AppointmentCarousel rows={rows} /> : <AppointmentList rows={rows} />}
@@ -175,7 +176,7 @@ function AppointmentCarousel({ rows }: { rows: PreviewAppointment[] }): ReactEle
         className={styles.carouselRail}
         data-count={rows.length}
         onScroll={measure}
-        aria-label="Datas e motivos dos atendimentos"
+        aria-label={copyPt.datesAndReasonsForTheVisits}
       >
         {rows.map((row) => (
           <li key={row.id}>
@@ -197,7 +198,7 @@ function AppointmentCarousel({ rows }: { rows: PreviewAppointment[] }): ReactEle
           </p>
           <p>{selected.note}</p>
           <Button size="sm" variant="ghost" onClick={() => setSelectedId(null)}>
-            Fechar detalhe
+            {copyPt.closeDetail}
           </Button>
         </div>
       )}
@@ -244,12 +245,12 @@ function CarouselNavigation({
   if (edges.start && edges.end) return null;
   return (
     <div className={styles.carouselNavigation}>
-      <span>Mais atendimentos</span>
+      <span>{copyPt.moreAppointments}</span>
       <div>
         <Button
           size="sm"
           variant="ghost"
-          aria-label="Atendimentos anteriores"
+          aria-label={copyPt.previousCalls}
           disabled={edges.start}
           onClick={() => scroll(-1)}
         >
@@ -258,7 +259,7 @@ function CarouselNavigation({
         <Button
           size="sm"
           variant="ghost"
-          aria-label="Próximos atendimentos"
+          aria-label={copyPt.upcomingAppointments}
           disabled={edges.end}
           onClick={() => scroll(1)}
         >
@@ -270,7 +271,7 @@ function CarouselNavigation({
 }
 
 function PreviewStatus({ status }: { status: PreviewAppointment["status"] }): ReactElement {
-  if (status === "ATTENDED") return <Badge variant="success">Realizado</Badge>;
-  if (status === "CANCELLED") return <Badge variant="destructive">Cancelado</Badge>;
-  return <Badge variant="info">Agendado</Badge>;
+  if (status === "ATTENDED") return <Badge variant="success">{copyPt.completed2}</Badge>;
+  if (status === "CANCELLED") return <Badge variant="destructive">{copyPt.cancelled}</Badge>;
+  return <Badge variant="info">{copyPt.scheduled}</Badge>;
 }

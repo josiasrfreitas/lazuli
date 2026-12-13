@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../i18n/pt.json";
 import {
   useEffect,
   useRef,
@@ -82,10 +82,9 @@ function CommandPopup({ state }: { state: CommandState }): ReactElement {
         }
       }}
     >
-      <Dialog.Title className="sr-only">Buscar e navegar pelo sistema</Dialog.Title>
+      <Dialog.Title className="sr-only">{copyPt.searchAndNavigateTheSystem}</Dialog.Title>
       <Dialog.Description className="sr-only">
-        Use as setas para escolher um resultado, Enter para abrir e a seta para a direita para ver
-        os atalhos de um aluno.
+        {copyPt.useArrowKeysChooseResultEnterSeeStudentsShortcuts}
       </Dialog.Description>
       <CommandCombobox state={state} />
       <CommandFooter state={state} />
@@ -129,7 +128,12 @@ function CommandSearch({ state }: { state: CommandState }): ReactElement {
   return (
     <div className="lz-command-search">
       {props.scope ? (
-        <Button variant="ghost" size="icon-sm" onClick={props.onBack} aria-label="Voltar à busca">
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          onClick={props.onBack}
+          aria-label={copyPt.backToSearch}
+        >
           <ArrowLeft />
         </Button>
       ) : (
@@ -138,15 +142,17 @@ function CommandSearch({ state }: { state: CommandState }): ReactElement {
       <Combobox.Input
         ref={input}
         className="lz-command-input"
-        aria-label={props.scope ? `Buscar atalhos de ${props.scope.title}` : "Buscar no sistema"}
-        placeholder={props.scope ? "Escolha um destino…" : "Buscar páginas, alunos, turmas…"}
+        aria-label={props.scope ? `Buscar atalhos de ${props.scope.title}` : copyPt.searchLazuli}
+        placeholder={props.scope ? copyPt.chooseADestination : copyPt.searchingPagesStudentsClasses}
         autoComplete="off"
         spellCheck={false}
         maxLength={100}
         onChange={(event) => props.onQueryChange(event.target.value)}
         onKeyDown={(event) => handleInputKey(event, state)}
       />
-      <Dialog.Close render={<Button variant="ghost" size="icon-sm" aria-label="Fechar busca" />}>
+      <Dialog.Close
+        render={<Button variant="ghost" size="icon-sm" aria-label={copyPt.closeSearch} />}
+      >
         <X />
       </Dialog.Close>
     </div>
@@ -174,7 +180,7 @@ function CommandItems({ props }: { props: CommandMenuProps }): ReactElement {
   return (
     <Combobox.List
       className="lz-command-list"
-      aria-label={props.scope ? "Atalhos disponíveis" : "Resultados da busca"}
+      aria-label={props.scope ? copyPt.shortcutsAvailable : copyPt.searchResults}
     >
       {(item: CommandMenuItem, index: number) => (
         <div key={item.id}>
@@ -207,23 +213,21 @@ function CommandMessages({ props }: { props: CommandMenuProps }): ReactElement {
       {props.pending && (
         <div className="lz-command-pending" role="status">
           <InlineSkeleton className="h-4 w-40" />
-          <span>Buscando pessoas e turmas…</span>
+          <span>{copyPt.searchingPeopleAndClasses}</span>
         </div>
       )}
       {props.error && (
         <div className="lz-command-message" role="alert">
-          <span>
-            Não foi possível buscar pessoas e turmas. Os atalhos de páginas continuam disponíveis.
-          </span>
+          <span>{copyPt.couldNotFetchPeopleGroupsPageShortcutsRemainAvailable}</span>
           <Button variant="link" size="sm" onClick={props.onRetry}>
-            Tentar novamente
+            {copyPt.tryAgain2}
           </Button>
         </div>
       )}
       {props.items.length === 0 && !props.pending && !props.error && (
         <div className="lz-command-message" role="status">
-          <strong>Nenhum resultado encontrado</strong>
-          <span>Tente parte do nome, uma turma ou uma página, como “finanças”.</span>
+          <strong>{copyPt.noResultsFound}</strong>
+          <span>{copyPt.tryPartNameClassOrPageSuchAsFinance}</span>
         </div>
       )}
     </>
@@ -238,21 +242,22 @@ function CommandFooter({ state }: { state: CommandState }): ReactElement {
           <ArrowUp />
           <ArrowDown />
         </kbd>{" "}
-        navegar
+        {copyPt.shortcutNavigate}
       </span>
       <span>
         <kbd>
           <CornerDownLeft />
         </kbd>{" "}
-        abrir
+        {copyPt.shortcutOpen}
       </span>
       {highlighted?.expandable ? (
         <Button size="sm" variant="ghost" onClick={() => props.onExpand(highlighted.id)}>
-          Atalhos do aluno <ArrowRight />
+          {copyPt.studentShortcuts} <ArrowRight />
         </Button>
       ) : (
         <span className="lz-command-escape">
-          <kbd>esc</kbd> {props.scope ? "voltar" : "fechar"}
+          <kbd>{copyPt.shortcutEscape}</kbd>{" "}
+          {props.scope ? copyPt.shortcutGoBack : copyPt.shortcutClose}
         </span>
       )}
     </footer>

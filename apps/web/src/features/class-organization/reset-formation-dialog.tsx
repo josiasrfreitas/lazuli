@@ -1,5 +1,6 @@
 "use client";
-
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import { useState, type ReactElement } from "react";
 import { Field, Input, Label } from "@lazuli/ui";
 import { RotateCcw } from "lucide-react";
@@ -15,8 +16,11 @@ const previewOptions = {
 
 function releaseLabel(students: number, leads: number): string {
   return [
-    students > 0 && (students === 1 ? "1 vínculo de aluno" : `${students} vínculos de alunos`),
-    leads > 0 && (leads === 1 ? "1 lead" : `${leads} leads`),
+    students > 0 &&
+      (students === 1
+        ? copyPt.value1StudentBond
+        : formatMessage(copyPt.formatStudentEnrollments, students)),
+    leads > 0 && (leads === 1 ? "1 lead" : formatMessage(copyPt.formatLeads, leads)),
   ]
     .filter(Boolean)
     .join(" e ");
@@ -39,7 +43,13 @@ export function ResetFormationDialog({
     onSuccess: async ({ released, leads }) => {
       await refresh();
       const verb = released + leads === 1 ? "voltou" : "voltaram";
-      onFeedback?.(`Formação reiniciada. ${releaseLabel(released, leads)} ${verb} à fila.`);
+      onFeedback?.(
+        formatMessage(
+          copyPt.formatClassSetupRestartedToTheQueue,
+          releaseLabel(released, leads),
+          verb,
+        ),
+      );
       onClose();
     },
     onError: () => {
@@ -58,7 +68,7 @@ export function ResetFormationDialog({
     <TaskDialog
       compactHeader
       size="compact"
-      title="Reiniciar formação"
+      title={copyPt.restartTraining}
       description={board.semester.name}
       firstField={hasProposals ? "formation-reset-confirmation" : "formation-reset-summary"}
       formId="formation-reset"
@@ -113,32 +123,36 @@ function ResetContents({
         aria-live="polite"
         className="grid gap-2 outline-none"
       >
-        {!scope && !failed && <p>Conferindo os vínculos deste semestre…</p>}
+        {!scope && !failed && <p>{copyPt.checkingOutTheTiesThisSemester}</p>}
         {scope && (
           <>
             <strong>
               {hasProposals
-                ? `${releaseLabel(scope.release, scope.leads)} ${scope.release + scope.leads === 1 ? "voltará" : "voltarão"} à fila para escolher turma.`
-                : "Nenhum destino provisório para retirar."}
+                ? formatMessage(
+                    copyPt.formatToTheQueueToChooseAClass,
+                    releaseLabel(scope.release, scope.leads),
+                    scope.release + scope.leads === 1 ? copyPt.willReturn : copyPt.willReturn2,
+                  )
+                : copyPt.noProvisionalDestinationToWithdraw}
             </strong>
             <p>
               {scope.keep === 1
-                ? "1 vínculo mantém a turma"
-                : `${scope.keep} vínculos mantêm a turma`}{" "}
-              por confirmação, pré-confirmação ou matrícula aplicada.
+                ? copyPt.value1BondKeepsClass
+                : formatMessage(copyPt.formatEnrollmentsRemainInTheSameClass, scope.keep)}{" "}
+              {copyPt.byConfirmationPreConfirmationOrAppliedEnrollment}
             </p>
           </>
         )}
         <p className="text-muted-foreground text-sm">
-          A grade, as notas e o histórico de conversas continuam disponíveis.
+          {copyPt.theGridGradesAndHistoryOfConversationsRemainAvailable}
         </p>
       </div>
       {hasProposals && (
         <Field>
-          <Label htmlFor="formation-reset-confirmation">Digite REINICIAR para confirmar</Label>
+          <Label htmlFor="formation-reset-confirmation">{copyPt.typeReiniciarToConfirm}</Label>
           <Input
             id="formation-reset-confirmation"
-            placeholder="REINICIAR"
+            placeholder={copyPt.restart}
             autoComplete="off"
             value={confirmation}
             onChange={(event) => setConfirmation(event.target.value)}

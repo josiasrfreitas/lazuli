@@ -1,3 +1,5 @@
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import {
   CartesianGrid,
   Line,
@@ -36,7 +38,7 @@ export function AttendanceTrend({
   const weeks = [...aggregate.keys()].toSorted();
   const first = weeks[0],
     last = weeks.at(-1);
-  if (!first || !last) return <p>Nenhuma chamada confirmada no período selecionado.</p>;
+  if (!first || !last) return <p>{copyPt.noConfirmedAttendanceInTheSelectedPeriod}</p>;
   const points: { week: string; rate: number | null }[] = [];
   for (
     const day = new Date(first);
@@ -48,7 +50,7 @@ export function AttendanceTrend({
     points.push({ week, rate: row ? row.present / row.marked : null });
   }
   return (
-    <div role="group" aria-label="Evolução semanal da frequência">
+    <div role="group" aria-label={copyPt.weeklyAttendanceEvolution}>
       <ResponsiveContainer width="100%" minWidth={0} height={168}>
         <LineChart
           data={points}
@@ -76,9 +78,12 @@ export function AttendanceTrend({
           <Tooltip
             contentStyle={TOOLTIP_STYLE}
             labelFormatter={(day) =>
-              `Semana de ${formatDateOnlyBR(typeof day === "string" ? day : "")}`
+              formatMessage(
+                copyPt.formatWeekOf,
+                formatDateOnlyBR(typeof day === "string" ? day : ""),
+              )
             }
-            formatter={(value) => [formatAttendancePercent(Number(value)), "Frequência"]}
+            formatter={(value) => [formatAttendancePercent(Number(value)), copyPt.attendance]}
           />
           <Line
             type="linear"

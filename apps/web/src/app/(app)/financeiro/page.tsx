@@ -1,3 +1,4 @@
+import copyPt from "../../../i18n/pt";
 import type { Metadata } from "next";
 import { Suspense, type ReactElement } from "react";
 import { FinanceAnalyticsLoading } from "~/features/finance-analytics/finance-analytics-loading";
@@ -5,7 +6,7 @@ import { FinanceAnalyticsPage } from "~/features/finance-analytics/finance-analy
 import { requireRole } from "~/lib/require-role";
 import { createPageCaller } from "~/lib/page-caller";
 import { toDateOnlySaoPaulo } from "~/lib/format";
-export const metadata: Metadata = { title: "Visão financeira" };
+export const metadata: Metadata = { title: copyPt.financialVision };
 export default async function FinanceiroRoute(): Promise<ReactElement> {
   const identity = await requireRole(["ADMIN", "SYSTEM_ADMIN"]);
   return (

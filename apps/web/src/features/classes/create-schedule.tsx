@@ -1,4 +1,6 @@
 "use client";
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import { useRef, type ReactElement } from "react";
 import { Button, FormRow } from "@lazuli/ui";
 import { X } from "lucide-react";
@@ -9,13 +11,13 @@ import { SelectControl, TextControl } from "./form-controls";
 import { updateScheduleDraft } from "./schedule-draft";
 
 const WEEKDAY_CHOICES = [
-  { value: "MONDAY", label: "Segunda" },
-  { value: "TUESDAY", label: "Terça" },
-  { value: "WEDNESDAY", label: "Quarta" },
-  { value: "THURSDAY", label: "Quinta" },
-  { value: "FRIDAY", label: "Sexta" },
-  { value: "SATURDAY", label: "Sábado" },
-  { value: "SUNDAY", label: "Domingo" },
+  { value: "MONDAY", label: copyPt.monday },
+  { value: "TUESDAY", label: copyPt.tuesday },
+  { value: "WEDNESDAY", label: copyPt.wednesday },
+  { value: "THURSDAY", label: copyPt.thursday },
+  { value: "FRIDAY", label: copyPt.friday },
+  { value: "SATURDAY", label: copyPt.saturday },
+  { value: "SUNDAY", label: copyPt.sunday },
 ];
 type Slot = ClassFieldsProps["draft"]["slots"][number];
 type SlotProps = {
@@ -35,7 +37,7 @@ function SlotInputs({
     <FormRow columns={3}>
       <SelectControl
         name={`weekday-${index}`}
-        label="Dia"
+        label={copyPt.day}
         hideLabel
         value={slot.weekday}
         onChange={(value) => update({ ...slot, weekday: value as Slot["weekday"] })}
@@ -43,7 +45,7 @@ function SlotInputs({
       />
       <TextControl
         name={`startTime-${index}`}
-        label="Início"
+        label={copyPt.home}
         placeholder="19:00"
         value={slot.startTime}
         onChange={(value) => update({ ...slot, startTime: maskTime24(value) })}
@@ -52,7 +54,7 @@ function SlotInputs({
       />
       <TextControl
         name={`endTime-${index}`}
-        label="Fim"
+        label={copyPt.end}
         placeholder="20:30"
         value={slot.endTime}
         onChange={(value) => update({ ...slot, endTime: maskTime24(value) })}
@@ -78,7 +80,7 @@ function SlotFields(props: SlotProps): ReactElement {
         size="icon-sm"
         variant="ghost"
         onClick={props.remove}
-        aria-label={`Limpar horário ${props.index + 1}`}
+        aria-label={formatMessage(copyPt.formatClearTime, props.index + 1)}
       >
         <X aria-hidden="true" className="size-4" />
       </Button>
@@ -122,9 +124,7 @@ export function ScheduleFields(props: ClassFieldsProps): ReactElement {
           {errors.slots}
         </p>
       )}
-      <p className="text-caption text-muted-foreground">
-        Até 2 horas por semana · formato 24h (HH:mm).
-      </p>
+      <p className="text-caption text-muted-foreground">{copyPt.up2HoursPerWeek24FormatHhMm}</p>
     </>
   );
 }

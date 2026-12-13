@@ -1,5 +1,6 @@
 "use client";
-
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import { useDeferredValue, useState, type ReactElement, type ReactNode } from "react";
 import { Field, FieldError, Label, SearchSelect, type SearchSelectOption } from "@lazuli/ui";
 import { detectPersonDocument } from "@lazuli/validators";
@@ -85,7 +86,10 @@ function PickerInput(
       name={`${props.kind}Search`}
       resultsOnly={props.kind === "payer"}
       minQueryLength={props.kind === "payer" ? 1 : 0}
-      placeholder={`Digite o nome do ${props.kind === "student" ? "aluno" : "pagador"}`}
+      placeholder={formatMessage(
+        copyPt.formatEnterTheNameOfThe,
+        props.kind === "student" ? "aluno" : "pagador",
+      )}
       query={props.createMode ? (props.draftName ?? props.search) : props.search}
       value={selectedValue}
       onClear={() => {
@@ -128,10 +132,12 @@ export function PartyPicker({
 }: PartyPickerProps): ReactElement {
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<SearchSelectOption | null>(null);
-  const label = kind === "student" ? "Aluno" : "Pagador";
+  const label = kind === "student" ? copyPt.student : copyPt.payer;
   return (
     <Field name={`${kind}Search`}>
-      <Label>{createMode ? `Nome do ${label.toLowerCase()}` : label}</Label>
+      <Label>
+        {createMode ? formatMessage(copyPt.formatNameOfThe, label.toLowerCase()) : label}
+      </Label>
       <div className={pickerClass({ showAdornment, endAdornment, value, draftValue })}>
         <PickerInput
           {...{

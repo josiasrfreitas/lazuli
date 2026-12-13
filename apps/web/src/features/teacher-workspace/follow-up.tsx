@@ -1,4 +1,6 @@
 "use client";
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import { useDeferredValue, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Plus } from "lucide-react";
@@ -33,19 +35,19 @@ export function TeacherFollowUp(): ReactNode {
   const router = useRouter();
   const action = (
     <Button type="button" size="lg" onClick={() => setCreating("picker")}>
-      <Plus aria-hidden="true" /> Registrar ocorrência
+      <Plus aria-hidden="true" /> {copyPt.logIncident}
     </Button>
   );
   return (
     <TeacherPage
-      title="Ocorrências"
-      description="O que você registrou em aula e as intervenções que acompanha."
+      title={copyPt.incidents}
+      description={copyPt.whatYouRecordedLessonInterventionsYouAccompany}
       actions={<span className={logStyles.headerAction}>{action}</span>}
     >
       <Tabs value={tab} onValueChange={(value) => setTab(value as Tab)} variant="underline">
-        <TabsList aria-label="Registros pedagógicos">
-          <TabsTab value="ocorrencias">Ocorrências</TabsTab>
-          <TabsTab value="intervencoes">Intervenções</TabsTab>
+        <TabsList aria-label={copyPt.educationalRecords}>
+          <TabsTab value="ocorrencias">{copyPt.incidents}</TabsTab>
+          <TabsTab value="intervencoes">{copyPt.interventions}</TabsTab>
         </TabsList>
         <TabsPanel value="ocorrencias" className="pt-4">
           <OccurrencesTab onCreate={() => setCreating("picker")} />
@@ -115,12 +117,14 @@ function OccurrencesTab({ onCreate }: { onCreate: () => void }): ReactNode {
         pending={query.isPending}
         error={query.error}
         retry={() => void query.refetch()}
-        loading={<TeacherListLoading kind="links" label="Carregando ocorrências" />}
+        loading={<TeacherListLoading kind="links" label={copyPt.loadingIncidents} />}
       />
       {query.data && (
         <>
           <p className={logStyles.summary} aria-live="polite">
-            {query.data.total === 1 ? "1 ocorrência" : `${query.data.total} ocorrências`}
+            {query.data.total === 1
+              ? copyPt.value1Incident
+              : formatMessage(copyPt.formatIncidents2, query.data.total)}
           </p>
           {query.data.total === 0 ? (
             <LogEmpty
@@ -129,7 +133,7 @@ function OccurrencesTab({ onCreate }: { onCreate: () => void }): ReactNode {
               action={
                 filtered ? undefined : (
                   <Button type="button" variant="secondary" onClick={onCreate}>
-                    <Plus aria-hidden="true" /> Registrar ocorrência
+                    <Plus aria-hidden="true" /> {copyPt.logIncident}
                   </Button>
                 )
               }
@@ -170,7 +174,7 @@ function InterventionsTab(): ReactNode {
         pending={query.isPending}
         error={query.error}
         retry={() => void query.refetch()}
-        loading={<TeacherListLoading kind="links" label="Carregando intervenções" />}
+        loading={<TeacherListLoading kind="links" label={copyPt.loadingInterventions} />}
       />
       {query.data &&
         (query.data.total === 0 ? (

@@ -1,3 +1,5 @@
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import {
   type ClassPlan,
   type Placement,
@@ -28,7 +30,7 @@ export type PendingGroup = {
   leads: OrganizationBoard["waitingLeads"];
 };
 export const stageLabel = (code: string | null | undefined): string =>
-  code ? `Estágio ${code}` : "Estágio a definir";
+  code ? formatMessage(copyPt.formatLevel, code) : copyPt.stageTbd;
 export function compatible(row: Placement, plan: ClassPlan): boolean {
   if (
     row.continuity === "CHANGE" &&

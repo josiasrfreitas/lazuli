@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import type { RouterInputs, RouterOutputs } from "@lazuli/api";
 import { useRef, useState, type RefObject, type FormEvent } from "react";
 import { employeeFields } from "@lazuli/validators";
@@ -114,7 +115,7 @@ export function useTeacherForm({
         Object.fromEntries(
           parsed.error.issues.map((issue) => [
             String(issue.path[0]),
-            issue.path[0] === "area" ? "Selecione a área." : issue.message,
+            issue.path[0] === "area" ? copyPt.selectTheArea : issue.message,
           ]),
         ),
       );

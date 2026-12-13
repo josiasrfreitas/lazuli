@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import { addCalendarMonths, materialFinalPriceQuote } from "@lazuli/domain";
 import type { ContractMaterialInput } from "@lazuli/validators";
 import { bookQuote } from "./book-agreement";
@@ -109,7 +110,7 @@ export function scheduleIssue(schedule: readonly ScheduleLine[], netCents: numbe
   if (!hasCustomAmounts(schedule) || netCents <= 0) return "";
   const amounts = scheduleAmounts(schedule, netCents);
   if (amounts.some((amount) => amount <= 0))
-    return "Os valores passam do total do livro. Ajuste as parcelas ou divida igual.";
+    return copyPt.theAmountsExceedTheBooksTotalPriceAdjustThe;
   if (amounts.reduce((sum, amount) => sum + amount, 0) !== netCents)
     return "A soma das parcelas precisa ser igual ao valor do livro.";
   return "";
@@ -191,7 +192,7 @@ export function booksScheduleIssue(
       );
       if (issue) return issue;
     } catch {
-      return "Confira o valor combinado dos livros.";
+      return copyPt.checkTheAgreedPriceForTheBooks;
     }
   }
   return "";

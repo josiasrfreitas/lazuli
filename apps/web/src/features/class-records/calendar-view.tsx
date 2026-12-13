@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import type { CalendarSelection } from "./use-calendar-selection";
 import type { ReactElement, ReactNode } from "react";
 import { CalendarPlus, ListFilter } from "lucide-react";
@@ -84,21 +85,21 @@ function AdminCalendarControls({
       {onSchedule && (
         <Button size="sm" onClick={onSchedule}>
           <CalendarPlus aria-hidden="true" />
-          Agendar atendimento
+          {copyPt.bookAppointment}
         </Button>
       )}
       <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-3">
         {filterControls}
         <SegmentedControl
           size="sm"
-          aria-label="Visualização da agenda"
+          aria-label={copyPt.scheduleView}
           value={view}
           onValueChange={(value) => {
             if (value === "dia" || value === "semana") onViewChange(value);
           }}
         >
-          <SegmentedControlItem value="dia">Dia</SegmentedControlItem>
-          <SegmentedControlItem value="semana">Semana</SegmentedControlItem>
+          <SegmentedControlItem value="dia">{copyPt.day}</SegmentedControlItem>
+          <SegmentedControlItem value="semana">{copyPt.week}</SegmentedControlItem>
         </SegmentedControl>
       </div>
     </div>
@@ -115,10 +116,10 @@ export function RestrictedNotice({
   if (!restricted) return null;
   return (
     <p className="px-4 pb-3 text-caption text-muted-foreground" role="status">
-      Agenda filtrada · horários vazios podem conter compromissos ocultos.
+      {copyPt.filteredScheduleEmptyTimesMayContainHiddenCommitments}
       <Button variant="text" size="sm" onClick={reset}>
         <ListFilter aria-hidden="true" />
-        Mostrar tudo
+        {copyPt.showAll}
       </Button>
     </p>
   );
@@ -175,8 +176,8 @@ export function LessonCalendarSchedule(props: ScheduleProps): ReactElement {
       onEventActivate={(event) => openLesson(event.lesson)}
       emptyMessage={
         restricted
-          ? "Nenhum compromisso com estes filtros. Altere os filtros para consultar os demais."
-          : "Nenhum compromisso neste período."
+          ? copyPt.noCommitmentTheseFiltersChangeFiltersConsultOthers
+          : copyPt.noCompromisesAtThisTime
       }
       renderEvent={({ lesson }, context) => renderLessonEvent({ lesson, context }, props)}
     />

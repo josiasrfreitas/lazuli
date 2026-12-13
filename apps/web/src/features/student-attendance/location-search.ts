@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import { useEffect, useRef, useState } from "react";
 import type { SearchSelectOption } from "@lazuli/ui";
 import { trpc } from "~/lib/trpc";
@@ -78,9 +79,7 @@ export function useSchoolAddressSearch(input: {
     } catch {
       if (revision.current === request) {
         setSelected(null);
-        setError(
-          "Não foi possível localizar esse endereço. Tente outro resultado ou marque o ponto no mapa.",
-        );
+        setError(copyPt.couldNotFindAddressTryAnotherMarkPointMap);
       }
     }
   }

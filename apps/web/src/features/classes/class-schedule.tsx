@@ -1,15 +1,16 @@
+import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 import { CalendarDays } from "lucide-react";
 import { type ScheduleSlot, formatClassScheduleTime } from "./labels";
 
 const DAYS = [
-  ["MONDAY", "Segunda"],
-  ["TUESDAY", "Terça"],
-  ["WEDNESDAY", "Quarta"],
-  ["THURSDAY", "Quinta"],
-  ["FRIDAY", "Sexta"],
-  ["SATURDAY", "Sábado"],
-  ["SUNDAY", "Domingo"],
+  ["MONDAY", copyPt.monday],
+  ["TUESDAY", copyPt.tuesday],
+  ["WEDNESDAY", copyPt.wednesday],
+  ["THURSDAY", copyPt.thursday],
+  ["FRIDAY", copyPt.friday],
+  ["SATURDAY", copyPt.saturday],
+  ["SUNDAY", copyPt.sunday],
 ] as const;
 
 export function ClassSchedule({ slots }: { slots: readonly ScheduleSlot[] }): ReactElement {
@@ -18,11 +19,11 @@ export function ClassSchedule({ slots }: { slots: readonly ScheduleSlot[] }): Re
       <div className="flex items-center gap-2">
         <CalendarDays aria-hidden="true" className="size-4 text-icon" />
         <h2 id="class-schedule-title" className="text-caption text-muted-foreground">
-          Horários
+          {copyPt.timetables}
         </h2>
       </div>
       {slots.length === 0 ? (
-        <p className="text-caption text-muted-foreground">Nenhum horário cadastrado.</p>
+        <p className="text-caption text-muted-foreground">{copyPt.noTimeStampsRegistered}</p>
       ) : (
         <ul className="mt-3.5 flex flex-wrap gap-x-8 gap-y-4">
           {DAYS.map(([weekday, label]) => {

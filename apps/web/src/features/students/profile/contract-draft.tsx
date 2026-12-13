@@ -1,3 +1,4 @@
+import copyPt from "../../../i18n/pt";
 import {
   useEffect,
   useId,
@@ -316,7 +317,7 @@ function DraftBody({ model, formId }: FormProps): ReactElement {
                       setIssues([]);
                     }}
                   />{" "}
-                  Confirmo a isenção da (re)matrícula
+                  {copyPt.iConfirmTheReEnrollmentFeeWaiver}
                 </label>
               )}
             </>
@@ -325,7 +326,7 @@ function DraftBody({ model, formId }: FormProps): ReactElement {
       </form>
       {issues.length > 0 && (
         <p role="alert" className="mt-3 text-caption text-destructive">
-          Revise para continuar: {issues.join(" · ")}
+          {copyPt.reviewToContinue} {issues.join(" · ")}
         </p>
       )}
     </DialogBody>
@@ -356,10 +357,10 @@ function DraftFooter({ model, formId }: FormProps): ReactElement {
         )}
       </div>
       <Button variant="secondary" disabled={checking || saving} onClick={back}>
-        Voltar
+        {copyPt.back2}
       </Button>
       <Button type="submit" form={formId} disabled={!signer} loading={checking}>
-        Ver prévia
+        {copyPt.viewPreview}
       </Button>
     </DialogFooter>
   );
@@ -384,7 +385,7 @@ export function ContractDraft(props: DraftProps): ReactElement {
   return (
     <>
       <DialogHeader className="sm:flex-row sm:items-baseline sm:gap-3">
-        <DialogTitle>Preparar contrato</DialogTitle>
+        <DialogTitle>{copyPt.prepareContract}</DialogTitle>
         <DialogDescription>
           {[initial.contact.fullName, terms.classLabel].filter(Boolean).join(" · ")}
         </DialogDescription>
@@ -413,12 +414,11 @@ export function ContractDraft(props: DraftProps): ReactElement {
           onKeep={() => setDiscard(false)}
           onDiscard={onBack}
           copy={{
-            title: "Sair do preparo?",
-            description:
-              "Os campos pendentes e os dados exclusivos deste contrato serão descartados.",
-            consequence: "Os dados já salvos no cadastro serão mantidos.",
-            discard: "Descartar e sair",
-            keep: "Continuar preenchendo",
+            title: copyPt.exitContractSetup,
+            description: copyPt.pendingFieldsAndDetailsSpecificToThisContractWill,
+            consequence: copyPt.detailsAlreadySavedInTheRecordWillBeKept,
+            discard: copyPt.discardAndExit,
+            keep: copyPt.keepFilling,
           }}
         />
       )}
@@ -427,8 +427,8 @@ export function ContractDraft(props: DraftProps): ReactElement {
 }
 function personTitle(who: Signer, profile: StudentProfile): string {
   if (who === "student") return "Aluno · " + profile.contact.fullName;
-  if (who === "guardian") return "Responsável · " + (profile.guardian?.fullName ?? "");
-  return "Outra pessoa · só neste contrato";
+  if (who === "guardian") return copyPt.guardianLabel + " " + (profile.guardian?.fullName ?? "");
+  return copyPt.someoneElseThisContractOnly;
 }
 function saveStatus({
   signer,
@@ -439,8 +439,8 @@ function saveStatus({
   saving: boolean;
   hasSaved: boolean;
 }): string {
-  if (!signer) return "Selecione uma opção para continuar.";
-  if (saving) return "Salvando no cadastro…";
-  if (hasSaved) return "Dados salvos no cadastro.";
-  return "Ao sair do campo, os dados do aluno e do responsável são salvos.";
+  if (!signer) return copyPt.selectAnOptionToContinue;
+  if (saving) return copyPt.savingToTheRecord;
+  if (hasSaved) return copyPt.detailsSavedToTheProfile;
+  return copyPt.studentAndGuardianDetailsAreSavedWhenYouLeave;
 }

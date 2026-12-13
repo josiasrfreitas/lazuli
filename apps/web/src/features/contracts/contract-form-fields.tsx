@@ -1,4 +1,6 @@
 "use client";
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import { ContractScholarshipFields } from "./contract-scholarship-fields";
 import { ContractMaterialSection } from "./contract-material-section";
 
@@ -73,7 +75,7 @@ function GuardianFields(props: StudentProps): ReactElement {
     <>
       <Button type="button" size="sm" variant="ghost" onClick={toggle}>
         {open ? <UserMinus aria-hidden="true" /> : <UserPlus aria-hidden="true" />}
-        {open ? "Remover responsável" : "Adicionar responsável"}
+        {open ? copyPt.removeResponsible : copyPt.addResponsible}
       </Button>
       {open && <GuardianInputs {...props} />}
     </>
@@ -108,8 +110,8 @@ function GuardianInputs({ fields, errors, change }: StudentProps): ReactElement 
       <FormRow columns={3}>
         <TextField
           name="studentGuardianName"
-          label="Nome do responsável"
-          placeholder="Nome completo do responsável"
+          label={copyPt.guardiansName}
+          placeholder={copyPt.fullNameOfTheGuardian}
           value={fields.studentGuardianName}
           error={errors.studentGuardianName}
           onChange={(value) => change("studentGuardianName", value)}
@@ -119,7 +121,7 @@ function GuardianInputs({ fields, errors, change }: StudentProps): ReactElement 
       <FormRow columns={2}>
         <TextField
           name="studentGuardianPhone"
-          label="Telefone (opcional)"
+          label={copyPt.telephoneOptional}
           placeholder="(00) 00000-0000"
           value={fields.studentGuardianPhone}
           error={errors.studentGuardianPhone}
@@ -127,8 +129,8 @@ function GuardianInputs({ fields, errors, change }: StudentProps): ReactElement 
         />
         <TextField
           name="studentGuardianEmail"
-          label="Email (opcional)"
-          placeholder="nome@exemplo.com"
+          label={copyPt.emailOptional}
+          placeholder={copyPt.nameExampleCom}
           value={fields.studentGuardianEmail}
           error={errors.studentGuardianEmail}
           onChange={(value) => change("studentGuardianEmail", value)}
@@ -168,8 +170,8 @@ export function ContractStudentField(props: StudentProps): ReactElement {
           <FormRow columns={3}>
             <TextField
               name="studentBirthDate"
-              label="Nascimento"
-              placeholder="dd/mm/aaaa"
+              label={copyPt.dateOfBirth}
+              placeholder={copyPt.ddMmYyyyLabel}
               date
               maskedDate
               value={fields.studentBirthDate}
@@ -234,8 +236,8 @@ export function TermFields({ fields, errors, change, maskedDates }: FormProps): 
     <>
       <TextField
         name="firstDueDate"
-        label="Início da vigência"
-        placeholder="dd/mm/aaaa"
+        label={copyPt.initiation}
+        placeholder={copyPt.ddMmYyyyLabel}
         date
         maskedDate={maskedDates}
         value={fields.firstDueDate}
@@ -244,8 +246,8 @@ export function TermFields({ fields, errors, change, maskedDates }: FormProps): 
       />
       <TextField
         name="endsOn"
-        label="Fim da vigência"
-        placeholder="dd/mm/aaaa"
+        label={copyPt.endOfValidity}
+        placeholder={copyPt.ddMmYyyyLabel}
         date
         maskedDate={maskedDates}
         value={fields.endsOn}
@@ -254,8 +256,8 @@ export function TermFields({ fields, errors, change, maskedDates }: FormProps): 
       />
       <TextField
         name="agreedOn"
-        label="Data do acordo"
-        placeholder="dd/mm/aaaa"
+        label={copyPt.dateOfAgreement}
+        placeholder={copyPt.ddMmYyyyLabel}
         date
         maskedDate={maskedDates}
         value={fields.agreedOn}
@@ -279,8 +281,8 @@ export function PriceFields({
       <div className="flex items-center gap-1">
         <Label>
           {fields.scholarshipMode === "NONE"
-            ? "Mensalidade acordada"
-            : "Mensalidade antes da bolsa"}
+            ? copyPt.awakenedMonthly
+            : copyPt.monthlyBeforeTheScholarship}
         </Label>
         <TuitionPriceHelp />
       </div>
@@ -309,7 +311,7 @@ function TuitionPriceHelp(): ReactElement {
             type="button"
             variant="ghost"
             size="icon-sm"
-            aria-label="Como a mensalidade define o total do contrato"
+            aria-label={copyPt.howTheTuitionDefinesTheTotalContract}
           />
         }
       >
@@ -317,19 +319,9 @@ function TuitionPriceHelp(): ReactElement {
       </TooltipTrigger>
       <TooltipContent side="top" align="start">
         <div className="grid gap-2">
-          <p>
-            O mais comum é pagar uma mensalidade por mês durante a vigência. Por isso, multiplicamos
-            este valor pelo número de meses para definir o total do contrato, antes de eventual
-            bolsa.
-          </p>
-          <p>
-            Você pode mudar a quantidade de parcelas para dividir esse total de outra forma, sem
-            alterar o total nem a vigência.
-          </p>
-          <p>
-            Exemplo sem bolsa: R$ 250 × 12 meses = R$ 3.000. Em 3 parcelas, o pagamento será de R$
-            1.000 por mês.
-          </p>
+          <p>{copyPt.theMostCommonPayOneMonthlyBeforeAnyScholarship}</p>
+          <p>{copyPt.youCanChangeAmountInstallmentsDivideTotalOrDuration}</p>
+          <p>{copyPt.exampleWithoutAScholarshipR25012MonthsR}</p>
         </div>
       </TooltipContent>
     </Tooltip>
@@ -340,11 +332,11 @@ export function EnrollmentFeeField({ fields, errors, change }: FormProps): React
   const cents = Math.round(Number(fields.enrollmentFee.replace(",", ".")) * CENTS_PER_REAL);
   return (
     <Field name="enrollmentFee" className="max-w-56">
-      <Label>Taxa de matrícula</Label>
+      <Label>{copyPt.enrollmentFee}</Label>
       <CurrencyInput
         name="enrollmentFee"
         autoComplete="off"
-        placeholder="R$ 0,00"
+        placeholder={copyPt.r000}
         size="sm"
         invalid={Boolean(errors.enrollmentFee)}
         value={fields.enrollmentFee && Number.isSafeInteger(cents) ? cents : null}
@@ -368,8 +360,11 @@ export function PunctualityField({
     <TextField
       numeric
       name="punctualityDiscountPct"
-      label="Desconto por pontualidade (%)"
-      placeholder={`Padrão: ${offer.punctualityDiscountPct.toLocaleString("pt-BR")}%`}
+      label={copyPt.punctualityDiscountPercent}
+      placeholder={formatMessage(
+        copyPt.formatDefault,
+        offer.punctualityDiscountPct.toLocaleString("pt-BR"),
+      )}
       value={fields.punctualityDiscountPct ?? ""}
       error={errors.punctualityDiscountPct}
       onChange={(value) => change("punctualityDiscountPct", value)}
@@ -390,16 +385,17 @@ export function ConditionsSection(props: FormProps): ReactElement {
       {!props.separateScholarship && <ContractScholarshipFields {...props} />}
       {offer && (
         <details className="text-caption text-muted-foreground">
-          <summary className="cursor-pointer">Condições financeiras da escola</summary>
+          <summary className="cursor-pointer">{copyPt.financialConditionsOfTheSchool}</summary>
           <p className="mt-2">
-            Referência {formatBRLFromCents(offer.tuitionCeilingCents)} · desconto máximo{" "}
-            {offer.maximumDiscountPct.toLocaleString("pt-BR")}% · pontualidade{" "}
+            {copyPt.reference} {formatBRLFromCents(offer.tuitionCeilingCents)}{" "}
+            {copyPt.bulletMaximumDiscount} {offer.maximumDiscountPct.toLocaleString("pt-BR")}
+            {copyPt.percentPunctuality}{" "}
             {(props.fields.scholarshipMode === "NONE"
               ? offer.punctualityDiscountPct
               : 0
             ).toLocaleString("pt-BR")}
-            % · juros {offer.interestRatePctMonthly.toLocaleString("pt-BR")}% ao mês, proporcional
-            aos dias (base de 30 dias) · multa rescisória{" "}
+            {copyPt.percentInterest} {offer.interestRatePctMonthly.toLocaleString("pt-BR")}
+            {copyPt.percentPerMonthProratedDay30MonthTerminationFee}{" "}
             {offer.cancellationFeePct.toLocaleString("pt-BR")}%
           </p>
         </details>

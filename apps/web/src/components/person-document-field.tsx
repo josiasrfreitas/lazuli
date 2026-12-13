@@ -1,3 +1,4 @@
+import copyPt from "../i18n/pt";
 import type { ReactElement } from "react";
 import { Field, FieldError, Input, Label } from "@lazuli/ui";
 import { detectPersonDocument } from "@lazuli/validators";
@@ -29,7 +30,7 @@ export function PersonDocumentField({
         invalid={Boolean(error)}
         name={name}
         onChange={(event) => onChange(detectPersonDocument(event.target.value))}
-        placeholder={requiredCpf ? "000.000.000-00" : "Digite o CPF ou RG"}
+        placeholder={requiredCpf ? "000.000.000-00" : copyPt.enterCpfOrRg}
         size={requiredCpf ? "compact-responsive" : "sm"}
         value={value}
       />
@@ -40,5 +41,5 @@ export function PersonDocumentField({
 
 function documentLabel(cpfOnly: boolean, required: boolean): string {
   if (cpfOnly) return "CPF";
-  return required ? "CPF ou RG" : "CPF ou RG (opcional)";
+  return required ? copyPt.cpfOrRg : copyPt.cpfOrRgOptional;
 }

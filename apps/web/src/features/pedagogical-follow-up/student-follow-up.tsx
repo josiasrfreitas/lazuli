@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import { useEffect, useRef, useState, type ReactElement } from "react";
 import { parseAsString, useQueryState } from "nuqs";
 import { ArrowLeft, ClipboardList, Plus } from "lucide-react";
@@ -91,11 +92,11 @@ function DeskHeading({
   return (
     <header className={styles.heading}>
       <div>
-        <h2>{canRecord ? "Acompanhamento pedagógico" : "Histórico pedagógico"}</h2>
+        <h2>{canRecord ? copyPt.educationalFollowUp : copyPt.academicHistory}</h2>
         <p>
           {canRecord
-            ? "Ocorrências, tratativas e evoluções do aluno."
-            : "Registros anteriores disponíveis para consulta."}
+            ? copyPt.eventsTreatativesAndStudentEvolutions
+            : copyPt.previousRecordsAvailableForConsultation}
         </p>
       </div>
       {canRecord && (
@@ -103,12 +104,12 @@ function DeskHeading({
           {admin && (
             <Button size="sm" variant="secondary" onClick={() => open("intervention")}>
               <ClipboardList aria-hidden="true" />
-              Registrar intervenção
+              {copyPt.registerIntervention}
             </Button>
           )}
           <Button size="sm" onClick={() => open("occurrence")}>
             <Plus aria-hidden="true" />
-            Registrar ocorrência
+            {copyPt.logIncident}
           </Button>
         </div>
       )}
@@ -155,7 +156,7 @@ function StudentDesk({
         <StudentDeskLoading selected={Boolean(selection)} />
       </>
     ) : (
-      <QueryLoading label="Consultando histórico pedagógico" />
+      <QueryLoading label={copyPt.consultingAcademicHistory} />
     );
 
   if (!canRecord && occurrences.data?.total === 0 && interventions.data?.total === 0) return null;
@@ -197,14 +198,14 @@ function DeskDetail({
     <section
       key={selection ? `${selection.kind}:${selection.id}` : "empty"}
       className={styles.detail}
-      aria-label="Detalhe do registro"
+      aria-label={copyPt.registrationDetail}
       tabIndex={0}
     >
       {selection && (
         <div className={styles.mobileBack}>
           <Button size="compact-responsive" variant="ghost" onClick={clear}>
             <ArrowLeft aria-hidden="true" />
-            Todos os registros
+            {copyPt.allRecords}
           </Button>
         </div>
       )}

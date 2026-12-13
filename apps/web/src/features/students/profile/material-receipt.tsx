@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../../../i18n/pt";
 import { useRef, useState, type ReactElement } from "react";
 import type { RouterOutputs } from "@lazuli/api";
 import { Button, CurrencyInput, DialogBody, DialogFooter, Field, Input, Label } from "@lazuli/ui";
@@ -81,7 +81,7 @@ export function MaterialReceipt({
       />
       <DialogFooter>
         <Button variant="secondary" onClick={onBack} disabled={mutation.isPending}>
-          Voltar
+          {copyPt.back2}
         </Button>
         <Button
           disabled={mutation.isPending || !input.success || !canRegisterReceipt(draft)}
@@ -174,10 +174,10 @@ function canRegisterReceipt({ terms, date, today }: ReceiptDraft): boolean {
 }
 
 function receiptActionLabel(pending: boolean, terms: ContractMaterialInput | undefined): string {
-  if (pending) return "Registrando…";
+  if (pending) return copyPt.registeringEllipsis;
   return terms?.scholarshipPct === FULL_SCHOLARSHIP_PERCENT
-    ? "Confirmar bolsa integral"
-    : "Registrar pagamento";
+    ? copyPt.confirmFullScholarship
+    : copyPt.registerPayment;
 }
 
 function ReceiptFields({
@@ -199,7 +199,7 @@ function ReceiptFields({
       <fieldset disabled={pending} className="grid gap-4 py-4 sm:grid-cols-2">
         <ReceiptBook target={target} draft={draft} catalog={catalog} />
         <Field name="material-paid-on">
-          <Label>Data do pagamento</Label>
+          <Label>{copyPt.dateOfPayment}</Label>
           <Input
             name="material-paid-on"
             autoFocus={Boolean(target.stageId)}
@@ -211,7 +211,7 @@ function ReceiptFields({
         </Field>
         {prices.data === null && !target.agreedPriceCents && (
           <Field name="material-price">
-            <Label>Valor combinado (R$)</Label>
+            <Label>{copyPt.combinedValueR}</Label>
             <CurrencyInput
               name="material-price"
               value={draft.manualPrice}
@@ -235,7 +235,7 @@ function ReceiptFields({
               void catalog.refetch();
             }}
           >
-            Tentar carregar o material
+            {copyPt.tryLoadingTheMaterial}
           </Button>
         )}
         {error !== undefined && <p role="alert">{error}</p>}

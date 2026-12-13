@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 import { teachingWeek, type TeachingDay } from "./formation-calendar";
 import { weekdays } from "./shared";
@@ -19,12 +20,12 @@ export function WeekHeader({
     <thead>
       <tr>
         <th scope="col" className={styles.hourHead}>
-          Hora
+          {copyPt.time}
         </th>
         {days.map((weekday) => (
           <th key={weekday} scope="col" data-day-selected={weekday === day}>
             {weekdayLabel(weekday)}
-            {weekday === "SATURDAY" && <small className={styles.saturday}>até 12h</small>}
+            {weekday === "SATURDAY" && <small className={styles.saturday}>{copyPt.until12H}</small>}
           </th>
         ))}
       </tr>

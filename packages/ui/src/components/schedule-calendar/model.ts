@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt.json";
 import type { CalendarInterval, CalendarRangeSelection } from "./types";
 
 const MINUTES_PER_HOUR = 60;
@@ -52,11 +53,11 @@ function intervalError(range: CalendarInterval): string | undefined {
     !/^\d{4}-\d{2}-\d{2}$/.test(range.date) ||
     calendarDateKey(calendarWallDate(range.date)) !== range.date
   )
-    return "Informe uma data válida.";
+    return copyPt.enterAValidDate;
   const clock = /^([01]\d|2[0-3]):[0-5]\d$/;
   if (!clock.test(range.startTime) || !(clock.test(range.endTime) || range.endTime === "24:00"))
-    return "Informe início e fim em hh:mm.";
-  if (range.endTime <= range.startTime) return "O fim precisa ser depois do início.";
+    return copyPt.enterStartAndEndInHhMm;
+  if (range.endTime <= range.startTime) return copyPt.theEndMustBeAfterTheBeginning3;
   return undefined;
 }
 export function selectionError(
@@ -67,7 +68,7 @@ export function selectionError(
   if (invalid) return invalid;
   const minimum = selection.minimum;
   if (minimum && `${range.date} ${range.startTime}` < `${minimum.date} ${minimum.time}`)
-    return "Este horário não está disponível. Escolha um horário posterior.";
+    return copyPt.thisTimeIsNotAvailableChooseALaterTime;
   const blocked = selection.blocked?.find(
     (item) =>
       item.date === range.date && item.startTime < range.endTime && range.startTime < item.endTime,

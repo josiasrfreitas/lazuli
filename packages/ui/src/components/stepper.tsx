@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../i18n/pt.json";
 import { forwardRef, type ComponentPropsWithoutRef, type ReactElement } from "react";
 
 import { cva } from "class-variance-authority";
@@ -127,7 +127,9 @@ function StepperStep({
             <StepIndicator index={index} state={state} />
             <span className={stepLabelVariants({ state })}>
               {step.label}
-              {state === COMPLETE_DISABLED && <span className="sr-only"> (concluída)</span>}
+              {state === COMPLETE_DISABLED && (
+                <span className="sr-only"> {copyPt.parentheticalCompleted}</span>
+              )}
             </span>
           </button>
         ) : (
@@ -136,7 +138,7 @@ function StepperStep({
             <span className={stepLabelVariants({ state })}>
               {step.label}
               {state === "complete" || state === COMPLETE_DISABLED ? (
-                <span className="sr-only"> (concluída)</span>
+                <span className="sr-only"> {copyPt.parentheticalCompleted}</span>
               ) : null}
             </span>
           </>
@@ -150,7 +152,7 @@ function StepperStep({
  * Horizontal step indicator for wizards. An optional callback enables navigation.
  */
 export const Stepper = forwardRef<HTMLOListElement, StepperProps>(
-  ({ activeIndex, className, label = "Etapas", steps, onStepChange, ...props }, ref) => (
+  ({ activeIndex, className, label = copyPt.steps, steps, onStepChange, ...props }, ref) => (
     <ol
       {...props}
       aria-label={label}

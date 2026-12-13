@@ -1,3 +1,5 @@
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import { useState, type FormEvent, type ReactElement } from "react";
 import { TextControl } from "~/features/classes/form-controls";
 import { TaskDialog } from "~/features/shared/task-form";
@@ -24,7 +26,11 @@ export function PlacementDateDialog({ row, board, onFeedback, onClose }: Props):
     onSuccess: async (_result, input) => {
       await refresh();
       onFeedback(
-        `Vigência da proposta de ${row.studentName} alterada para ${formatDateOnlyBR(input.effectiveDate)}.`,
+        formatMessage(
+          copyPt.formatProposalPeriodForChangedTo,
+          row.studentName,
+          formatDateOnlyBR(input.effectiveDate),
+        ),
       );
       onClose();
     },
@@ -38,7 +44,7 @@ export function PlacementDateDialog({ row, board, onFeedback, onClose }: Props):
       effectiveDate < dateOnly(board.semester.startDate) ||
       effectiveDate > dateOnly(board.semester.endDate)
     ) {
-      setError("Informe uma data de hoje em diante, dentro do período letivo.");
+      setError(copyPt.enterDateFromTodayWithinSchoolPeriod);
       return;
     }
     if (!save.isPending && !row.publishedAt && !row.declinedAt)
@@ -59,7 +65,7 @@ export function PlacementDateDialog({ row, board, onFeedback, onClose }: Props):
     <TaskDialog
       compactHeader
       size="compact"
-      title="Corrigir vigência da proposta"
+      title={copyPt.correctTheDurationOfTheProposal}
       description={row.studentName}
       formId="review-placement-date"
       firstField="review-effective-date"
@@ -96,8 +102,8 @@ export function PlacementDateField({
     <div className="max-w-44">
       <TextControl
         name="review-effective-date"
-        label="Vigência proposta"
-        placeholder="dd/mm/aaaa"
+        label={copyPt.proposedDuration}
+        placeholder={copyPt.ddMmYyyyLabel}
         inputMode="numeric"
         value={value}
         error={error}

@@ -1,3 +1,5 @@
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 import { UserRound } from "lucide-react";
 import { FormSection, Button, SegmentedControl, SegmentedControlItem } from "@lazuli/ui";
@@ -14,7 +16,7 @@ export function RecordRoster({
   return (
     <FormSection
       className="min-w-0 lg:col-span-2"
-      title="Chamada"
+      title={copyPt.attendance2}
       action={
         <span className="text-caption text-muted-foreground">
           {editor.present} {editor.present === 1 ? "presente" : "presentes"}
@@ -32,11 +34,11 @@ export function RecordRoster({
             <RosterName editor={editor} row={row} />
             <PresenceControl editor={editor} row={row} />
             {!row.reviewed && (
-              <p className="text-caption text-warning">Presença pendente de revisão</p>
+              <p className="text-caption text-warning">{copyPt.pendingReviewAttendance}</p>
             )}
             {declarations.some((entry) => entry.enrollmentId === row.enrollmentId) && (
               <p className="text-caption text-muted-foreground">
-                Declaração recebida · confira a presença
+                {copyPt.declarationReceivedCheckAttendance}
               </p>
             )}
           </div>
@@ -46,8 +48,8 @@ export function RecordRoster({
   );
 }
 function contentLabel(row: Row): string {
-  if (row.status === "ABSENT") return "Sem realizado";
-  return row.draft.account.trim() ? "Relato preenchido" : "Relato pendente";
+  if (row.status === "ABSENT") return copyPt.unrealised;
+  return row.draft.account.trim() ? copyPt.reportCompleted : copyPt.pendingReport;
 }
 function RosterName({ editor, row }: Props & { row: Row }): ReactElement {
   if (editor.regular) return <p className="text-sm font-medium">{row.name}</p>;
@@ -59,7 +61,7 @@ function RosterName({ editor, row }: Props & { row: Row }): ReactElement {
         type="button"
         className="max-w-full justify-start"
         aria-pressed={row.enrollmentId === editor.selected}
-        aria-label={`Realizado por ${row.name}`}
+        aria-label={formatMessage(copyPt.formatCompletedBy, row.name)}
         onClick={() => {
           editor.setSelected(row.enrollmentId);
           editor.focus("performed-content");
@@ -78,14 +80,15 @@ function PresenceControl({ editor, row }: Props & { row: Row }): ReactElement {
   if (editor.opened.attendanceReadOnly)
     return (
       <p className="text-caption text-muted-foreground">
-        {row.status === "PRESENT" ? "Presente" : "Falta"} · Chamada confirmada
+        {row.status === "PRESENT" ? copyPt.present : copyPt.absence}{" "}
+        {copyPt.bulletConfirmedAttendance}
       </p>
     );
   return (
     <SegmentedControl
       size="sm"
       value={row.reviewed ? row.status : null}
-      aria-label={`Presença de ${row.name}`}
+      aria-label={formatMessage(copyPt.formatAttendanceFor3, row.name)}
       onValueChange={(status) => {
         if (status === "PRESENT" || status === "ABSENT")
           editor.setRows((current) =>
@@ -100,12 +103,15 @@ function PresenceControl({ editor, row }: Props & { row: Row }): ReactElement {
       <SegmentedControlItem
         id={row.enrollmentId === editor.rows[0]?.enrollmentId ? "presence-first" : undefined}
         value="PRESENT"
-        aria-label={`${row.name}: presente`}
+        aria-label={formatMessage(copyPt.formatPresent, row.name)}
       >
-        Presente
+        {copyPt.present}
       </SegmentedControlItem>
-      <SegmentedControlItem value="ABSENT" aria-label={`${row.name}: falta`}>
-        Falta
+      <SegmentedControlItem
+        value="ABSENT"
+        aria-label={formatMessage(copyPt.formatAbsent, row.name)}
+      >
+        {copyPt.absence}
       </SegmentedControlItem>
     </SegmentedControl>
   );
@@ -123,7 +129,7 @@ export function RecordContent({ editor }: Props): ReactElement {
       {editor.regular ? <SharedContent editor={editor} /> : <IndividualContent editor={editor} />}
       <details className="text-caption">
         <summary className="w-fit cursor-pointer py-1 text-interactive">
-          Plano registrado para esta aula
+          {copyPt.planRegisteredForThisLesson}
         </summary>
         <PlannedReference
           value={
@@ -138,7 +144,7 @@ function SharedContent({ editor }: Props): ReactElement {
   if (editor.present === 0)
     return (
       <p className="text-sm text-muted-foreground">
-        Sem presentes nesta aula. Registre abaixo a observação do encontro.
+        {copyPt.noStudentsPresentLessonRegisterBelowObservationMeeting}
       </p>
     );
   const session = editor.opened.session;
@@ -163,11 +169,11 @@ function SharedContent({ editor }: Props): ReactElement {
 function IndividualContent({ editor }: Props): ReactElement {
   const active = editor.active;
   if (!active)
-    return <p className="text-sm text-muted-foreground">Selecione um aluno na chamada.</p>;
+    return <p className="text-sm text-muted-foreground">{copyPt.selectAStudentOnAttendance}</p>;
   if (active.status === "ABSENT") {
     return (
       <p className="text-sm text-muted-foreground">
-        Este aluno está marcado como falta. A baixa não incluirá conteúdo realizado para ele.
+        {copyPt.studentMarkedAbsentLessonContentWillTowardTheirProgress}
       </p>
     );
   }
@@ -201,11 +207,11 @@ function IndividualContent({ editor }: Props): ReactElement {
 function contentHeading(editor: RecordEditor): { title: string; description: string } {
   if (editor.regular)
     return {
-      title: "Realizado pela turma",
-      description: "Um registro compartilhado por este encontro.",
+      title: copyPt.directedByTheClass,
+      description: copyPt.aRecordSharedByThisMeeting,
     };
   return {
-    title: editor.active?.name ?? "Conteúdo individual",
-    description: editor.active?.stage ?? "Selecione um aluno na chamada.",
+    title: editor.active?.name ?? copyPt.individualContent,
+    description: editor.active?.stage ?? copyPt.selectAStudentOnAttendance,
   };
 }

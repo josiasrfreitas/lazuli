@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 import { InlineSkeleton } from "@lazuli/ui";
 
@@ -11,7 +12,7 @@ export function FinancialDialogLoading({
   return (
     <div role="status" aria-busy="true" className="grid min-w-0 gap-5 py-4">
       <span className="sr-only">
-        {termination ? "Calculando valores da rescisão" : "Carregando parcelas para negociação"}
+        {termination ? copyPt.calculatingTerminationValues : copyPt.loadingTradingInstallments}
       </span>
       {termination && <InlineSkeleton aria-hidden="true" className="h-16 w-full rounded-md" />}
       <div aria-hidden="true" className="grid min-w-0 gap-6 md:grid-cols-2">

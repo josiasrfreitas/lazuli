@@ -1,5 +1,6 @@
 "use client";
-
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, Pencil, ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@lazuli/ui";
@@ -90,16 +91,16 @@ function WorkshopHeader({
   return (
     <header className={styles.header}>
       <h1>
-        <span className={styles.titleFull}>Calendário acadêmico</span>
-        <span className={styles.titleShort}>Calendário</span>
+        <span className={styles.titleFull}>{copyPt.academicCalendar}</span>
+        <span className={styles.titleShort}>{copyPt.calendar}</span>
       </h1>
-      {!data && <span className={styles.sample}>Prévia · dados ilustrativos</span>}
+      {!data && <span className={styles.sample}>{copyPt.previaIllustrativeData}</span>}
       {actions && <div className={styles.headerActions}>{actions}</div>}
       <div className={styles.year}>
         <Button
           size="icon-sm"
           variant="ghost"
-          aria-label="Ano anterior"
+          aria-label={copyPt.previousYear}
           disabled={year <= MIN_YEAR}
           onClick={() => {
             setYear(year - 1);
@@ -112,7 +113,7 @@ function WorkshopHeader({
         <Button
           size="icon-sm"
           variant="ghost"
-          aria-label="Próximo ano"
+          aria-label={copyPt.nextYear}
           disabled={year >= MAX_YEAR}
           onClick={() => {
             setYear(year + 1);
@@ -136,7 +137,7 @@ function WorkshopOverview({
           <Fragment key={name}>
             {index % SEMESTER_MONTHS === 0 && (
               <h2 className={styles.groupTitle}>
-                {index === 0 ? "1º semestre" : "2º semestre"}
+                {index === 0 ? copyPt.firstSemester : copyPt.secondSemester}
                 <small>{semesterRange({ data, year, index })}</small>
               </h2>
             )}
@@ -167,13 +168,13 @@ function WorkshopDetail({
       <div className={styles.detailToolbar}>
         <Button variant="ghost" onClick={reset}>
           <ArrowLeft />
-          Voltar ao ano
+          {copyPt.backToTheYear}
         </Button>
         <div className={styles.monthNav}>
           <Button
             size="icon-sm"
             variant="ghost"
-            aria-label="Mês anterior"
+            aria-label={copyPt.previousMonth}
             disabled={month === 0}
             onClick={() => openMonth(month - 1)}
           >
@@ -185,7 +186,7 @@ function WorkshopDetail({
           <Button
             size="icon-sm"
             variant="ghost"
-            aria-label="Próximo mês"
+            aria-label={copyPt.nextMonth}
             disabled={month === LAST_MONTH}
             onClick={() => openMonth(month + 1)}
           >
@@ -213,7 +214,7 @@ function WorkshopDetail({
               </p>
             </div>
             <Button variant="ghost" onClick={() => onEditEvent?.(item.id)}>
-              <Pencil aria-hidden="true" /> Editar evento
+              <Pencil aria-hidden="true" /> {copyPt.editEvent}
             </Button>
           </div>
         ))}
@@ -235,13 +236,13 @@ function workshopKinds({ year, dayInfo }: WorkshopState): Set<string> {
 
 function Legend({ kinds }: { kinds?: Set<string> | undefined }): ReactElement {
   return (
-    <div className={styles.legend} aria-label="Legenda do calendário">
+    <div className={styles.legend} aria-label={copyPt.calendarLabel}>
       {[
-        ["vacation", "Férias acadêmicas"],
-        ["unknown", "Período não configurado"],
+        ["vacation", copyPt.academicHolidays],
+        ["unknown", copyPt.periodNotConfigured],
         ["holiday", "Feriado / recesso"],
-        ["boundary", "Início / fim do semestre"],
-        ["event", "Evento"],
+        ["boundary", copyPt.startEndOfSemester],
+        ["event", copyPt.event],
       ]
         .filter(([kind]) => !kinds || kinds.has(kind!))
         .map(([kind, label]) => (
@@ -285,7 +286,7 @@ function MonthGrid({
       type="button"
       className={styles.month}
       data-compact="true"
-      aria-label={`Abrir ${MONTHS[month]} de ${year}`}
+      aria-label={formatMessage(copyPt.formatOpenFor, MONTHS[month], year)}
       onClick={onMonth}
     >
       {content}
@@ -304,7 +305,7 @@ function semesterRange({
   year: number;
   index: number;
 }): string {
-  if (!data) return index === 0 ? "02 fev — 30 jun" : "03 ago — 18 dez";
+  if (!data) return index === 0 ? copyPt.value02Feb30Jun : copyPt.value03Aug18Dec;
   return data.periods
     .filter(
       (period) =>
@@ -356,7 +357,7 @@ function MonthContent({
               key={date}
               className={styles.day}
               data-kind={info.kind}
-              title={`${index + 1} de ${MONTHS[month]} · ${info.label}`}
+              title={formatMessage(copyPt.formatOf4, index + 1, MONTHS[month], info.label)}
             >
               {index + 1}
               {!!info.markers?.length && (
@@ -372,7 +373,7 @@ function MonthContent({
               key={date}
               className={styles.day}
               data-kind={info.kind}
-              aria-label={`${index + 1} de ${MONTHS[month]}, ${info.label}`}
+              aria-label={formatMessage(copyPt.formatOf6, index + 1, MONTHS[month], info.label)}
             >
               <span>{index + 1}</span>
               {(info.kind !== "academic" || !!info.markers?.length) && <small>{info.label}</small>}

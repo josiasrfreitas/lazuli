@@ -1,4 +1,6 @@
 "use client";
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import { StudentAvatar } from "~/components/student-avatar";
 import { useState, type ReactElement } from "react";
 import Link from "next/link";
@@ -22,10 +24,10 @@ type Metrics = RouterOutputs["teachers"]["metrics"];
 type StudentGroup = Metrics["classes"][number] & { students: Student[] };
 type Student = RouterOutputs["teachers"]["metrics"]["students"][number];
 const LEVELS = {
-  HEALTHY: { label: "Saudável", variant: "success" },
-  ATTENTION: { label: "Em atenção", variant: "warning" },
-  PRIORITY: { label: "Prioridade", variant: "destructive" },
-  INSUFFICIENT_DATA: { label: "Sem dados suficientes", variant: "neutral" },
+  HEALTHY: { label: copyPt.healthy, variant: "success" },
+  ATTENTION: { label: copyPt.needsAttention, variant: "warning" },
+  PRIORITY: { label: copyPt.priority, variant: "destructive" },
+  INSUFFICIENT_DATA: { label: copyPt.notEnoughData, variant: "neutral" },
 } as const;
 
 export function TeacherStudents({ id }: { id: string }): ReactElement {
@@ -38,7 +40,7 @@ export function TeacherStudents({ id }: { id: string }): ReactElement {
   const data = query.data;
   const groups = groupStudents(data, { search, highestFirst });
   return (
-    <section className={styles.directory} aria-label="Alunos do docente">
+    <section className={styles.directory} aria-label={copyPt.teacherStudents}>
       <StudentsHeader
         search={search}
         highestFirst={highestFirst}
@@ -48,9 +50,9 @@ export function TeacherStudents({ id }: { id: string }): ReactElement {
       />
       {query.isError && (
         <div role="alert" className={styles.error}>
-          <p>Não foi possível atualizar os alunos.</p>
+          <p>{copyPt.unableToUpdateStudents}</p>
           <Button variant="secondary" size="sm" onClick={() => void query.refetch()}>
-            Tentar novamente
+            {copyPt.tryAgain2}
           </Button>
         </div>
       )}
@@ -69,7 +71,7 @@ function StudentItem({ student }: { student: Student }): ReactElement {
       <Link
         className={styles.student}
         href={`/alunos/${student.id}?secao=pedagogico`}
-        aria-label={`Abrir perfil de ${student.name}`}
+        aria-label={formatMessage(copyPt.formatOpenProfileFor, student.name)}
       >
         <div className={styles.identity}>
           <StudentAvatar name={student.name} colorKey={student.id} size="lg" />
@@ -83,34 +85,34 @@ function StudentItem({ student }: { student: Student }): ReactElement {
           <div
             className={styles.score}
             data-level={student.level}
-            title="Score individual, de 0 a 100"
+            title={copyPt.individualScoreFrom0To100}
           >
             <HeartPulse aria-hidden="true" />
             <strong>{metricNumber(student.score)}</strong>
-            <span>score individual</span>
+            <span>{copyPt.individualScore2}</span>
           </div>
         </div>
         <dl className={styles.facts}>
           <div>
-            <dt>Média das notas</dt>
-            <dd>{student.grades === null ? "Sem notas" : metricNumber(student.grades)}</dd>
+            <dt>{copyPt.averageGrade}</dt>
+            <dd>{student.grades === null ? copyPt.noGrades : metricNumber(student.grades)}</dd>
           </div>
           <div>
-            <dt>Faltas</dt>
+            <dt>{copyPt.absences}</dt>
             <dd>
               {student.attendance.percent === null
-                ? "Sem chamada"
+                ? copyPt.attendanceNotTaken
                 : `${metricNumber(student.attendance.percent)}%`}
             </dd>
           </div>
           <div data-attention={student.pending > 0 || undefined}>
-            <dt>Ocorrências abertas</dt>
+            <dt>{copyPt.openIncidents}</dt>
             <dd>{student.pending}</dd>
           </div>
         </dl>
         <p className={styles.evidence}>
-          {student.availableIndicators} de 4 indicadores disponíveis · {student.healthHeldSessions}{" "}
-          aulas no score
+          {student.availableIndicators} {copyPt.of4IndicatorsAvailableWithSeparator}{" "}
+          {student.healthHeldSessions} {copyPt.lessonsInTheScore}
         </p>
       </Link>
     </li>
@@ -167,16 +169,20 @@ function StudentsHeader({
       <div className={styles.headingTitle}>
         <h2>
           <Users aria-hidden="true" />
-          Alunos por turma
+          {copyPt.studentsPerClass}
         </h2>
-        <p>{count === undefined ? "Carregando…" : `${count} alunos`}</p>
+        <p>
+          {count === undefined
+            ? copyPt.loadingProgress
+            : formatMessage(copyPt.formatStudents, count)}
+        </p>
       </div>
       <div className={styles.headingControls}>
         <Input
           type="search"
           size="sm"
-          aria-label="Buscar aluno pelo nome"
-          placeholder="Buscar aluno"
+          aria-label={copyPt.searchStudentByName}
+          placeholder={copyPt.searchStudents}
           value={search}
           onChange={(event) => onSearch(event.target.value)}
         />
@@ -184,11 +190,15 @@ function StudentsHeader({
           variant="secondary"
           size="sm"
           onClick={onOrder}
-          aria-label={`Ordenar por score: ${highestFirst ? "maior" : "menor"} primeiro. Alterar para ${highestFirst ? "menor" : "maior"} primeiro`}
-          title={`Mostrar ${highestFirst ? "menores" : "maiores"} scores primeiro`}
+          aria-label={formatMessage(
+            copyPt.formatSortByScoreFirstSwitchToFirst,
+            highestFirst ? "maior" : "menor",
+            highestFirst ? "menor" : "maior",
+          )}
+          title={formatMessage(copyPt.formatShowScoresFirst, highestFirst ? "menores" : "maiores")}
         >
           {highestFirst ? <ArrowDownWideNarrow /> : <ArrowDownNarrowWide />}
-          {highestFirst ? "Maior score" : "Menor score"}
+          {highestFirst ? copyPt.biggestScore : copyPt.minorScore}
         </Button>
       </div>
     </header>
@@ -209,11 +219,11 @@ function StudentsGroup({ group }: { group: StudentGroup }): ReactElement {
           </span>
         </div>
         <p>
-          Score médio{" "}
+          {copyPt.averageScore}{" "}
           <strong>
             <HealthScoreValue value={group.score} />
           </strong>
-          <span>de 100</span>
+          <span>{copyPt.of100}</span>
         </p>
       </header>
       <ul className={styles.students}>
@@ -228,11 +238,9 @@ function StudentsGroup({ group }: { group: StudentGroup }): ReactElement {
 function StudentsEmpty({ search }: { search: string }): ReactElement {
   return (
     <EmptyState
-      title={search ? "Nenhum aluno encontrado" : "Nenhum aluno nas turmas atuais"}
+      title={search ? copyPt.noStudentFound : copyPt.noStudentsInTheCurrentClasses}
       description={
-        search
-          ? "Tente outro nome."
-          : "Os alunos aparecerão aqui conforme as matrículas forem vinculadas."
+        search ? copyPt.tryAnotherName : copyPt.theStudentsWillShowUpHereEnrollmentsAreLinked
       }
     />
   );

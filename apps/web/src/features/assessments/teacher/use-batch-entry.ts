@@ -1,4 +1,6 @@
 "use client";
+import { formatMessage } from "../../../i18n/format-message";
+import copyPt from "../../../i18n/pt";
 import { useState, type Dispatch, type SetStateAction } from "react";
 import { parseDateBR } from "~/lib/masks";
 import { formatDateOnlyBR } from "~/lib/format";
@@ -73,7 +75,12 @@ export function useBatchEntry({
     const plan = planBatch({ rows, drafts, slot, assessedOn, recoveryReason, correctionReason });
     if (!plan.ok) {
       setErrors(Object.fromEntries(plan.errors.map((item) => [item.progressId, item.message])));
-      setNotice(`Revise ${countLabel(plan.errors.length, ["aluno", "alunos"])} antes de salvar.`);
+      setNotice(
+        formatMessage(
+          copyPt.formatReviewBeforeSaving,
+          countLabel(plan.errors.length, ["aluno", "alunos"]),
+        ),
+      );
       return false;
     }
     if (plan.entries.length === 0) return false;
@@ -89,7 +96,7 @@ export function useBatchEntry({
         setCorrectionReason,
       });
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : "Não foi possível salvar as notas.");
+      setNotice(error instanceof Error ? error.message : copyPt.unableToSaveGrades);
       return false;
     }
   }
@@ -122,8 +129,8 @@ type SaveResult = Awaited<
 >[number];
 
 function dateProblem(assessedOn: string | null, today: string): string {
-  if (!assessedOn) return "Informe a data no formato dd/mm/aaaa.";
-  return assessedOn > today ? "A data não pode estar no futuro." : "";
+  if (!assessedOn) return copyPt.pleaseEnterTheDateInDdMmYyyy;
+  return assessedOn > today ? copyPt.theDateCantBeInTheFuture : "";
 }
 
 function countLabel(count: number, [one, many]: [string, string]): string {
@@ -131,9 +138,10 @@ function countLabel(count: number, [one, many]: [string, string]): string {
 }
 
 function saveNotice(saved: number, failed: number): string {
-  if (failed === 0) return `${countLabel(saved, ["nota salva", "notas salvas"])}.`;
-  const review = failed === 1 ? "1 aluno precisa" : `${failed} alunos precisam`;
-  return `${saved} salvas · ${review} de revisão.`;
+  if (failed === 0) return `${countLabel(saved, [copyPt.savedGrade, copyPt.savedGrades])}.`;
+  const review =
+    failed === 1 ? copyPt.value1StudentNeeds : formatMessage(copyPt.formatStudentsNeed, failed);
+  return formatMessage(copyPt.formatSavedForReview, saved, review);
 }
 
 function draftSummary(

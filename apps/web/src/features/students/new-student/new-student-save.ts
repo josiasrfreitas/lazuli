@@ -1,3 +1,5 @@
+import { formatMessage } from "../../../i18n/format-message";
+import copyPt from "../../../i18n/pt";
 import type { RouterInputs } from "@lazuli/api";
 import type { RegistrationDocumentKind } from "@lazuli/domain";
 import { studentIntakeEnrollSchema, studentIntakeResumeSchema } from "@lazuli/validators";
@@ -26,12 +28,12 @@ export function intakeSaveIssue({
   stageId: string | null;
   waitingPlacement: boolean;
 }): string | undefined {
-  if (blockedLead) return "Confira o vínculo do lead antes de salvar o aluno.";
-  if (waitingPlacement) return "Conclua o nivelamento do lead antes de criar o aluno.";
+  if (blockedLead) return copyPt.checkOutLeadLinkBeforeYouSaveStudent;
+  if (waitingPlacement) return copyPt.completeLeadPlacementTestBeforeCreatingTheStudent;
   if (selectedId && (optionsFetching || !selected))
-    return "Confira a turma na etapa pedagógica antes de salvar.";
+    return copyPt.checkOutClassAcademicStageBeforeSaving;
   if (entryPeriod === "CURRENT" && selected && !stageId)
-    return "Conclua o nivelamento antes de confirmar a turma.";
+    return copyPt.finishThePlacementTestBeforeYouConfirmTheClass;
   return undefined;
 }
 
@@ -65,10 +67,10 @@ export type IntakePendingItem = {
 };
 
 const DOCUMENT_LABELS: Record<RegistrationDocumentKind, string> = {
-  student: "identidade do aluno",
-  guardian: "identidade do responsável",
-  residence: "comprovante de residência",
-  photo: "foto do aluno",
+  student: copyPt.studentIdentity2,
+  guardian: copyPt.identityOfTheGuardian2,
+  residence: copyPt.proofOfResidence2,
+  photo: copyPt.studentPhoto2,
 };
 
 export function intakePendingItems({
@@ -97,24 +99,26 @@ export function intakePendingItems({
   if (!withContract && !existingContract)
     items.push({
       kind: "contract",
-      label: "Concluir o contrato. Os dados do contrato em rascunho não serão salvos.",
+      label: copyPt.finishContractContractDataDraftWillNotSaved,
     });
   if (missingDocuments === null || missingDocuments.length > 0)
     items.push({
       kind: "documents",
       label: missingDocuments
-        ? `Anexar ${missingDocuments.map((kind) => DOCUMENT_LABELS[kind]).join(", ")}.`
-        : "Conferir os anexos cadastrais.",
+        ? formatMessage(
+            copyPt.formatAttach,
+            missingDocuments.map((kind) => DOCUMENT_LABELS[kind]).join(", "),
+          )
+        : copyPt.checkTheRegistrationAttachments,
     });
   return items;
 }
 
 function pendingClassLabel(entryPeriod: "CURRENT" | "NEXT", waitingPlacement: boolean): string {
-  if (entryPeriod === "NEXT")
-    return "Escolher um encaixe na formação de turmas do próximo semestre.";
+  if (entryPeriod === "NEXT") return copyPt.chooseAFitInNextSemestersClassFormation;
   return waitingPlacement
-    ? "Concluir o nivelamento e escolher a turma."
-    : "Definir a turma na página do aluno.";
+    ? copyPt.finishThePlacementTestAndChooseTheClass
+    : copyPt.setTheClassOnTheStudentPage;
 }
 
 type IntakeCommand =
@@ -155,7 +159,7 @@ export function parseIntakeCommand({
     });
     return parsed.success
       ? { input: parsed.data }
-      : { error: parsed.error.issues[0]?.message ?? "Confira os dados do aluno." };
+      : { error: parsed.error.issues[0]?.message ?? copyPt.checkTheStudentsData };
   }
   const parsed = studentIntakeEnrollSchema.safeParse({
     commandId,
@@ -166,5 +170,5 @@ export function parseIntakeCommand({
   });
   return parsed.success
     ? { input: parsed.data }
-    : { error: parsed.error.issues[0]?.message ?? "Confira os dados do aluno." };
+    : { error: parsed.error.issues[0]?.message ?? copyPt.checkTheStudentsData };
 }

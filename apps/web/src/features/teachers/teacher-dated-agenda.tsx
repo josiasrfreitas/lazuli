@@ -1,4 +1,6 @@
 "use client";
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import { useState, type ReactElement } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -30,15 +32,14 @@ export function TeacherDatedAgenda({ id, back }: { id: string; back: string }): 
   const visible = events.filter((event) => event.date >= range.from && event.date <= range.through);
   const hours = occupiedHours(visible);
   return (
-    <section className={styles.agenda} aria-label="Agenda do docente">
+    <section className={styles.agenda} aria-label={copyPt.teachersSchedule}>
       <div>
-        <h2>Agenda do docente</h2>
+        <h2>{copyPt.teachersSchedule}</h2>
         <p className="text-caption text-muted-foreground">
-          Aulas, atendimentos e experimentais · horário de São Paulo
+          {copyPt.lessonsAppointmentsAndTrialLessonsSaoPauloTime}
         </p>
         <p className="mt-1 text-caption text-muted-foreground">
-          Clique em uma aula futura para escolher um substituto só para aquela data. Aulas já
-          iniciadas ou com registros ficam bloqueadas.
+          {copyPt.clickFutureLessonChooseReplacementDateOrRecordsBlocked}
         </p>
       </div>
       <ScheduleCalendar
@@ -56,8 +57,8 @@ export function TeacherDatedAgenda({ id, back }: { id: string; back: string }): 
         onEventActivate={(event) =>
           event.meeting ? setMeeting(event.meeting) : router.push(event.href)
         }
-        label="Aulas e atendimentos do docente"
-        emptyMessage="Nenhuma aula ou atendimento neste período."
+        label={copyPt.teacherLessonsAndAppointments}
+        emptyMessage={copyPt.noLessonsOrAttendanceDuringThisPeriod}
       />
       {meeting && <MeetingDialog meeting={meeting} back={back} onClose={() => setMeeting(null)} />}
     </section>
@@ -74,8 +75,8 @@ function agendaEvents(data: Week, teacherId: string): Event[] {
         endTime: row.endTime,
         title: row.className,
         subtitle: row.substituteTeacherId
-          ? `Substituição · ${row.substituteTeacherName ?? "Docente"}`
-          : (row.stageName ?? "Aula"),
+          ? formatMessage(copyPt.formatSubstitution, row.substituteTeacherName ?? copyPt.teacher)
+          : (row.stageName ?? copyPt.lesson),
         tone:
           row.substituteTeacherId && row.substituteTeacherId !== teacherId
             ? ("warning" as const)
@@ -85,12 +86,11 @@ function agendaEvents(data: Week, teacherId: string): Event[] {
         ...(row.editable
           ? {
               description: row.substituteTeacherId
-                ? "Consultar substituição"
-                : "Clique para registrar uma substituição nesta aula",
+                ? copyPt.consultReplacement
+                : copyPt.clickToRegisterAReplacementInThisLesson,
             }
           : {
-              disabledReason:
-                "Esta aula já começou ou possui registros. Não é possível alterar o docente.",
+              disabledReason: copyPt.lessonHasAlreadyStartedOrHasPossibleChangeTeacher,
             }),
         href: `/turmas/${row.classId}`,
       })),
@@ -102,7 +102,7 @@ function agendaEvents(data: Week, teacherId: string): Event[] {
         startTime: row.startTime,
         endTime: row.endTime,
         title: row.studentName,
-        subtitle: "Atendimento",
+        subtitle: copyPt.service,
         tone: "accent" as const,
         href: `/alunos/${row.studentId}?secao=pedagogico`,
       })),
@@ -114,7 +114,7 @@ function agendaEvents(data: Week, teacherId: string): Event[] {
         startTime: row.startTime,
         endTime: row.endTime,
         title: row.candidateName,
-        subtitle: "Experimental",
+        subtitle: copyPt.trial,
         tone: "neutral" as const,
         href: `/interessados/${row.candidateId}`,
       })),

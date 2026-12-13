@@ -1,4 +1,6 @@
 "use client";
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import Link from "next/link";
 import { studentFollowUpHref } from "./student-navigation";
 import type { ReactElement } from "react";
@@ -10,18 +12,18 @@ export type Occurrence = RouterOutputs["occurrences"]["byId"];
 export type Intervention = RouterOutputs["interventions"]["byId"];
 export type OccurrenceRow = RouterOutputs["occurrences"]["list"]["rows"][number];
 export const OCCURRENCE_STATUS = {
-  OPEN: "Aberta",
-  FOLLOWING_UP: "Em acompanhamento",
-  CLOSED: "Encerrada",
+  OPEN: copyPt.openFeminine,
+  FOLLOWING_UP: copyPt.inFollowUp,
+  CLOSED: copyPt.closed,
 } as const;
 
 export const CATEGORY = {
   MATERIAL: "Material",
-  HOMEWORK: "Atividade de casa",
-  PARTICIPATION: "Participação",
-  BEHAVIOR: "Convivência",
-  LEARNING: "Aprendizagem",
-  OTHER: "Outro contexto",
+  HOMEWORK: copyPt.homeActivity,
+  PARTICIPATION: copyPt.participation2,
+  BEHAVIOR: copyPt.socialSkills,
+  LEARNING: copyPt.learning,
+  OTHER: copyPt.otherContext,
 } as const;
 export function dateLabel(date: Date | string): string {
   return new Intl.DateTimeFormat("pt-BR", {
@@ -49,14 +51,14 @@ export function QueryState({
   error: { message: string } | null;
   retry: () => void;
 }): ReactElement | null {
-  if (pending) return <QueryLoading label="Carregando acompanhamento" />;
+  if (pending) return <QueryLoading label={copyPt.loadingAccompaniment} />;
   if (error)
     return (
       <ToastAlert variant="destructive">
         {error.message}
         <Button variant="secondary" onClick={retry}>
           <RefreshCw aria-hidden="true" />
-          Tentar novamente
+          {copyPt.tryAgain2}
         </Button>
       </ToastAlert>
     );
@@ -66,8 +68,8 @@ export function FollowUpEmpty({ kind }: { kind: string }): ReactElement {
   return (
     <EmptyState
       icon={<MessagesSquare />}
-      title={`Nenhuma ${kind} encontrada`}
-      description="Os registros aparecerão aqui conforme o acompanhamento da equipe. Você também pode ajustar os filtros."
+      title={formatMessage(copyPt.formatNoFound, kind)}
+      description={copyPt.theRecordsWillAppearHereAsAlsoAdjustFilters}
     />
   );
 }
@@ -78,7 +80,7 @@ export function BackLink(): ReactElement {
       className="inline-flex min-h-11 items-center gap-2 text-caption text-muted-foreground hover:text-interactive"
     >
       <ArrowLeft className="size-4" />
-      Acompanhamento
+      {copyPt.monitoring}
     </Link>
   );
 }
@@ -94,7 +96,7 @@ export function OccurrenceLink({ row }: { row: OccurrenceRow }): ReactElement {
       </div>
       <p className="text-caption text-muted-foreground">
         {dateLabel(row.classSession?.date ?? row.occurredOn ?? row.createdAt)} ·{" "}
-        {row.classSession?.class.portalClassName ?? "Fora de Aula"}
+        {row.classSession?.class.portalClassName ?? copyPt.outOfLessonTitle}
       </p>
       <p className="text-caption text-muted-foreground">
         {CATEGORY[row.category]} · {row.recordedBy.name}

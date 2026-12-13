@@ -1,5 +1,6 @@
 "use client";
-
+import { formatMessage } from "../../../i18n/format-message";
+import copyPt from "../../../i18n/pt";
 import { useCallback, useEffect, useRef, useState, type ReactElement, type RefObject } from "react";
 import { parseAsString, useQueryState } from "nuqs";
 import type { RouterOutputs } from "@lazuli/api";
@@ -44,7 +45,7 @@ type StudentEvent = CalendarEvent & {
   cancelled: boolean;
   lesson?: Agenda["lessons"][number];
 };
-const TEACHER_UNASSIGNED = "Docente a definir";
+const TEACHER_UNASSIGNED = copyPt.teacherTbd;
 
 type AgendaController = {
   appointmentId: string | null;
@@ -249,7 +250,7 @@ function AgendaDialogView({
       }}
     >
       <DialogTrigger render={<Button size="sm" variant={secondary ? "secondary" : "primary"} />}>
-        <CalendarDays aria-hidden="true" /> Agenda
+        <CalendarDays aria-hidden="true" /> {copyPt.schedule}
       </DialogTrigger>
       <DialogPortal>
         <DialogBackdrop />
@@ -341,11 +342,13 @@ function AgendaLanding({
   return (
     <>
       <DialogHeader>
-        <DialogTitle>Agenda do aluno</DialogTitle>
-        <DialogDescription>{profile.contact.fullName} · Aulas e atendimentos</DialogDescription>
+        <DialogTitle>{copyPt.studentSchedule}</DialogTitle>
+        <DialogDescription>
+          {profile.contact.fullName} {copyPt.bulletLessonsAndAppointments}
+        </DialogDescription>
       </DialogHeader>
       {wrongStudent && (
-        <ToastAlert variant="warning">Este atendimento pertence a outro aluno.</ToastAlert>
+        <ToastAlert variant="warning">{copyPt.thisAppointmentBelongsToAnotherStudent}</ToastAlert>
       )}
       {scheduling ? (
         <StudentAgendaScheduling
@@ -374,11 +377,11 @@ function AgendaCalendarDefault({
   return (
     <>
       <div className={styles.calendar}>{calendar}</div>
-      <div className={styles.legend} aria-label="Tipos de compromisso">
-        <span data-kind="regular">Aula regular</span>
-        <span data-kind="personalized">Aula PPT</span>
-        <span data-kind="appointment">Atendimento</span>
-        {!canSchedule && <p>Novos atendimentos ficam disponíveis com uma matrícula vigente.</p>}
+      <div className={styles.legend} aria-label={copyPt.typesOfCommitment}>
+        <span data-kind="regular">{copyPt.regularLesson}</span>
+        <span data-kind="personalized">{copyPt.pptLesson}</span>
+        <span data-kind="appointment">{copyPt.service}</span>
+        {!canSchedule && <p>{copyPt.newAppointmentIsAvailableWithACurrentEnrollment}</p>}
       </div>
     </>
   );
@@ -463,8 +466,8 @@ function StudentAgendaCalendar({
       widthBehavior="scroll"
       expandedEventWidth={320}
       timeZone="America/Sao_Paulo"
-      label="Compromissos do aluno"
-      emptyMessage="Nenhuma aula ou atendimento neste período."
+      label={copyPt.studentsCommitments}
+      emptyMessage={copyPt.noLessonsOrAttendanceDuringThisPeriod}
       status={status}
       errorMessage="Não foi possível carregar a agenda do aluno."
       onRetry={onRetry}
@@ -487,7 +490,7 @@ function agendaStatus(error: boolean, pending: boolean): "error" | "loading" | "
 function CalendarCreateAction({ onCreate }: { onCreate: () => void }): ReactElement {
   return (
     <Button id="student-agenda-new" size="sm" onClick={() => onCreate()}>
-      <Plus aria-hidden="true" /> Novo atendimento
+      <Plus aria-hidden="true" /> {copyPt.newAppointment2}
     </Button>
   );
 }
@@ -535,7 +538,15 @@ function AgendaEventButton({
       data-expanded={context.expanded || undefined}
       disabled={context.disabled || !interactive}
       onClick={context.activate}
-      aria-label={`${event.title}, ${event.date}, ${event.startTime} às ${event.endTime}. ${event.subtitle}. ${event.statusLabel}`}
+      aria-label={formatMessage(
+        copyPt.formatAgendaEvent,
+        event.title,
+        event.date,
+        event.startTime,
+        event.endTime,
+        event.subtitle,
+        event.statusLabel,
+      )}
     >
       <strong data-calendar-detail>{event.title}</strong>
       <span className={styles.eventTime} data-calendar-detail>
@@ -562,7 +573,7 @@ function ProjectedLessonDetails({
     <>
       <div className="mb-3">
         <Button variant="ghost" size="sm" onClick={onBack}>
-          <ArrowLeft aria-hidden="true" /> Voltar à agenda
+          <ArrowLeft aria-hidden="true" /> {copyPt.backToTheSchedule}
         </Button>
       </div>
       <DialogHeader>
@@ -574,18 +585,16 @@ function ProjectedLessonDetails({
       <div className="grid gap-3 py-5 text-sm">
         <p>
           {lesson.teacher ?? TEACHER_UNASSIGNED} ·{" "}
-          {lesson.format === "ONLINE" ? "Online" : "Presencial"}
+          {lesson.format === "ONLINE" ? copyPt.online : copyPt.inPerson}
         </p>
-        <p className="text-muted-foreground">
-          Encontro previsto no horário da turma. O registro da aula ainda não está disponível.
-        </p>
+        <p className="text-muted-foreground">{copyPt.lessonRecordUnavailable}</p>
         <Button
           variant="link"
           size="sm"
           nativeButton={false}
           render={<Link href={"/turmas/" + lesson.classId} />}
         >
-          Ver turma <ArrowUpRight aria-hidden="true" />
+          {copyPt.viewClass} <ArrowUpRight aria-hidden="true" />
         </Button>
       </div>
     </>
@@ -623,18 +632,18 @@ function studentAgendaEvents(data: Agenda | undefined): StudentEvent[] {
 }
 
 function lessonStatus(lesson: Agenda["lessons"][number]): string {
-  if (lesson.state === "CANCELLED") return "Cancelada";
-  if (lesson.state === "UPCOMING") return "Agendada";
-  if (!lesson.sessionId) return "Prevista no horário da turma";
-  if (lesson.state === "PENDING") return "Aguardando registro";
-  return "Aula realizada";
+  if (lesson.state === "CANCELLED") return copyPt.cancelledFeminine;
+  if (lesson.state === "UPCOMING") return copyPt.scheduledFeminine;
+  if (!lesson.sessionId) return copyPt.expectedInClassTime;
+  if (lesson.state === "PENDING") return copyPt.waitingForRegistration;
+  return copyPt.lessonPerformed;
 }
 
 function appointmentStatus(appointment: Agenda["appointments"][number]): string {
   if (appointment.status === "CANCELLED") {
-    return appointment.rescheduledToId ? "Reagendado" : "Cancelado";
+    return appointment.rescheduledToId ? copyPt.rescheduled : copyPt.cancelled;
   }
-  if (appointment.status === "ATTENDED") return "Realizado";
-  if (appointment.status === "NO_SHOW") return "Não compareceu";
-  return appointment.overdue ? "Aguardando registro" : "Agendado";
+  if (appointment.status === "ATTENDED") return copyPt.completed2;
+  if (appointment.status === "NO_SHOW") return copyPt.noShow;
+  return appointment.overdue ? copyPt.waitingForRegistration : copyPt.scheduled;
 }

@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../../i18n/pt";
 import type { JSX as ReactJSX } from "react";
 import { useEffect } from "react";
 import { GraduationCap, Shield } from "lucide-react";
@@ -25,7 +25,7 @@ export function ActivateExperience({
       role="status"
     >
       <Icon className="size-5" aria-hidden="true" />
-      <p>{role === "TEACHER" ? "Abrindo área do docente…" : "Abrindo administração…"}</p>
+      <p>{role === "TEACHER" ? copyPt.openingUpTheTeachingArea : copyPt.openingAdministration}</p>
     </main>
   );
 }

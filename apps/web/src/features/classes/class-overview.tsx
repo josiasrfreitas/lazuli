@@ -1,3 +1,5 @@
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import type { ReactElement, ReactNode } from "react";
 import {
   CalendarDays,
@@ -42,10 +44,10 @@ export function ClassIdentityHeader({
       title={detail.sharedStage?.name ?? formatScheduleType(detail.scheduleType)}
       metadata={
         <div className={styles.identityFacts}>
-          {detail.status === "ARCHIVED" && <Badge>Arquivada</Badge>}
+          {detail.status === "ARCHIVED" && <Badge>{copyPt.archivedFeminine}</Badge>}
           <div className={styles.identityTeacher}>
             {detail.currentTeacher && <GraduationCap aria-hidden="true" />}
-            <span className="sr-only">Docente responsável:</span>
+            <span className="sr-only">{copyPt.responsibleTeacherLabel}</span>
             <ClassTeacher detail={detail} onAssign={onAssign} />
           </div>
           <ClassIdentityFacts detail={detail} />
@@ -59,18 +61,18 @@ export function ClassIdentityHeader({
 function ClassIdentityFacts({ detail }: { detail: Detail }): ReactElement {
   return (
     <>
-      <span title="Formato">
+      <span title={copyPt.format}>
         {detail.format === "ONLINE" ? (
           <Monitor aria-hidden="true" />
         ) : (
           <MapPin aria-hidden="true" />
         )}
-        <span className="sr-only">Formato: </span>
+        <span className="sr-only">{copyPt.formatLabel} </span>
         {formatFormat(detail.format)}
       </span>
-      <span title="Semestre">
+      <span title={copyPt.semester}>
         <CalendarRange aria-hidden="true" />
-        <span className="sr-only">Semestre: </span>
+        <span className="sr-only">{copyPt.semesterLabel} </span>
         {detail.semester.name}
       </span>
     </>
@@ -95,14 +97,15 @@ export function ClassOverview({
     <div className={styles.dashboard}>
       <section className={styles.information} aria-labelledby="class-information">
         <h2 id="class-information" className={styles.panelTitle}>
-          Informações<span className="sr-only sm:not-sr-only"> da turma</span>
+          {copyPt.informationPlural}
+          <span className="sr-only sm:not-sr-only"> {copyPt.class2}</span>
         </h2>
         <div className={styles.schedule}>
           <h3 className="flex items-center gap-2 text-caption text-muted-foreground">
-            <CalendarDays aria-hidden="true" className="size-4" /> Horários
+            <CalendarDays aria-hidden="true" className="size-4" /> {copyPt.timetables}
           </h3>
           <p className={styles.scheduleValue}>
-            {formatClassSchedule(detail.scheduleSlots) || "Sem horário cadastrado"}
+            {formatClassSchedule(detail.scheduleSlots) || copyPt.noTimeRegister}
           </p>
         </div>
         <div className={styles.facts}>
@@ -128,15 +131,15 @@ function ClassBooks({ detail }: { detail: Detail }): ReactElement {
   const current = detail.books?.current;
   const next = detail.books?.next;
   return (
-    <section className={styles.occupancy} aria-label="Livros da turma">
+    <section className={styles.occupancy} aria-label={copyPt.classBooks}>
       <h3 className="flex items-center gap-2 text-caption text-muted-foreground">
-        <BookOpen aria-hidden="true" className="size-4" /> Livro atual
+        <BookOpen aria-hidden="true" className="size-4" /> {copyPt.currentBook}
       </h3>
       <p className={styles.bookValue}>
-        {personalized ? "Por aluno" : (current?.name ?? "Não definido")}
+        {personalized ? copyPt.perStudent : (current?.name ?? copyPt.notDefined)}
       </p>
       {personalized ? (
-        <p className="text-caption text-muted-foreground">Livros e avanços individuais</p>
+        <p className="text-caption text-muted-foreground">{copyPt.individualBooksAndAdvances}</p>
       ) : (
         <NextClassBook next={next} hasCurrent={Boolean(current)} />
       )}
@@ -153,13 +156,13 @@ function NextClassBook({
 }): ReactElement {
   if (next)
     return (
-      <p className={styles.nextBook} title="Próximo livro pela sequência do curso">
-        <span>Próximo</span> <strong>{next.name}</strong>
+      <p className={styles.nextBook} title={copyPt.nextBookByCourseSequence}>
+        <span>{copyPt.next2}</span> <strong>{next.name}</strong>
       </p>
     );
   return (
     <p className="text-caption text-muted-foreground">
-      {hasCurrent ? "Fim da trilha" : "Próximo a definir"}
+      {hasCurrent ? copyPt.endOfTrail : copyPt.nextToSet}
     </p>
   );
 }
@@ -177,17 +180,18 @@ function ClassOccupancy({
     <section className={styles.metrics} aria-labelledby="class-occupancy">
       <header className={styles.metricHeading}>
         <h2 id="class-occupancy" className={styles.panelTitle}>
-          Ocupação<span className="sr-only sm:not-sr-only"> da turma</span>
+          {copyPt.occupancy}
+          <span className="sr-only sm:not-sr-only"> {copyPt.class2}</span>
         </h2>
         {detail.scheduleType !== "VIP" && (
           <Button
             variant="link"
             size="sm"
             onClick={editCapacity}
-            aria-label="Editar capacidade máxima"
+            aria-label={copyPt.editMaximumCapacity}
           >
             <Pencil aria-hidden="true" />{" "}
-            <span className="hidden sm:inline">Editar capacidade</span>
+            <span className="hidden sm:inline">{copyPt.editCapacity}</span>
           </Button>
         )}
       </header>
@@ -198,12 +202,12 @@ function ClassOccupancy({
         </strong>
         <div>
           <p>
-            {detail.occupancy} de {detail.capacity} vagas ocupadas
+            {detail.occupancy} {copyPt.of} {detail.capacity} {copyPt.occupiedSpaces}
           </p>
           {detail.scheduledEntries > 0 && (
             <p>
               {detail.scheduledEntries}{" "}
-              {detail.scheduledEntries === 1 ? "entrada programada" : "entradas programadas"}
+              {detail.scheduledEntries === 1 ? copyPt.scheduledEntry2 : copyPt.scheduledEntries}
             </p>
           )}
           {indicator.variant !== "success" && (
@@ -212,11 +216,15 @@ function ClassOccupancy({
         </div>
       </div>
       <meter
-        aria-label="Ocupação das vagas"
+        aria-label={copyPt.occupationOfVacancies}
         min={0}
         max={detail.capacity}
         value={Math.min(detail.occupancy, detail.capacity)}
-        aria-valuetext={`${detail.occupancy} de ${detail.capacity} vagas ocupadas`}
+        aria-valuetext={formatMessage(
+          copyPt.formatOfSeatsFilled,
+          detail.occupancy,
+          detail.capacity,
+        )}
         className={styles.capacityMeter}
       />
       <div className={styles.metricFacts}>

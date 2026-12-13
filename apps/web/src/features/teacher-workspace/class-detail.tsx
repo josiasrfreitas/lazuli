@@ -1,3 +1,5 @@
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import type { JSX as ReactJSX } from "react";
 import Link from "next/link";
 import { ClipboardCheck } from "lucide-react";
@@ -38,32 +40,32 @@ export function ClassSummary({
     return student ? attentionReasons(student).length > 0 : false;
   }).length;
   return (
-    <MetricGrid label="Indicadores da turma">
-      <Metric label="Alunos" value={metric.studentCount} detail="Matriculados agora" />
+    <MetricGrid label={copyPt.classIndicators}>
+      <Metric label={copyPt.students} value={metric.studentCount} detail="Matriculados agora" />
       <Metric
-        label="Frequência"
+        label={copyPt.attendance}
         value={formatRate(rate)}
         tone={ratioTone(rate)}
         detail="No semestre"
       />
       <Metric
-        label="Média das notas"
+        label={copyPt.averageGrade}
         value={formatGrade(metric.grades)}
         tone={gradeTone(metric.grades)}
         detail="Escala 0–100"
       />
       <Metric
-        label="Chamadas confirmadas"
+        label={copyPt.confirmedAttendanceRecords}
         value={`${metric.calls.confirmed}/${metric.calls.due}`}
         tone={metric.calls.confirmed < metric.calls.due ? "warning" : "default"}
         detail={
           metric.calls.confirmed < metric.calls.due
-            ? `${metric.calls.due - metric.calls.confirmed} por confirmar`
-            : "Tudo em dia"
+            ? formatMessage(copyPt.formatToConfirm, metric.calls.due - metric.calls.confirmed)
+            : copyPt.allInGoodTime
         }
       />
       <Metric
-        label="Em atenção"
+        label={copyPt.needsAttention}
         value={attention}
         tone={attention ? "warning" : "default"}
         detail={attention === 1 ? "aluno" : "alunos"}
@@ -90,10 +92,10 @@ export function TeacherClassTabs({
   const showPlanning = detail.current && detail.scheduleType !== "PERSONALIZED";
   return (
     <Tabs value={tab} onValueChange={onTab} variant="underline">
-      <TabsList aria-label="Seções da turma">
-        <TabsTab value="aulas">Aulas</TabsTab>
-        <TabsTab value="alunos">Alunos</TabsTab>
-        {showPlanning && <TabsTab value="planejamento">Planejamento</TabsTab>}
+      <TabsList aria-label={copyPt.classSections}>
+        <TabsTab value="aulas">{copyPt.lessons}</TabsTab>
+        <TabsTab value="alunos">{copyPt.students}</TabsTab>
+        {showPlanning && <TabsTab value="planejamento">{copyPt.planning}</TabsTab>}
       </TabsList>
       <TabsPanel value="aulas">
         <LessonList lessons={detail.lessons} onSelect={onSelect} />
@@ -121,7 +123,7 @@ function LessonList({
 }): ReactJSX.Element {
   const today = schoolToday();
   if (lessons.length === 0)
-    return <p className={styles.empty}>Sem aulas atribuídas neste período.</p>;
+    return <p className={styles.empty}>{copyPt.noLessonsAssignedAtThisTime}</p>;
   const ordered = lessons.toSorted(
     (left, right) =>
       left.date.localeCompare(right.date) || left.startTime.localeCompare(right.startTime),
@@ -131,8 +133,8 @@ function LessonList({
   return (
     <div className={detailStyles.lessonGroups}>
       {[
-        { key: "given", title: "Até hoje", rows: given },
-        { key: "upcoming", title: "Próximas aulas", rows: upcoming },
+        { key: "given", title: copyPt.throughToday, rows: given },
+        { key: "upcoming", title: copyPt.nextLessons, rows: upcoming },
       ]
         .filter((group) => group.rows.length > 0)
         .map((group) => (
@@ -168,11 +170,11 @@ function LessonRow({
         type="button"
         className={detailStyles.lessonOpen}
         onClick={() => onSelect(lesson.id)}
-        aria-label={`Abrir registro da aula de ${formatDateOnlyBR(lesson.date)}`}
+        aria-label={formatMessage(copyPt.formatOpenLessonRecordFor, formatDateOnlyBR(lesson.date))}
       >
         <span className={detailStyles.lessonDate}>
           {formatDateOnlyBR(lesson.date)}
-          {lesson.date === today && <Badge variant="info">Hoje</Badge>}
+          {lesson.date === today && <Badge variant="info">{copyPt.today}</Badge>}
         </span>
         <span className={detailStyles.lessonMeta}>
           {lesson.startTime}–{lesson.endTime}
@@ -189,10 +191,10 @@ function LessonRow({
             (lesson.date === today && lesson.state !== "RECORDED") ||
             undefined
           }
-          aria-label={`Chamada de ${formatDateOnlyBR(lesson.date)}`}
+          aria-label={formatMessage(copyPt.formatAttendanceFor, formatDateOnlyBR(lesson.date))}
         >
           <ClipboardCheck aria-hidden="true" className="size-4" />
-          <span>Chamada</span>
+          <span>{copyPt.attendance2}</span>
         </Link>
       ) : (
         <span className={detailStyles.callSpacer} aria-hidden="true" />
@@ -207,10 +209,10 @@ function lessonStateVariant(state: Lesson["state"]): "warning" | "success" | "ne
 }
 
 function lessonStateLabel(state: Lesson["state"]): string {
-  if (state === "PENDING") return "Por registrar";
-  if (state === "RECORDED") return "Registrada";
-  if (state === "CANCELLED") return "Cancelada";
-  return "Agendada";
+  if (state === "PENDING") return copyPt.unregistered;
+  if (state === "RECORDED") return copyPt.registered;
+  if (state === "CANCELLED") return copyPt.cancelledFeminine;
+  return copyPt.scheduledFeminine;
 }
 
 function StudentList({
@@ -234,8 +236,8 @@ function StudentList({
       {detail.students.length === 0 && (
         <p className={styles.empty}>
           {detail.current
-            ? "Nenhum aluno vinculado."
-            : "A turma está no histórico. Consulte os alunos nos registros das suas aulas."}
+            ? copyPt.noLinkedStudents
+            : copyPt.classHistoryPleaseConsultStudentsTheirClassRecords}
         </p>
       )}
     </>

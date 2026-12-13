@@ -1,3 +1,5 @@
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 import { normalizeSearch } from "@lazuli/domain";
 import { Children, createContext, useContext, useState, type ReactNode } from "react";
@@ -53,7 +55,9 @@ export function Picker({
       <span>{label}</span>
       <SearchSelect
         name={label}
-        placeholder={current ?? `Buscar ${label.toLocaleLowerCase("pt-BR")}`}
+        placeholder={
+          current ?? formatMessage(copyPt.formatSearch, label.toLocaleLowerCase("pt-BR"))
+        }
         showSearchIcon
         openOnFocus
         value={null}
@@ -69,7 +73,7 @@ export function Picker({
         onClear={() => {
           setQuery("");
         }}
-        emptyMessage="Nenhum resultado."
+        emptyMessage={copyPt.noResults2}
       />
     </label>
   );

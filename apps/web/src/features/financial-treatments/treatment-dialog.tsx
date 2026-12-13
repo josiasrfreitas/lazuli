@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import { useEffect, useRef, type ReactElement } from "react";
 import { ArrowRight, Check, Handshake } from "lucide-react";
 import {
@@ -83,13 +84,13 @@ function TreatmentHeader({ review }: { review: boolean }): ReactElement {
       <DialogTitle>
         <span className="flex items-center gap-2">
           <Handshake className="size-5 text-muted-foreground" aria-hidden />
-          {review ? "Conferir acordo" : "Tratativa financeira"}
+          {review ? copyPt.reviewAgreement2 : copyPt.financialTreatment}
         </span>
       </DialogTitle>
       <DialogDescription>
         {review
-          ? "Confira o efeito em cada parcela antes de confirmar."
-          : "Selecione as parcelas vencidas e defina as condições combinadas com o responsável."}
+          ? copyPt.checkTheEffectOnEachInstallmentBeforeConfirming
+          : copyPt.selectOverdueInstallmentsSetConditionsCombinedResponsible}
       </DialogDescription>
     </DialogHeader>
   );
@@ -105,7 +106,7 @@ export function TreatmentForm({ state }: { state: TreatmentState }): ReactElemen
       }}
     >
       <fieldset disabled={state.pending} className="min-w-0">
-        <legend className="sr-only">Condições da tratativa financeira</legend>
+        <legend className="sr-only">{copyPt.conditionsOfFinancialTreatment}</legend>
         {state.review ? (
           <TreatmentReviewPanel
             review={state.review}
@@ -140,11 +141,11 @@ export function TreatmentFooter({
       <div className="mr-auto self-center text-caption text-muted-foreground" aria-live="polite">
         {state.review ? (
           <>
-            Saldo após acordo{" "}
+            {copyPt.balanceAfterAgreement}{" "}
             <strong className="font-numeric text-foreground">{money(total ?? 0)}</strong>
           </>
         ) : (
-          "O acordo fica registrado no histórico do aluno."
+          copyPt.theDealIsRegisteredInTheStudentsHistory
         )}
       </div>
       <TreatmentActions state={state} onClose={onClose} />
@@ -170,7 +171,7 @@ function TreatmentActions({
           if (!state.isLocked()) onClose();
         }}
       >
-        Cancelar
+        {copyPt.cancel}
       </Button>
       <Button
         type="submit"
@@ -182,7 +183,7 @@ function TreatmentActions({
             (state.available.isPending || state.available.isError || state.rows.length === 0))
         }
       >
-        {state.pending ? "Aguarde…" : treatmentLabel(state)}
+        {state.pending ? copyPt.pleaseWait : treatmentLabel(state)}
         {state.review ? (
           <Check className="size-4" aria-hidden />
         ) : (
@@ -193,6 +194,6 @@ function TreatmentActions({
   );
 }
 function treatmentLabel(state: TreatmentState): string {
-  if (state.uncertain) return "Verificar confirmação";
-  return state.review ? "Confirmar acordo" : "Revisar acordo";
+  if (state.uncertain) return copyPt.checkConfirmation;
+  return state.review ? copyPt.confirmAgreement : copyPt.reviewAgreement;
 }

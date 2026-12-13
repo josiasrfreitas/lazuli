@@ -1,3 +1,5 @@
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 import { ArrowRight, CalendarClock, Pencil } from "lucide-react";
 import { Button } from "@lazuli/ui";
@@ -18,13 +20,13 @@ export function TreatmentReviewPanel({
 }): ReactElement {
   return (
     <div className="grid min-w-0 gap-5 md:grid-cols-2 md:gap-6">
-      <section className="min-w-0" aria-label="Parcelas do acordo">
+      <section className="min-w-0" aria-label={copyPt.agreementInstallments}>
         <div className="mb-3 flex items-center justify-between gap-3">
           <p className="text-control font-semibold text-heading">
-            {review.result.lines.length} parcela(s) no acordo
+            {review.result.lines.length} {copyPt.installmentSInTheAgreement}
           </p>
           <Button type="button" variant="ghost" size="sm" disabled={locked} onClick={onEdit}>
-            <Pencil aria-hidden /> Alterar
+            <Pencil aria-hidden /> {copyPt.change2}
           </Button>
         </div>
         <div className="scrollbar-subtle max-h-80 overflow-y-auto">
@@ -55,20 +57,20 @@ function ReviewItem({ line }: { line: ReviewLine }): ReactElement {
         </strong>
         <span className="flex items-center gap-2 font-numeric">
           <span className="text-muted-foreground">{money(line.balanceCents)}</span>
-          <ArrowRight className="size-3" aria-label="para" />
+          <ArrowRight className="size-3" aria-label={copyPt.for} />
           <strong>{money(line.resultingBalanceCents)}</strong>
         </span>
       </div>
       <p className="text-muted-foreground">
         {line.reductionCents > 0
-          ? `Redução de ${money(line.reductionCents)} em encargos`
-          : "Sem redução de encargos"}
+          ? formatMessage(copyPt.formatReductionOfInCharges, money(line.reductionCents))
+          : copyPt.noReductionInCharges}
       </p>
       <p className="flex flex-wrap items-center gap-1.5 text-muted-foreground">
         <CalendarClock className="size-3.5" aria-hidden />
         {line.newDueDate
           ? `${date(line.previousDueDate)} → ${date(line.newDueDate)}`
-          : `Vencimento mantido em ${date(line.previousDueDate)}`}
+          : formatMessage(copyPt.formatDueDateUnchanged, date(line.previousDueDate))}
       </p>
     </li>
   );
@@ -78,28 +80,26 @@ function ReviewConditions({ review }: { review: TreatmentReview }): ReactElement
   return (
     <section
       className="grid min-w-0 content-start gap-4 border-t border-border pt-4 md:border-t-0 md:border-l md:pt-0 md:pl-6"
-      aria-label="Resumo do acordo"
+      aria-label={copyPt.summaryOfTheAgreement}
     >
-      <h3 className="text-control font-semibold text-heading">Condições combinadas</h3>
+      <h3 className="text-control font-semibold text-heading">{copyPt.combinedConditions}</h3>
       {reduction > 0 && (
         <p className="text-caption">
-          <strong className="font-numeric">{money(reduction)}</strong> de redução nos encargos em
-          aberto.
+          <strong className="font-numeric">{money(reduction)}</strong> {copyPt.reductionInOpenCosts}
         </p>
       )}
       {review.request.newDueDate && (
         <p className="text-caption">
-          Cobrança suspensa até <strong>{date(review.request.newDueDate)}</strong>, novo vencimento
-          das parcelas selecionadas. Sem novos juros durante a suspensão.
+          {copyPt.billingSuspendedUntil} <strong>{date(review.request.newDueDate)}</strong>
+          {copyPt.suffixNewDueDateSelectedInstallmentsNoInterestDuring}
         </p>
       )}
       <div className="grid gap-1.5">
-        <h4 className="text-caption text-muted-foreground">Motivo</h4>
+        <h4 className="text-caption text-muted-foreground">{copyPt.reason}</h4>
         <p className="whitespace-pre-wrap break-words text-control">{review.reason}</p>
       </div>
       <p className="text-caption text-muted-foreground">
-        Pagamentos anteriores e valor principal preservados. Esta confirmação registra o acordo; o
-        recebimento é lançado separadamente.
+        {copyPt.previousPaymentsMainValuePreservedConfirmationReceiptReleasedSeparately}
       </p>
     </section>
   );

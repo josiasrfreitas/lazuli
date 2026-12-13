@@ -1,3 +1,4 @@
+import copyPt from "../../../i18n/pt";
 import { useRef, useState } from "react";
 import { trpc } from "~/lib/trpc";
 import type { StudentProfile } from "./logic";
@@ -59,7 +60,7 @@ export function useDraftSave(profile: StudentProfile, today: string): SaveState 
         return result;
       })
       .catch(() => {
-        setError("Não foi possível salvar. Confira os dados e tente novamente.");
+        setError(copyPt.couldNotSaveCheckTheDetailsAndTryAgain);
         return null;
       });
     queue.current = next;

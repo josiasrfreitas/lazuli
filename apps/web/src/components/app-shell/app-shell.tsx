@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 
 import type { StaffIdentity } from "@lazuli/auth/server";
 
+import { LanguageToggle } from "~/i18n/language-toggle";
 import { CommandPalette } from "~/features/command-palette/command-palette";
 
 import { formatLongDateSaoPaulo } from "~/lib/format";
@@ -78,6 +79,7 @@ function TopBar({ identity }: { identity: StaffIdentity }): ReactNode {
             {formatLongDateSaoPaulo(new Date())}
           </p>
         )}
+        <LanguageToggle compact />
         <ThemeToggle />
         <AccountMenu identity={identity} />
       </div>

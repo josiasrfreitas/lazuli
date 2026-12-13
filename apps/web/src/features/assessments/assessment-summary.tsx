@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import { useState, type ReactElement, type ReactNode } from "react";
 import { Badge, Button } from "@lazuli/ui";
 import { formatDateOnlyBR } from "~/lib/format";
@@ -42,7 +43,7 @@ export function AssessmentSummary({
       {chart && (
         <details className="min-w-0 text-caption">
           <summary className="w-fit cursor-pointer py-1 text-interactive">
-            Evolução das notas
+            {copyPt.developmentOfGrades}
           </summary>
           <div className="pt-2">
             <AcademicProgressChart data={data} />
@@ -70,11 +71,11 @@ function AssessmentConfirmButton({
       size="sm"
       className="w-fit"
       disabled={editorState.dirty || editorState.pending}
-      title={editorState.dirty ? "Salve as alterações antes de concluir a avaliação." : undefined}
+      title={editorState.dirty ? copyPt.saveChangesBeforeCompletingTheAssessment : undefined}
       onClick={onClick}
     >
       <Check aria-hidden="true" />
-      Concluir avaliação
+      {copyPt.completeAssessment}
     </Button>
   );
 }
@@ -85,7 +86,7 @@ function AssessmentHeading({ data, layout }: Pick<SummaryProps, "data" | "layout
       <div className="flex flex-wrap items-center gap-3">
         {layout === "profile" ? (
           <h2 className="font-display text-base font-semibold text-heading">
-            Avaliações do estágio
+            {copyPt.assessmentsOfTheStage}
           </h2>
         ) : (
           <h3 className="font-display text-base font-semibold">{data.stage.name}</h3>
@@ -94,15 +95,16 @@ function AssessmentHeading({ data, layout }: Pick<SummaryProps, "data" | "layout
       </div>
       <p className="text-caption text-muted-foreground">
         {layout === "profile" && `${data.stage.name} · `}
-        {data.stage.track.name} · Desde {formatDateOnlyBR(data.startedOn)}
+        {data.stage.track.name} {copyPt.bulletSince} {formatDateOnlyBR(data.startedOn)}
       </p>
     </div>
   );
 }
 
 export function AssessmentStatusBadge({ data }: { data: Assessment }): ReactElement {
-  if (data.decision === "APPROVED") return <Badge variant="success">Aprovação confirmada</Badge>;
-  if (data.decision === "REPEAT") return <Badge variant="neutral">Repetência confirmada</Badge>;
+  if (data.decision === "APPROVED")
+    return <Badge variant="success">{copyPt.approvalConfirmed}</Badge>;
+  if (data.decision === "REPEAT") return <Badge variant="neutral">{copyPt.reportConfirmed}</Badge>;
   return (
     <Badge variant={data.status === "NEEDS_SUPPORT" ? "warning" : "neutral"}>
       {STATUS_LABELS[data.status]}
@@ -114,7 +116,7 @@ function AssessmentDecision({ data }: { data: Assessment }): ReactElement | null
   if (data.decision || data.status === "INCOMPLETE") return null;
   return (
     <p className="text-caption text-muted-foreground">
-      A recuperação, quando lançada, substitui a média da competência.
+      {copyPt.recoveryWhenLaunchedReplacesTheAverageOfCompetence}
     </p>
   );
 }

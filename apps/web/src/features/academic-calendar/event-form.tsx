@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import { useEffect, useState, type ReactElement, type Dispatch, type SetStateAction } from "react";
 import { Check, CalendarPlus, Trash2, X } from "lucide-react";
 import { Alert, Button } from "@lazuli/ui";
@@ -53,7 +54,7 @@ function useEventFormState({
   const save = trpc.calendar.academic.saveEvent.useMutation({
     onSuccess: async () => {
       await utils.calendar.academic.invalidate();
-      onCompleted?.("Evento salvo no calendário. As aulas foram mantidas.");
+      onCompleted?.(copyPt.eventSavedOnTheCalendarLessonsWereKept);
       onClose();
     },
   });
@@ -61,7 +62,7 @@ function useEventFormState({
   const remove = trpc.calendar.academic.removeEvent.useMutation({
     onSuccess: async () => {
       await utils.calendar.academic.invalidate();
-      onCompleted?.("Evento removido do calendário.");
+      onCompleted?.(copyPt.eventRemovedFromCalendar);
       onClose();
     },
   });
@@ -135,29 +136,29 @@ function InlineEventEditor({ props: { onClose }, state }: EventViewProps): React
     >
       <div className={styles.heading}>
         <h2 id="event-editor-title">
-          <CalendarPlus aria-hidden="true" /> {item ? "Editar evento" : "Novo evento"}
+          <CalendarPlus aria-hidden="true" /> {item ? copyPt.editEvent : copyPt.newEvent}
         </h2>
         <Button
           size="icon-sm"
           variant="ghost"
-          aria-label="Fechar editor de evento"
+          aria-label={copyPt.closeEventEditor}
           disabled={pending}
           onClick={onClose}
         >
           <X />
         </Button>
       </div>
-      <p className={styles.note}>O evento aparece no calendário. As aulas são mantidas.</p>
+      <p className={styles.note}>{copyPt.theEventAppearsOnTheCalendarLessonsAreKept}</p>
       <div ref={validation.body}>{fields}</div>
       {(save.error || remove.error) && (
         <Alert variant="destructive">{save.error?.message ?? remove.error?.message}</Alert>
       )}
       <div className={styles.actions}>
         <Button size="sm" variant="secondary" disabled={pending} onClick={onClose}>
-          Cancelar
+          {copyPt.cancel}
         </Button>
         <Button size="sm" form="academic-event" type="submit" disabled={pending}>
-          <Check aria-hidden="true" /> {pending ? "Salvando…" : "Salvar evento"}
+          <Check aria-hidden="true" /> {pending ? copyPt.savingEllipsis : copyPt.saveEvent}
         </Button>
       </div>
     </section>
@@ -170,8 +171,8 @@ function EventDialog({ props: { onClose }, state }: EventViewProps): ReactElemen
     <TaskDialog
       compactHeader
       actionSize="sm"
-      title={item ? "Editar evento" : "Novo evento"}
-      description="O evento aparece no calendário e não suspende as aulas."
+      title={item ? copyPt.editEvent : copyPt.newEvent}
+      description={copyPt.theEventAppearsCalendarDoesNotSuspendLessons}
       formId="academic-event"
       firstField="event-title"
       submitLabel="Salvar evento"
@@ -192,7 +193,7 @@ function EventRemoval({ state }: { state: EventFormState }): ReactElement | null
     <div>
       {confirmRemoval ? (
         <>
-          <p>Remover este evento do calendário?</p>
+          <p>{copyPt.removeThisEventFromTheCalendar}</p>
           <Button
             type="button"
             variant="destructive"
@@ -201,7 +202,7 @@ function EventRemoval({ state }: { state: EventFormState }): ReactElement | null
               remove.mutate({ id: item.id, expectedUpdatedAt: item.updatedAt.toISOString() })
             }
           >
-            Confirmar remoção
+            {copyPt.confirmRemoval}
           </Button>
           <Button
             type="button"
@@ -209,7 +210,7 @@ function EventRemoval({ state }: { state: EventFormState }): ReactElement | null
             disabled={remove.isPending || save.isPending}
             onClick={() => setConfirmRemoval(false)}
           >
-            Manter evento
+            {copyPt.maintainEvent}
           </Button>
         </>
       ) : (
@@ -219,7 +220,7 @@ function EventRemoval({ state }: { state: EventFormState }): ReactElement | null
           disabled={pending}
           onClick={() => setConfirmRemoval(true)}
         >
-          <Trash2 aria-hidden="true" /> Remover evento
+          <Trash2 aria-hidden="true" /> {copyPt.removeEvent}
         </Button>
       )}
     </div>

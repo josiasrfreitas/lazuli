@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 import { InlineSkeleton } from "@lazuli/ui";
 import { WeekHeader } from "./week-header";
@@ -14,8 +15,8 @@ export function FormationProgress({ label }: { label: string }): ReactElement {
 export function OrganizationLoading({ review = false }: { review?: boolean }): ReactElement {
   if (review)
     return (
-      <section className={styles.board} aria-label="Carregando vínculos" aria-busy="true">
-        <FormationProgress label="Buscando os vínculos do semestre" />
+      <section className={styles.board} aria-label={copyPt.loadingLinks} aria-busy="true">
+        <FormationProgress label={copyPt.seekingTheTiesOfTheSemester} />
         {Array.from({ length: 5 }, (_unused, index) => (
           <div
             key={index}
@@ -31,11 +32,11 @@ export function OrganizationLoading({ review = false }: { review?: boolean }): R
     );
   return (
     <div className={styles.workspace} aria-busy="true">
-      <section className={styles.schedule} aria-label="Grade semanal">
+      <section className={styles.schedule} aria-label={copyPt.weeklyGrid}>
         <table className={styles.week} aria-hidden="true">
           <WeekHeader day="MONDAY" />
         </table>
-        <FormationProgress label="Buscando as turmas do período" />
+        <FormationProgress label={copyPt.searchingForPeriodClasses} />
       </section>
     </div>
   );

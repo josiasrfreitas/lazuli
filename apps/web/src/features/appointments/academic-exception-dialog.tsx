@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 import {
   Button,
@@ -29,10 +30,9 @@ export function AcademicExceptionDialog({ model }: { model: ScheduleModel }): Re
         <DialogBackdrop />
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Atendimento fora do período acadêmico</DialogTitle>
+            <DialogTitle>{copyPt.appointmentOutsideTheAcademicPeriod}</DialogTitle>
             <DialogDescription>
-              Esta data está fora do período acadêmico. Você está agendando um atendimento extra.
-              Use esta opção apenas em última instância.
+              {copyPt.dateOutAcademicPeriodYouSchedulingOnlyLastInstance}
             </DialogDescription>
           </DialogHeader>
           <DialogBody>
@@ -51,10 +51,10 @@ export function AcademicExceptionDialog({ model }: { model: ScheduleModel }): Re
               disabled={model.submission.pending}
               onClick={exception.cancel}
             >
-              Voltar
+              {copyPt.back2}
             </Button>
             <Button disabled={model.submission.pending} onClick={exception.confirm}>
-              {model.submission.pending ? "Conferindo…" : "Confirmar atendimento extra"}
+              {model.submission.pending ? copyPt.checking : copyPt.confirmExtraAppointment}
             </Button>
           </DialogFooter>
         </DialogContent>

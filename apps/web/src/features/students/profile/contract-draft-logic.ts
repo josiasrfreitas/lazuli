@@ -1,3 +1,4 @@
+import copyPt from "../../../i18n/pt";
 import {
   contractPreviewPerson,
   contractSupplementValue,
@@ -15,16 +16,16 @@ const CPF_DIGITS = 11;
 const CEP_DIGITS = 8;
 export const fields = {
   cpf: { label: "CPF", placeholder: "000.000.000-00", maxLength: 14 },
-  rg: { label: "RG", placeholder: "Número do RG", maxLength: 30 },
-  birthDate: { label: "Nascimento", placeholder: "dd/mm/aaaa", maxLength: 10 },
-  name: { label: "Nome", placeholder: "Nome completo", maxLength: 150 },
-  phone: { label: "Telefone", placeholder: "(11) 99999-9999", maxLength: 15 },
-  email: { label: "E-mail", placeholder: "nome@exemplo.com", maxLength: 200 },
-  street: { label: "Rua ou avenida", placeholder: "Ex.: Rua das Flores", maxLength: 200 },
-  number: { label: "Número", placeholder: "120 ou s/n", maxLength: 30 },
-  complement: { label: "Complemento", placeholder: "Apto. 201", maxLength: 100 },
-  neighborhood: { label: "Bairro", placeholder: "Ex.: Centro", maxLength: 100 },
-  city: { label: "Cidade", placeholder: "Ex.: Maceió", maxLength: 100 },
+  rg: { label: "RG", placeholder: copyPt.rgNumber, maxLength: 30 },
+  birthDate: { label: copyPt.dateOfBirth, placeholder: copyPt.ddMmYyyyLabel, maxLength: 10 },
+  name: { label: copyPt.name, placeholder: copyPt.fullName, maxLength: 150 },
+  phone: { label: copyPt.phone, placeholder: "(11) 99999-9999", maxLength: 15 },
+  email: { label: copyPt.email, placeholder: copyPt.nameExampleCom, maxLength: 200 },
+  street: { label: copyPt.streetOrAvenue, placeholder: copyPt.eGRuaDasFlores, maxLength: 200 },
+  number: { label: copyPt.number, placeholder: "120 ou s/n", maxLength: 30 },
+  complement: { label: copyPt.addressLine2, placeholder: "Apto. 201", maxLength: 100 },
+  neighborhood: { label: copyPt.neighborhood, placeholder: copyPt.eGCentre, maxLength: 100 },
+  city: { label: copyPt.city, placeholder: copyPt.eGMaceio, maxLength: 100 },
   state: { label: "UF", placeholder: "AL", maxLength: 2 },
   postalCode: { label: "CEP", placeholder: "00000-000", maxLength: 9 },
 } as const;

@@ -1,4 +1,6 @@
 "use client";
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import { useState } from "react";
 import { Input } from "@lazuli/ui";
 import { formatBRLFromCents } from "~/lib/format";
@@ -26,16 +28,16 @@ export function ClassTickets({ year }: { year: number }): ReactElement {
     <section className={styles.panel}>
       <header className={styles.header}>
         <div>
-          <h2>Ticket médio por turma</h2>
-          <p>Mensalidades contratuais com bolsa aplicada, divididas pelos alunos ativos na data.</p>
+          <h2>{copyPt.averageTicketPerClass}</h2>
+          <p>{copyPt.contractualTermsAppliedScholarshipDividedStudentsActiveDate}</p>
         </div>
-        <AnalyticsFilters label="Filtros">
+        <AnalyticsFilters label={copyPt.filters}>
           <label>
-            Turma
+            {copyPt.class}
             <Input value={filter} onChange={(event) => setFilter(event.target.value)} />
           </label>
           <label>
-            Data de referência
+            {copyPt.referenceDate}
             <Input
               type="date"
               value={date}
@@ -50,15 +52,15 @@ export function ClassTickets({ year }: { year: number }): ReactElement {
       </header>
       {date && (
         <p>
-          Posição em {date.split("-").toReversed().join("/")}
-          {filter && ` · Turma: ${filter}`}
+          {copyPt.positionIn} {date.split("-").toReversed().join("/")}
+          {filter && formatMessage(copyPt.formatClass, filter)}
         </p>
       )}
       {rows ? (
         rows.length > 0 ? (
           <TicketTable rows={rows} />
         ) : (
-          <p>Nenhuma turma neste recorte. Consulte outra data ou ajuste a busca em Filtros.</p>
+          <p>{copyPt.noClassesClippingPleaseReferAnotherAdjustFilterSearch}</p>
         )
       ) : (
         <QueryNotice failed={query.isError} retry={() => void query.refetch()} />
@@ -81,10 +83,10 @@ function TicketTable({
       <table>
         <thead>
           <tr>
-            <th>Turma</th>
-            <th>Ocupação</th>
-            <th>Mensalidades</th>
-            <th>Ticket mensal</th>
+            <th>{copyPt.class}</th>
+            <th>{copyPt.occupancy}</th>
+            <th>{copyPt.tuitionPayments}</th>
+            <th>{copyPt.monthlyRevenuePerStudent}</th>
           </tr>
         </thead>
         <tbody>
@@ -97,7 +99,9 @@ function TicketTable({
               <td>{row.missing ? "—" : formatBRLFromCents(row.cents)}</td>
               <td>
                 {row.missing ? (
-                  <span className={styles.warning}>{row.missing} sem valor atribuível</span>
+                  <span className={styles.warning}>
+                    {row.missing} {copyPt.noAttributableValue}
+                  </span>
                 ) : (
                   ticketAverage(row)
                 )}
@@ -107,8 +111,10 @@ function TicketTable({
         </tbody>
         <tfoot>
           <tr>
-            <th>Turmas exibidas</th>
-            <td>{active} matrículas</td>
+            <th>{copyPt.classesDisplayed}</th>
+            <td>
+              {active} {copyPt.enrollments2}
+            </td>
             <td>{missing ? "—" : formatBRLFromCents(cents)}</td>
             <td>{active && !missing ? formatBRLFromCents(Math.round(cents / active)) : "—"}</td>
           </tr>

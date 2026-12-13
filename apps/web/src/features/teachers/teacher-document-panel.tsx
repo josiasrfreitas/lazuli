@@ -1,4 +1,6 @@
 "use client";
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import { useState, type ReactElement, type Dispatch, type SetStateAction } from "react";
 import { ChevronDown, Download, FileText, Plus, X } from "lucide-react";
 import {
@@ -34,7 +36,7 @@ export function TeacherDocumentPanel({
   return (
     <AttachmentPanel
       variant="card"
-      title={qr ? "Enviar pelo celular" : "Anexos"}
+      title={qr ? copyPt.sendOverThePhone : copyPt.attachments}
       busy={documents.busy}
       onClose={onClose}
       onBack={qr ? () => setQr(false) : undefined}
@@ -83,9 +85,9 @@ const MAX_ATTACHMENT_LABEL_LENGTH = 100;
 export function AttachmentLoadError({ documents }: { documents: TeacherDocuments }): ReactElement {
   return (
     <ToastAlert variant="destructive">
-      Não foi possível carregar os anexos.{" "}
+      {copyPt.couldNotLoadAttachments}{" "}
       <Button variant="secondary" onClick={() => void documents.refresh()}>
-        Tentar novamente
+        {copyPt.tryAgain2}
       </Button>
     </ToastAlert>
   );
@@ -112,7 +114,7 @@ function TeacherAttachmentList({
       subtitle={category.subtitle}
       disabled={documents.busy}
       accept={category.photo ? "image/jpeg,image/png" : "image/jpeg,image/png,application/pdf"}
-      acceptLabel={category.photo ? "JPG ou PNG" : "JPG, PNG ou PDF"}
+      acceptLabel={category.photo ? copyPt.jpgOrPng : copyPt.jpgPngOrPdf}
       maxSize={5_242_880}
       onFile={(file) =>
         void send(category, file).then((saved) => {
@@ -175,7 +177,7 @@ function FirstAttachment({
         renderTrigger={({ open, disabled }) => (
           <Button type="button" size="sm" disabled={disabled} onClick={open}>
             <Plus />
-            Adicionar primeiro anexo
+            {copyPt.addFirstAttachment}
           </Button>
         )}
       />
@@ -195,11 +197,11 @@ async function removeAttachment(
     const response = await fetch(`/api/teacher-files/${id}`, {
       method: "DELETE",
     });
-    if (!response.ok) throw new Error("Não foi possível remover. Tente novamente.");
+    if (!response.ok) throw new Error(copyPt.couldNotRemoveTryAgain);
     await documents.refresh();
     onRemoved();
   } catch (error_) {
-    onError(error_ instanceof Error ? error_.message : "Não foi possível remover.");
+    onError(error_ instanceof Error ? error_.message : copyPt.removeFailed);
   } finally {
     documents.setBusy(false);
   }
@@ -215,13 +217,13 @@ function RemoveAttachmentConfirmation({
 }): ReactElement {
   return (
     <div className="grid gap-2" role="alert">
-      <p className="text-caption">Remover este arquivo?</p>
+      <p className="text-caption">{copyPt.removeThisFile}</p>
       <div className="flex gap-2">
         <Button variant="secondary" size="sm" disabled={busy} onClick={onCancel}>
-          Cancelar
+          {copyPt.cancel}
         </Button>
         <Button variant="destructive" size="sm" disabled={busy} onClick={onConfirm}>
-          Remover
+          {copyPt.remove}
         </Button>
       </div>
     </div>
@@ -245,11 +247,11 @@ function TeacherCaptureStatus({
   return (
     <>
       <p className="text-caption text-muted-foreground">
-        Escaneie o código e mantenha este cadastro aberto. O link fica disponível por uma hora.
+        {copyPt.scanCodeKeepRecordOpenLinkAvailableHour}
       </p>
       <CaptureLink documents={documents} preparing={preparing} error={error} onRetry={onRetry} />
       <p className="text-caption text-muted-foreground" role="status">
-        {count > 0 ? `${count} arquivo(s) no cadastro` : "Aguardando os arquivos…"}
+        {count > 0 ? formatMessage(copyPt.formatFileSOnRecord, count) : copyPt.waitingForFiles}
       </p>
     </>
   );
@@ -258,13 +260,13 @@ function CaptureLink({ documents, preparing, error, onRetry }: CaptureProps): Re
   if (documents.query.data?.closed && !preparing)
     return (
       <Button variant="secondary" onClick={onRetry}>
-        Renovar QR code
+        {copyPt.renewQrCode}
       </Button>
     );
   if (error && !preparing)
     return (
       <Button variant="secondary" onClick={onRetry}>
-        Tentar novamente
+        {copyPt.tryAgain2}
       </Button>
     );
   return (
@@ -295,7 +297,7 @@ export function useAttachmentSend(documents: TeacherDocuments): {
       });
       return true;
     } catch (error_) {
-      setError(error_ instanceof Error ? error_.message : "Não foi possível enviar.");
+      setError(error_ instanceof Error ? error_.message : copyPt.uploadFailed);
       return false;
     } finally {
       documents.setBusy(false);
@@ -373,14 +375,14 @@ function SavedAttachment({
               variant="secondary"
             >
               <Download />
-              Baixar arquivo
+              {copyPt.downloadFile}
             </Button>
             <Button
               type="button"
               size="icon-sm"
               variant="ghost"
               disabled={busy}
-              aria-label={`Remover ${file.label}`}
+              aria-label={formatMessage(copyPt.formatRemove, file.label)}
               onClick={() => onRemove(file.id)}
             >
               <X />
@@ -411,7 +413,7 @@ function useCapturePreparation(documents: TeacherDocuments): {
     try {
       await documents.ensureSession();
     } catch {
-      setError("Não foi possível gerar o QR code. Tente novamente.");
+      setError(copyPt.couldNotGenerateQrCodeTryAgain);
     } finally {
       setPreparing(false);
       documents.setBusy(false);
@@ -424,7 +426,7 @@ function AttachmentGuidance({ show }: { show: boolean }): ReactElement | null {
   if (!show) return null;
   return (
     <p className="text-caption text-muted-foreground">
-      Adicione um documento ou envie pelo celular usando o QR code.
+      {copyPt.addDocumentOrSendOverPhoneUsingQrCode}
     </p>
   );
 }

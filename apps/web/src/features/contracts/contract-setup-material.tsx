@@ -1,5 +1,6 @@
 "use client";
-
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import { useEffect, useRef, type ReactElement } from "react";
 import type { UseQueryResult } from "@tanstack/react-query";
 import type { RouterOutputs } from "@lazuli/api";
@@ -104,7 +105,7 @@ function materialPriceError(fields: MaterialProps["fields"]): string {
   const override = materialPriceInput(fields).priceOverrideCents;
   if (override === undefined) return "";
   if (Number.isInteger(override) && override >= 1 && override <= MAX_PERSISTED_CENTS) return "";
-  return "Informe um valor válido maior que zero.";
+  return copyPt.pleaseEnterAValidValueGreaterThanZero;
 }
 
 function effectiveMaterialQuote({
@@ -146,7 +147,7 @@ function installmentPlan(
     return {
       plan: null,
       installmentError:
-        error instanceof Error ? error.message : "Confira a quantidade de parcelas.",
+        error instanceof Error ? error.message : copyPt.checkOutTheAmountOfInstallments,
     };
   }
 }
@@ -282,11 +283,11 @@ export function SetupMaterialFields({
             </div>
           )}
           {enabled && <SetupScholarship fields={fields} errors={errors} change={change} material />}
-          {!enabled && <p className={styles.help}>Sem nova aquisição de material.</p>}
+          {!enabled && <p className={styles.help}>{copyPt.noNewMaterialAcquisition}</p>}
         </div>
         {enabled && (
           <div className={materialStyles.summary}>
-            <h3 className={materialStyles.summaryHeading}>Valores do material</h3>
+            <h3 className={materialStyles.summaryHeading}>{copyPt.materialValues}</h3>
             <MaterialQuoteSummary
               fields={fields}
               material={material}
@@ -316,7 +317,7 @@ function MaterialBooks({
   material,
 }: MaterialProps & { material: SetupMaterial }): ReactElement {
   return (
-    <FormSection title="Livros desta aquisição">
+    <FormSection title={copyPt.booksOfThisAcquisition}>
       <div
         aria-invalid={Boolean(errors.materialStageIds)}
         tabIndex={-1}
@@ -338,7 +339,7 @@ function MaterialBooks({
       </div>
       {material.stages.data?.length === 0 && (
         <p role="status" className={styles.help}>
-          Não há livros disponíveis no catálogo.
+          {copyPt.thereAreNoBooksAvailableInTheCatalogue}
         </p>
       )}
     </FormSection>
@@ -348,7 +349,7 @@ function MaterialBooks({
 function MaterialCategory({ fields, errors, change }: MaterialProps): ReactElement {
   return (
     <Field name="materialCategory" className="w-fit">
-      <Label>Tabela de preços</Label>
+      <Label>{copyPt.priceTable}</Label>
       <SegmentedControl
         size="sm"
         value={fields.materialCategory || null}
@@ -356,10 +357,10 @@ function MaterialCategory({ fields, errors, change }: MaterialProps): ReactEleme
           if (value) change("materialCategory", value);
         }}
         invalid={Boolean(errors.materialCategory)}
-        aria-label="Tabela de preços"
+        aria-label={copyPt.priceTable}
       >
-        <SegmentedControlItem value="CHILD">Infantil</SegmentedControlItem>
-        <SegmentedControlItem value="ADULT">Adulto</SegmentedControlItem>
+        <SegmentedControlItem value="CHILD">{copyPt.childrensProgram}</SegmentedControlItem>
+        <SegmentedControlItem value="ADULT">{copyPt.adult}</SegmentedControlItem>
       </SegmentedControl>
       {errors.materialCategory && <FieldError match>{errors.materialCategory}</FieldError>}
     </Field>
@@ -372,17 +373,17 @@ function MaterialPayment({
 }: Pick<MaterialProps, "fields" | "change">): ReactElement {
   return (
     <Field name="materialPayment" className="w-fit">
-      <Label>Condição de pagamento combinada</Label>
+      <Label>{copyPt.combinedPaymentCondition}</Label>
       <SegmentedControl
         size="sm"
         value={fields.materialPayment}
         onValueChange={(value) => {
           if (value) change("materialPayment", value);
         }}
-        aria-label="Condição de pagamento combinada"
+        aria-label={copyPt.combinedPaymentCondition}
       >
-        <SegmentedControlItem value="CASH">À vista</SegmentedControlItem>
-        <SegmentedControlItem value="INSTALLMENTS">Cartão</SegmentedControlItem>
+        <SegmentedControlItem value="CASH">{copyPt.upfront}</SegmentedControlItem>
+        <SegmentedControlItem value="INSTALLMENTS">{copyPt.card}</SegmentedControlItem>
       </SegmentedControl>
     </Field>
   );
@@ -400,7 +401,7 @@ function MaterialInstallments({
   return (
     <div className={materialStyles.installments}>
       <Field name="materialInstallments">
-        <Label>Parcelas</Label>
+        <Label>{copyPt.installments}</Label>
         <Input
           name="materialInstallments"
           size="sm"
@@ -429,14 +430,14 @@ function PreviousMaterial({ material }: { material: SetupMaterial }): ReactEleme
     <div className="grid gap-1 text-caption text-muted-foreground">
       <p>
         {status.acquiredCount}{" "}
-        {status.acquiredCount === 1 ? "livro já adquirido" : "livros já adquiridos"}
+        {status.acquiredCount === 1 ? copyPt.bookAlreadyPurchased : copyPt.booksAlreadyPurchased}
         {status.current.length > 0
-          ? ` · Atual: ${status.current.map((book) => book.name).join(", ")}`
+          ? formatMessage(copyPt.formatCurrent, status.current.map((book) => book.name).join(", "))
           : ""}
       </p>
       {last && (
         <p>
-          Última aquisição: {last.books.map((book) => book.name).join(" + ")} ·{" "}
+          {copyPt.lastAcquisitionLabel} {last.books.map((book) => book.name).join(" + ")} ·{" "}
           {lastMaterialPayment(last)}
         </p>
       )}
@@ -447,7 +448,10 @@ function PreviousMaterial({ material }: { material: SetupMaterial }): ReactEleme
 function lastMaterialPayment(
   last: NonNullable<SetupMaterial["status"]["data"]>["acquisitions"][number],
 ): string {
-  if (last.chargedCents === 0) return "Bolsa integral";
-  if (last.payment === "CASH") return `${money(last.chargedCents)} à vista`;
-  return `${materialPaymentLabel(last.chargedCents, last.installmentCount)} no cartão`;
+  if (last.chargedCents === 0) return copyPt.fullScholarship;
+  if (last.payment === "CASH") return formatMessage(copyPt.formatUpfront, money(last.chargedCents));
+  return formatMessage(
+    copyPt.formatByCard,
+    materialPaymentLabel(last.chargedCents, last.installmentCount),
+  );
 }

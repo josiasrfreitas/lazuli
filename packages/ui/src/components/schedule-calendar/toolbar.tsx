@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt.json";
 import type { ReactElement } from "react";
 import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "../button";
@@ -24,7 +25,7 @@ function CalendarNavigation(props: ScheduleCalendarProps): ReactElement {
         type="button"
         variant="ghost"
         size="icon-sm"
-        aria-label={props.view === "day" ? "Dia anterior" : "Período anterior"}
+        aria-label={props.view === "day" ? copyPt.previousDay : copyPt.previousPeriod}
         disabled={navigation.previousDate === null}
         onClick={() => navigation.previousDate && props.onDateChange(navigation.previousDate)}
       >
@@ -37,13 +38,13 @@ function CalendarNavigation(props: ScheduleCalendarProps): ReactElement {
         disabled={navigation.todayDate === null}
         onClick={() => navigation.todayDate && props.onDateChange(navigation.todayDate)}
       >
-        Hoje
+        {copyPt.today}
       </Button>
       <Button
         type="button"
         variant="ghost"
         size="icon-sm"
-        aria-label={props.view === "day" ? "Próximo dia" : "Próximo período"}
+        aria-label={props.view === "day" ? copyPt.nextDay : copyPt.nextPeriod}
         disabled={navigation.nextDate === null}
         onClick={() => navigation.nextDate && props.onDateChange(navigation.nextDate)}
       >
@@ -62,16 +63,16 @@ export function CalendarToolbar(props: ScheduleCalendarProps): ReactElement {
         {props.viewControl ?? (
           <SegmentedControl
             size="sm"
-            aria-label="Visualização da agenda"
+            aria-label={copyPt.scheduleView}
             value={props.view}
             onValueChange={(view) => {
               if (view === "day" || view === "week") props.onViewChange(view);
             }}
           >
-            <SegmentedControlItem value="day">Dia</SegmentedControlItem>
+            <SegmentedControlItem value="day">{copyPt.day}</SegmentedControlItem>
             <SegmentedControlItem value="week">
               {props.dayCount === undefined
-                ? "Semana"
+                ? copyPt.week
                 : `${props.dayCount} ${props.dayCount === 1 ? "dia" : "dias"}`}
             </SegmentedControlItem>
           </SegmentedControl>

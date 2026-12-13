@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import type { MouseEvent } from "react";
 import { toastManager } from "@lazuli/ui";
 
@@ -22,7 +23,7 @@ function noticeOptions(input: JobNotice): ToastOptions {
     timeout: input.outcome === "success" ? SUCCESS_TIMEOUT_MS : 0,
     actionProps: input.retry
       ? {
-          children: "Tentar novamente",
+          children: copyPt.tryAgain2,
           onClick: (event: MouseEvent<HTMLButtonElement>) => {
             event.preventDefault();
             input.retry?.();

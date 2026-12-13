@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import { trpc } from "~/lib/trpc";
 import type { RouterInputs } from "@lazuli/api";
 import type { Group, Period, Retention } from "./model";
@@ -9,13 +10,13 @@ export type Filters = { group: Group; teacherIds: string[]; age: AgeBand | "all"
 export type Option = { id: string; label: string };
 export type Series = { label: string; groupId: string; current: Retention; history: Retention[] };
 export const ageLabels: Record<AgeBand | "all", string> = {
-  all: "Todas as idades",
-  "Até 11 anos": "Até 11 anos",
-  "12 a 17 anos": "12 a 17 anos",
-  "18 anos ou mais": "18 anos ou mais",
-  "Idade não informada": "Idade não informada",
+  all: copyPt.allAges,
+  "Até 11 anos": copyPt.upTo11Years,
+  "12 a 17 anos": copyPt.value12To17Years,
+  "18 anos ou mais": copyPt.value18YearsOrMore,
+  "Idade não informada": copyPt.ageNotInformed,
 };
-const school = { id: "school", label: "Toda a escola" };
+const school = { id: "school", label: copyPt.theWholeSchool };
 
 function emptyRow(period: Period, option: Option): Retention {
   return {
@@ -134,7 +135,7 @@ export function useRetentionData(report: Report): RetentionData {
   });
   const teachers = demo
     ? demoTeachers
-    : [...(teachersQuery.data ?? []), { id: "unknown", label: "Professor não informado" }];
+    : [...(teachersQuery.data ?? []), { id: "unknown", label: copyPt.uninformedTeacher }];
   const historyQuery = useRows(report, { through: today });
   const currentQuery = useRows(report, {
     through: today,

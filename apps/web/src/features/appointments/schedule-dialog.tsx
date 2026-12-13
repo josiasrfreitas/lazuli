@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import { AcademicExceptionDialog } from "./academic-exception-dialog";
 import type { JSX as ReactJSX, ReactNode } from "react";
 import { useEffect, useRef } from "react";
@@ -34,11 +35,11 @@ function StudentSelector({ input, draft, data }: ScheduleModel): ReactJSX.Elemen
   const { values, change, validation, update } = draft;
   return (
     <Field>
-      <Label>Aluno</Label>
+      <Label>{copyPt.student}</Label>
       <SearchSelect
         showSearchIcon
         name="appointment-student"
-        placeholder="Buscar pelo nome"
+        placeholder={copyPt.searchUsingName}
         query={values.search}
         value={values.student}
         options={(data.results ?? []).map((row) => ({ id: row.id, label: row.fullName }))}
@@ -80,7 +81,8 @@ function PurposeChoice({
   if (input.previous)
     return (
       <p className="text-sm text-muted-foreground">
-        {purposes[draft.values.purpose]} · O agendamento anterior será preservado como reagendado.
+        {purposes[draft.values.purpose]}{" "}
+        {copyPt.bulletPreviousSchedulingWillBePreservedAsRescheduled}
       </p>
     );
   return (
@@ -103,7 +105,7 @@ function KindChoice({ draft }: Pick<ScheduleModel, "draft">): ReactJSX.Element {
         <Label id="appointment-kind-label">
           <span className="inline-flex items-center gap-2">
             <CalendarClock className="size-4" aria-hidden="true" />
-            Tipo de encontro
+            {copyPt.dateType}
           </span>
         </Label>
         <SegmentedControl
@@ -125,9 +127,9 @@ function KindChoice({ draft }: Pick<ScheduleModel, "draft">): ReactJSX.Element {
           }}
         >
           <SegmentedControlItem id="appointment-kind" value="INDEPENDENT">
-            Horário individual
+            {copyPt.individualTime}
           </SegmentedControlItem>
-          <SegmentedControlItem value="CLASS">Participação em turma</SegmentedControlItem>
+          <SegmentedControlItem value="CLASS">{copyPt.classParticipation}</SegmentedControlItem>
         </SegmentedControl>
       </Field>
     </div>
@@ -161,15 +163,15 @@ function MakeupContent(model: ScheduleModel): ReactJSX.Element {
       <div className="flex items-start gap-3 text-sm" role="status">
         <CheckCircle2 className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
         <div className="grid gap-1">
-          <p className="font-medium">Nenhuma falta com saldo para repor</p>
-          <p className="text-muted-foreground">Escolha outra finalidade para este atendimento.</p>
+          <p className="font-medium">{copyPt.noOutstandingAbsencesToMakeUp}</p>
+          <p className="text-muted-foreground">{copyPt.chooseAnotherPurposeForThisAppointment}</p>
         </div>
       </div>
     );
   if (!student)
     return (
       <p className="text-sm text-muted-foreground">
-        Selecione o aluno para consultar as faltas disponíveis.
+        {copyPt.selectTheStudentToCheckTheAvailableMissingPersons}
       </p>
     );
   return (
@@ -200,22 +202,21 @@ function DetailsNotices(model: ScheduleModel): ReactJSX.Element {
       {draft.values.purpose === "PPT_COMPLEMENT" && draft.values.student && data.optionsPending && (
         <div
           role="status"
-          aria-label="Carregando matrícula PPT"
+          aria-label={copyPt.loadingPptEnrollment}
           className="flex items-center gap-2 text-sm text-muted-foreground"
         >
           <InlineSkeleton className="h-4 w-24" />
-          Consultando matrícula ativa…
+          {copyPt.consultingActiveEnrollment}
         </div>
       )}
       {data.noCurrentEnrollment && (
         <p role="status" className="text-sm text-muted-foreground">
-          Este aluno está sem matrícula vigente. Organize a matrícula antes de agendar um
-          atendimento.
+          {copyPt.studentNotRegisteredOrganizeEnrollmentBeforeSchedulingAppointment}
         </p>
       )}
       {!data.noCurrentEnrollment && data.noPptEnrollment && (
         <p role="status" className="text-sm text-muted-foreground">
-          O aluno não possui matrícula PPT ativa. Escolha outra finalidade.
+          {copyPt.theStudentDoesNotHaveActiveChooseAnotherPurpose}
         </p>
       )}
       {data.enrollmentDateError && (
@@ -232,13 +233,13 @@ function ReasonField({ draft }: Pick<ScheduleModel, "draft">): ReactJSX.Element 
     <NarrativeField
       rows={2}
       name="reschedule-reason"
-      label="Motivo do reagendamento"
+      label={copyPt.reasonForRescheduling}
       value={draft.values.reason}
       onChange={(reason) => {
         draft.change("reason", reason);
         draft.validation.clear("reason");
       }}
-      placeholder="O que mudou no combinado"
+      placeholder={copyPt.whatChangedInTheDeal}
       error={draft.validation.errors.reason}
     />
   );
@@ -251,25 +252,25 @@ function DetailsNotes({ input, draft }: Pick<ScheduleModel, "input" | "draft">):
         <NarrativeField
           rows={2}
           name="plannedContent"
-          label="O que trabalhar · opcional"
+          label={copyPt.whatToWorkOptional}
           value={draft.values.planned}
           onChange={(planned) => {
             draft.change("planned", planned);
             draft.validation.clear("plannedContent");
           }}
-          placeholder="Conteúdo, objetivo ou referência para o docente"
+          placeholder={copyPt.contentPurposeOrReferenceForTheTeacher}
           error={draft.validation.errors.plannedContent}
         />
         <NarrativeField
           rows={2}
           name="appointment-notes"
-          label="Observação · opcional"
+          label={copyPt.optionalObservation}
           value={draft.values.notes}
           onChange={(notes) => {
             draft.change("notes", notes);
             draft.validation.clear("notes");
           }}
-          placeholder="Combinados com o aluno ou responsável"
+          placeholder={copyPt.combinedWithTheStudentOrGuardian}
           error={draft.validation.errors.notes}
         />
         {input.previous && <ReasonField draft={draft} />}
@@ -442,14 +443,14 @@ function firstField({ input }: ScheduleModel): string {
 }
 
 function submitLabel(model: ScheduleModel): string {
-  if (model.draft.values.step === "details") return "Selecionar horário";
-  return model.input.previous ? "Confirmar reagendamento" : "Agendar atendimento";
+  if (model.draft.values.step === "details") return copyPt.selectTime;
+  return model.input.previous ? copyPt.confirmRescheduling : copyPt.bookAppointment;
 }
 
 function dialogDescription(model: ScheduleModel): string {
   const student = model.draft.values.student?.label;
-  if (model.draft.values.step === "schedule") return student ?? "Selecione um horário";
-  return (student ?? "Selecione o aluno para agendar.") + " · Etapa 1 de 2: atendimento";
+  if (model.draft.values.step === "schedule") return student ?? copyPt.selectATime;
+  return (student ?? copyPt.selectTheStudentToSchedule) + (" " + copyPt.bulletStep1Of2Appointment);
 }
 
 function dialogBack(model: ScheduleModel): (() => void) | undefined {
@@ -481,7 +482,7 @@ function ScheduleDialogFrame(model: ScheduleModel): ReactJSX.Element {
       scheduleFrame
       compactHeader={classStep}
       {...(classStep ? { bodyLayout: "calendar" as const } : {})}
-      title={input.previous ? "Reagendar atendimento" : "Agendar atendimento"}
+      title={input.previous ? copyPt.rescheduleAppointment : copyPt.bookAppointment}
       description={dialogDescription(model)}
       formId="appointment-schedule"
       firstField={firstField(model)}

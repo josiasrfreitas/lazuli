@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import { useCalendarSelection, type CalendarSelection } from "./use-calendar-selection";
 import { useState } from "react";
 import type { SearchSelectOption } from "@lazuli/ui";
@@ -36,7 +37,7 @@ export function useLessonCalendarModel(lessons: CalendarLesson[]): LessonCalenda
     setTypes(Object.keys(EVENT_LABELS));
     setTeacherSearch("");
     setTeachers([]);
-    setFormats(["Presencial", "Online"]);
+    setFormats([copyPt.inPerson, "Online"]);
   }
   return {
     admin,

@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../../../i18n/pt";
 import { useEffect, useRef, useState, type ReactElement, type RefObject } from "react";
 import Link from "next/link";
 import { useQueryState } from "nuqs";
@@ -53,7 +53,7 @@ export function StudentChooseClass({
     <div ref={anchor}>
       {showButton && (
         <Button onClick={() => setOpen(true)}>
-          Definir primeira turma <ArrowRight aria-hidden="true" />
+          {copyPt.setFirstClass} <ArrowRight aria-hidden="true" />
         </Button>
       )}
       <NewStudentDialog

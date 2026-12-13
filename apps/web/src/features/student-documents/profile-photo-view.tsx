@@ -1,4 +1,6 @@
 "use client";
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 import { Plus, Upload, UserRound } from "lucide-react";
 import {
@@ -53,8 +55,16 @@ function PhotoTrigger({
       type="button"
       className={styles.profilePhotoTrigger}
       data-has-photo={Boolean(photoUrl)}
-      aria-label={photoUrl ? `Ver foto de ${name}` : `Adicionar foto de ${name}`}
-      title={photoUrl ? `Ver foto do ${subjectLabel}` : `Adicionar foto do ${subjectLabel}`}
+      aria-label={
+        photoUrl
+          ? formatMessage(copyPt.formatViewPhotoOf, name)
+          : formatMessage(copyPt.formatAddPhotoOf, name)
+      }
+      title={
+        photoUrl
+          ? formatMessage(copyPt.formatViewPhotoOf2, subjectLabel)
+          : formatMessage(copyPt.formatAddPhotoOf2, subjectLabel)
+      }
       onClick={() => {
         setLoaded(false);
         setOpen(true);
@@ -77,8 +87,8 @@ function PhotoTrigger({
 }
 
 function photoLoadingLabel(busy: boolean, waitingForPhoto: boolean): string {
-  if (busy) return "Enviando foto…";
-  return waitingForPhoto ? "Processando foto…" : "Carregando foto…";
+  if (busy) return copyPt.sendingPhoto;
+  return waitingForPhoto ? copyPt.processingPhotoEllipsis : copyPt.loadingPhoto;
 }
 
 function PhotoDialog(props: ProfilePhotoViewProps): ReactElement {
@@ -109,14 +119,16 @@ function PhotoDialog(props: ProfilePhotoViewProps): ReactElement {
           className="profile-photo-viewer"
           data-empty={!photoUrl}
         >
-          <DialogTitle className="sr-only">Foto do {subjectLabel}</DialogTitle>
+          <DialogTitle className="sr-only">
+            {copyPt.photoOf} {subjectLabel}
+          </DialogTitle>
           <DialogDescription className="sr-only">{name}</DialogDescription>
           {photoUrl ? (
             <img
               className={styles.profilePhotoLarge}
               data-loaded={loaded && !busy && !waitingForPhoto}
               src={photoUrl}
-              alt={`Foto de ${name}`}
+              alt={formatMessage(copyPt.formatPhotoOf, name)}
               onLoad={() => setLoaded(true)}
               onError={onPhotoError}
             />
@@ -168,8 +180,8 @@ function PhotoFileUpload({
             size="icon-sm"
             className="student-photo-upload-button"
             disabled={picker.disabled}
-            aria-label={photoUrl ? "Atualizar foto" : "Enviar foto"}
-            title={photoUrl ? "Atualizar foto" : "Enviar foto"}
+            aria-label={photoUrl ? copyPt.updatePhoto : copyPt.uploadPhoto}
+            title={photoUrl ? copyPt.updatePhoto : copyPt.uploadPhoto}
             onClick={picker.open}
           >
             <Upload aria-hidden="true" />

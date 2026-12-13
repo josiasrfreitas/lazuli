@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 import { MoreHorizontal, Plus } from "lucide-react";
 
@@ -9,17 +9,17 @@ import { DesignGroup, DesignSection, StateCell } from "./section";
 import styles from "./design-system.module.css";
 
 const BUTTON_VARIANTS = [
-  { variant: "primary", label: "Salvar" },
-  { variant: "secondary", label: "Cancelar" },
-  { variant: "ghost", label: "Ver detalhes" },
-  { variant: "text", label: "Opções avançadas" },
-  { variant: "link", label: "Abrir ficha" },
-  { variant: "destructive", label: "Excluir" },
-  { variant: "destructive-ghost", label: "Remover" },
-  { variant: "destructive-outline", label: "Cancelar matrícula" },
-  { variant: "success", label: "Confirmar" },
-  { variant: "warning", label: "Revisar" },
-  { variant: "info", label: "Saiba mais" },
+  { variant: "primary", label: copyPt.save },
+  { variant: "secondary", label: copyPt.cancel },
+  { variant: "ghost", label: copyPt.viewDetails },
+  { variant: "text", label: copyPt.advancedOptions },
+  { variant: "link", label: copyPt.openChip },
+  { variant: "destructive", label: copyPt.delete },
+  { variant: "destructive-ghost", label: copyPt.remove },
+  { variant: "destructive-outline", label: copyPt.cancelEnrollment },
+  { variant: "success", label: copyPt.confirm },
+  { variant: "warning", label: copyPt.reviewAction },
+  { variant: "info", label: copyPt.learnMore },
 ] as const;
 
 const BUTTON_SIZES = ["sm", "md", "lg"] as const;
@@ -28,7 +28,7 @@ const ICON_SIZES = ["icon-sm", "icon-md", "icon-lg"] as const;
 function ButtonVariants(): ReactElement {
   return (
     <DesignGroup
-      title="Botão · variantes e estados"
+      title={copyPt.buttonVariantsAndStates}
       note="Uma ação principal por contexto. Foco aplicado pela página para comparar; Tab mostra o real."
     >
       <div className="overflow-x-auto">
@@ -36,16 +36,16 @@ function ButtonVariants(): ReactElement {
           <thead>
             <tr className="border-b border-border text-micro text-muted-foreground">
               <th className="py-1.5 pr-3 font-semibold" scope="col">
-                Variante
+                {copyPt.variant}
               </th>
               <th className="py-1.5 pr-3 font-semibold" scope="col">
-                Normal
+                {copyPt.normal}
               </th>
               <th className="py-1.5 pr-3 font-semibold" scope="col">
-                Foco
+                {copyPt.focus}
               </th>
               <th className="py-1.5 font-semibold" scope="col">
-                Desabilitado
+                {copyPt.disabled}
               </th>
             </tr>
           </thead>
@@ -81,30 +81,30 @@ function ButtonVariants(): ReactElement {
 
 function ButtonSizes(): ReactElement {
   return (
-    <DesignGroup title="Botão · tamanhos" note="sm 32px, md 40px, lg 48px; ícone com aria-label.">
+    <DesignGroup title={copyPt.buttonSizes} note="sm 32px, md 40px, lg 48px; ícone com aria-label.">
       <div className="flex flex-wrap items-end gap-6">
         {BUTTON_SIZES.map((size) => (
           <StateCell key={size} label={size}>
             <Button size={size}>
               <Plus aria-hidden="true" />
-              Nova turma
+              {copyPt.newClass}
             </Button>
           </StateCell>
         ))}
         {ICON_SIZES.map((size) => (
           <StateCell key={size} label={size}>
-            <Button aria-label="Mais ações" size={size} variant="secondary">
+            <Button aria-label={copyPt.moreActions} size={size} variant="secondary">
               <MoreHorizontal aria-hidden="true" />
             </Button>
           </StateCell>
         ))}
-        <StateCell label="inline">
+        <StateCell label={copyPt.inline}>
           <Button size="inline" variant="link">
-            Ver histórico
+            {copyPt.viewHistory}
           </Button>
         </StateCell>
-        <StateCell label="carregando">
-          <Button loading>Salvar</Button>
+        <StateCell label={copyPt.loadingLabel}>
+          <Button loading>{copyPt.save}</Button>
         </StateCell>
       </div>
     </DesignGroup>
@@ -112,12 +112,12 @@ function ButtonSizes(): ReactElement {
 }
 
 const BADGES: ReadonlyArray<{ variant: BadgeVariant; label: string }> = [
-  { variant: "neutral", label: "Rascunho" },
-  { variant: "success", label: "Pago" },
-  { variant: "warning", label: "Em aberto" },
-  { variant: "destructive", label: "Atrasado" },
-  { variant: "info", label: "Experimental" },
-  { variant: "over-capacity", label: "Acima da capacidade" },
+  { variant: "neutral", label: copyPt.draft },
+  { variant: "success", label: copyPt.paid },
+  { variant: "warning", label: copyPt.outstanding },
+  { variant: "destructive", label: copyPt.overdue2 },
+  { variant: "info", label: copyPt.trial },
+  { variant: "over-capacity", label: copyPt.aboveCapacity },
 ];
 
 const AVATAR_PEOPLE = [
@@ -133,7 +133,7 @@ const AVATAR_SIZES: readonly AvatarSize[] = ["sm", "md", "lg"];
 function BadgesAndAvatars(): ReactElement {
   return (
     <div className="grid gap-4 lg:grid-cols-2">
-      <DesignGroup title="Selo" note="Status é tom e texto, sem fio.">
+      <DesignGroup title={copyPt.seal} note="Status é tom e texto, sem fio.">
         <div className="flex flex-wrap gap-2">
           {BADGES.map((badge) => (
             <Badge key={badge.variant} variant={badge.variant}>
@@ -142,7 +142,7 @@ function BadgesAndAvatars(): ReactElement {
           ))}
         </div>
       </DesignGroup>
-      <DesignGroup title="Avatar" note="Iniciais com cor estável pela chave da pessoa.">
+      <DesignGroup title={copyPt.avatar} note="Iniciais com cor estável pela chave da pessoa.">
         <div className="grid gap-3">
           {AVATAR_SIZES.map((size) => (
             <div className="flex items-center gap-3" key={size}>
@@ -162,8 +162,8 @@ export function ActionsSection(): ReactElement {
   return (
     <DesignSection
       id="acoes"
-      title="Botões, selos e avatar"
-      description="Componentes reais de @lazuli/ui em todas as variantes e tamanhos."
+      title={copyPt.buttonsSealsAndAvatar}
+      description={copyPt.actualComponentsFromLazuliUiInEveryVariantAnd}
     >
       <ButtonVariants />
       <ButtonSizes />

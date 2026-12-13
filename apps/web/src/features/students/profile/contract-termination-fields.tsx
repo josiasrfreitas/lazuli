@@ -1,3 +1,5 @@
+import { formatMessage } from "../../../i18n/format-message";
+import copyPt from "../../../i18n/pt";
 import type { JSX as ReactJSX } from "react";
 import { RefreshCw } from "lucide-react";
 import {
@@ -31,25 +33,27 @@ function TerminationSummary({ preview, amounts }: TerminationViewProps): ReactJS
       aria-labelledby="termination-summary"
     >
       <h3 id="termination-summary" className="text-sm font-semibold">
-        Resumo do acerto
+        {copyPt.summaryOfTheHit}
       </h3>
       <dl className="grid gap-2.5 text-sm">
-        <Amount label="Principal em aberto · base da multa" cents={preview.openPrincipalCents} />
-        <Amount label="Principal vencido mantido" cents={preview.overduePrincipalCents} />
-        <Amount label="Principal futuro dispensado" cents={preview.waivedFuturePrincipalCents} />
+        <Amount label={copyPt.openMainFineBasis} cents={preview.openPrincipalCents} />
+        <Amount label={copyPt.overduePrincipalRetained} cents={preview.overduePrincipalCents} />
+        <Amount label={copyPt.mainFutureDismissed} cents={preview.waivedFuturePrincipalCents} />
         <Amount
-          label={`Multa negociada (${amounts.validFee ? amounts.feePct : "—"}%)`}
+          label={formatMessage(
+            copyPt.formatNegotiatedPenalty,
+            amounts.validFee ? amounts.feePct : "—",
+          )}
           cents={amounts.feeCents}
         />
         <Amount
-          label="Encargos mantidos"
+          label={copyPt.chargesMaintained}
           cents={Number.isFinite(amounts.retainedChargesCents) ? amounts.retainedChargesCents : 0}
         />
-        <Amount label="Total do acerto" cents={amounts.total} total />
+        <Amount label={copyPt.totalHit} cents={amounts.total} total />
       </dl>
       <p className="text-caption text-muted-foreground">
-        O acerto substitui as parcelas abertas. A multa considera todo o principal ainda não pago.
-        Vencimentos de hoje entram no principal mantido.
+        {copyPt.theRightReplacesOpenInstallmentsFineEnterMainMaintained}
       </p>
     </section>
   );
@@ -59,16 +63,16 @@ function TerminationReview(props: TerminationViewProps): ReactJSX.Element {
   const { preview, state, amounts } = props;
   return (
     <div className="grid min-w-0 content-start gap-3 text-sm">
-      <h3 className="font-semibold">Confira o encerramento</h3>
+      <h3 className="font-semibold">{copyPt.checkTheClosure}</h3>
       <p>
-        <strong>Matrículas:</strong>{" "}
-        {amounts.selected.map((row) => row.className).join(", ") || "Nenhuma matrícula ativa"}.
+        <strong>{copyPt.enrollmentsLabel}</strong>{" "}
+        {amounts.selected.map((row) => row.className).join(", ") || copyPt.noActiveEnrollment}.
       </p>
       <p>
-        <strong>Vencimento do acerto:</strong> {formatDateOnlyBR(state.dueDate)}.
+        <strong>{copyPt.theDueOfTheHitLabel}</strong> {formatDateOnlyBR(state.dueDate)}.
       </p>
       <Field className="content-start">
-        <Label htmlFor="termination-review-reason">Motivo e negociação</Label>
+        <Label htmlFor="termination-review-reason">{copyPt.reasonAndNegotiation}</Label>
         <Textarea
           id="termination-review-reason"
           size="sm"
@@ -90,10 +94,10 @@ function ReviewConfirmation({
   return (
     <>
       <Field className="content-start">
-        <Label htmlFor="termination-confirmation-name">Confirme o nome do aluno</Label>
+        <Label htmlFor="termination-confirmation-name">{copyPt.confirmStudentName}</Label>
         <p id="termination-confirmation-help" className="text-caption text-muted-foreground">
-          Digite <strong className="text-foreground">{preview.studentName}</strong> para confirmar a
-          rescisão.
+          {copyPt.enter} <strong className="text-foreground">{preview.studentName}</strong>{" "}
+          {copyPt.toConfirmTermination}
         </p>
         <Input
           id="termination-confirmation-name"
@@ -106,7 +110,7 @@ function ReviewConfirmation({
           aria-describedby="termination-confirmation-help"
           value={state.confirmationName}
           onChange={(event) => state.setConfirmationName(event.target.value)}
-          placeholder="Nome completo do aluno"
+          placeholder={copyPt.fullStudentName}
         />
       </Field>
       <label className="flex items-start gap-2 rounded-sm border border-destructive/30 bg-destructive/5 p-2.5">
@@ -115,9 +119,7 @@ function ReviewConfirmation({
           checked={state.acknowledged}
           onCheckedChange={state.setAcknowledged}
         />
-        <span>
-          Conferi o acerto e autorizo rescindir o contrato e encerrar as matrículas selecionadas.
-        </span>
+        <span>{copyPt.iHaveReviewedSettlementAuthorizeTerminationContractSelectedEnrollments}</span>
       </label>
     </>
   );
@@ -130,7 +132,7 @@ function TerminationEdit(props: TerminationViewProps): ReactJSX.Element {
       <EditAmountFields {...props} />
       <EnrollmentChoices {...props} />
       <Field className="content-start">
-        <Label htmlFor="termination-reason">Motivo e condições negociadas</Label>
+        <Label htmlFor="termination-reason">{copyPt.reasonAndNegotiatedConditions}</Label>
         <Textarea
           id="termination-reason"
           name="termination-reason"
@@ -139,7 +141,7 @@ function TerminationEdit(props: TerminationViewProps): ReactJSX.Element {
           className="resize-none"
           value={state.reason}
           onChange={(event) => state.setReason(event.target.value)}
-          placeholder="Motivo da rescisão e condições combinadas."
+          placeholder={copyPt.reasonForTerminationAndCombinedConditions}
         />
       </Field>
     </div>
@@ -152,7 +154,7 @@ function EditAmountFields({ preview, state }: TerminationViewProps): ReactJSX.El
     <div className="grid gap-2">
       <div className="grid items-start gap-3 sm:grid-cols-[minmax(0,0.65fr)_minmax(0,1fr)_minmax(0,1fr)]">
         <Field className="content-start">
-          <Label htmlFor="termination-fee">Multa (%)</Label>
+          <Label htmlFor="termination-fee">{copyPt.finePercent}</Label>
           <Input
             size="sm"
             id="termination-fee"
@@ -161,10 +163,10 @@ function EditAmountFields({ preview, state }: TerminationViewProps): ReactJSX.El
             invalid={feeExceeded}
             onChange={(event) => state.setFee(event.target.value)}
           />
-          <FieldError match={feeExceeded}>A multa não pode passar de 300%.</FieldError>
+          <FieldError match={feeExceeded}>{copyPt.theFineCantGoBeyond300Percent}</FieldError>
         </Field>
         <Field className="content-start">
-          <Label htmlFor="termination-charges">Encargos (R$)</Label>
+          <Label htmlFor="termination-charges">{copyPt.chargesR}</Label>
           <CurrencyInput
             size="sm"
             id="termination-charges"
@@ -173,7 +175,7 @@ function EditAmountFields({ preview, state }: TerminationViewProps): ReactJSX.El
           />
         </Field>
         <Field className="content-start">
-          <Label htmlFor="termination-due">Vencimento</Label>
+          <Label htmlFor="termination-due">{copyPt.dueDate}</Label>
           <Input
             size="sm"
             id="termination-due"
@@ -185,8 +187,8 @@ function EditAmountFields({ preview, state }: TerminationViewProps): ReactJSX.El
         </Field>
       </div>
       <p className="text-caption text-muted-foreground">
-        Multa padrão: 20% · Encargos apurados: {money(preview.chargesCents)}. Ambos podem ser
-        reduzidos ou zerados.
+        {copyPt.standardFine20PercentExquisiteChargesLabel} {money(preview.chargesCents)}
+        {copyPt.bothCanBeReducedOrSetToZero}
       </p>
     </div>
   );
@@ -199,9 +201,11 @@ function EnrollmentChoices(props: TerminationViewProps): ReactJSX.Element {
       className="grid content-start gap-1.5"
       aria-describedby={state.enrollmentError ? "termination-enrollment-error" : undefined}
     >
-      <legend className="mb-1.5 text-sm font-medium">Matrículas a encerrar</legend>
+      <legend className="mb-1.5 text-sm font-medium">{copyPt.entriesClosing}</legend>
       {preview.enrollments.length === 0 && (
-        <p className="text-caption text-muted-foreground">Não há matrícula ativa para encerrar.</p>
+        <p className="text-caption text-muted-foreground">
+          {copyPt.theresNoActiveEnrollmentToClose}
+        </p>
       )}
       {preview.enrollments.map((row) => (
         <EnrollmentChoice key={row.id} row={row} state={state} />
@@ -219,10 +223,10 @@ function EnrollmentChoices(props: TerminationViewProps): ReactJSX.Element {
             rel="noreferrer"
             className="text-caption font-medium text-primary underline underline-offset-2"
           >
-            Revisar próximo semestre
+            {copyPt.reviewNextSemester}
           </a>
           <Button type="button" variant="ghost" size="sm" onClick={onRefresh}>
-            <RefreshCw aria-hidden="true" /> Atualizar matrículas
+            <RefreshCw aria-hidden="true" /> {copyPt.updateEntries}
           </Button>
         </div>
       )}
@@ -241,7 +245,7 @@ function EnrollmentChoice({
     <label className="flex cursor-pointer items-start gap-2 rounded-sm border px-2.5 py-2 text-sm has-[[data-checked]]:border-interactive has-[[data-checked]]:bg-accent">
       <Checkbox
         className="mt-0.5"
-        aria-label={`Encerrar matrícula ${row.className}`}
+        aria-label={formatMessage(copyPt.formatEndEnrollment, row.className)}
         invalid={Boolean(state.enrollmentError)}
         checked={state.enrollmentIds.includes(row.id)}
         onCheckedChange={(checked) => {
@@ -267,11 +271,11 @@ function EnrollmentScheduleWarning({
   return (
     <span className="block text-caption text-muted-foreground">
       {row.scheduledExitDate
-        ? `Saída programada para ${formatDateOnlyBR(row.scheduledExitDate)}.`
-        : "Há uma alteração programada."}
+        ? formatMessage(copyPt.formatDepartureScheduledFor, formatDateOnlyBR(row.scheduledExitDate))
+        : copyPt.theresAScheduledChange}
       {row.semesterPublished
-        ? " Desfaça a publicação em Próximo semestre antes de rescindir."
-        : " Resolva a programação antes de rescindir."}
+        ? " " + copyPt.undoThePublicationInNextSemesterBeforeTermination
+        : " " + copyPt.solveTheScheduleBeforeRescinding}
     </span>
   );
 }

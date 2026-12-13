@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import type { JSX as ReactJSX } from "react";
 import { useState, type Dispatch, type FormEvent, type SetStateAction } from "react";
 import { useRouter } from "next/navigation";
@@ -272,7 +273,7 @@ function useCaptureActions(input: {
     if (saveModel.save.isPending) return;
     const birthDate = state.draft.birthDate ? parseDateBR(state.draft.birthDate) : null;
     if (state.draft.birthDate && !birthDate) {
-      errors.report([{ path: ["birthDate"], message: "Informe uma data válida: dd/mm/aaaa." }]);
+      errors.report([{ path: ["birthDate"], message: copyPt.enterAValidDateInDdMmYyyyFormat }]);
       return;
     }
     const parsed = leadCaptureSchema.safeParse({ id: state.id, ...state.draft, birthDate });
@@ -341,7 +342,7 @@ function PendingPlacementDialog({
   return (
     <PendingRegistrationDialog
       entity="lead"
-      pendingItems={["Agendar a prova de nivelamento e definir o estágio."]}
+      pendingItems={[copyPt.scheduleThePlacementTestAndSetTheStage]}
       pending={actions.capture.isPending}
       error={actions.capture.error?.message}
       onBack={() => state.setConfirmPending(false)}
@@ -374,8 +375,8 @@ function submitIcon(props: CaptureProps, draft: Draft): ReactJSX.Element {
 }
 
 function submitLabel(props: CaptureProps, draft: Draft): string {
-  if (props.candidate) return "Salvar lead";
-  return draft.englishExperience === "SOME" ? "Continuar para agendamento" : "Cadastrar lead";
+  if (props.candidate) return copyPt.saveLead;
+  return draft.englishExperience === "SOME" ? copyPt.continueForScheduling : copyPt.registerLead;
 }
 
 function CaptureSteps({
@@ -386,9 +387,9 @@ function CaptureSteps({
   return (
     <Stepper
       className="mt-4"
-      steps={[{ label: "Lead" }, { label: "Nivelamento" }]}
+      steps={[{ label: "Lead" }, { label: copyPt.placementTest }]}
       activeIndex={0}
-      label="Cadastro do lead"
+      label={copyPt.leadRegistration}
     />
   );
 }
@@ -399,11 +400,11 @@ function CaptureDetailsStep({ props, state, actions }: CaptureViewProps): ReactJ
       <LeadFormDialog
         id="lead-capture"
         wide
-        title={props.candidate ? "Editar lead" : "Novo lead"}
+        title={props.candidate ? copyPt.editLead : copyPt.newLead}
         description={
           props.destination && state.draft.englishExperience !== "SOME"
-            ? "O lead será salvo ao concluir o cadastro do aluno."
-            : "Registre o contato e o ponto de partida do aluno."
+            ? copyPt.theLeadWillBeSavedUponCompletingStudentsRegistration
+            : copyPt.registerTheStudentsContactAndStartingPoint
         }
         firstField="lead-name"
         body={actions.errors.body}
@@ -414,7 +415,7 @@ function CaptureDetailsStep({ props, state, actions }: CaptureViewProps): ReactJ
         submitLabel={submitLabel(props, state.draft)}
         onSubmit={actions.submit}
         onClose={actions.requestClose}
-        cancelLabel={props.destination ? "Voltar ao cadastro" : "Cancelar"}
+        cancelLabel={props.destination ? copyPt.backToRegistration : copyPt.cancel}
         cancelIcon={props.destination ? <ArrowLeft aria-hidden="true" /> : undefined}
         backAtTop={Boolean(props.destination)}
       >
@@ -450,24 +451,24 @@ function CaptureFields({ props, state, actions }: CaptureViewProps): ReactJSX.El
 
 function CaptureLearningFields({ props, state, actions }: CaptureViewProps): ReactJSX.Element {
   return (
-    <FormSection title="Ponto de partida">
+    <FormSection title={copyPt.startPoint}>
       <ExperienceFields props={props} state={state} actions={actions} />
       <InterestChoice
-        label="Interesse"
+        label={copyPt.interest2}
         value={state.draft.interest}
         options={leadInterestLabels}
         onChange={(value) => actions.change("interest", value as Draft["interest"])}
       />
       <InterestChoice
-        label="Preferência de formato (opcional)"
+        label={copyPt.formatPreferencesOptional}
         value={state.draft.format ?? "NONE"}
-        options={{ NONE: "Sem preferência", IN_PERSON: "Presencial", ONLINE: "Online" }}
+        options={{ NONE: copyPt.noPreference, IN_PERSON: copyPt.inPerson, ONLINE: "Online" }}
         onChange={(value) =>
           actions.change("format", value === "NONE" ? null : (value as Draft["format"]))
         }
       />
       <p className="text-caption text-muted-foreground">
-        O formato definitivo será escolhido no cadastro do aluno.
+        {copyPt.theFinalFormatWillBeChosenStudentsRegistration}
       </p>
     </FormSection>
   );
@@ -477,9 +478,9 @@ function ExperienceFields({ props, state, actions }: CaptureViewProps): ReactJSX
   return (
     <>
       <InterestChoice
-        label="Já estudou inglês?"
+        label={copyPt.haveYouEverStudiedEnglish}
         value={state.draft.englishExperience}
-        options={{ NONE: "Está começando", SOME: "Já tem conhecimento" }}
+        options={{ NONE: copyPt.itsStarting, SOME: copyPt.hasPriorKnowledge }}
         onChange={(value) => {
           actions.change("englishExperience", value as Draft["englishExperience"]);
           actions.change("stageId", null);
@@ -495,9 +496,9 @@ function ExperienceFields({ props, state, actions }: CaptureViewProps): ReactJSX
       ) : (
         <p className="text-caption text-muted-foreground">
           {props.candidate
-            ? "O nivelamento define o estágio."
-            : "Na próxima etapa, agende a prova presencial ou online."}{" "}
-          O agendamento não exige docente.
+            ? copyPt.placementTestDefinesTheStage
+            : copyPt.inNextStepBookFaceFaceOrOnlineTest}{" "}
+          {copyPt.theSchedulingDoesNotRequireATeacher}
         </p>
       )}
     </>

@@ -1,3 +1,4 @@
+import copyPt from "../i18n/pt";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 
@@ -5,15 +6,16 @@ import { THEME_BOOTSTRAP } from "~/lib/theme";
 import { fontVariables } from "./fonts";
 import { Providers } from "./providers";
 
+import { LocaleProvider } from "~/i18n/locale";
 import "./globals.css";
 
 export const metadata: Metadata = {
   applicationName: "Lazuli",
   title: {
-    default: "Lazuli | Gestão escolar",
+    default: copyPt.lazuliSchoolManagement,
     template: "%s | Lazuli",
   },
-  description: "A rotina da escola em um só lugar: alunos, turmas, docentes e financeiro.",
+  description: copyPt.manageStudentsClassesTeachersAndFinancesInOnePlace,
   icons: {
     icon: [
       {
@@ -43,7 +45,9 @@ export default function RootLayout({ children }: { children: ReactNode }): React
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOTSTRAP }} />
       </head>
       <body>
-        <Providers>{children}</Providers>
+        <LocaleProvider>
+          <Providers>{children}</Providers>
+        </LocaleProvider>
       </body>
     </html>
   );

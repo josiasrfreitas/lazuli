@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 import { Check, X } from "lucide-react";
 import { TaskDialog } from "~/features/shared/task-form";
@@ -26,7 +26,7 @@ function OccurrenceDialog({
 }): ReactElement {
   return (
     <TaskDialog
-      title="Registrar ocorrência"
+      title={copyPt.logIncident}
       description={model.student.name}
       size={model.outside ? "default" : "extra-wide"}
       {...(model.outside ? {} : { layout: "occurrence" as const })}
@@ -48,7 +48,7 @@ function OccurrenceDialog({
           disabled={model.save.isPending}
           className={model.outside ? styles.outsideLayout : styles.layout}
         >
-          <legend className="sr-only">Registro de ocorrência</legend>
+          <legend className="sr-only">{copyPt.incidentLog}</legend>
           <OccurrenceCalendar model={model} />
           {!model.outside && <OccurrenceFields model={model} />}
         </fieldset>

@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../../../i18n/pt";
 import type { ReactElement } from "react";
 import { FileUpload } from "@lazuli/ui";
 import {
@@ -19,7 +19,7 @@ export type PaymentProofDraft = {
 export type PaymentProofDrafts = Record<string, PaymentProofDraft | undefined>;
 
 export function PaymentProofPicker({
-  label = "Comprovante de pagamento",
+  label = copyPt.proofOfPayment,
   description,
   value,
   disabled,
@@ -36,7 +36,7 @@ export function PaymentProofPicker({
   return (
     <div className="grid gap-2 border-t border-border px-3 py-3">
       <p className="text-caption font-medium">
-        {label} <span className="font-normal text-muted-foreground">· opcional</span>
+        {label} <span className="font-normal text-muted-foreground">{copyPt.bulletOptional}</span>
       </p>
       {description && <p className="text-caption text-muted-foreground">{description}</p>}
       <FileUpload
@@ -86,10 +86,10 @@ export async function sendProofFile(
     },
     body: file,
   }).catch(() => {
-    throw new Error("Falha de conexão. Tente enviar o comprovante novamente.");
+    throw new Error(copyPt.connectionFailureTrySendingTheProofAgain);
   });
   if (!response.ok) {
     const result = (await response.json().catch(() => null)) as { message?: string } | null;
-    throw new Error(result?.message ?? "Não foi possível enviar o comprovante. Tente novamente.");
+    throw new Error(result?.message ?? copyPt.couldNotSendProofTryAgain);
   }
 }

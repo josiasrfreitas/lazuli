@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import type { RouterOutputs } from "@lazuli/api";
 import { type ReactElement, useState } from "react";
 import Link from "next/link";
@@ -12,13 +13,14 @@ export function TeacherClasses({ teacherId, back }: TeacherClassesInput): ReactE
   const [page, setPage] = useState(1);
   const query = trpc.teachers.classes.useQuery({ id: teacherId, page, pageSize: 25 });
   return (
-    <section className="grid gap-3 border-t border-border pt-5" aria-label="Turmas vinculadas">
+    <section className="grid gap-3 border-t border-border pt-5" aria-label={copyPt.linkedClasses}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="text-h3 font-semibold">
-          Turmas vinculadas{query.data ? ` · ${query.data.total}` : ""}
+          {copyPt.linkedClasses}
+          {query.data ? ` · ${query.data.total}` : ""}
         </h2>
         <p className="text-caption text-muted-foreground">
-          Vínculos atuais, programados e históricos
+          {copyPt.currentProgrammedAndHistoricalLinks}
         </p>
       </div>
       <TeacherClassResults query={query} back={back} onPageChange={setPage} />
@@ -67,7 +69,7 @@ function TeacherClassSummary(props: TeacherClassSummaryProps): ReactElement {
         {props.row.sharedStage?.name ?? "PPT"}
       </h3>
       <Badge variant={props.row.status === "ACTIVE" ? "success" : "neutral"}>
-        {props.row.status === "ACTIVE" ? "Ativa" : "Arquivada"}
+        {props.row.status === "ACTIVE" ? copyPt.activeFeminine : copyPt.archivedFeminine}
       </Badge>
       <span className="text-caption text-muted-foreground">{props.row.semester.name}</span>
       <span className="inline-flex items-center gap-1.5 text-caption text-muted-foreground">
@@ -99,9 +101,9 @@ function TeacherClassResults({
   if (query.isError)
     return (
       <ToastAlert variant="destructive">
-        <p>Não foi possível carregar as turmas.</p>
+        <p>{copyPt.unableToLoadTheClasses}</p>
         <Button size="compact-responsive" variant="secondary" onClick={() => void query.refetch()}>
-          Tentar novamente
+          {copyPt.tryAgain2}
         </Button>
       </ToastAlert>
     );
@@ -109,8 +111,8 @@ function TeacherClassResults({
   if (query.data.rows.length === 0)
     return (
       <EmptyState
-        title="Nenhuma turma vinculada"
-        description="Atribua este docente na criação ou manutenção de uma turma."
+        title={copyPt.noLinkedClass}
+        description={copyPt.assignTeacherCreationOrMaintenanceClass}
       />
     );
   return (
@@ -125,7 +127,7 @@ function TeacherClassResults({
           page={query.data.page}
           pageCount={query.data.pageCount}
           onPageChange={onPageChange}
-          label="Páginas de turmas vinculadas"
+          label={copyPt.classPagesLinked}
         />
       )}
     </>

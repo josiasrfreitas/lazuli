@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../../../i18n/pt";
 import { useState, type ReactElement } from "react";
 import Link from "next/link";
 import { useQueryState } from "nuqs";
@@ -88,7 +88,7 @@ export function StudentPendingActions({ studentId, pedagogy, onNavigate }: Props
 function PendingHeader({ count, ready }: { count: number; ready: boolean }): ReactElement {
   return (
     <header className={styles.heading}>
-      <h2 id="student-pending-title">Pendências</h2>
+      <h2 id="student-pending-title">{copyPt.pendingItems}</h2>
       {ready && count > 0 && <span>{count}</span>}
     </header>
   );
@@ -174,9 +174,9 @@ function PendingActionList({
         <li key={placement.id}>
           <WorkRow
             icon={UsersRound}
-            title={placement.publishedAt ? "Nova turma confirmada" : "Confirmar turma proposta"}
+            title={placement.publishedAt ? copyPt.newClassConfirmed : copyPt.confirmProposedClass}
             detail={`${placement.plan?.name} · ${semester.name}`}
-            action={placement.publishedAt ? "Ver turma" : "Ver proposta"}
+            action={placement.publishedAt ? copyPt.viewClass : copyPt.viewProposal}
             href={`/turmas/formacao?semestre=${semester.id}`}
           />
         </li>
@@ -222,7 +222,7 @@ function RegistrationWork({
       icon={allocation ? UsersRound : FileText}
       title={registrationTitle({ allocation, nextPeriod })}
       detail={registrationDetail({ allocation, blocked: item.blockedBy.length > 0, nextPeriod })}
-      action={allocation ? "Definir turma" : "Criar contrato"}
+      action={allocation ? copyPt.setClass : copyPt.createContract}
       disabled={item.blockedBy.length > 0}
       onClick={() => onContinue(allocation ? "pedagogy" : "contract")}
     />
@@ -230,8 +230,8 @@ function RegistrationWork({
 }
 
 function registrationTitle(input: { allocation: boolean; nextPeriod: boolean }): string {
-  if (!input.allocation) return "Criar primeiro contrato";
-  return input.nextPeriod ? "Definir turma do próximo semestre" : "Definir primeira turma";
+  if (!input.allocation) return copyPt.createFirstContract;
+  return input.nextPeriod ? copyPt.setNextSemesterClass : copyPt.setFirstClass;
 }
 
 function registrationDetail(input: {
@@ -240,9 +240,9 @@ function registrationDetail(input: {
   nextPeriod: boolean;
 }): string {
   const { allocation, blocked, nextPeriod } = input;
-  if (!allocation) return "Condições comerciais não registradas";
-  if (blocked) return "Aguardando o resultado do nivelamento";
-  return nextPeriod ? "Entrada prevista sem turma definida" : "Entrada do aluno ainda sem destino";
+  if (!allocation) return copyPt.unregisteredCommercialConditions;
+  if (blocked) return copyPt.waitingForThePlacementTestResult;
+  return nextPeriod ? copyPt.expectedEntryWithoutDefinedClass : copyPt.studentEntryStillUndestined;
 }
 
 type WorkRowProps = {
@@ -312,24 +312,24 @@ function PendingFeedback({
   if (failed)
     return (
       <div className={styles.feedback} role="alert">
-        <p>Não foi possível atualizar todas as pendências.</p>
+        <p>{copyPt.unableToUpdateAllToDos}</p>
         <button type="button" onClick={retry}>
-          Tentar novamente
+          {copyPt.tryAgain2}
         </button>
       </div>
     );
   if (!ready)
     return (
       <p className={styles.feedback} role="status">
-        Conferindo pendências…
+        {copyPt.checkingForLooseEnds}
       </p>
     );
   if (!empty) return null;
   return (
     <div className={styles.empty}>
       <CircleCheck aria-hidden="true" />
-      <h3>Nada pendente por aqui</h3>
-      <p>Tudo certo com a entrada e a turma do aluno.</p>
+      <h3>{copyPt.nothingHangingAroundHere}</h3>
+      <p>{copyPt.allRightWithTheEntranceAndTheStudentsClass}</p>
     </div>
   );
 }

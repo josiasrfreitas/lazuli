@@ -1,3 +1,5 @@
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import { createJobNotifier } from "./job-toast";
 
 const PROCESSING_STALE_MS = 300_000;
@@ -13,13 +15,13 @@ type FileStateInput = { status: string; updatedAt?: Date | undefined };
 const notifier = createJobNotifier();
 const failures = new Set<FileJobState>(["FAILED", "REJECTED", "STALE"]);
 const titles: Record<FileJobState, string> = {
-  UPLOADING: "Arquivo a caminho. Segura aí…",
-  WAITING: "Recebido! Já entrou na fila.",
-  PROCESSING: "Conferindo o arquivo. Um instante…",
-  READY: "Tudo certo. Arquivo na mão!",
-  FAILED: "O arquivo tropeçou no caminho. Vamos de novo?",
-  REJECTED: "Esse arquivo não passou na conferência.",
-  STALE: "Esse processamento está demorando demais.",
+  UPLOADING: copyPt.fileOnTheWay,
+  WAITING: copyPt.youReInLine,
+  PROCESSING: copyPt.checkingTheFile,
+  READY: copyPt.allRightFileInHand,
+  FAILED: copyPt.theFileTrippedOnTheWay,
+  REJECTED: copyPt.thatFileDidntPassTheConference,
+  STALE: copyPt.thisProcessingIsTakingTooLong,
 };
 
 export function isFileProcessingStale(file: FileStateInput): boolean {
@@ -63,7 +65,9 @@ export function notifyFileJob(input: {
     title: titles[input.state],
     outcome,
     description:
-      input.state === "REJECTED" ? `${input.label} · Escolha outro arquivo.` : input.label,
+      input.state === "REJECTED"
+        ? formatMessage(copyPt.formatChooseAnotherFile, input.label)
+        : input.label,
     retry: input.retry
       ? () => {
           notifyFileJob({ ...input, state: "WAITING", retry: undefined });

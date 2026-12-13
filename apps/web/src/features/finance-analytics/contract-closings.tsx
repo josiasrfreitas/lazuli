@@ -1,3 +1,5 @@
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import { TableExportButton } from "~/components/table-export-button";
 import { useState, type ReactElement } from "react";
 import {
@@ -45,37 +47,44 @@ function ClosingSummary({
   return (
     <dl className="my-5 grid grid-cols-2 gap-5 border-y border-border py-4 sm:grid-cols-4">
       <div>
-        <dt className="text-caption text-muted-foreground">Volume contratado {period}</dt>
+        <dt className="text-caption text-muted-foreground">
+          {copyPt.contractedVolume} {period}
+        </dt>
         <dd className="mt-1 font-numeric text-2xl font-semibold tabular-nums text-heading">
           {formatBRLFromCents(totals.projectedCents)}
         </dd>
       </div>
       <div>
-        <dt className="text-caption text-muted-foreground">Contratos fechados</dt>
+        <dt className="text-caption text-muted-foreground">{copyPt.contractsClosed}</dt>
         <dd className="mt-1 font-numeric text-2xl font-semibold tabular-nums text-heading">
           {totals.count}
         </dd>
       </div>
       <div>
-        <dt className="text-caption text-muted-foreground">Ticket médio por contrato</dt>
+        <dt className="text-caption text-muted-foreground">{copyPt.averageContractValue}</dt>
         <dd className="mt-1 font-numeric text-2xl font-semibold tabular-nums text-heading">
           {ticket === null ? "—" : formatBRLFromCents(ticket)}
         </dd>
         <dd className="text-caption text-muted-foreground">
-          Volume contratado ÷ contratos com valor e prazo
+          {copyPt.contractedVolumeValueAndDueDateContracts}
         </dd>
       </div>
       <div className="col-span-2 sm:col-span-1">
         <dt className="text-caption text-muted-foreground">
-          Variação mensal · {measure === "count" ? "quantidade" : "volume"}
+          {copyPt.monthlyChangeWithSeparator} {measure === "count" ? "quantidade" : "volume"}
         </dt>
         <dd className="mt-1 font-numeric text-2xl font-semibold tabular-nums text-heading">
           {growth?.rate === null || !growth ? "—" : growthFormat.format(growth.rate)}
         </dd>
         <dd className="mt-1 text-caption text-muted-foreground">
           {growth
-            ? `${monthLabel(growth.month)} vs. ${monthLabel(growth.previousMonth)} · ${growth.rate === null ? "sem base no mês anterior" : "meses encerrados"}`
-            : "Aguardando dois meses encerrados"}
+            ? formatMessage(
+                copyPt.formatVs,
+                monthLabel(growth.month),
+                monthLabel(growth.previousMonth),
+                growth.rate === null ? copyPt.notBasedOnThePreviousMonth : copyPt.monthsClosed,
+              )
+            : copyPt.waitingTwoMonthsClosed}
         </dd>
       </div>
     </dl>
@@ -85,7 +94,7 @@ function ClosingSummary({
 const columns: DataTableColumn<ClosingMonth & { id: string }>[] = [
   {
     id: "month",
-    header: "Mês de fechamento",
+    header: copyPt.closingMonth,
     cell: (row) => (
       <span className="capitalize">
         {monthLabel(row.month)} / {row.month.slice(0, ISO_YEAR_LENGTH)}
@@ -115,7 +124,7 @@ function ClosingVisualization({
   const rows = closingRows(data);
   if (rows.length === 0)
     return (
-      <p className="py-12 text-center text-muted-foreground">Este período ainda não começou.</p>
+      <p className="py-12 text-center text-muted-foreground">{copyPt.thisPeriodHasNotYetBegun}</p>
     );
   if (view === "table")
     return (
@@ -124,18 +133,18 @@ function ClosingVisualization({
           beforeTable={
             <TableExportButton
               source={{ listing: "Contratos fechados", filters: { year: data.year } }}
-              criteria={[["Ano", String(data.year)]]}
+              criteria={[[copyPt.year, String(data.year)]]}
             />
           }
-          label="Contratos fechados por mês"
+          label={copyPt.contractsClosedPerMonth}
           columns={columns}
           state={{
             kind: "data",
             rows: [...rows].toReversed().map((row) => ({ ...row, id: row.month })),
           }}
           empty={{
-            title: "Sem contratos no período",
-            description: "Os contratos deste período aparecerão aqui.",
+            title: copyPt.noContractsInThePeriod,
+            description: copyPt.theContractsOfThisPeriodWillAppearHere,
           }}
           errorTitle="Não foi possível carregar os contratos"
           onRetry={() => {}}
@@ -145,7 +154,7 @@ function ClosingVisualization({
   if (rows.every((row) => row.count === 0))
     return (
       <p className="py-12 text-center text-muted-foreground">
-        Nenhum contrato fechado neste período.
+        {copyPt.noContractsClosedThisPeriod}
       </p>
     );
   return (
@@ -161,18 +170,17 @@ function ClosingBasis({ incompleteCount }: { incompleteCount: number }): ReactEl
   return (
     <details className="mt-4 text-caption text-muted-foreground">
       <summary className="w-fit cursor-pointer rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-        Como os valores são calculados
-        {incompleteCount > 0 ? ` · ${incompleteCount} contratos incompletos` : ""}
+        {copyPt.howValuesAreCalculated}
+        {incompleteCount > 0
+          ? formatMessage(copyPt.formatIncompleteContracts, incompleteCount)
+          : ""}
       </summary>
       <p className="mt-2 max-w-prose">
-        Mensalidade nominal × prazo completo, pelo mês de fechamento, mesmo com pagamento parcelado.
-        Inclui renovações; não representa novas inscrições nem dinheiro recebido. Descontos,
-        cancelamentos e multas não alteram este volume original.
+        {copyPt.nominalMonthlyFullTermMonthClosingChangeOriginalVolume}
       </p>
       {incompleteCount > 0 && (
         <p className="mt-2 text-warning">
-          {incompleteCount} contratos sem valor ou prazo entram na quantidade, mas ficam fora do
-          volume em R$.
+          {incompleteCount} {copyPt.contractsWithoutValueOrTimeLimitOutVolumeR}
         </p>
       )}
     </details>
@@ -184,13 +192,13 @@ export function ContractClosings({ year }: { year: number }): ReactElement {
   if (query.isError)
     return (
       <div role="alert">
-        <p>Não foi possível carregar os fechamentos.</p>
+        <p>{copyPt.couldNotLoadLocks}</p>
         <Button variant="secondary" onClick={() => void query.refetch()}>
-          Tentar novamente
+          {copyPt.tryAgain2}
         </Button>
       </div>
     );
-  if (!query.data) return <p role="status">Carregando fechamentos…</p>;
+  if (!query.data) return <p role="status">{copyPt.loadingLocks}</p>;
   return <ClosingPanel data={query.data} />;
 }
 function ClosingPanel({ data }: { data: Closings }): ReactElement {
@@ -204,32 +212,32 @@ function ClosingPanel({ data }: { data: Closings }): ReactElement {
       <header className="flex flex-wrap items-start justify-between gap-3">
         <ClosingPanelTitle />
         <SegmentedControl
-          aria-label="Visualização dos contratos"
+          aria-label={copyPt.contractPreview}
           size="sm"
           value={view}
           onValueChange={(value) => {
             if (value) setView(value);
           }}
         >
-          <SegmentedControlItem value="chart">Gráfico</SegmentedControlItem>
-          <SegmentedControlItem value="table">Tabela</SegmentedControlItem>
+          <SegmentedControlItem value="chart">{copyPt.chart}</SegmentedControlItem>
+          <SegmentedControlItem value="table">{copyPt.table}</SegmentedControlItem>
         </SegmentedControl>
       </header>
       <ClosingSummary data={data} measure={measure} />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <SegmentedControl
-          aria-label="Medida dos contratos"
+          aria-label={copyPt.contractMeasurement}
           size="sm"
           value={measure}
           onValueChange={(value) => setMeasure(value === "count" ? "count" : "projectedCents")}
         >
-          <SegmentedControlItem value="projectedCents">Volume em R$</SegmentedControlItem>
-          <SegmentedControlItem value="count">Quantidade</SegmentedControlItem>
+          <SegmentedControlItem value="projectedCents">{copyPt.volumeInR}</SegmentedControlItem>
+          <SegmentedControlItem value="count">{copyPt.quantity}</SegmentedControlItem>
         </SegmentedControl>
         {data.asOf.startsWith(`${data.year}-`) && (
           <p className="text-caption text-muted-foreground">
-            Até {formatDateOnlyBR(data.asOf)} · {monthLabel(data.asOf.slice(0, MONTH_KEY_LENGTH))}{" "}
-            em andamento
+            {copyPt.until} {formatDateOnlyBR(data.asOf)} ·{" "}
+            {monthLabel(data.asOf.slice(0, MONTH_KEY_LENGTH))} {copyPt.inProgress2}
           </p>
         )}
       </div>
@@ -246,10 +254,10 @@ function ClosingPanelTitle(): ReactElement {
         id="contract-closings-title"
         className="text-(length:--lz-text-h3) leading-7 font-semibold text-heading"
       >
-        Volume contratado
+        {copyPt.contractedVolume}
       </h2>
       <p className="mt-1 text-caption text-muted-foreground">
-        Pelo mês de fechamento · prazo completo de cada contrato.
+        {copyPt.forMonthClosingFullDeadlineEachContract}
       </p>
     </div>
   );

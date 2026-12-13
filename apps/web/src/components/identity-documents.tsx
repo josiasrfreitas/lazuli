@@ -1,3 +1,4 @@
+import copyPt from "../i18n/pt";
 import type { ReactElement } from "react";
 import { Field, FieldError, Input, Label } from "@lazuli/ui";
 
@@ -17,8 +18,8 @@ export function IdentityDocuments({
 }): ReactElement {
   return (
     <>
-      <DocumentInputField field={cpf} label="CPF" />
-      <DocumentInputField field={rg} label="RG" />
+      <DocumentInputField field={cpf} label={copyPt.cpf} />
+      <DocumentInputField field={rg} label={copyPt.rg} />
     </>
   );
 }

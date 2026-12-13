@@ -1,5 +1,6 @@
 "use client";
-
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import { useState, type ReactElement } from "react";
 import { CircleHelp } from "lucide-react";
 
@@ -39,16 +40,19 @@ import {
 import { DesignGroup, DesignSection } from "./section";
 
 const CONTRACT_TABS = [
-  { value: "ativos", label: "Ativos", panel: "18 contratos ativos." },
-  { value: "atrasados", label: "Atrasados", panel: "3 contratos atrasados." },
-  { value: "encerrados", label: "Encerrados", panel: "42 contratos encerrados." },
+  { value: "ativos", label: copyPt.activePlural, panel: copyPt.value18ActiveContracts },
+  { value: "atrasados", label: copyPt.overduePlural, panel: copyPt.threeContractsBehindSchedule },
+  { value: "encerrados", label: copyPt.closedPlural, panel: copyPt.value42ContractsClosed },
 ] as const;
 
 function TabsSample({ variant }: { variant: "underline" | "segmented" }): ReactElement {
   return (
     <Tabs defaultValue="ativos" size="sm" variant={variant}>
       <TabsList
-        aria-label={`Situação dos contratos (${variant === "underline" ? "sublinhada" : "segmentada"})`}
+        aria-label={formatMessage(
+          copyPt.formatContractStatus,
+          variant === "underline" ? "sublinhada" : "segmentada",
+        )}
       >
         {CONTRACT_TABS.map((tab) => (
           <TabsTab key={tab.value} value={tab.value}>
@@ -56,7 +60,7 @@ function TabsSample({ variant }: { variant: "underline" | "segmented" }): ReactE
           </TabsTab>
         ))}
         <TabsTab disabled value="cancelados">
-          Cancelados
+          {copyPt.cancelledPlural}
         </TabsTab>
       </TabsList>
       {CONTRACT_TABS.map((tab) => (
@@ -77,29 +81,28 @@ function DetailHeaderSample(): ReactElement {
     <figure className="grid gap-2">
       <div aria-hidden="true" className="grid gap-4" inert>
         <DetailHeader
-          metadata={<Badge variant="success">Ativo</Badge>}
+          metadata={<Badge variant="success">{copyPt.active}</Badge>}
           size="md"
-          title="Ana Beatriz Nogueira"
+          title={copyPt.anaBeatrizNogueira}
         />
         <DetailHeader
-          actions={<Button variant="secondary">Matricular aluno</Button>}
-          metadata={<span>2026.2 · Regular · Presencial</span>}
+          actions={<Button variant="secondary">{copyPt.studentMatricular}</Button>}
+          metadata={<span>{copyPt.value20262RegularInPerson}</span>}
           metadataPlacement="below"
           size="md"
-          title="REG 14:00 · 5"
+          title={copyPt.reg14005}
           variant="card"
         >
           <DetailFacts layout="columns">
-            <DetailFact label="Curso">Teens Connect · Connect 1</DetailFact>
-            <DetailFact label="Professor">Beatriz Albuquerque</DetailFact>
-            <DetailFact label="Horários">Seg/Qua · 14:00–15:30</DetailFact>
-            <DetailFact label="Alunos">12 / 25 de referência</DetailFact>
+            <DetailFact label={copyPt.course}>{copyPt.teensConnectConnect1}</DetailFact>
+            <DetailFact label={copyPt.teacher2}>{copyPt.beatrizAlbuquerque}</DetailFact>
+            <DetailFact label={copyPt.timetables}>{copyPt.monWed14001530}</DetailFact>
+            <DetailFact label={copyPt.students}>{copyPt.value1225Reference}</DetailFact>
           </DetailFacts>
         </DetailHeader>
       </div>
       <figcaption className="text-caption text-muted-foreground">
-        Exemplo visual: variantes plain (ficha de aluno) e card (turma). O título real é o h1 da
-        ficha; aqui fica fora da árvore de acessibilidade para a página manter um só h1.
+        {copyPt.visualExamplePlainVariantsStudentCardSingleH1}
       </figcaption>
     </figure>
   );
@@ -108,23 +111,21 @@ function DetailHeaderSample(): ReactElement {
 function DialogSample(): ReactElement {
   return (
     <Dialog>
-      <DialogTrigger render={<Button variant="secondary">Abrir diálogo</Button>} />
+      <DialogTrigger render={<Button variant="secondary">{copyPt.openDialog}</Button>} />
       <DialogPortal>
         <DialogBackdrop />
         <DialogContent closeLabel="Fechar diálogo">
           <DialogHeader>
-            <DialogTitle>Diálogo de demonstração</DialogTitle>
+            <DialogTitle>{copyPt.demonstrationDialogue}</DialogTitle>
             <DialogDescription>
-              Superfície elevada, sombra grande e foco preso dentro do diálogo.
+              {copyPt.highSurfaceLargeShadowFocusTrappedWithinDialogue}
             </DialogDescription>
           </DialogHeader>
           <DialogBody>
-            <p className="mt-4 text-caption">
-              Nada aqui é gravado. Esc, o X ou Fechar devolvem o foco ao botão de abertura.
-            </p>
+            <p className="mt-4 text-caption">{copyPt.nothingIsSavedHerePressEscOrSelectX}</p>
           </DialogBody>
           <DialogFooter>
-            <DialogClose render={<Button>Fechar</Button>} />
+            <DialogClose render={<Button>{copyPt.close}</Button>} />
           </DialogFooter>
         </DialogContent>
       </DialogPortal>
@@ -135,20 +136,18 @@ function DialogSample(): ReactElement {
 function PopoverSample(): ReactElement {
   return (
     <Popover>
-      <PopoverTrigger render={<Button variant="secondary">Abrir popover</Button>} />
+      <PopoverTrigger render={<Button variant="secondary">{copyPt.openPopover}</Button>} />
       <PopoverContent size="md">
         <div className="grid gap-3">
           <div className="grid gap-1">
-            <PopoverTitle>Turma REG 14:00 · 5</PopoverTitle>
-            <PopoverDescription>
-              Seg/Qua · 14:00–15:30 · 12 de 25 vagas ocupadas.
-            </PopoverDescription>
+            <PopoverTitle>{copyPt.classReg14005}</PopoverTitle>
+            <PopoverDescription>{copyPt.monWed1400153012Of25Seats}</PopoverDescription>
           </div>
           <div className="flex justify-end">
             <PopoverClose
               render={
                 <Button size="sm" variant="ghost">
-                  Fechar
+                  {copyPt.close}
                 </Button>
               }
             />
@@ -164,11 +163,11 @@ function TooltipSample(): ReactElement {
   return (
     <div className="flex items-center gap-2">
       <Button onClick={() => setOpen(!open)} variant="secondary">
-        {open ? "Esconder dica" : "Mostrar dica"}
+        {open ? copyPt.hideHint : copyPt.showHint}
       </Button>
       <Tooltip onOpenChange={setOpen} open={open}>
         <TooltipTrigger
-          aria-label="Ajuda sobre responsável financeiro"
+          aria-label={copyPt.aidForFinancialController}
           delay={0}
           render={
             <Button size="icon-sm" variant="ghost">
@@ -176,7 +175,7 @@ function TooltipSample(): ReactElement {
             </Button>
           }
         />
-        <TooltipContent>Pessoa responsável pelos pagamentos do aluno.</TooltipContent>
+        <TooltipContent>{copyPt.guardianForStudentPayments}</TooltipContent>
       </Tooltip>
     </div>
   );
@@ -188,33 +187,31 @@ function ToastSample(): ReactElement {
       <Button
         onClick={() =>
           toastManager.add({
-            title: "Aviso de demonstração",
-            description: "Mensagem local: nada foi enviado nem gravado.",
+            title: copyPt.demonstrationWarning,
+            description: copyPt.localMessageNothingWasSentOrRecorded,
             type: "job-success",
           })
         }
         variant="secondary"
       >
-        Mostrar toast de sucesso
+        {copyPt.showSuccessToast}
       </Button>
       <Button
         onClick={() =>
           toastManager.add({
-            title: "Confira os dados antes de continuar.",
+            title: copyPt.checkTheDataBeforeContinuing,
             type: "warning",
           })
         }
         variant="secondary"
       >
-        Mostrar aviso
+        {copyPt.showWarning}
       </Button>
       <Button
-        onClick={() =>
-          toastManager.add({ title: "Não foi possível concluir a demonstração.", type: "error" })
-        }
+        onClick={() => toastManager.add({ title: copyPt.completeDemoFailed, type: "error" })}
         variant="secondary"
       >
-        Mostrar erro
+        {copyPt.showError}
       </Button>
     </div>
   );
@@ -224,32 +221,32 @@ export function OverlaysSection(): ReactElement {
   return (
     <DesignSection
       id="navegacao-e-camadas"
-      title="Abas, cabeçalho de ficha e camadas"
-      description="Abas, DetailHeader e as camadas flutuantes. Diálogo, popover, dica e toast abrem por botão; nada é gravado e nenhuma API é chamada."
+      title={copyPt.tabsPlugHeaderAndLayers}
+      description={copyPt.tabsDetailheaderFloatingLayersDialoguePopoverNoApiCalled}
     >
       <div className="grid gap-4 lg:grid-cols-2">
         <DesignGroup
-          title="Abas sublinhadas"
+          title={copyPt.highlightedTabs}
           note="Fichas e páginas com seções; a última está desabilitada."
         >
           <TabsSample variant="underline" />
         </DesignGroup>
-        <DesignGroup title="Abas segmentadas" note="Troca de visão dentro de um painel.">
+        <DesignGroup title={copyPt.segmentedTabs} note="Troca de visão dentro de um painel.">
           <TabsSample variant="segmented" />
         </DesignGroup>
       </div>
       <div className="grid gap-2">
-        <h3 className="text-control font-semibold">Cabeçalho de ficha (DetailHeader)</h3>
+        <h3 className="text-control font-semibold">{copyPt.dataSheetHeaderDetailheader}</h3>
         <DetailHeaderSample />
       </div>
       <DesignGroup
-        title="Camadas flutuantes"
+        title={copyPt.floatingLayers}
         note="Enter ou Espaço abre pelo teclado; Esc fecha e devolve o foco."
       >
         <div className="grid gap-4 md:grid-cols-2">
           <div className="grid content-start gap-2">
             <span className="text-micro font-semibold text-muted-foreground">
-              Diálogo e popover
+              {copyPt.dialogueAndPopover}
             </span>
             <div className="flex flex-wrap gap-2">
               <DialogSample />
@@ -257,11 +254,11 @@ export function OverlaysSection(): ReactElement {
             </div>
           </div>
           <div className="grid content-start gap-2">
-            <span className="text-micro font-semibold text-muted-foreground">Dica</span>
+            <span className="text-micro font-semibold text-muted-foreground">{copyPt.tip}</span>
             <TooltipSample />
           </div>
           <div className="grid content-start gap-2 md:col-span-2">
-            <span className="text-micro font-semibold text-muted-foreground">Toast</span>
+            <span className="text-micro font-semibold text-muted-foreground">{copyPt.toast}</span>
             <ToastSample />
           </div>
         </div>

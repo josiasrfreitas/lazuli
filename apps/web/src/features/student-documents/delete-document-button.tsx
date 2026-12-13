@@ -1,5 +1,6 @@
 "use client";
-
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import { useRef, useState, type ReactElement, type RefObject } from "react";
 import { Trash2 } from "lucide-react";
 import {
@@ -38,8 +39,8 @@ export function DeleteDocumentButton({
         type="button"
         variant="ghost"
         size="icon-compact-responsive"
-        aria-label={`Excluir ${title.toLocaleLowerCase("pt-BR")}`}
-        title="Excluir anexo"
+        aria-label={formatMessage(copyPt.formatDelete, title.toLocaleLowerCase("pt-BR"))}
+        title={copyPt.deleteAttachment}
         onClick={action.openDialog}
       >
         <Trash2 aria-hidden="true" />
@@ -85,7 +86,7 @@ function useDeleteAction({
       setOpen(false);
       onDeleted?.();
     } catch {
-      setError("Não foi possível excluir o anexo. Tente novamente.");
+      setError(copyPt.deleteAttachmentFailed);
     } finally {
       setBusy(false);
       onBusyChange?.(false);
@@ -128,10 +129,10 @@ function DeleteConfirmation({
         <DialogBackdrop />
         <DialogContent initialFocus={cancel} showCloseButton={!busy} className="gap-4">
           <DialogHeader>
-            <DialogTitle>Excluir anexo?</DialogTitle>
+            <DialogTitle>{copyPt.deleteAttachmentQuestion}</DialogTitle>
             <DialogDescription>
-              “{title}” será removido permanentemente. As outras versões e os dados cadastrais serão
-              mantidos.
+              “{title}
+              {copyPt.willBePermanentlyDeletedOtherVersionsWillBeKept}
             </DialogDescription>
           </DialogHeader>
           {error && <ToastAlert variant="destructive">{error}</ToastAlert>}
@@ -142,10 +143,10 @@ function DeleteConfirmation({
               disabled={busy}
               onClick={() => onOpenChange(false)}
             >
-              Cancelar
+              {copyPt.cancel}
             </Button>
             <Button variant="destructive" loading={busy} onClick={onRemove}>
-              Excluir anexo
+              {copyPt.deleteAttachment}
             </Button>
           </DialogFooter>
         </DialogContent>

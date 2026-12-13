@@ -1,32 +1,33 @@
+import copyPt from "../../i18n/pt";
 export const DOCUMENTS = [
   {
     id: "student",
-    title: "Identidade do aluno",
-    detail: "RG ou CIN · frente e verso",
+    title: copyPt.studentIdentity,
+    detail: copyPt.rgOrCinFrontAndBack,
     extracts: true,
   },
   {
     id: "guardian",
-    title: "Identidade do responsável",
-    detail: "Para aluno menor de idade · frente e verso",
+    title: copyPt.identityOfTheGuardian,
+    detail: copyPt.forAMinorStudentFrontAndBack,
     extracts: true,
   },
   {
     id: "residence",
-    title: "Comprovante de residência",
-    detail: "Foto do comprovante completo",
+    title: copyPt.proofOfResidence,
+    detail: copyPt.photoOfTheCompleteVoucher,
     extracts: false,
   },
   {
     id: "payment",
-    title: "Pagamento da matrícula",
-    detail: "Comprovante da taxa de matrícula",
+    title: copyPt.paymentOfEnrollment,
+    detail: copyPt.proofOfEnrollmentFee,
     extracts: false,
   },
   {
     id: "photo",
-    title: "Foto do aluno",
-    detail: "Uma foto de rosto, nítida e bem iluminada",
+    title: copyPt.studentPhoto,
+    detail: copyPt.aClearBrightBrightFacePhoto,
     extracts: false,
   },
 ] as const;
@@ -56,9 +57,9 @@ export type CapturedDocument = {
   format?: "pdf" | "image";
 };
 export const DOCUMENT_ACCEPT = "image/jpeg,image/png,application/pdf";
-export const DOCUMENT_ACCEPT_LABEL = "JPG, PNG ou PDF";
+export const DOCUMENT_ACCEPT_LABEL = copyPt.jpgPngOrPdf;
 export const DOCUMENT_SIZE_LIMITS = { "application/pdf": 5_242_880 };
-export const DOCUMENT_SIZE_LABEL = "imagens até 25 MB; PDF até 5 MB";
+export const DOCUMENT_SIZE_LABEL = copyPt.imagesUp25MbPdfUp5Mb;
 export type CaptureSession = {
   status: string;
   documents: Partial<Record<string, CapturedDocument>>;
@@ -77,9 +78,9 @@ export async function captureRequest<T>(
   return result;
 }
 export function statusLabel(status?: string): string {
-  if (status === "READY" || status === "done") return "Enviado";
-  if (status === "FAILED" || status === "error") return "Recebido · leitura falhou";
+  if (status === "READY" || status === "done") return copyPt.sent;
+  if (status === "FAILED" || status === "error") return copyPt.receivedReadingFailed;
   if (status === "RECEIVED" || status === "PROCESSING" || status === "working")
-    return "Lendo os dados…";
-  return "Aguardando envio";
+    return copyPt.readingTheData;
+  return copyPt.waitingForUpload;
 }

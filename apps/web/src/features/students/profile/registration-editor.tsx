@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../../i18n/pt";
 import {
   useEffect,
   useRef,
@@ -21,11 +22,11 @@ type ContactEditTarget = "student" | "guardian" | "address" | "guardianAddress" 
 export type RegistrationEditTarget = ContactEditTarget | "status";
 export const REGISTRATION_EDIT_TITLES: Record<RegistrationEditTarget, string> = {
   status: "Situação acadêmica",
-  student: "Dados do aluno",
-  guardian: "Responsável pelo aluno",
-  address: "Endereço do aluno",
-  guardianAddress: "Endereço do responsável",
-  notes: "Anotações sobre o aluno",
+  student: copyPt.studentData,
+  guardian: copyPt.responsibleForTheStudent2,
+  address: copyPt.studentAddress,
+  guardianAddress: copyPt.guardiansAddress,
+  notes: copyPt.gradesOnTheStudent,
 };
 type EditorProps = {
   profile: StudentProfile;
@@ -54,18 +55,18 @@ const ADDRESS_FIELDS = [
   "postalCode",
 ] as const;
 const FIELDS: Record<string, [string, string]> = {
-  fullName: ["Nome completo", "Nome completo"],
-  birthDate: ["Nascimento", "dd/mm/aaaa"],
+  fullName: [copyPt.fullName, copyPt.fullName],
+  birthDate: [copyPt.dateOfBirth, copyPt.ddMmYyyyLabel],
   cpf: ["CPF", "000.000.000-00"],
   rg: ["RG", "00.000.000-X"],
-  phone: ["Telefone", "(82) 99999-9999"],
-  email: ["E-mail", "nome@exemplo.com"],
-  relationship: ["Parentesco", "Ex.: mãe, pai, avó"],
-  street: ["Rua", "Nome da rua"],
-  number: ["Número", "123"],
-  complement: ["Complemento", "Apto., bloco…"],
-  neighborhood: ["Bairro", "Nome do bairro"],
-  city: ["Cidade", "Nome da cidade"],
+  phone: [copyPt.phone, "(82) 99999-9999"],
+  email: [copyPt.email, copyPt.nameExampleCom],
+  relationship: [copyPt.relationship, copyPt.eGMotherFatherGrandmother],
+  street: [copyPt.street, copyPt.streetName],
+  number: [copyPt.number, "123"],
+  complement: [copyPt.addressLine2, copyPt.apartmentBuilding],
+  neighborhood: [copyPt.neighborhood, copyPt.neighborhoodName],
+  city: [copyPt.city, copyPt.cityName],
   state: ["UF", "AL"],
   postalCode: ["CEP", "00000-000"],
 };
@@ -246,9 +247,7 @@ function useEditorSave(args: SaveArgs): () => Promise<void> {
       args.onDirtyChange(false);
       args.onSaved();
     } catch (error) {
-      args.setFailure(
-        error instanceof Error ? error.message : "Não foi possível salvar. Tente novamente.",
-      );
+      args.setFailure(error instanceof Error ? error.message : copyPt.unableToSaveTryAgain);
     } finally {
       args.setSaving(false);
       args.onBusyChange(false);
@@ -264,7 +263,9 @@ function useEditorModel(props: EditorProps): EditorModel {
   const [saving, setSaving] = useState(false);
   const form = useRef<HTMLFormElement>(null);
   useEffect(() => {
-    form.current?.querySelector<HTMLInputElement | HTMLTextAreaElement>("input, textarea")?.focus();
+    form.current
+      ?.querySelector<HTMLInputElement | HTMLTextAreaElement>(copyPt.inputTexttarea)
+      ?.focus();
   }, []);
   function change(key: string, value: string): void {
     const next = { ...values, [key]: value };
@@ -304,10 +305,10 @@ export function RegistrationEditor(props: EditorProps): ReactElement {
       {failure && <ToastAlert variant="destructive">{failure}</ToastAlert>}
       <div className={styles.editActions}>
         <Button variant="ghost" type="button" disabled={saving} onClick={onCancel}>
-          Cancelar
+          {copyPt.cancel}
         </Button>
         <Button type="submit" loading={saving}>
-          Salvar alterações
+          {copyPt.saveChanges}
         </Button>
       </div>
     </form>
@@ -404,12 +405,12 @@ function EditorTextField({
 function EditorNotesField({ values, onChange }: EditorFieldsProps): ReactElement {
   return (
     <Field className="registration-edit-field" data-wide="true">
-      <Label htmlFor="registration-notes">Anotações</Label>
+      <Label htmlFor="registration-notes">{copyPt.notes}</Label>
       <Textarea
         id="registration-notes"
         name="notes"
         autoComplete="off"
-        placeholder="Preferências, combinados com o aluno ou responsável e informações para o próximo contato"
+        placeholder={copyPt.preferencesCombinedStudentOrGuardianInformationNextContact}
         rows={7}
         value={values.notes ?? ""}
         onChange={(event) => onChange("notes", event.target.value)}

@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import { useState, type FormEvent } from "react";
 import type { RouterOutputs } from "@lazuli/api";
 import { z, calendarDateSchema } from "@lazuli/validators";
@@ -13,10 +14,10 @@ import type { Placement, OrganizationBoard } from "./model";
 const MIN_REASON_LENGTH = 3;
 const MAX_REASON_LENGTH = 1200;
 const declineSchema = z.object({
-  reason: z.string().trim().min(MIN_REASON_LENGTH, "Informe o motivo.").max(MAX_REASON_LENGTH),
+  reason: z.string().trim().min(MIN_REASON_LENGTH, copyPt.enterWhy).max(MAX_REASON_LENGTH),
 });
 const moveSchema = z.object({
-  planId: z.string().uuid("Escolha uma turma."),
+  planId: z.string().uuid(copyPt.pickAClass),
   effectiveDate: calendarDateSchema,
   reason: z.string().trim().max(MAX_REASON_LENGTH),
 });

@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import type { RouterOutputs } from "@lazuli/api";
 
 export type HomeData = RouterOutputs["teacherWorkspace"]["home"];
@@ -23,6 +24,6 @@ const AFTERNOON_END = 18;
 /** Greeting by the school's clock, not the device's. */
 export function greeting(now = new Date()): string {
   const hour = Number(hourFormatter.format(now));
-  if (hour < MORNING_END) return "Bom dia";
-  return hour < AFTERNOON_END ? "Boa tarde" : "Boa noite";
+  if (hour < MORNING_END) return copyPt.goodMorning;
+  return hour < AFTERNOON_END ? copyPt.goodAfternoon : copyPt.goodNight;
 }

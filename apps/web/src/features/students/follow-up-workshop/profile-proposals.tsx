@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../../../i18n/pt";
 import { useState, type ReactElement } from "react";
 import {
   ArrowLeft,
@@ -29,18 +29,18 @@ type Mode = "journal" | "desk" | "review";
 const PROPOSALS = {
   journal: {
     name: "Prontuário vivo",
-    benefit: "Leia o percurso da aluna e abra uma atuação no próprio relato.",
-    cost: "Prioriza contexto; uma história longa exige mais rolagem.",
+    benefit: copyPt.readStudentsRouteOpenActReportItself,
+    cost: copyPt.priorizesContextALongHistoryRequiresMoreScrolling,
   },
   desk: {
     name: "Mesa de acompanhamento",
-    benefit: "Alterne entre registros com a lista e o detalhe sempre à vista.",
-    cost: "Prioriza operação; dedica mais espaço do perfil ao acompanhamento.",
+    benefit: copyPt.switchBetweenRecordsListDetailSight,
+    cost: copyPt.priorizesOperationDevotesMoreSpaceProfileMonitoring,
   },
   review: {
     name: "Revisão por próximo passo",
-    benefit: "Comece pelo combinado mais urgente e revise um caso de cada vez.",
-    cost: "Prioriza continuidade; a visão completa fica no histórico.",
+    benefit: copyPt.startMostUrgentArrangementReviewOneCaseTime,
+    cost: copyPt.prioritisesContinuityTheCompleteViewRemainsInHistory,
   },
 };
 
@@ -93,7 +93,7 @@ function ProposalNote({
   reset: (blank: boolean) => void;
 }): ReactElement {
   return (
-    <aside className={styles.proposalNote} aria-label="Proposta em avaliação">
+    <aside className={styles.proposalNote} aria-label={copyPt.proposalUnderAssessment}>
       <div>
         <strong>{proposal.name}</strong>
         <p>
@@ -102,12 +102,12 @@ function ProposalNote({
       </div>
       <div className={styles.inlineActions}>
         <Button size="sm" variant="ghost" onClick={() => reset(!empty)}>
-          {empty ? "Carregar exemplo" : "Testar sem registros"}
+          {empty ? copyPt.loadExample : copyPt.testWithoutRecords}
         </Button>
         <Button
           size="sm"
           variant="ghost"
-          aria-label="Reiniciar simulação"
+          aria-label={copyPt.restartSimulation}
           onClick={() => reset(false)}
         >
           <RotateCcw aria-hidden="true" />
@@ -122,9 +122,10 @@ function EmbeddedRecords({ mode, vm }: { mode: Mode; vm: WorkshopView }): ReactE
     <>
       <header className={styles.sectionTitle}>
         <div>
-          <h2>Acompanhamento pedagógico</h2>
+          <h2>{copyPt.educationalFollowUp}</h2>
           <p>
-            {vm.activeCount} intervenções em aberto · {vm.state.occurrences.length} ocorrências
+            {vm.activeCount} {copyPt.openInterventionsWithSeparator} {vm.state.occurrences.length}{" "}
+            {copyPt.incidents2}
           </p>
         </div>
         {mode !== "review" && <NewRecord vm={vm} primary />}
@@ -152,11 +153,11 @@ function JournalProfile({ vm }: { vm: WorkshopView }): ReactElement {
     <div className={styles.journalProfile}>
       <Identity />
       <div className={styles.journalGrid}>
-        <section className={styles.journalMain} aria-label="Percurso da aluna">
+        <section className={styles.journalMain} aria-label={copyPt.studentsCourse}>
           <div className={styles.sectionTitle}>
             <div>
-              <h2>Percurso da aluna</h2>
-              <p>Relatos, combinados e resultados no mesmo lugar.</p>
+              <h2>{copyPt.studentsCourse}</h2>
+              <p>{copyPt.reportsCombinedAndResultsInTheSamePlace}</p>
             </div>
             <NewRecord vm={vm} primary />
           </div>
@@ -178,20 +179,21 @@ function DeskProfile({ vm }: { vm: WorkshopView }): ReactElement {
       <div className={styles.deskIdentity}>
         <Identity compact />
         <p>
-          Beatriz Albuquerque
+          {copyPt.beatrizAlbuquerque}
           <br />
-          <span>Seg e qua · 14h–15h30</span>
+          <span>{copyPt.segAndQua14H15H30}</span>
         </p>
         <p>
-          Frequência <strong>93%</strong>
-          <span>Média geral 76,75</span>
+          {copyPt.attendance} <strong>93%</strong>
+          <span>{copyPt.overallAverage7675}</span>
         </p>
       </div>
       <div className={styles.deskTitle}>
         <div>
-          <h2>Acompanhamento</h2>
+          <h2>{copyPt.monitoring}</h2>
           <p>
-            {vm.activeCount} intervenções em aberto · {vm.state.occurrences.length} relatos
+            {vm.activeCount} {copyPt.openInterventionsWithSeparator} {vm.state.occurrences.length}{" "}
+            {copyPt.reports}
           </p>
         </div>
         <NewRecord vm={vm} />
@@ -203,7 +205,7 @@ function DeskProfile({ vm }: { vm: WorkshopView }): ReactElement {
       )}
       <details className={styles.archive}>
         <summary>
-          Dados acadêmicos e família <ChevronDown aria-hidden="true" />
+          {copyPt.academicDataAndFamily} <ChevronDown aria-hidden="true" />
         </summary>
         <StudentContext />
       </details>
@@ -218,18 +220,18 @@ function ReviewProfile({ vm }: { vm: WorkshopView }): ReactElement {
         <Identity />
         <StudentContext />
       </aside>
-      <section className={styles.reviewMain} aria-label="Revisão do acompanhamento">
+      <section className={styles.reviewMain} aria-label={copyPt.reviewOfMonitoring}>
         <header className={styles.reviewHeading}>
           <div>
-            <h2>Próxima conversa</h2>
-            <p>Retome o combinado, registre o que mudou e defina como continuar.</p>
+            <h2>{copyPt.nextConversation}</h2>
+            <p>{copyPt.resumeDealRegisterWhatsChangedSetHowContinue}</p>
           </div>
-          <span>13 out 2026</span>
+          <span>{copyPt.value13Oct2026}</span>
         </header>
         <ReviewQueue vm={vm} />
         <ReviewRecords vm={vm} />
         <details className={styles.mobileContext}>
-          <summary>Turma e família</summary>
+          <summary>{copyPt.classAndFamily}</summary>
           <StudentContext />
         </details>
       </section>
@@ -244,28 +246,31 @@ function ReviewCase({ row, vm }: { row: Case; vm: WorkshopView }): ReactElement 
         <Status row={row} />
         <span data-overdue={isOverdue(row)}>
           <CalendarClock aria-hidden="true" />
-          {isOverdue(row) ? "Revisão vencida" : "Revisar até"} · {row.due || "Sem prazo"}
+          {isOverdue(row) ? copyPt.reviewOverdue : copyPt.reviewUntil} ·{" "}
+          {row.due || copyPt.noDeadline}
         </span>
       </div>
       <h3>{row.title}</h3>
-      <p className={styles.muted}>{row.teacher} · responsável pela atuação</p>
+      <p className={styles.muted}>
+        {row.teacher} {copyPt.bulletResponsibleForThePerformance}
+      </p>
       <section className={styles.commitment}>
-        <h4>O combinado</h4>
+        <h4>{copyPt.theDeal}</h4>
         <p>{row.nextStep}</p>
       </section>
       <LatestReturn row={row} />
       <div className={styles.reviewAction}>
         <Button onClick={() => vm.open(row.status === "OPEN" ? "start" : "note", row.id)}>
-          {row.status === "OPEN" ? "Iniciar atuação" : "Registrar evolução"}
+          {row.status === "OPEN" ? copyPt.startActing : copyPt.registerEvolution}
           <ArrowRight aria-hidden="true" />
         </Button>
         <Button variant="ghost" onClick={() => vm.open("conclude", row.id)}>
-          Concluir intervenção
+          {copyPt.concludeIntervention}
         </Button>
       </div>
       <details className={styles.archive}>
         <summary>
-          Objetivo, histórico e ocorrências <ChevronDown aria-hidden="true" />
+          {copyPt.objectiveHistoryAndIncidents} <ChevronDown aria-hidden="true" />
         </summary>
         <CaseDetail
           row={row}
@@ -284,7 +289,7 @@ function JournalRecords({ vm }: { vm: WorkshopView }): ReactElement {
     <>
       <section className={styles.openPlans}>
         <h3>
-          Em acompanhamento <span>{vm.activeCount}</span>
+          {copyPt.inFollowUp} <span>{vm.activeCount}</span>
         </h3>
         {vm.state.cases
           .filter((row) => row.status !== "CONCLUDED")
@@ -296,16 +301,16 @@ function JournalRecords({ vm }: { vm: WorkshopView }): ReactElement {
         <div className={styles.inlineDetail}>
           <Button size="sm" variant="ghost" onClick={() => vm.setSelection(null)}>
             <ArrowLeft aria-hidden="true" />
-            Voltar ao percurso
+            {copyPt.backToTheCourse}
           </Button>
           <Detail vm={vm} />
         </div>
       )}
-      <h3 className={styles.timelineTitle}>Registros das aulas</h3>
+      <h3 className={styles.timelineTitle}>{copyPt.lessonRecords}</h3>
       <LessonJournal vm={vm} />
       <details className={styles.archive}>
         <summary>
-          Intervenções concluídas <ChevronDown aria-hidden="true" />
+          {copyPt.interventionsCompleted} <ChevronDown aria-hidden="true" />
         </summary>
         {vm.state.cases
           .filter((row) => row.status === "CONCLUDED")
@@ -330,23 +335,25 @@ function LessonJournal({ vm }: { vm: WorkshopView }): ReactElement {
             <span>{row.lesson.split(" · ")[0]}</span>
           </div>
           <article>
-            <p className={styles.muted}>{row.category} · Beatriz Albuquerque</p>
+            <p className={styles.muted}>
+              {row.category} {copyPt.beatrizAlbuquerqueLabel}
+            </p>
             <h3>{row.title}</h3>
             <p>{row.body}</p>
             <div className={styles.response}>
-              <span>Na aula</span>
-              <p>{row.response || "Nenhuma resposta inicial registrada."}</p>
+              <span>{copyPt.inLesson2}</span>
+              <p>{row.response || copyPt.noInitialResponseRecorded}</p>
             </div>
             <div className={styles.inlineActions}>
               <Button size="sm" variant="secondary" onClick={() => vm.open("create", row.id)}>
-                Organizar intervenção
+                {copyPt.organizeIntervention}
               </Button>
               <Button
                 size="sm"
                 variant="ghost"
                 onClick={() => vm.setSelection({ type: "occurrence", id: row.id })}
               >
-                Ver relato e vínculos
+                {copyPt.seeAccountAndLinks}
               </Button>
             </div>
             {vm.selectedOccurrence?.id === row.id && <Detail vm={vm} />}
@@ -373,11 +380,11 @@ export function DeskRecords({ vm }: { vm: WorkshopView }): ReactElement {
   return (
     <div className={styles.desk} data-selected={vm.selection !== null}>
       <DeskRail vm={vm} cases={cases} occurrences={occurrences} scope={scope} setScope={setScope} />
-      <section className={styles.deskDetail} aria-label="Detalhe do registro">
+      <section className={styles.deskDetail} aria-label={copyPt.registrationDetail}>
         <div className={styles.mobileBack}>
           <Button size="sm" variant="ghost" onClick={() => vm.setSelection(null)}>
             <ArrowLeft aria-hidden="true" />
-            Todos os registros
+            {copyPt.allRecords}
           </Button>
         </div>
         <Detail vm={vm} fallback={cases[0]} />
@@ -400,14 +407,14 @@ function DeskRail({
   setScope: (value: string) => void;
 }): ReactElement {
   return (
-    <aside className={styles.deskRail} aria-label="Registros da aluna">
+    <aside className={styles.deskRail} aria-label={copyPt.studentRecords}>
       <DeskControls vm={vm} scope={scope} setScope={setScope} />
-      <h3>Intervenções</h3>
+      <h3>{copyPt.interventions}</h3>
       {cases.map((row) => (
         <CaseLink key={row.id} row={row} vm={vm} />
       ))}
-      {cases.length === 0 && <p className={styles.muted}>Nenhuma intervenção neste filtro.</p>}
-      <h3>Relatos das aulas</h3>
+      {cases.length === 0 && <p className={styles.muted}>{copyPt.noInterventionInThisFilter}</p>}
+      <h3>{copyPt.lessonReports}</h3>
       {occurrences.map((row) => (
         <button
           type="button"
@@ -437,13 +444,13 @@ function ReviewQueue({ vm }: { vm: WorkshopView }): ReactElement {
         <>
           <div className={styles.reviewNavigation}>
             <span>
-              {position + 1} de {queue.length} intervenções em aberto
+              {position + 1} {copyPt.of} {queue.length} {copyPt.openInterventions}
             </span>
             <div className={styles.inlineActions}>
               <Button
                 size="sm"
                 variant="ghost"
-                aria-label="Intervenção anterior"
+                aria-label={copyPt.previousIntervention}
                 disabled={position === 0}
                 onClick={() => setIndex(position - 1)}
               >
@@ -452,7 +459,7 @@ function ReviewQueue({ vm }: { vm: WorkshopView }): ReactElement {
               <Button
                 size="sm"
                 variant="ghost"
-                aria-label="Próxima intervenção"
+                aria-label={copyPt.nextIntervention}
                 disabled={position === queue.length - 1}
                 onClick={() => setIndex(position + 1)}
               >
@@ -465,8 +472,8 @@ function ReviewQueue({ vm }: { vm: WorkshopView }): ReactElement {
       ) : (
         <section className={styles.reviewClear}>
           <Check aria-hidden="true" />
-          <h3>Nenhuma intervenção em aberto</h3>
-          <p>Consulte os registros anteriores ou comece um novo acompanhamento.</p>
+          <h3>{copyPt.noOpenIntervention}</h3>
+          <p>{copyPt.pleaseReferPreviousRecordsOrStartNewFollowUp}</p>
         </section>
       )}
     </>
@@ -477,21 +484,21 @@ function ReviewRecords({ vm }: { vm: WorkshopView }): ReactElement {
   return (
     <div className={styles.reviewRecords}>
       <div className={styles.sectionTitle}>
-        <h3>Registros da aluna</h3>
+        <h3>{copyPt.studentRecords}</h3>
         <NewRecord vm={vm} primary={vm.activeCount === 0} />
       </div>
       {vm.selectedCase || vm.selectedOccurrence ? (
         <>
           <Button size="sm" variant="ghost" onClick={() => vm.setSelection(null)}>
             <ArrowLeft aria-hidden="true" />
-            Fechar registro
+            {copyPt.closeLog}
           </Button>
           <Detail vm={vm} />
         </>
       ) : (
         <details className={styles.archive}>
           <summary>
-            Consultar relatos e intervenções concluídas <ChevronDown aria-hidden="true" />
+            {copyPt.seeCompletedReportsAndInterventions} <ChevronDown aria-hidden="true" />
           </summary>
           {vm.state.occurrences.map((row) => (
             <button
@@ -519,14 +526,14 @@ function LatestReturn({ row }: { row: Case }): ReactElement {
   const latest = row.history[0];
   return (
     <section className={styles.lastReturn}>
-      <h4>Último retorno</h4>
+      <h4>{copyPt.lastReturn}</h4>
       {latest ? (
         <>
           <p>{latest.body}</p>
           <small>{latest.date}</small>
         </>
       ) : (
-        <p>A atuação ainda não começou. Registre a primeira conversa com a aluna.</p>
+        <p>{copyPt.thePerformanceHasntStartedYet}</p>
       )}
     </section>
   );
@@ -546,21 +553,21 @@ function DeskControls({
       {" "}
       <Input
         size="sm"
-        aria-label="Buscar no acompanhamento"
-        placeholder="Buscar registro"
+        aria-label={copyPt.searchInFollowUp}
+        placeholder={copyPt.searchRecord}
         value={vm.search}
         onChange={(event) => vm.setSearch(event.target.value)}
       />
       <SegmentedControl
-        aria-label="Situação dos registros"
+        aria-label={copyPt.recordStatus}
         value={scope}
         onValueChange={(value) => {
           if (value) setScope(value);
         }}
       >
-        <SegmentedControlItem value="all">Tudo</SegmentedControlItem>
-        <SegmentedControlItem value="active">Em aberto</SegmentedControlItem>
-        <SegmentedControlItem value="closed">Concluídas</SegmentedControlItem>
+        <SegmentedControlItem value="all">{copyPt.all}</SegmentedControlItem>
+        <SegmentedControlItem value="active">{copyPt.outstanding}</SegmentedControlItem>
+        <SegmentedControlItem value="closed">{copyPt.completedPlural}</SegmentedControlItem>
       </SegmentedControl>
     </>
   );

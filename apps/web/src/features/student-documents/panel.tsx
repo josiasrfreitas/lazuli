@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import { isFileProcessingStale } from "~/features/shared/file-job-toast";
 import { useState, type ReactElement } from "react";
 import {
@@ -63,7 +64,7 @@ export function StudentDocumentButton({
       ) : (
         <Paperclip aria-hidden="true" />
       )}{" "}
-      Anexos
+      {copyPt.attachments}
     </Button>
   );
 }
@@ -86,7 +87,7 @@ export function StudentDocumentPanel({
     <AttachmentPanel
       id="student-document-panel"
       open={documents.open}
-      title={qr ? "Enviar pelo celular" : "Anexos do aluno"}
+      title={qr ? copyPt.sendOverThePhone : copyPt.studentAttachments}
       busy={busy}
       onBack={
         qr || selection
@@ -105,9 +106,9 @@ export function StudentDocumentPanel({
     >
       {documents.create.isError && !documents.session && (
         <ToastAlert variant="destructive">
-          Não foi possível preparar o envio.
+          {copyPt.prepareUploadFailed}
           <Button type="button" variant="ghost" onClick={prepare}>
-            Tentar novamente
+            {copyPt.tryAgain2}
           </Button>
         </ToastAlert>
       )}
@@ -137,11 +138,11 @@ function PanelContent({
   if (qr)
     return documents.session ? (
       <>
-        <p>Escaneie para enviar os documentos pelo celular.</p>
+        <p>{copyPt.scanToSendTheDocumentsOverThePhone}</p>
         <SessionLink token={documents.session.token} />
       </>
     ) : (
-      <p role="status">Preparando QR code…</p>
+      <p role="status">{copyPt.preparingQrCodeEllipsis}</p>
     );
   if (selection?.file)
     return documents.session ? (
@@ -160,7 +161,7 @@ function PanelContent({
         }}
       />
     ) : (
-      <p role="status">Preparando envio…</p>
+      <p role="status">{copyPt.preparingDispatchEllipsis}</p>
     );
   if (selection && selectedFile)
     return (
@@ -229,7 +230,7 @@ function PanelList({
     .filter((file) => file.kind.startsWith("custom_"))
     .map((file) => ({
       id: file.kind as `custom_${string}`,
-      title: file.title ?? "Documento",
+      title: file.title ?? copyPt.document,
       detail: file.subtitle ?? "",
       extracts: false,
     }));
@@ -296,7 +297,7 @@ function PanelRow({
       {file && (
         <Button type="button" size="sm" variant="ghost" onClick={() => setSelection({ document })}>
           {processing ? <LoaderCircle className={styles.processingSpinner} /> : <FileCheck2 />}
-          {file.status === "READY" ? "Conferir" : statusLabel(file.status)}
+          {file.status === "READY" ? copyPt.check : statusLabel(file.status)}
         </Button>
       )}
     </AttachmentUploadRow>

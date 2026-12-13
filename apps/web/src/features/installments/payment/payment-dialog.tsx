@@ -1,4 +1,6 @@
 "use client";
+import { formatMessage } from "../../../i18n/format-message";
+import copyPt from "../../../i18n/pt";
 import { CalendarDays, Check, Wallet } from "lucide-react";
 import { useRef, type ReactNode, type ReactElement } from "react";
 import {
@@ -65,11 +67,11 @@ export function PaymentDialog(props: Props): ReactElement {
             <DialogTitle>
               <span className="flex items-center gap-2.5">
                 <Wallet className="size-5 text-muted-foreground" aria-hidden />
-                Registrar pagamento
+                {copyPt.registerPayment}
               </span>
             </DialogTitle>
             <DialogDescription>
-              Informe quando e como recebeu. Confira os valores de cada cobrança.
+              {copyPt.enterWhenHowYouReceivedCheckValuesEachCharge}
             </DialogDescription>
           </DialogHeader>
           <PaymentForm state={state}>
@@ -103,7 +105,7 @@ export function PaymentForm({
           disabled={state.submitting || state.uncertain || state.registered}
           className="min-w-0"
         >
-          <legend className="sr-only">Dados do recebimento</legend>
+          <legend className="sr-only">{copyPt.dataFromReceipt}</legend>
           <div className="grid min-w-0 gap-4 md:grid-cols-[minmax(0,2fr)_minmax(18rem,1fr)] md:gap-5">
             <div className="grid min-w-0 grid-cols-1 content-start gap-3">
               {children}
@@ -132,15 +134,14 @@ function PaymentFormNotice({ state }: { state: PaymentFormState }): ReactElement
           <p>{state.error}</p>
           {!state.uncertain && !state.registered && (
             <Button type="button" size="sm" variant="secondary" onClick={state.refresh}>
-              Atualizar prévia e conferir
+              {copyPt.updatePreviewAndCheck}
             </Button>
           )}
         </div>
       )}
       {state.uncertain && (
         <p role="status" className="mt-3 text-caption">
-          O resultado ainda não foi confirmado. Verifique o registro para recuperar a mesma
-          operação, sem duplicar o pagamento.
+          {copyPt.theResultHasNotYetBeenWithoutDoublingPayment}
         </p>
       )}
     </>
@@ -153,17 +154,17 @@ function PaymentFields({ state }: { state: PaymentFormState }): ReactElement {
     <FormSection
       title={
         <span className="flex items-center gap-2">
-          <CalendarDays className="size-4" aria-hidden /> Dados do recebimento
+          <CalendarDays className="size-4" aria-hidden /> {copyPt.dataFromReceipt}
         </span>
       }
     >
       <FormRow className="grid-cols-2">
         <Field className="max-w-36">
-          <Label>Data do recebimento</Label>
+          <Label>{copyPt.dateOfReceipt}</Label>
           <Input
             name="date"
             autoComplete="off"
-            placeholder="dd/mm/aaaa"
+            placeholder={copyPt.ddMmYyyyLabel}
             inputMode="numeric"
             size="sm"
             className="font-numeric"
@@ -173,12 +174,12 @@ function PaymentFields({ state }: { state: PaymentFormState }): ReactElement {
               state.dispatch({ type: "date", value: maskDateBR(event.target.value) })
             }
           />
-          {invalid && <FieldError match>Informe uma data válida.</FieldError>}
+          {invalid && <FieldError match>{copyPt.enterAValidDate}</FieldError>}
         </Field>
         <PaymentMethodField state={state} />
       </FormRow>
       <p className="text-caption text-muted-foreground">
-        Juros e descontos calculados na data do recebimento.
+        {copyPt.interestAndDiscountsCalculatedOnTheDateOfReceipt}
       </p>
     </FormSection>
   );
@@ -202,7 +203,7 @@ function PaymentFooter({
     <DialogFooter className="mt-3 border-t border-border pt-3">
       <div className="mr-auto self-center text-caption" aria-live="polite">
         <p className="flex items-baseline gap-3">
-          <span className="text-muted-foreground">Total recebido</span>
+          <span className="text-muted-foreground">{copyPt.totalReceived}</span>
           <span className="font-numeric text-control font-semibold">{money(total)}</span>
         </p>
       </div>
@@ -214,7 +215,7 @@ function PaymentFooter({
           disabled={state.submitting}
           onClick={state.registered ? state.finish : onClose}
         >
-          {state.registered ? "Concluir sem reenviar" : "Cancelar"}
+          {state.registered ? copyPt.finishWithoutResend : copyPt.cancel}
         </Button>
         <Button type="submit" form={FORM_ID} size="sm" disabled={disabled}>
           {submissionLabel(state, total)}
@@ -226,8 +227,8 @@ function PaymentFooter({
 }
 
 function submissionLabel(state: PaymentFormState, total: number): string {
-  if (state.uploading) return "Enviando comprovante…";
-  if (state.registered && !state.submitting) return "Reenviar comprovante";
-  if (state.submitting) return "Registrando…";
-  return state.uncertain ? "Verificar registro" : `Registrar ${money(total)}`;
+  if (state.uploading) return copyPt.sendingProof;
+  if (state.registered && !state.submitting) return copyPt.resendProof;
+  if (state.submitting) return copyPt.registeringEllipsis;
+  return state.uncertain ? copyPt.checkLog : formatMessage(copyPt.formatRecord, money(total));
 }

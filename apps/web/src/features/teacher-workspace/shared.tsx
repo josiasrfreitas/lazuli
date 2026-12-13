@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import type { JSX as ReactJSX } from "react";
 import type { MouseEvent, ReactNode } from "react";
 import Link from "next/link";
@@ -29,7 +30,7 @@ export function TeacherPage({
         {back && (
           <Link
             href={back}
-            aria-label="Voltar"
+            aria-label={copyPt.back2}
             className={styles.back}
             {...(onBack ? { onClick: onBack } : {})}
           >
@@ -54,7 +55,7 @@ export function TeacherQueryState({
   error,
   retry,
   loading,
-  label = "Carregando",
+  label = copyPt.loading,
 }: {
   pending: boolean;
   error: { message: string } | null;
@@ -68,7 +69,7 @@ export function TeacherQueryState({
       {error.message}
       <Button variant="secondary" onClick={retry}>
         <RefreshCw aria-hidden="true" />
-        Tentar novamente
+        {copyPt.tryAgain2}
       </Button>
     </ToastAlert>
   ) : null;

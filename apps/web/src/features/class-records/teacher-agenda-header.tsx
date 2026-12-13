@@ -1,5 +1,6 @@
 "use client";
-
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import type { JSX as ReactJSX, ReactNode } from "react";
 import {
   CalendarDays,
@@ -42,13 +43,13 @@ export function TeacherAgendaHeader(props: Props): ReactJSX.Element {
   const from = monday(props.date);
   return (
     <header className={styles.header}>
-      <h1 className="sr-only">Minha agenda</h1>
+      <h1 className="sr-only">{copyPt.mySchedule}</h1>
       <div className={styles.toolbar}>
         <AgendaDatePicker date={props.date} today={today} onSelectDate={props.onSelectDate} />
         <ShortNavigation {...props} />
         <Button variant="ghost" size="sm" onClick={() => props.onSelectDate(today)}>
           <CalendarDays aria-hidden="true" />
-          Hoje
+          {copyPt.today}
         </Button>
         <ViewControl view={props.view} onViewChange={props.onViewChange} />
         <AgendaFilters restricted={props.restricted} filters={props.filters} />
@@ -73,7 +74,10 @@ function AgendaDatePicker({
         <button
           type="button"
           className={styles.month}
-          aria-label={`Escolher data, ${calendarDate(date, { month: "long", year: "numeric" })}`}
+          aria-label={formatMessage(
+            copyPt.formatChooseDate,
+            calendarDate(date, { month: "long", year: "numeric" }),
+          )}
         >
           <span className={styles.monthLabel}>{calendarDate(date, { month: "long" })}</span>
           <span className={styles.shortDate}>
@@ -92,7 +96,7 @@ function ShortNavigation({ date, view, onSelectDate }: Props): ReactJSX.Element 
       <Button
         variant="ghost"
         size="icon-sm"
-        aria-label={view === "dia" ? "Dia anterior" : "Semana anterior"}
+        aria-label={view === "dia" ? copyPt.previousDay : copyPt.previousWeek}
         onClick={() => onSelectDate(shiftDate(date, view === "dia" ? -1 : PREVIOUS_WEEK_OFFSET))}
       >
         <ChevronLeft />
@@ -100,7 +104,7 @@ function ShortNavigation({ date, view, onSelectDate }: Props): ReactJSX.Element 
       <Button
         variant="ghost"
         size="icon-sm"
-        aria-label={view === "dia" ? "Próximo dia" : "Próxima semana"}
+        aria-label={view === "dia" ? copyPt.nextDay : copyPt.nextWeek}
         onClick={() => onSelectDate(shiftDate(date, view === "dia" ? 1 : DAYS_PER_WEEK))}
       >
         <ChevronRight />
@@ -116,14 +120,14 @@ function ViewControl({
   return (
     <SegmentedControl
       size="sm"
-      aria-label="Visualização da agenda"
+      aria-label={copyPt.scheduleView}
       value={view}
       onValueChange={(value) => {
         if (value === "dia" || value === "semana") onViewChange(value);
       }}
     >
-      <SegmentedControlItem value="dia">Dia</SegmentedControlItem>
-      <SegmentedControlItem value="semana">Semana</SegmentedControlItem>
+      <SegmentedControlItem value="dia">{copyPt.day}</SegmentedControlItem>
+      <SegmentedControlItem value="semana">{copyPt.week}</SegmentedControlItem>
     </SegmentedControl>
   );
 }
@@ -139,7 +143,7 @@ function AgendaFilters({
           <Button
             variant={restricted ? "secondary" : "ghost"}
             size="icon-sm"
-            aria-label={restricted ? "Filtros da agenda, filtros ativos" : "Filtros da agenda"}
+            aria-label={restricted ? copyPt.scheduleFiltersActiveFilters : copyPt.scheduleFilters}
           />
         }
       >
@@ -147,9 +151,9 @@ function AgendaFilters({
       </PopoverTrigger>
       <PopoverContent align="end" size="md">
         <div className="grid gap-3">
-          <PopoverTitle>Filtrar agenda</PopoverTitle>
+          <PopoverTitle>{copyPt.filterSchedule}</PopoverTitle>
           {filters}
-          <p className="text-caption text-muted-foreground">Horários de São Paulo.</p>
+          <p className="text-caption text-muted-foreground">{copyPt.saoPauloTimeLabel}</p>
         </div>
       </PopoverContent>
     </Popover>
@@ -183,7 +187,7 @@ function DateNavigation({
           <Button
             variant="ghost"
             size="icon-sm"
-            aria-label="Semana anterior"
+            aria-label={copyPt.previousWeek}
             onClick={() => onSelectDate(shiftDate(date, PREVIOUS_WEEK_OFFSET))}
           >
             <ChevronLeft />
@@ -195,7 +199,7 @@ function DateNavigation({
           <Button
             variant="ghost"
             size="icon-sm"
-            aria-label="Próxima semana"
+            aria-label={copyPt.nextWeek}
             onClick={() => onSelectDate(shiftDate(date, DAYS_PER_WEEK))}
           >
             <ChevronRight />

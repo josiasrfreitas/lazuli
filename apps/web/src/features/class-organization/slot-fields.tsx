@@ -1,3 +1,5 @@
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import type { JSX as ReactJSX } from "react";
 import { useId } from "react";
 import { Button } from "@lazuli/ui";
@@ -36,7 +38,7 @@ export function SlotFields({
       aria-invalid={Boolean(error)}
       aria-describedby={error ? errorId : undefined}
     >
-      <legend className="mb-2 text-caption font-medium">Horários da semana</legend>
+      <legend className="mb-2 text-caption font-medium">{copyPt.weektimes}</legend>
       <SlotRows slots={slots} onChange={onChange} onUpdate={update} />
       {error && (
         <p id={errorId} role="alert" className="text-caption text-destructive">
@@ -87,7 +89,7 @@ function AddSlotButton({
     <div>
       <Button variant="secondary" size="sm" disabled={disabled} onClick={onAdd}>
         <Plus />
-        Adicionar horário
+        {copyPt.addTime}
       </Button>
     </div>
   );
@@ -111,7 +113,7 @@ function SlotRow({
       <div className="min-w-0 flex-1">
         <SelectControl
           name={`slot-day-${index}`}
-          label={`Dia ${index + 1}`}
+          label={formatMessage(copyPt.formatDay, index + 1)}
           value={slot.weekday}
           onChange={(value) => onUpdate("weekday", value)}
           choices={Object.entries(weekdays)
@@ -122,14 +124,14 @@ function SlotRow({
       <div className="flex items-end gap-2">
         <SlotTimeControl
           name={`slot-start-${index}`}
-          label="Início"
+          label={copyPt.home}
           value={slot.startTime}
           placeholder="14:00"
           onChange={(value) => onUpdate("startTime", value)}
         />
         <SlotTimeControl
           name={`slot-end-${index}`}
-          label="Fim"
+          label={copyPt.end}
           value={slot.endTime}
           placeholder="15:00"
           onChange={(value) => onUpdate("endTime", value)}
@@ -154,7 +156,7 @@ function RemoveSlotButton({
       <Button
         variant="ghost"
         size="icon-sm"
-        aria-label={`Remover horário ${index + 1}`}
+        aria-label={formatMessage(copyPt.formatRemoveTimeSlot, index + 1)}
         disabled={!removable}
         onClick={onRemove}
       >

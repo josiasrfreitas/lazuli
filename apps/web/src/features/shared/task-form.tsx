@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import { useEffect, useState, type ReactElement, type ReactNode } from "react";
 import { ArrowLeft, Check, X } from "lucide-react";
 import type { z } from "@lazuli/validators";
@@ -263,7 +264,7 @@ function TaskActions(props: TaskDialogProps): ReactElement {
           disabled={props.pending}
           onClick={props.onBack}
         >
-          {props.backIcon ?? <ArrowLeft aria-hidden="true" />} Voltar
+          {props.backIcon ?? <ArrowLeft aria-hidden="true" />} {copyPt.back2}
         </Button>
       )}
       {!props.hideCancel && (
@@ -274,7 +275,7 @@ function TaskActions(props: TaskDialogProps): ReactElement {
           disabled={props.pending}
           onClick={props.onClose}
         >
-          {props.cancelIcon ?? <X aria-hidden="true" />} Cancelar
+          {props.cancelIcon ?? <X aria-hidden="true" />} {copyPt.cancel}
         </Button>
       )}
       <Button
@@ -293,5 +294,5 @@ function TaskActions(props: TaskDialogProps): ReactElement {
 }
 
 function taskSubmitLabel(props: TaskDialogProps): string {
-  return props.pending ? (props.pendingLabel ?? "Salvando…") : props.submitLabel;
+  return props.pending ? (props.pendingLabel ?? copyPt.savingEllipsis) : props.submitLabel;
 }

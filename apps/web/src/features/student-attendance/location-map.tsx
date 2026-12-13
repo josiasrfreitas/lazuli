@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 import { Crosshair, Minus, Plus } from "lucide-react";
 import { Button, InlineSkeleton } from "@lazuli/ui";
@@ -21,23 +22,21 @@ export function SchoolLocationMap(props: Props): ReactElement | null {
   const ready = map.state === "ready";
   const locked = props.disabled || !ready;
   return (
-    <section className={styles.mapFrame} aria-label="Mapa e área de presença da escola">
+    <section className={styles.mapFrame} aria-label={copyPt.mapAndAreaOfSchoolAttendance}>
       <div ref={map.container} className={styles.mapCanvas} />
       {map.state === "loading" && (
         <div className={styles.mapNotice} role="status">
           <InlineSkeleton shape="block" className="h-4 w-4" />
-          <span>Carregando mapa…</span>
+          <span>{copyPt.loadingMap}</span>
         </div>
       )}
-      {ready && (
-        <p className={styles.mapHint}>Clique no mapa ou arraste o pino para ajustar a entrada.</p>
-      )}
-      <div className={styles.mapControls} aria-label="Controles do mapa">
+      {ready && <p className={styles.mapHint}>{copyPt.clickMapOrDragPinAdjustInput}</p>}
+      <div className={styles.mapControls} aria-label={copyPt.mapControls}>
         <Button
           type="button"
           variant="secondary"
           size="icon-sm"
-          aria-label="Ampliar mapa"
+          aria-label={copyPt.zoomInMap}
           disabled={locked}
           onClick={map.zoomIn}
         >
@@ -47,7 +46,7 @@ export function SchoolLocationMap(props: Props): ReactElement | null {
           type="button"
           variant="secondary"
           size="icon-sm"
-          aria-label="Reduzir mapa"
+          aria-label={copyPt.zoomOutMap}
           disabled={locked}
           onClick={map.zoomOut}
         >
@@ -57,7 +56,7 @@ export function SchoolLocationMap(props: Props): ReactElement | null {
           type="button"
           variant="secondary"
           size="icon-sm"
-          aria-label="Centralizar na escola"
+          aria-label={copyPt.centeringInSchool}
           disabled={locked || !props.point}
           onClick={map.recenter}
         >
@@ -68,7 +67,10 @@ export function SchoolLocationMap(props: Props): ReactElement | null {
         <div className={styles.mapLegend}>
           <span aria-hidden="true" />
           <span>
-            Área aceita <strong>{props.radius} m</strong>
+            {copyPt.areaAccepted}{" "}
+            <strong>
+              {props.radius} {copyPt.m}
+            </strong>
           </span>
         </div>
       )}

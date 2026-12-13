@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import type { JSX as ReactJSX } from "react";
 import { parseAsString, useQueryState } from "nuqs";
 import { useState } from "react";
@@ -24,8 +25,8 @@ export function TeacherAppointments(): ReactJSX.Element {
   );
   return (
     <TeacherPage
-      title="Meus atendimentos"
-      description="Consulte e registre os encontros atribuídos a você."
+      title={copyPt.myAppointments}
+      description={copyPt.seeAndRecordTheMeetingsAssignedToYou}
       back="/professor"
     >
       <AppointmentDateRange from={from} through={through} onFrom={setFrom} onThrough={setThrough} />
@@ -63,11 +64,11 @@ function AppointmentDateRange({
   return (
     <div className="grid grid-cols-2 gap-3">
       <label className="grid gap-1 text-caption">
-        De
+        {copyPt.fromLabel}
         <Input type="date" value={from} onChange={(event) => onFrom(event.target.value)} />
       </label>
       <label className="grid gap-1 text-caption">
-        Até
+        {copyPt.until}
         <Input
           type="date"
           value={through}
@@ -109,7 +110,7 @@ function AppointmentResults({
         </button>
       ))}
       {rows.length === 0 && (
-        <p className="p-6 text-sm text-muted-foreground">Nenhum atendimento neste período.</p>
+        <p className="p-6 text-sm text-muted-foreground">{copyPt.noAppointmentAtThisTime}</p>
       )}
     </div>
   );

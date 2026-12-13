@@ -1,5 +1,6 @@
 "use client";
-
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import { saoPauloDateOnly } from "@lazuli/domain";
 import { StudentAvatar } from "~/components/student-avatar";
 import type { CSSProperties, ReactElement } from "react";
@@ -31,11 +32,11 @@ const FULL_SCHOLARSHIP_PERCENT = 100;
 export type ContractRow = RouterOutputs["finance"]["listContracts"]["rows"][number];
 
 const STATUS_LABELS: Record<ContractRow["status"], string> = {
-  INADIMPLENTE: "Inadimplente",
-  EM_DIA: "Em dia",
-  QUITADO: "Quitado",
-  SEM_SALDO: "Sem saldo a cobrar",
-  CANCELADO: "Cancelada",
+  INADIMPLENTE: copyPt.pastDue,
+  EM_DIA: copyPt.upToDate,
+  QUITADO: copyPt.paidInFull,
+  SEM_SALDO: copyPt.noBalanceToBeCharged,
+  CANCELADO: copyPt.cancelledFeminine,
 };
 const STATUS_VARIANTS: Record<ContractRow["status"], BadgeVariant> = {
   INADIMPLENTE: "destructive",
@@ -58,8 +59,10 @@ export function ContractPaymentProgress({
 }): ReactElement {
   const { paid, total, waived, cancelled } = progress;
   if (total === 0)
-    return <span className="text-caption text-muted-foreground">Sem parcelas de mensalidade</span>;
-  const label = `${paid} de ${total} pagas`;
+    return (
+      <span className="text-caption text-muted-foreground">{copyPt.noMonthlyInstalments}</span>
+    );
+  const label = formatMessage(copyPt.formatOfPaid, paid, total);
   const exceptions = [
     waived > 0 ? `${waived} ${waived === 1 ? "dispensada" : "dispensadas"}` : null,
     cancelled > 0 ? `${cancelled} ${cancelled === 1 ? "cancelada" : "canceladas"}` : null,
@@ -74,7 +77,7 @@ export function ContractPaymentProgress({
       </span>
       <div
         role="progressbar"
-        aria-label="Parcelas pagas"
+        aria-label={copyPt.paidInstallments}
         aria-valuemin={0}
         aria-valuemax={total}
         aria-valuenow={paid}
@@ -94,17 +97,17 @@ const MONTH_INDEX_OFFSET = 1;
 const SHORT_YEAR_DIGITS = 2;
 const MONTH_ABBREVIATIONS = [
   "Jan",
-  "Fev",
-  "Mar",
-  "Abr",
-  "Mai",
+  copyPt.feb,
+  copyPt.mar,
+  copyPt.apr,
+  copyPt.mayLabel,
   "Jun",
   "Jul",
-  "Ago",
-  "Set",
-  "Out",
+  copyPt.aug,
+  copyPt.sep,
+  copyPt.oct,
   "Nov",
-  "Dez",
+  copyPt.dec,
 ] as const;
 
 function shortCivilDate(value: string): string {
@@ -124,15 +127,18 @@ const COLUMN_WIDTHS = {
 
 function termHint(end: string): string {
   const days = (Date.parse(end) - Date.parse(saoPauloDateOnly(new Date()))) / MILLISECONDS_PER_DAY;
-  if (days === 0) return "A vigência termina hoje";
-  const duration = Math.abs(days) === 1 ? "1 dia" : `${Math.abs(days)} dias`;
-  return days > 0 ? `Termina em ${duration}` : `Terminou há ${duration}`;
+  if (days === 0) return copyPt.theTermEndsToday;
+  const duration =
+    Math.abs(days) === 1 ? copyPt.value1Day : formatMessage(copyPt.formatDays, Math.abs(days));
+  return days > 0
+    ? formatMessage(copyPt.formatEndsIn, duration)
+    : formatMessage(copyPt.formatEndedAgo, duration);
 }
 
 export const contractColumns: readonly DataTableColumn<ContractRow>[] = [
   {
     id: "student",
-    header: "Aluno",
+    header: copyPt.student,
     width: COLUMN_WIDTHS.student,
     cell: (row) => (
       <div className="flex items-center gap-3">
@@ -151,7 +157,7 @@ export const contractColumns: readonly DataTableColumn<ContractRow>[] = [
   },
   {
     id: "term",
-    header: "Vigência",
+    header: copyPt.effectivePeriod,
     width: COLUMN_WIDTHS.term,
     cell: (row) => (
       <span
@@ -168,7 +174,7 @@ export const contractColumns: readonly DataTableColumn<ContractRow>[] = [
   },
   {
     id: "placement",
-    header: "Estágio / turma",
+    header: copyPt.stageClass,
     width: COLUMN_WIDTHS.placement,
     cell: (row) =>
       row.student.placements.length > 0
@@ -184,7 +190,7 @@ export const contractColumns: readonly DataTableColumn<ContractRow>[] = [
   },
   {
     id: "amount",
-    header: "Plano",
+    header: copyPt.plan,
     width: COLUMN_WIDTHS.amount,
     numeric: true,
     cell: (row) => (
@@ -192,10 +198,10 @@ export const contractColumns: readonly DataTableColumn<ContractRow>[] = [
         <span>{paymentPlanLabel(row.installmentCount, row.uniformInstallmentAmountCents)}</span>
         {row.scholarshipPct > 0 && (
           <span className="text-caption text-muted-foreground">
-            Bolsa{" "}
+            {copyPt.scholarship}{" "}
             {row.scholarshipPct === FULL_SCHOLARSHIP_PERCENT
               ? "integral"
-              : `de ${row.scholarshipPct.toLocaleString("pt-BR")}%`}
+              : formatMessage(copyPt.formatOf2, row.scholarshipPct.toLocaleString("pt-BR"))}
           </span>
         )}
       </div>
@@ -203,13 +209,13 @@ export const contractColumns: readonly DataTableColumn<ContractRow>[] = [
   },
   {
     id: "paymentProgress",
-    header: "Pagamento",
+    header: copyPt.payment,
     width: COLUMN_WIDTHS.paymentProgress,
     cell: (row) => <ContractPaymentProgress progress={row.paymentProgress} />,
   },
   {
     id: "payer",
-    header: "Pagador",
+    header: copyPt.payer,
     width: COLUMN_WIDTHS.payer,
     cell: (row) => <span title={row.payer.name}>{abbreviatedPersonName(row.payer.name)}</span>,
   },
@@ -283,7 +289,7 @@ function RecordActions({
           href={row.renewalPending ? href + "&renovarContrato=" + row.id : href}
         >
           {row.renewalPending ? <RotateCw aria-hidden /> : <FileText aria-hidden />}
-          {row.renewalPending ? "Rematricular" : "Financeiro"}
+          {row.renewalPending ? copyPt.reEnroll : copyPt.finance}
         </Link>
       )}
       <Link
@@ -291,7 +297,7 @@ function RecordActions({
         href={href + "&material=1"}
       >
         <BookOpen aria-hidden />
-        Material
+        {copyPt.materials}
       </Link>
     </div>
   );
@@ -334,7 +340,7 @@ function ContractPlan({ row }: { row: ContractRow }): ReactElement {
     ) : (
       <span className="text-muted-foreground">
         <span aria-hidden="true">—</span>
-        <span className="sr-only">Sem mensalidades</span>
+        <span className="sr-only">{copyPt.noMonthlyPayments}</span>
       </span>
     );
   return (
@@ -349,7 +355,7 @@ function ContractTerms({ row }: { row: ContractRow }): ReactElement {
   return (
     <>
       <div className={styles.term}>
-        <span className={styles.caption}>Vigência</span>
+        <span className={styles.caption}>{copyPt.effectivePeriod}</span>
         <div title={termHint(row.endsOn)}>
           <time dateTime={row.startsOn}>{shortCivilDate(row.startsOn)}</time>
           {" → "}
@@ -358,7 +364,7 @@ function ContractTerms({ row }: { row: ContractRow }): ReactElement {
         {row.renewalPending && <Badge variant="warning">{termHint(row.endsOn)}</Badge>}
       </div>
       <div className={styles.plan}>
-        <span className={styles.caption}>Mensalidades</span>
+        <span className={styles.caption}>{copyPt.tuitionPayments}</span>
         <ContractPlan row={row} />
       </div>
     </>
@@ -392,19 +398,19 @@ export function ContractsTable({ filters }: { filters: ContractFilters }): React
   }
   return (
     <DataTable<{ id: string; rows: ContractRow[] }>
-      label="Contratos mensais"
+      label={copyPt.monthlyContracts}
       columns={[
         {
           id: "student",
-          header: "Aluno e contratos",
+          header: copyPt.studentAndContracts,
           cell: (group) => <ContractGroup rows={group.rows} followUp={filters.followUp} />,
         },
       ]}
       state={contractListState({ groups, filtered, failed: list.isError })}
       errorTitle="Não foi possível carregar os contratos"
       empty={{
-        title: "Nenhum contrato cadastrado",
-        description: "Crie o primeiro contrato para começar.",
+        title: copyPt.noContractRegistered,
+        description: copyPt.createTheFirstContractToStart,
       }}
       onRetry={() => void list.refetch()}
       pagination={{
@@ -484,11 +490,11 @@ function ContractGroups({
             "sticky top-0 z-10 border-b border-table-heading-border bg-table-heading",
           )}
         >
-          <span>Aluno e turma</span>
-          <span>Vigência</span>
-          <span>Mensalidades</span>
-          <span>Próximo material</span>
-          <span>Ações</span>
+          <span>{copyPt.studentAndClass}</span>
+          <span>{copyPt.effectivePeriod}</span>
+          <span>{copyPt.tuitionPayments}</span>
+          <span>{copyPt.nextMaterial}</span>
+          <span>{copyPt.actions}</span>
         </div>
         {groups.map((group) => (
           <ContractGroup key={group.id} rows={group.rows} followUp={filters.followUp} />

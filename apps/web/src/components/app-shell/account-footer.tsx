@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../../i18n/pt";
 import { LogOut } from "lucide-react";
 import type { ReactNode } from "react";
 
@@ -10,11 +10,11 @@ import { AccountMenu } from "./account-menu";
 import { useSignOut } from "~/lib/use-sign-out";
 
 const ROLE_LABELS: Record<StaffRole, string> = {
-  SYSTEM_ADMIN: "Administração do sistema",
-  ADMIN: "Administração",
-  SECRETARY: "Secretaria",
-  TEACHER: "Docente",
-  FINANCE: "Financeiro",
+  SYSTEM_ADMIN: copyPt.systemAdministration,
+  ADMIN: copyPt.administration,
+  SECRETARY: copyPt.schoolOffice,
+  TEACHER: copyPt.teacher,
+  FINANCE: copyPt.finance,
 };
 
 export function AccountFooter({ identity }: { identity: StaffIdentity }): ReactNode {
@@ -40,8 +40,8 @@ export function AccountFooter({ identity }: { identity: StaffIdentity }): ReactN
             </p>
           </div>
           <Button
-            aria-label="Sair da conta"
-            title="Sair da conta"
+            aria-label={copyPt.signOut}
+            title={copyPt.signOut}
             loading={pending}
             onClick={() => void signOut()}
             size="icon-compact-responsive"
@@ -53,7 +53,7 @@ export function AccountFooter({ identity }: { identity: StaffIdentity }): ReactN
       </div>
       {failed && (
         <p className="mt-2 text-caption text-navigation-foreground" role="alert">
-          Não foi possível sair. Tente novamente.
+          {copyPt.couldNotGetOutTryAgain}
         </p>
       )}
     </footer>

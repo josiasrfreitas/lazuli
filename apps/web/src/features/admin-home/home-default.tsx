@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import { useEffect, useRef, type ReactElement, type RefObject } from "react";
 import { HomeError, type HomeAction, type HomeData } from "./home-parts";
 import { HomePending } from "./home-pending";
@@ -46,9 +47,7 @@ export function HomeDefault({
 
       {error && (
         <HomeError retry={retry}>
-          {data
-            ? "Não foi possível atualizar o Início. Os dados exibidos podem estar desatualizados."
-            : "Não foi possível carregar o Início."}
+          {data ? copyPt.unableUpdateStartDisplayedDataMayBeOutdated : copyPt.couldNotLoadStart}
         </HomeError>
       )}
 
@@ -82,13 +81,13 @@ function HomeGreeting({ name }: { name: string }): ReactElement {
       <h1>
         {firstName ? (
           <>
-            Olá, <span className={styles.personName}>{firstName}</span>.
+            {copyPt.hello} <span className={styles.personName}>{firstName}</span>.
           </>
         ) : (
-          "Olá."
+          copyPt.hello2
         )}
       </h1>
-      <p>O que precisa da sua atenção hoje.</p>
+      <p>{copyPt.whatYouNeedYourAttentionToday}</p>
     </header>
   );
 }

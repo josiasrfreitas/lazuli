@@ -1,4 +1,6 @@
 "use client";
+import { formatMessage } from "../../../i18n/format-message";
+import copyPt from "../../../i18n/pt";
 import { useState, type ReactElement } from "react";
 import { Button } from "@lazuli/ui";
 import { TaskDialog } from "~/features/shared/task-form";
@@ -26,7 +28,7 @@ export function WorkshopActionDialog(props: Props): ReactElement {
   return (
     <TaskDialog
       title={ACTION_LABELS[props.kind]}
-      description="Simulação do acompanhamento · registros fictícios"
+      description={copyPt.simulationOfFollowUpFictitiousRecords}
       onClose={props.onClose}
       pending={false}
       firstField={firstField(props.kind)}
@@ -41,7 +43,7 @@ function initialDraft({ row, sourceId }: Props): Draft {
   return {
     title: "",
     body: "",
-    teacher: row?.teacher ?? "Beatriz Albuquerque",
+    teacher: row?.teacher ?? copyPt.beatrizAlbuquerque,
     nextStep: row?.nextStep ?? "",
     due: row?.due ?? "",
     occurrenceIds: row?.occurrenceIds ?? (sourceId ? [sourceId] : []),
@@ -52,13 +54,13 @@ function initialDraft({ row, sourceId }: Props): Draft {
 }
 function validate(kind: ActionKind, draft: Draft): FormError | null {
   if (["create", "occurrence"].includes(kind) && !draft.title.trim())
-    return { field: "title", message: "Informe um título para o registro." };
+    return { field: "title", message: copyPt.enterATitleToTheRecord };
   if (kind !== "link" && !draft.body.trim())
-    return { field: "body", message: "Descreva o contexto para preservar o histórico." };
+    return { field: "body", message: copyPt.describeTheContextToPreserveTheHistory };
   if (CONTINUITY.has(kind) && !draft.nextStep.trim())
-    return { field: "nextStep", message: "Combine o próximo passo antes de salvar." };
+    return { field: "nextStep", message: copyPt.agreeOnTheNextStepBeforeSaving };
   if (CONTINUITY.has(kind) && draft.due && !parseDateBR(draft.due))
-    return { field: "due", message: "Informe uma data válida no formato dd/mm/aaaa." };
+    return { field: "due", message: copyPt.enterAValidDateInDdMmYyyy };
   return null;
 }
 export function WorkshopActionForm(props: Props): ReactElement {
@@ -87,7 +89,7 @@ export function WorkshopActionForm(props: Props): ReactElement {
           ...draft,
           body:
             kind === "link"
-              ? `${draft.occurrenceIds.length} ocorrência(s) vinculada(s).`
+              ? formatMessage(copyPt.formatLinkedIncidentS, draft.occurrenceIds.length)
               : draft.body,
         });
       }}
@@ -99,7 +101,7 @@ export function WorkshopActionForm(props: Props): ReactElement {
         <LinkingFields values={values} occurrences={occurrences} />
       )}
       <Button variant="ghost" size="sm" onClick={onClose}>
-        Cancelar
+        {copyPt.cancel}
       </Button>
     </form>
   );

@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import type { JSX as ReactJSX } from "react";
 import { InlineSkeleton } from "@lazuli/ui";
 import { AssessmentResults } from "./results-table";
@@ -25,11 +26,11 @@ export function AssessmentLoading({ heading = false }: { heading?: boolean }): R
   return (
     <div
       role="status"
-      aria-label="Carregando avaliações"
+      aria-label={copyPt.loadingReviews}
       aria-busy="true"
       className="grid w-full min-w-0 gap-3"
     >
-      <span className="sr-only">Carregando avaliações…</span>
+      <span className="sr-only">{copyPt.loadingReviewsProgress}</span>
       {heading && (
         <div className="grid gap-2" aria-hidden="true">
           <InlineSkeleton className="h-4 w-32 rounded-sm" />
@@ -51,14 +52,14 @@ export function ClassPerformanceLoading(): ReactJSX.Element {
     <section
       className="grid min-w-0 shrink-0 gap-3 rounded-lg border border-border bg-card p-3 sm:p-4"
       role="status"
-      aria-label="Carregando desempenho da turma"
+      aria-label={copyPt.loadingClassPerformance}
       aria-busy="true"
     >
-      <span className="sr-only">Carregando desempenho da turma…</span>
+      <span className="sr-only">{copyPt.loadingPerformanceOfTheClass}</span>
       <div>
-        <h2 className="text-sm font-semibold">Desempenho da turma</h2>
+        <h2 className="text-sm font-semibold">{copyPt.classPerformance}</h2>
         <p className="mt-1 text-caption text-muted-foreground">
-          Aprendizagem por competência · Alunos com vínculo vigente
+          {copyPt.competenceLearningStudentsWithCurrentEmployment}
         </p>
       </div>
       <div

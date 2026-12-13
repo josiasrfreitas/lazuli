@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../i18n/pt.json";
 import { type ReactElement } from "react";
 
 import { cn } from "../lib/utils";
@@ -42,7 +42,7 @@ export type TableSkeletonProps = {
  */
 export function TableSkeleton({
   columns,
-  label = "Carregando dados da tabela…",
+  label = copyPt.loadingTableData,
   numericColumns = [],
   rows = defaultSkeletonRows,
 }: TableSkeletonProps): ReactElement {

@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../../i18n/pt";
 import { useEffect, useState, type ReactElement } from "react";
 import { BookOpen, CalendarClock, CreditCard, Wallet } from "lucide-react";
 import { Button, Field, FieldError, FormSection, Input, Label } from "@lazuli/ui";
@@ -90,12 +90,15 @@ function SectionTitle({
 
 function TuitionSection(props: SettingsSectionProps): ReactElement {
   return (
-    <FormSection title={<SectionTitle icon={Wallet}>Mensalidade</SectionTitle>} className="gap-2">
+    <FormSection
+      title={<SectionTitle icon={Wallet}>{copyPt.tuitionPayment}</SectionTitle>}
+      className="gap-2"
+    >
       <div className="grid min-w-0 grid-cols-2 gap-3">
         <SettingsField
           {...props}
           name="tuitionCeilingCents"
-          label="Referência"
+          label={copyPt.reference}
           unit="R$"
           placeholder="250,00"
           autoFocus
@@ -103,19 +106,19 @@ function TuitionSection(props: SettingsSectionProps): ReactElement {
         <SettingsField
           {...props}
           name="maximumDiscountPct"
-          label="Desconto máximo"
+          label={copyPt.maximumDiscount}
           unit="%"
           placeholder="20"
         />
         <SettingsField
           {...props}
           name="punctualityDiscountPct"
-          label="Pontualidade"
+          label={copyPt.punctuality}
           unit="%"
           placeholder="0"
         />
         <div className="grid content-start gap-1 border-l border-border pl-3">
-          <p className="text-caption text-muted-foreground">Piso negociável</p>
+          <p className="text-caption text-muted-foreground">{copyPt.negotiatableFloor}</p>
           <output className="font-numeric text-base font-semibold tabular-nums" aria-live="polite">
             {floorLabel(props.fields)}
           </output>
@@ -128,27 +131,27 @@ function TuitionSection(props: SettingsSectionProps): ReactElement {
 function ChargesSection(props: SettingsSectionProps): ReactElement {
   return (
     <FormSection
-      title={<SectionTitle icon={CalendarClock}>Atrasos e desistência</SectionTitle>}
+      title={<SectionTitle icon={CalendarClock}>{copyPt.delaysAndWithdrawals}</SectionTitle>}
       className="gap-2"
     >
       <div className="grid min-w-0 grid-cols-2 gap-3">
         <SettingsField
           {...props}
           name="interestRatePctMonthly"
-          label="Juros ao mês"
+          label={copyPt.interestPerMonth}
           unit="%"
           placeholder="2"
         />
         <SettingsField
           {...props}
           name="cancellationFeePct"
-          label="Multa de desistência"
+          label={copyPt.fineOfWithdrawal}
           unit="%"
           placeholder="10"
         />
       </div>
       <p className="text-caption text-muted-foreground">
-        Juros proporcionais aos dias de atraso; multa sobre parcelas a vencer.
+        {copyPt.interestProportionalDaysDelayFineInstalmentsOverdue}
       </p>
     </FormSection>
   );
@@ -158,21 +161,21 @@ function BookPrices(props: SettingsSectionProps): ReactElement {
   return (
     <div className="grid grid-cols-2 gap-3">
       <div className="grid min-w-0 gap-1">
-        <p className="text-caption font-semibold">Infantil</p>
+        <p className="text-caption font-semibold">{copyPt.childrensProgram}</p>
         <SettingsField
           {...props}
           name="childMaterialCashPriceCents"
-          label="Preço à vista"
+          label={copyPt.upfrontPrice}
           unit="R$"
           placeholder="664,20"
         />
       </div>
       <div className="grid min-w-0 gap-1 border-l border-border pl-3">
-        <p className="text-caption font-semibold">Adulto</p>
+        <p className="text-caption font-semibold">{copyPt.adult}</p>
         <SettingsField
           {...props}
           name="adultMaterialCashPriceCents"
-          label="Preço à vista"
+          label={copyPt.upfrontPrice}
           unit="R$"
           placeholder="734,40"
         />
@@ -200,7 +203,7 @@ function CardFeeRates(props: SettingsSectionProps): ReactElement {
     <div className="grid gap-2">
       <p className="inline-flex items-center gap-2 text-caption font-semibold">
         <CreditCard aria-hidden="true" className="size-4 text-muted-foreground" />
-        Taxa do cartão por parcelas (%)
+        {copyPt.cardRatePerInstallmentPercent}
       </p>
       <div className="grid grid-cols-4 gap-2 sm:grid-cols-6">
         {counts.map((count) => (
@@ -236,7 +239,10 @@ function CardFeeRate({
   if (section.readOnly)
     return (
       <dl className="grid min-w-0 gap-0.5 rounded-sm border border-border px-2 py-1">
-        <dt className="text-caption text-muted-foreground">{count}x</dt>
+        <dt className="text-caption text-muted-foreground">
+          {count}
+          {copyPt.x}
+        </dt>
         <dd className="font-numeric text-sm tabular-nums">
           {rate === undefined ? "—" : `${rate}%`}
         </dd>
@@ -244,7 +250,10 @@ function CardFeeRate({
     );
   return (
     <Field name={`materialCardFeeRates.${count}`} className="min-w-0 gap-0.5">
-      <Label>{count}x</Label>
+      <Label>
+        {count}
+        {copyPt.x}
+      </Label>
       <Input
         name={`materialCardFeeRates.${count}`}
         type="text"
@@ -263,11 +272,14 @@ function CardFeeRate({
 
 function BooksSection(props: SettingsSectionProps): ReactElement {
   return (
-    <FormSection title={<SectionTitle icon={BookOpen}>Livros</SectionTitle>} className="gap-3">
+    <FormSection
+      title={<SectionTitle icon={BookOpen}>{copyPt.books}</SectionTitle>}
+      className="gap-3"
+    >
       <BookPrices {...props} />
       <CardFeeRates {...props} />
       <p className="text-caption text-muted-foreground">
-        A taxa escolhida é repassada ao cliente. Preços novos valem para novas vendas.
+        {copyPt.rateChosenPassedCustomerNewPricesWorthNewSales}
       </p>
     </FormSection>
   );
@@ -296,13 +308,13 @@ export function SettingsSections(props: SettingsSectionProps): ReactElement {
     <div className="grid gap-3 p-3 sm:p-4">
       <nav
         className="grid grid-cols-3 gap-1 rounded-md bg-muted p-1 lg:hidden"
-        aria-label="Módulos dos ajustes"
+        aria-label={copyPt.adjustmentModules}
       >
         {(
           [
-            ["tuition", "Mensalidade"],
-            ["charges", "Encargos"],
-            ["books", "Livros"],
+            ["tuition", copyPt.tuitionPayment],
+            ["charges", copyPt.fees],
+            ["books", copyPt.books],
           ] as const
         ).map(([key, label]) => (
           <Button

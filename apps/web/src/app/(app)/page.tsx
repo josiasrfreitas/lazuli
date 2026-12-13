@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -17,7 +18,7 @@ import { createPageCaller } from "~/lib/page-caller";
 const logger = createServiceLogger("web");
 const INITIAL_DASHBOARD_REQUESTS = 3;
 
-export const metadata: Metadata = { title: "Início" };
+export const metadata: Metadata = { title: copyPt.home };
 
 export default async function HomePage({
   searchParams,
@@ -69,8 +70,8 @@ export default async function HomePage({
   return (
     <div className="flex h-full items-center justify-center p-8">
       <EmptyState
-        description="A área do seu perfil entra numa próxima versão."
-        title="Nada por aqui ainda"
+        description={copyPt.yourProfileAreaEntersANextVersion}
+        title={copyPt.nothingHereYet}
       />
     </div>
   );
@@ -106,7 +107,7 @@ async function loadDashboardInitialData(
       expected_count: INITIAL_DASHBOARD_REQUESTS,
       status: loadedCount === INITIAL_DASHBOARD_REQUESTS ? "ok" : "partial",
     },
-    "Dashboard initial data settled",
+    copyPt.dashboardInitialDataSet,
   );
   return {
     ...(home ? { home } : {}),

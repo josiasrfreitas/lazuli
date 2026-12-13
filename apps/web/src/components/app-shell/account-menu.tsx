@@ -1,5 +1,6 @@
 "use client";
-
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import type { JSX as ReactJSX } from "react";
 import { useRef, useState } from "react";
 import { Check, ChevronDown, GraduationCap, LogOut, Shield } from "lucide-react";
@@ -73,8 +74,12 @@ function AccountTrigger({
 }): ReactJSX.Element {
   return (
     <PopoverTrigger
-      aria-label={`Conta de ${identity.name} · ${identity.role === "TEACHER" ? "Docente" : "Administração"}`}
-      title="Conta e perfis"
+      aria-label={formatMessage(
+        copyPt.formatAccountFor,
+        identity.name,
+        identity.role === "TEACHER" ? copyPt.teacher : copyPt.administration,
+      )}
+      title={copyPt.accountAndProfiles}
       data-keyboard={keyboard}
       data-account-trigger
       className="cursor-pointer"
@@ -116,7 +121,7 @@ function AccountMenuPanel(props: AccountMenuPanelProps): ReactJSX.Element {
       className="w-62"
       data-account-menu
       data-keyboard={keyboard}
-      aria-label="Conta e perfis"
+      aria-label={copyPt.accountAndProfiles}
       onKeyDown={() => setKeyboard(true)}
     >
       <div className={styles.identity} data-menu-item>
@@ -136,7 +141,7 @@ function AccountRoles({
   selectRole,
 }: AccountMenuPanelProps): ReactJSX.Element {
   return (
-    <div className={styles.roles} aria-label="Escolher perfil" aria-busy={switching}>
+    <div className={styles.roles} aria-label={copyPt.chooseProfile} aria-busy={switching}>
       <span
         className={styles.selection}
         data-two={roles.length > 1}
@@ -160,7 +165,7 @@ function AccountRoles({
           ) : (
             <Shield aria-hidden="true" />
           )}
-          {role === "TEACHER" ? "Docente" : "Administração"}
+          {role === "TEACHER" ? copyPt.teacher : copyPt.administration}
           <Check className={styles.check} aria-hidden="true" />
         </Button>
       ))}
@@ -184,11 +189,11 @@ function AccountFooter({
         onClick={() => void signOut()}
       >
         <LogOut aria-hidden="true" />
-        Sair da conta
+        {copyPt.signOut}
       </Button>
       {failed && (
         <p role="alert" className="text-caption text-destructive">
-          Não foi possível sair. Tente novamente.
+          {copyPt.couldNotGetOutTryAgain}
         </p>
       )}
     </div>

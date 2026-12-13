@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../../i18n/pt";
 import {
   useEffect,
   useRef,
@@ -73,10 +73,10 @@ function useSettingsForm({ row, mutation, onSaved }: SettingsFormProps): FormSta
     setErrors({});
     try {
       const updated = await mutation.mutateAsync(result.values);
-      if (updated === null) throw new Error("Settings were not returned after saving");
+      if (updated === null) throw new Error(copyPt.settingsWereNotReturnedAfterSaving);
       onSaved();
     } catch {
-      setMessage("Não foi possível salvar. Seus valores foram mantidos.");
+      setMessage(copyPt.unableToSaveYourValuesHaveBeenKept);
     }
   }
   return { fields, errors, message, formRef, onChange, submit };
@@ -89,7 +89,7 @@ export function SettingsForm(input: SettingsFormProps): ReactElement {
     <form
       ref={form.formRef}
       noValidate
-      aria-label="Ajustes financeiros"
+      aria-label={copyPt.financialSettings}
       onSubmit={(event) => void form.submit(event)}
     >
       <SettingsSections
@@ -112,7 +112,7 @@ export function SettingsForm(input: SettingsFormProps): ReactElement {
           disabled={mutation.isPending}
           onClick={onCancel}
         >
-          Cancelar
+          {copyPt.cancel}
         </Button>
         <Button
           type="submit"
@@ -120,7 +120,7 @@ export function SettingsForm(input: SettingsFormProps): ReactElement {
           className="min-h-11 sm:min-h-0"
           disabled={mutation.isPending}
         >
-          {mutation.isPending ? "Salvando…" : "Salvar"}
+          {mutation.isPending ? copyPt.savingEllipsis : copyPt.save}
         </Button>
       </div>
     </form>
@@ -128,7 +128,7 @@ export function SettingsForm(input: SettingsFormProps): ReactElement {
 }
 
 function UpdateCredit({ row }: { row: SettingsRow | null }): ReactElement {
-  if (row === null) return <p>Ainda não configurado.</p>;
+  if (row === null) return <p>{copyPt.notYetSet}</p>;
   const date = new Intl.DateTimeFormat("pt-BR", {
     dateStyle: "short",
     timeStyle: "short",
@@ -136,7 +136,7 @@ function UpdateCredit({ row }: { row: SettingsRow | null }): ReactElement {
   }).format(row.updatedAt);
   return (
     <p>
-      Atualizado em {date} por {row.updatedByName ?? "autor desconhecido"}.
+      {copyPt.updated} {date} {copyPt.by} {row.updatedByName ?? copyPt.unknownAuthor}.
     </p>
   );
 }
@@ -171,7 +171,7 @@ export function SettingsPanel({ row, mutation }: SettingsPanelProps): ReactEleme
           <SettingsSections fields={loadedFields(row)} readOnly />
           <div className="flex items-center justify-between gap-3 border-t border-border px-3 py-2 sm:px-4">
             <div className="text-caption text-muted-foreground">
-              {saved && <p role="status">Ajustes salvos.</p>}
+              {saved && <p role="status">{copyPt.settingsSaved}</p>}
               <UpdateCredit row={row} />
             </div>
             <Button
@@ -186,7 +186,7 @@ export function SettingsPanel({ row, mutation }: SettingsPanelProps): ReactEleme
                 setEditing(true);
               }}
             >
-              {row === null ? "Configurar" : "Editar"}
+              {row === null ? copyPt.configure : copyPt.edit}
             </Button>
           </div>
         </>
@@ -209,17 +209,17 @@ export function SettingsPage(): ReactElement {
   return (
     <div className="mx-auto h-full w-full max-w-6xl space-y-2 overflow-y-auto p-3 sm:p-4">
       <header className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <h2 className="text-h3 font-semibold">Ajustes financeiros</h2>
+        <h2 className="text-h3 font-semibold">{copyPt.financialSettings}</h2>
         <p className="hidden text-caption text-muted-foreground sm:block">
-          Condições para novos contratos e preços dos livros por faixa.
+          {copyPt.conditionsForNewContractsAndBookPricesPerTrack}
         </p>
       </header>
-      {query.isPending && <p role="status">Carregando ajustes…</p>}
+      {query.isPending && <p role="status">{copyPt.loadingSettings}</p>}
       {query.isError && (
         <div role="alert">
-          Não foi possível carregar os ajustes.{" "}
+          {copyPt.couldNotLoadSettings}{" "}
           <Button type="button" variant="link" onClick={() => void query.refetch()}>
-            Tentar novamente
+            {copyPt.tryAgain2}
           </Button>
         </div>
       )}

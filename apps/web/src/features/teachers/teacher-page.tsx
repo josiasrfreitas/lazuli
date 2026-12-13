@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import type { RouterOutputs } from "@lazuli/api";
 import { TeacherSections } from "./teacher-sections";
 import { type Dispatch, type SetStateAction, type ReactElement, lazy, useState } from "react";
@@ -62,7 +63,7 @@ function TeacherLoadError(props: TeacherLoadErrorProps): ReactElement {
         variant="secondary"
         onClick={() => void props.teacherRefetch()}
       >
-        Tentar novamente
+        {copyPt.tryAgain2}
       </Button>
     </ToastAlert>
   );
@@ -91,12 +92,15 @@ function TeacherDetails(props: TeacherDetailsProps): ReactElement {
         back={props.back}
       />
       {props.editing && props.detail && (
-        <TeacherDialogBoundary title="Editar cadastro" onClose={() => props.setEditing(false)}>
+        <TeacherDialogBoundary title={copyPt.editDetails} onClose={() => props.setEditing(false)}>
           <TeacherDialog teacher={props.detail} onClose={() => props.setEditing(false)} />
         </TeacherDialogBoundary>
       )}
       {props.departing && props.detail && (
-        <TeacherDialogBoundary title="Encerrar atuação" onClose={() => props.setDeparting(false)}>
+        <TeacherDialogBoundary
+          title={copyPt.endPerformance}
+          onClose={() => props.setDeparting(false)}
+        >
           <DepartureDialog teacher={props.detail} onClose={() => props.setDeparting(false)} />
         </TeacherDialogBoundary>
       )}

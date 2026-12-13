@@ -1,4 +1,6 @@
 "use client";
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import { TableExportButton } from "~/components/table-export-button";
 import { TableSearch } from "~/components/table-search";
 import type { RouterInputs, RouterOutputs } from "@lazuli/api";
@@ -41,10 +43,12 @@ export function TeachersPage(): ReactElement {
 
   return (
     <DataTablePage
-      title="Docentes"
+      title={copyPt.teachers}
       summary={
         <span role="status">
-          {opening ? "Abrindo ficha do docente…" : query.data && `${query.data.total} docentes`}
+          {opening
+            ? copyPt.openingUpTheTeachersFile
+            : query.data && formatMessage(copyPt.formatTeachers, query.data.total)}
         </span>
       }
       controls={
@@ -92,8 +96,8 @@ function TeacherListControls(props: TeacherListControlsProps): ReactElement {
       <div className="w-full sm:w-56">
         <TableSearch
           name="teacher-search"
-          label="Buscar docente"
-          placeholder="Buscar por nome"
+          label={copyPt.searchTeachers}
+          placeholder={copyPt.searchByName}
           value={props.params.busca}
           onCommit={(busca) => {
             void props.setParams({ busca });
@@ -123,12 +127,12 @@ function activityField({ params, setParams, pagination }: TeacherFilterContext):
   return {
     id: "activity",
     kind: "options",
-    label: "Atuação",
+    label: copyPt.assignment,
     promoted: true,
     options: [
-      { id: "active", label: "Ativa" },
-      { id: "scheduled", label: "Saída programada" },
-      { id: "departed", label: "Inativa" },
+      { id: "active", label: copyPt.activeFeminine },
+      { id: "scheduled", label: copyPt.scheduledOutput },
+      { id: "departed", label: copyPt.inactiveFeminine },
     ],
     selected: params.atuacao === "all" ? [] : [params.atuacao],
     onClear: () => {
@@ -148,11 +152,11 @@ function accessField({ params, setParams, pagination }: TeacherFilterContext): T
   return {
     id: "access",
     kind: "options",
-    label: "Acesso",
+    label: copyPt.access,
     promoted: true,
     options: [
-      { id: "enabled", label: "Habilitado" },
-      { id: "disabled", label: "Não habilitado" },
+      { id: "enabled", label: copyPt.enabled },
+      { id: "disabled", label: copyPt.unenabled },
     ],
     selected: params.acesso === "all" ? [] : [params.acesso],
     onClear: () => {

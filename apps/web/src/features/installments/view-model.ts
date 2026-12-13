@@ -1,3 +1,5 @@
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import type { BadgeVariant } from "@lazuli/ui";
 import type { FinanceInstallmentRow, FinanceOverduePayerGroup } from "@lazuli/validators";
 
@@ -29,7 +31,10 @@ export function installmentAmountVm(row: FinanceInstallmentRow): InstallmentAmou
     paid: row.paidAmountCents > 0 ? formatBRLFromCents(row.paidAmountCents) : "—",
     discount:
       row.paidAmountCents > 0 && row.expectedAmountCents < row.originalAmountCents
-        ? `Desconto aplicado: ${discountPercentage(row.originalAmountCents, row.expectedAmountCents)}%`
+        ? formatMessage(
+            copyPt.formatDiscountApplied,
+            discountPercentage(row.originalAmountCents, row.expectedAmountCents),
+          )
         : null,
   };
 }
@@ -46,16 +51,16 @@ function countLabel(count: number, labels: readonly [singular: string, plural: s
 export function overduePayerSummaryVm(group: FinanceOverduePayerGroup): OverduePayerSummaryVm {
   return {
     description: [
-      countLabel(group.installmentCount, ["parcela vencida", "parcelas vencidas"]),
+      countLabel(group.installmentCount, [copyPt.installmentOverdue, copyPt.overdueInstallments]),
       countLabel(group.beneficiaries.length, ["aluno", "alunos"]),
-      `mais antiga há ${countLabel(group.maxOverdueDays, ["dia", "dias"])}`,
+      formatMessage(copyPt.formatOldestAgo, countLabel(group.maxOverdueDays, ["dia", "dias"])),
     ].join(" · "),
     balance: formatBRLFromCents(group.collectibleBalanceCents),
   };
 }
 export function installmentVm(row: FinanceInstallmentRow, today: string): InstallmentVm {
   return {
-    sequence: `${row.sequenceNumber} de ${row.scheduleTotal}`,
+    sequence: formatMessage(copyPt.formatOf3, row.sequenceNumber, row.scheduleTotal),
     origin: originLabel(row.origin),
     dueDate: formatDateOnlyBR(row.dueDate),
     badge: installmentStatusBadge(row, today),
@@ -64,10 +69,10 @@ export function installmentVm(row: FinanceInstallmentRow, today: string): Instal
 
 export function originLabel(origin: FinanceInstallmentRow["origin"]): string {
   return {
-    TUITION: "Mensalidade",
-    ENROLLMENT_FEE: "Taxa de matrícula",
+    TUITION: copyPt.tuitionPayment,
+    ENROLLMENT_FEE: copyPt.enrollmentFee,
     MATERIAL: "Material",
-    OTHER: "Outro",
+    OTHER: copyPt.other,
   }[origin];
 }
 type InstallmentStatusRow = Pick<
@@ -88,22 +93,30 @@ export function installmentStatusBadge(
   if (suspension) return suspension;
   switch (row.status) {
     case "PAID": {
-      return { label: "Paga", variant: "success" };
+      return { label: copyPt.paidFeminine, variant: "success" };
     }
     case "WAIVED": {
-      return { label: "Dispensada", variant: "neutral" };
+      return { label: copyPt.waivedFeminine, variant: "neutral" };
     }
     case "OVERDUE": {
-      const overdue = `Vencida há ${row.overdueDays} ${row.overdueDays === 1 ? "dia" : "dias"}`;
+      const overdue = formatMessage(
+        copyPt.formatOverdueBy,
+        row.overdueDays,
+        row.overdueDays === 1 ? "dia" : "dias",
+      );
       return row.paidAmountCents > 0
-        ? { label: "Parcial · Vencida", variant: "destructive", description: overdue }
-        : { label: `Vencida · ${row.overdueDays}d`, variant: "destructive", description: overdue };
+        ? { label: copyPt.partiallyPaidOverdue, variant: "destructive", description: overdue }
+        : {
+            label: formatMessage(copyPt.formatOverdueD, row.overdueDays),
+            variant: "destructive",
+            description: overdue,
+          };
     }
     default: {
-      if (row.paidAmountCents > 0) return { label: "Parcial", variant: "warning" };
+      if (row.paidAmountCents > 0) return { label: copyPt.partial, variant: "warning" };
       return row.dueDate === today
-        ? { label: "Vence hoje", variant: "warning" }
-        : { label: "A vencer", variant: "neutral" };
+        ? { label: copyPt.dueToday, variant: "warning" }
+        : { label: copyPt.upcoming, variant: "neutral" };
     }
   }
 }
@@ -114,9 +127,12 @@ function suspensionBadge(
 ): InstallmentVm["badge"] | undefined {
   if (row.collectibleBalanceCents > 0 && row.suspendedUntil && row.suspendedUntil >= today)
     return {
-      label: "Suspensa",
+      label: copyPt.suspended,
       variant: "info",
-      description: `Novo vencimento em ${formatDateOnlyBR(row.suspendedUntil)}. Sem novos juros durante a suspensão.`,
+      description: formatMessage(
+        copyPt.formatNewDueDateNoNewInterestDuringSuspension,
+        formatDateOnlyBR(row.suspendedUntil),
+      ),
     };
   return undefined;
 }

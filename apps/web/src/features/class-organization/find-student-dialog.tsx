@@ -1,4 +1,6 @@
 "use client";
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import { FormationProgress } from "./page-loading";
 import { useState, type JSX as ReactJSX } from "react";
 import type { RouterOutputs } from "@lazuli/api";
@@ -27,8 +29,11 @@ export function FindStudent({
     <TaskDialog
       compactHeader
       actionSize="sm"
-      title="Incluir aluno na organização"
-      description={`Alunos cadastrados sem proposta em ${board.semester.name}.`}
+      title={copyPt.includeStudentInTheOrganization}
+      description={formatMessage(
+        copyPt.formatRegisteredStudentsWithoutAProposalIn,
+        board.semester.name,
+      )}
       formId="organization-find"
       firstField="organization-student-search"
       submitLabel="Concluir"
@@ -65,13 +70,13 @@ function StudentSearchField({
     <Input
       id="organization-student-search"
       size="sm"
-      placeholder="Buscar por nome"
+      placeholder={copyPt.searchByName}
       value={search}
       onChange={(event) => {
         setSearch(event.target.value);
         setPage(1);
       }}
-      aria-label="Buscar aluno"
+      aria-label={copyPt.searchStudents}
     />
   );
 }
@@ -86,7 +91,7 @@ function StudentSearchResults({
   return (
     <div className="min-h-48 max-h-80 overflow-auto" aria-busy={query.isFetching}>
       {query.isPending ? (
-        <FormationProgress label="Buscando alunos" />
+        <FormationProgress label={copyPt.searchingForStudents} />
       ) : (
         query.data?.rows.map((student) => (
           <button
@@ -104,17 +109,15 @@ function StudentSearchResults({
                       ? `${current.className} · ${current.stageCode}`
                       : current.className,
                   )
-                  .join(" / ") || "Sem turma atual"}
+                  .join(" / ") || copyPt.noCurrentClass}
               </span>
             </span>
-            <span className="text-caption text-interactive">Incluir</span>
+            <span className="text-caption text-interactive">{copyPt.include}</span>
           </button>
         ))
       )}
       {query.data?.rows.length === 0 && (
-        <p className={styles.small}>
-          Nenhum aluno encontrado. Pessoas novas devem ser cadastradas como leads.
-        </p>
+        <p className={styles.small}>{copyPt.noStudentsFoundNewPeopleShouldRegisteredAsLeads}</p>
       )}
     </div>
   );
@@ -133,16 +136,18 @@ function StudentSearchPagination({
   return (
     <div className={styles.row}>
       <Button size="sm" variant="ghost" disabled={page === 1} onClick={() => setPage(page - 1)}>
-        Anterior
+        {copyPt.previous}
       </Button>
-      <span className={styles.small}>Página {page}</span>
+      <span className={styles.small}>
+        {copyPt.page} {page}
+      </span>
       <Button
         size="sm"
         variant="ghost"
         disabled={page * STUDENT_PAGE_SIZE >= query.data.total}
         onClick={() => setPage(page + 1)}
       >
-        Próxima
+        {copyPt.next}
       </Button>
     </div>
   );

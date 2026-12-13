@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../../i18n/pt";
 import { useState, type ReactElement } from "react";
 import type { RouterOutputs } from "@lazuli/api";
 import { Download, Paperclip, ReceiptText } from "lucide-react";
@@ -54,7 +54,7 @@ export function InstallmentProofDialog({
       setFile(undefined);
       setSelectedPaymentId(null);
     } catch (error_) {
-      setError(error_ instanceof Error ? error_.message : "Não foi possível anexar o comprovante.");
+      setError(error_ instanceof Error ? error_.message : copyPt.attachReceiptFailed);
     } finally {
       setUploading(false);
     }
@@ -126,7 +126,7 @@ function InstallmentProofView(props: ProofDialogViewProps): ReactElement {
         <DialogBackdrop />
         <DialogContent className="md:max-w-xl" showCloseButton={!uploading}>
           <DialogHeader>
-            <DialogTitle>Comprovantes de pagamento</DialogTitle>
+            <DialogTitle>{copyPt.proofsOfPayment}</DialogTitle>
             <DialogDescription>{payerName}</DialogDescription>
           </DialogHeader>
           <DialogBody className="grid gap-3">
@@ -173,19 +173,17 @@ function PaymentProofStatus({
 }): ReactElement {
   return (
     <>
-      {pending && <p role="status">Carregando pagamentos…</p>}
+      {pending && <p role="status">{copyPt.loadingPayments}</p>}
       {error && (
         <ToastAlert variant="destructive">
-          Não foi possível carregar os pagamentos.
+          {copyPt.couldNotLoadPayments}
           <Button variant="link" onClick={onRetry}>
-            Tentar novamente
+            {copyPt.tryAgain2}
           </Button>
         </ToastAlert>
       )}
       {empty && (
-        <p className="text-sm text-muted-foreground">
-          Nenhum recebimento vinculado a esta parcela.
-        </p>
+        <p className="text-sm text-muted-foreground">{copyPt.noReceiptLinkedToThisInstallment}</p>
       )}
     </>
   );
@@ -222,8 +220,8 @@ function PaymentProofRow({
         <EmptyState
           className="py-3"
           icon={<ReceiptText />}
-          title="Pagamento registrado"
-          description="O comprovante ainda não deu o ar da graça."
+          title={copyPt.paymentRegistered}
+          description={copyPt.theReceiptHasnTGivenAirGraceYet}
         />
       )}
       <FileUpload
@@ -248,7 +246,7 @@ function PaymentProofRow({
             disabled={picker.disabled}
             onClick={picker.open}
           >
-            <Paperclip aria-hidden="true" /> Anexar comprovante
+            <Paperclip aria-hidden="true" /> {copyPt.attachProof}
           </Button>
         )}
       />
@@ -259,7 +257,7 @@ function PaymentProofRow({
           disabled={Boolean(error)}
           onClick={() => void onAttach(payment.id)}
         >
-          Salvar comprovante
+          {copyPt.saveProof}
         </Button>
       )}
     </section>
@@ -288,9 +286,11 @@ function PaymentProofLinks({ proofs }: { proofs: PaymentProof["proofs"] }): Reac
 function PaymentProofHeading({ payment }: { payment: PaymentProof }): ReactElement {
   return (
     <div className="flex flex-wrap items-baseline justify-between gap-2">
-      <h3 className="font-medium">Pago em {formatDateOnlyBR(payment.date)}</h3>
+      <h3 className="font-medium">
+        {copyPt.paidIn} {formatDateOnlyBR(payment.date)}
+      </h3>
       <span className="font-numeric tabular-nums">
-        {formatBRLFromCents(payment.amountCents)} nesta parcela
+        {formatBRLFromCents(payment.amountCents)} {copyPt.inThisInstallment}
       </span>
     </div>
   );

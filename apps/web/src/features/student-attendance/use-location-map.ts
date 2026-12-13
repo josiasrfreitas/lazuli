@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import type { Map as LocationMap, Marker, GeoJSONSource } from "maplibre-gl";
 import { schoolArea } from "./location-map-model";
@@ -140,10 +141,7 @@ function installMap(
   instance.addControl(new library.AttributionControl({ compact: true }));
   instance
     .getCanvas()
-    .setAttribute(
-      "aria-label",
-      "Mapa da escola. Use as setas para navegar e Enter para marcar a entrada.",
-    );
+    .setAttribute("aria-label", copyPt.schoolMapUseArrowKeysNavigateEnterMarkEntry);
   const color = getComputedStyle(element).getPropertyValue("--interactive").trim();
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const mapContext = { library, instance, color, latest };
@@ -204,7 +202,7 @@ function mapMarkerSync(
       marker.current = new library.Marker({ color, draggable: !disabled })
         .setLngLat([point.longitude, point.latitude])
         .addTo(instance);
-      marker.current.getElement().setAttribute("aria-label", "Entrada da escola");
+      marker.current.getElement().setAttribute("aria-label", copyPt.schoolEntrance);
       marker.current.on("dragend", () => {
         if (latest.current.disabled) return;
         const moved = marker.current!.getLngLat();

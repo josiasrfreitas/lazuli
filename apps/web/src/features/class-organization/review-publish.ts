@@ -1,3 +1,5 @@
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import type { PublishSemesterInput } from "@lazuli/validators";
 import { useRef, useState } from "react";
 import { trpc } from "~/lib/trpc";
@@ -25,7 +27,9 @@ function groupSelection({ plans, selected }: BatchSelection): Group[] | null {
 }
 
 function confirmedMemberships(count: number): string {
-  return count === 1 ? "1 vínculo confirmado" : `${count} vínculos confirmados`;
+  return count === 1
+    ? copyPt.value1ConfirmedBond
+    : formatMessage(copyPt.formatConfirmedEnrollments, count);
 }
 
 export async function publishReviewBatch(
@@ -39,7 +43,7 @@ export async function publishReviewBatch(
     return {
       ok: false,
       appliedIds,
-      message: "Confira as turmas de destino e selecione novamente.",
+      message: copyPt.checkTheDestinationClassesAndSelectAgain,
     };
   let count = 0;
   for (const { plan, placements } of groups) {
@@ -49,14 +53,17 @@ export async function publishReviewBatch(
       appliedPlans.push(reviewPlanName(plan));
       appliedIds.push(...placements.map(({ id }) => id));
     } catch (error) {
-      const reason =
-        error instanceof Error ? error.message : "Revise as propostas e tente novamente.";
-      const failure = `Não foi possível concluir a confirmação em ${reviewPlanName(plan)}. ${reason}`;
+      const reason = error instanceof Error ? error.message : copyPt.reviewTheProposalsAndTryAgain;
+      const failure = formatMessage(
+        copyPt.formatCouldNotCompleteConfirmationFor,
+        reviewPlanName(plan),
+        reason,
+      );
       const remaining = selection.selected.length - appliedIds.length;
       const pending =
         remaining === 1
-          ? "Confira a proposta restante."
-          : `Confira as ${remaining} propostas restantes.`;
+          ? copyPt.checkOutTheRemainingProposal
+          : formatMessage(copyPt.formatReviewTheRemainingProposals, remaining);
       return {
         ok: false,
         appliedIds,
@@ -69,7 +76,10 @@ export async function publishReviewBatch(
   return {
     ok: true,
     appliedIds,
-    message: `${confirmedMemberships(count)}. Cada vínculo respeita a data de início da proposta.`,
+    message: formatMessage(
+      copyPt.formatEachEnrollmentStartsOnTheDateSpecifiedInThe,
+      confirmedMemberships(count),
+    ),
   };
 }
 
@@ -108,7 +118,7 @@ export function useReviewPublish({
       try {
         await refresh();
       } catch {
-        const message = "Atualize a página para conferir a situação de cada vínculo.";
+        const message = copyPt.updatePageCheckStatusEachLink;
         setError((previous) => (previous ? `${previous} ${message}` : message));
       }
       inFlight.current = null;

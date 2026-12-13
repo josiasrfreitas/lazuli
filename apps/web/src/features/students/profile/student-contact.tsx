@@ -1,5 +1,6 @@
 "use client";
-
+import { formatMessage } from "../../../i18n/format-message";
+import copyPt from "../../../i18n/pt";
 import { STUDENT_STATUS_LABELS } from "@lazuli/validators";
 import type { ReactElement, ReactNode } from "react";
 import { ExternalLink, MapPin, Pencil, UserRound, UsersRound, type LucideIcon } from "lucide-react";
@@ -10,7 +11,7 @@ import type { StudentProfile } from "./logic";
 import type { RegistrationEditTarget } from "./registration-editor";
 import styles from "./student-registration.module.css";
 
-const NOT_INFORMED = "Não informado";
+const NOT_INFORMED = copyPt.notReported;
 
 export function RegistrationFactsSections({
   profile,
@@ -22,12 +23,17 @@ export function RegistrationFactsSections({
   return (
     <>
       <section className={styles.section}>
-        <SectionHeading title="Dados do aluno" icon={UserRound} target="student" onEdit={onEdit} />
+        <SectionHeading
+          title={copyPt.studentData}
+          icon={UserRound}
+          target="student"
+          onEdit={onEdit}
+        />
         <StudentContactFacts profile={profile} />
       </section>
       <section className={styles.section}>
         <SectionHeading
-          title="Situação acadêmica"
+          title={copyPt.academicStatus}
           icon={UserRound}
           target="status"
           onEdit={onEdit}
@@ -35,21 +41,31 @@ export function RegistrationFactsSections({
         <p>{STUDENT_STATUS_LABELS[profile.contact.status]}</p>
       </section>
       <section className={styles.section}>
-        <SectionHeading title="Responsável" icon={UsersRound} target="guardian" onEdit={onEdit} />
+        <SectionHeading
+          title={copyPt.guardian}
+          icon={UsersRound}
+          target="guardian"
+          onEdit={onEdit}
+        />
         {profile.guardian ? (
           <GuardianContact guardian={profile.guardian} />
         ) : (
-          <p className={styles.supporting}>Nenhum responsável informado.</p>
+          <p className={styles.supporting}>{copyPt.noResponsiblePersonsReported}</p>
         )}
       </section>
       <section className={styles.section}>
-        <SectionHeading title="Endereço do aluno" icon={MapPin} target="address" onEdit={onEdit} />
+        <SectionHeading
+          title={copyPt.studentAddress}
+          icon={MapPin}
+          target="address"
+          onEdit={onEdit}
+        />
         <StudentAddress address={profile.address} />
       </section>
       {profile.guardian && (
         <section className={styles.section}>
           <SectionHeading
-            title="Endereço do responsável"
+            title={copyPt.guardiansAddress}
             icon={MapPin}
             target="guardianAddress"
             onEdit={onEdit}
@@ -65,33 +81,33 @@ export function RegistrationFactsLoading(): ReactElement {
   return (
     <>
       <section className={styles.section}>
-        <SectionHeading title="Dados do aluno" icon={UserRound} target="student" />
+        <SectionHeading title={copyPt.studentData} icon={UserRound} target="student" />
         <dl className={styles.facts}>
-          <ProfileFact label="Nome completo" wide>
+          <ProfileFact label={copyPt.fullName} wide>
             <InlineSkeleton className="w-48 max-w-full" />
           </ProfileFact>
-          <ProfileFact label="Documento">
+          <ProfileFact label={copyPt.document}>
             <InlineSkeleton className="w-24 max-w-full" />
           </ProfileFact>
-          <ProfileFact label="Nascimento">
+          <ProfileFact label={copyPt.dateOfBirth}>
             <InlineSkeleton className="w-20 max-w-full" />
           </ProfileFact>
-          <ProfileFact label="Telefone">
+          <ProfileFact label={copyPt.phone}>
             <InlineSkeleton className="w-24 max-w-full" />
           </ProfileFact>
-          <ProfileFact label="E-mail" wide>
+          <ProfileFact label={copyPt.email} wide>
             <InlineSkeleton className="w-48 max-w-full" />
           </ProfileFact>
         </dl>
       </section>
       <section className={styles.section}>
-        <SectionHeading title="Responsável" icon={UsersRound} target="guardian" />
+        <SectionHeading title={copyPt.guardian} icon={UsersRound} target="guardian" />
         <div className={styles.guardianName}>
           <InlineSkeleton className="w-40 max-w-full" />
         </div>
       </section>
       <section className={styles.section}>
-        <SectionHeading title="Endereço" icon={MapPin} target="address" />
+        <SectionHeading title={copyPt.address} icon={MapPin} target="address" />
         <div className={styles.addressText}>
           <p>
             <InlineSkeleton className="w-56 max-w-full" />
@@ -113,8 +129,8 @@ function DocumentFacts({
   const { cpf, rg } = registrationDocuments(person);
   return (
     <>
-      <ProfileFact label="CPF">{cpf || NOT_INFORMED}</ProfileFact>
-      <ProfileFact label="RG">{rg || NOT_INFORMED}</ProfileFact>
+      <ProfileFact label={copyPt.cpf}>{cpf || NOT_INFORMED}</ProfileFact>
+      <ProfileFact label={copyPt.rg}>{rg || NOT_INFORMED}</ProfileFact>
     </>
   );
 }
@@ -122,17 +138,17 @@ function DocumentFacts({
 function StudentContactFacts({ profile }: { profile: StudentProfile }): ReactElement {
   return (
     <dl className={styles.facts}>
-      <ProfileFact label="Nome completo" wide>
+      <ProfileFact label={copyPt.fullName} wide>
         {profile.contact.fullName}
       </ProfileFact>
       <DocumentFacts person={profile.contact} />
-      <ProfileFact label="Nascimento">
+      <ProfileFact label={copyPt.dateOfBirth}>
         {profile.contact.birthDate ? formatDateOnlyBR(profile.contact.birthDate) : NOT_INFORMED}
       </ProfileFact>
-      <ProfileFact label="Telefone">
+      <ProfileFact label={copyPt.phone}>
         <PhoneLink phone={profile.contact.phone} />
       </ProfileFact>
-      <ProfileFact label="E-mail" wide>
+      <ProfileFact label={copyPt.email} wide>
         <EmailLink email={profile.contact.email} />
       </ProfileFact>
     </dl>
@@ -152,13 +168,13 @@ function GuardianContact({
       </div>
       <dl className={styles.facts}>
         <DocumentFacts person={guardian} />
-        <ProfileFact label="Nascimento">
+        <ProfileFact label={copyPt.dateOfBirth}>
           {guardian.birthDate ? formatDateOnlyBR(guardian.birthDate) : NOT_INFORMED}
         </ProfileFact>
-        <ProfileFact label="Telefone">
+        <ProfileFact label={copyPt.phone}>
           <PhoneLink phone={guardian.phone} />
         </ProfileFact>
-        <ProfileFact label="E-mail" wide>
+        <ProfileFact label={copyPt.email} wide>
           <EmailLink email={guardian.email} />
         </ProfileFact>
       </dl>
@@ -173,7 +189,11 @@ function StudentAddress({ address }: { address: StudentProfile["address"] }): Re
     <div className={styles.addressText}>
       <p>{street || NOT_INFORMED}</p>
       {city && <p className={styles.supporting}>{city}</p>}
-      {address?.postalCode && <p className={styles.supporting}>CEP {address.postalCode}</p>}
+      {address?.postalCode && (
+        <p className={styles.supporting}>
+          {copyPt.postalCodeCep} {address.postalCode}
+        </p>
+      )}
     </div>
   );
 }
@@ -226,8 +246,8 @@ function SectionHeading({
         size="icon-compact-responsive"
         variant="ghost"
         data-edit-section={target}
-        aria-label={`Editar ${title.toLocaleLowerCase("pt-BR")}`}
-        title={`Editar ${title.toLocaleLowerCase("pt-BR")}`}
+        aria-label={formatMessage(copyPt.formatEdit, title.toLocaleLowerCase("pt-BR"))}
+        title={formatMessage(copyPt.formatEdit, title.toLocaleLowerCase("pt-BR"))}
         disabled={!onEdit}
         onClick={() => onEdit?.(target)}
       >
@@ -262,8 +282,8 @@ function PhoneLink({ phone }: { phone: string | null }): ReactElement {
           href={url}
           target="_blank"
           rel="noreferrer"
-          aria-label={`Abrir conversa no WhatsApp com ${phone}`}
-          title="Abrir conversa no WhatsApp"
+          aria-label={formatMessage(copyPt.formatOpenWhatsappChatWith, phone)}
+          title={copyPt.openChatInWhatsapp}
         >
           <ExternalLink aria-hidden="true" />
         </a>

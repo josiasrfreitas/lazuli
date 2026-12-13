@@ -1,3 +1,4 @@
+import copyPt from "../../../i18n/pt";
 import type { ReactElement } from "react";
 import { Badge } from "@lazuli/ui";
 import { statusBadgeVm } from "../view-model";
@@ -8,7 +9,7 @@ export function StudentStatus({ profile }: { profile: StudentProfile }): ReactEl
   return (
     <div className="flex flex-wrap items-center gap-2">
       <Badge variant={status.variant}>{status.label}</Badge>
-      {profile.isScholarshipStudent && <Badge variant="info">Bolsista</Badge>}
+      {profile.isScholarshipStudent && <Badge variant="info">{copyPt.scholarshipRecipient}</Badge>}
     </div>
   );
 }

@@ -1,5 +1,6 @@
 "use client";
-
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import { contractPeriodLabel } from "./contract-form-model";
 import { contractBooks } from "./semester-books";
 import { type ReactElement } from "react";
@@ -23,11 +24,11 @@ type SummaryRow = {
 function materialValue(fields: FormProps["fields"], material: SetupMaterial): string {
   if (fields.materialBooks) {
     const count = contractBooks(fields.materialBooks).length;
-    if (count === 0) return "Sem livros";
-    return count === 1 ? "1 livro" : `${count} livros`;
+    if (count === 0) return copyPt.noBooks;
+    return count === 1 ? "1 livro" : formatMessage(copyPt.formatBooks, count);
   }
-  if (fields.materialPayment === "NONE") return "Sem nova aquisição";
-  if (!material.effective) return "Livros e valores a definir";
+  if (fields.materialPayment === "NONE") return copyPt.noNewAcquisition;
+  if (!material.effective) return copyPt.booksAndValuesToDefine;
   const books = material.count === 1 ? "livro" : "livros";
   return `${material.count} ${books} · ${money(material.effective.chargedCents)}`;
 }
@@ -43,9 +44,9 @@ function materialDetail(
     return schedules.length > 0 ? methodMix(schedules, methods) : undefined;
   }
   if (fields.materialPayment === "NONE") return undefined;
-  if (fields.materialScholarshipMode === "FULL") return "Bolsa integral";
-  if (fields.materialPayment === "CASH") return "À vista · repasse";
-  return `${fields.materialInstallments || "—"} parcelas · cartão · repasse`;
+  if (fields.materialScholarshipMode === "FULL") return copyPt.fullScholarship;
+  if (fields.materialPayment === "CASH") return copyPt.upfrontTransfer;
+  return formatMessage(copyPt.formatInstallmentsCardPayout, fields.materialInstallments || "—");
 }
 
 function summaryRows({
@@ -64,23 +65,23 @@ function summaryRows({
   return [
     {
       step: "parties",
-      title: "Responsável e período",
-      value: payer || "Responsável a definir",
+      title: copyPt.guardianAndTerm,
+      value: payer || copyPt.responsibleToDefine,
       detail: contractPeriodLabel(fields),
     },
     {
       step: "tuition",
-      title: "Mensalidades",
+      title: copyPt.tuitionPayments,
       value: setupPlanLabel(preview),
-      detail: fee > 0 ? `Matrícula ${money(fee)}` : "Sem taxa de matrícula",
+      detail: fee > 0 ? formatMessage(copyPt.formatEnrollment, money(fee)) : copyPt.noEnrollmentFee,
     },
     {
       step: "material",
-      title: "Material",
+      title: copyPt.materials,
       value: materialValue(fields, material),
       detail: materialDetail(fields, methods),
     },
-    { step: "review", title: "Conferência", value: "Revisar o combinado" },
+    { step: "review", title: copyPt.review, value: "Revisar o combinado" },
   ];
 }
 
@@ -100,7 +101,7 @@ export function SetupSummary({
   const methods = trpc.finance.paymentMethods.useQuery().data;
   const rows = summaryRows({ fields, preview, material, methods });
   return (
-    <nav aria-label="Assuntos do contrato">
+    <nav aria-label={copyPt.contractMatters}>
       <ol className={styles.summaryList}>
         {rows.map((row) => (
           <li key={row.step}>

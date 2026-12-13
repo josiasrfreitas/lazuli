@@ -1,3 +1,5 @@
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import type { RouterOutputs } from "@lazuli/api";
 export type AcademicYear = RouterOutputs["calendar"]["academic"]["year"];
 export type DayInfo = { kind: string; label: string; detail: string; markers?: string[] };
@@ -28,7 +30,7 @@ export function calendarDay(date: string, data: AcademicYear): DayInfo {
     ...closed.map((item) => item.reason),
     ...events.map((item) => item.title),
     ...boundaries.map(
-      (item) => `${civil(item.startDate) === date ? "Início" : "Fim"} · ${item.name}`,
+      (item) => `${civil(item.startDate) === date ? copyPt.home : copyPt.end} · ${item.name}`,
     ),
   ];
   const facts = { closed, events, boundaries, period, vacation };
@@ -53,14 +55,14 @@ function dayKind({ closed, boundaries, period, vacation }: DayFacts): string {
   return vacation ? "vacation" : "unknown";
 }
 function defaultDayLabel({ period, vacation }: DayFacts): string {
-  if (period) return "Período acadêmico";
-  return vacation ? "Férias acadêmicas" : "Período não configurado";
+  if (period) return copyPt.academicPeriod;
+  return vacation ? copyPt.academicHolidays : copyPt.periodNotConfigured;
 }
 function dayDetail({ closed, events, period, vacation }: DayFacts): string {
-  if (closed.length > 0) return "Dia inteiro · sem atividades acadêmicas";
-  if (events.length > 0) return `${events.length} evento(s) neste dia`;
+  if (closed.length > 0) return copyPt.fullDayNoAcademicActivities;
+  if (events.length > 0) return formatMessage(copyPt.formatEventSOnThisDay, events.length);
   if (period) return period.name;
   return vacation
-    ? "Sem aulas regulares · atendimento extra exige confirmação"
-    : "Configure os limites do semestre para este período.";
+    ? copyPt.noRegularLessonsExtraAppointmentRequiresConfirmation
+    : copyPt.setTheSemesterLimitsForThisPeriod;
 }

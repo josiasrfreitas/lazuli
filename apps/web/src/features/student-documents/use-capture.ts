@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import { documentToastKey, notifyFileJob } from "~/features/shared/file-job-toast";
 import {
   useEffect,
@@ -31,15 +32,15 @@ async function choosePdf({
   setters: CaptureSetters;
 }): Promise<void> {
   if (document.id === "photo") {
-    setters.setError("Escolha uma foto JPG ou PNG para o aluno.");
+    setters.setError(copyPt.chooseAPhotoJpgOrPngForTheStudent);
     return;
   }
   if (file.size > MAX_DOCUMENT_BYTES) {
-    setters.setError("O PDF deve ter no máximo 5 MB.");
+    setters.setError(copyPt.thePdfMustBeUpTo5Mb);
     return;
   }
   if ((await file.slice(0, PDF_HEADER_LENGTH).text()) !== "%PDF-") {
-    setters.setError("Este arquivo não é um PDF válido.");
+    setters.setError(copyPt.thisFileIsNotAValidPdf);
     return;
   }
   setters.setPdf(new File([file], file.name, { type: PDF_MIME, lastModified: file.lastModified }));
@@ -66,7 +67,7 @@ function createChooseCapture(
       if (document.id === "photo") setters.setPages([image]);
       else setters.setSource(image);
     } catch {
-      setters.setError("Não foi possível abrir o arquivo. Escolha JPG, PNG ou PDF.");
+      setters.setError(copyPt.couldNotOpenFileChooseJpgPngOrPdf);
     } finally {
       setters.setBusy(false);
     }
@@ -112,9 +113,7 @@ function createSendCapture({
           void send();
         },
       });
-      setters.setError(
-        "Não foi possível enviar. Verifique a conexão e o limite de 5 MB. Se a sessão foi encerrada, abra um novo link no cadastro.",
-      );
+      setters.setError(copyPt.couldNotUploadCheckConnectionLimitNewLinkRegistration);
     } finally {
       setters.setBusy(false);
     }
@@ -219,7 +218,7 @@ function useCornerEditor(options: EditorOptions): void {
         container: container!,
         image: source!,
         ...(corners ? { corners } : {}),
-        toolbar: { labels: { reset: "Reiniciar", cancel: "Cancelar", apply: "Recortar" } },
+        toolbar: { labels: { reset: copyPt.reset, cancel: copyPt.cancel, apply: copyPt.crop } },
         onCancel: () => latest.current.onCancel(),
         onConfirm: (selected) => {
           void scanic
@@ -230,17 +229,11 @@ function useCornerEditor(options: EditorOptions): void {
                 throw new Error("CROP");
               latest.current.onCrop(crop.output);
             })
-            .catch(() =>
-              latest.current.onError(
-                "Não foi possível recortar. Ajuste os cantos e tente novamente.",
-              ),
-            );
+            .catch(() => latest.current.onError(copyPt.unableToCutAdjustCornersAndTryAgain));
         },
       });
     }
-    void mount().catch(() =>
-      latest.current.onError("Não foi possível abrir o recorte. Tente novamente."),
-    );
+    void mount().catch(() => latest.current.onError(copyPt.unableToOpenClippingTryAgain));
     return () => {
       disposed = true;
       editor?.destroy();

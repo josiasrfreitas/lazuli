@@ -1,3 +1,4 @@
+import copyPt from "../../../i18n/pt";
 import type { ReactElement } from "react";
 import {
   Checkbox,
@@ -68,15 +69,15 @@ export function WorkshopTextField({
 export function TeacherField({ values }: { values: FormValues }): ReactElement {
   return (
     <Field>
-      <Label>Docente responsável</Label>
+      <Label>{copyPt.responsibleTeacher}</Label>
       <SegmentedControl
-        aria-label="Docente responsável"
+        aria-label={copyPt.responsibleTeacher}
         value={values.draft.teacher}
         onValueChange={(value) => {
           if (value) values.change("teacher", value);
         }}
       >
-        {["Beatriz Albuquerque", "Rafael Lima"].map((teacher, index) => (
+        {[copyPt.beatrizAlbuquerque, "Rafael Lima"].map((teacher, index) => (
           <SegmentedControlItem
             id={index === 0 ? "workshop-teacher" : undefined}
             key={teacher}
@@ -90,20 +91,20 @@ export function TeacherField({ values }: { values: FormValues }): ReactElement {
   );
 }
 function bodyLabel(kind: ActionKind): string {
-  if (kind === "create") return "Objetivo da intervenção";
-  if (kind === "conclude") return "Resultado observado";
-  if (kind === "reopen") return "Motivo da reabertura";
-  return "O que aconteceu ou foi observado?";
+  if (kind === "create") return copyPt.objectiveOfTheIntervention;
+  if (kind === "conclude") return copyPt.observedResult;
+  if (kind === "reopen") return copyPt.reasonForReopening;
+  return copyPt.whatHappenedOrWasObserved;
 }
 export function NarrativeFields({ values }: { values: FormValues }): ReactElement {
   const { kind } = values;
   return (
-    <FormSection title="Registro pedagógico">
+    <FormSection title={copyPt.academicRecord}>
       {["create", "occurrence"].includes(kind) && (
         <WorkshopTextField
           name="title"
-          label="Título"
-          placeholder="Ex.: Apoio à produção escrita"
+          label={copyPt.title}
+          placeholder={copyPt.eGSupportForWrittenProduction}
           values={values}
         />
       )}
@@ -112,7 +113,7 @@ export function NarrativeFields({ values }: { values: FormValues }): ReactElemen
         <WorkshopTextField
           name="body"
           label={bodyLabel(kind)}
-          placeholder="Descreva os fatos e o contexto da atuação."
+          placeholder={copyPt.describeTheFactsAndContextOfThePerformance}
           multiline
           values={values}
         />
@@ -122,16 +123,16 @@ export function NarrativeFields({ values }: { values: FormValues }): ReactElemen
 }
 export function OccurrenceFields({ values }: { values: FormValues }): ReactElement {
   return (
-    <FormSection title="Contexto da aula">
-      <p className="text-sm text-muted-foreground">Aula de exemplo · 12/10/2026 · Connect 1</p>
+    <FormSection title={copyPt.contextOfTheLesson}>
+      <p className="text-sm text-muted-foreground">{copyPt.sampleLesson12102026Connect1}</p>
       <SegmentedControl
-        aria-label="Categoria"
+        aria-label={copyPt.category}
         value={values.draft.category}
         onValueChange={(value) => {
           if (value) values.change("category", value);
         }}
       >
-        {["Aprendizagem", "Participação", "Comportamento"].map((category) => (
+        {[copyPt.learning, copyPt.participation2, copyPt.behavior].map((category) => (
           <SegmentedControlItem key={category} value={category}>
             {category}
           </SegmentedControlItem>
@@ -139,8 +140,8 @@ export function OccurrenceFields({ values }: { values: FormValues }): ReactEleme
       </SegmentedControl>
       <WorkshopTextField
         name="response"
-        label="Resposta inicial (opcional)"
-        placeholder="Ex.: Retomei as instruções individualmente"
+        label={copyPt.initialResponseOptional}
+        placeholder={copyPt.eGIRetookTheInstructionsIndividually}
         values={values}
       />
     </FormSection>
@@ -148,18 +149,18 @@ export function OccurrenceFields({ values }: { values: FormValues }): ReactEleme
 }
 export function ContinuityFields({ values }: { values: FormValues }): ReactElement {
   return (
-    <FormSection title="Continuidade">
+    <FormSection title={copyPt.continuity}>
       <WorkshopTextField
         name="nextStep"
-        label="Próximo passo"
-        placeholder="Ex.: Retomar o texto na próxima aula"
+        label={copyPt.nextStep}
+        placeholder={copyPt.eGResumingTextInNextLesson}
         values={values}
       />
       <div className="max-w-48">
         <WorkshopTextField
           name="due"
-          label="Revisar até (opcional)"
-          placeholder="dd/mm/aaaa"
+          label={copyPt.reviewUpOptional}
+          placeholder={copyPt.ddMmYyyyLabel}
           values={values}
         />
       </div>
@@ -174,10 +175,10 @@ export function LinkingFields({
   occurrences: Occurrence[];
 }): ReactElement {
   return (
-    <FormSection title="Ocorrências motivadoras">
+    <FormSection title={copyPt.motivatingIncidents}>
       {occurrences.length === 0 && (
         <p className="text-sm text-muted-foreground">
-          Nenhuma ocorrência. A intervenção pode ser aberta diretamente.
+          {copyPt.noIncidentsTheInterventionCanBeOpenedDirectly}
         </p>
       )}
       {occurrences.map((row, index) => (

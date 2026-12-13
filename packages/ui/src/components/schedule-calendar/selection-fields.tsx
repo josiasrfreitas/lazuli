@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt.json";
 import { useId, useState, type ReactElement } from "react";
 import { Clock3 } from "lucide-react";
 import { Button } from "../button";
@@ -57,7 +58,7 @@ export function CalendarSelectionFields({
         }}
       >
         <Clock3 />
-        Selecionar horário
+        {copyPt.selectTime}
       </Button>
       {submitted && error && <p role="alert">{error}</p>}
     </div>
@@ -84,9 +85,9 @@ function SelectionField({
   onChange: (range: CalendarInterval) => void;
 }): ReactElement {
   const field = new Map([
-    ["date", { label: "Data", value: draft.date }],
-    ["startTime", { label: "Início", value: draft.startTime }],
-    ["endTime", { label: "Fim", value: draft.endTime }],
+    ["date", { label: copyPt.date, value: draft.date }],
+    ["startTime", { label: copyPt.home, value: draft.startTime }],
+    ["endTime", { label: copyPt.end, value: draft.endTime }],
   ]).get(name)!;
   return (
     <Field>

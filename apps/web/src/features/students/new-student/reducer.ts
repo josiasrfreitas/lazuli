@@ -1,3 +1,4 @@
+import copyPt from "../../../i18n/pt";
 /**
  * Pure state machine of the "Novo aluno" wizard. No React, no dates read from
  * the environment — the component passes today's date in São Paulo with the
@@ -14,7 +15,12 @@
 
 import { maskDateBR, maskPhoneBR, parseDateBR } from "~/lib/masks";
 
-export const NEW_STUDENT_STEPS = ["Dados", "Endereço", "Pedagógico", "Financeiro"] as const;
+export const NEW_STUDENT_STEPS = [
+  copyPt.data,
+  copyPt.address,
+  copyPt.academics,
+  copyPt.finance,
+] as const;
 
 const FIRST_STEP = 0;
 const LAST_STEP = NEW_STUDENT_STEPS.length - 1;
@@ -104,18 +110,18 @@ export function isMinorFromFields(fields: NewStudentFields, today: string): bool
   return isMinorOn({ birthDate: parseDateBR(fields.birthDate) ?? "", today });
 }
 
-const INVALID_DATE_MESSAGE = "Data inválida. Use dd/mm/aaaa.";
+const INVALID_DATE_MESSAGE = copyPt.invalidDateUseDdMmYyyy;
 function cpfError(cpf: string, rg: string): string | undefined {
-  if (!cpf.trim() && !rg.trim()) return "Informe o CPF ou RG.";
+  if (!cpf.trim() && !rg.trim()) return copyPt.enterACpfOrRgNumber;
   if (cpf.trim() && !/^\d{11}$/u.test(cpf.replaceAll(/[.\s-]/gu, "")))
-    return "Informe os 11 dígitos do CPF.";
+    return copyPt.enterAll11DigitsOfTheCpf;
   return undefined;
 }
 function invalidRg(value: string): boolean {
   return Boolean(value.trim()) && !/^(?=.*\d)[a-z0-9. -]+$/iu.test(value.trim());
 }
-const GUARDIAN_REQUIRED_MESSAGE = "Responsável obrigatório para alunos menores de idade.";
-const GUARDIAN_CONTACT_MESSAGE = "Informe telefone ou email do responsável.";
+const GUARDIAN_REQUIRED_MESSAGE = copyPt.compulsoryGuardianForUnderageStudents;
+const GUARDIAN_CONTACT_MESSAGE = copyPt.pleaseInformTheGuardianForTheTelephoneOrEmail;
 
 export function validateDados(fields: NewStudentFields, today: string): NewStudentErrors {
   const errors: NewStudentErrors = {};
@@ -163,7 +169,7 @@ function validateGuardian(fields: NewStudentFields, today: string): NewStudentEr
   if (minor || hasGuardian) {
     Object.assign(errors, guardianIdentityErrors(fields));
     if (fields.guardianName.trim() === "") {
-      errors.guardianName = minor ? GUARDIAN_REQUIRED_MESSAGE : "Informe o nome do responsável.";
+      errors.guardianName = minor ? GUARDIAN_REQUIRED_MESSAGE : copyPt.enterTheNameOfTheGuardian;
     }
 
     if (fields.guardianPhone.trim() === "" && fields.guardianEmail.trim() === "") {

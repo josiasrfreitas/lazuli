@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import { useState, type ReactElement } from "react";
 import {
   ArrowRight,
@@ -106,13 +107,13 @@ function AdjustmentButtons({
       {canStart && (
         <Button size="sm" variant="ghost" onClick={onStart}>
           <CalendarDays aria-hidden="true" />
-          Alterar início
+          {copyPt.changeStart}
         </Button>
       )}
       {data.scope.canAdjust && !data.scope.readOnly && (
         <Button size="sm" variant="secondary" onClick={onAdjust}>
           <SlidersHorizontal aria-hidden="true" />
-          Ajustar aulas
+          {copyPt.adjustingLessons}
         </Button>
       )}
     </div>
@@ -144,8 +145,10 @@ function AdjustmentChoices({
         <DialogBackdrop />
         <DialogContent className="md:max-w-xl">
           <DialogHeader>
-            <DialogTitle>Ajustar as aulas da turma</DialogTitle>
-            <DialogDescription>Escolha como acomodar o conteúdo no calendário.</DialogDescription>
+            <DialogTitle>{copyPt.adjustClassLessons}</DialogTitle>
+            <DialogDescription>
+              {copyPt.chooseHowToAccommodateTheContentsInTheCalendar}
+            </DialogDescription>
           </DialogHeader>
           <DialogBody>
             <div className={styles.choices}>
@@ -153,12 +156,10 @@ function AdjustmentChoices({
                 <CalendarPlus aria-hidden="true" />
                 <span>
                   <strong>
-                    Adicionar aulas
-                    {recommended === "extra" && <Badge variant="info">Recomendado</Badge>}
+                    {copyPt.addLessons}
+                    {recommended === "extra" && <Badge variant="info">{copyPt.recommended}</Badge>}
                   </strong>
-                  <span>
-                    Atendimentos para a turma inteira, uma vez ou toda semana. Inclusive nas férias.
-                  </span>
+                  <span>{copyPt.appointmentWholeClassOnceOrEveryWeekIncludingVacation}</span>
                 </span>
                 <ArrowRight aria-hidden="true" />
               </button>
@@ -166,10 +167,10 @@ function AdjustmentChoices({
                 <CalendarCheck aria-hidden="true" />
                 <span>
                   <strong>
-                    Encerrar antes
-                    {recommended === "end" && <Badge variant="info">Recomendado</Badge>}
+                    {copyPt.closeBefore}
+                    {recommended === "end" && <Badge variant="info">{copyPt.recommended}</Badge>}
                   </strong>
-                  <span>Defina a última aula e confira os cancelamentos antes de confirmar.</span>
+                  <span>{copyPt.setLastLessonCheckCancellationsBeforeConfirming}</span>
                 </span>
                 <ArrowRight aria-hidden="true" />
               </button>

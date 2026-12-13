@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import { useEffect, type ReactElement } from "react";
 import type { RouterOutputs } from "@lazuli/api";
 import { Pencil, UserRound, BriefcaseBusiness } from "lucide-react";
@@ -9,7 +10,7 @@ import { useTeacherDocuments } from "./use-teacher-documents";
 import { TeacherRecordDocuments } from "./teacher-record-documents";
 import { EMPLOYMENT_LABELS } from "./teacher-employment-fields";
 import { AREA_LABELS, ROLE_LABELS } from "./employee-labels";
-const NOT_INFORMED = "Não informado";
+const NOT_INFORMED = copyPt.notReported;
 type Teacher = RouterOutputs["teachers"]["profile"];
 export function TeacherRegistration({
   teacher,
@@ -27,7 +28,7 @@ export function TeacherRegistration({
   }, [documents.busy, onBusyChange]);
   return (
     <div className={layout.registration}>
-      <section className={layout.registrationFacts} aria-label="Informações de cadastro">
+      <section className={layout.registrationFacts} aria-label={copyPt.registrationInformation}>
         <PersonalDetails teacher={teacher} onEdit={onEdit} />
         <EmploymentDetails teacher={teacher} onEdit={onEdit} />
       </section>
@@ -50,29 +51,34 @@ function PersonalDetails({
     <section className={styles.section}>
       <div className={styles.sectionHeading}>
         <h2 className={styles.sectionTitle}>
-          <UserRound aria-hidden="true" /> Dados pessoais
+          <UserRound aria-hidden="true" /> {copyPt.personalData}
         </h2>
-        <Button variant="ghost" size="icon-sm" onClick={onEdit} aria-label="Editar dados pessoais">
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          onClick={onEdit}
+          aria-label={copyPt.editPersonalData}
+        >
           <Pencil />
         </Button>
       </div>
       <dl className={styles.facts}>
         <div className={styles.fact}>
-          <dt>Nome completo</dt>
+          <dt>{copyPt.fullName}</dt>
           <dd>{teacher.name}</dd>
         </div>
         <div className={styles.fact}>
-          <dt>CPF</dt>
+          <dt>{copyPt.cpf}</dt>
           <dd>
             {profile?.cpf?.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/u, "$1.$2.$3-$4") ?? NOT_INFORMED}
           </dd>
         </div>
         <div className={styles.fact}>
-          <dt>Telefone</dt>
+          <dt>{copyPt.phone}</dt>
           <dd>{profile?.phone || NOT_INFORMED}</dd>
         </div>
         <div className={styles.fact}>
-          <dt>E-mail</dt>
+          <dt>{copyPt.email}</dt>
           <dd>{teacher.email}</dd>
         </div>
       </dl>
@@ -92,15 +98,15 @@ function EmploymentDetails({
     <section className={styles.section}>
       <div className={styles.sectionHeading}>
         <h2 className={styles.sectionTitle}>
-          <BriefcaseBusiness aria-hidden="true" /> Contratação
+          <BriefcaseBusiness aria-hidden="true" /> {copyPt.contracting}
         </h2>
-        <Button variant="ghost" size="icon-sm" onClick={onEdit} aria-label="Editar contratação">
+        <Button variant="ghost" size="icon-sm" onClick={onEdit} aria-label={copyPt.editHire}>
           <Pencil />
         </Button>
       </div>
       <dl className={styles.facts}>
         <div className={styles.fact}>
-          <dt>Tipo de vínculo</dt>
+          <dt>{copyPt.typeOfLink}</dt>
           <dd>
             {profile?.employmentType
               ? EMPLOYMENT_LABELS[profile.employmentType as keyof typeof EMPLOYMENT_LABELS]
@@ -108,21 +114,21 @@ function EmploymentDetails({
           </dd>
         </div>
         <div className={styles.fact}>
-          <dt>Área</dt>
-          <dd>{profile?.area ? AREA_LABELS[profile.area] : "A preencher"}</dd>
+          <dt>{copyPt.area}</dt>
+          <dd>{profile?.area ? AREA_LABELS[profile.area] : copyPt.filling}</dd>
         </div>
         <div className={styles.fact}>
-          <dt>Cargo</dt>
+          <dt>{copyPt.jobTitle}</dt>
           <dd>{profile?.jobTitle || NOT_INFORMED}</dd>
         </div>
         <div className={styles.fact}>
-          <dt>Papel de acesso</dt>
+          <dt>{copyPt.accessPaper}</dt>
           <dd>{ROLE_LABELS[teacher.role]}</dd>
         </div>
         <div className={styles.fact} data-wide>
-          <dt>Observações</dt>
+          <dt>{copyPt.notes2}</dt>
           <dd className="whitespace-pre-wrap">
-            {teacher.teacherProfile?.notes || "Nenhuma observação"}
+            {teacher.teacherProfile?.notes || copyPt.noComments}
           </dd>
         </div>
       </dl>

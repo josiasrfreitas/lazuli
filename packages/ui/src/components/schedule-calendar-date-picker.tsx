@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../i18n/pt.json";
 import { useState, type ReactElement } from "react";
 import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "./button";
@@ -45,7 +46,7 @@ function MonthHeader({
         type="button"
         variant="ghost"
         size="icon-sm"
-        aria-label="Mês anterior"
+        aria-label={copyPt.previousMonth}
         disabled={Boolean(minDate && monthKey(month) <= monthKey(minDate))}
         onClick={() => onChange(moveMonth(month, -1))}
       >
@@ -56,7 +57,7 @@ function MonthHeader({
         type="button"
         variant="ghost"
         size="icon-sm"
-        aria-label="Próximo mês"
+        aria-label={copyPt.nextMonth}
         disabled={Boolean(maxDate && monthKey(month) >= monthKey(maxDate))}
         onClick={() => onChange(moveMonth(month, 1))}
       >
@@ -147,7 +148,7 @@ export function ScheduleCalendarDatePicker(props: PickerProps): ReactElement {
             disabled={Boolean(calendarDateError(props.today, props))}
             onClick={() => select(props.today)}
           >
-            Ir para hoje
+            {copyPt.goToToday}
           </Button>
         </div>
       </PopoverContent>

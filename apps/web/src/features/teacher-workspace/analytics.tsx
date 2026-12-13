@@ -1,4 +1,6 @@
 "use client";
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import { useState, type ReactElement } from "react";
 import { InlineSkeleton, SegmentedControl, SegmentedControlItem } from "@lazuli/ui";
 import type { RouterOutputs } from "@lazuli/api";
@@ -20,7 +22,11 @@ import {
 } from "./dashboard/model";
 import styles from "./dashboard/indicators.module.css";
 
-const PERIODS = { "30": "30 dias", "90": "90 dias", "180": "180 dias" } as const;
+const PERIODS = {
+  "30": copyPt.value30Days,
+  "90": copyPt.value90Days,
+  "180": copyPt.value180Days,
+} as const;
 type Period = keyof typeof PERIODS;
 const DAYS = { "30": 30, "90": 90, "180": 180 } as const satisfies Record<Period, number>;
 type PeriodRows = RouterOutputs["teacherWorkspace"]["analytics"];
@@ -36,11 +42,11 @@ export function TeacherAnalytics(): ReactElement {
   const classes = metrics.data?.classes ?? [];
   const selected = classes.find((row) => row.id === classId);
   return (
-    <TeacherPage title="Indicadores" description={analyticsDescription(metrics.data)}>
+    <TeacherPage title={copyPt.indicators} description={analyticsDescription(metrics.data)}>
       <div className={styles.filters}>
         <div className={styles.filter}>
           <span className={styles.toolLabel} id="indicator-period">
-            Frequência dos últimos
+            {copyPt.attendanceOfTheLast}
           </span>
           <SegmentedControl
             size="sm"
@@ -58,7 +64,7 @@ export function TeacherAnalytics(): ReactElement {
           </SegmentedControl>
         </div>
         {classes.length > 1 && (
-          <div className={styles.chips} role="group" aria-label="Turma">
+          <div className={styles.chips} role="group" aria-label={copyPt.class}>
             {[{ id: "", name: "Todas as turmas" }, ...classes].map((row) => (
               <button
                 key={row.id || "all"}
@@ -86,8 +92,11 @@ export function TeacherAnalytics(): ReactElement {
 }
 
 function analyticsDescription(metrics: TeacherMetrics | undefined): string {
-  if (!metrics) return "Seus alunos e turmas no semestre atual";
-  return `Seus alunos e turmas · ${metrics.semesters.join(" · ") || "semestre atual"}`;
+  if (!metrics) return copyPt.yourStudentsAndClassesInTheCurrentSemester;
+  return formatMessage(
+    copyPt.formatYourStudentsAndClasses,
+    metrics.semesters.join(" · ") || copyPt.currentSemester2,
+  );
 }
 
 function AnalyticsBody({
@@ -99,7 +108,7 @@ function AnalyticsBody({
   if (metrics.isError)
     return (
       <Panel>
-        <Retry message="Não foi possível carregar os indicadores." retry={metrics.refetch} />
+        <Retry message={copyPt.couldNotLoadIndicators} retry={metrics.refetch} />
       </Panel>
     );
   if (!metrics.data) return <IndicatorsSkeleton />;
@@ -123,8 +132,8 @@ function periodTotals(rows: PeriodRows): PeriodTotals {
 function periodDetail(recent: PeriodRows | undefined, totals: PeriodTotals): string | undefined {
   if (!recent) return undefined;
   return totals.present + totals.absent > 0
-    ? `${totals.present} presenças · ${totals.absent} faltas`
-    : "Sem chamadas confirmadas";
+    ? formatMessage(copyPt.formatPresentAbsent, totals.present, totals.absent)
+    : copyPt.noConfirmedAttendanceRecords;
 }
 
 function callsRatio(calls: { due: number; confirmed: number }): number | null {
@@ -159,7 +168,11 @@ function Indicators({
   return (
     <>
       <IndicatorMetrics
-        label={className ? `Indicadores de ${className}` : "Indicadores das suas turmas"}
+        label={
+          className
+            ? formatMessage(copyPt.formatIndicatorsFor, className)
+            : copyPt.indicatorsOfYourClasses
+        }
         days={days}
         recent={recent}
         totals={periodTotals(periodRows)}
@@ -170,26 +183,29 @@ function Indicators({
       />
       <div className={styles.split}>
         <Panel
-          title="Frequência semanal"
-          description={`Chamadas confirmadas nos últimos ${days} dias`}
+          title={copyPt.weeklyAttendance}
+          description={formatMessage(copyPt.formatAttendanceConfirmedInTheLastDays, days)}
         >
           <WeeklyChart weekly={weekly} classId={classId} />
         </Panel>
-        <Panel title="Notas por livro" description="Médias do semestre por bloco de avaliação">
+        <Panel
+          title={copyPt.gradesPerBook}
+          description={copyPt.averagesOfTheSemesterPerBlockOfAssessment}
+        >
           <BookGrades books={metrics.books} />
         </Panel>
       </div>
       {!classId && (
         <Panel
-          title="Minhas turmas"
-          description="Semestre atual, com as chamadas que você confirmou"
+          title={copyPt.myClasses}
+          description={copyPt.currentSemesterWithAttendanceRecordsYouConfirmed}
         >
           <ClassComparison classes={metrics.classes} students={metrics.students} />
         </Panel>
       )}
       <Panel
-        title="Alunos"
-        description="Situação de saúde, frequência, notas e ocorrências que você acompanha"
+        title={copyPt.students}
+        description={copyPt.healthStatusAttendanceGradesAndIncidentsThatYouFollow}
       >
         <IndicatorStudents rows={rows} days={days} />
       </Panel>
@@ -224,35 +240,35 @@ function IndicatorMetrics({
   return (
     <MetricGrid label={label}>
       <Metric
-        label={`Frequência · ${days} dias`}
+        label={formatMessage(copyPt.formatAttendanceDays, days)}
         value={recent ? formatRate(rate) : <InlineSkeleton className="h-8 w-16 rounded-sm" />}
         tone={ratioTone(rate)}
         detail={periodDetail(recent, totals)}
       />
       <Metric
-        label="Média das notas"
+        label={copyPt.averageGrade}
         value={formatGrade(grades)}
         tone={gradeTone(grades)}
-        detail={`Escala 0–100 · corte 60`}
+        detail={copyPt.scale0100Cut60}
       />
       <Metric
-        label="Chamadas confirmadas"
+        label={copyPt.confirmedAttendanceRecords}
         value={callRate === null ? "—" : formatRate(callRate)}
         tone={
           callRate === null ? "neutral" : ratioTone(callRate, { good: CALLS_GOOD, low: CALLS_LOW })
         }
-        detail={`${calls.confirmed} de ${calls.due} aulas`}
+        detail={formatMessage(copyPt.formatOfLessons, calls.confirmed, calls.due)}
       />
       <Metric
-        label="Alunos em atenção"
+        label={copyPt.studentsInAttention}
         value={attention}
         tone={attention > 0 ? "warning" : "default"}
-        detail={`de ${students.length} alunos`}
+        detail={formatMessage(copyPt.formatOfStudents, students.length)}
       />
       <Metric
-        label="Ocorrências"
+        label={copyPt.incidents}
         value={occurrences.length}
-        detail={open > 0 ? `${open} em aberto` : "Nenhuma em aberto"}
+        detail={open > 0 ? formatMessage(copyPt.formatOutstanding, open) : copyPt.noneOpen}
       />
     </MetricGrid>
   );
@@ -260,7 +276,7 @@ function IndicatorMetrics({
 
 function WeeklyChart({ weekly, classId }: { weekly: WeeklyQuery; classId: string }): ReactElement {
   if (weekly.isError)
-    return <Retry message="Não foi possível carregar a frequência." retry={weekly.refetch} />;
+    return <Retry message={copyPt.couldNotLoadAttendance} retry={weekly.refetch} />;
   if (!weekly.data) return <InlineSkeleton className="h-48 w-full rounded-lg" />;
   return <AttendanceChart rows={weekly.data} classId={classId} />;
 }
@@ -270,7 +286,12 @@ const SKELETON_METRICS = Array.from({ length: METRIC_SKELETON_COUNT }, (_slot, i
 
 function IndicatorsSkeleton(): ReactElement {
   return (
-    <div className="grid gap-4" role="status" aria-busy="true" aria-label="Carregando indicadores">
+    <div
+      className="grid gap-4"
+      role="status"
+      aria-busy="true"
+      aria-label={copyPt.loadingIndicators}
+    >
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {SKELETON_METRICS.map((row) => (
           <InlineSkeleton key={row} className="h-24 rounded-xl" />

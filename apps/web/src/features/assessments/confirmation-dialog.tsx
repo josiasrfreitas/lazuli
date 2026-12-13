@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import { Check, X } from "lucide-react";
 import { useState, type FormEvent, type ReactElement } from "react";
 import {
@@ -52,7 +53,7 @@ export function ConfirmationDialog({
     event.preventDefault();
     if (confirm.isPending) return;
     if (!reason.trim()) {
-      setError("Informe a justificativa pedagógica.");
+      setError(copyPt.pleaseInformTheAcademicJustification);
       document.querySelector<HTMLElement>("#assessment-reason")?.focus();
       return;
     }
@@ -90,10 +91,10 @@ export function ConfirmationDialog({
 function ConfirmationHeader({ data }: { data: Assessment }): ReactElement {
   return (
     <DialogHeader>
-      <DialogTitle>Concluir avaliação do estágio</DialogTitle>
+      <DialogTitle>{copyPt.completeStageAssessment}</DialogTitle>
       <DialogDescription>
-        {data.student.fullName} · {data.stage.name}. Registre o parecer da coordenação sobre a
-        aprovação ou a repetição do estágio.
+        {data.student.fullName} · {data.stage.name}
+        {copyPt.recordTheAcademicCoordinatorsRecommendationOnWhetherTheStudent}
       </DialogDescription>
     </DialogHeader>
   );
@@ -124,16 +125,16 @@ function ConfirmationFields({
     <DialogBody>
       <form id="assessment-confirm" noValidate onSubmit={submit} className="grid gap-5 pt-4">
         <SegmentedControl
-          aria-label="Decisão pedagógica"
+          aria-label={copyPt.educationalDecision}
           value={decision}
           onValueChange={(value) => {
             if (value === "APPROVED" || value === "REPEAT") setDecision(value);
           }}
         >
           <SegmentedControlItem value="APPROVED" disabled={status !== "SUFFICIENT"}>
-            Aprovar
+            {copyPt.approve}
           </SegmentedControlItem>
-          <SegmentedControlItem value="REPEAT">Repetir estágio</SegmentedControlItem>
+          <SegmentedControlItem value="REPEAT">{copyPt.repeatStage}</SegmentedControlItem>
         </SegmentedControl>
         <ConfirmationReason
           reason={reason}
@@ -142,7 +143,7 @@ function ConfirmationFields({
           clearError={clearError}
         />
         <p className="text-caption text-muted-foreground">
-          A matrícula e o estágio atual continuam até a movimentação ser realizada.
+          {copyPt.enrollmentCurrentStageContinueUntilMovementCarriedOut}
         </p>
         {mutationError && <ToastAlert variant="destructive">{mutationError}</ToastAlert>}
       </form>
@@ -164,8 +165,8 @@ function ConfirmationReason({
   return (
     <TextControl
       name="assessment-reason"
-      label="Justificativa pedagógica"
-      placeholder="Registre as evidências que sustentam esta decisão"
+      label={copyPt.academicJustification}
+      placeholder={copyPt.registerTheEvidenceThatSupportsThisDecision}
       value={reason}
       onChange={(value) => {
         setReason(value);
@@ -185,14 +186,14 @@ function ConfirmationActions({
   decision: "APPROVED" | "REPEAT";
   onClose: () => void;
 }): ReactElement {
-  let label = "Registrar repetência";
+  let label = copyPt.registerRepetence;
   if (pending) label = "Registrando…";
   else if (decision === "APPROVED") label = "Registrar aprovação";
   return (
     <DialogFooter>
       <Button variant="secondary" disabled={pending} onClick={onClose}>
         <X aria-hidden="true" />
-        Cancelar
+        {copyPt.cancel}
       </Button>
       <Button type="submit" form="assessment-confirm" disabled={pending}>
         <Check aria-hidden="true" />

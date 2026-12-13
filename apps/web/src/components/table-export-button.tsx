@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../i18n/pt";
 import { useEffect, useRef, useState, type ReactElement } from "react";
 import { FileOutput } from "lucide-react";
 import { allMatchLabel, Button, type TableFilterField } from "@lazuli/ui";
@@ -18,11 +19,14 @@ function optionDescription(field: OptionField): string {
 }
 
 function description(field: TableFilterField): string {
-  if (field.kind === "toggle") return field.checked ? "Sim" : "";
+  if (field.kind === "toggle") return field.checked ? copyPt.yes : "";
   if (field.kind === "options" || field.kind === "remote-options") return optionDescription(field);
   const format = (value: string): string =>
     field.kind === "period" ? value.split("-").toReversed().join("/") : value;
-  return [field.from && "De " + format(field.from), field.to && "até " + format(field.to)]
+  return [
+    field.from && copyPt.fromLabel + " " + format(field.from),
+    field.to && copyPt.until2 + " " + format(field.to),
+  ]
     .filter(Boolean)
     .join(" ");
 }
@@ -59,7 +63,8 @@ export function TableExportButton({
       if (!current.signal.aborted) setBusy(false);
     }
   }
-  const label = "Exportar " + source.listing.toLocaleLowerCase("pt-BR") + " para Excel";
+  const label =
+    copyPt.export + " " + source.listing.toLocaleLowerCase("pt-BR") + (" " + copyPt.forExcel);
   return (
     <>
       <Button
@@ -72,7 +77,7 @@ export function TableExportButton({
       >
         <FileOutput aria-hidden="true" />
       </Button>
-      {failed && <span role="alert">Não foi possível exportar. Tente novamente.</span>}
+      {failed && <span role="alert">{copyPt.unableToExportTryAgain}</span>}
     </>
   );
 }
@@ -95,7 +100,7 @@ async function requestExport(
   const selected: TableExportRequest["criteria"] = fields
     .map((field) => [field.label, description(field)] as [string, string])
     .filter(([, value]) => Boolean(value));
-  if (search) selected.unshift(["Busca", search]);
+  if (search) selected.unshift([copyPt.searchNoun, search]);
   const result = await client.reports.requestTableExport.mutate({
     source,
     criteria: [...criteria, ...selected],

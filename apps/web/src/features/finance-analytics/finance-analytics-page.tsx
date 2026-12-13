@@ -1,4 +1,6 @@
 "use client";
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import { TableExportButton } from "~/components/table-export-button";
 import { useState, type ReactElement } from "react";
 import { keepPreviousData } from "@tanstack/react-query";
@@ -45,20 +47,20 @@ export function FinanceAnalyticsPage({
       <AnalyticsHeader year={year} setYear={setYear} />
       {query.isFetching && !query.isPending && (
         <div className="flex items-center gap-2 text-caption text-muted-foreground">
-          <PencilLoader size="sm" label={`Atualizando indicadores de ${year}`} />
+          <PencilLoader size="sm" label={formatMessage(copyPt.formatUpdatingIndicatorsFor, year)} />
           <span>
             {query.isPlaceholderData
-              ? `Carregando ${year} · exibindo ${query.data.year}`
-              : `Atualizando ${year}`}
+              ? formatMessage(copyPt.formatLoadingShowing, year, query.data.year)
+              : formatMessage(copyPt.formatUpdating, year)}
           </span>
         </div>
       )}
       {query.isPending && <AnalyticsLoading />}
       {query.isError && (
         <div role="alert" className="space-y-3">
-          <p>Não foi possível carregar os indicadores.</p>
+          <p>{copyPt.couldNotLoadIndicators}</p>
           <Button variant="secondary" onClick={() => void query.refetch()}>
-            Tentar novamente
+            {copyPt.tryAgain2}
           </Button>
         </div>
       )}
@@ -81,10 +83,10 @@ function AnalyticsHeader({
     <header className="flex flex-wrap items-start justify-between gap-4">
       <div>
         <h1 className="font-display text-(length:--lz-text-page-title) leading-7 font-medium tracking-(--lz-tracking-display) text-heading">
-          Visão financeira
+          {copyPt.financialVision}
         </h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Recebimentos, cobranças e mensalidades por turma.
+          {copyPt.receiptsCollectionsAndTuitionsPerClass}
         </p>
       </div>
       <YearSelector year={year} setYear={setYear} />
@@ -109,7 +111,7 @@ function YearSelector({
         <Button
           size="icon-sm"
           variant="ghost"
-          aria-label="Ano anterior"
+          aria-label={copyPt.previousYear}
           disabled={year <= MIN_YEAR}
           onClick={() => setYear(year - 1)}
           onMouseEnter={() => prefetch(year - 1)}
@@ -123,7 +125,7 @@ function YearSelector({
         <Button
           size="icon-sm"
           variant="ghost"
-          aria-label="Próximo ano"
+          aria-label={copyPt.nextYear}
           disabled={year >= MAX_YEAR}
           onClick={() => setYear(year + 1)}
           onMouseEnter={() => prefetch(year + 1)}
@@ -133,7 +135,7 @@ function YearSelector({
         </Button>
       </div>
       <Button variant="secondary" nativeButton={false} render={<Link href="/recebiveis" />}>
-        Recebíveis
+        {copyPt.receivables}
         <ArrowUpRight aria-hidden="true" />
       </Button>
     </div>
@@ -146,7 +148,11 @@ function AnalyticsContent({ data }: { data: Analytics }): ReactElement {
       <AnalyticsSections
         active={tab}
         setActive={setTab}
-        sections={{ cash: "Caixa", classes: "Mensalidades por turma", debt: "Cobrança" }}
+        sections={{
+          cash: copyPt.cash,
+          classes: copyPt.tuitionPaymentsByClass,
+          debt: copyPt.charge,
+        }}
       />
       {tab === "cash" && (
         <>
@@ -158,9 +164,8 @@ function AnalyticsContent({ data }: { data: Analytics }): ReactElement {
       {tab === "classes" && <ClassTickets key={data.year} year={data.year} />}
       {tab === "debt" && <AnalyticsDetails data={data} />}
       <p className="pb-4 text-caption text-muted-foreground">
-        Posição em {formatDateOnlyBR(data.asOf)}. Cobranças consideram ajustes registrados e excluem
-        pedidos cancelados e parcelas isentas. Recebimentos incluem pagamentos registrados até esta
-        data, inclusive valores ainda não alocados. Os indicadores não incluem despesas.
+        {copyPt.positionIn} {formatDateOnlyBR(data.asOf)}
+        {copyPt.chargesReflectRecordedAdjustmentsAndExcludeCanceledOrdersAnd}
       </p>
     </>
   );
@@ -170,25 +175,25 @@ function AnalyticsMetrics({ data }: { data: Analytics }): ReactElement {
   return (
     <dl className="grid gap-px overflow-hidden rounded-xl border border-transparent bg-border bg-clip-padding sm:grid-cols-2 xl:grid-cols-4">
       <Metric
-        label="Recebido no ano"
+        label={copyPt.receivedInTheYear}
         value={formatBRLFromCents(data.receivedCents)}
-        detail={`Caixa registrado em ${data.year}`}
+        detail={formatMessage(copyPt.formatCashRecordedOn, data.year)}
         accent
       />
       <Metric
-        label="Cobranças do ano"
+        label={copyPt.yearCollections}
         value={formatBRLFromCents(data.expectedCents)}
         detail="Pelo vencimento · inclui meses futuros"
       />
       <Metric
-        label="Saldo vencido hoje"
+        label={copyPt.overdueBalanceToday}
         value={formatBRLFromCents(data.overdueCents)}
-        detail={`${data.overduePayers} pagadores · todos os anos`}
+        detail={formatMessage(copyPt.formatPayersAllYears, data.overduePayers)}
       />
       <Metric
-        label="Liquidação até hoje"
+        label={copyPt.settlementToDate}
         value={formatAttendancePercent(collection)}
-        detail={`Parcelas de ${data.year} já vencidas ou vencendo hoje`}
+        detail={formatMessage(copyPt.formatInstallmentsForOverdueOrDueToday, data.year)}
       />
     </dl>
   );
@@ -222,21 +227,21 @@ function MonthlyTable({ data }: { data: Analytics }): ReactElement {
   return (
     <section>
       <Button variant="ghost" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
-        Consultar valores mês a mês · ano completo
+        {copyPt.seeMonthlyValuesFullYear}
       </Button>
       {expanded && (
         <div className="mt-3 h-96">
           <DataTable
             onRetry={() => {}}
             errorTitle="Não foi possível carregar os valores"
-            empty={{ title: "Sem valores", description: "Nenhuma movimentação no período." }}
+            empty={{ title: copyPt.noValues, description: copyPt.noMovementInThePeriod }}
             beforeTable={
               <TableExportButton
                 source={{ listing: "Fluxo de caixa", filters: { year: data.year } }}
-                criteria={[["Ano", String(data.year)]]}
+                criteria={[[copyPt.year, String(data.year)]]}
               />
             }
-            label="Detalhamento financeiro mensal"
+            label={copyPt.monthlyFinancialDetail}
             columns={monthlyColumns(data)}
             state={{
               kind: "data",
@@ -252,7 +257,7 @@ function monthlyColumns(data: Analytics): DataTableColumn<MonthlyRow>[] {
   return [
     {
       id: "month",
-      header: "Mês",
+      header: copyPt.month,
       cell: (row) => (
         <span className="capitalize">
           {monthLabel(row.month)} / {data.year}
@@ -261,7 +266,7 @@ function monthlyColumns(data: Analytics): DataTableColumn<MonthlyRow>[] {
     },
     {
       id: "expected",
-      header: "Cobranças",
+      header: copyPt.charges,
       numeric: true,
       cell: (row) => (
         <span className="font-numeric tabular-nums">{formatBRLFromCents(row.expectedCents)}</span>
@@ -269,7 +274,7 @@ function monthlyColumns(data: Analytics): DataTableColumn<MonthlyRow>[] {
     },
     {
       id: "received",
-      header: "Recebido",
+      header: copyPt.received,
       numeric: true,
       cell: (row) => (
         <span className="font-numeric tabular-nums">
@@ -281,7 +286,7 @@ function monthlyColumns(data: Analytics): DataTableColumn<MonthlyRow>[] {
     },
     {
       id: "balance",
-      header: "Saldo atual das cobranças",
+      header: copyPt.currentBalanceOfCharges,
       numeric: true,
       cell: (row) => (
         <span className="font-numeric tabular-nums">{formatBRLFromCents(row.balanceCents)}</span>

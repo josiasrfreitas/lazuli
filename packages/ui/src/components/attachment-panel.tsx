@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../i18n/pt.json";
 import { useState, type ReactNode, type ReactElement } from "react";
 import { ArrowLeft, Paperclip, Plus, QrCode, X } from "lucide-react";
 import { Button } from "./button";
@@ -17,7 +18,7 @@ type AttachmentPanelProps = {
   variant?: "sidebar" | "card";
 };
 export function AttachmentPanel({
-  title = "Anexos",
+  title = copyPt.attachments,
   children,
   onBack,
   onMobile,
@@ -44,7 +45,7 @@ export function AttachmentPanel({
               type="button"
               variant="ghost"
               size="icon-sm"
-              aria-label="Voltar aos anexos"
+              aria-label={copyPt.backToAttachments}
               disabled={busy}
               onClick={onBack}
             >
@@ -59,7 +60,7 @@ export function AttachmentPanel({
               type="button"
               variant="ghost"
               size="icon-sm"
-              aria-label="Enviar pelo celular"
+              aria-label={copyPt.sendOverThePhone}
               disabled={busy}
               onClick={onMobile}
             >
@@ -71,7 +72,7 @@ export function AttachmentPanel({
               type="button"
               variant="ghost"
               size="icon-sm"
-              aria-label="Fechar anexos"
+              aria-label={copyPt.closeAttachments}
               disabled={busy}
               onClick={onClose}
             >
@@ -124,8 +125,8 @@ export function AttachmentAdd({
     <div className="attachment-panel__add">
       <Input
         autoFocus
-        aria-label="Título do anexo"
-        placeholder="Título do anexo"
+        aria-label={copyPt.attachmentTitle}
+        placeholder={copyPt.attachmentTitle}
         maxLength={100}
         value={title}
         onChange={(event) => setTitle(event.target.value)}
@@ -137,8 +138,8 @@ export function AttachmentAdd({
         }}
       />
       <Input
-        aria-label="Subtítulo do anexo"
-        placeholder="Orientação ou descrição (opcional)"
+        aria-label={copyPt.attachmentSubtitle}
+        placeholder={copyPt.guidanceOrDescriptionOptional}
         maxLength={240}
         value={subtitle}
         onChange={(event) => setSubtitle(event.target.value)}
@@ -151,13 +152,13 @@ export function AttachmentAdd({
       />
       <div className="attachment-panel__actions">
         <Button type="button" variant="ghost" size="sm" onClick={() => setEditing(false)}>
-          Cancelar
+          {copyPt.cancel}
         </Button>
         <Button
           type="button"
           variant="secondary"
           size="icon-sm"
-          aria-label="Adicionar anexo"
+          aria-label={copyPt.addAttachment}
           disabled={disabled || !title.trim()}
           onClick={add}
         >
@@ -174,7 +175,7 @@ export function AttachmentAdd({
       onClick={() => setEditing(true)}
     >
       <Plus />
-      Adicionar anexo
+      {copyPt.addAttachment}
     </Button>
   );
 }
@@ -223,12 +224,12 @@ export function AttachmentUploadRow({
             <div className="attachment-panel__copy">
               <strong>{title}</strong>
               {subtitle && <small>{subtitle}</small>}
-              <small className="attachment-panel__drop-hint">Arraste um arquivo aqui</small>
+              <small className="attachment-panel__drop-hint">{copyPt.dragAFileHere}</small>
             </div>
             <div className="attachment-panel__actions">
               <Button type="button" variant="secondary" size="sm" disabled={locked} onClick={open}>
                 <Paperclip />
-                {uploaded ? "Trocar" : "Enviar"}
+                {uploaded ? copyPt.change : copyPt.send}
               </Button>
               {children}
             </div>

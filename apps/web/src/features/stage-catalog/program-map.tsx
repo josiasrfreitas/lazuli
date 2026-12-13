@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import { useState, type ReactNode } from "react";
 import {
   BookOpen,
@@ -40,24 +41,22 @@ export function ProgramMap({ stage, program, programSelector, open }: Props): Re
       <ProgramMapToolbar {...{ program, programSelector, open, unit, exams, setExams }} />
       {!unit && !exams && (
         <EmptyState
-          title="Nenhuma unidade"
+          title={copyPt.noUnit}
           action={
             <Button onClick={() => open({ action: "unit", programId: program.id })}>
-              Adicionar unidade
+              {copyPt.addUnit}
             </Button>
           }
         />
       )}
       {visibleUnits.some((entry) => entry.teachingHours.length > 0) && (
-        <p className={styles.meta}>
-          Abra uma hora-aula para dividir seus 60 minutos entre atividades.
-        </p>
+        <p className={styles.meta}>{copyPt.openHourLessonDivide60MinutesBetweenActivities}</p>
       )}
       {visibleUnits.map((entry) => (
         <section key={entry.id} className={styles.unit} aria-label={entry.title}>
           <header className={styles.unitTitle}>
             <h2>
-              {entry.title} · {entry.teachingHours.length} h
+              {entry.title} · {entry.teachingHours.length} {copyPt.h}
             </h2>
             <UnitActions programId={program.id} unit={entry} open={open} />
           </header>
@@ -71,7 +70,7 @@ export function ProgramMap({ stage, program, programSelector, open }: Props): Re
             ))}
           </div>
           {entry.teachingHours.length === 0 && (
-            <EmptyState title="Nenhuma hora-aula nesta unidade" />
+            <EmptyState title={copyPt.noSchoolHoursInThisUnit} />
           )}
         </section>
       ))}
@@ -87,8 +86,8 @@ export function ProgramMap({ stage, program, programSelector, open }: Props): Re
       )}
       {exams && visibleUnits.length === 0 && (
         <EmptyState
-          title="Nenhuma prova nesta programação"
-          description="Desative o filtro Provas para consultar toda a programação."
+          title={copyPt.noTestInThisSchedule}
+          description={copyPt.disableTheTestsFilterToConsultTheEntireProgram}
         />
       )}
     </div>
@@ -102,12 +101,12 @@ function UnitActions({ programId, unit, open }: UnitActionProps): React.JSX.Elem
         name={unit.title}
         actions={[
           {
-            label: "Adicionar unidade",
+            label: copyPt.addUnit,
             icon: Plus,
             onClick: () => open({ action: "unit", programId }),
           },
           {
-            label: "Editar unidade",
+            label: copyPt.editDrive,
             icon: Pencil,
             onClick: () => open({ action: "renameUnit", programId, unit }),
           },
@@ -161,11 +160,16 @@ function HourToggle({
             </>
           )}
           {hourLabel(hour)}
-          {hour.activities.length > 1 && <span> · {hour.activities.length} atividades</span>}
+          {hour.activities.length > 1 && (
+            <span>
+              {" "}
+              · {hour.activities.length} {copyPt.activities}
+            </span>
+          )}
         </span>
         <ChevronRight size={14} aria-hidden="true" />
       </span>
-      <span className={styles.preview}>{preview || "Nenhuma atividade"}</span>
+      <span className={styles.preview}>{preview || copyPt.noActivity}</span>
     </button>
   );
 }
@@ -193,7 +197,8 @@ function ProgramMapToolbar({
           variant={exams ? "secondary" : "ghost"}
           onClick={() => setExams(!exams)}
         >
-          <ClipboardCheck /> Provas ({program.assessmentCount})
+          <ClipboardCheck /> {copyPt.test2}
+          {program.assessmentCount})
         </Button>
       </div>
       {unit && (
@@ -202,7 +207,7 @@ function ProgramMapToolbar({
           className="ms-auto"
           onClick={() => open({ action: "hour", programId: program.id, unit })}
         >
-          <Plus /> Nova hora-aula (+60 min)
+          <Plus /> {copyPt.newLessonTime60Min}
         </Button>
       )}
     </div>

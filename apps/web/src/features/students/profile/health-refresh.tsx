@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../../../i18n/pt";
 import { useEffect, useRef, useState, type ReactElement } from "react";
 import { RefreshCw } from "lucide-react";
 import { Button } from "@lazuli/ui";
@@ -68,8 +68,8 @@ export function StudentHealthRefresh({ studentId }: { studentId: string }): Reac
       size="icon-sm"
       variant="ghost"
       disabled={busy}
-      aria-label={busy ? "Atualizando health score" : "Atualizar health score deste aluno"}
-      title={busy ? "Atualizando health score" : "Atualizar health score"}
+      aria-label={busy ? copyPt.updatingHealthScore : copyPt.updateThisStudentsHealthScore}
+      title={busy ? copyPt.updatingHealthScore : copyPt.updateHealthScore}
       onClick={start}
     >
       <RefreshCw aria-hidden="true" className={busy ? "animate-spin" : undefined} />

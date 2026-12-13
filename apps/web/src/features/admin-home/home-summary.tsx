@@ -1,3 +1,5 @@
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
@@ -36,7 +38,7 @@ export function HomeSummary({
   }).format(date(school.through));
 
   return (
-    <section aria-label="Indicadores da escola">
+    <section aria-label={copyPt.schoolIndicators}>
       <div className={`${styles.composition} ${styles.ready}`}>
         {data.canViewFinance ? (
           <ReceiptsStory data={business} error={businessError} through={through} />
@@ -50,9 +52,12 @@ export function HomeSummary({
 
 export function HomeAudience({ data }: { data: HomeData }): ReactElement {
   return (
-    <section aria-label="Alunos e conversão" className={`${styles.composition} ${styles.ready}`}>
+    <section
+      aria-label={copyPt.studentsAndConversion}
+      className={`${styles.composition} ${styles.ready}`}
+    >
       <article className={styles.students}>
-        <StoryHeading title="Alunos por faixa etária" href="/alunos?status=ativos" />
+        <StoryHeading title={copyPt.studentsByAgeGroup} href="/alunos?status=ativos" />
         {data.studentAges ? (
           <StudentAgeChart groups={data.studentAges} total={data.activeStudents} />
         ) : (
@@ -60,7 +65,7 @@ export function HomeAudience({ data }: { data: HomeData }): ReactElement {
         )}
       </article>
       <article className={styles.conversion}>
-        <StoryHeading title="Conversão" href="/comercial/analytics" />
+        <StoryHeading title={copyPt.conversion} href="/comercial/analytics" />
         {data.leadConversion ? (
           <LeadConversion data={data.leadConversion} />
         ) : (
@@ -77,7 +82,10 @@ function StoryHeading({ title, href }: { title: string; href: string }): ReactEl
   return (
     <div className={styles.storyHeading}>
       <h2>{title}</h2>
-      <Link href={href} aria-label={`Abrir ${title.toLocaleLowerCase("pt-BR")}`}>
+      <Link
+        href={href}
+        aria-label={formatMessage(copyPt.formatOpen, title.toLocaleLowerCase("pt-BR"))}
+      >
         <ArrowUpRight aria-hidden="true" />
       </Link>
     </div>
@@ -95,16 +103,18 @@ function ReceiptsStory({
 }): ReactElement {
   return (
     <article className={`${styles.receipts} ${styles.financialPanel}`}>
-      <StoryHeading title="Recebimentos e previsão" href="/financeiro" />
+      <StoryHeading title={copyPt.receiptsAndForecasting} href="/financeiro" />
       {data ? (
         <>
           <dl className={styles.cashFigures}>
             <div>
-              <dt>Recebido até {through}</dt>
+              <dt>
+                {copyPt.receivedUntil} {through}
+              </dt>
               <dd>{money.format(data.receivedCents / CENTS_PER_REAL)}</dd>
             </div>
             <div>
-              <dt>Previsto para o mês</dt>
+              <dt>{copyPt.forecastForTheMonth}</dt>
               <dd>{money.format(data.expectedCents / CENTS_PER_REAL)}</dd>
             </div>
           </dl>
@@ -121,12 +131,12 @@ function ReceiptsFeedback({ error }: { error: boolean }): ReactElement {
   if (error) {
     return (
       <p className={styles.unavailable}>
-        Não foi possível carregar a receita. <Link href="/financeiro">Abrir financeiro</Link>
+        {copyPt.couldNotLoadRecipe} <Link href="/financeiro">{copyPt.openFinance}</Link>
       </p>
     );
   }
   return (
-    <div className={styles.loading} role="status" aria-label="Carregando receita">
+    <div className={styles.loading} role="status" aria-label={copyPt.loadingRecipe}>
       <InlineSkeleton className="h-10 w-48" />
       <InlineSkeleton className="h-28 w-full" />
     </div>
@@ -136,10 +146,10 @@ function ReceiptsFeedback({ error }: { error: boolean }): ReactElement {
 function SchoolStory({ school }: { school: HomeData["school"] }): ReactElement {
   return (
     <article className={styles.receipts}>
-      <StoryHeading title="Novos alunos" href="/alunos" />
+      <StoryHeading title={copyPt.newStudents} href="/alunos" />
       <div className={styles.enrollmentValue}>
         <strong>{number(school.students.value)}</strong>
-        <span>cadastros no mês</span>
+        <span>{copyPt.registrationsInTheMonth}</span>
       </div>
       <EnrollmentChart series={school.students.series} />
     </article>

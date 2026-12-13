@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import styles from "./configuration.module.css";
 import type { FormEvent, ReactElement } from "react";
 import { z } from "@lazuli/validators";
@@ -12,19 +13,19 @@ import {
 } from "@lazuli/ui";
 import { maskDateBR, parseDateBR } from "~/lib/masks";
 const kinds = [
-  { value: "HOLIDAY", label: "Feriado" },
-  { value: "RECESS", label: "Recesso" },
-  { value: "MAINTENANCE", label: "Manutenção" },
-  { value: "OTHER", label: "Outro" },
+  { value: "HOLIDAY", label: copyPt.holiday },
+  { value: "RECESS", label: copyPt.break },
+  { value: "MAINTENANCE", label: copyPt.maintenance },
+  { value: "OTHER", label: copyPt.other },
 ] as const;
 const TITLE_LIMIT = 160;
 const PERIOD_TITLE_LIMIT = 80;
 const DESCRIPTION_LIMIT = 2000;
 const DATE_LENGTH = 10;
-const date = z.string().refine((value) => Boolean(parseDateBR(value)), "Informe uma data válida.");
+const date = z.string().refine((value) => Boolean(parseDateBR(value)), copyPt.enterAValidDate);
 export const draftSchema = z
   .object({
-    title: z.string().trim().min(1, "Informe um nome.").max(TITLE_LIMIT),
+    title: z.string().trim().min(1, copyPt.stateAName).max(TITLE_LIMIT),
     from: date,
     through: date,
     description: z.string().max(DESCRIPTION_LIMIT),
@@ -35,7 +36,7 @@ export const draftSchema = z
       !parseDateBR(value.from) ||
       !parseDateBR(value.through) ||
       parseDateBR(value.through)! >= parseDateBR(value.from)!,
-    { path: ["through"], message: "O fim deve ser igual ou posterior ao início." },
+    { path: ["through"], message: copyPt.theEndMustBeEqualOrAfterBeginning },
   );
 
 export type CalendarDraft = z.infer<typeof draftSchema>;
@@ -61,17 +62,17 @@ export function CalendarChangeFields({
     <form id="calendar-change" noValidate className="grid gap-4 pt-5" onSubmit={submit}>
       <fieldset disabled={pending} className="grid min-w-0 gap-4">
         <div className={styles.dateFields}>
-          {field("title", mode === "period" ? "Nome do semestre" : "Título")}
-          {field("from", "Início")}
-          {field("through", "Fim (inclusive)")}
+          {field("title", mode === "period" ? copyPt.nameOfTheSemester : copyPt.title)}
+          {field("from", copyPt.home)}
+          {field("through", copyPt.endIncluding)}
         </div>
         {mode === "interruption" && (
           <Field>
-            <Label>Motivo</Label>
+            <Label>{copyPt.reason}</Label>
             <SegmentedControl
               size="sm"
               wrap
-              aria-label="Motivo do recesso"
+              aria-label={copyPt.reasonForRecess}
               value={draft.kind}
               onValueChange={(value) => {
                 if (value) update("kind", value);
@@ -87,7 +88,7 @@ export function CalendarChangeFields({
         )}
         {mode === "interruption" && (
           <Field>
-            <Label htmlFor="calendar-description">Descrição (opcional)</Label>
+            <Label htmlFor="calendar-description">{copyPt.descriptionOptional}</Label>
             <Textarea
               id="calendar-description"
               name="description"
@@ -96,15 +97,14 @@ export function CalendarChangeFields({
               size="sm"
               value={draft.description}
               maxLength={DESCRIPTION_LIMIT}
-              placeholder="Informações úteis sobre este período sem atividades"
+              placeholder={copyPt.usefulInformationOnThisPeriodWithoutActivities}
               onChange={(event) => update("description", event.target.value)}
             />
           </Field>
         )}
         {mode === "interruption" && (
           <p className="text-caption text-muted-foreground">
-            Inclui aulas, atendimentos e aulas experimentais. Não altera o funcionamento
-            administrativo da escola.
+            {copyPt.includesLessonsAppointmentsTrialLessonsDoesAdministrativeFunctioningSchool}
           </p>
         )}
       </fieldset>
@@ -144,6 +144,6 @@ function changeField(
   );
 }
 function fieldPlaceholder(key: string, mode: ChangeFieldsProps["mode"]): string {
-  if (key !== "title") return "dd/mm/aaaa";
-  return mode === "period" ? "Ex.: 1º semestre de 2027" : "Ex.: Recesso de carnaval";
+  if (key !== "title") return copyPt.ddMmYyyyLabel;
+  return mode === "period" ? copyPt.eG1StSemester2027 : copyPt.exampleCarnivalRecess;
 }

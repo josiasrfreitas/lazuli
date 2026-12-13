@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import { TableSearch } from "~/components/table-search";
 import type { ReactElement } from "react";
 import { Plus } from "lucide-react";
@@ -20,9 +21,9 @@ export function ClassFilters({
     <div className="flex flex-wrap items-center gap-2">
       <div className="w-full sm:w-64">
         <TableSearch
-          label="Buscar turmas"
+          label={copyPt.searchClasses2}
           name="busca"
-          placeholder="Turma, estágio ou docente"
+          placeholder={copyPt.classStageOrTeacher}
           value={params.busca}
           onCommit={(busca) => change({ busca, pagina: 1 })}
         />
@@ -30,7 +31,7 @@ export function ClassFilters({
       <TableFilters fields={fields} onClearAll={() => change(CLEAR_CLASS_FILTERS)} />
       <Button size="sm" onClick={create}>
         <Plus />
-        Nova turma
+        {copyPt.newClass}
       </Button>
     </div>
   );

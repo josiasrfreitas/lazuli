@@ -1,5 +1,6 @@
 "use client";
-
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import { useState, type ReactElement } from "react";
 import { ArrowDownUp } from "lucide-react";
 import {
@@ -35,7 +36,7 @@ function useNameField(field: "supplier" | "reason", filters: ExpenseFilters): Ta
     };
   return {
     id: field,
-    label: field === "supplier" ? "Fornecedor" : "Motivo",
+    label: field === "supplier" ? copyPt.supplier : copyPt.reason,
     kind: "remote-options",
     promoted: true,
     selected: selected ? [selected] : [],
@@ -53,7 +54,7 @@ function payableFields(filters: ExpenseFilters): TableFilterField[] {
   return [
     {
       id: "due",
-      label: "Vencimento",
+      label: copyPt.dueDate,
       kind: "period",
       from: filters.dueFrom ?? "",
       to: filters.dueTo ?? "",
@@ -68,13 +69,13 @@ function payableFields(filters: ExpenseFilters): TableFilterField[] {
     },
     {
       id: "status",
-      label: "Situação",
+      label: copyPt.status,
       kind: "options",
       selectionMode: "single",
       options: [
-        { id: "abertas", label: "Em aberto" },
-        { id: "quitadas", label: "Quitadas" },
-        { id: "todas", label: "Todas" },
+        { id: "abertas", label: copyPt.outstanding },
+        { id: "quitadas", label: copyPt.settled },
+        { id: "todas", label: copyPt.allFeminine },
       ],
       selected: filters.status === "todas" ? [] : [filters.status],
       onChange: (ids) =>
@@ -84,14 +85,14 @@ function payableFields(filters: ExpenseFilters): TableFilterField[] {
   ];
 }
 const expenseOrders = [
-  { value: "recentes", label: "Cadastro mais recente" },
-  { value: "antigas", label: "Cadastro mais antigo" },
-  { value: "fornecedor", label: "Fornecedor (A–Z)" },
-  { value: "competencia", label: "Competência mais antiga" },
+  { value: "recentes", label: copyPt.latestRegister },
+  { value: "antigas", label: copyPt.olderRegister },
+  { value: "fornecedor", label: copyPt.supplierAz },
+  { value: "competencia", label: copyPt.olderCompetence },
 ];
 const payableOrders = [
-  { value: "vencimento", label: "Vencimento mais antigo" },
-  { value: "vencimento-desc", label: "Vencimento mais recente" },
+  { value: "vencimento", label: copyPt.olderEarnings },
+  { value: "vencimento-desc", label: copyPt.latestDueDate },
 ];
 
 export function ExpenseListControls({
@@ -129,7 +130,10 @@ export function ExpenseListControls({
         >
           <SelectTrigger
             size="sm"
-            aria-label={`Ordenar por: ${items.find((item) => item.value === sort)?.label}`}
+            aria-label={formatMessage(
+              copyPt.formatSortBy2,
+              items.find((item) => item.value === sort)?.label,
+            )}
           >
             <ArrowDownUp aria-hidden="true" className="size-4" />
             <SelectValue />

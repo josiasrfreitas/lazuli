@@ -1,5 +1,6 @@
 "use client";
-
+import { formatMessage } from "../../../i18n/format-message";
+import copyPt from "../../../i18n/pt";
 import { formatClassScheduleType } from "@lazuli/domain";
 import type { ReactElement } from "react";
 import Link from "next/link";
@@ -24,13 +25,13 @@ import loading from "./student-loading.module.css";
 
 type Navigate = (section: "cadastro" | "pedagogico" | "financeiro") => void;
 const DAYS: Record<string, string> = {
-  MONDAY: "Seg",
-  TUESDAY: "Ter",
-  WEDNESDAY: "Qua",
-  THURSDAY: "Qui",
-  FRIDAY: "Sex",
-  SATURDAY: "Sáb",
-  SUNDAY: "Dom",
+  MONDAY: copyPt.mon,
+  TUESDAY: copyPt.tue,
+  WEDNESDAY: copyPt.wed,
+  THURSDAY: copyPt.thu,
+  FRIDAY: copyPt.fri,
+  SATURDAY: copyPt.sat,
+  SUNDAY: copyPt.sun,
 };
 const WEEKDAYS = Object.keys(DAYS);
 
@@ -72,9 +73,9 @@ function OverviewMain({
     <div className={styles.mainColumn}>
       <section className={styles.enrollment} aria-labelledby="overview-enrollment-title">
         <header className={styles.sectionHeading}>
-          <h2 id="overview-enrollment-title">Matrícula atual</h2>
+          <h2 id="overview-enrollment-title">{copyPt.currentEnrollment}</h2>
           <Button variant="link" size="sm" onClick={() => navigate("pedagogico")}>
-            Pedagógico <ArrowRight aria-hidden="true" />
+            {copyPt.academics} <ArrowRight aria-hidden="true" />
           </Button>
         </header>
         <EnrollmentState pedagogy={pedagogy} studentId={profile.id} />
@@ -92,10 +93,7 @@ function EnrollmentState({
 }): ReactElement {
   if (pedagogy.isError) {
     return (
-      <ProfileError
-        message="Não foi possível carregar a matrícula."
-        onRetry={() => void pedagogy.refetch()}
-      />
+      <ProfileError message={copyPt.couldNotLoadPlate} onRetry={() => void pedagogy.refetch()} />
     );
   }
   if (pedagogy.data) {
@@ -130,7 +128,11 @@ function EnrollmentSummary({
         <h3>{enrollmentEmptyTitle(Boolean(next), rows.length)}</h3>
         <p>
           {next
-            ? `${next.class.name} · Início em ${formatDateOnlyBR(next.entryDate)}`
+            ? formatMessage(
+                copyPt.formatStartsOn,
+                next.class.name,
+                formatDateOnlyBR(next.entryDate),
+              )
             : enrollmentEmptyDetail(rows.length)}
         </p>
       </div>
@@ -146,14 +148,14 @@ function EnrollmentSummary({
 }
 
 function enrollmentEmptyTitle(hasNext: boolean, count: number): string {
-  if (hasNext) return "A próxima etapa já tem data";
-  return count === 0 ? "A primeira turma vem a seguir" : "Sem matrícula em andamento";
+  if (hasNext) return copyPt.theNextStepIsAlreadyDated;
+  return count === 0 ? copyPt.firstClassComesNext : copyPt.noEnrollmentInProgress;
 }
 
 function enrollmentEmptyDetail(count: number): string {
   return count === 0
-    ? "Defina a turma em Pendências para preparar a entrada do aluno."
-    : "Consulte o histórico e a continuidade no Pedagógico.";
+    ? copyPt.setClassPendingItemsPrepareStudentsEntrance
+    : copyPt.seeTheHistoryAndContinuityInTheAcademic;
 }
 
 function CurrentSummary({
@@ -175,7 +177,7 @@ function CurrentSummary({
         <h3>
           <Link
             href={`/turmas/${row.class.id}?voltar=${back}`}
-            title={`Abrir turma: ${row.class.name}`}
+            title={formatMessage(copyPt.formatOpenClass3, row.class.name)}
           >
             {stage?.stage ?? row.class.name}
             <ArrowUpRight aria-hidden="true" />
@@ -184,9 +186,9 @@ function CurrentSummary({
         <Badge variant="neutral">{formatClassScheduleType(row.class.scheduleType)}</Badge>
       </div>
       <p className={styles.enrollmentPeriod}>
-        {row.class.semester} · {row.class.format === "IN_PERSON" ? "Presencial" : "Online"} · Desde{" "}
-        {formatDateOnlyBR(row.entryDate)}
-        {row.exitDate && ` · Saída em ${formatDateOnlyBR(row.exitDate)}`}
+        {row.class.semester} · {row.class.format === "IN_PERSON" ? copyPt.inPerson : copyPt.online}{" "}
+        {copyPt.bulletSince} {formatDateOnlyBR(row.entryDate)}
+        {row.exitDate && formatMessage(copyPt.formatLeftOn, formatDateOnlyBR(row.exitDate))}
       </p>
       <EnrollmentFacts row={row} back={back} />
     </article>
@@ -198,7 +200,7 @@ function EnrollmentFacts({ row, back }: { row: StudentEnrollment; back: string }
     <dl className={styles.enrollmentFacts}>
       <div>
         <dt>
-          <GraduationCap aria-hidden="true" /> Docente
+          <GraduationCap aria-hidden="true" /> {copyPt.teacher}
         </dt>
         <dd>
           {row.class.teacher ? (
@@ -206,13 +208,13 @@ function EnrollmentFacts({ row, back }: { row: StudentEnrollment; back: string }
               {row.class.teacher.name}
             </Link>
           ) : (
-            "A definir"
+            copyPt.tbd
           )}
         </dd>
       </div>
       <div>
         <dt>
-          <CalendarDays aria-hidden="true" /> Aulas
+          <CalendarDays aria-hidden="true" /> {copyPt.lessons}
         </dt>
         <dd>
           {row.class.schedule.length > 0 ? (
@@ -233,7 +235,7 @@ function EnrollmentFacts({ row, back }: { row: StudentEnrollment; back: string }
                 ))}
             </ul>
           ) : (
-            "Consulte os encontros na agenda"
+            copyPt.seeTheMeetingsInTheSchedule
           )}
         </dd>
       </div>
@@ -246,7 +248,7 @@ function EnrollmentSummaryLoading(): ReactElement {
     <div
       className={`${styles.enrollmentSummary} ${loading.surface}`}
       aria-busy="true"
-      aria-label="Carregando matrícula"
+      aria-label={copyPt.loadingEnrollment}
     >
       <div className={styles.stageHeading}>
         <InlineSkeleton shape="block" className="h-7 w-48 max-w-full" />
@@ -258,7 +260,7 @@ function EnrollmentSummaryLoading(): ReactElement {
       <dl className={styles.enrollmentFacts}>
         <div>
           <dt>
-            <GraduationCap aria-hidden="true" /> Docente
+            <GraduationCap aria-hidden="true" /> {copyPt.teacher}
           </dt>
           <dd>
             <InlineSkeleton className="h-3 w-32 max-w-full" />
@@ -266,7 +268,7 @@ function EnrollmentSummaryLoading(): ReactElement {
         </div>
         <div>
           <dt>
-            <CalendarDays aria-hidden="true" /> Aulas
+            <CalendarDays aria-hidden="true" /> {copyPt.lessons}
           </dt>
           <dd>
             <InlineSkeleton className="h-3 w-36 max-w-full" />
@@ -279,11 +281,11 @@ function EnrollmentSummaryLoading(): ReactElement {
 
 export function StudentOverviewLoading(): ReactElement {
   return (
-    <div className={styles.overview} aria-busy="true" aria-label="Carregando visão geral do aluno">
+    <div className={styles.overview} aria-busy="true" aria-label={copyPt.loadingStudentOverview}>
       <div className={styles.summaryGrid}>
         <section className={styles.enrollment}>
           <header className={styles.sectionHeading}>
-            <h2>Matrícula atual</h2>
+            <h2>{copyPt.currentEnrollment}</h2>
           </header>
           <EnrollmentSummaryLoading />
         </section>
@@ -295,10 +297,10 @@ export function StudentOverviewLoading(): ReactElement {
         <section className={styles.notes}>
           <header className={styles.sectionHeading}>
             <h2>
-              <NotebookPen aria-hidden="true" /> Anotações
+              <NotebookPen aria-hidden="true" /> {copyPt.notes}
             </h2>
             <Button size="sm" variant="ghost" disabled>
-              <Pencil aria-hidden="true" /> Editar
+              <Pencil aria-hidden="true" /> {copyPt.edit}
             </Button>
           </header>
           <InlineSkeleton className="mt-6 w-5/6" />
@@ -306,7 +308,7 @@ export function StudentOverviewLoading(): ReactElement {
         <section className={styles.notes}>
           <header className={styles.sectionHeading}>
             <h2>
-              <CircleCheck aria-hidden="true" /> Pendências
+              <CircleCheck aria-hidden="true" /> {copyPt.pendingItems}
             </h2>
           </header>
           <InlineSkeleton className="mt-6 w-5/6" />

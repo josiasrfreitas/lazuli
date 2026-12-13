@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 import type { AppointmentSnapshot } from "@lazuli/validators";
 import { formatDateOnlyBR } from "~/lib/format";
@@ -15,7 +16,7 @@ export function AppointmentAccount({ row, rescheduled = false }: Props): ReactEl
       {row.coverages.length > 0 && <CoverageList row={row} />}
       {row.notes && (
         <section className="grid gap-2 border-t border-border pt-4">
-          <h2 className="text-sm font-semibold">Observação</h2>
+          <h2 className="text-sm font-semibold">{copyPt.note}</h2>
           <p className="whitespace-pre-wrap text-sm text-muted-foreground">{row.notes}</p>
         </section>
       )}
@@ -30,34 +31,33 @@ function PerformedAccount({ row }: Props): ReactElement {
     <section className="grid gap-2">
       <h2 className="text-lg font-semibold">
         {row.performedMinutes === null
-          ? "Comparecimento registrado"
-          : `${row.performedMinutes} ${row.performedMinutes === 1 ? "minuto realizado" : "minutos realizados"}`}
+          ? copyPt.registeredTurnout
+          : `${row.performedMinutes} ${row.performedMinutes === 1 ? copyPt.minutePerformed : copyPt.minutesPerformed}`}
       </h2>
       <p className="whitespace-pre-wrap text-sm leading-relaxed">
-        {row.performedContent ?? "Conteúdo realizado não registrado."}
+        {row.performedContent ?? copyPt.contentAccomplishedUnregistered}
       </p>
       {row.purpose === "MAKEUP" && (
         <p className="text-caption text-muted-foreground">
-          {activeMinutes} {activeMinutes === 1 ? "minuto compensado" : "minutos compensados"} nas
-          faltas de origem.
+          {activeMinutes} {activeMinutes === 1 ? copyPt.minuteCompensated : copyPt.plyedMinutes}{" "}
+          {copyPt.lackOfOrigin2}
         </p>
       )}
     </section>
   );
 }
 function accountStatus(status: AppointmentSnapshot["status"], rescheduled: boolean): string {
-  if (status === "NO_SHOW")
-    return "O aluno não compareceu. As faltas continuam disponíveis para reposição.";
+  if (status === "NO_SHOW") return copyPt.theStudentDidNotAttendAbsencesAvailableMakeupLesson;
   if (status === "CANCELLED")
     return rescheduled
-      ? "Atendimento reagendado; consulte o novo agendamento."
-      : "Agendamento cancelado; o histórico foi preservado.";
-  return "O comparecimento será registrado após o término do encontro.";
+      ? copyPt.rescheduledAppointmentConsultTheNewSchedule
+      : copyPt.scheduleCancelledTheHistoryHasBeenPreserved;
+  return copyPt.theAttendanceWillBeRecordedAfterEndMeeting;
 }
 function CoverageList({ row }: Props): ReactElement {
   return (
     <section className="grid gap-3">
-      <h2 className="text-sm font-semibold">Faltas vinculadas</h2>
+      <h2 className="text-sm font-semibold">{copyPt.linkedAbsences}</h2>
       <div className="divide-y divide-border rounded-md border border-border">
         {row.coverages.map((source) => (
           <CoverageRow key={source.attendanceId} row={row} source={source} />
@@ -78,12 +78,12 @@ function CoverageRow({ row, source }: Props & { source: Coverage }): ReactElemen
         </p>
         {!source.applicable && (
           <p className="text-caption text-warning">
-            A origem mudou; esta cobertura não entra na frequência.
+            {copyPt.originHasChangedCoverageDoesNotEnterAttendance}
           </p>
         )}
       </div>
       <span className="font-numeric text-sm tabular-nums">
-        {source.minutes} min {coverageStatus(row.status, source.applicable)}
+        {source.minutes} {copyPt.min} {coverageStatus(row.status, source.applicable)}
       </span>
     </div>
   );
@@ -91,5 +91,5 @@ function CoverageRow({ row, source }: Props & { source: Coverage }): ReactElemen
 function coverageStatus(status: AppointmentSnapshot["status"], applicable: boolean): string {
   if (status === "CANCELLED") return "liberados";
   if (status === "SCHEDULED") return "reservados";
-  return applicable ? "compensados" : "sem efeito";
+  return applicable ? "compensados" : copyPt.noEffect;
 }

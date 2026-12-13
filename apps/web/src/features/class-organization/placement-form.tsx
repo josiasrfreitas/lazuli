@@ -1,5 +1,6 @@
 "use client";
-
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import type { ComponentProps, JSX as ReactJSX } from "react";
 import { FormationProgress } from "./page-loading";
 import { trpc } from "~/lib/trpc";
@@ -71,8 +72,12 @@ function PlacementLoading({
     <TaskDialog
       compactHeader
       actionSize="sm"
-      title="Escolher turma de destino"
-      description={`${row?.studentName ?? "Aluno"} · semestre ${board.semester.name}`}
+      title={copyPt.chooseDestinationClass}
+      description={formatMessage(
+        copyPt.formatSemester2,
+        row?.studentName ?? copyPt.student,
+        board.semester.name,
+      )}
       bodyLayout="placement"
       submitDisabled
       formId="placement-loading"
@@ -82,7 +87,7 @@ function PlacementLoading({
       onClose={onClose}
     >
       {pending ? (
-        <FormationProgress label="Buscando os dados do aluno" />
+        <FormationProgress label={copyPt.searchingStudentData} />
       ) : (
         <RecordState pending={false} error={error} retry={retry} />
       )}

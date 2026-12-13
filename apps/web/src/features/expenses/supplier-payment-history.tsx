@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import { useState, type ReactElement } from "react";
 import {
   Button,
@@ -29,25 +30,25 @@ export function SupplierPaymentHistory({ row }: { row: Payable }): ReactElement 
   );
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger render={<Button size="sm" variant="link" />}>Histórico</DialogTrigger>
+      <DialogTrigger render={<Button size="sm" variant="link" />}>{copyPt.history}</DialogTrigger>
       <DialogPortal>
         <DialogBackdrop />
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Histórico de pagamentos</DialogTitle>
+            <DialogTitle>{copyPt.historyOfPayments}</DialogTitle>
           </DialogHeader>
           <DialogBody>
             <div className="grid gap-3 break-words">
               <p>
                 {row.supplier} · {row.reason} · {formatDateOnlyBR(row.dueDate)}
               </p>
-              {history.isLoading && <p role="status">Carregando pagamentos…</p>}
+              {history.isLoading && <p role="status">{copyPt.loadingPayments}</p>}
               {history.isError && (
                 <Button variant="secondary" onClick={() => void history.refetch()}>
-                  Falha ao carregar. Tentar de novo
+                  {copyPt.failedToLoadTryAgain}
                 </Button>
               )}
-              {history.data?.length === 0 && <p>Nenhum pagamento registrado.</p>}
+              {history.data?.length === 0 && <p>{copyPt.noPaymentsOnTheRecord}</p>}
               {history.data?.map((payment) => (
                 <PaymentHistoryEntry key={payment.id} row={row} payment={payment} />
               ))}
@@ -72,25 +73,27 @@ function PaymentHistoryEntry({
   return (
     <section className="border-t border-border pt-2 text-caption">
       <h3 className="font-semibold">{description}</h3>
-      <p>Registrado por {payment.author}</p>
+      <p>
+        {copyPt.registeredBy2} {payment.author}
+      </p>
       <AllocationList allocations={payment.allocations} installmentId={row.id} />
       {reversal && (
         <p className="my-2">
-          Desfeito em {formatDateOnlyBR(reversal.occurredOn)} por {reversal.author}
+          {copyPt.disfectedIn} {formatDateOnlyBR(reversal.occurredOn)} {copyPt.by} {reversal.author}
           <br />
-          Motivo: {reversal.reason}
+          {copyPt.reasonLabel} {reversal.reason}
         </p>
       )}
       {proof ? (
         <SupplierProofLink id={payment.id} fileName={proof.fileName} />
       ) : (
         <Button size="sm" variant="link" onClick={() => setAction("proof")}>
-          Anexar comprovante
+          {copyPt.attachProof}
         </Button>
       )}
       {!reversal && (
         <Button size="sm" variant="ghost" onClick={() => setAction("reversal")}>
-          Desfazer pagamento
+          {copyPt.undoPayment}
         </Button>
       )}
       {action === "reversal" && (
@@ -118,7 +121,7 @@ function SupplierProofLink({ id, fileName }: { id: string; fileName: string }): 
       target="_blank"
       rel="noopener noreferrer"
     >
-      Abrir comprovante · {fileName}
+      {copyPt.openProof} {fileName}
     </a>
   );
 }

@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import { useState, type ReactElement } from "react";
 import type { RouterOutputs } from "@lazuli/api";
 import { trpc, type QueryResult } from "~/lib/trpc";
@@ -18,7 +19,7 @@ export function RosterSection({
   const state = useRoster(classId);
   const [returning, setReturning] = useState<RosterRow | null>(null);
   return (
-    <section aria-label="Alunos da turma" className={styles.roster}>
+    <section aria-label={copyPt.classStudents} className={styles.roster}>
       <div className={styles.rosterContent}>
         <RosterList
           key={state.page}

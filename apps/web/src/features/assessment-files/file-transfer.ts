@@ -1,16 +1,15 @@
+import copyPt from "../../i18n/pt";
 const DOWNLOAD_URL_REVOKE_DELAY_MS = 1000;
 export function readFileBase64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
-    reader.addEventListener("error", () =>
-      reject(new Error("Não foi possível ler o arquivo. Selecione novamente.")),
-    );
+    reader.addEventListener("error", () => reject(new Error(copyPt.couldNotReadFileSelectAgain)));
     reader.addEventListener("abort", () =>
-      reject(new Error("A leitura foi interrompida. Tente novamente.")),
+      reject(new Error(copyPt.readingHasBeenInterruptedTryAgain)),
     );
     reader.addEventListener("load", () => {
       if (typeof reader.result !== "string") {
-        reject(new Error("Não foi possível ler o arquivo. Selecione novamente."));
+        reject(new Error(copyPt.couldNotReadFileSelectAgain));
         return;
       }
       resolve(reader.result.split(",")[1]!);

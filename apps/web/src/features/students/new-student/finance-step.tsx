@@ -1,3 +1,4 @@
+import copyPt from "../../../i18n/pt";
 import { ContractMaterialSection } from "../../contracts/contract-material-section";
 import type { ReactElement } from "react";
 import { Button, FormSection } from "@lazuli/ui";
@@ -28,20 +29,20 @@ function OfferMessage({ offer }: { offer: FinanceStepProps["completion"]["offer"
     <>
       {offer.isPending && (
         <p className="mb-3 text-caption text-muted-foreground" role="status">
-          Carregando condições…
+          {copyPt.loadingConditions}
         </p>
       )}
       {offer.isError && (
         <p className="mb-3 text-caption" role="alert">
-          Não foi possível carregar as condições.{" "}
+          {copyPt.couldNotLoadConditions}{" "}
           <Button type="button" variant="link" onClick={() => void offer.refetch()}>
-            Tentar novamente
+            {copyPt.tryAgain2}
           </Button>
         </p>
       )}
       {offer.data === null && (
         <p className="mb-3 text-caption" role="alert">
-          Configure os ajustes financeiros antes de criar contratos. Você pode criar só o aluno.
+          {copyPt.setUpFinancialSettingsBeforeCreatingCreateOnlyStudent}
         </p>
       )}
     </>
@@ -69,7 +70,7 @@ export function FinanceStep({ completion, student }: FinanceStepProps): ReactEle
       <OfferMessage offer={offer} />
       <fieldset className="grid min-w-0 gap-2" disabled={pending}>
         <ContractPayerFields {...props} />
-        <FormSection title="Condições do contrato">
+        <FormSection title={copyPt.contractConditions}>
           <ConditionsSection {...props} />
         </FormSection>
         <ContractMaterialSection {...props} />

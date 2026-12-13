@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 import { Alert, Button, ToastAlert } from "@lazuli/ui";
 import { StudentAttendanceFrame } from "./student-frame";
@@ -19,19 +20,14 @@ function PublicContent({ link }: { link: PublicLink }): ReactElement | null {
   if (!link.loaded || link.pending)
     return (
       <p role="status" className={styles.status}>
-        Abrindo sua aula…
+        {copyPt.openingYourLesson}
       </p>
     );
-  if (!link.token)
-    return (
-      <Alert>
-        Leia o QR Code projetado em sala ou abra o link de presença que o docente compartilhou.
-      </Alert>
-    );
+  if (!link.token) return <Alert>{copyPt.readQrCodeDesignedRoomOrAttendanceTeacherShared}</Alert>;
   if (link.invalid)
     return (
       <ToastAlert variant="destructive">
-        Este link está incompleto ou é inválido. Peça ao docente um novo acesso.
+        {copyPt.linkIncompleteOrInvalidAskTeacherNewAccess}
       </ToastAlert>
     );
   if (link.error)
@@ -39,7 +35,7 @@ function PublicContent({ link }: { link: PublicLink }): ReactElement | null {
       <div className="grid gap-4">
         <ToastAlert variant="destructive">{link.error.message}</ToastAlert>
         <Button variant="secondary" onClick={link.retry}>
-          Tentar novamente
+          {copyPt.tryAgain2}
         </Button>
       </div>
     );

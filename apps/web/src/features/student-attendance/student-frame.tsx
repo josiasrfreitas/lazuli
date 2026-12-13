@@ -1,4 +1,6 @@
+import copyPt from "../../i18n/pt";
 import type { ReactNode, ReactElement } from "react";
+import { LanguageToggle } from "~/i18n/language-toggle";
 import styles from "./student-frame.module.css";
 
 export function StudentAttendanceFrame({
@@ -18,15 +20,16 @@ export function StudentAttendanceFrame({
             alt=""
             className="hidden dark:block"
           />
-          <span>Lazuli</span>
+          <span className="mr-auto">{copyPt.lazuli}</span>
+          <LanguageToggle />
         </header>
         <section className={styles.lesson} aria-labelledby="attendance-title">
-          <h1 id="attendance-title">Confirme sua presença</h1>
+          <h1 id="attendance-title">{copyPt.confirmYourAttendance}</h1>
           {lesson && (
             <>
               <p className={styles.lessonName}>{lesson.className}</p>
               <p className={styles.lessonTime}>
-                Aula das {lesson.startTime} às {lesson.endTime}
+                {copyPt.lessonAt} {lesson.startTime} {copyPt.atTime} {lesson.endTime}
               </p>
             </>
           )}

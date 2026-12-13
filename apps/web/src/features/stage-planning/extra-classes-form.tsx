@@ -1,4 +1,6 @@
 "use client";
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import { useEffect, useState, type Dispatch, type SetStateAction, type ReactElement } from "react";
 import { CalendarPlus, CalendarDays, ArrowRight } from "lucide-react";
 import type { RouterInputs, RouterOutputs } from "@lazuli/api";
@@ -27,18 +29,18 @@ export type AdjustmentFormProps = {
   onSaved: (message: string) => Promise<void>;
 };
 const reviewExtraDialog = {
-  title: "Confira as aulas extras",
+  title: copyPt.checkOutTheExtraLessons,
   size: "medium",
   firstField: "confirm-extra",
-  pendingLabel: "Agendando…",
-  submitLabel: "Agendar aulas",
+  pendingLabel: copyPt.scheduling,
+  submitLabel: copyPt.scheduleLessons,
 } as const;
 const entryExtraDialog = {
-  title: "Adicionar aulas à turma",
+  title: copyPt.addClassesToClass,
   size: "wide",
   firstField: "from",
-  pendingLabel: "Conferindo…",
-  submitLabel: "Conferir programação",
+  pendingLabel: copyPt.checking,
+  submitLabel: copyPt.checkProgram,
 } as const;
 
 export function ExtraClassesForm({
@@ -215,7 +217,7 @@ function useExtraClasses(data: Planning, onSaved: AdjustmentFormProps["onSaved"]
     void utils.planning.detail.invalidate({ classId: data.scope.class.id });
   }, [data.scope.class.id, utils]);
   const save = trpc.planning.scheduleExtra.useMutation({
-    onSuccess: () => onSaved("Aulas adicionadas. Projeção atualizada."),
+    onSuccess: () => onSaved(copyPt.lessonsAddedProjectionUpdated),
   });
   const ready = extraInputsReady(input);
   const { current, loading } = useLivePreview(utils.client, { input, ready, reviewing });
@@ -236,7 +238,7 @@ function useExtraClasses(data: Planning, onSaved: AdjustmentFormProps["onSaved"]
   function submit(): void {
     if (pending) return;
     if (!validExtraDraft(input)) {
-      setError("Informe as datas, o docente, os dias da semana e o motivo.");
+      setError(copyPt.tellDatesTeacherDaysWeekReason);
       return;
     }
     setError(undefined);
@@ -297,7 +299,7 @@ function useLivePreview(
 ): { current: LivePreview | null; loading: boolean } {
   const liveKey = JSON.stringify({
     ...input,
-    reason: "Prévia de aulas extras.",
+    reason: copyPt.preSchoolExtras,
     allowOutsidePeriod: false,
   });
   const [live, setLive] = useState<{
@@ -319,8 +321,7 @@ function useLivePreview(
             setLive({
               key: liveKey,
               data: null,
-              error:
-                error_ instanceof Error ? error_.message : "Não foi possível conferir os horários.",
+              error: error_ instanceof Error ? error_.message : copyPt.couldNotCheckTheSchedule,
             });
         },
       );
@@ -359,32 +360,38 @@ function ExtraScheduleFields({
   return (
     <>
       <p className={styles.help}>
-        Os alunos matriculados em cada encontro entram automaticamente na chamada da turma.
+        {copyPt.studentsEnrolledEachMeetingAutomaticallyEnterClassAttendance}
       </p>
       <div className={styles.dateRow}>
-        <PlanDateField name="from" label="A partir de" value={from} onChange={setFrom} />
-        <PlanDateField name="through" label="Até" value={through} onChange={setThrough} />
+        <PlanDateField name="from" label={copyPt.from} value={from} onChange={setFrom} />
+        <PlanDateField name="through" label={copyPt.until} value={through} onChange={setThrough} />
       </div>
       <RecurringDays weekdays={weekdays} setWeekdays={setWeekdays} occupiedDays={occupiedDays} />
       <ExistingSchedule sessions={existing} />
       <div className={styles.timeRow}>
         <TextControl
           name="startTime"
-          label="Início"
+          label={copyPt.home}
           type="time"
           value={startTime}
           onChange={setStartTime}
         />
-        <TextControl name="endTime" label="Fim" type="time" value={endTime} onChange={setEndTime} />
+        <TextControl
+          name="endTime"
+          label={copyPt.end}
+          type="time"
+          value={endTime}
+          onChange={setEndTime}
+        />
       </div>
       <ExtraTeacherField teacherId={teacherId} setTeacherId={setTeacherId} teachers={teachers} />
       <NarrativeField
         name="reason"
-        label="Motivo"
+        label={copyPt.reason}
         value={reason}
         onChange={setReason}
         rows={2}
-        placeholder="Ex.: concluir a unidade e reservar tempo para revisão"
+        placeholder={copyPt.eGCompleteUnitSetTimeReview}
       />
     </>
   );
@@ -401,7 +408,7 @@ function RecurringDays({
 }): ReactElement {
   return (
     <fieldset className={styles.weekdays}>
-      <legend>Repetir nos dias</legend>
+      <legend>{copyPt.repeatOnDays}</legend>
       <div>
         {weekdaysByIndex.map((day, index) => {
           const label = days[index];
@@ -412,7 +419,11 @@ function RecurringDays({
               size="sm"
               variant={weekdays.includes(day) ? "secondary" : "ghost"}
               aria-pressed={weekdays.includes(day)}
-              aria-label={occupiedDays.has(index) ? `${label} · já tem aula` : label}
+              aria-label={
+                occupiedDays.has(index)
+                  ? formatMessage(copyPt.formatAlreadyHasALesson, label)
+                  : label
+              }
               aria-describedby={occupiedDays.has(index) ? "existing-class-schedule" : undefined}
               onClick={() =>
                 setWeekdays((value) =>
@@ -443,16 +454,16 @@ function ExtraTeacherField({
     <>
       <SelectControl
         name="teacherId"
-        label="Docente"
+        label={copyPt.teacher}
         value={teacherId}
         onChange={setTeacherId}
         choices={(teachers.data ?? []).map((row) => ({ value: row.id, label: row.name }))}
       />
       {teachers.error && (
         <p role="alert">
-          Não foi possível carregar os docentes.{" "}
+          {copyPt.theTeachersCouldNotBeLoaded}{" "}
           <Button size="sm" variant="ghost" onClick={() => void teachers.refetch()}>
-            Tentar novamente
+            {copyPt.tryAgain2}
           </Button>
         </p>
       )}
@@ -461,11 +472,14 @@ function ExtraTeacherField({
 }
 
 function extraReviewMessage(preview: ExtraPreview): string {
-  if (preview.uncertain) return "O saldo de conteúdo depende de confirmar os registros pendentes.";
+  if (preview.uncertain) return copyPt.theBalanceOfContentDependsOnConfirmingPendingRecords;
   if (preview.margin < 0)
-    return `Ainda faltarão ${hourLabel(-preview.margin)} para concluir o conteúdo.`;
-  if (preview.margin === 0) return "O conteúdo passa a caber exatamente nas aulas disponíveis.";
-  return `O conteúdo cabe com ${hourLabel(preview.margin)} de folga.`;
+    return formatMessage(
+      copyPt.formatAnotherWillBeNeededToFinishTheMaterial,
+      hourLabel(-preview.margin),
+    );
+  if (preview.margin === 0) return copyPt.theContentWillFitInExactlyTheAvailableLessons;
+  return formatMessage(copyPt.formatTheMaterialFitsWithToSpare, hourLabel(preview.margin));
 }
 
 function ExtraReview({
@@ -487,29 +501,34 @@ function ExtraReview({
           {encounterLabel(preview.dates.length)} · +{hourLabel(preview.addedMinutes)}
         </h3>
         <p>
-          {dateLabel(preview.dates[0])} a {dateLabel(preview.dates.at(-1))} · {startTime}–{endTime}
+          {dateLabel(preview.dates[0])} {copyPt.toLabel} {dateLabel(preview.dates.at(-1))} ·{" "}
+          {startTime}–{endTime}
         </p>
         <p>
           {teachers.data?.find((row) => row.id === teacherId)?.name} ·{" "}
           {weekdays.map((day) => days[Number(day) - 1]).join(" e ")}
         </p>
         <div className={styles.balance}>
-          <span>{hourLabel(preview.availableMinutes)} disponíveis</span>
+          <span>
+            {hourLabel(preview.availableMinutes)} {copyPt.available2}
+          </span>
           <ArrowRight aria-hidden="true" />
-          <strong>{hourLabel(preview.availableMinutes + preview.addedMinutes)} disponíveis</strong>
+          <strong>
+            {hourLabel(preview.availableMinutes + preview.addedMinutes)} {copyPt.available2}
+          </strong>
         </div>
         <p>{extraReviewMessage(preview)}</p>
       </div>
       <details className={styles.dates}>
-        <summary>Ver datas dos encontros</summary>
+        <summary>{copyPt.viewDatesOfDating}</summary>
         <p>{preview.dates.map(dateLabel).join(" · ")}</p>
       </details>
       {preview.skipped.length > 0 && (
         <p className={styles.help}>
           {preview.skipped.length === 1
-            ? "1 encontro ignorado"
-            : `${preview.skipped.length} encontros ignorados`}{" "}
-          por fechamento:{" "}
+            ? copyPt.value1UnknownEncounter
+            : formatMessage(copyPt.formatSessionsSkipped, preview.skipped.length)}{" "}
+          {copyPt.byClosingLabel}{" "}
           {preview.skipped.map((row) => `${dateLabel(row.date)} (${row.reason})`).join("; ")}.
         </p>
       )}
@@ -523,14 +542,14 @@ function ExtraReview({
                 checked={allowOutsidePeriod}
                 onCheckedChange={(checked) => setAllowOutsidePeriod(Boolean(checked))}
               />
-              Confirmo {encounterLabel(preview.outside)} fora do período letivo, incluindo férias.
+              {copyPt.iConfirm} {encounterLabel(preview.outside)}{" "}
+              {copyPt.outsideTheSchoolPeriodIncludingVacation}
             </span>
           </Label>
         </Field>
       )}
       <p className={styles.help}>
-        A presença e o conteúdo serão registrados em cada aula. O calendário das outras turmas
-        permanece independente.
+        {copyPt.attendanceContentWillRecordedEachClassClassesRemainsIndependent}
       </p>
     </>
   );

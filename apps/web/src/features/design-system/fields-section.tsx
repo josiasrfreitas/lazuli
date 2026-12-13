@@ -1,5 +1,6 @@
 "use client";
-
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import { useState, type ReactElement, type ReactNode } from "react";
 
 import {
@@ -26,20 +27,20 @@ import styles from "./design-system.module.css";
 type FieldState = "normal" | "foco" | "invalido" | "desabilitado";
 
 const STATES: ReadonlyArray<{ state: FieldState; label: string; stateName: string }> = [
-  { state: "normal", label: "Normal", stateName: "normal" },
-  { state: "foco", label: "Foco", stateName: "com foco" },
-  { state: "invalido", label: "Inválido", stateName: "inválido" },
-  { state: "desabilitado", label: "Desabilitado", stateName: "desabilitado" },
+  { state: "normal", label: copyPt.normal, stateName: "normal" },
+  { state: "foco", label: copyPt.focus, stateName: copyPt.focus2 },
+  { state: "invalido", label: copyPt.invalid, stateName: copyPt.invalid3 },
+  { state: "desabilitado", label: copyPt.disabled, stateName: "desabilitado" },
 ];
 
 const SHIFTS = [
-  { value: "manha", label: "Manhã" },
-  { value: "tarde", label: "Tarde" },
-  { value: "noite", label: "Noite" },
+  { value: "manha", label: copyPt.morning },
+  { value: "tarde", label: copyPt.afternoon },
+  { value: "noite", label: copyPt.evening },
 ];
 
 const PEOPLE: readonly SearchSelectOption[] = [
-  { id: "ds-ana", label: "Ana Martins", description: "Responsável financeira" },
+  { id: "ds-ana", label: "Ana Martins", description: copyPt.financialController },
   { id: "ds-bruno", label: "Bruno Costa" },
   { id: "ds-carla", label: "Carla Menezes" },
 ];
@@ -49,7 +50,9 @@ type ControlInput = { state: FieldState; name: string; stateName: string };
 function InputControl({ state, name, stateName }: ControlInput): ReactElement {
   return (
     <Field disabled={state === "desabilitado"} name={name}>
-      <Label className="sr-only">Nome do aluno {stateName}</Label>
+      <Label className="sr-only">
+        {copyPt.studentName} {stateName}
+      </Label>
       <Input defaultValue="Ana Beatriz" invalid={state === "invalido"} size="sm" />
     </Field>
   );
@@ -58,7 +61,9 @@ function InputControl({ state, name, stateName }: ControlInput): ReactElement {
 function TextareaControl({ state, name, stateName }: ControlInput): ReactElement {
   return (
     <Field disabled={state === "desabilitado"} name={name}>
-      <Label className="sr-only">Observação {stateName}</Label>
+      <Label className="sr-only">
+        {copyPt.note} {stateName}
+      </Label>
       <Textarea
         defaultValue="Prefere aulas no fim da tarde."
         invalid={state === "invalido"}
@@ -71,8 +76,12 @@ function TextareaControl({ state, name, stateName }: ControlInput): ReactElement
 function SelectControl({ state, name, stateName }: ControlInput): ReactElement {
   return (
     <Select defaultValue="tarde" disabled={state === "desabilitado"} items={SHIFTS} name={name}>
-      <SelectTrigger aria-label={`Turno ${stateName}`} invalid={state === "invalido"} size="sm">
-        <SelectValue placeholder="Selecione o turno" />
+      <SelectTrigger
+        aria-label={formatMessage(copyPt.formatShift, stateName)}
+        invalid={state === "invalido"}
+        size="sm"
+      >
+        <SelectValue placeholder={copyPt.selectTheTurn} />
       </SelectTrigger>
       <SelectContent>
         {SHIFTS.map((shift) => (
@@ -90,7 +99,7 @@ function CheckboxControl({ state, name, stateName }: ControlInput): ReactElement
     <Field disabled={state === "desabilitado"} name={name}>
       <label className="flex items-center gap-2 text-control">
         <Checkbox defaultChecked invalid={state === "invalido"} />
-        Aceita avisos <span className="sr-only">({stateName})</span>
+        {copyPt.acceptsWarnings} <span className="sr-only">({stateName})</span>
       </label>
     </Field>
   );
@@ -105,7 +114,7 @@ function SwitchControl({ state, name, stateName }: ControlInput): ReactElement {
         disabled={state === "desabilitado"}
         name={name}
       />
-      Ativo <span className="sr-only">({stateName})</span>
+      {copyPt.active} <span className="sr-only">({stateName})</span>
     </label>
   );
 }
@@ -114,15 +123,15 @@ function SegmentedControlSample({ state, stateName }: ControlInput): ReactElemen
   const [value, setValue] = useState<string | null>("presencial");
   return (
     <SegmentedControl
-      aria-label={`Modalidade ${stateName}`}
+      aria-label={formatMessage(copyPt.formatFormat, stateName)}
       disabled={state === "desabilitado"}
       invalid={state === "invalido"}
       onValueChange={setValue}
       size="sm"
       value={value}
     >
-      <SegmentedControlItem value="presencial">Presencial</SegmentedControlItem>
-      <SegmentedControlItem value="online">Online</SegmentedControlItem>
+      <SegmentedControlItem value="presencial">{copyPt.inPerson}</SegmentedControlItem>
+      <SegmentedControlItem value="online">{copyPt.online}</SegmentedControlItem>
     </SegmentedControl>
   );
 }
@@ -133,7 +142,9 @@ function SearchSelectSample({ state, name, stateName }: ControlInput): ReactElem
   const search = query.trim().toLocaleLowerCase("pt-BR");
   return (
     <Field name={name}>
-      <Label className="sr-only">Responsável {stateName}</Label>
+      <Label className="sr-only">
+        {copyPt.guardian} {stateName}
+      </Label>
       <SearchSelect
         disabled={state === "desabilitado"}
         invalid={state === "invalido"}
@@ -148,7 +159,7 @@ function SearchSelectSample({ state, name, stateName }: ControlInput): ReactElem
         options={PEOPLE.filter((person) =>
           person.label.toLocaleLowerCase("pt-BR").includes(search),
         )}
-        placeholder="Buscar pessoa"
+        placeholder={copyPt.searchingForAPerson}
         query={query}
         showSearchIcon
         value={value}
@@ -169,12 +180,12 @@ const CONTROLS: ReadonlyArray<{
   { id: "switch", label: "Switch", render: (input) => <SwitchControl {...input} /> },
   {
     id: "segmented",
-    label: "Segmentado",
+    label: copyPt.segmented,
     render: (input) => <SegmentedControlSample {...input} />,
   },
   {
     id: "search-select",
-    label: "Busca com seleção",
+    label: copyPt.searchWithSelection,
     render: (input) => <SearchSelectSample {...input} />,
   },
 ];
@@ -183,11 +194,11 @@ export function FieldsSection(): ReactElement {
   return (
     <DesignSection
       id="campos"
-      title="Campos"
-      description="Cada controle normal, com foco, inválido e desabilitado. A coluna de foco aplica o anel pela página para comparar; Tab mostra o foco real em qualquer amostra."
+      title={copyPt.fields}
+      description={copyPt.eachNormalFocusedInvalidDisabledControlFocusAnySample}
     >
       <DesignGroup
-        title="Estados dos controles"
+        title={copyPt.controlStates}
         note="O Switch não tem estado inválido próprio: aria-invalid não muda o desenho."
       >
         <div className="overflow-x-auto">
@@ -195,7 +206,7 @@ export function FieldsSection(): ReactElement {
             <thead>
               <tr className="border-b border-border text-micro text-muted-foreground">
                 <th className="w-36 py-1.5 pr-4 font-semibold" scope="col">
-                  Controle
+                  {copyPt.control}
                 </th>
                 {STATES.map((column) => (
                   <th className="py-1.5 pr-4 font-semibold" key={column.state} scope="col">

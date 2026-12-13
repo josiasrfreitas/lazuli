@@ -1,3 +1,4 @@
+import copyPt from "../../../i18n/pt";
 import {
   studentCreateInputSchema,
   type studentUpdateContactInputSchema,
@@ -115,7 +116,7 @@ export function completionErrorMessage(error: {
   data?: { code: string } | null | undefined;
 }): string {
   if (error.data && BUSINESS_ERRORS.has(error.data.code)) return error.message;
-  return "Não foi possível concluir o cadastro. Seus dados foram mantidos; tente novamente.";
+  return copyPt.couldNotCompleteRegistrationDataWasKeptTryAgain;
 }
 
 export function toContactUpdate(

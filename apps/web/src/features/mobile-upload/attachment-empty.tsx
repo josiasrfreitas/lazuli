@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import type { ReactElement, ReactNode } from "react";
 import { Paperclip } from "lucide-react";
 
@@ -8,7 +9,7 @@ export function AttachmentEmpty({ children }: { children: ReactNode }): ReactEle
         <Paperclip aria-hidden="true" />
       </span>
       <p className="text-caption text-muted-foreground">
-        Este clipe está procurando seu primeiro arquivo.
+        {copyPt.thisClipIsLookingForYourFirstFile}
       </p>
       {children}
     </div>

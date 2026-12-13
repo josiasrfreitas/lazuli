@@ -1,3 +1,4 @@
+import copyPt from "../../../i18n/pt";
 import { useState, type Dispatch, type SetStateAction } from "react";
 import type { RouterInputs, RouterOutputs } from "@lazuli/api";
 import { terminationFeeCents } from "@lazuli/domain";
@@ -113,14 +114,14 @@ export function validateTermination(
 ): TerminationValidation {
   const { state, amounts } = context;
   if (state.review && !amounts.nameConfirmed)
-    return { error: "Digite o nome completo do aluno para confirmar a rescisão.", field: "form" };
+    return { error: copyPt.enterFullNameStudentConfirmTermination, field: "form" };
   const terms = validateTerminationTerms(preview, context);
   if (!terms.input) return terms;
   if (preview.enrollments.length > 0 && amounts.selected.length === 0)
-    return { error: "Selecione a matrícula que será encerrada.", field: "enrollment" };
+    return { error: copyPt.selectTheEnrollmentThatWillBeTerminated, field: "enrollment" };
   if (amounts.selected.some((row) => row.scheduledChanges))
     return {
-      error: "Resolva a programação desta matrícula antes de continuar.",
+      error: copyPt.solveTheScheduleOfThisEnrollmentBeforeContinuing,
       field: "enrollment",
     };
   return terms;
@@ -144,16 +145,16 @@ function validateTerminationTerms(
   if (!amounts.validFee || state.charges === null || !parsed.success)
     return {
       error: parsed.success
-        ? "Informe a multa e os encargos negociados."
-        : (parsed.error.issues[0]?.message ?? "Confira os dados da rescisão."),
+        ? copyPt.pleaseInformTheFineAndTheNegotiatedCharges
+        : (parsed.error.issues[0]?.message ?? copyPt.checkTheTerminationData),
       field: "form",
     };
   if (amounts.retainedChargesCents > preview.chargesCents)
     return {
-      error: "Os encargos negociados não podem superar os encargos apurados.",
+      error: copyPt.theNegotiatedChargesShallNotExceedTheCostsIncurred,
       field: "form",
     };
   if (state.dueDate < preview.today)
-    return { error: "O vencimento deve ser hoje ou uma data futura.", field: "form" };
+    return { error: copyPt.theDueDateMustBeTodayOrFutureDate, field: "form" };
   return { input: parsed.data };
 }

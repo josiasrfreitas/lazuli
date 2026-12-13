@@ -1,3 +1,4 @@
+import copyPt from "../../../i18n/pt";
 import { useState, type ReactElement, type ReactNode } from "react";
 import { useQueryState } from "nuqs";
 import dynamic from "next/dynamic";
@@ -213,15 +214,15 @@ function NoContractFinance({
         id="finance-empty-title"
         className="font-display text-(length:--lz-text-h3) leading-(--lz-leading-h3) font-semibold text-heading"
       >
-        {hasHistory ? "Nenhum contrato em vigor" : "O financeiro começa com o contrato"}
+        {hasHistory ? copyPt.noContractInForce2 : copyPt.theFinancialBeginsWithTheContract}
       </h2>
       <p className="max-w-md text-sm leading-relaxed text-muted-foreground">
         {hasHistory
-          ? "Este aluno está sem contrato vigente. As cobranças e os pagamentos anteriores continuam disponíveis abaixo."
-          : "Este aluno ainda não tem contrato. Ao criá-lo, as condições, cobranças e pagamentos aparecerão aqui."}
+          ? copyPt.studentWithoutCurrentContractPreviousChargesRemainAvailableBelow
+          : copyPt.studentHasNoContractYetWhenWillAppearHere}
       </p>
       <Button onClick={onCreate}>
-        Criar contrato <ArrowRight aria-hidden="true" />
+        {copyPt.createContract} <ArrowRight aria-hidden="true" />
       </Button>
     </section>
   );
@@ -252,7 +253,7 @@ function FinanceHeading({
           fields={[
             {
               id: "situations",
-              label: "Situação",
+              label: copyPt.status,
               kind: "options",
               icon: CircleCheck,
               promoted: true,
@@ -300,31 +301,31 @@ function FinanceManagementActions({
         id="student-finance-actions"
         render={<Button variant="secondary" size="sm" />}
       >
-        <Ellipsis aria-hidden="true" /> Outras ações
+        <Ellipsis aria-hidden="true" /> {copyPt.otherActions}
       </PopoverTrigger>
       <PopoverContent align="end" size="menu">
         <div className="grid min-w-64 gap-0.5">
           {state.summary.data && (
             <>
               <FinanceAction onClick={select(() => void setMaterial("1"))}>
-                <BookOpen aria-hidden="true" /> Material didático
+                <BookOpen aria-hidden="true" /> {copyPt.educationalMaterial}
               </FinanceAction>
               <FinanceAction onClick={select(() => void setDetails("1"))}>
-                <FileText aria-hidden="true" /> Contrato e detalhes
+                <FileText aria-hidden="true" /> {copyPt.contractAndDetails}
               </FinanceAction>
             </>
           )}
           {showNegotiate && (
             <FinanceAction onClick={select(onTreat)}>
-              <Handshake aria-hidden="true" /> Negociar parcelas
+              <Handshake aria-hidden="true" /> {copyPt.negotiateInstallments}
             </FinanceAction>
           )}
           <FinanceAction onClick={select(onReversePayment)}>
-            <RotateCcw aria-hidden="true" /> Cancelar / estornar recebimento
+            <RotateCcw aria-hidden="true" /> {copyPt.cancelReversePayment}
           </FinanceAction>
           {contracts.map((contract) => (
             <FinanceAction key={contract.id} onClick={select(() => onManageContract(contract.id))}>
-              <FilePenLine aria-hidden="true" /> Renegociar / rescindir
+              <FilePenLine aria-hidden="true" /> {copyPt.renegotiateTerminate}
               {contracts.length > 1 && contract.startsOn
                 ? ` · ${formatDateOnlyBR(contract.startsOn)}`
                 : ""}
@@ -353,7 +354,7 @@ function FinanceAction({
 function FinanceHeadingCopy({ situations }: Pick<StudentFinanceState, "situations">): ReactElement {
   const overdue = situations.length === 1 && situations[0] === "OVERDUE";
   const paid = situations.length === 1 && situations[0] === "PAID";
-  let description = "Mensalidades, material e demais cobranças do aluno.";
+  let description = copyPt.theStudentsPersonalitiesMaterialAndOtherCharges;
   if (overdue) description = "Vencimentos mais antigos primeiro.";
   else if (paid) description = "Cobranças quitadas deste aluno.";
   return (
@@ -362,7 +363,7 @@ function FinanceHeadingCopy({ situations }: Pick<StudentFinanceState, "situation
         id="student-charges-heading"
         className="text-(length:--lz-text-h3) leading-7 font-semibold text-heading"
       >
-        {overdue ? "Cobranças em atraso" : "Cobranças"}
+        {overdue ? copyPt.delayedBilling : copyPt.charges}
       </h2>
       <p className="mt-1 text-caption text-muted-foreground">{description}</p>
     </div>
@@ -385,9 +386,9 @@ function FinanceTable({
         <div className="flex items-center gap-3">
           <CheckCircle2 className="size-5 shrink-0 text-muted-foreground" aria-hidden />
           <div>
-            <p className="text-sm font-medium text-heading">Nenhuma cobrança em atraso</p>
+            <p className="text-sm font-medium text-heading">{copyPt.noLateCharges}</p>
             <p className="mt-1 text-caption text-muted-foreground">
-              Os próximos vencimentos e pagamentos anteriores estão no histórico.
+              {copyPt.theNextDueDatesPreviousPaymentsAreHistory}
             </p>
           </div>
         </div>
@@ -396,7 +397,7 @@ function FinanceTable({
           size="compact-responsive"
           onClick={() => state.setSituations([])}
         >
-          Ver todas as cobranças
+          {copyPt.seeAllCharges}
         </Button>
       </div>
     );
@@ -409,14 +410,14 @@ function FinanceTable({
   });
   return (
     <DataTable<FinanceRow>
-      label={overdue ? "Cobranças que precisam de ação" : "Cobranças do aluno"}
+      label={overdue ? copyPt.recoverysThatNeedAction : copyPt.studentsCollections}
       columns={columns}
       state={financeTableState(state)}
       onRetry={() => void state.query.refetch()}
       errorTitle="Não foi possível carregar as cobranças"
       empty={{
-        title: "Nenhuma cobrança vinculada",
-        description: "As mensalidades, materiais e demais cobranças deste aluno aparecerão aqui.",
+        title: copyPt.noChargesLinked,
+        description: copyPt.tuitionMaterialsOtherChargesStudentWillAppearHere,
       }}
       updating={state.query.isFetching && !state.query.isPending}
       pagination={financePagination(state)}
@@ -440,7 +441,7 @@ function financePagination(state: StudentFinanceState): TablePaginationConfig {
     page: state.page,
     pageSize: FINANCE_INSTALLMENTS_PAGE_SIZE,
     onPageChange: state.setPage,
-    itemLabel: { singular: "cobrança", plural: "cobranças" },
+    itemLabel: { singular: copyPt.charge2, plural: copyPt.charges2 },
   };
   return state.data
     ? { ...common, pageCount: Math.max(1, state.data.pageCount), totalItems: state.data.total }

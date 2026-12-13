@@ -1,3 +1,5 @@
+import { formatMessage } from "../../../i18n/format-message";
+import copyPt from "../../../i18n/pt";
 import type { ReactElement } from "react";
 import type { RouterOutputs } from "@lazuli/api";
 import { formatBRLFromCents as money } from "~/lib/format";
@@ -20,7 +22,7 @@ export function FinanceContractTerms({
   return (
     <div className="grid min-w-0 gap-5">
       {visible.length === 0 && (
-        <p className="text-sm text-muted-foreground">Nenhum contrato para exibir.</p>
+        <p className="text-sm text-muted-foreground">{copyPt.noContractToShowOff}</p>
       )}
       {visible.map((contract) => (
         <section key={contract.id} className="min-w-0" aria-label={contractLabel(contract)}>
@@ -28,7 +30,7 @@ export function FinanceContractTerms({
             <ContractDetailsHeading contract={contract} />
             {contract.draftTerms && (
               <Button size="sm" onClick={() => prepare(contract)}>
-                <FilePenLine aria-hidden="true" /> Preparar contrato
+                <FilePenLine aria-hidden="true" /> {copyPt.prepareContract}
               </Button>
             )}
           </div>
@@ -45,8 +47,8 @@ function ContractDetailsHeading({ contract }: { contract: Contract }): ReactElem
       <h3 className="text-sm font-semibold text-heading">{contractLabel(contract)}</h3>
       {contract.renegotiations?.[0] && (
         <p className="mt-1 text-caption text-muted-foreground">
-          Último acordo: {contract.renegotiations[0].installmentCount} parcela(s) a{" "}
-          {money(contract.renegotiations[0].newAmountCents)}
+          {copyPt.lastDealLabel} {contract.renegotiations[0].installmentCount}{" "}
+          {copyPt.installmentSAt} {money(contract.renegotiations[0].newAmountCents)}
         </p>
       )}
     </div>
@@ -54,10 +56,14 @@ function ContractDetailsHeading({ contract }: { contract: Contract }): ReactElem
 }
 
 function contractLabel(contract: Contract): string {
-  if (contract.durationMonths === ANNUAL_CONTRACT_MONTHS) return "Contrato anual";
+  if (contract.durationMonths === ANNUAL_CONTRACT_MONTHS) return copyPt.annualContract;
   if (contract.durationMonths)
-    return `Contrato de ${contract.durationMonths} ${contract.durationMonths === 1 ? "mês" : "meses"}`;
-  return "Contrato";
+    return formatMessage(
+      copyPt.formatContractFor,
+      contract.durationMonths,
+      contract.durationMonths === 1 ? copyPt.month2 : "meses",
+    );
+  return copyPt.contract;
 }
 export function visibleFinanceContracts(summary: Summary): Contract[] {
   const current = summary.contracts.filter(

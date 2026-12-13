@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../../i18n/pt";
 import { useState, type ReactElement } from "react";
 import { Button, ToastAlert } from "@lazuli/ui";
 import { studentStatusSchema, STUDENT_STATUS_LABELS } from "@lazuli/validators";
@@ -45,7 +46,7 @@ export function StudentStatusEditor({
     >
       <SelectControl
         name="student-status"
-        label="Situação"
+        label={copyPt.status}
         choices={choices}
         value={status}
         onChange={(value) => {
@@ -54,20 +55,17 @@ export function StudentStatusEditor({
           onDirtyChange(next !== profile.contact.status);
         }}
       />
-      {status === "INACTIVE" && <p>Sem retorno do aluno ou responsável.</p>}
+      {status === "INACTIVE" && <p>{copyPt.noReturnFromTheStudentOrGuardian}</p>}
       {dirty && ["COMPLETED", "DROPPED", "SUSPENDED"].includes(status) && (
-        <p>
-          As matrículas em andamento serão encerradas hoje. Se o aluno ainda não começou, a primeira
-          entrada agendada será cancelada.
-        </p>
+        <p>{copyPt.enrollmentsProgressWillClosedTodayIfEntryWillCancelled}</p>
       )}
       {change.error && <ToastAlert variant="destructive">{change.error.message}</ToastAlert>}
       <div className={styles.editActions}>
         <Button type="button" variant="ghost" disabled={change.isPending} onClick={onCancel}>
-          Cancelar
+          {copyPt.cancel}
         </Button>
         <Button type="submit" disabled={!dirty} loading={change.isPending}>
-          Salvar alterações
+          {copyPt.saveChanges}
         </Button>
       </div>
     </form>

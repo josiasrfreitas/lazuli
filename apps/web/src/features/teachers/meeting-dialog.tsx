@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import { type QueryResult, trpc } from "~/lib/trpc";
 import type { RouterInputs, RouterOutputs } from "@lazuli/api";
 import {
@@ -100,7 +101,7 @@ function MeetingFooter(props: MeetingFooterProps): ReactElement {
           />
         }
       >
-        Abrir turma
+        {copyPt.openClass}
       </Button>
       {props.canChange ? (
         <Button
@@ -109,11 +110,11 @@ function MeetingFooter(props: MeetingFooterProps): ReactElement {
           form="substitute-form"
           disabled={props.saveIsPending}
         >
-          {props.saveIsPending ? "Salvando…" : "Salvar cobertura"}
+          {props.saveIsPending ? copyPt.savingEllipsis : copyPt.saveCover}
         </Button>
       ) : (
         <Button size="compact-responsive" onClick={props.onClose}>
-          Fechar
+          {copyPt.close}
         </Button>
       )}
     </DialogFooter>
@@ -134,15 +135,15 @@ type MeetingReplacementProps = {
 function MeetingReplacement(props: MeetingReplacementProps): ReactElement {
   return (
     <FormSection
-      title={props.meeting.usualTeacherId ? "Registrar substituição" : "Cobrir este encontro"}
-      description="A escolha vale para todo o intervalo deste encontro."
+      title={props.meeting.usualTeacherId ? copyPt.registerReplacement : copyPt.coverThisMeeting}
+      description={copyPt.choiceValidEntireIntervalMeeting}
     >
       <Field>
-        <Label>Docente que irá assumir</Label>
+        <Label>{copyPt.incomingTeacher}</Label>
         <SearchSelect
           size="compact-responsive"
           name="substituteTeacher"
-          placeholder="Buscar docente por nome"
+          placeholder={copyPt.searchingForTeacherByName}
           query={props.search}
           value={props.selected}
           options={(props.options.data ?? [])
@@ -242,7 +243,7 @@ function submitSubstitution(
   event.preventDefault();
   if (save.isPending || !canChange) return;
   if (!selected) {
-    setError("Escolha o docente que irá assumir este encontro.");
+    setError(copyPt.chooseTheTeacherWhoWillTakeOverThisMeeting);
     popup.current?.querySelector<HTMLInputElement>("input")?.focus();
     return;
   }
@@ -268,7 +269,7 @@ function MeetingHeader(props: MeetingHeaderProps): ReactElement {
       <DialogTitle>{props.meeting.classCode}</DialogTitle>
       <DialogDescription>
         {dateLabel(props.meeting.date)} · {props.meeting.startTime}–{props.meeting.endTime} ·{" "}
-        {hoursLabel(props.meeting.minutes)} horas-aula
+        {hoursLabel(props.meeting.minutes)} {copyPt.teachingHours}
       </DialogDescription>
     </DialogHeader>
   );
@@ -279,13 +280,13 @@ function MeetingResponsibility(props: MeetingResponsibilityProps): ReactElement 
   return (
     <dl className="grid gap-3 border-b border-border pb-4 text-control">
       <div>
-        <dt className="text-caption text-muted-foreground">Docente da turma</dt>
-        <dd>{props.meeting.usualTeacherName ?? "Sem docente nesta data"}</dd>
+        <dt className="text-caption text-muted-foreground">{copyPt.classTeacher}</dt>
+        <dd>{props.meeting.usualTeacherName ?? copyPt.noTeacherOnThisDate}</dd>
       </div>
       {props.meeting.substituteTeacherName &&
         props.meeting.substituteTeacherId !== props.meeting.usualTeacherId && (
           <div>
-            <dt className="text-caption text-muted-foreground">Substituto neste encontro</dt>
+            <dt className="text-caption text-muted-foreground">{copyPt.substituteAtThisMeeting}</dt>
             <dd>{props.meeting.substituteTeacherName}</dd>
           </div>
         )}
@@ -313,8 +314,7 @@ function MeetingForm(props: MeetingFormProps): ReactElement {
       <MeetingGuests meeting={props.meeting} />
       {props.meeting.requiresCoverage && !props.meeting.substituteTeacherId && (
         <ToastAlert variant="warning">
-          A cobertura anterior foi desfeita por uma saída. Este encontro precisa de uma nova
-          atribuição.
+          {copyPt.previousAssignmentEndedWhenTeacherLeftAnotherTeacherSession}
         </ToastAlert>
       )}
       {props.canChange ? (
@@ -332,8 +332,8 @@ function MeetingForm(props: MeetingFormProps): ReactElement {
       ) : (
         <Alert variant="neutral">
           {props.meeting.substituteTeacherId
-            ? "A substituição está registrada. O docente da turma permanece responsável pelos demais encontros."
-            : "Este encontro está disponível para consulta. Alterações retroativas ou em aulas já registradas não estão disponíveis."}
+            ? copyPt.teacherClassRemainsResponsibleOtherMeetings
+            : copyPt.meetingAvailableConsultationRetroactiveChangesOrRegisteredNotAvailable}
         </Alert>
       )}
     </form>

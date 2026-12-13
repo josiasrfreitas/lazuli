@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 import {
   FormRow,
@@ -45,7 +46,7 @@ export function PlanDateField({
       <TextControl
         name={name}
         label={label}
-        placeholder="dd/mm/aaaa"
+        placeholder={copyPt.ddMmYyyyLabel}
         value={value}
         inputMode="numeric"
         onChange={(next) => onChange(maskDateBR(next))}
@@ -66,11 +67,11 @@ export function RevisionReason({
   return (
     <NarrativeField
       name="reason"
-      label="Motivo da revisão"
+      label={copyPt.reasonForRevision}
       value={value}
       onChange={onChange}
       error={error}
-      placeholder="Ex.: reservar mais um encontro para prática oral"
+      placeholder={copyPt.forExampleBookAnotherMeetingForOralPractice}
     />
   );
 }
@@ -86,17 +87,17 @@ export function WindowFields({
   change: (key: keyof WindowDraft, value: string) => void;
 }): ReactElement {
   return (
-    <FormSection title="Calendário da programação">
+    <FormSection title={copyPt.lessonCalendar}>
       <FormRow columns={2} className="w-fit">
         <PlanDateField
           name="plannedStartOn"
-          label="Início planejado"
+          label={copyPt.plannedStart}
           value={values.plannedStartOn}
           onChange={(value) => change("plannedStartOn", value)}
           error={errors.plannedStartOn}
         />
         <div className="grid content-center gap-1 text-caption text-muted-foreground">
-          <span>Término do semestre</span>
+          <span>{copyPt.endOfTheSemester2}</span>
           <strong>{values.plannedEndOn}</strong>
         </div>
       </FormRow>
@@ -122,10 +123,10 @@ export function ItemFields({
   change: (key: keyof ItemDraft, value: string) => void;
 }): ReactElement {
   return (
-    <FormSection title="Atividade e data prevista">
+    <FormSection title={copyPt.activityAndExpectedDate}>
       <PlanDateField
         name="plannedOn"
-        label="Data prevista"
+        label={copyPt.estimatedDate}
         value={values.plannedOn}
         onChange={(value) => change("plannedOn", value)}
         error={errors.plannedOn}
@@ -133,8 +134,8 @@ export function ItemFields({
       <ActivityKind values={values} change={change} />
       <TextControl
         name="title"
-        label="Atividade planejada"
-        placeholder="Ex.: entrevistas em duplas sobre a rotina"
+        label={copyPt.plannedActivity}
+        placeholder={copyPt.eGInterviewsInPairsOnRoutine}
         value={values.title}
         onChange={(value) => change("title", value)}
         error={errors.title}
@@ -160,7 +161,7 @@ function ActivityKind({
 }): ReactElement {
   return (
     <Field>
-      <Label id="activity-kind-label">Tipo de atividade</Label>
+      <Label id="activity-kind-label">{copyPt.typeOfActivity}</Label>
       <div className="min-w-0">
         <SegmentedControl
           size="sm"

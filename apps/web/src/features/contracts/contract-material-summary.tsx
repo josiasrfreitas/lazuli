@@ -1,5 +1,6 @@
 "use client";
-
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 import { Button, ToastAlert } from "@lazuli/ui";
 import { formatBRLFromCents as money } from "~/lib/format";
@@ -20,21 +21,21 @@ type Props = Pick<FormProps, "fields"> & {
 export function MaterialQuoteSummary(props: Props): ReactElement {
   const { material } = props;
   if (material.count === 0)
-    return <QuotePrompt>Selecione um livro para calcular o valor.</QuotePrompt>;
-  if (material.prices.isPending) return <QuotePrompt>Carregando os preços…</QuotePrompt>;
+    return <QuotePrompt>{copyPt.selectABookToCalculateTheValue}</QuotePrompt>;
+  if (material.prices.isPending) return <QuotePrompt>{copyPt.loadingPrices}</QuotePrompt>;
   if (material.prices.isError)
     return (
       <ToastAlert variant="destructive">
-        Não foi possível carregar os preços.{" "}
+        {copyPt.couldNotLoadPrices}{" "}
         <Button type="button" variant="link" onClick={() => void material.prices.refetch()}>
-          Tentar novamente
+          {copyPt.tryAgain2}
         </Button>
       </ToastAlert>
     );
   if (!material.prices.data)
-    return <ToastAlert variant="warning">Cadastre os preços do material em Ajustes.</ToastAlert>;
+    return <ToastAlert variant="warning">{copyPt.listThePricesOfTheMaterialInSettings}</ToastAlert>;
   if (material.referenceCents === null)
-    return <QuotePrompt>Escolha a tabela de preços: infantil ou adulto.</QuotePrompt>;
+    return <QuotePrompt>{copyPt.chooseThePriceTableChildOrAdult}</QuotePrompt>;
   return <MaterialQuoteBody {...props} referenceCents={material.referenceCents} />;
 }
 
@@ -51,12 +52,12 @@ function MaterialQuoteBody({
       <MaterialBreakdown fields={fields} material={material} change={change} />
       <div className={styles.total} aria-live="polite" aria-atomic="true">
         <div>
-          <span>Total a pagar</span>
+          <span>{copyPt.totalPayable}</span>
           <strong>{material.effective ? money(material.effective.chargedCents) : "—"}</strong>
         </div>
         <p className={styles.payment}>{materialChargeLabel(fields, material)}</p>
       </div>
-      <p className={styles.help}>Cobrado separadamente das mensalidades.</p>
+      <p className={styles.help}>{copyPt.chargedSeparatelyFromTheMonthlyPayments}</p>
     </div>
   );
 }
@@ -107,14 +108,15 @@ function MaterialBreakdown({ fields, material, change }: Props): ReactElement | 
     <dl className={styles.breakdown}>
       {fields.materialScholarshipMode !== "NONE" && (
         <div>
-          <dt>Preço com bolsa</dt>
+          <dt>{copyPt.scholarshipPrice}</dt>
           <dd>{money(effective.receivableCents)}</dd>
         </div>
       )}
       {card && (
         <div>
           <dt>
-            Taxa incluída{change || rate === undefined ? "" : ` (${materialCardFeeLabel(rate)})`}
+            {copyPt.taxIncluded}
+            {change || rate === undefined ? "" : ` (${materialCardFeeLabel(rate)})`}
           </dt>
           <dd>{money(effective.feeCents)}</dd>
         </div>
@@ -124,11 +126,14 @@ function MaterialBreakdown({ fields, material, change }: Props): ReactElement | 
 }
 
 function materialChargeLabel(fields: Props["fields"], material: SetupMaterial): string {
-  if (!material.effective) return "Revise os valores para calcular o total.";
-  if (fields.materialScholarshipMode === "FULL") return "Bolsa integral · sem cobrança";
-  if (fields.materialPayment === "CASH") return "À vista · pagamento único";
-  if (!material.plan) return "Informe uma quantidade válida de parcelas.";
-  return `${materialPaymentLabel(material.effective.chargedCents, material.plan.installmentCount)} no cartão`;
+  if (!material.effective) return copyPt.reviewTheValuesToCalculateTheTotal;
+  if (fields.materialScholarshipMode === "FULL") return copyPt.fullScholarshipNoCharge;
+  if (fields.materialPayment === "CASH") return copyPt.upfrontOneTimePayment;
+  if (!material.plan) return copyPt.enterAValidQuantityOfInstallments;
+  return formatMessage(
+    copyPt.formatByCard,
+    materialPaymentLabel(material.effective.chargedCents, material.plan.installmentCount),
+  );
 }
 
 function QuotePrompt({ children }: { children: string }): ReactElement {

@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import { useState, type JSX as ReactJSX } from "react";
 import { TaskDialog, NarrativeField } from "~/features/shared/task-form";
 import { TextControl, SelectControl } from "~/features/classes/form-controls";
@@ -30,11 +31,11 @@ export function MovementForm(props: MovementProps): ReactJSX.Element {
     <TaskDialog
       compactHeader
       actionSize="sm"
-      title={decline ? "Registrar não continuidade" : "Transferir alunos"}
+      title={decline ? copyPt.registerNonContinuity : copyPt.transferStudents}
       description={`${rows.length} ${rows.length === 1 ? "aluno" : "alunos"} · ${board.semester.name}`}
       formId="organization-movement"
       firstField={decline ? "movement-reason" : "movement-plan"}
-      submitLabel={decline ? "Registrar não continuidade" : "Salvar transferência para revisão"}
+      submitLabel={decline ? copyPt.registerNonContinuity : copyPt.saveTransferToReview}
       pending={model.pending}
       error={model.error}
       onClose={onClose}
@@ -59,8 +60,7 @@ function MovementFields({
       <MovementSummary {...props} />
       {props.decline ? (
         <p className={styles.small}>
-          Retira a continuidade deste período. O vínculo atual e os contratos permanecem sujeitos às
-          suas próprias datas e condições.
+          {copyPt.withdrawsContinuityPeriodCurrentBondContractsOwnDatesConditions}
         </p>
       ) : (
         <>
@@ -73,7 +73,7 @@ function MovementFields({
               className="w-fit"
               onClick={onCreate}
             >
-              Criar turma vazia
+              {copyPt.createEmptyClass}
             </Button>
           )}
         </>
@@ -81,10 +81,10 @@ function MovementFields({
       {(props.decline || props.rows.length > 1) && (
         <NarrativeField
           name="movement-reason"
-          label={props.decline ? "Motivo" : "Motivo · opcional"}
+          label={props.decline ? copyPt.reason : copyPt.optionalReason}
           value={model.reason}
           onChange={model.changeReason}
-          placeholder="Horário, adaptação ou outro combinado"
+          placeholder={copyPt.timetableAdaptationOrOtherCombined}
           rows={2}
           error={model.errors.reason}
         />
@@ -101,7 +101,7 @@ function MovementSummary({ rows, board }: MovementProps): ReactJSX.Element {
           <strong>{row.studentName}</strong>
           <span className={styles.small}>
             {row.stageCode} ·{" "}
-            {board.plans.find((plan) => plan.id === row.planId)?.name ?? "Sem turma"}
+            {board.plans.find((plan) => plan.id === row.planId)?.name ?? copyPt.noClass}
           </span>
         </div>
       ))}
@@ -120,7 +120,7 @@ function MovementDestination({
     <>
       <SelectControl
         name="movement-semester"
-        label="Período de destino"
+        label={copyPt.periodOfDestination}
         value={model.targetSemesterId}
         onChange={model.changeSemester}
         choices={(model.periods.data ?? [])
@@ -134,7 +134,7 @@ function MovementDestination({
       )}
       <SelectControl
         name="movement-plan"
-        label="Turma de destino"
+        label={copyPt.destinationClass}
         value={model.planId}
         onChange={model.changePlan}
         choices={(model.targetBoard?.plans ?? [])
@@ -152,17 +152,16 @@ function MovementDestination({
       <div className="w-40">
         <TextControl
           name="movement-date"
-          label="Válida a partir de"
+          label={copyPt.validFrom}
           value={model.date}
           onChange={model.changeDate}
           inputMode="numeric"
-          placeholder="dd/mm/aaaa"
+          placeholder={copyPt.ddMmYyyyLabel}
           error={model.errors.effectiveDate}
         />
       </div>
       <p className={styles.small}>
-        O aluno permanece na turma atual até a vigência. A revisão mostra incompatibilidades antes
-        da confirmação.
+        {copyPt.theStudentRemainsCurrentClassUntilIncompatibilitiesBeforeConfirmation}
       </p>
     </>
   );

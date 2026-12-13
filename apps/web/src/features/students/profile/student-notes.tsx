@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../../../i18n/pt";
 import { useState, type ReactElement } from "react";
 import { NotebookPen, Pencil, Plus } from "lucide-react";
 import { Button } from "@lazuli/ui";
@@ -14,11 +14,11 @@ export function StudentNotes({ profile }: { profile: StudentProfile }): ReactEle
     <section className={styles.notes} aria-labelledby="student-notes-title">
       <header className={styles.sectionHeading}>
         <h2 id="student-notes-title">
-          <NotebookPen aria-hidden="true" /> Anotações
+          <NotebookPen aria-hidden="true" /> {copyPt.notes}
         </h2>
         <Button size="sm" variant="ghost" onClick={() => setEditing(true)}>
           {hasNotes ? <Pencil aria-hidden="true" /> : <Plus aria-hidden="true" />}
-          {hasNotes ? "Editar" : "Adicionar anotação"}
+          {hasNotes ? copyPt.edit : copyPt.addAnnotation}
         </Button>
       </header>
       {hasNotes ? (
@@ -26,8 +26,8 @@ export function StudentNotes({ profile }: { profile: StudentProfile }): ReactEle
       ) : (
         <div className={styles.notesEmpty}>
           <NotebookPen aria-hidden="true" />
-          <p>Uma página para os combinados</p>
-          <span>Registre preferências e informações úteis para o próximo contato.</span>
+          <p>{copyPt.aPageForTheCombined}</p>
+          <span>{copyPt.registerPreferencesAndUsefulInformationForYourNextContact}</span>
         </div>
       )}
       {editing && (

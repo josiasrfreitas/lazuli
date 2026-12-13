@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 import { MapPin, Wallet } from "lucide-react";
 import { parseAsStringLiteral, useQueryState } from "nuqs";
@@ -26,16 +27,16 @@ export function SettingsHome({ systemAdmin }: { systemAdmin: boolean }): ReactEl
         size="sm"
       >
         <header className={styles.header}>
-          <h1 className={`${styles.title} text-heading`}>Ajustes</h1>
+          <h1 className={`${styles.title} text-heading`}>{copyPt.settings}</h1>
           {systemAdmin && (
-            <TabsList aria-label="Seções de ajustes">
+            <TabsList aria-label={copyPt.adjustmentSections}>
               <TabsTab value="localizacao">
                 <MapPin aria-hidden="true" />
-                Localização
+                {copyPt.location}
               </TabsTab>
               <TabsTab value="financeiro">
                 <Wallet aria-hidden="true" />
-                Financeiro
+                {copyPt.finance}
               </TabsTab>
             </TabsList>
           )}

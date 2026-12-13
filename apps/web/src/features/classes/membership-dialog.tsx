@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import {
   useRef,
   useState,
@@ -35,8 +36,8 @@ type Props = {
   onOpenChange: (value: boolean) => void;
 };
 function submitLabel(mode: MembershipMode, pending: boolean): string {
-  if (pending) return "Salvando…";
-  return mode === "ENTRY" ? "Matricular" : "Confirmar retorno";
+  if (pending) return copyPt.savingEllipsis;
+  return mode === "ENTRY" ? copyPt.enroll : copyPt.confirmReturn;
 }
 function MembershipForm({
   mode,
@@ -74,8 +75,8 @@ function MembershipForm({
             />
           </>
         )}
-        {options.isPending && <p role="status">Carregando opções…</p>}
-        {options.isError && <p role="alert">Não foi possível carregar as etapas.</p>}
+        {options.isPending && <p role="status">{copyPt.loadingOptions}</p>}
+        {options.isError && <p role="alert">{copyPt.couldNotLoadSteps}</p>}
       </form>
     </DialogBody>
   );
@@ -189,7 +190,7 @@ function MembershipFooter({
   return (
     <DialogFooter>
       <Button type="button" variant="secondary" disabled={state.pending} onClick={onDone}>
-        Cancelar
+        {copyPt.cancel}
       </Button>
       <Button type="submit" form="membership-form" disabled={state.pending || !ready}>
         {submitLabel(mode, state.pending)}
@@ -210,14 +211,18 @@ function MembershipHeader({
   classLabel?: string | undefined;
 }): ReactElement {
   const description = contextual
-    ? "Escolha a turma de destino e a data de retorno. O histórico da pausa será preservado."
-    : "Escolha o aluno e a data de entrada.";
+    ? copyPt.chooseDestinationClassReturnDatePauseHistoryWillPreserved
+    : copyPt.chooseTheStudentAndTheDateOfEntry;
   return (
     <DialogHeader>
-      <DialogTitle>{mode === "ENTRY" ? "Matricular aluno" : "Retomar matrícula"}</DialogTitle>
+      <DialogTitle>
+        {mode === "ENTRY" ? copyPt.studentMatricular : copyPt.resumeEnrollment}
+      </DialogTitle>
       <DialogDescription>
         {mode === "ENTRY" && classLabel && (
-          <span className="mb-2 block font-medium text-heading">Turma {classLabel}</span>
+          <span className="mb-2 block font-medium text-heading">
+            {copyPt.class} {classLabel}
+          </span>
         )}
         {description}
         {scheduleType === "PERSONALIZED" && " Informe também o estágio individual."}

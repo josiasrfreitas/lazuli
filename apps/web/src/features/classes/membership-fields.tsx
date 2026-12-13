@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 import { CalendarDays, Search } from "lucide-react";
 import { Field, FormRow, Input, Label, SearchSelect } from "@lazuli/ui";
@@ -27,11 +28,11 @@ function StudentChoice({ mode, state }: Pick<Props, "mode" | "state">): ReactEle
     <Field name="studentSearch">
       <Label className="flex items-center gap-1.5">
         <Search aria-hidden="true" className="size-3.5" />
-        Buscar aluno
+        {copyPt.searchStudents}
       </Label>
       <SearchSelect
         name="studentSearch"
-        placeholder="Nome, documento ou telefone"
+        placeholder={copyPt.nameDocumentOrTelephone}
         query={state.search}
         value={choices.find((choice) => choice.id === state.selectedId) ?? null}
         options={choices}
@@ -42,7 +43,7 @@ function StudentChoice({ mode, state }: Pick<Props, "mode" | "state">): ReactEle
         failed={state.searchFailed}
         disabled={state.pending}
         openOnFocus
-        emptyMessage="Nenhum aluno encontrado."
+        emptyMessage={copyPt.noStudentFound2}
       />
     </Field>
   );
@@ -54,13 +55,13 @@ function PlacementFields({ mode, state, options, scheduleType }: Props): ReactEl
         <Field>
           <Label htmlFor="entryDate" className="flex items-center gap-1.5">
             <CalendarDays aria-hidden="true" className="size-3.5" />
-            {mode === "RETURN" ? "Data de retorno" : "Data de entrada"}
+            {mode === "RETURN" ? copyPt.dateOfReturn : copyPt.dateOfEntry}
           </Label>
           <Input
             id="entryDate"
             name="entryDate"
             autoComplete="off"
-            placeholder="dd/mm/aaaa"
+            placeholder={copyPt.ddMmYyyyLabel}
             size="sm"
             inputMode="numeric"
             value={state.date}
@@ -71,7 +72,7 @@ function PlacementFields({ mode, state, options, scheduleType }: Props): ReactEl
         {scheduleType === "PERSONALIZED" && (
           <SelectControl
             name="stageId"
-            label="Etapa individual"
+            label={copyPt.individualStep}
             value={state.stageId}
             onChange={state.setStageId}
             choices={options.stages.map((item) => ({
@@ -83,7 +84,7 @@ function PlacementFields({ mode, state, options, scheduleType }: Props): ReactEl
       </FormRow>
       {mode === "RETURN" && (
         <p className="text-caption text-muted-foreground">
-          O retorno inicia uma nova colocação pedagógica e preserva o percurso anterior.
+          {copyPt.theReturnBeginsNewAcademicPlacementPreservesPreviousPath}
         </p>
       )}
     </div>

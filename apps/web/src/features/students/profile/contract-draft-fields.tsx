@@ -1,3 +1,4 @@
+import copyPt from "../../../i18n/pt";
 import { useState, type ReactElement } from "react";
 import { Check } from "lucide-react";
 import {
@@ -27,25 +28,25 @@ type ChoiceProps = {
 };
 export function SignerChoice({ signer, hasGuardian, onSelect }: ChoiceProps): ReactElement {
   return (
-    <FormSection title="Quem vai assinar o contrato?" className="gap-2">
+    <FormSection title={copyPt.whoWillSignTheContract} className="gap-2">
       <SegmentedControl
         size="sm"
         contrast="high"
         wrap
-        aria-label="Quem vai assinar o contrato?"
+        aria-label={copyPt.whoWillSignTheContract}
         value={signer}
         onValueChange={(value) => {
           if (value === "student" || value === "guardian" || value === "other") onSelect(value);
         }}
       >
-        <SegmentedControlItem value="student">Aluno</SegmentedControlItem>
+        <SegmentedControlItem value="student">{copyPt.student}</SegmentedControlItem>
         <SegmentedControlItem value="guardian" disabled={!hasGuardian}>
-          Responsável
+          {copyPt.guardian}
         </SegmentedControlItem>
-        <SegmentedControlItem value="other">Outra pessoa</SegmentedControlItem>
+        <SegmentedControlItem value="other">{copyPt.someoneElse}</SegmentedControlItem>
       </SegmentedControl>
       {!hasGuardian && (
-        <p className="text-caption text-muted-foreground">Nenhum responsável cadastrado.</p>
+        <p className="text-caption text-muted-foreground">{copyPt.noGuardianOnFile}</p>
       )}
     </FormSection>
   );
@@ -63,12 +64,12 @@ type Props = {
   onCommit: (key: Key, value: string) => void;
 };
 const errors: Values = {
-  cpf: "Confira os 11 dígitos.",
-  phone: "Informe o DDD e o número.",
-  birthDate: "Informe uma data anterior a hoje.",
-  email: "Revise o e-mail.",
-  postalCode: "Informe os 8 dígitos.",
-  state: "Use duas letras.",
+  cpf: copyPt.checkAll11Digits,
+  phone: copyPt.enterTheAreaCodeAndPhoneNumber,
+  birthDate: copyPt.enterADateBeforeToday,
+  email: copyPt.checkTheEmailAddress,
+  postalCode: copyPt.enterAll8Digits,
+  state: copyPt.useTwoLetters,
 };
 function inputMode(key: Key): "tel" | "numeric" | "email" | undefined {
   if (key === "phone") return "tel";
@@ -127,11 +128,11 @@ export function DraftPersonFields({
     <FormSection title={title} className="gap-2">
       {needsDocument && (
         <p className="text-caption text-muted-foreground">
-          Informe pelo menos um documento, CPF ou RG.
+          {copyPt.enterAtLeastOneIdNumberEitherCpfOr}
         </p>
       )}
       {absent.length === 0 && (
-        <p className="text-caption text-muted-foreground">Cadastro completo.</p>
+        <p className="text-caption text-muted-foreground">{copyPt.registrationComplete}</p>
       )}
       <FormRow className="grid-cols-6 gap-2">
         {absent.map((key) => {
@@ -155,7 +156,7 @@ export function DraftPersonFields({
             >
               <Label>
                 {label}
-                {persisted && <Check aria-label="Salvo" className="size-3" />}
+                {persisted && <Check aria-label={copyPt.saved} className="size-3" />}
               </Label>
               <Input
                 size="sm"

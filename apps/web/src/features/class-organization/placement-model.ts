@@ -1,5 +1,6 @@
 "use client";
-
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import { useState, type Dispatch, type FormEvent, type SetStateAction } from "react";
 import { compatible } from "./model";
 import { semesterPlacementSchema } from "@lazuli/validators";
@@ -75,8 +76,16 @@ export function usePlacementModel(props: PlacementProps): PlacementModel {
       const starts = formatDateOnlyBR(input.effectiveDate ?? dateOnly(board.semester.startDate));
       props.onFeedback(
         destination
-          ? `Proposta salva para ${data.student.fullName}. ${destination.className ?? destination.name} a partir de ${starts}.`
-          : `Proposta salva. ${data.student.fullName} aguarda uma turma de destino.`,
+          ? formatMessage(
+              copyPt.formatProposalSavedForStarting,
+              data.student.fullName,
+              destination.className ?? destination.name,
+              starts,
+            )
+          : formatMessage(
+              copyPt.formatProposalSavedIsWaitingForADestinationClass,
+              data.student.fullName,
+            ),
       );
       onClose();
     },

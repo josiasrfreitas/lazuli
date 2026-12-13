@@ -1,5 +1,6 @@
 "use client";
-
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import { type KeyboardEvent, type ReactElement } from "react";
 import type { CalendarLesson } from "./calendar-model";
 import { lessonFormatLabel, lessonDisplay } from "./lesson-presentation";
@@ -32,8 +33,18 @@ export function CalendarLessonButton({
       data-modality={modality}
       aria-haspopup="dialog"
       aria-expanded={lesson.appointment ? expanded : undefined}
-      aria-label={`${kind}, ${identity.join(", ")}${format ? `, ${format}` : ""}, ${lesson.teacher ?? "Docente a definir"}, ${lesson.startTime} às ${lesson.endTime}, ${status}${lesson.guestCount > 0 ? `, com convidados: ${lesson.guestCount}` : ""}`}
-      title={`${lesson.startTime}–${lesson.endTime} · ${kind} · ${identity.join(" · ")}${format ? ` · ${format}` : ""} · ${lesson.teacher ?? "Docente a definir"} · ${status}`}
+      aria-label={formatMessage(
+        copyPt.formatAt4,
+        kind,
+        identity.join(", "),
+        format ? `, ${format}` : "",
+        lesson.teacher ?? copyPt.teacherTbd,
+        lesson.startTime,
+        lesson.endTime,
+        status,
+        lesson.guestCount > 0 ? `, com convidados: ${lesson.guestCount}` : "",
+      )}
+      title={`${lesson.startTime}–${lesson.endTime} · ${kind} · ${identity.join(" · ")}${format ? ` · ${format}` : ""} · ${lesson.teacher ?? copyPt.teacherTbd} · ${status}`}
       data-start={lesson.startTime}
       onKeyDown={navigateLessons}
       onClick={() => onOpen(lesson)}

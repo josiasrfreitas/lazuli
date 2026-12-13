@@ -1,4 +1,6 @@
 "use client";
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import type { JSX as ReactJSX } from "react";
 import { useState } from "react";
 import Link from "next/link";
@@ -13,13 +15,13 @@ const MIN_REMOVAL_REASON_LENGTH = 3;
 
 export type FileRow = RouterOutputs["assessmentFiles"]["list"][number];
 const status: Record<FileRow["status"], string> = {
-  UPLOADING: "Recebimento pendente",
-  RECEIVED: "Recebido · na fila",
-  PROCESSING: "Processando",
-  READY: "Disponível",
-  FAILED: "Falha · consulte a fila",
-  REJECTED: "Formato inválido",
-  REMOVED: "Retirado",
+  UPLOADING: copyPt.receivingPending,
+  RECEIVED: copyPt.receivedInQueue,
+  PROCESSING: copyPt.processing,
+  READY: copyPt.available,
+  FAILED: copyPt.failedReferToQueue,
+  REJECTED: copyPt.invalidFormat,
+  REMOVED: copyPt.withdrawn,
 };
 
 export function AppointmentAssessmentFiles({
@@ -34,7 +36,7 @@ export function AppointmentAssessmentFiles({
   return (
     <section className={styles.section}>
       <div className={styles.heading}>
-        <h3>Notas e provas</h3>
+        <h3>{copyPt.gradesAndTest}</h3>
         <Button
           variant="link"
           size="sm"
@@ -50,10 +52,10 @@ export function AppointmentAssessmentFiles({
           }
         >
           <ArrowUpRight aria-hidden="true" />
-          Abrir avaliações
+          {copyPt.openAssessments}
         </Button>
       </div>
-      {query.isPending && <PencilLoader size="sm" label="Consultando provas" />}
+      {query.isPending && <PencilLoader size="sm" label={copyPt.consultingTest} />}
       {query.data && query.data.length > 0 && (
         <FileList rows={query.data} refresh={() => void query.refetch()} />
       )}
@@ -163,7 +165,7 @@ function FileListBody({
   return (
     <div className={styles.list}>
       {rows.length === 0 && (
-        <p className="text-caption text-muted-foreground">Nenhuma prova anexada.</p>
+        <p className="text-caption text-muted-foreground">{copyPt.noTestAttached2}</p>
       )}
       <FileRows rows={rows} controller={controller} />
       <FileListErrors identifyError={identifyError} removeError={removeError} />
@@ -286,7 +288,7 @@ function FileIdentity({
           <a
             className={styles.filename}
             href={`/api/assessment-files/${row.id}`}
-            aria-label={`Baixar ${row.fileName}`}
+            aria-label={formatMessage(copyPt.formatDownload, row.fileName)}
           >
             {row.fileName}
           </a>
@@ -302,8 +304,8 @@ function FileIdentity({
         <Button
           size="icon-compact-responsive"
           variant="ghost"
-          aria-label={`Retirar ${row.fileName}`}
-          title="Retirar anexo"
+          aria-label={formatMessage(copyPt.formatRemove2, row.fileName)}
+          title={copyPt.removeAttachment}
           disabled={removePending}
           onClick={onBeginRemove}
         >
@@ -323,7 +325,7 @@ function FileIdentify({
 }): ReactJSX.Element {
   return (
     <div className="flex flex-wrap items-center gap-2 py-1">
-      <span className="text-caption text-muted-foreground">Tipo de prova:</span>
+      <span className="text-caption text-muted-foreground">{copyPt.typeOfTestLabel}</span>
       {(["WRITTEN", "LISTENING"] as const).map((competence) => (
         <Button
           key={competence}
@@ -356,7 +358,7 @@ function FileRemoval({
   return (
     <div className={styles.removal}>
       <Input
-        aria-label="Motivo da retirada"
+        aria-label={copyPt.reasonForWithdrawal}
         size="dense"
         onKeyDown={(event) => {
           if (event.key !== "Enter") return;
@@ -365,7 +367,7 @@ function FileRemoval({
         }}
         value={reason}
         onChange={(event) => onReasonChange(event.target.value)}
-        placeholder="Motivo da retirada"
+        placeholder={copyPt.reasonForWithdrawal}
         required
         minLength={3}
         disabled={pending}
@@ -378,11 +380,11 @@ function FileRemoval({
           onClick={onRemove}
         >
           <Trash2 aria-hidden="true" />
-          Retirar
+          {copyPt.withdraw}
         </Button>
         <Button size="sm" variant="ghost" disabled={pending} onClick={onCancel}>
           <ArrowLeft aria-hidden="true" />
-          Voltar
+          {copyPt.back2}
         </Button>
       </div>
     </div>

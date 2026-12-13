@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import { pptTeacherLabel } from "~/lib/format";
 import { formatClassScheduleType } from "@lazuli/domain";
 import type { CalendarEvent } from "@lazuli/ui";
@@ -64,7 +65,7 @@ function experimentalLesson(item: CalendarExperimental): CalendarLesson {
   return {
     id: `experimental-${item.id}`,
     classId: "",
-    className: item.kind === "PLACEMENT" ? "Nivelamento" : "Experimental individual",
+    className: item.kind === "PLACEMENT" ? copyPt.placementTest : copyPt.individualTrial,
     format: item.format,
     scheduleType: item.candidate.scheduleType ?? "REGULAR",
     stageName: null,
@@ -72,7 +73,8 @@ function experimentalLesson(item: CalendarExperimental): CalendarLesson {
     startTime: item.startTime,
     endTime: item.endTime,
     teacherId: item.teacher?.id ?? null,
-    teacher: item.teacher?.name ?? (item.kind === "PLACEMENT" ? "Aplicação sem docente" : null),
+    teacher:
+      item.teacher?.name ?? (item.kind === "PLACEMENT" ? copyPt.applicationWithoutATeacher : null),
     state: guestLessonState(item),
     attendanceOnly: false,
     guestCount: 0,
@@ -89,10 +91,10 @@ function guestLessonState(
 }
 
 export const lessonStates = {
-  PENDING: "A registrar",
-  RECORDED: "Com baixa",
-  UPCOMING: "Agendada",
-  CANCELLED: "Cancelada",
+  PENDING: copyPt.logging,
+  RECORDED: copyPt.withSettlement,
+  UPCOMING: copyPt.scheduledFeminine,
+  CANCELLED: copyPt.cancelledFeminine,
 } as const;
 
 export function schoolToday(): string {
@@ -144,7 +146,7 @@ export function lessonStage(lesson: CalendarLesson): string {
     lesson.stageName ??
     (lesson.scheduleType === "PERSONALIZED"
       ? pptTeacherLabel(lesson.teacher)
-      : "Estágio não informado")
+      : copyPt.uninformedStage)
   );
 }
 
@@ -174,7 +176,7 @@ export function lessonCalendarEvents(
     startTime: lesson.startTime,
     endTime: lesson.endTime,
     title: lesson.className,
-    subtitle: lesson.teacher ?? "Docente a definir",
+    subtitle: lesson.teacher ?? copyPt.teacherTbd,
     lesson,
   }));
 }

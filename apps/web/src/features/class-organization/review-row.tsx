@@ -1,3 +1,5 @@
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
@@ -60,7 +62,7 @@ export function ReviewRow({
           prefetch={false}
           id={`review-student-${row.id}`}
           className={styles.studentLink}
-          aria-label={`Abrir ficha de ${row.studentName}`}
+          aria-label={formatMessage(copyPt.formatOpenStudentRecordFor, row.studentName)}
           aria-describedby={description}
           onNavigate={() => onNavigate?.()}
         >
@@ -71,7 +73,7 @@ export function ReviewRow({
               {context && <small id={`${detailId}-context`}>{context}</small>}
               {publishedPlan && (
                 <small id={`${detailId}-plan`}>
-                  {row.declinedAt ? "Última alocação" : "Turma confirmada"} ·{" "}
+                  {row.declinedAt ? copyPt.lastAllocation : copyPt.classConfirmed} ·{" "}
                   {reviewPlanName(publishedPlan)}
                 </small>
               )}
@@ -107,7 +109,7 @@ function StudentSelection({
         onCheckedChange={(value) => onSelection(row, Boolean(value))}
       />
       <span id={`${checkboxId}-label`} className="sr-only">
-        Selecionar {row.studentName} para alocação
+        {copyPt.select2} {row.studentName} {copyPt.forAllocation}
       </span>
     </label>
   );
@@ -124,7 +126,7 @@ function rowLinkDetails(
   const score = row.attention.healthScore;
   const context = [
     ageLabel(row.studentAge),
-    typeof score === "number" ? `Score ${score}` : "Score indisponível",
+    typeof score === "number" ? formatMessage(copyPt.formatScore, score) : copyPt.scoreUnavailable,
     studentContext(row, plan),
   ]
     .filter(Boolean)
@@ -140,33 +142,38 @@ function rowLinkDetails(
 }
 
 function ageLabel(age: number | null | undefined): string {
-  if (typeof age !== "number") return "Idade não informada";
+  if (typeof age !== "number") return copyPt.ageNotInformed;
   return `${age} ${age === 1 ? "ano" : "anos"}`;
 }
 
 function departureContext(row: Placement, plan: ClassPlan | undefined): string {
   const origin = plan && row.sourceClassId !== plan.classId ? row.sourceClassName : null;
   const stage = row.sourceStageName ?? row.sourceStageCode;
-  return [origin && `Origem · ${origin}`, stage && `Estágio de origem · ${stage}`]
+  return [
+    origin && formatMessage(copyPt.formatOrigin, origin),
+    stage && formatMessage(copyPt.formatOriginalLevel, stage),
+  ]
     .filter(Boolean)
     .join(" · ");
 }
 
 function arrivalContext(row: Placement, plan: ClassPlan | undefined): string | null {
-  if (row.mode === "ENTRY") return "Nova entrada";
+  if (row.mode === "ENTRY") return copyPt.newEntry;
   const sameGroup = followsOwnClass(row.sourceClassId, plan ?? null);
-  return !sameGroup && row.sourceClassName ? `Origem · ${row.sourceClassName}` : null;
+  return !sameGroup && row.sourceClassName
+    ? formatMessage(copyPt.formatOrigin, row.sourceClassName)
+    : null;
 }
 
 function studentContext(row: Placement, plan: ClassPlan | undefined): string {
   if (isReviewDeparture(row)) return departureContext(row, plan);
-  const stage = row.stageName ?? row.stageCode ?? "A definir";
+  const stage = row.stageName ?? row.stageCode ?? copyPt.tbd;
   const individualStage =
     !plan || plan.scheduleType === "PERSONALIZED" || plan.sharedStageId !== row.stageId;
   return [
     arrivalContext(row, plan),
-    individualStage && `Destino · ${stage}`,
-    row.mode === "REPEAT" && "Repete o estágio",
+    individualStage && formatMessage(copyPt.formatDestination, stage),
+    row.mode === "REPEAT" && copyPt.repeatTheStage,
   ]
     .filter(Boolean)
     .join(" · ");

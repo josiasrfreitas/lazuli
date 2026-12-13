@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import { SegmentedControl, SegmentedControlItem } from "@lazuli/ui";
 import type { ReactElement } from "react";
 
@@ -14,7 +15,7 @@ export function AnalyticsSections({
     <div className="max-w-full overflow-x-auto">
       <SegmentedControl
         size="sm"
-        aria-label="Indicadores por assunto"
+        aria-label={copyPt.indicatorsBySubject}
         value={active}
         onValueChange={(value) => {
           if (value) setActive(value);

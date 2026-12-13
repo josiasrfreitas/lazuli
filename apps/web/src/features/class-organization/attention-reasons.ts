@@ -1,3 +1,5 @@
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import { formationBlocker } from "@lazuli/domain";
 import { formatDateOnlyBR } from "~/lib/format";
 import type { Placement } from "./model";
@@ -5,20 +7,20 @@ import { reviewBlockers } from "./review-model";
 
 const riskLabels = {
   classClosed: formationBlocker.classClosed,
-  lowGrade: "Notas insuficientes",
-  incomplete: "Notas incompletas",
-  continuityAssumed: "Sem registro acadêmico: continuidade assumida",
-  lowAttendance: "Frequência baixa",
-  missingAttendance: "Presença sem registros",
-  lowHealth: "Health Score baixo",
-  missingContract: "Sem contrato vigente",
-  earlyContractEnd: "Contrato termina na primeira metade do período",
-  change: "Mudança de turma",
-  unassigned: "Sem turma seguinte",
-  leaving: "Risco de saída",
+  lowGrade: copyPt.insufficientGrades,
+  incomplete: copyPt.incompleteGrades,
+  continuityAssumed: copyPt.noAcademicRecordContinuityAssumed,
+  lowAttendance: copyPt.lowAttendance,
+  missingAttendance: copyPt.attendanceWithoutRecords,
+  lowHealth: copyPt.healthScoreBass,
+  missingContract: copyPt.noContractInForce,
+  earlyContractEnd: copyPt.contractEndsInTheFirstHalfOfThePeriod,
+  change: copyPt.classChange,
+  unassigned: copyPt.noNextClass,
+  leaving: copyPt.dropoutRisk,
   staff: formationBlocker.staff,
   material: formationBlocker.material,
-  other: "Observação da equipe",
+  other: copyPt.teamObservation,
 } as const;
 
 export type Risk = keyof typeof riskLabels;
@@ -38,7 +40,10 @@ function contractReasons(attention: Placement["attention"]): AttentionReason[] {
   if (attention.contractStatus !== "EARLY_END") return [];
   const earlyEnd = reason("contract", "earlyContractEnd");
   if (attention.coverageThrough)
-    earlyEnd.label = `Contrato até ${formatDateOnlyBR(attention.coverageThrough)}`;
+    earlyEnd.label = formatMessage(
+      copyPt.formatContractThrough,
+      formatDateOnlyBR(attention.coverageThrough),
+    );
   return [earlyEnd];
 }
 
@@ -71,7 +76,7 @@ function engagementReasons(row: Placement): AttentionReason[] {
     reasons.push({
       kind: "engagement",
       risk: "lowHealth",
-      label: `Health Score ${row.attention.healthScore}`,
+      label: formatMessage(copyPt.formatHealthScore, row.attention.healthScore),
     });
   if (row.attentionNote?.trim()) reasons.push(reason("engagement", "staff"));
   if (hasTeamObservation(row)) reasons.push(reason("engagement", "other"));
@@ -94,7 +99,7 @@ export function attentionReasons(row: Placement): AttentionReason[] {
 
 // Several publication blockers describe a risk the board also supplies as a structured signal.
 const coveredBy = new Map<string, Risk[]>([
-  ["Definir a turma de destino", ["unassigned", "change"]],
+  [copyPt.setTargetClass, ["unassigned", "change"]],
   ...(
     [
       "classClosed",
@@ -142,7 +147,7 @@ export function rosterRiskOptions(
     }
   }
   return [
-    { value: "all", label: "Todos os motivos" },
+    { value: "all", label: copyPt.allReasons },
     ...choices,
     ...Array.from(blockers, ([value, label]) => ({ value, label })).toSorted((left, right) =>
       left.label.localeCompare(right.label, "pt-BR"),

@@ -1,3 +1,5 @@
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import type { BadgeVariant } from "@lazuli/ui";
 import type { StudentListOutput, StudentListRow } from "@lazuli/validators";
 
@@ -36,7 +38,7 @@ export function financeCellVm(finance: StudentListRow["finance"]): FactCellVm {
   }
 
   if (finance.kind === "upToDate") {
-    return { label: "Em dia", tone: "success", numeric: false };
+    return { label: copyPt.upToDate, tone: "success", numeric: false };
   }
 
   return { label: formatBRLFromCents(finance.overdueCents), tone: "destructive", numeric: true };
@@ -48,7 +50,9 @@ export type WhatsAppVm = { url: string; label: string };
 export function whatsAppVm(row: Pick<StudentListRow, "fullName" | "phone">): WhatsAppVm | null {
   const url = toWhatsAppUrl(row.phone);
 
-  return url === null ? null : { url, label: `Abrir WhatsApp de ${row.fullName}` };
+  return url === null
+    ? null
+    : { url, label: formatMessage(copyPt.formatOpenWhatsappFor, row.fullName) };
 }
 
 export const STATUS_TAB_VALUES = ["todos", "ativos", "inativos"] as const;
@@ -60,11 +64,19 @@ export type StatusTabVm = { value: StatusTabValue; label: string; count?: number
 /** Omitted counts (first load, error) render the tabs without numbers. */
 export function statusTabsVm(counts?: StudentListOutput["counts"]): StatusTabVm[] {
   return [
-    { value: "todos", label: "Todos", ...(counts === undefined ? {} : { count: counts.all }) },
-    { value: "ativos", label: "Ativos", ...(counts === undefined ? {} : { count: counts.active }) },
+    {
+      value: "todos",
+      label: copyPt.allMasculine,
+      ...(counts === undefined ? {} : { count: counts.all }),
+    },
+    {
+      value: "ativos",
+      label: copyPt.activePlural,
+      ...(counts === undefined ? {} : { count: counts.active }),
+    },
     {
       value: "inativos",
-      label: "Inativos",
+      label: copyPt.inactivePlural,
       ...(counts === undefined ? {} : { count: counts.inactive }),
     },
   ];
@@ -83,19 +95,19 @@ export function statusBadgeVm(status: StudentListRow["status"]): StatusBadgeVm {
       return { label: "Onboarding", variant: "neutral" };
     }
     case "ACTIVE": {
-      return { label: "Ativo", variant: "success" };
+      return { label: copyPt.active, variant: "success" };
     }
     case "SUSPENDED": {
-      return { label: "Trancado", variant: "warning" };
+      return { label: copyPt.onHold2, variant: "warning" };
     }
     case "COMPLETED": {
-      return { label: "Concluído", variant: "success" };
+      return { label: copyPt.completed, variant: "success" };
     }
     case "DROPPED": {
-      return { label: "Desistente", variant: "neutral" };
+      return { label: copyPt.withdrawn2, variant: "neutral" };
     }
     case "INACTIVE": {
-      return { label: "Inativo", variant: "neutral" };
+      return { label: copyPt.inactive, variant: "neutral" };
     }
   }
 }

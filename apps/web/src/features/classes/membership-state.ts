@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import { useState } from "react";
 import { trpc, type QueryResult } from "~/lib/trpc";
 import type { RouterOutputs } from "@lazuli/api";
@@ -93,12 +94,12 @@ function useMembershipMutations(
   });
   function submit(): void {
     if (!input.classId) {
-      choice.setError("Selecione a turma de destino.");
+      choice.setError(copyPt.selectTheTargetClass);
       return;
     }
     const iso = parseDateBR(choice.date);
     if (!choice.selectedId || !iso) {
-      choice.setError("Selecione o aluno e informe uma data válida.");
+      choice.setError(copyPt.selectTheStudentAndReportAValidDate);
       return;
     }
     const effectiveDate = new Date(iso);

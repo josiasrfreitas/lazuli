@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import { FormDialogFooter } from "~/components/form-dialog-footer";
 import {
   useEffect,
@@ -105,7 +106,7 @@ export function TeacherDialog({ teacher, onClose }: TeacherDialogInput): ReactEl
             form="teacher-form"
             pending={busy}
             onCancel={onClose}
-            label={teacher ? "Salvar alterações" : "Cadastrar colaborador"}
+            label={teacher ? copyPt.saveChanges : copyPt.registerStaffMember}
           />
         </DialogContent>
       </DialogPortal>
@@ -149,7 +150,7 @@ function TeacherContactFields(props: TeacherContactFieldsProps): ReactElement {
   return (
     <>
       <Field>
-        <Label htmlFor="teacher-phone">Telefone</Label>
+        <Label htmlFor="teacher-phone">{copyPt.phone}</Label>
         <Input
           id="teacher-phone"
           name="phone"
@@ -164,12 +165,12 @@ function TeacherContactFields(props: TeacherContactFieldsProps): ReactElement {
         {props.errors.phone && <FieldError match>{props.errors.phone}</FieldError>}
       </Field>
       <Field>
-        <Label htmlFor="teacher-email">E-mail</Label>
+        <Label htmlFor="teacher-email">{copyPt.email}</Label>
         <Input
           id="teacher-email"
           name="email"
           type="email"
-          placeholder="nome@exemplo.com"
+          placeholder={copyPt.nameExampleCom}
           autoComplete="off"
           size="compact-responsive"
           value={props.draft.email}
@@ -193,12 +194,12 @@ function TeacherIdentityFields(props: TeacherIdentityFieldsProps): ReactElement 
     <div className="grid gap-2">
       <div className={styles.personalRow}>
         <Field>
-          <Label htmlFor="teacher-name">Nome completo</Label>
+          <Label htmlFor="teacher-name">{copyPt.fullName}</Label>
           <Input
             ref={props.first}
             id="teacher-name"
             name="name"
-            placeholder="Nome e sobrenome"
+            placeholder={copyPt.nameAndSurname}
             autoComplete="off"
             size="compact-responsive"
             value={props.draft.name}
@@ -253,7 +254,7 @@ function TeacherFormBody(props: TeacherFormBodyProps): ReactElement {
           title={
             <span className="flex items-center gap-2">
               <KeyRound className="size-4" aria-hidden="true" />
-              Acesso ao sistema
+              {copyPt.accessToTheSystem}
             </span>
           }
         >
@@ -262,7 +263,7 @@ function TeacherFormBody(props: TeacherFormBodyProps): ReactElement {
           ) : (
             <SelectControl
               name="role"
-              label="Papel de acesso"
+              label={copyPt.accessPaper}
               value={props.draft.role}
               choices={Object.entries(ROLE_LABELS)
                 .filter(([role]) => role !== "SYSTEM_ADMIN")
@@ -278,13 +279,13 @@ function TeacherFormBody(props: TeacherFormBodyProps): ReactElement {
               checked={props.draft.isEnabled}
               onCheckedChange={(value) => props.change("isEnabled", value)}
             />
-            <Label htmlFor="teacher-access">Habilitar acesso ao sistema</Label>
+            <Label htmlFor="teacher-access">{copyPt.enableSystemAccess}</Label>
           </Field>
         </FormSection>
         {props.draft.isEnabled &&
           !props.draft.teaches &&
           ["SECRETARY", "FINANCE", "TEACHER"].includes(props.draft.role) && (
-            <p className="text-caption">Este papel ainda não oferece acesso sem atuação docente.</p>
+            <p className="text-caption">{copyPt.thisRoleStillDoesNotOfferAccessWithoutTeaching}</p>
           )}
         {props.failure && <ToastAlert variant="destructive">{props.failure}</ToastAlert>}
       </form>
@@ -322,9 +323,9 @@ function useTeacherPhotoInput(documents: TeacherDocuments): {
     documents.setBusy(true);
     setPhotoError("");
     void documents
-      .send({ kind: "PHOTO", label: "Foto do cadastro", file })
+      .send({ kind: "PHOTO", label: copyPt.registrationPhoto, file })
       .catch((error: Error) => {
-        setPhotoError(error instanceof Error ? error.message : "Não foi possível enviar a foto.");
+        setPhotoError(error instanceof Error ? error.message : copyPt.couldNotUploadPhoto);
       })
       .finally(() => {
         documents.setBusy(false);
@@ -362,11 +363,9 @@ function TeacherDialogHeader({
         onPhotoChange={onPhotoChange}
       />
       <DialogHeader className="min-w-0 flex-1">
-        <DialogTitle>{teacher ? "Editar cadastro" : "Novo colaborador"}</DialogTitle>
+        <DialogTitle>{teacher ? copyPt.editDetails : copyPt.newStaffMember}</DialogTitle>
         <DialogDescription>
-          {teacher
-            ? teacher.name
-            : "Para vincular uma conta existente, use o e-mail dela. O papel e o acesso atuais serão preservados."}
+          {teacher ? teacher.name : copyPt.toLinkExistingAccountUseHerWillBePreserved}
         </DialogDescription>
       </DialogHeader>
       <Button
@@ -378,7 +377,8 @@ function TeacherDialogHeader({
         disabled={pending}
         onClick={onToggleAttachments}
       >
-        <Paperclip /> Anexos{documents.files.length > 0 ? ` (${documents.files.length})` : ""}
+        <Paperclip /> {copyPt.attachments}
+        {documents.files.length > 0 ? ` (${documents.files.length})` : ""}
       </Button>
     </div>
   );
@@ -399,7 +399,7 @@ function TeacherPhotoControl({
         variant="secondary"
         size="icon-sm"
         className="size-14 shrink-0 rounded-full"
-        aria-label="Enviar foto do cadastro"
+        aria-label={copyPt.sendPhotoOfTheRegistration}
         disabled={pending}
         onClick={() => photoInput.current?.click()}
       >
@@ -407,7 +407,7 @@ function TeacherPhotoControl({
           <img
             className={styles.photo}
             src={`/api/teacher-files/${photo.id}`}
-            alt="Foto do cadastro"
+            alt={copyPt.registrationPhoto}
           />
         ) : (
           <Camera />
@@ -440,7 +440,7 @@ function RegistrationAttachments({
       id="registration-attachments"
       ref={panel}
       role="region"
-      aria-label="Anexos"
+      aria-label={copyPt.attachments}
       tabIndex={-1}
       className={styles.panelMotion}
       data-open={attachments}

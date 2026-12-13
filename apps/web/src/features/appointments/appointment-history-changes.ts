@@ -1,22 +1,26 @@
+import copyPt from "../../i18n/pt";
 import type { AppointmentSnapshot } from "@lazuli/validators";
 
 export type AppointmentChange = { label: string; before: string; after: string };
 const statuses = {
-  SCHEDULED: "Agendado",
-  ATTENDED: "Realizado",
-  NO_SHOW: "Não compareceu",
-  CANCELLED: "Cancelado",
+  SCHEDULED: copyPt.scheduled,
+  ATTENDED: copyPt.completed2,
+  NO_SHOW: copyPt.noShow,
+  CANCELLED: copyPt.cancelled,
 };
 const purposes = {
-  MAKEUP: "Reposição de falta",
-  PPT_COMPLEMENT: "Complemento PPT",
-  REINFORCEMENT: "Reforço",
-  ASSESSMENT: "Avaliação",
+  MAKEUP: copyPt.missingMakeupLesson,
+  PPT_COMPLEMENT: copyPt.pptAddOn,
+  REINFORCEMENT: copyPt.tutoring,
+  ASSESSMENT: copyPt.assessment,
 };
 const fields: { label: string; value: (row: AppointmentSnapshot) => string | null }[] = [
-  { label: "Situação", value: (row) => statuses[row.status] },
-  { label: "Finalidade", value: (row) => purposes[row.purpose] },
-  { label: "Formato", value: (row) => (row.format === "IN_PERSON" ? "Presencial" : "Online") },
+  { label: copyPt.status, value: (row) => statuses[row.status] },
+  { label: copyPt.purpose, value: (row) => purposes[row.purpose] },
+  {
+    label: copyPt.format,
+    value: (row) => (row.format === "IN_PERSON" ? copyPt.inPerson : copyPt.online),
+  },
 ];
 
 /** Show value transitions only for enumerated fields; other edits are represented by the event. */
@@ -25,8 +29,8 @@ export function appointmentChanges(
   current: AppointmentSnapshot,
 ): AppointmentChange[] {
   const changes = fields.flatMap(({ label, value }) => {
-    const before = value(previous) || "Não informado";
-    const after = value(current) || "Não informado";
+    const before = value(previous) || copyPt.notReported;
+    const after = value(current) || copyPt.notReported;
     return before === after ? [] : [{ label, before, after }];
   });
   return changes;

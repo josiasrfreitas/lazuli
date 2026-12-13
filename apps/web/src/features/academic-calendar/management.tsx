@@ -1,5 +1,6 @@
 "use client";
-
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import { useEffect, useState, type ReactElement } from "react";
 import {
   ArrowRight,
@@ -38,7 +39,12 @@ import styles from "./management.module.css";
 export type CalendarEditor =
   | { kind: "period" | "interruption"; id?: string }
   | { kind: "holidays" };
-const kinds = { HOLIDAY: "Feriado", RECESS: "Recesso", MAINTENANCE: "Manutenção", OTHER: "Outro" };
+const kinds = {
+  HOLIDAY: copyPt.holiday,
+  RECESS: copyPt.break,
+  MAINTENANCE: copyPt.maintenance,
+  OTHER: copyPt.other,
+};
 const kindIcons = { HOLIDAY: Flag, RECESS: Palmtree, MAINTENANCE: Wrench, OTHER: CalendarOff };
 export function CalendarManagement({
   data,
@@ -187,34 +193,34 @@ function ManagementHeader({
     <DialogHeader>
       <div className={styles.sectionHeader}>
         <DialogTitle size="lg">
-          {periods ? "Limites dos semestres" : "Dias sem atividades acadêmicas"}
+          {periods ? copyPt.limitsForSemesters : copyPt.daysWithoutAcademicActivities}
         </DialogTitle>
         <DialogDescription>
           {periods
-            ? "As turmas usam estas datas para organizar suas aulas regulares."
-            : "Feriados e recessos suspendem aulas, atendimentos e experimentais."}
+            ? copyPt.classesUseTheseDatesToOrganizeTheirRegularClasses
+            : copyPt.lessonsAppointmentsTrialLessonsSuspendedHolidaysDuringBreaks}
         </DialogDescription>
       </div>
       <div className={styles.headerControls}>
-        <TabsList aria-label="Configuração do calendário">
+        <TabsList aria-label={copyPt.calendarSettings}>
           <TabsTab value="periods">
-            <CalendarRange aria-hidden="true" /> Semestres
+            <CalendarRange aria-hidden="true" /> {copyPt.semesters}
           </TabsTab>
           <TabsTab value="interruptions">
-            <Flag aria-hidden="true" /> Feriados e recessos
+            <Flag aria-hidden="true" /> {copyPt.holidaysAndRecesses}
           </TabsTab>
         </TabsList>
         <div className={styles.actions}>
           {!periods && (
             <Button size="sm" variant="secondary" onClick={() => setEditor({ kind: "holidays" })}>
-              <CalendarDays aria-hidden="true" /> Buscar feriados
+              <CalendarDays aria-hidden="true" /> {copyPt.searchHolidays}
             </Button>
           )}
           <Button
             size="sm"
             onClick={() => setEditor({ kind: periods ? "period" : "interruption" })}
           >
-            <Plus aria-hidden="true" /> {periods ? "Novo semestre" : "Adicionar intervalo"}
+            <Plus aria-hidden="true" /> {periods ? copyPt.newSemester : copyPt.addRange}
           </Button>
         </div>
       </div>
@@ -233,11 +239,8 @@ function PeriodSettings({
     <TabsPanel value="periods" render={<div className={styles.section} />}>
       <PeriodList periods={periods} setEditor={setEditor} />
       <div className={styles.explanation}>
-        <h3>O que muda ao ajustar um semestre</h3>
-        <p>
-          Você confere as aulas afetadas e a carga disponível das turmas antes de aplicar.
-          Atividades já realizadas são preservadas; o calendário não altera os contratos.
-        </p>
+        <h3>{copyPt.whatChangesWhenAdjustingASemester}</h3>
+        <p>{copyPt.youCheckAffectedClassesAvailableClassNotChangeContracts}</p>
       </div>
     </TabsPanel>
   );
@@ -255,8 +258,8 @@ function InterruptionSettings({
       <TabsPanel value="interruptions" render={<div className={styles.emptySection} />}>
         <EmptyState
           icon={<Palmtree aria-hidden="true" />}
-          title="Até as pausas estão de folga"
-          description="Nenhum feriado ou recesso cadastrado neste ano. Busque as sugestões ou adicione as datas da escola."
+          title={copyPt.evenTheBreaksAreOff}
+          description={copyPt.noHolidayOrRecessRegisteredYearAddSchoolDates}
         />
       </TabsPanel>
     );
@@ -273,14 +276,16 @@ function InterruptionSettings({
                   <CalendarDays aria-hidden="true" />
                   {shortDate(civilDate(row.fromDate))}
                   {row.fromDate.getTime() !== row.throughDate.getTime() && (
-                    <small>até {shortDate(civilDate(row.throughDate))}</small>
+                    <small>
+                      {copyPt.until2} {shortDate(civilDate(row.throughDate))}
+                    </small>
                   )}
                 </span>
                 <Button
                   size="icon-sm"
                   variant="ghost"
-                  aria-label={`Editar ${row.title}`}
-                  title={`Editar ${row.title}`}
+                  aria-label={formatMessage(copyPt.formatEdit, row.title)}
+                  title={formatMessage(copyPt.formatEdit, row.title)}
                   onClick={() => setEditor({ kind: "interruption", id: row.id })}
                 >
                   <Pencil aria-hidden="true" />
@@ -289,7 +294,8 @@ function InterruptionSettings({
               <div>
                 <h3>{row.title}</h3>
                 <p className={styles.interruptionKind}>
-                  <KindIcon aria-hidden="true" /> {kinds[row.kind]} · sem atividades acadêmicas
+                  <KindIcon aria-hidden="true" /> {kinds[row.kind]}{" "}
+                  {copyPt.bulletNoAcademicActivities}
                 </p>
                 {row.description && <p className={styles.description}>{row.description}</p>}
               </div>
@@ -298,11 +304,8 @@ function InterruptionSettings({
         })}
       </ul>
       <div className={styles.explanation}>
-        <h3>Eventos e pausas têm efeitos diferentes</h3>
-        <p>
-          Um evento apenas informa uma data. Para suspender atividades, registre um feriado ou
-          recesso. Ao remover uma pausa, aulas canceladas precisam ser reagendadas.
-        </p>
+        <h3>{copyPt.eventsAndBreaksHaveDifferentEffects}</h3>
+        <p>{copyPt.anEventOnlyGivesDateSuspendNeedBeRescheduled}</p>
       </div>
     </TabsPanel>
   );
@@ -328,7 +331,7 @@ function PeriodList({
             variant="secondary"
             onClick={() => setEditor({ kind: "period", id: period.id })}
           >
-            <Pencil aria-hidden="true" /> Editar limites
+            <Pencil aria-hidden="true" /> {copyPt.editLimits}
           </Button>
           <p className={styles.range}>
             <span>
@@ -347,8 +350,8 @@ function PeriodList({
   ) : (
     <EmptyState
       icon={<CalendarRange aria-hidden="true" />}
-      title="Nenhum semestre cadastrado"
-      description="Cadastre as datas reais dos semestres. Dias sem configuração não são tratados como férias."
+      title={copyPt.noSemestersRegistered}
+      description={copyPt.listActualDatesSemestersDaysWithoutTreatedAsHolidays}
     />
   );
 }

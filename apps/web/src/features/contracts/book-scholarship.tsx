@@ -1,5 +1,6 @@
 "use client";
-
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import { useId, type ReactElement } from "react";
 import { Field, Input, Label } from "@lazuli/ui";
 import type { ContractMaterialInput } from "@lazuli/validators";
@@ -22,12 +23,14 @@ export function BookScholarship({
   return (
     <details className={styles.scholarship} open={percent > 0 || undefined}>
       <summary>
-        {percent > 0 ? `Bolsa de ${String(percent).replace(".", ",")}%` : "Aplicar bolsa"}
+        {percent > 0
+          ? formatMessage(copyPt.formatScholarship, String(percent).replace(".", ","))
+          : copyPt.applyScholarship}
       </summary>
       <div className={styles.scholarshipFields}>
         <BookPercentField
-          label="Bolsa (%)"
-          placeholder="Ex.: 25"
+          label={copyPt.scholarshipLabel}
+          placeholder={copyPt.example25}
           value={terms.scholarshipPct}
           maximum={FULL_PERCENT}
           change={(value) =>
@@ -41,10 +44,10 @@ export function BookScholarship({
         />
         {percent > 0 && (
           <Field name={id + "-reason"} render={<div className={styles.reason} />}>
-            <Label>Motivo da bolsa</Label>
+            <Label>{copyPt.reasonForTheScholarship}</Label>
             <Input
               size="xs"
-              placeholder="Ex.: convênio com a escola"
+              placeholder={copyPt.eGSchoolAgreement}
               value={terms.scholarshipAgreement ?? ""}
               onChange={(event) => change({ ...terms, scholarshipAgreement: event.target.value })}
             />

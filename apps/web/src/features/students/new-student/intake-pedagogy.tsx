@@ -1,3 +1,5 @@
+import { formatMessage } from "../../../i18n/format-message";
+import copyPt from "../../../i18n/pt";
 import { useState, type JSX as ReactJSX } from "react";
 import type { ComponentProps } from "react";
 import Link from "next/link";
@@ -70,10 +72,12 @@ function ExistingEnrollmentSummary({
         {enrollment.class.portalClassName}
       </h2>
       <p className="text-sm">
-        {enrollment.class.format === "ONLINE" ? "Online" : "Presencial"} ·{" "}
+        {enrollment.class.format === "ONLINE" ? copyPt.online : copyPt.inPerson} ·{" "}
         {enrollment.class.sharedStage?.name ?? "PPT"}
       </p>
-      <p className="text-caption text-muted-foreground">A turma deste aluno já está definida.</p>
+      <p className="text-caption text-muted-foreground">
+        {copyPt.thisStudentsClassIsAlreadyDefined}
+      </p>
     </section>
   );
 }
@@ -101,7 +105,7 @@ export function IntakePedagogyControls({
   return (
     <div className="flex min-w-0 flex-wrap items-stretch gap-x-5 gap-y-3">
       <fieldset className="min-w-0">
-        <legend className="text-caption text-muted-foreground">Entrada do aluno</legend>
+        <legend className="text-caption text-muted-foreground">{copyPt.studentEntry}</legend>
         <div className="mt-1 flex flex-wrap items-end gap-2">
           <div className="w-44 min-w-0 shrink-0">
             <IntakeStageSelect
@@ -113,9 +117,9 @@ export function IntakePedagogyControls({
           </div>
           <div className="w-fit shrink-0">
             <InterestChoice
-              label="Entrada"
+              label={copyPt.entry}
               value={filters.entryPeriod}
-              options={{ CURRENT: "Neste semestre", NEXT: "Próximo semestre" }}
+              options={{ CURRENT: copyPt.thisSemester, NEXT: copyPt.nextSemester }}
               onChange={(value) =>
                 onFiltersChange({ ...filters, entryPeriod: value as IntakeFilters["entryPeriod"] })
               }
@@ -126,7 +130,7 @@ export function IntakePedagogyControls({
       </fieldset>
       <div className="min-w-0 border-s border-border ps-4">
         <fieldset className="min-w-0">
-          <legend className="text-caption text-muted-foreground">Filtros de turma</legend>
+          <legend className="text-caption text-muted-foreground">{copyPt.classFilters}</legend>
           <div className="mt-1 flex flex-wrap items-end gap-2">
             <IntakeFilterFields filters={filters} onFiltersChange={onFiltersChange} />
             <TeacherSearch
@@ -146,16 +150,16 @@ function LevelingButton({
   onCaptureLead,
 }: Pick<ControlsProps, "draftRegistration" | "onCaptureLead">): ReactJSX.Element | null {
   if (!onCaptureLead) return null;
-  const label = draftRegistration ? "Revisar nivelamento" : "Nivelamento";
+  const label = draftRegistration ? copyPt.reviewPlacementTest : copyPt.placementTest;
   return (
     <Button
       variant="ghost"
       size="sm"
       onClick={onCaptureLead}
       aria-label={
-        draftRegistration ? "Revisar lead e nivelamento" : "Cadastrar lead para nivelamento"
+        draftRegistration ? copyPt.reviewLeadAndPlacementTest : copyPt.registerLeadForPlacementTest
       }
-      title={draftRegistration ? "Revisar nivelamento" : "Cadastrar lead para nivelamento"}
+      title={draftRegistration ? copyPt.reviewPlacementTest : copyPt.registerLeadForPlacementTest}
     >
       <ClipboardCheck aria-hidden="true" />
       <span className="hidden min-[75rem]:inline">{label}</span>
@@ -172,7 +176,7 @@ function IntakeFilterFields({
     <div className="flex min-w-0 flex-wrap items-end gap-2">
       <div className="w-fit shrink-0">
         <InterestChoice
-          label="Modalidade"
+          label={copyPt.format2}
           value={filters.scheduleType}
           options={{ PERSONALIZED: "PPT", VIP: "VIP", REGULAR: "Regular" }}
           onChange={(value) => change({ scheduleType: value as IntakeFilters["scheduleType"] })}
@@ -180,9 +184,9 @@ function IntakeFilterFields({
       </div>
       <div className="w-fit shrink-0">
         <InterestChoice
-          label="Formato"
+          label={copyPt.format}
           value={filters.format}
-          options={{ IN_PERSON: "Presencial", ONLINE: "Online" }}
+          options={{ IN_PERSON: copyPt.inPerson, ONLINE: "Online" }}
           onChange={(value) => change({ format: value as IntakeFilters["format"] })}
         />
       </div>
@@ -211,10 +215,10 @@ function TeacherSearch({
   return (
     <div className="w-48 min-w-0 shrink-0">
       <Field>
-        <Label>Docente</Label>
+        <Label>{copyPt.teacher}</Label>
         <SearchSelect
           name="teacherId"
-          placeholder="Buscar docente"
+          placeholder={copyPt.searchTeachers}
           showSearchIcon
           value={value}
           query={query}
@@ -225,7 +229,7 @@ function TeacherSearch({
             setQuery("");
           }}
           onClear={() => onChange(null)}
-          emptyMessage="Nenhum docente nas turmas disponíveis."
+          emptyMessage={copyPt.noTeacherInTheAvailableClasses}
         />
       </Field>
     </div>
@@ -240,8 +244,8 @@ function PlacementPending({
   return (
     <EmptyState
       icon={<ClipboardCheck />}
-      title="Vamos concluir o nivelamento"
-      description="Aluno registrado já com certa experiência em inglês. Conclua o nivelamento para seguir com o cadastro pedagógico."
+      title={copyPt.letsFinishThePlacementTest}
+      description={copyPt.studentAlreadyRegisteredSomeExperienceEnglishFollowAcademicRegistration}
       action={
         lead ? (
           <Button
@@ -250,19 +254,23 @@ function PlacementPending({
             nativeButton={false}
             render={<Link href={`/interessados/${lead.id}`} target="_blank" rel="noreferrer" />}
           >
-            Ir para o nivelamento <ArrowUpRight aria-hidden="true" />
-            <span className="sr-only"> (abre em outra aba)</span>
+            {copyPt.goToPlacementTest} <ArrowUpRight aria-hidden="true" />
+            <span className="sr-only"> {copyPt.parentheticalOpensInAnotherTab}</span>
           </Button>
         ) : (
           <div className="grid justify-items-center gap-3">
             <p className="max-w-sm text-caption text-muted-foreground">
               {draftRegistration?.placement
-                ? `A prova será agendada em ${draftRegistration.placement.date.split("-").toReversed().join("/")} às ${draftRegistration.placement.startTime} ao concluir o cadastro.`
-                : "Salve o cadastro para concluir o nivelamento."}
+                ? formatMessage(
+                    copyPt.formatTheTestWillBeScheduledForAtWhenYou,
+                    draftRegistration.placement.date.split("-").toReversed().join("/"),
+                    draftRegistration.placement.startTime,
+                  )
+                : copyPt.saveTheRegistrationToCompleteThePlacementTest}
             </p>
             {onCaptureLead && (
               <Button variant="secondary" size="sm" onClick={onCaptureLead}>
-                Revisar nivelamento
+                {copyPt.reviewPlacementTest}
               </Button>
             )}
           </div>
@@ -300,8 +308,8 @@ function IntakeClassChoices({
         ) : (
           <EmptyState
             icon={<CalendarDays />}
-            title="Vamos encontrar a turma"
-            description="Escolha o estágio acima para explorar as turmas e os horários disponíveis."
+            title={copyPt.letsFindTheGang}
+            description={copyPt.chooseAboveStageExploreClassesSchedulesAvailable}
           />
         )}
       </div>

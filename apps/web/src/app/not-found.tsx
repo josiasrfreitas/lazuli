@@ -1,3 +1,4 @@
+import copyPt from "../i18n/pt";
 import type { Metadata } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -7,7 +8,7 @@ import { Button } from "@lazuli/ui";
 import { StatusScreen } from "~/components/status-screen/status-screen";
 
 export const metadata: Metadata = {
-  title: "Página não encontrada",
+  title: copyPt.pageNotFound,
 };
 
 /**
@@ -21,13 +22,13 @@ export default function NotFound(): ReactNode {
     <StatusScreen
       actions={
         <Button nativeButton={false} render={<Link href="/" />} size="lg">
-          Voltar ao início
+          {copyPt.backToTop}
         </Button>
       }
       code="Erro 404"
-      title="Página não encontrada"
+      title={copyPt.pageNotFound}
     >
-      O endereço pode estar incorreto ou a página pode ter sido removida.
+      {copyPt.theAddressMayBeIncorrectOrHaveBeenRemoved}
     </StatusScreen>
   );
 }

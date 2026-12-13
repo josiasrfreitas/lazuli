@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import { confirmationLabels } from "./confirmation";
 import type { OrganizationBoard, Placement } from "./model";
 import { dateOnly } from "./shared";
@@ -8,7 +9,7 @@ type ReviewStatus = {
   impliedBlocker?: string;
 };
 
-const destinationBlocker = "Definir a turma de destino";
+const destinationBlocker = copyPt.setTargetClass;
 export function reviewBlockers(row: Pick<Placement, "blockers">): string[] {
   return [
     ...new Set(
@@ -30,23 +31,31 @@ export function reviewEffectiveDate(
 }
 
 export function reviewStatus(row: Placement, ended: boolean): ReviewStatus {
-  if (row.declinedAt) return { label: "Não vai continuar", variant: "neutral" };
-  if (row.entryStatus === "CANCELLED") return { label: "Revisar vínculo", variant: "warning" };
+  if (row.declinedAt) return { label: copyPt.itWonTGoOn, variant: "neutral" };
+  if (row.entryStatus === "CANCELLED") return { label: copyPt.reviewBond, variant: "warning" };
   if (row.classClosurePending)
-    return { label: "Turma encerrada", variant: "warning", impliedBlocker: "Turma encerrada" };
+    return {
+      label: copyPt.classTerminated,
+      variant: "warning",
+      impliedBlocker: copyPt.classTerminated,
+    };
   if (row.publishedAt) return { label: confirmationLabels.CONFIRMED, variant: "success" };
   if (row.exitRiskActive || row.continuity === "LEAVING")
-    return { label: "Risco de saída", variant: "warning", impliedBlocker: "Risco de saída" };
-  if (ended) return { label: "Sem alocação", variant: "neutral" };
+    return { label: copyPt.dropoutRisk, variant: "warning", impliedBlocker: copyPt.dropoutRisk };
+  if (ended) return { label: copyPt.noAllocation, variant: "neutral" };
   return pendingReviewStatus(row);
 }
 
 function pendingReviewStatus(row: Placement): ReviewStatus {
   if (row.continuity === "CHANGE")
-    return { label: "Aguarda outra turma", variant: "warning", impliedBlocker: destinationBlocker };
+    return {
+      label: copyPt.waitingForAnotherClass,
+      variant: "warning",
+      impliedBlocker: destinationBlocker,
+    };
   if (!row.planId)
     return {
-      label: "Precisa escolher turma",
+      label: copyPt.youNeedToPickAClass,
       variant: "warning",
       impliedBlocker: destinationBlocker,
     };
@@ -55,11 +64,11 @@ function pendingReviewStatus(row: Placement): ReviewStatus {
   if (row.blockers.length > 0)
     return {
       label:
-        row.confirmation === "BLOCKED" ? confirmationLabels.BLOCKED : "Vínculo com impedimento",
+        row.confirmation === "BLOCKED" ? confirmationLabels.BLOCKED : copyPt.linkWithImpediment,
       variant: "destructive",
     };
   return {
-    label: row.mode === "ENTRY" ? "Entrada a confirmar" : "Transferência a confirmar",
+    label: row.mode === "ENTRY" ? copyPt.entryToConfirm : copyPt.transferToConfirm,
     variant: "neutral",
   };
 }

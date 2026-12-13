@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 import { useState } from "react";
 import { sessionEndInstant } from "@lazuli/domain";
@@ -115,7 +115,7 @@ function ExperimentalPanel(props: PanelProps): ReactElement {
         />
         {loading && (
           <div className={styles.loading}>
-            <PencilLoader size="sm" label="Carregando dados do lead" />
+            <PencilLoader size="sm" label={copyPt.loadingLeadData} />
           </div>
         )}
         <RecordState pending={false} error={error} retry={retry} />

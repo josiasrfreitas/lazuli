@@ -1,3 +1,5 @@
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 import Link from "next/link";
 import { ArrowUpRight, BookOpen, CalendarCheck } from "lucide-react";
@@ -26,16 +28,16 @@ export function TeacherClassIndicators({
   teacherName,
 }: Props): ReactElement {
   const learning = kind === "learning";
-  const title = learning ? "Aprendizagem" : "Frequência";
+  const title = learning ? copyPt.learning : copyPt.attendance;
   const rows = data?.classes.slice(0, PREVIEW_CLASS_COUNT) ?? [];
   const value = learning ? data?.grades : data?.attendance.percent;
   return (
     <section className={styles.card} aria-label={title} aria-busy={pending}>
       <IndicatorHeader learning={learning} pending={pending} value={value} />
       <div className={styles.columns}>
-        <span>Estágio e horário</span>
-        {!learning && <span>Chamadas</span>}
-        <span>{learning ? "Média /100" : "Faltas"}</span>
+        <span>{copyPt.stageAndTime}</span>
+        {!learning && <span>{copyPt.attendanceRecords}</span>}
+        <span>{learning ? copyPt.average100 : copyPt.absences}</span>
       </div>
       <IndicatorRows
         pptLabel={pptTeacherLabel(teacherName)}
@@ -85,12 +87,12 @@ function IndicatorRows({
 }
 function stageLabel(row: MetricClass, pptLabel: string): string {
   if (row.stages.length > 0) return row.stages.join(", ");
-  return row.scheduleType === "PERSONALIZED" ? pptLabel : "Estágio não definido";
+  return row.scheduleType === "PERSONALIZED" ? pptLabel : copyPt.stageNotDefined;
 }
 function indicatorValue(row: MetricClass, learning: boolean): string {
-  if (learning) return row.grades === null ? "Sem notas" : metricNumber(row.grades);
+  if (learning) return row.grades === null ? copyPt.noGrades : metricNumber(row.grades);
   return row.attendance.percent === null
-    ? "Sem chamada"
+    ? copyPt.attendanceNotTaken
     : `${metricNumber(row.attendance.percent)}%`;
 }
 function IndicatorRow({
@@ -102,20 +104,20 @@ function IndicatorRow({
   learning: boolean;
   stage: string;
 }): ReactElement {
-  const schedule = formatClassSchedule(row.schedule) || "Horário não definido";
+  const schedule = formatClassSchedule(row.schedule) || copyPt.timetableNotSet;
   return (
     <li>
       <Link
         className={styles.row}
         href={`/turmas/${row.id}`}
-        aria-label={`Abrir turma ${row.name}`}
+        aria-label={formatMessage(copyPt.formatOpenClass, row.name)}
       >
         <div className={styles.identity}>
           <b title={stage}>{stage}</b>
           <small title={schedule}>{schedule}</small>
         </div>
         {!learning && (
-          <span className={styles.calls} title="Chamadas confirmadas / aulas realizadas">
+          <span className={styles.calls} title={copyPt.confirmedAttendanceRecordsLessonsHeld}>
             {row.calls.confirmed}/{row.calls.due}
           </span>
         )}
@@ -130,9 +132,9 @@ function IndicatorRow({
   );
 }
 function IndicatorEmpty({ data }: { data: Metrics | undefined }): ReactElement | null {
-  if (!data) return <p className={styles.empty}>Indicadores indisponíveis.</p>;
+  if (!data) return <p className={styles.empty}>{copyPt.indicatorsUnavailable}</p>;
   if (data.classes.length === 0)
-    return <p className={styles.empty}>Nenhuma turma atual para acompanhar.</p>;
+    return <p className={styles.empty}>{copyPt.noCurrentClassToFollow}</p>;
   return null;
 }
 function IndicatorFooter({
@@ -140,15 +142,15 @@ function IndicatorFooter({
   learning,
   onDetails,
 }: Pick<Props, "data" | "onDetails"> & { learning: boolean }): ReactElement {
-  let evidence = "Faltas sem abatimento por reposições";
+  let evidence = copyPt.absencesWithoutAbatementByRepositions;
   if (learning)
     evidence = data
-      ? `${data.assessedStudents} de ${data.studentCount} alunos avaliados`
-      : "Notas no período de atuação";
+      ? formatMessage(copyPt.formatOfStudentsAssessed, data.assessedStudents, data.studentCount)
+      : copyPt.gradesInThePeriodOfOperation;
   const action =
     data && data.classes.length > PREVIEW_CLASS_COUNT
-      ? `Ver ${data.classes.length} turmas`
-      : "Ver detalhes";
+      ? formatMessage(copyPt.formatViewClasses, data.classes.length)
+      : copyPt.viewDetails;
   return (
     <footer className={styles.footer}>
       <span>{evidence}</span>
@@ -174,7 +176,7 @@ function IndicatorHeader({
   pending: boolean;
   value: number | null | undefined;
 }): ReactElement {
-  const title = learning ? "Aprendizagem" : "Frequência";
+  const title = learning ? copyPt.learning : copyPt.attendance;
   const Icon = learning ? BookOpen : CalendarCheck;
   return (
     <header className={styles.header}>
@@ -191,7 +193,7 @@ function IndicatorHeader({
             {!learning && value !== null && value !== undefined && <small>%</small>}
           </strong>
         )}
-        <span>{learning ? "média geral" : "de faltas"}</span>
+        <span>{learning ? copyPt.generalAverage : copyPt.absences3}</span>
       </div>
     </header>
   );

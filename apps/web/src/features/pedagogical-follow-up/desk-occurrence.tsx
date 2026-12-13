@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import { useState, type ReactElement } from "react";
 import { Link2, Pencil } from "lucide-react";
 import { Badge, Button } from "@lazuli/ui";
@@ -26,7 +27,7 @@ export function DeskOccurrence({ id, studentId, select, readOnly = false }: Prop
         (query.data.studentId === studentId ? (
           <OccurrenceRecord key={id} row={query.data} select={select} readOnly={readOnly} />
         ) : (
-          <p role="alert">Esta ocorrência pertence a outro aluno.</p>
+          <p role="alert">{copyPt.thisIncidentBelongsToAnotherStudent}</p>
         ))}
     </>
   );
@@ -48,7 +49,7 @@ function OccurrenceRecord({
         className={styles.recordBody}
         tabIndex={0}
         role="region"
-        aria-label="Conteúdo do registro"
+        aria-label={copyPt.registrationContent}
       >
         <OccurrenceStatus row={row} />
         <OccurrenceBody
@@ -86,18 +87,19 @@ function OccurrenceHeading({
       <div className={styles.recordToolbar}>
         <div className={styles.recordMeta}>
           <p>
-            {row.classSession ? "Aula de " : "Evento em "}
+            {row.classSession ? copyPt.lessonOf + " " : copyPt.eventIn + " "}
             {dateLabel(row.classSession?.date ?? row.occurredOn ?? row.createdAt)}{" "}
-            {row.occurredTime} · {row.classSession?.class.portalClassName ?? "Fora de Aula"}
+            {row.occurredTime} ·{" "}
+            {row.classSession?.class.portalClassName ?? copyPt.outOfLessonTitle}
           </p>
           <span aria-hidden="true">·</span>
-          <span className={styles.recordType}>Ocorrência</span>
+          <span className={styles.recordType}>{copyPt.incident}</span>
           <Badge variant="neutral">{CATEGORY[row.category]}</Badge>
         </div>
         {!readOnly && (
           <Button size="compact-responsive" variant="secondary" onClick={onLink}>
             <Link2 aria-hidden="true" />
-            Relacionar ocorrência
+            {copyPt.linkIncident2}
           </Button>
         )}
       </div>
@@ -117,13 +119,13 @@ function OccurrenceBody({
     <>
       <section className={styles.occurrenceSection}>
         <div className={styles.sectionHeading}>
-          <h4>O que aconteceu</h4>
+          <h4>{copyPt.whatHappened}</h4>
           {onEdit && (
             <Button
               size="icon-compact-responsive"
               variant="ghost"
-              aria-label="Editar relato"
-              title="Editar relato"
+              aria-label={copyPt.editReport}
+              title={copyPt.editReport}
               onClick={onEdit}
             >
               <Pencil aria-hidden="true" />
@@ -132,12 +134,12 @@ function OccurrenceBody({
         </div>
         <p>{row.account}</p>
         <small>
-          Registrado por {row.recordedBy.name} · {recordedLabel(row.createdAt)}
+          {copyPt.registeredBy2} {row.recordedBy.name} · {recordedLabel(row.createdAt)}
         </small>
       </section>
       {row.initialResponse && (
         <section className={styles.occurrenceSection}>
-          <h4>Ação imediata</h4>
+          <h4>{copyPt.immediateAction}</h4>
           <p>{row.initialResponse}</p>
         </section>
       )}
@@ -156,7 +158,9 @@ function OccurrenceRelations({
   return (
     <>
       <section className={styles.occurrenceSection}>
-        <h4>Intervenções vinculadas · {row.interventions.length}</h4>
+        <h4>
+          {copyPt.relatedInterventionsSeparator} {row.interventions.length}
+        </h4>
         {row.interventions.map((item) => (
           <button
             key={item.id}
@@ -168,12 +172,12 @@ function OccurrenceRelations({
           </button>
         ))}
         {row.interventions.length === 0 && (
-          <p className={styles.muted}>Nenhuma intervenção vinculada.</p>
+          <p className={styles.muted}>{copyPt.noRelatedInterventions}</p>
         )}
       </section>
       {row.related.length > 0 && (
         <section>
-          <h4>Ocorrências relacionadas</h4>
+          <h4>{copyPt.relatedIncidents2}</h4>
           {row.related.map((item) => (
             <button
               key={item.id}

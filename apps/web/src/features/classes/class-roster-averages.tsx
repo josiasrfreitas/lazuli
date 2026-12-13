@@ -1,5 +1,6 @@
 "use client";
-
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 import { Activity, CalendarCheck } from "lucide-react";
 import { Button, InlineSkeleton } from "@lazuli/ui";
@@ -14,22 +15,22 @@ export function ClassRosterAverages({ classId }: { classId: string }): ReactElem
   if (query.isError && !query.data)
     return (
       <div role="status" className="col-span-full text-caption text-muted-foreground">
-        Não foi possível carregar frequência e score.{" "}
+        {copyPt.couldNotLoadAttendanceAndScore}{" "}
         <Button variant="link" size="inline" onClick={() => void query.refetch()}>
-          Tentar novamente
+          {copyPt.tryAgain2}
         </Button>
       </div>
     );
   const metrics = [
     {
-      label: "Frequência média",
+      label: copyPt.meanAttendance,
       icon: CalendarCheck,
       data: query.data?.attendance,
       format: (value: number): string => percent.format(value),
       unit: "",
     },
     {
-      label: "Score médio",
+      label: copyPt.averageScore,
       icon: Activity,
       data: query.data?.score,
       format: gradeLabel,
@@ -52,11 +53,14 @@ export function ClassRosterAverages({ classId }: { classId: string }): ReactElem
               <p className="text-caption text-muted-foreground">
                 {data.count > 0
                   ? `${data.count} ${data.count === 1 ? "aluno" : "alunos"}`
-                  : "Sem dados"}
+                  : copyPt.noData}
               </p>
             </>
           ) : (
-            <InlineSkeleton className="h-7 w-12" aria-label={`Carregando ${label.toLowerCase()}`} />
+            <InlineSkeleton
+              className="h-7 w-12"
+              aria-label={formatMessage(copyPt.formatLoading, label.toLowerCase())}
+            />
           )}
         </section>
       ))}

@@ -1,4 +1,6 @@
 "use client";
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import { formatClassScheduleType } from "@lazuli/domain";
 import { useState, type ReactElement } from "react";
 import Link from "next/link";
@@ -61,13 +63,13 @@ export function TeacherClassMetrics({
   });
   const showRows = Boolean(data || rows.length > 0);
   return (
-    <section className={styles.directory} aria-label="Indicadores das turmas atuais">
+    <section className={styles.directory} aria-label={copyPt.indicatorsOfCurrentClass}>
       <ClassDirectoryHeading data={data} filters={filters} count={rows.length} />
       {query.isError && (
         <div role="alert" className={styles.error}>
-          <p>Não foi possível atualizar os indicadores das turmas.</p>
+          <p>{copyPt.unableToUpdateClassIndicators}</p>
           <Button variant="secondary" size="sm" onClick={() => void query.refetch()}>
-            Tentar novamente
+            {copyPt.tryAgain2}
           </Button>
         </div>
       )}
@@ -82,10 +84,7 @@ export function TeacherClassMetrics({
         />
       )}
       {data && rows.length > 0 && (
-        <p className={styles.note}>
-          O score é a média dos alunos com dados. Indicadores indisponíveis ficam no fim da
-          ordenação.
-        </p>
+        <p className={styles.note}>{copyPt.theScoreAverageStudentsDataUnavailableAreEndOrdering}</p>
       )}
       <ClassLinksHistory id={id} back={back} />
     </section>
@@ -105,10 +104,10 @@ function ClassLinksHistory({ id, back }: { id: string; back: string }): ReactEle
           onClick={() => setAllLinks((value) => !value)}
         >
           <History aria-hidden="true" />
-          Todos os vínculos
+          {copyPt.allLinks}
           <ChevronDown aria-hidden="true" className={allLinks ? "rotate-180" : "rotate-0"} />
         </Button>
-        <span>Inclui turmas anteriores e programadas</span>
+        <span>{copyPt.includesPreviousAndScheduledClasses}</span>
       </div>
       {allLinks && (
         <div id={`teacher-links-${id}`}>
@@ -135,7 +134,7 @@ function ClassMetricCard({
       <Link
         className={styles.card}
         href={`/turmas/${row.id}?voltar=${encodeURIComponent(back)}`}
-        aria-label={`Abrir turma ${row.name}`}
+        aria-label={formatMessage(copyPt.formatOpenClass, row.name)}
       >
         <header className={styles.identity}>
           <div>
@@ -171,7 +170,7 @@ function ClassMetricValues({
       <ClassCohort row={row} attention={attention} priority={priority} />
       <ClassReadings row={row} order={order} covered={covered} />
       <footer className={styles.calls}>
-        <span>Chamadas confirmadas</span>
+        <span>{copyPt.confirmedAttendanceRecords}</span>
         <strong>
           {row.calls.due ? (
             <>
@@ -179,7 +178,7 @@ function ClassMetricValues({
               <span> / {row.calls.due}</span>
             </>
           ) : (
-            <span>Nenhuma aula realizada</span>
+            <span>{copyPt.noLessonsHeld}</span>
           )}
         </strong>
       </footer>
@@ -221,19 +220,19 @@ function ClassDirectoryRows({
   if (data && data.classes.length > 0)
     return (
       <EmptyState
-        title="Nenhuma turma com esses filtros"
-        description="Experimente outro tipo de turma ou remova o filtro de atenção."
+        title={copyPt.noClassWithTheseFilters}
+        description={copyPt.tryAnotherTypeClassOrRemoveAttentionFilter}
         action={
           <Button variant="secondary" size="sm" onClick={onClearFilters}>
-            Limpar filtros
+            {copyPt.clearFilters}
           </Button>
         }
       />
     );
   return (
     <EmptyState
-      title="Nenhuma turma atual"
-      description="As estatísticas aparecem quando houver uma turma sob responsabilidade deste docente no semestre atual. Vínculos anteriores e programados continuam disponíveis abaixo."
+      title={copyPt.noCurrentClass2}
+      description={copyPt.statisticsAppearWhenThereClassUnderRemainAvailableBelow}
     />
   );
 }
@@ -256,12 +255,12 @@ function ClassCohort({
       <Badge variant="neutral">{formatClassScheduleType(row.scheduleType)}</Badge>
       {attention > 0 && (
         <Badge variant="warning">
-          {attention} {attention === 1 ? "aluno em atenção" : "alunos em atenção"}
+          {attention} {attention === 1 ? copyPt.studentInAttention : copyPt.studentsInAttention2}
         </Badge>
       )}
       {priority > 0 && (
         <Badge variant="destructive">
-          {priority} {priority === 1 ? "aluno em prioridade" : "alunos em prioridade"}
+          {priority} {priority === 1 ? copyPt.priorityStudent : copyPt.priorityStudents}
         </Badge>
       )}
     </div>
@@ -282,36 +281,36 @@ function ClassReadings({
       <div data-emphasis={order === "score" || undefined}>
         <dt>
           <HeartPulse aria-hidden="true" />
-          Score médio
+          {copyPt.averageScore}
         </dt>
         <dd data-empty={row.score === null || undefined}>
-          {row.score === null ? "Sem score" : <HealthScoreValue value={row.score} />}
+          {row.score === null ? copyPt.noScore : <HealthScoreValue value={row.score} />}
         </dd>
         <dd className={styles.evidence}>
-          {covered} de {row.studentCount} com dados
+          {covered} {copyPt.of} {row.studentCount} {copyPt.withData}
         </dd>
       </div>
       <div data-emphasis={order === "grades" || undefined}>
         <dt>
           <BookOpen aria-hidden="true" />
-          Média das notas
+          {copyPt.averageGrade}
         </dt>
         <dd data-empty={row.grades === null || undefined}>
-          {row.grades === null ? "Sem notas" : metricNumber(row.grades)}
+          {row.grades === null ? copyPt.noGrades : metricNumber(row.grades)}
         </dd>
-        <dd className={styles.evidence}>Escala de 0 a 100</dd>
+        <dd className={styles.evidence}>{copyPt.scaleFrom0To100}</dd>
       </div>
       <div data-emphasis={order === "absence" || undefined}>
         <dt>
           <CalendarCheck aria-hidden="true" />
-          Faltas
+          {copyPt.absences}
         </dt>
         <dd data-empty={row.attendance.percent === null || undefined}>
           {row.attendance.percent === null
-            ? "Sem chamada"
+            ? copyPt.attendanceNotTaken
             : `${metricNumber(row.attendance.percent)}%`}
         </dd>
-        <dd className={styles.evidence}>Faltas registradas</dd>
+        <dd className={styles.evidence}>{copyPt.missingsRecorded}</dd>
       </div>
     </dl>
   );
@@ -329,15 +328,17 @@ function ClassDirectoryHeading({
   return (
     <header className={styles.summary}>
       <h2>
-        Turmas atuais
+        {copyPt.currentClasses}
         {data && (
           <span aria-live="polite">
             {" "}
-            {filters.type || filters.attention ? `${count} de ${data.classes.length}` : count}
+            {filters.type || filters.attention
+              ? formatMessage(copyPt.formatOf3, count, data.classes.length)
+              : count}
           </span>
         )}
       </h2>
-      <p>Notas e faltas no período de atuação do docente.</p>
+      <p>{copyPt.gradesAbsencesPeriodTeachersPerformance}</p>
     </header>
   );
 }

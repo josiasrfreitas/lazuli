@@ -1,3 +1,4 @@
+import copyPt from "../../../i18n/pt";
 import type { JSX as ReactJSX } from "react";
 import { ReceiptText } from "lucide-react";
 import { FormSection } from "@lazuli/ui";
@@ -12,13 +13,13 @@ export function PaymentSummary({ state }: { state: PaymentFormState }): ReactJSX
     <FormSection
       title={
         <span className="flex items-center gap-2">
-          <ReceiptText className="size-4" aria-hidden /> Resumo do pagamento
+          <ReceiptText className="size-4" aria-hidden /> {copyPt.summaryOfPayment}
         </span>
       }
     >
       {state.draft.items.length === 0 ? (
         <p className="text-caption text-muted-foreground">
-          Adicione cobranças para conferir os valores do recebimento.
+          {copyPt.addChargesToCheckTheReceiptValues}
         </p>
       ) : (
         <PaymentSummaryDetails state={state} totals={totals} />
@@ -68,25 +69,25 @@ function PaymentSummaryDetails({
       <dl className="grid gap-2 text-caption" aria-live="polite">
         {state.draft.items.length > 1 && (
           <div className="flex justify-between gap-3">
-            <dt className="text-muted-foreground">Cobranças selecionadas</dt>
+            <dt className="text-muted-foreground">{copyPt.selectedCollections}</dt>
             <dd className="font-numeric font-medium">{state.draft.items.length}</dd>
           </div>
         )}
         {receiptCount > 1 && (
           <div className="flex justify-between gap-3">
-            <dt className="text-muted-foreground">Recebimentos</dt>
+            <dt className="text-muted-foreground">{copyPt.receipts2}</dt>
             <dd className="font-numeric font-medium">{receiptCount}</dd>
           </div>
         )}
         {ready && interest > 0 && <InterestSummary state={state} interest={interest} />}
         {ready && discount > 0 && (
           <div className="flex justify-between gap-3">
-            <dt className="text-muted-foreground">Desconto por pontualidade</dt>
+            <dt className="text-muted-foreground">{copyPt.punctualityDiscount}</dt>
             <dd className="shrink-0 font-numeric text-success">{money(discount)}</dd>
           </div>
         )}
         <div className="flex flex-wrap justify-between gap-2 border-t border-border pt-3">
-          <dt className="text-muted-foreground">Saldo após pagamento</dt>
+          <dt className="text-muted-foreground">{copyPt.balanceAfterPayment}</dt>
           <dd className="font-numeric font-semibold">
             {balanceLabel({ loading: state.loading, ready, remaining })}
           </dd>
@@ -94,8 +95,7 @@ function PaymentSummaryDetails({
       </dl>
       {state.draft.items.length > 1 && (
         <p className="text-caption text-muted-foreground">
-          As cobranças estão agrupadas por recebimento. Data e forma de pagamento se aplicam a todo
-          o lote.
+          {copyPt.chargesGroupedReceiptDateFormPaymentApplyWholeLot}
         </p>
       )}
     </>
@@ -111,7 +111,7 @@ function InterestSummary({
 }): ReactJSX.Element {
   return (
     <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1">
-      <dt className="text-muted-foreground">Novos juros</dt>
+      <dt className="text-muted-foreground">{copyPt.newInterest}</dt>
       <dd className="shrink-0 font-numeric">{money(interest)}</dd>
       <dd className="col-span-full text-muted-foreground">
         <PaymentInterest state={state} />
@@ -129,7 +129,7 @@ function balanceLabel({
   ready: boolean;
   remaining: number;
 }): string {
-  if (loading) return "Calculando…";
+  if (loading) return copyPt.calculating;
   if (ready) return money(remaining);
-  return "Prévia indisponível";
+  return copyPt.unavailablePreview;
 }

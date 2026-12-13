@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../../i18n/pt";
 import type { JSX as ReactJSX, Dispatch, SetStateAction } from "react";
 import { useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import type { StaffRole } from "@lazuli/auth";
 import { Badge, Button, type ButtonProps, CommandMenu, type CommandMenuItem } from "@lazuli/ui";
+import { useLocale } from "~/i18n/locale";
 import { contextCommands, entityCommands, pageCommands } from "./catalog";
 import { useCommandSearch } from "./logic";
 import {
@@ -52,9 +53,9 @@ type PaletteControls = {
 
 function commandGroup(input: { scoped: boolean; first: boolean; query: string }): string {
   const { scoped, first, query } = input;
-  if (scoped) return "Destinos do aluno";
-  if (!query) return "Ir para";
-  return first ? "Melhor resultado" : "Outros destinos";
+  if (scoped) return copyPt.studentDestinations;
+  if (!query) return copyPt.goTo;
+  return first ? copyPt.bestResult : copyPt.otherDestinations;
 }
 
 function usePaletteControls(pathname: string, studentSection: string | null): PaletteControls {
@@ -105,22 +106,40 @@ function useRankedPaletteCommands(input: {
   lookupData: ReturnType<typeof useCommandSearch>["data"];
 }): Command[] {
   const { role, pathname, studentSection, scope, query, lookupData } = input;
+  const { translate } = useLocale();
   return useMemo(() => {
     const context = { pathname, studentSection };
+    function localize(command: Command): Command {
+      return {
+        ...command,
+        title: translate(command.title),
+        section: translate(command.section),
+        description: translate(command.description),
+        keywords: [...command.keywords, command.title],
+      };
+    }
     if (scope) {
       const actions: Command[] = (scope.command.actions ?? []).map((action) => ({
         ...action,
         kind: "action",
-        section: "Destinos do aluno",
+        section: copyPt.studentDestinations,
         keywords: [action.description],
       }));
-      return rankCommands(actions, { query, context });
+      return rankCommands(
+        actions.map((command) => localize(command)),
+        { query, context },
+      );
     }
     return rankCommands(
-      [...contextCommands(role, pathname), ...pageCommands(role), ...entityCommands(lookupData)],
+      [
+        ...[...contextCommands(role, pathname), ...pageCommands(role)].map((command) =>
+          localize(command),
+        ),
+        ...entityCommands(lookupData),
+      ],
       { query, context },
     ).map((command) => preferredCommand(command, { intent: searchIntent(query), context }));
-  }, [scope, pathname, studentSection, role, query, lookupData]);
+  }, [scope, pathname, studentSection, role, query, lookupData, translate]);
 }
 
 function usePaletteItems(input: {
@@ -149,7 +168,7 @@ function usePaletteItems(input: {
 }
 
 function studentCommandHint(command: Command): string {
-  return command.href.includes("financeiro") ? "Financeiro" : "Pedagógico";
+  return command.href.includes("financeiro") ? copyPt.finance : copyPt.academics;
 }
 
 export function CommandPalette({ role }: { role: StaffRole }): ReactJSX.Element {
@@ -226,12 +245,12 @@ function PaletteMenuView({
 // Dialog.Trigger renders this element with its own props (onClick, aria-expanded, ref).
 export function PaletteTrigger(props: ButtonProps): ReactJSX.Element {
   return (
-    <Button variant="ghost" size="compact-responsive" aria-label="Buscar no sistema" {...props}>
+    <Button variant="ghost" size="compact-responsive" aria-label={copyPt.searchLazuli} {...props}>
       <Search className="md:hidden" aria-hidden="true" />
       <Badge className="hidden md:inline-flex" aria-hidden="true">
-        ⌘ + K
+        {copyPt.k}
       </Badge>
-      <span>Buscar</span>
+      <span>{copyPt.search}</span>
     </Button>
   );
 }

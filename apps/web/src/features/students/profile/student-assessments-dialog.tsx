@@ -1,5 +1,6 @@
 "use client";
-
+import { formatMessage } from "../../../i18n/format-message";
+import copyPt from "../../../i18n/pt";
 import type { ReactElement } from "react";
 import { ArrowUpRight, ChartNoAxesCombined } from "lucide-react";
 import {
@@ -24,7 +25,7 @@ export function StudentAssessmentsDialog({
   studentId,
   studentName,
   progressId,
-  triggerLabel = "Ver avaliações e notas",
+  triggerLabel = copyPt.seeReviewsAndGrades,
   triggerValue,
 }: Props): ReactElement {
   return (
@@ -61,13 +62,13 @@ function AssessmentsTrigger({
             variant="link"
             size="inline"
             className="[--interactive:var(--brand-link)] [--interactive-hover:var(--brand-link-hover)] [--interactive-active:var(--brand-link-active)]"
-            aria-label={`${triggerLabel} de ${studentName}`}
+            aria-label={formatMessage(copyPt.formatOf3, triggerLabel, studentName)}
           />
         ) : (
           <button
             type="button"
             className="inline-flex min-h-8 cursor-pointer items-center justify-end gap-1 rounded-sm font-numeric tabular-nums text-foreground transition-colors hover:text-interactive focus-visible:outline-none focus-visible:shadow-focus"
-            aria-label={`${triggerLabel} de ${studentName}`}
+            aria-label={formatMessage(copyPt.formatOf3, triggerLabel, studentName)}
             title={triggerLabel}
           />
         )

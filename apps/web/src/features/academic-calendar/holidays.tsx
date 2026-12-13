@@ -1,4 +1,6 @@
 "use client";
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import { RotateCcw } from "lucide-react";
 import styles from "./configuration.module.css";
 import { useEffect, useState, type ReactElement, type Dispatch, type SetStateAction } from "react";
@@ -108,7 +110,7 @@ function HolidayDialog({
       size="extra-wide"
       compactHeader
       actionSize="sm"
-      title="Buscar feriados"
+      title={copyPt.searchHolidays}
       formId="calendar-holidays"
       firstField="holiday-year"
       submitLabel={holidaySubmitLabel(state)}
@@ -141,7 +143,7 @@ function HolidayForm({ state }: { state: HolidayState }): ReactElement {
       <fieldset disabled={preview.isPending} className="grid min-w-0 gap-4">
         <HolidayFilters state={state} />
         {query.isPending && (
-          <div role="status" aria-label="Buscando feriados" className={styles.holidays}>
+          <div role="status" aria-label={copyPt.searchingForHolidays} className={styles.holidays}>
             {Array.from({ length: 15 }, (_value, index) => (
               <div key={index} className={styles.holiday}>
                 <InlineSkeleton shape="block" />
@@ -155,7 +157,7 @@ function HolidayForm({ state }: { state: HolidayState }): ReactElement {
         )}
         {query.error && (
           <Button type="button" variant="secondary" onClick={() => void query.refetch()}>
-            <RotateCcw aria-hidden="true" /> Tentar novamente
+            <RotateCcw aria-hidden="true" /> {copyPt.tryAgain2}
           </Button>
         )}
         {query.data && <HolidayResults result={query.data} state={state} />}
@@ -173,7 +175,7 @@ function HolidayFilters({
     <div className={styles.filters}>
       <SelectControl
         name="holiday-year"
-        label="Ano"
+        label={copyPt.year}
         value={String(year)}
         onChange={(value) => {
           setYear(Number(value));
@@ -187,14 +189,14 @@ function HolidayFilters({
 
       <SelectControl
         name="holiday-state"
-        label="Estado"
+        label={copyPt.state}
         value={state}
         onChange={(value) => {
           setState(value);
           setExcluded([]);
         }}
         choices={[
-          { value: "BR", label: "Somente nacionais" },
+          { value: "BR", label: copyPt.nationalOnly },
           ...states.map((value) => ({ value, label: value })),
         ]}
       />
@@ -233,7 +235,7 @@ function HolidayResults({
                   <span className="block break-words">{row.title}</span>
                   <span className="text-caption text-muted-foreground">
                     {formatDateOnlyBR(row.date)}
-                    {registered ? " · já cadastrado" : ""}
+                    {registered ? " " + copyPt.bulletAlreadyRegistered : ""}
                   </span>
                 </span>
               </label>
@@ -245,34 +247,34 @@ function HolidayResults({
         <p className="text-caption text-muted-foreground">
           {result.stateCovered ? (
             <>
-              Inclui o feriado estadual de 8 de julho, conforme o{" "}
+              {copyPt.includesStateHolidayJuly8According}{" "}
               <a
                 className="text-interactive underline"
                 href={result.stateSource!}
                 target="_blank"
                 rel="noreferrer"
               >
-                calendário oficial de Sergipe
+                {copyPt.sergipeOfficialCalendar}
               </a>
               .
             </>
           ) : (
-            `Não há fonte estadual cadastrada para ${state} neste ano. Inclua as datas estaduais manualmente.`
+            formatMessage(copyPt.formatNoStateCalendarSourceIsRegisteredForThisYear, state)
           )}
         </p>
       )}
       <p className="text-caption text-muted-foreground">
-        Fonte: {result.source}. Revise os pontos facultativos. Datas municipais e da escola:
-        Adicionar intervalo.
+        {copyPt.source} {result.source}
+        {copyPt.reviewOptionalHolidaysForMunicipalAndSchoolDatesSelect}
       </p>
     </>
   );
 }
 
 function holidaySubmitLabel({ query, selected, exists }: HolidayState): string {
-  if (query.isPending) return "Buscando feriados…";
-  if (selected.length > 0) return `Conferir ${selected.length} datas`;
+  if (query.isPending) return copyPt.lookingForHolidays;
+  if (selected.length > 0) return formatMessage(copyPt.formatReviewDates, selected.length);
   return query.data?.days.every((row) => exists(row.sourceKey, row.date))
-    ? "Todos cadastrados"
-    : "Selecione as datas";
+    ? copyPt.allRegistered
+    : copyPt.selectDates;
 }

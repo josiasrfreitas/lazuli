@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../../i18n/pt";
 import { useState, type JSX as ReactJSX } from "react";
 import type { RouterOutputs } from "@lazuli/api";
 import { Check, Download, FileCheck2, FileUp } from "lucide-react";
@@ -53,7 +53,7 @@ export function TeacherPlacement({ visit }: { visit: Visit }): ReactJSX.Element 
   };
   return (
     <section className="grid min-w-0 grid-cols-1 gap-3">
-      <h3 className="text-sm font-semibold">Prova de nivelamento</h3>
+      <h3 className="text-sm font-semibold">{copyPt.placementTest3}</h3>
       <PlacementContent visit={visit} actions={actions} />
       {(result.error || download.error) && (
         <ToastAlert variant="destructive">
@@ -94,10 +94,14 @@ function PlacementContent({
         title={visit.assessment.fileName}
       >
         <Download aria-hidden="true" />
-        <span className="min-w-0 truncate">Baixar {visit.assessment.fileName}</span>
+        <span className="min-w-0 truncate">
+          {copyPt.download} {visit.assessment.fileName}
+        </span>
       </Button>
       {visit.assessment.stage && (
-        <p className="text-sm">Estágio registrado: {visit.assessment.stage.name}</p>
+        <p className="text-sm">
+          {copyPt.stageRegistered2} {visit.assessment.stage.name}
+        </p>
       )}
       {actions.canEdit && <PlacementResultForm visit={visit} actions={actions} />}
       <CorrectedEvidence visit={visit} actions={actions} />
@@ -109,11 +113,11 @@ function OriginalPrompt({ onAttach }: { onAttach: () => void }): ReactJSX.Elemen
   return (
     <div className="grid justify-items-start gap-3">
       <p className="text-caption text-muted-foreground">
-        Envie uma foto ou PDF da prova aplicada. Depois, registre o estágio indicado.
+        {copyPt.sendPhotoOrPdfAppliedTestRegisterSpecifiedStage}
       </p>
       <Button size="sm" onClick={onAttach}>
         <FileUp />
-        Anexar prova
+        {copyPt.attachTest}
       </Button>
     </div>
   );
@@ -138,7 +142,7 @@ function PlacementResultForm({
     >
       <StageChoice visitId={visit.id} stageId={stageId} onChange={setStageId} />
       <label className="grid gap-1 text-caption">
-        Observações da correção
+        {copyPt.remarksOfTheCorrection}
         <Textarea
           size="sm"
           rows={2}
@@ -149,11 +153,11 @@ function PlacementResultForm({
       </label>
       <Button type="submit" size="sm" className="w-fit" disabled={!stageId || actions.saving}>
         <Check aria-hidden="true" />
-        {actions.saving ? "Salvando…" : "Registrar resultado"}
+        {actions.saving ? copyPt.savingEllipsis : copyPt.registerResult}
       </Button>
       {actions.saved && (
         <p role="status" className="text-sm text-success">
-          Resultado salvo.
+          {copyPt.resultSaved}
         </p>
       )}
     </form>
@@ -173,7 +177,7 @@ function StageChoice({
   return (
     <>
       <TeacherQueryState
-        label="Carregando estágios"
+        label={copyPt.loadingStages}
         pending={stages.isPending}
         error={stages.error}
         retry={() => void stages.refetch()}
@@ -181,7 +185,7 @@ function StageChoice({
       {stages.data && (
         <SelectControl
           name={`placement-stage-${visitId}`}
-          label="Estágio indicado"
+          label={copyPt.indicatedStage}
           value={stageId}
           onChange={onChange}
           choices={stages.data.map((row) => ({ value: row.id, label: row.name }))}
@@ -202,7 +206,7 @@ function CorrectedEvidence({
     <div className="grid min-w-0 justify-items-start gap-2 border-t border-border pt-3">
       <h4 className="flex items-center gap-1.5 text-caption font-medium">
         <FileCheck2 aria-hidden="true" className="size-4" />
-        Prova corrigida · opcional
+        {copyPt.correctionTestOptional}
       </h4>
       <CorrectedAction visit={visit} actions={actions} />
     </div>
@@ -226,7 +230,7 @@ function CorrectedAction({
         title={visit.assessment.correctedFile.fileName}
       >
         <Download />
-        Baixar prova corrigida
+        {copyPt.downloadCorrectedTest}
       </Button>
     );
   }
@@ -234,9 +238,9 @@ function CorrectedAction({
     return (
       <Button variant="secondary" size="sm" onClick={() => actions.attach("CORRECTED")}>
         <FileUp />
-        Anexar prova corrigida
+        {copyPt.attachTestCorrected}
       </Button>
     );
   }
-  return <p className="text-caption text-muted-foreground">Nenhuma versão corrigida anexada.</p>;
+  return <p className="text-caption text-muted-foreground">{copyPt.noCorrectedVersionAttached}</p>;
 }

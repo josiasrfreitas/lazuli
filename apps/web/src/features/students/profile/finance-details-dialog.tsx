@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../../../i18n/pt";
 import { useQueryState } from "nuqs";
 import { useRef, useState, type ReactElement } from "react";
 import { FileText, ReceiptText } from "lucide-react";
@@ -129,7 +129,7 @@ function DetailsHeader({
     <DialogHeader>
       <div className={styles.header}>
         <div className={styles.identity}>
-          <DialogTitle>Contrato e detalhes</DialogTitle>
+          <DialogTitle>{copyPt.contractAndDetails}</DialogTitle>
           <DialogDescription>{name}</DialogDescription>
         </div>
         {hasReceipts && (
@@ -175,7 +175,7 @@ function DetailsNavigation({
 }): ReactElement {
   return (
     <SegmentedControl
-      aria-label="Conteúdo dos detalhes financeiros"
+      aria-label={copyPt.contentOfFinancialDetails}
       size="sm"
       value={view}
       disabled={pending}
@@ -184,10 +184,10 @@ function DetailsNavigation({
       }}
     >
       <SegmentedControlItem value="contract">
-        <FileText aria-hidden="true" className="mr-1.5 size-3.5" /> Contrato
+        <FileText aria-hidden="true" className="mr-1.5 size-3.5" /> {copyPt.contract}
       </SegmentedControlItem>
       <SegmentedControlItem value="payments">
-        <ReceiptText aria-hidden="true" className="mr-1.5 size-3.5" /> Recebimentos
+        <ReceiptText aria-hidden="true" className="mr-1.5 size-3.5" /> {copyPt.receipts2}
       </SegmentedControlItem>
     </SegmentedControl>
   );

@@ -1,5 +1,6 @@
 "use client";
-
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import type { JSX as ReactJSX, ReactNode } from "react";
 import { useMemo, useState } from "react";
 import { trpc } from "~/lib/trpc";
@@ -26,7 +27,8 @@ function sessionHeader(session: ClassRecord["session"] | undefined): {
   description: string | undefined;
   back: string;
 } {
-  if (!session) return { title: "Chamada", description: undefined, back: "/professor/agenda" };
+  if (!session)
+    return { title: copyPt.attendance2, description: undefined, back: "/professor/agenda" };
   return {
     title: session.className,
     description: sessionDescription(session),
@@ -35,8 +37,14 @@ function sessionHeader(session: ClassRecord["session"] | undefined): {
 }
 
 function sessionDescription(session: ClassRecord["session"]): string {
-  const format = session.format === "ONLINE" ? "Online" : "Presencial";
-  return `Chamada · ${lessonDateLabel(session.date)} · ${session.startTime}–${session.endTime} · ${format}`;
+  const format = session.format === "ONLINE" ? copyPt.online : copyPt.inPerson;
+  return formatMessage(
+    copyPt.formatAttendance,
+    lessonDateLabel(session.date),
+    session.startTime,
+    session.endTime,
+    format,
+  );
 }
 
 export function TeacherAttendancePage({ sessionId }: { sessionId: string }): ReactJSX.Element {
@@ -52,7 +60,7 @@ export function TeacherAttendancePage({ sessionId }: { sessionId: string }): Rea
   return (
     <TeacherPage {...sessionHeader(session)}>
       <TeacherQueryState
-        label="Carregando chamada"
+        label={copyPt.loadingAttendance}
         pending={detail.isPending || status.isPending}
         error={detail.error ?? status.error}
         retry={() => {

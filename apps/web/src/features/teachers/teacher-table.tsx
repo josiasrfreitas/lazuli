@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 import { trpc } from "~/lib/trpc";
 
@@ -34,7 +35,7 @@ export function TeacherTable({
   );
   return (
     <DataTable
-      label="Docentes"
+      label={copyPt.teachers}
       loadingRows={pagination.pageSize}
       columns={teacherColumns({
         href,
@@ -48,8 +49,8 @@ export function TeacherTable({
       updating={isFetching}
       errorTitle="Não foi possível carregar os docentes"
       empty={{
-        title: "Nenhum docente cadastrado",
-        description: "Em Colaboradores, marque “Atua como docente” no cadastro da pessoa.",
+        title: copyPt.noRegisteredTeacher,
+        description: copyPt.staffMembersMarkActAsTeacherPersonsRegistration,
       }}
       pagination={{
         ...tablePaginationPropsFor(pagination, data),
@@ -63,10 +64,10 @@ function scoreLabel(
   query: { isError: boolean; data: Record<string, number | null> | undefined },
   id: string,
 ): ReactElement | string {
-  if (query.isError) return "Indisponível";
+  if (query.isError) return copyPt.unavailable;
   if (!query.data) return "…";
   const value = query.data[id];
-  return typeof value === "number" ? <HealthScoreValue value={value} /> : "Sem dados";
+  return typeof value === "number" ? <HealthScoreValue value={value} /> : copyPt.noData;
 }
 
 type TeacherRow = RouterOutputs["teachers"]["list"]["rows"][number];
@@ -82,16 +83,16 @@ function teacherTableState({
 }
 const appointmentHoursColumn: DataTableColumn<TeacherRow> = {
   id: "appointmentHours",
-  header: <span className="whitespace-normal">Horas de atendimento</span>,
+  header: <span className="whitespace-normal">{copyPt.hoursOfAppointment}</span>,
   width: "standard",
   cell: (row) => (
     <div
       className="grid gap-1"
-      title="Horas realizadas com registro concluído / previstas no mês. 1 hora-aula = 60 minutos."
+      title={copyPt.hoursTaughtWithCompletedRecordsScheduledHoursThisMonth}
     >
       <span className="font-numeric tabular-nums">
         {hoursLabel(row.appointmentHours.completedMinutes)} /{" "}
-        {hoursLabel(row.appointmentHours.plannedMinutes)} h
+        {hoursLabel(row.appointmentHours.plannedMinutes)} {copyPt.h}
       </span>
     </div>
   ),
@@ -106,7 +107,7 @@ function teacherColumns({
   return [
     {
       id: "name",
-      header: "Docente",
+      header: copyPt.teacher,
       width: "medium",
       cell: (row) => (
         <IntentLink
@@ -124,7 +125,7 @@ function teacherColumns({
     },
     {
       id: "email",
-      header: "E-mail",
+      header: copyPt.email,
       width: "medium",
       cell: (row) => (
         <span title={row.email} className="block truncate text-muted-foreground">
@@ -134,13 +135,13 @@ function teacherColumns({
     },
     {
       id: "classes",
-      header: "Turmas",
+      header: copyPt.classes,
       width: "narrow",
       numeric: true,
       cell: (row) => (
         <span
           className="font-numeric tabular-nums"
-          title="Turmas atuais sob responsabilidade do docente"
+          title={copyPt.currentClassesUnderTheResponsibilityOfTheTeacher}
         >
           {row.classCount}
         </span>
@@ -148,7 +149,7 @@ function teacherColumns({
     },
     {
       id: "score",
-      header: <span className="whitespace-normal">Score médio</span>,
+      header: <span className="whitespace-normal">{copyPt.averageScore}</span>,
       width: "standard",
       numeric: true,
       cell: (row) => score(row.id),
@@ -157,13 +158,13 @@ function teacherColumns({
     appointmentHoursColumn,
     {
       id: "activity",
-      header: "Atuação",
+      header: copyPt.assignment,
       width: "narrow",
       cell: (row) => <TeacherStatus departure={row.teacherProfile?.departureDate} today={today} />,
     },
     {
       id: "access",
-      header: <span className="whitespace-normal">Acesso ao sistema</span>,
+      header: <span className="whitespace-normal">{copyPt.accessToTheSystem}</span>,
       width: "standard",
       cell: (row) => <TeacherAccess row={row} today={today} />,
     },
@@ -178,7 +179,7 @@ function TeacherAccess({ row, today }: TeacherAccessInput): ReactElement {
       row.teacherProfile.departureDate.toISOString().slice(0, ISO_DATE_LENGTH) > today);
   return (
     <Badge variant={enabled ? "success" : "neutral"}>
-      {enabled ? "Habilitado" : "Não habilitado"}
+      {enabled ? copyPt.enabled : copyPt.unenabled}
     </Badge>
   );
 }
@@ -211,22 +212,22 @@ function monthlyHoursColumn(today: string): DataTableColumn<TeacherRow> {
     id: "monthlyHours",
     header: (
       <span className={styles.hoursHeader}>
-        Horas · {today.slice(MONTH_START, MONTH_END)}/{today.slice(0, YEAR_END)}
+        {copyPt.hours} {today.slice(MONTH_START, MONTH_END)}/{today.slice(0, YEAR_END)}
       </span>
     ),
     width: "standard",
     cell: (row) => (
       <div
         className={styles.hours}
-        title="Horas realizadas com registro concluído / previstas no mês. 1 hora-aula = 60 minutos."
+        title={copyPt.hoursTaughtWithCompletedRecordsScheduledHoursThisMonth}
       >
         <span className="font-numeric tabular-nums">
           {hoursLabel(row.monthlyHours.completedMinutes)} /{" "}
-          {hoursLabel(row.monthlyHours.plannedMinutes)} h
+          {hoursLabel(row.monthlyHours.plannedMinutes)} {copyPt.h}
         </span>
         <progress
           className={styles.progress}
-          aria-label="Progresso das horas realizadas no mês"
+          aria-label={copyPt.progressOfHoursInTheMonth}
           max={row.monthlyHours.plannedMinutes || 1}
           value={Math.min(row.monthlyHours.completedMinutes, row.monthlyHours.plannedMinutes)}
         />

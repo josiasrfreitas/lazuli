@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import { useState, type ReactElement } from "react";
 import { Field, Input, Label } from "@lazuli/ui";
 import { TaskDialog } from "~/features/shared/task-form";
@@ -21,7 +22,7 @@ export function RiskLimitDialog({ board, onClose, onFeedback }: Props): ReactEle
   const mutation = trpc.semesterOrganization.riskLimit.useMutation({
     onSuccess: async () => {
       await refresh();
-      onFeedback("Limite de alunos atualizado.");
+      onFeedback(copyPt.upToDateStudentLimit);
       onClose();
     },
   });
@@ -29,7 +30,7 @@ export function RiskLimitDialog({ board, onClose, onFeedback }: Props): ReactEle
     <TaskDialog
       compactHeader
       size="compact"
-      title="Alerta de turma em risco"
+      title={copyPt.classAlertAtRisk}
       description={board.semester.name}
       firstField="formation-limit"
       formId="formation-risk"
@@ -48,10 +49,7 @@ export function RiskLimitDialog({ board, onClose, onFeedback }: Props): ReactEle
         }}
       >
         <RiskLimitField value={limit} onChange={setLimit} />
-        <p className={styles.small}>
-          Turmas com menos alunos que esse limite aparecem em risco. A equipe decide se a turma
-          continua.
-        </p>
+        <p className={styles.small}>{copyPt.classesFewerStudentsThanLimitAppearIfClassContinues}</p>
       </form>
     </TaskDialog>
   );
@@ -68,7 +66,7 @@ export function PostponeDialog({
   const mutation = trpc.semesterOrganization.postpone.useMutation({
     onSuccess: async () => {
       await refresh();
-      onFeedback("Início adiado. As entradas afetadas voltaram para revisão.");
+      onFeedback(copyPt.theAffectedEntriesReturnedForReview);
       onClose();
     },
   });
@@ -76,7 +74,7 @@ export function PostponeDialog({
     <TaskDialog
       compactHeader
       size="compact"
-      title="Adiar início da turma"
+      title={copyPt.postponeClassStart}
       description={plan.name}
       firstField="formation-start"
       formId="formation-postpone"
@@ -97,7 +95,7 @@ export function PostponeDialog({
             next <= toDateOnlySaoPaulo(new Date()) ||
             next > dateOnly(board.semester.endDate)
           ) {
-            setError("Informe uma data futura, depois do início atual e dentro do período.");
+            setError(copyPt.enterFutureDateAfterCurrentStartWithinPeriod);
             return;
           }
           if (!mutation.isPending)
@@ -105,8 +103,8 @@ export function PostponeDialog({
         }}
       >
         <p className={styles.small}>
-          Início previsto em {formatDateOnlyBR(dateOnly(plan.startDate))}. Entradas agendadas para
-          antes da nova data precisarão de confirmação.
+          {copyPt.expectedStartOn} {formatDateOnlyBR(dateOnly(plan.startDate))}
+          {copyPt.entriesScheduledBeforeTheNewDateWillNeedConfirmation}
         </p>
         <PostponedStartField
           value={value}
@@ -130,9 +128,7 @@ export function RiskLimitField({
 }): ReactElement {
   return (
     <Field>
-      <Label htmlFor="formation-limit">
-        Até quantos alunos confirmados na turma ou pré-confirmados?
-      </Label>
+      <Label htmlFor="formation-limit">{copyPt.howManyStudentsConfirmedClassOrPreConfirmed}</Label>
       <Input
         id="formation-limit"
         name="formation-limit"
@@ -159,8 +155,8 @@ export function PostponedStartField({
   return (
     <TextControl
       name="formation-start"
-      label="Nova data de início"
-      placeholder="dd/mm/aaaa"
+      label={copyPt.newStartDate}
+      placeholder={copyPt.ddMmYyyyLabel}
       inputMode="numeric"
       value={value}
       error={error}

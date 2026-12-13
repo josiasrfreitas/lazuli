@@ -1,4 +1,6 @@
 "use client";
+import { formatMessage } from "../../../i18n/format-message";
+import copyPt from "../../../i18n/pt";
 import { useEffect, useState, type ReactElement } from "react";
 import { useRouter } from "next/navigation";
 import { parseAsString, parseAsStringLiteral, useQueryState } from "nuqs";
@@ -32,7 +34,11 @@ import { useBatchEntry, type BatchEntryState } from "./use-batch-entry";
 import { BatchRow } from "./batch-row";
 import styles from "./batch.module.css";
 
-const UNIT_LABELS = { BLOCK_ONE: "1ª unidade", BLOCK_TWO: "2ª unidade", RECOVERY: "Recuperação" };
+const UNIT_LABELS = {
+  BLOCK_ONE: copyPt.value1StUnit,
+  BLOCK_TWO: copyPt.value2NdUnit,
+  RECOVERY: copyPt.remedialWork,
+};
 
 /** "Lançar notas da turma": one slot (unit + competence + date), every student in one column. */
 export function ClassGradeEntryPage(): ReactElement {
@@ -45,7 +51,7 @@ export function ClassGradeEntryPage(): ReactElement {
   const back = current ? `/avaliacoes?turma=${current.id}` : "/avaliacoes";
   return (
     <TeacherPage
-      title="Lançar notas"
+      title={copyPt.releaseGrades}
       description={current ? `${current.name} · ${current.semester}` : undefined}
       back={back}
       onBack={(event) => {
@@ -58,11 +64,11 @@ export function ClassGradeEntryPage(): ReactElement {
         pending={classes.isPending}
         error={classes.error}
         retry={() => void classes.refetch()}
-        label="Carregando turmas"
+        label={copyPt.loadingClasses}
         loading={<ClassPerformanceLoading />}
       />
       {classes.data?.length === 0 && (
-        <p className="text-sm text-muted-foreground">Nenhuma turma sob sua responsabilidade.</p>
+        <p className="text-sm text-muted-foreground">{copyPt.noClassUnderYourResponsibility}</p>
       )}
       {current && <ClassEntry key={current.id} classId={current.id} onDirtyChange={setDirty} />}
       {leaving && (
@@ -80,11 +86,11 @@ export function ClassGradeEntryPage(): ReactElement {
 }
 
 const LEAVE_COPY = {
-  title: "Descartar as notas não salvas?",
-  description: "Há notas lançadas que ainda não foram salvas.",
-  consequence: "Se voltar agora, essas notas serão perdidas.",
-  discard: "Descartar",
-  keep: "Continuar lançando",
+  title: copyPt.discardUnsavedGrades,
+  description: copyPt.thereAreGradesThatHaveNotBeenSavedYet,
+  consequence: copyPt.ifYouComeBackNowThoseWillBeLost,
+  discard: copyPt.discard,
+  keep: copyPt.continueLaunching,
 };
 
 type DirtyListener = (dirty: boolean) => void;
@@ -103,7 +109,7 @@ function ClassEntry({
         pending={query.isPending}
         error={query.error}
         retry={() => void query.refetch()}
-        label="Carregando alunos"
+        label={copyPt.loadingStudents}
         loading={<ClassPerformanceLoading />}
       />
     );
@@ -111,7 +117,7 @@ function ClassEntry({
     return (
       <Panel>
         <p className="text-sm text-muted-foreground">
-          Nenhum aluno com percurso vigente nesta turma.
+          {copyPt.noStudentsWithCurrentCourseInThisClass}
         </p>
       </Panel>
     );
@@ -207,7 +213,12 @@ function StudentList({
   return (
     <Panel
       title={`${COMPETENCE_LABELS[competence]} · ${UNIT_LABELS[phase]}`}
-      description={`${rows.length} ${rows.length === 1 ? "aluno" : "alunos"} · Enter leva ao próximo aluno · notas de 0 a 100, corte ${PASS}`}
+      description={formatMessage(
+        copyPt.formatEnterMovesToTheNextStudentGradesFrom0,
+        rows.length,
+        rows.length === 1 ? "aluno" : "alunos",
+        PASS,
+      )}
       labelledBy="batch-students"
     >
       <ul className={styles.list}>
@@ -249,11 +260,11 @@ function SlotSetup({
   onStage: (value: string) => void;
 }): ReactElement {
   return (
-    <Panel title="O que você está lançando" labelledBy="batch-setup">
+    <Panel title={copyPt.whatAreYouThrowing} labelledBy="batch-setup">
       <div className={styles.setup}>
         <div className={styles.setupRow}>
           <SlotChoice
-            label="Unidade"
+            label={copyPt.unit}
             value={slot.phase}
             options={PHASES.map((item) => ({ value: item, label: UNIT_LABELS[item] }))}
             onChange={(value) => onPhase(value as BatchSlot["phase"])}
@@ -261,12 +272,12 @@ function SlotSetup({
           <DateField entry={entry} />
         </div>
         <SlotChoice
-          label="Competência"
+          label={copyPt.billingPeriod}
           value={slot.competence}
           options={COMPETENCES.map((item) => ({
             value: item,
             label: COMPETENCE_LABELS[item],
-            short: item === "PARTICIPATION" ? "Particip." : undefined,
+            short: item === "PARTICIPATION" ? copyPt.participation : undefined,
           }))}
           onChange={(value) => onCompetence(value as BatchSlot["competence"])}
         />
@@ -274,11 +285,11 @@ function SlotSetup({
           <div className="w-full sm:w-64">
             <SelectControl
               name="batch-stage"
-              label="Estágio"
+              label={copyPt.stage}
               value={stage}
               onChange={onStage}
               choices={[
-                { value: "all", label: "Todos os estágios" },
+                { value: "all", label: copyPt.allStages },
                 ...stages.map(([value, label]) => ({ value, label })),
               ]}
             />
@@ -286,11 +297,11 @@ function SlotSetup({
         )}
         {slot.phase === "RECOVERY" && (
           <Field className="max-w-xl">
-            <Label htmlFor="batch-recovery">Recuperação realizada</Label>
+            <Label htmlFor="batch-recovery">{copyPt.recoveryCarriedOut}</Label>
             <Input
               id="batch-recovery"
               value={entry.recoveryReason}
-              placeholder="Ex.: revisão orientada e nova prova oral"
+              placeholder={copyPt.eGTargetedReviewAndNewOralTest}
               onChange={(event) => entry.setRecoveryReason(event.target.value)}
             />
           </Field>
@@ -313,7 +324,7 @@ function orderForSlot(rows: Assessment[], slot: BatchSlot): Assessment[] {
 
 function unitsAverage(row: Assessment, competence: BatchSlot["competence"]): string | null {
   const average = row.results.find((item) => item.competence === competence)?.average ?? null;
-  return average === null ? null : `Média das unidades: ${formatScore(average)}`;
+  return average === null ? null : formatMessage(copyPt.formatUnitAverage, formatScore(average));
 }
 
 function SlotChoice({
@@ -366,12 +377,12 @@ function SlotChoice({
 function DateField({ entry }: { entry: BatchEntryState }): ReactElement {
   return (
     <Field className="w-40">
-      <Label htmlFor="batch-date">Data das notas novas</Label>
+      <Label htmlFor="batch-date">{copyPt.dateOfNewGrades}</Label>
       <Input
         id="batch-date"
         inputMode="numeric"
         autoComplete="off"
-        placeholder="dd/mm/aaaa"
+        placeholder={copyPt.ddMmYyyyLabel}
         value={entry.date}
         invalid={Boolean(entry.dateError)}
         onChange={(event) => entry.setDate(maskDateBR(event.target.value))}
@@ -386,12 +397,12 @@ function SaveBar({ entry }: { entry: BatchEntryState }): ReactElement {
     <div className={styles.bar}>
       {entry.needsCorrection && (
         <Field>
-          <Label htmlFor="batch-correction">Justificativa da correção</Label>
+          <Label htmlFor="batch-correction">{copyPt.justificationOfCorrection}</Label>
           <Input
             id="batch-correction"
             size="sm"
             value={entry.correctionReason}
-            placeholder="Por que as notas confirmadas mudaram?"
+            placeholder={copyPt.whyDidTheConfirmedGradesChange}
             onChange={(event) => entry.setCorrectionReason(event.target.value)}
           />
         </Field>
@@ -402,7 +413,7 @@ function SaveBar({ entry }: { entry: BatchEntryState }): ReactElement {
         </p>
         <Button type="submit" data-batch-save="" loading={entry.pending} disabled={!entry.dirty}>
           <Save aria-hidden="true" />
-          Salvar notas
+          {copyPt.saveGrades}
         </Button>
       </div>
     </div>
@@ -411,14 +422,15 @@ function SaveBar({ entry }: { entry: BatchEntryState }): ReactElement {
 
 function SaveSummary({ entry }: { entry: BatchEntryState }): ReactElement | string {
   if (entry.notice) return <span className={styles.notice}>{entry.notice}</span>;
-  if (entry.changedCount === 0) return "Digite as notas; nada é salvo até você confirmar.";
+  if (entry.changedCount === 0) return copyPt.enterTheGradesNothingIsSavedUntilYouConfirm;
   return (
     <>
-      <strong>{entry.changedCount}</strong> {entry.changedCount === 1 ? "alteração" : "alterações"}
+      <strong>{entry.changedCount}</strong>{" "}
+      {entry.changedCount === 1 ? copyPt.change3 : copyPt.changes}
       {entry.belowCount > 0 && (
         <>
           {" · "}
-          <strong>{entry.belowCount}</strong> abaixo de {PASS}
+          <strong>{entry.belowCount}</strong> {copyPt.below2} {PASS}
         </>
       )}
     </>

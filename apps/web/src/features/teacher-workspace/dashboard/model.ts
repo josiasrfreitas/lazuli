@@ -1,3 +1,5 @@
+import { formatMessage } from "../../../i18n/format-message";
+import copyPt from "../../../i18n/pt";
 import type { RouterOutputs } from "@lazuli/api";
 import { trpc, type QueryResult } from "~/lib/trpc";
 import type { KitTone } from "../kit/kit";
@@ -15,10 +17,10 @@ const METRICS_STALE_MS = 60_000;
 
 /** Same thresholds as the coordination; "em formação" means too little evidence yet. */
 export const HEALTH: Record<HealthLevel, { label: string; tone: KitTone; rank: number }> = {
-  PRIORITY: { label: "Prioridade", tone: "absent", rank: 0 },
-  ATTENTION: { label: "Em atenção", tone: "warning", rank: 1 },
-  HEALTHY: { label: "Saudável", tone: "present", rank: 2 },
-  INSUFFICIENT_DATA: { label: "Em formação", tone: "neutral", rank: 3 },
+  PRIORITY: { label: copyPt.priority, tone: "absent", rank: 0 },
+  ATTENTION: { label: copyPt.needsAttention, tone: "warning", rank: 1 },
+  HEALTHY: { label: copyPt.healthy, tone: "present", rank: 2 },
+  INSUFFICIENT_DATA: { label: copyPt.inTraining, tone: "neutral", rank: 3 },
 };
 
 export function useTeacherMetrics(): QueryResult<TeacherMetrics> {
@@ -69,14 +71,24 @@ export function attentionReasons(student: MetricStudent): AttentionReason[] {
     });
   const rate = attendanceRate(student.attendance);
   if (rate !== null && rate < ATTENTION_ATTENDANCE)
-    reasons.push({ key: "attendance", label: `Frequência ${formatRate(rate)}`, tone: "absent" });
+    reasons.push({
+      key: "attendance",
+      label: formatMessage(copyPt.formatAttendance2, formatRate(rate)),
+      tone: "absent",
+    });
   if (student.grades !== null && student.grades < PASSING_GRADE)
-    reasons.push({ key: "grades", label: `Média ${formatGrade(student.grades)}`, tone: "absent" });
+    reasons.push({
+      key: "grades",
+      label: formatMessage(copyPt.formatAverage2, formatGrade(student.grades)),
+      tone: "absent",
+    });
   if (student.pending > 0)
     reasons.push({
       key: "occurrences",
       label:
-        student.pending === 1 ? "1 ocorrência aberta" : `${student.pending} ocorrências abertas`,
+        student.pending === 1
+          ? copyPt.value1OpenIncident
+          : formatMessage(copyPt.formatOpenIncidents, student.pending),
       tone: "warning",
     });
   return reasons;

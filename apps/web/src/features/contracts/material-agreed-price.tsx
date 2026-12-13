@@ -1,4 +1,6 @@
 "use client";
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import { useRef, type ReactElement, type RefObject } from "react";
 import { Button, CurrencyInput, Field, FieldError, Label } from "@lazuli/ui";
 import { Pencil } from "lucide-react";
@@ -35,7 +37,9 @@ export function MaterialAgreedPrice({
     <Field name="materialCustomPrice" className="min-w-0">
       <div className={styles.priceRow}>
         <Label>
-          {fields.materialScholarshipMode === "NONE" ? "Preço dos livros" : "Preço sem bolsa"}
+          {fields.materialScholarshipMode === "NONE"
+            ? copyPt.bookPrice
+            : copyPt.priceWithoutScholarship}
         </Label>
         {custom ? (
           <CustomPriceInput {...{ input, cents, error, change }} />
@@ -44,7 +48,7 @@ export function MaterialAgreedPrice({
             type="button"
             variant="ghost"
             size="sm"
-            aria-label={`Editar preço dos livros: ${money(referenceCents)}`}
+            aria-label={formatMessage(copyPt.formatEditBookPrices, money(referenceCents))}
             onClick={edit}
           >
             <span className={styles.price}>{money(referenceCents)}</span>
@@ -73,7 +77,7 @@ function CustomPriceInput({
         ref={input}
         name="materialCustomPrice"
         size="sm"
-        placeholder="R$ 0,00"
+        placeholder={copyPt.r000}
         autoComplete="off"
         value={cents !== null && Number.isSafeInteger(cents) ? cents : null}
         invalid={Boolean(error)}
@@ -91,14 +95,16 @@ function MaterialPriceSuggestion({
 }: Pick<MaterialPriceProps, "referenceCents" | "change">): ReactElement {
   return (
     <div className={styles.adjustment}>
-      <span>Tabela: {money(referenceCents)}</span>
+      <span>
+        {copyPt.tableLabel} {money(referenceCents)}
+      </span>
       <Button
         type="button"
         variant="text"
         size="inline"
         onClick={() => change("materialPriceMode", "REFERENCE")}
       >
-        Usar preço da tabela
+        {copyPt.useTablePrice}
       </Button>
     </div>
   );

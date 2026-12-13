@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../../i18n/pt";
 import { useState, type ReactElement } from "react";
 import Link from "next/link";
 import {
@@ -47,7 +47,7 @@ export function ClassPending({
       <div
         className={styles.pendingList}
         role="region"
-        aria-label={history ? "Ocorrências recentes" : "Lista de pendências"}
+        aria-label={history ? copyPt.recentIncidents : copyPt.toDoList}
         tabIndex={0}
       >
         {history ? (
@@ -82,12 +82,12 @@ function PendingHeader({
   return (
     <header className={styles.pendingHeading}>
       <h2 id="class-pending" className={styles.panelTitle}>
-        {history ? "Ocorrências recentes" : "Pendências"}
+        {history ? copyPt.recentIncidents : copyPt.pendingItems}
       </h2>
       <div className="flex items-center gap-2">
         {!history && ready && <span className="text-caption text-muted-foreground">{count}</span>}
         <Button size="inline" variant="link" onClick={onToggle}>
-          {history ? "Ver pendências" : "Ver histórico"}
+          {history ? copyPt.seeToDos : copyPt.viewHistory}
         </Button>
       </div>
     </header>
@@ -97,17 +97,17 @@ function PendingHeader({
 function RecentReports({ classId }: { classId: string }): ReactElement {
   const query = trpc.occurrences.recentForClass.useQuery({ classId });
   if (query.isPending)
-    return <InlineSkeleton className="h-6 w-40" aria-label="Carregando ocorrências" />;
+    return <InlineSkeleton className="h-6 w-40" aria-label={copyPt.loadingIncidents} />;
   if (query.isError)
     return (
       <p>
-        Falha ao carregar as ocorrências.{" "}
+        {copyPt.failedToLoadIncidents}{" "}
         <Button variant="link" size="inline" onClick={() => void query.refetch()}>
-          Tentar novamente
+          {copyPt.tryAgain2}
         </Button>
       </p>
     );
-  if (query.data.length === 0) return <p>Nenhuma ocorrência registrada.</p>;
+  if (query.data.length === 0) return <p>{copyPt.noRecordedIncidents}</p>;
   return (
     <>
       {query.data.map((row) => (
@@ -124,7 +124,7 @@ function RecentReports({ classId }: { classId: string }): ReactElement {
           <p>{row.account}</p>
           {row.initialResponse && (
             <p>
-              <strong>Ação imediata</strong> · {row.initialResponse}
+              <strong>{copyPt.immediateAction}</strong> · {row.initialResponse}
             </p>
           )}
         </article>
@@ -143,17 +143,17 @@ function LoadFeedback({ progress, occurrences }: Queries): ReactElement {
       {(progress.isPending || occurrences.isPending) && <InlineSkeleton className="h-5 w-40" />}
       {progress.isError && (
         <p role="status" className="text-caption text-muted-foreground">
-          Não foi possível atualizar os registros de aula.{" "}
+          {copyPt.unableToUpdateLessonRecords}{" "}
           <Button size="inline" variant="link" onClick={() => void progress.refetch()}>
-            Tentar novamente
+            {copyPt.tryAgain2}
           </Button>
         </p>
       )}
       {occurrences.isError && (
         <p role="status" className="text-caption text-muted-foreground">
-          Não foi possível carregar as ocorrências.{" "}
+          {copyPt.couldNotLoadIncidents}{" "}
           <Button size="inline" variant="link" onClick={() => void occurrences.refetch()}>
-            Tentar novamente
+            {copyPt.tryAgain2}
           </Button>
         </p>
       )}
@@ -175,8 +175,8 @@ function PendingItems({
     <>
       {needsTeacher && (
         <button className={styles.task} type="button" onClick={onAssign}>
-          <GraduationCap aria-hidden="true" className="text-warning" /> Definir docente responsável{" "}
-          <ArrowRight aria-hidden="true" />
+          <GraduationCap aria-hidden="true" className="text-warning" />{" "}
+          {copyPt.defineResponsibleTeacher} <ArrowRight aria-hidden="true" />
         </button>
       )}
       {overdue > 0 && (
@@ -188,9 +188,12 @@ function PendingItems({
           <ClipboardList aria-hidden="true" className="text-destructive" />
           <span>
             <strong>
-              {overdue} {overdue === 1 ? "aula sem registro" : "aulas sem registro"}
+              {overdue}{" "}
+              {overdue === 1
+                ? copyPt.lessonWithoutRegistration
+                : copyPt.lessonsWithoutRegistration2}
             </strong>
-            <small>Há pelo menos 3 dias</small>
+            <small>{copyPt.forAtLeast3Days}</small>
           </span>
           <ArrowRight aria-hidden="true" />
         </button>
@@ -203,7 +206,9 @@ function PendingItems({
         >
           <MessageSquareText aria-hidden="true" className="text-occurrence-foreground" />
           <span>
-            <small>Ocorrência · {OCCURRENCE_STATUS[row.status]}</small>
+            <small>
+              {copyPt.incidentWithSeparator} {OCCURRENCE_STATUS[row.status]}
+            </small>
             <strong>{row.title}</strong>
             <small>{row.student.fullName}</small>
           </span>
@@ -213,7 +218,7 @@ function PendingItems({
       <LoadFeedback progress={progress} occurrences={occurrences} />
       {ready && count === 0 && (
         <p className={styles.clear}>
-          <CircleCheck aria-hidden="true" className="text-success" /> Nenhuma pendência na turma.
+          <CircleCheck aria-hidden="true" className="text-success" /> {copyPt.noToDoInTheClass}
         </p>
       )}
     </>

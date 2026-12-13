@@ -1,12 +1,9 @@
+import copyPt from "../../i18n/pt";
 import type { AttendanceLocation } from "@lazuli/validators";
 export function currentAttendanceLocation(): Promise<AttendanceLocation> {
   return new Promise((resolve, reject) => {
     if (!navigator.geolocation) {
-      reject(
-        new Error(
-          "Este navegador não disponibiliza localização. Peça ao docente para registrar sua presença.",
-        ),
-      );
+      reject(new Error(copyPt.browserDoesNotProvideLocationAskTeacherRegisterAttendance));
       return;
     }
     navigator.geolocation.getCurrentPosition(
@@ -17,12 +14,7 @@ export function currentAttendanceLocation(): Promise<AttendanceLocation> {
           accuracy: position.coords.accuracy,
           capturedAt: new Date(position.timestamp).toISOString(),
         }),
-      () =>
-        reject(
-          new Error(
-            "Não conseguimos obter sua localização. Permita o acesso e tente novamente, ou peça o registro manual ao docente.",
-          ),
-        ),
+      () => reject(new Error(copyPt.weCanTGetLocationAllowTeacherManualRegistration)),
       { enableHighAccuracy: true, timeout: 10_000, maximumAge: 0 },
     );
   });

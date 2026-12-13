@@ -1,3 +1,4 @@
+import copyPt from "../i18n/pt.json";
 import type { ComponentPropsWithoutRef, ReactElement, ReactNode } from "react";
 
 import { cn } from "../lib/utils";
@@ -91,7 +92,7 @@ export type TimelineSkeletonProps = {
 
 export function TimelineSkeleton({
   layout = "single",
-  label = "Carregando atividades",
+  label = copyPt.loadingActivities,
 }: TimelineSkeletonProps): ReactElement {
   return (
     <div role="status" aria-label={label}>

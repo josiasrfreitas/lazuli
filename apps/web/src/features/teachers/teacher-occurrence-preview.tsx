@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import { StudentAvatar } from "~/components/student-avatar";
 import type { ReactElement } from "react";
 import Link from "next/link";
@@ -37,7 +38,7 @@ export function TeacherOccurrencePreview({
   return (
     <section
       className={`${styles.metricCard} ${styles.occurrenceCard}`}
-      aria-label="Acompanhamento"
+      aria-label={copyPt.monitoring}
       data-attention={open.length > 0 || undefined}
       onMouseEnter={() => rotation.setHovered(true)}
       onMouseLeave={() => rotation.setHovered(false)}
@@ -49,7 +50,7 @@ export function TeacherOccurrencePreview({
       <div className={styles.cardHeading}>
         <h2>
           <MessageSquareText aria-hidden="true" />
-          Acompanhamento
+          {copyPt.monitoring}
         </h2>
         <Button
           size="sm"
@@ -57,7 +58,7 @@ export function TeacherOccurrencePreview({
           disabled={rows.length === 0}
           onClick={(event) => onDetails(event.currentTarget)}
         >
-          Ver todas
+          {copyPt.viewAll}
         </Button>
       </div>
       <OccurrencePreviewBody
@@ -92,9 +93,11 @@ function OccurrencePreviewBody({
   return (
     <>
       <p className={styles.occurrenceTotals}>
-        <strong data-attention={open.length > 0 || undefined}>{open.length} em aberto</strong>
+        <strong data-attention={open.length > 0 || undefined}>
+          {open.length} {copyPt.outstanding2}
+        </strong>
         <span>·</span>
-        {open.filter((item) => item.accompanied).length} com intervenção
+        {open.filter((item) => item.accompanied).length} {copyPt.withIntervention2}
       </p>
       <OccurrenceSlide key={row.id} row={row} automatic={rotation.automatic} />
       <OccurrenceFooter row={row} count={rows.length} rotation={rotation} />
@@ -105,11 +108,9 @@ function OccurrenceEmpty({ data }: { data: Metrics | undefined }): ReactElement 
   return (
     <div className={styles.occurrenceEmpty}>
       <MessageSquareText aria-hidden="true" />
-      <h3>{data ? "Tudo tranquilo por aqui" : "Ocorrências indisponíveis"}</h3>
+      <h3>{data ? copyPt.allQuietHere : copyPt.unavailableIncidents}</h3>
       <p>
-        {data
-          ? "Por enquanto, só o verbo to be dando trabalho. Nenhuma ocorrência registrada."
-          : "Tente atualizar os indicadores."}
+        {data ? copyPt.forNowOnlyVerbBeGivingNoRecordedIncident : copyPt.tryToUpdateTheIndicators}
       </p>
     </div>
   );
@@ -129,7 +130,7 @@ function OccurrenceSlide({
         <div>
           <Link href={`/alunos/${row.studentId}?secao=pedagogico`}>{row.name}</Link>
           <span>
-            {row.outsideClass ? "Fora de aula" : "Em aula"}
+            {row.outsideClass ? copyPt.outOfLesson : copyPt.inLesson}
             {row.date ? ` · ${dateLabel(row.date)}` : ""}
           </span>
         </div>
@@ -144,26 +145,28 @@ function OccurrenceSlide({
               className={styles.occurrenceExcerpt}
               tabIndex={0}
               role="region"
-              aria-label="Relato da ocorrência"
+              aria-label={copyPt.reportOfIncident}
             >
               {row.summary}
             </p>
           </div>
           {row.initialResponse && (
             <div className={styles.occurrenceResponse}>
-              <h3>Ação imediata</h3>
+              <h3>{copyPt.immediateAction}</h3>
               <p
                 className={styles.occurrenceExcerpt}
                 tabIndex={0}
                 role="region"
-                aria-label="Ação imediata"
+                aria-label={copyPt.immediateAction}
               >
                 {row.initialResponse}
               </p>
             </div>
           )}
         </div>
-        <p className={styles.occurrenceAuthor}>Registrado por {row.recordedBy}</p>
+        <p className={styles.occurrenceAuthor}>
+          {copyPt.registeredBy2} {row.recordedBy}
+        </p>
       </div>
     </div>
   );
@@ -181,18 +184,18 @@ function OccurrenceFooter({
   return (
     <footer className={styles.occurrenceFooter}>
       <Link href={studentFollowUpHref(row.studentId, { kind: "occurrence", id: row.id })}>
-        Ver relato
+        {copyPt.seeReport}
         <ArrowUpRight aria-hidden="true" />
       </Link>
       {count > 1 && (
         <div className={styles.occurrenceControls}>
           <span>
-            {rotation.index + 1} de {count}
+            {rotation.index + 1} {copyPt.of} {count}
           </span>
           <Button
             variant="ghost"
             size="icon-sm"
-            aria-label="Ocorrência anterior"
+            aria-label={copyPt.previousIncident}
             onClick={rotation.previous}
           >
             <ChevronLeft aria-hidden="true" />
@@ -200,7 +203,7 @@ function OccurrenceFooter({
           <Button
             variant="ghost"
             size="icon-sm"
-            aria-label="Próxima ocorrência"
+            aria-label={copyPt.nextIncident}
             onClick={rotation.next}
           >
             <ChevronRight aria-hidden="true" />
@@ -208,7 +211,7 @@ function OccurrenceFooter({
           <Button
             variant="ghost"
             size="icon-sm"
-            aria-label={rotation.paused ? "Retomar troca automática" : "Pausar troca automática"}
+            aria-label={rotation.paused ? copyPt.resumeAutoSwap : copyPt.pauseAutomaticSwitch}
             onClick={rotation.togglePaused}
           >
             {rotation.paused ? <Play aria-hidden="true" /> : <Pause aria-hidden="true" />}

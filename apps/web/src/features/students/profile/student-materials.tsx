@@ -1,4 +1,6 @@
 "use client";
+import { formatMessage } from "../../../i18n/format-message";
+import copyPt from "../../../i18n/pt";
 import { useQueryState } from "nuqs";
 import { useState, type ReactElement } from "react";
 import type { RouterOutputs } from "@lazuli/api";
@@ -141,8 +143,8 @@ function plannableContract(
 }
 
 function materialsTitle({ planning, paying }: { planning: boolean; paying: boolean }): string {
-  if (planning) return "Planejar material";
-  return paying ? "Pagamento do material" : "Material didático";
+  if (planning) return copyPt.planMaterials;
+  return paying ? copyPt.paymentOfMaterial : copyPt.educationalMaterial;
 }
 
 function MaterialsChoice({
@@ -235,13 +237,13 @@ function MaterialLibrary({
   onReceive: (rows: FinanceInstallmentRow[]) => void;
   contractId: string | undefined;
 }): ReactElement {
-  let content = <InlineSkeleton className="h-24 w-full" aria-label="Carregando livros" />;
+  let content = <InlineSkeleton className="h-24 w-full" aria-label={copyPt.loadingBooks} />;
   if (query.isError) {
     content = (
       <ToastAlert variant="destructive">
-        Falha ao carregar os livros.{" "}
+        {copyPt.failedToLoadBooks}{" "}
         <Button variant="link" onClick={() => void query.refetch()}>
-          Tentar novamente
+          {copyPt.tryAgain2}
         </Button>
       </ToastAlert>
     );
@@ -255,7 +257,7 @@ function MaterialLibrary({
       <div className={styles.body}>
         {onPlan && (
           <Button className="justify-self-start" onClick={onPlan}>
-            Planejar material
+            {copyPt.planMaterials}
           </Button>
         )}
         {content}
@@ -300,19 +302,19 @@ function BookList({
     <>
       {data.current.length > 0 && (
         <p className="flex items-center gap-2 text-sm text-muted-foreground">
-          <BookOpen className="size-4" aria-hidden /> Em uso ·{" "}
+          <BookOpen className="size-4" aria-hidden /> {copyPt.inUse}{" "}
           {data.current.map((book) => book.name).join(", ")}
         </p>
       )}
       {slots.length > 0 && (
         <section>
-          <h3>Livros do contrato</h3>
+          <h3>{copyPt.contractBooks}</h3>
           <ul className={styles.books}>{slots}</ul>
         </section>
       )}
       {history.length > 0 && (
         <section>
-          <h3>Outros materiais</h3>
+          <h3>{copyPt.otherMaterials}</h3>
           <ul className={styles.books}>
             {history.map((sale) => (
               <li key={sale.id}>
@@ -325,7 +327,7 @@ function BookList({
           </ul>
         </section>
       )}
-      {slots.length === 0 && history.length === 0 && <p>Nenhum livro registrado.</p>}
+      {slots.length === 0 && history.length === 0 && <p>{copyPt.noBooksRegistered}</p>}
       {contractId && !hasSlots && (
         <Button
           size="sm"
@@ -333,7 +335,7 @@ function BookList({
           className="justify-self-start"
           onClick={() => onPay({ contractId, stageId: null })}
         >
-          Registrar pagamento de livro
+          {copyPt.registerBookPayment}
         </Button>
       )}
     </>
@@ -345,11 +347,11 @@ function ReceiptAction({ name, action }: { name: string; action: () => void }): 
     <Button
       size="sm"
       variant="secondary"
-      aria-label={`Registrar pagamento de ${name}`}
+      aria-label={formatMessage(copyPt.formatRecordPaymentOf, name)}
       onClick={action}
     >
       <Wallet aria-hidden />
-      Registrar pagamento
+      {copyPt.registerPayment}
     </Button>
   );
 }
@@ -369,7 +371,7 @@ function BookPayment({
       <>
         <div className={styles.payment}>
           <strong>{money(sale.balanceCents)}</strong>
-          <span>A pagar</span>
+          <span>{copyPt.paying}</span>
         </div>
         <ReceiptAction
           name={sale.books.map((book) => book.name).join(" + ")}
@@ -381,15 +383,15 @@ function BookPayment({
     <div className={styles.settled}>
       <strong>
         {sale.lastReceipt && <CheckCircle2 aria-hidden />}
-        {sale.chargedCents ? money(sale.chargedCents) : "Bolsa integral"}
+        {sale.chargedCents ? money(sale.chargedCents) : copyPt.fullScholarship}
       </strong>
       {sale.lastReceipt ? (
         <span>
-          Pago em {formatDateOnlyBR(sale.lastReceipt.date)} · {sale.lastReceipt.method}
+          {copyPt.paidIn} {formatDateOnlyBR(sale.lastReceipt.date)} · {sale.lastReceipt.method}
         </span>
       ) : (
         sale.chargedCents > 0 && (
-          <span>{sale.balanceCents > 0 ? "A pagar" : "Sem saldo a receber"}</span>
+          <span>{sale.balanceCents > 0 ? copyPt.paying : copyPt.noBalanceToBeReceived}</span>
         )
       )}
     </div>
@@ -409,16 +411,18 @@ function PlannedBook({
   onReceive: (rows: FinanceInstallmentRow[]) => void;
   onPay: (target: MaterialTarget) => void;
 }): ReactElement {
-  const name = book.name ?? "Livro a definir";
+  const name = book.name ?? copyPt.bookToSet;
   return (
     <li>
       <div className={styles.identity}>
         <strong>{name}</strong>
-        <span>Livro {book.semester}</span>
+        <span>
+          {copyPt.book} {book.semester}
+        </span>
       </div>
       {sale && <BookPayment sale={sale} openRows={openRows} onReceive={onReceive} />}
       {!sale && book.acquired && (
-        <span className={styles.settled}>Adquirido em outro contrato</span>
+        <span className={styles.settled}>{copyPt.purchasedInAnotherContract}</span>
       )}
       {!sale && !book.acquired && (
         <>
@@ -426,8 +430,8 @@ function PlannedBook({
             {book.agreedPriceCents && <strong>{money(book.agreedPriceCents)}</strong>}
             <span>
               {book.acquisitionSemester
-                ? `Pagamento no ${book.acquisitionSemester}º semestre`
-                : "Pagamento sem data definida"}
+                ? formatMessage(copyPt.formatPaymentInSemester, book.acquisitionSemester)
+                : copyPt.paymentWithoutADefinedDate}
             </span>
           </div>
           <ReceiptAction name={name} action={() => onPay(book)} />

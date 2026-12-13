@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import { pptTeacherLabel } from "~/lib/format";
 import { visitLabels } from "~/features/admissions/labels";
 import { purposes, appointmentStatus } from "~/features/appointments/shared";
@@ -8,7 +9,7 @@ export const EVENT_LABELS = {
   PERSONALIZED: "PPT",
   VIP: "VIP",
   EXPERIMENTAL: "Experimental",
-  APPOINTMENT: "Atendimento",
+  APPOINTMENT: copyPt.service,
 } as const;
 
 export function primaryEventType(lesson: CalendarLesson): keyof typeof EVENT_LABELS {
@@ -21,17 +22,17 @@ export function primaryEventType(lesson: CalendarLesson): keyof typeof EVENT_LAB
 export function lessonFormatLabel(lesson: CalendarLesson): string | null {
   const format = lesson.experimental?.format ?? lesson.appointment?.format ?? lesson.format;
   if (!format) return null;
-  return format === "ONLINE" ? "Online" : "Presencial";
+  return format === "ONLINE" ? copyPt.online : copyPt.inPerson;
 }
 
 export function lessonStatus(lesson: CalendarLesson): string {
   if (lesson.experimental)
-    return lesson.experimental.overdue ? "A registrar" : visitLabels[lesson.experimental.status];
+    return lesson.experimental.overdue ? copyPt.logging : visitLabels[lesson.experimental.status];
   if (lesson.appointment)
     return lesson.appointment.overdue
-      ? "A registrar"
+      ? copyPt.logging
       : appointmentStatus(lesson.appointment.status, Boolean(lesson.appointment.rescheduledToId));
-  if (lesson.attendanceOnly && lesson.state !== "CANCELLED") return "Presença registrada";
+  if (lesson.attendanceOnly && lesson.state !== "CANCELLED") return copyPt.registeredAttendance2;
   return lessonStates[lesson.state];
 }
 type LessonDisplay = {
@@ -47,7 +48,8 @@ export function lessonCardIdentity(lesson: CalendarLesson): { title: string; con
   if (lesson.experimental)
     return {
       title: lesson.experimental.candidate.fullName,
-      context: lesson.experimental.kind === "PLACEMENT" ? "Nivelamento" : "Experimental individual",
+      context:
+        lesson.experimental.kind === "PLACEMENT" ? copyPt.placementTest : copyPt.individualTrial,
     };
   if (lesson.appointment)
     return {
@@ -82,7 +84,7 @@ export function lessonDisplay(lesson: CalendarLesson): LessonDisplay {
     return {
       ...display,
       id: `experimental-cell-${lesson.experimental.id}`,
-      context: lesson.experimental.kind === "PLACEMENT" ? identity.context : "Individual",
+      context: lesson.experimental.kind === "PLACEMENT" ? identity.context : copyPt.individual,
       modality: eventType,
     };
   return {

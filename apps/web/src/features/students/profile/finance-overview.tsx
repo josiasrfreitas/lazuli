@@ -1,3 +1,5 @@
+import { formatMessage } from "../../../i18n/format-message";
+import copyPt from "../../../i18n/pt";
 import type { ReactElement } from "react";
 import { AlertCircle, CheckCircle2 } from "lucide-react";
 import type { StudentFinanceSummary } from "@lazuli/domain";
@@ -26,14 +28,14 @@ export function FinanceOverview({
   if (summary.isError)
     return (
       <ProfileError
-        message="Não foi possível carregar o resumo financeiro."
+        message={copyPt.couldNotLoadFinancialSummary}
         onRetry={() => void summary.refetch()}
         isRetrying={summary.isFetching}
       />
     );
   if (!summary.data || !profile) return <FinanceOverviewLoading />;
   return (
-    <section aria-label="Resumo financeiro" className={styles.overview}>
+    <section aria-label={copyPt.financialSummary} className={styles.overview}>
       <ContractTerminationNotice termination={summary.data.latestTermination} />
       <div className={styles.heading}>
         <FinanceBalanceHeading
@@ -66,25 +68,25 @@ function FinanceEssentials({
   return (
     <dl className={styles.essentials}>
       <div data-overdue={summary.overdueCount > 0 || undefined}>
-        <dt>Total vencido</dt>
+        <dt>{copyPt.totalOverdue}</dt>
         <dd>{money(summary.overdueCents)}</dd>
         <span>
           {summary.overdueCount > 0
-            ? `${summary.overdueCount} ${summary.overdueCount === 1 ? "cobrança em atraso" : "cobranças em atraso"}`
-            : "Nenhuma cobrança em atraso"}
+            ? `${summary.overdueCount} ${summary.overdueCount === 1 ? copyPt.lateBilling : copyPt.lateBilling2}`
+            : copyPt.noLateCharges}
         </span>
       </div>
       <div>
-        <dt>Próximo vencimento</dt>
+        <dt>{copyPt.nextDueDate}</dt>
         <dd>{summary.nextDueDate ? money(summary.nextDueCents) : "—"}</dd>
         <span>
-          {summary.nextDueDate ? formatDateOnlyBR(summary.nextDueDate) : "Nenhuma cobrança futura"}
+          {summary.nextDueDate ? formatDateOnlyBR(summary.nextDueDate) : copyPt.noFutureBilling}
         </span>
       </div>
       <div>
-        <dt>Saldo a receber</dt>
+        <dt>{copyPt.balanceReceivable}</dt>
         <dd>{money(summary.outstandingCents)}</dd>
-        <span>Inclui cobranças vencidas e a vencer</span>
+        <span>{copyPt.includesOverdueAndUpcomingCharges}</span>
       </div>
     </dl>
   );
@@ -129,16 +131,25 @@ function FinanceBalanceIcon({
 
 function financeBalanceDescription(summary: StudentFinanceSummary, hasDebt: boolean): string {
   if (hasDebt)
-    return `${summary.overdueCount} ${summary.overdueCount === 1 ? "cobrança vencida" : "cobranças vencidas"} · maior atraso de ${summary.oldestOverdueDays} dias`;
+    return formatMessage(
+      copyPt.formatLongestDelayDays,
+      summary.overdueCount,
+      summary.overdueCount === 1 ? copyPt.collectionDue : copyPt.overdueCharges,
+      summary.oldestOverdueDays,
+    );
   if (summary.nextDueDate)
-    return `Próximo vencimento em ${formatDateOnlyBR(summary.nextDueDate)} · ${money(summary.nextDueCents)}`;
-  return "Novas cobranças e recebimentos aparecerão aqui.";
+    return formatMessage(
+      copyPt.formatNextPaymentDueOn,
+      formatDateOnlyBR(summary.nextDueDate),
+      money(summary.nextDueCents),
+    );
+  return copyPt.newChargesAndReceiptsWillAppearHere;
 }
 
 function financeBalanceLabel(summary: StudentFinanceSummary, contractTerminated: boolean): string {
-  if (summary.installmentCount === 0) return "Sem cobranças vinculadas";
-  if (summary.debtState === "SEVERE_OVERDUE") return "Pendência grave · ação prioritária";
-  if (summary.debtState !== "NO_OVERDUE") return "Pagamento em atraso";
-  if (summary.outstandingCents === 0) return "Sem saldo a receber";
-  return contractTerminated ? "Saldo pendente após rescisão" : "Em dia";
+  if (summary.installmentCount === 0) return copyPt.noRelatedCharges;
+  if (summary.debtState === "SEVERE_OVERDUE") return copyPt.severeDependencePriorityAction;
+  if (summary.debtState !== "NO_OVERDUE") return copyPt.latePayment;
+  if (summary.outstandingCents === 0) return copyPt.noBalanceToBeReceived;
+  return contractTerminated ? copyPt.balanceOutstandingAfterTermination : copyPt.upToDate;
 }

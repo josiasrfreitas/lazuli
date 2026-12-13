@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import { useDeferredValue, useRef, useState, type ReactElement, type RefObject } from "react";
 import type { RouterOutputs } from "@lazuli/api";
 import { Button, Field, Input, Label, SearchSelect, type SearchSelectOption } from "@lazuli/ui";
@@ -11,8 +12,8 @@ export type CreateReason = (
 type Reason = { id: string; name: string };
 const OTHER: SearchSelectOption = {
   id: "other",
-  label: "Outro",
-  description: "Descrever só nesta despesa",
+  label: copyPt.other,
+  description: copyPt.describeOnlyInThisExpense,
 };
 
 function option(reason: Reason): SearchSelectOption {
@@ -69,10 +70,11 @@ function useExpenseReasonSearch(createReason: CreateReason): ReasonSearch {
         focusControl("[data-suggestion]");
       } else {
         select(option(result.reason));
-        if (result.kind === "duplicate") setNotice("Este motivo já existe e foi selecionado.");
+        if (result.kind === "duplicate")
+          setNotice(copyPt.thisReasonAlreadyExistsAndHasBeenSelected);
       }
     } catch {
-      setNotice("Não foi possível cadastrar o motivo. Tente novamente.");
+      setNotice(copyPt.couldNotRegisterMotiveTryAgain);
     }
   }
   return {
@@ -125,10 +127,10 @@ export function ExpenseReasonField({
   return (
     <div ref={field} className="grid min-w-0 gap-2">
       <Field name="reasonSearch">
-        <Label>Motivo</Label>
+        <Label>{copyPt.reason}</Label>
         <SearchSelect
           name="reasonSearch"
-          placeholder="Busque um motivo ou escolha Outro"
+          placeholder={copyPt.findAReasonOrChooseAnother}
           size="compact-responsive"
           openOnFocus
           value={selected}
@@ -175,7 +177,8 @@ function ReasonSuggestions({
   return (
     <div className="grid min-w-0 gap-2 rounded-md border border-border p-3">
       <p role="status" className="text-caption">
-        Já existe um motivo parecido com “{query}”.
+        {copyPt.thereIsAlreadyAReasonSimilarTo}
+        {query}”.
       </p>
       <div className="flex flex-wrap gap-2">
         {suggestions.map((reason) => (
@@ -189,11 +192,13 @@ function ReasonSuggestions({
             disabled={pending}
             onClick={() => select(option(reason))}
           >
-            <span className="truncate">Usar {reason.name}</span>
+            <span className="truncate">
+              {copyPt.use} {reason.name}
+            </span>
           </Button>
         ))}
         <Button type="button" variant="ghost" size="sm" disabled={pending} onClick={confirm}>
-          Confirmar novo motivo
+          {copyPt.confirmNewMotive}
         </Button>
       </div>
     </div>
@@ -204,13 +209,13 @@ function SelectedReason({ selected }: { selected: SearchSelectOption }): ReactEl
   if (selected.id !== OTHER.id) return <input type="hidden" name="reasonId" value={selected.id} />;
   return (
     <Field>
-      <Label htmlFor="expense-reason">Descrição desta despesa</Label>
+      <Label htmlFor="expense-reason">{copyPt.descriptionOfThisExpense}</Label>
       <Input
         id="expense-reason"
         name="reason"
         autoComplete="off"
         maxLength={MAX_EXPENSE_REASON_LENGTH}
-        placeholder="Descreva o motivo"
+        placeholder={copyPt.describeTheReason}
       />
     </Field>
   );

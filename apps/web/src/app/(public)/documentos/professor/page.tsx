@@ -1,9 +1,10 @@
+import copyPt from "../../../../i18n/pt";
 import type { ReactElement } from "react";
 import type { Metadata } from "next";
 import { MobileUploadPage } from "~/features/mobile-upload/mobile-page";
 import { TEACHER_UPLOAD_CATEGORIES } from "~/features/teachers/upload-categories";
 export const metadata: Metadata = {
-  title: "Enviar documentos do cadastro",
+  title: copyPt.sendRegistrationDocuments,
   referrer: "no-referrer",
   robots: { index: false, follow: false },
 };

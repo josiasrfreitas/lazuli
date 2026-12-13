@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../../../i18n/pt";
 import { useState, type ReactElement } from "react";
 import { ChevronDown, RefreshCw, TriangleAlert } from "lucide-react";
 import { useQueryState } from "nuqs";
@@ -50,7 +50,7 @@ export function StudentContractRenewal({
     <div className={styles.action}>
       {contracts.length === 1 ? (
         <Button variant="primary" size="sm" onClick={() => setContractId(contracts[0]!.id)}>
-          <RefreshCw aria-hidden="true" /> Rematrícula
+          <RefreshCw aria-hidden="true" /> {copyPt.reEnrollment}
         </Button>
       ) : (
         <RenewalChooser {...{ contracts, choosing, setChoosing, setContractId }} />
@@ -95,7 +95,7 @@ function SelectedContractRenewal({
     <RenewalDialog
       contractId={contractId}
       onClose={onClose}
-      onSaved={() => toastManager.add({ title: "Rematrícula concluída", type: "success" })}
+      onSaved={() => toastManager.add({ title: copyPt.reEnrollmentComplete, type: "success" })}
     />
   );
 }
@@ -114,7 +114,7 @@ function RenewalChooser({
   return (
     <Popover open={choosing} onOpenChange={setChoosing}>
       <PopoverTrigger render={<Button variant="primary" size="sm" />}>
-        <RefreshCw aria-hidden="true" /> Rematrícula <ChevronDown aria-hidden="true" />
+        <RefreshCw aria-hidden="true" /> {copyPt.reEnrollment} <ChevronDown aria-hidden="true" />
       </PopoverTrigger>
       <PopoverContent align="end" size="menu" showArrow={false}>
         <div className="grid gap-1">
@@ -128,7 +128,8 @@ function RenewalChooser({
                 setContractId(contract.id);
               }}
             >
-              Contrato{contract.startsOn ? ` · ${formatDateOnlyBR(contract.startsOn)}` : ""}
+              {copyPt.contract}
+              {contract.startsOn ? ` · ${formatDateOnlyBR(contract.startsOn)}` : ""}
             </Button>
           ))}
         </div>
@@ -161,22 +162,22 @@ function RenewalDebtNotice({
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <TriangleAlert aria-hidden="true" className="size-5 shrink-0 text-destructive" />
-              Este aluno está inadimplente
+              {copyPt.thisStudentIsInaddult}
             </DialogTitle>
             <DialogDescription>
-              Recomenda-se negociar as pendências antes da rematrícula.
+              {copyPt.itRecommendedNegotiateDosBeforeReEnrollment}
             </DialogDescription>
           </DialogHeader>
           <p className="text-sm text-muted-foreground">
-            Saldo vencido:{" "}
-            <strong className="text-foreground">{formatBRLFromCents(overdueCents)}</strong>.
-            Continuar com a rematrícula não quita nem renegocia essas cobranças.
+            {copyPt.overdueBalanceLabel}{" "}
+            <strong className="text-foreground">{formatBRLFromCents(overdueCents)}</strong>
+            {copyPt.continuingWithReEnrollmentDoesNotSettleOrRenegotiate}
           </p>
           <div className="flex flex-wrap justify-end gap-2">
             <Button variant="secondary" onClick={onContinue}>
-              Continuar com a rematrícula
+              {copyPt.continueWithTheReEnrollment}
             </Button>
-            <Button onClick={onReview}>Conferir pendências</Button>
+            <Button onClick={onReview}>{copyPt.reviewPendingItems}</Button>
           </div>
         </DialogContent>
       </DialogPortal>

@@ -1,3 +1,5 @@
+import { formatMessage } from "../../../i18n/format-message";
+import copyPt from "../../../i18n/pt";
 import type { ReactElement } from "react";
 import {
   Checkbox,
@@ -33,16 +35,16 @@ export function RenegotiationFields({
 }): ReactElement {
   return (
     <div className="grid items-start gap-4 md:grid-cols-[minmax(0,0.9fr)_minmax(0,1.3fr)]">
-      <FormSection title="Novas condições" className="md:border-r md:pr-4">
+      <FormSection title={copyPt.newConditions} className="md:border-r md:pr-4">
         <FormRow>
           <Field>
-            <Label htmlFor="renegotiation-amount">Novo valor por parcela selecionada</Label>
+            <Label htmlFor="renegotiation-amount">{copyPt.newValuePerSelectedInstallment}</Label>
             <div className="max-w-48">
               <CurrencyInput
                 id="renegotiation-amount"
                 name="newAmountCents"
                 autoComplete="off"
-                placeholder="R$ 0,00"
+                placeholder={copyPt.r000}
                 size="sm"
                 value={amount}
                 onValueChange={onAmount}
@@ -50,7 +52,7 @@ export function RenegotiationFields({
               />
             </div>
             <FieldError match={Boolean(errors.newAmountCents)}>
-              {errors.newAmountCents ? "Informe o novo valor em reais." : undefined}
+              {errors.newAmountCents ? copyPt.enterTheNewValueInReals : undefined}
             </FieldError>
           </Field>
         </FormRow>
@@ -74,17 +76,15 @@ function RenegotiationReason({
     <>
       <NarrativeField
         name="reason"
-        label="Motivo e condições negociadas"
+        label={copyPt.reasonAndNegotiatedConditions}
         value={reason}
         onChange={onReason}
-        placeholder="Explique a situação e o acordo com o responsável"
+        placeholder={copyPt.explainTheStatusAndTheAgreementWithTheGuardian}
         rows={2}
         error={error}
       />
       <p className="text-caption text-muted-foreground">
-        O novo valor vale apenas para as parcelas selecionadas. Pagamentos recebidos e vencimentos
-        são preservados. Encargos já apurados continuam devidos; esta redução não acumula desconto
-        por pontualidade.
+        {copyPt.theNewValueOnlySelectedInstallmentsAccumulateDiscountPunctuality}
       </p>
     </>
   );
@@ -100,19 +100,24 @@ export function RenegotiationReview({
   const before = preview.lines.reduce((sum, line) => sum + line.balanceCents, 0);
   return (
     <div className="grid items-start gap-4 md:grid-cols-[minmax(0,0.9fr)_minmax(0,1.3fr)]">
-      <section className="grid gap-3 md:border-r md:pr-4" aria-label="Resumo da renegociação">
-        <h3 className="text-sm font-semibold">Confira a redução</h3>
+      <section
+        className="grid gap-3 md:border-r md:pr-4"
+        aria-label={copyPt.summaryOfRenegotiation}
+      >
+        <h3 className="text-sm font-semibold">{copyPt.checkOutTheReduction}</h3>
         <dl className="grid gap-2 text-sm">
-          <Amount label="Saldo atual das selecionadas" cents={before} />
-          <Amount label="Redução concedida" cents={preview.reductionCents} />
-          <Amount label="Saldo após renegociação" cents={before - preview.reductionCents} />
+          <Amount label={copyPt.currentBalanceOfSelected} cents={before} />
+          <Amount label={copyPt.reductionGranted} cents={preview.reductionCents} />
+          <Amount
+            label={copyPt.balanceAfterRenegotiation}
+            cents={before - preview.reductionCents}
+          />
         </dl>
         <p className="text-caption text-muted-foreground">
-          O contrato e a matrícula continuam ativos. Encargos e pagamentos anteriores são
-          preservados.
+          {copyPt.theContractEnrollmentRemainActivePreviousPaymentsArePreserved}
         </p>
         <p className="whitespace-pre-wrap text-caption">
-          <strong>Motivo:</strong> {reason}
+          <strong>{copyPt.reasonLabel}</strong> {reason}
         </p>
       </section>
       <RenegotiationReviewLines preview={preview} />
@@ -133,20 +138,20 @@ function RenegotiationInstallments({
 }): ReactElement {
   return (
     <FormSection
-      title={`Parcelas do contrato · ${ids.length} selecionadas`}
-      description="Escolha quais mensalidades terão o valor reduzido."
+      title={formatMessage(copyPt.formatContractInstallmentsSelected, ids.length)}
+      description={copyPt.chooseWhichMonthlyFeesWillBeReduced}
     >
       <Field>
         <div
           className="scrollbar-subtle max-h-64 overflow-y-auto pr-4"
           tabIndex={0}
           role="group"
-          aria-label="Parcelas para renegociar"
+          aria-label={copyPt.installmentsToRenegotiate}
           aria-invalid={Boolean(errors.installmentIds)}
         >
           {options.lines.length === 0 && (
             <p className="py-3 text-sm text-muted-foreground">
-              Nenhuma parcela com principal em aberto para reduzir.
+              {copyPt.noSplitsWithMainOpenToReduce}
             </p>
           )}
           {options.lines.map((line) => (
@@ -188,15 +193,19 @@ function RenegotiationInstallment({
       <span id={`renegotiation-line-${line.id}`} className="grid min-w-0 flex-1 gap-0.5">
         <span className="flex flex-wrap justify-between gap-x-3 font-medium">
           <span>
-            Parcela {line.sequence} · {formatDateOnlyBR(line.dueDate)}
+            {copyPt.installment} {line.sequence} · {formatDateOnlyBR(line.dueDate)}
           </span>
           <span className="font-numeric tabular-nums">{money(line.principalCents)}</span>
         </span>
         <span className="text-muted-foreground">
-          {line.dueDate < today ? "Vencida" : "A vencer"}
+          {line.dueDate < today ? copyPt.overdue : copyPt.upcoming}
           {line.paidCents > 0 &&
-            ` · Pago ${money(line.paidCents)} · mínimo ${money(line.minimumCents)}`}
-          {line.chargesCents > 0 && ` · encargos ${money(line.chargesCents)}`}
+            formatMessage(
+              copyPt.formatPaidMinimum,
+              money(line.paidCents),
+              money(line.minimumCents),
+            )}
+          {line.chargesCents > 0 && formatMessage(copyPt.formatCharges, money(line.chargesCents))}
         </span>
       </span>
     </label>
@@ -205,24 +214,25 @@ function RenegotiationInstallment({
 
 function RenegotiationReviewLines({ preview }: { preview: RenegotiationPreview }): ReactElement {
   return (
-    <section className="grid gap-2" aria-label="Parcelas selecionadas">
+    <section className="grid gap-2" aria-label={copyPt.selectedInstallments}>
       <h3 className="text-sm font-semibold">
-        Novo valor: {money(preview.newAmountCents)} por parcela
+        {copyPt.newValueLabel} {money(preview.newAmountCents)} {copyPt.perInstallment}
       </h3>
       <ul className="scrollbar-subtle max-h-64 overflow-y-auto pr-4 text-caption">
         {preview.lines.map((line) => (
           <li key={line.id} className="grid gap-0.5 border-b py-2">
             <span className="flex flex-wrap justify-between gap-x-3">
               <span>
-                Parcela {line.sequence} · {formatDateOnlyBR(line.dueDate)}
+                {copyPt.installment} {line.sequence} · {formatDateOnlyBR(line.dueDate)}
               </span>
               <span>
                 {money(line.principalCents)} → {money(preview.newAmountCents)}
               </span>
             </span>
             <span className="text-muted-foreground">
-              Saldo a receber: {money(line.resultingBalanceCents)}
-              {line.chargesCents > 0 && ` · inclui ${money(line.chargesCents)} em encargos`}
+              {copyPt.balanceReceivableLabel} {money(line.resultingBalanceCents)}
+              {line.chargesCents > 0 &&
+                formatMessage(copyPt.formatIncludesInCharges, money(line.chargesCents))}
             </span>
           </li>
         ))}
@@ -249,14 +259,14 @@ export function RenegotiationHistory({
   return (
     <details className="border-t pt-3 text-caption">
       <summary className="cursor-pointer font-medium">
-        Renegociações anteriores · {history.length}
+        {copyPt.previousRenegotiationsWithSeparator} {history.length}
       </summary>
       <ul className="grid gap-3 pt-3">
         {history.map((row) => (
           <li key={row.id} className="grid gap-1">
             <p>
-              {formatDateOnlyBR(row.effectiveDate)} · {row.installmentCount} parcela(s) a{" "}
-              {money(row.newAmountCents)} · redução de {money(row.reductionCents)}
+              {formatDateOnlyBR(row.effectiveDate)} · {row.installmentCount} {copyPt.installmentSAt}{" "}
+              {money(row.newAmountCents)} {copyPt.bulletReductionOf} {money(row.reductionCents)}
             </p>
             <p className="whitespace-pre-wrap text-muted-foreground">
               {row.reason} · {row.actorName}

@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import { TableExportButton } from "~/components/table-export-button";
 import { TableSearch } from "~/components/table-search";
 import { useState, type ReactElement } from "react";
@@ -88,7 +89,7 @@ function AdmissionsView({
 }): ReactElement {
   return (
     <DataTablePage
-      title="Leads"
+      title={copyPt.leads}
       summary={
         query.data
           ? `${query.data.total} ${query.data.total === 1 ? "pessoa" : "pessoas"}`
@@ -133,8 +134,8 @@ function AdmissionControls({
       <div className="w-full sm:w-56">
         <TableSearch
           name="candidate-search"
-          label="Buscar lead"
-          placeholder="Nome, telefone ou e-mail"
+          label={copyPt.searchLead}
+          placeholder={copyPt.namePhoneOrEmail}
           value={search}
           onCommit={onSearch}
         />
@@ -142,7 +143,7 @@ function AdmissionControls({
       <TableFilters fields={fields} onClearAll={onClear} />
       <Button size="compact-responsive" onClick={onCreate}>
         <Plus />
-        Novo lead
+        {copyPt.newLead}
       </Button>
     </div>
   );
@@ -166,16 +167,15 @@ function AdmissionsTable({
   return (
     <div className="min-h-0 flex-1">
       <DataTable
-        label="Leads"
+        label={copyPt.leads}
         columns={admissionColumns}
         state={tableState(query, filtered)}
         updating={query.isFetching}
         onRowClick={(row) => router.push(`/interessados/${row.id}`)}
         onRetry={() => void query.refetch()}
         empty={{
-          title: "O próximo aluno começa por aqui",
-          description:
-            "Cadastre o lead, agende uma experimental e avance para o cadastro do aluno.",
+          title: copyPt.theNextStudentStartsHere,
+          description: copyPt.registerLeadScheduleTrialProceedStudentsRegistration,
         }}
         errorTitle="Não foi possível carregar os leads"
         pagination={{

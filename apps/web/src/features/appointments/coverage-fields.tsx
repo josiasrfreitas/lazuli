@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import type { JSX as ReactJSX } from "react";
 import { useState } from "react";
 import { ChevronLeft, ChevronRight, ListChecks } from "lucide-react";
@@ -37,8 +38,7 @@ export function CoverageFields({
     >
       <CoverageLegend />
       <p className="text-caption text-muted-foreground">
-        Selecione a falta e os minutos que este atendimento vai repor. O saldo considera outras
-        reposições agendadas.
+        {copyPt.selectMissingMinutesAppointmentWillRestoreOtherScheduledRepositions}
       </p>
       <CoverageList
         sources={sources}
@@ -70,7 +70,7 @@ function CoverageLegend(): ReactJSX.Element {
     <legend className="mb-2 text-sm font-semibold">
       <span className="inline-flex items-center gap-2">
         <ListChecks className="size-4" aria-hidden="true" />
-        Faltas de origem
+        {copyPt.lackOfOrigin}
       </span>
     </legend>
   );
@@ -94,14 +94,14 @@ function CoverageFooter({
       {compact && availableCount > 2 && (
         <div className="flex items-center gap-2">
           <span className="text-muted-foreground">
-            {currentPage * 2 + 1}–{Math.min(currentPage * 2 + 2, availableCount)} de{" "}
-            {availableCount} faltas
+            {currentPage * 2 + 1}–{Math.min(currentPage * 2 + 2, availableCount)} {copyPt.of}{" "}
+            {availableCount} {copyPt.absences2}
           </span>
           <Button
             type="button"
             size="icon-sm"
             variant="ghost"
-            aria-label="Faltas anteriores"
+            aria-label={copyPt.previousFaults}
             disabled={currentPage === 0}
             onClick={() => setPage(currentPage - 1)}
           >
@@ -111,7 +111,7 @@ function CoverageFooter({
             type="button"
             size="icon-sm"
             variant="ghost"
-            aria-label="Mais faltas"
+            aria-label={copyPt.mostAbsences}
             disabled={currentPage * 2 + 2 >= availableCount}
             onClick={() => setPage(currentPage + 1)}
           >
@@ -119,9 +119,9 @@ function CoverageFooter({
           </Button>
         </div>
       )}
-      <span className="text-muted-foreground">Total selecionado</span>
+      <span className="text-muted-foreground">{copyPt.totalSelected}</span>
       <strong className="font-numeric tabular-nums">
-        {value.reduce((sum, row) => sum + row.minutes, 0)} min
+        {value.reduce((sum, row) => sum + row.minutes, 0)} {copyPt.min}
       </strong>
     </div>
   );

@@ -1,5 +1,6 @@
 "use client";
-
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import {
   useEffect,
   useState,
@@ -46,7 +47,7 @@ function initialVisitKind(previous: PreviousVisit, candidate: Candidate): VisitK
 
 function initialVisitTeacher(previous: PreviousVisit): SearchSelectOption | null {
   return previous?.teacherId
-    ? { id: previous.teacherId, label: previous.teacherName ?? "Docente" }
+    ? { id: previous.teacherId, label: previous.teacherName ?? copyPt.teacher }
     : null;
 }
 
@@ -174,14 +175,14 @@ function visitBlocked(query: VisitQuery, kind: VisitKind): CalendarBlockedInterv
       date: day.date,
       startTime: "00:00",
       endTime: "24:00",
-      label: `Escola fechada: ${day.reason}`,
+      label: formatMessage(copyPt.formatSchoolClosed, day.reason),
     })),
     ...(kind === "INTRODUCTION"
       ? [
           ...(query.data?.teacherBusy ?? []),
           ...(query.data?.meetings ?? []).map((row) => ({
             ...row,
-            label: `Aula do docente · ${row.className}`,
+            label: formatMessage(copyPt.formatTeachersLesson, row.className),
           })),
         ]
       : []),
@@ -237,11 +238,11 @@ function intervalError(
     !timePattern.test(range.endTime) ||
     range.endTime <= range.startTime
   )
-    return "Informe início e término válidos.";
+    return copyPt.informValidStartAndEnd;
   if (`${range.date} ${range.startTime}` <= `${state.now.date} ${state.now.time}`)
-    return "Escolha uma aula que ainda não começou.";
+    return copyPt.pickALessonThatHasntStartedYet;
   if (!calendarCoversRange(range, calendar))
-    return "Consulte o período na agenda antes de confirmar.";
+    return copyPt.pleaseReferPeriodScheduleBeforeConfirming;
   return calendar.blocked.find(
     (item) =>
       item.date === range.date && item.startTime < range.endTime && range.startTime < item.endTime,
@@ -279,7 +280,7 @@ function introductionEvents(calendar: VisitCalendarData): CalendarEvent[] {
     ...calendar.meetings.map((row) => ({
       ...row,
       title: row.className,
-      subtitle: "Aula do docente",
+      subtitle: copyPt.teachersLesson,
       disabled: true,
     })),
     ...(calendar.query.data.teacherBusy ?? []).map((row) => ({
@@ -437,7 +438,7 @@ function submitVisit(
   if (save.isPending) return;
   if (!validation.ready || !validation.selected)
     return errors.report([
-      { path: ["schedule"], message: validation.selectionError ?? "Escolha o horário na agenda." },
+      { path: ["schedule"], message: validation.selectionError ?? copyPt.chooseTheSchedule },
     ]);
   const parsed = entryVisitScheduleSchema.safeParse({
     id: state.id,

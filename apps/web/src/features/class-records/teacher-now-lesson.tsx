@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../../i18n/pt";
 import { useEffect, useState, type ReactElement } from "react";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
@@ -76,15 +76,15 @@ function NowLessonStrip({ lesson, current }: { lesson: Lesson; current: boolean 
     <section
       className={styles.strip}
       data-current={current}
-      aria-label={current ? "Aula de agora" : "Próxima aula de hoje"}
+      aria-label={current ? copyPt.lessonOfTheMoment : copyPt.nextLessonToday}
     >
-      <span className={styles.when}>{current ? "Agora" : `Hoje, ${lesson.startTime}`}</span>
+      <span className={styles.when}>{current ? copyPt.now : `Hoje, ${lesson.startTime}`}</span>
       <div className={styles.lesson}>
         <span className={styles.name}>{lesson.className}</span>
         <span className={styles.time}>
           {lesson.startTime}–{lesson.endTime}
           {lesson.stageName ? ` · ${lesson.stageName}` : ""}
-          {recorded ? " · chamada registrada" : ""}
+          {recorded ? " " + copyPt.bulletRegisteredAttendance : ""}
         </span>
       </div>
       <Button
@@ -93,7 +93,7 @@ function NowLessonStrip({ lesson, current }: { lesson: Lesson; current: boolean 
         nativeButton={false}
         render={<Link href={`/professor/agenda/${lesson.id}/chamada`} />}
       >
-        {recorded ? "Ver chamada" : "Fazer chamada"}
+        {recorded ? copyPt.viewAttendance : copyPt.makeAttendance}
         <ArrowRight aria-hidden="true" />
       </Button>
     </section>

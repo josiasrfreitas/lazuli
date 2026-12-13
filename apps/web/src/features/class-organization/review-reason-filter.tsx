@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import { useState, type ReactElement } from "react";
 import { normalizeSearch } from "@lazuli/domain";
 import { Button, Checkbox, Input, Popover, PopoverContent, PopoverTrigger } from "@lazuli/ui";
@@ -14,27 +15,27 @@ import {
   type ReviewScope,
 } from "./review-filters";
 
-const placementGroup = "Turma e entrada";
-const contractGroup = "Contrato e material";
-const academicGroup = "Situação acadêmica";
+const placementGroup = copyPt.classAndEntry;
+const contractGroup = copyPt.contractAndMaterial;
+const academicGroup = copyPt.academicStatus;
 const blockerPrefix = "blocker:";
 const reasons = [
-  [placementGroup, "waitingLead", "Interessado aguardando entrada"],
-  [placementGroup, "noDestination", "Sem turma de destino"],
-  [placementGroup, "classClosed", "Turma encerrada"],
-  [placementGroup, "change", "Pediu troca de turma"],
-  [contractGroup, "missingContract", "Sem contrato vigente"],
-  [contractGroup, "earlyContractEnd", "Contrato termina na primeira metade do período"],
-  [contractGroup, "material", "Material sem compra registrada"],
-  [academicGroup, "lowGrade", "Notas insuficientes"],
-  [academicGroup, "incomplete", "Notas incompletas"],
-  [academicGroup, "continuityAssumed", "Sem registro acadêmico: continuidade assumida"],
-  [academicGroup, "lowAttendance", "Frequência baixa"],
-  [academicGroup, "missingAttendance", "Presença sem registros"],
-  ["Continuidade", "leaving", "Risco de saída"],
-  ["Acompanhamento", "lowHealth", "Score de saúde do vínculo baixo"],
-  ["Continuidade", "staff", "Impedimento sinalizado pela equipe"],
-  ["Acompanhamento", "other", "Observação da equipe"],
+  [placementGroup, "waitingLead", copyPt.interestedPendingEntry],
+  [placementGroup, "noDestination", copyPt.noDestinationClass],
+  [placementGroup, "classClosed", copyPt.classTerminated],
+  [placementGroup, "change", copyPt.heAskedForAClassChange],
+  [contractGroup, "missingContract", copyPt.noContractInForce],
+  [contractGroup, "earlyContractEnd", copyPt.contractEndsInTheFirstHalfOfThePeriod],
+  [contractGroup, "material", copyPt.materialWithoutRegisteredPurchase],
+  [academicGroup, "lowGrade", copyPt.insufficientGrades],
+  [academicGroup, "incomplete", copyPt.incompleteGrades],
+  [academicGroup, "continuityAssumed", copyPt.noAcademicRecordContinuityAssumed],
+  [academicGroup, "lowAttendance", copyPt.lowAttendance],
+  [academicGroup, "missingAttendance", copyPt.attendanceWithoutRecords],
+  [copyPt.continuity, "leaving", copyPt.dropoutRisk],
+  [copyPt.monitoring, "lowHealth", copyPt.lowBondHealthScore],
+  [copyPt.continuity, "staff", copyPt.teamSignalledImpedement],
+  [copyPt.monitoring, "other", copyPt.teamObservation],
 ] as const;
 
 type Props = {
@@ -54,18 +55,18 @@ export function ReviewReasonFilter(props: Props): ReactElement {
         variant="secondary"
         size="sm"
         disabled
-        title="Disponível para Todos, Em revisão e Continuidade bloqueada."
+        title={copyPt.availableForAllInReviewAndContinuityBlocked}
       >
-        <ListFilter /> Pontos de atenção
+        <ListFilter /> {copyPt.attentionPoints}
       </Button>
     );
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger render={<Button variant="secondary" size="sm" />}>
-        <ListFilter /> Pontos de atenção {selected.length > 0 && `(${selected.length})`}
+        <ListFilter /> {copyPt.attentionPoints} {selected.length > 0 && `(${selected.length})`}
       </PopoverTrigger>
       {open && (
-        <PopoverContent align="start" aria-label="Pontos de atenção">
+        <PopoverContent align="start" aria-label={copyPt.attentionPoints}>
           <ReasonPicker {...props} selected={selected} />
         </PopoverContent>
       )}
@@ -97,12 +98,12 @@ function reasonOptions(ids: Set<string>): ReasonOption[] {
   const options: ReasonOption[] = [...reasons];
   for (const id of ids) {
     if (id.startsWith(blockerPrefix))
-      options.push(["Impedimentos de alocação", id, id.slice(blockerPrefix.length)]);
+      options.push([copyPt.allocationImpedements, id, id.slice(blockerPrefix.length)]);
     else if (id === "pending" || id === "unassigned")
       options.push([
         placementGroup,
         id,
-        id === "pending" ? "Pendências de formação" : "Precisa escolher turma",
+        id === "pending" ? copyPt.trainingTrends : copyPt.youNeedToPickAClass,
       ]);
   }
   return options;
@@ -142,8 +143,8 @@ function ReasonPicker(props: Props & { selected: string[] }): ReactElement {
       <Input
         size="sm"
         type="search"
-        aria-label="Buscar ponto de atenção"
-        placeholder="Buscar ponto de atenção"
+        aria-label={copyPt.findPointOfAttention}
+        placeholder={copyPt.findPointOfAttention}
         value={query}
         onChange={(event) => setQuery(event.target.value)}
       />
@@ -167,11 +168,11 @@ function ReasonPicker(props: Props & { selected: string[] }): ReactElement {
             ))}
           </details>
         ))}
-        {groups.size === 0 && <p role="status">Nenhum ponto de atenção encontrado.</p>}
+        {groups.size === 0 && <p role="status">{copyPt.noPointOfAttentionFound}</p>}
       </div>
       {selected.length > 0 && (
         <Button size="sm" variant="ghost" onClick={() => change({ atencaoVinculo: null })}>
-          Limpar seleção
+          {copyPt.clearSelection}
         </Button>
       )}
     </div>

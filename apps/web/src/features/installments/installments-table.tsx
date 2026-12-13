@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import type { ReactNode, ReactElement } from "react";
 import { BadgePercent } from "lucide-react";
 import {
@@ -85,7 +86,7 @@ function installmentIdentityColumns(grouped: boolean): DataTableColumn<FinanceIn
   return [
     {
       id: "sequence",
-      header: "Sequência",
+      header: copyPt.sequence,
       width: "narrow",
       cell: (row) => (
         <span className="font-numeric whitespace-nowrap tabular-nums">
@@ -95,7 +96,7 @@ function installmentIdentityColumns(grouped: boolean): DataTableColumn<FinanceIn
     },
     {
       id: "origin",
-      header: "Origem",
+      header: copyPt.source2,
       width: "narrow",
       cell: (row) => installmentVm(row, "").origin,
     },
@@ -104,7 +105,7 @@ function installmentIdentityColumns(grouped: boolean): DataTableColumn<FinanceIn
       : [
           {
             id: "payer",
-            header: "Pagador",
+            header: copyPt.payer,
             width: "standard" as const,
             cell: (row: FinanceInstallmentRow) => (
               <span className="break-words" title={row.payer.name}>
@@ -115,7 +116,7 @@ function installmentIdentityColumns(grouped: boolean): DataTableColumn<FinanceIn
         ]),
     {
       id: "beneficiaries",
-      header: "Beneficiário",
+      header: copyPt.beneficiary,
       width: "standard",
       cell: (row) => (
         <span className="break-words">
@@ -126,7 +127,7 @@ function installmentIdentityColumns(grouped: boolean): DataTableColumn<FinanceIn
     },
     {
       id: "dueDate",
-      header: "Vencimento",
+      header: copyPt.dueDate,
       width: "narrow",
       cell: (row) => (
         <span className="font-numeric whitespace-nowrap tabular-nums">
@@ -149,7 +150,7 @@ export function installmentColumns(input: {
     ...installmentIdentityColumns(grouped),
     {
       id: "nominal",
-      header: "Valor nominal",
+      header: copyPt.nominalValue,
       width: "standard",
       numeric: true,
       cell: (row) => <InstallmentAmount row={row} column="nominal" />,
@@ -157,7 +158,7 @@ export function installmentColumns(input: {
     ...conditionalColumns(mode, today),
     {
       id: "actions",
-      header: "Ações",
+      header: copyPt.actions,
       width: "standard",
       numeric: true,
       cell: (row) => <InstallmentRowActions row={row} />,
@@ -182,7 +183,7 @@ function conditionalColumns(
   if (mode === "standard" || mode === "paid")
     result.push({
       id: "paid",
-      header: "Valor pago",
+      header: copyPt.valuePaid,
       width: "standard",
       numeric: true,
       cell: (row) => <InstallmentAmount row={row} column="paid" />,
@@ -190,7 +191,7 @@ function conditionalColumns(
   if (mode === "paid")
     result.push({
       id: "paidOn",
-      header: "Data do pagamento",
+      header: copyPt.dateOfPayment,
       width: "narrow",
       cell: (row) => (
         <span className="font-numeric whitespace-nowrap tabular-nums">
@@ -205,7 +206,7 @@ function conditionalColumns(
 function statusColumn(today: string): DataTableColumn<FinanceInstallmentRow> {
   return {
     id: "status",
-    header: "Situação",
+    header: copyPt.status,
     width: "standard",
     cell: (row) => {
       const { badge } = installmentVm(row, today);
@@ -269,8 +270,8 @@ function groupSummary(group: PayerGroup): string {
 }
 
 function groupAmountLabel(paid: boolean, waived: boolean): string {
-  if (paid) return "Total pago";
-  return waived ? "Total dispensado" : "Saldo em aberto";
+  if (paid) return copyPt.totalPaid;
+  return waived ? copyPt.totalDispensation : copyPt.balanceOpen;
 }
 
 function groupAmountColor(paid: boolean, waived: boolean): string {
@@ -445,8 +446,8 @@ export function InstallmentsTable({
     state.showGroupedSearchGuidance || state.showOverdueSearchGuidance ? (
       <p className="shrink-0 px-5 py-3 text-sm text-muted-foreground">
         {state.showOverdueSearchGuidance
-          ? "Exibindo todas as parcelas vencidas dos pagadores encontrados."
-          : "Exibindo as parcelas filtradas dos pagadores encontrados."}
+          ? copyPt.displayingAllTheDuePayoutsFound
+          : copyPt.displayingTheFilteredInstallmentsOfThePayersFound}
       </p>
     ) : undefined;
   if (!state.error && state.groups && state.groups.length > 0) {
@@ -470,7 +471,7 @@ export function InstallmentsTable({
   const rows = state.groups ? [] : state.rows;
   return (
     <DataTable<FinanceInstallmentRow & { id: string }>
-      label="Lista de recebíveis"
+      label={copyPt.listOfReceivers}
       columns={columns}
       {...(state.onRowClick ? { onRowClick: state.onRowClick } : {})}
       state={installmentsState(state, rows)}
@@ -479,8 +480,8 @@ export function InstallmentsTable({
       beforeTable={guidance}
       onRetry={state.onRetry}
       empty={{
-        title: "Nenhum recebível cadastrado",
-        description: "Os recebíveis aparecerão aqui quando forem cadastrados.",
+        title: copyPt.noReceiptsRegistered,
+        description: copyPt.theReceiversWillAppearHereWhenTheyAreRegistered,
       }}
       errorTitle="Não foi possível carregar os recebíveis"
     />

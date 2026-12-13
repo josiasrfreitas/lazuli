@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 import { Button, InlineSkeleton, ToastAlert } from "@lazuli/ui";
 import { AttendanceSettingsForm } from "./settings-fields";
@@ -9,12 +10,12 @@ import styles from "./settings.module.css";
 export function AttendanceSettingsPage(): ReactElement {
   const query = trpc.studentAttendance.settings.useQuery(undefined, { retry: false });
   return (
-    <section className={styles.section} aria-label="Localização da escola">
+    <section className={styles.section} aria-label={copyPt.schoolLocation}>
       {query.error && (
         <ToastAlert variant="destructive">
-          Não foi possível carregar a localização.{" "}
+          {copyPt.couldNotLoadLocation}{" "}
           <Button type="button" variant="link" size="inline" onClick={() => void query.refetch()}>
-            Tentar novamente
+            {copyPt.tryAgain2}
           </Button>
         </ToastAlert>
       )}
@@ -32,7 +33,7 @@ function LocationLoading(): ReactElement {
     <div
       className={styles.workspace}
       role="status"
-      aria-label="Carregando localização da escola"
+      aria-label={copyPt.loadingSchoolLocation}
       aria-busy="true"
     >
       <div className={styles.controls} aria-hidden="true">
@@ -44,7 +45,7 @@ function LocationLoading(): ReactElement {
       </div>
       <div className={styles.mapLoading} aria-hidden="true">
         <InlineSkeleton shape="block" className="h-5 w-32" />
-        <p>Preparando endereço e mapa…</p>
+        <p>{copyPt.preparingAddressAndMapEllipsis}</p>
       </div>
       <div className={styles.footer} aria-hidden="true">
         <InlineSkeleton className="h-3 w-48" />

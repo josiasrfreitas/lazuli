@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import { BriefcaseBusiness } from "lucide-react";
 import type { ReactElement } from "react";
 import {
@@ -18,9 +19,9 @@ import type { TeacherDraft, TeacherFieldProps } from "./teacher-form";
 
 export const EMPLOYMENT_LABELS = {
   CLT: "CLT",
-  PJ: "Pessoa jurídica",
-  AUTONOMOUS: "Autônomo",
-  OTHER: "Outro",
+  PJ: copyPt.legalPerson,
+  AUTONOMOUS: copyPt.selfEmployed,
+  OTHER: copyPt.other,
 };
 export function TeacherEmploymentFields({
   draft,
@@ -33,14 +34,14 @@ export function TeacherEmploymentFields({
       title={
         <span className="flex items-center gap-2">
           <BriefcaseBusiness className="size-4" aria-hidden="true" />
-          Contratação
+          {copyPt.contracting}
         </span>
       }
     >
       <AreaAndJobFields draft={draft} change={change} errors={errors} />
       <div className={styles.contractRow}>
         <Field>
-          <Label id="teacher-employment-label">Tipo de vínculo</Label>
+          <Label id="teacher-employment-label">{copyPt.typeOfLink}</Label>
           <SegmentedControl
             size="sm"
             wrap
@@ -69,19 +70,19 @@ export function TeacherEmploymentFields({
           onCheckedChange={(value) => change("teaches", value)}
         />
         <Label htmlFor="teaches">
-          {existingTeacher ? "Perfil docente vinculado" : "Atua como docente"}
+          {existingTeacher ? copyPt.linkedTeacherProfile : copyPt.worksAsATeacher}
         </Label>
       </Field>
       {draft.teaches && (
         <Field>
-          <Label htmlFor="teacher-notes">Observações</Label>
+          <Label htmlFor="teacher-notes">{copyPt.notes2}</Label>
           <Textarea
             size="sm"
             invalid={Boolean(errors.notes)}
             id="teacher-notes"
             name="notes"
             autoComplete="off"
-            placeholder="Informações adicionais sobre o docente"
+            placeholder={copyPt.additionalInformationAboutTheTeacher}
             rows={2}
             maxLength={5000}
             value={draft.notes}
@@ -99,20 +100,20 @@ function AreaAndJobFields({ draft, change, errors }: TeacherFieldProps): ReactEl
     <div className={styles.personalRow}>
       <SelectControl
         name="area"
-        label="Área"
+        label={copyPt.area}
         choices={Object.entries(AREA_LABELS).map(([value, label]) => ({ value, label }))}
         value={draft.area ?? ""}
         error={errors.area}
         onChange={(value) => change("area", value as TeacherDraft["area"])}
       />
       <Field>
-        <Label htmlFor="jobTitle">Cargo</Label>
+        <Label htmlFor="jobTitle">{copyPt.jobTitle}</Label>
         <Input
           id="jobTitle"
           name="jobTitle"
           size="compact-responsive"
           maxLength={120}
-          placeholder="Ex.: Assistente de secretaria"
+          placeholder={copyPt.eGSecretaryAssistant}
           autoComplete="off"
           value={draft.jobTitle}
           invalid={Boolean(errors.jobTitle)}

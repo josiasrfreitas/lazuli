@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import type { ReactElement, Ref } from "react";
 import { Checkbox, Field, FieldError } from "@lazuli/ui";
 import { CATEGORY, dateLabel, type OccurrenceRow } from "./shared";
@@ -31,7 +32,7 @@ export function OccurrenceResults({
         ref={listRef}
         className={styles.occurrences}
         role="group"
-        aria-label="Ocorrências motivadoras"
+        aria-label={copyPt.motivatingIncidents}
         aria-invalid={Boolean(error)}
         aria-describedby={error ? `${prefix}-error` : undefined}
         aria-busy={loading}
@@ -53,8 +54,8 @@ export function OccurrenceResults({
         {!loading && filtered.length === 0 && (
           <p className={styles.empty}>
             {rows.length === 0
-              ? "Nenhuma ocorrência registrada. Você pode registrar a intervenção sem vínculo."
-              : "Nenhuma ocorrência corresponde à busca. As seleções foram mantidas."}
+              ? copyPt.noRecordedIncidentsYouCanRegisterInterventionWithoutBinding
+              : copyPt.noIncidentsMatchSearchSelectionsHaveBeenKept}
           </p>
         )}
       </div>
@@ -93,7 +94,7 @@ function OccurrenceChoice({
           <span className={styles.metadata}>
             <span>
               {dateLabel(row.classSession?.date ?? row.occurredOn ?? row.createdAt)} ·{" "}
-              {row.classSession?.class.portalClassName ?? "Fora de Aula"}
+              {row.classSession?.class.portalClassName ?? copyPt.outOfLessonTitle}
             </span>
             <span>
               {CATEGORY[row.category]} · {row.recordedBy.name}
@@ -102,11 +103,11 @@ function OccurrenceChoice({
         </span>
       </label>
       <details className={styles.account}>
-        <summary>Ler relato</summary>
+        <summary>{copyPt.readReport}</summary>
         <p>{row.account}</p>
         {row.initialResponse && (
           <div>
-            <strong>Ação imediata</strong>
+            <strong>{copyPt.immediateAction}</strong>
             <p>{row.initialResponse}</p>
           </div>
         )}
