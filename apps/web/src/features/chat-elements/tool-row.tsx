@@ -10,7 +10,7 @@ import {
   TraceLine,
   TraceTitle,
 } from "@lazuli/ui/components/trace";
-import { CircleAlert, CircleCheck, LoaderCircle, Lock } from "lucide-react";
+import { CircleAlert, LoaderCircle, Lock } from "lucide-react";
 import type { ReactElement } from "react";
 
 import { labCopy } from "~/features/chat-lab/copy";
@@ -50,8 +50,8 @@ export function EnrollmentsToolRow({
   if (part.state === "output-available")
     return (
       <>
-        <DoneLine title={`${elementsCopy.toolDone} · ${period(part.input)}`} />
         <EnrollmentsToolPart part={part} />
+        <QueryCaption period={period(part.input)} query="enrollmentsByMonth" />
       </>
     );
   if (part.state === "output-error")
@@ -81,8 +81,8 @@ export function RevenueToolRow({
     if (part.output.status === "ok")
       return (
         <>
-          <DoneLine title={`${elementsCopy.revenueDone} · ${period(part.input)}`} />
           <RevenueChart result={part.output} />
+          <QueryCaption period={period(part.input)} query="revenueByMonth" />
         </>
       );
     return (
@@ -111,16 +111,13 @@ export function RevenueToolRow({
   );
 }
 
-function DoneLine({ title }: { title: string }): ReactElement {
+/** Under a chart: the query that produced it and the period it covers. */
+function QueryCaption({ period: covered, query }: { period: string; query: string }): ReactElement {
   return (
-    <Trace>
-      <TraceLine>
-        <TraceIcon>
-          <CircleCheck />
-        </TraceIcon>
-        <TraceTitle>{title}</TraceTitle>
-      </TraceLine>
-    </Trace>
+    <p className="text-caption text-muted-foreground">
+      {elementsCopy.queryCaption} <code className="font-mono">{query}</code> ·{" "}
+      {elementsCopy.periodCaption} {covered}
+    </p>
   );
 }
 

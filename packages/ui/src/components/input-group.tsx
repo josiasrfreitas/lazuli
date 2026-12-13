@@ -44,7 +44,7 @@ export function InputGroupAddon({
     // The keyboard reaches the control directly; this click target is a pointer convenience.
     <div
       className={cn(
-        "flex w-full cursor-text items-center gap-2 px-2 pb-2 text-caption text-muted-foreground",
+        "flex w-full cursor-text items-center gap-2 px-3 pb-3 text-caption text-muted-foreground",
         className,
       )}
       data-slot="input-group-addon"
@@ -61,8 +61,11 @@ export function InputGroupTextarea({
   return (
     <textarea
       className={cn(
-        "scrollbar-subtle flex min-h-16 w-full min-w-0 flex-1 resize-none rounded-lg bg-transparent px-3 py-2.5",
-        "text-control text-foreground outline-none placeholder:text-muted-foreground",
+        // About three lines at rest; grows with the text up to the maximum, then scrolls. Where
+        // `field-sizing` is not supported the field keeps its resting height and scrolls.
+        "scrollbar-subtle field-sizing-content flex max-h-60 min-h-24 w-full min-w-0 flex-1 resize-none",
+        "overflow-y-auto rounded-lg bg-transparent px-4 py-3",
+        "text-body text-foreground outline-none placeholder:text-muted-foreground",
         "disabled:cursor-not-allowed",
         className,
       )}

@@ -59,7 +59,7 @@ export function MessageScrollerContent({
 }: ComponentProps<typeof MessageScrollerPrimitive.Content>): ReactElement {
   return (
     <MessageScrollerPrimitive.Content
-      className={cn("flex h-max min-h-full flex-col gap-6 pr-2 pb-4", className)}
+      className={cn("flex h-max min-h-full flex-col gap-8 pt-2 pr-2 pb-6", className)}
       data-slot="message-scroller-content"
       {...props}
     />

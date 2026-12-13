@@ -12,6 +12,7 @@ export const metadata: Metadata = { title: elementsCopy.title };
  * lab beside it, it is outside the navigation and reached by URL only, by SYSTEM_ADMIN only.
  */
 export default async function ChatElementsRoute(): Promise<ReactElement> {
-  await requireRole(["SYSTEM_ADMIN"]);
-  return <ChatElementsPage />;
+  const identity = await requireRole(["SYSTEM_ADMIN"]);
+  // The conversation is stored in the tab per signed-in person, keyed by this id.
+  return <ChatElementsPage personId={identity.id} />;
 }

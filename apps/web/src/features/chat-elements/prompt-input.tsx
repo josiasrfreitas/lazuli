@@ -13,15 +13,14 @@ import {
   type ReactNode,
 } from "react";
 
-import { labCopy } from "~/features/chat-lab/copy";
-
 import { elementsCopy } from "./copy";
 
 const MAX_QUESTION_LENGTH = 1000;
 
 /**
- * The question field: Enter sends, Shift+Enter breaks the line, and the single action is Send, or
- * Stop while an answer is being produced. `options` sits beside it, as the model choice does.
+ * The composer: one card with the question on top and a toolbar below it, options on the left and
+ * the single action on the right (Send, or Stop while an answer is being produced). Enter sends,
+ * Shift+Enter breaks the line, and the field keeps the focus after sending.
  */
 export function PromptInput({
   busy,
@@ -36,6 +35,7 @@ export function PromptInput({
 }): ReactElement {
   const hintId = useId();
   const formRef = useRef<HTMLFormElement>(null);
+  const fieldRef = useRef<HTMLTextAreaElement>(null);
   const [question, setQuestion] = useState("");
   const canSend = question.trim().length > 0 && !busy;
 
@@ -44,6 +44,8 @@ export function PromptInput({
     if (!canSend) return;
     onAsk(question.trim());
     setQuestion("");
+    // Sending with the button would leave the focus on a control that turns into Stop.
+    fieldRef.current?.focus();
   }
 
   function submitOnEnter(event: KeyboardEvent<HTMLTextAreaElement>): void {
@@ -53,7 +55,7 @@ export function PromptInput({
   }
 
   return (
-    <form onSubmit={ask} ref={formRef}>
+    <form className="shrink-0" onSubmit={ask} ref={formRef}>
       <InputGroup>
         <InputGroupTextarea
           aria-describedby={hintId}
@@ -63,8 +65,8 @@ export function PromptInput({
           maxLength={MAX_QUESTION_LENGTH}
           onChange={(event) => setQuestion(event.target.value)}
           onKeyDown={submitOnEnter}
-          placeholder={labCopy.questionPlaceholder}
-          rows={2}
+          placeholder={elementsCopy.promptPlaceholder}
+          ref={fieldRef}
           value={question}
         />
         <InputGroupAddon>
@@ -72,29 +74,51 @@ export function PromptInput({
           <span className="sr-only" id={hintId}>
             {elementsCopy.promptHint}
           </span>
-          {busy ? (
-            <Button
-              aria-label={elementsCopy.stop}
-              className="ml-auto"
-              onClick={onStop}
-              size="icon-sm"
-              variant="secondary"
-            >
-              <Square aria-hidden="true" />
-            </Button>
-          ) : (
-            <Button
-              aria-label={elementsCopy.send}
-              className="ml-auto"
-              disabled={!canSend}
-              size="icon-sm"
-              type="submit"
-            >
-              <ArrowUp aria-hidden="true" />
-            </Button>
-          )}
+          <SendOrStop
+            busy={busy}
+            canSend={canSend}
+            onStop={() => {
+              onStop();
+              fieldRef.current?.focus();
+            }}
+          />
         </InputGroupAddon>
       </InputGroup>
     </form>
+  );
+}
+
+/** The composer's single action: Send, or Stop while an answer is being produced. */
+function SendOrStop({
+  busy,
+  canSend,
+  onStop,
+}: {
+  busy: boolean;
+  canSend: boolean;
+  onStop: () => void;
+}): ReactElement {
+  if (busy)
+    return (
+      <Button
+        aria-label={elementsCopy.stop}
+        className="ml-auto"
+        onClick={onStop}
+        size="icon-sm"
+        variant="secondary"
+      >
+        <Square aria-hidden="true" />
+      </Button>
+    );
+  return (
+    <Button
+      aria-label={elementsCopy.send}
+      className="ml-auto"
+      disabled={!canSend}
+      size="icon-sm"
+      type="submit"
+    >
+      <ArrowUp aria-hidden="true" />
+    </Button>
   );
 }
