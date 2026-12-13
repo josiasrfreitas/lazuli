@@ -22,6 +22,8 @@ const labels: Record<string, string> = {
   "attendance.confirmSession": "Session attendance confirmed",
   "calendar.createSemester": "Semester created",
   "calendar.importBrazilFederalHolidays": "Brazilian federal holidays imported",
+  "chat.status": "Chat configuration retrieved",
+  "chat.usageByPersonDay": "Chat usage per person and day retrieved",
   "classRecords.pending": "Pending class records retrieved",
   "classRecords.save": "Class record saved",
   "classes.list": "Classes retrieved",

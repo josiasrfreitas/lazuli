@@ -240,6 +240,7 @@ model User {
   placementFiles EntryVisitAssessment[] @relation("PlacementFileAuthor")
   placementResults EntryVisitAssessment[] @relation("PlacementResultAuthor")
   correctedPlacementFiles EntryVisitCorrectedFile[]
+  chatUsage ChatUsage[]
 }
 
 model Account {
@@ -2731,4 +2732,36 @@ model SupplierPaymentAllocation {
   amountCents Int
   @@unique([paymentId, installmentId])
   @@index([installmentId])
+}
+
+/// Usage ledger of the chat on Início (issue #365): one row per request that reached the model.
+/// Cost is not stored; it is computed at read time from the price table in `@lazuli/api`.
+model ChatUsage {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz
+  staffUserId String @map("staff_user_id") @db.Uuid
+  staffUser User @relation(fields: [staffUserId], references: [id], onDelete: Restrict)
+  /// Active role when the question was asked, not the member's current role.
+  role UserRole
+  modelId String @map("model_id")
+  question String
+  /// Totals across every model request of the answer. Cached and reasoning tokens are subsets of
+  /// input and output; null when the provider did not report them.
+  inputTokens Int @map("input_tokens")
+  outputTokens Int @map("output_tokens")
+  cachedInputTokens Int? @map("cached_input_tokens")
+  reasoningTokens Int? @map("reasoning_tokens")
+  /// Model requests made for this answer (a tool-using answer takes at least two).
+  modelRequests Int @map("model_requests")
+  /// `[{ "toolName": string, "input": object }]` in call order.
+  toolCalls Json @map("tool_calls")
+  durationMs Int @map("duration_ms")
+  /// The SDK's unified finish reason, or `error` / `aborted` when the run did not finish.
+  finishReason String @map("finish_reason")
+  clientDisconnected Boolean @default(false) @map("client_disconnected")
+
+  @@index([staffUserId, createdAt])
+  @@index([createdAt])
 }
