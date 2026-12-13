@@ -1,5 +1,6 @@
 import type { StaffUser } from "../trpc/context.js";
 import { chatLimitHorizon, chatLimitState, type ChatLimitMeter } from "./limits.js";
+import { activeChatPlan } from "./settings.js";
 import type { ChatStore } from "./store.js";
 
 /** What the person sees of one limit: a proportion and when it renews, never an amount. */
@@ -24,6 +25,8 @@ export type ChatOwnUsage = {
   blockedBy: "window" | "week" | null;
   /** True for a SYSTEM_ADMIN: measured, never blocked. */
   exempt: boolean;
+  /** The school's active plan, by name only: its limits are amounts, which stay with the server. */
+  plan: { key: string; label: string };
   /** Present only for a SYSTEM_ADMIN: a regular person never receives tokens or money. */
   amounts?: { window: ChatUsageMeterAmounts; week: ChatUsageMeterAmounts };
 };
@@ -52,9 +55,10 @@ export async function readOwnUsage(input: {
 }): Promise<ChatOwnUsage> {
   const { store, staffUser, now } = input;
   const exempt = staffUser.role === "SYSTEM_ADMIN";
+  const plan = activeChatPlan(await store.readSettings());
   const state = chatLimitState({
     runs: await store.limitRuns(staffUser.id, chatLimitHorizon(now)),
-    settings: await store.readSettings(),
+    settings: plan,
     now,
     exempt,
   });
@@ -63,6 +67,7 @@ export async function readOwnUsage(input: {
     week: view(state.week),
     blockedBy: state.blockedBy,
     exempt,
+    plan: { key: plan.key, label: plan.label },
   };
   return exempt
     ? { ...own, amounts: { window: amounts(state.window), week: amounts(state.week) } }

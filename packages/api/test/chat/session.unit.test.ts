@@ -5,6 +5,7 @@ import type { Context, StaffUser } from "@lazuli/api";
 
 import type { CostedChatRun } from "../../src/chat/limits.js";
 import type { ChatRunRecord } from "../../src/chat/store.js";
+import { DEFAULT_CHAT_SETTINGS } from "../../src/chat/settings.js";
 import { readOwnUsage } from "../../src/chat/usage-state.js";
 
 import {
@@ -118,6 +119,7 @@ void it("gives a regular person proportions and reset times only, and a SYSTEM_A
     week: { fraction: 0.1, reached: false, resetsAt: "2026-12-21T03:00:00.000Z" },
     blockedBy: "window",
     exempt: false,
+    plan: { key: "luna", label: "Luna" },
   });
   assert.doesNotMatch(JSON.stringify(own), /Tokens|Usd|100000/u);
 
@@ -129,6 +131,71 @@ void it("gives a regular person proportions and reset times only, and a SYSTEM_A
     estimatedCostUsd: 0.01,
   });
 });
+
+void it("runs everyone but a SYSTEM_ADMIN on the active plan's model, whatever the browser asks", async () => {
+  const asked: string[] = [];
+  const store = memoryChatStore();
+  const createModel = (modelId: string): ReturnType<typeof scriptedChatModel> => {
+    asked.push(modelId);
+    return scriptedChatModel([textStep("Olá", USAGE)]);
+  };
+  const body = { messages: [userMessage(QUESTION)], modelId: "gpt-6.1-terra" };
+  await readUiChunks(
+    await memoryResponder({ createModel }, store)(at(ADMIN_FIXTURE), chatRequest(body)),
+  );
+  const recorded = await waitForRecord(store);
+  assert.equal(recorded.modelId, "gpt-6-luna");
+  assert.equal(recorded.planKey, "luna");
+
+  // A SYSTEM_ADMIN may pick another model in the lab; the run is recorded with the real model.
+  const lab = memoryChatStore();
+  await readUiChunks(
+    await memoryResponder({ createModel }, lab)(at(SYSTEM_ADMIN), chatRequest(body)),
+  );
+  const labRun = await waitForRecord(lab);
+  assert.equal(labRun.modelId, "gpt-6.1-terra");
+  assert.equal(labRun.planKey, "luna");
+  assert.deepEqual(asked, ["gpt-6-luna", "gpt-6.1-terra"]);
+});
+
+void it("switching the active plan changes the model and the limits of the next question", async () => {
+  const [luna, sol] = DEFAULT_CHAT_SETTINGS.plans;
+  const plans = [luna!, { ...sol!, windowLimitTokens: 50_000 }];
+  const createModel = greeter;
+  const halfWindow = fullWindow().map((run) => ({ ...run, tokens: 60_000 }));
+
+  const onLuna = memoryChatStore({ plans, activePlanKey: "luna" });
+  onLuna.runs = halfWindow;
+  const allowed = await memoryResponder({ createModel }, onLuna)(
+    at(ADMIN_FIXTURE),
+    chatRequest({ messages: [userMessage(QUESTION)] }),
+  );
+  assert.equal(allowed.status, 200);
+  await readUiChunks(allowed);
+  const lunaRun = await waitForRecord(onLuna);
+  assert.equal(lunaRun.modelId, "gpt-6-luna");
+
+  const onSol = memoryChatStore({ plans, activePlanKey: "sol" });
+  onSol.runs = halfWindow;
+  const refused = await memoryResponder({ createModel }, onSol)(
+    at(ADMIN_FIXTURE),
+    chatRequest({ messages: [userMessage(QUESTION)] }),
+  );
+  assert.equal(refused.status, 429);
+  onSol.runs = [];
+  await readUiChunks(
+    await memoryResponder({ createModel }, onSol)(
+      at(ADMIN_FIXTURE),
+      chatRequest({ messages: [userMessage(QUESTION)] }),
+    ),
+  );
+  const solRun = await waitForRecord(onSol);
+  assert.deepEqual([solRun.modelId, solRun.planKey], ["gpt-6.2-sol", "sol"]);
+});
+
+function greeter(): ReturnType<typeof scriptedChatModel> {
+  return scriptedChatModel([textStep("Olá", USAGE)]);
+}
 
 async function waitForRecord(store: MemoryChatStore): Promise<ChatRunRecord> {
   const deadline = Date.now() + 5000;

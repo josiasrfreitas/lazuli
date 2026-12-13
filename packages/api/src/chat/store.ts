@@ -44,6 +44,8 @@ export type ChatRunRecord = {
   prices: ChatModelPrice | null;
   serviceTier: string | null;
   windowStartedAt: Date;
+  /** The school's active plan when the run started. */
+  planKey: string;
 };
 
 /** The chat's persistence, behind one seam so the responder can be tested without a database. */
@@ -194,6 +196,7 @@ async function recordRun(db: Db, run: ChatRunRecord): Promise<void> {
         outputUsdPerMillion: run.prices?.output ?? null,
         serviceTier: run.serviceTier,
         windowStartedAt: run.windowStartedAt,
+        planKey: run.planKey,
       },
     });
   });

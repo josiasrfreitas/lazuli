@@ -3,6 +3,8 @@ import { it } from "node:test";
 
 import { createCaller, type Context, type StaffUser } from "@lazuli/api";
 
+import { DEFAULT_CHAT_SETTINGS } from "../../src/chat/settings.js";
+
 import {
   chatRequest,
   memoryChatStore,
@@ -82,14 +84,8 @@ void it("keeps the usage query for SYSTEM_ADMIN only", async () => {
 });
 
 void it("keeps sessions, the daily allowance and the chat setting for SYSTEM_ADMIN only", async () => {
-  const settings = {
-    allowedRoles: ["SYSTEM_ADMIN" as const],
-    allowedUserIds: [],
-    windowLimitTokens: 1,
-    weeklyLimitTokens: 1,
-    complimentaryLargerDailyTokens: 1,
-    complimentarySmallerDailyTokens: 1,
-  };
+  const settings = DEFAULT_CHAT_SETTINGS;
+
   for (const [staffUser, code] of [
     [null, "UNAUTHORIZED"],
     [ADMIN_FIXTURE, "FORBIDDEN"],

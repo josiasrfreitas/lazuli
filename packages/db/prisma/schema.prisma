@@ -2736,8 +2736,7 @@ model SupplierPaymentAllocation {
   @@index([installmentId])
 }
 
-/// Usage ledger of the chat on Início (issue #365): one row per request that reached the model.
-/// Cost is not stored; it is computed at read time from the price table in `@lazuli/api`.
+/// Where a chat session was opened from.
 enum ChatClient {
   APP
 }
@@ -2853,6 +2852,8 @@ model ChatUsage {
   /// The provider's service tier for the run's requests as reported in its response metadata,
   /// distinct values joined by commas; null when it reported none.
   serviceTier              String?     @map("service_tier")
+  /// The school's active plan when the run started; null for runs recorded before plans existed.
+  planKey                  String?     @map("plan_key")
   /// Start of the person's 5-hour usage window this run counts against (see the chat limits).
   windowStartedAt          DateTime    @map("window_started_at") @db.Timestamptz
 
@@ -2868,9 +2869,12 @@ model ChatSettings {
   allowedRoles                    UserRole[] @default([SYSTEM_ADMIN, ADMIN]) @map("allowed_roles")
   /// People allowed individually, whatever their role.
   allowedUserIds                  String[]   @default([]) @map("allowed_user_ids") @db.Uuid
-  /// Tokens (input plus output) a person may use in one 5-hour window and in one São Paulo week.
-  windowLimitTokens               Int        @default(100000) @map("window_limit_tokens")
-  weeklyLimitTokens               Int        @default(1000000) @map("weekly_limit_tokens")
+  /// The plans: each pairs a model with the tokens (input plus output) a person may use in one
+  /// 5-hour window and in one São Paulo week. A list of objects validated by the API, so a plan is
+  /// added without a migration. The default limits are provisional pending measured cost.
+  plans                           Json       @default("[{\"key\":\"luna\",\"label\":\"Luna\",\"modelId\":\"gpt-6-luna\",\"windowLimitTokens\":100000,\"weeklyLimitTokens\":1000000},{\"key\":\"sol\",\"label\":\"Sol\",\"modelId\":\"gpt-6.2-sol\",\"windowLimitTokens\":100000,\"weeklyLimitTokens\":1000000}]")
+  /// The plan everyone who is not SYSTEM_ADMIN runs on: its model and its limits.
+  activePlanKey                   String     @default("luna") @map("active_plan_key")
   /// The provider's complimentary tokens per UTC day for the whole school, per model group;
   /// informational only (see the allowance groups in the chat's model table).
   complimentaryLargerDailyTokens  Int        @default(250000) @map("complimentary_larger_daily_tokens")

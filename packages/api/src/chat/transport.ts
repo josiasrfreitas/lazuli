@@ -11,9 +11,9 @@ import {
   type ChatViewAsProfile,
 } from "./access.js";
 import { chatLimitHorizon, chatLimitState, type ChatLimitState } from "./limits.js";
-import { DEFAULT_CHAT_MODEL, isChatModelId, type ChatModelId } from "./models.js";
+import { isChatModelId, type ChatModelId } from "./models.js";
 import { streamChatAnswer } from "./run.js";
-import { mayUseChat } from "./settings.js";
+import { activeChatPlan, mayUseChat, type ChatPlan } from "./settings.js";
 import { prismaChatStore, type ChatStore } from "./store.js";
 import { createChatTools, type ChatUIMessage } from "./tools.js";
 
@@ -72,7 +72,8 @@ function limitRefusal(state: ChatLimitState): Response | null {
 type ChatQuestion = {
   messages: ChatUIMessage[];
   question: string;
-  modelId: ChatModelId;
+  /** The model a SYSTEM_ADMIN picked in the lab; ignored for everyone else. */
+  modelId: ChatModelId | undefined;
   simulateToolFailure: boolean;
   viewAs: ChatViewAsProfile | undefined;
   sessionId: string | undefined;
@@ -96,7 +97,7 @@ export function createChatResponder(
     };
     const admitted = await admit(gate, request);
     if (admitted instanceof Response) return admitted;
-    const { asked, model, limits } = admitted;
+    const { asked, model, modelId, plan, limits } = admitted;
 
     // Only the lab honours "Ver como", and only for a real SYSTEM_ADMIN (`chatAccessFor` checks the
     // role again); otherwise the profile is ignored and not recorded on the session.
@@ -122,7 +123,8 @@ export function createChatResponder(
       sessionId: turn.sessionId,
       windowStartedAt: limits.nextWindowStartedAt,
       messages: asked.messages,
-      modelId: asked.modelId,
+      modelId,
+      planKey: plan.key,
       simulateToolFailure: asked.simulateToolFailure,
       access: chatAccessFor(gate.staffUser, viewAs),
       staffUser: gate.staffUser,
@@ -134,6 +136,14 @@ export function createChatResponder(
   };
 }
 
+type Admitted = {
+  asked: ChatQuestion;
+  model: LanguageModel;
+  modelId: ChatModelId;
+  plan: ChatPlan;
+  limits: ChatLimitState;
+};
+
 type ChatGate = {
   dependencies: ChatDependencies;
   staffUser: NonNullable<Context["staffUser"]>;
@@ -142,10 +152,7 @@ type ChatGate = {
 };
 
 /** Every check before a model call except the session's owner; a refusal is the response. */
-async function admit(
-  gate: ChatGate,
-  request: Request,
-): Promise<Response | { asked: ChatQuestion; model: LanguageModel; limits: ChatLimitState }> {
+async function admit(gate: ChatGate, request: Request): Promise<Response | Admitted> {
   const settings = await gate.store.readSettings();
   if (!mayUseChat(settings, gate.staffUser))
     return refuse(
@@ -157,7 +164,12 @@ async function admit(
   if (asked === null)
     return Response.json({ message: "Pergunta inválida." }, { status: HTTP_BAD_REQUEST });
 
-  const model = gate.dependencies.createModel(asked.modelId);
+  // Everyone runs on the school's active plan: its model and its limits. Only a SYSTEM_ADMIN may
+  // pick another model in the lab; the run is then recorded with the model that really ran.
+  const plan = activeChatPlan(settings);
+  const modelId =
+    gate.staffUser.role === "SYSTEM_ADMIN" ? (asked.modelId ?? plan.modelId) : plan.modelId;
+  const model = gate.dependencies.createModel(modelId);
   if (model === null)
     return Response.json(
       { code: "CHAT_NOT_CONFIGURED", message: "O chat ainda não está configurado neste ambiente." },
@@ -167,11 +179,11 @@ async function admit(
   // Measured for everyone; a SYSTEM_ADMIN is never blocked. A streaming answer is not stopped.
   const limits = chatLimitState({
     runs: await gate.store.limitRuns(gate.staffUser.id, chatLimitHorizon(gate.now)),
-    settings,
+    settings: plan,
     now: gate.now,
     exempt: gate.staffUser.role === "SYSTEM_ADMIN",
   });
-  return limitRefusal(limits) ?? { asked, model, limits };
+  return limitRefusal(limits) ?? { asked, model, modelId, plan, limits };
 }
 
 /** The lab's responder: the whole route is the SYSTEM_ADMIN lab, so "Ver como" is accepted. */
@@ -195,7 +207,7 @@ async function readQuestion(request: Request, today: string): Promise<ChatQuesti
   return {
     messages: validated.data,
     question,
-    modelId: body.data.modelId ?? DEFAULT_CHAT_MODEL,
+    modelId: body.data.modelId,
     simulateToolFailure: body.data.simulateToolFailure ?? false,
     viewAs: body.data.viewAs,
     sessionId: body.data.sessionId,

@@ -38,6 +38,8 @@ export type ChatRun = {
   sessionId: string;
   /** The 5-hour window this run counts against. */
   windowStartedAt: Date;
+  /** The school's active plan; recorded so usage can be compared by plan. */
+  planKey: string;
   model: LanguageModel;
   modelId: ChatModelId;
   /** Today in `America/Sao_Paulo`, as `YYYY-MM-DD`. */
@@ -206,6 +208,7 @@ async function writeUsage(
       clientDisconnected: run.clientSignal?.aborted ?? false,
       prices: chatModelPrice(run.modelId),
       windowStartedAt: run.windowStartedAt,
+      planKey: run.planKey,
     });
   } catch (error) {
     logger.error(

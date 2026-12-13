@@ -5,7 +5,11 @@ import { createCaller, type Context, type StaffUser } from "@lazuli/api";
 import { db } from "@lazuli/db";
 
 import { readDailyAllowance } from "../../src/chat/allowance.js";
-import { DEFAULT_CHAT_SETTINGS } from "../../src/chat/settings.js";
+import {
+  DEFAULT_CHAT_SETTINGS,
+  readChatSettings,
+  saveChatSettings,
+} from "../../src/chat/settings.js";
 import { createChatResponder } from "../../src/chat/transport.js";
 import {
   chatRequest,
@@ -333,6 +337,7 @@ void it("counts the complimentary allowance from 00:00 UTC", async () => {
 
 void it("saves the chat setting and lets the person-facing usage through only to allowed people", async () => {
   const previous = await db.chatSettings.findUnique({ where: { id: "singleton" } });
+  const before = await readChatSettings(db);
   const teacher: StaffUser = {
     ...otherAdmin,
     id: "00000000-0000-0000-0000-000000003653",
@@ -340,29 +345,47 @@ void it("saves the chat setting and lets the person-facing usage through only to
   };
   const admin = createCaller(context);
   try {
+    const [luna, sol] = DEFAULT_CHAT_SETTINGS.plans;
     const saved = await admin.chat.saveSettings({
       ...DEFAULT_CHAT_SETTINGS,
       allowedRoles: ["SYSTEM_ADMIN", "ADMIN", "ADMIN"],
-      windowLimitTokens: 5000,
+      plans: [luna!, { ...sol!, windowLimitTokens: 5000 }],
+      activePlanKey: "sol",
     });
     assert.deepEqual(saved.allowedRoles, ["SYSTEM_ADMIN", "ADMIN"]);
-    assert.equal(saved.windowLimitTokens, 5000);
+    assert.equal(saved.activePlanKey, "sol");
+    assert.equal(saved.plans[1]?.windowLimitTokens, 5000);
     assert.equal(saved.updatedByName, systemAdmin.name);
+    await assert.rejects(
+      admin.chat.saveSettings({ ...DEFAULT_CHAT_SETTINGS, activePlanKey: "terra" }),
+      { code: "BAD_REQUEST" },
+    );
 
     const asTeacher = createCaller({ db, staffUser: teacher, now: NOW });
     await assert.rejects(asTeacher.chat.myUsage(), { code: "FORBIDDEN" });
     await admin.chat.saveSettings({ ...DEFAULT_CHAT_SETTINGS, allowedUserIds: [teacher.id] });
     const own = await asTeacher.chat.myUsage();
     assert.equal(own.amounts, undefined);
-    assert.equal(own.exempt, false);
+    assert.deepEqual(own.plan, { key: "luna", label: "Luna" });
   } finally {
     await (previous === null
       ? db.chatSettings.deleteMany({ where: { id: "singleton" } })
-      : db.chatSettings.update({
-          where: { id: "singleton" },
-          data: previous,
+      : saveChatSettings({
+          db,
+          staffUserId: previous.updatedById ?? systemAdmin.id,
+          values: before,
         }));
   }
+});
+
+void it("records the active plan on each run, so usage can be compared by plan", async () => {
+  await ask({
+    steps: [textStep("Certo.", ANSWER_STEP_USAGE)],
+    body: { messages: [userMessage(QUESTION)] },
+  });
+  const [row] = await waitForUsage(1);
+  const settings = await readChatSettings(db);
+  assert.equal(row?.planKey, settings.activePlanKey);
 });
 
 function usageRows(): ReturnType<typeof db.chatUsage.findMany> {

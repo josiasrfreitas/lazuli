@@ -57,7 +57,9 @@ export {
   downloadContractPreviewDocx,
   downloadContractPreviewPdf,
 } from "./finance/contract-preview-pdf.js";
-export { chatResponse } from "./chat/transport.js";
+export { chatResponse, type ChatRefusal } from "./chat/transport.js";
+export type { ChatOwnUsage } from "./chat/usage-state.js";
+export type { ChatSettingsValues } from "./chat/settings.js";
 export type { ChatModelId } from "./chat/models.js";
 export type { ChatUIMessage } from "./chat/tools.js";
 export type { ChatViewAsProfile } from "./chat/access.js";
