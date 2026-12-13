@@ -40,7 +40,8 @@ export function UsageSessions(): ReactElement {
               />
               {person.staffName}
               <span className="text-muted-foreground tabular-nums">
-                · {person.questions} {sheetCopy.questionsCount}
+                · {person.questions}{" "}
+                {person.questions === 1 ? sheetCopy.questionCount : sheetCopy.questionsCount}
               </span>
             </CollapsibleTrigger>
             <CollapsibleContent>

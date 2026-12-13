@@ -5,6 +5,7 @@ export const sheetCopy = {
   sessionsFailed: "Não foi possível carregar as sessões.",
   moreSessions: "Carregar mais sessões",
   questionsCount: "perguntas",
+  questionCount: "pergunta",
   viewAsPrefix: "como",
   toolOutcomes: { OK: "ok", DENIED: "negada", ERROR: "erro" },
   allowanceTitle: "Cota gratuita diária da escola",

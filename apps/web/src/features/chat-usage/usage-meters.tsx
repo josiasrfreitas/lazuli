@@ -109,7 +109,10 @@ export function ChatUsageButton(): ReactElement {
         <div className="grid gap-3">
           <div className="grid gap-1">
             <PopoverTitle>{chatUsageCopy.heading}</PopoverTitle>
-            <PopoverDescription>{chatUsageCopy.description}</PopoverDescription>
+            <PopoverDescription>
+              {usage.data ? `${chatUsageCopy.plan} ${usage.data.plan.label} · ` : null}
+              {chatUsageCopy.description}
+            </PopoverDescription>
           </div>
           {usage.isError ? (
             <p className="text-caption text-destructive">{chatUsageCopy.failed}</p>

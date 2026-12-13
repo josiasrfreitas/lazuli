@@ -3,6 +3,7 @@ export const chatUsageCopy = {
   trigger: "Limites de uso",
   heading: "Seus limites de uso do chat",
   description: "Cada pergunta consome um pouco dos dois limites.",
+  plan: "Plano",
   window: "Janela de 5 horas",
   week: "Semana",
   near: "Perto do limite",
