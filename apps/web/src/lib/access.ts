@@ -2,7 +2,6 @@ import {
   ADMINISTRATIVE_ROLES,
   CAPABILITIES,
   hasCapabilities,
-  hasCapability,
   isAdministrativeRole,
   type Capability,
 } from "@lazuli/auth/capabilities";
@@ -57,4 +56,4 @@ export function rolesFor(access: Access): StaffRole[] {
   return [...ADMINISTRATIVE_ROLES, "TEACHER" as const].filter((role) => canAccess(role, access));
 }
 
-export { hasCapability, isAdministrativeRole, type Capability };
+export { hasCapability, isAdministrativeRole, type Capability } from "@lazuli/auth/capabilities";

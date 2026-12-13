@@ -173,8 +173,7 @@ const academicDecisions = new Set([
 
 function followUpLinks(
   row: Placement,
-  { profile, requested }: ProfileLinks,
-  finance: boolean,
+  { links: { profile, requested }, finance }: { links: ProfileLinks; finance: boolean },
 ): ReviewLink[] {
   const links: ReviewLink[] = [];
   if (
@@ -188,12 +187,17 @@ function followUpLinks(
     (row.attention.attendanceFlagged || row.attention.attendance === null)
   )
     links.push({ label: copyPt.checkAttendanceRecords, href: requested("presenca") });
-  if (finance && row.attention.materialMissing && (row.contract || row.lastContract))
+  if (finance && needsMaterial(row))
     links.push({
       label: copyPt.checkMaterial,
       href: profile({ secao: "financeiro", material: "1" }),
     });
   return links;
+}
+
+/** The student has a contract whose material is still missing. */
+function needsMaterial(row: Placement): boolean {
+  return row.attention.materialMissing && Boolean(row.contract || row.lastContract);
 }
 
 /** The contract step for the student; `null` for a profile without contracts and receivables. */
@@ -272,7 +276,7 @@ function profileActions(
     finance,
   }: { links: ProfileLinks; financial: ReviewLink | null; finance: boolean },
 ): ReviewLink[] {
-  const actions = followUpLinks(row, links, finance);
+  const actions = followUpLinks(row, { links, finance });
   if (financial) actions.unshift(financial);
   else if (finance && (row.exitRiskActive || row.continuity === "LEAVING"))
     actions.push({ label: copyPt.financialConsult, href: links.profile({ secao: "financeiro" }) });

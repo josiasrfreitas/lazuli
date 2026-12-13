@@ -70,7 +70,7 @@ export function StudentPendingActions({ studentId, pedagogy, onNavigate }: Props
       <PendingActionList
         items={items}
         destinations={destinations}
-        nextPeriod={Boolean(query.data?.futurePlacement || query.data?.undatedIntake)}
+        nextPeriod={awaitsNextPeriod(query.data)}
         onContinue={intake ? setStep : null}
         onNavigate={onNavigate}
       />
@@ -85,6 +85,11 @@ export function StudentPendingActions({ studentId, pedagogy, onNavigate }: Props
       />
     </section>
   );
+}
+
+/** Whether the student's placement or intake points to the next period. */
+function awaitsNextPeriod(data: RouterOutputs["students"]["pendingActions"] | undefined): boolean {
+  return Boolean(data?.futurePlacement || data?.undatedIntake);
 }
 
 function PendingHeader({ count, ready }: { count: number; ready: boolean }): ReactElement {

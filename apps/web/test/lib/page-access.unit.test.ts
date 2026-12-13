@@ -71,14 +71,14 @@ void describe("page access", () => {
     for (const [page, roles] of Object.entries(EXPECTED)) {
       assert.deepEqual(rolesFor(PAGE_ACCESS[page as GuardedPage]), roles, page);
     }
-    assert.deepEqual(Object.keys(PAGE_ACCESS).sort(), Object.keys(EXPECTED).sort());
+    assert.deepEqual(Object.keys(PAGE_ACCESS).toSorted(), Object.keys(EXPECTED).toSorted());
   });
 
   void it("guards every page with the entry of its own route", () => {
     const guarded = guardedPages(APP_GROUP);
     for (const [route, key] of guarded) assert.equal(key, route, `${route} guards as ${key}`);
     // The home route branches by profile instead of guarding; every other entry has a page.
-    assert.deepEqual([...guarded.keys(), "/"].sort(), Object.keys(PAGE_ACCESS).sort());
+    assert.deepEqual([...guarded.keys(), "/"].toSorted(), Object.keys(PAGE_ACCESS).toSorted());
   });
 
   void it("resolves a link to its page or the closest guarded layout", () => {

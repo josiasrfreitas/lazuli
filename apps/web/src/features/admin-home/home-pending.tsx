@@ -100,15 +100,7 @@ function useHomePendingGroups({
   formation: FormationRisk;
 } {
   const access = useStaffAccess();
-  // Unrecorded lessons are listed per teacher, which is teacher performance.
-  const lessonsByTeacher = access.can("teacher-performance");
-  const lessons = trpc.dashboard.pendingLessonSummaries.useQuery(undefined, {
-    enabled: lessonsByTeacher,
-    refetchInterval: PENDING_REFRESH_MS,
-    ...(initialLessons
-      ? { initialData: initialLessons.data, initialDataUpdatedAt: initialLessons.updatedAt }
-      : {}),
-  });
+  const { teachers, ...lessons } = usePendingLessons(initialLessons);
   const formation = useFormationRisk(data?.today);
   const hasFinance = Boolean(data?.canViewFinance && business && business.overdueCents > 0);
   const overdue = trpc.dashboard.overdueContracts.useQuery(undefined, {
@@ -120,19 +112,39 @@ function useHomePendingGroups({
         data,
         business: hasFinance ? business : undefined,
         overdue,
-        teachers: lessonsByTeacher ? (lessons.data ?? []) : null,
+        teachers,
         contracts: access.can("contracts-receivables"),
         formation,
       })
     : [];
   return {
     groups,
-    lessons: {
-      waiting: lessonsByTeacher && lessons.isPending,
-      isError: lessons.isError,
-      refetch: lessons.refetch,
-    },
+    lessons,
     formation,
+  };
+}
+
+/** Unrecorded lessons are listed per teacher, which is teacher performance. */
+function usePendingLessons(initialLessons: InitialDashboardData["pendingLessons"] | undefined): {
+  /** `null` for a profile that may not see lessons per teacher. */
+  teachers: Teachers | null;
+  waiting: boolean;
+  isError: boolean;
+  refetch: () => Promise<object>;
+} {
+  const byTeacher = useStaffAccess().can("teacher-performance");
+  const lessons = trpc.dashboard.pendingLessonSummaries.useQuery(undefined, {
+    enabled: byTeacher,
+    refetchInterval: PENDING_REFRESH_MS,
+    ...(initialLessons
+      ? { initialData: initialLessons.data, initialDataUpdatedAt: initialLessons.updatedAt }
+      : {}),
+  });
+  return {
+    teachers: byTeacher ? (lessons.data ?? []) : null,
+    waiting: byTeacher && lessons.isPending,
+    isError: lessons.isError,
+    refetch: lessons.refetch,
   };
 }
 

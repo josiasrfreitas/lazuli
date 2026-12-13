@@ -148,8 +148,6 @@ function verbalDescription(verbal: boolean | null): string {
 }
 
 function TimelineItem({ item, id, links }: TimelineProps & { item: Event }): ReactElement {
-  // The negotiation a case points at is the student's contract; without it the link is absent.
-  const finance = useStaffAccess().can("contracts-receivables");
   return (
     <li>
       <h3>{(item.reassessment && outcomes[item.reassessment]) || titles[item.kind]}</h3>
@@ -170,11 +168,16 @@ function TimelineItem({ item, id, links }: TimelineProps & { item: Event }): Rea
         </small>
       )}
       <InterventionOutcome item={item} />
-      {finance && (item.renewalId || item.renegotiationId) && (
-        <FinancialReference item={item} id={id} links={links} />
-      )}
+      <NegotiationReference item={item} id={id} links={links} />
     </li>
   );
+}
+
+/** The negotiation a case points at is the student's contract; without it the link is absent. */
+function NegotiationReference({ item, id, links }: FinancialProps): ReactElement | null {
+  const finance = useStaffAccess().can("contracts-receivables");
+  if (!finance || !(item.renewalId || item.renegotiationId)) return null;
+  return <FinancialReference item={item} id={id} links={links} />;
 }
 
 function InterventionOutcome({ item }: { item: Event }): ReactElement {

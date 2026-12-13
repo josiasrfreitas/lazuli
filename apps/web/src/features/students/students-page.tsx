@@ -358,15 +358,20 @@ function studentTableState({
   });
 }
 
+/** The first page of the unfiltered list, the one the server renders ahead of time. */
+function isDefaultList(filters: ReturnType<typeof useStudentsFilters>): boolean {
+  return (
+    filters.page === 1 &&
+    filters.pageSize === studentPaginationPolicy.defaultPageSize &&
+    !hasStudentFilters(filters)
+  );
+}
+
 export function StudentsPage({ initial }: { initial?: InitialStudentsData }): ReactElement {
   const previewReady = useAnimationPreviewDelay(STUDENT_PREVIEW_DELAY_MS);
   const filters = useStudentsFilters();
   const openStudent = useOpenStudent();
-  const defaultList =
-    filters.page === 1 &&
-    filters.pageSize === studentPaginationPolicy.defaultPageSize &&
-    !hasStudentFilters(filters);
-  const students = useStudentsList(filters, defaultList ? initial?.list : undefined);
+  const students = useStudentsList(filters, isDefaultList(filters) ? initial?.list : undefined);
   const fields = useStudentFilterFields(filters, initial?.classOptions);
   const [creating, setCreating] = useState(false);
   const [resuming, setResuming] = useState<string | null>(null);

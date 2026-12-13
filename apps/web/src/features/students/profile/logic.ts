@@ -14,9 +14,14 @@ export function useStudentPedagogy(id: string, enabled = true): QueryResult<Stud
 
 export function useStudentSectionData(
   id: string,
-  section: string,
-  /** Whether the profile sees the student's contracts and receivables. */
-  canViewFinance: boolean,
+  {
+    section,
+    canViewFinance,
+  }: {
+    section: string;
+    /** Whether the profile sees the student's contracts and receivables. */
+    canViewFinance: boolean;
+  },
 ): {
   pedagogy: QueryResult<StudentPedagogy>;
   finance: QueryResult<RouterOutputs["finance"]["studentSummary"]>;

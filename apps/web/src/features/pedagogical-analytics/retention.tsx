@@ -109,14 +109,37 @@ type RetentionProps = {
   expanded: boolean;
 };
 
-export function RetentionSection(props: RetentionProps): ReactElement {
-  const { period, periods, today, demo, scenario, select, expanded } = props;
-  // Grouping or filtering by teacher ranks teachers, which is teacher performance.
+/** Without teacher performance the school and age cuts remain; the teacher one is left out. */
+const SCHOOL_AND_AGE_LABELS = { school: groupLabels.school, age: groupLabels.age } as Record<
+  Group,
+  string
+>;
+
+/**
+ * The cuts of the retention charts. Grouping or filtering by teacher ranks teachers, which is
+ * teacher performance; the demo comparison starts on that cut only for a profile that has it.
+ */
+function useRetentionFilters({ demo, scenario }: { demo: boolean; scenario: Scenario }): {
+  byTeacher: boolean;
+  group: Group;
+  setGroup: (group: Group) => void;
+  teacherIds: string[];
+  setTeacherIds: (ids: string[]) => void;
+  age: AgeBand | "all";
+  setAge: (age: AgeBand | "all") => void;
+} {
   const byTeacher = useStaffAccess().can("teacher-performance");
   const comparison = demo && scenario === "compare" && byTeacher;
   const [group, setGroup] = useState<Group>(comparison ? "teacher" : "school");
   const [teacherIds, setTeacherIds] = useState<string[]>(comparison ? ["Bia", "João"] : []);
   const [age, setAge] = useState<AgeBand | "all">(comparison ? "12 a 17 anos" : "all");
+  return { byTeacher, group, setGroup, teacherIds, setTeacherIds, age, setAge };
+}
+
+export function RetentionSection(props: RetentionProps): ReactElement {
+  const { period, periods, today, demo, scenario, select, expanded } = props;
+  const { byTeacher, group, setGroup, teacherIds, setTeacherIds, age, setAge } =
+    useRetentionFilters({ demo, scenario });
   const [through, setThrough] = useState(today);
   const cutoff = through || today;
   const data = useRetentionData({
@@ -135,11 +158,7 @@ export function RetentionSection(props: RetentionProps): ReactElement {
         <Dropdown
           label={copyPt.groupBy}
           value={group}
-          options={
-            byTeacher
-              ? groupLabels
-              : ({ school: groupLabels.school, age: groupLabels.age } as Record<Group, string>)
-          }
+          options={byTeacher ? groupLabels : SCHOOL_AND_AGE_LABELS}
           change={setGroup}
         />
         {byTeacher && (

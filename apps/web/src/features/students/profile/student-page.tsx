@@ -116,7 +116,10 @@ function StudentSections({ id, profile, pedagogyWorkspacePreview }: SectionsProp
   const showFinance = useStaffAccess().can("contracts-receivables");
   const requestedSection =
     !showFinance && linkedSection === "financeiro" ? OVERVIEW_SECTION : linkedSection;
-  const { pedagogy, finance, hasPpt } = useStudentSectionData(id, requestedSection, showFinance);
+  const { pedagogy, finance, hasPpt } = useStudentSectionData(id, {
+    section: requestedSection,
+    canViewFinance: showFinance,
+  });
   const entranceComplete = useEntranceComplete(Boolean(profile));
   const [registrationBusy, setRegistrationBusy] = useState(false);
   const { activeSection, activeTab, navigate } = useStudentSectionNavigation({

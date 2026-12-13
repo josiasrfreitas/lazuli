@@ -11,12 +11,12 @@ import {
 
 const STUDENT_ID = "6f0e2a7c-1c1d-4d55-9a65-0a4bf8a9e001";
 const STUDENT_PATH = `/alunos/${STUDENT_ID}`;
-const lookup = {
-  students: [{ id: STUDENT_ID, name: "Ana Souza", classes: [] }],
+const lookup: RouterOutputs["commandSearch"]["lookup"] = {
+  students: [{ id: STUDENT_ID, name: "Ana Souza", status: "ACTIVE", classes: [] }],
   teachers: [{ id: "teacher-1", name: "Bruno Lima" }],
   classes: [],
   leads: [],
-} as unknown as RouterOutputs["commandSearch"]["lookup"];
+};
 
 function pageHrefs(role: Parameters<typeof pageCommands>[0]): string[] {
   return pageCommands(role).map((command) => command.href);

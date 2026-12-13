@@ -25,6 +25,17 @@ const components = {
   occurrences: copyPt.incidents,
   interventions: copyPt.monitoring,
 };
+/** Indicators per teacher rank teachers; without teacher performance they go by age only. */
+function useIndicatorGroup(): {
+  byTeacher: boolean;
+  group: "teacher" | "age";
+  setGroup: (group: "teacher" | "age") => void;
+} {
+  const byTeacher = useStaffAccess().can("teacher-performance");
+  const [chosen, setGroup] = useState<"teacher" | "age">("teacher");
+  return { byTeacher, group: byTeacher ? chosen : "age", setGroup };
+}
+
 export function IndicatorsSection({
   period,
   demo,
@@ -34,10 +45,7 @@ export function IndicatorsSection({
   demo: boolean;
   expanded: boolean;
 }): ReactElement {
-  // Indicators per teacher rank teachers; without teacher performance they go by age only.
-  const byTeacher = useStaffAccess().can("teacher-performance");
-  const [chosen, setGroup] = useState<"teacher" | "age">("teacher");
-  const group = byTeacher ? chosen : "age";
+  const { byTeacher, group, setGroup } = useIndicatorGroup();
   const [metric, setMetric] = useState<Metric>("score");
   const [selected, setSelected] = useState("");
   const query = trpc.dashboard.pedagogicalIndicators.useQuery(
@@ -45,7 +53,7 @@ export function IndicatorsSection({
     { enabled: !demo },
   );
   const data = demo ? demoIndicators(group, period) : query.data;
-  const active = data?.groups.find((entry) => entry.id === selected) ?? data?.groups[0];
+  const active = activeGroup(data, selected);
   return (
     <>
       <div className={styles.controls}>
@@ -88,6 +96,11 @@ export function IndicatorsSection({
   );
 }
 type Active = Indicators["groups"][number];
+
+/** The selected group, or the first one when nothing valid is selected. */
+function activeGroup(data: Indicators | undefined, selected: string): Active | undefined {
+  return data?.groups.find((entry) => entry.id === selected) ?? data?.groups[0];
+}
 type PanelProps = {
   data: Indicators;
   active: Active;
