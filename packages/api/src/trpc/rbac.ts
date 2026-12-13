@@ -94,6 +94,7 @@ export const ROLE_MATRIX: Record<StaffRole, Record<RouterName, RouterAccess>> = 
     reports: "scoped",
     dashboard: "scoped",
   },
+  COORDINATOR: deniedAll(),
   SECRETARY: deniedAll(),
   FINANCE: deniedAll(),
 };

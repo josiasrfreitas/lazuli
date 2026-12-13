@@ -123,7 +123,10 @@ function EmploymentDetails({
         </div>
         <div className={styles.fact}>
           <dt>{copyPt.accessPaper}</dt>
-          <dd>{ROLE_LABELS[teacher.role]}</dd>
+          <dd>
+            {/* Provisional label: the profile has no name of its own until the owner confirms it. */}
+            {teacher.role === "COORDINATOR" ? ROLE_LABELS.ADMIN : ROLE_LABELS[teacher.role]}
+          </dd>
         </div>
         <div className={styles.fact} data-wide>
           <dt>{copyPt.notes2}</dt>

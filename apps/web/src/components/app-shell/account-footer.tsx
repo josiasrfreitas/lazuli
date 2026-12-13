@@ -12,6 +12,8 @@ import { useSignOut } from "~/lib/use-sign-out";
 const ROLE_LABELS: Record<StaffRole, string> = {
   SYSTEM_ADMIN: copyPt.systemAdministration,
   ADMIN: copyPt.administration,
+  // Provisional: the profile cannot sign in yet and its name awaits the owner's confirmation.
+  COORDINATOR: copyPt.administration,
   SECRETARY: copyPt.schoolOffice,
   TEACHER: copyPt.teacher,
   FINANCE: copyPt.finance,
