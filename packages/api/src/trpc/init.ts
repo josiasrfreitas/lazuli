@@ -1,5 +1,5 @@
 import { initTRPC, TRPCError } from "@trpc/server";
-import type { StaffRole } from "@lazuli/auth";
+import type { Capability } from "@lazuli/auth/capabilities";
 import { z } from "@lazuli/validators";
 import { createServiceLogger, safeError, reportError } from "@lazuli/logging";
 import superjson from "superjson";
@@ -7,6 +7,7 @@ import superjson from "superjson";
 import type { Context } from "./context.js";
 import { parseTrpcDevelopmentDelay, withDevelopmentTiming } from "./development-timing.js";
 import { procedureOutcomeLabel } from "./procedure-labels.js";
+import { assertCapability, isAdministrator, resourceScope } from "./rbac.js";
 
 const isDevelopment = globalThis.process.env.NODE_ENV === "development";
 const logger = createServiceLogger("web");
@@ -117,44 +118,63 @@ const enforceStaffAuth = trpc.middleware(({ ctx, next }) => {
 /** Any authenticated, enabled staff member; no role restriction. */
 export const protectedProcedure = trpc.procedure.use(timingMiddleware).use(enforceStaffAuth);
 
-/**
- * Role gate (GRE-17, §5.2). Rejects with FORBIDDEN (HTTP 403) unless `role` is one of
- * `allowed`. The role gates below chain onto `protectedProcedure`, so `ctx.staffUser` is
- * already non-null; only the role itself is checked here.
+/*
+ * Role gates. Each chains onto `protectedProcedure`, so `ctx.staffUser` is already non-null, and
+ * each rejects with FORBIDDEN (HTTP 403). Who is an administrative profile and who holds a
+ * capability is decided in `@lazuli/auth/capabilities`, never here.
  */
-function assertRole(role: StaffRole, allowed: readonly StaffRole[]): void {
-  if (!allowed.includes(role)) {
+
+/**
+ * Administrative operations, open to every administrative profile. A procedure that is wholly
+ * of one of the separated data classes uses {@link capabilityProcedure} instead.
+ */
+export const adminProcedure = protectedProcedure.use(({ ctx, next }) => {
+  if (!isAdministrator(ctx.staffUser)) {
     throw new TRPCError({ code: "FORBIDDEN" });
   }
-}
-
-/** Ordinary administrative operations are available to ADMIN and SYSTEM_ADMIN. */
-export const adminProcedure = protectedProcedure.use(({ ctx, next }) => {
-  assertRole(ctx.staffUser.role, ["ADMIN", "SYSTEM_ADMIN"]);
   return next();
 });
 
 /**
- * TEACHER-only procedures, e.g. the teacher home (§5.2). ADMIN is intentionally denied
- * here: it reaches the same router area through its own procedure (e.g. the admin
- * dashboard), so the §5.2 matrix still grants ADMIN `full` router access.
+ * An administrative procedure whose whole result or effect belongs to the data classes named:
+ * the caller must hold every one of them. The check runs before input parsing.
+ */
+export function capabilityProcedure(
+  ...capabilities: [Capability, ...Capability[]]
+): typeof adminProcedure {
+  return adminProcedure.use(({ ctx, next }) => {
+    assertCapability(ctx.staffUser, ...capabilities);
+    return next();
+  });
+}
+
+/**
+ * TEACHER-only procedures, e.g. the teacher home. Administrative profiles are intentionally
+ * denied here: they reach the same area through their own procedures. A teacher's own metrics
+ * are scope, not capability, so nothing here is capability-gated.
  */
 export const teacherProcedure = protectedProcedure.use(({ ctx, next }) => {
-  assertRole(ctx.staffUser.role, ["TEACHER"]);
+  if (ctx.staffUser.role !== "TEACHER") {
+    throw new TRPCError({ code: "FORBIDDEN" });
+  }
   return next();
 });
 
 export const systemAdminProcedure = protectedProcedure.use(({ ctx, next }) => {
-  assertRole(ctx.staffUser.role, ["SYSTEM_ADMIN"]);
+  if (ctx.staffUser.role !== "SYSTEM_ADMIN") {
+    throw new TRPCError({ code: "FORBIDDEN" });
+  }
   return next();
 });
 
 /**
- * Shared routers open to SYSTEM_ADMIN, ADMIN and TEACHER. Teacher access is narrowed to owned
- * resources in-resolver via `assertResourceScope`; both administrator roles have full access.
+ * Shared routers open to administrative profiles and TEACHER. Teacher access is narrowed to
+ * owned resources in-resolver (`assertResourceScope`, `reachesAll`); administrative profiles
+ * have full access.
  */
 export const staffProcedure = protectedProcedure.use(({ ctx, next }) => {
-  assertRole(ctx.staffUser.role, ["SYSTEM_ADMIN", "ADMIN", "TEACHER"]);
+  // Refuses any role that is neither administrative nor TEACHER.
+  resourceScope(ctx.staffUser);
   return next();
 });
 

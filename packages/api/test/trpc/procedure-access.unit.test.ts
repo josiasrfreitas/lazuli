@@ -3,10 +3,13 @@ import { describe, it } from "node:test";
 
 import { TRPCError } from "@trpc/server";
 
+import { hasCapability } from "@lazuli/auth/capabilities";
+
 import { appRouter, createCaller } from "@lazuli/api";
 import type { Context, StaffUser } from "@lazuli/api";
 
 import {
+  CAPABILITY_HOLDERS,
   DATA_CLASSES,
   HANDLER_RULES,
   PROCEDURE_ACCESS_TABLE,
@@ -20,9 +23,16 @@ import {
  * which the last test pins.
  */
 
-const COLUMNS = ["ANON", "SYSTEM_ADMIN", "ADMIN", "SECRETARY", "TEACHER"] as const;
+const COLUMNS = ["ANON", "SYSTEM_ADMIN", "ADMIN", "COORDINATOR", "SECRETARY", "TEACHER"] as const;
 type Column = (typeof COLUMNS)[number];
 type StaffRole = StaffUser["role"];
+type DataClass = keyof typeof DATA_CLASSES;
+
+const ADMINISTRATIVE = ["SYSTEM_ADMIN", "ADMIN", "COORDINATOR", "SECRETARY"] as const;
+const ROLES: readonly StaffRole[] = [...ADMINISTRATIVE, "TEACHER"];
+/** Handler markers that say a classified procedure is not gated as a whole. */
+const PART = "capability-part";
+const OWN = "own-metrics";
 
 const HEADER = ["procedure", "kind", ...COLUMNS, "handler", "data"];
 const ADMITTED = "yes";
@@ -64,6 +74,7 @@ const IDENTITIES: Record<Column, StaffUser | null> = {
   ANON: null,
   SYSTEM_ADMIN: staff("SYSTEM_ADMIN"),
   ADMIN: staff("ADMIN"),
+  COORDINATOR: staff("COORDINATOR"),
   SECRETARY: staff("SECRETARY"),
   TEACHER: staff("TEACHER"),
 };
@@ -201,6 +212,50 @@ function rowDifferences(
   return [...kind, ...cells];
 }
 
+function holdsEvery(role: StaffRole, classes: string[]): boolean {
+  return classes.every((name) =>
+    (CAPABILITY_HOLDERS[name as DataClass] as readonly StaffRole[]).includes(role),
+  );
+}
+
+function wholeGated(row: ExpectedRow): boolean {
+  return (
+    row.dataClasses.length > 0 &&
+    !row.handlerRules.includes(PART) &&
+    !row.handlerRules.includes(OWN)
+  );
+}
+
+/** Where a whole-gated procedure admits a profile lacking a class, or refuses one holding all. */
+function capabilityDifferences(
+  path: string,
+  { row, call }: { row: ExpectedRow; call: ObservedRow },
+): string[] {
+  return ADMINISTRATIVE.flatMap((role) => {
+    const holds = holdsEvery(role, row.dataClasses);
+    const outcome = call.outcomes[role];
+    if (holds ? !isRefusal(outcome) : outcome === FORBIDDEN) return [];
+    return [
+      `${path} as ${role}: ${holds ? "holds" : "lacks"} ${row.dataClasses.join(",")}, call ${outcome}`,
+    ];
+  });
+}
+
+/** A classified row that is marked inconsistently with who it admits. */
+function markerProblems(path: string, row: ExpectedRow): string[] {
+  const part = row.handlerRules.includes(PART);
+  const own = row.handlerRules.includes(OWN);
+  const administrators = ADMINISTRATIVE.filter((role) => row.admits[role]);
+  if (row.dataClasses.length === 0)
+    return part || own ? [`${path}: marked without a data class`] : [];
+  if (part && own) return [`${path}: both markers`];
+  if (part && administrators.length !== ADMINISTRATIVE.length)
+    return [`${path}: ${PART} must admit every administrative profile`];
+  if (own && (administrators.length > 0 || !row.admits.TEACHER))
+    return [`${path}: ${OWN} is for teacher-only procedures`];
+  return [];
+}
+
 const ADMINISTRATOR_WHO_TEACHES: StaffRole[] = ["ADMIN", "TEACHER"];
 
 /** Where holding a second role changes the outcome for the acting one; empty when it does not. */
@@ -313,6 +368,41 @@ void describe("appRouter procedure access", () => {
 
     assert.deepEqual(invalid, []);
     assert.deepEqual([...used].toSorted(), known.toSorted());
+  });
+
+  void it("holds each data class exactly as the owner decided", () => {
+    const holders = Object.fromEntries(
+      Object.keys(CAPABILITY_HOLDERS).map((name) => [
+        name,
+        ROLES.filter((role) => hasCapability(role, name as DataClass)),
+      ]),
+    );
+
+    assert.deepEqual(holders, CAPABILITY_HOLDERS);
+  });
+
+  void it("refuses a whole-gated procedure to a profile lacking its class and admits one holding it", async () => {
+    const table = expected();
+    const gated = [...(await observed())].flatMap(([path, call]) => {
+      const row = table.get(path);
+      return row !== undefined && wholeGated(row) ? [{ path, row, call }] : [];
+    });
+    const differences = gated.flatMap(({ path, row, call }) =>
+      capabilityDifferences(path, { row, call }),
+    );
+
+    assert.deepEqual(differences, []);
+    // Every class is exercised both ways: SECRETARY holds none and ADMIN holds all of them.
+    assert.deepEqual(
+      [...new Set(gated.flatMap(({ row }) => row.dataClasses))].toSorted(),
+      Object.keys(DATA_CLASSES).toSorted(),
+    );
+  });
+
+  void it("marks a classified procedure as whole, part or own, consistently with who it admits", () => {
+    const problems = [...expected()].flatMap(([path, row]) => markerProblems(path, row));
+
+    assert.deepEqual(problems, []);
   });
 
   // The probes send no valid input, so a check placed after input parsing would be invisible.

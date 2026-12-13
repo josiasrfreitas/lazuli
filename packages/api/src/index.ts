@@ -26,6 +26,7 @@ export { appRouter, createCaller } from "./root.js";
 export type { AppRouter } from "./root.js";
 export {
   adminProcedure,
+  capabilityProcedure,
   createCallerFactory,
   protectedProcedure,
   publicProcedure,

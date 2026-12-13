@@ -108,7 +108,7 @@ function studentExport(
     async (page) => {
       const result = await listStudents({
         database: db,
-        values: { ...filters, page, pageSize: 50, now, staffUserId: actor },
+        values: { ...filters, page, pageSize: 50, now, staffUserId: actor, finance: true },
       });
       const health = await readStudentHealthBatch({
         database: db,

@@ -27,7 +27,8 @@ import {
   z,
 } from "@lazuli/validators";
 
-import { adminProcedure, router } from "../trpc/init.js";
+import { adminProcedure, capabilityProcedure, router } from "../trpc/init.js";
+import { holdsCapability } from "../trpc/rbac.js";
 import { createStudent, readStudentProfile, searchStudents, updateStudentContact } from "./data.js";
 import { listStudents, previewStudent } from "./list.js";
 import { setStudentStatus } from "./status.js";
@@ -55,6 +56,13 @@ function currentIntakeDescription(hasClass: boolean): string {
     ? "Entrada neste semestre com turma definida."
     : "Entrada neste semestre sem turma definida.";
 }
+
+/*
+ * These three mutations register a student and may create the contract in the same call, so
+ * for now the whole mutation requires the contract capability. Splitting them, so a profile
+ * without it can register and leave the contract pending, awaits the owner's decision.
+ */
+const intakeProcedure = capabilityProcedure("contracts-receivables");
 
 export const studentsRouter = router({
   saveContractDetails,
@@ -114,7 +122,7 @@ export const studentsRouter = router({
         input,
       ),
     ),
-  resumeIntake: adminProcedure.input(studentIntakeResumeSchema).mutation(({ ctx, input }) =>
+  resumeIntake: intakeProcedure.input(studentIntakeResumeSchema).mutation(({ ctx, input }) =>
     activityTransaction(ctx, {
       action: "students.resumeIntake",
       options: input.contract ? { timeout: INTAKE_CONTRACT_TIMEOUT_MS } : undefined,
@@ -182,7 +190,7 @@ export const studentsRouter = router({
       userId: ctx.staffUser.id,
     }),
   ),
-  enrollNew: adminProcedure.input(studentIntakeEnrollSchema).mutation(({ ctx, input }) =>
+  enrollNew: intakeProcedure.input(studentIntakeEnrollSchema).mutation(({ ctx, input }) =>
     activityTransaction(ctx, {
       action: "students.enrollNew",
       options: input.contract ? { timeout: INTAKE_CONTRACT_TIMEOUT_MS } : undefined,
@@ -269,7 +277,12 @@ export const studentsRouter = router({
     .query(({ ctx, input }) =>
       listStudents({
         database: ctx.db,
-        values: { ...input, now: ctx.now ?? new Date(), staffUserId: ctx.staffUser.id },
+        values: {
+          ...input,
+          now: ctx.now ?? new Date(),
+          staffUserId: ctx.staffUser.id,
+          finance: holdsCapability(ctx.staffUser, "contracts-receivables"),
+        },
       }),
     ),
   preview: adminProcedure
@@ -278,7 +291,12 @@ export const studentsRouter = router({
     .query(({ ctx, input }) =>
       previewStudent({
         database: ctx.db,
-        values: { id: input.id, now: ctx.now ?? new Date(), staffUserId: ctx.staffUser.id },
+        values: {
+          id: input.id,
+          now: ctx.now ?? new Date(),
+          staffUserId: ctx.staffUser.id,
+          finance: holdsCapability(ctx.staffUser, "contracts-receivables"),
+        },
       }),
     ),
   pedagogy: adminProcedure
@@ -315,7 +333,7 @@ export const studentsRouter = router({
       }),
     }),
   ),
-  completeCreation: adminProcedure.input(studentCompletionInputSchema).mutation(({ ctx, input }) =>
+  completeCreation: intakeProcedure.input(studentCompletionInputSchema).mutation(({ ctx, input }) =>
     completeStudent({
       database: ctx.db,
       values: input,

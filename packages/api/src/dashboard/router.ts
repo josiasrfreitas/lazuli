@@ -21,7 +21,7 @@ import { assertCapability } from "../trpc/rbac.js";
 import { HOME_GROUPS, homeGroupCapability } from "./home-model.js";
 import { readHomePending } from "./home-pending.js";
 import { readAdminHome, readHomeBusiness } from "./home.js";
-import { adminProcedure, router, teacherProcedure } from "../trpc/init.js";
+import { adminProcedure, capabilityProcedure, router, teacherProcedure } from "../trpc/init.js";
 import { readAdminDashboardMetrics, readTeacherHome } from "./data.js";
 
 import {
@@ -48,7 +48,7 @@ export const dashboardRouter = router({
   pedagogicalRetentionTeachers,
   pedagogicalDemand,
   pedagogicalIndicators,
-  overdueStudents: adminProcedure.query(({ ctx }) =>
+  overdueStudents: capabilityProcedure("contracts-receivables").query(({ ctx }) =>
     overdueStudents(ctx.db, ctx.now ?? new Date()),
   ),
   weeklyAttendance: schoolAttendanceTrend,
@@ -82,13 +82,13 @@ export const dashboardRouter = router({
       if (capability) assertCapability(ctx.staffUser, capability);
       return readHomePending(ctx.db, { ...input, now: ctx.now ?? new Date() });
     }),
-  pendingLessons: adminProcedure.query(({ ctx }) =>
+  pendingLessons: capabilityProcedure("teacher-performance").query(({ ctx }) =>
     readPendingLessons(ctx.db, ctx.now ?? new Date()),
   ),
-  pendingLessonSummaries: adminProcedure.query(({ ctx }) =>
+  pendingLessonSummaries: capabilityProcedure("teacher-performance").query(({ ctx }) =>
     readPendingLessonSummaries(ctx.db, ctx.now ?? new Date()),
   ),
-  pendingLessonPage: adminProcedure
+  pendingLessonPage: capabilityProcedure("teacher-performance")
     .input(
       z.object({
         teacherId: z.string().min(1).nullable(),
@@ -99,19 +99,19 @@ export const dashboardRouter = router({
     .query(({ ctx, input }) =>
       readPendingLessonPage(ctx.db, { ...input, now: ctx.now ?? new Date() }),
     ),
-  overdueContracts: adminProcedure.query(({ ctx }) => {
-    assertCapability(ctx.staffUser, "contracts-receivables");
-    return readOverdueContracts(ctx.db, ctx.now ?? new Date());
-  }),
-  business: adminProcedure.input(homePeriodInput).query(({ ctx, input }) => {
-    assertCapability(ctx.staffUser, "revenue-totals");
-    return readHomeBusiness({
-      database: ctx.db,
-      now: ctx.now ?? new Date(),
-      requestedMonth: input?.month,
-      requestId: ctx.requestId,
-    });
-  }),
+  overdueContracts: capabilityProcedure("contracts-receivables").query(({ ctx }) =>
+    readOverdueContracts(ctx.db, ctx.now ?? new Date()),
+  ),
+  business: capabilityProcedure("revenue-totals")
+    .input(homePeriodInput)
+    .query(({ ctx, input }) =>
+      readHomeBusiness({
+        database: ctx.db,
+        now: ctx.now ?? new Date(),
+        requestedMonth: input?.month,
+        requestId: ctx.requestId,
+      }),
+    ),
   adminMetrics: adminProcedure.query(({ ctx }) =>
     readAdminDashboardMetrics({ database: ctx.db, now: ctx.now ?? new Date() }),
   ),
