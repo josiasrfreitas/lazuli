@@ -11,7 +11,7 @@ const meta = {
   component: UsageMeter,
   tags: ["autodocs"],
   args: {
-    label: "Janela de 5 horas",
+    label: "Semana",
     fraction: 0.4,
     resetLabel: "renova em 2 h 10 min",
     stateLabels: STATE_LABELS,
@@ -44,18 +44,11 @@ export const Reached: Story = {
   },
 };
 
-function BothMeters(): ReactElement {
+function WeeklyMeter(): ReactElement {
   return (
     <div className="grid w-96 gap-4">
       <UsageMeter
-        detail="85.000 de 100.000 tokens · US$ 0,0123 estimado"
-        fraction={0.85}
-        label="Janela de 5 horas"
-        resetLabel="renova em 2 h 10 min"
-        stateLabels={STATE_LABELS}
-      />
-      <UsageMeter
-        detail="300.000 de 1.000.000 tokens · US$ 0,0410 estimado"
+        detail="US$ 0,30 de US$ 1,00"
         fraction={0.3}
         label="Semana"
         resetLabel="renova na segunda-feira"
@@ -66,5 +59,5 @@ function BothMeters(): ReactElement {
 }
 
 export const WithDeveloperAmounts: Story = {
-  render: () => <BothMeters />,
+  render: () => <WeeklyMeter />,
 };

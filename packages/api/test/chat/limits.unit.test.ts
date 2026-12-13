@@ -2,100 +2,38 @@ import assert from "node:assert/strict";
 import { it } from "node:test";
 
 import { dailyAllowance } from "../../src/chat/allowance.js";
-import {
-  CHAT_WINDOW_MS,
-  chatLimitState,
-  saoPauloWeekBounds,
-  type ChatLimitState,
-  type CostedChatRun,
-} from "../../src/chat/limits.js";
-
-const HOUR_MS = 3_600_000;
-const NOW = new Date("2026-12-16T15:00:00Z"); // Wednesday, 12:00 in São Paulo.
-const SETTINGS = { windowLimitTokens: 1000, weeklyLimitTokens: 10_000 };
-
-function run(tokens: number, startedHoursAgo: number): CostedChatRun {
-  return {
-    createdAt: NOW,
-    windowStartedAt: new Date(NOW.getTime() - startedHoursAgo * HOUR_MS),
-    tokens,
-    costUsd: tokens / 1_000_000,
-  };
-}
-
-function state(
-  runs: CostedChatRun[],
-  options: { now?: Date; exempt?: boolean } = {},
-): ChatLimitState {
+import { chatLimitState } from "../../src/chat/limits.js";
+import { DEFAULT_CHAT_SETTINGS } from "../../src/chat/settings.js";
+const NOW = new Date("2026-12-16T15:00:00Z");
+const staffUserId = "person";
+const spent = new Date("2026-11-30T02:59:59Z");
+const monday = new Date("2026-11-30T03:00:00Z");
+function state(now: Date, people: number) {
   return chatLimitState({
-    runs,
-    settings: SETTINGS,
-    now: options.now ?? NOW,
-    exempt: options.exempt ?? false,
+    settings: DEFAULT_CHAT_SETTINGS,
+    now,
+    people,
+    staffUserId,
+    exempt: false,
+    runs: [spent, monday].map((createdAt) => ({ createdAt, staffUserId, costUsd: 1 })),
   });
 }
-
-void it("blocks the 5-hour window at and over its limit, and says when it renews", () => {
-  const under = state([run(600, 1), run(399, 1)]);
-  assert.equal(under.blockedBy, null);
-  assert.equal(under.window.usedTokens, 999);
-
-  const atLimit = state([run(600, 1), run(400, 1)]);
-  assert.equal(atLimit.blockedBy, "window");
-  assert.deepEqual(atLimit.window.resetsAt, new Date(NOW.getTime() - HOUR_MS + CHAT_WINDOW_MS));
-  assert.equal(atLimit.window.fraction, 1);
-
-  const over = state([run(1001, 2)]);
-  assert.equal(over.blockedBy, "window");
-  assert.equal(over.window.fraction, 1.001);
+void it("changes the weekly share with access, month length and override", () => {
+  assert.equal(state(NOW, 0).amounts.week.limitUsd, 0);
+  assert.equal(state(NOW, 1).amounts.shareUsd, 75);
+  for (const people of [4, 13])
+    assert.equal(state(NOW, people).amounts.week.limitUsd, ((75 / people) * 7) / 31);
+  assert.equal(state(monday, 1).amounts.week.limitUsd, (100 * 7) / 30);
 });
-
-void it("opens a new 5-hour window with the next question after the last one expired", () => {
-  const expired = state([{ ...run(5000, 6), createdAt: new Date(NOW.getTime() - 6 * HOUR_MS) }]);
-  assert.equal(expired.window.usedTokens, 0);
-  assert.equal(expired.window.resetsAt, null);
-  assert.equal(expired.blockedBy, null);
-  assert.deepEqual(expired.nextWindowStartedAt, NOW);
-  // The week still counts what the expired window spent.
-  assert.equal(expired.week.usedTokens, 5000);
-
-  const open = state([run(10, 4)]);
-  assert.deepEqual(open.nextWindowStartedAt, new Date(NOW.getTime() - 4 * HOUR_MS));
+void it("resets Monday and the first at São Paulo midnight independently", () => {
+  assert.equal(state(spent, 1).week.resetsAt, monday.toISOString());
+  assert.equal(state(monday, 1).amounts.week.estimatedCostUsd, 1);
+  assert.equal(state(new Date("2026-12-01T02:59:59Z"), 1).amounts.month.estimatedCostUsd, 2);
+  const december = state(new Date("2026-12-01T03:00:00Z"), 1);
+  assert.equal(december.amounts.month.estimatedCostUsd, 0);
+  assert.equal(december.amounts.week.estimatedCostUsd, 1);
+  assert.equal(december.month.resetsAt, "2027-01-01T03:00:00.000Z");
 });
-
-void it("counts the week from Monday 00:00 in São Paulo", () => {
-  const mondayMidnight = new Date("2026-12-14T03:00:00Z");
-  assert.deepEqual(saoPauloWeekBounds(NOW), {
-    start: mondayMidnight,
-    end: new Date("2026-12-21T03:00:00Z"),
-  });
-  // Sunday 23:59 in São Paulo belongs to the previous week.
-  const sundayNight = new Date("2026-12-14T02:59:00Z");
-  const lateRun: CostedChatRun = {
-    createdAt: sundayNight,
-    windowStartedAt: new Date(sundayNight.getTime() - 10 * HOUR_MS),
-    tokens: 10_000,
-    costUsd: null,
-  };
-  const onSunday = state([lateRun], { now: new Date("2026-12-14T02:59:30Z") });
-  assert.equal(onSunday.blockedBy, "week");
-  assert.deepEqual(onSunday.week.resetsAt, mondayMidnight);
-
-  const onMonday = state([lateRun], { now: mondayMidnight });
-  assert.equal(onMonday.week.usedTokens, 0);
-  assert.equal(onMonday.blockedBy, null);
-});
-
-void it("measures a SYSTEM_ADMIN without blocking, and names the week when both limits are hit", () => {
-  const runs = [run(20_000, 1)];
-  assert.equal(state(runs).blockedBy, "week");
-  const exempt = state(runs, { exempt: true });
-  assert.equal(exempt.blockedBy, null);
-  assert.equal(exempt.window.reached, true);
-  assert.equal(exempt.week.reached, true);
-  assert.equal(exempt.week.estimatedCostUsd, 0.02);
-});
-
 const PRICES = {
   inputUsdPerMillion: { toString: () => "0.1" },
   cachedInputUsdPerMillion: { toString: () => "0.01" },

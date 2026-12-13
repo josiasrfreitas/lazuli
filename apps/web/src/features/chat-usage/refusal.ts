@@ -7,7 +7,7 @@ const refusalSchema = z.discriminatedUnion("code", [
   z.object({
     code: z.literal("CHAT_LIMIT_REACHED"),
     message: z.string(),
-    limit: z.enum(["window", "week"]),
+    limit: z.enum(["month", "week"]),
     resetsAt: z.string().datetime(),
   }),
 ]);

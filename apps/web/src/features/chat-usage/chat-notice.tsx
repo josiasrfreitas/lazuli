@@ -15,7 +15,7 @@ import { chatUsageCopy } from "./copy";
 import { resetMoment } from "./reset-label";
 
 /** A limit the person reached, with when the chat answers again. */
-export type ReachedLimit = { limit: "window" | "week"; resetsAt: string };
+export type ReachedLimit = { limit: "month" | "week"; resetsAt: string };
 
 /**
  * The person's own limit reached, if any: then no question is sent and the notice says when the
@@ -25,8 +25,8 @@ export function useReachedLimit(): ReachedLimit | null {
   const usage = trpc.chat.myUsage.useQuery();
   const blockedBy = usage.data?.blockedBy;
   if (!usage.data || !blockedBy) return null;
-  const resetsAt = (blockedBy === "week" ? usage.data.week : usage.data.window).resetsAt;
-  return resetsAt === null ? null : { limit: blockedBy, resetsAt };
+  const resetsAt = (blockedBy === "week" ? usage.data.week : usage.data.month).resetsAt;
+  return { limit: blockedBy, resetsAt };
 }
 
 /**
@@ -49,10 +49,10 @@ export function ChatLimitNotice({
         <AlertTitle>
           {reached.limit === "week"
             ? chatUsageCopy.weekReachedTitle
-            : chatUsageCopy.windowReachedTitle}
+            : chatUsageCopy.monthReachedTitle}
         </AlertTitle>
         <AlertDescription>
-          {chatUsageCopy.renewsAt} {resetMoment(reached.resetsAt, now)}.{" "}
+          {chatUsageCopy.renewsAt} {resetMoment(reached.resetsAt, now, reached.limit === "month")}.{" "}
           {chatUsageCopy.reachedDescription}
         </AlertDescription>
       </AlertContent>

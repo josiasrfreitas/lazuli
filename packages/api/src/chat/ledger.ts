@@ -1,7 +1,7 @@
 import { saoPauloDateOnly } from "@lazuli/domain";
 
 import type { Context } from "../trpc/context.js";
-import { chatCostUsd } from "./models.js";
+import { chatCostUsd, maximumChatCostUsd } from "./models.js";
 import { storedPrices } from "./store.js";
 
 type Db = Context["db"];
@@ -45,7 +45,7 @@ export type ChatUsageByPersonDay = {
   cachedInputTokens: number;
   outputTokens: number;
   reasoningTokens: number;
-  /** Sum of the per-answer estimates at their stored prices; unpriced answers count as zero. */
+  /** Sum of the per-answer estimates at their stored prices; unpriced answers use the highest configured price. */
   estimatedCostUsd: number;
   unpricedQuestions: number;
 };
@@ -99,7 +99,7 @@ export async function chatUsageByPersonDay(
     group.cachedInputTokens += row.cachedInputTokens ?? 0;
     group.outputTokens += row.outputTokens;
     group.reasoningTokens += row.reasoningTokens ?? 0;
-    group.estimatedCostUsd += cost ?? 0;
+    group.estimatedCostUsd += cost ?? maximumChatCostUsd(row);
     group.unpricedQuestions += cost === null ? 1 : 0;
     groups.set(key, group);
   }
@@ -115,7 +115,7 @@ export type ChatUsageByPerson = {
   questions: number;
   inputTokens: number;
   outputTokens: number;
-  /** Sum of the per-answer estimates at their stored prices; unpriced answers count as zero. */
+  /** Sum of the per-answer estimates at their stored prices; unpriced answers use the highest configured price. */
   estimatedCostUsd: number;
   unpricedQuestions: number;
 };
@@ -142,7 +142,7 @@ export async function chatUsageByPerson(db: Db): Promise<ChatUsageByPerson[]> {
     total.questions += 1;
     total.inputTokens += row.inputTokens;
     total.outputTokens += row.outputTokens;
-    total.estimatedCostUsd += cost ?? 0;
+    total.estimatedCostUsd += cost ?? maximumChatCostUsd(row);
     total.unpricedQuestions += cost === null ? 1 : 0;
     totals.set(row.staffUserId, total);
   }

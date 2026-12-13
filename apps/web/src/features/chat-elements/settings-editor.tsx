@@ -1,7 +1,7 @@
 "use client";
 
 import type { ChatSettingsValues } from "@lazuli/api";
-import { Alert, AlertContent, AlertDescription } from "@lazuli/ui/components/alert";
+
 import { Button } from "@lazuli/ui/components/button";
 import { Checkbox } from "@lazuli/ui/components/checkbox";
 import { Field } from "@lazuli/ui/components/field";
@@ -17,7 +17,7 @@ import motion from "./motion.module.css";
 import { sheetCopy } from "./sheet-copy";
 
 type Role = ChatSettingsValues["allowedRoles"][number];
-type Plan = ChatSettingsValues["plans"][number];
+
 const ROLES = Object.keys(sheetCopy.roles) as Role[];
 
 /** The chat setting, read and saved by a SYSTEM_ADMIN only; mounted once the stored one loaded. */
@@ -45,12 +45,6 @@ function SettingsForm({
     const others = draft.allowedRoles.filter((item) => item !== role);
     setDraft({ ...draft, allowedRoles: checked ? [...others, role] : others });
   }
-  function setPlan(key: string, change: Partial<Plan>): void {
-    setDraft({
-      ...draft,
-      plans: draft.plans.map((plan) => (plan.key === key ? { ...plan, ...change } : plan)),
-    });
-  }
   function submit(): void {
     const allowedUserIds = people
       .split(/\s+/u)
@@ -73,10 +67,10 @@ function SettingsForm({
         people={people}
         roles={draft.allowedRoles}
       />
+      <PoolFields draft={draft} change={setDraft} />
       <PlansFields
         draft={draft}
         onActive={(activePlanKey) => setDraft({ ...draft, activePlanKey })}
-        onPlan={setPlan}
       />
       <div className="grid grid-cols-2 gap-3">
         <TokenField
@@ -187,24 +181,93 @@ function roleLabel(role: Role): string {
   return new Map<string, string>(Object.entries(sheetCopy.roles)).get(role) ?? role;
 }
 
-/** The plans: which one the school runs on, and each plan's provisional limits. */
+const usd = new Intl.NumberFormat("pt-BR", {
+  style: "currency",
+  currency: "USD",
+  maximumFractionDigits: 4,
+});
+function PoolFields({
+  draft,
+  change,
+}: {
+  draft: ChatSettingsValues;
+  change: (values: ChatSettingsValues) => void;
+}): ReactElement {
+  const amounts = trpc.chat.myUsage.useQuery().data?.amounts;
+  return (
+    <fieldset className={`grid gap-3 text-caption ${motion.enter}`}>
+      <Field>
+        <Label>{sheetCopy.pool}</Label>
+        <Input
+          required
+          type="number"
+          min={0}
+          step="0.01"
+          size="sm"
+          value={draft.monthlyPoolUsd}
+          onChange={(event) => change({ ...draft, monthlyPoolUsd: Number(event.target.value) })}
+        />
+      </Field>
+      <div className="grid grid-cols-2 gap-3">
+        <Field>
+          <Label>{sheetCopy.month}</Label>
+          <Input
+            type="month"
+            size="sm"
+            value={draft.overrideMonth ?? ""}
+            onChange={(event) =>
+              change({
+                ...draft,
+                overrideMonth: event.target.value || null,
+                overridePoolUsd: event.target.value ? draft.overridePoolUsd : null,
+              })
+            }
+          />
+        </Field>
+        <Field>
+          <Label>{sheetCopy.override}</Label>
+          <Input
+            type="number"
+            required
+            disabled={!draft.overrideMonth}
+            min={0}
+            step="0.01"
+            size="sm"
+            value={draft.overridePoolUsd ?? ""}
+            onChange={(event) =>
+              change({
+                ...draft,
+                overridePoolUsd: event.target.value ? Number(event.target.value) : null,
+              })
+            }
+          />
+        </Field>
+      </div>
+      {amounts ? (
+        <div className={motion.status} key={amounts.week.limitUsd}>
+          <p>
+            {sheetCopy.current} · {usd.format(amounts.month.limitUsd)}
+          </p>
+          <p>
+            {amounts.people} {sheetCopy.people} · {usd.format(amounts.shareUsd)} {sheetCopy.monthly}{" "}
+            · {usd.format(amounts.week.limitUsd)} {sheetCopy.weekly}
+          </p>
+        </div>
+      ) : null}
+    </fieldset>
+  );
+}
 function PlansFields({
   draft,
   onActive,
-  onPlan,
 }: {
   draft: ChatSettingsValues;
   onActive: (key: string) => void;
-  onPlan: (key: string, change: Partial<Plan>) => void;
 }): ReactElement {
   return (
     <fieldset className="grid gap-3">
       <legend className="text-caption font-medium text-foreground">{sheetCopy.plans}</legend>
-      <Alert role="note" variant="warning">
-        <AlertContent>
-          <AlertDescription>{sheetCopy.provisional}</AlertDescription>
-        </AlertContent>
-      </Alert>
+
       <div className="grid gap-1">
         <span className="text-caption text-muted-foreground">{sheetCopy.activePlan}</span>
         <SegmentedControl
@@ -230,18 +293,6 @@ function PlansFields({
               · {sheetCopy.planModel} {plan.modelId}
             </span>
           </span>
-          <div className="grid grid-cols-2 gap-3">
-            <TokenField
-              label={sheetCopy.windowLimit}
-              onChange={(windowLimitTokens) => onPlan(plan.key, { windowLimitTokens })}
-              value={plan.windowLimitTokens}
-            />
-            <TokenField
-              label={sheetCopy.weeklyLimit}
-              onChange={(weeklyLimitTokens) => onPlan(plan.key, { weeklyLimitTokens })}
-              value={plan.weeklyLimitTokens}
-            />
-          </div>
         </div>
       ))}
     </fieldset>

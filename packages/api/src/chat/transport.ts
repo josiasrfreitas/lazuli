@@ -10,13 +10,14 @@ import {
   NO_CHAT_ACCESS,
   type ChatViewAsProfile,
 } from "./access.js";
-import { chatLimitHorizon, chatLimitState, type ChatLimitState } from "./limits.js";
+import { type ChatLimitState } from "./limits.js";
 import { isChatModelId, type ChatModelId } from "./models.js";
 import { streamChatAnswer } from "./run.js";
 import { activeChatPlan, mayUseChat, type ChatPlan } from "./settings.js";
 import { prismaChatStore, type ChatStore } from "./store.js";
 import { createChatTools, type ChatUIMessage } from "./tools.js";
 
+import { readLimits } from "./usage-state.js";
 const MAX_MESSAGES = 40;
 const MAX_QUESTION_LENGTH = 1000;
 const HTTP_BAD_REQUEST = 400;
@@ -49,7 +50,7 @@ export type ChatDependencies = {
 export type ChatRefusal =
   | { code: "CHAT_NOT_ENABLED"; message: string }
   | { code: "CHAT_SESSION_FORBIDDEN"; message: string }
-  | { code: "CHAT_LIMIT_REACHED"; message: string; limit: "window" | "week"; resetsAt: string };
+  | { code: "CHAT_LIMIT_REACHED"; message: string; limit: "month" | "week"; resetsAt: string };
 
 function refuse(refusal: ChatRefusal, status: number): Response {
   return Response.json(refusal, { status });
@@ -57,13 +58,16 @@ function refuse(refusal: ChatRefusal, status: number): Response {
 
 function limitRefusal(state: ChatLimitState): Response | null {
   if (state.blockedBy === null) return null;
-  const meter = state.blockedBy === "week" ? state.week : state.window;
+  const meter = state.blockedBy === "week" ? state.week : state.month;
   return refuse(
     {
       code: "CHAT_LIMIT_REACHED",
-      message: "Você atingiu o limite de uso do chat.",
+      message:
+        state.blockedBy === "month"
+          ? "A escola atingiu o limite mensal do chat."
+          : "Você atingiu o limite de uso do chat.",
       limit: state.blockedBy,
-      resetsAt: (meter.resetsAt ?? new Date()).toISOString(),
+      resetsAt: meter.resetsAt,
     },
     HTTP_TOO_MANY_REQUESTS,
   );
@@ -97,7 +101,7 @@ export function createChatResponder(
     };
     const admitted = await admit(gate, request);
     if (admitted instanceof Response) return admitted;
-    const { asked, model, modelId, plan, limits } = admitted;
+    const { asked, model, modelId, plan } = admitted;
 
     // Only the lab honours "Ver como", and only for a real SYSTEM_ADMIN (`chatAccessFor` checks the
     // role again); otherwise the profile is ignored and not recorded on the session.
@@ -121,7 +125,7 @@ export function createChatResponder(
     return streamChatAnswer({
       store: gate.store,
       sessionId: turn.sessionId,
-      windowStartedAt: limits.nextWindowStartedAt,
+
       messages: asked.messages,
       modelId,
       planKey: plan.key,
@@ -141,7 +145,6 @@ type Admitted = {
   model: LanguageModel;
   modelId: ChatModelId;
   plan: ChatPlan;
-  limits: ChatLimitState;
 };
 
 type ChatGate = {
@@ -164,7 +167,7 @@ async function admit(gate: ChatGate, request: Request): Promise<Response | Admit
   if (asked === null)
     return Response.json({ message: "Pergunta inválida." }, { status: HTTP_BAD_REQUEST });
 
-  // Everyone runs on the school's active plan: its model and its limits. Only a SYSTEM_ADMIN may
+  // Everyone runs on the school's active plan: its model. Only a SYSTEM_ADMIN may
   // pick another model in the lab; the run is then recorded with the model that really ran.
   const plan = activeChatPlan(settings);
   const modelId =
@@ -177,13 +180,8 @@ async function admit(gate: ChatGate, request: Request): Promise<Response | Admit
     );
 
   // Measured for everyone; a SYSTEM_ADMIN is never blocked. A streaming answer is not stopped.
-  const limits = chatLimitState({
-    runs: await gate.store.limitRuns(gate.staffUser.id, chatLimitHorizon(gate.now)),
-    settings: plan,
-    now: gate.now,
-    exempt: gate.staffUser.role === "SYSTEM_ADMIN",
-  });
-  return limitRefusal(limits) ?? { asked, model, modelId, plan, limits };
+  const limits = await readLimits(gate, settings);
+  return limitRefusal(limits) ?? { asked, model, modelId, plan };
 }
 
 /** The lab's responder: the whole route is the SYSTEM_ADMIN lab, so "Ver como" is accepted. */

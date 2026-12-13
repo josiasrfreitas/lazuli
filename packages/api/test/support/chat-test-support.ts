@@ -151,6 +151,7 @@ export function memoryChatStore(overrides: Partial<ChatSettingsValues> = {}): Me
     records: [],
     foreignSessions: new Set(),
     readSettings: () => Promise.resolve(store.settings),
+    countPeople: () => Promise.resolve(1),
     limitRuns: () => Promise.resolve(store.runs),
     startTurn: (turn) => {
       store.turns.push(turn);

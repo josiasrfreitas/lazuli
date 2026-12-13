@@ -5,11 +5,7 @@ import { createCaller, type Context, type StaffUser } from "@lazuli/api";
 import { db } from "@lazuli/db";
 
 import { readDailyAllowance } from "../../src/chat/allowance.js";
-import {
-  DEFAULT_CHAT_SETTINGS,
-  readChatSettings,
-  saveChatSettings,
-} from "../../src/chat/settings.js";
+import { DEFAULT_CHAT_SETTINGS, readChatSettings } from "../../src/chat/settings.js";
 import { createChatResponder } from "../../src/chat/transport.js";
 import {
   chatRequest,
@@ -143,7 +139,6 @@ void it("records the session, the question, the answer with its tool calls, and 
         usage.cachedInputUsdPerMillion,
         usage.outputUsdPerMillion,
       ].map(Number),
-      windowStartedAt: usage.windowStartedAt,
     },
     {
       sessionId,
@@ -156,7 +151,6 @@ void it("records the session, the question, the answer with its tool calls, and 
       modelRequests: 2,
       finishReason: "stop",
       prices: [1, 0.05, 5],
-      windowStartedAt: NOW,
     },
   );
 
@@ -319,7 +313,6 @@ void it("counts the complimentary allowance from 00:00 UTC", async () => {
         modelRequests: 1,
         durationMs: 1,
         finishReason: "stop",
-        windowStartedAt: createdAt,
         createdAt,
       },
     });
@@ -337,7 +330,7 @@ void it("counts the complimentary allowance from 00:00 UTC", async () => {
 
 void it("saves the chat setting and lets the person-facing usage through only to allowed people", async () => {
   const previous = await db.chatSettings.findUnique({ where: { id: "singleton" } });
-  const before = await readChatSettings(db);
+
   const teacher: StaffUser = {
     ...otherAdmin,
     id: "00000000-0000-0000-0000-000000003653",
@@ -345,16 +338,15 @@ void it("saves the chat setting and lets the person-facing usage through only to
   };
   const admin = createCaller(context);
   try {
-    const [luna, sol] = DEFAULT_CHAT_SETTINGS.plans;
     const saved = await admin.chat.saveSettings({
       ...DEFAULT_CHAT_SETTINGS,
       allowedRoles: ["SYSTEM_ADMIN", "ADMIN", "ADMIN"],
-      plans: [luna!, { ...sol!, windowLimitTokens: 5000 }],
+      monthlyPoolUsd: 55.25,
       activePlanKey: "sol",
     });
     assert.deepEqual(saved.allowedRoles, ["SYSTEM_ADMIN", "ADMIN"]);
     assert.equal(saved.activePlanKey, "sol");
-    assert.equal(saved.plans[1]?.windowLimitTokens, 5000);
+    assert.equal(saved.monthlyPoolUsd, 55.25);
     assert.equal(saved.updatedByName, systemAdmin.name);
     await assert.rejects(
       admin.chat.saveSettings({ ...DEFAULT_CHAT_SETTINGS, activePlanKey: "terra" }),
@@ -367,13 +359,37 @@ void it("saves the chat setting and lets the person-facing usage through only to
     const own = await asTeacher.chat.myUsage();
     assert.equal(own.amounts, undefined);
     assert.deepEqual(own.plan, { key: "luna", label: "Luna" });
+    const values = { ...DEFAULT_CHAT_SETTINGS, allowedRoles: [], allowedUserIds: PEOPLE };
+    await admin.chat.saveSettings(values);
+    const initial = await admin.chat.myUsage();
+    assert.ok(initial.amounts);
+    await db.user.update({ where: { id: otherAdmin.id }, data: { isEnabled: false } });
+    const reduced = await admin.chat.myUsage();
+    assert.equal(reduced.amounts?.people, initial.amounts.people - 1);
+    assert.ok(reduced.amounts && reduced.amounts.week.limitUsd > initial.amounts.week.limitUsd);
+    await db.user.update({ where: { id: otherAdmin.id }, data: { isEnabled: true } });
+    await admin.chat.saveSettings({ ...values, overridePoolUsd: 0 });
+    const body = { messages: [userMessage(QUESTION)] };
+    const response = await createChatResponder({ createModel: () => scriptedChatModel([]) })(
+      { ...context, staffUser: otherAdmin },
+      chatRequest(body),
+    );
+    assert.equal(response.status, 429);
+    assert.deepEqual(await response.json(), {
+      code: "CHAT_LIMIT_REACHED",
+      message: "A escola atingiu o limite mensal do chat.",
+      limit: "month",
+      resetsAt: "2027-01-01T03:00:00.000Z",
+    });
+    assert.equal((await ask({ steps: [textStep("Certo.", ANSWER_STEP_USAGE)], body })).status, 200);
+    await waitForUsage(1);
   } finally {
+    await db.user.update({ where: { id: otherAdmin.id }, data: { isEnabled: true } });
     await (previous === null
       ? db.chatSettings.deleteMany({ where: { id: "singleton" } })
-      : saveChatSettings({
-          db,
-          staffUserId: previous.updatedById ?? systemAdmin.id,
-          values: before,
+      : db.chatSettings.update({
+          where: { id: "singleton" },
+          data: { ...previous, plans: previous.plans ?? [] },
         }));
   }
 });

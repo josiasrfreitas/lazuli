@@ -45,6 +45,10 @@ export function chatAllowanceGroup(modelId: string): ChatAllowanceGroup {
 /** Cheapest tier; it chose the right tool arguments in every question of the phase 2 comparison. */
 export const DEFAULT_CHAT_MODEL: ChatModelId = LUNA;
 
+// Legacy rows without prices count at the most expensive configured model for their token mix.
+export function maximumChatCostUsd(usage: ChatTokenUsage): number {
+  return Math.max(...Array.from(CHAT_MODEL_PRICES.values(), (price) => chatCostUsd(usage, price)));
+}
 const TOKENS_PER_PRICE_UNIT = 1_000_000;
 
 export type ChatModelOption = {

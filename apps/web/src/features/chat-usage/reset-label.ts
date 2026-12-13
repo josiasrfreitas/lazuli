@@ -14,8 +14,7 @@ const timeFormatter = new Intl.DateTimeFormat("pt-BR", {
 const SUNDAY = "domingo";
 
 /** "renova em 2 h 10 min" within a day, "renova na segunda-feira" further away. */
-export function resetLabel(resetsAt: string | null, now: Date): string {
-  if (resetsAt === null) return chatUsageCopy.windowNotOpen;
+export function resetLabel(resetsAt: string, now: Date): string {
   const reset = new Date(resetsAt);
   const minutes = Math.ceil((reset.getTime() - now.getTime()) / MILLISECONDS_PER_MINUTE);
   if (minutes <= 0) return chatUsageCopy.lessThanAMinute;
@@ -33,12 +32,14 @@ export function resetLabel(resetsAt: string | null, now: Date): string {
 }
 
 /** "às 16:40" today, "segunda-feira às 00:00" another day: when a refused chat answers again. */
-export function resetMoment(resetsAt: string, now: Date): string {
+export function resetMoment(resetsAt: string, now: Date, monthly = false): string {
   const reset = new Date(resetsAt);
   const time = timeFormatter.format(reset);
   const sameDay = weekdayFormatter.format(reset) === weekdayFormatter.format(now);
   const soon =
     reset.getTime() - now.getTime() < HOURS_PER_DAY * MINUTES_PER_HOUR * MILLISECONDS_PER_MINUTE;
   const at = `${chatUsageCopy.at} ${time}`;
+  if (monthly)
+    return `${reset.toLocaleDateString("pt-BR", { timeZone: SAO_PAULO, day: "numeric", month: "long" })} ${at}`;
   return sameDay && soon ? at : `${weekdayFormatter.format(reset)} ${at}`;
 }

@@ -18,13 +18,13 @@ import { chatUsageCopy } from "./copy";
 import motion from "./motion.module.css";
 import { resetLabel } from "./reset-label";
 
-type Meter = ChatOwnUsage["window"];
-type Amounts = NonNullable<ChatOwnUsage["amounts"]>["window"];
+type Meter = ChatOwnUsage["week"];
+type Amounts = NonNullable<ChatOwnUsage["amounts"]>["week"];
 
 const COST_DIGITS = 4;
 const PERCENT = 100;
 const HOVER_DELAY_MS = 150;
-const tokenFormatter = new Intl.NumberFormat("pt-BR");
+
 const percentFormatter = new Intl.NumberFormat("pt-BR", { style: "percent" });
 const costFormatter = new Intl.NumberFormat("pt-BR", {
   style: "currency",
@@ -76,21 +76,15 @@ function LimitLine({
         <Figure value={resetLabel(meter.resetsAt, now)} />
       </span>
       {amounts ? (
-        <span className={figureClass} key={`${amounts.usedTokens}-${amounts.limitTokens}`}>
-          {tokenFormatter.format(amounts.usedTokens)} {chatUsageCopy.tokensOf}{" "}
-          {tokenFormatter.format(amounts.limitTokens)} {chatUsageCopy.tokens} ·{" "}
-          {costFormatter.format(amounts.estimatedCostUsd)} {chatUsageCopy.estimated}
+        <span className={figureClass} key={`${amounts.estimatedCostUsd}-${amounts.limitUsd}`}>
+          {costFormatter.format(amounts.estimatedCostUsd)} {chatUsageCopy.of}{" "}
+          {costFormatter.format(amounts.limitUsd)} {chatUsageCopy.estimated}
         </span>
       ) : null}
     </li>
   );
 }
 
-/**
- * What the hover discloses: the week's share and when it renews, and the active plan (the 5-hour
- * fields the server may still send are ignored: the week is the only limit). Tokens
- * and dollars appear only when the server sent them, which it does for a SYSTEM_ADMIN only.
- */
 export function ChatUsageDetails({
   usage,
   now,

@@ -15,7 +15,7 @@ Object.assign(globalThis, { React });
 // Wednesday 2026-12-16, 12:00 in São Paulo.
 const NOW = new Date("2026-12-16T15:00:00Z");
 const PERSON: ChatOwnUsage = {
-  window: { fraction: 0.85, reached: false, resetsAt: "2026-12-16T17:10:00.000Z" },
+  month: { fraction: 0.85, reached: false, resetsAt: "2026-12-16T17:10:00.000Z" },
   week: { fraction: 1, reached: true, resetsAt: "2026-12-21T03:00:00.000Z" },
   blockedBy: "week",
   exempt: false,
@@ -26,7 +26,7 @@ void it("says when a limit renews in plain language", () => {
   assert.equal(resetLabel("2026-12-16T17:10:00.000Z", NOW), "renova em 2 h 10 min");
   assert.equal(resetLabel("2026-12-16T15:25:00.000Z", NOW), "renova em 25 min");
   assert.equal(resetLabel("2026-12-21T03:00:00.000Z", NOW), "renova na segunda-feira");
-  assert.equal(resetLabel(null, NOW), "começa com a próxima pergunta");
+
   assert.equal(resetMoment("2026-12-16T17:10:00.000Z", NOW), "às 14:10");
   assert.equal(resetMoment("2026-12-21T03:00:00.000Z", NOW), "segunda-feira às 00:00");
 });
@@ -43,11 +43,11 @@ void it("discloses the week's share and renewal to a regular person, never token
   assert.match(html, /100%/u);
   assert.match(html, /Limite atingido/u);
   assert.match(html, /renova na segunda-feira/u);
-  assert.doesNotMatch(html, /Janela de 5 horas|tokens|US\$|não bloqueia|Cota/u);
+  assert.doesNotMatch(html, /tokens|US\$|não bloqueia|Cota/u);
 });
 
-void it("adds tokens, dollars, the allowance and the exemption for a SYSTEM_ADMIN", () => {
-  const amounts = { usedTokens: 85_000, limitTokens: 100_000, estimatedCostUsd: 0.0123 };
+void it("adds amounts in dollars, the allowance and the exemption for a SYSTEM_ADMIN", () => {
+  const amounts = { limitUsd: 4.25, estimatedCostUsd: 0.0123 };
   const html = renderToStaticMarkup(
     <ChatUsageDetails
       allowance={{ fraction: 0.14, usedCostUsd: 0.0035 }}
@@ -56,12 +56,11 @@ void it("adds tokens, dollars, the allowance and the exemption for a SYSTEM_ADMI
         ...PERSON,
         blockedBy: null,
         exempt: true,
-        amounts: { window: amounts, week: amounts },
+        amounts: { people: 4, shareUsd: 18.75, ownMonthUsd: 0.0123, month: amounts, week: amounts },
       }}
     />,
   );
-  assert.match(html, /85\.000 de 100\.000 tokens/u);
-  assert.doesNotMatch(html, /Janela de 5 horas/u);
+  assert.match(html, /0,0123 de .*4,2500/u);
   assert.match(html, /US\$/u);
   assert.match(html, /Cota diária da escola.*14%.*usada/u);
   assert.match(html, /não bloqueia SYSTEM_ADMIN/u);
@@ -71,7 +70,7 @@ void it("reads the typed refusal of the chat route and ignores other failures", 
   const body = {
     code: "CHAT_LIMIT_REACHED",
     message: "Você atingiu o limite de uso do chat.",
-    limit: "window",
+    limit: "month",
     resetsAt: "2026-12-16T17:10:00.000Z",
   };
   const refusal = chatRefusalOf(new Error(JSON.stringify(body)));
@@ -79,8 +78,8 @@ void it("reads the typed refusal of the chat route and ignores other failures", 
   assert.equal(chatRefusalOf(new Error("Failed to fetch the chat response.")), null);
 
   const html = renderToStaticMarkup(
-    <ChatLimitNotice now={NOW} reached={{ limit: "window", resetsAt: body.resetsAt }} />,
+    <ChatLimitNotice now={NOW} reached={{ limit: "month", resetsAt: body.resetsAt }} />,
   );
-  assert.match(html, /limite da janela de 5 horas/u);
-  assert.match(html, /O chat volta a responder às 14:10/u);
+  assert.match(html, /limite mensal do chat/u);
+  assert.match(html, /O chat volta a responder 16 de dezembro às 14:10/u);
 });

@@ -1,6 +1,6 @@
 import type { Context } from "../trpc/context.js";
 import { storedCostUsd } from "./ledger.js";
-import { chatAllowanceGroup } from "./models.js";
+import { chatAllowanceGroup, maximumChatCostUsd } from "./models.js";
 import type { ChatSettingsValues } from "./settings.js";
 
 type Db = Context["db"];
@@ -51,7 +51,7 @@ function groupMeter(
   let excessCostUsd = 0;
   for (const run of runs) {
     usedTokens += run.inputTokens + run.outputTokens;
-    const cost = storedCostUsd(run) ?? 0;
+    const cost = storedCostUsd(run) ?? maximumChatCostUsd(run);
     usedCostUsd += cost;
     if (usedTokens > dailyTokens) excessCostUsd += cost;
   }
@@ -102,7 +102,10 @@ export function dailyAllowance(input: {
     ],
     charged: {
       usedTokens: charged.reduce((total, run) => total + run.inputTokens + run.outputTokens, 0),
-      estimatedCostUsd: charged.reduce((total, run) => total + (storedCostUsd(run) ?? 0), 0),
+      estimatedCostUsd: charged.reduce(
+        (total, run) => total + (storedCostUsd(run) ?? maximumChatCostUsd(run)),
+        0,
+      ),
     },
     serviceTiers: [...tiers].map(([tier, tokens]) => ({ tier, tokens })),
   };

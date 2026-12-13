@@ -36,8 +36,6 @@ export type ChatRun = {
   messages: ChatUIMessage[];
   /** The session the question was recorded in; sent to the browser with the answer. */
   sessionId: string;
-  /** The 5-hour window this run counts against. */
-  windowStartedAt: Date;
   /** The school's active plan; recorded so usage can be compared by plan. */
   planKey: string;
   model: LanguageModel;
@@ -207,7 +205,6 @@ async function writeUsage(
       serviceTier: outcome.serviceTiers.length === 0 ? null : outcome.serviceTiers.join(","),
       clientDisconnected: run.clientSignal?.aborted ?? false,
       prices: chatModelPrice(run.modelId),
-      windowStartedAt: run.windowStartedAt,
       planKey: run.planKey,
     });
   } catch (error) {

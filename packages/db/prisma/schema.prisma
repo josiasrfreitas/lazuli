@@ -2854,8 +2854,6 @@ model ChatUsage {
   serviceTier              String?     @map("service_tier")
   /// The school's active plan when the run started; null for runs recorded before plans existed.
   planKey                  String?     @map("plan_key")
-  /// Start of the person's 5-hour usage window this run counts against (see the chat limits).
-  windowStartedAt          DateTime    @map("window_started_at") @db.Timestamptz
 
   @@index([staffUserId, createdAt])
   @@index([createdAt])
@@ -2869,11 +2867,11 @@ model ChatSettings {
   allowedRoles                    UserRole[] @default([SYSTEM_ADMIN, ADMIN]) @map("allowed_roles")
   /// People allowed individually, whatever their role.
   allowedUserIds                  String[]   @default([]) @map("allowed_user_ids") @db.Uuid
-  /// The plans: each pairs a model with the tokens (input plus output) a person may use in one
-  /// 5-hour window and in one São Paulo week. A list of objects validated by the API, so a plan is
-  /// added without a migration. The default limits are provisional pending measured cost.
-  plans                           Json       @default("[{\"key\":\"luna\",\"label\":\"Luna\",\"modelId\":\"gpt-6-luna\",\"windowLimitTokens\":100000,\"weeklyLimitTokens\":1000000},{\"key\":\"sol\",\"label\":\"Sol\",\"modelId\":\"gpt-6.2-sol\",\"windowLimitTokens\":100000,\"weeklyLimitTokens\":1000000}]")
-  /// The plan everyone who is not SYSTEM_ADMIN runs on: its model and its limits.
+  monthlyPoolUsd                  Decimal @default(100) @map("monthly_pool_usd") @db.Decimal(12,2)
+  overrideMonth                   String? @default("2026-12") @map("override_month")
+  overridePoolUsd                 Decimal? @default(75) @map("override_pool_usd") @db.Decimal(12,2)
+  plans                           Json       @default("[{\"key\":\"luna\",\"label\":\"Luna\",\"modelId\":\"gpt-6-luna\"},{\"key\":\"sol\",\"label\":\"Sol\",\"modelId\":\"gpt-6.2-sol\"}]")
+  /// The plan everyone who is not SYSTEM_ADMIN runs on.
   activePlanKey                   String     @default("luna") @map("active_plan_key")
   /// The provider's complimentary tokens per UTC day for the whole school, per model group;
   /// informational only (see the allowance groups in the chat's model table).

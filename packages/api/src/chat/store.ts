@@ -1,8 +1,9 @@
+import { availableStaffRoles } from "@lazuli/auth/roles";
 import type { Context, StaffUser } from "../trpc/context.js";
 import type { ChatDataClass } from "./access.js";
 import type { CostedChatRun } from "./limits.js";
-import { chatCostUsd, type ChatModelPrice } from "./models.js";
-import { readChatSettings, type ChatSettingsValues } from "./settings.js";
+import { maximumChatCostUsd, chatCostUsd, type ChatModelPrice } from "./models.js";
+import { mayUseChat, readChatSettings, type ChatSettingsValues } from "./settings.js";
 
 type Db = Context["db"];
 /** A Prisma `Decimal` column as read, or null. */
@@ -43,7 +44,6 @@ export type ChatRunRecord = {
   /** Prices in force for the model when it ran; null when the model had none. */
   prices: ChatModelPrice | null;
   serviceTier: string | null;
-  windowStartedAt: Date;
   /** The school's active plan when the run started. */
   planKey: string;
 };
@@ -51,8 +51,8 @@ export type ChatRunRecord = {
 /** The chat's persistence, behind one seam so the responder can be tested without a database. */
 export type ChatStore = {
   readSettings: () => Promise<ChatSettingsValues>;
-  /** The person's runs since `since`, each costed at its stored prices. */
-  limitRuns: (staffUserId: string, since: Date) => Promise<CostedChatRun[]>;
+  countPeople: (settings: ChatSettingsValues, now: Date) => Promise<number>;
+  limitRuns: (since: Date) => Promise<CostedChatRun[]>;
   /**
    * Opens or continues the session and appends the question. Returns null when the session id
    * belongs to someone else. An unknown id, or one from another profile, starts a new session.
@@ -100,12 +100,28 @@ async function continuedSession(db: Db, turn: ChatTurnStart): Promise<string | n
 export function prismaChatStore(db: Db): ChatStore {
   return {
     readSettings: () => readChatSettings(db),
-    limitRuns: async (staffUserId, since) => {
+    countPeople: async (settings, now) => {
+      const users = await db.user.findMany({
+        where: { deletedAt: null, isEnabled: true },
+        select: {
+          id: true,
+          email: true,
+          role: true,
+          isEnabled: true,
+          employeeProfile: { select: { userId: true } },
+          teacherProfile: { select: { departureDate: true, deletedAt: true } },
+        },
+      });
+      return users.filter((user) =>
+        availableStaffRoles(user, now).some((role) => mayUseChat(settings, { id: user.id, role })),
+      ).length;
+    },
+    limitRuns: async (since) => {
       const rows = await db.chatUsage.findMany({
-        where: { staffUserId, deletedAt: null, createdAt: { gte: since } },
+        where: { deletedAt: null, createdAt: { gte: since } },
         select: {
           createdAt: true,
-          windowStartedAt: true,
+          staffUserId: true,
           inputTokens: true,
           outputTokens: true,
           cachedInputTokens: true,
@@ -118,9 +134,8 @@ export function prismaChatStore(db: Db): ChatStore {
         const prices = storedPrices(row);
         return {
           createdAt: row.createdAt,
-          windowStartedAt: row.windowStartedAt,
-          tokens: row.inputTokens + row.outputTokens,
-          costUsd: prices === null ? null : chatCostUsd(row, prices),
+          staffUserId: row.staffUserId,
+          costUsd: prices === null ? maximumChatCostUsd(row) : chatCostUsd(row, prices),
         };
       });
     },
@@ -195,7 +210,6 @@ async function recordRun(db: Db, run: ChatRunRecord): Promise<void> {
         cachedInputUsdPerMillion: run.prices?.cachedInput ?? null,
         outputUsdPerMillion: run.prices?.output ?? null,
         serviceTier: run.serviceTier,
-        windowStartedAt: run.windowStartedAt,
         planKey: run.planKey,
       },
     });

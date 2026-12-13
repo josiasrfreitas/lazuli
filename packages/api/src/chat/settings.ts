@@ -2,7 +2,7 @@ import type { Prisma } from "@lazuli/db/prisma";
 import { z } from "@lazuli/validators";
 
 import type { Context, StaffUser } from "../trpc/context.js";
-import type { ChatLimitSettings } from "./limits.js";
+
 import { CHAT_MODEL_IDS, type ChatModelId } from "./models.js";
 
 type Db = Pick<Context["db"], "chatSettings">;
@@ -15,25 +15,12 @@ const MAX_PLANS = 10;
 const MAX_LABEL_LENGTH = 40;
 const PLAN_KEY = /^[a-z][a-z0-9-]{0,31}$/u;
 
-/**
- * A plan ("plano" in the interface): a named level of service pairing a model with the tokens
- * (input plus output) a person may use in one 5-hour window and in one São Paulo week. Everyone
- * who is not SYSTEM_ADMIN runs on the school's active plan. Plans are data, so a third one is
- * added in the setting, without a migration; nothing routes between them automatically.
- */
-export type ChatPlan = ChatLimitSettings & { key: string; label: string; modelId: ChatModelId };
+export type ChatPlan = { key: string; label: string; modelId: ChatModelId };
 
-/**
- * PROVISIONAL: the limits below are placeholders until the cost of a real question is measured.
- * Tokens of the two models differ about twentyfold in price, so the per-plan figures will be
- * derived from the measured cost per question, not from these numbers.
- */
 const LUNA_PLAN: ChatPlan = {
   key: "luna",
   label: "Luna",
   modelId: "gpt-6-luna",
-  windowLimitTokens: 100_000,
-  weeklyLimitTokens: 1_000_000,
 };
 
 export const DEFAULT_CHAT_PLANS: ChatPlan[] = [
@@ -42,8 +29,6 @@ export const DEFAULT_CHAT_PLANS: ChatPlan[] = [
     key: "sol",
     label: "Sol",
     modelId: "gpt-6.2-sol",
-    windowLimitTokens: 100_000,
-    weeklyLimitTokens: 1_000_000,
   },
 ];
 
@@ -53,6 +38,9 @@ export const DEFAULT_CHAT_PLANS: ChatPlan[] = [
  * The role list is open to any role the schema adds later.
  */
 export type ChatSettingsValues = {
+  monthlyPoolUsd: number;
+  overrideMonth: string | null;
+  overridePoolUsd: number | null;
   allowedRoles: UserRole[];
   allowedUserIds: string[];
   plans: ChatPlan[];
@@ -71,6 +59,9 @@ export type ChatSettingsView = ChatSettingsValues & {
 };
 
 export const DEFAULT_CHAT_SETTINGS: ChatSettingsValues = {
+  monthlyPoolUsd: 100,
+  overrideMonth: "2026-12",
+  overridePoolUsd: 75,
   allowedRoles: ["SYSTEM_ADMIN", "ADMIN"],
   allowedUserIds: [],
   plans: DEFAULT_CHAT_PLANS,
@@ -89,12 +80,11 @@ const STAFF_ROLES = [
 
 const tokens = z.number().int().min(0).max(MAX_TOKENS);
 
+const dollars = z.number().min(0).max(9999999999).multipleOf(0.01);
 const planSchema = z.object({
   key: z.string().regex(PLAN_KEY),
   label: z.string().trim().min(1).max(MAX_LABEL_LENGTH),
   modelId: z.enum(CHAT_MODEL_IDS),
-  windowLimitTokens: tokens,
-  weeklyLimitTokens: tokens,
 });
 
 const plansSchema = z
@@ -107,6 +97,12 @@ const plansSchema = z
 
 export const chatSettingsInputSchema = z
   .object({
+    monthlyPoolUsd: dollars,
+    overrideMonth: z
+      .string()
+      .regex(/^\d{4}-(?:0[1-9]|1[0-2])$/u)
+      .nullable(),
+    overridePoolUsd: dollars.nullable(),
     allowedRoles: z.array(z.enum(STAFF_ROLES)).max(STAFF_ROLES.length),
     allowedUserIds: z.array(z.string().uuid()).max(MAX_ALLOWED_PEOPLE),
     plans: plansSchema,
@@ -114,6 +110,7 @@ export const chatSettingsInputSchema = z
     complimentaryLargerDailyTokens: tokens,
     complimentarySmallerDailyTokens: tokens,
   })
+  .refine((values) => (values.overrideMonth === null) === (values.overridePoolUsd === null))
   .refine((values) => values.plans.some((plan) => plan.key === values.activePlanKey), {
     message: "O plano ativo precisa estar na lista.",
     path: ["activePlanKey"],
@@ -139,10 +136,25 @@ export function activeChatPlan(
 export async function readChatSettings(db: Db): Promise<ChatSettingsView> {
   const row = await db.chatSettings.findUnique({
     where: { id: SINGLETON },
-    include: { updatedBy: { select: { name: true } } },
+    select: {
+      monthlyPoolUsd: true,
+      overrideMonth: true,
+      overridePoolUsd: true,
+      allowedRoles: true,
+      allowedUserIds: true,
+      plans: true,
+      activePlanKey: true,
+      complimentaryLargerDailyTokens: true,
+      complimentarySmallerDailyTokens: true,
+      updatedAt: true,
+      updatedBy: { select: { name: true } },
+    },
   });
   if (row === null) return { ...DEFAULT_CHAT_SETTINGS, updatedAt: null, updatedByName: null };
   return {
+    monthlyPoolUsd: Number(row.monthlyPoolUsd),
+    overrideMonth: row.overrideMonth,
+    overridePoolUsd: row.overridePoolUsd === null ? null : Number(row.overridePoolUsd),
     allowedRoles: row.allowedRoles,
     allowedUserIds: row.allowedUserIds,
     plans: storedPlans(row.plans),
@@ -178,6 +190,8 @@ export function mayUseChat(
   staffUser: Pick<StaffUser, "id" | "role">,
 ): boolean {
   return (
-    settings.allowedRoles.includes(staffUser.role) || settings.allowedUserIds.includes(staffUser.id)
+    staffUser.role === "SYSTEM_ADMIN" ||
+    settings.allowedRoles.includes(staffUser.role) ||
+    settings.allowedUserIds.includes(staffUser.id)
   );
 }

@@ -28,7 +28,7 @@ const SYSTEM_ADMIN: StaffUser = {
   role: "SYSTEM_ADMIN",
 };
 const NOW = new Date("2026-12-16T15:00:00Z");
-const HOUR_MS = 3_600_000;
+
 const QUESTION = "Quanto faturamos por mês no último semestre?";
 const SEMESTER = { startMonth: "2026-07", endMonth: "2026-12" };
 const USAGE = { input: 10, output: 5 };
@@ -38,15 +38,13 @@ function at(staffUser: StaffUser): Context {
   return { ...contextFor(staffUser), now: NOW };
 }
 
-/** A window opened an hour ago that already holds the whole default 5-hour limit. */
-function fullWindow(): CostedChatRun[] {
-  const windowStartedAt = new Date(NOW.getTime() - HOUR_MS);
-  return [{ createdAt: windowStartedAt, windowStartedAt, tokens: 100_000, costUsd: 0.01 }];
+function fullWeek(): CostedChatRun[] {
+  return [{ staffUserId: ADMIN_FIXTURE.id, createdAt: NOW, costUsd: 20 }];
 }
 
 void it("refuses a question over the person's limit with the limit and its reset, before any model call", async () => {
   const store = memoryChatStore();
-  store.runs = fullWindow();
+  store.runs = fullWeek();
   const model = scriptedChatModel([textStep("Olá", USAGE)]);
   const response = await memoryResponder({ createModel: () => model }, store)(
     at(ADMIN_FIXTURE),
@@ -56,8 +54,8 @@ void it("refuses a question over the person's limit with the limit and its reset
   assert.deepEqual(await response.json(), {
     code: "CHAT_LIMIT_REACHED",
     message: "Você atingiu o limite de uso do chat.",
-    limit: "window",
-    resetsAt: "2026-12-16T19:00:00.000Z",
+    limit: "week",
+    resetsAt: "2026-12-21T03:00:00.000Z",
   });
   assert.equal(model.doStreamCalls.length, 0);
   assert.equal(store.turns.length, 0, "a refused question opens no session");
@@ -106,30 +104,28 @@ void it("tells the browser its session and records the run without the tool's da
   ]);
   assert.equal(record.text, "Você não tem permissão para ver esse dado.");
   assert.deepEqual(record.prices, { input: 0.1, cachedInput: 0.01, output: 0.5 });
-  assert.deepEqual(record.windowStartedAt, NOW);
+
   assert.equal(record.sessionId, MEMORY_SESSION_ID);
 });
 
 void it("gives a regular person proportions and reset times only, and a SYSTEM_ADMIN the amounts", async () => {
   const store = memoryChatStore();
-  store.runs = fullWindow();
+  store.runs = fullWeek();
   const own = await readOwnUsage({ store, staffUser: ADMIN_FIXTURE, now: NOW });
   assert.deepEqual(own, {
-    window: { fraction: 1, reached: true, resetsAt: "2026-12-16T19:00:00.000Z" },
-    week: { fraction: 0.1, reached: false, resetsAt: "2026-12-21T03:00:00.000Z" },
-    blockedBy: "window",
+    month: { fraction: 20 / 75, reached: false, resetsAt: "2027-01-01T03:00:00.000Z" },
+    week: { fraction: 1, reached: true, resetsAt: "2026-12-21T03:00:00.000Z" },
+    blockedBy: "week",
     exempt: false,
     plan: { key: "luna", label: "Luna" },
   });
-  assert.doesNotMatch(JSON.stringify(own), /Tokens|Usd|100000/u);
+  assert.doesNotMatch(JSON.stringify(own), /Tokens|Usd|people|amounts/u);
 
   const admin = await readOwnUsage({ store, staffUser: SYSTEM_ADMIN, now: NOW });
   assert.equal(admin.blockedBy, null);
-  assert.deepEqual(admin.amounts?.window, {
-    usedTokens: 100_000,
-    limitTokens: 100_000,
-    estimatedCostUsd: 0.01,
-  });
+  assert.equal(admin.amounts?.month.estimatedCostUsd, 20);
+  assert.equal(admin.amounts?.week.estimatedCostUsd, 0);
+  assert.equal(admin.amounts?.people, 1);
 });
 
 void it("runs everyone but a SYSTEM_ADMIN on the active plan's model, whatever the browser asks", async () => {
@@ -158,14 +154,11 @@ void it("runs everyone but a SYSTEM_ADMIN on the active plan's model, whatever t
   assert.deepEqual(asked, ["gpt-6-luna", "gpt-6.1-terra"]);
 });
 
-void it("switching the active plan changes the model and the limits of the next question", async () => {
-  const [luna, sol] = DEFAULT_CHAT_SETTINGS.plans;
-  const plans = [luna!, { ...sol!, windowLimitTokens: 50_000 }];
+void it("switching the active plan changes the model of the next question", async () => {
+  const plans = DEFAULT_CHAT_SETTINGS.plans;
   const createModel = greeter;
-  const halfWindow = fullWindow().map((run) => ({ ...run, tokens: 60_000 }));
-
   const onLuna = memoryChatStore({ plans, activePlanKey: "luna" });
-  onLuna.runs = halfWindow;
+
   const allowed = await memoryResponder({ createModel }, onLuna)(
     at(ADMIN_FIXTURE),
     chatRequest({ messages: [userMessage(QUESTION)] }),
@@ -176,13 +169,7 @@ void it("switching the active plan changes the model and the limits of the next 
   assert.equal(lunaRun.modelId, "gpt-6-luna");
 
   const onSol = memoryChatStore({ plans, activePlanKey: "sol" });
-  onSol.runs = halfWindow;
-  const refused = await memoryResponder({ createModel }, onSol)(
-    at(ADMIN_FIXTURE),
-    chatRequest({ messages: [userMessage(QUESTION)] }),
-  );
-  assert.equal(refused.status, 429);
-  onSol.runs = [];
+
   await readUiChunks(
     await memoryResponder({ createModel }, onSol)(
       at(ADMIN_FIXTURE),
