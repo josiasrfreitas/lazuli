@@ -26,8 +26,11 @@
  *   one is refused before the handler runs, and the test checks every such cell.
  * - `capability-part`: the procedure also returns data every administrative profile keeps, so
  *   all of them are admitted and the handler withholds or refuses only the part of the class.
- *   `procedure-parts.unit.test.ts` covers each of these.
+ *   `procedure-parts.unit.test.ts` covers each refused request; the parts withheld from a result
+ *   are covered by the integration tests of `students.list` and `dashboard.home`.
  * - `own-metrics`: a teacher-only procedure. A teacher's own numbers are scope, not capability.
+ * - Any other rule, such as `activity-scope`, narrows inside the handler after the whole-gate
+ *   on the classes named.
  */
 
 /** Rules decided inside handlers. Each names the file that holds the check. */
@@ -50,6 +53,8 @@ export const HANDLER_RULES = {
     "an administrative profile reads an artifact only when it holds the classes of the artifact's kind; TEACHER only class-roster artifacts of their own class; TABLE_XLSX only for whoever requested it (reports/get-artifact.ts, reports/artifact-access.ts)",
   "system-admin-target":
     "only SYSTEM_ADMIN may change a staff record whose role is SYSTEM_ADMIN; ADMIN is refused for that target (employees/read.ts requireEmployeeEditor, employees/save.ts, teachers/commands.ts)",
+  "activity-scope":
+    "the whole log requires every capability (SYSTEM_ADMIN, ADMIN); a holder of contracts-receivables alone may read only one student's financial history, by `financialStudentId` (activity/router.ts, activity/student-financial-scope.ts)",
   "capability-part":
     "the part of the result that belongs to a class in `data` is left out, or the request for it refused, for a caller lacking that capability; the rest is returned (trpc/rbac.ts holdsCapability and assertCapability, called where the part is assembled)",
   "own-metrics":
@@ -187,7 +192,7 @@ semesterOrganization.prepare                 mutation  -     yes           yes  
 semesterOrganization.move                    mutation  -     yes           yes    yes          yes        -        -                    -
 semesterOrganization.decline                 mutation  -     yes           yes    yes          yes        -        -                    -
 semesterOrganization.semesters               query     -     yes           yes    yes          yes        -        -                    -
-semesterOrganization.detail                  query     -     yes           yes    yes          yes        -        capability-part      contracts-receivables
+semesterOrganization.detail                  query     -     yes           yes    yes          yes        -        -                    -
 semesterOrganization.students                query     -     yes           yes    yes          yes        -        -                    -
 semesterOrganization.student                 query     -     yes           yes    yes          yes        -        -                    -
 semesterOrganization.history                 query     -     yes           yes    yes          yes        -        -                    -
@@ -359,8 +364,8 @@ interventions.create                         mutation  -     yes           yes  
 interventions.followUp                       mutation  -     yes           yes    yes          yes        yes      own-occurrence       -
 interventions.link                           mutation  -     yes           yes    yes          yes        -        -                    -
 
-activity.list                                query     -     yes           yes    yes          yes        -        capability-part      contracts-receivables,staff-records
-activity.actors                              query     -     yes           yes    yes          yes        -        -                    -
+activity.list                                query     -     yes           yes    yes          -          -        activity-scope       contracts-receivables
+activity.actors                              query     -     yes           yes    -            -          -        -                    -
 
 finance.requestContractPreviewDocx           mutation  -     yes           yes    yes          -          -        -                    contracts-receivables
 finance.contractPreviewDocxStatus            query     -     yes           yes    yes          yes        -        -                    -

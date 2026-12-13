@@ -102,8 +102,13 @@ export const studentListAttendanceSchema = z
   })
   .strict();
 
-/** "—" (no active order), "Em dia", or the open overdue balance in cents. */
+/**
+ * "—" (no active order), "Em dia", or the open overdue balance in cents. `withheld` is sent to a
+ * caller without the contracts-receivables capability: nothing is said about the student's
+ * receivables, not even whether there are any.
+ */
 export const studentListFinanceSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("withheld") }).strict(),
   z.object({ kind: z.literal("none") }).strict(),
   z.object({ kind: z.literal("upToDate") }).strict(),
   z.object({ kind: z.literal("overdue"), overdueCents: z.number().int() }).strict(),

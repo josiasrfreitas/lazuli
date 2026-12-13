@@ -14,6 +14,7 @@ import { computeEnrollmentsPercentInWindow } from "../attendance/percent.js";
 import { finance, type StudentOverdueTotal } from "../finance/index.js";
 import { TRPCError } from "@trpc/server";
 import { notFound } from "../trpc/errors.js";
+import { selectsByFinance } from "./finance-pending.js";
 import { isMinorInSaoPaulo } from "./date-rules.js";
 import { STUDENT_NOT_FOUND_MESSAGE } from "./errors.js";
 import {
@@ -44,9 +45,6 @@ import {
 type FinanceAccess = { finance: boolean };
 type ListStudentsValues = StudentListInput & { now: Date; staffUserId: string } & FinanceAccess;
 
-/** Pending kinds that select students by the state of their contracts or receivables. */
-const FINANCE_PENDING_KINDS: readonly string[] = ["renewals", "materials", "overdue"];
-
 type ListStudentsInput = {
   database: StudentListDatabase;
   values: ListStudentsValues;
@@ -57,10 +55,7 @@ type AttendanceFacts = StudentListRow["attendance"];
 const NO_ATTENDANCE_DATA: AttendanceFacts = { percent: null, flagged: false };
 
 export async function listStudents(input: ListStudentsInput): Promise<StudentListOutput> {
-  if (
-    !input.values.finance &&
-    input.values.pending?.some((kind) => FINANCE_PENDING_KINDS.includes(kind))
-  )
+  if (!input.values.finance && selectsByFinance(input.values.pending))
     throw new TRPCError({ code: "FORBIDDEN" });
   const searchWhere = await normalizedStudentSearch(input.database, {
     search: input.values.search,
@@ -207,7 +202,9 @@ export async function buildRows(input: BuildRowsInput): Promise<StudentListRow[]
     phone: student.phone,
     enrollment: toEnrollmentFacts(student.enrollments[0]),
     attendance: attendanceByStudent.get(student.id) ?? NO_ATTENDANCE_DATA,
-    finance: toFinanceFacts(financeByStudent.get(student.id)),
+    finance: input.values.finance
+      ? toFinanceFacts(financeByStudent.get(student.id))
+      : { kind: "withheld" },
   }));
 }
 
@@ -238,7 +235,7 @@ async function readAttendanceByStudent(
   );
 }
 
-/** Withheld finance reads as "no active order": nothing about the student's receivables leaves. */
+/** Without the capability nothing about the students' receivables is read. */
 async function readFinanceByStudent(
   input: BuildRowsInput,
 ): Promise<Map<string, StudentOverdueTotal>> {

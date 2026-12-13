@@ -2,6 +2,7 @@ import { Prisma } from "@lazuli/db/prisma";
 import { saoPauloDateOnly } from "@lazuli/domain";
 import { z } from "@lazuli/validators";
 import { adminProcedure } from "../trpc/init.js";
+import { assertCapability } from "../trpc/rbac.js";
 
 import { ageBand, groupColumns, teachersAtCut } from "./pedagogical-groups.js";
 
@@ -81,6 +82,10 @@ export const pedagogicalRetention = adminProcedure
     }),
   )
   .query(async ({ ctx, input }) => {
+    // Grouping or filtering by teacher exposes each teacher's retention; the school and age
+    // cuts do not.
+    if (input.group === "teacher" || (input.teacherIds?.length ?? 0) > 0)
+      assertCapability(ctx.staffUser, "teacher-performance");
     const today = saoPauloDateOnly(ctx.now ?? new Date());
     const cutoff = input.through && input.through < today ? input.through : today;
     const teachers = teacherScope(input.group, input.teacherIds ?? []);

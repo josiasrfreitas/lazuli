@@ -5,6 +5,7 @@ import {
 } from "@lazuli/domain";
 import { z } from "@lazuli/validators";
 import { adminProcedure } from "../trpc/init.js";
+import { assertCapability } from "../trpc/rbac.js";
 import { groupColumns, teachersAtCut } from "./pedagogical-groups.js";
 import { Prisma } from "@lazuli/db/prisma";
 
@@ -81,6 +82,8 @@ export const pedagogicalIndicators = adminProcedure
     }),
   )
   .query(async ({ ctx, input }) => {
+    // The teacher cut ranks teachers by their students' indicators; the age cut does not.
+    if (input.group === "teacher") assertCapability(ctx.staffUser, "teacher-performance");
     const today = saoPauloDateOnly(ctx.now ?? new Date());
     const common = Prisma.sql`WITH p AS (
     SELECT id,start_date,least(end_date,${today}::date) AS cut_day FROM "Semester" WHERE id=${input.periodId}::uuid AND deleted_at IS NULL
