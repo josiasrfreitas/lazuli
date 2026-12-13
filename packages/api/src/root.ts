@@ -25,6 +25,7 @@ import { enrollmentRouter } from "./enrollment/router.js";
 import { financeRouter } from "./finance/router.js";
 import { reportsRouter } from "./reports/router.js";
 import { studentsRouter } from "./students/router.js";
+import { catalogRouter } from "./catalog/router.js";
 
 import { occurrencesRouter, interventionsRouter } from "./occurrences/router.js";
 
@@ -59,6 +60,7 @@ export const appRouter = router({
   reports: reportsRouter,
   dashboard: dashboardRouter,
   chat: chatRouter,
+  catalog: catalogRouter,
 });
 
 export type AppRouter = typeof appRouter;

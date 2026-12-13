@@ -1,5 +1,6 @@
 import copyPt from "../../i18n/pt";
 import {
+  financePendingKinds,
   studentPendingFilterSchema,
   type StudentPendingKind,
   type StudentPendingMatch,
@@ -256,17 +257,10 @@ function pairLayout(
 
 export const DEFAULT_LAYOUT: PendingLayout = layout("default", BASE_COLUMNS);
 
-/** Pendings about a student's contracts and receivables: refused without that capability. */
-export const FINANCE_PENDING_KINDS: readonly StudentPendingKind[] = [
-  "materials",
-  "renewals",
-  "overdue",
-];
-
 /** The pendings a profile may filter by, in canonical order. */
 export function studentPendingKindsFor(finance: boolean): StudentPendingKind[] {
   return studentPendingFilterSchema.options.filter(
-    (kind) => finance || !FINANCE_PENDING_KINDS.includes(kind),
+    (kind) => finance || !financePendingKinds.includes(kind),
   );
 }
 

@@ -228,13 +228,12 @@ void describe("students list without contracts and receivables", () => {
 
   void it("offers no finance pending to a profile the API would refuse", () => {
     const restricted = studentPendingKindsFor(false);
-    for (const kind of ["materials", "renewals", "overdue"] as const)
+    for (const kind of ["contract", "materials", "renewals", "overdue"] as const)
       assert.equal(restricted.includes(kind), false, kind);
-    assert.ok(restricted.includes("contract"));
     assert.ok(restricted.includes("occurrences"));
     assert.deepEqual(
       studentPendingKindsFor(true).filter((kind) => !restricted.includes(kind)),
-      ["materials", "renewals", "overdue"],
+      ["contract", "materials", "renewals", "overdue"],
     );
   });
 });

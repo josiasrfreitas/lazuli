@@ -160,6 +160,22 @@ function registrationFilterFields(filters: StudentsFilters, finance: boolean): T
   ];
 }
 
+function scholarshipFilter(filters: StudentsFilters): TableFilterField {
+  return {
+    id: "scholarship",
+    label: copyPt.scholarship,
+    kind: "options",
+    icon: BadgePercent,
+    options: [
+      { id: "scholarship", label: copyPt.scholarshipRecipient },
+      { id: "regular", label: copyPt.noScholarship },
+    ],
+    selected: filters.scholarship,
+    onChange: (values) => filters.setFilters({ scholarship: values.join(",") || null }),
+    onClear: () => filters.setFilters({ scholarship: null }),
+  };
+}
+
 export function studentFilterFields(props: StudentsFilterFieldsProps): TableFilterField[] {
   const { filters } = props;
   return [
@@ -182,19 +198,7 @@ export function studentFilterFields(props: StudentsFilterFieldsProps): TableFilt
       onClear: () => filters.setFilters({ situations: null }),
     },
     ...registrationFilterFields(filters, props.finance),
-    {
-      id: "scholarship",
-      label: copyPt.scholarship,
-      kind: "options",
-      icon: BadgePercent,
-      options: [
-        { id: "scholarship", label: copyPt.scholarshipRecipient },
-        { id: "regular", label: copyPt.noScholarship },
-      ],
-      selected: filters.scholarship,
-      onChange: (values) => filters.setFilters({ scholarship: values.join(",") || null }),
-      onClear: () => filters.setFilters({ scholarship: null }),
-    },
+    ...(props.finance ? [scholarshipFilter(filters)] : []),
     {
       id: "ageRanges",
       label: copyPt.ageRange,

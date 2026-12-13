@@ -44,6 +44,7 @@ not rewrite history.
 | [0027 One prorated monthly interest calculator](0027-use-one-prorated-monthly-interest-calculator.md)                     | Accepted   |
 | [0028 Pedra visual direction and self-hosted webfonts](0028-adopt-the-pedra-visual-direction-and-self-hosted-webfonts.md) | Accepted   |
 | [0029 `@shadcn/react` for the message scroller](0029-allow-shadcn-react-for-the-message-scroller.md)                      | Accepted   |
+| [0030 Read catalog as the only surface for non-app clients](0030-read-catalog-as-the-only-surface-for-non-app-clients.md) | Proposed   |
 
 Use this compact template:
 

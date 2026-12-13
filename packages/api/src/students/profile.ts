@@ -66,14 +66,14 @@ export type StudentProfile = {
 
 export function toStudentProfile(
   student: StudentRecord,
-  availableStatuses: Student["status"][],
+  { availableStatuses, finance }: { availableStatuses: Student["status"][]; finance: boolean },
 ): StudentProfile {
   return {
     id: student.id,
     availableStatuses,
     hasPptEnrollment: Boolean(student.enrollments?.length),
     hasCurrentEnrollment: (student._count?.enrollments ?? 0) > 0,
-    isScholarshipStudent: Boolean(student.contracts?.length),
+    ...(finance ? { isScholarshipStudent: Boolean(student.contracts?.length) } : {}),
     contact: {
       ...personDocuments(student),
       birthDate: toDateOnlyString(student.birthDate),

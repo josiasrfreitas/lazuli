@@ -27,7 +27,10 @@
  * - `capability-part`: the procedure also returns data every administrative profile keeps, so
  *   all of them are admitted and the handler withholds or refuses only the part of the class.
  *   `procedure-parts.unit.test.ts` covers each refused request; the parts withheld from a result
- *   are covered by the integration tests of `students.list` and `dashboard.home`.
+ *   are covered by the integration tests of `students.list` and `dashboard.home`. `catalog.run`
+ *   answers the refused request with a typed `denied` result rather than FORBIDDEN: the catalog's
+ *   own access test covers every item, profile and client, and checks that the `data` cell of
+ *   `catalog.run` is the union of the classes its items, dimensions, filters and columns require.
  * - `own-metrics`: a teacher-only procedure. A teacher's own numbers are scope, not capability.
  * - Any other rule, such as `activity-scope`, narrows inside the handler after the whole-gate
  *   on the classes named.
@@ -58,7 +61,7 @@ export const HANDLER_RULES = {
   "activity-scope":
     "the whole log requires every capability (SYSTEM_ADMIN, ADMIN); a holder of contracts-receivables alone may read only one student's financial history, by `financialStudentId` (activity/router.ts, activity/student-financial-scope.ts)",
   "capability-part":
-    "the part of the result that belongs to a class in `data` is left out, or the request for it refused, for a caller lacking that capability; the rest is returned (trpc/rbac.ts holdsCapability and assertCapability, called where the part is assembled)",
+    "the part of the result that belongs to a class in `data` is left out, or the request for it refused, for a caller lacking that capability; the rest is returned (trpc/rbac.ts holdsCapability and assertCapability, called where the part is assembled). `catalog.run` refuses with a typed `denied` result instead of FORBIDDEN; its `data` is the union of what its items require (catalog/run.ts, covered by test/catalog/catalog-access.unit.test.ts)",
   "own-metrics":
     "the teacher-only builder is the gate: a teacher sees their own numbers and no capability is involved (teacher-workspace/router.ts)",
   "assigned-visit":
@@ -217,14 +220,14 @@ health                                       query     yes   yes           yes  
 
 me                                           query     -     yes           yes    yes          yes        yes      -                    -
 
-students.saveContractDetails                 mutation  -     yes           yes    yes          yes        -        -                    -
+students.saveContractDetails                 mutation  -     yes           yes    yes          yes        -        capability-part      contracts-receivables
 students.refreshHealth                       mutation  -     yes           yes    yes          yes        -        -                    -
 students.healthRefreshStatus                 query     -     yes           yes    yes          yes        -        -                    -
 students.healthBatch                         query     -     yes           yes    yes          yes        -        -                    -
 students.health                              query     -     yes           yes    yes          yes        -        -                    -
 students.agenda                              query     -     yes           yes    yes          yes        -        -                    -
 students.resumeIntake                        mutation  -     yes           yes    yes          -          -        -                    contracts-receivables
-students.pendingActions                      query     -     yes           yes    yes          yes        -        -                    -
+students.pendingActions                      query     -     yes           yes    yes          yes        -        capability-part      contracts-receivables
 students.allocate                            mutation  -     yes           yes    yes          yes        -        -                    -
 students.intakeOptions                       query     -     yes           yes    yes          yes        -        -                    -
 students.enrollNew                           mutation  -     yes           yes    yes          -          -        -                    contracts-receivables
@@ -233,7 +236,7 @@ students.list                                query     -     yes           yes  
 students.preview                             query     -     yes           yes    yes          yes        -        capability-part      contracts-receivables
 students.pedagogy                            query     -     yes           yes    yes          yes        -        -                    -
 students.attendanceHistory                   query     -     yes           yes    yes          yes        -        -                    -
-students.byId                                query     -     yes           yes    yes          yes        -        -                    -
+students.byId                                query     -     yes           yes    yes          yes        -        capability-part      contracts-receivables
 students.search                              query     -     yes           yes    yes          yes        -        -                    -
 students.create                              mutation  -     yes           yes    yes          yes        -        -                    -
 students.completeCreation                    mutation  -     yes           yes    yes          -          -        -                    contracts-receivables
@@ -472,4 +475,8 @@ dashboard.overdueContracts                   query     -     yes           yes  
 dashboard.business                           query     -     yes           yes    -            -          -        -                    revenue-totals
 dashboard.adminMetrics                       query     -     yes           yes    yes          yes        -        -                    -
 dashboard.teacherHome                        query     -     -             -      -            -          yes      -                    -
+
+catalog.list                                 query     -     yes           yes    yes          yes        -        -                    -
+catalog.run                                  query     -     yes           yes    yes          yes        -        capability-part      revenue-totals,teacher-performance
+catalog.exportAccess                         query     -     yes           yes    yes          yes        -        -                    -
 `;
