@@ -41,6 +41,7 @@
     "react-dom": "catalog:",
     "recharts": "3.10.1",
     "scanic": "1.7.1",
+    "streamdown": "2.8.2",
     "superjson": "catalog:",
     "temporal-polyfill": "^1.0.5",
     "tesseract.js": "^6.0.1",

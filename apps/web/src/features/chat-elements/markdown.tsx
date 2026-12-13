@@ -1,0 +1,110 @@
+"use client";
+
+import {
+  Table,
+  TableBody,
+  TableContainer,
+  TableHeader,
+  TableRow,
+} from "@lazuli/ui/components/table";
+import { TableCell, TableHead } from "@lazuli/ui/components/table-cells";
+import type { ReactElement, ReactNode } from "react";
+import { Streamdown, type Components, type ExtraProps } from "streamdown";
+
+import { elementsCopy } from "./copy";
+
+/** `ExtraProps` carries the syntax-tree node Streamdown passes to every component; not rendered. */
+type Children = { children?: ReactNode } & ExtraProps;
+
+// The lint rule on identifier length rejects the one-letter tag name as an object key.
+const ANCHOR_TAG = "a";
+
+/**
+ * Every element Streamdown can emit is mapped to this repo's tokens and table primitives, so its
+ * own Tailwind classes (and the `@source` line they need in the global stylesheet) are not used.
+ * Paragraphs have no Streamdown styling of their own and inherit the type of the reply.
+ */
+const components: Components = {
+  [ANCHOR_TAG]: ({ children, href }: Children & { href?: string | undefined }) => (
+    <a
+      className="text-interactive underline underline-offset-4"
+      href={href}
+      rel="noreferrer noopener"
+      target="_blank"
+    >
+      {children}
+      <span className="sr-only"> ({elementsCopy.openLink})</span>
+    </a>
+  ),
+  strong: ({ children }: Children) => (
+    <strong className="font-semibold text-heading">{children}</strong>
+  ),
+  ul: ({ children }: Children) => (
+    <ul className="grid list-disc gap-1 pl-5 text-body text-foreground">{children}</ul>
+  ),
+  ol: ({ children }: Children) => (
+    <ol className="grid list-decimal gap-1 pl-5 text-body text-foreground">{children}</ol>
+  ),
+  li: ({ children }: Children) => <li className="pl-1">{children}</li>,
+  h1: ({ children }: Children) => <Heading>{children}</Heading>,
+  h2: ({ children }: Children) => <Heading>{children}</Heading>,
+  h3: ({ children }: Children) => <Heading>{children}</Heading>,
+  h4: ({ children }: Children) => <Heading>{children}</Heading>,
+  h5: ({ children }: Children) => <Heading>{children}</Heading>,
+  h6: ({ children }: Children) => <Heading>{children}</Heading>,
+  hr: () => <hr className="border-border" />,
+  blockquote: ({ children }: Children) => (
+    <blockquote className="border-l-2 border-border-strong pl-3 text-muted-foreground">
+      {children}
+    </blockquote>
+  ),
+  inlineCode: ({ children }: Children) => (
+    <code className="rounded-sm bg-muted px-1 font-mono text-caption text-foreground">
+      {children}
+    </code>
+  ),
+  code: ({ children }: Children) => <code className="font-mono text-caption">{children}</code>,
+  pre: ({ children }: Children) => (
+    <pre className="scrollbar-subtle overflow-x-auto rounded-md bg-muted p-3 text-foreground">
+      {children}
+    </pre>
+  ),
+  table: ({ children }: Children) => (
+    <TableContainer>
+      <Table density="dense">{children}</Table>
+    </TableContainer>
+  ),
+  thead: ({ children }: Children) => <TableHeader>{children}</TableHeader>,
+  tbody: ({ children }: Children) => <TableBody>{children}</TableBody>,
+  tr: ({ children }: Children) => <TableRow>{children}</TableRow>,
+  th: ({ children }: Children) => <TableHead>{children}</TableHead>,
+  td: ({ children }: Children) => <TableCell>{children}</TableCell>,
+};
+
+function Heading({ children }: Children): ReactElement {
+  // A reply sits under the page title and the turn; every markdown heading level renders as h3.
+  return <h3 className="text-control font-semibold text-heading">{children}</h3>;
+}
+
+/** The assistant's reply as markdown, tolerant of the unfinished syntax of a streaming answer. */
+export function Markdown({
+  children,
+  streaming,
+}: {
+  children: string;
+  streaming: boolean;
+}): ReactElement {
+  return (
+    <Streamdown
+      className="grid min-w-0 gap-3 text-body text-foreground"
+      components={components}
+      controls={false}
+      disallowedElements={["img"]}
+      isAnimating={streaming}
+      linkSafety={{ enabled: false }}
+      mode={streaming ? "streaming" : "static"}
+    >
+      {children}
+    </Streamdown>
+  );
+}
