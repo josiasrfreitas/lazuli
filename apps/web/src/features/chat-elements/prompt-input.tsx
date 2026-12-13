@@ -23,11 +23,14 @@ const MAX_QUESTION_LENGTH = 1000;
  * Shift+Enter breaks the line, and the field keeps the focus after sending.
  */
 export function PromptInput({
+  blocked = false,
   busy,
   onAsk,
   onStop,
   options,
 }: {
+  /** True while a limit refuses new questions: the field stays editable, Send does not. */
+  blocked?: boolean;
   busy: boolean;
   onAsk: (text: string) => void;
   onStop: () => void;
@@ -37,7 +40,7 @@ export function PromptInput({
   const formRef = useRef<HTMLFormElement>(null);
   const fieldRef = useRef<HTMLTextAreaElement>(null);
   const [question, setQuestion] = useState("");
-  const canSend = question.trim().length > 0 && !busy;
+  const canSend = question.trim().length > 0 && !busy && !blocked;
 
   function ask(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();

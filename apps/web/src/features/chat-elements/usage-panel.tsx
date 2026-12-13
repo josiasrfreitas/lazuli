@@ -20,6 +20,10 @@ import { ChatUsageTable } from "~/features/chat-lab/usage-table";
 import { trpc } from "~/lib/trpc";
 
 import { elementsCopy } from "./copy";
+import { DailyAllowance } from "./daily-allowance";
+import { ChatSettingsEditor } from "./settings-editor";
+import { sheetCopy } from "./sheet-copy";
+import { UsageSessions } from "./usage-sessions";
 import { ChatUsageTotals } from "./usage-totals";
 
 const COST_DIGITS = 4;
@@ -64,9 +68,27 @@ export function UsageSheet(): ReactElement {
               </section>
               <section className="grid gap-2">
                 <h3 className="text-caption font-semibold text-muted-foreground">
+                  {sheetCopy.allowanceTitle}
+                </h3>
+                <DailyAllowance />
+              </section>
+              <section className="grid gap-2">
+                <h3 className="text-caption font-semibold text-muted-foreground">
+                  {sheetCopy.sessionsTitle}
+                </h3>
+                <UsageSessions />
+              </section>
+              <section className="grid gap-2">
+                <h3 className="text-caption font-semibold text-muted-foreground">
                   {labCopy.usageTitle}
                 </h3>
                 <ChatUsageTable />
+              </section>
+              <section className="grid gap-2">
+                <h3 className="text-caption font-semibold text-muted-foreground">
+                  {sheetCopy.settingsTitle}
+                </h3>
+                <ChatSettingsEditor />
               </section>
             </div>
           </SheetBody>

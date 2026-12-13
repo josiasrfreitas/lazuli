@@ -25,6 +25,8 @@ import { LoaderCircle } from "lucide-react";
 import type { ReactElement } from "react";
 
 import { labCopy } from "~/features/chat-lab/copy";
+import { ChatRefusalNotice } from "~/features/chat-usage/chat-notice";
+import { chatRefusalOf } from "~/features/chat-usage/refusal";
 
 import { elementsCopy } from "./copy";
 import { Markdown } from "./markdown";
@@ -48,6 +50,7 @@ export function Transcript({
 }): ReactElement {
   const busy = status === "submitted" || status === "streaming";
   const lastMessage = messages.at(-1);
+  const refusal = chatRefusalOf(error);
   return (
     <MessageScrollerProvider autoScroll>
       <MessageScroller>
@@ -74,7 +77,12 @@ export function Transcript({
                 </Trace>
               </MessageScrollerItem>
             ) : null}
-            {error ? (
+            {refusal ? (
+              <MessageScrollerItem>
+                <ChatRefusalNotice now={new Date()} refusal={refusal} />
+              </MessageScrollerItem>
+            ) : null}
+            {error && !refusal ? (
               <MessageScrollerItem>
                 <Alert variant="destructive">
                   <AlertContent>

@@ -8,6 +8,8 @@ import { useSyncExternalStore, type ReactElement, type ReactNode } from "react";
 
 import { PageFrame } from "~/components/page-frame/page-frame";
 import { labCopy } from "~/features/chat-lab/copy";
+import { ChatLimitNotice, useReachedLimit } from "~/features/chat-usage/chat-notice";
+import { ChatUsageButton } from "~/features/chat-usage/usage-meters";
 import { trpc } from "~/lib/trpc";
 
 import { elementsCopy } from "./copy";
@@ -106,10 +108,12 @@ function ChatLab({
   const { settings, setSettings } = chat;
   const busy = chat.status === "submitted" || chat.status === "streaming";
   const empty = chat.messages.length === 0;
-  const ask = (text: string): void => void chat.sendMessage({ text }, { body: settings });
+  const ask = (text: string): void => void chat.sendMessage({ text }, { body: chat.requestBody });
+  const reached = useReachedLimit();
 
   const composer = (
     <PromptInput
+      blocked={reached !== null}
       busy={busy}
       onAsk={ask}
       onStop={() => void chat.stop()}
@@ -152,11 +156,12 @@ function ChatLab({
           <Transcript
             error={chat.error}
             messages={chat.messages}
-            onRetry={() => void chat.regenerate({ body: settings })}
+            onRetry={() => void chat.regenerate({ body: chat.requestBody })}
             status={chat.status}
           />
         </div>
       )}
+      {reached ? <ChatLimitNotice now={new Date()} reached={reached} /> : null}
       {composer}
       {empty ? (
         <div className="flex-1">
@@ -167,7 +172,7 @@ function ChatLab({
   );
 }
 
-/** Left side of the composer's toolbar: the model and its price per million tokens. */
+/** Left side of the composer's toolbar: the person's limits, the model and its price. */
 function ModelOptions({
   models,
   onChange,
@@ -180,6 +185,7 @@ function ModelOptions({
   const selected = models.find((model) => model.id === value);
   return (
     <>
+      <ChatUsageButton />
       <div className="w-44 shrink-0">
         <ModelSelect models={models} onChange={onChange} value={value} />
       </div>

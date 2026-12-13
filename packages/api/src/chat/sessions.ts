@@ -27,7 +27,12 @@ export type ChatSessionRecord = {
     text: string;
     modelId: string | null;
     tokens: number | null;
-    toolCalls: { toolName: string; input: object; dataClass: string | null; outcome: string }[];
+    toolCalls: {
+      toolName: string;
+      input: object;
+      dataClass: string | null;
+      outcome: "OK" | "DENIED" | "ERROR";
+    }[];
   }[];
 };
 
