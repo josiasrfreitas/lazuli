@@ -39,6 +39,7 @@ const EXPECTED: Record<GuardedPage, string[]> = {
   "/financeiro": FULL_ADMIN,
   "/interessados": ADMINISTRATIVE,
   "/interessados/[id]": ADMINISTRATIVE,
+  "/laboratorio/inicio": ["SYSTEM_ADMIN"],
   "/organizacao": ADMINISTRATIVE,
   "/parcelas-a-pagar": FULL_ADMIN,
   "/pedagogico/analytics": ADMINISTRATIVE,
