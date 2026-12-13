@@ -16,6 +16,7 @@ import { ChartColumn } from "lucide-react";
 import type { ReactElement } from "react";
 
 import { labCopy } from "~/features/chat-lab/copy";
+import { costFormatter } from "~/features/chat-usage/cost";
 import { ChatUsageTable } from "~/features/chat-lab/usage-table";
 import { trpc } from "~/lib/trpc";
 
@@ -26,22 +27,13 @@ import { sheetCopy } from "./sheet-copy";
 import { UsageSessions } from "./usage-sessions";
 import { ChatUsageTotals } from "./usage-totals";
 
-const COST_DIGITS = 4;
-const costFormatter = new Intl.NumberFormat("pt-BR", {
-  style: "currency",
-  currency: "USD",
-  minimumFractionDigits: COST_DIGITS,
-  maximumFractionDigits: COST_DIGITS,
-});
-
 /**
  * Tokens and cost, for the developer only (the queries are SYSTEM_ADMIN-only). Lab scaffolding
- * kept out of the conversation's way: a header button with the running total opens a side sheet
+ * kept out of the conversation's way: a header button with the caller’s weekly cost opens a side sheet
  * with the totals per person and the usage per person and day. Both refresh after each answer.
  */
 export function UsageSheet(): ReactElement {
-  const totals = trpc.chat.usageByPerson.useQuery();
-  const cost = totals.data?.reduce((sum, row) => sum + row.estimatedCostUsd, 0);
+  const cost = trpc.chat.myUsage.useQuery().data?.amounts?.week.estimatedCostUsd;
   return (
     <Sheet>
       <SheetTrigger render={<Button size="sm" variant="ghost" />}>

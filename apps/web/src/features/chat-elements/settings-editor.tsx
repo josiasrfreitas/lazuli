@@ -288,22 +288,24 @@ function ModelFields({
           </label>
         ))}
       </div>
-      <Label>{sheetCopy.defaultModel}</Label>
-      <SegmentedControl
-        aria-label={sheetCopy.defaultModel}
-        size="sm"
-        value={defaultModelId}
-        onValueChange={(value) => {
-          const selected = offeredModelIds.find((id) => id === value);
-          if (selected) change({ ...draft, defaultModelId: selected });
-        }}
-      >
-        {offeredModelIds.map((id) => (
-          <SegmentedControlItem key={id} value={id}>
-            <span className={motion.status}>{id}</span>
-          </SegmentedControlItem>
-        ))}
-      </SegmentedControl>
+      <Field>
+        <Label>{sheetCopy.defaultModel}</Label>
+        <SegmentedControl
+          aria-label={sheetCopy.defaultModel}
+          size="sm"
+          value={defaultModelId}
+          onValueChange={(value) => {
+            const selected = offeredModelIds.find((id) => id === value);
+            if (selected) change({ ...draft, defaultModelId: selected });
+          }}
+        >
+          {offeredModelIds.map((id) => (
+            <SegmentedControlItem key={id} value={id}>
+              <span className={motion.status}>{id}</span>
+            </SegmentedControlItem>
+          ))}
+        </SegmentedControl>
+      </Field>
     </fieldset>
   );
 }

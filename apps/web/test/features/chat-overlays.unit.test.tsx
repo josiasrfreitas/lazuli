@@ -1,0 +1,203 @@
+import assert from "node:assert/strict";
+import { after, it } from "node:test";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { getQueryKey } from "@trpc/react-query";
+import { JSDOM } from "jsdom";
+import { act, type ReactElement } from "react";
+
+// Install the document before Base UI and React DOM choose their browser effects.
+const dom = new JSDOM("<body></body>", { pretendToBeVisual: true });
+const { window } = dom;
+Object.assign(globalThis, {
+  window,
+  document: window.document,
+  Node: window.Node,
+  Element: window.Element,
+  HTMLElement: window.HTMLElement,
+  ShadowRoot: window.ShadowRoot,
+  MutationObserver: window.MutationObserver,
+  getComputedStyle: window.getComputedStyle,
+  requestAnimationFrame: window.requestAnimationFrame,
+  cancelAnimationFrame: window.cancelAnimationFrame,
+  IS_REACT_ACT_ENVIRONMENT: true,
+});
+after(() => window.close());
+const { createRoot } = await import("react-dom/client");
+const { createTRPCClient, trpc } = await import("../../src/lib/trpc.js");
+const { ModelSelect } = await import("../../src/features/chat-elements/model-select.js");
+const { LabControls } = await import("../../src/features/chat-elements/lab-controls.js");
+const { ChatElementsPage } = await import("../../src/features/chat-elements/chat-elements-page.js");
+const { PermissionRefusal } =
+  await import("../../src/features/chat-elements/permission-refusal.js");
+const { ChatLimitNotice } = await import("../../src/features/chat-usage/chat-notice.js");
+const { UsageSheet } = await import("../../src/features/chat-elements/usage-panel.js");
+const { ChatUsageButton } = await import("../../src/features/chat-usage/usage-meters.js");
+
+function adminQueries(): QueryClient {
+  const client = new QueryClient({
+    defaultOptions: { queries: { enabled: false, gcTime: Infinity } },
+  });
+  const week = { fraction: 0.01, reached: false, resetsAt: "2026-12-21T03:00:00Z" };
+  const amount = { estimatedCostUsd: 0.02284, limitUsd: 2.1169 };
+  client.setQueryData(getQueryKey(trpc.chat.myUsage, undefined, "query"), {
+    week,
+    month: week,
+    exempt: true,
+    blockedBy: null,
+    amounts: { week: amount, month: amount, people: 8, shareUsd: 9.375, ownMonthUsd: 0.02284 },
+  });
+  client.setQueryData(getQueryKey(trpc.chat.usageByPerson, undefined, "query"), [
+    {
+      staffUserId: "admin",
+      staffName: "Admin",
+      questions: 1,
+      inputTokens: 10,
+      outputTokens: 20,
+      estimatedCostUsd: 0.0229,
+    },
+  ]);
+  client.setQueryData(getQueryKey(trpc.chat.readSettings, undefined, "query"), {
+    allowedRoles: ["SYSTEM_ADMIN"],
+    allowedUserIds: [],
+    monthlyPoolUsd: 100,
+    overrideMonth: "2026-12",
+    overridePoolUsd: 75,
+    updatedAt: null,
+    updatedByName: null,
+    catalog: ["gpt-6-luna", "gpt-6.2-sol"],
+    offeredModelIds: ["gpt-6-luna", "gpt-6.2-sol"],
+    defaultModelId: "gpt-6-luna",
+    complimentaryLargerDailyTokens: 100,
+    complimentarySmallerDailyTokens: 200,
+  });
+  client.setQueryData(getQueryKey(trpc.chat.status, undefined, "query"), { configured: false });
+  return client;
+}
+
+async function renderChat(
+  element: ReactElement,
+  check: (host: HTMLElement) => void | Promise<void>,
+): Promise<void> {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const client = adminQueries();
+  try {
+    await act(() =>
+      Promise.resolve(
+        root.render(
+          <trpc.Provider client={createTRPCClient()} queryClient={client}>
+            <QueryClientProvider client={client}>{element}</QueryClientProvider>
+          </trpc.Provider>,
+        ),
+      ),
+    );
+    await check(host);
+  } finally {
+    await act(() => Promise.resolve(root.unmount()));
+    host.remove();
+    client.clear();
+  }
+}
+
+async function openOverlay(
+  element: ReactElement,
+  check: (dialog: Element) => void,
+  role = "dialog",
+): Promise<void> {
+  await renderChat(element, async (host) => {
+    const button = host.querySelector("button");
+    assert.ok(button);
+    await act(() => Promise.resolve(button.click()));
+    const dialog = document.querySelector(`[role="${role}"]`);
+    assert.ok(dialog);
+    check(dialog);
+  });
+}
+
+void it("opens the SYSTEM_ADMIN usage sheet with the loaded settings form", async () => {
+  await openOverlay(<UsageSheet />, (dialog) => {
+    assert.ok(dialog.querySelector('form [aria-label="Modelo padrão"]'));
+    assert.match(dialog.textContent ?? "", /Orçamento mensal/u);
+    assert.ok(dialog.querySelector('input[type="month"]'));
+  });
+});
+
+void it("opens the SYSTEM_ADMIN composer popover with the weekly cost", async () => {
+  await openOverlay(<ChatUsageButton />, (dialog) => {
+    assert.match(dialog.textContent ?? "", /0,0228 de .*2,1169/u);
+    assert.match(dialog.textContent ?? "", /SYSTEM_ADMIN/u);
+  });
+});
+void it("uses the same rounded weekly cost in the header and the ring", async () => {
+  await openOverlay(
+    <>
+      <ChatUsageButton />
+      <UsageSheet />
+    </>,
+    (dialog) => {
+      const cost = document.querySelector("button span.tabular-nums")?.textContent;
+      assert.ok(cost);
+      assert.match(cost, /^US\$\s0,0228$/u);
+      assert.ok(dialog.textContent?.includes(cost));
+    },
+  );
+});
+void it("opens the model list with both prices", async () => {
+  await openOverlay(
+    <ModelSelect
+      models={[
+        { id: "gpt-6-luna", multiplier: 1 },
+        { id: "gpt-6.2-sol", multiplier: 2 },
+      ]}
+      onChange={() => {}}
+      value="gpt-6-luna"
+    />,
+    (list) => {
+      assert.equal(list.querySelectorAll('[role="option"]').length, 2);
+      assert.match(list.textContent ?? "", /gpt-6.2-sol.*2×/u);
+    },
+    "listbox",
+  );
+});
+void it("opens the simulated profile list", async () => {
+  await openOverlay(
+    <LabControls
+      viewAs="dev"
+      simulateFailure={false}
+      onViewAsChange={() => {}}
+      onSimulateFailureChange={() => {}}
+    />,
+    (list) => {
+      assert.match(list.textContent ?? "", /Admin restrito/u);
+    },
+    "listbox",
+  );
+});
+void it("names the denied data in the refusal card", async () => {
+  await renderChat(<PermissionRefusal dataClass="revenue-totals" />, (host) =>
+    assert.match(
+      host.querySelector('[role="note"]')?.textContent ?? "",
+      /Você não tem permissão para ver dados de faturamento/u,
+    ),
+  );
+});
+void it("shows when the weekly limit renews", async () => {
+  await renderChat(
+    <ChatLimitNotice
+      reached={{ limit: "week", resetsAt: "2026-12-21T03:00:00Z" }}
+      now={new Date("2026-12-20T12:00:00Z")}
+    />,
+    (host) =>
+      assert.match(
+        host.querySelector('[role="status"]')?.textContent ?? "",
+        /Você atingiu o limite da semana.*00:00/u,
+      ),
+  );
+});
+void it("shows the unconfigured chat page without a composer", async () => {
+  await renderChat(<ChatElementsPage personId="admin" />, (host) => {
+    assert.match(host.textContent ?? "", /Chat não configurado/u);
+    assert.equal(host.querySelector("textarea"), null);
+  });
+});

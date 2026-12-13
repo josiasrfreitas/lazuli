@@ -15,23 +15,17 @@ import { useState, type ReactElement } from "react";
 import { trpc } from "~/lib/trpc";
 
 import { chatUsageCopy } from "./copy";
+import { costFormatter } from "./cost";
 import motion from "./motion.module.css";
 import { resetLabel } from "./reset-label";
 
 type Meter = ChatOwnUsage["week"];
 type Amounts = NonNullable<ChatOwnUsage["amounts"]>["week"];
 
-const COST_DIGITS = 4;
 const PERCENT = 100;
 const HOVER_DELAY_MS = 150;
 
 const percentFormatter = new Intl.NumberFormat("pt-BR", { style: "percent" });
-const costFormatter = new Intl.NumberFormat("pt-BR", {
-  style: "currency",
-  currency: "USD",
-  minimumFractionDigits: COST_DIGITS,
-  maximumFractionDigits: COST_DIGITS,
-});
 
 function shownFraction(meter: Meter): number {
   return meter.reached ? 1 : meter.fraction;
