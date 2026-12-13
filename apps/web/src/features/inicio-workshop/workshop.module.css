@@ -64,6 +64,13 @@
   transition: opacity var(--lz-duration-fast) var(--lz-ease-standard);
 }
 
+/* On a phone the tab would cover content: widen the window to bring the bar back. */
+@media (max-width: 639px) {
+  .reopen {
+    display: none;
+  }
+}
+
 .reopen:hover,
 .reopen:focus-within {
   opacity: 1;
