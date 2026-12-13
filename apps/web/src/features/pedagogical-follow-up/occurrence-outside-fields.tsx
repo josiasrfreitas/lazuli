@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 import { CalendarDays, Clock, FileText, MessageSquare, Tag, Zap } from "lucide-react";
 import { FormSection, SegmentedControl, SegmentedControlItem } from "@lazuli/ui";
@@ -27,21 +28,21 @@ export function OccurrenceViewControl({ model }: { model: OutsideModel }): React
     return (
       <SegmentedControl
         size="md"
-        aria-label="Quando aconteceu"
+        aria-label={copyPt.whenItHappened}
         value={model.outside ? "outside" : "lesson"}
         onValueChange={(value) => {
           if (model.save.isPending || !value) return;
           model.setOutside(value === "outside");
         }}
       >
-        <SegmentedControlItem value="lesson">Em uma aula</SegmentedControlItem>
-        <SegmentedControlItem value="outside">Fora de aula</SegmentedControlItem>
+        <SegmentedControlItem value="lesson">{copyPt.inALesson}</SegmentedControlItem>
+        <SegmentedControlItem value="outside">{copyPt.outOfLesson}</SegmentedControlItem>
       </SegmentedControl>
     );
   return (
     <SegmentedControl
       size="sm"
-      aria-label="Contexto da ocorrência"
+      aria-label={copyPt.backgroundOfTheIncident}
       value={model.outside ? "outside" : model.view}
       onValueChange={(value) => {
         if (model.save.isPending) return;
@@ -50,9 +51,9 @@ export function OccurrenceViewControl({ model }: { model: OutsideModel }): React
         model.change("classSessionId", "");
       }}
     >
-      <SegmentedControlItem value="day">Dia</SegmentedControlItem>
-      <SegmentedControlItem value="week">Semana</SegmentedControlItem>
-      <SegmentedControlItem value="outside">Fora de Aula</SegmentedControlItem>
+      <SegmentedControlItem value="day">{copyPt.day}</SegmentedControlItem>
+      <SegmentedControlItem value="week">{copyPt.week}</SegmentedControlItem>
+      <SegmentedControlItem value="outside">{copyPt.outOfLessonTitle}</SegmentedControlItem>
     </SegmentedControl>
   );
 }
@@ -62,15 +63,15 @@ export function OutsideOccurrenceFields({ model }: { model: OutsideModel }): Rea
     <div className={styles.outside}>
       <OccurrenceViewControl model={model} />
       <FormSection
-        title="Quando aconteceu?"
-        description="Use o horário de São Paulo. Data, horário, título e descrição são obrigatórios."
+        title={copyPt.whenDidItHappen}
+        description={copyPt.useSaoPauloTimeDateTimeTitleAndDescription}
       >
         <div className={styles.outsideDateTime}>
           <TextControl
             name="occurredOn"
-            label="Data"
+            label={copyPt.date}
             labelIcon={<CalendarDays aria-hidden="true" className="size-3.5" />}
-            placeholder="dd/mm/aaaa"
+            placeholder={copyPt.ddMmYyyyLabel}
             inputMode="numeric"
             value={model.values.occurredOn}
             onChange={(value) => model.change("occurredOn", maskDateBR(value))}
@@ -78,9 +79,9 @@ export function OutsideOccurrenceFields({ model }: { model: OutsideModel }): Rea
           />
           <TextControl
             name="occurredTime"
-            label="Horário"
+            label={copyPt.timeSlot2}
             labelIcon={<Clock aria-hidden="true" className="size-3.5" />}
-            placeholder="HH:mm"
+            placeholder={copyPt.hhMm}
             inputMode="numeric"
             value={model.values.occurredTime}
             onChange={(value) => model.change("occurredTime", maskTime24(value))}
@@ -88,7 +89,7 @@ export function OutsideOccurrenceFields({ model }: { model: OutsideModel }): Rea
           />
           <SelectControl
             name="category"
-            label="Contexto"
+            label={copyPt.context}
             labelIcon={<Tag aria-hidden="true" className="size-3.5" />}
             value={model.values.category}
             onChange={(value) => model.change("category", value)}
@@ -98,18 +99,18 @@ export function OutsideOccurrenceFields({ model }: { model: OutsideModel }): Rea
         </div>
         <TextControl
           name="title"
-          label="Título"
+          label={copyPt.title}
           labelIcon={<FileText aria-hidden="true" className="size-3.5" />}
-          placeholder="Ex.: Evento cultural, intervalo ou conversa na saída"
+          placeholder={copyPt.eGCulturalEventBreakOrChatWayOut}
           value={model.values.title}
           onChange={(value) => model.change("title", value)}
           error={model.validation.errors.title}
         />
         <NarrativeField
           name="account"
-          label="Descrição"
+          label={copyPt.description}
           labelIcon={<MessageSquare aria-hidden="true" className="size-3.5" />}
-          placeholder="Descreva o evento ou a situação e o que aconteceu."
+          placeholder={copyPt.describeTheEventOrTheStatusAndWhatHappened}
           value={model.values.account}
           onChange={(value) => model.change("account", value)}
           error={model.validation.errors.account}
@@ -117,9 +118,9 @@ export function OutsideOccurrenceFields({ model }: { model: OutsideModel }): Rea
         />
         <NarrativeField
           name="initialResponse"
-          label="Ação imediata (opcional)"
+          label={copyPt.immediateActionOptional}
           labelIcon={<Zap aria-hidden="true" className="size-3.5" />}
-          placeholder="Ex.: Conversei com o aluno e combinei como seguir."
+          placeholder={copyPt.iTalkedStudentArrangedHowFollow}
           value={model.values.initialResponse}
           onChange={(value) => model.change("initialResponse", value)}
           error={model.validation.errors.initialResponse}

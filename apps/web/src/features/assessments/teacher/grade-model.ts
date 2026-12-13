@@ -1,3 +1,4 @@
+import copyPt from "../../../i18n/pt";
 import type { AssessmentSave } from "@lazuli/validators";
 import { COMPETENCES, PASS, MAX, type Assessment, type Competence, type Phase } from "../shared";
 
@@ -57,10 +58,9 @@ const SCORE_PATTERN = /^\d{1,3}(?:[.,]\d)?$/u;
 export function parseScore(text: string): { value: number | null; error: string | null } {
   const trimmed = text.trim();
   if (trimmed === "") return { value: null, error: null };
-  if (!SCORE_PATTERN.test(trimmed))
-    return { value: null, error: "Use números de 0 a 100, com até uma casa decimal." };
+  if (!SCORE_PATTERN.test(trimmed)) return { value: null, error: copyPt.useNumbers0100EvenDecimal };
   const value = Number(trimmed.replace(",", "."));
-  if (value > MAX) return { value: null, error: "A nota vai de 0 a 100." };
+  if (value > MAX) return { value: null, error: copyPt.gradesRangeFrom0To100 };
   return { value, error: null };
 }
 
@@ -103,7 +103,7 @@ export function slotBlocker(row: Assessment, slot: BatchSlot): string | null {
   const units = row.grades.filter(
     (grade) => grade.competence === slot.competence && grade.phase !== "RECOVERY",
   );
-  return units.length < 2 ? "Registre as duas unidades antes da recuperação." : null;
+  return units.length < 2 ? copyPt.registerBothUnitsBeforeRecovery : null;
 }
 
 export type BatchEntryError = { progressId: string; message: string };
@@ -217,9 +217,9 @@ function rowError(check: {
 }): string | null {
   if (check.parsed.error) return check.parsed.error;
   if (check.parsed.value === null && check.baseline.score !== "")
-    return "Para remover uma nota, abra as notas do aluno.";
+    return copyPt.toRemoveAGradeOpenTheStudentsGrades;
   if (check.correcting && !check.correctionReason.trim())
-    return "Notas já confirmadas: justifique a correção antes de salvar.";
-  if (check.missingRecovery) return "Descreva a recuperação realizada.";
+    return copyPt.gradesAlreadyConfirmedJustifyTheCorrectionBeforeSaving;
+  if (check.missingRecovery) return copyPt.describeTheRecoveryPerformed;
   return null;
 }

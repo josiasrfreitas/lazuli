@@ -1,3 +1,5 @@
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 import {
   Bar,
@@ -21,7 +23,7 @@ const axis = {
   tick: { fill: "var(--muted-foreground)", fontSize: 12 },
 };
 type Metric = "count" | "exitRate" | "renewal";
-const labels = { count: "Saídas", exitRate: "Taxa de saída", renewal: "Taxa de renovação" };
+const labels = { count: copyPt.exits, exitRate: copyPt.outputRate, renewal: copyPt.renewalFee };
 
 const BAR_RADIUS = 4;
 const chartMotion = {
@@ -75,7 +77,7 @@ function HistoryPoints({
   renewal,
 }: Pick<HistoryProps, "rows" | "selected" | "select" | "renewal">): ReactElement {
   return (
-    <div className={styles.points} aria-label="Selecionar virada">
+    <div className={styles.points} aria-label={copyPt.selectTransition}>
       {rows.map((row, index) => {
         const delta = changeFromPrevious(row, rows[index - 1]);
         return (
@@ -83,13 +85,17 @@ function HistoryPoints({
             key={row.id}
             aria-pressed={row.id === selected}
             onClick={() => select(row.id)}
-            aria-label={`${periodLabel(row)} · ${renewal ? `${row.renewed} de ${row.due} renovaram` : `${row.exited} ${row.exited === 1 ? "saída" : "saídas"} em ${row.base} alunos`}`}
+            aria-label={`${periodLabel(row)} · ${renewal ? formatMessage(copyPt.formatOfRenewed, row.renewed, row.due) : formatMessage(copyPt.formatAcrossStudents, row.exited, row.exited === 1 ? copyPt.exit2 : copyPt.exits2, row.base)}`}
           >
             <span>{row.period}</span>
             <strong>
               {renewal ? percentage(row.renewed, row.due) : percentage(row.exited, row.base)}
             </strong>
-            <span>{renewal ? `${row.renewed} de ${row.due}` : `${row.exited} de ${row.base}`}</span>
+            <span>
+              {renewal
+                ? formatMessage(copyPt.formatOf3, row.renewed, row.due)
+                : formatMessage(copyPt.formatOf3, row.exited, row.base)}
+            </span>
             {!renewal && delta !== null && <span>{delta}</span>}
           </button>
         );

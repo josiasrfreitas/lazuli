@@ -1,16 +1,17 @@
+import copyPt from "../../i18n/pt";
 import { demoPeriods } from "./demo";
 import type { Group, Retention } from "./model";
 
 export const scenarios = {
-  reference: "Exemplo da escola",
-  rise: "Alta acentuada",
-  stable: "Dentro do histórico",
-  volume: "Contagem sobe, taxa estável",
-  compare: "Comparar Bia e João",
-  evidence: "Zero, sem base e sem confirmação",
+  reference: copyPt.exampleOfSchool,
+  rise: copyPt.highAccentuated,
+  stable: copyPt.insideTheHistory,
+  volume: copyPt.countingUpSteadyRate,
+  compare: copyPt.compareBiaAndJoao,
+  evidence: copyPt.zeroNoBaseAndNoConfirmation,
 } as const;
 export type Scenario = keyof typeof scenarios;
-export const demoTeachers = ["Bia", "João"].map((id) => ({ id, label: id }));
+export const demoTeachers = ["Bia", copyPt.joao].map((id) => ({ id, label: id }));
 
 type DemoCohort = {
   base: number;
@@ -63,12 +64,12 @@ const cohorts: Record<string, { expiry: string; groups: DemoCohort[] }> = {
 
 type Slice = DemoCohort & { teacher: string; age: string; pending: number };
 type Sample = Pick<Slice, "base" | "exited"> & Partial<Slice>;
-const adultBand = "18 anos ou mais";
+const adultBand = copyPt.value18YearsOrMore;
 const comparison: Sample[] = [
   { base: 2, exited: 1 },
-  { teacher: "João", base: 100, exited: 5 },
+  { teacher: copyPt.joao, base: 100, exited: 5 },
   { age: adultBand, base: 8, exited: 0 },
-  { teacher: "João", age: adultBand, base: 4, exited: 1 },
+  { teacher: copyPt.joao, age: adultBand, base: 4, exited: 1 },
 ];
 // Each sample represents a disjoint set of pupils with both attributes at the cut.
 const examples: Record<Exclude<Scenario, "reference">, Sample[][]> = {
@@ -83,14 +84,14 @@ function slices(scenario: Scenario, { id, index }: { id: string; index: number }
     scenario === "reference"
       ? cohorts[id]!.groups.map((row, position) => ({
           ...row,
-          teacher: position ? "João" : "Bia",
-          age: position ? adultBand : "12 a 17 anos",
+          teacher: position ? copyPt.joao : "Bia",
+          age: position ? adultBand : copyPt.value12To17Years,
           pending: Number(index === 0 && position === 0),
         }))
       : examples[scenario][index]!;
   return samples.map((row) => ({
     teacher: "Bia",
-    age: "12 a 17 anos",
+    age: copyPt.value12To17Years,
     pending: 0,
     transferred: 0,
     entrants: 0,
@@ -133,7 +134,7 @@ export function demoRetention({
       return {
         ...period,
         groupId,
-        label: group === "school" ? "Toda a escola" : groupId,
+        label: group === "school" ? copyPt.theWholeSchool : groupId,
         base: sum("base"),
         pending: sum("pending"),
         exited: sum("exited"),

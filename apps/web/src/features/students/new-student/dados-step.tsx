@@ -1,18 +1,10 @@
+import copyPt from "../../../i18n/pt";
 import { createContext, useContext, type JSX as ReactJSX } from "react";
 import type { ComponentProps, FormEvent, ReactElement, ReactNode } from "react";
 
-import {
-  SelectionValue,
-  Badge,
-  Field,
-  FieldError,
-  FormRow,
-  FormSection,
-  Input,
-  Label,
-} from "@lazuli/ui";
-import { PersonDocumentField } from "~/components/person-document-field";
-import { parseDateBR } from "~/lib/masks";
+import { SelectionValue, Badge, Field, FieldError, FormSection, Input, Label } from "@lazuli/ui";
+import { type DocumentInput, IdentityDocuments } from "~/components/identity-documents";
+
 import type { EnrollmentDocuments } from "~/features/student-documents/use-enrollment-documents";
 import styles from "./enrollment-documents.module.css";
 
@@ -74,57 +66,23 @@ function TextField({
   );
 }
 
-function DocumentFields({ errors, fields, onFieldChange }: FieldsProps): ReactElement {
-  const selected = useContext(SelectedFieldsContext);
-  if (selected.documentNumber && fields.documentNumber)
-    return (
-      <Field>
-        <Label>CPF ou RG</Label>
-        <SelectionValue value={fields.documentNumber} />
-      </Field>
-    );
+function DocumentFields({
+  errors,
+  fields,
+  onFieldChange,
+  guardian = false,
+}: FieldsProps & { guardian?: boolean }): ReactElement {
+  const field = (name: NewStudentFieldName): DocumentInput => ({
+    name,
+    value: fields[name],
+    error: errors[name],
+    change: (value: string) => onFieldChange(name, value),
+  });
   return (
-    <PersonDocumentField
-      error={errors.documentNumber ?? errors.documentType}
-      required
-      name="documentNumber"
-      onChange={(document) => {
-        onFieldChange("documentNumber", document.documentNumber);
-        onFieldChange("documentType", document.documentType ?? "");
-      }}
-      value={fields.documentNumber}
+    <IdentityDocuments
+      cpf={field(guardian ? "guardianCpf" : "cpf")}
+      rg={field(guardian ? "guardianRg" : "rg")}
     />
-  );
-}
-
-function BirthDateField({ errors, fields, onFieldChange }: FieldsProps): ReactElement {
-  const selected = useContext(SelectedFieldsContext);
-  if (selected.birthDate && fields.birthDate)
-    return (
-      <Field>
-        <Label>Nascimento</Label>
-        <SelectionValue value={fields.birthDate} />
-      </Field>
-    );
-  return (
-    <Field>
-      <Label>Nascimento</Label>
-      <Input
-        autoComplete="off"
-        invalid={errors.birthDate !== undefined}
-        aria-required="true"
-        name="birthDate"
-        onChange={(event) => {
-          const [year, month, day] = event.target.value.split("-");
-          onFieldChange("birthDate", year && month && day ? `${day}/${month}/${year}` : "");
-        }}
-        placeholder="dd/mm/aaaa"
-        size="sm"
-        type="date"
-        value={parseDateBR(fields.birthDate) ?? ""}
-      />
-      {errors.birthDate && <FieldError match>{errors.birthDate}</FieldError>}
-    </Field>
   );
 }
 
@@ -134,40 +92,43 @@ type GuardianSectionProps = FieldsProps & {
   action?: ReactNode;
 };
 
-const MINOR_DESCRIPTION =
-  "Obrigatório para menores de idade: nome, CPF ou RG e telefone ou e-mail.";
+const MINOR_DESCRIPTION = copyPt.requiredMinorsNameNumberOrIdPhoneOrEmail;
 
 function GuardianFields({
   errors,
   fields,
   minor,
   onFieldChange,
-  compact = false,
-}: FieldsProps & { minor: boolean; compact?: boolean }): ReactElement {
+}: FieldsProps & { minor: boolean }): ReactElement {
   return (
     <div className="grid gap-3">
-      <FormRow columns={2}>
+      <div className={styles.guardianNameAndDate}>
         <TextField
           error={errors.guardianName}
-          label="Nome do responsável"
+          label={copyPt.guardiansName}
           name="guardianName"
           onChange={onFieldChange}
-          placeholder="Nome completo do responsável"
+          placeholder={copyPt.fullName}
           required={minor}
           value={fields.guardianName}
         />
-        <GuardianDocumentField
-          fields={fields}
-          errors={errors}
-          onFieldChange={onFieldChange}
-          minor={minor}
+        <TextField
+          label={copyPt.dateOfBirth}
+          name="guardianBirthDate"
+          inputMode="numeric"
+          placeholder={copyPt.ddMmYyyyLabel}
+          value={fields.guardianBirthDate}
+          error={errors.guardianBirthDate}
+          onChange={onFieldChange}
         />
-      </FormRow>
-      <div className={compact ? styles.guardianContacts : "grid gap-3 sm:grid-cols-2"}>
+      </div>
+      <div className={styles.contactDocuments}>
+        <DocumentFields guardian fields={fields} errors={errors} onFieldChange={onFieldChange} />
+
         <TextField
           error={errors.guardianPhone}
           inputMode="tel"
-          label="Telefone"
+          label={copyPt.phone}
           name="guardianPhone"
           onChange={onFieldChange}
           placeholder="(11) 99999-9999"
@@ -176,43 +137,15 @@ function GuardianFields({
         />
         <TextField
           error={errors.guardianEmail}
-          label="Email"
+          label={copyPt.emailLabel}
           name="guardianEmail"
           onChange={onFieldChange}
-          placeholder="nome@exemplo.com"
+          placeholder={copyPt.nameExampleCom}
           type="email"
           value={fields.guardianEmail}
         />
       </div>
     </div>
-  );
-}
-
-function GuardianDocumentField({
-  fields,
-  errors,
-  onFieldChange,
-  minor,
-}: FieldsProps & { minor: boolean }): ReactElement {
-  const selected = useContext(SelectedFieldsContext);
-  if (selected.guardianDocumentNumber && fields.guardianDocumentNumber)
-    return (
-      <Field>
-        <Label>CPF ou RG</Label>
-        <SelectionValue value={fields.guardianDocumentNumber} />
-      </Field>
-    );
-  return (
-    <PersonDocumentField
-      required={minor || Boolean(fields.guardianName.trim())}
-      name="guardianDocumentNumber"
-      value={fields.guardianDocumentNumber}
-      error={errors.guardianDocumentNumber ?? errors.guardianDocumentType}
-      onChange={(document) => {
-        onFieldChange("guardianDocumentNumber", document.documentNumber);
-        onFieldChange("guardianDocumentType", document.documentType ?? "");
-      }}
-    />
   );
 }
 
@@ -228,8 +161,10 @@ function GuardianSection(props: GuardianSectionProps): ReactElement {
       data-compact={props.compact}
       title={
         <span className="inline-flex flex-wrap items-center gap-2">
-          Responsável
-          <Badge variant={minor ? "info" : "neutral"}>{minor ? "Obrigatório" : "Opcional"}</Badge>
+          {copyPt.guardian}
+          <Badge variant={minor ? "info" : "neutral"}>
+            {minor ? copyPt.mandatory : copyPt.optional}
+          </Badge>
         </span>
       }
     >
@@ -251,38 +186,47 @@ function IdentitySection(
   const { errors, fields, onFieldChange } = props;
 
   return (
-    <FormSection title="Identificação" action={props.action}>
-      {props.nameField ?? (
+    <FormSection title={copyPt.identification} action={props.action}>
+      <div className={styles.nameAndDate}>
+        {props.nameField ?? (
+          <TextField
+            error={errors.fullName}
+            label={copyPt.fullName}
+            name="fullName"
+            onChange={onFieldChange}
+            placeholder={copyPt.asShownOnTheDocument}
+            required
+            value={fields.fullName}
+          />
+        )}
         <TextField
-          error={errors.fullName}
-          label="Nome completo"
-          name="fullName"
-          onChange={onFieldChange}
-          placeholder="Como está no documento"
+          label={copyPt.dateOfBirth}
+          name="birthDate"
+          inputMode="numeric"
+          placeholder={copyPt.ddMmYyyyLabel}
           required
-          value={fields.fullName}
+          value={fields.birthDate}
+          error={errors.birthDate}
+          onChange={onFieldChange}
         />
-      )}
-      <FormRow columns={2}>
-        <BirthDateField {...props} />
-        <DocumentFields {...props} />
-      </FormRow>
+      </div>
+      <ContactSection {...props} />
     </FormSection>
   );
 }
 
-function ContactSection({
-  errors,
-  fields,
-  onFieldChange,
-  stacked = false,
-}: FieldsProps & { stacked?: boolean }): ReactElement {
+function ContactSection({ errors, fields, onFieldChange }: FieldsProps): ReactElement {
   return (
-    <FormRow columns={stacked ? 1 : 2} role="group" aria-label="Contato">
+    <div
+      className={styles.contactDocuments}
+      role="group"
+      aria-label={copyPt.documentsAndContactInformation}
+    >
+      <DocumentFields fields={fields} errors={errors} onFieldChange={onFieldChange} />
       <TextField
         error={errors.phone}
         inputMode="tel"
-        label="Telefone"
+        label={copyPt.phone}
         name="phone"
         onChange={onFieldChange}
         placeholder="(11) 99999-9999"
@@ -291,14 +235,14 @@ function ContactSection({
       />
       <TextField
         error={errors.email}
-        label="Email"
+        label={copyPt.emailLabel}
         name="email"
         onChange={onFieldChange}
-        placeholder="nome@exemplo.com"
+        placeholder={copyPt.nameExampleCom}
         type="email"
         value={fields.email}
       />
-    </FormRow>
+    </div>
   );
 }
 
@@ -317,7 +261,7 @@ export function DadosStep(props: DadosStepProps): ReactElement {
   return (
     <form className="grid gap-5" id={DADOS_FORM_ID} noValidate onSubmit={handleSubmit}>
       <IdentitySection {...fieldsProps} />
-      <ContactSection {...fieldsProps} />
+
       <GuardianSection {...fieldsProps} minor={minor} />
     </form>
   );
@@ -333,10 +277,10 @@ export function IntakeStudentFields(
 ): ReactJSX.Element {
   return (
     <SelectedFieldsContext.Provider value={props.selectedFields ?? {}}>
-      <div className="grid gap-5">
+      <div className="grid gap-3 sm:gap-5">
         <IdentitySection {...props} />
-        <ContactSection {...props} />
-        <GuardianSection {...props} />
+
+        <GuardianSection {...props} compact />
       </div>
     </SelectedFieldsContext.Provider>
   );

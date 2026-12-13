@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 import { InlineSkeleton } from "@lazuli/ui";
 import styles from "./class-lessons.module.css";
@@ -41,7 +42,7 @@ export function ClassLessonsLoading(): ReactElement {
 }
 
 export function LessonPresenceLoading({
-  label = "Carregando alunos e registro da aula…",
+  label = copyPt.loadingStudentsAndRegistrationOfTheLesson,
   empty = false,
 }: { label?: string; empty?: boolean } = {}): ReactElement {
   if (empty) return <EmptyLessonLoading label={label} />;

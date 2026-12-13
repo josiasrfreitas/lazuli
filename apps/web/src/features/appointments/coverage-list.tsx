@@ -1,3 +1,5 @@
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import type { JSX as ReactJSX } from "react";
 import { Checkbox, InlineSkeleton, Input } from "@lazuli/ui";
 import type { MakeupCoverageInput } from "@lazuli/validators";
@@ -48,7 +50,7 @@ export function CoverageList({
           />
         ))}
       {!loading && !sources.some((row) => row.available > 0 || selected.has(row.id)) && (
-        <p className="p-4 text-sm text-muted-foreground">Nenhuma falta com saldo disponível.</p>
+        <p className="p-4 text-sm text-muted-foreground">{copyPt.noAbsencesWithTimeLeftToMakeUp}</p>
       )}
     </div>
   );
@@ -57,7 +59,7 @@ export function CoverageList({
 function CoverageLoading({ compact }: { compact: boolean }): ReactJSX.Element {
   if (!compact)
     return (
-      <div role="status" aria-label="Carregando faltas de origem" className="grid gap-2 p-3">
+      <div role="status" aria-label={copyPt.loadingSourceFaults} className="grid gap-2 p-3">
         <div className="flex items-start gap-2" aria-hidden="true">
           <InlineSkeleton className="h-4 w-4 rounded-sm" />
           <div className="grid min-w-0 flex-1 gap-2">
@@ -71,7 +73,7 @@ function CoverageLoading({ compact }: { compact: boolean }): ReactJSX.Element {
       </div>
     );
   return (
-    <div role="status" aria-label="Carregando faltas de origem" className="grid gap-4 p-3">
+    <div role="status" aria-label={copyPt.loadingSourceFaults} className="grid gap-4 p-3">
       {[0, 1].map((row) => (
         <div key={row} className="flex items-center gap-3" aria-hidden="true">
           <InlineSkeleton className="h-4 w-4 rounded-sm" />
@@ -99,7 +101,7 @@ function CoverageSourceRow({
       <div className="flex items-start justify-between gap-3">
         <label className="flex min-w-0 items-start gap-2 text-sm">
           <Checkbox
-            aria-label={`Repor falta de ${formatDateOnlyBR(source.date)}`}
+            aria-label={formatMessage(copyPt.formatMakeUpAbsenceOn, formatDateOnlyBR(source.date))}
             checked={selectedMinutes !== undefined}
             onCheckedChange={(checked) =>
               onChange(
@@ -114,7 +116,8 @@ function CoverageSourceRow({
               {formatDateOnlyBR(source.date)} · {source.className}
             </span>
             <span className="mt-1 block text-caption text-muted-foreground">
-              {source.available} min disponíveis · {source.duration} min de falta
+              {source.available} {copyPt.minAvailableWithSeparator} {source.duration}{" "}
+              {copyPt.minMissing}
             </span>
           </span>
         </label>
@@ -155,7 +158,7 @@ function CoverageMinutes({
       <div className="w-24 shrink-0">
         <TextControl
           name={`coverage-${source.id}`}
-          label="Minutos"
+          label={copyPt.minutes}
           placeholder="45"
           inputMode="numeric"
           invalid={Boolean(error)}
@@ -169,13 +172,13 @@ function CoverageMinutes({
       <Input
         size="compact-responsive"
         name={`coverage-${source.id}`}
-        aria-label={`Minutos para repor em ${formatDateOnlyBR(source.date)}`}
+        aria-label={formatMessage(copyPt.formatMinutesToMakeUpIn, formatDateOnlyBR(source.date))}
         inputMode="numeric"
         value={String(minutes)}
         invalid={Boolean(error)}
         onChange={(event) => update(event.target.value)}
       />
-      <span className="text-caption text-muted-foreground">min</span>
+      <span className="text-caption text-muted-foreground">{copyPt.min}</span>
     </div>
   );
 }
@@ -190,18 +193,24 @@ function CoverageContent({
   if (!source.content)
     return compact ? null : (
       <p className="pl-6 text-caption text-muted-foreground">
-        Conteúdo realizado não registrado nesta aula.
+        {copyPt.contentAccomplishedNotRecordedInThisLesson}
       </p>
     );
   return (
     <details className="pl-6 text-caption">
-      <summary className="cursor-pointer text-interactive">Conteúdo registrado na aula</summary>
+      <summary className="cursor-pointer text-interactive">
+        {copyPt.contentRegisteredInLesson}
+      </summary>
       <p className="mt-2 whitespace-pre-wrap text-muted-foreground">
         {source.content.account}
         {source.content.reference ? ` · ${source.content.reference}` : ""}
         {source.content.pageFrom === null
           ? ""
-          : ` · pág. ${source.content.pageFrom}${source.content.pageTo ? `–${source.content.pageTo}` : ""}`}
+          : formatMessage(
+              copyPt.formatP,
+              source.content.pageFrom,
+              source.content.pageTo ? `–${source.content.pageTo}` : "",
+            )}
       </p>
     </details>
   );

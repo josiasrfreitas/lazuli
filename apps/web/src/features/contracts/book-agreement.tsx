@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import { useId, useState, type ReactElement } from "react";
 import { CurrencyInput, Field, Input, Label } from "@lazuli/ui";
 import { materialFinalPriceQuote, materialFinalSaleQuote } from "@lazuli/domain";
@@ -43,29 +44,31 @@ export function BookAgreement({ terms, change }: AgreementProps): ReactElement {
   const id = useId();
   return (
     <details className="min-w-0 sm:col-span-2">
-      <summary className="w-fit cursor-pointer text-sm font-medium">Ajustar preço e bolsa</summary>
+      <summary className="w-fit cursor-pointer text-sm font-medium">
+        {copyPt.adjustPriceAndScholarship}
+      </summary>
       <div className="mt-3 flex flex-wrap items-start gap-x-4 gap-y-3">
         <Field name={id + "-price"} className="w-36 max-w-full">
-          <Label>Preço negociado</Label>
+          <Label>{copyPt.priceNegotiated}</Label>
           <CurrencyInput
             size="xs"
             value={terms.priceOverrideCents ?? null}
-            placeholder="R$ 0,00"
+            placeholder={copyPt.r000}
             onValueChange={(value) => change({ ...terms, priceOverrideCents: value ?? undefined })}
           />
         </Field>
         {terms.payment === "INSTALLMENTS" && (
           <BookPercentField
-            label="Taxa do cartão (%)"
-            placeholder="Ex.: 2,5"
+            label={copyPt.cardRatePercent}
+            placeholder={copyPt.exampleDecimalTwoPointFive}
             value={terms.cardFeeOverridePct}
             maximum={99.9999}
             change={(value) => change({ ...terms, cardFeeOverridePct: value })}
           />
         )}
         <BookPercentField
-          label="Bolsa do material (%)"
-          placeholder="Ex.: 25"
+          label={copyPt.materialsScholarshipPercent}
+          placeholder={copyPt.example25}
           value={terms.scholarshipPct}
           maximum={FULL_PERCENT}
           change={(value) =>
@@ -82,10 +85,10 @@ export function BookAgreement({ terms, change }: AgreementProps): ReactElement {
       </div>
       {Boolean(terms.scholarshipPct) && (
         <Field name={id + "-reason"} className="mt-3 w-full max-w-sm">
-          <Label>Motivo da bolsa</Label>
+          <Label>{copyPt.reasonForTheScholarship}</Label>
           <Input
             size="xs"
-            placeholder="Ex.: convênio com a escola"
+            placeholder={copyPt.eGSchoolAgreement}
             value={terms.scholarshipAgreement ?? ""}
             onChange={(event) => change({ ...terms, scholarshipAgreement: event.target.value })}
           />

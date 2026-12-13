@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import * as Sentry from "@sentry/nextjs";
 import { useRouter } from "next/navigation";
 import { useEffect, useTransition, type ReactNode } from "react";
@@ -32,7 +33,7 @@ export default function AppError({
   };
   return (
     <>
-      <title>Algo deu errado | Lazuli</title>
+      <title>{copyPt.somethingWentWrongLazuli}</title>
       <ErrorScreen digest={error.digest} placement="inset" retry={retry} />
     </>
   );

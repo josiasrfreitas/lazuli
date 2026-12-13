@@ -1,11 +1,12 @@
+import copyPt from "../../i18n/pt";
 import { studentHealthLevel } from "@lazuli/domain";
 import { metricNumber } from "./format";
 
 const bands = {
-  HEALTHY: { color: "text-success", label: "Saudável" },
-  ATTENTION: { color: "text-warning", label: "Requer atenção" },
-  PRIORITY: { color: "text-destructive", label: "Acompanhamento prioritário" },
-  INSUFFICIENT_DATA: { color: "text-muted-foreground", label: "Sem dados" },
+  HEALTHY: { color: "text-success", label: copyPt.healthy },
+  ATTENTION: { color: "text-warning", label: copyPt.needsAttention3 },
+  PRIORITY: { color: "text-destructive", label: copyPt.priorityMonitoring },
+  INSUFFICIENT_DATA: { color: "text-muted-foreground", label: copyPt.noData },
 };
 
 export function HealthScoreValue({

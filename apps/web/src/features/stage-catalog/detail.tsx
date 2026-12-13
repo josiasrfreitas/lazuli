@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import { useState } from "react";
 import { Archive, BookOpen, Pencil, Plus } from "lucide-react";
 import {
@@ -32,10 +33,10 @@ export function StageEditor({ id }: { id: string }): React.JSX.Element {
   else
     content = (
       <EmptyState
-        title={query.isError ? "Não foi possível carregar o estágio" : "Estágio indisponível"}
+        title={query.isError ? copyPt.couldNotLoadStage : copyPt.unavailableStage}
         action={
           query.isError ? (
-            <Button onClick={() => void query.refetch()}>Tentar novamente</Button>
+            <Button onClick={() => void query.refetch()}>{copyPt.tryAgain2}</Button>
           ) : undefined
         }
       />
@@ -54,10 +55,7 @@ function StageWorkspace({ stage }: { stage: StageDetail }): React.JSX.Element {
   const [notice, setNotice] = useState("");
 
   const { programs } = stage;
-  const program =
-    programs.find((candidate) => candidate.id === programId) ??
-    programs.find((candidate) => candidate.scheduleType === "REGULAR") ??
-    programs[0];
+  const program = selectedProgram(programs, programId);
   return (
     <>
       <StageHeader
@@ -88,7 +86,9 @@ function StageWorkspace({ stage }: { stage: StageDetail }): React.JSX.Element {
               <StartProgram stage={stage} openProgram={openProgram} openCatalog={openCatalog} />
             )}
             {program && (
-              <footer className={styles.source}>Fonte: {program.source.reference}</footer>
+              <footer className={styles.source}>
+                {copyPt.source} {program.source.reference}
+              </footer>
             )}
           </div>
           <div hidden={section !== "lessons"}>
@@ -101,7 +101,7 @@ function StageWorkspace({ stage }: { stage: StageDetail }): React.JSX.Element {
           item={catalogDialog}
           stageLabel={stageContext(stage)}
           onClose={() => openCatalog(null)}
-          afterSave={() => setNotice("Alteração salva.")}
+          afterSave={() => setNotice(copyPt.changeSaved)}
         />
       )}
       {programDialog && (
@@ -111,7 +111,7 @@ function StageWorkspace({ stage }: { stage: StageDetail }): React.JSX.Element {
           onClose={() => openProgram(null)}
           onSave={(pid) => {
             setProgram(pid);
-            setNotice("Programação atualizada.");
+            setNotice(copyPt.scheduleUpdated);
           }}
         />
       )}
@@ -138,38 +138,38 @@ function StageHeader({
         <span className={styles.meta}>
           {stage.track.name} · {stage.internalCode}{" "}
           {(stage.status === "LEGACY" || stage.track.status === "LEGACY") && (
-            <Badge variant="neutral">Legacy</Badge>
+            <Badge variant="neutral">{copyPt.legacy}</Badge>
           )}
         </span>
       </div>
-      <nav className={styles.tabs} aria-label="Conteúdo do estágio">
+      <nav className={styles.tabs} aria-label={copyPt.stageContent}>
         <button
           type="button"
           aria-current={section === "program" ? "page" : undefined}
           onClick={() => setSection("program")}
         >
-          Programação
+          {copyPt.schedule3}
         </button>
         <button
           type="button"
           aria-current={section === "lessons" ? "page" : undefined}
           onClick={() => setSection("lessons")}
         >
-          Lições do livro <span>{stage.lessonCount ?? stage.lessons.length}</span>
+          {copyPt.bookLessons} <span>{stage.lessonCount ?? stage.lessons.length}</span>
         </button>
       </nav>
       <ActionsMenu
         name={stage.name}
         actions={[
           {
-            label: "Editar identificação",
+            label: copyPt.editIdentification,
             icon: Pencil,
             onClick: () => openCatalog({ action: "editStage", ...stage }),
           },
           ...(stage.status === "ACTIVE" && stage.track.status === "ACTIVE"
             ? [
                 {
-                  label: "Marcar como Legacy",
+                  label: copyPt.markAsLegacy,
                   icon: Archive,
                   onClick: () =>
                     openCatalog({
@@ -194,11 +194,11 @@ function StartProgram({
   return (
     <EmptyState
       icon={<BookOpen />}
-      title="Programação do livro"
+      title={copyPt.bookSchedule}
       description={
         stage.lessons.length > 0
-          ? "Comece pela primeira unidade e pela prova prevista no livro."
-          : "Cadastre a primeira lição do livro para montar a programação."
+          ? copyPt.startFirstUnitTestProvidedBook
+          : copyPt.listFirstLessonBookMountSchedule
       }
       action={
         <Button
@@ -210,7 +210,7 @@ function StartProgram({
           }
         >
           <Plus />
-          {stage.lessons.length > 0 ? "Iniciar programação" : "Adicionar primeira lição"}
+          {stage.lessons.length > 0 ? copyPt.startSchedule : copyPt.addFirstLesson}
         </Button>
       }
     />
@@ -230,7 +230,7 @@ function ProgramSelector({
     <div className={styles.programSelection}>
       {programs.length > 1 ? (
         <SegmentedControl
-          aria-label="Programação do livro"
+          aria-label={copyPt.bookSchedule}
           size="sm"
           contrast="high"
           wrap
@@ -249,7 +249,7 @@ function ProgramSelector({
         <strong>{programLabel(program, programs)}</strong>
       )}
       <span className={styles.programLoad}>
-        {program.teachingHourCount} h · {formatWeeklyHours(program)} h/sem.
+        {program.teachingHourCount} {copyPt.hLabel} {formatWeeklyHours(program)} {copyPt.hWeek}
       </span>
       {!["REGULAR", "PERSONALIZED", "VIP"].every((mode) =>
         programs.some(
@@ -260,9 +260,20 @@ function ProgramSelector({
       ) && (
         <Button size="sm" variant="ghost" onClick={() => openProgram({ action: "start" })}>
           <Plus />
-          Adicionar programação
+          {copyPt.addSchedule}
         </Button>
       )}
     </div>
+  );
+}
+
+function selectedProgram(
+  programs: StageDetail["programs"],
+  programId: string | null,
+): StageDetail["programs"][number] | undefined {
+  return (
+    programs.find((candidate) => candidate.id === programId) ??
+    programs.find((candidate) => candidate.scheduleType === "REGULAR") ??
+    programs[0]
   );
 }

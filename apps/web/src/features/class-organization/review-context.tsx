@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 import Link from "next/link";
 import { Activity, ArrowUpRight, ClipboardList, TriangleAlert } from "lucide-react";
@@ -20,27 +20,27 @@ export function ReviewMetrics({ row }: { row: Placement }): ReactElement {
   return (
     <section className={styles.academic}>
       <h2 className={styles.sectionTitle}>
-        <Activity size={17} aria-hidden="true" /> Situação do aluno
+        <Activity size={17} aria-hidden="true" /> {copyPt.studentStatus}
       </h2>
       <dl className={styles.metrics}>
         <Metric
-          label="Saúde do vínculo"
+          label={copyPt.linkHealth}
           value={value}
           fallback={healthLabel(health.isPending, health.isError)}
-          flag={value !== null && value < LOW_HEALTH_SCORE ? "Requer atenção" : undefined}
+          flag={value !== null && value < LOW_HEALTH_SCORE ? copyPt.needsAttention3 : undefined}
         />
         <Metric
-          label="Média no estágio"
+          label={copyPt.meanStage}
           value={gradeAverage}
           fallback="Sem notas"
-          flag={grades === "NEEDS_SUPPORT" ? "Média baixa" : undefined}
+          flag={grades === "NEEDS_SUPPORT" ? copyPt.lowAverage : undefined}
         />
         <Metric
-          label="Presença"
+          label={copyPt.attendance3}
           value={attendance}
           format={formatAttendancePercent}
           fallback="Sem registros"
-          flag={attendanceFlagged ? "Baixa" : undefined}
+          flag={attendanceFlagged ? copyPt.lowFeminine : undefined}
         />
       </dl>
     </section>
@@ -48,8 +48,8 @@ export function ReviewMetrics({ row }: { row: Placement }): ReactElement {
 }
 
 function healthLabel(pending: boolean, failed: boolean): string {
-  if (pending) return "Carregando…";
-  return failed ? "Indisponível" : "Sem dados";
+  if (pending) return copyPt.loadingProgress;
+  return failed ? copyPt.unavailable : copyPt.noData;
 }
 
 function Metric({
@@ -94,8 +94,8 @@ export function ReviewPending({
   if (row.declinedAt) return null;
   const blockers = reviewBlockers(row);
   if (blockers.length === 0) return null;
-  const pendingLabel = row.publishedAt ? "Pendências da alocação" : "Antes de alocar";
-  const heading = historical ? "Impedimentos na consulta" : pendingLabel;
+  const pendingLabel = row.publishedAt ? copyPt.allocationPendings : copyPt.beforeAllocating;
+  const heading = historical ? copyPt.impeditionsInConsultation : pendingLabel;
   return (
     <Alert variant="warning" role="note">
       <AlertIcon>
@@ -110,7 +110,7 @@ export function ReviewPending({
               {reason === "Contrato termina na primeira metade do período" &&
                 row.attention.coverageThrough && (
                   <span className={styles.evidence}>
-                    Cobertura até {formatDateOnlyBR(row.attention.coverageThrough)}
+                    {copyPt.coverageUpTo} {formatDateOnlyBR(row.attention.coverageThrough)}
                   </span>
                 )}
               {!historical &&
@@ -124,7 +124,7 @@ export function ReviewPending({
                     nativeButton={false}
                     render={<Link href={`/turmas/${plan.classId}?acao=professor`} />}
                   >
-                    Atribuir docente <ArrowUpRight />
+                    {copyPt.assigningTeacher} <ArrowUpRight />
                   </Button>
                 ) : (
                   <Button
@@ -132,7 +132,7 @@ export function ReviewPending({
                     variant="link"
                     onClick={() => onAction({ kind: "plan", plan })}
                   >
-                    Editar docente da turma
+                    {copyPt.editClassTeacher}
                   </Button>
                 ))}
             </li>
@@ -155,19 +155,19 @@ function contractAction(
 ): ReviewLink | null {
   if (renewalId)
     return {
-      label: "Rematricular",
+      label: copyPt.reEnroll,
       href: profile({ secao: "financeiro", renovarContrato: renewalId }),
     };
   if (row.attention.contractStatus === "COVERED") return null;
   return row.lastContract || row.upcomingContract || row.contract
-    ? { label: "Conferir contrato", href: profile({ secao: "financeiro", detalhesContrato: "1" }) }
-    : { label: "Cadastrar contrato", href: profile({ criarContrato: "1" }) };
+    ? { label: copyPt.checkContract, href: profile({ secao: "financeiro", detalhesContrato: "1" }) }
+    : { label: copyPt.registerContract, href: profile({ criarContrato: "1" }) };
 }
 
 const academicDecisions = new Set([
-  "Aprovação pedagógica pendente",
-  "Confirmação de repetência pendente",
-  "O plano ou a avaliação PPT mudou após a publicação",
+  copyPt.pendingAcademicApproval,
+  copyPt.confirmationOfPendingRepetence,
+  copyPt.thePptPlanOrAssessmentChangedAfterPublication,
 ]);
 
 function followUpLinks(row: Placement, { profile, requested }: ProfileLinks): ReviewLink[] {
@@ -177,15 +177,15 @@ function followUpLinks(row: Placement, { profile, requested }: ProfileLinks): Re
     (row.attention.grades !== "SUFFICIENT" ||
       row.blockers.some((reason) => academicDecisions.has(reason)))
   )
-    links.push({ label: "Revisar notas", href: requested("notas") });
+    links.push({ label: copyPt.reviewGrades, href: requested("notas") });
   if (
     row.sourceEnrollmentId &&
     (row.attention.attendanceFlagged || row.attention.attendance === null)
   )
-    links.push({ label: "Conferir chamadas", href: requested("presenca") });
+    links.push({ label: copyPt.checkAttendanceRecords, href: requested("presenca") });
   if (row.attention.materialMissing && (row.contract || row.lastContract))
     links.push({
-      label: "Conferir material",
+      label: copyPt.checkMaterial,
       href: profile({ secao: "financeiro", material: "1" }),
     });
   return links;
@@ -218,10 +218,10 @@ export function ReviewFollowUps({
   const historical = task === "historico";
   const financial = useReviewContractLink(row, { links, enabled: !historical });
   const actions = historical ? [] : profileActions(row, { links, financial });
-  const profileLabel = historical ? "Ver histórico no perfil" : "Abrir perfil";
+  const profileLabel = historical ? copyPt.viewProfileHistory : copyPt.openProfile;
   return (
     <section className={styles.followUps}>
-      {actions.length > 0 && <h2 className={styles.sectionTitle}>No perfil do aluno</h2>}
+      {actions.length > 0 && <h2 className={styles.sectionTitle}>{copyPt.inTheStudentProfile}</h2>}
       <div className={styles.profileLinks}>
         {actions.map(({ label, href }) => (
           <Button
@@ -258,6 +258,6 @@ function profileActions(
   const actions = followUpLinks(row, links);
   if (financial) actions.unshift(financial);
   else if (row.exitRiskActive || row.continuity === "LEAVING")
-    actions.push({ label: "Consultar Financeiro", href: links.profile({ secao: "financeiro" }) });
+    actions.push({ label: copyPt.financialConsult, href: links.profile({ secao: "financeiro" }) });
   return actions;
 }

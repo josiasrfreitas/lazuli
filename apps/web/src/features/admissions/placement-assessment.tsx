@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../../i18n/pt";
 import type { JSX as ReactJSX } from "react";
 import { useState } from "react";
 import { CalendarDays, X } from "lucide-react";
@@ -30,7 +30,7 @@ export function PlacementAssessment({ candidate }: { candidate: Candidate }): Re
   const visits = candidate.visits.filter((row) => row.kind === "PLACEMENT");
   return (
     <section className={styles.section}>
-      <h2>Nivelamento</h2>
+      <h2>{copyPt.placementTest}</h2>
       {visits.map((visit) => (
         <Button key={visit.id} variant="secondary" onClick={() => setSelected(visit.id)}>
           {dateLabel(visit.date)} · {placementStatus(visit).label}
@@ -39,7 +39,7 @@ export function PlacementAssessment({ candidate }: { candidate: Candidate }): Re
       {candidate.status === "WAITING" && !visits.some((row) => row.status === "SCHEDULED") && (
         <Button variant="secondary" onClick={() => setScheduling(true)}>
           <CalendarDays />
-          Agendar nivelamento
+          {copyPt.schedulePlacementTest}
         </Button>
       )}
       {selected && (
@@ -128,27 +128,27 @@ function PendingVisitDialog({
         <DialogBackdrop />
         <DialogContent className="max-h-[calc(100dvh-2rem)] md:max-w-xl">
           <DialogHeader>
-            <DialogTitle>Nivelamento</DialogTitle>
-            <DialogDescription>{person ?? "Atendimento do lead"}</DialogDescription>
+            <DialogTitle>{copyPt.placementTest}</DialogTitle>
+            <DialogDescription>{person ?? copyPt.leadAppointment}</DialogDescription>
           </DialogHeader>
           <DialogBody>
             {error ? (
               <ToastAlert variant="destructive">
                 {error}
                 <Button variant="ghost" onClick={retry}>
-                  Tentar novamente
+                  {copyPt.tryAgain2}
                 </Button>
               </ToastAlert>
             ) : (
               <div className={styles.body}>
-                <PencilLoader size="sm" label="Carregando atendimento" />
+                <PencilLoader size="sm" label={copyPt.loadingAppointment} />
               </div>
             )}
           </DialogBody>
           <DialogFooter className="mt-4 flex flex-row justify-end gap-3 border-t border-border pt-4 max-sm:[&>button]:min-h-11 max-sm:[&>button]:min-w-0 max-sm:[&>button]:flex-1 max-sm:[&>button]:whitespace-normal max-sm:[&>button]:px-3">
             <Button variant="secondary" onClick={onClose}>
               <X />
-              Fechar
+              {copyPt.close}
             </Button>
           </DialogFooter>
         </DialogContent>

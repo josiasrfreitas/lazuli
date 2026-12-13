@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../i18n/pt.json";
 import { useState, type ReactElement } from "react";
 import {
   CalendarDays,
@@ -70,27 +70,29 @@ function RemoteOptionsResults({
 }): ReactElement {
   const result = field.result.query === query ? field.result : null;
   if (query === "" && result?.status === "idle")
-    return <p className="px-2 py-2 text-muted-foreground">Digite para buscar opções.</p>;
+    return <p className="px-2 py-2 text-muted-foreground">{copyPt.enterToFindOptions}</p>;
   if (!result || result.status === "loading" || result.status === "idle") {
     return (
       <p className="px-2 py-2 text-muted-foreground" role="status">
-        Buscando {field.label.toLocaleLowerCase("pt-BR")}...
+        {copyPt.searching} {field.label.toLocaleLowerCase("pt-BR")}...
       </p>
     );
   }
   if (result.status === "error") {
     return (
       <div className="flex items-center justify-between gap-2 px-2 py-2">
-        <p role="alert">Não foi possível buscar {field.label.toLocaleLowerCase("pt-BR")}.</p>
+        <p role="alert">
+          {copyPt.searchFailed} {field.label.toLocaleLowerCase("pt-BR")}.
+        </p>
         <Button variant="ghost" size="sm" onClick={result.onRetry}>
-          Tentar novamente
+          {copyPt.tryAgain2}
         </Button>
       </div>
     );
   }
   const options = result.options.slice(0, VISIBLE_LIMIT);
   if (options.length === 0)
-    return <p className="px-2 py-2 text-muted-foreground">Nenhuma opção encontrada</p>;
+    return <p className="px-2 py-2 text-muted-foreground">{copyPt.noOptionFound}</p>;
   return (
     <ul>
       {options.map((option) => (
@@ -121,7 +123,7 @@ function RemoteOptionsEditor({ field }: { field: RemoteField }): ReactElement {
       </div>
       {hasMore ? (
         <p className="px-2 text-micro text-muted-foreground">
-          Exibindo os primeiros 20. Refine a busca para encontrar outros.
+          {copyPt.showingOffFirst20RefinishSearchFindOthers}
         </p>
       ) : null}
     </div>
@@ -136,7 +138,7 @@ function MatchControl({ field }: { field: OptionsField }): ReactElement | null {
   if (!match || field.selected.length < 2) return null;
   return (
     <div className="flex flex-col items-start gap-1">
-      <span className="text-caption text-muted-foreground">Combinar</span>
+      <span className="text-caption text-muted-foreground">{copyPt.combine}</span>
       <SegmentedControl
         aria-label={`Combinar ${field.label.toLocaleLowerCase("pt-BR")}`}
         size="sm"
@@ -145,7 +147,7 @@ function MatchControl({ field }: { field: OptionsField }): ReactElement | null {
           if (value === "any" || value === "all") match.onChange(value);
         }}
       >
-        <SegmentedControlItem value="any">Qualquer uma</SegmentedControlItem>
+        <SegmentedControlItem value="any">{copyPt.anyOneOfThem}</SegmentedControlItem>
         <SegmentedControlItem value="all">
           {allMatchLabel(field.selected.length)}
         </SegmentedControlItem>
@@ -195,7 +197,7 @@ function OptionsEditor({
             setSearch(event.target.value);
             field.onSearch?.(event.target.value);
           }}
-          placeholder="Buscar opção"
+          placeholder={copyPt.searchOption}
         />
       ) : null}
       <MatchControl field={field} />
@@ -220,7 +222,7 @@ function OptionsEditor({
           </label>
         ))}
         {field.options.length === 0 ? (
-          <p className="text-muted-foreground">Nenhuma opção encontrada</p>
+          <p className="text-muted-foreground">{copyPt.noOptionFound}</p>
         ) : null}
       </div>
     </div>
@@ -240,7 +242,7 @@ function SingleOptionDropdown({
       onValueChange={(value) => field.onChange(value === null ? [] : [value])}
     >
       <SelectTrigger size="sm" aria-label={field.label} disabled={items.length === 0}>
-        <SelectValue placeholder="Selecione" />
+        <SelectValue placeholder={copyPt.select} />
       </SelectTrigger>
       <SelectContent>
         {items.map((item) => (
@@ -262,7 +264,7 @@ function OptionsDropdown({
   return (
     <Select multiple items={items} value={field.selected} onValueChange={field.onChange}>
       <SelectTrigger size="sm" aria-label={field.label} disabled={items.length === 0}>
-        <SelectValue placeholder="Selecione" />
+        <SelectValue placeholder={copyPt.select} />
       </SelectTrigger>
       <SelectContent>
         {items.map((item) => (
@@ -292,7 +294,7 @@ function RangeEditor({ field }: { field: RangeField }): ReactElement {
   return (
     <div className="grid grid-cols-1 gap-2 min-[320px]:grid-cols-2">
       <label className="space-y-1">
-        {period ? "De" : "Mínimo"}
+        {period ? copyPt.fromLabel : copyPt.minimum}
         {period ? (
           <Input
             aria-label={`${field.label}: início`}
@@ -312,7 +314,7 @@ function RangeEditor({ field }: { field: RangeField }): ReactElement {
         )}
       </label>
       <label className="space-y-1">
-        {period ? "Até" : "Máximo"}
+        {period ? copyPt.until : copyPt.maximum}
         {period ? (
           <Input
             aria-label={`${field.label}: fim`}
@@ -466,13 +468,13 @@ export function MoreFilters({
           />
         }
       >
-        <SlidersHorizontal aria-hidden="true" className="size-4" /> Mais filtros
+        <SlidersHorizontal aria-hidden="true" className="size-4" /> {copyPt.moreFilters}
         {activeCount > 0 ? (
           <span className="hidden min-[320px]:inline">· {activeCount}</span>
         ) : null}
       </PopoverTrigger>
       <PopoverContent
-        aria-label="Mais filtros"
+        aria-label={copyPt.moreFilters}
         className="w-[min(24rem,calc(100vw-2rem))] p-2"
         align="end"
       >

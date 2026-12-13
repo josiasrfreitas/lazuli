@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../../i18n/pt";
 import type { JSX as ReactJSX } from "react";
 import { ArrowLeft, CalendarPlus, X } from "lucide-react";
 import {
@@ -54,7 +54,7 @@ export function PlacementScheduleView({
             <DialogHeader
               className={`flex-row flex-wrap items-baseline gap-x-3 gap-y-1 ${registration ? "pr-0" : ""}`}
             >
-              <DialogTitle>Agendar nivelamento</DialogTitle>
+              <DialogTitle>{copyPt.schedulePlacementTest}</DialogTitle>
               <DialogDescription>{candidate.fullName}</DialogDescription>
             </DialogHeader>
             {registration && (
@@ -64,16 +64,16 @@ export function PlacementScheduleView({
                 disabled={actions.pending}
                 onClick={registration.onBack}
               >
-                <ArrowLeft aria-hidden="true" /> Voltar ao lead
+                <ArrowLeft aria-hidden="true" /> {copyPt.backToLead}
               </Button>
             )}
           </div>
           {registration && (
             <Stepper
               className="mt-4"
-              steps={[{ label: "Lead" }, { label: "Nivelamento" }]}
+              steps={[{ label: "Lead" }, { label: copyPt.placementTest }]}
               activeIndex={1}
-              label="Cadastro do lead"
+              label={copyPt.leadRegistration}
             />
           )}
           <DialogBody ref={errors.body} className="flex min-h-0 flex-col overflow-hidden">
@@ -106,8 +106,7 @@ function ScheduleForm({
   return (
     <form id="placement-schedule" noValidate onSubmit={submit} className={styles.form}>
       <p className="text-caption text-muted-foreground">
-        Clique ou arraste na agenda para escolher o horário da prova. Escolha também quem fará a
-        correção.
+        {copyPt.clickOrDragScheduleChooseTestWhoWillFix}
       </p>
       <ScheduleCalendarSection {...{ props, state, calendar, validation, actions }} />
       <ScheduleFooter {...{ props, state, calendar, validation, actions }} />
@@ -137,7 +136,7 @@ function ScheduleCalendarSection({
     <div className={styles.calendar}>
       <ScheduleCalendar
         {...calendarWindow}
-        label="Agenda para nivelamento"
+        label={copyPt.scheduleForPlacementTest}
         events={events}
         hours={{ start: times[0]!, end: times.at(-1)! }}
         density="compact"
@@ -147,7 +146,7 @@ function ScheduleCalendarSection({
         onRetry={calendar.retry}
         onDateChange={navigate}
         onViewChange={setView}
-        emptyMessage="Escolha um horário para a prova de nivelamento."
+        emptyMessage={copyPt.chooseATimeForThePlacementTest}
         rangeSelection={{
           clickDurationMinutes: 40,
           value: selectionError ? null : selection,
@@ -183,7 +182,7 @@ function ScheduleFields({ state, calendar, actions }: ScheduleViewProps): ReactJ
   const { period } = calendar;
   const { errors, pending, change } = actions;
   return (
-    <fieldset disabled={pending} className={styles.selection} aria-label="Horário do nivelamento">
+    <fieldset disabled={pending} className={styles.selection} aria-label={copyPt.placementTestTime}>
       <MeetingDateField
         compact
         fluid
@@ -198,8 +197,8 @@ function ScheduleFields({ state, calendar, actions }: ScheduleViewProps): ReactJ
       />
       <TimeField
         name="placement-start"
-        label="Início"
-        placeholder="hh:mm"
+        label={copyPt.home}
+        placeholder={copyPt.hhMmLabel}
         align="center"
         value={draft.startTime}
         onChange={(value) => change("startTime", value)}
@@ -207,17 +206,17 @@ function ScheduleFields({ state, calendar, actions }: ScheduleViewProps): ReactJ
       />
       <TimeField
         name="placement-end"
-        label="Término"
-        placeholder="hh:mm"
+        label={copyPt.end2}
+        placeholder={copyPt.hhMmLabel}
         align="center"
         value={draft.endTime}
         onChange={(value) => change("endTime", value)}
         error={errors.fields.endTime}
       />
       <InterestChoice
-        label="Aplicação da prova"
+        label={copyPt.applicationOfTheTest}
         value={draft.format}
-        options={{ IN_PERSON: "Na escola", ONLINE: "Online" }}
+        options={{ IN_PERSON: copyPt.atSchool, ONLINE: "Online" }}
         onChange={(value) => change("format", value as (typeof draft)["format"])}
       />
     </fieldset>
@@ -236,7 +235,7 @@ function CorrectionTeacher({
     <fieldset disabled={actions.pending} className={styles.correction}>
       <SelectControl
         name="placement-teacher"
-        label="Docente responsável pela correção"
+        label={copyPt.teacherResponsibleForCorrection}
         value={state.draft.teacherId}
         onChange={(id) => actions.change("teacherId", id)}
         choices={(teachers.data ?? []).map((teacher) => ({
@@ -246,16 +245,16 @@ function CorrectionTeacher({
         error={actions.errors.fields.teacherId}
       />
       <p className="text-caption text-muted-foreground">
-        Responsável por corrigir a prova, não por aplicá-la.
+        {copyPt.responsibleForCorrectingTheTestNotApplyingIt}
       </p>
       {teachers.isPending && (
         <p role="status" className="text-caption">
-          Carregando docentes…
+          {copyPt.loadingFaculty}
         </p>
       )}
       {teachers.isError && (
         <Button variant="ghost" size="sm" onClick={() => void teachers.refetch()}>
-          Tentar carregar docentes novamente
+          {copyPt.tryLoadingTeachersAgain}
         </Button>
       )}
     </fieldset>
@@ -270,17 +269,17 @@ function ScheduleButtons({ props, validation, actions }: ScheduleViewProps): Rea
     <div className={styles.actions}>
       {!registration && (
         <Button variant="secondary" size="sm" disabled={pending} onClick={requestClose}>
-          <X aria-hidden="true" /> Cancelar
+          <X aria-hidden="true" /> {copyPt.cancel}
         </Button>
       )}
       {registration && (
         <Button variant="secondary" size="sm" disabled={pending} onClick={registration.onDefer}>
-          Salvar sem agendamento
+          {copyPt.saveWithoutScheduling}
         </Button>
       )}
       <Button type="submit" size="sm" loading={pending} disabled={!ready}>
         <CalendarPlus aria-hidden="true" />
-        {registration ? "Salvar lead e agendar" : "Agendar prova"}
+        {registration ? copyPt.saveLeadAndSchedule : copyPt.scheduleTest}
       </Button>
     </div>
   );

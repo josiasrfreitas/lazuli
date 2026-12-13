@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 import { BookOpen, Clock3, Mail, Pencil, MoreHorizontal } from "lucide-react";
 import { DetailHeader, Button, InlineSkeleton } from "@lazuli/ui";
@@ -10,7 +11,7 @@ export function TeacherHeaderLoading(): ReactElement {
   return (
     <DetailHeader
       size="sm"
-      aria-label="Carregando docente"
+      aria-label={copyPt.loadingTeacher}
       aria-busy="true"
       leading={<InlineSkeleton className="size-10 shrink-0" />}
       title={<InlineSkeleton shape="block" className="h-6 w-48 max-w-full" />}
@@ -18,10 +19,15 @@ export function TeacherHeaderLoading(): ReactElement {
         <>
           <div className={styles.teacherActions}>
             <InlineSkeleton shape="block" className="h-5 w-12" />
-            <Button variant="ghost" size="icon-sm" aria-label="Editar cadastro" disabled>
+            <Button variant="ghost" size="icon-sm" aria-label={copyPt.editDetails} disabled>
               <Pencil />
             </Button>
-            <Button variant="ghost" size="icon-sm" aria-label="Mais ações do docente" disabled>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label={copyPt.moreActionsOfTheTeacher}
+              disabled
+            >
               <MoreHorizontal />
             </Button>
           </div>
@@ -40,7 +46,7 @@ export function TeacherHeaderLoading(): ReactElement {
 
 export function TeacherClassesLoading(): ReactElement {
   return (
-    <ul className="grid gap-3 lg:grid-cols-2" aria-label="Carregando turmas" aria-busy="true">
+    <ul className="grid gap-3 lg:grid-cols-2" aria-label={copyPt.loadingClasses} aria-busy="true">
       {Array.from({ length: SKELETON_ROW_COUNT }, (_unused, index) => index).map((item) => (
         <li
           key={item}

@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 import { Field, FieldError, ScheduleCalendar } from "@lazuli/ui";
 import { shiftDate } from "~/features/class-records/calendar-model";
@@ -24,14 +25,14 @@ export function OccurrenceCalendar({ model }: { model: OccurrenceFormModel }): R
         aria-labelledby="occurrence-lesson-heading"
       >
         <h3 id="occurrence-lesson-heading" className="sr-only">
-          Escolha a aula em andamento ou já realizada
+          {copyPt.chooseTheLessonInProgressOrAlreadyHeld}
         </h3>
         <div
           id="classSessionId"
           className={styles.calendar}
           tabIndex={0}
           role="group"
-          aria-label="Selecionar aula da ocorrência"
+          aria-label={copyPt.selectIncidentLesson}
           aria-invalid={Boolean(error)}
           aria-describedby={error ? "occurrence-lesson-error" : undefined}
         >
@@ -89,8 +90,8 @@ function OccurrenceSchedule({ model }: { model: OccurrenceFormModel }): ReactEle
       status={calendarStatus(calendarBusy, sessions.isError)}
       errorMessage="Não foi possível carregar as aulas. Tente novamente."
       onRetry={() => void sessions.refetch()}
-      label="Aulas disponíveis para registrar ocorrência"
-      emptyMessage="Nenhuma aula disponível neste período. Escolha uma data anterior."
+      label={copyPt.lessonsAvailableToRegisterIncident}
+      emptyMessage={copyPt.noLessonsAvailableDuringPeriodChoosePreviousDate}
     />
   );
 }

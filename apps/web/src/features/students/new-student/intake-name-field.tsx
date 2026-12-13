@@ -1,3 +1,4 @@
+import copyPt from "../../../i18n/pt";
 import type { ReactElement, ReactNode } from "react";
 import {
   SelectionValue,
@@ -25,7 +26,7 @@ type Props = {
 export function IntakeNameField(props: Props): ReactElement {
   return (
     <Field>
-      <Label>Nome do aluno</Label>
+      <Label>{copyPt.studentName}</Label>
       <div className="flex min-w-0 items-center gap-3">
         <div className="min-w-0 flex-1">
           <NameControl {...props} />
@@ -61,7 +62,7 @@ function NameControl(props: Props): ReactElement {
       showSearchIcon
       minQueryLength={1}
       resultsOnly
-      placeholder="Digite para buscar leads ou cadastrar um aluno"
+      placeholder={copyPt.enterToSearchForLeadsOrRegisterAStudent}
       query={props.name}
       value={null}
       options={props.options}

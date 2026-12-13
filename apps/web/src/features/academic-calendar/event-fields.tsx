@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import type { FormEvent, ReactElement } from "react";
 import { z } from "@lazuli/validators";
 import { Field, FieldError, FormRow, FormSection, Input, Label, Textarea } from "@lazuli/ui";
@@ -15,13 +16,11 @@ const TITLE_LIMIT = 160;
 const DESCRIPTION_LIMIT = 2000;
 const DATE_INPUT_LENGTH = 10;
 const TIME_INPUT_LENGTH = 5;
-const date = z.string().refine((value) => Boolean(parseDateBR(value)), "Informe uma data válida.");
-const time = z
-  .string()
-  .regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Informe um horário entre 00:00 e 23:59.");
+const date = z.string().refine((value) => Boolean(parseDateBR(value)), copyPt.enterAValidDate);
+const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, copyPt.enterATimeBetween0000And2359);
 export const eventDraftSchema = z
   .object({
-    title: z.string().trim().min(1, "Informe o título do evento.").max(TITLE_LIMIT),
+    title: z.string().trim().min(1, copyPt.enterTheTitleOfTheEvent).max(TITLE_LIMIT),
     description: z.string().trim().max(DESCRIPTION_LIMIT),
     startDate: date,
     startTime: time,
@@ -34,7 +33,7 @@ export const eventDraftSchema = z
         end = parseDateBR(value.endDate);
       return !start || !end || `${end}T${value.endTime}` > `${start}T${value.startTime}`;
     },
-    { path: ["endTime"], message: "O fim deve ser posterior ao início." },
+    { path: ["endTime"], message: copyPt.theEndMustBeAfterTheBeginning2 },
   );
 
 type EventFieldsProps = {
@@ -56,41 +55,46 @@ export function AcademicEventFields({
   return (
     <form id="academic-event" noValidate onSubmit={submit} className="grid gap-4">
       <fieldset disabled={pending} className="grid min-w-0 gap-4">
-        {field({ name: "title", label: "Título", placeholder: "Ex.: Encontro cultural" })}
-        <FormSection title="Horários de São Paulo">
+        {field({ name: "title", label: copyPt.title, placeholder: copyPt.eGCulturalMeeting })}
+        <FormSection title={copyPt.saoPauloTime}>
           <FormRow columns={2} className="grid-cols-2">
             {field({
               name: "startDate",
-              label: "Data de início",
-              placeholder: "dd/mm/aaaa",
+              label: copyPt.startDate,
+              placeholder: copyPt.ddMmYyyyLabel,
               kind: "date",
             })}
             {field({
               name: "startTime",
-              label: "Hora de início",
-              placeholder: "hh:mm",
+              label: copyPt.startTime,
+              placeholder: copyPt.hhMmLabel,
               kind: "time",
             })}
           </FormRow>
           <FormRow columns={2} className="grid-cols-2">
             {field({
               name: "endDate",
-              label: "Data de fim",
-              placeholder: "dd/mm/aaaa",
+              label: copyPt.endDate,
+              placeholder: copyPt.ddMmYyyyLabel,
               kind: "date",
             })}
-            {field({ name: "endTime", label: "Hora de fim", placeholder: "hh:mm", kind: "time" })}
+            {field({
+              name: "endTime",
+              label: copyPt.timeOfEnd,
+              placeholder: copyPt.hhMmLabel,
+              kind: "time",
+            })}
           </FormRow>
         </FormSection>
         <Field name="description">
-          <Label htmlFor="event-description">Descrição (opcional)</Label>
+          <Label htmlFor="event-description">{copyPt.descriptionOptional}</Label>
           <Textarea
             id="event-description"
             name="description"
             rows={2}
             size="sm"
             autoComplete="off"
-            placeholder="Informações úteis sobre o evento"
+            placeholder={copyPt.usefulInformationAboutTheEvent}
             value={values.description}
             maxLength={DESCRIPTION_LIMIT}
             onChange={(event) => change("description", event.target.value)}

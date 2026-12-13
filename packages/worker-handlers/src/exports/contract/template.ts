@@ -15,27 +15,18 @@ function required(value: string | null | undefined): string {
   return value;
 }
 
-/** The contracting party shows the RG and moves the birth date to the last row. */
-function identity(party: Preview["student"] | null, rg?: string | null): string[][] {
-  const withRg = rg !== undefined;
-  const rows = [
-    ["NOME", required(party?.name), "TEL.", required(party?.phone)],
-    ["ENDEREÇO", required(party?.address), "CPF", required(party?.cpf)],
-    ["CIDADE/UF", required(party?.cityState), ...identityThirdRow(party, rg)],
-    [
-      "EMAIL",
-      required(party?.email),
-      ...(withRg ? ["NASC.", required(party?.birthDate)] : ["", ""]),
-    ],
+/** Keep the printed labels paired with their own document, including older single-document records. */
+function identity(party: Preview["student"] | null): string[][] {
+  if (!party) throw new Error("Confirme os dados do contratante.");
+  const primary = party.cpf ? ["CPF", required(party.cpf)] : ["RG", required(party.rg)];
+  const secondary = party.cpf && party.rg ? ["RG", required(party.rg)] : null;
+  const birthDate = ["NASC.", required(party.birthDate)];
+  return [
+    ["NOME", required(party.name), "TEL.", required(party.phone)],
+    ["ENDEREÇO", required(party.address), ...primary],
+    ["CIDADE/UF", required(party.cityState), ...(secondary ?? birthDate)],
+    ["EMAIL", required(party.email), ...(secondary ? birthDate : ["", ""])],
   ];
-  return rows;
-}
-
-function identityThirdRow(
-  party: Preview["student"] | null,
-  rg: string | null | undefined,
-): [string, string] {
-  return rg === undefined ? ["NASC.", required(party?.birthDate)] : ["RG", required(rg)];
 }
 
 function assertExportable(preview: Preview): void {
@@ -75,7 +66,7 @@ export function contractFields(preview: Preview): ContractFields {
     }));
   return {
     intro: model.intro,
-    contractingParty: identity(preview.contractingParty, preview.contractingParty?.rg ?? null),
+    contractingParty: identity(preview.contractingParty),
     student: identity(preview.student),
     course: [
       ["ESTÁGIO(S)", "TURMA"],

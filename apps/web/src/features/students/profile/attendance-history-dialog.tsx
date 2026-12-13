@@ -1,5 +1,6 @@
 "use client";
-
+import { formatMessage } from "../../../i18n/format-message";
+import copyPt from "../../../i18n/pt";
 import Link from "next/link";
 import { useId, useState, type ReactElement } from "react";
 import { ArrowUpRight, ListChecks } from "lucide-react";
@@ -31,16 +32,16 @@ type Props = {
 };
 type AttendanceFilter = keyof AttendanceHistory["counts"];
 const FILTER_LABELS: Record<AttendanceFilter, string> = {
-  ALL: "Todas as aulas",
-  PRESENT: "Presenças",
-  ABSENT: "Faltas",
-  PENDING: "Sem chamada ou registro",
-  CANCELLED: "Aulas canceladas",
+  ALL: copyPt.allLessons,
+  PRESENT: copyPt.attendanceRecords2,
+  ABSENT: copyPt.absences,
+  PENDING: copyPt.noAttendanceOrLog,
+  CANCELLED: copyPt.lessonsCancelled,
 };
-const ALL_ENROLLMENTS_LABEL = "Todas as matrículas";
+const ALL_ENROLLMENTS_LABEL = copyPt.allPlates;
 
 export function AttendanceHistoryDialog({
-  triggerLabel = "Ver aulas e presenças",
+  triggerLabel = copyPt.viewLessonsAndAttendanceRecords,
   triggerValue,
   ...props
 }: Props): ReactElement {
@@ -56,9 +57,9 @@ export function AttendanceHistoryDialog({
         <DialogBackdrop />
         <DialogContent className="min-h-128 md:max-w-3xl" data-student-dialog-motion>
           <DialogHeader>
-            <DialogTitle>Histórico de frequência</DialogTitle>
+            <DialogTitle>{copyPt.attendanceHistory}</DialogTitle>
             <DialogDescription>
-              {props.studentName} · Aulas, presenças e reposições
+              {props.studentName} {copyPt.bulletLessonsAttendanceRecordsAndRepositions}
             </DialogDescription>
           </DialogHeader>
           <AttendanceHistoryContent {...props} />
@@ -81,13 +82,13 @@ function AttendanceHistoryTrigger({
             variant="link"
             size="inline"
             className="[--interactive:var(--brand-link)] [--interactive-hover:var(--brand-link-hover)] [--interactive-active:var(--brand-link-active)]"
-            aria-label={`${triggerLabel} de ${studentName}`}
+            aria-label={formatMessage(copyPt.formatOf3, triggerLabel, studentName)}
           />
         ) : (
           <button
             type="button"
             className="inline-flex min-h-8 cursor-pointer items-center justify-end gap-1 rounded-sm font-numeric tabular-nums text-foreground transition-colors hover:text-interactive focus-visible:outline-none focus-visible:shadow-focus"
-            aria-label={`${triggerLabel} de ${studentName}`}
+            aria-label={formatMessage(copyPt.formatOf3, triggerLabel, studentName)}
             title={triggerLabel}
           />
         )
@@ -178,8 +179,8 @@ function attendanceHistoryInput({
 function AttendanceHistoryNote({ data }: { data: AttendanceHistory | undefined }): ReactElement {
   return (
     <p className="shrink-0 pb-1 text-caption text-muted-foreground">
-      {data && `Aulas até ${formatDateOnlyBR(data.today)}. `}A frequência considera chamadas
-      confirmadas e minutos de reposições realizadas. A falta original permanece no histórico.
+      {data && formatMessage(copyPt.formatLessonsThrough, formatDateOnlyBR(data.today))}
+      {copyPt.attendanceConsidersConfirmedAttendanceRecordsMinutesLackRemainsHistory}
     </p>
   );
 }
@@ -202,7 +203,7 @@ function enrollmentChoices(
   if (enrollmentId)
     return [
       { value: "all", label: ALL_ENROLLMENTS_LABEL },
-      { value: enrollmentId, label: "Matrícula atual" },
+      { value: enrollmentId, label: copyPt.currentEnrollment },
     ];
   return [{ value: "all", label: ALL_ENROLLMENTS_LABEL }];
 }
@@ -230,7 +231,7 @@ function AttendanceHistoryFilters({
         <div className="w-96 max-w-full">
           <SelectControl
             name={`${fieldId}-enrollment`}
-            label="Matrícula · turma · entrada"
+            label={copyPt.enrollmentClassEntry}
             value={selectedEnrollment}
             choices={enrollmentChoices(data, enrollmentId)}
             onChange={onEnrollmentChange}
@@ -240,7 +241,7 @@ function AttendanceHistoryFilters({
       <div className="w-64 max-w-full">
         <SelectControl
           name={`${fieldId}-status`}
-          label="Presença"
+          label={copyPt.attendance3}
           value={status}
           choices={Object.entries(FILTER_LABELS).map(([value, label]) => ({
             value,
@@ -250,7 +251,7 @@ function AttendanceHistoryFilters({
         />
       </div>
       <p className="ml-auto pb-2 text-right text-caption text-muted-foreground">
-        Mais recentes primeiro
+        {copyPt.latestFirst}
       </p>
     </div>
   );
@@ -265,12 +266,12 @@ function AttendanceSummary({
 }): ReactElement {
   const stats = [
     {
-      label: "Frequência",
+      label: copyPt.attendance,
       value: data ? formatAttendancePercent(data.attendance.percent) : undefined,
     },
-    { label: "Presenças", value: data?.counts.PRESENT },
-    { label: "Faltas", value: data?.counts.ABSENT },
-    { label: "Minutos repostos", value: data?.attendance.compensatedMinutes },
+    { label: copyPt.attendanceRecords2, value: data?.counts.PRESENT },
+    { label: copyPt.absences, value: data?.counts.ABSENT },
+    { label: copyPt.minutesRestored, value: data?.attendance.compensatedMinutes },
   ];
   return (
     <dl className="grid shrink-0 grid-cols-2 gap-x-5 gap-y-2 border-y border-border py-3 sm:grid-cols-4">
@@ -311,7 +312,7 @@ function AttendanceClassButton({
           />
         }
       >
-        Ver turma <ArrowUpRight aria-hidden="true" />
+        {copyPt.viewClass} <ArrowUpRight aria-hidden="true" />
       </Button>
     </div>
   );

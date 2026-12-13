@@ -1,4 +1,6 @@
 "use client";
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import { useState, type ReactElement } from "react";
 import Link from "next/link";
 import { QrCode } from "lucide-react";
@@ -31,15 +33,15 @@ export function StudentAttendanceSection({ sessionId }: { sessionId: string }): 
   return (
     <section
       className="grid gap-3 rounded-lg border border-transparent bg-card p-4 teacher:border-border teacher:bg-transparent"
-      aria-label="Declarações de presença"
+      aria-label={copyPt.statementsOfAttendance}
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm">
-          {count} {count === 1 ? "declaração recebida" : "declarações recebidas"} · confirme
-          presença e relato no registro da aula.
+          {count} {count === 1 ? copyPt.declarationReceived : copyPt.declarationsReceived}{" "}
+          {copyPt.bulletConfirmAttendanceAndReportInTheLessonRecord}
         </p>
         <Button variant="secondary" onClick={() => setOpen(true)} disabled={!query.data}>
-          <QrCode aria-hidden /> QR e link
+          <QrCode aria-hidden /> {copyPt.qrCodeAndLink}
         </Button>
       </div>
       {query.error && <ToastAlert variant="destructive">{query.error.message}</ToastAlert>}
@@ -68,9 +70,9 @@ function SharingDialog({
         <DialogBackdrop />
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>QR e link de presença</DialogTitle>
+            <DialogTitle>{copyPt.attendanceQrCodeAndLink}</DialogTitle>
             <DialogDescription>
-              Receba declarações sem alterar a chamada. Revise o resultado junto ao relato da aula.
+              {copyPt.receiveStatementsWithoutChangingAttendanceReviewResultLessonReport}
             </DialogDescription>
           </DialogHeader>
           <DialogBody className="mt-4">
@@ -95,8 +97,12 @@ function DeclarationEvidence({
         <p key={entry.id} className="text-caption text-muted-foreground">
           {entry.name} · {attendanceTime(entry.submittedAt)} ·{" "}
           {entry.format === "ONLINE"
-            ? "Online"
-            : `Presencial · precisão ${entry.accuracy ?? "—"} m · distância ${entry.distance ?? "—"} m`}
+            ? copyPt.online
+            : formatMessage(
+                copyPt.formatInPersonAccuracyMDistanceM,
+                entry.accuracy ?? "—",
+                entry.distance ?? "—",
+              )}
         </p>
       ))}
     </>
@@ -111,7 +117,7 @@ function AttendanceSettingsLink(): ReactElement | null {
       href="/ajustes?secao=localizacao"
       className="w-fit text-caption text-interactive hover:underline"
     >
-      Configurar área da escola
+      {copyPt.configureSchoolArea}
     </Link>
   );
 }

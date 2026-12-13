@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import { Gauge, UsersRound } from "lucide-react";
 import type { TableFilterField } from "@lazuli/ui";
 import { leadInterestLabels, statusLabels } from "./labels";
@@ -34,7 +35,7 @@ export function leadFilterFields(
     },
     {
       id: "interesse",
-      label: "Interesse",
+      label: copyPt.interest2,
       kind: "options",
       promoted: true,
       icon: Gauge,

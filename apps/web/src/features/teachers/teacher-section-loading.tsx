@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 import { BriefcaseBusiness, UserRound } from "lucide-react";
 import { AttachmentPanel, InlineSkeleton } from "@lazuli/ui";
@@ -15,19 +16,19 @@ export function TeacherRegistrationLoading(): ReactElement {
     <div
       className={layout.registration}
       aria-busy="true"
-      aria-label="Carregando cadastro do docente"
+      aria-label={copyPt.loadingTeachersRegistration}
     >
       <div className={`${layout.registrationFacts} ${loading.surface}`}>
         {[
           {
-            title: "Dados pessoais",
+            title: copyPt.personalData,
             Icon: UserRound,
-            labels: ["Nome completo", "CPF", "Telefone", "E-mail"],
+            labels: [copyPt.fullName, "CPF", copyPt.phone, copyPt.email],
           },
           {
-            title: "Contratação",
+            title: copyPt.contracting,
             Icon: BriefcaseBusiness,
-            labels: ["Tipo de vínculo", "Observações"],
+            labels: [copyPt.typeOfLink, copyPt.notes2],
           },
         ].map(({ title, Icon, labels }) => (
           <section key={title} className={shared.section}>
@@ -61,8 +62,8 @@ export function TeacherRegistrationLoading(): ReactElement {
 export function TeacherAttachmentsLoading(): ReactElement {
   return (
     <div className={`${loading.surface} rounded-lg`}>
-      <AttachmentPanel title="Anexos" variant="card" busy>
-        <div aria-busy="true" aria-label="Carregando anexos" className="grid gap-5">
+      <AttachmentPanel title={copyPt.attachments} variant="card" busy>
+        <div aria-busy="true" aria-label={copyPt.loadingAttachments} className="grid gap-5">
           <InlineSkeleton className="w-4/5" />
           {[0, 1].map((row) => (
             <div key={row} className="flex items-center justify-between gap-4" aria-hidden="true">
@@ -82,7 +83,7 @@ export function TeacherAttachmentsLoading(): ReactElement {
 
 export function TeacherClassesPanelLoading(): ReactElement {
   return (
-    <section className="grid gap-4" aria-busy="true" aria-label="Carregando turmas e agenda">
+    <section className="grid gap-4" aria-busy="true" aria-label={copyPt.loadingClassesAndSchedule}>
       <InlineSkeleton className="h-8 w-48" />
       <TeacherClassMetricsLoading />
     </section>

@@ -1,3 +1,4 @@
+import { saveContractDetails } from "./contract-details.js";
 import { attachDocumentSession } from "../student-documents/router.js";
 import { enrollNewStudent, allocateIntakeStudent, resumeStudentIntake } from "./intake.js";
 import { studentIntakeOptions } from "./intake-options.js";
@@ -56,6 +57,7 @@ function currentIntakeDescription(hasClass: boolean): string {
 }
 
 export const studentsRouter = router({
+  saveContractDetails,
   refreshHealth: adminProcedure.input(studentIdInputSchema).mutation(async ({ ctx, input }) => {
     const student = await ctx.db.student.findFirst({
       where: { id: input.id, deletedAt: null },

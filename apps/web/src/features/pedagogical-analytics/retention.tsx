@@ -1,3 +1,5 @@
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import type { ReactElement, ReactNode } from "react";
 import { useState } from "react";
 import { normalizeSearch } from "@lazuli/domain";
@@ -42,7 +44,7 @@ function Teachers({
   );
   return (
     <div className={styles.field}>
-      <span>Professor</span>
+      <span>{copyPt.teacher2}</span>
       <Popover
         onOpenChange={(open) => {
           if (!open) setSearch("");
@@ -50,15 +52,17 @@ function Teachers({
       >
         <PopoverTrigger
           render={<Button size="sm" variant="secondary" />}
-          aria-label={`Professor · ${names.join(", ") || "Todos"}`}
+          aria-label={formatMessage(copyPt.formatTeacher, names.join(", ") || copyPt.allMasculine)}
         >
-          {names.length > 2 ? `${names.length} selecionados` : names.join(", ") || "Todos"}
+          {names.length > 2
+            ? formatMessage(copyPt.formatSelected, names.length)
+            : names.join(", ") || copyPt.allMasculine}
           <ChevronDown aria-hidden="true" />
         </PopoverTrigger>
-        <PopoverContent size="md" align="start" aria-label="Filtrar professores">
+        <PopoverContent size="md" align="start" aria-label={copyPt.filterTeachers}>
           <Input
-            aria-label="Buscar professor"
-            placeholder="Buscar professor"
+            aria-label={copyPt.searchTeacher}
+            placeholder={copyPt.searchTeacher}
             type="search"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
@@ -80,12 +84,12 @@ function Teachers({
                   {option.label}
                 </label>
               ))}
-              {matches.length === 0 && <p>Nenhum professor encontrado.</p>}
+              {matches.length === 0 && <p>{copyPt.noTeacherFound2}</p>}
             </div>
           )}
           {selected.length > 0 && (
             <Button variant="text" size="sm" onClick={() => change([])}>
-              Limpar seleção
+              {copyPt.clearSelection}
             </Button>
           )}
         </PopoverContent>
@@ -104,15 +108,8 @@ type RetentionProps = {
   expanded: boolean;
 };
 
-export function RetentionSection({
-  period,
-  periods,
-  today,
-  demo,
-  scenario,
-  select,
-  expanded,
-}: RetentionProps): ReactElement {
+export function RetentionSection(props: RetentionProps): ReactElement {
+  const { period, periods, today, demo, scenario, select, expanded } = props;
   const comparison = demo && scenario === "compare";
   const [group, setGroup] = useState<Group>(comparison ? "teacher" : "school");
   const [teacherIds, setTeacherIds] = useState<string[]>(comparison ? ["Bia", "João"] : []);
@@ -132,7 +129,7 @@ export function RetentionSection({
   return (
     <>
       <div className={styles.controls}>
-        <Dropdown label="Agrupar por" value={group} options={groupLabels} change={setGroup} />
+        <Dropdown label={copyPt.groupBy} value={group} options={groupLabels} change={setGroup} />
         <Teachers
           options={data.teachers}
           selected={teacherIds}
@@ -146,8 +143,12 @@ export function RetentionSection({
             ) : null
           }
         />
-        <Dropdown label="Faixa etária" value={age} options={ageLabels} change={setAge} />
-        {demo && <small className={styles.demoCaption}>Demonstração · {scenarios[scenario]}</small>}
+        <Dropdown label={copyPt.ageRange} value={age} options={ageLabels} change={setAge} />
+        {demo && (
+          <small className={styles.demoCaption}>
+            {copyPt.demonstration} {scenarios[scenario]}
+          </small>
+        )}
       </div>
       <div className={styles.retention} data-grouped={grouped}>
         <ChartLayout chartIndex={2}>
@@ -191,8 +192,13 @@ function DepartureCard({ period, data, grouped }: CardProps): ReactElement {
   return (
     <Card
       lead
-      title="Saídas da escola"
-      help={`Alunos que terminaram ${period.previous} e tiveram saída registrada em ${period.period}. A taxa divide essas saídas pela base de ${period.previous}. Transferências internas preservam a permanência.`}
+      title={copyPt.schoolDepartures}
+      help={formatMessage(
+        copyPt.formatStudentsWhoCompletedAndLeftTheSchoolInThe,
+        period.previous,
+        period.period,
+        period.previous,
+      )}
     >
       {data.current ? (
         <Columns series={data.current} grouped={grouped}>
@@ -213,8 +219,12 @@ function DepartureCard({ period, data, grouped }: CardProps): ReactElement {
 function CompositionCard({ period, data, grouped }: CardProps): ReactElement {
   return (
     <Card
-      title="Quem permaneceu e quem chegou"
-      help={`A base reúne quem terminou ${period.previous}. A permanência conta quem continuou na escola em ${period.period}, inclusive após mudar de turma. Novos alunos e desfechos sem confirmação aparecem à parte.`}
+      title={copyPt.whoRemainedAndWhoArrived}
+      help={formatMessage(
+        copyPt.formatTheBaselineIncludesStudentsWhoCompletedRetentionCountsThose,
+        period.previous,
+        period.period,
+      )}
     >
       {data.current ? (
         <Columns series={data.current} grouped={grouped}>
@@ -239,7 +249,7 @@ function HistoryCard({ period, data, grouped, select }: CardProps & SelectTurn):
   const maxExits = Math.max(1, ...historicalRows.map((row) => row.exited));
   return (
     <Card
-      title="Saídas por período"
+      title={copyPt.periodExit}
       help="Em cada virada, as barras contam saídas registradas de alunos do semestre anterior. A linha divide as saídas pela base desse semestre. A variação compara a taxa à da virada imediatamente anterior."
     >
       {data.hasHistory && current ? (
@@ -260,30 +270,28 @@ function HistoryCard({ period, data, grouped, select }: CardProps & SelectTurn):
     </Card>
   );
 }
-function RenewalCard({
-  period,
-  data,
-  grouped,
-  select,
-  today,
-  through,
-  setThrough,
-}: CardProps &
+type RenewalCardProps = CardProps &
   SelectTurn & {
     today: string;
     through: string;
     setThrough: (value: string) => void;
-  }): ReactElement {
+  };
+
+function RenewalCard(props: RenewalCardProps): ReactElement {
+  const { period, data, grouped, select, today, through, setThrough } = props;
   const cutoff = through || today;
   const cutoffSource = cutoff === today ? data.historyQuery : data.cutoffQuery;
   const { renewalSeries } = data;
   return (
     <Card
-      title="Quem renovou o contrato"
-      help={`A base conta uma vez cada aluno com contrato vencendo em ${period.period} até o corte. Uma renovação vinculada e registrada até a data escolhida conta para o semestre do vencimento original.`}
+      title={copyPt.whoRenewedTheContract}
+      help={formatMessage(
+        copyPt.formatTheBaselineCountsEachStudentWithAContractExpiring,
+        period.period,
+      )}
     >
       <label className={styles.field}>
-        Renovações até
+        {copyPt.renewalsTo}
         <input
           type="date"
           max={today}
@@ -302,8 +310,18 @@ function RenewalCard({
               </div>
               <p>
                 {item.current.due
-                  ? `${item.current.renewed} de ${item.current.due} alunos com contrato vencendo em ${period.period} renovaram até ${formatDateOnlyBR(cutoff)}.`
-                  : `0 alunos com contrato vencendo em ${period.period} até ${formatDateOnlyBR(cutoff)}.`}
+                  ? formatMessage(
+                      copyPt.formatOfStudentsWithContractsExpiringInRenewedBy,
+                      item.current.renewed,
+                      item.current.due,
+                      period.period,
+                      formatDateOnlyBR(cutoff),
+                    )
+                  : formatMessage(
+                      copyPt.format0StudentsWithContractsExpiringInBy,
+                      period.period,
+                      formatDateOnlyBR(cutoff),
+                    )}
               </p>
               {data.hasRenewalHistory ? (
                 <History
@@ -335,22 +353,10 @@ function DetailCard({
   const { current, renewalSeries } = data;
   return (
     <details className={styles.detail} open={expanded}>
-      <summary>Conferir bases e critérios</summary>
-      <p>
-        O professor é o titular no fim do semestre de destino ou hoje, se o semestre continua. Para
-        quem saiu, vale a última turma. Um aluno com turmas simultâneas pode aparecer em dois
-        professores. Na base da escola, cada aluno conta uma vez. A idade é a da abertura do
-        semestre de destino.
-      </p>
-      <p>
-        Sem matrícula no destino, contrato vigente ou saída registrada, a permanência fica sem
-        confirmação. O vencimento de contrato por si só mantém o desfecho em aberto.
-      </p>
-      <p>
-        O destaque de alta compara viradas com ao menos dez alunos e desfechos confirmados nas duas
-        bases. A taxa precisa superar as anteriores e a alta precisa exceder o peso de um aluno em
-        cada base. Esses critérios visuais estão em revisão pela coordenação.
-      </p>
+      <summary>{copyPt.checkingBasesAndCriteria}</summary>
+      <p>{copyPt.theTeacherHolderEndSemesterDestinationOpeningSemesterDestination}</p>
+      <p>{copyPt.withoutEnrollmentDestinationCurrentContractOrKeepsOutcomeOpen}</p>
+      <p>{copyPt.theHighLevelEmphasisComparesTurnedUnderReviewCoordination}</p>
       {data.hasHistory && current ? (
         <Columns series={current} grouped={grouped}>
           {(item) => (
@@ -384,22 +390,28 @@ function Detail({
   return (
     <>
       <p>
-        {row.terminated} por rescisão contratual · {row.exited - row.terminated} outras saídas
-        registradas.
+        {row.terminated} {copyPt.byContractualTerminationWithSeparator}{" "}
+        {row.exited - row.terminated} {copyPt.otherExitsRecorded}
         {row.exited > 0 &&
-          ` Motivo não informado em ${row.exited} ${row.exited === 1 ? "saída" : "saídas"}.`}
+          formatMessage(
+            copyPt.formatNoReasonProvidedOn,
+            row.exited,
+            row.exited === 1 ? copyPt.exit2 : copyPt.exits2,
+          )}
       </p>
       <div className={styles.tableWrap}>
         <table>
-          <caption>Valores por virada</caption>
+          <caption>{copyPt.valuesPerTurn}</caption>
           <thead>
             <tr>
-              <th>Virada</th>
-              <th>Base</th>
-              <th>Saídas</th>
-              <th>Permaneceram</th>
-              <th>Sem confirmação</th>
-              <th>Renovaram / venceram até {formatDateOnlyBR(cutoff)}</th>
+              <th>{copyPt.transition}</th>
+              <th>{copyPt.base}</th>
+              <th>{copyPt.exits}</th>
+              <th>{copyPt.retained}</th>
+              <th>{copyPt.noConfirmation}</th>
+              <th>
+                {copyPt.renewedExpiredBy} {formatDateOnlyBR(cutoff)}
+              </th>
             </tr>
           </thead>
           <tbody>
@@ -415,7 +427,7 @@ function Detail({
                 <td>
                   {byPeriod.has(term.id)
                     ? `${byPeriod.get(term.id)?.renewed} / ${byPeriod.get(term.id)?.due}`
-                    : "Indisponível"}
+                    : copyPt.unavailable}
                 </td>
               </tr>
             ))}

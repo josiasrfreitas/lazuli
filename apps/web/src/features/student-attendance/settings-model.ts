@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { trpc } from "~/lib/trpc";
 import { currentAttendanceLocation } from "./location";
@@ -135,9 +136,7 @@ function useGeolocation(onLocated: SettingsModel["setPoint"]): {
     try {
       onLocated(await currentAttendanceLocation(), "");
     } catch {
-      setLocationError(
-        "Não foi possível obter sua localização. Permita o acesso no navegador ou busque o endereço da escola.",
-      );
+      setLocationError(copyPt.couldNotGetLocationAllowBrowserSearchSchoolAddress);
     } finally {
       setLocating(false);
     }

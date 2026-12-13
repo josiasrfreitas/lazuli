@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../i18n/pt.json";
 import {
   useEffect,
   useId,
@@ -133,9 +133,7 @@ function useAttachmentSubmission({
       await onAttach(files, setProgress);
       setState("success");
     } catch (error_) {
-      setError(
-        error_ instanceof Error ? error_.message : "O envio não foi concluído. Tente novamente.",
-      );
+      setError(error_ instanceof Error ? error_.message : copyPt.uploadNotCompletedTryAgain);
       setState("idle");
     } finally {
       submitting.current = false;
@@ -146,8 +144,8 @@ function useAttachmentSubmission({
 function AttachmentFrame({ props, controller }: AttachmentViewProps): ReactElement {
   const {
     onOpenChange,
-    title = "Anexar arquivo",
-    description = "Confira o destino e escolha o arquivo que deseja anexar.",
+    title = copyPt.attachFile,
+    description = copyPt.checkDestinationChooseFileYouWantAttach,
     compact = false,
   } = props;
   const { pending, submitting, body } = controller;
@@ -191,7 +189,7 @@ function AttachmentBody({ props, controller }: AttachmentViewProps): ReactElemen
       {success && <AttachmentSuccess props={props} />}
       <AttachmentForm props={props} controller={controller} />
       {pending && (
-        <p className="file-attachment-dialog__notice">Mantenha esta janela aberta até concluir.</p>
+        <p className="file-attachment-dialog__notice">{copyPt.keepThisWindowOpenUntilYouFinish}</p>
       )}
     </DialogBody>
   );
@@ -214,8 +212,8 @@ function AttachmentTarget({
 }
 function AttachmentSuccess({ props }: { props: FileAttachmentDialogProps }): ReactElement {
   const {
-    successTitle = "Arquivo anexado",
-    successDescription = "O arquivo já está disponível neste registro.",
+    successTitle = copyPt.fileAttached,
+    successDescription = copyPt.theFileIsAlreadyAvailableInThisRecord,
   } = props;
   return (
     <div className="file-attachment-dialog__success" role="status">
@@ -250,7 +248,7 @@ function AttachmentForm({ props, controller }: AttachmentViewProps): ReactElemen
   );
 }
 function AttachmentFooter({ props, controller }: AttachmentViewProps): ReactElement {
-  const { compact = false, onOpenChange, submitLabel = "Anexar arquivo" } = props;
+  const { compact = false, onOpenChange, submitLabel = copyPt.attachFile } = props;
   const { success, pending, formId, files, validationError, error } = controller;
   return (
     <DialogFooter className="file-attachment-dialog__footer">
@@ -265,7 +263,7 @@ function AttachmentFooter({ props, controller }: AttachmentViewProps): ReactElem
             onClick={() => onOpenChange(false)}
           >
             <X />
-            Cancelar
+            {copyPt.cancel}
           </Button>
           <Button
             type="submit"
@@ -275,7 +273,7 @@ function AttachmentFooter({ props, controller }: AttachmentViewProps): ReactElem
             loading={pending}
           >
             {error ? <RotateCcw /> : <UploadCloud />}
-            {error ? "Tentar novamente" : submitLabel}
+            {error ? copyPt.tryAgain2 : submitLabel}
           </Button>
         </>
       )}
@@ -283,7 +281,7 @@ function AttachmentFooter({ props, controller }: AttachmentViewProps): ReactElem
   );
 }
 function AttachmentDone({ props, controller }: AttachmentViewProps): ReactElement {
-  const { compact = false, onComplete, onOpenChange, doneLabel = "Concluir" } = props;
+  const { compact = false, onComplete, onOpenChange, doneLabel = copyPt.finish } = props;
   const { done } = controller;
   return (
     <Button
@@ -308,7 +306,7 @@ function AttachmentPicker({ props, controller }: AttachmentViewProps): ReactElem
     maxSize,
     multiple,
     camera,
-    pendingLabel = "Enviando arquivo…",
+    pendingLabel = copyPt.sendingFileProgress,
   } = props;
   const { files, changeFiles, state, success, progress, error, setValidationError } = controller;
   return (
@@ -322,7 +320,7 @@ function AttachmentPicker({ props, controller }: AttachmentViewProps): ReactElem
       multiple={multiple}
       camera={camera}
       status={state}
-      statusLabel={success ? "Concluído" : pendingLabel}
+      statusLabel={success ? copyPt.completed : pendingLabel}
       progress={progress}
       error={error}
       onValidationError={setValidationError}

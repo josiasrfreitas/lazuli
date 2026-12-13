@@ -1,4 +1,6 @@
 "use client";
+import { GROUP_OF_KIND } from "./home-pending-groups";
+import copyPt from "../../i18n/pt";
 import { useId, useRef, type ReactElement } from "react";
 import { Inbox } from "lucide-react";
 import type { RouterOutputs } from "@lazuli/api";
@@ -19,7 +21,6 @@ import { PendingAccordionGroup, type PendingGroupView } from "./home-pending-gro
 import {
   agingTier,
   formationRow,
-  GROUP_OF_KIND,
   groupSubtitle,
   homeItemRow,
   lessonPreviewTiers,
@@ -63,7 +64,7 @@ export function HomePending({
   return (
     <section className={styles.pending} aria-labelledby="home-pending-title">
       <header className={styles.heading}>
-        <h2 id="home-pending-title">Pendências</h2>
+        <h2 id="home-pending-title">{copyPt.pendingItems}</h2>
       </header>
       {groups.length > 0 && <PendingList groups={groups} />}
       {!data && loading && <ListSkeleton />}
@@ -71,7 +72,7 @@ export function HomePending({
         <EmptyState
           className="min-h-48"
           icon={<Inbox />}
-          title="Nenhuma pendência neste período."
+          title={copyPt.noPendingCircumstancesAtThisTime}
         />
       )}
       <PendingNotices
@@ -158,7 +159,7 @@ function formationView(meta: PendingGroupMeta, formation: FormationRisk): Pendin
     },
     total: rows.length,
     tone,
-    subtitle: [{ text: "Abaixo do mínimo de alunos", tone }],
+    subtitle: [{ text: copyPt.belowTheMinimumOfStudents, tone }],
     source: {
       type: "static",
       state: staticRows({ rows, pending: false, error: false, retry: formation.retry }),
@@ -240,10 +241,10 @@ function PendingList({ groups }: { groups: PendingGroupView[] }): ReactElement {
   return (
     <div ref={panel} className={styles.scrollport}>
       <p id={hint} className="sr-only">
-        Enter ou espaço abre e fecha o grupo. Shift+Enter ou duplo clique abre a lista completa.
+        {copyPt.enterOrSpaceOpensClosesGroupOpensFullList}
       </p>
       <CloseAnchorContext value={closeAnchored}>
-        <ul className={styles.groups} aria-label="Grupos de pendências">
+        <ul className={styles.groups} aria-label={copyPt.toDoGroups}>
           {groups.map((group) => (
             <PendingAccordionGroup key={group.meta.id} group={group} hint={hint} />
           ))}
@@ -256,7 +257,7 @@ function PendingList({ groups }: { groups: PendingGroupView[] }): ReactElement {
 
 function ListSkeleton(): ReactElement {
   return (
-    <div className={styles.scrollport} role="status" aria-label="Carregando pendências">
+    <div className={styles.scrollport} role="status" aria-label={copyPt.loadingToDos}>
       <ul className={styles.groups} aria-hidden="true">
         {Array.from({ length: SKELETON_GROUPS }, (_value, index) => (
           <li key={index} className={styles.groupSkeleton}>
@@ -283,21 +284,21 @@ function PendingNotices({
     <div className={styles.notices} role="alert">
       {lessons.error && (
         <p>
-          Não foi possível atualizar as aulas sem registro.{" "}
+          {copyPt.unregisteredLessonsCouldNotBeUpdated}{" "}
           <button type="button" onClick={lessons.retry}>
-            Tentar novamente
+            {copyPt.tryAgain2}
           </button>
         </p>
       )}
       {formation.failed && (
         <p>
-          Não foi possível atualizar as turmas em risco.{" "}
+          {copyPt.unableToUpdateClassesAtRisk}{" "}
           <button type="button" onClick={formation.retry}>
-            Tentar novamente
+            {copyPt.tryAgain2}
           </button>
         </p>
       )}
-      {financeUnavailable && <p>Financeiro indisponível no momento.</p>}
+      {financeUnavailable && <p>{copyPt.financialIsCurrentlyUnavailable}</p>}
     </div>
   );
 }

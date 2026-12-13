@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 import { FormRow } from "@lazuli/ui";
 import { PersonDocumentField } from "~/components/person-document-field";
@@ -10,8 +10,6 @@ import { TextField } from "./contract-text-field";
 type PersonProps = Pick<FormProps, "fields" | "errors" | "change"> & { kind: "student" | "payer" };
 const PERSON_FIELDS = {
   student: {
-    documentType: "studentDocumentType",
-    documentNumber: "studentDocumentNumber",
     phone: "studentPhone",
     email: "studentEmail",
   },
@@ -23,8 +21,8 @@ const PERSON_FIELDS = {
   },
 } as const;
 
-export function PersonDocument({ kind, fields, errors, change }: PersonProps): ReactElement {
-  const names = PERSON_FIELDS[kind];
+export function PayerDocument({ fields, errors, change }: Omit<PersonProps, "kind">): ReactElement {
+  const names = PERSON_FIELDS.payer;
   return (
     <PersonDocumentField
       required
@@ -47,7 +45,7 @@ export function InlinePersonFields(props: PersonProps): ReactElement {
       <FormRow columns={2}>
         <TextField
           name={names.phone}
-          label={kind === "payer" ? "Telefone" : "Telefone (opcional)"}
+          label={kind === "payer" ? copyPt.phone : copyPt.telephoneOptional}
           placeholder="(00) 00000-0000"
           value={fields[names.phone]}
           error={errors[names.phone]}
@@ -55,8 +53,8 @@ export function InlinePersonFields(props: PersonProps): ReactElement {
         />
         <TextField
           name={names.email}
-          label={kind === "payer" ? "E-mail" : "Email (opcional)"}
-          placeholder="nome@exemplo.com"
+          label={kind === "payer" ? copyPt.email : copyPt.emailOptional}
+          placeholder={copyPt.nameExampleCom}
           value={fields[names.email]}
           error={errors[names.email]}
           onChange={(value) => change(names.email, value)}
@@ -64,12 +62,12 @@ export function InlinePersonFields(props: PersonProps): ReactElement {
       </FormRow>
       {kind === "payer" && (
         <p className="text-caption text-muted-foreground">
-          Informe pelo menos um contato: telefone ou e-mail.
+          {copyPt.pleaseInformAtLeastOneContactTelephoneOrEmail}
         </p>
       )}
       {kind === "student" && (
         <p className="text-caption text-muted-foreground">
-          O aluno será cadastrado ao criar o contrato.
+          {copyPt.theStudentWillBeRegisteredWhenHeCreatesContract}
         </p>
       )}
     </div>

@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../../i18n/pt";
 import type { ReactNode } from "react";
 
 import { Button } from "@lazuli/ui";
@@ -13,11 +13,11 @@ export function SignOutButton(): ReactNode {
   return (
     <div>
       <Button loading={pending} onClick={() => void signOut()} size="lg" variant="secondary">
-        Sair
+        {copyPt.exitAccount}
       </Button>
       {failed && (
         <p className="mt-2 text-caption text-muted-foreground" role="alert">
-          Não foi possível sair. Tente novamente.
+          {copyPt.couldNotGetOutTryAgain}
         </p>
       )}
     </div>

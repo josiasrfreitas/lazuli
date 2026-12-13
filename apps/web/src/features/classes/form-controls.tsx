@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import type { ComponentProps, ReactElement, ReactNode } from "react";
 import {
   Field,
@@ -53,7 +54,7 @@ export function SelectControl({
         onValueChange={(selected) => onChange(selected ?? "")}
       >
         <SelectTrigger id={name} size="sm" invalid={Boolean(error)}>
-          <SelectValue placeholder="Selecione" />
+          <SelectValue placeholder={copyPt.select} />
         </SelectTrigger>
         <SelectContent>
           {choices.map((choice) => (

@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../../i18n/pt";
 import { useEffect, useReducer, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import type { FinanceInstallmentRow, PaymentOperationInput } from "@lazuli/validators";
 import type { RouterOutputs } from "@lazuli/api";
@@ -147,9 +148,7 @@ function paymentFormError({
   previewError: boolean;
 }): string | null {
   return (
-    error ??
-    confirmationError ??
-    (previewError ? "Não foi possível calcular a prévia. Tente novamente." : null)
+    error ?? confirmationError ?? (previewError ? copyPt.unableToCalculatePreviewTryAgain : null)
   );
 }
 
@@ -249,7 +248,7 @@ function createPaymentSubmit(params: PaymentSubmitParams): () => void {
     if (confirmation.isSubmitting()) return;
     const problem = paymentSubmitProblem(params);
     if (problem || (!confirmation.uncertain && !confirmation.registered && previewPending)) {
-      setError(problem ?? "Aguarde o cálculo da prévia.");
+      setError(problem ?? copyPt.waitForThePrelim);
       setRevision((value) => value + 1);
       return;
     }
@@ -266,10 +265,10 @@ function paymentSubmitProblem({
 }: PaymentSubmitParams): string | null {
   if (confirmation.uncertain || confirmation.registered) return null;
   if (draft.items.some((item) => proofs[item.receiptId]?.file && !proofs[item.receiptId]?.fields))
-    return "Aguarde a leitura do comprovante.";
+    return copyPt.waitForTheReceiptToRead;
   const methodError = methods.some((method) => method.code === draft.method)
     ? null
-    : "Selecione uma forma de pagamento disponível.";
+    : copyPt.selectAFormOfPaymentAvailable;
   const proofError = draft.items.map((item) => proofs[item.receiptId]?.error).find(Boolean);
   return proofError || methodError || paymentDraftError(draft, preview);
 }

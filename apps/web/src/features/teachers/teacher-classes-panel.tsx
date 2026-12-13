@@ -1,4 +1,6 @@
 "use client";
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import { useId, type ReactElement } from "react";
 import { ArrowDown, ArrowDownUp, ArrowUp, BookOpen, CalendarDays, X } from "lucide-react";
 import { parseAsBoolean, parseAsStringLiteral, useQueryState, useQueryStates } from "nuqs";
@@ -89,7 +91,7 @@ function ClassFilters({
   onClear: () => void;
 }): ReactElement {
   return (
-    <div className={styles.order} role="group" aria-label="Filtrar turmas">
+    <div className={styles.order} role="group" aria-label={copyPt.filterClasses}>
       {CLASS_TYPE_OPTIONS.map((option) => (
         <Button
           key={option.value}
@@ -109,18 +111,18 @@ function ClassFilters({
         size="sm"
         variant={filters.attention ? "primary" : "secondary"}
         aria-pressed={filters.attention}
-        aria-label="Turmas com alunos em atenção ou prioridade"
-        title="Turmas com alunos em atenção ou prioridade. Pode combinar com Regular, PPT ou VIP."
+        aria-label={copyPt.classesWithStudentsInAttentionOrPriority}
+        title={copyPt.classesStudentsAttentionOrPriorityYouPptOrVip}
         onClick={() => onChange({ "atencao-turmas": !filters.attention })}
       >
-        Em atenção
+        {copyPt.needsAttention}
       </Button>
       {(filters.type || filters.attention) && (
         <Button
           size="icon-sm"
           variant="ghost"
-          aria-label="Limpar filtros"
-          title="Limpar filtros"
+          aria-label={copyPt.clearFilters}
+          title={copyPt.clearFilters}
           onClick={onClear}
         >
           <X aria-hidden="true" />
@@ -142,7 +144,7 @@ function ClassOrder({
   }) => void;
 }): ReactElement {
   return (
-    <div className={styles.order} role="group" aria-label="Ordenar turmas">
+    <div className={styles.order} role="group" aria-label={copyPt.sortClasses}>
       {CLASS_ORDER_OPTIONS.map((option) => {
         const active = order === option.value;
         const next = active ? inverseDirection(direction) : defaultClassDirection(option.value);
@@ -155,13 +157,13 @@ function ClassOrder({
             aria-pressed={active}
             aria-label={
               active
-                ? `${option.label}, ordem ${directionLabel}. Inverter ordem`
-                : `Ordenar por ${option.label.toLowerCase()}`
+                ? formatMessage(copyPt.formatOrderReverseOrder, option.label, directionLabel)
+                : formatMessage(copyPt.formatSortBy, option.label.toLowerCase())
             }
             title={
               active
-                ? `Ordem ${directionLabel}. Clique para inverter`
-                : `Ordenar por ${option.label.toLowerCase()}`
+                ? formatMessage(copyPt.formatOrderClickToReverse, directionLabel)
+                : formatMessage(copyPt.formatSortBy, option.label.toLowerCase())
             }
             onClick={() => onChange({ "ordem-turmas": option.value, "direcao-turmas": next })}
           >
@@ -194,7 +196,7 @@ function ClassViewSwitch({
   return (
     <SegmentedControl
       size="sm"
-      aria-label="Visualização das turmas do docente"
+      aria-label={copyPt.viewingTheClassesOfTheTeacher}
       value={view}
       onValueChange={(value) => {
         const next = VIEWS.find((item) => item === value);
@@ -204,13 +206,13 @@ function ClassViewSwitch({
       <SegmentedControlItem value="turmas" aria-controls={panelId}>
         <span className={styles.switchLabel}>
           <BookOpen aria-hidden="true" />
-          Turmas
+          {copyPt.classes}
         </span>
       </SegmentedControlItem>
       <SegmentedControlItem value="agenda" aria-controls={panelId}>
         <span className={styles.switchLabel}>
           <CalendarDays aria-hidden="true" />
-          Agenda
+          {copyPt.schedule}
         </span>
       </SegmentedControlItem>
     </SegmentedControl>

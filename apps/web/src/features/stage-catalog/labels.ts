@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import { formatClassScheduleType, TEACHING_HOUR_MINUTES } from "@lazuli/domain";
 import type { StageDetail, TeachingProgram } from "./types";
 
@@ -13,7 +14,7 @@ export function programLabel(program: TeachingProgram, programs: TeachingProgram
   const needsLoad = programs.some(
     (other) => other.id !== program.id && other.scheduleType === program.scheduleType,
   );
-  return needsLoad ? label + " · " + formatWeeklyHours(program) + " h/sem." : label;
+  return needsLoad ? label + " · " + formatWeeklyHours(program) + (" " + copyPt.hWeek) : label;
 }
 
 export function compactPages(pages: number[]): string {
@@ -24,7 +25,7 @@ export function compactPages(pages: number[]): string {
     else runs.push({ start: number, end: number });
   }
   return pages.length > 0
-    ? (pages.length === 1 ? "Pág. " : "Págs. ") +
+    ? (pages.length === 1 ? copyPt.pageAbbreviation + " " : copyPt.pagesAbbreviation + " ") +
         runs.map(({ start, end }) => (start === end ? String(start) : start + "–" + end)).join(", ")
     : "";
 }

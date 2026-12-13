@@ -1,3 +1,5 @@
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import Link from "next/link";
 import type { ReactElement } from "react";
 import type { RouterOutputs } from "@lazuli/api";
@@ -27,37 +29,37 @@ export function classColumns(
   const back = classListReturnUrl(params);
   const longestStage = Math.max(
     0,
-    ...rows.map((row) => (row.sharedStage?.name ?? "Individual").length),
+    ...rows.map((row) => (row.sharedStage?.name ?? copyPt.individual).length),
   );
   const stageWidth = classStageWidth(longestStage);
   return [
     {
       id: "stage",
-      header: "Estágio",
+      header: copyPt.stage,
       width: stageWidth,
       cell: (row: ClassRow) => <ClassStageLink row={row} back={back} />,
     },
     {
       id: "type",
-      header: "Modalidade",
+      header: copyPt.format2,
       cell: scheduleTypeCell,
     },
-    { id: "format", header: "Formato", cell: (row: ClassRow) => formatFormat(row.format) },
+    { id: "format", header: copyPt.format, cell: (row: ClassRow) => formatFormat(row.format) },
     {
       id: "teacher",
-      header: "Docente",
+      header: copyPt.teacher,
       width: COLUMN_WIDTHS.teacher,
-      cell: (row: ClassRow) => row.currentTeacher?.name ?? "Sem docente",
+      cell: (row: ClassRow) => row.currentTeacher?.name ?? copyPt.noTeacher,
     },
     {
       id: "schedule",
-      header: "Horários",
+      header: copyPt.timetables,
       width: COLUMN_WIDTHS.schedule,
       cell: scheduleCell,
     },
     {
       id: "occupancy",
-      header: "Ocupação",
+      header: copyPt.occupancy,
       width: COLUMN_WIDTHS.occupancy,
       numeric: true,
       cell: occupancyCell,
@@ -71,10 +73,10 @@ function classStageWidth(length: number): "wide" | "medium" | "standard" {
 }
 
 function ClassStageLink({ row, back }: { row: ClassRow; back: string }): ReactElement {
-  const stage = row.sharedStage?.name ?? "Individual";
+  const stage = row.sharedStage?.name ?? copyPt.individual;
   return (
     <Link
-      aria-label={`Abrir turma ${stage} (${row.portalClassName})`}
+      aria-label={formatMessage(copyPt.formatOpenClass2, stage, row.portalClassName)}
       className="font-medium text-interactive underline-offset-2 hover:underline focus-visible:shadow-focus"
       href={`/turmas/${row.id}?voltar=${encodeURIComponent(back)}`}
     >
@@ -103,10 +105,13 @@ function scheduleCell(row: ClassRow): ReactElement {
 
 function occupancyCell({ occupancy, capacity }: ClassRow): ReactElement {
   const indicator = classOccupancyIndicator(occupancy, capacity);
-  const detail = `${indicator.label}. Capacidade máxima: ${capacity} alunos.`;
+  const detail = formatMessage(copyPt.formatMaximumCapacityStudents, indicator.label, capacity);
   return (
     <Tooltip>
-      <TooltipTrigger render={<span tabIndex={0} />} aria-label={`${occupancy} alunos. ${detail}`}>
+      <TooltipTrigger
+        render={<span tabIndex={0} />}
+        aria-label={formatMessage(copyPt.formatStudents2, occupancy, detail)}
+      >
         <Badge variant={indicator.variant}>
           <span className="font-numeric">{occupancy}</span>
         </Badge>

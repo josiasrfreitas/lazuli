@@ -1,4 +1,6 @@
 "use client";
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import type { JSX as ReactJSX } from "react";
 import { createContext, useContext } from "react";
 import { DollarSign, FileText, Handshake } from "lucide-react";
@@ -21,17 +23,22 @@ export function InstallmentRowActions({
   const actions = useContext(InstallmentActionsContext);
   if (!actions) return null;
   const disabled = row.collectibleBalanceCents <= 0;
-  const identity = `parcela ${row.sequenceNumber} de ${row.payer.name}, vencimento ${formatDateOnlyBR(row.dueDate)}`;
+  const identity = formatMessage(
+    copyPt.formatInstallmentOfDue,
+    row.sequenceNumber,
+    row.payer.name,
+    formatDateOnlyBR(row.dueDate),
+  );
   if (row.status === "PAID")
     return (
       <Button
         type="button"
         size="sm"
         variant="ghost"
-        aria-label={`Ver comprovante: ${identity}`}
+        aria-label={formatMessage(copyPt.formatViewProofOfPayment, identity)}
         onClick={() => actions.viewProof(row)}
       >
-        <FileText aria-hidden="true" /> Ver comprovante
+        <FileText aria-hidden="true" /> {copyPt.seeProof}
       </Button>
     );
   if (row.status === "WAIVED") return null;
@@ -39,8 +46,8 @@ export function InstallmentRowActions({
     <TooltipProvider>
       <div className="flex items-center justify-end gap-1">
         {[
-          { label: "Registrar pagamento", Icon: DollarSign, action: actions.receive },
-          { label: "Negociar", Icon: Handshake, action: actions.negotiate },
+          { label: copyPt.registerPayment, Icon: DollarSign, action: actions.receive },
+          { label: copyPt.negotiate, Icon: Handshake, action: actions.negotiate },
         ].map(({ label, Icon, action }) => (
           <Tooltip key={label}>
             <TooltipTrigger
@@ -57,7 +64,7 @@ export function InstallmentRowActions({
             >
               <Icon aria-hidden="true" />
             </TooltipTrigger>
-            <TooltipContent>{disabled ? "Parcela sem saldo em aberto" : label}</TooltipContent>
+            <TooltipContent>{disabled ? copyPt.partWithoutOpenBalance : label}</TooltipContent>
           </Tooltip>
         ))}
       </div>

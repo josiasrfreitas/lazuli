@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 import { FormSection } from "@lazuli/ui";
 import { OrganizationFields } from "./create-organization";
@@ -18,10 +19,10 @@ export type ClassFieldsProps = {
 export function ClassCreateFields(props: ClassFieldsProps): ReactElement {
   return (
     <div className="space-y-5">
-      <FormSection title="Modalidade">
+      <FormSection title={copyPt.format2}>
         <OrganizationFields {...props} />
       </FormSection>
-      <FormSection title="Horários">
+      <FormSection title={copyPt.timetables}>
         <ScheduleFields {...props} />
       </FormSection>
     </div>

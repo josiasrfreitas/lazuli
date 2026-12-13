@@ -1,5 +1,6 @@
 "use client";
-
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 import { BookScheduleSummary } from "./book-schedule";
 import { parseDateBR } from "~/lib/masks";
@@ -49,14 +50,14 @@ export function SetupParties(
   return (
     <div className={styles.fields}>
       {!props.studentKnown && (
-        <FormSection title="Aluno">
+        <FormSection title={copyPt.student}>
           <ContractStudentField {...props} />
         </FormSection>
       )}
-      <FormSection title="Responsável financeiro">
+      <FormSection title={copyPt.financialOfficer}>
         <ContractPayerFields {...props} showCopyHint keepCopyVisible expanded />
       </FormSection>
-      <FormSection title="Período do contrato">
+      <FormSection title={copyPt.contractPeriod}>
         <div className={styles.dates}>
           <TermFields {...props} />
           {props.billingFirstDueDate ? (
@@ -68,8 +69,8 @@ export function SetupParties(
           ) : (
             <TextField
               name="billingFirstDueDate"
-              label="Primeiro vencimento"
-              placeholder="dd/mm/aaaa"
+              label={copyPt.firstDueDate}
+              placeholder={copyPt.ddMmYyyyLabel}
               date
               maskedDate
               value={props.fields.billingFirstDueDate ?? props.fields.firstDueDate}
@@ -94,11 +95,11 @@ function RenewalFirstDueDate({
 }): ReactElement {
   return (
     <Field name="renewal-first-due" className="max-w-48">
-      <Label>Primeiro vencimento</Label>
+      <Label>{copyPt.firstDueDate}</Label>
       <Input
         size="sm"
         name="renewal-first-due"
-        placeholder="dd/mm/aaaa"
+        placeholder={copyPt.ddMmYyyyLabel}
         inputMode="numeric"
         value={value}
         invalid={Boolean(error)}
@@ -134,12 +135,12 @@ function TuitionPaymentPlan({ fields, errors, change }: FormProps): ReactElement
   return (
     <div className={styles.installmentField}>
       <Field name="installmentCount">
-        <Label>Parcelas mensais</Label>
+        <Label>{copyPt.monthlyInstallments}</Label>
         <Input
           size="sm"
           name="installmentCount"
           autoComplete="off"
-          placeholder="Ex.: 12"
+          placeholder={copyPt.example12}
           inputMode="numeric"
           disabled={fullScholarship}
           value={fullScholarship ? "0" : count}
@@ -162,26 +163,36 @@ function TuitionPreview({ preview, fields, offer }: FormProps): ReactElement {
   const fullScholarship = fields.scholarshipMode === "FULL";
   const onTime = onTimePlanLabel({ preview, fields, offer });
   return (
-    <dl className={styles.tuitionTotal} aria-label="Resumo das mensalidades" aria-live="polite">
+    <dl
+      className={styles.tuitionTotal}
+      aria-label={copyPt.summaryOfMonthlyPayments}
+      aria-live="polite"
+    >
       <div>
-        <dt>Pagamento</dt>
-        <dd>{fullScholarship ? "Bolsa integral" : setupPlanLabel(preview)}</dd>
-        {fullScholarship && <p>Sem cobrança de mensalidades.</p>}
-        {onTime && <p>Até o vencimento: {onTime}</p>}
+        <dt>{copyPt.payment}</dt>
+        <dd>{fullScholarship ? copyPt.fullScholarship : setupPlanLabel(preview)}</dd>
+        {fullScholarship && <p>{copyPt.noTuitionCharges}</p>}
+        {onTime && (
+          <p>
+            {copyPt.untilDueDate} {onTime}
+          </p>
+        )}
       </div>
       <div>
-        <dt>Total de mensalidades</dt>
-        <dd>{preview ? money(preview.principalAmountCents) : "A definir"}</dd>
+        <dt>{copyPt.totalMonthlyPayments}</dt>
+        <dd>{preview ? money(preview.principalAmountCents) : copyPt.tbd}</dd>
       </div>
       <div>
-        <dt>Vigência</dt>
+        <dt>{copyPt.effectivePeriod}</dt>
         <dd>
           {fields.firstDueDate && fields.endsOn
             ? `${fields.firstDueDate} → ${fields.endsOn}`
-            : "Datas a definir"}
+            : copyPt.datesToBeDefined}
         </dd>
         {preview && preview.installments.length > 0 && (
-          <p>Primeiro vencimento em {formatDateOnlyBR(preview.installments[0]?.dueDate)}</p>
+          <p>
+            {copyPt.firstDueDateIn} {formatDateOnlyBR(preview.installments[0]?.dueDate)}
+          </p>
         )}
       </div>
     </dl>
@@ -192,25 +203,25 @@ function SchoolConditions({ offer, fields }: FormProps): ReactElement | null {
   if (!offer) return null;
   return (
     <details className={`${styles.disclosure} ${styles.schoolConditions}`}>
-      <summary>Condições da escola</summary>
+      <summary>{copyPt.schoolConditions}</summary>
       <dl className={`${styles.reviewList} ${styles.schoolConditionsList}`}>
         <div>
           <ConditionLabel
-            label="Mensalidade de referência"
+            label={copyPt.referenceMonth}
             help="Valor definido em Ajustes para orientar a negociação. O valor acordado pode ser maior ou menor, respeitando o piso calculado pelo desconto máximo."
           />
           <dd>{money(offer.tuitionCeilingCents)}</dd>
         </div>
         <div>
           <ConditionLabel
-            label="Desconto máximo"
+            label={copyPt.maximumDiscount}
             help="Define o piso da mensalidade acordada em relação ao valor de referência. Não há limite máximo para o valor negociado."
           />
           <dd>{offer.maximumDiscountPct.toLocaleString("pt-BR")}%</dd>
         </div>
         <div>
           <ConditionLabel
-            label="Pontualidade padrão"
+            label={copyPt.standardPunctuation}
             help="Desconto para pagamento até o vencimento. Quando há bolsa de mensalidade, este desconto fica em zero."
           />
           <dd>
@@ -222,17 +233,17 @@ function SchoolConditions({ offer, fields }: FormProps): ReactElement | null {
         </div>
         <div>
           <ConditionLabel
-            label="Juros"
+            label={copyPt.interestCharges}
             help="Taxa mensal cobrada por atraso, proporcional aos dias vencidos e calculada com mês de 30 dias."
           />
           <dd>
-            {offer.interestRatePctMonthly.toLocaleString("pt-BR")}% ao mês · proporcional aos dias
-            (base de 30 dias)
+            {offer.interestRatePctMonthly.toLocaleString("pt-BR")}
+            {copyPt.percentPerMonthProratedByDay30DayMonth}
           </dd>
         </div>
         <div>
           <ConditionLabel
-            label="Multa rescisória"
+            label={copyPt.rescissoryFine}
             help="Percentual registrado no contrato para uma eventual rescisão."
           />
           <dd>{offer.cancellationFeePct.toLocaleString("pt-BR")}%</dd>
@@ -254,7 +265,7 @@ function ConditionLabel({ label, help }: { label: string; help: string }): React
               variant="ghost"
               size="icon-sm"
               className="size-6"
-              aria-label={`Sobre ${label}`}
+              aria-label={formatMessage(copyPt.formatAbout, label)}
             />
           }
         >
@@ -294,9 +305,7 @@ export function SetupReview({
         onEdit={onEdit}
         billingFirstDueDate={billingFirstDueDate}
       />
-      <p className={styles.help}>
-        Ao concluir, as cobranças ficarão disponíveis no financeiro do aluno.
-      </p>
+      <p className={styles.help}>{copyPt.onceYouFinishTheChargesWillAppearInThe}</p>
     </div>
   );
 }
@@ -317,30 +326,30 @@ function ReviewParties({
   const sameName = Boolean(student.trim()) && student.trim() === payer.trim();
   return (
     <FormSection
-      title="Responsável e período"
+      title={copyPt.guardianAndTerm}
       action={
         <Button type="button" variant="text" size="inline" onClick={() => onEdit("parties")}>
-          Editar
+          {copyPt.edit}
         </Button>
       }
     >
       <dl className={styles.reviewList}>
         <div>
-          <dt>{sameName ? "Aluno e responsável financeiro" : "Aluno"}</dt>
+          <dt>{sameName ? copyPt.studentAndFinancialOfficer : copyPt.student}</dt>
           <dd>{student}</dd>
         </div>
         {!sameName && (
           <div>
-            <dt>Responsável financeiro</dt>
+            <dt>{copyPt.financialOfficer}</dt>
             <dd>{payer}</dd>
           </div>
         )}
         <div>
-          <dt>Vigência</dt>
+          <dt>{copyPt.effectivePeriod}</dt>
           <dd>{contractPeriodLabel(fields)}</dd>
         </div>
         <div>
-          <dt>Primeiro vencimento</dt>
+          <dt>{copyPt.firstDueDate}</dt>
           <dd>
             {preview?.installments[0]
               ? formatDateOnlyBR(preview.installments[0].dueDate)
@@ -360,27 +369,31 @@ function ReviewTuition({
   const enrollmentFee = Math.round(Number(fields.enrollmentFee.replace(",", ".")) * CENTS_PER_REAL);
   return (
     <FormSection
-      title="Mensalidades"
+      title={copyPt.tuitionPayments}
       action={
         <Button type="button" variant="text" size="inline" onClick={() => onEdit("tuition")}>
-          Editar
+          {copyPt.edit}
         </Button>
       }
     >
       <div className={styles.reviewAmount}>
         <strong>{setupPlanLabel(preview)}</strong>
-        {preview && <span>Total {money(preview.principalAmountCents)}</span>}
+        {preview && (
+          <span>
+            {copyPt.total} {money(preview.principalAmountCents)}
+          </span>
+        )}
       </div>
       {fields.scholarshipMode !== "NONE" && (
         <p className={styles.help}>
-          Bolsa de {fields.scholarshipMode === "FULL" ? "100" : fields.scholarshipPct}% ·{" "}
-          {fields.scholarshipAgreement}
+          {copyPt.scholarshipOf} {fields.scholarshipMode === "FULL" ? "100" : fields.scholarshipPct}
+          % · {fields.scholarshipAgreement}
         </p>
       )}
       <p className={styles.help}>
         {enrollmentFee > 0
-          ? `Taxa de matrícula ${money(enrollmentFee)} · vence em ${fields.agreedOn}`
-          : "Sem taxa de matrícula"}
+          ? formatMessage(copyPt.formatEnrollmentFeeDue, money(enrollmentFee), fields.agreedOn)
+          : copyPt.noEnrollmentFee}
       </p>
       <ReviewSchedule preview={preview} />
     </FormSection>
@@ -391,14 +404,14 @@ function ReviewSchedule({ preview }: Pick<FormProps, "preview">): ReactElement |
   if (!preview || preview.installments.length === 0) return null;
   return (
     <details className={styles.disclosure}>
-      <summary>Ver vencimentos</summary>
+      <summary>{copyPt.seeDueDates}</summary>
       <table className={styles.calendar}>
-        <caption className="sr-only">Cobranças das mensalidades</caption>
+        <caption className="sr-only">{copyPt.collectionsOfMonthlyPayments}</caption>
         <thead>
           <tr>
-            <th scope="col">Parcela</th>
-            <th scope="col">Vencimento</th>
-            <th scope="col">Valor</th>
+            <th scope="col">{copyPt.installment}</th>
+            <th scope="col">{copyPt.dueDate}</th>
+            <th scope="col">{copyPt.amount}</th>
           </tr>
         </thead>
         <tbody>
@@ -432,10 +445,10 @@ function ReviewMaterial({
     .filter((code): code is string => Boolean(code));
   return (
     <FormSection
-      title="Material"
+      title={copyPt.materials}
       action={
         <Button type="button" variant="text" size="inline" onClick={() => onEdit("material")}>
-          Editar
+          {copyPt.edit}
         </Button>
       }
     >
@@ -470,10 +483,10 @@ export function ContractBooksReview({
   material: SetupMaterial;
 }): ReactElement {
   const books = contractBooks(value);
-  if (books.length === 0) return <p className={styles.help}>Nenhum livro neste contrato.</p>;
+  if (books.length === 0) return <p className={styles.help}>{copyPt.noBooksInThisContract}</p>;
   const charged = books.filter((book) => book.acquisition).length;
   const headline = [
-    books.length === 1 ? "1 livro" : `${books.length} livros`,
+    books.length === 1 ? "1 livro" : formatMessage(copyPt.formatBooks, books.length),
     chargedLabel(charged, books.length),
   ].join(" · ");
   return (
@@ -484,7 +497,7 @@ export function ContractBooksReview({
           <li key={index}>
             <span className="text-foreground">
               {material.stages.data?.find((stage) => stage.id === book.stageId)?.internalCode ??
-                "Livro a definir"}
+                copyPt.bookToSet}
             </span>
             {" · "}
             {book.acquisition && material.prices.data ? (
@@ -508,7 +521,7 @@ export function ContractBooksReview({
 
 function bookPaymentLabel(book: ReturnType<typeof contractBooks>[number]): string {
   return book.acquisitionSemester
-    ? `Reservado para o ${book.acquisitionSemester}º semestre`
+    ? formatMessage(copyPt.formatReservedForSemester, book.acquisitionSemester)
     : "Reservado, data em aberto";
 }
 
@@ -523,22 +536,24 @@ function MaterialQuoteReview({
   bookCodes: string[];
   billingFirstDueDate: string | undefined;
 }): ReactElement {
-  if (fields.materialPayment === "NONE") return <p className={styles.help}>Sem nova aquisição.</p>;
+  if (fields.materialPayment === "NONE")
+    return <p className={styles.help}>{copyPt.noNewAcquisition2}</p>;
   return (
     <>
-      <p className={styles.bookNames}>{bookCodes.join(" · ") || "Livros a definir"}</p>
+      <p className={styles.bookNames}>{bookCodes.join(" · ") || copyPt.booksToSet}</p>
       <MaterialQuoteSummary fields={fields} material={material} />
       {fields.materialScholarshipMode !== "NONE" && (
         <p className={styles.help}>
-          Bolsa de{" "}
+          {copyPt.scholarshipOf}{" "}
           {fields.materialScholarshipMode === "FULL" ? "100" : fields.materialScholarshipPct}% ·{" "}
           {fields.materialScholarshipAgreement}
         </p>
       )}
       {material.effective && material.effective.receivableCents > 0 && (
         <p className={styles.help}>
-          Valor do material a receber: {money(material.effective.receivableCents)}, com vencimento
-          em {billingFirstDueDate ?? fields.billingFirstDueDate ?? fields.firstDueDate}.
+          {copyPt.valueOfTheMaterialToBeReceivedLabel} {money(material.effective.receivableCents)}
+          {copyPt.suffixWithADueDateOf}{" "}
+          {billingFirstDueDate ?? fields.billingFirstDueDate ?? fields.firstDueDate}.
         </p>
       )}
     </>
@@ -546,7 +561,7 @@ function MaterialQuoteReview({
 }
 
 function chargedLabel(charged: number, total: number): string {
-  if (charged === 0) return "só reservados";
-  if (charged < total) return `${charged} com cobrança`;
-  return total === 1 ? "com cobrança" : "todos com cobrança";
+  if (charged === 0) return copyPt.reservedOnly;
+  if (charged < total) return formatMessage(copyPt.formatWithCharges, charged);
+  return total === 1 ? copyPt.withCharges : copyPt.allWithCharges;
 }

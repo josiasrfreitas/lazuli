@@ -1,5 +1,6 @@
 "use client";
-
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import type { JSX as ReactJSX } from "react";
 import { useCallback, useEffect, useState, type Dispatch, type SetStateAction } from "react";
 import { RotateCcw, UserPlus } from "lucide-react";
@@ -19,12 +20,12 @@ const SHORT_PREVIEW_MINUTES = 10;
 const MILLISECONDS_PER_MINUTE = 60_000;
 const names = [
   "Ana Beatriz Martins",
-  "Marcos Vinícius Costa",
+  copyPt.marcosViniciusCosta,
   "Carlos Eduardo Lima",
   "Beatriz Oliveira Santos",
-  "João Pedro Almeida",
+  copyPt.joaoPedroAlmeida,
   "Maria Clara Nascimento",
-  "Letícia Fernandes",
+  copyPt.leticiaFernandes,
   "Rafael Souza",
   "Sofia Rodrigues",
   "Gabriel Ferreira",
@@ -33,7 +34,7 @@ const roster: AttendanceReviewData["snapshot"]["entries"] = names.map((name, ind
   enrollmentId: `preview-enrollment-${index}`,
   studentId: `preview-student-${index}`,
   name,
-  stage: "Essentials 1",
+  stage: copyPt.essentials1,
   status: "ABSENT",
 }));
 function declaration(index: number): AttendanceReviewStatus["declarations"][number] {
@@ -77,7 +78,7 @@ function usePreviewAttendance(): PreviewAttendance {
           ? current
           : [...current, next],
       );
-      setNotice(`Presença recebida de ${next.name}. Ela já aparece como presente na lista.`);
+      setNotice(formatMessage(copyPt.formatCheckInReceivedFromTheyAreNowMarkedPresent, next.name));
     },
     [confirmed],
   );
@@ -86,7 +87,7 @@ function usePreviewAttendance(): PreviewAttendance {
     setConfirmed(true);
     setStamp(new Date().toISOString());
     setRound((value) => value + 1);
-    setNotice("Chamada confirmada na prévia. Nenhum registro real foi alterado.");
+    setNotice(copyPt.attendanceConfirmedAdvanceNoActualRecordsHaveBeenAltered);
   }
   function reset(): void {
     setConfirmed(false);
@@ -144,11 +145,11 @@ function usePreviewSharing(setNotice: (value: string) => void): PreviewSharing {
       expiresAt: new Date(Date.now() + minutes * MILLISECONDS_PER_MINUTE),
     });
     setPreviousLink(true);
-    setNotice("QR e link de demonstração abertos. Você já pode simular um envio.");
+    setNotice(copyPt.demoQrCodeLinkOpenYouNowSimulateSubmission);
   }
   function close(): void {
     setAccess(null);
-    setNotice("Link encerrado. As presenças recebidas continuam na lista.");
+    setNotice(copyPt.theIncomingAttendanceRecordsAreStillOnTheList);
   }
   function reset(): void {
     setAccess(null);
@@ -228,8 +229,8 @@ function PreviewPage({
 }): ReactJSX.Element {
   return (
     <TeacherPage
-      title="Essentials 1"
-      description="Chamada · prévia interativa · aula online"
+      title={copyPt.essentials1}
+      description={copyPt.attendanceInteractivePreviewOnlineLesson}
       back="/professor/agenda"
     >
       <PreviewTools
@@ -270,7 +271,7 @@ function PreviewTools({
 }): ReactJSX.Element {
   return (
     <div className={styles.previewTools}>
-      <p>Alunos fictícios. Nenhuma presença real é gravada.</p>
+      <p>{copyPt.noRealAttendanceIsRecorded}</p>
       <div className={styles.actions}>
         <Button
           variant="secondary"
@@ -278,10 +279,10 @@ function PreviewTools({
           disabled={!access || confirmed || next === -1}
           onClick={() => receive(next)}
         >
-          <UserPlus aria-hidden="true" /> Simular envio
+          <UserPlus aria-hidden="true" /> {copyPt.simulateUpload}
         </Button>
         <Button variant="ghost" size="compact-responsive" onClick={reset}>
-          <RotateCcw aria-hidden="true" /> Reiniciar
+          <RotateCcw aria-hidden="true" /> {copyPt.reset}
         </Button>
       </div>
     </div>
@@ -300,7 +301,7 @@ function PreviewShareControls({
       status={{
         format: "ONLINE",
         restriction: attendance.confirmed
-          ? "Chamada conferida. Reinicie a prévia para receber novos envios."
+          ? copyPt.attendanceCheckedRestartThePreviewToReceiveNewUploads
           : null,
         active: Boolean(sharing.access),
       }}

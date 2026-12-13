@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import type { JSX as ReactJSX } from "react";
 import { useState } from "react";
 import { createParser, parseAsString, useQueryState } from "nuqs";
@@ -37,8 +38,8 @@ export function TeacherStudents(): ReactJSX.Element {
   );
   return (
     <TeacherPage
-      title="Alunos"
-      description="Saúde, frequência e média de cada aluno atual"
+      title={copyPt.students}
+      description={copyPt.healthAttendanceAndAverageOfEachCurrentStudent}
       actions={
         rows && (
           <span className={styles.count}>
@@ -62,13 +63,13 @@ export function TeacherStudents(): ReactJSX.Element {
             onClick={() => void setAttention(attention ? null : true)}
           >
             <TriangleAlert aria-hidden="true" className="size-4" />
-            Em atenção
+            {copyPt.needsAttention}
             <span className={rowStyles.attentionCount}>{flagged.size}</span>
           </button>
         )}
       </DirectoryTools>
       <TeacherQueryState
-        loading={<TeacherListLoading kind="students" label="Carregando seus alunos" />}
+        loading={<TeacherListLoading kind="students" label={copyPt.loadingYourStudents} />}
         pending={query.isPending}
         error={query.error}
         retry={() => void query.refetch()}
@@ -84,15 +85,15 @@ export function TeacherStudent({ id }: { id: string }): ReactJSX.Element {
   const [lesson, setLesson] = useState<string | null>(null);
   return (
     <TeacherPage
-      title={query.data?.name ?? "Aluno"}
+      title={query.data?.name ?? copyPt.student}
       description={
         query.data?.classes.map((row) => row.name).join(" · ") ||
-        "Registros sob sua responsabilidade"
+        copyPt.recordsUnderYourResponsibility
       }
       back="/professor/alunos"
     >
       <TeacherQueryState
-        label="Carregando aluno"
+        label={copyPt.loadingStudent}
         pending={query.isPending}
         error={query.error}
         retry={() => void query.refetch()}

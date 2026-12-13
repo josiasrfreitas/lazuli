@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt.json";
 import { useId, type CSSProperties, type ReactElement } from "react";
 import { RefreshCw } from "lucide-react";
 import { Button } from "../button";
@@ -75,7 +76,7 @@ export function CalendarSurface(props: SurfaceProps): ReactElement {
       <div
         className="lz-calendar-viewport"
         role="region"
-        aria-label={props.label ?? (view === "day" ? "Agenda diária" : "Agenda semanal")}
+        aria-label={props.label ?? (view === "day" ? copyPt.dailySchedule : copyPt.weeklySchedule)}
         tabIndex={0}
         ref={layout.timelineRef}
         onPointerMove={layout.hover.onPointerMove}
@@ -220,7 +221,7 @@ function CalendarSurfaceError({ props }: { props: SurfaceProps }): ReactElement 
       {props.onRetry && (
         <Button type="button" variant="secondary" size="sm" onClick={props.onRetry}>
           <RefreshCw />
-          Tentar novamente
+          {copyPt.tryAgain2}
         </Button>
       )}
     </div>

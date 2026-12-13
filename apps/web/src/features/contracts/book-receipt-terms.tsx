@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import { useId, useState, type ReactElement } from "react";
 import type { ContractMaterialInput } from "@lazuli/validators";
 import { SelectControl } from "~/features/classes/form-controls";
@@ -49,7 +50,7 @@ export function BookReceiptTerms({
       });
       setError("");
     } catch (error_) {
-      setError(error_ instanceof Error ? error_.message : "Confira os valores do livro.");
+      setError(error_ instanceof Error ? error_.message : copyPt.checkTheBookValues);
     }
   }
   return (
@@ -57,7 +58,7 @@ export function BookReceiptTerms({
       {amount > 0 && (
         <SelectControl
           name={id}
-          label="Forma de pagamento"
+          label={copyPt.paymentMethod}
           value={terms.receivedMethod ?? ""}
           choices={(methods.data ?? []).map((method) => ({
             value: method.code,
@@ -81,12 +82,12 @@ export function BookReceiptTerms({
         <BookCardTerms id={id} terms={terms} prices={prices} update={update} />
       )}
       <p className="self-end text-sm">
-        {amount > 0 ? "Valor pago" : "Bolsa integral"} · <strong>{money(amount)}</strong>
+        {amount > 0 ? copyPt.valuePaid : copyPt.fullScholarship} · <strong>{money(amount)}</strong>
       </p>
       {allowAgreement && <BookAgreement terms={terms} change={update} />}
       {methods.isError && (
         <button type="button" onClick={() => void methods.refetch()}>
-          Tentar carregar formas de pagamento
+          {copyPt.tryLoadingPaymentMethods}
         </button>
       )}
       {error && <p role="alert">{error}</p>}
@@ -110,8 +111,8 @@ function BookCardTerms({
     <>
       {manual && (
         <BookPercentField
-          label="Taxa do cartão (%)"
-          placeholder="Ex.: 2,5"
+          label={copyPt.cardRatePercent}
+          placeholder={copyPt.exampleDecimalTwoPointFive}
           maximum={99.9999}
           value={terms.cardFeeOverridePct}
           change={(rate) => update({ ...terms, cardFeeOverridePct: rate })}
@@ -119,7 +120,7 @@ function BookCardTerms({
       )}
       <SelectControl
         name={id + "-parcelas"}
-        label="Parcelas no cartão"
+        label={copyPt.cardInstallments}
         value={String(terms.installmentCount)}
         choices={(manual
           ? Array.from({ length: 12 }, (_entry, index) => String(index + 1))

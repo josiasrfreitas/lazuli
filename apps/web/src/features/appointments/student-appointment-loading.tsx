@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 import { DialogHeader, DialogTitle, DialogFooter, InlineSkeleton } from "@lazuli/ui";
 
@@ -5,7 +6,7 @@ export function AppointmentLoadingHeader(): ReactElement {
   return (
     <DialogHeader>
       <DialogTitle>
-        <span className="sr-only">Carregando atendimento</span>
+        <span className="sr-only">{copyPt.loadingAppointment}</span>
         <InlineSkeleton className="h-6 w-56 max-w-full" aria-hidden="true" />
       </DialogTitle>
       <div className="flex flex-wrap gap-4 border-b border-border py-3" aria-hidden="true">
@@ -20,7 +21,7 @@ export function AppointmentLoadingHeader(): ReactElement {
 export function AppointmentLoadingBody(): ReactElement {
   return (
     <div role="status" aria-busy="true" className="grid gap-6 py-2">
-      <span className="sr-only">Carregando detalhes do atendimento</span>
+      <span className="sr-only">{copyPt.loadingAppointmentDetails}</span>
       {[0, 1].map((section) => (
         <div key={section} className="grid gap-3" aria-hidden="true">
           <InlineSkeleton className="h-4 w-48 max-w-full" />

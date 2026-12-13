@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import type { JSX as ReactJSX } from "react";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
@@ -21,18 +22,18 @@ export function LeadEnrollment({ candidate }: { candidate: Candidate }): ReactJS
           render={<Link href={`/alunos/${candidate.studentId}`} />}
         >
           <ArrowUpRight />
-          Abrir aluno
+          {copyPt.openStudent}
         </Button>
       ) : (
         candidate.status === "WAITING" &&
         (waitingForPlacement ? (
           <p className="text-caption text-muted-foreground">
-            Conclua o nivelamento para criar o aluno.
+            {copyPt.completeThePlacementTestToCreateTheStudent}
           </p>
         ) : (
           <Button size="compact-responsive" onClick={() => setOpen(true)}>
             <UserRoundPlus />
-            Criar aluno
+            {copyPt.createStudent}
           </Button>
         ))
       )}

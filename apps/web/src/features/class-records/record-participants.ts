@@ -1,3 +1,5 @@
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import { purposes } from "~/features/appointments/shared";
 import type { ClassRecord } from "./shared";
 
@@ -40,8 +42,8 @@ export function lessonParticipants(data: ClassRecord): LessonParticipant[] {
     name: row.name,
     description:
       data.session.scheduleType === "PERSONALIZED" && row.stage
-        ? `Aluno da turma · ${row.stage}`
-        : "Aluno da turma",
+        ? formatMessage(copyPt.formatClassStudent, row.stage)
+        : copyPt.classStudent,
     kind: "student",
     status: studentStatus(row.status, recorded || recordedIds.has(row.enrollmentId)),
     colorKey: row.studentId,
@@ -50,7 +52,7 @@ export function lessonParticipants(data: ClassRecord): LessonParticipant[] {
     key: `appointment-${guest.id}`,
     id: guest.id,
     name: guest.student.fullName,
-    description: `Convidado · ${purposes[guest.purpose]}`,
+    description: formatMessage(copyPt.formatGuest, purposes[guest.purpose]),
     kind: "appointment",
     status: guestStatus(guest.status),
     colorKey: guest.student.id,
@@ -59,7 +61,7 @@ export function lessonParticipants(data: ClassRecord): LessonParticipant[] {
     key: `experimental-${visit.id}`,
     id: visit.id,
     name: visit.candidate.fullName,
-    description: "Convidado · Aula experimental",
+    description: copyPt.guestTrialLesson,
     kind: "experimental",
     status: guestStatus(visit.status),
     colorKey: visit.candidate.studentId ?? visit.candidate.id,

@@ -1,5 +1,6 @@
 "use client";
-
+import { formatMessage } from "../../../i18n/format-message";
+import copyPt from "../../../i18n/pt";
 import type { ReactElement } from "react";
 import type { RouterOutputs } from "@lazuli/api";
 import { Activity, ChevronDown, Info } from "lucide-react";
@@ -26,16 +27,16 @@ import loading from "./student-loading.module.css";
 
 type Health = RouterOutputs["students"]["health"];
 const LABELS = {
-  attendance: "Frequência",
-  grades: "Notas",
-  occurrences: "Ocorrências",
-  interventions: "Intervenções",
+  attendance: copyPt.attendance,
+  grades: copyPt.grades,
+  occurrences: copyPt.incidents,
+  interventions: copyPt.interventions,
 };
 const LEVELS = {
-  HEALTHY: { label: "Vínculo saudável", variant: "success" },
-  ATTENTION: { label: "Requer atenção", variant: "warning" },
-  PRIORITY: { label: "Acompanhamento prioritário", variant: "destructive" },
-  INSUFFICIENT_DATA: { label: "Em formação", variant: "neutral" },
+  HEALTHY: { label: copyPt.healthyLink, variant: "success" },
+  ATTENTION: { label: copyPt.needsAttention3, variant: "warning" },
+  PRIORITY: { label: copyPt.priorityMonitoring, variant: "destructive" },
+  INSUFFICIENT_DATA: { label: copyPt.inTraining, variant: "neutral" },
 } as const;
 const number = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 });
 
@@ -45,7 +46,7 @@ export function StudentHealth({ studentId }: { studentId: string }): ReactElemen
     <section className={styles.health} aria-labelledby="student-health-title">
       <HealthHeader health={query.data} studentId={studentId} />
       {query.isError && (
-        <ProfileError message="Score indisponível." onRetry={() => void query.refetch()} />
+        <ProfileError message={copyPt.scoreUnavailable2} onRetry={() => void query.refetch()} />
       )}
       {!query.isError && query.data && <HealthReading health={query.data} />}
       {!query.isError && !query.data && <HealthLoading />}
@@ -72,7 +73,7 @@ function HealthHeader({
   return (
     <header className={styles.sectionHeading}>
       <h2 id="student-health-title">
-        <Activity aria-hidden="true" /> Saúde do vínculo
+        <Activity aria-hidden="true" /> {copyPt.linkHealth}
         {studentId && <StudentHealthRefresh key={studentId} studentId={studentId} />}
       </h2>
       {health ? (
@@ -82,7 +83,7 @@ function HealthHeader({
           size="icon-sm"
           variant="ghost"
           disabled
-          aria-label="Como o health score é calculado"
+          aria-label={copyPt.howTheHealthScoreIsCalculated}
         >
           <Info aria-hidden="true" />
         </Button>
@@ -103,7 +104,7 @@ function HealthReading({ health }: { health: Health }): ReactElement {
         <div className={styles.healthStatus}>
           <Badge variant={level.variant}>{level.label}</Badge>
           <span>
-            {health.score === null ? "Aguardando registros do período" : "Health score do aluno"}
+            {health.score === null ? copyPt.waitingForPeriodRecords : copyPt.studentHealthScore}
           </span>
         </div>
       </div>
@@ -114,7 +115,7 @@ function HealthReading({ health }: { health: Health }): ReactElement {
           min={0}
           max={100}
           value={health.score}
-          aria-label={`Saúde do vínculo: ${health.score} de 100`}
+          aria-label={formatMessage(copyPt.formatEnrollmentHealthOutOf100, health.score)}
         />
       )}
       <dl className={styles.healthIndicators}>
@@ -126,8 +127,9 @@ function HealthReading({ health }: { health: Health }): ReactElement {
         ))}
       </dl>
       <p className={styles.supporting}>
-        {health.from ? "Período letivo atual" : "Sem matrícula no período atual"}
-        {health.score !== null && ` · ${health.availableIndicators} de 4 indicadores disponíveis`}
+        {health.from ? copyPt.currentSchoolPeriod : copyPt.noEnrollmentInTheCurrentPeriod}
+        {health.score !== null &&
+          formatMessage(copyPt.formatOf4IndicatorsAvailable, health.availableIndicators)}
       </p>
     </div>
   );
@@ -135,12 +137,18 @@ function HealthReading({ health }: { health: Health }): ReactElement {
 
 function indicatorValue(health: Health, indicator: Health["indicators"][number]): string {
   if (indicator.key === "occurrences")
-    return indicator.score === null ? "Sem registros" : `${health.occurrenceCount} no período`;
+    return indicator.score === null
+      ? copyPt.noRecords
+      : formatMessage(copyPt.formatInThePeriod, health.occurrenceCount);
   if (indicator.key === "interventions")
     return health.occurrenceCount
-      ? `${health.accompaniedOccurrences} de ${health.occurrenceCount} ocorrências acompanhadas`
-      : "Não se aplica";
-  if (indicator.score === null) return "Sem dados";
+      ? formatMessage(
+          copyPt.formatOfIncidentsFollowedUp,
+          health.accompaniedOccurrences,
+          health.occurrenceCount,
+        )
+      : copyPt.notApplicable;
+  if (indicator.score === null) return copyPt.noData;
   return `${number.format(indicator.score)}${indicator.key === "attendance" ? "%" : " / 100"}`;
 }
 
@@ -149,7 +157,7 @@ function HealthExplanation({ health }: { health: Health }): ReactElement {
     <Dialog>
       <DialogTrigger
         render={<Button size="icon-sm" variant="ghost" />}
-        aria-label="Como o health score é calculado"
+        aria-label={copyPt.howTheHealthScoreIsCalculated}
       >
         <Info aria-hidden="true" />
       </DialogTrigger>
@@ -157,26 +165,29 @@ function HealthExplanation({ health }: { health: Health }): ReactElement {
         <DialogBackdrop />
         <DialogContent className="md:max-w-2xl" data-student-dialog-motion>
           <DialogHeader>
-            <DialogTitle>Como o score é calculado</DialogTitle>
+            <DialogTitle>{copyPt.howTheScoreIsCalculated}</DialogTitle>
             <DialogDescription>
-              Média ponderada dos indicadores disponíveis, em uma escala de 0 a 100.
+              {copyPt.weightedAverageAvailableIndicatorsScale0100}
             </DialogDescription>
           </DialogHeader>
           <DialogBody>
             <div className={styles.scoreExplanation}>
               <p>
                 {health.from
-                  ? `Acompanhamento de ${formatDateOnlyBR(health.from)} a ${formatDateOnlyBR(health.through)}, nas matrículas do período letivo atual.`
-                  : "O cálculo começa quando houver matrícula e registros no período letivo atual."}
+                  ? formatMessage(
+                      copyPt.formatTrackingFromToForEnrollmentsInTheCurrentAcademic,
+                      formatDateOnlyBR(health.from),
+                      formatDateOnlyBR(health.through),
+                    )
+                  : copyPt.theCalculationBeginsWhenThereEnrollmentCurrentSchoolPeriod}
               </p>
               <HealthScoreBands />
               <HealthRules health={health} />
               <p className={styles.supporting}>
-                Indicadores sem dados ficam fora da média; seus pesos são redistribuídos.
+                {copyPt.indicatorsWithoutDataOffAverageTheirWeightsRedistributed}
               </p>
               <p className={styles.supporting}>
-                Critério inicial de acompanhamento. O score ajuda a orientar o contato; os registros
-                pedagógicos dão o contexto.
+                {copyPt.initialCriteriaFollowUpScoreHelpsRecordsGiveContext}
               </p>
             </div>
           </DialogBody>
@@ -188,18 +199,18 @@ function HealthExplanation({ health }: { health: Health }): ReactElement {
 
 function HealthScoreBands(): ReactElement {
   return (
-    <ul className={styles.scoreBands} aria-label="Faixas do score">
+    <ul className={styles.scoreBands} aria-label={copyPt.scoreTracks}>
       <li>
         <strong>80–100</strong>
-        <span>Vínculo saudável</span>
+        <span>{copyPt.healthyLink}</span>
       </li>
       <li>
         <strong>60–79</strong>
-        <span>Requer atenção</span>
+        <span>{copyPt.needsAttention3}</span>
       </li>
       <li>
-        <strong>Abaixo de 60</strong>
-        <span>Acompanhamento prioritário</span>
+        <strong>{copyPt.under60}</strong>
+        <span>{copyPt.priorityMonitoring}</span>
       </li>
     </ul>
   );
@@ -212,17 +223,19 @@ function HealthRules({ health }: { health: Health }): ReactElement {
         <div key={indicator.key}>
           <dt>
             <strong>{LABELS[indicator.key]}</strong>
-            <span>Peso {indicator.weight}%</span>
+            <span>
+              {copyPt.weight} {indicator.weight}%
+            </span>
           </dt>
           <dd className={styles.scoreRuleResult}>
             <strong>
-              {indicator.score === null ? "Sem dados" : `${number.format(indicator.score)} / 100`}
+              {indicator.score === null ? copyPt.noData : `${number.format(indicator.score)} / 100`}
             </strong>
           </dd>
           <dd className={styles.scoreRuleDetails}>
             <details>
               <summary>
-                Como é calculado <ChevronDown aria-hidden="true" />
+                {copyPt.howItIsCalculated} <ChevronDown aria-hidden="true" />
               </summary>
               <p>{indicatorDescription(indicator.key)}</p>
               <p>{indicatorEvidence(health, indicator.key)}</p>
@@ -237,16 +250,16 @@ function HealthRules({ health }: { health: Health }): ReactElement {
 function indicatorDescription(key: Health["indicators"][number]["key"]): string {
   switch (key) {
     case "attendance": {
-      return "Percentual de presença nas aulas com chamada confirmada, por minutos, incluindo reposições concluídas vinculadas às faltas.";
+      return copyPt.percentageAttendanceLessonsConfirmedAttendanceMinutesResetsLinkedAbsences;
     }
     case "grades": {
-      return "Média das notas lançadas no período letivo atual, incluindo etapas concluídas e recuperação. Notas não lançadas ficam de fora.";
+      return copyPt.averageGradesReleasedCurrentSchoolPeriodAreLeftOut;
     }
     case "occurrences": {
-      return "Parte de 100 pontos e desconta 10 por ocorrência no período, até o mínimo de zero. Sem aulas ou ocorrências registradas, fica fora do cálculo.";
+      return copyPt.part100PointsDiscount10PerItOutCalculation;
     }
     case "interventions": {
-      return "Percentual de ocorrências do período vinculadas a pelo menos uma intervenção. Cada ocorrência conta uma vez; o acompanhamento aumenta este indicador.";
+      return copyPt.percentageIncidentsPeriodLinkedLeastOneMonitoringIncreasesIndicator;
     }
   }
 }
@@ -254,23 +267,28 @@ function indicatorDescription(key: Health["indicators"][number]["key"]): string 
 function indicatorEvidence(health: Health, key: Health["indicators"][number]["key"]): string {
   switch (key) {
     case "attendance": {
-      return `${health.heldSessions} aulas com chamada confirmada.`;
+      return formatMessage(copyPt.formatLessonsWithConfirmedAttendance, health.heldSessions);
     }
     case "grades": {
-      return `${health.gradeCount} notas lançadas.`;
+      return formatMessage(copyPt.formatGradesRecorded, health.gradeCount);
     }
     case "occurrences": {
-      return `${health.occurrenceCount} ocorrências registradas.`;
+      return formatMessage(copyPt.formatIncidentsRecorded, health.occurrenceCount);
     }
     case "interventions": {
-      return `${health.interventionCount} intervenções vinculadas, acompanhando ${health.accompaniedOccurrences} de ${health.occurrenceCount} ocorrências.`;
+      return formatMessage(
+        copyPt.formatLinkedInterventionsCoveringOfIncidents,
+        health.interventionCount,
+        health.accompaniedOccurrences,
+        health.occurrenceCount,
+      );
     }
   }
 }
 
 function HealthLoading(): ReactElement {
   return (
-    <div className={loading.surface} aria-label="Calculando saúde do vínculo" aria-busy="true">
+    <div className={loading.surface} aria-label={copyPt.calculatingBondHealth} aria-busy="true">
       <div className={styles.healthReading}>
         <p className={styles.healthNumber}>
           <InlineSkeleton shape="block" className="h-12 w-14" />

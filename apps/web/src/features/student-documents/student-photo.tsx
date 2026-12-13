@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import { useEffect, useRef, useState, type ReactElement } from "react";
 import { toastManager } from "@lazuli/ui";
 import { trpc } from "~/lib/trpc";
@@ -113,7 +114,7 @@ type PhotoUploadInput = {
 async function uploadPhoto(input: PhotoUploadInput): Promise<void> {
   const { file } = input;
   if (!["image/jpeg", "image/png"].includes(file.type) || file.size > MAX_PHOTO_BYTES) {
-    toastManager.add({ title: "Escolha uma foto JPG ou PNG de até 25 MB.", type: "error" });
+    toastManager.add({ title: copyPt.chooseJpgOrPngPhotoFromUp25Mb, type: "error" });
     return;
   }
   input.setBusy(true);
@@ -130,14 +131,14 @@ async function uploadPhoto(input: PhotoUploadInput): Promise<void> {
     input.setWaitingForPhoto(true);
     input.refresh();
     toastManager.add({
-      title: "Foto atualizada",
-      description: "A nova foto foi salva no cadastro do aluno.",
+      title: copyPt.updatedPhoto,
+      description: copyPt.theNewPhotoWasSavedOnTheStudentsRecord,
       type: "success",
     });
   } catch {
     toastManager.add({
-      title: "Não foi possível enviar a foto.",
-      description: "Escolha o arquivo novamente.",
+      title: copyPt.couldNotUploadPhoto,
+      description: copyPt.chooseTheFileAgain,
       type: "error",
     });
   } finally {

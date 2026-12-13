@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import { useState, type ReactElement } from "react";
 import { Button, Input } from "@lazuli/ui";
 import { maskDateBR, parseDateBR } from "~/lib/masks";
@@ -18,8 +19,8 @@ export function OccurrenceLessonList({ model }: { model: OccurrenceFormModel }):
     <div className={styles.lessonList}>
       <div className={styles.lessonListHeading}>
         <div>
-          <strong>Aulas recentes</strong>
-          <p>Selecione a aula em que a ocorrência aconteceu.</p>
+          <strong>{copyPt.recentLessons}</strong>
+          <p>{copyPt.selectTheLessonWhereTheIncidentOccurred}</p>
         </div>
         {rows.length > 0 && (
           <span>
@@ -39,23 +40,23 @@ function LessonListContent({
   model: OccurrenceFormModel;
   rows: Lesson[];
 }): ReactElement {
-  if (model.calendarBusy) return <p className={styles.lessonListState}>Carregando aulas…</p>;
+  if (model.calendarBusy) return <p className={styles.lessonListState}>{copyPt.loadingLessons}</p>;
   if (model.sessions.isError)
     return (
       <div className={styles.lessonListState} role="alert">
-        <p>Não foi possível carregar as aulas.</p>
+        <p>{copyPt.unableToLoadLessons}</p>
         <Button
           type="button"
           size="sm"
           variant="secondary"
           onClick={() => void model.sessions.refetch()}
         >
-          <RefreshCw aria-hidden="true" /> Tentar novamente
+          <RefreshCw aria-hidden="true" /> {copyPt.tryAgain2}
         </Button>
       </div>
     );
   if (rows.length === 0)
-    return <p className={styles.lessonListState}>Nenhuma aula disponível para este aluno.</p>;
+    return <p className={styles.lessonListState}>{copyPt.noLessonsAvailableForThisStudent}</p>;
   return <LessonChoices model={model} rows={rows} />;
 }
 
@@ -76,11 +77,11 @@ function LessonChoices({
   return (
     <div className={styles.lessonListScroll}>
       <label className={styles.lessonJump}>
-        <span>Ir para a data</span>
+        <span>{copyPt.goToDate}</span>
         <Input
           inputMode="numeric"
           autoComplete="off"
-          placeholder="dd/mm/aaaa"
+          placeholder={copyPt.ddMmYyyyLabel}
           value={jump}
           onChange={(event) => {
             setJump(maskDateBR(event.target.value));
@@ -88,12 +89,12 @@ function LessonChoices({
           }}
         />
       </label>
-      <div className={styles.lessonChoices} role="group" aria-label="Aulas recentes do aluno">
+      <div className={styles.lessonChoices} role="group" aria-label={copyPt.recentStudentLessons}>
         {shown.slice(0, visible).map((row) => (
           <LessonChoice key={row.id} model={model} row={row} />
         ))}
         {shown.length === 0 && (
-          <p className={styles.lessonListState}>Nenhuma aula até esta data.</p>
+          <p className={styles.lessonListState}>{copyPt.noLessonsUntilThisDate}</p>
         )}
       </div>
       {visible < shown.length && (
@@ -103,7 +104,7 @@ function LessonChoices({
           size="sm"
           onClick={() => setVisible((count) => count + LIST_PAGE_SIZE)}
         >
-          Mostrar mais aulas
+          {copyPt.showMoreLessons}
         </Button>
       )}
     </div>
@@ -133,9 +134,9 @@ function LessonChoice({ model, row }: { model: OccurrenceFormModel; row: Lesson 
         {selected && <Check aria-hidden="true" />}
       </span>
       <span className={styles.lessonChoiceMeta}>
-        {row.scheduleType === "PERSONALIZED" ? "PPT" : (row.stageName ?? "Regular")}
+        {row.scheduleType === "PERSONALIZED" ? "PPT" : (row.stageName ?? copyPt.regular)}
         {" · "}
-        {row.format === "ONLINE" ? "Online" : "Presencial"}
+        {row.format === "ONLINE" ? copyPt.online : copyPt.inPerson}
       </span>
     </button>
   );

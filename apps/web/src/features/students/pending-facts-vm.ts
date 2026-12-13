@@ -1,3 +1,5 @@
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import type { BadgeVariant } from "@lazuli/ui";
 import type { StudentPendingFacts, StudentPendingKind } from "@lazuli/validators";
 
@@ -44,19 +46,21 @@ const plural = (count: number, [one, many]: [string, string]): string =>
 const days = (count: number): string => plural(count, ["dia", "dias"]);
 
 function ago(count: number): string {
-  return count <= 0 ? "desde hoje" : `há ${days(count)}`;
+  return count <= 0 ? copyPt.sinceToday2 : formatMessage(copyPt.formatAgo3, days(count));
 }
 
 function ahead(count: number): string {
   if (count === 0) return "hoje";
-  return count > 0 ? `em ${days(count)}` : `há ${days(-count)}`;
+  return count > 0
+    ? formatMessage(copyPt.formatIn2, days(count))
+    : formatMessage(copyPt.formatAgo3, days(-count));
 }
 
 export const DOCUMENT_LABELS = {
-  student: "Identidade",
-  guardian: "Responsável",
-  residence: "Residência",
-  photo: "Foto",
+  student: copyPt.identity,
+  guardian: copyPt.guardian,
+  residence: copyPt.residence,
+  photo: copyPt.photo,
 } as const;
 
 export type PendingCellVm =
@@ -84,10 +88,10 @@ function registeredCell(facts: Facts): PendingCellVm {
 
 /** Same words as the Formação de turmas board. */
 const PLACEMENT_MODES = {
-  ENTRY: "Nova entrada",
-  CONTINUE: "Manter estágio",
-  ADVANCE: "Avançar estágio",
-  REPEAT: "Repetir estágio",
+  ENTRY: copyPt.newEntry,
+  CONTINUE: copyPt.maintainStage,
+  ADVANCE: copyPt.stepStage,
+  REPEAT: copyPt.repeatStage,
 } as const;
 
 function nextClassSemesterCell({ nextClass }: Facts): PendingCellVm {
@@ -106,7 +110,7 @@ function nextClassWaitingCell({ nextClass }: Facts): PendingCellVm {
   return {
     kind: "text",
     label: ago(nextClass.waitingDays),
-    detail: `em ${formatDateOnlyBR(nextClass.recordedOn)}`,
+    detail: formatMessage(copyPt.formatIn2, formatDateOnlyBR(nextClass.recordedOn)),
     tone: tier(nextClass.waitingDays, URGENCY_LIMITS.classWaiting),
   };
 }
@@ -126,16 +130,20 @@ function healthCell({ health }: Facts): PendingCellVm {
   if (health.observing) {
     return {
       kind: "text",
-      label: "Em observação",
+      label: copyPt.inObservation,
       tone,
-      ...(health.observeUntil ? { detail: `até ${formatDateOnlyBR(health.observeUntil)}` } : {}),
+      ...(health.observeUntil
+        ? { detail: formatMessage(copyPt.formatUntil2, formatDateOnlyBR(health.observeUntil)) }
+        : {}),
     };
   }
   return {
     kind: "text",
-    label: "Abaixo de 70",
+    label: copyPt.under70,
     tone,
-    ...(health.openedOn ? { detail: `desde ${formatDateOnlyBR(health.openedOn)}` } : {}),
+    ...(health.openedOn
+      ? { detail: formatMessage(copyPt.formatSince3, formatDateOnlyBR(health.openedOn)) }
+      : {}),
   };
 }
 
@@ -154,7 +162,7 @@ function occurrenceOldestCell({ occurrences }: Facts): PendingCellVm {
   return {
     kind: "text",
     label: ago(occurrences.oldestDays),
-    detail: occurrences.oldestOpen ? "Aberta" : "Em acompanhamento",
+    detail: occurrences.oldestOpen ? copyPt.openFeminine : copyPt.inFollowUp,
     tone: occurrenceTone(occurrences),
   };
 }
@@ -163,7 +171,7 @@ function appointmentsCell({ appointments }: Facts): PendingCellVm {
   if (!appointments) return EMPTY;
   return {
     kind: "text",
-    label: plural(appointments.count, ["sem registro", "sem registro"]),
+    label: plural(appointments.count, [copyPt.noRecord, copyPt.noRecord]),
     tone: tier(appointments.oldestDays, URGENCY_LIMITS.appointments),
   };
 }
@@ -182,7 +190,7 @@ function semesterPlanCell({ semester }: Facts): PendingCellVm {
   if (!semester) return EMPTY;
   return {
     kind: "text",
-    label: semester.planName ?? "Turma a definir",
+    label: semester.planName ?? copyPt.classToSet,
     detail: semester.semesterName,
     tone: semester.planName ? "plain" : "attention",
   };
@@ -203,21 +211,21 @@ function placementCell({ placement }: Facts): PendingCellVm {
   if (placement.phase === "CORRECTION") {
     return {
       kind: "text",
-      label: "Corrigir prova",
+      label: copyPt.fixTest,
       tone: "plain",
       ...(placement.receivedOn
-        ? { detail: `recebida ${formatDateOnlyBR(placement.receivedOn)}` }
+        ? { detail: formatMessage(copyPt.formatReceived2, formatDateOnlyBR(placement.receivedOn)) }
         : {}),
     };
   }
   return placement.scheduledOn
     ? {
         kind: "text",
-        label: "Aplicação agendada",
+        label: copyPt.scheduledApplication,
         detail: formatDateOnlyBR(placement.scheduledOn),
         tone: "plain",
       }
-    : { kind: "text", label: "Agendar aplicação", tone: "plain" };
+    : { kind: "text", label: copyPt.scheduleApplication, tone: "plain" };
 }
 
 function allocationSinceCell({ allocation }: Facts): PendingCellVm {
@@ -225,7 +233,7 @@ function allocationSinceCell({ allocation }: Facts): PendingCellVm {
   return {
     kind: "text",
     label: ago(allocation.waitingDays),
-    detail: `desde ${formatDateOnlyBR(allocation.since)}`,
+    detail: formatMessage(copyPt.formatSince3, formatDateOnlyBR(allocation.since)),
     tone: tier(allocation.waitingDays, URGENCY_LIMITS.classWaiting),
   };
 }
@@ -234,7 +242,7 @@ function allocationReasonCell({ allocation }: Facts): PendingCellVm {
   if (!allocation) return EMPTY;
   return allocation.reason
     ? { kind: "text", label: allocation.reason, tone: "plain" }
-    : { kind: "text", label: "Buscar turma compatível", tone: "plain" };
+    : { kind: "text", label: copyPt.searchCompatibleClass, tone: "plain" };
 }
 
 function materialsCell({ materials }: Facts): PendingCellVm {
@@ -246,7 +254,10 @@ function renewalCell({ renewals }: Facts): PendingCellVm {
   return {
     kind: "text",
     label: formatDateOnlyBR(renewals.endsOn),
-    detail: renewals.daysLeft === 0 ? "termina hoje" : `em ${days(renewals.daysLeft)}`,
+    detail:
+      renewals.daysLeft === 0
+        ? copyPt.itEndsToday2
+        : formatMessage(copyPt.formatIn2, days(renewals.daysLeft)),
     tone: renewalTone(renewals.daysLeft),
   };
 }
@@ -288,12 +299,12 @@ function onboardingWaitingCell(facts: Facts): PendingCellVm {
 function onboardingMissingCell(facts: Facts): PendingCellVm {
   const badges = [
     ...(facts.class
-      ? [{ label: "Turma", tone: tier(facts.class.waitingDays, URGENCY_LIMITS.classWaiting) }]
+      ? [{ label: copyPt.class, tone: tier(facts.class.waitingDays, URGENCY_LIMITS.classWaiting) }]
       : []),
     ...(facts.contract
       ? [
           {
-            label: "Contrato",
+            label: copyPt.contract,
             tone: tier(facts.contract.waitingDays, URGENCY_LIMITS.contractWaiting),
           },
         ]
@@ -313,51 +324,64 @@ function registrationChip(kind: "class" | "contract", label: string): ChipBuilde
 }
 
 const CHIPS: Record<StudentPendingKind, ChipBuilder> = {
-  class: registrationChip("class", "Sem turma"),
-  contract: registrationChip("contract", "Sem contrato"),
+  class: registrationChip("class", copyPt.noClass),
+  contract: registrationChip("contract", copyPt.noContract),
   documents: ({ documents }) =>
     documents
       ? {
-          label: `Anexos (${documents.missing.length})`,
+          label: formatMessage(copyPt.formatAttachments, documents.missing.length),
           tone: documentsTone(documents.missing.length),
         }
       : null,
   health: ({ health }) =>
-    health ? { label: `Score ${health.score}`, tone: healthTone(health) } : null,
+    health
+      ? { label: formatMessage(copyPt.formatScore, health.score), tone: healthTone(health) }
+      : null,
   occurrences: ({ occurrences }) =>
     occurrences
-      ? { label: `Ocorrências (${occurrences.count})`, tone: occurrenceTone(occurrences) }
+      ? {
+          label: formatMessage(copyPt.formatIncidents, occurrences.count),
+          tone: occurrenceTone(occurrences),
+        }
       : null,
   appointments: ({ appointments }) =>
     appointments
       ? {
-          label: `Atendimentos (${appointments.count})`,
+          label: formatMessage(copyPt.formatAppointments, appointments.count),
           tone: tier(appointments.oldestDays, URGENCY_LIMITS.appointments),
         }
       : null,
   semester: ({ semester }) =>
-    semester ? { label: `Entrada ${formatDateOnlyBR(semester.entryOn)}`, tone: "plain" } : null,
+    semester
+      ? {
+          label: formatMessage(copyPt.formatEntry, formatDateOnlyBR(semester.entryOn)),
+          tone: "plain",
+        }
+      : null,
   nextClass: ({ nextClass }) =>
     nextClass
       ? {
-          label: "Próximo semestre sem turma",
+          label: copyPt.nextSemesterWithoutClass,
           tone: tier(nextClass.waitingDays, URGENCY_LIMITS.classWaiting),
         }
       : null,
-  placement: ({ placement }) => (placement ? { label: "Nivelamento", tone: "plain" } : null),
+  placement: ({ placement }) => (placement ? { label: copyPt.placementTest, tone: "plain" } : null),
   allocation: ({ allocation }) =>
     allocation
-      ? { label: "Alocação", tone: tier(allocation.waitingDays, URGENCY_LIMITS.classWaiting) }
+      ? { label: copyPt.placement, tone: tier(allocation.waitingDays, URGENCY_LIMITS.classWaiting) }
       : null,
-  materials: ({ materials }) => (materials ? { label: "Livro", tone: "plain" } : null),
+  materials: ({ materials }) => (materials ? { label: copyPt.book, tone: "plain" } : null),
   renewals: ({ renewals }) =>
     renewals
-      ? { label: `Renova em ${renewals.daysLeft} d`, tone: renewalTone(renewals.daysLeft) }
+      ? {
+          label: formatMessage(copyPt.formatRenewsInD, renewals.daysLeft),
+          tone: renewalTone(renewals.daysLeft),
+        }
       : null,
   overdue: ({ overdue }) =>
     overdue
       ? {
-          label: `Atraso ${overdue.maxOverdueDays} d`,
+          label: formatMessage(copyPt.formatDaysOverdue, overdue.maxOverdueDays),
           tone: tier(overdue.maxOverdueDays, URGENCY_LIMITS.overdue),
         }
       : null,

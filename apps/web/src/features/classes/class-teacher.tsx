@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 import Link from "next/link";
 import { ChevronDown, UserRoundX, ArrowRight } from "lucide-react";
@@ -29,10 +30,10 @@ export function ClassTeacher({
       <div className={styles.missingTeacher}>
         <div>
           <UserRoundX aria-hidden="true" />
-          <strong>Sem docente</strong>
+          <strong>{copyPt.noTeacher}</strong>
         </div>
         <Button size="inline" variant="link" onClick={onAssign}>
-          Definir docente <ArrowRight aria-hidden="true" />
+          {copyPt.defineTeacher} <ArrowRight aria-hidden="true" />
         </Button>
       </div>
     );
@@ -45,18 +46,18 @@ export function ClassTeacher({
         <ChevronDown aria-hidden="true" />
       </PopoverTrigger>
       <PopoverContent>
-        <PopoverTitle>Docente responsável</PopoverTitle>
+        <PopoverTitle>{copyPt.responsibleTeacher}</PopoverTitle>
         <div className="grid gap-3 pt-3">
           {detail.currentTeacher && (
             <Link
               className="text-sm text-interactive hover:underline"
               href={`/professores/${detail.currentTeacher.id}`}
             >
-              Abrir perfil de {detail.currentTeacher.name}
+              {copyPt.openProfileOf} {detail.currentTeacher.name}
             </Link>
           )}
           <PopoverClose render={<Button size="sm" variant="secondary" onClick={onAssign} />}>
-            {detail.currentTeacher ? "Trocar docente" : "Atribuir docente"}
+            {detail.currentTeacher ? copyPt.exchangeTeachers : copyPt.assigningTeacher}
           </PopoverClose>
           <TeacherAssignmentHistory assignments={detail.teacherAssignments} />
         </div>
@@ -74,13 +75,15 @@ function TeacherAssignmentHistory({
   return (
     <details className="text-caption text-muted-foreground">
       <summary className="cursor-pointer rounded-sm focus-visible:outline-none focus-visible:shadow-focus">
-        Histórico docente
+        {copyPt.teachingHistory}
       </summary>
       <ol className="grid gap-2 pt-3">
         {assignments.map((assignment) => (
           <li key={assignment.id}>
             {assignment.teacher.name}
-            <span className="block">Desde {dateLabel(assignment.effectiveDate)}</span>
+            <span className="block">
+              {copyPt.since} {dateLabel(assignment.effectiveDate)}
+            </span>
           </li>
         ))}
       </ol>

@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import type { JSX as ReactJSX } from "react";
 import type { RouterOutputs } from "@lazuli/api";
 import {
@@ -19,19 +20,19 @@ export type ClassPlan = OrganizationBoard["plans"][number];
 export type Placement = OrganizationBoard["placements"][number];
 export type StudentContext = RouterOutputs["semesterOrganization"]["student"];
 export const modes = {
-  ENTRY: "Nova entrada",
-  CONTINUE: "Manter estágio",
-  ADVANCE: "Avançar estágio",
-  REPEAT: "Repetir estágio",
+  ENTRY: copyPt.newEntry,
+  CONTINUE: copyPt.maintainStage,
+  ADVANCE: copyPt.stepStage,
+  REPEAT: copyPt.repeatStage,
 } as const;
 export const weekdays = {
-  MONDAY: "Segunda",
-  TUESDAY: "Terça",
-  WEDNESDAY: "Quarta",
-  THURSDAY: "Quinta",
-  FRIDAY: "Sexta",
-  SATURDAY: "Sábado",
-  SUNDAY: "Domingo",
+  MONDAY: copyPt.monday,
+  TUESDAY: copyPt.tuesday,
+  WEDNESDAY: copyPt.wednesday,
+  THURSDAY: copyPt.thursday,
+  FRIDAY: copyPt.friday,
+  SATURDAY: copyPt.saturday,
+  SUNDAY: copyPt.sunday,
 } as const;
 export const dateOnly = (date: Date | string): string =>
   typeof date === "string"
@@ -92,14 +93,14 @@ export function useOrganizationRefresh() {
 export function PlacementBadge({ row }: { row: Placement }): ReactJSX.Element {
   const blocked = row.blockers.length > 0;
   if (row.publishedAt) {
-    let label = "Publicada";
+    let label = copyPt.published;
     if (row.entryStatus === "APPLIED") label = "Efetivada";
     else if (blocked) label = "Revisar publicação";
     return <Badge variant={blocked ? "warning" : "success"}>{label}</Badge>;
   }
   return (
     <Badge variant={blocked ? "neutral" : "info"}>
-      {blocked ? "Pendente" : "Pronta para publicar"}
+      {blocked ? copyPt.pending : copyPt.readyToPublish}
     </Badge>
   );
 }

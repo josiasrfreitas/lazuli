@@ -1,5 +1,6 @@
 "use client";
-
+import { formatMessage } from "../../../i18n/format-message";
+import copyPt from "../../../i18n/pt";
 import { useRef, useState, type ReactElement, type RefObject } from "react";
 import { Check, ChevronRight, Download, Paperclip } from "lucide-react";
 import { ToastAlert, Button, FileUpload, InlineSkeleton, formatFileSize } from "@lazuli/ui";
@@ -38,11 +39,11 @@ export function StudentPayments({
       />
       {rows.length > 0 && (
         <div className={styles.columns} aria-hidden="true">
-          <span>Recebido em</span>
-          <span>Referência</span>
-          <span>Forma</span>
-          <span>Valor</span>
-          <span>Doc.</span>
+          <span>{copyPt.receivedIn}</span>
+          <span>{copyPt.reference}</span>
+          <span>{copyPt.form}</span>
+          <span>{copyPt.amount}</span>
+          <span>{copyPt.doc}</span>
           <span />
         </div>
       )}
@@ -86,7 +87,7 @@ function PaymentMoreButton({
   if (!hasNext) return null;
   return (
     <Button variant="secondary" size="sm" disabled={busy} onClick={next}>
-      {loading ? "Carregando…" : "Carregar mais pagamentos"}
+      {loading ? copyPt.loadingProgress : copyPt.loadMorePayments}
     </Button>
   );
 }
@@ -104,7 +105,7 @@ function PaymentListStatus({
 }): ReactElement | null {
   if (pending)
     return (
-      <div className="grid gap-3" role="status" aria-label="Carregando comprovantes">
+      <div className="grid gap-3" role="status" aria-label={copyPt.loadingProofs}>
         {[0, 1, 2].map((item) => (
           <div key={item} className="grid gap-2 rounded-md border border-border p-3">
             <div className="flex justify-between gap-3">
@@ -119,16 +120,16 @@ function PaymentListStatus({
   if (error)
     return (
       <ToastAlert variant="destructive">
-        Não foi possível carregar os pagamentos.
+        {copyPt.couldNotLoadPayments}
         <Button variant="link" size="sm" onClick={onRetry}>
-          Tentar novamente
+          {copyPt.tryAgain2}
         </Button>
       </ToastAlert>
     );
   if (empty)
     return (
       <p className="py-6 text-caption text-muted-foreground">
-        Nenhum pagamento registrado para este aluno.
+        {copyPt.noPaymentsRegisteredToThisStudent}
       </p>
     );
   return null;
@@ -151,21 +152,28 @@ function PaymentRow({
       <PaymentRowSummary payment={payment} />
       <div className={styles.details}>
         <div className="text-caption text-muted-foreground">
-          <p>Pagador: {payment.payer.name}</p>
-          {payment.thirdPartyName && <p>Pix feito por: {payment.thirdPartyName}</p>}
+          <p>
+            {copyPt.payerLabel} {payment.payer.name}
+          </p>
+          {payment.thirdPartyName && (
+            <p>
+              {copyPt.pixMadeByLabel} {payment.thirdPartyName}
+            </p>
+          )}
           {payment.externalInstallments > 1 && (
             <p>
-              {payment.externalInstallments} parcelas por terceiros · recebido de uma vez pela
-              escola
+              {payment.externalInstallments} {copyPt.receivedAtOnceByTheSchool}
             </p>
           )}
         </div>
         {payment.reversals.length > 0 && (
           <div className="grid gap-1 border-t border-border pt-2 text-caption">
-            <p className="font-medium">Valor original: {formatBRLFromCents(payment.amountCents)}</p>
+            <p className="font-medium">
+              {copyPt.originalValueLabel} {formatBRLFromCents(payment.amountCents)}
+            </p>
             {payment.reversals.map((reversal) => (
               <p key={reversal.id} className="text-muted-foreground">
-                {reversal.kind === "CANCELLATION" ? "Cancelado" : "Estornado"} em{" "}
+                {reversal.kind === "CANCELLATION" ? copyPt.cancelled : copyPt.reversed} {copyPt.in}{" "}
                 {formatDateOnlyBR(reversal.occurredOn)} · {formatBRLFromCents(reversal.amountCents)}
               </p>
             ))}
@@ -201,13 +209,13 @@ function PaymentRowSummary({ payment }: { payment: Payment }): ReactElement {
       </time>
       <span className={styles.reference}>
         {paymentReference(payment)}
-        {payment.reversals.length > 0 && <small>Valor após reversões</small>}
+        {payment.reversals.length > 0 && <small>{copyPt.valueAfterReversals}</small>}
       </span>
       <span className={styles.method}>{payment.paymentMethod.name}</span>
       <span className={styles.amount}>{formatBRLFromCents(payment.availableAmountCents)}</span>
       <span className={styles.proofCount}>
         <Paperclip aria-hidden="true" className="size-3.5" />
-        <span aria-label={`${payment.proofs.length} comprovantes`}>
+        <span aria-label={formatMessage(copyPt.formatProofsOfPayment, payment.proofs.length)}>
           {payment.proofs.length > 0 ? payment.proofs.length : "—"}
         </span>
       </span>
@@ -226,13 +234,14 @@ function paymentReference(payment: Payment): string {
   ].toSorted((left, right) => left - right);
   const labels =
     tuition.length > 0
-      ? [`${tuition.length === 1 ? "Parcela" : "Parcelas"} ${tuition.join(", ")}`]
+      ? [`${tuition.length === 1 ? copyPt.installment : copyPt.installments} ${tuition.join(", ")}`]
       : [];
   if (payment.installments.some((item) => item.kind === "MATERIAL"))
-    labels.push("Material didático");
-  if (payment.installments.some((item) => item.kind === "ENROLLMENT_FEE")) labels.push("Matrícula");
-  if (payment.installments.some((item) => item.kind === "OTHER")) labels.push("Outras cobranças");
-  return labels.join(" · ") || "Recebimento";
+    labels.push(copyPt.educationalMaterial);
+  if (payment.installments.some((item) => item.kind === "ENROLLMENT_FEE"))
+    labels.push(copyPt.enrollment);
+  if (payment.installments.some((item) => item.kind === "OTHER")) labels.push(copyPt.otherCharges);
+  return labels.join(" · ") || copyPt.receipt2;
 }
 
 type PaymentProofUpload = {
@@ -362,7 +371,7 @@ async function uploadSelectedProof({
     await uploadPaymentProof({ id, paymentEntryId, file });
     onSuccess();
   } catch (error_) {
-    onError(error_ instanceof Error ? error_.message : "Não foi possível anexar o comprovante.");
+    onError(error_ instanceof Error ? error_.message : copyPt.attachReceiptFailed);
   }
 }
 
@@ -395,7 +404,7 @@ function PaymentRowFeedback({
       {error && <ToastAlert variant="destructive">{error}</ToastAlert>}
       {saved && (
         <p role="status" className="flex items-center gap-2 text-caption text-success">
-          <Check className="size-4" aria-hidden="true" /> Comprovante anexado.
+          <Check className="size-4" aria-hidden="true" /> {copyPt.proofAttachedSentence}
         </p>
       )}
     </>
@@ -428,7 +437,7 @@ function PaymentProofPicker({
       status={uploading ? "uploading" : "idle"}
       renderTrigger={(picker) => (
         <Button variant="ghost" size="sm" disabled={picker.disabled} onClick={picker.open}>
-          <Paperclip aria-hidden="true" /> Anexar comprovante
+          <Paperclip aria-hidden="true" /> {copyPt.attachProof}
         </Button>
       )}
     />
@@ -436,9 +445,9 @@ function PaymentProofPicker({
 }
 
 function paymentSubmitLabel(uploading: boolean, error: string): string {
-  if (uploading) return "Enviando…";
-  if (error) return "Tentar envio novamente";
-  return "Salvar comprovante";
+  if (uploading) return copyPt.sendingProgress;
+  if (error) return copyPt.tryUploadAgain;
+  return copyPt.saveProof;
 }
 
 function PaymentProofLinks({ proofs }: { proofs: Payment["proofs"] }): ReactElement {
@@ -449,7 +458,7 @@ function PaymentProofLinks({ proofs }: { proofs: Payment["proofs"] }): ReactElem
           key={proof.id}
           href={`/api/payment-proofs/${proof.id}`}
           className="flex min-w-0 items-center gap-2 text-caption text-interactive underline-offset-4 hover:underline"
-          aria-label={`Baixar comprovante ${proof.fileName}`}
+          aria-label={formatMessage(copyPt.formatDownloadReceipt, proof.fileName)}
         >
           <Download className="size-4 shrink-0" aria-hidden="true" />
           <span className="min-w-0 break-all">{proof.fileName}</span>

@@ -1,3 +1,4 @@
+import copyPt from "../../../i18n/pt";
 import type { ReactElement } from "react";
 import { useQueryState } from "nuqs";
 import { ArrowLeft, ArrowRight, CalendarDays } from "lucide-react";
@@ -10,7 +11,7 @@ import styles from "./student-loading.module.css";
 export function EnrollmentLoading(): ReactElement {
   return (
     <article
-      aria-label="Carregando matrícula"
+      aria-label={copyPt.loadingEnrollment}
       aria-busy="true"
       className={`min-w-0 border border-border bg-record-summary-surface ${styles.surface}`}
     >
@@ -54,14 +55,14 @@ export function EnrollmentLoading(): ReactElement {
 
 export function FollowUpLoading(): ReactElement {
   return (
-    <section className={desk.workspace} aria-busy="true" aria-label="Carregando acompanhamento">
+    <section className={desk.workspace} aria-busy="true" aria-label={copyPt.loadingAccompaniment}>
       <header className={desk.heading}>
         <div>
-          <h2>Acompanhamento pedagógico</h2>
-          <p>Ocorrências, tratativas e evoluções do aluno.</p>
+          <h2>{copyPt.educationalFollowUp}</h2>
+          <p>{copyPt.eventsTreatativesAndStudentEvolutions}</p>
         </div>
         <Button size="sm" disabled>
-          Registrar ocorrência
+          {copyPt.logIncident}
         </Button>
       </header>
       <StudentDeskLoading />
@@ -86,25 +87,25 @@ export function AppointmentsLoading({
   canSchedule?: boolean;
 }): ReactElement {
   return (
-    <section className={agenda.agenda} aria-label="Carregando atendimentos" aria-busy="true">
+    <section className={agenda.agenda} aria-label={copyPt.loadingAppointments} aria-busy="true">
       <header className={agenda.heading}>
         <h2>
           <CalendarDays aria-hidden="true" />
-          Atendimentos <InlineSkeleton className="h-3 w-4" />
+          {copyPt.services} <InlineSkeleton className="h-3 w-4" />
         </h2>
         <div className={agenda.actions}>
           <Button size="sm" variant="link" disabled>
-            Ver agenda
+            {copyPt.viewSchedule}
           </Button>
           {canSchedule && (
             <Button size="sm" variant="secondary" disabled>
-              <CalendarDays aria-hidden="true" /> Agendar atendimento
+              <CalendarDays aria-hidden="true" /> {copyPt.bookAppointment}
             </Button>
           )}
-          <Button size="icon-sm" variant="ghost" disabled aria-label="Atendimentos anteriores">
+          <Button size="icon-sm" variant="ghost" disabled aria-label={copyPt.previousCalls}>
             <ArrowLeft />
           </Button>
-          <Button size="icon-sm" variant="ghost" disabled aria-label="Próximos atendimentos">
+          <Button size="icon-sm" variant="ghost" disabled aria-label={copyPt.upcomingAppointments}>
             <ArrowRight />
           </Button>
         </div>
@@ -163,9 +164,9 @@ function FirstClassLoading(): ReactElement {
       className="flex min-h-full min-w-0 flex-col"
       role="status"
       aria-busy="true"
-      aria-label="Carregando dados pedagógicos"
+      aria-label={copyPt.loadingAcademicData}
     >
-      <span className="sr-only">Carregando dados pedagógicos do aluno…</span>
+      <span className="sr-only">{copyPt.loadingStudentsAcademicData}</span>
       <div
         className="flex flex-1 flex-col items-center justify-center gap-3 px-6 py-16"
         aria-hidden="true"

@@ -1,5 +1,6 @@
 "use client";
-
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import type { ReactElement, ReactNode } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { CalendarDays, TriangleAlert, Undo2 } from "lucide-react";
@@ -42,12 +43,12 @@ type CasePeriod = { board: OrganizationBoard; historical: boolean; today: string
 function publicationLabel(row: Placement): string {
   const transfer = Boolean(row.sourceExitActionId && row.sourceSemesterId === row.semesterId);
   if (row.entryStatus === "CANCELLED")
-    return transfer ? "Transferência cancelada" : "Entrada cancelada";
+    return transfer ? copyPt.transferCancelled : copyPt.entryCancelled;
   if (row.entryStatus === "SCHEDULED")
-    return transfer ? "Transferência agendada" : "Entrada agendada";
+    return transfer ? copyPt.scheduledTransfer : copyPt.scheduledEntry;
   if (row.entryStatus === "APPLIED")
-    return transfer ? "Transferência efetivada" : "Entrada efetivada";
-  return row.enrollmentId ? "Alocação confirmada" : "Alocação publicada";
+    return transfer ? copyPt.transferEffective : copyPt.entranceEffected;
+  return row.enrollmentId ? copyPt.allocationConfirmed : copyPt.publishedAllocation;
 }
 
 function canWithdrawScheduledEntry(
@@ -105,9 +106,9 @@ export function StudentReviewDetail({
       <div className={styles.columns}>
         <div className={styles.decision}>
           {activeSignal && timeline}
-          <section className={styles.proposal} aria-label="Vínculo do aluno">
+          <section className={styles.proposal} aria-label={copyPt.studentLink}>
             <h2 className={styles.caseTitle}>
-              {row.confirmation === "PRECONFIRMED" ? "Continuidade na turma" : state.label}
+              {row.confirmation === "PRECONFIRMED" ? copyPt.continuityInTheClass : state.label}
             </h2>
             <StudentReviewFacts row={row} state={state} planLink={planLink} />
             <ReviewPending
@@ -204,9 +205,9 @@ function sharedClassHeading(origin: Heading | null, destination: Heading | undef
 
 function destinationClassLabel(row: Placement, same: boolean): string {
   const closed = row.entryStatus === "CANCELLED" || Boolean(row.declinedAt);
-  if (same) return closed ? "Turma de origem" : "Turma de origem e destino";
-  if (closed) return "Destino da publicação";
-  return row.publishedAt ? "Turma confirmada" : "Turma proposta";
+  if (same) return closed ? copyPt.originClass : copyPt.classOfOriginAndDestination;
+  if (closed) return copyPt.destinationOfPublication;
+  return row.publishedAt ? copyPt.classConfirmed : copyPt.proposedClass;
 }
 
 function ReviewClasses({ row, state, planLink }: FactsProps): ReactElement {
@@ -218,19 +219,21 @@ function ReviewClasses({ row, state, planLink }: FactsProps): ReactElement {
   const destinationLabel = destinationClassLabel(row, same);
   return (
     <>
-      {origin && !same && <ClassFact label="Turma de origem" heading={origin} />}
+      {origin && !same && <ClassFact label={copyPt.originClass} heading={origin} />}
       {destination && <ClassFact label={destinationLabel} heading={destination} link={planLink} />}
-      {!plan && !isReviewDeparture(row) && <Fact label="Turma de destino">A definir</Fact>}
+      {!plan && !isReviewDeparture(row) && (
+        <Fact label={copyPt.destinationClass}>{copyPt.tbd}</Fact>
+      )}
     </>
   );
 }
 
 function academicDecision(row: Placement): string | null {
   if (!row.decision || row.assessmentDeletedAt) return null;
-  const decision = row.decision === "REPEAT" ? "Repetência" : "Aprovação";
+  const decision = row.decision === "REPEAT" ? copyPt.repeatingAStage : copyPt.approval;
   return row.confirmedAt
-    ? `${decision} confirmada em ${businessDate(row.confirmedAt)}`
-    : `${decision} pendente de confirmação`;
+    ? formatMessage(copyPt.formatConfirmedOn, decision, businessDate(row.confirmedAt))
+    : formatMessage(copyPt.formatPendingConfirmation, decision);
 }
 
 type FactsProps = { row: Placement; state: StudentReviewState; planLink?: ReactNode };
@@ -250,19 +253,21 @@ export function StudentReviewFacts({ row, state, planLink }: FactsProps): ReactE
     <dl className={styles.caseFacts}>
       <ReviewClasses row={row} state={state} planLink={planLink} />
       {classStart && (
-        <Fact label="Data de início da turma">
+        <Fact label={copyPt.classStartDate}>
           <time dateTime={classStart}>{formatDateOnlyBR(classStart)}</time>
         </Fact>
       )}
       {row.confirmation === "PRECONFIRMED" && <PreconfirmationFacts row={row} />}
       {row.publishedAt && (
-        <Fact label="Publicação">
+        <Fact label={copyPt.publication}>
           {[publicationLabel(row), businessDate(row.publishedAt), row.publishedBy]
             .filter(Boolean)
             .join(" · ")}
         </Fact>
       )}
-      {row.declinedAt && <Fact label="Data do registro">{businessDate(row.declinedAt)}</Fact>}
+      {row.declinedAt && (
+        <Fact label={copyPt.dateOfRegistration}>{businessDate(row.declinedAt)}</Fact>
+      )}
     </dl>
   );
 }
@@ -271,28 +276,28 @@ function PreconfirmationFacts({ row }: { row: Placement }): ReactElement {
   return (
     <>
       {row.attention.coverageThrough && (
-        <Fact label="Cobertura do contrato">
-          Até {formatDateOnlyBR(row.attention.coverageThrough)}
+        <Fact label={copyPt.contractCoverage}>
+          {copyPt.until} {formatDateOnlyBR(row.attention.coverageThrough)}
         </Fact>
       )}
       {row.stageId && !row.attention.materialMissing && (
-        <Fact label="Material do estágio">Compra registrada</Fact>
+        <Fact label={copyPt.stageMaterial}>{copyPt.registeredPurchase}</Fact>
       )}
     </>
   );
 }
 
 function responseReasonLabel(continuity: Placement["continuity"]): string {
-  if (continuity === "CHANGE") return "Motivo da troca";
-  if (continuity === "LEAVING") return "Motivo da possível saída";
-  return "Observação da resposta";
+  if (continuity === "CHANGE") return copyPt.reasonForTheExchange;
+  if (continuity === "LEAVING") return copyPt.reasonForPossibleExit;
+  return copyPt.observationOfTheAnswer;
 }
 
 type ContextFact = { label: string; value: string | null | undefined };
 
 function progressAndResponseFacts(row: Placement): ContextFact[] {
   if (row.declinedAt)
-    return [{ label: "Motivo da não continuidade", value: row.declinedReason?.trim() }];
+    return [{ label: copyPt.reasonForNonContinuance, value: row.declinedReason?.trim() }];
   const previousStage = row.sourceStageName ?? row.sourceStageCode;
   const nextStage = row.stageName ?? row.stageCode;
   const stages = [...new Set([previousStage, nextStage].filter(Boolean))].join(" → ");
@@ -301,9 +306,9 @@ function progressAndResponseFacts(row: Placement): ContextFact[] {
       ? responseLabels[row.continuity]
       : null;
   return [
-    { label: "Percurso", value: [modes[row.mode], stages].filter(Boolean).join(" · ") },
-    { label: "Decisão pedagógica", value: academicDecision(row) },
-    { label: "Continuidade", value: response },
+    { label: copyPt.course2, value: [modes[row.mode], stages].filter(Boolean).join(" · ") },
+    { label: copyPt.educationalDecision, value: academicDecision(row) },
+    { label: copyPt.continuity, value: response },
     { label: responseReasonLabel(row.continuity), value: row.continuityReason?.trim() },
   ];
 }
@@ -314,9 +319,9 @@ function teamContextFacts(row: Placement): ContextFact[] {
   const note = row.notes?.trim();
   const attention = row.attentionNote?.trim();
   return [
-    { label: "Nota da proposta", value: note !== reason && note !== decline ? note : null },
+    { label: copyPt.proposalGrade, value: note !== reason && note !== decline ? note : null },
     {
-      label: "Impedimento sinalizado pela equipe",
+      label: copyPt.teamSignalledImpedement,
       value: attention !== reason && attention !== note && attention !== decline ? attention : null,
     },
   ];
@@ -332,7 +337,7 @@ function StudentContextFacts({ row }: { row: Placement }): ReactElement | null {
     return null;
   const facts = [...progressAndResponseFacts(row), ...teamContextFacts(row)];
   return (
-    <dl className={styles.caseFacts} aria-label="Percurso e resposta do aluno">
+    <dl className={styles.caseFacts} aria-label={copyPt.studentsPathAndResponse}>
       {facts.map(({ label, value }) =>
         value ? (
           <Fact key={label} label={label}>
@@ -349,7 +354,7 @@ function MoveReviewAction({
   chooseDestination,
   onAction,
 }: Pick<Props, "row" | "onAction"> & { chooseDestination: boolean }): ReactElement {
-  const chooseLabel = row.continuity === "CHANGE" ? "Escolher outra turma" : "Escolher turma";
+  const chooseLabel = row.continuity === "CHANGE" ? copyPt.chooseAnotherClass : copyPt.chooseClass;
   return (
     <Button
       variant={chooseDestination ? "primary" : "secondary"}
@@ -361,7 +366,7 @@ function MoveReviewAction({
         )
       }
     >
-      <CalendarDays /> {chooseDestination ? chooseLabel : "Alterar turma"}
+      <CalendarDays /> {chooseDestination ? chooseLabel : copyPt.changeClass}
     </Button>
   );
 }
@@ -393,19 +398,19 @@ function ReviewActions({
         <MoveReviewAction row={row} chooseDestination={chooseDestination} onAction={onAction} />
       )}
       <Button variant="warning" onClick={() => onAction({ kind: "continuity", row })}>
-        <TriangleAlert /> {row.attentionNote ? "Revisar sinalização" : "Sinalizar risco"}
+        <TriangleAlert /> {row.attentionNote ? copyPt.reviewSignage : copyPt.signalRisk}
       </Button>
       {canSetDate && (
         <Button
           variant={fixDate && !chooseDestination && !isReviewDeparture(row) ? "primary" : "link"}
           onClick={() => onAction({ kind: "placementDate", row })}
         >
-          {fixDate ? "Corrigir data de entrada" : "Ajustar data de entrada"}
+          {fixDate ? copyPt.fixEntryDate : copyPt.adjustInputDate}
         </Button>
       )}
       {state.canWithdraw && (
         <Button variant="destructive-ghost" onClick={() => onAction({ kind: "withdraw", row })}>
-          <Undo2 /> Desfazer alocação
+          <Undo2 /> {copyPt.undoAllocation}
         </Button>
       )}
     </div>

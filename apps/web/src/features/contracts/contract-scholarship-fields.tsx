@@ -1,5 +1,6 @@
 "use client";
-
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import type { ReactElement, ReactNode } from "react";
 import {
   Field,
@@ -29,7 +30,7 @@ export function ContractScholarshipFields({
   const mode = material ? "materialScholarshipMode" : "scholarshipMode";
   const pct = material ? "materialScholarshipPct" : "scholarshipPct";
   const agreement = material ? "materialScholarshipAgreement" : "scholarshipAgreement";
-  const title = material ? "Bolsa de material" : "Bolsa de mensalidade";
+  const title = material ? copyPt.materialsScholarship : copyPt.tuitionScholarship;
   const active = fields[mode] !== "NONE";
   return (
     <div className={styles.scholarship}>
@@ -66,28 +67,28 @@ function ScholarshipDetails(props: ScholarshipDetailsProps): ReactElement {
     <div className={styles.scholarshipDetails}>
       <div className={styles.scholarshipOptions}>
         <Field name={mode}>
-          <Label>Tipo de bolsa</Label>
+          <Label>{copyPt.typeOfScholarship}</Label>
           <SegmentedControl
             size="sm"
             value={fields[mode]}
-            aria-label={`Tipo de ${title.toLocaleLowerCase("pt-BR")}`}
+            aria-label={formatMessage(copyPt.formatTypeOf, title.toLocaleLowerCase("pt-BR"))}
             onValueChange={(value) => {
               if (value) change(mode, value);
             }}
           >
-            <SegmentedControlItem value="PARTIAL">Parcial</SegmentedControlItem>
-            <SegmentedControlItem value="FULL">Integral</SegmentedControlItem>
+            <SegmentedControlItem value="PARTIAL">{copyPt.partial}</SegmentedControlItem>
+            <SegmentedControlItem value="FULL">{copyPt.full}</SegmentedControlItem>
           </SegmentedControl>
         </Field>
         {fields[mode] === "PARTIAL" && <ScholarshipPercent {...{ fields, errors, change, pct }} />}
       </div>
       <Field name={agreement}>
-        <Label>Acordo da bolsa</Label>
+        <Label>{copyPt.scholarshipAgreement}</Label>
         <Textarea
           name={agreement}
           size="sm"
           autoComplete="off"
-          placeholder="Condições acordadas para a bolsa"
+          placeholder={copyPt.conditionsAgreedForTheScholarship}
           value={fields[agreement]}
           onChange={(event) => change(agreement, event.target.value)}
           invalid={Boolean(errors[agreement])}
@@ -98,8 +99,8 @@ function ScholarshipDetails(props: ScholarshipDetailsProps): ReactElement {
       </Field>
       <p className={styles.scholarshipHelp}>
         {material
-          ? "A bolsa se aplica aos livros desta aquisição."
-          : "Válida durante o contrato. Não acumula desconto por pontualidade."}
+          ? copyPt.theScholarshipAppliesToTheBooksOfThisAcquisition
+          : copyPt.validDuringTheContractNoDiscountForPunctuality}
       </p>
     </div>
   );
@@ -114,13 +115,13 @@ function ScholarshipPercent({
   return (
     <div className={styles.scholarshipPercent}>
       <Field name={pct}>
-        <Label>Percentual (%)</Label>
+        <Label>{copyPt.percentagePercent}</Label>
         <Input
           name={pct}
           size="sm"
           inputMode="decimal"
           autoComplete="off"
-          placeholder="Ex.: 50"
+          placeholder={copyPt.eG50}
           value={fields[pct]}
           onChange={(event) => change(pct, event.target.value)}
           invalid={Boolean(errors[pct])}

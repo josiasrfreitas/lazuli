@@ -2,6 +2,8 @@ import type { ReactNode } from "react";
 
 import { cn } from "@lazuli/ui";
 
+import { LanguageToggle } from "~/i18n/language-toggle";
+
 export type StatusScreenProps = {
   /** Short classification above the title, such as "Erro 404". */
   code: string;
@@ -54,7 +56,10 @@ export function StatusScreen({
         aria-labelledby="status-screen-title"
         className="w-full max-w-lg rounded-lg bg-card px-6 py-8 sm:px-10 sm:py-10"
       >
-        <p className="text-caption font-medium text-muted-foreground">{code}</p>
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-caption font-medium text-muted-foreground">{code}</p>
+          {placement === "page" && <LanguageToggle />}
+        </div>
         <h1
           className="mt-2 font-display text-h1 font-medium tracking-tight text-heading"
           id="status-screen-title"

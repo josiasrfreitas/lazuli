@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../../i18n/pt";
 import { useEffect, useState, type Dispatch, type ReactElement, type SetStateAction } from "react";
 import { ArrowLeft } from "lucide-react";
 import { Button } from "@lazuli/ui";
@@ -67,7 +68,7 @@ export function RegistrationDocumentUpload({
         <Button
           variant="ghost"
           size="icon-sm"
-          aria-label="Voltar aos documentos"
+          aria-label={copyPt.backToDocuments}
           disabled={upload.busy}
           onClick={onBack}
         >
@@ -96,16 +97,16 @@ function UploadBody({
   if (upload.failed)
     return (
       <div role="alert">
-        <p>Não foi possível iniciar o envio.</p>
+        <p>{copyPt.couldNotStartUpload}</p>
         <Button variant="secondary" size="sm" onClick={upload.retry}>
-          Tentar novamente
+          {copyPt.tryAgain2}
         </Button>
       </div>
     );
   if (!upload.session)
     return (
       <div className={styles.preview}>
-        <RegistrationDocumentLoading label="Preparando envio…" />
+        <RegistrationDocumentLoading label={copyPt.preparingDispatchEllipsis} />
       </div>
     );
   return (

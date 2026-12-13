@@ -1,3 +1,4 @@
+import copyPt from "../../../i18n/pt";
 import type { FormEvent, JSX as ReactJSX } from "react";
 import { ArrowLeft, ArrowRight, RefreshCw, TriangleAlert, X } from "lucide-react";
 import { ToastAlert, Button } from "@lazuli/ui";
@@ -35,7 +36,7 @@ export function TerminationView(props: TerminationViewProps): ReactJSX.Element {
   return (
     <TaskDialog
       embedded
-      title="Renegociar contrato"
+      title={copyPt.renegotiateContract}
       description={preview.studentName}
       onClose={onClose}
       pending={pending}
@@ -55,7 +56,7 @@ export function TerminationView(props: TerminationViewProps): ReactJSX.Element {
       actionSize="sm"
       layout="termination"
       bodyLayout="termination"
-      submitLabel={state.review ? "Rescindir e encerrar" : "Revisar rescisão"}
+      submitLabel={state.review ? copyPt.rescindAndClose : copyPt.reviewTermination}
       submitIcon={
         state.review ? <TriangleAlert aria-hidden="true" /> : <ArrowRight aria-hidden="true" />
       }
@@ -75,9 +76,9 @@ function TerminationFormBody(props: TerminationViewProps): ReactJSX.Element {
   return (
     <form id="contract-termination" className="grid gap-3" onSubmit={onSubmit}>
       <ToastAlert variant="destructive">
-        Rescisão irreversível: o contrato e as matrículas selecionadas serão encerrados em{" "}
-        {formatDateOnlyBR(preview.today)}. Os pagamentos ficam no histórico; não há reembolso
-        automático.
+        {copyPt.unreversedTerminationContractSelectedEnrollmentsWillBeTerminated}{" "}
+        {formatDateOnlyBR(preview.today)}
+        {copyPt.paymentsRemainInTheHistoryRefundsAreNotAutomatic}
       </ToastAlert>
       <TerminationDetails {...props} />
       {(state.error ?? mutationError) && (
@@ -88,7 +89,7 @@ function TerminationFormBody(props: TerminationViewProps): ReactJSX.Element {
       )}
       {mutationError && (
         <Button type="button" variant="secondary" onClick={onRefresh}>
-          <RefreshCw aria-hidden="true" /> Atualizar prévia do acerto
+          <RefreshCw aria-hidden="true" /> {copyPt.updatePriorToHit}
         </Button>
       )}
     </form>

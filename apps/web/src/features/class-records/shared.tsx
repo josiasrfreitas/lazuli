@@ -1,3 +1,5 @@
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import { recordedActivities } from "@lazuli/domain";
 import { RefreshCw } from "lucide-react";
 import type { ReactElement } from "react";
@@ -10,16 +12,16 @@ export type ClassRecord = RouterOutputs["classRecords"]["detail"];
 export const attendanceLabel = (present: number, total: number): string =>
   `${present} ${present === 1 ? "presente" : "presentes"} · ${total - present} ${total - present === 1 ? "falta" : "faltas"}`;
 export const kindLabels = {
-  CONTENT: "Conteúdo",
-  REVIEW: "Revisão",
-  ASSESSMENT: "Avaliação",
-  ACTIVITY: "Atividade",
+  CONTENT: copyPt.content,
+  REVIEW: copyPt.reviewNoun,
+  ASSESSMENT: copyPt.assessment,
+  ACTIVITY: copyPt.activity,
 } as const;
 export function RecordState({
   pending,
   error,
   retry,
-  label = "Carregando registro",
+  label = copyPt.loadingLog,
 }: {
   pending: boolean;
   error: { message: string } | null;
@@ -32,7 +34,7 @@ export function RecordState({
       <span>{error.message}</span>
       <Button variant="secondary" onClick={retry}>
         <RefreshCw aria-hidden="true" />
-        Tentar novamente
+        {copyPt.tryAgain2}
       </Button>
     </ToastAlert>
   ) : null;
@@ -46,14 +48,14 @@ export function PlannedReference({
     return (
       <p className="text-caption text-muted-foreground">
         {value
-          ? `Nenhuma atividade prevista para esta data · plano v${value.version}.`
-          : "Sem plano registrado até este encontro."}
+          ? formatMessage(copyPt.formatNoActivityScheduledForThisDatePlanV, value.version)
+          : copyPt.noPlanRecordedUntilThisMeeting}
       </p>
     );
   return (
     <aside className="grid gap-3 rounded-md border border-border bg-muted p-4">
       <h3 className="text-caption font-semibold">
-        Previsto para este encontro · versão {value.version}
+        {copyPt.forecastForThisMeetingVersion} {value.version}
       </h3>
       <ul className="grid gap-3">
         {value.items.map((item) => (
@@ -64,7 +66,11 @@ export function PlannedReference({
               {item.reference ? ` · ${item.reference}` : ""}
               {item.pageFrom === null
                 ? ""
-                : ` · pág. ${item.pageFrom}${item.pageTo && item.pageTo !== item.pageFrom ? `–${item.pageTo}` : ""}`}
+                : formatMessage(
+                    copyPt.formatP,
+                    item.pageFrom,
+                    item.pageTo && item.pageTo !== item.pageFrom ? `–${item.pageTo}` : "",
+                  )}
             </span>
           </li>
         ))}
@@ -79,7 +85,7 @@ export function PerformedContent({ value }: { value: ClassRecordContent }): Reac
       <Badge variant="neutral">{kindLabels[value.kind]}</Badge>
       {recordedActivities(value).map((item) => (
         <p key={item.id} className="text-caption">
-          {item.title ?? "Conteúdo do planejamento"} · {activityStatusLabel(item.status)}
+          {item.title ?? copyPt.planningContent} · {activityStatusLabel(item.status)}
         </p>
       ))}
       <p className="whitespace-pre-wrap text-sm leading-relaxed">{value.account}</p>
@@ -88,7 +94,12 @@ export function PerformedContent({ value }: { value: ClassRecordContent }): Reac
           {value.reference}
           {value.pageFrom === null
             ? ""
-            : `${value.reference ? " · " : ""}Pág. ${value.pageFrom}${value.pageTo !== null && value.pageTo !== value.pageFrom ? `–${value.pageTo}` : ""}`}
+            : formatMessage(
+                copyPt.formatPage4,
+                value.reference ? " · " : "",
+                value.pageFrom,
+                value.pageTo !== null && value.pageTo !== value.pageFrom ? `–${value.pageTo}` : "",
+              )}
         </p>
       )}
     </div>
@@ -106,12 +117,15 @@ export function SnapshotView({
     <div className="grid min-w-0 gap-5">
       <p className="text-caption text-muted-foreground">
         {draft
-          ? `${snapshot.entries.length} alunos · chamada por confirmar`
+          ? formatMessage(
+              copyPt.formatStudentsAttendancePendingConfirmation,
+              snapshot.entries.length,
+            )
           : attendanceLabel(present, snapshot.entries.length)}
       </p>
       {snapshot.sharedContent && (
         <section className="grid gap-4">
-          <h3 className="text-sm font-semibold">Realizado pela turma</h3>
+          <h3 className="text-sm font-semibold">{copyPt.directedByTheClass}</h3>
           <PerformedContent value={snapshot.sharedContent} />
           <PlannedReference value={snapshot.sharedPlanned} />
         </section>
@@ -137,7 +151,7 @@ export function SnapshotView({
       </div>
       {snapshot.note && (
         <section className="grid gap-2">
-          <h3 className="text-caption font-semibold">Observação da aula</h3>
+          <h3 className="text-caption font-semibold">{copyPt.lessonObservation}</h3>
           <p className="whitespace-pre-wrap text-sm">{snapshot.note}</p>
         </section>
       )}
@@ -152,10 +166,10 @@ function SnapshotAttendance({
   status: "PRESENT" | "ABSENT";
   draft: boolean;
 }): ReactElement {
-  if (draft) return <Badge variant="neutral">Por confirmar</Badge>;
+  if (draft) return <Badge variant="neutral">{copyPt.confirming}</Badge>;
   return (
     <Badge variant={status === "PRESENT" ? "success" : "warning"}>
-      {status === "PRESENT" ? "Presente" : "Falta"}
+      {status === "PRESENT" ? copyPt.present : copyPt.absence}
     </Badge>
   );
 }
@@ -163,7 +177,7 @@ function SnapshotAttendance({
 export function activityStatusLabel(
   status: ReturnType<typeof recordedActivities>[number]["status"],
 ): string {
-  if (status === "COMPLETED") return "Concluído";
-  if (status === "PARTIAL") return "Em andamento";
-  return "Sem conclusão informada";
+  if (status === "COMPLETED") return copyPt.completed;
+  if (status === "PARTIAL") return copyPt.inProgress;
+  return copyPt.noConclusionInformed;
 }

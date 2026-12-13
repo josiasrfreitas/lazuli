@@ -1,11 +1,12 @@
+import copyPt from "../../i18n/pt";
 import { authClient } from "~/lib/auth-client";
 
 import type { LoginMode } from "./login-form";
 
-const DENIED_MESSAGE = "Acesso não autorizado. Fale com a secretaria.";
+const DENIED_MESSAGE = copyPt.accessDeniedContactTheSchoolOffice;
 const HTTP_TOO_MANY_REQUESTS = 429;
 const HTTP_UNAUTHORIZED = 401;
-const LINK_SEND_ERROR = "Não foi possível enviar o link. Tente novamente em alguns instantes.";
+const LINK_SEND_ERROR = copyPt.couldNotSendLinkTryAgainFewMoments;
 
 type LoginFailure = { message: string; expired?: boolean; invalidCredentials?: true };
 type LoginInput = { mode: LoginMode; email: string; password: string; token: string | null };
@@ -15,14 +16,14 @@ function passwordError(error: {
   code?: string | undefined;
 }): LoginFailure {
   if (error.status === HTTP_TOO_MANY_REQUESTS)
-    return { message: "Muitas tentativas. Aguarde um pouco e tente novamente." };
+    return { message: copyPt.aLotAttemptsWaitWhileTryAgain };
   if (error.code === "STAFF_ACCESS_DENIED") return { message: DENIED_MESSAGE };
   if (error.status === HTTP_UNAUTHORIZED || error.code === "INVALID_EMAIL_OR_PASSWORD")
     return {
       invalidCredentials: true,
-      message: "Email ou senha incorretos. Confira os dados e tente novamente.",
+      message: copyPt.incorrectEmailOrPasswordCheckDataTryAgain,
     };
-  return { message: "Não foi possível entrar agora. Tente novamente em instantes." };
+  return { message: copyPt.couldNotGetNowTryAgainFewMoments };
 }
 
 async function signInWithPassword(email: string, password: string): Promise<LoginFailure | null> {
@@ -53,10 +54,10 @@ function resetPasswordError(code: string | undefined): LoginFailure {
   if (code === "INVALID_TOKEN")
     return {
       expired: true,
-      message: "Link inválido ou expirado. Solicite um novo link para definir sua senha.",
+      message: copyPt.invalidOrExpiredLinkRequestNewLinkSetPassword,
     };
-  if (code === "PASSWORD_TOO_SHORT") return { message: "Mínimo de 8 caracteres." };
-  return { message: "Não foi possível salvar a senha. Tente novamente." };
+  if (code === "PASSWORD_TOO_SHORT") return { message: copyPt.minimumOf8Characters };
+  return { message: copyPt.couldNotSavePasswordTryAgain };
 }
 
 async function savePassword(password: string, token: string | null): Promise<LoginFailure | null> {
@@ -79,6 +80,6 @@ export async function submitLogin({
     if (mode === "recover" || mode === "register") return await requestPasswordLink(mode, email);
     return await savePassword(password, token);
   } catch {
-    return { message: "Não foi possível conectar. Confira sua conexão e tente novamente." };
+    return { message: copyPt.couldNotConnectCheckYourConnectionAndTryAgain };
   }
 }

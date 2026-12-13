@@ -2,24 +2,47 @@ import { Prisma, type DatabaseClient } from "@lazuli/db";
 import { previewStudentContract } from "@lazuli/domain";
 import { getStorage } from "@lazuli/storage";
 import { contractPreviewSnapshotSchema } from "@lazuli/validators";
+import { studentContractDocx } from "./docx.js";
 import { studentContractPdf } from "./pdf.js";
 
-const contentType = "application/pdf";
+const formats = {
+  pdf: { kind: "CONTRACT_PREVIEW_PDF", contentType: "application/pdf", render: studentContractPdf },
+  docx: {
+    kind: "CONTRACT_PREVIEW_DOCX",
+    contentType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    render: studentContractDocx,
+  },
+} as const;
 
-export async function processContractPreviewPdf(
+export function processContractPreviewPdf(
   db: DatabaseClient,
   id: string,
 ): Promise<{ status: string }> {
+  return processContractPreview(db, { id, format: "pdf" });
+}
+
+export function processContractPreviewDocx(
+  db: DatabaseClient,
+  id: string,
+): Promise<{ status: string }> {
+  return processContractPreview(db, { id, format: "docx" });
+}
+
+async function processContractPreview(
+  db: DatabaseClient,
+  { id, format }: { id: string; format: keyof typeof formats },
+): Promise<{ status: string }> {
+  const { kind, contentType, render } = formats[format];
   const startedAt = new Date();
   const where = {
     id,
-    kind: "CONTRACT_PREVIEW_PDF" as const,
+    kind,
     deletedAt: null,
     completedAt: null,
     failedAt: null,
   };
   const storage = getStorage();
-  const key = "contract-previews/" + id + ".pdf";
+  const key = "contract-previews/" + id + "." + format;
   const artifact = await claimArtifact(db, { where, startedAt, bucket: storage.bucket, key });
   if (!artifact) return { status: "SKIPPED" };
 
@@ -31,16 +54,12 @@ export async function processContractPreviewPdf(
   } satisfies Prisma.GeneratedArtifactWhereInput;
   let uploaded = false;
   try {
-    const active = await db.generatedArtifact.updateMany({
-      where: authorized,
-      data: { exportRequest: Prisma.DbNull },
-    });
-    if (!active.count) throw new Error("EXPORT_ACCESS_DENIED");
+    await authorizeRender(db, authorized);
     const snapshot = contractPreviewSnapshotSchema.parse(artifact.exportRequest);
-    const bytes = await studentContractPdf(previewStudentContract(snapshot), id);
+    const bytes = await render(previewStudentContract(snapshot), id);
     await storage.put({ key, contentType, bytes });
     uploaded = true;
-    await completeArtifact(db, authorized);
+    await completeArtifact(db, { authorized, contentType });
     return { status: "COMPLETED" };
   } catch {
     await db.generatedArtifact.updateMany({
@@ -48,8 +67,19 @@ export async function processContractPreviewPdf(
       data: { failedAt: new Date(), errorCode: "EXPORT_FAILED", exportRequest: Prisma.DbNull },
     });
     if (uploaded) await storage.remove({ bucket: storage.bucket, key });
-    throw new Error("CONTRACT_PREVIEW_PDF_FAILED");
+    throw new Error(kind + "_FAILED");
   }
+}
+
+async function authorizeRender(
+  db: DatabaseClient,
+  where: Prisma.GeneratedArtifactWhereInput,
+): Promise<void> {
+  const active = await db.generatedArtifact.updateMany({
+    where,
+    data: { exportRequest: Prisma.DbNull },
+  });
+  if (!active.count) throw new Error("EXPORT_ACCESS_DENIED");
 }
 
 // Persist the planned key before writing bytes. Expiry can then clean up even
@@ -79,7 +109,10 @@ async function claimArtifact(
 /** Completion fails when the request was revoked or expired while the file was uploading. */
 async function completeArtifact(
   db: DatabaseClient,
-  authorized: Prisma.GeneratedArtifactWhereInput,
+  {
+    authorized,
+    contentType,
+  }: { authorized: Prisma.GeneratedArtifactWhereInput; contentType: string },
 ): Promise<void> {
   const completedAt = new Date();
   const result = await db.generatedArtifact.updateMany({

@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 import type { RouterOutputs } from "@lazuli/api";
 import { Check, Mail, MoreHorizontal, Pencil, X } from "lucide-react";
@@ -26,8 +27,8 @@ export function TeacherHeader({ teacher, onEdit, onDepart }: TeacherHeaderInput)
               variant="ghost"
               size="icon-sm"
               onClick={onEdit}
-              aria-label="Editar cadastro"
-              title="Editar cadastro"
+              aria-label={copyPt.editDetails}
+              title={copyPt.editDetails}
             >
               <Pencil aria-hidden="true" />
             </Button>
@@ -39,11 +40,11 @@ export function TeacherHeader({ teacher, onEdit, onDepart }: TeacherHeaderInput)
           </span>
           <Badge
             variant={enabled ? "success" : "destructive"}
-            title={enabled ? "Acesso ao sistema habilitado" : "Acesso ao sistema desabilitado"}
+            title={enabled ? copyPt.accessToTheEnabledSystem : copyPt.accessToDisabledSystem}
           >
             <span className={styles.access}>
               {enabled ? <Check aria-hidden="true" /> : <X aria-hidden="true" />}
-              <span className={styles.accessLabel}>Acesso ao sistema</span>
+              <span className={styles.accessLabel}>{copyPt.accessToTheSystem}</span>
               <span className="sr-only">{enabled ? " habilitado" : " desabilitado"}</span>
             </span>
           </Badge>
@@ -58,13 +59,15 @@ function TeacherActions(props: TeacherActionsProps): ReactElement {
   return (
     <Popover>
       <PopoverTrigger
-        render={<Button variant="ghost" size="icon-sm" aria-label="Mais ações do docente" />}
+        render={
+          <Button variant="ghost" size="icon-sm" aria-label={copyPt.moreActionsOfTheTeacher} />
+        }
       >
         <MoreHorizontal />
       </PopoverTrigger>
       <PopoverContent align="end">
         <Button variant="ghost" size="compact-responsive" onClick={props.onDepart}>
-          Encerrar atuação
+          {copyPt.endPerformance}
         </Button>
       </PopoverContent>
     </Popover>

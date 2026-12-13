@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 import { RefreshCw } from "lucide-react";
 import { Button } from "@lazuli/ui";
@@ -20,7 +21,7 @@ export function HomeError({
       <p>{children}</p>
       <Button variant="secondary" size="sm" onClick={retry}>
         <RefreshCw aria-hidden="true" />
-        Tentar novamente
+        {copyPt.tryAgain2}
       </Button>
     </div>
   );

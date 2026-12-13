@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../../i18n/pt";
 import { Moon, Sun } from "lucide-react";
 import type { ReactElement } from "react";
 import { Button } from "@lazuli/ui";
@@ -10,10 +10,10 @@ export function ThemeToggle(): ReactElement {
     <Button onClick={toggleTheme} size="icon-compact-responsive" variant="ghost">
       <span className="hidden dark:inline-flex">
         <Sun aria-hidden="true" className="size-4" />
-        <span className="sr-only">Ativar tema claro</span>
+        <span className="sr-only">{copyPt.switchToLightMode}</span>
       </span>
       <Moon aria-hidden="true" className="size-4 dark:hidden" />
-      <span className="sr-only dark:hidden">Ativar tema escuro</span>
+      <span className="sr-only dark:hidden">{copyPt.switchToDarkMode}</span>
     </Button>
   );
 }

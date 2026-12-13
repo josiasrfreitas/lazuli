@@ -1,4 +1,6 @@
 "use client";
+import { formatMessage } from "../../../i18n/format-message";
+import copyPt from "../../../i18n/pt";
 import { useState, type ReactElement } from "react";
 import { ArrowRight, ChevronDown, Plus } from "lucide-react";
 import {
@@ -24,11 +26,11 @@ export function ScenarioPicker({ vm }: { vm: WorkshopView }): ReactElement {
   return (
     <header className={styles.workshopBar}>
       <div>
-        <strong>Workshop · acompanhamento no aluno</strong>
-        <p>Dados fictícios. Compare as opções pelo seletor do Impeccable.</p>
+        <strong>{copyPt.workshopStudentFollowUp}</strong>
+        <p>{copyPt.fictitiousDataCompareOptionsByTheImpeccableSelector}</p>
       </div>
       <SegmentedControl
-        aria-label="Estado do exemplo"
+        aria-label={copyPt.exampleStatus}
         value={full ? "full" : "empty"}
         onValueChange={(value) => {
           if (!value) return;
@@ -40,8 +42,8 @@ export function ScenarioPicker({ vm }: { vm: WorkshopView }): ReactElement {
           vm.setNotice("");
         }}
       >
-        <SegmentedControlItem value="full">Com registros</SegmentedControlItem>
-        <SegmentedControlItem value="empty">Sem registros</SegmentedControlItem>
+        <SegmentedControlItem value="full">{copyPt.withRecords}</SegmentedControlItem>
+        <SegmentedControlItem value="empty">{copyPt.noRecords}</SegmentedControlItem>
       </SegmentedControl>
     </header>
   );
@@ -50,16 +52,16 @@ export function QuietHeader({ vm }: { vm: WorkshopView }): ReactElement {
   return (
     <header className={styles.header}>
       <div>
-        <h2>Acompanhamento</h2>
+        <h2>{copyPt.monitoring}</h2>
         <p>
           {vm.activeCount > 0
-            ? `${vm.activeCount} intervenções em aberto`
-            : "Registros e cuidado com a aluna"}
+            ? formatMessage(copyPt.formatOpenInterventions, vm.activeCount)
+            : copyPt.recordsAndCareForTheStudent}
         </p>
       </div>
       <Button size="sm" onClick={() => vm.open("occurrence")}>
         <Plus aria-hidden="true" />
-        Registrar ocorrência
+        {copyPt.logIncident}
       </Button>
     </header>
   );
@@ -67,17 +69,14 @@ export function QuietHeader({ vm }: { vm: WorkshopView }): ReactElement {
 export function EmptyFollowUp({ vm }: { vm: WorkshopView }): ReactElement {
   return (
     <div className={styles.empty}>
-      <h3>Nenhum acompanhamento registrado</h3>
-      <p>
-        Quando houver algo a acompanhar, registre o que aconteceu ou abra uma intervenção
-        diretamente.
-      </p>
+      <h3>{copyPt.noFollowUpRecorded}</h3>
+      <p>{copyPt.whenTheresSomethingFollowRecordWhatOpenInterventionDirectly}</p>
       <Button size="sm" onClick={() => vm.open("occurrence")}>
         <Plus aria-hidden="true" />
-        Registrar ocorrência
+        {copyPt.logIncident}
       </Button>
       <Button variant="link" size="sm" onClick={() => vm.open("create")}>
-        Abrir intervenção
+        {copyPt.openIntervention}
       </Button>
     </div>
   );
@@ -92,11 +91,11 @@ function InterventionRow({ row, vm }: { row: Case; vm: WorkshopView }): ReactEle
     >
       <span>
         <strong>{row.title}</strong>
-        <small>{closed ? "Concluída" : row.nextStep}</small>
+        <small>{closed ? copyPt.completedFeminine : row.nextStep}</small>
       </span>
       <span className={styles.rowAside} data-overdue={isOverdue(row)}>
-        {closed ? "Ver resultado" : row.due || "Sem prazo"}
-        {isOverdue(row) && <small>Revisão vencida</small>}
+        {closed ? copyPt.viewResult : row.due || copyPt.noDeadline}
+        {isOverdue(row) && <small>{copyPt.reviewOverdue}</small>}
       </span>
       <ArrowRight aria-hidden="true" />
     </button>
@@ -111,7 +110,9 @@ function OccurrenceRow({ row, vm }: { row: Occurrence; vm: WorkshopView }): Reac
     >
       <span>
         <strong>{row.title}</strong>
-        <small>Ocorrência · {row.category}</small>
+        <small>
+          {copyPt.incidentWithSeparator} {row.category}
+        </small>
       </span>
       <span className={styles.rowAside}>{row.lesson.split(" · ")[0]}</span>
       <ArrowRight aria-hidden="true" />
@@ -136,7 +137,7 @@ function NewIntervention({ vm }: { vm: WorkshopView }): ReactElement {
   return (
     <div className={styles.secondaryAction}>
       <Button variant="link" size="sm" onClick={() => vm.open("create")}>
-        Abrir intervenção sem ocorrência
+        {copyPt.openInterventionWithoutIncident}
       </Button>
     </div>
   );
@@ -155,7 +156,7 @@ export function QuietSummary({ vm }: { vm: WorkshopView }): ReactElement {
       </div>
       <details className={styles.history}>
         <summary>
-          Ver histórico e ocorrências <ChevronDown aria-hidden="true" />
+          {copyPt.viewHistoryAndIncidents} <ChevronDown aria-hidden="true" />
         </summary>
         <RecordHistory vm={vm} />
       </details>
@@ -171,14 +172,16 @@ export function QuietInbox({ vm }: { vm: WorkshopView }): ReactElement {
       <QuietHeader vm={vm} />
       <div className={styles.tabs}>
         <SegmentedControl
-          aria-label="Registros do aluno"
+          aria-label={copyPt.studentRecords2}
           value={view}
           onValueChange={(value) => {
             if (value) setView(value);
           }}
         >
-          <SegmentedControlItem value="active">Em aberto · {vm.activeCount}</SegmentedControlItem>
-          <SegmentedControlItem value="history">Histórico</SegmentedControlItem>
+          <SegmentedControlItem value="active">
+            {copyPt.outstandingSeparator} {vm.activeCount}
+          </SegmentedControlItem>
+          <SegmentedControlItem value="history">{copyPt.history}</SegmentedControlItem>
         </SegmentedControl>
       </div>
       {view === "active" ? (
@@ -190,7 +193,7 @@ export function QuietInbox({ vm }: { vm: WorkshopView }): ReactElement {
             ))}
           {vm.activeCount === 0 && (
             <p className={styles.clear}>
-              Tudo acompanhado. Consulte as atuações concluídas no histórico.
+              {copyPt.allAccompaniedSeeThePerformancesCompletedInTheHistory}
             </p>
           )}
         </div>
@@ -208,7 +211,7 @@ export function QuietJournal({ vm }: { vm: WorkshopView }): ReactElement {
       <QuietHeader vm={vm} />
       <div className={styles.journal}>
         <section>
-          <h3>Em acompanhamento</h3>
+          <h3>{copyPt.inFollowUp}</h3>
           {vm.state.cases
             .filter((row) => row.status !== "CONCLUDED")
             .map((row) => (
@@ -216,7 +219,7 @@ export function QuietJournal({ vm }: { vm: WorkshopView }): ReactElement {
             ))}
         </section>
         <section>
-          <h3>Registros anteriores</h3>
+          <h3>{copyPt.previousEntries}</h3>
           <RecordHistory vm={vm} />
         </section>
       </div>
@@ -238,7 +241,7 @@ export function RecordPanel({ vm }: { vm: WorkshopView }): ReactElement | null {
         <SheetContent size="lg">
           <SheetHeader>
             <SheetTitle>{vm.selectedCase?.title ?? vm.selectedOccurrence?.title}</SheetTitle>
-            <SheetDescription>Marina Oliveira · Acompanhamento pedagógico</SheetDescription>
+            <SheetDescription>{copyPt.marinaOliveiraAcademicProgress}</SheetDescription>
           </SheetHeader>
           <SheetBody>
             <div className={styles.readingPanel}>

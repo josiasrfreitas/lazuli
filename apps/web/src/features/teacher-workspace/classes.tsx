@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import type { JSX as ReactJSX } from "react";
 import { useState } from "react";
 import { parseAsString, useQueryState } from "nuqs";
@@ -25,8 +26,8 @@ export function TeacherClasses(): ReactJSX.Element {
   );
   return (
     <TeacherPage
-      title="Turmas"
-      description="Frequência e média do semestre em cada turma"
+      title={copyPt.classes}
+      description={copyPt.attendanceAndAverageOfTheSemesterInEachClass}
       actions={
         rows && (
           <span className={styles.count}>
@@ -43,7 +44,7 @@ export function TeacherClasses(): ReactJSX.Element {
         onHistory={setHistorical}
       />
       <TeacherQueryState
-        loading={<TeacherListLoading kind="classes" label="Carregando suas turmas" />}
+        loading={<TeacherListLoading kind="classes" label={copyPt.loadingYourClasses} />}
         pending={query.isPending}
         error={query.error}
         retry={() => void query.refetch()}
@@ -70,12 +71,12 @@ export function TeacherClass({
   const recordId = recordToOpen({ selected, tab, detail: query.data });
   return (
     <TeacherPage
-      title={query.data?.name ?? "Turma"}
+      title={query.data?.name ?? copyPt.class}
       description={classDescription(query.data)}
       back="/professor/turmas"
     >
       <TeacherQueryState
-        label="Carregando turma"
+        label={copyPt.loadingClass}
         pending={query.isPending}
         error={query.error}
         retry={() => void query.refetch()}

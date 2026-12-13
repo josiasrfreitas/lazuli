@@ -1,3 +1,4 @@
+import copyPt from "../../../i18n/pt";
 /**
  * Pure state machine of the "Novo aluno" wizard. No React, no dates read from
  * the environment — the component passes today's date in São Paulo with the
@@ -14,7 +15,12 @@
 
 import { maskDateBR, maskPhoneBR, parseDateBR } from "~/lib/masks";
 
-export const NEW_STUDENT_STEPS = ["Dados", "Endereço", "Pedagógico", "Financeiro"] as const;
+export const NEW_STUDENT_STEPS = [
+  copyPt.data,
+  copyPt.address,
+  copyPt.academics,
+  copyPt.finance,
+] as const;
 
 const FIRST_STEP = 0;
 const LAST_STEP = NEW_STUDENT_STEPS.length - 1;
@@ -25,13 +31,14 @@ export type NewStudentFieldName =
   | "phone"
   | "email"
   | "birthDate"
-  | "documentType"
-  | "documentNumber"
+  | "rg"
+  | "cpf"
+  | "guardianBirthDate"
   | "guardianName"
   | "guardianPhone"
   | "guardianEmail"
-  | "guardianDocumentType"
-  | "guardianDocumentNumber";
+  | "guardianRg"
+  | "guardianCpf";
 
 export type AddressFields = Record<
   "street" | "number" | "complement" | "neighborhood" | "city" | "state" | "postalCode",
@@ -68,10 +75,11 @@ const EMPTY_FIELDS: NewStudentFields = {
   phone: "",
   email: "",
   birthDate: "",
-  documentType: "",
-  documentNumber: "",
-  guardianDocumentType: "",
-  guardianDocumentNumber: "",
+  rg: "",
+  cpf: "",
+  guardianRg: "",
+  guardianCpf: "",
+  guardianBirthDate: "",
   guardianName: "",
   guardianPhone: "",
   guardianEmail: "",
@@ -102,10 +110,18 @@ export function isMinorFromFields(fields: NewStudentFields, today: string): bool
   return isMinorOn({ birthDate: parseDateBR(fields.birthDate) ?? "", today });
 }
 
-const INVALID_DATE_MESSAGE = "Data inválida. Use dd/mm/aaaa.";
-const DOCUMENT_TYPE_MESSAGE = "Informe o tipo do documento.";
-const GUARDIAN_REQUIRED_MESSAGE = "Responsável obrigatório para alunos menores de idade.";
-const GUARDIAN_CONTACT_MESSAGE = "Informe telefone ou email do responsável.";
+const INVALID_DATE_MESSAGE = copyPt.invalidDateUseDdMmYyyy;
+function cpfError(cpf: string, rg: string): string | undefined {
+  if (!cpf.trim() && !rg.trim()) return copyPt.enterACpfOrRgNumber;
+  if (cpf.trim() && !/^\d{11}$/u.test(cpf.replaceAll(/[.\s-]/gu, "")))
+    return copyPt.enterAll11DigitsOfTheCpf;
+  return undefined;
+}
+function invalidRg(value: string): boolean {
+  return Boolean(value.trim()) && !/^(?=.*\d)[a-z0-9. -]+$/iu.test(value.trim());
+}
+const GUARDIAN_REQUIRED_MESSAGE = copyPt.compulsoryGuardianForUnderageStudents;
+const GUARDIAN_CONTACT_MESSAGE = copyPt.pleaseInformTheGuardianForTheTelephoneOrEmail;
 
 export function validateDados(fields: NewStudentFields, today: string): NewStudentErrors {
   const errors: NewStudentErrors = {};
@@ -115,7 +131,9 @@ export function validateDados(fields: NewStudentFields, today: string): NewStude
   }
 
   if (!fields.birthDate.trim()) errors.birthDate = "Informe a data de nascimento do aluno.";
-  if (!fields.documentNumber.trim()) errors.documentNumber = "Informe o CPF ou RG do aluno.";
+  const error = cpfError(fields.cpf, fields.rg);
+  if (error) errors.cpf = error;
+  if (invalidRg(fields.rg)) errors.rg = "Informe um RG válido.";
   if (!fields.phone.trim() && !fields.email.trim())
     errors.phone = "Informe telefone ou e-mail do aluno.";
 
@@ -123,9 +141,17 @@ export function validateDados(fields: NewStudentFields, today: string): NewStude
     errors.birthDate = INVALID_DATE_MESSAGE;
   }
 
-  if (fields.documentNumber.trim() && !fields.documentType)
-    errors.documentType = DOCUMENT_TYPE_MESSAGE;
   Object.assign(errors, validateGuardian(fields, today));
+  return errors;
+}
+
+function guardianIdentityErrors(fields: NewStudentFields): NewStudentErrors {
+  const errors: NewStudentErrors = {};
+  const error = cpfError(fields.guardianCpf, fields.guardianRg);
+  if (error) errors.guardianCpf = error;
+  if (invalidRg(fields.guardianRg)) errors.guardianRg = "Informe um RG válido.";
+  if (fields.guardianBirthDate && !parseDateBR(fields.guardianBirthDate))
+    errors.guardianBirthDate = INVALID_DATE_MESSAGE;
   return errors;
 }
 
@@ -134,17 +160,16 @@ function validateGuardian(fields: NewStudentFields, today: string): NewStudentEr
   const minor = isMinorFromFields(fields, today);
   const hasGuardian = [
     fields.guardianName,
-    fields.guardianDocumentNumber,
+    fields.guardianCpf,
+    fields.guardianRg,
+    fields.guardianBirthDate,
     fields.guardianPhone,
     fields.guardianEmail,
   ].some((value) => value.trim());
   if (minor || hasGuardian) {
-    if (!fields.guardianDocumentNumber.trim())
-      errors.guardianDocumentNumber = "Informe o CPF ou RG do responsável.";
-    if (fields.guardianDocumentNumber.trim() && !fields.guardianDocumentType)
-      errors.guardianDocumentType = DOCUMENT_TYPE_MESSAGE;
+    Object.assign(errors, guardianIdentityErrors(fields));
     if (fields.guardianName.trim() === "") {
-      errors.guardianName = minor ? GUARDIAN_REQUIRED_MESSAGE : "Informe o nome do responsável.";
+      errors.guardianName = minor ? GUARDIAN_REQUIRED_MESSAGE : copyPt.enterTheNameOfTheGuardian;
     }
 
     if (fields.guardianPhone.trim() === "" && fields.guardianEmail.trim() === "") {
@@ -168,6 +193,7 @@ function nextFrom(state: NewStudentState, today: string): NewStudentState {
 
 function normalizeField(field: NewStudentFieldName, value: string): string {
   switch (field) {
+    case "guardianBirthDate":
     case "birthDate": {
       return maskDateBR(value);
     }
@@ -181,6 +207,14 @@ function normalizeField(field: NewStudentFieldName, value: string): string {
   }
 }
 
+function clearFieldError(state: NewStudentState, field: NewStudentFieldName): NewStudentErrors {
+  const errors = { ...state.errors };
+  delete errors[field];
+  if (field === "rg" && !state.fields.cpf.trim()) delete errors.cpf;
+  if (field === "guardianRg" && !state.fields.guardianCpf.trim()) delete errors.guardianCpf;
+  return errors;
+}
+
 export function newStudentReducer(
   state: NewStudentState,
   action: NewStudentAction,
@@ -190,9 +224,7 @@ export function newStudentReducer(
       return { ...state, fields: { ...state.fields, address: action.address } };
     }
     case "fieldChanged": {
-      const errors = { ...state.errors };
-      delete errors[action.field];
-
+      const errors = clearFieldError(state, action.field);
       return {
         ...state,
         errors,

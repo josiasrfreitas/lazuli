@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import { useState, type ReactElement } from "react";
 import { Badge, Button } from "@lazuli/ui";
 import { occurrenceStatusChangeSchema } from "@lazuli/validators";
@@ -33,7 +34,7 @@ export function OccurrenceStatus({ row }: { row: Occurrence }): ReactElement {
                 })
               }
             >
-              {row.status === "CLOSED" ? "Reabrir acompanhamento" : "Iniciar acompanhamento"}
+              {row.status === "CLOSED" ? copyPt.reopenFollowUp : copyPt.startTracking}
             </Button>
           )}
           {row.status !== "CLOSED" && (
@@ -43,14 +44,14 @@ export function OccurrenceStatus({ row }: { row: Occurrence }): ReactElement {
               disabled={save.isPending}
               onClick={() => setClosing(true)}
             >
-              Encerrar ocorrência
+              {copyPt.closeIncident}
             </Button>
           )}
         </div>
       )}
       {save.error && <p role="alert">{save.error.message}</p>}
       <small>
-        Aberta por {row.recordedBy.name} · {recordedLabel(row.createdAt)}
+        {copyPt.openedByFeminine} {row.recordedBy.name} · {recordedLabel(row.createdAt)}
       </small>
       <OccurrenceHistory row={row} />
       {closing && <CloseOccurrence row={row} onClose={() => setClosing(false)} refresh={refresh} />}
@@ -61,7 +62,7 @@ export function OccurrenceStatus({ row }: { row: Occurrence }): ReactElement {
 function OccurrenceStatusHeading({ row }: { row: Occurrence }): ReactElement {
   return (
     <div className={styles.sectionHeading}>
-      <h4>Estado da ocorrência</h4>
+      <h4>{copyPt.statusOfIncident}</h4>
       <Badge variant="neutral">{OCCURRENCE_STATUS[row.status]}</Badge>
     </div>
   );
@@ -101,8 +102,8 @@ function CloseOccurrence({
   });
   return (
     <TaskDialog
-      title="Encerrar ocorrência"
-      description="Registre a conclusão. A ocorrência sairá das pendências e continuará no histórico do aluno."
+      title={copyPt.closeIncident}
+      description={copyPt.theEventWillBeDroppedDoContinueStudentsHistory}
       formId="occurrence-close"
       firstField="occurrence-conclusion"
       submitLabel="Encerrar ocorrência"
@@ -147,9 +148,9 @@ function OccurrenceConclusionField({
   return (
     <NarrativeField
       name="occurrence-conclusion"
-      label="Conclusão"
+      label={copyPt.completion}
       value={conclusion}
-      placeholder="Descreva como a ocorrência foi concluída."
+      placeholder={copyPt.describeHowTheIncidentWasCompleted}
       error={validation.errors.conclusion}
       onChange={(value) => {
         setConclusion(value);

@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import { RefreshCw } from "lucide-react";
 import { useState, type ReactElement } from "react";
 import type { RouterOutputs } from "@lazuli/api";
@@ -23,17 +24,17 @@ export function AssessmentsPage(): ReactElement {
       {query.isPending && <ClassPerformanceLoading />}
       {query.error && (
         <ToastAlert variant="destructive">
-          Não foi possível carregar as turmas.
+          {copyPt.unableToLoadTheClasses}
           <Button variant="secondary" onClick={() => void query.refetch()}>
             <RefreshCw aria-hidden="true" />
-            Tentar novamente
+            {copyPt.tryAgain2}
           </Button>
         </ToastAlert>
       )}
       {current && <ClassPerformance classId={current.id} />}
       {query.data?.length === 0 && (
         <p className="text-caption text-muted-foreground">
-          Nenhuma turma sob sua responsabilidade neste momento.
+          {copyPt.noClassUnderYourResponsibilityAtThisTime}
         </p>
       )}
     </div>
@@ -54,15 +55,15 @@ function AssessmentsHeader({
     <header className="flex flex-wrap items-end justify-between gap-3">
       <div>
         <h1 className="font-display text-(length:--lz-text-page-title) leading-(--lz-leading-page-title) font-medium tracking-(--lz-tracking-display)">
-          Avaliações
+          {copyPt.assessments}
         </h1>
         <p className="mt-1 text-caption text-muted-foreground">
-          Acompanhe as competências e registre as notas das suas turmas.
+          {copyPt.followTheSkillsAndRegisterYourClassGrades}
         </p>
       </div>
       {loading ? (
         <div className="grid w-full gap-2 sm:w-72" aria-hidden="true">
-          <span className="text-caption text-muted-foreground">Turma</span>
+          <span className="text-caption text-muted-foreground">{copyPt.class}</span>
           <InlineSkeleton className="h-8 w-full rounded-sm" />
         </div>
       ) : (
@@ -70,7 +71,7 @@ function AssessmentsHeader({
           <div className="w-full sm:w-72">
             <SelectControl
               name="assessment-class"
-              label="Turma"
+              label={copyPt.class}
               value={current.id}
               onChange={onSelect}
               choices={classes.map((row) => ({

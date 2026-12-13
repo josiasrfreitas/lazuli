@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../../i18n/pt.json";
 import { useMemo, type ReactElement } from "react";
 import { Calendar, dateFnsLocalizer, type CalendarProps } from "react-big-calendar";
 import { format, getDay, parse, startOfWeek } from "date-fns";
@@ -36,7 +36,7 @@ export function CalendarGrid<Event extends object>({
   range,
   density = "comfortable",
   loading = false,
-  label = "Agenda semanal",
+  label = copyPt.weeklySchedule,
   className,
   ...props
 }: CalendarGridProps<Event>): ReactElement {
@@ -54,8 +54,12 @@ export function CalendarGrid<Event extends object>({
         toolbar={false}
         step={30}
         timeslots={2}
-        formats={{ timeGutterFormat: "HH:mm", dayFormat: "EEE dd", eventTimeRangeFormat: () => "" }}
-        messages={{ allDay: "Dia inteiro", noEventsInRange: "Nenhum compromisso neste período" }}
+        formats={{
+          timeGutterFormat: copyPt.hhMm,
+          dayFormat: "EEE dd",
+          eventTimeRangeFormat: () => "",
+        }}
+        messages={{ allDay: copyPt.allDay, noEventsInRange: copyPt.noCompromisesDuringThisPeriod }}
         {...props}
         events={loading ? [] : props.events}
         selectable={loading ? false : props.selectable}

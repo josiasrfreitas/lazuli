@@ -1,3 +1,5 @@
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import { useState, type ReactElement } from "react";
 import { SegmentedControl, SegmentedControlItem } from "@lazuli/ui";
 import { AnalyticsFilters } from "./analytics-filters";
@@ -53,12 +55,19 @@ function CashTooltip({
         {monthLabel(row.month)} / {row.month.slice(0, YEAR_LENGTH)}
       </p>
       {forecast ? (
-        <p>Saldo a receber: {formatBRLFromCents(row.balanceCents)}</p>
+        <p>
+          {copyPt.balanceReceivableLabel} {formatBRLFromCents(row.balanceCents)}
+        </p>
       ) : (
         <>
-          {!typed && <p>Cobranças: {formatBRLFromCents(row.expectedCents)}</p>}
+          {!typed && (
+            <p>
+              {copyPt.chargesLabel} {formatBRLFromCents(row.expectedCents)}
+            </p>
+          )}
           <p>
-            Recebido: {row.receivedCents === null ? "—" : formatBRLFromCents(row.receivedCents)}
+            {copyPt.receivedLabel}{" "}
+            {row.receivedCents === null ? "—" : formatBRLFromCents(row.receivedCents)}
           </p>
         </>
       )}
@@ -67,11 +76,11 @@ function CashTooltip({
 }
 
 const receiptLabels: Record<string, string> = {
-  TUITION: "Mensalidade",
-  ENROLLMENT_FEE: "Matrícula",
-  MATERIAL: "Material didático",
-  OTHER: "Outras vendas",
-  UNALLOCATED: "Sem alocação",
+  TUITION: copyPt.tuitionPayment,
+  ENROLLMENT_FEE: copyPt.enrollment,
+  MATERIAL: copyPt.educationalMaterial,
+  OTHER: copyPt.otherSales,
+  UNALLOCATED: copyPt.noAllocation,
 };
 export function RevenueChart({ data }: { data: Analytics }): ReactElement {
   const [view, setView] = useState("balance");
@@ -111,15 +120,15 @@ export function RevenueChart({ data }: { data: Analytics }): ReactElement {
         />
       </header>
       <SegmentedControl
-        aria-label="Indicador financeiro"
+        aria-label={copyPt.financialIndicator}
         size="sm"
         value={view}
         onValueChange={(value) => {
           if (value) setView(value);
         }}
       >
-        <SegmentedControlItem value="balance">A receber</SegmentedControlItem>
-        <SegmentedControlItem value="cash">Fluxo de caixa</SegmentedControlItem>
+        <SegmentedControlItem value="balance">{copyPt.receivable}</SegmentedControlItem>
+        <SegmentedControlItem value="cash">{copyPt.cashFlow}</SegmentedControlItem>
       </SegmentedControl>
       {!forecast && !typed && <CashLegend />}
       {typed && !parts.data ? (
@@ -137,11 +146,11 @@ function CashLegend(): ReactElement {
     <div className="flex flex-wrap gap-5 text-caption text-muted-foreground">
       <span className="inline-flex items-center gap-2">
         <span aria-hidden="true" className="size-2.5 rounded-sm bg-(--chart-1) opacity-65" />
-        Cobranças (barras)
+        {copyPt.collectionsBars}
       </span>
       <span className="inline-flex items-center gap-2">
         <span aria-hidden="true" className="h-0.5 w-4 bg-success" />
-        Recebido (linha)
+        {copyPt.receivedLine}
       </span>
     </div>
   );
@@ -159,15 +168,15 @@ function CashValues({
   return (
     <details>
       <summary className="w-fit cursor-pointer text-sm text-interactive">
-        Ver valores do gráfico
+        {copyPt.viewGraphValues}
       </summary>
       <div className={styles.scroll}>
         <table>
           <thead>
             <tr>
-              <th>Mês</th>
-              {!typed && <th>{forecast ? "Saldo a receber" : "Cobranças"}</th>}
-              {!forecast && <th>Recebido</th>}
+              <th>{copyPt.month}</th>
+              {!typed && <th>{forecast ? copyPt.balanceReceivable : copyPt.charges}</th>}
+              {!forecast && <th>{copyPt.received}</th>}
             </tr>
           </thead>
           <tbody>
@@ -206,7 +215,11 @@ function CashPlot({
     <div
       className="min-w-0"
       role="img"
-      aria-label={`${forecast ? "Saldo a receber" : "Cobranças e recebimentos"} em ${year}. Valores exatos no detalhamento do gráfico.`}
+      aria-label={formatMessage(
+        copyPt.formatInSeeTheChartDetailsForExactValues,
+        forecast ? copyPt.balanceReceivable : copyPt.collectionsAndReceipts,
+        year,
+      )}
     >
       <ResponsiveContainer width="100%" height={CHART_HEIGHT} minWidth={0}>
         <ComposedChart
@@ -224,7 +237,7 @@ function CashPlot({
           {!typed && (
             <Bar
               dataKey={forecast ? "balanceCents" : "expectedCents"}
-              name={forecast ? "A receber" : "Cobranças"}
+              name={forecast ? copyPt.receivable : copyPt.charges}
               fill="var(--chart-1)"
               fillOpacity={0.65}
               radius={[CORNER_RADIUS, CORNER_RADIUS, 0, 0]}
@@ -274,14 +287,16 @@ function CashFilters({
   setTo: (value: number) => void;
 }): ReactElement {
   return (
-    <AnalyticsFilters label={`Período · ${periodLabel({ period: half, from, to })}`}>
+    <AnalyticsFilters
+      label={formatMessage(copyPt.formatPeriod, periodLabel({ period: half, from, to }))}
+    >
       <label>
-        Meses exibidos
+        {copyPt.monthsDisplayed}
         <select value={half} onChange={(event) => setHalf(event.target.value)}>
-          <option value="all">Ano completo</option>
-          <option value="custom">Escolher meses</option>
-          <option value="first">Janeiro a junho</option>
-          <option value="second">Julho a dezembro</option>
+          <option value="all">{copyPt.fullYear}</option>
+          <option value="custom">{copyPt.chooseMonths}</option>
+          <option value="first">{copyPt.januaryToJune}</option>
+          <option value="second">{copyPt.julyToDecember}</option>
         </select>
       </label>
       {half === "custom" && (
@@ -289,9 +304,9 @@ function CashFilters({
       )}
       {!forecast && (
         <label>
-          Tipo de recebível
+          {copyPt.typeOfReceiver}
           <select value={kind} onChange={(event) => setKind(event.target.value)}>
-            <option value="">Todos os tipos</option>
+            <option value="">{copyPt.allTypes}</option>
             {Object.entries(receiptLabels).map(([id, label]) => (
               <option key={id} value={id}>
                 {label}
@@ -319,7 +334,7 @@ function MonthRange({
 }): ReactElement {
   return (
     <div className="grid grid-cols-2 gap-2">
-      {["De", "Até"].map((label, index) => (
+      {[copyPt.fromLabel, copyPt.until].map((label, index) => (
         <label key={label}>
           {label}
           <select
@@ -355,8 +370,8 @@ function withinPeriod(month: number, { period, from, to }: PeriodFilter): boolea
   return period !== "custom" || (month >= from && month <= to);
 }
 function periodLabel({ period, from, to }: PeriodFilter): string {
-  if (period === "first") return "1º semestre";
-  if (period === "second") return "2º semestre";
+  if (period === "first") return copyPt.firstSemester;
+  if (period === "second") return copyPt.secondSemester;
   return period === "custom" ? `${from}–${to}` : "ano";
 }
 function receivedForMonth(
@@ -376,17 +391,17 @@ function receivedForMonth(
 function cashHeading(forecast: boolean, kind: string): { title: string; description: string } {
   if (forecast)
     return {
-      title: "Saldo a receber por mês",
-      description: "Saldo em aberto pela data de vencimento.",
+      title: copyPt.balanceReceivablePerMonth,
+      description: copyPt.outstandingBalanceByDueDate,
     };
   if (kind)
     return {
-      title: `Recebido · ${receiptLabels[kind]}`,
-      description: "Recebimentos líquidos dos estornos, pela data de pagamento ou devolução.",
+      title: formatMessage(copyPt.formatReceived, receiptLabels[kind]),
+      description: copyPt.netReceiptsStormsDatePaymentOrReturn,
     };
   return {
-    title: "Cobranças e recebimentos",
-    description: "Cobranças pelo vencimento e recebimentos pela data de pagamento.",
+    title: copyPt.collectionsAndReceipts,
+    description: copyPt.billingDueReceiptsPaymentDate,
   };
 }
 

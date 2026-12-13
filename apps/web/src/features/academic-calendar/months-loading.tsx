@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 import { InlineSkeleton } from "@lazuli/ui";
 import styles from "./workspace.module.css";
@@ -10,7 +11,7 @@ export function CalendarMonthsLoading(): ReactElement {
     <div
       className={styles.months}
       role="status"
-      aria-label="Carregando calendário"
+      aria-label={copyPt.loadingCalendar}
       aria-busy="true"
     >
       {Array.from({ length: MONTH_PLACEHOLDERS }, (_unused, month) => (

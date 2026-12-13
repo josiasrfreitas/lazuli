@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 import { FormSection } from "@lazuli/ui";
 import { CalendarDays, Check, FileText, MessageSquare, Tag, Zap } from "lucide-react";
@@ -40,7 +41,8 @@ function SelectedLesson({ model }: { model: OccurrenceFormModel }): ReactElement
         <>
           <CalendarDays aria-hidden="true" className="size-4" />
           <p>
-            Selecione {model.mobileList ? "na lista" : "no calendário"} a aula em que aconteceu.
+            {copyPt.select} {model.mobileList ? copyPt.list : copyPt.calendar2}{" "}
+            {copyPt.theLessonThatHappened}
           </p>
         </>
       )}
@@ -51,19 +53,19 @@ function SelectedLesson({ model }: { model: OccurrenceFormModel }): ReactElement
 function OccurrenceNarrative({ model }: { model: OccurrenceFormModel }): ReactElement {
   const { values, validation, change } = model;
   return (
-    <FormSection title="Relato">
+    <FormSection title={copyPt.report}>
       <TextControl
         name="title"
-        label="Título"
+        label={copyPt.title}
         labelIcon={<FileText aria-hidden="true" className="size-3.5" />}
         value={values.title}
         onChange={(value) => change("title", value)}
-        placeholder="Ex.: Dificuldade na atividade de listening"
+        placeholder={copyPt.eGDifficultyInListeningActivity}
         error={validation.errors.title}
       />
       <SelectControl
         name="category"
-        label="Contexto"
+        label={copyPt.context}
         labelIcon={<Tag aria-hidden="true" className="size-3.5" />}
         value={values.category}
         onChange={(value) => change("category", value)}
@@ -72,11 +74,11 @@ function OccurrenceNarrative({ model }: { model: OccurrenceFormModel }): ReactEl
       />
       <NarrativeField
         name="account"
-        label="O que aconteceu?"
+        label={copyPt.whatHappened2}
         labelIcon={<MessageSquare aria-hidden="true" className="size-3.5" />}
         value={values.account}
         onChange={(value) => change("account", value)}
-        placeholder="Descreva os fatos observados e o contexto da atividade."
+        placeholder={copyPt.describeFactsObservedContextActivity}
         error={validation.errors.account}
         rows={5}
       />
@@ -89,11 +91,11 @@ function InitialResponse({ model }: { model: OccurrenceFormModel }): ReactElemen
   return (
     <NarrativeField
       name="initialResponse"
-      label="Ação imediata (opcional)"
+      label={copyPt.immediateActionOptional}
       labelIcon={<Zap aria-hidden="true" className="size-3.5" />}
       value={values.initialResponse}
       onChange={(value) => change("initialResponse", value)}
-      placeholder="Ex.: Retomei a instrução com um exemplo e combinei uma revisão."
+      placeholder={copyPt.iReTookInstructionExampleArrangedReview}
       error={validation.errors.initialResponse}
       rows={2}
     />

@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../../i18n/pt";
 import type { JSX as ReactJSX } from "react";
 import { useState } from "react";
 import { StudentAttendanceFrame } from "./student-frame";
@@ -72,11 +72,9 @@ function PreviewDeclaration(): ReactJSX.Element {
         onSelection={setSelected}
       />
       <Button type="submit" disabled={!canSubmit}>
-        Enviar minha presença
+        {copyPt.sendMyAttendance}
       </Button>
-      <p className="text-caption text-muted-foreground">
-        Prévia: nenhum registro real será enviado.
-      </p>
+      <p className="text-caption text-muted-foreground">{copyPt.previaNoRealRecordWillBeSent}</p>
     </form>
   );
 }
@@ -104,7 +102,7 @@ function PreviewNameFields({
         }}
         error={null}
         disabled={false}
-        hint="Digite pelo menos três letras. A busca é automática."
+        hint={copyPt.enterAtLeastThreeLettersSearchIsAutomatic}
       />
       {name.trim().length >= MIN_NAME_SEARCH_LENGTH && (
         <StudentNameChoices
@@ -137,7 +135,7 @@ function PreviewReceipt({
     <div className="grid gap-4">
       <StudentReceipt receipt={{ name: "Ana Beatriz Martins", submittedAt: receipt }} />
       <Button variant="secondary" onClick={onReset}>
-        Ver novamente
+        {copyPt.viewAgain}
       </Button>
     </div>
   );

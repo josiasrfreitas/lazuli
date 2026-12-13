@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 import {
   Bar,
@@ -65,10 +66,9 @@ export function ClassPerformanceChart({
         ))}
       </dl>
       <p className="text-caption text-muted-foreground">
-        Turquesa: turma · <span className="dark:hidden">Escuro</span>
-        <span className="hidden dark:inline">Branco</span>: aluno selecionado. Cada média usa
-        somente competências com as duas unidades registradas, incluindo a recuperação quando
-        houver.
+        {copyPt.turksClassWithSeparator} <span className="dark:hidden">{copyPt.dark}</span>
+        <span className="hidden dark:inline">{copyPt.white}</span>
+        {copyPt.selectedStudentEachAverageUsesOnlyRecoveryWhenThere}
       </p>
     </div>
   );
@@ -84,7 +84,7 @@ function ClassChartPlot({
     <div
       className={styles.plot}
       role="img"
-      aria-label="Média por competência e comparação com o aluno selecionado. Quantidades e valores abaixo do gráfico."
+      aria-label={copyPt.averageCompetenceComparisonSelectedStudentQuantitiesValuesBelowGraph}
     >
       <ResponsiveContainer width="100%" height="100%" minWidth={0}>
         <BarChart

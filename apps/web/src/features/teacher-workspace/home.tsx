@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 import { schoolToday } from "~/features/class-records/calendar-model";
 import { trpc } from "~/lib/trpc";
@@ -22,7 +23,7 @@ export function TeacherHome(): ReactElement {
   return (
     <div className={styles.page}>
       <header className={styles.header}>
-        <h1>{firstName ? `${greeting()}, ${firstName}.` : "Seu dia"}</h1>
+        <h1>{firstName ? `${greeting()}, ${firstName}.` : copyPt.yourDay}</h1>
         <p>
           <time dateTime={today}>{homeLongDate(today)}</time>
         </p>

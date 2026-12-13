@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import { useState } from "react";
 import Link from "next/link";
 import { formatClassScheduleType, TEACHING_HOUR_MINUTES } from "@lazuli/domain";
@@ -41,7 +42,9 @@ export function ActionsMenu({
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
-        render={<Button variant="ghost" size="icon-sm" aria-label={"Ações de " + name} />}
+        render={
+          <Button variant="ghost" size="icon-sm" aria-label={copyPt.actionsOf + " " + name} />
+        }
       >
         <MoreHorizontal />
       </PopoverTrigger>
@@ -91,7 +94,11 @@ function OrderButtons({
     <div className="flex justify-end">
       {(["up", "down"] as const).map((direction) => {
         const neighbor = list[index + (direction === "up" ? -1 : 1)];
-        const label = "Mover " + item.name + (direction === "up" ? " para cima" : " para baixo");
+        const label =
+          copyPt.move +
+          " " +
+          item.name +
+          (direction === "up" ? " " + copyPt.up : " " + copyPt.down);
         return (
           <Button
             key={direction}
@@ -171,7 +178,8 @@ export function CatalogTrack({
             />
           ) : (
             <p className={styles.emptyLine}>
-              {legacy ? <Archive aria-hidden="true" size={15} /> : null}Nenhum estágio nesta track.
+              {legacy ? <Archive aria-hidden="true" size={15} /> : null}
+              {copyPt.noStageOnThisTrack}
             </p>
           )}
           {!legacy && !reorder && (
@@ -182,7 +190,7 @@ export function CatalogTrack({
               onClick={add}
             >
               <Plus />
-              Adicionar estágio
+              {copyPt.addStage}
             </Button>
           )}
         </div>
@@ -200,7 +208,7 @@ function StageTable(props: StageTableProps): React.JSX.Element {
       role="table"
       className="min-w-0"
       density="compact"
-      aria-label={"Estágios de " + track.name}
+      aria-label={copyPt.stagesOf + " " + track.name}
       data-reordering={props.reorder || undefined}
     >
       <colgroup>
@@ -210,9 +218,9 @@ function StageTable(props: StageTableProps): React.JSX.Element {
       </colgroup>
       <TableHeader className="sr-only">
         <TableRow interactive={false}>
-          <TableHead>Estágio</TableHead>
-          <TableHead>Programação, turmas e alunos</TableHead>
-          <TableHead>Ações</TableHead>
+          <TableHead>{copyPt.stage}</TableHead>
+          <TableHead>{copyPt.scheduleClassesAndStudents}</TableHead>
+          <TableHead>{copyPt.actions}</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody role="rowgroup">
@@ -271,14 +279,14 @@ function StageRow({
             name={stage.name}
             actions={[
               {
-                label: "Editar identificação",
+                label: copyPt.editIdentification,
                 icon: Pencil,
                 onClick: () => open({ action: "editStage", ...stage }),
               },
               ...(!legacy && stage.status === "ACTIVE"
                 ? [
                     {
-                      label: "Marcar como Legacy",
+                      label: copyPt.markAsLegacy,
                       icon: Archive,
                       onClick: () =>
                         open({
@@ -323,15 +331,16 @@ function StageIdentity({
           <span id={nameId}>{stage.name}</span>
           {legacy && (
             <Badge id={nameId + "-status"} variant="neutral">
-              Legacy
+              {copyPt.legacy}
             </Badge>
           )}
         </span>
         <span className={styles.stageMeta} id={metaId}>
           {stage.internalCode} ·{" "}
           {stage.bookLessonCount === null
-            ? "Lições não informadas"
-            : stage.bookLessonCount + (stage.bookLessonCount === 1 ? " lição" : " lições")}
+            ? copyPt.uninformedLessons
+            : stage.bookLessonCount +
+              (stage.bookLessonCount === 1 ? " " + copyPt.lesson2 : " " + copyPt.lessons3)}
         </span>
       </span>
     </Link>
@@ -339,7 +348,7 @@ function StageIdentity({
 }
 
 function ProgramSummary({ programs }: { programs: Stage["teachingPrograms"] }): React.JSX.Element {
-  if (programs.length === 0) return <span className={styles.stageMeta}>Sem programação</span>;
+  if (programs.length === 0) return <span className={styles.stageMeta}>{copyPt.noSchedule}</span>;
   return (
     <ul className={styles.stagePrograms}>
       {programs.map((program) => {
@@ -352,11 +361,14 @@ function ProgramSummary({ programs }: { programs: Stage["teachingPrograms"] }): 
         const weeklyHours = program.modality.weeklyMinutes / TEACHING_HOUR_MINUTES;
         return (
           <li key={program.id}>
-            {mode} <span className={styles.hours}>{program._count.teachingHours} h</span>
+            {mode}{" "}
+            <span className={styles.hours}>
+              {program._count.teachingHours} {copyPt.h}
+            </span>
             {hasOtherLoads && (
               <span className={styles.weeklyLoad}>
                 {" "}
-                · {weeklyHours.toLocaleString("pt-BR")} h/sem.
+                · {weeklyHours.toLocaleString("pt-BR")} {copyPt.hWeek}
               </span>
             )}
           </li>
@@ -398,17 +410,17 @@ function TrackHeading({
               <span id={nameId}>{track.name}</span>
               {legacy && (
                 <Badge id={nameId + "-status"} variant="neutral">
-                  Legacy
+                  {copyPt.legacy}
                 </Badge>
               )}
             </span>
             <span className={styles.trackFacts} id={factsId}>
               <span>
-                {track.ageGroup === "CHILD" ? "Público infantil" : "Público adulto/adolescente"}
+                {track.ageGroup === "CHILD" ? copyPt.childrensAudience : copyPt.adultTeenPublic}
               </span>
               <span className={styles.count}>
                 <span className={styles.quantity}>{track.stages.length}</span>{" "}
-                {track.stages.length === 1 ? "estágio" : "estágios"}
+                {track.stages.length === 1 ? copyPt.stage2 : copyPt.stages2}
               </span>
             </span>
           </span>
@@ -423,9 +435,9 @@ function TrackHeading({
             legacy
               ? []
               : [
-                  { label: "Adicionar estágio", icon: Plus, onClick: add },
+                  { label: copyPt.addStage, icon: Plus, onClick: add },
                   {
-                    label: "Marcar como Legacy",
+                    label: copyPt.markAsLegacy,
                     icon: Archive,
                     onClick: () =>
                       open({ action: "legacy", target: "track", id: track.id, name: track.name }),

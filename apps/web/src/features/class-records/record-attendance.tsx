@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../../i18n/pt";
 import { StudentAvatar } from "~/components/student-avatar";
 import type { JSX as ReactJSX } from "react";
 import Link from "next/link";
@@ -27,10 +27,10 @@ import {
 } from "~/features/student-attendance/roster-search";
 
 const STATUS = {
-  present: { label: "Presente", icon: Check },
-  absent: { label: "Falta", icon: X },
-  pending: { label: "Sem registro", icon: CircleDashed },
-  cancelled: { label: "Cancelada", icon: X },
+  present: { label: copyPt.present, icon: Check },
+  absent: { label: copyPt.absence, icon: X },
+  pending: { label: copyPt.noLog, icon: CircleDashed },
+  cancelled: { label: copyPt.cancelledFeminine, icon: X },
 };
 
 type AttendanceProps = {
@@ -125,7 +125,7 @@ function AttendanceHeading({
     <div className={styles.listHeading} data-compact={compact || undefined}>
       <div className={styles.sectionHeading}>
         <h2 id={headingId}>
-          {guests ? "Alunos e convidados" : "Alunos"}
+          {guests ? copyPt.studentsAndGuests : copyPt.students}
           <span>{participants.length}</span>
         </h2>
         <AttendanceSummary participants={participants} />
@@ -140,8 +140,8 @@ function AttendanceHeading({
               type="search"
               leadingIcon={<Search aria-hidden="true" />}
               size="sm"
-              aria-label="Buscar aluno ou convidado"
-              placeholder="Buscar pelo nome"
+              aria-label={copyPt.searchStudentOrGuest}
+              placeholder={copyPt.searchUsingName}
               value={search}
               onChange={(event) => setSearch(event.target.value)}
             />
@@ -153,7 +153,7 @@ function AttendanceHeading({
               aria-pressed={guestsOnly}
               onClick={() => setGuestsOnly(!guestsOnly)}
             >
-              <UserRoundPlus aria-hidden="true" /> Convidados · {guests}
+              <UserRoundPlus aria-hidden="true" /> {copyPt.guestsSeparator} {guests}
             </Button>
           )}
         </div>
@@ -168,7 +168,7 @@ function AttendanceSummary({
   participants: LessonParticipant[];
 }): ReactJSX.Element {
   return (
-    <div className={styles.attendanceSummary} aria-label="Resumo de presença">
+    <div className={styles.attendanceSummary} aria-label={copyPt.summaryOfAttendance}>
       {(["present", "absent", "pending"] as const).map((status) => {
         const total = participants.filter((person) => person.status === status).length;
         if (!total) return null;
@@ -185,7 +185,7 @@ function AttendanceSummary({
 function statusLabel(status: ParticipantStatus, total: number): string {
   if (status === "present") return total === 1 ? "presente" : "presentes";
   if (status === "absent") return total === 1 ? "falta" : "faltas";
-  return "sem registro";
+  return copyPt.noRecord;
 }
 
 function AttendanceRoster({
@@ -241,13 +241,11 @@ function AttendanceEmpty({
   return (
     <div className={styles.empty} role="status">
       <p>
-        {hasParticipants
-          ? "Nenhum nome corresponde a este filtro."
-          : "Nenhum aluno previsto para esta aula."}
+        {hasParticipants ? copyPt.noNameMatchesThisFilter : copyPt.noStudentsScheduledForThisLesson}
       </p>
       {filtered && (
         <Button size="sm" variant="link" onClick={clear}>
-          <ListFilter aria-hidden="true" /> Limpar filtro
+          <ListFilter aria-hidden="true" /> {copyPt.clearFilter}
         </Button>
       )}
     </div>

@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import type { ReactElement, ReactNode } from "react";
 import layout from "./home-summary.module.css";
 import styles from "./home-summary-loading.module.css";
@@ -24,9 +25,9 @@ function Card({
 
 export function HomeSummaryLoading({ audience = false }: { audience?: boolean }): ReactElement {
   return (
-    <section aria-label="Indicadores da escola" aria-busy="true">
+    <section aria-label={copyPt.schoolIndicators} aria-busy="true">
       <span className="sr-only" role="status">
-        Carregando indicadores da escola
+        {copyPt.loadingSchoolIndicators}
       </span>
       <div className={layout.composition} aria-hidden="true">
         {audience ? <AudienceLoading /> : <ReceiptsLoading />}
@@ -37,7 +38,10 @@ export function HomeSummaryLoading({ audience = false }: { audience?: boolean })
 
 function ReceiptsLoading(): ReactElement {
   return (
-    <Card title="Recebimentos e previsão" className={`${layout.receipts} ${layout.financialPanel}`}>
+    <Card
+      title={copyPt.receiptsAndForecasting}
+      className={`${layout.receipts} ${layout.financialPanel}`}
+    >
       <div className={styles.cash}>
         <div>
           <span className={styles.number} />
@@ -69,7 +73,7 @@ function ReceiptsLoading(): ReactElement {
 function AudienceLoading(): ReactElement {
   return (
     <>
-      <Card title="Alunos por faixa etária" className={layout.students ?? ""}>
+      <Card title={copyPt.studentsByAgeGroup} className={layout.students ?? ""}>
         <div className={styles.audience}>
           <div className={styles.ring}>
             <span className={styles.number} />
@@ -85,7 +89,7 @@ function AudienceLoading(): ReactElement {
           </div>
         </div>
       </Card>
-      <Card title="Conversão" className={layout.conversion ?? ""}>
+      <Card title={copyPt.conversion} className={layout.conversion ?? ""}>
         <div className={styles.figures}>
           <span className={styles.number} />
           <span className={styles.caption} />

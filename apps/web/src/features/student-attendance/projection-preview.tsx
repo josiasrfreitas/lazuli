@@ -1,7 +1,8 @@
 "use client";
-
+import copyPt from "../../i18n/pt";
 import type { JSX as ReactJSX } from "react";
 import { useEffect, useState } from "react";
+import { LanguageToggle } from "~/i18n/language-toggle";
 import { ProjectionCode } from "./projection-code";
 import styles from "./projection.module.css";
 
@@ -14,16 +15,15 @@ export function AttendanceProjectionPreview(): ReactJSX.Element {
     <main className={styles.page}>
       <div className={styles.layout}>
         <div className={styles.copy}>
-          <p className={styles.className}>Essentials 1 · prévia</p>
-          <h1 className={styles.title}>Confirme sua presença</h1>
-          <p className={styles.instruction}>
-            Aponte a câmera do celular, encontre seu nome e confirme.
-          </p>
+          <LanguageToggle />
+          <p className={styles.className}>{copyPt.essentials1Prior}</p>
+          <h1 className={styles.title}>{copyPt.confirmYourAttendance}</h1>
+          <p className={styles.instruction}>{copyPt.pointCameraPhoneFindNameConfirm}</p>
           <p className={styles.footnote}>
-            Prévia com dados fictícios. Nenhuma presença real será registrada.
+            {copyPt.previaFictitiousDataNoRealAttendanceWillBeRecorded}
           </p>
         </div>
-        {url && <ProjectionCode url={url} title="QR Code de demonstração da presença" />}
+        {url && <ProjectionCode url={url} title={copyPt.demoAttendanceQrCode} />}
       </div>
     </main>
   );

@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import { useState, type ReactElement, type ReactNode, type FormEvent } from "react";
 import { Check, X } from "lucide-react";
 import {
@@ -69,7 +70,7 @@ export function LeadFormDialog({
   body,
   wide = false,
   steps,
-  cancelLabel = "Cancelar",
+  cancelLabel = copyPt.cancel,
   cancelIcon = <X aria-hidden="true" />,
   submitIcon = <Check aria-hidden="true" />,
   backAtTop = false,

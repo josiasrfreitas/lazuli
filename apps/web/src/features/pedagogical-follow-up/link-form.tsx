@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import { useState, type FormEvent, type ReactElement } from "react";
 import { Field, FieldError, Input, Label } from "@lazuli/ui";
 import { Link2, Search } from "lucide-react";
@@ -74,7 +75,7 @@ function useLinkOccurrenceModel({ studentId, target, exclude, onClose }: Props):
     event.preventDefault();
     if (mutation.pending || !canSubmit) return;
     if (
-      !validation.validate(z.object({ id: z.string().uuid("Selecione uma ocorrência.") }), {
+      !validation.validate(z.object({ id: z.string().uuid(copyPt.selectAnIncident2) }), {
         id: selected,
       })
     )
@@ -143,7 +144,7 @@ function searchChoices(choices: OccurrenceRow[], search: string): OccurrenceRow[
         row.account,
         CATEGORY[row.category],
         dateLabel(row.classSession?.date ?? row.occurredOn ?? row.createdAt),
-        row.classSession?.class.portalClassName ?? "Fora de Aula",
+        row.classSession?.class.portalClassName ?? copyPt.outOfLessonTitle,
         row.recordedBy.name,
       ].join(" "),
     ).includes(query),
@@ -154,13 +155,13 @@ function LinkOccurrenceDialog({ target, onClose, model }: Props & { model: Model
   return (
     <TaskDialog
       title={
-        target.type === "occurrence" ? "Relacionar ocorrências" : "Incluir ocorrência motivadora"
+        target.type === "occurrence" ? copyPt.relayIncidents : copyPt.includeMotivatingIncident
       }
-      description="Escolha um relato do aluno. Os registros já relacionados não aparecem nesta lista."
+      description={copyPt.chooseStudentReportRecordsAlreadyRelatedNotAppearList}
       size="medium"
       formId="link-occurrence"
       firstField="related-occurrence-search"
-      submitLabel={target.type === "occurrence" ? "Relacionar ocorrência" : "Incluir ocorrência"}
+      submitLabel={target.type === "occurrence" ? copyPt.linkIncident2 : copyPt.includeIncident}
       submitIcon={<Link2 aria-hidden="true" />}
       submitDisabled={!model.canSubmit}
       actionSize="sm"
@@ -185,10 +186,10 @@ function LinkOccurrenceDialog({ target, onClose, model }: Props & { model: Model
         <p className={styles.selection} aria-live="polite">
           {model.selectedRow ? (
             <>
-              Selecionado: <strong>{model.selectedRow.title}</strong>
+              {copyPt.selectedLabel} <strong>{model.selectedRow.title}</strong>
             </>
           ) : (
-            "Selecione um relato para continuar."
+            copyPt.selectAReportToContinue
           )}
         </p>
       </form>
@@ -199,14 +200,14 @@ function LinkOccurrenceDialog({ target, onClose, model }: Props & { model: Model
 function LinkSearch({ model }: { model: Model }): ReactElement {
   return (
     <Field>
-      <Label htmlFor="related-occurrence-search">Buscar relato</Label>
+      <Label htmlFor="related-occurrence-search">{copyPt.searchForAReport}</Label>
       <div className={styles.search}>
         <Search aria-hidden="true" className="size-4 text-muted-foreground" />
         <Input
           id="related-occurrence-search"
           name="related-occurrence-search"
           autoComplete="off"
-          placeholder="Título, trecho do relato, turma ou data"
+          placeholder={copyPt.titleSectionOfTheReportClassOrDate}
           value={model.search}
           disabled={model.mutation.pending}
           onChange={(event) => model.searchChange(event.target.value)}
@@ -217,7 +218,7 @@ function LinkSearch({ model }: { model: Model }): ReactElement {
 }
 
 function LinkResults({ model }: { model: Model }): ReactElement | null {
-  if (model.rows.isPending) return <QueryLoading label="Carregando relatos do aluno" />;
+  if (model.rows.isPending) return <QueryLoading label={copyPt.loadingStudentReports} />;
   if (model.rows.isError) return null;
   return (
     <fieldset
@@ -225,10 +226,10 @@ function LinkResults({ model }: { model: Model }): ReactElement | null {
       disabled={model.mutation.pending}
       aria-describedby="related-occurrence-count"
     >
-      <legend className="sr-only">Selecione uma ocorrência</legend>
+      <legend className="sr-only">{copyPt.selectAnIncident}</legend>
       <p id="related-occurrence-count" className={styles.count} role="status">
         {model.visible.length}{" "}
-        {model.visible.length === 1 ? "relato disponível" : "relatos disponíveis"}
+        {model.visible.length === 1 ? copyPt.availableReport : copyPt.availableReports}
       </p>
       {model.visible.length > 0 ? (
         <ul className={styles.list}>
@@ -279,8 +280,12 @@ function LinkResultRow({
             {row.account}
           </span>
           <span className={styles.metadata}>
-            <span>{row.classSession?.class.portalClassName ?? "Fora de Aula"}</span>
-            {selected === row.id && <span>Registrado por {row.recordedBy.name}</span>}
+            <span>{row.classSession?.class.portalClassName ?? copyPt.outOfLessonTitle}</span>
+            {selected === row.id && (
+              <span>
+                {copyPt.registeredBy2} {row.recordedBy.name}
+              </span>
+            )}
           </span>
         </span>
       </label>
@@ -293,14 +298,12 @@ function LinkEmpty({ choices }: { choices: OccurrenceRow[] }): ReactElement {
   return (
     <div className={styles.empty}>
       <strong>
-        {filtered
-          ? "Nenhum relato corresponde à busca"
-          : "Nenhum relato disponível para relacionar"}
+        {filtered ? copyPt.noAccountCorrespondsToTheSearch : copyPt.noReportAvailableToRelate}
       </strong>
       <p>
         {filtered
-          ? "Tente outro título, trecho ou data."
-          : "Os demais relatos deste aluno já estão relacionados ou ainda não foram registrados."}
+          ? copyPt.tryAnotherTitleStretchOrDate
+          : copyPt.theOtherReportsStudentAreAlreadyNotBeenRecorded}
       </p>
     </div>
   );

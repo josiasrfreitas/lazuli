@@ -1,5 +1,6 @@
 "use client";
-
+import { formatMessage } from "../../../i18n/format-message";
+import copyPt from "../../../i18n/pt";
 import { formatClassScheduleType } from "@lazuli/domain";
 import { useState, type ReactElement } from "react";
 import Link from "next/link";
@@ -24,7 +25,7 @@ export function CurrentEnrollment({
   );
   return (
     <article
-      aria-label="Matrícula vigente"
+      aria-label={copyPt.effectiveEnrollment}
       className="min-w-0 rounded-lg border border-transparent bg-card"
     >
       <div className="grid gap-5 px-5 py-4 lg:grid-cols-2 lg:gap-8">
@@ -38,7 +39,7 @@ export function CurrentEnrollment({
               nativeButton={false}
               render={<Link href={planningHref({ enrollment, today, studentId: profile.id })} />}
             >
-              Ver plano de ensino <ArrowUpRight aria-hidden="true" />
+              {copyPt.viewTeachingPlan} <ArrowUpRight aria-hidden="true" />
             </Button>
             {enrollment.progress.length > 1 && (
               <ProgressJourney enrollment={enrollment} today={today} studentId={profile.id} />
@@ -71,16 +72,17 @@ function EnrollmentHeading({ enrollment, today }: EnrollmentProps): ReactElement
     <div className="grid gap-1">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <h2 className="font-display text-(length:--lz-text-page-title) leading-9 font-medium tracking-tight text-heading">
-          {stage?.stage ?? "Estágio não informado"}
+          {stage?.stage ?? copyPt.uninformedStage}
         </h2>
-        <p className="text-base text-muted-foreground">{stage?.track ?? "Trilha não informada"}</p>
+        <p className="text-base text-muted-foreground">{stage?.track ?? copyPt.uninformedTrail}</p>
       </div>
       <p className="text-caption text-muted-foreground">
-        Matrícula {enrollment.class.semester} ·{" "}
+        {copyPt.enrollment} {enrollment.class.semester} ·{" "}
         {formatClassScheduleType(enrollment.class.scheduleType)} ·{" "}
-        {enrollment.class.format === "IN_PERSON" ? "Presencial" : "Online"} · Desde{" "}
-        {formatDateOnlyBR(enrollment.entryDate)}
-        {enrollment.exitDate && ` · Saída em ${formatDateOnlyBR(enrollment.exitDate)}`}
+        {enrollment.class.format === "IN_PERSON" ? copyPt.inPerson : copyPt.online}{" "}
+        {copyPt.bulletSince} {formatDateOnlyBR(enrollment.entryDate)}
+        {enrollment.exitDate &&
+          formatMessage(copyPt.formatLeftOn, formatDateOnlyBR(enrollment.exitDate))}
       </p>
     </div>
   );
@@ -88,13 +90,13 @@ function EnrollmentHeading({ enrollment, today }: EnrollmentProps): ReactElement
 
 const WEEKDAYS = ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"];
 const DAYS: Record<string, string> = {
-  MONDAY: "Seg",
-  TUESDAY: "Ter",
-  WEDNESDAY: "Qua",
-  THURSDAY: "Qui",
-  FRIDAY: "Sex",
-  SATURDAY: "Sáb",
-  SUNDAY: "Dom",
+  MONDAY: copyPt.mon,
+  TUESDAY: copyPt.tue,
+  WEDNESDAY: copyPt.wed,
+  THURSDAY: copyPt.thu,
+  FRIDAY: copyPt.fri,
+  SATURDAY: copyPt.sat,
+  SUNDAY: copyPt.sun,
 };
 function EnrollmentSchedule({
   enrollment,
@@ -111,7 +113,7 @@ function EnrollmentSchedule({
           className="inline-flex min-h-11 items-center gap-2 text-base font-semibold text-interactive hover:underline sm:min-h-0 sm:text-sm"
           href={`/turmas/${enrollment.class.id}?voltar=${back}`}
         >
-          Ver turma <ArrowUpRight aria-hidden="true" className="size-3.5" />
+          {copyPt.viewClass} <ArrowUpRight aria-hidden="true" className="size-3.5" />
         </Link>
         {enrollment.class.teacher && (
           <Link
@@ -166,10 +168,10 @@ function ProgressJourney({
           aria-hidden="true"
           className="size-3.5 transition-transform group-open:rotate-180 motion-reduce:transition-none"
         />
-        <span className="font-medium text-foreground">Percurso</span>
+        <span className="font-medium text-foreground">{copyPt.course2}</span>
         <span>
           · {enrollment.progress.length}{" "}
-          {enrollment.progress.length === 1 ? "estágio registrado" : "estágios registrados"}
+          {enrollment.progress.length === 1 ? copyPt.stageRegistered : copyPt.registeredStages}
         </span>
       </summary>
       <ol className="mt-3 grid gap-3 sm:grid-cols-2">
@@ -185,7 +187,7 @@ function ProgressJourney({
       </ol>
       {enrollment.progress.length === 0 && (
         <p className="px-5 pb-4 text-sm text-muted-foreground">
-          Nenhum estágio registrado nesta matrícula.
+          {copyPt.noStagesRegisteredOnThisPlate}
         </p>
       )}
     </details>
@@ -214,9 +216,9 @@ function ProgressJourneyItem({
         <Link
           className="inline-flex min-h-11 items-center text-caption text-interactive hover:underline sm:min-h-0"
           href={`/alunos/${studentId}?secao=planejamento&percurso=${item.id}`}
-          aria-label={`Ver plano de ensino de ${item.stage}`}
+          aria-label={formatMessage(copyPt.formatViewTeachingPlanFor, item.stage)}
         >
-          Ver plano de ensino
+          {copyPt.viewTeachingPlan}
         </Link>
       )}
     </li>
@@ -225,7 +227,7 @@ function ProgressJourneyItem({
 
 function progressEndLabel(item: StudentEnrollment["progress"][number], today: string): string {
   if (item.endDate) return ` — ${formatDateOnlyBR(item.endDate)}`;
-  return item.startDate > today ? " · agendado" : " · em andamento";
+  return item.startDate > today ? " " + copyPt.bulletScheduled : " " + copyPt.bulletInProgress;
 }
 function planningHref({
   enrollment,

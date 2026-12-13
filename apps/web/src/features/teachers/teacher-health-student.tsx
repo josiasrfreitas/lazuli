@@ -1,5 +1,6 @@
 "use client";
-
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 import Link from "next/link";
 import { ExternalLink } from "lucide-react";
@@ -19,7 +20,11 @@ export function TeacherHealthStudent({ student }: { student: Student }): ReactEl
         className={`${styles.healthFocus} ${preview.trigger}`}
         href={`/alunos/${student.id}?secao=pedagogico`}
         data-level={student.level}
-        aria-label={`${student.name}, score ${metricNumber(student.score)}. Abrir aluno`}
+        aria-label={formatMessage(
+          copyPt.formatScoreOpenStudentProfile,
+          student.name,
+          metricNumber(student.score),
+        )}
         onPointerEnter={(event) => delete event.currentTarget.dataset.dismissed}
         onFocus={(event) => delete event.currentTarget.dataset.dismissed}
         onKeyDown={(event) => {
@@ -37,29 +42,29 @@ export function TeacherHealthStudent({ student }: { student: Student }): ReactEl
           </div>
           <dl className={preview.facts}>
             <div>
-              <dt>Score individual</dt>
+              <dt>{copyPt.individualScore}</dt>
               <dd>{metricNumber(student.score)}</dd>
             </div>
             <div>
-              <dt>Média das notas</dt>
-              <dd>{student.grades === null ? "Sem notas" : metricNumber(student.grades)}</dd>
+              <dt>{copyPt.averageGrade}</dt>
+              <dd>{student.grades === null ? copyPt.noGrades : metricNumber(student.grades)}</dd>
             </div>
             <div>
-              <dt>Frequência</dt>
+              <dt>{copyPt.attendance}</dt>
               <dd>
                 {student.attendance.percent === null
-                  ? "Sem chamada"
+                  ? copyPt.attendanceNotTaken
                   : `${metricNumber(FULL_ATTENDANCE_PERCENT - student.attendance.percent)}%`}
               </dd>
             </div>
             <div>
-              <dt>Ocorrências abertas</dt>
+              <dt>{copyPt.openIncidents}</dt>
               <dd>{student.pending}</dd>
             </div>
           </dl>
           <span className={preview.evidence}>
-            {student.availableIndicators} de 4 indicadores · {student.healthHeldSessions} aulas no
-            score
+            {student.availableIndicators} {copyPt.of4IndicatorsWithSeparator}{" "}
+            {student.healthHeldSessions} {copyPt.lessonsInTheScore}
           </span>
         </div>
       </Link>

@@ -1,11 +1,12 @@
+import copyPt from "../../../i18n/pt";
 import { createJobNotifier } from "~/features/shared/job-toast";
 
 const notifier = createJobNotifier();
 const titles: Record<string, string> = {
-  STARTING: "Chamando o reforço para atualizar o score…",
-  QUEUED: "Atualização do score na fila. Já vai!",
-  RUNNING: "Conferindo o vínculo. Juntando as peças…",
-  COMPLETED: "Score em dia. Vínculo no radar!",
+  STARTING: copyPt.callingForBackupToUpdateTheScore,
+  QUEUED: copyPt.scoreUpdateInLine,
+  RUNNING: copyPt.checkingTheBondPuttingThePiecesTogether,
+  COMPLETED: copyPt.scoreUpToDateMonitorEngagement,
 };
 export function notifyHealthRefresh(input: {
   studentId: string;
@@ -20,8 +21,8 @@ export function notifyHealthRefresh(input: {
     key: input.studentId,
     state: input.state,
     outcome,
-    title: titles[input.state] ?? "A atualização do score deu uma pausa. Vamos de novo?",
-    description: input.description ?? "Saúde do vínculo deste aluno",
+    title: titles[input.state] ?? copyPt.theScoreUpdateTookABreak,
+    description: input.description ?? copyPt.healthOfTheBondOfThisStudent,
     retry: outcome === "error" ? input.retry : undefined,
   });
 }

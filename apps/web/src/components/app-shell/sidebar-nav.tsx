@@ -1,7 +1,8 @@
 "use client";
-
+import copyPt from "../../i18n/pt";
 import { useId, type ReactNode } from "react";
 
+import { useLocale } from "~/i18n/locale";
 import Link from "next/link";
 import { IntentLink } from "../intent-link";
 import { AgendaNavGroup } from "./agenda-nav-group";
@@ -14,9 +15,13 @@ import { matchesNavHref, navSectionsFor, type NavItem, type NavSection } from ".
 
 export function SidebarNav({ role }: { role: StaffRole }): ReactNode {
   const pathname = usePathname();
+  const { translate } = useLocale();
 
   return (
-    <nav aria-label="Navegação principal" className="flex w-full flex-col gap-2 px-2.5 sm:px-2">
+    <nav
+      aria-label={translate(copyPt.mainNavigation)}
+      className="flex w-full flex-col gap-2 px-2.5 sm:px-2"
+    >
       {navSectionsFor(role).map((section) => (
         <SidebarNavSection key={section.id} pathname={pathname} section={section} />
       ))}
@@ -32,6 +37,7 @@ function SidebarNavSection({
   section: NavSection;
 }): ReactNode {
   const labelId = useId();
+  const { translate } = useLocale();
 
   return (
     <div aria-labelledby={section.label === null ? undefined : labelId} role="group">
@@ -45,7 +51,7 @@ function SidebarNavSection({
             className="whitespace-nowrap text-micro font-semibold uppercase tracking-wider text-navigation-muted sm:opacity-0 sm:transition-opacity sm:duration-200 sm:group-hover/sidebar:opacity-100 sm:group-has-[:focus-visible]/sidebar:opacity-100 sm:group-has-[[data-popup-open]]/sidebar:opacity-100 motion-reduce:transition-none"
             id={labelId}
           >
-            {section.label}
+            {translate(section.label)}
           </p>
         </div>
       )}
@@ -63,7 +69,9 @@ function SidebarNavSection({
 }
 
 function SidebarNavLink({ item, pathname }: { item: NavItem; pathname: string }): ReactNode {
-  const { href, icon: Icon, label } = item;
+  const { href, icon: Icon } = item;
+  const { translate } = useLocale();
+  const label = translate(item.label);
   const active = matchesNavHref({ href, pathname });
   // Keep speculative sidebar requests off the critical path when opening a teacher record.
   const NavLink =

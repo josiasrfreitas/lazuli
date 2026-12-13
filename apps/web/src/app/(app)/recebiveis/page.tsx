@@ -1,3 +1,4 @@
+import copyPt from "../../../i18n/pt";
 import type { Metadata } from "next";
 import type { ReactElement } from "react";
 import { financeInstallmentsPaginationPolicy } from "@lazuli/validators";
@@ -7,7 +8,7 @@ import { InstallmentsPage } from "~/features/installments/installments-page";
 import { requireRole } from "~/lib/require-role";
 import { createPageCaller } from "~/lib/page-caller";
 
-export const metadata: Metadata = { title: "Recebíveis" };
+export const metadata: Metadata = { title: copyPt.receivables };
 
 export default async function RecebiveisRoute({
   searchParams,

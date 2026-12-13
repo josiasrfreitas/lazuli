@@ -1,3 +1,4 @@
+import copyPt from "../../../i18n/pt";
 import type { ReactElement } from "react";
 import { InlineSkeleton } from "@lazuli/ui";
 import styles from "./finance-overview.module.css";
@@ -8,7 +9,7 @@ export function FinanceOverviewLoading(): ReactElement {
   return (
     <section
       className={`${styles.overview} ${loading.surface}`}
-      aria-label="Carregando resumo financeiro"
+      aria-label={copyPt.loadingFinancialSummary}
       aria-busy="true"
     >
       <div className={styles.heading} aria-hidden="true">

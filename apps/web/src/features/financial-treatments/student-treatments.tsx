@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 import type { RouterOutputs } from "@lazuli/api";
 import { Button, InlineSkeleton } from "@lazuli/ui";
@@ -12,24 +13,27 @@ const agreementDate = (value: Date): string => date(value.toISOString().slice(0,
 export function StudentTreatments({ studentId }: { studentId: string }): ReactElement {
   const history = trpc.finance.treatmentHistory.useQuery({ studentId }, { staleTime: 0 });
   return (
-    <section className="grid gap-3 border-t border-border pt-4" aria-label="Tratativas financeiras">
-      <h2 className="text-h3 font-semibold text-heading">Histórico de tratativas</h2>
+    <section
+      className="grid gap-3 border-t border-border pt-4"
+      aria-label={copyPt.financialTreatment2}
+    >
+      <h2 className="text-h3 font-semibold text-heading">{copyPt.historyOfTreatatives}</h2>
       {history.isPending && (
-        <div role="status" aria-label="Carregando tratativas">
+        <div role="status" aria-label={copyPt.loadingTreatatives}>
           <InlineSkeleton className="h-4 w-48 max-w-full" />
         </div>
       )}
       {history.isError && (
         <div role="alert">
-          Não foi possível carregar as tratativas.{" "}
+          {copyPt.couldNotLoadTreatises}{" "}
           <Button variant="link" size="inline" onClick={() => void history.refetch()}>
-            Tentar novamente
+            {copyPt.tryAgain2}
           </Button>
         </div>
       )}
       {history.data?.length === 0 && (
         <p className="text-caption text-muted-foreground">
-          Nenhuma negociação ou suspensão registrada.
+          {copyPt.noNegotiationsOrSuspensionsRegistered}
         </p>
       )}
       {history.data && (
@@ -46,17 +50,20 @@ function HistoryItem({ row }: { row: HistoryRow }): ReactElement {
   return (
     <li className="grid gap-1 border-b border-border pb-3">
       <p className="font-medium">
-        {originLabel(row.installment.order.kind)} · parcela {row.installment.sequenceNumber}
+        {originLabel(row.installment.order.kind)} {copyPt.bulletInstallment}{" "}
+        {row.installment.sequenceNumber}
       </p>
       {row.newDueDate && (
         <p>
-          Suspensão: {agreementDate(row.effectiveDate)} a {agreementDate(row.newDueDate)}.
-          Vencimento: {agreementDate(row.previousDueDate)} → {agreementDate(row.newDueDate)}.
+          {copyPt.suspensionLabel} {agreementDate(row.effectiveDate)} {copyPt.toLabel}{" "}
+          {agreementDate(row.newDueDate)}
+          {copyPt.dueDateLabel} {agreementDate(row.previousDueDate)} →{" "}
+          {agreementDate(row.newDueDate)}.
         </p>
       )}
       {row.reductionCents > 0 && (
         <p>
-          Encargos: {money(row.previousChargesCents)} →{" "}
+          {copyPt.feesLabel} {money(row.previousChargesCents)} →{" "}
           {money(row.previousChargesCents - row.reductionCents)}.
         </p>
       )}

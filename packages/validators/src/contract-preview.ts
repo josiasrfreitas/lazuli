@@ -31,7 +31,7 @@ export const requestContractPreviewPdfSchema = z
     previewFingerprint: z.string().regex(/^[a-f0-9]{64}$/u),
     studentId: z.string().uuid(),
     signer: z.enum(["student", "guardian", "other"]),
-    studentValues: supplements.omit({ rg: true }),
+    studentValues: supplements,
     partyValues: supplements,
     waived: z.boolean(),
     observations,
@@ -40,21 +40,24 @@ export const requestContractPreviewPdfSchema = z
   .strict();
 
 const required = z.string().refine((text) => text.trim().length > 0);
-const person = z.object({
-  name: required,
-  phone: required,
-  email: required,
-  address: required,
-  cityState: required,
-  cpf: required,
-  birthDate: civilDateSchema,
-});
+const person = z
+  .object({
+    name: required,
+    phone: required,
+    email: required,
+    address: required,
+    cityState: required,
+    cpf: required.nullable(),
+    rg: required.nullish().default(null),
+    birthDate: civilDateSchema,
+  })
+  .refine(({ cpf, rg }) => Boolean(cpf || rg), "Informe o CPF ou RG.");
 const cents = z.number().int().nonnegative().safe();
 const books = z.array(required).min(1);
 export const contractPreviewSnapshotSchema = z
   .object({
     student: person,
-    contractingParty: person.extend({ rg: required }),
+    contractingParty: person,
     classLabel: required,
     stages: z.array(required),
     enrollmentFeeCents: cents,

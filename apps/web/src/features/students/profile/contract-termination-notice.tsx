@@ -1,3 +1,4 @@
+import copyPt from "../../../i18n/pt";
 import type { JSX as ReactJSX } from "react";
 import Link from "next/link";
 import { FileX2 } from "lucide-react";
@@ -24,11 +25,13 @@ export function ContractTerminationNotice({
       <AlertContent>
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
           <div>
-            <AlertTitle>Contrato rescindido · {formatDateOnlyBR(termination.date)}</AlertTitle>
+            <AlertTitle>
+              {copyPt.contractTerminated} {formatDateOnlyBR(termination.date)}
+            </AlertTitle>
             <AlertDescription>
               {studentId
-                ? "O histórico pedagógico foi preservado. Consulte o acerto no Financeiro."
-                : "A rescisão não quita saldos pendentes. Confira abaixo as cobranças e os pagamentos recebidos."}
+                ? copyPt.theAcademicHistoryHasBeenPreservedSeeCorrectFinancial
+                : copyPt.terminationDoesNotGiveUpOutstandingCollectionsPaymentsReceived}
             </AlertDescription>
           </div>
           {studentId && (
@@ -38,7 +41,7 @@ export function ContractTerminationNotice({
               nativeButton={false}
               render={<Link href={`/alunos/${studentId}?secao=financeiro`} />}
             >
-              Ver financeiro
+              {copyPt.seeFinancial}
             </Button>
           )}
         </div>

@@ -1,3 +1,4 @@
+import copyPt from "../i18n/pt.json";
 import type { LucideIcon } from "lucide-react";
 
 export type TableFilterOption = { id: string; label: string };
@@ -76,7 +77,7 @@ function optionSummary(field: OptionField): string {
 
 /** "Ambas" reads naturally for a pair; "Todas" covers three or more. */
 export function allMatchLabel(selectedCount: number): string {
-  return selectedCount === 2 ? "Ambas" : "Todas";
+  return selectedCount === 2 ? copyPt.both : copyPt.allFeminine;
 }
 
 function rangeSummary(field: Extract<TableFilterField, { kind: "period" | "amount" }>): string {
@@ -96,7 +97,7 @@ function rangeSummary(field: Extract<TableFilterField, { kind: "period" | "amoun
 }
 
 export function summary(field: TableFilterField): string {
-  if (field.kind === "toggle") return field.checked ? "Ativo" : "";
+  if (field.kind === "toggle") return field.checked ? copyPt.active : "";
   if (field.kind === "options" || field.kind === "remote-options") return optionSummary(field);
   return rangeSummary(field);
 }

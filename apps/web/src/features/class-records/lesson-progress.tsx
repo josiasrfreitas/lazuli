@@ -1,4 +1,6 @@
 "use client";
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 import { Button, Checkbox } from "@lazuli/ui";
 import { RotateCcw, X } from "lucide-react";
@@ -28,14 +30,14 @@ export function LessonProgress(props: Props): ReactElement | null {
     classId: props.scope.classId,
     ...(props.scope.progressId ? { progressId: props.scope.progressId } : {}),
   });
-  if (query.isPending) return <QueryLoading label="Consultando planejamento" />;
+  if (query.isPending) return <QueryLoading label={copyPt.consultingPlanning} />;
   if (query.error)
     return (
       <div className="text-caption text-muted-foreground">
-        Planejamento indisponível. Você pode registrar a aula.
+        {copyPt.planningIsUnavailableYouCanRegisterTheLesson}
         <Button size="sm" variant="ghost" onClick={() => void query.refetch()}>
           <RotateCcw aria-hidden />
-          Tentar novamente
+          {copyPt.tryAgain2}
         </Button>
       </div>
     );
@@ -44,7 +46,7 @@ export function LessonProgress(props: Props): ReactElement | null {
   if (items.length === 0)
     return (
       <p className="text-caption text-muted-foreground">
-        Sem etapas planejadas. O relato e as páginas registram o avanço desta aula.
+        {copyPt.theAccountPagesRecordProgressLesson}
       </p>
     );
   return <LessonSelection {...props} data={query.data} items={items} />;
@@ -88,10 +90,10 @@ function LessonSelection({
       />
       <SelectControl
         name={`${prefix}-plan-step`}
-        label="Adicionar conteúdo trabalhado · opcional"
+        label={copyPt.addWorkedContentOptional}
         value="none"
         choices={[
-          { value: "none", label: "Selecione uma atividade…" },
+          { value: "none", label: copyPt.selectAnActivityEllipsis },
           ...items
             .filter((item) => !selected.some((selection) => selection.id === item.id))
             .map((item) => ({
@@ -122,7 +124,7 @@ function SelectedActivities({
     <>
       {selected.length > 0 && (
         <p className="text-caption text-muted-foreground">
-          Marque o que foi concluído. Os demais conteúdos ficam em andamento.
+          {copyPt.markWhatHasBeenCompletedOtherContentsProgress}
         </p>
       )}
       {selected.map((item) => (
@@ -142,12 +144,15 @@ function SelectedActivities({
             />
             {items.find((selection) => selection.id === item.id)?.title ??
               item.title ??
-              "Conteúdo registrado anteriormente"}
+              copyPt.contentPreviouslyRegistered}
           </label>
           <Button
             size="icon-sm"
             variant="ghost"
-            aria-label={`Remover ${item.title ?? "conteúdo"} deste registro`}
+            aria-label={formatMessage(
+              copyPt.formatRemoveFromThisRecord,
+              item.title ?? copyPt.content2,
+            )}
             onClick={() => update(selected.filter((selection) => selection.id !== item.id))}
           >
             <X aria-hidden="true" />

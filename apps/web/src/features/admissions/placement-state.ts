@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import type { Candidate } from "./labels";
 
 const ISO_DATE_LENGTH = 10;
@@ -10,13 +11,13 @@ export function placementStatus(
   | { label: string; variant: "neutral" }
   | { label: string; variant: "warning" }
   | { label: string; variant: "success" } {
-  if (visit.status === "CANCELLED") return { label: "Cancelado", variant: "neutral" as const };
-  if (visit.status === "ABSENT") return { label: "Não compareceu", variant: "warning" as const };
-  if (visit.assessment?.stageId) return { label: "Estágio definido", variant: "success" as const };
-  if (visit.assessment) return { label: "Aguardando correção", variant: "warning" as const };
+  if (visit.status === "CANCELLED") return { label: copyPt.cancelled, variant: "neutral" as const };
+  if (visit.status === "ABSENT") return { label: copyPt.noShow, variant: "warning" as const };
+  if (visit.assessment?.stageId) return { label: copyPt.setStage, variant: "success" as const };
+  if (visit.assessment) return { label: copyPt.waitingForCorrection, variant: "warning" as const };
   if (visit.status === "SCHEDULED" && !placementHasStarted(visit))
-    return { label: "Agendado", variant: "neutral" as const };
-  return { label: "Aguardando prova", variant: "neutral" as const };
+    return { label: copyPt.scheduled, variant: "neutral" as const };
+  return { label: copyPt.waitingForTest, variant: "neutral" as const };
 }
 
 export function placementHasStarted(visit: { date: Date | string; startTime: string }): boolean {

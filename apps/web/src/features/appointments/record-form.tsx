@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import type { Dispatch, JSX as ReactJSX, ReactNode, SetStateAction } from "react";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
@@ -120,7 +121,7 @@ function useRecordSave(
     const parsed = validation.validate(
       appointmentRecordSchema.refine((value) => !correcting || Boolean(value.reason.trim()), {
         path: ["reason"],
-        message: "Explique o motivo da correção.",
+        message: copyPt.explainWhyTheCorrectionWasCorrect,
       }),
       {
         id: snapshot.id,
@@ -145,7 +146,7 @@ function RecordAttendance({ model }: { model: RecordModel }): ReactJSX.Element {
         <Label id="appointment-attendance-label">
           <span className="inline-flex items-center gap-1.5">
             <UserCheck aria-hidden="true" className="size-3.5 text-muted-foreground" />
-            Comparecimento
+            {copyPt.attendancePresence}
           </span>
         </Label>
         <SegmentedControl
@@ -157,9 +158,9 @@ function RecordAttendance({ model }: { model: RecordModel }): ReactJSX.Element {
           }}
         >
           <SegmentedControlItem id="appointment-attended" value="yes">
-            Compareceu
+            {copyPt.attended}
           </SegmentedControlItem>
-          <SegmentedControlItem value="no">Não compareceu</SegmentedControlItem>
+          <SegmentedControlItem value="no">{copyPt.noShow}</SegmentedControlItem>
         </SegmentedControl>
       </Field>
       {model.attended && (
@@ -197,12 +198,12 @@ function RecordNarratives({
       )}
       <NarrativeField
         name="record-notes"
-        label="Observação · opcional"
+        label={copyPt.optionalObservation}
         labelIcon={
           <MessageSquareText aria-hidden="true" className="size-3.5 text-muted-foreground" />
         }
         rows={context ? CONTEXT_NOTE_ROWS : 2}
-        placeholder="Devolutiva e próximos passos"
+        placeholder={copyPt.returniveAndNextSteps}
         value={model.notes}
         onChange={(value) => {
           model.setNotes(value);
@@ -241,10 +242,10 @@ function RecordCorrection({ model }: { model: RecordModel }): ReactJSX.Element |
   return (
     <NarrativeField
       name="record-reason"
-      label="Motivo da correção"
+      label={copyPt.reasonForCorrection}
       labelIcon={<Pencil aria-hidden="true" className="size-3.5 text-muted-foreground" />}
       rows={2}
-      placeholder="Explique a alteração; o registro anterior será preservado"
+      placeholder={copyPt.explainTheChangeThePreviousRecordWillBePreserved}
       value={model.reason}
       onChange={(value) => {
         model.setReason(value);
@@ -267,7 +268,7 @@ function RecordFieldset({
   return (
     <fieldset disabled={save.pending} className={context ? styles.workspace : styles.fields}>
       {context && (
-        <aside className={styles.context} aria-label="Contexto do atendimento">
+        <aside className={styles.context} aria-label={copyPt.contextOfTheAppointment}>
           {context}
         </aside>
       )}
@@ -275,12 +276,12 @@ function RecordFieldset({
         {context && (
           <h3 className={styles.heading}>
             <Pencil aria-hidden="true" />
-            {model.correcting ? "Corrigir registro" : "Registrar atendimento"}
+            {model.correcting ? copyPt.correctRecord : copyPt.registerAppointment}
           </h3>
         )}
         <RecordAttendance model={model} />
         {!model.attended && (
-          <Alert>O não comparecimento libera os minutos reservados para uma nova reposição.</Alert>
+          <Alert>{copyPt.theNonShowReleasesMinutesReservedNewMakeupLesson}</Alert>
         )}
         <RecordNarratives model={model} context={context} />
         <RecordCoverage model={model} compact={Boolean(context)} />
@@ -304,7 +305,7 @@ function RecordActions({
   save: RecordSave;
   onClose: () => void;
 }): ReactJSX.Element {
-  let submitLabel = "Confirmar registro";
+  let submitLabel = copyPt.confirmLog;
   if (correcting) submitLabel = "Salvar correção";
   if (save.pending) submitLabel = "Salvando…";
   const actions = (
@@ -318,7 +319,7 @@ function RecordActions({
           onClick={onClose}
         >
           <X aria-hidden="true" />
-          Cancelar edição
+          {copyPt.cancelEdit}
         </Button>
       )}
       <Button size="sm" type="submit" form="appointment-record" disabled={save.pending}>
@@ -360,10 +361,10 @@ export function AppointmentRecordForm({
         {!context && (
           <div>
             <h2 className="text-lg font-semibold">
-              {model.correcting ? "Corrigir o registro" : "Registrar atendimento"}
+              {model.correcting ? copyPt.correctTheRecord : copyPt.registerAppointment}
             </h2>
             <p className="mt-1 text-sm text-muted-foreground">
-              Confirme o comparecimento e descreva o que foi realizado.
+              {copyPt.confirmTheAttendanceAndDescribeWhatWasAccomplished}
             </p>
           </div>
         )}

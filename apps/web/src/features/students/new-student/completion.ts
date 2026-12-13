@@ -1,3 +1,4 @@
+import copyPt from "../../../i18n/pt";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import type { RouterOutputs } from "@lazuli/api";
 import type { CreateMonthlyContractInput, StudentPedagogyIntake } from "@lazuli/validators";
@@ -95,9 +96,7 @@ function submitCompletion(input: {
       return;
     }
     if (!input.offer) {
-      input.state.setSubmissionError(
-        "Aguarde as condições financeiras ou crie o aluno sem contrato.",
-      );
+      input.state.setSubmissionError(copyPt.waitFinancialConditionsOrCreateStudentWithoutContract);
       return;
     }
     const parsed = studentContractInput({

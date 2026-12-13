@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import type { ClassPlan, OrganizationBoard } from "./model";
 import { compactSchedule, weekdays } from "./shared";
 import { reviewPlanName } from "./review-group-model";
@@ -100,7 +101,7 @@ export function reviewClassChoices(board: OrganizationBoard): ClassChoices {
     if (row.sourceClassId) {
       const origin = origins.get(row.sourceClassId) ?? {
         id: row.sourceClassId,
-        label: row.sourceClassName ?? "Turma de origem",
+        label: row.sourceClassName ?? copyPt.originClass,
         teacher: row.sourceTeacher ?? "",
         slots: row.sourceSchedule,
         stages: new Set<string>(),
@@ -117,7 +118,7 @@ export function reviewClassChoices(board: OrganizationBoard): ClassChoices {
       ...sortedChoices([...origins.values()]),
       {
         id: REVIEW_NO_ORIGIN,
-        label: "Sem turma de origem",
+        label: copyPt.noSourceClass,
         teacher: "",
         stages: new Set<string>(),
         slots: [],

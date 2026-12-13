@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../../i18n/pt";
 import { TableExportButton } from "~/components/table-export-button";
 import { useEffect, useState, type ReactElement } from "react";
 import dynamic from "next/dynamic";
@@ -38,7 +38,7 @@ import { tableStateVm } from "./view-model";
 const STUDENT_PREVIEW_DELAY_MS = 1600;
 const NewStudentDialog = dynamic(
   () => import("./new-student/new-student-dialog").then((module) => module.NewStudentDialog),
-  { loading: () => <p role="status">Carregando cadastro do aluno...</p> },
+  { loading: () => <p role="status">{copyPt.loadingStudentsRecord}</p> },
 );
 
 export type InitialStudentsData = {
@@ -72,7 +72,7 @@ function remoteFilterFields({
   return [
     {
       id: "classes",
-      label: "Turma",
+      label: copyPt.class,
       kind: "remote-options",
       icon: UsersRound,
       promoted: true,
@@ -87,7 +87,7 @@ function remoteFilterFields({
     },
     {
       id: "teachers",
-      label: "Docente",
+      label: copyPt.teacher,
       kind: "remote-options",
       icon: GraduationCap,
       selected: filters.teacherIds,
@@ -103,7 +103,7 @@ function remoteFilterFields({
 }
 
 const scheduleTypeOptions = [
-  { id: "REGULAR", label: "Regular" },
+  { id: "REGULAR", label: copyPt.regular },
   { id: "PERSONALIZED", label: "PPT" },
   { id: "VIP", label: "VIP" },
 ];
@@ -112,23 +112,23 @@ function registrationFilterFields(filters: StudentsFilters): TableFilterField[] 
   return [
     {
       id: "pending",
-      label: "Pendência",
+      label: copyPt.pendingItem,
       kind: "options",
       promoted: true,
       options: [
-        { id: "class", label: "Sem turma definida" },
-        { id: "contract", label: "Sem contrato" },
-        { id: "documents", label: "Anexos cadastrais incompletos" },
-        { id: "health", label: "Score baixo ou em observação" },
-        { id: "occurrences", label: "Ocorrências pendentes" },
-        { id: "appointments", label: "Atendimentos sem registro" },
-        { id: "semester", label: "Entrada em turma a confirmar" },
-        { id: "nextClass", label: "Sem turma no próximo semestre" },
-        { id: "placement", label: "Nivelamento pendente" },
-        { id: "allocation", label: "Aguardando alocação" },
-        { id: "materials", label: "Próximo livro a adquirir" },
-        { id: "renewals", label: "Contrato a renovar" },
-        { id: "overdue", label: "Parcelas em atraso" },
+        { id: "class", label: copyPt.noClassDefined },
+        { id: "contract", label: copyPt.noContract },
+        { id: "documents", label: copyPt.incompleteRegistrationAttachments },
+        { id: "health", label: copyPt.lowScoreOrUnderObservation },
+        { id: "occurrences", label: copyPt.pendingIncidents },
+        { id: "appointments", label: copyPt.unrecordedServices },
+        { id: "semester", label: copyPt.classEntryToConfirm },
+        { id: "nextClass", label: copyPt.noClassNextSemester },
+        { id: "placement", label: copyPt.pendingPlacementTest },
+        { id: "allocation", label: copyPt.waitingAllocation },
+        { id: "materials", label: copyPt.nextBookToAcquire },
+        { id: "renewals", label: copyPt.contractToBeRenewed },
+        { id: "overdue", label: copyPt.overdueInstallments2 },
       ],
       selected: filters.pending,
       match: {
@@ -145,7 +145,7 @@ function registrationFilterFields(filters: StudentsFilters): TableFilterField[] 
     },
     {
       id: "scheduleType",
-      label: "Modalidade",
+      label: copyPt.format2,
       kind: "options",
       options: scheduleTypeOptions,
       selected: filters.scheduleType ? [filters.scheduleType] : [],
@@ -160,17 +160,17 @@ export function studentFilterFields(props: StudentsFilterFieldsProps): TableFilt
   return [
     {
       id: "situations",
-      label: "Situação",
+      label: copyPt.status,
       kind: "options",
       icon: CircleCheck,
       promoted: true,
       options: [
         { id: "intake", label: "Onboarding" },
-        { id: "active", label: "Ativo" },
-        { id: "inactive", label: "Inativo" },
-        { id: "suspended", label: "Trancado" },
-        { id: "completed", label: "Concluído" },
-        { id: "dropped", label: "Desistente" },
+        { id: "active", label: copyPt.active },
+        { id: "inactive", label: copyPt.inactive },
+        { id: "suspended", label: copyPt.onHold2 },
+        { id: "completed", label: copyPt.completed },
+        { id: "dropped", label: copyPt.withdrawn2 },
       ],
       selected: filters.situations,
       onChange: (values) => filters.setFilters({ situations: values.join(",") || null }),
@@ -179,12 +179,12 @@ export function studentFilterFields(props: StudentsFilterFieldsProps): TableFilt
     ...registrationFilterFields(filters),
     {
       id: "scholarship",
-      label: "Bolsa",
+      label: copyPt.scholarship,
       kind: "options",
       icon: BadgePercent,
       options: [
-        { id: "scholarship", label: "Bolsista" },
-        { id: "regular", label: "Sem bolsa" },
+        { id: "scholarship", label: copyPt.scholarshipRecipient },
+        { id: "regular", label: copyPt.noScholarship },
       ],
       selected: filters.scholarship,
       onChange: (values) => filters.setFilters({ scholarship: values.join(",") || null }),
@@ -192,13 +192,13 @@ export function studentFilterFields(props: StudentsFilterFieldsProps): TableFilt
     },
     {
       id: "ageRanges",
-      label: "Faixa etária",
+      label: copyPt.ageRange,
       kind: "options",
       icon: Cake,
       options: [
-        { id: "under13", label: "Até 12 anos" },
-        { id: "teen", label: "13 a 17 anos" },
-        { id: "adult", label: "18 anos ou mais" },
+        { id: "under13", label: copyPt.upTo12Years },
+        { id: "teen", label: copyPt.value13To17Years },
+        { id: "adult", label: copyPt.value18YearsOrMore },
       ],
       selected: filters.ageRanges,
       onChange: (values) => filters.setFilters({ ageRanges: values.join(",") || null }),
@@ -207,7 +207,7 @@ export function studentFilterFields(props: StudentsFilterFieldsProps): TableFilt
     ...remoteFilterFields(props),
     {
       id: "registered",
-      label: "Data de cadastro",
+      label: copyPt.signupDate,
       kind: "period",
       from: filters.registeredFrom,
       to: filters.registeredTo,
@@ -227,8 +227,8 @@ function SearchField({ filters }: { filters: StudentsFilters }): ReactElement {
   return (
     <div className="w-full sm:w-80">
       <TableSearch
-        label="Buscar aluno"
-        placeholder="Buscar por nome, turma ou docente"
+        label={copyPt.searchStudents}
+        placeholder={copyPt.searchByNameClassOrTeacher}
         value={filters.search}
         onCommit={filters.setSearch}
       />
@@ -272,7 +272,7 @@ export function StudentsControls({
       />
       <Button onClick={onNewStudent} size="sm">
         <Plus aria-hidden="true" className="size-4" />
-        Novo aluno
+        {copyPt.newStudent}
       </Button>
     </div>
   );
@@ -386,7 +386,7 @@ export function StudentsPage({ initial }: { initial?: InitialStudentsData }): Re
         controls={
           <StudentsControls filters={filters} fields={fields} onNewStudent={startCreating} />
         }
-        title="Alunos"
+        title={copyPt.students}
       >
         <StudentsTableSection
           filters={filters}

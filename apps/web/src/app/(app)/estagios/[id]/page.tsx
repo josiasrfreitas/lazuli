@@ -1,7 +1,8 @@
+import copyPt from "../../../../i18n/pt";
 import type { Metadata } from "next";
 import { StageEditor } from "~/features/stage-catalog/detail";
 import { requireRole } from "~/lib/require-role";
-export const metadata: Metadata = { title: "Editor de estágio" };
+export const metadata: Metadata = { title: copyPt.stageEditor };
 export default async function Page({
   params,
 }: {

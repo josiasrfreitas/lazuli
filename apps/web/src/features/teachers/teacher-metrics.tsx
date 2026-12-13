@@ -1,4 +1,6 @@
 "use client";
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import { lazy, useRef, useState, type ReactElement, type RefObject } from "react";
 import { ArrowRight, HeartPulse } from "lucide-react";
 import type { RouterOutputs } from "@lazuli/api";
@@ -95,11 +97,11 @@ function TeacherHealthCard({
   onStudents: () => void;
 }): ReactElement {
   return (
-    <section className={styles.metricCard} data-health aria-label="Saúde dos alunos">
+    <section className={styles.metricCard} data-health aria-label={copyPt.studentsHealth}>
       <div className={styles.cardHeading}>
         <h2>
           <HeartPulse />
-          Saúde dos alunos
+          {copyPt.studentsHealth}
         </h2>
         <TeacherHealthInfo data={data} />
       </div>
@@ -111,12 +113,12 @@ function TeacherHealthCard({
             <HealthScoreValue value={data?.score} />
           )}
         </strong>
-        <span>Score médio</span>
+        <span>{copyPt.averageScore}</span>
       </div>
       <p>
         {data
-          ? `${data.coveredStudents} de ${data.studentCount} alunos com dados`
-          : "Média dos scores individuais, sem duplicar alunos"}
+          ? formatMessage(copyPt.formatOfStudentsWithData, data.coveredStudents, data.studentCount)
+          : copyPt.averageIndividualScoresWithoutDoublingStudents}
       </p>
       <TeacherHealthDistribution data={data} pending={pending} />
       {data && <TeacherHealthCoverage data={data} />}
@@ -127,10 +129,10 @@ function TeacherHealthCard({
           disabled={!data}
           onClick={(event) => onDetails(event.currentTarget)}
         >
-          Ver detalhes dos scores <ArrowRight aria-hidden="true" />
+          {copyPt.seeDetailsOfTheScores} <ArrowRight aria-hidden="true" />
         </Button>
         <Button variant="ghost" size="sm" disabled={!data} onClick={onStudents}>
-          Ver alunos por turma
+          {copyPt.viewStudentsPerClass}
         </Button>
       </div>
     </section>
@@ -149,7 +151,7 @@ function MetricDetailsPanel({
 }): ReactElement | null {
   if (!detail || !data) return null;
   return (
-    <TeacherDialogBoundary title="Detalhes dos indicadores" onClose={onClose}>
+    <TeacherDialogBoundary title={copyPt.indicatorDetails} onClose={onClose}>
       {detail === "followup" ? (
         <TeacherOccurrencesDialog data={data} onClose={onClose} returnFocus={returnFocus} />
       ) : (
@@ -168,9 +170,9 @@ function MetricDetailsPanel({
 function MetricError({ retry }: { retry: () => void }): ReactElement {
   return (
     <div role="alert" className={styles.error}>
-      <p>Não foi possível atualizar os indicadores.</p>
+      <p>{copyPt.couldNotUpdateIndicators}</p>
       <Button size="sm" variant="secondary" onClick={retry}>
-        Tentar novamente
+        {copyPt.tryAgain2}
       </Button>
     </div>
   );

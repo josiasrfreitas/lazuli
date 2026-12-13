@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../../i18n/pt";
 import type { JSX as ReactJSX } from "react";
 import type { RouterOutputs } from "@lazuli/api";
 import { useState } from "react";
@@ -30,9 +30,7 @@ export function AssessmentWorkspace({
 
   return (
     <div className={styles.workspace}>
-      <p className={styles.hint}>
-        Edite notas, arquivos e observações pelo botão ao fim de cada linha.
-      </p>
+      <p className={styles.hint}>{copyPt.editGradesFilesObservationsButtonEndEachLine}</p>
       <AssessmentResults
         data={data}
         onEdit={(competence, trigger) => {
@@ -48,7 +46,7 @@ export function AssessmentWorkspace({
         }}
       />
       <p role="status" className={styles.hint}>
-        {notice || "Notas de 0 a 100 · corte 60"}
+        {notice || copyPt.gradesFrom0To100Cut60}
       </p>
       <UnidentifiedFiles rows={unidentified} refresh={() => void files.refetch()} />
       {active && (
@@ -104,7 +102,7 @@ function RecoverySection({
       open={open}
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
-      <summary>Recuperação</summary>
+      <summary>{copyPt.remedialWork}</summary>
       {open && <AssessmentResults data={data} recovery onEdit={onEdit} />}
     </details>
   );
@@ -120,7 +118,9 @@ export function UnidentifiedFiles({
   if (rows.length === 0) return null;
   return (
     <details className={styles.recovery}>
-      <summary>Arquivos a identificar · {rows.length}</summary>
+      <summary>
+        {copyPt.filesToIdentify} {rows.length}
+      </summary>
       <FileList rows={rows} identify refresh={refresh} />
     </details>
   );

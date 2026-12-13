@@ -1,3 +1,4 @@
+import copyPt from "../../../i18n/pt";
 import { trpc } from "~/lib/trpc";
 import type { EnrollmentFlow, IntakeInput } from "./new-student-state";
 
@@ -40,11 +41,7 @@ export function useEnrollmentPersistence({
       onCreated(result.studentId);
       onOpenChange(false);
     } catch (error_) {
-      flow.setError(
-        error_ instanceof Error
-          ? error_.message
-          : "Não foi possível concluir o cadastro. Os dados continuam em rascunho.",
-      );
+      flow.setError(error_ instanceof Error ? error_.message : copyPt.completeRegistrationFailed);
     } finally {
       flow.busy.current = false;
     }

@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt.json";
 import { calendarDateKey, calendarWallDate, monday, shiftDate } from "./model";
 import type { CalendarDateRange, CalendarDateWindow } from "./types";
 
@@ -61,8 +62,8 @@ export function getScheduleCalendarNavigation(
 }
 
 export function calendarDateError(date: string, { minDate, maxDate }: Bounds): string | undefined {
-  if (minDate && date < minDate) return "Escolha uma data a partir do início do período permitido.";
-  if (maxDate && date > maxDate) return "Escolha uma data até o fim do período permitido.";
+  if (minDate && date < minDate) return copyPt.chooseDateFromBeginningAllowedPeriod;
+  if (maxDate && date > maxDate) return copyPt.chooseDateUntilEndAllowedPeriod;
   return undefined;
 }
 

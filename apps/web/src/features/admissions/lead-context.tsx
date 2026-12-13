@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../../i18n/pt";
 import type { JSX as ReactJSX } from "react";
 import { Mail, Phone, UserRound } from "lucide-react";
 import { Button } from "@lazuli/ui";
@@ -15,9 +15,9 @@ import styles from "./lead-workspace.module.css";
 import { PendingAllocation } from "./pending-allocation";
 
 const experienceLabels: Record<string, string> = {
-  NONE: "Iniciante",
-  SOME: "Já estudou inglês",
-  UNKNOWN: "Não informada",
+  NONE: copyPt.beginner,
+  SOME: copyPt.youveStudiedEnglish,
+  UNKNOWN: copyPt.notInformed,
 };
 
 export function LeadContext({
@@ -28,16 +28,18 @@ export function LeadContext({
   onEdit: () => void;
 }): ReactJSX.Element {
   return (
-    <aside className={styles.context} aria-label="Dados do lead">
+    <aside className={styles.context} aria-label={copyPt.leadData}>
       <LeadFacts candidate={candidate} onEdit={onEdit} />
       <LeadContact candidate={candidate} />
       {candidate.notes && (
         <section className={styles.contextSection}>
-          <h2>Observações</h2>
+          <h2>{copyPt.notes2}</h2>
           <p className={styles.notes}>{candidate.notes}</p>
         </section>
       )}
-      <p className={styles.createdAt}>Cadastrado em {dateLabel(candidate.createdAt)}</p>
+      <p className={styles.createdAt}>
+        {copyPt.registeredIn} {dateLabel(candidate.createdAt)}
+      </p>
     </aside>
   );
 }
@@ -52,37 +54,37 @@ function LeadFacts({
   return (
     <section className={styles.contextSection}>
       <div className={styles.sectionHeading}>
-        <h2>Sobre o lead</h2>
+        <h2>{copyPt.aboutTheLead}</h2>
         {candidate.status === "WAITING" && (
           <Button variant="ghost" size="compact-responsive" onClick={onEdit}>
-            Editar
+            {copyPt.edit}
           </Button>
         )}
       </div>
       <dl className={styles.facts}>
         <div className={styles.experience}>
-          <dt>Experiência com inglês</dt>
-          <dd>{experienceLabels[candidate.englishExperience] ?? "Não informada"}</dd>
+          <dt>{copyPt.experienceWithEnglish}</dt>
+          <dd>{experienceLabels[candidate.englishExperience] ?? copyPt.notInformed}</dd>
         </div>
         <div>
-          <dt>Estágio</dt>
+          <dt>{copyPt.stage}</dt>
           <dd>
             {candidate.stage?.name ??
-              (candidate.englishExperience === "SOME" ? "Aguarda nivelamento" : "A definir")}
+              (candidate.englishExperience === "SOME" ? copyPt.waitForPlacementTest : copyPt.tbd)}
           </dd>
         </div>
         <div>
-          <dt>Interesse</dt>
+          <dt>{copyPt.interest2}</dt>
           <dd>{leadInterestLabels[candidate.interest]}</dd>
         </div>
         <div>
-          <dt>Formato preferido</dt>
-          <dd>{candidate.format ? formatLabel(candidate.format) : "Sem preferência"}</dd>
+          <dt>{copyPt.favoriteFormat}</dt>
+          <dd>{candidate.format ? formatLabel(candidate.format) : copyPt.noPreference}</dd>
         </div>
       </dl>
       {candidate.studentId && candidate.status === "WAITING" && (
         <p className={styles.contextNote}>
-          Cadastro iniciado. Continue a turma e o contrato em “Abrir aluno”.
+          {copyPt.registerStartedContinueClassContractOpenStudent}
         </p>
       )}
       {candidate.status === "WAITING" && <PendingAllocation candidate={candidate} />}
@@ -92,8 +94,8 @@ function LeadFacts({
 
 function LeadContact({ candidate }: { candidate: Candidate }): ReactJSX.Element {
   return (
-    <section className={styles.contextSection} aria-label="Contato">
-      <h2>Contato</h2>
+    <section className={styles.contextSection} aria-label={copyPt.contact}>
+      <h2>{copyPt.contact}</h2>
       <LeadContactChannels candidate={candidate} />
       <LeadContactMeta candidate={candidate} />
     </section>
@@ -110,7 +112,7 @@ function LeadContactChannels({ candidate }: { candidate: Candidate }): ReactJSX.
           <Phone aria-hidden="true" />
           <div>
             <span>
-              {candidate.contactOwner === "GUARDIAN" ? "Telefone do responsável" : "Telefone"}
+              {candidate.contactOwner === "GUARDIAN" ? copyPt.telephoneOfTheGuardian : copyPt.phone}
             </span>
             <a
               href={whatsapp ?? `tel:${candidate.phone}`}
@@ -127,14 +129,14 @@ function LeadContactChannels({ candidate }: { candidate: Candidate }): ReactJSX.
           <Mail aria-hidden="true" />
           <div>
             <span>
-              {candidate.contactOwner === "GUARDIAN" ? "E-mail do responsável" : "E-mail"}
+              {candidate.contactOwner === "GUARDIAN" ? copyPt.eMailFromTheGuardian : copyPt.email}
             </span>
             <a href={`mailto:${candidate.email}`}>{candidate.email}</a>
           </div>
         </div>
       )}
       {!candidate.phone && !candidate.email && (
-        <p className={styles.contextNote}>Nenhum telefone ou e-mail informado.</p>
+        <p className={styles.contextNote}>{copyPt.noPhoneOrEmailInformed}</p>
       )}
     </div>
   );
@@ -146,7 +148,7 @@ function LeadContactName({ candidate }: { candidate: Candidate }): ReactJSX.Elem
     <div className={styles.contact}>
       <UserRound aria-hidden="true" />
       <div>
-        <span>{candidate.contactRole === "GUARDIAN" ? "Responsável" : "Pessoa de contato"}</span>
+        <span>{candidate.contactRole === "GUARDIAN" ? copyPt.guardian : copyPt.contactPerson}</span>
         <p>{candidate.contactName}</p>
       </div>
     </div>
@@ -159,13 +161,13 @@ function LeadContactMeta({ candidate }: { candidate: Candidate }): ReactJSX.Elem
     <dl className={styles.facts}>
       {candidate.birthDate && (
         <div>
-          <dt>Nascimento</dt>
+          <dt>{copyPt.dateOfBirth}</dt>
           <dd>{dateLabel(candidate.birthDate)}</dd>
         </div>
       )}
       {candidate.source && (
         <div>
-          <dt>Origem</dt>
+          <dt>{copyPt.source2}</dt>
           <dd>{leadSourceLabel(candidate)}</dd>
         </div>
       )}

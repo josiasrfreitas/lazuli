@@ -1,3 +1,4 @@
+import copyPt from "../../../i18n/pt";
 import type { ReactElement } from "react";
 import { formatBRLFromCents as money } from "~/lib/format";
 import type { FinanceContract, FinanceSchedule } from "./contract-invoice";
@@ -58,38 +59,38 @@ export function InvoiceTotals({
 }): ReactElement {
   const totals = invoiceTotals(rows, tuition);
   return (
-    <dl className={styles.totals} aria-label="Composição do saldo do contrato">
+    <dl className={styles.totals} aria-label={copyPt.compositionOfTheBalanceOfTheContract}>
       <div>
-        <dt>Subtotal</dt>
+        <dt>{copyPt.subTotal}</dt>
         <dd>{money(totals.subtotal)}</dd>
       </div>
       {totals.discounts > 0 && (
         <div>
-          <dt>Bolsas e descontos</dt>
+          <dt>{copyPt.scholarshipsAndDiscounts}</dt>
           <dd>{signedMoney(-totals.discounts)}</dd>
         </div>
       )}
       {totals.fee !== 0 && (
         <div>
-          <dt>Taxas do cartão</dt>
+          <dt>{copyPt.cardFees}</dt>
           <dd>{signedMoney(-totals.fee)}</dd>
         </div>
       )}
       {totals.adjustments !== 0 && (
         <div>
-          <dt>Ajustes nas cobranças</dt>
+          <dt>{copyPt.settingsInTheCollections}</dt>
           <dd>{signedMoney(totals.adjustments)}</dd>
         </div>
       )}
       <div>
-        <dt>Recebido pela escola</dt>
+        <dt>{copyPt.receivedByTheSchool}</dt>
         <dd>
           {totals.received > 0 ? "− " : ""}
           {money(totals.received)}
         </dd>
       </div>
       <div className={styles.balance}>
-        <dt>Saldo a receber</dt>
+        <dt>{copyPt.balanceReceivable}</dt>
         <dd>{money(totals.balance)}</dd>
       </div>
     </dl>

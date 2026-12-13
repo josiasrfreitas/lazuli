@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../../../i18n/pt";
 import { useCallback, useRef, useState, type ReactElement } from "react";
 import { Button, DialogBody, DialogFooter } from "@lazuli/ui";
 import {
@@ -33,7 +33,7 @@ function planLines(
     if (typeof line === "string") return { error: line };
     lines.push(line);
   }
-  return lines.length === 0 ? { error: "Adicione pelo menos um livro." } : { lines };
+  return lines.length === 0 ? { error: copyPt.addAtLeastOneBook } : { lines };
 }
 
 function planLine(
@@ -41,10 +41,10 @@ function planLine(
   { contractId, startsOn, endsOn, today, commands }: Parameters<typeof planLines>[1],
 ): PlanLine | string {
   if (!row.stageId || !row.acquisition?.schedule)
-    return "Selecione o livro e defina as parcelas a receber em cada linha.";
+    return copyPt.selectABookAndSetTheInstallmentsToCollect;
   const firstDueDate = row.acquisition.firstDueDate ?? today;
   if (!materialDueDatesInPeriod(row.acquisition.schedule, { startsOn, endsOn, firstDueDate }))
-    return "Confira a ordem dos vencimentos e a vigência do contrato.";
+    return copyPt.checkTheOrderOfDueDatesAndTheContract;
   const commandId = commands.get(row.stageId) ?? crypto.randomUUID();
   commands.set(row.stageId, commandId);
   const input = addContractMaterialInputSchema.safeParse({
@@ -203,10 +203,10 @@ function PlanFooter({
   return (
     <DialogFooter>
       <Button type="button" variant="secondary" disabled={pending} onClick={onBack}>
-        Voltar
+        {copyPt.back2}
       </Button>
       <Button type="submit" disabled={pending}>
-        {review ? "Criar recebíveis" : "Conferir planejamento"}
+        {review ? copyPt.createReceivables : copyPt.reviewLessonPlan}
       </Button>
     </DialogFooter>
   );

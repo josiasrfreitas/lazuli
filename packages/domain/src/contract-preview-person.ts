@@ -4,6 +4,8 @@ type Person = NonNullable<StudentContractPreviewInput["contractingParty"]>;
 type Contact = {
   fullName: string;
   birthDate?: string | null;
+  cpf?: string | null;
+  rg?: string | null;
   documentType: string | null;
   documentNumber: string | null;
   email: string | null;
@@ -31,8 +33,8 @@ function contactFields(
   return {
     name: source.fullName,
     birthDate: source.birthDate ?? null,
-    cpf: source.documentType === "CPF" ? source.documentNumber : null,
-    rg: source.documentType === "RG" ? source.documentNumber : null,
+    cpf: source.cpf ?? (source.documentType === "CPF" ? source.documentNumber : null),
+    rg: source.rg ?? (source.documentType === "RG" ? source.documentNumber : null),
     phone: source.phone,
     email: source.email,
   };
@@ -88,8 +90,9 @@ export function contractSupplementValue(
     case "phone": {
       return /^\d{10,11}$/u.test(value.replaceAll(/[()\s-]/gu, "")) ? value : null;
     }
-    case "cpf": {
-      return /^\d{11}$/u.test(value.replaceAll(/[.\s-]/gu, "")) ? value : null;
+    case "cpf":
+    case "rg": {
+      return validDocument(key, value) ? value : null;
     }
     case "email": {
       return /^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(value) ? value : null;
@@ -98,4 +101,10 @@ export function contractSupplementValue(
       return value;
     }
   }
+}
+
+function validDocument(key: "cpf" | "rg", value: string): boolean {
+  return key === "cpf"
+    ? /^\d{11}$/u.test(value.replaceAll(/[.\s-]/gu, ""))
+    : /^(?=.*\d)[a-z0-9. -]+$/iu.test(value);
 }

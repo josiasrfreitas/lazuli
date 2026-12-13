@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import Link from "next/link";
 import { Badge, type DataTableColumn } from "@lazuli/ui";
 import {
@@ -27,23 +28,23 @@ export const admissionColumns: DataTableColumn<CandidateRow>[] = [
   },
   {
     id: "interest",
-    header: "Interesse",
+    header: copyPt.interest2,
     width: "medium",
     cell: (row) => leadInterestLabels[row.interest],
   },
   {
     id: "stage",
-    header: "Estágio",
+    header: copyPt.stage,
     width: "wide",
     cell: (row) => (
       <div className="grid gap-0.5">
         <span>
           {row.stage?.name ??
-            (row.englishExperience === "SOME" ? "Nivelamento pendente" : "A definir")}
+            (row.englishExperience === "SOME" ? copyPt.pendingPlacementTest : copyPt.tbd)}
         </span>
         {row.format && (
           <span className="text-caption text-muted-foreground">
-            Prefere {formatLabel(row.format).toLowerCase()}
+            {copyPt.prefer} {formatLabel(row.format).toLowerCase()}
           </span>
         )}
       </div>
@@ -59,5 +60,10 @@ export const admissionColumns: DataTableColumn<CandidateRow>[] = [
       </Badge>
     ),
   },
-  { id: "created", header: "Cadastro", width: "medium", cell: (row) => dateLabel(row.createdAt) },
+  {
+    id: "created",
+    header: copyPt.registration,
+    width: "medium",
+    cell: (row) => dateLabel(row.createdAt),
+  },
 ];

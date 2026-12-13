@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import type { Period, Indicators, Demand } from "./model";
 export const demoToday = "2026-11-21";
 export const demoPeriods: Period[] = [
@@ -6,9 +7,9 @@ export const demoPeriods: Period[] = [
   { id: "s-1", period: "2025.2", previous: "2025.1", start: "2025-07-07", end: "2025-12-20" },
 ];
 const demoGroups = {
-  school: ["Toda a escola"],
-  teacher: ["Bia", "João"],
-  age: ["12 a 17 anos", "18 anos ou mais"],
+  school: [copyPt.theWholeSchool],
+  teacher: ["Bia", copyPt.joao],
+  age: [copyPt.value12To17Years, copyPt.value18YearsOrMore],
 };
 const observations: Omit<Indicators["groups"][number], "id" | "label">[] = [
   {

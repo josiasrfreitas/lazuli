@@ -1,4 +1,6 @@
 "use client";
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import type { JSX as ReactJSX } from "react";
 import { UserRoundPlus } from "lucide-react";
 import { abbreviatedPersonName } from "~/lib/format";
@@ -9,10 +11,10 @@ import { CalendarLessonButton } from "./calendar-lesson";
 import styles from "./calendar-linked-lesson.module.css";
 
 const shortPurposes = {
-  MAKEUP: "Reposição",
+  MAKEUP: copyPt.makeupLesson,
   PPT_COMPLEMENT: "Compl. PPT",
-  REINFORCEMENT: "Reforço",
-  ASSESSMENT: "Avaliação",
+  REINFORCEMENT: copyPt.tutoring,
+  ASSESSMENT: copyPt.assessment,
 } as const;
 type LinkedProps = {
   lesson: CalendarLesson;
@@ -53,7 +55,13 @@ export function CalendarLinkedLesson({
         data-appointment-toggle
         aria-expanded={expanded}
         aria-controls={panelId}
-        aria-label={`${expanded ? "Recolher" : "Mostrar"} ${guestCount} ${guestCount === 1 ? "convidado" : "convidados"} à aula ${lesson.className}`}
+        aria-label={formatMessage(
+          copyPt.formatToLesson,
+          expanded ? copyPt.collapse : copyPt.show,
+          guestCount,
+          guestCount === 1 ? "convidado" : "convidados",
+          lesson.className,
+        )}
         onClick={onToggle}
       >
         <UserRoundPlus aria-hidden="true" />
@@ -92,7 +100,7 @@ function CalendarGuestsPanel({
   return (
     <div id={panelId} className={styles.panel} inert={!expanded} aria-hidden={!expanded}>
       <div className={styles.panelContent}>
-        <span className={styles.heading}>Convidados</span>
+        <span className={styles.heading}>{copyPt.guests}</span>
         <div className={styles.names}>
           {(lesson.appointments ?? []).map((item) => (
             <AppointmentGuest
@@ -154,7 +162,11 @@ function ExperimentalGuest({
   visit: NonNullable<CalendarLesson["leadGuests"]>[number];
   onOpen: () => void;
 }): ReactJSX.Element {
-  const label = `${visit.candidate.fullName} · Experimental em uma turma · ${visitLabels[visit.status]}`;
+  const label = formatMessage(
+    copyPt.formatTrialLessonInAClass,
+    visit.candidate.fullName,
+    visitLabels[visit.status],
+  );
   return (
     <button
       type="button"
@@ -165,7 +177,7 @@ function ExperimentalGuest({
       onClick={onOpen}
     >
       <span>{abbreviatedPersonName(visit.candidate.fullName)}</span>
-      <span className={styles.purpose}>Experimental</span>
+      <span className={styles.purpose}>{copyPt.trial}</span>
     </button>
   );
 }

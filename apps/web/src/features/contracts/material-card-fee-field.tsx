@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../../i18n/pt";
 import { useEffect, useRef, type ReactElement } from "react";
 import { Pencil } from "lucide-react";
 import { Button, Field, FieldError, Input, Label } from "@lazuli/ui";
@@ -23,10 +23,8 @@ export function MaterialCardFeeField({ fields, change, defaultRate, error }: Pro
     editButton.current?.focus();
   }, [custom]);
   function edit(): void {
-    change(
-      "materialCardFeePct",
-      defaultRate === undefined ? "" : String(defaultRate).replace(".", ","),
-    );
+    const rate = defaultRate === undefined ? "" : String(defaultRate).replace(".", ",");
+    change("materialCardFeePct", rate);
     change("materialCardFeeMode", "CUSTOM");
     requestAnimationFrame(() => {
       input.current?.focus();
@@ -40,7 +38,7 @@ export function MaterialCardFeeField({ fields, change, defaultRate, error }: Pro
   return (
     <Field name="materialCardFeePct">
       <div className={styles.priceRow}>
-        <Label>Taxa do cartão</Label>
+        <Label>{copyPt.cardFee}</Label>
         {custom ? (
           <div className={styles.feeInput}>
             <Input
@@ -48,12 +46,12 @@ export function MaterialCardFeeField({ fields, change, defaultRate, error }: Pro
               name="materialCardFeePct"
               size="sm"
               inputMode="decimal"
-              placeholder="Ex.: 5"
+              placeholder={copyPt.eG5}
               autoComplete="off"
               value={fields.materialCardFeePct}
               invalid={Boolean(error)}
               onChange={(event) => change("materialCardFeePct", event.target.value)}
-              aria-label="Taxa do cartão (%)"
+              aria-label={copyPt.cardRatePercent}
             />
             <span aria-hidden="true">%</span>
           </div>
@@ -64,10 +62,10 @@ export function MaterialCardFeeField({ fields, change, defaultRate, error }: Pro
             variant="ghost"
             size="sm"
             onClick={edit}
-            aria-label="Editar taxa do cartão"
+            aria-label={copyPt.editCardRate}
           >
             <span className={styles.price}>
-              {defaultRate === undefined ? "Definir taxa" : materialCardFeeLabel(defaultRate)}
+              {defaultRate === undefined ? copyPt.setRate : materialCardFeeLabel(defaultRate)}
             </span>
             <Pencil aria-hidden="true" />
           </Button>
@@ -75,10 +73,11 @@ export function MaterialCardFeeField({ fields, change, defaultRate, error }: Pro
       </div>
       {custom && (
         <div className={styles.adjustment}>
-          <span>Só nesta compra.</span>
+          <span>{copyPt.onlyThisPurchase}</span>
           {defaultRate !== undefined && (
             <Button type="button" variant="text" size="inline" onClick={restore}>
-              Usar padrão ({materialCardFeeLabel(defaultRate)})
+              {copyPt.useDefault}
+              {materialCardFeeLabel(defaultRate)})
             </Button>
           )}
         </div>

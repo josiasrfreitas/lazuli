@@ -1,3 +1,4 @@
+import copyPt from "../../../i18n/pt";
 import type { ReactElement } from "react";
 import { ArrowRight, BookOpen, ChevronDown, Plus } from "lucide-react";
 import { Badge, Button } from "@lazuli/ui";
@@ -9,50 +10,50 @@ export function Identity({ compact = false }: { compact?: boolean }): ReactEleme
   return (
     <header className={styles.identity} data-compact={compact}>
       <p className={styles.breadcrumb}>
-        Alunos <span>/</span> Perfil pedagógico
+        {copyPt.students} <span>/</span> {copyPt.academicProfile}
       </p>
       <div className={styles.name}>
-        <h1>Marina Oliveira</h1>
-        <Badge variant="success">Ativa</Badge>
+        <h1>{copyPt.marinaOliveira}</h1>
+        <Badge variant="success">{copyPt.activeFeminine}</Badge>
       </div>
-      <p>Teens Connect · Connect 1</p>
+      <p>{copyPt.teensConnectConnect1}</p>
     </header>
   );
 }
 
 export function StudentContext(): ReactElement {
   return (
-    <aside className={styles.context} aria-label="Contexto da aluna">
+    <aside className={styles.context} aria-label={copyPt.contextOfTheStudent}>
       <SchoolContext />
       <section>
-        <h2>Aprendizagem</h2>
+        <h2>{copyPt.learning}</h2>
         <dl>
           <div>
-            <dt>Frequência</dt>
+            <dt>{copyPt.attendance}</dt>
             <dd>
-              93% <small>26 de 28 aulas</small>
+              93% <small>{copyPt.value26Of28Lessons}</small>
             </dd>
           </div>
           <div>
-            <dt>Média geral</dt>
+            <dt>{copyPt.overallAverage}</dt>
             <dd>
-              76,75 <small>estágio atual</small>
+              76,75 <small>{copyPt.currentStage2}</small>
             </dd>
           </div>
         </dl>
       </section>
       <section>
-        <h2>Família</h2>
-        <p>Carolina Oliveira</p>
-        <p className={styles.muted}>Responsável pela aluna</p>
+        <h2>{copyPt.family}</h2>
+        <p>{copyPt.carolinaOliveira}</p>
+        <p className={styles.muted}>{copyPt.responsibleForTheStudent}</p>
       </section>
       <details>
         <summary>
-          Último atendimento <ChevronDown aria-hidden="true" />
+          {copyPt.lastAppointment} <ChevronDown aria-hidden="true" />
         </summary>
-        <p>Conversa com a família · 8 de outubro</p>
+        <p>{copyPt.familyTalkOctober8}</p>
         <p className={styles.muted}>
-          Combinada uma rotina curta de escrita em casa. Exemplo fictício do workshop.
+          {copyPt.combinedShortRoutineWritingHomeFictitiousExampleWorkshop}
         </p>
       </details>
     </aside>
@@ -74,10 +75,10 @@ export function NewRecord({
         onClick={() => vm.open("occurrence")}
       >
         <Plus aria-hidden="true" />
-        Registrar ocorrência
+        {copyPt.logIncident}
       </Button>
       <Button size="sm" variant="ghost" onClick={() => vm.open("create")}>
-        Abrir intervenção
+        {copyPt.openIntervention}
       </Button>
     </div>
   );
@@ -87,10 +88,8 @@ export function EmptyState({ vm }: { vm: WorkshopView }): ReactElement {
   return (
     <section className={styles.empty}>
       <BookOpen aria-hidden="true" />
-      <h2>A história começa no próximo registro</h2>
-      <p>
-        Registre uma situação da aula ou abra uma intervenção para combinar uma atuação com a aluna.
-      </p>
+      <h2>{copyPt.theStoryBeginsInTheNextRecord}</h2>
+      <p>{copyPt.registerStatusLessonOrOpenInterventionCombineActionStudent}</p>
       <NewRecord vm={vm} primary />
     </section>
   );
@@ -123,11 +122,7 @@ export function Detail({
         select={vm.setSelection}
       />
     );
-  return (
-    <p className={styles.empty}>
-      Selecione um registro para consultar o contexto e continuar a atuação.
-    </p>
-  );
+  return <p className={styles.empty}>{copyPt.selectRecordCheckContextContinueAction}</p>;
 }
 
 export function CaseLink({ row, vm }: { row: Case; vm: WorkshopView }): ReactElement {
@@ -151,19 +146,19 @@ export function CaseLink({ row, vm }: { row: Case; vm: WorkshopView }): ReactEle
 function SchoolContext(): ReactElement {
   return (
     <section>
-      <h2>Na escola</h2>
+      <h2>{copyPt.atSchool}</h2>
       <dl>
         <div>
-          <dt>Turma</dt>
-          <dd>Connect 1</dd>
+          <dt>{copyPt.class}</dt>
+          <dd>{copyPt.connect1}</dd>
         </div>
         <div>
-          <dt>Docente</dt>
-          <dd>Beatriz Albuquerque</dd>
+          <dt>{copyPt.teacher}</dt>
+          <dd>{copyPt.beatrizAlbuquerque}</dd>
         </div>
         <div>
-          <dt>Encontros</dt>
-          <dd>Seg e qua · 14h–15h30</dd>
+          <dt>{copyPt.meetings}</dt>
+          <dd>{copyPt.segAndQua14H15H30}</dd>
         </div>
       </dl>
     </section>

@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 import { FormRow } from "@lazuli/ui";
 import { TextControl } from "~/features/classes/form-controls";
@@ -18,13 +19,13 @@ export function ReferenceFields({ prefix = "", value, errors, change }: Props): 
   return (
     <details className="rounded-md border border-border p-3" open={filled || invalid || undefined}>
       <summary className="cursor-pointer text-caption font-medium">
-        Lição e páginas · opcionais
+        {copyPt.lessonAndOptionalPages}
       </summary>
       <div className="mt-3 grid gap-3">
         <TextControl
           name={name("reference")}
-          label="Lição ou referência"
-          placeholder="Ex.: Unit 3 · Student’s Book"
+          label={copyPt.lessonOrReference}
+          placeholder={copyPt.eGUnit3StudentsBook}
           value={value.reference}
           onChange={(next) => change("reference", next)}
           error={errors[name("reference")]}
@@ -34,9 +35,9 @@ export function ReferenceFields({ prefix = "", value, errors, change }: Props): 
             <div className="w-28" key={key}>
               <TextControl
                 name={name(key)}
-                label={key === "pageFrom" ? "Página inicial" : "Página final"}
+                label={key === "pageFrom" ? copyPt.home3 : copyPt.finalPage}
                 inputMode="numeric"
-                placeholder={key === "pageFrom" ? "Ex.: 24" : "Ex.: 27"}
+                placeholder={key === "pageFrom" ? copyPt.example24 : "Ex.: 27"}
                 value={value[key]}
                 onChange={(next) => change(key, next)}
                 error={errors[name(key)]}

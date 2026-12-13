@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import type { ClassPlan, OrganizationBoard, Placement } from "./model";
 import { reviewEffectiveDate } from "./review-model";
 
@@ -33,14 +34,14 @@ export function isReviewDeparture(row: Placement): boolean {
 }
 
 export function reviewOriginName(row: Placement): string {
-  if (!row.sourceClassId) return "Sem turma de origem";
-  return row.sourceClassName ?? "Turma de origem";
+  if (!row.sourceClassId) return copyPt.noSourceClass;
+  return row.sourceClassName ?? copyPt.originClass;
 }
 
 export function reviewGroupName(group: ReviewGroup): string {
   if (group.kind === "plan") return reviewPlanName(group.plan);
   if (group.kind === "origin") return group.origin.name;
-  return group.kind === "unassigned" ? "Sem turma de destino" : "Leads aguardando entrada";
+  return group.kind === "unassigned" ? copyPt.noDestinationClass : copyPt.leadsAwaitingEntry;
 }
 
 export function reviewOriginPlans(plans: ClassPlan[]): ReadonlyMap<string, ClassPlan | null> {

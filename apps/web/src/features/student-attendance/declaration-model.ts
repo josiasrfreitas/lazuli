@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import { useEffect, useRef, useState } from "react";
 import type { RouterOutputs } from "@lazuli/api";
 import { trpc } from "~/lib/trpc";
@@ -97,9 +98,7 @@ export function useDeclaration(token: string, info: LinkInfo): DeclarationModel 
       });
     } catch (error) {
       setLocationError(
-        error instanceof Error
-          ? error.message
-          : "Não foi possível enviar. Tente novamente ou peça a chamada manual.",
+        error instanceof Error ? error.message : copyPt.couldNotSendTryAgainOrAskManualAttendance,
       );
     } finally {
       setLocating(false);
@@ -124,7 +123,7 @@ export function useDeclaration(token: string, info: LinkInfo): DeclarationModel 
 }
 
 function searchError(error: Error): string {
-  return error instanceof Error ? error.message : "Não foi possível buscar seu nome.";
+  return error instanceof Error ? error.message : copyPt.couldNotFetchYourName;
 }
 function identityReady(identity: Identity): boolean {
   return (

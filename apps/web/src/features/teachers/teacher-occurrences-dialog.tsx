@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import { StudentAvatar } from "~/components/student-avatar";
 import { useState, type ReactElement, type RefObject } from "react";
 import Link from "next/link";
@@ -58,11 +59,11 @@ export function TeacherOccurrencesDialog({
             <DialogTitle>
               <span className={styles.title}>
                 <MessageSquareText aria-hidden="true" />
-                Acompanhamento dos alunos
+                {copyPt.monitoringOfStudents}
               </span>
             </DialogTitle>
             <DialogDescription>
-              Ocorrências dos alunos atuais neste semestre, em aula e fora dela.
+              {copyPt.eventsCurrentStudentsSemesterLessonOutsideIt}
             </DialogDescription>
           </DialogHeader>
           <OccurrenceFilters
@@ -82,8 +83,8 @@ export function TeacherOccurrencesDialog({
               </ul>
             ) : (
               <EmptyState
-                title="Tudo tranquilo neste recorte"
-                description="Nenhuma ocorrência encontrada. Experimente outro filtro ou nome."
+                title={copyPt.everythingsQuietInThisClipping}
+                description={copyPt.noIncidentFoundTryAnotherFilterOrName}
               />
             )}
           </DialogBody>
@@ -101,7 +102,7 @@ function OccurrenceItem({ row }: { row: Occurrence }): ReactElement {
         <div>
           <Link href={`/alunos/${row.studentId}?secao=pedagogico`}>{row.name}</Link>
           <p>
-            {row.outsideClass ? "Fora de aula" : "Em aula"}
+            {row.outsideClass ? copyPt.outOfLesson : copyPt.inLesson}
             {row.date ? ` · ${dateLabel(row.date)}` : ""} · {CATEGORY[row.category]}
           </p>
         </div>
@@ -113,18 +114,22 @@ function OccurrenceItem({ row }: { row: Occurrence }): ReactElement {
         <div className={styles.response}>
           <span>
             <Zap aria-hidden="true" />
-            Ação imediata
+            {copyPt.immediateAction}
           </span>
           <p>{row.initialResponse}</p>
         </div>
       )}
       <footer className={styles.footer}>
         <div>
-          <span>{row.accompanied ? "Com intervenção vinculada" : "Sem intervenção vinculada"}</span>
-          <small>Registrado por {row.recordedBy}</small>
+          <span>
+            {row.accompanied ? copyPt.withALinkedIntervention : copyPt.noLinkedIntervention}
+          </span>
+          <small>
+            {copyPt.registeredBy2} {row.recordedBy}
+          </small>
         </div>
         <Link href={studentFollowUpHref(row.studentId, { kind: "occurrence", id: row.id })}>
-          Ver relato completo <ArrowUpRight aria-hidden="true" />
+          {copyPt.seeFullAccount} <ArrowUpRight aria-hidden="true" />
         </Link>
       </footer>
     </li>
@@ -158,20 +163,26 @@ function OccurrenceFilters({
       <SegmentedControl
         size="sm"
         value={filter}
-        aria-label="Filtrar ocorrências"
+        aria-label={copyPt.filterIncidents}
         onValueChange={(value) => {
           if (value) setFilter(value);
         }}
       >
-        <SegmentedControlItem value="all">Todas · {total}</SegmentedControlItem>
-        <SegmentedControlItem value="open">Em aberto · {open}</SegmentedControlItem>
-        <SegmentedControlItem value="closed">Encerradas · {total - open}</SegmentedControlItem>
+        <SegmentedControlItem value="all">
+          {copyPt.allWithSeparator} {total}
+        </SegmentedControlItem>
+        <SegmentedControlItem value="open">
+          {copyPt.outstandingSeparator} {open}
+        </SegmentedControlItem>
+        <SegmentedControlItem value="closed">
+          {copyPt.closedSeparator} {total - open}
+        </SegmentedControlItem>
       </SegmentedControl>
       <Input
         size="sm"
         type="search"
-        aria-label="Buscar ocorrência por aluno, título ou contexto"
-        placeholder="Buscar aluno ou ocorrência"
+        aria-label={copyPt.searchIncidentPerStudentTitleOrContext}
+        placeholder={copyPt.searchStudentOrIncident}
         value={search}
         onChange={(event) => setSearch(event.target.value)}
       />

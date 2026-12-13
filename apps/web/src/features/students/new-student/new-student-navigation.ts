@@ -1,3 +1,4 @@
+import copyPt from "../../../i18n/pt";
 import type { FormEvent } from "react";
 import { validateDados } from "./reducer";
 import type { ClassSources } from "./new-student-sources";
@@ -40,7 +41,7 @@ function captureBlocksClose(
 ): boolean {
   if (documents.captureBusy) return true;
   if (!documents.selection?.file) return false;
-  flow.setError("Envie ou descarte o anexo selecionado antes de fechar.");
+  flow.setError(copyPt.sendOrDiscardTheSelectedAttachmentBeforeClosing);
   return true;
 }
 
@@ -50,7 +51,7 @@ function captureBlocksAdvance(
 ): boolean {
   if (documents.captureBusy) return true;
   if (!documents.selection?.file) return false;
-  flow.setError("Envie ou descarte o anexo selecionado antes de continuar.");
+  flow.setError(copyPt.sendOrDiscardTheSelectedAttachmentBeforeContinuing);
   return true;
 }
 

@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import { useEffect, type ReactElement } from "react";
 import Link from "next/link";
 import { Alert, Button } from "@lazuli/ui";
@@ -51,11 +52,11 @@ export function CalendarProcessing({
     <div className="grid gap-2" role="status">
       {completed && (
         <p className="text-caption text-muted-foreground">
-          Calendário atualizado. Cancelamentos: {completed.cancelledSessions} em aulas,{" "}
-          {completed.cancelledAppointments} em atendimentos e {completed.cancelledVisits} em
-          visitas.{" "}
+          {copyPt.scheduleUpdatedCancellations} {completed.cancelledSessions} {copyPt.inLessons}{" "}
+          {completed.cancelledAppointments} {copyPt.inAttendanceAnd} {completed.cancelledVisits}{" "}
+          {copyPt.inVisitors}{" "}
           <Link className="text-interactive underline" href="/aulas">
-            Conferir Agenda
+            {copyPt.checkSchedule}
           </Link>
         </p>
       )}
@@ -81,14 +82,14 @@ function ActiveRequest({
       Date.now() - row.startedAt.getTime() > RETRY_TIMEOUT_MS);
   const pendingMessage =
     row.status === "PENDING"
-      ? "Calendário salvo. Aguardando atualização das atividades."
-      : "Atualizando as atividades…";
+      ? copyPt.calendarSavedWaitingForActivityUpdate
+      : copyPt.updatingActivities;
   return (
     <Alert key={row.id}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span>
           {row.reason} ·{" "}
-          {recoverable ? "A atualização das atividades não foi concluída." : pendingMessage}
+          {recoverable ? copyPt.theUpdateOfTheActivitiesHasNotBeenCompleted : pendingMessage}
         </span>
         {recoverable && (
           <Button
@@ -97,7 +98,7 @@ function ActiveRequest({
             disabled={retry.isPending}
             onClick={() => retry.mutate({ id: row.id })}
           >
-            Tentar novamente
+            {copyPt.tryAgain2}
           </Button>
         )}
       </div>

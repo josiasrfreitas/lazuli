@@ -1,10 +1,12 @@
+import { formatMessage } from "../../../i18n/format-message";
+import copyPt from "../../../i18n/pt";
 import type { ReactElement } from "react";
 import type { RouterOutputs } from "@lazuli/api";
 import { visibleFinanceContracts } from "./finance-contract-terms";
 import styles from "./finance-overview.module.css";
 
 type Summary = RouterOutputs["finance"]["studentSummary"];
-const NOT_INFORMED = "Não informado";
+const NOT_INFORMED = copyPt.notReported;
 const FULL_SCHOLARSHIP_PCT = 100;
 const monthYear = new Intl.DateTimeFormat("pt-BR", {
   month: "long",
@@ -24,28 +26,30 @@ export function FinanceContractDates({ summary }: { summary: Summary }): ReactEl
     <div className={styles.contractDates}>
       {contracts.map((contract) => {
         const tuition = contract.schedules.find((schedule) => schedule.kind === "TUITION");
-        let monthlyDue = tuition?.dueDay ? `Todo dia ${tuition.dueDay}` : NOT_INFORMED;
+        let monthlyDue = tuition?.dueDay
+          ? formatMessage(copyPt.formatDayOfEachMonth, tuition.dueDay)
+          : NOT_INFORMED;
         if (contract.scholarshipPct === FULL_SCHOLARSHIP_PCT)
           monthlyDue = "Bolsa integral · sem cobrança";
         return (
           <dl
             key={contract.id}
-            aria-label="Condições do contrato"
+            aria-label={copyPt.contractConditions}
             className={styles.contractDatesRow}
           >
             <div>
-              <dt>Vigência do contrato</dt>
+              <dt>{copyPt.durationOfTheContract}</dt>
               <dd>
                 {contract.startsOn ? formatMonthYear(contract.startsOn) : NOT_INFORMED} →{" "}
                 {contract.endsOn ? formatMonthYear(contract.endsOn) : NOT_INFORMED}
               </dd>
             </div>
             <div>
-              <dt>Vencimento mensal</dt>
+              <dt>{copyPt.monthlyDueDate}</dt>
               <dd className={styles.dueValue}>{monthlyDue}</dd>
             </div>
             <div>
-              <dt>Pagador</dt>
+              <dt>{copyPt.payer}</dt>
               <dd>{contract.payerName}</dd>
             </div>
           </dl>

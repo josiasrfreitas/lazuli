@@ -1,5 +1,6 @@
 "use client";
-
+import { formatMessage } from "../../../i18n/format-message";
+import copyPt from "../../../i18n/pt";
 import { useState, type FormEvent, type ReactElement } from "react";
 import { CircleX, Paperclip, RotateCcw } from "lucide-react";
 import type { RouterOutputs } from "@lazuli/api";
@@ -220,7 +221,10 @@ function useUploadAction(
       await props.onSaved();
     } catch (error_) {
       state.setError(
-        `Operação registrada. O comprovante não foi enviado: ${error_ instanceof Error ? error_.message : "tente novamente."}`,
+        formatMessage(
+          copyPt.formatTransactionRecordedTheReceiptWasNotSent,
+          error_ instanceof Error ? error_.message : copyPt.tryAgain4,
+        ),
       );
     } finally {
       state.setUploading(false);
@@ -230,9 +234,8 @@ function useUploadAction(
 }
 
 function reversalErrorMessage(error_: Error | null, rejected: boolean): string {
-  if (!rejected)
-    return "Resultado ainda não confirmado. Recupere a mesma operação antes de continuar.";
-  return error_ instanceof Error ? error_.message : "Não foi possível registrar a operação.";
+  if (!rejected) return copyPt.resultNotConfirmedYetRecoverSameOperationBeforeProceeding;
+  return error_ instanceof Error ? error_.message : copyPt.recordOperationFailed;
 }
 
 function isReversalRejected(error_: Error | null): boolean {
@@ -287,7 +290,7 @@ function useSubmitAction(input: {
       state.kind === "REFUND" &&
       !validRefundDate(date, { earliest: props.options.date, today: state.today })
     ) {
-      state.setError("Informe uma data válida entre o recebimento e hoje.");
+      state.setError(copyPt.enterAValidDateBetweenReceiptAndToday);
       event.currentTarget.querySelector<HTMLInputElement>('[name="refund-date"]')?.focus();
       return;
     }
@@ -333,7 +336,7 @@ export function PaymentReversalForm(props: FormProps): ReactElement {
         {state.error && <ToastAlert variant="destructive">{state.error}</ToastAlert>}
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
           <div className="grid gap-0.5" aria-live="polite" aria-atomic="true">
-            <span className="text-caption text-muted-foreground">Total a reabrir</span>
+            <span className="text-caption text-muted-foreground">{copyPt.totalToBeReopened}</span>
             <span className="font-numeric text-lg font-semibold tabular-nums">
               {formatBRLFromCents(state.total)}
             </span>
@@ -351,7 +354,7 @@ function ReversalKind({ state }: { state: ReversalFields }): ReactElement {
     <div className="grid gap-2">
       <SegmentedControl
         size="sm"
-        aria-label="Tipo da operação"
+        aria-label={copyPt.operationType}
         value={state.kind}
         disabled={state.locked}
         onValueChange={(value) => {
@@ -360,17 +363,17 @@ function ReversalKind({ state }: { state: ReversalFields }): ReactElement {
       >
         <SegmentedControlItem value="REFUND">
           <RotateCcw aria-hidden="true" className="mr-1.5 size-3.5 shrink-0" />
-          Estorno
+          {copyPt.reversal}
         </SegmentedControlItem>
         <SegmentedControlItem value="CANCELLATION">
           <CircleX aria-hidden="true" className="mr-1.5 size-3.5 shrink-0" />
-          Cancelar recebimento
+          {copyPt.cancelReceive}
         </SegmentedControlItem>
       </SegmentedControl>
       <p className="text-caption text-muted-foreground">
         {state.kind === "CANCELLATION"
-          ? "Corrige um recebimento lançado por engano no mês original."
-          : "Registra uma devolução já feita, na data em que ocorreu."}
+          ? copyPt.correctsReceiptReleasedMistakeOriginalMonth
+          : copyPt.registersReturnAlreadyMadeDateItOccurred}
       </p>
     </div>
   );
@@ -384,16 +387,18 @@ function ReversalAllocations({
   state: ReversalFields;
 }): ReactElement {
   return (
-    <FormSection title="Parcelas deste recebimento">
+    <FormSection title={copyPt.installmentsForThisPayment}>
       {options.allocations.map((row) => (
         <Field key={row.id}>
           <div className="flex items-center gap-3">
             <Label htmlFor={`reversal-${row.id}`} className="min-w-0 flex-1">
               <span className="block truncate">
-                {row.kind === "MATERIAL" ? "Material" : `Parcela ${row.sequenceNumber}`}
+                {row.kind === "MATERIAL"
+                  ? copyPt.materials
+                  : formatMessage(copyPt.formatInstallment, row.sequenceNumber)}
               </span>
               <span className="block text-caption font-normal text-muted-foreground">
-                Vence {formatDateOnlyBR(row.dueDate)} · disponível:{" "}
+                {copyPt.due} {formatDateOnlyBR(row.dueDate)} {copyPt.bulletAvailable}{" "}
                 {formatBRLFromCents(row.availableAmountCents)}
               </span>
             </Label>
@@ -402,7 +407,7 @@ function ReversalAllocations({
                 id={`reversal-${row.id}`}
                 name={`reversal-${row.id}`}
                 autoComplete="off"
-                placeholder="R$ 0,00"
+                placeholder={copyPt.r000}
                 aria-invalid={(state.amounts[row.id] ?? 0) > row.availableAmountCents || undefined}
                 aria-describedby={
                   (state.amounts[row.id] ?? 0) > row.availableAmountCents
@@ -421,7 +426,7 @@ function ReversalAllocations({
           {(state.amounts[row.id] ?? 0) > row.availableAmountCents && (
             <div>
               <FieldError id={`reversal-error-${row.id}`} match>
-                O valor supera o disponível nesta parcela.
+                {copyPt.theValueExceedsThatAvailableInThisInstallment}
               </FieldError>
             </div>
           )}
@@ -429,8 +434,8 @@ function ReversalAllocations({
       ))}
       {options.unallocatedAmountCents > 0 && (
         <p className="text-caption text-muted-foreground">
-          {formatBRLFromCents(options.unallocatedAmountCents)} sem parcela atribuída não pode ser
-          revertido aqui.
+          {formatBRLFromCents(options.unallocatedAmountCents)}{" "}
+          {copyPt.withoutAssignedInstallmentCanNotBeReversedHere}
         </p>
       )}
     </FormSection>
@@ -443,16 +448,16 @@ function RefundFields({ props, state }: { props: FormProps; state: ReversalField
     Boolean(state.error) &&
     !validRefundDate(date, { earliest: props.options.date, today: state.today });
   return (
-    <FormSection title="Dados da devolução">
+    <FormSection title={copyPt.returnData}>
       <FormRow columns={2}>
         <Field>
-          <Label htmlFor="refund-date">Data da devolução</Label>
+          <Label htmlFor="refund-date">{copyPt.itemReturnDate}</Label>
           <Input
             id="refund-date"
             size="sm"
             name="refund-date"
             autoComplete="off"
-            placeholder="dd/mm/aaaa"
+            placeholder={copyPt.ddMmYyyyLabel}
             inputMode="numeric"
             maxLength={DATE_ONLY_LENGTH}
             aria-invalid={invalidDate || undefined}
@@ -466,12 +471,12 @@ function RefundFields({ props, state }: { props: FormProps; state: ReversalField
           />
           {invalidDate && (
             <FieldError id="refund-date-error" match>
-              Informe uma data entre o recebimento e hoje.
+              {copyPt.enterADateBetweenReceiptAndToday}
             </FieldError>
           )}
         </Field>
         <Field>
-          <Label htmlFor="refund-method">Forma da devolução</Label>
+          <Label htmlFor="refund-method">{copyPt.formOfReturn}</Label>
           <select
             id="refund-method"
             name="refund-method"
@@ -482,7 +487,7 @@ function RefundFields({ props, state }: { props: FormProps; state: ReversalField
             onChange={(event) => state.setMethod(event.target.value)}
             className="h-control-sm w-full min-w-0 rounded-sm border border-input bg-field px-3 text-control text-foreground outline-none focus-visible:border-ring focus-visible:shadow-focus disabled:cursor-not-allowed disabled:opacity-disabled"
           >
-            <option value="">Selecione</option>
+            <option value="">{copyPt.select}</option>
             {props.methods.map((item) => (
               <option key={item.code} value={item.code}>
                 {item.name}
@@ -492,12 +497,12 @@ function RefundFields({ props, state }: { props: FormProps; state: ReversalField
         </Field>
       </FormRow>
       <Field>
-        <Label htmlFor="refund-reference">Referência da transação (opcional)</Label>
+        <Label htmlFor="refund-reference">{copyPt.transactionReferenceOptional}</Label>
         <Input
           id="refund-reference"
           name="refund-reference"
           autoComplete="off"
-          placeholder="Código ou identificação da transação"
+          placeholder={copyPt.transactionCodeOrIdentification}
           size="sm"
           maxLength={MAX_REFUND_REFERENCE_LENGTH}
           value={state.reference}
@@ -531,7 +536,7 @@ function RefundProofField({ state }: { state: ReversalFields }): ReactElement {
             disabled={picker.disabled}
             onClick={picker.open}
           >
-            <Paperclip aria-hidden="true" /> Anexar comprovante (opcional)
+            <Paperclip aria-hidden="true" /> {copyPt.attachProofOptional}
           </Button>
         )}
       />
@@ -542,12 +547,12 @@ function RefundProofField({ state }: { state: ReversalFields }): ReactElement {
 function ReversalReason({ state }: { state: ReversalFields }): ReactElement {
   return (
     <Field>
-      <Label htmlFor="reversal-reason">Justificativa (opcional)</Label>
+      <Label htmlFor="reversal-reason">{copyPt.reasonOptional}</Label>
       <Textarea
         id="reversal-reason"
         name="reversal-reason"
         autoComplete="off"
-        placeholder="Descreva o motivo, se necessário"
+        placeholder={copyPt.describeTheReasonIfNecessary}
         size="sm"
         rows={2}
         maxLength={MAX_REVERSAL_REASON_LENGTH}
@@ -574,20 +579,20 @@ function ReversalSubmit({
   if (props.uncertain && pendingAttempt)
     return (
       <Button type="button" loading={state.busy} onClick={() => void confirm(pendingAttempt)}>
-        Recuperar a mesma operação
+        {copyPt.recoverTheSameOperation}
       </Button>
     );
   const committedId = state.committedId;
   if (committedId && state.proof && state.error)
     return (
       <Button type="button" loading={state.uploading} onClick={() => void upload(committedId)}>
-        Tentar enviar comprovante
+        {copyPt.trySendingProof}
       </Button>
     );
   return (
     <Button type="submit" disabled={disabledSubmit(state)} loading={state.busy}>
       <RotateCcw aria-hidden="true" />{" "}
-      {state.kind === "CANCELLATION" ? "Confirmar cancelamento" : "Registrar estorno"}
+      {state.kind === "CANCELLATION" ? copyPt.confirmCancellation : copyPt.registerReversal}
     </Button>
   );
 }

@@ -1,3 +1,5 @@
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import { PERCENT_SCALE } from "./model";
 import type { ReactElement } from "react";
 import { formatDateOnlyBR } from "~/lib/format";
@@ -17,10 +19,10 @@ import {
 } from "./model";
 import styles from "./pedagogical.module.css";
 const components = {
-  attendance: "Frequência compensada",
-  grades: "Notas",
-  occurrences: "Ocorrências",
-  interventions: "Acompanhamento",
+  attendance: copyPt.compensatedAttendance,
+  grades: copyPt.grades,
+  occurrences: copyPt.incidents,
+  interventions: copyPt.monitoring,
 };
 export function IndicatorsSection({
   period,
@@ -43,11 +45,16 @@ export function IndicatorsSection({
   return (
     <>
       <div className={styles.controls}>
-        <Choices choices={metricLabels} value={metric} label="Indicador" change={setMetric} />
         <Choices
-          choices={{ teacher: "Professor", age: "Faixa etária" }}
+          choices={metricLabels}
+          value={metric}
+          label={copyPt.indicator}
+          change={setMetric}
+        />
+        <Choices
+          choices={{ teacher: copyPt.teacher2, age: copyPt.ageRange }}
           value={group}
-          label="Agrupar indicadores"
+          label={copyPt.groupIndicators}
           change={setGroup}
         />
       </div>
@@ -69,7 +76,7 @@ export function IndicatorsSection({
           />
         </ChartLayout>
       )}
-      {data && !active && <p>Nenhum aluno matriculado neste período.</p>}
+      {data && !active && <p>{copyPt.noStudentsEnrolledInThisPeriod}</p>}
       {!data && <QueryNotice failed={query.isError} retry={() => void query.refetch()} />}
     </>
   );
@@ -82,10 +89,10 @@ type PanelProps = {
   setSelected: (id: string) => void;
 };
 const metricNotes = {
-  score: "Média dos scores dos alunos com evidência · escala de 0 a 100.",
-  attendance: "Presenças sobre marcações em chamadas confirmadas.",
-  grades: "Média das notas por aluno · escala de 0 a 100.",
-  occurrences: "Ocorrências registradas entre alunos com chamada ou ocorrência no período.",
+  score: copyPt.averageScoresStudentsEvidenceScale0100,
+  attendance: copyPt.attendanceRecordsOnDiallingOnConfirmedAttendanceRecords,
+  grades: copyPt.averageGradesPerStudentScaleFrom0To100,
+  occurrences: copyPt.eventsRecordedAmongStudentsAttendanceOrIncidentPeriod,
 };
 function Comparison({
   data,
@@ -100,7 +107,11 @@ function Comparison({
       : PERCENT_SCALE;
   return (
     <ChartPanel
-      title={`${metricLabels[metric]} por ${group === "teacher" ? "professor" : "faixa etária"}`}
+      title={formatMessage(
+        copyPt.formatPer,
+        metricLabels[metric],
+        group === "teacher" ? "professor" : copyPt.ageRange2,
+      )}
       note={metricNotes[metric]}
     >
       <div className={styles.bars}>
@@ -123,7 +134,7 @@ function Comparison({
               />
             </svg>
             <small>
-              {entry[metric].covered} de {entry.base} alunos com dados
+              {entry[metric].covered} {copyPt.of} {entry.base} {copyPt.studentsWithData}
             </small>
           </button>
         ))}
@@ -132,16 +143,16 @@ function Comparison({
   );
 }
 const detailTitles = {
-  score: "Composição do score",
-  attendance: "Frequência semanal",
-  grades: "Cobertura das notas",
-  occurrences: "Cobertura das ocorrências",
+  score: copyPt.scoreComposition,
+  attendance: copyPt.weeklyAttendance,
+  grades: copyPt.gradeCoverage,
+  occurrences: copyPt.coverageOfIncidents,
 };
 function IndicatorPanel({ data, active, metric, setSelected }: PanelProps): ReactElement {
   return (
     <ChartPanel title={detailTitles[metric]}>
       <Picker
-        label="Grupo em detalhe"
+        label={copyPt.groupInDetail}
         value={active.id}
         change={setSelected}
         options={data.groups}
@@ -161,7 +172,10 @@ function IndicatorPanel({ data, active, metric, setSelected }: PanelProps): Reac
           {active.components.map((component) => (
             <div key={component.key}>
               <span>
-                {components[component.key]} <small>· peso {component.weight}%</small>
+                {components[component.key]}{" "}
+                <small>
+                  {copyPt.bulletWeight} {component.weight}%
+                </small>
               </span>
               <strong>{numberLabel(component.value)}</strong>
             </div>
@@ -174,18 +188,15 @@ function IndicatorPanel({ data, active, metric, setSelected }: PanelProps): Reac
             {active[metric].covered} / {active.base}
           </strong>
           <p>
-            alunos com{" "}
+            {copyPt.studentsWith}{" "}
             {metric === "grades"
-              ? "notas registradas"
-              : "chamada confirmada ou ocorrência registrada"}
+              ? copyPt.gradesRegistered
+              : copyPt.confirmedAttendanceOrRecordedIncident}
           </p>
         </div>
       )}
       {metric === "score" && (
-        <p>
-          O score de cada aluno redistribui o peso dos componentes disponíveis. As médias acima usam
-          a cobertura de cada componente.
-        </p>
+        <p>{copyPt.theScoreEachStudentRedistributesWeightCoverageEachComponent}</p>
       )}
     </ChartPanel>
   );
@@ -203,7 +214,9 @@ function IndicatorDetail({
 }): ReactElement {
   return (
     <details className={styles.detail} key={String(expanded)} open={expanded}>
-      <summary>Conferir os valores de {active.label}</summary>
+      <summary>
+        {copyPt.checkTheValuesOf} {active.label}
+      </summary>
       <div className={styles.breakdown}>
         {(Object.keys(metricLabels) as Metric[]).map((measure) => (
           <div key={measure}>
@@ -213,7 +226,7 @@ function IndicatorDetail({
               {active[measure].value !== null && units[measure]}
             </strong>
             <span>
-              {active[measure].covered} de {active.base} alunos
+              {active[measure].covered} {copyPt.of} {active.base} {copyPt.students2}
             </span>
           </div>
         ))}
@@ -221,12 +234,12 @@ function IndicatorDetail({
       {metric === "attendance" && (
         <div className={styles.tableWrap}>
           <table>
-            <caption>Chamadas confirmadas por semana</caption>
+            <caption>{copyPt.attendanceRecordsConfirmedPerWeek}</caption>
             <thead>
               <tr>
-                <th>Semana de</th>
-                <th>Presenças</th>
-                <th>Marcações</th>
+                <th>{copyPt.week2}</th>
+                <th>{copyPt.attendanceRecords2}</th>
+                <th>{copyPt.bookings}</th>
               </tr>
             </thead>
             <tbody>
@@ -243,10 +256,7 @@ function IndicatorDetail({
           </table>
         </div>
       )}
-      <p>
-        Grupos usam o titular no fim do período ou na última turma antes da saída. Semanas sem
-        chamadas confirmadas aparecem como lacunas.
-      </p>
+      <p>{copyPt.groupsUseHolderEndPeriodOrAppearAsGaps}</p>
     </details>
   );
 }

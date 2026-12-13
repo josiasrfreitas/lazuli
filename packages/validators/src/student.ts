@@ -48,6 +48,19 @@ export const addressInputSchema = z
   .strict();
 
 const personDocumentShape = {
+  cpf: z
+    .string()
+    .trim()
+    .refine(
+      (value) => /^\d{11}$/u.test(value.replaceAll(/[.\s-]/gu, "")),
+      "Informe os 11 dígitos do CPF.",
+    )
+    .nullish(),
+  rg: z
+    .string()
+    .trim()
+    .regex(/^(?=.*\d)[a-z0-9. -]+$/iu, "Informe um RG válido.")
+    .nullish(),
   documentType: documentTypeSchema.nullish(),
   documentNumber: optionalText,
 };
@@ -57,6 +70,7 @@ export const guardianCreateInputSchema = z
     ...personDocumentShape,
     fullName: requiredText,
     relationship: optionalText,
+    birthDate: dateOnlyInputSchema.nullish(),
     phone: optionalText,
     email: optionalText,
     address: addressInputSchema.nullish(),
@@ -70,12 +84,13 @@ export const guardianUpdateInputSchema = z
     ...personDocumentShape,
     fullName: requiredText.optional(),
     relationship: optionalText,
+    birthDate: dateOnlyInputSchema.nullish(),
     phone: optionalText,
     email: optionalText,
     address: addressInputSchema.nullish(),
   })
   .strict()
-  .superRefine(validateDocumentPair);
+  .superRefine(validateDocumentUpdate);
 
 export const createGuardianReferenceSchema = z.discriminatedUnion("mode", [
   z.object({ mode: z.literal("connect"), id: z.string().uuid() }).strict(),
@@ -134,7 +149,7 @@ export const studentUpdateContactInputSchema = z
     guardian: updateGuardianReferenceSchema.optional(),
   })
   .strict()
-  .superRefine(validateDocumentPair);
+  .superRefine(validateDocumentUpdate);
 export const studentIdInputSchema = z.object({ id: z.string().uuid() }).strict();
 export const studentUpdateContactProcedureInputSchema = z
   .object({
@@ -169,21 +184,38 @@ function requireDocumentType(
 }
 
 type DocumentPairInput = {
+  cpf?: string | null | undefined;
+  rg?: string | null | undefined;
   documentNumber?: string | null | undefined;
   documentType?: z.infer<typeof documentTypeSchema> | null | undefined;
 };
 
 function validateDocumentPair(input: DocumentPairInput, context: z.RefinementCtx): void {
+  if (
+    (input.cpf !== undefined || input.rg !== undefined) &&
+    (input.documentNumber !== undefined || input.documentType !== undefined)
+  ) {
+    context.addIssue({
+      code: "custom",
+      path: ["cpf"],
+      message: "Use os campos separados de CPF e RG.",
+    });
+  }
+
   if (input.documentNumber !== null && input.documentNumber !== undefined) {
     requireDocumentType(input.documentType, context);
   }
 }
 
+function validateDocumentUpdate(input: DocumentPairInput, context: z.RefinementCtx): void {
+  validateDocumentPair(input, context);
+  if (input.cpf === null && input.rg === null)
+    context.addIssue({ code: "custom", path: ["cpf"], message: "Informe o CPF ou RG." });
+}
+
 /** Required identity and a reachable contact for a complete student record. */
 function validateRequiredStudent(
-  input: {
-    documentType?: string | null | undefined;
-    documentNumber?: string | null | undefined;
+  input: DocumentPairInput & {
     birthDate?: Date | null | undefined;
     phone?: string | null | undefined;
     email?: string | null | undefined;
@@ -191,8 +223,11 @@ function validateRequiredStudent(
   context: z.RefinementCtx,
 ): void {
   const missing = [
-    ["documentNumber", !input.documentNumber?.trim(), "Informe o CPF ou RG do aluno."],
-    ["documentType", !input.documentType, "Informe o tipo do documento."],
+    [
+      "cpf",
+      !input.cpf && !input.rg && !input.documentNumber?.trim(),
+      "Informe o CPF ou RG do aluno.",
+    ],
     ["birthDate", !input.birthDate, "Informe o nascimento do aluno."],
     ["phone", !input.phone?.trim() && !input.email?.trim(), "Informe telefone ou e-mail do aluno."],
   ] as const;
@@ -202,17 +237,16 @@ function validateRequiredStudent(
 }
 
 function validateRequiredGuardian(
-  input: {
-    documentNumber?: string | null | undefined;
+  input: DocumentPairInput & {
     phone?: string | null | undefined;
     email?: string | null | undefined;
   },
   context: z.RefinementCtx,
 ): void {
-  if (!input.documentNumber?.trim())
+  if (!input.cpf && !input.rg && !input.documentNumber?.trim())
     context.addIssue({
       code: z.ZodIssueCode.custom,
-      path: ["documentNumber"],
+      path: ["cpf"],
       message: "Informe o CPF ou RG do responsável.",
     });
   if (!input.phone?.trim() && !input.email?.trim())

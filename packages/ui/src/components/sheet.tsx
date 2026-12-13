@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../i18n/pt.json";
 import { forwardRef } from "react";
 
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
@@ -73,7 +73,10 @@ export type SheetContentProps = DialogPrimitive.Popup.Props &
   };
 
 export const SheetContent = forwardRef<HTMLDivElement, SheetContentProps>(
-  ({ children, className, closeLabel = "Fechar", showCloseButton = true, size, ...props }, ref) => (
+  (
+    { children, className, closeLabel = copyPt.close, showCloseButton = true, size, ...props },
+    ref,
+  ) => (
     <DialogPrimitive.Popup
       {...props}
       className={cn(sheetContentVariants({ size }), className)}

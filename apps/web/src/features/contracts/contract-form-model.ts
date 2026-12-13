@@ -1,3 +1,5 @@
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import { nearestContractUnits, previewMonthlyContract } from "@lazuli/domain";
 import {
   createMonthlyContractInputSchema,
@@ -37,14 +39,14 @@ export type ContractFields = {
   studentMode: string;
   studentDraftName: string;
   studentBirthDate: string;
-  studentDocumentType: string;
-  studentDocumentNumber: string;
+  studentCpf: string;
+  studentRg: string;
   studentPhone: string;
   studentEmail: string;
   studentGuardianMode: string;
   studentGuardianName: string;
-  studentGuardianDocumentType: string;
-  studentGuardianDocumentNumber: string;
+  studentGuardianCpf: string;
+  studentGuardianRg: string;
   studentGuardianPhone: string;
   studentGuardianEmail: string;
   studentId: string;
@@ -88,14 +90,14 @@ export const emptyContractFields: ContractFields = {
   studentMode: "existing",
   studentDraftName: "",
   studentBirthDate: "",
-  studentDocumentType: "",
-  studentDocumentNumber: "",
+  studentCpf: "",
+  studentRg: "",
   studentPhone: "",
   studentEmail: "",
   studentGuardianMode: "",
   studentGuardianName: "",
-  studentGuardianDocumentType: "",
-  studentGuardianDocumentNumber: "",
+  studentGuardianCpf: "",
+  studentGuardianRg: "",
   studentGuardianPhone: "",
   studentGuardianEmail: "",
   studentId: "",
@@ -117,9 +119,9 @@ export const emptyContractFields: ContractFields = {
 };
 
 export function paymentPlanLabel(count: number, uniformAmountCents: number | null): string {
-  if (count === 0) return "Sem parcelas de mensalidade";
+  if (count === 0) return copyPt.noMonthlyInstalments;
   return uniformAmountCents === null
-    ? `${count} parcelas · valores variáveis`
+    ? formatMessage(copyPt.formatInstallmentsVariableAmounts, count)
     : `${count} × ${formatBRLFromCents(uniformAmountCents)}`;
 }
 
@@ -153,8 +155,8 @@ export function boundedInstallmentInput(value: string, duration: number): string
 
 export function contractPeriodLabel(fields: ContractFields): string {
   const months = durationFromDates(fields);
-  if (!Number.isFinite(months)) return "Período a definir";
-  return `${fields.firstDueDate} a ${fields.endsOn} (${months} ${months === 1 ? "mês" : "meses"})`;
+  if (!Number.isFinite(months)) return copyPt.periodToBeDefined;
+  return `${fields.firstDueDate} a ${fields.endsOn} (${months} ${months === 1 ? copyPt.month2 : "meses"})`;
 }
 
 function studentInput(fields: ContractFields): object {
@@ -164,8 +166,8 @@ function studentInput(fields: ContractFields): object {
     newStudent: {
       fullName: fields.studentDraftName,
       birthDate: birthDate ? new Date(`${birthDate}T00:00:00.000Z`) : undefined,
-      documentType: fields.studentDocumentType || undefined,
-      documentNumber: fields.studentDocumentNumber.trim() || undefined,
+      cpf: fields.studentCpf.trim() || undefined,
+      rg: fields.studentRg.trim() || undefined,
       phone: fields.studentPhone.trim() || undefined,
       email: fields.studentEmail.trim() || undefined,
       guardian: guardianInput(fields),
@@ -179,8 +181,8 @@ function guardianInput(fields: ContractFields): object | undefined {
     mode: "create",
     input: {
       fullName: fields.studentGuardianName,
-      documentType: fields.studentGuardianDocumentType || undefined,
-      documentNumber: fields.studentGuardianDocumentNumber.trim() || undefined,
+      cpf: fields.studentGuardianCpf.trim() || undefined,
+      rg: fields.studentGuardianRg.trim() || undefined,
       phone: fields.studentGuardianPhone.trim() || undefined,
       email: fields.studentGuardianEmail.trim() || undefined,
     },

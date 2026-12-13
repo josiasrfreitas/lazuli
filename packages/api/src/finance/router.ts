@@ -43,7 +43,12 @@ import {
 } from "@lazuli/validators";
 
 import { adminProcedure, router, systemAdminProcedure } from "../trpc/init.js";
-import { requestContractPreviewPdf, contractPreviewPdfStatus } from "./contract-preview-pdf.js";
+import {
+  requestContractPreviewDocx,
+  contractPreviewDocxStatus,
+  requestContractPreviewPdf,
+  contractPreviewPdfStatus,
+} from "./contract-preview-pdf.js";
 import { finance } from "./index.js";
 import { installmentPayments, studentPayments } from "./payment-proofs.js";
 import { createPaymentMethod } from "./payment-methods.js";
@@ -57,6 +62,8 @@ const CREATE_ORDER_ACTION = "finance.createOrder";
 const processLogger = createServiceLogger("web");
 
 export const financeRouter = router({
+  requestContractPreviewDocx,
+  contractPreviewDocxStatus,
   requestContractPreviewPdf,
   contractPreviewPdfStatus,
   expenseReasons: adminProcedure

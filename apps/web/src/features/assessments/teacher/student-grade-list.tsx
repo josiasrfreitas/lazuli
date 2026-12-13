@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../../i18n/pt";
 import type { ReactElement } from "react";
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
@@ -15,11 +16,11 @@ const SHORT: Record<(typeof ASSESSMENT_ROW_ORDER)[number], string> = {
 };
 
 export function assessmentBadge(row: Assessment): { label: string; variant: BadgeVariant } {
-  if (row.decision === "APPROVED") return { label: "Aprovação confirmada", variant: "success" };
-  if (row.decision === "REPEAT") return { label: "Repetência confirmada", variant: "neutral" };
-  if (row.status === "SUFFICIENT") return { label: "Suficiente", variant: "success" };
-  if (row.status === "NEEDS_SUPPORT") return { label: "Abaixo do corte", variant: "warning" };
-  return { label: "Notas pendentes", variant: "neutral" };
+  if (row.decision === "APPROVED") return { label: copyPt.approvalConfirmed, variant: "success" };
+  if (row.decision === "REPEAT") return { label: copyPt.reportConfirmed, variant: "neutral" };
+  if (row.status === "SUFFICIENT") return { label: copyPt.enough, variant: "success" };
+  if (row.status === "NEEDS_SUPPORT") return { label: copyPt.undercut, variant: "warning" };
+  return { label: copyPt.pendingGrades, variant: "neutral" };
 }
 
 /** Each student with the four competences as score cells; the row opens the student's grades. */
@@ -33,7 +34,7 @@ export function StudentGradeList({
   return (
     <div>
       <div className={styles.columns} aria-hidden="true">
-        <span>Aluno</span>
+        <span>{copyPt.student}</span>
         <span className={styles.columnScores}>
           {ASSESSMENT_ROW_ORDER.map((competence) => (
             <span key={competence}>{COMPETENCE_LABELS[competence]}</span>
@@ -83,8 +84,8 @@ function StudentGradeRow({
               data-partial={score.partial}
               aria-label={`${COMPETENCE_LABELS[competence]}: ${
                 score.value === null
-                  ? "sem nota"
-                  : `${formatScore(score.value)}${score.partial ? ", só uma unidade" : ""}`
+                  ? copyPt.notNoticed
+                  : `${formatScore(score.value)}${score.partial ? copyPt.suffixJustOneUnit : ""}`
               }`}
             >
               <span className={styles.cellLabel} aria-hidden="true">

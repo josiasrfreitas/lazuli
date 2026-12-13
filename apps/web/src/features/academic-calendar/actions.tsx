@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../../i18n/pt";
 import { useState, type ReactElement } from "react";
 import { CalendarRange, Flag, RefreshCw, Settings2 } from "lucide-react";
 import { Button, Popover, PopoverContent, PopoverTrigger, toastManager } from "@lazuli/ui";
@@ -12,7 +12,7 @@ function notifyEmptyQueue(year: number): void {
   notifier.notify({
     key: `empty-calendar:${year}`,
     state: crypto.randomUUID(),
-    title: "Nenhuma atualização pendente neste ano",
+    title: copyPt.noUpdatePendingThisYear,
     outcome: "success",
   });
 }
@@ -57,7 +57,7 @@ export function CalendarActions({
           />
         }
       >
-        <Settings2 aria-hidden="true" /> Configurar
+        <Settings2 aria-hidden="true" /> {copyPt.configure}
       </PopoverTrigger>
       <PopoverContent align="end" size="menu" showArrow={false}>
         <CalendarActionMenu
@@ -87,7 +87,7 @@ function CalendarActionMenu({
         size="sm"
         onClick={() => configure("semestres")}
       >
-        <CalendarRange aria-hidden="true" /> Semestres
+        <CalendarRange aria-hidden="true" /> {copyPt.semesters}
       </Button>
       <Button
         className="w-full justify-start"
@@ -95,7 +95,7 @@ function CalendarActionMenu({
         size="sm"
         onClick={() => configure("interrupcoes")}
       >
-        <Flag aria-hidden="true" /> Feriados e recessos
+        <Flag aria-hidden="true" /> {copyPt.holidaysAndRecesses}
       </Button>
       <Button
         className="w-full justify-start"
@@ -105,11 +105,10 @@ function CalendarActionMenu({
         onClick={run}
       >
         <RefreshCw aria-hidden="true" />{" "}
-        {pending ? "Solicitando…" : "Atualizar atividades pendentes"}
+        {pending ? copyPt.requestingEllipsis : copyPt.updatePendingActivities}
       </Button>
       <p className="max-w-72 px-3 py-2 text-caption text-muted-foreground">
-        Alterações confirmadas atualizam as atividades automaticamente. Pendências também são
-        recuperadas diariamente às 3h.
+        {copyPt.confirmedChangesUpdateActivitiesAutomaticallyPendenciesDaily3Am}
       </p>
     </div>
   );

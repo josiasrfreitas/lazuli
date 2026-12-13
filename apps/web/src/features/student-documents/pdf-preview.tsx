@@ -1,5 +1,6 @@
 "use client";
-
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import { useEffect, useRef, useState, type ReactElement, type RefObject } from "react";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { ArrowLeft, ArrowRight, ExternalLink, FileText, LoaderCircle } from "lucide-react";
@@ -89,7 +90,7 @@ function PdfPage({
         ref={canvas}
         data-visible={!rendering && !error}
         role="img"
-        aria-label={`${title} — página ${page} de ${pages ?? "…"}`}
+        aria-label={formatMessage(copyPt.formatPageOf, title, page, pages ?? "…")}
       />
       {(rendering || error) && (
         <div className={styles.pdfFallback} role={error ? "alert" : "status"}>
@@ -98,13 +99,13 @@ function PdfPage({
               <FileText aria-hidden="true" />
               <p>{error}</p>
               <Button variant="secondary" size="sm" onClick={onRetry}>
-                Tentar novamente
+                {copyPt.tryAgain2}
               </Button>
             </>
           ) : (
             <>
               <LoaderCircle className={styles.processingSpinner} aria-hidden="true" />
-              <p>Carregando PDF…</p>
+              <p>{copyPt.loadingPdf}</p>
             </>
           )}
         </div>
@@ -136,19 +137,19 @@ function PdfControls({
           <Button
             variant="ghost"
             size="icon-sm"
-            aria-label="Página anterior do PDF"
+            aria-label={copyPt.previousPdfPage}
             disabled={page <= 1 || rendering}
             onClick={() => setPage((value) => value - 1)}
           >
             <ArrowLeft aria-hidden="true" />
           </Button>
           <span role="status">
-            Página {page} de {pdf.numPages}
+            {copyPt.page} {page} {copyPt.of} {pdf.numPages}
           </span>
           <Button
             variant="ghost"
             size="icon-sm"
-            aria-label="Próxima página do PDF"
+            aria-label={copyPt.nextPdfPage}
             disabled={page >= pdf.numPages || rendering}
             onClick={() => setPage((value) => value + 1)}
           >
@@ -159,7 +160,7 @@ function PdfControls({
       {showOpenLink && (
         <a href={src} target="_blank" rel="noreferrer">
           <ExternalLink aria-hidden="true" />
-          Abrir PDF
+          {copyPt.openPdf}
         </a>
       )}
     </div>

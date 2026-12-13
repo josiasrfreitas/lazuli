@@ -8,7 +8,10 @@ import {
   supplementContractPerson,
   type StudentContractPreviewInput,
 } from "@lazuli/domain";
-import { dispatchContractPreviewPdf } from "@lazuli/integrations/hatchet";
+import {
+  dispatchContractPreviewDocx,
+  dispatchContractPreviewPdf,
+} from "@lazuli/integrations/hatchet";
 import {
   contractPreviewSnapshotSchema,
   getArtifactInputSchema,
@@ -74,7 +77,7 @@ export async function contractPreviewSnapshot(
     issuedOn: today,
   };
   if (missingStudentContractFields(draft).length > 0)
-    throw badRequest("Complete os dados da prévia antes de baixar o PDF.");
+    throw badRequest("Complete os dados da prévia antes de baixar o contrato.");
   if ((await contractPreviewFingerprint(draft)) !== input.previewFingerprint) {
     throw new TRPCError({
       code: "CONFLICT",
@@ -84,55 +87,65 @@ export async function contractPreviewSnapshot(
   // Only the printable fields belong in the temporary worker snapshot.
   delete draft.financialRules;
   const snapshot = contractPreviewSnapshotSchema.safeParse(draft);
-  if (!snapshot.success) throw badRequest("Revise os dados do contrato antes de baixar o PDF.");
+  if (!snapshot.success) throw badRequest("Revise os dados do contrato antes de baixar o arquivo.");
   return snapshot.data;
 }
 
-export const requestContractPreviewPdf = adminProcedure
-  .input(requestContractPreviewPdfSchema)
-  .mutation(async ({ ctx, input }) => {
-    const now = ctx.now ?? new Date();
-    const artifact = await ctx.db.$transaction(
-      async (database) => {
-        const terms = await readContractDraftTerms(database, {
+const requestPreview = adminProcedure.input(requestContractPreviewPdfSchema);
+export const requestContractPreviewPdf = requestPreview.mutation(({ ctx, input }) =>
+  generatePreview(ctx, { input, format: "pdf" }),
+);
+export const requestContractPreviewDocx = requestPreview.mutation(({ ctx, input }) =>
+  generatePreview(ctx, { input, format: "docx" }),
+);
+
+async function generatePreview(
+  ctx: Context & { staffUser: NonNullable<Context["staffUser"]> },
+  { input, format }: { input: PreviewRequest; format: "pdf" | "docx" },
+): Promise<{ id: string }> {
+  const now = ctx.now ?? new Date();
+  const artifact = await ctx.db.$transaction(
+    async (database) => {
+      const terms = await readContractDraftTerms(database, {
+        studentId: input.studentId,
+        contractId: input.contractId,
+        now,
+      });
+      const profile = await readStudentProfile({ database, id: input.studentId, now });
+      const snapshot = await contractPreviewSnapshot(input, {
+        terms,
+        profile,
+        today: saoPauloDateOnly(now),
+      });
+      return database.generatedArtifact.create({
+        data: {
+          kind: format === "pdf" ? "CONTRACT_PREVIEW_PDF" : "CONTRACT_PREVIEW_DOCX",
+          requestedById: ctx.staffUser.id,
           studentId: input.studentId,
-          contractId: input.contractId,
-          now,
-        });
-        const profile = await readStudentProfile({ database, id: input.studentId, now });
-        const snapshot = await contractPreviewSnapshot(input, {
-          terms,
-          profile,
-          today: saoPauloDateOnly(now),
-        });
-        return database.generatedArtifact.create({
-          data: {
-            kind: "CONTRACT_PREVIEW_PDF",
-            requestedById: ctx.staffUser.id,
-            studentId: input.studentId,
-            exportRequest: snapshot,
-            expiresAt: new Date(now.getTime() + PREVIEW_LIFETIME_MS),
-            fileName: "Lazuli - Contrato.pdf",
-          },
-          select: { id: true },
-        });
-      },
-      { isolationLevel: "RepeatableRead" },
-    );
-    try {
-      await dispatchContractPreviewPdf(artifact.id);
-    } catch {
-      await ctx.db.generatedArtifact.updateMany({
-        where: { id: artifact.id, startedAt: null },
-        data: { failedAt: new Date(), errorCode: "DISPATCH_FAILED", exportRequest: Prisma.DbNull },
+          exportRequest: snapshot,
+          expiresAt: new Date(now.getTime() + PREVIEW_LIFETIME_MS),
+          fileName: `Lazuli - Contrato.${format}`,
+        },
+        select: { id: true },
       });
-      throw new TRPCError({
-        code: "SERVICE_UNAVAILABLE",
-        message: "Não foi possível iniciar a geração do PDF.",
-      });
-    }
-    return artifact;
-  });
+    },
+    { isolationLevel: "RepeatableRead" },
+  );
+  try {
+    const dispatch = format === "pdf" ? dispatchContractPreviewPdf : dispatchContractPreviewDocx;
+    await dispatch(artifact.id);
+  } catch {
+    await ctx.db.generatedArtifact.updateMany({
+      where: { id: artifact.id, startedAt: null },
+      data: { failedAt: new Date(), errorCode: "DISPATCH_FAILED", exportRequest: Prisma.DbNull },
+    });
+    throw new TRPCError({
+      code: "SERVICE_UNAVAILABLE",
+      message: "Não foi possível iniciar a geração do contrato.",
+    });
+  }
+  return artifact;
+}
 
 export const contractPreviewPdfStatus = adminProcedure
   .input(getArtifactInputSchema)
@@ -140,4 +153,12 @@ export const contractPreviewPdfStatus = adminProcedure
 
 export function downloadContractPreviewPdf(ctx: Context, id: string): Promise<Response> {
   return downloadExport(ctx, { id, kind: "CONTRACT_PREVIEW_PDF" });
+}
+
+export const contractPreviewDocxStatus = adminProcedure
+  .input(getArtifactInputSchema)
+  .query(({ ctx, input }) => exportStatus(ctx, { id: input.id, kind: "CONTRACT_PREVIEW_DOCX" }));
+
+export function downloadContractPreviewDocx(ctx: Context, id: string): Promise<Response> {
+  return downloadExport(ctx, { id, kind: "CONTRACT_PREVIEW_DOCX" });
 }

@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../../i18n/pt";
 import { useEffect, useState, type ReactElement } from "react";
 import Link from "next/link";
 import { AgendaNavGroup } from "./agenda-nav-group";
@@ -23,7 +23,7 @@ export function MobileNavigation({ identity }: { identity: StaffIdentity }): Rea
             <Button
               variant="ghost"
               size="icon-compact-responsive"
-              aria-label={open ? "Fechar navegação" : "Abrir navegação"}
+              aria-label={open ? copyPt.closeNavigation : copyPt.openNavigation}
               onPointerDown={() => setKeyboard(false)}
               onKeyDown={() => setKeyboard(true)}
             />
@@ -40,7 +40,7 @@ export function MobileNavigation({ identity }: { identity: StaffIdentity }): Rea
           motion={keyboard ? "instant" : "unfold"}
           align="start"
           sideOffset={8}
-          aria-label="Menu de navegação"
+          aria-label={copyPt.navigationMenu}
           onKeyDown={(event) => {
             if (event.key === "Escape") setKeyboard(true);
           }}
@@ -66,7 +66,7 @@ function NavigationItems({
   onNavigate: () => void;
 }): ReactElement {
   return (
-    <nav aria-label="Navegação principal" className={styles.navigation}>
+    <nav aria-label={copyPt.mainNavigation} className={styles.navigation}>
       {navSectionsFor(role).map((section) => (
         <div key={section.id} className={styles.section}>
           {section.label && <p className={styles.sectionTitle}>{section.label}</p>}

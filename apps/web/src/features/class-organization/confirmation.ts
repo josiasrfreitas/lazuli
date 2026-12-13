@@ -1,19 +1,20 @@
+import copyPt from "../../i18n/pt";
 import type { ClassPlan, Placement, OrganizationBoard } from "./model";
 
 export const responseLabels = {
-  UNDECIDED: "Sem impedimento sinalizado",
-  STAY: "Sem impedimento sinalizado",
-  CHANGE: "Pediu outra turma",
-  LEAVING: "Risco de saída",
+  UNDECIDED: copyPt.noSignOfImpediment,
+  STAY: copyPt.noSignOfImpediment,
+  CHANGE: copyPt.heAskedForAnotherClass,
+  LEAVING: copyPt.dropoutRisk,
 } as const;
 
 export const confirmationLabels = {
-  BLOCKED: "Continuidade bloqueada",
-  CONFIRMED: "Confirmado na turma",
-  PRECONFIRMED: "Pré-confirmado",
-  PENDING: "Em formação",
-  CHANGING: "Troca de turma",
-  LEAVING: "Risco de saída",
+  BLOCKED: copyPt.continuityBlocked,
+  CONFIRMED: copyPt.confirmedInClass,
+  PRECONFIRMED: copyPt.preConfirmed,
+  PENDING: copyPt.inTraining,
+  CHANGING: copyPt.classSwapping,
+  LEAVING: copyPt.dropoutRisk,
 } as const;
 export const confirmationVariants = {
   BLOCKED: "destructive",

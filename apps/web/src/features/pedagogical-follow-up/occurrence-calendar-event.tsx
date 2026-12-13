@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import { pptTeacherLabel } from "~/lib/format";
 import { formatClassScheduleType, type ClassNameInput } from "@lazuli/domain";
 import type { JSX as ReactJSX } from "react";
@@ -21,12 +22,12 @@ export function OccurrenceLessonCard({
   context: CalendarEventRenderContext;
 }): ReactJSX.Element {
   const detailed = context.view === "day" || context.expanded;
-  const teacher = `${event.teacherName ?? "Docente a definir"}${event.substitute ? " · substituto" : ""}`;
+  const teacher = `${event.teacherName ?? copyPt.teacherTbd}${event.substitute ? " " + copyPt.bulletSubstitute : ""}`;
   const stage =
     event.scheduleType === "PERSONALIZED"
       ? pptTeacherLabel(event.teacherName)
-      : (event.stageName ?? "Estágio não informado");
-  const format = event.format === "ONLINE" ? "Online" : "Presencial";
+      : (event.stageName ?? copyPt.uninformedStage);
+  const format = event.format === "ONLINE" ? copyPt.online : copyPt.inPerson;
   const metadata = `${stage} · ${formatClassScheduleType(event.scheduleType)} · ${format}`;
   return (
     <button

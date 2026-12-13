@@ -1,3 +1,4 @@
+import copyPt from "../../../i18n/pt";
 import { useRef, type ReactElement } from "react";
 import { Download } from "lucide-react";
 import { previewStudentContract, type StudentContractPreviewInput } from "@lazuli/domain";
@@ -17,12 +18,12 @@ import {
   Label,
   Textarea,
 } from "@lazuli/ui";
-import { useContractPdf, type ContractPdfRequest } from "./contract-pdf-logic";
+import { useContractDownload, type ContractDownloadRequest } from "./contract-download-logic";
 
 export type DocumentOptions = { observations: string; includeImageClause: boolean };
 type PreviewProps = {
   input: StudentContractPreviewInput;
-  request: ContractPdfRequest;
+  request: ContractDownloadRequest;
   setOptions: (options: DocumentOptions) => void;
   onClose: () => void;
 };
@@ -30,8 +31,8 @@ const MAX_NOTES_LENGTH = 4000;
 
 export function DraftPreview({ input, request, setOptions, onClose }: PreviewProps): ReactElement {
   const title = useRef<HTMLHeadingElement>(null);
-  const pdf = useContractPdf();
-  const busy = pdf.state === "pending";
+  const { state, format, download, reset } = useContractDownload();
+  const busy = state === "pending";
   const { observations, includeImageClause } = request;
   const documentInput: StudentContractPreviewInput = {
     ...input,
@@ -40,7 +41,7 @@ export function DraftPreview({ input, request, setOptions, onClose }: PreviewPro
   };
   const draft = previewStudentContract(documentInput);
   function change(options: DocumentOptions): void {
-    pdf.reset();
+    reset();
     setOptions(options);
   }
   return (
@@ -55,12 +56,14 @@ export function DraftPreview({ input, request, setOptions, onClose }: PreviewPro
         <DialogContent initialFocus={title} data-contract-preview="">
           <DialogHeader>
             <DialogTitle ref={title} tabIndex={-1}>
-              Prévia do contrato
+              {copyPt.contractPreviewLabel}
             </DialogTitle>
-            <DialogDescription>Rascunho de {draft.issuedOn} para conferência.</DialogDescription>
+            <DialogDescription>
+              {copyPt.draftOf} {draft.issuedOn} {copyPt.forReview}
+            </DialogDescription>
           </DialogHeader>
           <DialogBody className="mt-4">
-            <div className="grid gap-4 text-sm wrap-anywhere">
+            <div className="grid gap-3 text-control wrap-anywhere">
               <DraftData draft={draft} />
               <PreviewOptions
                 options={{ observations, includeImageClause }}
@@ -70,14 +73,27 @@ export function DraftPreview({ input, request, setOptions, onClose }: PreviewPro
               <ClauseReview draft={draft} />
             </div>
           </DialogBody>
-          <DialogFooter>
-            <DownloadStatus state={pdf.state} />
+          <DialogFooter className="mt-4 sm:flex-wrap">
+            <DownloadStatus state={state} format={format} />
             <Button variant="secondary" onClick={onClose}>
-              Voltar
+              {copyPt.back2}
             </Button>
-            <Button loading={busy} onClick={() => void pdf.download(request, documentInput)}>
+            <Button
+              variant="secondary"
+              disabled={busy}
+              loading={busy && format === "docx"}
+              onClick={() => void download("docx", { request, input: documentInput })}
+            >
               <Download aria-hidden="true" />
-              {busy ? "Preparando PDF…" : "Baixar PDF"}
+              {busy && format === "docx" ? copyPt.preparingDocx : copyPt.downloadDocx}
+            </Button>
+            <Button
+              disabled={busy}
+              loading={busy && format === "pdf"}
+              onClick={() => void download("pdf", { request, input: documentInput })}
+            >
+              <Download aria-hidden="true" />
+              {busy && format === "pdf" ? copyPt.preparingPdf : copyPt.downloadPdf}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -88,25 +104,25 @@ export function DraftPreview({ input, request, setOptions, onClose }: PreviewPro
 
 function DownloadStatus({
   state,
-}: {
-  state: ReturnType<typeof useContractPdf>["state"];
-}): ReactElement | null {
+  format,
+}: Pick<ReturnType<typeof useContractDownload>, "state" | "format">): ReactElement | null {
   if (state === "conflict")
     return (
       <p role="alert" className="self-center text-sm text-destructive">
-        Os dados mudaram. Atualize a ficha e confira a prévia novamente.
+        {copyPt.theDetailsHaveChangedRefreshTheRecordAndCheck}
       </p>
     );
   if (state === "failed")
     return (
       <p role="alert" className="self-center text-sm text-destructive">
-        Não foi possível baixar o PDF. Tente novamente.
+        {copyPt.couldNotDownloadThe} {format.toUpperCase()}
+        {copyPt.tryAgainLabel}
       </p>
     );
   if (state === "downloaded")
     return (
       <p role="status" className="self-center text-sm text-muted-foreground">
-        Download iniciado.
+        {copyPt.downloadStarted}
       </p>
     );
   return null;
@@ -120,13 +136,14 @@ function ClauseReview({
   return (
     <div className="grid gap-2 text-muted-foreground">
       <p>
-        {draft.imageClause === "included" ? "Cláusula VI incluída." : "Cláusula VI omitida."} A
-        cláusula VII mantém a numeração.
+        {draft.imageClause === "included" ? copyPt.clauseViIncluded : copyPt.clauseViOmitted}{" "}
+        {copyPt.clauseViiRetainsItsNumber}
       </p>
       {draft.clauseReview.length > 0 && (
         <details>
           <summary className="cursor-pointer font-medium text-heading">
-            Revisar cláusulas antes da assinatura ({draft.clauseReview.length})
+            {copyPt.reviewClausesBeforeSigning}
+            {draft.clauseReview.length})
           </summary>
           <ul className="mt-2">
             {draft.clauseReview.map((note) => (
@@ -150,10 +167,11 @@ function PartySummary({
       <p className="text-muted-foreground">{title}</p>
       <strong>{data.name}</strong>
       <p>
-        CPF {data.cpf}
-        {data.rg && " · RG " + data.rg}
+        {[data.cpf && "CPF " + data.cpf, data.rg && "RG " + data.rg].filter(Boolean).join(" · ")}
       </p>
-      <p>Nascimento {data.birthDate}</p>
+      <p>
+        {copyPt.dateOfBirth} {data.birthDate}
+      </p>
       <p>{data.phone}</p>
       <p>{data.email}</p>
       <p>
@@ -167,31 +185,35 @@ function DraftData({ draft }: { draft: ReturnType<typeof previewStudentContract>
   return (
     <>
       <div className="grid gap-4 md:grid-cols-2">
-        <PartySummary title="Aluno" data={draft.student} />
+        <PartySummary title={copyPt.student} data={draft.student} />
         {draft.contractingParty && (
-          <PartySummary title="Contratante" data={draft.contractingParty} />
+          <PartySummary title={copyPt.contractingParty} data={draft.contractingParty} />
         )}
       </div>
       <div className="grid gap-2 rounded-md bg-muted p-3">
         <strong>
-          Turma {draft.classLabel}
-          {draft.stages && " · Estágios " + draft.stages}
+          {copyPt.class} {draft.classLabel}
+          {draft.stages && " " + copyPt.stagesLabel + " " + draft.stages}
         </strong>
         <div className="grid gap-2 md:grid-cols-2">
           <div>
-            <p>Curso · {draft.tuition?.total}</p>
+            <p>
+              {copyPt.courseLabel} {draft.tuition?.total}
+            </p>
             <p className="text-muted-foreground">
-              {draft.tuition?.payment} · 1º venc. {draft.firstTuitionDueDate}
+              {draft.tuition?.payment} {copyPt.firstDueDateLabel} {draft.firstTuitionDueDate}
             </p>
           </div>
           <div>
-            <p>Material · {draft.material?.total}</p>
+            <p>
+              {copyPt.materialsLabel} {draft.material?.total}
+            </p>
             <p className="text-muted-foreground">{draft.material?.payment}</p>
           </div>
         </div>
         <p>
-          (Re)matrícula {draft.enrollmentFee} · Mensalidade {draft.nominalMonthly} · Com
-          pontualidade {draft.onTimeMonthly}
+          {copyPt.reEnrollmentLabel} {draft.enrollmentFee} {copyPt.bulletMonthly}{" "}
+          {draft.nominalMonthly} {copyPt.withOnTimePaymentDiscount} {draft.onTimeMonthly}
         </p>
         {draft.materialConditions.map((line) => (
           <p key={line}>{line}</p>
@@ -212,12 +234,12 @@ function PreviewOptions({
   return (
     <>
       <Field>
-        <Label htmlFor="draft-notes">Observações contratuais</Label>
+        <Label htmlFor="draft-notes">{copyPt.contractNotes}</Label>
         <Textarea
           autoComplete="off"
           id="draft-notes"
           name="observations"
-          placeholder="Acordos específicos para este contrato"
+          placeholder={copyPt.agreementsSpecificToThisContract}
           value={observations}
           disabled={busy}
           maxLength={MAX_NOTES_LENGTH}
@@ -230,7 +252,7 @@ function PreviewOptions({
           disabled={busy}
           onCheckedChange={(checked) => change({ observations, includeImageClause: checked })}
         />
-        Incluir cláusula de uso de imagem e voz
+        {copyPt.includeClauseOnTheUseOfImageAndVoice}
       </label>
     </>
   );

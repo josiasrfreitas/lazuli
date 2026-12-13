@@ -1,3 +1,5 @@
+import { formatMessage } from "../../../i18n/format-message";
+import copyPt from "../../../i18n/pt";
 import type { RouterOutputs } from "@lazuli/api";
 import type { FinanceInstallmentRow, PaymentOperationInput } from "@lazuli/validators";
 import { formatDateOnlyBR } from "~/lib/format";
@@ -162,8 +164,8 @@ export function draftReceipts(
   });
 }
 export function paymentDraftError(draft: PaymentDraft, preview: PreviewRow[]): string | null {
-  if (!parseDateBR(draft.date)) return "Informe uma data válida.";
-  if (draft.items.length === 0) return "Adicione ao menos um recebível.";
+  if (!parseDateBR(draft.date)) return copyPt.enterAValidDate;
+  if (draft.items.length === 0) return copyPt.addAtLeastOneReceiver;
   for (const item of draft.items) {
     const error = itemError(item, preview);
     if (error) return error;
@@ -182,9 +184,9 @@ function receiptError(receipt: PaymentOperationInput["receipts"][number]): strin
       receipt.externalInstallments < 1 ||
       receipt.externalInstallments > MAX_DATABASE_INSTALLMENTS)
   )
-    return "Informe uma quantidade válida de parcelas no banco.";
+    return copyPt.pleaseInformValidAmountInstallmentsBank;
   if (receipt.amountCents !== receipt.allocations.reduce((sum, row) => sum + row.amountCents, 0))
-    return "Confira o total recebido: deve coincidir com a soma das parcelas.";
+    return copyPt.checkTotalReceivedMustMatchSumInstallments;
   return null;
 }
 
@@ -198,10 +200,13 @@ export function receiptInstallmentCount(draft: PaymentDraft, receiptId: string):
 
 function itemError(item: DraftItem, preview: PreviewRow[]): string | null {
   const row = preview.find((entry) => entry.installmentId === item.row.installmentId);
-  if (!row?.line) return row?.error ?? "Aguarde a prévia de todas as parcelas.";
+  if (!row?.line) return row?.error ?? copyPt.pleaseWaitForThePriorOfAllInstallments;
   const amount = item.amount === undefined ? row.line.quote.receivedCents : (item.amount ?? 0);
   if (amount <= 0 || amount > row.line.quote.settlementCents)
-    return `Parcela ${item.row.installmentId}: informe um valor positivo até a quitação.`;
+    return formatMessage(
+      copyPt.formatInstallmentEnterAPositiveAmountUpToTheOutstanding,
+      item.row.installmentId,
+    );
   return null;
 }
 export function paymentDateLabel(date: string): string {

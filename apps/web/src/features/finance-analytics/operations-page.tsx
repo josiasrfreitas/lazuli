@@ -1,4 +1,6 @@
 "use client";
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import { useState } from "react";
 import { SegmentedControl, SegmentedControlItem } from "@lazuli/ui";
 import { leadSourceLabels } from "@lazuli/validators";
@@ -27,9 +29,9 @@ export function OperationsPage(): ReactElement {
   return (
     <div className={styles.page}>
       <header className={styles.header}>
-        <h1>Analytics comercial</h1>
+        <h1>{copyPt.commercialAnalytics}</h1>
         <label>
-          Ano{" "}
+          {copyPt.year}{" "}
           <input
             type="number"
             min={2000}
@@ -51,7 +53,7 @@ export function OperationsPage(): ReactElement {
       <AnalyticsSections
         active={tab}
         setActive={setTab}
-        sections={{ leads: "Leads e matrículas", contracts: "Fechamentos" }}
+        sections={{ leads: copyPt.leadsAndEnrollments, contracts: copyPt.closures }}
       />
       {tab === "contracts" && <ContractClosings year={year} />}
       {tab === "leads" && (
@@ -74,32 +76,35 @@ function LeadPanel({ year }: { year: number }): ReactElement {
     <section className={styles.panel}>
       <header className={styles.header}>
         <div>
-          <h2>Conversão em matrícula</h2>
+          <h2>{copyPt.conversionIntoEnrollment}</h2>
           <p>
-            Leads cadastrados {quarter ? `no ${quarter}º trimestre de` : "em"} {year} que chegaram à
-            matrícula até hoje.
+            {copyPt.registeredLeads} {quarter ? formatMessage(copyPt.formatInQOf, quarter) : "em"}{" "}
+            {year} {copyPt.thatHaveReachedTheEnrollmentUntilToday}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <SegmentedControl
             size="sm"
-            aria-label="Agrupar conversão"
+            aria-label={copyPt.groupConversion}
             value={dimension}
             onValueChange={(value) => {
               if (value) setDimension(value);
             }}
           >
-            <SegmentedControlItem value="source">Origem</SegmentedControlItem>
-            <SegmentedControlItem value="owner">Responsável atual</SegmentedControlItem>
+            <SegmentedControlItem value="source">{copyPt.source2}</SegmentedControlItem>
+            <SegmentedControlItem value="owner">{copyPt.currentResponsible}</SegmentedControlItem>
           </SegmentedControl>
-          <AnalyticsFilters label={quarter ? `${quarter}º trimestre` : "Período"}>
+          <AnalyticsFilters
+            label={quarter ? formatMessage(copyPt.formatQ, quarter) : copyPt.period}
+          >
             <label>
-              Entrada dos leads
+              {copyPt.leadsEntry}
               <select value={quarter} onChange={(event) => setQuarter(Number(event.target.value))}>
-                <option value={0}>Ano completo</option>
+                <option value={0}>{copyPt.fullYear}</option>
                 {[1, 2, THIRD_QUARTER, FOURTH_QUARTER].map((count) => (
                   <option key={count} value={count}>
-                    {count}º trimestre
+                    {count}
+                    {copyPt.theQuarter}
                   </option>
                 ))}
               </select>
@@ -110,7 +115,7 @@ function LeadPanel({ year }: { year: number }): ReactElement {
       {query.data ? (
         <>
           {groups.size === 0 ? (
-            <p>Nenhum lead cadastrado neste período.</p>
+            <p>{copyPt.noLeadRegisteredInThisPeriod}</p>
           ) : (
             <LeadRates groups={groups} dimension={dimension} leads={leads} enrolled={enrolled} />
           )}
@@ -135,15 +140,16 @@ function LeadRates({
   return (
     <div className={styles.scroll}>
       <p className={styles.summary}>
-        <strong>{percent(enrolled, leads)}</strong> · {enrolled} matrículas em {leads} leads
+        <strong>{percent(enrolled, leads)}</strong> · {enrolled} {copyPt.enrolmentsIn} {leads}{" "}
+        {copyPt.leadsLabel}
       </p>
       <table>
         <thead>
           <tr>
-            <th>{dimension === "source" ? "Origem" : "Responsável"}</th>
-            <th>Leads (% do total)</th>
-            <th>Matrículas</th>
-            <th>Conversão</th>
+            <th>{dimension === "source" ? copyPt.source2 : copyPt.guardian}</th>
+            <th>{copyPt.leadsPercentOfTotal}</th>
+            <th>{copyPt.enrollments}</th>
+            <th>{copyPt.conversion}</th>
           </tr>
         </thead>
         <tbody>
@@ -162,7 +168,7 @@ function LeadRates({
                 <td>
                   <div className={styles.rate}>
                     <meter
-                      aria-label={`Conversão de ${item.label}`}
+                      aria-label={formatMessage(copyPt.formatConversionFor, item.label)}
                       min={0}
                       max={item.leads}
                       value={item.enrolled}
@@ -186,8 +192,8 @@ function groupLeads(
   for (const row of rows ?? []) {
     const source = dimension === "source";
     const key = (source ? row.source : row.ownerId) ?? "unknown";
-    const sourceLabel = row.source ? leadSourceLabels[row.source] : "Origem não informada";
-    const label = source ? sourceLabel : (row.owner ?? "Sem responsável");
+    const sourceLabel = row.source ? leadSourceLabels[row.source] : copyPt.sourceNotInformed;
+    const label = source ? sourceLabel : (row.owner ?? copyPt.unaccountedFor);
     const group = groups.get(key) ?? { label, leads: 0, enrolled: 0 };
     group.leads += row.leads;
     group.enrolled += row.enrolled;

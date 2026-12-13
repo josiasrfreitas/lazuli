@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import { ArrowLeft } from "lucide-react";
 import type { ReactElement } from "react";
 import { parseAsString, useQueryState } from "nuqs";
@@ -93,11 +94,11 @@ function PlanningSelector({
     <div className={styles.selector}>
       <SelectControl
         name="planning-progress"
-        label="Estágio do aluno"
+        label={copyPt.studentStage}
         value={selected?.progressId ?? ""}
         choices={options.map((row) => ({
           value: row.progressId,
-          label: `${row.stage} · ${row.className} · ${dateLabel(row.startOn)}${row.historical ? " · histórico" : ""}`,
+          label: `${row.stage} · ${row.className} · ${dateLabel(row.startOn)}${row.historical ? " " + copyPt.bulletHistorical : ""}`,
         }))}
         onChange={onChange}
       />
@@ -120,15 +121,15 @@ function MissingPlanning({
         optionsCount > 0 ? (
           <Button variant="secondary" onClick={onReset}>
             <ArrowLeft aria-hidden="true" />
-            Ver percurso atual
+            {copyPt.viewCurrentPath}
           </Button>
         ) : undefined
       }
-      title={progressId ? "Percurso não disponível" : "Nenhum estágio PPT disponível"}
+      title={progressId ? copyPt.routeNotAvailable : copyPt.noPptStageAvailable}
       description={
         progressId
-          ? "Este percurso não pertence ao aluno ou não está disponível para seu acesso."
-          : "O planejamento individual fica disponível quando o aluno possui um estágio em uma turma PPT."
+          ? copyPt.courseDoesNotBelongStudentOrNotAvailableAccess
+          : copyPt.individualPlanningAvailableWhenStudentHasStagePptClass
       }
     />
   );

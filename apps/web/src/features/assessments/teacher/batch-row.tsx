@@ -1,4 +1,6 @@
 "use client";
+import { formatMessage } from "../../../i18n/format-message";
+import copyPt from "../../../i18n/pt";
 import { useState, type KeyboardEvent, type ReactElement } from "react";
 import { Check, MessageSquarePlus, MessageSquareText } from "lucide-react";
 import { Button, Input, Textarea } from "@lazuli/ui";
@@ -107,7 +109,7 @@ export function BatchRow(props: BatchRowProps): ReactElement {
             enterKeyHint="next"
             autoComplete="off"
             placeholder="—"
-            aria-label={`Nota de ${row.student.fullName}`}
+            aria-label={formatMessage(copyPt.formatGradeFor, row.student.fullName)}
             aria-invalid={message ? true : undefined}
             value={score}
             disabled={locked}
@@ -162,8 +164,8 @@ function RowExtra({
           size="sm"
           rows={2}
           maxLength={NOTE_LIMIT}
-          aria-label={`Observação sobre ${name}`}
-          placeholder="O que precisa ser acompanhado nesta competência?"
+          aria-label={formatMessage(copyPt.formatNoteAbout, name)}
+          placeholder={copyPt.whatNeedsToBeFollowedUpInThisCompetence}
           value={notes}
           disabled={disabled}
           onChange={(event) => onNotes(event.target.value)}
@@ -194,12 +196,12 @@ function RowIdentity({
         <span className={styles.hint}>
           {saved && (
             <span className="inline-flex items-center gap-1 text-success">
-              <Check className="size-3.5" aria-hidden="true" /> Salvo
+              <Check className="size-3.5" aria-hidden="true" /> {copyPt.saved}
             </span>
           )}
           {blocker ?? launched(baseline)}
           {!blocker && context && <span>{context}</span>}
-          {row.confirmedAt && <span>Confirmada pela coordenação</span>}
+          {row.confirmedAt && <span>{copyPt.confirmedByTheCoordination}</span>}
           {showStage && <span>{row.stage.name}</span>}
         </span>
       </div>
@@ -227,7 +229,11 @@ function NoteToggle({
       type="button"
       variant="ghost"
       size="icon-compact-responsive"
-      aria-label={open ? `Observação sobre ${name} aberta` : `Adicionar observação sobre ${name}`}
+      aria-label={
+        open
+          ? formatMessage(copyPt.formatNoteAboutOpened, name)
+          : formatMessage(copyPt.formatAddNoteAbout, name)
+      }
       aria-expanded={open}
       aria-controls={controls}
       disabled={disabled}
@@ -239,15 +245,15 @@ function NoteToggle({
 }
 
 function launched(baseline: BatchBaseline): string {
-  if (!baseline.score) return "Sem nota";
+  if (!baseline.score) return copyPt.unnoted;
   const score = formatScore(Number(baseline.score.replace(",", ".")));
   return baseline.assessedOn
-    ? `Lançada: ${score} em ${formatDateOnlyBR(baseline.assessedOn)}`
-    : `Lançada: ${score}`;
+    ? formatMessage(copyPt.formatRecordedOn, score, formatDateOnlyBR(baseline.assessedOn))
+    : formatMessage(copyPt.formatRecorded, score);
 }
 
 function verdict(parsed: ReturnType<typeof parseScore>): string {
-  if (parsed.error) return "Nota inválida";
+  if (parsed.error) return copyPt.invalidGrade;
   if (parsed.value === null) return "";
-  return parsed.value >= PASS ? "Suficiente" : `Abaixo de ${PASS}`;
+  return parsed.value >= PASS ? copyPt.enough : formatMessage(copyPt.formatBelow, PASS);
 }

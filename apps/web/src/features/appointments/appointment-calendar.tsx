@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 import {
   ScheduleCalendar,
@@ -8,9 +9,9 @@ import {
 import styles from "./class-meeting-step.module.css";
 
 const shifts = [
-  { start: "08:00", end: "12:00", label: "Manhã" },
-  { start: "13:00", end: "18:00", label: "Tarde" },
-  { start: "18:00", end: "22:00", label: "Noite" },
+  { start: "08:00", end: "12:00", label: copyPt.morning },
+  { start: "13:00", end: "18:00", label: copyPt.afternoon },
+  { start: "18:00", end: "22:00", label: copyPt.evening },
 ];
 type Window = { start: string; end: string; labels: string[]; lastIndex: number };
 
@@ -57,7 +58,7 @@ function classWindows(classes: readonly CalendarEvent[]): Window[] {
     .toSorted()
     .at(-1)!;
   if (windows.length === 0) {
-    windows.push({ start: earliest, end: latest, labels: ["Aulas"], lastIndex: 0 });
+    windows.push({ start: earliest, end: latest, labels: [copyPt.lessons], lastIndex: 0 });
     return windows;
   }
   windows[0]!.start = earliest.localeCompare(windows[0]!.start) < 0 ? earliest : windows[0]!.start;
@@ -91,7 +92,7 @@ export function AppointmentCalendar<Event extends CalendarEvent>({
   if (classes.length === 0) {
     return (
       <div className={styles.emptyCalendar} role="status">
-        Nenhuma aula deste docente neste período. Escolha outro dia ou docente.
+        {copyPt.noLessonsTeacherPeriodChooseAnotherDayOrTeacher}
       </div>
     );
   }

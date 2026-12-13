@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../i18n/pt.json";
 import type { ClipboardEvent, KeyboardEvent, ReactElement, SyntheticEvent } from "react";
 
 import {
@@ -98,7 +98,7 @@ export function CurrencyInput({
   onKeyDown,
   onPaste,
   onValueChange,
-  placeholder = "R$ 0,00",
+  placeholder = copyPt.r000,
   readOnly,
   value,
   ...props

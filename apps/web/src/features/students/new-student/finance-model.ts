@@ -1,3 +1,4 @@
+import copyPt from "../../../i18n/pt";
 import {
   studentCreateInputSchema,
   type studentUpdateContactInputSchema,
@@ -42,8 +43,8 @@ export function toCreateInput(fields: NewStudentFields): StudentCreateInput {
     phone: orUndefined(fields.phone),
     email: orUndefined(fields.email),
     birthDate: birthDate === null ? undefined : new Date(`${birthDate}T00:00:00.000Z`),
-    documentType: fields.documentType === "" ? undefined : (fields.documentType as "CPF" | "RG"),
-    documentNumber: orUndefined(fields.documentNumber),
+    cpf: orUndefined(fields.cpf),
+    rg: orUndefined(fields.rg),
     guardian:
       guardianName === undefined
         ? undefined
@@ -51,10 +52,9 @@ export function toCreateInput(fields: NewStudentFields): StudentCreateInput {
             mode: "create",
             input: {
               fullName: guardianName,
-              documentType: fields.guardianDocumentType
-                ? (fields.guardianDocumentType as "CPF" | "RG")
-                : undefined,
-              documentNumber: orUndefined(fields.guardianDocumentNumber),
+              cpf: orUndefined(fields.guardianCpf),
+              rg: orUndefined(fields.guardianRg),
+              birthDate: guardianDate(fields) ?? undefined,
               phone: orUndefined(fields.guardianPhone),
               email: orUndefined(fields.guardianEmail),
             },
@@ -96,14 +96,14 @@ export function contractFieldsWithStudent(
     studentId: "",
     studentDraftName: student.fullName,
     studentBirthDate: student.birthDate,
-    studentDocumentType: student.documentType,
-    studentDocumentNumber: student.documentNumber,
+    studentCpf: student.cpf,
+    studentRg: student.rg,
     studentPhone: student.phone,
     studentEmail: student.email,
     studentGuardianMode: student.guardianName.trim() ? "create" : "",
     studentGuardianName: student.guardianName,
-    studentGuardianDocumentType: student.guardianDocumentType,
-    studentGuardianDocumentNumber: student.guardianDocumentNumber,
+    studentGuardianCpf: student.guardianCpf,
+    studentGuardianRg: student.guardianRg,
     studentGuardianPhone: student.guardianPhone,
     studentGuardianEmail: student.guardianEmail,
   };
@@ -116,7 +116,7 @@ export function completionErrorMessage(error: {
   data?: { code: string } | null | undefined;
 }): string {
   if (error.data && BUSINESS_ERRORS.has(error.data.code)) return error.message;
-  return "Não foi possível concluir o cadastro. Seus dados foram mantidos; tente novamente.";
+  return copyPt.couldNotCompleteRegistrationDataWasKeptTryAgain;
 }
 
 export function toContactUpdate(
@@ -129,11 +129,16 @@ export function toContactUpdate(
     fullName: fields.fullName.trim(),
     phone: fields.phone.trim() || null,
     email: fields.email.trim() || null,
-    documentType: fields.documentType ? (fields.documentType as "CPF" | "RG") : null,
-    documentNumber: fields.documentNumber.trim() || null,
+    cpf: fields.cpf.trim() || null,
+    rg: fields.rg.trim() || null,
     birthDate: birthDate ? new Date(`${birthDate}T00:00:00.000Z`) : null,
     guardian: contactGuardianUpdate(fields, hasGuardian),
   };
+}
+
+function guardianDate(fields: NewStudentFields): Date | null {
+  const iso = parseDateBR(fields.guardianBirthDate);
+  return iso ? new Date(iso + "T00:00:00.000Z") : null;
 }
 
 function contactGuardianUpdate(
@@ -145,10 +150,9 @@ function contactGuardianUpdate(
     mode: hasGuardian ? "update" : "create",
     input: {
       fullName: fields.guardianName.trim(),
-      documentType: fields.guardianDocumentType
-        ? (fields.guardianDocumentType as "CPF" | "RG")
-        : null,
-      documentNumber: fields.guardianDocumentNumber.trim() || null,
+      cpf: fields.guardianCpf.trim() || null,
+      rg: fields.guardianRg.trim() || null,
+      birthDate: guardianDate(fields),
       phone: fields.guardianPhone.trim() || null,
       email: fields.guardianEmail.trim() || null,
     },

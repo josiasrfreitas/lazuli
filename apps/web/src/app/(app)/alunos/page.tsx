@@ -1,3 +1,4 @@
+import copyPt from "../../../i18n/pt";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { studentPaginationPolicy } from "@lazuli/validators";
@@ -6,7 +7,7 @@ import { StudentsPage, type InitialStudentsData } from "~/features/students/stud
 import { requireRole } from "~/lib/require-role";
 import { createPageCaller } from "~/lib/page-caller";
 
-export const metadata: Metadata = { title: "Alunos" };
+export const metadata: Metadata = { title: copyPt.students };
 
 export default async function AlunosRoute({
   searchParams,

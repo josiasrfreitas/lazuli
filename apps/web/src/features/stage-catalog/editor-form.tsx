@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import styles from "./workspace.module.css";
 import {
   createContext,
@@ -89,7 +90,7 @@ export function EditorFormBody({
   children,
   onClose,
   onSave,
-  saveLabel = "Salvar",
+  saveLabel = copyPt.save,
   destructive = false,
   compact = false,
   form,
@@ -253,7 +254,7 @@ function FormActions({
         disabled={busy}
         onClick={onClose}
       >
-        Cancelar
+        {copyPt.cancel}
       </Button>
       <Button
         variant={destructive ? "destructive" : "primary"}
@@ -262,7 +263,7 @@ function FormActions({
         form={formId}
         disabled={busy}
       >
-        {busy ? "Salvando…" : saveLabel}
+        {busy ? copyPt.savingEllipsis : saveLabel}
       </Button>
     </>
   );
@@ -313,7 +314,9 @@ function useEditorSubmission({
       invalidInput.focus();
       setInvalid(invalidInput.name);
       setError(
-        invalidInput.validity.valueMissing ? "Preencha este campo." : "Confira o valor informado.",
+        invalidInput.validity.valueMissing
+          ? copyPt.fillOutThisField
+          : copyPt.checkTheAmountReported,
       );
       return;
     }
@@ -325,7 +328,7 @@ function useEditorSubmission({
       await onSave(new FormData(event.currentTarget));
       onClose();
     } catch (error) {
-      reportError(error instanceof Error ? error.message : "Não foi possível salvar.");
+      reportError(error instanceof Error ? error.message : copyPt.couldnTSave);
     } finally {
       pending.current = false;
       setBusy(false);

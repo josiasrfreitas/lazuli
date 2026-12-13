@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../../../i18n/pt";
 import { lazy, Suspense, useState, type ReactElement } from "react";
 import { CalendarDays } from "lucide-react";
 import { parseAsString, useQueryState } from "nuqs";
@@ -54,7 +54,7 @@ function AgendaButton({
       aria-busy={busy || undefined}
       onClick={onOpen}
     >
-      <CalendarDays aria-hidden="true" /> Agenda
+      <CalendarDays aria-hidden="true" /> {copyPt.schedule}
     </Button>
   );
 }

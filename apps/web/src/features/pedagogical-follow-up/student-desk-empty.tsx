@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 import { BookOpenText, Plus, Search } from "lucide-react";
 import { Button } from "@lazuli/ui";
@@ -76,9 +77,7 @@ function DeskFirstRecord({
       />
     );
   if (readOnly)
-    return (
-      <p className="p-5 text-sm text-muted-foreground">Nenhum registro pedagógico anterior.</p>
-    );
+    return <p className="p-5 text-sm text-muted-foreground">{copyPt.noPreviousAcademicRecords}</p>;
   return <DeskEmptyContent create={create} />;
 }
 
@@ -86,14 +85,11 @@ function DeskEmptyContent({ create }: { create: () => void }): ReactElement {
   return (
     <div className={styles.emptyDetail}>
       <BookOpenText aria-hidden="true" />
-      <h3>Toda história começa com um primeiro registro.</h3>
-      <p>
-        Este espaço vai reunir as observações, as tratativas e as evoluções do aluno. Quando houver
-        algo para compartilhar, comece por uma ocorrência.
-      </p>
+      <h3>{copyPt.everyStoryBeginsWithAFirstRecord}</h3>
+      <p>{copyPt.spaceWillGatherObservationsTreatativesEvolutionsShareStartIncident}</p>
       <Button size="sm" onClick={create}>
         <Plus aria-hidden="true" />
-        Registrar primeira ocorrência
+        {copyPt.recordFirstIncident}
       </Button>
     </div>
   );
@@ -109,19 +105,19 @@ export function DeskEmptyList({
   const copy =
     kind === "occurrence"
       ? {
-          title: "As primeiras páginas estão por vir",
-          body: "As observações das aulas aparecerão aqui, uma história de cada vez.",
+          title: copyPt.theFirstPagesAreComing,
+          body: copyPt.observationsLessonsWillAppearHereOneStoryTime,
         }
       : {
-          title: "Nenhuma intervenção por aqui",
-          body: "As tratativas realizadas com o aluno aparecerão aqui.",
+          title: copyPt.noInterventionHere,
+          body: copyPt.theTreatmentPerformedWithTheStudentWillAppearHere,
         };
   const Icon = filtered ? Search : BookOpenText;
   return (
     <div className={styles.emptyList} role="status">
       <Icon aria-hidden="true" />
-      <strong>{filtered ? "Nenhum registro encontrado" : copy.title}</strong>
-      <p>{filtered ? "Tente outro termo." : copy.body}</p>
+      <strong>{filtered ? copyPt.noRecordFound : copy.title}</strong>
+      <p>{filtered ? copyPt.tryAnotherTerm : copy.body}</p>
     </div>
   );
 }

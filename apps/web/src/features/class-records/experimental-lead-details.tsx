@@ -1,3 +1,5 @@
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import type { JSX as ReactJSX } from "react";
 import { Mail, MessageCircle, Pencil, Phone } from "lucide-react";
 import { Button } from "@lazuli/ui";
@@ -83,17 +85,17 @@ function LeadProfile({
 }): ReactJSX.Element {
   return (
     <section className={styles.profile}>
-      <h3>Sobre o lead</h3>
+      <h3>{copyPt.aboutTheLead}</h3>
       <dl className={styles.leadFacts}>
         {lead && (
           <div>
-            <dt>Interesse</dt>
+            <dt>{copyPt.interest2}</dt>
             <dd>{leadInterestLabels[lead.interest]}</dd>
           </div>
         )}
         {scheduleType && (
           <div>
-            <dt>Modalidade</dt>
+            <dt>{copyPt.format2}</dt>
             <dd>
               {interestLabel(scheduleType)}
               {stage ? ` · ${stage}` : ""}
@@ -102,19 +104,19 @@ function LeadProfile({
         )}
         {!scheduleType && stage && (
           <div>
-            <dt>Estágio</dt>
+            <dt>{copyPt.stage}</dt>
             <dd>{stage}</dd>
           </div>
         )}
         {lead && (
           <div>
-            <dt>Situação</dt>
+            <dt>{copyPt.status}</dt>
             <dd>{statusLabels[lead.status]}</dd>
           </div>
         )}
         {lead?.source && (
           <div>
-            <dt>Origem</dt>
+            <dt>{copyPt.source2}</dt>
             <dd>{leadSourceLabel(lead)}</dd>
           </div>
         )}
@@ -139,17 +141,17 @@ function LeadContact({
   return (
     <section className={styles.contact}>
       <div className={styles.sectionHeading}>
-        <h3>Contato</h3>
+        <h3>{copyPt.contact}</h3>
         {editable && (
           <Button variant="ghost" size="sm" onClick={onEditContact}>
-            <Pencil aria-hidden="true" /> Editar contato
+            <Pencil aria-hidden="true" /> {copyPt.editContact}
           </Button>
         )}
       </div>
       {lead?.contactName?.trim() && (
         <p className={styles.contactPerson}>
           {lead.contactName}
-          <span>Pessoa de contato</span>
+          <span>{copyPt.contactPerson}</span>
         </p>
       )}
       <div className={styles.contactLinks}>
@@ -177,12 +179,12 @@ function LeadPhone({
         target="_blank"
         rel="noreferrer"
         className={styles.contactLink}
-        aria-label={`Conversar no WhatsApp: ${phone}`}
+        aria-label={formatMessage(copyPt.formatChatOnWhatsapp, phone)}
       >
         <MessageCircle aria-hidden="true" />
         <span>
           {phone}
-          <small>Conversar no WhatsApp</small>
+          <small>{copyPt.chatInWhatsapp}</small>
         </span>
       </a>
     );
@@ -197,7 +199,7 @@ function LeadPhone({
     return (
       <Button variant="link" size="sm" onClick={onEditContact}>
         <Phone aria-hidden="true" />
-        Adicionar telefone
+        {copyPt.addPhone}
       </Button>
     );
   return null;
@@ -223,7 +225,7 @@ function LeadEmail({
     return (
       <Button variant="link" size="sm" onClick={onEditContact}>
         <Mail aria-hidden="true" />
-        Adicionar e-mail
+        {copyPt.addEmail}
       </Button>
     );
   return null;

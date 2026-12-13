@@ -1,4 +1,6 @@
 "use client";
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import { useMemo, useState, type ReactElement } from "react";
 import { Check, TriangleAlert, Search, UsersRound } from "lucide-react";
 import { Button, Input, SegmentedControl, SegmentedControlItem } from "@lazuli/ui";
@@ -81,12 +83,8 @@ function agendaPersonName(
   person: PanelPerson | null | undefined,
 ): string {
   if (person?.kind === "student")
-    return (
-      board.placements.find((item) => item.id === person.id)?.studentName ?? "Formação de turmas"
-    );
-  return (
-    board.waitingLeads.find((item) => item.id === person?.id)?.fullName ?? "Formação de turmas"
-  );
+    return board.placements.find((item) => item.id === person.id)?.studentName ?? copyPt.classSetup;
+  return board.waitingLeads.find((item) => item.id === person?.id)?.fullName ?? copyPt.classSetup;
 }
 
 function agendaParent(
@@ -94,7 +92,7 @@ function agendaParent(
   { returnView, returnHref, returnToReview }: AgendaNavigation,
 ): NonNullable<Parameters<typeof FormationPanel>[0]["returnParent"]> {
   if (returnToReview)
-    return { label: "Revisão de vínculos", planId: null, href: returnHref, review: true };
+    return { label: copyPt.linkRevision, planId: null, href: returnHref, review: true };
   const plan = board.plans.find((item) => item.id === returnView?.planId);
   return {
     label: plan ? formationPlanTitle(plan) : agendaPersonName(board, returnView?.person),
@@ -146,12 +144,12 @@ function AgendaSchedule({
   const { board, selected, onAction, prepare, preparing, clearFilters } = props;
   const { student, plans, showPlan, reset, ended } = navigation;
   return (
-    <section className={styles.schedule} aria-label="Grade semanal de turmas">
+    <section className={styles.schedule} aria-label={copyPt.weeklyGradeOfClasses}>
       {student && (
         <div className={styles.match}>
-          Encaixes para <strong>{student.studentName}</strong>
+          {copyPt.fittingsFor} <strong>{student.studentName}</strong>
           <Button size="sm" variant="ghost" onClick={reset}>
-            Limpar
+            {copyPt.clear}
           </Button>
         </div>
       )}
@@ -193,24 +191,26 @@ function EmptySchedule({
   if (board.plans.length > 0)
     return (
       <div className={styles.zero}>
-        <h2>Nenhuma turma neste recorte</h2>
+        <h2>{copyPt.noClassesInThisClipping}</h2>
         <Button size="sm" variant="ghost" onClick={clearFilters}>
-          Mostrar todas as turmas
+          {copyPt.showAllClasses}
         </Button>
       </div>
     );
   return (
     <div className={styles.zero}>
       <UsersRound size={26} />
-      <h2>Preparar as turmas de {board.semester.name}</h2>
-      <p>Traga os horários, docentes e alunos do período de origem.</p>
+      <h2>
+        {copyPt.prepareTheClassesOf} {board.semester.name}
+      </h2>
+      <p>{copyPt.bringSchedulesTeachersStudentsPeriodOrigin}</p>
       {!ended && (
         <>
           <Button size="sm" disabled={preparing} onClick={prepare}>
-            {preparing ? "Preparando…" : "Preparar turmas"}
+            {preparing ? copyPt.preparingEllipsis : copyPt.prepareClasses}
           </Button>
           <Button size="sm" variant="ghost" onClick={() => onAction({ kind: "plan" })}>
-            Criar uma turma
+            {copyPt.createAClass}
           </Button>
         </>
       )}
@@ -237,23 +237,25 @@ export function WeekControls({
         size="sm"
         wrap
         value={scope}
-        aria-label="Turmas na grade"
+        aria-label={copyPt.classesInTheGrid}
         onValueChange={(value) => {
           if (value) onScope(value);
         }}
       >
-        <SegmentedControlItem value="all">Todas</SegmentedControlItem>
-        <SegmentedControlItem value="ppt">PPT</SegmentedControlItem>
-        <SegmentedControlItem value="risk">Em risco · {riskCount}</SegmentedControlItem>
+        <SegmentedControlItem value="all">{copyPt.allFeminine}</SegmentedControlItem>
+        <SegmentedControlItem value="ppt">{copyPt.ppt}</SegmentedControlItem>
+        <SegmentedControlItem value="risk">
+          {copyPt.atRiskSeparator} {riskCount}
+        </SegmentedControlItem>
         {board.plans.some((choice) => !choice.active) && (
-          <SegmentedControlItem value="closed">Desfeitas</SegmentedControlItem>
+          <SegmentedControlItem value="closed">{copyPt.undonePlural}</SegmentedControlItem>
         )}
       </SegmentedControl>
       <Input
         size="sm"
         leadingIcon={<Search />}
-        aria-label="Buscar turma ou docente"
-        placeholder="Turma ou docente"
+        aria-label={copyPt.searchingForClassOrTeacher}
+        placeholder={copyPt.classOrTeacher}
         value={query}
         onChange={(event) => onQuery(event.target.value)}
       />
@@ -291,7 +293,7 @@ function WeekGrid({
       <DayPicker day={day} days={days} setDay={setDay} />
       <div className={styles.weekScroll} data-formation-week="">
         <table className={styles.week}>
-          <caption className="sr-only">Horários habituais das turmas por dia da semana</caption>
+          <caption className="sr-only">{copyPt.usualClassSchedulesPerDayOfTheWeek}</caption>
           <WeekHeader day={day} days={days} />
           <tbody>
             {hours.map(([start, byDay]) => (
@@ -325,7 +327,7 @@ function WeekGrid({
           </tbody>
         </table>
         {!hours.some(([, byDay]) => byDay.has(day)) && (
-          <p className={styles.emptyDay}>Nenhuma aula neste dia para as turmas exibidas.</p>
+          <p className={styles.emptyDay}>{copyPt.noClassesThisDayForTheClassesDisplayed}</p>
         )}
         <UnscheduledPlans plans={unscheduled} onSelect={onSelect} />
       </div>
@@ -335,15 +337,15 @@ function WeekGrid({
 
 function WeekLegend(): ReactElement {
   return (
-    <div className={styles.gridLegend} aria-label="Legenda da grade">
+    <div className={styles.gridLegend} aria-label={copyPt.gridLabel}>
       <span>
-        <UsersRound size={13} /> Pré-confirmados
+        <UsersRound size={13} /> {copyPt.preConfirmed2}
       </span>
       <span>
-        <Check size={13} /> Confirmados na turma
+        <Check size={13} /> {copyPt.confirmedInClassPlural}
       </span>
       <span>
-        <TriangleAlert size={13} /> Atenção
+        <TriangleAlert size={13} /> {copyPt.attention}
       </span>
     </div>
   );
@@ -359,7 +361,7 @@ function DayPicker({
   setDay: (day: TeachingDay) => void;
 }): ReactElement {
   return (
-    <div className={styles.dayPicker} aria-label="Dia da semana">
+    <div className={styles.dayPicker} aria-label={copyPt.weekday}>
       {days.map((weekday) => (
         <button
           type="button"
@@ -391,7 +393,7 @@ function UnscheduledPlans({
   if (plans.length === 0) return null;
   return (
     <section className={styles.unscheduled}>
-      <h3>Horários a definir ou revisar</h3>
+      <h3>{copyPt.timetablesToSetOrRevise}</h3>
       {plans.map((plan) => (
         <Button
           key={plan.id}
@@ -401,24 +403,13 @@ function UnscheduledPlans({
           aria-controls="formation-panel"
           onClick={(event) => onSelect(plan, event.currentTarget)}
         >
-          {gridStageLabel(plan, "Estágio a definir")} · {plan.teacherName ?? "Docente a definir"}
+          {gridStageLabel(plan, copyPt.stageTbd)} · {plan.teacherName ?? copyPt.teacherTbd}
         </Button>
       ))}
     </section>
   );
 }
-function TeachingSlot({
-  plan,
-  clock,
-  confirmed,
-  preconfirmed,
-  highlighted,
-  onHover,
-  onFocusPlan,
-  limit,
-  selected,
-  onSelect,
-}: {
+type TeachingSlotProps = {
   plan: ClassPlan;
   clock: { start: string; endTime: string; day: TeachingDay };
   confirmed: number;
@@ -429,11 +420,25 @@ function TeachingSlot({
   limit: number;
   selected: boolean;
   onSelect: (plan: ClassPlan, origin: HTMLElement) => void;
-}): ReactElement {
+};
+
+function TeachingSlot(props: TeachingSlotProps): ReactElement {
+  const {
+    plan,
+    clock,
+    confirmed,
+    preconfirmed,
+    highlighted,
+    onHover,
+    onFocusPlan,
+    limit,
+    selected,
+    onSelect,
+  } = props;
   const { start, endTime, day } = clock;
   const risk = plan.active && confirmed + preconfirmed < limit;
-  const title = gridStageLabel(plan, "Regular · estágio a definir");
-  const professor = plan.teacherName ?? "Docente a definir";
+  const title = gridStageLabel(plan, copyPt.regularStageToBeDefined);
+  const professor = plan.teacherName ?? copyPt.teacherTbd;
   const interval = `${start}–${endTime}`;
   return (
     <button
@@ -446,7 +451,16 @@ function TeachingSlot({
       onBlur={() => onFocusPlan(null)}
       data-ppt={plan.scheduleType === "PERSONALIZED"}
       aria-pressed={selected}
-      aria-label={`${title} · ${professor} · ${weekdayLabel(day)} ${interval} · ${confirmed} confirmados na turma, ${preconfirmed} pré-confirmados${risk ? ", turma em risco" : ""}`}
+      aria-label={formatMessage(
+        copyPt.formatConfirmedInTheClassProvisionallyConfirmed,
+        title,
+        professor,
+        weekdayLabel(day),
+        interval,
+        confirmed,
+        preconfirmed,
+        risk ? copyPt.suffixClassAtRisk : "",
+      )}
       title={`${title} · ${interval} · ${professor}`}
       aria-controls="formation-panel"
       data-formation-focus={`slot-${plan.id}-${day}-${start}`}
@@ -460,14 +474,20 @@ function TeachingSlot({
         <span>{professor}</span>
       </span>
       <span className={styles.slotCounts}>
-        <span className={styles.placeCount} title={`${preconfirmed} pré-confirmados`}>
+        <span
+          className={styles.placeCount}
+          title={formatMessage(copyPt.formatProvisionallyConfirmed, preconfirmed)}
+        >
           <UsersRound size={12} /> {preconfirmed}
         </span>
-        <span className={styles.confirmedCount} title={`${confirmed} confirmados na turma`}>
+        <span
+          className={styles.confirmedCount}
+          title={formatMessage(copyPt.formatConfirmedInTheClass, confirmed)}
+        >
           <Check size={12} /> {confirmed}
         </span>
         {risk && (
-          <span className={styles.riskIndicator} title="Atenção: turma em risco">
+          <span className={styles.riskIndicator} title={copyPt.attentionClassAtRisk}>
             <TriangleAlert size={12} />
           </span>
         )}

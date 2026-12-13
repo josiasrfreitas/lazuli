@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../../../i18n/pt";
 import { useEffect, useState, type FormEvent, type ReactElement } from "react";
 import type { RouterOutputs } from "@lazuli/api";
 import { ArrowRight, Check, RefreshCw } from "lucide-react";
@@ -58,7 +58,7 @@ export function ContractRenegotiationDialog({
           showCloseButton={false}
           className="contract-renegotiation-content md:w-[calc(100vw-3rem)] md:max-w-[1120px] [&>[data-slot=dialog-footer]]:mt-4"
         >
-          <DialogCloseButton aria-label="Fechar" disabled={busy} onClick={onClose} />
+          <DialogCloseButton aria-label={copyPt.close} disabled={busy} onClick={onClose} />
           {mode === "terminate" ? (
             <ContractTerminationDialog
               contractId={contractId}
@@ -107,8 +107,8 @@ function ReductionDialog({
   return (
     <TaskDialog
       embedded
-      title="Renegociar contrato"
-      description="Confira as condições antes de confirmar."
+      title={copyPt.renegotiateContract}
+      description={copyPt.checkTheConditionsBeforeYouConfirm}
       layout="termination"
       bodyLayout="termination"
       size="wide"
@@ -127,7 +127,7 @@ function ReductionDialog({
         <FinancialDialogLoading termination />
       ) : (
         <Button variant="secondary" size="sm" onClick={() => void options.refetch()}>
-          <RefreshCw aria-hidden /> Tentar novamente
+          <RefreshCw aria-hidden /> {copyPt.tryAgain2}
         </Button>
       )}
     </TaskDialog>
@@ -267,7 +267,7 @@ function ReductionFormView(props: ReductionFormViewProps): ReactElement {
   return (
     <TaskDialog
       embedded
-      title="Renegociar contrato"
+      title={copyPt.renegotiateContract}
       description={options.studentName}
       layout="termination"
       bodyLayout="termination"
@@ -287,7 +287,7 @@ function ReductionFormView(props: ReductionFormViewProps): ReactElement {
       firstField="renegotiation-amount"
       bodyRef={validation.body}
       onBack={review ? back : undefined}
-      submitLabel={review ? "Confirmar renegociação" : "Revisar renegociação"}
+      submitLabel={review ? copyPt.confirmRenegotiation : copyPt.reviewRenegotiation}
       submitIcon={review ? <Check aria-hidden /> : <ArrowRight aria-hidden />}
       submitDisabled={options.lines.length === 0 || Boolean(review && !acknowledged)}
     >
@@ -306,17 +306,14 @@ function ReductionFormBody(props: ReductionFormViewProps): ReactElement {
       className="grid gap-3"
     >
       <Alert className="py-2 text-caption">
-        <strong>Medida excepcional, de último recurso.</strong>
-        <p>
-          Use quando as condições habituais não forem suficientes para manter o contrato. A redução
-          pode ficar abaixo da faixa de descontos autorizada.
-        </p>
+        <strong>{copyPt.exceptionalMeasureLastResort}</strong>
+        <p>{copyPt.useItWhenUsualConditionsAreAuthorizedDiscountRange}</p>
       </Alert>
       <ReductionFormFields {...props} />
       {(error ?? saveError) && <ToastAlert variant="destructive">{error ?? saveError}</ToastAlert>}
       {saveFailed && (
         <Button size="sm" type="button" variant="secondary" onClick={back}>
-          <RefreshCw aria-hidden /> Atualizar prévia
+          <RefreshCw aria-hidden /> {copyPt.updatePreview}
         </Button>
       )}
       <RenegotiationHistory history={options.history} />
@@ -387,7 +384,7 @@ function ReductionAcknowledgment({
     <label className="flex items-start gap-2 rounded-sm border p-2.5 text-caption">
       <Checkbox checked={acknowledged} onCheckedChange={onChange} />
       <span>
-        Conferi as {review.lines.length} parcelas e autorizo a redução total de{" "}
+        {copyPt.checked} {review.lines.length} {copyPt.installmentsAndAllowTheTotalReductionOf}{" "}
         {money(review.reductionCents)}.
       </span>
     </label>
@@ -453,9 +450,7 @@ function createReductionSubmit({
       const { reason: _reason, ...request } = values;
       setReview(await preview(request));
     } catch (error_) {
-      setError(
-        error_ instanceof Error ? error_.message : "Não foi possível preparar a renegociação.",
-      );
+      setError(error_ instanceof Error ? error_.message : copyPt.unableToPrepareRenegotiation);
     } finally {
       setLoading(false);
     }

@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 import { MessageSquare } from "lucide-react";
 import { Field, FieldError, FormRow, FormSection, Label, Textarea } from "@lazuli/ui";
@@ -16,7 +17,7 @@ type Props = {
 };
 export function LeadCaptureContactFields(props: Props): ReactElement {
   return (
-    <FormSection title="Aluno e contato">
+    <FormSection title={copyPt.studentAndContact}>
       <LeadIdentityFields {...props} />
       <LeadContactChannels {...props} />
       <LeadProfileFields {...props} />
@@ -28,9 +29,9 @@ function LeadIdentityFields({ draft, errors, change }: Props): ReactElement {
     <>
       {" "}
       <InterestChoice
-        label="Quem está entrando em contato?"
+        label={copyPt.whosGettingInTouch}
         value={draft.contactRole}
-        options={{ STUDENT: "Próprio aluno · maior", GUARDIAN: "Responsável · menor" }}
+        options={{ STUDENT: copyPt.studentHimselfGreater, GUARDIAN: copyPt.responsibleMinor }}
         onChange={(value) => {
           change("contactRole", value as Draft["contactRole"]);
           change("contactOwner", value as Draft["contactOwner"]);
@@ -39,8 +40,8 @@ function LeadIdentityFields({ draft, errors, change }: Props): ReactElement {
       />
       <TextControl
         name="lead-name"
-        label="Nome do aluno"
-        placeholder="Nome completo do aluno"
+        label={copyPt.studentName}
+        placeholder={copyPt.fullStudentName}
         value={draft.fullName}
         onChange={(value) => change("fullName", value)}
         error={errors.fullName}
@@ -49,16 +50,16 @@ function LeadIdentityFields({ draft, errors, change }: Props): ReactElement {
         <>
           <TextControl
             name="contactName"
-            label="Nome do responsável"
-            placeholder="Nome completo do responsável"
+            label={copyPt.guardiansName}
+            placeholder={copyPt.fullNameOfTheGuardian}
             value={draft.contactName ?? ""}
             onChange={(value) => change("contactName", value)}
             error={errors.contactName}
           />
           <InterestChoice
-            label="De quem é o contato abaixo?"
+            label={copyPt.whoseContactIsBelow}
             value={draft.contactOwner}
-            options={{ GUARDIAN: "Responsável", STUDENT: "Aluno" }}
+            options={{ GUARDIAN: copyPt.guardian, STUDENT: copyPt.student }}
             onChange={(value) => change("contactOwner", value as Draft["contactOwner"])}
           />
         </>
@@ -71,7 +72,7 @@ function LeadContactChannels({ draft, errors, change }: Props): ReactElement {
     <FormRow columns={2}>
       <TextControl
         name="phone"
-        label="Telefone"
+        label={copyPt.phone}
         placeholder="(11) 99999-9999"
         inputMode="tel"
         value={draft.phone ?? ""}
@@ -85,8 +86,8 @@ function LeadContactChannels({ draft, errors, change }: Props): ReactElement {
       />
       <TextControl
         name="email"
-        label="E-mail"
-        placeholder="nome@exemplo.com"
+        label={copyPt.email}
+        placeholder={copyPt.nameExampleCom}
         inputMode="email"
         value={draft.email ?? ""}
         onChange={(value) => change("email", value)}
@@ -101,8 +102,8 @@ function LeadProfileFields({ draft, errors, change }: Props): ReactElement {
       <div className="max-w-40">
         <TextControl
           name="birthDate"
-          label="Nascimento (opcional)"
-          placeholder="dd/mm/aaaa"
+          label={copyPt.birthOptional}
+          placeholder={copyPt.ddMmYyyyLabel}
           inputMode="numeric"
           value={draft.birthDate}
           onChange={(value) => change("birthDate", maskDateBR(value))}
@@ -127,7 +128,7 @@ export function LeadCaptureNotesField({
       <Label htmlFor="lead-notes">
         <span className="inline-flex items-center gap-1.5">
           <MessageSquare className="size-3.5" aria-hidden="true" />
-          Observações (opcional)
+          {copyPt.remarksOptional}
         </span>
       </Label>
       <Textarea
@@ -136,7 +137,7 @@ export function LeadCaptureNotesField({
         autoComplete="off"
         rows={4}
         maxLength={2000}
-        placeholder="Objetivos com o inglês, preferências ou informações do primeiro contato"
+        placeholder={copyPt.objectivesWithEnglishPreferencesOrFirstContactInformation}
         value={value}
         onChange={(event) => onChange(event.target.value)}
         invalid={Boolean(error)}

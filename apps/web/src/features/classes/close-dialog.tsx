@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import { useRef, useState, type FormEvent, type ReactElement, type RefObject } from "react";
 import {
   Button,
@@ -70,7 +71,7 @@ function useCloseState(input: CloseInput): CloseState {
     if (close.isPending || !confirmed) return;
     const iso = parseDateBR(date);
     if (!iso) {
-      setError("Informe uma data válida.");
+      setError(copyPt.enterAValidDate);
       return;
     }
     close.mutate({ enrollmentId: input.enrollmentId, reason, effectiveDate: new Date(iso) });
@@ -96,9 +97,9 @@ function CloseFields({ state }: { state: CloseState }): ReactElement {
   return (
     <div className={styles.fields}>
       <Field>
-        <Label>Ação</Label>
+        <Label>{copyPt.action}</Label>
         <SegmentedControl
-          aria-label="Ação do vínculo"
+          aria-label={copyPt.linkAction}
           size="sm"
           disabled={state.pending}
           value={state.reason}
@@ -106,18 +107,18 @@ function CloseFields({ state }: { state: CloseState }): ReactElement {
             if (value === "SUSPENDED" || value === "DROPPED") state.setReason(value);
           }}
         >
-          <SegmentedControlItem value="SUSPENDED">Pausar</SegmentedControlItem>
-          <SegmentedControlItem value="DROPPED">Encerrar</SegmentedControlItem>
+          <SegmentedControlItem value="SUSPENDED">{copyPt.pause2}</SegmentedControlItem>
+          <SegmentedControlItem value="DROPPED">{copyPt.endAction}</SegmentedControlItem>
         </SegmentedControl>
       </Field>
       <Field render={<div className={styles.date} />}>
-        <Label htmlFor="effectiveDate">Data efetiva</Label>
+        <Label htmlFor="effectiveDate">{copyPt.effectiveDate}</Label>
         <Input
           id="effectiveDate"
           name="effectiveDate"
           autoComplete="off"
           inputMode="numeric"
-          placeholder="dd/mm/aaaa"
+          placeholder={copyPt.ddMmYyyyLabel}
           size="sm"
           value={state.date}
           disabled={state.pending}
@@ -143,7 +144,7 @@ function CloseForm(input: CloseInput): ReactElement {
     >
       <DialogHeader>
         <DialogTitle>
-          {state.reason === "SUSPENDED" ? "Pausar vínculo" : "Encerrar vínculo"}
+          {state.reason === "SUSPENDED" ? copyPt.pauseBond : copyPt.closeBond}
         </DialogTitle>
         <DialogDescription>{input.studentName}</DialogDescription>
       </DialogHeader>
@@ -152,12 +153,12 @@ function CloseForm(input: CloseInput): ReactElement {
           <CloseFields state={state} />
           <p id="membership-effective-help" className={styles.help}>
             {state.reason === "SUSPENDED"
-              ? "O aluno sai da lista ativa nessa data e poderá retomar o vínculo depois."
-              : "O vínculo com esta turma termina nessa data."}
+              ? copyPt.theStudentLeavesActiveListDateResumeLinkLater
+              : copyPt.theBondWithThisClassEndsOnThatDate}
           </p>
-          <p className={styles.note}>Notas, plano e cobranças permanecem como estão.</p>
+          <p className={styles.note}>{copyPt.gradesPlansAndChargesRemainAsTheyAre}</p>
           <Field render={<div className={styles.confirmation} />}>
-            <Label htmlFor="confirm-student">Digite o nome completo do aluno para confirmar</Label>
+            <Label htmlFor="confirm-student">{copyPt.enterTheFullNameOfTheStudentToConfirm}</Label>
             <Input
               id="confirm-student"
               name="confirmStudent"
@@ -179,7 +180,7 @@ function CloseForm(input: CloseInput): ReactElement {
           disabled={state.pending}
           onClick={input.onDone}
         >
-          Cancelar
+          {copyPt.cancel}
         </Button>
         <Button
           size="sm"
@@ -221,6 +222,6 @@ export function CloseMembershipDialog({
 }
 
 function closeButtonLabel(state: CloseState): string {
-  if (state.pending) return "Salvando…";
-  return state.reason === "SUSPENDED" ? "Pausar vínculo" : "Encerrar vínculo";
+  if (state.pending) return copyPt.savingEllipsis;
+  return state.reason === "SUSPENDED" ? copyPt.pauseBond : copyPt.closeBond;
 }

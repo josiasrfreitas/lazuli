@@ -14,10 +14,19 @@
   align-items: start;
   gap: 1.25rem 1.5rem;
 }
-.guardianContacts {
+.nameAndDate,
+.guardianNameAndDate,
+.contactDocuments {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
   gap: 0.75rem;
+  min-width: 0;
+}
+.nameAndDate,
+.guardianNameAndDate {
+  grid-template-columns: minmax(0, 1fr) 9rem;
+}
+.contactDocuments {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(0, 1.1fr) minmax(0, 1.65fr);
 }
 .documentHelp {
   display: flex;
@@ -34,15 +43,22 @@
   .fields {
     grid-template-columns: minmax(0, 1fr);
   }
-  .guardianContacts {
+  .contactDocuments {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .documentHelp > span {
+  .documentHelp {
     display: none;
   }
 }
-@media (max-width: 420px) {
-  .guardianContacts {
+@media (max-width: 500px) {
+  .guardianNameAndDate {
+    grid-template-columns: minmax(0, 1fr) 7rem;
+  }
+  .contactDocuments,
+  .nameAndDate {
+    gap: 0.5rem;
+  }
+  .nameAndDate {
     grid-template-columns: minmax(0, 1fr);
   }
 }

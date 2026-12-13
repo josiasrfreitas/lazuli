@@ -1,4 +1,6 @@
 "use client";
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 import Link from "next/link";
 import { Check, Clock3, ArrowRight, CalendarDays } from "lucide-react";
@@ -43,9 +45,10 @@ export function ProgramExplorer({
         <DialogBackdrop />
         <DialogContent className="md:max-w-4xl">
           <DialogHeader>
-            <DialogTitle>Explore a programação</DialogTitle>
+            <DialogTitle>{copyPt.exploreTheSchedule}</DialogTitle>
             <DialogDescription>
-              {completed} de {steps.length} atividades concluídas · {data.scope.stage.name}
+              {completed} {copyPt.of} {steps.length} {copyPt.activitiesCompletedWithSeparator}{" "}
+              {data.scope.stage.name}
             </DialogDescription>
           </DialogHeader>
           <DialogBody>
@@ -53,12 +56,9 @@ export function ProgramExplorer({
               <progress
                 max={steps.length || 1}
                 value={completed}
-                aria-label="Atividades concluídas"
+                aria-label={copyPt.activitiesCompleted}
               />
-              <p>
-                As próximas datas acompanham as aulas disponíveis e o conteúdo que ainda falta
-                concluir.
-              </p>
+              <p>{copyPt.nextDatesFollowAvailableLessonsContentRemainsCompleted}</p>
             </div>
             <div className={styles.units}>
               {units.map((unit) => (
@@ -104,7 +104,9 @@ function ProgramUnit({
     <section className={styles.unit} aria-label={unit}>
       <h3>
         {unit}
-        <span>{completed} concluídas</span>
+        <span>
+          {completed} {copyPt.completed3}
+        </span>
       </h3>
       {groups.map((group) => (
         <ProgramGroup key={group.id} group={group} projection={projection} actions={actions} />
@@ -162,27 +164,29 @@ function groupMarker(state: GroupState): ReactElement {
 }
 
 function groupStatus(state: GroupState, count: number): string {
-  if (state === "done") return "Concluído";
-  return state === "partial" ? "Em andamento" : `${count} atividades`;
+  if (state === "done") return copyPt.completed;
+  return state === "partial" ? copyPt.inProgress : formatMessage(copyPt.formatActivities, count);
 }
 
 function groupDateLabel(state: GroupState, dates: (string | null)[]): string {
-  if (state === "done") return "Conteúdo registrado";
+  if (state === "done") return copyPt.registeredContent;
   const scheduled = dates.filter((date): date is string => Boolean(date)).toSorted();
   const first = scheduled[0];
   const last = scheduled.at(-1);
-  if (!first) return "Sem data disponível";
+  if (!first) return copyPt.noDateAvailable;
   const period = last === first ? dateLabel(first) : `${dateLabel(first)} — ${dateLabel(last)}`;
-  return dates.some((date) => !date) ? `${period} · parte sem data` : period;
+  return dates.some((date) => !date)
+    ? formatMessage(copyPt.formatSomeDatesMissing, period)
+    : period;
 }
 
 function stepBadge(state: ProgramStep["state"]): {
   variant: "success" | "warning" | "neutral";
   label: string;
 } {
-  if (state === "completed") return { variant: "success", label: "Concluído" };
-  if (state === "partial") return { variant: "warning", label: "Parcial" };
-  return { variant: "neutral", label: "A trabalhar" };
+  if (state === "completed") return { variant: "success", label: copyPt.completed };
+  if (state === "partial") return { variant: "warning", label: copyPt.partial };
+  return { variant: "neutral", label: copyPt.working };
 }
 
 function ProgramActivity({
@@ -206,7 +210,9 @@ function ProgramActivity({
       {step.state !== "completed" && (
         <p>
           <CalendarDays size={14} aria-hidden="true" />
-          {date ? `Previsto para ${dateLabel(date)}` : "Precisa de mais tempo no calendário"}
+          {date
+            ? formatMessage(copyPt.formatScheduledFor, dateLabel(date))
+            : copyPt.needsMoreTimeOnTheCalendar}
         </p>
       )}
       {step.evidence.map((record) => (
@@ -214,7 +220,7 @@ function ProgramActivity({
           key={record.id}
           href={`/turmas/${record.classId}?secao=aulas&aula=${record.id}#aulas-da-turma`}
         >
-          Registro de {dateLabel(record.date)}
+          {copyPt.log} {dateLabel(record.date)}
         </Link>
       ))}
       {onEdit && plannedOn && (
@@ -226,7 +232,7 @@ function ProgramActivity({
             onEdit({ ...step.item, plannedOn });
           }}
         >
-          Editar atividade
+          {copyPt.editActivity}
         </Button>
       )}
     </article>

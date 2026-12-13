@@ -1,3 +1,5 @@
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import { useEffect, useState, type ReactElement } from "react";
 import { LoaderCircle, Check, AlertCircle } from "lucide-react";
 import type { CapturedDocument, DocumentDefinition, DocumentJson } from "./model";
@@ -21,7 +23,7 @@ export function DocumentProcessing({
     return (
       <p className={styles.processing} role="status">
         <Check aria-hidden="true" />
-        <span>PDF enviado. Confira os dados cadastrais manualmente.</span>
+        <span>{copyPt.pdfUploadedCheckTheRegistrationDetailsManually}</span>
       </p>
     );
   const working = !result || isDocumentProcessing(result);
@@ -47,11 +49,9 @@ function processingMessage({
   extracts: boolean;
 }): string {
   if (working)
-    return extracts
-      ? "Lendo os dados… Você pode enviar os outros documentos."
-      : "Salvando arquivo…";
-  if (failed) return "Não foi possível ler os dados. O arquivo foi salvo.";
-  return extracts ? "Leitura concluída. Confira os dados abaixo." : "Arquivo enviado.";
+    return extracts ? copyPt.readingTheDataYouCanSendTheOtherDocuments : copyPt.savingFileEllipsis;
+  if (failed) return copyPt.couldNotReadDataFileSaved;
+  return extracts ? copyPt.readingCompleteCheckTheDataBelow : copyPt.fileSent;
 }
 function usePreview({
   token,
@@ -125,7 +125,7 @@ function PdfResultPreview({
   src: string | undefined;
   title: string;
 }): ReactElement {
-  return src ? <PdfPreview src={src} title={title} /> : <p role="status">Carregando PDF…</p>;
+  return src ? <PdfPreview src={src} title={title} /> : <p role="status">{copyPt.loadingPdf}</p>;
 }
 function ImageResultPreview({
   images,
@@ -146,7 +146,7 @@ function ImageResultPreview({
             alt={imageDescription(document, { count: images.length, index })}
           />
         ))}
-        {images.length === 0 && <p>Carregando prévia…</p>}
+        {images.length === 0 && <p>{copyPt.loadingPreview}</p>}
       </div>
       {document.extracts && <ExtractedDocumentData extraction={extraction} />}
     </div>
@@ -156,10 +156,10 @@ function imageDescription(
   document: DocumentDefinition,
   { count, index }: { count: number; index: number },
 ): string {
-  if (count <= 1) return `${document.title} — foto enviada`;
+  if (count <= 1) return formatMessage(copyPt.formatPhotoUploaded, document.title);
   return `${document.title} — ${index === 0 ? "frente" : "verso"}`;
 }
-const NOT_IDENTIFIED = "Não identificado";
+const NOT_IDENTIFIED = copyPt.notIdentified;
 export function ExtractedDocumentData({
   extraction,
 }: {
@@ -172,19 +172,19 @@ export function ExtractedDocumentData({
     <div>
       <dl className={styles.extracted}>
         <div className={styles.extractedFullWidth}>
-          <dt>Nome</dt>
+          <dt>{copyPt.name}</dt>
           <dd>{fields.name ?? NOT_IDENTIFIED}</dd>
         </div>
         <div>
-          <dt>CPF</dt>
+          <dt>{copyPt.cpf}</dt>
           <dd>{fields.cpf ?? NOT_IDENTIFIED}</dd>
         </div>
         <div>
-          <dt>RG</dt>
-          <dd>{fields.rg ?? "Não identificado / CIN"}</dd>
+          <dt>{copyPt.rg}</dt>
+          <dd>{fields.rg ?? copyPt.unidentifiedCin}</dd>
         </div>
         <div className={styles.extractedFullWidth}>
-          <dt>Nascimento</dt>
+          <dt>{copyPt.dateOfBirth}</dt>
           <dd>{fields.birthDate ?? NOT_IDENTIFIED}</dd>
         </div>
       </dl>

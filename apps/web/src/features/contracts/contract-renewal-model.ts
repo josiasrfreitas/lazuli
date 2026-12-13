@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../../i18n/pt";
 import { useState, type Dispatch, type FormEvent, type SetStateAction } from "react";
 import type { RouterOutputs } from "@lazuli/api";
 import { addCalendarMonths, previewMonthlyContract } from "@lazuli/domain";
@@ -65,7 +65,7 @@ export function useRenewalModel({
     const values = contractInputFromFields(state.fields, state.commandId.current, data.id);
     const parsedDate = parseDateBR(due.firstDueDate);
     if (!parsedDate) {
-      due.setDueError("Informe um primeiro vencimento válido.");
+      due.setDueError(copyPt.enterAValidFirstDueDate);
       return;
     }
     if (!values.success || !preview) {
@@ -118,10 +118,7 @@ function restoreRenewalTerms(
   due.changeDueDate(initialDueDate(data, previous.firstDueDate));
   state.setErrors({});
   if (data.material?.missingCount) {
-    state.setFieldError(
-      "materialStageIds",
-      "A sequência não tem livros suficientes. Escolha os livros restantes ou remova os espaços vazios.",
-    );
+    state.setFieldError("materialStageIds", copyPt.sequenceDoesNotHaveEnoughBooksRemoveEmptySpaces);
   }
 }
 

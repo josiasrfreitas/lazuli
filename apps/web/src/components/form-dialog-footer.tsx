@@ -1,3 +1,4 @@
+import copyPt from "../i18n/pt";
 import type { ReactElement } from "react";
 import { Button, DialogFooter } from "@lazuli/ui";
 
@@ -15,7 +16,7 @@ export function FormDialogFooter({
   form,
   label,
   pending,
-  pendingLabel = "Salvando…",
+  pendingLabel = copyPt.savingEllipsis,
   disabled,
   onCancel,
 }: FormDialogFooterProps): ReactElement {
@@ -28,7 +29,7 @@ export function FormDialogFooter({
         disabled={pending}
         onClick={onCancel}
       >
-        Cancelar
+        {copyPt.cancel}
       </Button>
       <Button type="submit" size="compact-responsive" form={form} disabled={pending || disabled}>
         {pending ? pendingLabel : label}

@@ -1,5 +1,6 @@
 "use client";
-
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
@@ -26,19 +27,21 @@ export function ErrorScreen({
       actions={
         <>
           <Button onClick={retry} size="lg">
-            Tentar novamente
+            {copyPt.tryAgain2}
           </Button>
           <Button nativeButton={false} render={<Link href="/" />} size="lg" variant="secondary">
-            Voltar ao início
+            {copyPt.backToTop}
           </Button>
         </>
       }
       code="Erro 500"
-      footnote={digest === undefined ? undefined : `Código de referência: ${digest}`}
+      footnote={
+        digest === undefined ? undefined : formatMessage(copyPt.formatReferenceCode, digest)
+      }
       placement={placement}
-      title="Algo deu errado"
+      title={copyPt.somethingWentWrong}
     >
-      Não foi possível carregar esta página. Tente novamente; se continuar, fale com a secretaria.
+      {copyPt.couldnTLoadPageTryAgainContactSchoolOffice}
     </StatusScreen>
   );
 }

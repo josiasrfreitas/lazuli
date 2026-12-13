@@ -1,5 +1,6 @@
 "use client";
-
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import { useEffect, useState, type ReactElement, type ReactNode } from "react";
 import type { RouterOutputs } from "@lazuli/api";
 import {
@@ -35,8 +36,8 @@ export function RenewalDialog(props: Props): ReactElement {
       onClose={close}
       description={
         query.data
-          ? `${query.data.student.fullName} · revise os termos da renovação`
-          : "Revise os termos da renovação"
+          ? formatMessage(copyPt.formatReviewTheRenewalTerms, query.data.student.fullName)
+          : copyPt.reviewTheTermsOfTheRenewal
       }
     >
       {query.data ? (
@@ -71,9 +72,9 @@ function RenewalPending({
   if (!error) return <RenewalLoading />;
   return (
     <div className={styles.feedback}>
-      <ToastAlert variant="destructive">Não foi possível carregar os termos anteriores.</ToastAlert>
+      <ToastAlert variant="destructive">{copyPt.couldNotLoadPreviousTerms}</ToastAlert>
       <Button variant="secondary" loading={loading} onClick={retry}>
-        Tentar novamente
+        {copyPt.tryAgain2}
       </Button>
     </div>
   );
@@ -100,7 +101,7 @@ function RenewalShell({
           <DialogBackdrop />
           <DialogContent data-contract-dialog="">
             <DialogHeader data-contract-header="">
-              <DialogTitle>Rematrícula</DialogTitle>
+              <DialogTitle>{copyPt.reEnrollment}</DialogTitle>
               <DialogDescription>{description}</DialogDescription>
             </DialogHeader>
             {children}
@@ -147,33 +148,35 @@ function RenewalLoading(): ReactElement {
     <div
       className={`${layout.root} ${styles.loading}`}
       aria-busy="true"
-      aria-label="Carregando renovação"
+      aria-label={copyPt.loadingRenewal}
     >
       <span className="sr-only" role="status">
-        Carregando os termos do contrato…
+        {copyPt.loadingTermsOfContract}
       </span>
       <div className={layout.layout} aria-hidden="true">
         <aside className={`${layout.summary} ${styles.skeletonSummary}`}>
           <div className={layout.summaryHeading}>
-            <h2>Resumo do contrato</h2>
+            <h2>{copyPt.summaryOfTheContract}</h2>
           </div>
           <div className={layout.summaryList}>
-            {["Responsável e período", "Mensalidades", "Material", "Conferência"].map((title) => (
-              <div key={title} className={layout.summaryItem}>
-                <span className={layout.summaryLabel}>{title}</span>
-                <InlineSkeleton className="h-4 w-3/4" />
-                <InlineSkeleton className="h-3 w-1/2" />
-              </div>
-            ))}
+            {[copyPt.guardianAndTerm, copyPt.tuitionPayments, "Material", copyPt.review].map(
+              (title) => (
+                <div key={title} className={layout.summaryItem}>
+                  <span className={layout.summaryLabel}>{title}</span>
+                  <InlineSkeleton className="h-4 w-3/4" />
+                  <InlineSkeleton className="h-3 w-1/2" />
+                </div>
+              ),
+            )}
           </div>
         </aside>
         <div className={layout.panel}>
           <header className={layout.panelHeading}>
             <div>
-              <h2>Responsável e período</h2>
-              <p>Carregando os termos do contrato…</p>
+              <h2>{copyPt.guardianAndTerm}</h2>
+              <p>{copyPt.loadingTermsOfContract}</p>
             </div>
-            <span>1 de 4</span>
+            <span>{copyPt.value1Of4}</span>
           </header>
           <RenewalSkeletonFields />
         </div>
@@ -181,10 +184,10 @@ function RenewalLoading(): ReactElement {
       <div className={layout.footer}>
         <div className={layout.footerActions}>
           <Button size="compact-responsive" variant="ghost" disabled>
-            Voltar
+            {copyPt.back2}
           </Button>
           <Button size="compact-responsive" disabled>
-            Continuar
+            {copyPt.continue}
           </Button>
         </div>
       </div>
@@ -195,7 +198,7 @@ function RenewalLoading(): ReactElement {
 function RenewalSkeletonFields(): ReactElement {
   return (
     <div className={styles.skeletonFields}>
-      {["Responsável financeiro", "Período do contrato"].map((title) => (
+      {[copyPt.financialOfficer, copyPt.contractPeriod].map((title) => (
         <div key={title} className={styles.skeletonGroup}>
           <h3>{title}</h3>
           <div className={styles.skeletonRow}>

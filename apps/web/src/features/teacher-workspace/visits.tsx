@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import type { JSX as ReactJSX } from "react";
 import { parseAsString, useQueryState } from "nuqs";
 import { useState } from "react";
@@ -30,9 +31,9 @@ import { TeacherPlacement } from "./visit-placement";
 type Visit = RouterOutputs["teacherWorkspace"]["visit"];
 type VisitListRow = RouterOutputs["teacherWorkspace"]["visits"][number];
 const titles = {
-  PLACEMENT: "Nivelamento",
-  INTRODUCTION: "Aula experimental",
-  TRIAL: "Experimental na turma",
+  PLACEMENT: copyPt.placementTest,
+  INTRODUCTION: copyPt.trialLesson,
+  TRIAL: copyPt.trialInTheClass,
 };
 
 export function TeacherVisits(): ReactJSX.Element {
@@ -40,12 +41,12 @@ export function TeacherVisits(): ReactJSX.Element {
   const [selected, setSelected] = useQueryState("encontro", parseAsString);
   return (
     <TeacherPage
-      title="Experimentais e nivelamentos"
-      description="Encontros e correções atribuídos a você."
+      title={copyPt.trialLessonsAndPlacementTests}
+      description={copyPt.meetingsAndCorrectionsAttributedToYou}
       back="/professor"
     >
       <TeacherQueryState
-        loading={<TeacherListLoading label="Carregando seus encontros" status />}
+        loading={<TeacherListLoading label={copyPt.loadingYourDates} status />}
         pending={query.isPending}
         error={query.error}
         retry={() => void query.refetch()}
@@ -56,7 +57,7 @@ export function TeacherVisits(): ReactJSX.Element {
             <VisitListItem key={row.id} row={row} onSelect={(value) => void setSelected(value)} />
           ))}
           {query.data.length === 0 && (
-            <p className="p-6 text-sm text-muted-foreground">Nenhum encontro atribuído.</p>
+            <p className="p-6 text-sm text-muted-foreground">{copyPt.noMeetingsAssigned}</p>
           )}
         </div>
       )}
@@ -96,11 +97,11 @@ function VisitListItem({
 }
 
 function visitStatus(row: VisitListRow): string {
-  if (row.assessment?.stageId) return "Corrigido";
-  if (row.assessment) return "Por corrigir";
-  if (row.status === "SCHEDULED") return "Agendado";
-  if (row.status === "CANCELLED") return "Cancelado";
-  return "Registrado";
+  if (row.assessment?.stageId) return copyPt.corrected;
+  if (row.assessment) return copyPt.uncorrected;
+  if (row.status === "SCHEDULED") return copyPt.scheduled;
+  if (row.status === "CANCELLED") return copyPt.cancelled;
+  return copyPt.registered2;
 }
 
 export function TeacherVisitDialog({
@@ -123,13 +124,13 @@ export function TeacherVisitDialog({
         <DialogContent className="p-4 md:max-w-xl">
           <DialogHeader>
             <DialogTitle className="text-base">
-              {query.data ? titles[query.data.kind] : "Encontro"}
+              {query.data ? titles[query.data.kind] : copyPt.meeting}
             </DialogTitle>
             {query.data && <DialogDescription>{query.data.candidate.fullName}</DialogDescription>}
           </DialogHeader>
           <DialogBody className="-mx-4 px-4">
             <TeacherQueryState
-              label="Carregando encontro"
+              label={copyPt.loadingMeeting}
               pending={query.isPending}
               error={query.error}
               retry={() => void query.refetch()}
@@ -139,7 +140,7 @@ export function TeacherVisitDialog({
           <DialogFooter>
             <Button variant="secondary" size="sm" onClick={onClose}>
               <X aria-hidden="true" />
-              Fechar
+              {copyPt.close}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -153,7 +154,7 @@ function TeacherVisitBody({ visit }: { visit: Visit }): ReactJSX.Element {
     <div className="grid min-w-0 grid-cols-1 gap-3 py-3">
       <p className="text-caption text-muted-foreground">
         {formatDateOnlyBR(visit.date)} · {visit.startTime}–{visit.endTime} ·{" "}
-        {visit.format === "ONLINE" ? "Online" : "Presencial"}
+        {visit.format === "ONLINE" ? copyPt.online : copyPt.inPerson}
       </p>
       {visit.kind === "PLACEMENT" && <TeacherPlacement visit={visit} />}
       {canSaveOutcome ? (
@@ -163,7 +164,7 @@ function TeacherVisitBody({ visit }: { visit: Visit }): ReactJSX.Element {
       )}
       {!visit.canRecord && (
         <p className="text-caption text-muted-foreground">
-          Registro indisponível: o encontro ainda não começou ou está encerrado para alterações.
+          {copyPt.unavailableLogMeetingHasNotYetOrClosedChanges}
         </p>
       )}
     </div>
@@ -192,12 +193,12 @@ function VisitOutcomeForm({ visit }: { visit: Visit }): ReactJSX.Element {
       {save.error && <ToastAlert variant="destructive">{save.error.message}</ToastAlert>}
       {save.isSuccess && (
         <p role="status" className="text-sm text-success">
-          Comparecimento registrado.
+          {copyPt.apparitionRecorded}
         </p>
       )}
       <Button type="submit" size="sm" className="w-fit" disabled={save.isPending}>
         <UserCheck aria-hidden="true" />
-        {save.isPending ? "Salvando…" : "Salvar comparecimento"}
+        {save.isPending ? copyPt.savingEllipsis : copyPt.saveAttendance}
       </Button>
     </form>
   );
@@ -219,24 +220,24 @@ function OutcomeFields({
       <SegmentedControl
         size="sm"
         wrap
-        aria-label="Comparecimento"
+        aria-label={copyPt.attendancePresence}
         value={outcome}
         onValueChange={(value) => {
           if (value === "ATTENDED" || value === "ABSENT") onOutcome(value);
         }}
       >
-        <SegmentedControlItem value="ATTENDED">Compareceu</SegmentedControlItem>
-        <SegmentedControlItem value="ABSENT">Não compareceu</SegmentedControlItem>
+        <SegmentedControlItem value="ATTENDED">{copyPt.attended}</SegmentedControlItem>
+        <SegmentedControlItem value="ABSENT">{copyPt.noShow}</SegmentedControlItem>
       </SegmentedControl>
       <label className="grid gap-1 text-caption">
-        Registro do encontro
+        {copyPt.meetingLog}
         <Textarea
           size="sm"
           rows={2}
           value={notes}
           maxLength={2000}
           onChange={(event) => onNotes(event.target.value)}
-          placeholder="Como foi a participação e o que precisa ser retomado?"
+          placeholder={copyPt.howWasParticipationAndWhatNeedsToBeResumed}
         />
       </label>
     </>

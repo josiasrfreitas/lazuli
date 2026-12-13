@@ -1,5 +1,6 @@
 "use client";
-
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import { useRef, useState, type FormEvent, type ReactElement, type RefObject } from "react";
 import type { RouterOutputs } from "@lazuli/api";
 import {
@@ -62,7 +63,7 @@ export function SupplierPaymentDialog({
       if (attach)
         setProofTarget({
           id,
-          supplier: rows[0]?.supplier ?? "Fornecedor",
+          supplier: rows[0]?.supplier ?? copyPt.supplier,
           description: `${formatDateOnlyBR(input.paidOn)} · ${money(total)}`,
         });
       returnFocus.current = attach ? false : successFocus.current;
@@ -87,13 +88,13 @@ export function SupplierPaymentDialog({
         }}
       >
         <DialogTrigger ref={trigger} disabled={rows.length === 0} render={<Button size="sm" />}>
-          Registrar pagamento
+          {copyPt.registerPayment}
         </DialogTrigger>
         <DialogPortal>
           <DialogBackdrop />
           <DialogContent initialFocus={first} finalFocus={() => returnFocus.current}>
             <DialogHeader>
-              <DialogTitle>Registrar pagamento</DialogTitle>
+              <DialogTitle>{copyPt.registerPayment}</DialogTitle>
             </DialogHeader>
             {open && (
               <PaymentDialogForm
@@ -160,7 +161,7 @@ function useSupplierPaymentRegistration({
     failure =
       code === "CONFLICT" || code === "BAD_REQUEST"
         ? save.error.message
-        : "Não foi possível confirmar o pagamento. Tente novamente.";
+        : copyPt.couldNotConfirmPaymentTryAgain;
   return {
     pending: save.isPending,
     failure,
@@ -327,7 +328,7 @@ export function SupplierPaymentForm(props: FormProps): ReactElement {
                 disabled={pending}
                 onCheckedChange={(checked) => onAttachChange(checked === true)}
               />
-              <Label>Anexar comprovante após registrar</Label>
+              <Label>{copyPt.attachProofAfterRegistration}</Label>
             </div>
           </Field>
           <SupplierPaymentSummary totalCents={total} remainingCents={remaining} />
@@ -350,10 +351,10 @@ function PaymentConfirmation({
   return (
     <DialogFooter className="flex-row flex-wrap justify-end">
       <Button size="sm" variant="secondary" type="button" disabled={pending} onClick={close}>
-        Cancelar
+        {copyPt.cancel}
       </Button>
       <Button size="sm" type="submit" disabled={pending}>
-        {pending ? "Registrando…" : "Confirmar pagamento"}
+        {pending ? copyPt.registeringEllipsis : copyPt.confirmPayment}
       </Button>
     </DialogFooter>
   );
@@ -369,7 +370,7 @@ function PaymentAmountsSection({
 }: Pick<FormProps, "rows" | "first" | "pending"> &
   Pick<PaymentFormState, "amounts" | "invalid" | "onAmountChange">): ReactElement {
   return (
-    <FormSection title={rows[0]?.supplier ?? "Fornecedor"}>
+    <FormSection title={rows[0]?.supplier ?? copyPt.supplier}>
       {rows.map((row, index) => {
         const amount = amounts[row.id] ?? 0;
         return (
@@ -379,11 +380,15 @@ function PaymentAmountsSection({
           >
             <div className="min-w-0 break-words text-caption">
               <p className="font-semibold">{row.reason}</p>
-              <p>Vence em {formatDateOnlyBR(row.dueDate)}</p>
-              <p>Em aberto {money(row.openCents)}</p>
+              <p>
+                {copyPt.dueIn} {formatDateOnlyBR(row.dueDate)}
+              </p>
+              <p>
+                {copyPt.outstanding} {money(row.openCents)}
+              </p>
             </div>
             <Field>
-              <Label htmlFor={row.id}>Valor a pagar</Label>
+              <Label htmlFor={row.id}>{copyPt.valueToBePaid}</Label>
               <CurrencyInput
                 size="sm"
                 id={row.id}
@@ -392,13 +397,17 @@ function PaymentAmountsSection({
                 ref={index === 0 ? first : undefined}
                 disabled={pending}
                 invalid={invalid === row.id}
-                aria-label={`Valor a pagar por ${row.reason}, vencimento ${formatDateOnlyBR(row.dueDate)}`}
+                aria-label={formatMessage(
+                  copyPt.formatAmountDueForDue,
+                  row.reason,
+                  formatDateOnlyBR(row.dueDate),
+                )}
                 value={amounts[row.id] ?? null}
                 onValueChange={(next) => onAmountChange({ id: row.id, amount: next })}
               />
               {invalid === row.id && (
                 <FieldError match>
-                  Informe um valor maior que zero e até {money(row.openCents)}.
+                  {copyPt.enterValueGreaterThanZeroAndUpTo} {money(row.openCents)}.
                 </FieldError>
               )}
             </Field>
@@ -406,7 +415,8 @@ function PaymentAmountsSection({
               aria-live="polite"
               className="col-span-full text-right text-caption text-muted-foreground"
             >
-              Saldo restante {amount <= row.openCents ? money(row.openCents - amount) : "—"}
+              {copyPt.balanceRemaining}{" "}
+              {amount <= row.openCents ? money(row.openCents - amount) : "—"}
             </p>
           </div>
         );
@@ -426,7 +436,7 @@ function PaymentDateField({
 }): ReactElement {
   return (
     <Field>
-      <Label htmlFor="supplier-paid-on">Data do pagamento</Label>
+      <Label htmlFor="supplier-paid-on">{copyPt.dateOfPayment}</Label>
       <Input
         size="sm"
         className="max-w-32"
@@ -434,13 +444,13 @@ function PaymentDateField({
         name="paidOn"
         autoComplete="off"
         inputMode="numeric"
-        placeholder="DD/MM/AAAA"
+        placeholder={copyPt.ddMmYyyy}
         value={date}
         invalid={invalid}
         disabled={pending}
         onChange={(event) => onDateChange(maskDateBR(event.target.value))}
       />
-      {invalid && <FieldError match>Informe uma data válida.</FieldError>}
+      {invalid && <FieldError match>{copyPt.enterAValidDate}</FieldError>}
     </Field>
   );
 }
@@ -462,7 +472,7 @@ function PaymentMethodField({
   }): ReactElement {
   return (
     <Field>
-      <Label id="supplier-method-label">Forma de pagamento</Label>
+      <Label id="supplier-method-label">{copyPt.paymentMethod}</Label>
       {methods.length > 0 && methods.length <= MAX_SEGMENTED_METHODS ? (
         <SegmentedControl
           aria-labelledby="supplier-method-label"
@@ -498,7 +508,7 @@ function PaymentMethodField({
             aria-invalid={invalid}
             disabled={pending || methods.length === 0}
           >
-            <SelectValue placeholder="Selecione" />
+            <SelectValue placeholder={copyPt.select} />
           </SelectTrigger>
           <SelectContent>
             {methods.map((item) => (
@@ -511,10 +521,10 @@ function PaymentMethodField({
       )}
       {methodsFailed && (
         <Button size="sm" variant="ghost" type="button" onClick={retryMethods}>
-          Recarregar formas
+          {copyPt.reloadShapes}
         </Button>
       )}
-      {invalid && <FieldError match>Selecione uma forma.</FieldError>}
+      {invalid && <FieldError match>{copyPt.selectAShape}</FieldError>}
     </Field>
   );
 }

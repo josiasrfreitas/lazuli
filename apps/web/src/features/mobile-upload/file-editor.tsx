@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import {
   useEffect,
   useRef,
@@ -50,14 +51,14 @@ export function MobileFileEditor(props: EditorProps): ReactElement {
     >
       <Field>
         <Label htmlFor="upload-label">
-          {category.photo ? "Descrição da foto" : "Nome do documento"}
+          {category.photo ? copyPt.photoDescription : copyPt.documentName}
         </Label>
         <Input
           ref={first}
           id="upload-label"
           name="label"
           autoComplete="off"
-          placeholder={category.photo ? "Foto do cadastro" : "Ex.: Diploma de licenciatura"}
+          placeholder={category.photo ? copyPt.registrationPhoto : copyPt.eGBachelorsDegree}
           size="sm"
           maxLength={100}
           value={label}
@@ -78,10 +79,10 @@ export function MobileFileEditor(props: EditorProps): ReactElement {
       {error && <ToastAlert variant="destructive">{error}</ToastAlert>}
       <div className="flex flex-wrap justify-end gap-2">
         <Button type="button" variant="secondary" size="sm" disabled={busy} onClick={onBack}>
-          {compact ? "Cancelar" : "Voltar"}
+          {compact ? copyPt.cancel : copyPt.back2}
         </Button>
         <Button type="submit" size="sm" disabled={busy}>
-          {busy ? "Enviando…" : "Enviar arquivo"}
+          {busy ? copyPt.sendingProgress : copyPt.sendFile}
         </Button>
       </div>
     </form>
@@ -103,13 +104,13 @@ function useFileEditor({ category, onSend, onBusyChange }: EditorProps): FileEdi
     event.preventDefault();
     if (busy || invalidFile) return;
     if (!label.trim()) {
-      setLabelError("Dê um nome ao documento.");
+      setLabelError(copyPt.giveTheDocumentAName);
       first.current?.focus();
       return;
     }
     const file = files[0];
     if (!file) {
-      setError("Selecione um arquivo ou tire uma foto.");
+      setError(copyPt.selectAFileOrTakeAPhoto);
       return;
     }
     await send(file);
@@ -126,9 +127,7 @@ function useFileEditor({ category, onSend, onBusyChange }: EditorProps): FileEdi
         file,
       });
     } catch (error_) {
-      setError(
-        error_ instanceof Error ? error_.message : "Não foi possível enviar. Tente novamente.",
-      );
+      setError(error_ instanceof Error ? error_.message : copyPt.couldNotSendTryAgain);
     } finally {
       setBusy(false);
       onBusyChange?.(false);
@@ -186,7 +185,7 @@ function EditorUpload({
       }}
       onValidationError={setInvalidFile}
       accept={category.photo ? "image/jpeg,image/png" : "application/pdf,image/jpeg,image/png"}
-      acceptLabel={category.photo ? "JPG ou PNG" : "PDF, JPG ou PNG"}
+      acceptLabel={category.photo ? copyPt.jpgOrPng : copyPt.pdfJpgOrPng}
       maxSize={MAX_UPLOAD_BYTES}
       status={busy ? "uploading" : "idle"}
       disabled={busy}

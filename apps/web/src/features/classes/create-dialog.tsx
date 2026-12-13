@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import { FormDialogFooter } from "~/components/form-dialog-footer";
 import { useRef, useState, type FormEvent, type ReactElement, type RefObject } from "react";
 import { useRouter } from "next/navigation";
@@ -74,7 +75,10 @@ const useCreateClass = ({ onOpenChange, initialSemesterId }: Props): State => {
     const fields = parsed.error.flatten().fieldErrors;
     setErrors(
       Object.fromEntries(
-        Object.entries(fields).map(([key, messages]) => [key, messages?.[0] ?? "Campo inválido."]),
+        Object.entries(fields).map(([key, messages]) => [
+          key,
+          messages?.[0] ?? copyPt.invalidField,
+        ]),
       ),
     );
     const first = Object.keys(fields)[0];
@@ -121,13 +125,13 @@ function CreateBody({ state, open }: { state: State; open: boolean }): ReactElem
       <DialogBody className="mt-4">
         {options.isError && (
           <p role="alert">
-            Não foi possível carregar as opções.{" "}
+            {copyPt.couldNotLoadOptions}{" "}
             <Button type="button" variant="link" onClick={() => void options.refetch()}>
-              Tentar novamente
+              {copyPt.tryAgain2}
             </Button>
           </p>
         )}
-        {options.isPending && <p role="status">Carregando opções…</p>}
+        {options.isPending && <p role="status">{copyPt.loadingOptions}</p>}
         {options.data && <CreateForm state={state} options={options.data} />}
       </DialogBody>
       {state.formError && (
@@ -137,7 +141,7 @@ function CreateBody({ state, open }: { state: State; open: boolean }): ReactElem
       )}
       <FormDialogFooter
         form="create-class-form"
-        label="Criar turma"
+        label={copyPt.createClass}
         pendingLabel="Criando…"
         pending={state.create.isPending}
         disabled={!options.data}
@@ -156,9 +160,9 @@ function CreateContent({ state, open }: { state: State; open: boolean }): ReactE
       ref={state.popup}
     >
       <DialogHeader>
-        <DialogTitle>Nova turma</DialogTitle>
+        <DialogTitle>{copyPt.newClass}</DialogTitle>
         <DialogDescription>
-          Defina a modalidade, o docente e os horários da turma.
+          {copyPt.defineTheModalityTheTeacherAndTheClassSchedules}
         </DialogDescription>
       </DialogHeader>
       <CreateBody state={state} open={open} />

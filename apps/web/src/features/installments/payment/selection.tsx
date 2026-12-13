@@ -1,4 +1,6 @@
 "use client";
+import { formatMessage } from "../../../i18n/format-message";
+import copyPt from "../../../i18n/pt";
 import { createContext, useContext, type ReactElement } from "react";
 import { Checkbox, TableCell, TableHead } from "@lazuli/ui";
 import type { FinanceInstallmentRow } from "@lazuli/validators";
@@ -38,7 +40,12 @@ export function PaymentSelectionCheckbox({
   if (!selection) return null;
   return (
     <Checkbox
-      aria-label={`Selecionar ${row.payer.name}, parcela ${row.sequenceNumber}, vencimento ${row.dueDate}`}
+      aria-label={formatMessage(
+        copyPt.formatSelectInstallmentDue,
+        row.payer.name,
+        row.sequenceNumber,
+        row.dueDate,
+      )}
       checked={selection.rows.some((item) => item.installmentId === row.installmentId)}
       disabled={row.collectibleBalanceCents <= 0}
       onCheckedChange={() => selection.toggle(row)}
@@ -54,7 +61,7 @@ export function PaymentSelectionHeaderCheckbox(): ReactElement | null {
   ).length;
   return (
     <Checkbox
-      aria-label="Selecionar recebíveis visíveis"
+      aria-label={copyPt.selectVisibleReceivables}
       disabled={eligible.length === 0}
       checked={count > 0 && count === eligible.length}
       indeterminate={count > 0 && count < eligible.length}

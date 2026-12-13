@@ -1,4 +1,6 @@
 "use client";
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import { useState, type ReactElement } from "react";
 import dynamic from "next/dynamic";
 import {
@@ -24,12 +26,12 @@ const PdfPreview = dynamic(
   {
     loading: () => (
       <div className={shared.preview}>
-        <RegistrationDocumentLoading label="Carregando PDF…" />
+        <RegistrationDocumentLoading label={copyPt.loadingPdf} />
       </div>
     ),
   },
 );
-const NOT_ATTACHED = "Não anexado";
+const NOT_ATTACHED = copyPt.notAttached;
 const ICONS: Record<string, LucideIcon> = {
   PHOTO: FileImage,
   ID: IdCard,
@@ -67,9 +69,9 @@ export function TeacherDocumentBrowser({
   if (documents.loadError)
     return (
       <div className={styles.loading} role="alert">
-        <p>Não foi possível carregar os anexos.</p>
+        <p>{copyPt.couldNotLoadAttachments}</p>
         <Button variant="secondary" size="sm" onClick={() => void documents.refresh()}>
-          Tentar novamente
+          {copyPt.tryAgain2}
         </Button>
       </div>
     );
@@ -88,10 +90,10 @@ function TeacherFilePreview({ file }: { file: File }): ReactElement {
     return <PdfPreview src={src} title={file.label} showOpenLink={false} />;
   return (
     <div className={shared.preview} data-photo={file.kind === "PHOTO"}>
-      {state === "loading" && <RegistrationDocumentLoading label="Carregando imagem…" />}
+      {state === "loading" && <RegistrationDocumentLoading label={copyPt.loadingImage} />}
       {state === "error" ? (
         <div className={shared.empty} role="alert">
-          <p>Não foi possível abrir a imagem.</p>
+          <p>{copyPt.couldNotOpenImage}</p>
           <Button
             size="sm"
             variant="secondary"
@@ -100,7 +102,7 @@ function TeacherFilePreview({ file }: { file: File }): ReactElement {
               setAttempt((value) => value + 1);
             }}
           >
-            Tentar novamente
+            {copyPt.tryAgain2}
           </Button>
         </div>
       ) : (
@@ -126,7 +128,7 @@ function TeacherDocumentChoices({
   onSelect: (id: string) => void;
 }): ReactElement {
   return (
-    <div className={styles.strip} role="group" aria-label="Selecionar documento do docente">
+    <div className={styles.strip} role="group" aria-label={copyPt.selectTeacherDocument}>
       {slots.map((slot) => {
         const SlotIcon = ICONS[slot.kind] ?? FileText;
         return (
@@ -136,7 +138,7 @@ function TeacherDocumentChoices({
             className={shared.documentChoice}
             aria-pressed={selected.id === slot.id}
             title={slot.label}
-            aria-label={`${slot.label} · ${slot.file ? "Anexado" : NOT_ATTACHED}`}
+            aria-label={`${slot.label} · ${slot.file ? copyPt.attached : NOT_ATTACHED}`}
             onClick={(event) => {
               onSelect(slot.id);
               event.currentTarget.scrollIntoView({ block: "nearest", inline: "nearest" });
@@ -150,7 +152,7 @@ function TeacherDocumentChoices({
               {slot.file ? (
                 <>
                   <Check aria-hidden="true" />
-                  Anexado
+                  {copyPt.attached}
                 </>
               ) : (
                 NOT_ATTACHED
@@ -178,7 +180,9 @@ function TeacherDocumentStage({
     <div className={shared.documentStage}>
       <div className={shared.previewTitle}>
         <h4>{selected.label}</h4>
-        <span className={shared.documentStatus}>{selected.file ? "Anexado" : NOT_ATTACHED}</span>
+        <span className={shared.documentStatus}>
+          {selected.file ? copyPt.attached : NOT_ATTACHED}
+        </span>
       </div>
       {selected.file ? (
         <TeacherFilePreview key={selected.file.id} file={selected.file} />
@@ -187,16 +191,16 @@ function TeacherDocumentStage({
           <div className={shared.documentPlaceholder}>
             <Icon aria-hidden="true" />
             <div>
-              <p>Adicione este documento ao cadastro</p>
+              <p>{copyPt.addThisDocumentToTheRegistration}</p>
               <span>
                 {category.customLabel
-                  ? "Escolha um título para identificar o anexo."
-                  : "Envie pelo computador ou pela câmera do celular."}
+                  ? copyPt.chooseATitleToIdentifyTheAttachment
+                  : copyPt.sendThroughComputerOrCellPhoneCamera}
               </span>
             </div>
             <Button size="compact-responsive" onClick={() => onUpload(category)}>
               <Plus aria-hidden="true" />
-              Anexar documento
+              {copyPt.attachDocument}
             </Button>
           </div>
         </div>
@@ -210,15 +214,15 @@ function TeacherDocumentStage({
             rel="noreferrer"
           >
             <ExternalLink aria-hidden="true" />
-            Abrir original
+            {copyPt.openOriginal}
           </a>
           <Button variant="ghost" size="sm" onClick={() => onUpload(category)}>
-            {selected.kind === "PHOTO" ? "Trocar foto" : "Adicionar outro"}
+            {selected.kind === "PHOTO" ? copyPt.switchPhoto : copyPt.addOther}
           </Button>
           <Button
             variant="ghost"
             size="icon-sm"
-            aria-label={`Remover ${selected.label}`}
+            aria-label={formatMessage(copyPt.formatRemove, selected.label)}
             onClick={() => onRemove(selected.file!.id)}
           >
             <Trash2 />

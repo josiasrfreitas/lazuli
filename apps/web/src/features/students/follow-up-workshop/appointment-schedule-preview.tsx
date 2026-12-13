@@ -1,3 +1,4 @@
+import copyPt from "../../../i18n/pt";
 import { useState, type ReactElement } from "react";
 import { ToastAlert } from "@lazuli/ui";
 import type { AppointmentSnapshot } from "@lazuli/validators";
@@ -15,8 +16,8 @@ type Props = { onClose: () => void; onSave: (row: PreviewAppointment) => void };
 export function AppointmentSchedulePreview(props: Props): ReactElement {
   return (
     <TaskDialog
-      title="Agendar atendimento"
-      description="Simulação · o atendimento será adicionado apenas a este exemplo."
+      title={copyPt.bookAppointment}
+      description={copyPt.simulationAppointmentWillBeAddedOnlyExample}
       firstField="appointment-purpose"
       formId="workshop-schedule"
       submitLabel="Agendar atendimento"
@@ -43,7 +44,7 @@ export function ScheduleForm({ onSave }: Props): ReactElement {
       end <= start ||
       !note.trim()
     ) {
-      setError("Informe uma data válida, horários de início e fim e o motivo do atendimento.");
+      setError(copyPt.enterValidDateStartEndTimesReasonAppointment);
       return;
     }
     onSave(makeAppointment({ date: parsed, start, end, purpose, note }));
@@ -66,8 +67,8 @@ export function ScheduleForm({ onSave }: Props): ReactElement {
       </div>
       <NarrativeField
         name="plannedContent"
-        label="Motivo do atendimento"
-        placeholder="O que precisa ser trabalhado neste encontro"
+        label={copyPt.reasonForTheAssistance}
+        placeholder={copyPt.whatNeedsToBeWorkedOnOnThisDate}
         value={note}
         onChange={setNote}
       />
@@ -95,7 +96,7 @@ function makeAppointment({ date, start, end, purpose, note }: ScheduleDraft): Pr
     day: `${day} ${month}`,
     time: `${start}–${end}`,
     purpose: purposes[purpose],
-    teacher: "Docente a definir",
+    teacher: copyPt.teacherTbd,
     note: note.trim(),
     status: "SCHEDULED",
   };

@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../../i18n/pt";
 import { useState, type RefObject, type ReactElement } from "react";
 import { expenseInstallments } from "@lazuli/domain";
 import { expenseScheduleSchema } from "@lazuli/validators";
@@ -42,10 +42,10 @@ export function ExpenseTerms({
   return (
     <>
       <div className="grid grid-cols-2 gap-3">
-        <ExpenseAmountField label="Valor total" amount={amount} setAmount={setAmount} />
+        <ExpenseAmountField label={copyPt.totalValue} amount={amount} setAmount={setAmount} />
         <ExpenseMonthField value={competence} onChange={setCompetence} />
         <Field>
-          <Label htmlFor="expense-count">Nº de parcelas</Label>
+          <Label htmlFor="expense-count">{copyPt.numberOfInstallments}</Label>
           <Input
             invalid={Boolean(countError)}
             id="expense-count"
@@ -60,14 +60,14 @@ export function ExpenseTerms({
         </Field>
         <Field>
           <Label htmlFor="expense-due">
-            {installmentCount > 1 ? "1º vencimento" : "Vencimento"}
+            {installmentCount > 1 ? copyPt.value1StDueDate : copyPt.dueDate}
           </Label>
           <Input
             id="expense-due"
             name="dueDate"
             autoComplete="off"
             inputMode="numeric"
-            placeholder="DD/MM/AAAA"
+            placeholder={copyPt.ddMmYyyy}
             value={due}
             onChange={(event) => setDue(maskDateBR(event.target.value))}
           />
@@ -86,12 +86,12 @@ function ExpenseSchedulePreview({
   rows: ReturnType<typeof expenseInstallments>;
 }): ReactElement {
   return (
-    <Table aria-label="Prévia das parcelas" density="compact" className="min-w-0">
+    <Table aria-label={copyPt.priorToInstallments} density="compact" className="min-w-0">
       <TableHeader>
         <TableRow interactive={false}>
-          <TableHead>Parcela</TableHead>
-          <TableHead>Vencimento</TableHead>
-          <TableHead numeric>Valor</TableHead>
+          <TableHead>{copyPt.installment}</TableHead>
+          <TableHead>{copyPt.dueDate}</TableHead>
+          <TableHead numeric>{copyPt.amount}</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -130,7 +130,7 @@ export function ExpenseAmountField({
         id="expense-amount"
         name="amount"
         autoComplete="off"
-        placeholder="R$ 0,00"
+        placeholder={copyPt.r000}
         value={amount}
         onValueChange={setAmount}
       />
@@ -142,7 +142,7 @@ export function ExpenseAmountField({
 export function ExpenseMonthField({
   value,
   onChange,
-  label = "Competência",
+  label = copyPt.billingPeriod,
   first,
   error,
 }: {
@@ -162,7 +162,7 @@ export function ExpenseMonthField({
         name="competence"
         autoComplete="off"
         inputMode="numeric"
-        placeholder="MM/AAAA"
+        placeholder={copyPt.mmYyyy}
         value={value}
         onChange={(event) =>
           onChange(

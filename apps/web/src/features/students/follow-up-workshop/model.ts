@@ -1,4 +1,5 @@
-const WORKSHOP_AUTHOR = "Agora · Você";
+import copyPt from "../../../i18n/pt";
+const WORKSHOP_AUTHOR = copyPt.nowYou;
 export type RecordStatus = "OPEN" | "IN_PROGRESS" | "CONCLUDED";
 export type Entry = { title: string; body: string; date: string };
 export type Case = {
@@ -44,51 +45,51 @@ export type Draft = {
   response: string;
 };
 export const ACTION_LABELS: Record<ActionKind, string> = {
-  occurrence: "Registrar ocorrência",
-  create: "Abrir intervenção",
-  note: "Registrar evolução",
-  start: "Iniciar atuação",
-  conclude: "Concluir intervenção",
-  reopen: "Reabrir intervenção",
-  assign: "Alterar responsável",
-  link: "Vincular ocorrências",
-  complement: "Complementar relato",
+  occurrence: copyPt.logIncident,
+  create: copyPt.openIntervention,
+  note: copyPt.registerEvolution,
+  start: copyPt.startActing,
+  conclude: copyPt.concludeIntervention,
+  reopen: copyPt.reopenIntervention,
+  assign: copyPt.changeResponsible,
+  link: copyPt.linkIncidents,
+  complement: copyPt.complementaryAccount,
 };
 export const STATUS_LABELS: Record<RecordStatus, string> = {
-  OPEN: "A iniciar",
-  IN_PROGRESS: "Em andamento",
-  CONCLUDED: "Concluída",
+  OPEN: copyPt.starting,
+  IN_PROGRESS: copyPt.inProgress,
+  CONCLUDED: copyPt.completedFeminine,
 };
 const INITIAL_STATE: WorkshopState = {
   cases: [
     {
       id: "writing",
-      title: "Ganhar autonomia na escrita",
-      teacher: "Beatriz Albuquerque",
-      objective: "Organizar pequenas frases com mais segurança, sem depender do modelo no quadro.",
-      nextStep: "Retomar o texto com apoio de palavras-chave e comparar com a primeira versão.",
+      title: copyPt.gainingAutonomyInWriting,
+      teacher: copyPt.beatrizAlbuquerque,
+      objective: copyPt.organizeSmallPhrasesMoreSafelyWithoutDependingModelFrame,
+      nextStep: copyPt.resumeTextKeywordSupportCompareFirstVersion,
       due: "15/10/2026",
       status: "IN_PROGRESS",
       occurrenceIds: ["writing-lesson"],
       history: [
         {
-          title: "Primeiro retorno",
+          title: copyPt.firstReturn,
           date: "12 out · Beatriz Albuquerque",
-          body: "Conseguiu escrever três frases com palavras-chave. Ainda pede confirmação antes de entregar.",
+          body: copyPt.heWasAbleWriteThreePhrasesHeDeliversThem,
         },
         {
-          title: "Atuação iniciada",
+          title: copyPt.actionInitiated,
           date: "08 out · Beatriz Albuquerque",
-          body: "Combinamos dez minutos de escrita orientada ao final da aula.",
+          body: copyPt.weAgreedTenMinutesWritingOrientedEndLesson,
         },
       ],
     },
     {
       id: "participation",
-      title: "Participar das atividades em dupla",
-      teacher: "Beatriz Albuquerque",
-      objective: "Ajudar a aluna a participar com segurança das conversas em dupla.",
-      nextStep: "Observar participação na próxima atividade oral.",
+      title: copyPt.participateInTheActivitiesInPairs,
+      teacher: copyPt.beatrizAlbuquerque,
+      objective: copyPt.helpStudentParticipateSafelyDoubleConversations,
+      nextStep: copyPt.observeParticipationInTheNextOralActivity,
       due: "09/10/2026",
       status: "OPEN",
       occurrenceIds: [],
@@ -96,18 +97,18 @@ const INITIAL_STATE: WorkshopState = {
     },
     {
       id: "adaptation",
-      title: "Adaptação à nova turma",
+      title: copyPt.adaptationToTheNewClass,
       teacher: "Rafael Lima",
-      objective: "Acolher a aluna na transição para o novo grupo.",
+      objective: copyPt.welcomeStudentTransitionNewGroup,
       nextStep: "",
       due: "25/09/2026",
       status: "CONCLUDED",
       occurrenceIds: [],
       history: [
         {
-          title: "Intervenção concluída",
+          title: copyPt.interventionCompleted,
           date: "25 set · Rafael Lima",
-          body: "A aluna está integrada ao grupo e participa das atividades sem apoio adicional.",
+          body: copyPt.studentIntegratedIntoGroupParticipatesActivitiesWithoutAdditionalSupport,
         },
       ],
     },
@@ -115,20 +116,20 @@ const INITIAL_STATE: WorkshopState = {
   occurrences: [
     {
       id: "writing-lesson",
-      title: "Dificuldade para iniciar o texto",
+      title: copyPt.difficultyStartingText,
       lesson: "07/10/2026 · Connect 1",
       category: "Aprendizagem",
-      body: "Na atividade de escrita, aguardou o modelo no quadro antes de começar. Com apoio individual, conseguiu organizar as primeiras frases.",
-      response: "Retomei as instruções com um exemplo e propus começar com palavras-chave.",
+      body: copyPt.inWritingActivityHeWaitedModelOrganizeFirstSentences,
+      response: copyPt.iRetookInstructionsExampleIProposedStartingKeywords,
       notes: [],
     },
     {
       id: "oral-lesson",
-      title: "Pouca participação na conversa",
+      title: copyPt.lowParticipationInTheConversation,
       lesson: "12/10/2026 · Connect 1",
       category: "Participação",
-      body: "Preferiu observar a dupla durante a atividade oral, mesmo conhecendo o vocabulário.",
-      response: "Convidei a aluna a ensaiar uma resposta comigo antes de falar com a colega.",
+      body: copyPt.hePreferredObservePairDuringOralHeKnewVocabulary,
+      response: copyPt.iInvitedStudentRehearseAnswerMeSpokeHerColleague,
       notes: [],
     },
   ],

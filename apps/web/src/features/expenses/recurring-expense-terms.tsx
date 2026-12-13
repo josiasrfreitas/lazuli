@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../../i18n/pt";
 import { useState, type ReactElement } from "react";
 import {
   Field,
@@ -31,7 +31,7 @@ function DateField({
         size="sm"
         autoComplete="off"
         inputMode="numeric"
-        placeholder="DD/MM/AAAA"
+        placeholder={copyPt.ddMmYyyy}
         value={value}
         invalid={Boolean(error)}
         onChange={(event) => setValue(maskDateBR(event.target.value))}
@@ -57,14 +57,14 @@ export function RecurringExpenseTerms({
     <>
       <div className="flex flex-wrap items-start gap-3">
         <div className="w-32 max-w-full">
-          <ExpenseAmountField amount={amount} setAmount={setAmount} label="Valor mensal" />
+          <ExpenseAmountField amount={amount} setAmount={setAmount} label={copyPt.monthlyAmount} />
         </div>
-        <DateField name="startsOn" label="Início da vigência" error={fieldError("startsOn")} />
-        <DateField name="dueDate" label="1º vencimento" error={fieldError("dueDate")} />
+        <DateField name="startsOn" label={copyPt.initiation} error={fieldError("startsOn")} />
+        <DateField name="dueDate" label={copyPt.value1StDueDate} error={fieldError("dueDate")} />
       </div>
       <div className="flex flex-wrap items-start gap-3">
         <Field>
-          <Label id="expense-end-mode">Fim da vigência</Label>
+          <Label id="expense-end-mode">{copyPt.endOfValidity}</Label>
           <SegmentedControl
             aria-labelledby="expense-end-mode"
             size="sm"
@@ -74,19 +74,19 @@ export function RecurringExpenseTerms({
             }}
           >
             <SegmentedControlItem type="button" value="fixed">
-              Até uma data
+              {copyPt.untilADate}
             </SegmentedControlItem>
             <SegmentedControlItem type="button" value="open">
-              Até cancelar
+              {copyPt.untilYouCancel}
             </SegmentedControlItem>
           </SegmentedControl>
         </Field>
-        {fixed && <DateField name="endsOn" label="Data final" error={fieldError("endsOn")} />}
+        {fixed && <DateField name="endsOn" label={copyPt.finalDate} error={fieldError("endsOn")} />}
       </div>
       <small className="text-muted-foreground">
         {fixed
-          ? "A última competência é o mês da data final."
-          : "Os primeiros 12 vencimentos ficam disponíveis ao salvar."}
+          ? copyPt.lastCompetencyMonthFinalDate
+          : copyPt.theFirst12DueDatesAreAvailableWhenSaving}
       </small>
     </>
   );
@@ -102,17 +102,17 @@ export function ExpenseKindField({
   return (
     <SegmentedControl
       size="sm"
-      aria-label="Tipo de despesa"
+      aria-label={copyPt.typeOfExpense}
       value={recurring ? "monthly" : "purchase"}
       onValueChange={(value) => {
         if (value) onChange(value === "monthly");
       }}
     >
       <SegmentedControlItem type="button" value="purchase">
-        Compra
+        {copyPt.purchase}
       </SegmentedControlItem>
       <SegmentedControlItem type="button" value="monthly">
-        Recorrência mensal
+        {copyPt.monthlyRecurrence}
       </SegmentedControlItem>
     </SegmentedControl>
   );

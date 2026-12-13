@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import { useEffect, useMemo, type ReactElement } from "react";
 import { documentToastKey, fileJobState, notifyFileJob } from "~/features/shared/file-job-toast";
 import { Button, FileUpload, type FileUploadProps, ToastAlert } from "@lazuli/ui";
@@ -75,7 +76,7 @@ function CaptureHeading({ props, busy }: { props: CaptureProps; busy: boolean })
       {!props.hideBack && (
         <div className={styles.backAction}>
           <Button variant="ghost" disabled={busy} onClick={props.onBack}>
-            <ArrowLeft /> Voltar aos anexos
+            <ArrowLeft /> {copyPt.backToAttachments}
           </Button>
         </div>
       )}
@@ -118,12 +119,10 @@ function CaptureStateView({
         result={result}
         previews={previews}
       />
-      {tracking.error && (
-        <p role="status">Não foi possível atualizar a leitura. A foto enviada foi preservada.</p>
-      )}
+      {tracking.error && <p role="status">{copyPt.unableUpdateReadingPhotoSentWasPreserved}</p>}
       <div className={styles.backAction}>
         <Button type="button" variant="secondary" onClick={props.onBack}>
-          {props.doneLabel ?? "Continuar com os anexos"}
+          {props.doneLabel ?? copyPt.continueWithAttachments}
         </Button>
       </div>
     </>
@@ -147,8 +146,8 @@ function CaptureBody({ state, document, camera, dropzone }: CapturePickerProps):
   if (state.source)
     return (
       <div className={styles.stack}>
-        <h3>Ajuste o recorte</h3>
-        <p>Arraste os quatro cantos até as bordas do documento.</p>
+        <h3>{copyPt.adjustTheClipping}</h3>
+        <p>{copyPt.dragFourCornersEdgesDocument}</p>
         <div className={styles.editor} ref={state.host} />
       </div>
     );
@@ -157,7 +156,7 @@ function CaptureBody({ state, document, camera, dropzone }: CapturePickerProps):
       {pdfUrl ? (
         <>
           <PdfPreview src={pdfUrl} title={state.pdf?.name ?? document.title} />
-          <p>O PDF será enviado inteiro. Confira os dados cadastrais manualmente.</p>
+          <p>{copyPt.thePdfWillBeSentWholeRegistrationDataManually}</p>
         </>
       ) : (
         <CapturePreviews pages={state.pages} document={document} />
@@ -205,8 +204,8 @@ function filePickerProps({
   };
 }
 function captureAcceptLabel(isPhoto: boolean, reverse: boolean): string {
-  if (reverse) return "Foto do verso · JPG ou PNG";
-  return isPhoto ? "Foto · JPG ou PNG" : DOCUMENT_ACCEPT_LABEL;
+  if (reverse) return copyPt.pictureOfTheVerseJpgOrPng;
+  return isPhoto ? copyPt.photoJpgOrPng : DOCUMENT_ACCEPT_LABEL;
 }
 function CapturePreviews({
   pages,
@@ -221,9 +220,11 @@ function CapturePreviews({
         <figure key={index}>
           <img
             src={page.toDataURL("image/jpeg", PREVIEW_QUALITY)}
-            alt={index ? "Verso recortado" : document.title}
+            alt={index ? copyPt.cutBack : document.title}
           />
-          <figcaption>{document.extracts ? (index ? "Verso" : "Frente") : "Prévia"}</figcaption>
+          <figcaption>
+            {document.extracts ? (index ? copyPt.back : copyPt.front) : copyPt.preview}
+          </figcaption>
         </figure>
       ))}
     </div>
@@ -243,19 +244,17 @@ function CaptureActions({
           <>
             <Button loading={state.busy} onClick={() => void state.send()}>
               {!state.pdf && document.extracts && state.pages.length === 1
-                ? "Enviar somente frente"
-                : "Enviar arquivo"}
+                ? copyPt.sendForwardOnly
+                : copyPt.sendFile}
             </Button>
             <Button variant="ghost" disabled={state.busy} onClick={state.reset}>
-              Refazer seleção
+              {copyPt.redoSelection}
             </Button>
           </>
         )}
       </div>
       {document.extracts && state.pages.length === 1 && (
-        <p>
-          Adicione o verso acima para uma leitura completa. Frente e verso serão processados juntos.
-        </p>
+        <p>{copyPt.addAboveVerseFullReadFrontWillProcessedTogether}</p>
       )}
     </>
   );

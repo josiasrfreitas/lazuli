@@ -1,3 +1,5 @@
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import type { StaffRole } from "@lazuli/auth";
 import type { RouterOutputs } from "@lazuli/api";
 import { navSectionsFor } from "~/components/app-shell/nav-items";
@@ -31,16 +33,16 @@ export function pageCommands(role: StaffRole): Command[] {
   return navSectionsFor(role).flatMap((section) => {
     const pages = section.items.flatMap((item) =>
       item.href === "/turmas"
-        ? [item, { href: "/turmas/formacao", label: "Formação de turmas" }]
+        ? [item, { href: "/turmas/formacao", label: copyPt.classSetup }]
         : [item],
     );
     return pages.map((item) => ({
       id: `page:${item.href}`,
       kind: "page" as const,
       title: item.label,
-      description: section.label ?? "Página inicial",
+      description: section.label ?? copyPt.home3,
       href: item.href,
-      section: section.label ?? "Sistema",
+      section: section.label ?? copyPt.system,
       keywords: ALIASES[item.href] ?? [],
       icon: pageIcon(item.href),
     }));
@@ -59,29 +61,29 @@ export function studentActions(id: string): CommandAction[] {
   return [
     {
       id: `student:${id}:pedagogy`,
-      title: "Abrir Pedagógico",
-      description: "Matrícula, frequência e acompanhamento",
+      title: copyPt.openAcademic,
+      description: copyPt.enrollmentAttendanceAndMonitoring,
       href: `${path}?secao=pedagogico`,
       icon: "pedagogy",
     },
     {
       id: `student:${id}:finance`,
-      title: "Abrir Financeiro",
-      description: "Saldos, parcelas e tratativas",
+      title: copyPt.openFinancial,
+      description: copyPt.balancesInstallmentsAndTreatatives,
       href: `${path}?secao=financeiro`,
       icon: "finance",
     },
     {
       id: `student:${id}:follow-up`,
-      title: "Ver acompanhamento",
-      description: "Ocorrências e intervenções",
+      title: copyPt.seeFollowUp,
+      description: copyPt.eventsAndInterventions,
       href: `${path}?secao=pedagogico#acompanhamento`,
       icon: "pedagogy",
     },
     {
       id: `student:${id}:receivables`,
-      title: "Ver recebíveis",
-      description: "Todas as cobranças deste aluno",
+      title: copyPt.viewReceipts,
+      description: copyPt.allChargesOfThisStudent,
       href: `/recebiveis?aluno=${encodeURIComponent(id)}`,
       icon: "finance",
     },
@@ -94,9 +96,9 @@ export function contextCommands(role: StaffRole, pathname: string): Command[] {
   if (!student) return [];
   return studentActions(student).map((action) => ({
     ...action,
-    title: action.title.replace("Abrir ", "") + " deste aluno",
+    title: action.title.replace("Abrir ", "") + (" " + copyPt.ofThisStudent),
     kind: "action",
-    section: "Nesta página",
+    section: copyPt.onThisPage,
     keywords: [action.title, action.description],
   }));
 }
@@ -110,8 +112,8 @@ export function entityCommands(data: Lookup | undefined): Command[] {
       id: `teacher:${row.id}`,
       kind: "teacher",
       title: row.name,
-      description: "Agenda e turmas do docente",
-      section: "Docentes",
+      description: copyPt.teachersScheduleAndClasses,
+      section: copyPt.teachers,
       href: `/professores/${row.id}`,
       icon: "teacher",
       keywords: [],
@@ -121,8 +123,8 @@ export function entityCommands(data: Lookup | undefined): Command[] {
       id: `class:${row.id}`,
       kind: "class",
       title: row.name,
-      description: `${row.code} · ${row.semester}${row.status === "ACTIVE" ? "" : " · Arquivada"}`,
-      section: "Turmas",
+      description: `${row.code} · ${row.semester}${row.status === "ACTIVE" ? "" : " " + copyPt.bulletFiled}`,
+      section: copyPt.classes,
       href: `/turmas/${row.id}`,
       icon: "class",
       keywords: [row.code],
@@ -132,8 +134,8 @@ export function entityCommands(data: Lookup | undefined): Command[] {
       id: `lead:${row.id}`,
       kind: "lead",
       title: row.name,
-      description: "Cadastro e próximos passos",
-      section: "Interessados",
+      description: copyPt.registerAndNextSteps,
+      section: copyPt.prospects,
       href: `/interessados/${row.id}`,
       icon: "lead",
       keywords: [],
@@ -150,8 +152,8 @@ function studentEntityCommands(rows: Lookup["students"]): Command[] {
     description:
       row.classes.length > 0
         ? row.classes.map((group) => group.name).join(" · ")
-        : "Sem matrícula vigente",
-    section: "Alunos",
+        : copyPt.noCurrentEnrollment,
+    section: copyPt.students,
     href: `/alunos/${row.id}?secao=pedagogico`,
     icon: "student",
     keywords: [],
@@ -160,8 +162,8 @@ function studentEntityCommands(rows: Lookup["students"]): Command[] {
       ...studentActions(row.id),
       ...row.classes.map((group): CommandAction => ({
         id: `class:${group.id}`,
-        title: `Abrir turma ${group.name}`,
-        description: "Turma atual do aluno",
+        title: formatMessage(copyPt.formatOpenClass, group.name),
+        description: copyPt.currentStudentClass,
         href: `/turmas/${group.id}`,
         icon: "class",
       })),

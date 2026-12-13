@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../../i18n/pt";
 import { useEffect, useId, useRef, useState, type ReactElement } from "react";
 import { Copy } from "lucide-react";
 import type { RouterOutputs } from "@lazuli/api";
@@ -15,7 +15,7 @@ import {
 import { trpc } from "~/lib/trpc";
 import type { FormProps } from "./contract-form-fields";
 import { PartyPicker, type ContractPartyOption } from "./party-picker";
-import { InlinePersonFields, PersonDocument } from "./contract-person-fields";
+import { InlinePersonFields, PayerDocument } from "./contract-person-fields";
 
 type PayerProps = Pick<FormProps, "fields" | "errors" | "change"> & {
   showCopyHint?: boolean;
@@ -92,8 +92,8 @@ function studentSource(fields: PayerProps["fields"], profile?: Profile): Source 
   if (fields.studentMode === "create")
     return {
       name: fields.studentDraftName,
-      documentType: fields.studentDocumentType,
-      documentNumber: fields.studentDocumentNumber,
+      documentType: fields.studentCpf.trim() ? "CPF" : "RG",
+      documentNumber: fields.studentCpf.trim() || fields.studentRg,
       phone: fields.studentPhone,
       email: fields.studentEmail,
     };
@@ -106,8 +106,8 @@ function guardianSource(fields: PayerProps["fields"], profile?: Profile): Source
     if (fields.studentGuardianMode !== "create") return null;
     return {
       name: fields.studentGuardianName,
-      documentType: fields.studentGuardianDocumentType,
-      documentNumber: fields.studentGuardianDocumentNumber,
+      documentType: fields.studentGuardianCpf.trim() ? "CPF" : "RG",
+      documentNumber: fields.studentGuardianCpf.trim() || fields.studentGuardianRg,
       phone: fields.studentGuardianPhone,
       email: fields.studentGuardianEmail,
     };
@@ -158,9 +158,7 @@ function PayerCopyButton({
     <Tooltip open={hint.open} onOpenChange={hint.onOpenChange} triggerId={triggerId}>
       <PayerCopyTrigger {...{ triggerId, fromGuardian, copySource, copy }} />
       <TooltipContent side="top" align="end">
-        {fromGuardian
-          ? "Copiar dados do responsável para o pagador"
-          : "Copiar dados do aluno para o pagador"}
+        {fromGuardian ? copyPt.copyDataFromThePayerToThePayer : copyPt.copyStudentDataToThePayer}
       </TooltipContent>
     </Tooltip>
   );
@@ -182,9 +180,7 @@ function PayerCopyTrigger({
       id={triggerId}
       render={
         <Button
-          aria-label={
-            fromGuardian ? "Copiar responsável para pagador" : "Copiar aluno para pagador"
-          }
+          aria-label={fromGuardian ? copyPt.copyResponsibleToPayer : copyPt.copyStudentToPayer}
           type="button"
           variant="ghost"
           size="icon-sm"
@@ -376,9 +372,7 @@ export function ContractPayerFields({
           {...{ fields, errors, tag, showCopy, showCopyHint, expanded, setCopiedComplete }}
           change={edit}
         />
-        {showDraftFields && (
-          <PersonDocument fields={fields} errors={errors} change={editDetails} kind="payer" />
-        )}
+        {showDraftFields && <PayerDocument fields={fields} errors={errors} change={editDetails} />}
       </FormRow>
       {showDraftFields && (
         <InlinePersonFields fields={fields} errors={errors} change={editDetails} kind="payer" />
@@ -448,12 +442,12 @@ function SelectedPayerDetails({
   return (
     <div className="space-y-3">
       <FormRow columns={2}>
-        <PayerValue label="Nome do pagador" value={fields.payerName} onClear={onClear} />
-        <PayerValue label="CPF ou RG" value={fields.payerDocumentNumber} />
+        <PayerValue label={copyPt.payerName} value={fields.payerName} onClear={onClear} />
+        <PayerValue label={copyPt.cpfOrRg} value={fields.payerDocumentNumber} />
       </FormRow>
       <FormRow columns={2}>
-        <PayerValue label="Telefone" value={fields.payerPhone} />
-        <PayerValue label="E-mail" value={fields.payerEmail} />
+        <PayerValue label={copyPt.phone} value={fields.payerPhone} />
+        <PayerValue label={copyPt.email} value={fields.payerEmail} />
       </FormRow>
     </div>
   );

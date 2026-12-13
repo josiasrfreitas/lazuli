@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../i18n/pt.json";
 import { type ReactElement } from "react";
 import { ChevronDown, X } from "lucide-react";
 import { Button } from "./button";
@@ -19,7 +19,7 @@ export type {
 function chipLabel(field: TableFilterField): string {
   if (field.kind === "toggle") return field.label;
   if ((field.kind === "options" || field.kind === "remote-options") && field.selected.length > 2) {
-    const all = activeMatch(field) === "all" ? ", todas" : "";
+    const all = activeMatch(field) === "all" ? copyPt.suffixAllOfThem : "";
     return `${field.label} (${field.selected.length}${all})`;
   }
   return `${field.label}: ${summary(field)}`;
@@ -138,11 +138,11 @@ export function TableFilterChips({
             />
           }
         >
-          Filtros ativos · {active.length}
+          {copyPt.activeFiltersSeparator} {active.length}
           <ChevronDown aria-hidden="true" className="size-3" />
         </PopoverTrigger>
         <PopoverContent
-          aria-label="Filtros ativos"
+          aria-label={copyPt.activeFilters}
           align="end"
           motion="unfold"
           className="w-[min(18rem,calc(100vw-2rem))] p-2"
@@ -179,7 +179,7 @@ function ClearAllFilters({
             variant="secondary"
             size="icon-sm"
             className="rounded-l-none border-l-0 text-muted-foreground hover:text-destructive"
-            aria-label="Limpar todos os filtros"
+            aria-label={copyPt.clearAllFilters}
             data-filter-clear=""
             onClick={clear}
           >
@@ -187,7 +187,7 @@ function ClearAllFilters({
           </Button>
         }
       />
-      <TooltipContent>Limpar todos os filtros</TooltipContent>
+      <TooltipContent>{copyPt.clearAllFilters}</TooltipContent>
     </Tooltip>
   );
 }

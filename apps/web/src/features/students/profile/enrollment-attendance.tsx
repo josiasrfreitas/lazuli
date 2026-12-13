@@ -1,3 +1,5 @@
+import { formatMessage } from "../../../i18n/format-message";
+import copyPt from "../../../i18n/pt";
 import type { ReactElement } from "react";
 import { CircleAlert } from "lucide-react";
 import { cn } from "@lazuli/ui";
@@ -21,7 +23,7 @@ export function EnrollmentAttendance({
   enrollmentId: string;
 }): ReactElement {
   return (
-    <section aria-label="Frequência no semestre" className="flex min-w-0 flex-col gap-2">
+    <section aria-label={copyPt.attendanceInTheSemester} className="flex min-w-0 flex-col gap-2">
       <AttendanceSummary attendance={attendance} />
       {attendance.percent !== null && (
         <meter
@@ -30,7 +32,7 @@ export function EnrollmentAttendance({
           max={1}
           value={attendance.percent}
           data-flagged={attendance.flagged || undefined}
-          aria-label="Frequência no semestre"
+          aria-label={copyPt.attendanceInTheSemester}
           aria-valuetext={formatAttendancePercent(attendance.percent)}
         />
       )}
@@ -38,7 +40,7 @@ export function EnrollmentAttendance({
       {attendance.flagged && (
         <p className="flex items-start gap-2 text-sm text-warning">
           <CircleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-          Abaixo de 75%. Acompanhe as ausências.
+          {copyPt.under75PercentFollowTheAbsences}
         </p>
       )}
       <div className="mt-auto pt-1">
@@ -55,9 +57,9 @@ export function EnrollmentAttendance({
 function AttendanceSummary({ attendance }: { attendance: Attendance }): ReactElement {
   return (
     <div className="grid gap-2">
-      <MetricHeading label="Frequência">
-        {attendance.presentMinutes} min de presença + {attendance.compensatedMinutes} min de
-        reposição, em {attendance.heldMinutes} min de aula confirmados.
+      <MetricHeading label={copyPt.attendance}>
+        {attendance.presentMinutes} {copyPt.attendanceMin} {attendance.compensatedMinutes}{" "}
+        {copyPt.minOfMakeupLessonIn} {attendance.heldMinutes} {copyPt.lessonMinConfirmed}
       </MetricHeading>
       <p
         className={cn(
@@ -69,8 +71,14 @@ function AttendanceSummary({ attendance }: { attendance: Attendance }): ReactEle
       </p>
       <p className="text-caption text-muted-foreground">
         {attendance.heldSessions
-          ? `${attendance.presentCount} ${attendance.presentCount === 1 ? "presença" : "presenças"} em ${attendance.heldSessions} ${attendance.heldSessions === 1 ? "aula" : "aulas"}`
-          : "Sem chamadas confirmadas"}
+          ? formatMessage(
+              copyPt.formatIn3,
+              attendance.presentCount,
+              attendance.presentCount === 1 ? copyPt.attendance4 : copyPt.attendanceRecords3,
+              attendance.heldSessions,
+              attendance.heldSessions === 1 ? "aula" : "aulas",
+            )
+          : copyPt.noConfirmedAttendanceRecords}
       </p>
     </div>
   );
@@ -81,13 +89,13 @@ function AttendanceDetail({ attendance }: { attendance: Attendance }): ReactElem
     <div className="grid gap-2">
       <dl className="flex flex-wrap gap-x-6 gap-y-2">
         <div className="flex items-baseline gap-1.5">
-          <dt className="order-2 text-caption text-muted-foreground">min ausentes</dt>
+          <dt className="order-2 text-caption text-muted-foreground">{copyPt.minAbsent}</dt>
           <dd className="order-1 font-numeric text-lg font-semibold tabular-nums">
             {attendance.missingMinutes}
           </dd>
         </div>
         <div className="flex items-baseline gap-1.5">
-          <dt className="order-2 text-caption text-muted-foreground">min repostos</dt>
+          <dt className="order-2 text-caption text-muted-foreground">{copyPt.minRestored}</dt>
           <dd className="order-1 font-numeric text-lg font-semibold tabular-nums">
             {attendance.compensatedMinutes}
           </dd>

@@ -1,5 +1,6 @@
 "use client";
-
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import { useState, type ReactElement } from "react";
 import { CalendarDays, CircleCheck } from "lucide-react";
 
@@ -43,28 +44,28 @@ const INSTALLMENTS: readonly Installment[] = [
     student: "Ana Souza",
     due: "10/08/2026",
     amount: "R$ 480,00",
-    status: { label: "Paga", variant: "success" },
+    status: { label: copyPt.paidFeminine, variant: "success" },
   },
   {
     id: "2",
     student: "Bernardo Nogueira de Alencar",
     due: "05/08/2026",
     amount: "R$ 1.250,00",
-    status: { label: "Vencida", variant: "destructive" },
+    status: { label: copyPt.overdue, variant: "destructive" },
   },
   {
     id: "3",
     student: "Carla Menezes",
     due: "20/08/2026",
     amount: "R$ 320,00",
-    status: { label: "A vencer", variant: "warning" },
+    status: { label: copyPt.upcoming, variant: "warning" },
   },
   {
     id: "4",
     student: "Diego Albuquerque",
     due: "25/08/2026",
     amount: "R$ 640,00",
-    status: { label: "Dispensada", variant: "neutral" },
+    status: { label: copyPt.waivedFeminine, variant: "neutral" },
   },
 ];
 
@@ -74,13 +75,13 @@ function InstallmentHeader({ selectable = true }: { selectable?: boolean }): Rea
       <TableRow interactive={false}>
         {selectable ? (
           <TableHead className="w-12">
-            <span className="sr-only">Seleção</span>
+            <span className="sr-only">{copyPt.selection}</span>
           </TableHead>
         ) : null}
-        <TableHead>Aluno</TableHead>
-        <TableHead>Vencimento</TableHead>
-        <TableHead>Situação</TableHead>
-        <TableHead numeric>Valor</TableHead>
+        <TableHead>{copyPt.student}</TableHead>
+        <TableHead>{copyPt.dueDate}</TableHead>
+        <TableHead>{copyPt.status}</TableHead>
+        <TableHead numeric>{copyPt.amount}</TableHead>
       </TableRow>
     </TableHeader>
   );
@@ -103,14 +104,14 @@ function InstallmentTable(): ReactElement {
           />
         }
       >
-        <Table aria-label="Parcelas de exemplo">
+        <Table aria-label={copyPt.sampleInstallments}>
           <InstallmentHeader />
           <TableBody>
             {INSTALLMENTS.map((installment) => (
               <TableRow key={installment.id} selected={selected.includes(installment.id)}>
                 <TableCell>
                   <Checkbox
-                    aria-label={`Selecionar ${installment.student}`}
+                    aria-label={formatMessage(copyPt.formatSelect, installment.student)}
                     checked={selected.includes(installment.id)}
                     onCheckedChange={(checked) => toggle(installment.id, checked)}
                     size="sm"
@@ -134,10 +135,10 @@ function InstallmentTable(): ReactElement {
 function EmptyTable(): ReactElement {
   return (
     <TableContainer>
-      <Table aria-label="Parcelas sem resultado">
+      <Table aria-label={copyPt.installmentsWithNoResults}>
         <InstallmentHeader selectable={false} />
         <TableBody>
-          <TableEmpty colSpan={4}>Nenhuma parcela corresponde aos filtros aplicados.</TableEmpty>
+          <TableEmpty colSpan={4}>{copyPt.noInstallmentCorrespondsToTheAppliedFilters}</TableEmpty>
         </TableBody>
       </Table>
     </TableContainer>
@@ -147,12 +148,12 @@ function EmptyTable(): ReactElement {
 function LoadingTable(): ReactElement {
   return (
     <TableContainer>
-      <Table aria-busy="true" aria-label="Carregando parcelas">
+      <Table aria-busy="true" aria-label={copyPt.loadingInstallments}>
         <InstallmentHeader selectable={false} />
         <TableBody>
           <TableSkeleton
             columns={4}
-            label="Carregando parcelas…"
+            label={copyPt.loadingInstallmentsProgress}
             numericColumns={[AMOUNT_COLUMN]}
             rows={3}
           />
@@ -163,9 +164,9 @@ function LoadingTable(): ReactElement {
 }
 
 const SITUATIONS: TableFilterOption[] = [
-  { id: "vencida", label: "Vencida" },
-  { id: "a-vencer", label: "A vencer" },
-  { id: "paga", label: "Paga" },
+  { id: "vencida", label: copyPt.overdue },
+  { id: "a-vencer", label: copyPt.upcoming },
+  { id: "paga", label: copyPt.paidFeminine },
 ];
 
 function FilterBar(): ReactElement {
@@ -174,7 +175,7 @@ function FilterBar(): ReactElement {
   const fields: TableFilterField[] = [
     {
       id: "situacao",
-      label: "Situação",
+      label: copyPt.status,
       kind: "options",
       icon: CircleCheck,
       promoted: true,
@@ -185,7 +186,7 @@ function FilterBar(): ReactElement {
     },
     {
       id: "vencimento",
-      label: "Vencimento",
+      label: copyPt.dueDate,
       kind: "period",
       icon: CalendarDays,
       promoted: true,
@@ -214,11 +215,11 @@ export function TableSection(): ReactElement {
   return (
     <DesignSection
       id="tabelas"
-      title="Tabelas, filtros e paginação"
-      description="Cabeçalho, linhas, hover, seleção, vazio e esqueleto na moldura da tabela. A segunda linha mostra o hover aplicado pela página; a terceira está selecionada."
+      title={copyPt.tablesFiltersAndPagination}
+      description={copyPt.tableHeaderRowsHoverSelectionEmptyStateAndLoading}
     >
       <DesignGroup
-        title="Barra de filtros"
+        title={copyPt.filterToolbar}
         note="Filtro ativo em Situação; o resumo abre os filtros ativos e o X limpa tudo."
       >
         <FilterBar />
@@ -226,15 +227,15 @@ export function TableSection(): ReactElement {
       <InstallmentTable />
       <div className="grid gap-4 lg:grid-cols-2">
         <div className="grid gap-2">
-          <h3 className="text-control font-semibold">Estado vazio</h3>
+          <h3 className="text-control font-semibold">{copyPt.emptyState}</h3>
           <EmptyTable />
         </div>
         <div className="grid gap-2">
-          <h3 className="text-control font-semibold">Esqueleto</h3>
+          <h3 className="text-control font-semibold">{copyPt.skeleton}</h3>
           <LoadingTable />
         </div>
       </div>
-      <DesignGroup title="Paginação" note="Anterior e próxima; desabilita nas bordas.">
+      <DesignGroup title={copyPt.pagination} note="Anterior e próxima; desabilita nas bordas.">
         <StandalonePagination />
       </DesignGroup>
     </DesignSection>

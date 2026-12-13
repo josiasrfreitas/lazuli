@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import { useState, type RefObject } from "react";
 import type { RouterOutputs } from "@lazuli/api";
 import { type FinancialTreatmentPreview } from "@lazuli/validators";
@@ -170,7 +171,7 @@ function useTreatmentReview(onClose: () => void, onConfirmed?: () => void): Trea
   return {
     review,
     error: uncertain
-      ? "Não foi possível confirmar o resultado. Verifique a confirmação antes de alterar ou fechar o acordo."
+      ? copyPt.couldNotConfirmResultCheckConfirmationOrClosingAgreement
       : (error ?? save.error?.message),
     uncertain,
     isLocked: () => loading || attempt.locked,
@@ -265,7 +266,7 @@ async function submitTreatment(context: SubmitContext): Promise<void> {
     });
     body.current?.scrollTo({ top: 0 });
   } catch (error_) {
-    setError(error_ instanceof Error ? error_.message : "Não foi possível preparar a tratativa.");
+    setError(error_ instanceof Error ? error_.message : copyPt.couldNotPrepareTheTreatise);
   } finally {
     setLoading(false);
   }

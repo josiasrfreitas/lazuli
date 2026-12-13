@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../i18n/pt.json";
 import { useEffect, useState, type ReactElement, type Dispatch, type SetStateAction } from "react";
 import { cn } from "../lib/utils";
 import { PencilLoader } from "./pencil-loader";
@@ -93,7 +94,7 @@ export function ScheduleCalendar<Event extends CalendarEvent>(
           />
           {status === "loading" && (
             <div className="lz-calendar-loading">
-              <PencilLoader label="Carregando agenda" />
+              <PencilLoader label={copyPt.loadingSchedule} />
             </div>
           )}
         </div>

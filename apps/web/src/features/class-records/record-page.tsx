@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import { StudentAttendanceSection } from "~/features/student-attendance/staff-section";
 import { useState, type ReactElement } from "react";
 import Link from "next/link";
@@ -20,7 +21,7 @@ export function ClassRecordPage({ id }: { id: string }): ReactElement {
   return (
     <div className="mx-auto grid w-full min-w-0 max-w-7xl content-start gap-5 p-4 sm:p-6">
       <Link className="w-fit text-caption text-interactive hover:underline" href="/aulas">
-        Voltar para Aulas
+        {copyPt.backToLessons}
       </Link>
       <RecordState
         pending={query.isPending}
@@ -61,11 +62,12 @@ function RecordHeader({ data }: { data: ClassRecord }): ReactElement {
       </div>
       <p>
         {dateLabel(data.session.date)} · {data.session.startTime}–{data.session.endTime} ·{" "}
-        {data.session.teacher ?? "Sem docente"}
+        {data.session.teacher ?? copyPt.noTeacher}
       </p>
       {data.recordedAt && (
         <p className="text-caption text-muted-foreground">
-          Registro em {data.recordedAt.toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })}
+          {copyPt.registrationIn}{" "}
+          {data.recordedAt.toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })}
         </p>
       )}
     </header>
@@ -73,10 +75,10 @@ function RecordHeader({ data }: { data: ClassRecord }): ReactElement {
 }
 
 function recordBadge(data: ClassRecord): { variant: BadgeVariant; label: string } {
-  if (data.session.cancelled) return { variant: "neutral", label: "Cancelada" };
-  if (data.version) return { variant: "success", label: "Registrada" };
-  if (data.session.upcoming) return { variant: "neutral", label: "Prevista" };
-  return { variant: "warning", label: "Pendente de registro" };
+  if (data.session.cancelled) return { variant: "neutral", label: copyPt.cancelledFeminine };
+  if (data.version) return { variant: "success", label: copyPt.registered };
+  if (data.session.upcoming) return { variant: "neutral", label: copyPt.expected };
+  return { variant: "warning", label: copyPt.registrationPending };
 }
 
 function RecordAction({
@@ -90,7 +92,7 @@ function RecordAction({
   return (
     <div>
       <Button variant={data.version ? "secondary" : "primary"} onClick={start}>
-        {data.version ? "Corrigir registro" : "Registrar aula"}
+        {data.version ? copyPt.correctRecord : copyPt.registerLesson}
       </Button>
     </div>
   );
@@ -101,8 +103,8 @@ function AttendanceHint({ data }: { data: ClassRecord }): ReactElement | null {
   return (
     <Alert>
       {data.attendanceOnly
-        ? "A frequência já foi confirmada. Falta registrar o conteúdo realizado."
-        : "A chamada ainda não foi confirmada. A presença exibida é uma prévia para revisão."}
+        ? copyPt.theAttendanceHasAlreadyBeenConfirmed
+        : copyPt.attendanceHasNotYetBeenConfirmedDisplayedPreviewRevision}
     </Alert>
   );
 }

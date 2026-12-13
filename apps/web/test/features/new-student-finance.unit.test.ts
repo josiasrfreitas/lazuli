@@ -14,12 +14,10 @@ const student = {
   ...initialNewStudentState.fields,
   fullName: " Ana Souza ",
   birthDate: "15/03/2010",
-  documentType: "RG",
-  documentNumber: "12.345.678-X",
+  rg: "12.345.678-X",
   phone: "(11) 91234-5678",
   email: "ana@example.com",
-  guardianDocumentType: "RG",
-  guardianDocumentNumber: "1234567",
+  guardianRg: "1234567",
   guardianName: "Maria Souza",
   guardianPhone: "(11) 99999-8888",
   guardianEmail: "maria@example.com",
@@ -50,15 +48,16 @@ void it("submits the full student draft without requiring a persisted beneficiar
   assert.deepEqual(result.data?.newStudent, {
     fullName: "Ana Souza",
     birthDate: new Date("2010-03-15T00:00:00.000Z"),
-    documentType: "RG",
-    documentNumber: "12.345.678-X",
+    cpf: undefined,
+    rg: "12.345.678-X",
     phone: "(11) 91234-5678",
     email: "ana@example.com",
     guardian: {
       mode: "create",
       input: {
-        documentType: "RG",
-        documentNumber: "1234567",
+        cpf: undefined,
+        birthDate: undefined,
+        rg: "1234567",
         fullName: "Maria Souza",
         phone: "(11) 99999-8888",
         email: "maria@example.com",
@@ -72,8 +71,8 @@ void it("adapts the student and guardian draft to the existing payer controls wi
   assert.equal(adapted.studentMode, "create");
   assert.equal(adapted.studentId, "");
   assert.equal(adapted.studentDraftName, " Ana Souza ");
-  assert.equal(adapted.studentDocumentType, "RG");
-  assert.equal(adapted.studentDocumentNumber, "12.345.678-X");
+  assert.equal(adapted.studentCpf, "");
+  assert.equal(adapted.studentRg, "12.345.678-X");
   assert.equal(adapted.studentPhone, "(11) 91234-5678");
   assert.equal(adapted.studentEmail, "ana@example.com");
   assert.equal(adapted.studentGuardianMode, "create");

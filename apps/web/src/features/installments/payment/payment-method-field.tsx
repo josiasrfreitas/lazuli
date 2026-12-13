@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../../../i18n/pt";
 import { Check, ChevronDown, Plus } from "lucide-react";
 import {
   useEffect,
@@ -73,7 +73,7 @@ function usePaymentMethodField(state: PaymentFormState): PaymentMethodModel {
     event.stopPropagation();
     const parsed = financeCreatePaymentMethodInputSchema.safeParse({ name });
     if (!parsed.success) {
-      setError(parsed.error.issues[0]?.message ?? "Informe uma forma de pagamento.");
+      setError(parsed.error.issues[0]?.message ?? copyPt.pleaseInformAFormOfPayment);
       return;
     }
     create.mutate(parsed.data, {
@@ -129,7 +129,7 @@ function PaymentMethodFieldView({
 
   return (
     <Field className="max-w-64">
-      <Label id="payment-method-label">Forma de pagamento</Label>
+      <Label id="payment-method-label">{copyPt.paymentMethod}</Label>
       <Popover
         open={open}
         onOpenChange={(next) => {
@@ -145,7 +145,7 @@ function PaymentMethodFieldView({
           className="flex h-control-sm w-full items-center justify-between gap-2 rounded-sm border border-input bg-field px-3 text-left text-control text-foreground outline-none focus-visible:border-ring focus-visible:shadow-focus disabled:cursor-not-allowed disabled:opacity-disabled"
         >
           <span className="min-w-0 truncate">
-            {selected?.name ?? (state.methodsLoading ? "Carregando…" : "Selecione")}
+            {selected?.name ?? (state.methodsLoading ? copyPt.loadingProgress : copyPt.select)}
           </span>
           <ChevronDown aria-hidden="true" className="size-4 shrink-0 text-icon" />
         </PopoverTrigger>
@@ -153,9 +153,9 @@ function PaymentMethodFieldView({
       </Popover>
       {state.methodsError && (
         <FieldError match>
-          Não foi possível carregar as formas de pagamento.{" "}
+          {copyPt.couldNotLoadPaymentForms}{" "}
           <Button variant="link" size="inline" onClick={state.refresh}>
-            Tentar novamente
+            {copyPt.tryAgain2}
           </Button>
         </FieldError>
       )}
@@ -176,7 +176,7 @@ function PaymentMethodOptions({
       align="start"
       size="menu"
       showArrow={false}
-      aria-label="Formas de pagamento"
+      aria-label={copyPt.methodsOfPayment}
       className="w-(--anchor-width)"
     >
       <div className="grid gap-1">
@@ -208,7 +208,7 @@ function PaymentMethodOptions({
             className="flex w-full items-center gap-2 rounded-sm px-2 py-2 text-left text-control text-foreground outline-none hover:bg-accent focus-visible:bg-accent focus-visible:shadow-focus"
             onClick={() => setAdding(true)}
           >
-            <Plus aria-hidden="true" className="size-4" /> Adicionar
+            <Plus aria-hidden="true" className="size-4" /> {copyPt.add}
           </button>
         )}
       </div>
@@ -221,7 +221,7 @@ function NewPaymentMethodForm({ model }: { model: PaymentMethodModel }): ReactEl
   return (
     <form noValidate onSubmit={submit} className="grid gap-2 pt-1">
       <Label htmlFor={inputId} className="sr-only">
-        Nova forma de pagamento
+        {copyPt.newFormOfPayment}
       </Label>
       <Input
         id={inputId}
@@ -230,7 +230,7 @@ function NewPaymentMethodForm({ model }: { model: PaymentMethodModel }): ReactEl
         autoComplete="off"
         size="sm"
         maxLength={MAX_PAYMENT_METHOD_NAME_LENGTH}
-        placeholder="Ex.: transferência"
+        placeholder={copyPt.exampleTransfer}
         value={name}
         invalid={Boolean(error)}
         disabled={create.isPending}
@@ -241,7 +241,7 @@ function NewPaymentMethodForm({ model }: { model: PaymentMethodModel }): ReactEl
       />
       {error && <FieldError match>{error}</FieldError>}
       <Button type="submit" size="sm" loading={create.isPending}>
-        Adicionar
+        {copyPt.add}
       </Button>
     </form>
   );

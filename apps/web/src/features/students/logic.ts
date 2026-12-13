@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../../i18n/pt";
 import { useCallback, useEffect } from "react";
 
 import { keepPreviousData } from "@tanstack/react-query";
@@ -241,12 +241,12 @@ const FIELD_BY_SERVER_KEY = new Map<string, NewStudentFieldName>([
   ["phone", "phone"],
   ["email", "email"],
   ["birthDate", "birthDate"],
-  ["documentType", "documentType"],
-  ["documentNumber", "documentNumber"],
+  ["rg", "rg"],
+  ["cpf", "cpf"],
   ["guardian", "guardianName"],
 ]);
 
-const CREATE_FAILED_MESSAGE = "Não foi possível criar o aluno. Tente de novo.";
+const CREATE_FAILED_MESSAGE = copyPt.unableToCreateStudentTryAgain;
 
 function zodFieldErrors(error: ClientError): NewStudentErrors {
   const entries: [NewStudentFieldName, string][] = [];

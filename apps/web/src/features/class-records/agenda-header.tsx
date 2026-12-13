@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import { CalendarDays } from "lucide-react";
 import type { ReactElement } from "react";
 import { Button } from "@lazuli/ui";
@@ -11,7 +12,7 @@ export function AgendaHeader({
   view,
   today,
   onSelectDate,
-  title = "Agenda",
+  title = copyPt.schedule,
   weekDays,
 }: {
   title?: string;
@@ -28,7 +29,7 @@ export function AgendaHeader({
         <h1 className={styles.agendaTitle}>{title}</h1>
         <Button variant="ghost" size="sm" onClick={() => onSelectDate(today)}>
           <CalendarDays aria-hidden="true" />
-          Hoje
+          {copyPt.today}
         </Button>
       </div>
       <div className={styles.agendaNavigation}>

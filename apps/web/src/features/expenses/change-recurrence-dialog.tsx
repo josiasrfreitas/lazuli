@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import { useRef, useState, type ReactElement, type FormEvent, type RefObject } from "react";
 import type { ChangeExpenseRecurrence } from "@lazuli/validators";
 import {
@@ -40,12 +41,12 @@ export function ChangeRecurrenceDialog({
   const mutation = trpc.finance.changeExpenseRecurrence.useMutation({
     onSuccess: () => {
       setOpen(false);
-      onSaved(action === "end" ? "Recorrência encerrada." : "Valor reajustado.");
+      onSaved(action === "end" ? copyPt.recurrenceIsComplete : copyPt.valueReset);
       void utils.finance.payables.invalidate();
       void utils.finance.expenses.invalidate();
     },
   });
-  const title = action === "end" ? "Encerrar recorrência" : "Reajustar valor";
+  const title = action === "end" ? copyPt.endRecurrence : copyPt.resetValue;
   return (
     <Dialog
       open={open}
@@ -124,25 +125,25 @@ export function RecurrenceForm({
   return (
     <form noValidate onSubmit={confirm}>
       <DialogBody>
-        <FormSection title={ending ? "Fim da vigência" : "Novo valor da parcela"}>
+        <FormSection title={ending ? copyPt.endOfValidity : copyPt.newAmountOfTheInstallment}>
           <div className="flex flex-wrap items-start gap-3">
             <div className="w-32 max-w-full">
               <ExpenseMonthField
                 first={first}
-                label={ending ? "Último mês devido" : "Competência"}
+                label={ending ? copyPt.lastMonthDue : copyPt.billingPeriod}
                 value={month}
                 onChange={(next) => {
                   setMonth(next);
                   setInvalid(null);
                 }}
-                error={invalid === "month" ? "Informe o mês e o ano." : undefined}
+                error={invalid === "month" ? copyPt.enterTheMonthAndYear : undefined}
               />
             </div>
             {!ending && (
               <div className="w-32 max-w-full">
                 <ExpenseAmountField
-                  label="Novo valor"
-                  error={invalid === "amount" ? "Informe um valor positivo." : undefined}
+                  label={copyPt.newValue}
+                  error={invalid === "amount" ? copyPt.enterAPositiveValue : undefined}
                   amount={amount}
                   setAmount={(next) => {
                     setAmount(next);
@@ -155,8 +156,8 @@ export function RecurrenceForm({
           {!ending && <AdjustmentScope scope={scope} setScope={setScope} />}
           <p className="text-muted-foreground">
             {ending
-              ? "As parcelas posteriores sem pagamento sairão da previsão. As que têm histórico de pagamento serão preservadas."
-              : "Parcelas com histórico de pagamento mantêm o valor original."}
+              ? copyPt.subsequentUnpaidPaymentsWillOutForecastHistoryWillPreserved
+              : copyPt.installmentsWithPreviousPaymentsRetainTheirOriginalAmounts}
           </p>
           {failure && <p role="alert">{failure}</p>}
         </FormSection>
@@ -175,7 +176,7 @@ function AdjustmentScope({
 }): ReactElement {
   return (
     <Field>
-      <Label id="change-scope">Aplicar reajuste</Label>
+      <Label id="change-scope">{copyPt.applyReadjustment}</Label>
       <SegmentedControl
         aria-labelledby="change-scope"
         wrap
@@ -186,10 +187,10 @@ function AdjustmentScope({
         }}
       >
         <SegmentedControlItem type="button" value="month">
-          Só neste mês
+          {copyPt.onlyThisMonth}
         </SegmentedControlItem>
         <SegmentedControlItem type="button" value="following">
-          Deste mês em diante
+          {copyPt.fromThisMonthOn}
         </SegmentedControlItem>
       </SegmentedControl>
     </Field>
@@ -208,7 +209,7 @@ function ConfirmationFooter({
   return (
     <DialogFooter>
       <Button type="button" size="sm" variant="secondary" disabled={pending} onClick={close}>
-        Cancelar
+        {copyPt.cancel}
       </Button>
       <Button
         type="submit"
@@ -216,7 +217,7 @@ function ConfirmationFooter({
         variant={ending ? "destructive" : "primary"}
         disabled={pending}
       >
-        {ending ? "Confirmar encerramento" : "Confirmar reajuste"}
+        {ending ? copyPt.confirmClosing : copyPt.confirmReadjustment}
       </Button>
     </DialogFooter>
   );

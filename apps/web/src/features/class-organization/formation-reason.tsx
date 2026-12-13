@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import {
   Activity,
   Ban,
@@ -47,24 +48,24 @@ const riskIcons = {
 } satisfies Record<Risk, LucideIcon>;
 
 const placementIcons = new Map<string, LucideIcon>([
-  ["Docente pendente na data de entrada", Users],
-  ["Turma de destino indisponível", Signpost],
-  ["Cadastro do aluno não está ativo", UserRoundX],
-  ["Defina o estágio de destino", Layers],
-  ["Estágio diferente do estágio da turma regular", Layers],
-  ["Continuidade deve preservar o estágio", Layers],
-  ["Continuidade no mesmo estágio exige origem e destino PPT", Layers],
-  ["Avanço exige o próximo estágio da mesma trilha", Route],
-  ["Percurso de origem mudou; revise a proposta", Route],
-  ["Repetência deve manter o estágio", Repeat2],
-  ["Confirmação de repetência pendente", Repeat2],
-  ["Aprovação pedagógica pendente", GraduationCap],
-  ["O plano ou a avaliação PPT mudou após a publicação", NotebookPen],
-  ["Entrada nova não pode substituir um vínculo vigente", Link2Off],
-  ["A entrada programada mudou", CalendarClock],
-  ["A entrada antecede o início da turma.", CalendarClock],
-  ["Revise a vigência: a data proposta já passou", CalendarClock],
-  ["Vigência fora do período letivo", CalendarClock],
+  [copyPt.teacherPendingAtEntryDate, Users],
+  [copyPt.destinationClassUnavailable, Signpost],
+  [copyPt.studentRegistrationIsNotActive, UserRoundX],
+  [copyPt.setTheDestinationStage, Layers],
+  [copyPt.stageDifferentFromTheRegularClassStage, Layers],
+  [copyPt.continuityMustPreserveTheStage, Layers],
+  [copyPt.continuitySameStageRequiresOriginDestinationPpt, Layers],
+  [copyPt.advanceRequiresTheNextStageOfTheSameTrail, Route],
+  [copyPt.originPathChangedReviewTheProposal, Route],
+  [copyPt.repetitionShouldMaintainTheStage, Repeat2],
+  [copyPt.confirmationOfPendingRepetence, Repeat2],
+  [copyPt.pendingAcademicApproval, GraduationCap],
+  [copyPt.thePptPlanOrAssessmentChangedAfterPublication, NotebookPen],
+  [copyPt.newEntryCannotReplaceAnExistingLink, Link2Off],
+  [copyPt.theProgrammedEntryChanged, CalendarClock],
+  [copyPt.theEntrancePrecedesTheBeginningOfTheClass, CalendarClock],
+  [copyPt.reviewTheDurationTheProposedDateHasPassed, CalendarClock],
+  [copyPt.durationOutsideTheSchoolPeriod, CalendarClock],
 ]);
 
 export function FormationReason({ reason }: { reason: AttentionReason }): ReactElement {

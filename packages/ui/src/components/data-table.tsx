@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../i18n/pt.json";
 import type { ReactElement, ReactNode } from "react";
 import { SearchX } from "lucide-react";
 import { Button } from "./button";
@@ -77,10 +77,10 @@ function StateRows<Row extends { id: string }>({
       <TableEmpty colSpan={columns.length}>
         <EmptyState
           title={errorTitle}
-          description="Verifique a conexão e tente de novo."
+          description={copyPt.checkTheConnectionAndTryAgain}
           action={
             <Button onClick={onRetry} size="sm" variant="secondary">
-              Tentar de novo
+              {copyPt.tryAgain}
             </Button>
           }
         />
@@ -91,8 +91,8 @@ function StateRows<Row extends { id: string }>({
     <TableEmpty colSpan={columns.length}>
       {state.kind === "noResults" ? (
         <EmptyState
-          title="Nenhum resultado encontrado"
-          description="Ajuste a busca ou os filtros."
+          title={copyPt.noResultsFound}
+          description={copyPt.adjustTheSearchOrFilters}
           icon={<SearchX />}
         />
       ) : (

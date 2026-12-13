@@ -1,4 +1,6 @@
 "use client";
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import { RecordTabs } from "~/components/record-tabs";
 import { useEffect, useState, type ReactElement } from "react";
 import {
@@ -54,11 +56,11 @@ export function ClassPage({ id }: { id: string }): ReactElement {
           <div role="alert" className="space-y-2">
             <p>
               {query.error.data?.code === "NOT_FOUND"
-                ? "Turma não encontrada."
-                : "Não foi possível carregar a turma."}
+                ? copyPt.classNotFound2
+                : copyPt.unableToLoadTheClass}
             </p>
             <Button variant="secondary" onClick={() => void query.refetch()}>
-              Tentar novamente
+              {copyPt.tryAgain2}
             </Button>
           </div>
         )}
@@ -192,7 +194,7 @@ function ClassActions({
   return (
     <Popover>
       <PopoverTrigger
-        render={<Button size="icon-sm" variant="ghost" aria-label="Ações da turma" />}
+        render={<Button size="icon-sm" variant="ghost" aria-label={copyPt.classActions} />}
       >
         <MoreHorizontal aria-hidden="true" />
       </PopoverTrigger>
@@ -203,7 +205,7 @@ function ClassActions({
             <PopoverClose
               render={<Button variant="destructive-ghost" size="sm" onClick={onDissolve} />}
             >
-              Desfazer turma
+              {copyPt.undoClass}
             </PopoverClose>
           )}
         </div>
@@ -249,24 +251,24 @@ function ClassTabs({
 }): ReactElement {
   return (
     <aside className={rail.rail}>
-      <TabsList aria-label="Seções da turma">
+      <TabsList aria-label={copyPt.classSections}>
         <TabsTab value={OVERVIEW_SECTION}>
           <LayoutDashboard aria-hidden="true" />
-          <span className={rail.railLabel}>Visão geral</span>
+          <span className={rail.railLabel}>{copyPt.overview}</span>
         </TabsTab>
         <TabsTab value="desempenho">
           <ChartNoAxesCombined aria-hidden="true" />
-          <span className={rail.railLabel}>Desempenho</span>
+          <span className={rail.railLabel}>{copyPt.performance}</span>
         </TabsTab>
         <TabsTab value="aulas">
           <CalendarDays aria-hidden="true" />
-          <span className={rail.railLabel}>Aulas</span>
+          <span className={rail.railLabel}>{copyPt.lessons}</span>
           {pendingLessons > 0 && <PendingLessonsAlert count={pendingLessons} />}
         </TabsTab>
         {regular && (
           <TabsTab value="planejamento">
             <BookOpen aria-hidden="true" />
-            <span className={rail.railLabel}>Planejamento</span>
+            <span className={rail.railLabel}>{copyPt.planning}</span>
           </TabsTab>
         )}
       </TabsList>
@@ -275,7 +277,11 @@ function ClassTabs({
 }
 
 function PendingLessonsAlert({ count }: { count: number }): ReactElement {
-  const label = `${count} ${count === 1 ? "aula sem registro" : "aulas sem registro"} há pelo menos 3 dias`;
+  const label = formatMessage(
+    copyPt.formatForAtLeast3Days,
+    count,
+    count === 1 ? copyPt.lessonWithoutRegistration : copyPt.lessonsWithoutRegistration2,
+  );
   return (
     <span className={styles.lessonAlert} title={label}>
       <AlertCircle className="size-2.5" aria-hidden="true" />

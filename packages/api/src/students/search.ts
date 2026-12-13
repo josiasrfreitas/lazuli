@@ -15,6 +15,7 @@ type Database = Pick<TransactionClient, "$kysely">;
 const SEARCH_LIMIT = 10;
 const STUDENT_FULL_NAME = "student.full_name";
 const STUDENT_DOCUMENT_NUMBER = "student.document_number";
+const ADDITIONAL_RG = "student.additional_rg";
 const STUDENT_PHONE = "student.phone";
 const STUDENT_EMAIL = "student.email";
 
@@ -37,6 +38,7 @@ export function studentSearchQuery(
         (
               ${searchMatchKysely(sql.ref(STUDENT_FULL_NAME), originalQuery)}
               OR ${normalizedKysely(sql.ref(STUDENT_DOCUMENT_NUMBER))} LIKE ${contains}
+              OR ${normalizedKysely(sql.ref(ADDITIONAL_RG))} LIKE ${contains}
               OR ${normalizedKysely(sql.ref(STUDENT_PHONE))} LIKE ${contains}
               OR ${normalizedKysely(sql.ref(STUDENT_EMAIL))} LIKE ${contains}
             )
@@ -49,6 +51,7 @@ export function studentSearchQuery(
                 OR lower(regexp_replace(normalize(student.full_name, NFD), '[̀-ͯ]', '', 'g')) ~ ${wordPrefix} THEN 500
               WHEN ${normalizedKysely(sql.ref(STUDENT_FULL_NAME))} ILIKE ${contains} THEN 400
               WHEN ${normalizedKysely(sql.ref(STUDENT_DOCUMENT_NUMBER))} ILIKE ${contains} THEN 300
+              WHEN ${normalizedKysely(sql.ref(ADDITIONAL_RG))} ILIKE ${contains} THEN 300
               WHEN ${normalizedKysely(sql.ref(STUDENT_PHONE))} ILIKE ${contains} THEN 200
               WHEN ${normalizedKysely(sql.ref(STUDENT_EMAIL))} ILIKE ${contains} THEN 100
               ELSE GREATEST(

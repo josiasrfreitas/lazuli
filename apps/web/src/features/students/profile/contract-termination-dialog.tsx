@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../../../i18n/pt";
 import { useEffect, type FormEvent, type JSX as ReactJSX } from "react";
 import { ArrowRight, RefreshCw, X } from "lucide-react";
 import { Button } from "@lazuli/ui";
@@ -80,8 +80,8 @@ function TerminationPreviewLoading({
         onReduce ? <ContractRenegotiationMode value="terminate" onChange={onReduce} /> : undefined
       }
       actionSize="sm"
-      title="Renegociar contrato"
-      description="Confira o acerto antes de confirmar."
+      title={copyPt.renegotiateContract}
+      description={copyPt.checkTheHitBeforeYouConfirm}
       onClose={onClose}
       pending={false}
       formId="termination-loading"
@@ -97,7 +97,7 @@ function TerminationPreviewLoading({
       ) : (
         <Button variant="secondary" onClick={onRetry}>
           <RefreshCw aria-hidden="true" />
-          Tentar novamente
+          {copyPt.tryAgain2}
         </Button>
       )}
     </TaskDialog>

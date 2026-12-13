@@ -1,15 +1,16 @@
 "use client";
-
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import { createContext, useContext, type ReactElement, type ReactNode } from "react";
 import type { RouterOutputs } from "@lazuli/api";
 import { Badge, InlineSkeleton } from "@lazuli/ui";
 import { trpc } from "~/lib/trpc";
 
 const LEVELS = {
-  HEALTHY: { label: "Vínculo saudável", variant: "success" },
-  ATTENTION: { label: "Requer atenção", variant: "warning" },
-  PRIORITY: { label: "Acompanhamento prioritário", variant: "destructive" },
-  INSUFFICIENT_DATA: { label: "Sem dados suficientes", variant: "neutral" },
+  HEALTHY: { label: copyPt.healthyLink, variant: "success" },
+  ATTENTION: { label: copyPt.needsAttention3, variant: "warning" },
+  PRIORITY: { label: copyPt.priorityMonitoring, variant: "destructive" },
+  INSUFFICIENT_DATA: { label: copyPt.notEnoughData, variant: "neutral" },
 } as const;
 
 type Score = RouterOutputs["students"]["healthBatch"][number];
@@ -36,14 +37,20 @@ export function StudentScores({
 
 export function StudentScore({ studentId }: { studentId: string }): ReactElement {
   const { rows, pending } = useContext(ScoresContext);
-  if (pending) return <InlineSkeleton className="h-4 w-8" aria-label="Carregando score" />;
+  if (pending) return <InlineSkeleton className="h-4 w-8" aria-label={copyPt.loadingScore} />;
   const score = rows.find((row) => row.studentId === studentId);
-  if (!score) return <span title="Score indisponível">—</span>;
+  if (!score) return <span title={copyPt.scoreUnavailable}>—</span>;
   const level = LEVELS[score.level];
   return (
-    <span title={`${level.label} · Saúde do vínculo`}>
+    <span title={formatMessage(copyPt.formatEnrollmentHealth, level.label)}>
       <Badge variant={level.variant}>
-        <span aria-label={score.score === null ? level.label : `Score: ${score.score} de 100`}>
+        <span
+          aria-label={
+            score.score === null
+              ? level.label
+              : formatMessage(copyPt.formatScoreOutOf100, score.score)
+          }
+        >
           {score.score ?? "—"}
         </span>
       </Badge>

@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import { FormDialogFooter } from "~/components/form-dialog-footer";
 import type { RouterInputs } from "@lazuli/api";
 import {
@@ -98,12 +99,12 @@ function AssignmentFields({
     <FormRow columns={3}>
       <div className="max-w-40">
         <Field>
-          <Label htmlFor="assignment-date">A partir de</Label>
+          <Label htmlFor="assignment-date">{copyPt.from}</Label>
           <Input
             ref={first}
             id="assignment-date"
             name="effectiveDate"
-            placeholder="dd/mm/aaaa"
+            placeholder={copyPt.ddMmYyyyLabel}
             autoComplete="off"
             inputMode="numeric"
             size="compact-responsive"
@@ -164,9 +165,9 @@ function AssignmentContent(props: AssignmentContentProps): ReactElement {
         <DialogBackdrop />
         <DialogContent data-class-dialog-motion ref={props.popup} initialFocus={props.first}>
           <DialogHeader>
-            <DialogTitle>Trocar docente da turma</DialogTitle>
+            <DialogTitle>{copyPt.exchangeTeacherOfTheClass}</DialogTitle>
             <DialogDescription>
-              {props.classCode} · a nova atribuição vale a partir da data escolhida.
+              {props.classCode} {copyPt.bulletTheNewAssignmentIsValidFromTheDateChosen}
             </DialogDescription>
           </DialogHeader>
           <AssignmentForm {...props} />
@@ -174,7 +175,7 @@ function AssignmentContent(props: AssignmentContentProps): ReactElement {
             form="assignment-form"
             pending={props.saveIsPending}
             onCancel={props.onClose}
-            label="Salvar atribuição"
+            label={copyPt.saveAllocation}
           />
         </DialogContent>
       </DialogPortal>
@@ -187,8 +188,8 @@ function AssignmentForm(props: AssignmentContentProps): ReactElement {
     <DialogBody className="my-5">
       <form id="assignment-form" noValidate onSubmit={props.submit} className="grid gap-4">
         <FormSection
-          title="Nova responsabilidade"
-          description="Os responsáveis e registros anteriores à vigência permanecem no histórico."
+          title={copyPt.newResponsibility}
+          description={copyPt.theResponsiblePersonsRecordsPriorTheirExistenceRemainHistory}
         >
           <AssignmentFields
             first={props.first}
@@ -204,8 +205,7 @@ function AssignmentForm(props: AssignmentContentProps): ReactElement {
         </FormSection>
         {props.error && <ToastAlert variant="destructive">{props.error}</ToastAlert>}
         <p className="text-caption text-muted-foreground">
-          A cobertura será atualizada para os encontros deste período. Uma coincidência de horário
-          impede a confirmação.
+          {copyPt.coverageWillUpdatedMeetingsPeriodTimeCoincidencePreventsConfirmation}
         </p>
       </form>
     </DialogBody>
@@ -230,12 +230,12 @@ function submitAssignment(
   if (save.isPending) return;
   const parsed = parseDateBR(date);
   if (!parsed || parsed < today) {
-    setError("Informe hoje ou uma data futura.");
+    setError(copyPt.enterTodaysDateOrAFutureDate);
     first.current?.focus();
     return;
   }
   if (!selected) {
-    setError("Escolha o novo docente da turma.");
+    setError(copyPt.pickTheNewTeacherInTheClass);
     popup.current?.querySelector<HTMLInputElement>('input[name="teacherId"]')?.focus();
     return;
   }

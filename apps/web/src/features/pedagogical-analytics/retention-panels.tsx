@@ -1,3 +1,5 @@
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import { useId, useState, type ReactElement, type ReactNode } from "react";
 import { Button, Tooltip, TooltipTrigger, TooltipContent } from "@lazuli/ui";
 import { CircleHelp, TrendingUp, TriangleAlert } from "lucide-react";
@@ -28,7 +30,7 @@ export function Card({
             aria-describedby={open ? descriptionId : undefined}
             closeOnClick={false}
             onClick={() => setOpen(true)}
-            aria-label={`Como ler • ${title}`}
+            aria-label={formatMessage(copyPt.formatHowToRead, title)}
           >
             <CircleHelp aria-hidden="true" />
           </TooltipTrigger>
@@ -50,7 +52,7 @@ export function Columns({
   children: (item: Series) => ReactNode;
   grouped: boolean;
 }): ReactElement {
-  if (series.length === 0) return <p>Nenhum aluno neste recorte.</p>;
+  if (series.length === 0) return <p>{copyPt.noStudentsInThisCut}</p>;
   return (
     <div className={styles.columns}>
       {series.map((item) => (
@@ -65,9 +67,9 @@ export function Columns({
 
 const SMALL_BASE = 10;
 function trendLabel(diff: number, inRange: boolean): string {
-  if (diff === 0) return "Taxa estável";
-  if (inRange) return "Dentro da faixa observada";
-  return diff > 0 ? "Taxa em alta" : "Taxa em queda";
+  if (diff === 0) return copyPt.stableRate;
+  if (inRange) return copyPt.withinTheRangeObserved;
+  return diff > 0 ? copyPt.highRate : copyPt.rateAtDrop;
 }
 function notableRise({ current, last }: { current: Retention; last: Retention }): boolean {
   const smallerBase = Math.min(current.base, last.base);
@@ -86,8 +88,13 @@ function Comparison({ current, history }: Pick<Series, "current" | "history">): 
     history.findIndex((row) => row.id === current.id),
   );
   const last = prior.at(-1);
-  if (!last) return <p>Sem virada anterior para comparação.</p>;
-  if (!last.base) return <p>Sem base para comparar com {periodLabel(last)}.</p>;
+  if (!last) return <p>{copyPt.noPreviousTurnForComparison}</p>;
+  if (!last.base)
+    return (
+      <p>
+        {copyPt.noBasisToCompareWith} {periodLabel(last)}.
+      </p>
+    );
   return <ObservedComparison current={current} last={last} prior={prior} />;
 }
 function ObservedComparison({
@@ -113,7 +120,7 @@ function ObservedComparison({
         {high ? (
           <>
             <TrendingUp aria-hidden="true" />
-            Maior taxa das viradas observadas
+            {copyPt.theHighestRateOfTurnObserved}
           </>
         ) : (
           trendLabel(diff, inRange)
@@ -121,16 +128,16 @@ function ObservedComparison({
       </strong>
       <p>
         {diff > 0 ? "+" : ""}
-        {numberLabel(diff)} p.p. em relação a {periodLabel(last)} (
-        {percentage(last.exited, last.base)}, {last.exited} de {last.base}).
+        {numberLabel(diff)} {copyPt.percentagePointsComparedWith} {periodLabel(last)} (
+        {percentage(last.exited, last.base)}, {last.exited} {copyPt.of} {last.base}).
         {diff === 0 &&
           current.exited > last.exited &&
           " A contagem subiu na mesma proporção que a base."}
       </p>
       {inRange && min !== max && (
         <p>
-          Histórico de {valid[0]!.previous} até {last.period} · {numberLabel(min)}% a{" "}
-          {numberLabel(max)}%.
+          {copyPt.historyOf} {valid[0]!.previous} {copyPt.until2} {last.period} · {numberLabel(min)}
+          {copyPt.to} {numberLabel(max)}%.
         </p>
       )}
       <EvidenceNotes last={last} current={current} />
@@ -140,9 +147,15 @@ function ObservedComparison({
 function EvidenceNotes({ last, current }: { last: Retention; current: Retention }): ReactElement {
   return (
     <>
-      {last.pending > 0 && <p>{last.pending} sem confirmação na virada anterior.</p>}
+      {last.pending > 0 && (
+        <p>
+          {last.pending} {copyPt.noConfirmationOnThePreviousTurn}
+        </p>
+      )}
       {last.base < SMALL_BASE && last.base !== current.base && (
-        <p>Base anterior pequena · cada aluno representa {percentage(1, last.base)}.</p>
+        <p>
+          {copyPt.smallPreviousBaseEachStudentRepresents} {percentage(1, last.base)}.
+        </p>
       )}
     </>
   );
@@ -161,14 +174,15 @@ export function Departure({
     <>
       <div className={styles.departureValue}>
         <strong className={styles.loss}>{row.base ? row.exited : "—"}</strong>
-        <span>{row.exited === 1 ? "saída" : "saídas"}</span>
+        <span>{row.exited === 1 ? copyPt.exit2 : copyPt.exits2}</span>
         <b>
           {percentage(row.exited, row.base)}
           {row.base > 0 && " de saída"}
         </b>
       </div>
       <p>
-        {row.base} {row.base === 1 ? "aluno na base" : "alunos na base"} no fim de {row.previous}
+        {row.base} {row.base === 1 ? copyPt.studentAtTheBase : copyPt.studentsAtTheBase}{" "}
+        {copyPt.atTheEndOf} {row.previous}
       </p>
       {row.base > 0 ? (
         <>
@@ -178,13 +192,13 @@ export function Departure({
           ) : (
             <p>
               {historyFailed
-                ? "Referência histórica indisponível."
-                : "Carregando a referência histórica…"}
+                ? copyPt.historyReferenceUnavailable
+                : copyPt.loadingHistoricalReference}
             </p>
           )}
         </>
       ) : (
-        <p>Sem alunos de origem para calcular a taxa.</p>
+        <p>{copyPt.noOriginalStudentsToCalculateTheFee}</p>
       )}
     </>
   );
@@ -195,22 +209,24 @@ function OutcomeNotes({ row }: { row: Retention }): ReactElement {
     <>
       {" "}
       <div className={styles.foot}>
-        <strong>{percentage(stayed, row.base)} de permanência</strong>
+        <strong>
+          {percentage(stayed, row.base)} {copyPt.staying}
+        </strong>
         <span>
           {row.transferred}{" "}
-          {row.transferred === 1 ? "transferência interna" : "transferências internas"}
+          {row.transferred === 1 ? copyPt.internalTransfer : copyPt.internalTransfers}
         </span>
       </div>
       {row.base < SMALL_BASE && (
         <p className={styles.caution}>
           <TriangleAlert aria-hidden="true" />
-          Base pequena · cada aluno representa {percentage(1, row.base)}.
+          {copyPt.smallBaseEachStudentRepresents} {percentage(1, row.base)}.
         </p>
       )}
       {row.pending > 0 && (
         <p className={styles.caution}>
           <TriangleAlert aria-hidden="true" />
-          {row.pending} sem confirmação de permanência ou saída.
+          {row.pending} {copyPt.noConfirmationOfStayOrExit}
         </p>
       )}
     </>
@@ -220,17 +236,19 @@ export function Composition({ row }: { row: Retention }): ReactElement {
   const stayed = row.base - row.exited - row.pending;
   return (
     <>
-      <p>Da base de {row.previous}</p>
+      <p>
+        {copyPt.fromTheBaseOf} {row.previous}
+      </p>
       <div className={styles.stayed}>
         {row.base ? (
           <>
             <strong>
-              {stayed} de {row.base}
+              {stayed} {copyPt.of} {row.base}
             </strong>{" "}
-            {stayed === 1 ? "permaneceu" : "permaneceram"} em {row.period}
+            {stayed === 1 ? "permaneceu" : "permaneceram"} {copyPt.in} {row.period}
           </>
         ) : (
-          <strong>0 alunos de origem</strong>
+          <strong>{copyPt.value0StudentsOfOrigin}</strong>
         )}
       </div>
       {row.base > 0 && (
@@ -251,15 +269,20 @@ export function Composition({ row }: { row: Retention }): ReactElement {
         </svg>
       )}
       <p>
-        {row.exited} {row.exited === 1 ? "saída" : "saídas"} · {row.pending} sem confirmação
+        {row.exited} {row.exited === 1 ? copyPt.exit2 : copyPt.exits2} · {row.pending}{" "}
+        {copyPt.noConfirmation2}
       </p>
       <div className={styles.newcomers}>
         <strong>
-          {row.entrants} {row.entrants === 1 ? "novo aluno" : "novos alunos"}
+          {row.entrants} {row.entrants === 1 ? copyPt.newStudent2 : copyPt.newStudents2}
         </strong>{" "}
-        em {row.period}
+        {copyPt.in} {row.period}
       </div>
-      {row.entrantExits > 0 && <p>Saídas entre os novos alunos · {row.entrantExits}</p>}
+      {row.entrantExits > 0 && (
+        <p>
+          {copyPt.exitsAmongNewStudentsWithSeparator} {row.entrantExits}
+        </p>
+      )}
     </>
   );
 }

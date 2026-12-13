@@ -1,3 +1,5 @@
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 import { MoreHorizontal, PauseCircle, Play } from "lucide-react";
 import { Button, Popover, PopoverContent, PopoverTrigger, PopoverClose } from "@lazuli/ui";
@@ -7,12 +9,12 @@ function StudentMembershipDates({ row }: { row: RosterRow }): ReactElement {
     <>
       {row.exitDate && (
         <p className="mt-1 text-caption text-muted-foreground">
-          Saída em {row.exitDate.toLocaleDateString("pt-BR", { timeZone: "UTC" })}
+          {copyPt.outputOn} {row.exitDate.toLocaleDateString("pt-BR", { timeZone: "UTC" })}
         </p>
       )}
       {row.actions[0] && (
         <p className="mt-1 text-caption text-muted-foreground">
-          {row.actions[0].kind === "PAUSE" ? "Pausa" : "Saída"} em{" "}
+          {row.actions[0].kind === "PAUSE" ? copyPt.pause : copyPt.exit} {copyPt.in}{" "}
           {row.actions[0].effectiveDate.toLocaleDateString("pt-BR", { timeZone: "UTC" })}
         </p>
       )}
@@ -35,7 +37,11 @@ export function StudentActions({
     <Popover>
       <PopoverTrigger
         render={
-          <Button size="icon-sm" variant="ghost" aria-label={`Ações de ${row.student.fullName}`} />
+          <Button
+            size="icon-sm"
+            variant="ghost"
+            aria-label={formatMessage(copyPt.formatActionsFor, row.student.fullName)}
+          />
         }
       >
         <MoreHorizontal aria-hidden="true" />
@@ -44,7 +50,7 @@ export function StudentActions({
         <div className="grid max-w-64 gap-1 border-b border-border px-2 py-2">
           <p className="text-caption font-medium">{row.student.fullName}</p>
           <p className="text-caption text-muted-foreground">
-            Entrada em {row.entryDate.toLocaleDateString("pt-BR", { timeZone: "UTC" })}
+            {copyPt.entryInto} {row.entryDate.toLocaleDateString("pt-BR", { timeZone: "UTC" })}
           </p>
           <StudentMembershipDates row={row} />
         </div>
@@ -70,14 +76,14 @@ function StudentActionButtons({
       {resume && (
         <div className="grid pt-1">
           <PopoverClose render={<Button size="sm" variant="ghost" onClick={() => resume(row)} />}>
-            <Play aria-hidden="true" /> Retomar matrícula
+            <Play aria-hidden="true" /> {copyPt.resumeEnrollment}
           </PopoverClose>
         </div>
       )}
       {canClose && (
         <div className="grid pt-1">
           <PopoverClose render={<Button size="sm" variant="ghost" onClick={() => close(row)} />}>
-            <PauseCircle aria-hidden="true" /> Pausar ou encerrar vínculo
+            <PauseCircle aria-hidden="true" /> {copyPt.pauseOrCloseBond}
           </PopoverClose>
         </div>
       )}

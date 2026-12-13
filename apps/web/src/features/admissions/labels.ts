@@ -1,32 +1,33 @@
+import copyPt from "../../i18n/pt";
 import { leadSourceLabels } from "@lazuli/validators";
 import type { RouterOutputs } from "@lazuli/api";
 export type Candidate = RouterOutputs["admissions"]["byId"];
 export type CandidateRow = RouterOutputs["admissions"]["list"]["rows"][number];
 export const weekdays = [
-  { value: "MONDAY", label: "Segunda" },
-  { value: "TUESDAY", label: "Terça" },
-  { value: "WEDNESDAY", label: "Quarta" },
-  { value: "THURSDAY", label: "Quinta" },
-  { value: "FRIDAY", label: "Sexta" },
-  { value: "SATURDAY", label: "Sábado" },
-  { value: "SUNDAY", label: "Domingo" },
+  { value: "MONDAY", label: copyPt.monday },
+  { value: "TUESDAY", label: copyPt.tuesday },
+  { value: "WEDNESDAY", label: copyPt.wednesday },
+  { value: "THURSDAY", label: copyPt.thursday },
+  { value: "FRIDAY", label: copyPt.friday },
+  { value: "SATURDAY", label: copyPt.saturday },
+  { value: "SUNDAY", label: copyPt.sunday },
 ];
 export const statusLabels = {
-  WAITING: "Ativo",
-  ENROLLED: "Matriculado",
-  ARCHIVED: "Arquivado",
+  WAITING: copyPt.active,
+  ENROLLED: copyPt.enrolled,
+  ARCHIVED: copyPt.archived,
 };
 export const leadInterestLabels = {
-  UNKNOWN: "Não informado",
-  LOW: "Baixo",
-  MEDIUM: "Médio",
-  HIGH: "Alto",
+  UNKNOWN: copyPt.notReported,
+  LOW: copyPt.low,
+  MEDIUM: copyPt.medium,
+  HIGH: copyPt.high,
 };
 export const visitLabels = {
-  SCHEDULED: "Agendada",
-  ATTENDED: "Compareceu",
-  ABSENT: "Não compareceu",
-  CANCELLED: "Cancelada",
+  SCHEDULED: copyPt.scheduledFeminine,
+  ATTENDED: copyPt.attended,
+  ABSENT: copyPt.noShow,
+  CANCELLED: copyPt.cancelledFeminine,
 };
 const ISO_DATE_LENGTH = 10;
 const ISO_TIME_START = 11;
@@ -35,7 +36,7 @@ export const dateOnly = (value: Date | null): string =>
   value ? value.toISOString().slice(0, ISO_DATE_LENGTH) : "";
 export const dateLabel = (value: Date | string | null): string =>
   value === null
-    ? "Não definida"
+    ? copyPt.undefined
     : (typeof value === "string" ? value : dateOnly(value)).split("-").toReversed().join("/");
 export const timeLabel = (value: Date): string =>
   value.toISOString().slice(ISO_TIME_START, ISO_TIME_END);
@@ -43,13 +44,13 @@ export const dayLabel = (value: string): string =>
   weekdays.find((day) => day.value === value)?.label ?? value;
 
 export function interestLabel(value: CandidateRow["scheduleType"]): string {
-  if (!value) return "Modalidade a definir";
+  if (!value) return copyPt.formatToBeDefined2;
   if (value === "VIP") return "VIP";
-  return value === "REGULAR" ? "Regular" : "Personalizado";
+  return value === "REGULAR" ? copyPt.regular : copyPt.custom;
 }
 export function formatLabel(value: CandidateRow["format"]): string {
-  if (!value) return "Formato a definir";
-  return value === "IN_PERSON" ? "Presencial" : "Online";
+  if (!value) return copyPt.formatToBeDefined;
+  return value === "IN_PERSON" ? copyPt.inPerson : copyPt.online;
 }
 
 export function leadSourceLabel({

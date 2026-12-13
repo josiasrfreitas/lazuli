@@ -1,4 +1,6 @@
 "use client";
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import { useEffect, useState, type ReactElement } from "react";
 import type { RouterInputs } from "@lazuli/api";
 import { Trash2 } from "lucide-react";
@@ -104,8 +106,8 @@ function ChangeDialog({
       title={changeDialogTitle(mode, item)}
       description={
         mode === "period"
-          ? "Defina os limites das aulas regulares. Você confere os impactos antes de aplicar."
-          : "Este intervalo suspende as atividades acadêmicas de toda a escola."
+          ? copyPt.setLimitsRegularLessonsYouCheckImpactsBeforeApplying
+          : copyPt.breakSuspendsAcademicActivitiesEntireSchool
       }
       formId="calendar-change"
       firstField="calendar-title"
@@ -176,7 +178,7 @@ function ChangeDialogFields({
             })
           }
         >
-          <Trash2 aria-hidden="true" /> Remover intervalo…
+          <Trash2 aria-hidden="true" /> {copyPt.removeRangeEllipsis}
         </Button>
       )}
     </>
@@ -216,6 +218,7 @@ function initialChangeDraft(
   };
 }
 function changeDialogTitle(mode: ChangeFormProps["mode"], item: ChangeFormProps["item"]): string {
-  if (mode === "period") return `${item ? "Editar" : "Novo"} semestre`;
-  return item ? "Editar feriado ou recesso" : "Feriado ou recesso";
+  if (mode === "period")
+    return formatMessage(copyPt.formatSemester, item ? copyPt.edit : copyPt.new);
+  return item ? copyPt.editHolidayOrRecess : copyPt.holidayOrRecess;
 }

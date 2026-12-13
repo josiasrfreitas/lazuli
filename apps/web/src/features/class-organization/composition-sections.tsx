@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import { useState, type JSX as ReactJSX } from "react";
 import Link from "next/link";
 import {
@@ -34,7 +35,9 @@ export function CompositionMenu({
   };
   return (
     <Popover open={menuOpen} onOpenChange={setMenuOpen}>
-      <PopoverTrigger render={<Button size="sm" variant="ghost" aria-label="Opções da turma" />}>
+      <PopoverTrigger
+        render={<Button size="sm" variant="ghost" aria-label={copyPt.classOptions} />}
+      >
         <MoreHorizontal size={16} />
       </PopoverTrigger>
       <PopoverContent align="end" size="menu">
@@ -61,7 +64,7 @@ function CompositionMenuItems({
           variant="ghost"
           onClick={() => onAction({ kind: "planStatus", plan, open: true })}
         >
-          <CalendarPlus /> Abrir turma
+          <CalendarPlus /> {copyPt.openClass}
         </Button>
       )}
       {plan.classId ? (
@@ -71,7 +74,7 @@ function CompositionMenuItems({
           nativeButton={false}
           render={<Link href={`/turmas/${plan.classId}`} />}
         >
-          <ExternalLink /> Ver cadastro da turma
+          <ExternalLink /> {copyPt.seeClassRegistration}
         </Button>
       ) : (
         <Button
@@ -80,7 +83,7 @@ function CompositionMenuItems({
           disabled={ended}
           onClick={() => onAction({ kind: "plan", plan })}
         >
-          <Pencil /> Editar horário e docente
+          <Pencil /> {copyPt.editTimeAndTeacher}
         </Button>
       )}
       <Button
@@ -89,11 +92,11 @@ function CompositionMenuItems({
         disabled={ended}
         onClick={() => onAction({ kind: "findStudent" })}
       >
-        <UserPlus /> Adicionar aluno
+        <UserPlus /> {copyPt.addStudent}
       </Button>
       {plan.active && !ended && (
         <Button size="sm" variant="ghost" onClick={() => onAction({ kind: "postpone", plan })}>
-          <CalendarClock /> Adiar início
+          <CalendarClock /> {copyPt.poststart}
         </Button>
       )}
       <PlanStatusMenuItem plan={plan} ended={ended} onAction={onAction} />
@@ -118,7 +121,7 @@ function PlanStatusMenuItem({
       nativeButton={false}
       render={<Link href={`/turmas/${plan.classId}?acao=desfazer`} />}
     >
-      <Archive /> Desfazer turma
+      <Archive /> {copyPt.undoClass}
     </Button>
   ) : (
     <Button
@@ -128,7 +131,7 @@ function PlanStatusMenuItem({
       onClick={() => onAction({ kind: "planStatus", plan, open: !plan.active })}
     >
       {plan.active ? <Archive /> : <RotateCcw />}
-      {plan.active ? "Desfazer turma" : "Reabrir turma"}
+      {plan.active ? copyPt.undoClass : copyPt.reopenClass}
     </Button>
   );
 }

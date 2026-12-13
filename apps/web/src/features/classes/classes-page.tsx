@@ -1,4 +1,6 @@
 "use client";
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import { TableExportButton } from "~/components/table-export-button";
 import { useState, type ReactElement, type ComponentProps } from "react";
 import { parseAsInteger, parseAsString, useQueryStates } from "nuqs";
@@ -67,8 +69,8 @@ export function ClassesPage({
   return (
     <>
       <DataTablePage
-        title="Turmas"
-        summary={query.data ? `${query.data.total} turmas` : undefined}
+        title={copyPt.classes}
+        summary={query.data ? formatMessage(copyPt.formatClasses, query.data.total) : undefined}
         controls={
           <ClassPageControls
             params={params}
@@ -109,7 +111,7 @@ function ClassPageControls({
         nativeButton={false}
         render={<Link href="/turmas/formacao" />}
       >
-        <CalendarDays /> Formação de turmas
+        <CalendarDays /> {copyPt.classSetup}
       </Button>
       <TableExportButton
         source={{ listing: "Turmas", filters: classListQueryInput(params) }}

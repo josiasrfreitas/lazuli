@@ -1,3 +1,5 @@
+import { formatMessage } from "../../../i18n/format-message";
+import copyPt from "../../../i18n/pt";
 import type { ReactElement } from "react";
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
@@ -21,15 +23,15 @@ export function FinancePaymentHistory({
   return (
     <div className={styles.history}>
       <div className={styles.historyHeading}>
-        <h3>Recebimentos do aluno</h3>
-        <p>Mais recentes primeiro · selecione para ver os comprovantes</p>
+        <h3>{copyPt.studentReceipts}</h3>
+        <p>{copyPt.latestFirstSelectToSeeTheReceipts}</p>
       </div>
       <StudentPayments studentId={studentId} onPendingChange={onPendingChange} />
       {summary.history.settledCount > 0 && <PaymentBehavior history={summary.history} />}
       <div className={styles.historyFooter}>
         <div className={styles.activityLink}>
           <FinanceHistoryDialog studentId={studentId} studentName={studentName} />
-          <span>Atividades e tratativas</span>
+          <span>{copyPt.activitiesAndTreatatives}</span>
         </div>
         <Button
           variant="link"
@@ -37,7 +39,7 @@ export function FinancePaymentHistory({
           nativeButton={false}
           render={<Link href={`/recebiveis?aluno=${studentId}`} />}
         >
-          Ver cobranças em Recebíveis <ArrowUpRight aria-hidden="true" />
+          {copyPt.seeRecoveriesInReceipts} <ArrowUpRight aria-hidden="true" />
         </Button>
       </div>
     </div>
@@ -47,19 +49,25 @@ export function FinancePaymentHistory({
 function PaymentBehavior({ history }: { history: StudentFinanceSummary["history"] }): ReactElement {
   return (
     <details className={styles.behavior}>
-      <summary>Análise de pontualidade · {behaviorLabel(history.paymentState)}</summary>
+      <summary>
+        {copyPt.analysisOfPunctuality} {behaviorLabel(history.paymentState)}
+      </summary>
       <p>
         {history.settledCount === 0
-          ? "A análise aparecerá após as primeiras quitações."
-          : "Considera a data em que cada parcela foi totalmente quitada."}
+          ? copyPt.theAnalysisWillAppearAfterTheFirstDischarges
+          : copyPt.considerDateWhichEachInstallmentWasFullyPaid}
       </p>
       {history.settledCount > 0 && (
         <dl>
-          <BehaviorFact label="Em dia" value={String(history.onTimeCount)} />
-          <BehaviorFact label="Com atraso" value={String(history.lateCount)} />
+          <BehaviorFact label={copyPt.upToDate} value={String(history.onTimeCount)} />
+          <BehaviorFact label={copyPt.late} value={String(history.lateCount)} />
           <BehaviorFact
-            label="Atraso médio"
-            value={history.averageLateDays === null ? "—" : `${history.averageLateDays} dias`}
+            label={copyPt.mediumDelay}
+            value={
+              history.averageLateDays === null
+                ? "—"
+                : formatMessage(copyPt.formatDays, history.averageLateDays)
+            }
           />
         </dl>
       )}
@@ -79,16 +87,16 @@ function BehaviorFact({ label, value }: { label: string; value: string }): React
 function behaviorLabel(state: StudentFinanceSummary["history"]["paymentState"]): string {
   switch (state) {
     case "RECURRING_DELAY": {
-      return "Atrasos recorrentes";
+      return copyPt.recurringDelays;
     }
     case "OCCASIONAL_DELAY": {
-      return "Atraso pontual";
+      return copyPt.timeDelay;
     }
     case "ON_TIME": {
-      return "Pagamentos em dia";
+      return copyPt.paymentsOnADayBasis;
     }
     case "INSUFFICIENT_HISTORY": {
-      return "Histórico em formação";
+      return copyPt.historyInTraining;
     }
   }
 }

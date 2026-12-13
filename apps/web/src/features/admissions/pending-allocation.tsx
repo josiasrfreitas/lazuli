@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import type { JSX as ReactJSX } from "react";
 import { useState } from "react";
 import Link from "next/link";
@@ -27,7 +28,7 @@ export function PendingAllocation({ candidate }: { candidate: Candidate }): Reac
         <TaskDialog
           compactHeader
           actionSize="sm"
-          title="Alocação pendente"
+          title={copyPt.allocationPending}
           description={candidate.fullName}
           formId="lead-pending"
           firstField="pending-reason"
@@ -46,7 +47,7 @@ export function PendingAllocation({ candidate }: { candidate: Candidate }): Reac
             }}
             onSubmit={() => {
               if (reason.trim().length < MIN_PENDING_REASON_LENGTH) {
-                setError("Informe o motivo da pendência.");
+                setError(copyPt.enterWhyThisIsPending);
                 return;
               }
               if (!mutation.isPending) mutation.mutate({ id: candidate.id, pending: true, reason });
@@ -70,18 +71,16 @@ function PendingAllocationTrigger({
     <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
       <div className="grid gap-1">
         <p className="text-caption">
-          {candidate.allocationPendingAt
-            ? "Alocação pendente"
-            : "Nenhuma turma atende ao combinado?"}
+          {candidate.allocationPendingAt ? copyPt.allocationPending : copyPt.noClassMeetsTheDeal}
         </p>
         {candidate.allocationPendingAt && (
           <Link className="text-caption text-interactive" href="/turmas/formacao">
-            Ver na formação de turmas
+            {copyPt.seeInClassFormation}
           </Link>
         )}
       </div>
       <Button size="sm" variant="secondary" onClick={onOpen}>
-        {candidate.allocationPendingAt ? "Editar pendência" : "Deixar alocação pendente"}
+        {candidate.allocationPendingAt ? copyPt.editToDo : copyPt.leaveAllocationPending}
       </Button>
     </div>
   );
@@ -113,18 +112,18 @@ function PendingAllocationForm({
       }}
     >
       <p className="text-caption text-muted-foreground">
-        O lead ficará na fila da formação de turmas, junto de outras pessoas do mesmo estágio.
+        {copyPt.theLeadWillBeLineClassPeopleSameStage}
       </p>
       <NarrativeField
         name="pending-reason"
-        label="O que impede a alocação?"
-        placeholder="Sem horário compatível, prefere turma regular…"
+        label={copyPt.whatsToStopTheAllocation}
+        placeholder={copyPt.noMatchScheduleYouPreferRegularClassEllipsis}
         value={reason}
         onChange={onChange}
       />
       {candidate.allocationPendingAt && (
         <Button type="button" size="sm" variant="ghost" disabled={pending} onClick={onRemove}>
-          Retirar da fila
+          {copyPt.removeFromQueue}
         </Button>
       )}
     </form>

@@ -3,7 +3,7 @@ import { parseArgs } from "node:util";
 import { writeFile } from "node:fs/promises";
 import { previewStudentContract } from "../packages/domain/src/student-contract-preview.js";
 import { studentContractExamples } from "../packages/domain/test/support/student-contract-examples.js";
-import { studentContractDocx } from "./student-contract/export-docx.js";
+import { studentContractDocx } from "../packages/worker-handlers/src/exports/contract/docx.js";
 
 const {
   positionals: [selected],

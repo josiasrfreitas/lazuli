@@ -1,3 +1,4 @@
+import copyPt from "../../../i18n/pt";
 import { useId, useState, type ReactElement } from "react";
 import { ListChecks, Plus, Search, X } from "lucide-react";
 import { Button, Field, Input, Label } from "@lazuli/ui";
@@ -16,7 +17,7 @@ function SearchField({
 }): ReactElement {
   return (
     <Field>
-      <Label className="sr-only">Buscar por pagador ou aluno</Label>
+      <Label className="sr-only">{copyPt.searchPerPayerOrStudent}</Label>
       <div className="relative">
         <Search
           aria-hidden="true"
@@ -25,7 +26,7 @@ function SearchField({
         <Input
           name="search"
           autoComplete="off"
-          placeholder="Nome do pagador ou aluno"
+          placeholder={copyPt.nameOfThePayerOrStudent}
           size="sm"
           className="pl-9"
           value={value}
@@ -89,7 +90,7 @@ function SearchResults({
   return (
     <div className="max-h-48 space-y-1 overflow-y-auto">
       {!loading && availableRows.length === 0 && (
-        <p className="text-caption">Nenhum recebível encontrado.</p>
+        <p className="text-caption">{copyPt.noHitsFound}</p>
       )}
       {availableRows.map((row) => (
         <div
@@ -103,7 +104,7 @@ function SearchResults({
             <p className="text-muted-foreground">
               {originLabel(row.origin)} ·{" "}
               {row.origin === "MATERIAL"
-                ? "Cobrança única"
+                ? copyPt.singleCollection
                 : `${row.sequenceNumber}/${row.scheduleTotal}`}{" "}
               · {paymentDateLabel(row.dueDate)} · {money(row.collectibleBalanceCents)}
             </p>
@@ -117,7 +118,7 @@ function SearchResults({
               onAdded();
             }}
           >
-            Adicionar
+            {copyPt.add}
           </Button>
         </div>
       ))}
@@ -143,9 +144,11 @@ function SearchPagination({
         disabled={page <= 1}
         onClick={() => setPage(page - 1)}
       >
-        Anterior
+        {copyPt.previous}
       </Button>
-      <span className="text-caption">Página {page}</span>
+      <span className="text-caption">
+        {copyPt.page} {page}
+      </span>
       <Button
         type="button"
         size="sm"
@@ -153,7 +156,7 @@ function SearchPagination({
         disabled={page >= pages}
         onClick={() => setPage(page + 1)}
       >
-        Próxima
+        {copyPt.next}
       </Button>
     </div>
   );
@@ -164,7 +167,7 @@ function SearchStatus({ query }: { query: ReturnType<typeof usePaymentSearch> })
     <>
       {query.isFetching && (
         <p role="status" className="text-caption">
-          Buscando recebíveis…
+          {copyPt.searchingForReceptibles}
         </p>
       )}
       {query.isError && (
@@ -176,7 +179,7 @@ function SearchStatus({ query }: { query: ReturnType<typeof usePaymentSearch> })
             void query.refetch();
           }}
         >
-          Falha na busca. Tentar novamente
+          {copyPt.searchFailedTryAgain}
         </Button>
       )}
     </>
@@ -205,7 +208,8 @@ function PickerHeader({
     <>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="flex items-center gap-2 text-control font-semibold">
-          <ListChecks className="size-4" aria-hidden /> Cobranças{count > 0 ? ` (${count})` : ""}
+          <ListChecks className="size-4" aria-hidden /> {copyPt.charges}
+          {count > 0 ? ` (${count})` : ""}
         </h3>
         <Button
           type="button"
@@ -217,12 +221,12 @@ function PickerHeader({
           onClick={onToggle}
         >
           {open ? <X aria-hidden="true" /> : <Plus aria-hidden="true" />}
-          {open ? "Fechar busca" : "Adicionar cobrança"}
+          {open ? copyPt.closeSearch : copyPt.addCharge}
         </Button>
       </div>
       {count === 0 && (
         <p className="text-caption text-muted-foreground">
-          Busque e adicione os recebíveis para registrar.
+          {copyPt.searchAndAddTheReceiptsToRegister}
         </p>
       )}
     </>

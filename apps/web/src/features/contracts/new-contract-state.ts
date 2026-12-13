@@ -1,5 +1,6 @@
 "use client";
-
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import {
   useCallback,
   useEffect,
@@ -43,15 +44,19 @@ type ContractIssue = { path: (string | number)[]; message: string; code?: string
 const STUDENT_KEYS: Record<string, keyof ContractFields> = {
   fullName: "studentDraftName",
   birthDate: "studentBirthDate",
-  documentType: "studentDocumentNumber",
-  documentNumber: "studentDocumentNumber",
+  cpf: "studentCpf",
+  rg: "studentRg",
+  documentType: "studentCpf",
+  documentNumber: "studentCpf",
   phone: "studentPhone",
   email: "studentEmail",
 };
 const GUARDIAN_KEYS: Record<string, keyof ContractFields> = {
   fullName: "studentGuardianName",
-  documentType: "studentGuardianDocumentNumber",
-  documentNumber: "studentGuardianDocumentNumber",
+  cpf: "studentGuardianCpf",
+  rg: "studentGuardianRg",
+  documentType: "studentGuardianCpf",
+  documentNumber: "studentGuardianCpf",
   phone: "studentGuardianPhone",
   email: "studentGuardianEmail",
 };
@@ -75,13 +80,13 @@ const MATERIAL_KEYS: Record<string, keyof ContractFields> = {
 
 function assignMaterialIssue(errors: Errors, ...[property, message]: [string, string]): void {
   const key = MATERIAL_KEYS[property] ?? "materialTotal";
-  errors[key] = property === "expectedTotalCents" ? "Aguarde o preço do material." : message;
+  errors[key] = property === "expectedTotalCents" ? copyPt.waitForThePriceOfTheMaterial : message;
 }
 
 function assignPayerIssue(errors: Errors, issue: ContractIssue): void {
   const property = String(issue.path[1]);
   errors[PAYER_KEYS[property] ?? "payerName"] =
-    property === "documentType" ? "Confira o CPF ou RG informado." : issue.message;
+    property === "documentType" ? copyPt.checkTheCpfOrRgNumber : issue.message;
 }
 
 function assignIssue(errors: Errors, issue: ContractIssue): void {
@@ -124,8 +129,7 @@ function assignStandardIssue(errors: Errors, issue: ContractIssue): void {
       break;
     }
     case "monthlyAmountCents": {
-      errors.monthlyAmount =
-        issue.code === "custom" ? issue.message : "Informe uma mensalidade válida.";
+      errors.monthlyAmount = issue.code === "custom" ? issue.message : copyPt.enterAValidMonthlyFee;
       break;
     }
     case "enrollmentFeeCents": {
@@ -165,7 +169,7 @@ function assignStudentIssue(errors: Errors, issue: ContractIssue): void {
     errors[GUARDIAN_KEYS[String(issue.path[3])] ?? "studentGuardianName"] = issue.message;
   } else {
     errors[STUDENT_KEYS[property] ?? "studentDraftName"] =
-      property === "documentType" ? "Confira o CPF ou RG informado." : issue.message;
+      property === "documentType" ? copyPt.checkTheCpfOrRgNumber : issue.message;
   }
 }
 
@@ -351,12 +355,15 @@ export function monthlyAmountError(text: string, offer: FormProps["offer"]): str
   const value = text.trim();
   const amount = Math.round(Number(value.replace(",", ".")) * CENTS_PER_REAL);
   if (!/^\d+(?:[.,]\d{1,2})?$/u.test(value) || !Number.isSafeInteger(amount) || amount <= 0) {
-    return "Informe uma mensalidade válida.";
+    return copyPt.enterAValidMonthlyFee;
   }
   if (!offer) return undefined;
   const floor = tuitionFloorCents(offer.tuitionCeilingCents, offer.maximumDiscountPct);
   if (amount < floor) {
-    return `A mensalidade acordada deve ser de pelo menos ${formatBRLFromCents(floor)}.`;
+    return formatMessage(
+      copyPt.formatTheAgreedMonthlyTuitionMustBeAtLeast,
+      formatBRLFromCents(floor),
+    );
   }
   return undefined;
 }
@@ -416,7 +423,7 @@ export function useContractOperation(input: ContractOperationInput): ContractOpe
     } catch (error) {
       void utils.finance.readMaterialPrice.invalidate();
       state.setSubmissionError(
-        error instanceof Error ? error.message : "Não foi possível criar o contrato.",
+        error instanceof Error ? error.message : copyPt.unableToCreateContract,
       );
     } finally {
       submitting.current = false;

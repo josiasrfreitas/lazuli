@@ -1,3 +1,5 @@
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import { TeacherHealthStudent } from "./teacher-health-student";
 import type { ReactElement } from "react";
 import { Check } from "lucide-react";
@@ -30,8 +32,8 @@ export function TeacherHealthHighlights({
   return (
     <div className={styles.healthContext}>
       {[
-        { title: "Para acompanhar de perto", students: flagged },
-        { title: "Maiores scores", students: highest },
+        { title: copyPt.needsCloseAttention, students: flagged },
+        { title: copyPt.higherScores, students: highest },
       ].map(({ title, students }) =>
         students.length > 0 ? (
           <section key={title} className={styles.healthContext} aria-label={title}>
@@ -48,8 +50,8 @@ export function TeacherHealthHighlights({
         <p className={styles.healthClear}>
           <Check aria-hidden="true" />
           {data.coveredStudents > 0
-            ? "Nenhum aluno com score em atenção ou prioridade."
-            : "Ainda não há scores para acompanhar."}
+            ? copyPt.noStudentWithAScoreInAttentionOrPriority
+            : copyPt.theresStillNoScoresToGoWithIt}
         </p>
       )}
     </div>
@@ -67,7 +69,7 @@ export function TeacherHealthCoverage({
   const missing = data.studentCount - data.coveredStudents;
   return (
     <p className={styles.healthCoverage}>
-      {missing > 0 ? `${missing} sem dados suficientes. ` : ""}
+      {missing > 0 ? formatMessage(copyPt.formatWithInsufficientData, missing) : ""}
       {coverageLabel({ partial, covered: data.coveredStudents })}
     </p>
   );
@@ -76,10 +78,10 @@ export function TeacherHealthCoverage({
 function coverageLabel({ partial, covered }: { partial: number; covered: number }): string {
   if (partial > 0) {
     const cohort =
-      partial === 1 ? "aluno com indicadores parciais" : "alunos com indicadores parciais";
-    return `${partial} ${cohort}. Dados ausentes não viram zero.`;
+      partial === 1 ? copyPt.studentWithPartialIndicators : copyPt.studentsWithPartialIndicators;
+    return formatMessage(copyPt.formatMissingDataDoesNotCountAsZero, partial, cohort);
   }
   return covered > 0
-    ? "Os alunos avaliados têm os quatro indicadores disponíveis."
-    : "As faixas aparecem conforme os registros são preenchidos.";
+    ? copyPt.theStudentsEvaluatedHaveTheFourIndicatorsAvailable
+    : copyPt.tracksAppearAsTheRecordsAreFilledOut;
 }

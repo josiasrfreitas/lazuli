@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 import { UserRound, Plus } from "lucide-react";
 import { DOCUMENTS } from "./model";
@@ -35,14 +36,14 @@ export function EnrollmentPhoto({
           className={styles.avatarPicker}
           onClick={picker.open}
           disabled={picker.disabled}
-          aria-label={photo ? "Trocar foto do aluno" : "Adicionar foto do aluno"}
-          title={photo ? "Trocar foto pelo computador" : "Adicionar foto pelo computador"}
+          aria-label={photo ? copyPt.switchStudentPhoto : copyPt.addStudentPhoto}
+          title={photo ? copyPt.switchPhotoToComputer : copyPt.uploadPhotoByComputer}
         >
           <span className={styles.avatarImage}>
             {photo ? (
               <img
                 src={`/api/student-document-files/${photo.id}?v=${photo.updatedAt.getTime()}`}
-                alt="Foto do aluno"
+                alt={copyPt.studentPhoto}
               />
             ) : (
               <UserRound aria-hidden="true" />

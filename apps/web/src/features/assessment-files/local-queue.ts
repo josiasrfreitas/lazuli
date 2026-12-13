@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 const COMPLETE_UPLOAD_PERCENT = 100;
 const HTTP_SUCCESS_START = 200;
 const HTTP_SUCCESS_END = 300;
@@ -16,11 +17,7 @@ async function database(userId: string): Promise<IDBDatabase> {
     request.onupgradeneeded = () => request.result.createObjectStore("files", { keyPath: "id" });
     request.onsuccess = () => resolve(request.result);
     request.addEventListener("error", () =>
-      reject(
-        new Error(
-          "Não foi possível guardar o arquivo neste navegador. Libere espaço e tente novamente.",
-        ),
-      ),
+      reject(new Error(copyPt.couldNotSaveFileBrowserClearSpaceTryAgain)),
     );
   });
 }
@@ -31,7 +28,7 @@ export async function readPendingFiles(userId: string): Promise<PendingFile[]> {
       const request = db.transaction("files").objectStore("files").getAll();
       request.onsuccess = () => resolve(request.result as PendingFile[]);
       request.addEventListener("error", () =>
-        reject(request.error ?? new Error("Não foi possível ler os arquivos pendentes.")),
+        reject(request.error ?? new Error(copyPt.couldNotReadThePendingFiles)),
       );
     });
   } finally {
@@ -46,7 +43,7 @@ export async function storePendingFile(userId: string, file: PendingFile): Promi
       transaction.objectStore("files").put(file);
       transaction.oncomplete = () => resolve();
       transaction.addEventListener("error", () =>
-        reject(new Error("Sem espaço para guardar o envio. Libere espaço no navegador.")),
+        reject(new Error(copyPt.noSpaceToSaveUploadClearSpaceInBrowser)),
       );
     });
   } finally {
@@ -61,7 +58,7 @@ export async function removePendingFile(userId: string, id: string): Promise<voi
       transaction.objectStore("files").delete(id);
       transaction.oncomplete = () => resolve();
       transaction.addEventListener("error", () =>
-        reject(transaction.error ?? new Error("Não foi possível remover o arquivo pendente.")),
+        reject(transaction.error ?? new Error(copyPt.cannotRemoveFilePending)),
       );
     });
   } finally {
@@ -100,7 +97,7 @@ export function transferFile(
     request.addEventListener("load", () => {
       if (request.status >= HTTP_SUCCESS_START && request.status < HTTP_SUCCESS_END) resolve();
       else {
-        let message = "Não foi possível receber o arquivo. Tente novamente.";
+        let message = copyPt.couldNotReceiveFileTryAgain;
         try {
           const response = JSON.parse(request.responseText) as { message?: string } | null;
           message = response?.message ?? message;
@@ -111,7 +108,7 @@ export function transferFile(
       }
     });
     const failTransfer = (): void =>
-      reject(new Error("Envio interrompido. Retome quando a conexão estiver disponível."));
+      reject(new Error(copyPt.discontinueUploadResumeWhenConnectionIsAvailable));
     request.addEventListener("error", failTransfer);
     request.addEventListener("timeout", failTransfer);
     request.addEventListener("abort", failTransfer);

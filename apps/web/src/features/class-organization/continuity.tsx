@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import type { JSX as ReactJSX } from "react";
 import { TaskDialog } from "~/features/shared/task-form";
 import { trpc } from "~/lib/trpc";
@@ -16,10 +17,10 @@ function planStatusText(
   submitVariant: "primary" | "destructive";
 } {
   if (!open)
-    return { title: "Desfazer turma", submitLabel: "Desfazer turma", submitVariant: "destructive" };
+    return { title: copyPt.undoClass, submitLabel: copyPt.undoClass, submitVariant: "destructive" };
   return {
-    title: alreadyPublished ? "Reabrir turma" : "Abrir turma",
-    submitLabel: "Abrir turma",
+    title: alreadyPublished ? copyPt.reopenClass : copyPt.openClass,
+    submitLabel: copyPt.openClass,
     submitVariant: "primary",
   };
 }
@@ -40,11 +41,7 @@ export function PlanStatusDialog({
   const refresh = useOrganizationRefresh();
   const saved = async (): Promise<void> => {
     await refresh();
-    onFeedback(
-      open
-        ? "Turma aberta para receber alunos."
-        : "Turma encerrada. Os vínculos afetados estão na revisão.",
-    );
+    onFeedback(open ? copyPt.classOpenToReceiveStudents : copyPt.theAffectedLinksAreInTheReview);
     onClose();
   };
   const status = trpc.semesterOrganization.planStatus.useMutation({ onSuccess: saved });
@@ -82,8 +79,8 @@ function PlanStatusMessage({ open }: { open: boolean }): ReactJSX.Element {
   return (
     <p className="text-caption">
       {open
-        ? "A turma ficará disponível para matrículas. As aulas serão geradas pelo calendário do período."
-        : "Os alunos receberão o impedimento “Turma encerrada”, junto aos que já constam na ficha. As entradas futuras serão canceladas e os vínculos em andamento serão encerrados hoje."}
+        ? copyPt.classWillAvailableEnrollmentClassesWillGeneratedPeriodCalendar
+        : copyPt.studentsWillReceiveImpedimentClosedCircuitBeClosedToday}
     </p>
   );
 }

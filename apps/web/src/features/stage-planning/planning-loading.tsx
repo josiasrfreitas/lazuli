@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 import { InlineSkeleton } from "@lazuli/ui";
 import styles from "./journey.module.css";
@@ -7,9 +8,9 @@ export function PlanningLoading(): ReactElement {
       className={styles.workspace}
       role="status"
       aria-busy="true"
-      aria-label="Carregando planejamento"
+      aria-label={copyPt.loadingPlanning}
     >
-      <span className="sr-only">Carregando planejamento…</span>
+      <span className="sr-only">{copyPt.loadingPlanningProgress}</span>
       <InlineSkeleton className="h-5 w-56 max-w-full rounded-sm" />
       <div className={styles.outlook} aria-hidden="true">
         <InlineSkeleton className="h-4 w-40 max-w-full rounded-sm" />

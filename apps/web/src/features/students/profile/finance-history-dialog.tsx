@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../../i18n/pt";
 import type { ComponentProps, JSX as ReactJSX } from "react";
 import { useState } from "react";
 import { History, Paperclip } from "lucide-react";
@@ -25,8 +26,8 @@ import { ActivityTimeline } from "~/features/activity/activity-timeline";
 import { StudentTreatments } from "~/features/financial-treatments/student-treatments";
 import { StudentPayments } from "./student-payments";
 
-const PAYMENTS_LABEL = "Pagamentos e comprovantes";
-const HISTORY_LABEL = "Histórico financeiro";
+const PAYMENTS_LABEL = copyPt.paymentsAndSupportingDocuments;
+const HISTORY_LABEL = copyPt.financialHistory;
 
 export function FinanceHistoryDialog({
   studentId,
@@ -58,7 +59,8 @@ export function FinanceHistoryDialog({
           <DialogHeader>
             <DialogTitle>{payments ? PAYMENTS_LABEL : HISTORY_LABEL}</DialogTitle>
             <DialogDescription>
-              {studentName ?? "Aluno"} · Contratos, cobranças, pagamentos e tratativas
+              {studentName ?? copyPt.student}{" "}
+              {copyPt.bulletContractsCollectionsPaymentsAndTreatatives}
             </DialogDescription>
           </DialogHeader>
           {open && (
@@ -93,7 +95,7 @@ function FinanceHistoryTrigger({ payments }: { payments: boolean }): ReactJSX.El
       >
         {payments ? (
           <>
-            <Paperclip aria-hidden="true" /> Comprovantes
+            <Paperclip aria-hidden="true" /> {copyPt.receipts}
           </>
         ) : (
           <History aria-hidden="true" />
@@ -158,7 +160,7 @@ function FinanceHistoryTabs({
   return (
     <div className="py-4">
       <SegmentedControl
-        aria-label="Tipo de histórico financeiro"
+        aria-label={copyPt.financialHistoryType}
         size="sm"
         disabled={pending}
         value={tab}
@@ -166,9 +168,11 @@ function FinanceHistoryTabs({
           if (value) onChange(value);
         }}
       >
-        <SegmentedControlItem value="activity">Todas as atividades</SegmentedControlItem>
+        <SegmentedControlItem value="activity">{copyPt.allActivities}</SegmentedControlItem>
         <SegmentedControlItem value="payments">{PAYMENTS_LABEL}</SegmentedControlItem>
-        <SegmentedControlItem value="treatments">Detalhes das tratativas</SegmentedControlItem>
+        <SegmentedControlItem value="treatments">
+          {copyPt.detailsOfTheTreatises}
+        </SegmentedControlItem>
       </SegmentedControl>
     </div>
   );
@@ -213,21 +217,21 @@ function FinanceActivityList({
       {isPending && <InlineSkeleton className="h-48 w-full" />}
       {isError && (
         <div role="alert" className="grid gap-2">
-          Não foi possível carregar o histórico financeiro.
+          {copyPt.couldNotLoadFinancialHistory}
           <Button variant="secondary" size="sm" onClick={onRetry}>
-            Tentar novamente
+            {copyPt.tryAgain2}
           </Button>
         </div>
       )}
       {!isPending && !isError && rows.length === 0 && (
         <p className="py-6 text-caption text-muted-foreground">
-          Nenhuma atividade financeira registrada para este aluno.
+          {copyPt.noFinancialActivityRecordedForThisStudent}
         </p>
       )}
       {rows.length > 0 && <ActivityTimeline rows={rows} />}
       {hasNextPage && (
         <Button variant="secondary" size="sm" disabled={isFetchingNextPage} onClick={onLoadMore}>
-          {isFetchingNextPage ? "Carregando…" : "Carregar mais atividades"}
+          {isFetchingNextPage ? copyPt.loadingProgress : copyPt.loadMoreActivities}
         </Button>
       )}
     </div>

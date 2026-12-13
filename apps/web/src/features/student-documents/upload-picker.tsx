@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import { useState, type ReactElement, type ReactNode } from "react";
 import {
   ToastAlert,
@@ -83,7 +84,7 @@ function UploadFileInput({
       compact
       value={[]}
       accept={document.id === "photo" ? "image/jpeg,image/png" : DOCUMENT_ACCEPT}
-      acceptLabel={document.id === "photo" ? "JPG ou PNG" : DOCUMENT_ACCEPT_LABEL}
+      acceptLabel={document.id === "photo" ? copyPt.jpgOrPng : DOCUMENT_ACCEPT_LABEL}
       maxSize={26_214_400}
       maxSizeByType={DOCUMENT_SIZE_LIMITS}
       sizeLabel={document.id === "photo" ? undefined : DOCUMENT_SIZE_LABEL}
@@ -101,7 +102,7 @@ function UploadFileInput({
             disabled={picker.disabled}
             onClick={picker.open}
           >
-            <Upload /> Anexar
+            <Upload /> {copyPt.attach}
           </Button>
         ))
       }
@@ -139,7 +140,8 @@ function UploadPreviewDialog({
           <DialogHeader>
             <DialogTitle>{document.title}</DialogTitle>
             <DialogDescription>
-              {document.detail}. Confira o arquivo antes de enviar.
+              {document.detail}
+              {copyPt.checkTheFileBeforeSendingIt}
             </DialogDescription>
           </DialogHeader>
           <DialogBody>
@@ -179,12 +181,12 @@ function UploadPreviewBody({
         }}
       />
     );
-  if (!documents.create.isError) return <p role="status">Preparando envio…</p>;
+  if (!documents.create.isError) return <p role="status">{copyPt.preparingDispatchEllipsis}</p>;
   return (
     <ToastAlert variant="destructive">
-      Não foi possível preparar o envio. Seu arquivo continua selecionado.
+      {copyPt.unableToPrepareUploadYourFileRemainsSelected}
       <Button type="button" variant="ghost" onClick={onRetry}>
-        Tentar novamente
+        {copyPt.tryAgain2}
       </Button>
     </ToastAlert>
   );

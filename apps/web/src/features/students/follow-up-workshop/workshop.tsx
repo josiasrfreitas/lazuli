@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../../i18n/pt";
 import { useState, type ReactElement } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -8,10 +9,10 @@ import { LayoutWorkshop, LAYOUTS, type LayoutDirection } from "./layout-workshop
 import type { AppointmentScenario } from "./appointment-preview";
 
 const SCENARIOS = [
-  { id: "empty", label: "Nenhum" },
-  { id: "one", label: "Um" },
-  { id: "few", label: "Poucos" },
-  { id: "several", label: "Vários" },
+  { id: "empty", label: copyPt.none },
+  { id: "one", label: copyPt.one },
+  { id: "few", label: copyPt.few },
+  { id: "several", label: copyPt.several },
 ] as const;
 
 export function FollowUpWorkshop(): ReactElement {
@@ -21,9 +22,9 @@ export function FollowUpWorkshop(): ReactElement {
   if (!studentId)
     return (
       <div className="grid gap-4 p-6">
-        <h1 className="text-xl font-semibold">Workshop de acompanhamento</h1>
-        <p>Abra o workshop com o aluno que deseja visualizar.</p>
-        <Link href="/alunos">Escolher aluno</Link>
+        <h1 className="text-xl font-semibold">{copyPt.monitoringWorkshop}</h1>
+        <p>{copyPt.openWorkshopStudentYouWantView}</p>
+        <Link href="/alunos">{copyPt.chooseStudent}</Link>
       </div>
     );
   return (
@@ -59,9 +60,9 @@ function WorkshopControls({
     <header className="grid shrink-0 gap-3 border-b border-border px-4 py-3 sm:px-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <strong className="text-sm">Mesa de acompanhamento + atendimentos</strong>
+          <strong className="text-sm">{copyPt.monitoringTableAppointments}</strong>
           <p className="text-xs text-muted-foreground">
-            Workshop de layout · registros e atendimentos fictícios
+            {copyPt.layoutWorkshopFictitiousRecordsAndAppointments}
           </p>
         </div>
         <LayoutChoices direction={direction} setDirection={setDirection} />
@@ -69,9 +70,9 @@ function WorkshopControls({
       <div
         className="flex flex-wrap items-center gap-2"
         role="group"
-        aria-label="Quantidade de atendimentos no exemplo"
+        aria-label={copyPt.amountOfAppointmentInTheExample}
       >
-        <span className="text-xs text-muted-foreground">Atendimentos no exemplo:</span>
+        <span className="text-xs text-muted-foreground">{copyPt.appointmentInTheExample}</span>
         {SCENARIOS.map((option) => (
           <Button
             key={option.id}
@@ -100,7 +101,7 @@ function LayoutChoices({
     <div
       className="flex flex-wrap gap-2"
       role="group"
-      aria-label="Disposição da mesa e dos atendimentos"
+      aria-label={copyPt.arrangementOfTheTableAndTheAppointments}
     >
       {LAYOUTS.map((option) => (
         <Button

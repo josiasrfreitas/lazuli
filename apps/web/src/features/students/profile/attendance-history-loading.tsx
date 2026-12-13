@@ -1,3 +1,4 @@
+import copyPt from "../../../i18n/pt";
 import type { ReactElement } from "react";
 import { InlineSkeleton } from "@lazuli/ui";
 import styles from "./attendance-history-list.module.css";
@@ -6,7 +7,7 @@ import styles from "./attendance-history-list.module.css";
 export function AttendanceHistoryLoading(): ReactElement {
   return (
     <div role="status" aria-busy="true">
-      <span className="sr-only">Carregando aulas e presenças</span>
+      <span className="sr-only">{copyPt.loadingLessonsAndAttendanceRecords}</span>
       <ol className={styles.list} aria-hidden="true">
         {Array.from({ length: 8 }, (_value, row) => (
           <li key={row} className={styles.lesson}>

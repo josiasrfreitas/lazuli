@@ -21,12 +21,10 @@ const GUARDIAN_NAME = "Ana Lucca";
 const GUARDIAN_EMAIL = "ana@example.com";
 const GUARDIAN_PHONE = "(11) 99999-8888";
 const PHONE_DIGITS = "11999998888";
-const DOCUMENT_TYPE = "CPF";
 const DOCUMENT_NUMBER = "12345678900";
 const BLANK_TEXT = "   ";
 const REQUIRED_MESSAGE = "Informe o nome do aluno.";
 const INVALID_DATE_MESSAGE = "Data inválida. Use dd/mm/aaaa.";
-const DOCUMENT_TYPE_MESSAGE = "Informe o tipo do documento.";
 const GUARDIAN_REQUIRED_MESSAGE = "Responsável obrigatório para alunos menores de idade.";
 const GUARDIAN_CONTACT_MESSAGE = "Informe telefone ou email do responsável.";
 const SERVER_GUARDIAN_REQUIRED_MESSAGE = "Responsavel obrigatorio para alunos menores de idade.";
@@ -36,10 +34,11 @@ const BLANK_FIELDS: NewStudentState["fields"] = {
   phone: "",
   email: "",
   birthDate: "",
-  documentType: "",
-  documentNumber: "",
-  guardianDocumentType: "",
-  guardianDocumentNumber: "",
+  rg: "",
+  cpf: "",
+  guardianBirthDate: "",
+  guardianCpf: "",
+  guardianRg: "",
   guardianName: "",
   guardianPhone: "",
   guardianEmail: "",
@@ -59,7 +58,7 @@ function stateWith(fields: Partial<NewStudentState["fields"]>): NewStudentState 
     fields: {
       ...initialNewStudentState.fields,
       birthDate: ADULT_BIRTH_TYPED,
-      documentNumber: DOCUMENT_NUMBER,
+      cpf: DOCUMENT_NUMBER,
       phone: GUARDIAN_PHONE,
       ...fields,
     },
@@ -99,31 +98,26 @@ void describe("new-student wizard: required identity fields", () => {
     assert.equal(blankName.step, 0);
     assert.equal(blankName.errors.fullName, REQUIRED_MESSAGE);
 
-    const passed = advanced(stateWith({ fullName: ADULT_NAME, documentType: DOCUMENT_TYPE }));
+    const passed = advanced(stateWith({ fullName: ADULT_NAME }));
     assert.equal(passed.step, 1);
     assert.deepEqual(passed.errors, {});
   });
 });
 
 void describe("new-student wizard: document validation", () => {
-  void it("requires the document type once a number is typed", () => {
-    const blankNumber = advanced(stateWith({ fullName: ADULT_NAME, documentNumber: BLANK_TEXT }));
+  void it("requires one document and accepts either or both", () => {
+    const blankNumber = advanced(stateWith({ fullName: ADULT_NAME, cpf: BLANK_TEXT }));
     assert.equal(blankNumber.step, 0);
-    assert.equal(blankNumber.errors.documentNumber, "Informe o CPF ou RG do aluno.");
-
-    const blocked = advanced(stateWith({ fullName: ADULT_NAME, documentNumber: DOCUMENT_NUMBER }));
-    assert.equal(blocked.step, 0);
-    assert.equal(blocked.errors.documentType, DOCUMENT_TYPE_MESSAGE);
-
-    const passed = advanced(
-      stateWith({
-        fullName: ADULT_NAME,
-        documentNumber: DOCUMENT_NUMBER,
-        documentType: DOCUMENT_TYPE,
-      }),
-    );
-    assert.equal(passed.step, 1);
-    assert.deepEqual(passed.errors, {});
+    assert.equal(blankNumber.errors.cpf, "Informe o CPF ou RG.");
+    for (const docs of [
+      { cpf: DOCUMENT_NUMBER },
+      { cpf: "", rg: "1234567" },
+      { cpf: DOCUMENT_NUMBER, rg: "1234567" },
+    ]) {
+      const passed = advanced(stateWith({ fullName: ADULT_NAME, ...docs }));
+      assert.equal(passed.step, 1);
+      assert.deepEqual(passed.errors, {});
+    }
   });
 });
 
@@ -131,7 +125,6 @@ void describe("new-student wizard: guardian validation", () => {
   void it("requires guardian name and contact for minors, mirroring the backend", () => {
     const missingAll = advanced(
       stateWith({
-        documentType: DOCUMENT_TYPE,
         fullName: MINOR_NAME,
         birthDate: MINOR_BIRTH_TYPED,
       }),
@@ -142,12 +135,10 @@ void describe("new-student wizard: guardian validation", () => {
 
     const missingContact = advanced(
       stateWith({
-        documentType: DOCUMENT_TYPE,
         fullName: MINOR_NAME,
         birthDate: MINOR_BIRTH_TYPED,
         guardianName: GUARDIAN_NAME,
-        guardianDocumentType: "RG",
-        guardianDocumentNumber: "1234567",
+        guardianRg: "1234567",
       }),
     );
     assert.equal(missingContact.errors.guardianPhone, GUARDIAN_CONTACT_MESSAGE);
@@ -156,7 +147,6 @@ void describe("new-student wizard: guardian validation", () => {
   void it("treats whitespace guardian names and emails as blank", () => {
     const blankGuardianName = advanced(
       stateWith({
-        documentType: DOCUMENT_TYPE,
         fullName: MINOR_NAME,
         birthDate: MINOR_BIRTH_TYPED,
         guardianName: BLANK_TEXT,
@@ -168,12 +158,10 @@ void describe("new-student wizard: guardian validation", () => {
 
     const blankEmail = advanced(
       stateWith({
-        documentType: DOCUMENT_TYPE,
         fullName: MINOR_NAME,
         birthDate: MINOR_BIRTH_TYPED,
         guardianName: GUARDIAN_NAME,
-        guardianDocumentType: "RG",
-        guardianDocumentNumber: "1234567",
+        guardianRg: "1234567",
         guardianEmail: BLANK_TEXT,
       }),
     );
@@ -186,12 +174,10 @@ void describe("new-student wizard: guardian contact alternatives", () => {
   void it("accepts a minor guardian contact by phone or email", () => {
     const passedWithPhone = advanced(
       stateWith({
-        documentType: DOCUMENT_TYPE,
         fullName: MINOR_NAME,
         birthDate: "01/01/2015",
         guardianName: GUARDIAN_NAME,
-        guardianDocumentType: "RG",
-        guardianDocumentNumber: "1234567",
+        guardianRg: "1234567",
         guardianPhone: GUARDIAN_PHONE,
       }),
     );
@@ -200,12 +186,10 @@ void describe("new-student wizard: guardian contact alternatives", () => {
 
     const passed = advanced(
       stateWith({
-        documentType: DOCUMENT_TYPE,
         fullName: MINOR_NAME,
         birthDate: MINOR_BIRTH_TYPED,
         guardianName: GUARDIAN_NAME,
-        guardianDocumentType: "RG",
-        guardianDocumentNumber: "1234567",
+        guardianRg: "1234567",
         guardianEmail: GUARDIAN_EMAIL,
       }),
     );
@@ -228,7 +212,6 @@ void describe("new-student wizard: birth date validation", () => {
       advanced(
         stateWith({
           fullName: ADULT_NAME,
-          documentType: DOCUMENT_TYPE,
           birthDate: ADULT_BIRTH_TYPED,
         }),
       ).step,
@@ -264,7 +247,7 @@ void describe("new-student wizard: masks", () => {
 
 void describe("new-student wizard: error transitions", () => {
   void it("clears a field's error when it is edited", () => {
-    const blocked = advanced(stateWith({ birthDate: "01/05", documentNumber: DOCUMENT_NUMBER }));
+    const blocked = advanced(stateWith({ birthDate: "01/05", cpf: DOCUMENT_NUMBER }));
     const edited = newStudentReducer(blocked, {
       type: "fieldChanged",
       field: "fullName",
@@ -273,7 +256,7 @@ void describe("new-student wizard: error transitions", () => {
 
     assert.equal(edited.errors.fullName, undefined);
     assert.equal(edited.errors.birthDate, INVALID_DATE_MESSAGE);
-    assert.equal(edited.errors.documentType, DOCUMENT_TYPE_MESSAGE);
+    assert.equal(edited.errors.cpf, undefined);
     assert.equal(edited.fields.fullName, "M");
   });
 
@@ -289,12 +272,12 @@ void describe("new-student wizard: error transitions", () => {
     });
     assert.equal(edited.errorsRevision, blocked.errorsRevision);
 
-    const passed = advanced(stateWith({ fullName: ADULT_NAME, documentType: DOCUMENT_TYPE }));
+    const passed = advanced(stateWith({ fullName: ADULT_NAME }));
     assert.equal(passed.errorsRevision, 0);
   });
 
   void it("returns to Dados with the server's field errors on rejection", () => {
-    const onPedagogico = advanced(stateWith({ fullName: ADULT_NAME, documentType: DOCUMENT_TYPE }));
+    const onPedagogico = advanced(stateWith({ fullName: ADULT_NAME }));
     const rejected = newStudentReducer(onPedagogico, {
       type: "serverRejected",
       errors: { guardianName: SERVER_GUARDIAN_REQUIRED_MESSAGE },
@@ -309,7 +292,7 @@ void describe("new-student wizard: error transitions", () => {
 
 void describe("new-student wizard: step transitions", () => {
   void it("walks through Financeiro and back without losing student fields", () => {
-    const onAddress = advanced(stateWith({ fullName: ADULT_NAME, documentType: DOCUMENT_TYPE }));
+    const onAddress = advanced(stateWith({ fullName: ADULT_NAME }));
     assert.equal(onAddress.step, 1);
     const onPedagogico = advanced(onAddress);
     assert.equal(onPedagogico.step, 2);
@@ -326,11 +309,7 @@ void describe("new-student wizard: step transitions", () => {
 
   void it("preserves the active Financeiro step and draft on a general server failure", () => {
     const onFinance = advanced(
-      advanced(
-        advanced(
-          stateWith({ fullName: ADULT_NAME, phone: GUARDIAN_PHONE, documentType: DOCUMENT_TYPE }),
-        ),
-      ),
+      advanced(advanced(stateWith({ fullName: ADULT_NAME, phone: GUARDIAN_PHONE }))),
     );
     const rejected = newStudentReducer(onFinance, {
       type: "serverRejected",
@@ -344,7 +323,7 @@ void describe("new-student wizard: step transitions", () => {
   });
 
   void it("resets to the initial state", () => {
-    const dirty = advanced(stateWith({ fullName: ADULT_NAME, documentType: DOCUMENT_TYPE }));
+    const dirty = advanced(stateWith({ fullName: ADULT_NAME }));
     assert.deepEqual(newStudentReducer(dirty, { type: "reset" }), BLANK_STATE);
   });
 });
@@ -356,8 +335,7 @@ void describe("toCreateInput", () => {
       fullName: "  Maria Silva  ",
       birthDate: MINOR_BIRTH_TYPED,
       guardianName: GUARDIAN_NAME,
-      guardianDocumentType: "RG",
-      guardianDocumentNumber: "1234567",
+      guardianRg: "1234567",
       guardianEmail: GUARDIAN_EMAIL,
     });
 
@@ -370,10 +348,11 @@ void describe("toCreateInput", () => {
         fullName: GUARDIAN_NAME,
         phone: undefined,
         email: GUARDIAN_EMAIL,
-        documentType: "RG",
-        documentNumber: "1234567",
+        birthDate: undefined,
+        cpf: undefined,
+        rg: "1234567",
       },
     });
-    assert.equal(input.documentType, undefined);
+    assert.equal(input.cpf, undefined);
   });
 });

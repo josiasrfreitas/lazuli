@@ -1,3 +1,5 @@
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import {
   BookOpen,
   CalendarClock,
@@ -91,15 +93,15 @@ type Lesson = RouterOutputs["dashboard"]["pendingLessonPage"]["lessons"][number]
 export type FormationPlan = RouterOutputs["semesterOrganization"]["detail"]["plans"][number];
 
 const DAY_MS = 86_400_000;
-const FOURTEEN_DAYS_OR_MORE = "há 14+ dias";
-const SEVEN_TO_THIRTEEN_DAYS = "há 7–13 dias";
-const FORTY_FIVE_PLUS_DAYS = "há 45+ dias";
-const TWENTY_ONE_TO_FORTY_FOUR_DAYS = "há 21–44 dias";
-const SEVEN_TO_TWENTY_DAYS = "há 7–20 dias";
+const FOURTEEN_DAYS_OR_MORE = copyPt.value14DaysAgo;
+const SEVEN_TO_THIRTEEN_DAYS = copyPt.value713DaysAgo;
+const FORTY_FIVE_PLUS_DAYS = copyPt.value45DaysAgo;
+const TWENTY_ONE_TO_FORTY_FOUR_DAYS = copyPt.value2144DaysAgo;
+const SEVEN_TO_TWENTY_DAYS = copyPt.value720DaysAgo;
 const RECORD_TIERS = {
   critical: FOURTEEN_DAYS_OR_MORE,
   attention: SEVEN_TO_THIRTEEN_DAYS,
-  info: "há até 6 dias",
+  info: copyPt.upTo6DaysAgo,
 };
 const students = (filter: string, label: string): PendingGroupMeta["destination"] => ({
   href: `/alunos?pendencias=${filter}`,
@@ -110,224 +112,210 @@ const students = (filter: string, label: string): PendingGroupMeta["destination"
 export const PENDING_GROUPS: readonly PendingGroupMeta[] = [
   {
     id: "overdue",
-    title: "Parcelas em atraso",
+    title: copyPt.overdueInstallments2,
     icon: CircleDollarSign,
     area: "finance",
     noun: ["contrato", "contratos"],
-    destination: students("overdue", "alunos com parcelas em atraso"),
-    tierLabels: { critical: "90+ dias", attention: "30–89 dias", info: "até 29 dias" },
-    empty: "Nenhuma parcela em atraso.",
+    destination: students("overdue", copyPt.studentsWithLateInstallments),
+    tierLabels: {
+      critical: copyPt.value90PlusDays,
+      attention: copyPt.value3089Days,
+      info: copyPt.upTo29Days,
+    },
+    empty: copyPt.noLateInstallments,
   },
   {
     id: "occurrences",
-    title: "Ocorrências pendentes",
+    title: copyPt.pendingIncidents,
     icon: MessageSquareWarning,
     area: "pedagogical",
-    noun: ["ocorrência", "ocorrências"],
-    destination: students("occurrences", "alunos com ocorrências pendentes"),
+    noun: [copyPt.incident2, copyPt.incidents2],
+    destination: students("occurrences", copyPt.studentsWithOutstandingIncidents),
     tierLabels: {
-      critical: "abertas há 7+ dias",
-      attention: "em acompanhamento há 30+ dias",
-      info: "a tratar ou em acompanhamento",
+      critical: copyPt.open7Days,
+      attention: copyPt.inFollowUpFor30Days,
+      info: copyPt.toBeTreatedOrMonitored,
     },
-    empty: "Nenhuma ocorrência pendente.",
+    empty: copyPt.noPendingIncidents,
   },
   {
     id: "health",
-    title: "Score baixo",
+    title: copyPt.lowScore,
     icon: TrendingDown,
     area: "pedagogical",
     noun: ["aluno", "alunos"],
-    destination: students("health", "alunos com score baixo"),
-    tierLabels: { critical: "abaixo de 50", info: "entre 50 e 69 ou em observação" },
-    empty: "Nenhum aluno com score baixo.",
+    destination: students("health", copyPt.studentsWithLowScore),
+    tierLabels: { critical: copyPt.below50, info: copyPt.between50And69OrUnderObservation },
+    empty: copyPt.noStudentWithALowScore,
   },
   {
     id: "coverage",
-    title: "Turmas sem docente",
+    title: copyPt.classesWithoutATeacher,
     icon: UserRoundX,
     area: "lessons",
-    noun: ["docente de saída", "docentes de saída"],
-    destination: { href: "/turmas", label: "turmas" },
+    noun: [copyPt.exitTeacher, copyPt.exitTeachers],
+    destination: { href: "/turmas", label: copyPt.classes2 },
     tierLabels: {
-      critical: "saída já ocorrida",
-      attention: "saída em até 14 dias ou sem docente",
-      info: "saída marcada",
+      critical: copyPt.exitAlreadyOccurred,
+      attention: copyPt.exitInUpTo14DaysOrWithoutTeacher,
+      info: copyPt.outputChecked,
     },
-    empty: "Nenhuma turma sem docente.",
+    empty: copyPt.noClassWithoutATeacher,
   },
   {
     id: "formation",
-    title: "Turmas em risco",
+    title: copyPt.classesAtRisk,
     icon: Radar,
     area: "lessons",
     noun: ["turma", "turmas"],
-    destination: { href: "/turmas/formacao", label: "formação de turmas" },
-    tierLabels: { info: "abaixo do mínimo" },
-    empty: "Nenhuma turma em risco.",
+    destination: { href: "/turmas/formacao", label: copyPt.classFormation },
+    tierLabels: { info: copyPt.belowMinimum },
+    empty: copyPt.noGangsAtRisk,
   },
   {
     id: "planning",
-    title: "Planejamento a revisar",
+    title: copyPt.planningToReview2,
     icon: ClipboardList,
     area: "lessons",
-    noun: ["pendência", "pendências"],
-    destination: { href: "/turmas", label: "turmas" },
-    tierLabels: { info: "a revisar" },
-    empty: "Nenhum planejamento fora do período letivo ou sem programação.",
+    noun: [copyPt.pendingItem2, copyPt.pendingItems2],
+    destination: { href: "/turmas", label: copyPt.classes2 },
+    tierLabels: { info: copyPt.reviewing2 },
+    empty: copyPt.noPlanningOutsideTheSchoolPeriodOrWithoutSchedule,
   },
   {
     id: "lessons",
-    title: "Aulas sem registro",
+    title: copyPt.lessonsWithoutRegistration,
     icon: NotebookPen,
     area: "lessons",
     noun: ["aula", "aulas"],
-    destination: { href: "/aulas", label: "agenda de aulas" },
+    destination: { href: "/aulas", label: copyPt.scheduleOfLessons },
     tierLabels: RECORD_TIERS,
-    empty: "Nenhuma aula sem registro.",
+    empty: copyPt.noLessonsWithoutRegistration,
   },
   {
     id: "appointments",
-    title: "Atendimentos sem registro",
+    title: copyPt.unrecordedServices,
     icon: CalendarClock,
     area: "appointments",
     noun: ["atendimento", "atendimentos"],
-    destination: students("appointments", "alunos com atendimentos sem registro"),
+    destination: students("appointments", copyPt.studentsWithUnregisteredAppointment),
     tierLabels: RECORD_TIERS,
-    empty: "Nenhum atendimento para finalizar.",
+    empty: copyPt.noAppointmentToFinalize,
   },
   {
     id: "renewals",
-    title: "Contratos a renovar",
+    title: copyPt.contractsToBeRenewed,
     icon: RefreshCw,
     area: "finance",
     noun: ["contrato", "contratos"],
-    destination: students("renewals", "alunos com contratos a renovar"),
-    tierLabels: { attention: "em até 7 dias", info: "em 8–30 dias" },
-    empty: "Nenhum contrato para rematrícula nos próximos 60 dias.",
+    destination: students("renewals", copyPt.studentsWithContractsToBeRenewed),
+    tierLabels: { attention: copyPt.inUpTo7Days, info: copyPt.in830Days },
+    empty: copyPt.noContractsAreDueRenewalNext60Days,
   },
   {
     id: "contract",
-    title: "Contratos a criar",
+    title: copyPt.contractsToCreate,
     icon: FilePen,
     area: "finance",
     noun: ["aluno", "alunos"],
-    destination: students("contract", "alunos sem contrato"),
+    destination: students("contract", copyPt.studentsWithoutAContract2),
     tierLabels: {
       critical: FOURTEEN_DAYS_OR_MORE,
       attention: SEVEN_TO_THIRTEEN_DAYS,
-      info: "há 3–6 dias",
+      info: copyPt.value36DaysAgo,
     },
-    empty: "Nenhum aluno sem contrato.",
+    empty: copyPt.noStudentWithoutAContract,
   },
   {
     id: "materials",
-    title: "Próximos livros a adquirir",
+    title: copyPt.nextBooksToPurchase,
     icon: BookOpen,
     area: "finance",
     noun: ["aluno", "alunos"],
-    destination: students("materials", "alunos com livro a adquirir"),
+    destination: students("materials", copyPt.studentsWithBookToAcquire),
     tierLabels: {},
-    empty: "Nenhum livro a adquirir.",
+    empty: copyPt.noBooksToAcquire,
   },
   {
     id: "class",
-    title: "Alunos sem turma",
+    title: copyPt.studentsWithoutAClass,
     icon: UserRoundPlus,
     area: "registration",
     noun: ["aluno", "alunos"],
-    destination: students("class", "alunos sem turma"),
+    destination: students("class", copyPt.studentsWithoutAClass2),
     tierLabels: {
       critical: FORTY_FIVE_PLUS_DAYS,
       attention: TWENTY_ONE_TO_FORTY_FOUR_DAYS,
       info: SEVEN_TO_TWENTY_DAYS,
     },
-    empty: "Nenhum aluno aguardando a primeira turma.",
+    empty: copyPt.noStudentsWaitingForFirstClass,
   },
   {
     id: "documents",
-    title: "Anexos cadastrais incompletos",
+    title: copyPt.incompleteRegistrationAttachments,
     icon: Paperclip,
     area: "registration",
     noun: ["aluno", "alunos"],
-    destination: students("documents", "alunos com anexos incompletos"),
-    tierLabels: { info: "anexos a completar" },
-    empty: "Nenhum aluno com anexos cadastrais pendentes.",
+    destination: students("documents", copyPt.studentsWithIncompleteAttachments),
+    tierLabels: { info: copyPt.attachmentsToBeCompleted },
+    empty: copyPt.noStudentWithOutstandingAttachments,
   },
   {
     id: "nextClass",
-    title: "Sem turma no próximo semestre",
+    title: copyPt.noClassNextSemester,
     icon: CalendarX2,
     area: "registration",
     // One case per placement: a student can wait in two tracks or periods at once.
-    noun: ["indicação", "indicações"],
-    destination: students("nextClass", "alunos sem turma no próximo semestre"),
+    noun: [copyPt.referral, copyPt.referrals],
+    destination: students("nextClass", copyPt.studentsWithoutAClassNextSemester),
     tierLabels: {
       critical: FORTY_FIVE_PLUS_DAYS,
       attention: TWENTY_ONE_TO_FORTY_FOUR_DAYS,
       info: SEVEN_TO_TWENTY_DAYS,
     },
-    empty: "Nenhum aluno sem turma no próximo semestre.",
+    empty: copyPt.noStudentsWithoutAClassNextSemester,
   },
   {
     id: "semester",
-    title: "Entradas em turma por confirmar",
+    title: copyPt.classEntriesUnconfirmed,
     icon: DoorOpen,
     area: "registration",
     noun: ["aluno", "alunos"],
-    destination: students("semester", "alunos com entrada por confirmar"),
+    destination: students("semester", copyPt.studentsWithUnconfirmedEntry),
     tierLabels: {},
-    empty: "Nenhuma entrada por confirmar.",
+    empty: copyPt.noUnconfirmedEntry,
   },
   {
     id: "placement",
-    title: "Nivelamentos pendentes",
+    title: copyPt.pendingLevels,
     icon: GraduationCap,
     area: "registration",
     noun: ["nivelamento", "nivelamentos"],
-    destination: students("placement", "alunos com nivelamento pendente"),
+    destination: students("placement", copyPt.studentsWithPendingPlacementTest),
     tierLabels: {},
-    empty: "Nenhum nivelamento pendente.",
+    empty: copyPt.noPlacementTestPending,
   },
   {
     id: "allocation",
-    title: "Interessados aguardando turma",
+    title: copyPt.interestedInWaitingClass,
     icon: UserRoundSearch,
     area: "registration",
     noun: ["interessado", "interessados"],
-    destination: students("allocation", "alunos aguardando alocação"),
+    destination: students("allocation", copyPt.studentsAwaitingAllocation),
     tierLabels: {
       critical: FORTY_FIVE_PLUS_DAYS,
       attention: TWENTY_ONE_TO_FORTY_FOUR_DAYS,
       info: SEVEN_TO_TWENTY_DAYS,
     },
-    empty: "Nenhum interessado aguardando turma.",
+    empty: copyPt.noInterestedPartyWaiting,
   },
 ];
-
-/** The home API names two queues differently from the students filter. */
-export const GROUP_OF_KIND: Record<HomeGroup["kind"], PendingGroupId> = {
-  health: "health",
-  occurrences: "occurrences",
-  coverage: "coverage",
-  planning: "planning",
-  lessons: "lessons",
-  appointments: "appointments",
-  placement: "placement",
-  allocation: "allocation",
-  students: "class",
-  documents: "documents",
-  contracts: "contract",
-  renewals: "renewals",
-  materials: "materials",
-  semester: "semester",
-  nextClass: "nextClass",
-};
 
 export const plural = (count: number, [one, many]: readonly [string, string]): string =>
   `${count.toLocaleString("pt-BR")} ${count === 1 ? one : many}`;
 const days = (count: number): string => plural(count, ["dia", "dias"]);
-const since = (count: number): string => (count <= 0 ? "Desde hoje" : `Há ${days(count)}`);
+const since = (count: number): string =>
+  count <= 0 ? copyPt.sinceToday : formatMessage(copyPt.formatAgo, days(count));
 const shortDate = (date: string): string => date.split("-").toReversed().slice(0, 2).join("/");
 export const money = (cents: number): string => formatBRLFromCents(cents);
 
@@ -339,10 +327,10 @@ const link = (item: HomeItem): string | null =>
   item.action.kind === "link" ? item.action.href : null;
 
 const DOCUMENT_LABELS = {
-  student: "Identidade aluno",
-  guardian: "Responsável",
-  residence: "Residência",
-  photo: "Foto",
+  student: copyPt.studentIdentityShort,
+  guardian: copyPt.guardian,
+  residence: copyPt.residence,
+  photo: copyPt.photo,
 } as const;
 
 type RowInput = { item: HomeItem; today: string };
@@ -355,9 +343,11 @@ function waitingRow(limits: TierBounds, href: (item: HomeItem) => string): RowBu
       id: item.id,
       title: item.title,
       href: href(item),
-      fact: age === null ? "Aguardando" : since(age),
+      fact: age === null ? copyPt.waiting : since(age),
       tone: age === null ? "calm" : tier(age, limits),
-      ...(item.date ? { detail: `Cadastro em ${shortDate(item.date)}` } : {}),
+      ...(item.date
+        ? { detail: formatMessage(copyPt.formatRegisteredOn, shortDate(item.date)) }
+        : {}),
     };
   };
 }
@@ -372,7 +362,7 @@ function occurrenceRow({ item, today }: RowInput): PendingRow | null {
     id: item.id,
     title: item.title,
     href,
-    fact: `${open ? "Aberta" : "Acompanhar"} · ${since(age).toLowerCase()}`,
+    fact: `${open ? copyPt.openFeminine : copyPt.track2} · ${since(age).toLowerCase()}`,
     tone: occurrenceTone({ oldestOpen: open, oldestDays: age }),
     detail: subject,
   };
@@ -389,9 +379,14 @@ function healthRow({ item }: RowInput): PendingRow | null {
     id: item.id,
     title: item.title,
     href,
-    fact: observing ? `Score ${score} · observação` : `Score ${score}`,
+    fact: observing
+      ? formatMessage(copyPt.formatScoreNote, score)
+      : formatMessage(copyPt.formatScore, score),
     tone: healthTone({ score, observing }),
-    detail: observing && item.date ? `Em observação até ${shortDate(item.date)}` : "Abaixo de 70",
+    detail:
+      observing && item.date
+        ? formatMessage(copyPt.formatUnderObservationUntil, shortDate(item.date))
+        : copyPt.under70,
   };
 }
 
@@ -403,7 +398,7 @@ function coverageRow({ item, today }: RowInput): PendingRow | null {
     id: item.id,
     title: item.title,
     href,
-    fact: departure ? departureDayLabel(today, departure) : "Sem docente",
+    fact: departure ? departureDayLabel(today, departure) : copyPt.noTeacher,
     tone: departureTone(departure ? daysBetween(today, departure) : null),
     detail: item.detail,
   };
@@ -411,8 +406,8 @@ function coverageRow({ item, today }: RowInput): PendingRow | null {
 
 function planningFact(detail: string): string {
   const outside = /(\d+) ite/u.exec(detail)?.[1];
-  if (outside) return plural(Number(outside), ["item fora", "itens fora"]);
-  return detail.startsWith("Programação não importada") ? "Sem programação" : "A revisar";
+  if (outside) return plural(Number(outside), [copyPt.itemOut, copyPt.itemsOut]);
+  return detail.startsWith("Programação não importada") ? copyPt.noSchedule : copyPt.reviewing;
 }
 
 function planningRow({ item }: RowInput): PendingRow | null {
@@ -429,8 +424,8 @@ function planningRow({ item }: RowInput): PendingRow | null {
 }
 
 function appointmentFact(age: number | null): string {
-  if (age === null) return "Sem registro";
-  return age === 0 ? "Hoje" : `Há ${days(age)}`;
+  if (age === null) return copyPt.noLog;
+  return age === 0 ? copyPt.today : formatMessage(copyPt.formatAgo, days(age));
 }
 
 function appointmentRow({ item, today }: RowInput): PendingRow | null {
@@ -447,8 +442,8 @@ function appointmentRow({ item, today }: RowInput): PendingRow | null {
 }
 
 function renewalFact(left: number | null): string {
-  if (left === null) return "A renovar";
-  return left === 0 ? "Termina hoje" : `Em ${days(left)}`;
+  if (left === null) return copyPt.renewal;
+  return left === 0 ? copyPt.itEndsToday : formatMessage(copyPt.formatIn, days(left));
 }
 
 function renewalRow({ item, today }: RowInput): PendingRow | null {
@@ -461,7 +456,7 @@ function renewalRow({ item, today }: RowInput): PendingRow | null {
     href,
     fact: renewalFact(left),
     tone: left === null ? "calm" : renewalTone(left),
-    ...(item.date ? { detail: `Término ${shortDate(item.date)}` } : {}),
+    ...(item.date ? { detail: formatMessage(copyPt.formatEnd, shortDate(item.date)) } : {}),
   };
 }
 
@@ -471,7 +466,7 @@ function documentRow({ item }: RowInput): PendingRow {
     id: item.id,
     title: item.title,
     href: `/alunos/${item.id}?secao=cadastro`,
-    fact: `Sem ${plural(missing.length, ["anexo", "anexos"])}`,
+    fact: formatMessage(copyPt.formatNo, plural(missing.length, ["anexo", "anexos"])),
     tone: documentsTone(missing.length),
     detail: `Faltam: ${missing.map((kind) => DOCUMENT_LABELS[kind]).join(", ")}`,
     chips: missing.map((kind) => DOCUMENT_LABELS[kind]),
@@ -497,14 +492,17 @@ function plainRow(fact: (item: HomeItem) => string, href?: (item: HomeItem) => s
 function nextClassRow({ item, today }: RowInput): PendingRow | null {
   const href = link(item);
   const age = item.date ? Math.max(0, daysBetween(item.date, today)) : 0;
-  const fact = age === 0 ? "Indicado hoje" : `Indicado há ${days(age)}`;
+  const fact =
+    age === 0 ? copyPt.todayIndicated : formatMessage(copyPt.formatReferredAgo, days(age));
   const tone = tier(age, URGENCY_LIMITS.classWaiting);
   return href ? { id: item.id, title: item.title, href, fact, tone, detail: item.detail } : null;
 }
 
 function placementFact(item: HomeItem): string {
-  if (item.placementPhase === "CORRECTION") return "Corrigir prova";
-  return item.date ? `Aplicação ${shortDate(item.date)}` : "A agendar";
+  if (item.placementPhase === "CORRECTION") return copyPt.fixTest;
+  return item.date
+    ? formatMessage(copyPt.formatApplication, shortDate(item.date))
+    : copyPt.toSchedule;
 }
 
 const ROWS: Record<HomeGroup["kind"], RowBuilder> = {
@@ -527,7 +525,7 @@ const ROWS: Record<HomeGroup["kind"], RowBuilder> = {
     (item) => `/alunos/${item.id}?secao=financeiro&material=1`,
   ),
   semester: plainRow((item) =>
-    item.date ? `Entrada ${shortDate(item.date)}` : "Entrada a definir",
+    item.date ? formatMessage(copyPt.formatEntry, shortDate(item.date)) : copyPt.entryToBeDefined,
   ),
   nextClass: nextClassRow,
   placement: plainRow(placementFact),
@@ -550,7 +548,10 @@ export function overdueRow(contract: OverdueContract): PendingRow {
     href: `/alunos/${contract.studentId}?secao=financeiro&voltar=%2F`,
     fact: days(contract.overdueDays),
     tone: tier(contract.overdueDays, URGENCY_LIMITS.overdue),
-    detail: plural(contract.installmentCount, ["parcela vencida", "parcelas vencidas"]),
+    detail: plural(contract.installmentCount, [
+      copyPt.installmentOverdue,
+      copyPt.overdueInstallments,
+    ]),
     amount: money(contract.balanceCents),
   };
 }
@@ -563,9 +564,10 @@ export function lessonRow(lesson: Lesson, teacherName: string): PendingRow {
     id: lesson.id,
     title: `${teacherName} · ${day} ${shortDate(lesson.date)} · ${lesson.className}`,
     href: `/turmas/${lesson.classId}?secao=aulas&aula=${lesson.id}&voltar=%2F`,
-    fact: lesson.ageDays === 0 ? "Hoje" : `Há ${days(lesson.ageDays)}`,
+    fact:
+      lesson.ageDays === 0 ? copyPt.today : formatMessage(copyPt.formatAgo, days(lesson.ageDays)),
     tone: tier(lesson.ageDays, URGENCY_LIMITS.lessons),
-    detail: `${lesson.startTime} · sem ${lesson.missing.join(" e ")}`,
+    detail: formatMessage(copyPt.formatNo2, lesson.startTime, lesson.missing.join(" e ")),
   };
 }
 
@@ -574,9 +576,9 @@ export function formationRow(plan: FormationPlan, semesterId: string): PendingRo
     id: plan.id,
     title: plan.name,
     href: `/turmas/formacao?semestre=${semesterId}&turma=${plan.id}`,
-    fact: "Abaixo do mínimo",
+    fact: copyPt.belowTheMinimum,
     tone: "info",
-    detail: "Alunos previstos abaixo do mínimo",
+    detail: copyPt.studentsExpectedBelowTheMinimum,
   };
 }
 
@@ -618,10 +620,10 @@ const ageOf = (date: string | null | undefined, today: string): number =>
 
 /** Static lines where the preview order cannot support a "worst" or "oldest" claim. */
 const STATIC_SUBTITLES: Partial<Record<HomeGroup["kind"], string>> = {
-  documents: "Anexos do cadastro a completar",
-  materials: "Fim do estágio",
-  placement: "Aplicação ou correção pendente",
-  planning: "Itens fora do período ou programação ausente",
+  documents: copyPt.attachmentsToTheRegisterToBeCompleted,
+  materials: copyPt.endOfStage,
+  placement: copyPt.pendingApplicationOrCorrection,
+  planning: copyPt.itemsOutsideThePeriodOrScheduleMissing,
 };
 
 /**
@@ -630,23 +632,35 @@ const STATIC_SUBTITLES: Partial<Record<HomeGroup["kind"], string>> = {
  */
 type SubtitleInput = { group: HomeGroup; first: HomeItem; row: PendingRow; age: string };
 const oldestFact = ({ row }: SubtitleInput): PendingSubtitle => [
-  part(`Mais antigo ${row.fact.toLowerCase()}`, row.tone),
+  part(formatMessage(copyPt.formatOldest2, row.fact.toLowerCase()), row.tone),
 ];
 const SUBTITLES: Partial<Record<HomeGroup["kind"], (input: SubtitleInput) => PendingSubtitle>> = {
-  health: ({ row }) => [part(`Menor score ${/\d+/u.exec(row.fact)?.[0] ?? ""}`.trim(), row.tone)],
-  occurrences: ({ row, age }) => [part(`Mais antiga ${age}`, row.tone)],
+  health: ({ row }) => [
+    part(
+      formatMessage(copyPt.formatLowestScore, /\d+/u.exec(row.fact)?.[0] ?? "").trim(),
+      row.tone,
+    ),
+  ],
+  occurrences: ({ row, age }) => [part(formatMessage(copyPt.formatOldest, age), row.tone)],
   appointments: oldestFact,
   students: oldestFact,
   contracts: oldestFact,
   allocation: oldestFact,
-  nextClass: ({ row, age }) => [part(`Mais antigo ${age}`, row.tone)],
+  nextClass: ({ row, age }) => [part(formatMessage(copyPt.formatOldest2, age), row.tone)],
   renewals: ({ row }) => [
-    part(`Próximo término ${row.fact.toLowerCase().replace("termina ", "")}`, row.tone),
+    part(
+      formatMessage(copyPt.formatNextEndDate, row.fact.toLowerCase().replace("termina ", "")),
+      row.tone,
+    ),
   ],
   semester: ({ group, first }) => [
-    part(first.date ? `Primeira entrada ${dayMonth(first.date)}` : group.description),
+    part(
+      first.date ? formatMessage(copyPt.formatFirstEntry, dayMonth(first.date)) : group.description,
+    ),
   ],
-  coverage: ({ row }) => [part(`Saída ${row.fact.toLowerCase()}`, row.tone)],
+  coverage: ({ row }) => [
+    part(formatMessage(copyPt.formatDeparture, row.fact.toLowerCase()), row.tone),
+  ],
 };
 
 export function groupSubtitle(group: HomeGroup, today: string): PendingSubtitle {
@@ -675,7 +689,10 @@ export function lessonSubtitle({
   const age = ageOf(oldest, today);
   return [
     people,
-    part(`mais antiga ${since(age).toLowerCase()}`, tier(age, URGENCY_LIMITS.lessons)),
+    part(
+      formatMessage(copyPt.formatOldest3, since(age).toLowerCase()),
+      tier(age, URGENCY_LIMITS.lessons),
+    ),
   ];
 }
 
@@ -683,6 +700,9 @@ export function lessonSubtitle({
 export function overdueSubtitle(amount: string, rows: PendingRow[] | null): PendingSubtitle {
   const critical = rows?.filter((row) => row.tone === "critical").length ?? 0;
   return critical > 0
-    ? [part(amount), part(`${critical.toLocaleString("pt-BR")} há 90+ dias`, "critical")]
+    ? [
+        part(amount),
+        part(formatMessage(copyPt.formatFor90Days, critical.toLocaleString("pt-BR")), "critical"),
+      ]
     : [part(amount)];
 }

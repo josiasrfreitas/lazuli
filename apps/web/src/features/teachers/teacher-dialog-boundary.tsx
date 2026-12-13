@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import { Suspense, type ReactElement, type ReactNode } from "react";
 import {
   Dialog,
@@ -32,7 +33,7 @@ export function TeacherDialogBoundary({
             <DialogContent>
               <DialogHeader>
                 <DialogTitle>{title}</DialogTitle>
-                <DialogDescription role="status">Carregando…</DialogDescription>
+                <DialogDescription role="status">{copyPt.loadingProgress}</DialogDescription>
               </DialogHeader>
             </DialogContent>
           </DialogPortal>

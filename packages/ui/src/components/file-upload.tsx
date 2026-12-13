@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../i18n/pt.json";
 import {
   useEffect,
   useId,
@@ -103,7 +103,7 @@ type UploadView = UploadOptions &
 type UploadViewProps = { view: UploadView };
 function uploadOptions(props: FileUploadProps): UploadOptions {
   const {
-    acceptLabel = "Arquivos",
+    acceptLabel = copyPt.files,
     multiple = false,
     maxFiles = DEFAULT_MAX_FILES,
     disabled = false,
@@ -126,7 +126,8 @@ export function FileUpload(props: FileUploadProps): ReactElement {
   const message = selection.validationError || error;
   const percent =
     progress === undefined ? undefined : Math.max(0, Math.min(FULL_PERCENT, progress));
-  const label = statusLabel ?? (status === "success" ? "Arquivo anexado" : "Enviando arquivo…");
+  const label =
+    statusLabel ?? (status === "success" ? copyPt.fileAttached : copyPt.sendingFileProgress);
   const view = {
     ...options,
     ...selection,
@@ -167,7 +168,7 @@ function useFileSelection(options: UploadOptions): FileSelection {
   return { validationError, reportValidation, selectFiles };
 }
 function incomingError(incoming: File[], options: UploadOptions): string | null {
-  if (!options.multiple && incoming.length > 1) return "Escolha um arquivo por vez.";
+  if (!options.multiple && incoming.length > 1) return copyPt.chooseOneFileAtATime;
   for (const file of incoming) {
     const error = fileError(file, options);
     if (error) return error;
@@ -315,7 +316,7 @@ function UploadDropzone({ view }: UploadViewProps): ReactElement {
       <UploadPickers view={view} />
       <p id={`${id}-help`} className="file-upload__hint">
         {acceptLabel} · {view.sizeLabel ?? `até ${formatFileSize(maxSize)}`}
-        {multiple ? " por arquivo" : ""}
+        {multiple ? " " + copyPt.perFile : ""}
       </p>
     </div>
   );
@@ -329,8 +330,8 @@ function UploadInstructions({ view }: UploadViewProps): ReactElement {
       <p className="file-upload__drag-hint">{dragHint(value.length > 0, multiple)}</p>
       <p className="file-upload__touch-hint">
         {value.length > 0
-          ? "Confira a seleção antes de enviar."
-          : "Escolha um arquivo ou uma foto no seu dispositivo."}
+          ? copyPt.checkTheSelectionBeforeSending
+          : copyPt.chooseAFileOrAPhotoOnYourDevice}
       </p>
     </div>
   );
@@ -361,7 +362,7 @@ function UploadPickers({ view }: UploadViewProps): ReactElement {
           onClick={() => cameraPicker.current?.click()}
         >
           <Camera aria-hidden="true" />
-          Usar câmera
+          {copyPt.useCamera}
         </Button>
       )}
     </div>
@@ -378,7 +379,7 @@ function UploadTransfer({ view }: UploadViewProps): ReactElement {
       </div>
       {status === "uploading" &&
         (percent === undefined ? (
-          <div className="file-upload__activity" role="progressbar" aria-label="Enviando arquivo">
+          <div className="file-upload__activity" role="progressbar" aria-label={copyPt.sendingFile}>
             <span />
           </div>
         ) : (
@@ -386,7 +387,7 @@ function UploadTransfer({ view }: UploadViewProps): ReactElement {
             className="file-upload__progress"
             max={FULL_PERCENT}
             value={percent}
-            aria-label="Progresso do envio"
+            aria-label={copyPt.uploadProgress}
           />
         ))}
     </div>
@@ -395,7 +396,7 @@ function UploadTransfer({ view }: UploadViewProps): ReactElement {
 
 function UploadFiles({ view }: UploadViewProps): ReactElement {
   return (
-    <ul className="file-upload__files" aria-label="Arquivos selecionados">
+    <ul className="file-upload__files" aria-label={copyPt.selectedFiles}>
       {view.value.map((file, index) => (
         <UploadFile
           key={`${file.name}-${file.size}-${file.lastModified}`}
@@ -444,16 +445,16 @@ function UploadFileAction({ view, file, index }: FileRowProps): ReactElement | n
   );
 }
 function uploadTitle(dragging: boolean, hasFiles: boolean): string {
-  if (dragging) return "Solte o arquivo aqui";
-  return hasFiles ? "Confira a seleção" : "Escolha o arquivo para anexar";
+  if (dragging) return copyPt.dropTheFileHere;
+  return hasFiles ? copyPt.checkOutTheSelection : copyPt.chooseFileToAttach;
 }
 function dragHint(hasFiles: boolean, multiple: boolean): string {
-  if (!hasFiles) return "Arraste o arquivo ou escolha no seu dispositivo.";
-  return multiple ? "Você pode adicionar mais arquivos." : "Confira o arquivo antes de enviar.";
+  if (!hasFiles) return copyPt.dragTheFileOrChooseFromYourDevice;
+  return multiple ? copyPt.youCanAddMoreFiles : copyPt.checkTheFileBeforeUploading;
 }
 function filePickerLabel(hasFiles: boolean, multiple: boolean): string {
-  if (hasFiles) return multiple ? "Adicionar arquivos" : "Trocar arquivo";
-  return multiple ? "Escolher arquivos" : "Escolher arquivo";
+  if (hasFiles) return multiple ? copyPt.addFiles : copyPt.exchangeFile;
+  return multiple ? copyPt.chooseFiles : copyPt.chooseFile;
 }
 function FilePreview({ file }: { file: File }): ReactElement {
   const [preview, setPreview] = useState<string>();

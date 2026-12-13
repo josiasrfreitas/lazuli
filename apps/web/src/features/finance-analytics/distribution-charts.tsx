@@ -1,3 +1,5 @@
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 import {
   Bar,
@@ -30,10 +32,13 @@ type PaymentMethod = Analytics["methods"][number] & { label: string };
 export function PaymentMethodsChart({ data }: { data: Analytics }): ReactElement {
   const methods = data.methods;
   return (
-    <ChartPanel title="Meios de pagamento" description={`Recebimentos de ${data.year}`}>
+    <ChartPanel
+      title={copyPt.meansOfPayment}
+      description={formatMessage(copyPt.formatPaymentsReceivedFor, data.year)}
+    >
       {methods.length === 0 ? (
         <p className="py-12 text-center text-sm text-muted-foreground">
-          Nenhum recebimento neste período.
+          {copyPt.noReceiptsAtThisTime}
         </p>
       ) : (
         <>
@@ -63,7 +68,7 @@ function PaymentMethodsPie({ methods }: { methods: PaymentMethod[] }): ReactElem
     <div
       className="my-3"
       role="img"
-      aria-label="Distribuição dos recebimentos por meio de pagamento; valores na legenda."
+      aria-label={copyPt.distributionReceiptsMeansPaymentValuesCaption}
     >
       <ResponsiveContainer width="100%" height={PIE_HEIGHT} minWidth={0}>
         <PieChart accessibilityLayer>
@@ -95,13 +100,13 @@ function PaymentMethodsPie({ methods }: { methods: PaymentMethod[] }): ReactElem
 }
 export function AgingChart({ data }: { data: Analytics }): ReactElement {
   return (
-    <ChartPanel title="Tempo de atraso" description="Saldo vencido atual · todos os anos">
+    <ChartPanel title={copyPt.delayTime} description={copyPt.currentOverdueBalanceAllYears}>
       <AgingBarPlot aging={data.aging} />
       <dl className="mt-5 grid grid-cols-2 gap-4">
         {data.aging.map((row) => (
           <div key={row.label}>
             <dt className="text-caption text-muted-foreground">
-              {row.label} · {row.count} parcelas
+              {row.label} · {row.count} {copyPt.installments2}
             </dt>
             <dd className="mt-1 font-numeric text-sm font-medium tabular-nums">
               {formatBRLFromCents(row.balanceCents)}
@@ -117,7 +122,7 @@ function AgingBarPlot({ aging }: { aging: Analytics["aging"] }): ReactElement {
     <div
       className="mt-6"
       role="img"
-      aria-label="Saldo vencido agrupado por dias de atraso; valores detalhados abaixo."
+      aria-label={copyPt.oversoldBalanceGroupedDaysDelayDetailedValuesBelow}
     >
       <ResponsiveContainer width="100%" height={AGING_HEIGHT} minWidth={0}>
         <BarChart data={aging} layout="vertical" margin={{ left: 0, right: 16 }} accessibilityLayer>

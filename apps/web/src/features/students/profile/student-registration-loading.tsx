@@ -1,3 +1,4 @@
+import copyPt from "../../../i18n/pt";
 import type { ReactElement } from "react";
 import { RegistrationFactsLoading } from "./student-contact";
 import styles from "./student-overview.module.css";
@@ -10,7 +11,7 @@ export function StudentRegistrationLoading(): ReactElement {
       className={styles.registration}
       data-loading="true"
       aria-busy="true"
-      aria-label="Carregando cadastro do aluno"
+      aria-label={copyPt.loadingStudentRegistration}
     >
       <div className={`${styles.registrationFacts} ${loading.surface}`}>
         <RegistrationFactsLoading />

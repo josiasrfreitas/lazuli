@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises";
+import { CONTRACT_PREVIEW_DOCX_WORKFLOW as OPERATION } from "@lazuli/job-contracts";
 import {
   AlignmentType,
   BorderStyle,
@@ -27,9 +28,8 @@ import {
   signatureLabels,
   footerText,
   type Preview,
-} from "../../packages/worker-handlers/src/exports/contract/template.js";
+} from "./template.js";
 
-const OPERATION = "contract-preview-docx";
 const REQUEST_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
 
 type Fields = ReturnType<typeof contractFields>;
@@ -205,17 +205,19 @@ function signatures(fields: Fields): (Table | Paragraph)[] {
   return [place, table(SIGNATURE_COLUMNS, { rows: [lines], borders: false })];
 }
 
-const footer = new Footer({
-  children: [
-    new Paragraph({
-      alignment: AlignmentType.CENTER,
-      children: [
-        new TextRun({ text: footerText, size: 16, color: "777777" }),
-        new TextRun({ children: [PageNumber.CURRENT], size: 16, color: "777777" }),
-      ],
-    }),
-  ],
-});
+function createFooter(): Footer {
+  return new Footer({
+    children: [
+      new Paragraph({
+        alignment: AlignmentType.CENTER,
+        children: [
+          new TextRun({ text: footerText, size: 16, color: "777777" }),
+          new TextRun({ children: [PageNumber.CURRENT], size: 16, color: "777777" }),
+        ],
+      }),
+    ],
+  });
+}
 
 /** Render an editable draft from the projected fields and the school's reference text. */
 export async function studentContractDocx(preview: Preview, requestId: string): Promise<Buffer> {
@@ -263,7 +265,7 @@ export async function studentContractDocx(preview: Preview, requestId: string): 
             margin: { top: 900, bottom: 850, left: 1028, right: 1028, footer: 400 },
           },
         },
-        footers: { default: footer },
+        footers: { default: createFooter() },
         children,
       },
     ],

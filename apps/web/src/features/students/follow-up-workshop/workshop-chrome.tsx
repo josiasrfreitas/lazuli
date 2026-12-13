@@ -1,4 +1,6 @@
 "use client";
+import { formatMessage } from "../../../i18n/format-message";
+import copyPt from "../../../i18n/pt";
 import { type ReactElement } from "react";
 import { BookOpen, Check, Plus, RotateCcw } from "lucide-react";
 import { Badge, Button, Input, SegmentedControl, SegmentedControlItem } from "@lazuli/ui";
@@ -13,10 +15,10 @@ export function WorkshopBar({ vm }: { vm: WorkshopView }): ReactElement {
   return (
     <header className={styles.workshopBar}>
       <div>
-        <strong>Workshop de acompanhamento</strong>
-        <p>Dados fictícios · alterações só nesta sessão · propostas para comparar</p>
+        <strong>{copyPt.monitoringWorkshop}</strong>
+        <p>{copyPt.fictitiousDataChangesOnlySessionProposedCompare}</p>
       </div>
-      <div className={styles.switcher} aria-label="Alternativas do workshop">
+      <div className={styles.switcher} aria-label={copyPt.workshopAlternatives}>
         {DIRECTIONS.map((item) => (
           <Button
             key={item.id}
@@ -48,12 +50,12 @@ export function DirectionNote({ vm }: { vm: WorkshopView }): ReactElement {
         onClick={() => {
           setChosen(direction);
           setNotice(
-            `Preferência marcada: ${option.title}. Conte sua escolha no chat para definirmos a versão final.`,
+            formatMessage(copyPt.formatPreferenceSelectedShareYourChoiceInTheChatSo, option.title),
           );
         }}
       >
         <Check aria-hidden="true" />
-        {chosen === direction ? "Preferência marcada" : "Prefiro esta visão"}
+        {chosen === direction ? copyPt.bookmarkChecked : copyPt.iPreferThisVision}
       </Button>
     </div>
   );
@@ -63,41 +65,41 @@ export function ProfileHeading(): ReactElement {
     <div className={styles.profileHeading}>
       <div>
         <p className={styles.breadcrumb}>
-          Alunos <span>/</span> Marina Oliveira
+          {copyPt.students} <span>/</span> {copyPt.marinaOliveira}
         </p>
         <h1>
-          Marina Oliveira <Badge variant="success">Ativa</Badge>
+          {copyPt.marinaOliveira} <Badge variant="success">{copyPt.activeFeminine}</Badge>
         </h1>
       </div>
       <span className={styles.profileSection}>
-        <BookOpen aria-hidden="true" /> Pedagógico
+        <BookOpen aria-hidden="true" /> {copyPt.academics}
       </span>
     </div>
   );
 }
 export function ProfileContext(): ReactElement {
   return (
-    <section className={styles.context} aria-label="Contexto acadêmico da aluna">
+    <section className={styles.context} aria-label={copyPt.academicContextOfTheStudent}>
       <div>
         <h2>
-          Connect 1 <span>Teens Connect</span>
+          {copyPt.connect1} <span>{copyPt.teensConnect}</span>
         </h2>
-        <p>Beatriz Albuquerque · Seg e qua, 14h–15h30</p>
+        <p>{copyPt.beatrizAlbuquerqueMonAndWed14001530}</p>
       </div>
       <div>
-        <span>Frequência</span>
+        <span>{copyPt.attendance}</span>
         <strong>93%</strong>
-        <small>26 de 28 aulas</small>
+        <small>{copyPt.value26Of28Lessons}</small>
       </div>
       <div>
-        <span>Média geral</span>
+        <span>{copyPt.overallAverage}</span>
         <strong>76,75</strong>
-        <small>Estágio atual</small>
+        <small>{copyPt.currentStage}</small>
       </div>
       <div>
-        <span>Responsável</span>
-        <strong className={styles.contactName}>Carolina Oliveira</strong>
-        <small>Contato disponível no cadastro</small>
+        <span>{copyPt.guardian}</span>
+        <strong className={styles.contactName}>{copyPt.carolinaOliveira}</strong>
+        <small>{copyPt.contactAvailableInTheRegistration}</small>
       </div>
     </section>
   );
@@ -107,19 +109,21 @@ export function WorkspaceHeading({ vm }: { vm: WorkshopView }): ReactElement {
   return (
     <header className={styles.sectionHeading}>
       <div>
-        <h2>Acompanhamento</h2>
+        <h2>{copyPt.monitoring}</h2>
         <p>
-          {activeCount ? `${activeCount} intervenções em aberto` : "Nenhuma intervenção em aberto"}{" "}
-          · {state.occurrences.length} ocorrências registradas
+          {activeCount
+            ? formatMessage(copyPt.formatOpenInterventions, activeCount)
+            : copyPt.noOpenIntervention}{" "}
+          · {state.occurrences.length} {copyPt.incidentsRecorded}
         </p>
       </div>
       <div className={styles.actions}>
         <Button variant="secondary" size="sm" onClick={() => open("create")}>
           <Plus aria-hidden="true" />
-          Nova intervenção
+          {copyPt.newIntervention}
         </Button>
         <Button variant="secondary" size="sm" onClick={() => open("occurrence")}>
-          Registrar ocorrência
+          {copyPt.logIncident}
         </Button>
       </div>
     </header>
@@ -130,24 +134,24 @@ export function WorkspaceFilters({ vm }: { vm: WorkshopView }): ReactElement {
   return (
     <div className={styles.filters}>
       <SegmentedControl
-        aria-label="Filtrar intervenções"
+        aria-label={copyPt.filterInterventions}
         value={filter}
         onValueChange={(value) => {
           setFilter(value ?? "active");
           setSelection(null);
         }}
       >
-        <SegmentedControlItem value="active">Em aberto</SegmentedControlItem>
-        <SegmentedControlItem value="closed">Concluídas</SegmentedControlItem>
-        <SegmentedControlItem value="all">Tudo</SegmentedControlItem>
+        <SegmentedControlItem value="active">{copyPt.outstanding}</SegmentedControlItem>
+        <SegmentedControlItem value="closed">{copyPt.completedPlural}</SegmentedControlItem>
+        <SegmentedControlItem value="all">{copyPt.all}</SegmentedControlItem>
       </SegmentedControl>
       <div className={styles.search}>
         <Input
-          aria-label="Buscar registro"
+          aria-label={copyPt.searchRecord}
           name="search"
           autoComplete="off"
           size="sm"
-          placeholder="Buscar no histórico da aluna"
+          placeholder={copyPt.searchTheStudentsHistory}
           value={search}
           onChange={(event) => setSearch(event.target.value)}
         />
@@ -160,8 +164,8 @@ export function WorkshopFooter({ vm }: { vm: WorkshopView }): ReactElement {
   return (
     <footer className={styles.workshopFooter}>
       <p>
-        <strong>Entrada proposta em Alunos:</strong> filtro “Com acompanhamento em aberto” e
-        indicação de revisão vencida na listagem. A gestão de cada caso acontece no perfil.
+        <strong>{copyPt.proposedEntryInStudents}</strong>{" "}
+        {copyPt.filterOpenMonitoringIndicationRevisionOverdueCaseHappensProfile}
       </p>
       <div className={styles.actions}>
         <Button
@@ -170,10 +174,10 @@ export function WorkshopFooter({ vm }: { vm: WorkshopView }): ReactElement {
           onClick={() => {
             setState({ cases: [], occurrences: [] });
             setSelection(null);
-            setNotice("Cenário sem registros carregado.");
+            setNotice(copyPt.scenarioWithNoRecordsLoaded);
           }}
         >
-          Ver aluno sem registros
+          {copyPt.viewStudentWithoutRegistration}
         </Button>
         <Button
           size="sm"
@@ -183,11 +187,11 @@ export function WorkshopFooter({ vm }: { vm: WorkshopView }): ReactElement {
             setSelection({ type: "case", id: "writing" });
             setFilter("active");
             setSearch("");
-            setNotice("Cenário inicial restaurado.");
+            setNotice(copyPt.initialScenarioRestored);
           }}
         >
           <RotateCcw aria-hidden="true" />
-          Reiniciar cenário
+          {copyPt.resetScenario}
         </Button>
       </div>
     </footer>
@@ -212,7 +216,7 @@ export function ActionDialog({ vm }: { vm: WorkshopView }): ReactElement | null 
         });
         if (action.kind === "conclude") setFilter("closed");
         if (action.kind === "create" || action.kind === "reopen") setFilter("active");
-        setNotice(`${ACTION_LABELS[action.kind]}: salvo nesta simulação.`);
+        setNotice(formatMessage(copyPt.formatSavedInThisSimulation, ACTION_LABELS[action.kind]));
         setAction(null);
       }}
     />

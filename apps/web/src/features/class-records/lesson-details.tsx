@@ -1,4 +1,6 @@
 "use client";
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import { recordedActivities } from "@lazuli/domain";
 
 import type { JSX as ReactJSX } from "react";
@@ -37,7 +39,8 @@ export function LessonDetails({
     <div className={styles.body}>
       {data.session.cancelled && (
         <Alert>
-          Esta aula foi cancelada.{data.session.cancelReason ? ` ${data.session.cancelReason}` : ""}
+          {copyPt.thisLessonHasBeenCanceled}
+          {data.session.cancelReason ? ` ${data.session.cancelReason}` : ""}
         </Alert>
       )}
       <RecordAttendance
@@ -67,7 +70,7 @@ function LessonNote({ data }: { data: ClassRecord }): ReactElement | null {
   if (data.session.scheduleType === "PERSONALIZED" || !data.snapshot.note) return null;
   return (
     <section className={styles.note}>
-      <h3>Observação da aula</h3>
+      <h3>{copyPt.lessonObservation}</h3>
       <p>{data.snapshot.note}</p>
     </section>
   );
@@ -82,9 +85,9 @@ function LessonPerformedContent({
 }): ReactJSX.Element | null {
   if (admin || data.version === 0) return null;
   return (
-    <section className="grid gap-4" aria-label="Conteúdo realizado">
+    <section className="grid gap-4" aria-label={copyPt.contentCovered}>
       {data.snapshot.sharedContent && (
-        <PerformedContent title="Realizado pela turma" content={data.snapshot.sharedContent} />
+        <PerformedContent title={copyPt.directedByTheClass} content={data.snapshot.sharedContent} />
       )}
       {data.session.scheduleType === "PERSONALIZED" &&
         data.snapshot.entries
@@ -146,11 +149,17 @@ function PerformedContent({
         {content.reference ? ` · ${content.reference}` : ""}
         {content.pageFrom === null
           ? ""
-          : ` · Pág. ${content.pageFrom}${content.pageTo !== null && content.pageTo !== content.pageFrom ? `–${content.pageTo}` : ""}`}
+          : formatMessage(
+              copyPt.formatPage,
+              content.pageFrom,
+              content.pageTo !== null && content.pageTo !== content.pageFrom
+                ? `–${content.pageTo}`
+                : "",
+            )}
       </p>
       {recordedActivities(content).map((item) => (
         <p key={item.id} className="text-caption">
-          {item.title ?? "Conteúdo do planejamento"} · {activityStatusLabel(item.status)}
+          {item.title ?? copyPt.planningContent} · {activityStatusLabel(item.status)}
         </p>
       ))}
       <p className="whitespace-pre-wrap text-sm">{content.account}</p>

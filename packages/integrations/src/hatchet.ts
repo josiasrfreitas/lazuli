@@ -1,4 +1,8 @@
-import { CONTRACT_PREVIEW_PDF_WORKFLOW, TABLE_EXPORT_WORKFLOW } from "@lazuli/job-contracts";
+import {
+  CONTRACT_PREVIEW_DOCX_WORKFLOW,
+  CONTRACT_PREVIEW_PDF_WORKFLOW,
+  TABLE_EXPORT_WORKFLOW,
+} from "@lazuli/job-contracts";
 import { reportError } from "@lazuli/logging";
 import { z } from "zod";
 import { readHatchetEnvironment } from "./hatchet/env.js";
@@ -215,5 +219,12 @@ export async function dispatchContractPreviewPdf(artifactId: string): Promise<vo
   await boundedDispatch(async () => {
     const hatchet = await getHatchetClient();
     await hatchet.runNoWait(CONTRACT_PREVIEW_PDF_WORKFLOW, { artifactId });
+  });
+}
+
+export async function dispatchContractPreviewDocx(artifactId: string): Promise<void> {
+  await boundedDispatch(async () => {
+    const hatchet = await getHatchetClient();
+    await hatchet.runNoWait(CONTRACT_PREVIEW_DOCX_WORKFLOW, { artifactId });
   });
 }

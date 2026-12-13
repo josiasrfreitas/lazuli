@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import type { RouterOutputs } from "@lazuli/api";
 import {
   financeSettingsInputSchema,
@@ -109,10 +110,10 @@ function decimal(text: string): number {
 }
 
 function fieldError(name: keyof SettingsFields, text: string): string | undefined {
-  if (text.trim() === "") return "Informe um valor.";
+  if (text.trim() === "") return copyPt.enterAValue;
   if (name === "materialCardFeeRates") return cardFeeRatesError(text);
   const value = decimal(text);
-  if (!Number.isFinite(value)) return "Use um número, como 10 ou 0,5.";
+  if (!Number.isFinite(value)) return copyPt.useANumberLike10Or05;
   if (!name.endsWith("Cents")) return percentError(text, value);
   return amountError({ name, text, value });
 }
@@ -121,23 +122,23 @@ function cardFeeRatesError(text: string): string | undefined {
   try {
     const rates = JSON.parse(text) as Record<string, string>;
     if (!rates || typeof rates !== "object" || Object.keys(rates).length === 0)
-      return "Configure pelo menos uma taxa do cartão.";
+      return copyPt.setAtLeastOneCardFee;
     for (const [count, rate] of Object.entries(rates))
       if (
         !/^[1-9]\d*$/u.test(count) ||
         percentError(rate, decimal(rate)) ||
         decimal(rate) >= MAX_PERCENT
       )
-        return "Confira as taxas por quantidade de parcelas.";
+        return copyPt.checkTheFeesPerAmountOfInstallments;
     return undefined;
   } catch {
-    return "Confira as taxas por quantidade de parcelas.";
+    return copyPt.checkTheFeesPerAmountOfInstallments;
   }
 }
 
 function percentError(text: string, value: number): string | undefined {
-  if (value > MAX_PERCENT) return "Use um percentual entre 0 e 100.";
-  if (!/^\d+(?:[.,]\d{1,4})?$/u.test(text.trim())) return "Use no máximo quatro casas decimais.";
+  if (value > MAX_PERCENT) return copyPt.useAPercentageBetween0And100;
+  if (!/^\d+(?:[.,]\d{1,4})?$/u.test(text.trim())) return copyPt.useNoMoreThanFourDecimalPlaces;
   return undefined;
 }
 
@@ -150,9 +151,8 @@ function amountError({
   text: string;
   value: number;
 }): string | undefined {
-  if (!/^\d+(?:[.,]\d{1,2})?$/u.test(text.trim())) return "Use no máximo duas casas decimais.";
-  if (name === "tuitionCeilingCents" && value === 0)
-    return "A mensalidade deve ser maior que zero.";
+  if (!/^\d+(?:[.,]\d{1,2})?$/u.test(text.trim())) return copyPt.useAtMostTwoDecimalPlaces;
+  if (name === "tuitionCeilingCents" && value === 0) return copyPt.theTuitionMustBeHigherThanZero;
   return undefined;
 }
 

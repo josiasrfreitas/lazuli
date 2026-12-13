@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../../i18n/pt";
 import { useEffect, useState, type ReactElement } from "react";
 import dynamic from "next/dynamic";
 import { BookOpen, LayoutDashboard, UserRound, Users } from "lucide-react";
@@ -124,22 +124,22 @@ function useLegacyTeacherSection(
 function TeacherSectionMenu({ busy }: { busy: boolean }): ReactElement {
   return (
     <aside className={rail.rail}>
-      <TabsList aria-label="Seções do docente">
+      <TabsList aria-label={copyPt.sectionsOfTheTeacher}>
         <TabsTab value={OVERVIEW_SECTION} disabled={busy}>
           <LayoutDashboard aria-hidden="true" />
-          <span className={rail.railLabel}>Visão geral</span>
+          <span className={rail.railLabel}>{copyPt.overview}</span>
         </TabsTab>
         <TabsTab value="turmas" disabled={busy}>
           <BookOpen aria-hidden="true" />
-          <span className={rail.railLabel}>Turmas</span>
+          <span className={rail.railLabel}>{copyPt.classes}</span>
         </TabsTab>
         <TabsTab value="alunos" disabled={busy}>
           <Users aria-hidden="true" />
-          <span className={rail.railLabel}>Alunos</span>
+          <span className={rail.railLabel}>{copyPt.students}</span>
         </TabsTab>
         <TabsTab value="cadastro" disabled={busy}>
           <UserRound aria-hidden="true" />
-          <span className={rail.railLabel}>Cadastro</span>
+          <span className={rail.railLabel}>{copyPt.registration}</span>
         </TabsTab>
       </TabsList>
     </aside>

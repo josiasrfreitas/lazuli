@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../../../i18n/pt";
 import { useState, type ReactElement } from "react";
 import {
   Dialog,
@@ -121,7 +121,7 @@ function StudentFormationContent({
     return (
       <>
         <DialogHeader>
-          <DialogTitle>Histórico de frequência</DialogTitle>
+          <DialogTitle>{copyPt.attendanceHistory}</DialogTitle>
           <DialogDescription>{row.studentName}</DialogDescription>
         </DialogHeader>
         <AttendanceHistoryContent
@@ -134,7 +134,7 @@ function StudentFormationContent({
   return (
     <>
       <DialogHeader>
-        <DialogTitle>Vínculo do aluno</DialogTitle>
+        <DialogTitle>{copyPt.studentLink}</DialogTitle>
       </DialogHeader>
       <DialogBody>
         <UnavailablePlacement fetching={fetching} failed={failed} retry={retry} />
@@ -152,15 +152,15 @@ function UnavailablePlacement({
   failed: boolean;
   retry: () => void;
 }): ReactElement {
-  if (fetching) return <p role="status">Carregando vínculo…</p>;
+  if (fetching) return <p role="status">{copyPt.loadingLink}</p>;
   if (failed)
     return (
       <>
-        <p role="alert">Não foi possível carregar este vínculo.</p>
+        <p role="alert">{copyPt.couldNotLoadThisLink}</p>
         <Button size="sm" onClick={retry}>
-          Tentar novamente
+          {copyPt.tryAgain2}
         </Button>
       </>
     );
-  return <p>Este vínculo não está disponível neste semestre.</p>;
+  return <p>{copyPt.thisBondIsNotAvailableThisSemester}</p>;
 }

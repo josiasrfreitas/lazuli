@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../../i18n/pt";
 import type { Dispatch, JSX as ReactJSX, RefObject, SetStateAction } from "react";
 import { useId, useRef, useState } from "react";
 import {
@@ -197,7 +197,7 @@ function PlacementVisitDetails({
         >
           <DialogHeader>
             <DialogTitle ref={title} tabIndex={-1} className="outline-none">
-              Nivelamento
+              {copyPt.placementTest}
             </DialogTitle>
             <DialogDescription>{person}</DialogDescription>
           </DialogHeader>
@@ -245,7 +245,7 @@ function PlacementVisitFooter({
     <DialogFooter className="mt-4 flex flex-row justify-end gap-3 border-t border-border pt-4 max-sm:[&>button]:min-h-11 max-sm:[&>button]:min-w-0 max-sm:[&>button]:flex-1 max-sm:[&>button]:whitespace-normal max-sm:[&>button]:px-3">
       <Button variant="secondary" disabled={pending} onClick={onClose}>
         <X />
-        Fechar
+        {copyPt.close}
       </Button>
       {canEdit && editing && visit.assessment && (
         <Button
@@ -255,7 +255,7 @@ function PlacementVisitFooter({
           disabled={!stageId || pending}
         >
           <Check />
-          Registrar estágio
+          {copyPt.registerStage}
         </Button>
       )}
     </DialogFooter>
@@ -270,9 +270,11 @@ function PlacementProof({ visit, model }: VisitViewProps): ReactJSX.Element {
         <div className={styles.proof}>
           <FileText aria-hidden="true" />
           <div>
-            <p>Prova aplicada</p>
+            <p>{copyPt.testApplied}</p>
             <strong>{visit.assessment.fileName}</strong>
-            <p>Anexada por {visit.assessment.uploadedBy.name}</p>
+            <p>
+              {copyPt.attachedBy} {visit.assessment.uploadedBy.name}
+            </p>
           </div>
           <Button
             variant="secondary"
@@ -281,13 +283,13 @@ function PlacementProof({ visit, model }: VisitViewProps): ReactJSX.Element {
             onClick={() => requestDownload({ download, visitId: visit.id })}
           >
             <Download />
-            Baixar
+            {copyPt.download}
           </Button>
         </div>
       ) : (
         <div className={styles.emptyProof}>
           <FileUp aria-hidden="true" />
-          <h3>{inactive ? "Nenhuma prova anexada" : "Anexe a prova aplicada"}</h3>
+          <h3>{inactive ? copyPt.noTestAttached : copyPt.attachTheAppliedTest}</h3>
           <p>{emptyProofDescription(inactive, started)}</p>
           {canEdit && (
             <Button
@@ -296,7 +298,7 @@ function PlacementProof({ visit, model }: VisitViewProps): ReactJSX.Element {
               onClick={() => setAttaching("ORIGINAL")}
             >
               <FileUp />
-              Anexar prova
+              {copyPt.attachTest}
             </Button>
           )}
         </div>
@@ -307,9 +309,9 @@ function PlacementProof({ visit, model }: VisitViewProps): ReactJSX.Element {
 }
 
 function emptyProofDescription(inactive: boolean, started: boolean): string {
-  if (inactive) return "Este atendimento está encerrado para alterações.";
-  if (started) return "Envie uma foto ou PDF. Depois, registre o estágio indicado pelo docente.";
-  return "O envio fica disponível a partir do início do atendimento. Você pode definir o docente agora.";
+  if (inactive) return copyPt.thisAppointmentIsClosedForChanges;
+  if (started) return copyPt.sendPhotoOrPdfThenRegisterStageIndicatedTeacher;
+  return copyPt.theSendingAvailableBeginningAppointmentYouDefineTeacherNow;
 }
 
 function PlacementResult({ visit, model }: VisitViewProps): ReactJSX.Element | null {
@@ -318,11 +320,11 @@ function PlacementResult({ visit, model }: VisitViewProps): ReactJSX.Element | n
   return (
     <section className={styles.result}>
       <div className={styles.resultActions}>
-        <h3>Resultado do nivelamento</h3>
+        <h3>{copyPt.placementTestResult}</h3>
         {canEdit && !editing && (
           <Button variant="ghost" size="compact-responsive" onClick={() => setEditing(true)}>
             <Pencil />
-            Editar resultado
+            {copyPt.editResult}
           </Button>
         )}
       </div>
@@ -344,8 +346,12 @@ function PlacementResultSummary({
 }): ReactJSX.Element {
   return (
     <>
-      <strong>{assessment.stage?.name ?? "Aguardando correção"}</strong>
-      {assessment.correctedBy && <p>Resultado registrado por {assessment.correctedBy.name}.</p>}
+      <strong>{assessment.stage?.name ?? copyPt.waitingForCorrection}</strong>
+      {assessment.correctedBy && (
+        <p>
+          {copyPt.resultRecordedBy} {assessment.correctedBy.name}.
+        </p>
+      )}
       {assessment.notes && <p>{assessment.notes}</p>}
     </>
   );
@@ -376,19 +382,19 @@ function PlacementTeacher({ visit, model }: VisitViewProps): ReactJSX.Element | 
     <section className={styles.secondary}>
       <SelectControl
         name={`placement-teacher-${visit.id}`}
-        label="Docente responsável pela correção"
+        label={copyPt.teacherResponsibleForCorrection}
         labelIcon={<UserRound aria-hidden="true" className="size-4 text-icon" />}
         value={visit.teacherId ?? ""}
         onChange={(value) => {
           if (!pending) assign.mutate({ id: visit.id, teacherId: value || null });
         }}
         choices={[
-          { value: "", label: "Atribuir depois" },
+          { value: "", label: copyPt.assignLater },
           ...(visit.teacherId && !teachers.data?.some((teacher) => teacher.id === visit.teacherId)
             ? [
                 {
                   value: visit.teacherId,
-                  label: visit.teacherName ?? "Docente atribuído",
+                  label: visit.teacherName ?? copyPt.assignedTeacher,
                 },
               ]
             : []),
@@ -416,7 +422,7 @@ function PlacementCancellation({ visit, model }: VisitViewProps): ReactJSX.Eleme
         onClick={() => setCancellation("")}
       >
         <X />
-        Cancelar atendimento
+        {copyPt.cancelAppointment}
       </Button>
     );
   return (
@@ -431,16 +437,16 @@ function PlacementCancellation({ visit, model }: VisitViewProps): ReactJSX.Eleme
     >
       <TextControl
         name={`cancel-${visit.id}`}
-        label="Motivo do cancelamento"
+        label={copyPt.reasonForCancellation}
         labelIcon={<MessageSquare aria-hidden="true" className="size-4 text-icon" />}
-        placeholder="Descreva o motivo"
+        placeholder={copyPt.describeTheReason}
         value={cancellation}
         onChange={setCancellation}
       />
       <div className={styles.resultActions}>
         <Button variant="ghost" disabled={pending} onClick={() => setCancellation(null)}>
           <ArrowLeft />
-          Voltar
+          {copyPt.back2}
         </Button>
         <Button
           type="submit"
@@ -449,7 +455,7 @@ function PlacementCancellation({ visit, model }: VisitViewProps): ReactJSX.Eleme
           disabled={!cancellation.trim() || pending}
         >
           <X />
-          Confirmar cancelamento
+          {copyPt.confirmCancellation}
         </Button>
       </div>
     </form>
@@ -480,7 +486,7 @@ function PlacementResultForm({ visit, model }: VisitViewProps): ReactJSX.Element
         <Label htmlFor={`placement-notes-${visit.id}`}>
           <span className="inline-flex items-center gap-1.5">
             <MessageSquare aria-hidden="true" className="size-4 text-icon" />
-            Observações da correção
+            {copyPt.remarksOfTheCorrection}
           </span>
         </Label>
         <Textarea
@@ -489,7 +495,7 @@ function PlacementResultForm({ visit, model }: VisitViewProps): ReactJSX.Element
           rows={4}
           maxLength={2000}
           disabled={pending}
-          placeholder="Pontos observados na prova"
+          placeholder={copyPt.pointsObservedInTheTest}
           value={notes}
           onChange={(event) => setNotes(event.target.value)}
         />
@@ -505,14 +511,16 @@ function PlacementCorrectedProof({ visit, model }: VisitViewProps): ReactJSX.Ele
     <div className={styles.correctedFile}>
       <h4>
         <FileCheck2 aria-hidden="true" />
-        Prova corrigida <span>Opcional</span>
+        {copyPt.correctedTest} <span>{copyPt.optional}</span>
       </h4>
       {visit.assessment.correctedFile ? (
         <div className={styles.proof}>
           <FileCheck2 aria-hidden="true" />
           <div>
             <strong>{visit.assessment.correctedFile.fileName}</strong>
-            <p>Anexada por {visit.assessment.correctedFile.uploadedBy.name}</p>
+            <p>
+              {copyPt.attachedBy} {visit.assessment.correctedFile.uploadedBy.name}
+            </p>
           </div>
           <Button
             variant="secondary"
@@ -521,15 +529,15 @@ function PlacementCorrectedProof({ visit, model }: VisitViewProps): ReactJSX.Ele
             onClick={() => requestDownload({ download, visitId: visit.id, kind: "CORRECTED" })}
           >
             <Download />
-            Baixar
+            {copyPt.download}
           </Button>
         </div>
       ) : (
         <>
           <p>
             {canEdit
-              ? "Você pode anexar a versão com as correções do docente."
-              : "Nenhuma versão corrigida anexada."}
+              ? copyPt.youCanAttachTheVersionWithTheTeachersCorrections
+              : copyPt.noCorrectedVersionAttached}
           </p>
           {canEdit && (
             <Button
@@ -539,7 +547,7 @@ function PlacementCorrectedProof({ visit, model }: VisitViewProps): ReactJSX.Ele
               onClick={() => setAttaching("CORRECTED")}
             >
               <FileUp />
-              Anexar prova corrigida
+              {copyPt.attachTestCorrected}
             </Button>
           )}
         </>

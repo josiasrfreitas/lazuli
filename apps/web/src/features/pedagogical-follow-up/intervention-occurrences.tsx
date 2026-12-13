@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../../i18n/pt";
 import { useEffect, useId, useRef, useState, type ReactElement } from "react";
 import { Field, FormSection, Input } from "@lazuli/ui";
 import { Search } from "lucide-react";
@@ -40,8 +40,8 @@ export function MotivatingOccurrenceFields({
       {rows.length > 0 && <OccurrenceSearch prefix={prefix} search={search} onChange={setSearch} />}
       <p className="sr-only" role="status">
         {ids.length > 0
-          ? `${ids.length} ${ids.length === 1 ? "ocorrência selecionada" : "ocorrências selecionadas"}`
-          : "Sem vínculo com ocorrências"}
+          ? `${ids.length} ${ids.length === 1 ? copyPt.selectedIncident : copyPt.selectedIncidents}`
+          : copyPt.noLinkWithIncidents}
       </p>
       <OccurrenceResults
         rows={rows}
@@ -62,8 +62,8 @@ function SearchLabel({ prefix }: { prefix: string }): ReactElement {
     <span id={`${prefix}-search-label`} className="inline-flex items-center gap-2">
       <Search aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
       <span>
-        Buscar ocorrências motivadoras{" "}
-        <span className="font-normal text-muted-foreground">(opcional)</span>
+        {copyPt.seekingMotivatingIncidents}{" "}
+        <span className="font-normal text-muted-foreground">{copyPt.parentheticalOptional}</span>
       </span>
     </span>
   );
@@ -86,7 +86,7 @@ function OccurrenceSearch({
         name="occurrence-search"
         size="sm"
         autoComplete="off"
-        placeholder="Busque por assunto, turma ou docente"
+        placeholder={copyPt.searchBySubjectClassOrTeacher}
         value={search}
         onChange={(event) => onChange(event.target.value)}
         onKeyDown={(event) => {
@@ -104,7 +104,7 @@ function filterOccurrences(rows: OccurrenceRow[], search: string): OccurrenceRow
       [
         row.title,
         row.account,
-        row.classSession?.class.portalClassName ?? "Fora de Aula",
+        row.classSession?.class.portalClassName ?? copyPt.outOfLessonTitle,
         row.recordedBy.name,
         CATEGORY[row.category],
       ].join(" "),

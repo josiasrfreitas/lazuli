@@ -1,7 +1,8 @@
+import copyPt from "../../../i18n/pt";
 import { redirect } from "next/navigation";
 import type { ReactElement } from "react";
 import { TeacherHome } from "~/features/teacher-workspace/home";
-export const metadata = { title: "Início" };
+export const metadata = { title: copyPt.home };
 export default async function Page({
   searchParams,
 }: {

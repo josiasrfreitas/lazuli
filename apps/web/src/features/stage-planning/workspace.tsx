@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import { useEffect, useState, type ReactElement } from "react";
 import { useSearchParams } from "next/navigation";
 import { formatDateOnlyBR } from "~/lib/format";
@@ -58,7 +59,7 @@ function PlanContent({ data }: { data: Planning }): ReactElement {
   const [mode, setMode] = useState<PlanMode>(null);
   return (
     <>
-      <section className={styles.workspace} aria-label="Planejamento do estágio">
+      <section className={styles.workspace} aria-label={copyPt.stagePlanning}>
         <SelectedPlanItem data={data} />
         {data.plan || data.preview ? (
           <PlanningJourney
@@ -90,8 +91,7 @@ function PlanContent({ data }: { data: Planning }): ReactElement {
 
 function EmptyPlan({ data, onStart }: { data: Planning; onStart: () => void }): ReactElement {
   const { scope } = data;
-  let description =
-    "O roteiro segue a programação do estágio e as aulas disponíveis até o fim do semestre.";
+  let description = copyPt.theScriptFollowsStageScheduleLessonsUntilEndSemester;
   if (scope.readOnly) description = "Este percurso não possui um plano de ensino registrado.";
   else if (scope.student) {
     description =
@@ -100,13 +100,13 @@ function EmptyPlan({ data, onStart }: { data: Planning; onStart: () => void }): 
   return (
     <div className={styles.empty}>
       <EmptyState
-        title={scope.readOnly ? "Nenhum planejamento registrado" : "Programação do estágio"}
+        title={scope.readOnly ? copyPt.noPlansRegistered : copyPt.trainingSchedule}
         description={description}
         action={
           scope.readOnly ? undefined : (
             <Button onClick={onStart}>
               <Plus aria-hidden="true" />
-              Definir início
+              {copyPt.setStart}
             </Button>
           )
         }

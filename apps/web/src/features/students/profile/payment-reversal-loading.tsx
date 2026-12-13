@@ -1,10 +1,11 @@
+import copyPt from "../../../i18n/pt";
 import type { ReactElement } from "react";
 import { InlineSkeleton } from "@lazuli/ui";
 
 export function PaymentChoicesLoading(): ReactElement {
   return (
     <div className="grid gap-2" role="status" aria-busy="true">
-      <span className="sr-only">Carregando recebimentos…</span>
+      <span className="sr-only">{copyPt.loadingReceiptsProgress}</span>
       {Array.from({ length: 7 }, (_value, index) => (
         <div key={index} className="grid gap-2 rounded-md border border-border p-2.5">
           <div className="flex justify-between gap-2">
@@ -25,7 +26,7 @@ export function PaymentReversalLoading(): ReactElement {
       role="status"
       aria-busy="true"
     >
-      <span className="sr-only">Carregando parcelas…</span>
+      <span className="sr-only">{copyPt.loadingInstallmentsProgress}</span>
       <div className="grid min-w-0 gap-2">
         <InlineSkeleton className="h-8 w-56 max-w-full" />
         <InlineSkeleton className="h-3 w-full max-w-80" />

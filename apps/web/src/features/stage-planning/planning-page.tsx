@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import { useEffect, type ReactElement } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { EmptyState } from "@lazuli/ui";
@@ -26,8 +27,8 @@ export function PlanningPage(): ReactElement {
       />
       {query.data && !destination && (
         <EmptyState
-          title="Planejamento não disponível"
-          description="A turma ou o percurso não está disponível para seu acesso."
+          title={copyPt.planningNotAvailable}
+          description={copyPt.classOrRouteNotAvailableAccess}
         />
       )}
     </>

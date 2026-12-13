@@ -209,9 +209,6 @@ importers:
       cli-table3:
         specifier: ^0.6.5
         version: 0.6.5
-      docx:
-        specifier: ^9.16.2
-        version: 9.16.2
       dotenv-cli:
         specifier: 'catalog:'
         version: 11.0.0
@@ -931,6 +928,9 @@ importers:
       '@lazuli/validators':
         specifier: workspace:*
         version: link:../validators
+      docx:
+        specifier: ^9.16.2
+        version: 9.16.2
       pdfmake:
         specifier: 0.3.16
         version: 0.3.16

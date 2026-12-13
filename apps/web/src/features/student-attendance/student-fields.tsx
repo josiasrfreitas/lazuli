@@ -1,3 +1,5 @@
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 import { Check, UserRound } from "lucide-react";
 import { Button, Field, FieldError, Input, Label } from "@lazuli/ui";
@@ -18,14 +20,14 @@ export function StudentNameField({
 }): ReactElement {
   return (
     <Field>
-      <Label htmlFor="student-name">Seu nome</Label>
+      <Label htmlFor="student-name">{copyPt.yourName}</Label>
       <Input
         autoFocus
         id="student-name"
         name="studentName"
         value={name}
         onChange={(event) => change(event.target.value)}
-        placeholder="Ex.: Ana Beatriz Martins"
+        placeholder={copyPt.eGAnaBeatrizMartins}
         autoComplete="off"
         size="lg"
         maxLength={120}
@@ -56,19 +58,19 @@ export function StudentNameChoices({
   if (matches.refine)
     return (
       <p role="status" className="text-sm text-muted-foreground">
-        Há vários nomes parecidos. Digite mais uma parte do seu nome.
+        {copyPt.thereAreSeveralSimilarNames}
       </p>
     );
   if (matches.options.length === 0)
     return (
       <p role="status" className="text-sm text-muted-foreground">
-        Seu nome não apareceu nesta turma. Confira o nome e o link com o docente.
+        {copyPt.yourNameDidnTShowUpNameLinkTeacher}
       </p>
     );
   return (
-    <section className="grid gap-3" aria-label="Escolha seu cadastro">
+    <section className="grid gap-3" aria-label={copyPt.chooseYourRegistration}>
       <p className="text-sm font-medium">
-        {matches.exactId ? "Confira seu nome antes de enviar." : "Qual destes é você?"}
+        {matches.exactId ? copyPt.checkYourNameBeforeYouSendIt : copyPt.whichOneAreYou}
       </p>
       <div className="grid gap-2">
         {matches.options.map((person) => (
@@ -110,13 +112,13 @@ function StudentNameChoice({
         <UserRound aria-hidden="true" />
         <span className="min-w-0 whitespace-normal text-left">
           {person.name}
-          {person.phoneHint ? ` · telefone final ${person.phoneHint}` : ""}
+          {person.phoneHint ? formatMessage(copyPt.formatPhoneEndingIn, person.phoneHint) : ""}
         </span>
         {person.id === selected && <Check aria-hidden="true" className="ml-auto" />}
       </Button>
       {person.manualRequired && (
         <p className="text-caption text-muted-foreground">
-          Há cadastros iguais. Peça ao docente para identificar e registrar sua presença.
+          {copyPt.youHaveSameRecordsAskTeacherIdentifyRegisterAttendance}
         </p>
       )}
     </div>

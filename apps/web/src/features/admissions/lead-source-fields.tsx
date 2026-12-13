@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 import { leadSourceLabels, leadSourceSchema } from "@lazuli/validators";
 import { SelectControl, TextControl } from "~/features/classes/form-controls";
@@ -5,7 +6,7 @@ import type { CandidateDraft } from "./candidate-model";
 
 type SourceFields = Pick<CandidateDraft, "source" | "sourceDetail">;
 const choices = [
-  { value: "UNSPECIFIED", label: "Não informada" },
+  { value: "UNSPECIFIED", label: copyPt.notInformed },
   ...leadSourceSchema.options.map((value) => ({ value, label: leadSourceLabels[value] })),
 ];
 
@@ -25,7 +26,7 @@ export function LeadSourceFields({
     <div className="grid min-w-0 content-start gap-2">
       <SelectControl
         name="source"
-        label="Como chegou à escola"
+        label={copyPt.howTheyHeardAboutTheSchool}
         value={draft.source ?? "UNSPECIFIED"}
         choices={choices}
         onChange={(value) => {
@@ -37,8 +38,8 @@ export function LeadSourceFields({
       {draft.source === "OTHER" && (
         <TextControl
           name="sourceDetail"
-          label="Qual origem?"
-          placeholder="Ex.: feira de profissões"
+          label={copyPt.whatSource}
+          placeholder={copyPt.eGTradeFair}
           value={draft.sourceDetail ?? ""}
           onChange={(value) => change("sourceDetail", value)}
           error={errors.sourceDetail}
