@@ -23,6 +23,7 @@ import { Card, Columns, Composition, Departure } from "./retention-panels";
 import { History } from "./retention-history";
 import { type Scenario, scenarios } from "./retention-demo";
 import styles from "./pedagogical.module.css";
+import { useStaffAccess } from "~/lib/staff-access-context";
 
 function Teachers({
   options,
@@ -110,7 +111,9 @@ type RetentionProps = {
 
 export function RetentionSection(props: RetentionProps): ReactElement {
   const { period, periods, today, demo, scenario, select, expanded } = props;
-  const comparison = demo && scenario === "compare";
+  // Grouping or filtering by teacher ranks teachers, which is teacher performance.
+  const byTeacher = useStaffAccess().can("teacher-performance");
+  const comparison = demo && scenario === "compare" && byTeacher;
   const [group, setGroup] = useState<Group>(comparison ? "teacher" : "school");
   const [teacherIds, setTeacherIds] = useState<string[]>(comparison ? ["Bia", "João"] : []);
   const [age, setAge] = useState<AgeBand | "all">(comparison ? "12 a 17 anos" : "all");
@@ -129,20 +132,31 @@ export function RetentionSection(props: RetentionProps): ReactElement {
   return (
     <>
       <div className={styles.controls}>
-        <Dropdown label={copyPt.groupBy} value={group} options={groupLabels} change={setGroup} />
-        <Teachers
-          options={data.teachers}
-          selected={teacherIds}
-          change={setTeacherIds}
-          status={
-            !demo && !data.teachersQuery.data ? (
-              <QueryNotice
-                failed={data.teachersQuery.isError}
-                retry={() => void data.teachersQuery.refetch()}
-              />
-            ) : null
+        <Dropdown
+          label={copyPt.groupBy}
+          value={group}
+          options={
+            byTeacher
+              ? groupLabels
+              : ({ school: groupLabels.school, age: groupLabels.age } as Record<Group, string>)
           }
+          change={setGroup}
         />
+        {byTeacher && (
+          <Teachers
+            options={data.teachers}
+            selected={teacherIds}
+            change={setTeacherIds}
+            status={
+              !demo && !data.teachersQuery.data ? (
+                <QueryNotice
+                  failed={data.teachersQuery.isError}
+                  retry={() => void data.teachersQuery.refetch()}
+                />
+              ) : null
+            }
+          />
+        )}
         <Dropdown label={copyPt.ageRange} value={age} options={ageLabels} change={setAge} />
         {demo && (
           <small className={styles.demoCaption}>

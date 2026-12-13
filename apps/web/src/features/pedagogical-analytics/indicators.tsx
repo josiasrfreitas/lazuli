@@ -18,6 +18,7 @@ import {
   type Indicators,
 } from "./model";
 import styles from "./pedagogical.module.css";
+import { useStaffAccess } from "~/lib/staff-access-context";
 const components = {
   attendance: copyPt.compensatedAttendance,
   grades: copyPt.grades,
@@ -33,7 +34,10 @@ export function IndicatorsSection({
   demo: boolean;
   expanded: boolean;
 }): ReactElement {
-  const [group, setGroup] = useState<"teacher" | "age">("teacher");
+  // Indicators per teacher rank teachers; without teacher performance they go by age only.
+  const byTeacher = useStaffAccess().can("teacher-performance");
+  const [chosen, setGroup] = useState<"teacher" | "age">("teacher");
+  const group = byTeacher ? chosen : "age";
   const [metric, setMetric] = useState<Metric>("score");
   const [selected, setSelected] = useState("");
   const query = trpc.dashboard.pedagogicalIndicators.useQuery(
@@ -51,12 +55,14 @@ export function IndicatorsSection({
           label={copyPt.indicator}
           change={setMetric}
         />
-        <Choices
-          choices={{ teacher: copyPt.teacher2, age: copyPt.ageRange }}
-          value={group}
-          label={copyPt.groupIndicators}
-          change={setGroup}
-        />
+        {byTeacher && (
+          <Choices
+            choices={{ teacher: copyPt.teacher2, age: copyPt.ageRange }}
+            value={group}
+            label={copyPt.groupIndicators}
+            change={setGroup}
+          />
+        )}
       </div>
       {data && active && (
         <ChartLayout>

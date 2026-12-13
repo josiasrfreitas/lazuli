@@ -5,6 +5,9 @@ import { FileOutput } from "lucide-react";
 import { allMatchLabel, Button, type TableFilterField } from "@lazuli/ui";
 import type { RouterInputs } from "@lazuli/api";
 import type { TableExportRequest } from "@lazuli/validators";
+import { TABLE_EXPORT_CAPABILITIES } from "@lazuli/api/artifact-access";
+import { requires } from "~/lib/access";
+import { useStaffAccess } from "~/lib/staff-access-context";
 import { trpc } from "~/lib/trpc";
 
 type OptionField = Extract<TableFilterField, { kind: "options" | "remote-options" }>;
@@ -31,17 +34,30 @@ function description(field: TableFilterField): string {
     .join(" ");
 }
 
-export function TableExportButton({
-  source,
-  fields = [],
-  search = "",
-  criteria = [],
-}: {
+type ExportButtonProps = {
   source: RouterInputs["reports"]["requestTableExport"]["source"];
   fields?: TableFilterField[];
   search?: string;
   criteria?: TableExportRequest["criteria"];
-}): ReactElement {
+};
+
+/**
+ * Exports a listing to a spreadsheet. Absent for a profile lacking the classes the API requires
+ * for that listing (`TABLE_EXPORT_CAPABILITIES`): exporting contract or receivable rows, for
+ * instance, also needs revenue-totals, because whoever exports the rows can sum them.
+ */
+export function TableExportButton(props: ExportButtonProps): ReactElement | null {
+  const access = useStaffAccess();
+  const allowed = access.allows(requires(...TABLE_EXPORT_CAPABILITIES[props.source.listing]));
+  return allowed ? <ExportButton {...props} /> : null;
+}
+
+function ExportButton({
+  source,
+  fields = [],
+  search = "",
+  criteria = [],
+}: ExportButtonProps): ReactElement {
   const { client } = trpc.useUtils();
   const controller = useRef<AbortController | null>(null);
   const [busy, setBusy] = useState(false);
