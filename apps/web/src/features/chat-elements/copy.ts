@@ -41,7 +41,6 @@ export const elementsCopy = {
   revenueRunning: "Consultando faturamento…",
   revenueInterrupted: "Consulta de faturamento interrompida",
   revenueErrorTitle: "Não foi possível consultar o faturamento",
-  revenueRefused: "Consulta de faturamento recusada",
   revenueTitle: "Faturamento por mês",
   revenueEmptyTitle: "Sem faturamento no período",
   revenueExpected: "Previsto",

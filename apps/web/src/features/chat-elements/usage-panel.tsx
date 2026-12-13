@@ -55,7 +55,7 @@ export function UsageSheet(): ReactElement {
             <SheetDescription>{elementsCopy.usageDescription}</SheetDescription>
           </SheetHeader>
           <SheetBody>
-            <div className="grid gap-6">
+            <div className="grid gap-6 pt-4">
               <section className="grid gap-2">
                 <h3 className="text-caption font-semibold text-muted-foreground">
                   {elementsCopy.totalsTitle}

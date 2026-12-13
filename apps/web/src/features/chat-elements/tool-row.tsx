@@ -10,7 +10,7 @@ import {
   TraceLine,
   TraceTitle,
 } from "@lazuli/ui/components/trace";
-import { CircleAlert, LoaderCircle, Lock } from "lucide-react";
+import { CircleAlert, LoaderCircle } from "lucide-react";
 import type { ReactElement } from "react";
 
 import { labCopy } from "~/features/chat-lab/copy";
@@ -85,19 +85,8 @@ export function RevenueToolRow({
           <QueryCaption period={period(part.input)} query="revenueByMonth" />
         </>
       );
-    return (
-      <>
-        <Trace>
-          <TraceLine>
-            <TraceIcon>
-              <Lock />
-            </TraceIcon>
-            <TraceTitle>{elementsCopy.revenueRefused}</TraceTitle>
-          </TraceLine>
-        </Trace>
-        <PermissionRefusal dataClass={part.output.dataClass} />
-      </>
-    );
+    // The fixed card says it all; a trace line above it would repeat the same fact.
+    return <PermissionRefusal dataClass={part.output.dataClass} />;
   }
   if (part.state === "output-error")
     return <ErrorLine detail={part.errorText} title={elementsCopy.revenueErrorTitle} />;
