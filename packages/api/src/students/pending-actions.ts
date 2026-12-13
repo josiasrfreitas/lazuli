@@ -115,6 +115,7 @@ export function pendingRegistrationWhere(
 export async function studentsWithPendingRegistration(
   database: Prisma.TransactionClient,
   options: {
+    finance: boolean;
     ids: string[];
     now: Date;
   },
@@ -123,7 +124,10 @@ export async function studentsWithPendingRegistration(
   if (ids.length === 0) return new Set();
 
   const rows = await database.student.findMany({
-    where: { ...pendingRegistrationWhere(now, ["class", "contract"]), id: { in: ids } },
+    where: {
+      ...pendingRegistrationWhere(now, options.finance ? ["class", "contract"] : ["class"]),
+      id: { in: ids },
+    },
     select: { id: true },
   });
   return new Set(rows.map((row) => row.id));
@@ -132,6 +136,7 @@ export async function studentsWithPendingRegistration(
 export async function readStudentPendingActions(
   database: Prisma.TransactionClient,
   options: {
+    finance: boolean;
     id: string;
     now: Date;
   },
@@ -155,9 +160,9 @@ export async function readStudentPendingActions(
   const placementItem = items.find((item) => item.type === "PLACEMENT");
   if (placementItem) updatePlacementAction(placementItem, lead);
   return {
-    items,
+    items: options.finance ? items : items.filter((item) => item.type !== "CONTRACT"),
     enrollment: student.enrollments[0] ?? null,
-    contract: student.contracts[0] ?? null,
+    contract: options.finance ? (student.contracts[0] ?? null) : null,
     futurePlacement: student.semesterPlacements[0] ?? null,
     undatedIntake: student.undatedIntake,
     lead: lead

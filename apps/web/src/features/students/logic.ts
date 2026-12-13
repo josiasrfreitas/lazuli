@@ -175,7 +175,9 @@ export function useStudentsFilters(): StudentsFilters {
       params.modalidade === "VIP"
         ? params.modalidade
         : undefined,
-    scholarship: filterValues(params.bolsa, ["scholarship", "regular"]),
+    scholarship: access.can("contracts-receivables")
+      ? filterValues(params.bolsa, ["scholarship", "regular"])
+      : [],
     ageRanges: filterValues(params.faixaEtaria, ["under13", "teen", "adult"]),
     classIds: filterIdsFromUrl(params.turmas),
     teacherIds: filterIdsFromUrl(params.professores),

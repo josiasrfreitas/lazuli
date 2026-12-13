@@ -113,7 +113,12 @@ async function generatePreview(
         contractId: input.contractId,
         now,
       });
-      const profile = await readStudentProfile({ database, id: input.studentId, now });
+      const profile = await readStudentProfile({
+        database,
+        finance: true,
+        id: input.studentId,
+        now,
+      });
       const snapshot = await contractPreviewSnapshot(input, {
         terms,
         profile,

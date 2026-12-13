@@ -46,6 +46,14 @@ export const studentPendingFilterSchema = z.enum([
   "overdue",
 ]);
 
+/** Pending filters that reveal a contract or receivable state. */
+export const financePendingKinds: readonly StudentPendingKind[] = [
+  "contract",
+  "materials",
+  "renewals",
+  "overdue",
+];
+
 /** How several selected pending kinds combine: any of them (default) or all of them. */
 export const studentPendingMatchSchema = z.enum(["any", "all"]);
 

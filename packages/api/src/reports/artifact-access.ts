@@ -7,7 +7,7 @@ import {
   isAdministrativeRole,
   type Capability,
 } from "@lazuli/auth/capabilities";
-import { tableExportSchema } from "@lazuli/validators";
+import { tableExportSchema, z } from "@lazuli/validators";
 import type { ArtifactKind, TableExportRequest } from "@lazuli/validators";
 import { selectsByFinance } from "../students/finance-pending.js";
 
@@ -17,6 +17,7 @@ import { selectsByFinance } from "../students/finance-pending.js";
  * profile may change in between. The worker imports this module as `@lazuli/api/artifact-access`.
  */
 
+export type { Capability };
 type ExportSource = TableExportRequest["source"];
 type Listing = ExportSource["listing"];
 
@@ -64,19 +65,23 @@ export function tableExportAccess(
   const allowed =
     isAdministrativeRole(role) &&
     hasCapabilities(role, TABLE_EXPORT_CAPABILITIES[source.listing]) &&
-    !(source.listing === "Alunos" && !finance && selectsByFinance(source.filters.pending));
+    !(source.listing === "Alunos" && !finance && selectsByFinance(source.filters));
   return { allowed, finance };
 }
 
-/**
- * Whether `role` may read a stored spreadsheet, judged by the request saved with it. A request
- * that no longer parses is treated as carrying every class.
- */
+/** Only the worker adds these classes when publishing a completed workbook. */
+const storedExportSchema = tableExportSchema.extend({
+  writtenCapabilities: z.array(z.enum(CAPABILITIES)),
+});
+
+/** Unmarked legacy files and unreadable metadata require every capability. */
 export function storedTableExportAccess(role: StaffRole, exportRequest: unknown): boolean {
-  const request = tableExportSchema.safeParse(exportRequest);
-  return request.success
-    ? tableExportAccess(role, request.data.source).allowed
-    : isAdministrativeRole(role) && hasCapabilities(role, CAPABILITIES);
+  const saved = storedExportSchema.safeParse(exportRequest);
+  if (!saved.success) return isAdministrativeRole(role) && hasCapabilities(role, CAPABILITIES);
+  return (
+    tableExportAccess(role, saved.data.source).allowed &&
+    hasCapabilities(role, saved.data.writtenCapabilities)
+  );
 }
 
 /** Whether an administrative `role` holds the classes of an artifact kind other than a spreadsheet. */

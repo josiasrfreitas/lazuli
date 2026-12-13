@@ -87,6 +87,34 @@ const CASES: Array<{
   expected: Expectation;
 }> = [
   {
+    name: "students.list filtered by scholarship",
+    call: (caller) => caller.students.list({ scholarship: ["regular"] }),
+    expected: CONTRACT_HOLDERS,
+  },
+  {
+    name: "reports.requestTableExport filtered by scholarship",
+    call: (caller) =>
+      caller.reports.requestTableExport({
+        source: { listing: "Alunos", filters: { scholarship: ["regular"] } },
+        criteria: [],
+      }),
+    expected: CONTRACT_HOLDERS,
+  },
+  {
+    name: "students.list filtered by missing contracts",
+    call: (caller) => caller.students.list({ pending: ["contract"] }),
+    expected: CONTRACT_HOLDERS,
+  },
+  {
+    name: "reports.requestTableExport filtered by missing contracts",
+    call: (caller) =>
+      caller.reports.requestTableExport({
+        source: { listing: "Alunos", filters: { pending: ["contract"] } },
+        criteria: [],
+      }),
+    expected: CONTRACT_HOLDERS,
+  },
+  {
     name: "students.list filtered by overdue receivables",
     call: (caller) => caller.students.list({ pending: ["overdue"] }),
     expected: CONTRACT_HOLDERS,
