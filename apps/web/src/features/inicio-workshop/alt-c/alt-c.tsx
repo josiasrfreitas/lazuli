@@ -65,7 +65,7 @@ function chipsRenderer(input: {
   return function Chips(props) {
     const arrived = props.part.blocks.slice(0, Math.max(props.shown - 1, 0));
     return (
-      <div className="grid gap-2">
+      <div className="grid grid-cols-1 gap-2">
         <div className={styles.desktopOnly}>
           <TraceLine arriving={props.shown > 1} running={props.running} text={props.part.trace} />
           <ul aria-label="Blocos da resposta" className={cn(styles.chips, "mt-2", motion.stagger)}>

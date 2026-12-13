@@ -31,7 +31,7 @@ function OneBlock({
   if (result.status !== "ok") return <ResultRefusal result={result} />;
   if (block.type === "chart")
     return (
-      <div className="grid gap-2">
+      <div className="grid min-w-0 grid-cols-1 gap-2">
         {block.title ? (
           <h4 className="text-control font-semibold text-heading">{block.title}</h4>
         ) : null}
@@ -45,7 +45,7 @@ function OneBlock({
     );
   if (layout.tables === false) return null;
   return (
-    <div className="grid gap-2">
+    <div className="grid min-w-0 grid-cols-1 gap-2">
       {block.title ? (
         <h4 className="text-control font-semibold text-heading">{block.title}</h4>
       ) : null}
@@ -68,7 +68,7 @@ export function RenderBlocks({
   const stats = blocks.filter((block) => block.type === "stat");
   const rest = blocks.filter((block) => block.type !== "stat");
   return (
-    <div className={cn("grid min-w-0 gap-4", motion.stagger, className)}>
+    <div className={cn("grid min-w-0 grid-cols-1 gap-4", motion.stagger, className)}>
       {stats.length > 0 ? (
         <div className="flex flex-wrap gap-x-8 gap-y-3">
           {stats.map((block) => (
