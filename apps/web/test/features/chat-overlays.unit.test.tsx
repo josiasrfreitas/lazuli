@@ -100,15 +100,12 @@ async function renderChat(
   }
 }
 
-async function openOverlay(
-  element: ReactElement,
-  check: (dialog: Element) => void,
-  role = "dialog",
-): Promise<void> {
+async function openOverlay(element: ReactElement, check: (dialog: Element) => void): Promise<void> {
   await renderChat(element, async (host) => {
     const button = host.querySelector("button");
     assert.ok(button);
     await act(() => Promise.resolve(button.click()));
+    const role = button.getAttribute("aria-haspopup") ?? "dialog";
     const dialog = document.querySelector(`[role="${role}"]`);
     assert.ok(dialog);
     check(dialog);
@@ -129,6 +126,7 @@ void it("opens the SYSTEM_ADMIN composer popover with the weekly cost", async ()
     assert.match(dialog.textContent ?? "", /SYSTEM_ADMIN/u);
   });
 });
+
 void it("uses the same rounded weekly cost in the header and the ring", async () => {
   await openOverlay(
     <>
@@ -143,6 +141,7 @@ void it("uses the same rounded weekly cost in the header and the ring", async ()
     },
   );
 });
+
 void it("opens the model list with both prices", async () => {
   await openOverlay(
     <ModelSelect
@@ -155,11 +154,11 @@ void it("opens the model list with both prices", async () => {
     />,
     (list) => {
       assert.equal(list.querySelectorAll('[role="option"]').length, 2);
-      assert.match(list.textContent ?? "", /gpt-6.2-sol.*2×/u);
+      assert.match(list.textContent ?? "", /gpt-6\.2-sol.*2×/u);
     },
-    "listbox",
   );
 });
+
 void it("opens the simulated profile list", async () => {
   await openOverlay(
     <LabControls
@@ -171,9 +170,9 @@ void it("opens the simulated profile list", async () => {
     (list) => {
       assert.match(list.textContent ?? "", /Admin restrito/u);
     },
-    "listbox",
   );
 });
+
 void it("names the denied data in the refusal card", async () => {
   await renderChat(<PermissionRefusal dataClass="revenue-totals" />, (host) =>
     assert.match(
@@ -182,6 +181,7 @@ void it("names the denied data in the refusal card", async () => {
     ),
   );
 });
+
 void it("shows when the weekly limit renews", async () => {
   await renderChat(
     <ChatLimitNotice
@@ -195,6 +195,7 @@ void it("shows when the weekly limit renews", async () => {
       ),
   );
 });
+
 void it("shows the unconfigured chat page without a composer", async () => {
   await renderChat(<ChatElementsPage personId="admin" />, (host) => {
     assert.match(host.textContent ?? "", /Chat não configurado/u);
