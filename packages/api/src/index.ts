@@ -36,6 +36,12 @@ export {
   teacherProcedure,
 } from "./trpc/init.js";
 export { createTRPCContext } from "./trpc/context.js";
+export { catalogClientFor } from "./catalog/client.js";
+export type { CatalogClient } from "./catalog/client.js";
+export type { CatalogListing, CatalogEntry } from "./catalog/listing.js";
+export type { CatalogResult, DeniedClass } from "./catalog/run.js";
+export type { ModelView, ColumnSummary, ResultColumn } from "./catalog/shape.js";
+export type { AppliedPeriod, ColumnType, JsonValue, Row } from "./catalog/definition.js";
 export type { Context, StaffUser } from "./trpc/context.js";
 export {
   assertCapability,

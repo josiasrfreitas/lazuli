@@ -1,0 +1,184 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+
+import type { Row } from "../../src/catalog/definition.js";
+import { runCatalogItem } from "../../src/catalog/run.js";
+import {
+  MODEL_ROW_LIMIT,
+  modelReceivesRows,
+  modelView,
+  summarizeColumn,
+  type ResultColumn,
+} from "../../src/catalog/shape.js";
+import { personLevelItem, sessionFor } from "../support/catalog-fixtures.js";
+
+const MONTH: ResultColumn = { name: "mes", label: "Mês", type: "date", identifiesPerson: false };
+const AMOUNT: ResultColumn = {
+  name: "valor",
+  label: "Valor",
+  type: "money",
+  identifiesPerson: false,
+};
+const RATE: ResultColumn = {
+  name: "taxa",
+  label: "Taxa",
+  type: "percent",
+  identifiesPerson: false,
+};
+const CLASS: ResultColumn = {
+  name: "turma",
+  label: "Turma",
+  type: "category",
+  identifiesPerson: false,
+};
+const STUDENT: ResultColumn = {
+  name: "aluno",
+  label: "Aluno",
+  type: "text",
+  identifiesPerson: true,
+};
+
+function rowsOf(count: number): Row[] {
+  return Array.from({ length: count }, (_unused, index) => ({ turma: `T${index}`, valor: index }));
+}
+
+void describe("what the model receives", () => {
+  void it("sends rows for an aggregated result of up to 50 rows with no person column, and only the shape past that", () => {
+    const columns = [CLASS, AMOUNT];
+
+    assert.equal(MODEL_ROW_LIMIT, 50);
+    assert.deepEqual(
+      [49, 50, 51].map((rowCount) => modelReceivesRows({ aggregated: true, rowCount, columns })),
+      [true, true, false],
+    );
+  });
+
+  void it("never sends rows holding a person-identifying column, nor one row per record", () => {
+    assert.equal(
+      modelReceivesRows({ aggregated: true, rowCount: 3, columns: [STUDENT, AMOUNT] }),
+      false,
+    );
+    assert.equal(
+      modelReceivesRows({ aggregated: false, rowCount: 3, columns: [CLASS, AMOUNT] }),
+      false,
+    );
+  });
+
+  void it("summarizes numbers with min, max, sum and mean, and a percent without a sum", () => {
+    const rows: Row[] = [
+      { valor: 10.5, taxa: 50 },
+      { valor: 4, taxa: 100 },
+      { valor: null, taxa: 0 },
+    ];
+
+    assert.deepEqual(summarizeColumn(AMOUNT, rows), {
+      name: "valor",
+      label: "Valor",
+      type: "money",
+      identifiesPerson: false,
+      nulls: 1,
+      min: 4,
+      max: 10.5,
+      sum: 14.5,
+      mean: 7.25,
+    });
+    assert.deepEqual(
+      { ...summarizeColumn(RATE, rows), name: undefined, label: undefined },
+      {
+        name: undefined,
+        label: undefined,
+        type: "percent",
+        identifiesPerson: false,
+        nulls: 0,
+        min: 0,
+        max: 100,
+        mean: 50,
+      },
+    );
+  });
+
+  void it("summarizes categories by distinct count and most frequent values, and dates by range", () => {
+    const rows: Row[] = [
+      { turma: "B", mes: "2026-03" },
+      { turma: "A", mes: "2026-01" },
+      { turma: "B", mes: "2026-02" },
+    ];
+
+    assert.deepEqual(summarizeColumn(CLASS, rows).top, [
+      { value: "B", rows: 2 },
+      { value: "A", rows: 1 },
+    ]);
+    assert.deepEqual(
+      [
+        summarizeColumn(MONTH, rows).min,
+        summarizeColumn(MONTH, rows).max,
+        summarizeColumn(CLASS, rows).distinct,
+      ],
+      ["2026-01", "2026-03", 2],
+    );
+  });
+
+  void it("keeps every value of a person column out of the model's copy, small result or large", () => {
+    const names = Array.from({ length: 60 }, (_unused, index) => `Pessoa Identificável ${index}`);
+    for (const count of [3, 60]) {
+      const rows = names.slice(0, count).map((aluno, index) => ({ aluno, valor: index }));
+      const view = modelView({
+        item: "x",
+        period: { kind: "none" },
+        aggregated: true,
+        truncated: false,
+        columns: [STUDENT, AMOUNT],
+        rows,
+      });
+      const text = JSON.stringify(view);
+
+      assert.equal(text.includes("Pessoa"), false, `${count} rows`);
+      assert.equal(view.columns[0]!.distinct, count);
+      assert.equal(view.rows, undefined);
+    }
+  });
+
+  void it("sends the rows of a small aggregate with their shape", () => {
+    const rows = rowsOf(3);
+    const view = modelView({
+      item: "x",
+      period: { kind: "none" },
+      aggregated: true,
+      truncated: false,
+      columns: [CLASS, AMOUNT],
+      rows,
+    });
+
+    assert.deepEqual(view.rows, rows);
+    assert.equal(view.rowCount, 3);
+  });
+});
+
+void describe("questions about one person", () => {
+  void it("filters a person-level item by a name from the question, shows the rows, and keeps the name from the model", async () => {
+    const result = await runCatalogItem(sessionFor("ADMIN", { client: "chat" }), {
+      item: personLevelItem,
+      input: { filters: { aluno: "ana" } },
+    });
+
+    assert.equal(result.status, "ok");
+    if (result.status !== "ok") return;
+    assert.deepEqual(
+      result.rows.map((row) => row.aluno),
+      ["Ana Souza", "Ana Paula Reis"],
+    );
+    const model = JSON.stringify(result.model);
+    assert.equal(/Ana|Souza|Reis/u.test(model), false);
+    assert.equal(result.model.rowCount, 2);
+    assert.equal(result.model.rows, undefined);
+  });
+
+  void it("sends the rows of the same item to the model once grouped by a column that names no one", async () => {
+    const result = await runCatalogItem(sessionFor("ADMIN", { client: "chat" }), {
+      item: personLevelItem,
+      input: { groupBy: ["turma"] },
+    });
+
+    assert.equal(result.status === "ok" && result.model.rows?.length, 2);
+  });
+});
