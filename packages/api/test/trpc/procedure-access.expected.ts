@@ -11,9 +11,8 @@
  * - ANON is a request without a staff identity. The other columns are the acting role
  *   (`staffUser.role`). An administrator who switched to the teaching profile is the TEACHER
  *   column: the API reads only the acting role, and the test pins that.
- * - COORDINATOR ("admin restrito") and SECRETARY ("operação") cannot sign in today
- *   (`packages/auth/src/staff-access.ts`), so a real request from one arrives as ANON. Their
- *   columns record what the gates do with such an identity once sign-in is enabled.
+ * - COORDINATOR ("admin restrito") and SECRETARY ("operação") sign in like ADMIN
+ *   (`packages/auth/src/staff-access.ts`); their columns are what the gates do with them.
  * - `handler`: `-`, or keys of `HANDLER_RULES` separated by commas. These rules run inside the
  *   handler, mostly after data is loaded, and narrow a `yes`. They were read from the code and are
  *   NOT exercised by this test, which only checks that each key exists and is used.
