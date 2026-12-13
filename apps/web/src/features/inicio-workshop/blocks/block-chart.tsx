@@ -42,6 +42,20 @@ export type ChartSize = "sm" | "md" | "lg";
 
 const HEIGHT: Record<ChartSize, number> = { sm: 150, md: 220, lg: 300 };
 
+/** A tooltip value, formatted as its series' column says; series are told apart by name. */
+function tooltipValue(input: {
+  block: ChartBlock;
+  columns: readonly ResultColumn[];
+  value: number | string | readonly (number | string)[] | undefined;
+  name: number | string | undefined;
+}): string {
+  if (typeof input.value !== "number") return "";
+  const series = input.block.series.find(
+    (candidate) => (candidate.label ?? candidate.column) === input.name,
+  );
+  return formatValue({ value: input.value, type: columnType(input.columns, series?.column ?? "") });
+}
+
 function columnType(columns: readonly ResultColumn[], name: string): ResultColumn["type"] {
   return columns.find((column) => column.name === name)?.type ?? "number";
 }
@@ -84,7 +98,7 @@ function Series({
   return (
     <Line
       {...common}
-      dot={{ r: DOT_RADIUS, fill: color, strokeWidth: 0 }}
+      dot={{ fill: color, strokeWidth: 0, ["r"]: DOT_RADIUS }}
       stroke={color}
       strokeWidth={LINE_WIDTH}
       type="monotone"
@@ -128,7 +142,7 @@ export function BlockChart({
           <CartesianGrid stroke="var(--chart-grid)" vertical={false} />
           <XAxis
             axisLine={false}
-            dataKey={block.x}
+            dataKey={block.category}
             fontSize={FONT_SIZE}
             interval="preserveStartEnd"
             stroke="var(--muted-foreground)"
@@ -150,13 +164,12 @@ export function BlockChart({
           <Tooltip
             contentStyle={TOOLTIP_STYLE}
             cursor={{ fill: "var(--muted)", fillOpacity: 0.5 }}
-            formatter={(value, _name, item) =>
-              typeof value === "number"
-                ? formatValue({ value, type: columnType(columns, String(item.dataKey)) })
-                : ""
-            }
+            formatter={(value, name) => tooltipValue({ block, columns, value, name })}
             labelFormatter={(value) =>
-              formatValue({ value: String(value), type: columnType(columns, block.x) })
+              formatValue({
+                value: typeof value === "string" ? value : "",
+                type: columnType(columns, block.category),
+              })
             }
           />
           {block.series.map((series, index) => (

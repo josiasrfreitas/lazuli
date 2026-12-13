@@ -1,6 +1,6 @@
 import type { Block, CatalogResult, ResultColumn, Results, Row } from "../blocks/spec";
 import type { ChatScenario, Profile } from "../model";
-import { profileCan } from "../model";
+import { NEEDS_REVENUE, profileCan } from "../model";
 import * as data from "./results";
 
 /*
@@ -52,7 +52,7 @@ const cashflowAnswer: AnswerPart[] = [
         type: "chart",
         result: "caixa",
         title: "Cobrado e recebido por mês",
-        x: "mes",
+        category: "mes",
         series: [
           { column: "cobrado", mark: "bar", label: "Cobrado" },
           { column: "recebido", mark: "line", label: "Recebido" },
@@ -95,7 +95,7 @@ const exitsAnswer: AnswerPart[] = [
         type: "chart",
         result: "saidas",
         title: "Saídas e taxa por virada",
-        x: "virada",
+        category: "virada",
         series: [
           { column: "saidas", mark: "bar", label: "Saídas" },
           { column: "taxa", mark: "line", axis: "right", label: "Taxa de saída" },
@@ -132,7 +132,7 @@ const enrolmentAnswer: AnswerPart[] = [
         type: "chart",
         result: "matriculas",
         title: "Matrículas por mês",
-        x: "mes",
+        category: "mes",
         series: [{ column: "matriculas", mark: "bar", label: "Matrículas" }],
       },
     ],
@@ -153,7 +153,7 @@ const originAnswer: AnswerPart[] = [
         type: "chart",
         result: "origens",
         title: "Leads e conversão por origem",
-        x: "origem",
+        category: "origem",
         series: [
           { column: "leads", mark: "bar", label: "Leads" },
           { column: "taxa", mark: "line", axis: "right", label: "Conversão" },
@@ -178,7 +178,7 @@ const EXITS_QUESTION = "Como evoluíram as saídas da escola nas últimas virada
 
 /** The main answer of a profile: finance for whoever sees revenue totals, exits otherwise. */
 function mainTurn(profile: Profile): Turn {
-  return profileCan(profile, ["revenue-totals"])
+  return profileCan(profile, NEEDS_REVENUE)
     ? { id: "t1", question: CASH_QUESTION, answer: cashflowAnswer }
     : { id: "t1", question: EXITS_QUESTION, answer: exitsAnswer };
 }
@@ -219,32 +219,39 @@ const USAGE: Record<ChatScenario, number> = {
 
 /** Administração and Dev see everything, so the refusal is shown as Coordenação would see it. */
 export function refusalProfile(profile: Profile): Profile {
-  return profileCan(profile, ["revenue-totals"]) ? "coordenacao" : profile;
+  return profileCan(profile, NEEDS_REVENUE) ? "coordenacao" : profile;
 }
 
 export function scriptFor(input: { scenario: ChatScenario; profile: Profile }): ChatScript {
   const base = { usage: USAGE[input.scenario], streaming: false, limitReached: false };
   switch (input.scenario) {
-    case "vazio":
+    case "vazio": {
       return { ...base, turns: [] };
-    case "respondendo":
+    }
+    case "respondendo": {
       return { ...base, turns: [mainTurn(input.profile)], streaming: true };
-    case "resposta":
+    }
+    case "resposta": {
       return { ...base, turns: [mainTurn(input.profile)] };
-    case "recusa":
+    }
+    case "recusa": {
       return { ...base, turns: [refusalTurn] };
-    case "sem-metrica":
+    }
+    case "sem-metrica": {
       return { ...base, turns: [noMetricTurn] };
-    case "invalida":
+    }
+    case "invalida": {
       return { ...base, turns: [invalidTurn] };
-    case "limite":
+    }
+    case "limite": {
       return { ...base, turns: [mainTurn(input.profile)], limitReached: true };
+    }
   }
 }
 
 /** Starting questions, by what the profile may ask about. */
 export function suggestionsFor(profile: Profile): { module: string; question: string }[] {
-  const finance = profileCan(profile, ["revenue-totals"]);
+  const finance = profileCan(profile, NEEDS_REVENUE);
   return [
     ...(finance ? [{ module: "Financeiro", question: CASH_QUESTION }] : []),
     { module: "Pedagógico", question: EXITS_QUESTION },
@@ -261,7 +268,7 @@ export const MODELS = [
 
 /** The scripted answer to a question typed or chosen in the prototype. */
 export function answerFor(input: { question: string; profile: Profile }): Turn {
-  const finance = profileCan(input.profile, ["revenue-totals"]);
+  const finance = profileCan(input.profile, NEEDS_REVENUE);
   const known: Record<string, Turn> = {
     [CASH_QUESTION]: finance
       ? { id: "t1", question: CASH_QUESTION, answer: cashflowAnswer }

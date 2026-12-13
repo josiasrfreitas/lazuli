@@ -34,11 +34,14 @@ function useHydrated(): boolean {
   );
 }
 
-const ALTERNATIVE = { a: AlternativeA, b: AlternativeB, c: AlternativeC } as const;
+function alternativeView(id: WorkshopState["alternative"]): typeof AlternativeA {
+  if (id === "a") return AlternativeA;
+  return id === "b" ? AlternativeB : AlternativeC;
+}
 
 function Stage(props: AltProps): ReactElement {
   if (props.state.surface === "menu") return <MenuPreview alternative={props.state.alternative} />;
-  const Alternative = ALTERNATIVE[props.state.alternative];
+  const Alternative = alternativeView(props.state.alternative);
   // Administração and Dev see everything: the refusal scenario shows the whole page as Coordenação.
   const refusal = props.state.surface === "chat" && props.state.chat === "recusa";
   const profile = refusal ? refusalProfile(props.state.profile) : props.state.profile;
@@ -73,15 +76,16 @@ export function InicioWorkshop(): ReactElement {
           {hydrated ? <Stage key={stageKey} set={set} state={state} /> : null}
         </div>
         {state.bar ? null : (
-          <Button
-            aria-label="Mostrar controles da oficina"
-            className={styles.reopen}
-            onClick={() => set({ bar: true })}
-            size="icon-sm"
-            variant="secondary"
-          >
-            <SlidersHorizontal aria-hidden="true" />
-          </Button>
+          <div className={styles.reopen}>
+            <Button
+              aria-label="Mostrar controles da oficina"
+              onClick={() => set({ bar: true })}
+              size="icon-sm"
+              variant="secondary"
+            >
+              <SlidersHorizontal aria-hidden="true" />
+            </Button>
+          </div>
         )}
       </div>
     </TooltipProvider>

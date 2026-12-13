@@ -9,7 +9,15 @@ import {
   type Results,
   type Row,
 } from "../blocks/spec";
-import { profileCan, type Module, type Period, type Profile } from "../model";
+import {
+  NEEDS_CONTRACTS,
+  NEEDS_FINANCE_PAIR,
+  NEEDS_REVENUE,
+  profileCan,
+  type Module,
+  type Period,
+  type Profile,
+} from "../model";
 import * as data from "./results";
 
 /*
@@ -52,7 +60,7 @@ export const VIEWS: FixedView[] = [
     code: "I1 · F6",
     title: "Cobranças e recebimentos",
     caption: "Cobrado por vencimento e recebido por pagamento. Não desconta despesas.",
-    requires: ["revenue-totals"],
+    requires: NEEDS_REVENUE,
     periodic: true,
     home: true,
     blocks: [
@@ -73,7 +81,7 @@ export const VIEWS: FixedView[] = [
       {
         type: "chart",
         result: "caixa",
-        x: "mes",
+        category: "mes",
         series: [
           { column: "cobrado", mark: "bar", label: "Cobrado" },
           { column: "recebido", mark: "line", label: "Recebido" },
@@ -88,7 +96,7 @@ export const VIEWS: FixedView[] = [
     code: "F3 · F10",
     title: "Saldo vencido e tempo de atraso",
     caption: "Posição de hoje, todos os anos, por antiguidade da parcela mais antiga.",
-    requires: ["revenue-totals", "contracts-receivables"],
+    requires: NEEDS_FINANCE_PAIR,
     periodic: false,
     home: true,
     blocks: [
@@ -109,7 +117,7 @@ export const VIEWS: FixedView[] = [
       {
         type: "chart",
         result: "atraso",
-        x: "faixa",
+        category: "faixa",
         series: [{ column: "saldo", mark: "bar", label: "Saldo vencido" }],
       },
     ],
@@ -121,7 +129,7 @@ export const VIEWS: FixedView[] = [
     code: "F4",
     title: "Liquidação até hoje",
     caption: "Valor liquidado sobre o que venceu até hoje no ano; cobranças futuras ficam fora.",
-    requires: ["revenue-totals"],
+    requires: NEEDS_REVENUE,
     periodic: true,
     home: true,
     blocks: [
@@ -141,7 +149,7 @@ export const VIEWS: FixedView[] = [
       {
         type: "chart",
         result: "liquidacao",
-        x: "mes",
+        category: "mes",
         series: [{ column: "liquidacao", mark: "area", label: "Liquidação" }],
       },
     ],
@@ -153,7 +161,7 @@ export const VIEWS: FixedView[] = [
     code: "F5",
     title: "Saldo a receber por mês",
     caption: "Em que meses ainda há dinheiro a entrar, pelo vencimento.",
-    requires: ["revenue-totals"],
+    requires: NEEDS_REVENUE,
     periodic: false,
     home: true,
     blocks: [
@@ -167,7 +175,7 @@ export const VIEWS: FixedView[] = [
       {
         type: "chart",
         result: "aberto",
-        x: "mes",
+        category: "mes",
         series: [{ column: "saldo", mark: "bar", label: "Saldo a receber" }],
       },
     ],
@@ -199,7 +207,7 @@ export const VIEWS: FixedView[] = [
       {
         type: "chart",
         result: "saidas",
-        x: "virada",
+        category: "virada",
         series: [
           { column: "saidas", mark: "bar", label: "Saídas" },
           { column: "taxa", mark: "line", axis: "right", label: "Taxa de saída" },
@@ -214,7 +222,7 @@ export const VIEWS: FixedView[] = [
     code: "G4",
     title: "Quem renovou o contrato",
     caption: "Alunos que renovaram sobre os que tinham vencimento, até hoje.",
-    requires: ["contracts-receivables"],
+    requires: NEEDS_CONTRACTS,
     periodic: false,
     home: true,
     blocks: [
@@ -234,7 +242,7 @@ export const VIEWS: FixedView[] = [
       {
         type: "chart",
         result: "renovacao",
-        x: "virada",
+        category: "virada",
         series: [
           { column: "venceram", mark: "bar", label: "Venceram" },
           { column: "renovaram", mark: "bar", label: "Renovaram" },
@@ -257,7 +265,7 @@ export const VIEWS: FixedView[] = [
       {
         type: "chart",
         result: "fila",
-        x: "estagio",
+        category: "estagio",
         series: [
           { column: "fila", mark: "bar", label: "Aguardando" },
           { column: "ppt", mark: "bar", label: "Entradas em PPT" },
@@ -286,7 +294,7 @@ export const VIEWS: FixedView[] = [
       {
         type: "chart",
         result: "idades",
-        x: "faixa",
+        category: "faixa",
         series: [{ column: "alunos", mark: "bar", label: "Alunos" }],
       },
     ],
@@ -305,7 +313,7 @@ export const VIEWS: FixedView[] = [
       {
         type: "chart",
         result: "indicadores",
-        x: "grupo",
+        category: "grupo",
         series: [
           { column: "score", mark: "bar", label: "Score médio" },
           { column: "frequencia", mark: "line", axis: "right", label: "Frequência" },
@@ -335,7 +343,7 @@ export const VIEWS: FixedView[] = [
       {
         type: "chart",
         result: "matriculas",
-        x: "mes",
+        category: "mes",
         series: [{ column: "matriculas", mark: "bar", label: "Matrículas" }],
       },
     ],
@@ -354,7 +362,7 @@ export const VIEWS: FixedView[] = [
       {
         type: "chart",
         result: "origens",
-        x: "origem",
+        category: "origem",
         series: [
           { column: "leads", mark: "bar", label: "Leads" },
           { column: "taxa", mark: "line", axis: "right", label: "Conversão" },
@@ -389,7 +397,7 @@ export const VIEWS: FixedView[] = [
       {
         type: "chart",
         result: "conversao",
-        x: "mes",
+        category: "mes",
         series: [
           { column: "leads", mark: "bar", label: "Leads" },
           { column: "taxa", mark: "line", axis: "right", label: "Conversão" },
@@ -404,7 +412,7 @@ export const VIEWS: FixedView[] = [
     code: "C3–C7",
     title: "Contratos fechados por mês",
     caption: "Quantidade e volume contratado por mês de fechamento, inclui renovações.",
-    requires: ["revenue-totals"],
+    requires: NEEDS_REVENUE,
     periodic: true,
     home: false,
     blocks: [
@@ -425,7 +433,7 @@ export const VIEWS: FixedView[] = [
       {
         type: "chart",
         result: "fechamentos",
-        x: "mes",
+        category: "mes",
         series: [
           { column: "volume", mark: "bar", label: "Volume contratado" },
           { column: "contratos", mark: "line", axis: "right", label: "Contratos" },

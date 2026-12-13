@@ -1,6 +1,6 @@
 import type { Capability } from "~/lib/access";
 
-import { profileCan, type Profile } from "../model";
+import { NEEDS_CONTRACTS, NEEDS_FINANCE_PAIR, profileCan, type Profile } from "../model";
 
 /*
  * Fictional Pendências, one line per group the current Início shows (inventory I6–I22), with the
@@ -33,7 +33,7 @@ const LINES: PendingLine[] = [
     tone: "critical",
     area: "finance",
     href: "/recebiveis",
-    requires: ["revenue-totals", "contracts-receivables"],
+    requires: NEEDS_FINANCE_PAIR,
   },
   {
     id: "sem-docente",
@@ -83,7 +83,7 @@ const LINES: PendingLine[] = [
     tone: "attention",
     area: "finance",
     href: "/contratos",
-    requires: ["contracts-receivables"],
+    requires: NEEDS_CONTRACTS,
   },
   {
     id: "renovar",
@@ -93,7 +93,7 @@ const LINES: PendingLine[] = [
     tone: "calm",
     area: "finance",
     href: "/contratos",
-    requires: ["contracts-receivables"],
+    requires: NEEDS_CONTRACTS,
   },
   {
     id: "score",

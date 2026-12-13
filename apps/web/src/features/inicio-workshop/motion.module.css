@@ -67,6 +67,29 @@
   }
 }
 
+/* Table rows rising in turn; the shared table takes no class, so a wrapper carries it. */
+.rows tbody > tr {
+  transition: opacity var(--lz-duration-slow) var(--lz-ease-standard);
+}
+
+.rows tbody > tr:nth-child(n + 2) {
+  transition-delay: 40ms;
+}
+
+.rows tbody > tr:nth-child(n + 4) {
+  transition-delay: 120ms;
+}
+
+.rows tbody > tr:nth-child(n + 7) {
+  transition-delay: 220ms;
+}
+
+@starting-style {
+  .rows tbody > tr {
+    opacity: 0;
+  }
+}
+
 /* A panel sliding in from the side it belongs to. */
 .slideIn {
   transition:
@@ -202,6 +225,7 @@
   .enter,
   .fade,
   .stagger > *,
+  .rows tbody > tr,
   .slideIn,
   .swap,
   .expand,

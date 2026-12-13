@@ -33,7 +33,8 @@ export type ChartBlock = {
   type: "chart";
   result: string;
   title?: string;
-  x: string;
+  /** The category column; `x` in the chat block spec. */
+  category: string;
   series: ChartSeries[];
   layout?: "grouped" | "stacked";
   where?: Where;
@@ -75,18 +76,24 @@ function matches(row: Row, condition: Where[number]): boolean {
   const cell = row[condition.column];
   if (cell === null || cell === undefined) return false;
   switch (condition.op) {
-    case "=":
+    case "=": {
       return cell === condition.value;
-    case "!=":
+    }
+    case "!=": {
       return cell !== condition.value;
-    case "<":
+    }
+    case "<": {
       return cell < condition.value;
-    case "<=":
+    }
+    case "<=": {
       return cell <= condition.value;
-    case ">":
+    }
+    case ">": {
       return cell > condition.value;
-    case ">=":
+    }
+    case ">=": {
       return cell >= condition.value;
+    }
   }
 }
 

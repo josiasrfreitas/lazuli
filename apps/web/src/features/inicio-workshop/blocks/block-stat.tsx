@@ -38,6 +38,18 @@ const VALUE_SIZE: Record<StatSize, string> = {
   lg: "text-(length:--lz-text-display)",
 };
 
+/** The value a stat is compared with, when it has a comparison. */
+function referenceOf(input: { block: StatBlock; results: Results }): number | null {
+  const { comparison } = input.block;
+  if (!comparison) return null;
+  const other = okRows(input.results, comparison.result);
+  return statValue({
+    rows: filterRows(other.rows, comparison.where),
+    column: comparison.column,
+    aggregate: comparison.aggregate,
+  });
+}
+
 export function BlockStat({
   block,
   results,
@@ -55,16 +67,9 @@ export function BlockStat({
     aggregate: block.aggregate,
   });
   const shown = useTweenedNumber(value ?? 0);
-  const comparison = block.comparison;
+  const { comparison } = block;
   const other = comparison ? okRows(results, comparison.result) : null;
-  const reference =
-    comparison && other
-      ? statValue({
-          rows: filterRows(other.rows, comparison.where),
-          column: comparison.column,
-          aggregate: comparison.aggregate,
-        })
-      : null;
+  const reference = referenceOf({ block, results });
   return (
     <div className="grid min-w-0 content-start gap-1">
       <p className="text-caption text-muted-foreground">{block.label}</p>

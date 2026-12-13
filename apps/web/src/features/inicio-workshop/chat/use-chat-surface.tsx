@@ -8,7 +8,6 @@ import {
   AlertTitle,
 } from "@lazuli/ui/components/alert";
 import { Button } from "@lazuli/ui/components/button";
-import { cn } from "@lazuli/ui/lib/utils";
 import { Gauge, Trash2 } from "lucide-react";
 import type { ReactElement } from "react";
 
@@ -24,6 +23,7 @@ import { useChatPlayer, type LiveTurn } from "./use-chat-player";
  */
 
 const WEEKLY_USD = 7;
+const WEEKLY_TOKENS = 1_310_000;
 
 function costLine(input: { profile: Profile; usage: number }): string | null {
   if (!seesUsageCost(input.profile)) return null;
@@ -31,7 +31,7 @@ function costLine(input: { profile: Profile; usage: number }): string | null {
     input.usage * WEEKLY_USD,
   );
   const tokens = new Intl.NumberFormat("pt-BR", { notation: "compact" }).format(
-    Math.round(input.usage * 1_310_000),
+    Math.round(input.usage * WEEKLY_TOKENS),
   );
   return `${used} de US$ 7,00 · ${tokens} tokens nesta semana`;
 }
@@ -79,20 +79,22 @@ export function useChatSurface(input: { scenario: ChatScenario; profile: Profile
 }
 
 /** The weekly limit, above the composer: what happened, when it renews, what still works. */
-export function LimitNotice({ className }: { className?: string }): ReactElement {
+export function LimitNotice(): ReactElement {
   return (
-    <Alert className={cn(motion.enter, className)} role="status" variant="warning">
-      <AlertIcon>
-        <Gauge aria-hidden="true" />
-      </AlertIcon>
-      <AlertContent>
-        <AlertTitle>Você usou toda a cota de perguntas desta semana</AlertTitle>
-        <AlertDescription>
-          Ela renova na segunda-feira, 14/12, à 0h. As vistas fixas e as Pendências continuam
-          disponíveis.
-        </AlertDescription>
-      </AlertContent>
-    </Alert>
+    <div className={motion.enter}>
+      <Alert role="status" variant="warning">
+        <AlertIcon>
+          <Gauge aria-hidden="true" />
+        </AlertIcon>
+        <AlertContent>
+          <AlertTitle>Você usou toda a cota de perguntas desta semana</AlertTitle>
+          <AlertDescription>
+            Ela renova na segunda-feira, 14/12, à 0h. As vistas fixas e as Pendências continuam
+            disponíveis.
+          </AlertDescription>
+        </AlertContent>
+      </Alert>
+    </div>
   );
 }
 

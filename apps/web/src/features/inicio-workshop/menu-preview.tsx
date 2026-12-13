@@ -55,48 +55,55 @@ const REST: Group[] = [
   },
 ];
 
-const MENUS: Record<Alternative, { groups: Group[]; note: string }> = {
-  a: {
-    note: "Início e Analytics no grupo de abertura, sem rótulo, como o Início hoje. O módulo se escolhe dentro da página.",
-    groups: [
-      {
-        label: null,
-        items: [
-          { label: "Início", icon: Home, active: true },
-          { label: "Analytics", icon: ChartNoAxesCombined },
-        ],
-      },
-    ],
-  },
-  b: {
-    note: "Analytics abre como grupo, como a Agenda: cada módulo é um destino direto. Fechado, mostra só o ícone.",
-    groups: [
-      {
-        label: null,
-        items: [
-          { label: "Início", icon: Home, active: true },
-          {
-            label: "Analytics",
-            icon: ChartNoAxesCombined,
-            children: ["Pedagógico", "Financeiro", "Comercial"],
-          },
-        ],
-      },
-    ],
-  },
-  c: {
-    note: "Grupo rotulado “Visão geral”. O ponto dourado no Início marca pendência que pede atenção agora.",
-    groups: [
-      {
-        label: "Visão geral",
-        items: [
-          { label: "Início", icon: Home, active: true, attention: true },
-          { label: "Analytics", icon: ChartNoAxesCombined },
-        ],
-      },
-    ],
-  },
+type Menu = { groups: Group[]; note: string };
+
+const MENU_A: Menu = {
+  note: "Início e Analytics no grupo de abertura, sem rótulo, como o Início hoje. O módulo se escolhe dentro da página.",
+  groups: [
+    {
+      label: null,
+      items: [
+        { label: "Início", icon: Home, active: true },
+        { label: "Analytics", icon: ChartNoAxesCombined },
+      ],
+    },
+  ],
 };
+
+const MENU_B: Menu = {
+  note: "Analytics abre como grupo, como a Agenda: cada módulo é um destino direto. Fechado, mostra só o ícone.",
+  groups: [
+    {
+      label: null,
+      items: [
+        { label: "Início", icon: Home, active: true },
+        {
+          label: "Analytics",
+          icon: ChartNoAxesCombined,
+          children: ["Pedagógico", "Financeiro", "Comercial"],
+        },
+      ],
+    },
+  ],
+};
+
+const MENU_C: Menu = {
+  note: "Grupo rotulado “Visão geral”. O ponto dourado no Início marca pendência que pede atenção agora.",
+  groups: [
+    {
+      label: "Visão geral",
+      items: [
+        { label: "Início", icon: Home, active: true, attention: true },
+        { label: "Analytics", icon: ChartNoAxesCombined },
+      ],
+    },
+  ],
+};
+
+function menuFor(alternative: Alternative): Menu {
+  if (alternative === "a") return MENU_A;
+  return alternative === "b" ? MENU_B : MENU_C;
+}
 
 function NavItem({ item, expanded }: { item: Item; expanded: boolean }): ReactElement {
   const Icon = item.icon;
@@ -136,7 +143,7 @@ function Rail({
   alternative: Alternative;
   expanded: boolean;
 }): ReactElement {
-  const groups = [...MENUS[alternative].groups, ...REST];
+  const groups = [...menuFor(alternative).groups, ...REST];
   return (
     <nav
       aria-label={expanded ? "Menu aberto" : "Menu fechado"}
@@ -161,7 +168,7 @@ export function MenuPreview({ alternative }: { alternative: Alternative }): Reac
   return (
     <div className={styles.page}>
       <h1 className={styles.title}>Grupo Início / Analytics no menu</h1>
-      <p className={styles.note}>{MENUS[alternative].note}</p>
+      <p className={styles.note}>{menuFor(alternative).note}</p>
       <div className={styles.rails}>
         <figure className={styles.figure}>
           <Rail alternative={alternative} expanded={false} />

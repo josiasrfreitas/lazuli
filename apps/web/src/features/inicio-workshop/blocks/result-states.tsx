@@ -99,7 +99,7 @@ export function NoMetric({
           {nearby.map((question) => (
             <li key={question}>
               <Button
-                className="h-auto min-h-control-sm py-1.5 text-left whitespace-normal"
+                className="h-auto py-1.5 text-left whitespace-normal"
                 onClick={() => onAsk?.(question)}
                 size="sm"
                 variant="secondary"
@@ -156,17 +156,19 @@ export function ViewEmpty({ period }: { period: string }): ReactElement {
 
 export function ViewError({ onRetry }: { onRetry: () => void }): ReactElement {
   return (
-    <Alert className={motion.fade} variant="destructive">
-      <AlertContent>
-        <AlertTitle>Não foi possível carregar esta vista</AlertTitle>
-        <AlertDescription>As outras vistas continuam disponíveis.</AlertDescription>
-      </AlertContent>
-      <AlertAction>
-        <Button onClick={onRetry} size="sm" variant="secondary">
-          <RefreshCw aria-hidden="true" />
-          Tentar de novo
-        </Button>
-      </AlertAction>
-    </Alert>
+    <div className={motion.fade}>
+      <Alert variant="destructive">
+        <AlertContent>
+          <AlertTitle>Não foi possível carregar esta vista</AlertTitle>
+          <AlertDescription>As outras vistas continuam disponíveis.</AlertDescription>
+        </AlertContent>
+        <AlertAction>
+          <Button onClick={onRetry} size="sm" variant="secondary">
+            <RefreshCw aria-hidden="true" />
+            Tentar de novo
+          </Button>
+        </AlertAction>
+      </Alert>
+    </div>
   );
 }

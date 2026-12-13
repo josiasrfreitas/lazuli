@@ -79,5 +79,3 @@ export function PendingSummaryText({
     </span>
   );
 }
-
-export { styles as pendingStyles };

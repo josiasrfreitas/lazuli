@@ -16,8 +16,11 @@ export function prefersReducedMotion(): boolean {
   return globalThis.matchMedia?.(REDUCED_MOTION).matches ?? true;
 }
 
+/** Cubic ease-out. */
+const EASE_POWER = 3;
+
 function easeOut(progress: number): number {
-  return 1 - (1 - progress) ** 3;
+  return 1 - (1 - progress) ** EASE_POWER;
 }
 
 /** `target`, reached over {@link VALUE_MS} from the previous value (from 0 on the first render). */

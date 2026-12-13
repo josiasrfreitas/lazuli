@@ -7,7 +7,8 @@ import { useEffect, useRef, useState, type ReactElement, type ReactNode } from "
 
 import { pendingFor, pendingSummary } from "../fixtures/pending";
 import motion from "../motion.module.css";
-import { PendingList, PendingSummaryText, pendingStyles } from "../pending/pending-list";
+import { PendingList, PendingSummaryText } from "../pending/pending-list";
+import pendingStyles from "../pending/pending.module.css";
 import type { AltProps } from "../shell-parts";
 import styles from "./alt-a.module.css";
 

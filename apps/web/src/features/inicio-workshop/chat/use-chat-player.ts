@@ -72,6 +72,12 @@ function nextDelay(live: LiveTurn): number {
  * The parent keys this hook's component by scenario and profile, so a new scenario replays its
  * script from the start.
  */
+/** One more step for the turn that is playing. */
+function advance(active: LiveTurn): (current: LiveTurn[]) => LiveTurn[] {
+  return (current) =>
+    current.map((live) => (live === active ? { ...live, step: live.step + 1 } : live));
+}
+
 export function useChatPlayer(input: { scenario: ChatScenario; profile: Profile }): {
   turns: LiveTurn[];
   busy: boolean;
@@ -85,11 +91,7 @@ export function useChatPlayer(input: { scenario: ChatScenario; profile: Profile 
   const active = turns.find((live) => !live.stopped && live.step < live.limit);
   useEffect(() => {
     if (!active) return;
-    const timeout = globalThis.setTimeout(() => {
-      setTurns((current) =>
-        current.map((live) => (live === active ? { ...live, step: live.step + 1 } : live)),
-      );
-    }, nextDelay(active));
+    const timeout = globalThis.setTimeout(() => setTurns(advance(active)), nextDelay(active));
     return () => globalThis.clearTimeout(timeout);
   }, [active]);
 

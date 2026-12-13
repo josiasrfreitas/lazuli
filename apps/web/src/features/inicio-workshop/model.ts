@@ -125,7 +125,16 @@ export function stateQuery(state: WorkshopState): string {
   return query.length > 0 ? `?${query}` : "";
 }
 
+const REVENUE_TOTALS: Capability = "revenue-totals";
+const CONTRACTS_RECEIVABLES: Capability = "contracts-receivables";
+
+/** The capability sets the fixtures ask for, named once. */
+export const NEEDS_REVENUE: readonly Capability[] = [REVENUE_TOTALS];
+export const NEEDS_CONTRACTS: readonly Capability[] = [CONTRACTS_RECEIVABLES];
+export const NEEDS_FINANCE_PAIR: readonly Capability[] = [REVENUE_TOTALS, CONTRACTS_RECEIVABLES];
+
 /** Whether the simulated profile holds every listed capability (the real capability map). */
+
 export function profileCan(profile: Profile, requires: readonly Capability[]): boolean {
   return requires.every((capability) => hasCapability(PROFILE_ROLE[profile], capability));
 }
@@ -137,7 +146,5 @@ export function seesUsageCost(profile: Profile): boolean {
 
 /** The Analytics modules a profile is offered: a module with no visible view is not offered. */
 export function modulesFor(profile: Profile): Module[] {
-  return MODULES.filter(
-    (module) => module !== "financeiro" || profileCan(profile, ["revenue-totals"]),
-  );
+  return MODULES.filter((module) => module !== "financeiro" || profileCan(profile, NEEDS_REVENUE));
 }
