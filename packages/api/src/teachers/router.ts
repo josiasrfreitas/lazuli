@@ -34,6 +34,7 @@ import {
   teacherCurrentCohort,
 } from "./read.js";
 import { teacherAgenda } from "./agenda.js";
+import { teacherDirectory } from "./directory.js";
 import { teacherWeek } from "./schedule.js";
 import { lockTeacher } from "./availability.js";
 const MAX_PAGE_SIZE = 100;
@@ -126,6 +127,20 @@ export const teachersRouter = router({
     ]);
     return { ...teacher, today: saoPauloDateOnly(now), ...cohort };
   }),
+  // Names, current classes and schedule only, for profiles without the teacher record.
+  directory: adminProcedure
+    .input(
+      z
+        .object({
+          search: z.string().trim().max(MAX_SEARCH_LENGTH).default(""),
+          page: z.number().int().min(1).default(1),
+          pageSize: z.number().int().min(1).max(MAX_PAGE_SIZE).default(DEFAULT_PAGE_SIZE),
+        })
+        .strict(),
+    )
+    .query(({ ctx, input }) =>
+      teacherDirectory({ database: ctx.db, input, now: ctx.now ?? new Date() }),
+    ),
   options: adminProcedure
     .input(
       z.object({ date: civilDateSchema, search: z.string().max(MAX_SEARCH_LENGTH).default("") }),

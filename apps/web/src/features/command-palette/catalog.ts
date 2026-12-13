@@ -4,6 +4,7 @@ import type { StaffRole } from "@lazuli/auth/roles";
 import type { RouterOutputs } from "@lazuli/api";
 import { navSectionsFor } from "~/components/app-shell/nav-items";
 import { canAccess, isAdministrativeRole, requires, type Access } from "~/lib/access";
+import { PAGE_ACCESS } from "~/lib/page-access";
 import type { Command, CommandAction } from "./model";
 
 const ALIASES: Record<string, string[]> = {
@@ -59,8 +60,6 @@ function pageIcon(href: string): Command["icon"] {
 
 /** The student's financial section and receivables, as the API gates them. */
 const STUDENT_FINANCE: Access = requires("contracts-receivables");
-/** The teacher record: registration and metrics. */
-const TEACHER_RECORD: Access = requires("staff-records", "teacher-performance");
 
 type StudentAction = CommandAction & { access?: Access };
 
@@ -119,7 +118,7 @@ export function contextCommands(role: StaffRole, pathname: string): Command[] {
 type Lookup = RouterOutputs["commandSearch"]["lookup"];
 export function entityCommands(data: Lookup | undefined, role: StaffRole): Command[] {
   if (!data) return [];
-  const teacherRecord = canAccess(role, TEACHER_RECORD);
+  const teacherRecord = canAccess(role, PAGE_ACCESS["/professores/[id]"]);
   return [
     ...studentEntityCommands(data.students, role),
     ...data.teachers.map((row): Command => ({

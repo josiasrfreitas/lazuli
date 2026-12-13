@@ -259,6 +259,7 @@ teachers.list                                query     -     yes           yes  
 teachers.profile                             query     -     yes           yes    -            -          -        -                    staff-records
 teachers.byId                                query     -     yes           yes    -            -          -        -                    staff-records
 teachers.options                             query     -     yes           yes    yes          yes        -        -                    -
+teachers.directory                           query     -     yes           yes    yes          yes        -        -                    -
 teachers.create                              mutation  -     yes           yes    -            -          -        system-admin-target  staff-records
 teachers.update                              mutation  -     yes           yes    -            -          -        system-admin-target  staff-records
 teachers.agenda                              query     -     yes           yes    yes          yes        -        -                    -

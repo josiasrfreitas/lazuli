@@ -16,6 +16,9 @@ import {
  * A page whose subject is one class requires it; a page that only shows a part of a class stays
  * open and leaves that part out (see `useStaffAccess`).
  */
+/** The teacher record: registration data and the metrics that expose a teacher. */
+export const TEACHER_RECORD = ["staff-records", "teacher-performance"] as const;
+
 export const PAGE_ACCESS = {
   "/": ADMINISTRATIVE,
   "/acompanhamento/intervencoes/[id]": ADMINISTRATIVE_AND_TEACHER,
@@ -49,7 +52,7 @@ export const PAGE_ACCESS = {
   "/professor": TEACHER_ONLY,
   // Without the teacher record, the list shows only names, classes and schedule.
   "/professores": ADMINISTRATIVE,
-  "/professores/[id]": requires("staff-records", "teacher-performance"),
+  "/professores/[id]": requires(...TEACHER_RECORD),
   "/proximo-semestre": ADMINISTRATIVE,
   "/recebiveis": requires("contracts-receivables"),
   "/turmas": ADMINISTRATIVE,
