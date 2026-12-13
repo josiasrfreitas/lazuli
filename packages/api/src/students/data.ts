@@ -76,7 +76,10 @@ export async function readStudentProfile(input: {
   }
 
   const started = await hasEffectiveEnrollment(input.database, { studentId: student.id, today });
-  return toStudentProfile(student, studentStatusOptions(student.status, started), input.finance);
+  return toStudentProfile(student, {
+    availableStatuses: studentStatusOptions(student.status, started),
+    finance: input.finance,
+  });
 }
 
 export async function createStudent(input: {

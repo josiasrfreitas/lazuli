@@ -66,8 +66,7 @@ export type StudentProfile = {
 
 export function toStudentProfile(
   student: StudentRecord,
-  availableStatuses: Student["status"][],
-  finance: boolean,
+  { availableStatuses, finance }: { availableStatuses: Student["status"][]; finance: boolean },
 ): StudentProfile {
   return {
     id: student.id,

@@ -14,9 +14,7 @@ const TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 async function readAuthorizedExport(
   db: DatabaseClient,
-  request: TableExportRequest,
-  actor: string,
-  now: Date,
+  { request, actor, now }: { request: TableExportRequest; actor: string; now: Date },
 ): Promise<{ data: ExportTable; writtenCapabilities: Capability[] }> {
   return db.$transaction(
     async (tx) => {
@@ -66,12 +64,11 @@ export async function processTableExport(
     const request = tableExportSchema.parse(artifact.exportRequest);
     const actor = artifact.requestedById;
     if (!actor) throw new Error("EXPORT_ACCESS_DENIED");
-    const { data, writtenCapabilities } = await readAuthorizedExport(
-      db,
+    const { data, writtenCapabilities } = await readAuthorizedExport(db, {
       request,
       actor,
-      artifact.requestedAt,
-    );
+      now: artifact.requestedAt,
+    });
     const bytes = await buildWorkbook(request, data);
     const file = await getStorage().put({
       key: "table-exports/" + id + "/" + startedAt.getTime() + ".xlsx",
