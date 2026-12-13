@@ -9,6 +9,10 @@
           {
             "group": ["@lazuli/worker-handlers", "@lazuli/worker-handlers/*"],
             "message": "Job contracts define payloads and enqueue helpers; they never import handlers."
+          },
+          {
+            "group": ["@shadcn/react", "@shadcn/react/*"],
+            "message": "@shadcn/react is allowed only in packages/ui/src/components/message-scroller.tsx (decision 0029, docs/decisions/0029-allow-shadcn-react-for-the-message-scroller.md); build every other component on Base UI (decision 0015)."
           }
         ]
       }

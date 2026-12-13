@@ -16,6 +16,10 @@
               "@lazuli/ui/*"
             ],
             "message": "Domain code must remain pure and independent of API, database, and UI packages."
+          },
+          {
+            "group": ["@shadcn/react", "@shadcn/react/*"],
+            "message": "@shadcn/react is allowed only in packages/ui/src/components/message-scroller.tsx (decision 0029, docs/decisions/0029-allow-shadcn-react-for-the-message-scroller.md); build every other component on Base UI (decision 0015)."
           }
         ]
       }

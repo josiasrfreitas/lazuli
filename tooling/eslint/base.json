@@ -290,7 +290,12 @@
     "no-restricted-imports": [
       "error",
       {
-        "patterns": []
+        "patterns": [
+          {
+            "group": ["@shadcn/react", "@shadcn/react/*"],
+            "message": "@shadcn/react is allowed only in packages/ui/src/components/message-scroller.tsx (decision 0029, docs/decisions/0029-allow-shadcn-react-for-the-message-scroller.md); build every other component on Base UI (decision 0015)."
+          }
+        ]
       }
     ],
     "typescript/ban-ts-comment": "error",

@@ -20,9 +20,42 @@
               "@lazuli/worker-handlers/*"
             ],
             "message": "Shared UI components cannot depend on services, persistence, or workers."
+          },
+          {
+            "group": ["@shadcn/react", "@shadcn/react/*"],
+            "message": "@shadcn/react is allowed only in packages/ui/src/components/message-scroller.tsx (decision 0029, docs/decisions/0029-allow-shadcn-react-for-the-message-scroller.md); build every other component on Base UI (decision 0015)."
           }
         ]
       }
     ]
-  }
+  },
+  "overrides": [
+    {
+      "files": ["src/components/message-scroller.tsx"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@lazuli/api",
+                  "@lazuli/api/*",
+                  "@lazuli/db",
+                  "@lazuli/db/*",
+                  "@lazuli/integrations",
+                  "@lazuli/integrations/*",
+                  "@lazuli/job-contracts",
+                  "@lazuli/job-contracts/*",
+                  "@lazuli/worker-handlers",
+                  "@lazuli/worker-handlers/*"
+                ],
+                "message": "Shared UI components cannot depend on services, persistence, or workers."
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
 }

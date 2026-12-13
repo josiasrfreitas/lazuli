@@ -34,6 +34,8 @@ catalog:
   react: ^19.2.8
   react-dom: ^19.2.8
   "@base-ui/react": ^1.6.0
+  # Allowed only in packages/ui message-scroller (decision 0029); pinned exactly while it is 0.x.
+  "@shadcn/react": 0.3.1
   "@tanstack/react-query": ^5.102.3
   "@trpc/client": ^11.18.0
   "@trpc/react-query": ^11.18.0

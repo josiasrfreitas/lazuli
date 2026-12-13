@@ -14,7 +14,8 @@ import { Button } from "./button";
  *
  * Ported from the shadcn/ui `message-scroller` component (base-nova). Behavior comes from the
  * headless `@shadcn/react/message-scroller`; the upstream `scroll-fade-*` and `scrollbar-*`
- * utilities belong to `shadcn/tailwind.css`, which this package does not load.
+ * utilities belong to `shadcn/tailwind.css`, which this package does not load. This file is the
+ * only allowed consumer of `@shadcn/react` (docs/decisions/0029, enforced by lint).
  */
 export function MessageScrollerProvider(
   props: ComponentProps<typeof MessageScrollerPrimitive.Provider>,
