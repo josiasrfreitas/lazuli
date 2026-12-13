@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 import {
   Field,
@@ -18,14 +19,14 @@ export function EnrollmentMode({ draft, change }: EnrollmentFieldsProps): ReactE
   return (
     <SegmentedControl
       size="sm"
-      aria-label="Cadastro do aluno"
+      aria-label={copyPt.studentRegistration}
       value={draft.mode}
       onValueChange={(value) => {
         if (value === "create" || value === "existing") change("mode", value);
       }}
     >
-      <SegmentedControlItem value="create">Novo aluno</SegmentedControlItem>
-      <SegmentedControlItem value="existing">Já cadastrado</SegmentedControlItem>
+      <SegmentedControlItem value="create">{copyPt.newStudent}</SegmentedControlItem>
+      <SegmentedControlItem value="existing">{copyPt.alreadyRegistered}</SegmentedControlItem>
     </SegmentedControl>
   );
 }
@@ -41,10 +42,10 @@ export function ExistingEnrollmentStudent({
   );
   return (
     <Field>
-      <Label>Aluno</Label>
+      <Label>{copyPt.student}</Label>
       <SearchSelect
         name="student"
-        placeholder="Buscar aluno pelo nome"
+        placeholder={copyPt.searchStudentByName}
         query={draft.search}
         value={draft.student}
         options={(results.data ?? []).map((row) => ({ id: row.id, label: row.fullName }))}
@@ -65,11 +66,11 @@ export function NewEnrollmentStudent(props: EnrollmentFieldsProps): ReactElement
   const { draft, change, errors } = props;
   return (
     <>
-      <FormSection title="Cadastro do aluno">
+      <FormSection title={copyPt.studentRegistration}>
         <TextControl
           name="name"
-          label="Nome completo"
-          placeholder="Nome completo do aluno"
+          label={copyPt.fullName}
+          placeholder={copyPt.fullStudentName}
           value={draft.name}
           onChange={(value) => change("name", value)}
           error={errors.name}
@@ -77,8 +78,8 @@ export function NewEnrollmentStudent(props: EnrollmentFieldsProps): ReactElement
         <div className="w-44">
           <TextControl
             name="birthDate"
-            label="Data de nascimento"
-            placeholder="dd/mm/aaaa"
+            label={copyPt.dateOfBirth3}
+            placeholder={copyPt.ddMmYyyyLabel}
             inputMode="numeric"
             value={draft.birthDate}
             onChange={(value) => change("birthDate", maskDateBR(value))}
@@ -86,7 +87,7 @@ export function NewEnrollmentStudent(props: EnrollmentFieldsProps): ReactElement
           />
         </div>
         <p className="text-caption text-muted-foreground">
-          Telefone e e-mail serão aproveitados do lead.
+          {copyPt.phoneAndEmailWillBeTakenFromTheLead}
         </p>
       </FormSection>
       {enrollmentMinor(draft, props.today) && <EnrollmentGuardian {...props} />}
@@ -95,19 +96,19 @@ export function NewEnrollmentStudent(props: EnrollmentFieldsProps): ReactElement
 }
 function EnrollmentGuardian({ draft, change, errors }: EnrollmentFieldsProps): ReactElement {
   return (
-    <FormSection title="Responsável pelo menor">
+    <FormSection title={copyPt.responsibleForTheMinor}>
       <FormRow columns={2}>
         <TextControl
           name="guardianName"
-          label="Nome do responsável"
-          placeholder="Nome completo"
+          label={copyPt.guardiansName}
+          placeholder={copyPt.fullName}
           value={draft.guardianName}
           onChange={(value) => change("guardianName", value)}
           error={errors.guardianName}
         />
         <TextControl
           name="guardianPhone"
-          label="Telefone do responsável"
+          label={copyPt.telephoneOfTheGuardian}
           placeholder="(11) 99999-9999"
           inputMode="tel"
           value={draft.guardianPhone}

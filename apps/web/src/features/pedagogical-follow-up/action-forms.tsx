@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import { useState, type FormEvent, type ReactElement } from "react";
 import { occurrenceUpdateSchema, interventionFollowUpSchema } from "@lazuli/validators";
 import { trpc } from "~/lib/trpc";
@@ -14,8 +15,8 @@ export function OccurrenceEditForm({
   const { account, validation, save, submit, changeAccount } = useOccurrenceEdit(row, onClose);
   return (
     <TaskDialog
-      title="Editar relato"
-      description="Atualize o que aconteceu nesta ocorrência."
+      title={copyPt.editReport}
+      description={copyPt.updateWhatHappenedInThisIncident}
       formId="occurrence-edit"
       firstField="occurrence-account"
       submitLabel="Salvar relato"
@@ -44,7 +45,7 @@ export function InterventionFollowUpForm({
   const { body, validation, save, submit, changeBody } = useInterventionFollowUp(row, onClose);
   return (
     <TaskDialog
-      title="Registrar evolução"
+      title={copyPt.registerEvolution}
       description={row.student.fullName}
       formId="intervention-follow-up"
       firstField="follow-up-body"
@@ -147,8 +148,8 @@ function OccurrenceAccountField(props: NarrativeProps): ReactElement {
   return (
     <NarrativeField
       name="occurrence-account"
-      label="O que aconteceu?"
-      placeholder="Descreva os fatos observados e o contexto da atividade."
+      label={copyPt.whatHappened2}
+      placeholder={copyPt.describeFactsObservedContextActivity}
       {...props}
     />
   );
@@ -158,8 +159,8 @@ function FollowUpBodyField(props: NarrativeProps): ReactElement {
   return (
     <NarrativeField
       name="follow-up-body"
-      label="O que foi feito ou observado?"
-      placeholder="Registre o contato, a ação ou a observação posterior à tratativa."
+      label={copyPt.whatWasDoneOrObserved}
+      placeholder={copyPt.recordContactActionOrObservationAfterTheTreatative}
       {...props}
     />
   );

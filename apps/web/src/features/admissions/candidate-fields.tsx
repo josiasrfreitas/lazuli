@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 
 import {
@@ -51,11 +52,11 @@ export function CandidateIdentityFields({
   errors,
 }: CandidateFieldsProps): ReactElement {
   return (
-    <FormSection title="Primeiro contato">
+    <FormSection title={copyPt.firstContact}>
       <TextControl
         name="fullName"
-        label="Nome completo"
-        placeholder="Nome do lead"
+        label={copyPt.fullName}
+        placeholder={copyPt.leadName}
         value={draft.fullName}
         onChange={(value) => change("fullName", value)}
         error={errors.fullName}
@@ -63,7 +64,7 @@ export function CandidateIdentityFields({
       <FormRow columns={2}>
         <TextControl
           name="phone"
-          label="Telefone"
+          label={copyPt.phone}
           placeholder="(11) 99999-9999"
           inputMode="tel"
           value={draft.phone ?? ""}
@@ -77,8 +78,8 @@ export function CandidateIdentityFields({
         />
         <TextControl
           name="email"
-          label="E-mail"
-          placeholder="nome@exemplo.com"
+          label={copyPt.email}
+          placeholder={copyPt.nameExampleCom}
           value={draft.email ?? ""}
           onChange={(value) => change("email", value)}
           error={errors.email}

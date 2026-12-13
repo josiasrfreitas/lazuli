@@ -1,3 +1,5 @@
+import { formatMessage } from "../../../i18n/format-message";
+import copyPt from "../../../i18n/pt";
 import type { ReactElement } from "react";
 import { ArrowRight, CalendarClock, ChevronDown, UserRound } from "lucide-react";
 import { Badge, Button } from "@lazuli/ui";
@@ -14,11 +16,7 @@ import styles from "./workshop.module.css";
 type Selection = { type: "case" | "occurrence"; id: string };
 type OpenAction = (kind: ActionKind, id?: string) => void;
 export function EmptyResults(): ReactElement {
-  return (
-    <p className={styles.empty}>
-      Nenhuma intervenção nesta visão. Altere o filtro ou abra uma nova.
-    </p>
-  );
+  return <p className={styles.empty}>{copyPt.noInterventionViewChangeFilterOrOpenNewOne}</p>;
 }
 export function Status({ row }: { row: Case }): ReactElement {
   let variant: "success" | "neutral" | "info" = "info";
@@ -39,7 +37,7 @@ export function CaseChoice({
     <button type="button" className={styles.caseChoice} aria-pressed={selected} onClick={onSelect}>
       <span className={styles.choiceMeta}>
         <Status row={row} />
-        {isOverdue(row) && <span className={styles.overdue}>Revisão vencida</span>}
+        {isOverdue(row) && <span className={styles.overdue}>{copyPt.reviewOverdue}</span>}
       </span>
       <strong>{row.title}</strong>
       <span>
@@ -70,7 +68,7 @@ export function OccurrenceChoice({
 export function History({ rows }: { rows: Entry[] }): ReactElement {
   return (
     <section className={styles.history}>
-      <h3>Histórico preservado</h3>
+      <h3>{copyPt.historyPreserved}</h3>
       {rows.length > 0 ? (
         <ol>
           {rows.map((entry, index) => (
@@ -82,7 +80,7 @@ export function History({ rows }: { rows: Entry[] }): ReactElement {
           ))}
         </ol>
       ) : (
-        <p>A intervenção foi aberta. O primeiro retorno ficará registrado aqui.</p>
+        <p>{copyPt.interventionWasOpenedFirstReturnWillRegisteredHere}</p>
       )}
     </section>
   );
@@ -112,10 +110,10 @@ export function CaseDetail({
         </p>
       </header>
       {focus && (
-        <ol className={styles.stageTrack} aria-label="Etapas da intervenção">
-          <li data-current={row.status === "OPEN"}>Combinar atuação</li>
-          <li data-current={row.status === "IN_PROGRESS"}>Acompanhar evolução</li>
-          <li data-current={closed}>Registrar resultado</li>
+        <ol className={styles.stageTrack} aria-label={copyPt.stepsOfTheIntervention}>
+          <li data-current={row.status === "OPEN"}>{copyPt.combineActing}</li>
+          <li data-current={row.status === "IN_PROGRESS"}>{copyPt.trackEvolution}</li>
+          <li data-current={closed}>{copyPt.registerResult}</li>
         </ol>
       )}
       <CasePlan row={row} />
@@ -137,7 +135,9 @@ function LinkedOccurrences({
 }): ReactElement {
   return (
     <section className={styles.linked}>
-      <h4>Ocorrências motivadoras · {row.occurrenceIds.length}</h4>
+      <h4>
+        {copyPt.motivatingIncidentsWithSeparator} {row.occurrenceIds.length}
+      </h4>
       {state.occurrences
         .filter((item) => row.occurrenceIds.includes(item.id))
         .map((item) => (
@@ -148,7 +148,7 @@ function LinkedOccurrences({
           />
         ))}
       {row.occurrenceIds.length === 0 && (
-        <p>Aberta diretamente para a aluna. Relatos podem ser vinculados durante a atuação.</p>
+        <p>{copyPt.openDirectlyStudentReportsCanLinkedDuringPerformance}</p>
       )}
     </section>
   );
@@ -168,22 +168,26 @@ export function OccurrenceDetail({
   return (
     <article className={styles.caseDetail}>
       <header className={styles.caseHeading}>
-        <Badge variant="neutral">Ocorrência · {row.category}</Badge>
+        <Badge variant="neutral">
+          {copyPt.incidentWithSeparator} {row.category}
+        </Badge>
         <h3>{row.title}</h3>
-        <p>{row.lesson} · Beatriz Albuquerque</p>
+        <p>
+          {row.lesson} {copyPt.beatrizAlbuquerqueLabel}
+        </p>
       </header>
       <OccurrenceNarrative row={row} />
       <div className={styles.actions}>
         <Button size="sm" onClick={() => open("create", row.id)}>
-          Organizar intervenção
+          {copyPt.organizeIntervention}
         </Button>
         <Button size="sm" variant="secondary" onClick={() => open("complement", row.id)}>
-          Complementar relato
+          {copyPt.complementaryAccount}
         </Button>
       </div>
       {related.length > 0 && (
         <section>
-          <h4>Intervenções vinculadas</h4>
+          <h4>{copyPt.relatedInterventions}</h4>
           {related.map((item) => (
             <CaseChoice
               key={item.id}
@@ -204,22 +208,22 @@ function CasePlan({ row }: { row: Case }): ReactElement {
   return (
     <div className={styles.casePlan}>
       <section>
-        <h4>Objetivo</h4>
+        <h4>{copyPt.objective}</h4>
         <p>{row.objective}</p>
       </section>
       <section className={styles.nextStep}>
-        <h4>{closed ? "Resultado observado" : "Próximo passo combinado"}</h4>
+        <h4>{closed ? copyPt.observedResult : copyPt.nextCombinedStep}</h4>
         <p>
           {closed
             ? row.history.find((entry) =>
-                ["Concluir intervenção", "Intervenção concluída"].includes(entry.title),
+                [copyPt.concludeIntervention, copyPt.interventionCompleted].includes(entry.title),
               )?.body
             : row.nextStep}
         </p>
         {!closed && (
           <span>
             <CalendarClock aria-hidden="true" />
-            {row.due ? `Revisar até ${row.due}` : "Sem prazo definido"}
+            {row.due ? formatMessage(copyPt.formatReviewBy, row.due) : copyPt.noTimeLimitDefined}
           </span>
         )}
       </section>
@@ -229,7 +233,7 @@ function CasePlan({ row }: { row: Case }): ReactElement {
 function CaseActions({ row, open }: { row: Case; open: OpenAction }): ReactElement {
   const closed = row.status === "CONCLUDED";
   let action: ActionKind = "note";
-  let actionLabel = "Registrar evolução";
+  let actionLabel = copyPt.registerEvolution;
   if (closed) {
     action = "reopen";
     actionLabel = "Reabrir intervenção";
@@ -244,20 +248,20 @@ function CaseActions({ row, open }: { row: Case; open: OpenAction }): ReactEleme
       </Button>
       {!closed && (
         <Button variant="secondary" size="sm" onClick={() => open("conclude", row.id)}>
-          Concluir intervenção
+          {copyPt.concludeIntervention}
         </Button>
       )}
       {!closed && (
         <details className={styles.moreActions}>
           <summary>
-            Mais ações <ChevronDown aria-hidden="true" />
+            {copyPt.moreActions} <ChevronDown aria-hidden="true" />
           </summary>
           <div>
             <Button variant="ghost" size="sm" onClick={() => open("assign", row.id)}>
-              Alterar responsável
+              {copyPt.changeResponsible}
             </Button>
             <Button variant="ghost" size="sm" onClick={() => open("link", row.id)}>
-              Vincular ocorrências
+              {copyPt.linkIncidents}
             </Button>
           </div>
         </details>
@@ -269,12 +273,12 @@ function OccurrenceNarrative({ row }: { row: Occurrence }): ReactElement {
   return (
     <>
       <section>
-        <h4>Relato original</h4>
+        <h4>{copyPt.originalReport}</h4>
         <p>{row.body}</p>
       </section>
       {row.response && (
         <section>
-          <h4>Resposta inicial</h4>
+          <h4>{copyPt.initialResponse}</h4>
           <p>{row.response}</p>
         </section>
       )}

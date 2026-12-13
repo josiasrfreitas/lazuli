@@ -1,3 +1,5 @@
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import type { BusinessData } from "./home-metrics";
 import type { HomeData, HomeGroup, HomeItem } from "./home-parts";
 
@@ -12,7 +14,7 @@ export type PendingWork = {
 };
 
 const DAY_MS = 86_400_000;
-const STUDENT_DESTINATION = "Alunos";
+const STUDENT_DESTINATION = copyPt.students;
 const ACTIVE_STUDENTS_URL = "/alunos?status=ativos";
 const LINKED_GROUPS = new Set<HomeGroup["kind"]>([
   "semester",
@@ -40,80 +42,95 @@ const GROUPS: Record<
   HomeGroup["kind"],
   Pick<PendingWork, "title" | "score" | "href" | "destination">
 > = {
-  health: { title: "Score baixo", score: 7, href: "/alunos", destination: "Visão geral do aluno" },
-  occurrences: {
-    title: "Ocorrências pendentes",
+  health: {
+    title: copyPt.lowScore,
     score: 7,
     href: "/alunos",
-    destination: "Acompanhamento",
+    destination: copyPt.studentOverview,
   },
-  coverage: { title: "Turmas sem docente", score: 7, href: "/turmas", destination: "Turmas" },
+  occurrences: {
+    title: copyPt.pendingIncidents,
+    score: 7,
+    href: "/alunos",
+    destination: copyPt.monitoring,
+  },
+  coverage: {
+    title: copyPt.classesWithoutATeacher,
+    score: 7,
+    href: "/turmas",
+    destination: copyPt.classes,
+  },
   planning: {
-    title: "Planejamento a revisar",
+    title: copyPt.planningToReview2,
     score: 4,
     href: "/turmas",
-    destination: "Planejamento da turma",
+    destination: copyPt.classPlanning,
   },
-  lessons: { title: "Aulas sem registro", score: 4, href: "/aulas", destination: "Agenda" },
+  lessons: {
+    title: copyPt.lessonsWithoutRegistration,
+    score: 4,
+    href: "/aulas",
+    destination: copyPt.schedule,
+  },
   appointments: {
-    title: "Atendimentos sem registro",
+    title: copyPt.unrecordedServices,
     score: 4,
     href: "/atendimentos",
-    destination: "Atendimentos",
+    destination: copyPt.services,
   },
   placement: {
-    title: "Nivelamentos pendentes",
+    title: copyPt.pendingLevels,
     score: 5,
     href: "/interessados",
-    destination: "Interessados",
+    destination: copyPt.prospects,
   },
   allocation: {
-    title: "Interessados sem turma",
+    title: copyPt.interestedWithoutAClass,
     score: 4,
     href: "/interessados",
-    destination: "Interessados",
+    destination: copyPt.prospects,
   },
   students: {
-    title: "Novos alunos aguardando turma",
+    title: copyPt.newStudentsWaitingForClass,
     score: 4,
     href: ACTIVE_STUDENTS_URL,
     destination: STUDENT_DESTINATION,
   },
   documents: {
-    title: "Aluno com anexos cadastrais ausentes ou incompletos",
+    title: copyPt.studentWithMissingOrIncompleteEnrollmentAttachments,
     score: 4,
     href: ACTIVE_STUDENTS_URL,
     destination: STUDENT_DESTINATION,
   },
   contracts: {
-    title: "Alunos sem contrato",
+    title: copyPt.studentsWithoutAContract,
     score: 7,
     href: ACTIVE_STUDENTS_URL,
     destination: STUDENT_DESTINATION,
   },
   materials: {
-    title: "Próximos livros a adquirir",
+    title: copyPt.nextBooksToPurchase,
     score: 5,
     href: "/contratos?acompanhamento=rematriculas-e-materiais",
-    destination: "Contratos",
+    destination: copyPt.contracts,
   },
   renewals: {
-    title: "Contratos a renovar",
+    title: copyPt.contractsToBeRenewed,
     score: 5,
     href: "/contratos",
-    destination: "Contratos",
+    destination: copyPt.contracts,
   },
   semester: {
-    title: "Entradas em turma para confirmar",
+    title: copyPt.classEntriesToConfirm,
     score: 5,
     href: "/turmas/formacao",
-    destination: "Formação de turmas",
+    destination: copyPt.classSetup,
   },
   nextClass: {
-    title: "Sem turma no próximo semestre",
+    title: copyPt.noClassNextSemester,
     score: 5,
     href: "/turmas/formacao",
-    destination: "Formação de turmas",
+    destination: copyPt.classSetup,
   },
 };
 
@@ -178,34 +195,34 @@ function recordWork(
 }
 
 function recordContext(history: number, item: HomeItem | undefined): string {
-  if (history > 0) return `${number(history)} há 7 dias ou mais`;
-  if (item?.date) return `Desde ${dateLabel(item.date)}`;
-  return "Encontros encerrados";
+  if (history > 0) return formatMessage(copyPt.formatFor7DaysOrMore, number(history));
+  if (item?.date) return formatMessage(copyPt.formatSince2, dateLabel(item.date));
+  return copyPt.meetingsClosed;
 }
 
 function groupContext(kind: HomeGroup["kind"], item: HomeItem | undefined): string {
   const staticContext: Partial<Record<HomeGroup["kind"], string>> = {
-    contracts: "Primeiro contrato ainda não criado",
-    students: "Primeira turma ainda não definida",
-    documents: "Anexos do cadastro a completar",
-    allocation: "Aguardando uma turma compatível",
-    nextClass: "Turma do próximo semestre a escolher",
+    contracts: copyPt.firstContractNotYetCreated,
+    students: copyPt.firstClassNotYetDefined,
+    documents: copyPt.attachmentsToTheRegisterToBeCompleted,
+    allocation: copyPt.waitingForACompatibleClass,
+    nextClass: copyPt.classOfNextSemesterToChoose,
   };
   if (staticContext[kind]) return staticContext[kind];
   if (kind === "placement")
     return datedContext(item, {
-      prefix: "Prova mais antiga",
-      fallback: "Aplicação ou correção pendente",
+      prefix: copyPt.oldestTest,
+      fallback: copyPt.pendingApplicationOrCorrection,
     });
   if (kind === "renewals")
     return datedContext(item, {
-      prefix: "Próximo vencimento",
-      fallback: "Vencem nos próximos 60 dias",
+      prefix: copyPt.nextDueDate,
+      fallback: copyPt.theyDueInTheNext60Days,
     });
   if (kind === "semester")
     return datedContext(item, {
-      prefix: "Primeira entrada",
-      fallback: "Propostas aguardando confirmação",
+      prefix: copyPt.firstEntry,
+      fallback: copyPt.proposalsAwaitingConfirmation,
     });
   return item?.title ?? "";
 }
@@ -224,15 +241,15 @@ export function pendingWork(data: HomeData, business?: BusinessData): PendingWor
     const prolonged = business.aging.slice(1).reduce((count, bucket) => count + bucket.count, 0);
     work.push({
       id: "overdue",
-      title: "Parcelas em atraso",
+      title: copyPt.overdueInstallments2,
       count: total,
       context:
         prolonged > 0
-          ? `${number(prolonged)} vencidas há mais de 30 dias`
-          : "Vencidas há até 30 dias",
+          ? formatMessage(copyPt.formatMoreThan30DaysOverdue, number(prolonged))
+          : copyPt.overdueUpTo30Days,
       score: prolonged > 0 ? PROLONGED_SCORE : ORDINARY_OVERDUE_SCORE,
       href: "/recebiveis?status=vencidas",
-      destination: "Recebíveis",
+      destination: copyPt.receivables,
     });
   }
   return work

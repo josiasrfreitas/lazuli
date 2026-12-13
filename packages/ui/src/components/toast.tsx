@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../i18n/pt.json";
 import type { ReactNode } from "react";
 import { Button } from "./button";
 import { Toast } from "@base-ui/react/toast";
@@ -18,7 +19,7 @@ function ToastList(): ReactNode {
   return (
     <Toast.Portal>
       <Toast.Viewport
-        aria-label="Notificações"
+        aria-label={copyPt.notifications}
         className="fixed inset-x-4 bottom-2 z-[100] flex flex-col gap-2 outline-none sm:left-auto sm:w-[min(26.5rem,calc(100vw-2rem))]"
       >
         {toasts.map((toast) => (
@@ -75,7 +76,7 @@ function ToastList(): ReactNode {
                 </div>
               </div>
               <Toast.Close
-                aria-label="Fechar aviso"
+                aria-label={copyPt.closeWarning}
                 className="absolute right-2 top-2 rounded-sm p-1 text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring"
               >
                 <X className="size-4" />

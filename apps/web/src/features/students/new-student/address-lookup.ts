@@ -1,3 +1,4 @@
+import copyPt from "../../../i18n/pt";
 import { useEffect, useState, type RefObject } from "react";
 import type { RouterOutputs } from "@lazuli/api";
 import { trpc } from "~/lib/trpc";
@@ -70,8 +71,8 @@ async function selectAddress(args: SelectionArgs): Promise<void> {
     args.setSearching(false);
     args.setMessage(
       result.street
-        ? "Endereço preenchido. Confira o número e acrescente o complemento, se houver."
-        : "Localidade preenchida. Complete a rua ou avenida e o número.",
+        ? copyPt.pleaseCheckNumberAddAddIfAny
+        : copyPt.fillOutTheStreetOrAvenueAndTheNumber,
     );
     requestAnimationFrame(() =>
       args.root.current
@@ -82,9 +83,7 @@ async function selectAddress(args: SelectionArgs): Promise<void> {
     );
   } catch {
     if (request === args.revision.current)
-      args.setMessage(
-        "Não foi possível carregar o endereço. Tente novamente ou preencha os campos abaixo.",
-      );
+      args.setMessage(copyPt.cannotLoadAddressTryAgainOrFillFieldsBelow);
   } finally {
     args.onBusyChange(false);
   }

@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../../../i18n/pt";
 import { useEffect, useRef, useState, type ReactElement } from "react";
 import { Check } from "lucide-react";
 import type { RouterOutputs } from "@lazuli/api";
@@ -177,9 +177,9 @@ function PaymentReversalDialogView(props: DialogViewProps): ReactElement {
           showCloseButton={!props.busy && !props.attempt}
         >
           <DialogHeader>
-            <DialogTitle>Cancelar ou estornar recebimento</DialogTitle>
+            <DialogTitle>{copyPt.cancelOrDelayReceipt}</DialogTitle>
             <DialogDescription>
-              Escolha um recebimento e os valores das parcelas que serão reabertos.
+              {copyPt.chooseReceiptValuesInstallmentsWillReopened}
             </DialogDescription>
           </DialogHeader>
           <DialogBody className="mt-5">
@@ -196,18 +196,16 @@ function PaymentReversalDialogView(props: DialogViewProps): ReactElement {
 
 function PaymentList(props: DialogViewProps): ReactElement {
   return (
-    <section className="relative w-full min-w-0 shrink-0 md:w-56" aria-label="Recebimentos">
+    <section className="relative w-full min-w-0 shrink-0 md:w-56" aria-label={copyPt.receipts2}>
       <div className="grid min-h-0 gap-2 md:absolute md:inset-0 md:flex md:flex-col">
-        <h3 className="text-control font-semibold text-heading">Recebimentos</h3>
+        <h3 className="text-control font-semibold text-heading">{copyPt.receipts2}</h3>
         <div className="scrollbar-subtle grid min-h-0 max-h-40 content-start gap-2 overflow-y-auto py-1 pr-4 pl-1 md:max-h-none md:flex-1">
           {props.paymentPending && <PaymentChoicesLoading />}
           {props.paymentError && (
-            <ToastAlert variant="destructive">
-              Não foi possível carregar os recebimentos.
-            </ToastAlert>
+            <ToastAlert variant="destructive">{copyPt.couldNotLoadReceipts}</ToastAlert>
           )}
           {!props.paymentPending && props.rows.length === 0 && (
-            <p className="text-sm text-muted-foreground">Nenhum recebimento para este aluno.</p>
+            <p className="text-sm text-muted-foreground">{copyPt.noReceiptForThisStudent}</p>
           )}
           {props.rows.map((payment) => (
             <PaymentChoice
@@ -225,7 +223,7 @@ function PaymentList(props: DialogViewProps): ReactElement {
               loading={props.fetchingNextPage}
               onClick={props.onLoadMore}
             >
-              Carregar mais
+              {copyPt.loadMore}
             </Button>
           )}
         </div>
@@ -238,13 +236,13 @@ function ReversalPanel(props: DialogViewProps): ReactElement {
   return (
     <section
       className="min-w-0 flex-1 border-t border-border pt-4 md:min-h-64 md:border-t-0 md:border-l md:pt-0 md:pl-5"
-      aria-label="Operação sobre o recebimento"
+      aria-label={copyPt.operationOnReceipt}
     >
       {(props.paymentPending || (props.optionsPending && props.paymentId)) && (
         <PaymentReversalLoading />
       )}
       {props.optionsError && (
-        <ToastAlert variant="destructive">Não foi possível carregar as parcelas.</ToastAlert>
+        <ToastAlert variant="destructive">{copyPt.unableToLoadInstallments}</ToastAlert>
       )}
       {props.options && props.options.paymentEntryId === props.paymentId && (
         <PaymentReversalForm
@@ -298,7 +296,7 @@ function PaymentChoice({
       </span>
       {payment.reversals.length > 0 && (
         <span className="text-caption text-muted-foreground">
-          {payment.reversals.length} reversão(ões) registrada(s)
+          {payment.reversals.length} {copyPt.reversalSRecorded}
         </span>
       )}
     </button>
@@ -315,8 +313,10 @@ function paymentInstallmentLabel(payment: Payment): string {
   ].toSorted((left, right) => left - right);
   const labels: string[] = [];
   if (sequences.length > 0)
-    labels.push(`${sequences.length === 1 ? "Parcela" : "Parcelas"} ${sequences.join(", ")}`);
+    labels.push(
+      `${sequences.length === 1 ? copyPt.installment : copyPt.installments} ${sequences.join(", ")}`,
+    );
   if (payment.installments.some((installment) => installment.kind === "MATERIAL"))
-    labels.push("Material didático");
-  return labels.join(" · ") || "Recebimento";
+    labels.push(copyPt.educationalMaterial);
+  return labels.join(" · ") || copyPt.receipt2;
 }

@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 import { useRouter } from "next/navigation";
 import { DataTable, type DataTableState } from "@lazuli/ui";
@@ -33,7 +34,7 @@ export function ClassListTable({
   const back = encodeURIComponent(classListReturnUrl(params));
   return (
     <DataTable
-      label="Turmas"
+      label={copyPt.classes}
       onRowClick={(row) => router.push(`/turmas/${row.id}?voltar=${back}`)}
       columns={classColumns(params, data?.rows)}
       state={tableState(data, {
@@ -50,8 +51,8 @@ export function ClassListTable({
       onRetry={refetch}
       errorTitle="Não foi possível carregar as turmas"
       empty={{
-        title: "Nenhuma turma cadastrada",
-        description: "Crie a primeira turma para começar.",
+        title: copyPt.noRegisteredClass,
+        description: copyPt.createTheFirstClassToStart,
       }}
       pagination={{
         page: params.pagina,

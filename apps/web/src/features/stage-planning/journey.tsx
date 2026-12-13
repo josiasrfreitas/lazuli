@@ -1,4 +1,6 @@
 "use client";
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import { useState, type ReactElement } from "react";
 
 import {
@@ -77,60 +79,57 @@ function outlookCopy(
   if (outlook.status === "unknown" && !individual)
     return {
       title: outlook.journey.latestLinked
-        ? "Acompanhe o avanço da turma"
-        : "A turma está dando seus primeiros passos",
-      label: "Em acompanhamento",
+        ? copyPt.followTheProgressOfTheClass
+        : copyPt.theGangIsTakingTheirFirstSteps,
+      label: copyPt.inFollowUp,
       variant: "neutral",
-      explanation:
-        "À medida que o docente registra as aulas, você acompanha aqui o que a turma já estudou e quais conteúdos vêm a seguir.",
+      explanation: copyPt.asTeacherRecordsClassesYouFollowContentsAreNext,
     };
   if (outlook.status === "unknown")
     return {
-      title: "Ainda falta confirmar o avanço do aluno",
-      label: "Dados incompletos",
+      title: copyPt.theStudentsProgressIsStillToBeConfirmed,
+      label: copyPt.incompleteData,
       variant: "neutral",
       explanation: outlook.unknownDurations
-        ? "A programação não informa a duração de todos os conteúdos. Não é possível comparar a carga restante com o calendário."
-        : "Há aulas ou conteúdos anteriores sem cobertura confirmada. Confira os registros antes de avaliar a folga do semestre.",
+        ? copyPt.scheduleDoesNotInformDurationAllRemainingLoadCalendar
+        : copyPt.thereLessonsOrPreviousContentsWithoutEvaluatingSemesterOff,
     };
   if (outlook.status === "complete")
     return {
-      title: "Programação concluída",
-      label: "Concluída",
+      title: copyPt.scheduleCompleted,
+      label: copyPt.completedFeminine,
       variant: "success",
-      explanation:
-        "Todos os conteúdos têm conclusão registrada. O tempo disponível pode apoiar revisões e consolidação.",
+      explanation: copyPt.allContentHasRegisteredConclusionTimeSupportRevisionsConsolidation,
     };
   if (outlook.status === "partial")
     return {
-      title: "Há conteúdo em andamento a confirmar",
-      label: "Estimativa conservadora",
+      title: copyPt.contentIsInProgressToConfirm,
+      label: copyPt.conservativeEstimate,
       variant: "info",
-      explanation:
-        "A carga abaixo inclui o tempo integral das atividades parciais. A folga pode aumentar quando a conclusão for registrada.",
+      explanation: copyPt.loadBelowIncludesFullTimePartialWhenCompletionRecorded,
     };
   if (outlook.status === "shortfall")
     return {
-      title: `Faltam ${hours(-outlook.margin)} de aula para acomodar o conteúdo`,
-      label: "Exige ajuste",
+      title: formatMessage(
+        copyPt.formatAnotherOfLessonTimeIsNeededToCoverThe,
+        hours(-outlook.margin),
+      ),
+      label: copyPt.requiresAdjustment,
       variant: "warning",
-      explanation:
-        "A carga prevista restante supera o tempo disponível. Revise a distribuição do conteúdo ou a possibilidade de aulas adicionais antes do encerramento.",
+      explanation: copyPt.expectedLoadRemainingExceedsTimeAvailableLessonsBeforeClosing,
     };
   if (outlook.status === "tight")
     return {
-      title: "O conteúdo cabe, mas não há folga",
-      label: "Sem margem",
+      title: copyPt.theContentFitsButThereIsNoSlack,
+      label: copyPt.noMargin,
       variant: "warning",
-      explanation:
-        "Todo o tempo restante está comprometido. Novas interrupções ou conteúdos que precisem de mais tempo exigirão ajuste.",
+      explanation: copyPt.allRemainingTimeCompromisedNewInterruptionsWillRequireAdjustment,
     };
   return {
-    title: `Há ${hours(outlook.margin)} de folga para concluir o conteúdo`,
-    label: "Conteúdo acomodado",
+    title: formatMessage(copyPt.formatThereIsToSpareToFinishTheMaterial, hours(outlook.margin)),
+    label: copyPt.accomodatedContent,
     variant: "success",
-    explanation:
-      "A carga prevista restante cabe nas aulas disponíveis. A folga permite retomar conteúdos e acomodar ajustes de ritmo.",
+    explanation: copyPt.expectedLoadRemainsAvailableLessonsSlackAccommodateRhythmSettings,
   };
 }
 function SemesterSummary({
@@ -145,15 +144,15 @@ function SemesterSummary({
   const copy = outlookCopy(outlook, Boolean(data.scope.student));
   const max = Math.max(1, outlook.availableMinutes, outlook.remainingMinutes);
   return (
-    <section className={styles.outlook} aria-label="Conclusão do conteúdo no semestre">
+    <section className={styles.outlook} aria-label={copyPt.conclusionOfContentInTheSemester}>
       <header className={styles.outlookHeader}>
         <div className={styles.outlookStatus}>
-          <h3>Disponibilidade de aulas</h3>
+          <h3>{copyPt.lessonAvailability}</h3>
           <Badge variant={copy.variant}>{copy.label}</Badge>
         </div>
         <span>
           <CalendarDays size={15} aria-hidden="true" />
-          Última aula · {dateLabel(data.calendar.endOn)}
+          {copyPt.lastLessonWithSeparator} {dateLabel(data.calendar.endOn)}
         </span>
       </header>
       <div className={styles.outlookBody}>
@@ -164,11 +163,11 @@ function SemesterSummary({
         <div className={styles.comparison}>
           <div className={styles.measure}>
             <div>
-              <span>{data.preview ? "Carga da programação" : "Conteúdo restante"}</span>
+              <span>{data.preview ? copyPt.scheduleLoad : copyPt.remainingContent}</span>
               <strong>
                 {outlook.status === "unknown"
-                  ? "A confirmar"
-                  : `${outlook.partialMinutes ? "Até " : ""}${hours(outlook.remainingMinutes)}`}
+                  ? copyPt.toConfirm
+                  : `${outlook.partialMinutes ? copyPt.until + " " : ""}${hours(outlook.remainingMinutes)}`}
               </strong>
             </div>
             {outlook.status !== "unknown" && (
@@ -176,29 +175,35 @@ function SemesterSummary({
                 min={0}
                 max={max}
                 value={outlook.remainingMinutes}
-                aria-label={`Carga prevista do conteúdo restante: ${hours(outlook.remainingMinutes)}`}
+                aria-label={formatMessage(
+                  copyPt.formatEstimatedTimeForTheRemainingMaterial,
+                  hours(outlook.remainingMinutes),
+                )}
                 className={styles.meter}
               />
             )}
           </div>
           <div className={styles.measure}>
             <div>
-              <span>Aulas disponíveis</span>
+              <span>{copyPt.lessonsAvailable}</span>
               <strong>{hours(outlook.availableMinutes)}</strong>
             </div>
             <meter
               min={0}
               max={max}
               value={outlook.availableMinutes}
-              aria-label={`Tempo de aula disponível: ${hours(outlook.availableMinutes)}`}
+              aria-label={formatMessage(
+                copyPt.formatAvailableLessonTime,
+                hours(outlook.availableMinutes),
+              )}
               className={styles.meter}
               data-calendar
             />
           </div>
           <p>
             {data.calendar.remainingSessions}{" "}
-            {data.calendar.remainingSessions === 1 ? "encontro previsto" : "encontros previstos"}{" "}
-            até o encerramento.
+            {data.calendar.remainingSessions === 1 ? copyPt.plannedMeeting : copyPt.plannedMeetings}{" "}
+            {copyPt.untilTheClosing}
           </p>
         </div>
       </div>
@@ -261,13 +266,13 @@ function JourneyContent({
   onEdit: ((item: PlannedItem | null) => void) | undefined;
 }): ReactElement {
   return (
-    <section className={styles.content} aria-label="Percurso do conteúdo">
+    <section className={styles.content} aria-label={copyPt.contentPath}>
       <div className={styles.contentHeader}>
         <h3>
           <BookOpen size={18} aria-hidden="true" />
           {data.scope.student
-            ? `Conteúdo do aluno · ${data.scope.stage.name}`
-            : "Conteúdo da turma"}
+            ? formatMessage(copyPt.formatStudentMaterial, data.scope.stage.name)
+            : copyPt.classContent}
         </h3>
         {groups.length > 0 && (
           <Button
@@ -275,7 +280,7 @@ function JourneyContent({
             variant="ghost"
             onClick={() => setSelected(current?.id ?? groups[0]!.id)}
           >
-            Explorar programação
+            {copyPt.exploreSchedule}
             <ArrowRight aria-hidden="true" />
           </Button>
         )}
@@ -286,12 +291,15 @@ function JourneyContent({
         {data.scope.student && stageCompletionEstimate(data, outlook)}
         {!data.preview &&
           outlook.journey.expected &&
-          ` Pelo roteiro, até hoje estava previsto: ${outlook.journey.expected.item.title}.`}
+          formatMessage(
+            copyPt.formatScheduledThroughTodayAccordingToTheLessonPlan,
+            outlook.journey.expected.item.title,
+          )}
       </p>
       {onEdit && (
         <Button variant="ghost" size="sm" onClick={() => onEdit(null)}>
           <Plus aria-hidden="true" />
-          Adicionar atividade
+          {copyPt.addActivity}
         </Button>
       )}
     </section>
@@ -299,23 +307,24 @@ function JourneyContent({
 }
 
 function stageCompletionEstimate(data: Planning, outlook: Outlook): string {
-  if (outlook.status === "complete") return " Estágio concluído.";
+  if (outlook.status === "complete") return " " + copyPt.stageComplete;
   if (
     outlook.status === "unknown" ||
     data.projection.length === 0 ||
     data.projection.some((item) => !item.date)
   )
-    return " Conclusão do estágio sem previsão.";
+    return " " + copyPt.completionOfTheStageWithoutAnyPrediction;
   const lastDate = data.projection.at(-1)?.date;
-  return lastDate ? ` Conclusão prevista do estágio em ${dateLabel(lastDate)}.` : "";
+  return lastDate
+    ? formatMessage(copyPt.formatExpectedLevelCompletionDate, dateLabel(lastDate))
+    : "";
 }
 
 function journeyContext(data: Planning, outlook: Outlook): string {
-  if (data.preview)
-    return "Prévia da programação. Os conteúdos sem data precisam de tempo adicional no calendário.";
+  if (data.preview) return copyPt.preScheduleUndatedContentNeedsAdditionalTimeCalendar;
   return outlook.journey.latestLinked
-    ? `Última aula registrada em ${dateLabel(outlook.journey.latestLinked.date)}.`
-    : "As aulas registradas vão atualizar este percurso.";
+    ? formatMessage(copyPt.formatLastLessonRecordedOn, dateLabel(outlook.journey.latestLinked.date))
+    : copyPt.theLessonsRegisteredWillUpdateThisRoute;
 }
 
 function SummaryMethod({ data, outlook }: { data: Planning; outlook: Outlook }): ReactElement {
@@ -323,19 +332,18 @@ function SummaryMethod({ data, outlook }: { data: Planning; outlook: Outlook }):
     <details className={styles.method}>
       <summary>
         <Info size={14} aria-hidden="true" />
-        Como essa comparação funciona
+        {copyPt.howThisComparisonWorks}
       </summary>
       <p>
-        Somamos a duração prevista dos conteúdos ainda não concluídos e comparamos com as aulas
-        disponíveis até {dateLabel(data.calendar.endOn)}, excluindo cancelamentos e dias sem aula. É
-        uma comparação com a carga da programação, não uma previsão baseada na velocidade do
-        docente. Conteúdos sem confirmação não são considerados concluídos.
+        {copyPt.weAddExpectedDurationContentNotLessonsAvailableUntil}{" "}
+        {dateLabel(data.calendar.endOn)}
+        {copyPt.suffixExcludingCancellationsDaysWithoutLessonComparisonNotConsidered}
       </p>
       {outlook.status === "unknown" && !data.scope.student && (
         <p>
           {outlook.unknownDurations
-            ? "Para estimar a carga restante, a programação precisa da duração de cada conteúdo."
-            : "A estimativa fica disponível quando os registros confirmam os conteúdos trabalhados nas aulas anteriores."}
+            ? copyPt.toEstimateRemainingLoadScheduleWillDurationEachContent
+            : copyPt.estimateAvailableWhenRecordsConfirmContentsWorkedPreviousLessons}
         </p>
       )}
     </details>
@@ -365,17 +373,17 @@ function JourneyMoments({
   return (
     <div className={styles.moments}>
       <ContentMoment
-        label="Último conteúdo trabalhado"
+        label={copyPt.lastWorkedContent}
         group={current}
         empty="Aguardando o primeiro registro de conteúdo."
         detail={outlook.journey.current?.item.title ?? null}
         onOpen={setSelected}
       />
       <ContentMoment
-        label="Próximo"
+        label={copyPt.next2}
         group={next}
         current
-        empty={current ? "Programação concluída." : "Programação ainda não disponível."}
+        empty={current ? copyPt.scheduleComplete : copyPt.scheduleNotYetAvailable}
         detail={outlook.journey.next?.item.title ?? null}
         onOpen={setSelected}
       />

@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../../i18n/pt";
 import { useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
 
 import { BookLoader } from "@lazuli/ui";
@@ -36,7 +36,7 @@ export function LoginEntrance({
       <div className={transition.curtain} data-login-curtain>
         <div className={transition.loader} data-login-loader>
           <div data-login-book>
-            <BookLoader label="Preparando seu acesso" />
+            <BookLoader label={copyPt.preparingYourAccess} />
           </div>
           <LoginLoadingCaption />
         </div>
@@ -150,7 +150,7 @@ function focusLoginField(container: HTMLElement): void {
 function LoginBrand(): ReactNode {
   return (
     <header className={styles.masthead}>
-      <p className={styles.signature} role="img" aria-label="Lazuli">
+      <p className={styles.signature} role="img" aria-label={copyPt.lazuli}>
         <img
           className={styles.seal}
           data-login-reveal="seal"

@@ -1,4 +1,6 @@
 "use client";
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import type { ReactElement, ReactNode } from "react";
 import Link from "next/link";
 import { ArrowLeft, TriangleAlert } from "lucide-react";
@@ -94,7 +96,7 @@ function PanelFrame({
     <aside
       id="formation-panel"
       className={styles.panel}
-      aria-label="Painel de formação"
+      aria-label={copyPt.trainingPanel}
       data-plan-detail={detail === "plan" ? "" : undefined}
       data-student-detail={detail === "student" ? "" : undefined}
       data-lead-detail={detail === "lead" ? "" : undefined}
@@ -110,14 +112,14 @@ function UnavailablePanel({
   onBack,
 }: Pick<Props, "returnParent" | "onBack">): ReactElement {
   return (
-    <aside id="formation-panel" className={styles.panel} aria-label="Painel de formação">
+    <aside id="formation-panel" className={styles.panel} aria-label={copyPt.trainingPanel}>
       <FormationDetailBreadcrumb name="Ficha indisponível" onBack={onBack} parent={returnParent} />
       <div className={styles.zero}>
         <h2 id="formation-panel-heading" tabIndex={-1}>
-          Ficha indisponível neste período
+          {copyPt.recordUnavailableForThisPeriod}
         </h2>
         <Button size="compact-responsive" variant="secondary" onClick={onBack}>
-          <ArrowLeft /> {returnParent?.review ? "Voltar à revisão" : "Voltar à formação"}
+          <ArrowLeft /> {returnParent?.review ? copyPt.backToRevision : copyPt.backToTraining}
         </Button>
       </div>
     </aside>
@@ -148,7 +150,9 @@ function PanelHeading({
         <h1 id="formation-panel-heading" tabIndex={-1}>
           {title}
         </h1>
-        <p>Lead · {semester}</p>
+        <p>
+          {copyPt.lead} {semester}
+        </p>
       </div>
     </header>
   );
@@ -163,7 +167,9 @@ function StudentIdentity({ row, semester }: { row: Placement; semester: string }
         <h1 id="formation-panel-heading" tabIndex={-1}>
           {row.studentName}
         </h1>
-        <p>Formação de turmas · {semester}</p>
+        <p>
+          {copyPt.classSetupSeparator} {semester}
+        </p>
       </div>
       {showConfirmation && (
         <Badge variant={confirmationVariants[row.confirmation]}>
@@ -218,12 +224,12 @@ function PersonDetail({
 }
 function planContext(plan: ClassPlan, semester: string): string {
   return [
-    plan.scheduleType === "REGULAR" && "Regular",
+    plan.scheduleType === "REGULAR" && copyPt.regular,
     plan.scheduleType === "VIP" && "VIP",
-    plan.format === "ONLINE" ? "Online" : "Presencial",
+    plan.format === "ONLINE" ? copyPt.online : copyPt.inPerson,
     semester,
-    !plan.active && "Desfeita",
-    plan.active && !plan.classId && "Planejada",
+    !plan.active && copyPt.undone,
+    plan.active && !plan.classId && copyPt.planned,
   ]
     .filter(Boolean)
     .join(" · ");
@@ -270,7 +276,7 @@ function PlanDetail({
                   nativeButton={false}
                   render={<Link href={reviewHref} scroll={false} />}
                 >
-                  {ended || !plan.active ? "Consultar vínculos" : "Revisar alocações"}
+                  {ended || !plan.active ? copyPt.consultLinks : copyPt.reviewAllocations}
                 </Button>
               )}
               <CompositionMenu plan={plan} ended={ended} onAction={onAction} />
@@ -307,15 +313,15 @@ function PlanFacts({
     <>
       <dl className={sheet.facts}>
         <div>
-          <dt>Horário</dt>
-          <dd>{compactSchedule(plan.slots) || "A definir"}</dd>
+          <dt>{copyPt.timeSlot2}</dt>
+          <dd>{compactSchedule(plan.slots) || copyPt.tbd}</dd>
         </div>
         <div>
-          <dt>Docente</dt>
-          <dd>{plan.teacherName ?? "A definir"}</dd>
+          <dt>{copyPt.teacher}</dt>
+          <dd>{plan.teacherName ?? copyPt.tbd}</dd>
         </div>
         <div>
-          <dt>Início</dt>
+          <dt>{copyPt.home}</dt>
           <dd>{formatDateOnlyBR(dateOnly(plan.startDate))}</dd>
         </div>
       </dl>
@@ -323,10 +329,10 @@ function PlanFacts({
         <p className={sheet.risk}>
           <TriangleAlert size={16} aria-hidden="true" />
           <span>
-            <strong>Turma em risco</strong> · Menos de {riskLimit}{" "}
+            <strong>{copyPt.classAtRisk}</strong> {copyPt.bulletLessThan} {riskLimit}{" "}
             {riskLimit === 1
-              ? "aluno confirmado na turma ou pré-confirmado"
-              : "alunos confirmados na turma ou pré-confirmados"}
+              ? copyPt.studentConfirmedInTheClassOrPreConfirmed
+              : copyPt.studentsConfirmedInTheClassOrPreConfirmed}
             .
           </span>
         </p>
@@ -351,7 +357,7 @@ function ProposePlace({
     <Button
       size="sm"
       className="max-w-full"
-      aria-label={`Propor encaixe para ${student.studentName}`}
+      aria-label={formatMessage(copyPt.formatSuggestAPlacementFor, student.studentName)}
       onClick={() =>
         onAction(
           student.publishedAt
@@ -365,7 +371,9 @@ function ProposePlace({
         )
       }
     >
-      <span className="truncate">Propor encaixe para {student.studentName.split(" ")[0]}</span>
+      <span className="truncate">
+        {copyPt.proposeFitFor} {student.studentName.split(" ")[0]}
+      </span>
     </Button>
   );
 }

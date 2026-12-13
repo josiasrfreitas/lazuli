@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import type { JSX as ReactJSX } from "react";
 import Link from "next/link";
 import { ClassRecordTrigger } from "~/features/class-records/class-record-trigger";
@@ -60,7 +61,7 @@ function AppointmentFacts({
       <div>
         <dt>
           <CalendarDays aria-hidden="true" />
-          <span className="sr-only">Data e horário</span>
+          <span className="sr-only">{copyPt.dateAndTime}</span>
         </dt>
         <dd>
           {formatDateOnlyBR(row.date)}
@@ -73,9 +74,9 @@ function AppointmentFacts({
       <div>
         <dt>
           <UserRound aria-hidden="true" />
-          Docente
+          {copyPt.teacher}
         </dt>
-        <dd>{row.teacher?.name ?? "A definir"}</dd>
+        <dd>{row.teacher?.name ?? copyPt.tbd}</dd>
       </div>
       <AppointmentMeetingFact row={row} onOpenLesson={onOpenLesson} />
     </dl>
@@ -93,21 +94,21 @@ function AppointmentMeetingFact({
   if (row.targetClassSessionId) {
     lesson = onOpenLesson ? (
       <Button variant="link" size="sm" onClick={() => onOpenLesson(row.targetClassSessionId!)}>
-        {row.targetClassName} · Abrir aula
+        {row.targetClassName} {copyPt.bulletOpenLesson}
       </Button>
     ) : (
       <ClassRecordTrigger sessionId={row.targetClassSessionId}>
-        {row.targetClassName} · Abrir aula
+        {row.targetClassName} {copyPt.bulletOpenLesson}
       </ClassRecordTrigger>
     );
   }
   return (
     <div>
       <dt>
-        <MapPin aria-hidden="true" /> Encontro
+        <MapPin aria-hidden="true" /> {copyPt.meeting}
       </dt>
       <dd>
-        {row.format === "IN_PERSON" ? "Presencial" : "Online"}
+        {row.format === "IN_PERSON" ? copyPt.inPerson : copyPt.online}
         <span className={styles.factDetail}> · {lesson}</span>
       </dd>
     </div>
@@ -115,12 +116,12 @@ function AppointmentMeetingFact({
 }
 
 const events: Record<string, string> = {
-  SCHEDULED: "Agendado",
-  IMPORTED: "Registro importado",
-  RESCHEDULED: "Reagendado",
-  CANCELLED: "Cancelado",
-  CORRECTED: "Registro alterado",
-  RECORDED: "Atendimento registrado",
+  SCHEDULED: copyPt.scheduled,
+  IMPORTED: copyPt.importedRegistry,
+  RESCHEDULED: copyPt.rescheduled,
+  CANCELLED: copyPt.cancelled,
+  CORRECTED: copyPt.logChanged,
+  RECORDED: copyPt.serviceRecorded,
 };
 
 export function AppointmentDialogHistory({ data }: { data: Appointment }): ReactJSX.Element {
@@ -129,14 +130,14 @@ export function AppointmentDialogHistory({ data }: { data: Appointment }): React
     <details className={styles.disclosure}>
       <summary>
         <History aria-hidden="true" />
-        Histórico de alterações <span>{revisions.length}</span>
+        {copyPt.changeHistory} <span>{revisions.length}</span>
       </summary>
       <p className={styles.attribution}>
-        Agendado por {data.snapshot.scheduledBy?.name ?? "Autoria não registrada"} ·{" "}
+        {copyPt.scheduledBy} {data.snapshot.scheduledBy?.name ?? copyPt.unregisteredAuthor} ·{" "}
         {stamp(data.snapshot.scheduledAt)}
       </p>
       <ol className={styles.history}>
-        {revisions.length === 0 && <li>Não há alterações registradas para este atendimento.</li>}
+        {revisions.length === 0 && <li>{copyPt.thereAreNoRegisteredChangesForThisAppointment}</li>}
         {revisions.map((revision, index) => (
           <AppointmentHistoryItem
             key={revision.id}
@@ -161,7 +162,7 @@ function AppointmentHistoryItem({
     <li>
       <strong>{events[revision.kind] ?? revision.kind}</strong>
       <p className={styles.attribution}>
-        {stamp(revision.at)} · {revision.author?.name ?? "Autoria não registrada"}
+        {stamp(revision.at)} · {revision.author?.name ?? copyPt.unregisteredAuthor}
       </p>
       {revision.reason && <p className="whitespace-pre-wrap text-sm">{revision.reason}</p>}
       <p className={styles.attribution}>

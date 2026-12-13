@@ -1,4 +1,6 @@
 "use client";
+import { formatMessage } from "../../../i18n/format-message";
+import copyPt from "../../../i18n/pt";
 import { useState, type ReactElement } from "react";
 import { CalendarDays, PanelRightClose, PanelRightOpen } from "lucide-react";
 import { Button, Tabs, TabsList, TabsTab, TabsPanel } from "@lazuli/ui";
@@ -20,25 +22,21 @@ export type LayoutDirection = "strip" | "panel" | "tabs";
 export const LAYOUTS = [
   {
     id: "strip",
-    label: "Agenda em carrossel",
-    description:
-      "Datas e motivos em uma faixa horizontal. A mesa ocupa toda a largura logo abaixo.",
-    tradeoff:
-      "Com poucos atendimentos, as células mantêm sua largura; sem nenhum, a agenda fica oculta.",
+    label: copyPt.carouselSchedule,
+    description: copyPt.datesMotivesHorizontalRangeTableOccupiesWidthJustBelow,
+    tradeoff: copyPt.fewVisitsCellsMaintainTheirWidthAnyScheduleHidden,
   },
   {
     id: "panel",
-    label: "Painel recolhível",
-    description:
-      "A mesa conduz o trabalho. Abra os atendimentos ao lado somente quando precisar cruzar as informações.",
-    tradeoff: "Permite consultar os dois juntos; com o painel aberto, a mesa fica mais estreita.",
+    label: copyPt.recollectablePanel,
+    description: copyPt.useMainWorkspaceDailyTasksOpenNeedCompareDetails,
+    tradeoff: copyPt.itAllowsYouConsultTwoTogetherTableBecomesNarrower,
   },
   {
     id: "tabs",
-    label: "Espaço com abas",
-    description:
-      "Atendimentos e acompanhamento compartilham a mesma área, cada um usando toda a largura.",
-    tradeoff: "Mais espaço para cada tarefa; comparar agenda e intervenção exige alternar a aba.",
+    label: copyPt.tabbedSpace,
+    description: copyPt.appointmentFollowUpShareSameAreaUsingAllWidth,
+    tradeoff: copyPt.moreSpaceEachTaskComparingScheduleRequiresSwitchingTab,
   },
 ] as const;
 
@@ -57,7 +55,7 @@ export function LayoutWorkshop({ direction, scenario, studentId }: LayoutProps):
   return (
     <section
       className={styles.workspace}
-      aria-label="Workshop de disposição do acompanhamento"
+      aria-label={copyPt.monitoringArrangementWorkshop}
       data-layout={direction}
     >
       <DirectionNote option={option} />
@@ -80,7 +78,7 @@ export function LayoutWorkshop({ direction, scenario, studentId }: LayoutProps):
               [scenario]: [...(current[scenario] ?? []), row],
             }));
             setCreating(false);
-            vm.setNotice("Atendimento adicionado à simulação.");
+            vm.setNotice(copyPt.appointmentAddedToTheSimulation);
           }}
         />
       )}
@@ -99,7 +97,7 @@ function PanelLayout({ appointments, desk, count }: CompositionProps): ReactElem
   return (
     <>
       <div className={styles.panelToolbar}>
-        <p>Consulte os atendimentos junto ao registro em acompanhamento.</p>
+        <p>{copyPt.pleaseConsultTheVisitsWithTheAccompanyingRegistration}</p>
         <Button
           size="sm"
           variant="secondary"
@@ -108,7 +106,7 @@ function PanelLayout({ appointments, desk, count }: CompositionProps): ReactElem
           onClick={() => setOpen(!open)}
         >
           {open ? <PanelRightClose aria-hidden="true" /> : <PanelRightOpen aria-hidden="true" />}
-          {open ? "Recolher atendimentos" : `Atendimentos (${count})`}
+          {open ? copyPt.collectAppointment : formatMessage(copyPt.formatAppointments, count)}
         </Button>
       </div>
       <div className={styles.panelLayout} data-open={open}>
@@ -122,11 +120,13 @@ function TabbedLayout({ appointments, desk, count, activeCount }: CompositionPro
   const [tab, setTab] = useState("followup");
   return (
     <Tabs value={tab} onValueChange={setTab} variant="underline">
-      <TabsList aria-label="Acompanhamento e atendimentos">
-        <TabsTab value="followup">Acompanhamento · {activeCount} em aberto</TabsTab>
+      <TabsList aria-label={copyPt.monitoringAndAssistance}>
+        <TabsTab value="followup">
+          {copyPt.monitoringSeparator} {activeCount} {copyPt.outstanding2}
+        </TabsTab>
         <TabsTab value="appointments">
           <CalendarDays aria-hidden="true" />
-          Atendimentos · {count}
+          {copyPt.servicesSeparator} {count}
         </TabsTab>
       </TabsList>
       <TabsPanel value="followup">{desk}</TabsPanel>
@@ -144,19 +144,20 @@ function DeskWorkspace({
   return (
     <section
       className={`${proposalStyles.proposal} ${proposalStyles.embedded}`}
-      aria-label="Mesa de acompanhamento"
+      aria-label={copyPt.monitoringTable}
     >
       <header className={styles.deskHeading}>
         <div>
-          <h2>Acompanhamento pedagógico</h2>
+          <h2>{copyPt.educationalFollowUp}</h2>
           <p>
-            {vm.activeCount} intervenções em aberto · {vm.state.occurrences.length} ocorrências
+            {vm.activeCount} {copyPt.openInterventionsWithSeparator} {vm.state.occurrences.length}{" "}
+            {copyPt.incidents2}
           </p>
         </div>
         <div className={styles.deskActions}>
           <Button size="sm" variant="secondary" onClick={onSchedule}>
             <CalendarDays aria-hidden="true" />
-            Agendar atendimento
+            {copyPt.bookAppointment}
           </Button>
           <NewRecord vm={vm} primary />
         </div>

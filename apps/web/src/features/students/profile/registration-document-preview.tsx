@@ -1,12 +1,12 @@
 "use client";
-
+import copyPt from "../../../i18n/pt";
 import { useState, type ReactElement } from "react";
 import { FileImage } from "lucide-react";
 import { Button } from "@lazuli/ui";
 import styles from "./student-registration.module.css";
 
 export function RegistrationDocumentLoading({
-  label = "Carregando documentos…",
+  label = copyPt.loadingDocuments,
 }: {
   label?: string;
 }): ReactElement {
@@ -39,11 +39,11 @@ export function DocumentImage({
   const [attempt, setAttempt] = useState(0);
   return (
     <div className={styles.preview} data-photo={photo}>
-      {state === "loading" && <RegistrationDocumentLoading label="Carregando imagem…" />}
+      {state === "loading" && <RegistrationDocumentLoading label={copyPt.loadingImage} />}
       {state === "error" ? (
         <div className={styles.empty} role="alert">
           <FileImage aria-hidden="true" />
-          <p>Não foi possível abrir a imagem.</p>
+          <p>{copyPt.couldNotOpenImage}</p>
           <Button
             size="sm"
             variant="secondary"
@@ -52,7 +52,7 @@ export function DocumentImage({
               setAttempt(attempt + 1);
             }}
           >
-            Tentar novamente
+            {copyPt.tryAgain2}
           </Button>
         </div>
       ) : (

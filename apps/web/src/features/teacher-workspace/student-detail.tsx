@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import { TeacherFormationRisk } from "./formation-risk";
 import type { JSX as ReactJSX } from "react";
 import type { RouterOutputs } from "@lazuli/api";
@@ -26,13 +27,13 @@ export function TeacherStudentTabs({
 }): ReactJSX.Element {
   return (
     <Tabs value={tab} onValueChange={onTab} variant="underline">
-      <TabsList aria-label="Seções do aluno">
-        <TabsTab value="acompanhamento">Acompanhar</TabsTab>
-        <TabsTab value="aulas">Aulas</TabsTab>
+      <TabsList aria-label={copyPt.studentSections}>
+        <TabsTab value="acompanhamento">{copyPt.track2}</TabsTab>
+        <TabsTab value="aulas">{copyPt.lessons}</TabsTab>
         {detail.current && (
           <>
-            <TabsTab value="planejamento">Planejar</TabsTab>
-            <TabsTab value="notas">Notas</TabsTab>
+            <TabsTab value="planejamento">{copyPt.plan2}</TabsTab>
+            <TabsTab value="notas">{copyPt.grades}</TabsTab>
           </>
         )}
       </TabsList>
@@ -73,7 +74,7 @@ function AttendanceList({
       ))}
       {rows.length === 0 && (
         <p className="p-6 text-sm text-muted-foreground">
-          Você ainda não registrou aulas deste aluno.
+          {copyPt.youHavenTRegisteredAnyLessonsStudentYet}
         </p>
       )}
     </div>
@@ -97,7 +98,7 @@ function AttendanceRow({
         {formatDateOnlyBR(row.date)} · {row.className}
       </span>
       <Badge variant={row.status === "PRESENT" ? "success" : "neutral"}>
-        {row.status === "PRESENT" ? "Presente" : "Falta"}
+        {row.status === "PRESENT" ? copyPt.present : copyPt.absence}
       </Badge>
     </button>
   );
@@ -122,7 +123,7 @@ function StudentPlanningPanels({
       )}
       {detail.classes.length === 0 && (
         <p className="text-sm text-muted-foreground">
-          Consulte o planejamento nos seus encontros atribuídos.
+          {copyPt.seeThePlanningAtYourAssignedMeetings}
         </p>
       )}
     </div>

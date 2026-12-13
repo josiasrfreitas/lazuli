@@ -1,3 +1,5 @@
+import { formatMessage } from "../../../i18n/format-message";
+import copyPt from "../../../i18n/pt";
 import type { ReactElement } from "react";
 import { formatBRLFromCents as money, formatDateOnlyBR } from "~/lib/format";
 import type { PaymentFormState } from "./logic";
@@ -33,23 +35,24 @@ function InterestRow({
         <p className="font-medium text-foreground">
           {item?.row.beneficiaries.map((person) => person.fullName).join(", ") ||
             item?.row.payer.name}
-          {" · Parcela "}
+          {" " + copyPt.bulletPart + " "}
           {item?.row.sequenceNumber}
         </p>
       )}
       {item && (
         <p className="font-numeric font-semibold text-foreground">
-          Vencimento {formatDateOnlyBR(item.row.dueDate)}
+          {copyPt.dueDate} {formatDateOnlyBR(item.row.dueDate)}
         </p>
       )}
       <p>
         <span className="font-medium text-destructive">
           {chargedDays === details.overdueDays
-            ? `${chargedDays} dias de atraso`
-            : `${chargedDays} dias com juros`}
+            ? formatMessage(copyPt.formatDaysOverdue2, chargedDays)
+            : formatMessage(copyPt.formatDaysWithInterest, chargedDays)}
         </span>
         {" · "}
-        {details.monthlyPct.toLocaleString("pt-BR")}% ao mês
+        {details.monthlyPct.toLocaleString("pt-BR")}
+        {copyPt.percentPerMonth}
       </p>
       <InterestPeriodDisclosure details={details} />
       <PostedInterest details={details} newInterestCents={row.line!.quote.newInterestCents} />
@@ -61,7 +64,9 @@ function InterestPeriodDisclosure({ details }: { details: InterestDetails }): Re
   if (details.periods.length === 1) return <InterestPeriods details={details} />;
   return (
     <details>
-      <summary className="cursor-pointer">Ver {details.periods.length} períodos de cálculo</summary>
+      <summary className="cursor-pointer">
+        {copyPt.view} {details.periods.length} {copyPt.timePeriodsOfCalculation}
+      </summary>
       <InterestPeriods details={details} />
     </details>
   );
@@ -77,10 +82,12 @@ function PostedInterest({
   if (details.postedInterestCents <= 0) return null;
   return (
     <p>
-      Acumulado {money(details.accruedInterestCents)} − já lançado{" "}
+      {copyPt.accumulated} {money(details.accruedInterestCents)} {copyPt.alreadyReleased}{" "}
       {money(details.postedInterestCents)}
       {" = "}
-      <span className="font-numeric text-foreground">{money(newInterestCents)} novos</span>
+      <span className="font-numeric text-foreground">
+        {money(newInterestCents)} {copyPt.new2}
+      </span>
     </p>
   );
 }
@@ -91,8 +98,8 @@ function InterestPeriods({ details }: { details: InterestDetails }): ReactElemen
       {details.periods.map((period) => (
         <div key={`${period.from}-${period.through}`}>
           <p>
-            {formatDateOnlyBR(period.from)} a {formatDateOnlyBR(period.through)} · sobre{" "}
-            {money(period.principalCents)}
+            {formatDateOnlyBR(period.from)} {copyPt.toLabel} {formatDateOnlyBR(period.through)}{" "}
+            {copyPt.bulletOn} {money(period.principalCents)}
           </p>
         </div>
       ))}

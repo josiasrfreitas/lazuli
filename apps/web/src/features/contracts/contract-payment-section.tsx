@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../../i18n/pt";
 import { materialFinalPriceQuote, materialFinalSaleQuote, addCalendarMonths } from "@lazuli/domain";
 import type { RouterOutputs } from "@lazuli/api";
 import { trpc } from "~/lib/trpc";
@@ -27,12 +27,12 @@ function PaymentCalendar({
 }): ReactElement {
   return (
     <div className="max-h-64 overflow-y-auto rounded-md border border-border">
-      <ol aria-label="Calendário de parcelas" className="divide-y divide-border">
+      <ol aria-label={copyPt.scheduleOfInstallments} className="divide-y divide-border">
         <li className="grid grid-cols-4 gap-2 px-3 py-2 text-caption text-muted-foreground">
-          <span>Vencimento</span>
-          <span className="text-right">Mensalidade</span>
-          <span className="text-right">Material</span>
-          <span className="text-right">Total</span>
+          <span>{copyPt.dueDate}</span>
+          <span className="text-right">{copyPt.tuitionPayment}</span>
+          <span className="text-right">{copyPt.materials}</span>
+          <span className="text-right">{copyPt.total}</span>
         </li>
         {rows.map((row) => (
           <li
@@ -60,8 +60,8 @@ function PaymentPreview({ preview }: { preview: NonNullable<FormProps["preview"]
   if (preview.installments.length === 0)
     return (
       <p role="status" className="text-caption">
-        Bolsa integral até {formatDateOnlyBR(preview.endsOn)}. Não serão geradas parcelas de
-        mensalidade.
+        {copyPt.fullScholarshipUpTo} {formatDateOnlyBR(preview.endsOn)}
+        {copyPt.noTuitionInstallmentsWillBeGenerated}
       </p>
     );
   return (
@@ -71,17 +71,17 @@ function PaymentPreview({ preview }: { preview: NonNullable<FormProps["preview"]
         aria-live="polite"
       >
         <p>
-          Vigência até {formatDateOnlyBR(preview.endsOn)} · mensalidades{" "}
+          {copyPt.durationUntil} {formatDateOnlyBR(preview.endsOn)} {copyPt.bulletMonthly2}{" "}
           {formatBRLFromCents(preview.principalAmountCents)}
         </p>
         <p>{installmentBreakdown(preview.installments)}</p>
         <p className="text-muted-foreground">
-          Mensalidade de referência em dia {formatBRLFromCents(preview.onTimeMonthlyCents)} · piso
-          da mensalidade acordada {formatBRLFromCents(preview.floorCents)}
+          {copyPt.referencePeriodInDays} {formatBRLFromCents(preview.onTimeMonthlyCents)}{" "}
+          {copyPt.bulletAgreedMonthlyFloor} {formatBRLFromCents(preview.floorCents)}
         </p>
         <p>
-          Primeiro vencimento {formatDateOnlyBR(preview.installments[0]?.dueDate)} · último{" "}
-          {formatDateOnlyBR(preview.installments.at(-1)?.dueDate)}
+          {copyPt.firstDueDate} {formatDateOnlyBR(preview.installments[0]?.dueDate)}{" "}
+          {copyPt.bulletLast} {formatDateOnlyBR(preview.installments.at(-1)?.dueDate)}
         </p>
       </div>
     </>
@@ -167,7 +167,7 @@ export function PaymentSection({ fields, errors, change, preview }: FormProps): 
         />
       ) : (
         <p className="text-caption text-muted-foreground">
-          Informe as datas, a mensalidade e uma quantidade válida para conferir as cobranças.
+          {copyPt.enterDatesMonthlyFeeValidQuantityCheckCharges}
         </p>
       )}
     </div>
@@ -194,13 +194,13 @@ function PaymentPreviewDetails({
       <PaymentPreview preview={preview} />
       {enrollmentFeeCents > 0 && (
         <p className="text-caption">
-          Taxa de matrícula {formatBRLFromCents(enrollmentFeeCents)} · vence na data do acordo,{" "}
-          {agreedOn}
+          {copyPt.enrollmentFee} {formatBRLFromCents(enrollmentFeeCents)}{" "}
+          {copyPt.bulletDueOnTheDateOfTheAgreement} {agreedOn}
         </p>
       )}
       {(material || enrollmentFeeCents > 0) && (
         <p className="text-caption font-medium">
-          Total das cobranças{" "}
+          {copyPt.totalBilling}{" "}
           {formatBRLFromCents(
             preview.principalAmountCents +
               (material?.count ?? 0) * (material?.amountCents ?? 0) +
@@ -235,16 +235,16 @@ function AdvancedPaymentControls({
         aria-controls={id}
         onClick={() => change("paymentPlan", special ? "common" : "special")}
       >
-        Parcelamento avançado
+        {copyPt.advancedInstallment}
         <ChevronDown aria-hidden="true" className={arrowClass} />
       </Button>
       <div id={id} hidden={!special} className="space-y-2">
         {special && (
           <Field name="installmentCount">
-            <Label>Quantidade de parcelas</Label>
+            <Label>{copyPt.amountOfInstallments}</Label>
             <Input
               name="installmentCount"
-              placeholder="Ex.: 3"
+              placeholder={copyPt.eG3}
               autoComplete="off"
               inputMode="numeric"
               size="sm"
@@ -259,7 +259,7 @@ function AdvancedPaymentControls({
               aria-describedby={`${id}-help`}
             />
             <p id={`${id}-help`} className="text-caption text-muted-foreground">
-              De 1 até a duração do contrato em meses. O principal e a vigência permanecem iguais.
+              {copyPt.from1DurationContractMonths}
             </p>
             {errors.installmentCount && <FieldError match>{errors.installmentCount}</FieldError>}
           </Field>

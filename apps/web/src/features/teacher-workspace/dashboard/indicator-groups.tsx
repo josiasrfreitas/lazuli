@@ -1,3 +1,5 @@
+import { formatMessage } from "../../../i18n/format-message";
+import copyPt from "../../../i18n/pt";
 import type { ReactElement } from "react";
 import Link from "next/link";
 import { RatioBar, ratioTone } from "../kit/kit";
@@ -14,9 +16,9 @@ import {
 import styles from "./indicators.module.css";
 
 const PHASES: Record<string, string> = {
-  BLOCK_ONE: "Bloco 1",
-  BLOCK_TWO: "Bloco 2",
-  RECOVERY: "Recuperação",
+  BLOCK_ONE: copyPt.block1,
+  BLOCK_TWO: copyPt.block2,
+  RECOVERY: copyPt.remedialWork,
 };
 const GRADE_SCALE = 100;
 
@@ -29,7 +31,7 @@ export function ClassComparison({
   students: MetricStudent[];
 }): ReactElement {
   if (classes.length === 0)
-    return <p className={styles.quiet}>Nenhuma turma sob sua responsabilidade neste semestre.</p>;
+    return <p className={styles.quiet}>{copyPt.noClassesUnderYourResponsibilityThisSemester}</p>;
   const byId = new Map(students.map((row) => [row.id, row]));
   return (
     <ul className={styles.classes}>
@@ -50,29 +52,30 @@ export function ClassComparison({
                 </span>
                 <dl className={styles.classFigures}>
                   <div>
-                    <dt>Frequência</dt>
+                    <dt>{copyPt.attendance}</dt>
                     <dd data-tone={ratioTone(rate)}>{formatRate(rate)}</dd>
                   </div>
                   <div>
-                    <dt>Média</dt>
+                    <dt>{copyPt.average}</dt>
                     <dd data-tone={gradeTone(group.grades)}>{formatGrade(group.grades)}</dd>
                   </div>
                   <div>
-                    <dt>Alunos</dt>
+                    <dt>{copyPt.students}</dt>
                     <dd>{group.studentCount}</dd>
                   </div>
                   <div>
-                    <dt>Em atenção</dt>
+                    <dt>{copyPt.needsAttention}</dt>
                     <dd data-tone={attention ? "warning" : undefined}>{attention}</dd>
                   </div>
                 </dl>
                 <RatioBar
                   ratio={rate ?? 0}
                   tone={ratioTone(rate)}
-                  label={`Frequência de ${group.name}: ${formatRate(rate)}`}
+                  label={formatMessage(copyPt.formatAttendanceFor2, group.name, formatRate(rate))}
                 />
                 <span className={styles.classFoot}>
-                  Chamadas confirmadas: {group.calls.confirmed} de {group.calls.due}
+                  {copyPt.confirmedAttendanceRecordsLabel} {group.calls.confirmed} {copyPt.of}{" "}
+                  {group.calls.due}
                 </span>
               </Link>
             </li>
@@ -86,7 +89,7 @@ export function ClassComparison({
 export function BookGrades({ books }: { books: MetricBook[] }): ReactElement {
   const graded = books.filter((book) => book.gradeCount > 0);
   if (graded.length === 0)
-    return <p className={styles.quiet}>Ainda não há notas lançadas neste semestre.</p>;
+    return <p className={styles.quiet}>{copyPt.thereAreNoGradesReleasedThisSemester}</p>;
   return (
     <ul className={styles.books}>
       {graded.map((book) => (
@@ -96,7 +99,8 @@ export function BookGrades({ books }: { books: MetricBook[] }): ReactElement {
             <span data-tone={gradeTone(book.average)}>{formatGrade(book.average)}</span>
           </div>
           <span className={styles.muted}>
-            {book.assessedStudents} de {book.studentCount} alunos avaliados · {book.gradeCount}{" "}
+            {book.assessedStudents} {copyPt.of} {book.studentCount}{" "}
+            {copyPt.studentsEvaluatedWithSeparator} {book.gradeCount}{" "}
             {book.gradeCount === 1 ? "nota" : "notas"}
           </span>
           <dl className={styles.phases}>

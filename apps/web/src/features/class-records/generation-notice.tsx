@@ -1,4 +1,6 @@
 "use client";
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import { useEffect, useRef, useState, type ReactElement } from "react";
 import { CalendarClock, LoaderCircle, RefreshCw, X } from "lucide-react";
 import {
@@ -15,7 +17,7 @@ import { authClient } from "~/lib/auth-client";
 import { trpc, type QueryResult } from "~/lib/trpc";
 
 const GENERATION_REFRESH_INTERVAL_MS = 3000;
-const RETRY_LABEL = "Tentar novamente";
+const RETRY_LABEL = copyPt.tryAgain2;
 
 type Row = RouterOutputs["sessionGeneration"]["status"][number];
 type Props = { classId?: string; from?: string; to?: string };
@@ -60,7 +62,7 @@ export function AgendaGenerationActions({
   return (
     <details className="min-w-0">
       <summary className="cursor-pointer text-caption font-medium text-interactive">
-        Gerenciar aulas das turmas
+        {copyPt.manageClassClasses}
       </summary>
       <ul className="grid gap-1 py-2">
         {actionable.map((row) => (
@@ -87,7 +89,7 @@ export function GenerationAction({ row }: { row: Row }): ReactElement {
         disabled={generate.isPending}
         onClick={() => generate.mutate({ classId: row.classId })}
       >
-        {generate.isPending ? "Solicitando…" : generationCopy(row).action}
+        {generate.isPending ? copyPt.requestingEllipsis : generationCopy(row).action}
       </Button>
       {generate.error && (
         <p role="alert" className="text-caption text-destructive">
@@ -109,17 +111,17 @@ export function GenerationState({
   if (query.isError)
     return (
       <p className="text-caption text-muted-foreground">
-        Não foi possível consultar a preparação das aulas.{" "}
+        {copyPt.unableToConsultThePreparationOfTheLessons}{" "}
         <Button variant="link" onClick={() => void query.refetch()}>
           <RefreshCw aria-hidden="true" />
-          Tentar novamente
+          {copyPt.tryAgain2}
         </Button>
       </p>
     );
   const rows = query.data?.filter(needsGenerationNotice) ?? [];
   if (rows.length === 0 || !session) return null;
   return (
-    <div className="grid min-w-0 gap-2" aria-label="Preparação das aulas">
+    <div className="grid min-w-0 gap-2" aria-label={copyPt.preparationOfLessons}>
       {rows.map((row) => (
         <GenerationRow
           key={row.classId}
@@ -187,7 +189,7 @@ function GenerationRow({
           size="icon-sm"
           variant="ghost"
           onClick={notice.dismiss}
-          aria-label="Fechar aviso de preparação das aulas"
+          aria-label={copyPt.closeLessonPreparationNotice}
         >
           <X aria-hidden="true" />
         </Button>
@@ -200,39 +202,41 @@ export function generationCopy(row: Row): GenerationCopy {
   if (row.request?.status === "SUCCEEDED") return readyCopy(row.sessionCount);
   if (row.stale)
     return {
-      title: "A preparação está demorando",
-      description: "Você pode tentar novamente. Os encontros existentes serão preservados.",
+      title: copyPt.thePreparationIsTakingTime,
+      description: copyPt.youCanTryAgainExistingEncountersWillBePreserved,
       action: RETRY_LABEL,
     };
   if (row.pending) return pendingCopy(row.request?.status);
   return {
     title:
       row.request?.status === "FAILED"
-        ? "A preparação das aulas precisa ser retomada"
-        : "Aulas ainda não preparadas",
-    description:
-      "A turma está salva. Tente preparar os encontros para disponibilizá-los na agenda.",
-    action: row.request?.status === "FAILED" ? RETRY_LABEL : "Preparar aulas",
+        ? copyPt.thePreparationOfTheLessonsNeedsToBeResumed
+        : copyPt.lessonsNotYetPrepared,
+    description: copyPt.tryPrepareMeetingsMakeThemAvailableSchedule,
+    action: row.request?.status === "FAILED" ? RETRY_LABEL : copyPt.preparingLessons,
   };
 }
 
 function readyCopy(sessionCount: number): GenerationCopy {
   return {
-    title: sessionCount > 0 ? "Agenda da turma atualizada" : "Nenhum dia letivo compatível",
+    title: sessionCount > 0 ? copyPt.classScheduleUpdated : copyPt.noCompatibleSchoolDay,
     description:
       sessionCount > 0
-        ? `${sessionCount} ${sessionCount === 1 ? "aula disponível" : "aulas disponíveis"} na agenda.`
-        : "Confira os horários da turma, o período do semestre e os dias de fechamento.",
+        ? formatMessage(
+            copyPt.formatOnTheCalendar,
+            sessionCount,
+            sessionCount === 1 ? copyPt.lessonAvailable : copyPt.availableLessons,
+          )
+        : copyPt.checkTheClassSchedulesSemesterPeriodAndClosingDays,
     action: "Atualizar encontros",
   };
 }
 
 function pendingCopy(status: NonNullable<Row["request"]>["status"] | undefined): GenerationCopy {
   return {
-    title: "Preparando as aulas",
-    description:
-      "Os horários da turma e os dias letivos estão sendo organizados. A agenda será atualizada automaticamente.",
-    action: status === "FAILED" ? RETRY_LABEL : "Preparar aulas",
+    title: copyPt.preparingLessonsLabel,
+    description: copyPt.classSchedulesSchoolDaysAreBeingBeUpdatedAutomatically,
+    action: status === "FAILED" ? RETRY_LABEL : copyPt.preparingLessons,
   };
 }
 

@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import type { RouterOutputs } from "@lazuli/api";
 import { attendanceSettingsSchema } from "@lazuli/validators";
 
@@ -66,11 +67,11 @@ export function validateLocation(
   });
   if (result.success) return { values: result.data, errors: null };
   const messages: Record<keyof Values, string> = {
-    addressLabel: "Use um endereço com até 500 caracteres.",
-    latitude: "Escolha um endereço, marque o mapa ou informe uma latitude válida.",
-    longitude: "Informe uma longitude entre -180 e 180.",
-    radiusMeters: "Informe um raio inteiro entre 10 e 1.000 metros.",
-    maxAccuracyMeters: "Informe uma precisão entre 5 e 500 metros.",
+    addressLabel: copyPt.useAnAddressWithUpTo500Characters,
+    latitude: copyPt.chooseAddressMarkMapOrReportValidLatitude,
+    longitude: copyPt.enterALongitudeBetween180And180,
+    radiusMeters: copyPt.enterEntireRadiusBetween101000Meters,
+    maxAccuracyMeters: copyPt.enterAboutAPrecisionBetween5And500Meters,
   };
   const errors: SettingsErrors = {};
   for (const issue of result.error.issues) {

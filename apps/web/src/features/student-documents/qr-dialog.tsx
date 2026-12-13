@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import { useState, type ReactElement } from "react";
 import { QrCode } from "lucide-react";
 import {
@@ -37,8 +38,8 @@ export function DocumentQrButton({
         size="icon-sm"
         disabled={disabled}
         onClick={prepare}
-        aria-label="Gerar QR code para enviar documentos pelo celular"
-        title="Enviar documentos pelo celular"
+        aria-label={copyPt.generateQrCodeToSendDocumentsOverYourPhone}
+        title={copyPt.sendDocumentsOverYourPhone}
       >
         <QrCode aria-hidden="true" />
       </Button>
@@ -61,9 +62,9 @@ function QrDialogContent({
   return (
     <DialogContent className="gap-4">
       <DialogHeader>
-        <DialogTitle>Enviar pelo celular</DialogTitle>
+        <DialogTitle>{copyPt.sendOverThePhone}</DialogTitle>
         <DialogDescription>
-          Escaneie este QR code para enviar os documentos. Mantenha o cadastro aberto no computador.
+          {copyPt.scanQrCodeSendDocumentsKeepRecordOpenComputer}
         </DialogDescription>
       </DialogHeader>
       <QrDialogState documents={documents} onRetry={onRetry} />
@@ -79,12 +80,12 @@ function QrDialogState({
   onRetry: () => void;
 }): ReactElement {
   if (documents.session) return <SessionLink token={documents.session.token} />;
-  if (!documents.create.isError) return <p role="status">Preparando QR code…</p>;
+  if (!documents.create.isError) return <p role="status">{copyPt.preparingQrCodeEllipsis}</p>;
   return (
     <ToastAlert variant="destructive">
-      Não foi possível gerar o QR code.
+      {copyPt.couldNotGenerateQrCode}
       <Button type="button" variant="ghost" onClick={onRetry}>
-        Tentar novamente
+        {copyPt.tryAgain2}
       </Button>
     </ToastAlert>
   );

@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import type { JSX as ReactJSX } from "react";
 import type { ReactNode } from "react";
 import { CalendarDays, Clock3, FileText, Target } from "lucide-react";
@@ -69,7 +70,7 @@ export function PurposeField({
       label={
         <span className="inline-flex items-center gap-2">
           <Target className="size-4" aria-hidden="true" />
-          Finalidade
+          {copyPt.purpose}
         </span>
       }
       value={value}
@@ -102,14 +103,14 @@ export function MeetingDateField({
   return (
     <div className={fluid ? "min-w-0 w-full" : widthClassName}>
       <Field>
-        <Label htmlFor="appointment-date">Data</Label>
+        <Label htmlFor="appointment-date">{copyPt.date}</Label>
         <div className="relative">
           <Input
             id="appointment-date"
             name="appointment-date"
             size="sm"
             className="pr-9"
-            placeholder="dd/mm/aaaa"
+            placeholder={copyPt.ddMmYyyyLabel}
             inputMode="numeric"
             autoComplete="off"
             maxLength={10}
@@ -146,7 +147,7 @@ function MeetingDatePicker({
             type="button"
             variant="ghost"
             size="icon-sm"
-            aria-label="Abrir calendário da data do atendimento"
+            aria-label={copyPt.openCalendarOfTheCallDate}
           >
             <CalendarDays aria-hidden="true" />
           </Button>
@@ -176,8 +177,8 @@ export function MeetingTimeFields({
       <div className={compact ? "w-20" : "w-28"}>
         <TimeField
           name="appointment-start"
-          label="Início"
-          placeholder="hh:mm"
+          label={copyPt.home}
+          placeholder={copyPt.hhMmLabel}
           value={start}
           onChange={onStart}
           error={errors["meeting.startTime"]}
@@ -186,8 +187,8 @@ export function MeetingTimeFields({
       <div className={compact ? "w-20" : "w-28"}>
         <TimeField
           name="appointment-end"
-          label="Fim"
-          placeholder="hh:mm"
+          label={copyPt.end}
+          placeholder={copyPt.hhMmLabel}
           value={end}
           onChange={onEnd}
           error={errors["meeting.endTime"]}
@@ -239,7 +240,7 @@ export function AppointmentDurationField({
     <div className="w-40">
       <TextControl
         name="performedMinutes"
-        label="Minutos realizados"
+        label={copyPt.minutesMade}
         labelIcon={<Clock3 aria-hidden="true" className="size-3.5 text-muted-foreground" />}
         placeholder="90"
         inputMode="numeric"
@@ -263,9 +264,9 @@ export function AppointmentContentField({
   return (
     <NarrativeField
       name="performedContent"
-      label="Conteúdo realizado"
+      label={copyPt.contentCovered}
       labelIcon={<FileText aria-hidden="true" className="size-3.5 text-muted-foreground" />}
-      placeholder="O que foi trabalhado e como o aluno participou"
+      placeholder={copyPt.whatWasWorkedAndHowTheStudentParticipated}
       value={value}
       onChange={onChange}
       error={error}

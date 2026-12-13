@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../../i18n/pt";
 import { useState, type ReactElement } from "react";
 import { parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs";
 import { X } from "lucide-react";
@@ -171,7 +171,7 @@ function AgendaData(props: AgendaDataProps): ReactElement {
         className={agendaClassName(lessons, generation.data)}
         studentName={agendaStudentName(appointments.data)}
         status={agendaStatus(pending, Boolean(error))}
-        errorMessage={error?.message ?? "Não foi possível carregar a agenda."}
+        errorMessage={error?.message ?? copyPt.loadScheduleFailed}
         retry={() => {
           void query.refetch();
           void appointments.refetch();
@@ -219,7 +219,7 @@ type CalendarViewProps = AgendaDataProps & {
 };
 function AgendaCalendarView(props: CalendarViewProps): ReactElement {
   return (
-    <section className={styles.calendar} aria-label="Agenda de aulas e atendimentos">
+    <section className={styles.calendar} aria-label={copyPt.lessonAndAttendanceSchedule}>
       {props.classId && <ActiveClassFilter className={props.className} clear={props.clearClass} />}
       <LessonCalendar
         teacherView={props.teacherView}
@@ -258,10 +258,11 @@ function ActiveClassFilter({
   return (
     <div className={styles.activeFilters}>
       <span>
-        Aulas da turma: {className}. Outras aulas estão ocultas; atendimentos continuam visíveis.
+        {copyPt.classClassesLabel} {className}
+        {copyPt.otherLessonsAreHiddenAppointmentsRemainVisible}
       </span>
       <Button variant="text" size="sm" onClick={clear}>
-        <X /> Ver todas as turmas
+        <X /> {copyPt.viewAllClasses}
       </Button>
     </div>
   );

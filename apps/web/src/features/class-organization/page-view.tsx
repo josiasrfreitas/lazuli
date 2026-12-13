@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import { useState, type ReactElement } from "react";
 import Link from "next/link";
 import { parseAsString, useQueryStates } from "nuqs";
@@ -57,7 +58,7 @@ export function OrganizationPageView({ model }: ModelProps): ReactElement {
   };
   const switching = Boolean(board && board.semester.id !== semesterId);
   return (
-    <section className={styles.page} data-page-scroll="internal" aria-label="Formação de turmas">
+    <section className={styles.page} data-page-scroll="internal" aria-label={copyPt.classSetup}>
       <FormationHeader
         model={model}
         publishing={publishing}
@@ -69,7 +70,7 @@ export function OrganizationPageView({ model }: ModelProps): ReactElement {
         switching={switching}
       />
       <FormationError model={model} />
-      {switching && <FormationProgress label="Atualizando o período" />}
+      {switching && <FormationProgress label={copyPt.refreshingPeriod} />}
       <PeriodContent
         key={board?.semester.id}
         model={model}
@@ -87,7 +88,7 @@ export function OrganizationPageView({ model }: ModelProps): ReactElement {
           <Button
             size="sm"
             variant="ghost"
-            aria-label="Dispensar mensagem"
+            aria-label={copyPt.dismissMessage}
             onClick={() => model.setFeedback("")}
           >
             <X size={14} />
@@ -132,7 +133,7 @@ function FormationHeader({
       {review && (
         <FormationDetailBreadcrumb
           name="Revisão de vínculos"
-          parent={{ label: "Grade semanal", planId: model.planId, agenda: true }}
+          parent={{ label: copyPt.weeklyGrid, planId: model.planId, agenda: true }}
           onBack={() => {
             if (!publishing) model.setTab("agenda");
           }}
@@ -158,7 +159,7 @@ function FormationHeader({
       <div className={styles.headerActions} inert={switching}>
         {board && !review && (
           <Button size="sm" nativeButton={false} render={<Link href={reviewHref} scroll={false} />}>
-            {ended ? "Consultar vínculos" : "Revisar vínculos"} <ChevronRight size={15} />
+            {ended ? copyPt.consultLinks : copyPt.reviewLinks} <ChevronRight size={15} />
           </Button>
         )}
         <OptionsMenu model={model} />
@@ -176,13 +177,13 @@ function FormationPageHeading({
   return (
     <div className={styles.heading}>
       <h1 id="formation-page-heading" tabIndex={-1}>
-        {review ? "Revisão de vínculos" : "Grade semanal"}
+        {review ? copyPt.linkRevision : copyPt.weeklyGrid}
       </h1>
       {review && (
         <p className={reviewStyles.description}>
           {ended
-            ? "Consulte os alunos e as vigências de cada turma neste período encerrado."
-            : "Selecione os alunos para confirmar o vínculo na turma."}
+            ? copyPt.pleaseConsultStudentsTermEachClassPeriod
+            : copyPt.selectStudentsToConfirmTheLinkInTheClass}
         </p>
       )}
     </div>
@@ -197,15 +198,15 @@ function PeriodSelect({
   const selected = semesterId || "proximo";
   const choices = (periods.data ?? []).map((period) => ({ value: period.id, label: period.name }));
   if (periods.data && !periods.data.some((period) => dateOnly(period.startDate) > model.today))
-    choices.unshift({ value: "proximo", label: "Próximo período" });
+    choices.unshift({ value: "proximo", label: copyPt.nextPeriod });
   return periods.isPending ? (
     <Button size="sm" variant="secondary" disabled>
-      Período letivo
+      {copyPt.schoolPeriod}
     </Button>
   ) : (
     <SelectControl
       name="formation-period"
-      label="Período letivo"
+      label={copyPt.schoolPeriod}
       hideLabel
       value={selected}
       onChange={onChange}
@@ -217,7 +218,9 @@ function OptionsMenu({ model }: ModelProps): ReactElement {
   const { board, ended, prepare, semesterId, setAction } = model;
   return (
     <Popover open={model.setupOpen} onOpenChange={model.setSetupOpen}>
-      <PopoverTrigger render={<Button size="sm" variant="ghost" aria-label="Opções da formação" />}>
+      <PopoverTrigger
+        render={<Button size="sm" variant="ghost" aria-label={copyPt.trainingOptions} />}
+      >
         <Settings2 size={16} />
       </PopoverTrigger>
       <PopoverContent align="end" size="menu">
@@ -228,7 +231,7 @@ function OptionsMenu({ model }: ModelProps): ReactElement {
             nativeButton={false}
             render={<Link href={academicPeriodsUrl} />}
           >
-            <CalendarDays /> Calendário acadêmico
+            <CalendarDays /> {copyPt.academicCalendar}
           </Button>
           {board && !ended && (
             <>
@@ -240,7 +243,7 @@ function OptionsMenu({ model }: ModelProps): ReactElement {
                   setAction({ kind: "plan" });
                 }}
               >
-                <Plus /> Nova turma
+                <Plus /> {copyPt.newClass}
               </Button>
               <Button
                 size="sm"
@@ -251,7 +254,7 @@ function OptionsMenu({ model }: ModelProps): ReactElement {
                   prepare.mutate({ semesterId });
                 }}
               >
-                <Copy /> Atualizar turmas de origem
+                <Copy /> {copyPt.updateSourceClasses}
               </Button>
               <Button
                 size="sm"
@@ -261,7 +264,7 @@ function OptionsMenu({ model }: ModelProps): ReactElement {
                   setAction({ kind: "riskLimit" });
                 }}
               >
-                <TriangleAlert /> Limite de alunos para alerta
+                <TriangleAlert /> {copyPt.studentLimitForAlert}
               </Button>
               <Button
                 size="sm"
@@ -271,7 +274,7 @@ function OptionsMenu({ model }: ModelProps): ReactElement {
                   setAction({ kind: "resetFormation" });
                 }}
               >
-                <RotateCcw /> Reiniciar formação…
+                <RotateCcw /> {copyPt.restartFormationEllipsis}
               </Button>
             </>
           )}
@@ -287,7 +290,7 @@ function FormationError({ model }: ModelProps): ReactElement | null {
     <div role="alert" className={styles.notice}>
       {failure.message}
       <Button variant="ghost" size="sm" disabled={failure.pending} onClick={failure.retry}>
-        Tentar novamente
+        {copyPt.tryAgain2}
       </Button>
     </div>
   );
@@ -300,25 +303,19 @@ function failedOperation({
 }: OrganizationPageModel): { message: string; pending: boolean; retry: () => void } | null {
   if (periods.error)
     return {
-      message: periods.error.data
-        ? periods.error.message
-        : "Não foi possível carregar os períodos letivos.",
+      message: periods.error.data ? periods.error.message : copyPt.couldNotLoadSchoolPeriods,
       pending: periods.isFetching,
       retry: () => void periods.refetch(),
     };
   if (query.error)
     return {
-      message: query.error.data
-        ? query.error.message
-        : "Não foi possível carregar as turmas deste período.",
+      message: query.error.data ? query.error.message : copyPt.unableToLoadClassesOfThisPeriod,
       pending: query.isFetching,
       retry: () => void query.refetch(),
     };
   if (prepare.error && prepare.variables?.semesterId === semesterId)
     return {
-      message: prepare.error.data
-        ? prepare.error.message
-        : "Não foi possível atualizar as turmas de origem.",
+      message: prepare.error.data ? prepare.error.message : copyPt.unableToUpdateSourceClasses,
       pending: prepare.isPending,
       retry: () => prepare.mutate({ semesterId }),
     };
@@ -392,23 +389,23 @@ function CalendarGate(): ReactElement {
   return (
     <div className={styles.gate}>
       <CalendarDays size={28} />
-      <h2>Quando começa o próximo período?</h2>
-      <p>
-        Defina as datas no calendário acadêmico para preparar as turmas e oficializar os vínculos.
-      </p>
+      <h2>{copyPt.whenDoesTheNextPeriodBegin}</h2>
+      <p>{copyPt.setDatesAcademicCalendarPrepareClassesMakeLinksOfficial}</p>
       <Button size="sm" nativeButton={false} render={<Link href={academicPeriodsUrl} />}>
-        Definir período no calendário
+        {copyPt.setPeriodInCalendar}
       </Button>
       {waiting.error && <p role="alert">{waiting.error.message}</p>}
-      {waiting.isPending && <FormationProgress label="Buscando alunos que aguardam o período" />}
+      {waiting.isPending && <FormationProgress label={copyPt.seekingStudentsWhoAwaitThePeriod} />}
       {!!waiting.data?.length && (
         <section>
-          <h3>Aguardando o período · {waiting.data.length}</h3>
+          <h3>
+            {copyPt.waitingForThePeriod} {waiting.data.length}
+          </h3>
           <ul>
             {waiting.data.map((row) => (
               <li key={row.studentId}>
                 <Link href={`/alunos/${row.studentId}`}>{row.student.fullName}</Link> ·{" "}
-                {row.stage?.internalCode ?? "Estágio a definir"}
+                {row.stage?.internalCode ?? copyPt.stageTbd}
               </li>
             ))}
           </ul>

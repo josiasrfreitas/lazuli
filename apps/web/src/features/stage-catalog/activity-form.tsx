@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import type { RouterInputs } from "@lazuli/api";
 import { useState } from "react";
 import { bookPageRange, TEACHING_HOUR_MINUTES } from "@lazuli/domain";
@@ -11,12 +12,12 @@ import type { ProgramActivity, StageDetail, TeachingHour } from "./types";
 import styles from "./workspace.module.css";
 
 export const activityLabels = {
-  LESSON: "Lição",
-  INTRODUCTION: "Introdução",
-  REVIEW: "Revisão",
-  ASSESSMENT: "Prova",
-  VIDEO: "Vídeo",
-  ACTIVITY: "Atividade",
+  LESSON: copyPt.lessonUnit,
+  INTRODUCTION: copyPt.introduction,
+  REVIEW: copyPt.reviewNoun,
+  ASSESSMENT: copyPt.test,
+  VIDEO: copyPt.video,
+  ACTIVITY: copyPt.activity,
 };
 
 const MAX_INSTRUCTIONS_LENGTH = 5000;
@@ -44,7 +45,7 @@ export function ActivityForm(props: ActivityFormProps): React.JSX.Element {
     <EditorFormBody
       compact
       destructive={deleting}
-      saveLabel={deleting ? "Confirmar exclusão" : "Salvar"}
+      saveLabel={deleting ? copyPt.confirmDeletion : copyPt.save}
       title={formTitle(deleting, editing)}
       description={description}
       form={form}
@@ -55,8 +56,10 @@ export function ActivityForm(props: ActivityFormProps): React.JSX.Element {
       {deleting && item ? (
         <>
           <p>
-            Excluir “{item.bookTitle}” desta hora-aula? Distribua os {item.durationMinutes} minutos
-            entre as atividades restantes.
+            {copyPt.deleteQuoted}
+            {item.bookTitle}
+            {copyPt.ofThisLessonHourDistributeThe} {item.durationMinutes}{" "}
+            {copyPt.minutesBetweenTheRemainingActivities}
           </p>
           <DurationFields deleting siblings={siblings} item={item} />
         </>
@@ -84,7 +87,7 @@ export function ActivityForm(props: ActivityFormProps): React.JSX.Element {
 }
 
 function rangeTitle(start: string, end: string): string {
-  return !end || start === end ? "Página " + start : "Páginas " + start + "–" + end;
+  return !end || start === end ? copyPt.page + " " + start : copyPt.pages + " " + start + "–" + end;
 }
 function RangePreview({
   matches,
@@ -110,7 +113,7 @@ function RangePreview({
               .filter((row) => row.page.activities.length > 0)
               .map(({ page }) => (
                 <p key={page.id}>
-                  Pág. {page.number} ·{" "}
+                  {copyPt.pageAbbreviation} {page.number} ·{" "}
                   {page.activities.map((activity) => activity.title).join(", ")}
                 </p>
               ))}
@@ -124,7 +127,7 @@ function readPages(data: FormData): Pick<ProgramActivity, "pageStart" | "pageEnd
   const start = formText(data, "pageStart"),
     end = formText(data, "pageEnd");
   if (end && (!start || Number(end) < Number(start)))
-    throw new Error("Confira as páginas inicial e final.");
+    throw new Error(copyPt.checkTheHomeAndFinalPages);
   return { pageStart: start ? Number(start) : null, pageEnd: end ? Number(end) : null };
 }
 function DurationFields({
@@ -151,22 +154,22 @@ function DurationFields({
     Number(minutes) + Object.values(others).reduce((sum, value) => sum + Number(value), 0);
   return (
     <FormSection
-      title="Distribuição da hora-aula"
+      title={copyPt.lessonHourDistribution}
       description={
         !item && siblings.length > 0
-          ? "Informe a duração da nova atividade e ajuste as demais para somar 60 minutos."
+          ? copyPt.tellDurationNewActivityAdjustRemainingAdd60Minutes
           : undefined
       }
       action={
         <span aria-live="polite" className={styles.durationTotal}>
-          {total} / {TEACHING_HOUR_MINUTES} min
+          {total} / {TEACHING_HOUR_MINUTES} {copyPt.min}
         </span>
       }
     >
       <div className={styles.durationRows}>
         {!deleting && (
           <TextField
-            label="Esta atividade (min)"
+            label={copyPt.thisActivityMin}
             name="minutes"
             type="number"
             inputMode="numeric"
@@ -174,7 +177,7 @@ function DurationFields({
             max={60}
             value={minutes}
             onChange={(event) => setMinutes(event.target.value)}
-            placeholder="Ex.: 10"
+            placeholder={copyPt.eG10}
             required
           />
         )}
@@ -189,7 +192,7 @@ function DurationFields({
             max={60}
             value={others[activity.id]}
             onChange={(event) => setOthers({ ...others, [activity.id]: event.target.value })}
-            placeholder="Ex.: 20"
+            placeholder={copyPt.example20}
             required
           />
         ))}
@@ -199,8 +202,8 @@ function DurationFields({
 }
 
 function formTitle(deleting: boolean, editing: boolean): string {
-  if (deleting) return "Excluir atividade";
-  return editing ? "Editar atividade" : "Inserir atividade";
+  if (deleting) return copyPt.deleteActivity;
+  return editing ? copyPt.editActivity : copyPt.insertActivity;
 }
 
 type ProgramEdit = RouterInputs["teachingPrograms"]["editProgram"];
@@ -223,7 +226,7 @@ function activityCommand(data: FormData, input: SaveActivity): ActivityEdit {
   const { mode, item, followsAssessment, position, stageId, programId, hour, others } = input;
   const minutes = Number(formText(data, "minutes"));
   if (minutes + others.reduce((sum, row) => sum + row.minutes, 0) !== TEACHING_HOUR_MINUTES)
-    throw new Error("Distribua 60 minutos entre as atividades desta hora-aula.");
+    throw new Error(copyPt.distribute60MinutesBetweenActivitiesLessonHour);
   const pages = mode === "pages" ? readPages(data) : { pageStart: null, pageEnd: null };
   const preserved = unchangedPages(item, pages);
   const kind = preserved?.kind ?? activityKind(item, followsAssessment);
@@ -278,20 +281,20 @@ function PageFields({ stage, start, setStart, end, setEnd }: PageFieldsProps): R
       <div className={styles.pages}>
         <TextField
           name="pageStart"
-          label="Página inicial"
+          label={copyPt.home3}
           type="number"
           min={1}
           required
-          placeholder="Ex.: 18"
+          placeholder={copyPt.example18}
           value={start}
           onChange={(event) => setStart(event.target.value)}
         />
         <TextField
           name="pageEnd"
-          label="Até (opcional)"
+          label={copyPt.untilOptional}
           type="number"
           min={Number(start) || 1}
-          placeholder="Ex.: 21"
+          placeholder={copyPt.example21}
           value={end}
           onChange={(event) => setEnd(event.target.value)}
         />
@@ -301,7 +304,7 @@ function PageFields({ stage, start, setStart, end, setEnd }: PageFieldsProps): R
           {matches.length > 0 ? (
             <RangePreview matches={matches} />
           ) : (
-            "Nenhuma página cadastrada nesse intervalo."
+            copyPt.noPagesRegisteredInThisInterval
           )}
         </div>
       )}
@@ -331,18 +334,18 @@ function ActivityFields({
   return (
     <div className={styles.activityFields}>
       <Choice
-        label="Conteúdo da atividade"
+        label={copyPt.contentOfTheActivity}
         options={[
-          { value: "pages", label: "Páginas do livro" },
-          { value: "text", label: "Texto livre" },
+          { value: "pages", label: copyPt.bookPages },
+          { value: "text", label: copyPt.freeText },
         ]}
         value={mode}
         onChange={setMode}
       />
       <TextField
         name="title"
-        label={mode === "pages" ? "Título da atividade (opcional)" : "Título da atividade"}
-        placeholder={mode === "pages" && start ? pageTitle : "Ex.: Conversação em duplas"}
+        label={mode === "pages" ? copyPt.titleOfActivityOptional : copyPt.titleOfActivity}
+        placeholder={mode === "pages" && start ? pageTitle : copyPt.eGDoubleConversation}
         required={mode === "text"}
         maxLength={180}
         value={title}
@@ -350,14 +353,14 @@ function ActivityFields({
       />
       {mode === "pages" && <PageFields {...{ stage, start, setStart, end, setEnd }} />}
       <Field>
-        <Label htmlFor="scheduled-instructions">Instruções (opcional)</Label>
+        <Label htmlFor="scheduled-instructions">{copyPt.instructionsOptional}</Label>
         <Textarea
           id="scheduled-instructions"
           name="instructions"
           rows={4}
           maxLength={MAX_INSTRUCTIONS_LENGTH}
           defaultValue={item?.instructions ?? ""}
-          placeholder="O que o docente deve orientar durante a atividade?"
+          placeholder={copyPt.whatShouldTheTeacherGuideDuringTheActivity}
         />
       </Field>
     </div>
@@ -374,10 +377,10 @@ function DeleteActivityAction({
     <div>
       {hasSiblings ? (
         <Button type="button" size="sm" variant="destructive-ghost" onClick={onDelete}>
-          Excluir atividade
+          {copyPt.deleteActivity}
         </Button>
       ) : (
-        <p className={styles.meta}>Para excluir esta atividade, adicione outra à hora-aula.</p>
+        <p className={styles.meta}>{copyPt.toExcludeActivityAddAnotherOneLessonHour}</p>
       )}
     </div>
   );
@@ -479,7 +482,7 @@ function unchangedPages(
 }
 function activityTitle({ title, mode, pageTitle }: SaveActivity): string {
   const value = title.trim() || (mode === "pages" ? pageTitle : "");
-  if (!value) throw new Error("Informe o título da atividade.");
+  if (!value) throw new Error(copyPt.enterTheTitleOfTheActivity);
   return value;
 }
 

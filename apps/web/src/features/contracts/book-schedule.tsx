@@ -1,5 +1,6 @@
 "use client";
-
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import { useState, type ReactElement, type ReactNode } from "react";
 import { Plus, X } from "lucide-react";
 import {
@@ -68,7 +69,7 @@ export function BookSchedule({
   });
   const setSchedule = (next: ScheduleLine[]): void => change({ ...terms, schedule: next });
   if (quote.net <= 0)
-    return <p className={styles.quiet}>Bolsa integral: este livro não gera cobrança.</p>;
+    return <p className={styles.quiet}>{copyPt.fullScholarshipThereIsNoChargeForThisBook}</p>;
   return (
     <div className={styles.schedule}>
       <ScheduleHeading
@@ -93,7 +94,7 @@ export function BookSchedule({
           disabled={schedule.length >= MAX_SCHEDULE_LINES}
           onClick={() => setSchedule(withLineCount(schedule, schedule.length + 1))}
         >
-          <Plus aria-hidden="true" /> Adicionar parcela
+          <Plus aria-hidden="true" /> {copyPt.addInstallment}
         </Button>
         {(view.length > 1 || view.some((row) => row.totalCents !== row.netCents)) && (
           <ScheduleTotals view={view} />
@@ -142,7 +143,7 @@ function ScheduleAlerts({
       )}
       {methodsFailed && (
         <p role="alert" className={styles.issue}>
-          Não foi possível carregar as formas de pagamento.
+          {copyPt.couldNotLoadPaymentForms}
         </p>
       )}
     </>
@@ -163,7 +164,11 @@ function ScheduleHeading({
   const custom = hasCustomAmounts(schedule);
   return (
     <div className={styles.scheduleHeading}>
-      <h4>{schedule.length === 1 ? "Pagamento único" : `${schedule.length} parcelas da escola`}</h4>
+      <h4>
+        {schedule.length === 1
+          ? copyPt.oneTimePayment
+          : formatMessage(copyPt.formatSchoolInstallments, schedule.length)}
+      </h4>
       {schedule.length > 1 && (
         <Button
           type="button"
@@ -177,7 +182,7 @@ function ScheduleHeading({
             )
           }
         >
-          {custom ? "Dividir igual" : "Ajustar valores"}
+          {custom ? copyPt.splitEqually : copyPt.adjustAmounts}
         </Button>
       )}
     </div>
@@ -206,16 +211,20 @@ function ScheduleTable({
 }): ReactElement {
   const custom = hasCustomAmounts(view.map((row) => row.line));
   return (
-    <div role="table" aria-label={`Parcelas de ${label}`} className={styles.lines}>
+    <div
+      role="table"
+      aria-label={formatMessage(copyPt.formatInstallmentsOf, label)}
+      className={styles.lines}
+    >
       <div role="row" className={styles.columns}>
-        <span role="columnheader">Vencimento</span>
-        <span role="columnheader">Escola recebe</span>
-        <span role="columnheader">Forma</span>
-        <span role="columnheader">No cartão</span>
-        <span role="columnheader">Taxa</span>
-        <span role="columnheader">Aluno paga</span>
+        <span role="columnheader">{copyPt.dueDate}</span>
+        <span role="columnheader">{copyPt.schoolReceives}</span>
+        <span role="columnheader">{copyPt.form}</span>
+        <span role="columnheader">{copyPt.byCard}</span>
+        <span role="columnheader">{copyPt.fee}</span>
+        <span role="columnheader">{copyPt.studentPays}</span>
         <span role="columnheader" className="sr-only">
-          Remover
+          {copyPt.remove}
         </span>
       </div>
       {view.map((row, index) => (
@@ -239,16 +248,16 @@ function ScheduleTotals({ view }: { view: ScheduleLineView[] }): ReactElement {
   return (
     <dl className={styles.totals}>
       <div>
-        <dt>Escola recebe</dt>
+        <dt>{copyPt.schoolReceives}</dt>
         <dd>{money(net)}</dd>
       </div>
       <div>
-        <dt>Taxas</dt>
+        <dt>{copyPt.feesLabelAlt}</dt>
         <dd>{complete ? money(total - net) : "—"}</dd>
       </div>
       <div data-emphasis>
-        <dt>Aluno paga</dt>
-        <dd>{complete ? money(total) : "Confira as taxas"}</dd>
+        <dt>{copyPt.studentPays}</dt>
+        <dd>{complete ? money(total) : copyPt.checkTheFees}</dd>
       </div>
     </dl>
   );
@@ -269,12 +278,12 @@ function ScheduleRow({
   edit: RowEdits;
 }): ReactElement {
   const { index, count, custom } = place;
-  const position = count > 1 ? ` da parcela ${index + 1}` : "";
+  const position = count > 1 ? formatMessage(copyPt.formatOfInstallment, index + 1) : "";
   const { line } = row;
   const onLine = (next: ScheduleLine): void => edit.line(index, next);
   return (
     <div role="row" className={styles.line}>
-      <Cell label="Vencimento">
+      <Cell label={copyPt.dueDate}>
         <Input
           type="date"
           size="compact-responsive"
@@ -283,7 +292,7 @@ function ScheduleRow({
           onChange={(event) => edit.due(index, event.target.value)}
         />
       </Cell>
-      <Cell label="Escola recebe">
+      <Cell label={copyPt.schoolReceives}>
         <AmountCell
           label={`Valor${position}`}
           netCents={row.netCents}
@@ -292,7 +301,7 @@ function ScheduleRow({
           onChange={(amountCents) => edit.amount(index, amountCents)}
         />
       </Cell>
-      <Cell label="Forma">
+      <Cell label={copyPt.form}>
         <MethodSelect
           label={`Forma${position}`}
           methods={options.methods}
@@ -300,19 +309,19 @@ function ScheduleRow({
           onChange={(method) => onLine(withMethod(line, method))}
         />
       </Cell>
-      <Cell label="No cartão">
+      <Cell label={copyPt.byCard}>
         {row.card ? (
           <CardInstallmentsSelect
-            label={`Vezes no cartão${position}`}
+            label={formatMessage(copyPt.formatCardInstallments, position)}
             rates={options.rates}
             value={line.externalInstallments}
             onChange={(times) => onLine(withCardInstallments(line, times))}
           />
         ) : (
-          <span className={styles.quiet}>À vista</span>
+          <span className={styles.quiet}>{copyPt.upfront}</span>
         )}
       </Cell>
-      <Cell label="Taxa">
+      <Cell label={copyPt.fee}>
         <RateInput
           label={`Taxa${position}`}
           value={line.cardFeePct}
@@ -320,7 +329,7 @@ function ScheduleRow({
           onChange={(rate) => onLine(withRate(line, rate))}
         />
       </Cell>
-      <Cell label="Aluno paga">
+      <Cell label={copyPt.studentPays}>
         <StudentPays row={row} />
       </Cell>
       <div role="cell" className={styles.removeCell}>
@@ -345,7 +354,7 @@ function RemoveLine({ index, onRemove }: { index: number; onRemove: () => void }
       type="button"
       variant="ghost"
       size="icon-sm"
-      aria-label={`Remover parcela ${index + 1}`}
+      aria-label={formatMessage(copyPt.formatRemoveInstallment, index + 1)}
       onClick={onRemove}
     >
       <X aria-hidden="true" />
@@ -401,7 +410,7 @@ function MethodSelect({
       onValueChange={(method) => method && onChange(method)}
     >
       <SelectTrigger size="sm" aria-label={label}>
-        <SelectValue placeholder="Selecione" />
+        <SelectValue placeholder={copyPt.select} />
       </SelectTrigger>
       <SelectContent>
         {methods.map((method) => (
@@ -448,16 +457,20 @@ function CardInstallmentsSelect({
 
 function StudentPays({ row }: { row: ScheduleLineView }): ReactElement {
   if (row.totalCents === null)
-    return <span className={styles.issue}>Configure a taxa em Ajustes</span>;
+    return <span className={styles.issue}>{copyPt.setTheFeeInSettings}</span>;
   const fee = row.totalCents - row.netCents;
   const times = row.card && row.line.externalInstallments > 1;
   return (
     <span className={styles.pays}>
       <span className={styles.amount}>
         {money(row.totalCents)}
-        {times && ` em ${row.line.externalInstallments}×`}
+        {times && formatMessage(copyPt.formatInInstallments, row.line.externalInstallments)}
       </span>
-      {fee > 0 && <small>taxa {money(fee)}</small>}
+      {fee > 0 && (
+        <small>
+          {copyPt.feeLabel} {money(fee)}
+        </small>
+      )}
     </span>
   );
 }
@@ -512,7 +525,7 @@ export function BookScheduleSummary({
   const methods = trpc.finance.paymentMethods.useQuery();
   const quote = bookQuote(terms, prices);
   const schedule = terms.schedule ?? [initialScheduleLine];
-  if (quote.net <= 0) return <span>Bolsa integral</span>;
+  if (quote.net <= 0) return <span>{copyPt.fullScholarship}</span>;
   const view = scheduleView({
     schedule,
     netCents: quote.net,
@@ -525,15 +538,15 @@ export function BookScheduleSummary({
     ? totals.reduce<number>((sum, value) => sum + (value ?? 0), 0)
     : null;
   const parts = [
-    schedule.length === 1 ? "1 parcela" : `${schedule.length} parcelas`,
+    schedule.length === 1 ? "1 parcela" : formatMessage(copyPt.formatInstallments, schedule.length),
     methodMix(schedule, methods.data),
-    view[0]?.due ? `a partir de ${formatDateOnlyBR(view[0].due)}` : "",
+    view[0]?.due ? formatMessage(copyPt.formatStarting2, formatDateOnlyBR(view[0].due)) : "",
   ].filter(Boolean);
   return (
     <span>
       {parts.join(" · ")}
       {total !== null && total !== quote.net
-        ? ` · aluno paga ${money(total)} (escola ${money(quote.net)})`
+        ? formatMessage(copyPt.formatStudentPaysSchool, money(total), money(quote.net))
         : ` · ${money(quote.net)}`}
     </span>
   );

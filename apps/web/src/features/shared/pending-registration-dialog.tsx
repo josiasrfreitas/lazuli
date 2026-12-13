@@ -1,4 +1,6 @@
 "use client";
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import type { JSX as ReactJSX } from "react";
 import { ArrowLeft, ArrowRight, Check, CircleAlert, Clock3, Trash2 } from "lucide-react";
 import {
@@ -82,13 +84,13 @@ function PendingRegistrationHeading({
   blocked: boolean;
   hasPendingItems: boolean;
 }): ReactJSX.Element {
-  let title = `Salvar ${entity} antes de fechar?`;
-  let description = "As alterações ainda não foram salvas.";
+  let title = formatMessage(copyPt.formatSaveBeforeClosing, entity);
+  let description = copyPt.changesHaveNotYetBeenSaved;
   if (blocked) {
     title = "Antes de fechar";
     description = "Complete o essencial para salvar.";
   } else if (hasPendingItems) {
-    title = `Salvar ${entity} com pendências?`;
+    title = formatMessage(copyPt.formatSaveWithPendingItems, entity);
     description = "Você pode resolver as pendências depois.";
   }
   return (
@@ -148,19 +150,19 @@ function PendingRegistrationActions({
     <DialogFooter className="sm:flex-wrap">
       {onDiscard && (
         <Button variant="ghost" disabled={pending} onClick={onDiscard}>
-          <Trash2 /> Descartar e fechar
+          <Trash2 /> {copyPt.discardAndClose}
         </Button>
       )}
       <Button variant="secondary" disabled={pending} onClick={onBack}>
-        <ArrowLeft /> Voltar
+        <ArrowLeft /> {copyPt.back2}
       </Button>
       {onResolve ? (
         <Button disabled={pending} onClick={onResolve}>
-          Revisar dados <ArrowRight />
+          {copyPt.reviewData} <ArrowRight />
         </Button>
       ) : (
         <Button loading={pending} onClick={onConfirm}>
-          <Check /> {hasPendingItems ? "Salvar com pendências" : "Salvar e fechar"}
+          <Check /> {hasPendingItems ? copyPt.saveWithToDos : copyPt.saveAndClose}
         </Button>
       )}
     </DialogFooter>
@@ -178,11 +180,11 @@ function BlockingRegistrationItems({
   return (
     <section
       className="mt-5 rounded-lg border border-border p-4"
-      aria-label="Informações obrigatórias pendentes"
+      aria-label={copyPt.compulsoryInformationPending}
     >
       <h3 className="flex items-center gap-2 font-semibold text-heading">
         <CircleAlert className="size-5 shrink-0 text-warning" aria-hidden="true" />
-        Informações obrigatórias pendentes
+        {copyPt.compulsoryInformationPending}
         <span className="ml-auto text-sm">{blockingItems.length}</span>
       </h3>
       <ul className="mt-2 divide-y divide-border">
@@ -220,11 +222,11 @@ function DeferredRegistrationItems({
   return (
     <section
       className="mt-4 rounded-lg border border-border p-4"
-      aria-label="Pode ficar para depois"
+      aria-label={copyPt.youCanStayForAWhile}
     >
       <h3 className="flex items-center gap-2 font-semibold text-muted-foreground">
         <Clock3 className="size-5" aria-hidden="true" />
-        Pode ficar para depois
+        {copyPt.youCanStayForAWhile}
       </h3>
       <ul className="mt-2 divide-y divide-border">
         {pendingItems.map((item, index) => (

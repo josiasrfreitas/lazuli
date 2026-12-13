@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../i18n/pt.json";
 import { forwardRef, type ReactElement, type RefAttributes } from "react";
 
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
@@ -101,7 +101,7 @@ export const DialogContent = forwardRef<HTMLDivElement, DialogContentProps>(
     {
       children,
       className,
-      closeLabel = "Fechar",
+      closeLabel = copyPt.close,
       showCloseButton = true,
       motion = "default",
       ...props

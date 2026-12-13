@@ -1,4 +1,6 @@
 "use client";
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import { useState, type ReactElement } from "react";
 import { QrCode } from "lucide-react";
 import {
@@ -32,8 +34,12 @@ export function AttendanceShareCard({
 }): ReactElement {
   const [open, setOpen] = useState(false);
   const active = status.windows.find((row) => row.active);
-  let description = "Os alunos confirmam pelo celular.";
-  if (active) description = `Recebendo até ${attendanceTime(active.expiresAt)}`;
+  let description = copyPt.theStudentsConfirmItOnThePhone;
+  if (active)
+    description = formatMessage(
+      copyPt.formatAcceptingPaymentsUntil,
+      attendanceTime(active.expiresAt),
+    );
   else if (status.restriction) description = status.restriction;
   const count = status.declarations.length;
   return (
@@ -44,8 +50,9 @@ export function AttendanceShareCard({
         </span>
         <div className={styles.cardText}>
           <span className={styles.cardTitle}>
-            Chamada pelo QR Code
-            {count > 0 && ` · ${count} ${count === 1 ? "confirmação" : "confirmações"}`}
+            {copyPt.calledByQrCode}
+            {count > 0 &&
+              ` · ${count} ${count === 1 ? copyPt.confirmation2 : copyPt.confirmations}`}
           </span>
           <span className={styles.cardStatus}>{description}</span>
         </div>
@@ -55,7 +62,7 @@ export function AttendanceShareCard({
           disabled={disabled || (!active && Boolean(status.restriction))}
           onClick={() => setOpen(true)}
         >
-          {active ? "Mostrar" : "Abrir"}
+          {active ? copyPt.show : copyPt.open}
         </Button>
       </div>
       <Dialog open={open} onOpenChange={setOpen}>
@@ -63,10 +70,9 @@ export function AttendanceShareCard({
           <DialogBackdrop />
           <DialogContent>
             <DialogHeader>
-              <DialogTitle>Chamada pelo QR Code</DialogTitle>
+              <DialogTitle>{copyPt.calledByQrCode}</DialogTitle>
               <DialogDescription>
-                Mostre o código para a turma ou copie o link. Quem confirmar entra como presente na
-                chamada.
+                {copyPt.showCodeClassOrCopyLinkAsPresentAttendance}
               </DialogDescription>
             </DialogHeader>
             <DialogBody>

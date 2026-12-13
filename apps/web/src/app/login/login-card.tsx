@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../../i18n/pt";
 import { MailCheck, Check } from "lucide-react";
 import {
   useEffect,
@@ -19,21 +19,20 @@ import { LoginForm, type LoginMode } from "./login-form";
 import styles from "./login-entrance.module.css";
 
 export type LoginInitialError = "denied" | "verification";
-const DENIED_MESSAGE = "Acesso não autorizado. Fale com a secretaria.";
+const DENIED_MESSAGE = copyPt.accessDeniedContactTheSchoolOffice;
 const SET_PASSWORD_MODE = "set-password";
 const DESCRIPTION: Record<LoginMode, string> = {
-  password: "Entre com seu email e sua senha.",
-  "magic-link": "Receba um link no email para entrar sem senha.",
-  register:
-    "Receba um link no email cadastrado na escola. Ao abrir, você volta aqui para escolher sua senha.",
-  recover: "Enviaremos um link no seu email para você escolher uma nova senha.",
-  reset: "Escolha sua senha para entrar na Lazuli.",
-  "set-password": "Escolha uma senha para os próximos acessos à Lazuli.",
+  password: copyPt.signInWithYourEmailAndPassword,
+  "magic-link": copyPt.getEmailLinkSignWithoutPassword,
+  register: copyPt.weLlSendLinkEmailAddressHereChoosePassword,
+  recover: copyPt.wellEmailYouLinkChooseNewPassword,
+  reset: copyPt.chooseAPasswordToSignInToLazuli,
+  "set-password": copyPt.chooseAPasswordForFutureSignInsToLazuli,
 };
 
 function initialLoginError(error: LoginInitialError | null): string | null {
   if (error === "denied") return DENIED_MESSAGE;
-  if (error === "verification") return "Link inválido ou expirado. Peça um novo abaixo.";
+  if (error === "verification") return copyPt.linkInvalidOrHasExpiredRequestNewOneBelow;
   return null;
 }
 
@@ -265,8 +264,8 @@ function LoginCardHeading({
   invalidReset: boolean;
   definingPassword: boolean;
 }): ReactNode {
-  let heading = invalidReset ? "Solicite um novo link." : title(mode);
-  if (complete) heading = definingPassword ? "Senha salva." : "Confira seu email.";
+  let heading = invalidReset ? copyPt.requestANewLink : title(mode);
+  if (complete) heading = definingPassword ? copyPt.passwordSaved : copyPt.checkYourEmail;
   return (
     <h2
       key={`title-${complete ? "complete" : mode}`}
@@ -313,7 +312,7 @@ function LoginCardMethods({
         }
         role={invalidReset ? "alert" : undefined}
       >
-        {invalidReset ? "Este link é inválido ou expirou." : DESCRIPTION[mode]}
+        {invalidReset ? copyPt.thisLinkIsInvalidOrExpired : DESCRIPTION[mode]}
       </p>
       {error && (
         <p role="alert" className="mt-3 text-body text-marquee-foreground">
@@ -323,7 +322,7 @@ function LoginCardMethods({
       <div key={`methods-${mode}`} className={styles.methods}>
         <div className={styles.controlStack}>
           {invalidReset ? (
-            <Button onClick={() => changeMode(requestMode)}>Solicitar novo link</Button>
+            <Button onClick={() => changeMode(requestMode)}>{copyPt.requestNewLink}</Button>
           ) : (
             <LoginForm
               key={mode}
@@ -338,7 +337,7 @@ function LoginCardMethods({
           )}
           {!invalidReset && definingPassword && error && (
             <Button variant="secondary" onClick={() => changeMode(requestMode)}>
-              Solicitar novo link
+              {copyPt.requestNewLink}
             </Button>
           )}
         </div>
@@ -348,13 +347,13 @@ function LoginCardMethods({
 }
 
 function title(mode: LoginMode): ReactNode {
-  if (mode === "register" || mode === "set-password") return "Cadastre sua senha.";
-  if (mode === "recover") return "Recupere seu acesso.";
-  if (mode === "reset") return "Sua nova senha.";
-  if (mode === "magic-link") return "Entre pelo email.";
+  if (mode === "register" || mode === "set-password") return copyPt.setYourPasswordSentence;
+  if (mode === "recover") return copyPt.getYourAccessBack;
+  if (mode === "reset") return copyPt.yourNewPassword;
+  if (mode === "magic-link") return copyPt.getInThroughTheEmail;
   return (
     <>
-      Boas-vindas <span>de volta.</span>
+      {copyPt.welcome} <span>{copyPt.back3}</span>
     </>
   );
 }
@@ -380,13 +379,13 @@ function LoginComplete({
       </p>
       {!saved && (
         <p className="mt-4 text-body leading-relaxed text-marquee-muted">
-          Se não encontrar o email, confira a caixa de spam.
+          {copyPt.ifYouCanTFindEmailOutSpamBox}
           {passwordEmail &&
             " Abra o link para escolher sua senha no site. Ele vale por 15 minutos."}
         </p>
       )}
       <Button className="mt-5" size="lg" variant={saved ? "primary" : "secondary"} onClick={onBack}>
-        {saved ? "Entrar com minha senha" : "Voltar para o login"}
+        {saved ? copyPt.signInWithMyPassword : copyPt.backToLogin}
       </Button>
     </div>
   );
@@ -394,17 +393,17 @@ function LoginComplete({
 
 function CompleteMessage({ mode, email }: { mode: LoginMode; email: string }): ReactNode {
   if (mode === "reset" || mode === SET_PASSWORD_MODE)
-    return "Tudo pronto. Entre com seu email e sua nova senha.";
+    return copyPt.allSetEnterYourEmailAndNewPassword;
   if (mode === "recover" || mode === "register")
     return (
       <>
-        Se <strong>{email}</strong> tiver acesso à Lazuli, você receberá um link para{" "}
-        {mode === "register" ? "cadastrar" : "recuperar"} sua senha.
+        {copyPt.if} <strong>{email}</strong> {copyPt.haveAccessLazuliYouWillReceiveLink}{" "}
+        {mode === "register" ? "cadastrar" : "recuperar"} {copyPt.yourPassword2}
       </>
     );
   return (
     <>
-      Se <strong>{email}</strong> tiver acesso à Lazuli, você receberá um link para entrar.
+      {copyPt.if} <strong>{email}</strong> {copyPt.youHaveAccessLazuliYouWillReceiveLinkEnter}
     </>
   );
 }

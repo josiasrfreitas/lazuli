@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../../../i18n/pt";
 import { useState, type ReactElement } from "react";
 import type { StudentProfile } from "./logic";
 import type { RegistrationEditTarget } from "./registration-editor";
@@ -19,7 +19,7 @@ export function StudentRegistrationSection({
   const [uploadBusy, setUploadBusy] = useState(false);
   return (
     <div className={styles.registration}>
-      <section className={styles.registrationFacts} aria-label="Informações de cadastro">
+      <section className={styles.registrationFacts} aria-label={copyPt.registrationInformation}>
         <RegistrationFactsSections profile={profile} onEdit={setEditing} />
       </section>
       <div className={styles.registrationDocuments} aria-busy={uploadBusy}>

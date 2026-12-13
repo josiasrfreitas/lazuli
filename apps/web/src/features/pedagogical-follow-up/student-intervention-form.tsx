@@ -1,5 +1,6 @@
 "use client";
-
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import {
   useState,
   type Dispatch,
@@ -109,8 +110,8 @@ function InterventionDialog({
 }): ReactElement {
   return (
     <TaskDialog
-      title="Registrar intervenção"
-      description={`${student.name} · Registre a tratativa realizada.`}
+      title={copyPt.registerIntervention}
+      description={formatMessage(copyPt.formatRecordTheActionTaken, student.name)}
       firstField="intervention-title"
       formId="student-intervention-form"
       submitLabel="Registrar intervenção"
@@ -161,7 +162,7 @@ function submitIntervention({
 function InterventionSources({ model }: { model: Model }): ReactElement {
   const { occurrences, occurrenceIds, validation, save, setOccurrenceIds } = model;
   return (
-    <aside className={styles.sources} aria-label="Selecionar ocorrências motivadoras">
+    <aside className={styles.sources} aria-label={copyPt.selectMotivatingIncidents}>
       <QueryState
         pending={false}
         error={occurrences.error}
@@ -197,7 +198,10 @@ function InterventionTreatment({ model }: { model: Model }): ReactElement {
         staffLoading={options.isPending}
         responsibleHint={
           values.responsibleId === null && suggestion
-            ? `Docente de ${suggestion.classNames.join(", ")}. Você pode alterar.`
+            ? formatMessage(
+                copyPt.formatTeacherForYouCanChangeThis,
+                suggestion.classNames.join(", "),
+              )
             : undefined
         }
         change={(name, value) => {

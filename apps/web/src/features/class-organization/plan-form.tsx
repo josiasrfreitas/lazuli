@@ -1,5 +1,6 @@
 "use client";
-
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import type { JSX as ReactJSX } from "react";
 import { FormationProgress } from "./page-loading";
 import { trpc } from "~/lib/trpc";
@@ -20,8 +21,8 @@ export function ClassPlanForm(props: ClassPlanProps): ReactJSX.Element {
       title={classPlanTitle(props)}
       description={
         props.initialStageId
-          ? "A turma será criada vazia. Depois, confirme a escolha para o aluno."
-          : "Horário, docente e composição podem ser preparados aos poucos."
+          ? copyPt.classWillCreatedEmptyThenConfirmChoiceStudent
+          : copyPt.timetablesTeachersAndCompositionsCanBeGraduallyPrepared
       }
       formId="semester-plan"
       firstField="plan-kind"
@@ -48,9 +49,9 @@ export function ClassPlanForm(props: ClassPlanProps): ReactJSX.Element {
 }
 
 function classPlanTitle({ plan, group }: ClassPlanProps): string {
-  if (plan) return "Editar turma";
-  if (group) return `Formar turma · ${stageLabel(group.stageCode)}`;
-  return "Nova turma";
+  if (plan) return copyPt.editClass;
+  if (group) return formatMessage(copyPt.formatCreateClass, stageLabel(group.stageCode));
+  return copyPt.newClass;
 }
 
 function PlanLoading({
@@ -62,8 +63,8 @@ function PlanLoading({
       key="loading-plan"
       compactHeader
       actionSize="sm"
-      title={plan ? "Editar turma" : "Nova turma"}
-      description="Horário, estágio e docente."
+      title={plan ? copyPt.editClass : copyPt.newClass}
+      description={copyPt.timeStageAndFaculty}
       formId="plan-loading"
       firstField=""
       submitLabel="Salvar turma"
@@ -71,7 +72,7 @@ function PlanLoading({
       pending={false}
       onClose={onClose}
     >
-      <FormationProgress label="Buscando docentes e estágios" />
+      <FormationProgress label={copyPt.seekingTeachersAndStages} />
     </TaskDialog>
   );
 }

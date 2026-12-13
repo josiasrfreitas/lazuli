@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 
 import { Badge } from "@lazuli/ui";
@@ -42,13 +42,13 @@ function PaletteGroup({ group }: { group: ColorGroup }): ReactElement {
         <thead>
           <tr className="border-b border-border text-micro text-muted-foreground">
             <th className="py-1.5 pr-3 font-semibold" scope="col">
-              Papel
+              {copyPt.role}
             </th>
             <th className="w-44 py-1.5 pr-3 font-semibold" scope="col">
-              Claro
+              {copyPt.light}
             </th>
             <th className="w-44 py-1.5 font-semibold" scope="col">
-              Escuro
+              {copyPt.dark}
             </th>
           </tr>
         </thead>
@@ -89,7 +89,7 @@ function PairSample({ pair, theme }: { pair: ContrastPair; theme: Theme }): Reac
           className={`${styles.pair} flex h-8 w-14 shrink-0 items-center justify-center gap-1 rounded-md text-control font-semibold`}
           ref={sample.ref}
         >
-          Aa
+          {copyPt.aa}
           <span className={`${styles.pairMark} size-2 rounded-full`} />
         </span>
       </ThemeScope>
@@ -98,7 +98,9 @@ function PairSample({ pair, theme }: { pair: ContrastPair; theme: Theme }): Reac
           {ratio === null ? "…" : `${ratio.toFixed(2).replace(".", ",")}:1`}
         </span>
         {ratio === null ? null : (
-          <Badge variant={passes ? "success" : "destructive"}>{passes ? "Passa" : "Abaixo"}</Badge>
+          <Badge variant={passes ? "success" : "destructive"}>
+            {passes ? copyPt.pass : copyPt.below}
+          </Badge>
         )}
       </span>
     </span>
@@ -108,23 +110,23 @@ function PairSample({ pair, theme }: { pair: ContrastPair; theme: Theme }): Reac
 function ContrastPairs(): ReactElement {
   return (
     <DesignGroup
-      title="Pares de contraste principais"
+      title={copyPt.mainContrastPairs}
       note="Razão WCAG 2.x calculada no navegador. Texto pede 4,5:1; marcas e contornos, 3:1."
     >
       <table className="w-full text-left text-caption">
         <thead>
           <tr className="border-b border-border text-micro text-muted-foreground">
             <th className="py-1.5 pr-3 font-semibold" scope="col">
-              Par
+              {copyPt.pair}
             </th>
             <th className="w-16 py-1.5 pr-3 font-semibold" scope="col">
-              Mínimo
+              {copyPt.minimum}
             </th>
             <th className="w-44 py-1.5 pr-3 font-semibold" scope="col">
-              Claro
+              {copyPt.light}
             </th>
             <th className="w-44 py-1.5 font-semibold" scope="col">
-              Escuro
+              {copyPt.dark}
             </th>
           </tr>
         </thead>
@@ -137,7 +139,8 @@ function ContrastPairs(): ReactElement {
               <th className="py-1.5 pr-3 font-normal" scope="row">
                 <span className="block text-card-foreground">{pair.label}</span>
                 <code className="font-mono text-micro text-muted-foreground">
-                  --{pair.foreground} sobre --{pair.background}
+                  --{pair.foreground} {copyPt.on}
+                  {pair.background}
                 </code>
               </th>
               <td className="py-1.5 pr-3 font-mono text-micro">
@@ -161,8 +164,8 @@ export function PaletteSection(): ReactElement {
   return (
     <DesignSection
       id="cores"
-      title="Cores"
-      description="Papéis semânticos nos dois temas, lidos dos tokens em CSS. Componentes usam os papéis, nunca as cores de referência."
+      title={copyPt.colors}
+      description={copyPt.semanticPapersBothThemesReadTokensNeverReferenceColors}
     >
       <div className="grid gap-4 xl:grid-cols-2">
         {COLOR_GROUPS.map((group) => (

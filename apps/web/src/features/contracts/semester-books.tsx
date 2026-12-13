@@ -1,4 +1,6 @@
 "use client";
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import {
   Button,
   CurrencyInput,
@@ -63,9 +65,7 @@ export function SemesterBooks({
     <section className={styles.plan}>
       <MaterialStatus material={material} />
       {rows.length === 0 && (
-        <p className={styles.empty}>
-          Nenhum livro neste contrato. Adicione os livros que o aluno vai usar no período.
-        </p>
+        <p className={styles.empty}>{copyPt.noBooksInThisContractAddTheBooksThe}</p>
       )}
       {rows.map((book, index) => (
         <SemesterBookRow
@@ -88,7 +88,7 @@ export function SemesterBooks({
         className="justify-self-start"
         onClick={() => save([...rows, { stageId: null, acquisitionSemester: null }])}
       >
-        <Plus aria-hidden="true" /> Adicionar livro
+        <Plus aria-hidden="true" /> {copyPt.addBook}
       </Button>
       {errors.materialBooks && (
         <p role="alert" className={styles.issue}>
@@ -156,14 +156,16 @@ function MaterialStatus({ material }: { material: SetupMaterial }): ReactElement
     <ul className={styles.status}>
       {current.map((item) => (
         <li key={item.id}>
-          Em uso: <strong>{item.code}</strong>
-          {item.acquired ? ", já adquirido" : ", sem aquisição registrada"}
+          {copyPt.inUseLabel} <strong>{item.code}</strong>
+          {item.acquired ? copyPt.alreadyPurchased : copyPt.noPurchaseRecorded}
         </li>
       ))}
       {next.map((item) => (
         <li key={item.id}>
-          Próximo a adquirir: <strong>{item.code}</strong>,{" "}
-          {item.neededOn ? `até ${formatDateOnlyBR(item.neededOn)}` : "conforme a evolução"}
+          {copyPt.nextToPurchase} <strong>{item.code}</strong>,{" "}
+          {item.neededOn
+            ? formatMessage(copyPt.formatUntil2, formatDateOnlyBR(item.neededOn))
+            : copyPt.asTheStudentProgresses}
         </li>
       ))}
     </ul>
@@ -197,7 +199,9 @@ function SemesterBookRow({
 }: BookRowProps): ReactElement {
   const prices = material.prices.data;
   const stage = catalog.find((item) => item.id === book.stageId);
-  const label = stage ? `${stage.name} · ${stage.internalCode}` : `Livro ${index + 1}`;
+  const label = stage
+    ? `${stage.name} · ${stage.internalCode}`
+    : formatMessage(copyPt.formatBook, index + 1);
   return (
     <article className={styles.book} aria-label={label}>
       <div className={styles.bookHeader}>
@@ -260,7 +264,7 @@ function RemoveBook({ label, onRemove }: { label: string; onRemove: () => void }
         type="button"
         variant="ghost"
         size="icon-sm"
-        aria-label={`Tirar ${label} do contrato`}
+        aria-label={formatMessage(copyPt.formatRemoveFromTheContract, label)}
         onClick={onRemove}
       >
         <Trash2 aria-hidden="true" />
@@ -281,21 +285,18 @@ function BookTiming({
     <div className={styles.bookBody}>
       <SelectControl
         name={`book-timing-${index}`}
-        label="Previsão de compra"
+        label={copyPt.expectedPurchase}
         value={String(book.acquisitionSemester ?? "open")}
         choices={[
-          { value: "open", label: "Data em aberto" },
+          { value: "open", label: copyPt.openDate },
           ...Array.from({ length: periods }, (_entry, semesterIndex) => ({
             value: String(semesterIndex + 1),
-            label: `No ${semesterIndex + 1}º semestre`,
+            label: formatMessage(copyPt.formatInSemester, semesterIndex + 1),
           })),
         ]}
         onChange={onChange}
       />
-      <p className={styles.quiet}>
-        Fica reservado no contrato, sem cobrança. A cobrança pode ser criada depois, na ficha do
-        aluno.
-      </p>
+      <p className={styles.quiet}>{copyPt.reservedInTheContractAtNoChargeYouCan}</p>
     </div>
   );
 }
@@ -316,7 +317,7 @@ function repricedBook(
   try {
     bookQuote(candidate, prices);
   } catch (error_) {
-    error = error_ instanceof Error ? error_.message : "Confira o valor do livro.";
+    error = error_ instanceof Error ? error_.message : copyPt.checkTheBookPrice;
   }
   return { book: { ...book, acquisition: candidate }, error };
 }
@@ -335,7 +336,7 @@ function BookPrice({
   const value = terms ? (terms.priceOverrideCents ?? reference) : (book.agreedPriceCents ?? null);
   return (
     <Field name={`book-price-${index}`} render={<div className={styles.price} />}>
-      <Label>Valor combinado</Label>
+      <Label>{copyPt.combinedValue}</Label>
       <CurrencyInput
         size="compact-responsive"
         name={`book-price-${index}`}
@@ -351,7 +352,11 @@ function BookPrice({
         <FieldError match>{error}</FieldError>
       ) : (
         reference !== null &&
-        value !== reference && <small className={styles.quiet}>Tabela {money(reference)}</small>
+        value !== reference && (
+          <small className={styles.quiet}>
+            {copyPt.table} {money(reference)}
+          </small>
+        )
       )}
     </Field>
   );
@@ -370,10 +375,10 @@ function SemesterBookPayment({
   const deferredValue = index === 0 ? "1" : "open";
   return (
     <div className={styles.mode}>
-      <span className={styles.modeLabel}>Cobrança</span>
+      <span className={styles.modeLabel}>{copyPt.charge}</span>
       <SegmentedControl
         size="sm"
-        aria-label={`Cobrança do livro ${index + 1}`}
+        aria-label={formatMessage(copyPt.formatChargeForBook, index + 1)}
         disabled={!book.stageId}
         value={book.stageId ? paymentMode : null}
         onValueChange={(mode) => {
@@ -382,9 +387,9 @@ function SemesterBookPayment({
           update(bookForPayment({ book, value, catalog, prices }));
         }}
       >
-        <SegmentedControlItem value="later">Só prever</SegmentedControlItem>
+        <SegmentedControlItem value="later">{copyPt.planOnly}</SegmentedControlItem>
         <SegmentedControlItem value="now" disabled={!book.stageId || !prices}>
-          Criar recebível
+          {copyPt.createReceivable}
         </SegmentedControlItem>
       </SegmentedControl>
     </div>

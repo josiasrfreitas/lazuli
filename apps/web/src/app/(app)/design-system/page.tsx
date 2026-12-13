@@ -1,10 +1,11 @@
+import copyPt from "../../../i18n/pt";
 import type { Metadata } from "next";
 import type { ReactElement } from "react";
 
 import { DesignSystemPage } from "~/features/design-system/design-system-page";
 import { requireRole } from "~/lib/require-role";
 
-export const metadata: Metadata = { title: "Design system" };
+export const metadata: Metadata = { title: copyPt.designSystem };
 
 /**
  * Reference page for the Pedra design system. Deliberately outside the navigation, the command

@@ -1,4 +1,6 @@
 "use client";
+import { formatMessage } from "../../../i18n/format-message";
+import copyPt from "../../../i18n/pt";
 import { useState, type ReactElement } from "react";
 import Link from "next/link";
 import { Badge, SegmentedControl, SegmentedControlItem } from "@lazuli/ui";
@@ -20,9 +22,9 @@ export type IndicatorStudent = MetricStudent & {
 };
 type Order = "situation" | "attendance" | "grades" | "name";
 const ORDERS: Record<Order, string> = {
-  situation: "Situação",
-  attendance: "Frequência",
-  grades: "Média",
+  situation: copyPt.status,
+  attendance: copyPt.attendance,
+  grades: copyPt.average,
   name: "Nome",
 };
 const TONE_BADGE = {
@@ -78,7 +80,7 @@ export function IndicatorStudents({
     <div className={styles.students}>
       <div className={styles.studentsTools}>
         <span className={styles.toolLabel} id="indicator-order">
-          Ordenar por
+          {copyPt.sortBy}
         </span>
         <SegmentedControl
           size="sm"
@@ -96,21 +98,23 @@ export function IndicatorStudents({
         </SegmentedControl>
       </div>
       {sorted.length === 0 ? (
-        <p className={styles.quiet}>Nenhum aluno atual nesta seleção.</p>
+        <p className={styles.quiet}>{copyPt.noCurrentStudentsInThisSelection}</p>
       ) : (
         <table className={styles.table}>
           <caption className="sr-only">
-            Alunos atuais com saúde, frequência do semestre, frequência dos últimos {days} dias,
-            média das notas e ocorrências
+            {copyPt.currentStudentsHealthSemesterAttendanceAttendanceLast} {days}{" "}
+            {copyPt.daysAverageOfGradesAndIncidents}
           </caption>
           <thead>
             <tr>
-              <th scope="col">Aluno</th>
-              <th scope="col">Situação</th>
-              <th scope="col">Frequência</th>
-              <th scope="col">Últimos {days} dias</th>
-              <th scope="col">Média</th>
-              <th scope="col">Ocorrências</th>
+              <th scope="col">{copyPt.student}</th>
+              <th scope="col">{copyPt.status}</th>
+              <th scope="col">{copyPt.attendance}</th>
+              <th scope="col">
+                {copyPt.last} {days} {copyPt.days}
+              </th>
+              <th scope="col">{copyPt.average}</th>
+              <th scope="col">{copyPt.incidents}</th>
             </tr>
           </thead>
           <tbody>
@@ -147,12 +151,12 @@ function StudentRow({ row, days }: { row: IndicatorStudent; days: number }): Rea
         <RatioBar
           ratio={rate ?? 0}
           tone={ratioTone(rate)}
-          label={`Frequência no semestre: ${formatRate(rate)}`}
+          label={formatMessage(copyPt.formatSemesterAttendance, formatRate(rate))}
         />
       </td>
-      <td data-label={`Últimos ${days} dias`} className={styles.numeric}>
+      <td data-label={formatMessage(copyPt.formatLastDays, days)} className={styles.numeric}>
         {recent === null ? (
-          <span className={styles.muted}>Sem chamada</span>
+          <span className={styles.muted}>{copyPt.attendanceNotTaken}</span>
         ) : (
           <>
             <span data-tone={ratioTone(recent)}>{formatRate(recent)}</span>
@@ -174,7 +178,7 @@ function StudentRow({ row, days }: { row: IndicatorStudent; days: number }): Rea
       </td>
       <td data-label="Ocorrências" className={styles.numeric}>
         {row.occurrences === 0 ? (
-          <span className={styles.muted}>Nenhuma</span>
+          <span className={styles.muted}>{copyPt.none2}</span>
         ) : (
           <span data-tone={row.pending > 0 ? "warning" : undefined}>
             {occurrenceLabel(row.occurrences, row.pending)}

@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import { useEffect, useState, type ReactElement } from "react";
 import { ArrowLeft, ArrowRight, Check, FileText, LoaderCircle } from "lucide-react";
 import { ToastAlert, Button } from "@lazuli/ui";
@@ -42,8 +43,8 @@ export function DocumentMobilePage(): ReactElement {
             variant="ghost"
             size="icon-sm"
             disabled={busy}
-            aria-label="Voltar aos anexos"
-            title="Voltar aos anexos"
+            aria-label={copyPt.backToAttachments}
+            title={copyPt.backToAttachments}
             onClick={() => setSelected(null)}
           >
             <ArrowLeft aria-hidden="true" />
@@ -96,16 +97,15 @@ function MobilePageContent({
   if (state.error === "closed")
     return (
       <>
-        <h1>Sessão encerrada</h1>
-        <p>
-          Abra um novo QR code no cadastro para continuar. Os arquivos enviados continuam no
-          sistema.
-        </p>
+        <h1>{copyPt.sessionEnded}</h1>
+        <p>{copyPt.openNewQrCodeRegistryContinueUploadedRemainSystem}</p>
       </>
     );
   return (
     <>
-      {state.error && <ToastAlert variant="warning">Sem conexão. Tentando novamente…</ToastAlert>}
+      {state.error && (
+        <ToastAlert variant="warning">{copyPt.noConnectionTryingAgainEllipsis}</ToastAlert>
+      )}
       {selected ? (
         <MobileSelectedDocument
           token={token}
@@ -179,11 +179,11 @@ function MobileDocumentActions({
   return (
     <div className={styles.actions}>
       <Button type="button" variant="secondary" onClick={() => setSelected(null)}>
-        Continuar com os anexos
+        {copyPt.continueWithAttachments}
       </Button>
       {!isDocumentProcessing(result) && (
         <Button type="button" variant="ghost" disabled={busy} onClick={() => setEditing(true)}>
-          Trocar arquivo
+          {copyPt.exchangeFile}
         </Button>
       )}
       <DeleteDocumentButton
@@ -238,11 +238,11 @@ function MobileDocumentList({
   return (
     <>
       <header>
-        <h1>Documentos do cadastro</h1>
+        <h1>{copyPt.registerDocuments}</h1>
         <p>
           {token
-            ? "Envie fotos ou PDFs por aqui. Os arquivos aparecerão no cadastro aberto no computador."
-            : "Abra esta página pelo QR code do cadastro."}
+            ? copyPt.sendPhotosOrPdfsHereFilesOpenLogComputer
+            : copyPt.openPageThroughQrCodeRegistration}
         </p>
       </header>
       {session && (
@@ -257,13 +257,10 @@ function MobileDocumentList({
           ))}
         </div>
       )}
-      {token && !session && <p role="status">Abrindo sessão…</p>}
+      {token && !session && <p role="status">{copyPt.openingSession}</p>}
       {token && (
         <>
-          <p>
-            JPG, PNG ou PDF. PDFs de até 5 MB são enviados inteiros; confira os dados manualmente.
-            Fotos de identidades (RG ou CIN) passam pela leitura automática.
-          </p>
+          <p>{copyPt.jpgPngOrPdfPdfsUpTo5MbLabel}</p>
           <DocumentReviewNotice />
         </>
       )}

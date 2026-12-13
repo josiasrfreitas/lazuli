@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import {
   useRef,
   useState,
@@ -69,7 +70,7 @@ export function CapacityDialog({
             action={
               <Button size="sm" type="submit" disabled={save.isPending}>
                 <Check aria-hidden="true" />
-                {save.isPending ? "Salvando…" : "Salvar"}
+                {save.isPending ? copyPt.savingEllipsis : copyPt.save}
               </Button>
             }
             change={(next) => {
@@ -84,7 +85,7 @@ export function CapacityDialog({
                 capacity: Number(value),
               });
               if (!result.success) {
-                setError(result.error.issues[0]?.message ?? "Informe uma capacidade válida.");
+                setError(result.error.issues[0]?.message ?? copyPt.pleaseInformAValidCapacity);
                 first.current?.focus();
                 return;
               }
@@ -123,12 +124,12 @@ export function CapacityForm({
           <div className="flex items-end gap-3">
             <div className="min-w-0">
               <Field>
-                <Label htmlFor="class-capacity">Capacidade máxima</Label>
+                <Label htmlFor="class-capacity">{copyPt.maximumCapacity}</Label>
                 <Input
                   ref={first}
                   id="class-capacity"
                   name="capacity"
-                  placeholder="Ex.: 16"
+                  placeholder={copyPt.eG16}
                   autoComplete="off"
                   inputMode="numeric"
                   size="sm"
@@ -144,11 +145,11 @@ export function CapacityForm({
             {action}
           </div>
           <p className="text-caption text-muted-foreground">
-            As matrículas existentes serão mantidas.
+            {copyPt.existingEnrollmentsWillBeMaintained}
           </p>
           {Number(value) > 0 && Number(value) < occupancy && (
             <p role="status" className="text-caption text-warning">
-              A turma ficará acima da capacidade informada.
+              {copyPt.theClassWillBeAboveTheInformedCapacity}
             </p>
           )}
         </div>
@@ -163,11 +164,11 @@ function CapacityHeader({ detail }: { detail: RouterOutputs["classes"]["byId"] }
       <DialogTitle>
         <span className="flex items-center gap-2">
           <UsersRound aria-hidden="true" className="size-5 shrink-0" />
-          Editar capacidade máxima
+          {copyPt.editMaximumCapacity}
         </span>
       </DialogTitle>
       <DialogDescription>
-        {detail.portalClassName} · {detail.occupancy} matrículas ativas
+        {detail.portalClassName} · {detail.occupancy} {copyPt.activeEnrollments}
       </DialogDescription>
     </DialogHeader>
   );

@@ -1,4 +1,6 @@
 "use client";
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import { useState, type ReactElement } from "react";
 import type { RouterOutputs } from "@lazuli/api";
 import type { DataTableColumn, DataTableState } from "@lazuli/ui";
@@ -42,15 +44,15 @@ export function EmployeesPage(): ReactElement {
   return (
     <>
       <DataTablePage
-        title="Colaboradores"
-        summary={data ? `${data.total} colaboradores` : undefined}
+        title={copyPt.staff}
+        summary={data ? formatMessage(copyPt.formatStaffMembers, data.total) : undefined}
         controls={
           <div className="flex flex-wrap items-center gap-2">
             <div className="w-full sm:w-56">
               <TableSearch
                 name="employee-search"
-                label="Buscar colaborador"
-                placeholder="Buscar por nome"
+                label={copyPt.searchStaffMember}
+                placeholder={copyPt.searchByName}
                 value={search}
                 onCommit={(value) => {
                   setSearch(value);
@@ -61,14 +63,14 @@ export function EmployeesPage(): ReactElement {
             <TableFilters fields={fields} onClearAll={clearFilters} />
             <Button size="compact-responsive" onClick={() => setSelected("new")}>
               <Plus />
-              Novo colaborador
+              {copyPt.newStaffMember}
             </Button>
           </div>
         }
       >
         <DataTable
           errorTitle="Não foi possível carregar os colaboradores"
-          label="Colaboradores"
+          label={copyPt.staff}
           columns={employeeColumns({ setSelected, today: data?.today ?? "" })}
           onRowClick={(row) => setSelected(row.id)}
           state={employeeState({
@@ -77,8 +79,8 @@ export function EmployeesPage(): ReactElement {
             isError: query.isError,
           })}
           empty={{
-            title: "Nenhum colaborador cadastrado",
-            description: "Cadastre a primeira pessoa da equipe.",
+            title: copyPt.noRegisteredStaffMember,
+            description: copyPt.listTheFirstPersonOnTheTeam,
           }}
           onRetry={() => void query.refetch()}
           pagination={{
@@ -120,7 +122,7 @@ function employeeColumns({
   return [
     {
       id: "name",
-      header: "Nome",
+      header: copyPt.name,
       width: "wide",
       cell: (row) => (
         <button
@@ -134,24 +136,24 @@ function employeeColumns({
     },
     {
       id: "area",
-      header: "Área",
+      header: copyPt.area,
       cell: (row) =>
-        row.employeeProfile?.area ? AREA_LABELS[row.employeeProfile.area] : "A preencher",
+        row.employeeProfile?.area ? AREA_LABELS[row.employeeProfile.area] : copyPt.filling,
     },
     {
       id: "job",
-      header: "Cargo",
-      cell: (row) => row.employeeProfile?.jobTitle || "A preencher",
+      header: copyPt.jobTitle,
+      cell: (row) => row.employeeProfile?.jobTitle || copyPt.filling,
     },
-    { id: "email", header: "E-mail", width: "wide", cell: (row) => row.email },
+    { id: "email", header: copyPt.email, width: "wide", cell: (row) => row.email },
     {
       id: "teaches",
-      header: "Atuação docente",
+      header: copyPt.teaching,
       cell: (row) =>
         row.teacherProfile && !row.teacherProfile.deletedAt ? (
           <TeacherStatus departure={row.teacherProfile.departureDate} today={today} />
         ) : (
-          "Sem perfil"
+          copyPt.noProfile
         ),
     },
   ];
@@ -170,16 +172,18 @@ function EditEmployee({ id, close }: { id: string; close: () => void }): ReactEl
         <DialogBackdrop />
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Cadastro do colaborador</DialogTitle>
+            <DialogTitle>{copyPt.membershipOfTheEmployee}</DialogTitle>
             <DialogDescription role="status">
-              {query.error ? query.error.message : "Abrindo cadastro…"}
+              {query.error ? query.error.message : copyPt.openingARecord}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button variant="secondary" onClick={close}>
-              Fechar
+              {copyPt.close}
             </Button>
-            {query.error && <Button onClick={() => void query.refetch()}>Tentar novamente</Button>}
+            {query.error && (
+              <Button onClick={() => void query.refetch()}>{copyPt.tryAgain2}</Button>
+            )}
           </DialogFooter>
         </DialogContent>
       </DialogPortal>
@@ -199,7 +203,7 @@ function useEmployeeFilters(resetPage: () => void): EmployeeFilters {
   const fields: TableFilterField[] = [
     {
       id: "area",
-      label: "Área",
+      label: copyPt.area,
       kind: "options",
       options: Object.entries(AREA_LABELS).map(([id, label]) => ({ id, label })),
       selected: areas,
@@ -218,12 +222,12 @@ function useEmployeeFilters(resetPage: () => void): EmployeeFilters {
     },
     {
       id: "profile",
-      label: "Perfil docente",
+      label: copyPt.teacherProfile,
       kind: "options",
       selectionMode: "single",
       options: [
-        { id: "with", label: "Com perfil docente" },
-        { id: "without", label: "Sem perfil docente" },
+        { id: "with", label: copyPt.withATeachingProfile },
+        { id: "without", label: copyPt.noTeacherProfile },
       ],
       selected: profile,
       onChange: (values) => {

@@ -1,3 +1,4 @@
+import copyPt from "../i18n/pt";
 /**
  * Presentation formatters shared by the whole app. Money arrives from the BFF in
  * cents and dates as instants; both are rendered in pt-BR / America/São_Paulo so
@@ -32,7 +33,7 @@ export function abbreviatedPersonName(fullName: string): string {
 
 export function pptTeacherLabel(name: string | null): string {
   const teacher = abbreviatedPersonName(name ?? "");
-  return teacher ? `PPT/${teacher}` : "PPT/Docente a definir";
+  return teacher ? `PPT/${teacher}` : copyPt.pptTeacherTbd;
 }
 
 const NAME_PARTICLES = new Set(["da", "de", "do", "das", "dos", "e"]);

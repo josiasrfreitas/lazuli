@@ -1,3 +1,5 @@
+import { formatMessage } from "../../../i18n/format-message";
+import copyPt from "../../../i18n/pt";
 import type { ReactElement } from "react";
 import { Button } from "@lazuli/ui";
 import { trpc } from "~/lib/trpc";
@@ -22,12 +24,11 @@ export function EnrollmentGradeAverage({
   );
   return (
     <section
-      aria-label="Média geral do estágio atual"
+      aria-label={copyPt.overallAverageOfCurrentStage}
       className="flex min-w-0 flex-col gap-2 border-l border-border/60 pl-4 sm:pl-5"
     >
-      <MetricHeading label="Média geral">
-        Média aritmética de todas as notas lançadas no estágio atual, incluindo recuperação. Notas
-        ainda não lançadas ficam fora do cálculo.
+      <MetricHeading label={copyPt.overallAverage}>
+        {copyPt.arithmeticAverageAllGradesReleasedCurrentAreOutCalculation}
       </MetricHeading>
       <GradeAverageContent
         pending={Boolean(progressId) && query.isPending}
@@ -60,15 +61,15 @@ function GradeAverageContent({
   if (pending)
     return (
       <div className="min-h-10" role="status">
-        <span className="sr-only">Carregando média</span>
+        <span className="sr-only">{copyPt.averageLoading}</span>
       </div>
     );
   if (error)
     return (
       <div className="grid gap-1">
-        <p className="text-sm text-muted-foreground">Média indisponível</p>
+        <p className="text-sm text-muted-foreground">{copyPt.averageNotAvailable}</p>
         <Button variant="link" size="compact-responsive" onClick={retry}>
-          Tentar novamente
+          {copyPt.tryAgain2}
         </Button>
       </div>
     );
@@ -82,9 +83,11 @@ function GradeAverageReading({ grades }: { grades: readonly { score: number }[] 
         {gradeLabel(gradeAverage(grades))}
       </p>
       <p className="text-caption text-muted-foreground">
-        {grades.length > 0 ? `${grades.length} notas · estágio atual` : "Sem notas lançadas"}
+        {grades.length > 0
+          ? formatMessage(copyPt.formatGradesCurrentStage, grades.length)
+          : copyPt.noGradesReleased}
       </p>
-      <p className="text-caption text-muted-foreground">de 100 pontos possíveis</p>
+      <p className="text-caption text-muted-foreground">{copyPt.value100PossiblePoints}</p>
     </div>
   );
 }

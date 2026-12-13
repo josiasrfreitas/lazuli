@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import Image from "next/image";
 import type { ReactNode } from "react";
 
@@ -110,7 +111,7 @@ function TeacherWordmark({ onNavy }: { onNavy: boolean }): ReactNode {
         x="165"
         y="97"
       >
-        professor
+        {copyPt.teacher3}
       </text>
     </svg>
   );
@@ -130,7 +131,7 @@ export function BrandSignature({
 }): ReactNode {
   return (
     <p
-      aria-label={teacher ? "Lazuli Professor" : "Lazuli"}
+      aria-label={teacher ? "Lazuli Professor" : copyPt.lazuli}
       className="flex items-center"
       role="img"
     >

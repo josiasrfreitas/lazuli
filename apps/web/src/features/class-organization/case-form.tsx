@@ -1,5 +1,6 @@
 "use client";
-
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 import { useState, type FormEvent, type ReactElement } from "react";
@@ -31,29 +32,23 @@ type Props = {
   onSaved: () => Promise<void>;
 };
 const narratives: Record<Kind, [string, string]> = {
-  RISK: [
-    "O que motivou a sinalização?",
-    "Ex.: deixou de participar das atividades nas últimas aulas.",
-  ],
+  RISK: [copyPt.whatMotivatedTheSignaling, copyPt.eGNoLongerParticipatingActivitiesLastLessons],
   BLOCK: [
-    "O que impede a continuidade na turma?",
-    "Ex.: o novo horário de trabalho coincide com as aulas.",
+    copyPt.whatsToStopTheContinuityOfTheClass,
+    copyPt.forExampleTheNewWorkingHoursCoincideWithLessons,
   ],
   SCHEDULE_RISK: [
-    "O que pode exigir uma troca de horário?",
-    "Ex.: o aluno começa um novo turno de trabalho no próximo mês.",
+    copyPt.whatCanRequireAScheduleChange,
+    copyPt.exampleStudentStartsNewShiftNextMonth,
   ],
-  CHANGE_REQUEST: ["Relato do aluno", "O que foi conversado sobre a troca?"],
-  RETRACT_REQUEST: ["O que mudou?", "Descreva por que o aluno retirou o pedido."],
-  UNBLOCK: ["Como o impedimento foi resolvido?", "Ex.: a família conseguiu ajustar o horário."],
-  CONTACT: ["Com quem e como foi a tentativa?", "Ex.: liguei para a responsável pelo aluno."],
-  HANDOFF: ["Motivo do encaminhamento", "Ex.: a família pediu para rever o valor da mensalidade."],
-  REVIEW: [
-    "O que sustenta essa avaliação?",
-    "Ex.: a família confirmou que consegue cumprir o acordo.",
-  ],
-  AGREEMENT: ["O que foi negociado?", "Ex.: a família combinou uma redução das parcelas."],
-  NOTE: ["Observação da equipe", "Descreva o que precisa ficar registrado."],
+  CHANGE_REQUEST: [copyPt.studentReport, copyPt.whatWasDiscussedAboutTheExchange],
+  RETRACT_REQUEST: [copyPt.whatsChanged, copyPt.describeWhyTheStudentWithdrewTheRequest],
+  UNBLOCK: [copyPt.howWasTheImpedimentSolved, copyPt.exampleFamilyHasManagedSetTime],
+  CONTACT: [copyPt.whoAndHowWasTheAttempt, copyPt.iCalledTheStudentManager],
+  HANDOFF: [copyPt.reasonForReferral, copyPt.forExampleTheFamilyAskedToReviewTheTuition],
+  REVIEW: [copyPt.whatSupportsThisAssessment, copyPt.exampleFamilyHasConfirmedTheyCanKeepDeal],
+  AGREEMENT: [copyPt.whatWasNegotiated, copyPt.exampleFamilyCombinedReductionInstallments],
+  NOTE: [copyPt.teamObservation, copyPt.describeWhatNeedsToBeRecorded],
 };
 
 function kindOptions(
@@ -62,18 +57,18 @@ function kindOptions(
   const options: Partial<Record<Kind, string>> =
     props.mode === "signal"
       ? {
-          RISK: "Risco de saída",
-          SCHEDULE_RISK: "Risco de troca de horário",
-          ...(props.hasBlock ? { UNBLOCK: "Resolver impedimento" } : {}),
+          RISK: copyPt.dropoutRisk,
+          SCHEDULE_RISK: copyPt.timeChangeRisk,
+          ...(props.hasBlock ? { UNBLOCK: copyPt.solveDeficiency } : {}),
         }
       : {
-          CONTACT: "Contato",
-          HANDOFF: "Encaminhamento",
-          AGREEMENT: "Negociação",
-          ...(props.hasRisk ? { REVIEW: "Reavaliação do risco" } : {}),
-          CHANGE_REQUEST: "Pedido de troca",
-          ...(props.hasRequest ? { RETRACT_REQUEST: "Retirar pedido" } : {}),
-          NOTE: "Observação",
+          CONTACT: copyPt.contact,
+          HANDOFF: copyPt.referral2,
+          AGREEMENT: copyPt.negotiation,
+          ...(props.hasRisk ? { REVIEW: copyPt.reassessmentOfRisk } : {}),
+          CHANGE_REQUEST: copyPt.exchangeRequest,
+          ...(props.hasRequest ? { RETRACT_REQUEST: copyPt.withdrawRequest } : {}),
+          NOTE: copyPt.note,
         };
   return options;
 }
@@ -88,9 +83,9 @@ export function CaseForm(props: Props): ReactElement {
   const teacher = trpc.teacherWorkspace.signalFormationRisk.useMutation({ onSuccess: saved });
   const pending = staff.isPending || teacher.isPending;
   const title = {
-    teacher: "Sinalizar risco de saída",
-    signal: "Sinalizar risco",
-    intervention: "Registrar intervenção",
+    teacher: copyPt.signalExitRisk,
+    signal: copyPt.signalRisk,
+    intervention: copyPt.registerIntervention,
   }[props.mode];
   return (
     <TaskDialog
@@ -249,13 +244,13 @@ export function CaseEntryForm(props: EntryProps): ReactElement {
       {props.mode !== "teacher" && (
         <SelectControl
           name="case-kind"
-          label="Tipo de registro"
+          label={copyPt.registrationType}
           value={kind}
           choices={Object.entries(options).map(([value, label]) => ({ value, label }))}
           onChange={chooseKind}
         />
       )}
-      <FormSection title={props.mode === "teacher" ? "Sinalização" : options[kind]}>
+      <FormSection title={props.mode === "teacher" ? copyPt.flag : options[kind]}>
         <EventFields kind={kind} field={field} />
         {(kind === "HANDOFF" || kind === "AGREEMENT") && (
           <div className="grid justify-items-start gap-2">
@@ -270,11 +265,11 @@ export function CaseEntryForm(props: EntryProps): ReactElement {
                     href={props.financeHref}
                     target="_blank"
                     rel="noopener"
-                    aria-label="Abrir Financeiro em outra aba"
+                    aria-label={copyPt.openFinancialInAnotherTab}
                   />
                 }
               >
-                Abrir Financeiro <ArrowUpRight />
+                {copyPt.openFinancial} <ArrowUpRight />
               </Button>
             )}
           </div>
@@ -292,35 +287,43 @@ function EventFields({ kind, field }: FieldsProps): ReactElement {
       {kind === "CHANGE_REQUEST" && (
         <Choices
           {...field("outcome")}
-          label="Motivo da troca"
-          options={{ Horário: "Horário", Modalidade: "Modalidade", Adaptação: "Adaptação" }}
+          label={copyPt.reasonForTheExchange}
+          options={{
+            Horário: copyPt.timeSlot2,
+            Modalidade: copyPt.format2,
+            Adaptação: copyPt.adaptation,
+          }}
         />
       )}
       {kind === "REVIEW" && (
         <Choices
           {...field("reassessment")}
-          label="Como está o risco de saída?"
-          options={{ CONTINUES: "Continua", CHANGED: "Mudou", RESOLVED: "Resolvido" }}
-          error={field("reassessment").error && "Selecione a situação do risco."}
+          label={copyPt.howsTheExitRisk}
+          options={{
+            CONTINUES: copyPt.continues,
+            CHANGED: copyPt.changed,
+            RESOLVED: copyPt.resolved,
+          }}
+          error={field("reassessment").error && copyPt.selectTheRiskStatus}
         />
       )}
       <NarrativeField {...field("narrative")} label={label} placeholder={placeholder} />
       {kind === "HANDOFF" && (
         <TextControl
           {...field("nextOwner")}
-          label="Quem assume o próximo passo?"
-          placeholder="Nome da pessoa ou equipe"
+          label={copyPt.whosTakingTheNextStep}
+          placeholder={copyPt.nameOfPersonOrTeam}
         />
       )}
       {(kind === "CONTACT" || kind === "HANDOFF") && (
         <NarrativeField
           {...field("outcome")}
           rows={2}
-          label={kind === "CONTACT" ? "Resultado da tentativa" : "Próximo passo combinado"}
+          label={kind === "CONTACT" ? copyPt.resultOfTheAttempt : copyPt.nextCombinedStep}
           placeholder={
             kind === "CONTACT"
-              ? "Ex.: ligação sem resposta."
-              : "Ex.: o Financeiro retorna à família até sexta-feira."
+              ? copyPt.eGUnansweredCall
+              : copyPt.exampleFinancialCompanyReturnsFamilyFriday
           }
         />
       )}
@@ -335,16 +338,16 @@ function RiskEventFields({ field }: Pick<FieldsProps, "field">): ReactElement {
         {...field("riskReason")}
         value={field("riskReason").value || "unknown"}
         onChange={(value) => field("riskReason").onChange(value === "unknown" ? "" : value)}
-        label="Motivo do risco de saída"
+        label={copyPt.reasonForExitRisk}
         choices={[
-          { value: "unknown", label: "Ainda não identificado" },
+          { value: "unknown", label: copyPt.notYetIdentified },
           ...Object.entries(exitRiskReasonLabels).map(([value, label]) => ({ value, label })),
         ]}
       />
       <Choices
         {...field("verbalReport")}
-        label="O aluno ou a família falou em sair?"
-        options={{ yes: "Sim", no: "Não" }}
+        label={copyPt.didTheStudentOrFamilyTalkAboutLeaving}
+        options={{ yes: copyPt.yes, no: copyPt.no }}
       />
     </>
   );
@@ -367,31 +370,38 @@ function FinanceChoice({
     { id },
     { refetchOnWindowFocus: "always" },
   );
-  if (records.isPending) return <p role="status">Buscando negociações…</p>;
+  if (records.isPending) return <p role="status">{copyPt.lookingForNegotiations}</p>;
   if (records.isError)
     return (
       <Button type="button" size="sm" variant="link" onClick={() => void records.refetch()}>
-        Tentar carregar negociações
+        {copyPt.tryLoadingNegotiations}
       </Button>
     );
   if (records.data.agreements.length === 0 && records.data.renewals.length === 0)
     return <EmptyFinance required={required} error={error} />;
   const choices = [
-    ...(required ? [] : [{ value: "none", label: "Sem vínculo financeiro" }]),
+    ...(required ? [] : [{ value: "none", label: copyPt.noFinancialLink }]),
     ...records.data.agreements.map((item) => ({
       value: `renegotiation:${item.id}`,
-      label: `Renegociação de ${formatDateOnlyBR(dateOnly(item.effectiveDate))} · ${item.reason}`,
+      label: formatMessage(
+        copyPt.formatRenegotiationOf,
+        formatDateOnlyBR(dateOnly(item.effectiveDate)),
+        item.reason,
+      ),
     })),
     ...records.data.renewals.map((item) => ({
       value: `renewal:${item.id}`,
-      label: `Renovação · ${item.startsOn ? formatDateOnlyBR(dateOnly(item.startsOn)) : "sem início informado"}`,
+      label: formatMessage(
+        copyPt.formatRenewal,
+        item.startsOn ? formatDateOnlyBR(dateOnly(item.startsOn)) : copyPt.noStartInformed,
+      ),
     })),
   ];
   return (
     <SelectControl
       name="case-finance"
-      label={required ? "Negociação vinculada" : "Negociação vinculada · opcional"}
-      error={error && "Escolha a negociação deste aluno."}
+      label={required ? copyPt.linkedNegotiation : copyPt.linkedNegotiationOptional}
+      error={error && copyPt.chooseTheNegotiationOfThisStudent}
       value={value || (required ? "" : "none")}
       choices={choices}
       onChange={(next) => onChange(next === "none" ? "" : next)}
@@ -409,8 +419,8 @@ function EmptyFinance({
   return (
     <p role={required && error ? "alert" : "status"}>
       {required
-        ? "Registre uma negociação no Financeiro para vinculá-la aqui."
-        : "Nenhuma negociação registrada no Financeiro."}
+        ? copyPt.registerAFinancialTransactionToLinkHerHere
+        : copyPt.noNegotiationsRegisteredInTheFinancial}
     </p>
   );
 }

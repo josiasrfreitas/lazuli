@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import { formatClassScheduleType, classOccupancyLevel } from "@lazuli/domain";
 
 export function formatScheduleType(value: "REGULAR" | "PERSONALIZED" | "VIP"): string {
@@ -5,17 +6,17 @@ export function formatScheduleType(value: "REGULAR" | "PERSONALIZED" | "VIP"): s
 }
 
 export function formatFormat(value: "IN_PERSON" | "ONLINE"): string {
-  return value === "IN_PERSON" ? "Presencial" : "Online";
+  return value === "IN_PERSON" ? copyPt.inPerson : copyPt.online;
 }
 
 const WEEKDAYS: Record<string, string> = {
-  MONDAY: "Seg",
-  TUESDAY: "Ter",
-  WEDNESDAY: "Qua",
-  THURSDAY: "Qui",
-  FRIDAY: "Sex",
-  SATURDAY: "Sáb",
-  SUNDAY: "Dom",
+  MONDAY: copyPt.mon,
+  TUESDAY: copyPt.tue,
+  WEDNESDAY: copyPt.wed,
+  THURSDAY: copyPt.thu,
+  FRIDAY: copyPt.fri,
+  SATURDAY: copyPt.sat,
+  SUNDAY: copyPt.sun,
 };
 
 const TIME_START = 11;
@@ -52,9 +53,9 @@ export function formatClassSchedule(slots: readonly ScheduleSlot[]): string {
 }
 
 const OCCUPANCY_INDICATORS = {
-  normal: { variant: "success", label: "Ocupação tranquila" },
-  high: { variant: "destructive", label: "Ocupação alta" },
-  over: { variant: "over-capacity", label: "Acima da capacidade" },
+  normal: { variant: "success", label: copyPt.quietOccupation },
+  high: { variant: "destructive", label: copyPt.highOccupation },
+  over: { variant: "over-capacity", label: copyPt.aboveCapacity },
 } as const;
 export function classOccupancyIndicator(
   occupancy: number,

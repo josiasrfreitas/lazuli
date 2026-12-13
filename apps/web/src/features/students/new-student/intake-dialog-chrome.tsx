@@ -1,3 +1,4 @@
+import copyPt from "../../../i18n/pt";
 import type { JSX as ReactJSX, ReactNode } from "react";
 import {
   ToastAlert,
@@ -59,7 +60,7 @@ export function IntakeDialogHeading({
         <div className="flex min-w-0 items-center gap-3">
           {avatar && <div className="shrink-0">{avatar}</div>}
           <DialogHeader className="min-w-0 flex-1 shrink">
-            <DialogTitle>{continuing ? "Continuar cadastro" : "Novo aluno"}</DialogTitle>
+            <DialogTitle>{continuing ? copyPt.continueRegister : copyPt.newStudent}</DialogTitle>
             <DialogDescription>{description}</DialogDescription>
           </DialogHeader>
         </div>
@@ -67,9 +68,9 @@ export function IntakeDialogHeading({
       {step === "pedagogy" && (
         <div className={styles.pedagogyTitle}>
           <DialogHeader className="pr-0">
-            <DialogTitle>Turma de entrada</DialogTitle>
+            <DialogTitle>{copyPt.inputClass}</DialogTitle>
             <DialogDescription className="sr-only">
-              Escolha o semestre de entrada e, se possível, a turma do aluno.
+              {copyPt.chooseEntranceSemesterIfPossibleStudentsClass}
             </DialogDescription>
           </DialogHeader>
         </div>
@@ -77,15 +78,15 @@ export function IntakeDialogHeading({
       {step === "pedagogy" && pedagogyControls}
       <Stepper
         steps={[
-          { label: "Aluno", completed: hasStudent },
-          { label: "Endereço", completed: hasAddress },
-          { label: "Pedagógico", completed: hasClass },
-          { label: "Contrato", completed: hasContract, disabled: hasContract },
-          { label: "Material", completed: hasContract, disabled: hasContract },
+          { label: copyPt.student, completed: hasStudent },
+          { label: copyPt.address, completed: hasAddress },
+          { label: copyPt.academics, completed: hasClass },
+          { label: copyPt.contract, completed: hasContract, disabled: hasContract },
+          { label: copyPt.materials, completed: hasContract, disabled: hasContract },
         ]}
         onStepChange={(index) => onStepChange(intakeSteps[index] ?? "student")}
         activeIndex={stepIndex(step)}
-        label="Entrada do aluno"
+        label={copyPt.studentEntry}
       />
     </div>
   );
@@ -100,13 +101,12 @@ function intakeDialogDescription({
 }): string {
   if (step === "student")
     return continuing
-      ? "Confira os dados do aluno e continue pelas etapas pendentes."
-      : "Busque um lead ou preencha os dados do aluno.";
-  if (step === "address")
-    return "Busque o endereço do aluno e confira os dados. Você também pode preencher manualmente.";
+      ? copyPt.checkTheStudentDataAndContinueThePendingSteps
+      : copyPt.searchLeadOrFillStudentsData;
+  if (step === "address") return copyPt.searchStudentsAddressCheckDataYouFillOutManually;
   if (step === "pedagogy") return "";
-  if (step === "material") return "Escolha os livros, combine o pagamento e confira o contrato.";
-  return "Defina quem paga, o período e as mensalidades.";
+  if (step === "material") return copyPt.chooseTheBooksAgreeOnPaymentAndReviewThe;
+  return copyPt.specifyWhoPaysTheTermAndTheMonthlyTuition;
 }
 
 export function IntakeDialogLoading({
@@ -129,9 +129,9 @@ export function IntakeDialogLoading({
         <DialogBackdrop />
         <DialogContent className="h-[min(44rem,calc(100dvh-4rem))] w-[calc(100%-2rem)] md:w-[calc(100%-2rem)] md:max-w-2xl">
           <DialogHeader>
-            <DialogTitle>Continuar cadastro</DialogTitle>
+            <DialogTitle>{copyPt.continueRegister}</DialogTitle>
             <DialogDescription>
-              Confira os dados do aluno e continue pelas etapas pendentes.
+              {copyPt.checkTheStudentDataAndContinueThePendingSteps}
             </DialogDescription>
           </DialogHeader>
           <div className={styles.centeredState}>
@@ -139,11 +139,11 @@ export function IntakeDialogLoading({
               <ToastAlert variant="destructive">
                 {error}
                 <Button variant="secondary" onClick={onRetry}>
-                  Tentar novamente
+                  {copyPt.tryAgain2}
                 </Button>
               </ToastAlert>
             ) : (
-              <PencilLoader label="Carregando cadastro do aluno" />
+              <PencilLoader label={copyPt.loadingStudentRegistration} />
             )}
           </div>
         </DialogContent>

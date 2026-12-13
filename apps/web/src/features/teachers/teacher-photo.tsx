@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import { useState, type ReactElement } from "react";
 import { toastManager } from "@lazuli/ui";
 import { trpc } from "~/lib/trpc";
@@ -32,7 +33,7 @@ export function TeacherPhoto({ id, name }: { id: string; name: string }): ReactE
             JSON.stringify({
               teacherId: id,
               kind: "PHOTO",
-              label: "Foto do docente",
+              label: copyPt.photoOfTheTeacher,
               fileName: file.name,
               contentType: file.type,
               byteLength: file.size,
@@ -43,15 +44,15 @@ export function TeacherPhoto({ id, name }: { id: string; name: string }): ReactE
       });
       if (!response.ok) {
         const failure = (await response.json()) as { message?: string };
-        throw new Error(failure.message ?? "Não foi possível enviar a foto.");
+        throw new Error(failure.message ?? copyPt.couldNotUploadPhoto);
       }
       setLoadedId(null);
       await utils.teachers.files.invalidate({ id });
-      toastManager.add({ title: "Foto atualizada", type: "success" });
+      toastManager.add({ title: copyPt.updatedPhoto, type: "success" });
     } catch (error) {
       toastManager.add({
-        title: "Não foi possível enviar a foto.",
-        description: error instanceof Error ? error.message : "Tente novamente.",
+        title: copyPt.couldNotUploadPhoto,
+        description: error instanceof Error ? error.message : copyPt.tryAgain3,
         type: "error",
       });
     } finally {

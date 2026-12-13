@@ -1,3 +1,4 @@
+import copyPt from "../../../i18n/pt";
 import { AcademicCalendar } from "~/features/academic-calendar/calendar";
 import type { JSX as ReactJSX } from "react";
 import type { Metadata } from "next";
@@ -6,7 +7,7 @@ import { monday, schoolToday, shiftDate } from "~/features/class-records/calenda
 import { requireRole } from "~/lib/require-role";
 import { createPageCaller } from "~/lib/page-caller";
 const LAST_WEEKDAY_OFFSET = 6;
-export const metadata: Metadata = { title: "Agenda" };
+export const metadata: Metadata = { title: copyPt.schedule };
 export default async function Page({
   searchParams,
 }: {

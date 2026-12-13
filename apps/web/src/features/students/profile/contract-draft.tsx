@@ -1,3 +1,4 @@
+import copyPt from "../../../i18n/pt";
 import { useState, useId, type ReactElement } from "react";
 import {
   missingStudentContractFields,
@@ -27,20 +28,20 @@ type Terms = NonNullable<FinanceContract["draftTerms"]>;
 type Person = NonNullable<StudentContractPreviewInput["contractingParty"]>;
 type Supplements = Partial<Record<keyof Person, string>>;
 const fields = {
-  name: ["Nome", "Nome completo"],
-  birthDate: ["Nascimento", "dd/mm/aaaa"],
+  name: [copyPt.name, copyPt.fullName],
+  birthDate: [copyPt.dateOfBirth, copyPt.ddMmYyyyLabel],
   cpf: ["CPF", "000.000.000-00"],
-  rg: ["RG", "Número do RG"],
-  phone: ["Telefone", "(11) 99999-9999"],
-  email: ["E-mail", "nome@exemplo.com"],
-  address: ["Endereço", "Rua, número e bairro"],
+  rg: ["RG", copyPt.rgNumber],
+  phone: [copyPt.phone, "(11) 99999-9999"],
+  email: [copyPt.email, copyPt.nameExampleCom],
+  address: [copyPt.address, copyPt.streetNumberAndNeighborhood],
   cityState: ["Cidade/UF", "Cidade/UF"],
 } as const;
 const messages: Supplements = {
-  birthDate: "Informe uma data válida anterior a hoje.",
-  phone: "Informe o DDD e o número.",
-  email: "Informe um e-mail válido.",
-  cpf: "Informe um CPF com 11 dígitos.",
+  birthDate: copyPt.enterAValidDateBeforeToday,
+  phone: copyPt.enterTheAreaCodeAndPhoneNumber,
+  email: copyPt.enterAValidEmail,
+  cpf: copyPt.enterAn11DigitCpf,
 };
 const MAX_FIELD_LENGTH = 512;
 const keys = Object.keys(fields) as (keyof Person)[];
@@ -77,7 +78,7 @@ function MissingFields({
   );
   if (absent.length === 0) return null;
   return (
-    <FormSection title={student ? "Aluno" : "Contratante"}>
+    <FormSection title={student ? copyPt.student : copyPt.contractingParty}>
       <FormRow columns={2}>
         {absent.map((key) => {
           const value = values[key] ?? "";
@@ -178,7 +179,9 @@ export function ContractDraft(props: DraftProps): ReactElement {
   return (
     <div className="mt-4 grid gap-3 text-sm">
       <details>
-        <summary className="cursor-pointer font-semibold text-heading">Preparar contrato</summary>
+        <summary className="cursor-pointer font-semibold text-heading">
+          {copyPt.prepareContract}
+        </summary>
         <form
           className="mt-3 grid gap-4"
           noValidate
@@ -194,7 +197,7 @@ export function ContractDraft(props: DraftProps): ReactElement {
       <div className="flex flex-wrap items-center gap-3">
         <DraftStatus pending={pending} samePerson={signer === "student"} />
         <Button type="submit" form={formId} size="sm" disabled={!ready}>
-          Ver prévia
+          {copyPt.viewPreview}
         </Button>
       </div>
       {ready && preview && signer && (
@@ -251,13 +254,13 @@ function DraftFields(props: DraftFieldsProps & { today: string }): ReactElement 
   return (
     <>
       <FormSection
-        title="Quem assina o contrato?"
-        description="Os complementos aparecem no PDF e não alteram o cadastro."
+        title={copyPt.whoSignsTheContract}
+        description={copyPt.additionalDetailsAppearInThePdfAndDoNot}
       >
         <SegmentedControl
           size="sm"
           wrap
-          aria-label="Contratante"
+          aria-label={copyPt.contractingParty}
           value={signer}
           onValueChange={(value) => {
             if (value === "student" || value === "guardian" || value === "other") {
@@ -266,9 +269,11 @@ function DraftFields(props: DraftFieldsProps & { today: string }): ReactElement 
             }
           }}
         >
-          <SegmentedControlItem value="student">Aluno</SegmentedControlItem>
-          {hasGuardian && <SegmentedControlItem value="guardian">Responsável</SegmentedControlItem>}
-          <SegmentedControlItem value="other">Outra pessoa</SegmentedControlItem>
+          <SegmentedControlItem value="student">{copyPt.student}</SegmentedControlItem>
+          {hasGuardian && (
+            <SegmentedControlItem value="guardian">{copyPt.guardian}</SegmentedControlItem>
+          )}
+          <SegmentedControlItem value="other">{copyPt.someoneElse}</SegmentedControlItem>
         </SegmentedControl>
         {guardianName && <p>{guardianName}</p>}
       </FormSection>
@@ -292,7 +297,7 @@ function DraftFields(props: DraftFieldsProps & { today: string }): ReactElement 
       {needsFee && (
         <label className="flex items-center gap-2">
           <Checkbox checked={waived} onCheckedChange={setWaived} />
-          Confirmo a isenção da (re)matrícula
+          {copyPt.iConfirmTheReEnrollmentFeeWaiver}
         </label>
       )}
     </>
@@ -313,9 +318,17 @@ function DraftStatus({
   const other = pending.filter((item) => !editable.includes(item));
   return (
     <div role="status" className="min-w-0 flex-1 text-muted-foreground">
-      {pending.length === 0 && <p>Dados completos para a prévia.</p>}
-      {other.length > 0 && <p>Revise na matrícula ou no financeiro: {other.join(" · ")}</p>}
-      {editable.length > 0 && <p>Pendências para a prévia: {editable.join(" · ")}</p>}
+      {pending.length === 0 && <p>{copyPt.allDetailsAreReadyForPreview}</p>}
+      {other.length > 0 && (
+        <p>
+          {copyPt.reviewInEnrollmentOrFinance} {other.join(" · ")}
+        </p>
+      )}
+      {editable.length > 0 && (
+        <p>
+          {copyPt.requiredBeforePreview} {editable.join(" · ")}
+        </p>
+      )}
     </div>
   );
 }

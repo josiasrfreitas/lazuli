@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import type { RouterInputs } from "@lazuli/api";
 import type { SearchSelectOption } from "@lazuli/ui";
 import { parseDateBR } from "~/lib/masks";
@@ -37,7 +38,7 @@ export function enrollmentMinor(draft: EnrollmentDraft, today: string): boolean 
 }
 export function enrollmentErrors(draft: EnrollmentDraft, today: string): Record<string, string> {
   if (draft.mode === "existing")
-    return draft.student ? {} : { student: "Escolha o cadastro do aluno." };
+    return draft.student ? {} : { student: copyPt.pickTheStudentsRecord };
   const errors: Record<string, string> = {};
   if (!draft.name.trim()) errors.name = "Informe o nome.";
   const birth = parseDateBR(draft.birthDate);

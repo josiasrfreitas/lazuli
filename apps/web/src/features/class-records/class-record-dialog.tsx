@@ -1,5 +1,6 @@
 "use client";
-
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import { formatClassScheduleType } from "@lazuli/domain";
 import { useState, type Dispatch, type ReactElement, type SetStateAction } from "react";
 import Link from "next/link";
@@ -129,7 +130,7 @@ function ClassRecordPanel({
             onClick={editor.requestClose}
             disabled={editor.editorState.pending}
           >
-            <ArrowLeft aria-hidden="true" /> Voltar à agenda
+            <ArrowLeft aria-hidden="true" /> {copyPt.backToTheSchedule}
           </Button>
         </div>
       )}
@@ -154,7 +155,7 @@ function ClassRecordHeader({
   if (pending) return <LessonLoadingHeader />;
   return (
     <DialogHeader>
-      <DialogTitle className="text-base">Detalhes da aula</DialogTitle>
+      <DialogTitle className="text-base">{copyPt.lessonDetails}</DialogTitle>
     </DialogHeader>
   );
 }
@@ -251,7 +252,7 @@ function ClassRecordActions({
         disabled={editor.editorState.pending}
       >
         <X aria-hidden="true" />
-        Fechar
+        {copyPt.close}
       </Button>
       <ClassRecordActionButtons data={data} teacher={teacher} editor={editor} />
     </DialogFooter>
@@ -274,7 +275,7 @@ function ClassRecordActionButtons({
       {editor.editing && (
         <Button type="submit" form="class-record-editor" disabled={editor.editorState.pending}>
           <ClipboardCheck aria-hidden="true" />
-          {data?.version ? "Conferir correção" : "Conferir e dar baixa"}
+          {data?.version ? copyPt.checkCorrection : copyPt.checkAndDischarge}
         </Button>
       )}
     </>
@@ -297,7 +298,7 @@ function ClassLinkButton({
       nativeButton={false}
       render={<Link href={`${teacher ? "/professor" : ""}/turmas/${data.session.classId}`} />}
     >
-      Ver turma <ArrowUpRight aria-hidden="true" />
+      {copyPt.viewClass} <ArrowUpRight aria-hidden="true" />
     </Button>
   );
 }
@@ -319,7 +320,7 @@ function TeacherRecordButton({
       onClick={() => editor.setEditing(true)}
     >
       <Pencil aria-hidden="true" />
-      {data.version ? "Corrigir registro" : "Registrar aula"}
+      {data.version ? copyPt.correctRecord : copyPt.registerLesson}
     </Button>
   );
 }
@@ -337,7 +338,7 @@ function LessonHeader({ data }: { data: ClassRecord }): ReactElement {
         </div>
         <DialogDescription>
           <time dateTime={session.date}>{formatDateOnlyBR(session.date)}</time>
-          {` · ${session.startTime}–${session.endTime} · ${session.format === "ONLINE" ? "Online" : "Presencial"}`}
+          {` · ${session.startTime}–${session.endTime} · ${session.format === "ONLINE" ? copyPt.online : copyPt.inPerson}`}
         </DialogDescription>
       </div>
       <LessonContext data={data} />
@@ -352,12 +353,16 @@ function LessonContext({ data }: { data: ClassRecord }): ReactElement {
   return (
     <dl className={styles.context}>
       <div>
-        <dt>{substitute ? "Docentes" : "Docente"}</dt>
-        <dd>{session.teacher ?? "A definir"}</dd>
-        {substitute && <dd className={styles.supporting}>Titular: {session.usualTeacher}</dd>}
+        <dt>{substitute ? copyPt.teachers : copyPt.teacher}</dt>
+        <dd>{session.teacher ?? copyPt.tbd}</dd>
+        {substitute && (
+          <dd className={styles.supporting}>
+            {copyPt.holderLabel} {session.usualTeacher}
+          </dd>
+        )}
       </div>
       <div>
-        <dt>Turma</dt>
+        <dt>{copyPt.class}</dt>
         <dd>
           {[formatClassScheduleType(session.scheduleType), regular && session.stageName]
             .filter(Boolean)
@@ -374,18 +379,24 @@ function LessonContext({ data }: { data: ClassRecord }): ReactElement {
 }
 
 function lessonStatus(session: ClassRecord["session"], recorded: boolean): string {
-  if (session.cancelled) return "Cancelada";
-  if (recorded) return "Presença registrada";
-  if (session.upcoming) return "Agendada";
-  return "Presença não registrada";
+  if (session.cancelled) return copyPt.cancelledFeminine;
+  if (recorded) return copyPt.registeredAttendance2;
+  if (session.upcoming) return copyPt.scheduledFeminine;
+  return copyPt.unregisteredAttendance;
 }
 
 function CoveredPages({ data }: { data: ClassRecord }): ReactElement {
   const content = data.snapshot.sharedContent;
-  if (!content) return <>Conteúdo ainda não registrado</>;
+  if (!content) return <>{copyPt.contentNotYetRegistered}</>;
   const pages =
     content.pageFrom === null
       ? null
-      : `Pág. ${content.pageFrom}${content.pageTo !== null && content.pageTo !== content.pageFrom ? `–${content.pageTo}` : ""}`;
-  return <span title={content.reference ?? undefined}>{pages ?? "Páginas não informadas"}</span>;
+      : formatMessage(
+          copyPt.formatPage2,
+          content.pageFrom,
+          content.pageTo !== null && content.pageTo !== content.pageFrom
+            ? `–${content.pageTo}`
+            : "",
+        );
+  return <span title={content.reference ?? undefined}>{pages ?? copyPt.uninformedPages}</span>;
 }

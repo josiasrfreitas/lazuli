@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../i18n/pt.json";
 import { forwardRef, type ComponentPropsWithoutRef, type ReactElement } from "react";
 
 import { cn } from "../lib/utils";
@@ -44,7 +44,7 @@ function PageSizeSelect({
 }: PageSizeSelectProps): ReactElement {
   return (
     <label className="flex items-center gap-2 text-caption text-muted-foreground">
-      Itens por página
+      {copyPt.itemsPerPage}
       <Select
         items={pageSizeOptions.map((option) => ({ label: String(option), value: option }))}
         onValueChange={(value) => {
@@ -89,7 +89,7 @@ function ResultCount({
       className="font-numeric text-caption tabular-nums text-muted-foreground"
       data-slot="table-pagination-count"
     >
-      {firstItem}–{lastItem} de{" "}
+      {firstItem}–{lastItem} {copyPt.of}{" "}
       {loading ? (
         <InlineSkeleton className="w-7" />
       ) : (

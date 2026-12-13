@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../i18n/pt.json";
 import { useId, type ReactElement } from "react";
 import { cn } from "../lib/utils";
 
@@ -11,7 +11,7 @@ export type PencilLoaderProps = {
 
 /** Adapted from gustavofusco on Uiverse.io. */
 export function PencilLoader({
-  label = "Carregando",
+  label = copyPt.loading,
   size = "md",
   className,
 }: PencilLoaderProps): ReactElement {

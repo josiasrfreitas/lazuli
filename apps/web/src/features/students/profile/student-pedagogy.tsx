@@ -1,3 +1,5 @@
+import { formatMessage } from "../../../i18n/format-message";
+import copyPt from "../../../i18n/pt";
 import type { ReactElement, ReactNode } from "react";
 import { GraduationCap, CalendarDays, FilePenLine, type LucideIcon } from "lucide-react";
 import { trpc } from "~/lib/trpc";
@@ -80,12 +82,7 @@ function StudentPedagogyContent(
 }
 
 function PedagogyError({ onRetry }: { onRetry: () => void }): ReactElement {
-  return (
-    <ProfileError
-      message="Não foi possível carregar o acompanhamento pedagógico."
-      onRetry={onRetry}
-    />
-  );
+  return <ProfileError message={copyPt.couldNotLoadAcademicAccompaniment} onRetry={onRetry} />;
 }
 
 function PedagogyLoadingState(): ReactElement {
@@ -187,20 +184,22 @@ function emptyEnrollmentContent({
   if (upcoming)
     return {
       Icon: CalendarDays,
-      title: "O próximo semestre já tem data",
-      description: `A matrícula na turma ${upcoming.class.name} começa em ${formatDateOnlyBR(upcoming.entryDate)}. A partir dessa data, você poderá acompanhar as aulas e registrar os atendimentos do aluno.`,
+      title: copyPt.nextSemesterIsAlreadyOnDate,
+      description: formatMessage(
+        copyPt.formatEnrollmentInClassStartsOnFromThatDateYou,
+        upcoming.class.name,
+        formatDateOnlyBR(upcoming.entryDate),
+      ),
     };
   if (hasHistory)
     return {
       Icon: GraduationCap,
-      title: "Nenhuma matrícula em andamento",
-      description:
-        "Este aluno está sem matrícula vigente. O histórico continua disponível abaixo; novos registros ficam disponíveis quando uma nova matrícula começar.",
+      title: copyPt.noEnrollmentInProgress2,
+      description: copyPt.studentNotRegisteredForceHistoryRemainsNewEnrollmentStarts,
     };
   return {
     Icon: GraduationCap,
-    title: "O acompanhamento começa com a matrícula",
-    description:
-      "Este aluno ainda não tem matrícula em uma turma. Quando ela estiver vigente, as aulas, as avaliações e os registros pedagógicos terão seu lugar aqui.",
+    title: copyPt.theAccompanimentBeginsWithTheEnrollment,
+    description: copyPt.studentHasNotYetBeenEnrolledTheirPlaceHere,
   };
 }

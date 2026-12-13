@@ -1,3 +1,5 @@
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import { useEffect, useRef, useState, type ReactElement, type RefObject } from "react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
@@ -267,7 +269,7 @@ export function ReviewGroups(props: Props): ReactElement | null {
     <div
       ref={scroller}
       className={styles.groups}
-      aria-label="Vínculos por turma de destino ou de origem"
+      aria-label={copyPt.linksByClassOfDestinationOrOrigin}
       role="region"
       data-review-groups=""
       inert={props.working}
@@ -420,7 +422,7 @@ function GroupRisk({
   return (
     <span className={styles.risk}>
       <TriangleAlert size={14} aria-hidden="true" />{" "}
-      {risk ? "Turma em risco" : "Redução significativa"}
+      {risk ? copyPt.classAtRisk : copyPt.significantReduction}
     </span>
   );
 }
@@ -434,7 +436,7 @@ function GroupSheetLink({
 }: GroupHeadingProps): ReactElement | null {
   const { id, plan } = group;
   if (!plan && !originHref) return null;
-  const label = `Ver ficha da turma ${name}`;
+  const label = formatMessage(copyPt.formatViewDetailsForClass, name);
   const targetId = `review-plan-${id}`;
   const rememberPlan = (): void => rememberFocus(board.semester.id, { targetId, groupId: id });
   const buttonProps = plan
@@ -476,7 +478,11 @@ function ReviewGroupSelection({
 }): ReactElement {
   const marked = ready.filter((row) => selectedIds.has(row.id)).length;
   const checkboxId = `review-select-group-${group.id}`;
-  const label = `Selecionar ${ready.length} ${ready.length === 1 ? "aluno" : "alunos"}`;
+  const label = formatMessage(
+    copyPt.formatSelect2,
+    ready.length,
+    ready.length === 1 ? "aluno" : "alunos",
+  );
   return (
     <label
       className={styles.groupSelection}
@@ -494,12 +500,12 @@ function ReviewGroupSelection({
         onCheckedChange={(value) => onMark(ready, Boolean(value))}
       />
       <span id={`${checkboxId}-label`} className="sr-only">
-        {label} de {name} neste filtro
+        {label} {copyPt.of} {name} {copyPt.inThisFilter}
       </span>
       <span aria-hidden="true">{label}</span>
       {marked > 0 && (
         <strong id={`${checkboxId}-marked`} className={styles.marked}>
-          {marked} no lote
+          {marked} {copyPt.inTheLot}
         </strong>
       )}
     </label>
@@ -521,7 +527,7 @@ function ReviewGroupMembers({
   const { id, plan, rows, leads } = group;
   return (
     <div className={styles.groupBody} id={`review-members-${id}`}>
-      <ul className={styles.students} aria-label={`Pessoas em ${name}`}>
+      <ul className={styles.students} aria-label={formatMessage(copyPt.formatPeopleIn, name)}>
         {rows.map((row) => (
           <ReviewRow
             key={row.id}
@@ -571,7 +577,7 @@ function headingForGroup(
   if (!scheduleType)
     return {
       title: name,
-      description: ["Turma de origem", compactSchedule(schedule, "long"), teacherName]
+      description: [copyPt.originClass, compactSchedule(schedule, "long"), teacherName]
         .filter(Boolean)
         .join(" · "),
     };
@@ -588,7 +594,7 @@ function headingForGroup(
   );
   return {
     ...heading,
-    description: ["Turma de origem", heading.description].filter(Boolean).join(" · "),
+    description: [copyPt.originClass, heading.description].filter(Boolean).join(" · "),
   };
 }
 
@@ -610,7 +616,7 @@ function MemberCounts({
   return (
     <span className={styles.members} id={id}>
       <span>{members.filter(Boolean).join(" · ")}</span>
-      {noReady && <span>Nenhum vínculo a confirmar</span>}
+      {noReady && <span>{copyPt.noLinkToConfirm}</span>}
     </span>
   );
 }

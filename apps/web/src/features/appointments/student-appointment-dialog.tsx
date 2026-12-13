@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../../i18n/pt";
 import type { JSX as ReactJSX } from "react";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import {
@@ -290,7 +290,7 @@ function AppointmentDialogView(props: AppointmentDialogViewProps): ReactJSX.Elem
       {props.onReturn && (
         <div className="mb-3">
           <Button variant="ghost" size="sm" disabled={pending} onClick={props.onReturn}>
-            <ArrowLeft aria-hidden="true" /> Voltar à agenda
+            <ArrowLeft aria-hidden="true" /> {copyPt.backToTheSchedule}
           </Button>
         </div>
       )}
@@ -422,7 +422,7 @@ function AppointmentDialogActions({
           onClick={() => setEditing(true)}
         >
           {row.status === "SCHEDULED" ? <ArrowRight /> : <Pencil />}
-          {row.status === "SCHEDULED" ? "Registrar atendimento" : "Corrigir registro"}
+          {row.status === "SCHEDULED" ? copyPt.registerAppointment : copyPt.correctRecord}
         </Button>
       )}
     </div>
@@ -450,22 +450,22 @@ function AppointmentSecondaryActions({
         <>
           <Button size="sm" variant="secondary" onClick={() => setAction("reschedule")}>
             <CalendarClock />
-            Reagendar
+            {copyPt.reschedule2}
           </Button>
           <Button size="sm" variant="destructive-outline" onClick={() => setAction("cancel")}>
             <CalendarX2 />
-            Cancelar
+            {copyPt.cancel}
           </Button>
         </>
       )}
       {previousId && (
         <Button variant="link" size="sm" onClick={() => onSelect(previousId)}>
-          Agendamento anterior
+          {copyPt.previousSchedule}
         </Button>
       )}
       {nextId && (
         <Button variant="link" size="sm" onClick={() => onSelect(nextId)}>
-          Novo agendamento
+          {copyPt.newAppointment}
         </Button>
       )}
     </div>
@@ -495,7 +495,7 @@ function AppointmentDialogBody({
     <details className={styles.planReference}>
       <summary>
         <ClipboardList aria-hidden="true" />
-        Consultar planejamento do encontro
+        {copyPt.consultMeetingPlanning}
       </summary>
       <p>{planning}</p>
     </details>
@@ -534,14 +534,13 @@ function AppointmentNotices({
     <>
       {row.version === 0 && (
         <Alert>
-          Registro anterior aos atendimentos. Informações não registradas permanecem em aberto;
-          faltas só são compensadas após a associação de uma origem verificada.
+          {copyPt.registrationPriorVisitsUnregisteredInformationRemainsAssociationVerifiedOrigin}
         </Alert>
       )}
       {restriction && <Alert>{restriction}</Alert>}
       {row.cancellationReason && (
         <p className={styles.reason}>
-          Motivo {data.rescheduledToId ? "do reagendamento" : "do cancelamento"}:{" "}
+          {copyPt.reason} {data.rescheduledToId ? copyPt.rescheduling2 : copyPt.cancellation2}:{" "}
           {row.cancellationReason}
         </p>
       )}
@@ -562,7 +561,7 @@ function AppointmentOverview({
         <section className={styles.planning}>
           <h3>
             <ClipboardList aria-hidden="true" />
-            Previsto para o encontro
+            {copyPt.forecastForTheMeeting}
           </h3>
           <p>{planning}</p>
         </section>
@@ -570,7 +569,7 @@ function AppointmentOverview({
       <section className={styles.account}>
         <h3>
           <MessageSquareText aria-hidden="true" />
-          Registro do atendimento
+          {copyPt.registrationOfTheAppointment}
         </h3>
         <AppointmentAccount row={data.snapshot} rescheduled={Boolean(data.rescheduledToId)} />
       </section>

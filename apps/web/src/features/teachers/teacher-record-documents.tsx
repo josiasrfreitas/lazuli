@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import { useState, type ReactElement } from "react";
 import { Check, ExternalLink, FileText, IdCard, Plus } from "lucide-react";
 import { Button, FileUpload } from "@lazuli/ui";
@@ -50,7 +51,7 @@ export function TeacherRecordDocuments({
   if (managing)
     return <TeacherDocumentPanel documents={documents} inRecord onClose={() => manage(false)} />;
   return (
-    <section className={styles.documents} aria-label="Documentos do docente">
+    <section className={styles.documents} aria-label={copyPt.documentsOfTheTeacher}>
       <DocumentsHeader
         pending={documents.loading}
         count={documents.loadError ? undefined : slots.filter((slot) => slot.file).length}
@@ -59,7 +60,7 @@ export function TeacherRecordDocuments({
       {documents.loadError && <AttachmentLoadError documents={documents} />}
       {!documents.loading && !documents.loadError && (
         <>
-          <div className={styles.documentSelector} role="group" aria-label="Selecionar documento">
+          <div className={styles.documentSelector} role="group" aria-label={copyPt.selectDocument}>
             {slots.map((slot) => (
               <TeacherDocumentChoice
                 key={slot.id}
@@ -72,12 +73,12 @@ export function TeacherRecordDocuments({
               type="button"
               className={styles.documentChoice}
               onClick={() => manage(true)}
-              aria-label="Adicionar anexo"
+              aria-label={copyPt.addAttachment}
             >
               <span className={styles.choicePlaceholder}>
                 <Plus aria-hidden="true" />
               </span>
-              <span className={styles.choiceLabel}>Adicionar</span>
+              <span className={styles.choiceLabel}>{copyPt.add}</span>
             </button>
           </div>
           {selected && (
@@ -123,10 +124,10 @@ function TeacherDocumentChoice({
         {slot.file ? (
           <>
             <Check aria-hidden="true" />
-            Anexado
+            {copyPt.attached}
           </>
         ) : (
-          "Não anexado"
+          copyPt.notAttached
         )}
       </span>
     </button>
@@ -149,7 +150,7 @@ function TeacherDocumentStage({
     <div className={styles.documentStage}>
       <div className={styles.previewTitle}>
         <h4>{slot.label}</h4>
-        <span className={styles.documentStatus}>{file ? "Anexado" : "Não anexado"}</span>
+        <span className={styles.documentStatus}>{file ? copyPt.attached : copyPt.notAttached}</span>
       </div>
       {file ? (
         file.contentType.startsWith("image/") ? (
@@ -167,13 +168,13 @@ function TeacherDocumentStage({
         {file ? (
           <a href={url} className={styles.original} target="_blank" rel="noreferrer">
             <ExternalLink />
-            Abrir original
+            {copyPt.openOriginal}
           </a>
         ) : (
-          <span className={styles.uploadHint}>JPG, PNG ou PDF · até 5 MB</span>
+          <span className={styles.uploadHint}>{copyPt.jpgPngOrPdfUpTo5Mb}</span>
         )}
         <Button variant="ghost" size="compact-responsive" onClick={onManage}>
-          Gerenciar anexos
+          {copyPt.manageAttachments}
         </Button>
       </div>
     </div>
@@ -196,7 +197,7 @@ function EmptyPreview({
         <div className={styles.documentPlaceholder}>
           <Icon aria-hidden="true" />
           <div>
-            <p>Adicione este documento ao cadastro</p>
+            <p>{copyPt.addThisDocumentToTheRegistration}</p>
             <span>{category?.subtitle}</span>
           </div>
           {category && (
@@ -213,7 +214,7 @@ function EmptyPreview({
               renderTrigger={({ open, disabled }) => (
                 <Button size="compact-responsive" disabled={disabled} onClick={open}>
                   <Plus />
-                  Anexar documento
+                  {copyPt.attachDocument}
                 </Button>
               )}
             />

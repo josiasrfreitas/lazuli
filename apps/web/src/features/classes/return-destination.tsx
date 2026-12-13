@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../../i18n/pt";
 import { useState, type ReactElement } from "react";
 import { Field, Label, SearchSelect } from "@lazuli/ui";
 import { trpc } from "~/lib/trpc";
@@ -21,10 +21,10 @@ export function ReturnDestination({
   const query = trpc.classes.list.useQuery({ search, statuses: ["ACTIVE"], pageSize: 25 });
   return (
     <Field name="targetClassId">
-      <Label>Turma de destino</Label>
+      <Label>{copyPt.destinationClass}</Label>
       <SearchSelect
         name="targetClassId"
-        placeholder="Buscar turma ou docente"
+        placeholder={copyPt.searchingForClassOrTeacher}
         showSearchIcon
         query={search}
         value={
@@ -48,7 +48,7 @@ export function ReturnDestination({
         loading={query.isFetching}
         failed={query.isError || selected.isError}
         openOnFocus
-        emptyMessage="Nenhuma turma encontrada."
+        emptyMessage={copyPt.noGangsFound}
       />
     </Field>
   );

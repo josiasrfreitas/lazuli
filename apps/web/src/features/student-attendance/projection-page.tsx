@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import { useEffect, useState, type ReactElement } from "react";
 import { Alert } from "@lazuli/ui";
 import { attendanceTokenSchema } from "@lazuli/validators";
@@ -27,7 +28,7 @@ export function AttendanceProjectionPage(): ReactElement {
       ) : (
         <ProjectionLayout>
           <Alert className="max-w-xl text-foreground">
-            Abra o acesso de projeção compartilhado pelo docente.
+            {copyPt.openTheProjectionAccessSharedByTheTeacher}
           </Alert>
         </ProjectionLayout>
       )}
@@ -49,10 +50,10 @@ function ProjectionLayout({
       <div className={styles.copy}>
         <LanguageToggle />
         {className && <p className={styles.className}>{className}</p>}
-        <h1 className={styles.title}>Confirme sua presença</h1>
+        <h1 className={styles.title}>{copyPt.confirmYourAttendance}</h1>
         {children}
         <p className={styles.footnote}>
-          Confirme somente seu próprio nome. O docente revisa a chamada.
+          {copyPt.justConfirmYourOwnNameTheTeacherReviewsAttendance}
         </p>
       </div>
       {code}
@@ -90,7 +91,7 @@ function ProjectionContent({ token }: { token: string }): ReactElement {
     return (
       <ProjectionLayout className={className}>
         <p role="status" className={styles.waiting}>
-          Aguardando o docente abrir um novo QR Code…
+          {copyPt.waitingTeacherOpenNewQrCode}
         </p>
       </ProjectionLayout>
     );
@@ -98,11 +99,11 @@ function ProjectionContent({ token }: { token: string }): ReactElement {
   return (
     <ProjectionLayout
       className={className}
-      code={<ProjectionCode url={link} title="Leia com o celular para confirmar sua presença" />}
+      code={
+        <ProjectionCode url={link} title={copyPt.readWithYourMobilePhoneToConfirmYourAttendance} />
+      }
     >
-      <p className={styles.instruction}>
-        Aponte a câmera do celular, encontre seu nome e confirme.
-      </p>
+      <p className={styles.instruction}>{copyPt.pointCameraPhoneFindNameConfirm}</p>
       <Countdown until={query.data.expiresAt} />
     </ProjectionLayout>
   );
@@ -119,7 +120,7 @@ function Countdown({ until }: { until: Date }): ReactElement {
   const rest = String(seconds % SECONDS_PER_MINUTE).padStart(2, "0");
   return (
     <p className={styles.countdown} role="timer" aria-live="off">
-      Fecha em <strong>{`${minutes}:${rest}`}</strong>
+      {copyPt.closesOn} <strong>{`${minutes}:${rest}`}</strong>
     </p>
   );
 }

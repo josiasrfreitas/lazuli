@@ -1,5 +1,6 @@
 "use client";
-
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { Check, NotebookPen, X } from "lucide-react";
 import { Button, Field, Label, SegmentedControl, SegmentedControlItem } from "@lazuli/ui";
@@ -21,12 +22,12 @@ type QuickOccurrenceProps = {
 
 /** Short labels keep the six contexts on two rows of a phone. */
 export const QUICK_CATEGORIES = [
-  ["LEARNING", "Aprendizagem"],
-  ["PARTICIPATION", "Participação"],
-  ["BEHAVIOR", "Convivência"],
-  ["HOMEWORK", "Atividade de casa"],
+  ["LEARNING", copyPt.learning],
+  ["PARTICIPATION", copyPt.participation2],
+  ["BEHAVIOR", copyPt.socialSkills],
+  ["HOMEWORK", copyPt.homeActivity],
   ["MATERIAL", "Material"],
-  ["OTHER", "Outro"],
+  ["OTHER", copyPt.other],
 ] as const;
 type Category = (typeof QUICK_CATEGORIES)[number][0];
 
@@ -43,8 +44,8 @@ export function QuickOccurrenceButton(props: QuickOccurrenceProps): ReactNode {
         type="button"
         variant="ghost"
         size="icon-lg"
-        aria-label={`Registrar ocorrência de ${props.student.name}`}
-        title="Registrar ocorrência"
+        aria-label={formatMessage(copyPt.formatRecordIncidentFor, props.student.name)}
+        title={copyPt.logIncident}
         onClick={() => setOpen(true)}
       >
         <NotebookPen aria-hidden="true" className="size-5" />
@@ -114,13 +115,15 @@ export function QuickOccurrenceDialog({
   const count = selected.length;
   return (
     <TaskDialog
-      title="Registrar ocorrência"
+      title={copyPt.logIncident}
       description={lesson.label}
       onClose={onClose}
       pending={save.isPending}
       firstField="title"
       formId="quick-occurrence"
-      submitLabel={count > 1 ? `Registrar para ${count} alunos` : "Registrar ocorrência"}
+      submitLabel={
+        count > 1 ? formatMessage(copyPt.formatRecordForStudents, count) : copyPt.logIncident
+      }
       pendingLabel="Registrando"
       submitDisabled={count === 0}
       submitIcon={<Check aria-hidden="true" className="size-4" />}
@@ -130,12 +133,12 @@ export function QuickOccurrenceDialog({
     >
       <form id="quick-occurrence" noValidate onSubmit={submit} className={styles.form}>
         <fieldset disabled={save.isPending} className={styles.fields}>
-          <legend className="sr-only">Ocorrência na aula</legend>
+          <legend className="sr-only">{copyPt.lessonIncident}</legend>
           <StudentChips
             people={people}
             selected={selected}
             toggle={toggle}
-            error={count === 0 ? "Selecione ao menos um aluno." : undefined}
+            error={count === 0 ? copyPt.selectAtLeastOneStudent : undefined}
           />
           <OccurrenceFields values={values} errors={validation.errors} change={change} />
         </fieldset>
@@ -156,7 +159,7 @@ function OccurrenceFields({
   return (
     <>
       <Field>
-        <Label id="quick-occurrence-category">Contexto</Label>
+        <Label id="quick-occurrence-category">{copyPt.context}</Label>
         <SegmentedControl
           aria-labelledby="quick-occurrence-category"
           value={values.category}
@@ -172,27 +175,27 @@ function OccurrenceFields({
       </Field>
       <TextControl
         name="title"
-        label="Título"
+        label={copyPt.title}
         value={values.title}
         onChange={(value) => change("title", value)}
-        placeholder="Ex.: Não trouxe o livro"
+        placeholder={copyPt.exampleIDidntBringTheBook}
         error={errors.title}
       />
       <NarrativeField
         name="account"
-        label="O que aconteceu?"
+        label={copyPt.whatHappened2}
         value={values.account}
         onChange={(value) => change("account", value)}
-        placeholder="Os fatos observados, em poucas linhas."
+        placeholder={copyPt.theFactsObservedInAFewLines}
         error={errors.account}
         rows={4}
       />
       <NarrativeField
         name="initialResponse"
-        label="Ação imediata (opcional)"
+        label={copyPt.immediateActionOptional}
         value={values.initialResponse}
         onChange={(value) => change("initialResponse", value)}
-        placeholder="Ex.: Combinei de trazer na próxima aula."
+        placeholder={copyPt.iveArrangedBringYouNextLesson}
         error={errors.initialResponse}
         rows={2}
       />
@@ -214,14 +217,14 @@ function StudentChips({
   if (people.length === 1)
     return (
       <p className={styles.single}>
-        <span className={styles.singleLabel}>Aluno</span>
+        <span className={styles.singleLabel}>{copyPt.student}</span>
         <strong>{people[0]?.name}</strong>
       </p>
     );
   return (
     <fieldset className={styles.people}>
       <legend className={styles.peopleLegend}>
-        Alunos envolvidos <span>· toque para incluir colegas</span>
+        {copyPt.studentsInvolved} <span>{copyPt.bulletTouchToIncludeColleagues}</span>
       </legend>
       <div className={styles.chips}>
         {people.map((row) => {

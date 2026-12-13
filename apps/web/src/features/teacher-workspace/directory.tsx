@@ -1,3 +1,5 @@
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import { StudentAvatar } from "~/components/student-avatar";
 import type { JSX as ReactJSX, ReactNode } from "react";
 import Link from "next/link";
@@ -34,15 +36,27 @@ export function StudentIndicators({ metric }: { metric: MetricStudent }): ReactJ
       {metric.level !== "HEALTHY" && metric.level !== "INSUFFICIENT_DATA" && (
         <Badge variant={TONE_BADGE[health.tone]}>{health.label}</Badge>
       )}
-      <span className={rows.indicator} data-tone={ratioTone(rate)} title="Frequência no semestre">
-        <abbr title="Frequência">Freq.</abbr> {formatRate(rate)}
+      <span
+        className={rows.indicator}
+        data-tone={ratioTone(rate)}
+        title={copyPt.attendanceInTheSemester}
+      >
+        <abbr title={copyPt.attendance}>{copyPt.att}</abbr> {formatRate(rate)}
       </span>
-      <span className={rows.indicator} data-tone={gradeTone(metric.grades)} title="Média das notas">
-        {metric.grades === null ? "Sem notas" : `Média ${formatGrade(metric.grades)}`}
+      <span
+        className={rows.indicator}
+        data-tone={gradeTone(metric.grades)}
+        title={copyPt.averageGrade}
+      >
+        {metric.grades === null
+          ? copyPt.noGrades
+          : formatMessage(copyPt.formatAverage2, formatGrade(metric.grades))}
       </span>
       {metric.pending > 0 && (
         <span className={rows.indicator} data-tone="warning">
-          {metric.pending === 1 ? "1 ocorrência aberta" : `${metric.pending} ocorrências abertas`}
+          {metric.pending === 1
+            ? copyPt.value1OpenIncident
+            : formatMessage(copyPt.formatOpenIncidents, metric.pending)}
         </span>
       )}
     </span>
@@ -70,8 +84,8 @@ export function DirectoryTools({
     <div className={styles.tools}>
       <div className={styles.search}>
         <Input
-          aria-label={`Buscar ${subject}`}
-          placeholder={subject === "aluno" ? "Buscar aluno ou turma" : "Buscar turma"}
+          aria-label={formatMessage(copyPt.formatSearch, subject)}
+          placeholder={subject === "aluno" ? copyPt.searchStudentOrClass : copyPt.searchClass}
           value={search}
           onChange={(event) => onSearch(event.target.value)}
         />
@@ -79,12 +93,12 @@ export function DirectoryTools({
       <Button
         variant={history ? "secondary" : "ghost"}
         size="sm"
-        aria-label="Incluir histórico"
+        aria-label={copyPt.includeHistory}
         aria-pressed={history}
         onClick={() => onHistory(!history)}
       >
         <History aria-hidden="true" />
-        Histórico
+        {copyPt.history}
       </Button>
       {children}
     </div>
@@ -147,7 +161,7 @@ export function TeacherStudentRow({
       href={`/professor/alunos/${student.id}`}
       title={student.name}
       leading={<StudentAvatar name={student.name} colorKey={student.id} />}
-      trailing={!student.current && <Badge variant="neutral">Histórico</Badge>}
+      trailing={!student.current && <Badge variant="neutral">{copyPt.history}</Badge>}
     >
       {stages.length > 0 && <span className={rows.line}>{stages.join(" · ")}</span>}
       {metric && <StudentIndicators metric={metric} />}
@@ -191,7 +205,7 @@ export function GroupedStudents({
           </ul>
         </section>
       ))}
-      {students.length === 0 && <p className={styles.empty}>Nenhum aluno encontrado.</p>}
+      {students.length === 0 && <p className={styles.empty}>{copyPt.noStudentFound2}</p>}
     </div>
   );
 }

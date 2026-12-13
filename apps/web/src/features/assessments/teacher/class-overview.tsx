@@ -1,4 +1,6 @@
 "use client";
+import { formatMessage } from "../../../i18n/format-message";
+import copyPt from "../../../i18n/pt";
 import type { ReactElement } from "react";
 import { Panel, RatioBar } from "~/features/teacher-workspace/kit/kit";
 import { COMPETENCE_LABELS, MAX, PASS, type Assessment } from "../shared";
@@ -19,9 +21,9 @@ const BAR_TONES = { pass: "present", below: "absent", empty: "neutral" } as cons
 >;
 
 const FILTERS: { status: Assessment["status"]; label: string; tone: ScoreTone }[] = [
-  { status: "SUFFICIENT", label: "Suficientes", tone: "pass" },
-  { status: "NEEDS_SUPPORT", label: "Abaixo do corte", tone: "below" },
-  { status: "INCOMPLETE", label: "Com notas pendentes", tone: "empty" },
+  { status: "SUFFICIENT", label: copyPt.enough2, tone: "pass" },
+  { status: "NEEDS_SUPPORT", label: copyPt.undercut, tone: "below" },
+  { status: "INCOMPLETE", label: copyPt.withOutstandingGrades, tone: "empty" },
 ];
 
 /** The class at a glance: overall mean, each competence against the cut, and status filters. */
@@ -38,8 +40,8 @@ export function ClassOverview({
   const graded = rows.filter((row) => row.grades.length > 0).length;
   return (
     <Panel
-      title="Visão da turma"
-      description="Média atual por competência. O traço marca o corte de 60."
+      title={copyPt.classView}
+      description={copyPt.currentAverageByCompetency}
       labelledBy="grades-overview"
     >
       <div className={styles.overview}>
@@ -49,13 +51,13 @@ export function ClassOverview({
               {formatScore(average)}
             </span>
             <span className={styles.averageCaption}>
-              média geral · {graded} de {rows.length} {rows.length === 1 ? "aluno" : "alunos"} com
-              notas
+              {copyPt.generalAverageWithSeparator} {graded} {copyPt.of} {rows.length}{" "}
+              {rows.length === 1 ? "aluno" : "alunos"} {copyPt.withGrades}
             </span>
           </div>
           <CompetenceBars rows={rows} />
         </div>
-        <div className={styles.filters} role="group" aria-label="Filtrar alunos por situação">
+        <div className={styles.filters} role="group" aria-label={copyPt.filterStudentsByStatus}>
           {FILTERS.map((item) => {
             const count = rows.filter((row) => row.status === item.status).length;
             const pressed = filter === item.status;
@@ -93,8 +95,15 @@ function CompetenceBars({ rows }: { rows: Assessment[] }): ReactElement {
                 tone={BAR_TONES[tone]}
                 label={
                   average === null
-                    ? `${COMPETENCE_LABELS[competence]}: sem notas`
-                    : `${COMPETENCE_LABELS[competence]}: média ${formatScore(average)} de ${count} ${count === 1 ? "aluno" : "alunos"}, corte ${PASS}`
+                    ? formatMessage(copyPt.formatNoGrades, COMPETENCE_LABELS[competence])
+                    : formatMessage(
+                        copyPt.formatAverageAcrossPassingGrade,
+                        COMPETENCE_LABELS[competence],
+                        formatScore(average),
+                        count,
+                        count === 1 ? "aluno" : "alunos",
+                        PASS,
+                      )
                 }
               />
             </dd>

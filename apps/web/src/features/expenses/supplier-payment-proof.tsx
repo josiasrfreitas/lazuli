@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 import { FileAttachmentDialog } from "@lazuli/ui";
 import { MAX_PAYMENT_PROOF_BYTES, PAYMENT_PROOF_ACCEPT } from "@lazuli/validators";
@@ -28,8 +28,8 @@ export function SupplierProofDialog({
         if (!open) close();
       }}
       onComplete={close}
-      title="Anexar comprovante"
-      description="Pagamento registrado. O comprovante ficará disponível no histórico das parcelas."
+      title={copyPt.attachProof}
+      description={copyPt.paymentRegisteredVoucherWillBeAvailableInstallmentHistory}
       target={{ name: target.supplier, description: target.description }}
       accept={PAYMENT_PROOF_ACCEPT}
       acceptLabel="PDF, JPG ou PNG"
@@ -37,7 +37,7 @@ export function SupplierProofDialog({
       successTitle="Comprovante anexado"
       successDescription="O arquivo já está disponível no histórico do pagamento."
       onAttach={async ([file]) => {
-        if (!file) throw new Error("Escolha o comprovante.");
+        if (!file) throw new Error(copyPt.selectTheReceipt);
         await sendProofFile(supplierProofPath(target.id), { file });
         void utils.finance.supplierPaymentHistory.invalidate();
       }}

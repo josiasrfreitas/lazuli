@@ -1,3 +1,4 @@
+import copyPt from "../../../i18n/pt";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 
@@ -8,7 +9,7 @@ import { createPageCaller } from "~/lib/page-caller";
 import { redirect } from "next/navigation";
 import { formationUrl } from "~/features/class-organization/links";
 
-export const metadata: Metadata = { title: "Turmas" };
+export const metadata: Metadata = { title: copyPt.classes };
 
 export default async function TurmasRoute({
   searchParams,

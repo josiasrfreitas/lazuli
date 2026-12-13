@@ -1,3 +1,5 @@
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 import { CalendarClock, CircleMinus, FileText, ListChecks, Plus } from "lucide-react";
 import {
@@ -27,14 +29,18 @@ export function TreatmentInstallments({ state }: StateProps): ReactElement {
     <FormSection
       title={
         <span className="flex items-center gap-2">
-          <ListChecks className="size-4" aria-hidden /> Parcelas
+          <ListChecks className="size-4" aria-hidden /> {copyPt.installments}
         </span>
       }
-      description={`${state.chosen.length} selecionada(s) · ${money(state.balance)} em aberto`}
+      description={formatMessage(
+        copyPt.formatSelectedOutstanding,
+        state.chosen.length,
+        money(state.balance),
+      )}
       action={
         !state.showAll && (
           <Button type="button" variant="ghost" size="sm" onClick={state.showAllRows}>
-            <Plus aria-hidden /> Incluir
+            <Plus aria-hidden /> {copyPt.include}
           </Button>
         )
       }
@@ -49,13 +55,15 @@ export function TreatmentInstallments({ state }: StateProps): ReactElement {
           disabled={state.available.isFetchingNextPage}
           onClick={() => void state.available.fetchNextPage()}
         >
-          {state.available.isFetchingNextPage ? "Carregando…" : "Carregar mais parcelas"}
+          {state.available.isFetchingNextPage
+            ? copyPt.loadingProgress
+            : copyPt.loadMoreInstallments}
         </Button>
       )}
       <SelectionErrors state={state} />
       {state.charges > 0 && (
         <p className="text-caption text-muted-foreground">
-          Redução em R$ 0,00 mantém os encargos. O principal é preservado.
+          {copyPt.reductionR000KeepsChargesMainOnePreserved}
         </p>
       )}
     </FormSection>
@@ -70,18 +78,18 @@ function SelectionList({ state }: StateProps): ReactElement | null {
         {state.showAll && (
           <Checkbox
             name="select-all-installments"
-            aria-label="Selecionar parcelas carregadas, até 100"
+            aria-label={copyPt.selectLoadedInstallmentsUpTo100}
             checked={state.chosen.length === state.rows.length}
             indeterminate={state.chosen.length > 0 && state.chosen.length < state.rows.length}
             onCheckedChange={state.toggleAll}
           />
         )}
-        <span className="min-w-0 flex-1">Parcela / vencimento</span>
-        <span>Saldo</span>
+        <span className="min-w-0 flex-1">{copyPt.installmentDueDateLabel}</span>
+        <span>{copyPt.balance}</span>
       </div>
       <div
         className="scrollbar-subtle max-h-80 overflow-y-auto"
-        aria-label="Parcelas disponíveis para negociação"
+        aria-label={copyPt.installmentsAvailableForNegotiation}
       >
         {treatmentGroups(visible).map((group) => (
           <section key={group.key} aria-label={group.name}>
@@ -106,24 +114,26 @@ function SelectionStatus({ state }: StateProps): ReactElement {
     <>
       {state.available.isPending && (
         <p role="status" className="text-caption text-muted-foreground">
-          Carregando parcelas…
+          {copyPt.loadingInstallmentsProgress}
         </p>
       )}
       {state.available.isError && (
         <div role="alert" className="text-caption">
-          Não foi possível carregar as parcelas.{" "}
+          {copyPt.unableToLoadInstallments}{" "}
           <Button
             type="button"
             variant="link"
             size="inline"
             onClick={() => void state.available.refetch()}
           >
-            Tentar novamente
+            {copyPt.tryAgain2}
           </Button>
         </div>
       )}
       {!state.available.isPending && !state.available.isError && state.rows.length === 0 && (
-        <p className="text-caption text-muted-foreground">Nenhuma parcela vencida para negociar.</p>
+        <p className="text-caption text-muted-foreground">
+          {copyPt.noOverdueInstallmentsToNegotiate}
+        </p>
       )}
     </>
   );
@@ -134,7 +144,7 @@ function SelectionErrors({ state }: StateProps): ReactElement {
     <>
       {missing.length > 0 && !state.available.isPending && !state.available.isError && (
         <p role="alert" className="text-caption text-destructive">
-          Há parcelas indisponíveis na seleção.{" "}
+          {copyPt.thereAreUnsolicitedInstallmentsInTheSelection}{" "}
           <Button
             type="button"
             variant="link"
@@ -143,7 +153,7 @@ function SelectionErrors({ state }: StateProps): ReactElement {
               for (const id of missing) state.toggle(id, false);
             }}
           >
-            Remover indisponíveis
+            {copyPt.removeUnavailable}
           </Button>
         </p>
       )}
@@ -171,7 +181,12 @@ function InstallmentChoice({ row, state }: { row: TreatmentRow } & StateProps): 
           name={`parcel-${row.id}`}
           checked={checked}
           invalid={Boolean(state.errors.selection)}
-          aria-label={`Selecionar ${label}, vencimento ${date(row.dueDate)}, ${row.party.name}`}
+          aria-label={formatMessage(
+            copyPt.formatSelectDue,
+            label,
+            date(row.dueDate),
+            row.party.name,
+          )}
           onCheckedChange={(value) => state.toggle(row.id, value)}
         />
         <label
@@ -182,14 +197,14 @@ function InstallmentChoice({ row, state }: { row: TreatmentRow } & StateProps): 
           <span className="text-muted-foreground">
             {date(row.dueDate)}
             {row.suspendedUntil && row.suspendedUntil >= saoPauloDateOnly(new Date())
-              ? " · Suspensa"
+              ? " " + copyPt.bulletSuspended
               : ""}
           </span>
         </label>
         <div className="text-right text-caption">
           <p className="font-numeric font-semibold">{money(row.balanceCents)}</p>
           <p className="text-muted-foreground">
-            {row.chargesCents > 0 ? `Encargos: ${money(row.chargesCents)}` : "Sem encargos"}
+            {row.chargesCents > 0 ? `Encargos: ${money(row.chargesCents)}` : copyPt.noCharge2}
           </p>
         </div>
       </div>
@@ -205,8 +220,10 @@ function ReductionField({ row, state }: { row: TreatmentRow } & StateProps): Rea
         <Label htmlFor={`reduction-${row.id}`}>
           <span className="flex flex-wrap items-center gap-1.5">
             <CircleMinus className="size-3.5" aria-hidden />
-            Redução de encargos{" "}
-            <span className="font-normal text-muted-foreground">até {money(row.chargesCents)}</span>
+            {copyPt.reductionOfCharges}{" "}
+            <span className="font-normal text-muted-foreground">
+              {copyPt.until2} {money(row.chargesCents)}
+            </span>
           </span>
         </Label>
         <div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -214,7 +231,7 @@ function ReductionField({ row, state }: { row: TreatmentRow } & StateProps): Rea
             <Input
               id={`reduction-${row.id}`}
               name={`reduction-${row.id}`}
-              aria-label={`Redução de ${label}`}
+              aria-label={formatMessage(copyPt.formatReductionOf, label)}
               autoComplete="off"
               placeholder="0,00"
               inputMode="decimal"
@@ -228,7 +245,7 @@ function ReductionField({ row, state }: { row: TreatmentRow } & StateProps): Rea
             type="button"
             variant="ghost"
             size="sm"
-            aria-label={`Perdoar encargos de ${label}`}
+            aria-label={formatMessage(copyPt.formatWaiveChargesOf, label)}
             onClick={() =>
               state.changeAmount(
                 row.id,
@@ -236,7 +253,7 @@ function ReductionField({ row, state }: { row: TreatmentRow } & StateProps): Rea
               )
             }
           >
-            Perdoar encargos
+            {copyPt.forgiveingBurdens}
           </Button>
         </div>
         {state.errors[row.id] && <FieldError match>{state.errors[row.id]}</FieldError>}
@@ -249,13 +266,12 @@ export function TreatmentConditions({ state }: StateProps): ReactElement {
     <div className="grid content-start gap-5">
       {state.batch && (
         <p className="text-caption text-muted-foreground">
-          A suspensão e o motivo se aplicam a todas as parcelas selecionadas. Defina a redução de
-          encargos em cada linha.
+          {copyPt.suspensionReasonApplyAllSelectedInstallmentsChargesEachLine}
         </p>
       )}
       {state.chosen.length === 0 ? (
         <p className="py-3 text-caption text-muted-foreground">
-          Selecione as parcelas para definir as condições do acordo.
+          {copyPt.selectInstallmentsSetTermsAgreement}
         </p>
       ) : (
         <>
@@ -272,19 +288,15 @@ function SuspensionFields({ state }: StateProps): ReactElement {
       title={
         <span className="flex items-center gap-2">
           <CalendarClock className="size-4" aria-hidden />
-          {state.suspensionOnly ? "Novo vencimento" : "Suspensão da cobrança"}
+          {state.suspensionOnly ? copyPt.newDueDate : copyPt.suspensionOfBilling}
         </span>
       }
-      description={
-        state.suspensionOnly
-          ? "Sem encargos em aberto. Defina até quando suspender a cobrança."
-          : undefined
-      }
+      description={state.suspensionOnly ? copyPt.noOpenChargesSetItUpYouSuspendCharge : undefined}
       action={
         !state.suspensionOnly && (
           <Checkbox
             name="suspend"
-            aria-label="Suspender cobrança e definir novo vencimento"
+            aria-label={copyPt.suspendBillingAndSetNewDueDate}
             checked={state.suspension}
             onCheckedChange={state.changeSuspension}
           />
@@ -294,12 +306,10 @@ function SuspensionFields({ state }: StateProps): ReactElement {
       {state.suspension ? (
         <>
           <SuspensionDate state={state} />
-          <p className="text-caption text-muted-foreground">
-            Sem novos juros até essa data. O atraso recomeça no dia seguinte.
-          </p>
+          <p className="text-caption text-muted-foreground">{copyPt.noNewInterestUntilThatDate}</p>
         </>
       ) : (
-        <p className="text-caption text-muted-foreground">Mantém os vencimentos atuais.</p>
+        <p className="text-caption text-muted-foreground">{copyPt.keepsTheCurrentDueDates}</p>
       )}
     </FormSection>
   );
@@ -308,12 +318,12 @@ function SuspensionDate({ state }: StateProps): ReactElement {
   return (
     <FormRow>
       <Field className="max-w-36">
-        <Label htmlFor="treatment-until">Suspender até</Label>
+        <Label htmlFor="treatment-until">{copyPt.suspendUntil}</Label>
         <Input
           id="treatment-until"
           name="until"
           autoComplete="off"
-          placeholder="dd/mm/aaaa"
+          placeholder={copyPt.ddMmYyyyLabel}
           inputMode="numeric"
           size="sm"
           value={state.until}
@@ -330,13 +340,13 @@ function ReasonField({ state }: StateProps): ReactElement {
     <FormSection
       title={
         <span className="flex items-center gap-2">
-          <FileText className="size-4" aria-hidden /> Motivo do acordo
+          <FileText className="size-4" aria-hidden /> {copyPt.reasonForTheAgreement}
         </span>
       }
     >
       <Field>
         <Label htmlFor="treatment-reason" className="sr-only">
-          Motivo do acordo
+          {copyPt.reasonForTheAgreement}
         </Label>
         <Textarea
           id="treatment-reason"
@@ -344,7 +354,7 @@ function ReasonField({ state }: StateProps): ReactElement {
           autoComplete="off"
           rows={3}
           maxLength={2000}
-          placeholder="Ex.: responsável solicitou prazo até o próximo recebimento."
+          placeholder={copyPt.eGResponsibleRequestedDeadlineUntilNextReceipt}
           value={state.reason}
           invalid={Boolean(state.errors.reason)}
           onChange={(event) => state.changeReason(event.target.value)}

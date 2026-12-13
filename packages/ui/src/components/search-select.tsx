@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../i18n/pt.json";
 import { useMemo, useRef, useState, type ReactElement, type RefObject } from "react";
 import { Combobox } from "@base-ui/react/combobox";
 import { Plus, Search } from "lucide-react";
@@ -58,12 +59,12 @@ function SearchResults({
         >
           {loading && (
             <p role="status" className="p-2 text-caption">
-              Buscando…
+              {copyPt.searchingProgress}
             </p>
           )}
           {failed && (
             <p role="alert" className="p-2 text-caption text-destructive">
-              Busca indisponível. Tente novamente.
+              {copyPt.searchUnavailableTryAgain}
             </p>
           )}
           {!loading && !failed && items.length === 0 && (
@@ -111,7 +112,7 @@ function SearchResultItems({
 function searchItems(options: readonly SearchSelectOption[], allowCreate: boolean): SearchItem[] {
   return [
     ...options.map((option) => ({ ...option, kind: "option" as const })),
-    ...(allowCreate ? [{ kind: "create" as const, id: "", label: "Cadastrar novo" }] : []),
+    ...(allowCreate ? [{ kind: "create" as const, id: "", label: copyPt.registerNew }] : []),
   ];
 }
 

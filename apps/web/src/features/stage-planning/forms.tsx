@@ -1,4 +1,6 @@
 "use client";
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import { Trash2 } from "lucide-react";
 import { useState, type ReactElement, type Dispatch, type SetStateAction } from "react";
 import { Button } from "@lazuli/ui";
@@ -37,7 +39,7 @@ export function PlanWindowForm({ data, onClose }: FormProps): ReactElement {
     <TaskDialog
       size="compact"
       actionSize="sm"
-      title="Definir início da programação"
+      title={copyPt.setStartOfSchedule}
       description={`${scope.student?.fullName ?? scope.class.name} · ${endNotice(scope)}`}
       formId="plan-window-form"
       firstField="plannedStartOn"
@@ -84,13 +86,18 @@ export function PlanItemForm({
   const change = useFieldChange({ setValues, clear: validation.clear, reset: save.reset });
   return (
     <TaskDialog
-      title={item ? "Revisar atividade" : "Adicionar atividade"}
-      description={`${data.scope.stage.name} · de ${dateLabel(plan.plannedStartOn)} a ${dateLabel(plan.plannedEndOn)}.`}
+      title={item ? copyPt.reviewActivity : copyPt.addActivity}
+      description={formatMessage(
+        copyPt.formatFromTo,
+        data.scope.stage.name,
+        dateLabel(plan.plannedStartOn),
+        dateLabel(plan.plannedEndOn),
+      )}
       formId="plan-item-form"
       firstField="plannedOn"
       pending={save.isPending}
       onClose={onClose}
-      submitLabel={item ? "Salvar revisão" : "Adicionar ao roteiro"}
+      submitLabel={item ? copyPt.saveReview : copyPt.addToScript}
       bodyRef={validation.body}
       error={save.error?.message}
     >
@@ -136,9 +143,12 @@ export function PlanRemoveForm({
   };
   return (
     <TaskDialog
-      title="Retirar atividade do roteiro"
+      title={copyPt.removeActivityFromTheScript}
       submitVariant="destructive"
-      description={`“${item.title}” será preservada nas versões anteriores do plano.`}
+      description={formatMessage(
+        copyPt.formatWillBePreservedInPreviousVersionsOfThePlan,
+        item.title,
+      )}
       formId="plan-remove-form"
       firstField="reason"
       pending={save.isPending}
@@ -252,7 +262,7 @@ function RemoveAction({
     <div className="mt-4 border-t border-border pt-3">
       <Button variant="ghost" size="sm" disabled={pending} onClick={() => onRemove(item)}>
         <Trash2 aria-hidden />
-        Retirar do roteiro
+        {copyPt.removeFromScript}
       </Button>
     </div>
   );
@@ -277,8 +287,8 @@ function useFieldChange<T>({
 /** PPT ends with its own last program class; Regular follows the academic calendar. */
 function endNotice(scope: Planning["scope"]): string {
   return scope.class.scheduleType === "PERSONALIZED"
-    ? "término na última aula da programação, calculado ao salvar."
-    : `término em ${dateLabel(scope.semester.endOn)}, definido pelo calendário acadêmico.`;
+    ? copyPt.endLastLessonProgramCalculatedWhenSaving
+    : formatMessage(copyPt.formatEndsOnAsSetByTheAcademicCalendar, dateLabel(scope.semester.endOn));
 }
 
 function windowEndLabel({ scope }: Pick<Planning, "plan" | "scope">): string {
@@ -287,13 +297,13 @@ function windowEndLabel({ scope }: Pick<Planning, "plan" | "scope">): string {
 
 function UpcomingDates({ sessions }: { sessions: Planning["upcoming"] }): ReactElement {
   const dates = sessions
-    .map((session) => `${dateLabel(session.date)} às ${session.time}`)
+    .map((session) => formatMessage(copyPt.formatAt2, dateLabel(session.date), session.time))
     .join(" · ");
   return (
     <p className="text-caption text-muted-foreground">
       {dates
-        ? `Datas da turma a partir de hoje: ${dates}.`
-        : "Não há aulas previstas nesta turma a partir de hoje."}
+        ? formatMessage(copyPt.formatClassDatesFromTodayOnward, dates)
+        : copyPt.thereAreNoClassesInThisClassFromToday}
     </p>
   );
 }

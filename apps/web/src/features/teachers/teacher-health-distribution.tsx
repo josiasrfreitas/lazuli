@@ -1,3 +1,5 @@
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 import type { RouterOutputs } from "@lazuli/api";
 import { InlineSkeleton } from "@lazuli/ui";
@@ -5,10 +7,10 @@ import styles from "./teacher-overview.module.css";
 
 const DISPLAYED_BAND_COUNT = 3;
 const BANDS = [
-  { level: "HEALTHY", label: "Saudáveis" },
-  { level: "ATTENTION", label: "Em atenção" },
-  { level: "PRIORITY", label: "Prioridade" },
-  { level: "INSUFFICIENT_DATA", label: "Sem dados suficientes" },
+  { level: "HEALTHY", label: copyPt.healthy2 },
+  { level: "ATTENTION", label: copyPt.needsAttention },
+  { level: "PRIORITY", label: copyPt.priority },
+  { level: "INSUFFICIENT_DATA", label: copyPt.notEnoughData },
 ] as const;
 
 export function TeacherHealthDistribution({
@@ -33,8 +35,11 @@ export function TeacherHealthDistribution({
         aria-hidden={!data}
         aria-label={
           total
-            ? `Distribuição da saúde dos alunos: ${bands.map((band) => `${band.label}: ${band.count}`).join("; ")}`
-            : "Nenhum aluno para calcular a distribuição de saúde"
+            ? formatMessage(
+                copyPt.formatStudentHealthDistribution,
+                bands.map((band) => `${band.label}: ${band.count}`).join("; "),
+              )
+            : copyPt.noStudentToCalculateTheHealthDistribution
         }
       >
         {bands.map((band, index) =>
@@ -46,7 +51,9 @@ export function TeacherHealthDistribution({
               width={band.count}
               height={1}
             >
-              <title>{`${band.label}: ${band.count} de ${total} alunos`}</title>
+              <title>
+                {formatMessage(copyPt.formatOfStudents2, band.label, band.count, total)}
+              </title>
             </rect>
           ) : null,
         )}

@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import { TableSearch } from "~/components/table-search";
 
 import { useEffect, useRef, type ReactElement, type RefObject } from "react";
@@ -27,18 +28,18 @@ import styles from "./activity-page.module.css";
 
 const periods = ["TODAY", "7", "30", "90", "ALL"] as const;
 const areaChoices = [
-  { value: "ALL", label: "Todas as áreas" },
-  { value: "PEDAGOGICAL", label: "Pedagógico" },
-  { value: "COMMERCIAL", label: "Comercial" },
-  { value: "FINANCIAL", label: "Financeiro" },
-  { value: "SCHOOL", label: "Escola" },
+  { value: "ALL", label: copyPt.allAreas },
+  { value: "PEDAGOGICAL", label: copyPt.academics },
+  { value: "COMMERCIAL", label: copyPt.sales },
+  { value: "FINANCIAL", label: copyPt.finance },
+  { value: "SCHOOL", label: copyPt.school },
 ];
 const periodChoices = [
-  { value: "TODAY", label: "Hoje" },
-  { value: "7", label: "Últimos 7 dias" },
-  { value: "30", label: "Últimos 30 dias" },
-  { value: "90", label: "Últimos 90 dias" },
-  { value: "ALL", label: "Todo o período" },
+  { value: "TODAY", label: copyPt.today },
+  { value: "7", label: copyPt.last7Days },
+  { value: "30", label: copyPt.last30Days },
+  { value: "90", label: copyPt.last90Days },
+  { value: "ALL", label: copyPt.allPeriod },
 ];
 const PAGE_SIZE = 25;
 const queryFields = {
@@ -128,7 +129,7 @@ export function ActivityPage(): ReactElement {
       <div
         ref={scroller}
         className="scrollbar-subtle min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6"
-        aria-label="Histórico de atividades"
+        aria-label={copyPt.activityHistory}
         tabIndex={0}
       >
         <div className="mx-auto w-full max-w-5xl">
@@ -150,18 +151,18 @@ function ActivityHeader({
     <div className="shrink-0 space-y-3 border-b border-border px-4 py-3 sm:px-6">
       <header className="flex items-center justify-between gap-3">
         <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-4 gap-y-1">
-          <h1 className={`${styles.title} text-heading`}>Log de atividades</h1>
+          <h1 className={`${styles.title} text-heading`}>{copyPt.activityLog}</h1>
           <ActivityCount query={model.query} />
         </div>
         <Button
           variant="ghost"
           size="compact-responsive"
-          aria-label="Atualizar atividades"
+          aria-label={copyPt.updateActivities}
           disabled={model.query.isFetching}
           onClick={refresh}
         >
           <RefreshCw aria-hidden="true" />
-          <span className="sr-only sm:not-sr-only">Atualizar</span>
+          <span className="sr-only sm:not-sr-only">{copyPt.update}</span>
         </Button>
       </header>
       <ActivityFilters model={model} />
@@ -178,8 +179,8 @@ function ActivityFilters({ model }: { model: ActivityModel }): ReactElement {
         <div className="w-full sm:w-80">
           <TableSearch
             name="activity-search"
-            label="Buscar no log"
-            placeholder="Buscar ação, pessoa ou contexto"
+            label={copyPt.searchLog}
+            placeholder={copyPt.seekActionPersonOrContext}
             value={params.busca}
             onCommit={(busca) => {
               void setParams({ busca });
@@ -206,7 +207,7 @@ function activityFilterFields({ params, setParams, authors }: ActivityModel): Ta
   return [
     {
       id: "periodo",
-      label: "Período",
+      label: copyPt.period,
       icon: CalendarDays,
       promoted: true,
       kind: "options",
@@ -224,7 +225,7 @@ function activityFilterFields({ params, setParams, authors }: ActivityModel): Ta
     },
     {
       id: "area",
-      label: "Área",
+      label: copyPt.area,
       icon: Layers,
       promoted: true,
       kind: "options",
@@ -237,7 +238,7 @@ function activityFilterFields({ params, setParams, authors }: ActivityModel): Ta
     },
     {
       id: "autor",
-      label: "Realizada por",
+      label: copyPt.directedBy,
       icon: UserRound,
       kind: "options",
       options: (authors.data ?? []).map((actor) => ({ id: actor.id, label: actor.name })),
@@ -259,11 +260,11 @@ function ActivityFeed({
   if (!query.data)
     return (
       <EmptyState
-        title="Não foi possível carregar o log"
-        description="Tente novamente para consultar as atividades."
+        title={copyPt.couldNotLoadLog}
+        description={copyPt.tryAgainToConsultTheActivities}
         action={
           <Button variant="secondary" onClick={() => void query.refetch()}>
-            Tentar novamente
+            {copyPt.tryAgain2}
           </Button>
         }
       />
@@ -273,8 +274,8 @@ function ActivityFeed({
     return (
       <EmptyState
         icon={<History />}
-        title="Nenhuma atividade neste período"
-        description="Ajuste os filtros para encontrar outros registros. As próximas ações da equipe aparecerão aqui."
+        title={copyPt.noActivityInThisPeriod}
+        description={copyPt.adjustFiltersFindOtherRecordsNextWillAppearHere}
       />
     );
   return (
@@ -288,22 +289,22 @@ function ActivityFeed({
 }
 
 function ActivityPagination({ query }: { query: ActivityModel["query"] }): ReactElement {
-  if (query.isFetchingNextPage) return <PencilLoader label="Carregando atividades anteriores" />;
+  if (query.isFetchingNextPage) return <PencilLoader label={copyPt.loadingPreviousActivities} />;
   if (!query.hasNextPage)
     return (
       <p role="status" className="text-caption text-muted-foreground">
-        Você chegou ao início deste período.
+        {copyPt.youVeReachedTheBeginningOfThisPeriod}
       </p>
     );
   return (
     <div className="grid justify-items-center gap-2">
       {query.isFetchNextPageError && (
         <p role="alert" className="text-caption text-destructive">
-          Não foi possível carregar mais atividades.
+          {copyPt.couldNotLoadAnyMoreActivities}
         </p>
       )}
       <Button variant="ghost" onClick={() => void query.fetchNextPage()}>
-        {query.isFetchNextPageError ? "Tentar novamente" : "Carregar atividades anteriores"}
+        {query.isFetchNextPageError ? copyPt.tryAgain2 : copyPt.loadPreviousActivities}
       </Button>
     </div>
   );
@@ -316,7 +317,7 @@ function ActivityCount({ query }: { query: ActivityModel["query"] }): ReactEleme
   return (
     <p className="text-caption text-muted-foreground" aria-live="polite">
       <span className="font-numeric tabular-nums">{total.toLocaleString("pt-BR")}</span>{" "}
-      {total === 1 ? "atividade" : "atividades"} · Mais recentes primeiro
+      {total === 1 ? "atividade" : "atividades"} {copyPt.bulletLatestFirst}
     </p>
   );
 }

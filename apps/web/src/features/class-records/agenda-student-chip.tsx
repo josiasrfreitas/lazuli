@@ -1,3 +1,5 @@
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 import { UserRound, X } from "lucide-react";
 import { Button } from "@lazuli/ui";
@@ -16,7 +18,7 @@ export function AgendaStudentChip({
   onClear: () => void;
 }): ReactElement {
   const student = trpc.students.byId.useQuery({ id }, { enabled: admin && !name });
-  const label = name ?? student.data?.contact.fullName ?? "Aluno selecionado";
+  const label = name ?? student.data?.contact.fullName ?? copyPt.selectedStudent;
   return (
     <div className={styles.studentChip}>
       <UserRound aria-hidden="true" />
@@ -24,7 +26,7 @@ export function AgendaStudentChip({
       <Button
         variant="ghost"
         size="icon-sm"
-        aria-label={`Remover filtro de aluno: ${label}`}
+        aria-label={formatMessage(copyPt.formatRemoveStudentFilter, label)}
         onClick={onClear}
       >
         <X aria-hidden="true" />

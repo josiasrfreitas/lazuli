@@ -1,3 +1,4 @@
+import copyPt from "../../../i18n/pt";
 import { leadStudentFields } from "./new-student-prefill";
 import { EnrollmentPhoto } from "~/features/student-documents/enrollment-photo";
 import { StudentDocumentPanel, StudentDocumentButton } from "~/features/student-documents/panel";
@@ -44,21 +45,21 @@ function submitLabel(model: EnrollmentModel): string {
   const { step } = model;
   if (step === "student")
     return model.existingStudentId && model.stepCompletion.address
-      ? "Ir para pedagógico"
-      : "Ir para endereço";
-  if (step === "address") return "Ir para pedagógico";
-  if (step === "pedagogy") return "Ir para contrato";
-  return "Concluir cadastro";
+      ? copyPt.goToAcademic
+      : copyPt.goToAddress;
+  if (step === "address") return copyPt.goToAcademic;
+  if (step === "pedagogy") return copyPt.goToContract;
+  return copyPt.completeRegister;
 }
 
 function classSummary(model: EnrollmentModel): string {
   if (model.selected)
-    return `${model.entryPeriod === "NEXT" ? "Fila: " : "Turma: "}${model.selected.scheduleType === "PERSONALIZED" ? "PPT" : model.selected.stageName} · ${model.selected.teacherName}`;
+    return `${model.entryPeriod === "NEXT" ? copyPt.queue + " " : copyPt.classLabel + " "}${model.selected.scheduleType === "PERSONALIZED" ? "PPT" : model.selected.stageName} · ${model.selected.teacherName}`;
   if (model.existingEnrollment) return `Turma: ${model.existingEnrollment.class.portalClassName}`;
   if (model.step === "student" || model.step === "address") return "";
   return model.entryPeriod === "NEXT"
-    ? "Próximo semestre · turma pendente"
-    : "Neste semestre · turma pendente";
+    ? copyPt.nextSemesterPendingClass
+    : copyPt.inThisSemesterPendingClass;
 }
 
 function pendingReviewStep(kind: "documents" | "class" | "contract" | undefined): IntakeStep {
@@ -291,9 +292,9 @@ function EnrollmentStudentFields({ model }: { model: EnrollmentModel }): ReactJS
       />
       {lead?.studentId && !existingStudentId && (
         <ToastAlert variant="warning">
-          Este lead já está ligado a um aluno.{" "}
+          {copyPt.thisLeadIsAlreadyConnectedToAStudent}{" "}
           <Link className="underline" href={`/alunos/${lead.studentId}`}>
-            Abrir cadastro
+            {copyPt.openRegister}
           </Link>
         </ToastAlert>
       )}
@@ -301,7 +302,7 @@ function EnrollmentStudentFields({ model }: { model: EnrollmentModel }): ReactJS
         <ToastAlert variant="destructive">
           {candidate.error.message}
           <Button variant="ghost" onClick={() => void candidate.refetch()}>
-            Tentar novamente
+            {copyPt.tryAgain2}
           </Button>
         </ToastAlert>
       )}
@@ -340,7 +341,7 @@ function EnrollmentNameField({ model }: { model: EnrollmentModel }): ReactJSX.El
       options={leadNameOptions(model)}
       loading={lookup.loading}
       failed={lookup.failed}
-      emptyMessage={search.length < 2 ? "Digite o nome do aluno." : ""}
+      emptyMessage={search.length < 2 ? copyPt.enterTheStudentsName : ""}
       onChange={(value) => {
         model.setDirty(true);
         model.dispatch({ type: "fieldChanged", field: "fullName", value });
@@ -441,10 +442,9 @@ function footerInfo(model: EnrollmentModel): ReactJSX.Element {
 
 function documentHelpText(model: EnrollmentModel): string {
   if (model.documents.selection?.file)
-    return "Envie ou descarte o anexo selecionado antes de continuar.";
-  if (model.documents.query.isError)
-    return "Não foi possível atualizar os anexos. Tentando novamente…";
-  return "RG/CIN preenche os dados. Revise antes de salvar.";
+    return copyPt.sendOrDiscardTheSelectedAttachmentBeforeContinuing;
+  if (model.documents.query.isError) return copyPt.couldNotUpdateAttachmentsTryingAgainEllipsis;
+  return copyPt.uploadRgOrCinAutofillFormReviewBeforeSaving;
 }
 
 function submitDisabled(model: EnrollmentModel): boolean {
@@ -464,7 +464,7 @@ function EnrollmentBackButton({ model }: { model: EnrollmentModel }): ReactJSX.E
       }}
     >
       {step === "student" ? <X /> : <ArrowLeft />}
-      {step === "student" ? "Cancelar" : "Voltar"}
+      {step === "student" ? copyPt.cancel : copyPt.back2}
     </Button>
   );
 }
@@ -482,7 +482,7 @@ function EnrollmentSubmitButtons({ model }: { model: EnrollmentModel }): ReactJS
         disabled={submitDisabled(model)}
       >
         {submitCompletes(step, existingContract) ? <Check /> : <ArrowRight />}
-        {step === "pedagogy" && existingContract ? "Concluir cadastro" : submitLabel(model)}
+        {step === "pedagogy" && existingContract ? copyPt.completeRegister : submitLabel(model)}
       </Button>
     </>
   );
@@ -505,12 +505,12 @@ function EnrollmentSecondarySubmitButtons({ model }: { model: EnrollmentModel })
           disabled={pending || Boolean(model.documents.selection?.file)}
           onClick={() => setStep("contract")}
         >
-          Ir para contrato <ArrowRight />
+          {copyPt.goToContract} <ArrowRight />
         </Button>
       )}
       {step === "contract" && !existingContract && (
         <Button variant="secondary" disabled={pending} onClick={() => requestSave(false)}>
-          Salvar sem contrato
+          {copyPt.saveUncontracted}
         </Button>
       )}
     </>
@@ -565,18 +565,18 @@ function EnrollmentLeadCapture({ model }: { model: EnrollmentModel }): ReactJSX.
 
 function conciseBlockingLabel(item: { field?: string | undefined; label: string }): string {
   const labels: Record<string, string> = {
-    fullName: "Nome do aluno",
-    birthDate: "Data de nascimento",
-    documentNumber: "CPF ou RG do aluno",
-    documentType: "Tipo de documento do aluno",
-    phone: "Telefone ou e-mail do aluno",
-    guardianName: "Nome do responsável",
-    guardianDocumentNumber: "CPF ou RG do responsável",
-    guardianDocumentType: "Tipo de documento do responsável",
-    guardianPhone: "Telefone ou e-mail do responsável",
+    fullName: copyPt.studentName,
+    birthDate: copyPt.dateOfBirth3,
+    documentNumber: copyPt.studentsCpfOrRg,
+    documentType: copyPt.typeOfStudentDocument,
+    phone: copyPt.studentsPhoneOrEmail,
+    guardianName: copyPt.guardiansName,
+    guardianDocumentNumber: copyPt.guardiansCpfOrRg,
+    guardianDocumentType: copyPt.documentTypeOfTheGuardian,
+    guardianPhone: copyPt.telephoneOrEMailFromTheGuardian,
   };
   if (item.field === "birthDate" && item.label.includes("inválida"))
-    return "Nascimento · confira a data";
+    return copyPt.birthCheckOutTheDate;
   return (item.field && labels[item.field]) || item.label;
 }
 
@@ -588,9 +588,11 @@ function EnrollmentConfirmation({ model }: { model: EnrollmentModel }): ReactJSX
       entity="aluno"
       pendingItems={confirmation.items.map((item) => {
         if (item.kind === "documents") return item.label;
-        if (item.kind === "contract") return "Contrato · rascunho não será salvo";
-        if (item.label.startsWith("Concluir o nivelamento")) return "Nivelamento e turma";
-        return model.entryPeriod === "NEXT" ? "Turma do próximo semestre" : "Turma deste semestre";
+        if (item.kind === "contract") return copyPt.contractDraftWillNotBeSaved;
+        if (item.label.startsWith("Concluir o nivelamento")) return copyPt.placementTestAndClass;
+        return model.entryPeriod === "NEXT"
+          ? copyPt.classOfTheNextSemester
+          : copyPt.classOfThisSemester;
       })}
       onReviewPending={(index) => {
         const kind = confirmation.items[index]?.kind;

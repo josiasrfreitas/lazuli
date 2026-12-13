@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import { type ReactElement } from "react";
 import { parseAsString, useQueryState } from "nuqs";
 import Link from "next/link";
@@ -30,7 +31,7 @@ export function StudentAppointmentCarousel({
   const query = trpc.appointments.forStudent.useQuery({ studentId });
   if (query.isPending)
     return hideEmpty ? (
-      <QueryLoading label="Consultando atendimentos anteriores" />
+      <QueryLoading label={copyPt.consultingPreviousConsultations} />
     ) : (
       <AppointmentsLoading canSchedule={admin} />
     );
@@ -73,11 +74,11 @@ function Carousel({
     void setSelectedAppointment(id);
   };
   return (
-    <section className={styles.agenda} aria-label="Atendimentos do aluno">
+    <section className={styles.agenda} aria-label={copyPt.studentAppointments}>
       <header className={styles.heading}>
         <h2>
           <CalendarDays aria-hidden="true" />
-          Atendimentos <span>{rows.length}</span>
+          {copyPt.services} <span>{rows.length}</span>
         </h2>
         <CarouselActions
           controls={controls}
@@ -87,7 +88,7 @@ function Carousel({
         />
       </header>
       {rows.length === 0 && (
-        <p className="py-3 text-caption text-muted-foreground">Nenhum atendimento registrado.</p>
+        <p className="py-3 text-caption text-muted-foreground">{copyPt.noAppointmentRegistered}</p>
       )}
       <CarouselRail rows={rows} controls={controls} selected={selected} onSelect={setSelected} />
       {selectedAppointment && (
@@ -120,7 +121,7 @@ function CarouselRail({
       className={styles.rail}
       data-count={rows.length}
       onScroll={controls.measure}
-      aria-label="Datas e motivos dos atendimentos"
+      aria-label={copyPt.datesAndReasonsForTheVisits}
     >
       {rows.map((row) => (
         <li key={row.id}>
@@ -154,12 +155,12 @@ function CarouselActions({
         render={<Link href={`/aulas?aluno=${studentId}`} />}
       >
         <CalendarDays aria-hidden="true" />
-        Ver agenda
+        {copyPt.viewSchedule}
       </Button>
       {admin && (
         <Button size="sm" variant="secondary" onClick={onSchedule}>
           <CalendarDays aria-hidden="true" />
-          Agendar atendimento
+          {copyPt.bookAppointment}
         </Button>
       )}
       <CarouselArrows controls={controls} />
@@ -173,7 +174,7 @@ function CarouselArrows({ controls }: { controls: CarouselControls }): ReactElem
       <Button
         size="icon-sm"
         variant="ghost"
-        aria-label="Atendimentos anteriores"
+        aria-label={copyPt.previousCalls}
         disabled={controls.start}
         onClick={() => controls.scroll(-1)}
       >
@@ -182,7 +183,7 @@ function CarouselArrows({ controls }: { controls: CarouselControls }): ReactElem
       <Button
         size="icon-sm"
         variant="ghost"
-        aria-label="Próximos atendimentos"
+        aria-label={copyPt.upcomingAppointments}
         disabled={controls.end}
         onClick={() => controls.scroll(1)}
       >
@@ -222,7 +223,7 @@ function AppointmentCell({
       <span className={styles.body}>
         <strong>{purposes[row.purpose]}</strong>
         <span className={styles.reason}>
-          {row.plannedContent || row.performedContent || "Motivo não registrado."}
+          {row.plannedContent || row.performedContent || copyPt.unregisteredMotive}
         </span>
         <span className={styles.meta}>
           <small>

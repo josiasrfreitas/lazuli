@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 import Link from "next/link";
 import { BookOpen, Building2, ChevronDown, CircleDollarSign, MessagesSquare } from "lucide-react";
@@ -19,8 +20,8 @@ function ActivityContext({ description }: { description: string }): ReactElement
   return (
     <details className="group mt-2">
       <summary className="flex min-h-11 w-fit cursor-pointer list-none items-center gap-1 text-caption font-medium text-info outline-offset-4 sm:min-h-8 [&::-webkit-details-marker]:hidden">
-        <span className="group-open:hidden">Ver detalhes</span>
-        <span className="hidden group-open:inline">Ocultar detalhes</span>
+        <span className="group-open:hidden">{copyPt.viewDetails}</span>
+        <span className="hidden group-open:inline">{copyPt.hideDetails}</span>
         <ChevronDown
           aria-hidden="true"
           className="size-4 transition-transform group-open:rotate-180 motion-reduce:transition-none"
@@ -79,7 +80,7 @@ export function ActivityTimeline({ rows }: { rows: Activity[] }): ReactElement {
               <>
                 <Avatar name={row.actorName} colorKey={row.actorId ?? row.actorName} size="sm" />
                 <span>
-                  Registrado por <span className="text-foreground">{row.actorName}</span>
+                  {copyPt.registeredBy2} <span className="text-foreground">{row.actorName}</span>
                 </span>
               </>
             ),

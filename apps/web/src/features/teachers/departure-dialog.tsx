@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import { type ClientError, trpc } from "~/lib/trpc";
 import type { RouterInputs, RouterOutputs } from "@lazuli/api";
 import {
@@ -54,7 +55,7 @@ function DepartureFooter(props: DepartureFooterProps): ReactElement {
         disabled={props.saveIsPending}
         onClick={props.onClose}
       >
-        Cancelar
+        {copyPt.cancel}
       </Button>
       <Button
         size="compact-responsive"
@@ -82,19 +83,16 @@ type DepartureDateFieldProps = {
 };
 function DepartureDateField(props: DepartureDateFieldProps): ReactElement {
   return (
-    <FormSection
-      title="Data da saída"
-      description="O acesso ao sistema será bloqueado a partir desta data."
-    >
+    <FormSection title={copyPt.dateOfExit} description={copyPt.accessSystemWillBeBlockedDate}>
       <div className="w-40">
         <Field>
-          <Label htmlFor="departure-date">Vigência</Label>
+          <Label htmlFor="departure-date">{copyPt.effectivePeriod}</Label>
           <Input
             ref={props.first}
             id="departure-date"
             name="effectiveDate"
             autoComplete="off"
-            placeholder="dd/mm/aaaa"
+            placeholder={copyPt.ddMmYyyyLabel}
             inputMode="numeric"
             size="compact-responsive"
             value={props.date}
@@ -143,9 +141,9 @@ function DepartureContent(props: DepartureContentProps): ReactElement {
         <DialogBackdrop />
         <DialogContent initialFocus={props.first}>
           <DialogHeader>
-            <DialogTitle>Encerrar atuação</DialogTitle>
+            <DialogTitle>{copyPt.endPerformance}</DialogTitle>
             <DialogDescription>
-              {props.teacher.name} continuará no cadastro e no histórico.
+              {props.teacher.name} {copyPt.itWillContinueInTheRecordAndHistory}
             </DialogDescription>
           </DialogHeader>
           <DialogBody className="my-5">
@@ -180,7 +178,7 @@ function DeparturePreviewForm(props: DeparturePreviewFormProps): ReactElement {
       />
       {props.previewDate && props.previewIsFetching && (
         <p role="status" className="text-caption">
-          Calculando impactos <InlineSkeleton />
+          {copyPt.calculatingImpacts} <InlineSkeleton />
         </p>
       )}
       {props.previewDate && props.previewIsError && (
@@ -192,7 +190,7 @@ function DeparturePreviewForm(props: DeparturePreviewFormProps): ReactElement {
             size="compact-responsive"
             onClick={() => void props.previewRefetch()}
           >
-            Tentar novamente
+            {copyPt.tryAgain2}
           </Button>
         </ToastAlert>
       )}
@@ -230,7 +228,7 @@ function submitDeparture(
   if (save.isPending) return;
   const parsed = parseDateBR(date);
   if (!parsed || parsed < teacher.today) {
-    setError("Informe hoje ou uma data futura.");
+    setError(copyPt.enterTodaysDateOrAFutureDate);
     first.current?.focus();
     return;
   }
@@ -316,6 +314,6 @@ function useDepartureSave({
 }
 
 function departureSaveLabel(props: DepartureFooterProps): string {
-  if (props.saveIsPending) return "Confirmando…";
-  return props.previewDate && props.previewData ? "Confirmar encerramento" : "Ver impactos";
+  if (props.saveIsPending) return copyPt.confirmingProgress;
+  return props.previewDate && props.previewData ? copyPt.confirmClosing : copyPt.viewImpacts;
 }

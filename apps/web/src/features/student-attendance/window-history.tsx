@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 import type { AttendanceStatus } from "./staff-section";
 export function AttendanceWindowHistory({
@@ -8,31 +9,31 @@ export function AttendanceWindowHistory({
   if (windows.length === 0) return null;
   return (
     <details className="text-sm">
-      <summary className="cursor-pointer text-muted-foreground">Links recentes</summary>
+      <summary className="cursor-pointer text-muted-foreground">{copyPt.recentLinks}</summary>
       <ol className="mt-3 grid gap-3">
         {windows.map((window) => (
           <li key={window.id} className="grid gap-1 border-l border-border pl-3">
             <p>
-              Aberto por {window.openedBy.name} · {dateTime(window.openedAt)}
+              {copyPt.openedBy} {window.openedBy.name} · {dateTime(window.openedAt)}
             </p>
             <p className="text-caption text-muted-foreground">
-              Validade até {dateTime(window.expiresAt)}
+              {copyPt.validityUpTo} {dateTime(window.expiresAt)}
             </p>
             {window.closedAt ? (
               <p className="text-caption text-muted-foreground">
-                Encerrado por {window.closedBy?.name ?? "Autoria não registrada"} ·{" "}
+                {copyPt.closedBy} {window.closedBy?.name ?? copyPt.unregisteredAuthor} ·{" "}
                 {dateTime(window.closedAt)}
               </p>
             ) : (
               <p className="text-caption text-muted-foreground">
-                {window.active ? "Recebendo declarações" : "Prazo encerrado"}
+                {window.active ? copyPt.receivingStatements : copyPt.timeLimitClosed}
               </p>
             )}
           </li>
         ))}
       </ol>
       <p className="mt-2 text-caption text-muted-foreground">
-        Até 20 links mais recentes deste encontro.
+        {copyPt.upTo20MoreRecentLinksFromThisMeeting}
       </p>
     </details>
   );

@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../../i18n/pt";
 import { useEffect, useId, useRef, useState, type ReactElement } from "react";
 import { Copy } from "lucide-react";
 import type { RouterOutputs } from "@lazuli/api";
@@ -158,9 +158,7 @@ function PayerCopyButton({
     <Tooltip open={hint.open} onOpenChange={hint.onOpenChange} triggerId={triggerId}>
       <PayerCopyTrigger {...{ triggerId, fromGuardian, copySource, copy }} />
       <TooltipContent side="top" align="end">
-        {fromGuardian
-          ? "Copiar dados do responsável para o pagador"
-          : "Copiar dados do aluno para o pagador"}
+        {fromGuardian ? copyPt.copyDataFromThePayerToThePayer : copyPt.copyStudentDataToThePayer}
       </TooltipContent>
     </Tooltip>
   );
@@ -182,9 +180,7 @@ function PayerCopyTrigger({
       id={triggerId}
       render={
         <Button
-          aria-label={
-            fromGuardian ? "Copiar responsável para pagador" : "Copiar aluno para pagador"
-          }
+          aria-label={fromGuardian ? copyPt.copyResponsibleToPayer : copyPt.copyStudentToPayer}
           type="button"
           variant="ghost"
           size="icon-sm"
@@ -448,12 +444,12 @@ function SelectedPayerDetails({
   return (
     <div className="space-y-3">
       <FormRow columns={2}>
-        <PayerValue label="Nome do pagador" value={fields.payerName} onClear={onClear} />
-        <PayerValue label="CPF ou RG" value={fields.payerDocumentNumber} />
+        <PayerValue label={copyPt.payerName} value={fields.payerName} onClear={onClear} />
+        <PayerValue label={copyPt.cpfOrRg} value={fields.payerDocumentNumber} />
       </FormRow>
       <FormRow columns={2}>
-        <PayerValue label="Telefone" value={fields.payerPhone} />
-        <PayerValue label="E-mail" value={fields.payerEmail} />
+        <PayerValue label={copyPt.phone} value={fields.payerPhone} />
+        <PayerValue label={copyPt.email} value={fields.payerEmail} />
       </FormRow>
     </div>
   );

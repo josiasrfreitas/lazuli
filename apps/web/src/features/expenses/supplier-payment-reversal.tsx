@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../../i18n/pt";
 import { useRef, useState, type ReactElement, type RefObject } from "react";
 import type { RouterOutputs } from "@lazuli/api";
 import { supplierPaymentReversalSchema } from "@lazuli/validators";
@@ -55,7 +55,7 @@ export function SupplierPaymentReversalDialog(props: ReversalProps): ReactElemen
   const utils = trpc.useUtils();
   const mutation = trpc.finance.reverseSupplierPayment.useMutation({
     onSuccess: () => {
-      toastManager.add({ title: "Pagamento desfeito.", type: "success" });
+      toastManager.add({ title: copyPt.paymentsOff, type: "success" });
       props.close();
       void utils.finance.supplierPaymentHistory.invalidate();
       void utils.finance.payables.invalidate();
@@ -72,7 +72,7 @@ export function SupplierPaymentReversalDialog(props: ReversalProps): ReactElemen
     failure =
       mutation.error.data?.code === "CONFLICT"
         ? mutation.error.message
-        : "Não foi possível confirmar a reversão. Tente novamente.";
+        : copyPt.unableToConfirmReversalTryAgain;
   }
   return (
     <Dialog
@@ -86,9 +86,9 @@ export function SupplierPaymentReversalDialog(props: ReversalProps): ReactElemen
         <DialogBackdrop />
         <DialogContent initialFocus={first} showCloseButton={!mutation.isPending}>
           <DialogHeader>
-            <DialogTitle>Desfazer pagamento</DialogTitle>
+            <DialogTitle>{copyPt.undoPayment}</DialogTitle>
             <DialogDescription>
-              {props.payment.method} de {money(props.payment.totalCents)} em{" "}
+              {props.payment.method} {copyPt.of} {money(props.payment.totalCents)} {copyPt.in}{" "}
               {formatDateOnlyBR(props.payment.paidOn)}
             </DialogDescription>
           </DialogHeader>
@@ -137,10 +137,10 @@ export function SupplierPaymentReversalForm({
       }}
     >
       <DialogBody>
-        <FormSection title="Valores que serão reabertos">
+        <FormSection title={copyPt.valuesThatWillBeReopened}>
           <AllocationList allocations={payment.allocations} installmentId={installmentId} />
           <Field>
-            <Label htmlFor="supplier-reversal-reason">Motivo da reversão</Label>
+            <Label htmlFor="supplier-reversal-reason">{copyPt.reasonForReversal}</Label>
             <Input
               ref={first}
               id="supplier-reversal-reason"
@@ -148,7 +148,7 @@ export function SupplierPaymentReversalForm({
               name="reason"
               required
               autoComplete="off"
-              placeholder="Ex.: pagamento lançado em duplicidade"
+              placeholder={copyPt.eGPaymentMadeInDuplicate}
               value={reason}
               invalid={Boolean(invalid)}
               disabled={pending}
@@ -164,10 +164,10 @@ export function SupplierPaymentReversalForm({
       </DialogBody>
       <DialogFooter>
         <Button variant="secondary" size="sm" type="button" disabled={pending} onClick={close}>
-          Cancelar
+          {copyPt.cancel}
         </Button>
         <Button variant="destructive" size="sm" type="submit" loading={pending}>
-          Confirmar reversão
+          {copyPt.confirmReversal}
         </Button>
       </DialogFooter>
     </form>

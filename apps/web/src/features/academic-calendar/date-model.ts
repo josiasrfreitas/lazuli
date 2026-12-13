@@ -1,22 +1,32 @@
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import type { AcademicYear } from "./model";
 
 const DATE_LENGTH = 10;
 
 export const MONTHS = [
-  "Janeiro",
-  "Fevereiro",
-  "Março",
-  "Abril",
-  "Maio",
-  "Junho",
-  "Julho",
-  "Agosto",
-  "Setembro",
-  "Outubro",
-  "Novembro",
-  "Dezembro",
+  copyPt.january,
+  copyPt.february,
+  copyPt.march,
+  copyPt.april,
+  copyPt.may,
+  copyPt.june,
+  copyPt.july,
+  copyPt.august,
+  copyPt.september,
+  copyPt.october,
+  copyPt.november,
+  copyPt.december,
 ];
-export const WEEKDAYS = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
+export const WEEKDAYS = [
+  copyPt.sun,
+  copyPt.mon,
+  copyPt.tue,
+  copyPt.wed,
+  copyPt.thu,
+  copyPt.fri,
+  copyPt.sat,
+];
 export const civilDate = (value: Date): string => value.toISOString().slice(0, DATE_LENGTH);
 export const dayDate = (value: string): Date => new Date(`${value}T12:00:00Z`);
 export const isoDay = ({
@@ -78,8 +88,8 @@ export function calendarEntries(data: AcademicYear): CalendarEntry[] {
   const entries: CalendarEntry[] = [];
   for (const period of data.periods) {
     for (const [edge, date] of [
-      ["Início", period.startDate],
-      ["Fim", period.endDate],
+      [copyPt.home, period.startDate],
+      [copyPt.end, period.endDate],
     ] as const) {
       entries.push({
         key: `${period.id}-${edge}`,
@@ -88,7 +98,7 @@ export function calendarEntries(data: AcademicYear): CalendarEntry[] {
         title: `${edge} · ${period.name}`,
         from: civilDate(date),
         through: civilDate(date),
-        detail: "Limite para as aulas regulares",
+        detail: copyPt.limitForRegularLessons,
         editor: "period",
       });
     }
@@ -101,7 +111,7 @@ export function calendarEntries(data: AcademicYear): CalendarEntry[] {
       title: row.title,
       from: civilDate(row.fromDate),
       through: civilDate(row.throughDate),
-      detail: "Sem atividades acadêmicas",
+      detail: copyPt.noAcademicActivities,
       description: row.description,
       editor: "interruption",
     });
@@ -121,7 +131,7 @@ export function calendarEntries(data: AcademicYear): CalendarEntry[] {
       title: row.reason,
       from: date,
       through: date,
-      detail: "Sem atividades acadêmicas",
+      detail: copyPt.noAcademicActivities,
       editor: null,
     });
   }
@@ -134,7 +144,11 @@ export function calendarEntries(data: AcademicYear): CalendarEntry[] {
       from: schoolDate(event.startsAt),
       // Events ending at midnight do not occupy the next civil date.
       through: schoolDate(new Date(event.endsAt.getTime() - 1)),
-      detail: `${schoolTime(event.startsAt)}–${schoolTime(event.endsAt)} · não suspende aulas`,
+      detail: formatMessage(
+        copyPt.formatLessonsContinueAsScheduled,
+        schoolTime(event.startsAt),
+        schoolTime(event.endsAt),
+      ),
       description: event.description,
       editor: "event",
     });

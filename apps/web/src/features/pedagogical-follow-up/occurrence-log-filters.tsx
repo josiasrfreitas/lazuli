@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../../i18n/pt";
 import type { ReactNode } from "react";
 import { Search, X } from "lucide-react";
 import {
@@ -33,10 +33,10 @@ export const EMPTY_LOG_FILTERS: OccurrenceLogFilters = {
   page: 1,
 };
 const PERIODS: { value: LogPeriod; label: string }[] = [
-  { value: "all", label: "Todo o período" },
-  { value: "7", label: "Últimos 7 dias" },
-  { value: "30", label: "Últimos 30 dias" },
-  { value: "90", label: "Últimos 90 dias" },
+  { value: "all", label: copyPt.allPeriod },
+  { value: "7", label: copyPt.last7Days },
+  { value: "30", label: copyPt.last30Days },
+  { value: "90", label: copyPt.last90Days },
 ];
 
 export function periodStart(period: LogPeriod): string | undefined {
@@ -71,8 +71,8 @@ export function OccurrenceLogToolbar({
         <Search aria-hidden="true" className={styles.searchIcon} />
         <Input
           type="search"
-          aria-label={searchOnly ? "Buscar intervenções" : "Buscar ocorrências"}
-          placeholder="Buscar por aluno ou título"
+          aria-label={searchOnly ? copyPt.seekInterventions : copyPt.searchIncidents}
+          placeholder={copyPt.searchPerStudentOrTitle}
           value={filters.search}
           onChange={(event) => onChange({ search: event.target.value })}
         />
@@ -96,38 +96,38 @@ function Filters({
   active: number;
 }): ReactNode {
   return (
-    <div className={styles.filters} role="group" aria-label="Filtros">
+    <div className={styles.filters} role="group" aria-label={copyPt.filters}>
       <FilterSelect
-        label="Período"
+        label={copyPt.period}
         value={filters.period}
         onChange={(value) => onChange({ period: (value || "all") as LogPeriod })}
         choices={PERIODS}
       />
       <FilterSelect
-        label="Contexto"
+        label={copyPt.context}
         value={filters.category}
         onChange={(value) => onChange({ category: value as OccurrenceLogFilters["category"] })}
         choices={[
-          { value: "", label: "Todos os contextos" },
+          { value: "", label: copyPt.allContexts },
           ...Object.entries(CATEGORY).map(([value, label]) => ({ value, label })),
         ]}
       />
       <FilterSelect
-        label="Situação"
+        label={copyPt.status}
         value={filters.status}
         onChange={(value) => onChange({ status: value as OccurrenceLogFilters["status"] })}
         choices={[
-          { value: "", label: "Todas as situações" },
+          { value: "", label: copyPt.allSituations },
           ...Object.entries(OCCURRENCE_STATUS).map(([value, label]) => ({ value, label })),
         ]}
       />
       {classes.length > 1 && (
         <FilterSelect
-          label="Turma"
+          label={copyPt.class}
           value={filters.classId}
           onChange={(value) => onChange({ classId: value })}
           choices={[
-            { value: "", label: "Todas as turmas" },
+            { value: "", label: copyPt.allClasses },
             ...classes.map((row) => ({ value: row.id, label: row.name })),
           ]}
         />
@@ -139,7 +139,7 @@ function Filters({
           size="md"
           onClick={() => onChange({ category: "", status: "", classId: "", period: "all" })}
         >
-          <X aria-hidden="true" /> Limpar
+          <X aria-hidden="true" /> {copyPt.clear}
         </Button>
       )}
     </div>

@@ -1,4 +1,6 @@
 "use client";
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import { trpc } from "~/lib/trpc";
 import type { JSX as ReactJSX } from "react";
 import Link from "next/link";
@@ -58,7 +60,7 @@ export function PendingStudent({
                 data-formation-focus="proposed"
                 onClick={(event) => onSelect(destinationId, event.currentTarget)}
               >
-                Ver turma <ArrowRight />
+                {copyPt.viewClass} <ArrowRight />
               </Button>
             )
           }
@@ -80,19 +82,19 @@ function StudentSuggestions({
   choose: (planId?: string) => void;
 }): ReactJSX.Element {
   return (
-    <section aria-label="Opções de turma">
+    <section aria-label={copyPt.classOptions2}>
       <div className={detail.optionsHeading}>
         <h2 className={detail.sectionTitle}>
-          <CalendarDays size={18} aria-hidden="true" /> Opções de turma
+          <CalendarDays size={18} aria-hidden="true" /> {copyPt.classOptions2}
         </h2>
         {suggestions.length > 0 && (
           <span>
-            {suggestions.length} {suggestions.length === 1 ? "opção" : "opções"}
+            {suggestions.length} {suggestions.length === 1 ? copyPt.option : copyPt.options}
           </span>
         )}
       </div>
       {suggestions.length === 0 ? (
-        <p className={detail.empty}>Nenhuma turma compatível com o estágio previsto.</p>
+        <p className={detail.empty}>{copyPt.noClassCompatibleWithTheExpectedStage}</p>
       ) : (
         <ul className={detail.optionList}>
           {suggestions.slice(0, MAX_PLAN_SUGGESTIONS).map((plan) => {
@@ -109,9 +111,14 @@ function StudentSuggestions({
                   size="compact-responsive"
                   variant="secondary"
                   onClick={() => choose(plan.id)}
-                  aria-label={`Revisar proposta para ${[heading.title, heading.schedule, heading.description].filter(Boolean).join(" · ")}`}
+                  aria-label={formatMessage(
+                    copyPt.formatReviewProposalFor,
+                    [heading.title, heading.schedule, heading.description]
+                      .filter(Boolean)
+                      .join(" · "),
+                  )}
                 >
-                  Revisar <ArrowRight />
+                  {copyPt.reviewAction} <ArrowRight />
                 </Button>
               </li>
             );
@@ -120,7 +127,7 @@ function StudentSuggestions({
       )}
       {suggestions.length > MAX_PLAN_SUGGESTIONS && (
         <Button size="compact-responsive" variant="link" onClick={() => choose()}>
-          Ver todas as {suggestions.length} turmas <ArrowRight />
+          {copyPt.viewAll3} {suggestions.length} {copyPt.classes2} <ArrowRight />
         </Button>
       )}
     </section>
@@ -140,7 +147,7 @@ export function PendingLead({
         <div className={formation.personSummary}>
           <p>{lead.allocationPendingReason}</p>
           <dl className={styles.facts}>
-            <dt>Interesse</dt>
+            <dt>{copyPt.interest2}</dt>
             <dd>
               {leadScheduleType(lead)} · {leadFormat(lead)}
             </dd>
@@ -152,7 +159,7 @@ export function PendingLead({
       </div>
       <footer className={formation.panelFooter}>
         <Button size="sm" nativeButton={false} render={<Link href={`/interessados/${lead.id}`} />}>
-          Continuar pelo lead <ArrowRight size={14} />
+          {copyPt.continueByLead} <ArrowRight size={14} />
         </Button>
       </footer>
     </>
@@ -162,14 +169,14 @@ export function PendingLead({
 function leadScheduleType(lead: WaitingLead): string {
   if (lead.scheduleType === "PERSONALIZED") return "PPT";
   if (lead.scheduleType === "VIP") return "VIP";
-  if (lead.scheduleType === "REGULAR") return "Regular";
-  return "Modalidade a combinar";
+  if (lead.scheduleType === "REGULAR") return copyPt.regular;
+  return copyPt.formatToBeCombined;
 }
 
 function leadFormat(lead: WaitingLead): string {
-  if (lead.format === "ONLINE") return "Online";
-  if (lead.format === "IN_PERSON") return "Presencial";
-  return "Formato a combinar";
+  if (lead.format === "ONLINE") return copyPt.online;
+  if (lead.format === "IN_PERSON") return copyPt.inPerson;
+  return copyPt.formatToBeAgreed;
 }
 
 function LeadProposal({
@@ -184,12 +191,14 @@ function LeadProposal({
   if (!lead.allocationPlan) return null;
   return (
     <div className={styles.summary}>
-      <strong>Turma proposta: {lead.allocationPlan.name}</strong>
+      <strong>
+        {copyPt.proposedClassLabel} {lead.allocationPlan.name}
+      </strong>
       <p>
         {lead.allocationPlan.classId &&
         dateOnly(board.semester.startDate) <= toDateOnlySaoPaulo(new Date())
-          ? "A turma está aberta. Finalize a matrícula no lead."
-          : "Interesse registrado. Com o estágio definido, o lead já pode ser cadastrado como aluno."}
+          ? copyPt.classIsOpenFinishTheEnrollmentOnTheLead
+          : copyPt.interestRecordedStageDefinedLeadCanRegisteredAsStudent}
       </p>
       {lead.allocationPlan.semesterId === board.semester.id && (
         <Button
@@ -198,7 +207,7 @@ function LeadProposal({
           data-formation-focus="proposed"
           onClick={(event) => onSelect(lead.allocationPlanId, event.currentTarget)}
         >
-          Ver turma proposta
+          {copyPt.viewProposedClass}
         </Button>
       )}
     </div>
@@ -230,7 +239,7 @@ function LeadSuggestions({
     );
   return (
     <section className={styles.suggestions}>
-      <h3>Vincular interesse a uma turma</h3>
+      <h3>{copyPt.linkInterestToAClass}</h3>
       {plans.map((plan) => (
         <Button
           key={plan.id}
@@ -243,7 +252,7 @@ function LeadSuggestions({
         </Button>
       ))}
       {plans.length === 0 && (
-        <p className={styles.small}>Nenhuma turma compatível. O lead permanece aguardando.</p>
+        <p className={styles.small}>{copyPt.noMatchingGangsLeadStaysOnHold}</p>
       )}
       {mutation.error && (
         <p role="alert" className="text-destructive">

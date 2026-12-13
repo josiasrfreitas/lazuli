@@ -1,5 +1,6 @@
 "use client";
-
+import { formatMessage } from "../../../i18n/format-message";
+import copyPt from "../../../i18n/pt";
 import type { JSX as ReactJSX } from "react";
 import { CalendarDays, Check, MapPin, Video } from "lucide-react";
 import type { RouterOutputs } from "@lazuli/api";
@@ -33,7 +34,7 @@ type SelectionProps = {
 
 function classCount(choice: ClassChoice): string | undefined {
   if (choice.enrolled === undefined) return undefined;
-  if (choice.future) return `${choice.enrolled} na fila`;
+  if (choice.future) return formatMessage(copyPt.formatInTheQueue, choice.enrolled);
   return `${choice.enrolled} ${choice.enrolled === 1 ? "aluno" : "alunos"}`;
 }
 
@@ -42,7 +43,7 @@ function classOptionLabel(choice: ClassChoice, slot: Slot | undefined): string {
     ? `${dayLabel(slot.weekday)}, ${slot.startTime}–${slot.endTime}`
     : choice.slots
         .map((item) => `${dayLabel(item.weekday)}, ${item.startTime}–${item.endTime}`)
-        .join("; ") || "Sem horário recorrente";
+        .join("; ") || copyPt.noRecurringTime;
   const title = choice.scheduleType === "PERSONALIZED" ? "PPT" : choice.stageName;
   const format = choice.format === "ONLINE" ? "online" : "presencial";
   return [title, choice.teacherName, format, schedule, classCount(choice)]
@@ -71,7 +72,7 @@ function ClassSchedule({
               {dayLabel(item.weekday)} · {item.startTime}–{item.endTime}
             </span>
           ))
-        : "Sem horário recorrente"}
+        : copyPt.noRecurringTime}
     </span>
   );
 }
@@ -101,14 +102,14 @@ function ClassOption({
       <span className={styles.classHeading}>
         <strong>{personalized ? choice.teacherName : choice.stageName}</strong>
         <span className={styles.classIndicators}>
-          <span title={choice.format === "ONLINE" ? "Online" : "Presencial"}>
+          <span title={choice.format === "ONLINE" ? copyPt.online : copyPt.inPerson}>
             {choice.format === "ONLINE" ? (
               <Video className="size-4" aria-hidden="true" />
             ) : (
               <MapPin className="size-4" aria-hidden="true" />
             )}
           </span>
-          {selected && <Check className="size-4 shrink-0" aria-label="Selecionada" />}
+          {selected && <Check className="size-4 shrink-0" aria-label={copyPt.selectedFeminine} />}
         </span>
       </span>
       {!personalized && <span className={styles.classTeacher}>{choice.teacherName}</span>}
@@ -138,8 +139,8 @@ export function RecurringSchedule({
           <ScheduleTable choices={choices} days={days} times={times} {...selection} />
         )}
         {unscheduled.length > 0 && (
-          <section className={styles.unscheduled} aria-label="Turmas sem horário recorrente">
-            <h4>Sem horário recorrente</h4>
+          <section className={styles.unscheduled} aria-label={copyPt.classesWithoutRecurringTime}>
+            <h4>{copyPt.noRecurringTime}</h4>
             <div className={styles.unscheduledOptions}>
               {unscheduled.map((choice) => (
                 <ClassOption
@@ -153,7 +154,7 @@ export function RecurringSchedule({
           </section>
         )}
       </div>
-      <div className={styles.mobileClasses} role="group" aria-label="Escolher turma">
+      <div className={styles.mobileClasses} role="group" aria-label={copyPt.chooseClass}>
         {[...choices.filter((choice) => choice.slots.length > 0), ...unscheduled].map((choice) => (
           <ClassOption
             key={choice.id}
@@ -179,10 +180,10 @@ function ScheduleTable({
 }): ReactJSX.Element {
   return (
     <table className={styles.weeklyTable}>
-      <caption className="sr-only">Turmas por dia da semana e horário de início</caption>
+      <caption className="sr-only">{copyPt.classesPerDayOfTheWeekAndStartTime}</caption>
       <thead>
         <tr>
-          <th scope="col">Início</th>
+          <th scope="col">{copyPt.home}</th>
           {days.map((day) => (
             <th key={day} scope="col">
               {dayLabel(day)}
@@ -249,7 +250,7 @@ function ScheduleDayCell({
             />
           ))
         ) : (
-          <span className={styles.emptyCell} aria-label="Sem turma">
+          <span className={styles.emptyCell} aria-label={copyPt.noClass}>
             —
           </span>
         )}
@@ -278,13 +279,14 @@ export function IntakeClasses({
     (choice) => !teacherId || choice.teacherId === teacherId,
   );
   return (
-    <section className={styles.classes} aria-label="Escolha da turma" aria-busy={pending}>
+    <section className={styles.classes} aria-label={copyPt.classChoice} aria-busy={pending}>
       <div className={styles.classesHeading}>
         <div>
-          <h3>Horários das turmas</h3>
+          <h3>{copyPt.classTimes}</h3>
         </div>
         <span>
-          {data?.semester?.name ?? (entryPeriod === "NEXT" ? "Próximo semestre" : "Semestre atual")}
+          {data?.semester?.name ??
+            (entryPeriod === "NEXT" ? copyPt.nextSemester : copyPt.currentSemester)}
           {!pending &&
             !error &&
             ` · ${choices.length} ${choices.length === 1 ? "turma" : "turmas"}`}
@@ -324,7 +326,7 @@ function ClassesContent({
   if (pending)
     return (
       <div className={styles.centeredState}>
-        <PencilLoader label="Carregando turmas" />
+        <PencilLoader label={copyPt.loadingClasses} />
       </div>
     );
   if (error)
@@ -333,7 +335,7 @@ function ClassesContent({
         <ToastAlert variant="destructive">
           {error}
           <Button variant="secondary" size="sm" onClick={onRetry}>
-            Tentar novamente
+            {copyPt.tryAgain2}
           </Button>
         </ToastAlert>
       </div>
@@ -348,10 +350,9 @@ function ClassesContent({
 }
 
 function emptyClassesMessage(hasSemester: boolean, entryPeriod: "CURRENT" | "NEXT"): string {
-  if (hasSemester && entryPeriod === "NEXT")
-    return "Nenhuma turma planejada nesta combinação. Você pode deixar a turma pendente.";
-  if (hasSemester) return "Nenhuma turma nesta combinação. Você pode deixar a turma pendente.";
+  if (hasSemester && entryPeriod === "NEXT") return copyPt.noClassPlannedOnThisCombination;
+  if (hasSemester) return copyPt.noClassCombinationYouCanLeaveClassHanging;
   return entryPeriod === "NEXT"
-    ? "Não há próximo semestre cadastrado."
-    : "Não há semestre vigente cadastrado.";
+    ? copyPt.theresNoNextSemesterRegistered
+    : copyPt.thereIsNoCurrentSemesterRegistered;
 }

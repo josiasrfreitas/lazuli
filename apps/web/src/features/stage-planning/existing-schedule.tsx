@@ -1,10 +1,19 @@
+import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 import { CalendarDays } from "lucide-react";
 import type { Planning } from "./shared";
 import { dateLabel } from "./shared";
 import styles from "./adjustments.module.css";
 
-export const weekLabels = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
+export const weekLabels = [
+  copyPt.sun,
+  copyPt.mon,
+  copyPt.tue,
+  copyPt.wed,
+  copyPt.thu,
+  copyPt.fri,
+  copyPt.sat,
+];
 export function scheduledDays(
   data: Planning,
   { from, through }: { from: string; through: string },
@@ -21,7 +30,7 @@ export function ExistingSchedule({
   if (sessions.some((session) => !session.startTime || !session.endTime)) {
     return (
       <p role="status" className={styles.existingSchedule}>
-        Carregando horários da turma…
+        {copyPt.loadingClassSchedules}
       </p>
     );
   }
@@ -37,7 +46,7 @@ export function ExistingSchedule({
     <div id="existing-class-schedule" className={styles.existingSchedule}>
       <p>
         <CalendarDays size={15} aria-hidden="true" />
-        Já tem aula neste intervalo
+        {copyPt.theresAlreadyALessonAtThisInterval}
       </p>
       {groups.size > 0 ? (
         <ul>
@@ -57,9 +66,9 @@ export function ExistingSchedule({
           ))}
         </ul>
       ) : (
-        <span>Nenhuma aula agendada nas datas escolhidas.</span>
+        <span>{copyPt.noLessonsScheduledOnTheDatesChosen}</span>
       )}
-      {groups.size > 0 && <span>Você pode adicionar outro horário nesses dias.</span>}
+      {groups.size > 0 && <span>{copyPt.youCanAddAnotherTimeTheseDays}</span>}
     </div>
   );
 }

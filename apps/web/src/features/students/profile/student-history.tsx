@@ -1,3 +1,5 @@
+import { formatMessage } from "../../../i18n/format-message";
+import copyPt from "../../../i18n/pt";
 import type { ReactElement } from "react";
 import Link from "next/link";
 import { Badge, DataTable, type DataTableColumn } from "@lazuli/ui";
@@ -5,11 +7,11 @@ import { formatAttendancePercent, formatDateOnlyBR } from "~/lib/format";
 import type { StudentEnrollment } from "./logic";
 import { AttendanceHistoryDialog } from "./attendance-history-dialog";
 const EXIT_LABELS = {
-  COMPLETED: "Concluída",
-  TRANSFERRED: "Transferência",
-  DROPPED: "Desistência",
-  SUSPENDED: "Trancada",
-  CORRECTION: "Correção",
+  COMPLETED: copyPt.completedFeminine,
+  TRANSFERRED: copyPt.transfer,
+  DROPPED: copyPt.withdrawal,
+  SUSPENDED: copyPt.onHold,
+  CORRECTION: copyPt.correction,
 };
 function historyColumns(today: string, studentId: string): DataTableColumn<StudentEnrollment>[] {
   return [
@@ -21,26 +23,28 @@ function historyColumns(today: string, studentId: string): DataTableColumn<Stude
     },
     {
       id: "period",
-      header: "Período",
+      header: copyPt.period,
       width: "medium",
       cell: (row) => (
         <div className="grid gap-1">
           <span>{formatDateOnlyBR(row.entryDate)}</span>
           <span className="text-caption text-muted-foreground">
-            {row.exitDate ? `até ${formatDateOnlyBR(row.exitDate)}` : "Sem saída definida"}
+            {row.exitDate
+              ? formatMessage(copyPt.formatUntil2, formatDateOnlyBR(row.exitDate))
+              : copyPt.noOutputSet}
           </span>
         </div>
       ),
     },
     {
       id: "status",
-      header: "Situação",
+      header: copyPt.status,
       width: "standard",
       cell: (row) => <Badge variant="neutral">{historyStatus(row, today)}</Badge>,
     },
     {
       id: "attendance",
-      header: "Frequência",
+      header: copyPt.attendance,
       centered: true,
       numeric: true,
       width: "narrow",
@@ -65,9 +69,11 @@ export function EnrollmentHistory({
     <section className="grid min-w-0 gap-3 border-t border-border pt-5">
       <div className="flex flex-wrap items-baseline gap-3">
         <div className="mr-auto flex flex-wrap items-baseline gap-3">
-          <h2 className="font-display text-xl font-semibold text-heading">Matrículas do Aluno</h2>
+          <h2 className="font-display text-xl font-semibold text-heading">
+            {copyPt.studentEnrollments}
+          </h2>
           <p className="text-caption text-muted-foreground">
-            Matrículas anteriores e entradas agendadas
+            {copyPt.previousEntriesAndScheduledEntries}
           </p>
         </div>
         <AttendanceHistoryDialog
@@ -77,13 +83,13 @@ export function EnrollmentHistory({
         />
       </div>
       <DataTable
-        label="Histórico de matrículas do aluno"
+        label={copyPt.studentEnrollmentHistory}
         columns={historyColumns(today, studentId)}
         state={{ kind: "data", rows }}
         onRetry={() => {}}
         empty={{
-          title: "Sem outras matrículas",
-          description: "Matrículas anteriores e entradas agendadas aparecem aqui.",
+          title: copyPt.noOtherEnrollments,
+          description: copyPt.previousPlatesAndScheduledEntriesAppearHere,
         }}
         errorTitle="Não foi possível carregar o histórico"
       />
@@ -114,7 +120,7 @@ function HistoryClass({
             className="text-caption text-interactive hover:underline"
             href={`/alunos/${studentId}?secao=planejamento&percurso=${progress.id}`}
           >
-            Plano · {progress.stage}
+            {copyPt.planWithSeparator} {progress.stage}
           </Link>
         ))
       ) : (
@@ -122,7 +128,7 @@ function HistoryClass({
           className="text-caption text-interactive hover:underline"
           href={`/turmas/${row.class.id}?secao=planejamento&voltar=${encodeURIComponent(`/alunos/${studentId}`)}`}
         >
-          Planejamento da turma
+          {copyPt.classPlanning}
         </Link>
       )}
     </div>
@@ -130,6 +136,6 @@ function HistoryClass({
 }
 
 function historyStatus(row: StudentEnrollment, today: string): string {
-  if (row.entryDate > today) return "Agendada";
-  return row.exitReason ? EXIT_LABELS[row.exitReason] : "Encerrada";
+  if (row.entryDate > today) return copyPt.scheduledFeminine;
+  return row.exitReason ? EXIT_LABELS[row.exitReason] : copyPt.closed;
 }

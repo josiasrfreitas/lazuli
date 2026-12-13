@@ -1,5 +1,6 @@
 "use client";
-
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import {
   useEffect,
   useLayoutEffect,
@@ -263,8 +264,8 @@ function WorkspaceHeader({ props, controller }: ViewProps): ReactElement {
   return (
     <header className={styles.header}>
       <div className={styles.title}>
-        <h1>Calendário acadêmico</h1>
-        <p className={styles.subtitle}>Semestres, pausas e eventos que organizam as aulas.</p>
+        <h1>{copyPt.academicCalendar}</h1>
+        <p className={styles.subtitle}>{copyPt.semestersBreaksAndEventsThatOrganizeLessons}</p>
       </div>
       {!daily && <WorkspaceNavigation props={props} controller={controller} />}
       <WorkspaceButtons props={props} controller={controller} />
@@ -323,7 +324,7 @@ function WorkspaceButtons({ props, controller }: ViewProps): ReactElement {
             })
           }
         >
-          Hoje
+          {copyPt.today}
         </Button>
       )}
       <CalendarActions
@@ -332,7 +333,7 @@ function WorkspaceButtons({ props, controller }: ViewProps): ReactElement {
         onConfigure={onConfigure}
       />
       <Button size="sm" disabled={!data || disabled || Boolean(editor)} onClick={create}>
-        <Plus aria-hidden="true" /> Novo evento
+        <Plus aria-hidden="true" /> {copyPt.newEvent}
       </Button>
     </div>
   );
@@ -348,7 +349,11 @@ function WorkspaceMonths({ props, controller }: ViewProps): ReactElement {
   return month === null ? (
     <div
       className={styles.months}
-      aria-label={period ? `Calendário de ${period.name} em ${year}` : `Calendário de ${year}`}
+      aria-label={
+        period
+          ? formatMessage(copyPt.formatCalendarForIn, period.name, year)
+          : formatMessage(copyPt.formatCalendarFor, year)
+      }
     >
       {months.map((value) => (
         <AcademicMonthGrid
@@ -386,8 +391,8 @@ function WorkspaceMonths({ props, controller }: ViewProps): ReactElement {
         onSelectDay={selectDay}
       />
       <div className={styles.monthNotes}>
-        <span>Selecione um dia para consultar ou adicionar eventos.</span>
-        <span>Horários de São Paulo</span>
+        <span>{copyPt.selectADayToConsultOrAddEvents}</span>
+        <span>{copyPt.saoPauloTime}</span>
       </div>
     </>
   );
@@ -442,9 +447,9 @@ function WorkspaceContext({ props, controller }: ViewProps): ReactElement {
   );
 }
 function workspaceStatus({ unavailable, data, refreshing, navigation }: WorkspaceProps): string {
-  if (unavailable) return "Datas indisponíveis";
-  if (!data) return `Carregando ${navigation.year}…`;
-  return refreshing ? "Atualizando calendário…" : "";
+  if (unavailable) return copyPt.datesUnavailable;
+  if (!data) return formatMessage(copyPt.formatLoading2, navigation.year);
+  return refreshing ? copyPt.updateCalendar : "";
 }
 
 function calendarViewKind({ daily, month }: Pick<WorkspaceModel, "daily" | "month">): string {
@@ -459,7 +464,7 @@ function navigationLabel({
 }: Pick<WorkspaceModel, "month" | "year"> &
   Pick<WorkspaceProps, "period" | "unavailable" | "data">): string {
   if (month !== null) return `${MONTHS[month]} ${year}`;
-  if (unavailable) return "Indisponível";
+  if (unavailable) return copyPt.unavailable;
   return String(year);
 }
 
@@ -484,7 +489,7 @@ function PreviousPeriodButton({ props, controller }: ViewProps): ReactElement {
     <Button
       size="icon-sm"
       variant="ghost"
-      aria-label={month === null ? "Ano anterior" : "Mês anterior"}
+      aria-label={month === null ? copyPt.previousYear : copyPt.previousMonth}
       disabled={disabled || (year === MIN_YEAR && (month === null || month === 0))}
       onClick={() =>
         month === null ? navigation.setYear(year - 1) : navigation.setMonth(year, month - 1)
@@ -504,7 +509,7 @@ function NextPeriodButton({ props, controller }: ViewProps): ReactElement {
     <Button
       size="icon-sm"
       variant="ghost"
-      aria-label={month === null ? "Próximo ano" : "Próximo mês"}
+      aria-label={month === null ? copyPt.nextYear : copyPt.nextMonth}
       disabled={disabled || (year === MAX_YEAR && (month === null || month === LAST_MONTH))}
       onClick={() =>
         month === null ? navigation.setYear(year + 1) : navigation.setMonth(year, month + 1)
@@ -526,17 +531,17 @@ function CalendarYearState({
   if (unavailable && !data)
     return (
       <EmptyState
-        title="Datas indisponíveis"
-        description="Tente carregar novamente para consultar os períodos deste ano."
+        title={copyPt.datesUnavailable}
+        description={copyPt.tryToReloadToConsultThisYearsPeriods}
       />
     );
   return (
     <EmptyState
-      title={`Nenhum período em ${year}`}
-      description="Cadastre um semestre para exibir seus meses no calendário."
+      title={formatMessage(copyPt.formatNoTermIn, year)}
+      description={copyPt.registerSemesterDisplayMonthsCalendar}
       action={
         <Button size="sm" variant="secondary" onClick={() => onConfigure("semestres")}>
-          Definir semestres
+          {copyPt.setSemesters}
         </Button>
       }
     />

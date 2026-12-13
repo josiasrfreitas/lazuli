@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import type { JSX as ReactJSX } from "react";
 import { DialogDescription, DialogHeader, DialogTitle, InlineSkeleton } from "@lazuli/ui";
 import styles from "./class-record-dialog.module.css";
@@ -8,9 +9,9 @@ export function LessonLoadingHeader(): ReactJSX.Element {
   return (
     <DialogHeader>
       <div className={styles.headingRow}>
-        <DialogTitle className="text-base">Detalhes da aula</DialogTitle>
+        <DialogTitle className="text-base">{copyPt.lessonDetails}</DialogTitle>
         <DialogDescription>
-          <span className="sr-only">Carregando informações do encontro…</span>
+          <span className="sr-only">{copyPt.loadingMeetingInformation}</span>
           <InlineSkeleton className="h-3 w-48 max-w-full rounded-sm" />
         </DialogDescription>
       </div>
@@ -31,14 +32,14 @@ export function LessonLoadingList(): ReactJSX.Element {
     <div
       className={styles.attendance}
       role="status"
-      aria-label="Carregando alunos e presença"
+      aria-label={copyPt.loadingStudentsAndAttendance}
       aria-busy="true"
     >
-      <span className="sr-only">Carregando alunos e presença…</span>
+      <span className="sr-only">{copyPt.loadingStudentsAndAttendanceProgress}</span>
       <div aria-hidden="true">
         <div className={styles.listHeading}>
           <div className={styles.sectionHeading}>
-            <h2>Alunos</h2>
+            <h2>{copyPt.students}</h2>
             <InlineSkeleton className="h-3 w-24 rounded-sm" />
           </div>
         </div>

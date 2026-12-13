@@ -1,3 +1,4 @@
+import copyPt from "../../../i18n/pt";
 import { createContext, useContext, type JSX as ReactJSX } from "react";
 import type { ComponentProps, FormEvent, ReactElement, ReactNode } from "react";
 
@@ -79,7 +80,7 @@ function DocumentFields({ errors, fields, onFieldChange }: FieldsProps): ReactEl
   if (selected.documentNumber && fields.documentNumber)
     return (
       <Field>
-        <Label>CPF ou RG</Label>
+        <Label>{copyPt.cpfOrRg}</Label>
         <SelectionValue value={fields.documentNumber} />
       </Field>
     );
@@ -102,13 +103,13 @@ function BirthDateField({ errors, fields, onFieldChange }: FieldsProps): ReactEl
   if (selected.birthDate && fields.birthDate)
     return (
       <Field>
-        <Label>Nascimento</Label>
+        <Label>{copyPt.dateOfBirth}</Label>
         <SelectionValue value={fields.birthDate} />
       </Field>
     );
   return (
     <Field>
-      <Label>Nascimento</Label>
+      <Label>{copyPt.dateOfBirth}</Label>
       <Input
         autoComplete="off"
         invalid={errors.birthDate !== undefined}
@@ -118,7 +119,7 @@ function BirthDateField({ errors, fields, onFieldChange }: FieldsProps): ReactEl
           const [year, month, day] = event.target.value.split("-");
           onFieldChange("birthDate", year && month && day ? `${day}/${month}/${year}` : "");
         }}
-        placeholder="dd/mm/aaaa"
+        placeholder={copyPt.ddMmYyyyLabel}
         size="sm"
         type="date"
         value={parseDateBR(fields.birthDate) ?? ""}
@@ -134,8 +135,7 @@ type GuardianSectionProps = FieldsProps & {
   action?: ReactNode;
 };
 
-const MINOR_DESCRIPTION =
-  "Obrigatório para menores de idade: nome, CPF ou RG e telefone ou e-mail.";
+const MINOR_DESCRIPTION = copyPt.requiredMinorsNameNumberOrIdPhoneOrEmail;
 
 function GuardianFields({
   errors,
@@ -149,10 +149,10 @@ function GuardianFields({
       <FormRow columns={2}>
         <TextField
           error={errors.guardianName}
-          label="Nome do responsável"
+          label={copyPt.guardiansName}
           name="guardianName"
           onChange={onFieldChange}
-          placeholder="Nome completo do responsável"
+          placeholder={copyPt.fullNameOfTheGuardian}
           required={minor}
           value={fields.guardianName}
         />
@@ -167,7 +167,7 @@ function GuardianFields({
         <TextField
           error={errors.guardianPhone}
           inputMode="tel"
-          label="Telefone"
+          label={copyPt.phone}
           name="guardianPhone"
           onChange={onFieldChange}
           placeholder="(11) 99999-9999"
@@ -176,10 +176,10 @@ function GuardianFields({
         />
         <TextField
           error={errors.guardianEmail}
-          label="Email"
+          label={copyPt.emailLabel}
           name="guardianEmail"
           onChange={onFieldChange}
-          placeholder="nome@exemplo.com"
+          placeholder={copyPt.nameExampleCom}
           type="email"
           value={fields.guardianEmail}
         />
@@ -198,7 +198,7 @@ function GuardianDocumentField({
   if (selected.guardianDocumentNumber && fields.guardianDocumentNumber)
     return (
       <Field>
-        <Label>CPF ou RG</Label>
+        <Label>{copyPt.cpfOrRg}</Label>
         <SelectionValue value={fields.guardianDocumentNumber} />
       </Field>
     );
@@ -228,8 +228,10 @@ function GuardianSection(props: GuardianSectionProps): ReactElement {
       data-compact={props.compact}
       title={
         <span className="inline-flex flex-wrap items-center gap-2">
-          Responsável
-          <Badge variant={minor ? "info" : "neutral"}>{minor ? "Obrigatório" : "Opcional"}</Badge>
+          {copyPt.guardian}
+          <Badge variant={minor ? "info" : "neutral"}>
+            {minor ? copyPt.mandatory : copyPt.optional}
+          </Badge>
         </span>
       }
     >
@@ -251,14 +253,14 @@ function IdentitySection(
   const { errors, fields, onFieldChange } = props;
 
   return (
-    <FormSection title="Identificação" action={props.action}>
+    <FormSection title={copyPt.identification} action={props.action}>
       {props.nameField ?? (
         <TextField
           error={errors.fullName}
-          label="Nome completo"
+          label={copyPt.fullName}
           name="fullName"
           onChange={onFieldChange}
-          placeholder="Como está no documento"
+          placeholder={copyPt.asShownOnTheDocument}
           required
           value={fields.fullName}
         />
@@ -278,11 +280,11 @@ function ContactSection({
   stacked = false,
 }: FieldsProps & { stacked?: boolean }): ReactElement {
   return (
-    <FormRow columns={stacked ? 1 : 2} role="group" aria-label="Contato">
+    <FormRow columns={stacked ? 1 : 2} role="group" aria-label={copyPt.contact}>
       <TextField
         error={errors.phone}
         inputMode="tel"
-        label="Telefone"
+        label={copyPt.phone}
         name="phone"
         onChange={onFieldChange}
         placeholder="(11) 99999-9999"
@@ -291,10 +293,10 @@ function ContactSection({
       />
       <TextField
         error={errors.email}
-        label="Email"
+        label={copyPt.emailLabel}
         name="email"
         onChange={onFieldChange}
-        placeholder="nome@exemplo.com"
+        placeholder={copyPt.nameExampleCom}
         type="email"
         value={fields.email}
       />

@@ -1,5 +1,6 @@
 "use client";
-
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import { formatClassScheduleType } from "@lazuli/domain";
 import {
   useEffect,
@@ -104,10 +105,10 @@ function intervalTimeError(
   now: IntervalContext["now"],
 ): string | undefined {
   if (!clock.test(range.startTime) || !clock.test(range.endTime))
-    return "Informe início e fim em hh:mm.";
-  if (range.endTime <= range.startTime) return "O fim deve ser depois do início.";
+    return copyPt.enterStartAndEndInHhMm;
+  if (range.endTime <= range.startTime) return copyPt.theEndMustBeAfterTheBeginning;
   if (`${range.date} ${range.startTime}` <= `${now.date} ${now.time}`)
-    return "Escolha um horário que ainda não começou.";
+    return copyPt.pickATimeThatHasntStartedYet;
   return undefined;
 }
 
@@ -116,9 +117,9 @@ function intervalError(range: CalendarInterval, context: IntervalContext): strin
   if (timeError) return timeError;
   const { data, teacher, visibleRange, blocked } = context;
   if (!data || !teacher || range.date < visibleRange.from || range.date > visibleRange.through)
-    return "Consulte a disponibilidade do período selecionado.";
+    return copyPt.seeTheAvailabilityOfTheSelectedPeriod;
   const closed = data.closedDays.find((row) => row.date === range.date);
-  if (closed) return `Escola fechada: ${closed.reason}.`;
+  if (closed) return formatMessage(copyPt.formatSchoolClosed2, closed.reason);
   const conflicts = context.forClass ? [...data.teacherBusy, ...data.studentBusy] : blocked;
   const conflict = conflicts.find((item) => overlaps(range, item));
   if (conflict) return `${conflict.label} · ${conflict.startTime}–${conflict.endTime}.`;
@@ -127,7 +128,7 @@ function intervalError(range: CalendarInterval, context: IntervalContext): strin
 
 function selectedIntervalError(props: Props, context: IntervalContext): string | undefined {
   if (props.kind !== "INDEPENDENT") return undefined;
-  if (context.dateDraft !== formatDateOnlyBR(props.date)) return "Informe uma data válida.";
+  if (context.dateDraft !== formatDateOnlyBR(props.date)) return copyPt.enterAValidDate;
   if (!props.startTime || !props.endTime) return undefined;
   return intervalError(
     { date: props.date, startTime: props.startTime, endTime: props.endTime },
@@ -176,16 +177,16 @@ function MeetingTimeFields({ props }: { props: Props }): ReactElement {
     <>
       <TimeField
         name="appointment-start"
-        label="Início"
-        placeholder="hh:mm"
+        label={copyPt.home}
+        placeholder={copyPt.hhMmLabel}
         align="center"
         value={props.startTime}
         onChange={props.onStartChange}
       />
       <TimeField
         name="appointment-end"
-        label="Fim"
-        placeholder="hh:mm"
+        label={copyPt.end}
+        placeholder={copyPt.hhMmLabel}
         align="center"
         value={props.endTime}
         onChange={props.onEndChange}
@@ -198,7 +199,7 @@ function MeetingFormatSelector({ props }: { props: Props }): ReactElement {
   return (
     <div className={styles.format}>
       <Field>
-        <Label id="appointment-format-label">Formato</Label>
+        <Label id="appointment-format-label">{copyPt.format}</Label>
         <SegmentedControl
           size="sm"
           aria-labelledby="appointment-format-label"
@@ -207,8 +208,8 @@ function MeetingFormatSelector({ props }: { props: Props }): ReactElement {
             if (value === "IN_PERSON" || value === "ONLINE") props.onFormatChange(value);
           }}
         >
-          <SegmentedControlItem value="IN_PERSON">Presencial</SegmentedControlItem>
-          <SegmentedControlItem value="ONLINE">Online</SegmentedControlItem>
+          <SegmentedControlItem value="IN_PERSON">{copyPt.inPerson}</SegmentedControlItem>
+          <SegmentedControlItem value="ONLINE">{copyPt.online}</SegmentedControlItem>
         </SegmentedControl>
       </Field>
     </div>
@@ -217,7 +218,7 @@ function MeetingFormatSelector({ props }: { props: Props }): ReactElement {
 
 function IndependentSelection(footer: FooterProps): ReactElement {
   return (
-    <div className={styles.selection} aria-label="Horário do atendimento">
+    <div className={styles.selection} aria-label={copyPt.openingHours}>
       <MeetingDateSelector {...footer} />
       <MeetingTimeFields props={footer.props} />
       <MeetingFormatSelector props={footer.props} />
@@ -233,11 +234,12 @@ function ClassSelection({ selectedClass }: Pick<FooterProps, "selectedClass">): 
           <strong>{selectedClass.className}</strong>
           <span>
             {formatDateOnlyBR(selectedClass.date)} · {selectedClass.startTime}–
-            {selectedClass.endTime} · {selectedClass.format === "ONLINE" ? "Online" : "Presencial"}
+            {selectedClass.endTime} ·{" "}
+            {selectedClass.format === "ONLINE" ? copyPt.online : copyPt.inPerson}
           </span>
         </>
       ) : (
-        <p className="text-muted-foreground">Selecione uma aula na agenda.</p>
+        <p className="text-muted-foreground">{copyPt.selectALessonFromTheSchedule}</p>
       )}
     </div>
   );
@@ -360,7 +362,7 @@ function meetingBlocked(data: Availability | undefined): CalendarBlockedInterval
       date: row.date,
       startTime: row.startTime,
       endTime: row.endTime,
-      label: "Aula · " + row.className,
+      label: copyPt.lessonSeparator + " " + row.className,
     })),
     ...(data?.teacherBusy ?? []).map((row) => ({ ...row, id: "teacher-" + row.id })),
     ...(data?.studentBusy ?? []).map((row) => ({ ...row, id: "student-" + row.id })),
@@ -375,7 +377,7 @@ function meetingEvents(
     ...(data?.classes ?? []).map((row): MeetingEvent => {
       const range = { date: row.date, startTime: row.startTime, endTime: row.endTime };
       const invalid = intervalError(range, { ...context, forClass: true });
-      const reason = row.selectable ? invalid : "Aula ainda não preparada para agendamento.";
+      const reason = row.selectable ? invalid : copyPt.lessonNotYetPreparedForScheduling;
       return {
         ...range,
         id: "class-" + row.id,
@@ -385,7 +387,7 @@ function meetingEvents(
         subtitle: [row.stageName || null, formatClassScheduleType(row.scheduleType)]
           .filter(Boolean)
           .join(" · "),
-        description: [row.format === "ONLINE" ? "Online" : "Presencial", reason]
+        description: [row.format === "ONLINE" ? copyPt.online : copyPt.inPerson, reason]
           .filter(Boolean)
           .join(" · "),
         tone: row.selectable && !invalid ? "accent" : "neutral",
@@ -477,7 +479,7 @@ function MeetingCalendar(model: MeetingModel): ReactElement {
         dayCount={7}
         minDate={clock.now.date}
         expandEvents={false}
-        label="Disponibilidade para atendimento"
+        label={copyPt.availabilityForAppointment}
         events={events}
         status={selection.status}
         errorMessage="Não foi possível consultar a disponibilidade. Tente novamente."
@@ -492,8 +494,8 @@ function MeetingCalendar(model: MeetingModel): ReactElement {
         onEventActivate={(event) => selectMeetingEvent(event, props)}
         emptyMessage={
           props.kind === "CLASS"
-            ? "Nenhuma aula deste docente neste período."
-            : "Período livre. Escolha um horário na agenda."
+            ? copyPt.noLessonsFromThisTeacherAtThisTime
+            : copyPt.freePeriodChooseAnAppointmentInTheSchedule
         }
         rangeSelection={rangeSelection}
       />
@@ -510,7 +512,7 @@ function MeetingContent(model: MeetingModel): ReactElement {
       ref={clock.step}
       tabIndex={-1}
       role="group"
-      aria-label={props.kind === "CLASS" ? "Selecione uma aula" : "Selecione um horário livre"}
+      aria-label={props.kind === "CLASS" ? copyPt.selectALesson : copyPt.selectAFreeSchedule}
       className={styles.layout}
     >
       <ScheduleCalendarToolbar
@@ -524,7 +526,7 @@ function MeetingContent(model: MeetingModel): ReactElement {
       />
       {!props.teacher && (
         <p role="status" className="text-sm text-muted-foreground">
-          Selecione um docente para consultar a agenda.
+          {copyPt.selectATeacherToCheckTheSchedule}
         </p>
       )}
       <MeetingCalendar {...model} />
@@ -566,7 +568,7 @@ function MeetingWithSidebar({
           onDateChange={clock.navigate}
           onViewChange={clock.setView}
         />
-        {!props.teacher && <p role="status">Selecione um docente para consultar a agenda.</p>}
+        {!props.teacher && <p role="status">{copyPt.selectATeacherToCheckTheSchedule}</p>}
         <MeetingCalendar {...model} />
       </div>
       {renderSidebar(

@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 import Link from "next/link";
 import { ArrowRight, CalendarX2, ChevronDown, TriangleAlert, UserRound } from "lucide-react";
@@ -22,19 +23,19 @@ export function ImpactOverview({ preview }: { preview: ImpactPreview }): ReactEl
   return (
     <section className={styles.overview}>
       <h3 id="calendar-review-start" tabIndex={-1}>
-        O que muda
+        {copyPt.whatChanges}
       </h3>
       {preview.periodChange ? (
         <div className={styles.dateChange}>
           <div>
-            <span>Período atual</span>
+            <span>{copyPt.currentPeriod}</span>
             <strong>
               {range(preview.periodChange.before.from, preview.periodChange.before.through)}
             </strong>
           </div>
           <ArrowRight aria-hidden="true" />
           <div>
-            <span>Novo período</span>
+            <span>{copyPt.newPeriod}</span>
             <strong>
               {range(preview.periodChange.after.from, preview.periodChange.after.through)}
             </strong>
@@ -51,14 +52,14 @@ export function ImpactOverview({ preview }: { preview: ImpactPreview }): ReactEl
               <strong>
                 {total}{" "}
                 {total === 1
-                  ? "atividade futura será cancelada"
-                  : "atividades futuras serão canceladas"}
+                  ? copyPt.futureActivityWillBeCancelled
+                  : copyPt.futureActivitiesWillBeCancelled}
                 .
               </strong>{" "}
-              Confira as turmas abaixo.
+              {copyPt.checkTheClassesBelow}
             </>
           ) : (
-            "Nenhuma atividade futura será cancelada."
+            copyPt.noFutureActivityWillBeCancelled
           )}
         </span>
       </p>
@@ -75,9 +76,9 @@ export function TeacherImpacts({ preview }: { preview: ImpactPreview }): ReactEl
   );
   const risks = [...classes.values()].filter((row) => (row.deficitMinutes ?? 0) > 0);
   return (
-    <section className={styles.teachers} aria-label="Turmas afetadas por docente">
+    <section className={styles.teachers} aria-label={copyPt.classesAffectedByTeachers}>
       <div className={styles.sectionHeading}>
-        <h3>Turmas afetadas</h3>
+        <h3>{copyPt.affectedClasses}</h3>
         <span>
           {classes.size} {classes.size === 1 ? "turma" : "turmas"} · {preview.teachers.length}{" "}
           {preview.teachers.length === 1 ? "docente" : "docentes"}
@@ -87,11 +88,10 @@ export function TeacherImpacts({ preview }: { preview: ImpactPreview }): ReactEl
         <div className={styles.gradeRisk}>
           <TriangleAlert aria-hidden="true" />
           <div>
-            <h4>Turmas que podem não concluir a grade · {risks.length}</h4>
-            <p>
-              Com o novo calendário, a carga disponível fica abaixo da prevista no plano. Veja a
-              diferença nas turmas sinalizadas.
-            </p>
+            <h4>
+              {copyPt.classesThatMayNotCompleteTheGridWithSeparator} {risks.length}
+            </h4>
+            <p>{copyPt.newCalendarLoadAvailableBelowExpectedDifferenceSignaledClasses}</p>
           </div>
         </div>
       )}
@@ -106,7 +106,8 @@ export function TeacherImpacts({ preview }: { preview: ImpactPreview }): ReactEl
             <span className={styles.teacherName}>{teacher.name}</span>
             <span>
               {teacher.classes.length} {teacher.classes.length === 1 ? "turma" : "turmas"} ·{" "}
-              {teacher.classes.reduce((total, row) => total + row.lessons, 0)} aulas a cancelar
+              {teacher.classes.reduce((total, row) => total + row.lessons, 0)}{" "}
+              {copyPt.lessonsToCancel}
             </span>
             <ChevronDown aria-hidden="true" />
           </summary>
@@ -122,9 +123,9 @@ export function TeacherImpacts({ preview }: { preview: ImpactPreview }): ReactEl
 }
 
 const classKindLabels = {
-  VIP: "Turma VIP",
-  REGULAR: "Turma regular",
-  PERSONALIZED: "Turma personalizada",
+  VIP: copyPt.vipClass,
+  REGULAR: copyPt.regularClass,
+  PERSONALIZED: copyPt.customClass,
 };
 
 function AffectedClass({ row }: { row: ClassImpact }): ReactElement {
@@ -142,30 +143,33 @@ function AffectedClass({ row }: { row: ClassImpact }): ReactElement {
         </div>
         <span className={styles.lessonCount} data-cancelled={row.lessons > 0}>
           {row.lessons > 0
-            ? `${row.lessons} ${row.lessons === 1 ? "aula a cancelar" : "aulas a cancelar"}`
-            : "Sem aulas a cancelar"}
+            ? `${row.lessons} ${row.lessons === 1 ? copyPt.lessonToCancel : copyPt.lessonsToCancel}`
+            : copyPt.noLessonsToCancel}
         </span>
       </div>
-      <p className={styles.affectedRange}>Datas afetadas · {range(row.from, row.through)}</p>
+      <p className={styles.affectedRange}>
+        {copyPt.datesAffected} {range(row.from, row.through)}
+      </p>
       {risk && (
         <p className={styles.deficit}>
           <TriangleAlert aria-hidden="true" />
           <span>
-            Faltam {hours(row.deficitMinutes!)} para concluir a grade ·{" "}
-            {hours(row.availableMinutes)} disponíveis de {hours(row.requiredMinutes!)} previstas.
+            {copyPt.remaining} {hours(row.deficitMinutes!)} {copyPt.toCompleteTheGridWithSeparator}{" "}
+            {hours(row.availableMinutes)} {copyPt.availableFrom} {hours(row.requiredMinutes!)}{" "}
+            {copyPt.plannedLabel}
           </span>
         </p>
       )}
       {row.planItems > 0 && (
         <p className={styles.planNote}>
           {row.planItems}{" "}
-          {row.planItems === 1 ? "item do planejamento precisa" : "itens do planejamento precisam"}{" "}
-          de nova data.
+          {row.planItems === 1 ? copyPt.precisePlanningItem : copyPt.planningItemsNeed}{" "}
+          {copyPt.newDate}
         </p>
       )}
       {row.requiredMinutes === null && (
         <p className={styles.planNote}>
-          A carga horária do plano não está definida; a conclusão da grade não pôde ser avaliada.
+          {copyPt.planWorkloadNotDefinedGridCompletionCouldNotEvaluated}
         </p>
       )}
     </li>
@@ -178,15 +182,15 @@ export function OtherImpacts({ preview }: { preview: ImpactPreview }): ReactElem
     <>
       {(
         [
-          ["Atendimentos", preview.appointments],
-          ["Aulas experimentais e visitas", preview.visits],
+          [copyPt.services, preview.appointments],
+          [copyPt.experimentalLessonsAndVisits, preview.visits],
         ] as const
       )
         .filter(([, rows]) => rows.length > 0)
         .map(([label, rows]) => (
           <details key={label} className={styles.otherImpact}>
             <summary>
-              {label} a cancelar · {rows.length}
+              {label} {copyPt.cancelWithSeparator} {rows.length}
             </summary>
             <ul>
               {rows.map((row) => (
@@ -199,13 +203,13 @@ export function OtherImpacts({ preview }: { preview: ImpactPreview }): ReactElem
         ))}
       {individualPlans.length > 0 && (
         <p className={styles.planNote}>
-          {individualPlans.length} itens de planos individuais também precisam de nova data.
+          {individualPlans.length} {copyPt.individualPlanItemsAlsoNeedANewDate}
         </p>
       )}
       {preview.releasedDates.length > 0 && (
         <Alert>
-          {preview.releasedDates.length} dias serão liberados. Aulas já canceladas não serão
-          reativadas automaticamente.
+          {preview.releasedDates.length}{" "}
+          {copyPt.daysWillBeReleasedLessonsAlreadyBeAutomaticallyReactivated}
         </Alert>
       )}
     </>

@@ -1,3 +1,5 @@
+import { formatMessage } from "../../../i18n/format-message";
+import copyPt from "../../../i18n/pt";
 import { useState, type ReactElement } from "react";
 import { ChevronRight } from "lucide-react";
 import type { RouterOutputs } from "@lazuli/api";
@@ -20,11 +22,11 @@ export function ContractInvoice({ contract }: { contract: FinanceContract }): Re
   return (
     <div className={styles.container}>
       <div className={styles.itemsHeader} aria-hidden="true">
-        <span>Item</span>
-        <span>Condição de pagamento</span>
-        <span>Valor contratado</span>
+        <span>{copyPt.item}</span>
+        <span>{copyPt.paymentCondition}</span>
+        <span>{copyPt.contractedValue}</span>
       </div>
-      <ol aria-label="Itens do contrato">
+      <ol aria-label={copyPt.contractItems}>
         {rows.map((row) => (
           <InvoiceItem key={row.id} item={row} payerName={contract.payerName} />
         ))}
@@ -34,14 +36,17 @@ export function ContractInvoice({ contract }: { contract: FinanceContract }): Re
           <TuitionScholarship contract={contract} />
           {contract.punctualityDiscountPct > 0 && (
             <p>
-              <strong>Pontualidade</strong>
+              <strong>{copyPt.punctuality}</strong>
               <br />
-              {contract.punctualityDiscountPct.toLocaleString("pt-BR")}% de desconto nas
-              mensalidades pagas até o vencimento.
+              {contract.punctualityDiscountPct.toLocaleString("pt-BR")}
+              {copyPt.percentDiscountMonthlyPaymentsPaidUpDueDate}
             </p>
           )}
           {reduction > 0 && (
-            <p>O valor contratado já inclui {money(reduction)} em reduções por renegociação.</p>
+            <p>
+              {copyPt.theContractedAmountAlreadyIncludes} {money(reduction)}{" "}
+              {copyPt.inRenegotiationReductions}
+            </p>
           )}
         </div>
         <InvoiceTotals rows={rows} tuition={contract} />
@@ -56,12 +61,17 @@ function TuitionScholarship({ contract }: { contract: FinanceContract }): ReactE
     <details className={styles.scholarship}>
       <summary>
         {contract.scholarshipPct === FULL_SCHOLARSHIP_PCT
-          ? "Bolsa integral"
-          : `Bolsa de ${contract.scholarshipPct.toLocaleString("pt-BR")}%`}
-        {" · Mensalidade "}
+          ? copyPt.fullScholarship
+          : formatMessage(
+              copyPt.formatScholarship,
+              contract.scholarshipPct.toLocaleString("pt-BR"),
+            )}
+        {" " + copyPt.bulletMonthly + " "}
         {money(contract.monthlyAmountCents ?? 0)}
       </summary>
-      <p>Antes da bolsa: {money(contract.baseMonthlyAmountCents ?? 0)}</p>
+      <p>
+        {copyPt.beforeTheScholarship} {money(contract.baseMonthlyAmountCents ?? 0)}
+      </p>
       <p className="whitespace-pre-wrap">{contract.scholarshipAgreement}</p>
     </details>
   );
@@ -109,7 +119,7 @@ function TuitionItem({
 function InvoiceDescription({ item }: { item: FinanceSchedule }): ReactElement {
   const status =
     item.material?.scholarshipPct === FULL_SCHOLARSHIP_PCT
-      ? { label: "Sem cobrança", variant: "neutral" as const }
+      ? { label: copyPt.noCharge, variant: "neutral" as const }
       : invoiceItemStatus(item.collection);
   return (
     <div className={styles.description}>
@@ -125,10 +135,11 @@ function InvoiceDescription({ item }: { item: FinanceSchedule }): ReactElement {
       {item.material && item.material.scholarshipPct > 0 && (
         <details className={styles.scholarship}>
           <summary>
-            Bolsa de material: {item.material.scholarshipPct.toLocaleString("pt-BR")}%
+            {copyPt.materialsScholarshipLabel}{" "}
+            {item.material.scholarshipPct.toLocaleString("pt-BR")}%
           </summary>
           <p className="whitespace-pre-wrap">
-            {item.material.scholarshipAgreement || "Bolsa aplicada ao material didático."}
+            {item.material.scholarshipAgreement || copyPt.scholarshipAppliedToTeachingMaterial}
           </p>
         </details>
       )}
@@ -144,10 +155,14 @@ function ItemCollection({ item }: { item: FinanceSchedule }): ReactElement | nul
     <div className={styles.itemStatus}>
       {showPaid && (
         <span>
-          {paidCount} de {count} parcelas pagas
+          {paidCount} {copyPt.of} {count} {copyPt.paidInstallments2}
         </span>
       )}
-      {waivedCount > 0 && <span>{waivedCount} dispensadas</span>}
+      {waivedCount > 0 && (
+        <span>
+          {waivedCount} {copyPt.waived2}
+        </span>
+      )}
     </div>
   );
 }
@@ -162,13 +177,15 @@ function InvoiceTerms({ item }: { item: FinanceSchedule }): ReactElement {
         {item.plannedPayments?.map((line, index) => (
           <span className="block text-caption" key={index}>
             {formatDateOnlyBR(line.dueDate)} · {line.method}{" "}
-            {line.externalInstallments > 1 && `em ${line.externalInstallments}×`} ·{" "}
-            {money(line.amountCents + line.feeCents)} · Taxa {line.feePct}% ({money(line.feeCents)})
+            {line.externalInstallments > 1 &&
+              formatMessage(copyPt.formatInInstallments2, line.externalInstallments)}{" "}
+            · {money(line.amountCents + line.feeCents)} {copyPt.feeLabelAlt} {line.feePct}% (
+            {money(line.feeCents)})
           </span>
         ))}
-        {card ? " no cartão" : ""}
+        {card ? " " + copyPt.onTheCard : ""}
       </p>
-      {card && <span>Recebimento único pela escola</span>}
+      {card && <span>{copyPt.singleReceptionForTheSchool}</span>}
       <MaterialDueDate item={item} fullScholarship={fullScholarship} />
       <MaterialCardFee item={item} />
     </div>
@@ -184,14 +201,19 @@ function MaterialDueDate({
 }): ReactElement | null {
   if (item.kind !== "MATERIAL" || fullScholarship || !item.firstDueDate) return null;
   if (item.collection.balanceCents <= 0) return null;
-  return <span>Previsto em {formatDateOnlyBR(item.firstDueDate)}</span>;
+  return (
+    <span>
+      {copyPt.forecastOn} {formatDateOnlyBR(item.firstDueDate)}
+    </span>
+  );
 }
 
 function MaterialCardFee({ item }: { item: FinanceSchedule }): ReactElement | null {
   if (!item.material || (item.material.cardFeeCents ?? 0) <= 0) return null;
   return (
     <span>
-      Taxa {money(item.material.cardFeeCents ?? 0)} · líquido {money(item.totalCents)}
+      {copyPt.fee} {money(item.material.cardFeeCents ?? 0)} {copyPt.bulletLiquid}{" "}
+      {money(item.totalCents)}
     </span>
   );
 }
@@ -202,40 +224,45 @@ function InvoiceValue({ item }: { item: FinanceSchedule }): ReactElement {
       {item.material && item.material.listPriceCents > itemAmount(item) && (
         <s
           className={styles.originalValue}
-          aria-label={`Valor integral do material: ${money(item.material.listPriceCents)}`}
+          aria-label={formatMessage(
+            copyPt.formatFullPriceOfMaterials,
+            money(item.material.listPriceCents),
+          )}
         >
           {money(item.material.listPriceCents)}
         </s>
       )}
       <p>{money(itemAmount(item))}</p>
       {item.collection.receivedCents > 0 && item.collection.balanceCents > 0 && (
-        <span>A receber: {money(item.collection.balanceCents)}</span>
+        <span>
+          {copyPt.receivableLabel} {money(item.collection.balanceCents)}
+        </span>
       )}
     </div>
   );
 }
 
 function invoiceItemName(item: FinanceSchedule): string {
-  if (item.kind === "ENROLLMENT_FEE") return "Taxa de matrícula";
-  if (item.kind === "OTHER") return "Outra cobrança";
-  if (item.kind === "TUITION") return "Mensalidades";
-  if (item.material && item.material.items.length > 1) return "Materiais didáticos";
-  return item.materialName ?? "Material didático";
+  if (item.kind === "ENROLLMENT_FEE") return copyPt.enrollmentFee;
+  if (item.kind === "OTHER") return copyPt.otherBilling;
+  if (item.kind === "TUITION") return copyPt.tuitionPayments;
+  if (item.material && item.material.items.length > 1) return copyPt.educationalMaterials;
+  return item.materialName ?? copyPt.educationalMaterial;
 }
 
 function invoiceItemStatus(collection: FinanceSchedule["collection"]): {
   label: string;
   variant: "destructive" | "neutral" | "success" | "warning";
 } {
-  if (collection.overdueCount > 0) return { label: "Em atraso", variant: "destructive" };
+  if (collection.overdueCount > 0) return { label: copyPt.delayed, variant: "destructive" };
   if (collection.balanceCents === 0 && collection.paidCount > 0 && collection.waivedCount > 0)
-    return { label: "Sem saldo", variant: "neutral" };
+    return { label: copyPt.noBalance, variant: "neutral" };
   if (collection.balanceCents === 0 && collection.paidCount > 0)
-    return { label: "Quitado", variant: "success" };
+    return { label: copyPt.paidInFull, variant: "success" };
   if (collection.balanceCents === 0 && collection.waivedCount > 0)
-    return { label: "Dispensado", variant: "neutral" };
-  if (collection.receivedCents > 0) return { label: "Parcial", variant: "warning" };
-  return { label: "A receber", variant: "neutral" };
+    return { label: copyPt.waived, variant: "neutral" };
+  if (collection.receivedCents > 0) return { label: copyPt.partial, variant: "warning" };
+  return { label: copyPt.receivable, variant: "neutral" };
 }
 export function itemAmount(schedule: FinanceSchedule): number {
   return schedule.material?.chargedAmountCents ?? schedule.totalCents;
@@ -244,14 +271,14 @@ export function paymentTerms(schedule: FinanceSchedule): string {
   if (schedule.plannedPayments?.length)
     return schedule.plannedPayments.length === 1
       ? "1 parcela prevista"
-      : `${schedule.plannedPayments.length} parcelas previstas`;
+      : formatMessage(copyPt.formatPlannedInstallments, schedule.plannedPayments.length);
   const materialValue = schedule.material;
-  if (materialValue?.scholarshipPct === FULL_SCHOLARSHIP_PCT) return "Bolsa integral";
+  if (materialValue?.scholarshipPct === FULL_SCHOLARSHIP_PCT) return copyPt.fullScholarship;
   if (typeof materialValue?.chargedAmountCents === "number")
     return materialValue.payment === "INSTALLMENTS"
       ? materialPaymentLabel(materialValue.chargedAmountCents, materialValue.quotedInstallments)
-      : `${money(materialValue.chargedAmountCents)} à vista`;
+      : formatMessage(copyPt.formatUpfront, money(materialValue.chargedAmountCents));
   return schedule.uniformAmountCents === null
-    ? "Parcelas com valores variáveis"
+    ? copyPt.variableInstallmentAmounts
     : `${schedule.installmentCount} × ${money(schedule.uniformAmountCents)}`;
 }

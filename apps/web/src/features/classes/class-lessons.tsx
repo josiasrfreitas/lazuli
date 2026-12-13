@@ -1,5 +1,6 @@
 "use client";
-
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import type { JSX as ReactJSX } from "react";
 import { useEffect, useId, useRef, useState } from "react";
 import {
@@ -43,11 +44,13 @@ const lessonDateLabel = new Intl.DateTimeFormat("pt-BR", {
 });
 
 function presenceState(lesson: Lesson): PresenceState {
-  if (lesson.state === "CANCELLED") return { label: "Cancelada", icon: Ban, recorded: false };
+  if (lesson.state === "CANCELLED")
+    return { label: copyPt.cancelledFeminine, icon: Ban, recorded: false };
   if (lesson.attendanceRecorded)
-    return { label: "Presença registrada", icon: CheckCircle2, recorded: true };
-  if (lesson.state === "UPCOMING") return { label: "Agendada", icon: Clock3, recorded: false };
-  return { label: "Sem registro de presença", icon: CircleDashed, recorded: false };
+    return { label: copyPt.registeredAttendance2, icon: CheckCircle2, recorded: true };
+  if (lesson.state === "UPCOMING")
+    return { label: copyPt.scheduledFeminine, icon: Clock3, recorded: false };
+  return { label: copyPt.noAttendanceRecord, icon: CircleDashed, recorded: false };
 }
 
 export function ClassLessons({ classId }: { classId: string }): ReactJSX.Element {
@@ -70,8 +73,8 @@ export function ClassLessons({ classId }: { classId: string }): ReactJSX.Element
   if (!active)
     return (
       <div className={styles.empty}>
-        <h2>Nenhuma aula para consultar</h2>
-        <p>As aulas aparecem aqui conforme o calendário da turma avança.</p>
+        <h2>{copyPt.noLessonsToConsult}</h2>
+        <p>{copyPt.classesComeUpHereAsClassCalendarGoes}</p>
       </div>
     );
   return (
@@ -118,12 +121,12 @@ function ClassLessonsView({
         <section
           id={detailId}
           className={styles.detail}
-          aria-label={`Registro da aula de ${formatDateOnlyBR(active.date)}`}
+          aria-label={formatMessage(copyPt.formatLessonRecordFor, formatDateOnlyBR(active.date))}
         >
           <div className={styles.mobileBack}>
             <Button variant="ghost" size="sm" onClick={onShowList}>
               <ArrowLeft aria-hidden="true" />
-              Todas as aulas
+              {copyPt.allLessons}
             </Button>
           </div>
           <ClassLessonPresence
@@ -151,12 +154,12 @@ function LessonRail({
   onSelect: (id: string) => void;
 }): ReactJSX.Element {
   return (
-    <nav className={styles.rail} aria-label="Aulas da turma">
+    <nav className={styles.rail} aria-label={copyPt.classClasses}>
       <header className={styles.railHeading}>
         <h2>
-          Aulas <span>{rows.length}</span>
+          {copyPt.lessons} <span>{rows.length}</span>
         </h2>
-        <p>Mais recentes primeiro</p>
+        <p>{copyPt.latestFirst}</p>
       </header>
       <ul className={styles.list}>
         {rows.map((lesson) => (
@@ -217,10 +220,10 @@ function LessonRailItem({
 
 function lessonPreview(lesson: Lesson): string {
   const content = lesson.content;
-  if (!content) return "Conteúdo não registrado";
+  if (!content) return copyPt.contentNotRecorded;
   if (content.pageFrom === null) return KIND_LABELS[content.kind];
   const pageTo = content.pageTo && content.pageTo !== content.pageFrom ? `–${content.pageTo}` : "";
-  return `${KIND_LABELS[content.kind]} · Pág. ${content.pageFrom}${pageTo}`;
+  return formatMessage(copyPt.formatPage3, KIND_LABELS[content.kind], content.pageFrom, pageTo);
 }
 
 function useLessonDetail(sessionId: string): LessonQuery {
@@ -246,7 +249,7 @@ function ClassLessonPresence({
       aria-busy={query.isPending}
       tabIndex={0}
       role="region"
-      aria-label="Alunos e presença"
+      aria-label={copyPt.studentsAndAttendance}
     >
       {query.isPending ? (
         <LessonPresenceLoading empty={pendingEmpty} />
@@ -287,18 +290,18 @@ function MissingLessonRecord(): ReactJSX.Element {
   return (
     <div className={styles.unrecorded} role="status">
       <NotebookPen aria-hidden="true" />
-      <h2>Aula sem registro</h2>
-      <p>O conteúdo e a presença ainda não foram registrados.</p>
+      <h2>{copyPt.unregisteredLesson}</h2>
+      <p>{copyPt.theContentsAndAttendanceHaveNotYetBeenRecorded}</p>
     </div>
   );
 }
 
 function sessionDescription(session: LessonDetail["session"]): string {
-  const teacher = session.teacher ?? "Docente a definir";
-  const format = session.format === "ONLINE" ? "Online" : "Presencial";
+  const teacher = session.teacher ?? copyPt.teacherTbd;
+  const format = session.format === "ONLINE" ? copyPt.online : copyPt.inPerson;
   const usualTeacher =
     session.usualTeacher && session.usualTeacher !== session.teacher
-      ? ` · Titular: ${session.usualTeacher}`
+      ? formatMessage(copyPt.formatAccountHolder, session.usualTeacher)
       : "";
   return `${teacher} · ${format}${usualTeacher}`;
 }
@@ -307,14 +310,18 @@ function LessonContentRecord({ data }: { data: LessonDetail }): ReactJSX.Element
   const content = data.snapshot.sharedContent;
   if (!content) return <MissingLessonContent />;
   return (
-    <section className={styles.contentRecord} aria-label="Conteúdo apresentado">
+    <section className={styles.contentRecord} aria-label={copyPt.contentPresented}>
       <header className={styles.contentHeading}>
-        <h3>Conteúdo apresentado</h3>
+        <h3>{copyPt.contentPresented}</h3>
         <p className={styles.contentMeta}>
           {KIND_LABELS[content.kind]}
           {content.pageFrom === null
             ? ""
-            : ` · Pág. ${content.pageFrom}${content.pageTo && content.pageTo !== content.pageFrom ? `–${content.pageTo}` : ""}`}
+            : formatMessage(
+                copyPt.formatPage,
+                content.pageFrom,
+                content.pageTo && content.pageTo !== content.pageFrom ? `–${content.pageTo}` : "",
+              )}
         </p>
       </header>
       <p>{content.account}</p>
@@ -330,11 +337,11 @@ function LessonContentRecord({ data }: { data: LessonDetail }): ReactJSX.Element
 
 function MissingLessonContent(): ReactJSX.Element {
   return (
-    <section className={styles.contentEmpty} aria-label="Conteúdo não registrado">
+    <section className={styles.contentEmpty} aria-label={copyPt.contentNotRecorded}>
       <NotebookPen aria-hidden="true" />
       <div>
-        <h3>Conteúdo não registrado</h3>
-        <p>Por enquanto, o diário desta aula está em branco.</p>
+        <h3>{copyPt.contentNotRecorded}</h3>
+        <p>{copyPt.forNowThisLessonsJournalIsBlank}</p>
       </div>
     </section>
   );

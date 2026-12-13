@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import type { RouterOutputs } from "@lazuli/api";
 
 export type TeacherMetricClass = RouterOutputs["teachers"]["metrics"]["classes"][number];
@@ -11,14 +12,14 @@ export type TeacherClassFilters = {
   attention: boolean;
 };
 export const CLASS_TYPE_OPTIONS = [
-  { value: "REGULAR", label: "Regular" },
+  { value: "REGULAR", label: copyPt.regular },
   { value: "PERSONALIZED", label: "PPT" },
   { value: "VIP", label: "VIP" },
 ] as const;
 export const CLASS_ORDER_OPTIONS = [
   { value: "score", label: "Score" },
-  { value: "grades", label: "Notas" },
-  { value: "absence", label: "Faltas" },
+  { value: "grades", label: copyPt.grades },
+  { value: "absence", label: copyPt.absences },
 ] as const;
 
 export function defaultClassDirection(order: TeacherClassOrder): TeacherClassDirection {

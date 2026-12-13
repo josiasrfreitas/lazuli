@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../../i18n/pt";
 import type { JSX as ReactJSX } from "react";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import type { RouterInputs } from "@lazuli/api";
@@ -80,14 +80,14 @@ export function AttendanceReview(props: ReviewProps): ReactJSX.Element {
     <div className={styles.layout} data-aside={aside}>
       <TallySummary tally={tally} confirmed={confirmed} />
       {aside && (
-        <aside className={styles.sharing} aria-label="Chamada pelo QR Code e registro da aula">
+        <aside className={styles.sharing} aria-label={copyPt.calledByQrCodeAndLessonRecord}>
           {props.sharing}
           {record}
         </aside>
       )}
       <form
         className={styles.form}
-        aria-label="Chamada da aula"
+        aria-label={copyPt.lessonAttendance}
         noValidate
         onSubmit={review.submit}
       >
@@ -220,13 +220,13 @@ function TallySummary({
   confirmed: boolean;
 }): ReactJSX.Element {
   return (
-    <dl className={styles.summary} aria-label="Resumo da chamada" aria-live="polite">
-      <TallyFigure tone="present" value={tally.present} label="Presentes" />
-      <TallyFigure tone="absent" value={tally.absent} label="Faltas" />
+    <dl className={styles.summary} aria-label={copyPt.attendanceSummary} aria-live="polite">
+      <TallyFigure tone="present" value={tally.present} label={copyPt.present2} />
+      <TallyFigure tone="absent" value={tally.absent} label={copyPt.absences} />
       {confirmed ? (
-        <TallyFigure tone="default" value={tally.total} label="Na turma" />
+        <TallyFigure tone="default" value={tally.total} label={copyPt.inClass2} />
       ) : (
-        <TallyFigure tone="pending" value={tally.pending} label="Sem marcação" />
+        <TallyFigure tone="pending" value={tally.pending} label={copyPt.noMarking} />
       )}
     </dl>
   );

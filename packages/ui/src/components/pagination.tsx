@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../i18n/pt.json";
 import { forwardRef, type ComponentPropsWithoutRef, type ReactElement } from "react";
 
 import { ChevronLeft, ChevronRight } from "lucide-react";
@@ -37,7 +37,7 @@ function PaginationStatus({
 }): ReactElement {
   return (
     <p className="text-caption text-muted-foreground" data-slot="pagination-status">
-      Página <span className="font-numeric tabular-nums">{page}</span> de{" "}
+      {copyPt.page} <span className="font-numeric tabular-nums">{page}</span> {copyPt.of}{" "}
       {totalPages === undefined ? (
         <InlineSkeleton className="w-5" />
       ) : (
@@ -56,13 +56,13 @@ export const Pagination = forwardRef<HTMLElement, PaginationProps>(
   (
     {
       className,
-      label = "Paginação",
-      nextLabel = "Próxima página",
+      label = copyPt.pagination,
+      nextLabel = copyPt.nextPage,
       onPageChange,
       page,
       pageCount,
       loading = false,
-      previousLabel = "Página anterior",
+      previousLabel = copyPt.previousPage,
       ...props
     },
     ref,

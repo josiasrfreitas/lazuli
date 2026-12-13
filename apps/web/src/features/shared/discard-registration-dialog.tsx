@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import type { JSX as ReactJSX } from "react";
 import { ArrowLeft, Trash2 } from "lucide-react";
 import {
@@ -23,11 +24,11 @@ export type DiscardCopy = {
 };
 
 const DEFAULT_COPY: DiscardCopy = {
-  title: "Descartar alterações?",
-  description: "Os dados preenchidos ou alterados ainda não foram salvos.",
-  consequence: "Se fechar agora, essas alterações serão perdidas.",
-  discard: "Descartar e fechar",
-  keep: "Continuar preenchendo",
+  title: copyPt.discardChangesQuestion,
+  description: copyPt.theCompletedOrChangedDataHasYetBeenSaved,
+  consequence: copyPt.ifYouCloseNowTheseChangesWillBeLost,
+  discard: copyPt.discardAndClose,
+  keep: copyPt.keepFilling,
 };
 
 export function DiscardRegistrationDialog({

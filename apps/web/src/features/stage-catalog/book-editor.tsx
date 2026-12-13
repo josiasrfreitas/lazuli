@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import { useRef, useState } from "react";
 import {
   ArrowLeft,
@@ -53,10 +54,10 @@ export function BookEditor({
   function saved(id: string): void {
     if (!dialog) return;
     const messages = {
-      lesson: "Lição salva.",
-      part: "Parte salva.",
-      page: "Página salva.",
-      pageActivity: "Atividade da página salva.",
+      lesson: copyPt.lessonSaved,
+      part: copyPt.partSaved,
+      page: copyPt.savedPage,
+      pageActivity: copyPt.activityOfTheSavedPage,
     };
     requestAnimationFrame(() => announce(messages[dialog.action]));
     if (dialog?.action === "lesson") openLesson(id);
@@ -111,15 +112,15 @@ function LessonPages({
   const pages = lesson.pages;
   const [renaming, setRenaming] = useState<string | null>(null);
   return (
-    <section className={styles.pages} aria-label={"Páginas · " + lesson.title}>
+    <section className={styles.pages} aria-label={copyPt.pagesWithSeparator + " " + lesson.title}>
       <header className={styles.sectionHead}>
-        <h3>Páginas</h3>
+        <h3>{copyPt.pages}</h3>
         <PageEntry stageId={stageId} lessonId={lesson.id} />
       </header>
-      {pages.length === 0 && <p className={styles.empty}>Nenhuma página cadastrada nesta lição.</p>}
+      {pages.length === 0 && <p className={styles.empty}>{copyPt.noPagesRegisteredInThisLesson}</p>}
       {pages.map((page) => {
         const expanded = page.id === pageId;
-        const label = "Página " + page.number;
+        const label = copyPt.page + " " + page.number;
         return (
           <div className={styles.page} key={page.id}>
             <div className={styles.pageHead}>
@@ -144,8 +145,8 @@ function LessonPages({
               <Button
                 size="icon-compact-responsive"
                 variant="ghost"
-                aria-label={"Editar página " + page.number}
-                title="Editar página"
+                aria-label={copyPt.editPage + " " + page.number}
+                title={copyPt.editPage}
                 onClick={() => setRenaming(page.id)}
               >
                 <Pencil />
@@ -214,7 +215,7 @@ function PageActivities({
                   size="icon-compact-responsive"
                   variant="ghost"
                   id={activity.id + "-book-edit"}
-                  aria-label={"Editar " + activity.title}
+                  aria-label={copyPt.edit + " " + activity.title}
                   onClick={(event) => open(activity, event.currentTarget.id)}
                 >
                   <Pencil />
@@ -295,9 +296,9 @@ function usePageActivityEditor({
         setNewTitle("");
         input.current?.focus();
       }
-      setFeedback(edit ? "Atividade atualizada." : "Atividade adicionada.");
+      setFeedback(edit ? copyPt.activityUpToDate : copyPt.activityAdded);
     } catch (error) {
-      setFeedback(error instanceof Error ? error.message : "Não foi possível salvar a atividade.");
+      setFeedback(error instanceof Error ? error.message : copyPt.unableToSaveActivity);
     } finally {
       lock.current = false;
     }
@@ -344,11 +345,7 @@ function PageEntry({
     if (busy) return;
     const range = pageRange(value, Boolean(page));
     if (!range) {
-      setMessage(
-        page
-          ? "Informe o número da página."
-          : "Informe uma página ou um intervalo crescente, como 1-15.",
-      );
+      setMessage(page ? copyPt.pleaseEnterThePageNumber : copyPt.enterPageOrGrowingIntervalAs115);
       return;
     }
     const { start, end } = range;
@@ -364,12 +361,12 @@ function PageEntry({
       setValue("");
       setMessage(
         start === end
-          ? "Página " + start + " cadastrada."
-          : "Páginas " + start + " a " + end + " cadastradas.",
+          ? copyPt.page + " " + start + " cadastrada."
+          : copyPt.pages + " " + start + " a " + end + " cadastradas.",
       );
       close?.();
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Não foi possível salvar as páginas.");
+      setMessage(error instanceof Error ? error.message : copyPt.couldNotSavePages);
     } finally {
       setBusy(false);
     }
@@ -429,7 +426,7 @@ function BookReader({
               );
             }}
           >
-            <ArrowLeft /> Índice do livro
+            <ArrowLeft /> {copyPt.bookIndex}
           </Button>
         </div>
         <header className={styles.lessonHead}>
@@ -437,13 +434,15 @@ function BookReader({
             <h2 id="book-lesson-title" ref={heading} tabIndex={-1}>
               {lesson.title}
             </h2>
-            <p className={styles.facts}>{count(lesson.pages.length, ["página", "páginas"])}</p>
+            <p className={styles.facts}>
+              {count(lesson.pages.length, [copyPt.page2, copyPt.pages2])}
+            </p>
           </div>
           <Button
             variant="ghost"
             size="icon-compact-responsive"
-            aria-label={"Editar " + lesson.title}
-            title="Editar lição"
+            aria-label={copyPt.edit + " " + lesson.title}
+            title={copyPt.editLesson}
             onClick={() => openDialog({ action: "lesson", stageId: stageId, lesson })}
           >
             <Pencil />
@@ -468,11 +467,11 @@ function BookIndex({
   current,
 }: BookIndexProps & { current: string }): React.JSX.Element {
   return (
-    <nav ref={index} className={styles.index} aria-label="Índice de lições">
+    <nav ref={index} className={styles.index} aria-label={copyPt.lessonIndex}>
       <header className={styles.indexHead}>
-        <h2>Índice do livro</h2>
+        <h2>{copyPt.bookIndex}</h2>
         <Button size="compact-responsive" variant="ghost" onClick={addLesson}>
-          <Plus /> Adicionar lição
+          <Plus /> {copyPt.addLesson}
         </Button>
       </header>
       <ol className={styles.indexList}>
@@ -515,7 +514,7 @@ function PageActivityEntry({
   return (
     <form
       className={styles.activityEntry}
-      aria-label={edit ? "Editar atividade" : "Adicionar atividade à página"}
+      aria-label={edit ? copyPt.editActivity : copyPt.addActivityToPage}
       onSubmit={(event) => {
         event.preventDefault();
         void save();
@@ -526,8 +525,8 @@ function PageActivityEntry({
         ref={edit ? undefined : input}
         autoFocus={edit}
         name="title"
-        aria-label="Título da atividade"
-        placeholder="Título da atividade"
+        aria-label={copyPt.titleOfActivity}
+        placeholder={copyPt.titleOfActivity}
         autoComplete="off"
         maxLength={180}
         required
@@ -541,11 +540,11 @@ function PageActivityEntry({
         }}
       />
       <Button size="sm" type="submit" disabled={saving || !value.trim()}>
-        {edit ? "Salvar" : "Adicionar"}
+        {edit ? copyPt.save : copyPt.add}
       </Button>
       {edit && (
         <Button size="sm" variant="ghost" onClick={finish}>
-          Cancelar
+          {copyPt.cancel}
         </Button>
       )}
     </form>
@@ -585,7 +584,7 @@ function PageEntryForm({
         event.preventDefault();
         void submit();
       }}
-      aria-label={page ? "Renumerar página" : "Adicionar páginas"}
+      aria-label={page ? copyPt.renumberPage : copyPt.addPages}
     >
       <Input
         size="sm"
@@ -593,8 +592,8 @@ function PageEntryForm({
         type="text"
         autoFocus={!!page}
         autoComplete="off"
-        aria-label={page ? "Novo número da página" : "Página ou intervalo"}
-        placeholder={page ? "Número" : "Ex.: 1-15"}
+        aria-label={page ? copyPt.newPageNumber : copyPt.pageOrRange}
+        placeholder={page ? copyPt.number : copyPt.example115}
         value={value}
         disabled={busy}
         onChange={(event) => {
@@ -602,11 +601,11 @@ function PageEntryForm({
         }}
       />
       <Button size="sm" type="submit" disabled={busy}>
-        {page ? "Salvar" : "Adicionar páginas"}
+        {page ? copyPt.save : copyPt.addPages}
       </Button>
       {close && (
         <Button size="sm" variant="ghost" onClick={close}>
-          Cancelar
+          {copyPt.cancel}
         </Button>
       )}
       {message && <p role="status">{message}</p>}
@@ -618,10 +617,10 @@ function BookEmpty({ addLesson }: { addLesson: () => void }): React.JSX.Element 
   return (
     <EmptyState
       icon={<BookOpen />}
-      title="O livro ainda não tem lições"
+      title={copyPt.theBookHasNoLessonsYet}
       action={
         <Button size="compact-responsive" onClick={addLesson}>
-          <Plus /> Adicionar lição
+          <Plus /> {copyPt.addLesson}
         </Button>
       }
     />

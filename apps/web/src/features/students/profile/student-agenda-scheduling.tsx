@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../../../i18n/pt";
 import { AcademicExceptionDialog } from "~/features/appointments/academic-exception-dialog";
 import { useCallback, useEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
 import { ArrowLeft, ArrowRight, CalendarCheck } from "lucide-react";
@@ -127,13 +127,14 @@ function ScheduleSidebarHeader({
   return (
     <header className={styles.sidebarHeader}>
       <Button variant="ghost" size="sm" disabled={model.submission.pending} onClick={onClose}>
-        <ArrowLeft aria-hidden="true" /> Voltar à agenda
+        <ArrowLeft aria-hidden="true" /> {copyPt.backToTheSchedule}
       </Button>
       <h2 id="agenda-schedule-heading">
-        {model.input.previous ? "Reagendar atendimento" : "Novo atendimento"}
+        {model.input.previous ? copyPt.rescheduleAppointment : copyPt.newAppointment2}
       </h2>
       <p>
-        {meeting ? "Horário e detalhes" : "Natureza do atendimento"} · {meeting ? "2" : "1"} de 2
+        {meeting ? copyPt.timetableAndDetails : copyPt.natureOfTheAppointment} ·{" "}
+        {meeting ? "2" : "1"} {copyPt.of2}
       </p>
     </header>
   );
@@ -156,7 +157,7 @@ function ScheduleSidebarFooter({
           disabled={submission.pending}
           onClick={() => draft.change("step", "details")}
         >
-          <ArrowLeft aria-hidden="true" /> Natureza
+          <ArrowLeft aria-hidden="true" /> {copyPt.nature}
         </Button>
       )}
       <Button
@@ -176,6 +177,6 @@ function ScheduleSidebarFooter({
 }
 
 function submissionLabel(pending: boolean, meeting: boolean): string {
-  if (pending) return "Salvando…";
-  return meeting ? "Confirmar atendimento" : "Escolher horário";
+  if (pending) return copyPt.savingEllipsis;
+  return meeting ? copyPt.confirmAppointment : copyPt.chooseTime;
 }

@@ -1,3 +1,5 @@
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 import { CalendarDays, Check, Clock3 } from "lucide-react";
 import type { RouterOutputs } from "@lazuli/api";
@@ -49,17 +51,17 @@ function compactMessage({
   loading: boolean;
   error: string | null;
 }): string {
-  if (loading) return "Conferindo horários…";
-  if (error) return "Revise os horários selecionados";
-  if (preview === null) return "Selecione os dias para calcular as horas";
-  if (preview.uncertain) return "Saldo de conteúdo a confirmar";
+  if (loading) return copyPt.checkingSchedules;
+  if (error) return copyPt.reviewSelectedTimes;
+  if (preview === null) return copyPt.selectTheDaysToCalculateTheHours;
+  if (preview.uncertain) return copyPt.balanceOfContentToConfirm;
   return capacityBalance(preview.margin);
 }
 
 function capacityBalance(balance: number): string {
-  if (balance < 0) return `Ainda faltam ${hourLabel(-balance)}`;
-  if (balance === 0) return "Conteúdo acomodado, sem folga";
-  return `${hourLabel(balance)} de folga para concluir`;
+  if (balance < 0) return formatMessage(copyPt.formatStillNeeded, hourLabel(-balance));
+  if (balance === 0) return copyPt.accomodatedContentNoSlack;
+  return formatMessage(copyPt.formatToSpareBeforeCompletion, hourLabel(balance));
 }
 export function ExtraCapacity({
   data,
@@ -79,31 +81,31 @@ export function ExtraCapacity({
   return (
     <aside
       className={styles.capacity}
-      aria-label="Impacto da seleção nas horas da turma"
+      aria-label={copyPt.impactOfSelectionOnClassHours}
       aria-busy={loading}
     >
       <header>
         <Clock3 size={18} aria-hidden="true" />
-        <h3>Como fica a turma</h3>
+        <h3>{copyPt.howsTheClass}</h3>
       </header>
       <div className={styles.capacityBaseline}>
         <div>
-          <span>Conteúdo restante</span>
-          <strong>{known ? hourLabel(remaining) : "A confirmar"}</strong>
+          <span>{copyPt.remainingContent}</span>
+          <strong>{known ? hourLabel(remaining) : copyPt.toConfirm}</strong>
         </div>
         <div>
-          <span>Aulas já disponíveis</span>
+          <span>{copyPt.lessonsAlreadyAvailable}</span>
           <strong>{hourLabel(available)}</strong>
         </div>
       </div>
       {known && (
         <div className={styles.capacityTrack}>
-          <span>Antes da seleção</span>
-          <progress max={max} value={available} aria-label="Horas de aula já disponíveis" />
+          <span>{copyPt.beforeSelection}</span>
+          <progress max={max} value={available} aria-label={copyPt.lessonHoursAlreadyAvailable} />
           <p>
             {deficit > 0
-              ? `Faltam ${hourLabel(deficit)} para acomodar o conteúdo.`
-              : `Há ${hourLabel(available - remaining)} de folga.`}
+              ? formatMessage(copyPt.formatAnotherIsNeededToCoverTheMaterial, hourLabel(deficit))
+              : formatMessage(copyPt.formatThereIsToSpare, hourLabel(available - remaining))}
           </p>
         </div>
       )}
@@ -162,7 +164,7 @@ function SelectionDetails({
   capacity: CapacitySummary;
 }): ReactElement {
   const { loading, error, preview, ready } = state;
-  if (loading) return <p>Calculando encontros e conferindo agendas…</p>;
+  if (loading) return <p>{copyPt.calculatingMeetingsAndCheckingSchedules}</p>;
   if (error)
     return (
       <p role="alert" className={styles.error}>
@@ -174,13 +176,10 @@ function SelectionDetails({
     <>
       <p>
         {ready
-          ? "Confira as datas e horários para calcular os encontros."
-          : "Escolha docente, dias e intervalo para ver quanto essa seleção cobre."}
+          ? copyPt.checkTheDatesAndTimesToCalculateTheDates
+          : copyPt.chooseTeacherDaysIntervalSeeHowMuchSelectionCovers}
       </p>
-      <p>
-        Para usar horários diferentes em cada dia, salve um dia por vez. As aulas se somam às que
-        você já agendou.
-      </p>
+      <p>{copyPt.toUseDifferentTimesEachDayHaveAlreadyScheduled}</p>
     </>
   );
 }
@@ -196,50 +195,46 @@ function CapacityProjection({
   return (
     <>
       <div className={styles.capacityHeading}>
-        <strong>+{hourLabel(added)} nesta seleção</strong>
+        <strong>
+          +{hourLabel(added)} {copyPt.inThisSelection}
+        </strong>
         <Badge variant={balance >= 0 && known ? "success" : "info"}>
           {encounterLabel(preview.dates.length)}
         </Badge>
       </div>
       <p>
-        {dateLabel(preview.dates[0])} a {dateLabel(preview.dates.at(-1))}
+        {dateLabel(preview.dates[0])} {copyPt.toLabel} {dateLabel(preview.dates.at(-1))}
       </p>
       {known && (
         <div className={styles.capacityTrack} data-covered={balance >= 0 || undefined}>
           <progress
             max={max}
             value={available + added}
-            aria-label="Horas disponíveis com as aulas selecionadas"
+            aria-label={copyPt.hoursAvailableWithSelectedLessons}
           />
           <strong>{capacityBalance(balance)}</strong>
         </div>
       )}
-      {!known && (
-        <p>
-          As horas entram no calendário. Confirme os registros pendentes para calcular o saldo do
-          conteúdo.
-        </p>
-      )}
+      {!known && <p>{copyPt.hoursEnterCalendarConfirmPendingRecordsCalculateBalanceContent}</p>}
       <p className={styles.selectionDetail}>
         <CalendarDays size={15} aria-hidden="true" />
-        {hourLabel(available + added)} disponíveis com essa seleção.
+        {hourLabel(available + added)} {copyPt.availableWithThisSelection}
       </p>
       {preview.outside > 0 && (
         <p>
-          {encounterLabel(preview.outside)} nas férias ou fora do período letivo. Você vai confirmar
-          essas datas no próximo passo.
+          {encounterLabel(preview.outside)} {copyPt.onVacationOrOutsideSchoolPeriodDatesNextStep}
         </p>
       )}
       {preview.skipped.length > 0 && (
         <p>
           {preview.skipped.length === 1
-            ? "1 data de fechamento foi excluída."
-            : `${preview.skipped.length} datas de fechamento foram excluídas.`}
+            ? copyPt.value1ClosingDateWasDeleted
+            : formatMessage(copyPt.formatClosingDatesWereDeleted, preview.skipped.length)}
         </p>
       )}
       <span className={styles.selectionDetail}>
         <Check size={15} aria-hidden="true" />
-        Horários conferidos para docente e alunos.
+        {copyPt.hoursConferredForTeachersAndStudents}
       </span>
     </>
   );

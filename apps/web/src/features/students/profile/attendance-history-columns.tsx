@@ -1,3 +1,5 @@
+import { formatMessage } from "../../../i18n/format-message";
+import copyPt from "../../../i18n/pt";
 import { ClassRecordTrigger } from "~/features/class-records/class-record-trigger";
 import type { RouterOutputs } from "@lazuli/api";
 import { Badge, type DataTableColumn } from "@lazuli/ui";
@@ -7,21 +9,21 @@ export type AttendanceHistory = RouterOutputs["students"]["attendanceHistory"];
 type AttendanceRow = AttendanceHistory["rows"][number];
 const WEEKDAY = new Intl.DateTimeFormat("pt-BR", { weekday: "short", timeZone: "UTC" });
 const STATUS = {
-  PRESENT: { label: "Presença", variant: "success" },
-  ABSENT: { label: "Falta", variant: "warning" },
-  PENDING: { label: "Chamada pendente", variant: "neutral" },
-  CANCELLED: { label: "Aula cancelada", variant: "neutral" },
+  PRESENT: { label: copyPt.attendance3, variant: "success" },
+  ABSENT: { label: copyPt.absence, variant: "warning" },
+  PENDING: { label: copyPt.pendingAttendance, variant: "neutral" },
+  CANCELLED: { label: copyPt.lessonCancelled, variant: "neutral" },
 } as const;
 
 export const attendanceHistoryColumns: DataTableColumn<AttendanceRow>[] = [
   {
     id: "date",
-    header: "Data",
+    header: copyPt.date,
     width: "standard",
     cell: (row) => (
       <ClassRecordTrigger
         sessionId={row.sessionId}
-        label={`Ver aula de ${formatDateOnlyBR(row.date)}, ${row.className}`}
+        label={formatMessage(copyPt.formatViewLessonFor, formatDateOnlyBR(row.date), row.className)}
       >
         {formatDateOnlyBR(row.date)}
       </ClassRecordTrigger>
@@ -29,7 +31,7 @@ export const attendanceHistoryColumns: DataTableColumn<AttendanceRow>[] = [
   },
   {
     id: "weekday",
-    header: "Dia",
+    header: copyPt.day,
     width: "narrow",
     cell: (row) => (
       <span className="text-caption text-muted-foreground">
@@ -39,7 +41,7 @@ export const attendanceHistoryColumns: DataTableColumn<AttendanceRow>[] = [
   },
   {
     id: "time",
-    header: "Horário",
+    header: copyPt.timeSlot2,
     width: "standard",
     cell: (row) => (
       <span className="whitespace-nowrap font-numeric text-caption tabular-nums">
@@ -49,36 +51,36 @@ export const attendanceHistoryColumns: DataTableColumn<AttendanceRow>[] = [
   },
   {
     id: "class",
-    header: "Turma",
+    header: copyPt.class,
     width: "standard",
     cell: (row) => <span className="font-medium">{row.className}</span>,
   },
   {
     id: "semester",
-    header: "Semestre",
+    header: copyPt.semester,
     width: "narrow",
     cell: (row) => <span className="text-caption text-muted-foreground">{row.semester}</span>,
   },
   {
     id: "status",
-    header: "Presença",
+    header: copyPt.attendance3,
     width: "medium",
     cell: (row) => (
       <Badge variant={STATUS[row.status].variant}>
-        {row.status === "PENDING" && row.confirmed ? "Sem registro" : STATUS[row.status].label}
+        {row.status === "PENDING" && row.confirmed ? copyPt.noLog : STATUS[row.status].label}
       </Badge>
     ),
   },
   {
     id: "compensation",
-    header: "Reposição",
+    header: copyPt.makeupLesson,
     width: "standard",
     cell: (row) =>
       row.compensatedMinutes > 0 ? (
         <span className="text-caption font-medium text-success">
           {row.compensatedMinutes === row.minutes
-            ? `Reposta · ${row.compensatedMinutes} min`
-            : `${row.compensatedMinutes}/${row.minutes} min`}
+            ? formatMessage(copyPt.formatMadeUpMin, row.compensatedMinutes)
+            : formatMessage(copyPt.formatMin2, row.compensatedMinutes, row.minutes)}
         </span>
       ) : (
         <span className="text-muted-foreground">—</span>
@@ -86,7 +88,7 @@ export const attendanceHistoryColumns: DataTableColumn<AttendanceRow>[] = [
   },
   {
     id: "notes",
-    header: "Observações",
+    header: copyPt.notes2,
     width: "wide",
     cell: (row) =>
       row.notes ? (

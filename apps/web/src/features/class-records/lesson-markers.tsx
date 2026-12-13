@@ -1,13 +1,14 @@
+import copyPt from "../../i18n/pt";
 import type { JSX as ReactJSX } from "react";
 import { Ban, CircleCheck, ClipboardList, UsersRound } from "lucide-react";
 import type { CalendarLesson } from "./calendar-model";
 import styles from "./lesson-markers.module.css";
 
 export function lessonPresenceLabel(lesson: CalendarLesson): string {
-  if (lesson.state === "CANCELLED") return "Aula cancelada";
+  if (lesson.state === "CANCELLED") return copyPt.lessonCancelled;
   return lesson.state === "RECORDED" || lesson.attendanceOnly
-    ? "Presença registrada"
-    : "Presença não registrada";
+    ? copyPt.registeredAttendance2
+    : copyPt.unregisteredAttendance;
 }
 
 /** Always visible on lesson cards, even when compact layout hides the text labels. */

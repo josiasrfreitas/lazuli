@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import Link from "next/link";
@@ -12,7 +13,7 @@ import { StatusScreen } from "~/components/status-screen/status-screen";
 import { SignOutButton } from "./sign-out-button";
 
 export const metadata: Metadata = {
-  title: "Acesso restrito",
+  title: copyPt.restrictedAccess,
 };
 
 /**
@@ -28,17 +29,16 @@ export default async function ForbiddenPage(): Promise<ReactNode> {
       actions={
         <>
           <Button nativeButton={false} render={<Link href="/" />} size="lg">
-            Voltar ao início
+            {copyPt.backToTop}
           </Button>
           {session === null ? null : <SignOutButton />}
         </>
       }
       before={session === null ? null : <SessionSync renderedEmail={session.user.email} />}
       code="Erro 403"
-      title="Esta área é restrita"
+      title={copyPt.thisAreaIsRestricted}
     >
-      Você não tem permissão para abrir esta página. Se isso parece um engano, fale com a
-      secretaria.
+      {copyPt.ifSeemsLikeMistakeTalkSchoolOffice}
     </StatusScreen>
   );
 }

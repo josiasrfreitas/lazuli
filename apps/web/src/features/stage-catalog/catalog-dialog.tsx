@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import { useState } from "react";
 import type { RouterInputs } from "@lazuli/api";
 import { FormRow, FormSection } from "@lazuli/ui";
@@ -42,7 +43,7 @@ export function CatalogDialog({
     <EditorForm
       title={dialogHeading(item)}
       description={[stageLabel, "context" in item && item.context].filter(Boolean).join(" · ")}
-      saveLabel={item.action === "legacy" ? "Marcar como Legacy" : "Salvar"}
+      saveLabel={item.action === "legacy" ? copyPt.markAsLegacy : copyPt.save}
       onClose={onClose}
       onSave={async (data) => {
         const result = await mutation.mutateAsync(catalogInput(item, data));
@@ -111,9 +112,9 @@ export function CatalogFields({ item }: { item: CatalogDialogState }): React.JSX
         <p>
           <strong>{item.name}</strong>
           {item.target === "track"
-            ? " e todos os estágios desta track sairão das opções para novas turmas."
-            : " sairá das opções para novas turmas."}{" "}
-          As turmas em andamento continuam com acesso ao material.
+            ? " " + copyPt.andAllStagesTrackWillComeOptionsNewClasses
+            : " " + copyPt.willNoLongerBeAvailableForNewClasses}{" "}
+          {copyPt.classesProgressContinueHaveAccessMaterial}
         </p>
       );
     }
@@ -129,17 +130,17 @@ function TrackFields(): React.JSX.Element {
     <>
       <TextField
         name="name"
-        label="Nome da track"
-        placeholder="Ex.: English Main"
+        label={copyPt.trackName}
+        placeholder={copyPt.eGEnglishMain}
         required
         maxLength={180}
       />
       <Choice
         name="age"
-        label="Público"
+        label={copyPt.public}
         options={[
           { value: "ADULT", label: "Adulto/adolescente" },
-          { value: "CHILD", label: "Infantil" },
+          { value: "CHILD", label: copyPt.childrensProgram },
         ]}
         value={age}
         onChange={setAge}
@@ -154,21 +155,21 @@ function StageIdentification({
   item: Extract<CatalogDialogState, { action: "createStage" | "editStage" }>;
 }): React.JSX.Element {
   return (
-    <FormSection title={item.action === "createStage" ? item.trackName : "Identificação"}>
+    <FormSection title={item.action === "createStage" ? item.trackName : copyPt.identification}>
       <div className={styles.identification}>
         <FormRow>
           <TextField
             name="name"
-            label="Nome do estágio"
-            placeholder="Ex.: Essentials 1"
+            label={copyPt.nameOfTheTrainee}
+            placeholder={copyPt.eGEssentials1}
             required
             maxLength={180}
             defaultValue={item.action === "editStage" ? item.name : ""}
           />
           <TextField
             name="code"
-            label="Código"
-            placeholder="Ex.: E1"
+            label={copyPt.code}
+            placeholder={copyPt.eGE1}
             required
             maxLength={40}
             defaultValue={item.action === "editStage" ? item.internalCode : ""}
@@ -181,17 +182,17 @@ function StageIdentification({
 
 function dialogHeading(item: CatalogDialogState): string {
   const headings = {
-    createTrack: "Nova track",
-    createStage: "Adicionar estágio",
-    editStage: "Editar estágio",
-    lesson: item.action === "lesson" && item.lesson ? "Editar lição" : "Adicionar lição",
-    part: item.action === "part" && item.part ? "Editar parte" : "Adicionar parte",
-    page: item.action === "page" && item.page ? "Editar página" : "Adicionar página",
+    createTrack: copyPt.newTrack,
+    createStage: copyPt.addStage,
+    editStage: copyPt.editStage,
+    lesson: item.action === "lesson" && item.lesson ? copyPt.editLesson : copyPt.addLesson,
+    part: item.action === "part" && item.part ? copyPt.editPart : copyPt.addPart,
+    page: item.action === "page" && item.page ? copyPt.editPage : copyPt.addPage,
     pageActivity:
       item.action === "pageActivity" && item.activity
-        ? "Editar atividade da página"
-        : "Adicionar atividade à página",
-    legacy: "Marcar como Legacy?",
+        ? copyPt.editPageActivity
+        : copyPt.addActivityToPage,
+    legacy: copyPt.markAsLegacyQuestion,
   };
   return headings[item.action];
 }
@@ -245,8 +246,8 @@ function BookFields({ item }: { item: BookDialogState }): React.JSX.Element {
       return (
         <TextField
           name="title"
-          label="Título da lição"
-          placeholder="Ex.: Lição 1 · Greetings"
+          label={copyPt.lessonTitle}
+          placeholder={copyPt.eGLesson1Greetings}
           required
           maxLength={180}
           defaultValue={item.lesson?.title}
@@ -256,9 +257,9 @@ function BookFields({ item }: { item: BookDialogState }): React.JSX.Element {
     case "part": {
       return (
         <TextField
-          label="Nome da parte"
+          label={copyPt.partName}
           name="title"
-          placeholder="Ex.: Parte A"
+          placeholder={copyPt.eGPartA}
           defaultValue={item.part?.title}
           maxLength={80}
           required
@@ -269,13 +270,13 @@ function BookFields({ item }: { item: BookDialogState }): React.JSX.Element {
       return (
         <div className={styles.pageNumberField}>
           <TextField
-            label="Número da página"
+            label={copyPt.pageNumber}
             name="number"
             type="number"
             inputMode="numeric"
             min={1}
             max={2_147_483_647}
-            placeholder="Ex.: 18"
+            placeholder={copyPt.example18}
             defaultValue={item.page?.number}
             required
           />
@@ -285,9 +286,9 @@ function BookFields({ item }: { item: BookDialogState }): React.JSX.Element {
     case "pageActivity": {
       return (
         <TextField
-          label="Título da atividade"
+          label={copyPt.titleOfActivity}
           name="title"
-          placeholder="Ex.: Exercício 2"
+          placeholder={copyPt.exampleExercise2}
           defaultValue={item.activity?.title}
           maxLength={180}
           required

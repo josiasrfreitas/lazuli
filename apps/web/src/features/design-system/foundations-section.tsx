@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 
 import { Button } from "@lazuli/ui";
@@ -83,7 +83,7 @@ const TYPE_SCALE = [
 function TypeScale(): ReactElement {
   return (
     <DesignGroup
-      title="Escala tipográfica"
+      title={copyPt.typographicScale}
       note="Newsreader nos títulos e números de destaque; Hanken Grotesk na interface e nos dados. Tamanho, entrelinha e peso computados ao lado."
     >
       <dl className="grid gap-3">
@@ -101,7 +101,7 @@ function TypeScale(): ReactElement {
               <Measured read={readFont}>
                 {(ref) => (
                   <span className={step.className} ref={ref}>
-                    Matrícula de Ana Beatriz confirmada para 2026.2
+                    {copyPt.anaBeatrizsEnrollmentConfirmedFor20262}
                   </span>
                 )}
               </Measured>
@@ -114,11 +114,11 @@ function TypeScale(): ReactElement {
 }
 
 const RADII = [
-  { name: "sm", use: "selos, checkbox", className: "rounded-sm" },
-  { name: "md", use: "botões, campos", className: "rounded-md" },
-  { name: "lg", use: "cartões, popover", className: "rounded-lg" },
-  { name: "xl", use: "faixa de resumo", className: "rounded-xl" },
-  { name: "full", use: "avatar, interruptor", className: "rounded-full" },
+  { name: "sm", use: copyPt.stampsCheckbox, className: "rounded-sm" },
+  { name: "md", use: copyPt.buttonsFields, className: "rounded-md" },
+  { name: "lg", use: copyPt.cardsPopover, className: "rounded-lg" },
+  { name: "xl", use: copyPt.summaryTrack, className: "rounded-xl" },
+  { name: "full", use: copyPt.avatarSwitch, className: "rounded-full" },
 ] as const;
 
 // Shadows show the token as the browser resolves it: the computed box-shadow lists Tailwind's
@@ -128,9 +128,9 @@ const readShadowMedium: StyleReader = (style) => style.getPropertyValue("--lz-sh
 const readShadowLarge: StyleReader = (style) => style.getPropertyValue("--lz-shadow-lg").trim();
 
 const SHADOWS = [
-  { name: "sm", use: "realce mínimo", className: "shadow-sm", read: readShadowSmall },
-  { name: "md", use: "menu ancorado", className: "shadow-md", read: readShadowMedium },
-  { name: "lg", use: "popover, diálogo, toast", className: "shadow-lg", read: readShadowLarge },
+  { name: "sm", use: copyPt.minimumHighlight, className: "shadow-sm", read: readShadowSmall },
+  { name: "md", use: copyPt.anchoredMenu, className: "shadow-md", read: readShadowMedium },
+  { name: "lg", use: copyPt.popoverDialogueToast, className: "shadow-lg", read: readShadowLarge },
 ] as const;
 
 const SPACES = [
@@ -153,7 +153,7 @@ const CONTROL_HEIGHTS = [
 function ShapeAndDepth(): ReactElement {
   return (
     <div className="grid gap-4 lg:grid-cols-2">
-      <DesignGroup title="Raios" note="--lz-radius-*">
+      <DesignGroup title={copyPt.radii} note="--lz-radius-*">
         <div className="grid grid-cols-5 gap-3">
           {RADII.map((radius) => (
             <Measured key={radius.name} read={readRadius}>
@@ -171,7 +171,7 @@ function ShapeAndDepth(): ReactElement {
           ))}
         </div>
       </DesignGroup>
-      <DesignGroup title="Sombras" note="Só no que flutua. --lz-shadow-*">
+      <DesignGroup title={copyPt.shadows} note="Só no que flutua. --lz-shadow-*">
         <div className="grid grid-cols-3 gap-4 rounded-md bg-background p-4">
           {SHADOWS.map((shadow) => (
             <Measured key={shadow.name} read={shadow.read}>
@@ -186,7 +186,10 @@ function ShapeAndDepth(): ReactElement {
           ))}
         </div>
       </DesignGroup>
-      <DesignGroup title="Espaçamento" note="Unidade de 4px (--lz-space-unit); classes p-*, gap-*.">
+      <DesignGroup
+        title={copyPt.spacing}
+        note="Unidade de 4px (--lz-space-unit); classes p-*, gap-*."
+      >
         <div className="grid gap-2">
           {SPACES.map((space) => (
             <div className="grid grid-cols-6 items-center gap-3" key={space.name}>
@@ -200,7 +203,7 @@ function ShapeAndDepth(): ReactElement {
           ))}
         </div>
       </DesignGroup>
-      <DesignGroup title="Alturas de controle" note="--lz-control-*">
+      <DesignGroup title={copyPt.controlHeights} note="--lz-control-*">
         <div className="flex flex-wrap items-end gap-4">
           {CONTROL_HEIGHTS.map((height) => (
             <Measured key={height.name} read={readHeight}>
@@ -228,10 +231,9 @@ function FocusRing(): ReactElement {
   return (
     <div className="grid gap-3">
       <div className="grid gap-0.5">
-        <h3 className="text-control font-semibold">Anel de foco</h3>
+        <h3 className="text-control font-semibold">{copyPt.focusRing}</h3>
         <p className="text-caption text-muted-foreground">
-          Anel duplo: um vão na cor da superfície (--focus-gap) separa o anel (--ring) do controle.
-          Aqui o foco é aplicado pela página para comparar; use Tab para o foco real.
+          {copyPt.doubleRingAGapInTheSurfaceColorFocus}
         </p>
       </div>
       <div className="grid gap-3 md:grid-cols-3">
@@ -244,8 +246,8 @@ function FocusRing(): ReactElement {
               {surface.name} · <code className="font-mono text-micro">{surface.token}</code>
             </span>
             <div className="flex flex-wrap gap-4">
-              <Button>Salvar</Button>
-              <Button variant="secondary">Cancelar</Button>
+              <Button>{copyPt.save}</Button>
+              <Button variant="secondary">{copyPt.cancel}</Button>
             </div>
           </div>
         ))}
@@ -258,8 +260,8 @@ export function FoundationsSection(): ReactElement {
   return (
     <DesignSection
       id="fundamentos"
-      title="Tipografia, forma e foco"
-      description="Escala de texto, raios, sombras, espaçamento e o anel de foco, com o valor que o navegador calcula em cada tema."
+      title={copyPt.typographyShapeAndFocus}
+      description={copyPt.textScaleRaysShadowsSpacingFocusCalculatesEachTheme}
     >
       <TypeScale />
       <ShapeAndDepth />

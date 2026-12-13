@@ -1,4 +1,6 @@
 "use client";
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import { useState, type Dispatch, type SetStateAction } from "react";
 import { useQueryState, parseAsString } from "nuqs";
 import type { RouterOutputs } from "@lazuli/api";
@@ -108,7 +110,11 @@ function usePrepare(setFeedback: Setter<string>): OrganizationPageModel["prepare
     onSuccess: async (result) => {
       await refresh();
       setFeedback(
-        `Base incorporada: ${result.plans} turmas e ${result.students} alunos. Ajustes anteriores preservados.`,
+        formatMessage(
+          copyPt.formatImportedClassesAndStudentsPreviousAdjustmentsWerePreserved,
+          result.plans,
+          result.students,
+        ),
       );
     },
   });

@@ -1,4 +1,6 @@
 "use client";
+import { formatMessage } from "../../../i18n/format-message";
+import copyPt from "../../../i18n/pt";
 import type { ReactElement } from "react";
 import {
   CartesianGrid,
@@ -51,7 +53,7 @@ function weekTotals(rows: WeeklyRows, classId: string): Map<string, WeekTotals> 
 
 function tooltipText(rate: number | null, item: { payload?: Point }): string {
   const point = item.payload;
-  return `${formatRate(rate)} · ${point?.present ?? 0} de ${point?.marked ?? 0}`;
+  return formatMessage(copyPt.formatOf7, formatRate(rate), point?.present ?? 0, point?.marked ?? 0);
 }
 
 export function weeklyPoints(rows: WeeklyRows, classId = ""): Point[] {
@@ -82,7 +84,7 @@ export function weeklyPoints(rows: WeeklyRows, classId = ""): Point[] {
 export function AttendanceChart({
   rows,
   classId = "",
-  label = "Frequência semanal",
+  label = copyPt.weeklyAttendance,
 }: {
   rows: WeeklyRows;
   classId?: string;
@@ -90,7 +92,7 @@ export function AttendanceChart({
 }): ReactElement {
   const points = weeklyPoints(rows, classId);
   if (points.length === 0)
-    return <p className={styles.quiet}>Nenhuma chamada confirmada neste período.</p>;
+    return <p className={styles.quiet}>{copyPt.noConfirmedAttendanceRecordsInThisPeriod}</p>;
   const summary = points
     .filter((point) => point.rate !== null)
     .map((point) => `${point.label}: ${formatRate(point.rate)}`)
@@ -128,9 +130,11 @@ export function AttendanceChart({
             cursor={{ stroke: "var(--border-strong)" }}
             formatter={(...[value, , item]) => [
               tooltipText(typeof value === "number" ? value : null, item),
-              "Frequência",
+              copyPt.attendance,
             ]}
-            labelFormatter={(value) => `Semana de ${typeof value === "string" ? value : ""}`}
+            labelFormatter={(value) =>
+              formatMessage(copyPt.formatWeekOf, typeof value === "string" ? value : "")
+            }
           />
           <Line
             type="monotone"
@@ -146,9 +150,9 @@ export function AttendanceChart({
       </ResponsiveContainer>
       <figcaption className={styles.chartCaption}>
         <span className={styles.legendLine} aria-hidden="true" />
-        Frequência da semana
+        {copyPt.weekAttendance}
         <span className={styles.legendDash} aria-hidden="true" />
-        Atenção abaixo de 75%
+        {copyPt.attentionBelow75Percent}
       </figcaption>
     </figure>
   );

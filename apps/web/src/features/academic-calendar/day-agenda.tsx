@@ -1,4 +1,6 @@
 "use client";
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 import {
   ScheduleCalendar,
@@ -183,7 +185,7 @@ function suspensionIntervals(
           date,
           startTime: "00:00",
           endTime: "24:00",
-          label: `${suspension} · Dia inteiro sem atividades acadêmicas`,
+          label: formatMessage(copyPt.formatNoAcademicActivitiesAllDay, suspension),
           tone: "warning",
         },
       ]

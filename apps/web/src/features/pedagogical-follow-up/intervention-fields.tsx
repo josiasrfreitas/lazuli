@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 import { FormRow, FormSection } from "@lazuli/ui";
 import { CalendarDays, FileText, MessageSquare, UserRound } from "lucide-react";
@@ -27,23 +28,23 @@ export function InterventionFields({
   responsibleHint,
 }: FieldProps): ReactElement {
   return (
-    <FormSection title="Tratativa realizada">
+    <FormSection title={copyPt.treatmentPerformed}>
       <TextControl
         name="intervention-title"
-        label="Descrição"
+        label={copyPt.description}
         labelIcon={<FileText aria-hidden="true" className="size-3.5 text-muted-foreground" />}
         value={values.title}
         onChange={(value) => change("title", value)}
-        placeholder="Ex.: Conversa sobre participação nas aulas"
+        placeholder={copyPt.eGTalkAboutParticipationInLessons}
         error={errors.title}
       />
       <NarrativeField
         name="treatment"
-        label="O que foi feito?"
+        label={copyPt.whatsDone}
         labelIcon={<MessageSquare aria-hidden="true" className="size-3.5 text-muted-foreground" />}
         value={values.treatment}
         onChange={(value) => change("treatment", value)}
-        placeholder="Descreva a conversa, orientação ou ação realizada."
+        placeholder={copyPt.describeTheConversationOrientationOrActionPerformed}
         error={errors.treatment}
         rows={6}
       />
@@ -71,11 +72,11 @@ function InterventionResponsibilityFields({
     <FormRow columns={2}>
       <div className="grid min-w-0 gap-1.5">
         {staffLoading ? (
-          <FormFieldLoading label="Responsável" />
+          <FormFieldLoading label={copyPt.guardian} />
         ) : (
           <SelectControl
             name="responsibleId"
-            label="Responsável"
+            label={copyPt.guardian}
             labelIcon={<UserRound aria-hidden="true" className="size-3.5 text-muted-foreground" />}
             value={values.responsibleId}
             onChange={(value) => change("responsibleId", value)}
@@ -87,11 +88,11 @@ function InterventionResponsibilityFields({
       </div>
       <TextControl
         name="performedOn"
-        label="Data da tratativa"
+        label={copyPt.treatmentDate}
         labelIcon={<CalendarDays aria-hidden="true" className="size-3.5 text-muted-foreground" />}
         value={values.performedOn}
         onChange={(value) => change("performedOn", maskDateBR(value))}
-        placeholder="dd/mm/aaaa"
+        placeholder={copyPt.ddMmYyyyLabel}
         inputMode="numeric"
         error={errors.performedOn}
       />

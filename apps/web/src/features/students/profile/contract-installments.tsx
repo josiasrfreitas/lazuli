@@ -1,5 +1,6 @@
 "use client";
-
+import { formatMessage } from "../../../i18n/format-message";
+import copyPt from "../../../i18n/pt";
 import { useState, type ReactElement } from "react";
 import { Download, Paperclip } from "lucide-react";
 import type { RouterOutputs } from "@lazuli/api";
@@ -35,9 +36,9 @@ export function ContractInstallments({
   if (!query.data)
     return (
       <ToastAlert variant="destructive">
-        Não foi possível carregar as parcelas.
+        {copyPt.unableToLoadInstallments}
         <Button variant="link" size="sm" onClick={() => void query.refetch()}>
-          Tentar novamente
+          {copyPt.tryAgain2}
         </Button>
       </ToastAlert>
     );
@@ -48,16 +49,16 @@ export function ContractInstallments({
           className={`${styles.scrollRegion} scrollbar-subtle`}
           tabIndex={0}
           role="region"
-          aria-label="Rolagem das parcelas"
+          aria-label={copyPt.rollOfInstallments}
         >
-          <table className={styles.table} aria-label="Parcelas das mensalidades">
+          <table className={styles.table} aria-label={copyPt.tuitionInstallments}>
             <thead>
               <tr>
-                <th scope="col">Parcela · vencimento</th>
-                <th scope="col">Situação</th>
-                <th scope="col">Valor da parcela</th>
+                <th scope="col">{copyPt.installmentDueDate}</th>
+                <th scope="col">{copyPt.status}</th>
+                <th scope="col">{copyPt.amountOfTheInstallment}</th>
                 <th scope="col">
-                  <span className="sr-only">Comprovante</span>
+                  <span className="sr-only">{copyPt.receipt}</span>
                 </th>
               </tr>
             </thead>
@@ -74,7 +75,7 @@ export function ContractInstallments({
           </table>
         </div>
       </TooltipProvider>
-      {query.data.rows.length === 0 && <p>Nenhuma parcela emitida.</p>}
+      {query.data.rows.length === 0 && <p>{copyPt.noInstallmentsIssued}</p>}
       {proofInstallment && (
         <InstallmentProofDialog
           installmentId={proofInstallment}
@@ -101,7 +102,10 @@ function InstallmentRow({
     <tr>
       <td>
         <div className={styles.due}>
-          <span className={styles.sequence} aria-label={`Parcela ${row.sequenceNumber}`}>
+          <span
+            className={styles.sequence}
+            aria-label={formatMessage(copyPt.formatInstallment, row.sequenceNumber)}
+          >
             {String(row.sequenceNumber).padStart(2, "0")}
           </span>
           <time dateTime={row.dueDate}>{formatDateOnlyBR(row.dueDate)}</time>
@@ -109,12 +113,16 @@ function InstallmentRow({
       </td>
       <td>
         <Badge variant={badge.variant} title={badge.description}>
-          {badge.variant === "destructive" ? "Em atraso" : badge.label}
+          {badge.variant === "destructive" ? copyPt.delayed : badge.label}
         </Badge>
       </td>
       <td className={styles.amount}>
         {money(row.expectedAmountCents)}
-        {partial && <small>Recebido {money(row.paidAmountCents)}</small>}
+        {partial && (
+          <small>
+            {copyPt.received} {money(row.paidAmountCents)}
+          </small>
+        )}
       </td>
       <td className={styles.action}>
         <ProofAction row={row} onProof={onProof} />
@@ -125,8 +133,8 @@ function InstallmentRow({
 
 function ProofAction({ row, onProof }: { row: Installment; onProof: () => void }): ReactElement {
   const proof = row.proofs.length === 1 ? row.proofs[0] : undefined;
-  const label = row.proofs.length > 0 ? "Baixar comprovante" : "Anexar comprovante";
-  const identity = `${label} da parcela ${row.sequenceNumber}`;
+  const label = row.proofs.length > 0 ? copyPt.downloadProof : copyPt.attachProof;
+  const identity = formatMessage(copyPt.formatOfInstallment2, label, row.sequenceNumber);
   const Icon = row.proofs.length > 0 ? Download : Paperclip;
   return (
     <Tooltip>
@@ -134,9 +142,7 @@ function ProofAction({ row, onProof }: { row: Installment; onProof: () => void }
         render={
           <span
             tabIndex={row.hasPayments ? undefined : 0}
-            aria-label={
-              row.hasPayments ? undefined : "Comprovante disponível após registrar um recebimento"
-            }
+            aria-label={row.hasPayments ? undefined : copyPt.proofAvailableAfterRegisteringAReceipt}
           />
         }
       >
@@ -153,7 +159,7 @@ function ProofAction({ row, onProof }: { row: Installment; onProof: () => void }
         </Button>
       </TooltipTrigger>
       <TooltipContent>
-        {row.hasPayments ? label : "Disponível após registrar um recebimento"}
+        {row.hasPayments ? label : copyPt.availableAfterRegisteringAReceipt}
       </TooltipContent>
     </Tooltip>
   );
@@ -161,7 +167,7 @@ function ProofAction({ row, onProof }: { row: Installment; onProof: () => void }
 
 function InstallmentsLoading(): ReactElement {
   return (
-    <div className={styles.loading} role="status" aria-label="Carregando parcelas">
+    <div className={styles.loading} role="status" aria-label={copyPt.loadingInstallments}>
       {LOADING_ROWS.map((row) => (
         <div key={row}>
           <InlineSkeleton className="h-3 w-24" />

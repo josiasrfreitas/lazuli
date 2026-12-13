@@ -1,5 +1,6 @@
 "use client";
-
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 import { BookOpen } from "lucide-react";
 import { Button, InlineSkeleton } from "@lazuli/ui";
@@ -14,10 +15,10 @@ type LatestProgress = RouterOutputs["classRecords"]["progress"]["latest"];
 
 export function ClassStageProgress({ query, personalized }: Props): ReactElement {
   return (
-    <section className={styles.occupancy} aria-label="Último conteúdo">
+    <section className={styles.occupancy} aria-label={copyPt.lastContent}>
       <h3 className="flex items-center gap-2 text-caption text-muted-foreground">
         <BookOpen aria-hidden="true" className="size-4 shrink-0" />
-        Último conteúdo
+        {copyPt.lastContent}
       </h3>
       <StageProgressContent
         pending={query.isPending}
@@ -47,22 +48,22 @@ function StageProgressContent({
     return (
       <div role="status">
         <InlineSkeleton className="h-8 w-24" />
-        <span className="sr-only">Carregando último conteúdo</span>
+        <span className="sr-only">{copyPt.loadingLastContent}</span>
       </div>
     );
   }
   if (error) {
     return (
       <>
-        <p className="text-caption text-muted-foreground">Conteúdo indisponível</p>
+        <p className="text-caption text-muted-foreground">{copyPt.unavailableContent}</p>
         <Button variant="link" size="inline" onClick={onRetry}>
-          Tentar novamente
+          {copyPt.tryAgain2}
         </Button>
       </>
     );
   }
   if (personalized) {
-    return <p className="text-sm text-muted-foreground">Percursos individuais</p>;
+    return <p className="text-sm text-muted-foreground">{copyPt.individualJourneys}</p>;
   }
   return <LatestStageProgress latest={latest} />;
 }
@@ -73,14 +74,16 @@ function LatestStageProgress({ latest }: { latest: LatestProgress | undefined })
       <p className={styles.occupancyValue}>
         {latest ? (
           <>
-            <span>Página</span> {latest.page}
+            <span>{copyPt.page}</span> {latest.page}
           </>
         ) : (
           "—"
         )}
       </p>
       <p className="text-caption text-muted-foreground" title={latest?.reference ?? undefined}>
-        {latest ? `Aula de ${formatDateOnlyBR(latest.date)}` : "Sem páginas registradas"}
+        {latest
+          ? formatMessage(copyPt.formatLessonOn, formatDateOnlyBR(latest.date))
+          : copyPt.noPagesRegistered}
       </p>
     </>
   );

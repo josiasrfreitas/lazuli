@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import { normalizeSearch } from "@lazuli/domain";
 import { useState, type ReactElement } from "react";
 import {
@@ -24,9 +25,9 @@ function TeacherAndFormat(props: ClassFieldsProps): ReactElement {
       <TeacherSearch {...props} />
       <div className="grid min-w-0 grid-cols-2 gap-4">
         <Field>
-          <Label>Tipo de turma</Label>
+          <Label>{copyPt.classType}</Label>
           <SegmentedControl
-            aria-label="Tipo de turma"
+            aria-label={copyPt.classType}
             size="sm"
             value={draft.scheduleType}
             onValueChange={(value) => {
@@ -34,23 +35,23 @@ function TeacherAndFormat(props: ClassFieldsProps): ReactElement {
                 change("scheduleType", value);
             }}
           >
-            <SegmentedControlItem value="REGULAR">Regular</SegmentedControlItem>
-            <SegmentedControlItem value="PERSONALIZED">PPT</SegmentedControlItem>
-            <SegmentedControlItem value="VIP">VIP</SegmentedControlItem>
+            <SegmentedControlItem value="REGULAR">{copyPt.regular}</SegmentedControlItem>
+            <SegmentedControlItem value="PERSONALIZED">{copyPt.ppt}</SegmentedControlItem>
+            <SegmentedControlItem value="VIP">{copyPt.vip}</SegmentedControlItem>
           </SegmentedControl>
         </Field>
         <Field>
-          <Label>Formato</Label>
+          <Label>{copyPt.format}</Label>
           <SegmentedControl
-            aria-label="Formato"
+            aria-label={copyPt.format}
             size="sm"
             value={draft.format}
             onValueChange={(value) => {
               if (value === "IN_PERSON" || value === "ONLINE") change("format", value);
             }}
           >
-            <SegmentedControlItem value="IN_PERSON">Presencial</SegmentedControlItem>
-            <SegmentedControlItem value="ONLINE">Online</SegmentedControlItem>
+            <SegmentedControlItem value="IN_PERSON">{copyPt.inPerson}</SegmentedControlItem>
+            <SegmentedControlItem value="ONLINE">{copyPt.online}</SegmentedControlItem>
           </SegmentedControl>
         </Field>
       </div>
@@ -66,10 +67,10 @@ function TeacherSearch({ draft, change, options, errors }: ClassFieldsProps): Re
     .map((teacher) => ({ id: teacher.id, label: teacher.name }));
   return (
     <Field name="teacherId">
-      <Label>Docente</Label>
+      <Label>{copyPt.teacher}</Label>
       <SearchSelect
         name="teacherId"
-        placeholder="Buscar docente"
+        placeholder={copyPt.searchTeachers}
         showSearchIcon
         query={query}
         value={selected ? { id: selected.id, label: selected.name } : null}
@@ -85,7 +86,7 @@ function TeacherSearch({ draft, change, options, errors }: ClassFieldsProps): Re
         }}
         invalid={Boolean(errors.teacherId)}
         openOnFocus
-        emptyMessage="Nenhum docente encontrado."
+        emptyMessage={copyPt.noTeacherFound}
       />
       <FieldError match={Boolean(errors.teacherId)}>{errors.teacherId}</FieldError>
     </Field>
@@ -99,7 +100,7 @@ function SemesterAndStage(props: ClassFieldsProps): ReactElement {
     <FormRow columns={draft.scheduleType === "PERSONALIZED" ? 2 : REGULAR_COLUMNS}>
       <SelectControl
         name="semesterId"
-        label="Período"
+        label={copyPt.period}
         value={draft.semesterId}
         onChange={(value) => change("semesterId", value)}
         choices={options.semesters.map((item) => ({ value: item.id, label: item.name }))}
@@ -108,7 +109,7 @@ function SemesterAndStage(props: ClassFieldsProps): ReactElement {
       {draft.scheduleType !== "PERSONALIZED" && (
         <SelectControl
           name="sharedStageId"
-          label="Estágio compartilhado"
+          label={copyPt.sharedStage}
           value={draft.sharedStageId}
           onChange={(value) => change("sharedStageId", value)}
           choices={options.stages.map((item) => ({
@@ -119,13 +120,13 @@ function SemesterAndStage(props: ClassFieldsProps): ReactElement {
         />
       )}
       <Field name="startDate">
-        <Label htmlFor="startDate">Início das aulas</Label>
+        <Label htmlFor="startDate">{copyPt.startingOfLessons}</Label>
         <Input
           id="startDate"
           name="startDate"
           autoComplete="off"
           inputMode="numeric"
-          placeholder="dd/mm/aaaa"
+          placeholder={copyPt.ddMmYyyyLabel}
           size="sm"
           value={draft.startDate}
           invalid={Boolean(errors.startDate)}
@@ -134,7 +135,8 @@ function SemesterAndStage(props: ClassFieldsProps): ReactElement {
         <FieldError match={Boolean(errors.startDate)}>{errors.startDate}</FieldError>
         {selectedPeriod && (
           <p className="text-caption text-muted-foreground">
-            {selectedPeriod.startDate.toLocaleDateString("pt-BR", { timeZone: "UTC" })} a{" "}
+            {selectedPeriod.startDate.toLocaleDateString("pt-BR", { timeZone: "UTC" })}{" "}
+            {copyPt.toLabel}{" "}
             {selectedPeriod.endDate.toLocaleDateString("pt-BR", { timeZone: "UTC" })}
           </p>
         )}

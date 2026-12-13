@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../../../i18n/pt";
 import { useState, type ReactElement } from "react";
 import { Download, Paperclip } from "lucide-react";
 import type { RouterOutputs } from "@lazuli/api";
@@ -18,8 +18,8 @@ type ReversalHistoryProps = {
 export function ReversalHistory({ props }: { props: ReversalHistoryProps }): ReactElement | null {
   if (props.options.reversals.length === 0) return null;
   return (
-    <section className="grid gap-2 border-t border-border pt-3" aria-label="Histórico de reversões">
-      <h3 className="text-sm font-semibold">Histórico deste recebimento</h3>
+    <section className="grid gap-2 border-t border-border pt-3" aria-label={copyPt.reverseHistory}>
+      <h3 className="text-sm font-semibold">{copyPt.historyOfThisReceipt}</h3>
       {props.options.reversals.map((row) => (
         <ReversalHistoryRow
           key={row.id}
@@ -45,7 +45,7 @@ function ReversalHistoryRow({
     <div className="rounded-sm border border-border p-2 text-caption">
       <div className="flex justify-between gap-2 font-medium">
         <span>
-          {row.kind === "CANCELLATION" ? "Cancelamento" : "Estorno"} ·{" "}
+          {row.kind === "CANCELLATION" ? copyPt.cancellation : copyPt.reversal} ·{" "}
           {formatDateOnlyBR(row.occurredOn)}
         </span>
         <span>{formatBRLFromCents(row.amountCents)}</span>
@@ -99,7 +99,7 @@ function ReversalProofAttach({
       setFile(undefined);
       await onSaved();
     } catch (error_) {
-      setError(error_ instanceof Error ? error_.message : "Não foi possível enviar o comprovante.");
+      setError(error_ instanceof Error ? error_.message : copyPt.couldNotSendProof);
     } finally {
       setUploading(false);
       onBusyChange(false);
@@ -130,7 +130,7 @@ function ReversalProofAttach({
             disabled={picker.disabled}
             onClick={picker.open}
           >
-            <Paperclip aria-hidden="true" /> Anexar comprovante
+            <Paperclip aria-hidden="true" /> {copyPt.attachProof}
           </Button>
         )}
       />
@@ -142,7 +142,7 @@ function ReversalProofAttach({
           disabled={Boolean(error)}
           onClick={() => void attach()}
         >
-          Salvar comprovante
+          {copyPt.saveProof}
         </Button>
       )}
       {error && <ToastAlert variant="destructive">{error}</ToastAlert>}

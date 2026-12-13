@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import { RefreshCw, ChartNoAxesCombined } from "lucide-react";
 import { useState, type ReactElement, type ReactNode } from "react";
 import { ToastAlert, Button, Field, Label, SearchSelect } from "@lazuli/ui";
@@ -22,21 +23,21 @@ export function ClassPerformance({ classId }: { classId: string }): ReactElement
   if (query.isError)
     return (
       <ToastAlert variant="destructive">
-        Não foi possível carregar o desempenho.
+        {copyPt.unableToLoadPerformance}
         <Button variant="secondary" onClick={() => void query.refetch()}>
           <RefreshCw aria-hidden="true" />
-          Tentar novamente
+          {copyPt.tryAgain2}
         </Button>
       </ToastAlert>
     );
   if (!query.data.some((row) => row.grades.length > 0))
     return (
-      <section className={styles.workspace} aria-label="Desempenho da turma">
-        <h2 className={styles.heading}>Desempenho da turma</h2>
+      <section className={styles.workspace} aria-label={copyPt.classPerformance}>
+        <h2 className={styles.heading}>{copyPt.classPerformance}</h2>
         <div className={styles.empty} role="status">
           <ChartNoAxesCombined aria-hidden="true" />
-          <h3>Os gráficos ainda estão no intervalo</h3>
-          <p>Assim que as primeiras notas forem lançadas, o desempenho da turma aparece aqui.</p>
+          <h3>{copyPt.theGraphicsAreStillInTheRange}</h3>
+          <p>{copyPt.onceFirstGradesReleasedClassPerformanceAppearsHere}</p>
         </div>
       </section>
     );
@@ -49,7 +50,7 @@ function PerformanceWorkspace({ rows }: { rows: Assessment[] }): ReactElement {
   const visible = stageId === "all" ? rows : rows.filter((row) => row.stage.id === stageId);
   const selected = visible.find((row) => row.student.id === studentId);
   return (
-    <section className={styles.workspace} aria-label="Desempenho da turma">
+    <section className={styles.workspace} aria-label={copyPt.classPerformance}>
       <PerformanceHeader
         stages={stages}
         stageId={stageId}
@@ -62,7 +63,7 @@ function PerformanceWorkspace({ rows }: { rows: Assessment[] }): ReactElement {
       </PerformanceHeader>
       {rows.length === 0 ? (
         <p className="text-caption text-muted-foreground">
-          O desempenho aparece quando houver alunos com percurso vigente nesta turma.
+          {copyPt.performanceAppearsWhenThereAreStudentsCurrentCourseClass}
         </p>
       ) : (
         <>
@@ -90,10 +91,10 @@ function StudentSearch({
   const students = [...new Map(rows.map((row) => [row.student.id, row.student])).values()];
   return (
     <Field name="performance-student" className="w-80 max-w-full">
-      <Label className="sr-only">Comparar com um aluno</Label>
+      <Label className="sr-only">{copyPt.compareWithAStudent}</Label>
       <SearchSelect
         name="performance-student"
-        placeholder="Buscar aluno para comparar"
+        placeholder={copyPt.searchStudentToCompare}
         showSearchIcon
         openOnFocus
         query={search}
@@ -110,7 +111,7 @@ function StudentSearch({
           onChange("none");
           setSearch("");
         }}
-        emptyMessage="Nenhum aluno encontrado nesta turma."
+        emptyMessage={copyPt.noStudentsFoundInThisClass}
       />
     </Field>
   );
@@ -121,7 +122,7 @@ function StudentAssessment({ selected }: { selected: Assessment }): ReactElement
       className={styles.studentDetails}
       tabIndex={0}
       role="region"
-      aria-label="Avaliações do aluno selecionado"
+      aria-label={copyPt.assessmentsOfTheSelectedStudent}
     >
       <AssessmentSummary key={selected.progressId} data={selected} chart={false} />
     </div>
@@ -131,8 +132,7 @@ function MixedStagesNotice({ show }: { show: boolean }): ReactElement | null {
   if (!show) return null;
   return (
     <p className="text-caption text-muted-foreground">
-      Esta turma reúne estágios diferentes. Filtre um estágio para comparar alunos no mesmo momento
-      do curso.
+      {copyPt.classBringsTogetherDifferentStagesFilterSameTimeCourse}
     </p>
   );
 }
@@ -150,18 +150,18 @@ function PerformanceHeader({
   return (
     <header className={styles.header}>
       <div className={styles.headingRow}>
-        <h2 className={styles.heading}>Desempenho da turma</h2>
+        <h2 className={styles.heading}>{copyPt.classPerformance}</h2>
         <div className={styles.headerControls}>
           {stages.length > 1 && (
             <div className="w-full sm:w-56">
               <SelectControl
                 name="performance-stage"
-                label="Estágio"
+                label={copyPt.stage}
                 hideLabel
                 value={stageId}
                 onChange={onStageChange}
                 choices={[
-                  { value: "all", label: "Todos os estágios" },
+                  { value: "all", label: copyPt.allStages },
                   ...stages.map(([value, label]) => ({ value, label })),
                 ]}
               />
@@ -171,7 +171,7 @@ function PerformanceHeader({
         </div>
       </div>
       <p className="text-caption text-muted-foreground">
-        Aprendizagem por competência · Alunos com vínculo vigente
+        {copyPt.competenceLearningStudentsWithCurrentEmployment}
       </p>
     </header>
   );

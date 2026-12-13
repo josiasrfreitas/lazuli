@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 import { ArrowRight, CircleAlert, MapPin } from "lucide-react";
 import { ToastAlert, Button } from "@lazuli/ui";
@@ -21,12 +22,9 @@ export function DeclarationForm({ token, info }: { token: string; info: LinkInfo
     >
       <DeclarationIdentity model={model} />
       <DeclarationAction model={model} />
-      <aside className={styles.notice} aria-label="Atenção">
+      <aside className={styles.notice} aria-label={copyPt.attention}>
         <CircleAlert aria-hidden />
-        <p>
-          Confirme somente seu próprio nome. Este navegador só pode enviar uma pessoa nesta aula;
-          confirmar outro nome impede a sua própria confirmação. O docente revisará a chamada.
-        </p>
+        <p>{copyPt.confirmOnlyOwnNameBrowserCanWillReviewAttendance}</p>
       </aside>
     </form>
   );
@@ -39,11 +37,11 @@ function DeclarationIdentity({ model }: { model: DeclarationModel }): ReactEleme
         change={model.change}
         error={null}
         disabled={model.pending}
-        hint="Digite pelo menos três letras. A busca é automática."
+        hint={copyPt.enterAtLeastThreeLettersSearchIsAutomatic}
       />
       {model.searching && (
         <p role="status" className="text-sm text-muted-foreground">
-          Buscando seu nome…
+          {copyPt.lookingForYourName}
         </p>
       )}
       {model.result?.matches && (
@@ -58,7 +56,7 @@ function DeclarationIdentity({ model }: { model: DeclarationModel }): ReactEleme
         <ToastAlert variant="destructive">
           {model.result.error}
           <Button type="button" variant="ghost" onClick={model.retry}>
-            Tentar novamente
+            {copyPt.tryAgain2}
           </Button>
         </ToastAlert>
       )}
@@ -66,7 +64,7 @@ function DeclarationIdentity({ model }: { model: DeclarationModel }): ReactEleme
   );
 }
 function DeclarationAction({ model }: { model: DeclarationModel }): ReactElement {
-  let label = "Enviar minha presença";
+  let label = copyPt.sendMyAttendance;
   if (model.locating) label = "Obtendo localização…";
   else if (model.sending) label = "Enviando…";
   return (
@@ -74,7 +72,7 @@ function DeclarationAction({ model }: { model: DeclarationModel }): ReactElement
       {model.selected && model.format === "IN_PERSON" && (
         <p className={styles.notice}>
           <MapPin aria-hidden />
-          <span>Ao confirmar, permita sua localização para verificar que você está na escola.</span>
+          <span>{copyPt.whenYouConfirmAllowLocationCheckYouSchool}</span>
         </p>
       )}
       {model.error && <ToastAlert variant="destructive">{model.error}</ToastAlert>}

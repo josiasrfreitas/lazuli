@@ -1,3 +1,4 @@
+import copyPt from "../i18n/pt.json";
 import type { ReactElement } from "react";
 import { X } from "lucide-react";
 import { Badge } from "./badge";
@@ -8,7 +9,7 @@ export function SelectionValue({
   value,
   onClear,
   disabled,
-  clearLabel = "Limpar seleção e campos preenchidos",
+  clearLabel = copyPt.clearSelectionAndFilledFields,
   touchSized = false,
 }: {
   value: string;

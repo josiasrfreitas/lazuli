@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../i18n/pt";
 import * as Sentry from "@sentry/nextjs";
 import { useEffect, type ReactElement } from "react";
 
@@ -29,7 +30,7 @@ export default function GlobalError({
       suppressHydrationWarning
     >
       <head>
-        <title>Algo deu errado | Lazuli</title>
+        <title>{copyPt.somethingWentWrongLazuli}</title>
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOTSTRAP }} />
       </head>
       <body>

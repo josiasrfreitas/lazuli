@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import {
   FINANCE_OVERDUE_PAYERS_PAGE_SIZE,
   civilDateSchema,
@@ -16,11 +17,11 @@ export const INSTALLMENT_STATUSES = [
 ] as const;
 type InstallmentStatus = (typeof INSTALLMENT_STATUSES)[number];
 export const INSTALLMENT_STATUS_LABELS: Record<InstallmentStatus, string> = {
-  OVERDUE: "Vencida",
-  DUE_THIS_MONTH: "Vence este mês",
-  UPCOMING: "A vencer",
-  PAID: "Paga",
-  WAIVED: "Dispensada",
+  OVERDUE: copyPt.overdue,
+  DUE_THIS_MONTH: copyPt.dueThisMonth,
+  UPCOMING: copyPt.upcoming,
+  PAID: copyPt.paidFeminine,
+  WAIVED: copyPt.waivedFeminine,
 };
 type InstallmentOrigin = (typeof orderKindSchema.options)[number];
 

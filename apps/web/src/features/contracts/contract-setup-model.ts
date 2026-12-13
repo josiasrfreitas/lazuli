@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import { previewMonthlyContract, priceAfterDiscountCents } from "@lazuli/domain";
 import { parseDateBR } from "~/lib/masks";
 import type { FormProps } from "./contract-form-fields";
@@ -18,10 +19,10 @@ export const MAX_CONTRACT_MONTHS = 120;
 const PERCENT_DIVISOR = 100;
 
 export const setupTitles: Record<SetupStep, string> = {
-  parties: "Responsável e período",
-  tuition: "Mensalidades",
-  material: "Material didático",
-  review: "Conferir contrato",
+  parties: copyPt.guardianAndTerm,
+  tuition: copyPt.tuitionPayments,
+  material: copyPt.educationalMaterial,
+  review: copyPt.checkContract,
 };
 
 export function stepForField(name: string): SetupStep {
@@ -85,8 +86,8 @@ function validDuration(duration: number): boolean {
 }
 
 export function setupPlanLabel(preview: FormProps["preview"]): string {
-  if (!preview) return "Valores a definir";
-  if (preview.installments.length === 0) return "Bolsa integral";
+  if (!preview) return copyPt.valuesToBeDefined;
+  if (preview.installments.length === 0) return copyPt.fullScholarship;
   return installmentBreakdown(preview.installments);
 }
 

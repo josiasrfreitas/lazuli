@@ -1,4 +1,6 @@
 "use client";
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import { ChartNoAxesCombined, ZoomIn, ZoomOut } from "lucide-react";
 import { useState, type ReactElement } from "react";
 import { Button } from "@lazuli/ui";
@@ -69,10 +71,14 @@ export function AcademicProgressChart({
     <div
       className="min-w-0"
       role="group"
-      aria-label={`Evolução das quatro competências entre as unidades. Escala de ${domain[0]} a ${domain[1]}. Use as setas para explorar as notas.`}
+      aria-label={formatMessage(
+        copyPt.formatProgressAcrossUnitsInAllFourSkillsScaleFrom,
+        domain[0],
+        domain[1],
+      )}
     >
       <div className="mb-2 flex items-baseline justify-between gap-3">
-        <h3 className="text-sm font-medium text-heading">Evolução das notas</h3>
+        <h3 className="text-sm font-medium text-heading">{copyPt.developmentOfGrades}</h3>
         {(cropped[0] > 0 || cropped[1] < MAX) && (
           <Button
             variant="text"
@@ -81,7 +87,7 @@ export function AcademicProgressChart({
             aria-pressed={fullScale}
           >
             {fullScale ? <ZoomIn aria-hidden="true" /> : <ZoomOut aria-hidden="true" />}
-            {fullScale ? "Aproximar escala" : "Ver de 0 a 100"}
+            {fullScale ? copyPt.closeScale : copyPt.see0To100}
           </Button>
         )}
       </div>
@@ -103,7 +109,7 @@ function EmptyProgressChart(): ReactElement {
         strokeWidth={1.5}
       />
       <p className="max-w-sm text-base text-heading">
-        Cada nota revela um pouco do caminho. Registre a primeira para acompanhar a evolução.
+        {copyPt.eachGradeRevealsLittleWayRegisterOneFollowEvolution}
       </p>
     </div>
   );

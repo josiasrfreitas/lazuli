@@ -1,5 +1,6 @@
 "use client";
-
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import { useState, type JSX as ReactJSX } from "react";
 import type { RouterOutputs } from "@lazuli/api";
 import { ToastAlert, Alert, Button } from "@lazuli/ui";
@@ -36,11 +37,15 @@ export function PlacementFields(props: PlacementProps): ReactJSX.Element {
       compactHeader
       size="extra-wide"
       actionSize="sm"
-      title="Escolher turma de destino"
-      description={`${data.student.fullName} · semestre ${board.semester.name}`}
+      title={copyPt.chooseDestinationClass}
+      description={formatMessage(
+        copyPt.formatSemester2,
+        data.student.fullName,
+        board.semester.name,
+      )}
       formId="semester-placement"
       firstField={props.row?.continuity === "CHANGE" ? "" : "placement-source"}
-      submitLabel={model.planId === "pending" ? "Manter na fila" : "Salvar proposta"}
+      submitLabel={model.planId === "pending" ? copyPt.keepInLine : copyPt.saveProposal}
       onClose={onClose}
       pending={model.pending}
       error={model.error ?? options.error?.message}
@@ -78,14 +83,14 @@ function PlacementFormBody({
       {row?.continuity !== "CHANGE" && <PlacementSourceControls data={data} model={model} />}
       <PlacementDestinationControls row={row} board={board} model={model} stages={stages} />
       <Button type="button" variant="secondary" size="sm" className="w-fit" onClick={onCreate}>
-        Criar turma vazia
+        {copyPt.createEmptyClass}
       </Button>
       <PlacementWarnings data={data} model={model} />
       {!row && (
         <NarrativeField
           name="placement-notes"
-          label="Observações · opcional"
-          placeholder="Horário desejado, preferência de modalidade ou motivo da pendência"
+          label={copyPt.commentsOptional}
+          placeholder={copyPt.desiredTimePreferenceOfModalityOrReasonForPending}
           value={model.notes}
           onChange={model.changeNotes}
           error={model.validation.errors.notes}
@@ -111,13 +116,13 @@ function PlacementSourceControls({
           : item.enrollment.class.portalClassName,
       ]),
     ),
-    new: "Nova turma",
+    new: copyPt.newClass,
   };
   return (
     <div className="flex flex-wrap items-start gap-x-6 gap-y-4 [&>*]:min-w-0 [&>*]:max-w-full [&>*]:w-auto">
       <Choices
         name="placement-source"
-        label="De onde o aluno vem?"
+        label={copyPt.whereDoesTheStudentComeFrom}
         value={model.sourceId}
         options={options}
         onChange={model.changeSource}
@@ -125,11 +130,11 @@ function PlacementSourceControls({
       {model.sourceId !== "new" && (
         <Choices
           name="placement-mode"
-          label={model.regularRollover ? "Progressão de estágio" : "Estágio para o semestre"}
+          label={model.regularRollover ? copyPt.stageProgress : copyPt.stageForTheSemester}
           value={model.mode}
           options={
             model.regularRollover
-              ? { ADVANCE: "Avançar de estágio", REPEAT: "Repetir o estágio" }
+              ? { ADVANCE: copyPt.stageForward, REPEAT: copyPt.repeatStage2 }
               : { CONTINUE: modes.CONTINUE, ADVANCE: modes.ADVANCE, REPEAT: modes.REPEAT }
           }
           onChange={(value) => model.changeMode(value as keyof typeof modes)}
@@ -156,9 +161,9 @@ function PlacementDestinationControls({
     <>
       <fieldset className="grid min-w-0 gap-2">
         <legend className="mb-2 text-sm font-medium">
-          Turma de destino{" "}
+          {copyPt.destinationClass}{" "}
           {changing
-            ? "· " + (row.stageName ?? row.stageCode ?? "Estágio a definir")
+            ? "· " + (row.stageName ?? row.stageCode ?? copyPt.stageTbd)
             : "em " + board.semester.name}
         </legend>
         {plans.length > 0 ? (
@@ -168,7 +173,7 @@ function PlacementDestinationControls({
                 id: plan.id,
                 name: plan.name,
                 stageName: plan.stageName ?? plan.name,
-                teacherName: plan.teacherName ?? "Docente a definir",
+                teacherName: plan.teacherName ?? copyPt.teacherTbd,
                 scheduleType: plan.scheduleType,
                 format: plan.format,
                 slots: plan.slots,
@@ -179,7 +184,7 @@ function PlacementDestinationControls({
           </div>
         ) : (
           <p className="text-caption text-muted-foreground">
-            Nenhuma turma disponível para este destino.
+            {copyPt.noClassAvailableForThisDestination}
           </p>
         )}
         <Button
@@ -190,7 +195,7 @@ function PlacementDestinationControls({
           aria-pressed={model.planId === "pending"}
           onClick={() => model.changePlan("pending")}
         >
-          Ainda sem turma
+          {copyPt.stillNoClass}
         </Button>
         {model.validation.errors.planId && (
           <p role="alert" className="text-caption text-destructive">
@@ -200,7 +205,7 @@ function PlacementDestinationControls({
       </fieldset>
       {model.planId !== "pending" && (
         <p className="text-caption text-muted-foreground">
-          A proposta fica disponível em Revisar vínculos para aplicar a alocação.
+          {copyPt.proposalAvailableReviewLinksApplyAllocation}
         </p>
       )}
       <StageDateControls model={model} stages={stages} showStage={!changing} />
@@ -222,11 +227,11 @@ function StageDateControls({
       {showStage && model.individualStage && (
         <SelectControl
           name="placement-stage"
-          label="Estágio de destino"
+          label={copyPt.destinationStage}
           value={model.stageId}
           onChange={model.changeStage}
           choices={[
-            { value: "pending", label: "A definir" },
+            { value: "pending", label: copyPt.tbd },
             ...(stages ?? []).map((item) => ({
               value: item.id,
               label: `${item.internalCode} · ${item.name}`,
@@ -237,8 +242,8 @@ function StageDateControls({
       )}
       <TextControl
         name="placement-effective"
-        label="Válida a partir de"
-        placeholder="dd/mm/aaaa"
+        label={copyPt.validFrom}
+        placeholder={copyPt.ddMmYyyyLabel}
         inputMode="numeric"
         value={model.effectiveDate}
         onChange={model.changeDate}
@@ -259,30 +264,26 @@ function PlacementWarnings({
     <>
       {model.source && (
         <p className="text-caption text-muted-foreground">
-          Origem: {model.source.enrollment.class.portalClassName}. Resultado:{" "}
-          {assessmentResult(model.source)}.
-          {model.mode === "CONTINUE" ? " O estágio atual será mantido." : ""}
+          {copyPt.sourceLabel} {model.source.enrollment.class.portalClassName}
+          {copyPt.resultLabel} {assessmentResult(model.source)}.
+          {model.mode === "CONTINUE" ? " " + copyPt.theCurrentStageWillBeMaintained : ""}
         </p>
       )}
       {data.student.status !== "ACTIVE" && data.student.status !== "INTAKE" && (
         <ToastAlert variant="warning">
-          O cadastro está suspenso ou inativo. A proposta pode ser organizada, mas a publicação
-          exige regularizar o aluno.
+          {copyPt.theRegistrationSuspendedOrInactiveProposalRequiresRegularizingStudent}
         </ToastAlert>
       )}
       {model.stageId === "pending" && model.mode === "ADVANCE" && (
-        <Alert>
-          Não há próximo estágio indicado. A proposta permanece pendente para uma decisão
-          pedagógica.
-        </Alert>
+        <Alert>{copyPt.thereNoNextStageIndicatedProposalPendingAcademicDecision}</Alert>
       )}
     </>
   );
 }
 
 function assessmentResult(source: StudentContext["progress"][number]): string {
-  if (!source.assessment?.confirmedAt) return "confirmação pendente";
+  if (!source.assessment?.confirmedAt) return copyPt.confirmationPending;
   return source.assessment.decision === "APPROVED"
-    ? "aprovação confirmada"
-    : "repetência confirmada";
+    ? copyPt.approvalConfirmed2
+    : copyPt.repeatanceConfirmed;
 }

@@ -1,3 +1,5 @@
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import type { Planning } from "./shared";
 import { planningJourney, type PlanningJourney } from "./journey-model";
 type OutlookInput = {
@@ -72,7 +74,9 @@ export function contentGroups(
   const groups: ContentGroup[] = [];
   for (const step of journey.steps) {
     const curriculum = step.item.curriculum;
-    const unit = curriculum ? `Unidade ${curriculum.unit.sequence}` : "Programação";
+    const unit = curriculum
+      ? formatMessage(copyPt.formatUnit, curriculum.unit.sequence)
+      : copyPt.schedule3;
     const lessons = curriculum?.lessons ?? [];
     const isAssessment = step.item.kind === "ASSESSMENT";
     const previous = groups.at(-1);
@@ -114,9 +118,13 @@ function contentTitle({
   unit: string;
 }): string {
   if (lessons.length > 0)
-    return [...new Set(lessons.map((lesson) => `Lição ${lesson.sequence}`))].join(" / ");
-  if (isAssessment) return "Avaliação";
-  return previous?.unit === unit && previous.title !== "Avaliação" ? previous.title : "Abertura";
+    return [
+      ...new Set(lessons.map((lesson) => formatMessage(copyPt.formatLesson, lesson.sequence))),
+    ].join(" / ");
+  if (isAssessment) return copyPt.assessment;
+  return previous?.unit === unit && previous.title !== "Avaliação"
+    ? previous.title
+    : copyPt.openingNoun;
 }
 
 function uncertainOutlook({

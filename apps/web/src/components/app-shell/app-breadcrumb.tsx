@@ -1,4 +1,6 @@
 "use client";
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import type { ReactElement, ReactNode, MouseEvent } from "react";
 import { ArrowLeft, ChevronRight } from "lucide-react";
 import Link from "next/link";
@@ -35,7 +37,7 @@ export function AppBreadcrumb({ role }: AppBreadcrumbInput): ReactNode {
     return <AcademicCalendarBreadcrumb params={params} />;
   }
   return (
-    <nav aria-label="Breadcrumb" className="min-w-0">
+    <nav aria-label={copyPt.breadcrumb} className="min-w-0">
       <ol className="flex min-w-0 items-center gap-2 text-caption">
         <li className="hidden text-muted-foreground sm:block">{breadcrumb.section}</li>
         <li aria-hidden="true" className="hidden text-border-strong sm:block">
@@ -73,7 +75,7 @@ function useCalendarBreadcrumb(params: ReadonlyURLSearchParams): CalendarBreadcr
   const daily = calendarDailyDate(params);
   const returnYear = year;
   const href = `/aulas?visao=academico&ano=${returnYear}${daily ? `&mes=${month}` : ""}`;
-  const parent = daily ? monthLabel : `Calendário acadêmico · ${year}`;
+  const parent = daily ? monthLabel : formatMessage(copyPt.formatAcademicCalendar, year);
   function onClick(event: MouseEvent<HTMLAnchorElement>): void {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
       return;
@@ -99,7 +101,7 @@ type CalendarBreadcrumbModel = {
 function AcademicCalendarBreadcrumb({ params }: { params: ReadonlyURLSearchParams }): ReactElement {
   const { href, parent, daily, monthLabel, onClick } = useCalendarBreadcrumb(params);
   return (
-    <nav aria-label="Navegação do calendário" className="min-w-0">
+    <nav aria-label={copyPt.calendarNavigation} className="min-w-0">
       <ol className="flex min-w-0 items-center gap-2 text-caption">
         <li className="shrink-0 sm:shrink">
           <Link
@@ -107,7 +109,7 @@ function AcademicCalendarBreadcrumb({ params }: { params: ReadonlyURLSearchParam
             scroll={false}
             prefetch={false}
             onClick={onClick}
-            aria-label={`Voltar para ${parent}`}
+            aria-label={formatMessage(copyPt.formatBackTo, parent)}
             className="flex min-h-11 items-center gap-2 rounded-sm text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus"
           >
             <ArrowLeft aria-hidden="true" className="size-4 shrink-0" />
@@ -118,7 +120,7 @@ function AcademicCalendarBreadcrumb({ params }: { params: ReadonlyURLSearchParam
           <ChevronRight className="size-3.5" />
         </li>
         <li aria-current="page" className="min-w-0 truncate font-semibold text-foreground">
-          {daily ? `Dia ${Number(daily.slice(-DAY_LENGTH))}` : monthLabel}
+          {daily ? formatMessage(copyPt.formatDay, Number(daily.slice(-DAY_LENGTH))) : monthLabel}
         </li>
       </ol>
     </nav>
@@ -132,13 +134,13 @@ type ReturnBreadcrumbProps = {
 };
 export function ReturnBreadcrumb(props: ReturnBreadcrumbProps): ReactElement {
   return (
-    <nav aria-label="Navegação da página" className="min-w-0">
+    <nav aria-label={copyPt.pageNavigation} className="min-w-0">
       <ol className="flex min-w-0 items-center gap-3 text-caption">
         <li className="min-w-0">
           <Link
             href={props.parent.href}
             {...(props.onClick && { onClick: props.onClick })}
-            aria-label={`Voltar para ${props.parent.label}`}
+            aria-label={formatMessage(copyPt.formatBackTo, props.parent.label)}
             className="flex min-h-11 items-center gap-2 rounded-sm text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:shadow-focus"
           >
             <ArrowLeft aria-hidden="true" className="size-4 shrink-0" />
@@ -166,7 +168,7 @@ function breadcrumbLabel({
   page: string;
 }): string {
   if (pathname !== "/aulas") return page;
-  return params.get("visao") === "academico" ? "Calendário Acadêmico" : "Agenda de Aulas";
+  return params.get("visao") === "academico" ? copyPt.academicCalendarTitle : copyPt.lessonSchedule;
 }
 
 const MIN_YEAR = 2000;

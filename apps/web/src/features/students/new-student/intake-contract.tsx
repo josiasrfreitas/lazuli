@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../../i18n/pt";
 import type { JSX as ReactJSX } from "react";
 import { ContractSetup } from "~/features/contracts/contract-setup";
 import {
@@ -75,7 +76,7 @@ export function IntakeContract({
       initialStep={initialStep}
       showSummary={false}
       onLeaveSteps={onLeaveSteps}
-      completeLabel={part === "contract" ? "Ir para material" : "Concluir cadastro"}
+      completeLabel={part === "contract" ? copyPt.goToMaterials : copyPt.completeRegister}
       onComplete={onComplete}
       onBack={onBack}
       onSaveWithout={onSaveWithout}
@@ -87,8 +88,7 @@ export function EnrollmentContractFields({ model }: { model: EnrollmentModel }):
   if (model.existingContract)
     return (
       <Alert variant="success">
-        O contrato deste aluno já está cadastrado. Confirme para salvar as alterações das outras
-        etapas.
+        {copyPt.thisStudentsContractAlreadyRegisteredConfirmChangesOtherSteps}
       </Alert>
     );
   return (

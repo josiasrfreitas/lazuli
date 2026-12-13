@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import { useRef, useState, type FormEvent, type ReactElement, type RefObject } from "react";
 import { ToastAlert, SegmentedControl, SegmentedControlItem } from "@lazuli/ui";
 import { trpc } from "~/lib/trpc";
@@ -20,28 +21,28 @@ export function OutcomeFields(props: OutcomeFieldsProps): ReactElement {
     <>
       {!props.cancel && (
         <SegmentedControl
-          aria-label="Comparecimento"
+          aria-label={copyPt.attendancePresence}
           size="sm"
           value={props.status}
           onValueChange={(value) => {
             if (value === "ATTENDED" || value === "ABSENT") props.onStatus(value);
           }}
         >
-          <SegmentedControlItem value="ATTENDED">Compareceu</SegmentedControlItem>
-          <SegmentedControlItem value="ABSENT">Não compareceu</SegmentedControlItem>
+          <SegmentedControlItem value="ATTENDED">{copyPt.attended}</SegmentedControlItem>
+          <SegmentedControlItem value="ABSENT">{copyPt.noShow}</SegmentedControlItem>
         </SegmentedControl>
       )}
       <TextControl
         name="outcome-notes"
-        label={props.cancel ? "Motivo" : "Observações"}
-        placeholder={props.cancel ? "Por que a aula será cancelada?" : "Como foi a experiência?"}
+        label={props.cancel ? copyPt.reason : copyPt.notes2}
+        placeholder={props.cancel ? copyPt.whyIsTheLessonCanceled : copyPt.howWasTheExperience}
         value={props.notes}
         onChange={props.onNotes}
         error={props.error}
       />
       {!props.cancel && (
         <p className="text-caption text-muted-foreground">
-          O comparecimento não efetiva uma matrícula.
+          {copyPt.theAttendanceDoesNotEffectAEnrollment}
         </p>
       )}
     </>
@@ -76,7 +77,7 @@ function useOutcomeForm({ visit, cancel, onClose }: OutcomeInput): OutcomeForm {
     event.preventDefault();
     if (mutation.isPending) return;
     if (cancel && !notes.trim()) {
-      setError("Informe o motivo do cancelamento.");
+      setError(copyPt.pleaseInformTheReasonForTheCancellation);
       popup.current?.querySelector("input")?.focus();
       return;
     }
@@ -100,10 +101,10 @@ function useOutcomeForm({ visit, cancel, onClose }: OutcomeInput): OutcomeForm {
 }
 export function OutcomeDialog({ visit, cancel, onClose }: OutcomeInput): ReactElement {
   const form = useOutcomeForm({ visit, cancel, onClose });
-  const action = cancel ? "Confirmar cancelamento" : "Salvar comparecimento";
+  const action = cancel ? copyPt.confirmCancellation : copyPt.saveAttendance;
   return (
     <AdmissionDialog
-      title={cancel ? "Cancelar aula experimental" : "Registrar comparecimento"}
+      title={cancel ? copyPt.cancelTrialLesson : copyPt.registerAttendance}
       description={`${dateLabel(visit.date)} · ${visit.startTime}–${visit.endTime}`}
       formId="visit-outcome"
       onSubmit={form.submit}
@@ -111,7 +112,7 @@ export function OutcomeDialog({ visit, cancel, onClose }: OutcomeInput): ReactEl
       popup={form.popup}
       initialFocus={() => form.popup.current?.querySelector("input") ?? false}
       pending={form.pending}
-      submitLabel={form.pending ? "Salvando…" : action}
+      submitLabel={form.pending ? copyPt.savingEllipsis : action}
     >
       <OutcomeFields {...form} />
       {form.serverError && <ToastAlert variant="destructive">{form.serverError}</ToastAlert>}

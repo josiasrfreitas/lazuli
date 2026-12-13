@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import { useLayoutEffect, useRef, useState } from "react";
 import { GripVertical, Plus, Pencil } from "lucide-react";
 import {
@@ -20,7 +21,7 @@ import type { ProgramActivity, StageDetail, TeachingHour, TeachingProgram } from
 import styles from "./workspace.module.css";
 
 export const hourLabel = (hour: TeachingHour): string =>
-  "Hora-aula " + String(hour.sequence).padStart(2, "0");
+  copyPt.teachingHour + " " + String(hour.sequence).padStart(2, "0");
 type Edit = { position: number; editing: boolean; hour: TeachingHour };
 
 export function HourDialog({
@@ -99,8 +100,8 @@ export function HourDialog({
 }
 function pagesLabel({ pageStart, pageEnd }: ProgramActivity): string | null {
   if (pageStart === null) return null;
-  if (pageEnd === null || pageEnd === pageStart) return "Pág. " + pageStart;
-  return "Págs. " + pageStart + "–" + pageEnd;
+  if (pageEnd === null || pageEnd === pageStart) return copyPt.pageAbbreviation + " " + pageStart;
+  return copyPt.pagesAbbreviation + " " + pageStart + "–" + pageEnd;
 }
 
 function activityMeta(activity: ProgramActivity): string {
@@ -112,7 +113,7 @@ function activityMeta(activity: ProgramActivity): string {
       : kind,
     /^Páginas? \d+(?:–\d+)?$/.test(activity.bookTitle) ? null : pagesLabel(activity),
     activity.descriptionPending &&
-      [activity.sourceCode, "Descrição pendente"].filter(Boolean).join(" · "),
+      [activity.sourceCode, copyPt.descriptionPending].filter(Boolean).join(" · "),
   ]
     .filter(Boolean)
     .join(" · ");
@@ -158,7 +159,7 @@ function BookPassages({ activity }: { activity: ProgramActivity }): React.JSX.El
               const titles = group.pages.get(number)!;
               return titles.length > 0 ? (
                 <p key={number}>
-                  Pág. {number} · {titles.join(", ")}
+                  {copyPt.pageAbbreviation} {number} · {titles.join(", ")}
                 </p>
               ) : null;
             })}
@@ -257,9 +258,9 @@ function useActivityOrder({
         activityId: hour.activities[index]!.id,
         position,
       });
-      setNotice("Ordem das atividades salva.");
+      setNotice(copyPt.orderOfActivitiesSaved);
     } catch (error) {
-      setOrderError(error instanceof Error ? error.message : "Não foi possível mover a atividade.");
+      setOrderError(error instanceof Error ? error.message : copyPt.unableToMoveActivity);
     } finally {
       try {
         await utils.teachingPrograms.detail.invalidate({ id: stage.id });
@@ -367,7 +368,8 @@ function HourContents({
         <DialogDescription>
           {context}
           <span className="block">
-            Ao inserir uma atividade, redistribua os {hour.durationMinutes} minutos desta hora.
+            {copyPt.whenInsertingAnActivityRedistributeThe} {hour.durationMinutes}{" "}
+            {copyPt.minutesOfThisHour}
           </span>
         </DialogDescription>
       </DialogHeader>
@@ -382,9 +384,9 @@ function HourContents({
           ))}
         </ol>
         <button type="button" id={hour.id + "-add"} className={styles.addRow} {...drag(-1)}>
-          <Plus size={17} /> Adicionar atividade <GripVertical size={17} />
+          <Plus size={17} /> {copyPt.addActivity} <GripVertical size={17} />
         </button>
-        <p className={styles.meta}>Arraste para escolher a posição ou use as setas do teclado.</p>
+        <p className={styles.meta}>{copyPt.dragToChooseThePositionOrUseArrowKeys}</p>
         {orderError && <p role="alert">{orderError}</p>}
       </DialogBody>
     </>
@@ -409,8 +411,8 @@ function HourActivity({
       <button
         type="button"
         className={styles.grip}
-        aria-label={"Mover " + activity.bookTitle}
-        title="Arraste ou use as setas para mover"
+        aria-label={copyPt.move + " " + activity.bookTitle}
+        title={copyPt.dragOrUseArrowKeysToMove}
         {...drag(index)}
       >
         <GripVertical size={17} />
@@ -421,15 +423,17 @@ function HourActivity({
         <BookPassages activity={activity} />
         {activity.instructions && <p className="whitespace-pre-line">{activity.instructions}</p>}
       </div>
-      <span className={styles.activityMinutes}>{activity.durationMinutes} min</span>
+      <span className={styles.activityMinutes}>
+        {activity.durationMinutes} {copyPt.min}
+      </span>
 
       <Button
         type="button"
         size="icon-compact-responsive"
         variant="ghost"
-        title="Editar atividade"
+        title={copyPt.editActivity}
         id={activity.id + "-edit"}
-        aria-label={"Editar " + activity.bookTitle}
+        aria-label={copyPt.edit + " " + activity.bookTitle}
         onClick={(event) =>
           openForm({ position: index, editing: true, trigger: event.currentTarget })
         }
@@ -468,12 +472,22 @@ function HourEdit({
       hour={edit.hour}
       position={edit.position}
       editing={edit.editing}
-      description={context + " · " + hourLabel(hour) + " · Posição " + (edit.position + 1)}
+      description={
+        context +
+        " · " +
+        hourLabel(hour) +
+        (" " + copyPt.bulletPosition + " ") +
+        (edit.position + 1)
+      }
       form={form}
       pending={pending}
       onSaved={(savedTitle, deleted) =>
         requestAnimationFrame(() =>
-          setNotice("A atividade “" + savedTitle + (deleted ? "” foi excluída." : "” foi salva.")),
+          setNotice(
+            copyPt.theActivity +
+              savedTitle +
+              (deleted ? copyPt.hasBeenDeleted : copyPt.hasBeenSaved),
+          ),
         )
       }
       close={close}

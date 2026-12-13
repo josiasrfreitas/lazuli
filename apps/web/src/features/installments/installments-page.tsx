@@ -1,5 +1,6 @@
 "use client";
-
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import {
   useEffect,
   useState,
@@ -62,7 +63,7 @@ function useEntrySession(clear: () => void): EntrySession {
       setSession(null);
       setOpen(false);
       clear();
-      toastManager.add({ title: "Pagamento registrado.", type: "success", timeout: 5000 });
+      toastManager.add({ title: copyPt.paymentRegistered2, type: "success", timeout: 5000 });
     },
   };
 }
@@ -81,12 +82,13 @@ function SelectionToolbar({
   negotiate: () => void;
 }): ReactElement {
   return (
-    <FloatingToolbar aria-label="Recebíveis selecionados">
-      <Button size="icon-sm" variant="ghost" aria-label="Limpar seleção" onClick={clear}>
+    <FloatingToolbar aria-label={copyPt.selectedReceivables}>
+      <Button size="icon-sm" variant="ghost" aria-label={copyPt.clearSelection} onClick={clear}>
         <X aria-hidden="true" />
       </Button>
       <span role="status" className="text-caption">
-        {count} selecionados{outside > 0 ? ` · ${outside} fora da vista` : ""}
+        {count} {copyPt.selectedPlural}
+        {outside > 0 ? formatMessage(copyPt.formatOutOfView, outside) : ""}
       </span>
       <Button
         size="sm"
@@ -95,14 +97,14 @@ function SelectionToolbar({
         disabled={count > MAX_NEGOTIATION_INSTALLMENTS}
       >
         <Handshake aria-hidden="true" />
-        Negociar
+        {copyPt.negotiate}
       </Button>
       {count > MAX_NEGOTIATION_INSTALLMENTS && (
-        <span className="text-caption">Negocie até 100 parcelas por lote.</span>
+        <span className="text-caption">{copyPt.tradeUpTo100InstallmentsPerLot}</span>
       )}
       <Button size="sm" onClick={begin}>
         <DollarSign aria-hidden="true" />
-        Registrar pagamento
+        {copyPt.registerPayment}
       </Button>
     </FloatingToolbar>
   );
@@ -161,7 +163,7 @@ function InstallmentsTableFooter({
   return (
     <div className="relative">
       <p role="status" className="sr-only">
-        {state.query.isFetching ? "Atualizando recebíveis" : ""}
+        {state.query.isFetching ? copyPt.refreshingReceptibles : ""}
       </p>
       <InstallmentsPagination
         data={state.data}
@@ -219,7 +221,7 @@ function InstallmentsTableFrame({
   };
   return (
     <DataTablePage
-      title="Recebíveis"
+      title={copyPt.receivables}
       controls={
         <div className="flex flex-wrap items-center gap-2">
           <InstallmentsControls
@@ -233,7 +235,7 @@ function InstallmentsTableFrame({
           ) !== "paid" && (
             <Button size="sm" onClick={() => beginPayment([])}>
               <DollarSign aria-hidden="true" />
-              Registrar pagamento
+              {copyPt.registerPayment}
             </Button>
           )}
         </div>
@@ -427,7 +429,7 @@ function InstallmentDialogs(props: InstallmentDialogsProps): ReactElement {
       {paymentRow && <InstallmentRowPaymentDialog {...props} paymentRow={paymentRow} />}
       {treatmentRegistered && (
         <p role="status" className="px-6 pt-2 text-caption text-success">
-          Tratativa registrada.
+          {copyPt.followUpRecorded}
         </p>
       )}
       {treatmentIds && <InstallmentTreatmentDialog {...props} treatmentIds={treatmentIds} />}
@@ -453,7 +455,7 @@ function InstallmentRowPaymentDialog({
           current.filter((row) => row.installmentId !== paymentRow.installmentId),
         );
         setPaymentRow(null);
-        toastManager.add({ title: "Pagamento registrado.", type: "success", timeout: 5000 });
+        toastManager.add({ title: copyPt.paymentRegistered2, type: "success", timeout: 5000 });
       }}
     />
   );

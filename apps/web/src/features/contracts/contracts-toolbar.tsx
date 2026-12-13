@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../../i18n/pt";
 import { contractListInput } from "./contract-filters";
 import { TableExportButton } from "~/components/table-export-button";
 import { useEffect, useRef, useState, type ReactElement } from "react";
@@ -17,11 +17,11 @@ import { trpc } from "~/lib/trpc";
 
 const PARTY_RESULT_LIMIT = 20;
 const STATUS_OPTIONS = [
-  { id: "INADIMPLENTE", label: "Inadimplente" },
-  { id: "EM_DIA", label: "Em dia" },
-  { id: "QUITADO", label: "Quitado" },
-  { id: "SEM_SALDO", label: "Sem saldo a cobrar" },
-  { id: "CANCELADO", label: "Cancelada" },
+  { id: "INADIMPLENTE", label: copyPt.pastDue },
+  { id: "EM_DIA", label: copyPt.upToDate },
+  { id: "QUITADO", label: copyPt.paidInFull },
+  { id: "SEM_SALDO", label: copyPt.noBalanceToBeCharged },
+  { id: "CANCELADO", label: copyPt.cancelledFeminine },
 ];
 type PartyRow = { id: string; name: string };
 type PartyResultInput = {
@@ -109,7 +109,7 @@ function contractPartyFilterFields(input: ContractPartyFiltersInput): TableFilte
   return [
     partyField({
       id: "payer",
-      label: "Pagador",
+      label: copyPt.payer,
       selectedId: filters.payerId,
       selectedOptions: payerOptions,
       search,
@@ -119,7 +119,7 @@ function contractPartyFilterFields(input: ContractPartyFiltersInput): TableFilte
     }),
     partyField({
       id: "student",
-      label: "Beneficiário",
+      label: copyPt.beneficiary,
       selectedId: filters.studentId,
       selectedOptions: studentOptions,
       search,
@@ -133,7 +133,7 @@ function contractPartyFilterFields(input: ContractPartyFiltersInput): TableFilte
 function contractTermFilterField(filters: ContractFilters): TableFilterField {
   return {
     id: "term",
-    label: "Vigência",
+    label: copyPt.effectivePeriod,
     kind: "period",
     from: filters.startsFrom ?? "",
     to: filters.endsTo ?? "",
@@ -151,7 +151,7 @@ function contractTermFilterField(filters: ContractFilters): TableFilterField {
 function contractStatusFilterField(filters: ContractFilters): TableFilterField {
   return {
     id: "status",
-    label: "Situação",
+    label: copyPt.status,
     kind: "options",
     promoted: true,
     options: STATUS_OPTIONS,
@@ -178,11 +178,11 @@ function useContractFilterFields(filters: ContractFilters): TableFilterField[] {
   return [
     {
       id: "followUp",
-      label: "Rematrículas e materiais",
+      label: copyPt.reEnrollmentsAndMaterials,
       kind: "options",
       promoted: true,
       options: [
-        { id: "rematriculas-e-materiais", label: "Rematrículas e materiais · até 60 dias" },
+        { id: "rematriculas-e-materiais", label: copyPt.reEnrollmentsAndMaterialsUpTo60Days },
       ],
       selected: filters.followUp ? ["rematriculas-e-materiais"] : [],
       onChange: (ids) => filters.setFilters({ acompanhamento: ids.at(-1) ?? null }),
@@ -201,11 +201,11 @@ function useContractFilterFields(filters: ContractFilters): TableFilterField[] {
     }),
     {
       id: "material",
-      label: "Aquisição de material",
+      label: copyPt.acquisitionOfMaterial,
       kind: "options",
       options: [
-        { id: "ACQUIRED", label: "Com aquisição registrada" },
-        { id: "PLANNED", label: "Com livro previsto a adquirir" },
+        { id: "ACQUIRED", label: copyPt.withRegisteredAcquisition },
+        { id: "PLANNED", label: copyPt.withBookToBePurchased },
       ],
       selected: filters.materialState ? [filters.materialState] : [],
       onChange: (ids) => filters.setFilters({ material: ids.at(-1) ?? null }),
@@ -215,11 +215,11 @@ function useContractFilterFields(filters: ContractFilters): TableFilterField[] {
     contractStatusFilterField(filters),
     {
       id: "scheduleType",
-      label: "Modalidade",
+      label: copyPt.format2,
       kind: "options",
       promoted: true,
       options: [
-        { id: "REGULAR", label: "Regular" },
+        { id: "REGULAR", label: copyPt.regular },
         { id: "PERSONALIZED", label: "PPT" },
         { id: "VIP", label: "VIP" },
       ],
@@ -234,8 +234,8 @@ function ContractSearch({ filters }: { filters: ContractFilters }): ReactElement
   return (
     <div className="w-40 min-w-28 max-w-64 flex-1">
       <TableSearch
-        label="Buscar contrato por aluno ou pagador"
-        placeholder="Buscar aluno ou pagador"
+        label={copyPt.searchContractPerStudentOrPayer}
+        placeholder={copyPt.searchStudentOrPayer}
         maxLength={CONTRACT_SEARCH_MAX_LENGTH}
         value={filters.search}
         onCommit={(search) => filters.setFilters({ busca: search || null })}
@@ -307,7 +307,7 @@ export function ContractsToolbar({
         <Button onClick={onNew} size="sm">
           <Plus aria-hidden="true" className="size-4" />
           <span className={width < NEW_CONTRACT_LABEL_MIN_WIDTH ? "sr-only" : undefined}>
-            Novo contrato
+            {copyPt.newContract}
           </span>
         </Button>
       </div>

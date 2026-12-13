@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 import { InlineSkeleton } from "@lazuli/ui";
 
@@ -8,7 +9,7 @@ const AXIS_LABELS = 4;
 export function StudentProgressLoading(): ReactElement {
   return (
     <div role="status" aria-busy="true" className="grid min-w-0 gap-5">
-      <span className="sr-only">Carregando evolução das notas</span>
+      <span className="sr-only">{copyPt.loadingGradeEvolution}</span>
       <div aria-hidden="true" className="flex justify-end">
         <InlineSkeleton className="h-10 w-36 rounded-md" />
       </div>

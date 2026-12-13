@@ -1,3 +1,5 @@
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import { StudentAvatar } from "~/components/student-avatar";
 import type { ReactElement } from "react";
 import Link from "next/link";
@@ -48,14 +50,14 @@ export function RosterList(props: Props): ReactElement {
   return (
     <StudentScores ids={props.data?.rows.map((row) => row.studentId) ?? []}>
       <DataTable
-        label="Alunos da turma"
+        label={copyPt.classStudents}
         columns={rosterColumns(props)}
         state={rosterState(props)}
         onRetry={props.refetch}
         errorTitle="Não foi possível carregar os alunos"
         empty={{
-          title: "Nenhum vínculo encontrado",
-          description: "Matricule um aluno para começar esta turma.",
+          title: copyPt.noLinkFound,
+          description: copyPt.matriculateAStudentToStartThisClass,
         }}
         pagination={rosterPagination(props)}
         footer={singlePageFooter(props)}
@@ -85,7 +87,7 @@ function rosterColumns(props: Props): DataTableColumn<RosterRow>[] {
   const columns: DataTableColumn<RosterRow>[] = [
     {
       id: "student",
-      header: props.condensed && props.showStage ? "Aluno / estágio" : "Aluno",
+      header: props.condensed && props.showStage ? copyPt.studentLevel : copyPt.student,
       width: "wide",
       cell: (row) => (
         <StudentIdentity
@@ -100,14 +102,14 @@ function rosterColumns(props: Props): DataTableColumn<RosterRow>[] {
   if (!props.condensed)
     columns.push({
       id: "contact",
-      header: "Contato",
+      header: copyPt.contact,
       width: "medium",
       cell: (row) => <StudentContact row={row} />,
     });
   if (props.showStage && !props.condensed)
     columns.push({
       id: "stage",
-      header: "Estágio / trilha",
+      header: copyPt.stageTrack,
       width: "medium",
       cell: (row) => <StudentLearningContext row={row} />,
     });
@@ -115,7 +117,7 @@ function rosterColumns(props: Props): DataTableColumn<RosterRow>[] {
   if (!props.condensed)
     columns.push({
       id: "membership",
-      header: "Vínculo",
+      header: copyPt.link,
       width: "medium",
       cell: (row) => <StudentMembership row={row} today={today} />,
     });
@@ -124,7 +126,7 @@ function rosterColumns(props: Props): DataTableColumn<RosterRow>[] {
 function rosterActionsColumn(props: Props, today: string): DataTableColumn<RosterRow> {
   return {
     id: "actions",
-    header: <span className="sr-only">Ações</span>,
+    header: <span className="sr-only">{copyPt.actions}</span>,
     width: "actions",
     cell: (row) => (
       <StudentActions
@@ -151,7 +153,7 @@ function rosterMetricColumns(): DataTableColumn<RosterRow>[] {
     },
     {
       id: "gradeAverage",
-      header: "Média",
+      header: copyPt.average,
       numeric: true,
       width: "narrow",
       cell: (row) => (
@@ -165,7 +167,7 @@ function rosterMetricColumns(): DataTableColumn<RosterRow>[] {
     },
     {
       id: "attendance",
-      header: "Frequência",
+      header: copyPt.attendance,
       centered: true,
       numeric: true,
       width: "narrow",
@@ -211,7 +213,7 @@ function StudentIdentity({
         )}
         {condensed && showStage && (
           <span className="whitespace-normal break-words text-caption text-muted-foreground">
-            {row.progressRecords[0]?.stage.name ?? "Estágio não informado"}
+            {row.progressRecords[0]?.stage.name ?? copyPt.uninformedStage}
           </span>
         )}
         {condensed && status !== "Vigente" && (
@@ -233,12 +235,16 @@ function StudentContact({ row }: { row: RosterRow }): ReactElement {
           href={whatsapp}
           target="_blank"
           rel="noreferrer"
-          aria-label={`Abrir WhatsApp de ${row.student.fullName}: ${row.student.phone}`}
+          aria-label={formatMessage(
+            copyPt.formatOpenWhatsappFor2,
+            row.student.fullName,
+            row.student.phone,
+          )}
         >
           {row.student.phone}
         </a>
       ) : (
-        <span>{row.student.phone ?? "Sem telefone"}</span>
+        <span>{row.student.phone ?? copyPt.noPhone}</span>
       )}
     </div>
   );
@@ -247,9 +253,9 @@ function StudentLearningContext({ row }: { row: RosterRow }): ReactElement {
   const stage = row.progressRecords[0]?.stage;
   return (
     <div className="grid gap-1">
-      <span>{stage?.name ?? "Estágio não informado"}</span>
+      <span>{stage?.name ?? copyPt.uninformedStage}</span>
       <span className="text-caption text-muted-foreground">
-        {stage ? formatTrackName(stage.track.name) : "Trilha não informada"}
+        {stage ? formatTrackName(stage.track.name) : copyPt.uninformedTrail}
       </span>
     </div>
   );
@@ -260,11 +266,11 @@ function StudentMembership({ row, today }: { row: RosterRow; today: string }): R
     <div className="grid justify-items-start gap-1">
       {status !== "Vigente" && <Badge variant={TONES[status]}>{status}</Badge>}
       <span className="text-caption text-muted-foreground">
-        Desde {row.entryDate.toLocaleDateString("pt-BR", { timeZone: "UTC" })}
+        {copyPt.since} {row.entryDate.toLocaleDateString("pt-BR", { timeZone: "UTC" })}
       </span>
       {row.exitDate && (
         <span className="text-caption text-muted-foreground">
-          Até {row.exitDate.toLocaleDateString("pt-BR", { timeZone: "UTC" })}
+          {copyPt.until} {row.exitDate.toLocaleDateString("pt-BR", { timeZone: "UTC" })}
         </span>
       )}
     </div>

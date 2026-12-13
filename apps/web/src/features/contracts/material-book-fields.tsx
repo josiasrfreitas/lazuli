@@ -1,5 +1,6 @@
 "use client";
-
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import { useState, type ReactElement } from "react";
 import { availableMaterialBooks, materialBookOptions } from "./material-book-options";
 import type { RouterOutputs } from "@lazuli/api";
@@ -37,7 +38,7 @@ export function MaterialStages(props: Props): ReactElement {
             if (selected.length === 0) props.change("materialPayment", "CASH");
           }}
         >
-          <Plus aria-hidden="true" /> Adicionar livro
+          <Plus aria-hidden="true" /> {copyPt.addBook}
         </Button>
       </div>
       {props.errors.materialStageIds && (
@@ -47,9 +48,9 @@ export function MaterialStages(props: Props): ReactElement {
       )}
       {props.failed && (
         <p role="alert" className="text-caption">
-          Não foi possível carregar os livros.{" "}
+          {copyPt.cannotLoadBooks}{" "}
           <Button type="button" variant="link" onClick={props.retry}>
-            Tentar novamente
+            {copyPt.tryAgain2}
           </Button>
         </p>
       )}
@@ -126,7 +127,7 @@ function RemoveMaterialBook({
       type="button"
       variant="ghost"
       size="icon-sm"
-      aria-label={`Remover livro ${index + 1}`}
+      aria-label={formatMessage(copyPt.formatRemoveBook, index + 1)}
       onClick={remove}
     >
       <X aria-hidden="true" />
@@ -165,10 +166,12 @@ export function MaterialBookSelection({
 }: BookSelectionProps): ReactElement {
   return (
     <Field name={`material-stage-${index}`} className="min-w-0 flex-1">
-      <Label>Livro {index + 1}</Label>
+      <Label>
+        {copyPt.book} {index + 1}
+      </Label>
       <SearchSelect
         name={`material-stage-${index}`}
-        placeholder="Buscar por livro, código ou track…"
+        placeholder={copyPt.searchByBookCodeOrTrack}
         showSearchIcon
         value={value}
         query={query}
@@ -179,10 +182,10 @@ export function MaterialBookSelection({
         loading={pending}
         failed={failed}
         invalid={Boolean(errors.materialStageIds) && !id}
-        emptyMessage="Nenhum livro encontrado."
+        emptyMessage={copyPt.noBooksFound}
       />
       {id && !pending && !failed && !value && (
-        <FieldError match>Este livro não está mais disponível. Escolha outro.</FieldError>
+        <FieldError match>{copyPt.thisBookIsNoLongerAvailable}</FieldError>
       )}
     </Field>
   );

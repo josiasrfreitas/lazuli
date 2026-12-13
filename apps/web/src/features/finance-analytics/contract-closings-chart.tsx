@@ -1,3 +1,5 @@
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 import {
   Bar,
@@ -66,7 +68,10 @@ export function ContractClosingsChart({
       <div
         className="min-w-0"
         role="img"
-        aria-label={`${measure === "count" ? "Quantidade de contratos" : "Volume contratado em reais"} por mês. O mês em andamento aparece atenuado. Valores disponíveis na tabela.`}
+        aria-label={formatMessage(
+          copyPt.formatPerMonthTheCurrentMonthIsDimmedValuesAre,
+          measure === "count" ? copyPt.amountOfContracts : copyPt.contractedVolumeInReals,
+        )}
       >
         <ResponsiveContainer width="100%" height={CHART_HEIGHT} minWidth={0}>
           <BarChart data={rows} margin={CHART_MARGIN} accessibilityLayer>

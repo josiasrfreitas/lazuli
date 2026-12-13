@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import { useEffect, useState, type ReactElement } from "react";
 import type { RouterInputs } from "@lazuli/api";
 import { Field, Input, Label } from "@lazuli/ui";
@@ -37,11 +38,11 @@ export function CalendarImpact({
       embedded={embedded}
       size="wide"
       actionSize="sm"
-      title="Revisar alteração do calendário"
+      title={copyPt.reviewCalendarChange}
       description={preview.subject}
       formId="calendar-confirm"
       firstField="calendar-review-start"
-      submitLabel={phrase ? "Cancelar atividades e aplicar" : "Aplicar alteração"}
+      submitLabel={phrase ? copyPt.cancelActivitiesAndApply : copyPt.applyChange}
       submitVariant={phrase ? "destructive" : "primary"}
       submitDisabled={!confirmed}
       pendingLabel="Aplicando calendário…"
@@ -123,19 +124,16 @@ function ImpactConfirmation({
   preserved: number;
 }): ReactElement {
   return (
-    <aside className={styles.confirmation} aria-label="Confirmação da alteração">
+    <aside className={styles.confirmation} aria-label={copyPt.confirmationOfChange}>
       <div className={styles.confirmationTitle}>
         {phrase ? <ShieldAlert aria-hidden="true" /> : <ShieldCheck aria-hidden="true" />}
-        <h3>{phrase ? "Confirme os cancelamentos" : "Antes de aplicar"}</h3>
+        <h3>{phrase ? copyPt.confirmCancellations : copyPt.beforeApplying}</h3>
       </div>
       {phrase ? (
         <>
-          <p>
-            As atividades indicadas serão canceladas. A alteração não remarca essas aulas nem move
-            os itens do planejamento.
-          </p>
+          <p>{copyPt.indicatedActivitiesWillCancelledChangeDoesMovePlanningItems}</p>
           <Field name="confirmationText">
-            <Label htmlFor="calendar-confirmation">Para confirmar, digite a frase:</Label>
+            <Label htmlFor="calendar-confirmation">{copyPt.toConfirmEnterThePhraseLabel}</Label>
             <strong id="calendar-confirmation-phrase" className={styles.phrase}>
               {phrase}
             </strong>
@@ -148,7 +146,7 @@ function ImpactConfirmation({
               spellCheck={false}
               maxLength={160}
               aria-describedby="calendar-confirmation-phrase"
-              placeholder="Digite a confirmação"
+              placeholder={copyPt.enterConfirmation}
               value={confirmationText}
               disabled={pending}
               onChange={(event) => setConfirmationText(event.target.value)}
@@ -156,18 +154,17 @@ function ImpactConfirmation({
           </Field>
         </>
       ) : (
-        <p>Não há atividades futuras a cancelar. O calendário será atualizado ao confirmar.</p>
+        <p>{copyPt.noFutureActivitiesCancelCalendarWillUpdatedUponConfirmation}</p>
       )}
       {preserved > 0 && (
         <p className={styles.preserved}>
           <ShieldCheck aria-hidden="true" />
           <span>
-            {preserved} registros passados, iniciados ou com informações registradas serão
-            preservados.
+            {preserved} {copyPt.pastRecordsInitiatedOrRecordedInformationWillBePreserved}
           </span>
         </p>
       )}
-      <p>A atualização das atividades poderá ser acompanhada na Agenda.</p>
+      <p>{copyPt.updateActivitiesCanMonitoredSchedule}</p>
     </aside>
   );
 }

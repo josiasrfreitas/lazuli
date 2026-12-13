@@ -1,10 +1,11 @@
+import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 import { InlineSkeleton } from "@lazuli/ui";
 import styles from "./teacher-class-metrics.module.css";
 
 export function TeacherClassMetricsLoading(): ReactElement {
   return (
-    <div className={styles.grid} aria-busy="true" aria-label="Carregando indicadores das turmas">
+    <div className={styles.grid} aria-busy="true" aria-label={copyPt.loadingClassIndicators}>
       {Array.from({ length: 2 }, (_empty, index) => (
         <div key={index} className={styles.card} aria-hidden="true">
           <InlineSkeleton shape="block" className="h-5 w-40" />

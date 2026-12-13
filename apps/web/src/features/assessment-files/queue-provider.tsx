@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import type { Dispatch, JSX as ReactJSX, ReactNode, RefObject, SetStateAction } from "react";
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { Button } from "@lazuli/ui";
@@ -58,19 +59,19 @@ type QueueController = {
   clearFinished: () => void;
 };
 const labels: Record<QueueStatus, string> = {
-  QUEUED: "Na fila",
-  UPLOADING: "Enviando",
-  INTERRUPTED: "Envio interrompido",
-  RECEIVED: "Recebido · aguardando processamento",
-  PROCESSING: "Recebido · processando",
-  READY: "Pronto para consulta",
-  FAILED: "Não foi possível concluir",
-  REJECTED: "Arquivo inválido · selecione outro",
+  QUEUED: copyPt.inLine,
+  UPLOADING: copyPt.sending,
+  INTERRUPTED: copyPt.sendingInterrupted,
+  RECEIVED: copyPt.receivedAwaitingProcessing,
+  PROCESSING: copyPt.receivedProcessing,
+  READY: copyPt.readyForConsultation,
+  FAILED: copyPt.completeFailed,
+  REJECTED: copyPt.invalidFileSelectAnother,
 };
 const UploadContext = createContext<{ add: QueueController["add"] } | null>(null);
 export function useAssessmentUploads(): { add: QueueController["add"] } {
   const value = useContext(UploadContext);
-  if (!value) throw new Error("Uploads require the authenticated app shell.");
+  if (!value) throw new Error(copyPt.uploadsRequireTheAuthenticatedAppShell);
   return value;
 }
 
@@ -99,9 +100,7 @@ function usePendingHydration({
       })
       .catch((error) => {
         if (active)
-          setStorageError(
-            error instanceof Error ? error.message : "Não foi possível recuperar a fila de envios.",
-          );
+          setStorageError(error instanceof Error ? error.message : copyPt.cannotRecoverUploadQueue);
       })
       .finally(() => {
         if (active) setHydrated(true);
@@ -210,7 +209,7 @@ function useUploadRunner({
       .catch((error) =>
         change({
           status: "INTERRUPTED",
-          message: error instanceof Error ? error.message : "Envio interrompido.",
+          message: error instanceof Error ? error.message : copyPt.sendAborted,
         }),
       )
       .finally(() => {
@@ -239,14 +238,16 @@ function useAddQueueFiles(
   { hydrated, setItems }: { hydrated: boolean; setItems: QueueSetter },
 ): QueueController["add"] {
   return async (files, target) => {
-    if (!hydrated) throw new Error("Aguarde a recuperação dos envios anteriores.");
+    if (!hydrated) throw new Error(copyPt.waitForRecoveryOfPreviousUploads);
     for (const file of files) {
       if (
         file.size === 0 ||
         file.size > MAX_UPLOAD_FILE_BYTES ||
         !["application/pdf", "image/jpeg", "image/png"].includes(file.type)
       )
-        throw new Error("Escolha fotos JPG/PNG ou PDFs de até " + MAX_UPLOAD_FILE_MB + " MB cada.");
+        throw new Error(
+          copyPt.chooseJpgPngPhotosOrPdfsUpTo + " " + MAX_UPLOAD_FILE_MB + (" " + copyPt.mbEach),
+        );
     }
     for (const file of files) {
       const pending: PendingFile = {
@@ -371,8 +372,8 @@ function QueueStatusLine({ item }: { item: QueueItem }): ReactJSX.Element {
   if (item.status === "UPLOADING")
     label =
       item.progress === COMPLETE_UPLOAD_PERCENT
-        ? "Concluindo recebimento…"
-        : "Enviando · " + item.progress + "%";
+        ? copyPt.concludingReceipt
+        : copyPt.sendingSeparator + " " + item.progress + "%";
   return (
     <p className="text-sm text-muted-foreground" role="status">
       {label}
@@ -394,11 +395,11 @@ function QueueItemActions({
       <div className="flex flex-wrap gap-2">
         <Button size="sm" variant="secondary" onClick={() => resume(item.id)}>
           <UploadCloud aria-hidden="true" />
-          Retomar envio
+          {copyPt.resumeUpload}
         </Button>
         <Button size="sm" variant="ghost" onClick={() => discard(item.id)}>
           <Trash2 aria-hidden="true" />
-          Descartar cópia local
+          {copyPt.discardLocalCopy}
         </Button>
       </div>
     );
@@ -411,7 +412,7 @@ function QueueItemActions({
         onClick={() => retryItem(item.id)}
       >
         <RefreshCw aria-hidden="true" />
-        Tentar processar novamente
+        {copyPt.tryToProcessAgain}
       </Button>
     );
   return null;
@@ -432,14 +433,14 @@ function QueueItemRow({
           className="w-full"
           max={100}
           value={item.progress}
-          aria-label={"Envio de " + item.name}
+          aria-label={copyPt.upload + " " + item.name}
         />
       )}
       {item.message && <p className="text-sm text-destructive">{item.message}</p>}
       <QueueItemActions item={item} {...actions} />
       {item.status === "READY" && (
         <a className="text-sm text-interactive underline" href={"/api/assessment-files/" + item.id}>
-          Baixar prova
+          {copyPt.downloadTest}
         </a>
       )}
     </div>
@@ -456,10 +457,10 @@ function QueueRecentError({
   if (!error) return null;
   return (
     <p role="alert" className="text-sm">
-      Não foi possível atualizar o processamento.{" "}
+      {copyPt.couldNotUpdateTheProcessing}{" "}
       <Button size="sm" variant="ghost" onClick={refresh}>
         <RefreshCw aria-hidden="true" />
-        Atualizar
+        {copyPt.update}
       </Button>
     </p>
   );
@@ -471,18 +472,17 @@ function QueuePanel(queue: QueueController): ReactJSX.Element | null {
   return (
     <details
       className="shrink-0 border-t border-border bg-card px-4 py-2"
-      aria-label="Fila de provas"
+      aria-label={copyPt.testQueue}
     >
       <summary className="flex cursor-pointer items-center gap-2 text-sm">
         <UploadCloud className="size-4" />
         {activeCount
-          ? activeCount + " " + (activeCount === 1 ? "envio" : "envios") + " para acompanhar"
-          : "Provas recebidas"}
+          ? activeCount + " " + (activeCount === 1 ? "envio" : "envios") + (" " + copyPt.toFollow)
+          : copyPt.testReceived}
       </summary>
       <div className="grid max-h-64 gap-3 overflow-y-auto py-3">
         <p className="text-sm text-muted-foreground">
-          Você pode continuar navegando. Se fechar ou bloquear o celular, retome os envios
-          interrompidos ao voltar.
+          {copyPt.youCanContinueBrowsingIfYouWhenYouReturn}
         </p>
         {queue.storageError && (
           <p role="alert" className="text-sm text-destructive">
@@ -501,7 +501,7 @@ function QueuePanel(queue: QueueController): ReactJSX.Element | null {
         {queue.items.some((item) => item.status === "READY" || item.status === "REJECTED") && (
           <Button variant="ghost" size="sm" onClick={queue.clearFinished}>
             <ListChecks aria-hidden="true" />
-            Limpar concluídos da fila
+            {copyPt.clearCompletedQueue}
           </Button>
         )}
       </div>

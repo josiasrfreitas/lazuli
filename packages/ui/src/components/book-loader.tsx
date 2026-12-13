@@ -1,3 +1,4 @@
+import copyPt from "../i18n/pt.json";
 import type { ReactElement } from "react";
 
 const PAGE_COUNT = 6;
@@ -7,7 +8,7 @@ const pagePath =
 
 export type BookLoaderProps = { label?: string };
 
-export function BookLoader({ label = "Carregando" }: BookLoaderProps): ReactElement {
+export function BookLoader({ label = copyPt.loading }: BookLoaderProps): ReactElement {
   return (
     <div className="lz-book-loader-wrapper" role="status" aria-label={label}>
       <div className="lz-book-loader-loader" aria-hidden="true">

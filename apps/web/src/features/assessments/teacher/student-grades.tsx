@@ -1,4 +1,6 @@
 "use client";
+import { formatMessage } from "../../../i18n/format-message";
+import copyPt from "../../../i18n/pt";
 import { useState, type ReactElement } from "react";
 import { parseAsString, useQueryState } from "nuqs";
 import { Pencil } from "lucide-react";
@@ -38,7 +40,7 @@ export function TeacherStudentGrades({ studentId }: { studentId: string }): Reac
   return (
     <div className="grid min-w-0 gap-4 pt-4">
       <TeacherQueryState
-        label="Carregando notas"
+        label={copyPt.loadingGrades}
         loading={<AssessmentLoading heading />}
         pending={query.isPending}
         error={query.error}
@@ -47,7 +49,7 @@ export function TeacherStudentGrades({ studentId }: { studentId: string }): Reac
       {rows.length > 1 && active && (
         <SegmentedControl
           wrap
-          aria-label="Estágio"
+          aria-label={copyPt.stage}
           value={active.progressId}
           onValueChange={(value) => {
             if (value) void setSelected(value);
@@ -64,7 +66,7 @@ export function TeacherStudentGrades({ studentId }: { studentId: string }): Reac
       {query.data?.length === 0 && (
         <Panel>
           <p className="text-sm text-muted-foreground">
-            Nenhuma avaliação sob sua responsabilidade.
+            {copyPt.noAssessmentUnderYourResponsibility}
           </p>
         </Panel>
       )}
@@ -84,7 +86,12 @@ function StageGrades({ data }: { data: Assessment }): ReactElement {
     <>
       <Panel
         title={data.stage.name}
-        description={`${data.stage.track.name} · desde ${formatDateOnlyBR(data.startedOn)} · ${data.class.name}`}
+        description={formatMessage(
+          copyPt.formatSince4,
+          data.stage.track.name,
+          formatDateOnlyBR(data.startedOn),
+          data.class.name,
+        )}
         action={<AssessmentStatusBadge data={data} />}
         labelledBy="student-stage-grades"
       >
@@ -102,8 +109,7 @@ function StageGrades({ data }: { data: Assessment }): ReactElement {
           ))}
         </div>
         <p className={styles.hint} role="status">
-          {notice ||
-            "Toque em uma competência para lançar, corrigir ou comentar. * média parcial, com uma unidade."}
+          {notice || copyPt.tapSkillLaunchCorrectOrCommentPartialAverageUnit}
         </p>
         <UnidentifiedFiles rows={unidentified} refresh={() => void files.refetch()} />
       </Panel>
@@ -156,7 +162,11 @@ function CompetenceCard({
       className={styles.card}
       data-tone={tone}
       aria-haspopup="dialog"
-      aria-label={`${COMPETENCE_LABELS[competence]}: ${score.value === null ? "sem nota" : formatScore(score.value)}. Editar notas`}
+      aria-label={formatMessage(
+        copyPt.formatEditGrades,
+        COMPETENCE_LABELS[competence],
+        score.value === null ? copyPt.notNoticed : formatScore(score.value),
+      )}
       onClick={(event) => onEdit(nextPhase(data, competence), event.currentTarget)}
     >
       <span className={styles.cardHead}>
@@ -196,10 +206,10 @@ function Observations({ data }: { data: Assessment }): ReactElement {
       PHASES.indexOf(left.phase) - PHASES.indexOf(right.phase),
   );
   return (
-    <Panel title="Observações" description="Escritas ao lançar ou corrigir as notas.">
+    <Panel title={copyPt.notes2} description={copyPt.writtenWhenLaunchingOrCorrectingTheGrades}>
       {rows.length === 0 ? (
         <p className="text-sm text-muted-foreground">
-          Nenhuma observação ainda. Toque em uma competência para registrar o que acompanhar.
+          {copyPt.noObservationYetTapCompetencyRecordWhatFollow}
         </p>
       ) : (
         <ul className={styles.notes}>

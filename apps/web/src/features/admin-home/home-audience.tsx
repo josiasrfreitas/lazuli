@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 import { Cell, Pie, PieChart, ResponsiveContainer } from "recharts";
 import { ArrowRight } from "lucide-react";
@@ -56,7 +57,7 @@ export function StudentAgeChart({
         </div>
         <div className={styles.total}>
           <strong>{total.toLocaleString("pt-BR")}</strong>
-          <span>ativos</span>
+          <span>{copyPt.active2}</span>
         </div>
       </div>
       <AgeLegend groups={knownGroups} total={total} />
@@ -65,9 +66,9 @@ export function StudentAgeChart({
 }
 
 function AgeLegend({ groups, total }: { groups: AgeGroups; total: number }): ReactElement {
-  if (total === 0) return <p className={styles.empty}>Nenhum aluno ativo.</p>;
+  if (total === 0) return <p className={styles.empty}>{copyPt.noActiveStudents}</p>;
   return (
-    <dl className={styles.ageLegend} aria-label="Alunos ativos por faixa etária">
+    <dl className={styles.ageLegend} aria-label={copyPt.activeStudentsByAgeGroup}>
       {groups.map((group) => (
         <div key={group.id}>
           <dt>
@@ -98,7 +99,9 @@ export function LeadConversion({ data }: { data: HomeData["leadConversion"] }): 
               )
             : "—"}
         </strong>
-        <span>dos leads de {month}</span>
+        <span>
+          {copyPt.theLeadsOf} {month}
+        </span>
       </div>
       <svg
         className={styles.conversionTrack}
@@ -111,17 +114,17 @@ export function LeadConversion({ data }: { data: HomeData["leadConversion"] }): 
       </svg>
       <div
         className={styles.conversionFlow}
-        aria-label="Conversão dos leads cadastrados no mês para alunos vinculados"
+        aria-label={copyPt.conversionRegisteredLeadsMonthLinkedStudents}
       >
         <span>
-          <strong>{data.leads}</strong> leads
+          <strong>{data.leads}</strong> {copyPt.leadsLabel}
         </span>
         <ArrowRight aria-hidden="true" />
         <span>
-          <strong>{data.converted}</strong> com aluno vinculado
+          <strong>{data.converted}</strong> {copyPt.withLinkedStudent}
         </span>
       </div>
-      {data.leads === 0 && <p className={styles.empty}>Sem leads cadastrados no mês.</p>}
+      {data.leads === 0 && <p className={styles.empty}>{copyPt.noRegisteredLeadsInTheMonth}</p>}
     </div>
   );
 }

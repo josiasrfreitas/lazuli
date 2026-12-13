@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../../i18n/pt";
 import type { JSX as ReactJSX } from "react";
 import { useEffect, useState } from "react";
 
@@ -70,17 +70,16 @@ function AdminNoticeContent(): ReactJSX.Element {
   return (
     <DialogContent className="top-[50dvh] max-w-[calc(100dvw-2rem)] md:max-w-sm">
       <DialogHeader>
-        <DialogTitle>Administração no celular</DialogTitle>
+        <DialogTitle>{copyPt.administrationOnMobilePhone}</DialogTitle>
       </DialogHeader>
       <DialogBody className="mt-3">
         <DialogDescription>
-          O suporte à Administração no celular ainda não é garantido. Algumas telas e funções podem
-          não funcionar como esperado. Para uma experiência completa, use um computador.
+          {copyPt.administrationSupportMobileNotYetGuaranteedExperienceUseComputer}
         </DialogDescription>
       </DialogBody>
       <DialogFooter>
         <DialogClose render={<Button size="lg" className="w-full" />}>
-          Entendi, continuar
+          {copyPt.gotItContinue}
         </DialogClose>
       </DialogFooter>
     </DialogContent>

@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 import { useState } from "react";
 import { useSearchParams } from "next/navigation";
@@ -17,9 +18,9 @@ import { IndicatorsSection } from "./indicators";
 import { DemandSection } from "./demand";
 import styles from "./pedagogical.module.css";
 const sections = {
-  permanencia: "Permanência",
-  indicadores: "Indicadores pedagógicos",
-  espera: "Espera e PPT",
+  permanencia: copyPt.retention,
+  indicadores: copyPt.educationalIndicators,
+  espera: copyPt.waitAndPpt,
 };
 export function PedagogicalAnalytics(): ReactElement {
   const search = useSearchParams();
@@ -35,10 +36,10 @@ export function PedagogicalAnalytics(): ReactElement {
   return (
     <div className={styles.page} data-layout={activeLayout}>
       <header className={styles.heading}>
-        <h1>Analytics pedagógicos</h1>
-        {demo && <small className="text-muted-foreground">Dados de demonstração</small>}
+        <h1>{copyPt.academicAnalytics}</h1>
+        {demo && <small className="text-muted-foreground">{copyPt.demonstrationData}</small>}
         <Dropdown
-          label="Assunto"
+          label={copyPt.subject}
           options={sections}
           value={section}
           change={(value) => navigate("secao", value)}
@@ -53,7 +54,7 @@ export function PedagogicalAnalytics(): ReactElement {
         )}
         {!demo && (
           <Button variant="ghost" size="sm" onClick={() => navigate("demo", "1")}>
-            Ver demonstração
+            {copyPt.seeDemonstration}
           </Button>
         )}
       </header>
@@ -124,7 +125,7 @@ function PeriodControl({
   return (
     <div className={styles.period}>
       <Picker
-        label={section === "permanencia" ? "Virada acadêmica" : "Período acadêmico"}
+        label={section === "permanencia" ? copyPt.academicTurn : copyPt.academicPeriod}
         value={period.id}
         options={periods.map((term) => ({
           id: term.id,
@@ -133,7 +134,7 @@ function PeriodControl({
         change={select}
       />
       <span>
-        {formatDateOnlyBR(period.start)} a {formatDateOnlyBR(period.end)}
+        {formatDateOnlyBR(period.start)} {copyPt.toLabel} {formatDateOnlyBR(period.end)}
       </span>
     </div>
   );
@@ -157,13 +158,13 @@ function DemoMenu({
       <Popover open={menuOpen} onOpenChange={setMenuOpen}>
         <PopoverTrigger render={<Button variant="secondary" size="sm" />}>
           <SlidersHorizontal aria-hidden="true" />
-          Demo
+          {copyPt.demo}
         </PopoverTrigger>
-        <PopoverContent size="menu" side="top" align="end" aria-label="Dados de demonstração">
+        <PopoverContent size="menu" side="top" align="end" aria-label={copyPt.demonstrationData}>
           <div className={styles.demoOptions}>
             {section === "permanencia" && (
               <Dropdown
-                label="Cenário de demonstração"
+                label={copyPt.demonstrationScenario}
                 options={scenarios}
                 value={scenario}
                 change={(value) => {
@@ -172,12 +173,12 @@ function DemoMenu({
                 }}
               />
             )}
-            <strong>Visualização da demo</strong>
+            <strong>{copyPt.demoPreview}</strong>
             {(
               [
-                ["overview", "Visão geral"],
-                ["history", "Gráfico primeiro"],
-                ["detail", "Detalhe aberto"],
+                ["overview", copyPt.overview],
+                ["history", copyPt.chartFirst],
+                ["detail", copyPt.openDetail],
               ] as const
             ).map(([value, label]) => (
               <Button
@@ -201,7 +202,7 @@ function DemoMenu({
                 navigate("demo", "");
               }}
             >
-              Voltar aos dados da escola
+              {copyPt.backToSchoolData}
             </Button>
           </div>
         </PopoverContent>
@@ -238,11 +239,16 @@ function Subject({
     return (
       <EmptyState
         icon={<CalendarDays aria-hidden="true" />}
-        title="Essa comparação precisa de uma dupla de semestres"
-        description="Quando a escola tiver dois semestres cadastrados e ambos já tiverem começado, você verá aqui quantos alunos continuaram de um para o outro."
+        title={copyPt.thisComparisonNeedsADoubleSemesters}
+        description={copyPt.whenSchoolHasTwoSemestersRegisteredContinuedOneOther}
       />
     );
-  if (!period) return <p>Nenhum período acadêmico iniciado até {formatDateOnlyBR(today)}.</p>;
+  if (!period)
+    return (
+      <p>
+        {copyPt.noAcademicPeriodStartedUntil} {formatDateOnlyBR(today)}.
+      </p>
+    );
   if (section === "permanencia")
     return (
       <RetentionSection

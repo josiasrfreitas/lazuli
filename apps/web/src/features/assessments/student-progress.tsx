@@ -1,4 +1,6 @@
 "use client";
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import { ArrowLeft, Pencil, RefreshCw } from "lucide-react";
 import { useId, useLayoutEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
 import {
@@ -37,13 +39,20 @@ export function StudentAcademicProgress({
       <DialogHeader>
         <div className="flex flex-wrap items-center gap-3">
           <DialogTitle>
-            {active ? `Avaliações · ${active.stage.name}` : "Avaliações do estágio"}
+            {active
+              ? formatMessage(copyPt.formatAssessments, active.stage.name)
+              : copyPt.assessmentsOfTheStage}
           </DialogTitle>
           {active && <AssessmentStatusBadge data={active} />}
         </div>
         <DialogDescription>
           {studentName}
-          {active && ` · ${active.stage.track.name} · Desde ${formatDateOnlyBR(active.startedOn)}`}
+          {active &&
+            formatMessage(
+              copyPt.formatSince,
+              active.stage.track.name,
+              formatDateOnlyBR(active.startedOn),
+            )}
         </DialogDescription>
       </DialogHeader>
       <AssessmentDialogBody>
@@ -107,17 +116,17 @@ function StudentAssessmentBody({
   if (error)
     return (
       <ToastAlert variant="destructive">
-        Não foi possível carregar as avaliações.
+        {copyPt.couldNotLoadAssessments}
         <Button variant="secondary" onClick={onRetry}>
           <RefreshCw aria-hidden="true" />
-          Tentar novamente
+          {copyPt.tryAgain2}
         </Button>
       </ToastAlert>
     );
   if (!active)
     return (
       <p className="text-sm text-muted-foreground">
-        As avaliações ficam disponíveis quando o aluno inicia um estágio.
+        {copyPt.assessmentsAvailableWhenStudentStartsStage}
       </p>
     );
   return (
@@ -151,7 +160,7 @@ function StudentAssessmentViews({
           aria-controls={panelId}
         >
           {editing ? <ArrowLeft aria-hidden="true" /> : <Pencil aria-hidden="true" />}
-          {editing ? "Voltar ao gráfico" : "Editar notas"}
+          {editing ? copyPt.backToGraph : copyPt.editGrades}
         </Button>
       </div>
       <div
@@ -185,7 +194,7 @@ function StageSelector({
     <div className="w-full sm:w-60">
       <SelectControl
         name={`${id}-academic-journey`}
-        label="Estágio avaliado"
+        label={copyPt.stageAssessed}
         value={active.progressId}
         onChange={onChange}
         choices={rows.map((row) => ({

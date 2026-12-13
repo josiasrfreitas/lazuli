@@ -1,5 +1,6 @@
 "use client";
-
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight, NotebookPen } from "lucide-react";
@@ -79,7 +80,7 @@ function OccurrenceLogRow({ row }: { row: OccurrenceRow }): ReactNode {
           {row.student.fullName}
           <span aria-hidden="true"> · </span>
           <span className={styles.nowrap}>
-            {row.classSession?.class.portalClassName ?? "Fora de aula"}
+            {row.classSession?.class.portalClassName ?? copyPt.outOfLesson}
           </span>
         </span>
         <span className={styles.rowBadges}>
@@ -121,8 +122,8 @@ export function InterventionLogList({ rows }: { rows: InterventionRow[] }): Reac
                       {row.student.fullName}
                       <span aria-hidden="true"> · </span>
                       {row._count.occurrences === 1
-                        ? "1 ocorrência ligada"
-                        : `${row._count.occurrences} ocorrências ligadas`}
+                        ? copyPt.value1ConnectedIncident
+                        : formatMessage(copyPt.formatLinkedIncidents, row._count.occurrences)}
                     </span>
                   </span>
                   <ChevronRight aria-hidden="true" className={styles.chevron} />
@@ -149,22 +150,22 @@ export function LogEmpty({
     return (
       <EmptyState
         icon={<NotebookPen />}
-        title={filtered ? "Nenhuma intervenção encontrada" : "Nenhuma intervenção com você"}
+        title={filtered ? copyPt.noInterventionFound : copyPt.noInterventionWithYou}
         description={
           filtered
-            ? "Ajuste a busca para ver outras intervenções."
-            : "Quando a coordenação atribuir uma intervenção a você, ela aparecerá aqui."
+            ? copyPt.adjustTheSearchToSeeOtherInterventions
+            : copyPt.whenCoordinationAssignsInterventionYouSheShowUpHere
         }
       />
     );
   return (
     <EmptyState
       icon={<NotebookPen />}
-      title={filtered ? "Nenhuma ocorrência com estes filtros" : "Nenhuma ocorrência registrada"}
+      title={filtered ? copyPt.noIncidentWithTheseFilters : copyPt.noIncidentsRecorded}
       description={
         filtered
-          ? "Limpe os filtros ou busque por outro aluno."
-          : "Registre o que acontecer em aula pela chamada ou por aqui, a qualquer momento."
+          ? copyPt.cleanTheFiltersOrSearchForAnotherStudent
+          : copyPt.recordWhatHappensLessonAttendanceOrHereAnyTime
       }
       action={action}
     />
@@ -185,23 +186,23 @@ export function LogPagination({
   if (total <= pageSize) return null;
   const last = Math.ceil(total / pageSize);
   return (
-    <nav className={styles.pagination} aria-label="Páginas">
+    <nav className={styles.pagination} aria-label={copyPt.pages}>
       <Button
         variant="secondary"
         size="icon-lg"
-        aria-label="Página anterior"
+        aria-label={copyPt.previousPage}
         disabled={page === 1}
         onClick={() => onPage(page - 1)}
       >
         <ChevronLeft aria-hidden="true" />
       </Button>
       <span className={styles.pageLabel}>
-        Página {page} de {last}
+        {copyPt.page} {page} {copyPt.of} {last}
       </span>
       <Button
         variant="secondary"
         size="icon-lg"
-        aria-label="Próxima página"
+        aria-label={copyPt.nextPage}
         disabled={page >= last}
         onClick={() => onPage(page + 1)}
       >

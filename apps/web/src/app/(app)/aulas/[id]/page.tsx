@@ -1,8 +1,9 @@
+import copyPt from "../../../../i18n/pt";
 import type { Metadata } from "next";
 import type { ReactElement } from "react";
 import { ClassRecordPage } from "~/features/class-records/record-page";
 import { requireRole } from "~/lib/require-role";
-export const metadata: Metadata = { title: "Registro da aula" };
+export const metadata: Metadata = { title: copyPt.lessonRegistration };
 export default async function AulaRoute({
   params,
 }: {

@@ -1,3 +1,5 @@
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import type { JSX as ReactJSX } from "react";
 import { Pencil } from "lucide-react";
 import {
@@ -35,7 +37,7 @@ export function AssessmentResults({
   return (
     <TableContainer>
       <Table
-        aria-label={recovery ? "Notas de recuperação" : "Notas por unidade"}
+        aria-label={recovery ? copyPt.recoveryGrades : copyPt.gradesPerUnit}
         density="dense"
         className="min-w-0 table-fixed"
         aria-busy={!data || undefined}
@@ -75,36 +77,40 @@ function ResultsHeader({
   return (
     <TableHeader>
       <TableRow interactive={false}>
-        <TableHead>Avaliação</TableHead>
+        <TableHead>{copyPt.assessment}</TableHead>
         {recovery ? (
           <TableHead numeric className="px-1 sm:px-1.5">
-            Nota
+            {copyPt.grade}
           </TableHead>
         ) : (
           <>
-            <TableHead numeric className="px-1 sm:px-1.5" aria-label="Unidade 1">
-              <span className="sm:hidden">U1</span>
-              <span className="hidden sm:inline">Unid. 1</span>
+            <TableHead numeric className="px-1 sm:px-1.5" aria-label={copyPt.unit12}>
+              <span className="sm:hidden">{copyPt.u1}</span>
+              <span className="hidden sm:inline">{copyPt.unit1}</span>
             </TableHead>
-            <TableHead numeric className="px-1 sm:px-1.5" aria-label="Unidade 2">
-              <span className="sm:hidden">U2</span>
-              <span className="hidden sm:inline">Unid. 2</span>
+            <TableHead numeric className="px-1 sm:px-1.5" aria-label={copyPt.unit2}>
+              <span className="sm:hidden">{copyPt.u2}</span>
+              <span className="hidden sm:inline">{copyPt.unit2Label}</span>
             </TableHead>
           </>
         )}
-        <TableHead numeric className="px-1 sm:px-1.5" aria-label={recovery ? "Final" : "Média"}>
+        <TableHead
+          numeric
+          className="px-1 sm:px-1.5"
+          aria-label={recovery ? copyPt.final : copyPt.average}
+        >
           {recovery ? (
-            "Final"
+            copyPt.final
           ) : (
             <>
-              <span className="sm:hidden">Méd.</span>
-              <span className="hidden sm:inline">Média</span>
+              <span className="sm:hidden">{copyPt.avg}</span>
+              <span className="hidden sm:inline">{copyPt.average}</span>
             </>
           )}
         </TableHead>
         {actions && (
           <TableHead className="px-1">
-            <span className="sr-only">Editar avaliação</span>
+            <span className="sr-only">{copyPt.editAssessment}</span>
           </TableHead>
         )}
       </TableRow>
@@ -182,8 +188,12 @@ function ResultEdit({
         <Button
           size="icon-sm"
           variant="secondary"
-          aria-label={`Editar ${COMPETENCE_LABELS[competence]}${recovery ? " · recuperação" : ""}`}
-          title={`Editar ${COMPETENCE_LABELS[competence]}`}
+          aria-label={formatMessage(
+            copyPt.formatEdit2,
+            COMPETENCE_LABELS[competence],
+            recovery ? " " + copyPt.bulletRecovery : "",
+          )}
+          title={formatMessage(copyPt.formatEdit, COMPETENCE_LABELS[competence])}
           aria-haspopup="dialog"
           onClick={(event) => onEdit(competence, event.currentTarget)}
         >

@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import { useState, useRef, type ReactElement, type RefObject } from "react";
 import type { RouterInputs } from "@lazuli/api";
 import {
@@ -83,12 +84,12 @@ export function NewExpenseDialog(): ReactElement {
         }
       }}
     >
-      <DialogTrigger render={<Button size="sm" />}>Nova despesa</DialogTrigger>
+      <DialogTrigger render={<Button size="sm" />}>{copyPt.newExpense}</DialogTrigger>
       <DialogPortal keepMounted={unconfirmed !== null}>
         <DialogBackdrop />
         <DialogContent initialFocus={unconfirmed ? retry : input}>
           <DialogHeader>
-            <DialogTitle>Nova despesa</DialogTitle>
+            <DialogTitle>{copyPt.newExpense}</DialogTitle>
           </DialogHeader>
           {(open || unconfirmed) && (
             <ExpenseForm
@@ -121,7 +122,7 @@ function expenseFailure(
   if (!error) return null;
   return error.data?.code === "BAD_REQUEST" || error.data?.code === "CONFLICT"
     ? error.message
-    : "Não foi possível salvar a despesa. Tente novamente.";
+    : copyPt.unableToSaveExpenseTryAgain;
 }
 
 type FormProps = {
@@ -232,14 +233,14 @@ function ExpenseFeedback({
   retrying: boolean;
 }): ReactElement | null {
   const message = retrying
-    ? "O envio pode já estar em Despesas. Verifique a confirmação ou confira a lista antes de lançar de novo."
+    ? copyPt.uploadMayAlreadyBeExpensesCheckBeforeLaunchingAgain
     : formError || failure;
   return message ? <p role="alert">{message}</p> : null;
 }
 
 function expenseSubmitLabel({ paid, retrying }: { paid: boolean; retrying: boolean }): string {
-  if (retrying) return "Verificar confirmação";
-  return paid ? "Confirmar compra e pagamento" : "Salvar despesa";
+  if (retrying) return copyPt.checkConfirmation;
+  return paid ? copyPt.confirmPurchaseAndPayment : copyPt.saveExpenses;
 }
 
 function ExpenseConfirmation({
@@ -255,14 +256,14 @@ function ExpenseConfirmation({
     <DialogFooter className="flex-row flex-wrap justify-end">
       {recovery && (
         <Button type="button" variant="ghost" disabled={pending} onClick={recovery.discard}>
-          Descartar envio
+          {copyPt.discardUpload}
         </Button>
       )}
       <Button type="button" variant="secondary" disabled={pending} onClick={close}>
-        Cancelar
+        {copyPt.cancel}
       </Button>
       <Button type="submit" disabled={pending} ref={recovery?.retryFocus}>
-        {pending ? "Salvando…" : label}
+        {pending ? copyPt.savingEllipsis : label}
       </Button>
     </DialogFooter>
   );
@@ -273,13 +274,13 @@ function SupplierField({
 }: Pick<FormProps, "firstField" | "suppliers">): ReactElement {
   return (
     <Field>
-      <Label htmlFor="expense-supplier">Fornecedor</Label>
+      <Label htmlFor="expense-supplier">{copyPt.supplier}</Label>
       <Input
         ref={firstField}
         id="expense-supplier"
         name="supplier"
         autoComplete="off"
-        placeholder="Selecione ou digite o nome"
+        placeholder={copyPt.selectOrEnterTheName}
         list="expense-suppliers"
         maxLength={200}
       />
@@ -316,13 +317,13 @@ function CashPaymentFields({
             disabled={pending}
             onCheckedChange={onPaidChange}
           />
-          <Label htmlFor="expense-paid">Compra já paga em dinheiro</Label>
+          <Label htmlFor="expense-paid">{copyPt.buyAlreadyPaidInCash}</Label>
         </div>
       </Field>
       {paid && (
         <>
           <Field>
-            <Label htmlFor="expense-paid-on">Data do pagamento</Label>
+            <Label htmlFor="expense-paid-on">{copyPt.dateOfPayment}</Label>
             <Input
               id="expense-paid-on"
               name="paidOn"
@@ -330,7 +331,7 @@ function CashPaymentFields({
               className="max-w-32"
               autoComplete="off"
               inputMode="numeric"
-              placeholder="DD/MM/AAAA"
+              placeholder={copyPt.ddMmYyyy}
               value={paidOn}
               invalid={Boolean(error)}
               onChange={(event) => setPaidOn(maskDateBR(event.target.value))}
@@ -346,15 +347,15 @@ function CashPaymentFields({
 
 const messages = new Map(
   Object.entries({
-    supplierName: "Informe o nome do fornecedor.",
-    reasonId: "Selecione um motivo ou escolha Outro.",
-    reasonText: "Descreva o motivo da despesa.",
-    amountCents: "Informe um valor válido maior que zero.",
-    startsOn: "Informe uma data de início válida.",
-    endsOn: "Informe uma data final válida.",
-    competence: "Informe a competência no formato MM/AAAA.",
-    cashPaidOn: "Informe uma data de pagamento válida.",
-    dueDate: "Informe um vencimento válido no formato DD/MM/AAAA.",
+    supplierName: copyPt.enterTheNameOfTheSupplier,
+    reasonId: copyPt.selectAMotiveOrChooseAnother,
+    reasonText: copyPt.describeTheReasonForTheExpense,
+    amountCents: copyPt.pleaseEnterAValidValueGreaterThanZero,
+    startsOn: copyPt.enterAValidStartDate,
+    endsOn: copyPt.enterAValidEndDate,
+    competence: copyPt.informTheCompetenceInMmYyyFormat,
+    cashPaidOn: copyPt.enterAValidPaymentDate,
+    dueDate: copyPt.enterValidDueDateDdMmYyyFormat,
   }),
 );
 const controlNames = new Map(
@@ -379,7 +380,7 @@ function focusExpenseIssue(
 
 function fieldMessage(field: string, issue?: { code: string; message: string }): string {
   if (issue && (issue.code === "custom" || field === "installmentCount")) return issue.message;
-  return messages.get(field) ?? "Confira os dados da despesa.";
+  return messages.get(field) ?? copyPt.checkTheExpenseData;
 }
 
 function expenseErrors(

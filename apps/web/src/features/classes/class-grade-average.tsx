@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 import { ChartNoAxesCombined } from "lucide-react";
 import { Button, InlineSkeleton } from "@lazuli/ui";
@@ -16,15 +16,15 @@ export function ClassGradeAverage({ classId }: { classId: string }): ReactElemen
     content = (
       <div role="status">
         <InlineSkeleton className="h-8 w-24" />
-        <span className="sr-only">Carregando média da turma</span>
+        <span className="sr-only">{copyPt.loadingClassAverage}</span>
       </div>
     );
   } else if (query.isError) {
     content = (
       <>
-        <p className="text-caption text-muted-foreground">Média indisponível</p>
+        <p className="text-caption text-muted-foreground">{copyPt.averageNotAvailable}</p>
         <Button variant="link" size="inline" onClick={() => void query.refetch()}>
-          Tentar novamente
+          {copyPt.tryAgain2}
         </Button>
       </>
     );
@@ -36,20 +36,20 @@ export function ClassGradeAverage({ classId }: { classId: string }): ReactElemen
         </p>
         <p
           className="text-caption text-muted-foreground"
-          title="Média aritmética das notas lançadas nos estágios atuais dos alunos com vínculo vigente, incluindo recuperação. Notas não lançadas ficam fora do cálculo."
+          title={copyPt.arithmeticAverageGradesReleasedCurrentStagesAreOutCalculation}
         >
           {grades.length > 0
-            ? `${grades.length} ${grades.length === 1 ? "nota lançada" : "notas lançadas"}`
-            : "Sem notas lançadas"}
+            ? `${grades.length} ${grades.length === 1 ? copyPt.gradeReleased : copyPt.gradesReleased}`
+            : copyPt.noGradesReleased}
         </p>
       </>
     );
   }
   return (
-    <section className={styles.occupancy} aria-label="Média das notas">
+    <section className={styles.occupancy} aria-label={copyPt.averageGrade}>
       <h3 className="flex items-center gap-2 text-caption text-muted-foreground">
         <ChartNoAxesCombined aria-hidden="true" className="size-4" />
-        Média das notas
+        {copyPt.averageGrade}
       </h3>
       {content}
     </section>

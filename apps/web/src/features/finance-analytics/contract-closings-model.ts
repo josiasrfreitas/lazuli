@@ -1,12 +1,14 @@
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import type { RouterOutputs } from "@lazuli/api";
 import { formatBRLFromCents } from "../../lib/format";
 
 export type Closings = RouterOutputs["finance"]["contractClosings"];
 export type ClosingMonth = Closings["months"][number];
 export const closingMeasures = [
-  { id: "projectedCents", label: "Volume contratado" },
-  { id: "monthlyEquivalentCents", label: "Mensalidade equivalente" },
-  { id: "count", label: "Quantidade de contratos" },
+  { id: "projectedCents", label: copyPt.contractedVolume },
+  { id: "monthlyEquivalentCents", label: copyPt.equivalentMonthly },
+  { id: "count", label: copyPt.amountOfContracts },
 ] as const;
 export type ClosingMeasure = (typeof closingMeasures)[number]["id"];
 export type ClosingChartMeasure = "projectedCents" | "count";
@@ -36,7 +38,7 @@ export function closingSummary(data: Closings): {
     totals.projectedCents += row.projectedCents;
     totals.monthlyEquivalentCents += row.monthlyEquivalentCents;
   }
-  return { totals, period: `em ${data.year}` };
+  return { totals, period: formatMessage(copyPt.formatIn2, data.year) };
 }
 export function averageContractCents(
   totals: Omit<ClosingMonth, "month">,

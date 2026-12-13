@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../../i18n/pt";
 import { useState, type ReactElement } from "react";
 import { Button, FormRow, FormSection, Input } from "@lazuli/ui";
 import type { DocumentDefinition } from "~/features/student-documents/model";
@@ -29,13 +30,13 @@ export function NewAttachment({
           });
       }}
     >
-      <FormSection title="Novo anexo">
+      <FormSection title={copyPt.newAttachment}>
         <FormRow>
           <label>
-            Nome do anexo
+            {copyPt.attachmentName}
             <Input
               name="title"
-              placeholder="Ex.: Autorização de saída"
+              placeholder={copyPt.eGExitAuthorization}
               autoComplete="off"
               autoFocus
               required
@@ -45,10 +46,10 @@ export function NewAttachment({
             />
           </label>
           <label>
-            Descrição (opcional)
+            {copyPt.descriptionOptional}
             <Input
               name="description"
-              placeholder="Ex.: Pessoas autorizadas a buscar o aluno"
+              placeholder={copyPt.eGPersonsAuthorisedToSeekTheStudent}
               autoComplete="off"
               maxLength={240}
               value={description}
@@ -59,10 +60,10 @@ export function NewAttachment({
       </FormSection>
       <div className="flex justify-end gap-2">
         <Button type="button" variant="ghost" onClick={onCancel}>
-          Cancelar
+          {copyPt.cancel}
         </Button>
         <Button type="submit" disabled={!title.trim()}>
-          Selecionar arquivo
+          {copyPt.selectFile}
         </Button>
       </div>
     </form>

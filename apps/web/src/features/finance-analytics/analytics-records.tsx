@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import { useState } from "react";
 import { DataTable, type DataTableColumn } from "@lazuli/ui";
 import type { ReactElement } from "react";
@@ -28,7 +29,7 @@ export function AnalyticsRecords<Row extends { id: string }>({
           totalItems: rows.length,
           onPageChange: setRequested,
         }}
-        empty={{ title: "Sem registros", description: "Nenhum aluno neste recorte." }}
+        empty={{ title: copyPt.noRecords, description: copyPt.noStudentsInThisCut }}
         errorTitle="Não foi possível carregar a lista"
         onRetry={() => {}}
       />

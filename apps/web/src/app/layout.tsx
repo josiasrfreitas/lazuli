@@ -1,3 +1,4 @@
+import copyPt from "../i18n/pt";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 
@@ -11,10 +12,10 @@ import "./globals.css";
 export const metadata: Metadata = {
   applicationName: "Lazuli",
   title: {
-    default: "Lazuli | Gestão escolar",
+    default: copyPt.lazuliSchoolManagement,
     template: "%s | Lazuli",
   },
-  description: "A rotina da escola em um só lugar: alunos, turmas, docentes e financeiro.",
+  description: copyPt.manageStudentsClassesTeachersAndFinancesInOnePlace,
   icons: {
     icon: [
       {

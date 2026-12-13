@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import { normalizeSearch } from "@lazuli/domain";
 
 const MILLISECONDS_PER_DAY = 86_400_000;
@@ -200,7 +201,7 @@ function matchesSection(command: Command, search: CommandSearch): boolean {
   return Boolean(
     intent.section &&
     !entityNeedle &&
-    command.section === (intent.section === "finance" ? "Financeiro" : "Pedagógico"),
+    command.section === (intent.section === "finance" ? copyPt.finance : copyPt.academics),
   );
 }
 

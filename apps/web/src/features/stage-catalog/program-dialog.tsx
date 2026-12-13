@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import { classScheduleTypeSchema } from "@lazuli/validators";
 import styles from "./workspace.module.css";
 import { DEFAULT_TEACHING_MODALITY } from "@lazuli/domain";
@@ -29,12 +30,12 @@ export function ProgramDialog({
   const utils = trpc.useUtils();
   const starting = item.action === "start";
   const headings = {
-    start: "Iniciar programação",
-    unit: "Adicionar unidade",
-    renameUnit: "Editar unidade",
-    hour: "Nova hora-aula",
+    start: copyPt.startSchedule,
+    unit: copyPt.addUnit,
+    renameUnit: copyPt.editDrive,
+    hour: copyPt.newLessonHour,
   };
-  const saveLabel = item.action === "hour" ? "Criar hora-aula" : "Salvar";
+  const saveLabel = item.action === "hour" ? copyPt.createLessonTime : copyPt.save;
   return (
     <EditorForm
       title={headings[item.action]}
@@ -44,7 +45,7 @@ export function ProgramDialog({
           ? stage.programs.find((program) => program.id === item.programId)
           : undefined,
       )}
-      saveLabel={starting ? "Criar programação" : saveLabel}
+      saveLabel={starting ? copyPt.createSchedule : saveLabel}
       onClose={onClose}
       onSave={async (data) => {
         const result = await mutation.mutateAsync(programInput({ stageId: stage.id, item }, data));
@@ -111,9 +112,9 @@ export function ProgramFields({
       {starting && <ScheduleField stage={stage} />}
       {(addingUnit || item.action === "renameUnit") && (
         <TextField
-          label={starting ? "Primeira unidade" : "Nome da unidade"}
+          label={starting ? copyPt.firstUnit : copyPt.unitName}
           name="unitTitle"
-          placeholder="Ex.: Unidade 1"
+          placeholder={copyPt.eGUnit1}
           defaultValue={item.action === "renameUnit" ? item.unit.title : undefined}
           required
           maxLength={180}
@@ -121,13 +122,13 @@ export function ProgramFields({
       )}
       {addingUnit && (
         <FormSection
-          title="Encerramento da unidade"
-          description="A prova do livro ocupa a última hora-aula. Você pode distribuir as lições antes dela e ampliar a duração da prova."
+          title={copyPt.closureOfTheUnit}
+          description={copyPt.testBookTakesUpLastLessonExtendDurationTest}
         >
           <TextField
-            label="Título da prova"
+            label={copyPt.testTitle}
             name="assessment"
-            placeholder="Ex.: Prova da unidade 1"
+            placeholder={copyPt.exampleTestOfUnit1}
             required
             maxLength={180}
           />
@@ -157,25 +158,25 @@ function HourFields({
       <div className="grid grid-cols-2 items-start gap-3">
         <Choice
           name="unitId"
-          label="Unidade"
+          label={copyPt.unit}
           value={unitId}
           onChange={setUnitId}
           options={units.map((entry) => ({ value: entry.id, label: entry.title }))}
         />
         <Choice
-          label="Conteúdo da hora"
+          label={copyPt.timeContent}
           value={type}
           onChange={setType}
           options={[
-            ...(stage.lessons.length > 0 ? [{ value: "lesson", label: "Lição do livro" }] : []),
-            { value: "assessment", label: "Prova" },
+            ...(stage.lessons.length > 0 ? [{ value: "lesson", label: copyPt.bookLesson }] : []),
+            { value: "assessment", label: copyPt.test },
           ]}
         />
       </div>
       {type === "lesson" && (
         <Choice
           name="lesson"
-          label="Lição"
+          label={copyPt.lessonUnit}
           value={lesson}
           onChange={setLesson}
           options={stage.lessons.map((bookLesson) => ({
@@ -186,18 +187,19 @@ function HourFields({
       )}
       <TextField
         key={type + lesson}
-        label="Atividade prevista"
+        label={copyPt.expectedActivity}
         name="title"
-        placeholder="Título no livro"
+        placeholder={copyPt.titleInTheBook}
         required
         maxLength={180}
         defaultValue={hourTitle({ stage, lesson, type, unit })}
       />
       <p className={styles.meta}>
-        A unidade passa de {unit.teachingHours.length} h para {unit.teachingHours.length + 1} h.{" "}
+        {copyPt.theUnitIsMoreThan} {unit.teachingHours.length} {copyPt.hFor}{" "}
+        {unit.teachingHours.length + 1} {copyPt.hLabelAlt}{" "}
         {type === "lesson"
-          ? "A nova hora entra antes da prova."
-          : "A nova hora será usada para a prova."}
+          ? copyPt.theNewHourComesInBeforeTheTest
+          : copyPt.theNewTimeWillBeUsedForTheTest}
       </p>
     </>
   );
@@ -205,7 +207,7 @@ function HourFields({
 
 function ScheduleField({ stage }: { stage: StageDetail }): React.JSX.Element {
   const formats = [
-    { value: "REGULAR", label: "Regular" },
+    { value: "REGULAR", label: copyPt.regular },
     { value: "PERSONALIZED", label: "PPT" },
     { value: "VIP", label: "VIP" },
   ].filter(
@@ -220,7 +222,7 @@ function ScheduleField({ stage }: { stage: StageDetail }): React.JSX.Element {
   return (
     <Choice
       name="schedule"
-      label="Programação do livro"
+      label={copyPt.bookSchedule}
       options={formats}
       value={schedule}
       onChange={setSchedule}

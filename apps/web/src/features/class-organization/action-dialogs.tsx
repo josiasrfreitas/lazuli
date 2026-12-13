@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import type { FormEvent, JSX as ReactJSX } from "react";
 import { ArrowDown } from "lucide-react";
 import { FormationProgress } from "./page-loading";
@@ -108,11 +109,11 @@ function ReasonDialogView({
 }): ReactJSX.Element {
   return (
     <TaskDialog
-      title={"Desfazer publicação"}
+      title={copyPt.undoPublication}
       description={studentName}
       formId="semester-reason"
       firstField="semester-reason-text"
-      submitLabel={"Desfazer publicação"}
+      submitLabel={copyPt.undoPublication}
       pending={form.pending}
       onClose={onClose}
       error={form.error}
@@ -121,13 +122,13 @@ function ReasonDialogView({
       <form id="semester-reason" noValidate className="grid gap-4 pt-4" onSubmit={form.submit}>
         <p className="text-caption text-muted-foreground">
           {action === "withdraw"
-            ? "A entrada futura e sua saída de origem serão canceladas juntas. A proposta voltará para preparação."
-            : "As propostas que dependem destes horários precisarão de uma nova confirmação."}
+            ? copyPt.futureEntryItsDepartureFromOriginWillReturnPreparation
+            : copyPt.proposalsDependTheseTimesWillNeedFurtherConfirmation}
         </p>
         <NarrativeField
           name="semester-reason-text"
-          label="Motivo"
-          placeholder="Explique o que mudou e o próximo encaminhamento"
+          label={copyPt.reason}
+          placeholder={copyPt.explainWhatChangedAndTheNextReferral}
           value={form.reason}
           onChange={form.changeReason}
           error={form.reasonError}
@@ -137,27 +138,27 @@ function ReasonDialogView({
   );
 }
 const actions: Record<string, string> = {
-  FORMATION_RESET: "Destino provisório retirado no reinício da formação",
-  INHERITED: "Proposta trazida da turma anterior",
-  CONTINUITY: "Registro de continuidade",
-  CLASS_DISSOLVED: "Turma encerrada",
-  CHANGE_REQUEST: "Pedido de troca registrado",
-  RETRACT_REQUEST: "Pedido de troca retirado",
-  SCHEDULE_RISK: "Risco de troca de horário",
-  RISK: "Risco de saída sinalizado",
-  REVIEW: "Risco de saída reavaliado",
-  BLOCK: "Impedimento sinalizado pela equipe",
-  UNBLOCK: "Impedimento resolvido",
-  CARRIED_FORWARD: "Pendência trazida do período anterior",
-  ENROLLED: "Matrícula confirmada",
-  NOT_CONTINUING: "Saída registrada para o semestre",
-  CONFIRMED_CONTINUITY: "Permanência confirmada",
-  PROPOSED: "Proposta criada",
-  REVISED: "Proposta revisada",
-  PUBLISHED: "Alocação confirmada",
-  WITHDRAWN: "Alocação desfeita",
-  REQUIRES_REVIEW: "Devolvida para revisão",
-  REMOVED: "Proposta retirada",
+  FORMATION_RESET: copyPt.provisionalDestinationWithdrawnAtTheStartOfTraining,
+  INHERITED: copyPt.proposalBroughtFromThePreviousClass,
+  CONTINUITY: copyPt.continuityLog,
+  CLASS_DISSOLVED: copyPt.classTerminated,
+  CHANGE_REQUEST: copyPt.registeredExchangeRequest,
+  RETRACT_REQUEST: copyPt.requestForExchangeWithdrawn,
+  SCHEDULE_RISK: copyPt.timeChangeRisk,
+  RISK: copyPt.signalledExitRisk,
+  REVIEW: copyPt.riskOfReEvaluatedExit,
+  BLOCK: copyPt.teamSignalledImpedement,
+  UNBLOCK: copyPt.impeditionSolved,
+  CARRIED_FORWARD: copyPt.pendingBroughtFromThePreviousPeriod,
+  ENROLLED: copyPt.enrollmentConfirmed,
+  NOT_CONTINUING: copyPt.registeredOutputForTheSemester,
+  CONFIRMED_CONTINUITY: copyPt.stayConfirmed,
+  PROPOSED: copyPt.proposalCreated,
+  REVISED: copyPt.revisedProposal,
+  PUBLISHED: copyPt.allocationConfirmed,
+  WITHDRAWN: copyPt.undoneAllocation,
+  REQUIRES_REVIEW: copyPt.returnedForReview,
+  REMOVED: copyPt.proposalWithdrawn,
 };
 const snapshotSchema = z.object({
   continuity: z.enum(["UNDECIDED", "STAY", "CHANGE", "LEAVING"]).nullish(),
@@ -184,16 +185,16 @@ export function PlacementHistory({
         <DialogBackdrop />
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Histórico da proposta</DialogTitle>
+            <DialogTitle>{copyPt.historyOfTheProposal}</DialogTitle>
             <DialogDescription>{row.studentName}</DialogDescription>
           </DialogHeader>
           <DialogBody>
             {query.isPending ? (
-              <FormationProgress label="Buscando o histórico" />
+              <FormationProgress label={copyPt.searchingHistory} />
             ) : (
               <RecordState pending={false} error={query.error} retry={() => void query.refetch()} />
             )}
-            <ol aria-label="Do registro mais antigo ao mais recente" className="grid gap-5 py-4">
+            <ol aria-label={copyPt.fromTheOldestToTheMostRecentRecord} className="grid gap-5 py-4">
               {query.data?.toReversed().map((item, index) => (
                 <HistoryRow key={item.id} item={item} followsPrevious={index > 0} />
               ))}
@@ -201,7 +202,7 @@ export function PlacementHistory({
           </DialogBody>
           <DialogFooter>
             <Button variant="secondary" onClick={onClose}>
-              Fechar histórico
+              {copyPt.closeHistory}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -231,8 +232,8 @@ export function HistoryRow({
         {response ? responseLabels[response] : (actions[item.action] ?? item.action)}
       </p>
       <p className="mt-1 text-caption text-muted-foreground">
-        {formatDateOnlyBR(dateOnly(item.createdAt))} · {item.recordedBy?.name ?? "Sistema"} · versão{" "}
-        {item.version}
+        {formatDateOnlyBR(dateOnly(item.createdAt))} · {item.recordedBy?.name ?? copyPt.system}{" "}
+        {copyPt.bulletVersion} {item.version}
       </p>
       <HistoryDetails item={item} details={snapshot.data} />
     </li>

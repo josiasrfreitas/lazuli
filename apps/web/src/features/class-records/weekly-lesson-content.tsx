@@ -1,3 +1,5 @@
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import type { JSX as ReactJSX } from "react";
 import {
   Ban,
@@ -28,11 +30,11 @@ export function weeklyLessonLabel(lesson: CalendarLesson): string {
     title,
     context,
     lessonFormatLabel(lesson),
-    lesson.teacher ?? "Docente a definir",
+    lesson.teacher ?? copyPt.teacherTbd,
     `${lesson.startTime}–${lesson.endTime}`,
     lessonStatus(lesson),
     !lesson.appointment && !lesson.experimental ? lessonPresenceLabel(lesson) : null,
-    lesson.guestCount > 0 ? `${lesson.guestCount} convidados` : null,
+    lesson.guestCount > 0 ? formatMessage(copyPt.formatGuests, lesson.guestCount) : null,
   ]
     .filter(Boolean)
     .join(" · ");
@@ -67,7 +69,10 @@ export function WeeklyLessonContent({ lesson }: { lesson: CalendarLesson }): Rea
           </span>
           <WeeklyLessonStatus lesson={lesson} />
           {lesson.guestCount > 0 && (
-            <span className={styles.guests} title={`${lesson.guestCount} convidados`}>
+            <span
+              className={styles.guests}
+              title={formatMessage(copyPt.formatGuests, lesson.guestCount)}
+            >
               <UsersRound aria-hidden="true" />
               <span data-calendar-detail>{lesson.guestCount}</span>
             </span>
@@ -75,7 +80,7 @@ export function WeeklyLessonContent({ lesson }: { lesson: CalendarLesson }): Rea
         </span>
       </span>
       <span className={styles.teacher} data-calendar-detail>
-        {lesson.teacher ?? "Docente a definir"}
+        {lesson.teacher ?? copyPt.teacherTbd}
       </span>
       <span className={styles.context} data-calendar-detail>
         {context}

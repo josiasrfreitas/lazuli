@@ -1,5 +1,6 @@
 "use client";
-
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import { useRef, type KeyboardEvent, type ReactElement, type RefObject } from "react";
 import { ArrowUpRight, Plus } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@lazuli/ui";
@@ -181,7 +182,7 @@ function MonthHeading({
           className={styles.monthHeading}
           disabled={disabled}
           onClick={onOpenMonth}
-          aria-label={`Abrir ${MONTHS[month]} de ${year}`}
+          aria-label={formatMessage(copyPt.formatOpenFor, MONTHS[month], year)}
         >
           <h3>
             {MONTHS[month]}
@@ -311,9 +312,9 @@ function vacationLabelFor(
   vacation: ReturnType<typeof vacationAt>,
   period: CalendarPeriod | null,
 ): string {
-  if (!period) return "Férias acadêmicas";
-  if (vacation === "before") return "Férias anteriores";
-  return `Férias após ${period.name}`;
+  if (!period) return copyPt.academicHolidays;
+  if (vacation === "before") return copyPt.previousVacations;
+  return formatMessage(copyPt.formatBreakAfter, period.name);
 }
 function dayKind(info: DayInfo | null, vacation: ReturnType<typeof vacationAt>): string {
   if (info?.kind === "holiday") return "holiday";
@@ -328,7 +329,7 @@ type DayDescription = {
 };
 function dayLabel({ info, vacation, vacationLabel, unavailable }: DayDescription): string {
   if (info) return vacation && info.kind !== "holiday" ? vacationLabel : info.label;
-  return unavailable ? "datas indisponíveis" : "carregando";
+  return unavailable ? copyPt.datesUnavailable2 : "carregando";
 }
 function dayAriaLabel({
   date,
@@ -342,7 +343,13 @@ function dayAriaLabel({
   outside: boolean;
   period: CalendarPeriod | null;
 }): string {
-  return `${fullDate(date)} de ${year} · ${dayLabel(description)}${outside ? ` · fora de ${period?.name}` : ""}`;
+  return formatMessage(
+    copyPt.formatOf5,
+    fullDate(date),
+    year,
+    dayLabel(description),
+    outside ? ` · fora de ${period?.name}` : "",
+  );
 }
 function DayEntries({
   compact,
@@ -367,10 +374,12 @@ function DayEntries({
         </span>
       ))}
       {items.length > VISIBLE_ENTRIES && (
-        <small>+{items.length - VISIBLE_ENTRIES} nesta data</small>
+        <small>
+          +{items.length - VISIBLE_ENTRIES} {copyPt.onThisDate}
+        </small>
       )}
-      {items.length === 0 && kind === "vacation" && <small>Férias acadêmicas</small>}
-      {items.length === 0 && kind === "unknown" && <small>Sem período</small>}
+      {items.length === 0 && kind === "vacation" && <small>{copyPt.academicHolidays}</small>}
+      {items.length === 0 && kind === "unknown" && <small>{copyPt.noPeriod}</small>}
     </span>
   );
 }
@@ -417,11 +426,17 @@ function MonthFooter({
         {vacationLabelFor(monthVacation, period ?? null)}
       </span>
     );
-  if (outsideMonth) return <span>Fora de {period?.name}</span>;
-  if (monthEntries.length === 0) return <span>Sem eventos neste mês</span>;
+  if (outsideMonth)
+    return (
+      <span>
+        {copyPt.out} {period?.name}
+      </span>
+    );
+  if (monthEntries.length === 0) return <span>{copyPt.noEventsThisMonth}</span>;
   return (
     <button type="button" disabled={disabled} onClick={onOpenMonth}>
-      {monthEntries.length} {monthEntries.length === 1 ? "data importante" : "datas importantes"}
+      {monthEntries.length}{" "}
+      {monthEntries.length === 1 ? copyPt.importantDate : copyPt.importantDates}
       <ArrowUpRight aria-hidden="true" />
     </button>
   );
@@ -480,21 +495,20 @@ function dayTooltipDetail(
   info: DayInfo | null,
   vacation: ReturnType<typeof vacationAt>,
 ): string | undefined {
-  if (info?.kind === "holiday")
-    return "Dia inteiro · aulas, atendimentos e experimentais suspensos.";
+  if (info?.kind === "holiday") return copyPt.allDayLessonsAppointmentsAndTrialLessonsSuspended;
   return vacation
-    ? "Sem aulas regulares. Atendimentos fora do período exigem confirmação."
+    ? copyPt.noRegularLessonsOutOfPeriodAppointmentsRequireConfirmation
     : info?.detail;
 }
 function outsideLabel(vacation: ReturnType<typeof vacationAt>): string {
-  if (vacation === "before") return "Antes de";
-  return vacation === "after" ? "Após" : "Fora de";
+  if (vacation === "before") return copyPt.before;
+  return vacation === "after" ? copyPt.after : copyPt.out;
 }
 
 function MonthUnavailable({ unavailable }: { unavailable: boolean | undefined }): ReactElement {
   return (
     <span className={unavailable ? undefined : styles.loadingLabel}>
-      {unavailable ? "Datas indisponíveis" : "Carregando datas…"}
+      {unavailable ? copyPt.datesUnavailable : copyPt.loadingDates}
     </span>
   );
 }
@@ -546,7 +560,7 @@ function MonthContent({
       data-compact={context.compact}
       data-outside={model.outsideMonth}
       data-vacation={model.monthVacation ?? undefined}
-      aria-label={`${MONTHS[context.month]} de ${context.year}`}
+      aria-label={formatMessage(copyPt.formatOf3, MONTHS[context.month], context.year)}
     >
       <MonthHeading
         compact={context.compact}

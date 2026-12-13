@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../../i18n/pt";
 import { useRef, useState, type ReactElement, type Dispatch, type SetStateAction } from "react";
 import { useQueryState } from "nuqs";
 import { RotateCcw } from "lucide-react";
@@ -179,11 +179,11 @@ function renderNotice({ announcement, query }: CalendarController): ReactElement
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span>
               {query.data
-                ? "Não foi possível atualizar o calendário. As últimas informações continuam visíveis."
-                : "Não foi possível carregar as datas deste ano."}
+                ? copyPt.couldNotUpdateCalendarTheLatestInformationRemainsVisible
+                : copyPt.couldNotLoadDatesThisYear}
             </span>
             <Button size="sm" variant="secondary" onClick={() => void query.refetch()}>
-              <RotateCcw aria-hidden="true" /> Tentar novamente
+              <RotateCcw aria-hidden="true" /> {copyPt.tryAgain2}
             </Button>
           </div>
         </Alert>

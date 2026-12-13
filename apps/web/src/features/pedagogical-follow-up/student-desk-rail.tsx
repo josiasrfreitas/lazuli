@@ -1,3 +1,5 @@
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useEffect, useState, type ReactElement } from "react";
 import { Badge, Button, Input, Tabs, TabsList, TabsTab, TabsPanel } from "@lazuli/ui";
@@ -29,7 +31,7 @@ export function StudentDeskRail(props: Props): ReactElement {
     page: 1,
   });
   return (
-    <aside className={styles.rail} aria-label="Registros do aluno">
+    <aside className={styles.rail} aria-label={copyPt.studentRecords2}>
       <Tabs
         value={activeTab}
         variant="underline"
@@ -74,15 +76,15 @@ function DeskRailToolbar({
 }): ReactElement {
   return (
     <div className={styles.railToolbar}>
-      <TabsList aria-label="Tipo de registro">
+      <TabsList aria-label={copyPt.registrationType}>
         <TabsTab value="occurrence">
-          Ocorrências
+          {copyPt.incidents}
           {occurrenceCount !== undefined && (
             <span className={styles.tabCount}>{occurrenceCount}</span>
           )}
         </TabsTab>
         <TabsTab value="intervention">
-          Intervenções
+          {copyPt.interventions}
           {interventionCount !== undefined && (
             <span className={styles.tabCount}>{interventionCount}</span>
           )}
@@ -107,8 +109,8 @@ function DeskFilters({
       <Input
         size="sm"
         name="follow-up-search"
-        aria-label="Buscar no acompanhamento"
-        placeholder={activeTab === "occurrence" ? "Buscar ocorrência" : "Buscar intervenção"}
+        aria-label={copyPt.searchInFollowUp}
+        placeholder={activeTab === "occurrence" ? copyPt.findIncident : copyPt.seekingIntervention}
         autoComplete="off"
         maxLength={160}
         value={search}
@@ -127,8 +129,13 @@ function InterventionList({
   const [page, setPage] = useState(1);
   const query = trpc.interventions.list.useQuery({ studentId, search, page });
   return (
-    <section className={styles.group} aria-label="Intervenções">
-      <div className={styles.listScroll} tabIndex={0} role="region" aria-label="Lista de registros">
+    <section className={styles.group} aria-label={copyPt.interventions}>
+      <div
+        className={styles.listScroll}
+        tabIndex={0}
+        role="region"
+        aria-label={copyPt.listOfRecords}
+      >
         {query.isPending && <DeskRowsLoading />}
         <QueryState pending={false} error={query.error} retry={() => void query.refetch()} />
         {query.data?.rows.map((row) => (
@@ -156,7 +163,7 @@ function InterventionList({
           total={query.data.total}
           pageSize={query.data.pageSize}
           onPage={setPage}
-          label="intervenções"
+          label={copyPt.interventions2}
         />
       )}
     </section>
@@ -171,8 +178,13 @@ function OccurrenceList({
   const [page, setPage] = useState(1);
   const query = trpc.occurrences.list.useQuery({ studentId, search, page });
   return (
-    <section className={styles.group} aria-label="Ocorrências">
-      <div className={styles.listScroll} tabIndex={0} role="region" aria-label="Lista de registros">
+    <section className={styles.group} aria-label={copyPt.incidents}>
+      <div
+        className={styles.listScroll}
+        tabIndex={0}
+        role="region"
+        aria-label={copyPt.listOfRecords}
+      >
         {query.isPending && <DeskRowsLoading />}
         <QueryState pending={false} error={query.error} retry={() => void query.refetch()} />
         {query.data?.rows.map((row) => (
@@ -186,7 +198,7 @@ function OccurrenceList({
             <strong title={row.title}>{row.title}</strong>
             <span className={styles.recordMeta}>
               <Badge variant="neutral">
-                {row.classSession?.class.portalClassName ?? "Fora de Aula"}
+                {row.classSession?.class.portalClassName ?? copyPt.outOfLessonTitle}
               </Badge>
               <small>
                 {dateLabel(row.classSession?.date ?? row.occurredOn ?? row.createdAt)} ·{" "}
@@ -203,7 +215,7 @@ function OccurrenceList({
           total={query.data.total}
           pageSize={query.data.pageSize}
           onPage={setPage}
-          label="ocorrências"
+          label={copyPt.incidents2}
         />
       )}
     </section>
@@ -225,17 +237,17 @@ function DeskPagination({
   const pages = Math.ceil(total / pageSize);
   if (pages === 0) return null;
   return (
-    <nav className={styles.pagination} aria-label={`Páginas de ${label}`}>
+    <nav className={styles.pagination} aria-label={formatMessage(copyPt.formatPagesOf, label)}>
       <Button size="sm" variant="ghost" disabled={page === 1} onClick={() => onPage(page - 1)}>
         <ChevronLeft aria-hidden="true" />
-        Anterior
+        {copyPt.previous}
       </Button>
       <span>
-        {page} de {pages}
+        {page} {copyPt.of} {pages}
       </span>
       <Button size="sm" variant="ghost" disabled={page >= pages} onClick={() => onPage(page + 1)}>
         <ChevronRight aria-hidden="true" />
-        Próxima
+        {copyPt.next}
       </Button>
     </nav>
   );

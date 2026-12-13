@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import { TableExportButton } from "~/components/table-export-button";
 import { useState } from "react";
 import { useSearchParams } from "next/navigation";
@@ -35,7 +36,7 @@ export function StagesPage(): React.JSX.Element {
   const expanded = params.get("track") ?? tracks[0]?.id;
   const data = query.data;
   return (
-    <section aria-label="Catálogo de estágios" className={workspace.scroll}>
+    <section aria-label={copyPt.stageCatalog} className={workspace.scroll}>
       <div className={styles.page}>
         <CatalogHeader data={data} tracks={tracks} open={setDialog} />
         <TableContainer>
@@ -71,7 +72,7 @@ export function StagesPage(): React.JSX.Element {
                         onSettled: () => {
                           void query.refetch();
                         },
-                        onSuccess: () => setNotice("Ordem atualizada."),
+                        onSuccess: () => setNotice(copyPt.orderUpdated),
                       },
                     )
                   }
@@ -85,7 +86,7 @@ export function StagesPage(): React.JSX.Element {
             item={dialog}
             onClose={() => setDialog(null)}
             afterSave={(id) => {
-              setNotice("Catálogo atualizado.");
+              setNotice(copyPt.catalogueUpdated);
               focusCatalogCreation(dialog, id);
             }}
           />
@@ -137,21 +138,21 @@ function CatalogHeader({
   const stageCount = tracks.reduce((sum, track) => sum + track.stages.length, 0);
   return (
     <DetailHeader
-      title="Estágios"
+      title={copyPt.stages}
       size="page"
       metadataPlacement="below"
       metadata={
         data && (
           <span className={workspace.meta}>
             {tracks.length} {tracks.length === 1 ? "track" : "tracks"} · {stageCount}{" "}
-            {stageCount === 1 ? "estágio" : "estágios"}
+            {stageCount === 1 ? copyPt.stage2 : copyPt.stages2}
           </span>
         )
       }
       actions={
         <Button size="sm" disabled={!data} onClick={() => open({ action: "createTrack" })}>
           <Plus />
-          Nova track
+          {copyPt.newTrack}
         </Button>
       }
     />
@@ -175,8 +176,8 @@ function CatalogToolbar({
           size="sm"
           leadingIcon={<Search />}
           name="busca"
-          aria-label="Buscar track, estágio ou código"
-          placeholder="Buscar track, estágio ou código…"
+          aria-label={copyPt.searchTrackStageOrCode}
+          placeholder={copyPt.searchByTrackStageOrCode}
           autoComplete="off"
           value={search}
           onChange={(event) => {
@@ -192,7 +193,7 @@ function CatalogToolbar({
               checked={legacy}
               onCheckedChange={(value) => change({ legacy: value ? "1" : "" })}
             />
-            Mostrar Legacy
+            {copyPt.showLegacy}
           </span>
         </Label>
       </Field>
@@ -204,12 +205,12 @@ function CatalogToolbar({
         onClick={() => setOrder(!order)}
       >
         {order ? <Check /> : <ArrowUpDown />}
-        {order ? "Concluir ordem" : "Reordenar"}
+        {order ? copyPt.finishOrder : copyPt.reorder}
       </Button>
       <TableExportButton
         source={{ listing: "Estágios", filters: { search, legacy } }}
         search={search}
-        criteria={[["Incluir legados", legacy ? "Sim" : "Não"]]}
+        criteria={[[copyPt.includeLegacy, legacy ? copyPt.yes : copyPt.no]]}
       />
     </div>
   );
@@ -233,18 +234,18 @@ function CatalogResults({
   if (error)
     return (
       <EmptyState
-        title="Não foi possível carregar o catálogo"
-        action={<Button onClick={retry}>Tentar novamente</Button>}
+        title={copyPt.couldNotLoadCatalog}
+        action={<Button onClick={retry}>{copyPt.tryAgain2}</Button>}
       />
     );
   if (empty)
     return (
       <EmptyState
-        title={term ? "Nenhum resultado" : "Nenhuma track disponível"}
+        title={term ? copyPt.noResults : copyPt.noTrackAvailable}
         action={
           term ? (
             <Button variant="secondary" onClick={() => change({ busca: "" })}>
-              Limpar busca
+              {copyPt.clearSearch}
             </Button>
           ) : undefined
         }

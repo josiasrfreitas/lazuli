@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../../i18n/pt";
 import { TableExportButton } from "~/components/table-export-button";
 import { type ReactElement } from "react";
 import { CircleCheck, Tags } from "lucide-react";
@@ -28,8 +28,8 @@ function SearchField({
   return (
     <div className="w-full sm:w-44 lg:w-64 2xl:w-80">
       <TableSearch
-        label="Buscar por pagador ou beneficiário"
-        placeholder="Buscar por pagador ou beneficiário"
+        label={copyPt.searchPerPayerOrPayee}
+        placeholder={copyPt.searchPerPayerOrPayee}
         maxLength={SEARCH_MAX_LENGTH}
         value={search}
         onCommit={onSearch}
@@ -44,7 +44,7 @@ function situationField(input: {
 }): TableFilterField {
   return {
     id: "situations",
-    label: "Situação",
+    label: copyPt.status,
     kind: "options",
     icon: CircleCheck,
     promoted: true,
@@ -64,7 +64,7 @@ function dueField(input: {
 }): TableFilterField {
   return {
     id: "due",
-    label: "Vencimento",
+    label: copyPt.dueDate,
     kind: "period",
     promoted: true,
     from: input.filters.dueFrom,
@@ -86,7 +86,7 @@ function originField(input: {
 }): TableFilterField {
   return {
     id: "origins",
-    label: "Origem",
+    label: copyPt.source2,
     kind: "options",
     icon: Tags,
     promoted: true,
@@ -103,7 +103,7 @@ function amountField(input: {
 }): TableFilterField {
   return {
     id: "amount",
-    label: "Valor (R$)",
+    label: copyPt.valueR,
     kind: "amount",
     from: input.filters.amountFrom,
     to: input.filters.amountTo,
@@ -180,10 +180,10 @@ function studentFilterFields({
   return [
     {
       id: "student",
-      label: "Aluno",
+      label: copyPt.student,
       kind: "options",
       promoted: true,
-      options: [{ id: filters.studentId, label: studentName ?? "Aluno selecionado" }],
+      options: [{ id: filters.studentId, label: studentName ?? copyPt.selectedStudent }],
       selected: [filters.studentId],
       onChange: (values) => onFilters({ studentId: values[0] ?? null }),
       onClear: () => onFilters({ studentId: null }),

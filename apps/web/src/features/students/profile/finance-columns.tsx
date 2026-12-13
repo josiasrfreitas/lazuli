@@ -1,3 +1,5 @@
+import { formatMessage } from "../../../i18n/format-message";
+import copyPt from "../../../i18n/pt";
 import { BookOpen, DollarSign, GraduationCap, Handshake, Paperclip } from "lucide-react";
 import type { ReactElement } from "react";
 import { Badge, Button, type DataTableColumn } from "@lazuli/ui";
@@ -25,19 +27,19 @@ export function financeColumns(options: FinanceColumnOptions): DataTableColumn<F
   return [
     {
       id: "kind",
-      header: "Tipo",
+      header: copyPt.type,
       width: "standard",
       cell: (row) => <ChargeKind row={row} />,
     },
     {
       id: "due",
-      header: overdue ? "Tempo em atraso" : "Vencimento",
+      header: overdue ? copyPt.timeInDelay : copyPt.dueDate,
       width: "medium",
       cell: (row) => <DueDate row={row} overdue={overdue} />,
     },
     {
       id: "amount",
-      header: "Valor nominal",
+      header: copyPt.nominalValue,
       width: "standard",
       numeric: true,
       cell: (row) => <InstallmentAmounts row={row} />,
@@ -45,7 +47,7 @@ export function financeColumns(options: FinanceColumnOptions): DataTableColumn<F
     ...conditionalFinanceColumns(mode),
     {
       id: "action",
-      header: <span className="sr-only">Ações</span>,
+      header: <span className="sr-only">{copyPt.actions}</span>,
       width: "wide",
       cell: (row) => <FinanceAction row={row} options={options} />,
     },
@@ -59,7 +61,7 @@ function conditionalFinanceColumns(
   if (mode === "standard" || mode === "paid")
     columns.push({
       id: "paid",
-      header: "Valor pago",
+      header: copyPt.valuePaid,
       width: "standard",
       numeric: true,
       cell: (row) => money(row.paidAmountCents),
@@ -68,13 +70,13 @@ function conditionalFinanceColumns(
     columns.push(
       {
         id: "paidOn",
-        header: "Data do pagamento",
+        header: copyPt.dateOfPayment,
         width: "medium",
         cell: (row) => formatDateOnlyBR(row.paidOn ?? undefined),
       },
       {
         id: "paymentMethods",
-        header: "Forma de pagamento",
+        header: copyPt.paymentMethod,
         width: "medium",
         cell: (row) => row.paymentMethodNames?.join(", ") || "—",
       },
@@ -82,7 +84,7 @@ function conditionalFinanceColumns(
   if (mode === "standard")
     columns.push({
       id: "status",
-      header: "Situação",
+      header: copyPt.status,
       width: "standard",
       cell: (row) => <InstallmentStatus row={row} />,
     });
@@ -102,10 +104,14 @@ function FinanceAction({
         <Button
           size="sm"
           variant="secondary"
-          aria-label={`Ver comprovante de ${row.payer.name}, vencimento ${formatDateOnlyBR(row.dueDate)}`}
+          aria-label={formatMessage(
+            copyPt.formatViewProofOfPaymentForDue,
+            row.payer.name,
+            formatDateOnlyBR(row.dueDate),
+          )}
           onClick={() => options.onViewProof(row)}
         >
-          <Paperclip aria-hidden="true" /> Ver comprovante
+          <Paperclip aria-hidden="true" /> {copyPt.seeProof}
         </Button>
       </div>
     );
@@ -116,17 +122,24 @@ function FinanceAction({
         size="sm"
         variant={row.installmentId === options.priorityId ? "primary" : "secondary"}
         onClick={() => options.onReceive(row)}
-        aria-label={`Receber ${row.origin === "MATERIAL" ? "material" : `parcela ${row.sequenceNumber}`} com vencimento em ${formatDateOnlyBR(row.dueDate)}`}
+        aria-label={formatMessage(
+          copyPt.formatCollectDueOn,
+          row.origin === "MATERIAL" ? "material" : `parcela ${row.sequenceNumber}`,
+          formatDateOnlyBR(row.dueDate),
+        )}
       >
-        <DollarSign aria-hidden="true" /> Receber
+        <DollarSign aria-hidden="true" /> {copyPt.receive}
       </Button>
       <Button
         size="sm"
         variant="ghost"
         onClick={() => options.onTreat(row)}
-        aria-label={`Negociar ou suspender ${row.origin === "MATERIAL" ? "cobrança de material" : `parcela ${row.sequenceNumber}`}`}
+        aria-label={formatMessage(
+          copyPt.formatNegotiateOrSuspend,
+          row.origin === "MATERIAL" ? copyPt.collectionOfMaterial : `parcela ${row.sequenceNumber}`,
+        )}
       >
-        <Handshake aria-hidden="true" /> Negociar
+        <Handshake aria-hidden="true" /> {copyPt.negotiate}
       </Button>
     </div>
   );
@@ -146,18 +159,20 @@ function ChargeKind({ row }: { row: FinanceInstallmentRow }): ReactElement {
 }
 
 function chargeKindDetail(row: FinanceInstallmentRow): string {
-  if (row.origin === "MATERIAL") return row.material?.name ?? "Material";
+  if (row.origin === "MATERIAL") return row.material?.name ?? copyPt.materials;
   return row.origin === "TUITION"
-    ? `Parcela ${row.sequenceNumber} de ${row.scheduleTotal}`
-    : "Cobrança única";
+    ? formatMessage(copyPt.formatInstallmentOf, row.sequenceNumber, row.scheduleTotal)
+    : copyPt.singleCollection;
 }
 
 function DueDate({ row, overdue }: { row: FinanceInstallmentRow; overdue: boolean }): ReactElement {
   return overdue ? (
     <div className="grid gap-1">
-      <span className="font-medium text-destructive">{row.overdueDays} dias em atraso</span>
+      <span className="font-medium text-destructive">
+        {row.overdueDays} {copyPt.daysInDelay}
+      </span>
       <span className="text-caption text-muted-foreground">
-        Venceu em {formatDateOnlyBR(row.dueDate)}
+        {copyPt.youOverdueIn} {formatDateOnlyBR(row.dueDate)}
       </span>
     </div>
   ) : (
@@ -173,7 +188,7 @@ function InstallmentAmounts({ row }: { row: FinanceInstallmentRow }): ReactEleme
       <span>{money(row.originalAmountCents)}</span>
       {row.collectibleBalanceCents > 0 && (
         <span className="text-caption text-muted-foreground">
-          Saldo {money(row.collectibleBalanceCents)}
+          {copyPt.balance} {money(row.collectibleBalanceCents)}
         </span>
       )}
     </div>

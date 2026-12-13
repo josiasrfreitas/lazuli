@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../../i18n/pt";
 import { SemesterBooks } from "./semester-books";
 import {
   useEffect,
@@ -62,10 +62,10 @@ type Props = {
 };
 
 const introductions: Record<SetupStep, string> = {
-  parties: "Defina quem paga e por quanto tempo vale o contrato.",
-  tuition: "Combine os valores e as datas de cobrança do ensino.",
-  material: "Escolha os livros e combine como cada um será pago.",
-  review: "Confira o combinado antes de concluir.",
+  parties: copyPt.defineWhoPaysHowLongContractWorth,
+  tuition: copyPt.combineValuesDatesCollectionEducation,
+  material: copyPt.chooseTheBooksAndAgreeOnHowToPay,
+  review: copyPt.checkOutTheDealBeforeYouFinish,
 };
 
 type SubmitContext = {
@@ -131,7 +131,7 @@ function createSubmitHandler(context: SubmitContext): (event: FormEvent<HTMLForm
     const { props, steps, fields, material, step, index, go, panel, setDueError } = context;
     if (props.pending || !props.offer.data) return;
     if (billingDueIsInvalid({ props, fields, step })) {
-      setDueError("Informe um vencimento válido a partir do início do contrato.");
+      setDueError(copyPt.pleaseReportValidDueDateFromStartContract);
       go("parties");
       focusPanel(panel.current, true);
       return;
@@ -349,7 +349,7 @@ function SetupAside({
   return (
     <aside className={styles.summary} data-expanded={open}>
       <div className={styles.summaryHeading}>
-        <h2>Resumo do contrato</h2>
+        <h2>{copyPt.summaryOfTheContract}</h2>
       </div>
       <button
         type="button"
@@ -358,7 +358,7 @@ function SetupAside({
         aria-controls={`${id}-summary`}
         onClick={onToggle}
       >
-        Resumo do contrato <ChevronDown aria-hidden="true" />
+        {copyPt.summaryOfTheContract} <ChevronDown aria-hidden="true" />
       </button>
       <div id={`${id}-summary`} className={styles.summaryContents}>
         <SetupSummary
@@ -464,12 +464,12 @@ function SetupHeader({
               onClearDueError();
             }}
           >
-            Renovar termos
+            {copyPt.renewTerms}
           </Button>
         )}
         {count > 1 && (
           <span>
-            {index + 1} de {count}
+            {index + 1} {copyPt.of} {count}
           </span>
         )}
       </div>
@@ -534,15 +534,15 @@ function SetupMaterialStep({
 }): ReactElement {
   const months = durationFromDates(formProps.fields);
   if (months < 1 || months > MAX_CONTRACT_MONTHS)
-    return <p>Defina a vigência do contrato para selecionar os livros.</p>;
+    return <p>{copyPt.setDurationContractSelectBooks}</p>;
   return <SemesterBooks {...formProps} material={material} billingDueDate={billingDueDate} />;
 }
 
 function nextButtonLabel(next: SetupStep | undefined, completeLabel: string): string {
   if (!next) return completeLabel;
-  if (next === "review") return "Conferir contrato";
-  if (next === "material") return "Ir para material";
-  return "Continuar";
+  if (next === "review") return copyPt.checkContract;
+  if (next === "material") return copyPt.goToMaterials;
+  return copyPt.continue;
 }
 
 function SetupFooter({
@@ -574,7 +574,7 @@ function SetupFooter({
           disabled={props.pending}
           onClick={props.onSaveWithout}
         >
-          Salvar sem contrato
+          {copyPt.saveUncontracted}
         </Button>
       )}
       <div className={styles.footerActions}>
@@ -585,7 +585,7 @@ function SetupFooter({
           disabled={props.pending}
           onClick={back}
         >
-          <ArrowLeft aria-hidden="true" /> Voltar
+          <ArrowLeft aria-hidden="true" /> {copyPt.back2}
         </Button>
         <Button
           form={id}
@@ -606,22 +606,22 @@ function OfferFeedback({ offer }: { offer: ContractOperation["offer"] }): ReactE
   if (offer.isPending)
     return (
       <p role="status" className={styles.help}>
-        Carregando condições…
+        {copyPt.loadingConditions}
       </p>
     );
   if (offer.isError)
     return (
       <ToastAlert variant="destructive">
-        Não foi possível carregar as condições.{" "}
+        {copyPt.couldNotLoadConditions}{" "}
         <Button type="button" variant="link" onClick={() => void offer.refetch()}>
-          Tentar novamente
+          {copyPt.tryAgain2}
         </Button>
       </ToastAlert>
     );
   if (!offer.data)
     return (
       <ToastAlert variant="warning" toastTimeout={0}>
-        Configure as condições financeiras em Ajustes para criar o contrato.
+        {copyPt.setFinancialConditionsInSettingsToCreateTheContract}
       </ToastAlert>
     );
   return null;

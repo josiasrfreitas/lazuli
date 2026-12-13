@@ -1,3 +1,5 @@
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@lazuli/ui";
@@ -15,11 +17,11 @@ export function CalendarMonthWeeks({
   onSelectDate: (date: string) => void;
 }): ReactElement {
   return (
-    <div className={styles.selector} role="group" aria-label="Semanas do mês">
+    <div className={styles.selector} role="group" aria-label={copyPt.weeksOfTheMonth}>
       <Button
         variant="ghost"
         size="icon-sm"
-        aria-label="Mês anterior"
+        aria-label={copyPt.previousMonth}
         onClick={() => onSelectDate(adjacentMonth(date, -1))}
       >
         <ChevronLeft />
@@ -34,7 +36,11 @@ export function CalendarMonthWeeks({
             type="button"
             className={styles.week}
             aria-pressed={week.from === monday(date)}
-            aria-label={`Semana de ${calendarDate(week.from, { day: "numeric", month: "long" })} a ${calendarDate(week.through, { day: "numeric", month: "long" })}`}
+            aria-label={formatMessage(
+              copyPt.formatWeekOfTo,
+              calendarDate(week.from, { day: "numeric", month: "long" }),
+              calendarDate(week.through, { day: "numeric", month: "long" }),
+            )}
             onClick={() => onSelectDate(week.selectDate)}
           >
             {calendarDate(week.from, { day: "2-digit" })}–
@@ -45,7 +51,7 @@ export function CalendarMonthWeeks({
       <Button
         variant="ghost"
         size="icon-sm"
-        aria-label="Próximo mês"
+        aria-label={copyPt.nextMonth}
         onClick={() => onSelectDate(adjacentMonth(date, 1))}
       >
         <ChevronRight />

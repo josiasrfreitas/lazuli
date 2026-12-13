@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../../i18n/pt";
 import { type ReactElement } from "react";
 import { ArrowLeft, BookOpen, CalendarClock, ChevronDown, MessageSquareText } from "lucide-react";
 import { Button } from "@lazuli/ui";
@@ -20,7 +21,7 @@ export function TimelineView({ vm }: { vm: WorkshopView }): ReactElement {
   return (
     <div className={styles.timelineLayout}>
       <div className={styles.stream}>
-        <h3>Intervenções e seus desdobramentos</h3>
+        <h3>{copyPt.interventionsAndTheirDevelopments}</h3>
         {cases.map((row) => (
           <article className={styles.timelineItem} key={row.id}>
             <div className={styles.timelineMarker}>
@@ -39,7 +40,7 @@ export function TimelineView({ vm }: { vm: WorkshopView }): ReactElement {
           </article>
         ))}
         {cases.length === 0 && <EmptyResults />}
-        <h3>Relatos das aulas</h3>
+        <h3>{copyPt.lessonReports}</h3>
         {occurrences.map((row) => (
           <article className={styles.timelineItem} key={row.id}>
             <div className={styles.timelineMarker}>
@@ -65,7 +66,7 @@ export function DossierView({ vm }: { vm: WorkshopView }): ReactElement {
   return (
     <div className={styles.dossier} data-detail={selection !== null}>
       <aside className={styles.recordRail}>
-        <h3>Intervenções</h3>
+        <h3>{copyPt.interventions}</h3>
         {cases.map((row) => (
           <CaseChoice
             key={row.id}
@@ -75,7 +76,7 @@ export function DossierView({ vm }: { vm: WorkshopView }): ReactElement {
           />
         ))}
         {cases.length === 0 && <EmptyResults />}
-        <h3>Ocorrências</h3>
+        <h3>{copyPt.incidents}</h3>
         {occurrences.map((row) => (
           <OccurrenceChoice
             key={row.id}
@@ -88,7 +89,7 @@ export function DossierView({ vm }: { vm: WorkshopView }): ReactElement {
         <div className={styles.mobileBack}>
           <Button variant="ghost" size="sm" onClick={() => setSelection(null)}>
             <ArrowLeft aria-hidden="true" />
-            Voltar aos registros
+            {copyPt.backToRecords}
           </Button>
         </div>
         {detail}
@@ -102,8 +103,8 @@ export function FocusView({ vm }: { vm: WorkshopView }): ReactElement {
   return (
     <div className={styles.focusLayout}>
       <div className={styles.focusQueue}>
-        <h3>{filter === "closed" ? "Revisitar resultados" : "O que precisa de atenção"}</h3>
-        <p>Escolha uma intervenção para continuar.</p>
+        <h3>{filter === "closed" ? copyPt.revisitResults : copyPt.whatNeedsAttention}</h3>
+        <p>{copyPt.chooseAnInterventionToContinue}</p>
         <div className={styles.focusChoices}>
           {cases
             .toSorted((left, right) => Number(isOverdue(right)) - Number(isOverdue(left)))
@@ -121,7 +122,7 @@ export function FocusView({ vm }: { vm: WorkshopView }): ReactElement {
       <div className={styles.focusDetail}>{detail}</div>
       <details className={styles.occurrenceShelf}>
         <summary>
-          Relatos das aulas · {occurrences.length}
+          {copyPt.lessonReportsWithSeparator} {occurrences.length}
           <ChevronDown aria-hidden="true" />
         </summary>
         {occurrences.map((row) => (
@@ -154,8 +155,8 @@ export function SelectedRecord({ vm }: { vm: WorkshopView }): ReactElement {
   return (
     <div className={styles.empty}>
       <MessageSquareText aria-hidden="true" />
-      <h3>Escolha um registro</h3>
-      <p>O relato e as ações aparecem aqui, dentro do perfil.</p>
+      <h3>{copyPt.chooseALog}</h3>
+      <p>{copyPt.theReportActionsAppearHereWithinProfile}</p>
     </div>
   );
 }
@@ -163,19 +164,16 @@ export function SelectedRecord({ vm }: { vm: WorkshopView }): ReactElement {
 function TimelineContext(): ReactElement {
   return (
     <aside className={styles.contextAside}>
-      <h3>Continuidade do cuidado</h3>
-      <p>
-        O relato preserva o que aconteceu. A intervenção reúne as ações combinadas para acompanhar a
-        aluna.
-      </p>
-      <h4>Na próxima revisão</h4>
-      <p>Confira o resultado do último combinado antes de definir um novo passo.</p>
+      <h3>{copyPt.continuityOfCare}</h3>
+      <p>{copyPt.theReportPreservesWhatHappenedInterventionActionsAccompanyStudent}</p>
+      <h4>{copyPt.nextRevision}</h4>
+      <p>{copyPt.checkOutResultLastCombinedBeforeSettingNewStep}</p>
       <div className={styles.reviewDate}>
         <CalendarClock aria-hidden="true" />
         <span>
-          Hoje no cenário
+          {copyPt.todayOnTheSet}
           <br />
-          <strong>13 de outubro de 2026</strong>
+          <strong>{copyPt.value13October2026}</strong>
         </span>
       </div>
     </aside>

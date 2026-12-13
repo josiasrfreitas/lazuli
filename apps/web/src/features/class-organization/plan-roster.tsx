@@ -1,5 +1,6 @@
 "use client";
-
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import { useState, type ReactElement } from "react";
 import { Badge, SegmentedControl, SegmentedControlItem } from "@lazuli/ui";
 import { ChevronRight } from "lucide-react";
@@ -19,12 +20,12 @@ import styles from "./plan-roster.module.css";
 
 type SelectPerson = (person: PanelPerson, origin: HTMLElement) => void;
 const statuses = [
-  ["all", "Todos"],
-  ["CONFIRMED", "Confirmado na turma"],
-  ["PRECONFIRMED", "Pré-confirmado"],
-  ["BLOCKED", "Continuidade bloqueada"],
-  ["PENDING", "A confirmar"],
-  ["risk", "Em risco"],
+  ["all", copyPt.allMasculine],
+  ["CONFIRMED", copyPt.confirmedInClass],
+  ["PRECONFIRMED", copyPt.preConfirmed],
+  ["BLOCKED", copyPt.continuityBlocked],
+  ["PENDING", copyPt.toConfirm],
+  ["risk", copyPt.atRisk],
 ] as const;
 type Entry = { row: Placement; reasons: AttentionReason[]; risks: Set<string> };
 
@@ -43,10 +44,10 @@ function studentLineLabel(
   { stage, average }: { stage: string | false; average: string | undefined },
 ): string {
   return [
-    `Revisar ${row.studentName}`,
+    formatMessage(copyPt.formatReview, row.studentName),
     stage,
     confirmationLabels[row.confirmation],
-    average && `Média ${average}`,
+    average && formatMessage(copyPt.formatAverage2, average),
     ...reasons.map((reason) => reason.label),
   ]
     .filter(Boolean)
@@ -66,7 +67,7 @@ function StudentLine({
   const blocked = row.confirmation === "BLOCKED";
   const attention = blocked ? reasons.filter((reason) => !reason.blocker) : reasons;
   const average = row.attention.gradeAverage?.toLocaleString("pt-BR", { maximumFractionDigits: 1 });
-  const stage = row.stageName ?? "Estágio a definir";
+  const stage = row.stageName ?? copyPt.stageTbd;
   return (
     <li>
       <button
@@ -87,7 +88,7 @@ function StudentLine({
           <StudentConfirmation entry={entry} />
         </span>
         <span className={styles.grade} data-low={entry.risks.has("lowGrade") || undefined}>
-          <span className={styles.mobileLabel}>Média </span>
+          <span className={styles.mobileLabel}>{copyPt.average} </span>
           {average ?? "—"}
         </span>
         <span className={styles.reasons} data-empty={attention.length === 0 || undefined}>
@@ -157,7 +158,7 @@ export function PlanRoster({
   );
   return (
     <div className={styles.roster}>
-      <section aria-label="Alunos da turma">
+      <section aria-label={copyPt.classStudents}>
         <RosterHeader
           status={status}
           risk={risk}
@@ -166,15 +167,16 @@ export function PlanRoster({
           update={(criteria) => filters.update(planId, criteria)}
         />
         <span className="sr-only" role="status">
-          {visible.length} {visible.length === 1 ? "aluno na lista" : "alunos na lista"}
+          {visible.length}{" "}
+          {visible.length === 1 ? copyPt.studentOnTheList : copyPt.studentsOnTheList}
         </span>
         {visible.length > 0 ? (
           <>
             <div className={styles.columns} aria-hidden="true">
-              <span>Aluno</span>
-              <span>Confirmação</span>
-              <span>Média</span>
-              <span>Pontos de atenção</span>
+              <span>{copyPt.student}</span>
+              <span>{copyPt.confirmation}</span>
+              <span>{copyPt.average}</span>
+              <span>{copyPt.attentionPoints}</span>
             </div>
             <ul className={styles.list}>
               {visible.map((entry) => (
@@ -190,14 +192,14 @@ export function PlanRoster({
         ) : (
           <p className={styles.empty}>
             {rows.length > 0
-              ? "Nenhum aluno corresponde ao filtro selecionado."
-              : "Nenhum aluno proposto para esta turma."}
+              ? copyPt.noStudentCorrespondsToTheSelectedFilter
+              : copyPt.noStudentProposedToThisClass}
           </p>
         )}
       </section>
       {leads.length > 0 && (
-        <section aria-label="Leads com turma proposta">
-          <h2 className={styles.leadsTitle}>Leads com turma proposta</h2>
+        <section aria-label={copyPt.leadsWithProposedClass}>
+          <h2 className={styles.leadsTitle}>{copyPt.leadsWithProposedClass}</h2>
           {leads.map((lead) => (
             <LeadItem key={lead.id} lead={lead} onSelect={onSelect} />
           ))}
@@ -220,12 +222,12 @@ function RosterHeader({
 }): ReactElement {
   return (
     <header className={styles.header}>
-      <h2>Alunos da turma</h2>
+      <h2>{copyPt.classStudents}</h2>
       <SegmentedControl
         value={status}
         size="sm"
         wrap
-        aria-label="Filtrar alunos da turma"
+        aria-label={copyPt.filterClassStudents}
         onValueChange={(value) => {
           update({ status: value ?? "all", risk: "all" });
         }}
@@ -240,7 +242,7 @@ function RosterHeader({
         <div className={styles.riskFilter}>
           <SelectControl
             name="formation-roster-risk"
-            label="Motivo do risco"
+            label={copyPt.reasonForRisk}
             choices={riskOptions}
             value={risk}
             onChange={(value) => update({ status, risk: value })}

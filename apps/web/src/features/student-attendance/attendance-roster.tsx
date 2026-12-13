@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../../i18n/pt";
 import type { JSX as ReactJSX } from "react";
 import { Hand, Link2, QrCode, RotateCcw, Search, UserCheck } from "lucide-react";
 import { Button, Input } from "@lazuli/ui";
@@ -40,8 +40,8 @@ export function RosterToolbar({
           <Input
             type="search"
             size="compact-responsive"
-            placeholder="Buscar aluno"
-            aria-label="Buscar aluno na chamada"
+            placeholder={copyPt.searchStudents}
+            aria-label={copyPt.searchStudentOnAttendance}
             value={search}
             onChange={(event) => setSearch(event.target.value)}
             onKeyDown={(event) => {
@@ -61,7 +61,7 @@ export function RosterToolbar({
           onClick={onMarkAll}
         >
           <UserCheck aria-hidden="true" />
-          Marcar todos presentes
+          {copyPt.markAllPresent}
         </Button>
       )}
       {dirty && (
@@ -73,7 +73,7 @@ export function RosterToolbar({
           onClick={onReset}
         >
           <RotateCcw aria-hidden="true" />
-          Desfazer
+          {copyPt.undo}
         </Button>
       )}
     </div>
@@ -101,12 +101,12 @@ export function AttendanceRoster({
     return (
       <p className={`${styles.roster} ${styles.empty}`}>
         {rows.length > 0
-          ? "Nenhum aluno com esse nome."
-          : "Não há alunos previstos para esta aula."}
+          ? copyPt.noStudentByThatName
+          : copyPt.thereAreNoStudentsScheduledForThisLesson}
       </p>
     );
   return (
-    <ul className={styles.roster} aria-label="Alunos da aula">
+    <ul className={styles.roster} aria-label={copyPt.studentsInTheLesson}>
       {visible.map((row) => (
         <RosterRow
           key={row.enrollmentId}
@@ -183,11 +183,11 @@ function MarkControl({
         data-value="present"
         aria-pressed={row.mark === "present"}
         aria-label={`Presente: ${row.name}`}
-        title="Presente"
+        title={copyPt.present}
         disabled={blocked}
         onClick={() => onMark(row.enrollmentId, true)}
       >
-        P
+        {copyPt.p}
       </button>
       <button
         type="button"
@@ -195,11 +195,11 @@ function MarkControl({
         data-value="absent"
         aria-pressed={row.mark === "absent"}
         aria-label={`Falta: ${row.name}`}
-        title="Falta"
+        title={copyPt.absence}
         disabled={blocked}
         onClick={() => onMark(row.enrollmentId, false)}
       >
-        F
+        {copyPt.f}
       </button>
     </div>
   );
@@ -216,7 +216,7 @@ function RowEvidence({
     return (
       <span className={styles.evidence} data-kind="manual">
         <Hand aria-hidden="true" />
-        Marcado por você
+        {copyPt.markedByYou}
       </span>
     );
   if (row.declaration) {
@@ -242,9 +242,9 @@ function RowRate({ rate }: { rate: AttendanceRate | undefined }): ReactJSX.Eleme
     <span
       className={styles.rate}
       data-tone={tone}
-      title="Frequência no semestre, até a última chamada confirmada"
+      title={copyPt.attendanceInTheSemesterUntilLastConfirmedAttendance}
     >
-      Freq. {formatAttendancePercent(rate.percent)}
+      {copyPt.att} {formatAttendancePercent(rate.percent)}
     </span>
   );
 }

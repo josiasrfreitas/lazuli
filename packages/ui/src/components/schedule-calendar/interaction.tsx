@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt.json";
 import {
   createContext,
   useContext,
@@ -46,7 +47,7 @@ export function CalendarBlock({ event }: EventProps<WeeklyBlock>): ReactNode {
         onClick={(click) => interaction.onOverflow(event, click.detail === 0)}
       >
         <strong>+{event.lessons.length}</strong>
-        <span>Mais</span>
+        <span>{copyPt.more}</span>
       </button>
     );
   const context: CalendarEventRenderContext = {

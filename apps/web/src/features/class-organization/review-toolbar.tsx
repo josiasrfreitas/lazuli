@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import { useId, useState } from "react";
 import { ReviewReasonFilter } from "./review-reason-filter";
 import { normalizeSearch } from "@lazuli/domain";
@@ -28,30 +29,30 @@ import styles from "./review.module.css";
 
 const scopeOptions = {
   all: {
-    label: "Todos",
-    description: "Alunos e interessados do período, incluindo as saídas registradas.",
+    label: copyPt.allMasculine,
+    description: copyPt.studentsInterestedPersonsPeriodIncludingRegisteredExits,
   },
   ready: {
-    label: "Pré-confirmados",
-    description: "Podem seguir com a própria turma e aguardam confirmação.",
+    label: copyPt.preConfirmed2,
+    description: copyPt.youCanGoAheadOwnClassWaitConfirmation,
   },
   blocked: {
-    label: "Continuidade bloqueada",
-    description: "Há um impedimento para o aluno seguir com a própria turma.",
+    label: copyPt.continuityBlocked,
+    description: copyPt.theresHindranceStudentMoveHisOwnClass,
   },
   published: {
-    label: "Confirmados na turma",
-    description: "O vínculo com a turma já foi efetivado ou agendado.",
+    label: copyPt.confirmedInClassPlural,
+    description: copyPt.theLinkClassHasAlreadyBeenEffectedOrScheduled,
   },
   pending: {
-    label: "Em revisão",
-    description: "Aguardam confirmação, incluindo pré-confirmados e alunos com impedimentos.",
+    label: copyPt.inRevision,
+    description: copyPt.theyreWaitingConfirmationIncludingPreConfirmedStudentsDisabledStudents,
   },
 } satisfies Record<ReviewScope, { label: string; description: string }>;
 const sortChoices = [
-  { value: "destino", label: "Turma A–Z" },
-  { value: "nome", label: "Nome do aluno" },
-  { value: "vigencia", label: "Vigência mais próxima" },
+  { value: "destino", label: copyPt.classAz },
+  { value: "nome", label: copyPt.studentName },
+  { value: "vigencia", label: copyPt.nearestDuration },
 ] as const;
 type ToolbarProps = {
   board: OrganizationBoard;
@@ -84,15 +85,12 @@ type StageLabels = {
 function recordOriginStage(row: Placement, { pastStages, codes }: StageLabels): void {
   if (!row.sourceStageId) return;
   if (row.sourceStageCode) codes.set(row.sourceStageId, row.sourceStageCode);
-  pastStages.set(row.sourceStageId, row.sourceStageName ?? row.sourceStageCode ?? "A definir");
+  pastStages.set(row.sourceStageId, row.sourceStageName ?? row.sourceStageCode ?? copyPt.tbd);
 }
 
 function recordStage(row: Placement, labels: StageLabels): void {
   if (!row.declinedAt)
-    labels.stages.set(
-      row.stageId ?? REVIEW_NO_STAGE,
-      row.stageName ?? row.stageCode ?? "A definir",
-    );
+    labels.stages.set(row.stageId ?? REVIEW_NO_STAGE, row.stageName ?? row.stageCode ?? copyPt.tbd);
   if (row.stageId && row.stageCode) labels.codes.set(row.stageId, row.stageCode);
   recordOriginStage(row, labels);
 }
@@ -104,7 +102,7 @@ function stageLabels(board: OrganizationBoard): StageLabels {
   for (const lead of board.waitingLeads) {
     stages.set(
       lead.stageId ?? REVIEW_NO_STAGE,
-      lead.stage?.name ?? lead.stage?.internalCode ?? "A definir",
+      lead.stage?.name ?? lead.stage?.internalCode ?? copyPt.tbd,
     );
     if (lead.stageId && lead.stage) codes.set(lead.stageId, lead.stage.internalCode);
   }
@@ -177,27 +175,30 @@ function filterFields({ board, ...controls }: ToolbarProps): TableFilterField[] 
     {
       kind: "toggle",
       id: "precisaTurma",
-      label: "Precisa escolher turma",
+      label: copyPt.youNeedToPickAClass,
       checked: criteria.precisaTurma,
       onChange: (value) => change({ precisaTurma: value }),
       onClear: () => change({ precisaTurma: false }),
     },
     {
       ...singleChoice(
-        { key: "destinoVinculo", label: "Turma de destino", options: destinations },
+        { key: "destinoVinculo", label: copyPt.destinationClass, options: destinations },
         controls,
       ),
       searchOptions: (query: string) => findReviewClasses(destinations, query),
     },
     {
       ...singleChoice(
-        { key: "origemVinculo", label: "Turma de origem", options: origins },
+        { key: "origemVinculo", label: copyPt.originClass, options: origins },
         controls,
       ),
       searchOptions: (query: string) => findReviewClasses(origins, query),
     },
     {
-      ...singleChoice({ key: "professorVinculo", label: "Docente", options: teachers }, controls),
+      ...singleChoice(
+        { key: "professorVinculo", label: copyPt.teacher, options: teachers },
+        controls,
+      ),
       searchOptions: (query) =>
         teachers.filter((teacher) =>
           normalizeSearch(teacher.label).includes(normalizeSearch(query)),
@@ -206,23 +207,23 @@ function filterFields({ board, ...controls }: ToolbarProps): TableFilterField[] 
     {
       kind: "options",
       id: "modalidadeVinculo",
-      label: "Modalidade",
+      label: copyPt.format2,
       selectionMode: "multiple",
       selected: criteria.modalidadeVinculo?.split("|") ?? [],
       onChange: (ids) => change({ modalidadeVinculo: ids.join("|") || null }),
       onClear: () => change({ modalidadeVinculo: null }),
       options: [
-        { id: "REGULAR", label: "Regular" },
+        { id: "REGULAR", label: copyPt.regular },
         { id: "PERSONALIZED", label: "PPT" },
         { id: "VIP", label: "VIP" },
       ],
     },
     stageField(
-      { key: "estagioVinculo", label: "Estágio de destino", items: stages, codes },
+      { key: "estagioVinculo", label: copyPt.destinationStage, items: stages, codes },
       controls,
     ),
     stageField(
-      { key: "estagioOrigem", label: "Estágio de origem", items: pastStages, codes },
+      { key: "estagioOrigem", label: copyPt.stageOfOrigin, items: pastStages, codes },
       controls,
     ),
   ];
@@ -242,16 +243,16 @@ function ScopeFilter({
   const choices = scopes.map((value) => ({
     value,
     ...(ended && value === "pending"
-      ? { label: "Sem alocação", description: "O período terminou sem confirmação de turma." }
+      ? { label: copyPt.noAllocation, description: copyPt.thePeriodEndedWithoutConfirmationOfClass }
       : scopeOptions[value]),
   }));
   return (
     <Popover open={scopeOpen} onOpenChange={setScopeOpen}>
       <PopoverTrigger render={<Button size="sm" variant="secondary" />}>
-        <ListFilter /> Situação do aluno
+        <ListFilter /> {copyPt.studentStatus}
         {scope !== "all" && ` · ${choices.find((item) => item.value === scope)?.label}`}
       </PopoverTrigger>
-      <PopoverContent align="start" size="lg" aria-label="Situação do aluno">
+      <PopoverContent align="start" size="lg" aria-label={copyPt.studentStatus}>
         <div className={styles.scopeList}>
           {choices.map(({ value, label, description }) => (
             <Button
@@ -301,9 +302,9 @@ function ClassRiskFilter({
   return (
     <Popover>
       <PopoverTrigger render={<Button size="sm" variant="secondary" />}>
-        <ListFilter /> Turmas em risco {riskCount > 0 && `(${riskCount})`}
+        <ListFilter /> {copyPt.classesAtRisk} {riskCount > 0 && `(${riskCount})`}
       </PopoverTrigger>
-      <PopoverContent align="start" aria-label="Turmas em risco">
+      <PopoverContent align="start" aria-label={copyPt.classesAtRisk}>
         <div className="grid gap-3">
           <label className="flex items-start gap-2">
             <Checkbox
@@ -311,9 +312,9 @@ function ClassRiskFilter({
               onCheckedChange={(value) => change({ turmasEmRisco: Boolean(value) })}
             />
             <span>
-              Abaixo do limite
+              {copyPt.underTheLimit}
               <small className="block text-muted-foreground">
-                Menos de {riskLimit} alunos previstos.
+                {copyPt.lessThan} {riskLimit} {copyPt.studentsPlanned}
               </small>
             </span>
           </label>
@@ -323,10 +324,10 @@ function ClassRiskFilter({
               onCheckedChange={(value) => change({ reducaoSignificativa: Boolean(value) })}
             />
             <span>
-              Redução significativa
+              {copyPt.significantReduction}
               <small className="block text-muted-foreground">
-                Queda de pelo menos 25% da turma anterior e de pelo menos{" "}
-                {Math.max(2, Math.ceil(riskLimit / 2))} alunos.
+                {copyPt.fallLeast25PercentPreviousClassPercentPreviousClass}{" "}
+                {Math.max(2, Math.ceil(riskLimit / 2))} {copyPt.studentsLabel}
               </small>
             </span>
           </label>
@@ -346,8 +347,8 @@ export function ReviewToolbar(props: ToolbarProps): ReactElement {
           size="sm"
           leadingIcon={<Search />}
           autoComplete="off"
-          aria-label="Buscar aluno ou turma"
-          placeholder="Buscar aluno ou turma"
+          aria-label={copyPt.searchStudentOrClass}
+          placeholder={copyPt.searchStudentOrClass}
           value={criteria.busca}
           onChange={(event) => change({ busca: event.target.value })}
         />
@@ -376,7 +377,7 @@ export function ReviewToolbar(props: ToolbarProps): ReactElement {
         <ArrowDownWideNarrow size={16} aria-hidden="true" />
         <SelectControl
           name="review-sort"
-          label="Ordenar vínculos"
+          label={copyPt.sortLinks}
           hideLabel
           value={criteria.ordemVinculos}
           choices={[...sortChoices]}

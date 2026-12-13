@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import { STUDENT_STATUS_LABELS } from "@lazuli/validators";
 import type { RouterOutputs } from "@lazuli/api";
 import { AnalyticsRecords } from "./analytics-records";
@@ -14,24 +15,21 @@ export function OverdueStudents(): ReactElement {
     <section className={styles.panel}>
       <header className={styles.header}>
         <div>
-          <h2>Alunos com contrato em atraso</h2>
-          <p>
-            Saldo vencido hoje, frequência nos últimos 30 dias e último aviso automático das
-            parcelas em aberto.
-          </p>
+          <h2>{copyPt.studentsWithDelayedContract}</h2>
+          <p>{copyPt.balanceOverdueTodayAttendanceLast30NoticeOpenInstallments}</p>
         </div>
         <Link
           className="text-sm text-interactive hover:underline"
           href="/recebiveis?status=vencidas"
         >
-          Abrir recebíveis
+          {copyPt.openReceptibles}
         </Link>
       </header>
       {query.data ? (
         query.data.length > 0 ? (
           <OverdueTable rows={query.data} />
         ) : (
-          <p>Nenhum aluno com contrato em atraso.</p>
+          <p>{copyPt.noStudentWithALateContract}</p>
         )
       ) : (
         <QueryNotice failed={query.isError} retry={() => void query.refetch()} />
@@ -48,11 +46,11 @@ function OverdueTable({
   return (
     <AnalyticsRecords
       rows={rows}
-      label="Alunos com contrato em atraso"
+      label={copyPt.studentsWithDelayedContract}
       columns={[
         {
           id: "name",
-          header: "Aluno",
+          header: copyPt.student,
           width: "wide",
           cell: (row) => (
             <Link
@@ -63,34 +61,38 @@ function OverdueTable({
             </Link>
           ),
         },
-        { id: "status", header: "Situação", cell: (row) => STUDENT_STATUS_LABELS[row.status] },
+        { id: "status", header: copyPt.status, cell: (row) => STUDENT_STATUS_LABELS[row.status] },
         {
           id: "balance",
-          header: "Saldo vencido",
+          header: copyPt.overdueBalance,
           numeric: true,
           cell: (row) => formatBRLFromCents(row.balance),
         },
         {
           id: "days",
-          header: "Maior atraso",
+          header: copyPt.longerDelay,
           numeric: true,
-          cell: (row) => <span className={styles.warning}>{row.days} dias</span>,
+          cell: (row) => (
+            <span className={styles.warning}>
+              {row.days} {copyPt.days}
+            </span>
+          ),
         },
         {
           id: "attendance",
-          header: "Frequência",
+          header: copyPt.attendance,
           numeric: true,
           cell: (row) => formatAttendancePercent(row.attendance),
         },
         {
           id: "score",
-          header: "Health score",
+          header: copyPt.healthScore,
           numeric: true,
           cell: (row) => row.score ?? "—",
         },
         {
           id: "notice",
-          header: "Último aviso",
+          header: copyPt.lastWarning,
           cell: (row) => (row.lastNotice ? formatDateOnlyBR(row.lastNotice) : "—"),
         },
       ]}

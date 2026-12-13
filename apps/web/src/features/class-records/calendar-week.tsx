@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../../i18n/pt";
 import { useEffect, useLayoutEffect, useRef, type ReactElement, type RefObject } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@lazuli/ui";
@@ -35,11 +35,11 @@ export function CalendarWeek({
 }: CalendarWeekInput): ReactElement {
   const { rail, onScroll, move } = useWeekRail({ from, onChangeWeek });
   return (
-    <div className={styles.week} data-compact={compact} role="group" aria-label="Dias da semana">
+    <div className={styles.week} data-compact={compact} role="group" aria-label={copyPt.weekdays}>
       <Button
         variant="ghost"
         size="icon-sm"
-        aria-label="Semana anterior"
+        aria-label={copyPt.previousWeek}
         onClick={(event) => move(-1, event.detail > 0)}
       >
         <ChevronLeft />
@@ -59,7 +59,7 @@ export function CalendarWeek({
       <Button
         variant="ghost"
         size="icon-sm"
-        aria-label="Próxima semana"
+        aria-label={copyPt.nextWeek}
         onClick={(event) => move(1, event.detail > 0)}
       >
         <ChevronRight />

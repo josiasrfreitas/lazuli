@@ -1,3 +1,4 @@
+import copyPt from "../../../i18n/pt";
 import type { ReactElement, ReactNode } from "react";
 import { RefreshCw } from "lucide-react";
 import { Button, InlineSkeleton, ToastAlert } from "@lazuli/ui";
@@ -7,7 +8,7 @@ export function ProfileLoading(): ReactElement {
     <div role="status" className="grid gap-4 py-6">
       <InlineSkeleton className="h-8 w-48" />
       <InlineSkeleton className="h-4 w-64" />
-      <span className="sr-only">Carregando informações do aluno</span>
+      <span className="sr-only">{copyPt.loadingStudentInformation}</span>
     </div>
   );
 }
@@ -26,7 +27,7 @@ export function ProfileError({
         <p>{message}</p>
         <Button variant="secondary" size="sm" onClick={onRetry} disabled={isRetrying}>
           <RefreshCw aria-hidden="true" />
-          {isRetrying ? "Tentando novamente…" : "Tentar novamente"}
+          {isRetrying ? copyPt.tryingAgainEllipsis : copyPt.tryAgain2}
         </Button>
       </div>
     </ToastAlert>

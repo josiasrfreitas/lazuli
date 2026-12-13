@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 import { Field, Label, FormRow, SelectionValue } from "@lazuli/ui";
 import { trpc } from "~/lib/trpc";
@@ -16,22 +17,22 @@ export function ContractSelectedStudent({
   const profile = trpc.students.byId.useQuery({ id });
   const contact = profile.data?.contact;
   const values = [
-    ["CPF ou RG", contact?.documentNumber],
-    ["Nascimento", contact?.birthDate ? formatDateOnlyBR(contact.birthDate) : ""],
-    ["Telefone", contact?.phone],
-    ["E-mail", contact?.email],
+    [copyPt.cpfOrRg, contact?.documentNumber],
+    [copyPt.dateOfBirth, contact?.birthDate ? formatDateOnlyBR(contact.birthDate) : ""],
+    [copyPt.phone, contact?.phone],
+    [copyPt.email, contact?.email],
   ];
   return (
     <div className="grid gap-3">
       <Field>
-        <Label>Aluno</Label>
+        <Label>{copyPt.student}</Label>
         <SelectionValue value={name} onClear={onClear} clearLabel="Limpar aluno e seus dados" />
       </Field>
       <FormRow columns={2}>
         {values.map(([label, value]) => (
           <Field key={label}>
             <Label>{label}</Label>
-            <SelectionValue value={value || (profile.isFetching ? "Carregando…" : "")} />
+            <SelectionValue value={value || (profile.isFetching ? copyPt.loadingProgress : "")} />
           </Field>
         ))}
       </FormRow>

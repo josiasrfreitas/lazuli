@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import type { ReactElement, ReactNode } from "react";
 import type { ClassRecordContent } from "@lazuli/validators";
 import { Field, Label, SegmentedControl, SegmentedControlItem } from "@lazuli/ui";
@@ -61,14 +62,14 @@ export function ContentFields({
       <ActivityKind prefix={prefix} value={value} update={update} />
       {value.kind === "ASSESSMENT" && (
         <p className="text-caption text-muted-foreground">
-          Descreva a avaliação realizada nesta aula.
+          {copyPt.describeTheAssessmentPerformedInThisLesson}
         </p>
       )}
       {planning}
       <NarrativeField
         name={`${prefix}-account`}
-        label="O que foi realizado"
-        placeholder="Ex.: revisamos perguntas sobre a rotina e praticamos entrevistas em duplas"
+        label={copyPt.whatWasAccomplished}
+        placeholder={copyPt.eGWeReviewQuestionsAboutPracticeInterviewsPairs}
         value={value.account}
         onChange={(next) => update("account", next)}
         error={errors[`${prefix}-account`]}
@@ -90,7 +91,7 @@ function ActivityKind({
 }): ReactElement {
   return (
     <Field>
-      <Label id={`${prefix}-kind-label`}>Tipo de atividade</Label>
+      <Label id={`${prefix}-kind-label`}>{copyPt.typeOfActivity}</Label>
       <div className="min-w-0">
         <SegmentedControl
           size="sm"

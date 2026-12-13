@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import { useEffect, useState, type ReactElement, type Dispatch, type SetStateAction } from "react";
 import { ArrowLeft, Check, FileText, Plus } from "lucide-react";
 import { Button, ToastAlert } from "@lazuli/ui";
@@ -19,9 +20,9 @@ export async function captureFetch(
   });
   if (!response.ok) {
     if (response.status === SESSION_GONE)
-      throw new Error("Sessão encerrada. Abra um novo QR code no cadastro.");
+      throw new Error(copyPt.sessionEndedOpenNewQrCodeRegistrationForm);
     const error = (await response.json()) as { message?: string };
-    throw new Error(error.message ?? "Não foi possível enviar. Tente novamente.");
+    throw new Error(error.message ?? copyPt.couldNotSendTryAgain);
   }
   return response;
 }
@@ -56,11 +57,11 @@ export function MobileUploadPage({
   return (
     <CapturePageFrame>
       <header className="grid gap-2">
-        <h1>{selected?.label ?? "Enviar documentos"}</h1>
+        <h1>{selected?.label ?? copyPt.sendDocuments}</h1>
         <p>
           {model.token
-            ? "Os arquivos aparecem no cadastro aberto no computador."
-            : "Abra esta página pelo QR code do cadastro."}
+            ? copyPt.theFilesAppearOpenLogComputer
+            : copyPt.openPageThroughQrCodeRegistration}
         </p>
       </header>
       {error && <ToastAlert variant="warning">{error}</ToastAlert>}
@@ -91,8 +92,7 @@ function useMobileUpload(endpoint: string): MobileUploadModel {
           setError("");
         }
       } catch (error_) {
-        if (active)
-          setError(error_ instanceof Error ? error_.message : "Sem conexão. Tente novamente.");
+        if (active) setError(error_ instanceof Error ? error_.message : copyPt.noConnection);
       }
     }
     void refresh();
@@ -139,13 +139,13 @@ function MobileUploadContent({
   } = model;
   if (!files)
     return (
-      <p role="status">{error ? "Confira o link ou gere um novo QR code." : "Abrindo sessão…"}</p>
+      <p role="status">{error ? copyPt.checkOutLinkOrGenerateNewQrCode : copyPt.openingSession}</p>
     );
   if (selected)
     return (
       <>
         <Button variant="ghost" disabled={busy} onClick={() => setSelected(null)}>
-          <ArrowLeft /> Todos os documentos
+          <ArrowLeft /> {copyPt.allDocuments}
         </Button>
         <MobileFileEditor
           key={selected.id}
@@ -192,14 +192,14 @@ function MobileUploadList({
     <>
       {received && (
         <p role="status" className="flex items-center gap-2 text-body">
-          <Check /> Arquivo recebido no cadastro.
+          <Check /> {copyPt.fileReceivedOnTheRecord}
         </p>
       )}
       {!choosing && files.length === 0 ? (
         <AttachmentEmpty>
           <Button onClick={() => setChoosing(true)}>
             <Plus />
-            Adicionar primeiro anexo
+            {copyPt.addFirstAttachment}
           </Button>
         </AttachmentEmpty>
       ) : (
@@ -214,7 +214,7 @@ function MobileUploadList({
       )}
       {files.length > 0 && (
         <section className="grid gap-2">
-          <h2 className="text-h3">Arquivos no cadastro</h2>
+          <h2 className="text-h3">{copyPt.filesInTheRegister}</h2>
           <ul className="max-h-80 divide-y overflow-y-auto overscroll-contain scrollbar-subtle">
             {files.map((file) => (
               <li key={file.id} className="break-words py-3 text-body">

@@ -1,3 +1,5 @@
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 import { Field, FieldError, Input, Label } from "@lazuli/ui";
 import { maskDateBR } from "~/lib/masks";
@@ -26,11 +28,11 @@ export function AssessmentGradeFields(props: Props): ReactElement {
 function GradeScoreField({ id, grade, index, errors, disabled, onChange }: Props): ReactElement {
   return (
     <Field>
-      <Label htmlFor={`${id}-score`}>Nota</Label>
+      <Label htmlFor={`${id}-score`}>{copyPt.grade}</Label>
       <Input
         id={`${id}-score`}
         name={`score-${index}`}
-        aria-label={`Nota de ${COMPETENCE_LABELS[grade.competence]}`}
+        aria-label={formatMessage(copyPt.formatGradeFor, COMPETENCE_LABELS[grade.competence])}
         size="xs"
         inputMode="decimal"
         autoComplete="off"
@@ -49,15 +51,18 @@ function GradeScoreField({ id, grade, index, errors, disabled, onChange }: Props
 function GradeDateField({ id, grade, index, errors, disabled, onChange }: Props): ReactElement {
   return (
     <Field>
-      <Label htmlFor={`${id}-date`}>Data da avaliação</Label>
+      <Label htmlFor={`${id}-date`}>{copyPt.dateOfAssessment}</Label>
       <Input
         id={`${id}-date`}
         name={`date-${index}`}
-        aria-label={`Data da avaliação de ${COMPETENCE_LABELS[grade.competence]}`}
+        aria-label={formatMessage(
+          copyPt.formatAssessmentDateFor,
+          COMPETENCE_LABELS[grade.competence],
+        )}
         size="xs"
         inputMode="numeric"
         autoComplete="off"
-        placeholder="dd/mm/aaaa"
+        placeholder={copyPt.ddMmYyyyLabel}
         value={grade.date}
         disabled={disabled}
         invalid={Boolean(errors[`grades.${index}.assessedOn`])}
@@ -72,14 +77,14 @@ function GradeDateField({ id, grade, index, errors, disabled, onChange }: Props)
 function GradeRecoveryField({ id, grade, index, errors, disabled, onChange }: Props): ReactElement {
   return (
     <Field>
-      <Label htmlFor={`${id}-reason`}>Recuperação realizada</Label>
+      <Label htmlFor={`${id}-reason`}>{copyPt.recoveryCarriedOut}</Label>
       <Input
         id={`${id}-reason`}
         name={`reason-${index}`}
         size="xs"
         value={grade.reason}
         disabled={disabled}
-        placeholder="Ex.: revisão orientada e nova prova"
+        placeholder={copyPt.eGTargetedReviewAndNewTest}
         invalid={Boolean(errors[`grades.${index}.reason`])}
         onChange={(event) => onChange("reason", event.target.value)}
       />

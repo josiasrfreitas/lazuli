@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import { useState, type ReactElement } from "react";
 import { Check, ChevronDown, LocateFixed, MapPin, ShieldCheck } from "lucide-react";
 import {
@@ -25,14 +26,14 @@ const MAX_RADIUS = 1000;
 const LABELS: Record<Exclude<keyof Values, "addressLabel">, string> = {
   latitude: "Latitude",
   longitude: "Longitude",
-  radiusMeters: "Raio",
-  maxAccuracyMeters: "Precisão GPS",
+  radiusMeters: copyPt.radius,
+  maxAccuracyMeters: copyPt.gpsPrecision,
 };
 const PLACEHOLDERS: Record<Exclude<keyof Values, "addressLabel">, string> = {
   latitude: "Ex.: -9,6000",
   longitude: "Ex.: -35,7500",
-  radiusMeters: "Ex.: 100",
-  maxAccuracyMeters: "Ex.: 50",
+  radiusMeters: copyPt.example100,
+  maxAccuracyMeters: copyPt.eG50,
 };
 
 export function AttendanceSettingsForm({ model }: { model: SettingsModel }): ReactElement {
@@ -50,7 +51,7 @@ export function AttendanceSettingsForm({ model }: { model: SettingsModel }): Rea
       ref={model.formRef}
       className={styles.workspace}
       noValidate
-      aria-label="Localização da escola"
+      aria-label={copyPt.schoolLocation}
       onSubmit={(event) => {
         event.preventDefault();
         if (!busy) model.submit();
@@ -61,14 +62,14 @@ export function AttendanceSettingsForm({ model }: { model: SettingsModel }): Rea
           <div className={styles.titleIcon}>
             <MapPin aria-hidden="true" />
           </div>
-          <h2>Localização da escola</h2>
+          <h2>{copyPt.schoolLocation}</h2>
         </header>
         <SchoolAddressField model={model} search={search} busy={busy} />
         <AttendanceAreaFields model={model} radius={radius} busy={busy} />
         <AdvancedSettings model={model} disabled={busy} />
         <div className={styles.applicationNote}>
           <ShieldCheck aria-hidden="true" />
-          <p>Novos links presenciais usam esta área.</p>
+          <p>{copyPt.newFaceToFaceLinksUseThisArea}</p>
         </div>
       </div>
       <SchoolLocationMap
@@ -93,14 +94,14 @@ function SchoolAddressField({
   busy: boolean;
 }): ReactElement {
   return (
-    <FormSection title="Endereço da escola">
+    <FormSection title={copyPt.addressOfTheSchool}>
       <div className={styles.searchRow}>
         <Field name="schoolAddress">
-          <Label className="sr-only">Buscar endereço da escola</Label>
+          <Label className="sr-only">{copyPt.findSchoolAddress}</Label>
           <SearchSelect
             size="sm"
             name="schoolAddress"
-            placeholder="Rua, número e cidade"
+            placeholder={copyPt.streetNumberAndCity}
             showSearchIcon
             value={search.selected}
             query={search.query}
@@ -113,7 +114,7 @@ function SchoolAddressField({
             failed={search.failed}
             disabled={busy}
             invalid={Boolean(model.errors.latitude)}
-            emptyMessage="Nenhum endereço encontrado. Tente incluir a cidade."
+            emptyMessage={copyPt.noAddressFoundTryIncludingTheCity}
           />
           <FieldError match={Boolean(search.error || model.errors.latitude)}>
             {search.error || model.errors.latitude}
@@ -123,8 +124,8 @@ function SchoolAddressField({
           type="button"
           size="icon-sm"
           variant="ghost"
-          aria-label="Usar localização atual"
-          title={model.locating ? "Localizando…" : "Usar localização atual"}
+          aria-label={copyPt.useCurrentLocation}
+          title={model.locating ? copyPt.locating : copyPt.useCurrentLocation}
           disabled={busy}
           onClick={() => void model.locate()}
         >
@@ -134,7 +135,7 @@ function SchoolAddressField({
       {model.point && (
         <div className={styles.selectedAddress}>
           <Check aria-hidden="true" />
-          <p>{model.fields.addressLabel || "Ponto definido no mapa"}</p>
+          <p>{model.fields.addressLabel || copyPt.pointDefinedInTheMap}</p>
         </div>
       )}
       {model.locationError && (
@@ -156,12 +157,12 @@ function AttendanceAreaFields({
   busy: boolean;
 }): ReactElement {
   return (
-    <FormSection title="Área de presença">
+    <FormSection title={copyPt.attendanceArea}>
       <div className={styles.areaFields}>
         <SettingInput model={model} name="radiusMeters" disabled={busy} unit="m" />
         <SettingInput model={model} name="maxAccuracyMeters" disabled={busy} unit="m" />
       </div>
-      <div className={styles.presets} aria-label="Sugestões de raio">
+      <div className={styles.presets} aria-label={copyPt.lightningSuggestions}>
         {RADIUS_PRESETS.map((preset) => (
           <Button
             type="button"
@@ -172,12 +173,12 @@ function AttendanceAreaFields({
             disabled={busy}
             onClick={() => model.change("radiusMeters", String(preset))}
           >
-            {preset} m
+            {preset} {copyPt.m}
           </Button>
         ))}
       </div>
       <p className="text-caption text-muted-foreground">
-        Precisão GPS: margem de erro aceita na localização do aluno.
+        {copyPt.gpsPrecisionErrorMarginAcceptedInStudentLocation}
       </p>
     </FormSection>
   );
@@ -198,11 +199,11 @@ function SettingsFooter({ model, busy }: { model: SettingsModel; busy: boolean }
       <div className={styles.footerActions}>
         {model.dirty && (
           <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={model.reset}>
-            Descartar alterações
+            {copyPt.discardChanges}
           </Button>
         )}
         <Button type="submit" size="sm" disabled={busy || !model.dirty}>
-          {model.save.isPending ? "Salvando…" : "Salvar localização"}
+          {model.save.isPending ? copyPt.savingEllipsis : copyPt.saveLocation}
         </Button>
       </div>
     </footer>
@@ -214,14 +215,12 @@ function SaveFeedback({ model }: { model: SettingsModel }): ReactElement {
     return (
       <p className="text-caption text-success">
         <Check aria-hidden="true" />
-        Localização salva.
+        {copyPt.locationSaved}
       </p>
     );
   return (
     <p className="text-caption text-muted-foreground">
-      {model.dirty
-        ? "Alterações ainda não salvas"
-        : "Ajuste o ponto e confira a área antes de salvar."}
+      {model.dirty ? copyPt.changesNotYetSaved : copyPt.adjustThePointAndCheckTheAreaBeforeSaving}
     </p>
   );
 }
@@ -242,11 +241,11 @@ function AdvancedSettings({
       onToggle={(event) => setExpanded(event.currentTarget.open)}
     >
       <summary>
-        Opções avançadas
+        {copyPt.advancedOptions}
         <ChevronDown aria-hidden="true" />
       </summary>
       <div className={styles.advancedBody}>
-        <FormSection title="Coordenadas da entrada">
+        <FormSection title={copyPt.entryCoordinates}>
           <FormRow>
             <SettingInput model={model} name="latitude" disabled={disabled} />
             <SettingInput model={model} name="longitude" disabled={disabled} />

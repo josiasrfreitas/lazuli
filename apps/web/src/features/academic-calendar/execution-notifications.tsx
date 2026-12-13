@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../../i18n/pt";
 import { useEffect } from "react";
 import type { RouterOutputs } from "@lazuli/api";
 import { createJobNotifier } from "~/features/shared/job-toast";
@@ -13,12 +13,12 @@ const STATUS_POLL_MS = 3000;
 const MAX_STATUS_REQUESTS = 100;
 const notifier = createJobNotifier();
 const messages: Record<NoticeState, string> = {
-  PENDING: "Calendário salvo. Chamando o reforço…",
-  QUEUED: "Já entrou na fila. A agenda já já fica em dia.",
-  RUNNING: "Ajustando as datas. Cada aula no seu quadrado…",
-  SUCCEEDED: "Tudo nos conformes. A agenda agradece!",
-  FAILED: "A atualização tropeçou. Vamos tentar de novo?",
-  UNAVAILABLE: "Calendário salvo. O processamento ficou sem sinal.",
+  PENDING: copyPt.calendarSavedCallingBackup,
+  QUEUED: copyPt.youreAlreadyInLineTheSchedulesAlreadyUp,
+  RUNNING: copyPt.adjustingDatesAndSchedulingLessons,
+  SUCCEEDED: copyPt.everythingsInAccordance,
+  FAILED: copyPt.theUpdateFailedTryAgain,
+  UNAVAILABLE: copyPt.calendarSavedLostConnectionWhileProcessing,
 };
 
 export function notifyCalendarExecution(input: {
@@ -35,9 +35,7 @@ export function notifyCalendarExecution(input: {
     title: messages[input.state],
     outcome,
     description:
-      outcome === "error"
-        ? "A solicitação foi preservada. Confira as pendências no calendário e tente novamente."
-        : input.reason,
+      outcome === "error" ? copyPt.requestHasBeenPreservedCheckDosCalendarTryAgain : input.reason,
   });
 }
 

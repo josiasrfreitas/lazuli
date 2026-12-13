@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import { type ReactElement, useState } from "react";
 import { Field, FieldError, Label, SearchSelect, type SearchSelectOption } from "@lazuli/ui";
 import { trpc } from "~/lib/trpc";
@@ -15,12 +16,12 @@ export function TeacherPicker({
   const query = trpc.teachers.options.useQuery({ date, search });
   return (
     <Field>
-      <Label>Docente</Label>
+      <Label>{copyPt.teacher}</Label>
       <SearchSelect
         showSearchIcon={showSearchIcon}
         size="compact-responsive"
         name="teacherId"
-        placeholder="Buscar docente por nome"
+        placeholder={copyPt.searchingForTeacherByName}
         query={search}
         value={value}
         options={(query.data ?? []).map((teacher) => ({ id: teacher.id, label: teacher.name }))}

@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../../i18n/pt";
 import { RecordTabs, RecordTabsList } from "~/components/record-tabs";
 
 import { useEffect, useState, type ReactElement, type ReactNode } from "react";
@@ -457,7 +458,7 @@ function StudentHeaderActions({
         />
       ) : (
         <Button size="sm" disabled>
-          <CalendarDays aria-hidden="true" /> Agenda
+          <CalendarDays aria-hidden="true" /> {copyPt.schedule}
         </Button>
       )}
       {renewalAction}
@@ -473,23 +474,23 @@ function StudentTabsNavigation({
   showPlanning: boolean;
 }): ReactElement {
   return (
-    <RecordTabsList label="Seções do aluno">
+    <RecordTabsList label={copyPt.studentSections}>
       <TabsTab value={OVERVIEW_SECTION} disabled={disabled}>
-        <LayoutDashboard aria-hidden="true" /> Visão geral
+        <LayoutDashboard aria-hidden="true" /> {copyPt.overview}
       </TabsTab>
       <TabsTab value="cadastro">
-        <UserRound aria-hidden="true" /> Cadastro
+        <UserRound aria-hidden="true" /> {copyPt.registration}
       </TabsTab>
       <TabsTab value={PEDAGOGY_SECTION} disabled={disabled}>
-        <BookOpen aria-hidden="true" /> Pedagógico
+        <BookOpen aria-hidden="true" /> {copyPt.academics}
       </TabsTab>
       {showPlanning && (
         <TabsTab value={PLANNING_SECTION} disabled={disabled}>
-          <CalendarDays aria-hidden="true" /> Planejamento
+          <CalendarDays aria-hidden="true" /> {copyPt.planning}
         </TabsTab>
       )}
       <TabsTab value="financeiro" disabled={disabled}>
-        <Wallet aria-hidden="true" /> Financeiro
+        <Wallet aria-hidden="true" /> {copyPt.finance}
       </TabsTab>
     </RecordTabsList>
   );

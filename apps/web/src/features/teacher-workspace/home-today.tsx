@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 import Link from "next/link";
 import { ArrowRight, CalendarDays, ClipboardCheck, MapPin, Video } from "lucide-react";
@@ -45,7 +46,7 @@ function entries(agenda: Agenda): Entry[] {
       id: row.id,
       kind: "lesson",
       title: row.className,
-      context: [row.stageName, row.format === "ONLINE" ? "Online" : "Presencial"]
+      context: [row.stageName, row.format === "ONLINE" ? copyPt.online : copyPt.inPerson]
         .filter(Boolean)
         .join(" · "),
       startTime: row.startTime,
@@ -59,7 +60,7 @@ function entries(agenda: Agenda): Entry[] {
       id: row.id,
       kind: "appointment",
       title: row.student.name,
-      context: "Atendimento",
+      context: copyPt.service,
       startTime: row.startTime,
       endTime: row.endTime,
       href: `/professor/atendimentos?encontro=${row.id}`,
@@ -68,7 +69,7 @@ function entries(agenda: Agenda): Entry[] {
     id: row.id,
     kind: "experimental",
     title: row.candidate.fullName,
-    context: row.kind === "PLACEMENT" ? "Nivelamento" : "Aula experimental",
+    context: row.kind === "PLACEMENT" ? copyPt.placementTest : copyPt.trialLesson,
     startTime: row.startTime,
     endTime: row.endTime,
     href: `/professor/experimentais?encontro=${row.id}`,
@@ -96,15 +97,15 @@ export function HomeToday({ date }: { date: string }): ReactElement {
   if (query.isPending) return <TodaySkeleton />;
   if (query.isError)
     return (
-      <Panel title="Hoje">
+      <Panel title={copyPt.today}>
         <p className={styles.quiet} role="alert">
-          Não foi possível carregar as aulas de hoje.{" "}
+          {copyPt.weCouldnTLoadTodaysLessons}{" "}
           <button
             type="button"
             className={styles.inlineAction}
             onClick={() => void query.refetch()}
           >
-            Tentar novamente
+            {copyPt.tryAgain2}
           </button>
         </p>
       </Panel>
@@ -115,21 +116,21 @@ export function HomeToday({ date }: { date: string }): ReactElement {
   const others = rows.filter((row) => row !== focus);
   if (rows.length === 0)
     return (
-      <Panel title="Hoje" description="Sem aulas nem atendimentos na sua agenda.">
+      <Panel title={copyPt.today} description={copyPt.noLessonsNoAppointmentsOnYourSchedule}>
         <Link href="/professor/agenda" className={styles.inlineLink}>
           <CalendarDays aria-hidden="true" className="size-4" />
-          Abrir agenda da semana
+          {copyPt.openWeeksSchedule}
         </Link>
       </Panel>
     );
   return (
     <section className={styles.today} aria-labelledby="teacher-today-title">
       <h2 id="teacher-today-title" className="sr-only">
-        Hoje
+        {copyPt.today}
       </h2>
       {focus?.lesson && <FocusLesson entry={focus} lesson={focus.lesson} clock={clock} />}
       {others.length > 0 && (
-        <ul className={styles.todayList} aria-label="Outros compromissos de hoje">
+        <ul className={styles.todayList} aria-label={copyPt.otherCommitmentsToday}>
           {others.map((row) => (
             <li key={`${row.kind}-${row.id}`}>
               <Link href={row.href} className={styles.todayRow}>
@@ -183,7 +184,7 @@ function FocusLesson({
       </p>
       <Link href={entry.href} className={styles.focusAction}>
         <ClipboardCheck aria-hidden="true" className="size-5" />
-        {recorded ? "Revisar chamada" : "Fazer chamada"}
+        {recorded ? copyPt.reviewAttendance : copyPt.makeAttendance}
       </Link>
     </article>
   );
@@ -192,10 +193,10 @@ function FocusLesson({
 function EntryBadge({ entry, clock }: { entry: Entry; clock: string }): ReactElement | null {
   if (entry.kind !== "lesson") return <Badge variant="info">{entry.context}</Badge>;
   const state = entry.lesson?.state;
-  if (state === "RECORDED") return <Badge variant="success">Registrada</Badge>;
+  if (state === "RECORDED") return <Badge variant="success">{copyPt.registered}</Badge>;
   if (entry.endTime <= clock || state === "PENDING")
-    return <Badge variant="warning">Sem chamada</Badge>;
-  return <Badge variant="neutral">Agendada</Badge>;
+    return <Badge variant="warning">{copyPt.attendanceNotTaken}</Badge>;
+  return <Badge variant="neutral">{copyPt.scheduledFeminine}</Badge>;
 }
 
 function TodaySkeleton(): ReactElement {
@@ -204,7 +205,7 @@ function TodaySkeleton(): ReactElement {
       className={styles.focus}
       role="status"
       aria-busy="true"
-      aria-label="Carregando aulas de hoje"
+      aria-label={copyPt.loadingLessonsToday}
     >
       <InlineSkeleton className="h-4 w-24 rounded-sm" />
       <InlineSkeleton className="h-7 w-48 rounded-sm" />
@@ -214,6 +215,6 @@ function TodaySkeleton(): ReactElement {
 }
 
 function focusLabel({ live, upcoming }: { live: boolean; upcoming: boolean }): string {
-  if (live) return "Agora";
-  return upcoming ? "Próxima aula" : "Aguardando chamada";
+  if (live) return copyPt.now;
+  return upcoming ? copyPt.nextLesson : copyPt.waitingAttendance;
 }

@@ -1,5 +1,6 @@
 "use client";
-
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import type { Dispatch, JSX as ReactJSX, SetStateAction } from "react";
 import { useEffect, useState, type FormEvent } from "react";
 import {
@@ -154,14 +155,14 @@ function useScheduleCalendar(props: ScheduleProps, state: ScheduleState): Schedu
       date: day.date,
       startTime: "00:00",
       endTime: "24:00",
-      label: `Escola fechada: ${day.reason}`,
+      label: formatMessage(copyPt.formatSchoolClosed, day.reason),
     })),
   ];
   const events: CalendarEvent[] = (calendar.data?.visits ?? []).map((visit) => ({
     ...visit,
     title: visit.label,
     disabled: true,
-    disabledReason: "Este lead já tem um atendimento neste horário.",
+    disabledReason: copyPt.thisLeadAlreadyHasAAppointmentAtThisTime,
   }));
   return {
     calendarWindow,
@@ -189,14 +190,14 @@ function intervalError(
 ): string | undefined {
   const { now, calendar } = context;
   if (!timePattern.test(range.startTime) || !timePattern.test(range.endTime))
-    return "Informe início e término em hh:mm.";
-  if (range.endTime <= range.startTime) return "O término deve ser posterior ao início.";
+    return copyPt.enterStartAndEndAtHhMm;
+  if (range.endTime <= range.startTime) return copyPt.theEndMustBeAfterTheBeginning4;
   if (`${range.date} ${range.startTime}` <= `${now.date} ${now.time}`)
-    return "Escolha um horário que ainda não começou.";
+    return copyPt.pickATimeThatHasntStartedYet;
   if (!calendarCoversRange(range, calendar))
-    return "Consulte o período na agenda antes de confirmar.";
+    return copyPt.pleaseReferPeriodScheduleBeforeConfirming;
   if (calendar.pendingPlacement)
-    return "Este lead já tem um nivelamento agendado. Conclua ou cancele o atendimento anterior.";
+    return copyPt.leadAlreadyHasScheduledPlacementTestCancelPreviousAppointment;
   const conflict = calendar.blocked.find(
     (item) =>
       item.date === range.date && item.startTime < range.endTime && range.startTime < item.endTime,
@@ -341,7 +342,7 @@ function useScheduleActions(input: {
     event.preventDefault();
     if (pending) return;
     if (!validation.parsedDate) {
-      errors.report([{ path: ["date"], message: "Informe uma data válida: dd/mm/aaaa." }]);
+      errors.report([{ path: ["date"], message: copyPt.enterAValidDateInDdMmYyyyFormat }]);
       return;
     }
     const parsed = placementScheduleSchema.safeParse({
@@ -359,7 +360,7 @@ function useScheduleActions(input: {
   const message =
     validation.selectionError ||
     errors.fields.schedule ||
-    (calendar.pendingPlacement ? "Este lead já tem um nivelamento agendado." : undefined);
+    (calendar.pendingPlacement ? copyPt.thisLeadAlreadyHasAPlacementTestScheduled : undefined);
   return { errors, save, pending, requestClose, ...edits, submit, message };
 }
 

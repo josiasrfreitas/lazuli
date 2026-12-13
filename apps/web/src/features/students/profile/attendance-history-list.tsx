@@ -1,3 +1,5 @@
+import { formatMessage } from "../../../i18n/format-message";
+import copyPt from "../../../i18n/pt";
 import type { ReactElement } from "react";
 import { Check, X, CircleDashed, Ban } from "lucide-react";
 import { Badge, Button, Pagination } from "@lazuli/ui";
@@ -14,10 +16,10 @@ const DAY = new Intl.DateTimeFormat("pt-BR", {
   timeZone: "UTC",
 });
 const STATUS = {
-  PRESENT: { label: "Presença", variant: "success", icon: Check },
-  ABSENT: { label: "Falta", variant: "warning", icon: X },
-  PENDING: { label: "Chamada pendente", variant: "neutral", icon: CircleDashed },
-  CANCELLED: { label: "Aula cancelada", variant: "neutral", icon: Ban },
+  PRESENT: { label: copyPt.attendance3, variant: "success", icon: Check },
+  ABSENT: { label: copyPt.absence, variant: "warning", icon: X },
+  PENDING: { label: copyPt.pendingAttendance, variant: "neutral", icon: CircleDashed },
+  CANCELLED: { label: copyPt.lessonCancelled, variant: "neutral", icon: Ban },
 } as const;
 
 export function AttendanceHistoryList({
@@ -38,15 +40,19 @@ export function AttendanceHistoryList({
   if (error)
     return (
       <div role="alert" className="grid justify-items-start gap-3 py-6">
-        <p>Não foi possível carregar a frequência.</p>
+        <p>{copyPt.couldNotLoadAttendance}</p>
         <Button variant="secondary" onClick={onRetry}>
-          Tentar novamente
+          {copyPt.tryAgain2}
         </Button>
       </div>
     );
   if (!data) return <AttendanceHistoryLoading />;
   return (
-    <section aria-label="Aulas e presenças do aluno" aria-busy={fetching} className="min-w-0">
+    <section
+      aria-label={copyPt.lessonsAndAttendanceRecordsOfTheStudent}
+      aria-busy={fetching}
+      className="min-w-0"
+    >
       {data.rows.length > 0 ? (
         <ol className={styles.list}>
           {data.rows.map((row) => (
@@ -55,7 +61,7 @@ export function AttendanceHistoryList({
         </ol>
       ) : (
         <p role="status" className="py-8 text-sm text-muted-foreground">
-          {status === "ALL" ? "Nenhuma aula neste período." : "Nenhuma aula com esta situação."}
+          {status === "ALL" ? copyPt.noLessonsAtThisTime : copyPt.noLessonsInThisStatus}
         </p>
       )}
       <footer className={styles.footer}>
@@ -85,12 +91,14 @@ function AttendanceLesson({ row }: { row: AttendanceRow }): ReactElement {
       </span>
       <div className={styles.status}>
         <Badge variant={STATUS[row.status].variant}>
-          {row.status === "PENDING" && row.confirmed ? "Sem registro" : STATUS[row.status].label}
+          {row.status === "PENDING" && row.confirmed ? copyPt.noLog : STATUS[row.status].label}
         </Badge>
         {row.compensatedMinutes > 0 && (
           <span className={styles.compensation}>
-            {row.compensatedMinutes === row.minutes ? "Falta reposta" : "Reposição parcial"}
-            {` · ${row.compensatedMinutes}/${row.minutes} min`}
+            {row.compensatedMinutes === row.minutes
+              ? copyPt.absenceMadeUp
+              : copyPt.partialMakeupLesson}
+            {formatMessage(copyPt.formatMin, row.compensatedMinutes, row.minutes)}
           </span>
         )}
       </div>

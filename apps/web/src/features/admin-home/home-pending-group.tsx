@@ -1,4 +1,6 @@
 "use client";
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import {
   Fragment,
   useEffect,
@@ -35,10 +37,10 @@ const SKELETON_ROWS = 4;
 /** Ask for the next page while this much of the list is still below the fold. */
 const PREFETCH_MARGIN = "0px 0px 160px 0px";
 const TIER_WORDS: Record<UrgencyTier, string> = {
-  critical: "crítico",
-  attention: "atenção",
+  critical: copyPt.critical,
+  attention: copyPt.attention2,
   info: "acompanhar",
-  calm: "no prazo",
+  calm: copyPt.withinTheTimeLimit,
 };
 /** Only these tiers earn the gold stripe (frontend README, "Attention gold"). */
 const GOLD_TONES: ReadonlySet<UrgencyTier> = new Set(["critical", "attention"]);
@@ -109,7 +111,10 @@ export function PendingAccordionGroup({
           aria-expanded={open}
           aria-controls={id}
           aria-describedby={hint}
-          title={`Clique para abrir ou fechar · duplo clique ou Shift+Enter abre ${meta.destination.label}`}
+          title={formatMessage(
+            copyPt.formatClickToExpandOrCollapseDoubleClickOrPress,
+            meta.destination.label,
+          )}
           // The second click of a double click must not undo the first one.
           onClick={(event: MouseEvent) => {
             if (event.detail > 1) return;
@@ -155,7 +160,9 @@ function GroupSubtitle({ parts }: { parts: PendingSubtitle }): ReactElement {
 function GroupSummary({ group }: { group: PendingGroupView }): ReactElement {
   return (
     <span className={styles.summary}>
-      <span>{group.total === null ? "Carregando…" : plural(group.total, group.meta.noun)}</span>
+      <span>
+        {group.total === null ? copyPt.loadingProgress : plural(group.total, group.meta.noun)}
+      </span>
       {group.amount && <strong> · {group.amount}</strong>}
     </span>
   );
@@ -163,7 +170,7 @@ function GroupSummary({ group }: { group: PendingGroupView }): ReactElement {
 
 function GroupCount({ total, tone }: { total: number | null; tone: UrgencyTier }): ReactElement {
   if (total === null)
-    return <span className={styles.countSkeleton} role="status" aria-label="Carregando" />;
+    return <span className={styles.countSkeleton} role="status" aria-label={copyPt.loading} />;
   return (
     <span className={styles.count} data-tone={tone}>
       {total.toLocaleString("pt-BR")}
@@ -172,7 +179,7 @@ function GroupCount({ total, tone }: { total: number | null; tone: UrgencyTier }
 }
 
 function DestinationLink({ meta }: { meta: PendingGroupMeta }): ReactElement {
-  const label = `Abrir ${meta.destination.label}`;
+  const label = formatMessage(copyPt.formatOpen, meta.destination.label);
   return (
     <Button
       nativeButton={false}
@@ -274,9 +281,9 @@ function CaseRows({
   if (state.status === "error")
     return (
       <Feedback>
-        Não foi possível carregar os casos.{" "}
+        {copyPt.couldNotLoadCases}{" "}
         <button type="button" onClick={state.retry}>
-          Tentar novamente
+          {copyPt.tryAgain2}
         </button>
       </Feedback>
     );
@@ -289,7 +296,10 @@ function CaseRows({
     );
   return (
     <>
-      <ul className={styles.rows} aria-label={`Casos de ${group.meta.title}`}>
+      <ul
+        className={styles.rows}
+        aria-label={formatMessage(copyPt.formatCasesFor, group.meta.title)}
+      >
         {rows.map((row) => (
           <CaseRow key={row.id} row={row} />
         ))}
@@ -300,9 +310,9 @@ function CaseRows({
       {state.more === "loading" && <RowSkeleton rows={2} />}
       {state.more === "error" && (
         <Feedback>
-          Não foi possível carregar mais casos.{" "}
+          {copyPt.couldNotLoadMoreCases}{" "}
           <button type="button" onClick={state.retry}>
-            Tentar novamente
+            {copyPt.tryAgain2}
           </button>
         </Feedback>
       )}
@@ -385,7 +395,7 @@ function TierFilter({
     <div
       className={styles.filters}
       role="group"
-      aria-label="Filtrar por urgência. Clique de novo no filtro ativo para ver todos."
+      aria-label={copyPt.filterUrgencyClickAgainActiveFilterSeeAll}
     >
       {URGENT_TONES.filter((tone) => tally(tone) > 0).map((tone) => (
         <FilterChip
@@ -427,7 +437,7 @@ function FilterChip({
 
 export function RowSkeleton({ rows }: { rows: number }): ReactElement {
   return (
-    <div className={styles.skeleton} role="status" aria-label="Carregando casos do grupo">
+    <div className={styles.skeleton} role="status" aria-label={copyPt.loadingGroupCases}>
       {Array.from({ length: rows }, (_value, index) => (
         <span key={index} className={styles.skeletonRow} aria-hidden="true">
           <span data-size="name" />

@@ -1,5 +1,6 @@
 "use client";
-
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import type { JSX as ReactJSX } from "react";
 import { useState } from "react";
 import {
@@ -70,19 +71,17 @@ export function CandidateVisits({ candidate }: { candidate: Candidate }): ReactJ
 }
 
 function EmptyVisits({ candidate }: { candidate: Candidate }): ReactJSX.Element {
-  let description = "Este lead não possui agendamentos registrados.";
+  let description = copyPt.thisLeadHasNoRegisteredSchedules;
   if (candidate.status === "WAITING") {
     description =
       candidate.englishExperience === "SOME"
-        ? "Agende o nivelamento para definir o estágio ou uma experimental para conhecer a escola."
-        : "Agende uma experimental para conhecer a escola. Os encontros e registros aparecerão aqui.";
+        ? copyPt.schedulePlacementTestDefineStageOrGetKnowSchool
+        : copyPt.scheduleTrialGetKnowSchoolMeetingsWillAppearHere;
   }
   return (
     <div className={styles.empty}>
       <CalendarDays aria-hidden="true" />
-      <h3>
-        {candidate.status === "WAITING" ? "O primeiro encontro começa aqui" : "Nenhum agendamento"}
-      </h3>
+      <h3>{candidate.status === "WAITING" ? copyPt.theFirstDateStartsHere : copyPt.noSchedule2}</h3>
       <p>{description}</p>
     </div>
   );
@@ -150,7 +149,7 @@ function CandidateVisitItem({
       <EventMain visit={visit} candidate={candidate} onAction={onAction} />
       {visit.needsReschedule && (
         <ToastAlert variant="warning">
-          O encontro mudou ou ficou sem docente. Remarque esta experimental.
+          {copyPt.theMeetingChangedOrWasLeftWithoutATeacher}
         </ToastAlert>
       )}
       {visit.notes && <p className={styles.eventNotes}>{visit.notes}</p>}
@@ -206,7 +205,7 @@ function EventContent({
   return (
     <div className={styles.eventContent}>
       <div className={styles.eventHeading}>
-        <h3>{isPlacement ? "Nivelamento" : "Aula experimental"}</h3>
+        <h3>{isPlacement ? copyPt.placementTest : copyPt.trialLesson}</h3>
         <Badge variant={status.variant}>{status.label}</Badge>
       </div>
       <div className={styles.eventMeta}>
@@ -216,18 +215,18 @@ function EventContent({
         </span>
         <span>
           {visit.format === "ONLINE" ? <Video aria-hidden="true" /> : <MapPin aria-hidden="true" />}
-          {visit.format === "ONLINE" ? "Online" : "Presencial"}
+          {visit.format === "ONLINE" ? copyPt.online : copyPt.inPerson}
         </span>
       </div>
       <p className={styles.teacher}>
         <UserRound aria-hidden="true" />
-        {visit.teacherName ?? "Docente a definir"}
+        {visit.teacherName ?? copyPt.teacherTbd}
       </p>
       {!isPlacement && (
         <p className={styles.eventDetail}>
           {visit.kind === "TRIAL"
-            ? (visit.class?.portalClassName ?? "Em turma")
-            : "Encontro individual"}
+            ? (visit.class?.portalClassName ?? copyPt.inClass)
+            : copyPt.individualMeeting}
           {visit.previousVisitId && " · Remarcada"}
         </p>
       )}
@@ -287,7 +286,7 @@ function EventFooterAction({
       size="compact-responsive"
       onClick={() => onAction({ kind: "outcome", visit })}
     >
-      {visit.status === "SCHEDULED" ? "Registrar comparecimento" : "Ver registro"}
+      {visit.status === "SCHEDULED" ? copyPt.registerAttendance : copyPt.viewLog}
       <ArrowUpRight />
     </Button>
   );
@@ -302,21 +301,21 @@ function placementActionLabel({
   status: Candidate["status"];
   canUpload: boolean;
 }): string {
-  if (canUpload) return "Anexar prova";
-  if (visit.assessment?.stageId) return "Ver resultado";
-  if (visit.assessment && status !== "ARCHIVED") return "Corrigir prova";
-  return "Abrir atendimento";
+  if (canUpload) return copyPt.attachTest;
+  if (visit.assessment?.stageId) return copyPt.viewResult;
+  if (visit.assessment && status !== "ARCHIVED") return copyPt.fixTest;
+  return copyPt.openAppointment;
 }
 
 function EventNextStep({ visit }: { visit: Visit }): ReactJSX.Element {
-  if (visit.status === "CANCELLED") return <p>Agendamento encerrado.</p>;
-  if (visit.status === "ABSENT") return <p>O lead não compareceu.</p>;
+  if (visit.status === "CANCELLED") return <p>{copyPt.scheduleIsClosed}</p>;
+  if (visit.status === "ABSENT") return <p>{copyPt.theLeadDidnTShowUp}</p>;
   if (visit.kind !== "PLACEMENT")
     return (
       <p>
         {visit.status === "ATTENDED"
-          ? "Comparecimento registrado."
-          : "Registre a participação após o encontro."}
+          ? copyPt.apparitionRecorded
+          : copyPt.registerYourParticipationAfterTheMeeting}
       </p>
     );
   if (visit.assessment?.stage)
@@ -329,8 +328,8 @@ function EventNextStep({ visit }: { visit: Visit }): ReactJSX.Element {
   return (
     <p>
       {visit.assessment
-        ? "Prova anexada. Falta registrar o estágio."
-        : "A prova e a correção definem o estágio."}
+        ? copyPt.testAttachedStageIsMissing
+        : copyPt.theTestAndTheCorrectionDefineTheStage}
     </p>
   );
 }
@@ -373,7 +372,11 @@ function VisitMenu({
           <Button
             variant="ghost"
             size="icon-compact-responsive"
-            aria-label={`Ações da aula de ${dateLabel(visit.date)} às ${visit.startTime}`}
+            aria-label={formatMessage(
+              copyPt.formatActionsForTheLessonOnAt,
+              dateLabel(visit.date),
+              visit.startTime,
+            )}
           />
         }
       >
@@ -386,14 +389,14 @@ function VisitMenu({
               render={<Button variant="ghost" size="sm" />}
               onClick={() => onAction({ kind: "reschedule", visit })}
             >
-              Remarcar
+              {copyPt.reschedule}
             </PopoverClose>
           )}
           <PopoverClose
             render={<Button variant="destructive-ghost" size="sm" />}
             onClick={() => onAction({ kind: "cancel", visit })}
           >
-            Cancelar aula
+            {copyPt.cancelLesson}
           </PopoverClose>
         </div>
       </PopoverContent>

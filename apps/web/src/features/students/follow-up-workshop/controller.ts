@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../../i18n/pt";
 import { useState, type Dispatch, type SetStateAction } from "react";
 import {
   initialWorkshopState,
@@ -15,25 +16,21 @@ export const DIRECTIONS: { id: Direction; title: string; description: string; tr
   [
     {
       id: "timeline",
-      title: "Linha do tempo",
-      description:
-        "A história da aluna organiza o trabalho. Relatos e intervenções são abertos no próprio fluxo.",
-      tradeoff: "Bom para reconstruir o contexto; históricos extensos pedem busca e filtros.",
+      title: copyPt.timeline,
+      description: copyPt.studentsHistoryOrganizesWorkReportsInterventionsOpenedFlowItself,
+      tradeoff: copyPt.goodRebuildContextExtensiveHistoryCallsSearchFilters,
     },
     {
       id: "dossier",
-      title: "Mesa de acompanhamento",
-      description:
-        "Escolha um registro à esquerda e trabalhe no detalhe sem perder a lista de vista.",
-      tradeoff: "Bom para alternar entre casos; no celular, lista e detalhe viram duas etapas.",
+      title: copyPt.monitoringTable,
+      description: copyPt.chooseRecordLeftWorkDetailWithoutLosingListViews,
+      tradeoff: copyPt.goodSwitchBetweenCasesMobilePhoneSawTwoSteps,
     },
     {
       id: "focus",
-      title: "Próximo passo",
-      description:
-        "O que precisa de atenção vem primeiro. Cada intervenção apresenta o combinado e a próxima ação.",
-      tradeoff:
-        "Bom para a rotina de revisão; o histórico fica em segundo plano, mas sempre acessível.",
+      title: copyPt.nextStep,
+      description: copyPt.whatNeedsAttentionComesFirstEachAgreedNextAction,
+      tradeoff: copyPt.goodReviewRoutineHistoryBackgroundButAlwaysAccessible,
     },
   ];
 type Controller = {

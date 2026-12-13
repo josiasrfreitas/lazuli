@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../../i18n/pt";
 import type { JSX as ReactJSX } from "react";
 import type { RouterOutputs } from "@lazuli/api";
 import { FileAttachmentDialog } from "@lazuli/ui";
@@ -19,18 +19,16 @@ type PlacementUpload = (
 ) => Promise<RouterOutputs["admissions"]["placementUpload"]>;
 const attachmentCopy = {
   ORIGINAL: {
-    title: "Anexar prova de nivelamento",
-    description: "Envie a prova aplicada para registrar a correção neste atendimento.",
-    successTitle: "Prova anexada",
-    successDescription:
-      "A prova está disponível. O próximo passo é registrar o estágio indicado na correção.",
+    title: copyPt.attachPlacementTest,
+    description: copyPt.sendAppliedTestRegisterCorrectionAppointment,
+    successTitle: copyPt.attachedTest,
+    successDescription: copyPt.testAvailableNextStepRecordStageIndicatedCorrection,
   },
   CORRECTED: {
-    title: "Anexar prova corrigida",
-    description: "Envie a versão com as correções do docente. Este anexo é opcional.",
-    successTitle: "Prova corrigida anexada",
-    successDescription:
-      "A versão corrigida está disponível junto à prova aplicada neste atendimento.",
+    title: copyPt.attachTestCorrected,
+    description: copyPt.sendVersionTeachersCorrectionsAttachmentOptional,
+    successTitle: copyPt.attachedCorrectedTest,
+    successDescription: copyPt.correctedVersionAvailableNextTestAppliedAppointment,
   },
 } as const;
 
@@ -88,7 +86,7 @@ export function PlacementAttachmentDialog({
       description={copy.description}
       target={{
         name: person,
-        description: "Atendimento de nivelamento",
+        description: copyPt.placementTestAppointment,
         detail: `${dateLabel(visit.date)} · ${visit.startTime}–${visit.endTime} · ${formatLabel(visit.format)}`,
       }}
       accept="application/pdf,image/jpeg,image/png"

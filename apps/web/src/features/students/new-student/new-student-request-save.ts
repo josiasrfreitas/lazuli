@@ -1,3 +1,4 @@
+import copyPt from "../../../i18n/pt";
 import { previewContractInput } from "~/features/contracts/contract-form-model";
 import { fieldErrors } from "~/features/contracts/new-contract-state";
 import type { EnrollmentDocuments } from "~/features/student-documents/use-enrollment-documents";
@@ -98,7 +99,7 @@ export function createRequestSave(
     if (!contractReady(context, parsedContract)) {
       context.flow.setConfirmation({
         items,
-        blocking: [{ label: "Complete os dados obrigatórios do contrato.", step: "contract" }],
+        blocking: [{ label: copyPt.completeTheMandatoryContractData, step: "contract" }],
       });
       return true;
     }
@@ -139,7 +140,7 @@ function initialSaveState(
     !context.existing.existingContract
   )
     blocking.push({
-      label: "Para entrar nesta turma, inclua um contrato ativo ou deixe a turma a definir.",
+      label: copyPt.toJoinClassIncludeActiveContractClassBeDefined,
       step: "contract",
     });
   if (issue)

@@ -1,8 +1,16 @@
-import messages from "./en.json";
+import { indexTemplates } from "./templates";
+import en from "./en";
+import pt from "./pt";
 import { translateDynamic } from "./dynamic";
 
+// The DOM also contains server-rendered labels. Resolve them through the same
+// stable keys as the components, preserving unknown text and user data.
+const messages = new Map((Object.keys(pt) as (keyof typeof pt)[]).map((key) => [pt[key], en[key]]));
+
+const translateTemplate = indexTemplates(messages);
+
 function lookup(key: string): string {
-  return Object.hasOwn(messages, key) ? messages[key as keyof typeof messages] : key;
+  return messages.get(key) ?? key;
 }
 
 export function translate(source: string): string {
@@ -10,7 +18,7 @@ export function translate(source: string): string {
   if (!trimmed) return source;
   const key = trimmed.replaceAll(/\s+/gu, " ");
   const label = lookup(key);
-  const result = label === key ? translateDynamic(key, lookup) : label;
+  const result = label === key ? (translateTemplate(key) ?? translateDynamic(key, lookup)) : label;
   return result === key ? source : source.replace(trimmed, () => result);
 }
 

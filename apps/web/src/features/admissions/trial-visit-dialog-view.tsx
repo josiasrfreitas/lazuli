@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../../i18n/pt";
 import type { JSX } from "react";
 import { CalendarPlus, X } from "lucide-react";
 import {
@@ -46,7 +46,7 @@ export function TrialVisitDialogView({
         <DialogContent className="h-[85dvh] max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-[1224px]">
           <DialogHeader className="flex-row flex-wrap items-baseline gap-x-3 gap-y-1">
             <DialogTitle>
-              {input.previousVisitId ? "Remarcar experimental" : "Agendar experimental"}
+              {input.previousVisitId ? copyPt.rescheduleTrial : copyPt.scheduleTrial}
             </DialogTitle>
             <DialogDescription>{input.candidate.fullName}</DialogDescription>
           </DialogHeader>
@@ -79,8 +79,8 @@ function VisitForm(props: VisitViewProps): JSX.Element {
       <VisitFilters {...props} />
       <p className="text-caption text-muted-foreground">
         {state.kind === "TRIAL"
-          ? "Selecione uma aula no calendário. O formato e o docente são os da turma."
-          : "Escolha o docente e clique ou arraste em um horário livre. O formato vale apenas para esta aula."}
+          ? copyPt.selectLessonCalendarFormatTeacherAreOnesClass
+          : copyPt.chooseTeacherClickOrDragFreeOnlyValidLesson}
       </p>
       <VisitCalendarSection {...props} />
       <VisitFooter {...props} />
@@ -102,9 +102,9 @@ function VisitFilters(props: VisitViewProps): JSX.Element {
       {state.kind === "TRIAL" ? (
         <SelectControl
           name="trial-class"
-          label="Turma"
+          label={copyPt.class}
           value={state.classFilter}
-          choices={[{ value: "ALL", label: "Todas as turmas" }, ...calendar.classOptions]}
+          choices={[{ value: "ALL", label: copyPt.allClasses }, ...calendar.classOptions]}
           onChange={(value) => {
             state.setClassFilter(value);
             actions.resetSelection();
@@ -115,8 +115,8 @@ function VisitFilters(props: VisitViewProps): JSX.Element {
       )}
       <TextControl
         name="trial-notes"
-        label="Orientações (opcional)"
-        placeholder="O que preparar para a aula"
+        label={copyPt.guidelinesOptional}
+        placeholder={copyPt.whatToPrepareForLesson}
         value={state.notes}
         onChange={state.setNotes}
         error={actions.errors.fields.notes}
@@ -128,9 +128,9 @@ function VisitFilters(props: VisitViewProps): JSX.Element {
 function VisitKindChoice({ state, actions }: VisitViewProps): JSX.Element {
   return (
     <InterestChoice
-      label="Como será a aula?"
+      label={copyPt.whatFormatWillTheLessonTake}
       value={state.kind}
-      options={{ TRIAL: "Em uma turma", INTRODUCTION: "Individual" }}
+      options={{ TRIAL: copyPt.inAClass, INTRODUCTION: "Individual" }}
       onChange={(value) => {
         state.setDirty(true);
         state.setKind(value as typeof state.kind);
@@ -155,9 +155,9 @@ function VisitTeacherFields({ state, validation, actions }: VisitViewProps): JSX
         error={actions.errors.fields["meeting.teacherId"] ?? null}
       />
       <InterestChoice
-        label="Formato da aula"
+        label={copyPt.lessonFormat}
         value={state.format}
-        options={{ IN_PERSON: "Presencial", ONLINE: "Online" }}
+        options={{ IN_PERSON: copyPt.inPerson, ONLINE: "Online" }}
         onChange={(value) => {
           state.setDirty(true);
           state.setFormat(value as typeof state.format);
@@ -174,11 +174,10 @@ function calendarStatus(calendar: VisitCalendarData): "loading" | "error" | "rea
 }
 
 function emptyMessage({ state }: VisitViewProps): string {
-  if (state.kind === "TRIAL")
-    return "Nenhuma aula futura neste período. Escolha outra data ou turma.";
+  if (state.kind === "TRIAL") return copyPt.noFutureLessonsPeriodChooseAnotherDateOrClass;
   return state.teacher
-    ? "Escolha um horário livre para a experimental."
-    : "Selecione o docente para consultar a agenda.";
+    ? copyPt.chooseAFreeScheduleForTheTrial
+    : copyPt.selectTheTeacherToConsultTheSchedule;
 }
 
 function VisitCalendarSection(props: VisitViewProps): JSX.Element {
@@ -187,7 +186,7 @@ function VisitCalendarSection(props: VisitViewProps): JSX.Element {
     <div className={styles.calendar}>
       <ScheduleCalendar
         {...calendar.window}
-        label="Agenda da aula experimental"
+        label={copyPt.scheduleOfTheTrialLesson}
         events={validation.events}
         density="compact"
         dateLabel={state.view === "day" ? formatDateOnlyBR(state.date) : undefined}
@@ -237,7 +236,7 @@ function VisitFooter(props: VisitViewProps): JSX.Element {
         <p className="min-w-0 text-sm">
           {calendar.chosen
             ? `${calendar.chosen.className} · ${formatDateOnlyBR(calendar.chosen.date)} · ${calendar.chosen.startTime}–${calendar.chosen.endTime} · ${formatLabel(calendar.chosen.format)}`
-            : "Selecione uma aula para continuar."}
+            : copyPt.selectALessonToContinue}
         </p>
       )}
       <VisitButtons {...props} />
@@ -250,7 +249,7 @@ function VisitTimes({ state, calendar, actions }: VisitViewProps): JSX.Element {
     <fieldset
       disabled={actions.save.isPending}
       className={styles.times}
-      aria-label="Horário da experimental"
+      aria-label={copyPt.timetableOfTheTrial}
     >
       <MeetingDateField
         compact
@@ -268,8 +267,8 @@ function VisitTimes({ state, calendar, actions }: VisitViewProps): JSX.Element {
       />
       <TimeField
         name="trial-start"
-        label="Início"
-        placeholder="hh:mm"
+        label={copyPt.home}
+        placeholder={copyPt.hhMmLabel}
         align="center"
         value={state.start}
         onChange={state.setStart}
@@ -277,8 +276,8 @@ function VisitTimes({ state, calendar, actions }: VisitViewProps): JSX.Element {
       />
       <TimeField
         name="trial-end"
-        label="Término"
-        placeholder="hh:mm"
+        label={copyPt.end2}
+        placeholder={copyPt.hhMmLabel}
         align="center"
         value={state.end}
         onChange={state.setEnd}
@@ -297,11 +296,11 @@ function VisitButtons({ input, validation, actions }: VisitViewProps): JSX.Eleme
         disabled={actions.save.isPending}
         onClick={actions.requestClose}
       >
-        <X /> Cancelar
+        <X /> {copyPt.cancel}
       </Button>
       <Button type="submit" size="sm" loading={actions.save.isPending} disabled={!validation.ready}>
         <CalendarPlus />
-        {input.previousVisitId ? "Confirmar remarcação" : "Agendar experimental"}
+        {input.previousVisitId ? copyPt.confirmRebooking : copyPt.scheduleTrial}
       </Button>
     </div>
   );

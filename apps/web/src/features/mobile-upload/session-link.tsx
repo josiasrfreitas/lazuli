@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import { useEffect, useState, type ReactElement } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { Check, Copy, ExternalLink } from "lucide-react";
@@ -35,11 +36,11 @@ export function MobileUploadLink({ url }: { url?: string | undefined }): ReactEl
             value={destination}
             size={192}
             marginSize={4}
-            title="Enviar documentos pelo celular"
+            title={copyPt.sendDocumentsOverYourPhone}
           />
         ) : (
           <p role="status" className={styles.qrPending}>
-            Preparando QR code…
+            {copyPt.preparingQrCodeEllipsis}
           </p>
         )}
       </div>
@@ -48,15 +49,15 @@ export function MobileUploadLink({ url }: { url?: string | undefined }): ReactEl
           type="button"
           size="icon-sm"
           variant="secondary"
-          aria-label={copied ? "Link copiado" : "Copiar link"}
-          title={copied ? "Link copiado" : "Copiar link"}
+          aria-label={copied ? copyPt.copyedLink : copyPt.copyLink}
+          title={copied ? copyPt.copyedLink : copyPt.copyLink}
           disabled={!destination}
           onClick={() => {
             if (!destination) return;
             void navigator.clipboard
               .writeText(destination)
               .then(() => setCopied(true))
-              .catch(() => setError("Não foi possível copiar. Use Abrir link."));
+              .catch(() => setError(copyPt.couldNotCopyUseOpenLink));
           }}
         >
           {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
@@ -67,8 +68,8 @@ export function MobileUploadLink({ url }: { url?: string | undefined }): ReactEl
           disabled={!destination}
           nativeButton={false}
           render={<a href={destination ?? undefined} target="_blank" rel="noreferrer" />}
-          aria-label="Abrir link"
-          title="Abrir link"
+          aria-label={copyPt.openLink}
+          title={copyPt.openLink}
         >
           <ExternalLink aria-hidden="true" />
         </Button>

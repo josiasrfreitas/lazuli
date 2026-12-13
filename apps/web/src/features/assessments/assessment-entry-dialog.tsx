@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../../i18n/pt";
 import type { Dispatch, JSX as ReactJSX, SetStateAction } from "react";
 import { useEffect, useId, useState, type FormEvent } from "react";
 import { RotateCcw, Save, X } from "lucide-react";
@@ -246,13 +246,14 @@ function useEntryActions(props: Props, fields: EntryFields): EntryActions {
           setAttachments: fields.setAttachments,
         });
       props.onSaved(
-        fields.pendingCount ? "Salvo. Os arquivos estão na fila de envio." : "Avaliação salva.",
+        fields.pendingCount ? copyPt.theFilesAreInTheUploadQueue : copyPt.assessmentSaved,
       );
       props.onClose();
     } catch (error) {
       setUploadError(
-        "Os arquivos restantes não foram enviados. " +
-          (error instanceof Error ? error.message : "Tente salvar novamente."),
+        copyPt.theRemainingFilesWereNotSent +
+          " " +
+          (error instanceof Error ? error.message : copyPt.tryToSaveAgain),
       );
     } finally {
       setSending(false);
@@ -264,7 +265,7 @@ function useEntryActions(props: Props, fields: EntryFields): EntryActions {
 function PhaseControl({ fields, busy }: { fields: EntryFields; busy: boolean }): ReactJSX.Element {
   return (
     <Field>
-      <Label id={fields.id + "-unit"}>Unidade</Label>
+      <Label id={fields.id + "-unit"}>{copyPt.unit}</Label>
       <SegmentedControl
         value={fields.phase}
         className="w-full sm:w-fit"
@@ -293,7 +294,8 @@ function NotesField({ fields, busy }: { fields: EntryFields; busy: boolean }): R
   return (
     <Field>
       <Label htmlFor={fields.id + "-notes"}>
-        Observações <span className="font-normal text-muted-foreground">(opcional)</span>
+        {copyPt.notes2}{" "}
+        <span className="font-normal text-muted-foreground">{copyPt.parentheticalOptional}</span>
       </Label>
       <Textarea
         id={fields.id + "-notes"}
@@ -301,7 +303,7 @@ function NotesField({ fields, busy }: { fields: EntryFields; busy: boolean }): R
         maxLength={2000}
         value={fields.grade.notes}
         disabled={busy}
-        placeholder="Registre o que precisa ser acompanhado."
+        placeholder={copyPt.registerWhatNeedsToBeFollowed}
         invalid={Boolean(error)}
         onChange={(event) =>
           fields.form.change({ index: fields.index, field: "notes", value: event.target.value })
@@ -339,13 +341,13 @@ function ProofFields({
           ])
         }
       />
-      {fields.filesPending && <PencilLoader size="sm" label="Consultando arquivos" />}
+      {fields.filesPending && <PencilLoader size="sm" label={copyPt.consultingFiles} />}
       {fields.filesError && (
         <ToastAlert variant="destructive">
-          Não foi possível consultar os arquivos.
+          {copyPt.queryFilesFailed}
           <Button size="sm" variant="ghost" onClick={fields.refreshFiles}>
             <RotateCcw aria-hidden="true" />
-            Tentar novamente
+            {copyPt.tryAgain2}
           </Button>
         </ToastAlert>
       )}
@@ -369,7 +371,7 @@ function CorrectionField({
   const error = fields.form.errors.correctionReason;
   return (
     <Field>
-      <Label htmlFor={fields.id + "-correction"}>Justificativa da correção</Label>
+      <Label htmlFor={fields.id + "-correction"}>{copyPt.justificationOfCorrection}</Label>
       <Input
         id={fields.id + "-correction"}
         size="xs"
@@ -379,7 +381,7 @@ function CorrectionField({
         invalid={Boolean(error)}
       />
       <FieldError match={Boolean(error)}>{error}</FieldError>
-      <p className={styles.hint}>A alteração da nota precisa de nova confirmação da coordenação.</p>
+      <p className={styles.hint}>{copyPt.amendmentGradeNeedsFurtherConfirmationCoordination}</p>
     </Field>
   );
 }
@@ -432,7 +434,7 @@ function EntryFooter({
         onClick={actions.requestClose}
       >
         <X aria-hidden="true" />
-        Cancelar
+        {copyPt.cancel}
       </Button>
       <Button
         size="compact-responsive"
@@ -442,7 +444,7 @@ function EntryFooter({
         disabled={!actions.dirty}
       >
         <Save aria-hidden="true" />
-        Salvar
+        {copyPt.save}
       </Button>
     </DialogFooter>
   );

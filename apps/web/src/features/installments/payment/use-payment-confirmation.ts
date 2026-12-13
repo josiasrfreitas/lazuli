@@ -1,5 +1,6 @@
 "use client";
-
+import { formatMessage } from "../../../i18n/format-message";
+import copyPt from "../../../i18n/pt";
 import { useRef, useState, type RefObject } from "react";
 import type { PaymentOperationInput } from "@lazuli/validators";
 import { trpc } from "~/lib/trpc";
@@ -97,7 +98,7 @@ function paymentConfirmationError({
   return (
     uploadError ??
     (uncertain
-      ? "Não foi possível confirmar o resultado. Verifique o registro antes de alterar o recebimento."
+      ? copyPt.couldNotConfirmResultCheckRecordBeforeChangingReceipt
       : (mutationError ?? null))
   );
 }
@@ -141,9 +142,10 @@ function createProofSender({
       }
       finish();
     } catch (error_) {
-      const message = error_ instanceof Error ? error_.message : "O envio foi interrompido.";
+      const message =
+        error_ instanceof Error ? error_.message : copyPt.theDispatchHasBeenInterrupted;
       setUploadError(
-        `Pagamento registrado. ${message} O arquivo continua selecionado; reenviar não registra outro pagamento.`,
+        formatMessage(copyPt.formatPaymentRecordedTheFileIsStillSelectedResendingIt, message),
       );
     } finally {
       pending.current = false;

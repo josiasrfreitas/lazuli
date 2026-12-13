@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import {
@@ -50,14 +51,14 @@ export function ScheduleCalendarToolbar({
       <div className={styles.views}>
         <SegmentedControl
           size="sm"
-          aria-label="Visualização da agenda"
+          aria-label={copyPt.scheduleView}
           value={view}
           onValueChange={(value) => {
             if (value === "day" || value === "week") onViewChange(value);
           }}
         >
-          <SegmentedControlItem value="day">Dia</SegmentedControlItem>
-          <SegmentedControlItem value="week">7 dias</SegmentedControlItem>
+          <SegmentedControlItem value="day">{copyPt.day}</SegmentedControlItem>
+          <SegmentedControlItem value="week">{copyPt.value7Days}</SegmentedControlItem>
         </SegmentedControl>
       </div>
     </div>
@@ -80,12 +81,12 @@ function ScheduleNavigation({
     today,
   );
   return (
-    <div className={styles.navigation} aria-label="Período da agenda">
+    <div className={styles.navigation} aria-label={copyPt.schedulePeriod}>
       <Button
         type="button"
         size="icon-sm"
         variant="ghost"
-        aria-label={view === "week" ? "Sete dias anteriores" : "Dia anterior"}
+        aria-label={view === "week" ? copyPt.sevenDaysEarlier : copyPt.previousDay}
         disabled={navigation.previousDate === null}
         onClick={() => navigation.previousDate && onDateChange(navigation.previousDate)}
       >
@@ -96,7 +97,7 @@ function ScheduleNavigation({
         type="button"
         size="icon-sm"
         variant="ghost"
-        aria-label={view === "week" ? "Próximos sete dias" : "Próximo dia"}
+        aria-label={view === "week" ? copyPt.nextSevenDays : copyPt.nextDay}
         disabled={navigation.nextDate === null}
         onClick={() => navigation.nextDate && onDateChange(navigation.nextDate)}
       >
@@ -104,7 +105,7 @@ function ScheduleNavigation({
       </Button>
       <Button type="button" size="sm" variant="ghost" onClick={() => onDateChange(today)}>
         <CalendarDays aria-hidden="true" />
-        Hoje
+        {copyPt.today}
       </Button>
     </div>
   );

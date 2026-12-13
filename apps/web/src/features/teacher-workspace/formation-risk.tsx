@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import { useState, type ReactElement } from "react";
 import { Button } from "@lazuli/ui";
 import { CaseForm } from "~/features/class-organization/case-form";
@@ -19,13 +20,13 @@ export function TeacherFormationRisk({
   if (placements.isError)
     return (
       <Button size="sm" variant="link" onClick={() => void placements.refetch()}>
-        Tentar carregar vínculos da Formação
+        {copyPt.tryToLoadLinksFromTheFormation}
       </Button>
     );
   if (!placements.data?.length) return null;
   return (
-    <section aria-label="Continuidade na turma" className="grid gap-2">
-      <h3 className="font-semibold">Continuidade na turma</h3>
+    <section aria-label={copyPt.continuityInTheClass} className="grid gap-2">
+      <h3 className="font-semibold">{copyPt.continuityInTheClass}</h3>
       {placements.data.map((item) => (
         <div key={item.id} className="grid gap-2">
           <div className="flex flex-wrap items-center gap-2">
@@ -40,19 +41,20 @@ export function TeacherFormationRisk({
                 setSelected(item.id);
               }}
             >
-              Sinalizar risco de saída
+              {copyPt.signalExitRisk}
             </Button>
           </div>
           {item.caseEvents.map((signal) => (
             <details key={signal.createdAt.toISOString()}>
               <summary>
-                Seu último relato · {formatDateOnlyBR(toDateOnlySaoPaulo(signal.createdAt))}
+                {copyPt.yourLastReportWithSeparator}{" "}
+                {formatDateOnlyBR(toDateOnlySaoPaulo(signal.createdAt))}
               </summary>
               <p className="whitespace-pre-line">{signal.narrative}</p>
               <p>
                 {signal.verbalReport
-                  ? "O aluno ou a família falou em sair."
-                  : "Sem manifestação verbal de saída."}
+                  ? copyPt.theStudentOrFamilySaidTheyDLeave
+                  : copyPt.noVerbalOutgoingManifestation}
               </p>
             </details>
           ))}
@@ -67,7 +69,7 @@ export function TeacherFormationRisk({
           description={`${name} · ${row.semester.name}`}
           onClose={() => setSelected("")}
           onSaved={async () => {
-            setFeedback("Sinalização registrada na Formação.");
+            setFeedback(copyPt.signalingRecordedInTheFormation);
             await placements.refetch();
           }}
         />

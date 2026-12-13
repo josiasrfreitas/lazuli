@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt.json";
 import { useMemo } from "react";
 import { calendarDateError, getScheduleCalendarRange } from "./date-window";
 import type { CalendarGridProps } from "./grid";
@@ -83,8 +84,7 @@ function slotError(
   props: SurfaceProps,
   { start, end }: { start: Date; end: Date },
 ): string | undefined {
-  if (calendarDateKey(start) !== calendarDateKey(end))
-    return "Escolha um intervalo dentro do mesmo dia.";
+  if (calendarDateKey(start) !== calendarDateKey(end)) return copyPt.chooseABreakWithinTheSameDay;
   return props.rangeSelection
     ? selectionError(toRange(start, end), props.rangeSelection)
     : undefined;

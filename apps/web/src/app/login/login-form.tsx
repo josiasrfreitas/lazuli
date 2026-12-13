@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../../i18n/pt";
 import { ArrowUpRight, Eye, EyeOff, KeyRound, LockKeyhole, Mail } from "lucide-react";
 import { useState, type FormEvent, type ReactNode } from "react";
 
@@ -54,12 +54,12 @@ function handleLoginFormSubmit({
 }
 
 const SUBMIT_LABEL: Record<LoginMode, string> = {
-  password: "Entrar",
-  "magic-link": "Receber link de acesso",
-  register: "Receber link para cadastrar senha",
-  recover: "Receber link de recuperação",
-  reset: "Salvar nova senha",
-  "set-password": "Cadastrar minha senha",
+  password: copyPt.signIn,
+  "magic-link": copyPt.receiveAccessLink,
+  register: copyPt.emailMeAPasswordSetupLink,
+  recover: copyPt.receiveRecoveryLink,
+  reset: copyPt.saveNewPassword,
+  "set-password": copyPt.setMyPassword,
 };
 
 export function LoginForm({
@@ -128,7 +128,7 @@ function EmailField({
   return (
     <Field>
       <Label htmlFor="login-email" className="text-body text-marquee-foreground">
-        Email institucional
+        {copyPt.institutionalEmail}
       </Label>
       <Input
         id="login-email"
@@ -137,7 +137,7 @@ function EmailField({
         autoComplete="username"
         autoCapitalize="none"
         spellCheck={false}
-        placeholder="voce@escola.com.br"
+        placeholder={copyPt.youSchoolComBr}
         size="compact-responsive"
         leadingIcon={<Mail aria-hidden="true" />}
         required
@@ -176,13 +176,13 @@ function ModeActions({
         disabled={pending}
         onClick={() => onModeChange("password")}
       >
-        Voltar para o login
+        {copyPt.backToLogin}
       </Button>
     );
   return (
     <div className="mt-2 flex flex-col gap-2">
       <p className="text-caption leading-relaxed text-marquee-muted">
-        Ainda não tem senha? Use seu email cadastrado na escola.
+        {copyPt.youStillDontHaveAPassword}
       </p>
       <Button
         type="button"
@@ -191,7 +191,7 @@ function ModeActions({
         disabled={pending}
         onClick={() => onModeChange("magic-link")}
       >
-        <Mail aria-hidden="true" /> Entrar por link no email
+        <Mail aria-hidden="true" /> {copyPt.signInByLinkInEmail}
       </Button>
       <Button
         type="button"
@@ -200,7 +200,7 @@ function ModeActions({
         disabled={pending}
         onClick={() => onModeChange("register")}
       >
-        <KeyRound aria-hidden="true" /> Cadastrar senha
+        <KeyRound aria-hidden="true" /> {copyPt.setPassword}
       </Button>
     </div>
   );
@@ -224,7 +224,7 @@ function PasswordField({
     <Field>
       <div className="flex items-center justify-between gap-2">
         <Label htmlFor="login-password" className="text-body text-marquee-foreground">
-          {creating ? "Nova senha" : "Senha"}
+          {creating ? copyPt.newPassword : copyPt.password}
         </Label>
         {!creating && (
           <Button
@@ -234,7 +234,7 @@ function PasswordField({
             disabled={disabled}
             onClick={onRecover}
           >
-            Esqueci minha senha
+            {copyPt.forgotPassword}
           </Button>
         )}
       </div>
@@ -246,7 +246,7 @@ function PasswordField({
       )}
       {creating && !error && (
         <p id="password-help" className="text-caption text-muted-foreground">
-          Mínimo de 8 caracteres.
+          {copyPt.minimumOf8Characters}
         </p>
       )}
     </Field>
@@ -281,7 +281,7 @@ function PasswordControl({
         name="password"
         type={visible ? "text" : "password"}
         autoComplete={creating ? "new-password" : "current-password"}
-        placeholder={creating ? "Mínimo de 8 caracteres" : "Sua senha"}
+        placeholder={creating ? copyPt.value8CharactersMinimum : copyPt.yourPassword}
         minLength={creating ? MIN_PASSWORD_LENGTH : undefined}
         maxLength={MAX_PASSWORD_LENGTH}
         required
@@ -299,7 +299,7 @@ function PasswordControl({
         size="icon-compact-responsive"
         className="absolute right-0 top-0 text-muted-foreground hover:text-foreground"
         disabled={disabled}
-        aria-label={visible ? "Ocultar senha" : "Mostrar senha"}
+        aria-label={visible ? copyPt.hidePassword : copyPt.showPassword}
         aria-pressed={visible}
         onClick={() => setVisible(!visible)}
       >
@@ -324,9 +324,9 @@ function passwordValidation(
   mode: LoginMode,
 ): string | undefined {
   if (!password) return undefined;
-  if (!password.value) return "Informe sua senha.";
+  if (!password.value) return copyPt.enterYourPassword;
   if (isCreatingPassword(mode) && password.value.length < MIN_PASSWORD_LENGTH)
-    return "Mínimo de 8 caracteres.";
-  if (password.value.length > MAX_PASSWORD_LENGTH) return "A senha é muito longa.";
+    return copyPt.minimumOf8Characters;
+  if (password.value.length > MAX_PASSWORD_LENGTH) return copyPt.thePasswordIsTooLong;
   return undefined;
 }

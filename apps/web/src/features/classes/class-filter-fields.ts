@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import {
   BookOpen,
   CalendarDays,
@@ -13,31 +14,31 @@ import { classListQueryInput, type ClassListParams } from "./class-list-model";
 type FilterKey = "tipo" | "formato" | "professor" | "estagio" | "semestre" | "estado";
 type FormOptions = RouterOutputs["classes"]["formOptions"];
 const FILTER_CONFIG = {
-  tipo: { label: "Modalidade", icon: UsersRound, promoted: true },
-  formato: { label: "Formato", icon: Monitor },
-  professor: { label: "Docente", icon: GraduationCap, promoted: true },
-  estagio: { label: "Estágio", icon: BookOpen, presentation: "dropdown" },
-  semestre: { label: "Período", icon: CalendarDays },
-  estado: { label: "Estado", icon: CircleCheck },
+  tipo: { label: copyPt.format2, icon: UsersRound, promoted: true },
+  formato: { label: copyPt.format, icon: Monitor },
+  professor: { label: copyPt.teacher, icon: GraduationCap, promoted: true },
+  estagio: { label: copyPt.stage, icon: BookOpen, presentation: "dropdown" },
+  semestre: { label: copyPt.period, icon: CalendarDays },
+  estado: { label: copyPt.state, icon: CircleCheck },
 } as const;
 
 function filterOptions(data: FormOptions | undefined): Record<FilterKey, TableFilterOption[]> {
   return {
     tipo: [
-      { id: "REGULAR", label: "Regular" },
+      { id: "REGULAR", label: copyPt.regular },
       { id: "PERSONALIZED", label: "PPT" },
       { id: "VIP", label: "VIP" },
     ],
     formato: [
-      { id: "IN_PERSON", label: "Presencial" },
-      { id: "ONLINE", label: "Online" },
+      { id: "IN_PERSON", label: copyPt.inPerson },
+      { id: "ONLINE", label: copyPt.online },
     ],
     professor: data?.filterTeachers.map(({ id, name }) => ({ id, label: name })) ?? [],
     estagio: data?.stages.map(({ id, name }) => ({ id, label: name })) ?? [],
     semestre: data?.semesters.map(({ id, name }) => ({ id, label: name })) ?? [],
     estado: [
-      { id: "ACTIVE", label: "Ativa" },
-      { id: "ARCHIVED", label: "Arquivada" },
+      { id: "ACTIVE", label: copyPt.activeFeminine },
+      { id: "ARCHIVED", label: copyPt.archivedFeminine },
     ],
   };
 }

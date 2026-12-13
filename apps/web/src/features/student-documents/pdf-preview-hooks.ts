@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import { useEffect, useState, type RefObject } from "react";
 import type {
   PDFDocumentLoadingTask,
@@ -48,8 +49,8 @@ export function usePdfDocument({
       if (disposed) return;
       setError(
         error_ instanceof Error && error_.name === "PasswordException"
-          ? "PDF protegido por senha. Abra o original para visualizar."
-          : "Não foi possível carregar a prévia do PDF.",
+          ? copyPt.passwordProtectedPdfOpenTheOriginalToViewIt
+          : copyPt.unableToLoadPdfPreview,
       );
       setRendering(false);
     });
@@ -121,7 +122,7 @@ export function usePdfPage({
     }
     void render().catch(() => {
       if (disposed) return;
-      setError("Não foi possível mostrar esta página. Abra o PDF original.");
+      setError(copyPt.unableToShowThisPageOpenTheOriginalPdf);
       setRendering(false);
     });
     return () => {

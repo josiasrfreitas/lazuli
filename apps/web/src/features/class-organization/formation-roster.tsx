@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 import { ChevronRight } from "lucide-react";
 import type { OrganizationBoard } from "./model";
@@ -21,8 +22,8 @@ export function LeadItem({
       <span>
         <strong>{lead.fullName}</strong>
         <small>
-          Lead · {lead.stage?.internalCode ?? "Estágio a definir"}
-          {lead.allocationPlanId ? " · Turma proposta" : ""}
+          {copyPt.lead} {lead.stage?.internalCode ?? copyPt.stageTbd}
+          {lead.allocationPlanId ? " " + copyPt.bulletProposedClass : ""}
         </small>
       </span>
       <ChevronRight size={14} />

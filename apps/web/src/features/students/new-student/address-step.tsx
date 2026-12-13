@@ -1,3 +1,4 @@
+import copyPt from "../../../i18n/pt";
 import { useEffect, useRef, useState, type ReactElement } from "react";
 import { ToastAlert, Field, FormRow, FormSection, Input, Label, SearchSelect } from "@lazuli/ui";
 import { useAddressLookup, type AddressLookup } from "./address-lookup";
@@ -13,12 +14,12 @@ const EMPTY: AddressFields = {
   postalCode: "",
 };
 const FIELDS = {
-  street: ["Rua ou avenida", "Ex.: Rua das Flores"],
-  number: ["Número", "Ex.: 120 ou s/n"],
-  complement: ["Complemento", "Ex.: Apto. 201, bloco B"],
-  neighborhood: ["Bairro", "Ex.: Centro"],
-  city: ["Cidade", "Ex.: Maceió"],
-  state: ["UF", "Ex.: AL"],
+  street: [copyPt.streetOrAvenue, copyPt.eGRuaDasFlores],
+  number: [copyPt.number, "Ex.: 120 ou s/n"],
+  complement: [copyPt.addressLine2, copyPt.eGAppropriation201BlockB],
+  neighborhood: [copyPt.neighborhood, copyPt.eGCentre],
+  city: [copyPt.city, copyPt.eGMaceio],
+  state: ["UF", copyPt.eGAl],
   postalCode: ["CEP", "00000-000"],
 } as const;
 const MIN_ADDRESS_QUERY_LENGTH = 3;
@@ -96,8 +97,8 @@ export function AddressStep({
   return (
     <div ref={root} className="grid gap-4">
       <FormSection
-        title="Endereço do aluno"
-        description="Busque por CEP, rua, bairro, cidade ou parte do endereço. Você também pode preencher manualmente."
+        title={copyPt.studentAddress}
+        description={copyPt.searchZipCodeStreetNeighborhoodCityAlsoFillManually}
       >
         <AddressSearchRow address={address} lookup={lookup} onChange={changeField} />
         <AddressStatus lookup={lookup} />
@@ -119,10 +120,10 @@ function AddressSearchRow({
   return (
     <FormRow className="sm:grid-cols-[minmax(0,1fr)_10rem]">
       <Field name="address.street">
-        <Label>Rua ou avenida</Label>
+        <Label>{copyPt.streetOrAvenue}</Label>
         <SearchSelect
           name="address.street"
-          placeholder="Digite a rua, CEP ou parte do endereço"
+          placeholder={copyPt.enterStreetZipCodeOrPartAddress}
           value={null}
           resultsOnly
           query={lookup.query}
@@ -153,12 +154,12 @@ function AddressStatus({ lookup }: { lookup: AddressLookup }): ReactElement {
     <>
       {lookup.resolving && (
         <p role="status" className="text-caption text-muted-foreground">
-          Carregando endereço…
+          {copyPt.loadingAddress}
         </p>
       )}
       {showSearchFailure && (
         <ToastAlert variant="warning">
-          A busca por endereços está indisponível. Você pode preencher o endereço manualmente.
+          {copyPt.searchAddressesUnavailableYouCanFillAddressManually}
         </ToastAlert>
       )}
       {lookup.message && (

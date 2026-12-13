@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import type { JSX as ReactJSX } from "react";
 import type { RouterOutputs } from "@lazuli/api";
 import { Badge, Checkbox } from "@lazuli/ui";
@@ -30,8 +31,7 @@ export function ClassPlanFields({
       />
       {group && <GroupPeople group={group} model={model} />}
       <p className="text-caption text-muted-foreground">
-        Novos horários: até 2 horas por semana. Horários herdados podem ser mantidos. O docente pode
-        ser definido antes da confirmação.
+        {copyPt.newSchedulesUp2HoursWeekSetBeforeConfirmation}
       </p>
     </form>
   );
@@ -42,16 +42,16 @@ function PlanKindFormat({ model }: { model: ClassPlanModel }): ReactJSX.Element 
     <div className="grid gap-3 sm:grid-cols-2">
       <Choices
         name="plan-kind"
-        label="Modalidade"
+        label={copyPt.format2}
         value={model.kind}
         options={{ REGULAR: "Regular", PERSONALIZED: "PPT", VIP: "VIP" }}
         onChange={model.changeKind}
       />
       <Choices
         name="plan-format"
-        label="Formato"
+        label={copyPt.format}
         value={model.format}
-        options={{ IN_PERSON: "Presencial", ONLINE: "Online" }}
+        options={{ IN_PERSON: copyPt.inPerson, ONLINE: "Online" }}
         onChange={model.changeFormat}
       />
     </div>
@@ -69,11 +69,11 @@ function PlanTeacherStage({
     <div className="grid gap-3 sm:grid-cols-2">
       <SelectControl
         name="plan-teacher"
-        label="Docente"
+        label={copyPt.teacher}
         value={model.teacher}
         onChange={model.changeTeacher}
         choices={[
-          { value: "pending", label: "Definir depois" },
+          { value: "pending", label: copyPt.setLater },
           ...(options?.teachers ?? []).map((row) => ({ value: row.id, label: row.name })),
         ]}
         error={model.validation.errors.teacherId}
@@ -81,7 +81,7 @@ function PlanTeacherStage({
       {model.kind !== "PERSONALIZED" && (
         <SelectControl
           name="plan-stage"
-          label="Estágio compartilhado"
+          label={copyPt.sharedStage}
           value={model.stage}
           onChange={model.changeStage}
           choices={(options?.stages ?? []).map((row) => ({
@@ -104,7 +104,7 @@ function GroupPeople({
 }): ReactJSX.Element {
   return (
     <fieldset className="grid gap-2">
-      <legend className="text-caption font-medium mb-2">Pessoas para esta turma</legend>
+      <legend className="text-caption font-medium mb-2">{copyPt.peopleForThisClass}</legend>
       {groupPeople(group).map((person) => (
         <GroupPerson
           key={person.id}
@@ -114,8 +114,7 @@ function GroupPeople({
         />
       ))}
       <p className="text-caption text-muted-foreground">
-        A turma e as propostas ficam salvas juntas. Confirme as alocações após combinar os horários;
-        leads concluem a matrícula pelo cadastro.
+        {copyPt.classProposalsSavedTogetherConfirmAllocationsCompleteEnrollmentEnrollment}
       </p>
     </fieldset>
   );
@@ -126,13 +125,13 @@ function groupPeople(group: PendingGroup): Person[] {
     ...group.rows.map((row) => ({
       id: row.id,
       name: row.studentName,
-      label: row.sourceClassId ? "Troca de turma" : "Aguardando turma",
+      label: row.sourceClassId ? copyPt.classSwapping : copyPt.waitingClass,
       lead: false,
     })),
     ...group.leads.map((lead) => ({
       id: lead.id,
       name: lead.fullName,
-      label: "Matrícula a finalizar",
+      label: copyPt.enrollmentToComplete,
       lead: true,
     })),
   ];
@@ -154,7 +153,7 @@ function GroupPerson({
         <span>{person.name}</span>
         <span className="flex items-center gap-2">
           <Badge variant={person.lead ? "info" : "neutral"}>
-            {person.lead ? "Lead" : "Aluno da escola"}
+            {person.lead ? "Lead" : copyPt.schoolStudent}
           </Badge>
           <span className="text-muted-foreground">{person.label}</span>
         </span>

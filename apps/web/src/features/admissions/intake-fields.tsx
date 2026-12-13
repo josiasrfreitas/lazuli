@@ -1,4 +1,5 @@
 "use client";
+import copyPt from "../../i18n/pt";
 import type { JSX as ReactJSX } from "react";
 import { useState, type ReactNode } from "react";
 import { normalizeSearch } from "@lazuli/domain";
@@ -34,7 +35,7 @@ export function IntakeStageSelect({
       <SearchSelect
         name="stageId"
         showSearchIcon
-        placeholder="Buscar estágio"
+        placeholder={copyPt.searchStage}
         query={query}
         value={selected ? { id: selected.id, label: `${selected.track} · ${selected.name}` } : null}
         options={stageOptions({ rows: stages.data ?? [], initialOnly, query })}
@@ -49,7 +50,7 @@ export function IntakeStageSelect({
         onClear={() => onChange(null)}
         openOnFocus={openOnFocus}
         invalid={Boolean(error)}
-        emptyMessage="Nenhum estágio encontrado."
+        emptyMessage={copyPt.noStageFound}
       />
       {error && <FieldError match>{error}</FieldError>}
     </Field>
@@ -66,7 +67,7 @@ function StageSelectLabel({
   return (
     <span className="inline-flex items-center gap-1.5">
       {icon}
-      {initialOnly ? "Estágio inicial" : "Estágio indicado"}
+      {initialOnly ? copyPt.initialStage : copyPt.indicatedStage}
     </span>
   );
 }

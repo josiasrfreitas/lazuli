@@ -1,3 +1,4 @@
+import copyPt from "../../../i18n/pt";
 import type { ReactElement } from "react";
 import { Camera, FileText, FolderOpen, House, IdCard, UsersRound } from "lucide-react";
 import { InlineSkeleton } from "@lazuli/ui";
@@ -6,11 +7,11 @@ import { RegistrationDocumentLoading } from "./registration-document-preview";
 import styles from "./student-registration.module.css";
 import loading from "./student-loading.module.css";
 export const DOCUMENT_LABELS = {
-  student: "Aluno",
-  guardian: "Responsável",
-  residence: "Residência",
-  photo: "Foto",
-  payment: "Pagamento",
+  student: copyPt.student,
+  guardian: copyPt.guardian,
+  residence: copyPt.residence,
+  photo: copyPt.photo,
+  payment: copyPt.payment,
 };
 export const DOCUMENT_ICONS = {
   student: IdCard,
@@ -23,7 +24,7 @@ export function RegistrationDocumentsLoading(): ReactElement {
   return (
     <section
       className={styles.documents}
-      aria-label="Carregando documentos do aluno"
+      aria-label={copyPt.loadingStudentDocuments}
       aria-busy="true"
     >
       <DocumentsHeader pending />
@@ -43,7 +44,7 @@ export function DocumentsHeader({
     <header className={styles.documentHeader}>
       <h3>
         <FolderOpen aria-hidden="true" />
-        Documentos
+        {copyPt.documents}
       </h3>
       {pending ? (
         <InlineSkeleton className="w-16" />

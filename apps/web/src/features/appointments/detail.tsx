@@ -1,4 +1,6 @@
 "use client";
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import type { JSX as ReactJSX } from "react";
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -16,13 +18,13 @@ import { ScheduleAppointmentDialog } from "./schedule-dialog";
 import { AppointmentBadge, purposes, useAppointmentRefresh, type Appointment } from "./shared";
 
 const APPOINTMENT_REFRESH_INTERVAL_MS = 30_000;
-const MISSING_AUTHOR = "autoria não registrada";
+const MISSING_AUTHOR = copyPt.unregisteredAuthorship;
 const HISTORY_KIND_LABELS: Record<string, string> = {
-  SCHEDULED: "Agendamento",
-  IMPORTED: "Registro anterior",
-  RESCHEDULED: "Reagendamento",
-  CANCELLED: "Cancelamento",
-  CORRECTED: "Correção",
+  SCHEDULED: copyPt.appointment,
+  IMPORTED: copyPt.previousLog,
+  RESCHEDULED: copyPt.rescheduling,
+  CANCELLED: copyPt.cancellation,
+  CORRECTED: copyPt.correction,
 };
 
 const stamp = (value: string | Date): string =>
@@ -49,7 +51,7 @@ export function AppointmentDetailPage({ id }: { id: string }): ReactJSX.Element 
       <div>
         <Button variant="ghost" size="sm" nativeButton={false} render={<Link href="/aulas" />}>
           <ArrowLeft />
-          Agenda
+          {copyPt.schedule}
         </Button>
       </div>
       <RecordState
@@ -113,8 +115,7 @@ function AppointmentDetailNotices({ data }: { data: Appointment }): ReactJSX.Ele
     <>
       {row.version === 0 && (
         <Alert>
-          Registro anterior aos atendimentos. Informações não registradas permanecem em aberto;
-          faltas só são compensadas após a associação de uma origem verificada.
+          {copyPt.registrationPriorVisitsUnregisteredInformationRemainsAssociationVerifiedOrigin}
         </Alert>
       )}
       {data.restriction && (
@@ -154,7 +155,7 @@ function AppointmentDetailHeader({
           {embedded ? purposes[row.purpose] : row.student.name}
         </Heading>
         <p className="text-sm text-muted-foreground">
-          {purposes[row.purpose]} · {row.teacher?.name ?? "Docente a definir"}
+          {purposes[row.purpose]} · {row.teacher?.name ?? copyPt.teacherTbd}
         </p>
       </div>
       <AppointmentDetailActions
@@ -189,18 +190,18 @@ function AppointmentDetailActions({
         <>
           <Button variant="secondary" onClick={() => onAction("reschedule")}>
             <CalendarClock aria-hidden="true" />
-            Reagendar
+            {copyPt.reschedule2}
           </Button>
           <Button variant="ghost" onClick={() => onAction("cancel")}>
             <X aria-hidden="true" />
-            Cancelar atendimento
+            {copyPt.cancelAppointment}
           </Button>
         </>
       )}
       {!data.restriction && row.status !== "SCHEDULED" && !editing && (
         <Button variant="secondary" onClick={onEdit}>
           <Pencil aria-hidden="true" />
-          Corrigir registro
+          {copyPt.correctRecord}
         </Button>
       )}
     </div>
@@ -220,21 +221,21 @@ function AppointmentDetailAside({
   return (
     <aside className="grid gap-5 rounded-md border border-border bg-card p-5">
       <div className="grid gap-1">
-        <h2 className="text-caption font-semibold text-muted-foreground">Encontro</h2>
+        <h2 className="text-caption font-semibold text-muted-foreground">{copyPt.meeting}</h2>
         {row.targetClassSessionId ? (
           <ClassRecordTrigger sessionId={row.targetClassSessionId}>
-            {row.targetClassName} · Abrir aula
+            {row.targetClassName} {copyPt.bulletOpenLesson}
           </ClassRecordTrigger>
         ) : (
-          <p className="text-sm">Atendimento individual</p>
+          <p className="text-sm">{copyPt.individualAppointment}</p>
         )}
         <p className="text-caption text-muted-foreground">
-          {row.format === "IN_PERSON" ? "Presencial" : "Online"}
+          {row.format === "IN_PERSON" ? copyPt.inPerson : copyPt.online}
         </p>
       </div>
       {row.plannedContent && (
         <div className="grid gap-2 border-t border-border pt-4">
-          <h2 className="text-sm font-semibold">Previsto para o encontro</h2>
+          <h2 className="text-sm font-semibold">{copyPt.forecastForTheMeeting}</h2>
           <p className="whitespace-pre-wrap text-sm text-muted-foreground">{row.plannedContent}</p>
         </div>
       )}
@@ -249,20 +250,20 @@ function AppointmentAttribution({ data }: { data: Appointment }): ReactJSX.Eleme
   return (
     <div className="grid gap-2 border-t border-border pt-4 text-caption text-muted-foreground">
       <p>
-        Agendado por {row.scheduledBy?.name ?? MISSING_AUTHOR}
+        {copyPt.scheduledBy} {row.scheduledBy?.name ?? MISSING_AUTHOR}
         <br />
         {stamp(row.scheduledAt)}
       </p>
       {row.recordedAt && (
         <p>
-          Registrado por {row.recordedBy?.name ?? MISSING_AUTHOR}
+          {copyPt.registeredBy2} {row.recordedBy?.name ?? MISSING_AUTHOR}
           <br />
           {stamp(row.recordedAt)}
         </p>
       )}
       {row.cancelledAt && (
         <p>
-          {data.rescheduledToId ? "Reagendado" : "Cancelado"} por{" "}
+          {data.rescheduledToId ? copyPt.rescheduled : copyPt.cancelled} {copyPt.by}{" "}
           {row.cancelledBy?.name ?? MISSING_AUTHOR}
           <br />
           {stamp(row.cancelledAt)}
@@ -289,7 +290,7 @@ function AppointmentDetailLinks({
           href={`/alunos/${row.student.id}`}
           className="text-sm font-medium text-interactive hover:underline"
         >
-          Ver perfil do aluno
+          {copyPt.viewStudentProfile}
         </Link>
       )}
       {row.rescheduledFromId && (
@@ -297,7 +298,7 @@ function AppointmentDetailLinks({
           href={`/atendimentos/${row.rescheduledFromId}`}
           className="text-caption text-interactive hover:underline"
         >
-          Ver agendamento anterior
+          {copyPt.viewPreviousSchedule}
         </Link>
       )}
       {data.rescheduledToId && (
@@ -305,7 +306,7 @@ function AppointmentDetailLinks({
           href={`/atendimentos/${data.rescheduledToId}`}
           className="text-caption text-interactive hover:underline"
         >
-          Abrir novo agendamento
+          {copyPt.openNewSchedule}
         </Link>
       )}
     </>
@@ -336,9 +337,11 @@ function AppointmentRecordSection({
     <section className="grid min-w-0 gap-5 lg:col-span-2">
       {!editable && (
         <Tabs variant="underline" value={view} onValueChange={setView}>
-          <TabsList aria-label="Registro do atendimento">
-            <TabsTab value="record">Registro atual</TabsTab>
-            <TabsTab value="history">Histórico de alterações · {data.history.length}</TabsTab>
+          <TabsList aria-label={copyPt.registrationOfTheAppointment}>
+            <TabsTab value="record">{copyPt.currentLog}</TabsTab>
+            <TabsTab value="history">
+              {copyPt.historyOfChanges} {data.history.length}
+            </TabsTab>
           </TabsList>
         </Tabs>
       )}
@@ -353,9 +356,11 @@ function AppointmentHistory({ data }: { data: Appointment }): ReactJSX.Element {
       {data.history.map((revision) => (
         <details key={revision.id} className="rounded-md border border-border bg-card p-4">
           <summary className="cursor-pointer text-sm">
-            <span className="font-medium">{revision.author?.name ?? "Autoria não registrada"}</span>
+            <span className="font-medium">
+              {revision.author?.name ?? copyPt.unregisteredAuthor}
+            </span>
             <span className="mt-1 block text-caption text-muted-foreground">
-              {stamp(revision.at)} · {HISTORY_KIND_LABELS[revision.kind] ?? "Registro"}
+              {stamp(revision.at)} · {HISTORY_KIND_LABELS[revision.kind] ?? copyPt.record}
             </span>
           </summary>
           <div className="mt-4 grid gap-4">
@@ -368,7 +373,7 @@ function AppointmentHistory({ data }: { data: Appointment }): ReactJSX.Element {
       ))}
       {data.history.length === 0 && (
         <p className="text-sm text-muted-foreground">
-          O próximo registro preservará a informação legada no histórico.
+          {copyPt.theNextRecordWillPreserveInformationLeftHistory}
         </p>
       )}
     </div>
@@ -401,9 +406,14 @@ export function CancelAppointmentDialog({
   return (
     <TaskDialog
       embedded={embedded}
-      returnAction={embedded ? { label: "Voltar ao atendimento", onClick: onClose } : undefined}
-      title="Cancelar atendimento"
-      description={`${row.student.name} · ${formatDateOnlyBR(row.date)} às ${row.startTime}`}
+      returnAction={embedded ? { label: copyPt.backToAppointment, onClick: onClose } : undefined}
+      title={copyPt.cancelAppointment}
+      description={formatMessage(
+        copyPt.formatAt,
+        row.student.name,
+        formatDateOnlyBR(row.date),
+        row.startTime,
+      )}
       firstField="cancel-reason"
       formId="appointment-cancel"
       submitLabel="Confirmar cancelamento"
@@ -456,8 +466,7 @@ function CancelAppointmentForm({
       }}
     >
       <p className="text-sm text-muted-foreground">
-        O histórico será preservado e os minutos reservados ficarão disponíveis para outra
-        reposição.
+        {copyPt.theHistoryWillBePreservedMinutesAnotherMakeupLesson}
       </p>
       <CancelReasonField
         reason={reason}
@@ -483,8 +492,8 @@ function CancelReasonField({
   return (
     <NarrativeField
       name="cancel-reason"
-      label="Motivo"
-      placeholder="Por que o atendimento foi cancelado"
+      label={copyPt.reason}
+      placeholder={copyPt.whyTheAppointmentWasCancelled}
       value={reason}
       onChange={onChange}
       error={error}

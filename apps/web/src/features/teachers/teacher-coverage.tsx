@@ -1,5 +1,6 @@
 "use client";
-
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import Link from "next/link";
 import { useState, type ReactElement } from "react";
 import type { RouterOutputs } from "@lazuli/api";
@@ -33,7 +34,7 @@ export function TeacherCoverage({ back }: CoverageProps): ReactElement {
   return (
     <>
       <Button variant="secondary" size="compact-responsive" onClick={() => setOpen(true)}>
-        Pendências de docente
+        {copyPt.teachersPending}
       </Button>
       {open && <CoverageDialog back={back} onClose={() => setOpen(false)} />}
     </>
@@ -58,10 +59,9 @@ function CoverageDialog({ back, onClose }: CoverageDialogProps): ReactElement {
         <DialogBackdrop />
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Pendências de docente</DialogTitle>
+            <DialogTitle>{copyPt.teachersPending}</DialogTitle>
             <DialogDescription>
-              Aulas e atendimentos sem responsável. Abra uma aula para registrar cobertura ou
-              reagende o atendimento com um docente disponível.
+              {copyPt.unassignedLessonsAppointmentsOpenLessonAssignAppointmentAvailableTeacher}
             </DialogDescription>
           </DialogHeader>
           <DialogBody className="my-5">
@@ -87,11 +87,11 @@ function CoverageFooter({ data, setPage, onClose }: CoverageFooterProps): ReactE
           page={data.page}
           pageCount={data.pageCount}
           onPageChange={setPage}
-          label="Paginação de pendências"
+          label={copyPt.toDoPagetion}
         />
       )}
       <Button variant="secondary" size="compact-responsive" onClick={onClose}>
-        Fechar
+        {copyPt.close}
       </Button>
     </DialogFooter>
   );
@@ -105,20 +105,20 @@ function CoverageResults({ query, onOpen }: CoverageResultsProps): ReactElement 
   if (query.isError)
     return (
       <ToastAlert variant="destructive">
-        <p>Não foi possível carregar as pendências.</p>
+        <p>{copyPt.unableToLoadToDos}</p>
         <Button variant="secondary" size="compact-responsive" onClick={() => void query.refetch()}>
-          Tentar novamente
+          {copyPt.tryAgain2}
         </Button>
       </ToastAlert>
     );
   if (!query.data || query.isFetching)
     return (
       <p role="status">
-        Carregando pendências <InlineSkeleton />
+        {copyPt.loadingToDos} <InlineSkeleton />
       </p>
     );
   if (query.data.rows.length === 0)
-    return <p role="status">Nenhum encontro pendente de docente.</p>;
+    return <p role="status">{copyPt.noOutstandingFacultyMeetings}</p>;
   return (
     <ul className="divide-y divide-border">
       {query.data.rows.map((row) =>
@@ -140,7 +140,7 @@ function CoverageResults({ query, onOpen }: CoverageResultsProps): ReactElement 
               nativeButton={false}
               render={<Link href={`/atendimentos/${row.id}`} />}
             >
-              Reagendar atendimento
+              {copyPt.rescheduleAppointment}
             </Button>
           </li>
         ),
@@ -164,9 +164,14 @@ function CoverageRow({ meeting, onOpen }: CoverageRowProps): ReactElement {
         variant="secondary"
         size="compact-responsive"
         onClick={() => onOpen(meeting)}
-        aria-label={`Cobrir ${meeting.classCode} em ${dateLabel(meeting.date)} às ${meeting.startTime}`}
+        aria-label={formatMessage(
+          copyPt.formatCoverForOnAt,
+          meeting.classCode,
+          dateLabel(meeting.date),
+          meeting.startTime,
+        )}
       >
-        Cobrir aula
+        {copyPt.coverLesson}
       </Button>
     </li>
   );

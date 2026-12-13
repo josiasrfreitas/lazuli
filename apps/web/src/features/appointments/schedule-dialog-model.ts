@@ -1,4 +1,6 @@
 "use client";
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import { useState, type Dispatch, type SetStateAction } from "react";
 import type { RouterOutputs } from "@lazuli/api";
 import {
@@ -220,7 +222,7 @@ function pptDateError({
     enrollment.entryDate > parsedDate ||
     (enrollment.exitDate && enrollment.exitDate <= parsedDate)
   )
-    return "A matrícula PPT atual não está vigente neste dia. Escolha outra data.";
+    return copyPt.currentPptEnrollmentNotEffectDayChooseAnotherDate;
   return undefined;
 }
 
@@ -522,7 +524,9 @@ function useSchedulePolicy(): SchedulePolicy {
     try {
       const policy = await utils.appointments.academicDay.fetch({ date: parsed.meeting.date });
       if (policy.suspension) {
-        setPolicyError(`Sem atividades acadêmicas nesta data: ${policy.suspension}.`);
+        setPolicyError(
+          formatMessage(copyPt.formatNoAcademicActivitiesOnThisDate, policy.suspension),
+        );
         return false;
       }
       if (policy.outsidePeriod && confirmedDate !== parsed.meeting.date) {
@@ -531,11 +535,7 @@ function useSchedulePolicy(): SchedulePolicy {
       }
       if (policy.outsidePeriod) parsed.meeting.academicExceptionDate = parsed.meeting.date;
     } catch (error) {
-      setPolicyError(
-        error instanceof Error
-          ? error.message
-          : "Não foi possível conferir o calendário. Tente novamente.",
-      );
+      setPolicyError(error instanceof Error ? error.message : copyPt.checkCalendarFailed);
       return false;
     } finally {
       setChecking(false);

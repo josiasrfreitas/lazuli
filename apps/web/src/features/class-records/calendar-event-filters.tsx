@@ -1,3 +1,5 @@
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import type { JSX as ReactJSX } from "react";
 import { MapPin, Video } from "lucide-react";
 import tone from "./event-tone.module.css";
@@ -31,17 +33,17 @@ export function CalendarEventFilters({
 
 function FormatFilters({ values, onChange }: FilterProps): ReactJSX.Element {
   return (
-    <div className={styles.legend} role="group" aria-label="Filtrar por formato">
+    <div className={styles.legend} role="group" aria-label={copyPt.filterByFormat}>
       {[
-        { label: "Presencial", Icon: MapPin },
-        { label: "Online", Icon: Video },
+        { label: copyPt.inPerson, Icon: MapPin },
+        { label: copyPt.online, Icon: Video },
       ].map(({ label, Icon }) => (
         <button
           key={label}
           type="button"
           className="inline-flex items-center gap-1 text-muted-foreground"
           data-format={label}
-          aria-label={`Filtrar por ${label}`}
+          aria-label={formatMessage(copyPt.formatFilterBy, label)}
           aria-pressed={values.includes(label)}
           onClick={() => onChange(toggleFilter(label, values))}
         >
@@ -55,7 +57,7 @@ function FormatFilters({ values, onChange }: FilterProps): ReactJSX.Element {
 
 function TypeFilters({ values, onChange }: FilterProps): ReactJSX.Element {
   return (
-    <div className={styles.legend} role="group" aria-label="Filtrar por tipo de evento">
+    <div className={styles.legend} role="group" aria-label={copyPt.filterByEventType}>
       {Object.entries(EVENT_LABELS).map(([id, label]) => (
         <button
           key={id}
@@ -63,7 +65,7 @@ function TypeFilters({ values, onChange }: FilterProps): ReactJSX.Element {
           className={tone.tone}
           data-modality={id}
           aria-pressed={values.includes(id)}
-          aria-label={`Filtrar por ${label}`}
+          aria-label={formatMessage(copyPt.formatFilterBy, label)}
           onClick={() => onChange(toggleFilter(id, values))}
         >
           {label}

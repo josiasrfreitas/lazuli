@@ -1,4 +1,6 @@
 "use client";
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import { useState, type ReactElement } from "react";
 import type { RouterOutputs } from "@lazuli/api";
 import { trpc } from "~/lib/trpc";
@@ -12,17 +14,17 @@ import { MINUTES_PER_HOUR } from "./extra-capacity";
 import styles from "./adjustments.module.css";
 
 const reviewDialog = {
-  title: "Confirmar encerramento antecipado",
+  title: copyPt.confirmEarlyClosure,
   firstField: "confirmation",
-  pendingLabel: "Aplicando…",
-  submitLabel: "Confirmar e cancelar aulas",
+  pendingLabel: copyPt.applying,
+  submitLabel: copyPt.confirmAndCancelLessons,
   submitVariant: "destructive",
 } as const;
 const entryDialog = {
-  title: "Encerrar aulas antes do previsto",
+  title: copyPt.closeLessonsAheadOfSchedule,
   firstField: "lastDate",
-  pendingLabel: "Conferindo…",
-  submitLabel: "Conferir impactos",
+  pendingLabel: copyPt.checking,
+  submitLabel: copyPt.checkImpacts,
   submitVariant: "primary",
 } as const;
 
@@ -96,7 +98,8 @@ function useEndClassesForm(
   const [error, setError] = useState<string | undefined>();
   const preview = trpc.planning.previewEnd.useMutation();
   const save = trpc.planning.endClasses.useMutation({
-    onSuccess: (result) => onSaved(`${result.cancelled} aulas canceladas. Registros preservados.`),
+    onSuccess: (result) =>
+      onSaved(formatMessage(copyPt.formatLessonsCanceledRecordsRetained, result.cancelled)),
   });
 
   const matches = confirmation.trim().toLocaleUpperCase("pt-BR") === preview.data?.confirmation;
@@ -111,7 +114,7 @@ function useEndClassesForm(
     if (pending) return;
     const date = parseDateBR(lastDate);
     if (!date || reason.trim().length < MIN_REASON_LENGTH) {
-      setError("Informe a última data e o motivo do encerramento.");
+      setError(copyPt.pleaseInformLastDateReasonClosure);
       return;
     }
     setError(undefined);
@@ -142,22 +145,21 @@ function EndFields({ form }: { form: EndForm }): ReactElement {
   return (
     <>
       <p className={styles.help}>
-        Mantenha tempo para o conteúdo restante. As aulas posteriores à data escolhida serão
-        analisadas antes de cancelar.
+        {copyPt.keepTimeRemainingContentLessonsAfterAnalyzedBeforeCanceling}
       </p>
       <PlanDateField
         name="lastDate"
-        label="Último dia de aula"
+        label={copyPt.lastDayOfSchool}
         value={lastDate}
         onChange={setLastDate}
       />
       <NarrativeField
         name="reason"
-        label="Motivo do encerramento"
+        label={copyPt.groundForClosing}
         rows={2}
         value={reason}
         onChange={setReason}
-        placeholder="Ex.: conteúdo concluído antes do fim do semestre"
+        placeholder={copyPt.eGContentCompletedBeforeEndSemester}
       />
     </>
   );
@@ -168,39 +170,42 @@ function EndReview({ preview, form }: { preview: EndPreview; form: EndForm }): R
   return (
     <>
       <div className={styles.preview} data-destructive>
-        <h3>{preview.count} aulas serão canceladas</h3>
-        <p>Último dia de aula: {lastDate}.</p>
+        <h3>
+          {preview.count} {copyPt.lessonsWillBeCancelled}
+        </h3>
+        <p>
+          {copyPt.lastDayOfSchoolLabel} {lastDate}.
+        </p>
         {preview.from && preview.through && (
           <p>
-            Cancelamentos entre {dateLabel(preview.from)} e {dateLabel(preview.through)}.
+            {copyPt.cancellationsBetween} {dateLabel(preview.from)} {copyPt.and}{" "}
+            {dateLabel(preview.through)}.
           </p>
         )}
         <p>
-          {preview.remainingMinutes / MINUTES_PER_HOUR}h de conteúdo restante ·{" "}
-          {preview.availableMinutes / MINUTES_PER_HOUR}h mantidas até a última aula.
+          {preview.remainingMinutes / MINUTES_PER_HOUR}
+          {copyPt.hOfContentRemainingWithSeparator} {preview.availableMinutes / MINUTES_PER_HOUR}
+          {copyPt.hKeptUntilLastLesson}
         </p>
       </div>
-      <p className={styles.help}>
-        Registros realizados são preservados. Isso não encerra matrículas nem contratos.
-      </p>
+      <p className={styles.help}>{copyPt.recordsArePreservedDoesnTContainEnrollmentsOrContracts}</p>
       {preview.preserved > 0 && (
         <p className={styles.help}>
-          {preview.preserved} aulas posteriores serão preservadas por terem registros, presença
-          aberta ou convidados vinculados.
+          {preview.preserved} {copyPt.laterLessonsWillBePreservedBecauseOrLinkedGuests}
         </p>
       )}
       {preview.blocked ? (
         <p role="alert" className={styles.warning}>
-          {preview.blocked} Volte e ajuste a data.
+          {preview.blocked} {copyPt.goBackAndSetTheDate}
         </p>
       ) : (
         <>
           <p className={styles.help}>
-            Para confirmar, digite <strong>{preview.confirmation}</strong>
+            {copyPt.toConfirmType} <strong>{preview.confirmation}</strong>
           </p>
           <TextControl
             name="confirmation"
-            label="Confirmação por escrito"
+            label={copyPt.writtenConfirmation}
             value={confirmation}
             onChange={setConfirmation}
           />

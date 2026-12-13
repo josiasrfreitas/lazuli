@@ -1,4 +1,6 @@
 "use client";
+import { formatMessage } from "../../../i18n/format-message";
+import copyPt from "../../../i18n/pt";
 import { useState, type ReactElement } from "react";
 import Link from "next/link";
 import { parseAsString, useQueryState } from "nuqs";
@@ -32,13 +34,13 @@ export function TeacherGradesPage(): ReactElement {
   const current = classes.data?.find((row) => row.id === classId) ?? classes.data?.[0];
   return (
     <TeacherPage
-      title="Notas"
-      description="Lance, acompanhe e comente as notas das suas turmas."
+      title={copyPt.grades}
+      description={copyPt.lanceFollowUpAndCommentOnYourClassGrades}
       actions={
         current && (
           <Button nativeButton={false} render={<Link href={entryHref(current.id, stageId)} />}>
             <PencilLine aria-hidden="true" />
-            Lançar notas
+            {copyPt.releaseGrades}
           </Button>
         )
       }
@@ -47,13 +49,13 @@ export function TeacherGradesPage(): ReactElement {
         pending={classes.isPending}
         error={classes.error}
         retry={() => void classes.refetch()}
-        label="Carregando turmas"
+        label={copyPt.loadingClasses}
         loading={<ClassPerformanceLoading />}
       />
       {classes.data?.length === 0 && (
         <Panel>
           <p className="text-sm text-muted-foreground">
-            Nenhuma turma sob sua responsabilidade neste momento.
+            {copyPt.noClassUnderYourResponsibilityAtThisTime}
           </p>
         </Panel>
       )}
@@ -93,7 +95,7 @@ function ClassPicker({
       <div className="w-full sm:w-80">
         <SelectControl
           name="grades-class"
-          label="Turma"
+          label={copyPt.class}
           value={current.id}
           onChange={onSelect}
           choices={classes.map((row) => ({
@@ -106,7 +108,7 @@ function ClassPicker({
   return (
     <div className={styles.classScroller}>
       <SegmentedControl
-        aria-label="Turma"
+        aria-label={copyPt.class}
         className="max-w-none shrink-0"
         value={current.id}
         onValueChange={(value) => {
@@ -151,7 +153,7 @@ function ClassGrades({
         pending={query.isPending}
         error={query.error}
         retry={() => void query.refetch()}
-        label="Carregando notas"
+        label={copyPt.loadingGrades}
         loading={<ClassPerformanceLoading />}
       />
     );
@@ -161,7 +163,7 @@ function ClassGrades({
     return (
       <Panel>
         <p className="text-sm text-muted-foreground">
-          As notas aparecem quando houver alunos com percurso vigente nesta turma.
+          {copyPt.gradesAppearWhenThereStudentsCurrentCourseClass}
         </p>
       </Panel>
     );
@@ -171,11 +173,11 @@ function ClassGrades({
         <div className={styles.stagePicker}>
           <SelectControl
             name="grades-stage"
-            label="Estágio"
+            label={copyPt.stage}
             value={selectedStage}
             onChange={onStage}
             choices={[
-              { value: "all", label: "Todos os estágios" },
+              { value: "all", label: copyPt.allStages },
               ...stages.map(([value, label]) => ({ value, label })),
             ]}
           />
@@ -187,13 +189,13 @@ function ClassGrades({
         <FirstGrades classId={classId} stageId={selectedStage} />
       )}
       <Panel
-        title="Alunos"
+        title={copyPt.students}
         description={studentsDescription(visible, filter)}
         labelledBy="grades-students"
       >
         <StudentGradeList rows={visible} showStage={stages.length > 1 && selectedStage === "all"} />
         {visible.length === 0 && (
-          <p className="py-4 text-sm text-muted-foreground">Nenhum aluno nesta situação.</p>
+          <p className="py-4 text-sm text-muted-foreground">{copyPt.noStudentsInThisStatus}</p>
         )}
       </Panel>
     </>
@@ -202,25 +204,22 @@ function ClassGrades({
 
 function studentsDescription(rows: Assessment[], filter: StatusFilter): string {
   const count = `${rows.length} ${rows.length === 1 ? "aluno" : "alunos"}`;
-  if (filter === "all") return `${count} · toque em um aluno para ver a evolução e as observações`;
-  return `${count} · filtrado pela situação escolhida`;
+  if (filter === "all") return formatMessage(copyPt.formatTapAStudentToViewProgressAndNotes, count);
+  return formatMessage(copyPt.formatFilteredBySelectedStatus, count);
 }
 
 function FirstGrades({ classId, stageId }: { classId: string; stageId: string }): ReactElement {
   return (
-    <Panel title="Nenhuma nota lançada ainda">
+    <Panel title={copyPt.noGradeReleasedYet}>
       <div className={styles.empty}>
-        <p>
-          Lance a primeira competência para a turma inteira de uma vez. A visão por competência
-          aparece aqui assim que houver notas.
-        </p>
+        <p>{copyPt.enterGradesFirstSkillWholeClassAsGradesAvailable}</p>
         <Button
           variant="secondary"
           nativeButton={false}
           render={<Link href={entryHref(classId, stageId)} />}
         >
           <PencilLine aria-hidden="true" />
-          Lançar primeiras notas
+          {copyPt.releaseFirstGrades}
         </Button>
       </div>
     </Panel>

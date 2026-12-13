@@ -1,12 +1,13 @@
+import copyPt from "../../i18n/pt";
 import type { ReactNode } from "react";
 
 import styles from "./login-transition.module.css";
 
 const LOADING_PHRASES = [
-  "Conjugando o verbo entrar…",
-  "Só mais uma página…",
-  "Ajeitando os óculos da coruja…",
-  "Esse loading vale presença?",
+  copyPt.conjugatingTheVerbEnter,
+  copyPt.justOneMorePageEllipsis,
+  copyPt.fixingTheOwlsGlasses,
+  copyPt.isThisLoadingWorthAAttendance,
 ];
 
 /** The loader's stable status is announced separately; playful copy stays decorative. */

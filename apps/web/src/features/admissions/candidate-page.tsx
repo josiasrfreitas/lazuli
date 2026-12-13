@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../../i18n/pt";
 import { useEffect, useState, type Dispatch, type ReactElement, type SetStateAction } from "react";
 import { useQueryState } from "nuqs";
 import { PlacementVisitDialog } from "./placement-assessment";
@@ -33,9 +33,9 @@ export function CandidatePage({ id }: { id: string }): ReactElement {
   else
     content = (
       <ToastAlert variant="destructive">
-        {query.error?.message ?? "Não foi possível abrir o lead."}
+        {query.error?.message ?? copyPt.couldNotOpenLead}
         <Button variant="secondary" onClick={() => void query.refetch()}>
-          Tentar novamente
+          {copyPt.tryAgain2}
         </Button>
       </ToastAlert>
     );
@@ -79,8 +79,7 @@ function CandidateWorkspace({ candidate }: { candidate: Candidate }): ReactEleme
       {status.error && <ToastAlert variant="destructive">{status.error.message}</ToastAlert>}
       {candidate.status === "ARCHIVED" && (
         <p className={styles.archived}>
-          Este lead está arquivado. Reabra pelo menu de ações para retomar os agendamentos e o
-          cadastro.
+          {copyPt.leadArchivedReopenActionsMenuResumeSchedulingRegistration}
         </p>
       )}
       <div className={styles.layout}>
@@ -205,7 +204,11 @@ function CandidateActionMenu({
     <Popover>
       <PopoverTrigger
         render={
-          <Button variant="ghost" size="icon-compact-responsive" aria-label="Mais ações do lead" />
+          <Button
+            variant="ghost"
+            size="icon-compact-responsive"
+            aria-label={copyPt.moreLeadActions}
+          />
         }
       >
         <MoreHorizontal />
@@ -215,7 +218,7 @@ function CandidateActionMenu({
           {active && (
             <PopoverClose render={<Button variant="ghost" size="sm" />} onClick={onEdit}>
               <Pencil />
-              Editar lead
+              {copyPt.editLead}
             </PopoverClose>
           )}
           <PopoverClose
@@ -224,7 +227,7 @@ function CandidateActionMenu({
             onClick={onToggle}
           >
             {active ? <Archive /> : <RotateCcw />}
-            {active ? "Arquivar lead" : "Reabrir lead"}
+            {active ? copyPt.fileLead : copyPt.reopenLead}
           </PopoverClose>
         </div>
       </PopoverContent>
@@ -244,13 +247,13 @@ function CandidateAgenda({
   const placements = candidate.visits.filter((visit) => visit.kind === "PLACEMENT");
   const hasPlacement = placements.some((visit) => visit.status === "SCHEDULED");
   return (
-    <section className={styles.agenda} aria-label="Agendamentos do lead">
+    <section className={styles.agenda} aria-label={copyPt.leadSchedules}>
       <div className={styles.agendaHeader}>
         <div>
           <h2>
-            Agendamentos <span>{candidate.visits.length}</span>
+            {copyPt.appointments} <span>{candidate.visits.length}</span>
           </h2>
-          <p>Encontros, provas e próximos passos.</p>
+          <p>{copyPt.meetingsTestsAndNextSteps}</p>
         </div>
         {active && (
           <div className={styles.scheduleActions}>
@@ -261,7 +264,7 @@ function CandidateAgenda({
                 onClick={() => onSchedule("placement")}
               >
                 <CalendarPlus />
-                {placements.length > 0 ? "Novo nivelamento" : "Agendar nivelamento"}
+                {placements.length > 0 ? copyPt.newPlacementTest : copyPt.schedulePlacementTest}
               </Button>
             )}
             <Button
@@ -270,7 +273,7 @@ function CandidateAgenda({
               onClick={() => onSchedule("trial")}
             >
               <CalendarPlus />
-              Agendar experimental
+              {copyPt.scheduleTrial}
             </Button>
           </div>
         )}
@@ -283,7 +286,7 @@ function CandidateAgenda({
 function CandidateLoading(): ReactElement {
   return (
     <div className={styles.loading} aria-busy="true">
-      <PencilLoader label="Carregando lead" />
+      <PencilLoader label={copyPt.loadingLead} />
     </div>
   );
 }

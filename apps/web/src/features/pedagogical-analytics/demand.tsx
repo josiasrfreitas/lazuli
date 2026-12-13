@@ -1,3 +1,5 @@
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import { PERCENT_SCALE } from "./model";
 import type { ReactElement } from "react";
 import { useState } from "react";
@@ -31,10 +33,10 @@ export function DemandSection({
   const active = rows.find((row) => row.id === stage) ?? rows[0];
   if (!active)
     return (
-      <ChartPanel title="Fila regular e PPT">
+      <ChartPanel title={copyPt.regularQueueAndPpt}>
         <p>
-          Nenhum caso na fila de {formatDateOnlyBR(today)} ou com entrada em PPT vinculada a uma
-          alocação no período.
+          {copyPt.noCaseInLine} {formatDateOnlyBR(today)}{" "}
+          {copyPt.orEntryIntoPptLinkedAllocationPeriod}
         </p>
       </ChartPanel>
     );
@@ -43,7 +45,7 @@ export function DemandSection({
   return (
     <>
       <div className={styles.controls}>
-        <Picker label="Estágio" value={active.id} options={rows} change={setStage} />
+        <Picker label={copyPt.stage} value={active.id} options={rows} change={setStage} />
       </div>
       <ChartLayout>
         <QueuePanel rows={rows} active={active} today={today} setStage={setStage} />
@@ -73,8 +75,8 @@ function QueuePanel({
   const max = Math.max(1, ...rows.map((row) => row.waiting));
   return (
     <ChartPanel
-      title="Fila regular por estágio"
-      note={`Pessoas aguardando alocação em ${formatDateOnlyBR(today)}`}
+      title={copyPt.regularQueuePerStage}
+      note={formatMessage(copyPt.formatPeopleAwaitingPlacementIn, formatDateOnlyBR(today))}
     >
       <div className={styles.bars} data-series="regular">
         {rows.map((row) => (
@@ -93,8 +95,8 @@ function QueuePanel({
         ))}
       </div>
       <p>
-        A fila reflete a posição atual. {active.unspecified} em {active.label} aguardam com
-        modalidade a definir.
+        {copyPt.theQueueReflectsTheCurrentPosition} {active.unspecified} {copyPt.in} {active.label}{" "}
+        {copyPt.theyWaitWithAModalityToDefine}
       </p>
     </ChartPanel>
   );
@@ -123,32 +125,27 @@ function PptPanel({
   const { attributed, direct, unknown } = reasonCounts(active, reason);
   return (
     <ChartPanel
-      title={demo ? "Encaminhamentos ao PPT" : "Entradas em PPT"}
-      note={`${active.label} · ${period?.period ?? "sem período acadêmico"}`}
+      title={demo ? copyPt.forwardsToPpt : copyPt.pptEntries}
+      note={`${active.label} · ${period?.period ?? copyPt.withoutAcademicPeriod}`}
     >
       <PptTotal active={active} demo={demo} period={period} />
       {period && (
         <div className={styles.breakdown}>
           <div>
-            <span>Procura por turma regular</span>
-            <strong>{demo ? attributed : "Sem registro"}</strong>
+            <span>{copyPt.searchForRegularClass}</span>
+            <strong>{demo ? attributed : copyPt.noLog}</strong>
           </div>
           <div>
-            <span>Escolha direta por PPT</span>
-            <strong>{demo ? direct : "Sem registro"}</strong>
+            <span>{copyPt.directChoiceByPpt}</span>
+            <strong>{demo ? direct : copyPt.noLog}</strong>
           </div>
           <div>
-            <span>Motivo não informado</span>
+            <span>{copyPt.reasonNotInformed}</span>
             <strong>{unknown}</strong>
           </div>
         </div>
       )}
-      {!demo && (
-        <p>
-          O histórico disponível registra a entrada na turma. A data do encaminhamento e o motivo da
-          escolha ainda não estão disponíveis.
-        </p>
-      )}
+      {!demo && <p>{copyPt.theAvailableHistoryRecordsEntryClassNotYetAvailable}</p>}
       {demo && <DemoReason active={active} reason={reason} setReason={setReason} />}
     </ChartPanel>
   );
@@ -167,8 +164,8 @@ function PptTotal({
       <strong>{period ? active.ppt : "—"}</strong>
       <p>
         {demo
-          ? "pessoas encaminhadas durante o semestre"
-          : "pessoas com alocação vinculada à matrícula no período"}
+          ? copyPt.peopleReferredDuringTheSemester
+          : copyPt.peopleWithAllocationLinkedToEnrollmentInThePeriod}
       </p>
     </div>
   );
@@ -185,11 +182,11 @@ function DemoReason({
   if (active.ppt <= (active.regularReferral ?? 0) + (active.direct ?? 0)) return null;
   return (
     <label className={styles.field}>
-      Motivo de um encaminhamento da demonstração
+      {copyPt.reasonForADemonstrationReferral}
       <select value={reason} onChange={(event) => setReason(event.target.value)}>
-        <option value="unknown">Ainda não sabemos</option>
-        <option value="regular">Procura por turma regular</option>
-        <option value="direct">Escolha direta por PPT</option>
+        <option value="unknown">{copyPt.weDontKnowYet}</option>
+        <option value="regular">{copyPt.searchForRegularClass}</option>
+        <option value="direct">{copyPt.directChoiceByPpt}</option>
       </select>
     </label>
   );
@@ -205,21 +202,21 @@ function DemandDetail({
 }): ReactElement {
   return (
     <details className={styles.detail} key={String(expanded)} open={expanded}>
-      <summary>Conferir números por estágio</summary>
+      <summary>{copyPt.checkNumbersPerStage}</summary>
       <AnalyticsRecords
-        label="Fila atual e entradas no período"
+        label={copyPt.currentQueueAndPeriodEntries}
         rows={rows}
         columns={[
-          { id: "stage", header: "Estágio", cell: (row) => row.label },
+          { id: "stage", header: copyPt.stage, cell: (row) => row.label },
           {
             id: "waiting",
-            header: "Fila regular hoje",
+            header: copyPt.regularQueueToday,
             numeric: true,
             cell: (row) => row.waiting,
           },
           {
             id: "ppt",
-            header: `PPT · ${period?.period ?? "sem período"}`,
+            header: formatMessage(copyPt.formatPpt, period?.period ?? copyPt.noPeriod2),
             numeric: true,
             cell: (row) => (period ? row.ppt : "—"),
           },

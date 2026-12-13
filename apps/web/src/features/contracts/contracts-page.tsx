@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../../i18n/pt";
 import { useState, type ReactElement } from "react";
 import {
   DataTablePage,
@@ -48,9 +48,9 @@ export function NewContractDialog({
             }
           >
             <DialogHeader data-contract-header="">
-              <DialogTitle>Novo contrato</DialogTitle>
+              <DialogTitle>{copyPt.newContract}</DialogTitle>
               <DialogDescription className="sr-only">
-                Combine as mensalidades e a aquisição de material.
+                {copyPt.combineMonthlyAndMaterialAcquisition}
               </DialogDescription>
             </DialogHeader>
             <ContractSetup
@@ -76,7 +76,7 @@ export function ContractsPage(): ReactElement {
   return (
     <>
       <DataTablePage
-        title="Contratos"
+        title={copyPt.contracts}
         className="[&_[data-slot=data-table-page-toolbar]]:flex-nowrap [&_[data-slot=data-table-page-controls]]:min-w-0 [&_[data-slot=data-table-page-controls]]:flex-1"
         controls={<ContractsToolbar filters={filters} onNew={() => setCreating(true)} />}
       >

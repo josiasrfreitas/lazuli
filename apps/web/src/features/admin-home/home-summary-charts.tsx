@@ -1,3 +1,5 @@
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 import {
   Bar,
@@ -108,11 +110,11 @@ function ReceiptsLegend(): ReactElement {
     <div className={styles.chartLegend}>
       <span>
         <i />
-        Recebido
+        {copyPt.received}
       </span>
       <span>
         <i />
-        Previsto
+        {copyPt.expected2}
       </span>
     </div>
   );
@@ -162,7 +164,7 @@ function receiptTooltip(months: BusinessData["months"]): ReactElement {
               </p>
             ))}
             <p>
-              Em aberto hoje:{" "}
+              {copyPt.openedToday}{" "}
               {money.format(
                 (months.find((month) => month.month === String(label))?.balanceCents ?? 0) /
                   CENTS_PER_REAL,
@@ -216,11 +218,15 @@ export function TrialComparison({
     <div
       className={styles.trialComparison}
       role="img"
-      aria-label={`${current} experimentais realizadas neste mês; ${previous} nos mesmos dias do mês anterior.`}
+      aria-label={formatMessage(
+        copyPt.formatTrialLessonsHeldThisMonthOnTheSameDays,
+        current,
+        previous,
+      )}
     >
       {[
-        { label: "Neste mês", value: current },
-        { label: "Mesmo período anterior", value: previous },
+        { label: copyPt.thisMonth, value: current },
+        { label: copyPt.samePreviousPeriod, value: previous },
       ].map((item) => (
         <div key={item.label}>
           <span>{item.label}</span>

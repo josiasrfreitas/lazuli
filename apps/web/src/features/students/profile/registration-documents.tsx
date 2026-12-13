@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../../../i18n/pt";
 import { useState, type Dispatch, type ReactElement, type SetStateAction } from "react";
 import type { RouterOutputs } from "@lazuli/api";
 import { Check, ExternalLink, FileText, FolderOpen, Plus } from "lucide-react";
@@ -128,7 +128,7 @@ function DocumentSelector({
   onAdd: () => void;
 }): ReactElement {
   return (
-    <div className={styles.documentSelector} role="group" aria-label="Selecionar documento">
+    <div className={styles.documentSelector} role="group" aria-label={copyPt.selectDocument}>
       {model.slots.map((slot) => (
         <DocumentChoice key={slot.id} slot={slot} model={model} />
       ))}
@@ -136,12 +136,12 @@ function DocumentSelector({
         type="button"
         className={styles.documentChoice}
         onClick={onAdd}
-        aria-label="Adicionar anexo"
+        aria-label={copyPt.addAttachment}
       >
         <span className={styles.choicePlaceholder}>
           <Plus aria-hidden="true" />
         </span>
-        <span className={styles.choiceLabel}>Adicionar</span>
+        <span className={styles.choiceLabel}>{copyPt.add}</span>
       </button>
     </div>
   );
@@ -149,7 +149,7 @@ function DocumentSelector({
 
 function choiceAriaLabel(slot: DocumentSlot, multiple: boolean): string {
   const title =
-    DOCUMENTS.find((item) => item.id === slot.kind)?.title ?? slot.file?.title ?? "Documento";
+    DOCUMENTS.find((item) => item.id === slot.kind)?.title ?? slot.file?.title ?? copyPt.document;
   if (!multiple || !slot.file) return title;
   return `${title} · ${slot.file.updatedAt.toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })}`;
 }
@@ -174,16 +174,16 @@ function DocumentChoice({
       <span className={styles.choiceLabel}>
         {DOCUMENT_LABELS[slot.kind as keyof typeof DOCUMENT_LABELS] ??
           slot.file?.title ??
-          "Documento"}
+          copyPt.document}
       </span>
       <span className={styles.choiceStatus}>
         {slot.file ? (
           <>
             <Check aria-hidden="true" />
-            Anexado
+            {copyPt.attached}
           </>
         ) : (
-          "Não anexado"
+          copyPt.notAttached
         )}
       </span>
       {multiple && slot.file && (
@@ -234,7 +234,7 @@ function DocumentStage({ model }: { model: DocumentsModel }): ReactElement {
           data-failed={file?.status === "FAILED" || undefined}
         >
           {processing && <span className={styles.processingDot} aria-hidden="true" />}
-          {file ? statusLabel(file.status) : "Não anexado"}
+          {file ? statusLabel(file.status) : copyPt.notAttached}
         </span>
       </div>
       {description && <p className={styles.attachmentDescription}>{description}</p>}
@@ -250,7 +250,7 @@ function StagePreview({ model }: { model: DocumentsModel }): ReactElement {
     return (
       <PdfPreview
         src={`/api/student-document-files/${file.id}?v=${file.updatedAt.getTime()}`}
-        title={definition?.title ?? file.title ?? "Documento"}
+        title={definition?.title ?? file.title ?? copyPt.document}
         showOpenLink={false}
       />
     );
@@ -260,7 +260,7 @@ function StagePreview({ model }: { model: DocumentsModel }): ReactElement {
         key={`${file.id}-${file.updatedAt.getTime()}`}
         id={file.id}
         version={file.updatedAt.getTime()}
-        title={definition?.title ?? file.title ?? "Documento"}
+        title={definition?.title ?? file.title ?? copyPt.document}
         photo={file.kind === "photo"}
       />
     );
@@ -280,15 +280,15 @@ function EmptyDocumentPreview({ model }: { model: DocumentsModel }): ReactElemen
         <div>
           <p>
             {definition?.id === "photo"
-              ? "Adicione uma foto do aluno"
-              : "Adicione este documento ao cadastro"}
+              ? copyPt.addAStudentPhoto
+              : copyPt.addThisDocumentToTheRegistration}
           </p>
           <span>{definition?.detail}</span>
         </div>
         {definition && (
           <Button size="compact-responsive" onClick={() => setUpload(definition)}>
             <Plus aria-hidden="true" />
-            Anexar documento
+            {copyPt.attachDocument}
           </Button>
         )}
       </div>
@@ -302,7 +302,7 @@ function StageActions({ model }: { model: DocumentsModel }): ReactElement {
     return (
       <div className={styles.documentActions}>
         <span className={styles.uploadHint}>
-          {definition?.id === "photo" ? "JPG ou PNG" : "JPG, PNG ou PDF · PDF até 5 MB"}
+          {definition?.id === "photo" ? copyPt.jpgOrPng : copyPt.jpgPngOrPdfPdfsUpTo5Mb}
         </span>
       </div>
     );
@@ -315,16 +315,16 @@ function StageActions({ model }: { model: DocumentsModel }): ReactElement {
         className={styles.original}
       >
         <ExternalLink aria-hidden="true" />
-        {file.format === "pdf" ? "Abrir PDF" : "Abrir original"}
+        {file.format === "pdf" ? copyPt.openPdf : copyPt.openOriginal}
       </a>
       {definition && definition.id !== "payment" && (
         <Button variant="ghost" size="compact-responsive" onClick={() => setUpload(definition)}>
-          Enviar nova versão
+          {copyPt.sendNewVersion}
         </Button>
       )}
       <StudentDocumentDeleteButton
         fileId={file.id}
-        title={definition?.title ?? "Anexo"}
+        title={definition?.title ?? copyPt.attachment}
         onBusyChange={onBusyChange}
         onDeleted={() => setSelectedId(null)}
       />
@@ -343,7 +343,7 @@ export function RegistrationDocuments({
 
   if (model.upload)
     return (
-      <section className={styles.documents} aria-label="Anexar documento">
+      <section className={styles.documents} aria-label={copyPt.attachDocument}>
         <RegistrationDocumentUpload
           studentId={studentId}
           document={model.upload}
@@ -363,7 +363,7 @@ function DocumentsBrowser({ model }: { model: DocumentsModel }): ReactElement {
   return (
     <section
       className={styles.documents}
-      aria-label="Documentos do aluno"
+      aria-label={copyPt.studentDocuments}
       aria-busy={model.documents.isPending}
     >
       <DocumentsHeader
@@ -382,14 +382,14 @@ function DocumentsBody({ model }: { model: DocumentsModel }): ReactElement {
     return (
       <div className={styles.empty} role="alert">
         <FolderOpen aria-hidden="true" />
-        <p>Não foi possível carregar os documentos.</p>
+        <p>{copyPt.couldNotLoadDocuments}</p>
         <Button
           variant="secondary"
           size="sm"
           loading={model.documents.isFetching}
           onClick={() => void model.documents.refetch()}
         >
-          Tentar novamente
+          {copyPt.tryAgain2}
         </Button>
       </div>
     );
@@ -409,7 +409,7 @@ function selectedDefinition(selected: DocumentSlot | undefined): DocumentDefinit
     (selected?.file
       ? {
           id: selected.kind,
-          title: selected.file.title ?? "Documento",
+          title: selected.file.title ?? copyPt.document,
           detail: selected.file.subtitle ?? "",
           extracts: false,
         }

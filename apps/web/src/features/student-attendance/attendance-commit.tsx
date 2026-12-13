@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../../i18n/pt";
 import type { JSX as ReactJSX } from "react";
 import { Check, ClipboardCheck, NotebookText } from "lucide-react";
 import { Button, ToastAlert } from "@lazuli/ui";
@@ -54,25 +54,24 @@ function CommitMessage({
   if (confirmed && !dirty)
     return (
       <span className={`${styles.commitMessage} ${styles.saved}`}>
-        <Check aria-hidden="true" /> Chamada registrada
+        <Check aria-hidden="true" /> {copyPt.registeredAttendance}
       </span>
     );
   if (confirmed)
-    return <span className={styles.commitMessage}>Salve para registrar os ajustes.</span>;
+    return <span className={styles.commitMessage}>{copyPt.saveToRecordTheSettings}</span>;
   if (tally.pending > 0)
     return (
       <span className={styles.commitMessage}>
-        {tally.pending} sem marcação {tally.pending === 1 ? "conta" : "contam"} como falta.
+        {tally.pending} {copyPt.withoutMarking} {tally.pending === 1 ? "conta" : "contam"}{" "}
+        {copyPt.asAbsent}
       </span>
     );
-  return (
-    <span className={styles.commitMessage}>Confirmar encerra o QR Code e o link da aula.</span>
-  );
+  return <span className={styles.commitMessage}>{copyPt.confirmingEndsQrCodeLinkLesson}</span>;
 }
 
 function saveLabel(saving: boolean, confirmed: boolean): string {
-  if (saving) return "Salvando…";
-  return confirmed ? "Salvar ajustes" : "Confirmar chamada";
+  if (saving) return copyPt.savingEllipsis;
+  return confirmed ? copyPt.saveSettings : copyPt.confirmAttendance;
 }
 
 export function ReviewFeedback({
@@ -90,7 +89,7 @@ export function ReviewFeedback({
       {error.message}
       {error.conflict && onRefresh && (
         <Button type="button" variant="ghost" size="sm" disabled={refreshing} onClick={onRefresh}>
-          Atualizar lista
+          {copyPt.updateList}
         </Button>
       )}
     </ToastAlert>
@@ -114,11 +113,11 @@ export function RecordAction({
       size="compact-responsive"
       className="w-full"
       disabled={locked}
-      title={locked ? "Salve os ajustes da chamada antes de registrar a aula." : undefined}
+      title={locked ? copyPt.saveAttendanceSettingsBeforeRegisteringTheLesson : undefined}
       onClick={onRecord}
     >
       <NotebookText aria-hidden="true" />
-      {recorded ? "Corrigir registro da aula" : "Registrar conteúdo da aula"}
+      {recorded ? copyPt.correctLessonRecord : copyPt.registeringContentsOfTheLesson}
     </Button>
   );
 }

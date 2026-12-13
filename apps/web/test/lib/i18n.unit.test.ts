@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { formatMessage } from "../../src/i18n/format-message";
+import pt from "../../src/i18n/pt";
+import en from "../../src/i18n/en";
 import { translate } from "../../src/i18n/english.js";
 
 void test("English copy uses school terminology in navigation, forms and page titles", () => {
@@ -22,4 +25,21 @@ void test("unrecognized content, whitespace and Brazilian input formats remain i
     assert.equal(translate(value), value);
   }
   assert.equal(translate(" Cancelar "), " Cancel ");
+});
+
+void test("the catalogs share stable keys and unambiguous Portuguese labels", () => {
+  assert.deepEqual(Object.keys(pt).sort(), Object.keys(en).sort());
+  assert.equal(new Set(Object.values(pt)).size, Object.keys(pt).length);
+  assert.equal(pt.students, "Alunos");
+  assert.equal(en.students, "Students");
+  assert.equal(translate(pt.signIn), en.signIn);
+});
+
+void test("catalog interpolation preserves values and placeholder parity", () => {
+  for (const key of Object.keys(pt) as (keyof typeof pt)[]) {
+    const slots = (s: string) => s.match(/\{\d+\}/gu)?.sort() ?? [];
+    assert.deepEqual(slots(pt[key]), slots(en[key]), key);
+  }
+  assert.equal(formatMessage("{1} {0}", "A{1}", "$&"), "$& A{1}");
+  assert.equal(translate(formatMessage(pt.formatLastDays, 14)), "Last 14 days");
 });

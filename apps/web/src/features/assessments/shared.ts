@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import type { RouterOutputs } from "@lazuli/api";
 import type { BadgeVariant } from "@lazuli/ui";
 export type Assessment = RouterOutputs["assessments"]["byProgress"];
@@ -10,17 +11,17 @@ export const COMPETENCE_LABELS: Record<Competence, string> = {
   ORAL: "Oral",
   LISTENING: "Listening",
   WRITTEN: "Written",
-  PARTICIPATION: "Participação",
+  PARTICIPATION: copyPt.participation2,
 };
 export const PHASE_LABELS: Record<Phase, string> = {
-  BLOCK_ONE: "Unidade 1",
-  BLOCK_TWO: "Unidade 2",
-  RECOVERY: "Recuperação",
+  BLOCK_ONE: copyPt.unit12,
+  BLOCK_TWO: copyPt.unit2,
+  RECOVERY: copyPt.remedialWork,
 };
 export const STATUS_LABELS = {
-  INCOMPLETE: "Notas incompletas",
-  SUFFICIENT: "Notas suficientes",
-  NEEDS_SUPPORT: "Abaixo do corte",
+  INCOMPLETE: copyPt.incompleteGrades,
+  SUFFICIENT: copyPt.enoughGrades,
+  NEEDS_SUPPORT: copyPt.undercut,
 };
 export const COMPETENCE_VISUALS: Record<Competence, { color: string; badge: BadgeVariant }> = {
   ORAL: { color: "var(--info)", badge: "info" },

@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 import type { RouterOutputs } from "@lazuli/api";
 import Link from "next/link";
@@ -17,19 +18,17 @@ export function MeetingGuests({ meeting }: { meeting: Meeting }): ReactElement |
   if (query.isPending) return <InlineSkeleton className="h-6 w-full" />;
   if (query.isError)
     return (
-      <ToastAlert variant="warning">
-        Não foi possível consultar os convidados deste encontro.
-      </ToastAlert>
+      <ToastAlert variant="warning">{copyPt.couldNotConsultTheGuestsOfThisMeeting}</ToastAlert>
     );
   if (query.data.length === 0) return null;
   return (
     <section
       className="grid gap-2 border-b border-border pb-4"
-      aria-label="Convidados da aula experimental"
+      aria-label={copyPt.guestsFromTheTrialLesson}
     >
-      <h3 className="text-control font-semibold">Convidados · aula experimental</h3>
+      <h3 className="text-control font-semibold">{copyPt.guestsTrialLesson}</h3>
       <p className="text-caption text-muted-foreground">
-        Comparecimento registrado no interesse, separado da chamada da turma.
+        {copyPt.appearanceRecordedInInterestSeparateFromTheClassAttendance}
       </p>
       <ul className="divide-y divide-border">
         {query.data.map((guest) => (

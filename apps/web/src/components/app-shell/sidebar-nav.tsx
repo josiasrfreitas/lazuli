@@ -1,5 +1,5 @@
 "use client";
-
+import copyPt from "../../i18n/pt";
 import { useId, type ReactNode } from "react";
 
 import { useLocale } from "~/i18n/locale";
@@ -19,7 +19,7 @@ export function SidebarNav({ role }: { role: StaffRole }): ReactNode {
 
   return (
     <nav
-      aria-label={translate("Navegação principal")}
+      aria-label={translate(copyPt.mainNavigation)}
       className="flex w-full flex-col gap-2 px-2.5 sm:px-2"
     >
       {navSectionsFor(role).map((section) => (

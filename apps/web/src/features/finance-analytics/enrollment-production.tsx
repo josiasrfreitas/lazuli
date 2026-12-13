@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import type { RouterOutputs } from "@lazuli/api";
 import { useState } from "react";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
@@ -14,7 +15,7 @@ export function EnrollmentProduction({ year }: { year: number }): ReactElement {
   const query = trpc.dashboard.enrollmentProduction.useQuery({ year });
   const [owner, setOwner] = useState("all");
   const owners = new Map(
-    query.data?.map((row) => [row.ownerId ?? "unknown", row.owner ?? "Sem responsável"]),
+    query.data?.map((row) => [row.ownerId ?? "unknown", row.owner ?? copyPt.unaccountedFor]),
   );
   const months = enrollmentMonths(query.data, owner);
   const through = toDateOnlySaoPaulo(new Date()).slice(0, MONTH_KEY_LENGTH);
@@ -28,17 +29,17 @@ export function EnrollmentProduction({ year }: { year: number }): ReactElement {
     <section className={styles.panel}>
       <header className={styles.header}>
         <div>
-          <h2>Matrículas por mês</h2>
+          <h2>{copyPt.enrollmentPerMonth}</h2>
           <p>
-            Pela entrada na turma, incluindo leads de anos anteriores ·{" "}
-            {owners.get(owner) ?? "Todos os responsáveis"}.
+            {copyPt.byEntryIntoClassIncludingLeadsPreviousYearsWithSeparator}{" "}
+            {owners.get(owner) ?? copyPt.allResponsible}.
           </p>
         </div>
-        <AnalyticsFilters label="Responsável">
+        <AnalyticsFilters label={copyPt.guardian}>
           <label>
-            Responsável atual
+            {copyPt.currentResponsible}
             <select value={owner} onChange={(event) => setOwner(event.target.value)}>
-              <option value="all">Todos</option>
+              <option value="all">{copyPt.allMasculine}</option>
               {[...owners].map(([id, name]) => (
                 <option key={id} value={id}>
                   {name}
@@ -52,7 +53,7 @@ export function EnrollmentProduction({ year }: { year: number }): ReactElement {
         months.size > 0 ? (
           <ProductionChart points={points} />
         ) : (
-          <p>Nenhuma matrícula vinculada a lead neste recorte.</p>
+          <p>{copyPt.noEnrollmentLinkedToLeadInThisClipping}</p>
         )
       ) : (
         <QueryNotice failed={query.isError} retry={() => void query.refetch()} />

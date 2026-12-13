@@ -1,5 +1,6 @@
 "use client";
-
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 import {
   ArrowRight,
@@ -65,16 +66,14 @@ export function CalendarContextPanel(props: ContextProps): ReactElement {
 function UnavailableContext(): ReactElement {
   return (
     <aside className={styles.context}>
-      <h2>Datas indisponíveis</h2>
-      <p className={styles.emptyNote}>
-        Tente carregar novamente para consultar os períodos e eventos deste ano.
-      </p>
+      <h2>{copyPt.datesUnavailable}</h2>
+      <p className={styles.emptyNote}>{copyPt.tryReloadConsultYearsPeriodsEvents}</p>
     </aside>
   );
 }
 function LoadingContext(): ReactElement {
   return (
-    <aside className={styles.context} aria-label="Carregando detalhes do calendário">
+    <aside className={styles.context} aria-label={copyPt.loadingCalendarDetails}>
       <InlineSkeleton className="h-6 w-36" />
       {[0, 1, 2].map((key) => (
         <div key={key} className={styles.contextSection}>
@@ -106,12 +105,12 @@ function DayContextPanel({
   );
   const vacation = vacationAt(date, vacations);
   return (
-    <aside className={styles.context} aria-label="Detalhes do dia">
+    <aside className={styles.context} aria-label={copyPt.dayDetails}>
       <DayHeading date={date} onClear={onClear} />
       {period && outside && !vacation && (
         <p className={styles.emptyNote}>
-          Esta data está fora do período {period.name}. Os eventos continuam disponíveis para
-          consulta.
+          {copyPt.thisDateIsOutOfDate} {period.name}
+          {copyPt.youCanStillViewTheEvents}
         </p>
       )}
       <DayStatus info={info} vacation={vacation} outside={outside} period={period} />
@@ -149,11 +148,11 @@ function PeriodContextPanel({
       ? civilDate(period.startDate)
       : isoDay({ year, month: month ?? 0, day: 1 });
   return (
-    <aside className={styles.context} aria-label="Contexto acadêmico">
+    <aside className={styles.context} aria-label={copyPt.academicContext}>
       <div className={styles.contextHeading}>
         <h2>
           <CalendarRange aria-hidden="true" />{" "}
-          {period ? "Período selecionado" : `Períodos de ${year}`}
+          {period ? copyPt.selectedPeriod : formatMessage(copyPt.formatPeriodsFor, year)}
         </h2>
       </div>
       <SelectedPeriods periods={periods} onEdit={onEdit} onConfigure={onConfigure} />
@@ -179,7 +178,7 @@ function YearVacationContext({
   const ranges = calendarVacationRanges(data.periods, year);
   if (ranges.length === 0) return null;
   return (
-    <div className={styles.vacations} aria-label="Férias do calendário">
+    <div className={styles.vacations} aria-label={copyPt.calendarHoliday}>
       {ranges.map((range) => (
         <button
           type="button"
@@ -188,7 +187,7 @@ function YearVacationContext({
         >
           <Palmtree aria-hidden="true" />
           <span>
-            <strong>Férias acadêmicas</strong>
+            <strong>{copyPt.academicHolidays}</strong>
             <small>
               {shortDate(range.from, true)} — {shortDate(range.through, true)}
             </small>
@@ -230,7 +229,7 @@ function Entry({
       className={styles.entry}
       data-kind={entry.kind}
       onClick={onActivate}
-      aria-label={`Editar ${entry.title}`}
+      aria-label={formatMessage(copyPt.formatEdit, entry.title)}
     >
       {content}
     </button>
@@ -252,7 +251,7 @@ function VacationContext({
 }): ReactElement | null {
   if (!vacations.before && !vacations.after) return null;
   return (
-    <div className={styles.vacations} data-compact={compact} aria-label="Férias do período">
+    <div className={styles.vacations} data-compact={compact} aria-label={copyPt.periodVacation}>
       {vacations.before && (
         <button
           type="button"
@@ -261,12 +260,14 @@ function VacationContext({
         >
           <Palmtree aria-hidden="true" />
           <span>
-            <strong>Férias anteriores</strong>
+            <strong>{copyPt.previousVacations}</strong>
             <small>
-              {vacations.before.from ? `${shortDate(vacations.before.from, true)} — ` : "Até "}
+              {vacations.before.from
+                ? `${shortDate(vacations.before.from, true)} — `
+                : copyPt.until + " "}
               {shortDate(vacations.before.through, true)}
             </small>
-            {!vacations.before.from && <small>Período anterior ainda não definido</small>}
+            {!vacations.before.from && <small>{copyPt.previousPeriodNotYetDefined}</small>}
           </span>
           <ArrowRight aria-hidden="true" />
         </button>
@@ -275,13 +276,13 @@ function VacationContext({
         <button type="button" onClick={() => onSelectDate(vacations.after!.from)}>
           <Palmtree aria-hidden="true" />
           <span>
-            <strong>Férias após o período</strong>
+            <strong>{copyPt.holidayAfterThePeriod}</strong>
             <small>
               {vacations.after.through
                 ? `${shortDate(vacations.after.from, true)} — ${shortDate(vacations.after.through, true)}`
-                : `A partir de ${shortDate(vacations.after.from, true)}`}
+                : formatMessage(copyPt.formatStarting, shortDate(vacations.after.from, true))}
             </small>
-            {!vacations.after.through && <small>Próximo período ainda não definido</small>}
+            {!vacations.after.through && <small>{copyPt.nextPeriodNotYetDefined}</small>}
           </span>
           <ArrowRight aria-hidden="true" />
         </button>
@@ -293,28 +294,28 @@ function VacationContext({
 export function CalendarLegend(): ReactElement {
   return (
     <details className={styles.legend}>
-      <summary>Como ler o calendário</summary>
+      <summary>{copyPt.howToReadTheCalendar}</summary>
       <div>
         <span>
-          <i data-kind="boundary" /> Início e fim do semestre
+          <i data-kind="boundary" /> {copyPt.startAndEndOfTheSemester}
         </span>
         <span>
-          <i data-kind="holiday" /> Feriado ou recesso
+          <i data-kind="holiday" /> {copyPt.holidayOrRecess}
         </span>
         <span>
-          <i data-kind="event" /> Evento · aulas mantidas
+          <i data-kind="event" /> {copyPt.eventLessonsMaintained}
         </span>
         <span>
-          <i data-kind="vacation" /> Férias após o período
+          <i data-kind="vacation" /> {copyPt.holidayAfterThePeriod}
         </span>
         <span>
-          <i data-kind="vacation-before" /> Férias anteriores · esmaecidas
+          <i data-kind="vacation-before" /> {copyPt.previousHolidaysWeaned}
         </span>
         <span>
-          <i data-kind="unknown" /> Sem período configurado
+          <i data-kind="unknown" /> {copyPt.noPeriodConfigured}
         </span>
         <span>
-          <i data-kind="outside" /> Esmaecido: fora do período selecionado
+          <i data-kind="outside" /> {copyPt.weakOutsideTheSelectedPeriod}
         </span>
       </div>
     </details>
@@ -331,7 +332,7 @@ function DayHeading({
         <strong>{Number(date.slice(DAY_SUFFIX))}</strong>
         <h2>{fullDate(date)}</h2>
       </div>
-      <Button size="icon-sm" variant="ghost" onClick={onClear} aria-label="Fechar detalhes do dia">
+      <Button size="icon-sm" variant="ghost" onClick={onClear} aria-label={copyPt.closeDayDetails}>
         <X />
       </Button>
     </div>
@@ -358,21 +359,20 @@ function DayActions({
           ))}
         </div>
       ) : (
-        <p className={styles.emptyNote}>
-          Nenhum evento neste dia. Adicione uma data importante para a escola.
-        </p>
+        <p className={styles.emptyNote}>{copyPt.noEventsDayAddImportantDateSchool}</p>
       )}
       <div className={styles.contextActions}>
         <Button size="sm" variant="secondary" onClick={onCreate}>
-          <Plus aria-hidden="true" /> Adicionar evento neste dia
+          <Plus aria-hidden="true" /> {copyPt.addEventOnThisDay}
         </Button>
         {!daily && (
           <Button size="sm" variant="ghost" onClick={onDayAgenda}>
-            <Clock3 aria-hidden="true" /> Ver agenda do dia <ArrowRight aria-hidden="true" />
+            <Clock3 aria-hidden="true" /> {copyPt.viewScheduleOfTheDay}{" "}
+            <ArrowRight aria-hidden="true" />
           </Button>
         )}
         <Button size="sm" variant="ghost" onClick={onInterruption}>
-          <Flag aria-hidden="true" /> Registrar feriado ou recesso
+          <Flag aria-hidden="true" /> {copyPt.registrationHolidayOrRecess}
         </Button>
       </div>
     </>
@@ -400,7 +400,7 @@ function SelectedPeriods({
               editor: "period",
               from: civilDate(period.startDate),
               through: civilDate(period.endDate),
-              detail: "Limite das aulas regulares",
+              detail: copyPt.limitOfRegularLessons,
             })
           }
         >
@@ -414,9 +414,9 @@ function SelectedPeriods({
     </div>
   ) : (
     <div className={styles.emptyNote}>
-      <p>Nenhum período acadêmico foi cadastrado.</p>
+      <p>{copyPt.noAcademicPeriodWasRegistered}</p>
       <Button size="sm" variant="secondary" onClick={onConfigure}>
-        Definir semestres
+        {copyPt.setSemesters}
       </Button>
     </div>
   );
@@ -455,20 +455,18 @@ function Highlights({
           ))}
         </div>
       ) : (
-        <p className={styles.emptyNote}>
-          Nenhuma data cadastrada. Selecione um dia no calendário para começar.
-        </p>
+        <p className={styles.emptyNote}>{copyPt.noDatesRegisteredSelectDayCalendarStart}</p>
       )}
     </section>
   );
 }
 function highlightsTitle(month: number | null, upcoming: CalendarEntry[]): string {
-  if (month !== null) return "Datas do mês";
-  return upcoming.length > 0 ? "Próximas datas" : "Datas do período";
+  if (month !== null) return copyPt.datesOfTheMonth;
+  return upcoming.length > 0 ? copyPt.nextDates : copyPt.datesOfThePeriod;
 }
 function highlightLabel(entry: CalendarEntry): string {
-  if (entry.kind === "holiday") return "Sem atividades acadêmicas";
-  return entry.kind === "boundary" ? "Limite do semestre" : "Evento · aulas mantidas";
+  if (entry.kind === "holiday") return copyPt.noAcademicActivities;
+  return entry.kind === "boundary" ? copyPt.limitOfTheSemester : copyPt.eventLessonsMaintained;
 }
 type DayStatusProps = {
   info: DayInfo;
@@ -482,19 +480,25 @@ function statusKind({ info, vacation, outside }: DayStatusProps): string {
   return outside ? "unknown" : info.kind;
 }
 function statusTitle({ info, vacation, outside }: DayStatusProps): string {
-  if (info.kind === "holiday") return "Sem atividades acadêmicas";
-  if (vacation) return vacation === "before" ? "Férias anteriores" : "Férias após o período";
-  if (outside) return "Fora do período selecionado";
-  if (info.kind === "vacation") return "Férias acadêmicas";
-  return info.kind === "unknown" ? "Período não configurado" : "Dentro do período acadêmico";
+  if (info.kind === "holiday") return copyPt.noAcademicActivities;
+  if (vacation)
+    return vacation === "before" ? copyPt.previousVacations : copyPt.holidayAfterThePeriod;
+  if (outside) return copyPt.outsideTheSelectedPeriod;
+  if (info.kind === "vacation") return copyPt.academicHolidays;
+  return info.kind === "unknown" ? copyPt.periodNotConfigured : copyPt.withinTheAcademicPeriod;
 }
 function statusDetail({ info, vacation, outside, period }: DayStatusProps): string {
-  if (info.kind === "holiday") return "A suspensão inclui aulas, atendimentos e experimentais.";
-  if (vacation) return "Sem aulas regulares. Atendimentos fora do período exigem confirmação.";
+  if (info.kind === "holiday") return copyPt.theSuspensionCoversLessonsAppointmentsAndTrialLessons;
+  if (vacation) return copyPt.noRegularLessonsOutOfPeriodAppointmentsRequireConfirmation;
   if (outside && period)
-    return `${period.name} vai de ${shortDate(civilDate(period.startDate))} a ${shortDate(civilDate(period.endDate))}.`;
+    return formatMessage(
+      copyPt.formatRunsFromTo,
+      period.name,
+      shortDate(civilDate(period.startDate)),
+      shortDate(civilDate(period.endDate)),
+    );
   return info.kind === "academic" || info.kind === "boundary"
-    ? "As aulas seguem os horários de cada turma."
+    ? copyPt.classesFollowTheSchedulesOfEachClass
     : info.detail;
 }
 function DayStatus(props: DayStatusProps): ReactElement {

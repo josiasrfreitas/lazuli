@@ -1,3 +1,5 @@
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
 import { StudentAvatar } from "~/components/student-avatar";
 import type { CSSProperties, ReactElement, ReactNode } from "react";
 
@@ -164,8 +166,8 @@ function StudentActions({
             size="icon-sm"
             variant="ghost"
             className="cursor-pointer"
-            title="Continuar cadastro"
-            aria-label={`Continuar cadastro de ${row.fullName}`}
+            title={copyPt.continueRegister}
+            aria-label={formatMessage(copyPt.formatContinueRegistrationFor, row.fullName)}
             onClick={() => onContinue(row.id)}
           >
             <ClipboardList aria-hidden="true" />
@@ -196,8 +198,8 @@ function StudentNameCell({ row }: { row: StudentListRow }): ReactElement {
         <span className="min-w-0 truncate font-medium text-foreground" title={row.fullName}>
           {firstTwoNames(row.fullName)}
         </span>
-        {row.isScholarshipStudent && <Badge variant="info">Bolsista</Badge>}
-        {row.isMinor ? <Badge variant="neutral">menor</Badge> : null}
+        {row.isScholarshipStudent && <Badge variant="info">{copyPt.scholarshipRecipient}</Badge>}
+        {row.isMinor ? <Badge variant="neutral">{copyPt.minor2}</Badge> : null}
       </div>
     </TableCell>
   );
@@ -290,11 +292,11 @@ function StatesRow({
         <EmptyState
           action={
             <Button onClick={onRetry} size="sm" variant="secondary">
-              Tentar de novo
+              {copyPt.tryAgain}
             </Button>
           }
-          title="Não foi possível carregar os alunos"
-          description="Verifique a conexão e tente de novo."
+          title={copyPt.unableToLoadStudents}
+          description={copyPt.checkTheConnectionAndTryAgain}
         />
       </TableEmpty>
     );
@@ -304,9 +306,9 @@ function StatesRow({
     return (
       <TableEmpty colSpan={span}>
         <EmptyState
-          description="Ajuste a busca ou o filtro de status."
+          description={copyPt.adjustTheSearchOrStatusFilter}
           icon={<SearchX />}
-          title="Nenhum aluno encontrado"
+          title={copyPt.noStudentFound}
         />
       </TableEmpty>
     );
@@ -315,9 +317,9 @@ function StatesRow({
   return (
     <TableEmpty colSpan={span}>
       <EmptyState
-        description="Cadastre o primeiro aluno para começar."
+        description={copyPt.registerTheFirstStudentToBegin}
         icon={<UserRoundPlus />}
-        title="Nenhum aluno cadastrado"
+        title={copyPt.noStudentsRegistered}
       />
     </TableEmpty>
   );
@@ -329,7 +331,7 @@ function LoadingRow({ layout, rows }: { layout: PendingLayout; rows: number }): 
       columns={columnCount(layout)}
       rows={rows}
       numericColumns={numericColumns(layout)}
-      label="Carregando alunos…"
+      label={copyPt.loadingStudentsProgress}
     />
   );
 }
@@ -378,7 +380,7 @@ export function StudentsTable({
       <TableContainer footer={<StudentsPagination pagination={pagination} />} viewportBound>
         <Table
           aria-busy={state.kind === "loading"}
-          aria-label="Lista de alunos"
+          aria-label={copyPt.studentList}
           className="table-fixed min-w-(--students-table-min)"
           style={{ "--students-table-min": `${minWidthRem(layout)}rem` } as CSSProperties}
         >
@@ -389,7 +391,7 @@ export function StudentsTable({
                 <StudentsTableHead column={column} key={column.id} />
               ))}
               <TableHead className="text-center">
-                <span className="sr-only">Ações</span>
+                <span className="sr-only">{copyPt.actions}</span>
               </TableHead>
             </TableRow>
           </TableHeader>

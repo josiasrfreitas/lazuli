@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 import { useQueryState } from "nuqs";
 import { ClassPerformanceLoading } from "~/features/assessments/assessment-loading";
@@ -14,7 +15,7 @@ export function ClassPageLoading(): ReactElement {
       data-lessons={section === "aulas" || undefined}
       data-overview={!section || section === "visao-geral" || section === "alunos" || undefined}
       aria-busy="true"
-      aria-label="Carregando turma"
+      aria-label={copyPt.loadingClass}
     >
       <ClassOverviewLoading />
       <div className={styles.loadingBody}>
@@ -26,7 +27,8 @@ export function ClassPageLoading(): ReactElement {
 
 function ClassBodyLoading({ section }: { section: string | null }): ReactElement {
   if (section === "desempenho") return <ClassPerformanceLoading />;
-  if (section === "planejamento") return <LessonPresenceLoading label="Carregando planejamento…" />;
+  if (section === "planejamento")
+    return <LessonPresenceLoading label={copyPt.loadingPlanningProgress} />;
   return (
     <div className={styles.dashboard} aria-hidden="true">
       <div className={styles.information}>
