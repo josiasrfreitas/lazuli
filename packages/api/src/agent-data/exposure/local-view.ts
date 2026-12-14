@@ -1,3 +1,4 @@
+import type { PendingSnapshot } from "../../dashboard/index.js";
 import type { AppliedPeriod, Row } from "../../catalog/definition.js";
 import { MAX_GROUPS } from "../../catalog/datasets/receivables.js";
 import type { CatalogResult } from "../../catalog/run.js";
@@ -40,12 +41,9 @@ function columnsFor(input: FactRequest): ResultColumn[] {
   }
   return columns;
 }
-export function projectFacts(
-  input: FactRequest & { unavailable?: string[] | undefined },
-  all: Row[],
-): CatalogResult {
+export function projectFacts(input: Projection, all: Row[]): CatalogResult {
   if (all.length > MAX_GROUPS) return { status: "invalid", message: "Consulta indisponível." };
-  const { unavailable = [] } = input;
+  const coverage = queueCoverage(input, all);
   const item = input.dataset;
   const period: AppliedPeriod = input.period
     ? { kind: "months", ...input.period }
@@ -55,6 +53,7 @@ export function projectFacts(
   if (!computed) return { status: "invalid", message: "Consulta indisponível." };
   const metrics = input.measures.map((name) => measures.find((metric) => metric.name === name)!);
   const analysis = {
+    ...(coverage ? { coverage } : {}),
     ...(input.form ? { form: input.form } : {}),
     dimensions: input.groupBy.map((name) => {
       const { kind, label } = dimensions.find((axis) => axis.name === canonical(name))!;
@@ -64,10 +63,7 @@ export function projectFacts(
       name,
       label,
       unit,
-      description:
-        unavailable.length > 0
-          ? description + ". Filas indisponíveis: " + unavailable.join(", ")
-          : description,
+      description,
     })),
     formulas: computed.columns.map(({ as, formula, unit }) => ({
       name: as,
@@ -125,7 +121,7 @@ function projectModel({
   all,
   formulas,
 }: {
-  input: FactRequest & { unavailable?: string[] | undefined };
+  input: Projection;
   period: AppliedPeriod;
   item: string;
   columns: ResultColumn[];
@@ -154,6 +150,37 @@ function projectModel({
     groupSizeMeasure: "_size",
     aggregated: safe,
   });
-  if (input.unavailable && input.unavailable.length > 0) model.unavailable = input.unavailable;
+  if (input.pending && input.pending.unavailable.length > 0)
+    model.unavailable = input.pending.unavailable;
   return model;
+}
+
+type Projection = FactRequest & { pending?: PendingSnapshot | undefined };
+function queueCoverage(
+  { pending, limit, measures }: Projection,
+  all: Row[],
+): Omit<PendingSnapshot, "rows"> | undefined {
+  if (!pending) return;
+  const { restricted, unavailable, rows } = pending;
+  const filtered = new Set(pending.filtered);
+  const included = visiblePositions(all.slice(0, limit));
+  for (const [index, item] of rows.entries()) {
+    if (
+      !included.has(index) ||
+      (measures.includes("pendencia.dias_abertos") && item.days === null) ||
+      (measures.includes("pendencia.alunos_afetados") && !item.student_id)
+    )
+      filtered.add(item.grupo);
+  }
+  if (filtered.size + restricted.length + unavailable.length === 0) return;
+  return { unavailable, restricted, filtered: [...filtered] };
+}
+
+function visiblePositions(rows: Row[]): Set<number> {
+  const included = new Set<number>();
+  for (const row of rows) {
+    if (typeof row._positions === "string")
+      for (const position of row._positions.split(",")) included.add(Number(position));
+  }
+  return included;
 }

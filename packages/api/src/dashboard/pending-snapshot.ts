@@ -111,7 +111,12 @@ function items(group: PendingGroup, today: string): PendingItem[] {
     }
   }
 }
-export type PendingSnapshot = { rows: PendingItem[]; unavailable: string[] };
+export type PendingSnapshot = {
+  rows: PendingItem[];
+  unavailable: string[];
+  restricted: string[];
+  filtered: string[];
+};
 // Within a single read-only transaction each failed statement must be rolled back
 // before another queue can run. Savepoints therefore run sequentially.
 export async function readPendingSnapshot(
@@ -121,7 +126,11 @@ export async function readPendingSnapshot(
   const rows: PendingItem[] = [];
   const unavailable: string[] = [];
   const today = saoPauloDateOnly(now);
-  const keys = permittedQueues(staffUser).filter((key) => !target || pendingLabels[key] === target);
+  const permitted = permittedQueues(staffUser);
+  const allowed = new Set<string>(permitted.map((key) => pendingLabels[key]));
+  const restricted = Object.values(pendingLabels).filter((label) => !allowed.has(label));
+  const filtered = target ? [...allowed].filter((label) => label !== target) : [];
+  const keys = permitted.filter((key) => !target || pendingLabels[key] === target);
   if (keys.length === 0) throw new Error("Consulta indisponível.");
   for (const key of keys) {
     await database.$executeRaw`SAVEPOINT pending_queue`;
@@ -136,5 +145,5 @@ export async function readPendingSnapshot(
     await database.$executeRaw`RELEASE SAVEPOINT pending_queue`;
   }
   if (unavailable.length === keys.length) throw new Error("Consulta indisponível.");
-  return { rows, unavailable };
+  return { rows, unavailable, restricted, filtered };
 }

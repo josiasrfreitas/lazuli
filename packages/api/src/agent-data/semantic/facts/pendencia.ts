@@ -34,7 +34,7 @@ function source({
     case when days is null then 'Sem data' when days<=7 then '0–7' when days<=30 then '8–30'
     when days<=90 then '31–90' else '91+' end idade_faixa,
     teacher.name docente_responsavel,c.internal_code class_code,st.internal_code stage_code,st.id direct_stage_id
-    from jsonb_to_recordset(${JSON.stringify(pending.rows)}::jsonb) p(grupo text,urgencia text,days int,
+    from jsonb_to_recordset(${JSON.stringify(pending.rows.map((row, position) => ({ ...row, position })))}::jsonb) p(position int,grupo text,urgencia text,days int,
     student_id uuid,teacher_id uuid,class_id uuid,stage_id uuid,vencimento_mes text)
     left join "User" teacher on teacher.id=p.teacher_id
     left join "Class" c on c.id=p.class_id

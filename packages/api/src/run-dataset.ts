@@ -43,7 +43,7 @@ export async function runDataset(session: Session, input: JsonValue): Promise<Ca
           today: saoPauloDateOnly(now),
           request,
         });
-        return projectFacts({ ...request, unavailable: pending?.unavailable }, rows);
+        return projectFacts({ ...request, pending }, rows);
       }
       const { ledger } = request;
       authorized.set(tx, ledger);

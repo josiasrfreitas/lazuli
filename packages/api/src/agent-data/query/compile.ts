@@ -37,6 +37,9 @@ function aggregate(
     if (fact.measures.some((metric) => metric.name === part.measure.name))
       projection.push(sql`${part.expression} as ${sql.id(part.name)}`);
   }
+  // Keep snapshot positions server-side to account for filters, entity joins and limits.
+  if (fact.name === "pendencia")
+    projection.push(sql`string_agg(event.position::text,',') as _positions`);
   const person = identityKey(fact);
   projection.push(sql`count(distinct ${person})::int as ${sql.id("_size_" + fact.name)}`);
   const where = [sql`true`];
@@ -85,6 +88,7 @@ export async function readFacts(scope: Scope): Promise<Row[]> {
       2,
       ...dimensions,
       sql`max(${size}) as "_size"`,
+      ...(scope.pending ? [sql`max(_positions) as _positions`] : []),
       ...request.measures.map((name) => sql`max(${sql.id(name)}) as ${sql.id(name)}`),
       ...plan.columns.map((column) => sql`(${column.fragment})::float8 as ${sql.id(column.as)}`),
     );
