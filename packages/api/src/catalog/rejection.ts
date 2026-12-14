@@ -1,5 +1,8 @@
-import { MAX_GROUPS } from "./datasets/receivables.js";
+import { MAX_DIMENSIONS, MAX_GROUPS } from "./datasets/receivables.js";
 const reasons = {
+  invalid_measure:
+    "Medida incompatível com os fatos. Use as medidas listadas para os fatos escolhidos.",
+  group_limit: `Use até ${MAX_DIMENSIONS} eixos e um limite de até ${MAX_GROUPS} grupos.`,
   unknown_axis: "Agrupamento indisponível nesta consulta. Use ",
   too_many_groups: `A consulta ultrapassou o limite de ${MAX_GROUPS} grupos. Aplique um filtro ou reduza o período.`,
   measure_needs_axis: "Para o ticket mensal, inclua o mês (mes) no agrupamento.",

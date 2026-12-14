@@ -485,3 +485,98 @@ void it("answers revenue and ticket by class, then by its professor locally", as
   assert.match(body, /"form":"table"/u);
   assert.doesNotMatch(JSON.stringify(model.doStreamCalls), /Docente de teste/u);
 });
+
+void it("reformulates an unknown path once and renders only the corrected local table", async () => {
+  const store = memoryChatStore();
+  const invalid = { groupBy: ["turma.segredo"], measures: ["aluno.total"] };
+  const valid = { ...invalid, groupBy: ["turma.professor"], form: "table" };
+  let reads = 0;
+  store.dataset = async ({ staffUser }, raw) => {
+    reads++;
+    const { projectFacts, validateFacts } = await import("../../src/agent-data/index.js");
+    return projectFacts(validateFacts({ staffUser, client: "chat" }, raw)!, [
+      { "turma.professor": "Sem turma (sem professor)", "aluno.total": 2 },
+    ]);
+  };
+  const model = scriptedChatModel([datasetStep(invalid, USAGE), datasetStep(valid, USAGE)]);
+  const response = await memoryResponder({ createModel: () => model }, store)(
+    systemAdminContext(),
+    chatRequest({ question: QUESTION }),
+  );
+  const body = await response.text();
+  assert.equal(reads, 1);
+  assert.match(body, /Sem turma \(sem professor\)/u);
+  assert.doesNotMatch(body, /unknown_axis/u);
+  assert.equal(model.doStreamCalls.length, 2);
+  assert.doesNotMatch(JSON.stringify(model.doStreamCalls[1]), /segredo/u);
+  assert.deepEqual(
+    store.records.at(-1)?.toolCalls.map((call) => call.outcome),
+    ["denied", "ok"],
+  );
+});
+
+void it("ends a second structural rejection with the closed reason and no presentation step", async () => {
+  const store = memoryChatStore();
+  store.dataset = () => assert.fail("unexpected read");
+  const input = { groupBy: ["turma.inexistente"], measures: ["aluno.total"] };
+  const model = scriptedChatModel([datasetStep(input, USAGE), datasetStep(input, USAGE)]);
+  const response = await memoryResponder({ createModel: () => model }, store)(
+    systemAdminContext(),
+    chatRequest({ question: QUESTION }),
+  );
+  assert.match(await response.text(), /Agrupamento indisponível/u);
+  assert.equal(model.doStreamCalls.length, 2);
+  assert.equal(store.records.at(-1)?.toolCalls.length, 2);
+});
+
+void it("keeps personal filters and post-read overflow terminal", async () => {
+  for (const personal of [false, true]) {
+    const store = memoryChatStore();
+    let reads = 0;
+    store.dataset = () => {
+      reads++;
+      return Promise.resolve({ status: "invalid", code: "too_many_groups", message: "internal" });
+    };
+    const input = {
+      groupBy: personal ? ["turma.inexistente"] : ["turma"],
+      measures: ["parcela.previsto"],
+      filters: personal ? [{ column: "pagador", operator: "eq", value: SYSTEM_ADMIN.id }] : [],
+    };
+    const model = scriptedChatModel([datasetStep(input, USAGE)]);
+    const response = await memoryResponder({ createModel: () => model }, store)(
+      systemAdminContext(),
+      chatRequest({ question: QUESTION }),
+    );
+    assert.match(
+      await response.text(),
+      personal ? /unknown_axis/u : /500 grupos. Aplique um filtro/u,
+    );
+    assert.equal(reads, personal ? 0 : 1);
+    assert.equal(model.doStreamCalls.length, 1);
+  }
+});
+
+void it("offers one correction for each catalog limit, period and measure error", async () => {
+  const base = { groupBy: [], measures: ["aluno.total"] };
+  for (const input of [
+    { ...base, limit: 501 },
+    { ...base, groupBy: Array.from({ length: 7 }, () => "turma") },
+    { ...base, period: { from: "2026-12", to: "2026-01" } },
+    { ...base, facts: ["parcela"] },
+    { ...base, measures: ["ticket"] },
+  ]) {
+    const store = memoryChatStore();
+    store.dataset = () => assert.fail("unexpected read");
+    const model = scriptedChatModel([datasetStep(input, USAGE), datasetStep(input, USAGE)]);
+    const response = await memoryResponder({ createModel: () => model }, store)(
+      systemAdminContext(),
+      chatRequest({ question: QUESTION }),
+    );
+    assert.match(
+      await response.text(),
+      /group_limit|invalid_period|invalid_measure|measure_needs_axis/u,
+    );
+    assert.equal(model.doStreamCalls.length, 2);
+    assert.equal(store.records.at(-1)?.modelRequests, 2);
+  }
+});

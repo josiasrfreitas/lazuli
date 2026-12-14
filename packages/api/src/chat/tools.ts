@@ -38,6 +38,14 @@ type Options = {
 };
 type Tools = { consultar: Tool<Envelope, QueryOutputs["forModel"]> };
 
+function pendingCorrection(plan?: Plan): boolean {
+  return Boolean(plan?.rejected);
+}
+
+function allowedCorrection(plan: Plan | undefined, raw: Input | undefined): boolean {
+  return !plan?.correcting || raw?.key === "recebiveis";
+}
+
 function unwrap(envelope: Envelope): Input | undefined {
   if (envelope && Object.keys(envelope).length === 1 && Object.hasOwn(envelope, "pedido"))
     return envelope.pedido;
@@ -59,7 +67,7 @@ export function createChatTools(client: CatalogClient, options: Options): Tools 
         const raw = unwrap(envelope);
         const id = "1";
         // Claim the single read before awaiting anything, even for parallel or duplicate calls.
-        if (options.ids.length > 0 || !toolCallId)
+        if (options.ids.length > 0 || !toolCallId || !allowedCorrection(options.plan, raw))
           return { code: "invalid", message: "Consulta inválida." };
         options.ids.push(toolCallId);
         if (!raw) return { code: "invalid", message: "Consulta indisponível." };
@@ -116,7 +124,8 @@ async function publishRead(
     abortSignal?.throwIfAborted();
     const result = output.forInterface;
     if (raw.key === "recebiveis") {
-      options.writer.write({ type: catalogPart, id, data: { title, result } });
+      if (!pendingCorrection(options.plan))
+        options.writer.write({ type: catalogPart, id, data: { title, result } });
     } else {
       publishFixed(options, { ...context, result });
     }
@@ -214,7 +223,7 @@ export function chatInstructions(
     financialRule(client),
     'Para dados, consulte uma vez. Responda somente JSON sem markdown {"blocks":[...]}. Use sempre result "1" para a primeira consulta. Para frequência por faixa etária use indicadores_pedagogicos.',
     'Blocos: {"type":"chart","result":"1","x":"categoria","series":[{"column":"medida","mark":"bar"}]}, {"type":"stat","result":"1","label":"Total","aggregate":"sum","column":"medida"}, {"type":"table","result":"1","columns":["coluna"]}, {"type":"text","text":"frase"}.',
-    `Até ${BLOCK_LIMITS.blocks} blocos. Prefira gráfico para séries. Sem linhas, não narre valores. Em erro ou recusa não repita a consulta.`,
+    `Até ${BLOCK_LIMITS.blocks} blocos. Prefira gráfico para séries. Sem linhas, não narre valores. Só reformule a consulta se solicitado pelo sistema.`,
   ].join("\n");
 }
 

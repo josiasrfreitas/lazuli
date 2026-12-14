@@ -71,7 +71,7 @@ export function factIndex(access: StaffUser): string {
       pathsFor(axes.map((axis) => axis.name)).join(", "),
     ...(axes.some((axis) => axis.name === "turma")
       ? [
-          "turma (código) → " +
+          "turma (nome do portal na interface) → " +
             classAttributes.map((axis) => axis.name).join(", ") +
             ". Professor local: use groupBy ['professor'] e form table.",
         ]

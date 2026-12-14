@@ -1,5 +1,5 @@
 import { rejection } from "../../catalog/rejection.js";
-import { explain } from "../exposure/rejection.js";
+import { canReformulate, explain } from "../exposure/rejection.js";
 import { pathsFor } from "../semantic/relationships.js";
 import type { OnAggregate } from "../query/compile.js";
 import { pendingLabels, permittedQueues } from "../../dashboard/index.js";
@@ -25,6 +25,7 @@ const refusal: QueryOutputs = {
 export async function executeChatDataset(
   plan: {
     access: StaffUser;
+    onStructural?: (issue: ReturnType<typeof rejection>) => void;
     read: ((input: JsonValue, onAggregate?: OnAggregate) => Promise<CatalogResult>) | undefined;
   },
   call: { input: JsonValue; calls: ReadAudit[]; simulate: boolean; onAggregate?: OnAggregate },
@@ -33,10 +34,7 @@ export async function executeChatDataset(
   const request = validateFacts({ staffUser: plan.access, client: "chat" }, input);
   const record = startAudit(input);
   call.calls.push(record);
-  if (!request) {
-    const issue = explain(plan.access, input);
-    return { forInterface: issue, forModel: { code: issue.code, message: issue.message } };
-  }
+  if (!request) return refuse(plan, input);
   record.outcome = "error";
   if (!plan.read || call.simulate) return refusal;
   try {
@@ -55,6 +53,23 @@ export async function executeChatDataset(
     // Keep the same external refusal even when storage fails.
   }
   return refusal;
+}
+
+function refuse(plan: Parameters<typeof executeChatDataset>[0], input: JsonValue): QueryOutputs {
+  const issue = explain(plan.access, input);
+  if (
+    [
+      "group_limit",
+      "unknown_axis",
+      "invalid_period",
+      "measure_needs_axis",
+      "invalid_measure",
+    ].includes(issue.code) &&
+    canReformulate(plan.access, input)
+  ) {
+    plan.onStructural?.(issue);
+  }
+  return { forInterface: issue, forModel: { code: issue.code, message: issue.message } };
 }
 
 const text = { type: "string" } as const;

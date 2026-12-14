@@ -375,20 +375,31 @@ void it("keeps unassigned and ambiguous charges once and resolves all shared key
     groupBy: ["turma.professor"],
     measures: ["parcela.previsto", "parcela.ticket"],
   });
-  const totals = await db.$queryRaw<{ revenue: number; ticket: number }[]>`
-    select sum(i.amount_cents)::float8/100 revenue,
-      sum(i.amount_cents)::float8/(100*count(distinct (o.payer_id,date_trunc('month',i.due_date)))) ticket
-    from "Installment" i join "Order" o on i.order_id=o.id
-    where i.due_date between '2020-01-01' and '2020-02-29' and i.deleted_at is null`;
   assert.deepEqual(
-    grouped.rows.map((row) => ({
-      revenue: row["parcela.previsto"],
-      ticket: row["parcela.ticket"],
-    })),
-    totals,
+    grouped.rows
+      .map((row) => [row["turma.professor"], row["parcela.previsto"], row["parcela.ticket"]])
+      .toSorted((left, right) => Number(left[1]) - Number(right[1])),
+    [
+      ["Várias turmas", 100, 100],
+      [TEACHER.name, 900, 100],
+    ],
   );
   assert.equal(grouped.model.rows, undefined);
   await createInstallmentOrder({ dueDate: "2020-02-10" });
+  const missing = await run({
+    dataset: "recebiveis",
+    period,
+    groupBy: ["turma.professor", "turma.estagio", "turma.estagio.trilha"],
+    measures: ["parcela.previsto"],
+  });
+  assert.ok(
+    missing.rows.some(
+      (row) =>
+        row["turma.professor"] === "Sem turma (sem professor)" &&
+        row["turma.estagio"] === "Sem turma" &&
+        row["turma.estagio.trilha"] === "Sem turma",
+    ),
+  );
   const split = await run(questions[2]!.input);
   assert.deepEqual(
     split.rows.toSorted((left, right) => String(left.turma).localeCompare(String(right.turma))),

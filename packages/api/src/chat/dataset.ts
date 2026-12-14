@@ -1,3 +1,4 @@
+import type { rejection } from "../catalog/rejection.js";
 import type { StaffUser } from "../trpc/context.js";
 import { missingCapability } from "../catalog/run.js";
 import { type OnAggregate, executeChatDataset, factIndex } from "../agent-data/index.js";
@@ -11,6 +12,8 @@ export type Plan = {
   access: StaffUser;
   read: Parameters<typeof executeChatDataset>[0]["read"];
   selected: boolean;
+  rejected?: ReturnType<typeof rejection>;
+  correcting?: boolean;
 };
 
 export function datasetPlan(run: Pick<ChatRun, "access" | "startedAt" | "store">): Plan {
@@ -41,5 +44,13 @@ export async function consultDataset(
   },
 ): Promise<QueryOutputs> {
   plan.selected = true;
-  return executeChatDataset(plan, call);
+  return executeChatDataset(
+    {
+      ...plan,
+      onStructural(issue) {
+        if (!plan.correcting) plan.rejected = issue;
+      },
+    },
+    call,
+  );
 }

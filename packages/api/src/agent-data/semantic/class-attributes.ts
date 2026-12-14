@@ -8,10 +8,10 @@ export function joinClassAttributes(
 ): ReturnType<typeof sql> {
   return sql`
     cross join lateral (
-      select case when count(*)=0 then 'Sem turma'
-        when count(distinct coalesce(u.id::text,''))>1 then 'Vários professores'
+      select case when count(*)=0 then 'Sem turma (sem professor)'
+        when count(*)>1 then 'Várias turmas'
         else coalesce(min(u.name),'Sem professor') end professor,
-        case when count(distinct coalesce(u.id::text,''))=1 then coalesce(min(u.id::text),'') else '' end professor_id,
+        case when count(*)=1 then coalesce(min(u.id::text),'') else '' end professor_id,
         case count(*) when 0 then 'Sem turma' when 1 then min(p.name) else 'Várias turmas' end semestre,
         case count(*) when 0 then 'Sem turma' when 1 then min(case when c.format='ONLINE' then 'On-line' else 'Presencial' end) else 'Várias turmas' end formato,
         case count(*) when 0 then 'Sem turma' when 1 then coalesce(min(slots.label),'Sem horário') else 'Várias turmas' end horario,
