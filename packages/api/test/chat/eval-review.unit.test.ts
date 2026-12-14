@@ -47,6 +47,7 @@ void it("arredonda dinheiro e variações com empate para cima e exige contagens
 function tape(scenario: Question): recordings.Tape {
   return {
     version: recordings.version,
+    audit: { codes: [], calls: [] },
     reply: "empty",
     rows: scenario.rows,
     plan: scenario.accepted[0],

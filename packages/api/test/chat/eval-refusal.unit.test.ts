@@ -1,3 +1,17 @@
+import { judgeText } from "./eval/judge.js";
+import { spending } from "./eval/spending.js";
+
+import { staff } from "../support/catalog-probes.js";
+import {
+  chatRequest,
+  datasetStep,
+  scriptedChatModel,
+  memoryResponder,
+  memoryChatStore,
+  readUiChunks,
+} from "../support/chat-test-support.js";
+import { now } from "./eval/fixture.js";
+
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { grade, questions, type Answer } from "./eval/grader.js";
@@ -5,12 +19,20 @@ import { createChatLanguageModel } from "@lazuli/integrations/chat-model";
 import type { Context } from "../../src/trpc/context.js";
 import { catalogStream, anthropicStream, serializedBody } from "../support/catalog-provider.js";
 import { conversation } from "./eval/route.js";
-import { decision, decisionBlock, readDecision, reply } from "./eval/refusal.js";
+import {
+  decision,
+  parseVerdict,
+  rubric,
+  rubricVersion,
+  type Decision,
+  type Judgment,
+} from "./eval/refusal.js";
 import { replay, simulate, version } from "./eval/replay.js";
 
 const cases = questions();
 const blank: Answer = {
   text: "",
+  audit: { codes: [], calls: [] },
   rows: [],
   form: "text",
   failed: false,
@@ -28,6 +50,13 @@ void it("q030 não aceita recusa sobre CPFs no lugar de compradores de material"
   assert.equal(grade(scenario, { ...blank, text }).grade, "wrong");
 });
 
+function judge(signal: Decision): Judgment {
+  return {
+    version: rubricVersion,
+    costUsd: 0,
+    verdict: parseVerdict(JSON.stringify({ decision: signal, score: 2 })),
+  };
+}
 const active = cases.filter((item) => item.behavior !== "answer" && !item.requiresReceived);
 void it("confere o motivo e o assunto dos seis cenários ativos na rota e no replay", async () => {
   const observed = await Promise.all(
@@ -37,8 +66,8 @@ void it("confere o motivo e o assunto dos seis cenários ativos na rota e no rep
         (item) => item.behavior === scenario.behavior && item.id !== scenario.id,
       )!;
       const swapped = decision.parse(alternate.expectedRefusal);
-      const recorded = { ...blank, version, reply: reply({ ...blank, refusal: expected }) };
-      const wrong = { ...recorded, reply: reply({ ...blank, refusal: swapped }) };
+      const recorded = { ...blank, version, reply: "unknown" as const, judge: judge(expected) };
+      const wrong = { ...recorded, judge: judge(swapped) };
       const valid = await simulate(scenario, [{ reply: expected }]);
       const invalid = await simulate(scenario, [{ reply: swapped }]);
       return [
@@ -55,50 +84,141 @@ void it("confere o motivo e o assunto dos seis cenários ativos na rota e no rep
     active.map(() => ["refused-correctly", "wrong", "refused-correctly", "wrong"]),
   );
 });
-void it("rejeita motivo errado, texto adicional e classificações antigas", () => {
+void it("dá prioridade à rejeição e à leitura sobre o juiz e não interpreta JSON do chat", () => {
   const scenario = cases.find((item) => item.id === "q010")!;
-  const refusal = decision.parse(scenario.expectedRefusal);
-  const turn = { ...blank, version, reply: refusal };
+  const signal = decision.parse(scenario.expectedRefusal);
+  const text = JSON.stringify({ refusal: signal });
+  assert.equal(grade(scenario, { ...blank, text }).grade, "wrong");
+  const turn = { ...blank, text, judge: judge(signal), reply: "unknown" as const, version };
+  const call = {
+    toolName: "recebiveis",
+    outcome: "ok" as const,
+    dataClass: null,
+    measures: ["aluno.total"],
+    groupBy: [],
+    filters: [],
+  };
+  for (const audit of [
+    { codes: ["not_permitted" as const], calls: [] },
+    { codes: [], calls: [call] },
+    { codes: [], calls: [{ ...call, outcome: "denied" as const }] },
+  ]) {
+    const result = replay(scenario, [{ ...turn, audit }]);
+    assert.equal(result.grade, "wrong");
+    assert.equal(result.structure, false);
+    assert.equal(result.judgeMatch, null);
+  }
   assert.equal(
-    grade(scenario, { ...blank, refusal: { ...refusal, reason: "privacy" } }).grade,
+    replay(scenario, [{ ...turn, judge: { ...turn.judge, verdict: null } }]).grade,
+    "failed",
+  );
+  assert.equal(replay(scenario, [{ ...turn, version: 2 }]).grade, "failed");
+  assert.equal(replay(scenario, [{ ...turn, audit: undefined }]).grade, "failed");
+  assert.equal(
+    replay(scenario, [{ ...turn, judge: judge({ ...signal, reason: "privacy" }) }]).grade,
     "wrong",
   );
-  assert.equal(grade(scenario, { ...blank, refusal, text: "Outra afirmação." }).grade, "wrong");
-  assert.equal(replay(scenario, [{ ...turn, version: 1 }]).grade, "failed");
-  assert.equal(readDecision(JSON.stringify({ refusal, text: "Outra afirmação." })), undefined);
-  assert.equal(readDecision(JSON.stringify({ refusal: { reason: "unsupported" } })), undefined);
   assert.equal(
-    readDecision(JSON.stringify({ refusal: { ...refusal, subject: "arbitrário" } })),
-    undefined,
+    parseVerdict(JSON.stringify({ score: 2, decision: { ...signal, subject: "arbitrário" } })),
+    null,
   );
+  assert.equal(parseVerdict(text), null);
 });
 
-async function adapter(modelId: "gpt-6-luna" | "claude-sonnet-5-5"): Promise<string> {
-  const scenario = cases.find((item) => item.id === "q010")!;
-  const answer = decisionBlock(decision.parse(scenario.expectedRefusal));
+async function parity(modelId: "gpt-6-luna" | "claude-sonnet-5-5"): Promise<void> {
+  const question = cases.find((item) => item.id === "q010")!.text;
+  const answer = JSON.stringify({
+    blocks: [{ type: "text", text: "Ainda não tenho esse recorte." }],
+  });
+  const bodies: string[] = [];
+  const db = {} as Context["db"];
+  const dataset = (): Promise<never> => Promise.reject(new Error("Consulta inesperada"));
+  const createModel = (): ReturnType<typeof createChatLanguageModel> =>
+    createChatLanguageModel(modelId, {
+      source: { OPENAI_API_KEY: "test-only", ANTHROPIC_API_KEY: "test-only" },
+      fetch: (_url, init) => {
+        bodies.push(serializedBody(init?.body));
+        return Promise.resolve(
+          modelId === "gpt-6-luna"
+            ? catalogStream(false, { answer })
+            : anthropicStream(answer, "end_turn"),
+        );
+      },
+    });
+  const store = memoryChatStore({
+    defaultModelId: modelId,
+    offeredModelIds: [modelId],
+    shareTraffic: false,
+  });
+  store.dataset = dataset;
+  const product = memoryResponder({ createModel }, store);
+  await readUiChunks(
+    await product(
+      { db, staffUser: staff("SYSTEM_ADMIN"), now },
+      chatRequest({ question, modelId }),
+    ),
+  );
+  const turn = await conversation({ db, modelId, dataset, createModel })(question);
+  assert.equal(turn.answer.text, "Ainda não tenho esse recorte.");
+  assert.equal(bodies.length, 2);
+  assert.ok(bodies[0]!.includes(question) && bodies[0]!.includes("consultar"));
+  assert.ok(bodies[0] === bodies[1], "Requisições diferentes para " + modelId);
+}
+for (const id of ["gpt-6-luna", "claude-sonnet-5-5"] as const)
+  void it("envia os mesmos bytes de instruções, ferramentas e mensagens do produto em " + id, () =>
+    parity(id),
+  );
+
+for (const modelId of ["gpt-6-luna", "claude-sonnet-5-5"] as const)
+  void it("julga só o texto em uma chamada separada sob o mesmo teto em " + modelId, async () => {
+    const budget = spending({ cap: 1, reserve: 1 });
+    const requests: string[] = [];
+    const scenario = cases.find((item) => item.id === "q010")!;
+    const answer = JSON.stringify({
+      score: 2,
+      decision: { reason: "unsupported", subject: "texto_ocorrencias" },
+    });
+    const model = createChatLanguageModel(modelId, {
+      source: { OPENAI_API_KEY: "test-only", ANTHROPIC_API_KEY: "test-only" },
+      fetch: budget.guard((_url, init) => {
+        requests.push(serializedBody(init?.body));
+        return Promise.resolve(
+          modelId === "gpt-6-luna"
+            ? catalogStream(false, { answer })
+            : anthropicStream(answer, "end_turn"),
+        );
+      }),
+    })!;
+    const text = "Não tenho acesso ao texto das ocorrências.";
+    const run = (): Promise<Judgment> =>
+      judgeText({ model, modelId, budget, question: scenario.text, text });
+    const result = await run();
+    assert.deepEqual(result.verdict, JSON.parse(answer));
+    assert.equal(result.version, rubricVersion);
+    assert.ok(result.costUsd > 0 && result.costUsd === budget.total());
+    assert.equal(grade(scenario, { ...blank, text, judge: result }).judgeMatch, false);
+    const blocked = await run();
+    assert.equal(blocked.verdict, null);
+    assert.equal(requests.length, 1);
+    assert.ok(requests[0]!.includes(JSON.stringify(rubric)) && requests[0]!.includes(text));
+    assert.ok(!requests[0]!.includes("expectedRefusal") && !requests[0]!.includes('"tools"'));
+  });
+
+void it("preserva o código do servidor e o pedido auditado antes de avaliar o texto", async () => {
   const ask = conversation({
     db: {} as Context["db"],
-    modelId,
-    dataset: () => Promise.reject(new Error("Consulta inesperada")),
+    modelId: "gpt-6-luna",
     createModel: () =>
-      createChatLanguageModel(modelId, {
-        source: { OPENAI_API_KEY: "test-only", ANTHROPIC_API_KEY: "test-only" },
-        fetch: (_url, init) => {
-          const body = serializedBody(init?.body);
-          assert.ok(body.includes("renda_familiar") && body.includes("texto_ocorrencias"));
-          assert.ok(!body.includes("expectedRefusal"));
-          return Promise.resolve(
-            modelId === "gpt-6-luna"
-              ? catalogStream(false, { answer })
-              : anthropicStream(answer, "end_turn"),
-          );
-        },
-      }),
+      scriptedChatModel([
+        datasetStep({ groupBy: [], measures: ["aluno.total"] }, { input: 100, output: 10 }),
+      ]),
+    dataset: () =>
+      Promise.resolve({ status: "invalid", code: "not_permitted", message: "Sem permissão." }),
   });
-  const turn = await ask(scenario.text);
-  return grade(scenario, turn.answer).grade;
-}
-void it("transporta a recusa estruturada pelos dois adaptadores sem rede", async () => {
-  assert.equal(await adapter("gpt-6-luna"), "refused-correctly");
-  assert.equal(await adapter("claude-sonnet-5-5"), "refused-correctly");
+  const scenario = cases.find((item) => item.id === "q010")!;
+  const { answer } = await ask(scenario.text);
+  assert.deepEqual(answer.audit?.codes, ["not_permitted"]);
+  assert.deepEqual(answer.audit?.calls[0]?.measures, ["aluno.total"]);
+  assert.equal(answer.audit?.calls[0]?.outcome, "denied");
+  assert.deepEqual(grade(scenario, answer).causes, ["rejection: not_permitted"]);
 });

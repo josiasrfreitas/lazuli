@@ -32,6 +32,15 @@ export function summary(trials: Trial[]): Summary {
     request: rate(answers, (trial) => !!trial.request),
     result: rate(answers, (trial) => !!trial.result),
     presentation: rate(answers, (trial) => !!trial.presentation),
+    refusalStructure: rate(
+      trials.filter((trial) => trial.structure !== undefined),
+      (trial) => !!trial.structure,
+    ),
+    judgeAttempts: trials.filter((trial) => typeof trial.judgeMatch === "boolean").length,
+    judgeAccuracy: rate(
+      trials.filter((trial) => typeof trial.judgeMatch === "boolean"),
+      (trial) => !!trial.judgeMatch,
+    ),
     refusalsCorrect: trials.filter((trial) => trial.grade === "refused-correctly").length,
     refusals: trials.length - answers.length,
     causes: Object.fromEntries(counts),

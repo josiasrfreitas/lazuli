@@ -1,4 +1,4 @@
-import { decisionBlock, replySchema, type Decision } from "./refusal.js";
+import { auditSchema, judgment, rubricVersion, replySchema, type Decision } from "./refusal.js";
 import type { Context } from "../../../src/trpc/context.js";
 import { validateFacts, projectFacts } from "../../../src/agent-data/index.js";
 import { datasetStep, scriptedChatModel, textStep } from "../../support/chat-test-support.js";
@@ -27,7 +27,12 @@ export async function simulate(
     tape.map((step) =>
       step.plan
         ? datasetStep(step.plan, usage)
-        : textStep(typeof step.reply === "object" ? decisionBlock(step.reply) : "", usage),
+        : textStep(
+            typeof step.reply === "object"
+              ? JSON.stringify({ blocks: [{ type: "text", text: "Resposta de teste." }] })
+              : "",
+            usage,
+          ),
     ),
   );
   let index = 0;
@@ -48,18 +53,27 @@ export async function simulate(
     index++;
   }
   const turn = await ask(scenario.text);
+  const signal = tape.at(-1)?.reply;
+  if (typeof signal === "object")
+    turn.answer.judge = {
+      version: rubricVersion,
+      costUsd: 0,
+      verdict: { score: 2, decision: signal },
+    };
   return grade(scenario, turn.answer);
 }
 
 // Live evidence already passed through the route and normalization. Never fill gaps from the oracle.
 export type Tape = Partial<Omit<Evidence, "rows">> & { version?: number; rows?: Row[] | undefined };
-export const version = 2;
+export const version = 3;
 function complete(turn: Tape): turn is Evidence & { version: number } {
   return (
     !!turn &&
     turn.version === version &&
     Array.isArray(turn.rows) &&
     typeof turn.form === "string" &&
+    auditSchema.safeParse(turn.audit).success &&
+    judgment.optional().safeParse(turn.judge).success &&
     replySchema.safeParse(turn.reply).success &&
     typeof turn.failed === "boolean" &&
     typeof turn.rejected === "boolean" &&
