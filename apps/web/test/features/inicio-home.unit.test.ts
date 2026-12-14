@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 
 import { hasCapabilities, ROLE_CAPABILITIES, type Capability } from "@lazuli/auth/capabilities";
 import type { StaffRole } from "@lazuli/auth/roles";
@@ -14,6 +16,8 @@ import {
   orderRows,
   rangeRank,
 } from "../../src/features/inicio/answer/chart-rules.js";
+import { translate } from "../../src/i18n/english.js";
+import { WrappedTick } from "../../src/features/inicio/answer/answer-chart.js";
 import { listingFor, type ListingItem } from "../../src/features/inicio/home/listing.js";
 import {
   addPin,
@@ -311,5 +315,32 @@ void describe("what an answer drops as missing", () => {
     assert.equal(emptySeries(rows, "nota"), true);
     assert.equal(emptyColumn(rows, "nota"), true);
     assert.equal(emptyColumn(rows, "docente"), false);
+  });
+});
+
+void describe("a category label under a chart", () => {
+  void it("stays one text inside its band, so the English catalog can translate it whole", () => {
+    const markup = renderToStaticMarkup(
+      createElement(
+        "svg",
+        null,
+        createElement(WrappedTick, {
+          // recharts names a tick's position `x` and `y`.
+          ...Object.fromEntries([
+            ["x", 300],
+            ["y", 200],
+          ]),
+          width: 600,
+          visibleTicksCount: 4,
+          payload: { value: "18 anos ou mais" },
+        }),
+      ),
+    );
+    assert.match(markup, />18 anos ou mais</u);
+    assert.doesNotMatch(markup, /<tspan/u);
+    assert.match(markup, /width="146"/u);
+    // Whole, the label translates; split in two lines, "ou mais" would stay in Portuguese.
+    assert.equal(translate("18 anos ou mais"), "18 years or more");
+    assert.equal(translate("ou mais"), "ou mais");
   });
 });

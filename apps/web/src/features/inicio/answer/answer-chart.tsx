@@ -25,6 +25,7 @@ import type {
   Row,
 } from "../../catalog-blocks/spec";
 import { drawIn, useChartMotion } from "../../catalog-blocks/use-motion";
+import styles from "./answer.module.css";
 import { axisDomain, chartShape, orderRows, type ChartShape, type Domain } from "./chart-rules";
 
 /*
@@ -260,39 +261,37 @@ function categoryAxis(shape: ChartShape, category: string): ReactElement {
   );
 }
 
-const WRAP_AT = 10;
 const WRAPPED_AXIS_HEIGHT = 34;
-const LINE_EM = 1.1;
-const FIRST_LINE_EM = 0.9;
+const TICK_GAP = 4;
+const TICK_TOP = 4;
+const MIN_TICK_WIDTH = 32;
 
-/** A label split at the space nearest its middle, so "18 anos ou mais" never runs into its neighbour. */
-export function wrapLabel(label: string): [string] | [string, string] {
-  if (label.length <= WRAP_AT || !label.includes(" ")) return [label];
-  const middle = label.length / 2;
-  let split = -1;
-  for (let index = 0; index < label.length; index += 1)
-    if (
-      label[index] === " " &&
-      (split === -1 || Math.abs(index - middle) < Math.abs(split - middle))
-    )
-      split = index;
-  return [label.slice(0, split), label.slice(split + 1)];
-}
+type TickProps = {
+  x?: number;
+  y?: number;
+  /** The axis width and how many ticks share it, which recharts passes to a custom tick. */
+  width?: number;
+  visibleTicksCount?: number;
+  payload?: { value?: string | number };
+};
 
-type TickProps = { x?: number; y?: number; payload?: { value?: string | number } };
-
-function WrappedTick(props: TickProps): ReactElement {
-  const left = props.x ?? 0;
-  const top = props.y ?? 0;
-  const lines = wrapLabel(tick(props.payload?.value ?? ""));
+/**
+ * A category label as one HTML text that wraps inside its own band (up to two lines), so "18 anos ou
+ * mais" never runs into its neighbour and the English catalog still matches the whole label (a label
+ * split into SVG lines would be two texts, and neither would be translated).
+ */
+export function WrappedTick(props: TickProps): ReactElement {
+  const band = (props.width ?? 0) / Math.max(1, props.visibleTicksCount ?? 1);
+  const width = Math.max(MIN_TICK_WIDTH, band - TICK_GAP);
   return (
-    <text fill="var(--muted-foreground)" fontSize={FONT_SIZE} textAnchor="middle" x={left} y={top}>
-      {lines.map((line, index) => (
-        <tspan dy={`${index === 0 ? FIRST_LINE_EM : LINE_EM}em`} key={line} x={left}>
-          {line}
-        </tspan>
-      ))}
-    </text>
+    <foreignObject
+      height={WRAPPED_AXIS_HEIGHT}
+      width={width}
+      x={(props.x ?? 0) - width / 2}
+      y={(props.y ?? 0) - TICK_TOP}
+    >
+      <div className={styles.tick}>{tick(props.payload?.value ?? "")}</div>
+    </foreignObject>
   );
 }
 

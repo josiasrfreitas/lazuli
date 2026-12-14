@@ -172,3 +172,16 @@
     margin-right: 1rem;
   }
 }
+
+/* A category label under a vertical chart: one text, centred, wrapping to two lines in its band. */
+.tick {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  line-height: 1.15;
+  text-align: center;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
