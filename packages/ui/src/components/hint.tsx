@@ -104,7 +104,7 @@ export function Hint({
       <PopoverTrigger
         className={cn("lz-hint", className)}
         data-state={seen ? "seen" : "new"}
-        aria-label={`${copyPt.hint}: ${title}`}
+        aria-label={`${copyPt.hintAbout} ${title}`}
       >
         <Info aria-hidden="true" />
       </PopoverTrigger>

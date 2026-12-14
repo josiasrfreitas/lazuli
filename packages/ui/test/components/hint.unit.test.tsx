@@ -53,5 +53,5 @@ void it("renders quiet on the server, so nothing pulses before the browser knows
     }),
   );
   assert.match(markup, /data-state="seen"/u);
-  assert.match(markup, /aria-label="Dica: Deixar alocação pendente"/u);
+  assert.match(markup, /aria-label="Dica sobre Deixar alocação pendente"/u);
 });
