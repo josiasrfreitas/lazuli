@@ -42,7 +42,8 @@ async function capture(
             requests.push(serializedBody(init?.body));
             let response: Response;
             if (modelId === "gpt-6-luna") response = catalogStream(first, { key, answer, input });
-            else if (first) response = anthropicStream(JSON.stringify({ key, input }), "tool_use");
+            else if (first)
+              response = anthropicStream(JSON.stringify({ pedido: { key, input } }), "tool_use");
             else response = anthropicStream(answer, "end_turn");
             first = false;
             return Promise.resolve(response);

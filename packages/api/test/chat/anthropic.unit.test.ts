@@ -38,7 +38,7 @@ async function ask(next: (index: number) => Response): Promise<{
   const stream = await response.text();
   return { requests, stream, record: store.records[0] };
 }
-const query = JSON.stringify({ key: "receita_anual", input: {} });
+const query = JSON.stringify({ pedido: { key: "receita_anual", input: {} } });
 void it("uses consultar, caches instructions, renders the local reference and charges reads and writes", async (test) => {
   test.mock.method(receitaAnual, "run", () =>
     Promise.resolve({
@@ -58,6 +58,7 @@ void it("uses consultar, caches instructions, renders the local reference and ch
   );
   assert.equal(requests.length, 2, stream);
   assert.match(requests[0] ?? "", /"cache_control":\{"type":"ephemeral"/u);
+  assert.match(requests[0] ?? "", /"properties":\{"pedido":/u);
   assert.match(requests[1] ?? "", /"tool_result"/u);
   assert.match(requests[1] ?? "", /"tool_choice":\{"type":"none"/u);
   assert.doesNotMatch(requests.join("") + stream, /private-fixture-signature/u);
