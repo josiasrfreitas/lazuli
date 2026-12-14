@@ -270,8 +270,7 @@ void it("refuses unknown dimensions and missing permissions before reading", asy
   for (const [key, measure] of [
     ["turma", "parcela.saldo"],
     ["inexistente", "parcela.saldo"],
-    ["pagador", "saldo"],
-    ["pagador", "outra.saldo"],
+    ["pagador", "parcela.previsto"],
   ] as const) {
     const model = scriptedChatModel([datasetStep({ groupBy: [key], measures: [measure] }, USAGE)]);
     const response = await memoryResponder(
@@ -579,4 +578,35 @@ void it("offers one correction for each catalog limit, period and measure error"
     assert.equal(model.doStreamCalls.length, 2);
     assert.equal(store.records.at(-1)?.modelRequests, 2);
   }
+});
+
+void it("corrects an unknown measure without explicit facts before the only read", async () => {
+  const store = memoryChatStore();
+  let reads = 0;
+  store.dataset = async ({ staffUser }, raw) => {
+    reads++;
+    const { projectFacts, validateFacts } = await import("../../src/agent-data/index.js");
+    return projectFacts(validateFacts({ staffUser, client: "chat" }, raw)!, [
+      { "parcela.previsto": 100 },
+    ]);
+  };
+  const model = scriptedChatModel(
+    ["parcela.inexistente", "parcela.previsto"].map((measure) =>
+      datasetStep({ groupBy: [], measures: [measure] }, USAGE),
+    ),
+  );
+  const response = await memoryResponder({ createModel: () => model }, store)(
+    systemAdminContext(),
+    chatRequest({ question: QUESTION }),
+  );
+  assert.match(await response.text(), /"analysis"/u);
+  assert.equal(reads, 1);
+  assert.equal(model.doStreamCalls.length, 2);
+  const prompt = JSON.stringify(model.doStreamCalls[1]);
+  assert.match(prompt, /Medida/u);
+  assert.doesNotMatch(prompt, /inexistente/u);
+  assert.deepEqual(
+    store.records.at(-1)?.toolCalls.map((call) => call.outcome),
+    ["denied", "ok"],
+  );
 });

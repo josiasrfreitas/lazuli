@@ -22,6 +22,7 @@ import {
   seedDashboardCatalog,
   seedClass,
   seedSession,
+  OTHER_TEACHER,
   TEACHER,
   TEST_PREFIX,
 } from "../support/dashboard-test-support.js";
@@ -380,14 +381,15 @@ void it("keeps unassigned and ambiguous charges once and resolves all shared key
     select: { name: true },
   });
   assert.deepEqual(
-    grouped.rows
-      .map((row) => [row["turma.professor"], row["parcela.previsto"], row["parcela.ticket"]])
-      .toSorted((left, right) => Number(left[1]) - Number(right[1])),
-    [
-      ["Várias turmas", 100, 100],
-      [teacher.name, 900, 100],
-    ],
+    grouped.rows.map((row) => [
+      row["turma.professor"],
+      row["turma.professor_id"],
+      row["parcela.previsto"],
+      row["parcela.ticket"],
+    ]),
+    [[teacher.name, TEACHER.id, 1000, 100]],
   );
+  await assertClassAttributes(other, stageId);
   assert.equal(grouped.model.rows, undefined);
   await createInstallmentOrder({ dueDate: "2020-02-10" });
   const missing = await run({
@@ -669,4 +671,60 @@ async function observeClass(
   assert.deepEqual(result.model.rows, [{ turma: "GRE64DASH", "chamada.marcacoes": 3 }]);
   assert.ok(!JSON.stringify(result.model).includes(notes));
   return { id, model: result.model };
+}
+
+async function assertClassAttributes(classId: string, stageId: string): Promise<void> {
+  const attributes = async () => {
+    const groupBy = [
+      "turma.professor",
+      "turma.estagio",
+      "turma.estagio.trilha",
+      "turma.semestre",
+      "turma.formato",
+      "turma.horario",
+    ];
+    const { rows } = await run({
+      dataset: "recebiveis",
+      period,
+      groupBy,
+      measures: ["parcela.previsto"],
+    });
+    assert.equal(
+      rows.reduce((sum, row) => sum + Number(row["parcela.previsto"]), 0),
+      1000,
+    );
+    return rows.toSorted((a, b) => Number(a["parcela.previsto"]) - Number(b["parcela.previsto"]));
+  };
+  const same = await attributes();
+  assert.equal(same.length, 1);
+  const { track } = await db.stage.findUniqueOrThrow({
+    where: { id: stageId },
+    include: { track: true },
+  });
+  const stage = await db.stage.create({
+    data: {
+      trackId: track.id,
+      name: TEST_PREFIX + "Segundo",
+      internalCode: "GRE64DASH2",
+      sequence: 2,
+    },
+  });
+  await db.class.update({
+    where: { id: classId },
+    data: { teacherId: OTHER_TEACHER.id, sharedStageId: stage.id, format: "ONLINE" },
+  });
+  const [mixed] = await attributes();
+  assert.equal(mixed?.["parcela.previsto"], 100);
+  assert.equal(mixed?.["turma.professor"], "Vários professores");
+  assert.equal(mixed?.["turma.professor_id"], "");
+  assert.equal(mixed?.["turma.estagio"], "Vários estágios");
+  assert.equal(mixed?.["turma.estagio.trilha"], track.name);
+  assert.equal(mixed?.["turma.formato"], "Vários formatos");
+  assert.equal(mixed?.["turma.semestre"], TEST_PREFIX + "2084.1");
+  assert.equal(mixed?.["turma.horario"], "Sem horário");
+  const otherTrack = await db.track.create({
+    data: { name: TEST_PREFIX + "Outra", productLineId: track.productLineId, status: "ACTIVE" },
+  });
+  await db.stage.update({ where: { id: stage.id }, data: { trackId: otherTrack.id } });
+  assert.equal((await attributes())[0]?.["turma.estagio.trilha"], "Várias trilhas");
 }
