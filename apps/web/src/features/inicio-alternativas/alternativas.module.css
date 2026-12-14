@@ -1,0 +1,180 @@
+/*
+ * Layout of the three compositions (issue #365). The page scrolls inside the frame so the header
+ * stays; gutters of 1.5rem and 1rem between regions. Below 1024px every composition becomes one
+ * column in the order it reads.
+ */
+
+.scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+
+.page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 1rem;
+  padding: 0.5rem 1.5rem 1.5rem;
+}
+
+.panel {
+  --focus-gap: var(--card);
+  --lz-shadow-focus: 0 0 0 2px var(--focus-gap), 0 0 0 4px var(--ring);
+  display: grid;
+  align-content: start;
+  gap: 0.75rem;
+  min-width: 0;
+  padding: 1rem 0.75rem 0.75rem;
+  border-radius: var(--radius-lg);
+  background: var(--card);
+}
+
+.panel > :first-child {
+  padding-inline: 0.375rem;
+}
+
+.panelHead {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.panelSummary {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-caption);
+}
+
+/* ── Mesa do dia ─────────────────────────────────────────────────────────────── */
+
+.desk {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 22.5rem;
+  align-items: start;
+  gap: 1rem;
+}
+
+.deskMain {
+  min-height: 24rem;
+}
+
+/* On a wide desk the groups run in two columns, so no line stretches across the page. */
+.deskGroups ul[aria-label] {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr));
+  align-items: start;
+  column-gap: 1rem;
+}
+
+.rail {
+  display: grid;
+  align-content: start;
+  gap: 1rem;
+  min-width: 0;
+}
+
+/* ── Visão geral ─────────────────────────────────────────────────────────────── */
+
+.overview {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 22.5rem;
+  align-items: start;
+  gap: 1rem;
+}
+
+.overviewMain {
+  min-width: 0;
+}
+
+.moreLink {
+  justify-self: start;
+  margin: 0 0.375rem;
+  padding: 0.125rem 0.25rem;
+  border-radius: var(--radius-sm);
+  color: var(--interactive);
+  font-size: var(--lz-text-caption);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.moreLink:hover {
+  text-decoration: underline;
+}
+
+.moreLink:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+/* ── With chat: what accompanies the empty conversation ─────────────────────── */
+
+.companion {
+  display: grid;
+  gap: 0.75rem;
+  padding: 1.25rem 0 0.5rem;
+}
+
+/* ── Laboratory ──────────────────────────────────────────────────────────────── */
+
+.lab {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  height: 100%;
+  min-height: 0;
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  margin: 0.5rem 1.5rem 0;
+  padding: 0.5rem 0.75rem;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-lg);
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-caption);
+}
+
+.controlsTitle {
+  color: var(--foreground);
+  font-weight: 600;
+}
+
+.control {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.scenarioNote {
+  margin-inline-start: auto;
+  color: var(--warning);
+  font-weight: 500;
+}
+
+.decided {
+  color: var(--foreground);
+}
+
+@media (min-width: 1680px) {
+  .desk,
+  .overview {
+    grid-template-columns: minmax(0, 1fr) 26rem;
+  }
+}
+
+@media (max-width: 1023px) {
+  .page {
+    padding-inline: 1rem;
+  }
+
+  .desk,
+  .overview {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .controls {
+    margin-inline: 1rem;
+  }
+}

@@ -12,7 +12,7 @@ import {
 } from "@lazuli/ui/components/alert";
 import { Button } from "@lazuli/ui/components/button";
 import { cn } from "@lazuli/ui/lib/utils";
-import { ArrowUpRight, SquarePen, TriangleAlert } from "lucide-react";
+import { ArrowUpRight, Eye, EyeOff, SquarePen, TriangleAlert } from "lucide-react";
 import type { ReactElement, ReactNode } from "react";
 
 import { useReachedLimit } from "~/features/chat-usage/chat-notice";
@@ -21,8 +21,8 @@ import motion from "../catalog-blocks/motion.module.css";
 import { EnteringLimitNotice, ModelOptions } from "../chat-elements/chat-elements-page";
 import type { ChatModelOption } from "../chat-elements/model-select";
 import { PromptInput } from "../chat-elements/prompt-input";
-import { Transcript } from "../chat-elements/transcript";
 import { useChatSession } from "../chat-elements/use-chat-session";
+import { HomeTranscript, type AnswerExtras } from "./answer/home-transcript";
 import { moduleLabel, shownRole, suggestionsFor } from "./profile";
 import styles from "./inicio.module.css";
 
@@ -46,13 +46,34 @@ function SuggestionCard({
   question,
   onAsk,
   disabled,
+  editing,
 }: {
   module: string;
   question: string;
   onAsk: (question: string) => void;
   /** While the chat cannot take a question (not configured, a limit reached). */
   disabled: boolean;
+  /** Personalizing: the card shows and toggles whether it is kept. */
+  editing?: { kept: boolean; onToggle: () => void } | undefined;
 }): ReactElement {
+  if (editing)
+    return (
+      <button
+        aria-pressed={editing.kept}
+        className={styles.suggestion}
+        data-kept={editing.kept}
+        onClick={editing.onToggle}
+        type="button"
+      >
+        <span className={styles.suggestionModule}>{module}</span>
+        <span className={styles.suggestionQuestion}>{question}</span>
+        {editing.kept ? (
+          <Eye aria-hidden="true" className={cn(styles.suggestionIcon, motion.swap)} key="on" />
+        ) : (
+          <EyeOff aria-hidden="true" className={cn(styles.suggestionIcon, motion.swap)} key="off" />
+        )}
+      </button>
+    );
   return (
     <button
       className={styles.suggestion}
@@ -103,13 +124,21 @@ function SuggestionList({
   viewAs,
   disabled,
   onAsk,
+  hidden,
+  onToggle,
 }: {
   role: StaffRole;
   viewAs: ChatViewAsProfile;
   disabled: boolean;
   onAsk: (question: string) => void;
+  /** Suggestions the person dismissed (personalization). */
+  hidden: readonly string[];
+  /** Personalizing: every suggestion shows, each toggles whether it is kept. */
+  onToggle?: ((item: string) => void) | undefined;
 }): ReactElement | null {
-  const suggestions = suggestionsFor(shownRole(role, viewAs));
+  const suggestions = suggestionsFor(shownRole(role, viewAs)).filter(
+    (suggestion) => onToggle !== undefined || !hidden.includes(suggestion.item),
+  );
   if (suggestions.length === 0) return null;
   return (
     <ul
@@ -121,6 +150,14 @@ function SuggestionList({
         <li key={suggestion.question}>
           <SuggestionCard
             disabled={disabled}
+            editing={
+              onToggle
+                ? {
+                    kept: !hidden.includes(suggestion.item),
+                    onToggle: () => onToggle(suggestion.item),
+                  }
+                : undefined
+            }
             module={moduleLabel(suggestion.module)}
             onAsk={onAsk}
             question={suggestion.question}
@@ -178,12 +215,11 @@ let warming = false;
 function warmAnswer(): void {
   if (warming) return;
   warming = true;
-  void Promise.all([
-    import("../chat-elements/markdown"),
-    import("../catalog-blocks/block-chart"),
-  ]).catch(() => {
-    warming = false;
-  });
+  void Promise.all([import("../chat-elements/markdown"), import("./answer/answer-chart")]).catch(
+    () => {
+      warming = false;
+    },
+  );
 }
 
 export function ChatHome({
@@ -195,6 +231,10 @@ export function ChatHome({
   defaultModelId,
   models,
   frame,
+  extras,
+  hiddenSuggestions = [],
+  onToggleSuggestion,
+  companion,
 }: {
   name: string;
   personId: string;
@@ -206,6 +246,13 @@ export function ChatHome({
   models: ChatModelOption[];
   /** Draws the page frame around the conversation, with the session's own actions. */
   frame: (input: ChatFrameInput) => ReactElement;
+  /** "Fixar no Início" and the spreadsheet of each answer. */
+  extras?: AnswerExtras | undefined;
+  hiddenSuggestions?: readonly string[];
+  /** Personalizing: suggestions toggle instead of asking. */
+  onToggleSuggestion?: ((item: string) => void) | undefined;
+  /** What the empty page shows under the suggestions (pinned charts, the day's work, shortcuts). */
+  companion?: ReactNode;
 }): ReactElement {
   const chat = useChatSession({ defaultModelId, personId, models });
   const busy = chat.status === "submitted" || chat.status === "streaming";
@@ -232,8 +279,9 @@ export function ChatHome({
         </div>
       ) : (
         <div className={styles.transcript}>
-          <Transcript
+          <HomeTranscript
             error={chat.error}
+            extras={extras}
             messages={chat.messages}
             onRetry={() => void chat.regenerate({ body: chat.settings })}
             status={chat.status}
@@ -247,6 +295,8 @@ export function ChatHome({
         <div className={styles.emptyBottom}>
           <SuggestionList
             disabled={blocked || busy}
+            hidden={hiddenSuggestions}
+            onToggle={onToggleSuggestion}
             onAsk={(question) => {
               warmAnswer();
               chat.ask(question);
@@ -254,6 +304,7 @@ export function ChatHome({
             role={role}
             viewAs={viewAs}
           />
+          {companion}
         </div>
       ) : null}
     </div>

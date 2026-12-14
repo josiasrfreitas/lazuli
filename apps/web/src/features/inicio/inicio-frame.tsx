@@ -1,11 +1,20 @@
 "use client";
 
 import copyPt from "../../i18n/pt";
-import { useRef, useState, useSyncExternalStore, type ReactElement, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactElement,
+  type ReactNode,
+} from "react";
 
 import { trpc } from "~/lib/trpc";
 
-import { PageFrameA } from "../analytics/frame";
+import type { HomePreferences } from "./home/preferences";
+import { PageFrame } from "./page-frame";
+import type { GroupEditing } from "./pending-groups";
 import { needsAttention, panelGroups, pendingTotal } from "./pending-model";
 import { PendingAside, PendingButton, PendingSheet, type PendingState } from "./pending-panel";
 
@@ -34,7 +43,13 @@ function useNarrow(): boolean {
 }
 
 /** `dashboard.pendingWork` as the panel draws it; not requested when the preview cannot narrow it. */
-function usePendingState({ enabled, today }: { enabled: boolean; today: string }): PendingState {
+export function usePendingState({
+  enabled,
+  today,
+}: {
+  enabled: boolean;
+  today: string;
+}): PendingState {
   const query = trpc.dashboard.pendingWork.useQuery(undefined, {
     enabled,
     refetchInterval: REFRESH_MS,
@@ -59,6 +74,12 @@ export function InicioFrame({
   pendingEnabled,
   today,
   children,
+  pendingState,
+  preferences,
+  editing,
+  pendingOpen = false,
+  openRequest = 0,
+  withPending = true,
 }: {
   context: ReactNode;
   actions?: ReactNode;
@@ -66,12 +87,30 @@ export function InicioFrame({
   pendingEnabled: boolean;
   today: string;
   children: ReactNode;
+  /** Pendências from elsewhere (the laboratory's scenarios); read from the server otherwise. */
+  pendingState?: PendingState | undefined;
+  preferences?: Pick<HomePreferences, "pendingOrder" | "pendingCollapsed"> | undefined;
+  editing?: GroupEditing | null | undefined;
+  /** Whether the panel starts open on a wide screen. */
+  pendingOpen?: boolean;
+  /** Each new value opens the panel (a "see all" elsewhere on the page). */
+  openRequest?: number;
+  /** False where the page itself shows Pendências (no button, no panel). */
+  withPending?: boolean;
 }): ReactElement {
   const narrow = useNarrow();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(pendingOpen);
   const [fromButton, setFromButton] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
-  const state = usePendingState({ enabled: pendingEnabled, today });
+  const served = usePendingState({
+    enabled: pendingEnabled && pendingState === undefined && withPending,
+    today,
+  });
+  const state = pendingState ?? served;
+  const shownOpen = open && withPending;
+  useEffect(() => {
+    if (openRequest > 0) setOpen(true);
+  }, [openRequest]);
 
   function close(): void {
     setOpen(false);
@@ -80,33 +119,48 @@ export function InicioFrame({
 
   return (
     <>
-      <PageFrameA
+      <PageFrame
         actions={
           <>
             {actions}
-            <PendingButton
-              buttonRef={button}
-              onToggle={() => {
-                setFromButton(true);
-                setOpen((current) => !current);
-              }}
-              open={open}
-              state={state}
-            />
+            {withPending ? (
+              <PendingButton
+                buttonRef={button}
+                onToggle={() => {
+                  setFromButton(true);
+                  setOpen((current) => !current);
+                }}
+                open={shownOpen}
+                state={state}
+              />
+            ) : null}
           </>
         }
         aside={
-          open && !narrow ? (
-            <PendingAside focusOnOpen={fromButton} onClose={close} state={state} />
+          shownOpen && !narrow ? (
+            <PendingAside
+              editing={editing}
+              focusOnOpen={fromButton}
+              onClose={close}
+              preferences={preferences}
+              state={state}
+            />
           ) : undefined
         }
         context={context}
         title={copyPt.home}
       >
         {children}
-      </PageFrameA>
-      {narrow ? (
-        <PendingSheet onOpenChange={setOpen} open={open} returnFocus={button} state={state} />
+      </PageFrame>
+      {narrow && withPending ? (
+        <PendingSheet
+          editing={editing}
+          onOpenChange={setOpen}
+          open={open}
+          preferences={preferences}
+          returnFocus={button}
+          state={state}
+        />
       ) : null}
     </>
   );
