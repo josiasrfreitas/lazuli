@@ -11,7 +11,6 @@ import { MODEL_MIN_GROUP_SIZE, modelView, type ResultColumn } from "./shape.js";
 const refused = { status: "invalid", message: "Consulta indisponível." } as const;
 const fields = { ...receivables.dimensions, ...receivables.measures };
 type Identity = Pick<CatalogSession, "staffUser" | "client">;
-type Read = (request: DatasetRequest) => Promise<Row[]>;
 
 function allowed(identity: Identity, request: DatasetRequest): boolean {
   const selected = [...request.groupBy, ...request.measures];
@@ -37,52 +36,60 @@ function column(name: keyof typeof fields): ResultColumn {
   };
 }
 
-function project(request: DatasetRequest, all: Row[]): CatalogResult {
+function requiresLocalResult(request: DatasetRequest): boolean {
+  // Never let a predicate, a private grouping or its cardinality affect a provider continuation.
+  // A payer may occur in multiple groups. Never sum group sizes to qualify a small group.
+  return (
+    request.filters.length > 0 ||
+    request.period !== undefined ||
+    request.groupBy.includes("pagador") ||
+    // shape sums numeric columns. Distinct payer counts are not additive across groups.
+    (request.groupBy.length > 0 && request.measures.includes("pagadores"))
+  );
+}
+
+export function projectDataset(request: DatasetRequest, all: Row[]): CatalogResult {
+  if (all.length > MAX_GROUPS) return refused;
   const item = request.dataset;
-  const columns = [...request.groupBy, ...request.measures].map((name) => column(name));
+  const modelColumns = [...request.groupBy, ...request.measures].map((name) => column(name));
+  const columns = [...modelColumns];
+  if (request.groupBy.includes("pagador")) {
+    columns.push({
+      name: "pagador_id",
+      label: "Identificador do pagador",
+      type: "text",
+      identifiesPerson: true,
+    });
+  }
   const period: AppliedPeriod = request.period
     ? { kind: "months", ...request.period }
     : { kind: "none" };
   const rows = all
     .slice(0, request.limit)
     .map((row) => Object.fromEntries(columns.map(({ name }) => [name, row[name] ?? null])));
-  // Never let a predicate, a private grouping or its cardinality affect a provider continuation.
-  // A payer may occur in multiple groups. Never sum group sizes to qualify a small group.
-  const privateQuery =
-    request.filters.length > 0 ||
-    request.period !== undefined ||
-    request.groupBy.includes("pagador") ||
-    // shape sums numeric columns. Distinct payer counts are not additive across groups.
-    (request.groupBy.length > 0 && request.measures.includes("pagadores"));
   const small = all.some(
     (row) =>
       typeof row.pagadores !== "number" ||
       !Number.isSafeInteger(row.pagadores) ||
       row.pagadores < MODEL_MIN_GROUP_SIZE,
   );
+  const suppressed = requiresLocalResult(request) || small;
   const model = modelView({
     item,
     period,
-    columns,
-    aggregated: !privateQuery && !small,
+    columns: modelColumns,
+    aggregated: !suppressed,
     groupSizeMeasure: "pagadores",
     limit: request.limit,
-    rows: privateQuery || small ? [] : all,
+    rows: suppressed ? [] : all,
   });
   return { status: "ok", item, period, columns, rows, model };
 }
 
-/** Only the test harness supplies the bounded transaction. No caller chooses identity or read. */
-export async function runDataset(
-  { identity, read }: { identity: Identity; read: Read },
+export function validateDataset(
+  identity: Identity,
   input: JsonValue,
-): Promise<CatalogResult> {
+): DatasetRequest | typeof refused {
   const parsed = requestSchema.safeParse(input);
-  if (!parsed.success || !allowed(identity, parsed.data)) return refused;
-  try {
-    const rows = await read(parsed.data);
-    return rows.length > MAX_GROUPS ? refused : project(parsed.data, rows);
-  } catch {
-    return { status: "error" };
-  }
+  return parsed.success && allowed(identity, parsed.data) ? parsed.data : refused;
 }

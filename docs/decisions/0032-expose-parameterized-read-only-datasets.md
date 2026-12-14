@@ -31,7 +31,20 @@ Use saved requests behind stable keys after parity for `saldo_vencido`, `meios_p
 
 Keep the server's existing client boundary, including the exclusion of staff records. Reuse `CatalogResult`, shape, model view, blocks, export authorization and parity tests. Render permitted rows locally. Never forward names, identifiers or free text from school data. Require five distinct people in every group before detail, including before top-N. Suppress non-additive totals. For private groupings, filters and periods, plan blocks before execution and end provider interaction before reading. No row-dependent retry, error, count or history on later turns. The proof passes empty rows to shape for suppressed results. Its zero is a placeholder, never a claim about the database. Export must reauthorize and rerun server-side, including saved views.
 
-Define matrícula through Enrollment and entry rules in dashboard/operational-analytics, distinct from registration and stage placement. Name the active population and cutoff explicitly (student status versus membership at a date). Reuse the relevant dashboard read. Use finance's ledgerQuery for vencido and collectible balance, analytics payment movements for recebido (cancellation at payment, refund at reversal). Compare integer cents, counts, dates and empty periods against the owning reads on temporary PostgreSQL. The proof matches overdue totals of three keys and the due-side columns of monthly revenue. Cash needs its own grain.
+Define matrícula through Enrollment and entry rules in dashboard/operational-analytics, distinct from registration and stage placement. Name the active population and cutoff explicitly (student status versus membership at a date). Reuse the relevant dashboard read. Use finance's ledgerQuery for vencido and collectible balance, analytics payment movements for recebido (cancellation at payment, refund at reversal). Compare integer cents, counts, dates and empty periods against the owning reads on temporary PostgreSQL. Cash needs its own grain.
+
+### Limits and reconciliation
+
+[runDataset](../../packages/api/src/run-dataset.ts) is the sole package entry for dataset reads. It checks the session and request, opens withChatToolRead and sets a local two-second statement timeout before binding one read to that transaction. Payer groups include an identifying `pagador_id` only in local rows and columns so namesakes remain distinct.
+
+For the same business date and active, non-waived installments on uncancelled, undeleted orders with undeleted payers, the PostgreSQL fixtures demonstrate:
+
+- With `situacao=OVERDUE` across all years, `saldo` and distinct `pagadores` match `saldo_vencido`. The amount and installment count match the sum and row count of `parcelas_vencidas`. The amount matches only the `vencido` measure of `posicao_recebiveis`.
+- By due month, `previsto` and `saldo` match `receita_mensal.previsto` and `em_aberto` for months present. Results are sparse. With only February populated the dataset returns one row and the annual view returns twelve. A saved-view adapter must fill the calendar before sorting and limiting, preserving cash-only months from the payment read.
+
+Two known exceptions precede this proof. Soft-delete **only the order** or **only the payer** of one active unpaid overdue R$100 installment. In either case ledgerQuery excludes it, so the dataset and `saldo_vencido` return zero. The ledger-read path still lists R$100 in `parcelas_vencidas` and includes R$100 in `posicao_recebiveis.vencido`. Keep these assertions until the owner settles the rule. Do not switch those sources.
+
+Five payers totaling R$500 and later six totaling R$600 both clear the threshold. Anyone who knows that only one payer was added can infer R$100. Keep exact values local for this protection or publish stable aggregates with cross-version difference controls and complementary suppression. Offensive validation remains pending, including injection, authorization bypass and timing checks.
 
 ### Database indexing
 
@@ -61,3 +74,4 @@ Estimate four follow-up PRs for the first production slice: shared declarations 
 3. May coordination see school totals? Keep revenue-totals mandatory and allow only payer detail otherwise.
 4. Should filtered answers receive model commentary? Keep them local until non-interference tests pass.
 5. Should pending keys become visible together? Preserve gates until their owning reads pass review.
+6. Should installments of a soft-deleted order or payer contribute? Exclude both consistently after owner confirmation and review existing records before changing either fixed read.

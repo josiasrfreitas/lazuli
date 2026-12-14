@@ -3,7 +3,8 @@ import { saoPauloDateOnly } from "@lazuli/domain";
 import type { FinanceDatabase } from "./shared.js";
 import { ledgerQuery } from "./installments-query.js";
 import type { Row } from "../../catalog/definition.js";
-import { MAX_GROUPS, type DatasetRequest } from "../../catalog/datasets/receivables.js";
+import { datasetRequestFor } from "../../run-dataset.js";
+import { MAX_GROUPS } from "../../catalog/datasets/receivables.js";
 const month = sql<string>`left("dueDate",7)`;
 const dimensions = {
   mes: month,
@@ -17,10 +18,8 @@ const measures = {
   previsto: sql<number>`(coalesce(sum("expectedAmountCents"),0)/100.0)::float8`,
 };
 
-export async function readReceivablesDataset(
-  tx: FinanceDatabase,
-  request: DatasetRequest,
-): Promise<Row[]> {
+export async function readReceivablesDataset(tx: FinanceDatabase): Promise<Row[]> {
+  const request = datasetRequestFor(tx);
   const ledger = ledgerQuery({
     kysely: tx.$kysely,
     businessDate: saoPauloDateOnly(new Date()),
@@ -35,6 +34,7 @@ export async function readReceivablesDataset(
     ...[...selected].map((key) => measures[key].as(key)),
   ];
   let query = ledger.selectFrom("ledger").select(projection).where("status", "!=", "WAIVED");
+  if (request.groupBy.includes("pagador")) query = query.select("payerId as pagador_id");
   for (const filter of request.filters) {
     query =
       filter.column === "pagador"

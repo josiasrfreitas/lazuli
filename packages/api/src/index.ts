@@ -41,6 +41,7 @@ export { instructionRules } from "./catalog/model/instructions.js";
 export { BLOCK_LIMITS, filterRows } from "./catalog/model/blocks.js";
 export { createAnswer, validateAnswer } from "./catalog/model/answer.js";
 export type { Block, Spec } from "./catalog/model/blocks.js";
+export { runDataset } from "./run-dataset.js";
 export { createCatalogClientForRequest } from "./catalog/client.js";
 export type { CatalogClient } from "./catalog/client.js";
 export type { CatalogListing, CatalogEntry } from "./catalog/listing.js";
