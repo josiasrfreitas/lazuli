@@ -64,6 +64,7 @@ export type CatalogResult =
       period: AppliedPeriod;
       model: ModelView;
       analysis?: {
+        truncated?: boolean;
         form?: string;
         dimensions: { name: string; label: string; kind: "time" | "category" | "entity" }[];
         measures: {

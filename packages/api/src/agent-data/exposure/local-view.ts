@@ -50,6 +50,7 @@ export function projectFacts(input: FactRequest, all: Row[]): CatalogResult {
   if (!computed) return { status: "invalid", message: "Consulta indisponível." };
   const metrics = input.measures.map((name) => measures.find((metric) => metric.name === name)!);
   const analysis = {
+    truncated: all.length > input.limit,
     ...(input.form ? { form: input.form } : {}),
     dimensions: input.groupBy.map((name) => {
       const { kind, label } = dimensions.find((axis) => axis.name === canonical(name))!;

@@ -66,3 +66,39 @@ for (const Card of [AnswerCard, LabMessage]) {
     assert.match(html, /Nenhum dado para esse recorte/u);
   });
 }
+
+for (const Card of [AnswerCard, LabMessage]) {
+  void it(
+    Card.name + " reports only active aggregation work and shows a weighted class table",
+    () => {
+      const aggregate = { axes: ["Turma", "Mês"], measures: ["Previsto", "Ticket médio"] };
+      const active = renderToStaticMarkup(<Card message={message({ aggregate })} streaming />);
+      assert.match(active, /Cruzando turma e mês…/u);
+      assert.match(active, /Calculando previsto e ticket médio…/u);
+      assert.doesNotMatch(active, /Montando/u);
+      const ticket = {
+        ...result,
+        rows: [{ turma: "Sem turma", "parcela.previsto": 524616.01, "parcela.ticket": 361.55 }],
+        analysis: {
+          ...result.analysis,
+          truncated: true,
+          measures: [
+            ...result.analysis.measures,
+            {
+              name: "parcela.ticket",
+              unit: "money" as const,
+              label: "Ticket médio",
+              description: "Ticket ponderado",
+            },
+          ],
+        },
+      };
+      const html = renderToStaticMarkup(<Card message={message({ result: ticket })} />);
+      assert.match(html, /Todos os vencimentos, inclusive futuros/u);
+      assert.match(html, /Resultado parcial/u);
+      assert.match(html, /data-form="table"/u);
+      assert.match(html, /361,55/u);
+      assert.doesNotMatch(html, /Posição de hoje|Cruzando|Calculando/u);
+    },
+  );
+}

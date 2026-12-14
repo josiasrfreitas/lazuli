@@ -6,7 +6,7 @@ import { createAnswer } from "../catalog/model/answer.js";
 import { BLOCK_LIMITS, type Spec } from "../catalog/model/blocks.js";
 import { instructionRules } from "../catalog/model/instructions.js";
 import { consultDataset, datasetLine, type Plan } from "./dataset.js";
-import { compactListing, chatSchema } from "../agent-data/index.js";
+import { type OnAggregate, compactListing, chatSchema } from "../agent-data/index.js";
 import { queryTool, type QueryOutputs } from "../catalog/model/query.js";
 import type { ChatToolCallRecord } from "./store.js";
 
@@ -15,7 +15,12 @@ type Input = { key: string; input: Record<string, JsonValue> };
 type Envelope = { pedido: Input };
 type Result = QueryOutputs["forInterface"];
 type Data = {
-  catalog: { title: string; input?: Input["input"]; result?: Result };
+  catalog: {
+    title: string;
+    aggregate?: Parameters<OnAggregate>[0];
+    input?: Input["input"];
+    result?: Result;
+  };
   blocks: Spec;
   invalid: boolean;
   "chart-placeholder": boolean;
@@ -90,7 +95,14 @@ async function publishRead(
     });
   abortSignal?.addEventListener("abort", fail, { once: true });
   try {
-    const output = await executeQuery(options, { raw, id });
+    const output = await executeQuery(options, {
+      raw,
+      id,
+      onAggregate: (aggregate) => {
+        if (!abortSignal?.aborted)
+          options.writer.write({ type: catalogPart, id, data: { title, aggregate } });
+      },
+    });
     abortSignal?.throwIfAborted();
     const result = output.forInterface;
     if (options.plan?.selected) {
@@ -121,7 +133,7 @@ function callRecord(
 
 async function executeQuery(
   options: Options,
-  call: { raw: Input; id: string },
+  call: { raw: Input; id: string; onAggregate: OnAggregate },
 ): Promise<QueryOutputs> {
   try {
     if (options.plan && call.raw.key === "recebiveis") {
@@ -135,6 +147,7 @@ async function executeQuery(
       return await consultDataset(options.plan, {
         input: valid ? { ...input, dataset: "recebiveis" } : null,
         calls: options.calls,
+        onAggregate: call.onAggregate,
         simulate: options.simulate,
       });
     }

@@ -29,7 +29,7 @@ export const terms = {
   },
   "Ticket médio por pagador": {
     description:
-      "Previsto mensal / pagadores distintos. Dois alunos de R$ 100 com um pagador dão R$ 200. Receita por aluno usa alunos distintos. classTickets divide mensalidades contratuais atribuídas pelos ativos da turma.",
+      "Ticket médio mensal ponderado por pagadores: previsto total dividido pela soma das contagens mensais de pagadores distintos. Receita por aluno usa alunos distintos. classTickets divide mensalidades contratuais atribuídas pelos ativos da turma.",
     status: proposed,
   },
   "Ocupação / utilização de turma": {

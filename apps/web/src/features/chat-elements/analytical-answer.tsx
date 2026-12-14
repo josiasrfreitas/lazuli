@@ -1,7 +1,11 @@
 "use client";
-import type { ReactElement } from "react";
+import { ChatProgress } from "./chat-progress";
+import { useDeferredValue, type ReactElement } from "react";
+import copyPt from "../../i18n/pt";
+import { formatMessage } from "../../i18n/format-message";
+import { compactMonth } from "../catalog-blocks/format";
 import { Answer } from "../agent-answer/answer";
-import { validForms, type Result, type Dimension } from "../agent-answer/contract";
+import { validForms, type Result, type Dimension, type Form } from "../agent-answer/contract";
 import type { OkResult } from "../catalog-blocks/spec";
 import { localRows } from "./dataset-answer";
 
@@ -24,13 +28,7 @@ function periods(values: string[], monthly: boolean): string[] {
       : String(current);
   });
 }
-export function AnalyticalAnswer({
-  result,
-  analysis,
-}: {
-  result: OkResult;
-  analysis: Analysis;
-}): ReactElement {
+function analyticalData(result: OkResult, analysis: Analysis): Result {
   const rows = localRows(result.rows).map((row) => {
     const values = { ...row };
     for (const field of analysis.measures) {
@@ -46,7 +44,7 @@ export function AnalyticalAnswer({
       ? { ...field, kind, periods: periods(values, name === "mes") }
       : { ...field, kind };
   });
-  const data: Result = {
+  return {
     rows,
     dimensions,
     measures: [
@@ -54,10 +52,46 @@ export function AnalyticalAnswer({
       ...analysis.formulas.map(({ name, unit, formula }) => ({ name, unit, label: formula })),
     ],
   };
+}
+function answerForm(data: Result, analysis: Analysis): Form {
   const options = validForms(data);
-  const form = options.find((option) => option === analysis.form) ?? options[0]!;
+  const ticket = analysis.measures.some((metric) => metric.name === "parcela.ticket");
+  return (
+    options.find((option) => option === analysis.form) ??
+    (ticket && data.measures.length > 1 ? "table" : options[0]!)
+  );
+}
+export function AnalyticalAnswer({
+  result,
+  analysis,
+  streaming,
+}: {
+  result: OkResult;
+  analysis: Analysis;
+  streaming?: boolean | undefined;
+}): ReactElement {
+  const data = analyticalData(result, analysis);
+  const form = answerForm(data, analysis);
+  const { period } = result;
+  const ready = useDeferredValue(true, !streaming);
+  if (!ready && form !== "number")
+    return <ChatProgress building={form === "table" || form === "pivot" ? "table" : "chart"} />;
   return (
     <div className="grid min-w-0 grid-cols-1 gap-3">
+      {analysis.measures.some((metric) => metric.name.startsWith("parcela.")) && (
+        <p className="text-caption text-muted-foreground">
+          {period.kind === "months"
+            ? formatMessage(
+                copyPt.inicioAnswerMonths,
+                compactMonth(period.from),
+                compactMonth(period.to),
+              )
+            : copyPt.chatAllDueDates}
+        </p>
+      )}
+      {analysis.truncated && (
+        <p>{formatMessage(copyPt.chatLimitedGroups, String(data.rows.length))}</p>
+      )}
       <Answer result={data} form={form} />
       {analysis.formulas.length > 0 && (
         <div>

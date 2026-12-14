@@ -203,7 +203,8 @@ void it("plans a single local dataset answer without forwarding private rows or 
   for (const amount of [0, 12345]) {
     const store = memoryChatStore();
     let reads = 0;
-    store.dataset = async ({ staffUser: access }, raw) => {
+    store.dataset = async ({ staffUser: access, onAggregate }, raw) => {
+      onAggregate?.({ axes: ["Mês", "Turma"], measures: ["Previsto", "Ticket médio"] });
       reads++;
       assert.deepEqual(raw, {
         ...input,
@@ -238,8 +239,9 @@ void it("plans a single local dataset answer without forwarding private rows or 
       chunks
         .filter((chunk) => chunk.type === "data-catalog")
         .map((chunk) => chunk.data?.result?.status),
-      [undefined, "ok"],
+      [undefined, undefined, "ok"],
     );
+    assert.match(body, /"aggregate":\{"axes":\["Mês","Turma"\]/u);
     assert.ok(!chunks.some((chunk) => chunk.type === "data-blocks"));
     assert.equal(reads, 1);
     assert.equal(model.doStreamCalls.length, 1);

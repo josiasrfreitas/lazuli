@@ -10,6 +10,7 @@ import type { ReactElement, ReactNode } from "react";
 
 import { CatalogExportButton } from "../../../components/catalog-export-button";
 import motion from "../../catalog-blocks/motion.module.css";
+import { compactMonth } from "../../catalog-blocks/format";
 import { InvalidRequest } from "../../catalog-blocks/result-states";
 import type { Block, CatalogResult, ChartBlock, Results } from "../../catalog-blocks/spec";
 import {
@@ -58,26 +59,18 @@ function adapt(block: ModelBlock, reads: readonly Read[]): Block {
   };
 }
 
-const monthName = new Intl.DateTimeFormat("pt-BR", {
-  month: "short",
-  year: "numeric",
-  timeZone: "UTC",
-});
-
-function monthLabel(month: string): string {
-  return monthName
-    .format(new Date(`${month}-01`))
-    .replace(" de ", "/")
-    .replace(".", "");
-}
-
 /** "Semestre 2026.2", "jan/2025 a dez/2026", or nothing for a position of today. */
 export function appliedPeriodLabel(result: CatalogResult | undefined): string | null {
   if (result?.status !== "ok") return null;
+  if (result.analysis?.measures.some((metric) => metric.name.startsWith("parcela."))) return null;
   const { period } = result;
   if (period.kind === "semester") return formatMessage(copyPt.analyticsSemester, period.name);
   if (period.kind === "months")
-    return formatMessage(copyPt.inicioAnswerMonths, monthLabel(period.from), monthLabel(period.to));
+    return formatMessage(
+      copyPt.inicioAnswerMonths,
+      compactMonth(period.from),
+      compactMonth(period.to),
+    );
   return copyPt.analyticsAsOfToday;
 }
 

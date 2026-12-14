@@ -109,26 +109,34 @@ export function ReadState({
   hasBlocks,
 }: { read: Read; hasBlocks: boolean } & ReadProgress): ReactElement | null {
   const { result, title } = read.data;
-  if (!result) return <PendingRead title={title} streaming={streaming} onRetry={onRetry} />;
+  if (!result)
+    return (
+      <PendingRead
+        title={title}
+        aggregate={read.data.aggregate}
+        streaming={streaming}
+        onRetry={onRetry}
+      />
+    );
   if (result.status === "denied") return <ResultRefusal result={result} />;
   if (result.status === "invalid")
     return <ReadFailure message={result.message} onRetry={onRetry} />;
   if (result.status === "error") return <ReadFailure onRetry={onRetry} />;
   if (!hasBlocks && !result.analysis && result.item !== "recebiveis" && result.rows.length > 0)
-    return <PendingRead title={title} building streaming={streaming} onRetry={onRetry} />;
-  return <CompletedRead result={result} />;
+    return <PendingRead title={title} streaming={streaming} onRetry={onRetry} />;
+  return <CompletedRead result={result} streaming={streaming} />;
 }
 
 function PendingRead({
   title,
-  building = false,
+  aggregate,
   streaming,
   onRetry,
-}: { title: string; building?: boolean } & ReadProgress): ReactElement {
+}: { title: string; aggregate?: Read["data"]["aggregate"] } & ReadProgress): ReactElement {
   if (!streaming) return <ReadFailure onRetry={onRetry} />;
   return (
     <>
-      <ChatProgress title={title} building={building} />
+      <ChatProgress title={title} aggregate={aggregate} />
       <div aria-hidden="true">
         <ViewLoading chartHeight="sm" />
       </div>
@@ -157,11 +165,14 @@ function ReadFailure({
 
 function CompletedRead({
   result,
+  streaming,
 }: {
+  streaming: boolean | undefined;
   result: Extract<Read["data"]["result"], { status: "ok" }>;
 }): ReactElement | null {
   if (result.rows.length === 0) return <p>{copyPt.chatEmptyRead}</p>;
-  if (result.analysis) return <AnalyticalAnswer result={result} analysis={result.analysis} />;
+  if (result.analysis)
+    return <AnalyticalAnswer result={result} analysis={result.analysis} streaming={streaming} />;
   if (result.item === "recebiveis") return <DatasetAnswer result={result} />;
   if (!result.model.rows)
     return <p className="text-caption text-muted-foreground">{copyPt.chatWithheld}</p>;
