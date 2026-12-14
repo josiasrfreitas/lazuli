@@ -36,6 +36,7 @@ void test("a linked teaching profile is explained without a disabled switch", ()
   );
   assert.match(html, /Perfil docente vinculado/);
   assert.match(html, /ficha docente/);
+  assert.match(html, /Observações sobre a docência/);
   assert.match(html, /name="notes"/);
   assert.doesNotMatch(html, /name="teaches"|sobre o docente/);
 });

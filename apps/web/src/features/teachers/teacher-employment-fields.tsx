@@ -77,14 +77,14 @@ export function TeacherEmploymentFields({
       {draft.teaches && (
         <div className={styles.enter}>
           <Field>
-            <Label htmlFor="teacher-notes">{copyPt.notes2}</Label>
+            <Label htmlFor="teacher-notes">Observações sobre a docência</Label>
             <Textarea
               size="sm"
               invalid={Boolean(errors.notes)}
               id="teacher-notes"
               name="notes"
               autoComplete="off"
-              placeholder="Informações adicionais sobre a atuação em sala de aula"
+              placeholder="Ex.: preferência por turmas de iniciantes"
               rows={2}
               maxLength={5000}
               value={draft.notes}
@@ -130,10 +130,10 @@ function AreaAndJobFields({ draft, change, errors }: TeacherFieldProps): ReactEl
 
 function TeachingProfileNotice(): ReactElement {
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex items-center gap-2 text-sm">
       <GraduationCap className="size-4 shrink-0" aria-hidden="true" />
       <span>
-        <strong>{copyPt.linkedTeacherProfile}.</strong> A atuação é gerenciada na ficha docente.
+        <strong>{copyPt.linkedTeacherProfile}.</strong> Gerencie a atuação na ficha docente.
       </span>
     </div>
   );

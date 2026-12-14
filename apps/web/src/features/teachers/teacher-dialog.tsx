@@ -267,27 +267,31 @@ function TeacherFormBody(props: TeacherFormBodyProps): ReactElement {
             </span>
           }
         >
-          {props.draft.role === "SYSTEM_ADMIN" ? (
-            <p>{ROLE_LABELS.SYSTEM_ADMIN}</p>
-          ) : (
-            <SelectControl
-              name="role"
-              label={copyPt.accessPaper}
-              value={props.draft.role}
-              choices={ASSIGNABLE_ROLES.map((value) => ({ value, label: ROLE_LABELS[value] }))}
-              onChange={(value) => props.change("role", value as TeacherDraft["role"])}
-            />
-          )}
-          <Field className="flex items-center gap-3">
-            <Switch
-              id="teacher-access"
-              name="isEnabled"
-              disabled={props.pending}
-              checked={props.draft.isEnabled}
-              onCheckedChange={(value) => props.change("isEnabled", value)}
-            />
-            <Label htmlFor="teacher-access">{copyPt.enableSystemAccess}</Label>
-          </Field>
+          <div className={styles.personalRow}>
+            {props.draft.role === "SYSTEM_ADMIN" ? (
+              <p>{ROLE_LABELS.SYSTEM_ADMIN}</p>
+            ) : (
+              <SelectControl
+                name="role"
+                label={copyPt.accessPaper}
+                value={props.draft.role}
+                choices={ASSIGNABLE_ROLES.map((value) => ({ value, label: ROLE_LABELS[value] }))}
+                onChange={(value) => props.change("role", value as TeacherDraft["role"])}
+              />
+            )}
+            <div className="sm:self-end sm:pb-1">
+              <Field className="flex items-center gap-3">
+                <Switch
+                  id="teacher-access"
+                  name="isEnabled"
+                  disabled={props.pending}
+                  checked={props.draft.isEnabled}
+                  onCheckedChange={(value) => props.change("isEnabled", value)}
+                />
+                <Label htmlFor="teacher-access">{copyPt.enableSystemAccess}</Label>
+              </Field>
+            </div>
+          </div>
         </FormSection>
         {props.draft.isEnabled && !props.draft.teaches && accessNeedsTeaching(props.draft.role) && (
           <p className="text-caption">{copyPt.thisRoleStillDoesNotOfferAccessWithoutTeaching}</p>

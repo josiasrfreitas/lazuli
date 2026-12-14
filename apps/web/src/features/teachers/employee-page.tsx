@@ -2,18 +2,18 @@
 import { useState, type ReactElement } from "react";
 import { evaluateStaffAccess } from "@lazuli/auth/roles";
 import { Badge, Button, DetailHeader, ToastAlert } from "@lazuli/ui";
-import { ArrowUpRight, Paperclip, Pencil } from "lucide-react";
+import { ArrowUpRight, KeyRound, Paperclip, Pencil } from "lucide-react";
 import { IntentLink } from "~/components/intent-link";
 import { trpc } from "~/lib/trpc";
 import copyPt from "../../i18n/pt";
 import layout from "../students/profile/student-overview.module.css";
 import styles from "../students/profile/student-registration.module.css";
-import { AREA_LABELS } from "./employee-labels";
+import { AREA_LABELS, ROLE_LABELS } from "./employee-labels";
 import type { Employee } from "./teacher-form";
 import { TeacherDialog } from "./teacher-dialog";
 import { EMPLOYMENT_LABELS } from "./teacher-employment-fields";
 import { TeacherPhoto } from "./teacher-photo";
-import { EmploymentDetails, PersonalDetails } from "./teacher-registration";
+import { PersonalDetails, TeachingNotes } from "./teacher-registration";
 import motion from "./teacher-form.module.css";
 
 export function EmployeePage({ id }: { id: string }): ReactElement {
@@ -44,7 +44,7 @@ export function EmployeePage({ id }: { id: string }): ReactElement {
             <PersonalDetails teacher={employee} />
           </div>
           <div className={layout.registrationFacts}>
-            <EmploymentDetails teacher={employee} />
+            <EmployeeAccess employee={employee} />
           </div>
         </div>
         <EmployeeFiles id={id} />
@@ -112,14 +112,13 @@ function EmployeeHeader({
   employee: Employee;
   onEdit: () => void;
 }): ReactElement {
-  const { id } = employee;
   const summary = employeeSummary(employee);
   const enabled = evaluateStaffAccess(employee).allowed;
   return (
     <DetailHeader
       size="sm"
       title={employee.name}
-      leading={<TeacherPhoto id={id} name={employee.name} subjectLabel="colaborador" />}
+      leading={<TeacherPhoto id={employee.id} name={employee.name} subjectLabel="colaborador" />}
       metadata={
         <Badge variant={enabled ? "success" : "neutral"}>
           {enabled ? "Com acesso" : "Sem acesso"}
@@ -132,15 +131,43 @@ function EmployeeHeader({
         </Button>
       }
     >
-      {summary && <p className="wrap-anywhere text-muted-foreground">{summary}</p>}
-      {employee.teacherProfile && !employee.teacherProfile.deletedAt && (
-        <IntentLink
-          className="inline-flex items-center gap-1 text-interactive hover:underline"
-          href={`/professores/${id}`}
-        >
-          Ver perfil docente <ArrowUpRight className="size-4" />
-        </IntentLink>
-      )}
+      <p className="wrap-anywhere text-muted-foreground">
+        {summary || "Dados de contratação não informados"}
+      </p>
     </DetailHeader>
+  );
+}
+
+function EmployeeAccess({ employee }: { employee: Employee }): ReactElement {
+  const profile = employee.teacherProfile;
+  return (
+    <section className={styles.section}>
+      <h2 className={styles.sectionTitle}>
+        <KeyRound aria-hidden="true" />
+        {copyPt.accessToTheSystem}
+      </h2>
+      <dl className={styles.facts}>
+        <div className={styles.fact}>
+          <dt>{copyPt.accessPaper}</dt>
+          <dd>{ROLE_LABELS[employee.role]}</dd>
+        </div>
+        <div className={styles.fact}>
+          <dt>{copyPt.teacherProfile}</dt>
+          <dd>
+            {profile && !profile.deletedAt ? (
+              <IntentLink
+                className="inline-flex items-center gap-1 text-interactive hover:underline"
+                href={`/professores/${employee.id}`}
+              >
+                Ver perfil docente <ArrowUpRight className="size-4" aria-hidden="true" />
+              </IntentLink>
+            ) : (
+              copyPt.noProfile
+            )}
+          </dd>
+        </div>
+        <TeachingNotes profile={profile} showEmpty={false} />
+      </dl>
+    </section>
   );
 }

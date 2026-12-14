@@ -88,12 +88,12 @@ export function PersonalDetails({
   );
 }
 
-export function EmploymentDetails({
+function EmploymentDetails({
   teacher,
   onEdit,
 }: {
-  teacher: RouterOutputs["employees"]["byId"];
-  onEdit?: () => void;
+  teacher: Teacher;
+  onEdit: () => void;
 }): ReactElement {
   const profile = teacher.employeeProfile;
   return (
@@ -102,11 +102,10 @@ export function EmploymentDetails({
         <h2 className={styles.sectionTitle}>
           <BriefcaseBusiness aria-hidden="true" /> {copyPt.contracting}
         </h2>
-        {onEdit && (
-          <Button variant="ghost" size="icon-sm" onClick={onEdit} aria-label={copyPt.editHire}>
-            <Pencil />
-          </Button>
-        )}
+
+        <Button variant="ghost" size="icon-sm" onClick={onEdit} aria-label={copyPt.editHire}>
+          <Pencil />
+        </Button>
       </div>
       <dl className={styles.facts}>
         <div className={styles.fact}>
@@ -129,13 +128,13 @@ export function EmploymentDetails({
           <dt>{copyPt.accessPaper}</dt>
           <dd>{ROLE_LABELS[teacher.role]}</dd>
         </div>
-        <TeachingNotes profile={teacher.teacherProfile} showEmpty={Boolean(onEdit)} />
+        <TeachingNotes profile={teacher.teacherProfile} showEmpty />
       </dl>
     </section>
   );
 }
 
-function TeachingNotes({
+export function TeachingNotes({
   profile,
   showEmpty,
 }: {
@@ -146,7 +145,7 @@ function TeachingNotes({
   if (!notes && !showEmpty) return null;
   return (
     <div className={styles.fact} data-wide>
-      <dt>{copyPt.notes2}</dt>
+      <dt>{showEmpty ? copyPt.notes2 : "Observações sobre a docência"}</dt>
       <dd className="whitespace-pre-wrap">{notes || copyPt.noComments}</dd>
     </div>
   );
