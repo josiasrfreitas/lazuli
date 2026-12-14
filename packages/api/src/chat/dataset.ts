@@ -4,9 +4,25 @@ import { executeChatDataset, factIndex } from "../agent-data/index.js";
 
 import type { JsonValue } from "../catalog/definition.js";
 import type { QueryOutputs } from "../catalog/model/query.js";
-import type { ChatStore, ChatToolCallRecord } from "./store.js";
+import type { ChatRun } from "./run.js";
+import type { ChatToolCallRecord } from "./store.js";
 
-export type Plan = { access: StaffUser; read: ChatStore["dataset"]; selected: boolean };
+export type Plan = {
+  access: StaffUser;
+  read: Parameters<typeof executeChatDataset>[0]["read"];
+  selected: boolean;
+};
+
+export function datasetPlan(run: Pick<ChatRun, "access" | "startedAt" | "store">): Plan {
+  const { dataset } = run.store;
+  return {
+    access: run.access,
+    read: dataset
+      ? (staffUser, input) => dataset({ staffUser, now: run.startedAt }, input)
+      : undefined,
+    selected: false,
+  };
+}
 
 export function datasetLine(plan?: Plan): string {
   if (!plan) return "";
