@@ -149,9 +149,9 @@ export function finance(db: FinanceDatabase, staffUserId: string): FinanceModule
     waiveInstallment: (values) => waiveInstallment({ database: db, values, staffUserId }),
     addInstallmentAdjustment: (values) =>
       addInstallmentAdjustment({ database: db, values, staffUserId }),
-    receivablesSnapshot: () => receivablesSnapshot(db),
-    overdueList: () => overdueList(db),
-    installments: (values, now = new Date()) => listInstallments({ database: db, values, now }),
+    receivablesSnapshot: (now) => receivablesSnapshot(db, now),
+    overdueList: (now) => overdueList(db, now),
+    installments: (values, now) => listInstallments({ database: db, values, now }),
     studentOverdueTotals: (values) => studentOverdueTotals({ database: db, values }),
   };
 }
@@ -279,11 +279,11 @@ export interface FinanceModule
   addInstallmentAdjustment: (
     values: z.infer<typeof financeAddInstallmentAdjustmentInputSchema>,
   ) => Promise<AddInstallmentAdjustmentResult>;
-  receivablesSnapshot: () => Promise<ReceivablesSnapshot>;
-  overdueList: () => Promise<OverdueListResult>;
+  receivablesSnapshot: (now: Date) => Promise<ReceivablesSnapshot>;
+  overdueList: (now: Date) => Promise<OverdueListResult>;
   installments: (
     values: z.infer<typeof financeInstallmentsInputSchema>,
-    now?: Date,
+    now: Date,
   ) => Promise<FinanceInstallmentsOutput>;
   /** One derived finance fact per student, for listings (see student-balances.ts). */
   studentOverdueTotals: (values: {

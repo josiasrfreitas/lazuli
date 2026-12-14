@@ -9,6 +9,7 @@ type Status = { label: string; variant: BadgeVariant };
 const STATUS = {
   ACQUIRE: { label: copyPt.purchasing, variant: "info" },
   ACQUIRED: { label: copyPt.acquired, variant: "success" },
+  AWAITING_PAYMENT: { label: copyPt.awaitingPayment, variant: "warning" },
   REPEAT: { label: copyPt.repeatingStudent, variant: "neutral" },
   LATER: { label: copyPt.expected2, variant: "neutral" },
   NO_PLAN: { label: copyPt.timetableMissing, variant: "warning" },
@@ -16,16 +17,22 @@ const STATUS = {
 } as const satisfies Record<Outlook[number]["status"], Status>;
 
 /** Statuses whose next book differs from the current one, so its code is worth showing. */
-const SHOWS_NEXT_BOOK = new Set<Outlook[number]["status"]>(["ACQUIRE", "ACQUIRED", "LATER"]);
+const SHOWS_NEXT_BOOK = new Set<Outlook[number]["status"]>([
+  "ACQUIRE",
+  "ACQUIRED",
+  "AWAITING_PAYMENT",
+  "LATER",
+]);
 
 type Props = { row: ContractRow; purchases: ContractRow["materials"]; outlook: Outlook };
 
 /** Without a current enrollment, only what the contract itself recorded can be summarized. */
 function contractStatus({ row, purchases }: Props): Status {
-  const needed = (row.plannedBooks ?? []).filter((slot) => !slot.acquired);
+  const needed = (row.plannedBooks ?? []).filter((slot) => !slot.acquired && !slot.awaitingPayment);
   if (needed.some((slot) => !slot.stageId || !slot.acquisitionSemester))
     return { label: copyPt.tbd, variant: "warning" };
   if (needed.length > 0) return STATUS.LATER;
+  if ((row.plannedBooks ?? []).some((slot) => slot.awaitingPayment)) return STATUS.AWAITING_PAYMENT;
   if ((row.plannedBooks ?? []).some((slot) => slot.acquired)) return STATUS.ACQUIRED;
   if (purchases.length > 0) return { label: copyPt.registeredAcquisition, variant: "neutral" };
   return row.serviceStatus === "ENDED"

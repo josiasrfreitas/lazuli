@@ -25,7 +25,7 @@ void it("executes forty analytical questions through the single chat read", asyn
     const store = memoryChatStore();
     const model = scriptedChatModel([datasetStep(input, { input: 10, output: 5 })]);
     const reads: import("@lazuli/api").JsonValue[] = [];
-    store.dataset = async (staffUser, raw) => {
+    store.dataset = async ({ staffUser }, raw) => {
       reads.push(raw);
       return runDataset({ db, client: "chat", staffUser, now }, raw);
     };

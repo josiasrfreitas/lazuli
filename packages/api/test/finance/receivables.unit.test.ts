@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { it, type TestContext } from "node:test";
+import { it } from "node:test";
 
 import { finance } from "../../src/finance/index.js";
 
@@ -38,8 +38,7 @@ function installment(input: { id: string; dueDate: string; waivedAt?: Date }): I
   };
 }
 
-function mockReceivables(context: TestContext): ReturnType<typeof finance> {
-  context.mock.timers.enable({ apis: ["Date"], now: NOW });
+function mockReceivables(): ReturnType<typeof finance> {
   const installments = [
     installment({ id: "partial", dueDate: "2026-11-10" }),
     installment({ id: "paid", dueDate: "2026-11-01" }),
@@ -72,10 +71,10 @@ function mockReceivables(context: TestContext): ReturnType<typeof finance> {
   );
 }
 
-void it("keeps multiple adjustments and payments scoped to their installment in snapshot totals", async (context) => {
-  const module = mockReceivables(context);
+void it("keeps multiple adjustments and payments scoped to their installment in snapshot totals", async () => {
+  const module = mockReceivables();
 
-  assert.deepEqual(await module.receivablesSnapshot(), {
+  assert.deepEqual(await module.receivablesSnapshot(NOW), {
     expectedThisMonthCents: 19_500,
     receivedThisMonthCents: 3500,
     overdueCents: 15_500,
@@ -83,9 +82,9 @@ void it("keeps multiple adjustments and payments scoped to their installment in 
   });
 });
 
-void it("preserves per-installment balances, overdue status and exclusions for the shared overdue read", async (context) => {
-  const module = mockReceivables(context);
-  const { rows } = await module.overdueList();
+void it("preserves per-installment balances, overdue status and exclusions for the shared overdue read", async () => {
+  const module = mockReceivables();
+  const { rows } = await module.overdueList(NOW);
 
   assert.deepEqual(
     rows.map(({ installmentId, ledger }) => ({ installmentId, ledger })),
@@ -118,8 +117,7 @@ void it("preserves per-installment balances, overdue status and exclusions for t
   );
 });
 
-void it("returns zero balances when there are no installments or financial entries", async (context) => {
-  context.mock.timers.enable({ apis: ["Date"], now: NOW });
+void it("returns zero balances when there are no installments or financial entries", async () => {
   const database = stubDatabase({
     installments: [],
     adjustments: [],
@@ -127,13 +125,13 @@ void it("returns zero balances when there are no installments or financial entri
   });
   const module = finance(database, "receivables-test-admin");
 
-  assert.deepEqual(await module.receivablesSnapshot(), {
+  assert.deepEqual(await module.receivablesSnapshot(NOW), {
     expectedThisMonthCents: 0,
     receivedThisMonthCents: 0,
     overdueCents: 0,
     ageBuckets: { days1To7Cents: 0, days8To30Cents: 0, days30PlusCents: 0 },
   });
-  assert.deepEqual(await module.overdueList(), { rows: [] });
+  assert.deepEqual(await module.overdueList(NOW), { rows: [] });
 });
 
 function stubDatabase(input: {
@@ -157,8 +155,7 @@ function stubDatabase(input: {
   } as object as Parameters<typeof finance>[0];
 }
 
-void it("builds snapshot totals using only installment and entry facts, without payer/student relations", async (context) => {
-  context.mock.timers.enable({ apis: ["Date"], now: NOW });
+void it("builds snapshot totals using only installment and entry facts, without payer/student relations", async () => {
   const row = installment({ id: "minimal", dueDate: "2026-11-10" });
   Object.defineProperty(row, "order", {
     enumerable: false,
@@ -172,7 +169,7 @@ void it("builds snapshot totals using only installment and entry facts, without 
     paymentAllocation: { findMany: () => Promise.resolve([]) },
   });
 
-  assert.deepEqual(await finance(database, "receivables-test-admin").receivablesSnapshot(), {
+  assert.deepEqual(await finance(database, "receivables-test-admin").receivablesSnapshot(NOW), {
     expectedThisMonthCents: 10_000,
     receivedThisMonthCents: 0,
     overdueCents: 10_000,
@@ -180,8 +177,7 @@ void it("builds snapshot totals using only installment and entry facts, without 
   });
 });
 
-void it("associates financial entries with linear work as the installment list grows", async (context) => {
-  context.mock.timers.enable({ apis: ["Date"], now: NOW });
+void it("associates financial entries with linear work as the installment list grows", async () => {
   const count = 100;
   let associationReads = 0;
   const installments = Array.from({ length: count }, (_unused, index) =>
@@ -202,7 +198,7 @@ void it("associates financial entries with linear work as the installment list g
     },
   });
 
-  const snapshot = await finance(database, "receivables-test-admin").receivablesSnapshot();
+  const snapshot = await finance(database, "receivables-test-admin").receivablesSnapshot(NOW);
 
   assert.equal(snapshot.overdueCents, 1_000_000);
   // Count association work instead of asserting a machine-dependent wall-clock threshold.

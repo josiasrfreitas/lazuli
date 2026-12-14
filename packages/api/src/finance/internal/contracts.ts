@@ -1,5 +1,6 @@
 import { materialOrderData, receiveNewMaterial } from "./contract-materials.js";
-import { readAcquiredStages } from "@lazuli/db/material-purchases";
+import { readMaterialCoverage } from "@lazuli/db/material-purchases";
+import { assertBooksNotSold } from "./material-resale.js";
 import { searchIds } from "../../search.js";
 import { createHash } from "node:crypto";
 
@@ -244,6 +245,11 @@ async function persistContract(input: PersistContractInput): Promise<ContractLis
   const { database, values, terms } = input;
   const { settings, preview } = terms;
   const orders = await contractOrders(input);
+  // After the price checks, so a stale quote still reports itself first.
+  await assertBooksNotSold(database, {
+    studentId: input.studentId,
+    stageIds: contractAcquisitions(values).flatMap((material) => material.stageIds),
+  });
   const data: Prisma.ContractUncheckedCreateInput = {
     commandId: values.commandId,
     commandFingerprint: contractFingerprint(values),
@@ -302,6 +308,15 @@ const receivedMaterialSelect = {
   },
 } satisfies Prisma.ContractSelect;
 
+function contractAcquisitions(
+  values: CreateMonthlyContractInput,
+): NonNullable<CreateMonthlyContractInput["material"]>[] {
+  return (
+    values.books?.flatMap((book) => (book.acquisition ? [book.acquisition] : [])) ??
+    (values.material ? [values.material] : [])
+  );
+}
+
 async function contractOrders(
   input: PersistContractInput,
 ): Promise<Prisma.OrderCreateWithoutContractInput[]> {
@@ -314,9 +329,7 @@ async function contractOrders(
   const enrollmentFee = values.enrollmentFeeCents
     ? enrollmentFeeOrderData({ values, staffUserId })
     : null;
-  const acquisitions =
-    values.books?.flatMap((book) => (book.acquisition ? [book.acquisition] : [])) ??
-    (values.material ? [values.material] : []);
+  const acquisitions = contractAcquisitions(values);
   const materials = [];
   for (const material of acquisitions)
     materials.push(
@@ -470,7 +483,7 @@ async function listGroupedContracts(
     select: contractSelect,
   });
   const byId = new Map(contracts.map((contract) => [contract.id, contract]));
-  const acquired = await readAcquiredStages(database, [
+  const coverage = await readMaterialCoverage(database, [
     ...new Set(contracts.map((row) => row.student.id)),
   ]);
   return {
@@ -480,7 +493,7 @@ async function listGroupedContracts(
       const materials = grouped.materials.get(row.student.id) ?? [];
       return [
         {
-          ...toRow(row, { now: options.now, acquiredStages: acquired.get(row.student.id) }),
+          ...toRow(row, { now: options.now, coverage: coverage.get(row.student.id) }),
           renewalPending: grouped.renewals.has(id),
           materialDue: materials.find((book) => book.status === "ACQUIRE")?.name ?? null,
           materialOutlook: materials,

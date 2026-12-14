@@ -1,18 +1,14 @@
 import copyPt from "../../../i18n/pt";
-import { useRef, type ReactElement } from "react";
+import { useEffect, useRef, type ReactElement } from "react";
 import { Download } from "lucide-react";
 import { previewStudentContract, type StudentContractPreviewInput } from "@lazuli/domain";
 import {
   Button,
   Checkbox,
-  Dialog,
-  DialogBackdrop,
   DialogBody,
-  DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
-  DialogPortal,
   DialogTitle,
   Field,
   Label,
@@ -29,8 +25,10 @@ type PreviewProps = {
 };
 const MAX_NOTES_LENGTH = 4000;
 
+/** The preview takes the contract dialog's place instead of opening a dialog over it. */
 export function DraftPreview({ input, request, setOptions, onClose }: PreviewProps): ReactElement {
   const title = useRef<HTMLHeadingElement>(null);
+  useEffect(() => title.current?.focus(), []);
   const { state, format, download, reset } = useContractDownload();
   const busy = state === "pending";
   const { observations, includeImageClause } = request;
@@ -45,60 +43,50 @@ export function DraftPreview({ input, request, setOptions, onClose }: PreviewPro
     setOptions(options);
   }
   return (
-    <Dialog
-      open
-      onOpenChange={(next) => {
-        if (!next) onClose();
-      }}
-    >
-      <DialogPortal>
-        <DialogBackdrop />
-        <DialogContent initialFocus={title} data-contract-preview="">
-          <DialogHeader>
-            <DialogTitle ref={title} tabIndex={-1}>
-              {copyPt.contractPreviewLabel}
-            </DialogTitle>
-            <DialogDescription>
-              {copyPt.draftOf} {draft.issuedOn} {copyPt.forReview}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogBody className="mt-4">
-            <div className="grid gap-3 text-control wrap-anywhere">
-              <DraftData draft={draft} />
-              <PreviewOptions
-                options={{ observations, includeImageClause }}
-                busy={busy}
-                change={change}
-              />
-              <ClauseReview draft={draft} />
-            </div>
-          </DialogBody>
-          <DialogFooter className="mt-4 sm:flex-wrap">
-            <DownloadStatus state={state} format={format} />
-            <Button variant="secondary" onClick={onClose}>
-              {copyPt.back2}
-            </Button>
-            <Button
-              variant="secondary"
-              disabled={busy}
-              loading={busy && format === "docx"}
-              onClick={() => void download("docx", { request, input: documentInput })}
-            >
-              <Download aria-hidden="true" />
-              {busy && format === "docx" ? copyPt.preparingDocx : copyPt.downloadDocx}
-            </Button>
-            <Button
-              disabled={busy}
-              loading={busy && format === "pdf"}
-              onClick={() => void download("pdf", { request, input: documentInput })}
-            >
-              <Download aria-hidden="true" />
-              {busy && format === "pdf" ? copyPt.preparingPdf : copyPt.downloadPdf}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </DialogPortal>
-    </Dialog>
+    <div className="contents" data-contract-preview="">
+      <DialogHeader>
+        <DialogTitle ref={title} tabIndex={-1}>
+          {copyPt.contractPreviewLabel}
+        </DialogTitle>
+        <DialogDescription>
+          {copyPt.draftOf} {draft.issuedOn} {copyPt.forReview}
+        </DialogDescription>
+      </DialogHeader>
+      <DialogBody className="mt-4">
+        <div className="grid gap-3 text-control wrap-anywhere">
+          <DraftData draft={draft} />
+          <PreviewOptions
+            options={{ observations, includeImageClause }}
+            busy={busy}
+            change={change}
+          />
+          <ClauseReview draft={draft} />
+        </div>
+      </DialogBody>
+      <DialogFooter className="mt-4 sm:flex-wrap">
+        <DownloadStatus state={state} format={format} />
+        <Button variant="secondary" onClick={onClose}>
+          {copyPt.back2}
+        </Button>
+        <Button
+          variant="secondary"
+          disabled={busy}
+          loading={busy && format === "docx"}
+          onClick={() => void download("docx", { request, input: documentInput })}
+        >
+          <Download aria-hidden="true" />
+          {busy && format === "docx" ? copyPt.preparingDocx : copyPt.downloadDocx}
+        </Button>
+        <Button
+          disabled={busy}
+          loading={busy && format === "pdf"}
+          onClick={() => void download("pdf", { request, input: documentInput })}
+        >
+          <Download aria-hidden="true" />
+          {busy && format === "pdf" ? copyPt.preparingPdf : copyPt.downloadPdf}
+        </Button>
+      </DialogFooter>
+    </div>
   );
 }
 

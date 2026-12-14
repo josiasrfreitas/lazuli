@@ -1,4 +1,5 @@
 "use client";
+import { maskRgBR } from "~/lib/masks";
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
 import { STUDENT_STATUS_LABELS } from "@lazuli/validators";
@@ -130,7 +131,7 @@ function DocumentFacts({
   return (
     <>
       <ProfileFact label={copyPt.cpf}>{cpf || NOT_INFORMED}</ProfileFact>
-      <ProfileFact label={copyPt.rg}>{rg || NOT_INFORMED}</ProfileFact>
+      <ProfileFact label={copyPt.rg}>{maskRgBR(rg) || NOT_INFORMED}</ProfileFact>
     </>
   );
 }

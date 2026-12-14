@@ -176,11 +176,12 @@ function InvoiceTerms({ item }: { item: FinanceSchedule }): ReactElement {
         {paymentTerms(item)}
         {item.plannedPayments?.map((line, index) => (
           <span className="block text-caption" key={index}>
-            {formatDateOnlyBR(line.dueDate)} · {line.method}{" "}
+            {formatDateOnlyBR(line.dueDate)} · {line.method ?? copyPt.methodChosenAtPayment}{" "}
             {line.externalInstallments > 1 &&
               formatMessage(copyPt.formatInInstallments2, line.externalInstallments)}{" "}
-            · {money(line.amountCents + line.feeCents)} {copyPt.feeLabelAlt} {line.feePct}% (
-            {money(line.feeCents)})
+            · {money(line.amountCents + line.feeCents)}
+            {line.feeCents > 0 &&
+              ` ${copyPt.feeLabelAlt} ${line.feePct}% (${money(line.feeCents)})`}
           </span>
         ))}
         {card ? " " + copyPt.onTheCard : ""}

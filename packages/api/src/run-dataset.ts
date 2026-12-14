@@ -12,8 +12,9 @@ import type { CatalogResult, CatalogSession } from "./catalog/run.js";
 type Session = Pick<CatalogSession, "staffUser" | "client"> & { db: DatabaseClient; now?: Date };
 
 // A finance call cannot substitute an outer client, another transaction or a different request.
-const authorized = new WeakMap<object, DatasetRequest>();
-export function datasetRequestFor(transaction: object): DatasetRequest {
+type BoundDataset = { request: DatasetRequest; today: string };
+const authorized = new WeakMap<object, BoundDataset>();
+export function datasetRequestFor(transaction: object): BoundDataset {
   const request = authorized.get(transaction);
   if (!request) throw new Error("Dataset requires a bound read-only transaction");
   authorized.delete(transaction);
@@ -24,11 +25,12 @@ export async function runDataset(session: Session, input: JsonValue): Promise<Ca
   const legacy = validateDataset(session, input);
   const request = "status" in legacy ? validateFacts(session, input) : { ledger: legacy };
   if (!request) return { status: "invalid", message: "Consulta indisponível." };
+  const now = session.now ?? new Date();
+  const today = saoPauloDateOnly(now);
   try {
     return await withChatToolRead(session.db, async (tx) => {
       await tx.$executeRaw`SET LOCAL statement_timeout = '2s'`;
       if (!("ledger" in request)) {
-        const now = session.now ?? new Date();
         const target = request.filters.find((filter) => filter.column === "grupo");
         const pending = request.measures.some((name) => name.startsWith("pendencia."))
           ? await readPendingSnapshot(tx, {
@@ -40,13 +42,13 @@ export async function runDataset(session: Session, input: JsonValue): Promise<Ca
         const rows = await readFacts({
           pending,
           db: tx.$kysely,
-          today: saoPauloDateOnly(now),
+          today,
           request,
         });
         return projectFacts({ ...request, pending }, rows);
       }
       const { ledger } = request;
-      authorized.set(tx, ledger);
+      authorized.set(tx, { request: ledger, today });
       try {
         const rows = await finance(tx, session.staffUser!.id).receivablesDataset();
         return projectDataset(ledger, rows);

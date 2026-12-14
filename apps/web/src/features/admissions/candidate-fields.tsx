@@ -1,6 +1,6 @@
 "use client";
 import copyPt from "../../i18n/pt";
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 
 import {
   Field,
@@ -19,16 +19,26 @@ export function InterestChoice({
   label,
   value,
   options,
+  hint,
   onChange,
 }: {
   label: string;
   value: string;
   options: Record<string, string>;
+  /** A `Hint` shown beside the label when the answer changes what happens next. */
+  hint?: ReactNode;
   onChange: (value: string) => void;
 }): ReactElement {
   return (
     <Field>
-      <Label>{label}</Label>
+      {hint ? (
+        <div className="flex items-center gap-1">
+          <Label>{label}</Label>
+          {hint}
+        </div>
+      ) : (
+        <Label>{label}</Label>
+      )}
       <SegmentedControl
         size="sm"
         aria-label={label}
