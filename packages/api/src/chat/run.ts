@@ -95,15 +95,17 @@ async function writeAnswer(run: ChatRun, writer: Writer): Promise<void> {
     );
     const answer = createAnswer(client);
     const ids: string[] = [];
+    const plan = { access: run.access, read: run.store.dataset, selected: false };
     const tools = createChatTools(client, {
+      plan,
       ids,
       writer,
       answer,
       calls: totals.toolCalls,
       simulate: run.simulateToolFailure,
     });
-    const drawing = { writer, ids, answer, counts };
-    const instructions = chatInstructions(run.today, client);
+    const drawing = { plan, writer, ids, answer, counts };
+    const instructions = chatInstructions(run.today, { client, plan });
     const model = guardProvider(run.model, counts);
     const signal = AbortSignal.timeout(ANSWER_TIMEOUT_MS);
     const generate = async (messages: ModelMessage[], repair: boolean): Promise<void> => {
@@ -114,8 +116,7 @@ async function writeAnswer(run: ChatRun, writer: Writer): Promise<void> {
         abortSignal: signal,
         maxRetries: 0,
         ...providerOptions(run, instructions),
-        stopWhen: isStepCount(repair ? 1 : MAX_MODEL_REQUESTS - 1),
-
+        stopWhen: [() => plan.selected, isStepCount(repair ? 1 : MAX_MODEL_REQUESTS - 1)],
         maxOutputTokens: MAX_OUTPUT_TOKENS,
         onStepStart: () => {
           totals.stepPending = true;
@@ -159,6 +160,7 @@ async function writeAnswer(run: ChatRun, writer: Writer): Promise<void> {
 }
 
 type Drawing = {
+  plan: { selected: boolean };
   counts: ProtectionCounts;
   writer: Writer;
   ids: string[];
@@ -205,12 +207,14 @@ function repairMessages(
 }
 
 function renderAnswer({
+  plan,
   ids,
   writer,
   answer,
   counts,
   text,
 }: Drawing & { text: string }): string | null {
+  if (plan.selected) return "";
   const clean = text.trim().replaceAll(/^`{3}(?:json)?\s*|\s*`{3}$/gu, "");
   if (!clean || /^[{[]/u.test(clean) || clean.includes('"blocks"')) {
     let parsed;
@@ -255,7 +259,10 @@ function blockCount(value: JsonValue): number {
 }
 
 // Keep private validation outside the retry path, including unexpected errors.
-function drawLocal(blocks: Block[], { answer, writer, counts }: Omit<Drawing, "ids">): string {
+function drawLocal(
+  blocks: Block[],
+  { answer, writer, counts }: Omit<Drawing, "ids" | "plan">,
+): string {
   const drawable = blocks.flatMap((block) => {
     const checked = validateAnswer({ blocks: [block] }, answer);
     return checked.ok ? checked.spec.blocks : [];

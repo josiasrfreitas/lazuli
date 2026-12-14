@@ -16,7 +16,7 @@ import {
 import { ChartLegend, TOOLTIP_STYLE } from "~/features/finance-analytics/chart-shared";
 
 import { drawIn, useChartMotion } from "./use-motion";
-import { formatAxis, formatValue, tick } from "./format";
+import { formatAxis, formatValue, isMonth, tick } from "./format";
 import type { ChartBlock, ChartSeries, ResultColumn, Row } from "./spec";
 
 /*
@@ -35,6 +35,7 @@ const SERIES_COLORS = [
 const BAR_RADIUS = 3;
 const MAX_BAR = 32;
 const AXIS_WIDTH = 48;
+const MONEY_WIDTH = 88;
 const FONT_SIZE = 12;
 const LINE_WIDTH = 2;
 const DOT_RADIUS = 3;
@@ -71,11 +72,13 @@ function Series({
   index,
   animate,
   stacked,
+  monthly,
 }: {
   series: ChartSeries;
   index: number;
   animate: boolean;
   stacked: boolean;
+  monthly: boolean;
 }): ReactElement {
   const common = {
     dataKey: series.column,
@@ -106,7 +109,7 @@ function Series({
       dot={{ fill: color, strokeWidth: 0, ["r"]: DOT_RADIUS }}
       stroke={color}
       strokeWidth={LINE_WIDTH}
-      type="monotone"
+      type={monthly ? "linear" : "monotone"}
     />
   );
 }
@@ -126,9 +129,9 @@ function axisProps(type: ResultColumn["type"]): object {
     axisLine: false,
     fontSize: FONT_SIZE,
     stroke: "var(--muted-foreground)",
-    tickFormatter: (value: number) => formatAxis({ value, type }),
+    tickFormatter: (value: number) => (type === "money" ? "R$ " : "") + formatAxis({ value, type }),
     tickLine: false,
-    width: AXIS_WIDTH,
+    width: type === "money" ? MONEY_WIDTH : AXIS_WIDTH,
   };
 }
 
@@ -137,13 +140,16 @@ export function BlockChart({
   columns,
   rows,
   size = "md",
+  domain,
 }: {
   block: ChartBlock;
   columns: readonly ResultColumn[];
   rows: readonly Row[];
+  domain?: [number, number];
   size?: ChartSize | undefined;
 }): ReactElement {
   const animate = useChartMotion();
+  const monthly = rows.every((row) => isMonth(row[block.category] ?? null));
   const left = block.series.find((series) => (series.axis ?? "left") === "left");
   const right = block.series.find((series) => series.axis === "right");
   return (
@@ -165,7 +171,7 @@ export function BlockChart({
             tickLine={false}
           />
           <YAxis
-            domain={left?.mark === "bar" ? [0, "auto"] : ["auto", "auto"]}
+            domain={domain ?? (left?.mark === "bar" ? [0, "auto"] : ["auto", "auto"])}
             yAxisId="left"
             {...axisProps(columnType(columns, left?.column ?? ""))}
           />
@@ -190,6 +196,7 @@ export function BlockChart({
           {block.series.map((series, index) => (
             <Series
               animate={animate}
+              monthly={monthly}
               index={index}
               key={series.column}
               series={series}
