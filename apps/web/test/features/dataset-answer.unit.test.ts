@@ -1,0 +1,196 @@
+import assert from "node:assert/strict";
+import { after, it } from "node:test";
+import { act, createElement } from "react";
+import { JSDOM } from "jsdom";
+
+const { window } = new JSDOM("<body></body>", { pretendToBeVisual: true });
+Object.assign(globalThis, {
+  window,
+  DOMRect: window.DOMRect as typeof DOMRect,
+  document: window.document,
+  Node: window.Node,
+  HTMLElement: window.HTMLElement,
+  Element: window.Element,
+  getComputedStyle: window.getComputedStyle,
+  requestAnimationFrame: window.requestAnimationFrame,
+  cancelAnimationFrame: window.cancelAnimationFrame,
+  IS_REACT_ACT_ENVIRONMENT: true,
+  ResizeObserver: class {
+    observe(): void {
+      /* The test container never changes size. */
+    }
+    disconnect(): void {
+      /* No listeners. */
+    }
+  },
+});
+window.HTMLElement.prototype.getBoundingClientRect = function rect(): DOMRect {
+  return this.classList.contains("recharts-responsive-container")
+    ? new DOMRect(0, 0, 600, 240)
+    : new DOMRect(0, 0, 20, 12);
+};
+after(() => window.close());
+const { createRoot } = await import("react-dom/client");
+const { chartRows, DatasetAnswer } =
+  await import("../../src/features/chat-elements/dataset-answer.js");
+
+void it("pivots status into series without filling missing month values", () => {
+  assert.deepEqual(
+    chartRows(
+      [
+        { mes: "2020-01", situacao: "Paga", saldo: 0 },
+        { mes: "2020-01", situacao: "Vencida", saldo: 100 },
+        { mes: "2020-03", situacao: "Vencida", saldo: 50 },
+      ],
+      {
+        categories: ["2020-01", "2020-03"],
+        groups: ["Paga", "Vencida"],
+        axis: "mes",
+        series: "situacao",
+        measure: "saldo",
+      },
+    ),
+    [
+      { category: "2020-01", v0: 0, v1: 100 },
+      { category: "2020-03", v1: 50 },
+    ],
+  );
+});
+
+for (const [lastMonth, mark] of [
+  ["2020-03", "line"],
+  ["2020-04", "bar"],
+] as const)
+  void it("renders month by status with " + mark + " series and sortable headers", () => {
+    const host = window.document.createElement("div");
+    window.document.body.append(host);
+    const root = createRoot(host);
+    const item = "recebiveis";
+    const period = { kind: "none" } as const;
+    const rows = ["2020-01", "2020-02", lastMonth].flatMap((mes) =>
+      ["OVERDUE", "UPCOMING"].map((situacao, index) => ({ mes, situacao, saldo: index + 1 })),
+    );
+    try {
+      act(() =>
+        root.render(
+          createElement(DatasetAnswer, {
+            result: {
+              status: "ok",
+              item,
+              period,
+              rows,
+              columns: [
+                { name: "mes", label: "Mês", type: "date", identifiesPerson: false },
+                { name: "situacao", label: "Situação", type: "category", identifiesPerson: false },
+                { name: "saldo", label: "Saldo", type: "money", identifiesPerson: false },
+              ],
+              model: { item, period, columns: [], rowCount: 0, truncated: false },
+            },
+          }),
+        ),
+      );
+      assert.equal(host.querySelectorAll(".recharts-line-curve").length, mark === "line" ? 2 : 0);
+      if (mark === "bar") assert.ok(host.querySelector(".recharts-bar"));
+      else {
+        for (const path of host.querySelectorAll(".recharts-line-curve")) {
+          assert.equal(path.getAttribute("d")?.match(/[A-Z]/gu)?.join(""), "MLL");
+        }
+        assert.equal(host.querySelectorAll(".recharts-line-dot").length, rows.length);
+      }
+      const sort = host.querySelector("th button");
+      assert.ok(sort instanceof window.HTMLElement);
+      act(() => sort.click());
+      assert.equal(host.querySelector("th")?.getAttribute("aria-sort"), "ascending");
+      assert.match(host.textContent, /R\$/u);
+      assert.equal(host.querySelectorAll("tbody tr").length, rows.length);
+      assert.match(host.textContent, /Vencida/u);
+      assert.match(host.textContent, /A vencer/u);
+    } finally {
+      act(() => root.unmount());
+      host.remove();
+    }
+  });
+
+void it("keeps Sem turma and Várias turmas distinct in the local table", () => {
+  const host = window.document.createElement("div");
+  const root = createRoot(host);
+  const item = "recebiveis";
+  const period = { kind: "none" } as const;
+  try {
+    act(() =>
+      root.render(
+        createElement(DatasetAnswer, {
+          result: {
+            status: "ok",
+            item,
+            period,
+            rows: [
+              { turma: "Sem turma", previsto: 15 },
+              { turma: "Várias turmas", previsto: 80 },
+            ],
+            columns: [
+              {
+                name: "turma",
+                label: "Turma no vencimento",
+                type: "text",
+                identifiesPerson: false,
+              },
+              { name: "previsto", label: "Previsto", type: "money", identifiesPerson: false },
+            ],
+            model: { item, period, columns: [], rowCount: 0, truncated: false },
+          },
+        }),
+      ),
+    );
+    assert.deepEqual(
+      [...host.querySelectorAll("tbody td:first-child")].map((cell) => cell.textContent),
+      ["Sem turma", "Várias turmas"],
+    );
+  } finally {
+    act(() => root.unmount());
+  }
+});
+
+void it("renders a local dataset and a separate fixed gap in the same conversation", async () => {
+  const { CatalogAnswer } = await import("../../src/features/chat-elements/catalog-answer.js");
+  const host = window.document.createElement("div");
+  const root = createRoot(host);
+  const item = "recebiveis";
+  const period = { kind: "none" } as const;
+  const gap = "Ainda não tenho esse recorte.";
+  try {
+    const data = createElement(CatalogAnswer, {
+      message: {
+        id: "one",
+        role: "assistant",
+        parts: [
+          {
+            type: "data-catalog",
+            id: "1",
+            data: {
+              title: "Recebíveis",
+              result: {
+                status: "ok",
+                item,
+                period,
+                rows: [{ saldo: 480 }],
+                columns: [
+                  { name: "saldo", label: "Saldo", type: "money", identifiesPerson: false },
+                ],
+                model: { item, period, columns: [], rowCount: 0, truncated: false },
+              },
+            },
+          },
+        ],
+      },
+    });
+    const reply = createElement(CatalogAnswer, {
+      message: { id: "two", role: "assistant", parts: [{ type: "text", text: gap }] },
+    });
+    act(() => root.render(createElement("div", null, data, reply)));
+    assert.match(host.querySelector("tbody")?.textContent ?? "", /480/u);
+    assert.equal(host.querySelector('[role="note"]')?.textContent, gap);
+  } finally {
+    act(() => root.unmount());
+  }
+});

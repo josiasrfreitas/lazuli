@@ -1,3 +1,4 @@
+import { DatasetAnswer } from "./dataset-answer";
 import type { ChatUIMessage } from "@lazuli/api";
 import { Alert, AlertContent, AlertIcon, AlertTitle } from "@lazuli/ui/components/alert";
 import { SearchX } from "lucide-react";
@@ -94,6 +95,7 @@ function ReadState({ read }: { read: Read }): ReactElement | null {
   if (!result) return <ViewLoading chartHeight="sm" />;
   if (result.status !== "ok") return <ResultRefusal result={result} />;
   if (result.rows.length === 0) return <ViewEmpty when={copyPt.chatQueryPeriod} />;
+  if (result.item === "recebiveis") return <DatasetAnswer result={result} />;
   if (!result.model.rows)
     return <p className="text-caption text-muted-foreground">{copyPt.chatWithheld}</p>;
   return null;
@@ -160,7 +162,7 @@ export function CatalogAnswer({ message }: { message: ChatUIMessage }): ReactEle
   return (
     <div className={`grid min-w-0 grid-cols-1 gap-3 ${motion.enter}`}>
       {reads.map((read) => (
-        <div className="grid gap-2" key={read.id}>
+        <div className="grid min-w-0 grid-cols-1 gap-2" key={read.id}>
           <p className="text-caption text-muted-foreground">{read.data.title}</p>
           <ReadState read={read} />
         </div>

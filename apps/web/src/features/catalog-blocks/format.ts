@@ -29,7 +29,7 @@ const DAY_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/u;
 const YEAR_START = 2;
 const YEAR_END = 4;
 
-function isMonth(value: CellValue): value is string {
+export function isMonth(value: CellValue): value is string {
   return typeof value === "string" && MONTH_PATTERN.test(value);
 }
 

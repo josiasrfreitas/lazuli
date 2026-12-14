@@ -268,3 +268,51 @@ it("enforces physical package and finance boundaries through production configs"
     }
   }
 });
+
+it("allows the agent-data entry and internal reuse but isolates semantic declarations", async () => {
+  const cwd = path.join(repositoryRoot, "packages/api");
+  const probes = [
+    ["src", 'import "./agent-data/index.js"; import "./agent-data/adapters/boundary-probe.js";'],
+    [
+      "test/agent-data/query",
+      'import "../../../src/agent-data/index.js"; import "../../../src/agent-data/semantic/boundary-probe.js";',
+    ],
+    ["src/chat", 'import "../agent-data/semantic/boundary-probe.js";'],
+    ["src/agent-data/adapters", 'import "../semantic/boundary-probe.js";'],
+    [
+      "src/agent-data/semantic",
+      'import "../../chat/access.js"; import "../adapters/boundary-probe.js"; import "../../../../../apps/web/src/proxy.js";',
+    ],
+  ];
+  const files = [];
+  try {
+    for (const [directory, source] of probes) {
+      const folder = path.join(cwd, directory);
+      await mkdir(folder, { recursive: true });
+      const file = path.join(folder, "boundary-probe.ts");
+      await writeFile(file, source, { flag: "wx" });
+      files.push(file);
+    }
+    const results = await lintFiles({ cwd, files });
+    const violations = results
+      .flatMap(({ messages }) => messages)
+      .filter(({ ruleId }) => ruleId === "import-x/no-restricted-paths");
+    const paths = [
+      "../../../src/agent-data/semantic/boundary-probe.js",
+      "./agent-data/adapters/boundary-probe.js",
+      "../agent-data/semantic/boundary-probe.js",
+      "../../chat/access.js",
+      "../adapters/boundary-probe.js",
+      "../../../../../apps/web/src/proxy.js",
+    ];
+    assert.equal(violations.length, paths.length, JSON.stringify(violations));
+    for (const specifier of paths) {
+      assert.ok(
+        violations.some(({ message }) => message.includes(`"${specifier}"`)),
+        specifier,
+      );
+    }
+  } finally {
+    for (const file of files) await rm(file);
+  }
+});

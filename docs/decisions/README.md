@@ -47,6 +47,7 @@ not rewrite history.
 | [0030 Read catalog as the only surface for non-app clients](0030-read-catalog-as-the-only-surface-for-non-app-clients.md) | Proposed   |
 | [0031 Stream chat from the web process](0031-stream-chat-from-the-web-process.md)                                         | Proposed   |
 | [0032 Parameterized read-only datasets](0032-expose-parameterized-read-only-datasets.md)                                  | Proposed   |
+| [0033 Camada de dados para agentes](0033-camada-de-dados-para-agentes.md)                                                 | Proposed   |
 
 Use this compact template:
 
