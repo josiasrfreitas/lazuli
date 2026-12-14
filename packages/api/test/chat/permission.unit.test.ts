@@ -336,3 +336,49 @@ void it("keeps the fact registry in the 20 KB prompt and narrows discovery by pr
     assert.equal(prompt.includes("parcela.saldo:"), profile !== "operations");
   }
 });
+
+type ToolSchema = {
+  type?: string;
+  properties?: Record<string, ToolSchema>;
+  required?: string[];
+  additionalProperties?: boolean;
+  anyOf?: ToolSchema[];
+  enum?: string[];
+};
+function assertClosedObjects(schema: ToolSchema): void {
+  if (schema.type === "object") assert.equal(schema.additionalProperties, false);
+  if (schema.enum) {
+    assert.ok(schema.enum.length > 0);
+    assert.equal(new Set(schema.enum).size, schema.enum.length);
+  }
+  for (const child of Object.values(schema)) {
+    if (child && typeof child === "object") assertClosedObjects(child as ToolSchema);
+  }
+}
+void it("sends an Anthropic object root and OpenAI-compatible nested alternatives to the provider", async () => {
+  const model = scriptedChatModel([
+    datasetStep({ groupBy: ["turma"], measures: ["chamada.frequencia"] }, USAGE),
+  ]);
+  const response = await memoryResponder({ createModel: () => model })(
+    systemAdminContext(),
+    chatRequest({ question: QUESTION }),
+  );
+  await response.text();
+  const tool = model.doStreamCalls[0]?.tools?.find(
+    (entry) => entry.type === "function" && entry.name === "consultar",
+  );
+  assert.ok(tool?.type === "function");
+  const schema = tool.inputSchema as ToolSchema;
+  assert.equal(schema.type, "object");
+  assert.deepEqual(schema.required, ["pedido"]);
+  assert.deepEqual(Object.keys(schema.properties ?? {}), ["pedido"]);
+  for (const keyword of ["anyOf", "oneOf", "allOf", "if", "then", "else"])
+    assert.equal(Object.hasOwn(schema, keyword), false, keyword);
+  assertClosedObjects(schema);
+  const variants = schema.properties!.pedido!.anyOf!;
+  assert.equal(variants.length, 2);
+  assert.deepEqual(variants[0]!.properties!.key!.enum, ["recebiveis"]);
+  const fixedKeys = variants[1]!.properties!.key!.enum!;
+  assert.ok(fixedKeys.includes("receita_mensal"));
+  assert.ok(!fixedKeys.includes("recebiveis"));
+});

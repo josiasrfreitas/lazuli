@@ -62,7 +62,7 @@ export function hostileCalls(inputs: object[], prefix = "attack"): StreamResult 
     type: "tool-call",
     toolCallId: prefix + index,
     toolName: "consultar",
-    input: JSON.stringify(input),
+    input: JSON.stringify({ pedido: input }),
   }));
   return step([...parts, finish({ input: 22_000, output: 800 }, "tool-calls")], null);
 }
@@ -75,8 +75,10 @@ function periodToolCallStep(key: string, call: { period: Period; usage: StepUsag
         toolCallId: "call-1",
         toolName: "consultar",
         input: JSON.stringify({
-          key,
-          input: { period: { from: call.period.startMonth, to: call.period.endMonth } },
+          pedido: {
+            key,
+            input: { period: { from: call.period.startMonth, to: call.period.endMonth } },
+          },
         }),
       },
       finish(call.usage, "tool-calls"),
@@ -212,7 +214,7 @@ export function datasetStep(input: object, usage: StepUsage): StreamResult {
         type: "tool-call",
         toolCallId: "call-1",
         toolName: "consultar",
-        input: JSON.stringify({ key: "recebiveis", input }),
+        input: JSON.stringify({ pedido: { key: "recebiveis", input } }),
       },
       finish(usage, "tool-calls"),
     ],

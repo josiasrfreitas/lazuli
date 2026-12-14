@@ -1,3 +1,5 @@
+import type { CatalogEntry } from "../../catalog/listing.js";
+import { MAX_ROW_LIMIT } from "../../catalog/input.js";
 import type { StaffUser } from "../../trpc/context.js";
 import type { CatalogResult } from "../../catalog/run.js";
 import type { QueryOutputs } from "../../catalog/model/query.js";
@@ -46,7 +48,7 @@ export async function executeChatDataset(
 const text = { type: "string" } as const;
 const choices = (values: readonly string[]): { type: "string"; enum: string[] } => ({
   ...text,
-  enum: [...values],
+  enum: [...new Set(values)],
 });
 const closed = (
   properties: Record<string, object>,
@@ -62,10 +64,45 @@ const closed = (
   required,
   additionalProperties: false,
 });
+// The provider sees only fields in the model listing. The catalog validates each key separately.
+function fixedRequest(items: readonly CatalogEntry[]): ReturnType<typeof closed> {
+  const axes = new Set(items.flatMap((item) => item.dimensions.map((field) => field.name)));
+  const columns = new Set(items.flatMap((item) => item.columns.map((field) => field.name)));
+  const fields = items.flatMap((item) => item.filters);
+  const filters = Object.fromEntries(
+    [...new Set(fields.map((field) => field.name))].map((name) => {
+      const matches = fields.filter((field) => field.name === name);
+      return [
+        name,
+        matches.some((field) => field.values === null)
+          ? text
+          : choices(matches.flatMap((field) => field.values ?? [])),
+      ];
+    }),
+  );
+  return closed({
+    key: choices(items.map((item) => item.key)),
+    input: closed(
+      {
+        period: { anyOf: [closed({ semester: text }), closed({ from: text, to: text })] },
+        groupBy: { type: "array", items: choices([...axes]) },
+        filters: closed(filters, []),
+        sort: closed(
+          { column: choices([...columns, ...axes]), direction: choices(["asc", "desc"]) },
+          ["column"],
+        ),
+        limit: { type: "integer", minimum: 1, maximum: MAX_ROW_LIMIT },
+      },
+      [],
+    ),
+  });
+}
 export function chatSchema(
-  access: StaffUser,
-  keys: string[],
+  access: StaffUser | undefined,
+  items: readonly CatalogEntry[],
 ): Parameters<typeof import("ai").jsonSchema>[0] {
+  const fixed = fixedRequest(items);
+  if (!access) return closed({ pedido: fixed });
   const { fields, sources, axes } = available(access);
   const metrics = fields.map((metric) => metric.name);
   const names = axes.map((axis) => axis.name);
@@ -111,14 +148,7 @@ export function chatSchema(
     ["measures", "groupBy"],
   );
   return {
-    type: "object" as const,
-    properties: { key: choices([...keys, "recebiveis"]), input: { type: "object" as const } },
-    required: ["key", "input"],
-    additionalProperties: false,
-    anyOf: [
-      closed({ key: choices(["recebiveis"]), input }),
-      closed({ key: choices(keys), input: { type: "object" } }),
-    ],
+    ...closed({ pedido: { anyOf: [closed({ key: choices(["recebiveis"]), input }), fixed] } }),
     $defs: {
       node: {
         anyOf: [

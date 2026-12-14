@@ -12,6 +12,7 @@ import type { ChatToolCallRecord } from "./store.js";
 
 const catalogPart = "data-catalog";
 type Input = { key: string; input: Record<string, JsonValue> };
+type Envelope = { pedido: Input };
 type Result = QueryOutputs["forInterface"];
 type Data = {
   catalog: { title: string; input?: Input["input"]; result?: Result };
@@ -30,30 +31,35 @@ type Options = {
   simulate: boolean;
   answer: ReturnType<typeof createAnswer>;
 };
-type Tools = { consultar: Tool<Input, QueryOutputs["forModel"]> };
+type Tools = { consultar: Tool<Envelope, QueryOutputs["forModel"]> };
+
+function unwrap(envelope: Envelope): Input | undefined {
+  if (envelope && Object.keys(envelope).length === 1 && Object.hasOwn(envelope, "pedido"))
+    return envelope.pedido;
+  return undefined;
+}
 
 export function createChatTools(client: CatalogClient, options: Options): Tools | undefined {
   const definition = queryTool(client);
   if (!definition) return undefined;
-  const schema =
-    options.plan && datasetLine(options.plan)
-      ? chatSchema(options.plan.access, definition.inputSchema.properties.key.enum)
-      : definition.inputSchema;
   const items = client.list("model").items;
+  const schema = chatSchema(datasetLine(options.plan) ? options.plan?.access : undefined, items);
   const auditItems = client.list().items;
   return {
     consultar: tool({
       description: definition.description,
       strict: false,
-      inputSchema: jsonSchema<Input>(schema),
-      execute: async (raw, { toolCallId }) => {
-        const item = items.find((candidate) => candidate.key === raw?.key);
-        const title = raw?.key === "recebiveis" ? "Análise" : (item?.title ?? "");
+      inputSchema: jsonSchema<Envelope>(schema),
+      execute: async (envelope, { toolCallId }) => {
+        const raw = unwrap(envelope);
         const id = "1";
         // Claim the single read before awaiting anything, even for parallel or duplicate calls.
         if (options.ids.length > 0 || !toolCallId)
           return { code: "invalid", message: "Consulta inválida." };
         options.ids.push(toolCallId);
+        if (!raw) return { code: "invalid", message: "Consulta indisponível." };
+        const item = items.find((candidate) => candidate.key === raw.key);
+        const title = raw.key === "recebiveis" ? "Análise" : (item?.title ?? "");
         options.writer.write({ type: catalogPart, id, data: { title } });
         const output = await executeQuery(options, { raw, id });
         const result = output.forInterface;
