@@ -48,9 +48,7 @@ export function matchesPlan(plan: ClassPlan, query: string): boolean {
     ].join(" "),
   ).includes(normalizeSearch(query));
 }
-export function atRisk(board: OrganizationBoard, plan: ClassPlan): boolean {
-  return plan.active && planMetrics(board, plan).expected < board.semester.formationRiskLimit;
-}
+export { atRisk } from "@lazuli/domain";
 
 export function significantReduction(board: OrganizationBoard, plan: ClassPlan): boolean {
   if (!plan.active) return false;
