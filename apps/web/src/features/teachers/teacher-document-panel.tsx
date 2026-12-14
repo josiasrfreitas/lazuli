@@ -21,10 +21,12 @@ import { TeacherAttachmentsLoading } from "./teacher-section-loading";
 export function TeacherDocumentPanel({
   documents,
   onClose,
+  inline,
   inRecord = false,
 }: {
   documents: TeacherDocuments;
   onClose?: () => void;
+  inline?: boolean;
   inRecord?: boolean;
 }): ReactElement {
   const { qr, setQr, error, setError, preparing, openQr } = useCapturePreparation(documents);
@@ -54,6 +56,7 @@ export function TeacherDocumentPanel({
         <>
           <AttachmentGuidance show={inRecord} />
           <TeacherAttachmentList
+            inline={Boolean(inline)}
             inRecord={inRecord}
             extras={extras}
             setExtras={setExtras}
@@ -94,6 +97,7 @@ export function AttachmentLoadError({ documents }: { documents: TeacherDocuments
 }
 
 function TeacherAttachmentList({
+  inline,
   inRecord,
   documents,
   onRemove,
@@ -101,6 +105,7 @@ function TeacherAttachmentList({
   setExtras,
 }: {
   inRecord: boolean;
+  inline: boolean;
   extras: UploadCategory[];
   setExtras: import("react").Dispatch<import("react").SetStateAction<UploadCategory[]>>;
   documents: TeacherDocuments;
@@ -135,7 +140,7 @@ function TeacherAttachmentList({
         <SavedAttachments documents={documents} hidePhoto={inRecord} onRemove={onRemove} />
         {extras.map((item, index) => row(item, `extra-${index}`))}
       </ul>
-      {!inRecord && documents.files.length === 0 && extras.length === 0 ? (
+      {!inline && !inRecord && documents.files.length === 0 && extras.length === 0 ? (
         <FirstAttachment busy={documents.busy} send={send} />
       ) : (
         <AttachmentAdd

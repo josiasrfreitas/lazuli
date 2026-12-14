@@ -44,7 +44,11 @@ import styles from "./teacher-form.module.css";
 const PANEL_EXIT_DELAY_MS = 160;
 type TeacherDocuments = ReturnType<typeof useTeacherDocuments>;
 type Teacher = Employee;
-export function TeacherDialog({ teacher, onClose }: TeacherDialogInput): ReactElement {
+export function TeacherDialog({
+  teacher,
+  onClose,
+  employeeRecord,
+}: TeacherDialogInput): ReactElement {
   const documents = useTeacherDocuments(teacher?.id);
   const { photoInput, photoError, changePhoto } = useTeacherPhotoInput(documents);
   const { attachments, panel, trigger, closeAttachments, toggleAttachments, panelVisible } =
@@ -76,6 +80,7 @@ export function TeacherDialog({ teacher, onClose }: TeacherDialogInput): ReactEl
             pending={busy}
             photoInput={photoInput}
             onPhotoChange={changePhoto}
+            employeeRecord={Boolean(employeeRecord)}
             expanded={attachments}
             trigger={trigger}
             onToggleAttachments={toggleAttachments}
@@ -84,6 +89,7 @@ export function TeacherDialog({ teacher, onClose }: TeacherDialogInput): ReactEl
           <div className={styles.layout} data-documents={panelVisible}>
             <TeacherFormBody
               body={body}
+              employeeDocuments={employeeRecord ? documents : undefined}
               submit={(event) => {
                 if (documents.busy) event.preventDefault();
                 else submit(event);
@@ -92,9 +98,7 @@ export function TeacherDialog({ teacher, onClose }: TeacherDialogInput): ReactEl
               draft={draft}
               errors={errors}
               change={change}
-              existingTeacher={Boolean(
-                teacher?.teacherProfile && !teacher.teacherProfile.deletedAt,
-              )}
+              existingTeacher={hasTeachingProfile(teacher)}
               pending={busy}
               failure={failure}
             />
@@ -112,6 +116,10 @@ export function TeacherDialog({ teacher, onClose }: TeacherDialogInput): ReactEl
       </DialogPortal>
     </Dialog>
   );
+}
+
+function hasTeachingProfile(teacher?: Teacher): boolean {
+  return Boolean(teacher?.teacherProfile && !teacher.teacherProfile.deletedAt);
 }
 
 function useAttachmentPanel(): {
@@ -224,6 +232,7 @@ function TeacherIdentityFields(props: TeacherIdentityFieldsProps): ReactElement 
 }
 
 type TeacherFormBodyProps = {
+  employeeDocuments: TeacherDocuments | undefined;
   body: RefObject<HTMLDivElement | null>;
   submit: (event: FormEvent<HTMLFormElement>) => void;
   first: RefObject<HTMLInputElement | null>;
@@ -285,12 +294,18 @@ function TeacherFormBody(props: TeacherFormBodyProps): ReactElement {
         )}
         {props.failure && <ToastAlert variant="destructive">{props.failure}</ToastAlert>}
       </form>
+      {props.employeeDocuments && (
+        <div className={styles.inlineAttachments}>
+          <TeacherDocumentPanel documents={props.employeeDocuments} inline />
+        </div>
+      )}
     </DialogBody>
   );
 }
 
 type TeacherDialogInput = {
   teacher?: Teacher;
+  employeeRecord?: boolean;
   onClose: () => void;
 };
 
@@ -331,6 +346,7 @@ function useTeacherPhotoInput(documents: TeacherDocuments): {
   return { photoInput, photoError, changePhoto };
 }
 type TeacherDialogHeaderProps = {
+  employeeRecord: boolean;
   teacher: Teacher | undefined;
   documents: TeacherDocuments;
   pending: boolean;
@@ -346,6 +362,7 @@ function TeacherDialogHeader({
   pending,
   photoInput,
   onPhotoChange,
+  employeeRecord,
   expanded,
   trigger,
   onToggleAttachments,
@@ -364,18 +381,20 @@ function TeacherDialogHeader({
           {teacher ? teacher.name : copyPt.toLinkExistingAccountUseHerWillBePreserved}
         </DialogDescription>
       </DialogHeader>
-      <Button
-        ref={trigger}
-        aria-expanded={expanded}
-        aria-controls={expanded ? "registration-attachments" : undefined}
-        variant="ghost"
-        size="sm"
-        disabled={pending}
-        onClick={onToggleAttachments}
-      >
-        <Paperclip /> {copyPt.attachments}
-        {documents.files.length > 0 ? ` (${documents.files.length})` : ""}
-      </Button>
+      {!employeeRecord && (
+        <Button
+          ref={trigger}
+          aria-expanded={expanded}
+          aria-controls={expanded ? "registration-attachments" : undefined}
+          variant="ghost"
+          size="sm"
+          disabled={pending}
+          onClick={onToggleAttachments}
+        >
+          <Paperclip /> {copyPt.attachments}
+          {documents.files.length > 0 ? ` (${documents.files.length})` : ""}
+        </Button>
+      )}
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import copyPt from "../../i18n/pt";
-import { BriefcaseBusiness } from "lucide-react";
+import { BriefcaseBusiness, GraduationCap } from "lucide-react";
 import type { ReactElement } from "react";
 import {
   Field,
@@ -61,35 +61,38 @@ export function TeacherEmploymentFields({
           {errors.employmentType && <FieldError match>{errors.employmentType}</FieldError>}
         </Field>
       </div>
-      <Field className="flex items-center gap-2">
-        <Switch
-          id="teaches"
-          name="teaches"
-          checked={draft.teaches}
-          disabled={existingTeacher}
-          onCheckedChange={(value) => change("teaches", value)}
-        />
-        <Label htmlFor="teaches">
-          {existingTeacher ? copyPt.linkedTeacherProfile : copyPt.worksAsATeacher}
-        </Label>
-      </Field>
-      {draft.teaches && (
-        <Field>
-          <Label htmlFor="teacher-notes">{copyPt.notes2}</Label>
-          <Textarea
-            size="sm"
-            invalid={Boolean(errors.notes)}
-            id="teacher-notes"
-            name="notes"
-            autoComplete="off"
-            placeholder={copyPt.additionalInformationAboutTheTeacher}
-            rows={2}
-            maxLength={5000}
-            value={draft.notes}
-            onChange={(event) => change("notes", event.target.value)}
+      {existingTeacher ? (
+        <TeachingProfileNotice />
+      ) : (
+        <Field className="flex items-center gap-2">
+          <Switch
+            id="teaches"
+            name="teaches"
+            checked={draft.teaches}
+            onCheckedChange={(value) => change("teaches", value)}
           />
-          {errors.notes && <FieldError match>{errors.notes}</FieldError>}
+          <Label htmlFor="teaches">{copyPt.worksAsATeacher}</Label>
         </Field>
+      )}
+      {draft.teaches && (
+        <div className={styles.enter}>
+          <Field>
+            <Label htmlFor="teacher-notes">{copyPt.notes2}</Label>
+            <Textarea
+              size="sm"
+              invalid={Boolean(errors.notes)}
+              id="teacher-notes"
+              name="notes"
+              autoComplete="off"
+              placeholder="Informações adicionais sobre a atuação em sala de aula"
+              rows={2}
+              maxLength={5000}
+              value={draft.notes}
+              onChange={(event) => change("notes", event.target.value)}
+            />
+            {errors.notes && <FieldError match>{errors.notes}</FieldError>}
+          </Field>
+        </div>
       )}
     </FormSection>
   );
@@ -121,6 +124,17 @@ function AreaAndJobFields({ draft, change, errors }: TeacherFieldProps): ReactEl
         />
         {errors.jobTitle && <FieldError match>{errors.jobTitle}</FieldError>}
       </Field>
+    </div>
+  );
+}
+
+function TeachingProfileNotice(): ReactElement {
+  return (
+    <div className="flex items-center gap-2">
+      <GraduationCap className="size-4 shrink-0" aria-hidden="true" />
+      <span>
+        <strong>{copyPt.linkedTeacherProfile}.</strong> A atuação é gerenciada na ficha docente.
+      </span>
     </div>
   );
 }
