@@ -307,15 +307,12 @@ void describe("special installment count", () => {
 });
 
 void describe("book schedule payment method", () => {
-  const withSchedule = (schedule: unknown[]): unknown => ({
-    ...VALID_INPUT,
-    material: { ...VALID_INPUT.material, schedule },
-  });
-
   void it("leaves the method for the payment registration", () => {
-    const parsed = createMonthlyContractInputSchema.parse(
-      withSchedule([{ externalInstallments: 1 }, { method: "PIX", externalInstallments: 1 }]),
-    );
+    const schedule = [{ externalInstallments: 1 }, { method: "PIX", externalInstallments: 1 }];
+    const parsed = createMonthlyContractInputSchema.parse({
+      ...VALID_INPUT,
+      material: { ...VALID_INPUT.material, schedule },
+    });
     assert.deepEqual(
       parsed.material?.schedule?.map((line) => line.method),
       [undefined, "PIX"],
@@ -324,7 +321,10 @@ void describe("book schedule payment method", () => {
 
   void it("needs a method before card installments or a fee", () => {
     for (const line of [{ externalInstallments: 2 }, { externalInstallments: 1, cardFeePct: 3 }]) {
-      const result = createMonthlyContractInputSchema.safeParse(withSchedule([line]));
+      const result = createMonthlyContractInputSchema.safeParse({
+        ...VALID_INPUT,
+        material: { ...VALID_INPUT.material, schedule: [line] },
+      });
       assert.equal(result.success, false);
       assert.match(result.error?.issues[0]?.message ?? "", /forma de pagamento/);
     }
