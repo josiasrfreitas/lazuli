@@ -40,13 +40,23 @@ export const contractMaterialInputSchema = z
       .array(
         z
           .object({
-            method: paymentMethodSchema,
+            /** Only an intention; left out, the method is chosen when the payment is registered. */
+            method: paymentMethodSchema.optional(),
             dueDate: civilDateSchema.optional(),
             externalInstallments: z.number().int().min(1).max(MAX_DURATION_MONTHS),
             amountCents: z.number().int().positive().max(MAX_PERSISTED_AMOUNT_CENTS).optional(),
             cardFeePct: percentage.refine((value) => value < MAX_PERCENT).optional(),
           })
-          .strict(),
+          .strict()
+          .refine(
+            (line) =>
+              line.method !== undefined ||
+              (line.externalInstallments === 1 && line.cardFeePct === undefined),
+            {
+              path: ["method"],
+              message: "Escolha a forma de pagamento para parcelar no cartão ou aplicar taxa.",
+            },
+          ),
       )
       .min(1)
       .max(MAX_DURATION_MONTHS)

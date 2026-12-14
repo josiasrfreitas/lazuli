@@ -398,6 +398,19 @@ function BookPayment({
   );
 }
 
+function PlannedPayment({ book }: { book: Materials["plannedBooks"][number] }): ReactElement {
+  return (
+    <div className={styles.payment}>
+      {book.agreedPriceCents && <strong>{money(book.agreedPriceCents)}</strong>}
+      <span>
+        {book.acquisitionSemester
+          ? formatMessage(copyPt.formatPaymentInSemester, book.acquisitionSemester)
+          : copyPt.paymentWithoutADefinedDate}
+      </span>
+    </div>
+  );
+}
+
 function PlannedBook({
   book,
   sale,
@@ -424,16 +437,12 @@ function PlannedBook({
       {!sale && book.acquired && (
         <span className={styles.settled}>{copyPt.purchasedInAnotherContract}</span>
       )}
-      {!sale && !book.acquired && (
+      {!sale && book.awaitingPayment && (
+        <span className={styles.settled}>{copyPt.awaitingPaymentInAnotherContract}</span>
+      )}
+      {!sale && !book.acquired && !book.awaitingPayment && (
         <>
-          <div className={styles.payment}>
-            {book.agreedPriceCents && <strong>{money(book.agreedPriceCents)}</strong>}
-            <span>
-              {book.acquisitionSemester
-                ? formatMessage(copyPt.formatPaymentInSemester, book.acquisitionSemester)
-                : copyPt.paymentWithoutADefinedDate}
-            </span>
-          </div>
+          <PlannedPayment book={book} />
           <ReceiptAction name={name} action={() => onPay(book)} />
         </>
       )}

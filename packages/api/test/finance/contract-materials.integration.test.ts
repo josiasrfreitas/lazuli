@@ -3,6 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { after, before, it } from "node:test";
 import { db, Prisma, type TransactionClient } from "@lazuli/db";
 import { readAcquiredStages } from "../../src/finance/index.js";
+import { readMaterialCoverage, soldStages } from "@lazuli/db/material-purchases";
 import { finance } from "../../src/finance/index.js";
 import { ADMIN, ensureAdminUser } from "../support/finance-test-support.js";
 
@@ -94,6 +95,14 @@ async function fixture(tx: TransactionClient): Promise<{
     },
   };
 }
+/** A book is sold once per student, so a later sale in the same scenario needs another stage. */
+async function nextStage(tx: TransactionClient, stageId: string): Promise<string> {
+  const stage = await tx.stage.findUniqueOrThrow({ where: { id: stageId } });
+  const next = await tx.stage.create({
+    data: { trackId: stage.trackId, name: "Essentials 2", internalCode: "E2", sequence: 2 },
+  });
+  return next.id;
+}
 void before(ensureAdminUser);
 void after(() => db.$disconnect());
 
@@ -161,6 +170,7 @@ void it("accepts a zero card rate on a later acquisition without changing the co
       firstDueDate: "2026-02-28",
       material: {
         ...material,
+        stageIds: [await nextStage(tx, stageId)],
         payment: "INSTALLMENTS",
         installmentCount: 4,
         cardFeeOverridePct: 0,
@@ -416,7 +426,7 @@ void it("adds only one receivable on the contract day for a later card acquisiti
       contractId: contract.id,
       firstDueDate: "2026-02-28",
       material: {
-        stageIds: [stageId],
+        stageIds: [await nextStage(tx, stageId)],
         category: "ADULT" as const,
         payment: "INSTALLMENTS" as const,
         installmentCount: 6,
@@ -481,8 +491,13 @@ void it("sells two books together over six agreed card installments with one net
         unit: 12300,
       },
     ]) {
+      // Each price sells the same two books, so each needs its own student.
+      const student = await tx.student.create({
+        data: { fullName: `Material student ${price.category}`, status: "ACTIVE" },
+      });
       const contract = await service.createMonthlyContract({
         ...values,
+        studentId: student.id,
         commandId: randomUUID(),
         material: {
           stageIds: [stageId, second.id],
@@ -527,7 +542,7 @@ void it("sells two books together over six agreed card installments with one net
         },
         NOW,
       );
-      const summary = await service.studentSummary({ studentId: values.studentId, now: NOW });
+      const summary = await service.studentSummary({ studentId: student.id, now: NOW });
       const sale = summary.contracts
         .find((row) => row.id === contract.id)!
         .schedules.find((row) => row.kind === "MATERIAL")!;
@@ -790,13 +805,34 @@ for (const scheduleType of ["REGULAR", "PERSONALIZED"] as const) {
       });
       const covered = await service.studentSummary({ studentId: values.studentId, now: NOW });
       assert.deepEqual(covered.materialNeeds, []);
-      assert.equal(await statusOf(), "ACQUIRED");
+      assert.equal(await statusOf(), "AWAITING_PAYMENT");
       assert.equal(await actionableCount(), 0);
       assert.equal(
         covered.contracts[0]!.schedules.find((row) => row.kind === "MATERIAL")!.collection
           .receivedCents,
         0,
       );
+      // The first payment, even a partial one, turns the receivable into an acquired book.
+      const nextSale = await tx.order.findFirstOrThrow({
+        where: {
+          contractId: contract.id,
+          kind: "MATERIAL",
+          material: { items: { some: { stageId: next.id } } },
+        },
+        include: { installments: true },
+      });
+      const entry = await tx.paymentEntry.create({
+        data: { payerId: values.payerId, date: NOW, amountCents: 1000, method: "PIX" },
+      });
+      await tx.paymentAllocation.create({
+        data: {
+          paymentEntryId: entry.id,
+          installmentId: nextSale.installments[0]!.id,
+          amountCents: 1000,
+        },
+      });
+      assert.equal(await statusOf(), "ACQUIRED");
+      assert.equal(await actionableCount(), 0);
     });
   });
 }
@@ -863,12 +899,14 @@ void it("persists a negotiated total and tracks material across renewal, includi
       startsOn: "2027-02-01",
       firstDueDate: "2027-02-28",
     });
+    // The open receivable already sold both books: the renewal must not charge them again.
     assert.equal(renewed.materialAmountCents, 0);
     const status = await service.studentMaterials({ studentId: values.studentId, now: NOW });
     assert.equal(status.acquiredCount, 2);
-    assert.equal(status.current[0]!.acquired, true);
+    assert.equal(status.current[0]!.acquired, false);
+    assert.equal(status.current[0]!.awaitingPayment, true);
     assert.equal(status.next[0]!.id, second.id);
-    assert.equal(status.next[0]!.acquired, true);
+    assert.equal(status.next[0]!.awaitingPayment, true);
     assert.equal(status.nextAcquisitions[0]!.id, third.id);
     assert.equal(status.nextAcquisitions[0]!.source, "SEQUENCE");
     assert.equal(status.acquisitions[0]!.installmentCount, 6);
@@ -1139,7 +1177,7 @@ void it("creates open receivables at signing and receives later books once on th
   });
 });
 
-void it("matches formation material coverage to purchased contract books, including legacy single-book orders", async () => {
+void it("counts formation material coverage only once the book receivable is paid", async () => {
   await scenario(async (tx, { stageId, values }) => {
     const service = finance(tx, ADMIN.id);
     const { trackId } = await tx.stage.findUniqueOrThrow({ where: { id: stageId } });
@@ -1162,20 +1200,97 @@ void it("matches formation material coverage to purchased contract books, includ
     });
     const order = await tx.order.findFirstOrThrow({
       where: { contractId: contract.id, kind: "MATERIAL" },
+      include: { installments: true },
     });
-    const read = (): ReturnType<typeof readAcquiredStages> =>
-      readAcquiredStages(tx, [values.studentId, other.id]);
-    const initial = await read();
-    assert.deepEqual(initial.get(values.studentId), new Set([stageId, second.id]));
-    assert.equal(initial.has(other.id), false);
+    const installment = order.installments[0]!;
+    const read = (): ReturnType<typeof readMaterialCoverage> =>
+      readMaterialCoverage(tx, [values.studentId, other.id]);
+    const acquired = async (): Promise<Set<string> | undefined> => {
+      const stages = await readAcquiredStages(tx, [values.studentId]);
+      return stages.get(values.studentId);
+    };
+
+    // Open receivable: planned, not acquired, and still never sold twice.
+    const open = await read();
+    assert.deepEqual(open.get(values.studentId)?.paid, new Set());
+    assert.deepEqual(open.get(values.studentId)?.awaitingPayment, new Set([stageId, second.id]));
+    assert.deepEqual(soldStages(open.get(values.studentId)), new Set([stageId, second.id]));
+    assert.equal(open.has(other.id), false);
+
+    // Partly paid.
+    const entry = await tx.paymentEntry.create({
+      data: { payerId: values.payerId, date: NOW, amountCents: 1000, method: "PIX" },
+    });
+    const allocation = await tx.paymentAllocation.create({
+      data: { paymentEntryId: entry.id, installmentId: installment.id, amountCents: 1000 },
+    });
+    assert.deepEqual(await acquired(), new Set([stageId, second.id]));
+
+    // Fully reversed: back to awaiting payment.
+    const reversal = await tx.paymentReversal.create({
+      data: {
+        commandId: randomUUID(),
+        commandFingerprint: "test",
+        paymentEntryId: entry.id,
+        kind: "REFUND",
+        occurredOn: NOW,
+        amountCents: 1000,
+        createdById: ADMIN.id,
+      },
+    });
+    await tx.paymentReversalAllocation.create({
+      data: {
+        paymentReversalId: reversal.id,
+        paymentAllocationId: allocation.id,
+        amountCents: 1000,
+      },
+    });
+    assert.deepEqual(await acquired(), new Set());
+    const reversed = await read();
+    assert.deepEqual(
+      reversed.get(values.studentId)?.awaitingPayment,
+      new Set([stageId, second.id]),
+    );
+
+    // Settled in full.
+    const full = await tx.paymentEntry.create({
+      data: {
+        payerId: values.payerId,
+        date: NOW,
+        amountCents: installment.amountCents,
+        method: "PIX",
+      },
+    });
+    await tx.paymentAllocation.create({
+      data: {
+        paymentEntryId: full.id,
+        installmentId: installment.id,
+        amountCents: installment.amountCents,
+      },
+    });
+    assert.deepEqual(await acquired(), new Set([stageId, second.id]));
+    await tx.paymentAllocation.updateMany({
+      where: { installmentId: installment.id },
+      data: { deletedAt: NOW },
+    });
+
+    // Waived: nothing left to collect.
+    await tx.installment.update({
+      where: { id: installment.id },
+      data: { waivedAt: NOW, waivedReason: "Cortesia" },
+    });
+    assert.deepEqual(await acquired(), new Set([stageId, second.id]));
+
+    // Older single-book order, with a planned second book: only the sold stage counts.
     await tx.materialOrderItem.deleteMany({ where: { orderId: order.id } });
     await tx.contractBook.upsert({
       where: { contractId_semester: { contractId: contract.id, semester: 2 } },
       create: { contractId: contract.id, semester: 2, stageId: second.id, acquisitionSemester: 2 },
       update: { stageId: second.id, acquisitionSemester: 2 },
     });
-    const legacy = await read();
-    assert.deepEqual(legacy.get(values.studentId), new Set([stageId]));
+    assert.deepEqual(await acquired(), new Set([stageId]));
+
+    // Cancelled: neither acquired nor awaiting payment.
     await tx.order.update({
       where: { id: order.id },
       data: { cancelledAt: NOW, cancelledReason: "Compra cancelada" },
@@ -1246,5 +1361,65 @@ void it("keeps a manual split and a manual card fee per receivable", async () =>
     );
     assert.equal(lines[0]!.plannedCardFeeCents, 942);
     assert.equal(await tx.paymentEntry.count({ where: { payerId: values.payerId } }), 0);
+  });
+});
+
+void it("plans book receivables without a payment method at nominal value", async () => {
+  await scenario(async (tx, { stageId, values }) => {
+    const service = finance(tx, ADMIN.id);
+    const price = (await service.readMaterialPrice())!.adult;
+    const contract = await service.createMonthlyContract({
+      ...values,
+      commandId: randomUUID(),
+      durationMonths: 12,
+      books: [
+        {
+          stageId,
+          acquisitionSemester: null,
+          acquisition: {
+            stageIds: [stageId],
+            category: "ADULT" as const,
+            payment: "CASH" as const,
+            installmentCount: 1,
+            quoteVersion: price.version,
+            expectedTotalCents: price.cashCents,
+            priceOverrideCents: 60000,
+            firstDueDate: "2026-01-31",
+            schedule: [
+              { externalInstallments: 1, amountCents: 20000 },
+              { method: "PIX", externalInstallments: 1, amountCents: 40000, cardFeePct: 0 },
+            ],
+          },
+        },
+      ],
+    });
+    const lines = await tx.installment.findMany({
+      where: { order: { contractId: contract.id, kind: "MATERIAL" } },
+      orderBy: { sequenceNumber: "asc" },
+    });
+    assert.deepEqual(
+      lines.map((line) => [
+        line.amountCents,
+        line.plannedMethod,
+        line.plannedExternalInstallments,
+        line.plannedCardFeeCents,
+      ]),
+      [
+        [20000, null, 1, 0],
+        [40000, "PIX", 1, 0],
+      ],
+    );
+    const sale = await tx.materialOrder.findFirstOrThrow({
+      where: { order: { contractId: contract.id } },
+    });
+    assert.equal(sale.chargedAmountCents, 60000);
+    assert.equal(sale.cardFeeCents, 0);
+    const [first] = await service.previewPayments(
+      { date: "2026-02-02", items: [{ installmentId: lines[0]!.id }] },
+      NOW,
+    );
+    assert.equal(first?.line?.materialReceipt?.chargedCents, 20000);
+    assert.equal(first?.line?.materialReceipt?.feeCents, 0);
+    assert.equal(first?.line?.materialReceipt?.plannedMethod, undefined);
   });
 });

@@ -11,6 +11,7 @@ import { formatBRLFromCents as money } from "~/lib/format";
 import type { FormProps } from "./contract-form-fields";
 import type { SetupMaterial } from "./contract-setup-material";
 import { setupPlanLabel, type SetupStep } from "./contract-setup-model";
+import { SetupTotals } from "./contract-setup-totals";
 import styles from "./contract-setup.module.css";
 const CENTS_PER_REAL = 100;
 
@@ -21,12 +22,16 @@ type SummaryRow = {
   detail?: string | undefined;
 };
 
-function materialValue(fields: FormProps["fields"], material: SetupMaterial): string {
+function materialValue(
+  fields: FormProps["fields"],
+  { material, planOnly }: { material: SetupMaterial; planOnly: boolean },
+): string {
   if (fields.materialBooks) {
     const count = contractBooks(fields.materialBooks).length;
     if (count === 0) return copyPt.noBooks;
     return count === 1 ? "1 livro" : formatMessage(copyPt.formatBooks, count);
   }
+  if (planOnly) return copyPt.chooseInMaterialStep;
   if (fields.materialPayment === "NONE") return copyPt.noNewAcquisition;
   if (!material.effective) return copyPt.booksAndValuesToDefine;
   const books = material.count === 1 ? "livro" : "livros";
@@ -35,7 +40,7 @@ function materialValue(fields: FormProps["fields"], material: SetupMaterial): st
 
 function materialDetail(
   fields: FormProps["fields"],
-  methods: PaymentMethodOption[] | undefined,
+  { methods, planOnly }: { methods: PaymentMethodOption[] | undefined; planOnly: boolean },
 ): string | undefined {
   if (fields.materialBooks) {
     const schedules = contractBooks(fields.materialBooks).flatMap(
@@ -43,6 +48,7 @@ function materialDetail(
     );
     return schedules.length > 0 ? methodMix(schedules, methods) : undefined;
   }
+  if (planOnly) return undefined;
   if (fields.materialPayment === "NONE") return undefined;
   if (fields.materialScholarshipMode === "FULL") return copyPt.fullScholarship;
   if (fields.materialPayment === "CASH") return copyPt.upfrontTransfer;
@@ -54,11 +60,13 @@ function summaryRows({
   preview,
   material,
   methods,
+  planOnly,
 }: {
   fields: FormProps["fields"];
   preview: FormProps["preview"];
   material: SetupMaterial;
   methods: PaymentMethodOption[] | undefined;
+  planOnly: boolean;
 }): SummaryRow[] {
   const payer = fields.payerMode === "create" ? fields.payerName : fields.payerLabel;
   const fee = Math.round(Number(fields.enrollmentFee.replace(",", ".")) * CENTS_PER_REAL);
@@ -78,8 +86,8 @@ function summaryRows({
     {
       step: "material",
       title: copyPt.materials,
-      value: materialValue(fields, material),
-      detail: materialDetail(fields, methods),
+      value: materialValue(fields, { material, planOnly }),
+      detail: materialDetail(fields, { methods, planOnly }),
     },
     { step: "review", title: copyPt.review, value: "Revisar o combinado" },
   ];
@@ -92,36 +100,45 @@ export function SetupSummary({
   step,
   onEdit,
   pending,
+  planOnly = false,
+  offer,
 }: Pick<FormProps, "fields" | "preview"> & {
+  offer?: FormProps["offer"];
   material: SetupMaterial;
   step: SetupStep;
   onEdit: (step: SetupStep) => void;
   pending: boolean;
+  planOnly?: boolean;
 }): ReactElement {
   const methods = trpc.finance.paymentMethods.useQuery().data;
-  const rows = summaryRows({ fields, preview, material, methods });
+  const rows = summaryRows({ fields, preview, material, methods, planOnly });
   return (
-    <nav aria-label={copyPt.contractMatters}>
-      <ol className={styles.summaryList}>
-        {rows.map((row) => (
-          <li key={row.step}>
-            <button
-              type="button"
-              disabled={pending}
-              aria-current={step === row.step ? "step" : undefined}
-              onClick={() => onEdit(row.step)}
-              className={styles.summaryItem}
-            >
-              <span className={styles.summaryLabel}>
-                {row.title}
-                <ChevronRight aria-hidden="true" />
-              </span>
-              <span className={styles.summaryValue}>{row.value}</span>
-              {row.detail && <span className={styles.summaryDetail}>{row.detail}</span>}
-            </button>
-          </li>
-        ))}
-      </ol>
-    </nav>
+    <>
+      <nav aria-label={copyPt.contractMatters}>
+        <ol className={styles.summaryList}>
+          {rows.map((row) => (
+            <li key={row.step}>
+              <button
+                type="button"
+                disabled={pending}
+                aria-current={step === row.step ? "step" : undefined}
+                onClick={() => onEdit(row.step)}
+                className={styles.summaryItem}
+              >
+                <span className={styles.summaryLabel}>
+                  {row.title}
+                  <ChevronRight aria-hidden="true" />
+                </span>
+                <span className={styles.summaryValue}>{row.value}</span>
+                {row.detail && <span className={styles.summaryDetail}>{row.detail}</span>}
+              </button>
+            </li>
+          ))}
+        </ol>
+      </nav>
+      {planOnly && (
+        <SetupTotals fields={fields} preview={preview} offer={offer} material={material} />
+      )}
+    </>
   );
 }

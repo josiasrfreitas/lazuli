@@ -1,4 +1,4 @@
-import { readAcquiredStages } from "@lazuli/db/material-purchases";
+import { readMaterialCoverage, soldStages } from "@lazuli/db/material-purchases";
 import { stageMaterialAttention } from "@lazuli/domain";
 import type { Prisma } from "@lazuli/db";
 import { toDateOnlyString, type FinanceDatabase } from "./shared.js";
@@ -58,9 +58,10 @@ export async function readMaterialNeeds(
   const today = new Date(asOf);
   const [enrollments, sales] = await Promise.all([
     activeEnrollments(database, { studentId, today }),
-    readAcquiredStages(database, [studentId]),
+    readMaterialCoverage(database, [studentId]),
   ]);
-  const acquiredStageIds = [...(sales.get(studentId) ?? [])];
+  // Asking for a book that already has a receivable would sell it twice.
+  const acquiredStageIds = [...soldStages(sales.get(studentId))];
   const stages = await relevantStages(database, enrollments);
   return enrollments.flatMap((enrollment) =>
     projectMaterialNeed({ enrollment, studentId, asOf, acquiredStageIds, stages }),

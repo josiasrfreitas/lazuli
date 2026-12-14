@@ -44,11 +44,15 @@ import styles from "./teacher-form.module.css";
 const PANEL_EXIT_DELAY_MS = 160;
 type TeacherDocuments = ReturnType<typeof useTeacherDocuments>;
 type Teacher = Employee;
-export function TeacherDialog({ teacher, onClose }: TeacherDialogInput): ReactElement {
+export function TeacherDialog({
+  teacher,
+  onClose,
+  employeeRecord,
+}: TeacherDialogInput): ReactElement {
   const documents = useTeacherDocuments(teacher?.id);
   const { photoInput, photoError, changePhoto } = useTeacherPhotoInput(documents);
   const { attachments, panel, trigger, closeAttachments, toggleAttachments, panelVisible } =
-    useAttachmentPanel();
+    useAttachmentPanel(Boolean(employeeRecord));
   const { draft, errors, failure, body, first, pending, change, submit } = useTeacherForm({
     teacher,
     onClose,
@@ -66,7 +70,7 @@ export function TeacherDialog({ teacher, onClose }: TeacherDialogInput): ReactEl
         <DialogBackdrop />
         <DialogContent
           initialFocus={first}
-          className="md:max-w-3xl data-[documents]:md:max-w-7xl"
+          className="md:max-w-3xl data-[documents]:md:max-w-5xl"
           data-teacher-form-dialog
           data-documents={panelVisible || undefined}
         >
@@ -76,6 +80,7 @@ export function TeacherDialog({ teacher, onClose }: TeacherDialogInput): ReactEl
             pending={busy}
             photoInput={photoInput}
             onPhotoChange={changePhoto}
+            employeeRecord={Boolean(employeeRecord)}
             expanded={attachments}
             trigger={trigger}
             onToggleAttachments={toggleAttachments}
@@ -84,6 +89,8 @@ export function TeacherDialog({ teacher, onClose }: TeacherDialogInput): ReactEl
           <div className={styles.layout} data-documents={panelVisible}>
             <TeacherFormBody
               body={body}
+              employeeDocuments={employeeRecord ? documents : undefined}
+              panel={panel}
               submit={(event) => {
                 if (documents.busy) event.preventDefault();
                 else submit(event);
@@ -92,9 +99,7 @@ export function TeacherDialog({ teacher, onClose }: TeacherDialogInput): ReactEl
               draft={draft}
               errors={errors}
               change={change}
-              existingTeacher={Boolean(
-                teacher?.teacherProfile && !teacher.teacherProfile.deletedAt,
-              )}
+              existingTeacher={hasTeachingProfile(teacher)}
               pending={busy}
               failure={failure}
             />
@@ -114,7 +119,11 @@ export function TeacherDialog({ teacher, onClose }: TeacherDialogInput): ReactEl
   );
 }
 
-function useAttachmentPanel(): {
+function hasTeachingProfile(teacher?: Teacher): boolean {
+  return Boolean(teacher?.teacherProfile && !teacher.teacherProfile.deletedAt);
+}
+
+function useAttachmentPanel(inline: boolean): {
   attachments: boolean;
   panel: RefObject<HTMLDivElement | null>;
   trigger: RefObject<HTMLButtonElement | null>;
@@ -135,6 +144,11 @@ function useAttachmentPanel(): {
   const panelVisible = useAttachmentPresence(attachments);
 
   function toggleAttachments(): void {
+    if (inline) {
+      panel.current?.focus({ preventScroll: true });
+      panel.current?.scrollIntoView({ block: "start" });
+      return;
+    }
     if (attachments) closeAttachments();
     else setAttachments(true);
   }
@@ -224,6 +238,8 @@ function TeacherIdentityFields(props: TeacherIdentityFieldsProps): ReactElement 
 }
 
 type TeacherFormBodyProps = {
+  employeeDocuments: TeacherDocuments | undefined;
+  panel: RefObject<HTMLDivElement | null>;
   body: RefObject<HTMLDivElement | null>;
   submit: (event: FormEvent<HTMLFormElement>) => void;
   first: RefObject<HTMLInputElement | null>;
@@ -258,39 +274,56 @@ function TeacherFormBody(props: TeacherFormBodyProps): ReactElement {
             </span>
           }
         >
-          {props.draft.role === "SYSTEM_ADMIN" ? (
-            <p>{ROLE_LABELS.SYSTEM_ADMIN}</p>
-          ) : (
-            <SelectControl
-              name="role"
-              label={copyPt.accessPaper}
-              value={props.draft.role}
-              choices={ASSIGNABLE_ROLES.map((value) => ({ value, label: ROLE_LABELS[value] }))}
-              onChange={(value) => props.change("role", value as TeacherDraft["role"])}
-            />
-          )}
-          <Field className="flex items-center gap-3">
-            <Switch
-              id="teacher-access"
-              name="isEnabled"
-              disabled={props.pending}
-              checked={props.draft.isEnabled}
-              onCheckedChange={(value) => props.change("isEnabled", value)}
-            />
-            <Label htmlFor="teacher-access">{copyPt.enableSystemAccess}</Label>
-          </Field>
+          <div className={styles.personalRow}>
+            {props.draft.role === "SYSTEM_ADMIN" ? (
+              <p>{ROLE_LABELS.SYSTEM_ADMIN}</p>
+            ) : (
+              <SelectControl
+                name="role"
+                label={copyPt.accessPaper}
+                value={props.draft.role}
+                choices={ASSIGNABLE_ROLES.map((value) => ({ value, label: ROLE_LABELS[value] }))}
+                onChange={(value) => props.change("role", value as TeacherDraft["role"])}
+              />
+            )}
+            <div className="sm:self-end sm:pb-1">
+              <Field className="flex items-center gap-3">
+                <Switch
+                  id="teacher-access"
+                  name="isEnabled"
+                  disabled={props.pending}
+                  checked={props.draft.isEnabled}
+                  onCheckedChange={(value) => props.change("isEnabled", value)}
+                />
+                <Label htmlFor="teacher-access">{copyPt.enableSystemAccess}</Label>
+              </Field>
+            </div>
+          </div>
         </FormSection>
         {props.draft.isEnabled && !props.draft.teaches && accessNeedsTeaching(props.draft.role) && (
           <p className="text-caption">{copyPt.thisRoleStillDoesNotOfferAccessWithoutTeaching}</p>
         )}
         {props.failure && <ToastAlert variant="destructive">{props.failure}</ToastAlert>}
       </form>
+      {props.employeeDocuments && (
+        <div
+          id="registration-attachments"
+          ref={props.panel}
+          tabIndex={-1}
+          role="region"
+          aria-label={copyPt.attachments}
+          className={styles.inlineAttachments}
+        >
+          <TeacherDocumentPanel documents={props.employeeDocuments} />
+        </div>
+      )}
     </DialogBody>
   );
 }
 
 type TeacherDialogInput = {
   teacher?: Teacher;
+  employeeRecord?: boolean;
   onClose: () => void;
 };
 
@@ -331,6 +364,7 @@ function useTeacherPhotoInput(documents: TeacherDocuments): {
   return { photoInput, photoError, changePhoto };
 }
 type TeacherDialogHeaderProps = {
+  employeeRecord: boolean;
   teacher: Teacher | undefined;
   documents: TeacherDocuments;
   pending: boolean;
@@ -346,6 +380,7 @@ function TeacherDialogHeader({
   pending,
   photoInput,
   onPhotoChange,
+  employeeRecord,
   expanded,
   trigger,
   onToggleAttachments,
@@ -366,9 +401,9 @@ function TeacherDialogHeader({
       </DialogHeader>
       <Button
         ref={trigger}
-        aria-expanded={expanded}
-        aria-controls={expanded ? "registration-attachments" : undefined}
-        variant="ghost"
+        aria-expanded={employeeRecord ? undefined : expanded}
+        aria-controls={employeeRecord || expanded ? "registration-attachments" : undefined}
+        variant="secondary"
         size="sm"
         disabled={pending}
         onClick={onToggleAttachments}

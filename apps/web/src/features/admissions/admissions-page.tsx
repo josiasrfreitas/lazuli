@@ -29,6 +29,7 @@ export function AdmissionsPage(): ReactElement {
     interesse: parseAsString.withDefault("ALL"),
     busca: parseAsString.withDefault(""),
     situacao: parseAsString.withDefault("WAITING"),
+    origem: parseAsString.withDefault("ALL"),
   });
   const pagination = useUrlPagination(studentPaginationPolicy);
   const input = {
@@ -48,7 +49,12 @@ export function AdmissionsPage(): ReactElement {
       <AdmissionsView
         query={query}
         pagination={pagination}
-        filtered={Boolean(params.busca) || params.interesse !== "ALL" || params.situacao !== "ALL"}
+        filtered={
+          Boolean(params.busca) ||
+          params.interesse !== "ALL" ||
+          params.situacao !== "ALL" ||
+          params.origem !== "ALL"
+        }
         controls={
           <div className="flex flex-wrap items-center gap-2">
             <TableExportButton
@@ -60,7 +66,7 @@ export function AdmissionsPage(): ReactElement {
               search={params.busca}
               fields={fields}
               onClear={() => {
-                void setParams({ situacao: "ALL", interesse: "ALL" });
+                void setParams({ situacao: "ALL", interesse: "ALL", origem: "ALL" });
                 pagination.setPage(1);
               }}
               onCreate={() => setCreating(true)}

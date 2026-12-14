@@ -213,7 +213,8 @@ function materialReceipt(item: SettlementItem): Pick<SettlementLine, "materialRe
   return {
     materialReceipt: {
       name: material.name,
-      chargedCents: item.plannedMethod
+      // A planned line (with or without a method) is its own receipt; older sales are one receipt.
+      chargedCents: isPlannedLine(item)
         ? item.amountCents + (item.plannedCardFeeCents ?? 0)
         : material.chargedAmountCents,
       feeCents: item.plannedCardFeeCents ?? material.cardFeeCents ?? 0,
@@ -224,4 +225,12 @@ function materialReceipt(item: SettlementItem): Pick<SettlementLine, "materialRe
       }),
     },
   };
+}
+
+/** Planned lines always record their card installments, even when the method is left open. */
+function isPlannedLine(item: {
+  plannedMethod?: string | null;
+  plannedExternalInstallments?: number | null;
+}): boolean {
+  return Boolean(item.plannedMethod) || typeof item.plannedExternalInstallments === "number";
 }

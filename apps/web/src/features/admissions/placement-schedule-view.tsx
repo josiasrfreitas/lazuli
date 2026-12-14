@@ -1,7 +1,7 @@
 "use client";
 import copyPt from "../../i18n/pt";
 import type { JSX as ReactJSX } from "react";
-import { ArrowLeft, CalendarPlus, X } from "lucide-react";
+import { ArrowLeft, CalendarPlus, CircleAlert, X } from "lucide-react";
 import {
   ToastAlert,
   Button,
@@ -102,7 +102,7 @@ function ScheduleForm({
   actions,
 }: ScheduleViewProps): ReactJSX.Element {
   const { registration } = props;
-  const { save, submit, message } = actions;
+  const { save, submit } = actions;
   return (
     <form id="placement-schedule" noValidate onSubmit={submit} className={styles.form}>
       <p className="text-caption text-muted-foreground">
@@ -110,11 +110,6 @@ function ScheduleForm({
       </p>
       <ScheduleCalendarSection {...{ props, state, calendar, validation, actions }} />
       <ScheduleFooter {...{ props, state, calendar, validation, actions }} />
-      {message && (
-        <p role="alert" className="text-caption text-destructive">
-          {message}
-        </p>
-      )}
       {(save.error || registration?.error) && (
         <ToastAlert variant="destructive">{save.error?.message ?? registration?.error}</ToastAlert>
       )}
@@ -170,7 +165,15 @@ function ScheduleFooter({
 }: ScheduleViewProps): ReactJSX.Element {
   return (
     <div className={styles.footer}>
-      <ScheduleFields {...{ props, state, calendar, validation, actions }} />
+      <div className={styles.when}>
+        <ScheduleFields {...{ props, state, calendar, validation, actions }} />
+        {actions.message && (
+          <p key={actions.message} role="alert" className={styles.message}>
+            <CircleAlert aria-hidden="true" />
+            {actions.message}
+          </p>
+        )}
+      </div>
       <CorrectionTeacher state={state} actions={actions} />
       <ScheduleButtons {...{ props, state, calendar, validation, actions }} />
     </div>
@@ -248,7 +251,8 @@ function CorrectionTeacher({
         {copyPt.responsibleForCorrectingTheTestNotApplyingIt}
       </p>
       {teachers.isPending && (
-        <p role="status" className="text-caption">
+        // The select already shows its empty state; a visible line here would push the footer.
+        <p role="status" className="sr-only">
           {copyPt.loadingFaculty}
         </p>
       )}

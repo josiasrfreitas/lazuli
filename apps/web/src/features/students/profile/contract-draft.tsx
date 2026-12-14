@@ -6,10 +6,12 @@ import {
   useRef,
   useState,
   type Ref,
+  type RefObject,
   type Dispatch,
   type SetStateAction,
   type ReactElement,
 } from "react";
+import { flushSync } from "react-dom";
 import {
   missingStudentContractFields,
   contractPreviewPerson,
@@ -100,6 +102,8 @@ type DraftModel = {
   options: DocumentOptions;
   setOptions: Setter<DocumentOptions>;
   back: () => void;
+  closePreview: () => void;
+  previewTrigger: RefObject<HTMLButtonElement | null>;
   submit: () => Promise<void>;
 };
 function hasPendingChanges({
@@ -151,12 +155,28 @@ async function commitProfiles(
   if (result && signer === "guardian") return commit(signer, values.guardian);
   return result;
 }
+function useDraftPreview(): Pick<
+  DraftModel,
+  "preview" | "setPreview" | "previewTrigger" | "closePreview"
+> {
+  const [preview, setPreview] = useState<StudentContractPreviewInput | null>(null);
+  const previewTrigger = useRef<HTMLButtonElement>(null);
+  /** Closes only the preview and hands focus back to the button that opened it. */
+  function closePreview(): void {
+    // Show the draft and move focus in the same task: if the focused preview node vanished
+    // first, the dialog would park focus on its own surface.
+    flushSync(() => setPreview(null));
+    previewTrigger.current?.focus();
+  }
+  return { preview, setPreview, previewTrigger, closePreview };
+}
+
 function useDraftModel({ profile, today, terms, onBack, exit }: DraftProps): DraftModel {
   const [initial] = useState(profile);
   const [values, setValues] = useState(blankValues);
   const [signer, setSigner] = useState<Signer | null>(null);
   const [waived, setWaived] = useState(false);
-  const [preview, setPreview] = useState<StudentContractPreviewInput | null>(null);
+  const { preview, setPreview, previewTrigger, closePreview } = useDraftPreview();
   const [options, setOptions] = useState<DocumentOptions>({
     observations: "",
     includeImageClause: false,
@@ -169,6 +189,11 @@ function useDraftModel({ profile, today, terms, onBack, exit }: DraftProps): Dra
   const { saved, saving, commit } = persistence;
   const people: Signer[] = signer && signer !== "student" ? ["student", signer] : ["student"];
   function back(): void {
+    // Esc reaches the draft through the dialog: while previewing it only leaves the preview.
+    if (preview) {
+      closePreview();
+      return;
+    }
     if (checking || saving) return;
     if (hasPendingChanges({ values, saved, observations: options.observations })) setDiscard(true);
     else onBack();
@@ -217,6 +242,8 @@ function useDraftModel({ profile, today, terms, onBack, exit }: DraftProps): Dra
     options,
     setOptions,
     back,
+    closePreview,
+    previewTrigger,
     submit,
   };
 }
@@ -359,7 +386,13 @@ function DraftFooter({ model, formId }: FormProps): ReactElement {
       <Button variant="secondary" disabled={checking || saving} onClick={back}>
         {copyPt.back2}
       </Button>
-      <Button type="submit" form={formId} disabled={!signer} loading={checking}>
+      <Button
+        ref={model.previewTrigger}
+        type="submit"
+        form={formId}
+        disabled={!signer}
+        loading={checking}
+      >
         {copyPt.viewPreview}
       </Button>
     </DialogFooter>
@@ -378,21 +411,24 @@ export function ContractDraft(props: DraftProps): ReactElement {
     waived,
     options,
     setOptions,
-    setPreview,
     discard,
     setDiscard,
   } = model;
+  const previewing = Boolean(preview && signer);
   return (
     <>
-      <DialogHeader className="sm:flex-row sm:items-baseline sm:gap-3">
-        <DialogTitle>{copyPt.prepareContract}</DialogTitle>
-        <DialogDescription>
-          {[initial.contact.fullName, terms.classLabel].filter(Boolean).join(" · ")}
-        </DialogDescription>
-      </DialogHeader>
+      {/* Kept mounted while previewing, so Back returns to the same draft. */}
+      <div className={previewing ? "hidden" : "contents"}>
+        <DialogHeader className="sm:flex-row sm:items-baseline sm:gap-3">
+          <DialogTitle>{copyPt.prepareContract}</DialogTitle>
+          <DialogDescription>
+            {[initial.contact.fullName, terms.classLabel].filter(Boolean).join(" · ")}
+          </DialogDescription>
+        </DialogHeader>
 
-      <DraftBody model={model} formId={formId} />
-      <DraftFooter model={model} formId={formId} />
+        <DraftBody model={model} formId={formId} />
+        <DraftFooter model={model} formId={formId} />
+      </div>
       {preview && signer && (
         <DraftPreview
           input={preview}
@@ -406,7 +442,7 @@ export function ContractDraft(props: DraftProps): ReactElement {
             ...options,
           }}
           setOptions={setOptions}
-          onClose={() => setPreview(null)}
+          onClose={model.closePreview}
         />
       )}
       {discard && (

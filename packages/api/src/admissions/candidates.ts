@@ -125,6 +125,7 @@ export async function listCandidates(
     ...(input.unlinkedOnly ? { studentId: null, enrollmentId: null } : {}),
     ...(input.statuses.length > 0 ? { status: { in: input.statuses } } : {}),
     ...(input.interests.length > 0 ? { interest: { in: input.interests } } : {}),
+    ...sourceWhere(input.sources),
     ...(matchingIds === undefined ? {} : { id: matchingIds }),
   };
   const [rows, total] = await Promise.all([
@@ -216,5 +217,19 @@ function matchingWhere(
       startDate: { lte: new Date(date) },
       endDate: { gte: new Date(date) },
     },
+  };
+}
+
+function sourceWhere(
+  sources: z.infer<typeof admissionListSchema>["sources"],
+): Prisma.AdmissionCandidateWhereInput {
+  if (sources.length === 0) return {};
+  const known = sources.filter((source) => source !== "UNSPECIFIED");
+  const unspecified = sources.includes("UNSPECIFIED");
+  return {
+    OR: [
+      ...(known.length > 0 ? [{ source: { in: known } }] : []),
+      ...(unspecified ? [{ source: null }] : []),
+    ],
   };
 }

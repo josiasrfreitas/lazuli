@@ -62,8 +62,9 @@ const GUARDIAN_KEYS: Record<string, keyof ContractFields> = {
 };
 const PAYER_KEYS: Record<string, keyof ContractFields> = {
   name: "payerName",
-  documentType: "payerDocumentNumber",
-  documentNumber: "payerDocumentNumber",
+  documentType: "payerCpf",
+  documentNumber: "payerCpf",
+  additionalRg: "payerRg",
   phone: "payerPhone",
   email: "payerEmail",
 };

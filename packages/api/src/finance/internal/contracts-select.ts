@@ -1,9 +1,11 @@
 import type { Prisma } from "@lazuli/db";
+import type { MaterialCoverage } from "@lazuli/db/material-purchases";
 import type { MaterialOutlook } from "./upcoming-material.js";
 import {
   formatClassScheduleType,
   deriveContractFinancialSummary,
   deriveContractServiceStatus,
+  materialSalePaid,
   saoPauloDateOnly,
   type ContractFinancialStatus,
   type ContractFinancialSummary,
@@ -19,7 +21,9 @@ export type ContractListRow = {
     stageId: string | null;
     name: string | null;
     acquisitionSemester: number | null;
+    /** Paid, even partly: a receivable alone only plans the payment. */
     acquired: boolean;
+    awaitingPayment: boolean;
   }>;
   renewalPending?: boolean;
   materialDue?: string | null;
@@ -205,12 +209,47 @@ export function renegotiatedInstallmentAmount(row: {
   );
 }
 
+/** Across all contracts when the student's coverage was read; otherwise this contract's sales. */
+function plannedBookCoverage(
+  stageId: string | null,
+  {
+    coverage,
+    materialOrders,
+  }: { coverage: MaterialCoverage | undefined; materialOrders: SelectedContract["orders"] },
+): { acquired: boolean; awaitingPayment: boolean } {
+  if (!stageId) return { acquired: false, awaitingPayment: false };
+  if (coverage)
+    return {
+      acquired: coverage.paid.has(stageId),
+      awaitingPayment: coverage.awaitingPayment.has(stageId),
+    };
+  const sales = materialOrders.filter(
+    (order) =>
+      order.material?.stageId === stageId ||
+      order.material?.items.some((item) => item.stageId === stageId),
+  );
+  const acquired = sales.some((order) =>
+    materialSalePaid(
+      order.installments.map((line) => ({
+        amountCents: line.amountCents,
+        waived: line.waivedAt !== null,
+        netPaidCents: line.allocations.reduce(
+          (sum, allocation) => sum + allocation.amountCents - sumReversals(allocation.reversals),
+          0,
+        ),
+      })),
+    ),
+  );
+  return { acquired, awaitingPayment: !acquired && sales.length > 0 };
+}
+
+function sumReversals(reversals: { amountCents: number }[]): number {
+  return reversals.reduce((total, reversal) => total + reversal.amountCents, 0);
+}
+
 export function toRow(
   row: SelectedContract,
-  {
-    now = new Date(),
-    acquiredStages,
-  }: { now?: Date; acquiredStages?: ReadonlySet<string> | undefined } = {},
+  { now = new Date(), coverage }: { now?: Date; coverage?: MaterialCoverage | undefined } = {},
 ): ContractListRow {
   const order = requiredTuitionOrder(row);
   const materialOrders = row.orders.filter(
@@ -225,15 +264,7 @@ export function toRow(
       stageId: book.stageId,
       name: book.stage?.name ?? null,
       acquisitionSemester: book.acquisitionSemester,
-      acquired:
-        acquiredStages && book.stageId
-          ? acquiredStages.has(book.stageId)
-          : materialOrders.some(
-              (order) =>
-                book.stageId &&
-                (order.material?.stageId === book.stageId ||
-                  order.material?.items.some((item) => item.stageId === book.stageId)),
-            ),
+      ...plannedBookCoverage(book.stageId, { coverage, materialOrders }),
     })),
     payer: row.payer,
     student: {
@@ -290,9 +321,7 @@ export function orderFinancialSummary(
       order?.installments.map((installment) => ({
         ...installment,
         allocations: installment.allocations.map((allocation) => ({
-          amountCents:
-            allocation.amountCents -
-            allocation.reversals.reduce((total, reversal) => total + reversal.amountCents, 0),
+          amountCents: allocation.amountCents - sumReversals(allocation.reversals),
         })),
       })) ?? [],
     now,

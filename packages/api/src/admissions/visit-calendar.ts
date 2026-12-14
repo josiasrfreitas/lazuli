@@ -19,6 +19,7 @@ type VisitCalendarResult = {
       id: string;
       scheduleSlotId: string | null;
       classSessionId: string | null;
+      teacherId: string | null;
       teacherName: string | null;
     }
   >;
@@ -128,6 +129,7 @@ function availableMeetings(
       endTime: row.endTime,
       format: row.format,
       stageName: row.stageName,
+      teacherId: responsibleTeacherId(row),
       teacherName: row.substituteTeacherName ?? row.usualTeacherName,
     }));
 }

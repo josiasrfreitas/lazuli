@@ -2,7 +2,6 @@
 import copyPt from "../i18n/pt.json";
 import { useEffect, useState, type ReactElement, type Dispatch, type SetStateAction } from "react";
 import { cn } from "../lib/utils";
-import { PencilLoader } from "./pencil-loader";
 import { CalendarSurface } from "./schedule-calendar/surface";
 import { CalendarToolbar } from "./schedule-calendar/toolbar";
 import { CalendarFooter } from "./schedule-calendar/footer";
@@ -93,8 +92,9 @@ export function ScheduleCalendar<Event extends CalendarEvent>(
             onRejected={setMessage}
           />
           {status === "loading" && (
-            <div className="lz-calendar-loading">
-              <PencilLoader label={copyPt.loadingSchedule} />
+            // The grid stays drawn underneath; a light sweep marks it as loading.
+            <div className="lz-calendar-loading" role="status">
+              <span className="sr-only">{copyPt.loadingSchedule}</span>
             </div>
           )}
         </div>

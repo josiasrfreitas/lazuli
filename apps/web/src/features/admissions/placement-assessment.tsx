@@ -15,7 +15,7 @@ import {
   DialogHeader,
   DialogPortal,
   DialogTitle,
-  PencilLoader,
+  InlineSkeleton,
 } from "@lazuli/ui";
 import { trpc } from "~/lib/trpc";
 import { PlacementSchedule } from "./placement-schedule";
@@ -140,9 +140,7 @@ function PendingVisitDialog({
                 </Button>
               </ToastAlert>
             ) : (
-              <div className={styles.body}>
-                <PencilLoader size="sm" label={copyPt.loadingAppointment} />
-              </div>
+              <PlacementSkeleton />
             )}
           </DialogBody>
           <DialogFooter className="mt-4 flex flex-row justify-end gap-3 border-t border-border pt-4 max-sm:[&>button]:min-h-11 max-sm:[&>button]:min-w-0 max-sm:[&>button]:flex-1 max-sm:[&>button]:whitespace-normal max-sm:[&>button]:px-3">
@@ -154,5 +152,37 @@ function PendingVisitDialog({
         </DialogContent>
       </DialogPortal>
     </Dialog>
+  );
+}
+
+/** The appointment drawn in its loaded shape: when and how, the test proof, the correction. */
+function PlacementSkeleton(): ReactJSX.Element {
+  return (
+    <div className={styles.body} aria-busy="true">
+      <p className="sr-only" role="status">
+        {copyPt.loadingAppointment}
+      </p>
+      <div className="flex items-start justify-between gap-4" aria-hidden="true">
+        <div className="grid gap-2.5 pt-0.5">
+          <InlineSkeleton className="h-3.5 w-36" />
+          <InlineSkeleton className="h-3 w-20" />
+        </div>
+        <InlineSkeleton shape="block" className="h-5 w-17" />
+      </div>
+      <div
+        className="grid justify-items-start gap-3 rounded-lg border border-dashed border-border p-5"
+        aria-hidden="true"
+      >
+        <InlineSkeleton shape="block" className="size-6" />
+        <InlineSkeleton className="h-4 w-44" />
+        <InlineSkeleton className="h-3 w-full" />
+        <InlineSkeleton className="h-3 w-1/3" />
+        <InlineSkeleton shape="block" className="mt-1 h-8 w-32 rounded-md" />
+      </div>
+      <div className="grid gap-2.5 border-t border-border pt-5" aria-hidden="true">
+        <InlineSkeleton className="h-3.5 w-52" />
+        <InlineSkeleton shape="block" className="h-control-sm w-full rounded-md" />
+      </div>
+    </div>
   );
 }

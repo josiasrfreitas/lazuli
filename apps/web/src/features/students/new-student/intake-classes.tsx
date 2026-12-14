@@ -4,7 +4,7 @@ import copyPt from "../../../i18n/pt";
 import type { JSX as ReactJSX } from "react";
 import { CalendarDays, Check, MapPin, Video } from "lucide-react";
 import type { RouterOutputs } from "@lazuli/api";
-import { ToastAlert, Button, PencilLoader } from "@lazuli/ui";
+import { ToastAlert, Button, InlineSkeleton } from "@lazuli/ui";
 import { dayLabel } from "~/features/admissions/labels";
 import styles from "./intake-schedule.module.css";
 
@@ -323,12 +323,7 @@ function ClassesContent({
   error: string | undefined;
   onRetry: () => void;
 }): ReactJSX.Element {
-  if (pending)
-    return (
-      <div className={styles.centeredState}>
-        <PencilLoader label={copyPt.loadingClasses} />
-      </div>
-    );
+  if (pending) return <ClassesSkeleton />;
   if (error)
     return (
       <div className={styles.centeredState}>
@@ -345,6 +340,59 @@ function ClassesContent({
     <div className={styles.centeredState}>
       <CalendarDays className="size-6 text-muted-foreground" aria-hidden="true" />
       <p>{emptyClassesMessage(Boolean(data?.semester), entryPeriod)}</p>
+    </div>
+  );
+}
+
+/** Skeleton rows: start times while loading. Some days hold a class so the grid reads as a week. */
+const SKELETON_TIMES = 4;
+const SKELETON_DAYS = 6;
+const SKELETON_FILLED = new Set(["0-0", "0-2", "1-1", "1-3", "2-0", "2-4", "3-2", "3-5"]);
+
+/** The weekly grid in its loaded geometry, so the classes land where the placeholders were. */
+function ClassesSkeleton(): ReactJSX.Element {
+  return (
+    <div aria-busy="true">
+      <p className="sr-only" role="status">
+        {copyPt.loadingClasses}
+      </p>
+      <div className={styles.weeklySchedule} aria-hidden="true">
+        <table className={styles.weeklyTable}>
+          <thead>
+            <tr>
+              <th>
+                <InlineSkeleton className="h-3 w-10" />
+              </th>
+              {Array.from({ length: SKELETON_DAYS }, (_day, day) => (
+                <th key={day}>
+                  <InlineSkeleton className="h-3 w-12" />
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {Array.from({ length: SKELETON_TIMES }, (_time, time) => (
+              <tr key={time}>
+                <th>
+                  <InlineSkeleton className="h-3 w-10" />
+                </th>
+                {Array.from({ length: SKELETON_DAYS }, (_day, day) => (
+                  <td key={day}>
+                    {SKELETON_FILLED.has(`${time}-${day}`) && (
+                      <InlineSkeleton shape="block" className="h-14 w-full rounded-md" />
+                    )}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div className={styles.mobileClasses} aria-hidden="true">
+        {Array.from({ length: 3 }, (_card, card) => (
+          <InlineSkeleton key={card} shape="block" className="h-20 w-full rounded-lg" />
+        ))}
+      </div>
     </div>
   );
 }

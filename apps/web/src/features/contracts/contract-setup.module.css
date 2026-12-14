@@ -510,3 +510,82 @@
 .layout[data-summary="false"] {
   grid-template-columns: minmax(0, 1fr);
 }
+
+/* Totals under the live summary (Novo aluno): course, material and the grand total. */
+.totals {
+  /* Pinned to the bottom of the summary so the grand total never scrolls away. */
+  position: sticky;
+  bottom: -1rem;
+  display: grid;
+  gap: 0.625rem;
+  margin: 0.75rem 0 -1rem;
+  padding: 0.875rem 0.75rem 1rem;
+  border-top: 1px solid var(--border);
+  background: var(--card);
+}
+.totalsList {
+  display: grid;
+  gap: 0.625rem;
+  margin: 0;
+}
+.totalsList > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  column-gap: 0.75rem;
+  row-gap: 0.125rem;
+}
+.totalsList dt {
+  font-size: 0.875rem;
+  color: var(--foreground);
+}
+.totalsList dd {
+  margin: 0;
+  font-family: var(--lz-font-numeric);
+  font-size: 0.9375rem;
+  white-space: nowrap;
+}
+.totalsList .totalsDetail {
+  grid-column: 1 / -1;
+  font-family: inherit;
+  font-size: 0.8125rem;
+  white-space: normal;
+  color: var(--muted-foreground);
+}
+.totalsGrand {
+  display: grid;
+  gap: 0.125rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border);
+  font-size: 0.875rem;
+  color: var(--muted-foreground);
+}
+.totalsGrandValue {
+  /* Never larger than the dialog title. */
+  font-family: var(--lz-font-display);
+  font-size: var(--lz-text-h3);
+  line-height: var(--lz-leading-h3);
+  color: var(--heading);
+}
+.totalsNote {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--muted-foreground);
+}
+.liveValue {
+  display: inline-block;
+  font-variant-numeric: tabular-nums;
+  animation: contract-value-in 320ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+@keyframes contract-value-in {
+  from {
+    opacity: 0.25;
+    transform: translateY(0.1875rem);
+    filter: blur(2px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .liveValue {
+    animation: none;
+  }
+}

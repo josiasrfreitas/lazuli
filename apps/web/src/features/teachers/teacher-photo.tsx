@@ -7,7 +7,12 @@ import { ProfilePhotoView } from "../student-documents/profile-photo-view";
 
 const MAX_PHOTO_BYTES = 5_242_880;
 
-export function TeacherPhoto({ id, name }: { id: string; name: string }): ReactElement {
+type PhotoProps = {
+  id: string;
+  name: string;
+  subjectLabel?: "docente" | "colaborador";
+};
+export function TeacherPhoto({ id, name, subjectLabel = "docente" }: PhotoProps): ReactElement {
   const query = trpc.teachers.files.useQuery(
     { id },
     { staleTime: 60_000, refetchOnWindowFocus: false },
@@ -33,7 +38,8 @@ export function TeacherPhoto({ id, name }: { id: string; name: string }): ReactE
             JSON.stringify({
               teacherId: id,
               kind: "PHOTO",
-              label: copyPt.photoOfTheTeacher,
+              label:
+                subjectLabel === "docente" ? copyPt.photoOfTheTeacher : copyPt.registrationPhoto,
               fileName: file.name,
               contentType: file.type,
               byteLength: file.size,
@@ -62,7 +68,7 @@ export function TeacherPhoto({ id, name }: { id: string; name: string }): ReactE
 
   return (
     <ProfilePhotoView
-      subjectLabel="docente"
+      subjectLabel={subjectLabel}
       maxSize={MAX_PHOTO_BYTES}
       name={name}
       photoUrl={visiblePhoto ? `/api/teacher-files/${visiblePhoto.id}` : undefined}

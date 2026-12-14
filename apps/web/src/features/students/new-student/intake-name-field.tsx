@@ -1,5 +1,5 @@
 import copyPt from "../../../i18n/pt";
-import type { ReactElement, ReactNode } from "react";
+import type { ReactElement } from "react";
 import {
   SelectionValue,
   Field,
@@ -11,7 +11,6 @@ import {
 } from "@lazuli/ui";
 type Props = {
   name: string;
-  action?: ReactNode;
   error: string | undefined;
   linked: boolean;
   fromLead: boolean;
@@ -27,12 +26,7 @@ export function IntakeNameField(props: Props): ReactElement {
   return (
     <Field>
       <Label>{copyPt.studentName}</Label>
-      <div className="flex min-w-0 items-center gap-3">
-        <div className="min-w-0 flex-1">
-          <NameControl {...props} />
-        </div>
-        {props.action && <div className="shrink-0">{props.action}</div>}
-      </div>
+      <NameControl {...props} />
       {props.error && <FieldError match>{props.error}</FieldError>}
     </Field>
   );
