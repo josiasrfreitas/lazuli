@@ -27,8 +27,8 @@ void describe("createTRPCContext staff resolution", () => {
 });
 
 function registerEnabledStaffTest(): void {
-  void it("populates staffUser with User.id for enabled ADMIN and TEACHER", async () => {
-    for (const role of ["ADMIN", "TEACHER"] as const) {
+  void it("populates staffUser with User.id for every enabled profile", async () => {
+    for (const role of ["ADMIN", "COORDINATOR", "SECRETARY", "TEACHER"] as const) {
       const user = await createUser({ role });
       const context = await createTRPCContext({ db, session: sessionFor(user.email) });
 
@@ -45,14 +45,14 @@ function registerEnabledStaffTest(): void {
 }
 
 function registerDeniedStaffTest(): void {
-  void it("resolves staffUser to null for unknown, disabled, or not-enabled users", async () => {
+  void it("resolves staffUser to null for unknown or disabled users", async () => {
     const disabled = await createUser({ role: "TEACHER", isEnabled: false });
-    const secretary = await createUser({ role: "SECRETARY" });
+    const disabledSecretary = await createUser({ role: "SECRETARY", isEnabled: false });
 
     const staffUsers = await Promise.all([
       staffUserFor(sessionFor(randomEmail())),
       staffUserFor(sessionFor(disabled.email)),
-      staffUserFor(sessionFor(secretary.email)),
+      staffUserFor(sessionFor(disabledSecretary.email)),
       staffUserFor(null),
     ]);
 

@@ -3,7 +3,7 @@ import type { ArtifactKind, GetArtifactOutput } from "@lazuli/validators";
 import { deriveArtifactStatus } from "@lazuli/validators";
 
 import { assertResourceScope, isAdministrator } from "../trpc/rbac.js";
-import { artifactAccess, storedTableExportAccess } from "./artifact-access.js";
+import { storedArtifactAccess } from "./artifact-access.js";
 import type { StaffUser } from "../trpc/context.js";
 import { reportForbidden, reportNotFound } from "./errors.js";
 
@@ -33,18 +33,21 @@ export async function getArtifact(input: {
   database: GetArtifactDatabase;
   staffUser: StaffUser;
   id: string;
+  now: Date;
 }): Promise<GetArtifactOutput> {
   const artifact = await input.database.generatedArtifact.findFirst({
     where: {
       id: input.id,
       deletedAt: null,
       kind: { notIn: ["CONTRACT_PREVIEW_PDF", "CONTRACT_PREVIEW_DOCX"] },
+      OR: [{ kind: { notIn: ["TABLE_XLSX", "CATALOG_XLSX"] } }, { expiresAt: { gt: input.now } }],
     },
   });
 
   if (
     artifact === null ||
-    (artifact.kind === "TABLE_XLSX" && artifact.requestedById !== input.staffUser.id)
+    ((artifact.kind === "TABLE_XLSX" || artifact.kind === "CATALOG_XLSX") &&
+      artifact.requestedById !== input.staffUser.id)
   ) {
     reportNotFound("artifact");
   }
@@ -71,8 +74,8 @@ function toArtifactOutput(row: ArtifactRow): GetArtifactOutput {
     studentId: row.studentId,
     classId: row.classId,
     orderId: row.orderId,
-    storageBucket: row.storageBucket,
-    storageObject: row.storageObject,
+    storageBucket: row.completedAt ? row.storageBucket : null,
+    storageObject: row.completedAt ? row.storageObject : null,
     contentType: row.contentType,
     fileName: row.fileName,
     requestedAt: row.requestedAt,
@@ -91,15 +94,12 @@ async function assertArtifactAccess(input: {
   artifact: {
     kind: ArtifactKind;
     classId: string | null;
-    exportRequest: unknown;
+    exportRequest: Prisma.JsonValue;
   };
 }): Promise<void> {
   const { staffUser, artifact } = input;
   if (isAdministrator(staffUser)) {
-    const allowed =
-      artifact.kind === "TABLE_XLSX"
-        ? storedTableExportAccess(staffUser.role, artifact.exportRequest)
-        : artifactAccess(staffUser.role, artifact.kind);
+    const allowed = storedArtifactAccess(staffUser.role, artifact);
     if (!allowed) reportForbidden();
     return;
   }

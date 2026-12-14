@@ -1,0 +1,1 @@
+ALTER TYPE "ArtifactKind" ADD VALUE 'CATALOG_XLSX';

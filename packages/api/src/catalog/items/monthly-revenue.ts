@@ -29,9 +29,9 @@ export const monthlyRevenue = defineCatalogItem({
   // finance.analytics totals the entire school per month. No payer or class can be selected.
   population: "school",
   measures: {
-    previsto: { label: "Previsto", type: "money" },
-    recebido: { label: "Recebido", type: "money" },
-    em_aberto: { label: "Em aberto", type: "money" },
+    previsto: { label: "Previsto", type: "money", additive: true },
+    recebido: { label: "Recebido", type: "money", additive: true },
+    em_aberto: { label: "Em aberto", type: "money", additive: true },
   },
   derived: {
     recebido_pct: {

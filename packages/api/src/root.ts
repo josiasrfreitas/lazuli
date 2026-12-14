@@ -24,7 +24,8 @@ import { enrollmentRouter } from "./enrollment/router.js";
 import { financeRouter } from "./finance/router.js";
 import { reportsRouter } from "./reports/router.js";
 import { studentsRouter } from "./students/router.js";
-import { catalogRouter } from "./catalog/router.js";
+import { requestCatalogExport } from "./table-exports/request.js";
+import { catalogQueries } from "./catalog/router.js";
 
 import { occurrencesRouter, interventionsRouter } from "./occurrences/router.js";
 
@@ -58,7 +59,7 @@ export const appRouter = router({
   finance: financeRouter,
   reports: reportsRouter,
   dashboard: dashboardRouter,
-  catalog: catalogRouter,
+  catalog: router({ ...catalogQueries, requestExport: requestCatalogExport }),
 });
 
 export type AppRouter = typeof appRouter;

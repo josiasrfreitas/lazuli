@@ -27,11 +27,11 @@ export const pedagogicalIndicators = defineCatalogItem({
   filters: {},
   groupSizeMeasure: "alunos",
   measures: {
-    alunos: { label: "Alunos", type: "number" },
+    alunos: { label: "Alunos", type: "number", additive: true },
     frequencia_pct: { label: "Frequência", type: "percent" },
     nota_media: { label: "Nota média", type: "number" },
     saude_media: { label: "Saúde média", type: "number" },
-    ocorrencias: { label: "Ocorrências", type: "number" },
+    ocorrencias: { label: "Ocorrências", type: "number", additive: true },
   },
   export: {},
   run: async (request, reads) => {
