@@ -269,6 +269,7 @@
 }
 
 .viewName {
+  grid-column: 1;
   font-size: var(--lz-text-control);
   font-weight: 600;
 }
@@ -284,6 +285,7 @@
 }
 
 .viewLabel {
+  grid-column: 1;
   color: var(--muted-foreground);
   font-size: var(--lz-text-caption);
 }

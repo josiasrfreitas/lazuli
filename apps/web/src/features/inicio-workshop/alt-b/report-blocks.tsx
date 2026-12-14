@@ -21,7 +21,7 @@ import styles from "./alt-b.module.css";
 
 /*
  * Alternative B lays a specification out as a report: each number in its own tile, then the chart
- * and the table side by side, each panel with its own spreadsheet action. Pending blocks keep their
+ * and the table (side by side on wide screens), each panel with its own spreadsheet action. Pending blocks keep their
  * place with a sweep, so nothing jumps when they arrive.
  */
 

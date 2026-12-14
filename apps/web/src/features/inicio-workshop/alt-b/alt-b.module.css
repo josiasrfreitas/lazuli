@@ -168,9 +168,16 @@
 
 .spread {
   display: grid;
-  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  grid-template-columns: minmax(0, 1fr);
   align-items: start;
   gap: 1rem;
+}
+
+/* Chart and table side by side only when the table's columns fit beside the chart. */
+@media (min-width: 100rem) {
+  .spread {
+    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  }
 }
 
 .spread > :only-child {
