@@ -155,12 +155,28 @@ async function commitProfiles(
   if (result && signer === "guardian") return commit(signer, values.guardian);
   return result;
 }
+function useDraftPreview(): Pick<
+  DraftModel,
+  "preview" | "setPreview" | "previewTrigger" | "closePreview"
+> {
+  const [preview, setPreview] = useState<StudentContractPreviewInput | null>(null);
+  const previewTrigger = useRef<HTMLButtonElement>(null);
+  /** Closes only the preview and hands focus back to the button that opened it. */
+  function closePreview(): void {
+    // Show the draft and move focus in the same task: if the focused preview node vanished
+    // first, the dialog would park focus on its own surface.
+    flushSync(() => setPreview(null));
+    previewTrigger.current?.focus();
+  }
+  return { preview, setPreview, previewTrigger, closePreview };
+}
+
 function useDraftModel({ profile, today, terms, onBack, exit }: DraftProps): DraftModel {
   const [initial] = useState(profile);
   const [values, setValues] = useState(blankValues);
   const [signer, setSigner] = useState<Signer | null>(null);
   const [waived, setWaived] = useState(false);
-  const [preview, setPreview] = useState<StudentContractPreviewInput | null>(null);
+  const { preview, setPreview, previewTrigger, closePreview } = useDraftPreview();
   const [options, setOptions] = useState<DocumentOptions>({
     observations: "",
     includeImageClause: false,
@@ -172,14 +188,6 @@ function useDraftModel({ profile, today, terms, onBack, exit }: DraftProps): Dra
   const persistence = useDraftSave(initial, today);
   const { saved, saving, commit } = persistence;
   const people: Signer[] = signer && signer !== "student" ? ["student", signer] : ["student"];
-  const previewTrigger = useRef<HTMLButtonElement>(null);
-  /** Closes only the preview and hands focus back to the button that opened it. */
-  function closePreview(): void {
-    // Show the draft and move focus in the same task: if the focused preview node vanished
-    // first, the dialog would park focus on its own surface.
-    flushSync(() => setPreview(null));
-    previewTrigger.current?.focus();
-  }
   function back(): void {
     // Esc reaches the draft through the dialog: while previewing it only leaves the preview.
     if (preview) {

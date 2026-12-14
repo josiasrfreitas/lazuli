@@ -130,13 +130,7 @@ function AddressSearchRow({
           loading={lookup.loading}
           failed={lookup.failed}
           disabled={lookup.resolving}
-          emptyMessage={
-            lookup.searching
-              ? lookup.query.trim().length < MIN_ADDRESS_QUERY_LENGTH
-                ? copyPt.typeAtLeastThreeCharactersToSearch
-                : copyPt.noAddressFoundFillBelow
-              : ""
-          }
+          emptyMessage={emptyAddressMessage(lookup)}
           onQueryChange={lookup.changeQuery}
           onSelect={(option) => {
             void lookup.select(option.id);
@@ -147,6 +141,13 @@ function AddressSearchRow({
       <AddressField name="number" address={address} onChange={onChange} />
     </FormRow>
   );
+}
+
+function emptyAddressMessage(lookup: AddressLookup): string {
+  if (!lookup.searching) return "";
+  return lookup.query.trim().length < MIN_ADDRESS_QUERY_LENGTH
+    ? copyPt.typeAtLeastThreeCharactersToSearch
+    : copyPt.noAddressFoundFillBelow;
 }
 
 function AddressStatus({ lookup }: { lookup: AddressLookup }): ReactElement {

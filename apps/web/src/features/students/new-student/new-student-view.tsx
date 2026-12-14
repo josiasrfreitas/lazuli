@@ -144,6 +144,30 @@ function EnrollmentMainContent({ model }: { model: EnrollmentModel }): ReactJSX.
   );
 }
 
+function enrollmentControls(model: EnrollmentModel): ReactJSX.Element | undefined {
+  const { step, existingEnrollment, existingStudentId } = model;
+  return step === "pedagogy" && !existingEnrollment && !model.waitingPlacement ? (
+    <fieldset disabled={model.pending} className="min-w-0">
+      <IntakePedagogyControls
+        filters={pedagogyFilters(model)}
+        onFiltersChange={(filters) => updatePedagogyFilters(model, filters)}
+        lead={model.lead}
+        draftRegistration={model.draftLead}
+        teacherSelection={model.teacherSelection}
+        teacherChoices={model.options.data?.classes ?? []}
+        onTeacherChange={(teacher) => {
+          model.setDirty(true);
+          model.setTeacherSelection(teacher);
+          model.setSelectedId("");
+        }}
+        onCaptureLead={
+          !model.candidateId && !existingStudentId ? () => model.setCapturingLead(true) : undefined
+        }
+      />
+    </fieldset>
+  ) : undefined;
+}
+
 function EnrollmentDialogHeader({ model }: { model: EnrollmentModel }): ReactJSX.Element {
   const { step, existingStudentId, existingEnrollment, selected } = model;
   return (
@@ -175,30 +199,7 @@ function EnrollmentDialogHeader({ model }: { model: EnrollmentModel }): ReactJSX
         hasStudent={model.stepCompletion.student}
         hasAddress={model.stepCompletion.address}
         hasContract={Boolean(model.existingContract)}
-        pedagogyControls={
-          step === "pedagogy" && !existingEnrollment && !model.waitingPlacement ? (
-            <fieldset disabled={model.pending} className="min-w-0">
-              <IntakePedagogyControls
-                filters={pedagogyFilters(model)}
-                onFiltersChange={(filters) => updatePedagogyFilters(model, filters)}
-                lead={model.lead}
-                draftRegistration={model.draftLead}
-                teacherSelection={model.teacherSelection}
-                teacherChoices={model.options.data?.classes ?? []}
-                onTeacherChange={(teacher) => {
-                  model.setDirty(true);
-                  model.setTeacherSelection(teacher);
-                  model.setSelectedId("");
-                }}
-                onCaptureLead={
-                  !model.candidateId && !existingStudentId
-                    ? () => model.setCapturingLead(true)
-                    : undefined
-                }
-              />
-            </fieldset>
-          ) : undefined
-        }
+        pedagogyControls={enrollmentControls(model)}
       />
     </div>
   );
