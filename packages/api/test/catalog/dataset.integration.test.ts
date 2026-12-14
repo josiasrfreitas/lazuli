@@ -259,6 +259,14 @@ void it("assigns a due-date class once even when two enrollments overlap", async
       data: { studentId, classId: second.id, entryDate, ...end },
     });
     const many = await query(request);
+    const full = await query({
+      groupBy: ["mes", "ano", "origem", "situacao", "pagador", "turma"],
+      measures: ["ticket", "saldo"],
+    });
+    assert.equal(full.rows.length, 1);
+    assert.equal(full.rows[0]!.ticket, 100);
+    assert.equal(full.rows[0]!.turma, "Várias turmas");
+    assert.equal(full.model.rows, undefined);
     assert.deepEqual(many.rows, [{ turma: "Várias turmas", previsto: 100 }]);
     assert.deepEqual(many.model, one.model);
     await db.enrollment.update({
@@ -281,7 +289,7 @@ void it("keeps provider requests identical across empty and populated private le
     const store = memoryChatStore();
     store.dataset = prismaChatStore(db).dataset!;
     const model = scriptedChatModel([
-      datasetStep({ groupBy: ["pagador"], measures: ["saldo"] }, usage),
+      datasetStep({ groupBy: ["pagador"], measures: ["parcela.saldo"] }, usage),
     ]);
     const response = await memoryResponder({ createModel: () => model }, store)(
       { db, staffUser: staff("SYSTEM_ADMIN"), now },

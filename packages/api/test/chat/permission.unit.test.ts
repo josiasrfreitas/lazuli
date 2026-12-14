@@ -157,7 +157,8 @@ void it("plans a single local dataset answer without forwarding private rows or 
   const id = SYSTEM_ADMIN.id;
   const input = {
     groupBy: ["mes", "turma"],
-    measures: ["previsto", "ticket"],
+    measures: ["parcela.previsto", "parcela.ticket"],
+    sort: { column: "parcela.ticket", direction: "desc" },
     filters: [{ column: "pagador", operator: "eq", value: id }],
   };
   const prompts = [];
@@ -166,7 +167,12 @@ void it("plans a single local dataset answer without forwarding private rows or 
     let reads = 0;
     store.dataset = async (access, raw) => {
       reads++;
-      assert.deepEqual(raw, { ...input, dataset: "recebiveis" });
+      assert.deepEqual(raw, {
+        ...input,
+        measures: ["previsto", "ticket"],
+        sort: { column: "ticket", direction: "desc" },
+        dataset: "recebiveis",
+      });
       assert.equal(access.role, SYSTEM_ADMIN.role);
       const { projectDataset } = await import("../../src/catalog/dataset.js");
       const { requestSchema } = await import("../../src/catalog/datasets/receivables.js");
@@ -209,8 +215,13 @@ void it("plans a single local dataset answer without forwarding private rows or 
 void it("refuses unknown dimensions and missing permissions identically before reading", async () => {
   const store = memoryChatStore();
   store.dataset = () => assert.fail("unexpected read");
-  for (const key of ["turma", "inexistente"]) {
-    const model = scriptedChatModel([datasetStep({ groupBy: [key], measures: ["saldo"] }, USAGE)]);
+  for (const [key, measure] of [
+    ["turma", "parcela.saldo"],
+    ["inexistente", "parcela.saldo"],
+    ["pagador", "saldo"],
+    ["pagador", "outra.saldo"],
+  ] as const) {
+    const model = scriptedChatModel([datasetStep({ groupBy: [key], measures: [measure] }, USAGE)]);
     const response = await memoryResponder(
       { createModel: () => model, allowSimulatedProfile: true },
       store,

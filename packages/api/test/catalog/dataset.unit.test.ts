@@ -25,6 +25,7 @@ void it("rejects unknown, ill-typed and oversized requests before reading", asyn
     { groupBy: ["pagador_id"] },
     { sort: { column: "pagador_id", direction: "asc" } },
     { measures: [] },
+    { measures: ["ticket"] },
     { filters: [{ ...filter, column: "saldo" }] },
     { filters: [{ ...filter, operator: "like" }] },
     { filters: [{ ...filter, value: 1 }] },
