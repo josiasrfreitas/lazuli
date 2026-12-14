@@ -75,6 +75,23 @@
   }
 }
 
+@media (max-width: 639px) {
+  .headerEnd:has([data-slot="segmented-control"]) {
+    display: grid;
+    grid-template-columns: 1fr auto auto;
+    width: 100%;
+  }
+
+  .headerEnd > [data-slot="segmented-control"] {
+    grid-column: 1 / -1;
+    width: 100%;
+  }
+
+  .headerEnd > [data-slot="segmented-control"] + button {
+    justify-self: end;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .body {
     transition: none;

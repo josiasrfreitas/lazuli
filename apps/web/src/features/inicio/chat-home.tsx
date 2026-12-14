@@ -310,9 +310,15 @@ export function ChatHome({
   const blocked = reached !== null || !configured;
 
   const newConversation = (
-    <Button disabled={empty} onClick={() => chat.restart()} size="sm" variant="ghost">
+    <Button
+      disabled={empty}
+      onClick={() => chat.restart()}
+      title={copyPt.inicioNewConversation}
+      size="icon-sm"
+      variant="ghost"
+    >
       <SquarePen aria-hidden="true" />
-      <span className="max-lg:sr-only">{copyPt.inicioNewConversation}</span>
+      <span className="sr-only">{copyPt.inicioNewConversation}</span>
     </Button>
   );
 

@@ -41,6 +41,12 @@ export function withoutRecords(groups: readonly Group[]): boolean {
   return groups.every((group) => MEASURES.every((measure) => group[measure].value === null));
 }
 
+const MEASURE_LABEL = {
+  score: copyPt.analyticsScoreColumn,
+  attendance: copyPt.attendance,
+  grades: copyPt.grades,
+};
+
 function MeasureCell({ group, measure }: { group: Group; measure: Measure }): ReactElement {
   const { value, covered } = group[measure];
   const coverage = formatMessage(
@@ -48,15 +54,22 @@ function MeasureCell({ group, measure }: { group: Group; measure: Measure }): Re
     integer(covered),
     integer(group.base),
   );
+  const label = (
+    <span className={styles.bandLabel} aria-hidden="true">
+      {MEASURE_LABEL[measure]}
+    </span>
+  );
   if (value === null)
     return (
       <td>
+        {label}
         <span className={styles.missing}>{copyPt.noRecords}</span>
         <small>{coverage}</small>
       </td>
     );
   return (
     <td>
+      {label}
       <strong>
         {numberLabel(value)}
         {measure === "attendance" ? "%" : ""}
@@ -69,7 +82,7 @@ function MeasureCell({ group, measure }: { group: Group; measure: Measure }): Re
 
 function BandTable({ groups }: { groups: readonly Group[] }): ReactElement {
   return (
-    <div className={styles.tableWrap}>
+    <div className={cn(styles.tableWrap, styles.bands)}>
       <table className={cn(styles.table, motion.rows)}>
         <thead>
           <tr>
@@ -86,12 +99,18 @@ function BandTable({ groups }: { groups: readonly Group[] }): ReactElement {
             <tr key={group.id}>
               <th scope="row">{group.label}</th>
               <td>
+                <span className={styles.bandLabel} aria-hidden="true">
+                  {copyPt.students}
+                </span>
                 <strong>{integer(group.base)}</strong>
               </td>
               {MEASURES.map((measure) => (
                 <MeasureCell group={group} key={measure} measure={measure} />
               ))}
               <td>
+                <span className={styles.bandLabel} aria-hidden="true">
+                  {copyPt.incidents}
+                </span>
                 <strong>{integer(group.occurrences.value ?? 0)}</strong>
                 <small>
                   {formatMessage(

@@ -41,9 +41,15 @@ export function PersonalizeButton({
   onToggle: () => void;
 }): ReactElement {
   return (
-    <Button aria-pressed={editing} onClick={onToggle} size="sm" variant="ghost">
+    <Button
+      aria-pressed={editing}
+      onClick={onToggle}
+      title={copyPt.inicioPersonalize}
+      size="icon-sm"
+      variant="ghost"
+    >
       <SlidersHorizontal aria-hidden="true" />
-      <span className="max-sm:sr-only">{copyPt.inicioPersonalize}</span>
+      <span className="sr-only">{copyPt.inicioPersonalize}</span>
     </Button>
   );
 }

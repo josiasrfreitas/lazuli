@@ -1,6 +1,7 @@
 "use client";
 
-import { Button } from "@lazuli/ui/components/button";
+import { SegmentedControl, SegmentedControlItem } from "@lazuli/ui";
+import { MessagesSquare, CalendarDays } from "lucide-react";
 import type { RouterOutputs } from "@lazuli/api";
 import Link from "next/link";
 import { lazy, Suspense, useState, type ReactElement } from "react";
@@ -76,6 +77,51 @@ function isReady(state: {
   );
 }
 
+function ViewSwitch({
+  admitted,
+  chat,
+  onChange,
+}: {
+  admitted: boolean;
+  chat: boolean;
+  onChange: (overview: boolean) => void;
+}): ReactElement {
+  return (
+    <SegmentedControl
+      aria-label={copyPt.home}
+      size="sm"
+      value={chat ? "chat" : "overview"}
+      onValueChange={(value) => {
+        if (value === "chat" || value === "overview") onChange(value === "overview");
+      }}
+    >
+      {admitted ? (
+        <SegmentedControlItem value="chat" title={copyPt.chatElementsConversationLabel}>
+          <MessagesSquare className="size-4 sm:hidden" aria-hidden="true" />
+          <span className="max-sm:sr-only">{copyPt.chatElementsConversationLabel}</span>
+        </SegmentedControlItem>
+      ) : null}
+      <SegmentedControlItem value="overview">{copyPt.overview}</SegmentedControlItem>
+      <SegmentedControlItem
+        value="daily"
+        nativeButton={false}
+        render={<Link prefetch={false} href="/?painel=1" />}
+        title={copyPt.inicioDailySummary}
+      >
+        <CalendarDays className="size-4 sm:hidden" aria-hidden="true" />
+        <span className="max-sm:sr-only">{copyPt.inicioDailySummary}</span>
+      </SegmentedControlItem>
+      <SegmentedControlItem
+        value="indicators"
+        nativeButton={false}
+        render={<Link href="/analytics?modulo=pedagogico&secao=indicadores" />}
+      >
+        {copyPt.indicators}
+      </SegmentedControlItem>
+    </SegmentedControl>
+  );
+}
+
 export function Landing({
   person,
   arriving,
@@ -93,20 +139,7 @@ export function Landing({
   const kit = useKit(person, { chat, editing, onDone: () => setEditing(false) });
   const actions = (
     <>
-      {admitted ? (
-        <Button size="sm" variant="ghost" onClick={() => setOverview((current) => !current)}>
-          {chat ? copyPt.overview : copyPt.chatElementsConversationLabel}
-        </Button>
-      ) : null}
-      <Link prefetch={false} className="text-sm hover:underline" href="/?painel=1">
-        {copyPt.inicioDailySummary}
-      </Link>
-      <Link
-        className="text-caption hover:underline"
-        href="/analytics?modulo=pedagogico&secao=indicadores"
-      >
-        {copyPt.indicators}
-      </Link>
+      <ViewSwitch admitted={admitted} chat={chat} onChange={setOverview} />
       <PersonalizeButton editing={editing} onToggle={() => setEditing((current) => !current)} />
     </>
   );
