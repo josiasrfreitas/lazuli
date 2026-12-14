@@ -400,13 +400,13 @@ function MethodSelect({
 }: {
   label: string;
   methods: Methods;
-  value: string;
+  value: string | undefined;
   onChange: (method: string) => void;
 }): ReactElement {
   return (
     <Select
       items={methods.map((method) => ({ value: method.code, label: method.name }))}
-      value={value}
+      value={value ?? null}
       onValueChange={(method) => method && onChange(method)}
     >
       <SelectTrigger size="sm" aria-label={label}>

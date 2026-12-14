@@ -1248,3 +1248,63 @@ void it("keeps a manual split and a manual card fee per receivable", async () =>
     assert.equal(await tx.paymentEntry.count({ where: { payerId: values.payerId } }), 0);
   });
 });
+
+void it("plans book receivables without a payment method at nominal value", async () => {
+  await scenario(async (tx, { stageId, values }) => {
+    const service = finance(tx, ADMIN.id);
+    const price = (await service.readMaterialPrice())!.adult;
+    const contract = await service.createMonthlyContract({
+      ...values,
+      commandId: randomUUID(),
+      durationMonths: 12,
+      books: [
+        {
+          stageId,
+          acquisitionSemester: null,
+          acquisition: {
+            stageIds: [stageId],
+            category: "ADULT" as const,
+            payment: "CASH" as const,
+            installmentCount: 1,
+            quoteVersion: price.version,
+            expectedTotalCents: price.cashCents,
+            priceOverrideCents: 60000,
+            firstDueDate: "2026-01-31",
+            schedule: [
+              { externalInstallments: 1, amountCents: 20000 },
+              { method: "PIX", externalInstallments: 1, amountCents: 40000, cardFeePct: 0 },
+            ],
+          },
+        },
+      ],
+    });
+    const lines = await tx.installment.findMany({
+      where: { order: { contractId: contract.id, kind: "MATERIAL" } },
+      orderBy: { sequenceNumber: "asc" },
+    });
+    assert.deepEqual(
+      lines.map((line) => [
+        line.amountCents,
+        line.plannedMethod,
+        line.plannedExternalInstallments,
+        line.plannedCardFeeCents,
+      ]),
+      [
+        [20000, null, 1, 0],
+        [40000, "PIX", 1, 0],
+      ],
+    );
+    const sale = await tx.materialOrder.findFirstOrThrow({
+      where: { order: { contractId: contract.id } },
+    });
+    assert.equal(sale.chargedAmountCents, 60000);
+    assert.equal(sale.cardFeeCents, 0);
+    const [first] = await service.previewPayments(
+      { date: "2026-02-02", items: [{ installmentId: lines[0]!.id }] },
+      NOW,
+    );
+    assert.equal(first?.line?.materialReceipt?.chargedCents, 20000);
+    assert.equal(first?.line?.materialReceipt?.feeCents, 0);
+    assert.equal(first?.line?.materialReceipt?.plannedMethod, undefined);
+  });
+});

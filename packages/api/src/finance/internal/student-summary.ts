@@ -275,7 +275,7 @@ type StudentContractView = {
     firstDueDate: string | null;
     totalCents: number;
     plannedPayments?: {
-      method: string;
+      method: string | null;
       externalInstallments: number;
       dueDate: string;
       amountCents: number;
@@ -377,12 +377,13 @@ const projectStudentContract = (
     totalCents:
       order.principalAmountCents +
       order.installments.reduce((sum, row) => sum + renegotiatedAdjustment(row), 0),
-    ...(order.installments.some((line) => line.plannedPaymentMethod) && {
+    ...(order.installments.some((line) => line.plannedExternalInstallments !== null) && {
       plannedPayments: order.installments.flatMap((line) =>
-        line.plannedPaymentMethod
+        line.plannedExternalInstallments !== null
           ? [
               {
-                method: line.plannedPaymentMethod.name,
+                // Null when the method is left for the payment registration.
+                method: line.plannedPaymentMethod?.name ?? null,
                 externalInstallments: line.plannedExternalInstallments ?? 1,
                 dueDate: toDateOnlyString(line.dueDate),
                 amountCents: line.amountCents,
@@ -521,7 +522,7 @@ function materialPayments(order: StudentContract["orders"][number]): number[] | 
   const material = order.material;
   if (!material || material.chargedAmountCents === null) return null;
   if (material.chargedAmountCents === 0) return [];
-  if (order.installments.some((line) => line.plannedPaymentMethod)) {
+  if (order.installments.some((line) => line.plannedExternalInstallments !== null)) {
     const amounts = order.installments.map((line) =>
       splitPayment(
         line.amountCents + (line.plannedCardFeeCents ?? 0),

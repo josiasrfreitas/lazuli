@@ -304,3 +304,28 @@ void describe("special installment count", () => {
     });
   }
 });
+
+void describe("book schedule payment method", () => {
+  const withSchedule = (schedule: unknown[]): unknown => ({
+    ...VALID_INPUT,
+    material: { ...VALID_INPUT.material, schedule },
+  });
+
+  void it("leaves the method for the payment registration", () => {
+    const parsed = createMonthlyContractInputSchema.parse(
+      withSchedule([{ externalInstallments: 1 }, { method: "PIX", externalInstallments: 1 }]),
+    );
+    assert.deepEqual(
+      parsed.material?.schedule?.map((line) => line.method),
+      [undefined, "PIX"],
+    );
+  });
+
+  void it("needs a method before card installments or a fee", () => {
+    for (const line of [{ externalInstallments: 2 }, { externalInstallments: 1, cardFeePct: 3 }]) {
+      const result = createMonthlyContractInputSchema.safeParse(withSchedule([line]));
+      assert.equal(result.success, false);
+      assert.match(result.error?.issues[0]?.message ?? "", /forma de pagamento/);
+    }
+  });
+});
