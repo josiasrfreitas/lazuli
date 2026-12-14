@@ -1,0 +1,98 @@
+import { sql, type AliasedExpression } from "kysely";
+import type { Event, FactScope } from "./types.js";
+import { terms, measure } from "../definitions.js";
+import { ledgerQuery } from "../../../finance/index.js";
+import { dimensions } from "../dimensions.js";
+type Charge = Event & {
+  previsto: number;
+  saldo: number;
+  pagador: string;
+  payer_id: string;
+  tipo_cobranca: string;
+  situacao: string;
+};
+function charges({ db, today, request }: FactScope): AliasedExpression<Charge, "event"> {
+  let ledger = ledgerQuery({ kysely: db, businessDate: today, search: undefined })
+    .selectFrom("ledger")
+    .select([
+      "orderId",
+      "dueDate",
+      "payerId",
+      "payerName",
+      "status",
+      "origin",
+      "expectedAmountCents",
+      "collectibleBalanceCents",
+    ])
+    .where("status", "!=", "WAIVED");
+  for (const filter of request.filters) {
+    ledger =
+      filter.column === "pagador"
+        ? ledger.where("payerId", "=", filter.value)
+        : ledger.where("status", "=", filter.value);
+  }
+  return db
+    .selectFrom(ledger.as("charge"))
+    .innerJoin("Order as orders", "orders.id", "charge.orderId")
+    .leftJoin("Contract as contract", (join) =>
+      join.onRef("contract.id", "=", "orders.contract_id").on("contract.deleted_at", "is", null),
+    )
+    .leftJoin("OrderBeneficiary as beneficiary", (join) =>
+      join.onRef("beneficiary.order_id", "=", "orders.id").on("beneficiary.deleted_at", "is", null),
+    )
+    .select(({ fn }) => [
+      sql<Date>`charge."dueDate"::date`.as("day"),
+      fn.coalesce("contract.student_id", "beneficiary.student_id").as("student_id"),
+      sql<null>`null::uuid`.as("enrollment_id"),
+      "charge.expectedAmountCents as previsto",
+      "charge.collectibleBalanceCents as saldo",
+      "charge.payerId as payer_id",
+      "charge.payerName as pagador",
+      "charge.status as situacao",
+      "charge.origin as tipo_cobranca",
+    ])
+    .as("event");
+}
+
+export const parcela = {
+  source: charges,
+  name: "parcela",
+  dimensions,
+  measures: [
+    measure("parcela.previsto", [
+      "Previsto",
+      "money",
+      "sum",
+      terms.Receita.description,
+      sql<number>`(coalesce(sum(previsto),0)/100.0)::float8`,
+    ]),
+    measure("parcela.saldo", [
+      "Saldo cobrável",
+      "money",
+      "sum",
+      "Saldo atual por vencimento, mínimo zero. Baixas líquidas posteriores ao recorte também reduzem o saldo. Não reconstitui posição histórica.",
+      sql<number>`(coalesce(sum(saldo),0)/100.0)::float8`,
+    ]),
+    measure("parcela.parcelas", [
+      "Parcelas",
+      "count",
+      "count",
+      "Parcelas ativas não dispensadas",
+      sql<number>`count(*)::int`,
+    ]),
+    measure("parcela.pagadores", [
+      "Pagadores distintos",
+      "people",
+      "count_distinct",
+      "Pagadores distintos no recorte",
+      sql<number>`count(distinct payer_id)::int`,
+    ]),
+    measure("parcela.ticket", [
+      "Ticket médio mensal por pagador",
+      "money",
+      "ratio",
+      terms["Ticket médio por pagador"].description,
+      sql<number>`round(sum(previsto)/(100.0*nullif(count(distinct payer_id),0)),2)::float8`,
+    ]),
+  ],
+} as const;
