@@ -1,0 +1,1476 @@
+{
+  "results": {
+    "indicadores": {
+      "item": "indicadores_pedagogicos",
+      "columns": [
+        {
+          "name": "faixa_etaria",
+          "label": "Faixa etária",
+          "type": "text"
+        },
+        {
+          "name": "alunos",
+          "label": "Alunos",
+          "type": "number"
+        },
+        {
+          "name": "frequencia_pct",
+          "label": "Frequência",
+          "type": "percent"
+        },
+        {
+          "name": "nota_media",
+          "label": "Nota média",
+          "type": "number"
+        },
+        {
+          "name": "saude_media",
+          "label": "Saúde média",
+          "type": "number"
+        },
+        {
+          "name": "ocorrencias",
+          "label": "Ocorrências",
+          "type": "number"
+        }
+      ],
+      "rows": [
+        {
+          "faixa_etaria": "12 a 17 anos",
+          "alunos": 41,
+          "frequencia_pct": 91.4,
+          "nota_media": 81.0,
+          "saude_media": 79,
+          "ocorrencias": 6
+        },
+        {
+          "faixa_etaria": "18 anos ou mais",
+          "alunos": 38,
+          "frequencia_pct": 88.7,
+          "nota_media": 76.0,
+          "saude_media": 74,
+          "ocorrencias": 3
+        },
+        {
+          "faixa_etaria": "Até 11 anos",
+          "alunos": 62,
+          "frequencia_pct": 93.2,
+          "nota_media": 84.0,
+          "saude_media": 83,
+          "ocorrencias": 2
+        },
+        {
+          "faixa_etaria": "Idade não informada",
+          "alunos": 3,
+          "frequencia_pct": 85,
+          "nota_media": 72.0,
+          "saude_media": 70,
+          "ocorrencias": 0
+        }
+      ],
+      "period": {
+        "kind": "semester",
+        "name": "2026.2",
+        "start": "2026-07-01",
+        "end": "2026-12-19"
+      }
+    },
+    "demanda": {
+      "item": "demanda_por_estagio",
+      "columns": [
+        {
+          "name": "estagio",
+          "label": "Estágio",
+          "type": "text"
+        },
+        {
+          "name": "fila_regular",
+          "label": "Fila regular",
+          "type": "number"
+        },
+        {
+          "name": "entradas_ppt",
+          "label": "Entradas PPT",
+          "type": "number"
+        },
+        {
+          "name": "nao_informada",
+          "label": "Sem formato",
+          "type": "number"
+        }
+      ],
+      "rows": [
+        {
+          "estagio": "Kids 1",
+          "fila_regular": 2,
+          "entradas_ppt": 0,
+          "nao_informada": 1
+        },
+        {
+          "estagio": "Kids 2",
+          "fila_regular": 3,
+          "entradas_ppt": 2,
+          "nao_informada": 0
+        },
+        {
+          "estagio": "Kids 3",
+          "fila_regular": 4,
+          "entradas_ppt": 3,
+          "nao_informada": 0
+        },
+        {
+          "estagio": "Kids 4",
+          "fila_regular": 1,
+          "entradas_ppt": 1,
+          "nao_informada": 0
+        },
+        {
+          "estagio": "Teens 1",
+          "fila_regular": 2,
+          "entradas_ppt": 2,
+          "nao_informada": 0
+        },
+        {
+          "estagio": "Teens 2",
+          "fila_regular": 3,
+          "entradas_ppt": 3,
+          "nao_informada": 1
+        },
+        {
+          "estagio": "Teens 3",
+          "fila_regular": 0,
+          "entradas_ppt": 1,
+          "nao_informada": 0
+        },
+        {
+          "estagio": "Teens 4",
+          "fila_regular": 1,
+          "entradas_ppt": 2,
+          "nao_informada": 0
+        },
+        {
+          "estagio": "Teens 5",
+          "fila_regular": 2,
+          "entradas_ppt": 0,
+          "nao_informada": 0
+        },
+        {
+          "estagio": "Teens 6",
+          "fila_regular": 0,
+          "entradas_ppt": 1,
+          "nao_informada": 0
+        },
+        {
+          "estagio": "Adults 1",
+          "fila_regular": 0,
+          "entradas_ppt": 2,
+          "nao_informada": 1
+        },
+        {
+          "estagio": "Adults 2",
+          "fila_regular": 0,
+          "entradas_ppt": 0,
+          "nao_informada": 0
+        },
+        {
+          "estagio": "Adults 3",
+          "fila_regular": 0,
+          "entradas_ppt": 2,
+          "nao_informada": 0
+        },
+        {
+          "estagio": "Adults 4",
+          "fila_regular": 0,
+          "entradas_ppt": 3,
+          "nao_informada": 0
+        },
+        {
+          "estagio": "Adults 5",
+          "fila_regular": 0,
+          "entradas_ppt": 1,
+          "nao_informada": 0
+        },
+        {
+          "estagio": "Adults 6",
+          "fila_regular": 0,
+          "entradas_ppt": 2,
+          "nao_informada": 1
+        },
+        {
+          "estagio": "Conversation 1",
+          "fila_regular": 0,
+          "entradas_ppt": 3,
+          "nao_informada": 0
+        },
+        {
+          "estagio": "Conversation 2",
+          "fila_regular": 0,
+          "entradas_ppt": 1,
+          "nao_informada": 0
+        },
+        {
+          "estagio": "Business English",
+          "fila_regular": 0,
+          "entradas_ppt": 2,
+          "nao_informada": 0
+        },
+        {
+          "estagio": "Preparatório para exames",
+          "fila_regular": 0,
+          "entradas_ppt": 0,
+          "nao_informada": 0
+        }
+      ],
+      "period": {
+        "kind": "semester",
+        "name": "2026.2",
+        "start": "2026-07-01",
+        "end": "2026-12-19"
+      }
+    },
+    "cobertura": {
+      "item": "cobertura_indicadores",
+      "columns": [
+        {
+          "name": "faixa_etaria",
+          "label": "Faixa etária",
+          "type": "text"
+        },
+        {
+          "name": "alunos",
+          "label": "Alunos",
+          "type": "number"
+        },
+        {
+          "name": "com_chamada",
+          "label": "Com chamada",
+          "type": "number"
+        },
+        {
+          "name": "com_notas",
+          "label": "Com notas",
+          "type": "number"
+        },
+        {
+          "name": "com_indice",
+          "label": "Com índice",
+          "type": "number"
+        },
+        {
+          "name": "observados",
+          "label": "Observados",
+          "type": "number"
+        }
+      ],
+      "rows": [
+        {
+          "faixa_etaria": "Até 11 anos",
+          "alunos": 62,
+          "com_chamada": 62,
+          "com_notas": 50,
+          "com_indice": 43,
+          "observados": 0
+        },
+        {
+          "faixa_etaria": "12 a 17 anos",
+          "alunos": 41,
+          "com_chamada": 40,
+          "com_notas": 33,
+          "com_indice": 29,
+          "observados": 1
+        },
+        {
+          "faixa_etaria": "18 anos ou mais",
+          "alunos": 38,
+          "com_chamada": 36,
+          "com_notas": 30,
+          "com_indice": 27,
+          "observados": 2
+        },
+        {
+          "faixa_etaria": "Idade não informada",
+          "alunos": 3,
+          "com_chamada": 0,
+          "com_notas": 2,
+          "com_indice": 2,
+          "observados": 3
+        }
+      ],
+      "period": {
+        "kind": "semester",
+        "name": "2026.2",
+        "start": "2026-07-01",
+        "end": "2026-12-19"
+      }
+    },
+    "retencao": {
+      "item": "retencao_semestral",
+      "columns": [
+        {
+          "name": "escola",
+          "label": "Escola",
+          "type": "text"
+        },
+        {
+          "name": "anterior",
+          "label": "Semestre anterior",
+          "type": "text"
+        },
+        {
+          "name": "base",
+          "label": "Base",
+          "type": "number"
+        },
+        {
+          "name": "entradas",
+          "label": "Entradas",
+          "type": "number"
+        },
+        {
+          "name": "transferencias",
+          "label": "Transferências",
+          "type": "number"
+        },
+        {
+          "name": "saidas",
+          "label": "Saídas",
+          "type": "number"
+        },
+        {
+          "name": "rescisoes",
+          "label": "Rescisões",
+          "type": "number"
+        },
+        {
+          "name": "sem_confirmacao",
+          "label": "Sem confirmação",
+          "type": "number"
+        },
+        {
+          "name": "vencimentos",
+          "label": "Vencimentos",
+          "type": "number"
+        },
+        {
+          "name": "renovacoes",
+          "label": "Renovações",
+          "type": "number"
+        }
+      ],
+      "rows": [
+        {
+          "escola": "Escola",
+          "anterior": "2026.1",
+          "base": 144,
+          "entradas": 21,
+          "transferencias": 4,
+          "saidas": 9,
+          "rescisoes": 3,
+          "sem_confirmacao": 11,
+          "vencimentos": 38,
+          "renovacoes": 27
+        }
+      ],
+      "period": {
+        "kind": "semester",
+        "name": "2026.2",
+        "start": "2026-07-01",
+        "end": "2026-12-19"
+      }
+    },
+    "saude": {
+      "item": "composicao_saude",
+      "columns": [
+        {
+          "name": "faixa_etaria",
+          "label": "Faixa etária",
+          "type": "text"
+        },
+        {
+          "name": "componente",
+          "label": "Componente",
+          "type": "text"
+        },
+        {
+          "name": "valor",
+          "label": "Valor",
+          "type": "number"
+        },
+        {
+          "name": "peso",
+          "label": "Peso",
+          "type": "percent"
+        }
+      ],
+      "rows": [
+        {
+          "faixa_etaria": "Até 11 anos",
+          "componente": "Frequência",
+          "valor": 70,
+          "peso": 40
+        },
+        {
+          "faixa_etaria": "Até 11 anos",
+          "componente": "Notas",
+          "valor": 75,
+          "peso": 30
+        },
+        {
+          "faixa_etaria": "Até 11 anos",
+          "componente": "Ocorrências",
+          "valor": 80,
+          "peso": 20
+        },
+        {
+          "faixa_etaria": "Até 11 anos",
+          "componente": "Intervenções",
+          "valor": 85,
+          "peso": 10
+        },
+        {
+          "faixa_etaria": "12 a 17 anos",
+          "componente": "Frequência",
+          "valor": 77,
+          "peso": 40
+        },
+        {
+          "faixa_etaria": "12 a 17 anos",
+          "componente": "Notas",
+          "valor": 82,
+          "peso": 30
+        },
+        {
+          "faixa_etaria": "12 a 17 anos",
+          "componente": "Ocorrências",
+          "valor": 87,
+          "peso": 20
+        },
+        {
+          "faixa_etaria": "12 a 17 anos",
+          "componente": "Intervenções",
+          "valor": 92,
+          "peso": 10
+        },
+        {
+          "faixa_etaria": "18 anos ou mais",
+          "componente": "Frequência",
+          "valor": 84,
+          "peso": 40
+        },
+        {
+          "faixa_etaria": "18 anos ou mais",
+          "componente": "Notas",
+          "valor": 89,
+          "peso": 30
+        },
+        {
+          "faixa_etaria": "18 anos ou mais",
+          "componente": "Ocorrências",
+          "valor": 94,
+          "peso": 20
+        },
+        {
+          "faixa_etaria": "18 anos ou mais",
+          "componente": "Intervenções",
+          "valor": 74,
+          "peso": 10
+        }
+      ],
+      "period": {
+        "kind": "semester",
+        "name": "2026.2",
+        "start": "2026-07-01",
+        "end": "2026-12-19"
+      }
+    },
+    "receita": {
+      "item": "receita_mensal",
+      "columns": [
+        {
+          "name": "mes",
+          "label": "Mês",
+          "type": "date"
+        },
+        {
+          "name": "previsto",
+          "label": "Previsto",
+          "type": "money"
+        },
+        {
+          "name": "recebido",
+          "label": "Recebido",
+          "type": "money"
+        },
+        {
+          "name": "em_aberto",
+          "label": "Em aberto",
+          "type": "money"
+        }
+      ],
+      "rows": [
+        {
+          "mes": "2026-01",
+          "previsto": 98000,
+          "recebido": 95000,
+          "em_aberto": 3000
+        },
+        {
+          "mes": "2026-02",
+          "previsto": 98900,
+          "recebido": 94200,
+          "em_aberto": 4700
+        },
+        {
+          "mes": "2026-03",
+          "previsto": 99800,
+          "recebido": 93400,
+          "em_aberto": 6400
+        },
+        {
+          "mes": "2026-04",
+          "previsto": 100700,
+          "recebido": 97600,
+          "em_aberto": 3100
+        },
+        {
+          "mes": "2026-05",
+          "previsto": 101600,
+          "recebido": 96800,
+          "em_aberto": 4800
+        },
+        {
+          "mes": "2026-06",
+          "previsto": 102500,
+          "recebido": 96000,
+          "em_aberto": 6500
+        },
+        {
+          "mes": "2026-07",
+          "previsto": 103400,
+          "recebido": 100200,
+          "em_aberto": 3200
+        },
+        {
+          "mes": "2026-08",
+          "previsto": 104300,
+          "recebido": 99400,
+          "em_aberto": 4900
+        },
+        {
+          "mes": "2026-09",
+          "previsto": 105200,
+          "recebido": 98600,
+          "em_aberto": 6600
+        },
+        {
+          "mes": "2026-10",
+          "previsto": 106100,
+          "recebido": 102800,
+          "em_aberto": 3300
+        },
+        {
+          "mes": "2026-11",
+          "previsto": 107000,
+          "recebido": 102000,
+          "em_aberto": 5000
+        },
+        {
+          "mes": "2026-12",
+          "previsto": 107900,
+          "recebido": 61000,
+          "em_aberto": 46900
+        }
+      ],
+      "period": {
+        "kind": "months",
+        "from": "2026-01",
+        "to": "2026-12"
+      }
+    },
+    "parcelas": {
+      "item": "parcelas_vencidas",
+      "columns": [
+        {
+          "name": "pagador",
+          "label": "Pagador",
+          "type": "text"
+        },
+        {
+          "name": "beneficiarios",
+          "label": "Beneficiários",
+          "type": "text"
+        },
+        {
+          "name": "vencimento",
+          "label": "Vencimento",
+          "type": "date"
+        },
+        {
+          "name": "dias_atraso",
+          "label": "Dias de atraso",
+          "type": "number"
+        },
+        {
+          "name": "saldo",
+          "label": "Saldo",
+          "type": "money"
+        }
+      ],
+      "rows": [
+        {
+          "pagador": "Maria Aparecida dos Santos Figueiredo (cenário)",
+          "beneficiarios": "Estudante 01 (cenário)",
+          "vencimento": "2026-10-10",
+          "dias_atraso": 95,
+          "saldo": 230
+        },
+        {
+          "pagador": "João Pedro Albuquerque de Vasconcelos (cenário)",
+          "beneficiarios": "Estudante 02 (cenário)",
+          "vencimento": "2026-09-10",
+          "dias_atraso": 87,
+          "saldo": 460
+        },
+        {
+          "pagador": "Ana Beatriz Cavalcanti Monteiro da Silva (cenário)",
+          "beneficiarios": "Estudante 03 (cenário)",
+          "vencimento": "2026-08-10",
+          "dias_atraso": 79,
+          "saldo": 690
+        },
+        {
+          "pagador": "Carlos Eduardo Nogueira Bittencourt (cenário)",
+          "beneficiarios": "Estudante 04 (cenário)",
+          "vencimento": "2026-07-10",
+          "dias_atraso": 71,
+          "saldo": 230
+        },
+        {
+          "pagador": "Fernanda Cristina Prado de Oliveira (cenário)",
+          "beneficiarios": "Estudante 05 (cenário)",
+          "vencimento": "2026-10-10",
+          "dias_atraso": 63,
+          "saldo": 460
+        },
+        {
+          "pagador": "Maria Aparecida dos Santos Figueiredo (cenário)",
+          "beneficiarios": "Estudante 06 (cenário)",
+          "vencimento": "2026-09-10",
+          "dias_atraso": 55,
+          "saldo": 690
+        },
+        {
+          "pagador": "João Pedro Albuquerque de Vasconcelos (cenário)",
+          "beneficiarios": "Estudante 07 (cenário)",
+          "vencimento": "2026-08-10",
+          "dias_atraso": 47,
+          "saldo": 230
+        },
+        {
+          "pagador": "Ana Beatriz Cavalcanti Monteiro da Silva (cenário)",
+          "beneficiarios": "Estudante 08 (cenário)",
+          "vencimento": "2026-07-10",
+          "dias_atraso": 39,
+          "saldo": 460
+        },
+        {
+          "pagador": "Carlos Eduardo Nogueira Bittencourt (cenário)",
+          "beneficiarios": "Estudante 09 (cenário)",
+          "vencimento": "2026-10-10",
+          "dias_atraso": 31,
+          "saldo": 690
+        },
+        {
+          "pagador": "Fernanda Cristina Prado de Oliveira (cenário)",
+          "beneficiarios": "Estudante 10 (cenário)",
+          "vencimento": "2026-09-10",
+          "dias_atraso": 23,
+          "saldo": 230
+        }
+      ]
+    },
+    "saldoVencido": {
+      "item": "saldo_vencido",
+      "columns": [
+        {
+          "name": "saldo",
+          "label": "Saldo vencido",
+          "type": "money"
+        },
+        {
+          "name": "pagadores",
+          "label": "Pagadores",
+          "type": "number"
+        }
+      ],
+      "rows": [
+        {
+          "saldo": 18420,
+          "pagadores": 23
+        }
+      ]
+    },
+    "atrasoPorFaixa": {
+      "item": "atraso_por_faixa",
+      "columns": [
+        {
+          "name": "faixa",
+          "label": "Faixa",
+          "type": "text"
+        },
+        {
+          "name": "saldo",
+          "label": "Saldo vencido",
+          "type": "money"
+        },
+        {
+          "name": "parcelas",
+          "label": "Parcelas",
+          "type": "number"
+        }
+      ],
+      "rows": [
+        {
+          "faixa": "16-30 dias",
+          "saldo": 5200,
+          "parcelas": 21
+        },
+        {
+          "faixa": "1-15 dias",
+          "saldo": 3100,
+          "parcelas": 14
+        },
+        {
+          "faixa": "61-90 dias",
+          "saldo": 2900,
+          "parcelas": 9
+        },
+        {
+          "faixa": "Mais de 90 dias",
+          "saldo": 4400,
+          "parcelas": 12
+        },
+        {
+          "faixa": "31-60 dias",
+          "saldo": 2820,
+          "parcelas": 8
+        }
+      ]
+    },
+    "frequenciaMensal": {
+      "item": "frequencia_semanal",
+      "columns": [
+        {
+          "name": "mes",
+          "label": "Mês",
+          "type": "date"
+        },
+        {
+          "name": "aulas",
+          "label": "Aulas dadas",
+          "type": "number"
+        },
+        {
+          "name": "frequencia_pct",
+          "label": "Frequência",
+          "type": "percent"
+        }
+      ],
+      "rows": [
+        {
+          "mes": "2025-01",
+          "aulas": 60,
+          "frequencia_pct": 85.5
+        },
+        {
+          "mes": "2025-02",
+          "aulas": 83,
+          "frequencia_pct": 87.5
+        },
+        {
+          "mes": "2025-03",
+          "aulas": 186,
+          "frequencia_pct": 89.5
+        },
+        {
+          "mes": "2025-04",
+          "aulas": 209,
+          "frequencia_pct": 86
+        },
+        {
+          "mes": "2025-05",
+          "aulas": 192,
+          "frequencia_pct": 88
+        },
+        {
+          "mes": "2025-06",
+          "aulas": 215,
+          "frequencia_pct": 90
+        },
+        {
+          "mes": "2025-07",
+          "aulas": 198,
+          "frequencia_pct": 86.5
+        },
+        {
+          "mes": "2025-08",
+          "aulas": 181,
+          "frequencia_pct": 88.5
+        },
+        {
+          "mes": "2025-09",
+          "aulas": 204,
+          "frequencia_pct": 90.5
+        },
+        {
+          "mes": "2025-10",
+          "aulas": 187,
+          "frequencia_pct": 87
+        },
+        {
+          "mes": "2025-11",
+          "aulas": 210,
+          "frequencia_pct": 89
+        },
+        {
+          "mes": "2025-12",
+          "aulas": 193,
+          "frequencia_pct": 85.5
+        },
+        {
+          "mes": "2026-01",
+          "aulas": 96,
+          "frequencia_pct": 87.5
+        },
+        {
+          "mes": "2026-02",
+          "aulas": 79,
+          "frequencia_pct": 91
+        },
+        {
+          "mes": "2026-03",
+          "aulas": 182,
+          "frequencia_pct": 87.5
+        },
+        {
+          "mes": "2026-04",
+          "aulas": 205,
+          "frequencia_pct": 89.5
+        },
+        {
+          "mes": "2026-05",
+          "aulas": 188,
+          "frequencia_pct": 91.5
+        },
+        {
+          "mes": "2026-06",
+          "aulas": 211,
+          "frequencia_pct": 88
+        },
+        {
+          "mes": "2026-07",
+          "aulas": 194,
+          "frequencia_pct": 90
+        },
+        {
+          "mes": "2026-08",
+          "aulas": 217,
+          "frequencia_pct": 92
+        },
+        {
+          "mes": "2026-09",
+          "aulas": 200,
+          "frequencia_pct": 88.5
+        },
+        {
+          "mes": "2026-10",
+          "aulas": 183,
+          "frequencia_pct": 90.5
+        },
+        {
+          "mes": "2026-11",
+          "aulas": 206,
+          "frequencia_pct": 87
+        },
+        {
+          "mes": "2026-12",
+          "aulas": 189,
+          "frequencia_pct": 89
+        }
+      ],
+      "period": {
+        "kind": "months",
+        "from": "2025-01",
+        "to": "2026-12"
+      }
+    },
+    "mediasTurma": {
+      "item": "medias_turma",
+      "columns": [
+        {
+          "name": "turma",
+          "label": "Turma",
+          "type": "text"
+        },
+        {
+          "name": "docente",
+          "label": "Docente",
+          "type": "text"
+        },
+        {
+          "name": "alunos",
+          "label": "Alunos",
+          "type": "number"
+        },
+        {
+          "name": "frequencia_pct",
+          "label": "Frequência",
+          "type": "percent"
+        },
+        {
+          "name": "nota_media",
+          "label": "Nota média",
+          "type": "number"
+        }
+      ],
+      "rows": [
+        {
+          "turma": "KIDS1-SEG/QUA-18:00",
+          "docente": "Maria Aparecida dos Santos Figueiredo (cenário)",
+          "alunos": 4,
+          "frequencia_pct": 82,
+          "nota_media": 6.5
+        },
+        {
+          "turma": "KIDS2-TER/QUI-19:00",
+          "docente": "João Pedro Albuquerque de Vasconcelos (cenário)",
+          "alunos": 11,
+          "frequencia_pct": 95,
+          "nota_media": 7.6
+        },
+        {
+          "turma": "KIDS3-SAB-20:00",
+          "docente": "Ana Beatriz Cavalcanti Monteiro da Silva (cenário)",
+          "alunos": 7,
+          "frequencia_pct": 91,
+          "nota_media": 8.7
+        },
+        {
+          "turma": "KIDS4-SEG/QUA-21:00",
+          "docente": "Carlos Eduardo Nogueira Bittencourt (cenário)",
+          "alunos": 14,
+          "frequencia_pct": 87,
+          "nota_media": 6.8
+        },
+        {
+          "turma": "TEENS1-TER/QUI-18:00",
+          "docente": "Fernanda Cristina Prado de Oliveira (cenário)",
+          "alunos": 10,
+          "frequencia_pct": 83,
+          "nota_media": 7.9
+        },
+        {
+          "turma": "TEENS2-SAB-19:00",
+          "docente": "Maria Aparecida dos Santos Figueiredo (cenário)",
+          "alunos": 6,
+          "frequencia_pct": 96,
+          "nota_media": 9
+        },
+        {
+          "turma": "TEENS3-SEG/QUA-20:00",
+          "docente": "João Pedro Albuquerque de Vasconcelos (cenário)",
+          "alunos": 13,
+          "frequencia_pct": 92,
+          "nota_media": 7.1
+        },
+        {
+          "turma": "TEENS4-TER/QUI-21:00",
+          "docente": "Ana Beatriz Cavalcanti Monteiro da Silva (cenário)",
+          "alunos": 9,
+          "frequencia_pct": 88,
+          "nota_media": 8.2
+        },
+        {
+          "turma": "TEENS5-SAB-18:00",
+          "docente": "Carlos Eduardo Nogueira Bittencourt (cenário)",
+          "alunos": 5,
+          "frequencia_pct": 84,
+          "nota_media": 9.3
+        },
+        {
+          "turma": "TEENS6-SEG/QUA-19:00",
+          "docente": "Fernanda Cristina Prado de Oliveira (cenário)",
+          "alunos": 12,
+          "frequencia_pct": 97,
+          "nota_media": 7.4
+        },
+        {
+          "turma": "ADULTS1-TER/QUI-20:00",
+          "docente": "Maria Aparecida dos Santos Figueiredo (cenário)",
+          "alunos": 8,
+          "frequencia_pct": 93,
+          "nota_media": 8.5
+        },
+        {
+          "turma": "ADULTS2-SAB-21:00",
+          "docente": "João Pedro Albuquerque de Vasconcelos (cenário)",
+          "alunos": 4,
+          "frequencia_pct": 89,
+          "nota_media": 6.6
+        },
+        {
+          "turma": "ADULTS3-SEG/QUA-18:00",
+          "docente": "Ana Beatriz Cavalcanti Monteiro da Silva (cenário)",
+          "alunos": 11,
+          "frequencia_pct": 85,
+          "nota_media": 7.7
+        },
+        {
+          "turma": "ADULTS4-TER/QUI-19:00",
+          "docente": "Carlos Eduardo Nogueira Bittencourt (cenário)",
+          "alunos": 7,
+          "frequencia_pct": 98,
+          "nota_media": 8.8
+        },
+        {
+          "turma": "ADULTS5-SAB-20:00",
+          "docente": "Fernanda Cristina Prado de Oliveira (cenário)",
+          "alunos": 14,
+          "frequencia_pct": 94,
+          "nota_media": 6.9
+        },
+        {
+          "turma": "ADULTS6-SEG/QUA-21:00",
+          "docente": "Maria Aparecida dos Santos Figueiredo (cenário)",
+          "alunos": 10,
+          "frequencia_pct": 90,
+          "nota_media": 8
+        },
+        {
+          "turma": "CONVERSATION1-TER/QUI-18:00",
+          "docente": "João Pedro Albuquerque de Vasconcelos (cenário)",
+          "alunos": 6,
+          "frequencia_pct": 86,
+          "nota_media": 9.1
+        },
+        {
+          "turma": "CONVERSATION2-SAB-19:00",
+          "docente": "Ana Beatriz Cavalcanti Monteiro da Silva (cenário)",
+          "alunos": 13,
+          "frequencia_pct": 82,
+          "nota_media": 7.2
+        },
+        {
+          "turma": "BUSINESSENGLISH-SEG/QUA-20:00",
+          "docente": "Carlos Eduardo Nogueira Bittencourt (cenário)",
+          "alunos": 9,
+          "frequencia_pct": 95,
+          "nota_media": 8.3
+        },
+        {
+          "turma": "PREPARATÓRIOPARAEXAMES-TER/QUI-21:00",
+          "docente": "Fernanda Cristina Prado de Oliveira (cenário)",
+          "alunos": 5,
+          "frequencia_pct": 91,
+          "nota_media": 9.4
+        },
+        {
+          "turma": "KIDS1-SAB-18:00",
+          "docente": "Maria Aparecida dos Santos Figueiredo (cenário)",
+          "alunos": 12,
+          "frequencia_pct": 87,
+          "nota_media": 7.5
+        },
+        {
+          "turma": "KIDS2-SEG/QUA-19:00",
+          "docente": "João Pedro Albuquerque de Vasconcelos (cenário)",
+          "alunos": 8,
+          "frequencia_pct": 83,
+          "nota_media": 8.6
+        },
+        {
+          "turma": "KIDS3-TER/QUI-20:00",
+          "docente": "Ana Beatriz Cavalcanti Monteiro da Silva (cenário)",
+          "alunos": 4,
+          "frequencia_pct": 96,
+          "nota_media": 6.7
+        },
+        {
+          "turma": "KIDS4-SAB-21:00",
+          "docente": "Carlos Eduardo Nogueira Bittencourt (cenário)",
+          "alunos": 11,
+          "frequencia_pct": 92,
+          "nota_media": 7.8
+        },
+        {
+          "turma": "TEENS1-SEG/QUA-18:00",
+          "docente": "Fernanda Cristina Prado de Oliveira (cenário)",
+          "alunos": 7,
+          "frequencia_pct": 88,
+          "nota_media": 8.9
+        },
+        {
+          "turma": "TEENS2-TER/QUI-19:00",
+          "docente": "Maria Aparecida dos Santos Figueiredo (cenário)",
+          "alunos": 14,
+          "frequencia_pct": 84,
+          "nota_media": 7
+        },
+        {
+          "turma": "TEENS3-SAB-20:00",
+          "docente": "João Pedro Albuquerque de Vasconcelos (cenário)",
+          "alunos": 10,
+          "frequencia_pct": 97,
+          "nota_media": 8.1
+        },
+        {
+          "turma": "TEENS4-SEG/QUA-21:00",
+          "docente": "Ana Beatriz Cavalcanti Monteiro da Silva (cenário)",
+          "alunos": 6,
+          "frequencia_pct": 93,
+          "nota_media": 9.2
+        },
+        {
+          "turma": "TEENS5-TER/QUI-18:00",
+          "docente": "Carlos Eduardo Nogueira Bittencourt (cenário)",
+          "alunos": 13,
+          "frequencia_pct": 89,
+          "nota_media": 7.3
+        },
+        {
+          "turma": "TEENS6-SAB-19:00",
+          "docente": "Fernanda Cristina Prado de Oliveira (cenário)",
+          "alunos": 9,
+          "frequencia_pct": 85,
+          "nota_media": 8.4
+        },
+        {
+          "turma": "ADULTS1-SEG/QUA-20:00",
+          "docente": "Maria Aparecida dos Santos Figueiredo (cenário)",
+          "alunos": 5,
+          "frequencia_pct": 98,
+          "nota_media": 6.5
+        },
+        {
+          "turma": "ADULTS2-TER/QUI-21:00",
+          "docente": "João Pedro Albuquerque de Vasconcelos (cenário)",
+          "alunos": 12,
+          "frequencia_pct": 94,
+          "nota_media": 7.6
+        },
+        {
+          "turma": "ADULTS3-SAB-18:00",
+          "docente": "Ana Beatriz Cavalcanti Monteiro da Silva (cenário)",
+          "alunos": 8,
+          "frequencia_pct": 90,
+          "nota_media": 8.7
+        },
+        {
+          "turma": "ADULTS4-SEG/QUA-19:00",
+          "docente": "Carlos Eduardo Nogueira Bittencourt (cenário)",
+          "alunos": 4,
+          "frequencia_pct": 86,
+          "nota_media": 6.8
+        },
+        {
+          "turma": "ADULTS5-TER/QUI-20:00",
+          "docente": "Fernanda Cristina Prado de Oliveira (cenário)",
+          "alunos": 11,
+          "frequencia_pct": 82,
+          "nota_media": 7.9
+        },
+        {
+          "turma": "ADULTS6-SAB-21:00",
+          "docente": "Maria Aparecida dos Santos Figueiredo (cenário)",
+          "alunos": 7,
+          "frequencia_pct": 95,
+          "nota_media": 9
+        },
+        {
+          "turma": "CONVERSATION1-SEG/QUA-18:00",
+          "docente": "João Pedro Albuquerque de Vasconcelos (cenário)",
+          "alunos": 14,
+          "frequencia_pct": 91,
+          "nota_media": 7.1
+        },
+        {
+          "turma": "CONVERSATION2-TER/QUI-19:00",
+          "docente": "Ana Beatriz Cavalcanti Monteiro da Silva (cenário)",
+          "alunos": 10,
+          "frequencia_pct": 87,
+          "nota_media": 8.2
+        },
+        {
+          "turma": "BUSINESSENGLISH-SAB-20:00",
+          "docente": "Carlos Eduardo Nogueira Bittencourt (cenário)",
+          "alunos": 6,
+          "frequencia_pct": 83,
+          "nota_media": 9.3
+        },
+        {
+          "turma": "PREPARATÓRIOPARAEXAMES-SEG/QUA-21:00",
+          "docente": "Fernanda Cristina Prado de Oliveira (cenário)",
+          "alunos": 13,
+          "frequencia_pct": 96,
+          "nota_media": 7.4
+        },
+        {
+          "turma": "KIDS1-TER/QUI-18:00",
+          "docente": "Maria Aparecida dos Santos Figueiredo (cenário)",
+          "alunos": 9,
+          "frequencia_pct": 92,
+          "nota_media": 8.5
+        },
+        {
+          "turma": "KIDS2-SAB-19:00",
+          "docente": "João Pedro Albuquerque de Vasconcelos (cenário)",
+          "alunos": 5,
+          "frequencia_pct": 88,
+          "nota_media": 6.6
+        },
+        {
+          "turma": "KIDS3-SEG/QUA-20:00",
+          "docente": "Ana Beatriz Cavalcanti Monteiro da Silva (cenário)",
+          "alunos": 12,
+          "frequencia_pct": 84,
+          "nota_media": 7.7
+        },
+        {
+          "turma": "KIDS4-TER/QUI-21:00",
+          "docente": "Carlos Eduardo Nogueira Bittencourt (cenário)",
+          "alunos": 8,
+          "frequencia_pct": 97,
+          "nota_media": 8.8
+        },
+        {
+          "turma": "TEENS1-SAB-18:00",
+          "docente": "Fernanda Cristina Prado de Oliveira (cenário)",
+          "alunos": 4,
+          "frequencia_pct": 93,
+          "nota_media": 6.9
+        },
+        {
+          "turma": "TEENS2-SEG/QUA-19:00",
+          "docente": "Maria Aparecida dos Santos Figueiredo (cenário)",
+          "alunos": 11,
+          "frequencia_pct": 89,
+          "nota_media": 8
+        },
+        {
+          "turma": "TEENS3-TER/QUI-20:00",
+          "docente": "João Pedro Albuquerque de Vasconcelos (cenário)",
+          "alunos": 7,
+          "frequencia_pct": 85,
+          "nota_media": 9.1
+        },
+        {
+          "turma": "TEENS4-SAB-21:00",
+          "docente": "Ana Beatriz Cavalcanti Monteiro da Silva (cenário)",
+          "alunos": 14,
+          "frequencia_pct": 98,
+          "nota_media": 7.2
+        },
+        {
+          "turma": "TEENS5-SEG/QUA-18:00",
+          "docente": "Carlos Eduardo Nogueira Bittencourt (cenário)",
+          "alunos": 10,
+          "frequencia_pct": 94,
+          "nota_media": 8.3
+        },
+        {
+          "turma": "TEENS6-TER/QUI-19:00",
+          "docente": "Fernanda Cristina Prado de Oliveira (cenário)",
+          "alunos": 6,
+          "frequencia_pct": 90,
+          "nota_media": 9.4
+        }
+      ]
+    }
+  },
+  "conversations": {
+    "dense": [
+      {
+        "questionId": "cenario-q1",
+        "question": "Como evoluíram as aulas dadas e a frequência nos últimos 24 meses?",
+        "answerId": "cenario-a1",
+        "text": "Cenário do laboratório (dados sintéticos): 24 meses de aulas dadas e frequência média.",
+        "reads": [
+          {
+            "id": "1",
+            "title": "Frequência por mês",
+            "result": "frequenciaMensal"
+          }
+        ],
+        "blocks": [
+          {
+            "type": "stat",
+            "result": "1",
+            "label": "Aulas dadas no período",
+            "column": "aulas",
+            "aggregate": "sum"
+          },
+          {
+            "type": "stat",
+            "result": "1",
+            "label": "Frequência no último mês",
+            "column": "frequencia_pct",
+            "aggregate": "last"
+          },
+          {
+            "type": "chart",
+            "result": "1",
+            "title": "Aulas dadas e frequência por mês",
+            "x": "mes",
+            "series": [
+              {
+                "column": "aulas",
+                "mark": "bar"
+              },
+              {
+                "column": "frequencia_pct",
+                "mark": "line",
+                "axis": "right"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "questionId": "cenario-q2",
+        "question": "Quantos alunos aguardam turma em cada estágio?",
+        "answerId": "cenario-a2",
+        "text": "Cenário do laboratório (dados sintéticos): fila por estágio em 20 estágios.",
+        "reads": [
+          {
+            "id": "1",
+            "title": "Demanda por estágio",
+            "result": "demanda"
+          }
+        ],
+        "blocks": [
+          {
+            "type": "stat",
+            "result": "1",
+            "label": "Na fila regular",
+            "column": "fila_regular",
+            "aggregate": "sum"
+          },
+          {
+            "type": "stat",
+            "result": "1",
+            "label": "Entradas PPT",
+            "column": "entradas_ppt",
+            "aggregate": "sum"
+          },
+          {
+            "type": "chart",
+            "result": "1",
+            "title": "Fila e entradas PPT por estágio",
+            "x": "estagio",
+            "series": [
+              {
+                "column": "fila_regular",
+                "mark": "bar"
+              },
+              {
+                "column": "entradas_ppt",
+                "mark": "bar"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "questionId": "cenario-q3",
+        "question": "Quais turmas têm a frequência mais baixa, com docente e nota média?",
+        "answerId": "cenario-a3",
+        "text": "Cenário do laboratório (dados sintéticos): 50 turmas, da menor frequência para a maior.",
+        "reads": [
+          {
+            "id": "1",
+            "title": "Médias por turma",
+            "result": "mediasTurma"
+          }
+        ],
+        "blocks": [
+          {
+            "type": "stat",
+            "result": "1",
+            "label": "Turmas",
+            "column": "turma",
+            "aggregate": "count"
+          },
+          {
+            "type": "stat",
+            "result": "1",
+            "label": "Menor frequência",
+            "column": "frequencia_pct",
+            "aggregate": "min"
+          },
+          {
+            "type": "table",
+            "result": "1",
+            "columns": ["turma", "docente", "alunos", "frequencia_pct", "nota_media"],
+            "sortBy": {
+              "column": "frequencia_pct",
+              "direction": "asc"
+            }
+          }
+        ]
+      }
+    ],
+    "sparse": [
+      {
+        "questionId": "cenario-q4",
+        "question": "Como estão frequência e notas por faixa etária neste semestre?",
+        "answerId": "cenario-a4",
+        "text": "Cenário do laboratório (dados sintéticos): o semestre começou e ainda não há chamada nem notas.",
+        "reads": [
+          {
+            "id": "1",
+            "title": "Indicadores pedagógicos",
+            "result": "indicadoresParciais"
+          }
+        ],
+        "blocks": [
+          {
+            "type": "stat",
+            "result": "1",
+            "label": "Alunos no semestre",
+            "column": "alunos",
+            "aggregate": "sum"
+          },
+          {
+            "type": "stat",
+            "result": "1",
+            "label": "Frequência média",
+            "column": "frequencia_pct",
+            "aggregate": "mean"
+          },
+          {
+            "type": "chart",
+            "result": "1",
+            "x": "faixa_etaria",
+            "series": [
+              {
+                "column": "frequencia_pct",
+                "mark": "bar",
+                "label": "Frequência"
+              },
+              {
+                "column": "nota_media",
+                "mark": "bar",
+                "label": "Nota média"
+              }
+            ]
+          },
+          {
+            "type": "table",
+            "result": "1",
+            "columns": ["faixa_etaria", "alunos", "frequencia_pct", "nota_media", "ocorrencias"]
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -126,11 +126,15 @@ function Comparison({
       : PERCENT_SCALE;
   return (
     <ChartPanel
-      title={formatMessage(
-        copyPt.formatPer,
-        metricLabels[metric],
-        group === "teacher" ? "professor" : copyPt.ageRange2,
-      )}
+      title={
+        group === "teacher" && metric === "score"
+          ? copyPt.scoreByTeacher
+          : formatMessage(
+              copyPt.formatPer,
+              metricLabels[metric],
+              group === "teacher" ? "professor" : copyPt.ageRange2,
+            )
+      }
       note={metricNotes[metric]}
     >
       <div className={styles.bars}>

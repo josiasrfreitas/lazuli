@@ -42,6 +42,7 @@ const EXPECTED: Record<GuardedPage, string[]> = {
   "/laboratorio/chat-elements": ["SYSTEM_ADMIN"],
   "/laboratorio/respostas": ["SYSTEM_ADMIN"],
   "/laboratorio/inicio": ["SYSTEM_ADMIN"],
+  "/laboratorio/inicio-alternativas": ["SYSTEM_ADMIN"],
   "/laboratorio/inicio-real": ["SYSTEM_ADMIN"],
   "/laboratorio/analytics-volume": ["SYSTEM_ADMIN"],
   "/organizacao": ADMINISTRATIVE,

@@ -9,6 +9,8 @@ import { getStaffIdentity } from "@lazuli/auth/server";
 import { createServiceLogger, requestIdFromHeaders, withCheckpoint } from "@lazuli/logging";
 import { EmptyState } from "@lazuli/ui";
 
+import { Landing } from "~/features/inicio/home/landing";
+import { toDateOnlySaoPaulo } from "~/lib/format";
 import { AdminHome, type InitialDashboardData } from "~/features/admin-home/home";
 
 import { homeHrefFor } from "~/components/app-shell/nav-items";
@@ -24,7 +26,7 @@ export const metadata: Metadata = { title: copyPt.home };
 export default async function HomePage({
   searchParams,
 }: {
-  searchParams: Promise<{ entrada?: string }>;
+  searchParams: Promise<{ entrada?: string; painel?: string }>;
 }): Promise<ReactNode> {
   const requestHeaders = await headers();
   const requestLogger = logger.child({
@@ -51,6 +53,26 @@ export default async function HomePage({
 
   if (isAdministrativeRole(identity.role)) {
     const params = await searchParams;
+    if (params.painel !== "1") {
+      const now = new Date();
+      return (
+        <Landing
+          arriving={params.entrada === "1"}
+          person={{
+            personId: identity.id,
+            role: identity.role,
+            name: identity.name,
+            today: toDateOnlySaoPaulo(now),
+            todayLabel: now.toLocaleDateString("pt-BR", {
+              weekday: "long",
+              day: "numeric",
+              month: "long",
+              timeZone: "America/Sao_Paulo",
+            }),
+          }}
+        />
+      );
+    }
     const initial = await loadDashboardInitialData(identity, requestLogger);
     return (
       <AdminHome
