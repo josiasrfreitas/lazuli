@@ -130,6 +130,10 @@ void it("opens the SYSTEM_ADMIN usage sheet with the loaded settings form", asyn
   await openOverlay(<UsageSheet />, (dialog) => {
     assert.ok(dialog.querySelector('form [aria-label="Modelo padrão"]'));
     assert.match(dialog.textContent ?? "", /Orçamento mensal/u);
+    assert.match(
+      dialog.textContent ?? "",
+      /reserva máxima.*tabela de preços local.*cobrado pelo provedor pode variar/u,
+    );
     assert.ok(dialog.querySelector('input[type="month"]'));
   });
 });

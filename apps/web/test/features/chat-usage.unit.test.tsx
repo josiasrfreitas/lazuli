@@ -15,7 +15,7 @@ Object.assign(globalThis, { React });
 // Wednesday 2026-12-16, 12:00 in São Paulo.
 const NOW = new Date("2026-12-16T15:00:00Z");
 const PERSON: ChatOwnUsage = {
-  monthResetsAt: null,
+  available: false,
   week: { fraction: 1, reached: true, resetsAt: "2026-12-21T03:00:00.000Z" },
   blockedBy: "week",
 };

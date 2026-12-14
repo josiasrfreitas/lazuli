@@ -5,6 +5,9 @@ import { MockLanguageModelV4 } from "ai/test";
 import { createCaller, type Context, type StaffUser } from "@lazuli/api";
 import { db } from "@lazuli/db";
 
+import { createChatLanguageModel } from "@lazuli/integrations/chat-model";
+import { RESERVATION_TTL_MS } from "../../src/chat/budget.js";
+import { prismaChatStore } from "../../src/chat/store.js";
 import { readDailyAllowance } from "../../src/chat/allowance.js";
 import { DEFAULT_CHAT_SETTINGS, readChatSettings } from "../../src/chat/settings.js";
 import { createChatResponder } from "../../src/chat/transport.js";
@@ -14,6 +17,7 @@ import {
   revenueCallStep,
   scriptedChatModel,
   SLOW_CHUNK_DELAY_MS,
+  type StreamPart,
   slowTextStep,
   textStep,
   toolCallStep,
@@ -88,6 +92,7 @@ void it("records the session, the question, the answer with its tool calls, and 
   });
   const [usage] = await waitForUsage(1);
   assert.equal(usage?.status, "finished");
+  assert.equal(usage?.uncertainUsd, null);
   const session = await db.chatSession.findUniqueOrThrow({
     where: { id: sessionId ?? "" },
     include: { messages: { orderBy: { position: "asc" }, include: { toolCalls: true } } },
@@ -491,10 +496,12 @@ void it("counts the running answer and keeps the first step when the second thro
   await readUiChunks(response);
   const [row] = await waitForUsage(1);
   assert.deepEqual(snapshots, [
-    ["running", 0, 0, 0],
-    ["running", 120, 30, 0.000027],
+    ["running", 0, 0, 0.0096],
+    ["running", 120, 30, 0.0072 + 0.000027],
   ]);
   assert.equal(Number(row?.reservedUsd), 0);
+  assert.equal(Number(row?.uncertainUsd), 0.0024);
+  assert.equal(row?.modelRequests, 2);
   assert.deepEqual([row?.status, row?.inputTokens, row?.outputTokens], ["failed", 120, 30]);
 });
 
@@ -560,4 +567,175 @@ void it("rebuilds the last six stored turns as text only", async () => {
   assert.match(prompt, /Pergunta 2/u);
   assert.match(prompt, /Resposta 7/u);
   await waitForUsage(8);
+});
+
+const PRIVATE_QUESTION = "pergunta-que-nao-pode-vazar";
+function interruptedResponse(): Response {
+  const chunks = [
+    { type: "response.output_item.added", output_index: 0, item: { type: "message", id: "msg" } },
+    {
+      type: "response.output_text.delta",
+      output_index: 0,
+      item_id: "msg",
+      delta: "Resposta parcial",
+    },
+  ];
+  const body = new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      const next = chunks.shift();
+      if (next) {
+        controller.enqueue(new TextEncoder().encode("data: " + JSON.stringify(next) + "\n\n"));
+        return;
+      }
+      await new Promise((resolve) => setTimeout(resolve, SLOW_CHUNK_DELAY_MS));
+      controller.error(new Error(PRIVATE_QUESTION));
+    },
+  });
+  return new Response(body, { status: 200, headers: { "content-type": "text/event-stream" } });
+}
+void it("sanitizes a provider HTTP 200 dropped after a text delta and settles uncertain cost", async () => {
+  const responder = createChatResponder({
+    isConfigured: () => true,
+    createModel: (id) =>
+      createChatLanguageModel(id, {
+        source: { OPENAI_API_KEY: "test-only" },
+        fetch: () => Promise.resolve(interruptedResponse()),
+      }),
+  });
+  const response = await responder(context, chatRequest({ question: PRIVATE_QUESTION }));
+  assert.equal(response.status, 200);
+  const text = await response.text();
+  assert.match(text, /Resposta parcial/u);
+  assert.match(text, /Não foi possível gerar a resposta/u);
+  assert.doesNotMatch(
+    text,
+    /pergunta-que-nao-pode-vazar|requestBodyValues|AI_APICallError|test-only/u,
+  );
+  const [row] = await waitForUsage(1);
+  assert.equal(row?.status, "failed");
+  assert.equal(Number(row?.reservedUsd), 0);
+  assert.equal(Number(row?.uncertainUsd), 0.0024);
+  const settings = await createCaller(context).chat.readSettings();
+  assert.equal(settings.amounts.week.estimatedCostUsd, 0.0024);
+});
+
+void it("records missing token usage as uncertain on an otherwise completed response", async () => {
+  const step = textStep("Tudo bem.", ANSWER_STEP_USAGE);
+  const stream = step.stream.pipeThrough(
+    new TransformStream<StreamPart>({
+      transform(part, controller) {
+        if (part.type === "finish") {
+          part.usage.inputTokens.total = undefined;
+          part.usage.outputTokens.total = undefined;
+        }
+        controller.enqueue(part);
+      },
+    }),
+  );
+  await ask({ steps: [{ ...step, stream }], body: { question: QUESTION } });
+  const [row] = await waitForUsage(1);
+  assert.equal(row?.status, "finished");
+  assert.equal(Number(row?.uncertainUsd), 0.0024);
+});
+
+void it("counts an abandoned reservation in the meter and admission until expiry", async () => {
+  const store = prismaChatStore(db);
+  const turn = await store.startTurn({
+    staffUser: systemAdmin,
+    sessionId: undefined,
+    simulatedProfile: null,
+    question: QUESTION,
+    modelId: "gpt-6.2-sol",
+    shareTraffic: false,
+    now: NOW,
+  });
+  assert.ok(turn && "messageId" in turn);
+  const where = { id: "singleton" };
+  const previous = await db.chatSettings.findUnique({ where });
+  const admin = createCaller(context);
+  try {
+    await admin.chat.saveSettings({ ...DEFAULT_CHAT_SETTINGS, overridePoolUsd: 0.1 });
+    const usage = await admin.chat.myUsage();
+    assert.equal(usage.blockedBy, "month");
+    assert.equal(usage.week.fraction, 1);
+    const request = {
+      steps: [textStep("Depois", ANSWER_STEP_USAGE)],
+      body: { question: QUESTION },
+    };
+    const refused = await ask(request);
+    assert.equal(refused.status, 429);
+    const beforeExpiry = await createCaller({
+      ...context,
+      now: new Date(NOW.getTime() + RESERVATION_TTL_MS - 1),
+    }).chat.myUsage();
+    assert.equal(beforeExpiry.blockedBy, "month");
+    const later = { ...context, now: new Date(NOW.getTime() + RESERVATION_TTL_MS) };
+    const renewed = await createCaller(later).chat.myUsage();
+    assert.equal(renewed.week.fraction, 0);
+    assert.equal(renewed.blockedBy, null);
+    const admitted = await ask({ ...request, as: later });
+    assert.equal(admitted.status, 200);
+    const rows = await waitForUsage(2);
+    assert.equal(rows[0]?.finishReason, "expired");
+    assert.equal(Number(rows[0]?.reservedUsd), 0);
+  } finally {
+    await db.chatSettings.deleteMany({ where });
+    if (previous) await db.chatSettings.create({ data: previous });
+  }
+});
+
+void it("hides school exhaustion from staff status and usage while retaining the administrator reason", async (testContext) => {
+  testContext.mock.property(process, "env", {});
+  const staff = createCaller({ ...context, staffUser: otherAdmin });
+  const unavailable = { status: await staff.chat.status(), usage: await staff.chat.myUsage() };
+  testContext.mock.restoreAll();
+  testContext.mock.property(process, "env", { OPENAI_API_KEY: "test-only" });
+  await ask({ steps: [textStep("Ok", ANSWER_STEP_USAGE)], body: { question: QUESTION } });
+  await waitForUsage(1);
+  await db.chatUsage.updateMany({
+    where: { staffUserId: systemAdmin.id },
+    data: { outputTokens: 160_000_000 },
+  });
+  for (const role of ["ADMIN", "COORDINATOR", "SECRETARY", "TEACHER"] as const) {
+    const caller = createCaller({ ...context, staffUser: { ...otherAdmin, role } });
+    const status = await caller.chat.status();
+    const usage = await caller.chat.myUsage();
+    assert.equal(status.available, false);
+    assert.equal(usage.available, false);
+    assert.equal(usage.blockedBy, null);
+    assert.doesNotMatch(JSON.stringify([usage, status]), /month|2027-01-01|budget/iu);
+  }
+  assert.deepEqual(
+    { status: await staff.chat.status(), usage: await staff.chat.myUsage() },
+    unavailable,
+  );
+  const administratorStatus = await createCaller(context).chat.status();
+  assert.equal(administratorStatus.blockedBy, "month");
+  assert.equal(administratorStatus.available, false);
+  const admin = await createCaller(context).chat.myUsage();
+  assert.equal(admin.blockedBy, "month");
+  assert.equal(admin.monthResetsAt, "2027-01-01T03:00:00.000Z");
+});
+
+void it("PostgreSQL permits tool reads but rejects a write in the tool transaction", async () => {
+  const store = prismaChatStore(db);
+  const row = await store.readTool((tx) =>
+    tx.user.findUniqueOrThrow({ where: { id: systemAdmin.id }, select: { id: true } }),
+  );
+  assert.equal(row.id, systemAdmin.id);
+  await assert.rejects(
+    store.readTool(
+      (tx) =>
+        tx.$executeRaw`UPDATE "User" SET "name" = "name" WHERE "id" = ${systemAdmin.id}::uuid`,
+    ),
+    /25006|read-only transaction/iu,
+  );
+  const answer = await ask({
+    steps: [toolCallStep(SEMESTER, TOOL_STEP_USAGE), textStep("Registrada", ANSWER_STEP_USAGE)],
+    body: { question: QUESTION },
+  });
+  assert.equal(answer.status, 200);
+  const [usage] = await waitForUsage(1);
+  assert.equal(usage?.status, "finished");
+  assert.equal(await db.chatToolCall.count({ where: { messageId: usage?.messageId } }), 1);
 });

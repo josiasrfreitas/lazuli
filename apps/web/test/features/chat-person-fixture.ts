@@ -10,7 +10,7 @@ export const personModels: ChatModelOption[] = [
 export const personUsage: ChatOwnUsage = {
   blockedBy: null,
   week: { fraction: 0.37, reached: false, resetsAt: "2026-12-21T03:00:00Z" },
-  monthResetsAt: null,
+  available: true,
 };
 
 export const usageTime = new Date("2026-12-16T15:00:00Z");

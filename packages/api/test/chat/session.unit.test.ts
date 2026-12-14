@@ -90,7 +90,7 @@ void it("exposes only the weekly meter and blocked state to every role", async (
   store.runs = fullWeek();
   const own = await readOwnUsage({ store, staffUser: ADMIN_FIXTURE, now: NOW });
   assert.deepEqual(own, {
-    monthResetsAt: null,
+    available: false,
     week: { fraction: 1, reached: true, resetsAt: "2026-12-21T03:00:00.000Z" },
     blockedBy: "week",
   });
@@ -172,7 +172,8 @@ void it("does not expose another person's spending through myUsage", async () =>
     assert.deepEqual(await read(), before);
     store.runs = [{ staffUserId: "other", createdAt: NOW, costUsd: 75 }];
     const blocked = await read();
-    assert.equal(blocked.blockedBy, "month");
+    assert.equal(blocked.blockedBy, staffUser.role === "SYSTEM_ADMIN" ? "month" : null);
+    assert.equal(blocked.available, false);
   }
 });
 void it("refuses admission if the reservation cannot be persisted", async () => {

@@ -5,7 +5,12 @@ import type { Context, StaffUser } from "@lazuli/api";
 
 import { chatAccessFor, NO_CHAT_ACCESS, type ChatAccess } from "../../src/chat/access.js";
 
-import { CHAT_TOOL_DATA_CLASS, restrictedRead, revenueModelOutput } from "../../src/chat/tools.js";
+import {
+  createChatTools,
+  CHAT_TOOL_DATA_CLASS,
+  restrictedRead,
+  revenueModelOutput,
+} from "../../src/chat/tools.js";
 
 import {
   chatRequest,
@@ -14,6 +19,7 @@ import {
   readUiChunks,
   scriptedChatModel,
   revenueCallStep,
+  toolCallStep,
   textStep,
 } from "../support/chat-test-support.js";
 import { contextFor, TEACHER_FIXTURE } from "../support/support.js";
@@ -196,4 +202,36 @@ void it("suppresses small enrollment groups and projects only approved tool fiel
     months: [{ month: "2026-07", expectedCents: 10, receivedCents: 8, extra: "private" }],
   };
   assert.doesNotMatch(JSON.stringify(revenueModelOutput(result)), /private|:10\b|:8\b/u);
+});
+
+void it("registers exactly the model tools reviewed as read-only", () => {
+  const readOnlyTools = {
+    enrollmentsByMonth: "read-only",
+    revenueByMonth: "read-only",
+  } satisfies Record<keyof ReturnType<typeof createChatTools>, "read-only">;
+  const tools = createChatTools({
+    today: "2026-12-13",
+    access: FULL_ACCESS,
+    readTool: memoryChatStore().readTool,
+  });
+  assert.deepEqual(Object.keys(tools).toSorted(), Object.keys(readOnlyTools).toSorted());
+});
+
+void it("routes each registered execution through the tool read boundary", async () => {
+  const store = memoryChatStore();
+  const read = store.readTool;
+  let calls = 0;
+  store.readTool = (callback) => {
+    calls += 1;
+    return read(callback);
+  };
+  for (const toolStep of [toolCallStep, revenueCallStep]) {
+    const model = scriptedChatModel([toolStep(SEMESTER, USAGE), textStep("Certo.", USAGE)]);
+    const response = await memoryResponder({ createModel: () => model }, store)(
+      systemAdminContext(),
+      chatRequest({ question: QUESTION }),
+    );
+    await readUiChunks(response);
+  }
+  assert.equal(calls, 2);
 });

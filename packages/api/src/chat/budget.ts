@@ -3,8 +3,10 @@ import { chatCostUsd, type ChatModelPrice } from "./models.js";
 import type { ChatLimitState } from "./limits.js";
 export const MAX_MODEL_REQUESTS = 4;
 export const MAX_OUTPUT_TOKENS = 800;
-export function remainingReservation(price: ChatModelPrice, completed: number): number {
-  const maximum = chatCostUsd(
+export const ANSWER_TIMEOUT_MS = 120_000;
+export const RESERVATION_TTL_MS = 900_000; // Fifteen minutes, well beyond the two-minute stream timeout.
+export function stepEstimate(price: ChatModelPrice): number {
+  return chatCostUsd(
     {
       inputTokens: MAX_CHAT_INPUT_TOKENS,
       cacheWriteTokens: MAX_CHAT_INPUT_TOKENS,
@@ -13,7 +15,9 @@ export function remainingReservation(price: ChatModelPrice, completed: number): 
     },
     price,
   );
-  return Math.max(MAX_MODEL_REQUESTS - completed, 0) * maximum;
+}
+export function remainingReservation(price: ChatModelPrice, completed: number): number {
+  return Math.max(MAX_MODEL_REQUESTS - completed, 0) * stepEstimate(price);
 }
 export function admissionLimit(
   state: ChatLimitState,
