@@ -39,6 +39,7 @@
     "@types/node": "catalog:",
     "dotenv": "catalog:",
     "dotenv-cli": "catalog:",
+    "js-tiktoken": "1.0.21",
     "tsx": "catalog:",
     "typescript": "catalog:",
     "typescript6": "npm:@typescript/typescript6@^6.0.2"
