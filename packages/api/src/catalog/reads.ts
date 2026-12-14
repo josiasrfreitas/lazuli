@@ -14,6 +14,11 @@ export const catalogReadRouter = router({
   },
   finance: {
     analytics: financeRouter.analytics, // revenue-totals
+    expenseMonths: financeRouter.expenseMonths, // pending, app SYSTEM_ADMIN + expenses
+    expenseCategories: financeRouter.expenseCategories, // pending, app SYSTEM_ADMIN + expenses
+    payablesPosition: financeRouter.payablesPosition, // pending, app SYSTEM_ADMIN + expenses
+    largestExpenses: financeRouter.largestExpenses, // pending, app SYSTEM_ADMIN + expenses
+    expenseRevenue: financeRouter.expenseRevenue, // pending, app SYSTEM_ADMIN + expenses + revenue-totals
   },
 });
 const createReadCaller = createCallerFactory(catalogReadRouter);

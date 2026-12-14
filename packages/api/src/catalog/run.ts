@@ -92,7 +92,9 @@ export function offered(
   item: Pick<CatalogItem, "provenance">,
 ): boolean {
   return (
-    item.provenance.kind !== "new-pending" || session.client === "app" || session.offersPendingItems
+    item.provenance.kind !== "new-pending" ||
+    session.client === "app" ||
+    (!item.provenance.appOnly && session.offersPendingItems)
   );
 }
 

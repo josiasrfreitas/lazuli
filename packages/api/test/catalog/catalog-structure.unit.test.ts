@@ -106,11 +106,16 @@ void describe("catalog structure", () => {
     );
   });
 
-  void it("exposes exactly the three named queries to catalog items", () => {
+  void it("exposes exactly the named queries to catalog items", () => {
     assert.deepEqual(readQueries().toSorted(), [
       "dashboard.pedagogicalIndicators",
       "dashboard.pedagogicalPeriods",
       "finance.analytics",
+      "finance.expenseCategories",
+      "finance.expenseMonths",
+      "finance.expenseRevenue",
+      "finance.largestExpenses",
+      "finance.payablesPosition",
     ]);
   });
 

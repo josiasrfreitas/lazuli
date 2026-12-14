@@ -31,6 +31,11 @@ const CALLS: Record<string, { key: string; input: JsonValue }> = {
   "indicadores/professor": { key: "indicadores_pedagogicos", input: { groupBy: ["professor"] } },
   receita: { key: "receita_mensal", input: {} },
   "alunos/situacao": { key: "teste_alunos", input: { filters: { situacao: "em_atraso" } } },
+  expenseMonths: { key: "despesas_mensais", input: {} },
+  expenseCategories: { key: "despesas_por_categoria", input: {} },
+  payablesPosition: { key: "posicao_a_pagar", input: {} },
+  largestExpenses: { key: "maiores_despesas", input: {} },
+  expenseRevenue: { key: "despesas_e_receita", input: {} },
   pendente: { key: "teste_pendente", input: {} },
   colaboradores: { key: "teste_colaboradores", input: {} },
 };
@@ -73,6 +78,36 @@ export  pendente               cli     client          client        client     
 export  colaboradores          app     administrative  allowed       allowed             staff-records        staff-records         administrative
 export  colaboradores          chat    client          client        client              client               client                client
 export  colaboradores          cli     client          client        client              client               client                client
+run     expenseMonths          app     administrative  read          pending-validation  pending-validation   pending-validation    administrative
+run     expenseMonths          chat    invalid         invalid       invalid             invalid              invalid               invalid
+run     expenseMonths          cli     invalid         invalid       invalid             invalid              invalid               invalid
+export  expenseMonths          app     administrative  allowed       pending-validation  pending-validation   pending-validation    administrative
+export  expenseMonths          chat    client          client        client              client               client                client
+export  expenseMonths          cli     client          client        client              client               client                client
+run     expenseCategories      app     administrative  read          pending-validation  pending-validation   pending-validation    administrative
+run     expenseCategories      chat    invalid         invalid       invalid             invalid              invalid               invalid
+run     expenseCategories      cli     invalid         invalid       invalid             invalid              invalid               invalid
+export  expenseCategories      app     administrative  allowed       pending-validation  pending-validation   pending-validation    administrative
+export  expenseCategories      chat    client          client        client              client               client                client
+export  expenseCategories      cli     client          client        client              client               client                client
+run     payablesPosition       app     administrative  read          pending-validation  pending-validation   pending-validation    administrative
+run     payablesPosition       chat    invalid         invalid       invalid             invalid              invalid               invalid
+run     payablesPosition       cli     invalid         invalid       invalid             invalid              invalid               invalid
+export  payablesPosition       app     administrative  allowed       pending-validation  pending-validation   pending-validation    administrative
+export  payablesPosition       chat    client          client        client              client               client                client
+export  payablesPosition       cli     client          client        client              client               client                client
+run     largestExpenses        app     administrative  read          pending-validation  pending-validation   pending-validation    administrative
+run     largestExpenses        chat    invalid         invalid       invalid             invalid              invalid               invalid
+run     largestExpenses        cli     invalid         invalid       invalid             invalid              invalid               invalid
+export  largestExpenses        app     administrative  allowed       pending-validation  pending-validation   pending-validation    administrative
+export  largestExpenses        chat    client          client        client              client               client                client
+export  largestExpenses        cli     client          client        client              client               client                client
+run     expenseRevenue         app     administrative  read          pending-validation  pending-validation   pending-validation    administrative
+run     expenseRevenue         chat    invalid         invalid       invalid             invalid              invalid               invalid
+run     expenseRevenue         cli     invalid         invalid       invalid             invalid              invalid               invalid
+export  expenseRevenue         app     administrative  allowed       pending-validation  pending-validation   pending-validation    administrative
+export  expenseRevenue         chat    client          client        client              client               client                client
+export  expenseRevenue         cli     client          client        client              client               client                client
 `;
 
 type Expected = { action: string; call: string; client: ApiClient; cells: Record<Profile, string> };
@@ -172,4 +207,17 @@ void describe("catalog access: every item × profile × client, viewing and expo
       unknown.status === "invalid" && unknown.message,
     );
   });
+});
+
+void it("keeps pending expense items private even when other pending items are offered", async () => {
+  for (const client of ["chat", "cli"] as const) {
+    const session = sessionFor("SYSTEM_ADMIN", { client, offersPendingItems: true });
+    for (const item of CATALOG_ITEMS.filter(
+      (candidate) =>
+        candidate.requires.includes("expenses") && candidate.provenance.kind === "new-pending",
+    )) {
+      const result = await runCatalogKey(session, { key: item.key });
+      assert.equal(result.status, "invalid", item.key);
+    }
+  }
 });

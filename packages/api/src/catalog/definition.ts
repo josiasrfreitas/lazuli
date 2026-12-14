@@ -106,14 +106,15 @@ export type ItemOutput = { rows: readonly Row[]; period: AppliedPeriod };
  * - `new-validated`: a number the application did not show before, validated by the owner.
  * - `new-pending`: new and not validated. Listed and runnable through the web application by
  *   SYSTEM_ADMIN only, so the owner can inspect it; never offered to nor runnable by the chat
- *   unless the server setting `CATALOG_CHAT_PENDING_ITEMS=on` says so.
+ *   unless the server setting `CATALOG_CHAT_PENDING_ITEMS=on` says so. With `appOnly`, even
+ *   this opt-in cannot publish the item before validation.
  * Trusted today (owner, 13/12/2026): the existing pedagogical analytics and the existing finance
  * analytics. There are no expense analytics yet; everything else is new.
  */
 export type Provenance =
   | { kind: "mirrors"; read: string }
   | { kind: "new-validated"; validatedBy: string; validatedOn: string }
-  | { kind: "new-pending" };
+  | { kind: "new-pending"; appOnly?: true };
 
 /**
  * One read of the catalog. `run` reaches data only through `reads`, the existing read procedures
