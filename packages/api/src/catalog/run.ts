@@ -1,3 +1,5 @@
+import type { Reason } from "./rejection.js";
+import { modelClassRows, type labelClasses } from "./class-labels.js";
 import { TRPCError } from "@trpc/server";
 import { createServiceLogger, safeError } from "@lazuli/logging";
 import type { ApiClient, Capability } from "@lazuli/auth/capabilities";
@@ -29,6 +31,7 @@ export type CatalogSession = {
   staffUser: StaffUser | null;
   client: ApiClient;
   reads: CatalogReads;
+  classLabels?: (rows: readonly Row[]) => ReturnType<typeof labelClasses>;
   now: Date;
   /** Server setting: whether a non-`app` client is offered `new-pending` items. Off by default. */
   offersPendingItems: boolean;
@@ -80,7 +83,7 @@ export type CatalogResult =
       };
     }
   | { status: "denied"; dataClass: DeniedClass }
-  | { status: "invalid"; message: string }
+  | { status: "invalid"; message: string; code?: Reason }
   | { status: "error" };
 
 const logger = createServiceLogger("web");
@@ -246,7 +249,8 @@ async function executeItem(
     return invalid(
       `sort.column: "${input.sort.column}" não está no resultado; use uma coluna retornada`,
     );
-  const all = finishRows(item, { rows: output.rows, columns, sort: input.sort });
+  const grouped = await resolveClasses(session, output.rows);
+  const all = finishRows(item, { rows: grouped, columns, sort: input.sort });
   const rows = all.slice(0, input.limit ?? DEFAULT_ROW_LIMIT);
   return {
     status: "ok",
@@ -266,7 +270,15 @@ async function executeItem(
         ),
       limit: rows.length,
       columns,
-      rows: all,
+      rows: groupBy.includes("turma")
+        ? finishRows(item, {
+            rows: modelClassRows(grouped).toSorted((left, right) =>
+              String(left.turma).localeCompare(String(right.turma)),
+            ),
+            columns,
+            sort: input.sort,
+          })
+        : all,
     }),
   };
 }
@@ -304,4 +316,12 @@ export function runCatalogKey(
 ): Promise<CatalogResult> {
   const item = findOffered(session, key);
   return "status" in item ? Promise.resolve(item) : runCatalogItem(session, { item, input });
+}
+
+async function resolveClasses(
+  session: CatalogSession,
+  rows: readonly Row[],
+): Promise<readonly Row[]> {
+  if (!session.classLabels || !rows.some((row) => row._classId)) return rows;
+  return session.classLabels(rows.map((row) => ({ ...row, turma: row._classId ?? null })));
 }

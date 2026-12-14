@@ -80,7 +80,10 @@ export type QueryOutputs = {
   forInterface: CatalogResult;
   forModel:
     | Extract<CatalogResult, { status: "ok" }>["model"]
-    | { code: keyof typeof messages; message: string };
+    | {
+        code: keyof typeof messages | import("../rejection.js").Reason;
+        message: string;
+      };
 };
 function outputs(forInterface: CatalogResult): QueryOutputs {
   const forModel =

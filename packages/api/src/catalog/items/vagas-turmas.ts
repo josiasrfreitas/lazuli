@@ -28,6 +28,7 @@ export const vagasTurmas = defineCatalogItem({
       });
       for (const row of result.rows)
         rows.push({
+          _classId: row.id,
           turma: row.portalClassName,
           capacidade: row.capacity,
           ocupadas: row.occupancy,

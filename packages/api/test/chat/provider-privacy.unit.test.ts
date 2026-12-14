@@ -160,7 +160,7 @@ function checkEditableLabels(forInterface: Extract<CatalogResult, { status: "ok"
 }
 
 function checkConfiguredLabels(key: string, bodies: string[]): void {
-  if (["demanda_por_estagio", "frequencia_turma", "retencao_semestral"].includes(key)) {
+  if (["demanda_por_estagio", "retencao_semestral"].includes(key)) {
     for (const body of bodies) assert.ok(body.includes(configured), key);
   }
 }

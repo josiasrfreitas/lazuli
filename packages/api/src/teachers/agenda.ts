@@ -70,7 +70,7 @@ function agendaClassRows(row: AgendaClass): AgendaRow[] {
       endTime,
       classId: row.id,
       className: row.portalClassName,
-      classCode: row.internalCode,
+      classCode: row.portalClassName,
       scheduleType: row.scheduleType,
       format: row.format,
       stageName: row.sharedStage?.name ?? null,

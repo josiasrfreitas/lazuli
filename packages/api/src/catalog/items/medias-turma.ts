@@ -32,6 +32,7 @@ export const mediasTurma = defineCatalogItem({
       period: { kind: "none" },
       rows: [
         {
+          _classId: group.id,
           turma: group.portalClassName,
           frequencia_media: attendance.average,
           saude_media: score.average,

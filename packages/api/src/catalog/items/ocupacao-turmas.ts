@@ -24,6 +24,7 @@ export const ocupacaoTurmas = defineCatalogItem({
     return {
       period: { kind: "none" },
       rows: data.map((row) => ({
+        _classId: row.id,
         turma: row.name,
         ativos: row.active,
         capacidade: row.capacity,

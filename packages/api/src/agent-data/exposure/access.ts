@@ -6,6 +6,7 @@ import { supported } from "../query/plan.js";
 import { calculations } from "../query/calculations.js";
 import { measures } from "../semantic/facts/index.js";
 
+const contracts = "contracts-receivables";
 export function classes(request: FactRequest): (typeof measures)[number]["requires"][] {
   const individual =
     request.groupBy.includes("pagador") &&
@@ -15,7 +16,7 @@ export function classes(request: FactRequest): (typeof measures)[number]["requir
     );
   return request.measures.map((name) => {
     const required = measures.find((metric) => metric.name === name)!.requires;
-    return required === "contracts-receivables" && name.startsWith("parcela.") && !individual
+    return required === contracts && name.startsWith("parcela.") && !individual
       ? "revenue-totals"
       : required;
   });
@@ -35,7 +36,9 @@ export function validateFacts(
   )
     return null;
   const required = classes(parsed.data).filter((column) => column !== "administrative");
-  if (required.length > 0) required.push("contracts-receivables");
+  if (parsed.data.groupBy.some((key) => canonical(key) === "pagador_contrato"))
+    required.push(contracts);
+  if (required.length > 0) required.push(contracts);
   if (missingCapability(identity, required) || !calculations(parsed.data)) return null;
   return parsed.data;
 }

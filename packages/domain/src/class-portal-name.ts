@@ -69,3 +69,9 @@ function compareSlots(left: PortalClassNameSlot, right: PortalClassNameSlot): nu
 export function formatClassScheduleType(value: ClassNameInput["scheduleType"]): string {
   return { REGULAR: "Regular", PERSONALIZED: "PPT", VIP: "VIP" }[value];
 }
+
+/** Only structural fields may cross the provider boundary. */
+export function modelClassName(input: ClassNameInput): string {
+  const { scheduleType, format, slots, trackName, stageInternalCode } = input;
+  return generatePortalClassName({ scheduleType, format, slots, trackName, stageInternalCode });
+}

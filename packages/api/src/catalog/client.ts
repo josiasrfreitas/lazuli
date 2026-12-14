@@ -1,3 +1,4 @@
+import { labelClasses } from "./class-labels.js";
 import type { ApiClient } from "@lazuli/auth/capabilities";
 
 import type { Context } from "../trpc/context.js";
@@ -25,6 +26,7 @@ export function catalogSession(context: Context, client: ApiClient): CatalogSess
     requestId: context.requestId,
     staffUser: context.staffUser,
     client,
+    classLabels: (rows) => labelClasses(context.db, rows),
     reads: catalogReads({ ...context, now }, client),
     now,
     offersPendingItems: client !== "app" && offersPendingItems(),
@@ -87,7 +89,10 @@ export function chatCatalog(
           { ...identity, now: session.now, db: db as Context["db"] },
           "chat",
         );
-        return runCatalogKey({ ...session, reads }, { key, input });
+        return runCatalogKey(
+          { ...session, reads, classLabels: (rows) => labelClasses(db, rows) },
+          { key, input },
+        );
       }),
   };
 }

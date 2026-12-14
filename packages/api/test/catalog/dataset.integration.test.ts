@@ -246,7 +246,7 @@ void it("assigns a due-date class once even when two enrollments overlap", async
   try {
     await db.enrollment.create({ data: { studentId, classId, entryDate, ...end } });
     const one = await query(request);
-    assert.deepEqual(one.rows, [{ turma: "Turma " + first.internalCode, previsto: 100 }]);
+    assert.deepEqual(one.rows, [{ turma: first.portalClassName, previsto: 100 }]);
     const second = await db.class.create({
       data: {
         ...first,

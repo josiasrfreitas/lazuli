@@ -2,8 +2,9 @@ import type { CatalogClient } from "../../catalog/client.js";
 import type { CatalogEntry } from "../../catalog/listing.js";
 import type { StaffUser } from "../../trpc/context.js";
 import { missingCapability } from "../../catalog/run.js";
+import { pathsFor } from "../semantic/relationships.js";
 import { facts, measures } from "../semantic/facts/index.js";
-import { dimensions } from "../semantic/dimensions.js";
+import { dimensions, classAttributes } from "../semantic/dimensions.js";
 import { functions } from "../query/expressions/index.js";
 
 const periods = { months: "{from,to} AAAA-MM", semester: "{semester}", none: "—" };
@@ -63,6 +64,15 @@ export function factIndex(access: StaffUser): string {
         .map((entry) => (entry.name === "parcela" ? "Parcela por vencimento" : entry.name))
         .join(", "),
     axes.map((axis) => axis.name).join(","),
+    "Caminhos por aluno ou turma (até 3 níveis): " +
+      pathsFor(axes.map((axis) => axis.name)).join(", "),
+    ...(axes.some((axis) => axis.name === "turma")
+      ? [
+          "turma (código) → " +
+            classAttributes.map((axis) => axis.name).join(", ") +
+            ". Professor local: use groupBy ['professor'] e form table.",
+        ]
+      : []),
     ...fields.map(
       (metric) => metric.name + ":" + metric.unit + " " + metric.description.split(". ")[0],
     ),
