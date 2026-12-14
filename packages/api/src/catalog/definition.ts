@@ -15,6 +15,7 @@ import type { CatalogReads } from "./reads.js";
  */
 
 export const COLUMN_TYPES = ["number", "money", "percent", "date", "category", "text"] as const;
+export type MeasureUnit = "money" | "people" | "lessons" | "ratio" | "count";
 export type ColumnType = (typeof COLUMN_TYPES)[number];
 
 export type CellValue = string | number | null;
