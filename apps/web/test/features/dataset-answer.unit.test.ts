@@ -58,8 +58,8 @@ void it("pivots status into series without filling missing month values", () => 
 });
 
 for (const [lastMonth, mark] of [
-  ["2020-02", "line"],
-  ["2020-03", "bar"],
+  ["2020-03", "line"],
+  ["2020-04", "bar"],
 ] as const)
   void it("renders month by status with " + mark + " series and sortable headers", () => {
     const host = window.document.createElement("div");
@@ -67,7 +67,7 @@ for (const [lastMonth, mark] of [
     const root = createRoot(host);
     const item = "recebiveis";
     const period = { kind: "none" } as const;
-    const rows = ["2020-01", lastMonth].flatMap((mes) =>
+    const rows = ["2020-01", "2020-02", lastMonth].flatMap((mes) =>
       ["OVERDUE", "UPCOMING"].map((situacao, index) => ({ mes, situacao, saldo: index + 1 })),
     );
     try {
@@ -91,6 +91,12 @@ for (const [lastMonth, mark] of [
       );
       assert.equal(host.querySelectorAll(".recharts-line-curve").length, mark === "line" ? 2 : 0);
       if (mark === "bar") assert.ok(host.querySelector(".recharts-bar"));
+      else {
+        for (const path of host.querySelectorAll(".recharts-line-curve")) {
+          assert.equal(path.getAttribute("d")?.match(/[A-Z]/gu)?.join(""), "MLL");
+        }
+        assert.equal(host.querySelectorAll(".recharts-line-dot").length, rows.length);
+      }
       const sort = host.querySelector("th button");
       assert.ok(sort instanceof window.HTMLElement);
       act(() => sort.click());

@@ -16,7 +16,7 @@ import {
 import { ChartLegend, TOOLTIP_STYLE } from "~/features/finance-analytics/chart-shared";
 
 import { drawIn, useChartMotion } from "./use-motion";
-import { formatAxis, formatValue, tick } from "./format";
+import { formatAxis, formatValue, isMonth, tick } from "./format";
 import type { ChartBlock, ChartSeries, ResultColumn, Row } from "./spec";
 
 /*
@@ -72,11 +72,13 @@ function Series({
   index,
   animate,
   stacked,
+  monthly,
 }: {
   series: ChartSeries;
   index: number;
   animate: boolean;
   stacked: boolean;
+  monthly: boolean;
 }): ReactElement {
   const common = {
     dataKey: series.column,
@@ -107,7 +109,7 @@ function Series({
       dot={{ fill: color, strokeWidth: 0, ["r"]: DOT_RADIUS }}
       stroke={color}
       strokeWidth={LINE_WIDTH}
-      type="monotone"
+      type={monthly ? "linear" : "monotone"}
     />
   );
 }
@@ -147,6 +149,7 @@ export function BlockChart({
   size?: ChartSize | undefined;
 }): ReactElement {
   const animate = useChartMotion();
+  const monthly = rows.every((row) => isMonth(row[block.category] ?? null));
   const left = block.series.find((series) => (series.axis ?? "left") === "left");
   const right = block.series.find((series) => series.axis === "right");
   return (
@@ -193,6 +196,7 @@ export function BlockChart({
           {block.series.map((series, index) => (
             <Series
               animate={animate}
+              monthly={monthly}
               index={index}
               key={series.column}
               series={series}
