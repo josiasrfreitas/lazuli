@@ -1,5 +1,6 @@
 import copyPt from "../../i18n/pt";
 import { trpc } from "~/lib/trpc";
+import { useStaffAccess } from "~/lib/staff-access-context";
 import type { RouterInputs } from "@lazuli/api";
 import type { Group, Period, Retention } from "./model";
 import { demoRetention, demoTeachers, type Scenario } from "./retention-demo";
@@ -130,8 +131,10 @@ function useRows(
 }
 export function useRetentionData(report: Report): RetentionData {
   const { period, periods, today, cutoff, demo, filters } = report;
+  // The teacher list feeds only the teacher filter, offered to who may see teacher performance.
+  const byTeacher = useStaffAccess().can("teacher-performance");
   const teachersQuery = trpc.dashboard.pedagogicalRetentionTeachers.useQuery(undefined, {
-    enabled: !demo,
+    enabled: !demo && byTeacher,
   });
   const teachers = demo
     ? demoTeachers

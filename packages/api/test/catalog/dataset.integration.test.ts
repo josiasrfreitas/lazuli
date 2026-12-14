@@ -1,3 +1,12 @@
+import { prismaChatStore } from "../../src/chat/store.js";
+import {
+  memoryChatStore,
+  scriptedChatModel,
+  datasetStep,
+  memoryResponder,
+  chatRequest,
+} from "../support/chat-test-support.js";
+import { seedOwnedClass, cleanReportsDatabase } from "../support/reports-test-support.js";
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import { db } from "@lazuli/db";
@@ -53,6 +62,26 @@ void describe("active installment fixtures", () => {
       amounts: [2500],
     });
   });
+  void it("keeps unassigned tuition and reconciles monthly ticket per distinct payer", async () => {
+    const { rows } = await query({ groupBy: ["mes", "turma"], measures: ["previsto", "ticket"] });
+    assert.deepEqual(rows, [
+      { mes: "2020-01", turma: "Sem turma", previsto: 500, ticket: 100 },
+      { mes: "2020-02", turma: "Sem turma", previsto: 500, ticket: 500 },
+    ]);
+  });
+  void it("reconciles due year and order kind across multiple dimensions", async () => {
+    const { rows } = await query({ groupBy: ["ano", "tipo_cobranca", "situacao", "mes"] });
+    const balances = await fixed("saldo_vencido");
+    assert.deepEqual(rows, [
+      { ano: "2020", tipo_cobranca: "TUITION", situacao: "OVERDUE", mes: "2020-01", saldo: 500 },
+      { ano: "2020", tipo_cobranca: "TUITION", situacao: "OVERDUE", mes: "2020-02", saldo: 475 },
+    ]);
+    assert.equal(
+      rows.reduce((sum, row) => sum + Number(row.saldo), 0),
+      balances[0]!.saldo,
+    );
+  });
+
   void it("reconciles parcelas_vencidas, saldo_vencido and the overdue total of posicao_recebiveis", async () => {
     const { rows } = await query({
       filters: [overdue],
@@ -203,4 +232,99 @@ void it("distinguishes homonyms only in local rows and preserves the model view"
   );
   assert.equal(local.status, "ok");
   assert.deepEqual(local.rows, pair.rows);
+});
+
+void it("assigns a due-date class once even when two enrollments overlap", async () => {
+  await cleanInstallmentsTestData();
+  const { classId } = await seedOwnedClass();
+  const first = await db.class.findUniqueOrThrow({ where: { id: classId } });
+  const order = await createInstallmentOrder({ dueDate: "2026-03-10" });
+  const studentId = order.studentIds[0]!;
+  const entryDate = new Date("2026-03-10");
+  const end = { exitDate: new Date("2026-04-01"), exitReason: "COMPLETED" } as const;
+  const request = { groupBy: ["turma"], measures: ["previsto"] };
+  try {
+    await db.enrollment.create({ data: { studentId, classId, entryDate, ...end } });
+    const one = await query(request);
+    assert.deepEqual(one.rows, [{ turma: "Turma " + first.internalCode, previsto: 100 }]);
+    const second = await db.class.create({
+      data: {
+        ...first,
+        id: crypto.randomUUID(),
+        portalClassName: first.portalClassName + " B",
+        internalCode: first.internalCode + " B",
+      },
+    });
+    const enrollment = await db.enrollment.create({
+      data: { studentId, classId: second.id, entryDate, ...end },
+    });
+    const many = await query(request);
+    const full = await query({
+      groupBy: ["mes", "ano", "tipo_cobranca", "situacao", "pagador", "turma"],
+      measures: ["ticket", "saldo"],
+    });
+    assert.equal(full.rows.length, 1);
+    assert.equal(full.rows[0]!.ticket, 100);
+    assert.equal(full.rows[0]!.turma, "Várias turmas");
+    assert.equal(full.model.rows, undefined);
+    assert.deepEqual(many.rows, [{ turma: "Várias turmas", previsto: 100 }]);
+    assert.deepEqual(many.model, one.model);
+    await db.enrollment.update({
+      where: { id: enrollment.id },
+      data: { entryDate: new Date("2026-02-10"), exitDate: entryDate, exitReason: "TRANSFERRED" },
+    });
+    const exited = await query(request);
+    assert.deepEqual(exited.rows, one.rows);
+  } finally {
+    await db.enrollment.deleteMany({ where: { studentId: { in: order.studentIds } } });
+    await cleanReportsDatabase();
+  }
+});
+
+void it("keeps provider requests identical across empty and populated private ledgers", async () => {
+  await cleanInstallmentsTestData();
+  const now = new Date("2026-12-13T15:00:00Z");
+  const usage = { input: 10, output: 5 };
+  const verify = async (populated: boolean): Promise<string> => {
+    const store = memoryChatStore();
+    store.dataset = prismaChatStore(db).dataset!;
+    const model = scriptedChatModel([
+      datasetStep({ groupBy: ["pagador"], measures: ["parcela.saldo"] }, usage),
+    ]);
+    const response = await memoryResponder({ createModel: () => model }, store)(
+      { db, staffUser: staff("SYSTEM_ADMIN"), now },
+      chatRequest({ question: "Saldo por pagador?" }),
+    );
+    const body = await response.text();
+    assert.equal(body.includes("Privado"), populated);
+    assert.equal(model.doStreamCalls.length, 1);
+    return JSON.stringify(model.doStreamCalls);
+  };
+  const empty = await verify(false);
+  await createInstallmentOrder({ payerName: "Privado", dueDate: "2020-02-10" });
+  assert.equal(await verify(true), empty);
+});
+
+void it("reconciles tuition and material across years and rounds fractional monthly tickets", async () => {
+  await cleanInstallmentsTestData();
+  const dueDate = "2020-01-10";
+  await createInstallmentOrder({ dueDate, amountCents: 10001, kind: "TUITION" });
+  await createInstallmentOrder({ dueDate, amountCents: 10000, kind: "MATERIAL" });
+  await createInstallmentOrder({ dueDate: "2021-01-10", amountCents: 8000, kind: "MATERIAL" });
+  const split = await query({ groupBy: ["ano", "tipo_cobranca"] });
+  assert.deepEqual(split.rows, [
+    { ano: "2020", tipo_cobranca: "TUITION", saldo: 100.01 },
+    { ano: "2020", tipo_cobranca: "MATERIAL", saldo: 100 },
+    { ano: "2021", tipo_cobranca: "MATERIAL", saldo: 80 },
+  ]);
+  const [balance] = await fixed("saldo_vencido");
+  assert.equal(
+    split.rows.reduce((sum, row) => sum + Number(row.saldo), 0),
+    balance!.saldo,
+  );
+  const monthly = await query({ groupBy: ["mes"], measures: ["previsto", "ticket"] });
+  assert.deepEqual(monthly.rows, [
+    { mes: "2020-01", previsto: 200.01, ticket: 100.01 },
+    { mes: "2021-01", previsto: 80, ticket: 80 },
+  ]);
 });

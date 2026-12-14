@@ -16,7 +16,7 @@ import { trpc } from "~/lib/trpc";
 
 import { QuestionLimit, submitOnEnter, useQuestionField } from "../chat-elements/question-limit";
 import { labCopy } from "./copy";
-import { CatalogAnswer, isRevenueRefusal } from "../chat-elements/catalog-answer";
+import { CatalogAnswer, fixedReply } from "../chat-elements/catalog-answer";
 import { ChatUsageTable } from "./usage-table";
 
 /**
@@ -26,7 +26,7 @@ export function ChatLabPage(): ReactElement {
   const status = trpc.chat.status.useQuery();
   return (
     <PageFrame context={labCopy.context} title={labCopy.title}>
-      <div className="grid w-full max-w-4xl gap-6 pb-10">
+      <div className="grid w-full min-w-0 grid-cols-1 max-w-4xl gap-6 pb-10">
         {status.isError ? (
           <Alert variant="destructive">
             <AlertContent>
@@ -79,13 +79,13 @@ function Conversation({
   const busy = chat.status === "submitted" || chat.status === "streaming";
 
   return (
-    <section className="grid gap-4">
+    <section className="grid min-w-0 grid-cols-1 gap-4">
       <LabControls modelIds={modelIds} onChange={setSettings} settings={settings} />
 
-      <div aria-live="polite" className="grid gap-4">
+      <div aria-live="polite" className="grid min-w-0 grid-cols-1 gap-4">
         {chat.messages.length === 0 ? <EmptyState title={labCopy.emptyConversation} /> : null}
         {chat.messages.map((message) => (
-          <Message key={message.id} message={message} />
+          <LabMessage key={message.id} message={message} />
         ))}
         {chat.status === "submitted" ? (
           <p className="text-caption text-muted-foreground" role="status">
@@ -204,16 +204,17 @@ export function QuestionForm({
   );
 }
 
-function Message({ message }: { message: ChatUIMessage }): ReactElement {
+export function LabMessage({ message }: { message: ChatUIMessage }): ReactElement {
+  const fixed = fixedReply(message);
   const fromUser = message.role === "user";
   return (
-    <article className="grid gap-2">
+    <article className="grid min-w-0 grid-cols-1 gap-2">
       <h3 className="text-caption font-semibold text-muted-foreground">
         {fromUser ? labCopy.you : labCopy.assistant}
       </h3>
       {message.parts.map((part, index) => {
         const key = `${message.id}-${index}`;
-        if (!fromUser && isRevenueRefusal(part)) return null;
+        if (fixed) return null;
         if (part.type === "text")
           return (
             <p className="text-body whitespace-pre-wrap text-foreground" key={key}>
