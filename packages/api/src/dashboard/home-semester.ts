@@ -47,6 +47,8 @@ export async function readSemesterPending(
     base
       .select([
         PLACEMENT_ID,
+        "placement.student_id as studentId",
+        "placement.stage_id as stageId",
         "placement.semester_id as semesterId",
         "placement.plan_id as planId",
         "student.full_name as studentName",
@@ -64,6 +66,7 @@ export async function readSemesterPending(
     total: count.total,
     items: rows.map((row) =>
       linkItem({
+        pending: { studentId: row.studentId, stageId: row.stageId },
         id: row.id,
         title: row.studentName,
         detail: `Revisar proposta · ${row.semesterName}`,
@@ -90,6 +93,8 @@ export async function readNextClassPending(
       .leftJoin("Stage as stage", "stage.id", "placement.stage_id")
       .select([
         PLACEMENT_ID,
+        "placement.student_id as studentId",
+        "placement.stage_id as stageId",
         "placement.semester_id as semesterId",
         "placement.created_at as createdAt",
         "student.full_name as studentName",
@@ -108,6 +113,7 @@ export async function readNextClassPending(
       const recorded = saoPauloDateOnly(row.createdAt);
       return {
         ...linkItem({
+          pending: { studentId: row.studentId, stageId: row.stageId },
           id: row.id,
           title: row.studentName,
           detail: row.stageName ? `${row.semesterName} · ${row.stageName}` : row.semesterName,

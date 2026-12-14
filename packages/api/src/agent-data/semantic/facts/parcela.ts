@@ -2,7 +2,7 @@ import { sql, type AliasedExpression } from "kysely";
 import type { Event, FactScope } from "./types.js";
 import { terms, measure } from "../definitions.js";
 import { ledgerQuery } from "../../../finance/index.js";
-import { dimensions } from "../dimensions.js";
+import { billingAxes as dimensions } from "../dimensions.js";
 type Charge = Event & {
   previsto: number;
   saldo: number;
@@ -27,6 +27,8 @@ function charges({ db, today, request }: FactScope): AliasedExpression<Charge, "
     ])
     .where("status", "!=", "WAIVED");
   for (const filter of request.filters) {
+    if (filter.column !== "pagador" && filter.column !== "situacao")
+      throw new Error("Filtro inválido");
     ledger =
       filter.column === "pagador"
         ? ledger.where("payerId", "=", filter.value)

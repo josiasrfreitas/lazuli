@@ -26,7 +26,7 @@ const billing = dimension("tipo_cobranca", [
   "category",
   "Natureza do pedido, inclusive material",
 ]);
-export const dimensions = [
+export const billingAxes = [
   ...common,
   billing,
   dimension("situacao", [
@@ -40,8 +40,27 @@ export const dimensions = [
     terms["Pagador vs. responsável vs. aluno"].description,
   ]),
 ] as const;
+export const pendingAxes = [
+  dimension("grupo", ["Grupo", "category", "Fila do Início"]),
+  dimension("urgencia", ["Urgência", "category", "Prioridade do item no Início"]),
+  dimension("idade_faixa", [
+    "Tempo em aberto",
+    "category",
+    "0–7, 8–30, 31–90, 91+ dias ou Sem data",
+  ]),
+  dimension("docente_responsavel", [
+    "Docente responsável",
+    "entity",
+    "Docente identificado na fila, apenas localmente",
+  ]),
+] as const;
+export const dimensions = [...billingAxes, ...pendingAxes] as const;
 export type FactDimension = (typeof dimensions)[number];
 export const keys = {
+  grupo: sql<string>`event.grupo`,
+  urgencia: sql<string>`event.urgencia`,
+  idade_faixa: sql<string>`event.idade_faixa`,
+  docente_responsavel: sql<string>`event.docente_responsavel`,
   mes: sql<string>`to_char(event.day,'YYYY-MM')`,
   ano: sql<string>`to_char(event.day,'YYYY')`,
   turma: sql<string>`school.turma`,

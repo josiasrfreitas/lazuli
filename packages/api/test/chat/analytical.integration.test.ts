@@ -12,8 +12,8 @@ import {
   datasetStep,
 } from "../support/chat-test-support.js";
 void after(() => db.$disconnect());
-void it("executes twenty adapted specialist questions through the single chat read", async () => {
-  assert.equal(analytical.length, 20);
+void it("executes thirty analytical questions through the single chat read", async () => {
+  assert.equal(analytical.length, 30);
   const now = new Date("2020-03-15T12:00:00Z");
   for (const { question, input, origin } of analytical) {
     const store = memoryChatStore();

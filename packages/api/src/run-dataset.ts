@@ -1,3 +1,4 @@
+import { readPendingSnapshot } from "./dashboard/index.js";
 import type { DatabaseClient } from "@lazuli/db";
 import { saoPauloDateOnly } from "@lazuli/domain";
 import { readFacts, projectFacts, validateFacts } from "./agent-data/index.js";
@@ -27,12 +28,22 @@ export async function runDataset(session: Session, input: JsonValue): Promise<Ca
     return await withChatToolRead(session.db, async (tx) => {
       await tx.$executeRaw`SET LOCAL statement_timeout = '2s'`;
       if (!("ledger" in request)) {
+        const now = session.now ?? new Date();
+        const target = request.filters.find((filter) => filter.column === "grupo");
+        const pending = request.measures.some((name) => name.startsWith("pendencia."))
+          ? await readPendingSnapshot(tx, {
+              staffUser: { ...session.staffUser!, client: session.client },
+              now,
+              target: target?.value,
+            })
+          : undefined;
         const rows = await readFacts({
+          pending,
           db: tx.$kysely,
-          today: saoPauloDateOnly(session.now ?? new Date()),
+          today: saoPauloDateOnly(now),
           request,
         });
-        return projectFacts(request, rows);
+        return projectFacts({ ...request, unavailable: pending?.unavailable }, rows);
       }
       const { ledger } = request;
       authorized.set(tx, ledger);

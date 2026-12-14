@@ -24,6 +24,7 @@ function columnsFor(input: FactRequest): ResultColumn[] {
       label: field.label,
       type: dimensionType(name, field.localOnly),
       identifiesPerson: field.localOnly,
+      ...(["grupo", "urgencia", "idade_faixa"].includes(name) ? { controlled: true as const } : {}),
     });
     if (field.localOnly)
       columns.push({
@@ -39,8 +40,12 @@ function columnsFor(input: FactRequest): ResultColumn[] {
   }
   return columns;
 }
-export function projectFacts(input: FactRequest, all: Row[]): CatalogResult {
+export function projectFacts(
+  input: FactRequest & { unavailable?: string[] | undefined },
+  all: Row[],
+): CatalogResult {
   if (all.length > MAX_GROUPS) return { status: "invalid", message: "Consulta indisponível." };
+  const { unavailable = [] } = input;
   const item = input.dataset;
   const period: AppliedPeriod = input.period
     ? { kind: "months", ...input.period }
@@ -59,7 +64,10 @@ export function projectFacts(input: FactRequest, all: Row[]): CatalogResult {
       name,
       label,
       unit,
-      description,
+      description:
+        unavailable.length > 0
+          ? description + ". Filas indisponíveis: " + unavailable.join(", ")
+          : description,
     })),
     formulas: computed.columns.map(({ as, formula, unit }) => ({
       name: as,
@@ -77,19 +85,7 @@ export function projectFacts(input: FactRequest, all: Row[]): CatalogResult {
   const rows = all
     .slice(0, input.limit)
     .map((row) => Object.fromEntries(columns.map(({ name }) => [name, row[name] ?? null])));
-  const safe = canExpose(input, all);
-  const model = modelView({
-    item,
-    period,
-    columns: columns.filter(
-      (column) =>
-        !column.identifiesPerson && !analysis.formulas.some((entry) => entry.name === column.name),
-    ),
-    rows: safe ? all : [],
-    limit: input.limit,
-    groupSizeMeasure: "_size",
-    aggregated: safe,
-  });
+  const model = projectModel({ input, period, item, columns, all, formulas: analysis.formulas });
   return { status: "ok", item, period, columns, rows, model, analysis };
 }
 
@@ -119,4 +115,45 @@ function displayUnit(
 ): FactMeasure["unit"] {
   if (unit === "money_per_person") return "money";
   return unit === "scalar" ? "count" : unit;
+}
+
+function projectModel({
+  input,
+  period,
+  item,
+  columns,
+  all,
+  formulas,
+}: {
+  input: FactRequest & { unavailable?: string[] | undefined };
+  period: AppliedPeriod;
+  item: string;
+  columns: ResultColumn[];
+  all: Row[];
+  formulas: { name: string }[];
+}): ReturnType<typeof modelView> {
+  const pending = input.measures.some((name) => name.startsWith("pendencia."));
+  const safe = pending
+    ? !input.expressions &&
+      input.groupBy.every((name) => ["grupo", "urgencia", "idade_faixa"].includes(name))
+    : canExpose(input, all);
+  const visible = pending
+    ? all.filter((row) => typeof row._size === "number" && row._size >= MODEL_MIN_GROUP_SIZE)
+    : all;
+  const model = modelView({
+    item,
+    period,
+    columns: columns.filter(
+      (column) =>
+        (!pending || column.name !== "pendencia.dias_abertos") &&
+        !column.identifiesPerson &&
+        !formulas.some((entry) => entry.name === column.name),
+    ),
+    rows: safe ? visible : [],
+    limit: input.limit,
+    groupSizeMeasure: "_size",
+    aggregated: safe,
+  });
+  if (input.unavailable && input.unavailable.length > 0) model.unavailable = input.unavailable;
+  return model;
 }

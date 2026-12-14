@@ -9,11 +9,7 @@ export function supported(input: FactRequest): boolean {
   if (input.measures.includes("parcela.ticket") && !input.groupBy.includes("mes")) return false;
   const sources = selectedFacts(input);
   if (!matches(input.facts, sources)) return false;
-  if (input.filters.length > 0) {
-    if (!sources.some((source) => source.name === "parcela")) return false;
-    // A scalar aggregate always produces a row, even if no charge matches the predicate.
-    if (sources.length > 1 && input.groupBy.length === 0) return false;
-  }
+  if (!compatible(input, sources)) return false;
   return sources.every((source) =>
     input.groupBy.every((key) => source.dimensions.some((item) => item.name === canonical(key))),
   );
@@ -22,5 +18,19 @@ function matches(names: FactRequest["facts"], sources: Fact[]): boolean {
   return (
     !names ||
     (names.length === sources.length && sources.every((source) => names.includes(source.name)))
+  );
+}
+
+function compatible(input: FactRequest, sources: Fact[]): boolean {
+  const pending = sources.some((source) => source.name === "pendencia");
+  if (input.filters.some((field) => pending === ["pagador", "situacao"].includes(field.column)))
+    return false;
+  if (pending)
+    return sources.length === 1 && !input.period && !["line", "cohort"].includes(input.form ?? "");
+  if (input.filters.length === 0) return true;
+  // Billing filters need matching charge tuples.
+  return (
+    sources.some((source) => source.name === "parcela") &&
+    (sources.length === 1 || input.groupBy.length > 0)
   );
 }

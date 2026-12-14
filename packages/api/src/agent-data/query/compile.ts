@@ -12,11 +12,14 @@ function groups(request: FactRequest): Map<string, RawBuilder<string>> {
   const result = new Map<string, RawBuilder<string>>();
   for (const name of request.groupBy) {
     result.set(name, keys[canonical(name)]);
+    if (name === "docente_responsavel")
+      result.set("docente_responsavel_id", sql<string>`event.teacher_id::text`);
     if (name === "estagio") result.set("stage_id", sql<string>`coalesce(school.stage_id,'')`);
     if (name === "trilha") result.set("track_id", sql<string>`coalesce(school.track_id,'')`);
     if (name === "pagador") result.set("pagador_id", sql<string>`event.payer_id::text`);
     if (name === "aluno") result.set("aluno_id", sql<string>`student.id::text`);
   }
+  if (request.measures.some((metric) => metric.startsWith("pendencia."))) pendingGroups(result);
   return result;
 }
 function aggregate(
@@ -38,7 +41,8 @@ function aggregate(
   const person = fact.name === "parcela" ? sql`event.payer_id` : sql`event.student_id`;
   projection.push(sql`count(distinct ${person})::int as ${sql.id("_size_" + fact.name)}`);
   const where = [sql`true`];
-  if (fact.name !== "parcela") where.push(sql`school.matches=1`);
+  const requiresEnrollment = ["matricula", "chamada"].includes(fact.name);
+  if (requiresEnrollment) where.push(sql`school.matches=1`);
   if (dimensions.has("aluno")) where.push(sql`student.id is not null`);
   if (request.period)
     where.push(
@@ -47,7 +51,7 @@ function aggregate(
   const group = columns.length > 0 ? sql`group by ${sql.join([...dimensions.values()])}` : sql``;
   const source = fact.source(scope);
   const needClass =
-    fact.name !== "parcela" ||
+    requiresEnrollment ||
     ["turma", "estagio", "trilha", "faixa_etaria"].some((name) => dimensions.has(name));
   const school = needClass ? sql`cross join lateral (${classAtDate()}) school` : sql``;
   return sql<Row>`
@@ -106,4 +110,13 @@ function orderBy(
     order.unshift(sql`${sql.id(request.sort.column)} ${direction} nulls last`);
   }
   return order.length > 0 ? sql`order by ${sql.join(order)}` : sql``;
+}
+
+function pendingGroups(result: Map<string, RawBuilder<string>>): void {
+  if (result.has("turma"))
+    result.set("turma", sql<string>`coalesce('Turma '||event.class_code,school.turma)`);
+  if (result.has("estagio")) {
+    result.set("estagio", sql<string>`coalesce(event.stage_code,school.estagio,'Sem estágio')`);
+    result.set("stage_id", sql<string>`coalesce(event.direct_stage_id::text,school.stage_id,'')`);
+  }
 }

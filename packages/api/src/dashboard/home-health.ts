@@ -34,6 +34,11 @@ export async function readHealthPending(
     total,
     items: rows.map((row) =>
       linkItem({
+        pending: {
+          opened: row.openedAt ? saoPauloDateOnly(row.openedAt) : null,
+          score: row.score!,
+          observing: !!row.recoveredAt,
+        },
         id: row.studentId,
         title: row.student.fullName,
         detail: `Score ${row.score}/100 · ${row.recoveredAt ? "Em observação" : "Abaixo de 70"}`,
