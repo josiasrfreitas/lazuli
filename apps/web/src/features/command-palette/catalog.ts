@@ -2,7 +2,7 @@ import { formatMessage } from "../../i18n/format-message";
 import copyPt from "../../i18n/pt";
 import type { StaffRole } from "@lazuli/auth/roles";
 import type { RouterOutputs } from "@lazuli/api";
-import { navSectionsFor } from "~/components/app-shell/nav-items";
+import { navSectionsFor, type NavItem } from "~/components/app-shell/nav-items";
 import { canAccess, isAdministrativeRole, requires, type Access } from "~/lib/access";
 import { PAGE_ACCESS } from "~/lib/page-access";
 import type { Command, CommandAction } from "./model";
@@ -34,15 +34,16 @@ const ALIASES: Record<string, string[]> = {
 
 export function pageCommands(role: StaffRole): Command[] {
   return navSectionsFor(role).flatMap((section) => {
-    const pages = section.items.flatMap((item) =>
-      item.href === "/turmas"
-        ? [item, { href: "/turmas/formacao", label: copyPt.classSetup }]
-        : [item],
+    const pages: Pick<NavItem, "href" | "label" | "accessibleLabel">[] = section.items.flatMap(
+      (item) =>
+        item.href === "/turmas"
+          ? [item, { href: "/turmas/formacao", label: copyPt.classSetup }]
+          : [item],
     );
     return pages.map((item) => ({
       id: `page:${item.href}`,
       kind: "page" as const,
-      title: item.label,
+      title: item.accessibleLabel ?? item.label,
       description: section.label ?? copyPt.home3,
       href: item.href,
       section: section.label ?? copyPt.system,

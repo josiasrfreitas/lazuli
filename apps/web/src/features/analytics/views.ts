@@ -1,3 +1,5 @@
+import copyPt from "../../i18n/pt";
+import { formatMessage } from "../../i18n/format-message";
 import type { ChartSize } from "../catalog-blocks/block-chart";
 import type { Block } from "../catalog-blocks/spec";
 
@@ -16,8 +18,8 @@ export const MODULES = ["pedagogico", "financeiro"] as const;
 export type AnalyticsModule = (typeof MODULES)[number];
 
 export const MODULE_LABEL: Record<AnalyticsModule, string> = {
-  pedagogico: "Pedagógico",
-  financeiro: "Financeiro",
+  pedagogico: copyPt.academics,
+  financeiro: copyPt.finance,
 };
 
 /** The trusted items this page may read; a test keeps every view inside this list. */
@@ -77,7 +79,12 @@ export type AnalyticsView = {
 
 const AGE_ORDER = {
   column: "faixa_etaria",
-  values: ["Até 11 anos", "12 a 17 anos", "18 anos ou mais", "Idade não informada"],
+  values: [
+    copyPt.upTo11Years,
+    copyPt.value12To17Years,
+    copyPt.value18YearsOrMore,
+    copyPt.ageNotInformed,
+  ],
 } as const;
 
 const OVERDUE_ROWS = 10;
@@ -86,8 +93,8 @@ export const VIEWS: readonly AnalyticsView[] = [
   {
     id: "indicadores",
     module: "pedagogico",
-    title: "Indicadores do semestre",
-    caption: "Alunos por faixa etária com frequência, nota média e saúde pedagógica (0–100).",
+    title: copyPt.analyticsSemesterIndicators,
+    caption: copyPt.analyticsIndicatorsCaption,
     size: "full",
     chart: "md",
     reads: {
@@ -102,14 +109,14 @@ export const VIEWS: readonly AnalyticsView[] = [
       {
         type: "stat",
         result: "indicadores",
-        label: "Alunos no semestre",
+        label: copyPt.analyticsStudentsThisSemester,
         column: "alunos",
         aggregate: "sum",
       },
       {
         type: "stat",
         result: "indicadores",
-        label: "Ocorrências",
+        label: copyPt.incidents,
         column: "ocorrencias",
         aggregate: "sum",
       },
@@ -118,9 +125,9 @@ export const VIEWS: readonly AnalyticsView[] = [
         result: "indicadores",
         category: "faixa_etaria",
         series: [
-          { column: "nota_media", mark: "bar", label: "Nota média" },
-          { column: "saude_media", mark: "bar", label: "Saúde média" },
-          { column: "frequencia_pct", mark: "line", axis: "right", label: "Frequência" },
+          { column: "nota_media", mark: "bar", label: copyPt.analyticsAverageGrade },
+          { column: "saude_media", mark: "bar", label: copyPt.analyticsAverageHealth },
+          { column: "frequencia_pct", mark: "line", axis: "right", label: copyPt.attendance },
         ],
       },
       {
@@ -140,21 +147,21 @@ export const VIEWS: readonly AnalyticsView[] = [
   {
     id: "demanda",
     module: "pedagogico",
-    title: "Fila e entradas em PPT",
-    caption: "Quem aguarda turma regular hoje, sem modalidade definida, e quem entrou em PPT.",
+    title: copyPt.analyticsWaitingListAndPptAdmissions,
+    caption: copyPt.analyticsWaitingListCaption,
     reads: { demanda: { key: "demanda_por_estagio", period: "semester" } },
     blocks: [
       {
         type: "stat",
         result: "demanda",
-        label: "Na fila regular",
+        label: copyPt.analyticsWaitingForARegularClass,
         column: "fila_regular",
         aggregate: "sum",
       },
       {
         type: "stat",
         result: "demanda",
-        label: "Entradas em PPT",
+        label: copyPt.pptEntries,
         column: "entradas_ppt",
         aggregate: "sum",
       },
@@ -163,9 +170,9 @@ export const VIEWS: readonly AnalyticsView[] = [
         result: "demanda",
         category: "estagio",
         series: [
-          { column: "fila_regular", mark: "bar", label: "Fila regular" },
-          { column: "entradas_ppt", mark: "bar", label: "Entradas em PPT" },
-          { column: "nao_informada", mark: "bar", label: "Sem modalidade" },
+          { column: "fila_regular", mark: "bar", label: copyPt.analyticsRegularWaitingList },
+          { column: "entradas_ppt", mark: "bar", label: copyPt.pptEntries },
+          { column: "nao_informada", mark: "bar", label: copyPt.analyticsNoClassFormat },
         ],
       },
     ],
@@ -173,31 +180,31 @@ export const VIEWS: readonly AnalyticsView[] = [
   {
     id: "retencao",
     module: "pedagogico",
-    title: "Retenção e renovação",
-    caption: "Virada para o semestre escolhido. Sem confirmação não conta como saída.",
+    title: copyPt.analyticsRetentionAndRenewals,
+    caption: copyPt.analyticsRetentionCaption,
     size: "wide",
     reads: { retencao: { key: "retencao_semestral", period: "semester", groupBy: ["escola"] } },
     blocks: [
-      { type: "stat", result: "retencao", label: "Base", column: "base", aggregate: "sum" },
-      { type: "stat", result: "retencao", label: "Saídas", column: "saidas", aggregate: "sum" },
+      { type: "stat", result: "retencao", label: copyPt.base, column: "base", aggregate: "sum" },
+      { type: "stat", result: "retencao", label: copyPt.exits, column: "saidas", aggregate: "sum" },
       {
         type: "stat",
         result: "retencao",
-        label: "Sem confirmação",
+        label: copyPt.noConfirmation,
         column: "sem_confirmacao",
         aggregate: "sum",
       },
       {
         type: "stat",
         result: "retencao",
-        label: "Tinham vencimento",
+        label: copyPt.analyticsDueForRenewal,
         column: "vencimentos",
         aggregate: "sum",
       },
       {
         type: "stat",
         result: "retencao",
-        label: "Renovaram",
+        label: copyPt.analyticsRenewed,
         column: "renovacoes",
         aggregate: "sum",
       },
@@ -211,8 +218,8 @@ export const VIEWS: readonly AnalyticsView[] = [
   {
     id: "cobertura",
     module: "pedagogico",
-    title: "Cobertura dos indicadores",
-    caption: "Alunos do semestre com chamada, notas, índice de saúde e ocorrências observadas.",
+    title: copyPt.analyticsIndicatorCoverage,
+    caption: copyPt.analyticsCoverageCaption,
     size: "wide",
     reads: {
       cobertura: {
@@ -226,14 +233,14 @@ export const VIEWS: readonly AnalyticsView[] = [
       {
         type: "stat",
         result: "cobertura",
-        label: "Alunos",
+        label: copyPt.students,
         column: "alunos",
         aggregate: "sum",
       },
       {
         type: "stat",
         result: "cobertura",
-        label: "Com índice de saúde",
+        label: copyPt.analyticsWithAHealthScore,
         column: "com_indice",
         aggregate: "sum",
       },
@@ -247,8 +254,8 @@ export const VIEWS: readonly AnalyticsView[] = [
   {
     id: "saude",
     module: "pedagogico",
-    title: "Composição da saúde pedagógica",
-    caption: "Valor médio (0–100) e peso de cada componente. A frequência inclui reposições.",
+    title: copyPt.analyticsAcademicHealthBreakdown,
+    caption: copyPt.analyticsHealthCaption,
     reads: {
       saude: {
         key: "composicao_saude",
@@ -257,10 +264,10 @@ export const VIEWS: readonly AnalyticsView[] = [
         order: AGE_ORDER,
         relabel: {
           componente: {
-            attendance: "Frequência",
-            grades: "Notas",
-            occurrences: "Ocorrências",
-            interventions: "Intervenções",
+            attendance: copyPt.attendance,
+            grades: copyPt.grades,
+            occurrences: copyPt.incidents,
+            interventions: copyPt.interventions,
           },
         },
       },
@@ -276,8 +283,8 @@ export const VIEWS: readonly AnalyticsView[] = [
   {
     id: "receita-mensal",
     module: "financeiro",
-    title: "Previsto e recebido por mês",
-    caption: "Previsto pelo vencimento das parcelas, recebido pela data do pagamento.",
+    title: copyPt.analyticsExpectedAndReceivedByMonth,
+    caption: copyPt.analyticsMonthlyCaption,
     size: "full",
     chart: "md",
     reads: { receita: { key: "receita_mensal", period: "year-months" } },
@@ -285,21 +292,21 @@ export const VIEWS: readonly AnalyticsView[] = [
       {
         type: "stat",
         result: "receita",
-        label: "Previsto no período",
+        label: copyPt.analyticsExpectedForThePeriod,
         column: "previsto",
         aggregate: "sum",
       },
       {
         type: "stat",
         result: "receita",
-        label: "Recebido no período",
+        label: copyPt.analyticsReceivedDuringThePeriod,
         column: "recebido",
         aggregate: "sum",
       },
       {
         type: "stat",
         result: "receita",
-        label: "Em aberto",
+        label: copyPt.outstanding,
         column: "em_aberto",
         aggregate: "sum",
       },
@@ -308,8 +315,8 @@ export const VIEWS: readonly AnalyticsView[] = [
         result: "receita",
         category: "mes",
         series: [
-          { column: "previsto", mark: "bar", label: "Previsto" },
-          { column: "recebido", mark: "line", label: "Recebido" },
+          { column: "previsto", mark: "bar", label: copyPt.expected2 },
+          { column: "recebido", mark: "line", label: copyPt.received },
         ],
       },
     ],
@@ -317,29 +324,29 @@ export const VIEWS: readonly AnalyticsView[] = [
   {
     id: "ano",
     module: "financeiro",
-    title: "Cobranças e liquidação do ano",
-    caption: "Programado inclui cobranças futuras e não é previsão de caixa.",
+    title: copyPt.analyticsAnnualChargesAndSettlements,
+    caption: copyPt.analyticsAnnualCaption,
     reads: { ano: { key: "receita_anual", period: "year-filter", keys: ["ano"] } },
     blocks: [
       {
         type: "stat",
         result: "ano",
-        label: "Programado no ano",
+        label: copyPt.analyticsScheduledForTheYear,
         column: "previsto",
         aggregate: "sum",
       },
-      { type: "stat", result: "ano", label: "Recebido", column: "recebido", aggregate: "sum" },
+      { type: "stat", result: "ano", label: copyPt.received, column: "recebido", aggregate: "sum" },
       {
         type: "stat",
         result: "ano",
-        label: "Venceu até hoje",
+        label: copyPt.analyticsDueToDate,
         column: "ate_hoje",
         aggregate: "sum",
       },
       {
         type: "stat",
         result: "ano",
-        label: "Liquidado do que venceu",
+        label: copyPt.analyticsSettledAgainstAmountsDue,
         column: "liquidado",
         aggregate: "sum",
       },
@@ -348,8 +355,8 @@ export const VIEWS: readonly AnalyticsView[] = [
   {
     id: "vencido",
     module: "financeiro",
-    title: "Saldo vencido e tempo de atraso",
-    caption: "Todos os anos, por faixa de dias de atraso de cada parcela.",
+    title: copyPt.analyticsOverdueBalanceByDaysPastDue,
+    caption: copyPt.analyticsOverdueCaption,
     reads: {
       saldo: { key: "saldo_vencido", period: "today" },
       faixas: { key: "atraso_por_faixa", period: "today" },
@@ -358,14 +365,14 @@ export const VIEWS: readonly AnalyticsView[] = [
       {
         type: "stat",
         result: "saldo",
-        label: "Saldo vencido",
+        label: copyPt.overdueBalance,
         column: "saldo",
         aggregate: "sum",
       },
       {
         type: "stat",
         result: "saldo",
-        label: "Pagadores em atraso",
+        label: copyPt.analyticsPayersInArrears,
         column: "pagadores",
         aggregate: "sum",
       },
@@ -374,8 +381,8 @@ export const VIEWS: readonly AnalyticsView[] = [
         result: "faixas",
         category: "faixa",
         series: [
-          { column: "saldo", mark: "bar", label: "Saldo vencido" },
-          { column: "parcelas", mark: "line", axis: "right", label: "Parcelas" },
+          { column: "saldo", mark: "bar", label: copyPt.overdueBalance },
+          { column: "parcelas", mark: "line", axis: "right", label: copyPt.installments },
         ],
       },
     ],
@@ -383,42 +390,42 @@ export const VIEWS: readonly AnalyticsView[] = [
   {
     id: "posicao",
     module: "financeiro",
-    title: "Posição dos recebíveis",
-    caption: "Mês corrente e saldo vencido por antiguidade.",
+    title: copyPt.analyticsReceivablesOverview,
+    caption: copyPt.analyticsReceivablesCaption,
     reads: { posicao: { key: "posicao_recebiveis", period: "today" } },
     blocks: [
       {
         type: "stat",
         result: "posicao",
-        label: "Previsto no mês",
+        label: copyPt.analyticsExpectedThisMonth,
         column: "previsto",
         aggregate: "sum",
       },
       {
         type: "stat",
         result: "posicao",
-        label: "Recebido no mês",
+        label: copyPt.analyticsReceivedThisMonth,
         column: "recebido",
         aggregate: "sum",
       },
       {
         type: "stat",
         result: "posicao",
-        label: "Vencido de 1 a 7 dias",
+        label: copyPt.analyticsOneToSevenDaysOverdue,
         column: "dias_1_7",
         aggregate: "sum",
       },
       {
         type: "stat",
         result: "posicao",
-        label: "De 8 a 29 dias",
+        label: copyPt.analyticsEightToTwentyNineDays,
         column: "dias_8_29",
         aggregate: "sum",
       },
       {
         type: "stat",
         result: "posicao",
-        label: "30 dias ou mais",
+        label: copyPt.analytics30DaysOrMore,
         column: "dias_30_mais",
         aggregate: "sum",
       },
@@ -427,8 +434,8 @@ export const VIEWS: readonly AnalyticsView[] = [
   {
     id: "meios",
     module: "financeiro",
-    title: "Recebimentos por meio de pagamento",
-    caption: "Recebido líquido de estornos e quantidade de pagamentos.",
+    title: copyPt.analyticsReceiptsByPaymentMethod,
+    caption: copyPt.analyticsPaymentMethodsCaption,
     reads: {
       meios: {
         key: "meios_pagamento",
@@ -441,7 +448,7 @@ export const VIEWS: readonly AnalyticsView[] = [
         type: "chart",
         result: "meios",
         category: "metodo",
-        series: [{ column: "recebido", mark: "bar", label: "Recebido" }],
+        series: [{ column: "recebido", mark: "bar", label: copyPt.received }],
       },
       { type: "table", result: "meios", columns: ["metodo", "recebido", "pagamentos"] },
     ],
@@ -449,8 +456,8 @@ export const VIEWS: readonly AnalyticsView[] = [
   {
     id: "parcelas",
     module: "financeiro",
-    title: "Parcelas vencidas há mais tempo",
-    caption: `As ${OVERDUE_ROWS} parcelas mais antigas com saldo cobrável hoje.`,
+    title: copyPt.analyticsOldestOverdueInstallments,
+    caption: formatMessage(copyPt.analyticsOldestCaption, OVERDUE_ROWS),
     size: "wide",
     reads: {
       parcelas: {

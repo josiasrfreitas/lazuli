@@ -1,5 +1,7 @@
 "use client";
 
+import copyPt from "../../i18n/pt";
+import { formatMessage } from "../../i18n/format-message";
 import { EmptyState } from "@lazuli/ui";
 import { Tabs, TabsList, TabsTab } from "@lazuli/ui/components/tabs";
 import { cn } from "@lazuli/ui/lib/utils";
@@ -52,17 +54,24 @@ function periodText(
 ): PeriodText {
   const kinds = new Set(Object.values(view.reads).map((read) => read.period));
   if (kinds.has("semester")) {
-    const name = semester ?? "corrente";
-    return { label: `Semestre ${name}`, emptyWhen: `no semestre ${name}` };
+    if (semester === null)
+      return { label: copyPt.analyticsCurrentSemester, emptyWhen: copyPt.analyticsThisSemester };
+
+    return {
+      label: formatMessage(copyPt.analyticsSemester, semester),
+      emptyWhen: formatMessage(copyPt.analyticsInSemester, semester),
+    };
   }
   if (kinds.has("year-months") || kinds.has("year-filter")) {
     const ongoing = period.year === currentYear(today);
     return {
-      label: ongoing ? `${period.year} até hoje` : `Ano de ${period.year}`,
-      emptyWhen: `em ${period.year}`,
+      label: ongoing
+        ? formatMessage(copyPt.analyticsYearToDate, period.year)
+        : formatMessage(copyPt.analyticsYear, period.year),
+      emptyWhen: formatMessage(copyPt.formatIn2, period.year),
     };
   }
-  return { label: "Posição de hoje", emptyWhen: "hoje" };
+  return { label: copyPt.analyticsAsOfToday, emptyWhen: copyPt.analyticsToday };
 }
 
 function ViewCard({
@@ -119,7 +128,7 @@ function ModuleSwitch({
       value={value}
       variant="underline"
     >
-      <TabsList aria-label="Módulo">
+      <TabsList aria-label={copyPt.analyticsModule}>
         {modules.map((module) => (
           <TabsTab key={module} value={module}>
             {MODULE_LABEL[module]}
@@ -149,7 +158,7 @@ function PeriodInput({
   if (module === "financeiro")
     return (
       <PeriodSelect
-        label="Ano"
+        label={copyPt.year}
         onChange={(next) => remember({ year: Number(next) })}
         options={years.map((option) => ({ value: String(option), label: String(option) }))}
         value={String(year)}
@@ -158,7 +167,7 @@ function PeriodInput({
   if (module === null || semester === null) return null;
   return (
     <PeriodSelect
-      label="Semestre"
+      label={copyPt.semester}
       onChange={(next) => remember({ semester: next })}
       options={names.map((name) => ({ value: name, label: name }))}
       value={semester}
@@ -185,8 +194,8 @@ function AnalyticsContent({
   if (module === null)
     return (
       <EmptyState
-        description="Seu perfil ainda não tem análises disponíveis. Fale com a Administração."
-        title="Nenhuma análise para mostrar"
+        description={copyPt.analyticsNoAccess}
+        title={copyPt.analyticsNoAnalyticsToDisplay}
       />
     );
   const chosen = shownSemester(preferences.semester, names);
@@ -268,5 +277,5 @@ export function AnalyticsPage({
         views={offeredViews(listing.data.items)}
       />
     );
-  return <PageFrameA title="Analytics">{body}</PageFrameA>;
+  return <PageFrameA title={copyPt.analytics}>{body}</PageFrameA>;
 }

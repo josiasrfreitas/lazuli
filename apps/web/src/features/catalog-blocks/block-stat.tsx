@@ -1,5 +1,6 @@
 "use client";
 
+import copyPt from "../../i18n/pt";
 import { cn } from "@lazuli/ui/lib/utils";
 import type { ReactElement } from "react";
 
@@ -110,10 +111,11 @@ function Comparison({
   if (value === null) return <span>—</span>;
   if (type === "percent") {
     const delta = value - reference;
-    const words = delta <= 0 ? "abaixo da" : "acima da";
+    const words = delta <= 0 ? copyPt.analyticsBelow : copyPt.analyticsAbove;
     return (
       <span className="font-semibold text-foreground">
-        {formatValue({ value: Math.abs(delta), type: "number" })} p.p. {words}
+        {formatValue({ value: Math.abs(delta), type: "number" })} {copyPt.analyticsPercentagePoints}{" "}
+        {words}
       </span>
     );
   }

@@ -1,5 +1,6 @@
 "use client";
 
+import copyPt from "../../i18n/pt";
 import {
   Alert,
   AlertContent,
@@ -23,19 +24,19 @@ import type { CatalogResult, DeniedClass } from "./spec";
  */
 
 const DATA_NAME: Record<DeniedClass, string> = {
-  "revenue-totals": "aos totais de faturamento da escola",
-  "contracts-receivables": "aos contratos e recebíveis",
-  "teacher-performance": "aos indicadores por professor",
-  "staff-records": "aos dados de colaboradores",
-  expenses: "às despesas",
-  administrative: "às análises da escola",
-  "pending-validation": "a esta análise, que aguarda validação",
-  client: "a esta ação por aqui",
-  procedure: "a estes dados",
+  "revenue-totals": copyPt.analyticsToSchoolRevenueTotals,
+  "contracts-receivables": copyPt.analyticsToContractsAndReceivables,
+  "teacher-performance": copyPt.analyticsToIndividualTeacherMetrics,
+  "staff-records": copyPt.analyticsToStaffRecords,
+  expenses: copyPt.analyticsToExpenses,
+  administrative: copyPt.analyticsToSchoolAnalytics,
+  "pending-validation": copyPt.analyticsToPendingAnalysis,
+  client: copyPt.analyticsToThisActionHere,
+  procedure: copyPt.analyticsToThisData,
 };
 
 /** What a refusal says happened to the data; the chat adds that nothing reached the assistant. */
-const NOTHING_READ = "Nenhum valor foi consultado.";
+const NOTHING_READ = copyPt.analyticsNoValuesWereRetrieved;
 
 export function PermissionRefusal({
   dataClass,
@@ -51,9 +52,11 @@ export function PermissionRefusal({
           <Lock aria-hidden="true" />
         </AlertIcon>
         <AlertContent>
-          <AlertTitle>Seu perfil não tem acesso {DATA_NAME[dataClass]}</AlertTitle>
+          <AlertTitle>
+            {copyPt.analyticsYourRoleDoesNotGrantAccess} {DATA_NAME[dataClass]}
+          </AlertTitle>
           <AlertDescription>
-            {detail} Se precisar desse dado, fale com a Administração.
+            {detail} {copyPt.analyticsContactAdministration}
           </AlertDescription>
         </AlertContent>
       </Alert>
@@ -69,7 +72,7 @@ export function InvalidRequest({ message }: { message: string }): ReactElement {
           <TriangleAlert aria-hidden="true" />
         </AlertIcon>
         <AlertContent>
-          <AlertTitle>Não foi possível montar esta consulta</AlertTitle>
+          <AlertTitle>{copyPt.analyticsCouldNotPrepareThisQuery}</AlertTitle>
           <AlertDescription>{message}</AlertDescription>
         </AlertContent>
       </Alert>
@@ -89,12 +92,12 @@ export function ReadError({ onRetry }: { onRetry?: (() => void) | undefined }): 
           <CircleAlert aria-hidden="true" />
         </AlertIcon>
         <AlertContent>
-          <AlertTitle>Não foi possível carregar estes dados</AlertTitle>
-          <AlertDescription>As outras vistas continuam disponíveis.</AlertDescription>
+          <AlertTitle>{copyPt.analyticsCouldNotLoadThisData}</AlertTitle>
+          <AlertDescription>{copyPt.analyticsOtherViewsAreStillAvailable}</AlertDescription>
           {onRetry ? (
             <Button className="mt-3" onClick={onRetry} size="sm" variant="secondary">
               <RefreshCw aria-hidden="true" />
-              Tentar de novo
+              {copyPt.tryAgain}
             </Button>
           ) : null}
         </AlertContent>
@@ -129,7 +132,7 @@ export function ViewLoading({
   return (
     <div
       aria-busy="true"
-      aria-label="Carregando"
+      aria-label={copyPt.loading}
       className={cn("grid gap-4", motion.fade)}
       role="status"
     >
@@ -153,10 +156,10 @@ export function ViewEmpty({ when }: { when: string }): ReactElement {
   return (
     <div className={cn("grid justify-items-center gap-2 px-4 py-8 text-center", motion.fade)}>
       <ChartNoAxesColumn aria-hidden="true" className="size-5 text-muted-foreground" />
-      <p className="text-control font-semibold text-heading">Nada registrado {when}</p>
-      <p className="max-w-80 text-caption text-muted-foreground">
-        Quando houver registros, a vista aparece aqui. Escolha outro período para comparar.
+      <p className="text-control font-semibold text-heading">
+        {copyPt.analyticsNoRecords} {when}
       </p>
+      <p className="max-w-80 text-caption text-muted-foreground">{copyPt.analyticsEmptyHint}</p>
     </div>
   );
 }

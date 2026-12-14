@@ -253,3 +253,13 @@ void it("returns child pages to their authorized source and ignores foreign dest
   assert.equal(navReturnFor({ pathname: "/turmas", role: "ADMIN", back: null }), null);
   assert.equal(navReturnFor({ pathname: "/turmas/a-class", role: "TEACHER", back: null }), null);
 });
+
+void it("distinguishes all four analytics destinations", () => {
+  const names = new Map(
+    navItemsFor("ADMIN").map((item) => [item.href, item.accessibleLabel ?? item.label]),
+  );
+  assert.equal(names.get("/analytics"), "Analytics · visão geral");
+  assert.equal(names.get("/pedagogico/analytics"), "Analytics pedagógicos");
+  assert.equal(names.get("/comercial/analytics"), "Analytics comercial");
+  assert.equal(names.get("/financeiro"), "Analytics financeiro");
+});

@@ -27,6 +27,7 @@ import { pageAccessFor } from "~/lib/page-access";
 export type NavItem = {
   href: string;
   label: string;
+  accessibleLabel?: string;
   icon: LucideIcon;
   children?: readonly { href: string; label: string; icon: LucideIcon }[];
 };
@@ -49,7 +50,12 @@ export const NAV_SECTIONS: readonly NavSection[] = [
     label: null,
     items: [
       { href: "/", label: copyPt.home, icon: Home },
-      { href: "/analytics", label: copyPt.analytics, icon: ChartNoAxesCombined },
+      {
+        href: "/analytics",
+        label: copyPt.analytics,
+        accessibleLabel: copyPt.analyticsOverview,
+        icon: ChartNoAxesCombined,
+      },
     ],
   },
   {
@@ -59,6 +65,7 @@ export const NAV_SECTIONS: readonly NavSection[] = [
       {
         href: "/pedagogico/analytics",
         label: copyPt.analytics,
+        accessibleLabel: copyPt.academicAnalytics,
         icon: ChartNoAxesCombined,
       },
       { href: "/alunos", label: copyPt.students, icon: Users },
@@ -91,6 +98,7 @@ export const NAV_SECTIONS: readonly NavSection[] = [
       {
         href: "/comercial/analytics",
         label: copyPt.analytics,
+        accessibleLabel: copyPt.commercialAnalytics,
         icon: ChartNoAxesCombined,
       },
       {

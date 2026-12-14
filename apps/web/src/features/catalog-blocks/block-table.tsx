@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 import {
   Table,
   TableBody,
@@ -50,7 +51,7 @@ export function BlockTable({
     <div className={motion.rows}>
       <TableContainer>
         <Table
-          aria-label={block.title ?? "Valores"}
+          aria-label={block.title ?? copyPt.analyticsValues}
           className={cn(shown.length <= NARROW_COLUMNS && "min-w-0")}
           density="compact"
         >

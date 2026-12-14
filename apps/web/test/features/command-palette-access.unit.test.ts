@@ -99,3 +99,11 @@ void describe("command palette by profile", () => {
     assert.deepEqual(contextCommands("TEACHER", STUDENT_PATH), []);
   });
 });
+
+void it("distinguishes all four analytics destinations", () => {
+  const names = new Map(pageCommands("ADMIN").map((item) => [item.href, item.title]));
+  assert.equal(names.get("/analytics"), "Analytics · visão geral");
+  assert.equal(names.get("/pedagogico/analytics"), "Analytics pedagógicos");
+  assert.equal(names.get("/comercial/analytics"), "Analytics comercial");
+  assert.equal(names.get("/financeiro"), "Analytics financeiro");
+});

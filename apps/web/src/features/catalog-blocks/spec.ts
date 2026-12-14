@@ -1,3 +1,5 @@
+import copyPt from "../../i18n/pt";
+import { formatMessage } from "../../i18n/format-message";
 import type { RouterOutputs } from "@lazuli/api";
 
 /*
@@ -156,7 +158,9 @@ export function statValue(input: {
 
 /** The result a block names, or the `invalid` that replaces a missing one. */
 export function resultOf(results: Results, id: string): CatalogResult {
-  return results[id] ?? { status: "invalid", message: `Resultado "${id}" não existe.` };
+  return (
+    results[id] ?? { status: "invalid", message: formatMessage(copyPt.analyticsMissingResult, id) }
+  );
 }
 
 /** Whether a row holds no number other than zero, ignoring `keys` (a year, an id). */

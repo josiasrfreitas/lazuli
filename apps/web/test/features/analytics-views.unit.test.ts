@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { translate } from "../../src/i18n/english.js";
 
 import { hasCapabilities, isAdministrativeRole, type Capability } from "@lazuli/auth/capabilities";
 import type { StaffRole } from "@lazuli/auth/roles";
@@ -230,4 +231,13 @@ void describe("Empty results", () => {
     );
     assert.equal(allEmpty({}), false);
   });
+});
+
+void it("translates every fixed view title and caption, including the installment limit", () => {
+  for (const view of VIEWS) {
+    assert.notEqual(translate(view.title), view.title);
+    assert.notEqual(translate(view.caption), view.caption);
+  }
+  assert.equal(translate("2026 até hoje"), "2026 to date");
+  assert.equal(translate("no semestre 2026.2"), "in semester 2026.2");
 });
