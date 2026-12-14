@@ -42,6 +42,19 @@ const variants = {
 
 type ScheduleKind = "trial" | "placement";
 
+function groupedVisits(candidate: Candidate): { featured: Visit | undefined; others: Visit[] } {
+  const visits = [...candidate.visits].toSorted((left, right) => {
+    const status = Number(right.status === "SCHEDULED") - Number(left.status === "SCHEDULED");
+    const time =
+      left.date.getTime() - right.date.getTime() || left.startTime.localeCompare(right.startTime);
+    return status || (left.status === "SCHEDULED" ? time : -time);
+  });
+  // Almost every lead has one meeting at a time: the next one leads the rail, the rest stay listed.
+  const featured = visits[0]?.status === "SCHEDULED" ? visits[0] : undefined;
+  const others = featured ? visits.slice(1) : visits;
+  return { featured, others };
+}
+
 export function CandidateVisits({
   candidate,
   active,
@@ -53,15 +66,7 @@ export function CandidateVisits({
 }): ReactJSX.Element {
   const [action, setAction] = useState<VisitAction | null>(null);
   const [placement, setPlacement] = useState<{ id: string; upload: boolean } | null>(null);
-  const visits = [...candidate.visits].toSorted((left, right) => {
-    const status = Number(right.status === "SCHEDULED") - Number(left.status === "SCHEDULED");
-    const time =
-      left.date.getTime() - right.date.getTime() || left.startTime.localeCompare(right.startTime);
-    return status || (left.status === "SCHEDULED" ? time : -time);
-  });
-  // Almost every lead has one meeting at a time: the next one leads the rail, the rest stay listed.
-  const featured = visits[0]?.status === "SCHEDULED" ? visits[0] : undefined;
-  const others = featured ? visits.slice(1) : visits;
+  const { featured, others } = groupedVisits(candidate);
   const handlers = { onAction: setAction, onPlacement: setPlacement };
   return (
     <>
@@ -152,12 +157,13 @@ function ScheduleActions({
     if (quiet) return "ghost";
     return leads ? "primary" : "secondary";
   };
+  const size = quiet ? "sm" : "compact-responsive";
   const buttons = [
     offerPlacement && (
       <Button
         key="placement"
         variant={variant(placementLeads)}
-        size={quiet ? "sm" : "compact-responsive"}
+        size={size}
         onClick={() => onSchedule("placement")}
       >
         <CalendarPlus />
@@ -167,7 +173,7 @@ function ScheduleActions({
     <Button
       key="trial"
       variant={variant(!placementLeads)}
-      size={quiet ? "sm" : "compact-responsive"}
+      size={size}
       onClick={() => onSchedule("trial")}
     >
       <CalendarPlus />

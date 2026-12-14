@@ -62,6 +62,21 @@ export function PendingAllocation({ candidate }: { candidate: Candidate }): Reac
   );
 }
 
+function PendingAllocationSummary({ candidate }: { candidate: Candidate }): ReactJSX.Element {
+  const pending = Boolean(candidate.allocationPendingAt);
+  const reason = pending && candidate.allocationPendingReason;
+  return (
+    <>
+      <h2 id="lead-pending-title">
+        {pending && <UsersRound aria-hidden="true" />}
+        {pending ? copyPt.allocationPending : copyPt.noClassMeetsTheDeal}
+      </h2>
+      <p>{pending ? copyPt.pendingAllocationWhere : copyPt.pendingAllocationExplained}</p>
+      {reason && <blockquote>{reason}</blockquote>}
+    </>
+  );
+}
+
 function PendingAllocationTrigger({
   candidate,
   onOpen,
@@ -70,20 +85,14 @@ function PendingAllocationTrigger({
   onOpen: () => void;
 }): ReactJSX.Element {
   const pending = Boolean(candidate.allocationPendingAt);
+
   return (
     <section
       className={styles.pending}
       data-state={pending ? "pending" : "idle"}
       aria-labelledby="lead-pending-title"
     >
-      <h2 id="lead-pending-title">
-        {pending && <UsersRound aria-hidden="true" />}
-        {pending ? copyPt.allocationPending : copyPt.noClassMeetsTheDeal}
-      </h2>
-      <p>{pending ? copyPt.pendingAllocationWhere : copyPt.pendingAllocationExplained}</p>
-      {pending && candidate.allocationPendingReason && (
-        <blockquote>{candidate.allocationPendingReason}</blockquote>
-      )}
+      <PendingAllocationSummary candidate={candidate} />
       <div className={styles.pendingActions}>
         {pending && (
           <Button

@@ -4,8 +4,15 @@ import { InlineSkeleton } from "@lazuli/ui";
 import styles from "./lead-workspace.module.css";
 
 /** Facts per record section while loading: profile, how they arrived, contact. */
-const SECTION_FACTS = [4, 2, 3] as const;
-const VALUE_WIDTHS = ["w-24", "w-20", "w-28", "w-16"] as const;
+const PROFILE_FACTS = 4;
+const CONTACT_FACTS = 3;
+const SECTION_FACTS = [PROFILE_FACTS, 2, CONTACT_FACTS] as const;
+const VALUES = [
+  <InlineSkeleton key="profile" className="h-4 w-24" />,
+  <InlineSkeleton key="source" className="h-4 w-20" />,
+  <InlineSkeleton key="contact" className="h-4 w-28" />,
+  <InlineSkeleton key="short" className="h-4 w-16" />,
+];
 
 function Fact({ index }: { index: number }): ReactElement {
   return (
@@ -13,9 +20,7 @@ function Fact({ index }: { index: number }): ReactElement {
       <dt>
         <InlineSkeleton className="h-3 w-20" />
       </dt>
-      <dd>
-        <InlineSkeleton className={`h-4 ${VALUE_WIDTHS[index % VALUE_WIDTHS.length]}`} />
-      </dd>
+      <dd>{VALUES[index % VALUES.length]}</dd>
     </div>
   );
 }

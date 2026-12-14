@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import {
+  type ConflictMeeting,
   teacherAvailability,
   teacherConflictMessage,
 } from "../../src/features/admissions/visit-conflict.js";
@@ -12,7 +13,7 @@ const teachers = [
   { id: "b", label: "Bruno" },
   { id: "c", label: "Carla" },
 ];
-const lesson = (teacherId: string, startTime: string, endTime: string) => ({
+const lesson = (teacherId: string, [startTime, endTime]: [string, string]): ConflictMeeting => ({
   date: "2026-12-21",
   startTime,
   endTime,
@@ -25,7 +26,7 @@ void describe("individual trial availability", () => {
   void it("lists only teachers with no class overlapping the time", () => {
     const result = teacherAvailability(range, {
       teachers,
-      meetings: [lesson("a", "14:00", "15:30"), lesson("b", "16:30", "18:00")],
+      meetings: [lesson("a", ["14:00", "15:30"]), lesson("b", ["16:30", "18:00"])],
     });
     assert.deepEqual(
       result.free.map((teacher) => teacher.id),
@@ -38,9 +39,9 @@ void describe("individual trial availability", () => {
     const result = teacherAvailability(range, {
       teachers,
       meetings: [
-        lesson("a", "14:00", "15:30"),
-        lesson("b", "16:00", "17:30"),
-        lesson("c", "15:00", "15:45"),
+        lesson("a", ["14:00", "15:30"]),
+        lesson("b", ["16:00", "17:30"]),
+        lesson("c", ["15:00", "15:45"]),
       ],
     });
     assert.equal(result.free.length, 0);
@@ -55,7 +56,7 @@ void describe("individual trial conflict message", () => {
     const message = teacherConflictMessage(range, {
       ...empty,
       teacherName: "Ana",
-      meetings: [lesson("a", "14:00", "15:30")],
+      meetings: [lesson("a", ["14:00", "15:30"])],
     });
     assert.equal(message, "Ana dá aula na turma T-a das 14:00 às 15:30.");
   });
@@ -64,7 +65,7 @@ void describe("individual trial conflict message", () => {
     const message = teacherConflictMessage(range, {
       ...empty,
       teacherName: "Ana",
-      meetings: [lesson("a", "14:00", "15:30")],
+      meetings: [lesson("a", ["14:00", "15:30"])],
       leadBusy: [{ ...range, label: "Nivelamento do lead" }],
     });
     assert.equal(message, "O lead já tem nivelamento marcado nesse horário.");

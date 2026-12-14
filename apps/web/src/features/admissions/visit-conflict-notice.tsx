@@ -4,26 +4,33 @@ import type { JSX } from "react";
 import { CircleAlert, UserRound } from "lucide-react";
 import { Button } from "@lazuli/ui";
 import type { VisitViewProps } from "./visit-dialog";
+import type { TeacherOption } from "./visit-conflict";
 import styles from "./visit-dialog.module.css";
 
 const MAX_SUGGESTIONS = 6;
 
 type Notice = { tone: "error" | "hint"; text: string; extra?: string };
 
+function errorNotice(text: string, noAlternative: boolean): Notice {
+  return noAlternative
+    ? { tone: "error", text, extra: copyPt.trialNoOtherTeacherFree }
+    : { tone: "error", text };
+}
+
 function noticeFor({ state, validation, actions, availability }: VisitViewProps): Notice | null {
   const message = validation.selectionError || actions.errors.fields.schedule;
   const free = availability.availability;
   if (message) {
-    const extra =
-      validation.teacherConflict && free?.free.length === 0
-        ? copyPt.trialNoOtherTeacherFree
-        : undefined;
-    return { tone: "error", text: message, ...(extra ? { extra } : {}) };
+    return errorNotice(message, validation.teacherConflict && free?.free.length === 0);
   }
   if (state.kind !== "INTRODUCTION" || state.teacher || !availability.range) return null;
   if (!free) return null;
   if (free.free.length === 0) return { tone: "error", text: copyPt.trialNoTeacherFree };
   return { tone: "hint", text: "" };
+}
+
+function availableTeachers(availability: VisitViewProps["availability"]): TeacherOption[] {
+  return availability.availability?.free ?? [];
 }
 
 /**
@@ -34,7 +41,7 @@ export function VisitConflict(props: VisitViewProps): JSX.Element | null {
   const { state, actions, availability } = props;
   const notice = noticeFor(props);
   if (!notice) return null;
-  const free = availability.availability?.free ?? [];
+  const free = availableTeachers(availability);
   const shown = free.slice(0, MAX_SUGGESTIONS);
   return (
     <div

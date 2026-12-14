@@ -250,9 +250,16 @@ function intervalError(
     return copyPt.pickALessonThatHasntStartedYet;
   if (!calendarCoversRange(range, calendar))
     return copyPt.pleaseReferPeriodScheduleBeforeConfirming;
-  const data = calendar.query.data;
   const closed = closedIntervals(calendar.query).find((item) => overlaps(item, range));
   if (closed) return closed.label;
+  return schedulingConflict(range, { state, calendar });
+}
+
+function schedulingConflict(
+  range: CalendarInterval,
+  { state, calendar }: { state: VisitState; calendar: VisitCalendarData },
+): string | undefined {
+  const data = calendar.query.data;
   const withTeacher = state.kind === "INTRODUCTION" && state.teacher;
   return teacherConflictMessage(range, {
     teacherName: state.teacher?.label ?? copyPt.teacher,

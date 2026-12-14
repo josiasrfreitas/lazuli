@@ -11,6 +11,22 @@ export type VisitAvailability = {
   availability: TeacherAvailability | null;
 };
 
+function availabilityRequest(
+  state: VisitState,
+  validation: VisitValidation,
+): {
+  range: CalendarInterval | null;
+  chosen: VisitState["teacher"];
+  needed: boolean;
+  date: string;
+} {
+  const range = state.kind === "INTRODUCTION" ? validation.individual : null;
+  const chosen = state.teacher;
+  const needed =
+    Boolean(range) && (chosen ? validation.teacherConflict : !validation.selectionError);
+  return { range, chosen, needed, date: range?.date ?? state.now.date };
+}
+
 /**
  * Who could teach an individual trial at the typed time. With no teacher chosen the visit
  * calendar already lists every class; with one chosen, a second read without the teacher filter
@@ -24,10 +40,7 @@ export function useVisitAvailability(
     validation,
   }: { state: VisitState; calendar: VisitCalendarData; validation: VisitValidation },
 ): VisitAvailability {
-  const range = state.kind === "INTRODUCTION" ? validation.individual : null;
-  const chosen = state.teacher;
-  const needed =
-    Boolean(range) && (chosen ? validation.teacherConflict : !validation.selectionError);
+  const { range, chosen, needed, date } = availabilityRequest(state, validation);
   const everyone = trpc.admissions.visitCalendar.useQuery(
     {
       candidateId: input.candidateId,
@@ -36,11 +49,8 @@ export function useVisitAvailability(
     },
     { enabled: needed && Boolean(chosen), retry: false },
   );
-  const teachers = trpc.teachers.options.useQuery(
-    { date: range?.date ?? state.now.date, search: "" },
-    { enabled: needed },
-  );
-  const meetings = chosen ? everyone.data?.meetings : calendar.query.data?.meetings;
+  const teachers = trpc.teachers.options.useQuery({ date, search: "" }, { enabled: needed });
+  const meetings = (chosen ? everyone.data : calendar.query.data)?.meetings;
   if (!range || !needed || !meetings || !teachers.data) return { range, availability: null };
   const options = teachers.data
     .filter((teacher) => teacher.id !== chosen?.id)
