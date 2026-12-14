@@ -9,10 +9,18 @@ import { formatMeasure, formatCellValue, validForms, type Form, type Result } fr
 import { type Category, amount, column, histogram, matrix, values } from "./matrix";
 import { Cohort, Funnel, ScatterPlot } from "./special";
 
-import { groupAxis, observed, preferredForm } from "./presentation";
+import { groupAxis, observed, preferredForm, scatterPoints } from "./presentation";
 import styles from "./answer.module.css";
 const MAX_NARROW_COLUMNS = 3;
-function Data({ result, bars = false }: { result: Result; bars?: boolean }): ReactElement {
+function Data({
+  result,
+  bars = false,
+  title,
+}: {
+  result: Result;
+  bars?: boolean;
+  title?: string;
+}): ReactElement {
   const { sort, onSort } = useTableSort();
   const columns = [...result.dimensions, ...result.measures].map((field) => column(field));
   const maxima = bars
@@ -34,6 +42,7 @@ function Data({ result, bars = false }: { result: Result; bars?: boolean }): Rea
         rows={result.rows}
         block={{
           type: "table",
+          ...(title ? { title } : {}),
           result: "local",
           columns: columns.map((field) => field.name),
           sortBy: sort,
@@ -168,32 +177,38 @@ function Presentation({ data, selected }: { data: Result; selected: Form }): Rea
   if (!group) return <Data result={observed(matrix(source))} />;
   return (
     <>
-      {values(source, group).map((label) => (
-        <section key={JSON.stringify(label)} className="mb-3">
-          <h4 className="mb-1 font-semibold">
-            {group.label} · {categoryLabel(label)}
-          </h4>
-          <Data
-            result={{
-              ...source,
-              dimensions: source.dimensions.filter((field) => field !== group),
-              rows: source.rows.filter((row) => (row[group.name] ?? null) === label),
-            }}
-          />
-        </section>
-      ))}
+      {values(source, group)
+        .filter((label) => source.rows.some((row) => (row[group.name] ?? null) === label))
+        .map((label) => (
+          <section key={JSON.stringify(label)} className="mb-3">
+            <h4 className="mb-1 font-semibold">
+              {group.label} · {categoryLabel(label)}
+            </h4>
+            <Data
+              title={group.label + " · " + categoryLabel(label)}
+              result={{
+                ...source,
+                dimensions: source.dimensions.filter((field) => field !== group),
+                rows: source.rows.filter((row) => (row[group.name] ?? null) === label),
+              }}
+            />
+          </section>
+        ))}
     </>
   );
 }
-export function Answer({ result, form }: { result: Result; form?: Form }): ReactElement {
+function selectedForm(result: Result, form: Form | undefined): Form {
   const options = validForms(result);
   const requested = form ?? preferredForm(result);
-  const selected =
-    options.includes(requested) &&
+  return options.includes(requested) &&
+    (requested !== "scatter" || scatterPoints(result).length >= 2) &&
     result.rows.length > 0 &&
     !(requested === "number" && result.rows.length !== 1)
-      ? requested
-      : "table";
+    ? requested
+    : "table";
+}
+export function Answer({ result, form }: { result: Result; form?: Form }): ReactElement {
+  const selected = selectedForm(result, form);
   const source = observed(result);
   const data = selected === "histogram" ? histogram(result) : result;
   const displayed = ["pivot", "table"].includes(selected) ? source : data;

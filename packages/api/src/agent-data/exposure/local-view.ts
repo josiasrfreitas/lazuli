@@ -51,6 +51,7 @@ export function projectFacts(input: FactRequest, all: Row[]): CatalogResult {
   const metrics = input.measures.map((name) => measures.find((metric) => metric.name === name)!);
   const analysis = {
     cuts: input.filters.map((filter) => (filter.column === "situacao" ? filter.value : "pagador")),
+    ...(input.relationship ? { relationship: true } : {}),
     ...(input.form ? { form: input.form } : {}),
     dimensions: input.groupBy.map((name) => {
       const { kind, label } = dimensions.find((axis) => axis.name === canonical(name))!;

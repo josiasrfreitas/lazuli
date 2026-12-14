@@ -186,3 +186,21 @@ void it("checks every contributing population before limiting the provider proje
   assert.equal(mixed.model.rows, undefined);
   assert.equal(mixed.model.rowCount, 0);
 });
+
+void it("passes structured relationship intent and the suggested form to the local answer", () => {
+  const request = validateFacts(
+    { client: "chat", staffUser: staff("ADMIN") },
+    {
+      dataset: "recebiveis",
+      groupBy: ["turma"],
+      measures: ["parcela.previsto", "chamada.frequencia"],
+      form: "scatter",
+      relationship: true,
+    },
+  );
+  assert.ok(request);
+  const result = projectFacts(request, []);
+  assert.equal(result.status, "ok");
+  assert.equal(result.analysis?.form, "scatter");
+  assert.equal(result.analysis?.relationship, true);
+});

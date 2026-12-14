@@ -64,11 +64,9 @@ function title({ period }: OkResult, analysis: Analysis): string {
 export function AnalyticalAnswer({
   result,
   analysis,
-  question = "",
 }: {
   result: OkResult;
   analysis: Analysis;
-  question?: string;
 }): ReactElement {
   const rows = localRows(result.rows).map((row) => {
     const values = { ...row };
@@ -97,7 +95,10 @@ export function AnalyticalAnswer({
       })),
     ],
   };
-  const form = preferredForm(data, { question, suggested: analysis.form });
+  const form = preferredForm(data, {
+    relationship: analysis.relationship,
+    suggested: analysis.form,
+  });
   const heading = title(result, analysis);
   return (
     <div className="grid min-w-0 grid-cols-1 gap-3">

@@ -65,6 +65,7 @@ export type CatalogResult =
       model: ModelView;
       analysis?: {
         form?: string;
+        relationship?: boolean;
         cuts?: string[];
         dimensions: { name: string; label: string; kind: "time" | "category" | "entity" }[];
         measures: {

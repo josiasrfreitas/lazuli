@@ -91,21 +91,12 @@ function filtersRead(blocks: Block[], read: Read): boolean {
   });
 }
 
-function ReadState({
-  read,
-  question,
-}: {
-  read: Read;
-  question: string | undefined;
-}): ReactElement | null {
+function ReadState({ read }: { read: Read }): ReactElement | null {
   const { result } = read.data;
   if (!result) return <ViewLoading chartHeight="sm" />;
   if (result.status !== "ok") return <ResultRefusal result={result} />;
   if (result.rows.length === 0) return <ViewEmpty when={copyPt.chatQueryPeriod} />;
-  if (result.analysis)
-    return (
-      <AnalyticalAnswer question={question ?? ""} result={result} analysis={result.analysis} />
-    );
+  if (result.analysis) return <AnalyticalAnswer result={result} analysis={result.analysis} />;
   if (result.item === "recebiveis") return <DatasetAnswer result={result} />;
   if (!result.model.rows)
     return <p className="text-caption text-muted-foreground">{copyPt.chatWithheld}</p>;
@@ -159,13 +150,7 @@ function CatalogGap(): ReactElement {
 function analyticalRead({ data: { result } }: Read): boolean {
   return result?.status === "ok" && Boolean(result.analysis);
 }
-export function CatalogAnswer({
-  message,
-  question,
-}: {
-  message: ChatUIMessage;
-  question?: string;
-}): ReactElement | null {
+export function CatalogAnswer({ message }: { message: ChatUIMessage }): ReactElement | null {
   if (message.role !== "assistant") return null;
   const reply = fixedReply(message);
   if (reply === "gap") return <CatalogGap />;
@@ -186,7 +171,7 @@ export function CatalogAnswer({
           {!analyticalRead(read) && (
             <p className="text-caption text-muted-foreground">{read.data.title}</p>
           )}
-          <ReadState question={question} read={read} />
+          <ReadState read={read} />
         </div>
       ))}
       {invalid ? <InvalidRequest message={copyPt.chatInvalidBlocks} /> : null}

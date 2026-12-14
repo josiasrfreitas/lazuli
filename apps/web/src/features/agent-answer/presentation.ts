@@ -1,3 +1,4 @@
+import { categoryLabel } from "../catalog-blocks/chart-rows";
 import { validForms, type Dimension, type Form, type Result } from "./contract";
 import { amount, values } from "./matrix";
 
@@ -24,18 +25,32 @@ export function groupAxis(result: Result): Dimension | undefined {
   if (right > MAX_PIVOT_COLUMNS) return first;
 }
 
+export function scatterPoints(
+  result: Result,
+): { horizontal: number; vertical: number; label: string }[] {
+  return result.rows.flatMap((row) => {
+    const horizontal = amount(row, result.measures[0]!);
+    const vertical = amount(row, result.measures[1]!);
+    return horizontal === null || vertical === null
+      ? []
+      : [{ horizontal, vertical, label: categoryLabel(row[result.dimensions[0]!.name]) }];
+  });
+}
+
 export function preferredForm(
   result: Result,
-  { question = "", suggested }: { question?: string; suggested?: string | undefined } = {},
+  {
+    relationship,
+    suggested,
+  }: { relationship?: boolean | undefined; suggested?: string | undefined } = {},
 ): Form {
   const options = validForms(result);
   if (options.includes("scatter")) {
-    const relationship =
-      /correlaç|relação entre|associação entre|dispersão|relaciona|impacto de/iu.test(question);
-    if (relationship) return "scatter";
-    if (suggested === "table") return "table";
-    return result.rows.length > MAX_COMPARISON_ROWS ? "scatter" : "table";
+    const count = scatterPoints(result).length;
+    if (count < 2 || suggested === "table") return "table";
+    const threshold = relationship && suggested === "scatter" ? 1 : MAX_COMPARISON_ROWS;
+    return count > threshold ? "scatter" : "table";
   }
-  if (options.includes("pivot") && groupAxis(observed(result))) return "pivot";
+  if (groupAxis(observed(result))) return "pivot";
   return options.find((form) => form === suggested) ?? options[0]!;
 }

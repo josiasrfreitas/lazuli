@@ -192,25 +192,75 @@ void it("keeps absent categories distinct from literal null on both axes and in 
 });
 
 import { preferredForm, groupAxis, observed } from "../../src/features/agent-answer/presentation";
-void it("compares small categories in columns unless the question asks about a relationship", () => {
-  const data = examples.scatter.result;
-  assert.equal(
-    preferredForm(data, { question: "Alunos e aulas por turma", suggested: "scatter" }),
-    "table",
-  );
-  assert.equal(preferredForm(data, { question: "Há correlação entre alunos e aulas?" }), "scatter");
-  assert.equal(
-    preferredForm({
-      ...data,
-      rows: Array.from({ length: 40 }, (_unused, index) => ({
-        group: String(index),
-        students: index,
-        lessons: index,
-      })),
-    }),
-    "scatter",
-  );
+function comparison(count: number): typeof examples.scatter.result {
+  return {
+    ...examples.scatter.result,
+    rows: Array.from({ length: 32 }, (_unused, index) => ({
+      group: String(index),
+      students: index,
+      lessons: index < count ? index : null,
+    })),
+  };
+}
+
+void it("counts only finite pairs and respects valid suggestions without interpreting prose", () => {
+  const request = { question: "Sem dispersão, mostre A e B por turma", suggested: "table" };
+  assert.equal(preferredForm(comparison(31), request), "table");
+  for (const count of [0, 1, 30, 31]) {
+    const data = comparison(count);
+    assert.equal(preferredForm(data, { suggested: "scatter" }), count > 30 ? "scatter" : "table");
+    assert.equal(
+      preferredForm(data, { suggested: "scatter", relationship: true }),
+      count >= 2 ? "scatter" : "table",
+    );
+  }
+  assert.equal(preferredForm(comparison(31), { suggested: "pivot" }), "scatter");
 });
+
+void it("falls back to a visible table even for explicit scatter with insufficient pairs", () => {
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  try {
+    for (const count of [0, 1]) {
+      act(() => root.render(createElement(Answer, { form: "scatter", result: comparison(count) })));
+      assert.equal(host.querySelector("section")?.dataset.form, "table");
+      assert.equal(host.querySelectorAll("tbody tr").length, 32);
+    }
+  } finally {
+    act(() => root.unmount());
+  }
+});
+
+void it("numbers tied extremes and shares a marker for coincident points", () => {
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  const result = {
+    ...examples.scatter.result,
+    rows: [
+      { group: "Alpha", students: 0, lessons: 1 },
+      { group: "Beta", students: 0, lessons: 1 },
+      { group: "Gamma", students: 0, lessons: 2 },
+      { group: "Delta", students: 3, lessons: 3 },
+    ],
+  };
+  try {
+    act(() => root.render(createElement(Answer, { form: "scatter", result })));
+    assert.deepEqual(
+      Array.from(
+        host.querySelectorAll(".recharts-scatter-symbol text"),
+        (node) => node.textContent,
+      ),
+      ["1", "2", "3"],
+    );
+    assert.deepEqual(
+      Array.from(host.querySelectorAll("figcaption li"), (node) => node.textContent),
+      ["1 · Alpha, Beta", "2 · Gamma", "3 · Delta"],
+    );
+  } finally {
+    act(() => root.unmount());
+  }
+});
+
 void it("groups a sparse pivot by its parent in either order and keeps zeros", () => {
   const result = {
     ...examples.pivot.result,
