@@ -112,6 +112,12 @@ function exchange(entry: Exchange): ChatUIMessage[] {
   ];
 }
 
+/** The results behind the dense scenario's pinned answer: the reads of the first dense answer. */
+export function denseAnswerResults(): Results {
+  const [first] = DATA.conversations.dense;
+  return Object.fromEntries((first?.reads ?? []).map((read) => [read.id, result(read.result)]));
+}
+
 /** Three dense answers: 24 months on two axes, 20 stages, 50 classes with long teacher names. */
 export function denseConversation(): ChatUIMessage[] {
   return DATA.conversations.dense.flatMap((entry) => exchange(entry));

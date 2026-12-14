@@ -53,7 +53,12 @@ import {
   type LabState,
 } from "./lab-state";
 import { scenarioPending } from "./scenario-pending";
-import { denseConversation, scenarioViewResults, sparseConversation } from "./scenario-results";
+import {
+  denseAnswerResults,
+  denseConversation,
+  scenarioViewResults,
+  sparseConversation,
+} from "./scenario-results";
 import styles from "./alternativas.module.css";
 
 const ChatHome = lazy(() =>
@@ -137,7 +142,7 @@ function scenarioPins(
     return (pin: Pin) =>
       pin.kind === "view"
         ? scenarioViewResults(pin.view)
-        : (pinnedAnswers.get(pin.id) ?? denseAnswer());
+        : (pinnedAnswers.get(pin.id) ?? denseAnswerResults());
   return (pin: Pin) => (pin.kind === "answer" ? pinnedAnswers.get(pin.id) : undefined);
 }
 
@@ -270,10 +275,6 @@ function LabContent({ person, realMessages, state }: LabSetup): ReactElement {
       </HomeFrame>
     </div>
   );
-}
-
-function denseAnswer(): Results {
-  return scenarioViewResults("indicadores") ?? {};
 }
 
 function HomeFrame({

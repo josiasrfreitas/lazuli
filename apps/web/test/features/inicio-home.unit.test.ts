@@ -38,10 +38,12 @@ import {
 import { shortcutsFor } from "../../src/features/inicio/home/shortcuts.js";
 import { canAccess } from "../../src/lib/access.js";
 import { pageAccessFor } from "../../src/lib/page-access.js";
+import { DENSE_ANSWER_PIN } from "../../src/features/inicio-alternativas/lab-preferences.js";
 import {
   groupAllowed,
   scenarioGroups,
 } from "../../src/features/inicio-alternativas/scenario-pending.js";
+import { denseAnswerResults } from "../../src/features/inicio-alternativas/scenario-results.js";
 
 /*
  * The Início's building blocks (issue #365): which charts each profile starts with, the preference
@@ -342,5 +344,24 @@ void describe("a category label under a chart", () => {
     // Whole, the label translates; split in two lines, "ou mais" would stay in Portuguese.
     assert.equal(translate("18 anos ou mais"), "18 years or more");
     assert.equal(translate("ou mais"), "ou mais");
+  });
+});
+
+void describe("dense scenario pinned answer", () => {
+  void it("has a filled result for every read its blocks use", () => {
+    const results = denseAnswerResults();
+    const blocks = DENSE_ANSWER_PIN.kind === "answer" ? DENSE_ANSWER_PIN.blocks : [];
+    assert.ok(blocks.length > 0);
+    for (const block of blocks) {
+      if (block.type === "text") continue;
+      const read = results[block.result];
+      assert.ok(read?.status === "ok", `result ${block.result} missing`);
+      assert.ok(read.rows.length > 0);
+      const columns = new Set(read.columns.map((column) => column.name));
+      if (block.type === "chart") {
+        assert.ok(columns.has(block.category));
+        for (const series of block.series) assert.ok(columns.has(series.column));
+      }
+    }
   });
 });
