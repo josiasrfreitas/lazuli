@@ -45,12 +45,12 @@ import styles from "./home.module.css";
 
 /** The pins the page can draw: views the listing offers, and every answer pin. */
 export function shownPins(pins: readonly Pin[], offered: readonly PinnableView[]): Pin[] {
-  const ids = new Set(offered.map((view) => view.id));
+  const ids = new Set<string>(offered.map((view) => view.id));
   return pins.filter((pin) => pin.kind === "answer" || ids.has(pin.view));
 }
 
 function viewPin(view: PinnableView): Pin {
-  return { id: viewPinId(view.id), kind: "view", view: view.id, size: "normal" };
+  return { id: viewPinId(view.id), kind: "view", view: view.id, size: view.defaultSize };
 }
 
 function AddItem({
@@ -106,7 +106,7 @@ export function AddSheet({
   preferences: HomePreferences;
   update: PreferencesHandle["update"];
 }): ReactElement {
-  const modules = [...new Set(offered.map((view) => view.moduleLabel))];
+  const modules = [...new Set<string>(offered.map((view) => view.moduleLabel))];
   const full = preferences.pins.length >= MAX_PINS;
   return (
     <Sheet onOpenChange={onOpenChange} open={open}>

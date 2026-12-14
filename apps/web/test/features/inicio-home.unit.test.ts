@@ -3,10 +3,10 @@ import { describe, it } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { hasCapabilities, ROLE_CAPABILITIES, type Capability } from "@lazuli/auth/capabilities";
+import { ROLE_CAPABILITIES } from "@lazuli/auth/capabilities";
 import type { StaffRole } from "@lazuli/auth/roles";
 
-import { offeredViews } from "../../src/features/analytics/views.js";
+import { analyticsCardsFor } from "../../src/features/analytics/card-catalog.js";
 import {
   axisDomain,
   categoryOrder,
@@ -19,7 +19,7 @@ import {
 import type { Block } from "../../src/features/catalog-blocks/spec.js";
 import { translate } from "../../src/i18n/english.js";
 import { WrappedTick } from "../../src/features/inicio/answer/answer-chart.js";
-import { listingFor, type ListingItem } from "../../src/features/inicio/home/listing.js";
+import { offeredPinnable } from "../../src/features/inicio/home/pinnable.js";
 import {
   addPin,
   defaultPreferences,
@@ -49,34 +49,7 @@ import { denseAnswerResults } from "../../src/features/inicio-alternativas/scena
 /*
  * The Início's building blocks (issue #365): which charts each profile starts with, the preference
  * operations, the order and axis of a chart in a chat answer, and the shortcuts each profile gets.
- * Item requirements mirror `packages/api/src/catalog/items` (as the analytics views test does).
  */
-
-const ITEM_REQUIRES: Record<string, readonly Capability[]> = {
-  indicadores_pedagogicos: [],
-  receita_mensal: ["revenue-totals"],
-  demanda_por_estagio: [],
-  frequencia_turma: [],
-  frequencia_semanal: [],
-  composicao_saude: [],
-  cobertura_indicadores: [],
-  retencao_semestral: [],
-  receita_anual: ["revenue-totals"],
-  meios_pagamento: ["revenue-totals"],
-  saldo_vencido: ["revenue-totals"],
-  atraso_por_faixa: ["revenue-totals"],
-  parcelas_vencidas: ["contracts-receivables"],
-  posicao_recebiveis: ["revenue-totals"],
-};
-
-/** `catalog.list` as each role receives it from the server. */
-function serverListing(role: StaffRole): ListingItem[] {
-  return Object.entries(ITEM_REQUIRES).map(([key, requires]) => ({
-    key,
-    requires,
-    allowed: hasCapabilities(role, requires),
-  }));
-}
 
 const ROLES: StaffRole[] = ["ADMIN", "COORDINATOR", "SECRETARY"];
 
@@ -90,8 +63,8 @@ function view(id: string): Pin {
 
 void describe("default pins per profile", () => {
   for (const role of ROLES) {
-    void it(`${role} starts only with charts its listing allows`, () => {
-      const offered = new Set(offeredViews(serverListing(role)).map((view) => view.id));
+    void it(`${role} starts only with charts Analytics allows`, () => {
+      const offered = new Set<string>(offeredPinnable(role).map((view) => view.id));
       const pins = defaultPreferences(role).pins;
       assert.ok(pins.length >= 3, "a profile never starts empty");
       for (const pin of pins) {
@@ -102,20 +75,19 @@ void describe("default pins per profile", () => {
   }
 
   void it("Secretaria starts without finance and Coordenação with receivables, not revenue", () => {
-    assert.ok(
-      !views("SECRETARY").some((view) => ["receita-mensal", "vencido", "parcelas"].includes(view)),
-    );
-    assert.ok(views("COORDINATOR").includes("parcelas"));
-    assert.ok(!views("COORDINATOR").includes("receita-mensal"));
-    assert.ok(views("ADMIN").includes("receita-mensal"));
+    assert.ok(!views("SECRETARY").some((view) => view.startsWith("financeiro.")));
+    assert.ok(views("COORDINATOR").includes("financeiro.parcelas"));
+    assert.ok(!views("COORDINATOR").includes("financeiro.posicao"));
+    assert.ok(views("ADMIN").includes("financeiro.posicao"));
   });
 
   void it("a SYSTEM_ADMIN's preview offers exactly what the previewed role is listed", () => {
-    const admin = serverListing("SYSTEM_ADMIN");
     for (const role of ROLES) {
       assert.deepEqual(
-        offeredViews(listingFor(admin, role)).map((view) => view.id),
-        offeredViews(serverListing(role)).map((view) => view.id),
+        offeredPinnable(role).map((view) => view.id),
+        [...analyticsCardsFor(role, "pedagogico"), ...analyticsCardsFor(role, "financeiro")].map(
+          (view) => view.id,
+        ),
         role,
       );
     }

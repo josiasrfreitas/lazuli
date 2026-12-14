@@ -2,6 +2,9 @@ import type { StaffRole } from "@lazuli/auth/roles";
 
 import {
   defaultPreferences,
+  INDICATORS,
+  DEMAND,
+  COMPOSITION,
   profileOf,
   viewPinId,
   type HomePreferences,
@@ -77,27 +80,25 @@ export const DENSE_ANSWER_PIN: Pin = {
 
 const DENSE_PINS: Readonly<Record<"full" | "coordination" | "office", readonly Pin[]>> = {
   full: [
-    view("indicadores", "wide"),
-    view("receita-mensal", "wide"),
-    view("demanda", "wide"),
-    view("vencido"),
-    view("parcelas"),
+    view(INDICATORS, "wide"),
+    view("financeiro.posicao", "wide"),
+    view(DEMAND, "wide"),
+    view(COMPOSITION),
+    view("financeiro.parcelas"),
     DENSE_ANSWER_PIN,
   ],
   coordination: [
-    view("indicadores", "wide"),
-    view("demanda", "wide"),
-    view("cobertura"),
-    view("saude"),
-    view("parcelas", "wide"),
+    view(INDICATORS, "wide"),
+    view(DEMAND, "wide"),
+    view(COMPOSITION),
+    view("financeiro.parcelas", "wide"),
     DENSE_ANSWER_PIN,
   ],
   office: [
-    view("indicadores", "wide"),
-    view("demanda", "wide"),
-    view("cobertura"),
-    view("retencao"),
-    view("saude"),
+    view(INDICATORS, "wide"),
+    view(DEMAND, "wide"),
+    view(COMPOSITION),
+    view("pedagogico.permanencia"),
     DENSE_ANSWER_PIN,
   ],
 };

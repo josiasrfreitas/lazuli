@@ -18,7 +18,7 @@ import {
 import { InicioFrame, usePendingState } from "../inicio-frame";
 import styles from "../inicio.module.css";
 import { PersonalizeBar, PersonalizeButton } from "./personalize";
-import { offeredPinnable, useListing } from "./pinnable";
+import { offeredPinnable } from "./pinnable";
 import { useHomePreferences } from "./preferences-store";
 import {
   greetingContext,
@@ -45,19 +45,17 @@ function useKit(
     role: person.role,
   });
 
-  const listing = useListing();
   const year = Number.parseInt(person.today, 10);
   const kit: HomeKit = {
     role: person.role,
     handle,
     pending,
     editing,
-    offered: listing ? offeredPinnable(listing) : [],
+    offered: offeredPinnable(person.role),
     groupEditing: groupEditingFor(handle, { editing, pending }),
     pinContext: {
       period: { semester: handle.preferences.semester, year },
       today: person.today,
-      currentYear: year,
     },
     bar: editing ? <PersonalizeBar handle={handle} onDone={onDone} periodsEnabled={!chat} /> : null,
   };
@@ -101,6 +99,12 @@ export function Landing({
         </Button>
       ) : null}
       <Link prefetch={false} className="text-sm hover:underline" href="/?painel=1">
+        {copyPt.inicioDailySummary}
+      </Link>
+      <Link
+        className="text-caption hover:underline"
+        href="/analytics?modulo=pedagogico&secao=indicadores"
+      >
         {copyPt.indicators}
       </Link>
       <PersonalizeButton editing={editing} onToggle={() => setEditing((current) => !current)} />

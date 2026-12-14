@@ -12,8 +12,7 @@ import { CatalogExportButton } from "../../../components/catalog-export-button";
 import motion from "../../catalog-blocks/motion.module.css";
 import { ViewLoading, InvalidRequest } from "../../catalog-blocks/result-states";
 import type { Block, CatalogResult, ChartBlock, Results } from "../../catalog-blocks/spec";
-import { PermissionRefusal } from "../../chat-elements/permission-refusal";
-import { exportForRead, isRevenueRefusal } from "../../chat-elements/catalog-answer";
+import { exportForRead, fixedReply } from "../../chat-elements/catalog-answer";
 import type { PinnedRead } from "../home/preferences";
 import { AnswerBody } from "./answer-body";
 import styles from "./answer.module.css";
@@ -83,7 +82,6 @@ export type AnswerParts = {
   blocks: Block[];
   results: Results;
   invalid: boolean;
-  revenueRefused: boolean;
 };
 
 export function answerParts(message: ChatUIMessage): AnswerParts | null {
@@ -93,8 +91,8 @@ export function answerParts(message: ChatUIMessage): AnswerParts | null {
     part.type === "data-blocks" ? part.data.blocks.map((block) => adapt(block, reads)) : [],
   );
   const invalid = message.parts.some((part) => part.type === "data-invalid");
-  const revenueRefused = message.parts.some((part) => isRevenueRefusal(part));
-  if (!revenueRefused && reads.length === 0 && blocks.length === 0 && !invalid) return null;
+  if (fixedReply(message)) return null;
+  if (reads.length === 0 && blocks.length === 0 && !invalid) return null;
   const results: Results = Object.fromEntries(
     reads.flatMap(({ id, data }) => (id && data.result ? [[id, data.result]] : [])),
   );
@@ -105,7 +103,6 @@ export function answerParts(message: ChatUIMessage): AnswerParts | null {
     blocks,
     results,
     invalid,
-    revenueRefused,
   };
 }
 
@@ -205,7 +202,6 @@ export function AnswerCard({
 }): ReactElement | null {
   const parts = answerParts(message);
   if (parts === null) return null;
-  if (parts.revenueRefused) return <PermissionRefusal dataClass="revenue-totals" />;
   const pending = parts.reads.some((read) => read.data.result === undefined);
   if (pending)
     return (

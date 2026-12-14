@@ -86,7 +86,15 @@ export function scenarioViewResults(view: string): Results | undefined {
     parcelas: () => ({ parcelas: result("parcelas") }),
     vencido: () => ({ saldo: result("saldoVencido"), faixas: result("atrasoPorFaixa") }),
   };
-  return byView[view]?.();
+  const aliases: Record<string, string> = {
+    "pedagogico.indicadores": "indicadores",
+    "pedagogico.permanencia": "retencao",
+    "pedagogico.composicao": "saude",
+    "pedagogico.espera": "demanda",
+    "financeiro.posicao": "vencido",
+    "financeiro.parcelas": "parcelas",
+  };
+  return byView[aliases[view] ?? view]?.();
 }
 
 export function scenarioPinResults(pin: Pin): Results | undefined {

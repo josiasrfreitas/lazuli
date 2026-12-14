@@ -31,7 +31,7 @@ import { chatRefusalOf } from "~/features/chat-usage/refusal";
 
 import { elementsCopy } from "../../chat-elements/copy";
 import { AnswerActions } from "../../chat-elements/message-actions";
-import { isRevenueRefusal } from "../../chat-elements/catalog-answer";
+import { CatalogAnswer, fixedReply } from "../../chat-elements/catalog-answer";
 import motion from "../../chat-elements/motion.module.css";
 import { AnswerCard, type PinControl } from "./answer-card";
 
@@ -152,7 +152,7 @@ function Entering({ children }: { children: ReactNode }): ReactElement {
 
 function answerText(message: ChatUIMessage): string {
   return message.parts
-    .flatMap((part) => (part.type === "text" && !isRevenueRefusal(part) ? [part.text.trim()] : []))
+    .flatMap((part) => (part.type === "text" ? [part.text.trim()] : []))
     .filter((text) => text.length > 0)
     .join("\n\n");
 }
@@ -185,6 +185,15 @@ function Turn({
     );
     return live ? <Entering>{question}</Entering> : question;
   }
+  if (fixedReply(message))
+    return (
+      <Message>
+        <MessageContent>
+          <MessageHeader className="sr-only">{labCopy.assistant}</MessageHeader>
+          <CatalogAnswer message={message} />
+        </MessageContent>
+      </Message>
+    );
   const text = answerText(message);
   const enter = live ? `grid gap-3 ${motion.enter}` : "grid gap-3";
   return (
@@ -192,7 +201,7 @@ function Turn({
       <MessageContent>
         <MessageHeader className="sr-only">{labCopy.assistant}</MessageHeader>
         {message.parts.map((part, index) =>
-          part.type === "text" && !isRevenueRefusal(part) ? (
+          part.type === "text" ? (
             <div className={enter} key={`${message.id}-${index}`}>
               <Suspense
                 fallback={

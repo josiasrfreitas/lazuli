@@ -13,7 +13,7 @@ import { useTweenedNumber } from "../../catalog-blocks/use-motion";
 import { attentionCount } from "../pending-model";
 import type { PendingState } from "../pending-panel";
 import type { PinContext } from "./pinned-card";
-import { usePinnedViewResults } from "./pinnable";
+import { trpc } from "~/lib/trpc";
 import type { Pin } from "./preferences";
 import { shortcutsFor } from "./shortcuts";
 import styles from "./home.module.css";
@@ -101,15 +101,44 @@ const SCENARIO_PIN = (view: string): Pin => ({
   size: "normal",
 });
 
-/** The sum of one column of a pinnable view, from the scenario or the person's own read. */
-function useViewSum(context: PinContext, target: { id: string; column: string }): number | null {
-  const scenario = context.scenario?.(SCENARIO_PIN(target.id));
-  const read = usePinnedViewResults({
-    id: scenario ? "" : target.id,
-    period: context.period,
-    today: context.today,
+/** Share the registry cards' queries, including the selected semester. */
+function useKeyCounts(context: PinContext): [number | null, number | null] {
+  const students = context.scenario?.(SCENARIO_PIN("indicadores"));
+  const waiting = context.scenario?.(SCENARIO_PIN("demanda"));
+  const id = usePeriodId(context, !students || !waiting);
+  const count = useStudentCount(id, students);
+  const queue = useWaitingCount(id, waiting);
+  return [count, queue];
+}
+
+function usePeriodId(context: PinContext, enabled: boolean): string {
+  const periods = trpc.dashboard.pedagogicalPeriods.useQuery(undefined, {
+    enabled,
   });
-  return sumOf(scenario ?? (read.state === "ready" ? read.results : undefined), target);
+  const terms = periods.data?.periods;
+  const periodId = (terms?.find((term) => term.period === context.period.semester) ?? terms?.[0])
+    ?.id;
+  return periodId ?? "";
+}
+
+function useStudentCount(periodId: string, students: Results | undefined): number | null {
+  const indicators = trpc.dashboard.pedagogicalIndicators.useQuery(
+    { periodId, group: "age" },
+    { enabled: Boolean(periodId) && !students },
+  );
+  return students
+    ? sumOf(students, { id: "indicadores", column: "alunos" })
+    : (indicators.data?.groups.reduce((total, group) => total + group.base, 0) ?? null);
+}
+
+function useWaitingCount(periodId: string, waiting: Results | undefined): number | null {
+  const demand = trpc.dashboard.pedagogicalDemand.useQuery(
+    { periodId },
+    { enabled: Boolean(periodId) && !waiting },
+  );
+  return waiting
+    ? sumOf(waiting, { id: "demanda", column: "fila_regular" })
+    : (demand.data?.rows.reduce((total, row) => total + row.waiting, 0) ?? null);
 }
 
 type KeyNumber = { label: string; value: number | null; mark?: boolean };
@@ -138,8 +167,7 @@ export function KeyNumbers({
   context: PinContext;
   pending: PendingState;
 }): ReactElement {
-  const students = useViewSum(context, { id: "indicadores", column: "alunos" });
-  const waiting = useViewSum(context, { id: "demanda", column: "fila_regular" });
+  const [students, waiting] = useKeyCounts(context);
   const items: KeyNumber[] = [
     { label: copyPt.inicioKeyStudents, value: students },
     { label: copyPt.inicioKeyWaiting, value: waiting },

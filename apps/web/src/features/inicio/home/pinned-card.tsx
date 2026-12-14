@@ -7,35 +7,22 @@ import { cn } from "@lazuli/ui/lib/utils";
 import { ArrowLeft, ArrowRight, Maximize2, Minimize2, X } from "lucide-react";
 import type { ReactElement, ReactNode } from "react";
 
-import { CatalogExportButton } from "../../../components/catalog-export-button";
+import type { Period } from "../../pedagogical-analytics/model";
+import { AnalyticsCard } from "../../analytics/registry";
+import { cardMeta, type AnalyticsCardMeta } from "../../analytics/card-catalog";
 import { trpc } from "~/lib/trpc";
 
 import motion from "../../catalog-blocks/motion.module.css";
 import { ReadError, ViewLoading } from "../../catalog-blocks/result-states";
 import type { CatalogResult, Results } from "../../catalog-blocks/spec";
 import { AnswerBody } from "../answer/answer-body";
-import {
-  periodLabel,
-  pinnableById,
-  usePinnedViewResults,
-  viewExport,
-  type PinPeriod,
-} from "./pinnable";
+import type { PinPeriod } from "./pinnable";
 import type { Pin } from "./preferences";
 import styles from "./home.module.css";
-
-/*
- * A pinned chart on the Início (issue #365): a view of the Analytics registry or an answer fixed
- * from the chat, in one frame whatever its source. The header says what it is and the period it
- * covers, with the spreadsheet at its end; the body is the answer body (`answer/answer-body.tsx`),
- * so a pinned chart reads exactly like the answer it came from. In personalization mode the frame
- * gains its controls: earlier, later, wider or narrower, remove.
- */
 
 export type PinContext = {
   period: PinPeriod;
   today: string;
-  currentYear: number;
   /** Laboratory scenarios hand their own results; the real page leaves this out. */
   scenario?: ((pin: Pin) => Results | undefined) | undefined;
 };
@@ -105,12 +92,14 @@ function Frame({
 }
 
 function EditControls({
+  resizable = true,
   editing,
   size,
   title,
 }: {
   editing: PinEditing;
   size: Pin["size"];
+  resizable?: boolean;
   title: string;
 }): ReactElement {
   return (
@@ -133,14 +122,16 @@ function EditControls({
       >
         <ArrowRight aria-hidden="true" />
       </Button>
-      <Button
-        aria-label={size === "wide" ? copyPt.inicioMakeNarrow : copyPt.inicioMakeWide}
-        onClick={editing.onResize}
-        size="icon-sm"
-        variant="ghost"
-      >
-        {size === "wide" ? <Minimize2 aria-hidden="true" /> : <Maximize2 aria-hidden="true" />}
-      </Button>
+      {resizable ? (
+        <Button
+          aria-label={size === "wide" ? copyPt.inicioMakeNarrow : copyPt.inicioMakeWide}
+          onClick={editing.onResize}
+          size="icon-sm"
+          variant="ghost"
+        >
+          {size === "wide" ? <Minimize2 aria-hidden="true" /> : <Maximize2 aria-hidden="true" />}
+        </Button>
+      ) : null}
       <Button
         aria-label={copyPt.inicioRemovePin}
         onClick={editing.onRemove}
@@ -153,47 +144,15 @@ function EditControls({
   );
 }
 
-type PinnedView = NonNullable<ReturnType<typeof pinnableById>>;
-type ViewData = ReturnType<typeof usePinnedViewResults>;
+function useSemester(selected: string | null, enabled: boolean): Period | null {
+  const periods = trpc.dashboard.pedagogicalPeriods.useQuery(undefined, {
+    enabled: enabled && selected !== null,
+  });
+  return periods.data?.periods.find((term) => term.period === selected) ?? null;
+}
 
-function ViewPinBody({
-  view,
-  pin,
-  scenario,
-  data,
-}: {
-  view: PinnedView;
-  pin: Extract<Pin, { kind: "view" }>;
-  scenario: Results | undefined;
-  data: ViewData;
-}): ReactElement {
-  const chart = pin.size === "wide" ? "md" : "sm";
-  if (scenario)
-    return (
-      <AnswerBody
-        blocks={view.blocks}
-        chart={chart}
-        emptyWhen={copyPt.analyticsThisSemester}
-        keys={view.keys}
-        label={view.title}
-        results={scenario}
-        tables="with-chart-hidden"
-      />
-    );
-  if (data.state === "loading") return <ViewLoading chartHeight="sm" />;
-  if (data.state === "failed") return <ReadError onRetry={data.retry} />;
-  return (
-    <AnswerBody
-      blocks={view.blocks}
-      chart={chart}
-      emptyWhen={copyPt.analyticsThisSemester}
-      keys={view.keys}
-      label={view.title}
-      onRetry={data.retry}
-      results={data.results}
-      tables="with-chart-hidden"
-    />
-  );
+function pinSize(pin: Pin, card: AnalyticsCardMeta): Pin["size"] {
+  return card.sizes.includes(pin.size) ? pin.size : card.defaultSize;
 }
 
 function ViewPin({
@@ -205,35 +164,67 @@ function ViewPin({
   context: PinContext;
   editing: PinEditing | null;
 }): ReactElement | null {
-  const view = pinnableById(pin.view);
+  const card = cardMeta(pin.view);
   const scenario = context.scenario?.(pin);
-  // A scenario's pin reads nothing: an empty id runs no query.
-  const data = usePinnedViewResults({
-    id: scenario ? "" : pin.view,
-    period: context.period,
-    today: context.today,
-  });
-  if (!view) return null;
-  const meta = [
-    periodLabel(view, {
-      semester: context.period.semester,
-      year: context.period.year,
-      currentYear: context.currentYear,
-    }),
-    view.caption,
-  ];
-  const request = scenario ? null : viewExport({ id: pin.view, ...context, data });
+  const semester = useSemester(context.period.semester, !scenario && card?.follows === "semester");
+  if (!card) return null;
+  if (scenario && card.module === "financeiro") {
+    return (
+      <Frame busy={false} editing={editing} meta={[card.description]} pin={pin} title={card.title}>
+        <AnswerBody
+          blocks={
+            card.id === "financeiro.parcelas"
+              ? [
+                  {
+                    type: "table",
+                    result: "parcelas",
+                    columns: ["pagador", "beneficiarios", "vencimento", "dias_atraso", "saldo"],
+                  },
+                ]
+              : [
+                  {
+                    type: "chart",
+                    result: "faixas",
+                    category: "faixa",
+                    series: [{ column: "saldo", mark: "bar", label: copyPt.overdueBalance }],
+                  },
+                ]
+          }
+          results={scenario}
+          label={card.title}
+          emptyWhen={copyPt.chatQueryPeriod}
+        />
+      </Frame>
+    );
+  }
+  const size = pinSize(pin, card);
   return (
-    <Frame
-      action={request ? <CatalogExportButton header request={request} /> : null}
-      busy={!scenario && data.state === "ready" && data.fetching}
-      editing={editing}
-      meta={meta}
-      pin={pin}
-      title={view.title}
+    <section
+      aria-label={card.title}
+      data-flip-key={pin.id}
+      className={cn("grid min-w-0 content-start gap-2", size === "wide" && styles.pinWide)}
     >
-      <ViewPinBody data={data} pin={pin} scenario={scenario} view={view} />
-    </Frame>
+      {editing ? (
+        <EditControls
+          editing={editing}
+          title={card.title}
+          size={size}
+          resizable={card.sizes.length > 1}
+        />
+      ) : null}
+      <div inert={editing !== null}>
+        <AnalyticsCard
+          id={card.id}
+          size={size}
+          period={{
+            semester,
+            year: context.period.year,
+            today: context.today,
+            demo: Boolean(scenario),
+          }}
+        />
+      </div>
+    </section>
   );
 }
 

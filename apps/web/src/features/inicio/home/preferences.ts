@@ -49,6 +49,12 @@ export type HomePreferences = {
 /** At most this many pins: a home, not a dashboard of everything. */
 export const MAX_PINS = 8;
 
+export const INDICATORS = "pedagogico.indicadores";
+
+export const DEMAND = "pedagogico.espera";
+
+export const COMPOSITION = "pedagogico.composicao";
+
 type ViewPinDefault = { view: string; size: PinSize };
 
 /**
@@ -61,22 +67,22 @@ const DEFAULT_PINS: Readonly<
   Record<"full" | "coordination" | "office", readonly ViewPinDefault[]>
 > = {
   full: [
-    { view: "indicadores", size: "wide" },
-    { view: "receita-mensal", size: "wide" },
-    { view: "vencido", size: "normal" },
-    { view: "demanda", size: "normal" },
+    { view: INDICATORS, size: "wide" },
+    { view: "financeiro.posicao", size: "wide" },
+    { view: COMPOSITION, size: "normal" },
+    { view: DEMAND, size: "normal" },
   ],
   coordination: [
-    { view: "indicadores", size: "wide" },
-    { view: "demanda", size: "normal" },
-    { view: "cobertura", size: "normal" },
-    { view: "parcelas", size: "wide" },
+    { view: INDICATORS, size: "wide" },
+    { view: DEMAND, size: "normal" },
+    { view: COMPOSITION, size: "normal" },
+    { view: "financeiro.parcelas", size: "wide" },
   ],
   office: [
-    { view: "indicadores", size: "wide" },
-    { view: "demanda", size: "normal" },
-    { view: "cobertura", size: "normal" },
-    { view: "retencao", size: "wide" },
+    { view: INDICATORS, size: "wide" },
+    { view: DEMAND, size: "normal" },
+    { view: COMPOSITION, size: "normal" },
+    { view: "pedagogico.permanencia", size: "wide" },
   ],
 };
 

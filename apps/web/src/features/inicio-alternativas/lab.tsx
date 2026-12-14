@@ -22,7 +22,7 @@ import { writeSession } from "../chat-elements/session-store";
 import { answerParts } from "../inicio/answer/answer-card";
 import { PersonalizeBar, PersonalizeButton } from "../inicio/home/personalize";
 import type { PinContext } from "../inicio/home/pinned-card";
-import { listingFor, offeredPinnable, useListing } from "../inicio/home/pinnable";
+import { offeredPinnable } from "../inicio/home/pinnable";
 import { type Pin } from "../inicio/home/preferences";
 import { useHomePreferences } from "../inicio/home/preferences-store";
 import { InicioFrame, usePendingState } from "../inicio/inicio-frame";
@@ -63,7 +63,7 @@ const ChatHome = lazy(() =>
 /*
  * The laboratory of the Início's alternatives (issue #365): the real page's building blocks with a
  * switch for the composition, the profile, chat and the scenario. Profiles are previews of a
- * SYSTEM_ADMIN: the views offered follow the previewed role's capabilities (`listingFor`), so a
+ * SYSTEM_ADMIN: the views offered follow the previewed role's capabilities, so a
  * view the role could not read is never requested; Pendências of a narrower profile cannot be
  * narrowed by the server, so the laboratory shows scenario Pendências for it, labelled as such.
  */
@@ -142,11 +142,7 @@ function useLabKit({ person, realMessages, state }: LabSetup): {
     store: labStore(state.scenario, role),
   });
   const [editing, setEditing] = useState(false);
-  const listing = useListing();
-  const offered = useMemo(
-    () => (listing ? offeredPinnable(listingFor(listing, role)) : []),
-    [listing, role],
-  );
+  const offered = offeredPinnable(role);
   const served = usePendingState({ enabled: exact, today: person.today });
   const pending: PendingState = exact ? served : scenarioPending(state.scenario, role);
   const messages = useMemo(() => conversationFor(state, realMessages), [state, realMessages]);
@@ -159,7 +155,6 @@ function useLabKit({ person, realMessages, state }: LabSetup): {
     pinContext: {
       period: { semester: handle.preferences.semester, year },
       today: person.today,
-      currentYear: year,
       scenario: scenarioPins(state.scenario, pinnedAnswers),
     },
     pending,

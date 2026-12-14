@@ -122,7 +122,7 @@ export function pinControl(
   message: ChatUIMessage,
 ): PinControl | undefined {
   const parts = answerParts(message);
-  if (!parts || parts.revenueRefused || parts.blocks.length === 0) return undefined;
+  if (!parts || parts.blocks.length === 0) return undefined;
   const id = `answer:${message.id}`;
   const reads = answerReads(parts);
   if (reads.length === 0) return undefined;
