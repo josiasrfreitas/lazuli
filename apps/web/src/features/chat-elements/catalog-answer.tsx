@@ -1,3 +1,5 @@
+import { ChatProgress } from "./chat-progress";
+import { Button } from "@lazuli/ui/components/button";
 import { AnalyticalAnswer } from "./analytical-answer";
 import { DatasetAnswer } from "./dataset-answer";
 import type { ChatUIMessage } from "@lazuli/api";
@@ -10,12 +12,7 @@ import {
 } from "../../components/catalog-export-button";
 import copyPt from "../../i18n/pt";
 import { RenderBlocks } from "../catalog-blocks/render-blocks";
-import {
-  InvalidRequest,
-  ResultRefusal,
-  ViewEmpty,
-  ViewLoading,
-} from "../catalog-blocks/result-states";
+import { InvalidRequest, ResultRefusal, ViewLoading } from "../catalog-blocks/result-states";
 import type { Block, ChartBlock, Results } from "../catalog-blocks/spec";
 import { PermissionRefusal } from "./permission-refusal";
 import motion from "./motion.module.css";
@@ -91,13 +88,91 @@ function filtersRead(blocks: Block[], read: Read): boolean {
   });
 }
 
-function ReadState({ read }: { read: Read }): ReactElement | null {
-  const { result } = read.data;
-  if (!result) return <ViewLoading chartHeight="sm" />;
-  if (result.status !== "ok") return <ResultRefusal result={result} />;
-  if (result.rows.length === 0 && !result.analysis?.coverage)
-    return <ViewEmpty when={copyPt.chatQueryPeriod} />;
-  if (result.analysis) return <AnalyticalAnswer result={result} analysis={result.analysis} />;
+export function readFailed(message: ChatUIMessage | undefined): boolean {
+  return (
+    message?.parts.some(
+      (part) =>
+        part.type === "data-catalog" &&
+        (!part.data.result ||
+          part.data.result.status === "error" ||
+          part.data.result.status === "invalid"),
+    ) ?? false
+  );
+}
+
+export type ReadProgress = { streaming?: boolean | undefined; onRetry?: (() => void) | undefined };
+
+export function ReadState({
+  read,
+  streaming,
+  onRetry,
+  hasBlocks,
+}: { read: Read; hasBlocks: boolean } & ReadProgress): ReactElement | null {
+  const { result, title } = read.data;
+  if (!result)
+    return (
+      <PendingRead
+        title={title}
+        aggregate={read.data.aggregate}
+        streaming={streaming}
+        onRetry={onRetry}
+      />
+    );
+  if (result.status === "denied") return <ResultRefusal result={result} />;
+  if (result.status === "invalid")
+    return <ReadFailure message={result.message} onRetry={onRetry} />;
+  if (result.status === "error") return <ReadFailure onRetry={onRetry} />;
+  if (!hasBlocks && !result.analysis && result.item !== "recebiveis" && result.rows.length > 0)
+    return <PendingRead title={title} streaming={streaming} onRetry={onRetry} />;
+  return <CompletedRead result={result} streaming={streaming} />;
+}
+
+function PendingRead({
+  title,
+  aggregate,
+  streaming,
+  onRetry,
+}: { title: string; aggregate?: Read["data"]["aggregate"] } & ReadProgress): ReactElement {
+  if (!streaming) return <ReadFailure onRetry={onRetry} />;
+  return (
+    <>
+      <ChatProgress title={title} aggregate={aggregate} />
+      <div aria-hidden="true">
+        <ViewLoading chartHeight="sm" />
+      </div>
+    </>
+  );
+}
+
+function ReadFailure({
+  message = copyPt.chatReadFailed,
+  onRetry,
+}: {
+  message?: string;
+  onRetry: ReadProgress["onRetry"];
+}): ReactElement {
+  return (
+    <div role="alert" className="grid justify-items-start gap-2">
+      <p>{message}</p>
+      {onRetry ? (
+        <Button size="sm" variant="secondary" onClick={onRetry}>
+          {copyPt.tryAgain}
+        </Button>
+      ) : null}
+    </div>
+  );
+}
+
+function CompletedRead({
+  result,
+  streaming,
+}: {
+  streaming: boolean | undefined;
+  result: Extract<Read["data"]["result"], { status: "ok" }>;
+}): ReactElement | null {
+  if (result.rows.length === 0 && !result.analysis?.coverage) return <p>{copyPt.chatEmptyRead}</p>;
+  if (result.analysis)
+    return <AnalyticalAnswer result={result} analysis={result.analysis} streaming={streaming} />;
   if (result.item === "recebiveis") return <DatasetAnswer result={result} />;
   if (!result.model.rows)
     return <p className="text-caption text-muted-foreground">{copyPt.chatWithheld}</p>;
@@ -148,7 +223,10 @@ function CatalogGap(): ReactElement {
   );
 }
 
-export function CatalogAnswer({ message }: { message: ChatUIMessage }): ReactElement | null {
+export function CatalogAnswer({
+  message,
+  ...progress
+}: { message: ChatUIMessage } & ReadProgress): ReactElement | null {
   if (message.role !== "assistant") return null;
   const reply = fixedReply(message);
   if (reply === "gap") return <CatalogGap />;
@@ -167,7 +245,7 @@ export function CatalogAnswer({ message }: { message: ChatUIMessage }): ReactEle
       {reads.map((read) => (
         <div className="grid min-w-0 grid-cols-1 gap-2" key={read.id}>
           <p className="text-caption text-muted-foreground">{read.data.title}</p>
-          <ReadState read={read} />
+          <ReadState read={read} hasBlocks={blocks.length > 0 || invalid} {...progress} />
         </div>
       ))}
       {invalid ? <InvalidRequest message={copyPt.chatInvalidBlocks} /> : null}

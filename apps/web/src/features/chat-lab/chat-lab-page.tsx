@@ -1,6 +1,8 @@
 "use client";
 
 import { useChat } from "@ai-sdk/react";
+import { ChatProgress } from "../chat-elements/chat-progress";
+import type { ReadProgress } from "../chat-elements/catalog-answer";
 import type { ChatModelId, ChatUIMessage } from "@lazuli/api";
 import { Alert, AlertContent, AlertDescription, AlertTitle } from "@lazuli/ui/components/alert";
 import { Button } from "@lazuli/ui/components/button";
@@ -23,7 +25,7 @@ import { trpc } from "~/lib/trpc";
 
 import { QuestionLimit, submitOnEnter, useQuestionField } from "../chat-elements/question-limit";
 import { labCopy } from "./copy";
-import { CatalogAnswer, fixedReply } from "../chat-elements/catalog-answer";
+import { CatalogAnswer, fixedReply, readFailed } from "../chat-elements/catalog-answer";
 import { ChatUsageTable } from "./usage-table";
 
 /**
@@ -104,14 +106,19 @@ function Conversation({
       <div aria-live="polite" className="grid min-w-0 grid-cols-1 gap-4">
         {chat.messages.length === 0 ? <EmptyState title={labCopy.emptyConversation} /> : null}
         {chat.messages.map((message) => (
-          <LabMessage key={message.id} message={message} />
+          <LabMessage
+            key={message.id}
+            message={message}
+            streaming={busy && message === chat.messages.at(-1)}
+            onRetry={
+              !busy && message === chat.messages.at(-1)
+                ? () => void chat.regenerate({ body: settings })
+                : undefined
+            }
+          />
         ))}
-        {chat.status === "submitted" ? (
-          <p className="text-caption text-muted-foreground" role="status">
-            {labCopy.thinking}
-          </p>
-        ) : null}
-        {chat.error ? (
+        {chat.status === "submitted" ? <ChatProgress /> : null}
+        {chat.error && !readFailed(chat.messages.at(-1)) ? (
           <Alert variant="destructive">
             <AlertContent>
               <AlertTitle>{labCopy.requestFailed}</AlertTitle>
@@ -236,7 +243,10 @@ export function QuestionForm({
   );
 }
 
-export function LabMessage({ message }: { message: ChatUIMessage }): ReactElement {
+export function LabMessage({
+  message,
+  ...progress
+}: { message: ChatUIMessage } & ReadProgress): ReactElement {
   const fixed = fixedReply(message);
   const fromUser = message.role === "user";
   return (
@@ -255,7 +265,7 @@ export function LabMessage({ message }: { message: ChatUIMessage }): ReactElemen
           );
         return null;
       })}
-      <CatalogAnswer message={message} />
+      <CatalogAnswer message={message} {...progress} />
     </article>
   );
 }

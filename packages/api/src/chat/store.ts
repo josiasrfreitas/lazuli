@@ -1,3 +1,4 @@
+import type { OnAggregate } from "../agent-data/index.js";
 import { runDataset } from "../run-dataset.js";
 import type { TransactionClient } from "@lazuli/db";
 import { availableStaffRoles } from "@lazuli/auth/roles";
@@ -80,7 +81,7 @@ export type ChatRunRecord = {
 /** The chat's persistence, behind one seam so the responder can be tested without a database. */
 export type ChatStore = {
   dataset?: (
-    session: { staffUser: StaffUser; now: Date },
+    session: { staffUser: StaffUser; now: Date; onAggregate?: OnAggregate | undefined },
     input: JsonValue,
   ) => ReturnType<typeof runDataset>;
   readTool: ChatToolRead;
@@ -198,8 +199,8 @@ function usageReader(
 export function prismaChatStore(db: Db): ChatStore {
   return {
     ...usageReader(db),
-    dataset: ({ staffUser, now }, input) =>
-      runDataset({ db, staffUser, now, client: "chat" }, input),
+    dataset: ({ staffUser, now, onAggregate }, input) =>
+      runDataset({ db, staffUser, now, onAggregate, client: "chat" }, input),
     readTool: (read) => withChatToolRead(db, read),
     startTurn: (turn) =>
       db.$transaction(async (tx) => {
