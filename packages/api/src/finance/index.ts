@@ -1,3 +1,4 @@
+import { expenseAnalytics, type ExpenseAnalytics } from "./internal/expense-analytics.js";
 import {
   expenseReasonOperations,
   type ExpenseReasonOperations,
@@ -100,6 +101,7 @@ export function finance(db: FinanceDatabase, staffUserId: string): FinanceModule
   return {
     ...expenseReasonOperations(db),
     ...expenseOperations(db, staffUserId),
+    ...expenseAnalytics(db),
     treatmentInstallments: (values, now) => treatmentInstallments(db, { values, now }),
     previewTreatment: (values, now) => previewTreatment(db, { values, now }),
     confirmTreatment: (values, { actorName, now }) =>
@@ -166,7 +168,8 @@ function renegotiationFinance(
   };
 }
 
-export interface FinanceModule extends ExpenseOperations, ExpenseReasonOperations {
+export interface FinanceModule
+  extends ExpenseAnalytics, ExpenseOperations, ExpenseReasonOperations {
   treatmentInstallments: (
     values: FinancialTreatmentInstallments,
     now: Date,

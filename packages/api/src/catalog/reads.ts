@@ -35,6 +35,11 @@ export const catalogReadRouter = router({
     overdueList: financeRouter.overdueList, // contracts-receivables
     receivablesSnapshot: financeRouter.receivablesSnapshot, // revenue-totals
     analytics: financeRouter.analytics, // revenue-totals
+    expenseMonths: financeRouter.expenseMonths, // pending, app SYSTEM_ADMIN + expenses
+    expenseCategories: financeRouter.expenseCategories, // pending, app SYSTEM_ADMIN + expenses
+    payablesPosition: financeRouter.payablesPosition, // pending, app SYSTEM_ADMIN + expenses
+    largestExpenses: financeRouter.largestExpenses, // pending, app SYSTEM_ADMIN + expenses
+    expenseRevenue: financeRouter.expenseRevenue, // pending, app SYSTEM_ADMIN + expenses + revenue-totals
   },
   classes: {
     list: classesRouter.list, // administrative

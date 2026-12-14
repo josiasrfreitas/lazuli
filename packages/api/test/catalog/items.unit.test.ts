@@ -736,3 +736,60 @@ void it("keeps the ungrouped school snapshot and the four aging buckets out of m
     );
   }
 });
+
+void it("limits expense rows after shares and keeps suppliers out of the model", async () => {
+  const { reads } = recordingReads({
+    "finance.expenseCategories": () => [
+      { category: "Livros", dueCents: 300, share: 75 },
+      { category: "Sem categoria", dueCents: 100, share: 25 },
+    ],
+    "finance.largestExpenses": () => [
+      { category: "Livros", supplier: "Fornecedor Teste", dueCents: 300 },
+    ],
+    "finance.payablesPosition": () => [{ band: "Em aberto", openCents: 125 }],
+  });
+  const owner = sessionFor("SYSTEM_ADMIN", { client: "app", reads });
+  for (const [key, expected] of [
+    ["despesas_por_categoria", { categoria: "Livros", previsto: 3, participacao: 75 }],
+    ["maiores_despesas", { categoria: "Livros", fornecedor: "Fornecedor Teste", previsto: 3 }],
+    ["posicao_a_pagar", { faixa: "Em aberto", saldo: 1.25 }],
+  ] as const) {
+    const result = await runCatalogKey(owner, { key, input: { limit: 1 } });
+    assert.equal(result.status, "ok");
+    if (result.status !== "ok") return;
+    assert.deepEqual(result.rows, [expected]);
+    assert.equal(result.model.rows, undefined);
+    assert.ok(!JSON.stringify(result.model).includes("Fornecedor Teste"));
+  }
+});
+
+function expenseMonths(year: string | number | undefined): object {
+  return ["01", "12"].map((number) => ({
+    month: `${year}-${number}`,
+    dueCents: 105,
+    paidCents: 75,
+    receivedCents: 300,
+  }));
+}
+void it("projects school totals in reais across the year boundary", async () => {
+  const { reads } = recordingReads({
+    "finance.expenseMonths": (input) => expenseMonths(input?.year),
+    "finance.expenseRevenue": (input) => expenseMonths(input?.year),
+  });
+  for (const [key, amounts] of [
+    ["despesas_mensais", { previsto: 1.05, pago: 0.75 }],
+    ["despesas_e_receita", { pago: 0.75, recebido: 3 }],
+  ] as const) {
+    const result = await runCatalogKey(sessionFor("SYSTEM_ADMIN", { client: "app", reads }), {
+      key,
+      input: { period: { from: "2025-12", to: "2026-01" } },
+    });
+    assert.equal(result.status, "ok");
+    if (result.status !== "ok") return;
+    assert.deepEqual(
+      result.rows,
+      ["2025-12", "2026-01"].map((mes) => ({ mes, ...amounts })),
+    );
+    assert.deepEqual(result.model.rows, result.rows);
+  }
+});
