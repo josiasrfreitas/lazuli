@@ -203,7 +203,7 @@ void it("plans a single local dataset answer without forwarding private rows or 
   for (const amount of [0, 12345]) {
     const store = memoryChatStore();
     let reads = 0;
-    store.dataset = async (access, raw) => {
+    store.dataset = async ({ staffUser: access }, raw) => {
       reads++;
       assert.deepEqual(raw, {
         ...input,

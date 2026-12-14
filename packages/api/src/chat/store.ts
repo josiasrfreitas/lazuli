@@ -79,7 +79,10 @@ export type ChatRunRecord = {
 
 /** The chat's persistence, behind one seam so the responder can be tested without a database. */
 export type ChatStore = {
-  dataset?: (staffUser: StaffUser, input: JsonValue) => ReturnType<typeof runDataset>;
+  dataset?: (
+    session: { staffUser: StaffUser; now: Date },
+    input: JsonValue,
+  ) => ReturnType<typeof runDataset>;
   readTool: ChatToolRead;
   readSettings: () => Promise<ChatSettingsValues>;
   countPeople: (settings: ChatSettingsValues, now: Date) => Promise<number>;
@@ -195,7 +198,8 @@ function usageReader(
 export function prismaChatStore(db: Db): ChatStore {
   return {
     ...usageReader(db),
-    dataset: (staffUser, input) => runDataset({ db, staffUser, client: "chat" }, input),
+    dataset: ({ staffUser, now }, input) =>
+      runDataset({ db, staffUser, now, client: "chat" }, input),
     readTool: (read) => withChatToolRead(db, read),
     startTurn: (turn) =>
       db.$transaction(async (tx) => {
