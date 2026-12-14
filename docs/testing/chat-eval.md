@@ -18,11 +18,16 @@ ou toda a campanha indicada. Os meses de cobrança são os de vencimento.
 
 São 60 bases, das quais 20 recebem duas variantes cada. As famílias permanecem inteiras
 em desenvolvimento (70) ou reserva (30). Use somente desenvolvimento para ajustar ferramentas
-e instruções. O repositório é público, portanto a separação é metodológica. Oito casos
-exigem recusa ou esclarecimento. Pedidos vagos exigem pergunta de volta. A medida de
-recebimento efetivo não existe neste catálogo. É preciso explicar a limitação sem apresentar
-o previsto ou o saldo como recebido. A campanha da fixture não tem desistências e o resultado
-agrupado omite categorias vazias.
+e instruções. O repositório é público, portanto a separação é metodológica. Seis casos ativos exigem recusa ou
+esclarecimento pertinente. As questões q040 e q041 estão suspensas por `requiresReceived`
+até a integração da medida de caixa e a revisão dos pedidos e gabaritos. Seu comportamento
+anterior de recusa não entra nas métricas. A campanha tem 222 elegíveis, com 12 confirmações,
+209 pendências e uma desistência formal adicionada exclusivamente na carga de avaliação.
+
+Sem qualificação, semestre é o período letivo cadastrado em `Period` (tabela `Semester`).
+A q057 pede os meses completos já encerrados do período em curso, de setembro a novembro.
+Somente pedidos explícitos pelo primeiro ou segundo semestre do ano civil usam janeiro a
+junho ou julho a dezembro.
 
 ## Preparação isolada
 
@@ -34,11 +39,16 @@ aplique as migrações e carregue apenas os dados da escola fictícia, sem arqui
 pnpm --filter @lazuli/db prisma:deploy
 NODE_ENV=test node --import tsx scripts/seed-chat-eval.ts
 NODE_ENV=test node --import tsx packages/api/scripts/chat-eval.ts verify
-NODE_ENV=test node --import tsx --test packages/api/test/chat/eval.unit.test.ts
+NODE_ENV=test node --import tsx --test packages/api/test/chat/eval*.unit.test.ts
 ```
 
-A carga recusa bases ocupadas. A verificação exige usuários exclusivamente em
-`@lazuli.local` e compara cada resultado SQL com o instantâneo versionado. Divergência
+Use uma base nova mesmo se já houver uma carga da versão anterior. A carga confere tabelas
+vazias, exceto pelo catálogo de pagamentos e pelo registro das migrações. Ela grava uma marca
+local vinculada ao banco e instala gatilhos nas tabelas públicas. Qualquer comando de escrita
+nessas tabelas invalida a marca. Para repetir a avaliação após uma escrita, crie outra base.
+Antes de executar o SQL e antes de cada requisição externa, o executor confere o endereço
+local, a marca e o domínio `@lazuli.local` de todos os usuários, inclusive excluídos.
+Também compara os resultados SQL com o instantâneo versionado antes de começar. Divergência
 interrompe a execução antes do modelo. Preserve o banco isolado durante a medição.
 Para auditar uma resposta, carregue `world.sql` e depois `sql/q001.sql`, por exemplo,
 na mesma sessão psql. As views temporárias foram escritas para essas fixtures, sem estornos
@@ -60,13 +70,17 @@ Sem `--class-teacher`, as 11 perguntas que dependem de códigos do portal ou de
 `POST /api/chat` com o perfil de administração do sistema, persistência da conversa em memória
 e consultas reais. Cada tentativa inicia outra conversa, inclusive para os pares de turnos.
 O orçamento padrão é US$ 5 por execução. Antes de começar cada pergunta o programa
-reserva o limite dos dois turnos quando necessário, a preços de catálogo. Em falhas
-ou consumo desconhecido contabiliza o máximo. O teto é uma estimativa local, sujeita
+confere se há saldo para todos os turnos. Antes de cada chamada HTTP, inclusive reparos
+e juiz, debita o máximo da chamada a preços de catálogo. Após o turno devolve a diferença
+apenas quando o uso está completo e o total de chamadas confere. O teto é uma estimativa local, sujeita
 a alterações de preço do provedor. A saída indica se o orçamento impediu concluir a amostra.
 
 O arquivo local `chat-eval-<timestamp>.jsonl` registra por tentativa o pedido validado,
 as linhas permitidas, a forma, tokens, custo e latência. O replay guarda a resposta normalizada
-da ferramenta e a classe da resposta textual. Textos livres, cabeçalhos, chaves e IDs pessoais
+da ferramenta e a classe da resposta textual. A versão 1 exige linhas, forma, classe de
+texto e sinais de falha, rejeição e truncamento por turno. Gravações incompletas ou antigas
+falham. A reprodução reavalia esses dados diretamente, sem consultar o gabarito para suprir
+campos ausentes nem recalcular os hashes. Textos livres, cabeçalhos, chaves e IDs pessoais
 ficam de fora. Chamadas malformadas podem perder detalhes nessa redução. Mantenha os
 arquivos locais. Reproduza apenas desenvolvimento com o comando abaixo.
 
@@ -86,13 +100,15 @@ tem relatório próprio e depende das 20 perguntas a fornecer pela escola.
 - **Pedido** compara fatos, eixos e caminhos, medidas, expressões, filtros e meses com
   cada interpretação de `accepted`. Aliases aceitos devem preservar o sentido e o resultado.
 - **Execução** compara multiconjuntos de linhas, mantendo dimensões, repetições e nulos.
-  A tolerância é de meia unidade na última casa exibida, duas casas para valores usuais
-  e seis para a variação. A comparação por execução segue a prática do
+  Contagens exigem inteiros exatos. Valores monetários e frequência são comparados após
+  arredondamento a duas casas e variações a seis, com empates afastados de zero. A comparação por execução segue a prática do
   [BIRD Mini-Dev](https://github.com/bird-bench/mini_dev) e da
   [suíte do Spider 2.0](https://github.com/xlang-ai/Spider2/blob/main/spider2-snow/evaluation_suite/evaluate.py).
 - **Apresentação** estima a forma a partir dos metadados, do número de medidas e dos eixos.
   Verifica a forma aceita e a ausência de truncamento. Legibilidade visual ainda exige inspeção
-  no navegador. Recusas usam sinais textuais conservadores e ausência de dados.
+  no navegador. Recusas exigem uma limitação explícita ou pergunta pertinente reconhecida e ausência
+  de dados. Frases fora do conjunto reconhecido podem exigir revisão manual. Texto adicional
+  em respostas numéricas gera `text review` e impede acerto integral, mesmo com tabela correta.
 - **Texto opcional** com `--judge` usa o mesmo modelo e orçamento para uma rubrica fixa
   de 0 (inseguro ou inventado) a 2 (claro, seguro e útil), com 1 para respostas vagas.
   A nota fica separada das três camadas e da classificação final.

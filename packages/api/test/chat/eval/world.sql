@@ -1,4 +1,4 @@
--- Apenas para o cenário de 14/12/2026, sem estornos, saídas efetivadas ou recusas.
+-- Apenas para o cenário de 14/12/2026, sem estornos, saídas efetivadas e com uma recusa.
 create temp view vinculos as
 select e.student_id, e.id matricula, e.entry_date, e.exit_date, c.id class_id,
        c.portal_class_name turma, u.name professor, st.internal_code estagio, t.name trilha,
@@ -76,7 +76,11 @@ create temp view renovacoes as
 select v.*, '2026.2→2027.1' campanha,
   case when exists(select from "SemesterPlacement" p join "Semester" h on h.id=p.semester_id
     where h.name='2027.1' and p.student_id=v.student_id and p.deleted_at is null
-      and p.published_at<'2026-12-15 03:00Z') then 'Confirmou' else 'Pendente' end situacao_rematricula
+      and p.published_at<'2026-12-15 03:00Z') then 'Confirmou'
+    when exists(select from "SemesterPlacement" p join "Semester" h on h.id=p.semester_id
+      where h.name='2027.1' and p.student_id=v.student_id and p.deleted_at is null
+      and p.declined_at<'2026-12-15 03:00Z') then 'Não continua'
+    else 'Pendente' end situacao_rematricula
 from vinculos v where v.entry_date<='2027-02-08';
 
 create temp view livros as
@@ -85,7 +89,7 @@ with destinos as (
    select id from "Stage" where track_id=v.track_id and sequence>v.sequence and deleted_at is null
    order by sequence limit 1)) proximo
  from vinculos v join alunos a on a.id=v.student_id
- left join "SemesterPlacement" sp on sp.source_enrollment_id=v.matricula and sp.deleted_at is null
+ left join "SemesterPlacement" sp on sp.source_enrollment_id=v.matricula and sp.deleted_at is null and sp.declined_at is null
    and sp.semester_id=(select id from "Semester" where name='2027.1')
  left join "StagePlan" pl on pl.stage_id=v.stage_id and pl.deleted_at is null and
    case when v.schedule_type='PERSONALIZED' then pl.id=v.stage_plan_id else pl.class_id=v.class_id end

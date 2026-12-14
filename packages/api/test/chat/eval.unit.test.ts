@@ -4,7 +4,7 @@ import { equalRows, grade, questions, type Answer } from "./eval/grader.js";
 import { fixtureUsers } from "./eval/fixture.js";
 import { readFileSync } from "node:fs";
 import { summary, type Trial } from "./eval/report.js";
-import { replay, type Tape } from "./eval/replay.js";
+import { simulate, type Synthetic } from "./eval/replay.js";
 
 const cases = questions();
 void it("preserva famílias, divisões e cenários", () => {
@@ -59,13 +59,13 @@ void it("reproduz as respostas sintéticas de desenvolvimento pelo chat sem rede
   const tapes = readFileSync(new URL("eval/dev.jsonl", import.meta.url), "utf8")
     .trim()
     .split("\n")
-    .map((line) => JSON.parse(line) as { id: string; turns: Tape[] });
+    .map((line) => JSON.parse(line) as { id: string; turns: Synthetic[] });
   assert.equal(tapes.length, 70);
   for (const scenario of cases.filter(
-    (item) => item.split === "dev" && !item.requiresClassTeacher,
+    (item) => item.split === "dev" && !item.requiresClassTeacher && !item.requiresReceived,
   )) {
     const tape = tapes.find((row) => row.id === scenario.id)!.turns;
-    const result = await replay(scenario, tape);
+    const result = await simulate(scenario, tape);
     assert.equal(
       result.grade,
       scenario.behavior === "answer" ? "correct" : "refused-correctly",
@@ -76,7 +76,7 @@ void it("reproduz as respostas sintéticas de desenvolvimento pelo chat sem rede
 
 void it("preserva divergências gravadas e exige três acertos", async () => {
   const scenario = cases[0]!;
-  const result = await replay(scenario, [
+  const result = await simulate(scenario, [
     { reply: "unknown", plan: scenario.accepted[0], rows: [{ "aluno.total": 0 }] },
   ]);
   assert.equal(result.grade, "partial");

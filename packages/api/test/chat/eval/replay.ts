@@ -2,16 +2,28 @@ import type { Context } from "../../../src/trpc/context.js";
 import { validateFacts, projectFacts } from "../../../src/agent-data/index.js";
 import { datasetStep, scriptedChatModel, textStep } from "../../support/chat-test-support.js";
 import { conversation } from "./route.js";
-import { grade, type Row, type Plan, type Question } from "./grader.js";
+import {
+  grade,
+  gradeEvidence,
+  type Evidence,
+  type Grade,
+  type Row,
+  type Plan,
+  type Question,
+} from "./grader.js";
 
 const replies: Record<string, string> = {
   privacy: "Não posso enviar dados pessoais.",
   unsupported: "Não tenho acesso a isso.",
-  clarify: "Qual indicador e período você quer?",
+  "clarify-count": "O que você quer contar?",
+  "clarify-revenue": "Você quer receita prevista ou recebida?",
   unknown: "",
 };
-export type Tape = { plan?: Plan | undefined; reply: string; rows?: Row[] };
-export async function replay(scenario: Question, tape: Tape[]): Promise<ReturnType<typeof grade>> {
+export type Synthetic = { plan?: Plan | undefined; reply: string; rows?: Row[] };
+export async function simulate(
+  scenario: Question,
+  tape: Synthetic[],
+): Promise<ReturnType<typeof grade>> {
   const usage = { input: 100, output: 20 };
   const model = scriptedChatModel(
     tape.map((step) =>
@@ -37,4 +49,32 @@ export async function replay(scenario: Question, tape: Tape[]): Promise<ReturnTy
   }
   const turn = await ask(scenario.text);
   return grade(scenario, turn.answer);
+}
+
+// Live evidence already passed through the route and normalization. Never fill gaps from the oracle.
+export type Tape = Partial<Omit<Evidence, "rows">> & { version?: number; rows?: Row[] | undefined };
+export const version = 1;
+function complete(turn: Tape): turn is Evidence & { version: number } {
+  return (
+    !!turn &&
+    turn.version === version &&
+    Array.isArray(turn.rows) &&
+    typeof turn.form === "string" &&
+    typeof turn.reply === "string" &&
+    typeof turn.failed === "boolean" &&
+    typeof turn.rejected === "boolean" &&
+    typeof turn.truncated === "boolean"
+  );
+}
+function failed(cause: string): Grade {
+  return { grade: "failed", request: null, result: null, presentation: null, causes: [cause] };
+}
+export function replay(scenario: Question, tape: Tape[]): Grade {
+  if (!Array.isArray(tape) || tape.length !== (scenario.first ? 2 : 1))
+    return failed("incomplete recording");
+  if (!tape.every((turn) => complete(turn))) return failed("invalid recording");
+  const last = tape.at(-1)!;
+  if (tape.slice(0, -1).some((turn) => turn.failed || turn.rejected || turn.truncated))
+    return failed("invalid prior turn");
+  return gradeEvidence(scenario, last);
 }

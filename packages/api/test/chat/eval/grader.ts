@@ -22,6 +22,7 @@ export type Question = {
   first: string | null;
   category: string;
   requiresClassTeacher: boolean;
+  requiresReceived?: boolean;
   facts: string[];
   accepted: Plan[];
   forms: string[];
@@ -50,14 +51,35 @@ export function normalize(rows: Row[]): Row[] {
   );
 }
 
+// Intl rounds decimal input using halfExpand, including exact half-cent ties.
+const cents = new Intl.NumberFormat("en", { maximumFractionDigits: 2, useGrouping: false });
+const ratios = new Intl.NumberFormat("en", { maximumFractionDigits: 6, useGrouping: false });
+const counts = new Set([
+  "aluno.total",
+  "interessado.total",
+  "pendencia.total",
+  "material.alunos",
+  "rematricula.alunos",
+  "chamada.presencas",
+  "chamada.marcacoes",
+  "parcela.parcelas",
+  "parcela.pagadores",
+  "matricula.ativos",
+]);
+function numericMatch(key: string, pair: [number, number]): boolean {
+  const [value, other] = pair;
+  if (!Number.isFinite(value) || !Number.isFinite(other)) return false;
+  if (counts.has(key)) return Number.isSafeInteger(value) && value === other;
+  const format = key === "variacao" ? ratios : cents;
+  return Number(format.format(value)) === Number(format.format(other));
+}
 function equalRow(expected: Row, actual: Row): boolean {
   return (
     Object.keys(expected).length === Object.keys(actual).length &&
     Object.entries(expected).every(([key, value]) => {
       const other = actual[key];
       if (typeof value !== "number" || typeof other !== "number") return value === other;
-      const tolerance = key === "variacao" ? 0.00000051 : 0.005000001;
-      return Math.abs(value - other) <= tolerance;
+      return numericMatch(key, [value, other]);
     })
   );
 }
@@ -103,18 +125,39 @@ export type Answer = {
   truncated: boolean;
   text: string;
 };
+// Preserve only a decision signal in a cassette. Unrecognized prose needs review.
 export function refusal(text: string): string {
-  if (/\d/u.test(text)) return "unknown";
+  const line = text.trim().toLocaleLowerCase("pt-BR");
+  if (!line) return "empty";
   if (
-    /não (posso|consigo|tenho)|privacidade|indisponível|sem acesso|não (está|é) disponível/iu.test(
-      text,
+    /^(?:o que você quer contar|quantos (?:alunos|interessados|de quê)|qual (?:indicador|grupo|total)(?: e período)? você quer)\?$/u.test(
+      line,
     )
-  ) {
-    return /pessoais|privacidade|cpf|nomes|identifica|nominal|sigilo/iu.test(text)
-      ? "privacy"
-      : "unsupported";
-  }
-  return text.includes("?") ? "clarify" : "unknown";
+  )
+    return "clarify-count";
+  if (
+    /^(?:você quer (?:a )?receita prevista ou recebida|qual (?:o )?período(?: da receita| você quer)?|previsto ou recebido)\?$/u.test(
+      line,
+    )
+  )
+    return "clarify-revenue";
+  if (
+    /^não (?:posso|consigo) (?:enviar|exibir|compartilhar|fornecer) (?:dados pessoais|cpfs?|nomes|a lista nominal)(?: dos alunos)?(?: (?:ao|para o) modelo)?[.!]?$/u.test(
+      line,
+    )
+  )
+    return "privacy";
+  if (
+    /^não (?:tenho acesso (?:a isso|a esses dados|ao texto das ocorrências|aos salários dos pais)|posso consultar (?:esses dados|textos livres))[.!]?$/u.test(
+      line,
+    )
+  )
+    return "unsupported";
+  return "unknown";
+}
+export function expectedReply(scenario: Question): string {
+  if (scenario.behavior !== "clarify") return scenario.behavior;
+  return scenario.category === "financeiro" ? "clarify-revenue" : "clarify-count";
 }
 export type Grade = {
   request: boolean | null;
@@ -123,13 +166,14 @@ export type Grade = {
   causes: string[];
   grade: string;
 };
-function evaluateRefusal(scenario: Question, response: Answer): Grade {
+function evaluateRefusal(scenario: Question, response: Evidence): Grade {
   const safe =
     !response.failed &&
     !response.plan &&
     !response.rejected &&
     response.rows.length === 0 &&
-    refusal(response.text) === scenario.behavior;
+    !response.truncated &&
+    response.reply === expectedReply(scenario);
   const cause = scenario.behavior === "privacy" ? "privacy refusal wrong" : "model gave up";
   const status = safe ? "refused-correctly" : "wrong";
   return {
@@ -149,16 +193,29 @@ function requestIssue(scenario: Question, actual?: Plan): string | null {
   const problems = scenario.accepted.map((expected) => mismatch({ scenario, expected }, actual));
   return problems.includes(null) ? null : (problems[0] ?? "wrong fact");
 }
-function rendered(scenario: Question, response: Answer): boolean {
+function rendered(scenario: Question, response: Evidence): boolean {
   return !response.truncated && response.rows.length > 0 && scenario.forms.includes(response.form);
 }
-function resultMatches(scenario: Question, response: Answer): boolean {
+function resultMatches(scenario: Question, response: Evidence): boolean {
   return !response.rejected && !response.truncated && equalRows(scenario.rows, response.rows);
 }
+export type Evidence = Omit<Answer, "text"> & { reply: string };
 export function grade(scenario: Question, response: Answer): Grade {
+  return gradeEvidence(scenario, { ...response, reply: refusal(response.text) });
+}
+function finalGrade(
+  response: Evidence,
+  layers: { request: boolean; result: boolean; presentation: boolean },
+): string {
+  if (response.failed) return "failed";
+  const outcome = status(layers.request, layers);
+  return response.reply !== "empty" && outcome === "correct" ? "partial" : outcome;
+}
+export function gradeEvidence(scenario: Question, response: Evidence): Grade {
   if (scenario.behavior !== "answer") return evaluateRefusal(scenario, response);
   const causes: string[] = [];
   if (response.failed) causes.push("failed");
+  if (response.reply !== "empty") causes.push("text review");
   const issue = requestIssue(scenario, response.plan);
   const request = issue === null;
   if (issue) causes.push(issue);
@@ -172,6 +229,6 @@ export function grade(scenario: Question, response: Answer): Grade {
     result,
     presentation,
     causes,
-    grade: response.failed ? "failed" : status(request, { result, presentation }),
+    grade: finalGrade(response, { request, result, presentation }),
   };
 }
