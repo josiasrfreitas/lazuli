@@ -273,6 +273,10 @@ it("allows the agent-data entry and internal reuse but isolates semantic declara
   const cwd = path.join(repositoryRoot, "packages/api");
   const probes = [
     ["src", 'import "./agent-data/index.js"; import "./agent-data/adapters/boundary-probe.js";'],
+    [
+      "test/agent-data/query",
+      'import "../../../src/agent-data/index.js"; import "../../../src/agent-data/semantic/boundary-probe.js";',
+    ],
     ["src/chat", 'import "../agent-data/semantic/boundary-probe.js";'],
     ["src/agent-data/adapters", 'import "../semantic/boundary-probe.js";'],
     [
@@ -294,6 +298,7 @@ it("allows the agent-data entry and internal reuse but isolates semantic declara
       .flatMap(({ messages }) => messages)
       .filter(({ ruleId }) => ruleId === "import-x/no-restricted-paths");
     const paths = [
+      "../../../src/agent-data/semantic/boundary-probe.js",
       "./agent-data/adapters/boundary-probe.js",
       "../agent-data/semantic/boundary-probe.js",
       "../../chat/access.js",
