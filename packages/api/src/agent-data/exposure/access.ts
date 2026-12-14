@@ -14,12 +14,15 @@ export function classes(request: FactRequest): (typeof measures)[number]["requir
     request.groupBy.every((name) =>
       ["pagador", "mes", "ano", "situacao", "tipo_cobranca"].includes(canonical(name)),
     );
-  return request.measures.map((name) => {
+  const requiredClasses = request.measures.map((name) => {
     const required = measures.find((metric) => metric.name === name)!.requires;
     return required === contracts && name.startsWith("parcela.") && !individual
       ? "revenue-totals"
       : required;
   });
+  if (request.groupBy.some((name) => canonical(name) === "pagador_contrato"))
+    requiredClasses.push(contracts);
+  return requiredClasses;
 }
 export function validateFacts(
   identity: Pick<CatalogSession, "staffUser" | "client">,
@@ -36,8 +39,6 @@ export function validateFacts(
   )
     return null;
   const required = classes(parsed.data).filter((column) => column !== "administrative");
-  if (parsed.data.groupBy.some((key) => canonical(key) === "pagador_contrato"))
-    required.push(contracts);
   if (required.length > 0) required.push(contracts);
   if (missingCapability(identity, required) || !calculations(parsed.data)) return null;
   return parsed.data;

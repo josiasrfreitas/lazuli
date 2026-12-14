@@ -48,7 +48,7 @@ export function localRows(rows: Row[]): Row[] {
     return result;
   });
   for (const key of Object.keys(localized[0] ?? {})) {
-    if (key.endsWith("_id")) labelEntities(localized, key.slice(0, -3));
+    if (key.endsWith("_id")) labelEntities(localized, key.slice(0, -"_id".length));
   }
   return localized;
 }

@@ -2,8 +2,7 @@ import { modelClassName } from "@lazuli/domain";
 import type { TransactionClient } from "@lazuli/db";
 import type { Row } from "./definition.js";
 
-const timeStart = 11;
-const timeEnd = 16;
+import { dateToTimeString } from "../classes/time.js";
 type Label = { id: string; local: string; model: string; semester: string };
 
 export function classLabels(classes: Label[]): Map<string, Label> {
@@ -74,8 +73,8 @@ export async function labelClasses(
         trackName: row.sharedStage?.track.name,
         slots: row.scheduleSlots.map((slot) => ({
           weekday: slot.weekday,
-          startTime: slot.startTime.toISOString().slice(timeStart, timeEnd),
-          endTime: slot.endTime.toISOString().slice(timeStart, timeEnd),
+          startTime: dateToTimeString(slot.startTime),
+          endTime: dateToTimeString(slot.endTime),
         })),
       }),
     })),

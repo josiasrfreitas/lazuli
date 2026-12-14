@@ -51,8 +51,11 @@ export function available(access: StaffUser): {
   return {
     fields,
     sources,
-    axes: dimensions.filter((axis) =>
-      sources.some((entry) => entry.dimensions.some((candidate) => candidate.name === axis.name)),
+    axes: dimensions.filter(
+      (axis) =>
+        (axis.name !== "pagador_contrato" ||
+          !missingCapability({ staffUser: access, client: "chat" }, ["contracts-receivables"])) &&
+        sources.some((entry) => entry.dimensions.some((candidate) => candidate.name === axis.name)),
     ),
   };
 }

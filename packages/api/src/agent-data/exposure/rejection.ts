@@ -8,14 +8,14 @@ import { isSnapshot } from "../query/plan.js";
 
 export function explain(access: StaffUser, input: JsonValue): ReturnType<typeof rejection> {
   if (!input || typeof input !== "object" || Array.isArray(input)) return rejection("invalid");
-  const { fields, sources } = available(access);
-  if (!access.isEnabled || fields.length === 0) return rejection("not_permitted");
+  const visible = available(access);
+  if (!access.isEnabled || visible.fields.length === 0) return rejection("not_permitted");
   const { measures, groupBy, period } = input;
   if (!Array.isArray(measures) || !Array.isArray(groupBy)) return rejection("invalid");
-  return explainAxes({ fields, sources }, { measures, groupBy, period });
+  return explainAxes(visible, { measures, groupBy, period });
 }
 function explainAxes(
-  { fields, sources }: Pick<ReturnType<typeof available>, "fields" | "sources">,
+  { fields, sources, axes: allowed }: ReturnType<typeof available>,
   {
     measures,
     groupBy,
@@ -36,8 +36,10 @@ function explainAxes(
     return rejection("invalid_period");
   const axes: string[] = (selected[0]?.dimensions ?? [])
     .map((axis) => axis.name)
-    .filter((name) =>
-      selected.every((source) => source.dimensions.some((axis) => axis.name === name)),
+    .filter(
+      (name) =>
+        allowed.some((axis) => axis.name === name) &&
+        selected.every((source) => source.dimensions.some((axis) => axis.name === name)),
     );
   axes.push(...pathsFor(axes));
   if (

@@ -1,20 +1,44 @@
-// Closed paths only. A path selects a semantic axis, never an SQL identifier supplied by a caller.
-export const paths = {
-  "aluno.turma": "turma",
-  "turma.professor": "professor",
-  "aluno.turma.professor": "professor",
-  "turma.estagio": "estagio_turma",
-  "aluno.turma.estagio": "estagio_turma",
-  "turma.estagio.trilha": "trilha_turma",
-  "turma.semestre": "semestre_turma",
-  "aluno.turma.semestre": "semestre_turma",
-  "turma.horario": "horario_turma",
-  "turma.formato": "formato_turma",
-  "aluno.contrato.pagador": "pagador_contrato",
-  "aluno.pagador": "pagador_contrato",
-} as const;
-export type Path = keyof typeof paths;
-export const pathNames = Object.keys(paths) as [Path, ...Path[]];
+import type { FactDimension } from "./dimensions.js";
+
+// Edges are server-owned. The mapped dimension supplies both SQL and privacy classification.
+// A student's class and contract are resolved at the event date. A path has at most three nodes.
+type Axis = FactDimension["name"];
+const graph = {
+  aluno: { turma: "turma", contrato: null, pagador: "pagador_contrato" },
+  turma: {
+    professor: "professor",
+    estagio: "estagio_turma",
+    semestre: "semestre_turma",
+    horario: "horario_turma",
+    formato: "formato_turma",
+  },
+  estagio: { trilha: "trilha_turma" },
+  contrato: { pagador: "pagador_contrato" },
+} as const satisfies Record<string, Record<string, Axis | null>>;
+
+type Root = "aluno" | "turma";
+type Edge = keyof typeof graph;
+type Path = `${Root}.${string}`;
+function outgoing(node: string): [string, Axis | null][] {
+  return Object.hasOwn(graph, node) ? Object.entries(graph[node as Edge]) : [];
+}
+function declaredPaths(): Map<Path, Axis> {
+  const result = new Map<Path, Axis>();
+  for (const root of ["aluno", "turma"] as const) {
+    for (const [next, axis] of Object.entries(graph[root])) {
+      if (axis) result.set(`${root}.${next}`, axis);
+      for (const [last, field] of outgoing(next)) {
+        if (field) result.set(`${root}.${next}.${last}`, field);
+      }
+    }
+  }
+  return result;
+}
+const paths = declaredPaths();
+export const pathNames = [...paths.keys()] as [Path, ...Path[]];
+export function resolveAxis(name: Axis | Path): Axis {
+  return paths.get(name as Path) ?? (name as Axis);
+}
 export function pathsFor(axes: readonly string[]): Path[] {
-  return pathNames.filter((path) => axes.includes(paths[path]));
+  return pathNames.filter((path) => axes.includes(resolveAxis(path)));
 }

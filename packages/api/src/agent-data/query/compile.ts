@@ -2,9 +2,14 @@ import { sql, type RawBuilder } from "kysely";
 import type { Row } from "../../catalog/definition.js";
 import { MAX_GROUPS } from "../../catalog/datasets/receivables.js";
 import { measures, type Fact } from "../semantic/facts/index.js";
-import { classAttributes } from "../semantic/dimensions.js";
 import { contractPayer, joinClassAttributes } from "../semantic/class-attributes.js";
-import { ageToday, classAtDate, keys, dimensions as axes } from "../semantic/dimensions.js";
+import {
+  classAttributes,
+  ageToday,
+  classAtDate,
+  keys,
+  dimensions as axes,
+} from "../semantic/dimensions.js";
 import type { FactScope } from "../semantic/facts/types.js";
 import { canonical, type FactRequest } from "./request.js";
 import { selectedFacts, isSnapshot } from "./plan.js";
@@ -71,7 +76,7 @@ function aggregate(
   return sql<Row>`
     select ${sql.join([...columns, ...projection])}
     from ${source} left join "Student" student on student.id=event.student_id and student.deleted_at is null
-    ${relationships(fact, request, dimensions)} where ${sql.join(where, sql` and `)} ${group}
+    ${relationships(fact, request)} where ${sql.join(where, sql` and `)} ${group}
   `;
 }
 
@@ -156,7 +161,7 @@ function factGroups(fact: Fact, request: FactRequest): Map<string, RawBuilder<st
   }
   return dimensions;
 }
-function needsClass(fact: Fact, dimensions: Map<string, RawBuilder<string>>): boolean {
+function needsClass(fact: Fact, dimensions: ReadonlySet<string>): boolean {
   return (
     needsEnrollment(fact) ||
     (fact.name !== "interessado" &&
@@ -168,11 +173,7 @@ function needsEnrollment(fact: Fact): boolean {
   return fact.name === "matricula" || fact.name === "chamada";
 }
 
-function relationships(
-  fact: Fact,
-  request: FactRequest,
-  dimensions: Map<string, RawBuilder<string>>,
-): ReturnType<typeof sql> {
+function relationships(fact: Fact, request: FactRequest): ReturnType<typeof sql> {
   const axes = new Set(request.groupBy.map((name) => canonical(name)));
   const derived = classAttributes.some((axis) => axes.has(axis.name));
   const day = fact.name === "rematricula" ? sql`event.origin_end` : sql`event.day`;
@@ -186,7 +187,7 @@ function relationships(
       )
     : sql``;
   const school =
-    derived || axes.has("turma") || needsClass(fact, dimensions)
+    derived || needsClass(fact, axes)
       ? sql`cross join lateral (${schoolAtEvent(fact)}) school`
       : sql``;
   return sql`${school} ${attributes} ${payer}`;
