@@ -1,3 +1,5 @@
+import { rejection } from "./rejection.js";
+import { modelClassRows } from "./class-labels.js";
 import type { AppliedPeriod, JsonValue, Row } from "./definition.js";
 import {
   MAX_GROUPS,
@@ -55,7 +57,7 @@ function column(name: keyof typeof fields): ResultColumn {
 }
 
 export function projectDataset(request: DatasetRequest, all: Row[]): CatalogResult {
-  if (all.length > MAX_GROUPS) return refused;
+  if (all.length > MAX_GROUPS) return rejection("too_many_groups");
   const item = request.dataset;
   const modelColumns = [...request.groupBy, ...request.measures].map((name) => column(name));
   const columns = [...modelColumns];
@@ -84,7 +86,7 @@ export function projectDataset(request: DatasetRequest, all: Row[]): CatalogResu
     aggregated: !suppressed,
     nonAdditive: ["pagadores", "ticket"],
     limit: request.limit,
-    rows: suppressed ? [] : all,
+    rows: suppressed ? [] : modelClassRows(all),
   });
   return { status: "ok", item, period, columns, rows, model };
 }

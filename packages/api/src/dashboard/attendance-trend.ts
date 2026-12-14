@@ -1,3 +1,4 @@
+import { readClassLabels } from "../classes/read-labels.js";
 import { saoPauloDateOnly } from "@lazuli/domain";
 import { z } from "@lazuli/validators";
 import type { Context } from "../trpc/context.js";
@@ -37,13 +38,19 @@ function weeklyAttendance(
 }
 export const schoolAttendanceTrend = adminProcedure
   .input(z.object({ year: z.number().int().min(MIN_YEAR).max(MAX_YEAR) }))
-  .query(({ ctx, input }) => {
+  .query(async ({ ctx, input }) => {
     const today = saoPauloDateOnly(ctx.now ?? new Date());
-    return weeklyAttendance(ctx.db, {
+    const rows = await weeklyAttendance(ctx.db, {
       start: `${input.year}-01-01`,
       end: [`${input.year}-12-31`, today].toSorted()[0]!,
       teacherId: null,
     });
+    const labels = await readClassLabels(ctx.db, [...new Set(rows.map((row) => row.classId))]);
+    return rows.map((row) => ({
+      ...row,
+      className: labels.get(row.classId)!.local,
+      modelLabel: labels.get(row.classId)!.model,
+    }));
   });
 export const teacherPeriod = z
   .object({

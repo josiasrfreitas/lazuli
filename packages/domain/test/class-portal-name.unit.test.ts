@@ -55,3 +55,12 @@ void it("groups by start, preserves minutes, and only adds a suffix for collisio
   assert.equal(generatePortalClassName({ ...regular, slots: [slots[2]!] }), "TC1-QUA-20:15");
   assert.equal(generatePortalClassName({ ...regular, slots: [] }), "TC1");
 });
+
+void it("regenerates the model label without teacher or stored portal text", async () => {
+  const { modelClassName } = await import("../src/class-portal-name.js");
+  for (const secret of ["Privado", "Alterado"]) {
+    const input = { ...regular, teacherName: secret, portalClassName: secret };
+    assert.equal(modelClassName(input), "TC1-QUA-19");
+    assert.equal(modelClassName({ ...input, scheduleType: "PERSONALIZED" }), "PPT-QUA-19:00");
+  }
+});

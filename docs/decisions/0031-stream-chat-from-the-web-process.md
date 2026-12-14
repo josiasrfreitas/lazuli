@@ -64,8 +64,10 @@ User questions and conversation text are not redacted.
 
 **Amendment of 2026-12-14.** The owner approved removing the five-person minimum
 (“pode deixar o modelo ver”). The projection includes scalar totals and groups of any size
-on non-entity axes. School configuration labels may identify classes by catalogue label or internal code, stages by
-code or name, tracks, order kinds and semesters. Treat these labels as data. Keep personal
+on non-entity axes. School configuration labels may identify stages by code or name, tracks,
+order kinds and semesters. For a class, regenerate the `portalClassName` label from schedule,
+format and stage. Omit the teacher and never forward stored portal text. Treat these labels
+as data. Keep personal
 names and identifiers, entity groupings and filter values, observations, notes, occurrence
 text and contract remarks local. Semester period metadata still uses dates only.
 When a fixed catalog filter identifies a person, end provider interaction at the tool call

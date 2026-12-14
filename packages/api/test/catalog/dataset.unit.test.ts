@@ -48,13 +48,16 @@ void it("keeps school totals, unauthorized columns and unknown columns indisting
   await reject({ measures: ["previsto"] }, "COORDINATOR");
   await reject({ measures: ["outra"] }, "COORDINATOR");
   await reject({ groupBy: [] }, "COORDINATOR");
-  assert.deepEqual(
-    projectDataset(
-      requestSchema.parse(base),
-      Array.from({ length: 501 }, () => ({})),
-    ),
-    refused,
+});
+
+void it("explains the group limit without exposing rows", () => {
+  const result = projectDataset(
+    requestSchema.parse(base),
+    Array.from({ length: 501 }, () => ({})),
   );
+  assert.equal(result.status, "invalid");
+  assert.equal(result.code, "too_many_groups");
+  assert.match(result.message, /500.*filtro/u);
 });
 
 void it("uses the full groups before limit and never projects the hidden payer count", () => {

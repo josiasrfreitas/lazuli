@@ -11,7 +11,7 @@ const dimensions = {
     (
     select case count(distinct c.id)
       when 0 then 'Sem turma'
-      when 1 then 'Turma ' || min(c.internal_code)
+      when 1 then min(c.id::text)
       else 'Várias turmas' end
     from "Enrollment" e
     join "Class" c on c.id = e.class_id and c.deleted_at is null
