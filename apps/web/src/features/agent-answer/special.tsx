@@ -23,11 +23,16 @@ import { TOOLTIP_STYLE } from "../finance-analytics/chart-shared";
 import { formatMeasure, type Result } from "./contract";
 import { amount, matrix } from "./matrix";
 
+const LABEL_DISTANCE = 14;
+const LABEL_BASELINE = 4;
+type Offset = { dx: number; dy: number };
 function extremeMarkers(points: ReturnType<typeof scatterPoints>): {
   extremes: string[][];
   numbers: (number | undefined)[];
+  offsets: Offset[];
 } {
   const extremes: string[][] = [];
+  const offsets: Offset[] = [];
   const markers = new Map<string, number>();
   const bounds = (axis: "horizontal" | "vertical"): number[] => {
     const coordinates = points.map((point) => point[axis]);
@@ -45,11 +50,24 @@ function extremeMarkers(points: ReturnType<typeof scatterPoints>): {
       extremes[existing - 1]!.push(point.label);
       return existing;
     }
+    // Place each label beyond the boundary where no other dot can cover it.
+    offsets.push(
+      horizontal.includes(point.horizontal)
+        ? {
+            dx: point.horizontal === horizontal[0] ? -LABEL_DISTANCE : LABEL_DISTANCE,
+            dy: LABEL_BASELINE,
+          }
+        : {
+            dx: 0,
+            dy:
+              LABEL_BASELINE + (point.vertical === vertical[0] ? LABEL_DISTANCE : -LABEL_DISTANCE),
+          },
+    );
     const number = extremes.push([point.label]);
     markers.set(key, number);
     return number;
   });
-  return { extremes, numbers };
+  return { extremes, numbers, offsets };
 }
 function useScatterPoints(result: Result): {
   points: { horizontal: number; vertical: number; label: string }[];
@@ -68,7 +86,7 @@ function useScatterPoints(result: Result): {
   const horizontal = result.measures[0]!;
   const vertical = result.measures[1]!;
   const points = scatterPoints(result);
-  const { extremes, numbers } = extremeMarkers(points);
+  const { extremes, numbers, offsets } = extremeMarkers(points);
   function symbol({
     cx,
     cy,
@@ -105,7 +123,7 @@ function useScatterPoints(result: Result): {
           <text
             x={cx}
             y={cy}
-            dy={16}
+            {...offsets[marker - 1]}
             textAnchor="middle"
             fontSize={11}
             fill="var(--foreground)"
@@ -140,10 +158,10 @@ export function ScatterPlot({ result }: { result: Result }): ReactElement {
             tickFormatter={(value: number) => formatMeasure(value, horizontal.unit)}
             fontSize={11}
             stroke="var(--muted-foreground)"
-            padding={{ right: 30 }}
+            padding={{ left: 22, right: 30 }}
           />
           <YAxis
-            padding={{ bottom: 18, top: 8 }}
+            padding={{ bottom: 22, top: 22 }}
             type="number"
             dataKey="vertical"
             name={vertical.label}

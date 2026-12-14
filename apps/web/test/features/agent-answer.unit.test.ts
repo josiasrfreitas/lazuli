@@ -252,6 +252,9 @@ void it("numbers tied extremes and shares a marker for coincident points", () =>
       ),
       ["1", "2", "3"],
     );
+    const labels = host.querySelectorAll(".recharts-scatter-symbol text");
+    assert.ok(Number(labels[0]?.getAttribute("dx")) < 0);
+    assert.ok(Number(labels[2]?.getAttribute("dx")) > 0);
     assert.deepEqual(
       Array.from(host.querySelectorAll("figcaption li"), (node) => node.textContent),
       ["1 · Alpha, Beta", "2 · Gamma", "3 · Delta"],
