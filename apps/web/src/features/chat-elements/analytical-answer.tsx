@@ -1,7 +1,9 @@
 "use client";
 import type { ReactElement } from "react";
 import { Answer } from "../agent-answer/answer";
-import { validForms, type Result, type Dimension } from "../agent-answer/contract";
+import { preferredForm } from "../agent-answer/presentation";
+import motion from "./motion.module.css";
+import { type Result, type Dimension } from "../agent-answer/contract";
 import type { OkResult } from "../catalog-blocks/spec";
 import { localRows } from "./dataset-answer";
 
@@ -24,12 +26,49 @@ function periods(values: string[], monthly: boolean): string[] {
       : String(current);
   });
 }
+function month(value: string): string {
+  const date = new Date(value + "-01T00:00:00Z");
+  return (
+    date.toLocaleString("pt-BR", { month: "short", timeZone: "UTC" }).replace(".", "") +
+    "/" +
+    date.getUTCFullYear()
+  );
+}
+function formulaLabel(name: string): string {
+  if (name === "participacao") return "Participação";
+  if (name === "variacao") return "Variação";
+  return name.replaceAll("_", " ");
+}
+function title({ period }: OkResult, analysis: Analysis): string {
+  const metrics = analysis.measures.map((field) =>
+    field.name === "parcela.previsto" ? "Receita prevista" : field.label,
+  );
+  const axes = analysis.dimensions
+    .map((field) => field.label.toLocaleLowerCase("pt-BR"))
+    .join(" e ");
+  let range = "Sem filtro de período";
+  if (period.kind === "semester") range = period.name;
+  if (period.kind === "months")
+    range = [...new Set([period.from, period.to])].map((value) => month(value)).join(" a ");
+  const cuts =
+    analysis.cuts?.map((value) =>
+      value === "pagador" ? "Pagador selecionado" : localRows([{ situacao: value }])[0]!.situacao,
+    ) ?? [];
+  return [
+    metrics.map((label, index) => (index ? label.toLocaleLowerCase("pt-BR") : label)).join(" e ") +
+      (axes ? " por " + axes : ""),
+    range,
+    ...cuts,
+  ].join(" · ");
+}
 export function AnalyticalAnswer({
   result,
   analysis,
+  question = "",
 }: {
   result: OkResult;
   analysis: Analysis;
+  question?: string;
 }): ReactElement {
   const rows = localRows(result.rows).map((row) => {
     const values = { ...row };
@@ -51,21 +90,29 @@ export function AnalyticalAnswer({
     dimensions,
     measures: [
       ...analysis.measures,
-      ...analysis.formulas.map(({ name, unit, formula }) => ({ name, unit, label: formula })),
+      ...analysis.formulas.map(({ name, unit }) => ({
+        name,
+        unit,
+        label: formulaLabel(name),
+      })),
     ],
   };
-  const options = validForms(data);
-  const form = options.find((option) => option === analysis.form) ?? options[0]!;
+  const form = preferredForm(data, { question, suggested: analysis.form });
+  const heading = title(result, analysis);
   return (
     <div className="grid min-w-0 grid-cols-1 gap-3">
+      <h3 key={heading} className={`font-semibold ${motion.enter}`}>
+        {heading}
+      </h3>
       <Answer result={data} form={form} />
       {analysis.formulas.length > 0 && (
-        <div>
-          <strong>Como calculei</strong>
-          {analysis.formulas.map((field) => (
-            <p key={field.name}>{field.formula}</p>
-          ))}
-        </div>
+        <p
+          key={JSON.stringify(analysis.formulas)}
+          className={`text-caption text-muted-foreground ${motion.enter}`}
+        >
+          <strong>Como calculei</strong> ·{" "}
+          {analysis.formulas.map((field) => field.formula).join(" · ")}
+        </p>
       )}
       <details>
         <summary className="cursor-pointer font-medium">Definições das medidas</summary>

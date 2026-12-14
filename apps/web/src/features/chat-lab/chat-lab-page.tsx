@@ -103,8 +103,16 @@ function Conversation({
 
       <div aria-live="polite" className="grid min-w-0 grid-cols-1 gap-4">
         {chat.messages.length === 0 ? <EmptyState title={labCopy.emptyConversation} /> : null}
-        {chat.messages.map((message) => (
-          <LabMessage key={message.id} message={message} />
+        {chat.messages.map((message, index) => (
+          <LabMessage
+            question={
+              chat.messages[index - 1]?.parts
+                .flatMap((part) => (part.type === "text" ? [part.text] : []))
+                .join(" ") ?? ""
+            }
+            key={message.id}
+            message={message}
+          />
         ))}
         {chat.status === "submitted" ? (
           <p className="text-caption text-muted-foreground" role="status">
@@ -236,7 +244,13 @@ export function QuestionForm({
   );
 }
 
-export function LabMessage({ message }: { message: ChatUIMessage }): ReactElement {
+export function LabMessage({
+  message,
+  question = "",
+}: {
+  message: ChatUIMessage;
+  question?: string;
+}): ReactElement {
   const fixed = fixedReply(message);
   const fromUser = message.role === "user";
   return (
@@ -255,7 +269,7 @@ export function LabMessage({ message }: { message: ChatUIMessage }): ReactElemen
           );
         return null;
       })}
-      <CatalogAnswer message={message} />
+      <CatalogAnswer question={question} message={message} />
     </article>
   );
 }

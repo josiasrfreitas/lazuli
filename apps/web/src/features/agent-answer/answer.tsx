@@ -9,28 +9,60 @@ import { formatMeasure, formatCellValue, validForms, type Form, type Result } fr
 import { type Category, amount, column, histogram, matrix, values } from "./matrix";
 import { Cohort, Funnel, ScatterPlot } from "./special";
 
-function Data({ result }: { result: Result }): ReactElement {
+import { groupAxis, observed, preferredForm } from "./presentation";
+import styles from "./answer.module.css";
+const MAX_NARROW_COLUMNS = 3;
+function Data({ result, bars = false }: { result: Result; bars?: boolean }): ReactElement {
   const { sort, onSort } = useTableSort();
   const columns = [...result.dimensions, ...result.measures].map((field) => column(field));
+  const maxima = bars
+    ? result.measures.map((field) =>
+        Math.max(
+          field.unit === "ratio" ? 1 : 0,
+          ...result.rows.map((row) => Math.abs(amount(row, field) ?? 0)),
+        ),
+      )
+    : [];
   return (
-    <BlockTable
-      columns={columns}
-      rows={result.rows}
-      block={{
-        type: "table",
-        result: "local",
-        columns: columns.map((field) => field.name),
-        sortBy: sort,
-      }}
-      formatCell={(cell, name) => {
-        const measure = result.measures.find((series) => series.name === name);
-        if (cell.type === "category") return categoryLabel(cell.value);
-        return measure && typeof cell.value === "number"
-          ? formatCellValue(cell.value, measure.unit)
-          : formatValue(cell);
-      }}
-      onSort={onSort}
-    />
+    <>
+      {" "}
+      {columns.length > MAX_NARROW_COLUMNS && (
+        <p className="text-muted-foreground sm:hidden">Deslize para ver as colunas →</p>
+      )}
+      <BlockTable
+        columns={columns}
+        rows={result.rows}
+        block={{
+          type: "table",
+          result: "local",
+          columns: columns.map((field) => field.name),
+          sortBy: sort,
+        }}
+        formatCell={(cell, name) => {
+          const measure = result.measures.find((series) => series.name === name);
+          if (cell.type === "category") return categoryLabel(cell.value);
+          if (!measure || typeof cell.value !== "number") return formatValue(cell);
+          const value = formatCellValue(cell.value, measure.unit);
+          const maximum = maxima[result.measures.indexOf(measure)];
+          if (!maximum) return value;
+          return (
+            <>
+              {value}
+              <svg aria-hidden="true" width="100%" height="4">
+                <rect
+                  x="0"
+                  width={(Math.abs(cell.value) / maximum) * PERCENT + "%"}
+                  height="4"
+                  rx="2"
+                  fill={measure === result.measures[0] ? "var(--chart-1)" : "var(--chart-2)"}
+                />
+              </svg>
+            </>
+          );
+        }}
+        onSort={onSort}
+      />
+    </>
   );
 }
 
@@ -127,34 +159,53 @@ function Visual({ result, form }: { result: Result; form: Form }): ReactElement 
   }
 }
 
-function displayData(result: Result, form: Form): Result {
-  if (form === "pivot") return matrix(result);
-  if (form === "histogram") return histogram(result);
-  return result;
+function Presentation({ data, selected }: { data: Result; selected: Form }): ReactElement {
+  if (selected === "table")
+    return <Data result={data} bars={validForms(data).includes("scatter")} />;
+  if (selected !== "pivot") return <Visual result={data} form={selected} />;
+  const source = data;
+  const group = groupAxis(source);
+  if (!group) return <Data result={observed(matrix(source))} />;
+  return (
+    <>
+      {values(source, group).map((label) => (
+        <section key={JSON.stringify(label)} className="mb-3">
+          <h4 className="mb-1 font-semibold">
+            {group.label} · {categoryLabel(label)}
+          </h4>
+          <Data
+            result={{
+              ...source,
+              dimensions: source.dimensions.filter((field) => field !== group),
+              rows: source.rows.filter((row) => (row[group.name] ?? null) === label),
+            }}
+          />
+        </section>
+      ))}
+    </>
+  );
 }
 export function Answer({ result, form }: { result: Result; form?: Form }): ReactElement {
   const options = validForms(result);
-  const requested = form ?? options[0]!;
+  const requested = form ?? preferredForm(result);
   const selected =
     options.includes(requested) &&
     result.rows.length > 0 &&
     !(requested === "number" && result.rows.length !== 1)
       ? requested
       : "table";
-  const data = displayData(result, selected);
+  const source = observed(result);
+  const data = selected === "histogram" ? histogram(result) : result;
+  const displayed = ["pivot", "table"].includes(selected) ? source : data;
   return (
-    <section data-form={selected} className="grid min-w-0 grid-cols-1 gap-3">
+    <section data-form={selected} className={`grid min-w-0 grid-cols-1 gap-3 ${styles.answer}`}>
       <div key={JSON.stringify([selected, data])} className={motion.enter}>
-        {selected === "table" || selected === "pivot" ? (
-          <Data result={data} />
-        ) : (
-          <Visual form={selected} result={data} />
-        )}
+        <Presentation data={displayed} selected={selected} />
       </div>
       {selected !== "table" && (
         <details>
           <summary className="cursor-pointer text-caption font-medium">Ver dados em tabela</summary>
-          <Data result={selected === "pivot" ? result : data} />
+          <Data result={selected === "histogram" ? data : source} />
         </details>
       )}
     </section>

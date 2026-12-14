@@ -91,12 +91,21 @@ function filtersRead(blocks: Block[], read: Read): boolean {
   });
 }
 
-function ReadState({ read }: { read: Read }): ReactElement | null {
+function ReadState({
+  read,
+  question,
+}: {
+  read: Read;
+  question: string | undefined;
+}): ReactElement | null {
   const { result } = read.data;
   if (!result) return <ViewLoading chartHeight="sm" />;
   if (result.status !== "ok") return <ResultRefusal result={result} />;
   if (result.rows.length === 0) return <ViewEmpty when={copyPt.chatQueryPeriod} />;
-  if (result.analysis) return <AnalyticalAnswer result={result} analysis={result.analysis} />;
+  if (result.analysis)
+    return (
+      <AnalyticalAnswer question={question ?? ""} result={result} analysis={result.analysis} />
+    );
   if (result.item === "recebiveis") return <DatasetAnswer result={result} />;
   if (!result.model.rows)
     return <p className="text-caption text-muted-foreground">{copyPt.chatWithheld}</p>;
@@ -147,7 +156,16 @@ function CatalogGap(): ReactElement {
   );
 }
 
-export function CatalogAnswer({ message }: { message: ChatUIMessage }): ReactElement | null {
+function analyticalRead({ data: { result } }: Read): boolean {
+  return result?.status === "ok" && Boolean(result.analysis);
+}
+export function CatalogAnswer({
+  message,
+  question,
+}: {
+  message: ChatUIMessage;
+  question?: string;
+}): ReactElement | null {
   if (message.role !== "assistant") return null;
   const reply = fixedReply(message);
   if (reply === "gap") return <CatalogGap />;
@@ -165,8 +183,10 @@ export function CatalogAnswer({ message }: { message: ChatUIMessage }): ReactEle
     <div className={`grid min-w-0 grid-cols-1 gap-3 ${motion.enter}`}>
       {reads.map((read) => (
         <div className="grid min-w-0 grid-cols-1 gap-2" key={read.id}>
-          <p className="text-caption text-muted-foreground">{read.data.title}</p>
-          <ReadState read={read} />
+          {!analyticalRead(read) && (
+            <p className="text-caption text-muted-foreground">{read.data.title}</p>
+          )}
+          <ReadState question={question} read={read} />
         </div>
       ))}
       {invalid ? <InvalidRequest message={copyPt.chatInvalidBlocks} /> : null}

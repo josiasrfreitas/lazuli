@@ -1,0 +1,24 @@
+.answer table {
+  min-width: 0;
+  table-layout: fixed;
+}
+.answer :is(th, td, th button) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.answer td svg {
+  margin-top: 0.25rem;
+  background: var(--surface-sunken);
+}
+.answer :is(th, td) {
+  padding-block: 0.375rem;
+}
+.answer th button {
+  height: auto;
+}
+
+@media (width < 40rem) {
+  .answer table:has(th:nth-child(4)) {
+    min-width: 36rem;
+  }
+}

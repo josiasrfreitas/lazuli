@@ -8,7 +8,7 @@ import {
 } from "@lazuli/ui/components/table";
 import { TableCell, TableHead } from "@lazuli/ui/components/table-cells";
 import { cn } from "@lazuli/ui/lib/utils";
-import { useState, type ReactElement } from "react";
+import { useState, type ReactNode, type ReactElement } from "react";
 
 import motion from "./motion.module.css";
 import { formatValue } from "./format";
@@ -55,7 +55,7 @@ export function BlockTable({
   rows,
 }: {
   block: TableBlock;
-  formatCell?: (cell: Parameters<typeof formatValue>[0], column: string) => string;
+  formatCell?: (cell: Parameters<typeof formatValue>[0], column: string) => ReactNode;
   onSort?: (name: string) => void;
   columns: readonly ResultColumn[];
   rows: readonly Row[];

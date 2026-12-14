@@ -1,5 +1,5 @@
 import { categoryLabel } from "../catalog-blocks/chart-rows";
-import type { ReactElement } from "react";
+import { useRef, type ReactElement } from "react";
 import {
   CartesianGrid,
   ResponsiveContainer,
@@ -22,10 +22,22 @@ import { TOOLTIP_STYLE } from "../finance-analytics/chart-shared";
 import { formatMeasure, type Result } from "./contract";
 import { amount, matrix } from "./matrix";
 
-export function ScatterPlot({ result }: { result: Result }): ReactElement {
+function useScatterPoints(result: Result): {
+  points: { horizontal: number; vertical: number; label: string }[];
+  extremes: Set<string>;
+  label: React.RefObject<HTMLParagraphElement | null>;
+  symbol: (props: {
+    cx?: number | undefined;
+    cy?: number | undefined;
+    index: number;
+  }) => ReactElement;
+} {
+  const label = useRef<HTMLParagraphElement>(null);
+  function setFocused(text: string): void {
+    if (label.current) label.current.textContent = text;
+  }
   const horizontal = result.measures[0]!;
   const vertical = result.measures[1]!;
-  const animate = useChartMotion();
   const points = result.rows.flatMap((row) => {
     const first = amount(row, horizontal);
     const second = amount(row, vertical);
@@ -39,6 +51,53 @@ export function ScatterPlot({ result }: { result: Result }): ReactElement {
           },
         ];
   });
+  const extremes = new Set<string>();
+  for (const key of ["horizontal", "vertical"] as const) {
+    const ordered = points.toSorted((left, right) => left[key] - right[key]);
+    if (ordered.length > 0 && ordered[0]![key] !== ordered.at(-1)![key]) {
+      extremes.add(ordered[0]!.label);
+      extremes.add(ordered.at(-1)!.label);
+    }
+  }
+  function symbol({
+    cx,
+    cy,
+    index,
+  }: {
+    cx?: number | undefined;
+    cy?: number | undefined;
+    index: number;
+  }): ReactElement {
+    const point = points[index]!;
+    const description = [
+      point.label,
+      formatMeasure(point.horizontal, horizontal.unit),
+      formatMeasure(point.vertical, vertical.unit),
+    ].join(" · ");
+    return (
+      <circle
+        cx={cx}
+        cy={cy}
+        r={5}
+        fill="var(--chart-1)"
+        stroke={extremes.has(point.label) ? "var(--foreground)" : "none"}
+        role="img"
+        tabIndex={0}
+        aria-label={description}
+        onFocus={() => setFocused(description)}
+        onBlur={() => setFocused("")}
+      >
+        <title>{description}</title>
+      </circle>
+    );
+  }
+  return { points, extremes, label, symbol };
+}
+export function ScatterPlot({ result }: { result: Result }): ReactElement {
+  const { points, extremes, label, symbol } = useScatterPoints(result);
+  const horizontal = result.measures[0]!;
+  const vertical = result.measures[1]!;
+  const animate = useChartMotion();
   return (
     <figure>
       <ResponsiveContainer width="100%" height={240}>
@@ -72,11 +131,13 @@ export function ScatterPlot({ result }: { result: Result }): ReactElement {
               String((entry.payload as { label: string }).label) + " · " + String(name),
             ]}
           />
-          <Scatter data={points} fill="var(--chart-1)" {...drawIn(animate)} />
+          <Scatter shape={symbol} data={points} fill="var(--chart-1)" {...drawIn(animate)} />
         </ScatterChart>
       </ResponsiveContainer>
       <figcaption className="text-caption text-muted-foreground">
         Horizontal · {horizontal.label} / Vertical · {vertical.label}
+        <p ref={label} />
+        <p>{extremes.size > 0 && "Extremos destacados · " + [...extremes].join(", ")}</p>
       </figcaption>
     </figure>
   );

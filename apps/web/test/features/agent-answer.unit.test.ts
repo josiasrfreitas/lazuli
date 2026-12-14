@@ -113,6 +113,15 @@ for (const form of Object.keys(examples) as Form[]) {
       act(() => root.render(createElement(Answer, { form, result: examples[form].result })));
       assert.equal(host.querySelector("section")?.dataset.form, form);
       assert.ok(host.querySelector(selectors[form]));
+      if (form === "scatter") {
+        const point = host.querySelector<SVGCircleElement>("circle[tabindex]")!;
+        act(() => point.focus());
+        assert.ok(
+          host
+            .querySelector("figcaption")
+            ?.textContent?.includes(point.getAttribute("aria-label")!),
+        );
+      }
       if (form === "line") assertDiscreteLine(host);
       if (form === "multiples") assert.equal(host.querySelectorAll("figure").length, 2);
       const table = form === "pivot" || form === "table" ? host : host.querySelector("details")!;
@@ -180,4 +189,41 @@ void it("keeps absent categories distinct from literal null on both axes and in 
   } finally {
     act(() => root.unmount());
   }
+});
+
+import { preferredForm, groupAxis, observed } from "../../src/features/agent-answer/presentation";
+void it("compares small categories in columns unless the question asks about a relationship", () => {
+  const data = examples.scatter.result;
+  assert.equal(
+    preferredForm(data, { question: "Alunos e aulas por turma", suggested: "scatter" }),
+    "table",
+  );
+  assert.equal(preferredForm(data, { question: "Há correlação entre alunos e aulas?" }), "scatter");
+  assert.equal(
+    preferredForm({
+      ...data,
+      rows: Array.from({ length: 40 }, (_unused, index) => ({
+        group: String(index),
+        students: index,
+        lessons: index,
+      })),
+    }),
+    "scatter",
+  );
+});
+void it("groups a sparse pivot by its parent in either order and keeps zeros", () => {
+  const result = {
+    ...examples.pivot.result,
+    rows: [
+      { level: "A", shift: "X", students: 0 },
+      { level: "A", shift: "Y", students: 2 },
+      { level: "B", shift: "Z", students: 3 },
+      { level: "C", shift: "W", students: null },
+    ],
+  };
+  const source = observed(result);
+  assert.equal(source.rows.length, 3);
+  assert.equal(preferredForm(source), "pivot");
+  assert.equal(groupAxis(source)?.name, "level");
+  assert.equal(groupAxis({ ...source, dimensions: source.dimensions.toReversed() })?.name, "level");
 });
