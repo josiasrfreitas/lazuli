@@ -1,7 +1,16 @@
 "use client";
 import { formatMessage } from "../../i18n/format-message";
 import copyPt from "../../i18n/pt";
-import type { JSX as ReactJSX } from "react";
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type JSX as ReactJSX,
+  type KeyboardEvent,
+} from "react";
+import { createPortal } from "react-dom";
 import { ArrowLeft, ArrowRight, Check, CircleAlert, Clock3, Trash2 } from "lucide-react";
 import {
   Button,
@@ -15,6 +24,7 @@ import {
   DialogPortal,
   DialogTitle,
 } from "@lazuli/ui";
+import styles from "./pending-registration.module.css";
 
 type PendingRegistrationProps = {
   entity: "lead" | "aluno";
@@ -28,7 +38,112 @@ type PendingRegistrationProps = {
   onDiscard?: (() => void) | undefined;
 };
 
-export function PendingRegistrationDialog({
+const SURFACE_SELECTOR = '[data-slot="dialog-content"], [data-slot="sheet-content"]';
+
+/**
+ * "Salvar com pendências?" for a registration being closed. Inside an open dialog it never
+ * stacks a second modal: the review rises over that same dialog, which pauses behind a veil.
+ * Without a surrounding dialog it keeps the standalone dialog.
+ */
+export function PendingRegistrationDialog(props: PendingRegistrationProps): ReactJSX.Element {
+  const anchor = useRef<HTMLSpanElement>(null);
+  const [surface, setSurface] = useState<HTMLElement | null | undefined>();
+  useLayoutEffect(() => {
+    setSurface(activeSurface(anchor.current));
+  }, []);
+  if (surface === undefined) return <span ref={anchor} hidden />;
+  if (surface === null) return <StandalonePending {...props} />;
+  return createPortal(<InlinePending {...props} surface={surface} />, surface);
+}
+
+/** The dialog being closed: the one holding the anchor, else the topmost open one. */
+function activeSurface(anchor: HTMLElement | null): HTMLElement | null {
+  const own = anchor?.closest<HTMLElement>(SURFACE_SELECTOR);
+  if (own) return own;
+  const open = [...document.querySelectorAll<HTMLElement>(SURFACE_SELECTOR)].filter(
+    (surface) => !surface.hasAttribute("data-ending-style"),
+  );
+  return open.at(-1) ?? null;
+}
+
+function InlinePending({
+  surface,
+  ...props
+}: PendingRegistrationProps & { surface: HTMLElement }): ReactJSX.Element {
+  const { entity, pendingItems, blockingItems = [], pending, onBack } = props;
+  const titleId = useId();
+  const descriptionId = useId();
+  const [root, setRoot] = useState<HTMLDivElement | null>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (!root) return;
+    const paused = [...surface.children].filter(
+      (child): child is HTMLElement =>
+        child instanceof HTMLElement && child !== root && !child.inert,
+    );
+    for (const child of paused) child.inert = true;
+    return () => {
+      for (const child of paused) child.inert = false;
+    };
+  }, [surface, root]);
+  useEffect(() => {
+    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    heading.current?.focus({ preventScroll: true });
+    return () => {
+      if (previous?.isConnected) previous.focus({ preventScroll: true });
+    };
+  }, []);
+  function onKeyDown(event: KeyboardEvent<HTMLDivElement>): void {
+    if (event.key !== "Escape") return;
+    // Esc returns to the form; it must not also reach the dialog and ask to close again.
+    event.stopPropagation();
+    event.nativeEvent.stopImmediatePropagation();
+    if (!pending) onBack();
+  }
+  const copy = headingCopy({
+    entity,
+    blocked: blockingItems.length > 0,
+    hasPendingItems: pendingItems.length > 0,
+  });
+  return (
+    <div ref={setRoot} className={styles.layer} onKeyDown={onKeyDown}>
+      <div className={styles.veil} aria-hidden="true" onClick={() => !pending && onBack()} />
+      <div
+        role="alertdialog"
+        aria-modal="false"
+        aria-labelledby={titleId}
+        aria-describedby={descriptionId}
+        className={styles.panel}
+      >
+        <div className={styles.message}>
+          <h2 id={titleId} ref={heading} tabIndex={-1} className={styles.title}>
+            {copy.title}
+          </h2>
+          <p id={descriptionId} className={styles.description}>
+            {copy.description}
+          </p>
+        </div>
+        <PendingRegistrationBody
+          pendingItems={pendingItems}
+          onReviewPending={props.onReviewPending}
+          blockingItems={blockingItems}
+          error={props.error}
+          pending={pending}
+        />
+        <PendingRegistrationActions
+          pending={pending}
+          onResolve={blockingItems[0]?.onResolve}
+          hasPendingItems={pendingItems.length > 0}
+          onBack={onBack}
+          onConfirm={props.onConfirm}
+          onDiscard={props.onDiscard}
+        />
+      </div>
+    </div>
+  );
+}
+
+function StandalonePending({
   entity,
   pendingItems,
   onReviewPending,
@@ -75,6 +190,28 @@ export function PendingRegistrationDialog({
   );
 }
 
+function headingCopy({
+  entity,
+  blocked,
+  hasPendingItems,
+}: {
+  entity: PendingRegistrationProps["entity"];
+  blocked: boolean;
+  hasPendingItems: boolean;
+}): { title: string; description: string } {
+  if (blocked)
+    return { title: copyPt.beforeClosing, description: copyPt.completeTheEssentialsToSave };
+  if (hasPendingItems)
+    return {
+      title: formatMessage(copyPt.formatSaveWithPendingItems, entity),
+      description: copyPt.youCanResolvePendingItemsLater,
+    };
+  return {
+    title: formatMessage(copyPt.formatSaveBeforeClosing, entity),
+    description: copyPt.changesHaveNotYetBeenSaved,
+  };
+}
+
 function PendingRegistrationHeading({
   entity,
   blocked,
@@ -84,15 +221,7 @@ function PendingRegistrationHeading({
   blocked: boolean;
   hasPendingItems: boolean;
 }): ReactJSX.Element {
-  let title = formatMessage(copyPt.formatSaveBeforeClosing, entity);
-  let description = copyPt.changesHaveNotYetBeenSaved;
-  if (blocked) {
-    title = "Antes de fechar";
-    description = "Complete o essencial para salvar.";
-  } else if (hasPendingItems) {
-    title = formatMessage(copyPt.formatSaveWithPendingItems, entity);
-    description = "Você pode resolver as pendências depois.";
-  }
+  const { title, description } = headingCopy({ entity, blocked, hasPendingItems });
   return (
     <DialogHeader>
       <DialogTitle size={entity === "aluno" ? "lg" : "md"}>{title}</DialogTitle>

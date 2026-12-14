@@ -382,17 +382,21 @@ export function ContractDraft(props: DraftProps): ReactElement {
     discard,
     setDiscard,
   } = model;
+  const previewing = Boolean(preview && signer);
   return (
     <>
-      <DialogHeader className="sm:flex-row sm:items-baseline sm:gap-3">
-        <DialogTitle>{copyPt.prepareContract}</DialogTitle>
-        <DialogDescription>
-          {[initial.contact.fullName, terms.classLabel].filter(Boolean).join(" · ")}
-        </DialogDescription>
-      </DialogHeader>
+      {/* Kept mounted while previewing, so Back returns to the same draft. */}
+      <div className={previewing ? "hidden" : "contents"}>
+        <DialogHeader className="sm:flex-row sm:items-baseline sm:gap-3">
+          <DialogTitle>{copyPt.prepareContract}</DialogTitle>
+          <DialogDescription>
+            {[initial.contact.fullName, terms.classLabel].filter(Boolean).join(" · ")}
+          </DialogDescription>
+        </DialogHeader>
 
-      <DraftBody model={model} formId={formId} />
-      <DraftFooter model={model} formId={formId} />
+        <DraftBody model={model} formId={formId} />
+        <DraftFooter model={model} formId={formId} />
+      </div>
       {preview && signer && (
         <DraftPreview
           input={preview}
