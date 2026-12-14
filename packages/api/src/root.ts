@@ -15,6 +15,7 @@ import { assessmentsRouter } from "./assessments/router.js";
 import { activityRouter } from "./activity/router.js";
 import { attendanceRouter } from "./attendance/router.js";
 import { calendarRouter } from "./calendar/router.js";
+import { chatRouter } from "./chat/router.js";
 import { admissionsRouter } from "./admissions/router.js";
 import { employeesRouter } from "./employees/router.js";
 import { teachersRouter } from "./teachers/router.js";
@@ -59,6 +60,7 @@ export const appRouter = router({
   finance: financeRouter,
   reports: reportsRouter,
   dashboard: dashboardRouter,
+  chat: chatRouter,
   catalog: router({ ...catalogQueries, requestExport: requestCatalogExport }),
 });
 

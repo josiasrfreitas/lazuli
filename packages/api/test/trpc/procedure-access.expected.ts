@@ -123,6 +123,16 @@ studentAttendance.inspect                    mutation  yes   yes           yes  
 studentAttendance.search                     mutation  yes   yes           yes    yes          yes        yes      link-token           -
 studentAttendance.submit                     mutation  yes   yes           yes    yes          yes        yes      link-token           -
 
+chat.dailyAllowance                          query     -     yes           -      -            -          -        -                    -
+chat.models                                  query     -     yes           yes    yes          yes        yes      -                    -
+chat.myUsage                                 query     -     yes           yes    yes          yes        yes      -                    -
+chat.readSettings                            query     -     yes           -      -            -          -        -                    -
+chat.saveSettings                            mutation  -     yes           -      -            -          -        -                    -
+chat.sessions                                query     -     yes           -      -            -          -        -                    -
+chat.status                                  query     -     yes           yes    yes          yes        yes      -                    -
+chat.usageByPerson                            query     -     yes           -      -            -          -        -                    -
+chat.usageByPersonDay                         query     -     yes           -      -            -          -        -                    -
+
 classRecords.experimentalSessions            query     -     yes           yes    yes          yes        yes      own-session          -
 classRecords.progress                        query     -     yes           yes    yes          yes        yes      own-session          -
 classRecords.pending                         query     -     yes           yes    yes          yes        yes      own-session          -

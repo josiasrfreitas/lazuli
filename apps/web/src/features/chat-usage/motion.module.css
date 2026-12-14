@@ -1,0 +1,17 @@
+/* A figure that appears or changes fades in (each new value is a new element); nothing moves
+   under reduced motion. */
+.value {
+  transition: opacity var(--lz-duration-base) var(--lz-ease-standard);
+}
+
+@starting-style {
+  .value {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .value {
+    transition: none;
+  }
+}

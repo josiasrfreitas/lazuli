@@ -1,0 +1,48 @@
+/* Usage ring. Every change moves, with the motion tokens, and nothing moves under reduced motion:
+   - the ring enters with what holds it (fade and a small scale from its centre);
+   - it grows slightly while its trigger is hovered or focused;
+   - the arc (a circle with pathLength 100, so the dash offset is the share left) draws in from
+     empty and glides to each new value; its tone fades between the normal, near and reached
+     states instead of snapping. Only opacity, transform, the stroke offset and the stroke colour
+     change, so the ring's box never moves. */
+.lz-usage-ring {
+  transition:
+    opacity var(--lz-duration-base) var(--lz-ease-standard),
+    transform var(--lz-duration-fast) var(--lz-ease-standard);
+}
+
+@starting-style {
+  .lz-usage-ring {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+
+:is(:hover, :focus-visible) > .lz-usage-ring {
+  transform: scale(1.12);
+}
+
+.lz-usage-ring-arc {
+  stroke-dasharray: 100;
+  stroke-dashoffset: calc(100 - var(--lz-usage-ring-percent, 0));
+  transition:
+    stroke-dashoffset var(--lz-duration-slow) var(--lz-ease-standard),
+    stroke var(--lz-duration-slow) var(--lz-ease-standard);
+}
+
+@starting-style {
+  .lz-usage-ring-arc {
+    stroke-dashoffset: 100;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lz-usage-ring,
+  .lz-usage-ring-arc {
+    transition: none;
+  }
+
+  :is(:hover, :focus-visible) > .lz-usage-ring {
+    transform: none;
+  }
+}

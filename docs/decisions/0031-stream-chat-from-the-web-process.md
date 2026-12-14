@@ -1,0 +1,64 @@
+# Stream chat from the web process
+
+Status: Proposed
+Decision date: 2026-12-14
+Supersedes: None. Proposes a narrow exception to [0003](0003-background-work-boundary.md).
+Superseded by: None
+Implementation evidence: [HTTP route](../../apps/web/src/app/api/chat/route.ts), [stream](../../packages/api/src/chat/run.ts), [limits](../../packages/api/src/chat/limits.ts), [tools](../../packages/api/src/chat/tools.ts), [session and usage records](../../packages/api/src/chat/store.ts)
+
+## Context
+
+A person asks a question in the Início chat and waits for an answer. The model runs at an
+external provider. It may request a read before it can answer. The laboratory uses fictitious
+queries. Real school reads would have to go through the [read catalog](0030-read-catalog-as-the-only-surface-for-non-app-clients.md)
+under the person's permissions. This proposal sets conditions for that future connection.
+
+## Decision
+
+Allow the web process to send the question and permitted results to the provider and stream
+the answer over the same HTTP request. The person can read the answer as it arrives. A job
+queue would require a second channel to deliver that interaction. Limit each answer to four
+model steps with at most 800 output tokens per step. A disconnect can leave the bounded
+stream finishing on the server so usage is accounted for. Never schedule background retries.
+Scheduled work, bulk processing and exports still cross the worker boundary under 0003.
+
+## What the laboratory enforces today
+
+Only SYSTEM_ADMIN can submit a question, regardless of the configured grants. Staff can read
+availability, relative model costs and their weekly usage. The school stop applies to everyone.
+The personal weekly share is the monthly pool divided among eligible people and prorated by
+calendar days. SYSTEM_ADMIN is exempt only from this weekly limit.
+
+A transaction serializes admission against other reservations and settings changes. It reserves
+four steps at the chosen price, each budgeting 16,000 input tokens including framing and
+800 output tokens. The integration rejects serialized inputs above 14,000 UTF-8 bytes. Each
+completed step updates one cumulative usage row, replacing that step's reservation with reported
+cost. Completion or failure releases the remainder. A crash or unavailable database can strand
+a reservation and require manual reconciliation.
+
+The provider receives the new question, up to six previous turns of text from the person's
+stored session, instructions and projected results from fictitious tools. Enrollment counts
+and totals are included only for at most 50 groups with at least five people each. Otherwise
+only the period and shape are sent. Revenue lacks group sizes, so its amounts stay out of the
+model prompt. No individual rows or names from tools are sent. Free text is not redacted.
+Tool results are transient. The database keeps text, tool names, arguments and outcomes.
+[Tab storage](../../apps/web/src/features/chat-elements/session-store.ts) keeps text and
+chart placeholders. A reload requires a new question to regenerate a chart.
+
+Sharing defaults to off. Every token counts as charged and the daily allowance is disabled.
+The owner must keep sharing disabled on the provider project behind `OPENAI_API_KEY`.
+The switch selects a separate project via `OPENAI_SHARED_TRAFFIC_API_KEY`. Only that
+traffic contributes to the informational daily allowance. The switch cannot change or verify
+the provider's own sharing configuration. Both projects request disabled response storage
+through `providerOptions.openai.store = false`. This request alone cannot guarantee zero
+provider retention or prevent training on an incorrectly configured project.
+
+## Conditions before using real data
+
+Keep real reads disconnected until the school approves provider terms for sharing, retention
+and training, verifies each project's controls, provisions and rotates production credentials,
+and defines retention and deletion for sessions and usage. Restrict any future shared traffic
+to explicitly approved activities. Protect free text and prior answers against disclosure of
+names and identifiers. Enforce permissions through the catalog and verify group sizes before
+sending totals or aggregate rows. Validate provider token accounting and recover interrupted
+reservations before widening access.

@@ -285,3 +285,12 @@ export {
   AttachmentAdd,
   AttachmentUploadRow,
 } from "./components/attachment-panel";
+
+export {
+  UsageMeter,
+  usageMeterState,
+  USAGE_METER_NEAR_FRACTION,
+  type UsageMeterProps,
+  type UsageMeterState,
+} from "./components/usage-meter";
+export { UsageRing, usageRingState, type UsageRingProps } from "./components/usage-ring";

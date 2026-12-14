@@ -1,0 +1,90 @@
+import { isChatModelConfigured } from "@lazuli/integrations/chat-model";
+import { z } from "@lazuli/validators";
+
+import { activityTransaction } from "../activity/record.js";
+import { staffProcedure, router, systemAdminProcedure } from "../trpc/init.js";
+import { readDailyAllowance } from "./allowance.js";
+import { chatUsageByPerson, chatUsageByPersonDay } from "./ledger.js";
+import { CHAT_MODEL_IDS, offeredOptions } from "./models.js";
+import { chatSessionsInputSchema, listChatSessions } from "./sessions.js";
+import { chatSettingsInputSchema, readChatSettings, saveChatSettings } from "./settings.js";
+import { prismaChatStore } from "./store.js";
+import { readLimits, readOwnUsage } from "./usage-state.js";
+
+const DEFAULT_USAGE_DAYS = 30;
+const MAX_USAGE_DAYS = 90;
+
+/** Staff can inspect availability and their personal usage independently of lab access. */
+const chatUserProcedure = staffProcedure.use(async ({ ctx, next }) => {
+  const settings = await readChatSettings(ctx.db);
+
+  return next({ ctx: { settings } });
+});
+
+export const chatRouter = router({
+  /** Whether the provider key is present, so the interface can say "not configured". */
+  status: chatUserProcedure.query(({ ctx }) => ({
+    configured:
+      isChatModelConfigured() && isChatModelConfigured(undefined, ctx.settings.shareTraffic),
+    defaultModelId: ctx.settings.defaultModelId,
+    systemAdmin: ctx.staffUser.role === "SYSTEM_ADMIN",
+    modelIds: ctx.settings.offeredModelIds,
+  })),
+  usageByPersonDay: systemAdminProcedure
+    .input(
+      z
+        .object({ days: z.number().int().min(1).max(MAX_USAGE_DAYS).default(DEFAULT_USAGE_DAYS) })
+        .default({}),
+    )
+    .query(({ ctx, input }) =>
+      chatUsageByPersonDay(ctx.db, { days: input.days, now: ctx.now ?? new Date() }),
+    ),
+  /** Only SYSTEM_ADMIN receives dollar prices. */
+  models: chatUserProcedure.query(({ ctx }) =>
+    offeredOptions(ctx.settings, ctx.staffUser.role === "SYSTEM_ADMIN"),
+  ),
+  /** Totals per person over every recorded question. */
+  usageByPerson: systemAdminProcedure.query(({ ctx }) => chatUsageByPerson(ctx.db)),
+  /** One person's sessions with their questions and tool calls, newest first. */
+  sessions: systemAdminProcedure
+    .input(chatSessionsInputSchema)
+    .query(({ ctx, input }) => listChatSessions(ctx.db, input)),
+  /** The school's tokens today against the provider's complimentary allowance. */
+  dailyAllowance: systemAdminProcedure.query(async ({ ctx }) => {
+    const settings = await readChatSettings(ctx.db);
+    if (!settings.shareTraffic) return { enabled: false as const };
+    return {
+      enabled: true as const,
+      ...(await readDailyAllowance(ctx.db, { settings, now: ctx.now ?? new Date() })),
+    };
+  }),
+  /** The caller's own weekly meter and block state. */
+  myUsage: chatUserProcedure.query(({ ctx }) =>
+    readOwnUsage({
+      store: prismaChatStore(ctx.db),
+      staffUser: ctx.staffUser,
+      now: ctx.now ?? new Date(),
+    }),
+  ),
+  /** Who may use the chat and its limits (decision 0022: SYSTEM_ADMIN only). */
+  readSettings: systemAdminProcedure.query(async ({ ctx }) => {
+    const settings = await readChatSettings(ctx.db);
+    const { amounts } = await readLimits(
+      { store: prismaChatStore(ctx.db), staffUser: ctx.staffUser, now: ctx.now ?? new Date() },
+      settings,
+    );
+    return {
+      ...settings,
+      sharingAvailable: isChatModelConfigured(undefined, true),
+      amounts,
+      catalog: [...CHAT_MODEL_IDS],
+    };
+  }),
+  saveSettings: systemAdminProcedure.input(chatSettingsInputSchema).mutation(({ ctx, input }) =>
+    activityTransaction(ctx, {
+      action: "chat.saveSettings",
+      work: (tx) => saveChatSettings({ db: tx, staffUserId: ctx.staffUser.id, values: input }),
+      describe: () => ({ subject: { type: "school", name: "Configuração do chat" } }),
+    }),
+  ),
+});
