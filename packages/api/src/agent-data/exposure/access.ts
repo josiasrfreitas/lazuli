@@ -15,7 +15,9 @@ export function classes(request: FactRequest): (typeof measures)[number]["requir
     );
   return request.measures.map((name) => {
     const required = measures.find((metric) => metric.name === name)!.requires;
-    return required === "contracts-receivables" && !individual ? "revenue-totals" : required;
+    return required === "contracts-receivables" && name.startsWith("parcela.") && !individual
+      ? "revenue-totals"
+      : required;
   });
 }
 export function validateFacts(

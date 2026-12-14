@@ -159,9 +159,12 @@ _Avoid_: Semester (as the entity name)
 
 **Confirmado na turma** means the membership was scheduled or took effect. New entries and transfers can reach this state after selection of a valid destination.
 
+**Rematrícula**:
+At every semester turn, the school asks every student active at the end of the origin Period whether they will continue. The campaign is independent of contracts and is usually largest at year-end when annual contracts expire together. A confirmed placement or valid enrollment in the next Period counts as Confirmou, including entries without a proposal. Otherwise a refusal or scheduled or recorded departure counts as Não continua. Everyone else is Pendente at the cutoff. The rate is the share who confirmed among all eligible students.
+
 **Contract Renewal**:
 A new contractual agreement extending the student's commercial commitment. Confirming continuity for class planning does not renew the contract.
-_Avoid_: Rematrícula (as a synonym for continuity confirmation)
+_Avoid_: Rematrícula (as a synonym for contract renewal)
 
 **Lead Class Interest**:
 A lead's proposed class while awaiting entry. Once the entry stage has been determined, a student can wait for a class in the current or next Period. An intention can wait for the next Period to be defined in the academic calendar.
