@@ -10,9 +10,10 @@ import type { CellValue, ColumnType, Row } from "../../catalog-blocks/spec";
 const MONTH = /^\d{4}-\d{2}(-\d{2})?$/u;
 const NUMBER = /\d+(?:[.,]\d+)?/u;
 const NUMBERS = /\d+(?:[.,]\d+)?/gu;
-const UP_TO = /^(até|ate|menos de|up to|under)\b/iu;
+// `\b` treats "é" as a non-word character, so the words end on a space or the end instead.
+const UP_TO = /^(até|ate|menos de|up to|under)(?=\s|$)/iu;
 const OR_MORE = /(ou mais|ou acima|\+|or more|and over)\s*(anos|dias|meses|years|days|months)?$/iu;
-const MORE_THAN = /^(mais de|acima de|over|more than)\b/iu;
+const MORE_THAN = /^(mais de|acima de|over|more than)(?=\s|$)/iu;
 /** A range: "12 a 17 anos", "1-15 dias", "16–30 dias". */
 const RANGE = /^\d+(?:[.,]\d+)?\s*(a|-|–|to)\s*\d+/iu;
 const NOT_INFORMED = /(não informad|nao informad|sem informação|not informed|unknown)/iu;
@@ -51,7 +52,7 @@ function firstNumber(label: string): number {
 
 function alphabetical(labels: readonly string[]): boolean {
   return labels.every(
-    (label, index) => index === 0 || labels[index - 1]!.localeCompare(label, "pt-BR") <= 0,
+    (label, index) => index === 0 || (labels[index - 1] ?? "").localeCompare(label, "pt-BR") <= 0,
   );
 }
 
@@ -76,7 +77,7 @@ export function categoryOrder(
   const informed = labels.filter((label) => !NOT_INFORMED.test(label));
   if (informed.length > 1 && informed.every((label) => rangeRank(label) !== null)) return "range";
   const templates = new Set(informed.map((label) => template(label)));
-  if (informed.length > 1 && templates.size === 1 && [...templates][0]!.includes("#"))
+  if (informed.length > 1 && templates.size === 1 && [...templates][0]?.includes("#"))
     return "numbered";
   if (bars && series === 1 && labels.length > 3 && alphabetical(labels)) return "ranked";
   return "as-given";

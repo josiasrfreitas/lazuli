@@ -10,8 +10,7 @@
  */
 
 import copyPt from "../../../i18n/pt";
-import { hasCapability, type Capability } from "@lazuli/auth/capabilities";
-import type { StaffRole } from "@lazuli/auth/roles";
+import type { ListingItem } from "./listing";
 import { formatMessage } from "../../../i18n/format-message";
 import { trpc } from "~/lib/trpc";
 
@@ -81,24 +80,10 @@ export function itemsOf(id: string): string[] {
 
 const LISTING_STALE_MS = 300_000;
 
-export type ListingItem = ListedItem & { requires: readonly Capability[] };
-
 /** `catalog.list`: which items the person may run (the same for every profile but `allowed`). */
 export function useListing(enabled = true): ListingItem[] | undefined {
   const listing = trpc.catalog.list.useQuery(undefined, { enabled, staleTime: LISTING_STALE_MS });
   return listing.data?.items;
-}
-
-/**
- * The listing as a narrower role would get it: an item stays allowed only if the role also holds
- * every capability it requires. For a SYSTEM_ADMIN's profile preview, so the page never even
- * requests a view the previewed role could not read (nothing fetched is hidden afterwards).
- */
-export function listingFor(listing: readonly ListingItem[], role: StaffRole): ListedItem[] {
-  return listing.map((item) => ({
-    key: item.key,
-    allowed: item.allowed && item.requires.every((capability) => hasCapability(role, capability)),
-  }));
 }
 
 export type PinPeriod = AnalyticsPeriod;
@@ -163,3 +148,4 @@ export function periodLabel(
 }
 
 export { readInput };
+export { listingFor, type ListingItem } from "./listing";

@@ -529,3 +529,27 @@
     transform: none;
   }
 }
+
+/* The spreadsheet of a pinned card is secondary to its title: an icon that names itself on hover. */
+.pinAction {
+  flex: none;
+}
+
+.pinAction :global(button) {
+  background: transparent;
+  color: var(--muted-foreground);
+}
+
+.pinAction :global(button:hover) {
+  background: var(--accent);
+  color: var(--foreground);
+}
+
+.pinAction :global(button) > span > span:last-child {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

@@ -85,7 +85,11 @@ function Frame({
             </span>
           </p>
         </div>
-        {editing ? <EditControls editing={editing} size={pin.size} title={title} /> : action}
+        {editing ? (
+          <EditControls editing={editing} size={pin.size} title={title} />
+        ) : (
+          <span className={styles.pinAction}>{action}</span>
+        )}
       </header>
       <div className={styles.pinBody} inert={editing !== null}>
         {children}

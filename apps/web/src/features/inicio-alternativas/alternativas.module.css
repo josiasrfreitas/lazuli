@@ -59,11 +59,19 @@
   min-height: 24rem;
 }
 
-/* On a wide desk the groups run in two columns, so no line stretches across the page. */
+/*
+ * On a wide desk the groups flow in two newspaper columns, so no line stretches across the page and
+ * an open group never leaves a hole beside it.
+ */
 .deskGroups ul[aria-label] {
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr));
-  align-items: start;
-  column-gap: 1rem;
+  display: block;
+  columns: 2 22rem;
+  column-gap: 1.5rem;
+}
+
+.deskGroups ul[aria-label] > li {
+  break-inside: avoid;
+  margin-bottom: 0.25rem;
 }
 
 .rail {
