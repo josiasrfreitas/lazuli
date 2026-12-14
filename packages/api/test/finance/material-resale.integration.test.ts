@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { after, before, it } from "node:test";
 import { TRPCError } from "@trpc/server";
 import { db, Prisma, type TransactionClient } from "@lazuli/db";
+import type { ContractMaterialInput } from "@lazuli/validators";
 import { finance } from "../../src/finance/index.js";
 import { ADMIN, ensureAdminUser } from "../support/finance-test-support.js";
 
@@ -23,9 +24,23 @@ const settings = {
   cancellationFeePct: 20,
 };
 
-type Fixture = Awaited<ReturnType<typeof fixture>>;
+type Fixture = {
+  first: string;
+  second: string;
+  contract: {
+    studentId: string;
+    payerId: string;
+    agreedOn: string;
+    startsOn: string;
+    firstDueDate: string;
+    durationMonths: number;
+    monthlyAmountCents: number;
+  };
+};
 
-async function scenario(run: (tx: TransactionClient, data: Fixture) => Promise<void>) {
+async function scenario(
+  run: (tx: TransactionClient, data: Fixture) => Promise<void>,
+): Promise<void> {
   try {
     await db.$transaction(
       async (tx) => {
@@ -39,7 +54,7 @@ async function scenario(run: (tx: TransactionClient, data: Fixture) => Promise<v
   }
 }
 
-async function fixture(tx: TransactionClient) {
+async function fixture(tx: TransactionClient): Promise<Fixture> {
   const suffix = randomUUID();
   const product = await tx.productLine.create({
     data: {
@@ -84,7 +99,10 @@ async function fixture(tx: TransactionClient) {
   };
 }
 
-async function bookSale(tx: TransactionClient, stageId: string, firstDueDate = "2026-01-31") {
+async function bookSale(
+  tx: TransactionClient,
+  { stageId, firstDueDate = "2026-01-31" }: { stageId: string; firstDueDate?: string },
+): Promise<{ stageId: string; acquisitionSemester: null; acquisition: ContractMaterialInput }> {
   const price = (await finance(tx, ADMIN.id).readMaterialPrice())!.adult;
   return {
     stageId,
@@ -102,8 +120,8 @@ async function bookSale(tx: TransactionClient, stageId: string, firstDueDate = "
   };
 }
 
-function soldAgain(name: string) {
-  return (error: unknown): boolean => {
+function soldAgain(name: string): (error: Error) => boolean {
+  return (error: Error): boolean => {
     assert.ok(error instanceof TRPCError);
     assert.equal(
       error.message,
@@ -123,7 +141,7 @@ void it("refuses a renewal that sells again a book the student already bought, e
     const original = await service.createMonthlyContract({
       ...contract,
       commandId: randomUUID(),
-      books: [await bookSale(tx, first)],
+      books: [await bookSale(tx, { stageId: first })],
     });
     const renewal = {
       ...contract,
@@ -132,7 +150,10 @@ void it("refuses a renewal that sells again a book the student already bought, e
       agreedOn: "2027-01-15",
       startsOn: "2027-02-28",
       firstDueDate: "2027-02-28",
-      books: [await bookSale(tx, second, "2027-02-28"), await bookSale(tx, first, "2027-02-28")],
+      books: [
+        await bookSale(tx, { stageId: second, firstDueDate: "2027-02-28" }),
+        await bookSale(tx, { stageId: first, firstDueDate: "2027-02-28" }),
+      ],
     };
     await assert.rejects(service.createMonthlyContract(renewal), soldAgain("Essentials 1 · E1"));
     const sales = await tx.materialOrder.count({
@@ -148,14 +169,14 @@ void it("refuses a later acquisition of a book sold on another contract of the s
     await service.createMonthlyContract({
       ...contract,
       commandId: randomUUID(),
-      books: [await bookSale(tx, first)],
+      books: [await bookSale(tx, { stageId: first })],
     });
     const other = await service.createMonthlyContract({
       ...contract,
       commandId: randomUUID(),
-      books: [await bookSale(tx, second)],
+      books: [await bookSale(tx, { stageId: second })],
     });
-    const { acquisition } = await bookSale(tx, first);
+    const { acquisition } = await bookSale(tx, { stageId: first });
     await assert.rejects(
       service.addContractMaterial({
         commandId: randomUUID(),
@@ -174,7 +195,7 @@ void it("sells the book again once the earlier sale was cancelled", async () => 
     const original = await service.createMonthlyContract({
       ...contract,
       commandId: randomUUID(),
-      books: [await bookSale(tx, first)],
+      books: [await bookSale(tx, { stageId: first })],
     });
     await tx.order.updateMany({
       where: { contractId: original.id, kind: "MATERIAL" },
@@ -183,7 +204,7 @@ void it("sells the book again once the earlier sale was cancelled", async () => 
     const again = await service.createMonthlyContract({
       ...contract,
       commandId: randomUUID(),
-      books: [await bookSale(tx, first)],
+      books: [await bookSale(tx, { stageId: first })],
     });
     const sales = await tx.materialOrder.count({
       where: { order: { contractId: again.id, cancelledAt: null } },

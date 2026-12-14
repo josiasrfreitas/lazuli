@@ -1203,9 +1203,12 @@ void it("counts formation material coverage only once the book receivable is pai
       include: { installments: true },
     });
     const installment = order.installments[0]!;
-    const read = () => readMaterialCoverage(tx, [values.studentId, other.id]);
-    const acquired = async () =>
-      (await readAcquiredStages(tx, [values.studentId])).get(values.studentId);
+    const read = (): ReturnType<typeof readMaterialCoverage> =>
+      readMaterialCoverage(tx, [values.studentId, other.id]);
+    const acquired = async (): Promise<Set<string> | undefined> => {
+      const stages = await readAcquiredStages(tx, [values.studentId]);
+      return stages.get(values.studentId);
+    };
 
     // Open receivable: planned, not acquired, and still never sold twice.
     const open = await read();
@@ -1243,8 +1246,9 @@ void it("counts formation material coverage only once the book receivable is pai
       },
     });
     assert.deepEqual(await acquired(), new Set());
+    const reversed = await read();
     assert.deepEqual(
-      (await read()).get(values.studentId)?.awaitingPayment,
+      reversed.get(values.studentId)?.awaitingPayment,
       new Set([stageId, second.id]),
     );
 
@@ -1291,7 +1295,8 @@ void it("counts formation material coverage only once the book receivable is pai
       where: { id: order.id },
       data: { cancelledAt: NOW, cancelledReason: "Compra cancelada" },
     });
-    assert.equal((await read()).has(values.studentId), false);
+    const cancelled = await read();
+    assert.equal(cancelled.has(values.studentId), false);
   });
 });
 
