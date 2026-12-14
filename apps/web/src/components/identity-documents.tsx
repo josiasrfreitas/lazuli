@@ -1,3 +1,4 @@
+import { maskCpfBR, maskRgBR } from "~/lib/masks";
 import copyPt from "../i18n/pt";
 import type { ReactElement } from "react";
 import { Field, FieldError, Input, Label } from "@lazuli/ui";
@@ -39,10 +40,14 @@ function DocumentInputField({
         autoComplete="off"
         size="sm"
         inputMode={kind === "cpf" ? "numeric" : "text"}
-        value={field.value}
+        value={kind === "cpf" ? maskCpfBR(field.value) : maskRgBR(field.value)}
         invalid={Boolean(field.error)}
         placeholder={kind === "cpf" ? "000.000.000-00" : "00.000.000-X"}
-        onChange={(event) => field.change(event.target.value)}
+        onChange={(event) =>
+          field.change(
+            kind === "cpf" ? maskCpfBR(event.target.value) : maskRgBR(event.target.value),
+          )
+        }
       />
       {field.error && <FieldError match>{field.error}</FieldError>}
     </Field>

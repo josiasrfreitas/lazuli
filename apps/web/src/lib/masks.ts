@@ -100,3 +100,21 @@ export function maskTime24(raw: string): string {
     ? digits
     : `${digits.slice(0, HOUR_END)}:${digits.slice(HOUR_END)}`;
 }
+
+/** Only the common nine-character RG has a predictable grouping across these forms. */
+export function maskRgBR(raw: string): string {
+  const clean = raw.replaceAll(/[.\s-]/gu, "");
+  if (/^\d{8}[\dx]$/iu.test(clean))
+    return clean.toUpperCase().replace(/^(\d{2})(\d{3})(\d{3})(.)$/u, "$1.$2.$3-$4");
+  // Undo the generated separators when deleting the check digit or typing a longer RG.
+  return /^\d{2}\.\d{3}\.\d{3}-[\dx]*$/iu.test(raw) ? clean : raw;
+}
+
+export function maskCpfBR(raw: string): string {
+  const digits = raw.replaceAll(/[.\s-]/gu, "");
+  if (!/^\d{0,11}$/u.test(digits)) return raw;
+  return digits
+    .replace(/^(\d{3})(\d)/u, "$1.$2")
+    .replace(/^(\d{3}\.\d{3})(\d)/u, "$1.$2")
+    .replace(/^(\d{3}\.\d{3}\.\d{3})(\d)/u, "$1-$2");
+}

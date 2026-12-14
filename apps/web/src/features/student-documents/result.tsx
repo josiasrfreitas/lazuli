@@ -1,3 +1,4 @@
+import { maskRgBR } from "~/lib/masks";
 import { formatMessage } from "../../i18n/format-message";
 import copyPt from "../../i18n/pt";
 import { useEffect, useState, type ReactElement } from "react";
@@ -181,7 +182,7 @@ export function ExtractedDocumentData({
         </div>
         <div>
           <dt>{copyPt.rg}</dt>
-          <dd>{fields.rg ?? copyPt.unidentifiedCin}</dd>
+          <dd>{fields.rg ? maskRgBR(fields.rg) : copyPt.unidentifiedCin}</dd>
         </div>
         <div className={styles.extractedFullWidth}>
           <dt>{copyPt.dateOfBirth}</dt>
