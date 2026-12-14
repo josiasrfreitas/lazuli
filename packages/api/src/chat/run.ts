@@ -3,26 +3,20 @@ import {
   type ModelMessage,
   createUIMessageStream,
   createUIMessageStreamResponse,
-  type UIMessageStreamWriter,
   isStepCount,
   streamText,
-  toUIMessageStream,
   type LanguageModel,
   type LanguageModelUsage,
 } from "ai";
 
 import type { StaffUser } from "../trpc/context.js";
-import type { ChatAccess } from "./access.js";
+import { chatCatalog } from "../catalog/client.js";
+import { createAnswer, validateAnswer } from "../catalog/model/answer.js";
+import type { JsonValue } from "../catalog/definition.js";
 import { ANSWER_TIMEOUT_MS, MAX_MODEL_REQUESTS, MAX_OUTPUT_TOKENS } from "./budget.js";
 import { chatModelPrice, type ChatModelId } from "./models.js";
 import type { ChatStore, ChatToolCallRecord } from "./store.js";
-import {
-  CHAT_TOOL_DATA_CLASS,
-  chatInstructions,
-  createChatTools,
-  type ChatToolOutput,
-  type ChatUIMessage,
-} from "./tools.js";
+import { chatInstructions, createChatTools, type Writer, type ChatUIMessage } from "./tools.js";
 
 const STREAM_ERROR = "Não foi possível gerar a resposta. Tente novamente.";
 const logger = createServiceLogger("web");
@@ -45,7 +39,7 @@ export type ChatRun = {
   today: string;
   simulateToolFailure: boolean;
   /** What the acting profile may read; a tool without the capability returns a typed refusal. */
-  access: ChatAccess;
+  access: StaffUser;
   /** The request's signal: only observed, so the ledger can say the client left early. */
   clientSignal?: AbortSignal | undefined;
   /** Lowest level every listed model accepts; raised only by measurement scripts. */
@@ -85,89 +79,164 @@ export function streamChatAnswer(run: ChatRun): Response {
   });
 }
 
-async function writeAnswer(
-  run: ChatRun,
-  writer: UIMessageStreamWriter<ChatUIMessage>,
-): Promise<void> {
+async function writeAnswer(run: ChatRun, writer: Writer): Promise<void> {
   const { totals, record } = recorder(run);
   try {
-    const tools = createChatTools({
-      readTool: run.store.readTool,
-      today: run.today,
-      access: run.access,
-      simulateToolFailure: run.simulateToolFailure,
-    });
-
-    const result = streamText({
-      model: run.model,
-      instructions: chatInstructions(run.today),
-      messages: run.messages,
-      tools,
-      timeout: ANSWER_TIMEOUT_MS,
-      maxRetries: 0,
-      providerOptions: { openai: { store: false, parallelToolCalls: false } },
-      stopWhen: isStepCount(MAX_MODEL_REQUESTS),
-      reasoning: run.reasoning ?? "low",
-      maxOutputTokens: MAX_OUTPUT_TOKENS,
-      onStepStart: () => {
-        totals.stepPending = true;
+    writer.write({
+      type: "start",
+      messageMetadata: {
+        sessionId: run.sessionId,
+        modelId: run.modelId,
+        modelFallback: run.modelFallback,
       },
-      onStepEnd: async (step) => {
-        totals.stepPending = false;
-        addStepUsage(totals, step.usage);
-        totals.text += step.text;
-        const tier = step.providerMetadata?.["openai"]?.["serviceTier"];
-        if (typeof tier === "string" && !totals.serviceTiers.includes(tier))
-          totals.serviceTiers.push(tier);
-        for (const call of step.staticToolCalls) {
-          const result = step.staticToolResults.find(
-            (candidate) => candidate.toolCallId === call.toolCallId,
-          );
-          totals.toolCalls.push({
-            toolName: call.toolName,
-            input: call.input,
-            dataClass: CHAT_TOOL_DATA_CLASS[call.toolName],
-            outcome: callOutcome(result === undefined ? undefined : { output: result.output }),
-          });
-        }
-        await record("running");
-      },
-      onEnd: ({ finishReason }) => record(finishReason),
-      onError: () => record("error"),
-      onAbort: () => record("aborted"),
     });
-
-    // Read independently of client backpressure. A rejected read bypasses the SDK's
-    // error chunks and can carry the complete provider request.
-    const reader = toUIMessageStream<typeof tools, ChatUIMessage>({
-      stream: result.stream,
-      tools,
-      sendReasoning: false,
-      messageMetadata: ({ part }) =>
-        part.type === "start"
-          ? { sessionId: run.sessionId, modelId: run.modelId, modelFallback: run.modelFallback }
-          : undefined,
-      // Also replaces a tool's own error text, so internal messages never reach the browser.
-      onError: () => STREAM_ERROR,
-    }).getReader();
-    for (;;) {
-      const chunk = await reader.read();
-      if (chunk.done) break;
-      writer.write(chunk.value);
-    }
+    const client = chatCatalog(
+      { staffUser: run.access, now: run.startedAt, requestId: run.requestId },
+      run.store.readTool,
+    );
+    const answer = createAnswer(client);
+    const ids: string[] = [];
+    const tools = createChatTools(client, {
+      ids,
+      writer,
+      answer,
+      calls: totals.toolCalls,
+      simulate: run.simulateToolFailure,
+    });
+    const instructions = chatInstructions(run.today, client);
+    const signal = AbortSignal.timeout(ANSWER_TIMEOUT_MS);
+    const generate = async (messages: ModelMessage[], repair: boolean): Promise<void> => {
+      const result = streamText({
+        model: run.model,
+        instructions,
+        messages,
+        ...(tools && !repair ? { tools } : {}),
+        abortSignal: signal,
+        maxRetries: 0,
+        providerOptions: { openai: { store: false, parallelToolCalls: false } },
+        stopWhen: isStepCount(repair ? 1 : MAX_MODEL_REQUESTS - 1),
+        reasoning: run.reasoning ?? "low",
+        maxOutputTokens: MAX_OUTPUT_TOKENS,
+        onStepStart: () => {
+          totals.stepPending = true;
+        },
+        onStepEnd: async (step) => {
+          totals.stepPending = false;
+          addStepUsage(totals, step.usage);
+          const tier = step.providerMetadata?.["openai"]?.["serviceTier"];
+          if (typeof tier === "string" && !totals.serviceTiers.includes(tier))
+            totals.serviceTiers.push(tier);
+          await record("running");
+        },
+        onError: () => record("error"),
+        onAbort: () => record("aborted"),
+      });
+      await consume(result.stream, { writer, ids, answer });
+      const text = await result.text;
+      const rendered = renderAnswer({ ids, writer, answer, text });
+      if (rendered === null && !repair) {
+        writer.write({ type: "data-invalid", data: true });
+        const steps = await result.steps;
+        await generate([...messages, ...repairMessages(steps)], true);
+        return;
+      }
+      totals.text = rendered ?? "";
+      await record(await result.finishReason);
+    };
+    await generate(run.messages, false);
+    writer.write({ type: "finish" });
   } catch {
     await record("error");
     writer.write({ type: "error", errorText: STREAM_ERROR });
   }
 }
 
-/** How a call ended: no result means the tool threw; a typed refusal means it was denied. */
-function callOutcome(
-  result: { output: ChatToolOutput } | undefined,
-): ChatToolCallRecord["outcome"] {
-  if (result === undefined) return "error";
-  const { output } = result;
-  return "status" in output && output.status === "denied" ? "denied" : "ok";
+type Drawing = { writer: Writer; ids: string[]; answer: ReturnType<typeof createAnswer> };
+
+async function consume(
+  stream: AsyncIterable<{ type: string; text?: string }>,
+  drawing: Drawing,
+): Promise<void> {
+  let partial = "";
+  try {
+    for await (const part of stream) {
+      if (part.type === "text-delta") partial += part.text ?? "";
+      if (part.type === "error" || part.type === "abort") throw new Error(STREAM_ERROR);
+    }
+  } catch {
+    if (partial && !/[{`[]/u.test(partial)) renderAnswer({ ...drawing, text: partial });
+    throw new Error(STREAM_ERROR);
+  }
+}
+
+// Keep only the call and its reduced output. Never echo rejected JSON or a validation detail.
+function repairMessages(
+  steps: readonly { response: { messages: readonly ModelMessage[] } }[],
+): ModelMessage[] {
+  const calls = steps
+    .flatMap((step) => step.response.messages)
+    .filter(
+      (message) =>
+        message.role === "tool" ||
+        (message.role === "assistant" &&
+          Array.isArray(message.content) &&
+          message.content.some((part) => part.type === "tool-call")),
+    );
+  return [
+    ...calls,
+    {
+      role: "user",
+      content: "Especificação inválida. Corrija uma vez usando os mesmos resultados.",
+    },
+  ];
+}
+
+function renderAnswer({
+  ids,
+  writer,
+  answer,
+  text,
+}: {
+  ids: string[];
+  writer: Writer;
+  answer: ReturnType<typeof createAnswer>;
+  text: string;
+}): string | null {
+  const clean = text.trim().replaceAll(/^`{3}(?:json)?\s*|\s*`{3}$/gu, "");
+  if (!clean || /^[{[]/u.test(clean) || clean.includes('"blocks"')) {
+    try {
+      // Resolve the prompt's short reference only for an unambiguous, response-local call.
+      const parsed = validateAnswer(
+        JSON.parse(clean, (key: string, value: JsonValue): JsonValue =>
+          key === "result" && value === "1" && ids.length === 1 ? ids[0]! : value,
+        ) as JsonValue,
+        answer,
+      );
+      if (!parsed.ok) return null;
+      // Reject combinations the shared renderer cannot yet reproduce faithfully.
+      if (
+        parsed.spec.blocks.some(
+          (block) =>
+            block.type === "chart" &&
+            (block.splitBy !== undefined ||
+              block.series.some(
+                (series) => series.transform !== undefined && series.transform !== "none",
+              )),
+        )
+      )
+        return null;
+      writer.write({ type: "data-blocks", data: parsed.spec });
+      return parsed.spec.blocks
+        .flatMap((block) => (block.type === "text" ? [block.text] : []))
+        .join("\n");
+    } catch {
+      return null;
+    }
+  }
+  writer.write({ type: "text-start", id: "answer" });
+  writer.write({ type: "text-delta", id: "answer", delta: text });
+  writer.write({ type: "text-end", id: "answer" });
+  return text;
 }
 
 function emptyTotals(): UsageTotals {

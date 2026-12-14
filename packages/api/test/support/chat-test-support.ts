@@ -27,14 +27,7 @@ export type UiChunk = {
   delta?: string;
   errorText?: string;
   messageMetadata?: { sessionId?: string };
-  output?: {
-    months: { month: string; enrollments: number }[];
-    total: number;
-    rows: { studentName: string }[];
-    /** Present on the result of a tool that reads a restricted data class. */
-    status?: string;
-    dataClass?: string;
-  };
+  data?: { result?: { status: string; dataClass?: string } };
 };
 
 function finish(usage: StepUsage, reason: "stop" | "tool-calls"): StreamPart {
@@ -63,17 +56,17 @@ function step(chunks: StreamPart[], chunkDelayInMs: number | null): StreamResult
 
 type Period = { startMonth: string; endMonth: string };
 
-function periodToolCallStep(
-  toolName: "enrollmentsByMonth" | "revenueByMonth",
-  call: { period: Period; usage: StepUsage },
-): StreamResult {
+function periodToolCallStep(key: string, call: { period: Period; usage: StepUsage }): StreamResult {
   return step(
     [
       {
         type: "tool-call",
         toolCallId: "call-1",
-        toolName,
-        input: JSON.stringify(call.period),
+        toolName: "consultar",
+        input: JSON.stringify({
+          key,
+          input: { period: { from: call.period.startMonth, to: call.period.endMonth } },
+        }),
       },
       finish(call.usage, "tool-calls"),
     ],
@@ -81,14 +74,9 @@ function periodToolCallStep(
   );
 }
 
-/** A model request that answers with one call to the enrollments tool. */
+/** Ask the single catalog tool for a period of monthly revenue. */
 export function toolCallStep(period: Period, usage: StepUsage): StreamResult {
-  return periodToolCallStep("enrollmentsByMonth", { period, usage });
-}
-
-/** A model request that answers with one call to the revenue tool. */
-export function revenueCallStep(period: Period, usage: StepUsage): StreamResult {
-  return periodToolCallStep("revenueByMonth", { period, usage });
+  return periodToolCallStep("receita_mensal", { period, usage });
 }
 
 function textChunks(text: string, usage: StepUsage): StreamPart[] {

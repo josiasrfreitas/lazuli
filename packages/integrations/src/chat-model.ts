@@ -9,7 +9,7 @@ type OpenAiFetch = NonNullable<Parameters<typeof createOpenAI>[0]>["fetch"];
 export type ChatLanguageModel = ReturnType<OpenAiProvider["responses"]>;
 
 // Reserve one input token per UTF-8 byte, with extra capacity for provider framing.
-export const MAX_CHAT_INPUT_TOKENS = 16_000;
+export const MAX_CHAT_INPUT_TOKENS = 22_000;
 const FRAMING_TOKENS = 2000;
 export function isChatModelConfigured(
   source?: Record<string, string | undefined>,

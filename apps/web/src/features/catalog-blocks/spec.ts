@@ -46,19 +46,19 @@ export type Aggregate = "sum" | "mean" | "min" | "max" | "count" | "first" | "la
 export type ChartSeries = {
   column: string;
   mark: "bar" | "line" | "area";
-  axis?: "left" | "right";
-  label?: string;
+  axis?: "left" | "right" | undefined;
+  label?: string | undefined;
 };
 
 export type ChartBlock = {
   type: "chart";
   result: string;
-  title?: string;
+  title?: string | undefined;
   /** The category column; `x` in the chat block spec. */
   category: string;
   series: ChartSeries[];
-  layout?: "grouped" | "stacked";
-  where?: Where;
+  layout?: "grouped" | "stacked" | undefined;
+  where?: Where | undefined;
 };
 
 export type StatBlock = {
@@ -67,23 +67,25 @@ export type StatBlock = {
   label: string;
   column: string;
   aggregate: Aggregate;
-  where?: Where;
-  comparison?: {
-    result: string;
-    column: string;
-    aggregate: Aggregate;
-    label: string;
-    where?: Where;
-  };
+  where?: Where | undefined;
+  comparison?:
+    | undefined
+    | {
+        result: string;
+        column: string;
+        aggregate: Aggregate;
+        label: string;
+        where?: Where | undefined;
+      };
 };
 
 export type TableBlock = {
   type: "table";
   result: string;
-  title?: string;
+  title?: string | undefined;
   columns: string[];
-  sortBy?: { column: string; direction: "asc" | "desc" };
-  limit?: number;
+  sortBy?: undefined | { column: string; direction: "asc" | "desc" };
+  limit?: number | undefined;
 };
 
 export type TextBlock = { type: "text"; text: string };

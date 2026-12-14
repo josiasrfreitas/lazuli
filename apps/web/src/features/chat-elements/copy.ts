@@ -1,20 +1,17 @@
+import copyPt from "../../i18n/pt";
 /**
  * Copy of the AI Elements trial, a SYSTEM_ADMIN test harness outside the navigation (issue #365).
  * Kept beside the harness instead of the shared catalog: it is deleted with the trial.
  */
 export const elementsCopy = {
   title: "Laboratório do chat · AI Elements",
-  context: "Dados fictícios · fora da navegação",
+  context: copyPt.chatCatalog,
   conversationLabel: "Conversa",
   scrollToEnd: "Ir para a mensagem mais recente",
   promptLabel: "Pergunta",
-  promptPlaceholder: "Pergunte sobre matrículas ou faturamento (dados fictícios)",
+  promptPlaceholder: copyPt.chatAsk,
   suggestionsLabel: "Sugestões de pergunta",
-  suggestions: [
-    "Quantas matrículas tivemos por mês no último semestre?",
-    "Quanto faturamos por mês neste ano?",
-    "Compare as matrículas de janeiro e de agosto deste ano.",
-  ],
+  suggestions: [copyPt.chatAttendance, copyPt.chatRevenue, copyPt.chatRetention],
   newConversation: "Nova conversa",
   labControls: "Controles do laboratório",
   simulateFailure: "Simular falha",
@@ -37,27 +34,12 @@ export const elementsCopy = {
   totalsEmpty: "Nenhuma pergunta registrada.",
   send: "Enviar pergunta",
   stop: "Parar resposta",
-  toolRunning: "Consultando matrículas…",
-  toolInterrupted: "Consulta de matrículas interrompida",
-  periodSeparator: "a",
-  revenueRunning: "Consultando faturamento…",
-  revenueInterrupted: "Consulta de faturamento interrompida",
-  revenueErrorTitle: "Não foi possível consultar o faturamento",
-  revenueTitle: "Faturamento por mês",
-  revenueEmptyTitle: "Sem faturamento no período",
-  revenueExpected: "Previsto",
-  revenueReceived: "Recebido",
-  revenueOf: "de",
-  refusalTitle: "Você não tem permissão para ver",
-  refusalDescription:
-    "Esse dado depende do seu perfil de acesso. Nenhum valor foi consultado nem enviado ao assistente.",
-  revenueDataName: "dados de faturamento",
   viewAs: "Ver como",
   viewAsProfiles: {
     dev: "Dev",
     admin: "Admin",
     "restricted-admin": "Admin restrito",
-    operations: "Operação",
+    operations: copyPt.chatSecretary,
   },
   openLink: "abre em nova aba",
 } as const;

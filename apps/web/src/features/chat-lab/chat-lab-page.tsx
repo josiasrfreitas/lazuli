@@ -15,12 +15,11 @@ import { PageFrame } from "~/components/page-frame/page-frame";
 import { trpc } from "~/lib/trpc";
 
 import { labCopy } from "./copy";
-import { EnrollmentsToolPart } from "./enrollments-part";
+import { CatalogAnswer, isRevenueRefusal } from "../chat-elements/catalog-answer";
 import { ChatUsageTable } from "./usage-table";
 
 /**
- * Test harness for the chat spike: message list, input and the enrollments tool part rendered as
- * a chart. Not product UI; the design workshop for the real Início happens in phase 4.
+ * The original laboratory shares the catalog answer renderer with AI Elements.
  */
 export function ChatLabPage(): ReactElement {
   const status = trpc.chat.status.useQuery();
@@ -208,16 +207,16 @@ function Message({ message }: { message: ChatUIMessage }): ReactElement {
       </h3>
       {message.parts.map((part, index) => {
         const key = `${message.id}-${index}`;
+        if (!fromUser && isRevenueRefusal(part)) return null;
         if (part.type === "text")
           return (
             <p className="text-body whitespace-pre-wrap text-foreground" key={key}>
               {part.text}
             </p>
           );
-        if (part.type === "tool-enrollmentsByMonth")
-          return <EnrollmentsToolPart key={key} part={part} />;
         return null;
       })}
+      <CatalogAnswer message={message} />
     </article>
   );
 }

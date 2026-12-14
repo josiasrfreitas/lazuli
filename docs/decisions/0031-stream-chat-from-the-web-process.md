@@ -9,15 +9,14 @@ Implementation evidence: [HTTP route](../../apps/web/src/app/api/chat/route.ts),
 ## Context
 
 A person asks a question in the Início chat and waits for an answer. The model runs at an
-external provider. It may request a read before it can answer. The laboratory uses fictitious
-queries. Real school reads would have to go through the [read catalog](0030-read-catalog-as-the-only-surface-for-non-app-clients.md)
-under the person's permissions. This proposal sets conditions for that future connection.
+external provider. It may request a read before it can answer. The laboratory queries the [read catalog](0030-read-catalog-as-the-only-surface-for-non-app-clients.md)
+under the person's permissions. Use only local fixtures until the conditions below are met.
 
 ## Decision
 
 Allow the web process to send the question and permitted results to the provider and stream
 the answer over the same HTTP request. The person can read the answer as it arrives. A job
-queue would require a second channel to deliver that interaction. Limit each answer to four
+queue would require a second channel to deliver that interaction. Limit each answer to three
 model steps with at most 800 output tokens per step. A disconnect can leave the bounded
 stream finishing on the server so usage is accounted for. Never schedule background retries.
 Scheduled work, bulk processing and exports still cross the worker boundary under 0003.
@@ -32,8 +31,8 @@ unavailable state when the school budget runs out. Only SYSTEM_ADMIN sees the mo
 and renewal date.
 
 A transaction serializes admission against other reservations and settings changes. It reserves
-four steps at the chosen price, each budgeting 16,000 input tokens including framing and
-800 output tokens. The integration rejects serialized inputs above 14,000 UTF-8 bytes. Each
+three steps at the chosen price, each budgeting 22,000 input tokens including framing and
+800 output tokens. The integration rejects serialized inputs above 20,000 UTF-8 bytes, including the listing. The third step is reserved for one correction of an invalid specification. Each
 completed step updates one cumulative usage row, replacing that step's reservation with reported
 cost. The reserved maximum is an estimate from the local price table. Provider billing can
 differ because prices and token accounting, including the allowance for framing, can change.
@@ -51,11 +50,10 @@ PostgreSQL read-only transactions using the transaction client supplied by
 and usage bookkeeping runs outside these transactions.
 
 The provider receives the new question, up to six previous turns of text from the person's
-stored session, instructions and projected results from fictitious tools. Enrollment counts
-and totals are included only for at most 50 groups with at least five people each. Otherwise
-only the period and shape are sent. Revenue lacks group sizes, so its amounts stay out of the
-model prompt. No individual rows or names from tools are sent. Free text is not redacted.
-Tool results are transient. The database keeps text, tool names, arguments and outcomes.
+stored session, instructions, the allowed listing and each query's `forModel` projection.
+ADR 0030 governs summary thresholds and the exception for grouped school totals.
+Free text is not redacted. The browser receives interface rows in the same stream as the
+validated blocks. The database keeps text, item keys, validated arguments, row counts and outcomes.
 [Tab storage](../../apps/web/src/features/chat-elements/session-store.ts) keeps text and
 chart placeholders. A reload requires a new question to regenerate a chart.
 
@@ -69,7 +67,7 @@ provider retention or prevent training on an incorrectly configured project.
 
 ## Conditions before using real data
 
-Keep real reads disconnected until the school approves provider terms for sharing, retention
+Keep production data disconnected until the school approves provider terms for sharing, retention
 and training, verifies each project's controls, provisions and rotates production credentials,
 and defines retention and deletion for sessions and usage. Restrict any future shared traffic
 to explicitly approved activities. Protect free text and prior answers against disclosure of

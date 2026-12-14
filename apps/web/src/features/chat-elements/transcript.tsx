@@ -32,7 +32,8 @@ import { elementsCopy } from "./copy";
 import motion from "./motion.module.css";
 import { Markdown } from "./markdown";
 import { AnswerActions } from "./message-actions";
-import { EnrollmentsToolRow, RevenueToolRow } from "./tool-row";
+import { CatalogAnswer, isRevenueRefusal } from "./catalog-answer";
+import copyPt from "../../i18n/pt";
 
 /**
  * The conversation: the only part of the page that scrolls. It follows the answer while it
@@ -174,18 +175,15 @@ function answerBlock(
   part: ChatUIMessage["parts"][number],
   streaming: boolean,
 ): ReactElement | null {
+  if (isRevenueRefusal(part)) return null;
   if (part.type === "data-chart-placeholder")
     return (
       <Entering>
-        <p className="text-caption text-muted-foreground">Pergunte de novo para ver o gráfico.</p>
+        <p className="text-caption text-muted-foreground">{copyPt.chatAskAgain}</p>
       </Entering>
     );
   if (part.type === "text")
     return <Markdown streaming={streaming && part.state === "streaming"}>{part.text}</Markdown>;
-  if (part.type === "tool-enrollmentsByMonth")
-    return <EnrollmentsToolRow part={part} streaming={streaming} />;
-  if (part.type === "tool-revenueByMonth")
-    return <RevenueToolRow part={part} streaming={streaming} />;
   return null;
 }
 
@@ -234,6 +232,7 @@ function Turn({
             </div>
           );
         })}
+        <CatalogAnswer message={message} />
         {!streaming && text.length > 0 ? <AnswerActions text={text} /> : null}
       </MessageContent>
     </Message>

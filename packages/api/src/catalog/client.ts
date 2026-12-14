@@ -40,7 +40,7 @@ export function catalogClient(session: CatalogSession): CatalogClient {
 }
 
 /**
- * The chat's only way into Lazuli's data, called in-process (no token over HTTP).
+ * General in-process client. The chat stream uses chatCatalog below to bind a transaction per read.
  *
  * Build once per request from a fresh `createTRPCContext`. Never cache the client across
  * requests or conversation turns: a disabled or demoted person must lose access immediately
@@ -59,4 +59,31 @@ export function createCatalogClientForRequest(
   client: "chat" | "cli" = "chat",
 ): CatalogClient {
   return catalogClient(catalogSession(context, client));
+}
+
+/** Listing is pure. Acquire a fresh read-only transaction only while executing an item.
+ * The tRPC caller expects a full Context, but only its query subset is reachable here. */
+export function chatCatalog(
+  identity: Pick<Context, "staffUser" | "requestId" | "now">,
+  read: <T>(
+    operation: (
+      db: Omit<Context["db"], "$transaction" | "$connect" | "$disconnect" | "$extends" | "$on">,
+    ) => Promise<T>,
+  ) => Promise<T>,
+): CatalogClient {
+  const session = {
+    ...identity,
+    client: "chat" as const,
+    now: identity.now ?? new Date(),
+    offersPendingItems: false,
+    items: CATALOG_ITEMS,
+  };
+  return {
+    list: (audience) => listCatalog(session, audience),
+    run: (key, input) =>
+      read(async (db) => {
+        const reads = catalogReads({ ...identity, db: db as Context["db"] }, "chat");
+        return runCatalogKey({ ...session, reads }, { key, input });
+      }),
+  };
 }
