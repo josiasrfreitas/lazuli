@@ -25,6 +25,8 @@ import { parseDateBR } from "~/lib/masks";
 import { useLeadErrors } from "./lead-form";
 import { dateOnly, formatLabel, type Candidate } from "./labels";
 import { trialVisitInput } from "./trial-visit-input";
+import { overlaps, teacherConflictMessage } from "./visit-conflict";
+import { useVisitAvailability, type VisitAvailability } from "./visit-availability";
 import { TrialVisitDialogView } from "./trial-visit-dialog-view";
 
 const CLOCK_REFRESH_INTERVAL_MS = 30_000;
@@ -167,17 +169,22 @@ export type VisitCalendarData = {
   classOptions: Array<{ value: string; label: string }>;
 };
 
-function visitBlocked(query: VisitQuery, kind: VisitKind): CalendarBlockedInterval[] {
+function closedIntervals(query: VisitQuery): CalendarBlockedInterval[] {
+  return (query.data?.closedDays ?? []).map((day) => ({
+    id: `closed-${day.date}`,
+    date: day.date,
+    startTime: "00:00",
+    endTime: "24:00",
+    label: formatMessage(copyPt.formatSchoolClosed, day.reason),
+  }));
+}
+
+function visitBlocked(query: VisitQuery, state: VisitState): CalendarBlockedInterval[] {
   return [
     ...(query.data?.leadBusy ?? []),
-    ...(query.data?.closedDays ?? []).map((day) => ({
-      id: `closed-${day.date}`,
-      date: day.date,
-      startTime: "00:00",
-      endTime: "24:00",
-      label: formatMessage(copyPt.formatSchoolClosed, day.reason),
-    })),
-    ...(kind === "INTRODUCTION"
+    ...closedIntervals(query),
+    // Without a chosen teacher the query lists every class, which blocks nobody yet.
+    ...(state.kind === "INTRODUCTION" && state.teacher
       ? [
           ...(query.data?.teacherBusy ?? []),
           ...(query.data?.meetings ?? []).map((row) => ({
@@ -215,7 +222,7 @@ function useVisitCalendar(input: VisitInput, state: VisitState): VisitCalendarDa
     query,
     meetings,
     chosen: meetings.find((row) => row.id === state.meetingId),
-    blocked: visitBlocked(query, state.kind),
+    blocked: visitBlocked(query, state),
     classOptions,
   };
 }
@@ -243,10 +250,16 @@ function intervalError(
     return copyPt.pickALessonThatHasntStartedYet;
   if (!calendarCoversRange(range, calendar))
     return copyPt.pleaseReferPeriodScheduleBeforeConfirming;
-  return calendar.blocked.find(
-    (item) =>
-      item.date === range.date && item.startTime < range.endTime && range.startTime < item.endTime,
-  )?.label;
+  const data = calendar.query.data;
+  const closed = closedIntervals(calendar.query).find((item) => overlaps(item, range));
+  if (closed) return closed.label;
+  const withTeacher = state.kind === "INTRODUCTION" && state.teacher;
+  return teacherConflictMessage(range, {
+    teacherName: state.teacher?.label ?? copyPt.teacher,
+    meetings: withTeacher ? calendar.meetings : [],
+    teacherBusy: withTeacher ? (data?.teacherBusy ?? []) : [],
+    leadBusy: data?.leadBusy ?? [],
+  });
 }
 
 function trialEvents(
@@ -305,7 +318,18 @@ export type VisitValidation = {
   events: CalendarEvent[];
   times: string[];
   checkInterval: (range: CalendarInterval) => string | undefined;
+  /** The chosen teacher, not the lead or the school, blocks the selected time. */
+  teacherConflict: boolean;
 };
+
+function hasTeacherConflict(
+  { state, calendar }: { state: VisitState; calendar: VisitCalendarData },
+  selected: CalendarInterval | null,
+): boolean {
+  if (state.kind !== "INTRODUCTION" || !state.teacher || !selected) return false;
+  const busy = [...calendar.meetings, ...(calendar.query.data?.teacherBusy ?? [])];
+  return busy.some((item) => overlaps(item, selected));
+}
 
 function visitValidation(state: VisitState, calendar: VisitCalendarData): VisitValidation {
   const individual = individualSelection(state);
@@ -316,7 +340,18 @@ function visitValidation(state: VisitState, calendar: VisitCalendarData): VisitV
   const ready = visitReady({ state, calendar }, { selected, selectionError });
   const events = visitEvents({ state, calendar }, checkInterval);
   const times = visitTimes(state, { events, ready, selected });
-  return { individual, selected, selectionError, ready, events, times, checkInterval };
+  const teacherConflict =
+    Boolean(selectionError) && hasTeacherConflict({ state, calendar }, selected);
+  return {
+    individual,
+    selected,
+    selectionError,
+    ready,
+    events,
+    times,
+    checkInterval,
+    teacherConflict,
+  };
 }
 
 function individualSelection(state: VisitState): CalendarInterval | null {
@@ -487,12 +522,19 @@ export type VisitViewProps = {
   calendar: VisitCalendarData;
   validation: VisitValidation;
   actions: VisitActions;
+  availability: VisitAvailability;
 };
 
 export function VisitDialog(input: VisitInput): JSX.Element {
   const state = useVisitState(input);
   const calendar = useVisitCalendar(input, state);
   const validation = visitValidation(state, calendar);
-  const actions = useVisitActions({ input, state, calendar, validation });
-  return <TrialVisitDialogView {...{ input, state, calendar, validation, actions }} />;
+  const availability = useVisitAvailability(
+    { candidateId: input.candidate.id, previousVisitId: input.previousVisitId },
+    { state, calendar, validation },
+  );
+  const actions = useVisitActions({ input, state, calendar, validation, availability });
+  return (
+    <TrialVisitDialogView {...{ input, state, calendar, validation, actions, availability }} />
+  );
 }
