@@ -107,11 +107,25 @@ async function executeQuery(
   };
 }
 
+/**
+ * "No access" is only true when the person cannot read revenue: a financial cut the catalog
+ * and datasets do not offer is a gap, and naming it a refusal misleads.
+ */
+function financialRule(client: CatalogClient): string {
+  const readsRevenue = client
+    .list("model")
+    .items.some((item) => item.requires.includes("revenue-totals"));
+  if (!readsRevenue)
+    return 'Se a pergunta financeira não puder ser respondida com os dados de pagador explicitamente oferecidos, não consulte outros itens. Responda com um único bloco text contendo exatamente "Sem acesso aos dados financeiros."';
+  return 'Se nenhum item fixo ou conjunto oferece o recorte ou a medida pedida, não consulte outros itens. Responda com um único bloco text contendo exatamente "Ainda não tenho esse recorte."';
+}
+
 export function chatInstructions(
   today: string,
   { client, plan }: { client: CatalogClient; plan?: Plan },
 ): string {
   const listing = [compactListing(client), datasetLine(plan)].filter(Boolean).join("\n");
+
   if (!listing) return instructionRules + "\nSem acesso a dados. Informe isso à pessoa.";
   return [
     instructionRules,
@@ -119,7 +133,7 @@ export function chatInstructions(
     `Hoje é ${today} em São Paulo.`,
     listing,
     "Identifique o semestre pelas datas period.start e period.end. Não invente nomes.",
-    'Se faltarem dados financeiros no catálogo e a pergunta for financeira, não consulte outros itens. Responda apenas "Sem acesso aos dados financeiros.", sem estimativas.',
+    financialRule(client),
     'Para dados, consulte uma vez. Responda somente JSON sem markdown {"blocks":[...]}. Use sempre result "1" para a primeira consulta. Para frequência por faixa etária use indicadores_pedagogicos.',
     'Blocos: {"type":"chart","result":"1","x":"categoria","series":[{"column":"medida","mark":"bar"}]}, {"type":"stat","result":"1","label":"Total","aggregate":"sum","column":"medida"}, {"type":"table","result":"1","columns":["coluna"]}, {"type":"text","text":"frase"}.',
     `Até ${BLOCK_LIMITS.blocks} blocos. Prefira gráfico para séries. Sem linhas, não narre valores. Em erro ou recusa não repita a consulta.`,

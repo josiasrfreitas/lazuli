@@ -144,3 +144,47 @@ void it("keeps Sem turma and Várias turmas distinct in the local table", () => 
     act(() => root.unmount());
   }
 });
+
+void it("renders a local dataset and a separate fixed gap in the same conversation", async () => {
+  const { CatalogAnswer } = await import("../../src/features/chat-elements/catalog-answer.js");
+  const host = window.document.createElement("div");
+  const root = createRoot(host);
+  const item = "recebiveis";
+  const period = { kind: "none" } as const;
+  const gap = "Ainda não tenho esse recorte.";
+  try {
+    const data = createElement(CatalogAnswer, {
+      message: {
+        id: "one",
+        role: "assistant",
+        parts: [
+          {
+            type: "data-catalog",
+            id: "1",
+            data: {
+              title: "Recebíveis",
+              result: {
+                status: "ok",
+                item,
+                period,
+                rows: [{ saldo: 480 }],
+                columns: [
+                  { name: "saldo", label: "Saldo", type: "money", identifiesPerson: false },
+                ],
+                model: { item, period, columns: [], rowCount: 0, truncated: false },
+              },
+            },
+          },
+        ],
+      },
+    });
+    const reply = createElement(CatalogAnswer, {
+      message: { id: "two", role: "assistant", parts: [{ type: "text", text: gap }] },
+    });
+    act(() => root.render(createElement("div", null, data, reply)));
+    assert.match(host.querySelector("tbody")?.textContent ?? "", /480/u);
+    assert.equal(host.querySelector('[role="note"]')?.textContent, gap);
+  } finally {
+    act(() => root.unmount());
+  }
+});

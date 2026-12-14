@@ -127,6 +127,42 @@ void it("omits the tool for an empty listing and explains the lack of access", (
   assert.equal(createChatTools(empty, options), undefined);
   assert.match(chatInstructions("2026-12-14", { client: empty }), /Sem acesso a dados/u);
 });
+
+function instructions(staffUser: StaffUser): string {
+  return chatInstructions("2026-12-14", {
+    client: chatCatalog({ staffUser }, memoryChatStore().readTool),
+    plan: { access: staffUser, read: undefined, selected: false },
+  });
+}
+
+function assertGap(staff: StaffUser): void {
+  const prompt = instructions(staff);
+  assert.ok(
+    prompt.includes('um único bloco text contendo exatamente "Ainda não tenho esse recorte."'),
+    staff.role,
+  );
+  assert.doesNotMatch(prompt, /Sem acesso aos dados financeiros|pelo título/u);
+}
+
+function assertRefusal(staff: StaffUser): void {
+  const prompt = instructions(staff);
+  assert.ok(
+    prompt.includes('um único bloco text contendo exatamente "Sem acesso aos dados financeiros."'),
+    staff.role,
+  );
+  assert.doesNotMatch(prompt, /Ainda não tenho esse recorte/u);
+}
+
+void it("calls a missing financial cut a gap, and only a lack of revenue access a refusal", () => {
+  assertGap(SYSTEM_ADMIN);
+  assertGap({ ...SYSTEM_ADMIN, role: "ADMIN" });
+  assertRefusal(chatAccessFor(SYSTEM_ADMIN, "restricted-admin"));
+  assertRefusal({ ...SYSTEM_ADMIN, role: "COORDINATOR" });
+  assertRefusal({ ...SYSTEM_ADMIN, role: "SECRETARY" });
+  const empty = instructions(TEACHER_FIXTURE);
+  assert.match(empty, /Sem acesso a dados/u);
+  assert.doesNotMatch(empty, /Ainda não tenho esse recorte|Sem acesso aos dados financeiros/u);
+});
 void it("never offers or runs pending reads for a chat administrator", async () => {
   const client = chatCatalog({ staffUser: SYSTEM_ADMIN }, memoryChatStore().readTool);
   assert.equal(

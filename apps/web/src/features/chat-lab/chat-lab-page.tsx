@@ -16,7 +16,7 @@ import { trpc } from "~/lib/trpc";
 
 import { QuestionLimit, submitOnEnter, useQuestionField } from "../chat-elements/question-limit";
 import { labCopy } from "./copy";
-import { CatalogAnswer, isRevenueRefusal } from "../chat-elements/catalog-answer";
+import { CatalogAnswer, fixedReply } from "../chat-elements/catalog-answer";
 import { ChatUsageTable } from "./usage-table";
 
 /**
@@ -85,7 +85,7 @@ function Conversation({
       <div aria-live="polite" className="grid min-w-0 grid-cols-1 gap-4">
         {chat.messages.length === 0 ? <EmptyState title={labCopy.emptyConversation} /> : null}
         {chat.messages.map((message) => (
-          <Message key={message.id} message={message} />
+          <LabMessage key={message.id} message={message} />
         ))}
         {chat.status === "submitted" ? (
           <p className="text-caption text-muted-foreground" role="status">
@@ -204,7 +204,8 @@ export function QuestionForm({
   );
 }
 
-function Message({ message }: { message: ChatUIMessage }): ReactElement {
+export function LabMessage({ message }: { message: ChatUIMessage }): ReactElement {
+  const fixed = fixedReply(message);
   const fromUser = message.role === "user";
   return (
     <article className="grid min-w-0 grid-cols-1 gap-2">
@@ -213,7 +214,7 @@ function Message({ message }: { message: ChatUIMessage }): ReactElement {
       </h3>
       {message.parts.map((part, index) => {
         const key = `${message.id}-${index}`;
-        if (!fromUser && isRevenueRefusal(part)) return null;
+        if (fixed) return null;
         if (part.type === "text")
           return (
             <p className="text-body whitespace-pre-wrap text-foreground" key={key}>
