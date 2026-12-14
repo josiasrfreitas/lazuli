@@ -63,11 +63,11 @@ export function OverdueView({ rows }: { rows: readonly OverdueRow[] }): ReactEle
       <table className={cn(styles.table, styles.fluid, motion.rows)}>
         <thead>
           <tr>
-            <th scope="col">{copyPt.analyticsCardPayer}</th>
+            <th scope="col">{copyPt.payer}</th>
             <th data-column="due" scope="col">
               {copyPt.dueDate}
             </th>
-            <th scope="col">{copyPt.analyticsCardDaysLate}</th>
+            <th scope="col">{copyPt.delay}</th>
             <th scope="col">{copyPt.balance}</th>
           </tr>
         </thead>
@@ -85,7 +85,7 @@ export function OverdueView({ rows }: { rows: readonly OverdueRow[] }): ReactEle
                 ) : null}
               </th>
               <td data-column="due">{formatDateOnlyBR(row.vencimento)}</td>
-              <td>{formatMessage(copyPt.analyticsCardDays, row.dias_atraso)}</td>
+              <td>{formatMessage(copyPt.formatDays, row.dias_atraso)}</td>
               <td>
                 <strong>{formatBRLFromCents(Math.round(row.saldo * CENTS))}</strong>
               </td>

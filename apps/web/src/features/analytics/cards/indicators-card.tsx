@@ -49,7 +49,7 @@ function MeasureCell({ group, measure }: { group: Group; measure: Measure }): Re
   if (value === null)
     return (
       <td>
-        <span className={styles.missing}>{copyPt.analyticsCardNoRecords}</span>
+        <span className={styles.missing}>{copyPt.noRecords}</span>
         <small>{coverage}</small>
       </td>
     );
@@ -145,15 +145,15 @@ export function IndicatorsView({
     <dl className={styles.stats}>
       <Stat format={integer} label={copyPt.analyticsStudentsThisSemester} lead value={total} />
       <Stat
-        detail={formatMessage(copyPt.analyticsCardOfStudents, integer(total))}
+        detail={formatMessage(copyPt.formatOfStudents, integer(total))}
         format={integer}
-        label={copyPt.analyticsCardWithAttendance}
+        label={copyPt.analyticsWithAttendance}
         value={sum((group) => group.attendance.covered)}
       />
       <Stat
-        detail={formatMessage(copyPt.analyticsCardOfStudents, integer(total))}
+        detail={formatMessage(copyPt.formatOfStudents, integer(total))}
         format={integer}
-        label={copyPt.analyticsCardWithGrades}
+        label={copyPt.analyticsWithGrades}
         value={sum((group) => group.grades.covered)}
       />
       <Stat

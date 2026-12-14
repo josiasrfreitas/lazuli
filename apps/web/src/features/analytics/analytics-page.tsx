@@ -121,7 +121,7 @@ function PersonaliseButton({
         variant={editing ? "secondary" : "ghost"}
       >
         {editing ? <Check aria-hidden="true" /> : <LayoutGrid aria-hidden="true" />}
-        {editing ? copyPt.analyticsDoneCustomizing : copyPt.analyticsCustomize}
+        {editing ? copyPt.finish : copyPt.analyticsCustomize}
       </Button>
     </div>
   );

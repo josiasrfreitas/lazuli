@@ -58,7 +58,7 @@ export const ANALYTICS_CARDS: readonly AnalyticsCardMeta[] = [
   {
     id: "pedagogico.permanencia",
     module: "pedagogico",
-    title: copyPt.analyticsCardRetentionTitle,
+    title: copyPt.retention,
     description: copyPt.analyticsCardRetentionDescription,
     requires: [],
     sizes: ["normal", "wide"],
@@ -69,7 +69,7 @@ export const ANALYTICS_CARDS: readonly AnalyticsCardMeta[] = [
   {
     id: "pedagogico.espera",
     module: "pedagogico",
-    title: copyPt.analyticsCardDemandTitle,
+    title: copyPt.waitAndPpt,
     description: copyPt.analyticsCardDemandDescription,
     requires: [],
     sizes: ["normal", "wide"],
@@ -80,7 +80,7 @@ export const ANALYTICS_CARDS: readonly AnalyticsCardMeta[] = [
   {
     id: "pedagogico.composicao",
     module: "pedagogico",
-    title: copyPt.analyticsCardScoreTitle,
+    title: copyPt.scoreComposition,
     description: copyPt.analyticsCardScoreDescription,
     requires: [],
     sizes: ["normal", "wide"],
@@ -91,7 +91,7 @@ export const ANALYTICS_CARDS: readonly AnalyticsCardMeta[] = [
   {
     id: "financeiro.posicao",
     module: "financeiro",
-    title: copyPt.analyticsCardPositionTitle,
+    title: copyPt.analyticsReceivablesOverview,
     description: copyPt.analyticsCardPositionDescription,
     requires: ["revenue-totals"],
     sizes: ["normal", "wide"],
@@ -102,7 +102,7 @@ export const ANALYTICS_CARDS: readonly AnalyticsCardMeta[] = [
   {
     id: "financeiro.parcelas",
     module: "financeiro",
-    title: copyPt.analyticsCardOverdueTitle,
+    title: copyPt.analyticsOldestOverdueInstallments,
     description: copyPt.analyticsCardOverdueDescription,
     requires: ["contracts-receivables"],
     sizes: ["normal", "wide"],

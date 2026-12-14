@@ -70,7 +70,7 @@ function Arrivals({ row, semester }: { row: Retention; semester: Period }): Reac
         <span>{copyPt.analyticsCardRenewals}</span>
         <strong>
           {row.due > 0
-            ? formatMessage(copyPt.analyticsCardRenewedOf, integer(row.renewed), integer(row.due))
+            ? formatMessage(copyPt.formatOf3, integer(row.renewed), integer(row.due))
             : copyPt.analyticsCardNoneDue}
         </strong>
         {row.due > 0 && <Meter tone="success" value={row.renewed / row.due} />}

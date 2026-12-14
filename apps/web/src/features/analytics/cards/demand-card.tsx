@@ -69,7 +69,7 @@ export function DemandView({
         <Stat format={integer} label={copyPt.pptEntries} value={sum((row) => row.ppt)} />
         <Stat
           format={integer}
-          label={copyPt.analyticsCardModeToDefine}
+          label={copyPt.formatToBeDefined2}
           value={sum((row) => row.unspecified)}
         />
       </dl>

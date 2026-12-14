@@ -73,14 +73,12 @@ export function CompositionView({
             <tr key={group.id}>
               <th scope="row">
                 {group.label}
-                <small>
-                  {formatMessage(copyPt.analyticsCardStudentsCount, integer(group.base))}
-                </small>
+                <small>{formatMessage(copyPt.formatStudents, integer(group.base))}</small>
               </th>
               {group.components.map((part) => (
                 <td key={part.key}>
                   {part.value === null ? (
-                    <span className={styles.missing}>{copyPt.analyticsCardNoRecords}</span>
+                    <span className={styles.missing}>{copyPt.noRecords}</span>
                   ) : (
                     <>
                       <strong>{numberLabel(part.value)}</strong>

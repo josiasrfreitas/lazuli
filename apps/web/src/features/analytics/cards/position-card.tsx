@@ -83,7 +83,7 @@ export function PositionView({ data }: { data: Snapshot }): ReactElement {
         {month > 0 ? (
           <Meter
             label={formatMessage(
-              copyPt.analyticsCardReceivedOfExpected,
+              copyPt.formatOf3,
               formatBRLFromCents(data.receivedThisMonthCents),
               formatBRLFromCents(month),
             )}
