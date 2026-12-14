@@ -40,6 +40,8 @@ type ExportButtonProps = {
   fields?: TableFilterField[];
   search?: string;
   criteria?: TableExportRequest["criteria"];
+  /** The rows on screen belong to another filter (still loading the new one): no export. */
+  stale?: boolean;
 };
 
 /**
@@ -58,6 +60,7 @@ function ExportButton({
   fields = [],
   search = "",
   criteria = [],
+  stale = false,
 }: ExportButtonProps): ReactElement {
   const { client } = trpc.useUtils();
   const controller = useRef<AbortController | null>(null);
@@ -65,7 +68,7 @@ function ExportButton({
   const [failed, setFailed] = useState(false);
   useEffect(() => () => controller.current?.abort(), []);
   async function download(): Promise<void> {
-    if (controller.current) return;
+    if (controller.current || stale) return;
     const current = new AbortController();
     controller.current = current;
     setFailed(false);
@@ -86,6 +89,7 @@ function ExportButton({
     <>
       <Button
         aria-label={label}
+        disabled={stale}
         title={label}
         loading={busy}
         onClick={() => void download()}

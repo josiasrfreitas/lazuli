@@ -37,6 +37,8 @@ Define matrícula through Enrollment and entry rules in dashboard/operational-an
 
 [runDataset](../../packages/api/src/run-dataset.ts) is the sole package entry for dataset reads. It checks the session and request, opens withChatToolRead and sets a local two-second statement timeout before binding one read to that transaction. Payer groups include an identifying `pagador_id` only in local rows and columns so namesakes remain distinct.
 
+In the Dev lab, `consultar` accepts `recebiveis` alongside the fixed keys. The chat request and usage log use source-qualified measures (`parcela.saldo`) and shared dimensions (`mes`). Only the ledger adapter removes the prefix. A dataset call ends generation. Only the interface draws the result. Group by any distinct subset of due month, due year, order kind, status, payer and class. Class uses the union of active beneficiaries and the contract student, with enrollment entry inclusive and exit exclusive at the due date. Count each installment once, bucketing zero or multiple distinct classes separately. Class codes stay local. Monthly ticket requires due month and divides the group’s forecast by distinct payers, rounded to cents. Keep it local because additive summaries would misrepresent it.
+
 For the same business date and active, non-waived installments on uncancelled, undeleted orders with undeleted payers, the PostgreSQL fixtures demonstrate:
 
 - With `situacao=OVERDUE` across all years, `saldo` and distinct `pagadores` match `saldo_vencido`. The amount and installment count match the sum and row count of `parcelas_vencidas`. The amount matches only the `vencido` measure of `posicao_recebiveis`.
@@ -48,7 +50,7 @@ Five payers totaling R$500 and later six totaling R$600 both clear the threshold
 
 ### Database indexing
 
-At 60,000 installments, a partial active order index replaced the schedule scan but left the main scan and regressed a narrow overdue range from 281 to 990 ms in one run. Add no index yet. Push native due-date bounds into the ledger before testing a date index. Bound explicit periods to 36 months, groupings and filters to two each, groups to 500 and statements to two seconds. Refuse overflow even for top one.
+At 60,000 installments, a partial active order index replaced the schedule scan but left the main scan and regressed a narrow overdue range from 281 to 990 ms in one run. Add no index yet. Push native due-date bounds into the ledger before testing a date index. Bound explicit periods to 36 months, groupings to distinct declared dimensions, filters to two, groups to 500 and statements to two seconds. Refuse overflow even for top one.
 
 ### Discovery indexing
 

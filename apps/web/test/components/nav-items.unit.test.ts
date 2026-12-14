@@ -13,7 +13,6 @@ import {
 const STUDENTS_PATH = "/alunos";
 const TEACHERS_PATH = "/professores";
 const LEADS_PATH = "/interessados";
-const ANALYTICS_PATH = "/financeiro";
 const CLASSES_PATH = "/turmas";
 const ASSESSMENTS_PATH = "/avaliacoes";
 const CLASS_RECORDS_PATH = "/aulas";
@@ -50,16 +49,13 @@ void describe("role-aware navigation", () => {
       [
         "/",
         "/analytics",
-        "/pedagogico/analytics",
         STUDENTS_PATH,
         TEACHERS_PATH,
         CLASSES_PATH,
         CLASS_RECORDS_PATH,
         MATERIALS_PATH,
-        "/comercial/analytics",
         "/colaboradores",
         LEADS_PATH,
-        ANALYTICS_PATH,
         CONTRACTS_PATH,
         RECEIVABLES_PATH,
         "/despesas",
@@ -79,12 +75,12 @@ void describe("role-aware navigation", () => {
       { label: null, items: ["Início", "Analytics"] },
       {
         label: PEDAGOGICAL_LABEL,
-        items: ["Analytics", STUDENTS_LABEL, "Docentes", "Turmas", "Agenda", "Estágios"],
+        items: [STUDENTS_LABEL, "Docentes", "Turmas", "Agenda", "Estágios"],
       },
-      { label: "Comercial e Pessoas", items: ["Analytics", "Colaboradores", "Leads"] },
+      { label: "Comercial e Pessoas", items: ["Colaboradores", "Leads"] },
       {
         label: "Financeiro",
-        items: ["Analytics financeiro", "Contratos", "Recebíveis", "Despesas", "Parcelas a pagar"],
+        items: ["Contratos", "Recebíveis", "Despesas", "Parcelas a pagar"],
       },
       { label: "Sistema", items: ["Log de atividades", "Ajustes"] },
     ]);
@@ -144,9 +140,9 @@ void it("shows the restricted profiles only the pages their capabilities open", 
     { label: null, items: ["Início", "Analytics"] },
     {
       label: PEDAGOGICAL_LABEL,
-      items: ["Analytics", STUDENTS_LABEL, "Docentes", "Turmas", "Agenda", "Estágios"],
+      items: [STUDENTS_LABEL, "Docentes", "Turmas", "Agenda", "Estágios"],
     },
-    { label: "Comercial e Pessoas", items: ["Analytics", "Leads"] },
+    { label: "Comercial e Pessoas", items: ["Leads"] },
     { label: "Financeiro", items: ["Contratos", "Recebíveis"] },
     { label: "Sistema", items: ["Ajustes"] },
   ]);
@@ -154,9 +150,9 @@ void it("shows the restricted profiles only the pages their capabilities open", 
     { label: null, items: ["Início", "Analytics"] },
     {
       label: PEDAGOGICAL_LABEL,
-      items: ["Analytics", STUDENTS_LABEL, "Docentes", "Turmas", "Agenda", "Estágios"],
+      items: [STUDENTS_LABEL, "Docentes", "Turmas", "Agenda", "Estágios"],
     },
-    { label: "Comercial e Pessoas", items: ["Analytics", "Leads"] },
+    { label: "Comercial e Pessoas", items: ["Leads"] },
     { label: "Sistema", items: ["Ajustes"] },
   ]);
   assert.equal(navBreadcrumbFor("/colaboradores", "COORDINATOR"), null);
@@ -170,16 +166,13 @@ void it("keeps school location under Ajustes for administrators without a separa
     [
       "/",
       "/analytics",
-      "/pedagogico/analytics",
       STUDENTS_PATH,
       TEACHERS_PATH,
       CLASSES_PATH,
       CLASS_RECORDS_PATH,
       MATERIALS_PATH,
-      "/comercial/analytics",
       "/colaboradores",
       LEADS_PATH,
-      ANALYTICS_PATH,
       CONTRACTS_PATH,
       RECEIVABLES_PATH,
       "/despesas",
@@ -254,12 +247,16 @@ void it("returns child pages to their authorized source and ignores foreign dest
   assert.equal(navReturnFor({ pathname: "/turmas/a-class", role: "TEACHER", back: null }), null);
 });
 
-void it("distinguishes all four analytics destinations", () => {
-  const names = new Map(
-    navItemsFor("ADMIN").map((item) => [item.href, item.accessibleLabel ?? item.label]),
+void it("offers one Analytics entry, beside Início, to every administrative profile", () => {
+  for (const role of ["SYSTEM_ADMIN", "ADMIN", "COORDINATOR", "SECRETARY"] as const) {
+    const hrefs = navItemsFor(role).map((item) => item.href);
+    assert.deepEqual(hrefs.slice(0, 2), ["/", "/analytics"], role);
+    assert.equal(hrefs.filter((href) => href.includes("analytics")).length, 1, role);
+    for (const former of ["/pedagogico/analytics", "/comercial/analytics", "/financeiro"])
+      assert.equal(hrefs.includes(former), false, `${role} ${former}`);
+  }
+  assert.equal(
+    navItemsFor("TEACHER").some((item) => item.href === "/analytics"),
+    false,
   );
-  assert.equal(names.get("/analytics"), "Analytics · visão geral");
-  assert.equal(names.get("/pedagogico/analytics"), "Analytics pedagógicos");
-  assert.equal(names.get("/comercial/analytics"), "Analytics comercial");
-  assert.equal(names.get("/financeiro"), "Analytics financeiro");
 });

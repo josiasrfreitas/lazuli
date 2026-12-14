@@ -53,7 +53,6 @@ export const NAV_SECTIONS: readonly NavSection[] = [
       {
         href: "/analytics",
         label: copyPt.analytics,
-        accessibleLabel: copyPt.analyticsOverview,
         icon: ChartNoAxesCombined,
       },
     ],
@@ -62,12 +61,6 @@ export const NAV_SECTIONS: readonly NavSection[] = [
     id: "pedagogico",
     label: copyPt.academics,
     items: [
-      {
-        href: "/pedagogico/analytics",
-        label: copyPt.analytics,
-        accessibleLabel: copyPt.academicAnalytics,
-        icon: ChartNoAxesCombined,
-      },
       { href: "/alunos", label: copyPt.students, icon: Users },
       {
         href: "/professores",
@@ -96,12 +89,6 @@ export const NAV_SECTIONS: readonly NavSection[] = [
     label: copyPt.salesPeople,
     items: [
       {
-        href: "/comercial/analytics",
-        label: copyPt.analytics,
-        accessibleLabel: copyPt.commercialAnalytics,
-        icon: ChartNoAxesCombined,
-      },
-      {
         href: "/colaboradores",
         label: copyPt.staff,
         icon: Users,
@@ -117,11 +104,6 @@ export const NAV_SECTIONS: readonly NavSection[] = [
     id: "financeiro",
     label: copyPt.finance,
     items: [
-      {
-        href: "/financeiro",
-        label: copyPt.financialAnalytics,
-        icon: ChartNoAxesCombined,
-      },
       {
         href: "/contratos",
         label: copyPt.contracts,
