@@ -6,9 +6,18 @@ import { createServer } from "node:net";
 import http from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { it } from "node:test";
+import { beforeEach, it } from "node:test";
 import { setTimeout as wait } from "node:timers/promises";
 import { URL, fileURLToPath } from "node:url";
+
+import { isolateProxy } from "./support/isolate-proxy.mjs";
+import {
+  registerStorybookRoute,
+  teardownWorkspaceLeases,
+  unregisterStorybookRoute,
+} from "../lib/workspace-proxy.mjs";
+
+beforeEach(isolateProxy);
 
 const repositoryRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const setupScript = path.join(repositoryRoot, "scripts/workspace-setup.mjs");
@@ -19,7 +28,7 @@ const developmentScript = path.join(repositoryRoot, "scripts/development.mjs");
 const fixturesScript = path.join(repositoryRoot, "scripts/workspace-fixtures.mjs");
 const seedScript = path.join(repositoryRoot, "scripts/seed.mjs");
 const resetScript = path.join(repositoryRoot, "scripts/workspace-reset.mjs");
-const fakeCaddy = path.join(repositoryRoot, "scripts/test/support/fake-caddy.mjs");
+
 const fakeWorkspaceCommand = path.join(
   repositoryRoot,
   "scripts/test/support/fake-workspace-command.mjs",
@@ -426,7 +435,7 @@ it("stops only a process lease whose token, path, PID, and start time still matc
   const directory = await fixture(context, "lazuli-process-teardown");
   assert.equal(run(directory, setupScript, ["light"]).status, 0);
   const workspace = await metadata(directory);
-  const stateDirectory = path.join(directory, ".git");
+  const stateDirectory = process.env.LAZULI_PROXY_STATE_DIR;
   const leasesDirectory = path.join(stateDirectory, "lazuli-proxy-leases");
   await mkdir(leasesDirectory, { recursive: true });
   const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], {
@@ -459,8 +468,6 @@ it("stops only a process lease whose token, path, PID, and start time still matc
     path.join(leasesDirectory, "other.json"),
     `${JSON.stringify({ ...owned, ownershipToken: "other-worktree-token" })}\n`,
   );
-  const { teardownWorkspaceLeases } =
-    await import("../lib/workspace-proxy.mjs?process-teardown-test");
 
   const failures = await teardownWorkspaceLeases(directory, workspace, { timeoutMs: 200 });
   if (child.exitCode === null && child.signalCode === null) {
@@ -477,9 +484,9 @@ it("releases the lease lock while a wrapper terminates its detached child group"
   const directory = await fixture(context, "lazuli-process-group-teardown");
   assert.equal(run(directory, setupScript, ["light"]).status, 0);
   const workspace = await metadata(directory);
-  const stateDirectory = path.join(directory, ".git");
+  const stateDirectory = process.env.LAZULI_PROXY_STATE_DIR;
   const leasesDirectory = path.join(stateDirectory, "lazuli-proxy-leases");
-  const lockPath = path.join(stateDirectory, "lazuli-workspace-allocation.lock");
+  const lockPath = path.join(directory, ".git/lazuli-workspace-allocation.lock");
   await mkdir(leasesDirectory, { recursive: true });
   const wrapper = spawn(
     process.execPath,
@@ -534,8 +541,6 @@ setInterval(() => {}, 1000);`,
     process: { pid: wrapper.pid, startedAt },
   };
   await writeFile(path.join(leasesDirectory, "wrapper.json"), `${JSON.stringify(lease)}\n`);
-  const { teardownWorkspaceLeases } =
-    await import("../lib/workspace-proxy.mjs?process-group-teardown-test");
   const wrapperClosed = new Promise((resolve) => wrapper.once("close", resolve));
 
   const failures = await teardownWorkspaceLeases(directory, workspace, { timeoutMs: 200 });
@@ -1104,21 +1109,9 @@ it("routes two live Storybook leases by their stable hostnames and removes its o
   context.after(() => otherServer.close());
   source.ports.storybook = sourceServer.address().port;
   other.ports.storybook = otherServer.address().port;
-  const stateDirectory = path.join(path.dirname(directory), "proxy-state");
-  const originalPath = process.env.PATH;
-  const originalCaddyAdminPort = process.env.LAZULI_CADDY_ADMIN_PORT;
-  const originalCaddyHttpPort = process.env.LAZULI_CADDY_HTTP_PORT;
-  const caddyAdminPort = 12_019;
-  const caddyHttpPort = 18_080;
-  process.env.LAZULI_PROXY_STATE_DIR = stateDirectory;
-  process.env.PATH = `${path.join(directory, "bin")}${path.delimiter}${originalPath}`;
-  process.env.LAZULI_CADDY_ADMIN_PORT = String(caddyAdminPort);
-  process.env.LAZULI_CADDY_HTTP_PORT = String(caddyHttpPort);
-  await writeFile(
-    path.join(directory, "bin/caddy"),
-    `#!/bin/sh\nexec ${process.execPath} ${fakeCaddy} "$@"\n`,
-    { mode: 0o755 },
-  );
+  const stateDirectory = process.env.LAZULI_PROXY_STATE_DIR;
+  const caddyAdminPort = Number(process.env.LAZULI_CADDY_ADMIN_PORT);
+  const caddyHttpPort = Number(process.env.LAZULI_CADDY_HTTP_PORT);
   await mkdir(path.join(stateDirectory, "lazuli-proxy-leases"), { recursive: true });
   await writeFile(
     path.join(stateDirectory, "lazuli-proxy-leases", "abandoned-storybook.json"),
@@ -1130,8 +1123,6 @@ it("routes two live Storybook leases by their stable hostnames and removes its o
       process: { pid: 999_999, startedAt: "Thu Jan  1 00:00:00 1970" },
     }),
   );
-  const { registerStorybookRoute, unregisterStorybookRoute } =
-    await import("../lib/workspace-proxy.mjs");
   await registerStorybookRoute(directory, source);
   const unrelatedServer = {
     listen: ["127.0.0.1:18_081"],
@@ -1162,17 +1153,6 @@ it("routes two live Storybook leases by their stable hostnames and removes its o
     caddyHttpPort,
   );
   await unregisterStorybookRoute(sibling, other);
-  try {
-    const caddyPid = Number(await readFile(path.join(stateDirectory, "fake-caddy.pid"), "utf8"));
-    process.kill(caddyPid, "SIGTERM");
-  } catch {
-    // A real Caddy was already available, so the fixture did not start one.
-  }
-  process.env.LAZULI_PROXY_STATE_DIR = undefined;
-  process.env.PATH = originalPath;
-  process.env.LAZULI_CADDY_ADMIN_PORT = originalCaddyAdminPort;
-  process.env.LAZULI_CADDY_HTTP_PORT = originalCaddyHttpPort;
-
   assert.deepEqual(sourceResponse, { status: 200, body: "source storybook" });
   assert.deepEqual(sourceIpv6Response, { status: 200, body: "source storybook" });
   assert.deepEqual(otherResponse, { status: 200, body: "other storybook" });

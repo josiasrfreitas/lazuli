@@ -1,12 +1,6 @@
-import { readFile, writeFile } from "node:fs/promises";
 import http from "node:http";
-import path from "node:path";
 
-const configurationPath = process.argv[process.argv.indexOf("--config") + 1];
-let configuration = JSON.parse(await readFile(configurationPath, "utf8"));
-const adminPort = Number(configuration.admin.listen.split(":").at(-1));
 const serverName = "lazuli_storybook_proxy_v1";
-const httpPort = Number(configuration.apps.http.servers[serverName].listen[0].split(":").at(-1));
 
 function routes() {
   return configuration.apps.http.servers[serverName].routes;
@@ -60,13 +54,25 @@ function proxyRequest(request, response) {
 const proxy = http.createServer(proxyRequest);
 const proxyIpv6 = http.createServer(proxyRequest);
 
-await new Promise((resolve) => admin.listen(adminPort, "127.0.0.1", resolve));
-await new Promise((resolve) => proxy.listen(httpPort, "127.0.0.1", resolve));
+await new Promise((resolve) => proxy.listen(0, "127.0.0.1", resolve));
+const httpPort = proxy.address().port;
 await new Promise((resolve) => proxyIpv6.listen(httpPort, "::1", resolve));
-await writeFile(
-  path.join(process.env.LAZULI_PROXY_STATE_DIR, "fake-caddy.pid"),
-  `${process.pid}\n`,
-);
+await new Promise((resolve) => admin.listen(0, "127.0.0.1", resolve));
+const adminPort = admin.address().port;
+const configuration = {
+  apps: {
+    http: {
+      servers: {
+        [serverName]: {
+          listen: [`127.0.0.1:${httpPort}`, `[::1]:${httpPort}`],
+          routes: [{ "@id": "lazuli-storybook-proxy-v1-marker" }],
+        },
+      },
+    },
+  },
+};
+process.once("disconnect", stop);
+process.send({ adminPort, httpPort });
 
 function stop() {
   admin.closeAllConnections();
@@ -79,6 +85,3 @@ function stop() {
     });
   });
 }
-
-process.once("SIGTERM", stop);
-process.once("SIGINT", stop);
