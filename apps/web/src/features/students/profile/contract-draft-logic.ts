@@ -6,7 +6,7 @@ import {
 } from "@lazuli/domain";
 import type { RouterInputs } from "@lazuli/api";
 import type { StudentProfile } from "./logic";
-import { maskDateBR, maskPhoneBR } from "~/lib/masks";
+import { maskRgBR, maskCpfBR, maskDateBR, maskPhoneBR } from "~/lib/masks";
 
 export type Signer = "student" | "guardian" | "other";
 type SaveRequest = RouterInputs["students"]["saveContractDetails"];
@@ -62,13 +62,11 @@ export function maskValue(key: Key, raw: string): string {
     case "phone": {
       return maskPhoneBR(raw);
     }
+    case "rg": {
+      return maskRgBR(raw);
+    }
     case "cpf": {
-      return raw
-        .replaceAll(/\D/gu, "")
-        .slice(0, CPF_DIGITS)
-        .replace(/^(\d{3})(\d)/u, "$1.$2")
-        .replace(/^(\d{3}\.\d{3})(\d)/u, "$1.$2")
-        .replace(/(\d{3})(\d{1,2})$/u, "$1-$2");
+      return maskCpfBR(raw.replaceAll(/\D/gu, "").slice(0, CPF_DIGITS));
     }
     case "state": {
       return raw.replaceAll(/[^a-z]/giu, "").toUpperCase();

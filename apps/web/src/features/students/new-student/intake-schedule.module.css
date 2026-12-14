@@ -342,19 +342,40 @@
   }
 }
 
-@media (min-width: 900px) {
-  .dialogHeading[data-compact="true"] {
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    gap: 1rem;
-    padding-right: 2rem;
+.dialogHeading[data-compact="true"] {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+.dialogHeading[data-compact="true"] > button {
+  margin-right: 2rem;
+}
+.dialogHeading[data-compact="true"] > ol {
+  grid-column: 1 / -1;
+  max-width: 100%;
+  overflow-x: auto;
+}
+@media (min-width: 64rem) {
+  [data-documents="true"] .dialogHeading[data-compact="true"] {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+  [data-documents="true"] .dialogHeading[data-compact="true"] > ol {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  [data-documents="true"] .dialogHeading[data-compact="true"] > button {
+    grid-column: 3;
+    grid-row: 1;
   }
 }
 
 @media (max-width: 40rem) {
   .dialogHeading :global([data-slot="stepper"]) {
     display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: 0.75fr 1.05fr 1.3fr 1fr 1fr;
+    justify-self: stretch;
+    gap: 0.25rem;
   }
   .dialogHeading :global([data-slot="stepper-step"]) {
     justify-content: center;
@@ -373,4 +394,9 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+}
+
+:global(.enrollment-dialog-motion[data-placement="true"]) {
+  height: auto;
+  max-width: 56rem;
 }

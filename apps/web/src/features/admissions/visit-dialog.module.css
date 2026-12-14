@@ -41,9 +41,66 @@
   display: flex;
   flex-shrink: 0;
   flex-wrap: wrap;
-  align-items: end;
+  align-items: start;
   justify-content: space-between;
   gap: 16px;
+}
+.selection {
+  display: grid;
+  min-width: 0;
+  flex: 1 1 22rem;
+  align-content: start;
+  gap: 10px;
+}
+/* The reason a time fails sits under the time itself and arrives instead of popping in. */
+.conflict {
+  display: grid;
+  gap: 8px;
+  max-width: 44rem;
+  font-size: var(--lz-text-caption);
+  line-height: var(--lz-leading-caption);
+  animation: conflict-arrive var(--lz-duration-base) var(--lz-ease-standard) both;
+}
+.conflictText {
+  display: flex;
+  align-items: start;
+  gap: 6px;
+  text-wrap: pretty;
+}
+.conflict[data-tone="error"] .conflictText {
+  color: var(--destructive);
+}
+.conflict[data-tone="hint"] .conflictText {
+  color: var(--muted-foreground);
+}
+.conflictText svg {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  margin-top: 1px;
+}
+.suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  color: var(--muted-foreground);
+}
+@keyframes conflict-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .conflict {
+    animation-name: conflict-fade;
+  }
+  @keyframes conflict-fade {
+    from {
+      opacity: 0;
+    }
+  }
 }
 .times {
   display: grid;
@@ -56,6 +113,10 @@
   align-items: center;
   gap: 12px;
   margin-left: auto;
+}
+/* Level the buttons with the time fields, below their labels. */
+.footer[data-kind="INTRODUCTION"] .actions {
+  padding-top: 22px;
 }
 .calendar :global(.lz-schedule-calendar),
 .calendar :global(.lz-calendar-viewport) {

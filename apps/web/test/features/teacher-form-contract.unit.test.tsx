@@ -29,3 +29,14 @@ void test("non-teaching employees do not receive teaching notes", () => {
   );
   assert.doesNotMatch(html, /name="notes"/);
 });
+
+void test("a linked teaching profile is explained without a disabled switch", () => {
+  const html = renderToStaticMarkup(
+    <TeacherEmploymentFields existingTeacher draft={draft} errors={{}} change={() => {}} />,
+  );
+  assert.match(html, /Perfil docente vinculado/);
+  assert.match(html, /ficha docente/);
+  assert.match(html, /Observações sobre a docência/);
+  assert.match(html, /name="notes"/);
+  assert.doesNotMatch(html, /name="teaches"|sobre o docente/);
+});

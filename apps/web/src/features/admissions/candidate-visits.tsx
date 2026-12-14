@@ -6,6 +6,7 @@ import { useState } from "react";
 import {
   ArrowUpRight,
   CalendarDays,
+  CalendarPlus,
   Clock3,
   FileCheck2,
   FileUp,
@@ -39,50 +40,154 @@ const variants = {
   CANCELLED: "neutral",
 } as const;
 
-export function CandidateVisits({ candidate }: { candidate: Candidate }): ReactJSX.Element {
-  const [action, setAction] = useState<VisitAction | null>(null);
-  const [placement, setPlacement] = useState<{ id: string; upload: boolean } | null>(null);
+type ScheduleKind = "trial" | "placement";
+
+function groupedVisits(candidate: Candidate): { featured: Visit | undefined; others: Visit[] } {
   const visits = [...candidate.visits].toSorted((left, right) => {
     const status = Number(right.status === "SCHEDULED") - Number(left.status === "SCHEDULED");
     const time =
       left.date.getTime() - right.date.getTime() || left.startTime.localeCompare(right.startTime);
     return status || (left.status === "SCHEDULED" ? time : -time);
   });
+  // Almost every lead has one meeting at a time: the next one leads the rail, the rest stay listed.
+  const featured = visits[0]?.status === "SCHEDULED" ? visits[0] : undefined;
+  const others = featured ? visits.slice(1) : visits;
+  return { featured, others };
+}
+
+export function CandidateVisits({
+  candidate,
+  active,
+  onSchedule,
+}: {
+  candidate: Candidate;
+  active: boolean;
+  onSchedule: (kind: ScheduleKind) => void;
+}): ReactJSX.Element {
+  const [action, setAction] = useState<VisitAction | null>(null);
+  const [placement, setPlacement] = useState<{ id: string; upload: boolean } | null>(null);
+  const { featured, others } = groupedVisits(candidate);
+  const handlers = { onAction: setAction, onPlacement: setPlacement };
   return (
     <>
-      {visits.length === 0 ? (
-        <EmptyVisits candidate={candidate} />
-      ) : (
-        <ol className={styles.events}>
-          {visits.map((visit) => (
-            <CandidateVisitItem
-              key={visit.id}
-              visit={visit}
-              candidate={candidate}
-              onAction={setAction}
-              onPlacement={setPlacement}
-            />
-          ))}
-        </ol>
+      {(featured || active || others.length === 0) && (
+        <section className={styles.railSection} aria-labelledby="lead-next-step">
+          <h2 id="lead-next-step">{featured ? copyPt.leadNextMeeting : copyPt.nextStep}</h2>
+          {featured ? (
+            <ol className={styles.featured}>
+              <CandidateVisitItem visit={featured} candidate={candidate} featured {...handlers} />
+            </ol>
+          ) : (
+            <NextStep candidate={candidate} active={active} hasHistory={others.length > 0}>
+              <ScheduleActions candidate={candidate} onSchedule={onSchedule} />
+            </NextStep>
+          )}
+          {featured && active && (
+            <ScheduleActions candidate={candidate} onSchedule={onSchedule} quiet />
+          )}
+        </section>
+      )}
+      {others.length > 0 && (
+        <section className={styles.railSection} aria-labelledby="lead-other-meetings">
+          <h2 id="lead-other-meetings">
+            {featured ? copyPt.leadOtherMeetings : copyPt.leadPastMeetings}{" "}
+            <span>{others.length}</span>
+          </h2>
+          <ol className={styles.history}>
+            {others.map((visit) => (
+              <VisitRow key={visit.id} visit={visit} candidate={candidate} {...handlers} />
+            ))}
+          </ol>
+        </section>
       )}
       <VisitDialogs {...{ candidate, placement, setPlacement, action, setAction }} />
     </>
   );
 }
 
-function EmptyVisits({ candidate }: { candidate: Candidate }): ReactJSX.Element {
+function NextStep({
+  candidate,
+  active,
+  hasHistory,
+  children,
+}: {
+  candidate: Candidate;
+  active: boolean;
+  hasHistory: boolean;
+  children: ReactJSX.Element;
+}): ReactJSX.Element {
+  const placementFirst = candidate.englishExperience === "SOME" && !candidate.stageId;
+  let title = copyPt.noSchedule2;
   let description = copyPt.thisLeadHasNoRegisteredSchedules;
-  if (candidate.status === "WAITING") {
-    description =
-      candidate.englishExperience === "SOME"
-        ? copyPt.schedulePlacementTestDefineStageOrGetKnowSchool
+  if (active) {
+    title = hasHistory ? copyPt.leadNoMeetingScheduled : copyPt.theFirstDateStartsHere;
+    if (placementFirst) description = copyPt.schedulePlacementTestDefineStageOrGetKnowSchool;
+    else
+      description = hasHistory
+        ? copyPt.leadScheduleAnotherIfNeeded
         : copyPt.scheduleTrialGetKnowSchoolMeetingsWillAppearHere;
   }
   return (
-    <div className={styles.empty}>
+    <div className={styles.nextStep}>
       <CalendarDays aria-hidden="true" />
-      <h3>{candidate.status === "WAITING" ? copyPt.theFirstDateStartsHere : copyPt.noSchedule2}</h3>
-      <p>{description}</p>
+      <div>
+        <h3>{title}</h3>
+        <p>{description}</p>
+      </div>
+      {active && children}
+    </div>
+  );
+}
+
+function ScheduleActions({
+  candidate,
+  onSchedule,
+  quiet = false,
+}: {
+  candidate: Candidate;
+  onSchedule: (kind: ScheduleKind) => void;
+  quiet?: boolean;
+}): ReactJSX.Element {
+  const placements = candidate.visits.filter((visit) => visit.kind === "PLACEMENT");
+  const placementOpen = placements.some((visit) => visit.status === "SCHEDULED");
+  const offerPlacement = candidate.englishExperience === "SOME" && !placementOpen;
+  // The placement test defines the stage, so it leads while the stage is still unknown.
+  const placementLeads = offerPlacement && !candidate.stageId;
+  const variant = (leads: boolean): "primary" | "secondary" | "ghost" => {
+    if (quiet) return "ghost";
+    return leads ? "primary" : "secondary";
+  };
+  const size = quiet ? "sm" : "compact-responsive";
+  const buttons = [
+    offerPlacement && (
+      <Button
+        key="placement"
+        variant={variant(placementLeads)}
+        size={size}
+        onClick={() => onSchedule("placement")}
+      >
+        <CalendarPlus />
+        {placements.length > 0 ? copyPt.newPlacementTest : copyPt.schedulePlacementTest}
+      </Button>
+    ),
+    <Button
+      key="trial"
+      variant={variant(!placementLeads)}
+      size={size}
+      onClick={() => onSchedule("trial")}
+    >
+      <CalendarPlus />
+      {copyPt.scheduleTrial}
+    </Button>,
+  ];
+  return (
+    <div
+      className={styles.scheduleActions}
+      data-quiet={quiet || undefined}
+      role="group"
+      aria-label={copyPt.leadScheduleAnother}
+    >
+      {placementLeads ? buttons : buttons.toReversed()}
     </div>
   );
 }
@@ -128,24 +233,35 @@ function VisitDialogs({
   );
 }
 
+function canUploadTest(visit: Visit, candidate: Candidate): boolean {
+  return (
+    candidate.status === "WAITING" &&
+    !visit.assessment &&
+    !["CANCELLED", "ABSENT"].includes(visit.status) &&
+    placementHasStarted(visit)
+  );
+}
+
 function CandidateVisitItem({
   visit,
   candidate,
+  featured = false,
   onAction,
   onPlacement,
 }: {
   visit: Visit;
   candidate: Candidate;
+  featured?: boolean;
   onAction: (action: VisitAction) => void;
   onPlacement: (placement: { id: string; upload: boolean }) => void;
 }): ReactJSX.Element {
-  const canUpload =
-    candidate.status === "WAITING" &&
-    !visit.assessment &&
-    !["CANCELLED", "ABSENT"].includes(visit.status) &&
-    placementHasStarted(visit);
+  const canUpload = canUploadTest(visit, candidate);
   return (
-    <li className={styles.event} data-inactive={visit.status === "CANCELLED" || undefined}>
+    <li
+      className={styles.event}
+      data-featured={featured || undefined}
+      data-inactive={visit.status === "CANCELLED" || undefined}
+    >
       <EventMain visit={visit} candidate={candidate} onAction={onAction} />
       {visit.needsReschedule && (
         <ToastAlert variant="warning">
@@ -158,9 +274,62 @@ function CandidateVisitItem({
         visit={visit}
         candidate={candidate}
         canUpload={canUpload}
+        emphasis={featured ? "primary" : "default"}
         onAction={onAction}
         onPlacement={onPlacement}
       />
+    </li>
+  );
+}
+
+/** A compact line for every meeting other than the next one: rare, but it keeps its actions. */
+function VisitRow({
+  visit,
+  candidate,
+  onAction,
+  onPlacement,
+}: {
+  visit: Visit;
+  candidate: Candidate;
+  onAction: (action: VisitAction) => void;
+  onPlacement: (placement: { id: string; upload: boolean }) => void;
+}): ReactJSX.Element {
+  const isPlacement = visit.kind === "PLACEMENT";
+  const status = isPlacement
+    ? placementStatus(visit)
+    : { label: visitLabels[visit.status], variant: variants[visit.status] };
+  const canUpload = canUploadTest(visit, candidate);
+  return (
+    <li className={styles.historyRow} data-inactive={visit.status === "CANCELLED" || undefined}>
+      <time dateTime={dateOnly(visit.date)} aria-label={dateLabel(visit.date)}>
+        {new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "short", timeZone: "UTC" })
+          .format(visit.date)
+          .replace(".", "")
+          .replace(" de ", " ")}
+      </time>
+      <div className={styles.historyBody}>
+        <p>{isPlacement ? copyPt.placementTest : copyPt.trialLesson}</p>
+        <span>
+          {visit.startTime}–{visit.endTime} · {visit.teacherName ?? copyPt.teacherTbd}
+        </span>
+      </div>
+      <Badge variant={status.variant}>{status.label}</Badge>
+      {visit.needsReschedule && (
+        <p className={styles.historyWarning}>{copyPt.theMeetingChangedOrWasLeftWithoutATeacher}</p>
+      )}
+      <div className={styles.historyActions}>
+        <EventFooterAction
+          {...{ visit, candidate, canUpload, onAction, onPlacement }}
+          emphasis="quiet"
+        />
+        {!isPlacement && visit.status !== "CANCELLED" && (
+          <VisitMenu
+            visit={visit}
+            canReschedule={candidate.status === "WAITING"}
+            onAction={onAction}
+          />
+        )}
+      </div>
     </li>
   );
 }
@@ -234,23 +403,28 @@ function EventContent({
   );
 }
 
+type Emphasis = "primary" | "default" | "quiet";
+const placementVariants = { primary: "primary", default: "secondary", quiet: "ghost" } as const;
+
 function EventFooter({
   visit,
   candidate,
   canUpload,
+  emphasis,
   onAction,
   onPlacement,
 }: {
   visit: Visit;
   candidate: Candidate;
   canUpload: boolean;
+  emphasis: Emphasis;
   onAction: (action: VisitAction) => void;
   onPlacement: (placement: { id: string; upload: boolean }) => void;
 }): ReactJSX.Element {
   return (
     <div className={styles.eventFooter}>
       <EventNextStep visit={visit} />
-      <EventFooterAction {...{ visit, candidate, canUpload, onAction, onPlacement }} />
+      <EventFooterAction {...{ visit, candidate, canUpload, emphasis, onAction, onPlacement }} />
     </div>
   );
 }
@@ -259,20 +433,23 @@ function EventFooterAction({
   visit,
   candidate,
   canUpload,
+  emphasis,
   onAction,
   onPlacement,
 }: {
   visit: Visit;
   candidate: Candidate;
   canUpload: boolean;
+  emphasis: Emphasis;
   onAction: (action: VisitAction) => void;
   onPlacement: (placement: { id: string; upload: boolean }) => void;
 }): ReactJSX.Element | null {
+  const size = emphasis === "quiet" ? "sm" : "compact-responsive";
   if (visit.kind === "PLACEMENT")
     return (
       <Button
-        variant="secondary"
-        size="compact-responsive"
+        variant={placementVariants[emphasis]}
+        size={size}
         onClick={() => onPlacement({ id: visit.id, upload: canUpload })}
       >
         {canUpload ? <FileUp /> : <ArrowUpRight />}
@@ -280,10 +457,11 @@ function EventFooterAction({
       </Button>
     );
   if (visit.status === "CANCELLED") return null;
+  const pendingRecord = visit.status === "SCHEDULED" && emphasis === "primary";
   return (
     <Button
-      variant="ghost"
-      size="compact-responsive"
+      variant={pendingRecord ? "primary" : "ghost"}
+      size={size}
       onClick={() => onAction({ kind: "outcome", visit })}
     >
       {visit.status === "SCHEDULED" ? copyPt.registerAttendance : copyPt.viewLog}

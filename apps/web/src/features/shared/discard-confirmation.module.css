@@ -1,0 +1,81 @@
+/* The discard confirmation lives inside the dialog being closed: a veil pauses the form and a
+   panel rises over the footer. Nothing stacks a second modal. */
+.layer {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  border-radius: inherit;
+}
+
+.veil {
+  position: absolute;
+  inset: 0;
+  background: color-mix(in oklab, var(--popover) 72%, transparent);
+  animation: discard-veil var(--lz-duration-base) var(--lz-ease-standard) both;
+}
+
+.panel {
+  --focus-gap: var(--popover);
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+  padding: 16px 24px;
+  border-top: 1px solid var(--border);
+  background: var(--popover);
+  box-shadow: 0 -12px 32px -16px color-mix(in oklab, var(--foreground) 28%, transparent);
+  animation: discard-rise var(--lz-duration-slow) cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.message {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  flex: 1 1 18rem;
+}
+
+.title {
+  font-size: var(--lz-text-control);
+  font-weight: 600;
+  color: var(--foreground);
+}
+
+.description {
+  font-size: var(--lz-text-caption);
+  line-height: var(--lz-leading-caption);
+  color: var(--muted-foreground);
+  text-wrap: pretty;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-left: auto;
+}
+
+@keyframes discard-veil {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes discard-rise {
+  from {
+    opacity: 0;
+    transform: translateY(100%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .panel {
+    animation: discard-veil var(--lz-duration-fast) linear both;
+  }
+}

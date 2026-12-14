@@ -60,7 +60,7 @@ export async function scheduleMethods(
     where: {
       active: true,
       deletedAt: null,
-      code: { in: material.schedule.map((line) => line.method) },
+      code: { in: material.schedule.flatMap((line) => (line.method ? [line.method] : [])) },
     },
     select: { code: true, allowsExternalInstallments: true },
   });
@@ -81,6 +81,9 @@ export function plannedTerms(
   plannedCardFeeCents?: number;
 } {
   if (!line) return {};
+  // Without a method the line is only a due date and an amount: nothing is charged on top.
+  if (!line.method)
+    return { plannedExternalInstallments: 1, plannedCardFeePct: 0, plannedCardFeeCents: 0 };
   const method = methods.find((entry) => entry.code === line.method);
   if (!method || (!method.allowsExternalInstallments && line.externalInstallments !== 1))
     throw badRequest("Confira a forma de pagamento e as parcelas de crédito previstas.");

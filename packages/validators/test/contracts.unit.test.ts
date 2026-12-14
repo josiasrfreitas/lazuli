@@ -6,6 +6,7 @@ import {
   createMonthlyContractInputSchema,
   listContractsInputSchema,
 } from "../src/contracts.js";
+import { payerCreateInputSchema } from "../src/finance.js";
 
 const VALID_INPUT = {
   commandId: "00000000-0000-4000-8000-000000000001",
@@ -303,4 +304,59 @@ void describe("special installment count", () => {
       );
     });
   }
+});
+
+void describe("book schedule payment method", () => {
+  void it("leaves the method for the payment registration", () => {
+    const schedule = [{ externalInstallments: 1 }, { method: "PIX", externalInstallments: 1 }];
+    const parsed = createMonthlyContractInputSchema.parse({
+      ...VALID_INPUT,
+      material: { ...VALID_INPUT.material, schedule },
+    });
+    assert.deepEqual(
+      parsed.material?.schedule?.map((line) => line.method),
+      [undefined, "PIX"],
+    );
+  });
+
+  void it("needs a method before card installments or a fee", () => {
+    for (const line of [{ externalInstallments: 2 }, { externalInstallments: 1, cardFeePct: 3 }]) {
+      const result = createMonthlyContractInputSchema.safeParse({
+        ...VALID_INPUT,
+        material: { ...VALID_INPUT.material, schedule: [line] },
+      });
+      assert.equal(result.success, false);
+      assert.match(result.error?.issues[0]?.message ?? "", /forma de pagamento/);
+    }
+  });
+});
+
+void describe("payer documents", () => {
+  const payer = { name: "Maria", phone: "(11) 91234-5678" };
+
+  void it("accepts an RG beside a CPF", () => {
+    const parsed = payerCreateInputSchema.safeParse({
+      ...payer,
+      documentType: "CPF",
+      documentNumber: "529.982.247-25",
+      additionalRg: "12.345.678-X",
+    });
+    assert.equal(parsed.success, true);
+  });
+
+  void it("keeps an RG without CPF in the document pair", () => {
+    assert.equal(
+      payerCreateInputSchema.safeParse({ ...payer, documentType: "RG", documentNumber: "1234567" })
+        .success,
+      true,
+    );
+    const misplaced = payerCreateInputSchema.safeParse({
+      ...payer,
+      documentType: "RG",
+      documentNumber: "1234567",
+      additionalRg: "7654321",
+    });
+    assert.equal(misplaced.success, false);
+    assert.deepEqual(misplaced.error?.issues[0]?.path, ["additionalRg"]);
+  });
 });

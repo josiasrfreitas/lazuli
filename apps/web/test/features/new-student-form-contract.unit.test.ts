@@ -109,3 +109,16 @@ void describe("new-student form contract", () => {
     assert.match(minor, /aria-required="true"[^>]*name="guardianName"/u);
   });
 });
+
+void it("masks both student and guardian documents when reopening a registration", () => {
+  const markup = render({
+    fields: {
+      ...initialNewStudentState.fields,
+      rg: "492321413",
+      guardianRg: "01234567x",
+      cpf: "12345678901",
+    },
+  });
+  for (const value of ["49.232.141-3", "01.234.567-X", "123.456.789-01"])
+    assert.ok(markup.includes(`value="${value}"`));
+});

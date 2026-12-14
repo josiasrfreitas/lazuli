@@ -1,0 +1,90 @@
+/* Onboarding hint: a quiet info control that, until read, carries a small pulsing dot. */
+.lz-hint {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 999px;
+  color: var(--muted-foreground);
+  cursor: pointer;
+  transition:
+    color var(--lz-duration-fast) var(--lz-ease-standard),
+    background-color var(--lz-duration-fast) var(--lz-ease-standard);
+}
+.lz-hint svg {
+  width: 1rem;
+  height: 1rem;
+}
+.lz-hint:hover,
+.lz-hint[data-popup-open] {
+  color: var(--interactive);
+  background: color-mix(in oklch, var(--interactive) 10%, transparent);
+}
+.lz-hint:focus-visible {
+  outline: none;
+  box-shadow: var(--lz-shadow-focus);
+}
+.lz-hint[data-state="new"] {
+  color: var(--interactive);
+}
+.lz-hint[data-state="new"]::after {
+  content: "";
+  position: absolute;
+  top: 0.0625rem;
+  right: 0.0625rem;
+  width: 0.4375rem;
+  height: 0.4375rem;
+  border-radius: 999px;
+  background: var(--interactive);
+  box-shadow: 0 0 0 2px var(--focus-gap, var(--background));
+  animation: lz-hint-pulse 2.4s var(--lz-ease-standard) infinite;
+}
+.lz-hint[data-state="seen"]::after {
+  animation: none;
+}
+.lz-hint-panel {
+  display: grid;
+  justify-items: start;
+  gap: 0.5rem;
+}
+.lz-hint-title {
+  font-size: var(--lz-text-control);
+  font-weight: 600;
+  color: var(--heading);
+}
+.lz-hint-body {
+  display: grid;
+  gap: 0.5rem;
+  font-size: var(--lz-text-caption);
+  line-height: var(--lz-leading-caption);
+  color: var(--muted-foreground);
+}
+.lz-hint-body strong {
+  font-weight: 600;
+  color: var(--foreground);
+}
+.lz-hint-panel > :last-child {
+  margin-top: 0.25rem;
+}
+
+@keyframes lz-hint-pulse {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 2px var(--focus-gap, var(--background)),
+      0 0 0 2px color-mix(in oklch, var(--interactive) 45%, transparent);
+  }
+  60% {
+    box-shadow:
+      0 0 0 2px var(--focus-gap, var(--background)),
+      0 0 0 7px color-mix(in oklch, var(--interactive) 0%, transparent);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lz-hint[data-state="new"]::after {
+    animation: none;
+  }
+}

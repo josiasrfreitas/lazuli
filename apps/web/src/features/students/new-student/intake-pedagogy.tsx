@@ -244,8 +244,8 @@ function PlacementPending({
   return (
     <EmptyState
       icon={<ClipboardCheck />}
-      title={copyPt.letsFinishThePlacementTest}
-      description={copyPt.studentAlreadyRegisteredSomeExperienceEnglishFollowAcademicRegistration}
+      title={copyPt.studentStageMissing}
+      description={copyPt.finishPlacementOnLeadToChooseClass}
       action={
         lead ? (
           <Button
@@ -290,7 +290,8 @@ function IntakeClassChoices({
 }: Pick<Props, "filters" | "classes" | "lead" | "draftRegistration" | "onCaptureLead"> & {
   waitingPlacement: boolean;
 }): ReactJSX.Element {
-  if (filters.entryPeriod === "NEXT" || (!waitingPlacement && filters.stageId))
+  if (waitingPlacement) return <PlacementPending {...{ lead, draftRegistration, onCaptureLead }} />;
+  if (filters.entryPeriod === "NEXT" || filters.stageId)
     return (
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <IntakeClasses {...classes} />
@@ -299,19 +300,11 @@ function IntakeClassChoices({
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <div className="flex flex-1 items-center justify-center rounded-lg border border-dashed border-border bg-muted/30">
-        {waitingPlacement ? (
-          <PlacementPending
-            lead={lead}
-            draftRegistration={draftRegistration}
-            onCaptureLead={onCaptureLead}
-          />
-        ) : (
-          <EmptyState
-            icon={<CalendarDays />}
-            title={copyPt.letsFindTheGang}
-            description={copyPt.chooseAboveStageExploreClassesSchedulesAvailable}
-          />
-        )}
+        <EmptyState
+          icon={<CalendarDays />}
+          title={copyPt.letsFindTheGang}
+          description={copyPt.chooseAboveStageExploreClassesSchedulesAvailable}
+        />
       </div>
     </div>
   );

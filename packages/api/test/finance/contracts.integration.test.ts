@@ -261,9 +261,14 @@ async function statusFilterPagesWithoutLoadingEveryRow(): Promise<void> {
   const { payer, values } = await fixture();
   const created: string[] = [];
   for (let index = 0; index < 26; index += 1) {
+    // One student per contract: each contract sells the same book.
+    const student = await db.student.create({
+      data: { fullName: `${PREFIX}status page ${index}`, status: "ACTIVE" },
+    });
     const contract = await db.$transaction((tx) =>
       finance(tx, ADMIN.id).createMonthlyContract({
         ...values,
+        studentId: student.id,
         commandId: randomUUID(),
         agreedOn: "2026-04-15",
         startsOn: "2026-10-15",

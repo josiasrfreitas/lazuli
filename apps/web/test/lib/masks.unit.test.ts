@@ -1,7 +1,14 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { maskDateBR, maskPhoneBR, maskTime24, parseDateBR } from "../../src/lib/masks.js";
+import {
+  maskRgBR,
+  maskCpfBR,
+  maskDateBR,
+  maskPhoneBR,
+  maskTime24,
+  parseDateBR,
+} from "../../src/lib/masks.js";
 
 const FULL_DATE = "02/09/2008";
 
@@ -72,4 +79,19 @@ void it("formats time as HH:mm while preserving partial input", () => {
   ]) {
     assert.equal(maskTime24(raw ?? ""), expected);
   }
+});
+
+void it("groups common RG numbers and leaves other state formats intact", () => {
+  assert.equal(maskRgBR("492321413"), "49.232.141-3");
+  assert.equal(maskRgBR("01234567x"), "01.234.567-X");
+  assert.equal(maskRgBR("49.232.141-"), "49232141");
+  assert.equal(maskRgBR("49.232.141-34"), "4923214134");
+  for (const value of ["", "1234567", "MG-12.345.678", "12345678901", "12.345.678-X"])
+    assert.equal(maskRgBR(value), value);
+});
+
+void it("formats CPF progressively without silently truncating invalid input", () => {
+  assert.equal(maskCpfBR("12345"), "123.45");
+  assert.equal(maskCpfBR("12345678901"), "123.456.789-01");
+  assert.equal(maskCpfBR("123456789012"), "123456789012");
 });

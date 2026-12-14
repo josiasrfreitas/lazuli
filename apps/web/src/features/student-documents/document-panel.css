@@ -7,8 +7,6 @@
   overflow-y: auto;
   scrollbar-width: none;
   padding: 1rem;
-  background: var(--background);
-  color: var(--foreground);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
 }
@@ -51,7 +49,7 @@
 
 @media (min-width: 901px) {
   [id="student-document-panel"] {
-    flex-basis: 42%;
+    flex-basis: 39%;
     min-height: min(28.125rem, calc(100dvh - 18rem));
     gap: 0.75rem;
   }
@@ -72,5 +70,18 @@
   to {
     opacity: 0;
     transform: translateX(12px);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [id="student-document-panel"] > :not(header),
+  [id="student-document-panel"] li {
+    animation: document-content-enter var(--lz-duration-base) var(--lz-ease-standard);
+  }
+}
+@keyframes document-content-enter {
+  from {
+    opacity: 0.5;
+    transform: translateY(0.25rem);
   }
 }

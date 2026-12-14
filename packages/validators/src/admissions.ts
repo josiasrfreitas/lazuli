@@ -7,6 +7,9 @@ import { studentCreateInputSchema } from "./student.js";
 
 const MAX_STATUSES = 3;
 const MAX_INTERESTS = 4;
+/** Every lead source plus "UNSPECIFIED" for leads registered without one. */
+export const leadSourceFilterSchema = z.enum([...leadSourceSchema.options, "UNSPECIFIED"]);
+const MAX_SOURCES = leadSourceFilterSchema.options.length;
 const MAX_CALENDAR_SPAN_MS = 518_400_000;
 
 const MAX_NAME = 160;
@@ -52,6 +55,7 @@ export const admissionListSchema = z
       .max(MAX_STATUSES)
       .default(["WAITING"]),
     interests: z.array(leadInterestSchema).max(MAX_INTERESTS).default([]),
+    sources: z.array(leadSourceFilterSchema).max(MAX_SOURCES).default([]),
     unlinkedOnly: z.boolean().default(false),
     page: z.number().int().min(1).default(1),
     pageSize: z.number().int().min(1).max(MAX_PAGE_SIZE).default(DEFAULT_PAGE_SIZE),
