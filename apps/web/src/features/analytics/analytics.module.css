@@ -1,0 +1,131 @@
+/*
+ * The Analytics page in composition A. The workshop's column is 48rem wide for reading a chat;
+ * fixed views are scanned side by side, so the grid takes the page's width (up to 112rem) and lays
+ * out one, two or three columns by the room it has. A wide view (a long table) spans two columns
+ * when there are at least two; a full view (a chart over twelve months) spans the row. Dense flow
+ * lets a narrow card fill the hole a wide one leaves.
+ */
+.content {
+  container-type: inline-size;
+  width: 100%;
+  max-width: 112rem;
+  margin: 0 auto;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  padding: 0 1.5rem 0.75rem;
+}
+
+.toolbarEnd {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-inline-start: auto;
+}
+
+.grid {
+  --columns: 1;
+  display: grid;
+  grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+  grid-auto-flow: row dense;
+  align-items: start;
+  gap: 1rem;
+  padding: 0.25rem 1.5rem 1.5rem;
+}
+
+/* A full view, or the only view of a module, takes the whole row. */
+.full,
+.grid > .card:only-child {
+  grid-column: 1 / -1;
+}
+
+@container (min-width: 56rem) {
+  .grid {
+    --columns: 2;
+  }
+
+  .wide {
+    grid-column: span 2;
+  }
+}
+
+@container (min-width: 84rem) {
+  .grid {
+    --columns: 3;
+  }
+}
+
+.card {
+  --focus-gap: var(--card);
+  --lz-shadow-focus: 0 0 0 2px var(--focus-gap), 0 0 0 4px var(--ring);
+  --lz-shadow-focus-invalid: 0 0 0 2px var(--focus-gap), 0 0 0 4px var(--destructive);
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: 1rem;
+  min-width: 0;
+  padding: 1rem 1.125rem 1.125rem;
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+  background: var(--card);
+  transition: background-color var(--lz-duration-base) var(--lz-ease-standard);
+}
+
+/* Hover: a half tone step towards the surface above, never a shadow (only floating things cast). */
+@media (hover: hover) {
+  .card:hover {
+    background: color-mix(in oklab, var(--card) 70%, var(--popover));
+  }
+}
+
+/* While new numbers load, a thin line sweeps along the top edge; old values stay readable. */
+.card::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--interactive), transparent);
+  opacity: 0;
+  transform: translateX(-100%);
+  transition: opacity var(--lz-duration-base) var(--lz-ease-standard);
+  pointer-events: none;
+}
+
+.card[data-busy="true"]::before {
+  opacity: 1;
+  animation: sweep 1.2s var(--lz-ease-standard) infinite;
+}
+
+@keyframes sweep {
+  to {
+    transform: translateX(100%);
+  }
+}
+
+.single {
+  color: var(--heading);
+  font-size: var(--lz-text-control);
+  font-weight: 600;
+}
+
+@media (max-width: 1023px) {
+  .toolbar,
+  .grid {
+    padding-inline: 1rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card {
+    transition: none;
+  }
+
+  .card[data-busy="true"]::before {
+    animation: none;
+    transform: none;
+  }
+}

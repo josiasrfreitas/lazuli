@@ -9,9 +9,6 @@ import { withWorkspaceAllocationLock } from "./workspace-metadata.mjs";
 
 const DEFAULT_CADDY_ADMIN_PORT = 2019;
 const DEFAULT_CADDY_HTTP_PORT = 80;
-const CADDY_ADMIN_PORT = Number(process.env.LAZULI_CADDY_ADMIN_PORT ?? DEFAULT_CADDY_ADMIN_PORT);
-const CADDY_HTTP_PORT = Number(process.env.LAZULI_CADDY_HTTP_PORT ?? DEFAULT_CADDY_HTTP_PORT);
-const CADDY_ADMIN_URL = `http://127.0.0.1:${CADDY_ADMIN_PORT}`;
 const CADDY_CONFIG_NAME = "lazuli-caddy.json";
 const CADDY_SERVER_NAME = "lazuli_storybook_proxy_v1";
 const LEGACY_CADDY_SERVER_NAME = "lazuli";
@@ -26,7 +23,19 @@ const PROCESS_STOP_TIMEOUT_MS = 1000;
 const PROCESS_STOP_POLL_MS = 25;
 const PROCESS_IDENTITY_CHANGED = "process identity changed; lease preserved";
 const HTTP_SERVER_ERROR_START = 500;
-const CADDY_HTTP_LISTENERS = [`127.0.0.1:${CADDY_HTTP_PORT}`, `[::1]:${CADDY_HTTP_PORT}`];
+
+function caddyAdminPort() {
+  return Number(process.env.LAZULI_CADDY_ADMIN_PORT ?? DEFAULT_CADDY_ADMIN_PORT);
+}
+
+function caddyHttpPort() {
+  return Number(process.env.LAZULI_CADDY_HTTP_PORT ?? DEFAULT_CADDY_HTTP_PORT);
+}
+
+function caddyHttpListeners() {
+  const port = caddyHttpPort();
+  return [`127.0.0.1:${port}`, `[::1]:${port}`];
+}
 
 function sharedStateDirectory(root) {
   if (process.env.LAZULI_PROXY_STATE_DIR) return path.resolve(process.env.LAZULI_PROXY_STATE_DIR);
@@ -43,20 +52,21 @@ function request(url, options = {}) {
 }
 
 function caddyAdminRequest(pathname, options = {}) {
-  return request(`${CADDY_ADMIN_URL}${pathname}`, {
+  const origin = `http://127.0.0.1:${caddyAdminPort()}`;
+  return request(`${origin}${pathname}`, {
     ...options,
-    headers: { origin: CADDY_ADMIN_URL, ...options.headers },
+    headers: { origin, ...options.headers },
   });
 }
 
 function caddyConfiguration(routes) {
   return {
-    admin: { listen: `127.0.0.1:${CADDY_ADMIN_PORT}` },
+    admin: { listen: `127.0.0.1:${caddyAdminPort()}` },
     apps: {
       http: {
         servers: {
           [CADDY_SERVER_NAME]: {
-            listen: CADDY_HTTP_LISTENERS,
+            listen: caddyHttpListeners(),
             automatic_https: { disable: true },
             routes: [
               {
@@ -221,7 +231,7 @@ async function caddyConfigurationFromAdmin() {
 function caddyIsManaged(configuration) {
   const server = managedServer(configuration);
   return (
-    CADDY_HTTP_LISTENERS.every((listener) => server?.listen?.includes(listener)) &&
+    caddyHttpListeners().every((listener) => server?.listen?.includes(listener)) &&
     server.routes?.some((route) => route["@id"] === CADDY_ROUTE_MARKER)
   );
 }
@@ -266,9 +276,9 @@ function managedServerName(configuration) {
 
 function caddyStartError(detail = "") {
   if (/permission denied|operation not permitted|eacces|bind.*permission/iu.test(detail)) {
-    return `Caddy could not bind a local listener on port ${CADDY_HTTP_PORT} because permission was denied. Lazuli requires its canonical local URLs on port 80; grant Caddy permission to bind that port and retry.`;
+    return `Caddy could not bind a local listener on port ${caddyHttpPort()} because permission was denied. Lazuli requires its canonical local URLs on port 80; grant Caddy permission to bind that port and retry.`;
   }
-  return `Caddy could not start because a local listener on port ${CADDY_HTTP_PORT} or its admin port ${CADDY_ADMIN_PORT} is occupied. Free the port and retry.`;
+  return `Caddy could not start because a local listener on port ${caddyHttpPort()} or its admin port ${caddyAdminPort()} is occupied. Free the port and retry.`;
 }
 
 async function startCaddy(configurationPath) {
@@ -317,7 +327,7 @@ async function reconcileExistingCaddy(configuration) {
   const legacyServerName = caddyIsLegacyManaged(configuration);
   if (legacyServerName === null) {
     throw new Error(
-      `Caddy's admin API on 127.0.0.1:${CADDY_ADMIN_PORT} belongs to another configuration. Lazuli will not replace it; stop that Caddy instance or configure it separately.`,
+      `Caddy's admin API on 127.0.0.1:${caddyAdminPort()} belongs to another configuration. Lazuli will not replace it; stop that Caddy instance or configure it separately.`,
     );
   }
   await migrateLegacyCaddy(configuration, legacyServerName);
@@ -335,7 +345,7 @@ async function migrateLegacyCaddy(configuration, serverName) {
   const responseBody = await response.text();
   const detail = responseBody.trim();
   throw new Error(
-    `Lazuli's Caddy listener could not migrate to 127.0.0.1:${CADDY_HTTP_PORT} (${response.status}${detail ? `: ${detail}` : ""}). Free port ${CADDY_HTTP_PORT}, ensure Caddy may bind it, and retry.`,
+    `Lazuli's Caddy listener could not migrate to 127.0.0.1:${caddyHttpPort()} (${response.status}${detail ? `: ${detail}` : ""}). Free port ${caddyHttpPort()}, ensure Caddy may bind it, and retry.`,
   );
 }
 
@@ -378,7 +388,7 @@ async function reloadCaddy(leases) {
 async function routeAvailability(lease) {
   if (!caddyIsManaged(await caddyConfigurationFromAdmin())) return "Caddy is not available";
   try {
-    const response = await request(`http://127.0.0.1:${CADDY_HTTP_PORT}`, {
+    const response = await request(`http://127.0.0.1:${caddyHttpPort()}`, {
       headers: { host: lease.hostname },
     });
     return response.status < HTTP_SERVER_ERROR_START

@@ -1,3 +1,4 @@
+import { readPendingWork } from "./pending-work.js";
 import {
   pedagogicalRetentionTeachers,
   pedagogicalRetention,
@@ -69,6 +70,7 @@ export const dashboardRouter = router({
       ...(input?.month ? { month: input.month } : {}),
     }),
   ),
+  pendingWork: adminProcedure.query(({ ctx }) => readPendingWork(ctx)),
   pending: adminProcedure
     .input(
       z.object({
