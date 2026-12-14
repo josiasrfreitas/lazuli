@@ -1,3 +1,4 @@
+import { readClassLabels } from "../classes/read-labels.js";
 import { saoPauloDateOnly } from "@lazuli/domain";
 import { z } from "@lazuli/validators";
 import type { leadSourceLabels } from "@lazuli/validators";
@@ -158,9 +159,9 @@ export const schoolRetention = adminProcedure
     return { renewal: renewal!, periods, origins, cutoff };
   });
 
-export const teachingActivity = adminProcedure.input(yearInput).query(({ ctx, input }) => {
+export const teachingActivity = adminProcedure.input(yearInput).query(async ({ ctx, input }) => {
   const today = saoPauloDateOnly(ctx.now ?? new Date());
-  return ctx.db.$queryRaw<
+  const rows = await ctx.db.$queryRaw<
     {
       id: string;
       name: string;
@@ -191,6 +192,15 @@ export const teachingActivity = adminProcedure.input(yearInput).query(({ ctx, in
    AND (e.exit_date IS NULL OR e.exit_date > least(p.end_date,${today}::date))
  WHERE c.deleted_at IS NULL AND c.year=${input.year} AND p.start_date <= ${today}::date
  GROUP BY c.id,s.pending,m.marked,m.present ORDER BY pending DESC,name,c.id`;
+  const labels = await readClassLabels(
+    ctx.db,
+    rows.map((row) => row.id),
+  );
+  return rows.map((row) => ({
+    ...row,
+    name: labels.get(row.id)!.local,
+    modelLabel: labels.get(row.id)!.model,
+  }));
 });
 
 export const placementDemand = adminProcedure.query(({ ctx }) => {

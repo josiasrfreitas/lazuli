@@ -21,7 +21,7 @@ const MONTHS_PER_YEAR = 12;
 
 type WeeklyRows = RouterOutputs["dashboard"]["weeklyAttendance"];
 type AttendanceTrendProps = {
-  rows: WeeklyRows;
+  rows: Pick<WeeklyRows[number], "week" | "classId" | "present" | "marked">[];
   group: string;
 };
 

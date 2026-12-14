@@ -1,4 +1,6 @@
+import { rejection } from "../../catalog/rejection.js";
 import type { PendingSnapshot } from "../../dashboard/index.js";
+import { modelClassRows } from "../../catalog/class-labels.js";
 import type { AppliedPeriod, Row } from "../../catalog/definition.js";
 import { MAX_GROUPS } from "../../catalog/datasets/receivables.js";
 import type { CatalogResult } from "../../catalog/run.js";
@@ -42,7 +44,7 @@ function columnsFor(input: FactRequest): ResultColumn[] {
   return columns;
 }
 export function projectFacts(input: Projection, all: Row[]): CatalogResult {
-  if (all.length > MAX_GROUPS) return { status: "invalid", message: "Consulta indisponível." };
+  if (all.length > MAX_GROUPS) return rejection("too_many_groups");
   const coverage = queueCoverage(input, all);
   const item = input.dataset;
   const period: AppliedPeriod = input.period
@@ -126,7 +128,7 @@ function projectModel({
         .map(({ name }) => name),
       ...formulas.map(({ name }) => name),
     ],
-    rows: safe ? all : [],
+    rows: safe ? modelClassRows(all) : [],
     limit: input.limit,
     aggregated: safe,
   });

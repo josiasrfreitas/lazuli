@@ -1,6 +1,24 @@
 import { sql, type RawBuilder } from "kysely";
 import { terms, dimension } from "./definitions.js";
+export const classAttributes = [
+  dimension("semestre_turma", ["Semestre da turma", "category", "Semestre da turma do evento"]),
+  dimension("professor", [
+    "Professor",
+    "entity",
+    "Docente habitual da turma na data do fato, exibido só na escola",
+  ]),
+  dimension("formato_turma", ["Formato da turma", "category", "Presencial ou on-line"]),
+  dimension("horario_turma", ["Horário da turma", "category", "Dias e horários da turma"]),
+  dimension("estagio_turma", ["Estágio da turma", "category", "Código do estágio comum da turma"]),
+  dimension("trilha_turma", ["Trilha da turma", "category", "Trilha do estágio comum da turma"]),
+] as const;
 export const common = [
+  ...classAttributes,
+  dimension("pagador_contrato", [
+    "Pagador do contrato",
+    "entity",
+    "Pagador do contrato vigente do aluno",
+  ]),
   dimension("mes", ["Mês", "time", terms["Período letivo e mês de competência"].description]),
   dimension("ano", ["Ano", "time", terms["Horário de negócio"].description]),
   dimension("turma", [
@@ -176,6 +194,13 @@ export const keys = {
   mes: sql<string>`to_char(event.day,'YYYY-MM')`,
   ano: sql<string>`to_char(event.day,'YYYY')`,
   turma: sql<string>`school.turma`,
+  pagador_contrato: sql<string>`contract_payer.label`,
+  semestre_turma: sql<string>`attributes.semestre`,
+  professor: sql<string>`attributes.professor`,
+  formato_turma: sql<string>`attributes.formato`,
+  horario_turma: sql<string>`attributes.horario`,
+  estagio_turma: sql<string>`attributes.estagio`,
+  trilha_turma: sql<string>`attributes.trilha`,
   estagio: sql<string>`coalesce(school.estagio,'Sem estágio')`,
   trilha: sql<string>`coalesce(school.trilha,'Sem trilha')`,
   faixa_etaria: sql<string>`
@@ -204,8 +229,8 @@ export function classAtDate(
   matches: number;
 }> {
   return sql`
-    select count(*)::int matches,
-    case count(distinct c.id) when 0 then 'Sem turma' when 1 then 'Turma '||min(c.internal_code) else 'Várias turmas' end turma,
+    select count(*)::int matches, array_agg(distinct c.id) class_ids,
+    case count(distinct c.id) when 0 then 'Sem turma' when 1 then min(c.id::text) else 'Várias turmas' end turma,
     case when count(*)=1 then min(p.start_date) end start_date,
     case when count(*)=1 then min(stage.id::text) end stage_id,
     case when count(*)=1 then min(track.id::text) end track_id,

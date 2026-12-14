@@ -1,3 +1,6 @@
+import { rejection } from "../../catalog/rejection.js";
+import { explain } from "../exposure/rejection.js";
+import { pathsFor } from "../semantic/relationships.js";
 import type { OnAggregate } from "../query/compile.js";
 import { pendingLabels, permittedQueues } from "../../dashboard/index.js";
 import type { CatalogEntry } from "../../catalog/listing.js";
@@ -30,7 +33,10 @@ export async function executeChatDataset(
   const request = validateFacts({ staffUser: plan.access, client: "chat" }, input);
   const record = startAudit(input);
   call.calls.push(record);
-  if (!request) return refusal;
+  if (!request) {
+    const issue = explain(plan.access, input);
+    return { forInterface: issue, forModel: { code: issue.code, message: issue.message } };
+  }
   record.outcome = "error";
   if (!plan.read || call.simulate) return refusal;
   try {
@@ -41,6 +47,10 @@ export async function executeChatDataset(
       return { forInterface: result, forModel: result.model };
     }
     if (result.status !== "error") record.outcome = "denied";
+    if (result.status === "invalid" && result.code) {
+      const issue = rejection(result.code);
+      return { forInterface: issue, forModel: { code: issue.code, message: issue.message } };
+    }
   } catch {
     // Keep the same external refusal even when storage fails.
   }
@@ -130,7 +140,8 @@ export function chatSchema(
   if (!access) return closed({ pedido: fixed });
   const { fields, sources, axes } = available(access);
   const metrics = fields.map((metric) => metric.name);
-  const names = axes.map((axis) => axis.name);
+  const names: string[] = axes.map((axis) => axis.name);
+  names.push(...pathsFor(names));
   const node = { $ref: "#/$defs/node" };
   const period = closed({ from: text, to: text });
   const sort = closed({

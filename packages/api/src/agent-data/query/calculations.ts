@@ -6,6 +6,7 @@ import { canonical, type FactRequest } from "./request.js";
 
 type PartialColumn = { measure: FactMeasure; expression: ReturnType<typeof sql>; name: string };
 const partitions = new Map([
+  ["professor", "professor_id"],
   ["aluno", "aluno_id"],
   ["docente_responsavel", "docente_responsavel_id"],
   ["pagador", "pagador_id"],
@@ -47,7 +48,11 @@ export function calculations(input: FactRequest): {
       measures: selected,
       dimensions: input.groupBy.map((name) => {
         const field = dimensions.find((axis) => axis.name === canonical(name))!;
-        return { ...field, name, partitionKey: partitions.get(name) ?? name };
+        return {
+          ...field,
+          name,
+          partitionKey: field.localOnly ? name + "_id" : (partitions.get(name) ?? name),
+        };
       }),
       // Compute aggregates before the join. Each joined tuple has exactly one value per operand.
       resolve(name, fn) {

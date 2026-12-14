@@ -57,6 +57,8 @@ async function copy(
           projectFacts(request, [
             {
               mes: "2026-11",
+              "turma.professor": name,
+              "turma.professor_id": name,
               metodo: name,
               aluno: name,
               aluno_id: name,
@@ -79,10 +81,7 @@ async function copy(
 }
 
 void it("keeps two copies with different people, amounts and free-text methods indistinguishable in model and audit", async () => {
-  for (const groupBy of [
-    ["aluno", "pagador"],
-    ["mes", "metodo"],
-  ]) {
+  for (const groupBy of [["aluno", "pagador"], ["turma.professor"], ["mes", "metodo"]]) {
     const query = { ...input, groupBy };
     const first = await copy(query, 1);
     const second = await copy(query, 2);

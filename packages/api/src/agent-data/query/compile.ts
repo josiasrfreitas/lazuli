@@ -2,13 +2,24 @@ import { sql, type RawBuilder } from "kysely";
 import type { Row } from "../../catalog/definition.js";
 import { MAX_GROUPS } from "../../catalog/datasets/receivables.js";
 import { measures, type Fact } from "../semantic/facts/index.js";
-import { ageToday, classAtDate, keys, dimensions as axes } from "../semantic/dimensions.js";
+import { contractPayer, joinClassAttributes } from "../semantic/class-attributes.js";
+import {
+  classAttributes,
+  ageToday,
+  classAtDate,
+  keys,
+  dimensions as axes,
+} from "../semantic/dimensions.js";
 import type { FactScope } from "../semantic/facts/types.js";
 import { canonical, type FactRequest } from "./request.js";
 import { selectedFacts, isSnapshot } from "./plan.js";
 import { calculations } from "./calculations.js";
 export type OnAggregate = (fields: { axes: string[]; measures: string[] }) => void;
 type Scope = Omit<FactScope, "request"> & { request: FactRequest };
+const personIds = new Map([
+  ["professor", sql<string>`attributes.professor_id`],
+  ["pagador_contrato", sql<string>`contract_payer.id`],
+]);
 function groups(request: FactRequest): Map<string, RawBuilder<string>> {
   const result = new Map<string, RawBuilder<string>>();
   for (const name of request.groupBy) {
@@ -20,16 +31,16 @@ function groups(request: FactRequest): Map<string, RawBuilder<string>> {
     if (name === "estagio") result.set("stage_id", sql<string>`coalesce(school.stage_id,'')`);
     if (name === "trilha") result.set("track_id", sql<string>`coalesce(school.track_id,'')`);
     if (name === "pagador") result.set("pagador_id", sql<string>`event.payer_id::text`);
+    const relation = personIds.get(canonical(name));
+    if (relation) result.set(name + "_id", relation);
     if (name === "aluno") result.set("aluno_id", sql<string>`student.id::text`);
   }
   return result;
 }
-function schoolAtEvent(fact: Fact): ReturnType<typeof classAtDate> {
-  if (fact.name === "pagamento") return classAtDate(sql<Date>`event.payment_day`);
-  if (fact.name === "rematricula") {
-    return classAtDate(sql<Date>`event.origin_end`, sql`e.id=any(event.enrollment_ids)`);
-  }
-  return classAtDate();
+function relationshipDay(fact: Fact): RawBuilder<Date> {
+  if (fact.name === "pagamento") return sql<Date>`event.payment_day`;
+  if (fact.name === "rematricula") return sql<Date>`event.origin_end`;
+  return sql<Date>`event.day`;
 }
 
 function aggregate(
@@ -61,13 +72,10 @@ function aggregate(
     );
   const group = columns.length > 0 ? sql`group by ${sql.join([...dimensions.values()])}` : sql``;
   const source = fact.source(scope);
-  const school = needsClass(fact, dimensions)
-    ? sql`cross join lateral (${schoolAtEvent(fact)}) school`
-    : sql``;
   return sql<Row>`
     select ${sql.join([...columns, ...projection])}
     from ${source} left join "Student" student on student.id=event.student_id and student.deleted_at is null
-    ${school} where ${sql.join(where, sql` and `)} ${group}
+    ${relationships(fact, request)} where ${sql.join(where, sql` and `)} ${group}
   `;
 }
 
@@ -128,9 +136,10 @@ function orderBy(
   return order.length > 0 ? sql`order by ${sql.join(order)}` : sql``;
 }
 
+const pendingClass = sql<string>`coalesce(event.class_key,school.turma)`;
 function pendingGroups(result: Map<string, RawBuilder<string>>): void {
-  if (result.has("turma"))
-    result.set("turma", sql<string>`coalesce('Turma '||event.class_code,school.turma)`);
+  if (result.has("aluno.turma")) result.set("aluno.turma", pendingClass);
+  if (result.has("turma")) result.set("turma", pendingClass);
   if (result.has("estagio")) {
     result.set("estagio", sql<string>`coalesce(event.stage_code,school.estagio,'Sem estágio')`);
     result.set("stage_id", sql<string>`coalesce(event.direct_stage_id::text,school.stage_id,'')`);
@@ -151,7 +160,7 @@ function factGroups(fact: Fact, request: FactRequest): Map<string, RawBuilder<st
   }
   return dimensions;
 }
-function needsClass(fact: Fact, dimensions: Map<string, RawBuilder<string>>): boolean {
+function needsClass(fact: Fact, dimensions: ReadonlySet<string>): boolean {
   return (
     needsEnrollment(fact) ||
     (fact.name !== "interessado" &&
@@ -161,4 +170,25 @@ function needsClass(fact: Fact, dimensions: Map<string, RawBuilder<string>>): bo
 }
 function needsEnrollment(fact: Fact): boolean {
   return fact.name === "matricula" || fact.name === "chamada";
+}
+
+function relationships(fact: Fact, request: FactRequest): ReturnType<typeof sql> {
+  const axes = new Set(request.groupBy.map((name) => canonical(name)));
+  const derived = classAttributes.some((axis) => axes.has(axis.name));
+  const day = relationshipDay(fact);
+  const membership = fact.name === "rematricula" ? sql`e.id=any(event.enrollment_ids)` : undefined;
+  const payer = axes.has("pagador_contrato") ? contractPayer(day) : sql``;
+  const attributes = derived
+    ? joinClassAttributes(
+        fact.name === "pendencia"
+          ? sql`case when event.class_key is null then school.class_ids else array[event.class_id] end`
+          : sql`school.class_ids`,
+        day,
+      )
+    : sql``;
+  const school =
+    derived || needsClass(fact, axes)
+      ? sql`cross join lateral (${classAtDate(day, membership)}) school`
+      : sql``;
+  return sql`${school} ${attributes} ${payer}`;
 }

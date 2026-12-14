@@ -270,9 +270,9 @@ void it("reconciles the single annual transition and the distinct pending queue 
           ])
           .toSorted(),
         [
-          ["Turma " + TEST_PREFIX + "Transferida", "FACTBOOK", "Confirmou", "Não", 1],
-          ["Turma " + TEST_PREFIX + "Origem", "GRE64DASH", "Pendente", "Não", 1],
-          ["Turma " + TEST_PREFIX + "Origem", "GRE64DASH", "Pendente", "Sim", 1],
+          [TEST_PREFIX + "Portal Transferida", "FACTBOOK", "Confirmou", "Não", 1],
+          [TEST_PREFIX + "Portal Origem", "GRE64DASH", "Pendente", "Não", 1],
+          [TEST_PREFIX + "Portal Origem", "GRE64DASH", "Pendente", "Sim", 1],
           ["Várias turmas", "Sem estágio", "Não continua", "Não", 1],
         ].toSorted(),
       );
@@ -318,7 +318,7 @@ void it("reconciles the single annual transition and the distinct pending queue 
   assert.ok(
     transfer.rows.some(
       (row) =>
-        row.turma === "Turma " + TEST_PREFIX + "Transferida" &&
+        row.turma === TEST_PREFIX + "Portal Transferida" &&
         row.estagio === "FACTBOOK" &&
         row.situacao_rematricula === "Confirmou" &&
         row["rematricula.alunos"] === 1,

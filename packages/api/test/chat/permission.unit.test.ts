@@ -264,7 +264,7 @@ void it("plans a single local dataset answer without forwarding private rows or 
   assert.equal(prompts[0], prompts[1]);
   assert.match(prompts[0]!, /recebiveis/u);
 });
-void it("refuses unknown dimensions and missing permissions identically before reading", async () => {
+void it("refuses unknown dimensions and missing permissions before reading", async () => {
   const store = memoryChatStore();
   store.dataset = () => assert.fail("unexpected read");
   for (const [key, measure] of [
@@ -278,7 +278,7 @@ void it("refuses unknown dimensions and missing permissions identically before r
       { createModel: () => model, allowSimulatedProfile: true },
       store,
     )(systemAdminContext(), chatRequest({ question: QUESTION, viewAs: "restricted-admin" }));
-    assert.match(await response.text(), /Consulta indisponível/u);
+    assert.match(await response.text(), /not_permitted|unknown_axis/u);
     assert.equal(store.records.at(-1)?.toolCalls[0]?.outcome, "denied");
     assert.equal(model.doStreamCalls.length, 1);
   }
@@ -441,3 +441,47 @@ for (const reason of ["TimeoutError", "AbortError"]) {
     },
   );
 }
+
+void it("answers revenue and ticket by class, then by its professor locally", async () => {
+  const store = memoryChatStore();
+  const measures = ["parcela.previsto", "parcela.ticket"];
+  const model = scriptedChatModel(
+    ["turma", "professor"].map((axis) =>
+      datasetStep({ groupBy: [axis], measures, form: "table" }, USAGE),
+    ),
+  );
+  const respond = memoryResponder({ createModel: () => model }, store);
+  const { projectFacts, validateFacts } = await import("../../src/agent-data/index.js");
+  store.dataset = ({ staffUser }, input) => {
+    const request = validateFacts({ staffUser, client: "chat" }, input)!;
+    return Promise.resolve(
+      projectFacts(request, [
+        {
+          turma: "TC1-TER/QUI-18",
+          professor: "Docente de teste",
+          professor_id: SYSTEM_ADMIN.id,
+          "parcela.previsto": 600,
+          "parcela.ticket": 200,
+        },
+      ]),
+    );
+  };
+  const question = "receita por turma e ticket médio";
+  const first = await readUiChunks(await respond(systemAdminContext(), chatRequest({ question })));
+  assert.match(JSON.stringify(first), /TC1-TER\/QUI-18/u);
+  const start = store.startTurn;
+  store.startTurn = async (turn) => {
+    const state = await start(turn);
+    return state && { ...state, history: [{ role: "user", content: question }] };
+  };
+  const second = await readUiChunks(
+    await respond(
+      systemAdminContext(),
+      chatRequest({ question: "faz a coluna turma ser o professor dela" }),
+    ),
+  );
+  const body = JSON.stringify(second);
+  assert.match(body, /"professor":"Docente de teste"/u);
+  assert.match(body, /"form":"table"/u);
+  assert.doesNotMatch(JSON.stringify(model.doStreamCalls), /Docente de teste/u);
+});

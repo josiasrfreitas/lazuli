@@ -97,7 +97,7 @@ void it("reconciles split payments and later refunds with independent entry SQL 
       );
       const ratio = validateFacts(identity, {
         ...input,
-        groupBy: ["mes", "turma"],
+        groupBy: ["mes", "turma", "aluno.turma.professor", "turma.estagio.trilha"],
         measures: ["pagamento.recebido", "parcela.previsto"],
         expressions: [
           { as: "taxa", expr: { fn: "div", args: ["pagamento.recebido", "parcela.previsto"] } },
@@ -106,10 +106,15 @@ void it("reconciles split payments and later refunds with independent entry SQL 
       assert.ok(ratio);
       const result = await readFacts({ request: ratio, db, today });
       assert.deepEqual(
-        result.map((row) => [row.turma, row.taxa]),
+        result.map((row) => [
+          row.turma,
+          row["aluno.turma.professor"],
+          row["turma.estagio.trilha"],
+          row.taxa,
+        ]),
         [
-          ["Sem turma", 1],
-          ["Sem turma", null],
+          ["Sem turma", "Sem turma", "Sem turma", 1],
+          ["Sem turma", "Sem turma", "Sem turma", null],
         ],
       );
       throw rollback;

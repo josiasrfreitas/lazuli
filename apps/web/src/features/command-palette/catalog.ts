@@ -162,7 +162,7 @@ export function entityCommands(data: Lookup | undefined, role: StaffRole): Comma
       id: `class:${row.id}`,
       kind: "class",
       title: row.name,
-      description: `${row.code} · ${row.semester}${row.status === "ACTIVE" ? "" : " " + copyPt.bulletFiled}`,
+      description: `${row.semester}${row.status === "ACTIVE" ? "" : " " + copyPt.bulletFiled}`,
       section: copyPt.classes,
       href: `/turmas/${row.id}`,
       icon: "class",

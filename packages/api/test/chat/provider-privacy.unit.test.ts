@@ -160,7 +160,7 @@ function checkEditableLabels(forInterface: Extract<CatalogResult, { status: "ok"
 }
 
 function checkConfiguredLabels(key: string, bodies: string[]): void {
-  if (["demanda_por_estagio", "frequencia_turma", "retencao_semestral"].includes(key)) {
+  if (["demanda_por_estagio", "retencao_semestral"].includes(key)) {
     for (const body of bodies) assert.ok(body.includes(configured), key);
   }
 }
@@ -318,4 +318,39 @@ void it("ends both provider conversations before resolving a teacher and audits 
     [{}, {}],
   );
   assert.ok(!JSON.stringify([...hit.records, ...miss.records]).includes(professor));
+});
+
+void it("keeps provider bytes identical after changing the teacher and the saved class name", async (test) => {
+  const { modelClassName } = await import("@lazuli/domain");
+  const item = CATALOG_ITEMS.find((entry) => entry.key === "frequencia_turma")!;
+  let teacherName = "Docente A";
+  let portalClassName = "Identificação privada A";
+  test.mock.method(item, "run", () =>
+    Promise.resolve({
+      period: { kind: "none" },
+      rows: [
+        {
+          turma: portalClassName,
+          _modelClass: modelClassName({
+            teacherName,
+            scheduleType: "PERSONALIZED",
+            format: "IN_PERSON",
+            slots: [{ weekday: "MONDAY", startTime: "19:00", endTime: "20:00" }],
+          }),
+          semana: "2026-08-03",
+          presencas: 8,
+          marcacoes: 11,
+        },
+      ],
+    }),
+  );
+  const first = await capture(item.key);
+  assert.ok(first.stream.includes(portalClassName));
+  teacherName = "Outro docente";
+  portalClassName = "Identificação privada B";
+  const second = await capture(item.key);
+  assert.ok(second.stream.includes(portalClassName));
+  assert.deepEqual(second.requests, first.requests);
+  assert.match(first.requests[1]!, /PPT-SEG-19:00/u);
+  assert.doesNotMatch(first.requests.join(""), /Identificação privada|DOCENTE-/u);
 });
