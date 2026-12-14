@@ -38,6 +38,8 @@
 
 /** Rules decided inside handlers. Each names the file that holds the check. */
 export const HANDLER_RULES = {
+  "pending-validation":
+    "Unvalidated finance reads require SYSTEM_ADMIN in the app in addition to their capabilities (finance/router.ts).",
   "own-session":
     "TEACHER only for sessions where they are the responsible teacher, and may not rewrite a record from an earlier day; administrative profiles unrestricted (class-records/data.ts, student-attendance/review.ts)",
   "own-class":
@@ -379,6 +381,11 @@ finance.expenseReasons                       query     -     yes           yes  
 finance.createExpenseReason                  mutation  -     yes           yes    -            -          -        -                    expenses
 finance.suppliers                            query     -     yes           yes    -            -          -        -                    expenses
 finance.expenseFilterOptions                 query     -     yes           yes    -            -          -        -                    expenses
+finance.expenseMonths                        query     -     yes           -      -            -          -        pending-validation   expenses
+finance.expenseCategories                    query     -     yes           -      -            -          -        pending-validation   expenses
+finance.payablesPosition                     query     -     yes           -      -            -          -        pending-validation   expenses
+finance.largestExpenses                      query     -     yes           -      -            -          -        pending-validation   expenses
+finance.expenseRevenue                       query     -     yes           -      -            -          -        pending-validation   expenses,revenue-totals
 finance.expenses                             query     -     yes           yes    -            -          -        -                    expenses
 finance.payables                             query     -     yes           yes    -            -          -        -                    expenses
 finance.supplierPaymentHistory               query     -     yes           yes    -            -          -        -                    expenses
@@ -465,6 +472,6 @@ dashboard.adminMetrics                       query     -     yes           yes  
 dashboard.teacherHome                        query     -     -             -      -            -          yes      -                    -
 
 catalog.list                                 query     -     yes           yes    yes          yes        -        -                    -
-catalog.run                                  query     -     yes           yes    yes          yes        -        capability-part      contracts-receivables,revenue-totals,staff-records,teacher-performance
+catalog.run                                  query     -     yes           yes    yes          yes        -        capability-part      contracts-receivables,expenses,revenue-totals,staff-records,teacher-performance
 catalog.exportAccess                         query     -     yes           yes    yes          yes        -        -                    -
 `;

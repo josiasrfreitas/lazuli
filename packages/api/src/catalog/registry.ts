@@ -1,3 +1,4 @@
+import { expenseItems } from "./items/expenses.js";
 import { mediasTurma } from "./items/medias-turma.js";
 import { pagamentoContratos } from "./items/pagamento-contratos.js";
 import { cargaDocente } from "./items/carga-docente.js";
@@ -75,4 +76,5 @@ export const CATALOG_ITEMS: readonly CatalogItem[] = [
   cargaDocente,
   pagamentoContratos,
   mediasTurma,
+  ...expenseItems,
 ];

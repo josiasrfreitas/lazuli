@@ -1,4 +1,4 @@
-import { z } from "@lazuli/validators";
+import { z, MAX_MONTH_SPAN, monthRange } from "@lazuli/validators";
 
 import type { CatalogItem, JsonValue } from "./definition.js";
 
@@ -12,10 +12,6 @@ import type { CatalogItem, JsonValue } from "./definition.js";
 export const DEFAULT_ROW_LIMIT = 1000;
 export const MAX_ROW_LIMIT = 5000;
 const MAX_FILTER_LENGTH = 100;
-const MAX_MONTH_SPAN = 36;
-const MONTHS_IN_YEAR = 12;
-const MONTH = /^20\d{2}-(0[1-9]|1[0-2])$/u;
-
 export type SortDirection = "asc" | "desc";
 
 export type CatalogInput = {
@@ -28,22 +24,6 @@ export type CatalogInput = {
 
 type Schema = z.ZodType<CatalogInput, z.ZodTypeDef, JsonValue>;
 
-function monthIndex(month: string): number {
-  const [year, number] = month.split("-").map(Number) as [number, number];
-  return year * MONTHS_IN_YEAR + number;
-}
-
-const monthRange = z
-  .object({
-    from: z.string().regex(MONTH, "use AAAA-MM"),
-    to: z.string().regex(MONTH, "use AAAA-MM"),
-  })
-  .strict()
-  .refine(({ from, to }) => from <= to, "o período começa depois de terminar")
-  .refine(
-    ({ from, to }) => monthIndex(to) - monthIndex(from) < MAX_MONTH_SPAN,
-    `o período pode ter no máximo ${MAX_MONTH_SPAN} meses`,
-  );
 const semester = z.object({ semester: z.string().min(1).max(MAX_FILTER_LENGTH) }).strict();
 
 function names(record: Readonly<Record<string, object>>): [string, ...string[]] {

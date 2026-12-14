@@ -198,7 +198,7 @@ export {
   classSubstituteInputSchema,
 } from "./teacher.js";
 
-export { contractClosingsInputSchema } from "./finance.js";
+export { contractClosingsInputSchema, MAX_MONTH_SPAN, monthRange } from "./finance.js";
 
 export {
   FINANCIAL_TREATMENT_PAGE_SIZE,

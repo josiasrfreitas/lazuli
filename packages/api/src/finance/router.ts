@@ -1,3 +1,5 @@
+import { TRPCError } from "@trpc/server";
+import { assertCapability } from "../trpc/rbac.js";
 import { activityMoney } from "../activity/format.js";
 import { payerSubject, orderSubject, installmentSubject } from "../activity/subjects.js";
 import { activityTransaction } from "../activity/record.js";
@@ -13,6 +15,7 @@ import {
   expenseReasonSearchSchema,
   createExpenseReasonSchema,
   contractClosingsInputSchema,
+  monthRange,
   z,
   contractTerminationPreviewSchema,
   contractTerminationConfirmSchema,
@@ -60,7 +63,16 @@ const INSTALLMENTS_TRANSACTION_TIMEOUT_MS = 15_000;
 const MAX_PLANNED_MATERIAL_LINES = 120;
 const CREATE_ORDER_ACTION = "finance.createOrder";
 const processLogger = createServiceLogger("web");
-/** Each finance procedure is wholly of one data class, so the builder carries the capability. */
+// Pending validation also protects direct app calls outside the catalog.
+const pendingExpenses = systemAdminProcedure.use(({ ctx, next }) => {
+  if ((ctx.staffUser.client ?? "app") !== "app") throw new TRPCError({ code: "FORBIDDEN" });
+  assertCapability(ctx.staffUser, "expenses");
+  return next();
+});
+const pendingComparison = pendingExpenses.use(({ ctx, next }) => {
+  assertCapability(ctx.staffUser, "revenue-totals");
+  return next();
+});
 const expensesProcedure = capabilityProcedure("expenses");
 const contractsProcedure = capabilityProcedure("contracts-receivables");
 const totalsProcedure = capabilityProcedure("revenue-totals");
@@ -80,6 +92,35 @@ export const financeRouter = router({
   expenseFilterOptions: expensesProcedure
     .input(expenseFilterOptionsSchema)
     .query(({ ctx, input }) => finance(ctx.db, ctx.staffUser.id).expenseFilterOptions(input)),
+  expenseMonths: pendingExpenses.input(contractClosingsInputSchema).query(({ ctx, input }) =>
+    ctx.db.$transaction(
+      (tx) =>
+        finance(tx, ctx.staffUser.id).expenseMonths({
+          year: input.year,
+          now: ctx.now ?? new Date(),
+        }),
+      { isolationLevel: "RepeatableRead" },
+    ),
+  ),
+  expenseCategories: pendingExpenses
+    .input(monthRange)
+    .query(({ ctx, input }) => finance(ctx.db, ctx.staffUser.id).expenseCategories(input)),
+  payablesPosition: pendingExpenses.query(({ ctx }) =>
+    finance(ctx.db, ctx.staffUser.id).payablesPosition(ctx.now ?? new Date()),
+  ),
+  largestExpenses: pendingExpenses
+    .input(monthRange)
+    .query(({ ctx, input }) => finance(ctx.db, ctx.staffUser.id).largestExpenses(input)),
+  expenseRevenue: pendingComparison.input(contractClosingsInputSchema).query(({ ctx, input }) =>
+    ctx.db.$transaction(
+      (tx) =>
+        finance(tx, ctx.staffUser.id).expenseRevenue({
+          year: input.year,
+          now: ctx.now ?? new Date(),
+        }),
+      { isolationLevel: "RepeatableRead" },
+    ),
+  ),
   expenses: expensesProcedure.input(expenseListSchema).query(({ ctx, input }) =>
     ctx.db.$transaction((tx) => finance(tx, ctx.staffUser.id).expenses(input), {
       isolationLevel: "RepeatableRead",
