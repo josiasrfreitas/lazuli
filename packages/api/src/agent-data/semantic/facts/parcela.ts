@@ -56,13 +56,14 @@ function charges({ db, today, request }: FactScope): AliasedExpression<Charge, "
     .as("event");
 }
 
+const totals = "revenue-totals";
 export const parcela = {
   source: charges,
   name: "parcela",
   dimensions,
   measures: [
     measure("parcela.previsto", [
-      "revenue-totals",
+      totals,
       "Previsto",
       "money",
       "sum",
@@ -86,7 +87,7 @@ export const parcela = {
       sql<number>`count(*)::int`,
     ]),
     measure("parcela.pagadores", [
-      "revenue-totals",
+      totals,
       "Pagadores distintos",
       "people",
       "count_distinct",
@@ -94,7 +95,7 @@ export const parcela = {
       sql<number>`count(distinct payer_id)::int`,
     ]),
     measure("parcela.ticket", [
-      "revenue-totals",
+      totals,
       "Ticket médio mensal por pagador",
       "money",
       "ratio",

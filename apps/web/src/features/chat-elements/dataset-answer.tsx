@@ -41,24 +41,29 @@ const numeric = (column: ResultColumn): boolean =>
   column.type === "money" || column.type === "number";
 
 export function localRows(rows: Row[]): Row[] {
-  const names = new Map<string, Set<string>>();
-  for (const row of rows) {
-    const name = String(row.pagador);
-    const ids = names.get(name) ?? new Set<string>();
-    ids.add(String(row.pagador_id));
-    names.set(name, ids);
-  }
-  return rows.map((row) => {
+  const localized = rows.map((row) => {
     const result = { ...row };
     for (const key of ["situacao", "tipo_cobranca"])
       if (typeof row[key] === "string") result[key] = labels[row[key]] ?? row[key];
-    const name = String(row.pagador);
-    const ids = names.get(name)!;
-    if (ids.size > 1)
-      result.pagador =
-        name + " · " + String([...ids].toSorted().indexOf(String(row.pagador_id)) + 1);
     return result;
   });
+  for (const key of ["pagador", "aluno"] as const) {
+    const names = new Map<string, Set<string>>();
+    const id = key === "pagador" ? "pagador_id" : "aluno_id";
+    for (const row of localized) {
+      const name = String(row[key]);
+      const ids = names.get(name) ?? new Set<string>();
+      ids.add(String(row[id]));
+      names.set(name, ids);
+    }
+    for (const row of localized) {
+      const name = String(row[key]);
+      const ids = names.get(name)!;
+      if (ids.size > 1)
+        row[key] = name + " · " + String([...ids].toSorted().indexOf(String(row[id])) + 1);
+    }
+  }
+  return localized;
 }
 function values(rows: Row[], key?: string): CellValue[] {
   return key
