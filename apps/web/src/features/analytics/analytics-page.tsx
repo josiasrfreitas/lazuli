@@ -24,7 +24,7 @@ import {
   type AnalyticsModule,
 } from "./modules";
 import type { AnalyticsPreferences } from "./layout";
-import { addressFor, memoryStep, pinnedAddress } from "./module-address";
+import { addressFor, memoryStep, MODULE_PARAMS, pinnedAddress } from "./module-address";
 import { useAnalyticsPreferences, type UpdatePreferences } from "./use-preferences";
 
 /*
@@ -262,7 +262,9 @@ type Scope = { personId: string; search: string; inheritedFrom: string | null };
 export function nextScope(scope: Scope, { personId, search }: Omit<Scope, "inheritedFrom">): Scope {
   if (scope.personId === personId)
     return scope.search === search ? scope : { ...scope, search, inheritedFrom: null };
-  const left = scope.search === search && new URLSearchParams(search).has("modulo");
+  const params = new URLSearchParams(search);
+  const hasAddress = params.has("modulo") || MODULE_PARAMS.some((key) => params.has(key));
+  const left = scope.search === search && hasAddress;
   return { personId, search, inheritedFrom: left ? search : null };
 }
 

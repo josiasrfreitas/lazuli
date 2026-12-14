@@ -176,6 +176,21 @@ void it("the address the previous person left is not taken for the new person's 
   await page.unmount();
 });
 
+void it("a section without modulo stays with the previous person", async () => {
+  seed();
+  window.localStorage.removeItem(key("one"));
+  window.history.replaceState(null, "", "/analytics");
+  const page = await mountAs("one");
+  await settle(() => {
+    window.history.pushState(null, "", "/analytics?secao=indicadores");
+  });
+  assert.equal(window.location.search, "?secao=indicadores");
+  await page.rerender("two");
+  assert.deepEqual(stored("two").addresses, { pedagogico: { secao: "espera" } });
+  assert.equal(window.location.search, "?modulo=pedagogico&secao=espera");
+  await page.unmount();
+});
+
 void it("a link the new person follows still opens what it names", async () => {
   seed();
   window.history.replaceState(null, "", "/analytics");

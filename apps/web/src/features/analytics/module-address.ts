@@ -11,7 +11,7 @@ export const REMEMBERED_PARAMS = ["secao", "periodo", "ano"] as const;
 type RememberedParam = (typeof REMEMBERED_PARAMS)[number];
 export type ModuleParams = { [Key in RememberedParam]?: string | undefined };
 
-const MODULE_PARAMS: readonly string[] = [...REMEMBERED_PARAMS, "demo"];
+export const MODULE_PARAMS: readonly string[] = [...REMEMBERED_PARAMS, "demo"];
 
 /** The remembered parameters present in an address. */
 export function moduleParams(search: Pick<URLSearchParams, "get">): ModuleParams {
