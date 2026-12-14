@@ -49,7 +49,10 @@ export function PedagogicalAnalytics({
   const activeLayout = demo ? layout : "overview";
   return (
     <div className={styles.page} data-embedded={embedded} data-layout={activeLayout}>
-      {result && overview?.(cardPeriod({ today: result.today, period, demo }))}
+      {result &&
+        overview?.(
+          cardPeriod({ today: result.today, period, current: periods[0], demo, scenario }),
+        )}
       <Heading
         demo={demo}
         embedded={embedded}
@@ -96,16 +99,27 @@ function sectionFrom(incoming: string | null): Section {
   return incoming && Object.hasOwn(sections, incoming) ? (incoming as Section) : "permanencia";
 }
 /** What the module's cards follow: the semester chosen here, or none before the first. */
+/** What the cards follow: the chosen semester (null when it is the current one), mode and scenario. */
 function cardPeriod({
   today,
   period,
+  current,
   demo,
+  scenario,
 }: {
   today: string;
   period: Period | undefined;
+  current: Period | undefined;
   demo: boolean;
+  scenario: Scenario;
 }): CardPeriod {
-  return { semester: period ?? null, year: Number(today.slice(0, YEAR_LENGTH)), today, demo };
+  return {
+    semester: period && period.id !== current?.id ? period : null,
+    year: Number(today.slice(0, YEAR_LENGTH)),
+    today,
+    demo,
+    scenario,
+  };
 }
 type Section = keyof typeof sections;
 const YEAR_LENGTH = 4;

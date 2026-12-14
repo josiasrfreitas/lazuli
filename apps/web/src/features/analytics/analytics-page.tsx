@@ -6,7 +6,7 @@ import { Tabs, TabsList, TabsTab } from "@lazuli/ui/components/tabs";
 import { cn } from "@lazuli/ui/lib/utils";
 import { Check, LayoutGrid } from "lucide-react";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useState, type ReactElement } from "react";
+import { useEffect, useRef, useState, type ReactElement } from "react";
 
 import type { StaffRole } from "@lazuli/auth/roles";
 
@@ -24,7 +24,8 @@ import {
   type AnalyticsModule,
 } from "./modules";
 import type { AnalyticsPreferences } from "./layout";
-import { useAnalyticsPreferences } from "./use-preferences";
+import { addressFor, memoryStep, pinnedAddress } from "./module-address";
+import { useAnalyticsPreferences, type UpdatePreferences } from "./use-preferences";
 
 /*
  * The single Analytics page (issue #365): a module switch over the existing analytics of each
@@ -60,20 +61,6 @@ export function AnalyticsWorkspace({
   today: string;
 }): ReactElement {
   return <AnalyticsHub personId={personId} today={today} heading="none" />;
-}
-
-/** The parameters each module keeps in the address; they belong to the module being left. */
-const MODULE_PARAMS = ["secao", "periodo", "ano", "demo"];
-
-/**
- * The current address showing `module`: same path and the page's own parameters (the Analytics
- * page, or the Início that holds the workspace), without those of the module left.
- */
-function moduleAddress(module: AnalyticsModule): URL {
-  const url = new URL(globalThis.location.href);
-  for (const key of MODULE_PARAMS) url.searchParams.delete(key);
-  url.searchParams.set("modulo", module);
-  return url;
 }
 
 function ModuleSwitch({
@@ -128,6 +115,62 @@ function PersonaliseButton({
 }
 
 /**
+ * Keeps the address and the memory in step with the module shown. An address naming a module this
+ * profile cannot open is corrected to the one shown; an address with none of the module's
+ * parameters (Analytics opened from the menu) gets back the subject, semester and year the person
+ * left it on; from then on the module and its parameters are remembered as they change.
+ */
+function useModuleMemory({
+  module,
+  preferences,
+  update,
+  search,
+}: {
+  module: AnalyticsModule | null | undefined;
+  preferences: AnalyticsPreferences | null;
+  update: UpdatePreferences;
+  search: ReturnType<typeof useSearchParams>;
+}): void {
+  const looked = useRef(false);
+  useEffect(() => {
+    if (!module || !preferences) return;
+    const { replace, remember } = memoryStep({
+      href: globalThis.location.href,
+      search,
+      module,
+      remembered: preferences.module,
+      saved: preferences.addresses[module],
+      first: !looked.current,
+    });
+    looked.current = true;
+    if (replace) globalThis.history.replaceState(null, "", replace);
+    if (remember)
+      update((current) => ({
+        ...current,
+        module,
+        addresses: { ...current.addresses, [module]: remember },
+      }));
+  }, [module, preferences, update, search]);
+}
+
+/** The browser tab names the module open, as the former pages did (Financeiro had its own). */
+const TAB_TITLE: Record<AnalyticsModule, string> = {
+  ...MODULE_TITLE,
+  financeiro: copyPt.financialVision,
+};
+
+function useModuleTitle(module: AnalyticsModule | null | undefined): void {
+  useEffect(() => {
+    if (!module) return;
+    const previous = document.title;
+    document.title = `${TAB_TITLE[module]} | Lazuli`;
+    return () => {
+      document.title = previous;
+    };
+  }, [module]);
+}
+
+/**
  * The module shown and the person's preferences. `module` is undefined for one tick while the
  * stored layout is read, so cards are not fetched twice or rearranged on arrival; null when the
  * profile may open no module.
@@ -149,14 +192,7 @@ function useHubModule(personId: string): {
       ? undefined
       : shownModule({ requested, remembered: preferences.module, offered });
 
-  // The module shown, whether chosen here or opened by address, is the one remembered; an
-  // address naming a module this profile cannot open is corrected to the one shown.
-  useEffect(() => {
-    if (!module || !preferences) return;
-    if (preferences.module !== module) update((current) => ({ ...current, module }));
-    if (requested && requested !== module)
-      globalThis.history.replaceState(null, "", moduleAddress(module));
-  }, [module, preferences, update, requested]);
+  useModuleMemory({ module, preferences, update, search });
 
   return { role, offered, module, preferences, update };
 }
@@ -214,13 +250,22 @@ function AnalyticsHub({
 }: HubProps & { heading: "page" | "none" }): ReactElement {
   const { role, offered, module, preferences, update } = useHubModule(personId);
   const [editing, setEditing] = useState(false);
+  useModuleTitle(heading === "page" ? module : null);
   const personalisable = Boolean(role && module && analyticsCardsFor(role, module).length > 0);
 
   function change(next: AnalyticsModule): void {
-    if (next === module) return;
+    if (next === module || !module) return;
     setEditing(false);
+    // The entry left names its module, so going back returns to it.
+    const pinned = pinnedAddress(globalThis.location.href, module);
+    if (pinned) globalThis.history.replaceState(null, "", pinned);
     update((current) => ({ ...current, module: next }));
-    globalThis.history.pushState(null, "", moduleAddress(next));
+    const params = preferences?.addresses[next];
+    globalThis.history.pushState(
+      null,
+      "",
+      addressFor(globalThis.location.href, { module: next, params }),
+    );
   }
 
   return (

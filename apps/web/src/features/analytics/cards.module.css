@@ -755,11 +755,19 @@
 
 /*
  * In a narrow card the due date gives way to the payer's name: the delay in days already says
- * how old the installment is, and the full list in Recebíveis keeps the date.
+ * how old the installment is; the date moves under the delay.
  */
+.fluid [data-column="due-inline"] {
+  display: none;
+}
+
 @container analytics-card (max-width: 30rem) {
   .fluid [data-column="due"] {
     display: none;
+  }
+
+  .fluid [data-column="due-inline"] {
+    display: block;
   }
 }
 

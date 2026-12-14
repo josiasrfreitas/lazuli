@@ -31,23 +31,35 @@ export type UpdatePreferences = (
   change: (current: AnalyticsPreferences) => AnalyticsPreferences,
 ) => void;
 
+export type Loaded = { key: string; preferences: AnalyticsPreferences };
+
+/** The preferences read for `key`, or null while what is held was read for another person. */
+export function preferencesFor(loaded: Loaded | null, key: string): AnalyticsPreferences | null {
+  return loaded?.key === key ? loaded.preferences : null;
+}
+
+/**
+ * The person's preferences, or null until read. Held with the key they were read under, so when
+ * the person changes in the same mount nothing of the previous person is returned meanwhile.
+ */
 export function useAnalyticsPreferences(
   personId: string,
 ): [AnalyticsPreferences | null, UpdatePreferences] {
   const key = preferencesKey(personId);
-  const [preferences, setPreferences] = useState<AnalyticsPreferences | null>(null);
+  const [loaded, setLoaded] = useState<Loaded | null>(null);
   useEffect(() => {
-    setPreferences(parsePreferences(read(key)));
+    setLoaded({ key, preferences: parsePreferences(read(key)) });
   }, [key]);
   const update = useCallback<UpdatePreferences>(
     (change) => {
-      setPreferences((current) => {
-        const next = change(current ?? parsePreferences(read(key)));
+      setLoaded((current) => {
+        const base = current?.key === key ? current.preferences : parsePreferences(read(key));
+        const next = change(base);
         write(key, next);
-        return next;
+        return { key, preferences: next };
       });
     },
     [key],
   );
-  return [preferences, update];
+  return [preferencesFor(loaded, key), update];
 }

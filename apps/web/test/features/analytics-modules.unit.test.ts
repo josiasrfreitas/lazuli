@@ -203,8 +203,8 @@ void describe("analytics personalisation", () => {
   });
 
   void it("reads what it stored and falls back to the defaults on anything else", () => {
-    assert.deepEqual(parsePreferences(null), { module: null, layouts: {} });
-    assert.deepEqual(parsePreferences("{"), { module: null, layouts: {} });
+    assert.deepEqual(parsePreferences(null), { module: null, layouts: {}, addresses: {} });
+    assert.deepEqual(parsePreferences("{"), { module: null, layouts: {}, addresses: {} });
     assert.deepEqual(
       parsePreferences(
         JSON.stringify({
@@ -212,7 +212,11 @@ void describe("analytics personalisation", () => {
           layouts: { financeiro: { order: ["a"], hidden: [], sizes: {} }, outro: {} },
         }),
       ),
-      { module: "comercial", layouts: { financeiro: { order: ["a"], hidden: [], sizes: {} } } },
+      {
+        module: "comercial",
+        layouts: { financeiro: { order: ["a"], hidden: [], sizes: {} } },
+        addresses: {},
+      },
     );
     assert.equal(parsePreferences(JSON.stringify({ module: "x" })).module, null);
     assert.equal(preferencesKey("p-1"), "lazuli.analytics.v2:p-1");

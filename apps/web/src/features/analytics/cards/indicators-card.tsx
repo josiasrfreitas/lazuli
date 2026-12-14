@@ -14,6 +14,7 @@ import { demoIndicators } from "../../pedagogical-analytics/demo";
 import { numberLabel, type Indicators, type Period } from "../../pedagogical-analytics/model";
 import { inAgeOrder } from "../age-order";
 import { cardMeta } from "../card-catalog";
+import { coverageExport, indicatorsExport } from "../exports";
 import { CardEmpty, CardFrame, CardResult, CardNote, Stat, integer } from "../card-frame";
 import type { AnalyticsCardProps } from "../card-props";
 import styles from "../cards.module.css";
@@ -74,7 +75,7 @@ function BandTable({ groups }: { groups: readonly Group[] }): ReactElement {
           <tr>
             <th scope="col">{copyPt.ageRange}</th>
             <th scope="col">{copyPt.students}</th>
-            <th scope="col">Score</th>
+            <th scope="col">{copyPt.analyticsScoreColumn}</th>
             <th scope="col">{copyPt.attendance}</th>
             <th scope="col">{copyPt.grades}</th>
             <th scope="col">{copyPt.incidents}</th>
@@ -188,22 +189,32 @@ export function IndicatorsView({
   );
 }
 
-function Body({ semester, demo }: { semester: Period; demo: boolean }): ReactElement {
+function Body({
+  semester,
+  demo,
+  chosen,
+}: {
+  semester: Period;
+  demo: boolean;
+  /** The semester named in the export: null for the current one. */
+  chosen: string | null;
+}): ReactElement {
   const query = trpc.dashboard.pedagogicalIndicators.useQuery(
     { periodId: semester.id, group: "age" },
     { enabled: !demo },
   );
   const data = demo ? demoIndicators("age", semester) : query.data;
+  const stale = query.isError || query.isPlaceholderData;
   const actions = demo ? null : (
-    <CatalogExportButton
-      header
-      request={{
-        key: "indicadores_pedagogicos",
-        input: { period: { semester: semester.period }, groupBy: ["faixa_etaria"] },
-        title: card.title,
-        chart: null,
-      }}
-    />
+    <>
+      <CatalogExportButton
+        header
+        label={copyPt.analyticsCardDownloadCoverage}
+        request={coverageExport(chosen)}
+        stale={stale}
+      />
+      <CatalogExportButton header request={indicatorsExport(chosen)} stale={stale} />
+    </>
   );
   return (
     <CardFrame
@@ -221,6 +232,13 @@ function Body({ semester, demo }: { semester: Period; demo: boolean }): ReactEle
 
 export function IndicatorsCard({ period }: AnalyticsCardProps): ReactElement {
   const semester = useCardSemester(period);
-  if (semester.state === "ready") return <Body demo={period.demo} semester={semester.semester} />;
+  if (semester.state === "ready")
+    return (
+      <Body
+        chosen={period.semester ? semester.semester.period : null}
+        demo={period.demo}
+        semester={semester.semester}
+      />
+    );
   return <SemesterPending card={card} state={semester} />;
 }

@@ -19,9 +19,10 @@ import { RevenueChart } from "./revenue-chart";
 import { ClassTickets } from "./class-tickets";
 
 import { AnalyticsDetails } from "./analytics-details";
+import { CatalogExportButton } from "~/components/catalog-export-button";
+import { annualRevenueExport, monthlyRevenueExport } from "../analytics/exports";
 import { type Analytics, monthLabel } from "./chart-shared";
 import { AnalyticsLoading } from "./finance-analytics-loading";
-import { OverdueStudents } from "./overdue-students";
 import { useAddressParam } from "./use-address-param";
 import { useStaffAccess } from "~/lib/staff-access-context";
 
@@ -62,7 +63,6 @@ export function FinanceAnalyticsPage({
       <div className={pageClass(embedded)}>
         {overview?.(year)}
         <ReceivablesHeader embedded={embedded} />
-        <OverdueStudents />
       </div>
     );
   return (
@@ -82,6 +82,30 @@ function pageClass(embedded: boolean): string {
     : "mx-auto w-full min-w-0 max-w-7xl space-y-5 p-4 sm:p-6 lg:p-8";
 }
 
+/** The server's read of the year, when it is the year asked for. */
+function initialFor(
+  initial: { data: Analytics; updatedAt: number } | undefined,
+  year: number,
+): { initialData?: Analytics; initialDataUpdatedAt?: number } {
+  return initial?.data.year === year
+    ? { initialData: initial.data, initialDataUpdatedAt: initial.updatedAt }
+    : {};
+}
+
+/** The line shown while a year loads, naming the year still on screen when there is one. */
+function Updating({ year, shown }: { year: number; shown: number | null }): ReactElement {
+  return (
+    <div className="flex items-center gap-2 text-caption text-muted-foreground">
+      <PencilLoader size="sm" label={formatMessage(copyPt.formatUpdatingIndicatorsFor, year)} />
+      <span>
+        {shown === null
+          ? formatMessage(copyPt.formatUpdating, year)
+          : formatMessage(copyPt.formatLoadingShowing, year, shown)}
+      </span>
+    </div>
+  );
+}
+
 function TotalsPage({
   initial,
   embedded,
@@ -97,26 +121,14 @@ function TotalsPage({
 }): ReactElement {
   const query = trpc.finance.analytics.useQuery(
     { year },
-    {
-      ...(initial?.data.year === year
-        ? { initialData: initial.data, initialDataUpdatedAt: initial.updatedAt }
-        : {}),
-      placeholderData: keepPreviousData,
-    },
+    { ...initialFor(initial, year), placeholderData: keepPreviousData },
   );
   return (
     <div className={pageClass(embedded)}>
       {overview?.(year)}
       <AnalyticsHeader embedded={embedded} year={year} setYear={setYear} />
       {query.isFetching && !query.isPending && (
-        <div className="flex items-center gap-2 text-caption text-muted-foreground">
-          <PencilLoader size="sm" label={formatMessage(copyPt.formatUpdatingIndicatorsFor, year)} />
-          <span>
-            {query.isPlaceholderData
-              ? formatMessage(copyPt.formatLoadingShowing, year, query.data.year)
-              : formatMessage(copyPt.formatUpdating, year)}
-          </span>
-        </div>
+        <Updating shown={query.isPlaceholderData ? query.data.year : null} year={year} />
       )}
       {query.isPending && <AnalyticsLoading />}
       {query.isError && (
@@ -129,7 +141,7 @@ function TotalsPage({
       )}
       {query.data && (
         <div aria-busy={query.isFetching} className="space-y-5">
-          <AnalyticsContent data={query.data} />
+          <AnalyticsContent data={query.data} stale={query.isPlaceholderData || query.isError} />
         </div>
       )}
     </div>
@@ -238,7 +250,40 @@ function YearSelector({
     </div>
   );
 }
-function AnalyticsContent({ data }: { data: Analytics }): ReactElement {
+/*
+ * The catalog spreadsheets of Caixa: the year's charges and settlement (`receita_anual`) on the
+ * figures, the months to date (`receita_mensal`) on the chart; the monthly table keeps its own.
+ */
+function CashPanels({ data, stale }: { data: Analytics; stale: boolean }): ReactElement {
+  const today = toDateOnlySaoPaulo(new Date());
+  return (
+    <>
+      <div className="flex justify-end">
+        <CatalogExportButton
+          header
+          label={copyPt.analyticsDownloadYearCharges}
+          request={annualRevenueExport(data.year)}
+          stale={stale}
+        />
+      </div>
+      <AnalyticsMetrics data={data} />
+      <RevenueChart
+        actions={
+          <CatalogExportButton
+            header
+            label={copyPt.analyticsDownloadMonthly}
+            request={monthlyRevenueExport({ year: data.year, today })}
+            stale={stale}
+          />
+        }
+        data={data}
+      />
+      <MonthlyTable data={data} />
+    </>
+  );
+}
+
+function AnalyticsContent({ data, stale }: { data: Analytics; stale: boolean }): ReactElement {
   const [subject, setSubject] = useAddressParam("secao");
   const tab: Subject = Object.hasOwn(SUBJECTS, subject ?? "")
     ? SUBJECTS[subject as keyof typeof SUBJECTS]
@@ -258,15 +303,9 @@ function AnalyticsContent({ data }: { data: Analytics }): ReactElement {
           debt: copyPt.charge,
         }}
       />
-      {tab === "cash" && (
-        <>
-          <AnalyticsMetrics data={data} />
-          <RevenueChart data={data} />
-          <MonthlyTable data={data} />
-        </>
-      )}
+      {tab === "cash" && <CashPanels data={data} stale={stale} />}
       {tab === "classes" && <ClassTickets key={data.year} year={data.year} />}
-      {tab === "debt" && <AnalyticsDetails data={data} />}
+      {tab === "debt" && <AnalyticsDetails data={data} stale={stale} />}
       <p className="pb-4 text-caption text-muted-foreground">
         {copyPt.positionIn} {formatDateOnlyBR(data.asOf)}
         {copyPt.chargesReflectRecordedAdjustmentsAndExcludeCanceledOrdersAnd}

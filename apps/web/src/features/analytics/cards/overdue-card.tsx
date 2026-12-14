@@ -13,8 +13,9 @@ import { CatalogExportButton } from "~/components/catalog-export-button";
 
 import motion from "../../catalog-blocks/motion.module.css";
 import { ResultRefusal } from "../../catalog-blocks/result-states";
+import { OLDEST_OVERDUE_ROWS, oldestOverdueExport } from "../exports";
 import { cardMeta, type CardSize } from "../card-catalog";
-import { CardEmpty, CardFrame, CardResult } from "../card-frame";
+import { CardEmpty, CardFrame, CardResult, integer } from "../card-frame";
 import type { AnalyticsCardProps } from "../card-props";
 import styles from "../cards.module.css";
 
@@ -85,7 +86,12 @@ export function OverdueView({ rows }: { rows: readonly OverdueRow[] }): ReactEle
                 ) : null}
               </th>
               <td data-column="due">{formatDateOnlyBR(row.vencimento)}</td>
-              <td>{formatMessage(copyPt.formatDays, row.dias_atraso)}</td>
+              <td>
+                {formatMessage(copyPt.formatDays, row.dias_atraso)}
+                <small data-column="due-inline">
+                  {formatMessage(copyPt.analyticsCardDueOn, formatDateOnlyBR(row.vencimento))}
+                </small>
+              </td>
               <td>
                 <strong>{formatBRLFromCents(Math.round(row.saldo * CENTS))}</strong>
               </td>
@@ -102,6 +108,7 @@ export function OverdueCard({ size }: AnalyticsCardProps): ReactElement {
     key: "parcelas_vencidas",
     input: { sort: SORT, limit: ROWS[size] },
   });
+  const download = oldestOverdueExport();
   const result = query.data;
   return (
     <CardFrame
@@ -109,13 +116,9 @@ export function OverdueCard({ size }: AnalyticsCardProps): ReactElement {
         result?.status === "ok" && result.rows.length > 0 ? (
           <CatalogExportButton
             header
-            label={copyPt.analyticsCardDownloadAll}
-            request={{
-              key: "parcelas_vencidas",
-              input: { sort: SORT },
-              title: card.title,
-              chart: null,
-            }}
+            label={formatMessage(copyPt.analyticsCardDownloadOldest, integer(OLDEST_OVERDUE_ROWS))}
+            request={download}
+            stale={query.isError || query.isPlaceholderData}
           />
         ) : null
       }

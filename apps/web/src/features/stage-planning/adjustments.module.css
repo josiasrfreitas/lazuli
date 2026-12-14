@@ -294,8 +294,12 @@
   color: var(--heading);
   font-weight: 600;
 }
-.existingSchedule li span { font-variant-numeric: tabular-nums; }
-.existingSchedule > span { color: var(--muted-foreground); }
+.existingSchedule li span {
+  font-variant-numeric: tabular-nums;
+}
+.existingSchedule > span {
+  color: var(--muted-foreground);
+}
 @media (max-width: 760px) {
   .compactCapacity {
     display: grid;

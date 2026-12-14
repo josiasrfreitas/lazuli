@@ -1,6 +1,7 @@
 import { z } from "@lazuli/validators";
 
 import { CARD_SIZES, type AnalyticsCardMeta, type CardSize } from "./card-catalog";
+import type { ModuleParams } from "./module-address";
 import { isAnalyticsModule, type AnalyticsModule } from "./modules";
 
 /*
@@ -19,9 +20,15 @@ export type StoredLayout = {
 export type AnalyticsPreferences = {
   module: AnalyticsModule | null;
   layouts: Partial<Record<AnalyticsModule, StoredLayout>>;
+  /** Each module's subject, semester and year when last left. */
+  addresses: Partial<Record<AnalyticsModule, ModuleParams>>;
 };
 
-export const DEFAULT_PREFERENCES: AnalyticsPreferences = { module: null, layouts: {} };
+export const DEFAULT_PREFERENCES: AnalyticsPreferences = {
+  module: null,
+  layouts: {},
+  addresses: {},
+};
 
 const MAX_IDS = 40;
 const storedLayout = z.object({
@@ -29,10 +36,27 @@ const storedLayout = z.object({
   hidden: z.array(z.string().max(MAX_IDS)).max(MAX_IDS),
   sizes: z.record(z.string(), z.enum(CARD_SIZES)),
 });
+const MAX_PARAM = 64;
+const storedParam = z.string().max(MAX_PARAM).optional();
+const storedAddress = z.object({ secao: storedParam, periodo: storedParam, ano: storedParam });
 const storedPreferences = z.object({
   module: z.string().nullish(),
   layouts: z.record(z.string(), z.unknown()).optional(),
+  addresses: z.record(z.string(), z.unknown()).optional(),
 });
+
+/** The entries of a per-module record that name a module and pass `schema`; others are dropped. */
+function perModule<Value>(
+  record: z.infer<typeof storedPreferences>["layouts"],
+  schema: z.ZodType<Value>,
+): Partial<Record<AnalyticsModule, Value>> {
+  const valid: Partial<Record<AnalyticsModule, Value>> = {};
+  for (const [module, raw] of Object.entries(record ?? {})) {
+    const parsed = schema.safeParse(raw);
+    if (isAnalyticsModule(module) && parsed.success) valid[module] = parsed.data;
+  }
+  return valid;
+}
 
 /** Stored preferences, or the defaults when absent or malformed; unknown modules are dropped. */
 export function parsePreferences(raw: string | null): AnalyticsPreferences {
@@ -40,14 +64,13 @@ export function parsePreferences(raw: string | null): AnalyticsPreferences {
   try {
     const parsed = storedPreferences.safeParse(JSON.parse(raw));
     if (!parsed.success) return DEFAULT_PREFERENCES;
-    const layouts: AnalyticsPreferences["layouts"] = {};
-    // A malformed layout of one module is dropped without losing the others.
-    for (const [module, raw] of Object.entries(parsed.data.layouts ?? {})) {
-      const layout = storedLayout.safeParse(raw);
-      if (isAnalyticsModule(module) && layout.success) layouts[module] = layout.data;
-    }
-    const { module } = parsed.data;
-    return { module: isAnalyticsModule(module) ? module : null, layouts };
+    const { module, layouts, addresses } = parsed.data;
+    // A malformed entry of one module is dropped without losing the others.
+    return {
+      module: isAnalyticsModule(module) ? module : null,
+      layouts: perModule(layouts, storedLayout),
+      addresses: perModule(addresses, storedAddress),
+    };
   } catch {
     return DEFAULT_PREFERENCES;
   }

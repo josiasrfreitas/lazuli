@@ -1,5 +1,6 @@
 "use client";
 
+import copyPt from "../../i18n/pt";
 import { SegmentedControl, SegmentedControlItem } from "@lazuli/ui";
 import { useSearchParams } from "next/navigation";
 import type { ReactElement, ReactNode } from "react";
@@ -27,9 +28,9 @@ import { RetentionView } from "./cards/retention-card";
 
 type Scenario = "denso" | "esparso" | "estados";
 const SCENARIOS: Record<Scenario, string> = {
-  denso: "Muitos dados",
-  esparso: "Dados ausentes",
-  estados: "Carregando e falha",
+  denso: copyPt.analyticsLabDense,
+  esparso: copyPt.analyticsLabSparse,
+  estados: copyPt.analyticsLabStates,
 };
 
 const semester: Period = {
@@ -402,13 +403,13 @@ function Board({ scenario }: { scenario: Scenario }): ReactElement {
       <Card id="pedagogico.espera" size="wide">
         <DemandView rows={sparse ? [] : demand} semester={semester.period} size="wide" />
       </Card>
-      <Card id="financeiro.posicao" period="Posição de hoje" size="normal">
+      <Card id="financeiro.posicao" period={copyPt.analyticsAsOfToday} size="normal">
         <PositionView data={sparse ? NOTHING : SNAPSHOT} />
       </Card>
-      <Card id="financeiro.parcelas" period="Posição de hoje" size="normal">
+      <Card id="financeiro.parcelas" period={copyPt.analyticsAsOfToday} size="normal">
         <OverdueView rows={sparse ? [] : OVERDUE.slice(0, NORMAL_ROWS)} />
       </Card>
-      <Card id="financeiro.parcelas" period="Posição de hoje" size="wide">
+      <Card id="financeiro.parcelas" period={copyPt.analyticsAsOfToday} size="wide">
         <OverdueView rows={sparse ? [] : OVERDUE} />
       </Card>
       <div className={styles.slot}>
@@ -431,15 +432,13 @@ export function VolumeLab(): ReactElement {
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="font-display text-(length:--lz-text-page-title) text-heading">
-            Cartões do Analytics com volume
+            {copyPt.analyticsLabTitle}
           </h1>
-          <p className="text-caption text-muted-foreground">
-            Dados sintéticos, inventados para testar o desenho. Nada aqui vem do banco.
-          </p>
+          <p className="text-caption text-muted-foreground">{copyPt.analyticsLabDescription}</p>
         </div>
         <div className="max-w-full overflow-x-auto">
           <SegmentedControl
-            aria-label="Cenário"
+            aria-label={copyPt.analyticsLabScenario}
             size="sm"
             value={scenario}
             onValueChange={(value) => {

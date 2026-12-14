@@ -61,6 +61,12 @@ export function PaymentMethodsChart({
                 </dt>
                 <dd className="font-numeric text-sm tabular-nums">
                   {formatBRLFromCents(row.receivedCents)}
+                  <span className="ms-2 text-caption text-muted-foreground">
+                    {formatMessage(
+                      copyPt.analyticsPaymentsCount,
+                      row.count.toLocaleString("pt-BR"),
+                    )}
+                  </span>
                 </dd>
               </div>
             ))}

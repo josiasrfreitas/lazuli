@@ -21,6 +21,8 @@ const ALIASES: Record<string, string[]> = {
     "financeiro",
     "financas",
     "visao financeira",
+    "visao geral",
+    "financeira",
     "caixa",
     "cobranca",
   ],

@@ -10,6 +10,7 @@ import { formatBRLFromCents } from "~/lib/format";
 import { trpc } from "~/lib/trpc";
 import { CatalogExportButton } from "~/components/catalog-export-button";
 
+import { positionExport } from "../exports";
 import { cardMeta } from "../card-catalog";
 import { CardFrame, CardResult, CardNote, Stat } from "../card-frame";
 import type { AnalyticsCardProps } from "../card-props";
@@ -118,7 +119,8 @@ export function PositionCard(_props: AnalyticsCardProps): ReactElement {
         query.data ? (
           <CatalogExportButton
             header
-            request={{ key: "posicao_recebiveis", input: {}, title: card.title, chart: null }}
+            request={positionExport()}
+            stale={query.isError || query.isPlaceholderData}
           />
         ) : null
       }

@@ -14,6 +14,7 @@ import { demoIndicators } from "../../pedagogical-analytics/demo";
 import { numberLabel, type Indicators, type Period } from "../../pedagogical-analytics/model";
 import { inAgeOrder } from "../age-order";
 import { cardMeta } from "../card-catalog";
+import { compositionExport } from "../exports";
 import { CardEmpty, CardFrame, CardResult, integer } from "../card-frame";
 import type { AnalyticsCardProps } from "../card-props";
 import styles from "../cards.module.css";
@@ -97,7 +98,16 @@ export function CompositionView({
   );
 }
 
-function Body({ semester, demo }: { semester: Period; demo: boolean }): ReactElement {
+function Body({
+  semester,
+  demo,
+  chosen,
+}: {
+  semester: Period;
+  demo: boolean;
+  /** The semester named in the export: null for the current one. */
+  chosen: string | null;
+}): ReactElement {
   const query = trpc.dashboard.pedagogicalIndicators.useQuery(
     { periodId: semester.id, group: "age" },
     { enabled: !demo },
@@ -109,12 +119,8 @@ function Body({ semester, demo }: { semester: Period; demo: boolean }): ReactEle
         data && !demo ? (
           <CatalogExportButton
             header
-            request={{
-              key: "composicao_saude",
-              input: { period: { semester: semester.period }, groupBy: ["faixa_etaria"] },
-              title: card.title,
-              chart: null,
-            }}
+            request={compositionExport(chosen)}
+            stale={query.isError || query.isPlaceholderData}
           />
         ) : null
       }
@@ -131,6 +137,13 @@ function Body({ semester, demo }: { semester: Period; demo: boolean }): ReactEle
 
 export function CompositionCard({ period }: AnalyticsCardProps): ReactElement {
   const semester = useCardSemester(period);
-  if (semester.state === "ready") return <Body demo={period.demo} semester={semester.semester} />;
+  if (semester.state === "ready")
+    return (
+      <Body
+        chosen={period.semester ? semester.semester.period : null}
+        demo={period.demo}
+        semester={semester.semester}
+      />
+    );
   return <SemesterPending card={card} state={semester} />;
 }

@@ -10,8 +10,9 @@ import { CatalogExportButton } from "~/components/catalog-export-button";
 
 import { demoToday } from "../../pedagogical-analytics/demo";
 import { periodLabel, type Period, type Retention } from "../../pedagogical-analytics/model";
-import { demoRetention } from "../../pedagogical-analytics/retention-demo";
+import { demoRetention, type Scenario } from "../../pedagogical-analytics/retention-demo";
 import { cardMeta } from "../card-catalog";
+import { retentionExport } from "../exports";
 import { CardEmpty, CardFrame, CardResult, Stat, integer } from "../card-frame";
 import type { AnalyticsCardProps } from "../card-props";
 import styles from "../cards.module.css";
@@ -123,7 +124,7 @@ export function RetentionView({
 /** The whole school's row for `semester`, from the server or the demonstration. */
 function useRetentionRows(
   semester: Period,
-  demo: boolean,
+  { demo, scenario }: { demo: boolean; scenario: Scenario },
 ): {
   rows: Retention[] | undefined;
   query: ReturnType<typeof trpc.dashboard.pedagogicalRetention.useQuery>;
@@ -134,7 +135,7 @@ function useRetentionRows(
   );
   const rows = demo
     ? demoRetention({
-        scenario: "reference",
+        scenario,
         group: "school",
         teachers: [],
         age: "",
@@ -144,8 +145,20 @@ function useRetentionRows(
   return { rows, query };
 }
 
-function Body({ semester, demo }: { semester: Period; demo: boolean }): ReactElement {
-  const { rows, query } = useRetentionRows(semester, demo);
+function Body({
+  semester,
+  demo,
+  scenario,
+  chosen,
+}: {
+  semester: Period;
+  demo: boolean;
+  /** The demonstration scenario the module shows. */
+  scenario: Scenario;
+  /** The semester named in the export: null for the current one. */
+  chosen: string | null;
+}): ReactElement {
+  const { rows, query } = useRetentionRows(semester, { demo, scenario });
   const row = rows?.find((candidate) => candidate.id === semester.id);
   const ready = semester.previous === null || rows !== undefined;
   return (
@@ -154,12 +167,8 @@ function Body({ semester, demo }: { semester: Period; demo: boolean }): ReactEle
         rows && !demo && semester.previous ? (
           <CatalogExportButton
             header
-            request={{
-              key: "retencao_semestral",
-              input: { period: { semester: semester.period }, groupBy: ["escola"] },
-              title: card.title,
-              chart: null,
-            }}
+            request={retentionExport(chosen)}
+            stale={query.isError || query.isPlaceholderData}
           />
         ) : null
       }
@@ -176,6 +185,14 @@ function Body({ semester, demo }: { semester: Period; demo: boolean }): ReactEle
 
 export function RetentionCard({ period }: AnalyticsCardProps): ReactElement {
   const semester = useCardSemester(period);
-  if (semester.state === "ready") return <Body demo={period.demo} semester={semester.semester} />;
+  if (semester.state === "ready")
+    return (
+      <Body
+        chosen={period.semester ? semester.semester.period : null}
+        demo={period.demo}
+        scenario={period.scenario ?? "reference"}
+        semester={semester.semester}
+      />
+    );
   return <SemesterPending card={card} state={semester} />;
 }
