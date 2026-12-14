@@ -23,6 +23,7 @@ import {
   endedWhere,
   HOME_GROUP_INFO,
   HOME_PAGE_SIZE,
+  pendingFields,
   linkItem,
   plusDays,
   type HomeGroup,
@@ -293,6 +294,8 @@ async function allocationPage(database: Database, page: Page): Promise<Result> {
       select: {
         id: true,
         fullName: true,
+        studentId: true,
+        stageId: true,
         allocationPendingReason: true,
         allocationPendingAt: true,
       },
@@ -304,6 +307,7 @@ async function allocationPage(database: Database, page: Page): Promise<Result> {
       linkItem({
         id: row.id,
         title: row.fullName,
+        pending: { studentId: row.studentId, stageId: row.stageId },
         detail: row.allocationPendingReason ?? "Buscar uma turma compatível",
         href: `/interessados/${row.id}`,
         date: row.allocationPendingAt ? saoPauloDateOnly(row.allocationPendingAt) : null,
@@ -386,6 +390,7 @@ function placementItems(candidate: PlacementCandidate): HomeItem[] {
   return [
     {
       ...linkItem({
+        pending: { studentId: candidate.studentId, stageId: candidate.stageId },
         id: candidate.id,
         title: candidate.fullName,
         detail: placementDetail(correction, scheduled),
@@ -499,6 +504,7 @@ async function appointmentPage(
         date: true,
         startTime: true,
         endTime: true,
+        teacherId: true,
         studentId: true,
         student: { select: { fullName: true } },
       },
@@ -507,6 +513,7 @@ async function appointmentPage(
   return {
     total,
     items: rows.map((row) => ({
+      [pendingFields]: { teacherId: row.teacherId },
       ageDays: Math.floor(
         (now.getTime() - sessionEndInstant(row).getTime()) / MILLISECONDS_PER_DAY,
       ),
@@ -539,6 +546,7 @@ async function renewalPage(
     items: rows.map((row) =>
       linkItem({
         id: row.id,
+        pending: { studentId: row.studentId },
         title: row.student.fullName,
         detail: "Conversar sobre a continuidade do contrato",
         href: `/alunos/${row.studentId}?secao=financeiro&renovarContrato=${row.id}&voltar=%2F`,

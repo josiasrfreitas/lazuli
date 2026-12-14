@@ -4,6 +4,7 @@ import { useDeferredValue, type ReactElement } from "react";
 import copyPt from "../../i18n/pt";
 import { formatMessage } from "../../i18n/format-message";
 import { compactMonth } from "../catalog-blocks/format";
+import { Alert, AlertTitle, AlertDescription } from "@lazuli/ui/components/alert";
 import { Answer } from "../agent-answer/answer";
 import { validForms, type Result, type Dimension, type Form } from "../agent-answer/contract";
 import type { OkResult } from "../catalog-blocks/spec";
@@ -61,23 +62,16 @@ function answerForm(data: Result, analysis: Analysis): Form {
     (ticket && data.measures.length > 1 ? "table" : options[0]!)
   );
 }
-export function AnalyticalAnswer({
+function AnalysisScope({
   result,
   analysis,
-  streaming,
 }: {
   result: OkResult;
   analysis: Analysis;
-  streaming?: boolean | undefined;
 }): ReactElement {
-  const data = analyticalData(result, analysis);
-  const form = answerForm(data, analysis);
   const { period } = result;
-  const ready = useDeferredValue(true, !streaming);
-  if (!ready && form !== "number")
-    return <ChatProgress building={form === "table" || form === "pivot" ? "table" : "chart"} />;
   return (
-    <div className="grid min-w-0 grid-cols-1 gap-3">
+    <>
       {analysis.measures.some((metric) => metric.name.startsWith("parcela.")) && (
         <p className="text-caption text-muted-foreground">
           {period.kind === "months"
@@ -90,9 +84,34 @@ export function AnalyticalAnswer({
         </p>
       )}
       {analysis.truncated && (
-        <p>{formatMessage(copyPt.chatLimitedGroups, String(data.rows.length))}</p>
+        <p>{formatMessage(copyPt.chatLimitedGroups, String(result.rows.length))}</p>
       )}
-      <Answer result={data} form={form} />
+    </>
+  );
+}
+export function AnalyticalAnswer({
+  result,
+  analysis,
+  streaming,
+}: {
+  result: OkResult;
+  analysis: Analysis;
+  streaming?: boolean | undefined;
+}): ReactElement {
+  const data = analyticalData(result, analysis);
+  const form = answerForm(data, analysis);
+  const ready = useDeferredValue(true, !streaming);
+  if (!ready && data.rows.length > 0 && form !== "number")
+    return <ChatProgress building={form === "table" || form === "pivot" ? "table" : "chart"} />;
+  return (
+    <div className="grid min-w-0 grid-cols-1 gap-3">
+      <AnalysisScope result={result} analysis={analysis} />
+      {analysis.coverage && <CoverageNotice coverage={analysis.coverage} />}
+      {data.rows.length === 0 ? (
+        <p>Nenhuma pendência neste recorte.</p>
+      ) : (
+        <Answer result={data} form={form} />
+      )}
       {analysis.formulas.length > 0 && (
         <div>
           <strong>Como calculei</strong>
@@ -113,5 +132,29 @@ export function AnalyticalAnswer({
         </dl>
       </details>
     </div>
+  );
+}
+
+function CoverageNotice({
+  coverage,
+}: {
+  coverage: NonNullable<Analysis["coverage"]>;
+}): ReactElement {
+  const { unavailable, restricted, filtered } = coverage;
+  return (
+    <Alert role="note" variant="warning">
+      <AlertTitle>Resultado parcial</AlertTitle>
+      {unavailable.length > 0 && (
+        <AlertDescription>Filas indisponíveis — {unavailable.join(", ")}.</AlertDescription>
+      )}
+      {restricted.length > 0 && (
+        <AlertDescription>Sem permissão para consultar — {restricted.join(", ")}.</AlertDescription>
+      )}
+      {filtered.length > 0 && (
+        <AlertDescription>
+          Grupos ou itens filtrados pelo recorte — {filtered.join(", ")}.
+        </AlertDescription>
+      )}
+    </Alert>
   );
 }

@@ -47,23 +47,42 @@ export function localRows(rows: Row[]): Row[] {
       if (typeof row[key] === "string") result[key] = labels[row[key]] ?? row[key];
     return result;
   });
-  for (const key of ["pagador", "aluno"] as const) {
-    const names = new Map<string, Set<string>>();
-    const id = key === "pagador" ? "pagador_id" : "aluno_id";
-    for (const row of localized) {
-      const name = String(row[key]);
-      const ids = names.get(name) ?? new Set<string>();
-      ids.add(String(row[id]));
-      names.set(name, ids);
-    }
-    for (const row of localized) {
-      const name = String(row[key]);
-      const ids = names.get(name)!;
-      if (ids.size > 1)
-        row[key] = name + " · " + String([...ids].toSorted().indexOf(String(row[id])) + 1);
-    }
-  }
+  for (const key of ["pagador", "aluno", "docente_responsavel"]) labelEntities(localized, key);
   return localized;
+}
+// The matrix uses display strings as keys. Give each ID a unique, stable label,
+// including when an existing name already ends with a generated suffix.
+function labelEntities(rows: Record<string, CellValue>[], key: string): void {
+  const idKey = key + "_id";
+  const byId = new Map<string, string>();
+  for (const row of rows) {
+    const id = row[idKey];
+    if (typeof id === "string") byId.set(id, String(row[key]));
+  }
+  disambiguate(byId);
+  for (const row of rows) {
+    const id = row[idKey];
+    if (typeof id === "string") row[key] = byId.get(id)!;
+  }
+}
+function disambiguate(byId: Map<string, string>): void {
+  const used = new Set(byId.values());
+  const counts = new Map<string, number>();
+  for (const name of byId.values()) counts.set(name, (counts.get(name) ?? 0) + 1);
+  const suffix = new Map<string, number>();
+  for (const id of [...byId.keys()].toSorted()) {
+    const name = byId.get(id)!;
+    if (counts.get(name) === 1) continue;
+    let index = suffix.get(name) ?? 0;
+    let label: string;
+    do {
+      index++;
+      label = name + " · " + String(index);
+    } while (used.has(label));
+    used.add(label);
+    suffix.set(name, index);
+    byId.set(id, label);
+  }
 }
 function values(rows: Row[], key?: string): CellValue[] {
   return key

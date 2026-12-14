@@ -23,7 +23,60 @@ function cut(
   const [origin, adaptation, question, groupBy, measures, extra] = args;
   return { origin, adaptation, question, input: { groupBy, measures, ...extra } };
 }
+const total = "pendencia.total";
+const days = "pendencia.dias_abertos";
+function queue(value: string): Record<string, JsonValue> {
+  return { column: "grupo", operator: "eq", value };
+}
 export const analytical = [
+  cut("P1", "Fila de aulas", "Quantas aulas sem registro?", [], [total], {
+    filters: [queue("Aulas sem registro")],
+  }),
+  cut("P2", "Tempo em aberto", "Quantas ocorrências pendentes há mais de 30 dias?", [], [total], {
+    filters: [
+      queue("Ocorrências pendentes"),
+      { column: "dias_abertos", operator: "gt", value: 30 },
+    ],
+  }),
+  cut("P3", "Vencimento no mês da pergunta", "Quantos contratos a renovar este mês?", [], [total], {
+    filters: [
+      queue("Contratos a renovar"),
+      { column: "vencimento_mes", operator: "eq", value: "2020-03" },
+    ],
+  }),
+  cut("P4", "Maior espera", "Qual a maior espera por grupo?", ["grupo"], [days], {
+    expressions: [{ as: "maximo", expr: { fn: "max", args: [days] } }],
+  }),
+  cut("P5", "Documentos", "Quantos anexos cadastrais incompletos por turma?", ["turma"], [total], {
+    filters: [queue("Anexos cadastrais incompletos")],
+  }),
+  cut(
+    "P6",
+    "Pessoas",
+    "Quantos alunos são afetados por estágio?",
+    ["estagio"],
+    ["pendencia.alunos_afetados"],
+  ),
+  cut(
+    "P7",
+    "Prioridade",
+    "Quantas pendências por urgência e grupo?",
+    ["urgencia", "grupo"],
+    [total],
+  ),
+  cut("P8", "Faixas", "Quantas pendências por faixa de tempo em aberto?", ["idade_faixa"], [total]),
+  cut(
+    "P9",
+    "Docente",
+    "Quantas aulas sem registro por docente?",
+    ["docente_responsavel"],
+    [total],
+    { filters: [queue("Aulas sem registro")] },
+  ),
+  cut("P10", "Média", "Quais grupos estão mais atrasados em média?", ["grupo"], [days], {
+    expressions: [{ as: "media", expr: { fn: "avg", args: [days] } }],
+    sort: { column: days, direction: "desc" },
+  }),
   cut(
     "DI1",
     "Only billing and attendance, by class",

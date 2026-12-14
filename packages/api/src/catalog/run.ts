@@ -65,6 +65,7 @@ export type CatalogResult =
       model: ModelView;
       analysis?: {
         truncated?: boolean;
+        coverage?: { unavailable: string[]; restricted: string[]; filtered: string[] };
         form?: string;
         dimensions: { name: string; label: string; kind: "time" | "category" | "entity" }[];
         measures: {

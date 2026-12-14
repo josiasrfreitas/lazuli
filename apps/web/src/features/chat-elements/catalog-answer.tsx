@@ -170,7 +170,7 @@ function CompletedRead({
   streaming: boolean | undefined;
   result: Extract<Read["data"]["result"], { status: "ok" }>;
 }): ReactElement | null {
-  if (result.rows.length === 0) return <p>{copyPt.chatEmptyRead}</p>;
+  if (result.rows.length === 0 && !result.analysis?.coverage) return <p>{copyPt.chatEmptyRead}</p>;
   if (result.analysis)
     return <AnalyticalAnswer result={result} analysis={result.analysis} streaming={streaming} />;
   if (result.item === "recebiveis") return <DatasetAnswer result={result} />;

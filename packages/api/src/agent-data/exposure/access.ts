@@ -1,3 +1,4 @@
+import { permittedQueues, pendingLabels } from "../../dashboard/index.js";
 import type { JsonValue } from "../../catalog/definition.js";
 import { missingCapability, type CatalogSession } from "../../catalog/run.js";
 import { schema, canonical, type FactRequest } from "../query/request.js";
@@ -23,6 +24,14 @@ export function validateFacts(
 ): FactRequest | null {
   const parsed = schema.safeParse(input);
   if (!parsed.success || !identity.staffUser?.isEnabled || !supported(parsed.data)) return null;
+  const allowed = permittedQueues({ ...identity.staffUser, client: identity.client });
+  if (
+    parsed.data.filters.some(
+      (filter) =>
+        filter.column === "grupo" && !allowed.some((key) => pendingLabels[key] === filter.value),
+    )
+  )
+    return null;
   const required = classes(parsed.data).filter((column) => column !== "administrative");
   if (required.length > 0) required.push("contracts-receivables");
   if (missingCapability(identity, required) || !calculations(parsed.data)) return null;
