@@ -39,7 +39,7 @@ export function readSession(personId: string): StoredSession | null {
     if (raw === null) return null;
     const parsed: object | null = JSON.parse(raw) as object | null;
     if (parsed === null || !isEnvelope(parsed)) return null;
-    return { viewAs: parsed.viewAs, messages: parsed.messages };
+    return { viewAs: parsed.viewAs, messages: parsed.messages.map(storable) };
   } catch {
     return null;
   }
@@ -65,7 +65,7 @@ function withoutOldestTurn(messages: ChatUIMessage[]): ChatUIMessage[] {
  * back gets shorter. Returns how many messages were stored.
  */
 export function writeSession(personId: string, session: StoredSession): number {
-  let messages = session.messages;
+  let messages = session.messages.map(storable);
   // An empty conversation is stored too: it keeps the simulated profile across a reload.
   for (;;) {
     const serialized = JSON.stringify({ version: VERSION, viewAs: session.viewAs, messages });
@@ -82,4 +82,37 @@ export function writeSession(personId: string, session: StoredSession): number {
   }
   clearSession(personId);
   return 0;
+}
+
+const CHART_PLACEHOLDER = "data-chart-placeholder";
+function chartPart(part: ChatUIMessage["parts"][number]): ChatUIMessage["parts"][number][] {
+  const parts: ChatUIMessage["parts"] = [];
+  if (
+    part.type === CHART_PLACEHOLDER &&
+    (part.data === "enrollmentsByMonth" || part.data === "revenueByMonth")
+  )
+    parts.push({ type: part.type, data: part.data });
+  if (part.type === "tool-enrollmentsByMonth" && part.state === "output-available")
+    parts.push({ type: CHART_PLACEHOLDER, data: "enrollmentsByMonth" });
+  if (
+    part.type === "tool-revenueByMonth" &&
+    part.state === "output-available" &&
+    part.output.status === "ok"
+  )
+    parts.push({ type: CHART_PLACEHOLDER, data: "revenueByMonth" });
+  return parts;
+}
+function storable(message: ChatUIMessage): ChatUIMessage {
+  const parts: ChatUIMessage["parts"] = [];
+  for (const part of message.parts) {
+    if (part.type === "text") parts.push({ type: "text", text: part.text });
+    else parts.push(...chartPart(part));
+  }
+  const sessionId = message.metadata?.sessionId;
+  return {
+    id: message.id,
+    role: message.role,
+    parts,
+    ...(sessionId ? { metadata: { sessionId } } : {}),
+  };
 }

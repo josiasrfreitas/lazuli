@@ -2843,6 +2843,8 @@ model ChatUsage {
   modelRequests            Int         @map("model_requests")
   durationMs               Int         @map("duration_ms")
   status                   String      @default("finished")
+  reservedUsd Decimal @default(0) @map("reserved_usd") @db.Decimal(12, 9)
+  sharedTraffic Boolean @default(false) @map("shared_traffic")
   /// The SDK's unified finish reason, or `error` / `aborted` when the run did not finish.
   finishReason             String      @map("finish_reason")
   clientDisconnected       Boolean     @default(false) @map("client_disconnected")
@@ -2872,6 +2874,7 @@ model ChatSettings {
   overridePoolUsd                 Decimal? @map("override_pool_usd") @db.Decimal(12,2)
   offeredModelIds                 String[]   @default(["gpt-6-luna", "gpt-6.2-sol"]) @map("offered_model_ids")
   defaultModelId                  String     @default("gpt-6-luna") @map("default_model_id")
+  shareTraffic Boolean @default(false) @map("share_traffic")
   /// The provider's complimentary tokens per UTC day for the whole school, per model group;
   /// informational only (see the allowance groups in the chat's model table).
   complimentaryLargerDailyTokens  Int        @default(250000) @map("complimentary_larger_daily_tokens")

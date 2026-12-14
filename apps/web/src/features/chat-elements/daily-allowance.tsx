@@ -36,6 +36,12 @@ export function DailyAllowance(): ReactElement {
   if (allowance.isError)
     return <p className="text-caption text-destructive">{sheetCopy.allowanceFailed}</p>;
   if (!allowance.data) return <p className="text-caption text-muted-foreground">…</p>;
+  if (!allowance.data.enabled)
+    return (
+      <p className="text-caption text-muted-foreground">
+        Salve para acompanhar a cota gratuita diária.
+      </p>
+    );
   const { groups, charged, serviceTiers } = allowance.data;
   return (
     <div className="grid gap-4">

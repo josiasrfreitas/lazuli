@@ -1,9 +1,23 @@
 import { availableStaffRoles } from "@lazuli/auth/roles";
 import type { Context, StaffUser } from "../trpc/context.js";
 import type { ChatDataClass } from "./access.js";
-import type { CostedChatRun } from "./limits.js";
-import { maximumChatCostUsd, chatCostUsd, type ChatModelPrice } from "./models.js";
-import { mayUseChat, readChatSettings, type ChatSettingsValues } from "./settings.js";
+import { readHistory } from "./history.js";
+import { readLimits } from "./usage-state.js";
+import { admissionLimit, remainingReservation } from "./budget.js";
+import type { CostedChatRun, ChatLimitState } from "./limits.js";
+import {
+  chatModelPrice,
+  type ChatModelId,
+  maximumChatCostUsd,
+  chatCostUsd,
+  type ChatModelPrice,
+} from "./models.js";
+import {
+  lockChatBudget,
+  mayUseChat,
+  readChatSettings,
+  type ChatSettingsValues,
+} from "./settings.js";
 
 type Db = Context["db"];
 /** A Prisma `Decimal` column as read, or null. */
@@ -22,6 +36,8 @@ export type ChatTurnStart = {
   /** The id the browser kept with the conversation; absent for a new conversation. */
   sessionId: string | undefined;
   simulatedProfile: string | null;
+  modelId: ChatModelId;
+  shareTraffic: boolean;
   question: string;
   now: Date;
 };
@@ -59,7 +75,13 @@ export type ChatStore = {
    * Opens or continues the session and appends the question. Returns null when the session id
    * belongs to someone else. An unknown id, or one from another profile, starts a new session.
    */
-  startTurn: (turn: ChatTurnStart) => Promise<{ sessionId: string } | null>;
+  startTurn: (
+    turn: ChatTurnStart,
+  ) => Promise<
+    | { sessionId: string; messageId: string; history: Awaited<ReturnType<typeof readHistory>> }
+    | { blocked: ChatLimitState & { blockedBy: "week" | "month" } }
+    | null
+  >;
   /** Appends the assistant message with its tool calls and the run's usage. */
   recordRun: (run: ChatRunRecord) => Promise<void>;
 };
@@ -86,7 +108,10 @@ async function nextPosition(db: Pick<Db, "chatMessage">, sessionId: string): Pro
   return (last._max.position ?? -1) + 1;
 }
 
-async function continuedSession(db: Db, turn: ChatTurnStart): Promise<string | null | undefined> {
+async function continuedSession(
+  db: Pick<Db, "chatSession">,
+  turn: ChatTurnStart,
+): Promise<string | null | undefined> {
   if (turn.sessionId === undefined) return undefined;
   const session = await db.chatSession.findUnique({
     where: { id: turn.sessionId },
@@ -99,7 +124,10 @@ async function continuedSession(db: Db, turn: ChatTurnStart): Promise<string | n
   return session.deletedAt === null && sameProfile ? turn.sessionId : undefined;
 }
 
-export function prismaChatStore(db: Db): ChatStore {
+function usageReader(
+  db: Pick<Db, "user" | "chatUsage" | "chatSettings">,
+  reserve = false,
+): Pick<ChatStore, "readSettings" | "countPeople" | "limitRuns"> {
   return {
     readSettings: () => readChatSettings(db),
     countPeople: async (settings, now) => {
@@ -122,6 +150,7 @@ export function prismaChatStore(db: Db): ChatStore {
       const rows = await db.chatUsage.findMany({
         where: { deletedAt: null, createdAt: { gte: since } },
         select: {
+          reservedUsd: true,
           createdAt: true,
           staffUserId: true,
           inputTokens: true,
@@ -138,39 +167,79 @@ export function prismaChatStore(db: Db): ChatStore {
         return {
           createdAt: row.createdAt,
           staffUserId: row.staffUserId,
-          costUsd: prices === null ? maximumChatCostUsd(row) : chatCostUsd(row, prices),
+          costUsd:
+            (reserve ? Number(row.reservedUsd) : 0) +
+            (prices === null ? maximumChatCostUsd(row) : chatCostUsd(row, prices)),
         };
       });
     },
-    startTurn: async (turn) => {
-      const continued = await continuedSession(db, turn);
-      if (continued === null) return null;
-      return db.$transaction(async (tx) => {
-        const created =
-          continued === undefined
-            ? await tx.chatSession.create({
-                data: {
-                  staffUserId: turn.staffUser.id,
-                  role: turn.staffUser.role,
-                  simulatedProfile: turn.simulatedProfile,
-                  lastActiveAt: turn.now,
-                },
-                select: { id: true },
-              })
-            : null;
-        const sessionId = continued ?? created?.id ?? "";
+  };
+}
+export function prismaChatStore(db: Db): ChatStore {
+  return {
+    ...usageReader(db),
+    startTurn: (turn) =>
+      db.$transaction(async (tx) => {
+        await lockChatBudget(tx);
+        const continued = await continuedSession(tx, turn);
+        if (continued === null) return null;
+        const settings = await readChatSettings(tx);
+        const price = admissionPrice(settings, turn);
+        const reservedUsd = remainingReservation(price, 0);
+        const state = await readLimits({ ...turn, store: usageReader(tx, true) }, settings);
+        const blocked = admissionLimit(state, reservedUsd);
+        if (blocked) return { blocked };
+
+        let sessionId = continued;
+        if (!sessionId) {
+          const session = await tx.chatSession.create({
+            data: {
+              staffUserId: turn.staffUser.id,
+              role: turn.staffUser.role,
+              simulatedProfile: turn.simulatedProfile,
+              lastActiveAt: turn.now,
+            },
+            select: { id: true },
+          });
+          sessionId = session.id;
+        }
         await tx.chatSession.update({ where: { id: sessionId }, data: { lastActiveAt: turn.now } });
+        const history = await readHistory(tx, sessionId);
+        const position = await nextPosition(tx, sessionId);
         await tx.chatMessage.create({
           data: {
             sessionId,
-            position: await nextPosition(tx, sessionId),
+            position,
             role: "USER",
             text: turn.question.slice(0, MAX_TEXT_LENGTH),
           },
         });
-        return { sessionId };
-      });
-    },
+        const { id: messageId } = await tx.chatMessage.create({
+          data: { sessionId, position: position + 1, role: "ASSISTANT", text: "" },
+          select: { id: true },
+        });
+        await tx.chatUsage.create({
+          data: {
+            sessionId,
+            messageId,
+            staffUserId: turn.staffUser.id,
+            createdAt: turn.now,
+            modelId: turn.modelId,
+            sharedTraffic: turn.shareTraffic,
+            reservedUsd,
+            inputTokens: 0,
+            outputTokens: 0,
+            modelRequests: 0,
+            durationMs: 0,
+            status: "running",
+            finishReason: "running",
+            inputUsdPerMillion: price.input,
+            cachedInputUsdPerMillion: price.cachedInput,
+            outputUsdPerMillion: price.output,
+          },
+        });
+        return { sessionId, messageId, history };
+      }),
     recordRun: (run) => recordRun(db, run),
   };
 }
@@ -191,38 +260,15 @@ async function recordRun(db: Db, run: ChatRunRecord): Promise<void> {
       clientDisconnected: run.clientDisconnected,
       serviceTier: run.serviceTier,
     };
-    const existing = await tx.chatUsage.findUnique({
-      where: { messageId },
-      select: { status: true },
+    const reservedUsd =
+      run.status === "running" && run.prices
+        ? remainingReservation(run.prices, run.modelRequests)
+        : 0;
+    const result = await tx.chatUsage.updateMany({
+      where: { messageId, status: "running" },
+      data: { ...counts, reservedUsd },
     });
-    if (existing === null) {
-      await tx.chatMessage.create({
-        data: {
-          id: messageId,
-          sessionId: run.sessionId,
-          position: await nextPosition(tx, run.sessionId),
-          role: "ASSISTANT",
-          text: "",
-        },
-      });
-      await tx.chatUsage.create({
-        data: {
-          ...counts,
-          createdAt: run.startedAt,
-          staffUserId: run.staffUserId,
-          sessionId: run.sessionId,
-          messageId,
-          modelId: run.modelId,
-          inputUsdPerMillion: run.prices?.input ?? null,
-          cachedInputUsdPerMillion: run.prices?.cachedInput ?? null,
-          outputUsdPerMillion: run.prices?.output ?? null,
-        },
-      });
-    } else {
-      if (existing.status !== "running") return;
-      await tx.chatUsage.update({ where: { messageId }, data: counts });
-    }
-    if (run.status === "running") return;
+    if (!result.count || run.status === "running") return;
     await tx.chatMessage.update({
       where: { id: messageId },
       data: {
@@ -239,4 +285,16 @@ async function recordRun(db: Db, run: ChatRunRecord): Promise<void> {
       },
     });
   });
+}
+
+function admissionPrice(settings: ChatSettingsValues, turn: ChatTurnStart): ChatModelPrice {
+  const price = chatModelPrice(turn.modelId);
+  if (
+    !price ||
+    !settings.offeredModelIds.includes(turn.modelId) ||
+    settings.shareTraffic !== turn.shareTraffic ||
+    !mayUseChat(settings, turn.staffUser)
+  )
+    throw new Error("Chat settings changed");
+  return price;
 }

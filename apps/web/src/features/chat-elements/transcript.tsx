@@ -174,6 +174,12 @@ function answerBlock(
   part: ChatUIMessage["parts"][number],
   streaming: boolean,
 ): ReactElement | null {
+  if (part.type === "data-chart-placeholder")
+    return (
+      <Entering>
+        <p className="text-caption text-muted-foreground">Pergunte de novo para ver o gráfico.</p>
+      </Entering>
+    );
   if (part.type === "text")
     return <Markdown streaming={streaming && part.state === "streaming"}>{part.text}</Markdown>;
   if (part.type === "tool-enrollmentsByMonth")

@@ -2,6 +2,9 @@
 
 import type { ChatModelId, ChatSettingsValues } from "@lazuli/api";
 
+import { Switch } from "@lazuli/ui/components/switch";
+import { Collapsible, CollapsibleContent } from "@lazuli/ui/components/collapsible";
+import { DailyAllowance } from "./daily-allowance";
 import { Button } from "@lazuli/ui/components/button";
 import { Checkbox } from "@lazuli/ui/components/checkbox";
 import { Field } from "@lazuli/ui/components/field";
@@ -32,7 +35,11 @@ export function ChatSettingsEditor(): ReactElement {
 function SettingsForm({
   initial,
 }: {
-  initial: ChatSettingsValues & { updatedByName: string | null; catalog: ChatModelId[] };
+  initial: ChatSettingsValues & {
+    sharingAvailable: boolean;
+    updatedByName: string | null;
+    catalog: ChatModelId[];
+  };
 }): ReactElement {
   const utils = trpc.useUtils();
   const [draft, setDraft] = useState<ChatSettingsValues>(initial);
@@ -69,22 +76,7 @@ function SettingsForm({
       />
       <PoolFields draft={draft} change={setDraft} />
       <ModelFields draft={draft} catalog={initial.catalog} change={setDraft} />
-      <div className="grid grid-cols-2 gap-3">
-        <TokenField
-          label={sheetCopy.complimentaryLarger}
-          onChange={(complimentaryLargerDailyTokens) =>
-            setDraft({ ...draft, complimentaryLargerDailyTokens })
-          }
-          value={draft.complimentaryLargerDailyTokens}
-        />
-        <TokenField
-          label={sheetCopy.complimentarySmaller}
-          onChange={(complimentarySmallerDailyTokens) =>
-            setDraft({ ...draft, complimentarySmallerDailyTokens })
-          }
-          value={draft.complimentarySmallerDailyTokens}
-        />
-      </div>
+      <SharingFields draft={draft} setDraft={setDraft} available={initial.sharingAvailable} />
       <SaveRow
         failed={save.isError}
         pending={save.isPending}
@@ -191,7 +183,7 @@ function PoolFields({
   draft: ChatSettingsValues;
   change: (values: ChatSettingsValues) => void;
 }): ReactElement {
-  const amounts = trpc.chat.myUsage.useQuery().data?.amounts;
+  const amounts = trpc.chat.readSettings.useQuery().data?.amounts;
   return (
     <fieldset className={`grid gap-3 text-caption ${motion.enter}`}>
       <Field>
@@ -199,7 +191,8 @@ function PoolFields({
         <Input
           required
           type="number"
-          min={0}
+          min="0.01"
+          max="1000"
           step="0.01"
           size="sm"
           value={draft.monthlyPoolUsd}
@@ -229,6 +222,7 @@ function PoolFields({
             required
             disabled={!draft.overrideMonth}
             min={0}
+            max="1000"
             step="0.01"
             size="sm"
             value={draft.overridePoolUsd ?? ""}
@@ -324,6 +318,7 @@ function TokenField({
       <Label>{label}</Label>
       <Input
         inputMode="numeric"
+        max="100000000"
         min={0}
         onChange={(event) => onChange(Math.max(0, Math.trunc(Number(event.target.value) || 0)))}
         size="sm"
@@ -331,5 +326,59 @@ function TokenField({
         value={value}
       />
     </Field>
+  );
+}
+
+function SharingFields({
+  draft,
+  setDraft,
+  available,
+}: {
+  draft: ChatSettingsValues;
+  setDraft: (values: ChatSettingsValues) => void;
+  available: boolean;
+}): ReactElement {
+  return (
+    <Collapsible open={draft.shareTraffic} className="grid gap-2">
+      <label className="flex items-center gap-2 text-caption font-medium">
+        <Switch
+          checked={draft.shareTraffic}
+          disabled={!available && !draft.shareTraffic}
+          onCheckedChange={(shareTraffic) => setDraft({ ...draft, shareTraffic })}
+        />
+        Compartilhar tráfego com o provedor
+      </label>
+      <p className="text-caption text-muted-foreground">
+        Desligado: usa o projeto sem treinamento, pede ao provedor que não guarde as respostas e
+        cobra todos os tokens. Ligado: usa o projeto com compartilhamento e a cota gratuita diária.
+      </p>
+      {available ? null : (
+        <p className="text-caption">
+          Configure a chave do projeto com compartilhamento para ativar.
+        </p>
+      )}
+      <CollapsibleContent motion="fade">
+        <div className="grid gap-3">
+          <h3 className="text-caption font-semibold">{sheetCopy.allowanceTitle}</h3>
+          <DailyAllowance />
+          <div className="grid grid-cols-2 gap-3">
+            <TokenField
+              label={sheetCopy.complimentaryLarger}
+              onChange={(complimentaryLargerDailyTokens) =>
+                setDraft({ ...draft, complimentaryLargerDailyTokens })
+              }
+              value={draft.complimentaryLargerDailyTokens}
+            />
+            <TokenField
+              label={sheetCopy.complimentarySmaller}
+              onChange={(complimentarySmallerDailyTokens) =>
+                setDraft({ ...draft, complimentarySmallerDailyTokens })
+              }
+              value={draft.complimentarySmallerDailyTokens}
+            />
+          </div>
+        </div>
+      </CollapsibleContent>
+    </Collapsible>
   );
 }

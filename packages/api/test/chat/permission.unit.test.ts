@@ -4,7 +4,7 @@ import { it } from "node:test";
 import type { Context, StaffUser } from "@lazuli/api";
 
 import { chatAccessFor, NO_CHAT_ACCESS, type ChatAccess } from "../../src/chat/access.js";
-import { MAX_HISTORY_TURNS } from "../../src/chat/history.js";
+
 import { CHAT_TOOL_DATA_CLASS, restrictedRead, revenueModelOutput } from "../../src/chat/tools.js";
 
 import {
@@ -15,7 +15,6 @@ import {
   scriptedChatModel,
   revenueCallStep,
   textStep,
-  userMessage,
 } from "../support/chat-test-support.js";
 import { contextFor, TEACHER_FIXTURE } from "../support/support.js";
 
@@ -93,8 +92,7 @@ void it("lets a simulated profile only narrow the access of a real SYSTEM_ADMIN"
   }
 });
 
-void it("keeps the own access of a non-SYSTEM_ADMIN that sends a simulated profile", async () => {
-  // A teacher allowed individually asks as "Dev": the profile is ignored, so revenue stays refused.
+void it("refuses a teacher even with an individual grant and simulated profile", async () => {
   const store = memoryChatStore({ allowedUserIds: [TEACHER_FIXTURE.id] });
   const model = scriptedChatModel([
     revenueCallStep(SEMESTER, USAGE),
@@ -103,19 +101,16 @@ void it("keeps the own access of a non-SYSTEM_ADMIN that sends a simulated profi
   const response = await memoryResponder(
     { createModel: () => model, allowSimulatedProfile: true },
     store,
-  )(contextFor(TEACHER_FIXTURE), chatRequest({ messages: [userMessage(QUESTION)], viewAs: "dev" }));
-  const chunks = await readUiChunks(response);
-
-  const toolOutput = chunks.find((chunk) => chunk.type === "tool-output-available");
-  assert.deepEqual(toolOutput?.output, { status: "denied", dataClass: "revenue-totals" });
-  assert.equal(store.turns[0]?.simulatedProfile, null);
+  )(contextFor(TEACHER_FIXTURE), chatRequest({ question: QUESTION, viewAs: "dev" }));
+  assert.equal(response.status, 403);
+  assert.equal(model.doStreamCalls.length, 0);
 });
 
 void it("rejects a simulated profile that is not in the lab's list", async () => {
   const response = await memoryResponder({
     createModel: () => scriptedChatModel([textStep("Olá", USAGE)]),
     allowSimulatedProfile: true,
-  })(systemAdminContext(), chatRequest({ messages: [userMessage(QUESTION)], viewAs: "owner" }));
+  })(systemAdminContext(), chatRequest({ question: QUESTION, viewAs: "owner" }));
   assert.equal(response.status, 400);
 });
 
@@ -127,10 +122,7 @@ void it("sends the refusal to the interface as a result and only the bare fact t
   const response = await memoryResponder({
     createModel: () => model,
     allowSimulatedProfile: true,
-  })(
-    systemAdminContext(),
-    chatRequest({ messages: [userMessage(QUESTION)], viewAs: "restricted-admin" }),
-  );
+  })(systemAdminContext(), chatRequest({ question: QUESTION, viewAs: "restricted-admin" }));
   const chunks = await readUiChunks(response);
 
   const toolOutput = chunks.find((chunk) => chunk.type === "tool-output-available");
@@ -170,10 +162,7 @@ void it("answers with the revenue when the profile has the capability, and ignor
     const response = await memoryResponder({
       createModel: () => model,
       allowSimulatedProfile: dependencies.allowSimulatedProfile,
-    })(
-      systemAdminContext(),
-      chatRequest({ messages: [userMessage(QUESTION)], viewAs: dependencies.viewAs }),
-    );
+    })(systemAdminContext(), chatRequest({ question: QUESTION, viewAs: dependencies.viewAs }));
     const chunks = await readUiChunks(response);
     const output = chunks.find((chunk) => chunk.type === "tool-output-available")?.output;
     assert.equal(output?.status, "ok");
@@ -181,79 +170,30 @@ void it("answers with the revenue when the profile has the capability, and ignor
   }
 });
 
-/** An earlier answer, as the browser sends it back: the revenue obtained under a broader profile. */
-const PAST_REVENUE_ANSWER = {
-  id: "assistant-1",
-  role: "assistant",
-  parts: [
-    {
-      type: "tool-revenueByMonth",
-      toolCallId: "call-1",
-      state: "output-available",
-      input: { startMonth: "2026-08", endMonth: "2026-08" },
-      output: {
-        status: "ok",
-        fictitious: true,
-        startMonth: "2026-08",
-        endMonth: "2026-08",
-        months: [{ month: "2026-08", expectedCents: 19_876_543, receivedCents: 17_654_321 }],
-        expectedCents: 19_876_543,
-        receivedCents: 17_654_321,
-      },
-    },
-    { type: "text", text: "Em agosto recebemos R$ 176.543,21 de R$ 198.765,43 previstos." },
-  ],
-};
-
-async function promptAfterPastRevenue(viewAs: string): Promise<string> {
-  const model = scriptedChatModel([textStep("Certo.", USAGE)]);
-  const response = await memoryResponder({
-    createModel: () => model,
-    allowSimulatedProfile: true,
-  })(
-    systemAdminContext(),
-    chatRequest({
-      messages: [
-        userMessage(QUESTION),
-        PAST_REVENUE_ANSWER,
-        userMessage("E qual foi o percentual recebido?", "user-2"),
-      ],
-      viewAs,
-    }),
-  );
-  await readUiChunks(response);
-  return JSON.stringify(model.doStreamCalls[0]!.prompt);
-}
-
-void it("does not pass a past revenue result to the model under a profile that may not see it", async () => {
-  const narrower = await promptAfterPastRevenue("restricted-admin");
-  assert.match(narrower, /"status":"denied","reason":"missing-permission"/u);
-  assert.doesNotMatch(narrower, /Cents|19876543|17654321|176\.543|198\.765/u);
-
-  // The same history under a profile with the capability still reaches the model as data.
-  const allowedProfile = await promptAfterPastRevenue("admin");
-  assert.match(allowedProfile, /"receivedCents":17654321/u);
-});
-
-void it("sends the model only the latest turns of a long session", async () => {
-  const turns = MAX_HISTORY_TURNS + 3;
-  const messages = Array.from({ length: turns }, (_unused, index) => [
-    userMessage(`Pergunta número ${index + 1}`, `user-${index + 1}`),
-    { id: `assistant-${index + 1}`, role: "assistant", parts: [{ type: "text", text: "Certo." }] },
-  ])
-    .flat()
-    .slice(0, -1);
-  const model = scriptedChatModel([textStep("Certo.", USAGE)]);
-  const response = await memoryResponder({ createModel: () => model })(
-    systemAdminContext(),
-    chatRequest({ messages }),
-  );
-  await readUiChunks(response);
-
-  const asked = model.doStreamCalls[0]!.prompt.filter((message) => message.role === "user");
-  assert.equal(asked.length, MAX_HISTORY_TURNS);
-  const prompt = JSON.stringify(asked);
-  assert.doesNotMatch(prompt, /Pergunta número 3"/u);
-  assert.match(prompt, /Pergunta número 4"/u);
-  assert.ok(prompt.includes(`Pergunta número ${turns}"`));
+void it("suppresses small enrollment groups and projects only approved tool fields", async () => {
+  const { enrollmentAggregate } = await import("../../src/chat/fictitious-enrollments.js");
+  const small = {
+    ...SEMESTER,
+    fictitious: true as const,
+    months: [{ month: "2026-08", enrollments: 2, extra: "private" }],
+    total: 2,
+    rows: [],
+  };
+  assert.doesNotMatch(JSON.stringify(enrollmentAggregate(small)), /private|:2\b/u);
+  const mixed = {
+    ...small,
+    total: 10,
+    months: [...small.months, { month: "2026-09", enrollments: 8 }],
+  };
+  assert.doesNotMatch(JSON.stringify(enrollmentAggregate(mixed)), /private|:2\b|:8\b/u);
+  const result = {
+    ...SEMESTER,
+    status: "ok" as const,
+    fictitious: true as const,
+    expectedCents: 10,
+    receivedCents: 8,
+    extra: "private",
+    months: [{ month: "2026-07", expectedCents: 10, receivedCents: 8, extra: "private" }],
+  };
+  assert.doesNotMatch(JSON.stringify(revenueModelOutput(result)), /private|:10\b|:8\b/u);
 });

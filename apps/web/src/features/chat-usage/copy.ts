@@ -19,7 +19,7 @@ export const chatUsageCopy = {
   minutes: "min",
   lessThanAMinute: "renova em instantes",
   failed: "Não foi possível carregar seus limites.",
-  exempt: "O limite não bloqueia SYSTEM_ADMIN: o uso é só medido.",
+  exempt: "O limite semanal não bloqueia SYSTEM_ADMIN. O limite mensal da escola vale para todos.",
   of: "de",
 
   estimated: "estimado",

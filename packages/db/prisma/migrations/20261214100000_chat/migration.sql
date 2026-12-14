@@ -76,6 +76,8 @@ CREATE TABLE "ChatUsage" (
     "session_id" UUID NOT NULL,
     "service_tier" TEXT,
     "status" TEXT NOT NULL DEFAULT 'finished',
+    "reserved_usd" DECIMAL(12,9) NOT NULL DEFAULT 0,
+    "shared_traffic" BOOLEAN NOT NULL DEFAULT false,
     "cache_write_tokens" INTEGER,
 
     CONSTRAINT "ChatUsage_status_check" CHECK ("status" IN ('running', 'finished', 'failed', 'disconnected')),
@@ -89,6 +91,7 @@ CREATE TABLE "ChatSettings" (
     "allowed_user_ids" UUID[] DEFAULT ARRAY[]::UUID[],
     "updated_at" TIMESTAMPTZ NOT NULL,
     "updated_by_id" UUID,
+    "share_traffic" BOOLEAN NOT NULL DEFAULT false,
     "complimentary_larger_daily_tokens" INTEGER NOT NULL DEFAULT 250000,
     "complimentary_smaller_daily_tokens" INTEGER NOT NULL DEFAULT 2500000,
     "monthly_pool_usd" DECIMAL(12,2) NOT NULL DEFAULT 100,

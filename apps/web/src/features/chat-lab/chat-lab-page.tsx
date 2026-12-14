@@ -8,7 +8,7 @@ import { EmptyState } from "@lazuli/ui/components/empty-state";
 import { Input } from "@lazuli/ui/components/input";
 import { SegmentedControl, SegmentedControlItem } from "@lazuli/ui/components/segmented-control";
 import { Switch } from "@lazuli/ui/components/switch";
-import { DefaultChatTransport } from "ai";
+import { transport } from "../chat-usage/transport";
 import { useId, useState, type FormEvent, type ReactElement } from "react";
 
 import { PageFrame } from "~/components/page-frame/page-frame";
@@ -17,8 +17,6 @@ import { trpc } from "~/lib/trpc";
 import { labCopy } from "./copy";
 import { EnrollmentsToolPart } from "./enrollments-part";
 import { ChatUsageTable } from "./usage-table";
-
-const transport = new DefaultChatTransport<ChatUIMessage>({ api: "/api/chat" });
 
 /**
  * Test harness for the chat spike: message list, input and the enrollments tool part rendered as

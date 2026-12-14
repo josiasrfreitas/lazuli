@@ -38,8 +38,6 @@
 
 /** Rules decided inside handlers. Each names the file that holds the check. */
 export const HANDLER_RULES = {
-  "chat-access":
-    "The acting role or person must be enabled in the school chat settings. SYSTEM_ADMIN always has access and alone receives prices and amounts (chat/router.ts, chat/settings.ts).",
   "pending-validation":
     "Unvalidated finance reads require SYSTEM_ADMIN in the app in addition to their capabilities (finance/router.ts).",
   "own-session":
@@ -127,12 +125,12 @@ studentAttendance.search                     mutation  yes   yes           yes  
 studentAttendance.submit                     mutation  yes   yes           yes    yes          yes        yes      link-token           -
 
 chat.dailyAllowance                          query     -     yes           -      -            -          -        -                    -
-chat.models                                  query     -     yes           yes    yes          yes        yes      chat-access          -
-chat.myUsage                                 query     -     yes           yes    yes          yes        yes      chat-access          -
+chat.models                                  query     -     yes           yes    yes          yes        yes      -                    -
+chat.myUsage                                 query     -     yes           yes    yes          yes        yes      -                    -
 chat.readSettings                            query     -     yes           -      -            -          -        -                    -
 chat.saveSettings                            mutation  -     yes           -      -            -          -        -                    -
 chat.sessions                                query     -     yes           -      -            -          -        -                    -
-chat.status                                  query     -     yes           yes    yes          yes        yes      chat-access          -
+chat.status                                  query     -     yes           yes    yes          yes        yes      -                    -
 chat.usageByPerson                            query     -     yes           -      -            -          -        -                    -
 chat.usageByPersonDay                         query     -     yes           -      -            -          -        -                    -
 

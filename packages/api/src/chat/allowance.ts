@@ -120,6 +120,7 @@ export async function readDailyAllowance(
   const dayStart = new Date(`${input.now.toISOString().slice(0, UTC_DAY_LENGTH)}T00:00:00Z`);
   const runs = await db.chatUsage.findMany({
     where: {
+      sharedTraffic: true,
       deletedAt: null,
       createdAt: { gte: dayStart, lt: new Date(dayStart.getTime() + MILLISECONDS_PER_DAY) },
     },

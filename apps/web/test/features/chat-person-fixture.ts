@@ -8,10 +8,9 @@ export const personModels: ChatModelOption[] = [
 ];
 
 export const personUsage: ChatOwnUsage = {
-  exempt: false,
   blockedBy: null,
   week: { fraction: 0.37, reached: false, resetsAt: "2026-12-21T03:00:00Z" },
-  month: { fraction: 0.25, reached: false, resetsAt: "2027-01-01T03:00:00Z" },
+  monthResetsAt: null,
 };
 
 export const usageTime = new Date("2026-12-16T15:00:00Z");

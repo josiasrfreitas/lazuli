@@ -17,7 +17,6 @@ import {
   slowTextStep,
   textStep,
   toolCallStep,
-  userMessage,
 } from "../support/chat-test-support.js";
 
 const systemAdmin: StaffUser = {
@@ -69,6 +68,7 @@ async function ask(input: {
 }): Promise<{ status: number; sessionId: string | undefined }> {
   const model = scriptedChatModel(input.steps);
   const response = await createChatResponder({
+    isConfigured: () => true,
     createModel: () => model,
     allowSimulatedProfile: true,
   })(input.as ?? context, chatRequest(input.body));
@@ -84,7 +84,7 @@ void it("records the session, the question, the answer with its tool calls, and 
       toolCallStep(SEMESTER, { ...TOOL_STEP_USAGE, written: 10 }),
       textStep("Foram matrículas fictícias no semestre.", { ...ANSWER_STEP_USAGE, written: 30 }),
     ],
-    body: { messages: [userMessage(QUESTION)], modelId: "gpt-6.2-sol" },
+    body: { question: QUESTION, modelId: "gpt-6.2-sol" },
   });
   const [usage] = await waitForUsage(1);
   assert.equal(usage?.status, "finished");
@@ -174,13 +174,13 @@ void it("records a refused call as denied, keeps no data, and appends a follow-u
       revenueCallStep(SEMESTER, TOOL_STEP_USAGE),
       textStep("Sem permissão.", ANSWER_STEP_USAGE),
     ],
-    body: { messages: [userMessage(QUESTION)], viewAs: "operations" },
+    body: { question: QUESTION, viewAs: "operations" },
   });
   await waitForUsage(1);
   const followUp = await ask({
     steps: [textStep("Continua sem permissão.", ANSWER_STEP_USAGE)],
     body: {
-      messages: [userMessage(QUESTION), userMessage("E em agosto?", "user-2")],
+      question: "E em agosto?",
       viewAs: "operations",
       sessionId: first.sessionId,
     },
@@ -213,7 +213,7 @@ void it("records a refused call as denied, keeps no data, and appends a follow-u
   // Changing the simulated profile starts a new session even with the same id.
   const narrower = await ask({
     steps: [textStep("Certo.", ANSWER_STEP_USAGE)],
-    body: { messages: [userMessage(QUESTION)], viewAs: "admin", sessionId: first.sessionId },
+    body: { question: QUESTION, viewAs: "admin", sessionId: first.sessionId },
   });
   assert.notEqual(narrower.sessionId, first.sessionId);
   await waitForUsage(3);
@@ -222,13 +222,13 @@ void it("records a refused call as denied, keeps no data, and appends a follow-u
 void it("refuses another person's session id and starts a new session for an unknown one", async () => {
   const mine = await ask({
     steps: [textStep("Certo.", ANSWER_STEP_USAGE)],
-    body: { messages: [userMessage(QUESTION)] },
+    body: { question: QUESTION },
   });
   await waitForUsage(1);
 
   const theirs = await ask({
     steps: [textStep("Certo.", ANSWER_STEP_USAGE)],
-    body: { messages: [userMessage(QUESTION)], sessionId: mine.sessionId },
+    body: { question: QUESTION, sessionId: mine.sessionId },
     as: { db, staffUser: otherAdmin, now: NOW },
   });
   assert.equal(theirs.status, 403);
@@ -237,7 +237,7 @@ void it("refuses another person's session id and starts a new session for an unk
   const unknown = "00000000-0000-0000-0000-00000000dead";
   const fresh = await ask({
     steps: [textStep("Certo.", ANSWER_STEP_USAGE)],
-    body: { messages: [userMessage(QUESTION)], sessionId: unknown },
+    body: { question: QUESTION, sessionId: unknown },
   });
   assert.equal(fresh.status, 200);
   assert.notEqual(fresh.sessionId, unknown);
@@ -250,10 +250,10 @@ void it("finishes the answer and records full usage when the client disconnects 
     slowTextStep("Uma resposta longa o bastante para ser interrompida no meio.", ANSWER_STEP_USAGE),
   ]);
   const client = new AbortController();
-  const response = await createChatResponder({ createModel: () => model })(
-    context,
-    chatRequest({ messages: [userMessage(QUESTION)] }, client.signal),
-  );
+  const response = await createChatResponder({
+    isConfigured: () => true,
+    createModel: () => model,
+  })(context, chatRequest({ question: QUESTION }, client.signal));
   const reader = response.body!.getReader();
   await reader.read();
   client.abort();
@@ -277,7 +277,7 @@ void it("lists a person's sessions with their questions and tool calls, page by 
   for (const question of ["Primeira pergunta", "Segunda pergunta"]) {
     await ask({
       steps: [toolCallStep(SEMESTER, TOOL_STEP_USAGE), textStep("Certo.", ANSWER_STEP_USAGE)],
-      body: { messages: [userMessage(question)] },
+      body: { question: question },
     });
   }
   await waitForUsage(2);
@@ -303,7 +303,7 @@ void it("counts the complimentary allowance from 00:00 UTC", async () => {
     data: { staffUserId: systemAdmin.id, role: "SYSTEM_ADMIN" },
   });
   const today = new Date("2026-01-05T00:00:00Z");
-  for (const [position, createdAt] of [new Date("2026-01-04T23:59:59Z"), today].entries()) {
+  for (const [position, createdAt] of [new Date("2026-01-04T23:59:59Z"), today, today].entries()) {
     const message = await db.chatMessage.create({
       data: { sessionId: session.id, position, role: "ASSISTANT", text: "" },
     });
@@ -313,6 +313,7 @@ void it("counts the complimentary allowance from 00:00 UTC", async () => {
         sessionId: session.id,
         messageId: message.id,
         modelId: "gpt-6-luna",
+        sharedTraffic: position !== 2,
         inputTokens: 1000,
         outputTokens: 0,
         modelRequests: 1,
@@ -356,7 +357,7 @@ void it("starts with the December 2026 override and keeps the owner’s decision
     if (previous) await db.chatSettings.create({ data: previous });
   }
 });
-void it("saves the chat setting and lets the person-facing usage through only to allowed people", async () => {
+void it("rejects teacher grants while allowing staff usage and enforces the monthly stop for SYSTEM_ADMIN", async () => {
   const previous = await db.chatSettings.findUnique({ where: { id: "singleton" } });
 
   const teacher: StaffUser = {
@@ -382,10 +383,15 @@ void it("saves the chat setting and lets the person-facing usage through only to
     );
 
     const asTeacher = createCaller({ db, staffUser: teacher, now: NOW });
-    await assert.rejects(asTeacher.chat.myUsage(), { code: "FORBIDDEN" });
-    await admin.chat.saveSettings({ ...DEFAULT_CHAT_SETTINGS, allowedUserIds: [teacher.id] });
+    await db.user.create({ data: { ...teacher, email: "chat365-teacher@example.com" } });
+    await asTeacher.chat.status();
+    await assert.rejects(
+      admin.chat.saveSettings({ ...DEFAULT_CHAT_SETTINGS, allowedUserIds: [teacher.id] }),
+      { code: "BAD_REQUEST" },
+    );
     const own = await asTeacher.chat.myUsage();
-    assert.equal(own.amounts, undefined);
+    assert.ok(!("amounts" in own));
+    await admin.chat.saveSettings(DEFAULT_CHAT_SETTINGS);
     const options = await asTeacher.chat.models();
     assert.deepEqual(options, [
       { id: "gpt-6-luna", multiplier: 1 },
@@ -394,24 +400,24 @@ void it("saves the chat setting and lets the person-facing usage through only to
     assert.doesNotMatch(JSON.stringify(options), /price|usd/iu);
     const values = { ...DEFAULT_CHAT_SETTINGS, allowedRoles: [], allowedUserIds: PEOPLE };
     await admin.chat.saveSettings(values);
-    const initial = await admin.chat.myUsage();
+    const initial = await admin.chat.readSettings();
     assert.ok(initial.amounts);
     await db.user.update({ where: { id: otherAdmin.id }, data: { isEnabled: false } });
-    const reduced = await admin.chat.myUsage();
+    const reduced = await admin.chat.readSettings();
     assert.equal(reduced.amounts?.people, initial.amounts.people - 1);
     assert.ok(reduced.amounts && reduced.amounts.week.limitUsd > initial.amounts.week.limitUsd);
     await db.user.update({ where: { id: otherAdmin.id }, data: { isEnabled: true } });
-    const body = { messages: [userMessage(QUESTION)] };
+    const body = { question: QUESTION };
     await admin.chat.saveSettings({ ...values, overridePoolUsd: 1 });
     await ask({
       steps: [textStep("Certo.", { input: 0, output: 100_000 })],
       body: { ...body, modelId: "gpt-6.2-sol" },
     });
     await waitForUsage(1);
-    const response = await createChatResponder({ createModel: () => scriptedChatModel([]) })(
-      { ...context, staffUser: otherAdmin },
-      chatRequest(body),
-    );
+    const response = await createChatResponder({
+      isConfigured: () => true,
+      createModel: () => scriptedChatModel([]),
+    })(context, chatRequest(body));
     assert.equal(response.status, 429);
     assert.deepEqual(await response.json(), {
       code: "CHAT_LIMIT_REACHED",
@@ -419,10 +425,8 @@ void it("saves the chat setting and lets the person-facing usage through only to
       limit: "month",
       resetsAt: "2027-01-01T03:00:00.000Z",
     });
-    const exempt = await ask({ steps: [textStep("Certo.", ANSWER_STEP_USAGE)], body });
-    assert.equal(exempt.status, 200);
-    await waitForUsage(2);
   } finally {
+    await db.user.deleteMany({ where: { id: teacher.id } });
     await db.user.update({ where: { id: otherAdmin.id }, data: { isEnabled: true } });
     await (previous === null
       ? db.chatSettings.deleteMany({ where: { id: "singleton" } })
@@ -436,7 +440,7 @@ void it("saves the chat setting and lets the person-facing usage through only to
 void it("records the default model when no model was selected", async () => {
   await ask({
     steps: [textStep("Certo.", ANSWER_STEP_USAGE)],
-    body: { messages: [userMessage(QUESTION)] },
+    body: { question: QUESTION },
   });
   const [row] = await waitForUsage(1);
   const settings = await readChatSettings(db);
@@ -468,7 +472,8 @@ void it("counts the running answer and keeps the first step when the second thro
     doStream: async () => {
       calls += 1;
       const [row] = await usageRows();
-      const usage = await createCaller(context).chat.myUsage();
+      const usage = await createCaller(context).chat.readSettings();
+      assert.equal(Number(row?.reservedUsd), calls === 1 ? 0.0096 : 0.0072);
       snapshots.push([
         row?.status,
         row?.inputTokens,
@@ -479,15 +484,80 @@ void it("counts the running answer and keeps the first step when the second thro
       throw new Error("second step failed");
     },
   });
-  const response = await createChatResponder({ createModel: () => model })(
-    context,
-    chatRequest({ messages: [userMessage(QUESTION)], modelId: "gpt-6-luna" }),
-  );
+  const response = await createChatResponder({
+    isConfigured: () => true,
+    createModel: () => model,
+  })(context, chatRequest({ question: QUESTION, modelId: "gpt-6-luna" }));
   await readUiChunks(response);
   const [row] = await waitForUsage(1);
   assert.deepEqual(snapshots, [
     ["running", 0, 0, 0],
     ["running", 120, 30, 0.000027],
   ]);
+  assert.equal(Number(row?.reservedUsd), 0);
   assert.deepEqual([row?.status, row?.inputTokens, row?.outputTokens], ["failed", 120, 30]);
+});
+
+void it("admits only one of two concurrent Luna answers under a one-cent school cap", async () => {
+  const where = { id: "singleton" };
+  const previous = await db.chatSettings.findUnique({ where });
+  try {
+    await createCaller(context).chat.saveSettings({
+      ...DEFAULT_CHAT_SETTINGS,
+      monthlyPoolUsd: 0.01,
+      overrideMonth: null,
+      overridePoolUsd: null,
+    });
+    const send = (): ReturnType<typeof ask> =>
+      ask({
+        steps: [slowTextStep("Uma resposta em andamento.", { input: 70_000, output: 10 })],
+        body: { question: QUESTION },
+      });
+    const answers = await Promise.all([send(), send()]);
+    assert.deepEqual(answers.map((answer) => answer.status).toSorted(), [200, 429]);
+    const rows = await waitForUsage(1);
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0]?.inputTokens, 70_000);
+    const blocked = await send();
+    assert.equal(blocked.status, 429);
+    assert.equal(await db.chatSession.count({ where: { staffUserId: systemAdmin.id } }), 1);
+  } finally {
+    await db.chatSettings.deleteMany({ where });
+    if (previous) await db.chatSettings.create({ data: previous });
+  }
+});
+
+void it("keeps the allowance disabled and refuses sharing without a separate project key", async (testContext) => {
+  testContext.mock.property(process, "env", { OPENAI_SHARED_TRAFFIC_API_KEY: "" });
+  const caller = createCaller(context);
+  assert.deepEqual(await caller.chat.dailyAllowance(), { enabled: false });
+  await assert.rejects(caller.chat.saveSettings({ ...DEFAULT_CHAT_SETTINGS, shareTraffic: true }), {
+    code: "BAD_REQUEST",
+  });
+});
+
+void it("rebuilds the last six stored turns as text only", async () => {
+  let sessionId: string | undefined;
+  for (let index = 1; index <= 7; index++) {
+    const answer = await ask({
+      steps: [
+        toolCallStep(SEMESTER, TOOL_STEP_USAGE),
+        textStep("Resposta " + index, ANSWER_STEP_USAGE),
+      ],
+      body: { question: "Pergunta " + index, sessionId },
+    });
+    sessionId = answer.sessionId;
+    await waitForUsage(index);
+  }
+  const model = scriptedChatModel([textStep("Fim", ANSWER_STEP_USAGE)]);
+  const response = await createChatResponder({
+    isConfigured: () => true,
+    createModel: () => model,
+  })(context, chatRequest({ question: "Última", sessionId }));
+  await readUiChunks(response);
+  const prompt = JSON.stringify(model.doStreamCalls[0]?.prompt);
+  assert.doesNotMatch(prompt, /Pergunta 1|Resposta 1|tool-result|studentName/u);
+  assert.match(prompt, /Pergunta 2/u);
+  assert.match(prompt, /Resposta 7/u);
+  await waitForUsage(8);
 });

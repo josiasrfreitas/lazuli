@@ -1,6 +1,6 @@
 "use client";
 
-import type { ChatOwnUsage } from "@lazuli/api";
+import type { ChatOwnUsage, RouterOutputs } from "@lazuli/api";
 import { Button } from "@lazuli/ui/components/button";
 import {
   Popover,
@@ -18,7 +18,7 @@ import motion from "./motion.module.css";
 import { resetLabel } from "./reset-label";
 
 type Meter = ChatOwnUsage["week"];
-type Amounts = NonNullable<ChatOwnUsage["amounts"]>["week"];
+type Amounts = RouterOutputs["chat"]["readSettings"]["amounts"]["week"];
 
 const HOVER_DELAY_MS = 150;
 
@@ -77,21 +77,17 @@ function LimitLine({
 }
 
 type UsageProps = {
+  amounts?: Amounts | undefined;
   usage: ChatOwnUsage;
   now: Date;
   allowance?: { fraction: number; usedCostUsd: number } | undefined;
 };
 
-export function ChatUsageDetails({ usage, now, allowance }: UsageProps): ReactElement {
+export function ChatUsageDetails({ usage, now, allowance, amounts }: UsageProps): ReactElement {
   return (
     <div className="grid gap-2 text-caption text-muted-foreground">
       <ul className="grid gap-1.5">
-        <LimitLine
-          amounts={usage.amounts?.week}
-          meter={usage.week}
-          name={chatUsageCopy.week}
-          now={now}
-        />
+        <LimitLine amounts={amounts} meter={usage.week} name={chatUsageCopy.week} now={now} />
       </ul>
       {allowance ? (
         <p>
@@ -101,7 +97,7 @@ export function ChatUsageDetails({ usage, now, allowance }: UsageProps): ReactEl
           <Figure value={costFormatter.format(allowance.usedCostUsd)} />
         </p>
       ) : null}
-      {usage.exempt ? <p>{chatUsageCopy.exempt}</p> : null}
+      {amounts ? <p>{chatUsageCopy.exempt}</p> : null}
     </div>
   );
 }
@@ -115,6 +111,7 @@ export function ChatUsageDetails({ usage, now, allowance }: UsageProps): ReactEl
 export function ChatUsagePopover({
   usage,
   allowance,
+  amounts,
   now = new Date(),
 }: Omit<UsageProps, "now"> & { now?: Date }): ReactElement {
   const [open, setOpen] = useState(false);
@@ -128,7 +125,11 @@ export function ChatUsagePopover({
         openOnHover
         render={<Button aria-label={label} size="icon-sm" type="button" variant="ghost" />}
       >
-        <UsageRing fraction={shownFraction(usage.week)} label={label} neverBlocks={usage.exempt} />
+        <UsageRing
+          fraction={shownFraction(usage.week)}
+          label={label}
+          neverBlocks={Boolean(amounts)}
+        />
       </PopoverTrigger>
       <PopoverContent align="start" finalFocus={false} initialFocus={false} side="top" size="lg">
         <div className="grid gap-2">
@@ -136,7 +137,7 @@ export function ChatUsagePopover({
             <PopoverTitle>{chatUsageCopy.heading}</PopoverTitle>
             <PopoverDescription>{chatUsageCopy.description}</PopoverDescription>
           </div>
-          <ChatUsageDetails allowance={allowance} now={now} usage={usage} />
+          <ChatUsageDetails amounts={amounts} allowance={allowance} now={now} usage={usage} />
         </div>
       </PopoverContent>
     </Popover>

@@ -72,9 +72,7 @@ export function restrictedRead<Input, Data>(guard: {
 
 /**
  * The chat's tools. Each tool returns the full result to the interface and declares, in
- * `toModelOutput`, the reduced aggregate that is the only thing sent back to the model. The same
- * set must be given to `convertToModelMessages` and to `streamText`: the first applies
- * `toModelOutput` to results the client sends back in the history of later turns.
+ * `toModelOutput`, the reduced aggregate that is the only thing sent back to the model.
  *
  * Every profile is offered the same tools: a profile without the data class is refused when it
  * calls, so the list never reveals what a person may see.
@@ -125,8 +123,12 @@ export function createChatTools(options: ChatToolOptions): ChatTools {
  */
 export function revenueModelOutput(
   output: ChatRestrictedResult<FictitiousRevenue>,
-): ChatRestrictedResult<FictitiousRevenue> | { status: "denied"; reason: "missing-permission" } {
-  return output.status === "denied" ? { status: "denied", reason: "missing-permission" } : output;
+):
+  | ({ status: "ok"; fictitious: true } & Period)
+  | { status: "denied"; reason: "missing-permission" } {
+  return output.status === "denied"
+    ? { status: "denied", reason: "missing-permission" }
+    : { status: "ok", fictitious: true, startMonth: output.startMonth, endMonth: output.endMonth };
 }
 
 /** Message shape shared by the route and the interface; tool parts are `tool-<toolName>`. */
@@ -137,6 +139,7 @@ export type ChatUIMessage = UIMessage<ChatMessageMetadata, UIDataTypes, InferUIT
 
 export function chatInstructions(today: string): string {
   return [
+    "Quando receber apenas o período, indique o gráfico sem inventar números.",
     "Você é o assistente do Lazuli, o sistema de gestão de uma escola de inglês no Brasil.",
     `Hoje é ${today} (fuso de São Paulo).`,
     "Responda em português do Brasil, em no máximo três frases.",

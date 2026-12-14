@@ -1,3 +1,4 @@
+import { admissionLimit } from "../../src/chat/budget.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 
@@ -87,4 +88,57 @@ void it("marks the complimentary allowance as passed from the first run that cro
   // gpt-6.1-terra is in no group: always charged.
   assert.equal(crossed.charged.usedTokens, 2000);
   assert.equal(crossed.groups[1]?.usedTokens, 0);
+});
+
+void it("enforces the school stop even for SYSTEM_ADMIN", () => {
+  const limits = chatLimitState({
+    settings: DEFAULT_CHAT_SETTINGS,
+    people: 1,
+    now: NOW,
+    staffUserId,
+    exempt: true,
+    runs: [{ createdAt: NOW, staffUserId, costUsd: 75 }],
+  });
+  assert.equal(limits.blockedBy, "month");
+});
+void it("bounds monthly budgets and daily allowances and excludes the teaching role", async () => {
+  const { chatSettingsInputSchema, mayUseChat } = await import("../../src/chat/settings.js");
+  for (const field of [
+    { monthlyPoolUsd: 0 },
+    { monthlyPoolUsd: 1000.01 },
+    { monthlyPoolUsd: 9_999_999_999 },
+    { overridePoolUsd: 1000.01 },
+    { complimentaryLargerDailyTokens: 100_000_001 },
+    { complimentarySmallerDailyTokens: 1_000_000_000 },
+    { allowedRoles: ["TEACHER"] },
+  ]) {
+    assert.equal(
+      chatSettingsInputSchema.safeParse({ ...DEFAULT_CHAT_SETTINGS, ...field }).success,
+      false,
+      JSON.stringify(field),
+    );
+  }
+  assert.ok(
+    chatSettingsInputSchema.safeParse({
+      ...DEFAULT_CHAT_SETTINGS,
+      monthlyPoolUsd: 1000,
+      overridePoolUsd: 1000,
+      complimentaryLargerDailyTokens: 100_000_000,
+    }).success,
+  );
+  assert.equal(
+    mayUseChat(
+      { allowedRoles: ["TEACHER"], allowedUserIds: [staffUserId] },
+      { id: staffUserId, role: "TEACHER" },
+    ),
+    false,
+  );
+});
+
+void it("refuses a maximum beyond the weekly remainder unless personally exempt", () => {
+  const stateNow = state(NOW, 4);
+  const maximum = stateNow.amounts.week.limitUsd + 0.01;
+  assert.equal(admissionLimit(stateNow, maximum)?.blockedBy, "week");
+  assert.equal(admissionLimit({ ...stateNow, exempt: true }, maximum), null);
+  assert.equal(admissionLimit({ ...stateNow, exempt: true }, 76)?.blockedBy, "month");
 });

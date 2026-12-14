@@ -1,4 +1,6 @@
 import { ADMINISTRATIVE_ROLES } from "@lazuli/auth/capabilities";
+import { isChatModelConfigured } from "@lazuli/integrations/chat-model";
+import { TRPCError } from "@trpc/server";
 import { z } from "@lazuli/validators";
 
 import type { Context, StaffUser } from "../trpc/context.js";
@@ -9,7 +11,7 @@ type Db = Pick<Context["db"], "chatSettings">;
 type UserRole = StaffUser["role"];
 
 const SINGLETON = "singleton";
-const MAX_TOKENS = 1_000_000_000;
+const MAX_DAILY_TOKENS = 100_000_000;
 const MAX_ALLOWED_PEOPLE = 200;
 const modelId = z.enum(CHAT_MODEL_IDS);
 const offeredModels = z
@@ -21,9 +23,9 @@ const offeredModels = z
 /**
  * Who may use the chat and how much: a global setting read and saved only by a SYSTEM_ADMIN, kept
  * as a singleton row like the finance settings (decision 0022). Without a row the defaults apply.
- * The role list is open to any role the schema adds later.
  */
 export type ChatSettingsValues = {
+  shareTraffic: boolean;
   monthlyPoolUsd: number;
   overrideMonth: string | null;
   overridePoolUsd: number | null;
@@ -48,6 +50,7 @@ export type ChatSettingsView = ChatSettingsValues & {
 const INITIAL_MONTH_OVERRIDE = { overrideMonth: "2026-12", overridePoolUsd: 75 };
 
 export const DEFAULT_CHAT_SETTINGS: ChatSettingsValues = {
+  shareTraffic: false,
   monthlyPoolUsd: 100,
   ...INITIAL_MONTH_OVERRIDE,
   allowedRoles: ["SYSTEM_ADMIN", "ADMIN"],
@@ -58,16 +61,17 @@ export const DEFAULT_CHAT_SETTINGS: ChatSettingsValues = {
   complimentarySmallerDailyTokens: 2_500_000,
 };
 
-const STAFF_ROLES = ["TEACHER", ...ADMINISTRATIVE_ROLES] as const;
+const STAFF_ROLES = [...ADMINISTRATIVE_ROLES] as [UserRole, ...UserRole[]];
 
-const tokens = z.number().int().min(0).max(MAX_TOKENS);
+const tokens = z.number().int().min(0).max(MAX_DAILY_TOKENS);
 
-const MAX_POOL_USD = 9_999_999_999;
+const MAX_POOL_USD = 1000;
 const CENT_USD = 0.01;
 const dollars = z.number().min(0).max(MAX_POOL_USD).multipleOf(CENT_USD);
 export const chatSettingsInputSchema = z
   .object({
-    monthlyPoolUsd: dollars,
+    shareTraffic: z.boolean().default(false),
+    monthlyPoolUsd: dollars.min(CENT_USD),
     overrideMonth: z
       .string()
       .regex(/^\d{4}-(?:0[1-9]|1[0-2])$/u)
@@ -90,6 +94,7 @@ export async function readChatSettings(db: Db): Promise<ChatSettingsView> {
   const row = await db.chatSettings.findUnique({
     where: { id: SINGLETON },
     select: {
+      shareTraffic: true,
       monthlyPoolUsd: true,
       overrideMonth: true,
       overridePoolUsd: true,
@@ -105,10 +110,13 @@ export async function readChatSettings(db: Db): Promise<ChatSettingsView> {
   });
   if (row === null) return { ...DEFAULT_CHAT_SETTINGS, updatedAt: null, updatedByName: null };
   return {
+    shareTraffic: row.shareTraffic,
     monthlyPoolUsd: Number(row.monthlyPoolUsd),
     overrideMonth: row.overrideMonth,
     overridePoolUsd: row.overridePoolUsd === null ? null : Number(row.overridePoolUsd),
-    allowedRoles: row.allowedRoles.filter((role) => STAFF_ROLES.includes(role)),
+    allowedRoles: row.allowedRoles.filter((role) =>
+      STAFF_ROLES.some((allowed) => allowed === role),
+    ),
     allowedUserIds: row.allowedUserIds,
     offeredModelIds: offeredModels.parse(row.offeredModelIds),
     defaultModelId: modelId.parse(row.defaultModelId),
@@ -120,7 +128,7 @@ export async function readChatSettings(db: Db): Promise<ChatSettingsView> {
 }
 
 export async function saveChatSettings(input: {
-  db: Db;
+  db: Db & Pick<Context["db"], "user" | "$executeRaw">;
   staffUserId: string;
   values: ChatSettingsValues;
 }): Promise<ChatSettingsView> {
@@ -129,6 +137,27 @@ export async function saveChatSettings(input: {
     allowedRoles: [...new Set(input.values.allowedRoles)],
     allowedUserIds: [...new Set(input.values.allowedUserIds)],
   };
+  if (values.shareTraffic && !isChatModelConfigured(undefined, true))
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: "Configure a chave do projeto com compartilhamento para ativar",
+    });
+  await lockChatBudget(input.db);
+  if (
+    values.allowedUserIds.length > 0 &&
+    (await input.db.user.count({
+      where: {
+        id: { in: values.allowedUserIds },
+        role: { in: [...STAFF_ROLES] },
+        deletedAt: null,
+        isEnabled: true,
+      },
+    })) !== values.allowedUserIds.length
+  )
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: "Selecione apenas pessoas da administração.",
+    });
   await input.db.chatSettings.upsert({
     where: { id: SINGLETON },
     create: { id: SINGLETON, ...values, updatedById: input.staffUserId },
@@ -142,9 +171,14 @@ export function mayUseChat(
   settings: Pick<ChatSettingsValues, "allowedRoles" | "allowedUserIds">,
   staffUser: Pick<StaffUser, "id" | "role">,
 ): boolean {
+  if (staffUser.role === "TEACHER") return false;
   return (
     staffUser.role === "SYSTEM_ADMIN" ||
     settings.allowedRoles.includes(staffUser.role) ||
     settings.allowedUserIds.includes(staffUser.id)
   );
+}
+
+export async function lockChatBudget(db: Pick<Context["db"], "$executeRaw">): Promise<void> {
+  await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended('chat:budget',0))`;
 }

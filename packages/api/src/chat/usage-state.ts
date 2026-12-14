@@ -4,9 +4,10 @@ import { chatLimitState, saoPauloWeekBounds, type ChatLimitState } from "./limit
 import { type ChatSettingsValues } from "./settings.js";
 import type { ChatStore } from "./store.js";
 
-type RequestContext = { store: ChatStore; staffUser: Pick<StaffUser, "id" | "role">; now: Date };
-export type ChatOwnUsage = Omit<ChatLimitState, "amounts"> & {
-  amounts?: ChatLimitState["amounts"];
+type RequestContext = {
+  store: Pick<ChatStore, "countPeople" | "limitRuns" | "readSettings">;
+  staffUser: Pick<StaffUser, "id" | "role">;
+  now: Date;
 };
 
 export async function readLimits(
@@ -32,6 +33,9 @@ export async function readLimits(
 export async function readOwnUsage(input: RequestContext): Promise<ChatOwnUsage> {
   const settings = await input.store.readSettings();
 
-  const { amounts, ...state } = await readLimits(input, settings);
-  return { ...state, ...(state.exempt ? { amounts } : {}) };
+  const { week, month, blockedBy } = await readLimits(input, settings);
+  return { week, blockedBy, monthResetsAt: blockedBy === "month" ? month.resetsAt : null };
 }
+export type ChatOwnUsage = Pick<ChatLimitState, "blockedBy" | "week"> & {
+  monthResetsAt: string | null;
+};

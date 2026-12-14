@@ -18,7 +18,6 @@ import {
   revenueCallStep,
   scriptedChatModel,
   textStep,
-  userMessage,
 } from "../support/chat-test-support.js";
 import { ADMIN_FIXTURE, contextFor } from "../support/support.js";
 
@@ -42,39 +41,13 @@ function fullWeek(): CostedChatRun[] {
   return [{ staffUserId: ADMIN_FIXTURE.id, createdAt: NOW, costUsd: 20 }];
 }
 
-void it("refuses a question over the person's limit with the limit and its reset, before any model call", async () => {
-  const store = memoryChatStore();
-  store.runs = fullWeek();
-  const model = scriptedChatModel([textStep("Olá", USAGE)]);
-  const response = await memoryResponder({ createModel: () => model }, store)(
-    at(ADMIN_FIXTURE),
-    chatRequest({ messages: [userMessage(QUESTION)] }),
-  );
-  assert.equal(response.status, 429);
-  assert.deepEqual(await response.json(), {
-    code: "CHAT_LIMIT_REACHED",
-    message: "Você atingiu o limite de uso do chat.",
-    limit: "week",
-    resetsAt: "2026-12-21T03:00:00.000Z",
-  });
-  assert.equal(model.doStreamCalls.length, 0);
-  assert.equal(store.turns.length, 0, "a refused question opens no session");
-
-  // A SYSTEM_ADMIN with the same usage is measured but not blocked.
-  const exempt = await memoryResponder({ createModel: () => model }, store)(
-    at(SYSTEM_ADMIN),
-    chatRequest({ messages: [userMessage(QUESTION)] }),
-  );
-  assert.equal(exempt.status, 200);
-});
-
 void it("refuses a session id that belongs to another person", async () => {
   const store = memoryChatStore();
   store.foreignSessions.add(OTHER_SESSION);
   const model = scriptedChatModel([textStep("Olá", USAGE)]);
   const response = await memoryResponder({ createModel: () => model }, store)(
-    at(ADMIN_FIXTURE),
-    chatRequest({ messages: [userMessage(QUESTION)], sessionId: OTHER_SESSION }),
+    at(SYSTEM_ADMIN),
+    chatRequest({ question: QUESTION, sessionId: OTHER_SESSION }),
   );
   assert.equal(response.status, 403);
   assert.match(await response.text(), /"code":"CHAT_SESSION_FORBIDDEN"/u);
@@ -90,7 +63,7 @@ void it("tells the browser its session and records the run without the tool's da
   const response = await memoryResponder(
     { createModel: () => model, allowSimulatedProfile: true },
     store,
-  )(at(SYSTEM_ADMIN), chatRequest({ messages: [userMessage(QUESTION)], viewAs: "operations" }));
+  )(at(SYSTEM_ADMIN), chatRequest({ question: QUESTION, viewAs: "operations" }));
   const chunks = await readUiChunks(response);
   const start = chunks.find((chunk) => chunk.type === "start");
   assert.deepEqual(start?.messageMetadata, {
@@ -112,23 +85,20 @@ void it("tells the browser its session and records the run without the tool's da
   assert.equal(record.sessionId, MEMORY_SESSION_ID);
 });
 
-void it("gives a regular person proportions and reset times only, and a SYSTEM_ADMIN the amounts", async () => {
+void it("exposes only the weekly meter and blocked state to every role", async () => {
   const store = memoryChatStore();
   store.runs = fullWeek();
   const own = await readOwnUsage({ store, staffUser: ADMIN_FIXTURE, now: NOW });
   assert.deepEqual(own, {
-    month: { fraction: 20 / 75, reached: false, resetsAt: "2027-01-01T03:00:00.000Z" },
+    monthResetsAt: null,
     week: { fraction: 1, reached: true, resetsAt: "2026-12-21T03:00:00.000Z" },
     blockedBy: "week",
-    exempt: false,
   });
   assert.doesNotMatch(JSON.stringify(own), /Tokens|Usd|people|amounts/u);
 
   const admin = await readOwnUsage({ store, staffUser: SYSTEM_ADMIN, now: NOW });
   assert.equal(admin.blockedBy, null);
-  assert.equal(admin.amounts?.month.estimatedCostUsd, 20);
-  assert.equal(admin.amounts?.week.estimatedCostUsd, 0);
-  assert.equal(admin.amounts?.people, 1);
+  assert.ok(!("amounts" in admin));
 });
 
 void it("honours an offered choice and reports fallback for unavailable models", async () => {
@@ -149,7 +119,7 @@ void it("honours an offered choice and reports fallback for unavailable models",
         },
       },
       store,
-    )(at(ADMIN_FIXTURE), chatRequest({ messages: [userMessage(QUESTION)], modelId: choice }));
+    )(at(SYSTEM_ADMIN), chatRequest({ question: QUESTION, modelId: choice }));
     const chunks = await readUiChunks(response);
     assert.deepEqual(asked, [expected]);
     assert.deepEqual(chunks.find((chunk) => chunk.type === "start")?.messageMetadata, {
@@ -184,9 +154,35 @@ void it("retries each failed write once without interrupting the answer", async 
     return Promise.reject(new Error("write unavailable"));
   };
   const response = await memoryResponder({ createModel: greeter }, store)(
-    at(ADMIN_FIXTURE),
-    chatRequest({ messages: [userMessage(QUESTION)] }),
+    at(SYSTEM_ADMIN),
+    chatRequest({ question: QUESTION }),
   );
   assert.match(await response.text(), /Olá/u);
-  assert.deepEqual(attempts, ["running", "running", "running", "running", "finished", "finished"]);
+  assert.deepEqual(attempts, ["running", "running", "finished", "finished"]);
+});
+
+void it("does not expose another person's spending through myUsage", async () => {
+  const store = memoryChatStore();
+  for (const staffUser of [ADMIN_FIXTURE, SYSTEM_ADMIN]) {
+    const read = (): ReturnType<typeof readOwnUsage> =>
+      readOwnUsage({ store, staffUser, now: NOW });
+    store.runs = [];
+    const before = await read();
+    store.runs = [{ staffUserId: "other", createdAt: NOW, costUsd: 15 }];
+    assert.deepEqual(await read(), before);
+    store.runs = [{ staffUserId: "other", createdAt: NOW, costUsd: 75 }];
+    const blocked = await read();
+    assert.equal(blocked.blockedBy, "month");
+  }
+});
+void it("refuses admission if the reservation cannot be persisted", async () => {
+  const store = memoryChatStore();
+  store.startTurn = () => Promise.reject(new Error("database unavailable"));
+  const model = greeter();
+  const response = await memoryResponder({ createModel: () => model }, store)(
+    at(SYSTEM_ADMIN),
+    chatRequest({ question: QUESTION }),
+  );
+  assert.equal(response.status, 503);
+  assert.equal(model.doStreamCalls.length, 0);
 });

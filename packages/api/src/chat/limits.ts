@@ -77,7 +77,7 @@ export function chatLimitState(input: {
   const personal = meter(weekAmount, week.end);
   let blockedBy: "month" | "week" | null = null;
   if (!exempt && personal.reached) blockedBy = "week";
-  if (!exempt && school.reached) blockedBy = "month";
+  if (school.reached) blockedBy = "month";
   return {
     week: personal,
     month: school,

@@ -19,13 +19,14 @@ export type ReachedLimit = { limit: "month" | "week"; resetsAt: string };
 
 /**
  * The person's own limit reached, if any: then no question is sent and the notice says when the
- * chat answers again. A SYSTEM_ADMIN is measured but never blocked, so never gets one.
+ * chat answers again. The school limit also applies to SYSTEM_ADMIN.
  */
 export function useReachedLimit(): ReachedLimit | null {
   const usage = trpc.chat.myUsage.useQuery();
   const blockedBy = usage.data?.blockedBy;
   if (!usage.data || !blockedBy) return null;
-  const resetsAt = (blockedBy === "week" ? usage.data.week : usage.data.month).resetsAt;
+  const resetsAt = blockedBy === "week" ? usage.data.week.resetsAt : usage.data.monthResetsAt;
+  if (!resetsAt) return null;
   return { limit: blockedBy, resetsAt };
 }
 

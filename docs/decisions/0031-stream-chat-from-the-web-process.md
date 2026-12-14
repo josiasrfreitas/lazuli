@@ -22,26 +22,43 @@ model steps with at most 800 output tokens per step. A disconnect can leave the 
 stream finishing on the server so usage is accounted for. Never schedule background retries.
 Scheduled work, bulk processing and exports still cross the worker boundary under 0003.
 
-Divide the shared monthly pool among eligible people and prorate each share to a weekly
-limit. Check that limit and the school-wide monthly stop before admitting another question.
-The laboratory measures SYSTEM_ADMIN usage but exempts that role from blocking. Record usage
-after each completed step by updating the answer's cumulative usage row. A failed final step
-must preserve earlier charges. Concurrent requests can cross a threshold before the next
-admission check.
+## What the laboratory enforces today
 
-Send questions and the authorized result's shape and totals. Send aggregate rows only if the
-result contains at most 50 rows and **every** group represents at least five people. Otherwise
-omit all rows. Apply the same rule to history on later turns. Never send names, individual
-records or identifiers. Free text can contain names too, so real use requires a safeguard
-before questions leave the school.
+Only SYSTEM_ADMIN can submit a question, regardless of the configured grants. Staff can read
+availability, relative model costs and their weekly usage. The school stop applies to everyone.
+The personal weekly share is the monthly pool divided among eligible people and prorated by
+calendar days. SYSTEM_ADMIN is exempt only from this weekly limit.
 
-Never store tool results. Session records may contain the question, answer text, tool name,
-arguments and outcome. Usage records contain accounting metadata. The laboratory currently
-restores full UI messages from [tab storage](../../apps/web/src/features/chat-elements/session-store.ts).
-Keep that behavior confined to fixtures and exclude tool outputs before enabling real reads.
+A transaction serializes admission against other reservations and settings changes. It reserves
+four steps at the chosen price, each budgeting 16,000 input tokens including framing and
+800 output tokens. The integration rejects serialized inputs above 14,000 UTF-8 bytes. Each
+completed step updates one cumulative usage row, replacing that step's reservation with reported
+cost. Completion or failure releases the remainder. A crash or unavailable database can strand
+a reservation and require manual reconciliation.
 
-## Consequences
+The provider receives the new question, up to six previous turns of text from the person's
+stored session, instructions and projected results from fictitious tools. Enrollment counts
+and totals are included only for at most 50 groups with at least five people each. Otherwise
+only the period and shape are sent. Revenue lacks group sizes, so its amounts stay out of the
+model prompt. No individual rows or names from tools are sent. Free text is not redacted.
+Tool results are transient. The database keeps text, tool names, arguments and outcomes.
+[Tab storage](../../apps/web/src/features/chat-elements/session-store.ts) keeps text and
+chart placeholders. A reload requires a new question to regenerate a chart.
 
-The web process holds a connection while the provider answers and must account for partial
-work. Before using real data, approve the provider's data-sharing terms, decide how to provision
-and rotate the production key, and define retention and deletion periods for sessions and usage.
+Sharing defaults to off. Every token counts as charged and the daily allowance is disabled.
+The owner must keep sharing disabled on the provider project behind `OPENAI_API_KEY`.
+The switch selects a separate project via `OPENAI_SHARED_TRAFFIC_API_KEY`. Only that
+traffic contributes to the informational daily allowance. The switch cannot change or verify
+the provider's own sharing configuration. Both projects request disabled response storage
+through `providerOptions.openai.store = false`. This request alone cannot guarantee zero
+provider retention or prevent training on an incorrectly configured project.
+
+## Conditions before using real data
+
+Keep real reads disconnected until the school approves provider terms for sharing, retention
+and training, verifies each project's controls, provisions and rotates production credentials,
+and defines retention and deletion for sessions and usage. Restrict any future shared traffic
+to explicitly approved activities. Protect free text and prior answers against disclosure of
+names and identifiers. Enforce permissions through the catalog and verify group sizes before
+sending totals or aggregate rows. Validate provider token accounting and recover interrupted
+reservations before widening access.

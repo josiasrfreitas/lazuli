@@ -1,7 +1,6 @@
-import { randomUUID } from "node:crypto";
 import { createServiceLogger, safeError } from "@lazuli/logging";
 import {
-  convertToModelMessages,
+  type ModelMessage,
   createUIMessageStreamResponse,
   isStepCount,
   streamText,
@@ -12,7 +11,7 @@ import {
 
 import type { StaffUser } from "../trpc/context.js";
 import type { ChatAccess } from "./access.js";
-import { recentTurns, redactHistory } from "./history.js";
+import { MAX_MODEL_REQUESTS, MAX_OUTPUT_TOKENS } from "./budget.js";
 import { chatModelPrice, type ChatModelId } from "./models.js";
 import type { ChatStore, ChatToolCallRecord } from "./store.js";
 import {
@@ -25,16 +24,13 @@ import {
 
 const logger = createServiceLogger("web");
 
-/** A tool-using answer takes two model requests; the limit stops a model that keeps calling. */
-const MAX_MODEL_REQUESTS = 4;
-const MAX_OUTPUT_TOKENS = 800;
-
 type ReasoningLevel = NonNullable<Parameters<typeof streamText>[0]["reasoning"]>;
 
 export type ChatRun = {
   store: ChatStore;
   staffUser: StaffUser;
-  messages: ChatUIMessage[];
+  messageId: string;
+  messages: ModelMessage[];
   /** The session the question was recorded in; sent to the browser with the answer. */
   sessionId: string;
   startedAt: Date;
@@ -80,83 +76,68 @@ export async function streamChatAnswer(run: ChatRun): Promise<Response> {
     access: run.access,
     simulateToolFailure: run.simulateToolFailure,
   });
-  const started = performance.now();
-  const totals = emptyTotals();
-  const messageId = randomUUID();
-  let recorded = false;
-  const record = async (finishReason: string): Promise<void> => {
-    if (recorded) return;
-    recorded = finishReason !== "running";
-    await writeUsage(run, {
-      messageId,
-      ...totals,
-      durationMs: Math.round(performance.now() - started),
-      finishReason,
-    });
-  };
-
-  await record("running");
-  const result = streamText({
-    model: run.model,
-    instructions: chatInstructions(run.today),
-    // The same tools go to the conversion: it re-applies `toModelOutput` to tool results that
-    // the client sends back in the history, so rows never reach the model on later turns either.
-    // Before that, the history is cut to the latest turns and cleared of what the acting profile
-    // may not see: it comes from the browser, which may hold a session from a broader profile.
-    messages: await convertToModelMessages(redactHistory(recentTurns(run.messages), run.access), {
+  const { totals, record } = recorder(run);
+  try {
+    const result = streamText({
+      model: run.model,
+      instructions: chatInstructions(run.today),
+      messages: run.messages,
       tools,
-      ignoreIncompleteToolCalls: true,
-    }),
-    tools,
-    stopWhen: isStepCount(MAX_MODEL_REQUESTS),
-    reasoning: run.reasoning ?? "low",
-    maxOutputTokens: MAX_OUTPUT_TOKENS,
-    onStepEnd: async (step) => {
-      addStepUsage(totals, step.usage);
-      totals.text += step.text;
-      const tier = step.providerMetadata?.["openai"]?.["serviceTier"];
-      if (typeof tier === "string" && !totals.serviceTiers.includes(tier))
-        totals.serviceTiers.push(tier);
-      for (const call of step.staticToolCalls) {
-        const result = step.staticToolResults.find(
-          (candidate) => candidate.toolCallId === call.toolCallId,
+      maxRetries: 0,
+      providerOptions: { openai: { store: false, parallelToolCalls: false } },
+      stopWhen: isStepCount(MAX_MODEL_REQUESTS),
+      reasoning: run.reasoning ?? "low",
+      maxOutputTokens: MAX_OUTPUT_TOKENS,
+      onStepEnd: async (step) => {
+        addStepUsage(totals, step.usage);
+        totals.text += step.text;
+        const tier = step.providerMetadata?.["openai"]?.["serviceTier"];
+        if (typeof tier === "string" && !totals.serviceTiers.includes(tier))
+          totals.serviceTiers.push(tier);
+        for (const call of step.staticToolCalls) {
+          const result = step.staticToolResults.find(
+            (candidate) => candidate.toolCallId === call.toolCallId,
+          );
+          totals.toolCalls.push({
+            toolName: call.toolName,
+            input: call.input,
+            dataClass: CHAT_TOOL_DATA_CLASS[call.toolName],
+            outcome: callOutcome(result === undefined ? undefined : { output: result.output }),
+          });
+        }
+        await record("running");
+      },
+      onEnd: ({ finishReason }) => record(finishReason),
+      onError: async ({ error }) => {
+        logger.error(
+          { request_id: run.requestId, user_id: run.staffUser.id, ...safeError(error) },
+          "Chat model request failed",
         );
-        totals.toolCalls.push({
-          toolName: call.toolName,
-          input: call.input,
-          dataClass: CHAT_TOOL_DATA_CLASS[call.toolName],
-          outcome: callOutcome(result === undefined ? undefined : { output: result.output }),
-        });
-      }
-      await record("running");
-    },
-    onEnd: ({ finishReason }) => record(finishReason),
-    onError: async ({ error }) => {
-      logger.error(
-        { request_id: run.requestId, user_id: run.staffUser.id, ...safeError(error) },
-        "Chat model request failed",
-      );
-      await record("error");
-    },
-    onAbort: () => record("aborted"),
-  });
+        await record("error");
+      },
+      onAbort: () => record("aborted"),
+    });
 
-  // No await: removes the response's backpressure so the run completes without a reader.
-  void result.consumeStream();
+    // No await: removes the response's backpressure so the run completes without a reader.
+    void result.consumeStream();
 
-  return createUIMessageStreamResponse({
-    stream: toUIMessageStream<typeof tools, ChatUIMessage>({
-      stream: result.stream,
-      tools,
-      sendReasoning: false,
-      messageMetadata: ({ part }) =>
-        part.type === "start"
-          ? { sessionId: run.sessionId, modelId: run.modelId, modelFallback: run.modelFallback }
-          : undefined,
-      // Also replaces a tool's own error text, so internal messages never reach the browser.
-      onError: () => "Não foi possível gerar a resposta. Tente novamente.",
-    }),
-  });
+    return createUIMessageStreamResponse({
+      stream: toUIMessageStream<typeof tools, ChatUIMessage>({
+        stream: result.stream,
+        tools,
+        sendReasoning: false,
+        messageMetadata: ({ part }) =>
+          part.type === "start"
+            ? { sessionId: run.sessionId, modelId: run.modelId, modelFallback: run.modelFallback }
+            : undefined,
+        // Also replaces a tool's own error text, so internal messages never reach the browser.
+        onError: () => "Não foi possível gerar a resposta. Tente novamente.",
+      }),
+    });
+  } catch (error) {
+    await record("error");
+    throw error;
+  }
 }
 
 /** How a call ended: no result means the tool threw; a typed refusal means it was denied. */
@@ -242,4 +223,26 @@ function runStatus(
   if (reason === "running") return "running";
   if (reason === "error" || reason === "aborted") return "failed";
   return disconnected ? "disconnected" : "finished";
+}
+
+function recorder(run: ChatRun): {
+  totals: UsageTotals;
+  record: (reason: string) => Promise<void>;
+} {
+  const started = performance.now();
+  const totals = emptyTotals();
+  const messageId = run.messageId;
+  let recorded = false;
+  const record = async (finishReason: string): Promise<void> => {
+    if (recorded) return;
+    recorded = finishReason !== "running";
+    await writeUsage(run, {
+      messageId,
+      ...totals,
+      durationMs: Math.round(performance.now() - started),
+      finishReason,
+    });
+  };
+
+  return { totals, record };
 }

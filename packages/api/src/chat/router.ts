@@ -1,6 +1,5 @@
 import { isChatModelConfigured } from "@lazuli/integrations/chat-model";
 import { z } from "@lazuli/validators";
-import { TRPCError } from "@trpc/server";
 
 import { activityTransaction } from "../activity/record.js";
 import { staffProcedure, router, systemAdminProcedure } from "../trpc/init.js";
@@ -8,29 +7,25 @@ import { readDailyAllowance } from "./allowance.js";
 import { chatUsageByPerson, chatUsageByPersonDay } from "./ledger.js";
 import { CHAT_MODEL_IDS, offeredOptions } from "./models.js";
 import { chatSessionsInputSchema, listChatSessions } from "./sessions.js";
-import {
-  chatSettingsInputSchema,
-  mayUseChat,
-  readChatSettings,
-  saveChatSettings,
-} from "./settings.js";
+import { chatSettingsInputSchema, readChatSettings, saveChatSettings } from "./settings.js";
 import { prismaChatStore } from "./store.js";
-import { readOwnUsage } from "./usage-state.js";
+import { readLimits, readOwnUsage } from "./usage-state.js";
 
 const DEFAULT_USAGE_DAYS = 30;
 const MAX_USAGE_DAYS = 90;
 
-/** Open to anyone the chat setting lets use the chat. */
+/** Staff can inspect availability and their personal usage independently of lab access. */
 const chatUserProcedure = staffProcedure.use(async ({ ctx, next }) => {
   const settings = await readChatSettings(ctx.db);
-  if (!mayUseChat(settings, ctx.staffUser)) throw new TRPCError({ code: "FORBIDDEN" });
+
   return next({ ctx: { settings } });
 });
 
 export const chatRouter = router({
   /** Whether the provider key is present, so the interface can say "not configured". */
   status: chatUserProcedure.query(({ ctx }) => ({
-    configured: isChatModelConfigured(),
+    configured:
+      isChatModelConfigured() && isChatModelConfigured(undefined, ctx.settings.shareTraffic),
     defaultModelId: ctx.settings.defaultModelId,
     systemAdmin: ctx.staffUser.role === "SYSTEM_ADMIN",
     modelIds: ctx.settings.offeredModelIds,
@@ -55,13 +50,15 @@ export const chatRouter = router({
     .input(chatSessionsInputSchema)
     .query(({ ctx, input }) => listChatSessions(ctx.db, input)),
   /** The school's tokens today against the provider's complimentary allowance. */
-  dailyAllowance: systemAdminProcedure.query(async ({ ctx }) =>
-    readDailyAllowance(ctx.db, {
-      settings: await readChatSettings(ctx.db),
-      now: ctx.now ?? new Date(),
-    }),
-  ),
-  /** The caller's own limits; amounts only for a SYSTEM_ADMIN. */
+  dailyAllowance: systemAdminProcedure.query(async ({ ctx }) => {
+    const settings = await readChatSettings(ctx.db);
+    if (!settings.shareTraffic) return { enabled: false as const };
+    return {
+      enabled: true as const,
+      ...(await readDailyAllowance(ctx.db, { settings, now: ctx.now ?? new Date() })),
+    };
+  }),
+  /** The caller's own weekly meter and block state. */
   myUsage: chatUserProcedure.query(({ ctx }) =>
     readOwnUsage({
       store: prismaChatStore(ctx.db),
@@ -70,10 +67,19 @@ export const chatRouter = router({
     }),
   ),
   /** Who may use the chat and its limits (decision 0022: SYSTEM_ADMIN only). */
-  readSettings: systemAdminProcedure.query(async ({ ctx }) => ({
-    ...(await readChatSettings(ctx.db)),
-    catalog: [...CHAT_MODEL_IDS],
-  })),
+  readSettings: systemAdminProcedure.query(async ({ ctx }) => {
+    const settings = await readChatSettings(ctx.db);
+    const { amounts } = await readLimits(
+      { store: prismaChatStore(ctx.db), staffUser: ctx.staffUser, now: ctx.now ?? new Date() },
+      settings,
+    );
+    return {
+      ...settings,
+      sharingAvailable: isChatModelConfigured(undefined, true),
+      amounts,
+      catalog: [...CHAT_MODEL_IDS],
+    };
+  }),
   saveSettings: systemAdminProcedure.input(chatSettingsInputSchema).mutation(({ ctx, input }) =>
     activityTransaction(ctx, {
       action: "chat.saveSettings",

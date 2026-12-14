@@ -1,24 +1,17 @@
 import { saoPauloDateOnly } from "@lazuli/domain";
-import { createChatLanguageModel } from "@lazuli/integrations/chat-model";
+import { createChatLanguageModel, isChatModelConfigured } from "@lazuli/integrations/chat-model";
 import { z } from "@lazuli/validators";
-import { safeValidateUIMessages, type LanguageModel } from "ai";
+import { type LanguageModel } from "ai";
 
 import type { Context } from "../trpc/context.js";
-import {
-  chatAccessFor,
-  isChatViewAsProfile,
-  NO_CHAT_ACCESS,
-  type ChatViewAsProfile,
-} from "./access.js";
+import { chatAccessFor, isChatViewAsProfile, type ChatViewAsProfile } from "./access.js";
 import { type ChatLimitState } from "./limits.js";
 import { type ChatModelId } from "./models.js";
 import { streamChatAnswer } from "./run.js";
 import { mayUseChat } from "./settings.js";
 import { prismaChatStore, type ChatStore } from "./store.js";
-import { createChatTools, type ChatUIMessage } from "./tools.js";
-
-import { readLimits } from "./usage-state.js";
-const MAX_MESSAGES = 40;
+const MAX_BYTES = 8192;
+const TOO_LARGE = 413;
 const MAX_QUESTION_LENGTH = 1000;
 const HTTP_BAD_REQUEST = 400;
 const HTTP_UNAUTHORIZED = 401;
@@ -26,20 +19,18 @@ const HTTP_FORBIDDEN = 403;
 const HTTP_TOO_MANY_REQUESTS = 429;
 const HTTP_SERVICE_UNAVAILABLE = 503;
 
-const bodySchema = z.object({
-  messages: z.array(z.unknown()).min(1).max(MAX_MESSAGES),
-  modelId: z.string().trim().optional(),
-  simulateToolFailure: z.boolean().optional(),
-  viewAs: z.string().refine(isChatViewAsProfile).optional(),
+const bodySchema = z.strictObject({
+  question: z.string().trim().min(1).max(MAX_QUESTION_LENGTH),
   sessionId: z.string().uuid().optional(),
 });
-
 export type ChatDependencies = {
+  isConfigured: () => boolean;
+
   /** Returns null when the provider key is not configured. Tests inject a fake model here. */
-  createModel: (modelId: ChatModelId) => LanguageModel | null;
+  createModel: (modelId: ChatModelId, shareTraffic: boolean) => LanguageModel | null;
   /**
    * Lab only: lets a SYSTEM_ADMIN ask as a simulated profile with less access ("Ver como"). A
-   * responder built without it ignores the field, which is what a product route must do.
+   * responder built without it ignores the header, which is what a product route must do.
    */
   allowSimulatedProfile?: boolean;
   /** The chat's persistence; tests inject an in-memory store. Defaults to the request's database. */
@@ -56,8 +47,7 @@ function refuse(refusal: ChatRefusal, status: number): Response {
   return Response.json(refusal, { status });
 }
 
-function limitRefusal(state: ChatLimitState): Response | null {
-  if (state.blockedBy === null) return null;
+function limitRefusal(state: ChatLimitState & { blockedBy: "week" | "month" }): Response {
   const meter = state.blockedBy === "week" ? state.week : state.month;
   return refuse(
     {
@@ -74,7 +64,6 @@ function limitRefusal(state: ChatLimitState): Response | null {
 }
 
 type ChatQuestion = {
-  messages: ChatUIMessage[];
   question: string;
   modelId: string | undefined;
   simulateToolFailure: boolean;
@@ -82,16 +71,27 @@ type ChatQuestion = {
   sessionId: string | undefined;
 };
 
-/**
- * Builds the `POST /api/chat` handler. Before any model call it checks, in order: identity, the
- * chat setting (who may use it), the question, the person's usage limits, and that a session id
- * sent by the browser belongs to the person. Each refusal is typed.
- */
+// Remove this restriction deliberately when the product leaves the laboratory.
+function mayUseChatLaboratory(user: NonNullable<Context["staffUser"]>): boolean {
+  return user.role === "SYSTEM_ADMIN";
+}
+function unavailable(): Response {
+  return Response.json(
+    { code: "CHAT_NOT_CONFIGURED", message: "O chat ainda não está configurado neste ambiente." },
+    { status: HTTP_SERVICE_UNAVAILABLE },
+  );
+}
 export function createChatResponder(
   dependencies: ChatDependencies,
 ): (context: Context, request: Request) => Promise<Response> {
   return async (context, request) => {
     if (!context.staffUser) return new Response(null, { status: HTTP_UNAUTHORIZED });
+    if (!mayUseChatLaboratory(context.staffUser))
+      return refuse(
+        { code: "CHAT_NOT_ENABLED", message: "O chat não está habilitado para o seu perfil." },
+        HTTP_FORBIDDEN,
+      );
+    if (!dependencies.isConfigured()) return unavailable();
     const gate: ChatGate = {
       dependencies,
       staffUser: context.staffUser,
@@ -100,46 +100,72 @@ export function createChatResponder(
     };
     const admitted = await admit(gate, request);
     if (admitted instanceof Response) return admitted;
-    const { asked, model, modelId } = admitted;
+    return beginAnswer({ gate, admitted, request, context });
+  };
+}
+async function beginAnswer({
+  gate,
+  admitted,
+  request,
+  context,
+}: {
+  gate: ChatGate;
+  admitted: Admitted;
+  request: Request;
+  context: Context;
+}): Promise<Response> {
+  const { asked, model, modelId } = admitted;
+  const { dependencies } = gate;
 
-    // Only the lab honours "Ver como", and only for a real SYSTEM_ADMIN (`chatAccessFor` checks the
-    // role again); otherwise the profile is ignored and not recorded on the session.
-    const viewAs =
-      dependencies.allowSimulatedProfile === true && gate.staffUser.role === "SYSTEM_ADMIN"
-        ? asked.viewAs
-        : undefined;
-    const turn = await gate.store.startTurn({
+  // Only the lab honours "Ver como", and only for a real SYSTEM_ADMIN (`chatAccessFor` checks the
+  // role again); otherwise the profile is ignored and not recorded on the session.
+  const viewAs =
+    dependencies.allowSimulatedProfile === true && gate.staffUser.role === "SYSTEM_ADMIN"
+      ? asked.viewAs
+      : undefined;
+  const turn = await gate.store
+    .startTurn({
+      modelId,
+      shareTraffic: admitted.shareTraffic,
       staffUser: gate.staffUser,
       sessionId: asked.sessionId,
       simulatedProfile: viewAs ?? null,
       question: asked.question,
       now: gate.now,
-    });
-    if (turn === null)
-      return refuse(
-        { code: "CHAT_SESSION_FORBIDDEN", message: "Esta conversa pertence a outra pessoa." },
-        HTTP_FORBIDDEN,
-      );
+    })
+    .catch(() => "failed" as const);
+  if (turn === "failed")
+    return Response.json(
+      { message: "Não foi possível reservar o uso do chat." },
+      { status: HTTP_SERVICE_UNAVAILABLE },
+    );
+  if (turn && "blocked" in turn) return limitRefusal(turn.blocked);
+  if (turn === null)
+    return refuse(
+      { code: "CHAT_SESSION_FORBIDDEN", message: "Esta conversa pertence a outra pessoa." },
+      HTTP_FORBIDDEN,
+    );
 
-    return streamChatAnswer({
-      store: gate.store,
-      sessionId: turn.sessionId,
-      startedAt: gate.now,
-      messages: asked.messages,
-      modelId,
-      modelFallback: admitted.modelFallback,
-      simulateToolFailure: gate.staffUser.role === "SYSTEM_ADMIN" && asked.simulateToolFailure,
-      access: chatAccessFor(gate.staffUser, viewAs),
-      staffUser: gate.staffUser,
-      model,
-      today: saoPauloDateOnly(gate.now),
-      clientSignal: request.signal,
-      requestId: context.requestId,
-    });
-  };
+  return streamChatAnswer({
+    store: gate.store,
+    sessionId: turn.sessionId,
+    startedAt: gate.now,
+    messageId: turn.messageId,
+    messages: [...turn.history, { role: "user", content: asked.question }],
+    modelId,
+    modelFallback: admitted.modelFallback,
+    simulateToolFailure: gate.staffUser.role === "SYSTEM_ADMIN" && asked.simulateToolFailure,
+    access: chatAccessFor(gate.staffUser, viewAs),
+    staffUser: gate.staffUser,
+    model,
+    today: saoPauloDateOnly(gate.now),
+    clientSignal: request.signal,
+    requestId: context.requestId,
+  });
 }
 
 type Admitted = {
+  shareTraffic: boolean;
   asked: ChatQuestion;
   model: LanguageModel;
   modelId: ChatModelId;
@@ -155,6 +181,8 @@ type ChatGate = {
 
 /** Every check before a model call except the session's owner; a refusal is the response. */
 async function admit(gate: ChatGate, request: Request): Promise<Response | Admitted> {
+  const asked = await readQuestion(request);
+  if (asked instanceof Response) return asked;
   const settings = await gate.store.readSettings();
   if (!mayUseChat(settings, gate.staffUser))
     return refuse(
@@ -162,66 +190,48 @@ async function admit(gate: ChatGate, request: Request): Promise<Response | Admit
       HTTP_FORBIDDEN,
     );
 
-  const asked = await readQuestion(request, saoPauloDateOnly(gate.now));
-  if (asked === null)
-    return Response.json({ message: "Pergunta inválida." }, { status: HTTP_BAD_REQUEST });
-
   const modelId =
     settings.offeredModelIds.find((id) => id === asked.modelId) ?? settings.defaultModelId;
-  const model = gate.dependencies.createModel(modelId);
-  if (model === null)
-    return Response.json(
-      { code: "CHAT_NOT_CONFIGURED", message: "O chat ainda não está configurado neste ambiente." },
-      { status: HTTP_SERVICE_UNAVAILABLE },
-    );
-
-  // Measured for everyone; a SYSTEM_ADMIN is never blocked. A streaming answer is not stopped.
-  const limits = await readLimits(gate, settings);
-  return (
-    limitRefusal(limits) ?? {
-      asked,
-      model,
-      modelId,
-      modelFallback: Boolean(asked.modelId) && asked.modelId !== modelId,
-    }
-  );
-}
-
-/** The lab's responder: only SYSTEM_ADMIN may simulate a profile, so "Ver como" is accepted. */
-export const chatResponse = createChatResponder({
-  createModel: (modelId) => createChatLanguageModel(modelId),
-  allowSimulatedProfile: true,
-});
-
-/** Null when the body is not a valid conversation that ends with a question from the user. */
-async function readQuestion(request: Request, today: string): Promise<ChatQuestion | null> {
-  const body = bodySchema.safeParse(await request.json().catch(() => null));
-  if (!body.success) return null;
-  const validated = await safeValidateUIMessages<ChatUIMessage>({
-    messages: body.data.messages,
-    // Only validates the shape of the history; no tool runs here.
-    tools: createChatTools({ today, access: NO_CHAT_ACCESS }),
-  });
-  if (!validated.success) return null;
-  const question = lastUserText(validated.data);
-  if (question === null || question.length > MAX_QUESTION_LENGTH) return null;
+  const model = gate.dependencies.createModel(modelId, settings.shareTraffic);
+  if (!model) return unavailable();
   return {
-    messages: validated.data,
-    question,
-    modelId: body.data.modelId,
-    simulateToolFailure: body.data.simulateToolFailure ?? false,
-    viewAs: body.data.viewAs,
-    sessionId: body.data.sessionId,
+    shareTraffic: settings.shareTraffic,
+    asked,
+    model,
+    modelId,
+    modelFallback: Boolean(asked.modelId) && asked.modelId !== modelId,
   };
 }
-
-/** The question is the text of the last message, which must come from the user. */
-function lastUserText(messages: ChatUIMessage[]): string | null {
-  const last = messages.at(-1);
-  if (last?.role !== "user") return null;
-  const text = last.parts
-    .flatMap((part) => (part.type === "text" ? [part.text] : []))
-    .join("\n")
-    .trim();
-  return text.length === 0 ? null : text;
+export const chatResponse = createChatResponder({
+  isConfigured: () => isChatModelConfigured(),
+  createModel: (modelId, shareTraffic) => createChatLanguageModel(modelId, { shareTraffic }),
+  allowSimulatedProfile: true,
+});
+async function readQuestion(request: Request): Promise<ChatQuestion | Response> {
+  const reader: ReadableStreamDefaultReader<Uint8Array> | undefined = request.body?.getReader();
+  const chunks: Uint8Array[] = [];
+  let bytes = 0;
+  while (reader) {
+    const chunk = await reader.read();
+    if (chunk.done) break;
+    bytes += chunk.value.byteLength;
+    if (bytes > MAX_BYTES) {
+      void reader.cancel();
+      return new Response(null, { status: TOO_LARGE });
+    }
+    chunks.push(chunk.value);
+  }
+  const viewAs = request.headers.get("x-chat-view-as") ?? undefined;
+  const body = bodySchema.safeParse(
+    await new Response(Buffer.concat(chunks)).json().catch(() => null),
+  );
+  if (!body.success || (viewAs !== undefined && !isChatViewAsProfile(viewAs)))
+    return Response.json({ message: "Pergunta inválida." }, { status: HTTP_BAD_REQUEST });
+  return {
+    question: body.data.question,
+    sessionId: body.data.sessionId,
+    modelId: request.headers.get("x-chat-model") ?? undefined,
+    simulateToolFailure: request.headers.get("x-chat-failure") === "true",
+    viewAs,
+  };
 }

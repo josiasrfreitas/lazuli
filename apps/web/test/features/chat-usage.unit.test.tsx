@@ -15,10 +15,9 @@ Object.assign(globalThis, { React });
 // Wednesday 2026-12-16, 12:00 in São Paulo.
 const NOW = new Date("2026-12-16T15:00:00Z");
 const PERSON: ChatOwnUsage = {
-  month: { fraction: 0.85, reached: false, resetsAt: "2026-12-16T17:10:00.000Z" },
+  monthResetsAt: null,
   week: { fraction: 1, reached: true, resetsAt: "2026-12-21T03:00:00.000Z" },
   blockedBy: "week",
-  exempt: false,
 };
 
 void it("says when a limit renews in plain language", () => {
@@ -54,9 +53,8 @@ void it("adds amounts in dollars, the allowance and the exemption for a SYSTEM_A
       usage={{
         ...PERSON,
         blockedBy: null,
-        exempt: true,
-        amounts: { people: 4, shareUsd: 18.75, ownMonthUsd: 0.0123, month: amounts, week: amounts },
       }}
+      amounts={amounts}
     />,
   );
   assert.match(html, /0,0123 de .*4,2500/u);

@@ -120,10 +120,20 @@ export function userMessage(text: string, id = "user-1"): object {
 }
 
 export function chatRequest(body: object, signal?: AbortSignal): Request {
+  const { modelId, viewAs, simulateToolFailure, ...payload } = body as {
+    modelId?: string;
+    viewAs?: string;
+    simulateToolFailure?: boolean;
+  };
   return new Request("http://lazuli.test/api/chat", {
     method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(body),
+    headers: {
+      ...(modelId ? { "x-chat-model": modelId } : {}),
+      ...(viewAs ? { "x-chat-view-as": viewAs } : {}),
+      ...(simulateToolFailure ? { "x-chat-failure": "true" } : {}),
+      "content-type": "application/json",
+    },
+    body: JSON.stringify(payload),
     ...(signal === undefined ? {} : { signal }),
   });
 }
@@ -163,7 +173,11 @@ export function memoryChatStore(overrides: Partial<ChatSettingsValues> = {}): Me
       store.turns.push(turn);
       if (turn.sessionId !== undefined && store.foreignSessions.has(turn.sessionId))
         return Promise.resolve(null);
-      return Promise.resolve({ sessionId: turn.sessionId ?? MEMORY_SESSION_ID });
+      return Promise.resolve({
+        messageId: "test",
+        history: [],
+        sessionId: turn.sessionId ?? MEMORY_SESSION_ID,
+      });
     },
     recordRun: (run) => {
       if (run.status !== "running") store.records.push(run);
@@ -175,8 +189,14 @@ export function memoryChatStore(overrides: Partial<ChatSettingsValues> = {}): Me
 
 /** The responder with an in-memory store, as the unit tests build it. */
 export function memoryResponder(
-  dependencies: Omit<ChatDependencies, "createStore">,
+  dependencies: Omit<ChatDependencies, "createStore" | "isConfigured"> & {
+    isConfigured?: () => boolean;
+  },
   store: ChatStore = memoryChatStore(),
 ): ReturnType<typeof createChatResponder> {
-  return createChatResponder({ ...dependencies, createStore: () => store });
+  return createChatResponder({
+    isConfigured: () => true,
+    ...dependencies,
+    createStore: () => store,
+  });
 }

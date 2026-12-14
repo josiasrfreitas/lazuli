@@ -38,7 +38,11 @@ export type FictitiousEnrollments = {
 };
 
 /** What the model is allowed to see: the monthly aggregate, without any row. */
-export type FictitiousEnrollmentAggregate = Omit<FictitiousEnrollments, "rows">;
+export type FictitiousEnrollmentAggregate = Omit<
+  FictitiousEnrollments,
+  "rows" | "months" | "total"
+> &
+  Partial<Pick<FictitiousEnrollments, "months" | "total">>;
 
 export class FictitiousEnrollmentPeriodError extends Error {}
 
@@ -76,13 +80,20 @@ export function fictitiousEnrollments(input: {
   };
 }
 
+const MIN_GROUP_SIZE = 5;
+const MAX_GROUPS = 50;
 export function enrollmentAggregate(result: FictitiousEnrollments): FictitiousEnrollmentAggregate {
   return {
     fictitious: true,
     startMonth: result.startMonth,
     endMonth: result.endMonth,
-    months: result.months,
-    total: result.total,
+    ...(result.months.length <= MAX_GROUPS &&
+    result.months.every((group) => group.enrollments >= MIN_GROUP_SIZE)
+      ? {
+          months: result.months.map(({ month, enrollments }) => ({ month, enrollments })),
+          total: result.total,
+        }
+      : {}),
   };
 }
 

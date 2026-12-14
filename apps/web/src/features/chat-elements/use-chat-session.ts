@@ -2,15 +2,13 @@
 
 import { useChat } from "@ai-sdk/react";
 import type { ChatModelId, ChatUIMessage, ChatViewAsProfile } from "@lazuli/api";
-import { DefaultChatTransport } from "ai";
+import { transport } from "../chat-usage/transport";
 import { useEffect, useState } from "react";
 import { flushSync } from "react-dom";
 
 import { trpc } from "~/lib/trpc";
 
 import { readSession, writeSession } from "./session-store";
-
-const transport = new DefaultChatTransport<ChatUIMessage>({ api: "/api/chat" });
 
 const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
 
@@ -24,7 +22,7 @@ export function withViewTransition(change: () => void): void {
   document.startViewTransition(() => flushSync(change));
 }
 
-/** What goes in the body of each request besides the messages. */
+/** Laboratory controls sent as headers. */
 export type LabSettings = {
   modelId: ChatModelId;
   simulateToolFailure: boolean;
@@ -34,8 +32,6 @@ export type LabSettings = {
 
 type ChatSession = ReturnType<typeof useChat<ChatUIMessage>> & {
   settings: LabSettings;
-  /** The body of the next request: the lab settings and the server's session, once it has one. */
-  requestBody: LabSettings & { sessionId?: string };
   setSettings: (settings: LabSettings) => void;
   /** Sends a question with the request body; the first one moves the composer by a view transition. */
   ask: (text: string) => void;
@@ -50,8 +46,7 @@ type ChatSession = ReturnType<typeof useChat<ChatUIMessage>> & {
  *
  * The server creates a session on the first question and names it in the answer's metadata; the
  * stored messages carry that id, so a reload continues the same session and an emptied
- * conversation (new conversation, another simulated profile, sign-out) starts a new one. The model
- * still reads the context from the messages sent here, not from the database.
+ * conversation (new conversation, another simulated profile, sign-out) starts a new one. The server reads context from the stored session.
  */
 export function useChatSession({
   defaultModelId,
@@ -102,16 +97,13 @@ export function useChatSession({
     withViewTransition(() => clear(viewAs));
   }
 
-  const sessionId = messages.findLast((message) => message.metadata?.sessionId !== undefined)
-    ?.metadata?.sessionId;
-  const requestBody = sessionId === undefined ? settings : { ...settings, sessionId };
   // The first question turns the centred composer into a conversation: a view transition moves
   // it instead of letting it jump.
   function ask(text: string): void {
-    const send = (): void => void chat.sendMessage({ text }, { body: requestBody });
+    const send = (): void => void chat.sendMessage({ text }, { body: settings });
     if (messages.length === 0) withViewTransition(send);
     else send();
   }
 
-  return { ...chat, settings, setSettings, restart, requestBody, ask };
+  return { ...chat, settings, setSettings, restart, ask };
 }

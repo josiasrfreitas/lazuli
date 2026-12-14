@@ -5,6 +5,7 @@ import { getQueryKey } from "@trpc/react-query";
 import { JSDOM } from "jsdom";
 import { act, type ReactElement } from "react";
 
+import { sharedAllowance } from "./chat-sharing-fixture.js";
 import { personModels, personUsage, usageTime } from "./chat-person-fixture.js";
 
 // Install the document before Base UI and React DOM choose their browser effects.
@@ -36,7 +37,7 @@ const { UsageSheet } = await import("../../src/features/chat-elements/usage-pane
 const { ChatUsagePopover } = await import("../../src/features/chat-usage/usage-meters.js");
 const { ChatUsageButton } = await import("../../src/features/chat-usage/usage-button.js");
 
-function adminQueries(): QueryClient {
+function adminQueries(shared = false): QueryClient {
   const client = new QueryClient({
     defaultOptions: { queries: { enabled: false, gcTime: Infinity } },
   });
@@ -44,10 +45,8 @@ function adminQueries(): QueryClient {
   const amount = { estimatedCostUsd: 0.02284, limitUsd: 2.1169 };
   client.setQueryData(getQueryKey(trpc.chat.myUsage, undefined, "query"), {
     week,
-    month: week,
-    exempt: true,
+    monthResetsAt: null,
     blockedBy: null,
-    amounts: { week: amount, month: amount, people: 8, shareUsd: 9.375, ownMonthUsd: 0.02284 },
   });
   client.setQueryData(getQueryKey(trpc.chat.usageByPerson, undefined, "query"), [
     {
@@ -60,6 +59,9 @@ function adminQueries(): QueryClient {
     },
   ]);
   client.setQueryData(getQueryKey(trpc.chat.readSettings, undefined, "query"), {
+    shareTraffic: shared,
+    sharingAvailable: shared,
+    amounts: { week: amount, month: amount, people: 8, shareUsd: 9.375, ownMonthUsd: 0.02284 },
     allowedRoles: ["SYSTEM_ADMIN"],
     allowedUserIds: [],
     monthlyPoolUsd: 100,
@@ -73,24 +75,33 @@ function adminQueries(): QueryClient {
     complimentaryLargerDailyTokens: 100,
     complimentarySmallerDailyTokens: 200,
   });
-  client.setQueryData(getQueryKey(trpc.chat.status, undefined, "query"), { configured: false });
+  client.setQueryData(getQueryKey(trpc.chat.status, undefined, "query"), {
+    configured: false,
+    systemAdmin: true,
+  });
+  client.setQueryData(
+    getQueryKey(trpc.chat.dailyAllowance, undefined, "query"),
+    shared ? sharedAllowance : { enabled: false },
+  );
   return client;
 }
 
 async function renderChat(
-  element: ReactElement,
+  element: ReactElement | { shared: ReactElement },
   check: (host: HTMLElement) => void | Promise<void>,
 ): Promise<void> {
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
-  const client = adminQueries();
+  const client = adminQueries("shared" in element);
   try {
     await act(() =>
       Promise.resolve(
         root.render(
           <trpc.Provider client={createTRPCClient()} queryClient={client}>
-            <QueryClientProvider client={client}>{element}</QueryClientProvider>
+            <QueryClientProvider client={client}>
+              {"shared" in element ? element.shared : element}
+            </QueryClientProvider>
           </trpc.Provider>,
         ),
       ),
@@ -204,5 +215,33 @@ void it("shows the unconfigured chat page without a composer", async () => {
   await renderChat(<ChatElementsPage personId="admin" />, (host) => {
     assert.match(host.textContent ?? "", /Chat não configurado/u);
     assert.equal(host.querySelector("textarea"), null);
+  });
+});
+
+void it("disables sharing without a second project and hides the allowance and token fields", async () => {
+  await openOverlay(<UsageSheet />, (dialog) => {
+    const control = dialog.querySelector('[role="switch"]');
+    assert.ok(control);
+    assert.equal(control.getAttribute("aria-checked"), "false");
+    assert.ok(control.hasAttribute("disabled") || control.getAttribute("aria-disabled") === "true");
+    assert.match(
+      dialog.textContent ?? "",
+      /Configure a chave do projeto com compartilhamento para ativar/u,
+    );
+    assert.doesNotMatch(
+      dialog.textContent ?? "",
+      /Cota gratuita diária da escola|Cota diária · modelos|Professores/u,
+    );
+  });
+});
+
+void it("shows the shared project meter and both allowances when enabled", async () => {
+  await renderChat({ shared: <UsageSheet /> }, async (host) => {
+    await act(() => Promise.resolve(host.querySelector("button")?.click()));
+    const dialog = document.querySelector('[role="dialog"]');
+    assert.ok(dialog);
+    assert.equal(dialog.querySelector('[role="switch"]')?.getAttribute("aria-checked"), "true");
+    assert.match(dialog.textContent ?? "", /34 \/ 100 tokens/u);
+    assert.equal(dialog.querySelectorAll('input[inputmode="numeric"]').length, 2);
   });
 });

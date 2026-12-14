@@ -41,7 +41,7 @@ export const sheetCopy = {
     SYSTEM_ADMIN: "SYSTEM_ADMIN",
     ADMIN: "Administração",
     SECRETARY: "Secretaria",
-    TEACHER: "Professores",
+
     COORDINATOR: "Coordenação",
   },
 } as const;

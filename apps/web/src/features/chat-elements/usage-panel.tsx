@@ -21,7 +21,7 @@ import { ChatUsageTable } from "~/features/chat-lab/usage-table";
 import { trpc } from "~/lib/trpc";
 
 import { elementsCopy } from "./copy";
-import { DailyAllowance } from "./daily-allowance";
+
 import { ChatSettingsEditor } from "./settings-editor";
 import { sheetCopy } from "./sheet-copy";
 import { UsageSessions } from "./usage-sessions";
@@ -33,7 +33,7 @@ import { ChatUsageTotals } from "./usage-totals";
  * with the totals per person and the usage per person and day. Both refresh after each answer.
  */
 export function UsageSheet(): ReactElement {
-  const cost = trpc.chat.myUsage.useQuery().data?.amounts?.week.estimatedCostUsd;
+  const cost = trpc.chat.readSettings.useQuery().data?.amounts?.week.estimatedCostUsd;
   return (
     <Sheet>
       <SheetTrigger render={<Button size="sm" variant="ghost" />}>
@@ -58,12 +58,7 @@ export function UsageSheet(): ReactElement {
                 </h3>
                 <ChatUsageTotals />
               </section>
-              <section className="grid gap-2">
-                <h3 className="text-caption font-semibold text-muted-foreground">
-                  {sheetCopy.allowanceTitle}
-                </h3>
-                <DailyAllowance />
-              </section>
+
               <section className="grid gap-2">
                 <h3 className="text-caption font-semibold text-muted-foreground">
                   {sheetCopy.sessionsTitle}

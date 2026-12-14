@@ -157,7 +157,7 @@ function ChatLab({
           <Transcript
             error={chat.error}
             messages={chat.messages}
-            onRetry={() => void chat.regenerate({ body: chat.requestBody })}
+            onRetry={() => void chat.regenerate({ body: chat.settings })}
             status={chat.status}
           />
         </div>
