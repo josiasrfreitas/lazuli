@@ -13,7 +13,7 @@ export function normalizeChatQuestion(raw: string): string {
     .normalize("NFC");
 }
 
-const MAX_QUESTION_LENGTH = 1000;
+export const MAX_QUESTION_LENGTH = 1000;
 
 // Native maxLength counts raw UTF-16 units before NFC and invisible-character removal.
 export const chatQuestionSchema = z

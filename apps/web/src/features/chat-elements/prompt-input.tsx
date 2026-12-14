@@ -2,12 +2,10 @@
 
 import { Button } from "@lazuli/ui/components/button";
 import { InputGroup, InputGroupAddon, InputGroupTextarea } from "@lazuli/ui/components/input-group";
-import { chatQuestionSchema } from "@lazuli/validators";
 import { ArrowUp, Square } from "lucide-react";
 import {
   useId,
   useRef,
-  useState,
   type FormEvent,
   type KeyboardEvent,
   type ReactElement,
@@ -16,6 +14,7 @@ import {
 
 import { useLocale } from "../../i18n/locale";
 import { elementsCopy } from "./copy";
+import { QuestionLimit, useQuestionField } from "./question-limit";
 import motion from "./motion.module.css";
 
 /**
@@ -41,14 +40,13 @@ export function PromptInput({
   const hintId = useId();
   const formRef = useRef<HTMLFormElement>(null);
   const fieldRef = useRef<HTMLTextAreaElement>(null);
-  const [question, setQuestion] = useState("");
-  const parsed = chatQuestionSchema.safeParse(question);
-  const canSend = parsed.success && !busy && !blocked;
+  const { question, setQuestion, text, overLimit, limitId } = useQuestionField();
+  const canSend = Boolean(text) && !busy && !blocked;
 
   function ask(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
-    if (!canSend) return;
-    onAsk(parsed.data);
+    if (!canSend || !text) return;
+    onAsk(text);
     setQuestion("");
     // Sending with the button would leave the focus on a control that turns into Stop.
     fieldRef.current?.focus();
@@ -64,7 +62,8 @@ export function PromptInput({
     <form className="shrink-0" onSubmit={ask} ref={formRef}>
       <InputGroup>
         <InputGroupTextarea
-          aria-describedby={hintId}
+          aria-describedby={overLimit ? `${hintId} ${limitId}` : hintId}
+          aria-invalid={overLimit}
           aria-label={translate(elementsCopy.promptLabel)}
           autoComplete="off"
           autoFocus
@@ -74,6 +73,9 @@ export function PromptInput({
           ref={fieldRef}
           value={question}
         />
+        <div className="px-4 pb-1">
+          <QuestionLimit id={limitId} active={overLimit} />
+        </div>
         <InputGroupAddon>
           {options}
           <span className="sr-only" id={hintId}>

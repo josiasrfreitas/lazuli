@@ -1,7 +1,5 @@
 "use client";
 
-import { chatQuestionSchema } from "@lazuli/validators";
-
 import { useChat } from "@ai-sdk/react";
 import type { ChatModelId, ChatUIMessage } from "@lazuli/api";
 import { Alert, AlertContent, AlertDescription, AlertTitle } from "@lazuli/ui/components/alert";
@@ -16,6 +14,7 @@ import { useId, useState, type FormEvent, type ReactElement } from "react";
 import { PageFrame } from "~/components/page-frame/page-frame";
 import { trpc } from "~/lib/trpc";
 
+import { QuestionLimit, useQuestionField } from "../chat-elements/question-limit";
 import { labCopy } from "./copy";
 import { CatalogAnswer, isRevenueRefusal } from "../chat-elements/catalog-answer";
 import { ChatUsageTable } from "./usage-table";
@@ -161,8 +160,7 @@ function QuestionForm({
   onStop: () => void;
 }): ReactElement {
   const questionId = useId();
-  const [question, setQuestion] = useState("");
-  const { data: text } = chatQuestionSchema.safeParse(question);
+  const { question, setQuestion, text, overLimit, limitId } = useQuestionField();
 
   function ask(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
@@ -172,29 +170,34 @@ function QuestionForm({
   }
 
   return (
-    <form className="flex items-end gap-2" onSubmit={ask}>
-      <div className="grid min-w-0 flex-1 gap-1">
-        <label className="text-caption font-medium text-foreground" htmlFor={questionId}>
-          {labCopy.questionLabel}
-        </label>
-        <Input
-          autoComplete="off"
-          autoFocus
-          id={questionId}
-          onChange={(event) => setQuestion(event.target.value)}
-          placeholder={labCopy.questionPlaceholder}
-          value={question}
-        />
+    <form className="grid gap-1" onSubmit={ask}>
+      <div className="flex items-end gap-2">
+        <div className="grid min-w-0 flex-1 gap-1">
+          <label className="text-caption font-medium text-foreground" htmlFor={questionId}>
+            {labCopy.questionLabel}
+          </label>
+          <Input
+            autoComplete="off"
+            autoFocus
+            aria-describedby={overLimit ? limitId : undefined}
+            aria-invalid={overLimit}
+            id={questionId}
+            onChange={(event) => setQuestion(event.target.value)}
+            placeholder={labCopy.questionPlaceholder}
+            value={question}
+          />
+        </div>
+        {busy ? (
+          <Button onClick={onStop} type="button" variant="secondary">
+            {labCopy.stop}
+          </Button>
+        ) : (
+          <Button disabled={!text} type="submit">
+            {labCopy.ask}
+          </Button>
+        )}
       </div>
-      {busy ? (
-        <Button onClick={onStop} type="button" variant="secondary">
-          {labCopy.stop}
-        </Button>
-      ) : (
-        <Button disabled={!text} type="submit">
-          {labCopy.ask}
-        </Button>
-      )}
+      <QuestionLimit id={limitId} active={overLimit} />
     </form>
   );
 }
