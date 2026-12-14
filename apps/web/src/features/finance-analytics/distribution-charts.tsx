@@ -1,6 +1,6 @@
 import { formatMessage } from "../../i18n/format-message";
 import copyPt from "../../i18n/pt";
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 import {
   Bar,
   BarChart,
@@ -29,10 +29,17 @@ const BAR_CORNER_RADIUS = 4;
 const PIE_HEIGHT = 184;
 const AGING_HEIGHT = 210;
 type PaymentMethod = Analytics["methods"][number] & { label: string };
-export function PaymentMethodsChart({ data }: { data: Analytics }): ReactElement {
+export function PaymentMethodsChart({
+  data,
+  actions,
+}: {
+  data: Analytics;
+  actions?: ReactNode;
+}): ReactElement {
   const methods = data.methods;
   return (
     <ChartPanel
+      actions={methods.length > 0 ? actions : null}
       title={copyPt.meansOfPayment}
       description={formatMessage(copyPt.formatPaymentsReceivedFor, data.year)}
     >
@@ -54,6 +61,12 @@ export function PaymentMethodsChart({ data }: { data: Analytics }): ReactElement
                 </dt>
                 <dd className="font-numeric text-sm tabular-nums">
                   {formatBRLFromCents(row.receivedCents)}
+                  <span className="ms-2 text-caption text-muted-foreground">
+                    {formatMessage(
+                      copyPt.analyticsPaymentsCount,
+                      row.count.toLocaleString("pt-BR"),
+                    )}
+                  </span>
                 </dd>
               </div>
             ))}
@@ -98,15 +111,34 @@ function PaymentMethodsPie({ methods }: { methods: PaymentMethod[] }): ReactElem
     </div>
   );
 }
-export function AgingChart({ data }: { data: Analytics }): ReactElement {
+export function AgingChart({
+  data,
+  actions,
+}: {
+  data: Analytics;
+  actions?: ReactNode;
+}): ReactElement {
+  // Nothing overdue draws no bars: a sentence instead of an axis of zeros.
+  if (data.aging.every((row) => row.balanceCents === 0))
+    return (
+      <ChartPanel title={copyPt.delayTime} description={copyPt.currentOverdueBalanceAllYears}>
+        <p className="py-12 text-center text-sm text-muted-foreground">
+          {copyPt.analyticsCardNoOverdueDescription}
+        </p>
+      </ChartPanel>
+    );
   return (
-    <ChartPanel title={copyPt.delayTime} description={copyPt.currentOverdueBalanceAllYears}>
+    <ChartPanel
+      actions={actions}
+      title={copyPt.delayTime}
+      description={copyPt.currentOverdueBalanceAllYears}
+    >
       <AgingBarPlot aging={data.aging} />
       <dl className="mt-5 grid grid-cols-2 gap-4">
         {data.aging.map((row) => (
           <div key={row.label}>
             <dt className="text-caption text-muted-foreground">
-              {row.label} · {row.count} {copyPt.installments2}
+              {row.label} · {row.count.toLocaleString("pt-BR")} {copyPt.installments2}
             </dt>
             <dd className="mt-1 font-numeric text-sm font-medium tabular-nums">
               {formatBRLFromCents(row.balanceCents)}
