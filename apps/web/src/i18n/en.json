@@ -15,6 +15,7 @@
   "chatElementsPeriodCaption": "period",
   "chatElementsUsageButton": "Usage",
   "chatElementsUsageDescription": "Only visible to SYSTEM_ADMIN. Updated after each answer.",
+  "chatElementsQuestionTooLong": "Your question exceeds {0} characters. Shorten it to send.",
   "chatElementsPromptHint": "Enter to send · Shift+Enter for a new line",
   "chatElementsModel": "Model",
   "chatElementsModelsFailed": "Could not load models.",

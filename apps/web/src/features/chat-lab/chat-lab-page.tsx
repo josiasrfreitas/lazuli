@@ -1,13 +1,11 @@
 "use client";
 
-import { normalizeChatQuestion } from "@lazuli/validators";
-
 import { useChat } from "@ai-sdk/react";
 import type { ChatModelId, ChatUIMessage } from "@lazuli/api";
 import { Alert, AlertContent, AlertDescription, AlertTitle } from "@lazuli/ui/components/alert";
 import { Button } from "@lazuli/ui/components/button";
 import { EmptyState } from "@lazuli/ui/components/empty-state";
-import { Input } from "@lazuli/ui/components/input";
+import { Textarea } from "@lazuli/ui/components/textarea";
 import { SegmentedControl, SegmentedControlItem } from "@lazuli/ui/components/segmented-control";
 import { Switch } from "@lazuli/ui/components/switch";
 import { transport } from "../chat-usage/transport";
@@ -16,6 +14,7 @@ import { useId, useState, type FormEvent, type ReactElement } from "react";
 import { PageFrame } from "~/components/page-frame/page-frame";
 import { trpc } from "~/lib/trpc";
 
+import { QuestionLimit, submitOnEnter, useQuestionField } from "../chat-elements/question-limit";
 import { labCopy } from "./copy";
 import { CatalogAnswer, isRevenueRefusal } from "../chat-elements/catalog-answer";
 import { ChatUsageTable } from "./usage-table";
@@ -151,7 +150,7 @@ function LabControls({
   );
 }
 
-function QuestionForm({
+export function QuestionForm({
   busy,
   onAsk,
   onStop,
@@ -161,41 +160,46 @@ function QuestionForm({
   onStop: () => void;
 }): ReactElement {
   const questionId = useId();
-  const [question, setQuestion] = useState("");
+  const { question, setQuestion, text, overLimit, limitId } = useQuestionField();
 
   function ask(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
-    const text = normalizeChatQuestion(question);
-    if (text.length === 0 || busy) return;
+    if (!text || busy) return;
     onAsk(text);
     setQuestion("");
   }
 
   return (
-    <form className="flex items-end gap-2" onSubmit={ask}>
-      <div className="grid min-w-0 flex-1 gap-1">
-        <label className="text-caption font-medium text-foreground" htmlFor={questionId}>
-          {labCopy.questionLabel}
-        </label>
-        <Input
-          autoComplete="off"
-          autoFocus
-          id={questionId}
-          maxLength={1000}
-          onChange={(event) => setQuestion(event.target.value)}
-          placeholder={labCopy.questionPlaceholder}
-          value={question}
-        />
+    <form className="grid gap-1" onSubmit={ask}>
+      <div className="flex items-end gap-2">
+        <div className="grid min-w-0 flex-1 gap-1">
+          <label className="text-caption font-medium text-foreground" htmlFor={questionId}>
+            {labCopy.questionLabel}
+          </label>
+          <Textarea
+            autoComplete="off"
+            autoFocus
+            aria-describedby={overLimit ? limitId : undefined}
+            invalid={overLimit}
+            onKeyDown={submitOnEnter}
+            size="sm"
+            id={questionId}
+            onChange={(event) => setQuestion(event.target.value)}
+            placeholder={labCopy.questionPlaceholder}
+            value={question}
+          />
+        </div>
+        {busy ? (
+          <Button onClick={onStop} type="button" variant="secondary">
+            {labCopy.stop}
+          </Button>
+        ) : (
+          <Button disabled={!text} type="submit">
+            {labCopy.ask}
+          </Button>
+        )}
       </div>
-      {busy ? (
-        <Button onClick={onStop} type="button" variant="secondary">
-          {labCopy.stop}
-        </Button>
-      ) : (
-        <Button disabled={question.trim().length === 0} type="submit">
-          {labCopy.ask}
-        </Button>
-      )}
+      <QuestionLimit id={limitId} active={overLimit} />
     </form>
   );
 }

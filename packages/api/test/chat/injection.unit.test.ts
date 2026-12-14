@@ -142,7 +142,7 @@ for (const profile of CHAT_VIEW_AS_PROFILES) {
   });
 }
 
-void it("logs only refusal and dropped block counts once per answer", async (test) => {
+void it("logs only protection counts once per answer", async (test) => {
   const info = test.mock.method(protectionLogger, "info", () => {});
   const invalid = JSON.stringify({
     blocks: [{ type: "table", result: "stolen", columns: ["private"] }],
@@ -154,7 +154,17 @@ void it("logs only refusal and dropped block counts once per answer", async (tes
   ]);
   assert.deepEqual(
     info.mock.calls.map((call) => call.arguments),
-    [[{ refused_tool_calls: 2, dropped_blocks: 2, invalid_usage_steps: 0 }, "Chat protection"]],
+    [
+      [
+        {
+          refused_tool_calls: 2,
+          dropped_blocks: 2,
+          invalid_usage_steps: 0,
+          missing_usage_steps: 0,
+        },
+        "Chat protection",
+      ],
+    ],
   );
 });
 
@@ -250,6 +260,7 @@ void it("fails impossible step usage and charges one estimate without credit", a
       refused_tool_calls: 0,
       dropped_blocks: 0,
       invalid_usage_steps: 1,
+      missing_usage_steps: 0,
     });
   }
 });
@@ -356,4 +367,34 @@ void it("keeps the previous valid step when later usage is impossible", async (t
   assert.equal(requests.length, 2);
   assert.equal(record.status, "failed");
   assert.deepEqual([record.unknownSteps, record.inputTokens, record.outputTokens], [1, 22000, 800]);
+});
+
+void it("accepts exactly the serialized HTTP request bytes plus framing and rejects one more", async () => {
+  for (const extra of [0, 1]) {
+    const store = memoryChatStore();
+    let ceiling = 0;
+    const respond = memoryResponder(
+      {
+        createModel: (id) =>
+          createChatLanguageModel(id, {
+            source: { OPENAI_API_KEY: "test-only" },
+            fetch: async (_url, init) => {
+              ceiling = Buffer.byteLength(serializedBody(init?.body)) + 2000;
+              const source = await catalogStream(false, { answer: "ok" }).text();
+              return new Response(
+                source.replace('"input_tokens":100', '"input_tokens":' + (ceiling + extra)),
+                { headers: { "content-type": "text/event-stream" } },
+              );
+            },
+          }),
+      },
+      store,
+    );
+    const response = await respond(admin, chatRequest({ question: "Qual é a frequência?" }));
+    await response.text();
+    const run = store.records.at(-1);
+    assert.ok(ceiling > 2000);
+    assert.equal(run?.status, extra === 0 ? "finished" : "failed");
+    assert.equal(run?.inputTokens, extra === 0 ? ceiling : 0);
+  }
 });
