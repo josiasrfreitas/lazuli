@@ -21,7 +21,13 @@ type Scope = { database: Context["db"]; now: Date; staffUser: StaffUser };
 type Teacher = Awaited<ReturnType<typeof readPendingLessons>>[number];
 type Lesson = Teacher["lessons"][number] & Pick<Teacher, "teacherId" | "teacherName">;
 type Formation = { id: string; name: string; semesterId: string };
-type Group<K extends string, T> = { key: K; count: number; items: T[]; hasMore: boolean };
+type Group<K extends string, T> = {
+  failed?: true;
+  key: K;
+  count: number;
+  items: T[];
+  hasMore: boolean;
+};
 type PendingGroup =
   | Group<Exclude<HomeGroupKind, "lessons">, HomeItem>
   | Group<"lessons", Lesson>
@@ -67,6 +73,18 @@ async function lessons({ database, now }: Scope): Promise<Group<"lessons", Lesso
   return preview("lessons", { items, total: count });
 }
 
+/** Isolate each permitted read. Never send a database error or a partial row to the client. */
+export async function pendingSource(
+  key: PendingGroup["key"],
+  read: () => Promise<PendingGroup>,
+): Promise<PendingGroup> {
+  try {
+    return await read();
+  } catch {
+    return { key, failed: true, count: 0, items: [], hasMore: false };
+  }
+}
+
 export function readPendingWork(ctx: Context & { staffUser: StaffUser }): Promise<PendingGroup[]> {
   const { db: database, staffUser } = ctx;
   const now = ctx.now ?? new Date();
@@ -74,25 +92,32 @@ export function readPendingWork(ctx: Context & { staffUser: StaffUser }): Promis
   const groups: Promise<PendingGroup>[] = [];
   for (const key of HOME_GROUPS) {
     if (key === "lessons") {
-      if (holdsCapability(staffUser, "teacher-performance")) groups.push(lessons(scope));
+      if (holdsCapability(staffUser, "teacher-performance"))
+        groups.push(pendingSource(key, () => lessons(scope)));
       continue;
     }
     const capability = homeGroupCapability(key);
     if (capability && !holdsCapability(staffUser, capability)) continue;
     // The panel counts both recent and historical appointments.
     groups.push(
-      readHomePending(database, {
-        kind: key,
-        now,
-        page: 1,
-        pageSize: HOME_PREVIEW_SIZE,
-        period: "all",
-      }).then((page) => preview(key, page)),
+      pendingSource(key, () =>
+        readHomePending(database, {
+          kind: key,
+          now,
+          page: 1,
+          pageSize: HOME_PREVIEW_SIZE,
+          period: "all",
+        }).then((page) => preview(key, page)),
+      ),
     );
   }
-  groups.push(formation(scope));
+  groups.push(pendingSource("formation", () => formation(scope)));
   if (holdsCapability(staffUser, "contracts-receivables", "revenue-totals")) {
-    groups.push(readOverdueContracts(database, now).then((items) => preview("overdue", { items })));
+    groups.push(
+      pendingSource("overdue", () =>
+        readOverdueContracts(database, now).then((items) => preview("overdue", { items })),
+      ),
+    );
   }
   return Promise.all(groups);
 }

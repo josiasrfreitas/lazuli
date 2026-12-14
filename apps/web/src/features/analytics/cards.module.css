@@ -784,3 +784,53 @@
     background: var(--card-surface);
   }
 }
+
+.bandLabel {
+  display: none;
+}
+
+/* Keep one table and its column headers available to assistive technology. */
+@container analytics-card (max-width: 40rem) {
+  .tableWrap.bands {
+    animation: none;
+    mask-image: none;
+  }
+
+  .bands thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .bands tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem 1rem;
+    padding-block: 0.875rem;
+  }
+
+  .bands tbody tr + tr {
+    border-top: 1px solid var(--border-subtle);
+  }
+
+  .bands .table tbody tr > * {
+    padding: 0;
+    border: 0;
+    text-align: left;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .bands .table tbody th:first-child {
+    grid-column: 1 / -1;
+    font-weight: 600;
+  }
+
+  .bandLabel {
+    display: block;
+    color: var(--muted-foreground);
+    font-size: var(--lz-text-caption);
+  }
+}

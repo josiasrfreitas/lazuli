@@ -1,5 +1,5 @@
 import type { RouterOutputs } from "@lazuli/api";
-import { strongestTier, type UrgencyTier } from "~/lib/pending-urgency";
+import { strongestTier, URGENCY_TONES, type UrgencyTier } from "~/lib/pending-urgency";
 
 import { GROUP_OF_KIND } from "../admin-home/home-pending-groups";
 import type { HomeGroup } from "../admin-home/home-parts";
@@ -37,6 +37,11 @@ export type PanelGroup = {
 function groupId(group: PendingWorkGroup): PendingGroupId {
   if (group.key === "formation" || group.key === "overdue") return group.key;
   return GROUP_OF_KIND[group.key];
+}
+
+export function failedGroupLabels(groups: readonly PendingWorkGroup[]): string[] {
+  const failed = new Set(groups.filter((group) => group.failed).map((group) => groupId(group)));
+  return PENDING_GROUPS.filter((meta) => failed.has(meta.id)).map((meta) => meta.title);
 }
 
 function rowsOf(group: PendingWorkGroup, today: string): PendingRow[] {
@@ -85,6 +90,36 @@ export function panelGroups(groups: readonly PendingWorkGroup[], today: string):
       },
     ];
   });
+}
+
+/** 0 critical, 1 attention, 2 info, 3 calm: the order urgency puts groups in. */
+export function urgencyOf(group: Pick<PanelGroup, "tone">): number {
+  return URGENCY_TONES.indexOf(group.tone);
+}
+
+/** Groups by urgency (critical first), then in the catalog's fixed order. */
+export function byUrgency<T extends Pick<PanelGroup, "tone">>(groups: readonly T[]): T[] {
+  return groups
+    .map((group, index) => ({ group, index }))
+    .toSorted(
+      (left, right) => urgencyOf(left.group) - urgencyOf(right.group) || left.index - right.index,
+    )
+    .map(({ group }) => group);
+}
+
+/**
+ * The line under a group's title: its most pressing case in a few words ("E1-TER/QUI-20:00 ·
+ * Abaixo do mínimo"), so the list says what is waiting without opening each group.
+ */
+export function groupFact(group: Pick<PanelGroup, "rows">): string {
+  const first = byUrgency(group.rows)[0];
+  if (!first) return "";
+  return `${first.title} · ${first.amount ?? first.fact}`;
+}
+
+/** How many groups need attention now (critical or attention). */
+export function attentionCount(groups: readonly Pick<PanelGroup, "tone">[]): number {
+  return groups.filter((group) => group.tone === "critical" || group.tone === "attention").length;
 }
 
 /** The number on the Pendências button: every case of every group the person may see. */
