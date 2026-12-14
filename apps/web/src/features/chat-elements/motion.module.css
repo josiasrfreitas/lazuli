@@ -126,3 +126,31 @@
     animation: none;
   }
 }
+
+.progress,
+.alternate {
+  grid-area: 1 / 1;
+}
+.alternate {
+  opacity: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .progress,
+  .alternate {
+    animation: progress 5s ease-in-out infinite;
+  }
+  .alternate {
+    animation-delay: -2.5s;
+  }
+}
+@keyframes progress {
+  0%,
+  45%,
+  100% {
+    opacity: 1;
+  }
+  50%,
+  95% {
+    opacity: 0;
+  }
+}

@@ -16,6 +16,9 @@ import { elementsCopy } from "./copy";
 export type ChatModelOption = RouterOutputs["chat"]["models"][number];
 
 const labels = new Map<string, string>([
+  ["gpt-6-luna", "GPT 6.2 Luna"],
+  ["gpt-6.2-sol", "GPT 6.2 Sol"],
+  ["gpt-6.1-terra", "GPT 6.1 Terra"],
   ["claude-sonnet-5-5", "Claude Sonnet 5.5"],
   ["claude-haiku-5-5", "Claude Haiku 5.5"],
   ["claude-opus-5-5", "Claude Opus 5.5"],

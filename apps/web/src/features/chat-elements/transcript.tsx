@@ -32,7 +32,7 @@ import { elementsCopy } from "./copy";
 import motion from "./motion.module.css";
 
 import { AnswerActions } from "./message-actions";
-import { CatalogAnswer, fixedReply } from "./catalog-answer";
+import { CatalogAnswer, fixedReply, readFailed } from "./catalog-answer";
 import copyPt from "../../i18n/pt";
 
 const Markdown = lazy(() => import("./markdown").then((module) => ({ default: module.Markdown })));
@@ -72,6 +72,7 @@ export function Transcript({
                 <Turn
                   live={!restored.has(message.id)}
                   message={message}
+                  onRetry={!busy && message === lastMessage ? onRetry : undefined}
                   streaming={busy && message === lastMessage}
                 />
               </MessageScrollerItem>
@@ -97,7 +98,7 @@ export function Transcript({
                 </Entering>
               </MessageScrollerItem>
             ) : null}
-            {error && !refusal ? (
+            {error && !refusal && !readFailed(lastMessage) ? (
               <MessageScrollerItem>
                 <Entering>
                   <RequestFailed message={error.message} onRetry={onRetry} />
@@ -209,6 +210,7 @@ function answerText(message: ChatUIMessage): string {
 
 /** The person's question as a compact bubble on the right; the answer as flowing text. */
 function Turn({
+  onRetry,
   live,
   message,
   streaming,
@@ -217,6 +219,7 @@ function Turn({
   live: boolean;
   message: ChatUIMessage;
   streaming: boolean;
+  onRetry: (() => void) | undefined;
 }): ReactElement {
   if (message.role === "user")
     return live ? (
@@ -247,7 +250,7 @@ function Turn({
             </div>
           );
         })}
-        <CatalogAnswer message={message} />
+        <CatalogAnswer message={message} streaming={streaming} onRetry={onRetry} />
         {!streaming && text.length > 0 ? <AnswerActions text={text} /> : null}
       </MessageContent>
     </Message>

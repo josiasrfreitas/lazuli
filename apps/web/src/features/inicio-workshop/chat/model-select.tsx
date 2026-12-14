@@ -9,6 +9,7 @@ import {
 } from "@lazuli/ui/components/select";
 import type { ReactElement } from "react";
 
+import { modelLabel } from "../../chat-elements/model-select";
 import { MODELS } from "../fixtures/chat";
 
 /*
@@ -36,7 +37,7 @@ export function ModelSelect({
   return (
     <Select<ModelId>
       items={MODELS.map((model) => ({
-        label: `${model.id} · ${model.multiplier}×`,
+        label: `${modelLabel(model.id)} · ${model.multiplier}×`,
         value: model.id,
       }))}
       onValueChange={(next) => {
@@ -49,9 +50,13 @@ export function ModelSelect({
       </SelectTrigger>
       <SelectContent side="top">
         {MODELS.map((model) => (
-          <SelectItem key={model.id} label={`${model.id} · ${model.multiplier}×`} value={model.id}>
+          <SelectItem
+            key={model.id}
+            label={`${modelLabel(model.id)} · ${model.multiplier}×`}
+            value={model.id}
+          >
             <span className="grid">
-              <span className="font-semibold">{model.id}</span>
+              <span className="font-semibold">{modelLabel(model.id)}</span>
               <span className="text-caption text-muted-foreground">
                 {consumption(model, showPrice)}
               </span>

@@ -6,7 +6,7 @@ import type { Context, StaffUser } from "@lazuli/api";
 import { chatAccessFor } from "../../src/chat/access.js";
 import { chatCatalog } from "../../src/catalog/client.js";
 import { createAnswer } from "../../src/catalog/model/answer.js";
-import { createChatTools, chatInstructions } from "../../src/chat/tools.js";
+import { createChatTools, chatInstructions, type Writer } from "../../src/chat/tools.js";
 import { hasCapability } from "@lazuli/auth/capabilities";
 import {
   chatRequest,
@@ -232,7 +232,15 @@ void it("plans a single local dataset answer without forwarding private rows or 
       systemAdminContext(),
       chatRequest({ question: "Receita por turma e ticket médio?" }),
     );
-    const body = await response.text();
+    const chunks = await readUiChunks(response);
+    const body = JSON.stringify(chunks);
+    assert.deepEqual(
+      chunks
+        .filter((chunk) => chunk.type === "data-catalog")
+        .map((chunk) => chunk.data?.result?.status),
+      [undefined, "ok"],
+    );
+    assert.ok(!chunks.some((chunk) => chunk.type === "data-blocks"));
     assert.equal(reads, 1);
     assert.equal(model.doStreamCalls.length, 1);
     assert.doesNotMatch(body, /987654321/u);
@@ -284,7 +292,14 @@ void it("logs a failed payer read as an error without changing its public refusa
     systemAdminContext(),
     chatRequest({ question: QUESTION }),
   );
-  assert.match(await response.text(), /Consulta indisponível/u);
+  const chunks = await readUiChunks(response);
+  assert.deepEqual(
+    chunks
+      .filter((chunk) => chunk.type === "data-catalog")
+      .map((chunk) => chunk.data?.result?.status),
+    [undefined, "invalid"],
+  );
+  assert.match(JSON.stringify(chunks), /Consulta indisponível/u);
   const call = store.records.at(-1)?.toolCalls[0];
   assert.equal(call?.outcome, "error");
   assert.equal(call?.dataClass, "contracts-receivables");
@@ -384,3 +399,43 @@ void it("sends an Anthropic object root and OpenAI-compatible nested alternative
   assert.ok(fixedKeys.includes("receita_mensal"));
   assert.ok(!fixedKeys.includes("recebiveis"));
 });
+
+for (const reason of ["TimeoutError", "AbortError"]) {
+  void it(
+    "closes a pending catalog part on " + reason + " without publishing late data",
+    async () => {
+      const store = memoryChatStore();
+      const client = chatCatalog({ staffUser: SYSTEM_ADMIN }, store.readTool);
+      const controller = new AbortController();
+      const writes: Parameters<Writer["write"]>[0][] = [];
+      const read = Promise.resolve({ status: "error" } as const);
+      const tools = createChatTools(client, {
+        writer: { write: (chunk) => writes.push(chunk) },
+        answer: createAnswer(client),
+        simulate: false,
+        ids: [],
+        calls: [],
+        plan: { access: SYSTEM_ADMIN, selected: false, read: () => read },
+      });
+      const execution = tools?.consultar.execute?.(
+        {
+          pedido: {
+            key: "recebiveis",
+            input: { groupBy: ["turma"], measures: ["parcela.previsto"] },
+          },
+        },
+        { toolCallId: "call", context: undefined, messages: [], abortSignal: controller.signal },
+      );
+      assert.ok(execution instanceof Promise);
+      const part = { type: "data-catalog", id: "1", data: { title: "Análise" } };
+      assert.deepEqual(writes, [part]);
+      controller.abort(new DOMException("cancelled", reason));
+      assert.deepEqual(writes, [
+        part,
+        { ...part, data: { ...part.data, result: { status: "error" } } },
+      ]);
+      await assert.rejects(execution, { name: reason });
+      assert.equal(writes.length, 2);
+    },
+  );
+}
