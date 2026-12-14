@@ -56,6 +56,7 @@ void it("selects only the configured project and never falls back from shared tr
       Promise.resolve(
         model.doStream({ prompt: [{ role: "user", content: [{ type: "text", text: "Olá" }] }] }),
       ),
+      /captured/u,
     );
     assert.ok(matched);
   }
