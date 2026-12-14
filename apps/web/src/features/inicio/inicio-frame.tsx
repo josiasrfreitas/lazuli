@@ -109,7 +109,10 @@ function usePanel({
   const [fromButton, setFromButton] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    if (openRequest > 0) setOpen(true);
+    if (openRequest > 0) {
+      setFromButton(true);
+      setOpen(true);
+    }
   }, [openRequest]);
 
   function close(): void {

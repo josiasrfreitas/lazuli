@@ -1,16 +1,13 @@
 "use client";
 
 import copyPt from "../../i18n/pt";
-import { formatMessage } from "../../i18n/format-message";
 import type { ChatModelId, ChatUIMessage } from "@lazuli/api";
-import type { StaffRole } from "@lazuli/auth/roles";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   lazy,
   Suspense,
   useMemo,
   useState,
-  useSyncExternalStore,
   type Dispatch,
   type ReactElement,
   type ReactNode,
@@ -22,24 +19,13 @@ import { trpc } from "~/lib/trpc";
 import { ViewLoading } from "../catalog-blocks/result-states";
 import type { Results } from "../catalog-blocks/spec";
 import { writeSession } from "../chat-elements/session-store";
-import { answerParts, pinnedReads, type PinControl } from "../inicio/answer/answer-card";
+import { answerParts } from "../inicio/answer/answer-card";
 import { PersonalizeBar, PersonalizeButton } from "../inicio/home/personalize";
 import type { PinContext } from "../inicio/home/pinned-card";
 import { listingFor, offeredPinnable, useListing } from "../inicio/home/pinnable";
-import {
-  addPin,
-  hasPin,
-  MAX_PINS,
-  moveGroup,
-  removePin,
-  toggleCollapsed,
-  toggleSuggestion,
-  type Pin,
-  type PinnedRead,
-} from "../inicio/home/preferences";
+import { type Pin } from "../inicio/home/preferences";
 import { useHomePreferences } from "../inicio/home/preferences-store";
 import { InicioFrame, usePendingState } from "../inicio/inicio-frame";
-import { arrangeGroups, type GroupEditing } from "../inicio/pending-groups";
 import type { PendingState } from "../inicio/pending-panel";
 import { ChatCompanion, framesPending, HomeBody, type HomeKit } from "./compositions";
 import { LabControls } from "./lab-controls";
@@ -59,6 +45,15 @@ import {
   scenarioViewResults,
   sparseConversation,
 } from "./scenario-results";
+import {
+  groupEditingFor,
+  greetingContext,
+  HomeFrame,
+  suggestionToggle,
+  pinControl,
+  useHydrated,
+  type HomePerson as LabPerson,
+} from "../inicio/home/shared";
 import styles from "./alternativas.module.css";
 
 const ChatHome = lazy(() =>
@@ -72,26 +67,6 @@ const ChatHome = lazy(() =>
  * view the role could not read is never requested; Pendências of a narrower profile cannot be
  * narrowed by the server, so the laboratory shows scenario Pendências for it, labelled as such.
  */
-
-export type LabPerson = {
-  personId: string;
-  name: string;
-  role: StaffRole;
-  today: string;
-  todayLabel: string;
-};
-
-function subscribeToNothing(): () => void {
-  return () => {};
-}
-
-function useHydrated(): boolean {
-  return useSyncExternalStore(
-    subscribeToNothing,
-    () => true,
-    () => false,
-  );
-}
 
 function conversationFor(state: LabState, real: ChatUIMessage[]): ChatUIMessage[] {
   if (!state.conversation) return [];
@@ -144,36 +119,6 @@ function scenarioPins(
         ? scenarioViewResults(pin.view)
         : (pinnedAnswers.get(pin.id) ?? denseAnswerResults());
   return (pin: Pin) => (pin.kind === "answer" ? pinnedAnswers.get(pin.id) : undefined);
-}
-
-function groupEditingFor(
-  handle: HomeKit["handle"],
-  { editing, pending }: { editing: boolean; pending: PendingState },
-): GroupEditing | null {
-  if (!editing || pending.status !== "ready") return null;
-  return {
-    onMove: (id, delta) =>
-      handle.update((current) =>
-        moveGroup(current, {
-          shown: arrangeGroups(pending.groups, current).shown.map((group) => group.meta.id),
-          id,
-          delta,
-        }),
-      ),
-    onToggle: (id) => handle.update((current) => toggleCollapsed(current, id)),
-  };
-}
-
-function greetingContext(person: LabPerson): ReactNode {
-  const first = person.name.trim().split(/\s+/u)[0] ?? "";
-  // Separate texts, so the English catalog matches the greeting and the date each on its own.
-  return (
-    <>
-      <span>{formatMessage(copyPt.inicioHello, first)}</span>
-      <span aria-hidden="true"> · </span>
-      <span>{person.todayLabel}</span>
-    </>
-  );
 }
 
 type LabSetup = { person: LabPerson; realMessages: ChatUIMessage[]; state: LabState };
@@ -277,77 +222,6 @@ function LabContent({ person, realMessages, state }: LabSetup): ReactElement {
   );
 }
 
-function HomeFrame({
-  person,
-  context,
-  actions,
-  kit,
-  withPending,
-  children,
-}: {
-  person: LabPerson;
-  context: ReactNode;
-  actions: ReactNode;
-  kit: HomeKit;
-  withPending: boolean;
-  children: (openPending: () => void) => ReactNode;
-}): ReactElement {
-  const [openRequest, setOpenRequest] = useState(0);
-  return (
-    <InicioFrame
-      actions={actions}
-      context={context}
-      editing={kit.groupEditing}
-      openRequest={openRequest}
-      pendingEnabled={false}
-      pendingState={kit.pending}
-      preferences={kit.handle.preferences}
-      today={person.today}
-      withPending={withPending}
-    >
-      {children(() => setOpenRequest((current) => current + 1))}
-    </InicioFrame>
-  );
-}
-
-/** The reads an answer pin runs again: the answer's own, or its successful catalog reads. */
-function answerReads(parts: NonNullable<ReturnType<typeof answerParts>>): PinnedRead[] {
-  return (
-    pinnedReads(parts) ??
-    parts.reads.flatMap((read) =>
-      read.id && read.data.result?.status === "ok"
-        ? [{ id: read.id, key: read.data.result.item, input: {} }]
-        : [],
-    )
-  );
-}
-
-function pinControl(handle: HomeKit["handle"], message: ChatUIMessage): PinControl | undefined {
-  const parts = answerParts(message);
-  if (!parts || parts.revenueRefused || parts.blocks.length === 0) return undefined;
-  const id = `answer:${message.id}`;
-  const reads = answerReads(parts);
-  if (reads.length === 0) return undefined;
-  const pinned = hasPin(handle.preferences, id);
-  return {
-    pinned,
-    full: handle.preferences.pins.length >= MAX_PINS,
-    toggle: () =>
-      handle.update((current) =>
-        pinned
-          ? removePin(current, id)
-          : addPin(current, {
-              id,
-              kind: "answer",
-              title: parts.title,
-              reads,
-              blocks: parts.blocks,
-              size: "wide",
-            }),
-      ),
-  };
-}
-
 type LabChatProps = {
   person: LabPerson;
   state: LabState;
@@ -401,14 +275,6 @@ function chatLoading(
 
 function defaultModel(data: { defaultModelId: ChatModelId } | undefined): ChatModelId {
   return data?.defaultModelId ?? "gpt-6-luna";
-}
-
-function suggestionToggle(
-  handle: HomeKit["handle"],
-  editing: boolean,
-): ((item: string) => void) | undefined {
-  if (!editing) return undefined;
-  return (item) => handle.update((current) => toggleSuggestion(current, item));
 }
 
 function LabChat(props: LabChatProps): ReactElement {
