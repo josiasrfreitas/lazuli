@@ -18,7 +18,7 @@ export const plannedScheduleLine: ScheduleLine = { externalInstallments: 1 };
  * Plan-only lines stay at the nominal value: a method is only an intention, so it carries no card
  * installments and no fee. Clearing it leaves the choice to the payment.
  */
-export function withPlannedMethod(line: ScheduleLine, method: string | undefined): ScheduleLine {
+export function withPlannedMethod(line: ScheduleLine, method?: string): ScheduleLine {
   return {
     ...(method ? { method, cardFeePct: 0 } : {}),
     externalInstallments: 1,

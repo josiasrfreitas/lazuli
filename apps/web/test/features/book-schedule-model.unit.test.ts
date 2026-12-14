@@ -87,11 +87,11 @@ void it("plans enrollment receivables at nominal value with an optional method",
     externalInstallments: 1,
     dueDate: "2027-01-10",
   });
-  assert.deepEqual(withPlannedMethod(credit, undefined), {
+  assert.deepEqual(withPlannedMethod(credit), {
     externalInstallments: 1,
     dueDate: "2027-01-10",
   });
-  for (const line of [plannedScheduleLine, credit, withPlannedMethod(credit, undefined)])
+  for (const line of [plannedScheduleLine, credit, withPlannedMethod(credit)])
     assert.equal(
       contractMaterialInputSchema.safeParse({ ...base, schedule: [line] }).success,
       true,

@@ -162,6 +162,11 @@ function seededBook(
   return reference > 0 ? { ...book, agreedPriceCents: reference } : book;
 }
 
+function purchaseStatus(item: { acquired: boolean; awaitingPayment: boolean }): string {
+  if (item.acquired) return copyPt.alreadyPurchased;
+  return item.awaitingPayment ? copyPt.bookAwaitingPayment : copyPt.noPurchaseRecorded;
+}
+
 function MaterialStatus({ material }: { material: SetupMaterial }): ReactElement | null {
   const current = material.status.data?.current ?? [];
   const next = material.status.data?.nextAcquisitions ?? [];
@@ -171,11 +176,7 @@ function MaterialStatus({ material }: { material: SetupMaterial }): ReactElement
       {current.map((item) => (
         <li key={item.id}>
           {copyPt.inUseLabel} <strong>{item.code}</strong>
-          {item.acquired
-            ? copyPt.alreadyPurchased
-            : item.awaitingPayment
-              ? copyPt.bookAwaitingPayment
-              : copyPt.noPurchaseRecorded}
+          {purchaseStatus(item)}
         </li>
       ))}
       {next.map((item) => (
@@ -203,6 +204,36 @@ type BookRowProps = {
   material: SetupMaterial;
   update: (book: Book) => void;
 };
+
+function BookTimingFields({
+  planOnly,
+  book,
+  material,
+  index,
+  periods,
+  update,
+  catalog,
+}: Pick<
+  BookRowProps,
+  "planOnly" | "book" | "material" | "index" | "periods" | "update" | "catalog"
+>): ReactElement | null {
+  if (!book.stageId || book.acquisition) return null;
+  const prices = material.prices.data;
+  if (planOnly)
+    return material.prices.isLoading ? (
+      <InlineSkeleton shape="block" className="h-9 w-full" />
+    ) : (
+      <p className={styles.quiet}>{copyPt.materialPriceMissingForReceivable}</p>
+    );
+  return (
+    <BookTiming
+      book={book}
+      index={index}
+      periods={periods}
+      onChange={(value) => update(bookForPayment({ book, value, catalog, prices }))}
+    />
+  );
+}
 
 function SemesterBookRow({
   book,
@@ -250,22 +281,7 @@ function SemesterBookRow({
         )}
         <RemoveBook label={label} onRemove={remove} />
       </div>
-      {planOnly &&
-        book.stageId &&
-        !book.acquisition &&
-        (material.prices.isLoading ? (
-          <InlineSkeleton shape="block" className="h-9 w-full" />
-        ) : (
-          <p className={styles.quiet}>{copyPt.materialPriceMissingForReceivable}</p>
-        ))}
-      {!planOnly && book.stageId && !book.acquisition && (
-        <BookTiming
-          book={book}
-          index={index}
-          periods={periods}
-          onChange={(value) => update(bookForPayment({ book, value, catalog, prices }))}
-        />
-      )}
+      <BookTimingFields {...{ planOnly, book, material, index, periods, update, catalog }} />
       {book.acquisition && prices && (
         <div className={styles.bookBody}>
           <BookSchedule

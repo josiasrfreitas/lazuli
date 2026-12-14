@@ -18,6 +18,8 @@ import { PartyPicker, type ContractPartyOption } from "./party-picker";
 import { InlinePersonFields, PayerDocument } from "./contract-person-fields";
 import { payerDocumentFields } from "./contract-form-model";
 
+const PAYER_DRAFT_COLUMNS = 3;
+
 type PayerProps = Pick<FormProps, "fields" | "errors" | "change"> & {
   showCopyHint?: boolean;
   keepCopyVisible?: boolean;
@@ -395,7 +397,7 @@ export function ContractPayerFields({
   }
   return (
     <div className="space-y-3">
-      <FormRow columns={showDraftFields ? 3 : 1}>
+      <FormRow columns={showDraftFields ? PAYER_DRAFT_COLUMNS : 1}>
         <PayerControl
           {...{ fields, errors, tag, showCopy, showCopyHint, expanded, setCopiedComplete }}
           change={edit}

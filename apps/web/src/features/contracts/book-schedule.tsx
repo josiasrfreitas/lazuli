@@ -56,6 +56,14 @@ type ScheduleProps = {
   planOnly?: boolean;
 };
 
+function scheduleFor(terms: ContractMaterialInput, planOnly: boolean): ScheduleLine[] {
+  return terms.schedule ?? [planOnly ? plannedScheduleLine : initialScheduleLine];
+}
+
+function showTotals(view: ScheduleLineView[], planOnly: boolean): boolean {
+  return !planOnly && (view.length > 1 || view.some((row) => row.totalCents !== row.netCents));
+}
+
 /** Receivables of one book: the school's installments, each with its own method and fee. */
 export function BookSchedule({
   terms,
@@ -67,7 +75,7 @@ export function BookSchedule({
 }: ScheduleProps): ReactElement {
   const methods = trpc.finance.paymentMethods.useQuery();
   const quote = bookQuote(terms, prices);
-  const schedule = terms.schedule ?? [planOnly ? plannedScheduleLine : initialScheduleLine];
+  const schedule = scheduleFor(terms, planOnly);
   const view = scheduleView({
     schedule,
     netCents: quote.net,
@@ -105,9 +113,7 @@ export function BookSchedule({
         >
           <Plus aria-hidden="true" /> {copyPt.addInstallment}
         </Button>
-        {!planOnly && (view.length > 1 || view.some((row) => row.totalCents !== row.netCents)) && (
-          <ScheduleTotals view={view} />
-        )}
+        {showTotals(view, planOnly) && <ScheduleTotals view={view} />}
       </div>
       {planOnly && <p className={styles.quiet}>{copyPt.receivableIsOnlyAPlan}</p>}
     </div>
@@ -324,15 +330,10 @@ function ScheduleRow({
           methods={options.methods}
           value={line.method}
           optional={options.planOnly}
-          onChange={(method) =>
-            onLine(
-              options.planOnly
-                ? withPlannedMethod(line, method)
-                : method
-                  ? withMethod(line, method)
-                  : line,
-            )
-          }
+          onChange={(method) => {
+            if (options.planOnly) onLine(withPlannedMethod(line, method));
+            else onLine(method ? withMethod(line, method) : line);
+          }}
         />
       </Cell>
       {!options.planOnly && (
@@ -451,7 +452,7 @@ function MethodSelect({
   value: string | undefined;
   /** Offers "Definir no pagamento", which leaves the method to the payment. */
   optional?: boolean;
-  onChange: (method: string | undefined) => void;
+  onChange: (method?: string) => void;
 }): ReactElement {
   const items = methods.map((method) => ({ value: method.code, label: method.name }));
   return (
@@ -459,7 +460,7 @@ function MethodSelect({
       items={optional ? [{ value: AT_PAYMENT, label: copyPt.chooseAtPayment }, ...items] : items}
       value={value ?? (optional ? AT_PAYMENT : null)}
       onValueChange={(method) => {
-        if (method === AT_PAYMENT) onChange(undefined);
+        if (method === AT_PAYMENT) onChange();
         else if (method) onChange(method);
       }}
     >

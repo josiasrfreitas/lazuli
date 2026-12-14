@@ -509,13 +509,13 @@ function SetupStepFields({
     return (
       <SetupParties
         {...formProps}
-        studentKnown={props.studentKnown ?? false}
+        studentKnown={Boolean(props.studentKnown)}
         billingFirstDueDate={props.billingFirstDueDate}
         dueError={dueError}
       />
     );
   if (step === "tuition")
-    return <SetupTuition {...formProps} allowEnrollmentFee={props.allowEnrollmentFee ?? false} />;
+    return <SetupTuition {...formProps} allowEnrollmentFee={Boolean(props.allowEnrollmentFee)} />;
   if (step === "material")
     return (
       <SetupMaterialStep

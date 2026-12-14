@@ -24,8 +24,7 @@ type SummaryRow = {
 
 function materialValue(
   fields: FormProps["fields"],
-  material: SetupMaterial,
-  planOnly: boolean,
+  { material, planOnly }: { material: SetupMaterial; planOnly: boolean },
 ): string {
   if (fields.materialBooks) {
     const count = contractBooks(fields.materialBooks).length;
@@ -41,8 +40,7 @@ function materialValue(
 
 function materialDetail(
   fields: FormProps["fields"],
-  methods: PaymentMethodOption[] | undefined,
-  planOnly: boolean,
+  { methods, planOnly }: { methods: PaymentMethodOption[] | undefined; planOnly: boolean },
 ): string | undefined {
   if (fields.materialBooks) {
     const schedules = contractBooks(fields.materialBooks).flatMap(
@@ -88,8 +86,8 @@ function summaryRows({
     {
       step: "material",
       title: copyPt.materials,
-      value: materialValue(fields, material, planOnly),
-      detail: materialDetail(fields, methods, planOnly),
+      value: materialValue(fields, { material, planOnly }),
+      detail: materialDetail(fields, { methods, planOnly }),
     },
     { step: "review", title: copyPt.review, value: "Revisar o combinado" },
   ];

@@ -58,17 +58,17 @@ function LiveValue({
 
 type TotalsProps = Pick<FormProps, "fields" | "preview" | "offer"> & { material: SetupMaterial };
 
-/**
- * Course, material and grand total of the contract being planned. Amounts are what will be
- * charged: tuition already carries the scholarship, and the on-time discount stays out of the
- * total because it only applies to payments made by the due date.
- */
-export function SetupTotals({ fields, preview, offer, material }: TotalsProps): ReactElement {
+function tuitionTotals({
+  fields,
+  preview,
+  offer,
+}: Pick<TotalsProps, "fields" | "preview" | "offer">): {
+  course: number;
+  onTimeCourse: number;
+  punctual: boolean;
+} {
   const installments = preview?.installments ?? [];
   const course = installments.reduce((sum, item) => sum + item.amountCents, 0);
-  const books = plannedBooks(fields, material);
-  const total = course + (books?.cents ?? 0);
-  const scholarshipPct = fields.scholarshipMode === "PARTIAL" ? fields.scholarshipPct.trim() : "";
   const rate =
     offer && fields.scholarshipMode === "NONE"
       ? (punctualityInput(fields).punctualityDiscountPct ?? offer.punctualityDiscountPct)
@@ -77,22 +77,43 @@ export function SetupTotals({ fields, preview, offer, material }: TotalsProps): 
   const onTimeCourse = punctual
     ? installments.reduce((sum, item) => sum + priceAfterDiscountCents(item.amountCents, rate), 0)
     : course;
-  const courseDetail = !preview
-    ? copyPt.tbd
-    : fields.scholarshipMode === "FULL"
-      ? copyPt.fullScholarship
-      : [
-          tuitionLabel(installments.length),
-          scholarshipPct ? formatMessage(copyPt.formatWithScholarshipPct, scholarshipPct) : null,
-          punctual ? copyPt.fullPriceLower : null,
-        ]
-          .filter(Boolean)
-          .join(" · ");
-  const booksDetail = !books
-    ? copyPt.chooseInMaterialStep
-    : [booksLabel(books.count), books.scholarship ? copyPt.withBookScholarship : null]
-        .filter(Boolean)
-        .join(" · ");
+  return { course, onTimeCourse, punctual };
+}
+
+function describeCourse(
+  { fields, preview }: Pick<TotalsProps, "fields" | "preview">,
+  punctual: boolean,
+): string {
+  if (!preview) return copyPt.tbd;
+  if (fields.scholarshipMode === "FULL") return copyPt.fullScholarship;
+  const scholarshipPct = fields.scholarshipMode === "PARTIAL" ? fields.scholarshipPct.trim() : "";
+  return [
+    tuitionLabel(preview.installments.length),
+    scholarshipPct ? formatMessage(copyPt.formatWithScholarshipPct, scholarshipPct) : null,
+    punctual ? copyPt.fullPriceLower : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+function describeBooks(books: Books | undefined): string {
+  if (!books) return copyPt.chooseInMaterialStep;
+  return [booksLabel(books.count), books.scholarship ? copyPt.withBookScholarship : null]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+/**
+ * Course, material and grand total of the contract being planned. Amounts are what will be
+ * charged: tuition already carries the scholarship, and the on-time discount stays out of the
+ * total because it only applies to payments made by the due date.
+ */
+export function SetupTotals({ fields, preview, offer, material }: TotalsProps): ReactElement {
+  const { course, onTimeCourse, punctual } = tuitionTotals({ fields, preview, offer });
+  const books = plannedBooks(fields, material);
+  const total = course + (books?.cents ?? 0);
+  const courseDetail = describeCourse({ fields, preview }, punctual);
+  const booksDetail = describeBooks(books);
   return (
     <section className={styles.totals} aria-label={copyPt.contractTotals} aria-live="polite">
       <dl className={styles.totalsList}>
