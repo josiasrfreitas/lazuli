@@ -1,7 +1,9 @@
 import { monthRange, z } from "@lazuli/validators";
 import { MAX_DIMENSIONS, MAX_GROUPS, receivables } from "../../catalog/datasets/receivables.js";
 import { dimensions } from "../semantic/dimensions.js";
-import { measures } from "../semantic/facts/index.js";
+import { facts, measures } from "../semantic/facts/index.js";
+import { expressions } from "./expressions/index.js";
+
 function names<Name extends string>(
   items: readonly { name: Name }[],
 ): z.ZodEnum<[Name, ...Name[]]> {
@@ -12,11 +14,28 @@ const dimension = z.union([names(dimensions), z.literal("origem")]);
 export function canonical(key: z.output<typeof dimension>): (typeof dimensions)[number]["name"] {
   return key === "origem" ? "tipo_cobranca" : key;
 }
+export const forms = [
+  "number",
+  "bars",
+  "grouped",
+  "stacked",
+  "line",
+  "multiples",
+  "table",
+  "pivot",
+  "scatter",
+  "histogram",
+  "funnel",
+  "cohort",
+] as const;
 const measure = names(measures);
 const unique = (items: string[]): boolean => new Set(items).size === items.length;
 const maxFilters = 2;
 export const schema = z
   .object({
+    facts: z.array(names(facts)).min(1).max(facts.length).refine(unique).optional(),
+    expressions: expressions.optional(),
+    form: z.enum(forms).optional(),
     dataset: z.literal(receivables.dataset),
     measures: z.array(measure).min(1).max(measures.length).refine(unique),
     groupBy: z

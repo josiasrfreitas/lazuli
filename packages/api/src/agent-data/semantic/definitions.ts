@@ -1,3 +1,4 @@
+import type { MeasureUnit } from "../../catalog/definition.js";
 import type { RawBuilder } from "kysely";
 export const proposed = "padrão proposto, a revisar pelo dono";
 export const terms = {
@@ -87,13 +88,14 @@ export const terms = {
 
 type Definition = { label: string; description: string; status: typeof proposed };
 type Kind = "time" | "category" | "entity";
-export type Unit = "money" | "people" | "lessons" | "ratio" | "count";
+export type Unit = MeasureUnit;
 export type Aggregation = "sum" | "count" | "count_distinct" | "avg" | "ratio";
 type Dimension = Definition & { name: string; kind: Kind; localOnly: boolean };
 type Measure = Definition & {
   name: string;
   unit: Unit;
   aggregation: Aggregation;
+  requires: "administrative" | "contracts-receivables" | "revenue-totals";
   expression: RawBuilder<number>;
 };
 
@@ -105,7 +107,8 @@ export function dimension<const Name extends string>(
 }
 export function measure<const Name extends string>(
   name: Name,
-  [label, unit, aggregation, description, expression]: [
+  [requires, label, unit, aggregation, description, expression]: [
+    Measure["requires"],
     string,
     Unit,
     Aggregation,
@@ -113,5 +116,5 @@ export function measure<const Name extends string>(
     RawBuilder<number>,
   ],
 ): Measure & { name: Name } {
-  return { name, label, unit, aggregation, description, expression, status: proposed };
+  return { name, label, unit, aggregation, description, expression, status: proposed, requires };
 }

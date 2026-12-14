@@ -58,6 +58,7 @@ export const matricula = {
   dimensions: common,
   measures: [
     measure("matricula.ativos", [
+      "administrative",
       "Alunos ativos",
       "people",
       "count_distinct",

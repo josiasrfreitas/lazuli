@@ -10,6 +10,7 @@ import {
   type AppliedPeriod,
   type CatalogItem,
   type JsonValue,
+  type MeasureUnit,
   type RequestedPeriod,
   type Row,
 } from "./definition.js";
@@ -62,6 +63,17 @@ export type CatalogResult =
       rows: Row[];
       period: AppliedPeriod;
       model: ModelView;
+      analysis?: {
+        form?: string;
+        dimensions: { name: string; label: string; kind: "time" | "category" | "entity" }[];
+        measures: {
+          name: string;
+          label: string;
+          unit: MeasureUnit;
+          description: string;
+        }[];
+        formulas: { name: string; formula: string; unit: MeasureUnit }[];
+      };
     }
   | { status: "denied"; dataClass: DeniedClass }
   | { status: "invalid"; message: string }

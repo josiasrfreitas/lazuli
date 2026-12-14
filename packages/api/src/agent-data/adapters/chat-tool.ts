@@ -1,10 +1,16 @@
+import type { CatalogEntry } from "../../catalog/listing.js";
+import { MAX_ROW_LIMIT } from "../../catalog/input.js";
 import type { StaffUser } from "../../trpc/context.js";
 import type { CatalogResult } from "../../catalog/run.js";
 import type { QueryOutputs } from "../../catalog/model/query.js";
 import type { JsonValue } from "../../catalog/definition.js";
-
-import { validateDataset } from "../../catalog/dataset.js";
+import { validateFacts } from "../exposure/access.js";
 import { startAudit, type ReadAudit } from "../exposure/audit.js";
+import { available } from "../discovery/model-index.js";
+import { functions } from "../query/expressions/index.js";
+import { forms } from "../query/request.js";
+import { MAX_DIMENSIONS, MAX_GROUPS } from "../../catalog/datasets/receivables.js";
+
 const message = "Consulta indisponível.";
 const refusal: QueryOutputs = {
   forInterface: { status: "invalid", message },
@@ -19,10 +25,10 @@ export async function executeChatDataset(
   call: { input: JsonValue; calls: ReadAudit[]; simulate: boolean },
 ): Promise<QueryOutputs> {
   const { input } = call;
-  const request = validateDataset({ staffUser: plan.access, client: "chat" }, input);
-  const record = startAudit(input, "status" in request ? undefined : request);
+  const request = validateFacts({ staffUser: plan.access, client: "chat" }, input);
+  const record = startAudit(input);
   call.calls.push(record);
-  if ("status" in request) return refusal;
+  if (!request) return refusal;
   record.outcome = "error";
   if (!plan.read || call.simulate) return refusal;
   try {
@@ -37,4 +43,123 @@ export async function executeChatDataset(
     // Keep the same external refusal even when storage fails.
   }
   return refusal;
+}
+
+const text = { type: "string" } as const;
+const choices = (values: readonly string[]): { type: "string"; enum: string[] } => ({
+  ...text,
+  enum: [...new Set(values)],
+});
+const closed = (
+  properties: Record<string, object>,
+  required = Object.keys(properties),
+): {
+  type: "object";
+  properties: Record<string, object>;
+  required: string[];
+  additionalProperties: boolean;
+} => ({
+  type: "object" as const,
+  properties,
+  required,
+  additionalProperties: false,
+});
+// The provider sees only fields in the model listing. The catalog validates each key separately.
+function fixedRequest(items: readonly CatalogEntry[]): ReturnType<typeof closed> {
+  const axes = new Set(items.flatMap((item) => item.dimensions.map((field) => field.name)));
+  const columns = new Set(items.flatMap((item) => item.columns.map((field) => field.name)));
+  const fields = items.flatMap((item) => item.filters);
+  const filters = Object.fromEntries(
+    [...new Set(fields.map((field) => field.name))].map((name) => {
+      const matches = fields.filter((field) => field.name === name);
+      return [
+        name,
+        matches.some((field) => field.values === null)
+          ? text
+          : choices(matches.flatMap((field) => field.values ?? [])),
+      ];
+    }),
+  );
+  return closed({
+    key: choices(items.map((item) => item.key)),
+    input: closed(
+      {
+        period: { anyOf: [closed({ semester: text }), closed({ from: text, to: text })] },
+        groupBy: { type: "array", items: choices([...axes]) },
+        filters: closed(filters, []),
+        sort: closed(
+          { column: choices([...columns, ...axes]), direction: choices(["asc", "desc"]) },
+          ["column"],
+        ),
+        limit: { type: "integer", minimum: 1, maximum: MAX_ROW_LIMIT },
+      },
+      [],
+    ),
+  });
+}
+export function chatSchema(
+  access: StaffUser | undefined,
+  items: readonly CatalogEntry[],
+): Parameters<typeof import("ai").jsonSchema>[0] {
+  const fixed = fixedRequest(items);
+  if (!access) return closed({ pedido: fixed });
+  const { fields, sources, axes } = available(access);
+  const metrics = fields.map((metric) => metric.name);
+  const names = axes.map((axis) => axis.name);
+  const node = { $ref: "#/$defs/node" };
+  const period = closed({ from: text, to: text });
+  const sort = closed({
+    column: choices([...names, ...metrics]),
+    direction: choices(["asc", "desc"]),
+  });
+  const input = closed(
+    {
+      facts: { type: "array", items: choices(sources.map((source) => source.name)) },
+      measures: { type: "array", minItems: 1, items: choices(metrics) },
+      groupBy: { type: "array", maxItems: MAX_DIMENSIONS, items: choices(names) },
+      expressions: { type: "array", maxItems: 16, items: closed({ as: text, expr: node }) },
+      form: choices(forms),
+      period,
+      sort,
+      limit: { type: "integer", minimum: 1, maximum: MAX_GROUPS },
+      ...(sources.some((entry) => entry.name === "parcela")
+        ? {
+            filters: {
+              type: "array",
+              maxItems: 2,
+              items: {
+                anyOf: [
+                  closed({
+                    column: choices(["situacao"]),
+                    operator: choices(["eq"]),
+                    value: choices(["OVERDUE", "PAID", "UPCOMING", "DUE_THIS_MONTH"]),
+                  }),
+                  closed({
+                    column: choices(["pagador"]),
+                    operator: choices(["eq"]),
+                    value: { type: "string", format: "uuid" },
+                  }),
+                ],
+              },
+            },
+          }
+        : {}),
+    },
+    ["measures", "groupBy"],
+  );
+  return {
+    ...closed({ pedido: { anyOf: [closed({ key: choices(["recebiveis"]), input }), fixed] } }),
+    $defs: {
+      node: {
+        anyOf: [
+          choices(metrics),
+          { type: "number" as const },
+          closed({
+            fn: choices(functions),
+            args: { type: "array", minItems: 1, maxItems: 2, items: node },
+          }),
+        ],
+      },
+    },
+  };
 }

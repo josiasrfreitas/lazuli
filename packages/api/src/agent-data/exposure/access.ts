@@ -2,25 +2,29 @@ import type { JsonValue } from "../../catalog/definition.js";
 import { missingCapability, type CatalogSession } from "../../catalog/run.js";
 import { schema, canonical, type FactRequest } from "../query/request.js";
 import { supported } from "../query/plan.js";
+import { calculations } from "../query/calculations.js";
+import { measures } from "../semantic/facts/index.js";
+
+export function classes(request: FactRequest): (typeof measures)[number]["requires"][] {
+  const individual =
+    request.groupBy.includes("pagador") &&
+    !request.expressions &&
+    request.groupBy.every((name) =>
+      ["pagador", "mes", "ano", "situacao", "tipo_cobranca"].includes(canonical(name)),
+    );
+  return request.measures.map((name) => {
+    const required = measures.find((metric) => metric.name === name)!.requires;
+    return required === "contracts-receivables" && !individual ? "revenue-totals" : required;
+  });
+}
 export function validateFacts(
   identity: Pick<CatalogSession, "staffUser" | "client">,
   input: JsonValue,
 ): FactRequest | null {
   const parsed = schema.safeParse(input);
-  if (!parsed.success || !supported(parsed.data) || !identity.staffUser?.isEnabled) return null;
-  const request = parsed.data;
-  const restricted =
-    request.groupBy.includes("pagador") &&
-    request.groupBy.every((name) =>
-      ["pagador", "mes", "ano", "situacao", "tipo_cobranca"].includes(canonical(name)),
-    ) &&
-    request.measures.every((name) => name === "parcela.saldo" || name === "parcela.parcelas");
-  if (
-    missingCapability(
-      identity,
-      restricted ? ["contracts-receivables"] : ["contracts-receivables", "revenue-totals"],
-    )
-  )
-    return null;
-  return request;
+  if (!parsed.success || !identity.staffUser?.isEnabled || !supported(parsed.data)) return null;
+  const required = classes(parsed.data).filter((column) => column !== "administrative");
+  if (required.length > 0) required.push("contracts-receivables");
+  if (missingCapability(identity, required) || !calculations(parsed.data)) return null;
+  return parsed.data;
 }

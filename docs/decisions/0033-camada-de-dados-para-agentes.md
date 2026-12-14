@@ -36,7 +36,11 @@ A API valida blocos. A web desenha gráficos por forma e usa tabela como alterna
 ## Como estender
 
 1. Para um fato, declarar grão, população, data de referência e leitura pública de origem. Reutilizar dimensões e registrar definição e status.
-2. Para uma medida, declarar unidade, agregação, capacidade e privacidade das fontes. Para uma função, registrar operandos, unidades de entrada e saída, fórmula legível e propagação das restrições em `query/expressions/`. Somente o servidor compõe operações registradas. A ADR 0032 veda expressões, árvores e junções fornecidas pelo cliente.
+2. Para uma medida, declarar unidade, agregação, capacidade e privacidade das fontes. Para uma função, registrar operandos, unidades de entrada e saída, fórmula legível e propagação das restrições em `query/expressions/`. Somente o servidor compõe operações registradas. A ADR 0032 permite apenas árvores tipadas de funções registradas. As junções são internas.
 3. Atualizar esquema e descoberta. Testar paridade, unidades inválidas, acesso por cliente e perfil, grupos pequenos antes de ordenar e limitar e reexecução de exportação quando aplicável.
 
 Hoje a porta reexporta implementações existentes. O lint restringe imports externos e impede dependências de semantic em chat, adapters e web. As demais direções orientam a [migração](camada-de-dados-para-agentes-migracao.md).
+
+## Acesso no laboratório
+
+A chamada e a matrícula seguem o acesso administrativo dos indicadores pedagógicos de Analytics. Parcela exige acesso a contratos e recebíveis e, salvo o detalhe por pagador descrito na ADR 0032, aos totais financeiros. A autorização considera todas as medidas antes da leitura. A auditoria registra as classes na ordem das medidas, a estrutura das funções sem constantes ou apelidos e a quantidade de linhas entregues à interface. A entrada do laboratório continua exclusiva de SYSTEM_ADMIN.
