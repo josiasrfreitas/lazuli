@@ -4,11 +4,16 @@ import { cn } from "@lazuli/ui/lib/utils";
 import type { ReactElement } from "react";
 
 import motion from "./motion.module.css";
-import { BlockChart, type ChartSize } from "./block-chart";
+import dynamic from "next/dynamic";
+import type { ChartSize } from "./block-chart";
 import { BlockStat, type StatSize } from "./block-stat";
 import { BlockTable } from "./block-table";
-import { ResultRefusal } from "./result-states";
+import { ResultRefusal, ViewLoading } from "./result-states";
 import { filterRows, resultOf, type Block, type Results, type StatBlock } from "./spec";
+
+const BlockChart = dynamic(() => import("./block-chart").then((module) => module.BlockChart), {
+  loading: () => <ViewLoading />,
+});
 
 /*
  * Renders a block specification (see `spec.ts`) against catalog results: stats side by side in one

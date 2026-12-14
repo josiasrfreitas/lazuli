@@ -19,13 +19,17 @@ import { useId, useState, useSyncExternalStore, type ReactElement, type ReactNod
 import { trpc } from "~/lib/trpc";
 
 import motion from "../catalog-blocks/motion.module.css";
-import { AnalyticsWorkspace } from "../analytics/analytics-page";
+import dynamic from "next/dynamic";
 import { isViewAsProfile, readSession, writeSession } from "../chat-elements/session-store";
 import { ChatHome } from "./chat-home";
 import { InicioFrame } from "./inicio-frame";
 import { PreviewNotNarrowed } from "./pending-panel";
 import { hasChat, PREVIEW_LABEL, PREVIEW_PROFILES, readsMatchShownRole } from "./profile";
 import styles from "./inicio.module.css";
+
+const AnalyticsWorkspace = dynamic(() =>
+  import("../analytics/analytics-page").then((module) => module.AnalyticsWorkspace),
+);
 
 /*
  * The real Início (issue #365, composition A), behind `/laboratorio/inicio-real` until the owner

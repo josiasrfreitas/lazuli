@@ -13,6 +13,7 @@ import {
   type ReactNode,
 } from "react";
 
+import { useLocale } from "../../i18n/locale";
 import { elementsCopy } from "./copy";
 import motion from "./motion.module.css";
 
@@ -37,6 +38,7 @@ export function PromptInput({
   onStop: () => void;
   options?: ReactNode;
 }): ReactElement {
+  const { translate } = useLocale();
   const hintId = useId();
   const formRef = useRef<HTMLFormElement>(null);
   const fieldRef = useRef<HTMLTextAreaElement>(null);
@@ -63,13 +65,13 @@ export function PromptInput({
       <InputGroup>
         <InputGroupTextarea
           aria-describedby={hintId}
-          aria-label={elementsCopy.promptLabel}
+          aria-label={translate(elementsCopy.promptLabel)}
           autoComplete="off"
           autoFocus
           maxLength={MAX_QUESTION_LENGTH}
           onChange={(event) => setQuestion(event.target.value)}
           onKeyDown={submitOnEnter}
-          placeholder={elementsCopy.promptPlaceholder}
+          placeholder={translate(elementsCopy.promptPlaceholder)}
           ref={fieldRef}
           value={question}
         />

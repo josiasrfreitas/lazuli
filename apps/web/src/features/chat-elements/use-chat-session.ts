@@ -19,7 +19,9 @@ export function withViewTransition(change: () => void): void {
     change();
     return;
   }
-  document.startViewTransition(() => flushSync(change));
+  const transition = document.startViewTransition(() => flushSync(change));
+  // Starting another transition skips the previous animation but still applies its update.
+  void Promise.allSettled([transition.ready, transition.finished, transition.updateCallbackDone]);
 }
 
 /** Laboratory controls sent as headers. */

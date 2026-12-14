@@ -327,3 +327,38 @@ void it("binds the workbook to the chart of this call and waits for export acces
     assert.doesNotMatch(host.textContent ?? "", /Baixar planilha/u),
   );
 });
+
+void it("settles aborted view transitions without losing either update", async () => {
+  const { withViewTransition } =
+    await import("../../src/features/chat-elements/use-chat-session.js");
+  const previous = Object.getOwnPropertyDescriptor(document, "startViewTransition");
+  const media = Object.getOwnPropertyDescriptor(globalThis, "matchMedia");
+  Object.defineProperty(globalThis, "matchMedia", {
+    configurable: true,
+    value: () => ({ matches: false }),
+  });
+  Object.defineProperty(document, "startViewTransition", {
+    configurable: true,
+    value: (change: () => void) => {
+      change();
+      const error = new DOMException("Transition was aborted", "InvalidStateError");
+      return {
+        ready: Promise.reject(error),
+        finished: Promise.reject(error),
+        updateCallbackDone: Promise.resolve(),
+      };
+    },
+  });
+  try {
+    const updates: string[] = [];
+    withViewTransition(() => updates.push("first"));
+    withViewTransition(() => updates.push("second"));
+    await Promise.resolve();
+    assert.deepEqual(updates, ["first", "second"]);
+  } finally {
+    if (previous) Object.defineProperty(document, "startViewTransition", previous);
+    else Reflect.deleteProperty(document, "startViewTransition");
+    if (media) Object.defineProperty(globalThis, "matchMedia", media);
+    else Reflect.deleteProperty(globalThis, "matchMedia");
+  }
+});

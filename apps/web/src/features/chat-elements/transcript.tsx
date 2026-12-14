@@ -30,10 +30,12 @@ import { chatRefusalOf } from "~/features/chat-usage/refusal";
 
 import { elementsCopy } from "./copy";
 import motion from "./motion.module.css";
-import { Markdown } from "./markdown";
+import dynamic from "next/dynamic";
 import { AnswerActions } from "./message-actions";
 import { CatalogAnswer, isRevenueRefusal } from "./catalog-answer";
 import copyPt from "../../i18n/pt";
+
+const Markdown = dynamic(() => import("./markdown").then((module) => module.Markdown));
 
 /**
  * The conversation: the only part of the page that scrolls. It follows the answer while it
