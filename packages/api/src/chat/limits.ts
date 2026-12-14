@@ -1,3 +1,4 @@
+import { checkedCost } from "./models.js";
 import {
   saoPauloMonthInstantBounds,
   saoPauloDateOnly,
@@ -20,7 +21,9 @@ export type ChatLimitState = {
   amounts: { people: number; shareUsd: number; ownMonthUsd: number; month: Amount; week: Amount };
 };
 function sumCost(runs: CostedChatRun[]): number {
-  return runs.reduce((sum, run) => sum + run.costUsd, 0);
+  let sum = 0;
+  for (const run of runs) sum += checkedCost(run.costUsd);
+  return checkedCost(sum);
 }
 /** Monday 00:00 in São Paulo of the week holding `now`, and the next Monday 00:00. */
 export function saoPauloWeekBounds(now: Date): { start: Date; end: Date } {

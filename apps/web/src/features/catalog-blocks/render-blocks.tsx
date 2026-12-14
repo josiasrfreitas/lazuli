@@ -50,7 +50,8 @@ function OneBlock({
   onRetry?: (() => void) | undefined;
   deniedDetail?: string | undefined;
 }): ReactElement | null {
-  if (block.type === "text") return <p className="text-body text-foreground">{block.text}</p>;
+  if (block.type === "text")
+    return <p className="text-body text-foreground [overflow-wrap:anywhere]">{block.text}</p>;
   const result = resultOf(results, block.result);
   if (result.status !== "ok")
     return <ResultRefusal deniedDetail={deniedDetail} onRetry={onRetry} result={result} />;

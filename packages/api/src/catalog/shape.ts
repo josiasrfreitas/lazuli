@@ -1,3 +1,4 @@
+import { civilDateSchema } from "@lazuli/validators";
 import type { AppliedPeriod, CellValue, ColumnType, Row } from "./definition.js";
 
 /** Minimum number of people behind every group before exposing group-level values. */
@@ -79,17 +80,46 @@ function textSummary(texts: string[], column: ResultColumn): Partial<ColumnSumma
   };
 }
 
+function validMonth(value: string): boolean {
+  return typeof value === "string" && /^\d{4}-(?:0[1-9]|1[0-2])$/u.test(value);
+}
+
+function validDay(value: string): boolean {
+  return typeof value === "string" && civilDateSchema.safeParse(value).success;
+}
+
 function privateValues(column: ResultColumn): boolean {
-  return (
-    column.identifiesPerson ||
-    column.type === "text" ||
-    (column.type === "category" && !column.controlled)
-  );
+  if (column.identifiesPerson !== false) return true;
+  if (column.type === "category") return column.controlled !== true;
+  return column.type !== "date" && !NUMERIC.has(column.type);
+}
+
+// Never forward a spread of the source object. New period fields and row keys are private.
+function modelPeriod(period: AppliedPeriod): ModelView["period"] {
+  if (period.kind === "semester" && validDay(period.start) && validDay(period.end))
+    return { kind: "semester", start: period.start, end: period.end };
+  if (period.kind === "months" && validMonth(period.from) && validMonth(period.to))
+    return { kind: "months", from: period.from, to: period.to };
+  return { kind: "none" };
+}
+
+function modelCell(column: ResultColumn, cell: CellValue | undefined): CellValue {
+  if (column.type === "date")
+    return typeof cell === "string" && (validMonth(cell) || validDay(cell)) ? cell : null;
+  if (NUMERIC.has(column.type))
+    return typeof cell === "number" && Number.isFinite(cell) ? cell : null;
+  return typeof cell === "string" ? cell : null;
 }
 
 /** Free text and identifying values must also stay out of extrema and top values. */
 export function summarizeColumn(column: ResultColumn, rows: readonly Row[]): ColumnSummary {
-  const cells = rows.map((row) => row[column.name] ?? null);
+  return summarizeCells(
+    column,
+    rows.map((row) => modelCell(column, row[column.name])),
+  );
+}
+
+function summarizeCells(column: ResultColumn, cells: CellValue[]): ColumnSummary {
   const present = cells.filter((cell) => cell !== null);
   const base = {
     name: column.name,
@@ -138,14 +168,16 @@ export function modelReceivesRows(result: ModelResult): boolean {
 /** Null cells do not contribute observations to a column's sum or mean. */
 function modelColumn(column: ResultColumn, result: ModelResult): ColumnSummary {
   let count = 0;
+  const cells: CellValue[] = [];
   let nulls = 0;
   for (const row of result.rows) {
-    const cell = row[column.name];
-    if (cell === null || cell === undefined) nulls++;
+    const cell = modelCell(column, row[column.name]);
+    cells.push(cell);
+    if (cell === null) nulls++;
     else count += observations(row, result.groupSizeMeasure);
   }
   if (count < MODEL_MIN_GROUP_SIZE) return { label: column.label, type: column.type, nulls };
-  return summarizeColumn(column, result.rows);
+  return summarizeCells(column, cells);
 }
 
 function totalsOnly(summary: ColumnSummary): ColumnSummary {
@@ -164,14 +196,19 @@ export function modelView(
   const columns = result.columns.map((column) => modelColumn(column, result));
   const view: ModelView = {
     item: result.item,
-    period:
-      result.period.kind === "semester"
-        ? { kind: "semester", start: result.period.start, end: result.period.end }
-        : result.period,
+    period: modelPeriod(result.period),
     rowCount: result.rows.length,
     truncated: result.limit !== undefined && result.limit < result.rows.length,
     columns: permitsDetail(result) ? columns : columns.map((column) => totalsOnly(column)),
   };
-  if (modelReceivesRows(result)) view.rows = result.rows.slice(0, result.limit);
+  if (modelReceivesRows(result)) {
+    view.rows = result.rows
+      .slice(0, result.limit)
+      .map((row) =>
+        Object.fromEntries(
+          result.columns.map((column) => [column.name, modelCell(column, row[column.name])]),
+        ),
+      );
+  }
   return view;
 }

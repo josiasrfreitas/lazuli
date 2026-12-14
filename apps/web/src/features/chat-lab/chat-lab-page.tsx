@@ -1,5 +1,7 @@
 "use client";
 
+import { normalizeChatQuestion } from "@lazuli/validators";
+
 import { useChat } from "@ai-sdk/react";
 import type { ChatModelId, ChatUIMessage } from "@lazuli/api";
 import { Alert, AlertContent, AlertDescription, AlertTitle } from "@lazuli/ui/components/alert";
@@ -163,7 +165,7 @@ function QuestionForm({
 
   function ask(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
-    const text = question.trim();
+    const text = normalizeChatQuestion(question);
     if (text.length === 0 || busy) return;
     onAsk(text);
     setQuestion("");

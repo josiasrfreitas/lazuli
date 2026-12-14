@@ -1,5 +1,7 @@
 "use client";
 
+import { normalizeChatQuestion } from "@lazuli/validators";
+
 import { useChat } from "@ai-sdk/react";
 import type { ChatModelId, ChatUIMessage, ChatViewAsProfile } from "@lazuli/api";
 import { transport } from "../chat-usage/transport";
@@ -101,7 +103,9 @@ export function useChatSession({
 
   // The first question turns the centred composer into a conversation: a view transition moves
   // it instead of letting it jump.
-  function ask(text: string): void {
+  function ask(raw: string): void {
+    const text = normalizeChatQuestion(raw);
+    if (!text) return;
     const send = (): void => void chat.sendMessage({ text }, { body: settings });
     if (messages.length === 0) withViewTransition(send);
     else send();
