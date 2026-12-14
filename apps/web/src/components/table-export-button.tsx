@@ -1,4 +1,5 @@
 "use client";
+import { downloadExport } from "./spreadsheet-download";
 import copyPt from "../i18n/pt";
 import { useEffect, useRef, useState, type ReactElement } from "react";
 import { FileOutput } from "lucide-react";
@@ -105,10 +106,6 @@ type ExportSelection = {
   search: string;
   criteria: TableExportRequest["criteria"];
 };
-const EXPORT_WAIT_MS = 960_000;
-const EXPORT_POLL_MS = 1500;
-const EXPORT_URL_LIFETIME_MS = 30_000;
-
 async function requestExport(
   client: ExportClient,
   { source, fields, search, criteria }: ExportSelection,
@@ -122,26 +119,4 @@ async function requestExport(
     criteria: [...criteria, ...selected],
   });
   return result.id;
-}
-
-type PendingExport = { id: string; listing: string; signal: AbortSignal };
-async function downloadExport(client: ExportClient, pending: PendingExport): Promise<void> {
-  const { id, signal } = pending;
-  const deadline = Date.now() + EXPORT_WAIT_MS;
-  while (!signal.aborted) {
-    const status = await client.reports.tableExportStatus.query({ id }, { signal });
-    if (status === "ready") return saveExport(pending);
-    if (status === "failed" || Date.now() > deadline) throw new Error("EXPORT_FAILED");
-    await new Promise((resolve) => setTimeout(resolve, EXPORT_POLL_MS));
-  }
-}
-async function saveExport({ id, listing, signal }: PendingExport): Promise<void> {
-  const response = await fetch("/api/table-exports/" + id, { signal });
-  if (!response.ok) throw new Error("DOWNLOAD_FAILED");
-  const url = URL.createObjectURL(await response.blob());
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = "Lazuli - " + listing + ".xlsx";
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), EXPORT_URL_LIFETIME_MS);
 }

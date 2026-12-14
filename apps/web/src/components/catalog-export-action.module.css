@@ -1,0 +1,59 @@
+.action {
+  display: inline-grid;
+  justify-items: center;
+  gap: 0.5rem;
+  max-width: 100%;
+}
+.label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  min-width: 8.5em;
+}
+.message {
+  max-width: 32ch;
+  font-size: var(--lz-text-caption);
+  text-align: center;
+  text-wrap: balance;
+}
+.status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .action,
+  .label,
+  .message {
+    animation: appear var(--lz-duration-base) var(--lz-ease-standard);
+  }
+  .spin {
+    animation: spin 1s linear infinite;
+  }
+  .tick path {
+    stroke-dasharray: 24;
+    animation: draw var(--lz-duration-slow) var(--lz-ease-standard);
+  }
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+    transform: translateY(0.125rem);
+  }
+}
+@keyframes spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+@keyframes draw {
+  from {
+    stroke-dashoffset: 24;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
