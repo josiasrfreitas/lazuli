@@ -87,11 +87,13 @@ export function memoryStep(memory: Memory): {
   const { href, search, module, remembered, saved } = memory;
   if (restores(memory))
     return { replace: addressFor(href, { module, params: saved }), remember: null };
-  const params = moduleParams(search);
   const requested = search.get("modulo");
-  const replace = requested && requested !== module ? addressFor(href, { module, params }) : null;
+  // An address naming a module this profile cannot open: its parameters belong to that module.
+  if (requested && requested !== module)
+    return { replace: addressFor(href, { module }), remember: null };
+  const params = moduleParams(search);
   // The demonstration's semesters are not the school's: its address is never remembered.
   const demo = search.get("demo") !== null;
   const changed = remembered !== module || (!demo && !sameParams(params, saved));
-  return { replace, remember: changed ? (demo ? (saved ?? {}) : params) : null };
+  return { replace: null, remember: changed ? (demo ? (saved ?? {}) : params) : null };
 }

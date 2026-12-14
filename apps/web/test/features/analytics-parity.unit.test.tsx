@@ -329,6 +329,18 @@ void describe("module address and memory", () => {
       first: true,
     });
     assert.deepEqual(demo, { replace: null, remember: null });
+    const refused = memoryStep({
+      module: "pedagogico",
+      remembered: "pedagogico",
+      href: "http://x/analytics?modulo=financeiro&ano=2025",
+      search: new URLSearchParams("modulo=financeiro&ano=2025"),
+      saved: undefined,
+      first: true,
+    });
+    assert.deepEqual(refused, {
+      replace: "http://x/analytics?modulo=pedagogico",
+      remember: null,
+    });
   });
 
   void it("remembers each module's semester, year and subject, and drops malformed ones", () => {

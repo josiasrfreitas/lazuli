@@ -7662,7 +7662,7 @@
   "analyticsDetailedAnalysis": "Detailed analysis",
   "analyticsDownloadMonthly": "Download expected and received",
   "analyticsDownloadYearCharges": "Download the year's charges",
-  "analyticsFinanceCollectionOnly": "Collections: overdue installments and students",
+  "analyticsFinanceCollectionOnly": "The full list of instalments and payers is in Receivables.",
   "analyticsHidden": "{0} hidden",
   "analyticsHiddenCards": "Hidden cards",
   "analyticsHide": "Hide",

@@ -3,6 +3,7 @@
 import copyPt from "../../../i18n/pt";
 import { formatMessage } from "../../../i18n/format-message";
 import { CalendarDays, Users } from "lucide-react";
+import { cn } from "@lazuli/ui/lib/utils";
 import type { ReactElement } from "react";
 
 import { trpc } from "~/lib/trpc";
@@ -37,7 +38,7 @@ function Outcome({ row, stayed }: { row: Retention; stayed: number }): ReactElem
     { key: "pending", label: copyPt.noConfirmation, value: row.pending, tone: "muted" },
   ];
   return (
-    <div className={styles.cardBody}>
+    <>
       <Split
         label={formatMessage(
           copyPt.analyticsCardRetentionSplit,
@@ -48,7 +49,7 @@ function Outcome({ row, stayed }: { row: Retention; stayed: number }): ReactElem
         )}
         segments={parts}
       />
-      <dl className={styles.legendList}>
+      <dl className={cn(styles.legendList, styles.grows)}>
         {parts.map((part) => (
           <div className={toneClass(part.tone)} key={part.key}>
             <dt>{part.label}</dt>
@@ -56,13 +57,13 @@ function Outcome({ row, stayed }: { row: Retention; stayed: number }): ReactElem
           </div>
         ))}
       </dl>
-    </div>
+    </>
   );
 }
 
 function Arrivals({ row, semester }: { row: Retention; semester: Period }): ReactElement {
   return (
-    <ul className={styles.ranks}>
+    <ul className={cn(styles.ranks, styles.closing)}>
       <li>
         <span>{formatMessage(copyPt.analyticsCardNewStudentsIn, semester.period)}</span>
         <strong>{integer(row.entrants)}</strong>
@@ -105,7 +106,7 @@ export function RetentionView({
     );
   const stayed = Math.max(row.base - row.exited - row.pending, 0);
   return (
-    <div className={styles.distribute}>
+    <div className={styles.fill}>
       <dl className={styles.stats}>
         <Stat
           detail={formatMessage(copyPt.analyticsCardStudentsIn, semester.previous)}

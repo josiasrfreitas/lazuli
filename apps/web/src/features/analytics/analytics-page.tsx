@@ -100,7 +100,7 @@ function PersonaliseButton({
   onToggle: () => void;
 }): ReactElement {
   return (
-    <div className={styles.personalise}>
+    <div className={styles.personalise} data-personalise="">
       <Button
         aria-pressed={editing}
         onClick={onToggle}
@@ -281,7 +281,13 @@ function AnalyticsHub({
         editing={editing}
         initialFinance={initialFinance}
         module={module}
-        onStopEditing={() => setEditing(false)}
+        onStopEditing={() => {
+          setEditing(false);
+          // Leaving with Esc returns focus to the toggle, not to the top of the page.
+          globalThis.requestAnimationFrame(() =>
+            document.querySelector<HTMLElement>("[data-personalise] button")?.focus(),
+          );
+        }}
         preferences={preferences}
         role={role}
         today={today}

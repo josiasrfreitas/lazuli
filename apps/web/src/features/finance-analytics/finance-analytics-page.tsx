@@ -161,15 +161,15 @@ function PageTitle({ embedded, title }: { embedded: boolean; title: string }): R
   );
 }
 
+/**
+ * Without revenue totals the module holds the overdue-instalments card and the way to
+ * Recebíveis, as before the single page: the collection analysis stays with whoever sees totals.
+ */
 function ReceivablesHeader({ embedded }: { embedded: boolean }): ReactElement {
   return (
-    <header className="flex flex-wrap items-start justify-between gap-4">
-      <div>
-        <PageTitle embedded={embedded} title={copyPt.financialAnalytics} />
-        <p className="mt-1 text-sm text-muted-foreground">
-          {copyPt.analyticsFinanceCollectionOnly}
-        </p>
-      </div>
+    <header className="flex flex-wrap items-center justify-between gap-4">
+      {embedded ? null : <PageTitle embedded={embedded} title={copyPt.financialAnalytics} />}
+      <p className="text-sm text-muted-foreground">{copyPt.analyticsFinanceCollectionOnly}</p>
       <ReceivablesLink />
     </header>
   );
