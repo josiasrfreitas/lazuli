@@ -1,0 +1,117 @@
+import type { RawBuilder } from "kysely";
+export const proposed = "padrão proposto, a revisar pelo dono";
+export const terms = {
+  "Aluno ativo": {
+    description:
+      "Aluno distinto na escola ou em cada turma, com semestre e matrícula vigentes, entrada inclusiva e saída exclusiva. Excluir CORRECTION e pausa ou saída agendada efetiva. Sem período, usar hoje mesmo por mês. Com período, usar o fim de cada intervalo até hoje. Comparar classTickets na mesma data, pois pode ancorar no semestre próximo nas férias, manter correções e exibir turmas vazias.",
+    status: proposed,
+  },
+  "Evasão / churn": {
+    description:
+      "Abandono ou ausência de retorno até 60 dias após o início do período seguinte, sem contar transferências. schoolRetention mede abandono da coorte inicial até o corte e usa SemesterPlacement para renovação.",
+    status: proposed,
+  },
+  "Retenção / rematrícula / continuidade": {
+    description:
+      "Ativos no fim que retornam à escola até 60 dias após o início seguinte / ativos no fim. A retenção pedagógica pode incluir conclusões e transferências do último dia. Continuidade escolar independe de renovação contratual.",
+    status: proposed,
+  },
+  Receita: {
+    description:
+      "Previsto em reais por vencimento, inclusive nas férias, com ajustes e sem dispensas. Excluir pedido cancelado, pedido ou pagador excluído. parcelas_vencidas e posicao_recebiveis podem incluir pedidos ou pagadores excluídos. Caixa segue a data do movimento.",
+    status: proposed,
+  },
+  Inadimplência: {
+    description:
+      "Saldo vencido atual / previsto total do recorte. O complemento da taxa de cobrança da tela usa apenas vencimentos maturados.",
+    status: proposed,
+  },
+  "Ticket médio por pagador": {
+    description:
+      "Previsto mensal / pagadores distintos. Dois alunos de R$ 100 com um pagador dão R$ 200. Receita por aluno usa alunos distintos. classTickets divide mensalidades contratuais atribuídas pelos ativos da turma.",
+    status: proposed,
+  },
+  "Ocupação / utilização de turma": {
+    description:
+      "Alunos ativos distintos da turma / capacidade na mesma data de corte de matrícula.",
+    status: proposed,
+  },
+  "Lead / interessado / lead qualificado / conversão": {
+    description:
+      "Oportunidade de entrada ou nova colocação, inclusive para aluno existente. Propõe-se qualificar após contato e converter pela matrícula vinculada.",
+    status: proposed,
+  },
+  "Novo aluno vs. rematrícula vs. reativação": {
+    description:
+      "Primeira entrada histórica na escola, continuidade no período seguinte mesmo trocando de turma ou retorno após intervalo.",
+    status: proposed,
+  },
+  "Aprovado / reprovado / saiu": {
+    description:
+      "Preservar a decisão acadêmica registrada e separar saída. Sem nota nem decisão, assumir continuidade sem registro acadêmico. Nunca inferir reprovação.",
+    status: proposed,
+  },
+  "Frequência bruta": {
+    description:
+      "Presenças / marcações confirmadas válidas até hoje em São Paulo, sem aulas canceladas nem reposições. Exigir matrícula vigente na aula, como nos indicadores pedagógicos. A série anual por turma pode manter o dia da saída. Frequência compensada credita minutos em separado e preserva faltas.",
+    status: proposed,
+  },
+  "Health score / risco": {
+    description:
+      "Proposta sem cálculo nestes fatos. Usar pesos versionados do indicador da escola e preservar a avaliação manual separada.",
+    status: proposed,
+  },
+  "Margem / custo por aluno": {
+    description:
+      "Proposta sem cálculo nestes fatos. Previsto menos despesa por competência rateada por aluno-dia.",
+    status: proposed,
+  },
+  "Período letivo e mês de competência": {
+    description: "Semestre cadastrado inclusivo, mês civil de vencimento mesmo em férias",
+    status: proposed,
+  },
+  "Pagador vs. responsável vs. aluno": {
+    description: "Cobrança por pagador, comunicação por responsável, ensino por aluno",
+    status: proposed,
+  },
+  "Origem do lead": {
+    description:
+      "Categoria LeadSource da oportunidade. Manter origem ausente separada de Outro (OTHER), sem enviar texto de detalhe.",
+    status: proposed,
+  },
+  "Horário de negócio": {
+    description: "Datas civis em America/Sao_Paulo, corte diário à meia-noite",
+    status: proposed,
+  },
+} as const;
+
+type Definition = { label: string; description: string; status: typeof proposed };
+type Kind = "time" | "category" | "entity";
+export type Unit = "money" | "people" | "lessons" | "ratio" | "count";
+export type Aggregation = "sum" | "count" | "count_distinct" | "avg" | "ratio";
+type Dimension = Definition & { name: string; kind: Kind; localOnly: boolean };
+type Measure = Definition & {
+  name: string;
+  unit: Unit;
+  aggregation: Aggregation;
+  expression: RawBuilder<number>;
+};
+
+export function dimension<const Name extends string>(
+  name: Name,
+  [label, kind, description]: [string, Kind, string],
+): Dimension & { name: Name } {
+  return { name, label, kind, description, status: proposed, localOnly: kind === "entity" };
+}
+export function measure<const Name extends string>(
+  name: Name,
+  [label, unit, aggregation, description, expression]: [
+    string,
+    Unit,
+    Aggregation,
+    string,
+    RawBuilder<number>,
+  ],
+): Measure & { name: Name } {
+  return { name, label, unit, aggregation, description, expression, status: proposed };
+}

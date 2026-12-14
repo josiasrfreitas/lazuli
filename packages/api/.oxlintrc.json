@@ -7,6 +7,17 @@
       {
         "patterns": [
           {
+            "group": [
+              "**/agent-data/semantic/**",
+              "**/agent-data/query/**",
+              "**/agent-data/exposure/**",
+              "**/agent-data/discovery/**",
+              "**/agent-data/adapters/**",
+              "**/agent-data/fixed/**"
+            ],
+            "message": "Import agent data through agent-data/index.ts."
+          },
+          {
             "group": ["@lazuli/worker-handlers", "@lazuli/worker-handlers/*"],
             "message": "API code must enqueue work through @lazuli/job-contracts."
           },
