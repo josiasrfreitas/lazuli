@@ -308,6 +308,7 @@ function SetupLayout({
             open={summaryOpen}
             onToggle={onToggleSummary}
             planOnly={props.planBooksOnly ?? false}
+            offer={props.offer.data}
           />
         )}
         <SetupPanel
@@ -341,8 +342,10 @@ function SetupAside({
   open,
   onToggle,
   planOnly,
+  offer,
 }: {
   planOnly: boolean;
+  offer: FormProps["offer"];
   id: string;
   fields: FormProps["fields"];
   preview: FormProps["preview"];
@@ -376,6 +379,7 @@ function SetupAside({
           onEdit={onEdit}
           pending={pending}
           planOnly={planOnly}
+          offer={offer}
         />
       </div>
     </aside>

@@ -1,0 +1,129 @@
+"use client";
+import { priceAfterDiscountCents } from "@lazuli/domain";
+import type { ReactElement } from "react";
+import { formatMessage } from "../../i18n/format-message";
+import copyPt from "../../i18n/pt";
+import { formatBRLFromCents as money } from "~/lib/format";
+import { bookQuote } from "./book-agreement";
+import type { FormProps } from "./contract-form-fields";
+import { punctualityInput } from "./contract-form-model";
+import type { SetupMaterial } from "./contract-setup-material";
+import { contractBooks } from "./semester-books";
+import styles from "./contract-setup.module.css";
+
+type Books = { count: number; cents: number; scholarship: boolean };
+
+/** Nominal total of the planned books, or undefined before the Material step sets them. */
+export function plannedBooks(
+  fields: FormProps["fields"],
+  material: SetupMaterial,
+): Books | undefined {
+  if (!fields.materialBooks) return undefined;
+  // A row still being filled in has no book yet: it neither counts nor costs.
+  const books = contractBooks(fields.materialBooks).filter((book) => book.stageId);
+  const prices = material.prices.data;
+  let cents = 0;
+  let scholarship = false;
+  for (const book of books) {
+    if (!book.acquisition) continue;
+    if ((book.acquisition.scholarshipPct ?? 0) > 0) scholarship = true;
+    if (prices) cents += bookQuote(book.acquisition, prices).net;
+  }
+  return { count: books.length, cents, scholarship };
+}
+
+function booksLabel(count: number): string {
+  if (count === 0) return copyPt.noBooks;
+  return count === 1 ? "1 livro" : formatMessage(copyPt.formatBooks, count);
+}
+
+function tuitionLabel(count: number): string {
+  return count === 1 ? copyPt.oneTuitionPayment : formatMessage(copyPt.formatTuitionCount, count);
+}
+
+/** Remounts on every new value, so a changed amount settles in instead of snapping. */
+function LiveValue({
+  value,
+  className,
+}: {
+  value: string;
+  className?: string | undefined;
+}): ReactElement {
+  return (
+    <span key={value} className={`${styles.liveValue} ${className ?? ""}`}>
+      {value}
+    </span>
+  );
+}
+
+type TotalsProps = Pick<FormProps, "fields" | "preview" | "offer"> & { material: SetupMaterial };
+
+/**
+ * Course, material and grand total of the contract being planned. Amounts are what will be
+ * charged: tuition already carries the scholarship, and the on-time discount stays out of the
+ * total because it only applies to payments made by the due date.
+ */
+export function SetupTotals({ fields, preview, offer, material }: TotalsProps): ReactElement {
+  const installments = preview?.installments ?? [];
+  const course = installments.reduce((sum, item) => sum + item.amountCents, 0);
+  const books = plannedBooks(fields, material);
+  const total = course + (books?.cents ?? 0);
+  const scholarshipPct = fields.scholarshipMode === "PARTIAL" ? fields.scholarshipPct.trim() : "";
+  const rate =
+    offer && fields.scholarshipMode === "NONE"
+      ? (punctualityInput(fields).punctualityDiscountPct ?? offer.punctualityDiscountPct)
+      : 0;
+  const punctual = rate > 0 && Number.isFinite(rate) && installments.length > 0;
+  const onTimeCourse = punctual
+    ? installments.reduce((sum, item) => sum + priceAfterDiscountCents(item.amountCents, rate), 0)
+    : course;
+  const courseDetail = !preview
+    ? copyPt.tbd
+    : fields.scholarshipMode === "FULL"
+      ? copyPt.fullScholarship
+      : [
+          tuitionLabel(installments.length),
+          scholarshipPct ? formatMessage(copyPt.formatWithScholarshipPct, scholarshipPct) : null,
+          punctual ? copyPt.fullPriceLower : null,
+        ]
+          .filter(Boolean)
+          .join(" · ");
+  const booksDetail = !books
+    ? copyPt.chooseInMaterialStep
+    : [booksLabel(books.count), books.scholarship ? copyPt.withBookScholarship : null]
+        .filter(Boolean)
+        .join(" · ");
+  return (
+    <section className={styles.totals} aria-label={copyPt.contractTotals} aria-live="polite">
+      <dl className={styles.totalsList}>
+        <div>
+          <dt>{copyPt.course}</dt>
+          <dd>
+            <LiveValue value={preview ? money(course) : "—"} />
+          </dd>
+          <dd className={styles.totalsDetail}>{courseDetail}</dd>
+        </div>
+        <div>
+          <dt>{copyPt.materials}</dt>
+          <dd>
+            <LiveValue value={books ? money(books.cents) : "—"} />
+          </dd>
+          <dd className={styles.totalsDetail}>{booksDetail}</dd>
+        </div>
+      </dl>
+      <div className={styles.totalsGrand}>
+        <span>{copyPt.contractGrandTotal}</span>
+        <LiveValue value={money(total)} className={styles.totalsGrandValue} />
+      </div>
+      {punctual && (
+        <p className={styles.totalsNote}>
+          {formatMessage(
+            copyPt.formatPayingOnTimeTotal,
+            money(onTimeCourse),
+            money(onTimeCourse + (books?.cents ?? 0)),
+          )}
+        </p>
+      )}
+    </section>
+  );
+}

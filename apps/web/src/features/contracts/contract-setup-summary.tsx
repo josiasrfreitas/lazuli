@@ -3,7 +3,6 @@ import { formatMessage } from "../../i18n/format-message";
 import copyPt from "../../i18n/pt";
 import { contractPeriodLabel } from "./contract-form-model";
 import { contractBooks } from "./semester-books";
-import { bookQuote } from "./book-agreement";
 import { type ReactElement } from "react";
 import { ChevronRight } from "lucide-react";
 import { trpc } from "~/lib/trpc";
@@ -12,6 +11,7 @@ import { formatBRLFromCents as money } from "~/lib/format";
 import type { FormProps } from "./contract-form-fields";
 import type { SetupMaterial } from "./contract-setup-material";
 import { setupPlanLabel, type SetupStep } from "./contract-setup-model";
+import { SetupTotals } from "./contract-setup-totals";
 import styles from "./contract-setup.module.css";
 const CENTS_PER_REAL = 100;
 
@@ -28,17 +28,9 @@ function materialValue(
   planOnly: boolean,
 ): string {
   if (fields.materialBooks) {
-    const books = contractBooks(fields.materialBooks);
-    if (books.length === 0) return copyPt.noBooks;
-    const label = books.length === 1 ? "1 livro" : formatMessage(copyPt.formatBooks, books.length);
-    const prices = material.prices.data;
-    if (!planOnly || !prices) return label;
-    // Plan-only receivables are nominal: the summary can show what the books add up to.
-    const total = books.reduce(
-      (sum, book) => sum + (book.acquisition ? bookQuote(book.acquisition, prices).net : 0),
-      0,
-    );
-    return total > 0 ? `${label} · ${money(total)}` : label;
+    const count = contractBooks(fields.materialBooks).length;
+    if (count === 0) return copyPt.noBooks;
+    return count === 1 ? "1 livro" : formatMessage(copyPt.formatBooks, count);
   }
   if (planOnly) return copyPt.chooseInMaterialStep;
   if (fields.materialPayment === "NONE") return copyPt.noNewAcquisition;
@@ -111,7 +103,9 @@ export function SetupSummary({
   onEdit,
   pending,
   planOnly = false,
+  offer,
 }: Pick<FormProps, "fields" | "preview"> & {
+  offer?: FormProps["offer"];
   material: SetupMaterial;
   step: SetupStep;
   onEdit: (step: SetupStep) => void;
@@ -121,27 +115,32 @@ export function SetupSummary({
   const methods = trpc.finance.paymentMethods.useQuery().data;
   const rows = summaryRows({ fields, preview, material, methods, planOnly });
   return (
-    <nav aria-label={copyPt.contractMatters}>
-      <ol className={styles.summaryList}>
-        {rows.map((row) => (
-          <li key={row.step}>
-            <button
-              type="button"
-              disabled={pending}
-              aria-current={step === row.step ? "step" : undefined}
-              onClick={() => onEdit(row.step)}
-              className={styles.summaryItem}
-            >
-              <span className={styles.summaryLabel}>
-                {row.title}
-                <ChevronRight aria-hidden="true" />
-              </span>
-              <span className={styles.summaryValue}>{row.value}</span>
-              {row.detail && <span className={styles.summaryDetail}>{row.detail}</span>}
-            </button>
-          </li>
-        ))}
-      </ol>
-    </nav>
+    <>
+      <nav aria-label={copyPt.contractMatters}>
+        <ol className={styles.summaryList}>
+          {rows.map((row) => (
+            <li key={row.step}>
+              <button
+                type="button"
+                disabled={pending}
+                aria-current={step === row.step ? "step" : undefined}
+                onClick={() => onEdit(row.step)}
+                className={styles.summaryItem}
+              >
+                <span className={styles.summaryLabel}>
+                  {row.title}
+                  <ChevronRight aria-hidden="true" />
+                </span>
+                <span className={styles.summaryValue}>{row.value}</span>
+                {row.detail && <span className={styles.summaryDetail}>{row.detail}</span>}
+              </button>
+            </li>
+          ))}
+        </ol>
+      </nav>
+      {planOnly && (
+        <SetupTotals fields={fields} preview={preview} offer={offer} material={material} />
+      )}
+    </>
   );
 }
