@@ -251,7 +251,8 @@ function CorrectionTeacher({
         {copyPt.responsibleForCorrectingTheTestNotApplyingIt}
       </p>
       {teachers.isPending && (
-        <p role="status" className="text-caption">
+        // The select already shows its empty state; a visible line here would push the footer.
+        <p role="status" className="sr-only">
           {copyPt.loadingFaculty}
         </p>
       )}

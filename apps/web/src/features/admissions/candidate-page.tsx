@@ -9,7 +9,6 @@ import {
   Badge,
   Button,
   DetailHeader,
-  PencilLoader,
   Popover,
   PopoverClose,
   PopoverContent,
@@ -19,6 +18,7 @@ import { trpc } from "~/lib/trpc";
 import { LeadCaptureDialog } from "./lead-capture-dialog";
 import { LeadContext } from "./lead-context";
 import { LeadEnrollment } from "./lead-enrollment";
+import { LeadPageSkeleton } from "./lead-page-skeleton";
 import { CandidateVisits } from "./candidate-visits";
 import { PendingAllocation } from "./pending-allocation";
 import { PlacementSchedule } from "./placement-schedule";
@@ -29,7 +29,7 @@ import styles from "./lead-workspace.module.css";
 export function CandidatePage({ id }: { id: string }): ReactElement {
   const query = trpc.admissions.byId.useQuery({ id }, { retry: false });
   let content: ReactElement;
-  if (query.isPending) content = <CandidateLoading />;
+  if (query.isPending) content = <LeadPageSkeleton />;
   else if (query.data) content = <CandidateWorkspace candidate={query.data} />;
   else
     content = (
@@ -236,13 +236,5 @@ function CandidateActionMenu({
         </div>
       </PopoverContent>
     </Popover>
-  );
-}
-
-function CandidateLoading(): ReactElement {
-  return (
-    <div className={styles.loading} aria-busy="true">
-      <PencilLoader label={copyPt.loadingLead} />
-    </div>
   );
 }
