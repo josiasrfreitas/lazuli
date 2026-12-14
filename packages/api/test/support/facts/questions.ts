@@ -70,5 +70,5 @@ export const snapshotQuestions = [
   },
 ].map(({ question, groupBy, measures }) => ({
   question,
-  input: { dataset: "recebiveis", groupBy, measures, filters: [] },
+  input: { facts: [measures[0]!.split(".")[0]!], groupBy, measures },
 }));

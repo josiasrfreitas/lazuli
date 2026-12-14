@@ -6,6 +6,7 @@ import type { Fact } from "../semantic/facts/index.js";
 import type { FactScope } from "../semantic/facts/types.js";
 import { canonical, type FactRequest } from "./request.js";
 import { selectedFacts, isSnapshot } from "./plan.js";
+import { calculations } from "./calculations.js";
 type Scope = Omit<FactScope, "request"> & { request: FactRequest };
 function groups(request: FactRequest): Map<string, RawBuilder<string>> {
   const result = new Map<string, RawBuilder<string>>();
@@ -18,7 +19,10 @@ function groups(request: FactRequest): Map<string, RawBuilder<string>> {
   }
   return result;
 }
-function aggregate(fact: Fact, scope: Scope): RawBuilder<Row> {
+function aggregate(
+  fact: Fact,
+  scope: Scope & { partials: NonNullable<ReturnType<typeof calculations>>["partials"] },
+): RawBuilder<Row> {
   const { request } = scope;
   const dimensions = factGroups(fact, request);
   const columns = [...dimensions].map(
@@ -27,8 +31,14 @@ function aggregate(fact: Fact, scope: Scope): RawBuilder<Row> {
   const projection = fact.measures
     .filter((item) => request.measures.includes(item.name))
     .map((item) => sql`${item.expression} as ${sql.id(item.name)}`);
+  for (const part of scope.partials) {
+    if (fact.measures.some((metric) => metric.name === part.measure.name))
+      projection.push(sql`${part.expression} as ${sql.id(part.name)}`);
+  }
+  const person = identityKey(fact);
+  projection.push(sql`count(distinct ${person})::int as ${sql.id("_size_" + fact.name)}`);
   const where = [sql`true`];
-  const requiresEnrollment = fact.name === "matricula" || fact.name === "chamada";
+  const requiresEnrollment = needsEnrollment(fact);
   if (requiresEnrollment) where.push(sql`school.matches=1`);
   if (dimensions.has("aluno")) where.push(sql`student.id is not null`);
   if (request.period)
@@ -52,23 +62,50 @@ export async function readFacts(scope: Scope): Promise<Row[]> {
   const { request, db } = scope;
   const dimensions = [...groups(request).keys()].map((name) => sql.id(name));
   const using = dimensions.length > 0 ? sql`using (${sql.join(dimensions)})` : sql`on true`;
-  const tables = selectedFacts(request).map(
-    (fact) => sql`(${aggregate(fact, scope)}) as ${sql.id(fact.name)}`,
+  const sources = selectedFacts(request);
+  const plan = calculations(request);
+  if (!plan) throw new Error("Invalid expressions");
+  const tables = sources.map(
+    (fact) =>
+      sql`(${aggregate(fact, { ...scope, partials: plan.partials })}) as ${sql.id(fact.name)}`,
   );
   let joined = tables[0]!;
   // Billing filters restrict the visible tuples to keys with matching charges.
   const join = request.filters.length > 0 ? sql`left join` : sql`full join`;
   for (const next of tables.slice(1)) joined = sql`${joined} ${join} ${next} ${using}`;
+  const sizes = sources.map((fact) => sql`coalesce(${sql.id("_size_" + fact.name)},0)`);
+  const size = sql`least(${sql.join(sizes)})`;
+  const projections = [sql`*`, sql`${size} as "_size"`];
+  let grouping = sql``;
+  if (plan.columns.length > 0) {
+    projections.splice(
+      0,
+      2,
+      ...dimensions,
+      sql`max(${size}) as "_size"`,
+      ...request.measures.map((name) => sql`max(${sql.id(name)}) as ${sql.id(name)}`),
+      ...plan.columns.map((column) => sql`(${column.fragment})::float8 as ${sql.id(column.as)}`),
+    );
+    grouping = dimensions.length > 0 ? sql`group by ${sql.join(dimensions)}` : sql`group by ()`;
+  }
+  const sorting = orderBy(request, dimensions);
+  const result =
+    await sql<Row>`select ${sql.join(projections)} from ${joined} ${grouping} ${sorting} limit ${MAX_GROUPS + 1}`.execute(
+      db,
+    );
+  return result.rows;
+}
+
+function orderBy(
+  request: FactRequest,
+  dimensions: ReturnType<typeof sql.id>[],
+): ReturnType<typeof sql> {
   const order = dimensions.map((key) => sql`${key} asc`);
   if (request.sort) {
     const direction = request.sort.direction === "desc" ? sql`desc` : sql`asc`;
     order.unshift(sql`${sql.id(request.sort.column)} ${direction} nulls last`);
   }
-  const sorting = order.length > 0 ? sql`order by ${sql.join(order)}` : sql``;
-  const result = await sql<Row>`select * from ${joined} ${sorting} limit ${MAX_GROUPS + 1}`.execute(
-    db,
-  );
-  return result.rows;
+  return order.length > 0 ? sql`order by ${sql.join(order)}` : sql``;
 }
 
 function factGroups(fact: Fact, request: FactRequest): Map<string, RawBuilder<string>> {
@@ -82,10 +119,16 @@ function factGroups(fact: Fact, request: FactRequest): Map<string, RawBuilder<st
 }
 function needsClass(fact: Fact, dimensions: Map<string, RawBuilder<string>>): boolean {
   return (
-    fact.name === "matricula" ||
-    fact.name === "chamada" ||
+    needsEnrollment(fact) ||
     (fact.name !== "interessado" &&
       (["turma", "estagio", "trilha", "situacao_turma"].some((name) => dimensions.has(name)) ||
         (fact.name === "parcela" && dimensions.has("faixa_etaria"))))
   );
+}
+function identityKey(fact: Fact): RawBuilder<string | null> {
+  if (fact.name === "interessado") return sql`coalesce(event.student_id,event.id)`;
+  return fact.name === "parcela" ? sql`event.payer_id` : sql`event.student_id`;
+}
+function needsEnrollment(fact: Fact): boolean {
+  return fact.name === "matricula" || fact.name === "chamada";
 }

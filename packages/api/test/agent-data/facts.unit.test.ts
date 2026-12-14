@@ -104,3 +104,85 @@ void it("restricts today's snapshots to administrative roles and refuses histori
       assert.equal(validateFacts(admin, { ...input, ...fields }), null);
   }
 });
+void it("applies the pedagogical and financial screen permissions to every selected measure", () => {
+  const base = {
+    dataset: "recebiveis",
+    groupBy: ["turma"],
+    measures: ["chamada.frequencia", "matricula.ativos"],
+  };
+  for (const role of ["SYSTEM_ADMIN", "ADMIN", "COORDINATOR", "SECRETARY", "TEACHER"] as const) {
+    const identity = { client: "chat", staffUser: staff(role) } as const;
+    assert.equal(Boolean(validateFacts(identity, base)), role !== "TEACHER");
+    assert.equal(
+      Boolean(
+        validateFacts(identity, { ...base, measures: [...base.measures, "parcela.previsto"] }),
+      ),
+      role === "ADMIN" || role === "SYSTEM_ADMIN",
+    );
+    assert.equal(
+      Boolean(
+        validateFacts(identity, { ...base, groupBy: ["pagador"], measures: ["parcela.saldo"] }),
+      ),
+      role !== "SECRETARY" && role !== "TEACHER",
+    );
+    assert.equal(
+      validateFacts(identity, {
+        ...base,
+        expressions: [{ as: "oculta", expr: "parcela.previsto" }],
+      }),
+      null,
+    );
+  }
+});
+
+void it("checks fact membership and all ten expression functions against selected fields", () => {
+  const identity = { client: "chat", staffUser: staff("ADMIN") } as const;
+  const base = {
+    dataset: "recebiveis",
+    facts: ["parcela"],
+    groupBy: ["mes"],
+    measures: ["parcela.previsto"],
+  };
+  for (const fn of [
+    "sum",
+    "avg",
+    "min",
+    "max",
+    "median",
+    "count",
+    "count_distinct",
+    "share",
+    "div",
+    "pct_change",
+  ]) {
+    const args = fn === "div" ? ["parcela.previsto", 2] : ["parcela.previsto"];
+    const expressions = [{ as: "valor", expr: { fn, args } }];
+    assert.ok(validateFacts(identity, { ...base, expressions }), fn);
+    assert.equal(validateFacts(identity, { ...base, expressions, facts: ["chamada"] }), null);
+  }
+  for (const expr of [
+    { fn: "sum", args: ["chamada.presencas"] },
+    { fn: "sum", args: ["parcela.previsto", 2] },
+    { fn: "sql", args: ["parcela.previsto"] },
+  ]) {
+    assert.equal(validateFacts(identity, { ...base, expressions: [{ as: "valor", expr }] }), null);
+  }
+});
+void it("checks every contributing population before limiting the provider projection", () => {
+  const request = validateFacts(
+    { client: "chat", staffUser: staff("ADMIN") },
+    { dataset: "recebiveis", groupBy: ["mes"], measures: ["chamada.presencas"], limit: 1 },
+  );
+  assert.ok(request);
+  const first = { mes: "2026-01", "chamada.presencas": 8, _size: 5 };
+  const eligible = projectFacts(request, [first]);
+  assert.equal(eligible.status, "ok");
+  assert.deepEqual(eligible.model.rows, [{ mes: "2026-01", "chamada.presencas": 8 }]);
+  const mixed = projectFacts(request, [
+    first,
+    { mes: "2026-02", "chamada.presencas": 9, _size: 4 },
+  ]);
+  assert.equal(mixed.status, "ok");
+  assert.equal(mixed.model.rows, undefined);
+  assert.equal(mixed.model.rowCount, 0);
+});

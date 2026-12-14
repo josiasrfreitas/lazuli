@@ -47,6 +47,7 @@ export const interessado = {
   ],
   measures: [
     measure("interessado.total", [
+      "administrative",
       "Interessados na fila",
       "count",
       "count",
@@ -55,10 +56,11 @@ export const interessado = {
       "igual à tela Pendências",
     ]),
     measure("interessado.alunos", [
+      "administrative",
       "Pessoas na fila",
       "people",
       "count_distinct",
-      "Fila atual de alocação. Conta uma vez por estágio cada aluno vinculado ou, sem vínculo, cada interessado. Para a demanda regular, agrupe por situação.",
+      "Fila atual de alocação, conta uma vez por estágio cada aluno ou interessado sem vínculo, com demanda regular por situacao.",
       sql<number>`count(distinct (event.stage_id,coalesce(event.student_id,event.id)))::int`,
       "igual à tela Demanda pedagógica",
     ]),

@@ -14,6 +14,7 @@ function marks({ db, today }: FactScope): AliasedExpression<Mark, "event"> {
     )
     .select([
       "session.date as day",
+      "mark.id as mark_id",
       "enrollment.student_id",
       "enrollment.id as enrollment_id",
       sql<number>`(mark.status='PRESENT')::int`.as("presente"),
@@ -33,6 +34,7 @@ export const chamada = {
   dimensions: common,
   measures: [
     measure("chamada.presencas", [
+      "administrative",
       "Presenças",
       "lessons",
       "sum",
@@ -40,6 +42,7 @@ export const chamada = {
       sql<number>`coalesce(sum(presente),0)::int`,
     ]),
     measure("chamada.marcacoes", [
+      "administrative",
       "Marcações",
       "lessons",
       "count",
@@ -47,6 +50,7 @@ export const chamada = {
       sql<number>`count(*)::int`,
     ]),
     measure("chamada.frequencia", [
+      "administrative",
       "Frequência bruta (%)",
       "ratio",
       "ratio",

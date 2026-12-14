@@ -17,7 +17,7 @@ export function catalogStream(
     id: "fc_1",
     name: "consultar",
     call_id: "call_ledger",
-    arguments: JSON.stringify({ key, input }),
+    arguments: JSON.stringify({ pedido: { key, input } }),
   };
   const text =
     answer ??

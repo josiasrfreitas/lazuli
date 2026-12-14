@@ -33,10 +33,11 @@ export const aluno = {
   ],
   measures: [
     measure("aluno.total", [
+      "administrative",
       "Alunos ativos hoje",
       "people",
       "count_distinct",
-      "Cadastros ativos e não excluídos, com ou sem turma. Somente hoje, sem período ou agrupamento por mês ou ano. A fila de primeira turma tem critérios próprios.",
+      "Cadastros ativos não excluídos hoje com ou sem turma, novos por entrada, sem período. Não agrupar por mês ou ano. A fila de primeira turma tem critérios próprios.",
       sql<number>`count(distinct event.student_id)::int`,
       "igual à tela Início",
     ]),
