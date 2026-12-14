@@ -1,4 +1,4 @@
-import { CatalogInputError, defineCatalogItem, type Row } from "../definition.js";
+import { catalogSemester, defineCatalogItem, type Row } from "../definition.js";
 
 /**
  * Mirrors `dashboard.pedagogicalIndicators`, the "Indicadores" panel of the pedagogical
@@ -35,19 +35,10 @@ export const pedagogicalIndicators = defineCatalogItem({
   },
   export: {},
   run: async (request, reads) => {
-    const { periods } = await reads.dashboard.pedagogicalPeriods();
-    const wanted = request.period.kind === "semester" ? request.period.semester : null;
-    const semester =
-      wanted === null ? periods[0] : periods.find((candidate) => candidate.period === wanted);
-    if (semester === undefined)
-      throw new CatalogInputError(
-        periods.length === 0
-          ? "não há semestre iniciado"
-          : `semestre "${wanted}" não existe; semestres: ${periods.map((candidate) => candidate.period).join(", ")}`,
-      );
+    const { period, periodId } = await catalogSemester(request, reads);
     const dimension = request.groupBy[0]!;
     const { groups } = await reads.dashboard.pedagogicalIndicators({
-      periodId: semester.id,
+      periodId,
       group: dimension === "professor" ? "teacher" : "age",
     });
     const rows: Row[] = groups.map((group) => ({
@@ -60,7 +51,7 @@ export const pedagogicalIndicators = defineCatalogItem({
     }));
     return {
       rows,
-      period: { kind: "semester", name: semester.period, start: semester.start, end: semester.end },
+      period,
     };
   },
 });

@@ -1,0 +1,38 @@
+import { defineCatalogItem, catalogYear } from "../definition.js";
+
+export const continuidadeAnual = defineCatalogItem({
+  key: "continuidade_anual",
+  title: "Continuidade anual",
+  description:
+    "Alunos elegíveis, com matrícula e com recusa sem matrícula no ano entre propostas vindas do ano anterior. Não mede renovação de contrato.",
+  provenance: { kind: "new-pending", read: "dashboard.schoolRetention" },
+  requires: [],
+  period: "none",
+  dimensions: {},
+  groupBy: { default: [], min: 0, max: 0 },
+  filters: { ano: { label: "Ano (AAAA)" } },
+  groupSizeMeasure: "elegiveis",
+  measures: {
+    elegiveis: { label: "Elegíveis", type: "number" },
+    matriculados: { label: "Matriculados", type: "number" },
+    recusas: { label: "Recusas", type: "number" },
+    corte: { label: "Corte", type: "date" },
+  },
+  export: {},
+  run: async (request, reads) => {
+    const { renewal, cutoff } = await reads.dashboard.schoolRetention({
+      year: catalogYear(request),
+    });
+    return {
+      period: { kind: "none" },
+      rows: [
+        {
+          elegiveis: renewal.eligible,
+          matriculados: renewal.renewed,
+          recusas: renewal.declined,
+          corte: cutoff,
+        },
+      ],
+    };
+  },
+});
