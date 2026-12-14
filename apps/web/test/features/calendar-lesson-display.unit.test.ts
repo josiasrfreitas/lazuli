@@ -37,11 +37,11 @@ void test("shows the correct calendar identity for regular and personalized less
       scheduleType: "PERSONALIZED",
       stageName: null,
       attendanceOnly: true,
-      teacher: "Jade Araujo Ribeiro Santana",
+      teacher: "Beatriz Albuquerque Ribeiro Santana",
     }),
     {
       id: undefined,
-      title: "PPT/Jade A.",
+      title: "PPT/Beatriz A.",
       context: "Turma A",
       status: "Presença registrada",
       kind: "PPT",
