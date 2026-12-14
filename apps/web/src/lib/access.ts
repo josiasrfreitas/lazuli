@@ -19,12 +19,15 @@ import type { StaffRole } from "@lazuli/auth/roles";
 export type Access = {
   readonly capabilities: readonly Capability[] | null;
   readonly teacher?: true;
+  readonly systemAdminOnly?: true;
 };
 
 /** Every administrative profile. */
 export const ADMINISTRATIVE: Access = { capabilities: [] };
 /** Every administrative profile and the teaching profile. */
 export const ADMINISTRATIVE_AND_TEACHER: Access = { capabilities: [], teacher: true };
+/** Developer laboratories stay closed even to administrators holding every capability. */
+export const SYSTEM_ADMIN_ONLY: Access = { capabilities: null, systemAdminOnly: true };
 /** Only the teaching profile. */
 export const TEACHER_ONLY: Access = { capabilities: null, teacher: true };
 /**
@@ -40,6 +43,7 @@ export function requires(...capabilities: Capability[]): Access {
 
 /** Whether `role` may open what `access` guards. */
 export function canAccess(role: StaffRole, access: Access): boolean {
+  if (access.systemAdminOnly) return role === "SYSTEM_ADMIN";
   if (role === "TEACHER") return access.teacher === true;
   return (
     access.capabilities !== null &&

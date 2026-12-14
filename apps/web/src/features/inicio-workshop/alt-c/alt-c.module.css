@@ -1,0 +1,328 @@
+/*
+ * Alternative C · "Mesa dividida". Two panes: on the left a narrow column holds Pendências (an
+ * accordion on top), the conversation or the list of views; on the right a wide desk shows the
+ * selected answer or view at full size. Below 1024px the desk folds into the column.
+ */
+.page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  height: 100%;
+  min-height: 0;
+}
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.75rem;
+  padding: 0.75rem 1.5rem 0.5rem;
+}
+
+.title {
+  margin: 0;
+  color: var(--heading);
+  font-family: var(--lz-font-display);
+  font-size: var(--lz-text-page-title);
+  font-weight: 500;
+  line-height: var(--lz-leading-page-title);
+  letter-spacing: var(--lz-tracking-display);
+}
+
+.context {
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-caption);
+}
+
+.split {
+  display: grid;
+  grid-template-columns: 25rem minmax(0, 1fr);
+  gap: 1rem;
+  min-height: 0;
+  padding: 0 1.5rem 1rem;
+}
+
+.pane {
+  --focus-gap: var(--card);
+  --lz-shadow-focus: 0 0 0 2px var(--focus-gap), 0 0 0 4px var(--ring);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+  background: var(--card);
+}
+
+.paneHead {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.5rem 0.25rem 1rem;
+}
+
+.paneTitle {
+  margin: 0;
+  color: var(--heading);
+  font-size: var(--lz-text-control);
+  font-weight: 600;
+}
+
+/* Pendências accordion at the top of the pane. */
+.accordion {
+  margin: 0 0.5rem;
+  border-radius: var(--radius-md);
+  background: var(--muted);
+}
+
+.accordionButton {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  min-height: 2.5rem;
+  padding: 0.5rem 0.75rem;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-caption);
+  text-align: left;
+  cursor: pointer;
+}
+
+.accordionButton:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+.accordionBody {
+  max-height: 20rem;
+  overflow-y: auto;
+  padding: 0 0.25rem 0.5rem;
+}
+
+.paneScroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0.75rem 1rem;
+}
+
+.transcript {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.5rem;
+}
+
+.paneFoot {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem 0.75rem;
+}
+
+.hint {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-caption);
+}
+
+/* An answer's blocks as chips in the column; the selected answer is on the desk. */
+.chips {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chip {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.375rem 0.625rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--foreground);
+  font-size: var(--lz-text-caption);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color var(--lz-duration-fast) var(--lz-ease-standard),
+    border-color var(--lz-duration-fast) var(--lz-ease-standard);
+}
+
+.chip:hover {
+  background: var(--accent);
+}
+
+.chip[aria-pressed="true"] {
+  border-color: var(--interactive);
+  background: var(--accent);
+}
+
+.chip:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.chipKind {
+  color: var(--muted-foreground);
+}
+
+/* The desk. */
+.desk {
+  min-height: 0;
+  min-width: 0;
+  overflow-y: auto;
+  padding: 0.25rem 0.25rem 1rem;
+}
+
+.deskInner {
+  display: grid;
+  align-content: start;
+  gap: 1rem;
+  max-width: 64rem;
+}
+
+.deskHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.5rem 1rem;
+}
+
+.deskEyebrow {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-micro);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.deskTitle {
+  margin: 0;
+  color: var(--heading);
+  font-family: var(--lz-font-display);
+  font-size: var(--lz-text-h2);
+  font-weight: 500;
+  line-height: var(--lz-leading-h2);
+}
+
+.deskCard {
+  display: grid;
+  gap: 1rem;
+  padding: 1.25rem;
+  border-radius: var(--radius-lg);
+  background: var(--card);
+}
+
+.suggestions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* A list of views in the column. */
+.viewList {
+  display: grid;
+  gap: 0.125rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.viewItem {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.125rem 0.75rem;
+  width: 100%;
+  padding: 0.625rem 0.75rem;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--foreground);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--lz-duration-fast) var(--lz-ease-standard);
+}
+
+.viewItem:hover {
+  background: var(--accent);
+}
+
+.viewItem[aria-current="true"] {
+  background: var(--accent);
+  box-shadow: inset 3px 0 0 var(--interactive);
+}
+
+.viewItem:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+.viewName {
+  grid-column: 1;
+  font-size: var(--lz-text-control);
+  font-weight: 600;
+}
+
+.viewValue {
+  grid-row: 1 / span 2;
+  grid-column: 2;
+  align-self: center;
+  color: var(--heading);
+  font-family: var(--lz-font-display);
+  font-size: var(--lz-text-h3);
+  font-variant-numeric: tabular-nums;
+}
+
+.viewLabel {
+  grid-column: 1;
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-caption);
+}
+
+.controls {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.25rem 1rem 0.5rem;
+}
+
+.mobileOnly {
+  display: none;
+}
+
+@media (max-width: 1023px) {
+  .split {
+    grid-template-columns: minmax(0, 1fr);
+    padding-inline: 1rem;
+  }
+
+  .desk {
+    display: none;
+  }
+
+  .mobileOnly {
+    display: block;
+  }
+
+  .desktopOnly {
+    display: none;
+  }
+
+  .header {
+    padding-inline: 1rem;
+  }
+
+  .suggestions {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
