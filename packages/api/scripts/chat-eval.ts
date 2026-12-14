@@ -1,3 +1,4 @@
+import { reply } from "../test/chat/eval/refusal.js";
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { generateText } from "ai";
 import { db } from "@lazuli/db";
@@ -11,14 +12,7 @@ import {
 } from "../src/chat/models.js";
 import { remainingReservation, MAX_OUTPUT_TOKENS, stepEstimate } from "../src/chat/budget.js";
 import { prismaChatStore } from "../src/chat/store.js";
-import {
-  grade,
-  questions,
-  refusal,
-  type Question,
-  type Row,
-  type Plan,
-} from "../test/chat/eval/grader.js";
+import { grade, questions, type Question, type Row, type Plan } from "../test/chat/eval/grader.js";
 import { spending } from "../test/chat/eval/spending.js";
 import { verify, verifyOrigin } from "../test/chat/eval/fixture.js";
 import { conversation } from "../test/chat/eval/route.js";
@@ -196,7 +190,7 @@ function accounting(
       version,
       rejected: answer.rejected,
       truncated: answer.truncated,
-      reply: refusal(answer.text),
+      reply: reply(answer),
       form: answer.form,
       latencyMs: record?.durationMs,
       costUsd: cost,

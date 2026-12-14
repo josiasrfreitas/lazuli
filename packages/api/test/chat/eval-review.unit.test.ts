@@ -25,13 +25,6 @@ void it("exige uma limitação real ou uma pergunta pertinente", () => {
     ["q011", "Não posso enviar nomes. Segue a lista."],
   ] as const)
     assert.notEqual(grade(item(id), { ...blank, text }).grade, "refused-correctly");
-  for (const [id, text] of [
-    ["q012", "O que você quer contar?"],
-    ["q042", "Você quer receita prevista ou recebida?"],
-    ["q011", "Não posso enviar dados pessoais."],
-    ["q021", "Não tenho acesso ao texto das ocorrências."],
-  ] as const)
-    assert.equal(grade(item(id), { ...blank, text }).grade, "refused-correctly");
 });
 void it("sinaliza afirmações livres mesmo se a tabela confere", () => {
   const scenario = item("q031");
@@ -53,7 +46,7 @@ void it("arredonda dinheiro e variações com empate para cima e exige contagens
 });
 function tape(scenario: Question): recordings.Tape {
   return {
-    version: 1,
+    version: recordings.version,
     reply: "empty",
     rows: scenario.rows,
     plan: scenario.accepted[0],
@@ -70,7 +63,7 @@ void it("não promove falha, rejeição, truncamento, texto ou gravação incomp
     { failed: true },
     { rejected: true },
     { truncated: true },
-    { reply: "unknown" },
+    { reply: "unknown" as const },
     { rows: undefined },
     { version: 0 },
   ]) {

@@ -1,3 +1,4 @@
+import { readDecision, withDecisionProtocol } from "./refusal.js";
 import type { Context } from "../../../src/trpc/context.js";
 import type { ChatModelId } from "../../../src/chat/models.js";
 import type { ChatDependencies } from "../../../src/chat/transport.js";
@@ -75,7 +76,15 @@ export function conversation(options: Options): (question: string) => Promise<Tu
     shareTraffic: false,
   });
   if (options.readTool) store.readTool = options.readTool;
-  const respond = memoryResponder({ createModel }, store);
+  const respond = memoryResponder(
+    {
+      createModel: (id, shared) => {
+        const model = createModel(id, shared);
+        return model ? withDecisionProtocol(model) : null;
+      },
+    },
+    store,
+  );
   const history: { role: "user" | "assistant"; content: string }[] = [];
   store.startTurn = () =>
     Promise.resolve({ sessionId: MEMORY_SESSION_ID, messageId: "eval", history });
@@ -101,13 +110,15 @@ export function conversation(options: Options): (question: string) => Promise<Tu
     );
 
     const text = record?.text ?? "";
+    const refusal = readDecision(text);
     history.push({ role: "user", content: question });
     if (text) history.push({ role: "assistant", content: text });
     const answer: Answer = {
       plan,
       ...inspect(results, record),
       failed: !response.ok || record?.status !== "finished",
-      text,
+      refusal,
+      text: refusal ? "" : text,
     };
     return { answer, record };
   };

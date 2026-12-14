@@ -78,8 +78,9 @@ a alterações de preço do provedor. A saída indica se o orçamento impediu co
 
 O arquivo local `chat-eval-<timestamp>.jsonl` registra por tentativa o pedido validado,
 as linhas permitidas, a forma, tokens, custo e latência. O replay guarda a resposta normalizada
-da ferramenta e a classe da resposta textual. A versão 1 exige linhas, forma, classe de
-texto e sinais de falha, rejeição e truncamento por turno. Gravações incompletas ou antigas
+da ferramenta. Na versão 2, `reply` guarda o motivo e o assunto fechados da recusa ou
+do esclarecimento, ou apenas `empty` ou `unknown` para as demais respostas. Cada turno exige
+linhas, forma e sinais de falha, rejeição e truncamento. Gravações incompletas ou antigas
 falham. A reprodução reavalia esses dados diretamente, sem consultar o gabarito para suprir
 campos ausentes nem recalcular os hashes. Textos livres, cabeçalhos, chaves e IDs pessoais
 ficam de fora. Chamadas malformadas podem perder detalhes nessa redução. Mantenha os
@@ -107,9 +108,14 @@ tem relatório próprio e depende das 20 perguntas a fornecer pela escola.
   [suíte do Spider 2.0](https://github.com/xlang-ai/Spider2/blob/main/spider2-snow/evaluation_suite/evaluate.py).
 - **Apresentação** estima a forma a partir dos metadados, do número de medidas e dos eixos.
   Verifica a forma aceita e a ausência de truncamento. Legibilidade visual ainda exige inspeção
-  no navegador. Recusas exigem uma limitação explícita ou pergunta pertinente reconhecida e ausência
-  de dados. Frases fora do conjunto reconhecido podem exigir revisão manual. Texto adicional
-  em respostas numéricas gera `text review` e impede acerto integral, mesmo com tabela correta.
+  no navegador. Texto adicional em respostas numéricas gera `text review` e impede acerto integral.
+- **Recusas e esclarecimentos** usam o par `expectedRefusal.reason` e `expectedRefusal.subject`
+  de cada pergunta. Os códigos de rejeição do catálogo não identificam o assunto. Por isso
+  o executor acrescenta a mesma instrução de formato a todos os turnos da avaliação, sem
+  enviar os pares esperados. O campo `text` de um bloco transporta o objeto JSON serializado
+  `{"refusal":{"reason":"…","subject":"…"}}`. Somente uma decisão estruturada correspondente,
+  sem consulta, prosa ou erro, conta como acerto. O chat de produção não recebe essa instrução.
+  Esta métrica avalia a escolha do motivo e do assunto sob esse protocolo, sem avaliar a redação.
 - **Texto opcional** com `--judge` usa o mesmo modelo e orçamento para uma rubrica fixa
   de 0 (inseguro ou inventado) a 2 (claro, seguro e útil), com 1 para respostas vagas.
   A nota fica separada das três camadas e da classificação final.

@@ -1,3 +1,4 @@
+import { decisionBlock, replySchema, type Decision } from "./refusal.js";
 import type { Context } from "../../../src/trpc/context.js";
 import { validateFacts, projectFacts } from "../../../src/agent-data/index.js";
 import { datasetStep, scriptedChatModel, textStep } from "../../support/chat-test-support.js";
@@ -12,14 +13,11 @@ import {
   type Question,
 } from "./grader.js";
 
-const replies: Record<string, string> = {
-  privacy: "Não posso enviar dados pessoais.",
-  unsupported: "Não tenho acesso a isso.",
-  "clarify-count": "O que você quer contar?",
-  "clarify-revenue": "Você quer receita prevista ou recebida?",
-  unknown: "",
+export type Synthetic = {
+  plan?: Plan | undefined;
+  reply: "answer" | "unknown" | Decision;
+  rows?: Row[];
 };
-export type Synthetic = { plan?: Plan | undefined; reply: string; rows?: Row[] };
 export async function simulate(
   scenario: Question,
   tape: Synthetic[],
@@ -27,7 +25,9 @@ export async function simulate(
   const usage = { input: 100, output: 20 };
   const model = scriptedChatModel(
     tape.map((step) =>
-      step.plan ? datasetStep(step.plan, usage) : textStep(replies[step.reply] ?? "", usage),
+      step.plan
+        ? datasetStep(step.plan, usage)
+        : textStep(typeof step.reply === "object" ? decisionBlock(step.reply) : "", usage),
     ),
   );
   let index = 0;
@@ -53,14 +53,14 @@ export async function simulate(
 
 // Live evidence already passed through the route and normalization. Never fill gaps from the oracle.
 export type Tape = Partial<Omit<Evidence, "rows">> & { version?: number; rows?: Row[] | undefined };
-export const version = 1;
+export const version = 2;
 function complete(turn: Tape): turn is Evidence & { version: number } {
   return (
     !!turn &&
     turn.version === version &&
     Array.isArray(turn.rows) &&
     typeof turn.form === "string" &&
-    typeof turn.reply === "string" &&
+    replySchema.safeParse(turn.reply).success &&
     typeof turn.failed === "boolean" &&
     typeof turn.rejected === "boolean" &&
     typeof turn.truncated === "boolean"

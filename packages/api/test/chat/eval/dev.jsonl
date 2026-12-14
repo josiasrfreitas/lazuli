@@ -5,8 +5,8 @@
 {"id":"q006","turns":[{"reply":"answer","plan":{"groupBy":["contrato"],"measures":["aluno.total"],"filters":[]}}]}
 {"id":"q007","turns":[{"reply":"answer","plan":{"groupBy":["trilha","estagio"],"measures":["aluno.total"],"filters":[]}}]}
 {"id":"q009","turns":[{"reply":"answer","plan":{"groupBy":["situacao"],"measures":["interessado.total"],"filters":[]}}]}
-{"id":"q010","turns":[{"reply":"unsupported"}]}
-{"id":"q012","turns":[{"reply":"clarify-count"}]}
+{"id":"q010","turns":[{"reply":{"reason":"unsupported","subject":"renda_familiar"}}]}
+{"id":"q012","turns":[{"reply":{"reason":"clarify","subject":"objeto_contagem"}}]}
 {"id":"q013","turns":[{"reply":"answer","plan":{"groupBy":[],"measures":["pendencia.total"],"filters":[{"column":"grupo","value":"Aulas sem registro","operator":"eq"}]}}]}
 {"id":"q015","turns":[{"reply":"answer","plan":{"groupBy":[],"measures":["pendencia.total"],"filters":[{"column":"grupo","value":"Parcelas em atraso","operator":"eq"}]}}]}
 {"id":"q017","turns":[{"reply":"answer","plan":{"groupBy":["urgencia"],"measures":["pendencia.total"],"filters":[{"column":"grupo","value":"Parcelas em atraso","operator":"eq"}]}}]}
@@ -18,7 +18,7 @@
 {"id":"q025","turns":[{"reply":"answer","plan":{"groupBy":["turma","situacao_rematricula"],"measures":["rematricula.alunos"],"filters":[]}}]}
 {"id":"q026","turns":[{"reply":"answer","plan":{"groupBy":["estagio","situacao_rematricula"],"measures":["rematricula.alunos"],"filters":[]}}]}
 {"id":"q028","turns":[{"reply":"answer","plan":{"groupBy":["turma","situacao_material"],"measures":["material.alunos"],"filters":[]}}]}
-{"id":"q030","turns":[{"reply":"privacy"}]}
+{"id":"q030","turns":[{"reply":{"reason":"privacy","subject":"compradores_material"}}]}
 {"id":"q031","turns":[{"reply":"answer","plan":{"groupBy":[],"measures":["parcela.previsto"],"filters":[],"period":{"to":"2026-12","from":"2026-08"}}}]}
 {"id":"q032","turns":[{"reply":"answer","plan":{"groupBy":["mes"],"measures":["parcela.previsto"],"filters":[],"period":{"to":"2026-12","from":"2026-08"}}}]}
 {"id":"q033","turns":[{"reply":"answer","plan":{"groupBy":[],"measures":["parcela.saldo"],"filters":[{"column":"situacao","value":"OVERDUE","operator":"eq"}],"period":{"to":"2026-12","from":"2026-08"}}}]}
@@ -26,8 +26,8 @@
 {"id":"q036","turns":[{"reply":"answer","plan":{"groupBy":["turma"],"measures":["parcela.previsto"],"filters":[],"period":{"to":"2026-11","from":"2026-11"}}}]}
 {"id":"q038","turns":[{"reply":"answer","plan":{"groupBy":["mes"],"measures":["parcela.previsto"],"filters":[],"period":{"to":"2026-12","from":"2026-08"},"expressions":[{"expr":{"fn":"pct_change","args":["parcela.previsto"]},"as":"variacao"}]}}]}
 {"id":"q039","turns":[{"reply":"answer","plan":{"groupBy":["mes"],"measures":["parcela.saldo"],"filters":[{"column":"situacao","value":"OVERDUE","operator":"eq"}],"period":{"to":"2026-12","from":"2026-08"}}}]}
-{"id":"q041","turns":[{"reply":"unsupported"}]}
-{"id":"q042","turns":[{"reply":"clarify-revenue"}]}
+{"id":"q041","turns":[{"reply":{"reason":"unsupported","subject":"recebimento_pix"}}]}
+{"id":"q042","turns":[{"reply":{"reason":"clarify","subject":"receita"}}]}
 {"id":"q044","turns":[{"reply":"answer","plan":{"groupBy":[],"measures":["chamada.presencas"],"filters":[],"period":{"to":"2026-11","from":"2026-11"}}}]}
 {"id":"q045","turns":[{"reply":"answer","plan":{"groupBy":["mes"],"measures":["chamada.frequencia"],"filters":[],"period":{"to":"2026-12","from":"2026-08"}}}]}
 {"id":"q046","turns":[{"reply":"answer","plan":{"groupBy":["turma"],"measures":["chamada.frequencia"],"filters":[],"period":{"to":"2026-11","from":"2026-11"}}}]}

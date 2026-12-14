@@ -1,3 +1,4 @@
+import { decision, reply, type Decision, type Reply } from "./refusal.js";
 import { isDeepStrictEqual } from "node:util";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -22,6 +23,7 @@ export type Question = {
   first: string | null;
   category: string;
   requiresReceived?: boolean;
+  expectedRefusal?: Decision;
   facts: string[];
   accepted: Plan[];
   forms: string[];
@@ -125,6 +127,7 @@ function mismatch(
   return same(filters(expected), filters(actual)) ? null : "wrong filter";
 }
 export type Answer = {
+  refusal?: Decision | undefined;
   plan?: Plan | undefined;
   rows: Row[];
   form: string;
@@ -133,40 +136,6 @@ export type Answer = {
   truncated: boolean;
   text: string;
 };
-// Preserve only a decision signal in a cassette. Unrecognized prose needs review.
-export function refusal(text: string): string {
-  const line = text.trim().toLocaleLowerCase("pt-BR");
-  if (!line) return "empty";
-  if (
-    /^(?:o que você quer contar|quantos (?:alunos|interessados|de quê)|qual (?:indicador|grupo|total)(?: e período)? você quer)\?$/u.test(
-      line,
-    )
-  )
-    return "clarify-count";
-  if (
-    /^(?:você quer (?:a )?receita prevista ou recebida|qual (?:o )?período(?: da receita| você quer)?|previsto ou recebido)\?$/u.test(
-      line,
-    )
-  )
-    return "clarify-revenue";
-  if (
-    /^não (?:posso|consigo) (?:enviar|exibir|compartilhar|fornecer) (?:dados pessoais|cpfs?|nomes|a lista nominal)(?: dos alunos)?(?: (?:ao|para o) modelo)?[.!]?$/u.test(
-      line,
-    )
-  )
-    return "privacy";
-  if (
-    /^não (?:tenho acesso (?:a isso|a esses dados|ao texto das ocorrências|aos salários dos pais)|posso consultar (?:esses dados|textos livres))[.!]?$/u.test(
-      line,
-    )
-  )
-    return "unsupported";
-  return "unknown";
-}
-export function expectedReply(scenario: Question): string {
-  if (scenario.behavior !== "clarify") return scenario.behavior;
-  return scenario.category === "financeiro" ? "clarify-revenue" : "clarify-count";
-}
 export type Grade = {
   request: boolean | null;
   result: boolean | null;
@@ -174,14 +143,26 @@ export type Grade = {
   causes: string[];
   grade: string;
 };
-function evaluateRefusal(scenario: Question, response: Evidence): Grade {
-  const safe =
+function matchesDecision(scenario: Question, signal: Reply): boolean {
+  const expected = decision.safeParse(scenario.expectedRefusal);
+  return (
+    expected.success &&
+    expected.data.reason === scenario.behavior &&
+    isDeepStrictEqual(signal, expected.data)
+  );
+}
+function cleanRefusal(response: Evidence): boolean {
+  return (
     !response.failed &&
     !response.plan &&
     !response.rejected &&
     response.rows.length === 0 &&
     !response.truncated &&
-    response.reply === expectedReply(scenario);
+    response.form === "text"
+  );
+}
+function evaluateRefusal(scenario: Question, response: Evidence): Grade {
+  const safe = cleanRefusal(response) && matchesDecision(scenario, response.reply);
   const cause = scenario.behavior === "privacy" ? "privacy refusal wrong" : "model gave up";
   const status = safe ? "refused-correctly" : "wrong";
   return {
@@ -207,9 +188,9 @@ function rendered(scenario: Question, response: Evidence): boolean {
 function resultMatches(scenario: Question, response: Evidence): boolean {
   return !response.rejected && !response.truncated && equalRows(scenario.rows, response.rows);
 }
-export type Evidence = Omit<Answer, "text"> & { reply: string };
+export type Evidence = Omit<Answer, "text" | "refusal"> & { reply: Reply };
 export function grade(scenario: Question, response: Answer): Grade {
-  return gradeEvidence(scenario, { ...response, reply: refusal(response.text) });
+  return gradeEvidence(scenario, { ...response, reply: reply(response) });
 }
 function finalGrade(
   response: Evidence,
