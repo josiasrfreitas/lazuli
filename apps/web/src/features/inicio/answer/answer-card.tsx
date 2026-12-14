@@ -122,15 +122,37 @@ export function pinnedReads(parts: AnswerParts): PinnedRead[] | null {
 export type PinControl = { pinned: boolean; toggle: () => void; full: boolean };
 
 /** Whether a block shows only some rows of a read: its spreadsheet then says it is the complete one. */
-function filtersRead(blocks: readonly Block[], id: string | undefined): boolean {
+type AnswerRead = AnswerParts["reads"][number];
+
+/** A table that shows fewer rows than its read returned (the spreadsheet has them all). */
+function limitsTable(block: Block, read: AnswerRead): boolean {
+  const { result } = read.data;
+  return (
+    block.type === "table" &&
+    block.result === read.id &&
+    block.limit !== undefined &&
+    result?.status === "ok" &&
+    block.limit < result.rows.length
+  );
+}
+
+/**
+ * Whether the answer shows only part of a read (a filter, a comparison filter or a table limit): its
+ * spreadsheet then says it is the complete one. Mirrors `chat-elements/catalog-answer`.
+ */
+function filtersComparison(block: Block, id: AnswerRead["id"]): boolean {
+  return (
+    block.type === "stat" &&
+    block.comparison?.result === id &&
+    Boolean(block.comparison?.where?.length)
+  );
+}
+
+function filtersRead(blocks: readonly Block[], read: AnswerRead): boolean {
   return blocks.some((block) => {
     if (block.type === "text") return false;
-    if (block.result === id && block.where?.length) return true;
-    return (
-      block.type === "stat" &&
-      block.comparison?.result === id &&
-      Boolean(block.comparison?.where?.length)
-    );
+    if (block.result === read.id && block.where?.length) return true;
+    return limitsTable(block, read) || filtersComparison(block, read.id);
   });
 }
 
@@ -163,7 +185,7 @@ function readExports(parts: AnswerParts): ReactNode {
     return request ? (
       <CatalogExportButton
         key={read.id}
-        label={filtersRead(parts.blocks, read.id) ? copyPt.catalogExportComplete : undefined}
+        label={filtersRead(parts.blocks, read) ? copyPt.catalogExportComplete : undefined}
         request={request}
       />
     ) : null;

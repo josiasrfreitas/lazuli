@@ -64,6 +64,21 @@ const CASE_NAMES = [
   "Ana Beatriz Cavalcanti Monteiro (cenário)",
 ];
 
+/** Groups whose cases are classes, not people (they name a class code, as the server does). */
+const CLASS_GROUPS: ReadonlySet<PendingGroupId> = new Set([
+  "coverage",
+  "formation",
+  "planning",
+  "lessons",
+]);
+
+const CLASS_NAMES = [
+  "KIDS2-SEG/QUA-19:00 (cenário)",
+  "TEENS5-TER/QUI-18:00 (cenário)",
+  "BUSINESSENGLISH-SAB-09:00 (cenário)",
+  "ADULTS3-SEG/QUA-20:00 (cenário)",
+];
+
 const FACTS: Readonly<Record<UrgencyTier, string>> = {
   critical: "Há 32 dias",
   attention: "Há 9 dias",
@@ -75,7 +90,8 @@ type GroupSeed = { id: PendingGroupId; count: number; tone: UrgencyTier };
 
 function rows({ id, tone, count }: GroupSeed): PendingRow[] {
   const meta = PENDING_GROUPS.find((candidate) => candidate.id === id);
-  return CASE_NAMES.slice(0, Math.min(SHOWN_CASES, count)).map((title, index) => {
+  const names = CLASS_GROUPS.has(id) ? CLASS_NAMES : CASE_NAMES;
+  return names.slice(0, Math.min(SHOWN_CASES, count)).map((title, index) => {
     const rowTone = index === 0 ? tone : (DENSE_TONES[Math.min(LAST_TONE, index + 1)] ?? "calm");
     return {
       id: `${id}-${index}`,

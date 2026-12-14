@@ -224,6 +224,8 @@ export type ChartShape = {
 };
 
 const ROW_HEIGHT = 26;
+const SERIES_ROW_HEIGHT = 10;
+const SIDEWAYS_LONG = 6;
 const HORIZONTAL_PADDING = 40;
 const LONG_LABEL = 14;
 const MANY_CATEGORIES = 12;
@@ -243,22 +245,33 @@ export function chartShape({
   bars,
   time,
   base,
+  series = 1,
+  lines = false,
 }: {
   labels: readonly string[];
   bars: boolean;
   time: boolean;
   base: number;
+  /** How many series share each category (each needs room on a horizontal row). */
+  series?: number;
+  /** Whether a line or area is drawn too: such a chart stays vertical, its line reads left to right. */
+  lines?: boolean;
 }): ChartShape {
   let longest = 0;
   for (const label of labels) longest = Math.max(longest, label.length);
+  // Labels up to two lines wrap under the bars, so only many long ones turn the chart sideways.
   const horizontal =
     bars &&
+    !lines &&
     !time &&
-    (labels.length > MANY_CATEGORIES || (longest > LONG_LABEL && labels.length > FEW_CATEGORIES));
+    (labels.length > MANY_CATEGORIES || (longest > LONG_LABEL && labels.length > SIDEWAYS_LONG));
   if (horizontal)
     return {
       horizontal,
-      height: Math.max(base, labels.length * ROW_HEIGHT + HORIZONTAL_PADDING),
+      height: Math.max(
+        base,
+        labels.length * (ROW_HEIGHT + (series - 1) * SERIES_ROW_HEIGHT) + HORIZONTAL_PADDING,
+      ),
       tickEvery: 1,
       labelWidth: Math.min(Math.max(longest * CHARACTER_WIDTH, MIN_LABEL_WIDTH), MAX_LABEL_WIDTH),
     };

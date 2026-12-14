@@ -254,6 +254,22 @@ void describe("chart order and axis in a chat answer", () => {
     assert.equal(shape.horizontal, false);
     assert.ok(shape.tickEvery >= 2);
   });
+
+  void it("keeps a chart with a line upright and gives each series room on a sideways row", () => {
+    const stages = Array.from({ length: 20 }, (_slot, index) => `Estágio ${index + 1}`);
+    assert.equal(
+      chartShape({ labels: stages, bars: true, time: false, base: 232, lines: true }).horizontal,
+      false,
+    );
+    const one = chartShape({ labels: stages, bars: true, time: false, base: 232 });
+    const three = chartShape({ labels: stages, bars: true, time: false, base: 232, series: 3 });
+    assert.ok(three.height > one.height);
+    const bands = ["Até 11 anos", "12 a 17 anos", "18 anos ou mais", "Idade não informada"];
+    assert.equal(
+      chartShape({ labels: bands, bars: true, time: false, base: 232 }).horizontal,
+      false,
+    );
+  });
 });
 
 void describe("shortcuts and scenario Pendências per profile", () => {

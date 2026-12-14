@@ -83,6 +83,7 @@
 .text {
   margin: 0;
   max-width: 65ch;
+  overflow-wrap: anywhere;
   color: var(--foreground);
   font-size: var(--lz-text-body);
   line-height: var(--lz-leading-body);

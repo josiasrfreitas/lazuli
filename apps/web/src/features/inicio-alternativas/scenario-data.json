@@ -39,7 +39,7 @@
           "faixa_etaria": "12 a 17 anos",
           "alunos": 41,
           "frequencia_pct": 91.4,
-          "nota_media": 8.1,
+          "nota_media": 81.0,
           "saude_media": 79,
           "ocorrencias": 6
         },
@@ -47,7 +47,7 @@
           "faixa_etaria": "18 anos ou mais",
           "alunos": 38,
           "frequencia_pct": 88.7,
-          "nota_media": 7.6,
+          "nota_media": 76.0,
           "saude_media": 74,
           "ocorrencias": 3
         },
@@ -55,7 +55,7 @@
           "faixa_etaria": "Até 11 anos",
           "alunos": 62,
           "frequencia_pct": 93.2,
-          "nota_media": 8.4,
+          "nota_media": 84.0,
           "saude_media": 83,
           "ocorrencias": 2
         },
@@ -63,7 +63,7 @@
           "faixa_etaria": "Idade não informada",
           "alunos": 3,
           "frequencia_pct": 85,
-          "nota_media": 7.2,
+          "nota_media": 72.0,
           "saude_media": 70,
           "ocorrencias": 0
         }

@@ -281,12 +281,14 @@ export function wrapLabel(label: string): [string] | [string, string] {
 
 type TickProps = { x?: number; y?: number; payload?: { value?: string | number } };
 
-function WrappedTick({ x = 0, y = 0, payload }: TickProps): ReactElement {
-  const lines = wrapLabel(tick(payload?.value ?? ""));
+function WrappedTick(props: TickProps): ReactElement {
+  const left = props.x ?? 0;
+  const top = props.y ?? 0;
+  const lines = wrapLabel(tick(props.payload?.value ?? ""));
   return (
-    <text fill="var(--muted-foreground)" fontSize={FONT_SIZE} textAnchor="middle" x={x} y={y}>
+    <text fill="var(--muted-foreground)" fontSize={FONT_SIZE} textAnchor="middle" x={left} y={top}>
       {lines.map((line, index) => (
-        <tspan dy={`${index === 0 ? FIRST_LINE_EM : LINE_EM}em`} key={line} x={x}>
+        <tspan dy={`${index === 0 ? FIRST_LINE_EM : LINE_EM}em`} key={line} x={left}>
           {line}
         </tspan>
       ))}
@@ -328,6 +330,8 @@ function chartModel(
     bars,
     time: categoryType === "date",
     base: HEIGHT[size],
+    series: series.length,
+    lines: series.some((one) => one.mark !== "bar"),
   });
   const left = series.filter((one) => (one.axis ?? "left") === "left");
   const right = series.filter((one) => one.axis === "right");

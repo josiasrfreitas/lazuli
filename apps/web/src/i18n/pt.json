@@ -7685,5 +7685,6 @@
   "inicioUnpin": "Desafixar do Início",
   "inicioYourCharts": "Seus gráficos",
   "inicioYourChartsDetail": "Fixados por você · personalize no topo da página",
-  "inicioHello": "Olá, {0}"
+  "inicioHello": "Olá, {0}",
+  "inicioSuggestedCharts": "Gráficos que você pode fixar"
 }

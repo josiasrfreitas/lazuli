@@ -163,26 +163,55 @@ function pinEditing(
   };
 }
 
+const SUGGESTED_TILES = 4;
+
+/**
+ * Nothing pinned: the invitation, then the first charts the profile may read as tiles that pin in
+ * one click, so the empty page already shows what it can hold instead of a blank band.
+ */
 function EmptyPins({
   hint,
+  offered,
   onAdd,
+  onPin,
   children,
 }: {
   hint: string | undefined;
+  offered: readonly PinnableView[];
   onAdd: () => void;
+  onPin: (view: PinnableView) => void;
   children: ReactNode;
 }): ReactElement {
+  const suggested = offered.slice(0, SUGGESTED_TILES);
   return (
-    <div className={cn(styles.pinsEmpty, motion.enter)}>
-      <ChartColumnBig aria-hidden="true" className={styles.pinsEmptyIcon} />
-      <div className="grid gap-1">
-        <p className={styles.pinsEmptyTitle}>{copyPt.inicioPinsEmptyTitle}</p>
-        <p className={styles.pinsEmptyText}>{hint ?? copyPt.inicioPinsEmptyText}</p>
+    <div className={cn(styles.pinsEmptyArea, motion.enter)}>
+      <div className={styles.pinsEmpty}>
+        <ChartColumnBig aria-hidden="true" className={styles.pinsEmptyIcon} />
+        <div className="grid gap-1">
+          <p className={styles.pinsEmptyTitle}>{copyPt.inicioPinsEmptyTitle}</p>
+          <p className={styles.pinsEmptyText}>{hint ?? copyPt.inicioPinsEmptyText}</p>
+        </div>
+        <Button onClick={onAdd} size="sm" variant="secondary">
+          <Plus aria-hidden="true" />
+          {copyPt.inicioAddChart}
+        </Button>
       </div>
-      <Button onClick={onAdd} size="sm" variant="secondary">
-        <Plus aria-hidden="true" />
-        {copyPt.inicioAddChart}
-      </Button>
+      {suggested.length > 0 ? (
+        <ul
+          aria-label={copyPt.inicioSuggestedCharts}
+          className={cn(styles.suggestedPins, motion.stagger)}
+        >
+          {suggested.map((view) => (
+            <li key={view.id}>
+              <button className={styles.suggestedPin} onClick={() => onPin(view)} type="button">
+                <Plus aria-hidden="true" className={styles.suggestedPinIcon} />
+                <span className={styles.suggestedPinTitle}>{view.title}</span>
+                <span className={styles.suggestedPinText}>{view.caption}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
       {children}
     </div>
   );
@@ -220,7 +249,12 @@ export function PinnedGrid({
   );
   if (pins.length === 0)
     return (
-      <EmptyPins hint={emptyHint} onAdd={() => setAdding(true)}>
+      <EmptyPins
+        hint={emptyHint}
+        offered={offered}
+        onAdd={() => setAdding(true)}
+        onPin={(view) => update((current) => addPin(current, viewPin(view)))}
+      >
         {sheet}
       </EmptyPins>
     );
