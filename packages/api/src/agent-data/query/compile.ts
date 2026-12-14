@@ -25,6 +25,7 @@ function groups(request: FactRequest): Map<string, RawBuilder<string>> {
   return result;
 }
 function schoolAtEvent(fact: Fact): ReturnType<typeof classAtDate> {
+  if (fact.name === "pagamento") return classAtDate(sql<Date>`event.payment_day`);
   if (fact.name === "rematricula") {
     return classAtDate(sql<Date>`event.origin_end`, sql`e.id=any(event.enrollment_ids)`);
   }

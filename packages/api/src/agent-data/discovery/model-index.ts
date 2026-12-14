@@ -66,6 +66,11 @@ export function factIndex(access: StaffUser): string {
     ...fields.map(
       (metric) => metric.name + ":" + metric.unit + " " + metric.description.split(". ")[0],
     ),
+    ...(fields.some((metric) => metric.name === "pagamento.recebido")
+      ? [
+          "Recebido por mês e método usa pagamento.recebido com mes,metodo. Taxa de recebimento usa div(pagamento.recebido,parcela.previsto) por mes ou turma.",
+        ]
+      : []),
     ...(fields.some((metric) => metric.name === "parcela.ticket")
       ? [
           'Receita e ticket médio por turma: groupBy ["turma"], measures ["parcela.previsto","parcela.ticket"], form "table". Sem limit ou period, salvo pedido explícito.',

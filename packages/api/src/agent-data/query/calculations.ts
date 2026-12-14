@@ -13,6 +13,9 @@ const partitions = new Map([
   ["trilha", "track_id"],
 ]);
 const raw = {
+  "pagamento.recebido": null,
+  "pagamento.pagamentos": sql`event.entry_id`,
+  "pagamento.pagadores_distintos": sql`event.paid_by`,
   "pendencia.total": null,
   "pendencia.dias_abertos": sql`event.days`,
   "pendencia.alunos_afetados": sql`event.student_id`,
