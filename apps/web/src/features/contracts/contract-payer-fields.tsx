@@ -16,6 +16,7 @@ import { trpc } from "~/lib/trpc";
 import type { FormProps } from "./contract-form-fields";
 import { PartyPicker, type ContractPartyOption } from "./party-picker";
 import { InlinePersonFields, PayerDocument } from "./contract-person-fields";
+import { payerDocumentFields } from "./contract-form-model";
 
 type PayerProps = Pick<FormProps, "fields" | "errors" | "change"> & {
   showCopyHint?: boolean;
@@ -81,8 +82,8 @@ function useCopyHint(
 }
 type Source = {
   name: string;
-  documentType?: string | null;
-  documentNumber?: string | null;
+  cpf: string;
+  rg: string;
   phone?: string | null;
   email?: string | null;
 };
@@ -92,13 +93,17 @@ function studentSource(fields: PayerProps["fields"], profile?: Profile): Source 
   if (fields.studentMode === "create")
     return {
       name: fields.studentDraftName,
-      documentType: fields.studentCpf.trim() ? "CPF" : "RG",
-      documentNumber: fields.studentCpf.trim() || fields.studentRg,
+      cpf: fields.studentCpf.trim(),
+      rg: fields.studentRg.trim(),
       phone: fields.studentPhone,
       email: fields.studentEmail,
     };
   if (profile?.id !== fields.studentId || !profile.contact) return null;
-  return { name: profile.contact.fullName, ...profile.contact };
+  return {
+    ...profile.contact,
+    name: profile.contact.fullName,
+    ...profileDocuments(profile.contact),
+  };
 }
 
 function guardianSource(fields: PayerProps["fields"], profile?: Profile): Source | null {
@@ -106,21 +111,35 @@ function guardianSource(fields: PayerProps["fields"], profile?: Profile): Source
     if (fields.studentGuardianMode !== "create") return null;
     return {
       name: fields.studentGuardianName,
-      documentType: fields.studentGuardianCpf.trim() ? "CPF" : "RG",
-      documentNumber: fields.studentGuardianCpf.trim() || fields.studentGuardianRg,
+      cpf: fields.studentGuardianCpf.trim(),
+      rg: fields.studentGuardianRg.trim(),
       phone: fields.studentGuardianPhone,
       email: fields.studentGuardianEmail,
     };
   }
   if (profile?.id !== fields.studentId || !profile.guardian) return null;
-  return { name: profile.guardian.fullName, ...profile.guardian };
+  return {
+    ...profile.guardian,
+    name: profile.guardian.fullName,
+    ...profileDocuments(profile.guardian),
+  };
+}
+
+/** Profiles carry CPF and RG apart; older reads only the document pair. */
+function profileDocuments(person: {
+  cpf?: string | null;
+  rg?: string | null;
+  documentType: string | null;
+  documentNumber: string | null;
+}): { cpf: string; rg: string } {
+  const pair = payerDocumentFields(person);
+  return { cpf: person.cpf ?? pair.payerCpf, rg: person.rg ?? pair.payerRg };
 }
 
 function hasCompleteContact(source: Source): boolean {
   return Boolean(
     source.name.trim() &&
-    source.documentType?.trim() &&
-    source.documentNumber?.trim() &&
+    (source.cpf || source.rg) &&
     (source.phone?.trim() || source.email?.trim()),
   );
 }
@@ -216,8 +235,8 @@ function copyPayer({
   change("payerId", "");
   change("payerLabel", "");
   change("payerName", source.name);
-  change("payerDocumentType", source.documentType ?? "");
-  change("payerDocumentNumber", source.documentNumber ?? "");
+  change("payerCpf", source.cpf);
+  change("payerRg", source.rg);
   change("payerPhone", source.phone ?? "");
   change("payerEmail", source.email ?? "");
   onCopyComplete(hasCompleteContact(source));
@@ -228,8 +247,8 @@ function clearPayer(change: PayerProps["change"]): void {
   change("payerId", "");
   change("payerLabel", "");
   change("payerName", "");
-  change("payerDocumentType", "");
-  change("payerDocumentNumber", "");
+  change("payerCpf", "");
+  change("payerRg", "");
   change("payerPhone", "");
   change("payerEmail", "");
 }
@@ -239,7 +258,11 @@ function payerTag(
   copiedComplete: boolean,
 ): SearchSelectOption | null {
   if (!copiedComplete || fields.payerMode !== "create") return null;
-  return { id: "copied-payer", label: fields.payerName, document: fields.payerDocumentNumber };
+  return {
+    id: "copied-payer",
+    label: fields.payerName,
+    document: fields.payerCpf || fields.payerRg,
+  };
 }
 
 type PickerProps = PayerProps & {
@@ -326,8 +349,13 @@ function applyPayerOption(option: ContractPartyOption | null, change: PayerProps
 
 function applyPayerContact(option: ContractPartyOption, change: PayerProps["change"]): void {
   change("payerName", option.label);
-  change("payerDocumentType", option.documentType ?? "");
-  change("payerDocumentNumber", option.document ?? "");
+  const documents = payerDocumentFields({
+    documentType: option.documentType,
+    documentNumber: option.document,
+    additionalRg: option.additionalRg,
+  });
+  change("payerCpf", documents.payerCpf);
+  change("payerRg", documents.payerRg);
   change("payerPhone", option.phone ?? "");
   change("payerEmail", option.email ?? "");
 }
@@ -367,7 +395,7 @@ export function ContractPayerFields({
   }
   return (
     <div className="space-y-3">
-      <FormRow columns={showDraftFields ? 2 : 1}>
+      <FormRow columns={showDraftFields ? 3 : 1}>
         <PayerControl
           {...{ fields, errors, tag, showCopy, showCopyHint, expanded, setCopiedComplete }}
           change={edit}
@@ -432,6 +460,12 @@ function payerFieldVisibility(
   return { tag, showCopy, showDraftFields };
 }
 
+function payerDocumentsLabel(fields: PayerProps["fields"]): string {
+  return [fields.payerCpf && `CPF ${fields.payerCpf}`, fields.payerRg && `RG ${fields.payerRg}`]
+    .filter(Boolean)
+    .join(" · ");
+}
+
 function SelectedPayerDetails({
   fields,
   onClear,
@@ -443,7 +477,7 @@ function SelectedPayerDetails({
     <div className="space-y-3">
       <FormRow columns={2}>
         <PayerValue label={copyPt.payerName} value={fields.payerName} onClear={onClear} />
-        <PayerValue label={copyPt.cpfOrRg} value={fields.payerDocumentNumber} />
+        <PayerValue label={copyPt.cpfOrRg} value={payerDocumentsLabel(fields)} />
       </FormRow>
       <FormRow columns={2}>
         <PayerValue label={copyPt.phone} value={fields.payerPhone} />

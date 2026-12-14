@@ -233,10 +233,14 @@ export const dueDaySchema = z.union([
   z.literal(FINANCE_DUE_DAY_TWENTY_FIFTH),
 ]);
 
+const PAYER_ADDITIONAL_RG_MESSAGE = "Informe o RG no lugar do CPF quando o pagador não tiver CPF.";
+
 const payerCreateFields = {
   name: requiredText,
   documentType: documentTypeSchema.nullish(),
   documentNumber: z.string().trim().min(1, "Informe o número do documento.").nullish(),
+  /** RG kept beside a CPF; a payer with only RG keeps it in the document pair. */
+  additionalRg: optionalText,
   phone: optionalText,
   email: optionalText,
 };
@@ -255,6 +259,10 @@ export const payerCreateInputSchema = z
   .refine((payer) => !payer.documentNumber || Boolean(payer.documentType), {
     path: ["documentType"],
     message: DOCUMENT_NUMBER_REQUIRES_TYPE_MESSAGE,
+  })
+  .refine((payer) => !payer.additionalRg || payer.documentType === "CPF", {
+    path: ["additionalRg"],
+    message: PAYER_ADDITIONAL_RG_MESSAGE,
   });
 
 const existingPayerInputSchema = z

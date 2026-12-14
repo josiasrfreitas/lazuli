@@ -90,7 +90,7 @@ void it("uses the existing name search with one guardian copy action and no extr
   assert.match(markup, /role="combobox"/u);
   assert.match(markup, /aria-label="Copiar responsável para pagador"/u);
   assert.doesNotMatch(markup, /Copiar aluno para pagador|Novo pagador|Já cadastrado/u);
-  assert.doesNotMatch(markup, /name="payerPhone"|name="payerEmail"|name="payerDocumentNumber"/u);
+  assert.doesNotMatch(markup, /name="payerPhone"|name="payerEmail"|name="payerCpf"/u);
   const adult = render({}, { ...initialNewStudentState.fields, fullName: "Ana Souza" });
   assert.match(adult, /aria-label="Copiar aluno para pagador"/u);
   assert.doesNotMatch(adult, /Copiar responsável para pagador/u);
@@ -112,7 +112,7 @@ void it("shows only the selected payer tag and hides its editable details and co
   assert.match(markup, /Remover Maria Souza/u);
   assert.doesNotMatch(
     markup,
-    /name="payerSearch"|name="payerPhone"|name="payerEmail"|name="payerDocumentNumber"/u,
+    /name="payerSearch"|name="payerPhone"|name="payerEmail"|name="payerCpf"/u,
   );
   assert.doesNotMatch(markup, /Copiar responsável para pagador|Copiar aluno para pagador/u);
 });
@@ -126,7 +126,7 @@ void it("reveals document and contact fields only while creating a payer with th
       submissionError: "",
     },
   });
-  for (const name of ["payerSearch", "payerDocumentNumber", "payerPhone", "payerEmail"])
+  for (const name of ["payerSearch", "payerCpf", "payerRg", "payerPhone", "payerEmail"])
     assert.match(markup, new RegExp(`name="${name}"`));
   assert.match(markup, /aria-label="Copiar responsável para pagador"/u);
 });

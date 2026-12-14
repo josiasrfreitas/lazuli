@@ -6,6 +6,7 @@ import {
   createMonthlyContractInputSchema,
   listContractsInputSchema,
 } from "../src/contracts.js";
+import { payerCreateInputSchema } from "../src/finance.js";
 
 const VALID_INPUT = {
   commandId: "00000000-0000-4000-8000-000000000001",
@@ -327,5 +328,35 @@ void describe("book schedule payment method", () => {
       assert.equal(result.success, false);
       assert.match(result.error?.issues[0]?.message ?? "", /forma de pagamento/);
     }
+  });
+});
+
+void describe("payer documents", () => {
+  const payer = { name: "Maria", phone: "(11) 91234-5678" };
+
+  void it("accepts an RG beside a CPF", () => {
+    const parsed = payerCreateInputSchema.safeParse({
+      ...payer,
+      documentType: "CPF",
+      documentNumber: "529.982.247-25",
+      additionalRg: "12.345.678-X",
+    });
+    assert.equal(parsed.success, true);
+  });
+
+  void it("keeps an RG without CPF in the document pair", () => {
+    assert.equal(
+      payerCreateInputSchema.safeParse({ ...payer, documentType: "RG", documentNumber: "1234567" })
+        .success,
+      true,
+    );
+    const misplaced = payerCreateInputSchema.safeParse({
+      ...payer,
+      documentType: "RG",
+      documentNumber: "1234567",
+      additionalRg: "7654321",
+    });
+    assert.equal(misplaced.success, false);
+    assert.deepEqual(misplaced.error?.issues[0]?.path, ["additionalRg"]);
   });
 });

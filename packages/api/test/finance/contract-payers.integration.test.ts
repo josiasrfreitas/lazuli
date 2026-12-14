@@ -214,3 +214,30 @@ async function assertCreatedPayer(
   assert.equal(payer.updatedById, ADMIN.id);
   return payer;
 }
+
+void it("keeps a payer CPF in the document pair and the RG beside it", async () => {
+  const values = await contractPayerFixture(`${PREFIX}documents `);
+  const contract = await db.$transaction((tx) =>
+    finance(tx, ADMIN.id).createMonthlyContract({
+      ...values,
+      newPayer: {
+        ...values.newPayer,
+        documentType: "CPF",
+        documentNumber: "529.982.247-25",
+        additionalRg: "12.345.678-X",
+      },
+    }),
+  );
+  const payer = await db.payer.findUniqueOrThrow({ where: { id: contract.payer.id } });
+  assert.deepEqual(
+    [payer.documentType, payer.documentNumber, payer.additionalRg],
+    ["CPF", "529.982.247-25", "12.345.678-X"],
+  );
+  const found = await finance(db, ADMIN.id).searchContractParties(payer.name);
+  const row = found.payers.find((item) => item.id === payer.id);
+  assert.equal(row?.additionalRg, "12.345.678-X");
+  assert.equal(
+    row?.detail,
+    "CPF 529.982.247-25 · RG 12.345.678-X · (11) 91234-5678 · maria@example.com",
+  );
+});

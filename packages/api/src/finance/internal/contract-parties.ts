@@ -47,6 +47,7 @@ async function findContractPayers(
     email: string | null;
     documentType: string | null;
     documentNumber: string | null;
+    additionalRg: string | null;
   }>
 > {
   return database.payer.findMany({
@@ -58,6 +59,7 @@ async function findContractPayers(
       email: true,
       documentType: true,
       documentNumber: true,
+      additionalRg: true,
     },
     orderBy: [{ name: "asc" }, { id: "asc" }],
     take: 20,
@@ -74,6 +76,7 @@ export async function searchContractParties(
     name: string;
     document: string | null;
     documentType: string | null;
+    additionalRg: string | null;
     phone: string | null;
     email: string | null;
     detail: string;
@@ -94,10 +97,12 @@ export async function searchContractParties(
       name: row.name,
       document: row.documentNumber,
       documentType: row.documentType,
+      additionalRg: row.additionalRg,
       phone: row.phone,
       email: row.email,
       detail: [
         row.documentType && row.documentNumber ? `${row.documentType} ${row.documentNumber}` : null,
+        row.additionalRg ? `RG ${row.additionalRg}` : null,
         row.phone,
         row.email,
       ]

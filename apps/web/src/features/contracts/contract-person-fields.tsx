@@ -2,7 +2,7 @@
 import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
 import { FormRow } from "@lazuli/ui";
-import { PersonDocumentField } from "~/components/person-document-field";
+import { IdentityDocuments } from "~/components/identity-documents";
 import { maskPhoneBR } from "~/lib/masks";
 import type { FormProps } from "./contract-form-fields";
 import { TextField } from "./contract-text-field";
@@ -14,25 +14,24 @@ const PERSON_FIELDS = {
     email: "studentEmail",
   },
   payer: {
-    documentType: "payerDocumentType",
-    documentNumber: "payerDocumentNumber",
+    cpf: "payerCpf",
+    rg: "payerRg",
     phone: "payerPhone",
     email: "payerEmail",
   },
 } as const;
 
 export function PayerDocument({ fields, errors, change }: Omit<PersonProps, "kind">): ReactElement {
-  const names = PERSON_FIELDS.payer;
+  const { cpf, rg } = PERSON_FIELDS.payer;
   return (
-    <PersonDocumentField
-      required
-      name={names.documentNumber}
-      value={fields[names.documentNumber]}
-      error={errors[names.documentNumber] ?? errors[names.documentType]}
-      onChange={(document) => {
-        change(names.documentNumber, document.documentNumber);
-        change(names.documentType, document.documentType ?? "");
+    <IdentityDocuments
+      cpf={{
+        name: cpf,
+        value: fields[cpf],
+        error: errors[cpf],
+        change: (value) => change(cpf, value),
       }}
+      rg={{ name: rg, value: fields[rg], error: errors[rg], change: (value) => change(rg, value) }}
     />
   );
 }
