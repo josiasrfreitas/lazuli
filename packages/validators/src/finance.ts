@@ -441,3 +441,24 @@ const MAX_REPORT_YEAR = 2100;
 export const contractClosingsInputSchema = z
   .object({ year: z.number().int().min(MIN_REPORT_YEAR).max(MAX_REPORT_YEAR) })
   .strict();
+
+export const MAX_MONTH_SPAN = 36;
+const MONTHS_IN_YEAR = 12;
+const MONTH = /^20\d{2}-(0[1-9]|1[0-2])$/u;
+
+function monthIndex(month: string): number {
+  const [year, number] = month.split("-").map(Number) as [number, number];
+  return year * MONTHS_IN_YEAR + number;
+}
+
+export const monthRange = z
+  .object({
+    from: z.string().regex(MONTH, "use AAAA-MM"),
+    to: z.string().regex(MONTH, "use AAAA-MM"),
+  })
+  .strict()
+  .refine(({ from, to }) => from <= to, "o período começa depois de terminar")
+  .refine(
+    ({ from, to }) => monthIndex(to) - monthIndex(from) < MAX_MONTH_SPAN,
+    `o período pode ter no máximo ${MAX_MONTH_SPAN} meses`,
+  );
