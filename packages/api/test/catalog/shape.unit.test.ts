@@ -57,7 +57,6 @@ void describe("what the model receives", () => {
         modelReceivesRows({
           aggregated: true,
           rows: rowsOf(rowCount),
-          groupSizeMeasure: "alunos",
           columns,
         }),
       ),
@@ -70,7 +69,6 @@ void describe("what the model receives", () => {
       modelReceivesRows({
         aggregated: true,
         rows: rowsOf(3),
-        groupSizeMeasure: "alunos",
         columns: [STUDENT, AMOUNT],
       }),
       false,
@@ -79,7 +77,6 @@ void describe("what the model receives", () => {
       modelReceivesRows({
         aggregated: false,
         rows: rowsOf(3),
-        groupSizeMeasure: "alunos",
         columns: [CLASS, AMOUNT],
       }),
       false,
@@ -150,14 +147,13 @@ void describe("what the model receives", () => {
         item: "x",
         period: { kind: "none" },
         aggregated: true,
-        groupSizeMeasure: "alunos",
         columns: [STUDENT, AMOUNT],
         rows,
       });
       const text = JSON.stringify(view);
 
       assert.equal(text.includes("Pessoa"), false, `${count} rows`);
-      assert.equal(view.columns[0]!.distinct, count);
+      assert.equal(view.columns[0]!.distinct, undefined);
       assert.equal(view.rows, undefined);
     }
   });
@@ -168,7 +164,6 @@ void describe("what the model receives", () => {
       item: "x",
       period: { kind: "none" },
       aggregated: true,
-      groupSizeMeasure: "alunos",
       columns: [CLASS, AMOUNT],
       rows,
     });
@@ -200,7 +195,7 @@ void describe("questions about one person", () => {
     assert.equal(result.model.rows, undefined);
   });
 
-  void it("withholds grouped rows when the item has no people count", async () => {
+  void it("shares controlled groups without a people count", async () => {
     const result = await runCatalogItem(sessionFor("ADMIN", { client: "chat" }), {
       item: personLevelItem,
       input: { groupBy: ["turma"] },
@@ -209,90 +204,29 @@ void describe("questions about one person", () => {
     assert.equal(result.status, "ok");
     if (result.status !== "ok") return;
     assert.equal(result.rows.length, 2);
-    assert.equal(result.model.rows, undefined);
+    assert.deepEqual(result.model.rows, result.rows);
   });
 });
 
-void describe("minimum group size for the model", () => {
-  for (const size of [1, 4, 5, 6]) {
-    void it(`checks rows and totals for one group of size ${size}`, () => {
-      const rows = [{ alunos: size, valor: 20 }];
-      const view = modelView({
-        item: "x",
-        period: { kind: "none" },
-        aggregated: true,
-        columns: [AMOUNT],
-        rows,
-        groupSizeMeasure: "alunos",
-      });
-      assert.equal(view.columns[0]?.sum, size < 5 ? undefined : 20);
-      assert.equal(view.columns[0]?.mean, size < 5 ? undefined : 20);
-      assert.deepEqual(view.rows, size < 5 ? undefined : [{ valor: 20 }]);
-      assert.equal(view.columns[0]?.min, size < 5 ? undefined : 20);
-      assert.equal(view.columns[0]?.max, size < 5 ? undefined : 20);
-    });
-  }
-
-  for (const count of [4, 5]) {
-    void it(`checks totals for ${count} rows without a size measure`, () => {
-      const view = modelView({
-        item: "x",
-        period: { kind: "none" },
-        aggregated: true,
-        columns: [AMOUNT],
-        rows: rowsOf(count),
-      });
-      assert.equal(view.rows, undefined);
-      assert.equal(view.columns[0]?.sum, count === 5 ? 10 : undefined);
-      assert.equal(view.columns[0]?.mean, count === 5 ? 2 : undefined);
-      assert.equal(view.columns[0]?.min, undefined);
-      assert.equal(view.columns[0]?.max, undefined);
-    });
-  }
-
-  void it("keeps only metadata when one observation contributes to a numeric column", () => {
+void describe("aggregate projection", () => {
+  void it("summarizes the only non-null contribution", () => {
     const view = modelView({
       item: "x",
       period: { kind: "none" },
       aggregated: true,
       columns: [AMOUNT],
-      groupSizeMeasure: "alunos",
-      rows: [
-        { alunos: 1, valor: 10 },
-        { alunos: 8, valor: null },
-      ],
+      rows: [{ valor: 10 }, { valor: null }],
     });
-    assert.deepEqual(view.columns, [{ label: "Valor", type: "money", nulls: 1 }]);
-  });
-
-  void it("limits school-wide rows to 50 even without a size measure", () => {
-    const school = { aggregated: true, population: "school", columns: [MONTH, AMOUNT] } as const;
-    assert.equal(modelReceivesRows({ ...school, rows: rowsOf(50) }), true);
-    assert.equal(modelReceivesRows({ ...school, rows: rowsOf(51) }), false);
-  });
-
-  void it("withholds rows, values and extrema without a declared size measure", () => {
-    assert.equal(modelReceivesRows({ aggregated: true, columns: [AMOUNT], rows: [] }), false);
-    const view = modelView({
-      item: "x",
-      period: { kind: "none" },
-      aggregated: true,
-      columns: [AMOUNT, MONTH],
-      rows: [{ alunos: 50, valor: 12, mes: "2026-01" }],
-    });
-    assert.equal(view.rows, undefined);
-    assert.equal(view.columns[0]?.min, undefined);
-    assert.equal(view.columns[0]?.max, undefined);
-    assert.equal(view.columns[1]?.top, undefined);
-    assert.equal(view.columns[1]?.min, undefined);
-    assert.equal(view.columns[1]?.max, undefined);
+    assert.equal(view.columns[0]?.sum, 10);
+    assert.equal(view.columns[0]?.mean, 10);
+    assert.equal(view.columns[0]?.nulls, 1);
+    assert.deepEqual(view.rows, [{ valor: 10 }, { valor: null }]);
   });
 
   void it("checks every group and summarizes before sorting and limiting to one row", async () => {
     const result = await runCatalogItem(sessionFor("SYSTEM_ADMIN", { client: "app" }), {
       item: {
         ...pendingItem,
-        groupSizeMeasure: "alunos",
         run: () =>
           Promise.resolve({
             period: { kind: "none" },
@@ -307,11 +241,11 @@ void describe("minimum group size for the model", () => {
     assert.equal(result.status, "ok");
     if (result.status !== "ok") return;
     assert.deepEqual(result.rows, [{ turma: "B", alunos: 6 }]);
-    assert.equal(result.model.rows, undefined);
+    assert.deepEqual(result.model.rows, result.rows);
     assert.equal(result.model.rowCount, 2);
     assert.equal(result.model.columns[1]?.sum, 10);
-    assert.equal(result.model.columns[1]?.min, undefined);
-    assert.equal(result.model.columns[1]?.max, undefined);
+    assert.equal(result.model.columns[1]?.min, 4);
+    assert.equal(result.model.columns[1]?.max, 6);
   });
 });
 
@@ -356,7 +290,6 @@ void it("counts only sanitized observations for summaries and rows", () => {
       aggregated: true,
       item: "demo",
       columns: [AMOUNT],
-      groupSizeMeasure: "alunos",
       period: { kind: "none" as const },
       rows: [
         { alunos: 1, valor: 123 },
@@ -364,11 +297,9 @@ void it("counts only sanitized observations for summaries and rows", () => {
       ],
     };
     const view = modelView(data);
-    assert.equal(view.rows, undefined);
-    assert.deepEqual(view.columns, [{ label: "Valor", type: "money", nulls: 1 }]);
-    const school = modelView({ ...data, population: "school" });
-    assert.deepEqual(school.rows, [{ valor: 123 }, { valor: null }]);
-    assert.deepEqual(school.columns, view.columns);
+    assert.deepEqual(view.rows, [{ valor: 123 }, { valor: null }]);
+    assert.equal(view.columns[0]?.sum, 123);
+    assert.equal(view.columns[0]?.nulls, 1);
   }
 });
 

@@ -151,7 +151,7 @@ void describe("active installment fixtures", () => {
     assert.equal(filteredWhole.model.rows, undefined);
     assert.equal(filteredWhole.model.columns[0]!.sum, undefined);
     const mixed = await query({ groupBy: ["mes"] });
-    assert.equal(mixed.model.rows, undefined);
+    assert.deepEqual(mixed.model.rows, mixed.rows);
     const filtered = (value: string): Promise<Success> =>
       query({ filters: [{ column: "pagador", operator: "eq", value }] });
     const one = await filtered(payerId);
@@ -268,7 +268,8 @@ void it("assigns a due-date class once even when two enrollments overlap", async
     assert.equal(full.rows[0]!.turma, "Várias turmas");
     assert.equal(full.model.rows, undefined);
     assert.deepEqual(many.rows, [{ turma: "Várias turmas", previsto: 100 }]);
-    assert.deepEqual(many.model, one.model);
+    assert.deepEqual(one.model.rows, one.rows);
+    assert.deepEqual(many.model.rows, many.rows);
     await db.enrollment.update({
       where: { id: enrollment.id },
       data: { entryDate: new Date("2026-02-10"), exitDate: entryDate, exitReason: "TRANSFERRED" },

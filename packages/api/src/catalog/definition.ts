@@ -35,13 +35,13 @@ export type ColumnDeclaration = {
   label: string;
   /**
    * The column names a student, guardian or staff member. Its values never reach the model: the
-   * shape reports only how many distinct values it has, and a result holding it sends no rows.
+   * model receives only column metadata for a result holding it.
    */
   identifiesPerson?: true;
   /** Extra capabilities to see this column; a caller lacking one gets the result without it. */
   requires?: readonly Capability[];
 } &
-  // School-defined category labels are free text. Only fixed codes/labels may reach the model.
+  // Controlled categories include approved school configuration labels. Personal text stays local.
   (
     | { type: "category"; source: "controlled" | "free-text" }
     | { type: Exclude<ColumnType, "category"> }
@@ -65,6 +65,7 @@ export type DerivedColumnDeclaration = Omit<ColumnDeclaration, "type" | "identif
 };
 
 export type FilterDeclaration = {
+  identifiesPerson?: true;
   label: string;
   /** Accepted values; absent means free text (up to 100 characters). */
   values?: readonly [string, ...string[]];
@@ -145,8 +146,8 @@ export type CatalogItem = {
   filters: Readonly<Record<string, FilterDeclaration>>;
   /** Reviewed exception for whole-school totals, grouped only by calendar month. */
   population?: "school";
-  /** Measure counting people behind each group. Omit when no reliable count exists. */
-  groupSizeMeasure?: string;
+  /** A single aggregate without grouping dimensions. */
+  scalar?: true;
   measures: Readonly<Record<string, ColumnDeclaration & { additive?: true }>>;
   derived?: Readonly<Record<string, DerivedColumnDeclaration>>;
   /**
@@ -178,6 +179,8 @@ function validateSchoolPopulation(item: CatalogItem): void {
 
 /** Validate declarations when registering items, before any request. */
 export function defineCatalogItem(item: CatalogItem): CatalogItem {
+  if (item.scalar && Object.keys(item.dimensions).length > 0)
+    throw new Error("A scalar cannot have dimensions");
   if (item.population === "school") validateSchoolPopulation(item);
   return item;
 }

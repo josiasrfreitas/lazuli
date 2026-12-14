@@ -11,7 +11,6 @@ export const saldoVencido = defineCatalogItem({
   dimensions: { posicao: { label: "Posição", type: "date" } },
   groupBy: { default: ["posicao"], min: 1, max: 1 },
   filters: {},
-  groupSizeMeasure: "pagadores",
   measures: {
     saldo: { label: "Saldo", type: "money" },
     pagadores: { label: "Pagadores", type: "number" },

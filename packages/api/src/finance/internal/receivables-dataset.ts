@@ -50,11 +50,9 @@ export async function readReceivablesDataset(tx: FinanceDatabase): Promise<Row[]
   });
   const groups = request.groupBy.map((key) => dimensions[key]);
   if (request.groupBy.includes("pagador")) groups.push(sql<string>`"payerId"`);
-  const selected = new Set(request.measures);
-  selected.add("pagadores");
   const projection = [
     ...request.groupBy.map((key) => dimensions[key].as(key)),
-    ...[...selected].map((key) => measures[key].as(key)),
+    ...request.measures.map((key) => measures[key].as(key)),
   ];
   let query = ledger.selectFrom("ledger").select(projection).where("status", "!=", "WAIVED");
   if (request.groupBy.includes("pagador")) query = query.select("payerId as pagador_id");

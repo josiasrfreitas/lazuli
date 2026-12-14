@@ -27,25 +27,28 @@ void it("refuses historical periods, time axes, mixed facts and inaccessible que
   }
   assert.equal(validateFacts({ ...identity, staffUser: staff("TEACHER") }, base), null);
 });
-void it("keeps people, days and small counts out of the model", () => {
+void it("shares small queue counts while keeping people and days local", () => {
   const request = validateFacts(identity, {
     ...base,
     measures: ["pendencia.total", "pendencia.dias_abertos"],
   });
   assert.ok(request);
   const result = projectFacts(request, [
-    { grupo: "Score baixo", "pendencia.total": 7, "pendencia.dias_abertos": 31, _size: 5 },
-    { grupo: "Turmas sem docente", "pendencia.total": 6, "pendencia.dias_abertos": 92, _size: 4 },
+    { grupo: "Score baixo", "pendencia.total": 7, "pendencia.dias_abertos": 31 },
+    { grupo: "Turmas sem docente", "pendencia.total": 1, "pendencia.dias_abertos": 92 },
   ]);
   assert.equal(result.status, "ok");
   assert.equal(result.rows.length, 2);
-  assert.deepEqual(result.model.rows, [{ grupo: "Score baixo", "pendencia.total": 7 }]);
-  assert.ok(!JSON.stringify(result.model).includes("Turmas sem docente"));
+  assert.deepEqual(result.model.rows, [
+    { grupo: "Score baixo", "pendencia.total": 7 },
+    { grupo: "Turmas sem docente", "pendencia.total": 1 },
+  ]);
+  assert.doesNotMatch(JSON.stringify(result.model), /dias_abertos|Dias em aberto/u);
   for (const name of ["aluno", "docente_responsavel"]) {
     const local = validateFacts(identity, { ...base, groupBy: [name] });
     assert.ok(local);
     const projected = projectFacts(local, [
-      { [name]: "Pessoa de teste", [name + "_id"]: "local", "pendencia.total": 9, _size: 9 },
+      { [name]: "Pessoa de teste", [name + "_id"]: "local", "pendencia.total": 9 },
     ]);
     assert.equal(projected.status, "ok");
     assert.equal(projected.rows[0]?.[name], "Pessoa de teste");

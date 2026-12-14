@@ -79,12 +79,22 @@ type ReadContext = {
   title: string;
   auditItems: readonly (CatalogEntry & { allowed: boolean })[];
 };
+function stopForPerson(plan: Plan | undefined, { auditItems, raw }: ReadContext): void {
+  const filters = raw.input?.filters;
+  const item = auditItems.find((candidate) => candidate.key === raw.key);
+  if (!plan || !item || !filters || typeof filters !== "object") return;
+  if (item.filters.some((field) => field.identifiesPerson && Object.hasOwn(filters, field.name)))
+    plan.selected = true;
+}
+
 async function publishRead(
   options: Options,
   context: ReadContext & { abortSignal: AbortSignal | undefined },
 ): Promise<QueryOutputs["forModel"]> {
   const { id, title, raw, abortSignal } = context;
   abortSignal?.throwIfAborted();
+  // Decide before resolving names, including failed lookups and empty results.
+  stopForPerson(options.plan, context);
   options.writer.write({ type: catalogPart, id, data: { title } });
   // The SDK can finish the stream before an in-flight read settles.
   const fail = (): void =>
@@ -105,7 +115,7 @@ async function publishRead(
     });
     abortSignal?.throwIfAborted();
     const result = output.forInterface;
-    if (options.plan?.selected) {
+    if (raw.key === "recebiveis") {
       options.writer.write({ type: catalogPart, id, data: { title, result } });
     } else {
       publishFixed(options, { ...context, result });
@@ -119,13 +129,27 @@ async function publishRead(
   }
 }
 
+// Called only after strict catalog validation and authorization.
+function auditInput({ filters, groupBy, sort, limit, period }: Input["input"]): Input["input"] {
+  return {
+    ...(filters ? { filters: Object.keys(filters) } : {}),
+    ...(groupBy ? { groupBy } : {}),
+    ...(sort ? { sort } : {}),
+    ...(limit ? { limit } : {}),
+    ...(period ? { hasPeriod: true } : {}),
+  };
+}
+
 function callRecord(
   result: Result,
   { item, raw }: { item: CatalogEntry | undefined; raw: Input },
 ): ChatToolCallRecord {
   return {
     toolName: item?.key ?? "consultar",
-    input: result.status === "ok" ? { input: raw.input, rowCount: result.model.rowCount } : {},
+    input:
+      result.status === "ok"
+        ? { input: auditInput(raw.input), rowCount: result.model.rowCount }
+        : {},
     outcome: result.status === "denied" || result.status === "ok" ? result.status : "error",
     dataClass: result.status === "denied" ? result.dataClass : (item?.requires[0] ?? null),
   };

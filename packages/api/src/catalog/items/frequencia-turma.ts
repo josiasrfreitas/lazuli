@@ -9,7 +9,7 @@ export const frequenciaTurma = defineCatalogItem({
   requires: [],
   period: "none",
   dimensions: {
-    turma: { label: "Turma", type: "category", source: "free-text" },
+    turma: { label: "Turma", type: "category", source: "controlled" },
     semana: { label: "Semana", type: "date" },
   },
   groupBy: { default: ["turma", "semana"], min: 2, max: 2 },

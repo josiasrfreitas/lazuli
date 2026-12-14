@@ -50,8 +50,6 @@ function aggregate(
   // Keep snapshot positions server-side to account for filters, entity joins and limits.
   if (fact.name === "pendencia")
     projection.push(sql`string_agg(event.position::text,',') as _positions`);
-  const person = identityKey(fact);
-  projection.push(sql`count(distinct ${person})::int as ${sql.id("_size_" + fact.name)}`);
   const where = [sql`true`];
   const requiresEnrollment = needsEnrollment(fact);
   if (requiresEnrollment) where.push(sql`school.matches=1`);
@@ -90,16 +88,13 @@ export async function readFacts(
   // Billing filters restrict the visible tuples to keys with matching charges.
   const join = request.filters.length > 0 ? sql`left join` : sql`full join`;
   for (const next of tables.slice(1)) joined = sql`${joined} ${join} ${next} ${using}`;
-  const sizes = sources.map((fact) => sql`coalesce(${sql.id("_size_" + fact.name)},0)`);
-  const size = sql`least(${sql.join(sizes)})`;
-  const projections = [sql`*`, sql`${size} as "_size"`];
+  const projections = [sql`*`];
   let grouping = sql``;
   if (plan.columns.length > 0) {
     projections.splice(
       0,
-      2,
+      1,
       ...dimensions,
-      sql`max(${size}) as "_size"`,
       ...(scope.pending ? [sql`max(_positions) as _positions`] : []),
       ...request.measures.map((name) => sql`max(${sql.id(name)}) as ${sql.id(name)}`),
       ...plan.columns.map((column) => sql`(${column.fragment})::float8 as ${sql.id(column.as)}`),
@@ -162,10 +157,6 @@ function needsClass(fact: Fact, dimensions: Map<string, RawBuilder<string>>): bo
       (["turma", "estagio", "trilha", "situacao_turma"].some((name) => dimensions.has(name)) ||
         (!isSnapshot(fact) && dimensions.has("faixa_etaria"))))
   );
-}
-function identityKey(fact: Fact): RawBuilder<string | null> {
-  if (fact.name === "interessado") return sql`coalesce(event.student_id,event.id)`;
-  return fact.name === "parcela" ? sql`event.payer_id` : sql`event.student_id`;
 }
 function needsEnrollment(fact: Fact): boolean {
   return fact.name === "matricula" || fact.name === "chamada";

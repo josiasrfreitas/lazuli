@@ -9,12 +9,11 @@ export const usoEstagios = defineCatalogItem({
   requires: [],
   period: "none",
   dimensions: {
-    trilha: { label: "Trilha", type: "category", source: "free-text" },
-    estagio: { label: "Estágio", type: "category", source: "free-text" },
+    trilha: { label: "Trilha", type: "category", source: "controlled" },
+    estagio: { label: "Estágio", type: "category", source: "controlled" },
   },
   groupBy: { default: ["trilha", "estagio"], min: 2, max: 2 },
   filters: {},
-  groupSizeMeasure: "alunos",
   measures: {
     turmas: { label: "Turmas", type: "number" },
     alunos: { label: "Alunos", type: "number" },

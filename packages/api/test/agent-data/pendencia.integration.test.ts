@@ -29,6 +29,7 @@ for (const role of ["SYSTEM_ADMIN", "COORDINATOR", "SECRETARY"] as const) {
         " ms",
     );
     assert.ok(!result.model.unavailable);
+    assert.deepEqual(result.model.rows, result.rows);
     if (role === "SYSTEM_ADMIN") assert.ok(!result.analysis?.coverage);
     assert.deepEqual(
       Object.fromEntries(result.rows.map((row) => [row.grupo, row["pendencia.total"]])),
@@ -71,6 +72,7 @@ void it("recovers from a failed queue inside the read-only transaction", async (
     const answer = projectFacts({ ...request, pending: snapshot }, rows);
     assert.equal(answer.status, "ok");
     assert.deepEqual(answer.rows, [{ "pendencia.total": snapshot.rows.length }]);
+    assert.deepEqual(answer.model.rows, answer.rows);
     assert.deepEqual(answer.analysis?.coverage?.unavailable, ["Score baixo"]);
     assert.deepEqual(answer.analysis.coverage.filtered, []);
     await assert.rejects(

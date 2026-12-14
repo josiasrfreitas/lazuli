@@ -169,21 +169,80 @@ void it("checks fact membership and all ten expression functions against selecte
     assert.equal(validateFacts(identity, { ...base, expressions: [{ as: "valor", expr }] }), null);
   }
 });
-void it("checks every contributing population before limiting the provider projection", () => {
+void it("shares small months and summarizes the whole result before limiting", () => {
   const request = validateFacts(
     { client: "chat", staffUser: staff("ADMIN") },
     { dataset: "recebiveis", groupBy: ["mes"], measures: ["chamada.presencas"], limit: 1 },
   );
   assert.ok(request);
-  const first = { mes: "2026-01", "chamada.presencas": 8, _size: 5 };
+  const first = { mes: "2026-01", "chamada.presencas": 8 };
   const eligible = projectFacts(request, [first]);
   assert.equal(eligible.status, "ok");
   assert.deepEqual(eligible.model.rows, [{ mes: "2026-01", "chamada.presencas": 8 }]);
-  const mixed = projectFacts(request, [
-    first,
-    { mes: "2026-02", "chamada.presencas": 9, _size: 4 },
-  ]);
+  const mixed = projectFacts(request, [first, { mes: "2026-02", "chamada.presencas": 9 }]);
   assert.equal(mixed.status, "ok");
-  assert.equal(mixed.model.rows, undefined);
-  assert.equal(mixed.model.rowCount, 0);
+  assert.deepEqual(mixed.model.rows, [first]);
+  assert.equal(mixed.model.rowCount, 2);
+});
+
+void it("projects single-person snapshots and configured categories without hidden keys", () => {
+  const identity = { client: "chat", staffUser: staff("ADMIN") } as const;
+  for (const [measure, axis, label] of [
+    ["aluno.total", "turma", "Turma E1"],
+    ["aluno.total", "situacao_turma", "Em turma"],
+    ["interessado.alunos", "estagio", "Básico"],
+    ["matricula.ativos", "trilha", "Regular"],
+  ] as const) {
+    const request = validateFacts(identity, {
+      dataset: "recebiveis",
+      groupBy: [axis],
+      measures: [measure],
+    });
+    assert.ok(request);
+    const visible = { [axis]: label, [measure]: 1 };
+    const views = [];
+    for (const secret of ["privado A", "privado B"]) {
+      const result = projectFacts(request, [
+        { ...visible, aluno_id: secret, stage_id: secret, track_id: secret, notes: secret },
+      ]);
+      assert.equal(result.status, "ok");
+      assert.deepEqual(result.model.rows, [visible]);
+      assert.equal(result.model.columns[1]?.sum, undefined);
+      views.push(result.model);
+    }
+    assert.deepEqual(views[0], views[1]);
+  }
+});
+
+void it("projects a single aggregate expression while auditing only its structure", async () => {
+  const { executeChatDataset } = await import("../../src/agent-data/index.js");
+  const access = staff("ADMIN");
+  const input = {
+    dataset: "recebiveis",
+    groupBy: [],
+    measures: ["parcela.previsto"],
+    expressions: [{ as: "metade", expr: { fn: "div", args: ["parcela.previsto", 2] } }],
+  };
+  const request = validateFacts({ client: "chat", staffUser: access }, input);
+  assert.ok(request);
+  const row = { "parcela.previsto": 246, metade: 123 };
+  const calls: import("../../src/agent-data/exposure/audit.js").ReadAudit[] = [];
+  const result = await executeChatDataset(
+    { access, read: () => Promise.resolve(projectFacts(request, [row])) },
+    { input, calls, simulate: false },
+  );
+  assert.ok("rows" in result.forModel);
+  assert.deepEqual(result.forModel.rows, [row]);
+  assert.equal(result.forModel.columns[1]?.sum, undefined);
+  assert.deepEqual(calls[0]?.input, {
+    dataset: "recebiveis",
+    groupBy: [],
+    measures: input.measures,
+    dataClasses: ["revenue-totals"],
+    filters: [],
+    limit: 500,
+    hasPeriod: false,
+    rowCount: 1,
+    expressions: [{ fn: "div", args: ["string", "number"] }],
+  });
 });

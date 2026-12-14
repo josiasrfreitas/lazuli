@@ -3,7 +3,7 @@ import type { AppliedPeriod, Row } from "../../catalog/definition.js";
 import { MAX_GROUPS } from "../../catalog/datasets/receivables.js";
 import type { CatalogResult } from "../../catalog/run.js";
 import { calculations } from "../query/calculations.js";
-import { MODEL_MIN_GROUP_SIZE, modelView, type ResultColumn } from "../../catalog/shape.js";
+import { modelView, type ResultColumn } from "../../catalog/shape.js";
 import { canonical, type FactRequest } from "../query/request.js";
 import { dimensions } from "../semantic/dimensions.js";
 import { measures, type FactMeasure } from "../semantic/facts/index.js";
@@ -25,7 +25,7 @@ function columnsFor(input: FactRequest): ResultColumn[] {
       label: field.label,
       type: dimensionType(name, field.localOnly),
       identifiesPerson: field.localOnly,
-      ...(["grupo", "urgencia", "idade_faixa"].includes(name) ? { controlled: true as const } : {}),
+      ...(!field.localOnly && name !== "mes" ? { controlled: true as const } : {}),
     });
     if (field.localOnly)
       columns.push({
@@ -82,78 +82,56 @@ export function projectFacts(input: Projection, all: Row[]): CatalogResult {
   const rows = all
     .slice(0, input.limit)
     .map((row) => Object.fromEntries(columns.map(({ name }) => [name, row[name] ?? null])));
-  const model = projectModel({ input, period, item, columns, all, formulas: analysis.formulas });
+  const model = projectModel({ input, period, columns, all, metrics, formulas: analysis.formulas });
   return { status: "ok", item, period, columns, rows, model, analysis };
 }
 
-function canExpose(input: FactRequest, all: Row[]): boolean {
-  // Windows can include suppressed groups. Keep them and all private axes local.
-  return (
-    input.filters.length === 0 &&
-    !input.period &&
-    !input.expressions &&
-    !input.measures.includes("parcela.ticket") &&
-    (input.groupBy.length === 0 ||
-      input.measures.every(
-        (name) => measures.find((metric) => metric.name === name)?.aggregation !== "count_distinct",
-      )) &&
-    input.groupBy.every((name) => name === "mes") &&
-    all.length > 0 &&
-    all.every(
-      (row) =>
-        typeof row._size === "number" &&
-        Number.isSafeInteger(row._size) &&
-        row._size >= MODEL_MIN_GROUP_SIZE,
-    )
-  );
-}
-function displayUnit(
-  unit: FactMeasure["unit"] | "money_per_person" | "scalar",
-): FactMeasure["unit"] {
-  if (unit === "money_per_person") return "money";
-  return unit === "scalar" ? "count" : unit;
-}
-
+const DAYS = "pendencia.dias_abertos";
 function projectModel({
   input,
   period,
-  item,
   columns,
   all,
+  metrics,
   formulas,
 }: {
   input: Projection;
   period: AppliedPeriod;
-  item: string;
   columns: ResultColumn[];
   all: Row[];
+  metrics: FactMeasure[];
   formulas: { name: string }[];
 }): ReturnType<typeof modelView> {
-  const pending = input.measures.some((name) => name.startsWith("pendencia."));
-  const safe = pending
-    ? !input.expressions &&
-      input.groupBy.every((name) => ["grupo", "urgencia", "idade_faixa"].includes(name))
-    : canExpose(input, all);
-  const visible = pending
-    ? all.filter((row) => typeof row._size === "number" && row._size >= MODEL_MIN_GROUP_SIZE)
-    : all;
+  const safe =
+    input.filters.length === 0 &&
+    !input.period &&
+    !columns.some((column) => column.identifiesPerson);
+  const local = new Set([DAYS]);
+  if (input.measures.includes(DAYS)) for (const formula of formulas) local.add(formula.name);
   const model = modelView({
-    item,
+    item: input.dataset,
     period,
-    columns: columns.filter(
-      (column) =>
-        (!pending || column.name !== "pendencia.dias_abertos") &&
-        !column.identifiesPerson &&
-        !formulas.some((entry) => entry.name === column.name),
-    ),
-    rows: safe ? visible : [],
+    columns: columns.filter((column) => !column.identifiesPerson && !local.has(column.name)),
+    nonAdditive: [
+      ...metrics
+        .filter(({ aggregation }) => aggregation !== "sum" && aggregation !== "count")
+        .map(({ name }) => name),
+      ...formulas.map(({ name }) => name),
+    ],
+    rows: safe ? all : [],
     limit: input.limit,
-    groupSizeMeasure: "_size",
     aggregated: safe,
   });
   if (input.pending && input.pending.unavailable.length > 0)
     model.unavailable = input.pending.unavailable;
   return model;
+}
+
+function displayUnit(
+  unit: FactMeasure["unit"] | "money_per_person" | "scalar",
+): FactMeasure["unit"] {
+  if (unit === "money_per_person") return "money";
+  return unit === "scalar" ? "count" : unit;
 }
 
 type Projection = FactRequest & { pending?: PendingSnapshot | undefined };
@@ -168,7 +146,7 @@ function queueCoverage(
   for (const [index, item] of rows.entries()) {
     if (
       !included.has(index) ||
-      (measures.includes("pendencia.dias_abertos") && item.days === null) ||
+      (measures.includes(DAYS) && item.days === null) ||
       (measures.includes("pendencia.alunos_afetados") && !item.student_id)
     )
       filtered.add(item.grupo);

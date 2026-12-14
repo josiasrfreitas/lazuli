@@ -33,7 +33,12 @@ export const receivables = {
   time: "vencimento",
   dimensions: {
     mes: { label: "Mês de vencimento", type: "date", requires: contracts, privacy: "controlled" },
-    turma: { label: "Turma no vencimento", type: "text", requires: totals, privacy: "free-text" },
+    turma: {
+      label: "Turma no vencimento",
+      type: "category",
+      requires: totals,
+      privacy: "controlled",
+    },
     ano: {
       label: "Ano de vencimento",
       type: "category",

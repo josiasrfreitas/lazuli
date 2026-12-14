@@ -222,6 +222,7 @@ async function setup(): Promise<void> {
 void it("reconciles the single annual transition and the distinct pending queue for each role", async () => {
   const baseline = await caller(staff("ADMIN"), before).dashboard.pending({ kind: "materials" });
   await setup();
+  await comparePrivateCopies();
   for (const role of ["SYSTEM_ADMIN", "ADMIN", "COORDINATOR", "SECRETARY", "TEACHER"] as const) {
     const staffUser = staff(role);
     const session = { db, staffUser, client: "chat" } as const;
@@ -370,3 +371,41 @@ void it("reconciles the single annual transition and the distinct pending queue 
     { Confirmou: 1, "Não continua": 2, Pendente: 1 },
   );
 });
+
+async function comparePrivateCopies(): Promise<void> {
+  const student = await db.student.findFirstOrThrow({
+    where: { fullName: TEST_PREFIX + "Duas turmas" },
+    select: { id: true, fullName: true, notes: true },
+  });
+  const where = { id: student.id };
+  const first = await continuityViews();
+  try {
+    await db.student.update({
+      where,
+      data: { fullName: TEST_PREFIX + "Outra identidade", notes: "Observação privada" },
+    });
+    assert.equal(await continuityViews(), first);
+  } finally {
+    await db.student.update({ where, data: { fullName: student.fullName, notes: student.notes } });
+  }
+}
+
+async function continuityViews(): Promise<string> {
+  const views = [];
+  for (const [measure, axis, now] of [
+    ["rematricula.alunos", "situacao_rematricula", afterEntry],
+    ["material.alunos", "situacao_material", before],
+  ] as const) {
+    const session = { db, staffUser: staff("ADMIN"), client: "chat", now } as const;
+    const query = { dataset: "recebiveis", measures: [measure] };
+    const groups = await runDataset(session, { ...query, groupBy: [axis] });
+    const people = await runDataset(session, { ...query, groupBy: ["aluno"] });
+    assert.equal(groups.status, "ok");
+    assert.equal(people.status, "ok");
+    assert.ok(groups.rows.length > 0);
+    assert.deepEqual(groups.model.rows, groups.rows);
+    assert.equal(people.model.rows, undefined);
+    views.push(groups.model, people.model);
+  }
+  return JSON.stringify(views);
+}
