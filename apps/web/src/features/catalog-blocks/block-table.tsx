@@ -47,20 +47,23 @@ export function useTableSort(): { sort: TableBlock["sortBy"]; onSort: (column: s
   return { sort, onSort };
 }
 
+type BlockTableProps = {
+  block: TableBlock;
+  formatCell?: (cell: Parameters<typeof formatValue>[0], column: string) => ReactNode;
+  onSort?: (name: string) => void;
+  columns: readonly ResultColumn[];
+  rows: readonly Row[];
+};
+
 export function BlockTable({
   block,
   formatCell = formatValue,
   onSort,
   columns,
   rows,
-}: {
-  block: TableBlock;
-  formatCell?: (cell: Parameters<typeof formatValue>[0], column: string) => ReactNode;
-  onSort?: (name: string) => void;
-  columns: readonly ResultColumn[];
-  rows: readonly Row[];
-}): ReactElement {
+}: BlockTableProps): ReactElement {
   const shown = block.columns.flatMap((name) => columns.filter((column) => column.name === name));
+  const pinned = block.result === "local" ? shown[0] : undefined;
   const body = sorted(rows, block.sortBy).slice(0, block.limit);
   return (
     <div className={motion.rows}>
@@ -74,7 +77,12 @@ export function BlockTable({
             <TableRow>
               {shown.map((column) => (
                 <TableHead
-                  className={cn(NUMERIC.has(column.type) && "text-right")}
+                  className={cn(
+                    NUMERIC.has(column.type) && "text-right",
+                    column === pinned &&
+                      column.type === "category" &&
+                      "sticky left-0 z-10 border-b border-border bg-card",
+                  )}
                   {...(onSort
                     ? { onSort: () => onSort(column.name), numeric: NUMERIC.has(column.type) }
                     : {})}
@@ -98,7 +106,13 @@ export function BlockTable({
               <TableRow key={`${String(row[shown[0]?.name ?? ""])}-${index}`}>
                 {shown.map((column) => (
                   <TableCell
-                    className={cn(NUMERIC.has(column.type) && "text-right tabular-nums")}
+                    className={cn(
+                      NUMERIC.has(column.type) && "text-right tabular-nums",
+                      (column.name === "mes" || column.name === "turma") && "whitespace-nowrap",
+                      column === pinned &&
+                        column.type === "category" &&
+                        "sticky left-0 z-10 bg-card",
+                    )}
                     key={column.name}
                   >
                     {formatCell(

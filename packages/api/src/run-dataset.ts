@@ -1,7 +1,7 @@
 import { readPendingSnapshot } from "./dashboard/index.js";
 import type { DatabaseClient } from "@lazuli/db";
 import { saoPauloDateOnly } from "@lazuli/domain";
-import { readFacts, projectFacts, validateFacts } from "./agent-data/index.js";
+import { type OnAggregate, readFacts, projectFacts, validateFacts } from "./agent-data/index.js";
 import { withChatToolRead } from "./chat/tool-read.js";
 import { finance } from "./finance/index.js";
 import { validateDataset, projectDataset } from "./catalog/dataset.js";
@@ -9,7 +9,11 @@ import type { DatasetRequest } from "./catalog/datasets/receivables.js";
 import type { JsonValue } from "./catalog/definition.js";
 import type { CatalogResult, CatalogSession } from "./catalog/run.js";
 
-type Session = Pick<CatalogSession, "staffUser" | "client"> & { db: DatabaseClient; now?: Date };
+type Session = Pick<CatalogSession, "staffUser" | "client"> & {
+  db: DatabaseClient;
+  now?: Date;
+  onAggregate?: OnAggregate | undefined;
+};
 
 // A finance call cannot substitute an outer client, another transaction or a different request.
 type BoundDataset = { request: DatasetRequest; today: string };
@@ -44,6 +48,7 @@ export async function runDataset(session: Session, input: JsonValue): Promise<Ca
           db: tx.$kysely,
           today,
           request,
+          onAggregate: session.onAggregate,
         });
         return projectFacts({ ...request, pending }, rows);
       }

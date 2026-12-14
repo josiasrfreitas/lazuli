@@ -1,6 +1,10 @@
 "use client";
+import { ChatProgress } from "./chat-progress";
+import { useDeferredValue, type ReactElement } from "react";
+import copyPt from "../../i18n/pt";
+import { formatMessage } from "../../i18n/format-message";
+import { compactMonth } from "../catalog-blocks/format";
 import { Alert, AlertTitle, AlertDescription } from "@lazuli/ui/components/alert";
-import type { ReactElement } from "react";
 import { Answer } from "../agent-answer/answer";
 import { preferredForm } from "../agent-answer/presentation";
 import motion from "./motion.module.css";
@@ -27,14 +31,6 @@ function periods(values: string[], monthly: boolean): string[] {
       : String(current);
   });
 }
-function month(value: string): string {
-  const date = new Date(value + "-01T00:00:00Z");
-  return (
-    date.toLocaleString("pt-BR", { month: "short", timeZone: "UTC" }).replace(".", "") +
-    "/" +
-    date.getUTCFullYear()
-  );
-}
 function formulaLabel(name: string): string {
   if (name === "participacao") return "Participação";
   if (name === "variacao") return "Variação";
@@ -47,10 +43,19 @@ function title({ period }: OkResult, analysis: Analysis): string {
   const axes = analysis.dimensions
     .map((field) => field.label.toLocaleLowerCase("pt-BR"))
     .join(" e ");
-  let range = "Sem filtro de período";
+  let range = analysis.measures.some((metric) => metric.name.startsWith("parcela."))
+    ? copyPt.chatAllDueDates
+    : "Sem filtro de período";
   if (period.kind === "semester") range = period.name;
   if (period.kind === "months")
-    range = [...new Set([period.from, period.to])].map((value) => month(value)).join(" a ");
+    range =
+      period.from === period.to
+        ? compactMonth(period.from)
+        : formatMessage(
+            copyPt.inicioAnswerMonths,
+            compactMonth(period.from),
+            compactMonth(period.to),
+          );
   const cuts =
     analysis.cuts?.map((value) =>
       value === "pagador" ? "Pagador selecionado" : localRows([{ situacao: value }])[0]!.situacao,
@@ -62,13 +67,7 @@ function title({ period }: OkResult, analysis: Analysis): string {
     ...cuts,
   ].join(" · ");
 }
-export function AnalyticalAnswer({
-  result,
-  analysis,
-}: {
-  result: OkResult;
-  analysis: Analysis;
-}): ReactElement {
+function analyticalData(result: OkResult, analysis: Analysis): Result {
   const rows = localRows(result.rows).map((row) => {
     const values = { ...row };
     for (const field of analysis.measures) {
@@ -84,7 +83,7 @@ export function AnalyticalAnswer({
       ? { ...field, kind, periods: periods(values, name === "mes") }
       : { ...field, kind };
   });
-  const data: Result = {
+  return {
     rows,
     dimensions,
     measures: [
@@ -96,18 +95,41 @@ export function AnalyticalAnswer({
       })),
     ],
   };
-  const form = preferredForm(data, {
+}
+function answerForm(data: Result, analysis: Analysis): ReturnType<typeof preferredForm> {
+  const ticket =
+    data.measures.length > 1 &&
+    analysis.measures.some((metric) => metric.name === "parcela.ticket");
+  return preferredForm(data, {
     relationship: analysis.relationship,
-    suggested: analysis.form,
+    suggested: analysis.form ?? (ticket ? "table" : undefined),
   });
+}
+export function AnalyticalAnswer({
+  result,
+  analysis,
+  streaming,
+}: {
+  result: OkResult;
+  analysis: Analysis;
+  streaming?: boolean | undefined;
+}): ReactElement {
+  const data = analyticalData(result, analysis);
   const heading = title(result, analysis);
+  const form = answerForm(data, analysis);
+  const ready = useDeferredValue(true, !streaming);
+  if (!ready && data.rows.length > 0 && form !== "number")
+    return <ChatProgress building={form === "table" || form === "pivot" ? "table" : "chart"} />;
   return (
     <div className="grid min-w-0 grid-cols-1 gap-3">
       <h3 key={heading} className={`font-semibold ${motion.enter}`}>
         {heading}
       </h3>
+      {analysis.truncated && (
+        <p>{formatMessage(copyPt.chatLimitedGroups, String(result.rows.length))}</p>
+      )}
       {analysis.coverage && <CoverageNotice coverage={analysis.coverage} />}
-      {rows.length === 0 ? (
+      {data.rows.length === 0 ? (
         <p>Nenhuma pendência neste recorte.</p>
       ) : (
         <Answer result={data} form={form} />
@@ -122,7 +144,9 @@ export function AnalyticalAnswer({
         </p>
       )}
       <details>
-        <summary className="cursor-pointer font-medium">Definições das medidas</summary>
+        <summary className="cursor-pointer text-caption font-medium">
+          Definições das medidas
+        </summary>
         <dl>
           {analysis.measures.map((field) => (
             <div className="mt-2" key={field.name}>

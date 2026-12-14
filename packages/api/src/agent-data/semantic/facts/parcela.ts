@@ -98,11 +98,11 @@ export const parcela = {
     ]),
     measure("parcela.ticket", [
       totals,
-      "Ticket médio mensal por pagador",
+      "Ticket médio",
       "money",
       "ratio",
       terms["Ticket médio por pagador"].description,
-      sql<number>`round(sum(previsto)/(100.0*nullif(count(distinct payer_id),0)),2)::float8`,
+      sql<number>`round(sum(previsto)/(100.0*nullif(count(distinct (payer_id, date_trunc('month', event.day))),0)),2)::float8`,
     ]),
   ],
 } as const;

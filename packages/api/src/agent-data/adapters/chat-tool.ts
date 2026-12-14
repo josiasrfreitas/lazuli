@@ -1,3 +1,4 @@
+import type { OnAggregate } from "../query/compile.js";
 import { pendingLabels, permittedQueues } from "../../dashboard/index.js";
 import type { CatalogEntry } from "../../catalog/listing.js";
 import { MAX_ROW_LIMIT } from "../../catalog/input.js";
@@ -21,9 +22,9 @@ const refusal: QueryOutputs = {
 export async function executeChatDataset(
   plan: {
     access: StaffUser;
-    read: ((staff: StaffUser, input: JsonValue) => Promise<CatalogResult>) | undefined;
+    read: ((input: JsonValue, onAggregate?: OnAggregate) => Promise<CatalogResult>) | undefined;
   },
-  call: { input: JsonValue; calls: ReadAudit[]; simulate: boolean },
+  call: { input: JsonValue; calls: ReadAudit[]; simulate: boolean; onAggregate?: OnAggregate },
 ): Promise<QueryOutputs> {
   const { input } = call;
   const request = validateFacts({ staffUser: plan.access, client: "chat" }, input);
@@ -33,7 +34,7 @@ export async function executeChatDataset(
   record.outcome = "error";
   if (!plan.read || call.simulate) return refusal;
   try {
-    const result = await plan.read(plan.access, input);
+    const result = await plan.read(input, call.onAggregate);
     if (result.status === "ok") {
       record.input.rowCount = result.rows.length;
       record.outcome = "ok";

@@ -27,7 +27,6 @@ void it("rejects unsupported dimensions, measures, periods and restricted combin
     { groupBy: ["pagador"] },
     { groupBy: ["situacao"] },
     { measures: ["chamada.desconhecida"] },
-    { measures: ["parcela.ticket"] },
     { groupBy: ["mes", "mes"] },
     { period: { from: "2020-02", to: "2020-01" } },
     { sort: { column: "matricula.ativos", direction: "asc" } },
@@ -70,6 +69,7 @@ void it("checks the 500-group ceiling before slicing to the requested limit", ()
   const atLimit = projectFacts(request, rows);
   assert.equal(atLimit.status, "ok");
   assert.equal(atLimit.rows.length, 1);
+  assert.equal(atLimit.analysis?.truncated, true);
   assert.equal(
     projectFacts(request, [...rows, { turma: "extra", "parcela.previsto": 1 }]).status,
     "invalid",

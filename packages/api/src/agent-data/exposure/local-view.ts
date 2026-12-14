@@ -60,6 +60,7 @@ export function projectFacts(input: Projection, all: Row[]): CatalogResult {
       return filter.value;
     }),
     ...(input.relationship ? { relationship: true } : {}),
+    truncated: all.length > input.limit,
     ...(coverage ? { coverage } : {}),
     ...(input.form ? { form: input.form } : {}),
     dimensions: input.groupBy.map((name) => {

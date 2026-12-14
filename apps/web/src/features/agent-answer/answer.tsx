@@ -2,7 +2,7 @@
 import type { ReactElement } from "react";
 import { BlockChart } from "../catalog-blocks/block-chart";
 import { BlockTable, useTableSort } from "../catalog-blocks/block-table";
-import { formatValue } from "../catalog-blocks/format";
+import { compactMonth, isMonth, formatValue } from "../catalog-blocks/format";
 import { categoryLabel } from "../catalog-blocks/chart-rows";
 import motion from "../chat-elements/motion.module.css";
 import { formatMeasure, formatCellValue, validForms, type Form, type Result } from "./contract";
@@ -48,6 +48,7 @@ function Data({
           sortBy: sort,
         }}
         formatCell={(cell, name) => {
+          if (name === "mes" && isMonth(cell.value)) return compactMonth(cell.value);
           const measure = result.measures.find((series) => series.name === name);
           if (cell.type === "category") return categoryLabel(cell.value);
           if (!measure || typeof cell.value !== "number") return formatValue(cell);

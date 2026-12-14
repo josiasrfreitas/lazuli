@@ -64,6 +64,7 @@ export type CatalogResult =
       period: AppliedPeriod;
       model: ModelView;
       analysis?: {
+        truncated?: boolean;
         coverage?: { unavailable: string[]; restricted: string[]; filtered: string[] };
         form?: string;
         relationship?: boolean;

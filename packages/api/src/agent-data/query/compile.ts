@@ -1,12 +1,13 @@
 import { sql, type RawBuilder } from "kysely";
 import type { Row } from "../../catalog/definition.js";
 import { MAX_GROUPS } from "../../catalog/datasets/receivables.js";
-import { ageToday, classAtDate, keys } from "../semantic/dimensions.js";
-import type { Fact } from "../semantic/facts/index.js";
+import { measures, type Fact } from "../semantic/facts/index.js";
+import { ageToday, classAtDate, keys, dimensions as axes } from "../semantic/dimensions.js";
 import type { FactScope } from "../semantic/facts/types.js";
 import { canonical, type FactRequest } from "./request.js";
 import { selectedFacts, isSnapshot } from "./plan.js";
 import { calculations } from "./calculations.js";
+export type OnAggregate = (fields: { axes: string[]; measures: string[] }) => void;
 type Scope = Omit<FactScope, "request"> & { request: FactRequest };
 function groups(request: FactRequest): Map<string, RawBuilder<string>> {
   const result = new Map<string, RawBuilder<string>>();
@@ -63,7 +64,9 @@ function aggregate(
 }
 
 // Each operand already has at most one row per tuple. Ungrouped operands are scalar aggregates.
-export async function readFacts(scope: Scope): Promise<Row[]> {
+export async function readFacts(
+  scope: Scope & { onAggregate?: OnAggregate | undefined },
+): Promise<Row[]> {
   const { request, db } = scope;
   const dimensions = [...groups(request).keys()].map((name) => sql.id(name));
   const using = dimensions.length > 0 ? sql`using (${sql.join(dimensions)})` : sql`on true`;
@@ -94,9 +97,15 @@ export async function readFacts(scope: Scope): Promise<Row[]> {
     );
     grouping = dimensions.length > 0 ? sql`group by ${sql.join(dimensions)}` : sql`group by ()`;
   }
-  const sorting = orderBy(request, dimensions);
+  // Grouping and measure evaluation run together in one statement.
+  scope.onAggregate?.({
+    axes: request.groupBy.map((name) => axes.find((axis) => axis.name === canonical(name))!.label),
+    measures: request.measures.map(
+      (name) => measures.find((metric) => metric.name === name)!.label,
+    ),
+  });
   const result =
-    await sql<Row>`select ${sql.join(projections)} from ${joined} ${grouping} ${sorting} limit ${MAX_GROUPS + 1}`.execute(
+    await sql<Row>`select ${sql.join(projections)} from ${joined} ${grouping} ${orderBy(request, dimensions)} limit ${MAX_GROUPS + 1}`.execute(
       db,
     );
   return result.rows;
