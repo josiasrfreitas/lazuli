@@ -1,19 +1,20 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
+import type { CatalogResult } from "../../src/catalog/run.js";
 import { runDataset } from "../../src/catalog/dataset.js";
 import { identity, type Profile } from "../support/catalog-probes.js";
 
 const base = { dataset: "recebiveis", groupBy: ["pagador"], measures: ["saldo"] };
 const refused = { status: "invalid", message: "Consulta indisponível." };
 const filter = { column: "situacao", operator: "eq", value: "PAID" };
-async function reject(fields: object, profile: Profile = "ADMIN") {
+async function reject(fields: object, profile: Profile = "ADMIN"): Promise<void> {
   let called = false;
   const result = await runDataset(
     {
       identity: { staffUser: identity(profile), client: "chat" },
-      read: async () => {
+      read: () => {
         called = true;
-        return [];
+        return Promise.resolve([]);
       },
     },
     { ...base, ...fields },
@@ -42,7 +43,7 @@ void it("rejects unknown, ill-typed and oversized requests before reading", asyn
     { limit: 501 },
     { limit: 0 },
     { limit: 1.5 },
-    { filters: Array(1000).fill(filter) },
+    { filters: Array.from({ length: 1000 }, () => filter) },
   ])
     await reject(fields);
 });
@@ -52,13 +53,17 @@ void it("keeps school totals, unauthorized columns and unknown columns indisting
   await reject({ measures: ["outra"] }, "COORDINATOR");
   await reject({ groupBy: [] }, "COORDINATOR");
   const coordinator = { staffUser: identity("COORDINATOR"), client: "cli" } as const;
-  assert.equal(
-    (await runDataset({ identity: coordinator, read: async () => [] }, base)).status,
-    "ok",
+  const allowed = await runDataset(
+    { identity: coordinator, read: () => Promise.resolve([]) },
+    base,
   );
+  assert.equal(allowed.status, "ok");
   assert.deepEqual(
     await runDataset(
-      { identity: coordinator, read: async () => Array.from({ length: 501 }, () => ({})) },
+      {
+        identity: coordinator,
+        read: () => Promise.resolve(Array.from({ length: 501 }, () => ({}))),
+      },
       base,
     ),
     refused,
@@ -69,7 +74,8 @@ void it("uses the full groups before limit and never projects the hidden payer c
   const identityForRead = { staffUser: identity("ADMIN"), client: "chat" } as const;
   const input = { ...base, groupBy: ["mes"], limit: 1 };
   const rows = [{ mes: "2020-01", saldo: 120, pagadores: 5 }];
-  const run = () => runDataset({ identity: identityForRead, read: async () => rows }, input);
+  const run = (): Promise<CatalogResult> =>
+    runDataset({ identity: identityForRead, read: () => Promise.resolve(rows) }, input);
   const five = await run();
   assert.equal(five.status, "ok");
   assert.deepEqual(five.model.rows, [{ mes: "2020-01", saldo: 120 }]);

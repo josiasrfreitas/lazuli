@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { after, before, it } from "node:test";
 import { db } from "@lazuli/db";
 import { createCatalogClientForRequest } from "@lazuli/api";
+import type { CatalogResult } from "../../src/catalog/run.js";
+import type { Row } from "../../src/catalog/definition.js";
 import { readDataset } from "../support/receivables-query.js";
 import { staff } from "../support/catalog-probes.js";
 import {
@@ -35,12 +37,13 @@ void after(async () => {
   await db.$disconnect();
 });
 
-async function query(fields: object) {
+type Success = Extract<CatalogResult, { status: "ok" }>;
+async function query(fields: object): Promise<Success> {
   const result = await readDataset({ db, ...identity }, { ...base, ...fields });
   assert.equal(result.status, "ok");
   return result;
 }
-async function fixed(key: string) {
+async function fixed(key: string): Promise<Row[]> {
   const result = await catalog.run(key);
   assert.equal(result.status, "ok");
   return result.rows;
@@ -52,8 +55,10 @@ void it("reconciles parcelas_vencidas, saldo_vencido and the overdue total of po
     measures: ["saldo", "pagadores", "parcelas"],
   });
   const installments = await fixed("parcelas_vencidas");
-  const balance = (await fixed("saldo_vencido"))[0]!;
-  const snapshot = (await fixed("posicao_recebiveis"))[0]!;
+  const [balance] = await fixed("saldo_vencido");
+  assert.ok(balance);
+  const [snapshot] = await fixed("posicao_recebiveis");
+  assert.ok(snapshot);
   assert.deepEqual(rows, [{ saldo: 975, pagadores: 6, parcelas: 10 }]);
   assert.equal(
     rows[0]!.saldo,
@@ -110,10 +115,11 @@ void it("counts distinct payers and gives identical private shapes for one payer
   assert.deepEqual(whole.model.rows, [{ saldo: 975 }]);
   const mixed = await query({ groupBy: ["mes"] });
   assert.equal(mixed.model.rows, undefined);
-  const filtered = (value: string) =>
+  const filtered = (value: string): Promise<Success> =>
     query({ filters: [{ column: "pagador", operator: "eq", value }] });
   const one = await filtered(payerId);
   assert.deepEqual(one.rows, [{ saldo: 475 }]);
-  assert.deepEqual(one.model, (await filtered(crypto.randomUUID())).model);
+  const none = await filtered(crypto.randomUUID());
+  assert.deepEqual(one.model, none.model);
   assert.equal(one.model.columns[0]!.sum, undefined);
 });
