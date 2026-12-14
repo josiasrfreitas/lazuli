@@ -1,3 +1,4 @@
+import { sql } from "kysely";
 import { z } from "@lazuli/validators";
 
 type Aggregate = "sum" | "count" | "count_distinct" | "avg" | "median" | "min" | "max";
@@ -24,13 +25,8 @@ export type ExpressionRequest = {
   expressions: readonly { as: string; expr: Node }[];
 };
 
-// The adapter supplies Kysely's sql tag. The catalog has no database dependency.
-type Sql<F> = {
-  (parts: TemplateStringsArray, ...values: (F | number)[]): F;
-  id(name: string): F;
-  join(parts: readonly F[]): F;
-};
-type Value<F> = { fragment: F; formula: string; unit: ResultUnit; windowed: boolean };
+type Fragment = ReturnType<typeof sql>;
+type Value = { fragment: Fragment; formula: string; unit: ResultUnit; windowed: boolean };
 const refused = { status: "invalid", message: "Consulta indisponível." } as const;
 function label(field: Field): string {
   return (
@@ -69,11 +65,11 @@ const request = z.object({
     .min(1)
     .max(MAX_COLUMNS),
 });
-type Context<F> = { sql: Sql<F>; fact: ExpressionFact; dimensions: Dimension[] };
-type Column<F> = { as: string; unit: ResultUnit; formula: string; fragment: F };
-type Result<F> =
+type Context = { fact: ExpressionFact; dimensions: Dimension[] };
+type Column = { as: string; unit: ResultUnit; formula: string; fragment: Fragment };
+type Result =
   | typeof refused
-  | { status: "ok"; columns: Column<F>[]; groupBy: F[]; orderBy: F[] };
+  | { status: "ok"; columns: Column[]; groupBy: Fragment[]; orderBy: Fragment[] };
 function quotient(left: ResultUnit, right: ResultUnit): ResultUnit | undefined {
   if (right === "scalar") return left;
   if (left === right) return "ratio";
@@ -81,10 +77,10 @@ function quotient(left: ResultUnit, right: ResultUnit): ResultUnit | undefined {
   return undefined;
 }
 
-function aggregation<F>(
-  sql: Sql<F>,
-  { fn, column }: { fn: Aggregate | "ratio"; column: F },
-): { fragment: F; title: string } {
+function aggregation({ fn, column }: { fn: Aggregate | "ratio"; column: Fragment }): {
+  fragment: Fragment;
+  title: string;
+} {
   switch (fn) {
     case "sum": {
       return { fragment: sql`sum(${column})`, title: "soma de" };
@@ -123,16 +119,16 @@ function aggregateUnit(measure: Measure, fn: Aggregate | "ratio"): Unit | undefi
   if (fn === "sum" && measure.unit === "ratio") return undefined;
   return counting && !identity ? "count" : measure.unit;
 }
-function aggregate<F>(
-  { sql, fact }: Context<F>,
+function aggregate(
+  { fact }: Context,
   { name, explicit }: { name: string; explicit?: Aggregate },
-): Value<F> | undefined {
+): Value | undefined {
   const measure = fact.measures.find((field) => field.name === name);
   if (!measure) return undefined;
   const fn = explicit ?? measure.aggregation;
   const unit = aggregateUnit(measure, fn);
   if (!unit) return undefined;
-  const { fragment, title } = aggregation(sql, { fn, column: sql.id(measure.name) });
+  const { fragment, title } = aggregation({ fn, column: sql.id(measure.name) });
   return {
     fragment: unit === "money" ? sql`(${fragment}::numeric / 100)` : fragment,
     unit,
@@ -140,10 +136,10 @@ function aggregate<F>(
     formula: explicit ? `${title} ${label(measure)}` : label(measure),
   };
 }
-function windowValue<F>(
-  { sql, dimensions }: Context<F>,
-  { fn, value }: { fn: "share" | "pct_change"; value: Value<F> },
-): Value<F> | undefined {
+function windowValue(
+  { dimensions }: Context,
+  { fn, value }: { fn: "share" | "pct_change"; value: Value },
+): Value | undefined {
   if (value.windowed || value.unit === "scalar") return undefined;
   const amount = value.fragment;
   if (fn === "share")
@@ -168,10 +164,7 @@ function windowValue<F>(
   };
 }
 
-function divide<F>(
-  sql: Sql<F>,
-  { left, right }: { left: Value<F>; right: Value<F> },
-): Value<F> | undefined {
+function divide({ left, right }: { left: Value; right: Value }): Value | undefined {
   const unit = quotient(left.unit, right.unit);
   if (!unit) return undefined;
   const denominator = right.formula.includes("÷") ? `(${right.formula})` : right.formula;
@@ -183,11 +176,11 @@ function divide<F>(
   };
 }
 
-function visit<F>(context: Context<F>, node: Node): Value<F> | undefined {
+function visit(context: Context, node: Node): Value | undefined {
   if (typeof node === "string") return aggregate(context, { name: node });
   if (typeof node === "number")
     return {
-      fragment: context.sql`${node}::numeric`,
+      fragment: sql`${node}::numeric`,
       unit: "scalar",
       windowed: false,
       formula: String(node).replace(".", ","),
@@ -201,7 +194,7 @@ function visit<F>(context: Context<F>, node: Node): Value<F> | undefined {
   if (!left) return undefined;
   if (fn !== "div") return windowValue(context, { fn, value: left });
   const right = visit(context, args[1]);
-  return right ? divide(context.sql, { left, right }) : undefined;
+  return right ? divide({ left, right }) : undefined;
 }
 function scale(unit: ResultUnit): number {
   return unit === "money" || unit === "money_per_person" ? 2 : PRECISION;
@@ -213,10 +206,7 @@ function scale(unit: ResultUnit): number {
  * Apply groupBy before windows and orderBy before limiting. Only the projection
  * is rounded (PostgreSQL numeric, ties away from zero, ratios as fractions).
  */
-export function compileExpressions<F>(
-  { sql, fact }: { sql: Sql<F>; fact: ExpressionFact },
-  input: object,
-): Result<F> {
+export function compileExpressions(fact: ExpressionFact, input: object): Result {
   const parsed = request.safeParse(input);
   if (!parsed.success) return refused;
   const dimensions: Dimension[] = [];
@@ -229,11 +219,11 @@ export function compileExpressions<F>(
   const suffix =
     dimensions.length > 0 ? `, por ${dimensions.map((field) => label(field)).join(" e ")}` : "";
   const names = new Set([...fact.dimensions, ...fact.measures].map((field) => field.name));
-  const columns: Column<F>[] = [];
+  const columns: Column[] = [];
   for (const entry of parsed.data.expressions) {
     if (names.has(entry.as)) return refused;
     names.add(entry.as);
-    const value = visit({ sql, fact, dimensions }, entry.expr);
+    const value = visit({ fact, dimensions }, entry.expr);
     if (!value) return refused;
     columns.push({
       as: entry.as,

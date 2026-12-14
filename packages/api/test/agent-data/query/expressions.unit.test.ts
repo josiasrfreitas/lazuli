@@ -12,7 +12,7 @@ import {
   compileExpressions,
   type ExpressionFact,
   type Node,
-} from "../../src/catalog/expressions/index.js";
+} from "../../../src/agent-data/query/expressions/index.js";
 
 const db = new Kysely<object>({
   dialect: {
@@ -41,13 +41,10 @@ function compile(expr: Node): {
   unit: string;
   formula: string;
 } {
-  const result = compileExpressions(
-    { sql, fact },
-    {
-      groupBy: ["turma", "mes"],
-      expressions: [{ as: "valor", expr }],
-    },
-  );
+  const result = compileExpressions(fact, {
+    groupBy: ["turma", "mes"],
+    expressions: [{ as: "valor", expr }],
+  });
   assert.equal(result.status, "ok");
   const column = result.columns[0];
   assert.ok(column);
@@ -105,7 +102,7 @@ void it("uniformly refuses bad units, arity, argument types and unsupported nest
     "turma",
   ])
     assert.deepEqual(
-      compileExpressions({ sql, fact }, { groupBy: [], expressions: [{ as: "valor", expr }] }),
+      compileExpressions(fact, { groupBy: [], expressions: [{ as: "valor", expr }] }),
       invalid,
     );
 });
@@ -117,19 +114,13 @@ void it("rejects unknown names in every string position and binds numbers withou
     { as: "valor", expr: { fn: attack, args: [money] } },
     { as: "valor", expr: { fn: "sum", args: [attack] } },
   ]) {
-    assert.deepEqual(
-      compileExpressions({ sql, fact }, { groupBy: [], expressions: [entry] }),
-      invalid,
-    );
+    assert.deepEqual(compileExpressions(fact, { groupBy: [], expressions: [entry] }), invalid);
   }
   assert.deepEqual(
-    compileExpressions(
-      { sql, fact },
-      {
-        groupBy: [attack],
-        expressions: [{ as: "valor", expr: money }],
-      },
-    ),
+    compileExpressions(fact, {
+      groupBy: [attack],
+      expressions: [{ as: "valor", expr: money }],
+    }),
     invalid,
   );
   const value = compile({ fn: "div", args: [money, 12345] });
@@ -146,6 +137,6 @@ void it("refuses duplicate groups and aliases that shadow other outputs or fact 
     { groupBy: [], expressions: [{ as: "taxa", expr: money }] },
     { groupBy: ["mes"], expressions: [{ as: "mes", expr: money }] },
   ]) {
-    assert.deepEqual(compileExpressions({ sql, fact }, request), invalid);
+    assert.deepEqual(compileExpressions(fact, request), invalid);
   }
 });

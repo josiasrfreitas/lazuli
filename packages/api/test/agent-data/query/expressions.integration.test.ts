@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { it } from "node:test";
 import { db } from "@lazuli/db";
 import { sql } from "kysely";
-import { compileExpressions } from "../../src/catalog/expressions/index.js";
+import { compileExpressions } from "../../../src/agent-data/query/expressions/index.js";
 
 void it("compares adjacent months per class and shares the full grouped total", async () => {
   const fact = {
@@ -12,16 +12,13 @@ void it("compares adjacent months per class and shares the full grouped total", 
       { name: "mes", kind: "time" },
     ],
   } as const;
-  const result = compileExpressions(
-    { sql, fact },
-    {
-      groupBy: ["turma", "mes"],
-      expressions: ["pct_change", "share", "median"].map((fn) => ({
-        as: fn,
-        expr: { fn, args: ["previsto"] },
-      })),
-    },
-  );
+  const result = compileExpressions(fact, {
+    groupBy: ["turma", "mes"],
+    expressions: ["pct_change", "share", "median"].map((fn) => ({
+      as: fn,
+      expr: { fn, args: ["previsto"] },
+    })),
+  });
   assert.equal(result.status, "ok");
   const [change, share, median] = result.columns;
   assert.ok(change && share && median);
