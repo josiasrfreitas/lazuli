@@ -258,7 +258,9 @@ async function executeItem(
       aggregated:
         (groupBy.length > 0 || item.scalar === true) &&
         !Object.keys(input.filters ?? {}).some(
-          (name) => item.dimensions[name]?.identifiesPerson === true,
+          (name) =>
+            item.filters[name]?.identifiesPerson === true ||
+            item.dimensions[name]?.identifiesPerson === true,
         ),
       limit: rows.length,
       columns,

@@ -17,7 +17,7 @@ import { COLUMN_TYPES, type ItemRequest } from "../../src/catalog/definition.js"
 
 import { meiosPagamento } from "../../src/catalog/items/meios-pagamento.js";
 import { anthropicStream, catalogStream, serializedBody } from "../support/catalog-provider.js";
-import { chatRequest, memoryResponder } from "../support/chat-test-support.js";
+import { chatRequest, memoryChatStore, memoryResponder } from "../support/chat-test-support.js";
 import { staff } from "../support/catalog-probes.js";
 import { contextFor } from "../support/support.js";
 
@@ -27,36 +27,47 @@ async function capture(
     answer = JSON.stringify({ blocks: [{ type: "text", text: "Resumo" }] }),
     viewAs = "dev",
     input = {},
-  }: { answer?: string; viewAs?: string; input?: object } = {},
+    expected = "ok",
+    store = memoryChatStore(),
+  }: {
+    answer?: string;
+    viewAs?: string;
+    input?: object;
+    expected?: string;
+    store?: ReturnType<typeof memoryChatStore>;
+  } = {},
 ): Promise<{ requests: string[]; stream: string }> {
   const requests: string[] = [];
   let stream = "";
   for (const modelId of ["gpt-6-luna", "claude-sonnet-5-5"]) {
     let first = true;
-    const respond = memoryResponder({
-      allowSimulatedProfile: true,
-      createModel: (id) =>
-        createChatLanguageModel(id, {
-          source: { OPENAI_API_KEY: "test-only", ANTHROPIC_API_KEY: "test-only" },
-          fetch: (_url, init) => {
-            requests.push(serializedBody(init?.body));
-            let response: Response;
-            if (modelId === "gpt-6-luna") response = catalogStream(first, { key, answer, input });
-            else if (first)
-              response = anthropicStream(JSON.stringify({ pedido: { key, input } }), "tool_use");
-            else response = anthropicStream(answer, "end_turn");
-            first = false;
-            return Promise.resolve(response);
-          },
-        }),
-    });
+    const respond = memoryResponder(
+      {
+        allowSimulatedProfile: true,
+        createModel: (id) =>
+          createChatLanguageModel(id, {
+            source: { OPENAI_API_KEY: "test-only", ANTHROPIC_API_KEY: "test-only" },
+            fetch: (_url, init) => {
+              requests.push(serializedBody(init?.body));
+              let response: Response;
+              if (modelId === "gpt-6-luna") response = catalogStream(first, { key, answer, input });
+              else if (first)
+                response = anthropicStream(JSON.stringify({ pedido: { key, input } }), "tool_use");
+              else response = anthropicStream(answer, "end_turn");
+              first = false;
+              return Promise.resolve(response);
+            },
+          }),
+      },
+      store,
+    );
     const context = contextFor(staff("SYSTEM_ADMIN"));
     const response = await respond(
       context,
       chatRequest({ question: "Mostre os dados.", viewAs, modelId }),
     );
     const body = await response.text();
-    assert.match(body, /"status":"ok"/u);
+    assert.ok(body.includes(`"status":"${expected}"`));
     stream += body;
   }
   return { requests, stream };
@@ -272,4 +283,39 @@ void it("keeps semester labels local for empty Secretary queries", async (test) 
     assert.ok(requests[1]?.includes("2026-08-01"));
     assert.ok(!requests.some((body) => body.includes(marker)));
   }
+});
+
+void it("ends both provider conversations before resolving a teacher and audits only keys", async (test) => {
+  const item = CATALOG_ITEMS.find((entry) => entry.key === "retencao_semestral")!;
+  const run = item.run;
+  const professor = "Docente de teste A";
+  let label = professor;
+  const { reads } = recordingReads({
+    ...CANNED,
+    "dashboard.pedagogicalRetentionTeachers": () => [
+      { id: "00000000-0000-0000-0000-000000640002", label },
+    ],
+  });
+  test.mock.method(item, "run", (request: ItemRequest) => run(request, reads));
+  const input = { filters: { professor } };
+  const hit = memoryChatStore();
+  const miss = memoryChatStore();
+  const first = await capture(item.key, { input, store: hit });
+  label = "Docente de teste B";
+  const second = await capture(item.key, { input, store: miss, expected: "invalid" });
+  assert.deepEqual(first.requests, second.requests);
+  assert.equal(first.requests.length, 2);
+  assert.ok(!JSON.stringify(first.requests).includes(professor));
+  assert.deepEqual(
+    hit.records.map((record) => record.toolCalls[0]?.input),
+    [
+      { input: { filters: ["professor"] }, rowCount: 1 },
+      { input: { filters: ["professor"] }, rowCount: 1 },
+    ],
+  );
+  assert.deepEqual(
+    miss.records.map((record) => record.toolCalls[0]?.input),
+    [{}, {}],
+  );
+  assert.ok(!JSON.stringify([...hit.records, ...miss.records]).includes(professor));
 });

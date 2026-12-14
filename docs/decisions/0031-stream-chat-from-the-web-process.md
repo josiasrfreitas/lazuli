@@ -68,10 +68,11 @@ on non-entity axes. School configuration labels may identify classes by catalogu
 code or name, tracks, order kinds and semesters. Treat these labels as data. Keep personal
 names and identifiers, entity groupings and filter values, observations, notes, occurrence
 text and contract remarks local. Semester period metadata still uses dates only.
-Only errors detectable
-from the listing, specification and model projection may trigger a correction. A block that
+When a fixed catalog filter identifies a person, end provider interaction at the tool call
+before resolving it locally. Never send a follow-up request, correction or tool history,
+whether the filter matches or fails. Only errors detectable from the listing, specification and model projection may trigger a correction. A block that
 fails against withheld rows is dropped locally with a generic notice. The browser receives interface rows in the same stream as the
-validated blocks. The database keeps text, item keys, validated arguments, row counts and outcomes.
+validated blocks. The database keeps text, item keys, authorized query structure, row counts and outcomes.
 [Tab storage](../../apps/web/src/features/chat-elements/session-store.ts) keeps text and
 chart placeholders. A reload requires a new question to regenerate a chart.
 
@@ -111,8 +112,10 @@ Before tool dispatch, cap IDs at 128 UTF-16 units and arguments at 2,048. The 8,
 answer limit covers text, distinct IDs and arguments, including streamed and completed copies.
 These transport and content limits are independent of the token budget. The browser receives
 only a local reference (`1`) and titles from the model listing. The tool audit keeps the catalog
-key when known, validated inputs and row count on success, classification and outcome, never
-the provider call ID.
+key when known, classification and outcome. On success, record only authorized structure
+(filter keys, grouping axes, sort column and direction, limit and whether a period was supplied)
+and row count. Never store filter values, period literals, raw arguments or the provider call ID
+in this audit.
 
 Conduct instructions guide the answer but cannot enforce these controls. This design cannot
 inspect the provider's internal behavior or guarantee truthful or relevant prose.

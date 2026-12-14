@@ -129,14 +129,7 @@ void it("records the session, the question, the answer with its tool calls, and 
       call.dataClass,
       call.outcome,
     ]),
-    [
-      [
-        "receita_mensal",
-        { input: { period: { from: "2026-07", to: "2026-12" } }, rowCount: 6 },
-        "revenue-totals",
-        "OK",
-      ],
-    ],
+    [["receita_mensal", { input: { hasPeriod: true }, rowCount: 6 }, "revenue-totals", "OK"]],
   );
   assert.ok(usage);
   assert.deepEqual(
@@ -307,7 +300,7 @@ void it("lists a person's sessions with their questions and tool calls, page by 
   assert.deepEqual(first.items[0]!.messages[1]!.toolCalls, [
     {
       toolName: "receita_mensal",
-      input: { input: { period: { from: "2026-07", to: "2026-12" } }, rowCount: 6 },
+      input: { input: { hasPeriod: true }, rowCount: 6 },
       dataClass: "revenue-totals",
       outcome: "OK",
     },

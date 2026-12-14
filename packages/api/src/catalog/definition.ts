@@ -65,6 +65,7 @@ export type DerivedColumnDeclaration = Omit<ColumnDeclaration, "type" | "identif
 };
 
 export type FilterDeclaration = {
+  identifiesPerson?: true;
   label: string;
   /** Accepted values; absent means free text (up to 100 characters). */
   values?: readonly [string, ...string[]];

@@ -24,7 +24,11 @@ export const retencaoSemestral = defineCatalogItem({
   },
   groupBy: { default: ["escola"], min: 1, max: 1 },
   filters: {
-    professor: { label: "Nome completo do professor", requires: ["teacher-performance"] },
+    professor: {
+      identifiesPerson: true,
+      label: "Nome completo do professor",
+      requires: ["teacher-performance"],
+    },
     faixa_etaria: { label: "Faixa etária", values: ages },
     ate: { label: "Renovações até (AAAA-MM-DD)" },
   },

@@ -29,6 +29,7 @@ export type CatalogEntry = {
   filters: {
     name: string;
     label: string;
+    identifiesPerson?: true;
     values: readonly string[] | null;
     requires: readonly Capability[];
   }[];
@@ -83,6 +84,7 @@ function entry(item: CatalogItem): CatalogEntry {
     filters: Object.entries(item.filters).map(([name, filter]) => ({
       name,
       label: filter.label,
+      ...(filter.identifiesPerson ? { identifiesPerson: true as const } : {}),
       values: filter.values ?? null,
       requires: filter.requires ?? [],
     })),

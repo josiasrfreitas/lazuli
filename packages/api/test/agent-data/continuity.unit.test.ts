@@ -65,25 +65,27 @@ for (const [measure, examples] of [
       assert.deepEqual(validateFacts(identity, expected), { filters: [], limit: 500, ...expected });
     });
   }
-  void it("keeps small groups and student identities local for " + measure, () => {
-    for (const groupBy of [[], ["aluno"]]) {
+  for (const groupBy of [[], ["turma"], ["aluno"]]) {
+    void it("projects one student safely for " + measure + " by " + groupBy.join(","), () => {
       const request = validateFacts(identity, {
         dataset: "recebiveis",
         measures: [measure],
         groupBy,
       });
       assert.ok(request);
-      for (const size of [4, 5]) {
-        const result = projectFacts(request, [{ _size: size, [measure]: size, aluno: "Exemplo" }]);
+      const views = [];
+      for (const secret of ["Exemplo A", "Exemplo B"]) {
+        const result = projectFacts(request, [
+          { [measure]: 1, turma: "Turma E1", aluno: secret, aluno_id: secret, notes: secret },
+        ]);
         assert.equal(result.status, "ok");
-        assert.ok(!JSON.stringify(result.model).includes("Exemplo"));
-        assert.equal(
-          JSON.stringify(result.model).includes(measure),
-          size === 5 && groupBy.length === 0,
-        );
+        assert.ok(!JSON.stringify(result.model).includes(secret));
+        views.push(JSON.stringify(result.model));
+        assert.deepEqual(result.model.rows, expectedRows(measure, groupBy));
       }
-    }
-  });
+      assert.equal(views[0], views[1]);
+    });
+  }
 }
 
 void it("keeps the material queue separate from revenue and pedagogical access", () => {
@@ -112,3 +114,11 @@ void it("keeps the material queue separate from revenue and pedagogical access",
     );
   }
 });
+
+function expectedRows(
+  measure: string,
+  groupBy: string[],
+): Record<string, string | number>[] | undefined {
+  if (groupBy.includes("aluno")) return undefined;
+  return [{ [measure]: 1, ...(groupBy.includes("turma") ? { turma: "Turma E1" } : {}) }];
+}
