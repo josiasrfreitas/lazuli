@@ -1,12 +1,17 @@
 import { saoPauloDateOnly } from "@lazuli/domain";
-import { createChatLanguageModel, isChatModelConfigured } from "@lazuli/integrations/chat-model";
+import {
+  hasAnthropicKey,
+  createChatLanguageModel,
+  isChatModelConfigured,
+} from "@lazuli/integrations/chat-model";
 import { chatQuestionSchema, z } from "@lazuli/validators";
 import { type LanguageModel } from "ai";
 
 import type { Context } from "../trpc/context.js";
 import { chatAccessFor, isChatViewAsProfile, type ChatViewAsProfile } from "./access.js";
 import { type ChatLimitState } from "./limits.js";
-import { type ChatModelId } from "./models.js";
+import { configuredModel } from "./provider.js";
+import { isChatModelId, type ChatModelId } from "./models.js";
 import { streamChatAnswer } from "./run.js";
 import { mayUseChat } from "./settings.js";
 import { prismaChatStore, type ChatStore } from "./store.js";
@@ -24,6 +29,7 @@ const bodySchema = z.strictObject({
 });
 export type ChatDependencies = {
   isConfigured: () => boolean;
+  configuredModel?: (id: ChatModelId, shared: boolean) => boolean;
 
   /** Returns null when the provider key is not configured. Tests inject a fake model here. */
   createModel: (modelId: ChatModelId, shareTraffic: boolean) => LanguageModel | null;
@@ -189,8 +195,8 @@ async function admit(gate: ChatGate, request: Request): Promise<Response | Admit
       HTTP_FORBIDDEN,
     );
 
-  const modelId =
-    settings.offeredModelIds.find((id) => id === asked.modelId) ?? settings.defaultModelId;
+  const modelId = resolveModel(gate.dependencies, { ...settings, asked: asked.modelId });
+  if (!modelId) return unavailable();
   const model = gate.dependencies.createModel(modelId, settings.shareTraffic);
   if (!model) return unavailable();
   return {
@@ -201,8 +207,27 @@ async function admit(gate: ChatGate, request: Request): Promise<Response | Admit
     modelFallback: Boolean(asked.modelId) && asked.modelId !== modelId,
   };
 }
+function resolveModel(
+  dependencies: ChatDependencies,
+  settings: {
+    asked: string | undefined;
+    defaultModelId: ChatModelId;
+    offeredModelIds: ChatModelId[];
+    shareTraffic: boolean;
+  },
+): ChatModelId | undefined {
+  const configured = (id: ChatModelId): boolean =>
+    dependencies.configuredModel?.(id, settings.shareTraffic) ?? true;
+  const { asked, defaultModelId, offeredModelIds } = settings;
+  if (asked && isChatModelId(asked)) {
+    if (!configured(asked)) return undefined;
+    if (offeredModelIds.includes(asked)) return asked;
+  }
+  return configured(defaultModelId) ? defaultModelId : offeredModelIds.find((id) => configured(id));
+}
 export const chatResponse = createChatResponder({
-  isConfigured: () => isChatModelConfigured(),
+  configuredModel,
+  isConfigured: () => isChatModelConfigured() || hasAnthropicKey(),
   createModel: (modelId, shareTraffic) => createChatLanguageModel(modelId, { shareTraffic }),
   allowSimulatedProfile: true,
 });

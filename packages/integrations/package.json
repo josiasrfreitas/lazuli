@@ -20,6 +20,7 @@
   },
   "dependencies": {
     "@ai-sdk/openai": "catalog:",
+    "@anthropic-ai/sdk": "catalog:",
     "@aws-sdk/client-geo-maps": "3.1152.0",
     "@aws-sdk/client-geo-places": "3.1152.0",
     "@aws-sdk/client-textract": "3.1152.0",

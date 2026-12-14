@@ -30,7 +30,8 @@ import {
   cleanInstallmentsTestData,
   createInstallmentOrder,
 } from "../support/finance-installments-test-support.js";
-import { questions, overdue } from "../support/facts/questions.js";
+import { readAdminDashboardMetrics } from "../../src/dashboard/data.js";
+import { snapshotQuestions, questions, overdue } from "../support/facts/questions.js";
 const today = "2020-03-15";
 const now = new Date(today + "T12:00:00Z");
 const catalog = createCatalogClientForRequest({ db, staffUser: staff("ADMIN"), now });
@@ -373,6 +374,107 @@ void it("caps attendance by São Paulo day but includes later allocations on the
   assert.deepEqual(vacation.rows, [{ "matricula.ativos": 0 }]);
 });
 
+async function reconcileSnapshots(clock: Date): Promise<{
+  regular: readonly import("../../src/catalog/definition.js").Row[];
+  demand: { rows: { id: string; label: string }[] };
+}> {
+  const dashboard = caller(undefined, clock).dashboard;
+  const answers = [];
+  for (const example of snapshotQuestions)
+    answers.push(await run({ dataset: "recebiveis", ...example.input }, clock));
+  assert.equal(answers[4]!.rows[0]!["aluno.total"], await dashboard.activeStudentCount());
+  const metrics = await readAdminDashboardMetrics({ database: db, now: clock });
+  assert.equal(
+    answers[1]!.rows.find((row) => row.entrada === "Neste mês")?.["aluno.total"] ?? 0,
+    metrics.activeStudents.newThisMonth,
+  );
+  const pending = await dashboard.pending({ kind: "allocation" });
+  assert.equal(answers[5]!.rows[0]!["interessado.total"], pending.total);
+  const demand = await dashboard.pedagogicalDemand({});
+  const regular = answers[3]!.rows.filter((row) => row.situacao === "Aguardando turma regular");
+  assert.equal(
+    regular.reduce((sum, row) => sum + Number(row["interessado.alunos"]), 0),
+    demand.rows.reduce((sum, row) => sum + row.waiting, 0),
+  );
+
+  assert.equal(answers[3]!.model.rows, undefined);
+  return { regular, demand };
+}
+void it("matches today's dashboard on the existing fixture population", async () => {
+  await ensureDashboardUsers();
+  await reconcileSnapshots(new Date());
+});
+void it("reconciles current registrations, new students, allocation and regular demand", async () => {
+  const { orders, stageId } = await seed();
+  const studentId = orders[0]!.studentIds[0]!;
+  await db.student.update({ where: { id: studentId }, data: { createdAt: now } });
+  const prefix = TEST_PREFIX + "FilaFatos";
+  try {
+    await db.admissionCandidate.createMany({
+      data: [
+        { studentId, scheduleType: "REGULAR" as const },
+        { studentId, scheduleType: "VIP" as const },
+        { scheduleType: "REGULAR" as const },
+        { scheduleType: "PERSONALIZED" as const },
+        {},
+      ].map((fields, index) => ({
+        ...fields,
+        stageId,
+        fullName: prefix + String(index),
+        email: "fila@example.com",
+        recordedById: TEACHER.id,
+        allocationPendingAt: now,
+      })),
+    });
+    const { regular, demand } = await reconcileSnapshots(now);
+    const stage = demand.rows.find((row) => row.id === stageId)!;
+    assert.equal(regular.find((row) => row.estagio === stage.label)?.["interessado.alunos"], 2);
+  } finally {
+    await db.$executeRaw`delete from "AdmissionCandidate" where full_name like ${prefix + "%"}`;
+  }
+});
+
+void it("keeps one active student on exit, transfer and concurrent classes and excludes suspended students", async () => {
+  const { orders, stageId, semesterId } = await seed();
+  const other = await seedClass({ stageId, semesterId, teacherId: TEACHER.id, code: "Destino" });
+  const ids = orders.map((order) => order.studentIds[0]!);
+  await db.$transaction(async (tx) => {
+    await tx.pedagogicalProgress.updateMany({
+      where: { enrollment: { studentId: { in: ids.slice(0, 2) } } },
+      data: { endDate: new Date(today), endReason: "COMPLETED" },
+    });
+    await tx.enrollment.updateMany({
+      where: { studentId: { in: ids.slice(0, 2) } },
+      data: { exitDate: new Date(today), exitReason: "COMPLETED" },
+    });
+  });
+  for (const studentId of ids.slice(1, 3))
+    await db.enrollment.create({
+      data: {
+        studentId,
+        classId: other,
+        entryDate: new Date(today),
+        exitDate: new Date("2020-04-01"),
+        exitReason: "COMPLETED",
+      },
+    });
+  await db.student.update({ where: { id: ids[3]! }, data: { status: "SUSPENDED" } });
+  const local = await run({
+    dataset: "recebiveis",
+    groupBy: ["aluno", "turma"],
+    measures: ["aluno.total"],
+  });
+  const classes = ids.map((id) => local.rows.find((row) => row.aluno_id === id)?.turma);
+  assert.deepEqual(classes, [
+    "Sem turma",
+    "Turma " + TEST_PREFIX + "Destino",
+    "Várias turmas",
+    undefined,
+    "Turma " + TEST_PREFIX + "Fatos",
+  ]);
+  assert.equal(local.model.rows, undefined);
+  assert.equal(local.model.rowCount, 0);
+});
 void it("computes raw aggregates before joins and windows after aggregation", async () => {
   await seed();
   const result = await run({

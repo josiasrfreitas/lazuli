@@ -4,6 +4,7 @@ import { db } from "@lazuli/db";
 import { runDataset } from "@lazuli/api";
 import { staff } from "../support/catalog-probes.js";
 import { analytical } from "../support/facts/analytical.js";
+import { snapshotQuestions } from "../support/facts/questions.js";
 import {
   memoryChatStore,
   memoryResponder,
@@ -12,10 +13,15 @@ import {
   datasetStep,
 } from "../support/chat-test-support.js";
 void after(() => db.$disconnect());
-void it("executes twenty adapted specialist questions through the single chat read", async () => {
+void it("executes twenty specialist and ten operational questions through the single chat read", async () => {
   assert.equal(analytical.length, 20);
   const now = new Date("2020-03-15T12:00:00Z");
-  for (const { question, input, origin } of analytical) {
+  assert.equal(snapshotQuestions.length, 10);
+  const operational = snapshotQuestions.map((example) => ({
+    ...example,
+    origin: example.question,
+  }));
+  for (const { question, input, origin } of [...analytical, ...operational]) {
     const store = memoryChatStore();
     const model = scriptedChatModel([datasetStep(input, { input: 10, output: 5 })]);
     const reads: import("@lazuli/api").JsonValue[] = [];

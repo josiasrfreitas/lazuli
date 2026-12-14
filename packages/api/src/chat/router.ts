@@ -1,15 +1,16 @@
-import { isChatModelConfigured } from "@lazuli/integrations/chat-model";
+import { haikuEnabled, isChatModelConfigured } from "@lazuli/integrations/chat-model";
 import { z } from "@lazuli/validators";
 
 import { activityTransaction } from "../activity/record.js";
 import { staffProcedure, router, systemAdminProcedure } from "../trpc/init.js";
 import { readDailyAllowance } from "./allowance.js";
 import { chatUsageByPerson, chatUsageByPersonDay } from "./ledger.js";
-import { CHAT_MODEL_IDS, offeredOptions } from "./models.js";
+import { HAIKU, CHAT_MODEL_IDS, offeredOptions } from "./models.js";
 import { chatSessionsInputSchema, listChatSessions } from "./sessions.js";
 import { chatSettingsInputSchema, readChatSettings, saveChatSettings } from "./settings.js";
+import { configuredModel } from "./provider.js";
 import { prismaChatStore } from "./store.js";
-import { readLimits, readOwnUsage } from "./usage-state.js";
+import { pickerState, readPools, readOwnUsage } from "./usage-state.js";
 
 const DEFAULT_USAGE_DAYS = 30;
 const MAX_USAGE_DAYS = 90;
@@ -18,30 +19,58 @@ const MAX_USAGE_DAYS = 90;
 const chatUserProcedure = staffProcedure.use(async ({ ctx, next }) => {
   const settings = await readChatSettings(ctx.db);
 
-  const configured =
-    isChatModelConfigured() && isChatModelConfigured(undefined, settings.shareTraffic);
-  return next({ ctx: { settings, configured } });
+  const offeredModelIds = settings.offeredModelIds.filter((id) =>
+    configuredModel(id, settings.shareTraffic),
+  );
+  const defaultModelId =
+    offeredModelIds.find((id) => id === settings.defaultModelId) ??
+    offeredModelIds[0] ??
+    settings.defaultModelId;
+  return next({
+    ctx: {
+      savedDefault: settings.defaultModelId,
+      settings: { ...settings, defaultModelId, offeredModelIds },
+      configured: offeredModelIds.length > 0,
+    },
+  });
+});
+
+const pickerProcedure = chatUserProcedure.use(async ({ ctx, next }) => {
+  const systemAdmin = ctx.staffUser.role === "SYSTEM_ADMIN";
+  const { configured } = ctx;
+  const pools = configured
+    ? await readPools(
+        { store: prismaChatStore(ctx.db), staffUser: ctx.staffUser, now: ctx.now ?? new Date() },
+        ctx.settings,
+      )
+    : null;
+  const { defaultModelId, unavailable, limits } = pools
+    ? pickerState(pools, ctx.settings)
+    : { defaultModelId: ctx.settings.defaultModelId, unavailable: [], limits: null };
+  const available = limits?.blockedBy === null;
+  return next({
+    ctx: {
+      systemAdmin,
+      limits,
+      available,
+      showModels: systemAdmin || available,
+      picker: { ...ctx.settings, defaultModelId, unavailable },
+    },
+  });
 });
 
 export const chatRouter = router({
   /** Staff see the same response for a missing project and a depleted school pool. */
-  status: chatUserProcedure.query(async ({ ctx }) => {
-    const systemAdmin = ctx.staffUser.role === "SYSTEM_ADMIN";
-    const { configured } = ctx;
-    const limits = configured
-      ? await readLimits(
-          { store: prismaChatStore(ctx.db), staffUser: ctx.staffUser, now: ctx.now ?? new Date() },
-          ctx.settings,
-        )
-      : null;
-    const available = limits?.blockedBy === null;
+  status: pickerProcedure.query(({ ctx }) => {
+    const { configured, available, systemAdmin, limits } = ctx;
     return {
       configured: systemAdmin ? configured : available,
       available,
       ...(systemAdmin ? { blockedBy: limits?.blockedBy ?? null } : {}),
       systemAdmin,
-      defaultModelId: ctx.settings.defaultModelId,
-      modelIds: ctx.settings.offeredModelIds,
+      defaultModelId: ctx.showModels ? ctx.picker.defaultModelId : ctx.savedDefault,
+      unavailableModelIds: ctx.showModels ? ctx.picker.unavailable : [],
+      modelIds: ctx.showModels ? ctx.settings.offeredModelIds : [],
     };
   }),
   usageByPersonDay: systemAdminProcedure
@@ -54,8 +83,8 @@ export const chatRouter = router({
       chatUsageByPersonDay(ctx.db, { days: input.days, now: ctx.now ?? new Date() }),
     ),
   /** Only SYSTEM_ADMIN receives dollar prices. */
-  models: chatUserProcedure.query(({ ctx }) =>
-    offeredOptions(ctx.settings, ctx.staffUser.role === "SYSTEM_ADMIN"),
+  models: pickerProcedure.query(({ ctx }) =>
+    ctx.showModels ? offeredOptions(ctx.picker, ctx.systemAdmin) : [],
   ),
   /** Totals per person over every recorded question. */
   usageByPerson: systemAdminProcedure.query(({ ctx }) => chatUsageByPerson(ctx.db)),
@@ -85,15 +114,20 @@ export const chatRouter = router({
   /** Who may use the chat and its limits (decision 0022: SYSTEM_ADMIN only). */
   readSettings: systemAdminProcedure.query(async ({ ctx }) => {
     const settings = await readChatSettings(ctx.db);
-    const { amounts } = await readLimits(
-      { store: prismaChatStore(ctx.db), staffUser: ctx.staffUser, now: ctx.now ?? new Date() },
+    const { openai, anthropic } = await readPools(
+      {
+        store: prismaChatStore(ctx.db),
+        staffUser: ctx.staffUser,
+        now: ctx.now ?? new Date(),
+      },
       settings,
     );
     return {
       ...settings,
       sharingAvailable: isChatModelConfigured(undefined, true),
-      amounts,
-      catalog: [...CHAT_MODEL_IDS],
+      amounts: openai.amounts,
+      anthropicMonth: anthropic.amounts.month,
+      catalog: CHAT_MODEL_IDS.filter((id) => id !== HAIKU || haikuEnabled()),
     };
   }),
   saveSettings: systemAdminProcedure.input(chatSettingsInputSchema).mutation(({ ctx, input }) =>

@@ -10,13 +10,20 @@ import { Checkbox } from "@lazuli/ui/components/checkbox";
 import { Field, FieldDescription } from "@lazuli/ui/components/field";
 import { Input } from "@lazuli/ui/components/input";
 import { Label } from "@lazuli/ui/components/label";
-import { SegmentedControl, SegmentedControlItem } from "@lazuli/ui/components/segmented-control";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectValue,
+  SelectTrigger,
+} from "@lazuli/ui/components/select";
 import { Textarea } from "@lazuli/ui/components/textarea";
 import { useState, type ReactElement } from "react";
 
 import { trpc } from "~/lib/trpc";
 
 import motion from "./motion.module.css";
+import { modelLabel } from "./model-select";
 import { sheetCopy } from "./sheet-copy";
 
 type Role = ChatSettingsValues["allowedRoles"][number];
@@ -183,7 +190,6 @@ function PoolFields({
   draft: ChatSettingsValues;
   change: (values: ChatSettingsValues) => void;
 }): ReactElement {
-  const amounts = trpc.chat.readSettings.useQuery().data?.amounts;
   return (
     <fieldset className={`grid gap-3 text-caption ${motion.enter}`}>
       <Field>
@@ -236,18 +242,39 @@ function PoolFields({
           />
         </Field>
       </div>
-      {amounts ? (
-        <div className={motion.status} key={amounts.week.limitUsd}>
-          <p>
-            {sheetCopy.current} · {usd.format(amounts.month.limitUsd)}
-          </p>
-          <p>
-            {amounts.people} {sheetCopy.people} · {usd.format(amounts.shareUsd)} {sheetCopy.monthly}{" "}
-            · {usd.format(amounts.week.limitUsd)} {sheetCopy.weekly}
-          </p>
-        </div>
-      ) : null}
+      <PoolSummary />
     </fieldset>
+  );
+}
+function PoolSummary(): ReactElement | null {
+  const data = trpc.chat.readSettings.useQuery().data;
+  if (!data) return null;
+  const amounts = data.amounts;
+  return (
+    <div className={motion.status} key={amounts.week.limitUsd}>
+      <p className="font-semibold">{sheetCopy.current}</p>
+      <PoolBalance provider="OpenAI" month={amounts.month} />
+      <PoolBalance provider="Anthropic" month={data.anthropicMonth} />
+
+      <p>
+        OpenAI · {amounts.people} {sheetCopy.people} · {usd.format(amounts.shareUsd)}{" "}
+        {sheetCopy.monthly} · {usd.format(amounts.week.limitUsd)} {sheetCopy.weekly}
+      </p>
+    </div>
+  );
+}
+function PoolBalance({
+  provider,
+  month,
+}: {
+  provider: string;
+  month: { limitUsd: number; estimatedCostUsd: number };
+}): ReactElement {
+  return (
+    <p className="tabular-nums">
+      {provider} · {usd.format(Math.max(0, month.limitUsd - month.estimatedCostUsd))}{" "}
+      {sheetCopy.remaining} {usd.format(month.limitUsd)}
+    </p>
   );
 }
 function ModelFields({
@@ -260,6 +287,7 @@ function ModelFields({
   change: (values: ChatSettingsValues) => void;
 }): ReactElement {
   const { offeredModelIds, defaultModelId } = draft;
+  const choices = offeredModelIds.filter((id) => catalog.includes(id));
   return (
     <fieldset className={`grid gap-2 text-caption ${motion.enter}`}>
       <legend>{sheetCopy.models}</legend>
@@ -279,27 +307,30 @@ function ModelFields({
                 })
               }
             />
-            {id}
+            {modelLabel(id)}
           </label>
         ))}
       </div>
       <Field>
         <Label>{sheetCopy.defaultModel}</Label>
-        <SegmentedControl
-          aria-label={sheetCopy.defaultModel}
-          size="sm"
+        <Select<ChatModelId>
+          items={choices.map((id) => ({ value: id, label: modelLabel(id) }))}
           value={defaultModelId}
           onValueChange={(value) => {
-            const selected = offeredModelIds.find((id) => id === value);
-            if (selected) change({ ...draft, defaultModelId: selected });
+            if (value) change({ ...draft, defaultModelId: value });
           }}
         >
-          {offeredModelIds.map((id) => (
-            <SegmentedControlItem key={id} value={id}>
-              <span className={motion.status}>{id}</span>
-            </SegmentedControlItem>
-          ))}
-        </SegmentedControl>
+          <SelectTrigger aria-label={sheetCopy.defaultModel} size="sm">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {choices.map((id) => (
+              <SelectItem key={id} value={id} label={modelLabel(id)}>
+                {modelLabel(id)}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </Field>
     </fieldset>
   );

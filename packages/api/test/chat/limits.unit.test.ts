@@ -63,6 +63,14 @@ void it("marks the complimentary allowance as passed from the first run that cro
     settings,
     now: NOW,
   });
+  assert.deepEqual(
+    dailyAllowance({
+      settings,
+      now: NOW,
+      runs: [allowanceRun("gpt-6-luna", 1000), allowanceRun("claude-opus-5-5", 2000)],
+    }),
+    within,
+  );
   assert.deepEqual(within.groups[0], {
     group: "larger",
     usedTokens: 1000,

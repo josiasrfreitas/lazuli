@@ -9,7 +9,7 @@ export const labCopy = {
   context: copyPt.chatCatalog,
   notConfiguredTitle: "Chat não configurado",
   notConfiguredDescription:
-    "Defina OPENAI_API_KEY no .env deste ambiente e reinicie o servidor para conversar com o modelo.",
+    "Defina ANTHROPIC_API_KEY ou OPENAI_API_KEY no .env deste ambiente e reinicie o servidor para conversar com o modelo.",
   statusFailed: "Não foi possível verificar a configuração do chat.",
   model: "Modelo",
   simulateFailure: "Simular falha da ferramenta",

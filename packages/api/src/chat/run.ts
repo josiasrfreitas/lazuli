@@ -9,6 +9,7 @@ import {
   type LanguageModelUsage,
 } from "ai";
 
+import { providerOptions, serviceTier } from "./provider.js";
 import { guardProvider } from "./provider-guard.js";
 import { ProtectionCounts } from "./protection.js";
 import type { StaffUser } from "../trpc/context.js";
@@ -17,7 +18,7 @@ import type { Block } from "../catalog/model/blocks.js";
 import { createAnswer, validateAnswer } from "../catalog/model/answer.js";
 import type { JsonValue } from "../catalog/definition.js";
 import { ANSWER_TIMEOUT_MS, MAX_MODEL_REQUESTS, MAX_OUTPUT_TOKENS } from "./budget.js";
-import { chatModelPrice, type ChatModelId } from "./models.js";
+import { isClaude, chatModelPrice, type ChatModelId } from "./models.js";
 import type { ChatStore, ChatToolCallRecord } from "./store.js";
 import { chatInstructions, createChatTools, type Writer, type ChatUIMessage } from "./tools.js";
 
@@ -114,9 +115,8 @@ async function writeAnswer(run: ChatRun, writer: Writer): Promise<void> {
         ...(tools && !repair ? { tools } : {}),
         abortSignal: signal,
         maxRetries: 0,
-        providerOptions: { openai: { instructions, store: false, parallelToolCalls: false } },
+        ...providerOptions(run, instructions),
         stopWhen: [() => plan.selected, isStepCount(repair ? 1 : MAX_MODEL_REQUESTS - 1)],
-        reasoning: run.reasoning ?? "low",
         maxOutputTokens: MAX_OUTPUT_TOKENS,
         onStepStart: () => {
           totals.stepPending = true;
@@ -126,21 +126,24 @@ async function writeAnswer(run: ChatRun, writer: Writer): Promise<void> {
           totals.stepPending = false;
           addStepUsage(totals, step.usage);
           counts.missingUsage = totals.unknownSteps;
-          const tier = step.providerMetadata?.["openai"]?.["serviceTier"];
-          if (typeof tier === "string" && !totals.serviceTiers.includes(tier))
-            totals.serviceTiers.push(tier);
+          trackTier(totals, serviceTier(step.providerMetadata));
           await record("running");
         },
         onError: () => record("error"),
         onAbort: () => record("aborted"),
       });
       await consume(result.stream, drawing);
+      const columns = listedColumns(client, totals.toolCalls);
       const text = await result.text;
-      const rendered = renderAnswer({ ...drawing, text });
+      const filtered = (await result.finishReason) === "content-filter";
+      const rendered = displayResult(drawing, {
+        text,
+        filtered,
+        requireBlocks: isClaude(modelId) && columns.length > 0,
+      });
       if (rendered === null && !repair) {
         writer.write({ type: "data-invalid", data: true });
-        const steps = await result.steps;
-        await generate([...messages, ...repairMessages(steps)], true);
+        await generate([...messages, ...repairMessages(await result.steps, columns)], true);
         return;
       }
       totals.text = rendered ?? "";
@@ -154,6 +157,25 @@ async function writeAnswer(run: ChatRun, writer: Writer): Promise<void> {
   } finally {
     counts.report(totals.toolCalls.filter((call) => call.outcome === "ok").length);
   }
+}
+
+// Only names already in the model listing. No validation feedback from private rows.
+function listedColumns(
+  client: ReturnType<typeof chatCatalog>,
+  calls: ChatToolCallRecord[],
+): string[] {
+  const call = calls.find((entry) => entry.outcome === "ok");
+  if (!call) return [];
+  const item = client.list("model").items.find((entry) => entry.key === call.toolName);
+  return item?.columns.map((column) => column.name) ?? [];
+}
+function displayResult(
+  drawing: Drawing,
+  result: { text: string; filtered: boolean; requireBlocks: boolean },
+): string | null {
+  if (result.filtered)
+    return renderAnswer({ ...drawing, text: "Não foi possível responder a essa pergunta." });
+  return renderAnswer({ ...drawing, text: result.text, requireBlocks: result.requireBlocks });
 }
 
 type Drawing = {
@@ -184,6 +206,7 @@ async function consume(
 // Keep only the call and its reduced output. Never echo rejected JSON or a validation detail.
 function repairMessages(
   steps: readonly { response: { messages: readonly ModelMessage[] } }[],
+  columns: string[],
 ): ModelMessage[] {
   const calls = steps
     .flatMap((step) => step.response.messages)
@@ -198,9 +221,19 @@ function repairMessages(
     ...calls,
     {
       role: "user",
-      content: "Especificação inválida. Corrija uma vez usando os mesmos resultados.",
+      content: correction(columns),
     },
   ];
+}
+
+function correction(columns: string[]): string {
+  if (columns.length === 0)
+    return "Especificação inválida. Corrija uma vez usando os mesmos resultados.";
+  const example = JSON.stringify({ blocks: [{ type: "table", result: "1", columns }] });
+  return (
+    'Corrija uma vez. Responda apenas JSON com um único bloco do tipo solicitado e a referência result "1". Use só os nomes de colunas do exemplo, sem valores de linhas. Se necessário, use esta tabela: ' +
+    example
+  );
 }
 
 function renderAnswer({
@@ -210,7 +243,8 @@ function renderAnswer({
   answer,
   counts,
   text,
-}: Drawing & { text: string }): string | null {
+  requireBlocks = false,
+}: Drawing & { text: string; requireBlocks?: boolean }): string | null {
   if (plan.selected) return "";
   const clean = text.trim().replaceAll(/^`{3}(?:json)?\s*|\s*`{3}$/gu, "");
   if (!clean || /^[{[]/u.test(clean) || clean.includes('"blocks"')) {
@@ -244,6 +278,7 @@ function renderAnswer({
     }
     return drawLocal(parsed.spec.blocks, { answer, writer, counts });
   }
+  if (requireBlocks) return null;
   writer.write({ type: "text-start", id: "answer" });
   writer.write({ type: "text-delta", id: "answer", delta: text });
   writer.write({ type: "text-end", id: "answer" });
@@ -270,6 +305,9 @@ function drawLocal(
   return drawable.flatMap((block) => (block.type === "text" ? [block.text] : [])).join("\n");
 }
 
+function trackTier(totals: UsageTotals, tier: string | undefined): void {
+  if (tier && !totals.serviceTiers.includes(tier)) totals.serviceTiers.push(tier);
+}
 function emptyTotals(): UsageTotals {
   return {
     unknownSteps: 0,

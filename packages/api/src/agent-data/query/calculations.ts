@@ -21,6 +21,9 @@ const raw = {
   "rematricula.alunos": sql`event.student_id`,
   "material.alunos": sql`event.student_id`,
   "matricula.ativos": sql`event.student_id`,
+  "aluno.total": sql`event.student_id`,
+  "interessado.total": sql`event.id`,
+  "interessado.alunos": sql`(event.stage_id,coalesce(event.student_id,event.id))`,
   "chamada.frequencia": null,
   "parcela.ticket": null,
 } satisfies Record<FactMeasure["name"], ReturnType<typeof sql> | null>;

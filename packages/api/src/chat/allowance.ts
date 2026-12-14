@@ -1,6 +1,6 @@
 import type { Context } from "../trpc/context.js";
 import { storedCostUsd } from "./ledger.js";
-import { chatAllowanceGroup, maximumChatCostUsd } from "./models.js";
+import { chatAllowanceGroup, isClaude, maximumChatCostUsd } from "./models.js";
 import type { ChatSettingsValues } from "./settings.js";
 
 type Db = Context["db"];
@@ -78,7 +78,8 @@ export function dailyAllowance(input: {
   >;
   now: Date;
 }): ChatDailyAllowance {
-  const { runs, settings } = input;
+  const { settings } = input;
+  const runs = input.runs.filter((run) => !isClaude(run.modelId));
   const inGroup = (group: string): Run[] =>
     runs.filter((run) => chatAllowanceGroup(run.modelId) === group);
   const charged = inGroup("none");

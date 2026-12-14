@@ -80,6 +80,7 @@ catalog:
   # LLM (AI SDK releases almost daily; pinned exactly so upgrades are deliberate)
   ai: 7.1.5
   "@ai-sdk/openai": 4.0.134
+  "@anthropic-ai/sdk": 1.19.0
   "@ai-sdk/react": 4.0.201
 
   # Tooling

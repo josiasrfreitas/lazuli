@@ -10,7 +10,12 @@ const DAYS_PER_WEEK = 7;
 const MONDAY_OFFSET = 6;
 const DATE_PARTS = 3;
 
-export type CostedChatRun = { createdAt: Date; staffUserId: string; costUsd: number };
+export type CostedChatRun = {
+  modelId?: string;
+  createdAt: Date;
+  staffUserId: string;
+  costUsd: number;
+};
 type Meter = { fraction: number; reached: boolean; resetsAt: string };
 type Amount = { estimatedCostUsd: number; limitUsd: number };
 export type ChatLimitState = {

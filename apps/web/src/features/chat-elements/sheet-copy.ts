@@ -26,10 +26,11 @@ export const sheetCopy = {
   defaultModel: "Modelo padrão",
   reservation:
     "A reserva máxima por resposta é uma estimativa com base na tabela de preços local. O valor cobrado pelo provedor pode variar.",
-  pool: "Orçamento mensal (US$)",
+  pool: "Orçamento mensal da OpenAI (US$)",
   month: "Mês da exceção",
   override: "Valor excepcional (US$)",
-  current: "Mês atual · configuração salva",
+  current: "Saldo estimado no mês",
+  remaining: "disponíveis de",
   people: "pessoas com acesso",
   monthly: "por pessoa no mês",
   weekly: "por semana",

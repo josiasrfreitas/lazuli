@@ -71,7 +71,61 @@ export const bookDimensions = [
   ...common.filter((axis) => axis.name !== "trilha"),
   ...books,
 ] as const;
-export const dimensions = [...billingDimensions, ...renewal, ...books] as const;
+export const currentAge = dimension("faixa_etaria", [
+  "Faixa etária",
+  "category",
+  "Idade hoje em São Paulo, até 11, de 12 a 17 ou a partir de 18 anos.",
+  "igual à tela Início",
+]);
+export const contract = dimension("contrato", [
+  "Contrato",
+  "category",
+  "Com ou sem contrato não excluído, independentemente da vigência.",
+  "igual à tela Pendências",
+]);
+export const entry = dimension("entrada", [
+  "Entrada",
+  "category",
+  "Cadastro criado neste mês civil em São Paulo ou fora dele, independentemente da matrícula.",
+  "igual à tela Início",
+]);
+export const classStatus = dimension("situacao_turma", [
+  "Situação da turma",
+  "category",
+  "Em turma se houver ao menos uma turma vigente hoje, inclusive em caso de várias turmas. Caso contrário, Sem turma.",
+]);
+export const waiting = dimension("situacao", [
+  "Situação",
+  "category",
+  "Aguardando turma regular inclui horários definidos e não personalizados. Separar personalizados e horários ausentes.",
+  "igual à tela Demanda pedagógica",
+]);
+export const schedule = dimension("horario", [
+  "Horário",
+  "category",
+  "Tipo de horário solicitado pelo interessado.",
+]);
+export const format = dimension("formato", [
+  "Formato",
+  "category",
+  "Formato solicitado pelo interessado.",
+]);
+export const dimensions = [
+  ...billingDimensions,
+  ...renewal,
+  ...books,
+  contract,
+  entry,
+  classStatus,
+  schedule,
+  format,
+] as const;
+export const ageToday = sql<string>`
+  case when event.birth_date is null or event.birth_date>event.day then 'Não informada'
+  when age(event.day,event.birth_date)<interval '12 years' then 'Crianças'
+  when age(event.day,event.birth_date)<interval '18 years' then 'Adolescentes'
+  else 'Adultos' end
+`;
 export type FactDimension = (typeof dimensions)[number];
 export const keys = {
   semestre_alvo: sql<string>`event.semestre_alvo`,
@@ -80,6 +134,11 @@ export const keys = {
   data_renovacao: sql<string>`coalesce(to_char(event.renewed_on,'YYYY-MM'),'Sem renovação')`,
   semestre: sql<string>`event.semestre`,
   situacao_material: sql<string>`event.situacao_material`,
+  contrato: sql<string>`event.contrato`,
+  entrada: sql<string>`case when date_trunc('month',event.created_at at time zone 'America/Sao_Paulo')=date_trunc('month',event.day::timestamp) then 'Neste mês' else 'Fora deste mês' end`,
+  situacao_turma: sql<string>`case when school.matches=0 then 'Sem turma' else 'Em turma' end`,
+  horario: sql<string>`event.horario`,
+  formato: sql<string>`event.formato`,
   mes: sql<string>`to_char(event.day,'YYYY-MM')`,
   ano: sql<string>`to_char(event.day,'YYYY')`,
   turma: sql<string>`school.turma`,

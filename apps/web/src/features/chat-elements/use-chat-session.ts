@@ -58,7 +58,7 @@ export function useChatSession({
   personId,
 }: {
   defaultModelId: ChatModelId;
-  models: { id: ChatModelId }[];
+  models: { id: ChatModelId; unavailable?: boolean }[];
   personId: string;
 }): ChatSession {
   const utils = trpc.useUtils();
@@ -68,7 +68,7 @@ export function useChatSession({
     simulateToolFailure: false,
     viewAs: restored?.viewAs ?? "dev",
   });
-  const settings = models.some((model) => model.id === selection.modelId)
+  const settings = models.some((model) => model.id === selection.modelId && !model.unavailable)
     ? selection
     : { ...selection, modelId: defaultModelId };
   const chat = useChat<ChatUIMessage>({
@@ -77,7 +77,7 @@ export function useChatSession({
     // The usage row is finalized when the answer ends, so the usage queries are read again then;
     // a refusal may also mean a limit was reached meanwhile.
     onFinish: () => void utils.chat.invalidate(),
-    onError: () => void utils.chat.myUsage.invalidate(),
+    onError: () => void utils.chat.invalidate(),
   });
 
   // Written between answers, not on every streamed chunk: a reload mid-answer keeps the question.
