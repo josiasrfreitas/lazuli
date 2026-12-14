@@ -27,7 +27,8 @@ Object.assign(globalThis, {
 after(() => window.close());
 const { createRoot } = await import("react-dom/client");
 const { createTRPCClient, trpc } = await import("../../src/lib/trpc.js");
-const { ModelSelect } = await import("../../src/features/chat-elements/model-select.js");
+const { ModelSelect, modelLabel } =
+  await import("../../src/features/chat-elements/model-select.js");
 const { LabControls } = await import("../../src/features/chat-elements/lab-controls.js");
 const { ChatElementsPage } = await import("../../src/features/chat-elements/chat-elements-page.js");
 const { PermissionRefusal } =
@@ -185,7 +186,7 @@ void it("shows relative consumption without prices in the staff model list", asy
     <ModelSelect models={personModels} onChange={() => {}} value="gpt-6-luna" />,
     (list) => {
       assert.equal(list.querySelectorAll('[role="option"]').length, 2);
-      assert.match(list.textContent ?? "", /gpt-6-luna.*1×.*gpt-6\.2-sol.*20×/u);
+      assert.match(list.textContent ?? "", /GPT 6\.2 Luna.*1×.*GPT 6\.2 Sol.*20×/u);
       assert.doesNotMatch(list.textContent ?? "", /US\$/u);
     },
   );
@@ -675,8 +676,16 @@ void it("marks an exhausted model as disabled without revealing money", async ()
     />,
     (list) => {
       const disabled = list.querySelector('[role="option"][aria-disabled="true"]');
-      assert.match(disabled?.textContent ?? "", /gpt-6-luna.*Indisponível/u);
+      assert.match(disabled?.textContent ?? "", /GPT 6\.2 Luna.*Indisponível/u);
       assert.doesNotMatch(list.textContent ?? "", /US\$/u);
     },
   );
+});
+
+void it("labels all five chat models in pickers and usage records", () => {
+  assert.equal(modelLabel("gpt-6-luna"), "GPT 6.2 Luna");
+  assert.equal(modelLabel("gpt-6.2-sol"), "GPT 6.2 Sol");
+  assert.equal(modelLabel("claude-haiku-5-5"), "Claude Haiku 5.5");
+  assert.equal(modelLabel("claude-sonnet-5-5"), "Claude Sonnet 5.5");
+  assert.equal(modelLabel("claude-opus-5-5"), "Claude Opus 5.5");
 });

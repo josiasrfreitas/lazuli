@@ -10,9 +10,15 @@ import type { ReactElement, ReactNode } from "react";
 
 import { CatalogExportButton } from "../../../components/catalog-export-button";
 import motion from "../../catalog-blocks/motion.module.css";
-import { ViewLoading, InvalidRequest } from "../../catalog-blocks/result-states";
+import { compactMonth } from "../../catalog-blocks/format";
+import { InvalidRequest } from "../../catalog-blocks/result-states";
 import type { Block, CatalogResult, ChartBlock, Results } from "../../catalog-blocks/spec";
-import { exportForRead, fixedReply } from "../../chat-elements/catalog-answer";
+import {
+  exportForRead,
+  fixedReply,
+  ReadState,
+  type ReadProgress,
+} from "../../chat-elements/catalog-answer";
 import type { PinnedRead } from "../home/preferences";
 import { AnswerBody } from "./answer-body";
 import styles from "./answer.module.css";
@@ -53,26 +59,18 @@ function adapt(block: ModelBlock, reads: readonly Read[]): Block {
   };
 }
 
-const monthName = new Intl.DateTimeFormat("pt-BR", {
-  month: "short",
-  year: "numeric",
-  timeZone: "UTC",
-});
-
-function monthLabel(month: string): string {
-  return monthName
-    .format(new Date(`${month}-01`))
-    .replace(" de ", "/")
-    .replace(".", "");
-}
-
 /** "Semestre 2026.2", "jan/2025 a dez/2026", or nothing for a position of today. */
 export function appliedPeriodLabel(result: CatalogResult | undefined): string | null {
   if (result?.status !== "ok") return null;
+  if (result.analysis?.measures.some((metric) => metric.name.startsWith("parcela."))) return null;
   const { period } = result;
   if (period.kind === "semester") return formatMessage(copyPt.analyticsSemester, period.name);
   if (period.kind === "months")
-    return formatMessage(copyPt.inicioAnswerMonths, monthLabel(period.from), monthLabel(period.to));
+    return formatMessage(
+      copyPt.inicioAnswerMonths,
+      compactMonth(period.from),
+      compactMonth(period.to),
+    );
   return copyPt.analyticsAsOfToday;
 }
 
@@ -177,7 +175,7 @@ function PinButton({ pin }: { pin: PinControl | undefined }): ReactElement | nul
 
 /** One spreadsheet action per read that can be exported. */
 function readExports(parts: AnswerParts): ReactNode {
-  return parts.reads.map((read) => {
+  const actions = parts.reads.map((read) => {
     const request = exportForRead(read, parts.blocks);
     return request ? (
       <CatalogExportButton
@@ -187,28 +185,23 @@ function readExports(parts: AnswerParts): ReactNode {
       />
     ) : null;
   });
+  return actions.some(Boolean) ? actions : null;
 }
 
 export function AnswerCard({
   message,
   pin,
   exportSlot,
+  ...progress
 }: {
   message: ChatUIMessage;
   /** "Fixar no Início" for an answer whose reads can run again; absent otherwise. */
   pin?: PinControl | undefined;
   /** Replaces the spreadsheet action (the laboratory's scenario answers have no real read). */
   exportSlot?: ReactNode;
-}): ReactElement | null {
+} & ReadProgress): ReactElement | null {
   const parts = answerParts(message);
   if (parts === null) return null;
-  const pending = parts.reads.some((read) => read.data.result === undefined);
-  if (pending)
-    return (
-      <div className={cn(styles.card, motion.enter)}>
-        <ViewLoading chartHeight="sm" />
-      </div>
-    );
   const period = appliedPeriodLabel(parts.reads[0]?.data.result);
   const exports = exportSlot ?? readExports(parts);
   return (
@@ -217,6 +210,14 @@ export function AnswerCard({
         <h3 className={styles.title}>{parts.title}</h3>
         {period ? <p className={styles.meta}>{period}</p> : null}
       </header>
+      {parts.reads.map((read) => (
+        <ReadState
+          key={read.id}
+          read={read}
+          hasBlocks={parts.blocks.length > 0 || parts.invalid}
+          {...progress}
+        />
+      ))}
       {parts.invalid ? <InvalidRequest message={copyPt.chatInvalidBlocks} /> : null}
       {parts.blocks.length > 0 ? (
         <AnswerBody
@@ -227,10 +228,12 @@ export function AnswerCard({
           results={parts.results}
         />
       ) : null}
-      <footer className={styles.footer}>
-        <PinButton pin={pin} />
-        <span className={styles.footerEnd}>{exports}</span>
-      </footer>
+      {pin || exports ? (
+        <footer className={styles.footer}>
+          <PinButton pin={pin} />
+          <span className={styles.footerEnd}>{exports}</span>
+        </footer>
+      ) : null}
     </section>
   );
 }

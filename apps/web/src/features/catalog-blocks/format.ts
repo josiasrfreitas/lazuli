@@ -41,6 +41,12 @@ function civilDay(value: string, withYear: boolean): string | null {
   return withYear ? `${day}/${month}/${year}` : `${day}/${month}`;
 }
 
+export function compactMonth(value: string): string {
+  return (
+    monthShort.format(new Date(`${value}-01`)).replace(".", "") + "/" + value.slice(0, YEAR_END)
+  );
+}
+
 /** `dez/26` or `24/08` for an axis tick; other values unchanged. */
 export function tick(value: CellValue): string {
   if (typeof value === "string" && DAY_PATTERN.test(value)) return civilDay(value, false) ?? value;

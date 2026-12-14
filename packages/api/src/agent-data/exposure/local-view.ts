@@ -53,6 +53,7 @@ export function projectFacts(input: Projection, all: Row[]): CatalogResult {
   if (!computed) return { status: "invalid", message: "Consulta indisponível." };
   const metrics = input.measures.map((name) => measures.find((metric) => metric.name === name)!);
   const analysis = {
+    truncated: all.length > input.limit,
     ...(coverage ? { coverage } : {}),
     ...(input.form ? { form: input.form } : {}),
     dimensions: input.groupBy.map((name) => {

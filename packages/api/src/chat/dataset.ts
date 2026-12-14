@@ -1,6 +1,6 @@
 import type { StaffUser } from "../trpc/context.js";
 import { missingCapability } from "../catalog/run.js";
-import { executeChatDataset, factIndex } from "../agent-data/index.js";
+import { type OnAggregate, executeChatDataset, factIndex } from "../agent-data/index.js";
 
 import type { JsonValue } from "../catalog/definition.js";
 import type { QueryOutputs } from "../catalog/model/query.js";
@@ -18,7 +18,8 @@ export function datasetPlan(run: Pick<ChatRun, "access" | "startedAt" | "store">
   return {
     access: run.access,
     read: dataset
-      ? (staffUser, input) => dataset({ staffUser, now: run.startedAt }, input)
+      ? (input, onAggregate) =>
+          dataset({ staffUser: run.access, now: run.startedAt, onAggregate }, input)
       : undefined,
     selected: false,
   };
@@ -32,7 +33,12 @@ export function datasetLine(plan?: Plan): string {
 
 export async function consultDataset(
   plan: Plan,
-  call: { input: JsonValue; calls: ChatToolCallRecord[]; simulate: boolean },
+  call: {
+    input: JsonValue;
+    calls: ChatToolCallRecord[];
+    simulate: boolean;
+    onAggregate?: OnAggregate;
+  },
 ): Promise<QueryOutputs> {
   plan.selected = true;
   return executeChatDataset(plan, call);

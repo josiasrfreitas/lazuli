@@ -20,9 +20,9 @@ import {
   MessageScrollerProvider,
   MessageScrollerViewport,
 } from "@lazuli/ui/components/message-scroller";
-import { Trace, TraceIcon, TraceLine, TraceTitle } from "@lazuli/ui/components/trace";
+
 import type { ChatStatus } from "ai";
-import { LoaderCircle } from "lucide-react";
+import { ChatProgress } from "../../chat-elements/chat-progress";
 import { lazy, Suspense, useState, type ReactElement, type ReactNode } from "react";
 
 import { labCopy } from "~/features/chat-lab/copy";
@@ -31,7 +31,7 @@ import { chatRefusalOf } from "~/features/chat-usage/refusal";
 
 import { elementsCopy } from "../../chat-elements/copy";
 import { AnswerActions } from "../../chat-elements/message-actions";
-import { CatalogAnswer, fixedReply } from "../../chat-elements/catalog-answer";
+import { CatalogAnswer, fixedReply, readFailed } from "../../chat-elements/catalog-answer";
 import motion from "../../chat-elements/motion.module.css";
 import { AnswerCard, type PinControl } from "./answer-card";
 
@@ -84,6 +84,7 @@ export function HomeTranscript({
                   extras={extras}
                   live={!restored.has(message.id)}
                   message={message}
+                  onRetry={!busy && message === lastMessage ? onRetry : undefined}
                   streaming={busy && message === lastMessage}
                 />
               </MessageScrollerItem>
@@ -91,7 +92,7 @@ export function HomeTranscript({
             {status === "submitted" ? (
               <MessageScrollerItem>
                 <Entering>
-                  <Thinking />
+                  <ChatProgress />
                 </Entering>
               </MessageScrollerItem>
             ) : null}
@@ -102,7 +103,7 @@ export function HomeTranscript({
                 </Entering>
               </MessageScrollerItem>
             ) : null}
-            {error && !refusal ? (
+            {error && !refusal && !readFailed(lastMessage) ? (
               <MessageScrollerItem>
                 <Entering>
                   <RequestFailed error={error} onRetry={onRetry} />
@@ -114,19 +115,6 @@ export function HomeTranscript({
         <MessageScrollerButton aria-label={elementsCopy.scrollToEnd} />
       </MessageScroller>
     </MessageScrollerProvider>
-  );
-}
-
-function Thinking(): ReactElement {
-  return (
-    <Trace>
-      <TraceLine role="status" status="running">
-        <TraceIcon>
-          <LoaderCircle className="animate-spin motion-reduce:animate-none" />
-        </TraceIcon>
-        <TraceTitle>{labCopy.thinking}</TraceTitle>
-      </TraceLine>
-    </Trace>
   );
 }
 
@@ -157,17 +145,15 @@ function answerText(message: ChatUIMessage): string {
     .join("\n\n");
 }
 
-function Turn({
-  live,
-  message,
-  streaming,
-  extras,
-}: {
+type TurnProps = {
   live: boolean;
   message: ChatUIMessage;
   streaming: boolean;
+  onRetry: (() => void) | undefined;
   extras: AnswerExtras;
-}): ReactElement {
+};
+
+function Turn({ onRetry, live, message, streaming, extras }: TurnProps): ReactElement {
   if (message.role === "user") {
     const question = (
       <Message align="end">
@@ -222,6 +208,8 @@ function Turn({
           </p>
         ) : null}
         <AnswerCard
+          streaming={streaming}
+          onRetry={onRetry}
           exportSlot={extras.exportSlot?.(message)}
           message={message}
           pin={extras.pin?.(message)}

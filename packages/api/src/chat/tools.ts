@@ -6,7 +6,7 @@ import { createAnswer } from "../catalog/model/answer.js";
 import { BLOCK_LIMITS, type Spec } from "../catalog/model/blocks.js";
 import { instructionRules } from "../catalog/model/instructions.js";
 import { consultDataset, datasetLine, type Plan } from "./dataset.js";
-import { compactListing, chatSchema } from "../agent-data/index.js";
+import { type OnAggregate, compactListing, chatSchema } from "../agent-data/index.js";
 import { queryTool, type QueryOutputs } from "../catalog/model/query.js";
 import type { ChatToolCallRecord } from "./store.js";
 
@@ -15,7 +15,12 @@ type Input = { key: string; input: Record<string, JsonValue> };
 type Envelope = { pedido: Input };
 type Result = QueryOutputs["forInterface"];
 type Data = {
-  catalog: { title: string; input?: Input["input"]; result?: Result };
+  catalog: {
+    title: string;
+    aggregate?: Parameters<OnAggregate>[0];
+    input?: Input["input"];
+    result?: Result;
+  };
   blocks: Spec;
   invalid: boolean;
   "chart-placeholder": boolean;
@@ -50,7 +55,7 @@ export function createChatTools(client: CatalogClient, options: Options): Tools 
       description: definition.description,
       strict: false,
       inputSchema: jsonSchema<Envelope>(schema),
-      execute: async (envelope, { toolCallId }) => {
+      execute: async (envelope, { toolCallId, abortSignal }) => {
         const raw = unwrap(envelope);
         const id = "1";
         // Claim the single read before awaiting anything, even for parallel or duplicate calls.
@@ -60,19 +65,58 @@ export function createChatTools(client: CatalogClient, options: Options): Tools 
         if (!raw) return { code: "invalid", message: "Consulta indisponível." };
         const item = items.find((candidate) => candidate.key === raw.key);
         const title = raw.key === "recebiveis" ? "Análise" : (item?.title ?? "");
-        options.writer.write({ type: catalogPart, id, data: { title } });
-        const output = await executeQuery(options, { raw, id });
-        const result = output.forInterface;
-        if (options.plan?.selected) {
-          options.writer.write({ type: catalogPart, id, data: { title, result } });
-          return output.forModel;
-        }
-        publishFixed(options, { raw, id, title, item, result, auditItems });
-        return output.forModel;
+        return publishRead(options, { raw, id, title, item, auditItems, abortSignal });
       },
       toModelOutput: ({ output }) => ({ type: "json", value: output }),
     }),
   };
+}
+
+type ReadContext = {
+  item: CatalogEntry | undefined;
+  raw: Input;
+  id: string;
+  title: string;
+  auditItems: readonly (CatalogEntry & { allowed: boolean })[];
+};
+async function publishRead(
+  options: Options,
+  context: ReadContext & { abortSignal: AbortSignal | undefined },
+): Promise<QueryOutputs["forModel"]> {
+  const { id, title, raw, abortSignal } = context;
+  abortSignal?.throwIfAborted();
+  options.writer.write({ type: catalogPart, id, data: { title } });
+  // The SDK can finish the stream before an in-flight read settles.
+  const fail = (): void =>
+    options.writer.write({
+      type: catalogPart,
+      id,
+      data: { title, result: { status: "error" } },
+    });
+  abortSignal?.addEventListener("abort", fail, { once: true });
+  try {
+    const output = await executeQuery(options, {
+      raw,
+      id,
+      onAggregate: (aggregate) => {
+        if (!abortSignal?.aborted)
+          options.writer.write({ type: catalogPart, id, data: { title, aggregate } });
+      },
+    });
+    abortSignal?.throwIfAborted();
+    const result = output.forInterface;
+    if (options.plan?.selected) {
+      options.writer.write({ type: catalogPart, id, data: { title, result } });
+    } else {
+      publishFixed(options, { ...context, result });
+    }
+    return output.forModel;
+  } catch (error) {
+    if (!abortSignal?.aborted) fail();
+    throw error;
+  } finally {
+    abortSignal?.removeEventListener("abort", fail);
+  }
 }
 
 function callRecord(
@@ -89,7 +133,7 @@ function callRecord(
 
 async function executeQuery(
   options: Options,
-  call: { raw: Input; id: string },
+  call: { raw: Input; id: string; onAggregate: OnAggregate },
 ): Promise<QueryOutputs> {
   try {
     if (options.plan && call.raw.key === "recebiveis") {
@@ -103,6 +147,7 @@ async function executeQuery(
       return await consultDataset(options.plan, {
         input: valid ? { ...input, dataset: "recebiveis" } : null,
         calls: options.calls,
+        onAggregate: call.onAggregate,
         simulate: options.simulate,
       });
     }
@@ -149,17 +194,7 @@ export function chatInstructions(
   ].join("\n");
 }
 
-function publishFixed(
-  options: Options,
-  context: {
-    item: CatalogEntry | undefined;
-    raw: Input;
-    id: string;
-    title: string;
-    result: Result;
-    auditItems: readonly (CatalogEntry & { allowed: boolean })[];
-  },
-): void {
+function publishFixed(options: Options, context: ReadContext & { result: Result }): void {
   const { item, raw, id, title, result, auditItems } = context;
   const success = result.status === "ok";
   // Keep the internal audit classification separate from the chat listing.

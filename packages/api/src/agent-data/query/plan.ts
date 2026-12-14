@@ -9,7 +9,6 @@ export function isSnapshot(source: Fact): boolean {
 export function supported(input: FactRequest): boolean {
   const selected = [...input.measures, ...input.groupBy];
   if (input.sort && !selected.includes(input.sort.column)) return false;
-  if (input.measures.includes("parcela.ticket") && !input.groupBy.includes("mes")) return false;
   const sources = selectedFacts(input);
   if (!matches(input.facts, sources)) return false;
   if (sources.some((source) => isSnapshot(source))) return snapshotSupported(input, sources);

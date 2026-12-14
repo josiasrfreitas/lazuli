@@ -11,6 +11,7 @@ import type { ReactElement } from "react";
 
 import { trpc } from "~/lib/trpc";
 
+import { modelLabel } from "./model-select";
 import { sheetCopy } from "./sheet-copy";
 
 const PAGE_SIZE = 5;
@@ -86,7 +87,7 @@ function PersonSessions({ staffUserId }: { staffUserId: string }): ReactElement 
                     ...message.toolCalls.map(
                       (call) => `${call.toolName} · ${sheetCopy.toolOutcomes[call.outcome]}`,
                     ),
-                    ...(message.modelId === null ? [] : [message.modelId]),
+                    ...(message.modelId === null ? [] : [modelLabel(message.modelId)]),
                   ].join(" · ")
                 )}
               </li>
