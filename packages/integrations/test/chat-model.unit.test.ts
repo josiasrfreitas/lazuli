@@ -20,9 +20,11 @@ void it("refuses an oversized provider step before the HTTP call", async () => {
   });
   assert.ok(model);
   await assert.rejects(
-    model.doStream({
-      prompt: [{ role: "user", content: [{ type: "text", text: "á".repeat(10_000) }] }],
-    }),
+    Promise.resolve(
+      model.doStream({
+        prompt: [{ role: "user", content: [{ type: "text", text: "á".repeat(10_000) }] }],
+      }),
+    ),
     /input budget/u,
   );
   assert.equal(called, false);
@@ -51,7 +53,9 @@ void it("selects only the configured project and never falls back from shared tr
     });
     assert.ok(model);
     await assert.rejects(
-      model.doStream({ prompt: [{ role: "user", content: [{ type: "text", text: "Olá" }] }] }),
+      Promise.resolve(
+        model.doStream({ prompt: [{ role: "user", content: [{ type: "text", text: "Olá" }] }] }),
+      ),
     );
     assert.ok(matched);
   }
