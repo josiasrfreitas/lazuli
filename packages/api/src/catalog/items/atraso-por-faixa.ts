@@ -8,7 +8,7 @@ export const atrasoPorFaixa = defineCatalogItem({
   provenance: { kind: "mirrors", read: "finance.analytics" },
   requires: ["revenue-totals"],
   period: "none",
-  dimensions: { faixa: { label: "Faixa", type: "category" } },
+  dimensions: { faixa: { label: "Faixa", type: "category", source: "controlled" } },
   groupBy: { default: ["faixa"], min: 1, max: 1 },
   filters: {},
   measures: {

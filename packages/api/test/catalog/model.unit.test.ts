@@ -320,3 +320,11 @@ void it("returns only the block position for a private category limit", () => {
     error: { code: "invalid_block", block: 2 },
   });
 });
+
+void it("applies the thousand-row table cap to matching rows", () => {
+  const results = categories(BLOCK_LIMITS.tableRows + 1);
+  assert.ok(accepts([{ ...table, where: [{ column: "mes", op: "!=", value: "0" }] }], results));
+  assert.ok(
+    !accepts([{ ...table, where: [{ column: "mes", op: "!=", value: "absent" }] }], results),
+  );
+});

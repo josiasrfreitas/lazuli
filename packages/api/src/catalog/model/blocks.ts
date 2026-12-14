@@ -1,4 +1,4 @@
-import { z } from "@lazuli/validators";
+import { catalogFilterSchema, filterCatalogRows, z } from "@lazuli/validators";
 
 import type { Row, JsonValue } from "../definition.js";
 import type { ResultColumn } from "../shape.js";
@@ -35,14 +35,10 @@ export const BLOCK_LIMITS = {
 const columnName = z.string().min(1);
 const resultId = z.string().min(1);
 
+export const filterRows = filterCatalogRows;
+
 const whereSchema = z
-  .array(
-    z.strictObject({
-      column: columnName,
-      op: z.enum(["=", "!=", "<", "<=", ">", ">="]),
-      value: z.union([z.string(), z.number()]),
-    }),
-  )
+  .array(catalogFilterSchema)
   .max(BLOCK_LIMITS.filters)
   .optional()
   .describe("Filtros sobre as linhas; o valor vem da pergunta, nunca dos dados");
@@ -127,6 +123,9 @@ type Where = z.infer<typeof whereSchema>;
 /** What the validator knows of a result: its columns and rows (use interface rows here). */
 export type KnownResult = { columns: ResultColumn[]; rows: Row[] };
 
+/** An omitted row set defers cardinality and uniqueness checks to the local pass. */
+export type VisibleResult = { columns: ResultColumn[]; rows: Row[] | undefined };
+
 const NUMERIC_AGGREGATES_ONLY = new Set(["sum", "mean", "min", "max", "change_pct"]);
 
 function numeric(column: ResultColumn): boolean {
@@ -141,7 +140,10 @@ type Validation =
     };
 
 /** Parse once. Expose only a one-based block position, never private row-dependent details. */
-export function parseAnswer(raw: JsonValue, results: ReadonlyMap<string, KnownResult>): Validation {
+export function parseAnswer(
+  raw: JsonValue | Spec,
+  results: ReadonlyMap<string, VisibleResult>,
+): Validation {
   const parsed = specSchema.safeParse(raw);
   if (!parsed.success) {
     const index = parsed.error.issues[0]?.path[1];
@@ -157,7 +159,7 @@ export function parseAnswer(raw: JsonValue, results: ReadonlyMap<string, KnownRe
 
 function validateBlocks(
   blocks: Block[],
-  results: ReadonlyMap<string, KnownResult>,
+  results: ReadonlyMap<string, VisibleResult>,
 ): number | undefined {
   for (const [index, block] of blocks.entries()) if (!validBlock(block, results)) return index + 1;
   return undefined;
@@ -165,9 +167,9 @@ function validateBlocks(
 
 type Lookup = (name: string) => ResultColumn | undefined;
 type Chart = z.infer<typeof chartSchema>;
-type Source = { rows: Row[]; column: Lookup };
+type Source = { rows: Row[] | undefined; column: Lookup };
 
-function validBlock(block: Block, results: ReadonlyMap<string, KnownResult>): boolean {
+function validBlock(block: Block, results: ReadonlyMap<string, VisibleResult>): boolean {
   if (block.type === "text") return block.text.length <= BLOCK_LIMITS.textLength;
   const result = results.get(block.result);
   if (!result) return false;
@@ -178,15 +180,19 @@ function validBlock(block: Block, results: ReadonlyMap<string, KnownResult>): bo
     if (!found || (NUMERIC_AGGREGATES_ONLY.has(block.aggregate) && !numeric(found))) return false;
     return !block.comparison || validBlock({ type: "stat", ...block.comparison }, results);
   }
-  const source = { column, rows: filterRows(result.rows, block.where) };
+  const source = { column, rows: matchingRows(result.rows, block.where) };
   return block.type === "table" ? validTable(block, source) : validChart(block, source);
+}
+
+function matchingRows(rows: Row[] | undefined, where: Where): Row[] | undefined {
+  return rows && filterRows(rows, where);
 }
 
 function validTable(block: z.infer<typeof tableSchema>, { column, rows }: Source): boolean {
   if (block.columns.length > BLOCK_LIMITS.tableColumns) return false;
   if (block.sortBy && !column(block.sortBy.column)) return false;
   return (
-    (block.limit ?? rows.length) <= BLOCK_LIMITS.tableRows &&
+    (block.limit ?? rows?.length ?? 0) <= BLOCK_LIMITS.tableRows &&
     block.columns.every((name) => column(name) !== undefined)
   );
 }
@@ -218,6 +224,7 @@ function validSplit(block: Chart, { rows, column }: Source): boolean {
   if (splitBy === undefined) return true;
   const split = column(splitBy);
   if (!split || numeric(split) || block.series.length > 1) return false;
+  if (!rows) return true;
   const splitValues = new Set(rows.map((row) => row[splitBy])).size;
   if (splitValues > BLOCK_LIMITS.splitValues) return false;
   return true;
@@ -226,8 +233,9 @@ function validSplit(block: Chart, { rows, column }: Source): boolean {
 function validChart(block: Chart, source: Source): boolean {
   const { rows, column } = source;
   const category = column(block.x);
-  if (!category || numeric(category) || rows.length === 0) return false;
+  if (!category || numeric(category) || rows?.length === 0) return false;
   if (!validSeries(block, column) || !validSplit(block, source)) return false;
+  if (!rows) return true;
   const categories = new Set(rows.map((row) => row[block.x]));
   const hasBars = block.series.some((series) => series.mark === "bar");
   const limit = hasBars ? BLOCK_LIMITS.barCategories : BLOCK_LIMITS.linePoints;
@@ -238,35 +246,4 @@ function validChart(block: Chart, source: Source): boolean {
     ),
   );
   return keyed.size === rows.length;
-}
-
-/** Applies a block's `where` to the rows, as the interface would. */
-export function filterRows(rows: Row[], where: Where): Row[] {
-  if (where === undefined || where.length === 0) return rows;
-  return rows.filter((row) =>
-    where.every(({ column, op, value }) => {
-      const cell = row[column];
-      if (cell === null || cell === undefined) return false;
-      switch (op) {
-        case "=": {
-          return cell === value;
-        }
-        case "!=": {
-          return cell !== value;
-        }
-        case "<": {
-          return cell < value;
-        }
-        case "<=": {
-          return cell <= value;
-        }
-        case ">": {
-          return cell > value;
-        }
-        case ">=": {
-          return cell >= value;
-        }
-      }
-    }),
-  );
 }

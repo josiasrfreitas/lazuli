@@ -11,6 +11,7 @@ import {
 
 import type { StaffUser } from "../trpc/context.js";
 import { chatCatalog } from "../catalog/client.js";
+import type { Block } from "../catalog/model/blocks.js";
 import { createAnswer, validateAnswer } from "../catalog/model/answer.js";
 import type { JsonValue } from "../catalog/definition.js";
 import { ANSWER_TIMEOUT_MS, MAX_MODEL_REQUESTS, MAX_OUTPUT_TOKENS } from "./budget.js";
@@ -204,13 +205,13 @@ function renderAnswer({
 }): string | null {
   const clean = text.trim().replaceAll(/^`{3}(?:json)?\s*|\s*`{3}$/gu, "");
   if (!clean || /^[{[]/u.test(clean) || clean.includes('"blocks"')) {
+    let parsed;
     try {
       // Resolve the prompt's short reference only for an unambiguous, response-local call.
-      const parsed = validateAnswer(
+      parsed = answer.validateForModel(
         JSON.parse(clean, (key: string, value: JsonValue): JsonValue =>
           key === "result" && value === "1" && ids.length === 1 ? ids[0]! : value,
         ) as JsonValue,
-        answer,
       );
       if (!parsed.ok) return null;
       // Reject combinations the shared renderer cannot yet reproduce faithfully.
@@ -225,18 +226,29 @@ function renderAnswer({
         )
       )
         return null;
-      writer.write({ type: "data-blocks", data: parsed.spec });
-      return parsed.spec.blocks
-        .flatMap((block) => (block.type === "text" ? [block.text] : []))
-        .join("\n");
     } catch {
       return null;
     }
+    return drawLocal(parsed.spec.blocks, { answer, writer });
   }
   writer.write({ type: "text-start", id: "answer" });
   writer.write({ type: "text-delta", id: "answer", delta: text });
   writer.write({ type: "text-end", id: "answer" });
   return text;
+}
+
+// Keep private validation outside the retry path, including unexpected errors.
+function drawLocal(
+  blocks: Block[],
+  { answer, writer }: Pick<Drawing, "answer" | "writer">,
+): string {
+  const drawable = blocks.flatMap((block) => {
+    const checked = validateAnswer({ blocks: [block] }, answer);
+    return checked.ok ? checked.spec.blocks : [];
+  });
+  if (drawable.length !== blocks.length) writer.write({ type: "data-invalid", data: true });
+  if (drawable.length > 0) writer.write({ type: "data-blocks", data: { blocks: drawable } });
+  return drawable.flatMap((block) => (block.type === "text" ? [block.text] : [])).join("\n");
 }
 
 function emptyTotals(): UsageTotals {

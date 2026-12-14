@@ -8,7 +8,7 @@ export const ocupacaoTurmas = defineCatalogItem({
   provenance: { kind: "new-pending", read: "dashboard.teachingActivity" },
   requires: [],
   period: "none",
-  dimensions: { turma: { label: "Turma", type: "category" } },
+  dimensions: { turma: { label: "Turma", type: "category", source: "free-text" } },
   groupBy: { default: ["turma"], min: 1, max: 1 },
   filters: { ano: { label: "Ano (AAAA)" } },
   groupSizeMeasure: "ativos",

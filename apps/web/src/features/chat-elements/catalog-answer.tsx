@@ -58,6 +58,18 @@ export function exportForRead(read: Read, blocks: Block[]): CatalogExportRequest
   };
 }
 
+function filtersRead(blocks: Block[], id: Read["id"]): boolean {
+  return blocks.some((block) => {
+    if (block.type === "text") return false;
+    if (block.result === id && block.where?.length) return true;
+    return (
+      block.type === "stat" &&
+      block.comparison?.result === id &&
+      Boolean(block.comparison?.where?.length)
+    );
+  });
+}
+
 function ReadState({ read }: { read: Read }): ReactElement | null {
   const { result } = read.data;
   if (!result) return <ViewLoading chartHeight="sm" />;
@@ -104,7 +116,10 @@ export function CatalogAnswer({ message }: { message: ChatUIMessage }): ReactEle
         const request = exportForRead(read, blocks);
         return request ? (
           <div key={read.id}>
-            <CatalogExportButton request={request} />
+            <CatalogExportButton
+              request={request}
+              label={filtersRead(blocks, read.id) ? copyPt.catalogExportComplete : undefined}
+            />
           </div>
         ) : null;
       })}

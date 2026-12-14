@@ -52,7 +52,10 @@ and usage bookkeeping runs outside these transactions.
 The provider receives the new question, up to six previous turns of text from the person's
 stored session, instructions, the allowed listing and each query's `forModel` projection.
 ADR 0030 governs summary thresholds and the exception for grouped school totals.
-Free text is not redacted. The browser receives interface rows in the same stream as the
+User questions and conversation text are not redacted. The catalog projection uses semester
+dates and withholds school-entered labels from rows and summaries. Only errors detectable
+from the listing, specification and model projection may trigger a correction. A block that
+fails against withheld rows is dropped locally with a generic notice. The browser receives interface rows in the same stream as the
 validated blocks. The database keeps text, item keys, validated arguments, row counts and outcomes.
 [Tab storage](../../apps/web/src/features/chat-elements/session-store.ts) keeps text and
 chart placeholders. A reload requires a new question to regenerate a chart.

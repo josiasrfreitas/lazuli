@@ -96,6 +96,7 @@ export function chatInstructions(today: string, client: CatalogClient): string {
     instructionRules,
     `Hoje é ${today} em São Paulo.`,
     listing,
+    "Identifique o semestre pelas datas period.start e period.end. Não invente nomes.",
     'Se faltarem dados financeiros no catálogo e a pergunta for financeira, não consulte outros itens. Responda apenas "Sem acesso aos dados financeiros.", sem estimativas.',
     'Para dados, consulte uma vez. Responda somente JSON sem markdown {"blocks":[...]}. Use sempre result "1" para a primeira consulta. Para frequência por faixa etária use indicadores_pedagogicos.',
     'Blocos: {"type":"chart","result":"1","x":"categoria","series":[{"column":"medida","mark":"bar"}]}, {"type":"stat","result":"1","label":"Total","aggregate":"sum","column":"medida"}, {"type":"table","result":"1","columns":["coluna"]}, {"type":"text","text":"frase"}.',

@@ -14,6 +14,7 @@ export type ResultColumn = {
   label: string;
   type: ColumnType;
   identifiesPerson: boolean;
+  controlled?: true;
 };
 
 export type ColumnSummary = {
@@ -32,7 +33,9 @@ export type ColumnSummary = {
 
 export type ModelView = {
   item: string;
-  period: AppliedPeriod;
+  period:
+    | Exclude<AppliedPeriod, { kind: "semester" }>
+    | { kind: "semester"; start: string; end: string };
   rowCount: number;
   /** Whether the interface received fewer rows than the item produced (the call's limit). */
   truncated: boolean;
@@ -63,8 +66,6 @@ function byFrequency(left: [string, number], right: [string, number]): number {
 function textSummary(texts: string[], column: ResultColumn): Partial<ColumnSummary> {
   const counts = new Map<string, number>();
   for (const text of texts) counts.set(text, (counts.get(text) ?? 0) + 1);
-  // A person-identifying column reports how many distinct values it has, and no value at all.
-  if (column.identifiesPerson) return { distinct: counts.size };
   const sorted = texts.toSorted();
   return {
     distinct: counts.size,
@@ -78,7 +79,15 @@ function textSummary(texts: string[], column: ResultColumn): Partial<ColumnSumma
   };
 }
 
-/** One column's summary, with no value of a person-identifying column. */
+function privateValues(column: ResultColumn): boolean {
+  return (
+    column.identifiesPerson ||
+    column.type === "text" ||
+    (column.type === "category" && !column.controlled)
+  );
+}
+
+/** Free text and identifying values must also stay out of extrema and top values. */
 export function summarizeColumn(column: ResultColumn, rows: readonly Row[]): ColumnSummary {
   const cells = rows.map((row) => row[column.name] ?? null);
   const present = cells.filter((cell) => cell !== null);
@@ -89,7 +98,7 @@ export function summarizeColumn(column: ResultColumn, rows: readonly Row[]): Col
     identifiesPerson: column.identifiesPerson,
     nulls: cells.length - present.length,
   };
-  if (column.identifiesPerson) return { ...base, distinct: new Set(present.map(String)).size };
+  if (privateValues(column)) return { ...base, distinct: new Set(present.map(String)).size };
   if (NUMERIC.has(column.type)) return { ...base, ...numericSummary(present, column.type) };
   return { ...base, ...textSummary(present.map(String), column) };
 }
@@ -113,7 +122,7 @@ function permitsDetail(result: ModelResult): boolean {
   return (
     result.aggregated &&
     result.groupSizeMeasure !== undefined &&
-    !result.columns.some((column) => column.identifiesPerson) &&
+    !result.columns.some(privateValues) &&
     result.rows.every((row) => observations(row, result.groupSizeMeasure) >= MODEL_MIN_GROUP_SIZE)
   );
 }
@@ -122,7 +131,7 @@ function permitsDetail(result: ModelResult): boolean {
 export function modelReceivesRows(result: ModelResult): boolean {
   if (result.rows.length > MODEL_ROW_LIMIT) return false;
   if (result.population === "school")
-    return result.aggregated && !result.columns.some((column) => column.identifiesPerson);
+    return result.aggregated && !result.columns.some(privateValues);
   return permitsDetail(result);
 }
 
@@ -155,7 +164,10 @@ export function modelView(
   const columns = result.columns.map((column) => modelColumn(column, result));
   const view: ModelView = {
     item: result.item,
-    period: result.period,
+    period:
+      result.period.kind === "semester"
+        ? { kind: "semester", start: result.period.start, end: result.period.end }
+        : result.period,
     rowCount: result.rows.length,
     truncated: result.limit !== undefined && result.limit < result.rows.length,
     columns: permitsDetail(result) ? columns : columns.map((column) => totalsOnly(column)),

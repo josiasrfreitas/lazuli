@@ -95,6 +95,13 @@ async function renderChat(
   const root = createRoot(host);
   const client = adminQueries("shared" in element);
   if ("exportAllowed" in element) {
+    client.setQueryData(
+      [
+        ["catalog", "exportAccess"],
+        { input: { key: "frequencia_turma", input: {} }, type: "query" },
+      ],
+      { status: "allowed" },
+    );
     // The generated deep-partial input for getQueryKey recurses through JsonValue.
     client.setQueryData(
       [
@@ -320,9 +327,10 @@ void it("binds the workbook to the chart of this call and waits for export acces
       },
     ],
   };
-  await renderChat({ exportAllowed: <CatalogAnswer message={message} /> }, (host) =>
-    assert.match(host.textContent ?? "", /Baixar planilha/u),
-  );
+  await renderChat({ exportAllowed: <CatalogAnswer message={message} /> }, (host) => {
+    assert.match(host.textContent ?? "", /Baixar planilha/u);
+    assert.doesNotMatch(host.textContent ?? "", /Baixar planilha completa/u);
+  });
   await renderChat(<CatalogAnswer message={message} />, (host) =>
     assert.doesNotMatch(host.textContent ?? "", /Baixar planilha/u),
   );
@@ -361,4 +369,53 @@ void it("settles aborted view transitions without losing either update", async (
     if (media) Object.defineProperty(globalThis, "matchMedia", media);
     else Reflect.deleteProperty(globalThis, "matchMedia");
   }
+});
+
+void it("filters the table before sorting and limiting and labels the complete export", async () => {
+  const { CatalogAnswer } = await import("../../src/features/chat-elements/catalog-answer.js");
+  const period = { kind: "none" as const };
+  const item = "frequencia_turma";
+  const message = {
+    role: "assistant" as const,
+    id: "answer",
+    parts: [
+      {
+        type: "data-catalog" as const,
+        id: "this",
+        data: {
+          title: "Turmas",
+          input: {},
+          result: {
+            status: "ok" as const,
+            item,
+            period,
+            columns: [
+              { name: "turma", label: "Turma", type: "category" as const, identifiesPerson: false },
+            ],
+            rows: [{ turma: "TESTE_A" }, { turma: "TESTE_B" }],
+            model: { item, period, rowCount: 2, truncated: false, columns: [] },
+          },
+        },
+      },
+      {
+        type: "data-blocks" as const,
+        data: {
+          blocks: [
+            {
+              type: "table" as const,
+              result: "this",
+              columns: ["turma"],
+              where: [{ column: "turma", op: "=" as const, value: "TESTE_A" }],
+              sortBy: { column: "turma", direction: "desc" as const },
+              limit: 1,
+            },
+          ],
+        },
+      },
+    ],
+  };
+  await renderChat({ exportAllowed: <CatalogAnswer message={message} /> }, (host) => {
+    assert.equal(host.querySelector("tbody")?.textContent, "TESTE_A");
+    assert.match(host.textContent ?? "", /Baixar planilha completa/u);
+  });
 });

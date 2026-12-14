@@ -52,7 +52,7 @@ export const personLevelItem: CatalogItem = defineCatalogItem({
   period: "none",
   dimensions: {
     aluno: { label: "Aluno", type: "text", identifiesPerson: true },
-    turma: { label: "Turma", type: "category" },
+    turma: { label: "Turma", type: "category", source: "controlled" },
   },
   groupBy: { default: [], min: 0, max: 1 },
   filters: {
@@ -98,7 +98,7 @@ export const pendingItem: CatalogItem = defineCatalogItem({
   provenance: { kind: "new-pending" },
   requires: [],
   period: "none",
-  dimensions: { turma: { label: "Turma", type: "category" } },
+  dimensions: { turma: { label: "Turma", type: "category", source: "controlled" } },
   groupBy: { default: ["turma"], min: 1, max: 1 },
   filters: {},
   measures: { alunos: { label: "Alunos", type: "number" } },
@@ -114,7 +114,7 @@ export const staffRecordsItem: CatalogItem = defineCatalogItem({
   provenance: { kind: "new-validated", validatedBy: "teste", validatedOn: "2026-12-13" },
   requires: ["staff-records"],
   period: "none",
-  dimensions: { cargo: { label: "Cargo", type: "category" } },
+  dimensions: { cargo: { label: "Cargo", type: "category", source: "controlled" } },
   groupBy: { default: ["cargo"], min: 1, max: 1 },
   filters: {},
   measures: { pessoas: { label: "Pessoas", type: "number" } },

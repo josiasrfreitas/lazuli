@@ -875,6 +875,7 @@
   "cashFlow": "Fluxo de caixa",
   "cashRegisteredIn": "Caixa registrado em",
   "catalogExportDenied": "Você não tem permissão para baixar esta planilha.",
+  "catalogExportComplete": "Baixar planilha completa",
   "catalogExportDownload": "Baixar planilha",
   "catalogExportGenerating": "Gerando…",
   "catalogExportReady": "Planilha pronta",

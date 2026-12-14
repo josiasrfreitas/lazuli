@@ -9,7 +9,7 @@ export const coberturaIndicadores = defineCatalogItem({
   requires: [],
   period: "semester",
   dimensions: {
-    faixa_etaria: { label: "Faixa etária", type: "category" },
+    faixa_etaria: { label: "Faixa etária", type: "category", source: "controlled" },
     professor: {
       label: "Professor",
       type: "text",
