@@ -49,6 +49,45 @@ jobs:
           echo "run=$run" >> "$GITHUB_OUTPUT"
           echo "Conteúdo aprovado no [PR #$number]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$run)." >> "$GITHUB_STEP_SUMMARY"
 
+  scope:
+    name: Classificar mudanças
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      # "false" only when every changed file is outside the application; empty or "true" runs all.
+      app: ${{ steps.classify.outputs.app }}
+    steps:
+      - name: Preparar classificador
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/ci
+      - name: Listar arquivos alterados
+        id: classify
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          api="repos/$GITHUB_REPOSITORY"
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            gh api --paginate "$api/pulls/$PR/files" --jq '.[] | @json' > entries.jsonl
+            expected=$(gh api "$api/pulls/$PR" --jq .changed_files)
+          else
+            [[ "$BEFORE" =~ ^[a-f0-9]{40}$ && ! "$BEFORE" =~ ^0+$ ]] || exit 0
+            gh api "$api/compare/$BEFORE...$GITHUB_SHA" --jq '.files[] | @json' > entries.jsonl
+            expected=$(wc -l < entries.jsonl)
+            # The compare API lists at most 300 files.
+            [[ "$expected" -lt 300 ]] || exit 0
+          fi
+          # A truncated or empty list cannot prove that the application is untouched.
+          [[ "$(wc -l < entries.jsonl)" -eq "$expected" && "$expected" -gt 0 ]] || exit 0
+          jq -r '.filename, (.previous_filename // empty)' entries.jsonl \
+            | node scripts/ci/change-scope.mjs >> "$GITHUB_OUTPUT"
+
   checks:
     needs: previous
     if: ${{ !cancelled() && !needs.previous.outputs.run }}
@@ -81,8 +120,8 @@ jobs:
         run: pnpm test:quality:changed --base origin/${{ github.base_ref || 'main' }}
 
   build:
-    needs: previous
-    if: ${{ !cancelled() && !needs.previous.outputs.run }}
+    needs: [previous, scope]
+    if: ${{ !cancelled() && !needs.previous.outputs.run && needs.scope.outputs.app != 'false' }}
     name: Build de produção
     runs-on: ubuntu-latest
     # Match the synthetic build inputs from infra/deploy/Dockerfile; no runtime secrets.
@@ -101,8 +140,8 @@ jobs:
         run: pnpm exec turbo run build --continue=dependencies-successful
 
   unit:
-    needs: previous
-    if: ${{ !cancelled() && !needs.previous.outputs.run }}
+    needs: [previous, scope]
+    if: ${{ !cancelled() && !needs.previous.outputs.run && needs.scope.outputs.app != 'false' }}
     name: Testes unitários, scripts e estilos
     runs-on: ubuntu-latest
     steps:
@@ -159,8 +198,8 @@ jobs:
           if-no-files-found: ${{ steps.unit.outcome == 'success' && 'error' || 'ignore' }}
 
   infrastructure:
-    needs: previous
-    if: ${{ !cancelled() && !needs.previous.outputs.run }}
+    needs: [previous, scope]
+    if: ${{ !cancelled() && !needs.previous.outputs.run && needs.scope.outputs.app != 'false' }}
     name: Testes de integração e transporte
     runs-on: ubuntu-latest
     services:
@@ -269,7 +308,7 @@ jobs:
   quality:
     name: Quality gates
     if: always()
-    needs: [previous, checks, build, unit, infrastructure]
+    needs: [previous, scope, checks, build, unit, infrastructure]
     runs-on: ubuntu-latest
     steps:
       - name: Consolidar resultados e exigir validação completa
@@ -281,11 +320,14 @@ jobs:
           const summary = ['| Validação | Resultado |', '| --- | --- |'];
           const names = { checks: 'Verificações estáticas', build: 'Build de produção', unit: 'Unitários, scripts e estilos', infrastructure: 'Integração e transporte' };
           const reused = jobs.previous.result === 'success' && Boolean(jobs.previous.outputs.run);
+          // Only infrastructure or documentation changed: the build and application tests do not apply.
+          const outside = !reused && jobs.scope.result === 'success' && jobs.scope.outputs.app === 'false';
           let passed = true;
           for (const name of ['checks', 'build', 'unit', 'infrastructure']) {
             const job = jobs[name];
-            const valid = job.result === (reused ? 'skipped' : 'success');
-            const label = reused && valid ? 'Aprovada no PR' : valid ? 'Sucesso' : job.result === 'failure' ? 'Falha' : 'Incompleta / impedida';
+            const notApplicable = outside && name !== 'checks';
+            const valid = job.result === (reused || notApplicable ? 'skipped' : 'success');
+            const label = reused && valid ? 'Aprovada no PR' : notApplicable && valid ? 'Fora do escopo (só infra/documentação)' : valid ? 'Sucesso' : job.result === 'failure' ? 'Falha' : 'Incompleta / impedida';
             summary.push(`| ${names[name]} | ${label} |`);
             passed &&= valid;
           }
