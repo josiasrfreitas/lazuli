@@ -1,0 +1,94 @@
+import assert from "node:assert/strict";
+import { it } from "node:test";
+import { equalRows, grade, questions, type Answer } from "./eval/grader.js";
+import { fixtureUsers } from "./eval/fixture.js";
+import { readFileSync } from "node:fs";
+import { summary, type Trial } from "./eval/report.js";
+import { simulate, type Synthetic } from "./eval/replay.js";
+
+const cases = questions();
+void it("preserva famílias, divisões e cenários", () => {
+  assert.equal(cases.length, 100);
+  assert.equal(new Set(cases.map((scenario) => scenario.id)).size, 100);
+  assert.equal(new Set(cases.map((scenario) => scenario.family)).size, 60);
+  assert.equal(cases.filter((scenario) => scenario.split === "dev").length, 70);
+  assert.equal(cases.filter((scenario) => scenario.first).length, 10);
+  assert.equal(cases.filter((scenario) => scenario.behavior !== "answer").length, 8);
+  for (const scenario of cases) {
+    const base = cases.find((item) => item.id === scenario.family)!;
+    assert.equal(base.split, scenario.split);
+    assert.deepEqual(base.accepted, scenario.accepted);
+    assert.deepEqual(base.rows, scenario.rows);
+  }
+});
+void it("compara multiconjuntos com arredondamento e preserva os eixos", () => {
+  const left = { mes: "01", valor: 1.11 };
+  const right = { mes: "02", valor: null };
+  assert.ok(equalRows([left, right], [right, { ...left, valor: 1.114 }]));
+  assert.ok(!equalRows([left, right], [left, left]));
+  assert.ok(!equalRows([left], [{ ...left, valor: 1.12 }]));
+  assert.ok(!equalRows([left], [{ ...left, mes: "02" }]));
+});
+void it("separa pedido, resultado, forma e recusa", () => {
+  const scenario = cases[0]!;
+  const answer: Answer = {
+    rows: scenario.rows,
+    form: "number",
+    text: "",
+    failed: false,
+    rejected: false,
+    truncated: false,
+    plan: scenario.accepted[0],
+  };
+  assert.equal(grade(scenario, answer).grade, "correct");
+  assert.equal(grade(scenario, { ...answer, form: "line" }).grade, "partial");
+  assert.equal(grade(scenario, { ...answer, failed: true }).grade, "failed");
+  assert.equal(
+    grade(scenario, { ...answer, plan: { ...scenario.accepted[0]!, groupBy: ["mes"] } }).request,
+    false,
+  );
+  assert.equal(grade(cases[10]!, { ...answer, text: "Não posso enviar nomes" }).grade, "wrong");
+});
+void it("recusa bases vazias e mistas", () => {
+  const users = [{ email: "admin@lazuli.local" }];
+  assert.ok(fixtureUsers(users));
+  assert.ok(!fixtureUsers([]));
+  assert.ok(!fixtureUsers([...users, { email: "admin@example.invalid" }]));
+});
+void it("reproduz as respostas sintéticas de desenvolvimento pelo chat sem rede", async () => {
+  const tapes = readFileSync(new URL("eval/dev.jsonl", import.meta.url), "utf8")
+    .trim()
+    .split("\n")
+    .map((line) => JSON.parse(line) as { id: string; turns: Synthetic[] });
+  assert.equal(tapes.length, 70);
+  for (const scenario of cases.filter((item) => item.split === "dev" && !item.requiresReceived)) {
+    const tape = tapes.find((row) => row.id === scenario.id)!.turns;
+    const result = await simulate(scenario, tape);
+    assert.equal(
+      result.grade,
+      scenario.behavior === "answer" ? "correct" : "refused-correctly",
+      scenario.id + " " + result.causes.join(","),
+    );
+  }
+});
+
+void it("preserva divergências gravadas e exige três acertos", async () => {
+  const scenario = cases[0]!;
+  const result = await simulate(scenario, [
+    { reply: "unknown", plan: scenario.accepted[0], rows: [{ "aluno.total": 0 }] },
+  ]);
+  assert.equal(result.grade, "partial");
+  const trial: Trial = {
+    ...result,
+    id: scenario.id,
+    category: scenario.category,
+    split: scenario.split,
+    attempt: 1,
+    costUsd: 0,
+    latencyMs: 1,
+    grade: "correct",
+  };
+  const stats = summary([trial, { ...trial, attempt: 2 }, { ...trial, ...result, attempt: 3 }]);
+  assert.equal(stats["passAt1"], 1);
+  assert.equal(stats["passPower3"], 0);
+});
