@@ -7,7 +7,8 @@ import { staff } from "../support/catalog-probes.js";
 import { contextFor } from "../support/support.js";
 import { anthropicStream as reply, serializedBody } from "../support/catalog-provider.js";
 import { estimateChatCostUsd } from "../../src/chat/models.js";
-import { readLimits } from "../../src/chat/usage-state.js";
+import { configuredModel } from "../../src/chat/provider.js";
+import { pickerState, readPools, readLimits } from "../../src/chat/usage-state.js";
 
 const modelId = "claude-sonnet-5-5";
 async function ask(next: (index: number) => Response): Promise<{
@@ -64,6 +65,18 @@ void it("uses consultar, caches instructions, renders the local reference and ch
   assert.ok(record);
   assert.equal(record.inputTokens, 360);
   assert.equal(estimateChatCostUsd(modelId, record), 0.001056);
+  const corrected = await ask((index) => {
+    if (index === 1) return reply(query, "tool_use");
+    if (index === 2) return reply("Resposta sem blocos", "end_turn");
+    return reply(
+      '{"blocks":[{"type":"table","result":"1","columns":["ano","recebido"]}]}',
+      "end_turn",
+    );
+  });
+  assert.equal(corrected.requests.length, 3);
+  assert.match(corrected.requests[2] ?? "", /um único bloco/u);
+  assert.doesNotMatch(corrected.requests[2] ?? "", /Resposta sem blocos/u);
+  assert.match(corrected.stream, /data-blocks/u);
 });
 void it("does not retry refusals or oversized arguments", async () => {
   for (const response of [
@@ -122,4 +135,43 @@ void it("uses cumulative final Claude counters including zero, retaining null or
   assert.equal(partial.record?.cacheWriteTokens, 0);
   assert.equal(partial.record?.cachedInputTokens, 30);
   assert.equal(partial.record?.outputTokens, 0);
+});
+
+void it("chooses a funded default and disables every exhausted option in either direction", async () => {
+  const store = memoryChatStore({ offeredModelIds: ["gpt-6-luna", modelId, "claude-opus-5-5"] });
+  const now = new Date("2026-12-14T12:00:00Z");
+  const staffUser = staff("SYSTEM_ADMIN");
+  const context = { store, staffUser, now };
+  store.runs = [{ modelId: "gpt-6-luna", costUsd: 75, staffUserId: staffUser.id, createdAt: now }];
+  const first = pickerState(await readPools(context, store.settings), store.settings);
+  assert.equal(first.defaultModelId, modelId);
+  assert.deepEqual(first.unavailable, ["gpt-6-luna"]);
+  store.settings.defaultModelId = modelId;
+  store.runs = [{ modelId, costUsd: 100, staffUserId: staffUser.id, createdAt: now }];
+  const second = pickerState(await readPools(context, store.settings), store.settings);
+  assert.equal(second.defaultModelId, "gpt-6-luna");
+  assert.deepEqual(second.unavailable, [modelId, "claude-opus-5-5"]);
+});
+
+void it("requires the Haiku flag and never redirects an explicit keyless choice", async (test) => {
+  test.mock.property(process, "env", { ANTHROPIC_API_KEY: "test-only" });
+  assert.equal(configuredModel("claude-haiku-5-5", false), false);
+  const store = memoryChatStore({ offeredModelIds: [modelId], defaultModelId: modelId });
+  const respond = memoryResponder(
+    { configuredModel, createModel: () => assert.fail("unexpected fallback") },
+    store,
+  );
+  for (const id of ["gpt-6-luna", "claude-haiku-5-5"]) {
+    const response = await respond(
+      contextFor(staff("SYSTEM_ADMIN")),
+      chatRequest({ modelId: id, question: "Teste" }),
+    );
+    assert.equal(response.status, 503);
+  }
+  test.mock.restoreAll();
+  test.mock.property(process, "env", {
+    ANTHROPIC_API_KEY: "test-only",
+    CHAT_HAIKU_ENABLED: "true",
+  });
+  assert.equal(configuredModel("claude-haiku-5-5", false), true);
 });

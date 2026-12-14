@@ -11,7 +11,7 @@ const TERRA = "gpt-6.1-terra";
 const SOL = "gpt-6.2-sol";
 
 const SONNET = "claude-sonnet-5-5";
-const HAIKU = "claude-haiku-5-5";
+export const HAIKU = "claude-haiku-5-5";
 const OPUS = "claude-opus-5-5";
 export const CLAUDE_IDS = [SONNET, HAIKU, OPUS] as const;
 export function isClaude(id: string): boolean {
@@ -159,9 +159,13 @@ function mixCost(id: ChatModelId): number {
   return amount;
 }
 export function offeredOptions(
-  settings: { offeredModelIds: ChatModelId[]; defaultModelId: ChatModelId },
+  settings: {
+    offeredModelIds: ChatModelId[];
+    defaultModelId: ChatModelId;
+    unavailable?: ChatModelId[];
+  },
   admin: boolean,
-): (ChatModelOption | RelativeOption)[] {
+): ((ChatModelOption | RelativeOption) & { unavailable?: boolean })[] {
   const base = mixCost(settings.defaultModelId);
   return chatModelOptions()
     .filter((model) => settings.offeredModelIds.includes(model.id))
@@ -172,5 +176,8 @@ export function offeredOptions(
             id: model.id,
             multiplier: Number((mixCost(model.id) / base).toPrecision(MULTIPLIER_DIGITS)),
           },
+    )
+    .map((model) =>
+      settings.unavailable?.includes(model.id) ? { ...model, unavailable: true } : model,
     );
 }

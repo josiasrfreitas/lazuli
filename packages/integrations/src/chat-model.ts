@@ -1,6 +1,7 @@
 import { anthropicModel } from "./chat-model/anthropic.js";
 import { createOpenAI } from "@ai-sdk/openai";
 
+export { haikuEnabled } from "./chat-model/env.js";
 import { readAnthropicApiKey, readOpenAiApiKey } from "./chat-model/env.js";
 
 type OpenAiProvider = ReturnType<typeof createOpenAI>;

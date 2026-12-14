@@ -24,7 +24,7 @@ import { contextFor } from "../support/support.js";
 async function capture(
   key: string,
   {
-    answer = "Resumo",
+    answer = JSON.stringify({ blocks: [{ type: "text", text: "Resumo" }] }),
     viewAs = "dev",
     input = {},
   }: { answer?: string; viewAs?: string; input?: object } = {},
@@ -256,7 +256,10 @@ void it("keeps semester labels local for empty Secretary queries", async (test) 
     const item = CATALOG_ITEMS.find((candidate) => candidate.key === key)!;
     const run = item.run;
     test.mock.method(item, "run", (request: ItemRequest) => run(request, reads));
-    const { stream, requests } = await capture(key, { answer: "Sem dados.", viewAs: "operations" });
+    const { stream, requests } = await capture(key, {
+      answer: JSON.stringify({ blocks: [{ type: "text", text: "Sem dados." }] }),
+      viewAs: "operations",
+    });
     assert.ok(stream.includes(marker));
     assert.equal(requests.length, 4);
     assert.ok(requests[1]?.includes("2026-08-01"));

@@ -20,8 +20,9 @@ const labels = new Map<string, string>([
   ["claude-haiku-5-5", "Claude Haiku 5.5"],
   ["claude-opus-5-5", "Claude Opus 5.5"],
 ]);
-export function modelLabel(id: string): string {
-  return labels.get(id) ?? id;
+export function modelLabel(id: string, unavailable = false): string {
+  const name = labels.get(id) ?? id;
+  return unavailable ? name + " · Indisponível" : name;
 }
 
 const relative = new Intl.NumberFormat("pt-BR", { maximumSignificantDigits: 3 });
@@ -54,7 +55,10 @@ export function ModelSelect({
 }): ReactElement {
   return (
     <Select<ChatModelOption["id"]>
-      items={models.map((model) => ({ label: modelLabel(model.id), value: model.id }))}
+      items={models.map((model) => ({
+        label: modelLabel(model.id, model.unavailable),
+        value: model.id,
+      }))}
       onValueChange={(next) => {
         if (next !== null) onChange(next);
       }}
@@ -65,9 +69,14 @@ export function ModelSelect({
       </SelectTrigger>
       <SelectContent side="top">
         {models.map((model) => (
-          <SelectItem key={model.id} label={modelLabel(model.id)} value={model.id}>
+          <SelectItem
+            disabled={model.unavailable ?? false}
+            key={model.id}
+            label={modelLabel(model.id, model.unavailable)}
+            value={model.id}
+          >
             <span className="grid">
-              <span className="font-semibold">{modelLabel(model.id)}</span>
+              <span className="font-semibold">{modelLabel(model.id, model.unavailable)}</span>
               <span className="text-caption text-muted-foreground">{modelPriceLabel(model)}</span>
             </span>
           </SelectItem>

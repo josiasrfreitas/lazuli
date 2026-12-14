@@ -1,6 +1,11 @@
+import {
+  haikuEnabled,
+  hasAnthropicKey,
+  isChatModelConfigured,
+} from "@lazuli/integrations/chat-model";
 import type { ProviderMetadata } from "ai";
 import type { ChatRun } from "./run.js";
-import { isClaude } from "./models.js";
+import { HAIKU, isClaude, type ChatModelId } from "./models.js";
 
 export function providerOptions(
   { modelId: id, reasoning }: Pick<ChatRun, "modelId" | "reasoning">,
@@ -19,4 +24,9 @@ export function providerOptions(
 export function serviceTier(metadata: ProviderMetadata | undefined): string | undefined {
   const tier = metadata?.["openai"]?.["serviceTier"];
   return typeof tier === "string" ? tier : undefined;
+}
+
+export function configuredModel(id: ChatModelId, shared: boolean): boolean {
+  if (isClaude(id)) return hasAnthropicKey() && (id !== HAIKU || haikuEnabled());
+  return isChatModelConfigured() && isChatModelConfigured(undefined, shared);
 }

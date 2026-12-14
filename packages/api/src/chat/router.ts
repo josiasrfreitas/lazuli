@@ -1,15 +1,16 @@
-import { hasAnthropicKey, isChatModelConfigured } from "@lazuli/integrations/chat-model";
+import { haikuEnabled, isChatModelConfigured } from "@lazuli/integrations/chat-model";
 import { z } from "@lazuli/validators";
 
 import { activityTransaction } from "../activity/record.js";
 import { staffProcedure, router, systemAdminProcedure } from "../trpc/init.js";
 import { readDailyAllowance } from "./allowance.js";
 import { chatUsageByPerson, chatUsageByPersonDay } from "./ledger.js";
-import { CHAT_MODEL_IDS, isClaude, offeredOptions } from "./models.js";
+import { HAIKU, CHAT_MODEL_IDS, offeredOptions } from "./models.js";
 import { chatSessionsInputSchema, listChatSessions } from "./sessions.js";
 import { chatSettingsInputSchema, readChatSettings, saveChatSettings } from "./settings.js";
+import { configuredModel } from "./provider.js";
 import { prismaChatStore } from "./store.js";
-import { readAvailableLimits, readLimits, readOwnUsage } from "./usage-state.js";
+import { pickerState, readPools, readOwnUsage } from "./usage-state.js";
 
 const DEFAULT_USAGE_DAYS = 30;
 const MAX_USAGE_DAYS = 90;
@@ -18,10 +19,8 @@ const MAX_USAGE_DAYS = 90;
 const chatUserProcedure = staffProcedure.use(async ({ ctx, next }) => {
   const settings = await readChatSettings(ctx.db);
 
-  const openai = isChatModelConfigured() && isChatModelConfigured(undefined, settings.shareTraffic);
-  const anthropic = hasAnthropicKey();
   const offeredModelIds = settings.offeredModelIds.filter((id) =>
-    isClaude(id) ? anthropic : openai,
+    configuredModel(id, settings.shareTraffic),
   );
   const defaultModelId =
     offeredModelIds.find((id) => id === settings.defaultModelId) ??
@@ -39,14 +38,25 @@ const chatUserProcedure = staffProcedure.use(async ({ ctx, next }) => {
 const pickerProcedure = chatUserProcedure.use(async ({ ctx, next }) => {
   const systemAdmin = ctx.staffUser.role === "SYSTEM_ADMIN";
   const { configured } = ctx;
-  const limits = configured
-    ? await readAvailableLimits(
+  const pools = configured
+    ? await readPools(
         { store: prismaChatStore(ctx.db), staffUser: ctx.staffUser, now: ctx.now ?? new Date() },
         ctx.settings,
       )
     : null;
+  const { defaultModelId, unavailable, limits } = pools
+    ? pickerState(pools, ctx.settings)
+    : { defaultModelId: ctx.settings.defaultModelId, unavailable: [], limits: null };
   const available = limits?.blockedBy === null;
-  return next({ ctx: { systemAdmin, limits, available, showModels: systemAdmin || available } });
+  return next({
+    ctx: {
+      systemAdmin,
+      limits,
+      available,
+      showModels: systemAdmin || available,
+      picker: { ...ctx.settings, defaultModelId, unavailable },
+    },
+  });
 });
 
 export const chatRouter = router({
@@ -58,7 +68,8 @@ export const chatRouter = router({
       available,
       ...(systemAdmin ? { blockedBy: limits?.blockedBy ?? null } : {}),
       systemAdmin,
-      defaultModelId: ctx.showModels ? ctx.settings.defaultModelId : ctx.savedDefault,
+      defaultModelId: ctx.showModels ? ctx.picker.defaultModelId : ctx.savedDefault,
+      unavailableModelIds: ctx.showModels ? ctx.picker.unavailable : [],
       modelIds: ctx.showModels ? ctx.settings.offeredModelIds : [],
     };
   }),
@@ -73,7 +84,7 @@ export const chatRouter = router({
     ),
   /** Only SYSTEM_ADMIN receives dollar prices. */
   models: pickerProcedure.query(({ ctx }) =>
-    ctx.showModels ? offeredOptions(ctx.settings, ctx.systemAdmin) : [],
+    ctx.showModels ? offeredOptions(ctx.picker, ctx.systemAdmin) : [],
   ),
   /** Totals per person over every recorded question. */
   usageByPerson: systemAdminProcedure.query(({ ctx }) => chatUsageByPerson(ctx.db)),
@@ -103,20 +114,20 @@ export const chatRouter = router({
   /** Who may use the chat and its limits (decision 0022: SYSTEM_ADMIN only). */
   readSettings: systemAdminProcedure.query(async ({ ctx }) => {
     const settings = await readChatSettings(ctx.db);
-    const { amounts } = await readLimits(
+    const { openai, anthropic } = await readPools(
       {
         store: prismaChatStore(ctx.db),
         staffUser: ctx.staffUser,
         now: ctx.now ?? new Date(),
-        modelId: "gpt-6-luna",
       },
       settings,
     );
     return {
       ...settings,
       sharingAvailable: isChatModelConfigured(undefined, true),
-      amounts,
-      catalog: [...CHAT_MODEL_IDS],
+      amounts: openai.amounts,
+      anthropicMonth: anthropic.amounts.month,
+      catalog: CHAT_MODEL_IDS.filter((id) => id !== HAIKU || haikuEnabled()),
     };
   }),
   saveSettings: systemAdminProcedure.input(chatSettingsInputSchema).mutation(({ ctx, input }) =>

@@ -28,3 +28,7 @@ export function readAnthropicApiKey(
 ): string | undefined {
   return source["ANTHROPIC_API_KEY"]?.trim() || undefined;
 }
+
+export function haikuEnabled(source: Record<string, string | undefined> = process.env): boolean {
+  return source["CHAT_HAIKU_ENABLED"] === "true";
+}
