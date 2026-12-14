@@ -1,3 +1,4 @@
+import { AnalyticalAnswer } from "./analytical-answer";
 import { DatasetAnswer } from "./dataset-answer";
 import type { ChatUIMessage } from "@lazuli/api";
 import { Alert, AlertContent, AlertIcon, AlertTitle } from "@lazuli/ui/components/alert";
@@ -95,6 +96,7 @@ function ReadState({ read }: { read: Read }): ReactElement | null {
   if (!result) return <ViewLoading chartHeight="sm" />;
   if (result.status !== "ok") return <ResultRefusal result={result} />;
   if (result.rows.length === 0) return <ViewEmpty when={copyPt.chatQueryPeriod} />;
+  if (result.analysis) return <AnalyticalAnswer result={result} analysis={result.analysis} />;
   if (result.item === "recebiveis") return <DatasetAnswer result={result} />;
   if (!result.model.rows)
     return <p className="text-caption text-muted-foreground">{copyPt.chatWithheld}</p>;

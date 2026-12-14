@@ -1,7 +1,17 @@
 import { sql } from "kysely";
 import { z } from "@lazuli/validators";
 
-type Aggregate = "sum" | "count" | "count_distinct" | "avg" | "median" | "min" | "max";
+export const aggregates = [
+  "sum",
+  "count",
+  "count_distinct",
+  "avg",
+  "median",
+  "min",
+  "max",
+] as const;
+export const functions = [...aggregates, "share", "pct_change", "div"] as const;
+type Aggregate = (typeof aggregates)[number];
 type Unit = "money" | "people" | "lessons" | "count" | "ratio";
 type ResultUnit = Unit | "money_per_person" | "scalar";
 type Field = { name: string; label?: string };
@@ -9,8 +19,9 @@ type Measure = Field & {
   unit: Unit;
   aggregation: Exclude<Aggregate, "median" | "min" | "max"> | "ratio";
 };
-type Dimension = Field & { kind: "time" | "category" | "entity" };
+type Dimension = Field & { partitionKey?: string; kind: "time" | "category" | "entity" };
 export type ExpressionFact = {
+  resolve?: (name: string, fn: Aggregate | "ratio") => Fragment | undefined;
   measures: readonly Measure[];
   dimensions: readonly Dimension[];
 };
@@ -48,7 +59,7 @@ function tree(depth: number): z.ZodType<Node> {
     z.discriminatedUnion("fn", [
       z
         .object({
-          fn: z.enum(["sum", "count", "count_distinct", "avg", "median", "min", "max"]),
+          fn: z.enum(aggregates),
           args: z.tuple([z.string()]),
         })
         .strict(),
@@ -57,15 +68,13 @@ function tree(depth: number): z.ZodType<Node> {
     ]),
   ]);
 }
-const request = z.object({
-  groupBy: z.array(z.string()).max(MAX_DIMENSIONS),
-  expressions: z
-    .array(
-      z.object({ as: z.string().regex(/^[a-z][a-z0-9_]{0,62}$/u), expr: tree(MAX_DEPTH) }).strict(),
-    )
-    .min(1)
-    .max(MAX_COLUMNS),
-});
+export const expressions = z
+  .array(
+    z.object({ as: z.string().regex(/^[a-z][a-z0-9_]{0,62}$/u), expr: tree(MAX_DEPTH) }).strict(),
+  )
+  .min(1)
+  .max(MAX_COLUMNS);
+const request = z.object({ groupBy: z.array(z.string()).max(MAX_DIMENSIONS), expressions });
 type Context = { fact: ExpressionFact; dimensions: Dimension[] };
 type Column = { as: string; unit: ResultUnit; formula: string; fragment: Fragment };
 type Result =
@@ -78,7 +87,7 @@ function quotient(left: ResultUnit, right: ResultUnit): ResultUnit | undefined {
   return undefined;
 }
 
-function aggregation({ fn, column }: { fn: Aggregate | "ratio"; column: Fragment }): {
+export function aggregation({ fn, column }: { fn: Aggregate | "ratio"; column: Fragment }): {
   fragment: Fragment;
   title: string;
 } {
@@ -144,15 +153,17 @@ function aggregate(
   const unit = aggregateUnit(measure, fn);
   if (!unit) return undefined;
   const { fragment, title } = aggregation({ fn, column: sql.id(measure.name) });
+  const resolved = fact.resolve?.(name, fn);
+  if (fact.resolve && !resolved) return undefined;
   return {
-    fragment: unit === "money" ? sql`(${fragment}::numeric / 100)` : fragment,
+    fragment: resolved ?? (unit === "money" ? sql`(${fragment}::numeric / 100)` : fragment),
     unit,
     windowed: false,
     formula: aggregateLabel(measure, { fn, title }),
   };
 }
 function partitionBy(dimensions: Dimension[]): Fragment {
-  const keys = dimensions.map((field) => sql.id(field.name));
+  const keys = dimensions.map((field) => sql.id(field.partitionKey ?? field.name));
   return keys.length > 0 ? sql`partition by ${sql.join(keys)}` : sql``;
 }
 

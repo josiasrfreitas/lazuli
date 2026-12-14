@@ -151,10 +151,10 @@ export function Answer({ result, form }: { result: Result; form?: Form }): React
           <Visual form={selected} result={data} />
         )}
       </div>
-      {selected !== "table" && selected !== "pivot" && (
+      {selected !== "table" && (
         <details>
           <summary className="cursor-pointer text-caption font-medium">Ver dados em tabela</summary>
-          <Data result={data} />
+          <Data result={selected === "pivot" ? result : data} />
         </details>
       )}
     </section>

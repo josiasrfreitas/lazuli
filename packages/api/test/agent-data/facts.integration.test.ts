@@ -7,6 +7,13 @@ import {
   createCatalogClientForRequest,
 } from "@lazuli/api";
 import { db } from "@lazuli/db";
+import {
+  chatRequest,
+  datasetStep,
+  memoryChatStore,
+  memoryResponder,
+  scriptedChatModel,
+} from "../support/chat-test-support.js";
 import { staff } from "../support/catalog-probes.js";
 import {
   caller,
@@ -364,4 +371,65 @@ void it("caps attendance by São Paulo day but includes later allocations on the
     new Date("2020-07-01T12:00:00Z"),
   );
   assert.deepEqual(vacation.rows, [{ "matricula.ativos": 0 }]);
+});
+
+void it("computes raw aggregates before joins and windows after aggregation", async () => {
+  await seed();
+  const result = await run({
+    dataset: "recebiveis",
+    period,
+    groupBy: ["estagio", "mes"],
+    measures: ["parcela.ticket", "parcela.previsto", "chamada.frequencia", "matricula.ativos"],
+    expressions: [
+      { as: "variacao", expr: { fn: "pct_change", args: ["parcela.ticket"] } },
+      { as: "mediana", expr: { fn: "median", args: ["parcela.previsto"] } },
+      { as: "por_ativo", expr: { fn: "div", args: ["parcela.previsto", "matricula.ativos"] } },
+    ],
+  });
+  assert.deepEqual(
+    result.rows.map((row) => [row.variacao, row.mediana, row.por_ativo]),
+    [
+      [null, 100, 100],
+      [0, 100, 100],
+    ],
+  );
+  assert.match(result.analysis!.formulas[0]!.formula, /variação percentual/u);
+});
+
+void it("keeps private student groups byte-identical to an empty database for the model", async () => {
+  const input = {
+    dataset: "recebiveis",
+    period,
+    groupBy: ["aluno"],
+    measures: ["chamada.frequencia", "parcela.previsto"],
+  };
+  const observe = async (expected: number): Promise<string> => {
+    const store = memoryChatStore();
+    const model = scriptedChatModel([
+      datasetStep(
+        { period, groupBy: input.groupBy, measures: input.measures },
+        { input: 10, output: 5 },
+      ),
+    ]);
+    const views: string[] = [];
+    store.dataset = async (staffUser, raw) => {
+      const result = await runDataset({ db, client: "chat", staffUser, now }, raw);
+      assert.equal(result.status, "ok");
+      assert.equal(result.rows.length, expected);
+      views.push(JSON.stringify(result.model));
+      return result;
+    };
+    const response = await memoryResponder({ createModel: () => model }, store)(
+      { db, staffUser: staff("SYSTEM_ADMIN"), now },
+      chatRequest({ question: "Receita e frequência por aluno?" }),
+    );
+    assert.match(await response.text(), /"analysis"/u);
+    assert.equal(views.length, 1);
+    assert.equal(model.doStreamCalls.length, 1);
+    return JSON.stringify([model.doStreamCalls, views]);
+  };
+  await cleanup();
+  const empty = await observe(0);
+  await seed(4);
+  assert.equal(await observe(4), empty);
 });
