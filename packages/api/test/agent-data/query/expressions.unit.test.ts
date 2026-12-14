@@ -12,7 +12,7 @@ import {
   compileExpressions,
   type ExpressionFact,
   type Node,
-} from "../../../src/agent-data/query/expressions/index.js";
+} from "../../../src/agent-data/index.js";
 
 const db = new Kysely<object>({
   dialect: {

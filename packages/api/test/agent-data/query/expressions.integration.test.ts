@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { it } from "node:test";
 import { db } from "@lazuli/db";
 import { sql } from "kysely";
-import { compileExpressions } from "../../../src/agent-data/query/expressions/index.js";
+import { compileExpressions } from "../../../src/agent-data/index.js";
 
 for (const groupBy of [
   ["curso", "mes", "turma"],
