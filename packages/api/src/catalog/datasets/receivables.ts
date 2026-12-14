@@ -76,12 +76,13 @@ function keys<T extends string>(columns: Record<T, Column>): z.ZodEnum<[T, ...T[
 const dimensions = keys(receivables.dimensions);
 const measures = keys(receivables.measures);
 const MAX_FILTERS = 2;
+export const MAX_DIMENSIONS = 6;
 export const MAX_GROUPS = 500;
 const unique = (values: string[]): boolean => new Set(values).size === values.length;
 export const requestSchema = z
   .object({
     dataset: z.literal(receivables.dataset),
-    groupBy: z.array(dimensions).max(dimensions.options.length).refine(unique),
+    groupBy: z.array(dimensions).max(MAX_DIMENSIONS).refine(unique),
     measures: z.array(measures).min(1).max(measures.options.length).refine(unique),
     filters: z
       .array(receivables.filters)
