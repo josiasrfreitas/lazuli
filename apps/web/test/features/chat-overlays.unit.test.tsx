@@ -268,31 +268,34 @@ void it("shows the shared project meter and both allowances when enabled", async
   });
 });
 
+const successfulRead = {
+  type: "data-catalog" as const,
+  id: "this",
+  data: {
+    title: "Receita",
+    input: { limit: 3 },
+    result: {
+      status: "ok" as const,
+      item: "receita_mensal",
+      period: { kind: "none" as const },
+      columns: [],
+      rows: [{ mes: "julho" }],
+      model: {
+        item: "receita_mensal",
+        period: { kind: "none" as const },
+        rows: [{ mes: "julho" }],
+        rowCount: 1,
+        truncated: false,
+        columns: [],
+      },
+    },
+  },
+};
+
 void it("binds the workbook to the chart of this call and waits for export access", async () => {
   const { CatalogAnswer, exportForRead } =
     await import("../../src/features/chat-elements/catalog-answer.js");
-  const read = {
-    type: "data-catalog" as const,
-    id: "this",
-    data: {
-      title: "Receita",
-      input: { limit: 3 },
-      result: {
-        status: "ok" as const,
-        item: "receita_mensal",
-        period: { kind: "none" as const },
-        columns: [],
-        rows: [{ mes: "julho" }],
-        model: {
-          item: "receita_mensal",
-          period: { kind: "none" as const },
-          rowCount: 1,
-          truncated: false,
-          columns: [],
-        },
-      },
-    },
-  };
+  const read = successfulRead;
   const chart = {
     type: "chart" as const,
     category: "mes",
@@ -612,17 +615,20 @@ void it("marks the lab textarea invalid and preserves line breaks on paste", asy
   );
 });
 
-async function checkReply(text: string, check: (host: HTMLElement) => void): Promise<void> {
+async function checkReply(
+  { text, reads = [] }: { text: string; reads?: (typeof successfulRead)[] },
+  check: (host: HTMLElement) => void,
+): Promise<void> {
   const { LabMessage } = await import("../../src/features/chat-lab/chat-lab-page.js");
   const base = { id: "reply", role: "assistant" as const };
   const block = { type: "text" as const, text };
   for (const part of [block, { type: "data-blocks" as const, data: { blocks: [block] } }]) {
-    await renderChat(<LabMessage message={{ ...base, parts: [part] }} />, check);
+    await renderChat(<LabMessage message={{ ...base, parts: [...reads, part] }} />, check);
   }
 }
 
 async function checkFixedReply(sentence: string, expected: RegExp): Promise<void> {
-  await checkReply(sentence, (host) => {
+  await checkReply({ text: sentence }, (host) => {
     const note = host.querySelector('[role="note"]');
     assert.ok(note);
     assert.match(note.textContent ?? "", expected);
@@ -630,7 +636,7 @@ async function checkFixedReply(sentence: string, expected: RegExp): Promise<void
   });
   // Free text already accepts numbers. Classification must not hide them.
   const extra = sentence + " R$ 123";
-  await checkReply(extra, (host) => {
+  await checkReply({ text: extra }, (host) => {
     assert.equal(host.querySelector('[role="note"]'), null);
     assert.ok(host.textContent?.includes(extra));
   });
@@ -639,4 +645,18 @@ async function checkFixedReply(sentence: string, expected: RegExp): Promise<void
 void it("renders only exact standalone gap and refusal replies as fixed notes in either format", async () => {
   await checkFixedReply("Ainda não tenho esse recorte.", /^Ainda não tenho esse recorte\.$/u);
   await checkFixedReply("Sem acesso aos dados financeiros.", /Seu perfil não tem acesso/u);
+});
+
+async function checkAfterRead(sentence: string): Promise<void> {
+  await checkReply({ text: sentence, reads: [successfulRead] }, (host) => {
+    assert.equal(host.querySelectorAll('[role="note"]').length, 0);
+    assert.match(host.textContent ?? "", /Receita/u);
+    assert.ok(host.textContent?.includes(sentence));
+    assert.doesNotMatch(host.textContent ?? "", /Nenhum valor foi consultado/u);
+  });
+}
+
+void it("keeps a successful read and the ordinary reply visible in either format", async () => {
+  await checkAfterRead("Sem acesso aos dados financeiros.");
+  await checkAfterRead("Ainda não tenho esse recorte.");
 });
