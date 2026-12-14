@@ -1,4 +1,6 @@
 import type { DatabaseClient } from "@lazuli/db";
+import { saoPauloDateOnly } from "@lazuli/domain";
+import { readFacts, projectFacts, validateFacts } from "./agent-data/index.js";
 import { withChatToolRead } from "./chat/tool-read.js";
 import { finance } from "./finance/index.js";
 import { validateDataset, projectDataset } from "./catalog/dataset.js";
@@ -18,20 +20,29 @@ export function datasetRequestFor(transaction: object): DatasetRequest {
 }
 
 export async function runDataset(session: Session, input: JsonValue): Promise<CatalogResult> {
-  const request = validateDataset(session, input);
-  if ("status" in request) return request;
-  const actor = session.staffUser!.id;
+  const legacy = validateDataset(session, input);
+  const request = "status" in legacy ? validateFacts(session, input) : { ledger: legacy };
+  if (!request) return { status: "invalid", message: "Consulta indisponível." };
   try {
-    const rows = await withChatToolRead(session.db, async (tx) => {
+    return await withChatToolRead(session.db, async (tx) => {
       await tx.$executeRaw`SET LOCAL statement_timeout = '2s'`;
-      authorized.set(tx, request);
+      if (!("ledger" in request)) {
+        const rows = await readFacts({
+          db: tx.$kysely,
+          today: saoPauloDateOnly(new Date()),
+          request,
+        });
+        return projectFacts(request, rows);
+      }
+      const { ledger } = request;
+      authorized.set(tx, ledger);
       try {
-        return await finance(tx, actor).receivablesDataset();
+        const rows = await finance(tx, session.staffUser!.id).receivablesDataset();
+        return projectDataset(ledger, rows);
       } finally {
         authorized.delete(tx);
       }
     });
-    return projectDataset(request, rows);
   } catch {
     return { status: "error" };
   }

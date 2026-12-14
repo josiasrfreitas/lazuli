@@ -1,35 +1,30 @@
-const revenue = { fn: "sum", field: "parcela.previsto" } as const;
-const attendance = { fn: "avg", field: "chamada.frequencia" } as const;
+const period = { from: "2020-01", to: "2020-02" };
+export const overdue = { column: "situacao", operator: "eq", value: "OVERDUE" };
 export const questions = [
-  { question: "receita por turma", request: { dimension: "turma", expressions: [revenue] } },
-  {
-    question: "ticket médio",
-    request: {
-      dimension: "total",
-      expressions: [
-        { fn: "div", left: revenue, right: { fn: "count_distinct", field: "parcela.pagador" } },
-      ],
-    },
-  },
+  { question: "receita por turma", groupBy: ["turma"], measures: ["parcela.previsto"] },
+  { question: "ticket médio", groupBy: ["mes"], measures: ["parcela.ticket"] },
   {
     question: "receita e frequência por turma",
-    request: { dimension: "turma", expressions: [revenue, attendance] },
+    groupBy: ["turma"],
+    measures: ["parcela.previsto", "chamada.frequencia"],
   },
   {
     question: "quem tem frequência baixa e parcela atrasada",
-    request: {
-      dimension: "aluno",
-      expressions: [{ fn: "sum", field: "parcela.saldo" }, attendance],
-      overdue: true,
-      below: 0.75,
-    },
+    groupBy: ["aluno"],
+    measures: ["parcela.saldo", "chamada.frequencia"],
+    filters: [overdue],
   },
   {
     question: "média de frequência por faixa etária",
-    request: { dimension: "faixa", expressions: [attendance] },
+    groupBy: ["faixa_etaria"],
+    measures: ["chamada.frequencia"],
   },
   {
     question: "crescimento da receita mês a mês",
-    request: { dimension: "mes", expressions: [{ fn: "pct_change", arg: revenue }] },
+    groupBy: ["mes"],
+    measures: ["parcela.previsto"],
   },
-] as const;
+].map(({ question, groupBy, measures, filters }) => ({
+  question,
+  input: { dataset: "recebiveis", period, groupBy, measures, filters: filters ?? [] },
+}));

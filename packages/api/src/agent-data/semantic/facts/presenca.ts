@@ -1,0 +1,57 @@
+import { sql, type AliasedExpression } from "kysely";
+import type { Event, FactScope } from "./types.js";
+import { terms, measure } from "../definitions.js";
+import { common } from "../dimensions.js";
+type Mark = Event & { presente: number };
+function marks({ db, today }: FactScope): AliasedExpression<Mark, "event"> {
+  return db
+    .selectFrom("Attendance as mark")
+    .innerJoin("ClassSession as session", "session.id", "mark.class_session_id")
+    .innerJoin("Enrollment as enrollment", (join) =>
+      join
+        .onRef("enrollment.id", "=", "mark.enrollment_id")
+        .onRef("enrollment.class_id", "=", "session.class_id"),
+    )
+    .select([
+      "session.date as day",
+      "enrollment.student_id",
+      "enrollment.id as enrollment_id",
+      sql<number>`(mark.status='PRESENT')::int`.as("presente"),
+    ])
+    .where("session.deleted_at", "is", null)
+    .where("mark.deleted_at", "is", null)
+    .where("enrollment.deleted_at", "is", null)
+    .where("session.status", "!=", "CANCELLED")
+    .where("session.attendance_confirmed_at", "is not", null)
+    .where("session.date", "<=", sql<Date>`${today}::date`)
+    .as("event");
+}
+
+export const chamada = {
+  source: marks,
+  name: "chamada",
+  dimensions: common,
+  measures: [
+    measure("chamada.presencas", [
+      "Presenças",
+      "lessons",
+      "sum",
+      "Marcações confirmadas de presença, sem reposição",
+      sql<number>`coalesce(sum(presente),0)::int`,
+    ]),
+    measure("chamada.marcacoes", [
+      "Marcações",
+      "lessons",
+      "count",
+      "Marcações confirmadas de presença ou ausência",
+      sql<number>`count(*)::int`,
+    ]),
+    measure("chamada.frequencia", [
+      "Frequência (%)",
+      "ratio",
+      "ratio",
+      terms["Frequência / presença"].description,
+      sql<number>`round(100.0*sum(presente)/nullif(count(*),0),2)::float8`,
+    ]),
+  ],
+} as const;

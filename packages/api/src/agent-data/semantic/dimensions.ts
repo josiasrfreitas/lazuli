@@ -1,0 +1,94 @@
+import { sql, type RawBuilder } from "kysely";
+import { terms, dimension } from "./definitions.js";
+export const common = [
+  dimension("mes", ["Mês", "time", terms["Período letivo e mês de competência"].description]),
+  dimension("ano", ["Ano", "time", terms["Horário de negócio"].description]),
+  dimension("turma", [
+    "Turma",
+    "category",
+    "Turma da matrícula do evento ou única turma no vencimento",
+  ]),
+  dimension("estagio", ["Estágio", "category", "Único estágio vigente na matrícula do evento"]),
+  dimension("trilha", ["Trilha", "category", "Trilha do estágio vigente"]),
+  dimension("faixa_etaria", [
+    "Faixa etária",
+    "category",
+    "Idade no início do semestre da turma, desconhecida se ausente",
+  ]),
+  dimension("aluno", [
+    "Aluno",
+    "entity",
+    "Aluno da matrícula ou beneficiário da cobrança, identificado localmente",
+  ]),
+] as const;
+const billing = dimension("tipo_cobranca", [
+  "Tipo de cobrança",
+  "category",
+  "Natureza do pedido, inclusive material",
+]);
+export const dimensions = [
+  ...common,
+  billing,
+  dimension("situacao", [
+    "Situação",
+    "category",
+    "Situação da parcela na data de negócio, conforme o financeiro",
+  ]),
+  dimension("pagador", [
+    "Pagador",
+    "entity",
+    terms["Pagador vs. responsável vs. aluno"].description,
+  ]),
+] as const;
+export type FactDimension = (typeof dimensions)[number];
+export const keys = {
+  mes: sql<string>`to_char(event.day,'YYYY-MM')`,
+  ano: sql<string>`to_char(event.day,'YYYY')`,
+  turma: sql<string>`school.turma`,
+  estagio: sql<string>`coalesce(school.estagio,'Sem estágio')`,
+  trilha: sql<string>`coalesce(school.trilha,'Sem trilha')`,
+  faixa_etaria: sql<string>`
+    case when student.birth_date is null or school.start_date is null then 'Idade não informada'
+    when age(school.start_date,student.birth_date)<interval '12 years' then 'Até 11 anos'
+    when age(school.start_date,student.birth_date)<interval '18 years' then '12 a 17 anos'
+    else '18 anos ou mais' end
+  `,
+  tipo_cobranca: sql<string>`event.tipo_cobranca`,
+  situacao: sql<string>`event.situacao`,
+  pagador: sql<string>`event.pagador`,
+  aluno: sql<string>`student.full_name`,
+} satisfies Record<FactDimension["name"], RawBuilder<string>>;
+
+// An explicit enrollment fixes the class. A charge has no enrollment and must never fan out.
+export function classAtDate(): RawBuilder<{
+  turma: string;
+  estagio: string | null;
+  trilha: string | null;
+  start_date: string | null;
+  stage_id: string | null;
+  track_id: string | null;
+  matches: number;
+}> {
+  return sql`
+    select count(*)::int matches,
+    case count(distinct c.id) when 0 then 'Sem turma' when 1 then 'Turma '||min(c.internal_code) else 'Várias turmas' end turma,
+    case when count(*)=1 then min(p.start_date) end start_date,
+    case when count(*)=1 then min(stage.id::text) end stage_id,
+    case when count(*)=1 then min(track.id::text) end track_id,
+    case when count(*)=1 then min(stage.internal_code) end estagio,
+    case when count(*)=1 then min(track.name) end trilha
+    from "Enrollment" e join "Class" c on c.id=e.class_id and c.deleted_at is null
+    join "Semester" p on p.id=c.semester_id and p.deleted_at is null
+    left join lateral (
+      select (array_agg(progress.stage_id))[1] stage_id from "PedagogicalProgress" progress
+      where progress.enrollment_id=e.id and progress.deleted_at is null and progress.start_date<=event.day
+        and (progress.end_date is null or progress.end_date>event.day) having count(*)=1
+    ) placement on true
+    left join "Stage" stage on stage.id=placement.stage_id and stage.deleted_at is null
+    left join "Track" track on track.id=stage.track_id and track.deleted_at is null
+    where e.student_id=student.id and e.deleted_at is null
+    and (event.enrollment_id is null or e.id=event.enrollment_id)
+    and e.entry_date<=event.day and (e.exit_date is null or e.exit_date>event.day)
+    and e.exit_reason is distinct from 'CORRECTION' and event.day between p.start_date and p.end_date
+  `;
+}

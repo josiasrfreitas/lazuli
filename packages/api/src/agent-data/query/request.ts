@@ -1,0 +1,39 @@
+import { monthRange, z } from "@lazuli/validators";
+import { MAX_GROUPS, receivables } from "../../catalog/datasets/receivables.js";
+import { dimensions } from "../semantic/dimensions.js";
+import { measures } from "../semantic/facts/index.js";
+function names<Name extends string>(
+  items: readonly { name: Name }[],
+): z.ZodEnum<[Name, ...Name[]]> {
+  return z.enum(items.map((item) => item.name) as [Name, ...Name[]]);
+}
+const dimension = z.union([names(dimensions), z.literal("origem")]);
+// The initial chat tool calls tipo_cobranca "origem". Keep the requested output key.
+export function canonical(key: z.output<typeof dimension>): (typeof dimensions)[number]["name"] {
+  return key === "origem" ? "tipo_cobranca" : key;
+}
+const measure = names(measures);
+const unique = (items: string[]): boolean => new Set(items).size === items.length;
+const maxFilters = 2;
+export const schema = z
+  .object({
+    dataset: z.literal(receivables.dataset),
+    measures: z.array(measure).min(1).max(measures.length).refine(unique),
+    groupBy: z
+      .array(dimension)
+      .max(dimensions.length)
+      .refine((keys) => unique(keys.map((key) => canonical(key)))),
+    period: monthRange.optional(),
+    filters: z
+      .array(receivables.filters)
+      .max(maxFilters)
+      .refine((items) => unique(items.map((item) => item.column)))
+      .default([]),
+    sort: z
+      .object({ column: z.union([measure, dimension]), direction: z.enum(["asc", "desc"]) })
+      .strict()
+      .optional(),
+    limit: z.number().int().min(1).max(MAX_GROUPS).default(MAX_GROUPS),
+  })
+  .strict();
+export type FactRequest = z.output<typeof schema>;

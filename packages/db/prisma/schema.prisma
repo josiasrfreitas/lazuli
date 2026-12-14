@@ -2888,35 +2888,3 @@ model ChatSettings {
 
   @@index([updatedById])
 }
-
-model FatoParcela {
-  id          String @id @db.Uuid
-  dia         DateTime @db.Date
-  mes         DateTime @db.Date
-  aluno       String? @db.Uuid
-  turma       String? @db.Uuid
-  estagio     String? @db.Uuid
-  tipo        String?
-  pagador     String? @db.Uuid
-  previsto    Int
-  pago        Int
-  ajuste      Int
-  dispensada  Boolean
-}
-
-model FatoChamada {
-  id          String @id @db.Uuid
-  dia         DateTime @db.Date
-  mes         DateTime @db.Date
-  aluno       String? @db.Uuid
-  turma       String? @db.Uuid
-  estagio     String? @db.Uuid
-  tipo        String?
-  pagador     String? @db.Uuid
-  presente    Boolean
-  ausente     Boolean
-  reposicao   Boolean
-  semestre    String @db.Uuid
-  valida      Boolean
-  faixa       String
-}
