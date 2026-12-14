@@ -83,22 +83,20 @@ export function EnrollmentDialogView({ model }: { model: EnrollmentModel }): Rea
       />
     );
   if (model.capturingLead) return <EnrollmentLeadCapture model={model} />;
-  const reviewing = Boolean(model.confirmation);
+  // The pending review rises inside this same dialog, so it stays mounted underneath.
   return (
     <>
-      {!reviewing && (
-        <Dialog
-          open
-          onOpenChange={(open) => {
-            if (!open) close();
-          }}
-        >
-          <DialogPortal>
-            <DialogBackdrop />
-            <EnrollmentMainContent model={model} />
-          </DialogPortal>
-        </Dialog>
-      )}
+      <Dialog
+        open
+        onOpenChange={(open) => {
+          if (!open) close();
+        }}
+      >
+        <DialogPortal>
+          <DialogBackdrop />
+          <EnrollmentMainContent model={model} />
+        </DialogPortal>
+      </Dialog>
       <EnrollmentAuxDialogs model={model} />
     </>
   );
@@ -119,7 +117,7 @@ function EnrollmentMainContent({ model }: { model: EnrollmentModel }): ReactJSX.
   const panelVisible = step === "student" && (panelOpen || panelPresent);
   return (
     <DialogContent
-      className="enrollment-dialog-motion w-[calc(100%-2rem)] md:w-[calc(100%-2rem)] max-w-7xl md:max-w-7xl data-[step=address]:md:max-w-208 data-[step=student]:data-[documents=false]:md:max-w-208 data-[documents=true]:md:max-w-6xl data-[step=pedagogy]:h-[min(54rem,calc(100dvh-2rem))] data-[step=pedagogy]:max-h-[calc(100dvh-2rem)] data-[step=pedagogy]:pb-3 data-[step=contract]:md:max-w-5xl data-[step=contract]:h-[min(48rem,calc(100dvh-4rem))] data-[step=material]:md:max-w-5xl data-[step=material]:h-[min(48rem,calc(100dvh-4rem))]"
+      className="enrollment-dialog-motion w-[calc(100%-2rem)] md:w-[calc(100%-2rem)] max-w-7xl md:max-w-7xl data-[step=address]:md:max-w-5xl data-[step=student]:data-[documents=false]:md:max-w-5xl data-[documents=true]:md:max-w-6xl data-[step=pedagogy]:h-[min(54rem,calc(100dvh-2rem))] data-[step=pedagogy]:max-h-[calc(100dvh-2rem)] data-[step=pedagogy]:pb-3 data-[step=contract]:md:max-w-5xl data-[step=contract]:h-[min(48rem,calc(100dvh-4rem))] data-[step=material]:md:max-w-5xl data-[step=material]:h-[min(48rem,calc(100dvh-4rem))]"
       data-placement={step === "pedagogy" && model.waitingPlacement && !model.existingEnrollment}
       data-step={step}
       data-documents={panelVisible}

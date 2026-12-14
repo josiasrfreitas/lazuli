@@ -59,7 +59,8 @@ export function InlinePersonFields(props: PersonProps): ReactElement {
           onChange={(value) => change(names.email, value)}
         />
       </FormRow>
-      {kind === "payer" && (
+      {/* The validation error repeats this hint, so it stands in for it. */}
+      {kind === "payer" && !errors.payerPhone && !errors.payerEmail && (
         <p className="text-caption text-muted-foreground">
           {copyPt.pleaseInformAtLeastOneContactTelephoneOrEmail}
         </p>
