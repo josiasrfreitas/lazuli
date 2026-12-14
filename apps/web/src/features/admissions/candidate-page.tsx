@@ -3,7 +3,7 @@ import copyPt from "../../i18n/pt";
 import { useEffect, useState, type Dispatch, type ReactElement, type SetStateAction } from "react";
 import { useQueryState } from "nuqs";
 import { PlacementVisitDialog } from "./placement-assessment";
-import { Archive, CalendarPlus, MoreHorizontal, Pencil, RotateCcw } from "lucide-react";
+import { Archive, MoreHorizontal, Pencil, RotateCcw } from "lucide-react";
 import {
   ToastAlert,
   Badge,
@@ -20,6 +20,7 @@ import { LeadCaptureDialog } from "./lead-capture-dialog";
 import { LeadContext } from "./lead-context";
 import { LeadEnrollment } from "./lead-enrollment";
 import { CandidateVisits } from "./candidate-visits";
+import { PendingAllocation } from "./pending-allocation";
 import { PlacementSchedule } from "./placement-schedule";
 import { VisitDialog } from "./visit-dialog";
 import { statusLabels, type Candidate } from "./labels";
@@ -84,7 +85,10 @@ function CandidateWorkspace({ candidate }: { candidate: Candidate }): ReactEleme
       )}
       <div className={styles.layout}>
         <LeadContext candidate={candidate} onEdit={() => setDialog("edit")} />
-        <CandidateAgenda candidate={candidate} active={active} onSchedule={setDialog} />
+        <aside className={styles.rail} aria-label={copyPt.leadSchedules}>
+          <CandidateVisits candidate={candidate} active={active} onSchedule={setDialog} />
+          {active && <PendingAllocation candidate={candidate} />}
+        </aside>
       </div>
       <CandidateDialogs {...{ candidate, placementId, setPlacementId, dialog, setDialog }} />
     </div>
@@ -232,54 +236,6 @@ function CandidateActionMenu({
         </div>
       </PopoverContent>
     </Popover>
-  );
-}
-
-function CandidateAgenda({
-  candidate,
-  active,
-  onSchedule,
-}: {
-  candidate: Candidate;
-  active: boolean;
-  onSchedule: (dialog: "edit" | "trial" | "placement" | null) => void;
-}): ReactElement {
-  const placements = candidate.visits.filter((visit) => visit.kind === "PLACEMENT");
-  const hasPlacement = placements.some((visit) => visit.status === "SCHEDULED");
-  return (
-    <section className={styles.agenda} aria-label={copyPt.leadSchedules}>
-      <div className={styles.agendaHeader}>
-        <div>
-          <h2>
-            {copyPt.appointments} <span>{candidate.visits.length}</span>
-          </h2>
-          <p>{copyPt.meetingsTestsAndNextSteps}</p>
-        </div>
-        {active && (
-          <div className={styles.scheduleActions}>
-            {candidate.englishExperience === "SOME" && !hasPlacement && (
-              <Button
-                variant="secondary"
-                size="compact-responsive"
-                onClick={() => onSchedule("placement")}
-              >
-                <CalendarPlus />
-                {placements.length > 0 ? copyPt.newPlacementTest : copyPt.schedulePlacementTest}
-              </Button>
-            )}
-            <Button
-              variant="secondary"
-              size="compact-responsive"
-              onClick={() => onSchedule("trial")}
-            >
-              <CalendarPlus />
-              {copyPt.scheduleTrial}
-            </Button>
-          </div>
-        )}
-      </div>
-      <CandidateVisits candidate={candidate} />
-    </section>
   );
 }
 
