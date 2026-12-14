@@ -1,3 +1,4 @@
+import type { readReceivablesDataset } from "./internal/receivables-dataset.js";
 import { expenseAnalytics, type ExpenseAnalytics } from "./internal/expense-analytics.js";
 import {
   expenseReasonOperations,
@@ -110,6 +111,11 @@ export function finance(db: FinanceDatabase, staffUserId: string): FinanceModule
     previewTermination: (id, now) => previewContractTermination(db, { contractId: id, now }),
     confirmTermination: (values, now) =>
       confirmContractTermination({ database: db, values, now, staffUserId }),
+    // Only the proof harness invokes this read. Keep it out of the router.
+    receivablesDataset: async (request) => {
+      const dataset = await import("./internal/receivables-dataset.js");
+      return dataset.readReceivablesDataset(db, request);
+    },
     analytics: (values) => readAnalytics(db, values),
     studentSummary: (values) => readStudentSummary(db, values),
     contractInstallments: (values) => readContractInstallments(db, values),
@@ -215,6 +221,9 @@ export interface FinanceModule
     values: ContractRenegotiationConfirm,
     context: { actorName: string; now: Date },
   ) => ReturnType<typeof confirmContractRenegotiation>;
+  receivablesDataset: (
+    request: Parameters<typeof readReceivablesDataset>[1],
+  ) => ReturnType<typeof readReceivablesDataset>;
   analytics: (values: { year: number; now: Date }) => ReturnType<typeof readAnalytics>;
   contractClosings: (
     year: number,
