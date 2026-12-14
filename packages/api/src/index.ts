@@ -36,6 +36,11 @@ export {
   teacherProcedure,
 } from "./trpc/init.js";
 export { createTRPCContext } from "./trpc/context.js";
+export { listingForModel, queryTool, runQueryTool } from "./catalog/model/query.js";
+export { instructionRules } from "./catalog/model/instructions.js";
+export { BLOCK_LIMITS, filterRows } from "./catalog/model/blocks.js";
+export { createAnswer, validateAnswer } from "./catalog/model/answer.js";
+export type { Block, Spec } from "./catalog/model/blocks.js";
 export { createCatalogClientForRequest } from "./catalog/client.js";
 export type { CatalogClient } from "./catalog/client.js";
 export type { CatalogListing, CatalogEntry } from "./catalog/listing.js";

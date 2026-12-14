@@ -33,9 +33,14 @@ const DEFINITION_TYPES = new Set([
 function allowedImport(node: ts.ImportDeclaration, relative: string): boolean {
   if (!node.importClause || !ts.isStringLiteral(node.moduleSpecifier)) return false;
   const specifier = node.moduleSpecifier.text;
+  if (relative.startsWith("model/")) return modelImport(specifier, node.importClause.isTypeOnly);
   if (relative.startsWith("items/")) return specifier === "../definition.js";
   if (relative === "definition.ts")
     return node.importClause.isTypeOnly && DEFINITION_TYPES.has(specifier);
+  return catalogImport(relative, specifier);
+}
+
+function catalogImport(relative: string, specifier: string): boolean {
   return (
     (relative === "reads.ts" && READ_ROUTERS.has(specifier)) ||
     ALLOWED_IMPORTS.has(specifier) ||
@@ -72,4 +77,16 @@ export function forbiddenImports(file: string, relative: string): string[] {
   }
   visit(source);
   return problems;
+}
+
+function modelImport(specifier: string, typeOnly: boolean): boolean {
+  return (
+    specifier === "@lazuli/validators" ||
+    specifier === "./blocks.js" ||
+    specifier === "./query.js" ||
+    (typeOnly &&
+      ["../client.js", "../definition.js", "../listing.js", "../run.js", "../shape.js"].includes(
+        specifier,
+      ))
+  );
 }
