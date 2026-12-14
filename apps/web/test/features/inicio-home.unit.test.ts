@@ -16,6 +16,7 @@ import {
   orderRows,
   rangeRank,
 } from "../../src/features/inicio/answer/chart-rules.js";
+import type { Block } from "../../src/features/catalog-blocks/spec.js";
 import { translate } from "../../src/i18n/english.js";
 import { WrappedTick } from "../../src/features/inicio/answer/answer-chart.js";
 import { listingFor, type ListingItem } from "../../src/features/inicio/home/listing.js";
@@ -347,21 +348,27 @@ void describe("a category label under a chart", () => {
   });
 });
 
+function blockNames(block: Block): string[] {
+  if (block.type === "text") return [];
+  if (block.type !== "chart") return [block.result];
+  return [block.result, block.category, ...block.series.map((series) => series.column)];
+}
+
 void describe("dense scenario pinned answer", () => {
-  void it("has a filled result for every read its blocks use", () => {
-    const results = denseAnswerResults();
+  void it("finds every result and column its blocks use", () => {
     const blocks = DENSE_ANSWER_PIN.kind === "answer" ? DENSE_ANSWER_PIN.blocks : [];
-    assert.ok(blocks.length > 0);
-    for (const block of blocks) {
-      if (block.type === "text") continue;
-      const read = results[block.result];
-      assert.ok(read?.status === "ok", `result ${block.result} missing`);
-      assert.ok(read.rows.length > 0);
-      const columns = new Set(read.columns.map((column) => column.name));
-      if (block.type === "chart") {
-        assert.ok(columns.has(block.category));
-        for (const series of block.series) assert.ok(columns.has(series.column));
-      }
-    }
+    const used = blocks.flatMap((block) => blockNames(block));
+    const available = new Set(
+      Object.entries(denseAnswerResults()).flatMap(([id, result]) =>
+        result.status === "ok" && result.rows.length > 0
+          ? [id, ...result.columns.map((column) => column.name)]
+          : [],
+      ),
+    );
+    assert.deepEqual(
+      used.filter((name) => !available.has(name)),
+      [],
+    );
+    assert.deepEqual(used, ["1", "1", "mes", "aulas", "frequencia_pct"]);
   });
 });
