@@ -67,13 +67,14 @@ export function PromptInput({
           aria-label={translate(elementsCopy.promptLabel)}
           autoComplete="off"
           autoFocus
+          className="max-h-58"
           onChange={(event) => setQuestion(event.target.value)}
           onKeyDown={submitOnEnter}
           placeholder={translate(elementsCopy.promptPlaceholder)}
           ref={fieldRef}
           value={question}
         />
-        <div className="px-4 pb-1">
+        <div className="px-4 pt-2 pb-1">
           <QuestionLimit id={limitId} active={overLimit} />
         </div>
         <InputGroupAddon>
