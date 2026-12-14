@@ -2,10 +2,13 @@
 import { useState, type ReactElement } from "react";
 import { BlockChart } from "../catalog-blocks/block-chart";
 import { SegmentedControl, SegmentedControlItem } from "@lazuli/ui/components/segmented-control";
-import { BlockTable } from "../catalog-blocks/block-table";
+import { categoryLabel, chartRows, MAX_PANELS } from "../catalog-blocks/chart-rows";
+import { BlockTable, useTableSort } from "../catalog-blocks/block-table";
 import { formatValue } from "../catalog-blocks/format";
-import type { OkResult, Row, ResultColumn, TableBlock } from "../catalog-blocks/spec";
+import type { CellValue, OkResult, Row, ResultColumn } from "../catalog-blocks/spec";
 import motion from "./motion.module.css";
+
+export { chartRows } from "../catalog-blocks/chart-rows";
 
 const money = new Intl.NumberFormat("pt-BR", {
   style: "currency",
@@ -24,7 +27,6 @@ const labels: Record<string, string> = {
   OTHER: "Outro",
 };
 const MAX_AXES = 3;
-const MAX_PANELS = 12;
 const MONTHS = 12;
 function ordinal(month: string): number {
   const [year, number] = month.split("-");
@@ -58,32 +60,13 @@ function localRows(rows: Row[]): Row[] {
     return result;
   });
 }
-function values(rows: Row[], key?: string): string[] {
+function values(rows: Row[], key?: string): CellValue[] {
   return key
-    ? [...new Set(rows.map((row) => String(row[key])))].toSorted((left, right) =>
-        left.localeCompare(right, "pt-BR"),
+    ? [...new Set(rows.map((row) => row[key] ?? null))].toSorted((left, right) =>
+        categoryLabel(left).localeCompare(categoryLabel(right), "pt-BR"),
       )
     : [""];
 }
-type Panel = {
-  axis: string;
-  series?: string | undefined;
-  measure: string;
-  categories: string[];
-  groups: string[];
-};
-export function chartRows(rows: Row[], panel: Panel): Record<string, string | number>[] {
-  return panel.categories.map((category) => {
-    const point: Record<string, string | number> = { category };
-    for (const row of rows) {
-      if (String(row[panel.axis]) !== category) continue;
-      const index = panel.series ? panel.groups.indexOf(String(row[panel.series])) : 0;
-      point["v" + index] = Number(row[panel.measure]);
-    }
-    return point;
-  });
-}
-
 function Charts({
   rows,
   dimensions,
@@ -106,11 +89,11 @@ function Charts({
   const groups = values(rows, series);
   const amounts = rows.map((row) => Number(row[measure.name]));
   const domain: [number, number] = [Math.min(0, ...amounts), Math.max(1, ...amounts)];
-  const line = axis === "mes" && continuous(categories);
+  const line = axis === "mes" && continuous(categories.map(String));
   const seriesColumns = groups.map((name, index) => ({
     ...measure,
     name: "v" + index,
-    label: name || measure.label,
+    label: categoryLabel(name) || measure.label,
   }));
   const columns: ResultColumn[] = [
     {
@@ -124,13 +107,18 @@ function Charts({
   return (
     <div className={facet ? "grid min-w-0 gap-4 sm:grid-cols-2" : "min-w-0"}>
       {panels.map((panel) => {
-        const data = chartRows(
-          rows.filter((row) => !facet || String(row[facet]) === panel),
-          { axis, series, measure: measure.name, categories, groups },
-        );
+        const data = chartRows(rows, {
+          axis,
+          series,
+          measure: measure.name,
+          categories,
+          groups,
+          facet,
+          panel,
+        });
         return (
-          <div className={"grid min-w-0 gap-2 " + motion.enter} key={panel}>
-            {panel && <p className="text-sm font-medium">{panel}</p>}
+          <div className={"grid min-w-0 gap-2 " + motion.enter} key={JSON.stringify(panel)}>
+            {facet && <p className="text-sm font-medium">{categoryLabel(panel)}</p>}
             <BlockChart
               columns={columns}
               rows={data}
@@ -153,14 +141,15 @@ function Charts({
   );
 }
 
-const datasetCell: typeof formatValue = (cell) =>
-  cell.type === "money" && typeof cell.value === "number"
-    ? money.format(cell.value)
-    : formatValue(cell);
+const datasetCell: typeof formatValue = (cell) => {
+  if (cell.type === "category") return categoryLabel(cell.value);
+  if (cell.type === "money" && typeof cell.value === "number") return money.format(cell.value);
+  return formatValue(cell);
+};
 
 export function DatasetAnswer({ result }: { result: OkResult }): ReactElement {
   const [selected, setSelected] = useState("");
-  const [sort, setSort] = useState<TableBlock["sortBy"]>();
+  const { sort, onSort } = useTableSort();
   const columns = result.columns.filter((column) => column.name !== "pagador_id");
   const dimensions = columns.filter((column) => !numeric(column)).map((column) => column.name);
   const measures = columns.filter((column) => numeric(column));
@@ -198,12 +187,7 @@ export function DatasetAnswer({ result }: { result: OkResult }): ReactElement {
       </div>
       <div key={JSON.stringify([sort, rows])} className={motion.enter}>
         <BlockTable
-          onSort={(column) =>
-            setSort({
-              column,
-              direction: sort?.column === column && sort.direction === "asc" ? "desc" : "asc",
-            })
-          }
+          onSort={onSort}
           formatCell={datasetCell}
           columns={columns.map((column) =>
             column.name === "ticket" ? { ...column, label: "Ticket" } : column,
