@@ -6,23 +6,21 @@ import { Hint, markHintSeen } from "../../src/components/hint.js";
 
 function withStorage(initial: string | null, run: (stored: () => string | null) => void): void {
   let value = initial;
-  const previous = Object.getOwnPropertyDescriptor(globalThis, "window");
-  Object.defineProperty(globalThis, "window", {
+  const previous = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  Object.defineProperty(globalThis, "localStorage", {
     configurable: true,
     value: {
-      localStorage: {
-        getItem: () => value,
-        setItem: (_key: string, next: string) => {
-          value = next;
-        },
+      getItem: () => value,
+      setItem: (_key: string, next: string) => {
+        value = next;
       },
     },
   });
   try {
     run(() => value);
   } finally {
-    if (previous) Object.defineProperty(globalThis, "window", previous);
-    else Reflect.deleteProperty(globalThis, "window");
+    if (previous) Object.defineProperty(globalThis, "localStorage", previous);
+    else Reflect.deleteProperty(globalThis, "localStorage");
   }
 }
 
