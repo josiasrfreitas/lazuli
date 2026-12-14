@@ -139,6 +139,22 @@ async function* visibleEvents(events: AsyncIterable<Event>): AsyncGenerator<Even
   }
 }
 
+// Message deltas contain cumulative values, not incremental token counts.
+function updateUsage(
+  usage: Anthropic.Usage,
+  delta: Extract<Event, { type: "message_delta" }>["usage"],
+): void {
+  for (const field of [
+    "input_tokens",
+    "output_tokens",
+    "cache_read_input_tokens",
+    "cache_creation_input_tokens",
+  ] as const) {
+    const count = delta[field];
+    if (count !== null && count !== undefined) usage[field] = count;
+  }
+}
+
 async function* parts(events: AsyncIterable<Event>): AsyncGenerator<Part, void> {
   let usage: Anthropic.Usage | undefined;
   let reason: Anthropic.StopReason | null = null;
@@ -151,7 +167,7 @@ async function* parts(events: AsyncIterable<Event>): AsyncGenerator<Part, void> 
     if (event.type === "content_block_stop") yield* content.stop(event.index);
     if (event.type === "message_delta" && usage) {
       reason = event.delta.stop_reason;
-      usage.output_tokens = event.usage.output_tokens;
+      updateUsage(usage, event.usage);
     }
     if (event.type === "message_stop") {
       yield finish(usage, reason);

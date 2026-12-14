@@ -94,3 +94,32 @@ void it("isolates provider reservations and refuses missing keys", async () => {
   assert.equal(claude.blockedBy, "month");
   assert.equal(openai.blockedBy, null);
 });
+
+void it("uses cumulative final Claude counters including zero, retaining null or absent fields", async () => {
+  const final = await ask(() =>
+    reply("Olá", {
+      reason: "end_turn",
+      usage: {
+        input_tokens: 200,
+        cache_creation_input_tokens: 60,
+        cache_read_input_tokens: 40,
+        output_tokens: 20,
+      },
+    }),
+  );
+  assert.ok(final.record);
+  assert.equal(final.record.inputTokens, 300);
+  assert.equal(final.record.cacheWriteTokens, 60);
+  assert.equal(final.record.cachedInputTokens, 40);
+  assert.equal(estimateChatCostUsd(modelId, final.record), 0.000754);
+  const partial = await ask(() =>
+    reply("Olá", {
+      reason: "end_turn",
+      usage: { cache_creation_input_tokens: 0, cache_read_input_tokens: null, output_tokens: 0 },
+    }),
+  );
+  assert.equal(partial.record?.inputTokens, 130);
+  assert.equal(partial.record?.cacheWriteTokens, 0);
+  assert.equal(partial.record?.cachedInputTokens, 30);
+  assert.equal(partial.record?.outputTokens, 0);
+});

@@ -56,7 +56,12 @@ export function catalogStream(
   });
 }
 
-export function anthropicStream(text: string, reason: string): Response {
+export function anthropicStream(
+  text: string,
+  stop: string | { reason: string; usage: Record<string, number | null> },
+): Response {
+  const { reason, usage } =
+    typeof stop === "string" ? { reason: stop, usage: { output_tokens: 20 } } : stop;
   const tool = reason === "tool_use";
   const events = [
     {
@@ -90,7 +95,7 @@ export function anthropicStream(text: string, reason: string): Response {
       delta: tool ? { type: "input_json_delta", partial_json: text } : { type: "text_delta", text },
     },
     { type: "content_block_stop", index: 0 },
-    { type: "message_delta", delta: { stop_reason: reason }, usage: { output_tokens: 20 } },
+    { type: "message_delta", delta: { stop_reason: reason }, usage },
     { type: "message_stop" },
   ];
   return new Response(
