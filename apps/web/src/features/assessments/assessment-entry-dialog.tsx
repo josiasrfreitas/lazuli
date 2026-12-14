@@ -479,6 +479,7 @@ function EntryDialogContent(model: EntryModel): ReactJSX.Element {
         </DialogContent>
         {actions.discard && (
           <DiscardRegistrationDialog
+            significant={fields.pendingCount > 0}
             onKeep={() => actions.setDiscard(false)}
             onDiscard={props.onClose}
           />

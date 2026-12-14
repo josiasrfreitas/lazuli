@@ -360,8 +360,13 @@ function CaptureDiscard({
   onClose: () => void;
 }): ReactJSX.Element | null {
   if (!state.discarding) return null;
+  // On the scheduling step the lead's typed details are no longer mounted, but they are real work.
   return (
-    <DiscardRegistrationDialog onKeep={() => state.setDiscarding(false)} onDiscard={onClose} />
+    <DiscardRegistrationDialog
+      significant={state.scheduling}
+      onKeep={() => state.setDiscarding(false)}
+      onDiscard={onClose}
+    />
   );
 }
 

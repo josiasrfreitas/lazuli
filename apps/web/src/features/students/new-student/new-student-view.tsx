@@ -82,7 +82,7 @@ export function EnrollmentDialogView({ model }: { model: EnrollmentModel }): Rea
       />
     );
   if (model.capturingLead) return <EnrollmentLeadCapture model={model} />;
-  const reviewing = Boolean(model.confirmation || model.discarding);
+  const reviewing = Boolean(model.confirmation);
   return (
     <>
       {!reviewing && (
