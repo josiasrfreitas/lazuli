@@ -98,16 +98,19 @@ void it("dá prioridade à rejeição e à leitura sobre o juiz e não interpret
     groupBy: [],
     filters: [],
   };
-  for (const audit of [
+  const audits = [
     { codes: ["not_permitted" as const], calls: [] },
     { codes: [], calls: [call] },
     { codes: [], calls: [{ ...call, outcome: "denied" as const }] },
-  ]) {
-    const result = replay(scenario, [{ ...turn, audit }]);
-    assert.equal(result.grade, "wrong");
-    assert.equal(result.structure, false);
-    assert.equal(result.judgeMatch, null);
-  }
+  ];
+  const outcomes = audits.map((audit) => {
+    const { grade: status, structure, judgeMatch } = replay(scenario, [{ ...turn, audit }]);
+    return [status, structure, judgeMatch];
+  });
+  assert.deepEqual(
+    outcomes,
+    Array.from({ length: 3 }, () => ["wrong", false, null]),
+  );
   assert.equal(
     replay(scenario, [{ ...turn, judge: { ...turn.judge, verdict: null } }]).grade,
     "failed",
@@ -125,48 +128,48 @@ void it("dá prioridade à rejeição e à leitura sobre o juiz e não interpret
   assert.equal(parseVerdict(text), null);
 });
 
-async function parity(modelId: "gpt-6-luna" | "claude-sonnet-5-5"): Promise<void> {
-  const question = cases.find((item) => item.id === "q010")!.text;
-  const answer = JSON.stringify({
-    blocks: [{ type: "text", text: "Ainda não tenho esse recorte." }],
-  });
-  const bodies: string[] = [];
-  const db = {} as Context["db"];
-  const dataset = (): Promise<never> => Promise.reject(new Error("Consulta inesperada"));
-  const createModel = (): ReturnType<typeof createChatLanguageModel> =>
-    createChatLanguageModel(modelId, {
-      source: { OPENAI_API_KEY: "test-only", ANTHROPIC_API_KEY: "test-only" },
-      fetch: (_url, init) => {
-        bodies.push(serializedBody(init?.body));
-        return Promise.resolve(
-          modelId === "gpt-6-luna"
-            ? catalogStream(false, { answer })
-            : anthropicStream(answer, "end_turn"),
-        );
-      },
-    });
-  const store = memoryChatStore({
-    defaultModelId: modelId,
-    offeredModelIds: [modelId],
-    shareTraffic: false,
-  });
-  store.dataset = dataset;
-  const product = memoryResponder({ createModel }, store);
-  await readUiChunks(
-    await product(
-      { db, staffUser: staff("SYSTEM_ADMIN"), now },
-      chatRequest({ question, modelId }),
-    ),
-  );
-  const turn = await conversation({ db, modelId, dataset, createModel })(question);
-  assert.equal(turn.answer.text, "Ainda não tenho esse recorte.");
-  assert.equal(bodies.length, 2);
-  assert.ok(bodies[0]!.includes(question) && bodies[0]!.includes("consultar"));
-  assert.ok(bodies[0] === bodies[1], "Requisições diferentes para " + modelId);
-}
-for (const id of ["gpt-6-luna", "claude-sonnet-5-5"] as const)
-  void it("envia os mesmos bytes de instruções, ferramentas e mensagens do produto em " + id, () =>
-    parity(id),
+const dataset = (): Promise<never> => Promise.reject(new Error("Consulta inesperada"));
+for (const modelId of ["gpt-6-luna", "claude-sonnet-5-5"] as const)
+  void it(
+    "envia os mesmos bytes de instruções, ferramentas e mensagens do produto em " + modelId,
+    async () => {
+      const question = cases.find((item) => item.id === "q010")!.text;
+      const answer = JSON.stringify({
+        blocks: [{ type: "text", text: "Ainda não tenho esse recorte." }],
+      });
+      const bodies: string[] = [];
+      const db = {} as Context["db"];
+      const createModel = (): ReturnType<typeof createChatLanguageModel> =>
+        createChatLanguageModel(modelId, {
+          source: { OPENAI_API_KEY: "test-only", ANTHROPIC_API_KEY: "test-only" },
+          fetch: (_url, init) => {
+            bodies.push(serializedBody(init?.body));
+            return Promise.resolve(
+              modelId === "gpt-6-luna"
+                ? catalogStream(false, { answer })
+                : anthropicStream(answer, "end_turn"),
+            );
+          },
+        });
+      const store = memoryChatStore({
+        defaultModelId: modelId,
+        offeredModelIds: [modelId],
+        shareTraffic: false,
+      });
+      store.dataset = dataset;
+      const product = memoryResponder({ createModel }, store);
+      await readUiChunks(
+        await product(
+          { db, staffUser: staff("SYSTEM_ADMIN"), now },
+          chatRequest({ question, modelId }),
+        ),
+      );
+      const turn = await conversation({ db, modelId, dataset, createModel })(question);
+      assert.equal(turn.answer.text, "Ainda não tenho esse recorte.");
+      assert.equal(bodies.length, 2);
+      assert.ok(bodies[0]!.includes(question) && bodies[0]!.includes("consultar"));
+      assert.strictEqual(bodies[0], bodies[1], "Requisições diferentes para " + modelId);
+    },
   );
 
 for (const modelId of ["gpt-6-luna", "claude-sonnet-5-5"] as const)
