@@ -29,31 +29,37 @@ const chatUserProcedure = staffProcedure.use(async ({ ctx, next }) => {
     settings.defaultModelId;
   return next({
     ctx: {
+      savedDefault: settings.defaultModelId,
       settings: { ...settings, defaultModelId, offeredModelIds },
       configured: offeredModelIds.length > 0,
     },
   });
 });
 
+const pickerProcedure = chatUserProcedure.use(async ({ ctx, next }) => {
+  const systemAdmin = ctx.staffUser.role === "SYSTEM_ADMIN";
+  const { configured } = ctx;
+  const limits = configured
+    ? await readAvailableLimits(
+        { store: prismaChatStore(ctx.db), staffUser: ctx.staffUser, now: ctx.now ?? new Date() },
+        ctx.settings,
+      )
+    : null;
+  const available = limits?.blockedBy === null;
+  return next({ ctx: { systemAdmin, limits, available, showModels: systemAdmin || available } });
+});
+
 export const chatRouter = router({
   /** Staff see the same response for a missing project and a depleted school pool. */
-  status: chatUserProcedure.query(async ({ ctx }) => {
-    const systemAdmin = ctx.staffUser.role === "SYSTEM_ADMIN";
-    const { configured } = ctx;
-    const limits = configured
-      ? await readAvailableLimits(
-          { store: prismaChatStore(ctx.db), staffUser: ctx.staffUser, now: ctx.now ?? new Date() },
-          ctx.settings,
-        )
-      : null;
-    const available = limits?.blockedBy === null;
+  status: pickerProcedure.query(({ ctx }) => {
+    const { configured, available, systemAdmin, limits } = ctx;
     return {
       configured: systemAdmin ? configured : available,
       available,
       ...(systemAdmin ? { blockedBy: limits?.blockedBy ?? null } : {}),
       systemAdmin,
-      defaultModelId: ctx.settings.defaultModelId,
-      modelIds: ctx.settings.offeredModelIds,
+      defaultModelId: ctx.showModels ? ctx.settings.defaultModelId : ctx.savedDefault,
+      modelIds: ctx.showModels ? ctx.settings.offeredModelIds : [],
     };
   }),
   usageByPersonDay: systemAdminProcedure
@@ -66,8 +72,8 @@ export const chatRouter = router({
       chatUsageByPersonDay(ctx.db, { days: input.days, now: ctx.now ?? new Date() }),
     ),
   /** Only SYSTEM_ADMIN receives dollar prices. */
-  models: chatUserProcedure.query(({ ctx }) =>
-    offeredOptions(ctx.settings, ctx.staffUser.role === "SYSTEM_ADMIN"),
+  models: pickerProcedure.query(({ ctx }) =>
+    ctx.showModels ? offeredOptions(ctx.settings, ctx.systemAdmin) : [],
   ),
   /** Totals per person over every recorded question. */
   usageByPerson: systemAdminProcedure.query(({ ctx }) => chatUsageByPerson(ctx.db)),

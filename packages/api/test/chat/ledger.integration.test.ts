@@ -720,7 +720,11 @@ void it("counts an abandoned reservation in the meter and admission until expiry
 void it("hides school exhaustion from staff status and usage while retaining the administrator reason", async (testContext) => {
   testContext.mock.property(process, "env", {});
   const staff = createCaller({ ...context, staffUser: otherAdmin });
-  const unavailable = { status: await staff.chat.status(), usage: await staff.chat.myUsage() };
+  const unavailable = {
+    status: await staff.chat.status(),
+    usage: await staff.chat.myUsage(),
+    models: await staff.chat.models(),
+  };
   testContext.mock.restoreAll();
   testContext.mock.property(process, "env", { OPENAI_API_KEY: "test-only" });
   await ask({ steps: [textStep("Ok", ANSWER_STEP_USAGE)], body: { question: QUESTION } });
@@ -739,7 +743,11 @@ void it("hides school exhaustion from staff status and usage while retaining the
     assert.doesNotMatch(JSON.stringify([usage, status]), /month|2027-01-01|budget/iu);
   }
   assert.deepEqual(
-    { status: await staff.chat.status(), usage: await staff.chat.myUsage() },
+    {
+      status: await staff.chat.status(),
+      usage: await staff.chat.myUsage(),
+      models: await staff.chat.models(),
+    },
     unavailable,
   );
   const administratorStatus = await createCaller(context).chat.status();
