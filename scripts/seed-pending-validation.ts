@@ -83,7 +83,7 @@ try {
   });
   const teacher = await database.user.findFirstOrThrow({
     where: {
-      email: "iago@fisklagarto.com.br",
+      email: "juliana.prado@lazuli.local",
       teacherProfile: { is: { deletedAt: null } },
       deletedAt: null,
     },
