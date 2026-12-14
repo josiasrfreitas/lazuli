@@ -1,3 +1,4 @@
+import { resolveAxis, pathNames } from "../semantic/relationships.js";
 import { monthRange, z } from "@lazuli/validators";
 import { MAX_DIMENSIONS, MAX_GROUPS, receivables } from "../../catalog/datasets/receivables.js";
 import { dimensions } from "../semantic/dimensions.js";
@@ -9,10 +10,11 @@ function names<Name extends string>(
 ): z.ZodEnum<[Name, ...Name[]]> {
   return z.enum(items.map((item) => item.name) as [Name, ...Name[]]);
 }
-const dimension = z.union([names(dimensions), z.literal("origem")]);
+const dimension = z.union([names(dimensions), z.enum(pathNames), z.literal("origem")]);
 // The initial chat tool calls tipo_cobranca "origem". Keep the requested output key.
 export function canonical(key: z.output<typeof dimension>): (typeof dimensions)[number]["name"] {
-  return key === "origem" ? "tipo_cobranca" : key;
+  if (key === "origem") return "tipo_cobranca";
+  return resolveAxis(key);
 }
 export const forms = [
   "number",

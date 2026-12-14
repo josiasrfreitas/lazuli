@@ -1,3 +1,5 @@
+import type { Reason } from "./rejection.js";
+import { modelClassRows } from "./class-labels.js";
 import { TRPCError } from "@trpc/server";
 import { createServiceLogger, safeError } from "@lazuli/logging";
 import type { ApiClient, Capability } from "@lazuli/auth/capabilities";
@@ -80,7 +82,7 @@ export type CatalogResult =
       };
     }
   | { status: "denied"; dataClass: DeniedClass }
-  | { status: "invalid"; message: string }
+  | { status: "invalid"; message: string; code?: Reason }
   | { status: "error" };
 
 const logger = createServiceLogger("web");
@@ -246,7 +248,8 @@ async function executeItem(
     return invalid(
       `sort.column: "${input.sort.column}" não está no resultado; use uma coluna retornada`,
     );
-  const all = finishRows(item, { rows: output.rows, columns, sort: input.sort });
+  const grouped = output.rows;
+  const all = finishRows(item, { rows: grouped, columns, sort: input.sort });
   const rows = all.slice(0, input.limit ?? DEFAULT_ROW_LIMIT);
   return {
     status: "ok",
@@ -266,7 +269,15 @@ async function executeItem(
         ),
       limit: rows.length,
       columns,
-      rows: all,
+      rows: groupBy.includes("turma")
+        ? finishRows(item, {
+            rows: modelClassRows(grouped).toSorted((left, right) =>
+              String(left.turma).localeCompare(String(right.turma)),
+            ),
+            columns,
+            sort: input.sort,
+          })
+        : all,
     }),
   };
 }

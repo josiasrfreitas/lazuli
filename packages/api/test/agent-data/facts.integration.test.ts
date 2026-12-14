@@ -261,7 +261,7 @@ void it("receita e frequência por turma joins already grouped facts and matches
   const screen = await caller().dashboard.classTickets({ year: 2020, date: "2020-02-29" });
   const input = questions[2]!.input;
   const expected = {
-    turma: "Turma " + TEST_PREFIX + "Fatos",
+    turma: TEST_PREFIX + "Portal Fatos",
     "parcela.previsto": 1000,
     "chamada.frequencia": 80,
   };
@@ -359,13 +359,45 @@ void it("keeps unassigned and ambiguous charges once and resolves all shared key
       exitReason: "COMPLETED",
     },
   });
+  const membership = await run({
+    dataset: "recebiveis",
+    period: { from: "2020-01", to: "2020-01" },
+    groupBy: ["aluno.turma.professor"],
+    measures: ["matricula.ativos"],
+  });
+  assert.deepEqual(
+    membership.rows.map((row) => row["matricula.ativos"]),
+    [5],
+  );
+  const grouped = await run({
+    dataset: "recebiveis",
+    period,
+    groupBy: ["turma.professor"],
+    measures: ["parcela.previsto", "parcela.ticket"],
+  });
+  const totals = await db.$queryRaw<{ revenue: number; ticket: number }[]>`
+    select sum(i.amount_cents)::float8/100 revenue,
+      sum(i.amount_cents)::float8/(100*count(distinct (o.payer_id,date_trunc('month',i.due_date)))) ticket
+    from "Installment" i join "Order" o on i.order_id=o.id
+    where i.due_date between '2020-01-01' and '2020-02-29' and i.deleted_at is null`;
+  assert.deepEqual(
+    grouped.rows.map((row) => ({
+      revenue: row["parcela.previsto"],
+      ticket: row["parcela.ticket"],
+    })),
+    totals,
+  );
+  assert.equal(grouped.model.rows, undefined);
   await createInstallmentOrder({ dueDate: "2020-02-10" });
   const split = await run(questions[2]!.input);
-  assert.deepEqual(split.rows, [
-    { turma: "Sem turma", "parcela.previsto": 100, "chamada.frequencia": null },
-    { turma: "Turma " + TEST_PREFIX + "Fatos", "parcela.previsto": 900, "chamada.frequencia": 80 },
-    { turma: "Várias turmas", "parcela.previsto": 100, "chamada.frequencia": null },
-  ]);
+  assert.deepEqual(
+    split.rows.toSorted((left, right) => String(left.turma).localeCompare(String(right.turma))),
+    [
+      { turma: TEST_PREFIX + "Portal Fatos", "parcela.previsto": 900, "chamada.frequencia": 80 },
+      { turma: "Sem turma", "parcela.previsto": 100, "chamada.frequencia": null },
+      { turma: "Várias turmas", "parcela.previsto": 100, "chamada.frequencia": null },
+    ],
+  );
 });
 void it("keeps the chat billing alias and restricts mixed student results to matching debt", async () => {
   const { orders } = await seed();
@@ -531,10 +563,10 @@ void it("keeps one active student on exit, transfer and concurrent classes and e
   const classes = ids.map((id) => local.rows.find((row) => row.aluno_id === id)?.turma);
   assert.deepEqual(classes, [
     "Sem turma",
-    "Turma " + TEST_PREFIX + "Destino",
+    TEST_PREFIX + "Portal Destino",
     "Várias turmas",
     undefined,
-    "Turma " + TEST_PREFIX + "Fatos",
+    TEST_PREFIX + "Portal Fatos",
   ]);
   assert.equal(local.model.rows, undefined);
   assert.equal(local.model.rowCount, 0);
@@ -606,17 +638,20 @@ void it("keeps one-class aggregates identical across databases with different id
 async function observeClass(
   notes: string,
 ): Promise<{ id: string; model: Awaited<ReturnType<typeof run>>["model"] }> {
-  const { orders } = await seed(1);
+  const { orders, classId } = await seed(1);
   const id = orders[0]!.studentIds[0]!;
   await db.student.update({ where: { id }, data: { notes } });
+  await db.class.update({
+    where: { id: classId },
+    data: { portalClassName: notes, teacher: { update: { name: notes } } },
+  });
   const result = await run({
     dataset: "recebiveis",
     groupBy: ["turma"],
     measures: ["chamada.marcacoes"],
   });
-  assert.deepEqual(result.model.rows, [
-    { turma: "Turma " + TEST_PREFIX + "Fatos", "chamada.marcacoes": 3 },
-  ]);
+  assert.equal(result.rows[0]?.turma, notes);
+  assert.deepEqual(result.model.rows, [{ turma: "GRE64DASH", "chamada.marcacoes": 3 }]);
   assert.ok(!JSON.stringify(result.model).includes(notes));
   return { id, model: result.model };
 }

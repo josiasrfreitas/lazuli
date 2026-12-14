@@ -76,7 +76,14 @@ for (const [measure, examples] of [
       const views = [];
       for (const secret of ["Exemplo A", "Exemplo B"]) {
         const result = projectFacts(request, [
-          { [measure]: 1, turma: "Turma E1", aluno: secret, aluno_id: secret, notes: secret },
+          {
+            [measure]: 1,
+            turma: secret,
+            _modelClass: "Turma E1",
+            aluno: secret,
+            aluno_id: secret,
+            notes: secret,
+          },
         ]);
         assert.equal(result.status, "ok");
         assert.ok(!JSON.stringify(result.model).includes(secret));

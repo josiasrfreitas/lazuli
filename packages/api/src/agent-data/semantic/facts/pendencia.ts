@@ -1,6 +1,6 @@
 import { sql, type RawBuilder } from "kysely";
 import { measure } from "../definitions.js";
-import { common, pendingAxes } from "../dimensions.js";
+import { classAttributes, common, pendingAxes } from "../dimensions.js";
 import type { FactScope } from "./types.js";
 
 function source({
@@ -33,7 +33,7 @@ function source({
     (select * from (select p.*, ${today}::date as day,null::uuid enrollment_id,
     case when days is null then 'Sem data' when days<=7 then '0–7' when days<=30 then '8–30'
     when days<=90 then '31–90' else '91+' end idade_faixa,
-    teacher.name docente_responsavel,c.internal_code class_code,st.internal_code stage_code,st.id direct_stage_id
+    teacher.name docente_responsavel,c.id::text class_key,st.internal_code stage_code,st.id direct_stage_id
     from jsonb_to_recordset(${JSON.stringify(pending.rows.map((row, position) => ({ ...row, position })))}::jsonb) p(position int,grupo text,urgencia text,days int,
     student_id uuid,teacher_id uuid,class_id uuid,stage_id uuid,vencimento_mes text)
     left join "User" teacher on teacher.id=p.teacher_id
@@ -47,6 +47,7 @@ export const pendencia = {
   source,
   dimensions: [
     ...pendingAxes,
+    ...classAttributes,
     ...common.filter((axis) => ["turma", "estagio", "aluno"].includes(axis.name)),
   ],
   measures: [

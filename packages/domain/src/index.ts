@@ -22,6 +22,7 @@ export { resolveSemesterForDate, SemesterBucketError } from "./semester.js";
 export type { SemesterBucketErrorCode, SemesterWindow } from "./semester.js";
 export {
   generatePortalClassName,
+  modelClassName,
   formatClassScheduleType,
   type ClassNameInput,
   type PortalClassNameSlot,

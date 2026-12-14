@@ -71,10 +71,10 @@ void it("checks the 500-group ceiling before slicing to the requested limit", ()
   assert.equal(atLimit.status, "ok");
   assert.equal(atLimit.rows.length, 1);
   assert.equal(atLimit.analysis?.truncated, true);
-  assert.equal(
-    projectFacts(request, [...rows, { turma: "extra", "parcela.previsto": 1 }]).status,
-    "invalid",
-  );
+  const rejected = projectFacts(request, [...rows, { turma: "extra", "parcela.previsto": 1 }]);
+  assert.equal(rejected.status, "invalid");
+  assert.equal(rejected.code, "too_many_groups");
+  assert.match(rejected.message, /500.*filtro/u);
 });
 
 void it("distinguishes the proposed indicators from similarly named screen metrics", () => {
@@ -203,7 +203,14 @@ void it("projects single-person snapshots and configured categories without hidd
     const views = [];
     for (const secret of ["privado A", "privado B"]) {
       const result = projectFacts(request, [
-        { ...visible, aluno_id: secret, stage_id: secret, track_id: secret, notes: secret },
+        {
+          ...visible,
+          _modelClass: label,
+          aluno_id: secret,
+          stage_id: secret,
+          track_id: secret,
+          notes: secret,
+        },
       ]);
       assert.equal(result.status, "ok");
       assert.deepEqual(result.model.rows, [visible]);
@@ -263,4 +270,65 @@ void it("passes structured relationship intent and the suggested form to the loc
   assert.equal(result.status, "ok");
   assert.equal(result.analysis?.form, "scatter");
   assert.equal(result.analysis?.relationship, true);
+});
+
+void it("explains rejected queries without echoing the requested axis", async () => {
+  const { executeChatDataset } = await import("../../src/agent-data/index.js");
+  const base = { dataset: "recebiveis", measures: ["parcela.previsto"], groupBy: [] };
+  for (const [code, changes] of [
+    ["unknown_axis", { groupBy: ["segredo"] }],
+    ["invalid_period", { period: { from: "2026-07", to: "2026-01" } }],
+    ["measure_needs_axis", { measures: ["ticket"] }],
+    ["not_permitted", {}],
+  ] satisfies [string, Record<string, import("../../src/catalog/definition.js").JsonValue>][]) {
+    const result = await executeChatDataset(
+      { access: staff(code === "not_permitted" ? "TEACHER" : "ADMIN"), read: undefined },
+      { input: { ...base, ...changes }, calls: [], simulate: false },
+    );
+    assert.equal(result.forInterface.status, "invalid");
+    assert.ok("code" in result.forModel);
+    assert.equal(result.forModel.code, code);
+    assert.equal(result.forInterface.message, result.forModel.message);
+    assert.doesNotMatch(result.forModel.message, /segredo/u);
+  }
+});
+
+void it("disambiguates portal names by semester without revealing them to the provider", async () => {
+  const { classLabels } = await import("../../src/catalog/class-labels.js");
+  const views = [];
+  for (const privateName of ["Privado A", "Privado B"]) {
+    const labels = classLabels(
+      ["2026.1", "2026.2"].map((semester, index) => ({
+        id: String(index),
+        local: privateName,
+        semester,
+        model: "PPT-SEG-19:00",
+      })),
+    );
+    assert.deepEqual(
+      [...labels.values()].map((item) => item.local),
+      [privateName + " · 2026.1", privateName + " · 2026.2"],
+    );
+    views.push([...labels.values()].map((item) => item.model));
+  }
+  assert.deepEqual(views[0], views[1]);
+  assert.deepEqual(views[0], ["PPT-SEG-19:00", "PPT-SEG-19:00 · 2"]);
+});
+void it("keeps person paths local and rejects undeclared paths", () => {
+  const identity = { staffUser: staff("ADMIN"), client: "chat" } as const;
+  const query = { dataset: "recebiveis", measures: ["parcela.ticket"] };
+  for (const path of ["turma.professor", "aluno.turma.professor", "aluno.contrato.pagador"]) {
+    const request = validateFacts(identity, { ...query, groupBy: [path] });
+    assert.ok(request);
+    const result = projectFacts(request, [
+      { [path]: "Privado", [path + "_id"]: "local", "parcela.ticket": 100 },
+    ]);
+    assert.equal(result.status, "ok");
+    assert.equal(result.model.rows, undefined);
+    assert.equal(result.rows[0]?.[path], "Privado");
+  }
+  assert.equal(
+    validateFacts(identity, { ...query, groupBy: ["aluno.turma.estagio.trilha"] }),
+    null,
+  );
 });

@@ -47,7 +47,9 @@ export function localRows(rows: Row[]): Row[] {
       if (typeof row[key] === "string") result[key] = labels[row[key]] ?? row[key];
     return result;
   });
-  for (const key of ["pagador", "aluno", "docente_responsavel"]) labelEntities(localized, key);
+  for (const key of Object.keys(localized[0] ?? {})) {
+    if (key.endsWith("_id")) labelEntities(localized, key.slice(0, -"_id".length));
+  }
   return localized;
 }
 // The matrix uses display strings as keys. Give each ID a unique, stable label,

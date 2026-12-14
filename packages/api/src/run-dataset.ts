@@ -1,3 +1,4 @@
+import { labelClasses } from "./classes/read-labels.js";
 import { readPendingSnapshot } from "./dashboard/index.js";
 import type { DatabaseClient } from "@lazuli/db";
 import { saoPauloDateOnly } from "@lazuli/domain";
@@ -50,13 +51,13 @@ export async function runDataset(session: Session, input: JsonValue): Promise<Ca
           request,
           onAggregate: session.onAggregate,
         });
-        return projectFacts({ ...request, pending }, rows);
+        return projectFacts({ ...request, pending }, await labelClasses(tx, rows));
       }
       const { ledger } = request;
       authorized.set(tx, { request: ledger, today });
       try {
         const rows = await finance(tx, session.staffUser!.id).receivablesDataset();
-        return projectDataset(ledger, rows);
+        return projectDataset(ledger, await labelClasses(tx, rows));
       } finally {
         authorized.delete(tx);
       }

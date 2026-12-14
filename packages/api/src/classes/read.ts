@@ -1,3 +1,4 @@
+import { structuralClassName } from "./read-labels.js";
 import { searchIds } from "../search.js";
 import type { Prisma, TransactionClient } from "@lazuli/db";
 import { findNextStageInTrack, saoPauloDateOnly } from "@lazuli/domain";
@@ -37,7 +38,9 @@ const classInclude = {
   teacher: responsibilitySelect.teacher,
   teacherAssignments: responsibilitySelect.teacherAssignments,
   semester: { select: { id: true, name: true, endDate: true } },
-  sharedStage: { select: { id: true, name: true, track: { select: { name: true } } } },
+  sharedStage: {
+    select: { id: true, name: true, internalCode: true, track: { select: { name: true } } },
+  },
   scheduleSlots: {
     where: { deletedAt: null },
     select: { id: true, weekday: true, startTime: true, endTime: true },
@@ -100,10 +103,14 @@ function classWhere(values: ListInput): Prisma.ClassWhereInput {
     ...(statuses.length > 0 ? { status: { in: statuses } } : {}),
   };
 }
-export async function listClasses(
-  input: ListClassesInput,
-): Promise<
-  Page<ClassBase & { occupancy: number; currentTeacher: { id: string; name: string } | null }>
+export async function listClasses(input: ListClassesInput): Promise<
+  Page<
+    ClassBase & {
+      modelLabel: string;
+      occupancy: number;
+      currentTeacher: { id: string; name: string } | null;
+    }
+  >
 > {
   const today = new Date(saoPauloDateOnly(input.now));
   const { page, pageSize } = input.values;
@@ -134,6 +141,7 @@ export async function listClasses(
       ...row,
       currentTeacher: usualTeacherOn(row, today),
       occupancy: _count.enrollments,
+      modelLabel: structuralClassName(row),
     })),
     page,
     pageSize,
