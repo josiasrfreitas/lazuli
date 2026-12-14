@@ -22,6 +22,8 @@ const raw = {
   "parcela.pagadores": sql`event.payer_id`,
   "chamada.presencas": sql`event.presente`,
   "chamada.marcacoes": sql`event.mark_id`,
+  "rematricula.alunos": sql`event.student_id`,
+  "material.alunos": sql`event.student_id`,
   "matricula.ativos": sql`event.student_id`,
   "aluno.total": sql`event.student_id`,
   "interessado.total": sql`event.id`,
@@ -70,7 +72,9 @@ export function calculations(input: FactRequest): {
     result.columns.some(
       (column) =>
         dimensions.some((axis) => axis.name === column.as || axis.name + "_id" === column.as) ||
-        ["stage_id", "track_id", "origem", "constructor", "prototype"].includes(column.as),
+        ["stage_id", "track_id", "semester_number", "origem", "constructor", "prototype"].includes(
+          column.as,
+        ),
     )
   )
     return null;

@@ -1,7 +1,23 @@
 import type { MeasureUnit } from "../../catalog/definition.js";
 import type { RawBuilder } from "kysely";
 export const proposed = "padrão proposto, a revisar pelo dono";
+export const campaignWindow = { beforeEnd: 60, afterStart: 30 } as const;
+const decided = "decidido pelo dono em 14/12/2026";
 export const terms = {
+  Rematrícula: {
+    description:
+      "Cada aluno ativo no fim do semestre de origem, com ou sem proposta ou contrato. Campanha pelo início do semestre seguinte. Confirmou por publicação ou entrada válida até o corte, mesmo sem proposta. Sem confirmação, recusa ou saída por desistência registrada ou agendada indica Não continua. Demais casos ficam Pendentes. Turma e estágio no fim da origem. Taxa por share de Confirmou.",
+    status: decided,
+  },
+  "Contrato vence na virada": {
+    description: `Contrato não excluído, mesmo renovado, com vencimento de ${campaignWindow.beforeEnd} dias antes do fim da origem até ${campaignWindow.afterStart} dias após o início do alvo, inclusive, em São Paulo. A retenção pedagógica conta vencimentos do semestre até o corte. A fila financeira procura contratos ainda sem renovação de hoje até 60 dias à frente.`,
+    status: proposed,
+  },
+  "Próximo material": {
+    description:
+      "Aluno ativo por livro previsto na fila de coordenação hoje, com turma e semestre de origem e estágio do próximo livro. Venda válida cobre o estágio mesmo sem pagamento. Sem dispensa registrada. Questão para o dono: após reprovação ao fim do plano, a fila indica repetição, mas material-needs.ts do financeiro pode pedir o próximo livro. Receita em parcela por vencimento e estágio vigente.",
+    status: proposed,
+  },
   "Aluno ativo": {
     description:
       "Aluno distinto na escola ou em cada turma, com semestre e matrícula vigentes, entrada inclusiva e saída exclusiva. Excluir CORRECTION e pausa ou saída agendada efetiva. Sem período, usar hoje mesmo por mês. Com período, usar o fim de cada intervalo até hoje. Comparar classTickets na mesma data, pois pode ancorar no semestre próximo nas férias, manter correções e exibir turmas vazias.",
@@ -12,7 +28,7 @@ export const terms = {
       "Abandono ou ausência de retorno até 60 dias após o início do período seguinte, sem contar transferências. schoolRetention mede abandono da coorte inicial até o corte e usa SemesterPlacement para renovação.",
     status: proposed,
   },
-  "Retenção / rematrícula / continuidade": {
+  "Retenção / continuidade": {
     description:
       "Ativos no fim que retornam à escola até 60 dias após o início seguinte / ativos no fim. A retenção pedagógica pode incluir conclusões e transferências do último dia. Continuidade escolar independe de renovação contratual.",
     status: proposed,
@@ -89,7 +105,7 @@ export const terms = {
 type Definition = {
   label: string;
   description: string;
-  status: typeof proposed | `igual à tela ${string}`;
+  status: typeof decided | typeof proposed | `igual à tela ${string}`;
 };
 type Kind = "time" | "category" | "entity";
 export type Unit = MeasureUnit;

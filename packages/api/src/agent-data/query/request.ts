@@ -77,7 +77,19 @@ export const schema = z
       .refine((keys) => unique(keys.map((key) => canonical(key)))),
     period: monthRange.optional(),
     filters: z
-      .array(z.union([receivables.filters, pendingFilter]))
+      .array(
+        z.union([
+          receivables.filters,
+          pendingFilter,
+          z
+            .object({
+              column: z.literal("tipo_cobranca"),
+              operator: z.literal("eq"),
+              value: z.literal("MATERIAL"),
+            })
+            .strict(),
+        ]),
+      )
       .max(maxFilters)
       .refine((items) => unique(items.map((item) => item.column)))
       .default([]),

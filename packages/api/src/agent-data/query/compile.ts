@@ -13,6 +13,8 @@ function groups(request: FactRequest): Map<string, RawBuilder<string>> {
   const result = new Map<string, RawBuilder<string>>();
   for (const name of request.groupBy) {
     result.set(name, keys[canonical(name)]);
+    if (name === "semestre_alvo" || name === "campanha")
+      result.set("semester_number", sql<string>`event.semester_number::text`);
     if (name === "docente_responsavel")
       result.set("docente_responsavel_id", sql<string>`event.teacher_id::text`);
     if (name === "estagio") result.set("stage_id", sql<string>`coalesce(school.stage_id,'')`);
@@ -22,6 +24,13 @@ function groups(request: FactRequest): Map<string, RawBuilder<string>> {
   }
   return result;
 }
+function schoolAtEvent(fact: Fact): ReturnType<typeof classAtDate> {
+  if (fact.name === "rematricula") {
+    return classAtDate(sql<Date>`event.origin_end`, sql`e.id=any(event.enrollment_ids)`);
+  }
+  return classAtDate();
+}
+
 function aggregate(
   fact: Fact,
   scope: Scope & { partials: NonNullable<ReturnType<typeof calculations>>["partials"] },
@@ -54,7 +63,7 @@ function aggregate(
   const group = columns.length > 0 ? sql`group by ${sql.join([...dimensions.values()])}` : sql``;
   const source = fact.source(scope);
   const school = needsClass(fact, dimensions)
-    ? sql`cross join lateral (${classAtDate()}) school`
+    ? sql`cross join lateral (${schoolAtEvent(fact)}) school`
     : sql``;
   return sql<Row>`
     select ${sql.join([...columns, ...projection])}
@@ -133,6 +142,11 @@ function pendingGroups(result: Map<string, RawBuilder<string>>): void {
 }
 function factGroups(fact: Fact, request: FactRequest): Map<string, RawBuilder<string>> {
   const dimensions = groups(request);
+  if (fact.name === "material" && dimensions.has("estagio")) {
+    dimensions.set("estagio", sql<string>`coalesce(event.book_code,'Sem próximo estágio')`);
+    dimensions.set("stage_id", sql<string>`coalesce(event.book_stage::text,'')`);
+  }
+
   if (fact.name === "pendencia") pendingGroups(dimensions);
   if (isSnapshot(fact) && dimensions.has("faixa_etaria")) dimensions.set("faixa_etaria", ageToday);
   if (fact.name === "interessado" && dimensions.has("estagio")) {
@@ -146,7 +160,7 @@ function needsClass(fact: Fact, dimensions: Map<string, RawBuilder<string>>): bo
     needsEnrollment(fact) ||
     (fact.name !== "interessado" &&
       (["turma", "estagio", "trilha", "situacao_turma"].some((name) => dimensions.has(name)) ||
-        (fact.name === "parcela" && dimensions.has("faixa_etaria"))))
+        (!isSnapshot(fact) && dimensions.has("faixa_etaria"))))
   );
 }
 function identityKey(fact: Fact): RawBuilder<string | null> {

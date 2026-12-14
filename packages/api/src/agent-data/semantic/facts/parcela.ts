@@ -27,6 +27,10 @@ function charges({ db, today, request }: FactScope): AliasedExpression<Charge, "
     ])
     .where("status", "!=", "WAIVED");
   for (const filter of request.filters) {
+    if (filter.column === "tipo_cobranca") {
+      ledger = ledger.where("origin", "=", filter.value);
+      continue;
+    }
     if (filter.column !== "pagador" && filter.column !== "situacao")
       throw new Error("Filtro inválido");
     ledger =
