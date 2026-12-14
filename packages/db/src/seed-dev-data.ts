@@ -93,12 +93,22 @@ export const DEV_SECRETARY = {
 } as const;
 
 export const DEV_TEACHERS: readonly DevTeacherSeed[] = [
-  { key: "camila", name: "Josias Ribeiro", email: "josias@fisklagarto.com.br", role: "ADMIN" },
-  { key: "rafael", name: "Bruno Almeida", email: "bruno@fisklagarto.com.br", role: "ADMIN" },
-  { key: "juliana", name: "Iago Jacinto", email: "iago@fisklagarto.com.br", role: "ADMIN" },
-  { key: "heitor", name: "Damares Araujo", email: "damares@fisklagarto.com.br", role: "ADMIN" },
-  { key: "beatriz", name: "Jade Araujo", email: "jade@fisklagarto.com.br", role: "ADMIN" },
-  { key: "lucas", name: "Najara Couto", email: "najara@fisklagarto.com.br", role: "ADMIN" },
+  { key: "camila", name: "Camila Duarte", email: "camila.duarte@lazuli.local", role: "ADMIN" },
+  { key: "rafael", name: "Rafael Mendes", email: "rafael.mendes@lazuli.local", role: "ADMIN" },
+  { key: "juliana", name: "Juliana Prado", email: "juliana.prado@lazuli.local", role: "ADMIN" },
+  {
+    key: "heitor",
+    name: "Heitor Vasconcelos",
+    email: "heitor.vasconcelos@lazuli.local",
+    role: "ADMIN",
+  },
+  {
+    key: "beatriz",
+    name: "Beatriz Albuquerque",
+    email: "beatriz.albuquerque@lazuli.local",
+    role: "ADMIN",
+  },
+  { key: "lucas", name: "Lucas Monteiro", email: "lucas.monteiro@lazuli.local", role: "ADMIN" },
   {
     key: "renata",
     name: "Renata Cavalcanti",
