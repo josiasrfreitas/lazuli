@@ -30,9 +30,14 @@ void it("persists typed documents and contacts, reuses a payer for siblings, and
   assert.equal(second.payer.id, first.payer.id);
   assert.notEqual(second.id, first.id);
   assert.equal(second.student.id, sibling.id);
+  // Another student: the same book is never sold twice to one student.
+  const other = await db.student.create({
+    data: { fullName: `${PREFIX}homonym student`, status: "ACTIVE" },
+  });
   const homonym = await db.$transaction((tx) =>
     finance(tx, ADMIN.id).createMonthlyContract({
       ...values,
+      studentId: other.id,
       commandId: randomUUID(),
       newPayer: {
         name: payer.name,

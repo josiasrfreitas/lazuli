@@ -95,6 +95,14 @@ async function fixture(tx: TransactionClient): Promise<{
     },
   };
 }
+/** A book is sold once per student, so a later sale in the same scenario needs another stage. */
+async function nextStage(tx: TransactionClient, stageId: string): Promise<string> {
+  const stage = await tx.stage.findUniqueOrThrow({ where: { id: stageId } });
+  const next = await tx.stage.create({
+    data: { trackId: stage.trackId, name: "Essentials 2", internalCode: "E2", sequence: 2 },
+  });
+  return next.id;
+}
 void before(ensureAdminUser);
 void after(() => db.$disconnect());
 
@@ -162,6 +170,7 @@ void it("accepts a zero card rate on a later acquisition without changing the co
       firstDueDate: "2026-02-28",
       material: {
         ...material,
+        stageIds: [await nextStage(tx, stageId)],
         payment: "INSTALLMENTS",
         installmentCount: 4,
         cardFeeOverridePct: 0,
@@ -417,7 +426,7 @@ void it("adds only one receivable on the contract day for a later card acquisiti
       contractId: contract.id,
       firstDueDate: "2026-02-28",
       material: {
-        stageIds: [stageId],
+        stageIds: [await nextStage(tx, stageId)],
         category: "ADULT" as const,
         payment: "INSTALLMENTS" as const,
         installmentCount: 6,
@@ -482,8 +491,13 @@ void it("sells two books together over six agreed card installments with one net
         unit: 12300,
       },
     ]) {
+      // Each price sells the same two books, so each needs its own student.
+      const student = await tx.student.create({
+        data: { fullName: `Material student ${price.category}`, status: "ACTIVE" },
+      });
       const contract = await service.createMonthlyContract({
         ...values,
+        studentId: student.id,
         commandId: randomUUID(),
         material: {
           stageIds: [stageId, second.id],
@@ -528,7 +542,7 @@ void it("sells two books together over six agreed card installments with one net
         },
         NOW,
       );
-      const summary = await service.studentSummary({ studentId: values.studentId, now: NOW });
+      const summary = await service.studentSummary({ studentId: student.id, now: NOW });
       const sale = summary.contracts
         .find((row) => row.id === contract.id)!
         .schedules.find((row) => row.kind === "MATERIAL")!;
