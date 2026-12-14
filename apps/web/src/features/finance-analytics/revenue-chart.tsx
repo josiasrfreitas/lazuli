@@ -1,6 +1,6 @@
 import { formatMessage } from "../../i18n/format-message";
 import copyPt from "../../i18n/pt";
-import { useState, type ReactElement } from "react";
+import { useState, type ReactElement, type ReactNode } from "react";
 import { SegmentedControl, SegmentedControlItem } from "@lazuli/ui";
 import { AnalyticsFilters } from "./analytics-filters";
 import { trpc } from "~/lib/trpc";
@@ -82,7 +82,14 @@ const receiptLabels: Record<string, string> = {
   OTHER: copyPt.otherSales,
   UNALLOCATED: copyPt.noAllocation,
 };
-export function RevenueChart({ data }: { data: Analytics }): ReactElement {
+export function RevenueChart({
+  data,
+  actions,
+}: {
+  data: Analytics;
+  /** The panel's spreadsheet, after its filters. */
+  actions?: ReactNode;
+}): ReactElement {
   const [view, setView] = useState("balance");
   const [half, setHalf] = useState("all");
   const [from, setFrom] = useState(1);
@@ -118,6 +125,7 @@ export function RevenueChart({ data }: { data: Analytics }): ReactElement {
           setFrom={setFrom}
           setTo={setTo}
         />
+        {actions}
       </header>
       <SegmentedControl
         aria-label={copyPt.financialIndicator}

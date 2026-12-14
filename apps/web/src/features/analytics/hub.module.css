@@ -1,0 +1,78 @@
+/*
+ * The single Analytics page (issue #365). The column keeps the width of the former pedagogical
+ * page (82rem) for every module, so switching module never moves the left edge or the controls.
+ * The header holds the page title, the module tabs and the quiet "Personalizar" action at the end.
+ */
+.hub {
+  width: 100%;
+  max-width: 82rem;
+  min-width: 0;
+  margin-inline: auto;
+  padding: clamp(0.75rem, 1.6vw, 1.5rem) clamp(1rem, 2.6vw, 2.5rem) clamp(1rem, 2.6vw, 2.5rem);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 1rem;
+}
+
+/* Inside the Início frame: the frame already holds the title and the side padding. */
+.hub[data-heading="none"] {
+  max-width: none;
+  padding: 0 1.5rem 1.5rem;
+}
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.5rem 1.75rem;
+  min-height: 2.75rem;
+}
+
+.title {
+  margin: 0;
+  color: var(--heading);
+  font-family: var(--lz-font-display);
+  font-size: var(--lz-text-page-title);
+  font-weight: 500;
+  line-height: 2.625rem;
+  letter-spacing: var(--lz-tracking-display);
+}
+
+.switch {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.single {
+  color: var(--heading);
+  font-size: var(--lz-text-control);
+  font-weight: 600;
+  line-height: 2.25rem;
+}
+
+.personalise {
+  margin-inline-start: auto;
+  align-self: center;
+}
+
+/* While the remembered module is read (one tick) and while a module's chunk loads. */
+.pending,
+.module {
+  min-height: 60vh;
+}
+
+.module {
+  min-width: 0;
+}
+
+@media (max-width: 639px) {
+  .hub[data-heading="none"] {
+    padding-inline: 1rem;
+  }
+
+  .header {
+    gap: 0.25rem 1rem;
+  }
+}

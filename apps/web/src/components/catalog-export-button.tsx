@@ -84,10 +84,13 @@ export function CatalogExportButton({
   request,
   header,
   label,
+  stale,
 }: {
   request: CatalogExportRequest;
   header?: boolean | undefined;
   label?: string | undefined;
+  /** Disables the download while the panel shows data that does not match the request. */
+  stale?: boolean | undefined;
 }): ReactElement | null {
   const { allowed, state, download } = useCatalogExport(request);
   return allowed ? (
@@ -96,7 +99,10 @@ export function CatalogExportButton({
       idleLabel={label}
       title={request.title}
       state={state}
-      download={() => void download()}
+      stale={stale}
+      download={() => {
+        if (!stale) void download();
+      }}
     />
   ) : null;
 }
