@@ -13,7 +13,7 @@ import motion from "../../catalog-blocks/motion.module.css";
 import { demoIndicators } from "../../pedagogical-analytics/demo";
 import { numberLabel, type Indicators, type Period } from "../../pedagogical-analytics/model";
 import { cardMeta } from "../card-catalog";
-import { CardEmpty, CardFailed, CardFrame, CardLoading } from "../card-frame";
+import { CardEmpty, CardFrame, CardResult, integer } from "../card-frame";
 import type { AnalyticsCardProps } from "../card-props";
 import styles from "../cards.module.css";
 import { Meter } from "../meter";
@@ -73,7 +73,9 @@ export function CompositionView({
             <tr key={group.id}>
               <th scope="row">
                 {group.label}
-                <small>{formatMessage(copyPt.analyticsCardStudentsCount, group.base)}</small>
+                <small>
+                  {formatMessage(copyPt.analyticsCardStudentsCount, integer(group.base))}
+                </small>
               </th>
               {group.components.map((part) => (
                 <td key={part.key}>
@@ -120,13 +122,9 @@ function Body({ semester, demo }: { semester: Period; demo: boolean }): ReactEle
       card={card}
       period={semester.period}
     >
-      {data ? (
-        <CompositionView groups={data.groups} semester={semester.period} />
-      ) : query.isError ? (
-        <CardFailed retry={() => void query.refetch()} />
-      ) : (
-        <CardLoading />
-      )}
+      <CardResult failed={query.isError} retry={() => void query.refetch()}>
+        {data && <CompositionView groups={data.groups} semester={semester.period} />}
+      </CardResult>
     </CardFrame>
   );
 }

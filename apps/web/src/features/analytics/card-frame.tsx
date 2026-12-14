@@ -56,7 +56,7 @@ export function CardFrame({
         {actions ? <div className={styles.cardActions}>{actions}</div> : null}
       </header>
       <div className={styles.cardBody}>{children}</div>
-      {footer ? <footer className={styles.cardFooter}>{footer}</footer> : <span />}
+      {footer ? <footer className={styles.cardFooter}>{footer}</footer> : null}
     </section>
   );
 }
@@ -126,6 +126,26 @@ export function TweenedValue({
 }
 
 /** One highlight number with its label and an optional detail line. */
+/**
+ * A card's body while its read settles: the result once there is one (`children`), else the
+ * failure with a retry, else the skeleton.
+ */
+export function CardResult({
+  failed,
+  retry,
+  children,
+}: {
+  failed: boolean;
+  retry: () => void;
+  children?: ReactNode;
+}): ReactNode {
+  if (children !== undefined && children !== null && children !== false) return children;
+  return failed ? <CardFailed retry={retry} /> : <CardLoading />;
+}
+
+/** A count as people read it, with thousands grouped (6.062). */
+export const integer = (value: number): string => Math.round(value).toLocaleString("pt-BR");
+
 export function Stat({
   label,
   value,

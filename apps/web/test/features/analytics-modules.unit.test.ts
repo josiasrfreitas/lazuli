@@ -34,6 +34,22 @@ const ROLES: StaffRole[] = ["SYSTEM_ADMIN", "ADMIN", "COORDINATOR", "SECRETARY",
 const ids = (cards: readonly { card: AnalyticsCardMeta }[]): string[] =>
   cards.map((entry) => entry.card.id);
 
+function cardIds(role: StaffRole, module: "pedagogico" | "financeiro" | "comercial"): string[] {
+  return analyticsCardsFor(role, module).map((card) => card.id);
+}
+
+function spansOf(sizes: ("normal" | "wide")[]): number[] {
+  return [
+    ...columnSpans(
+      sizes.map((size, index) => ({
+        card: { ...ANALYTICS_CARDS[0]!, id: String(index) as never },
+        size,
+        visible: true,
+      })),
+    ).values(),
+  ];
+}
+
 void describe("analytics modules per profile", () => {
   void it("offers each profile the modules whose reads the server grants it", () => {
     const offered = Object.fromEntries(ROLES.map((role) => [role, modulesFor(role)]));
@@ -50,21 +66,19 @@ void describe("analytics modules per profile", () => {
   });
 
   void it("offers each card only to profiles holding what its procedure requires", () => {
-    const cards = (role: StaffRole, module: "pedagogico" | "financeiro" | "comercial") =>
-      analyticsCardsFor(role, module).map((card) => card.id);
-    assert.deepEqual(cards("ADMIN", "financeiro"), ["financeiro.posicao", "financeiro.parcelas"]);
+    assert.deepEqual(cardIds("ADMIN", "financeiro"), ["financeiro.posicao", "financeiro.parcelas"]);
     // `finance.receivablesSnapshot` needs revenue-totals; `finance.overdueList` the receivables.
-    assert.deepEqual(cards("COORDINATOR", "financeiro"), ["financeiro.parcelas"]);
-    assert.deepEqual(cards("SECRETARY", "financeiro"), []);
-    assert.deepEqual(cards("TEACHER", "pedagogico"), []);
+    assert.deepEqual(cardIds("COORDINATOR", "financeiro"), ["financeiro.parcelas"]);
+    assert.deepEqual(cardIds("SECRETARY", "financeiro"), []);
+    assert.deepEqual(cardIds("TEACHER", "pedagogico"), []);
     for (const role of ["ADMIN", "COORDINATOR", "SECRETARY"] as const) {
-      assert.deepEqual(cards(role, "pedagogico"), [
+      assert.deepEqual(cardIds(role, "pedagogico"), [
         "pedagogico.indicadores",
         "pedagogico.permanencia",
         "pedagogico.espera",
         "pedagogico.composicao",
       ]);
-      assert.deepEqual(cards(role, "comercial"), []);
+      assert.deepEqual(cardIds(role, "comercial"), []);
     }
   });
 
@@ -99,7 +113,7 @@ void describe("former analytics pages", () => {
     const app = new URL("../../src/app/(app)/", import.meta.url);
     for (const page of Object.keys(LEGACY_ANALYTICS_PAGES)) {
       const source = readFileSync(fileURLToPath(new URL(`.${page}/page.tsx`, app)), "utf8");
-      assert.match(source, new RegExp(`legacyAnalyticsHref\\("${page}"`), page);
+      assert.match(source, new RegExp(`legacyRedirectPage\\("${page}"`), page);
     }
   });
 });
@@ -108,7 +122,7 @@ void describe("analytics personalisation", () => {
   const cards = analyticsCardsFor("ADMIN", "pedagogico");
 
   void it("starts every profile from the default arrangement, never an empty board", () => {
-    const placed = placeCards(cards, undefined);
+    const placed = placeCards(cards);
     assert.deepEqual(
       placed.filter((entry) => entry.visible).map((entry) => entry.card.id),
       ["pedagogico.indicadores", "pedagogico.permanencia", "pedagogico.espera"],
@@ -118,7 +132,7 @@ void describe("analytics personalisation", () => {
         const own = analyticsCardsFor(role, module);
         if (own.length > 0)
           assert.ok(
-            placeCards(own, undefined).some((entry) => entry.visible),
+            placeCards(own).some((entry) => entry.visible),
             `${role} ${module}`,
           );
       }
@@ -149,17 +163,20 @@ void describe("analytics personalisation", () => {
   });
 
   void it("moves, hides, shows, resizes and stores", () => {
-    let placed = placeCards(cards, undefined);
-    placed = moveCard(placed, "pedagogico.espera", -1);
+    let placed = placeCards(cards);
+    placed = moveCard(placed, { id: "pedagogico.espera", step: -1 });
     assert.deepEqual(ids(placed).slice(0, 3), [
       "pedagogico.indicadores",
       "pedagogico.espera",
       "pedagogico.permanencia",
     ]);
-    assert.deepEqual(ids(moveCard(placed, "pedagogico.indicadores", -1)), ids(placed));
-    placed = setVisible(placed, "pedagogico.composicao", true);
-    placed = setVisible(placed, "pedagogico.indicadores", false);
-    placed = setSize(placed, "pedagogico.permanencia", "wide");
+    assert.deepEqual(
+      ids(moveCard(placed, { id: "pedagogico.indicadores", step: -1 })),
+      ids(placed),
+    );
+    placed = setVisible(placed, { id: "pedagogico.composicao", visible: true });
+    placed = setVisible(placed, { id: "pedagogico.indicadores", visible: false });
+    placed = setSize(placed, { id: "pedagogico.permanencia", size: "wide" });
     assert.deepEqual(storeLayout(placed), {
       order: [
         "pedagogico.espera",
@@ -178,19 +195,10 @@ void describe("analytics personalisation", () => {
   });
 
   void it("never leaves half a row empty: a normal card alone on its row takes it whole", () => {
-    const spans = (sizes: ("normal" | "wide")[]) => [
-      ...columnSpans(
-        sizes.map((size, index) => ({
-          card: { ...ANALYTICS_CARDS[0]!, id: String(index) as never },
-          size,
-          visible: true,
-        })),
-      ).values(),
-    ];
-    assert.deepEqual(spans(["wide", "normal", "normal"]), [2, 1, 1]);
-    assert.deepEqual(spans(["normal", "wide", "normal"]), [2, 2, 2]);
-    assert.deepEqual(spans(["normal", "normal", "normal"]), [1, 1, 2]);
-    assert.deepEqual(spans(["normal"]), [2]);
+    assert.deepEqual(spansOf(["wide", "normal", "normal"]), [2, 1, 1]);
+    assert.deepEqual(spansOf(["normal", "wide", "normal"]), [2, 2, 2]);
+    assert.deepEqual(spansOf(["normal", "normal", "normal"]), [1, 1, 2]);
+    assert.deepEqual(spansOf(["normal"]), [2]);
   });
 
   void it("reads what it stored and falls back to the defaults on anything else", () => {

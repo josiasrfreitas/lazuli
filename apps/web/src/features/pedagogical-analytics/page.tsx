@@ -25,8 +25,8 @@ const sections = {
 };
 /**
  * The pedagogical analytics. On the single Analytics page it is `embedded`: the page owns the
- * title and the column, and `overview` draws the module's cards under these controls, following
- * the chosen semester. The subject (`secao`), the period (`periodo`) and the demonstration
+ * title and the column, and `overview` draws the module's cards above this analysis, following
+ * the semester chosen in its controls. The subject (`secao`), the period (`periodo`) and the demonstration
  * (`demo`) live in the address.
  */
 export function PedagogicalAnalytics({
@@ -38,47 +38,27 @@ export function PedagogicalAnalytics({
 } = {}): ReactElement {
   const search = useSearchParams();
   const demo = search.get("demo") === "1";
-  const incoming = search.get("secao") ?? "";
-  const section = Object.hasOwn(sections, incoming)
-    ? (incoming as keyof typeof sections)
-    : "permanencia";
+  const section = sectionFrom(search.get("secao"));
   const [layout, setLayout] = useState<"overview" | "history" | "detail">("overview");
   const [scenario, setScenario] = useState<Scenario>("reference");
-  const { period, periods, result, query, setRequested } = usePeriods(
+  const { period, periods, result, query, setRequested } = usePeriods({
     section,
     demo,
-    search.get("periodo") ?? "",
-  );
+    requested: search.get("periodo") ?? "",
+  });
   const activeLayout = demo ? layout : "overview";
   return (
     <div className={styles.page} data-embedded={embedded} data-layout={activeLayout}>
-      <header className={styles.heading}>
-        {embedded ? (
-          <h2 className="sr-only">{copyPt.academicAnalytics}</h2>
-        ) : (
-          <h1>{copyPt.academicAnalytics}</h1>
-        )}
-        {demo && <small className="text-muted-foreground">{copyPt.demonstrationData}</small>}
-        <Dropdown
-          label={copyPt.subject}
-          options={sections}
-          value={section}
-          change={(value) => navigate("secao", value)}
-        />
-        {period && (
-          <PeriodControl
-            section={section}
-            period={period}
-            periods={periods}
-            select={setRequested}
-          />
-        )}
-        {!demo && (
-          <Button variant="ghost" size="sm" onClick={() => navigate("demo", "1")}>
-            {copyPt.seeDemonstration}
-          </Button>
-        )}
-      </header>
+      {result && overview?.(cardPeriod({ today: result.today, period, demo }))}
+      <Heading
+        demo={demo}
+        embedded={embedded}
+        overview={overview !== undefined}
+        period={period}
+        periods={periods}
+        section={section}
+        select={setRequested}
+      />
       {demo && (
         <DemoMenu
           section={section}
@@ -91,13 +71,6 @@ export function PedagogicalAnalytics({
           }}
         />
       )}
-      {result &&
-        overview?.({
-          semester: period ?? null,
-          year: Number(result.today.slice(0, YEAR_LENGTH)),
-          today: result.today,
-          demo,
-        })}
       <LayoutContext.Provider value={activeLayout}>
         {result ? (
           <Subject
@@ -119,28 +92,90 @@ export function PedagogicalAnalytics({
   );
 }
 type Layout = "overview" | "detail" | "history";
+function sectionFrom(incoming: string | null): Section {
+  return incoming && Object.hasOwn(sections, incoming) ? (incoming as Section) : "permanencia";
+}
+/** What the module's cards follow: the semester chosen here, or none before the first. */
+function cardPeriod({
+  today,
+  period,
+  demo,
+}: {
+  today: string;
+  period: Period | undefined;
+  demo: boolean;
+}): CardPeriod {
+  return { semester: period ?? null, year: Number(today.slice(0, YEAR_LENGTH)), today, demo };
+}
 type Section = keyof typeof sections;
 const YEAR_LENGTH = 4;
-function usePeriods(
-  section: Section,
-  demo: boolean,
-  requested: string,
-): {
+function usePeriods({
+  section,
+  demo,
+  requested,
+}: {
+  section: Section;
+  demo: boolean;
+  requested: string;
+}): {
   periods: Period[];
   period: Period | undefined;
   result: { periods: Period[]; today: string } | undefined;
   query: Pick<ReturnType<typeof trpc.dashboard.pedagogicalPeriods.useQuery>, "isError" | "refetch">;
   setRequested: (value: string) => void;
 } {
-  // The chosen period is part of the address; changing it replaces the entry, as before.
-  const setRequested = (id: string): void => navigate("periodo", id, "replace");
   const query = trpc.dashboard.pedagogicalPeriods.useQuery(undefined, { enabled: !demo });
   const result = demo ? { periods: demoPeriods, today: demoToday } : query.data;
 
   const catalog = result?.periods ?? [];
   const periods = section === "permanencia" ? catalog.filter((term) => term.previous) : catalog;
   const period = periods.find((term) => term.id === requested) ?? periods[0];
-  return { period, periods, result, query, setRequested };
+  return { period, periods, result, query, setRequested: selectPeriod };
+}
+/** Title, subject, period and the way into the demonstration. */
+function Heading({
+  embedded,
+  overview,
+  demo,
+  section,
+  period,
+  periods,
+  select,
+}: {
+  embedded: boolean;
+  overview: boolean;
+  demo: boolean;
+  section: Section;
+  period: Period | undefined;
+  periods: Period[];
+  select: (id: string) => void;
+}): ReactElement {
+  return (
+    <header className={styles.heading}>
+      {embedded ? (
+        <h2 className={overview ? undefined : "sr-only"}>
+          {overview ? copyPt.analyticsDetailedAnalysis : copyPt.academicAnalytics}
+        </h2>
+      ) : (
+        <h1>{copyPt.academicAnalytics}</h1>
+      )}
+      {demo && <small className="text-muted-foreground">{copyPt.demonstrationData}</small>}
+      <Dropdown
+        label={copyPt.subject}
+        options={sections}
+        value={section}
+        change={(value) => navigate("secao", value)}
+      />
+      {period && (
+        <PeriodControl section={section} period={period} periods={periods} select={select} />
+      )}
+      {!demo && (
+        <Button variant="ghost" size="sm" onClick={() => navigate("demo", "1")}>
+          {copyPt.seeDemonstration}
+        </Button>
+      )}
+    </header>
+  );
 }
 function PeriodControl({
   section,
@@ -241,12 +276,18 @@ function DemoMenu({
     </div>
   );
 }
-function navigate(key: string, value: string, mode: "push" | "replace" = "push"): void {
+function addressWith(key: string, value: string): URL {
   const url = new URL(globalThis.location.href);
   if (value) url.searchParams.set(key, value);
   else url.searchParams.delete(key);
-  if (mode === "replace") globalThis.history.replaceState(null, "", url);
-  else globalThis.history.pushState(null, "", url);
+  return url;
+}
+function navigate(key: string, value: string): void {
+  globalThis.history.pushState(null, "", addressWith(key, value));
+}
+/** The chosen period is part of the address; changing it replaces the entry, as before. */
+function selectPeriod(id: string): void {
+  globalThis.history.replaceState(null, "", addressWith("periodo", id));
 }
 type ReportProps = { demo: boolean; expanded: boolean; section: string };
 function Subject({

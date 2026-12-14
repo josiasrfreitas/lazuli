@@ -40,6 +40,15 @@
   border-bottom: 1px solid var(--border);
   padding-block-end: 0.85rem;
 }
+/* Embedded under the module's cards, the title names the detailed analysis, a step below. */
+.heading h2 {
+  margin-inline-end: auto;
+  font-family: var(--lz-font-display);
+  font-size: 1.25rem;
+  font-weight: 500;
+  letter-spacing: var(--lz-tracking-display);
+  color: var(--heading);
+}
 .heading h1 {
   margin-inline-end: auto;
   font-family: var(--lz-font-display);

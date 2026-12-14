@@ -14,7 +14,7 @@ import { CatalogExportButton } from "~/components/catalog-export-button";
 import motion from "../../catalog-blocks/motion.module.css";
 import { ResultRefusal } from "../../catalog-blocks/result-states";
 import { cardMeta, type CardSize } from "../card-catalog";
-import { CardEmpty, CardFailed, CardFrame, CardLoading } from "../card-frame";
+import { CardEmpty, CardFrame, CardResult } from "../card-frame";
 import type { AnalyticsCardProps } from "../card-props";
 import styles from "../cards.module.css";
 
@@ -27,7 +27,7 @@ import styles from "../cards.module.css";
  */
 
 const card = cardMeta("financeiro.parcelas")!;
-const ROWS: Record<CardSize, number> = { normal: 6, wide: 10 };
+const ROWS: Record<CardSize, number> = { normal: 5, wide: 10 };
 const CENTS = 100;
 const SORT = { column: "dias_atraso", direction: "desc" } as const;
 
@@ -60,11 +60,13 @@ export function OverdueView({ rows }: { rows: readonly OverdueRow[] }): ReactEle
     );
   return (
     <div className={styles.tableWrap}>
-      <table className={cn(styles.table, motion.rows)}>
+      <table className={cn(styles.table, styles.fluid, motion.rows)}>
         <thead>
           <tr>
             <th scope="col">{copyPt.analyticsCardPayer}</th>
-            <th scope="col">{copyPt.dueDate}</th>
+            <th data-column="due" scope="col">
+              {copyPt.dueDate}
+            </th>
             <th scope="col">{copyPt.analyticsCardDaysLate}</th>
             <th scope="col">{copyPt.balance}</th>
           </tr>
@@ -82,7 +84,7 @@ export function OverdueView({ rows }: { rows: readonly OverdueRow[] }): ReactEle
                   </small>
                 ) : null}
               </th>
-              <td>{formatDateOnlyBR(row.vencimento)}</td>
+              <td data-column="due">{formatDateOnlyBR(row.vencimento)}</td>
               <td>{formatMessage(copyPt.analyticsCardDays, row.dias_atraso)}</td>
               <td>
                 <strong>{formatBRLFromCents(Math.round(row.saldo * CENTS))}</strong>
@@ -122,15 +124,13 @@ export function OverdueCard({ size }: AnalyticsCardProps): ReactElement {
       footer={<Link href="/recebiveis?status=vencidas">{copyPt.analyticsCardOpenOverdue}</Link>}
       period={copyPt.analyticsAsOfToday}
     >
-      {result?.status === "ok" ? (
-        <OverdueView rows={result.rows.map(toRow)} />
-      ) : result ? (
-        <ResultRefusal result={result} />
-      ) : query.isError ? (
-        <CardFailed retry={() => void query.refetch()} />
-      ) : (
-        <CardLoading />
-      )}
+      <CardResult failed={query.isError} retry={() => void query.refetch()}>
+        {result?.status === "ok" ? (
+          <OverdueView rows={result.rows.map(toRow)} />
+        ) : (
+          result && <ResultRefusal result={result} />
+        )}
+      </CardResult>
     </CardFrame>
   );
 }

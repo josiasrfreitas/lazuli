@@ -5,7 +5,6 @@ import type { ComponentType, ReactElement } from "react";
 
 import {
   ANALYTICS_CARDS,
-  analyticsCardsFor,
   cardMeta,
   type AnalyticsCardId,
   type AnalyticsCardMeta,
@@ -85,5 +84,6 @@ export function AnalyticsCard({
   return <Component period={period} size={shown} />;
 }
 
-export { analyticsCardsFor };
-export type { AnalyticsCardId, AnalyticsCardMeta, AnalyticsCardProps };
+export { analyticsCardsFor } from "./card-catalog";
+export type { AnalyticsCardId, AnalyticsCardMeta } from "./card-catalog";
+export type { AnalyticsCardProps } from "./card-props";

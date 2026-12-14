@@ -42,7 +42,7 @@ export function modulesFor(role: StaffRole): AnalyticsModule[] {
   return ANALYTICS_MODULES.filter((module) => canOpenModule(role, module));
 }
 
-export function isAnalyticsModule(value: unknown): value is AnalyticsModule {
+export function isAnalyticsModule(value: string | null | undefined): value is AnalyticsModule {
   return ANALYTICS_MODULES.some((module) => module === value);
 }
 

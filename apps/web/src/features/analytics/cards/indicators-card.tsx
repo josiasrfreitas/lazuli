@@ -13,7 +13,7 @@ import motion from "../../catalog-blocks/motion.module.css";
 import { demoIndicators } from "../../pedagogical-analytics/demo";
 import { numberLabel, type Indicators, type Period } from "../../pedagogical-analytics/model";
 import { cardMeta } from "../card-catalog";
-import { CardEmpty, CardFailed, CardFrame, CardLoading, CardNote, Stat } from "../card-frame";
+import { CardEmpty, CardFrame, CardResult, CardNote, Stat, integer } from "../card-frame";
 import type { AnalyticsCardProps } from "../card-props";
 import styles from "../cards.module.css";
 import { Meter } from "../meter";
@@ -34,8 +34,6 @@ type Measure = "score" | "attendance" | "grades";
 const MEASURES: readonly Measure[] = ["score", "attendance", "grades"];
 const PERCENT = 100;
 
-const integer = (value: number): string => Math.round(value).toLocaleString("pt-BR");
-
 /** Whether no group has any value of attendance, grades or score: students, but no records. */
 export function withoutRecords(groups: readonly Group[]): boolean {
   return groups.every((group) => MEASURES.every((measure) => group[measure].value === null));
@@ -43,7 +41,11 @@ export function withoutRecords(groups: readonly Group[]): boolean {
 
 function MeasureCell({ group, measure }: { group: Group; measure: Measure }): ReactElement {
   const { value, covered } = group[measure];
-  const coverage = formatMessage(copyPt.analyticsCardCoverage, covered, group.base);
+  const coverage = formatMessage(
+    copyPt.analyticsCardCoverage,
+    integer(covered),
+    integer(group.base),
+  );
   if (value === null)
     return (
       <td>
@@ -92,8 +94,8 @@ function BandTable({ groups }: { groups: readonly Group[] }): ReactElement {
                 <small>
                   {formatMessage(
                     copyPt.analyticsCardCoverage,
-                    group.occurrences.covered,
-                    group.base,
+                    integer(group.occurrences.covered),
+                    integer(group.base),
                   )}
                 </small>
               </td>
@@ -143,13 +145,13 @@ export function IndicatorsView({
     <dl className={styles.stats}>
       <Stat format={integer} label={copyPt.analyticsStudentsThisSemester} lead value={total} />
       <Stat
-        detail={formatMessage(copyPt.analyticsCardOfStudents, total)}
+        detail={formatMessage(copyPt.analyticsCardOfStudents, integer(total))}
         format={integer}
         label={copyPt.analyticsCardWithAttendance}
         value={sum((group) => group.attendance.covered)}
       />
       <Stat
-        detail={formatMessage(copyPt.analyticsCardOfStudents, total)}
+        detail={formatMessage(copyPt.analyticsCardOfStudents, integer(total))}
         format={integer}
         label={copyPt.analyticsCardWithGrades}
         value={sum((group) => group.grades.covered)}
@@ -163,20 +165,24 @@ export function IndicatorsView({
   );
   if (withoutRecords(groups))
     return (
-      <>
+      <div className={styles.cardBody}>
         {stats}
-        <CardNote>
-          <strong>{formatMessage(copyPt.analyticsCardStudentsNoRecordsLead, total)}</strong>{" "}
-          {copyPt.analyticsCardStudentsNoRecordsBody}
-        </CardNote>
-        <BandShares groups={groups} total={total} />
-      </>
+        <div className={styles.cardBody}>
+          <CardNote>
+            <strong>
+              {formatMessage(copyPt.analyticsCardStudentsNoRecordsLead, integer(total))}
+            </strong>{" "}
+            {copyPt.analyticsCardStudentsNoRecordsBody}
+          </CardNote>
+          <BandShares groups={groups} total={total} />
+        </div>
+      </div>
     );
   return (
-    <>
+    <div className={styles.cardBody}>
       {stats}
       <BandTable groups={groups} />
-    </>
+    </div>
   );
 }
 
@@ -204,13 +210,9 @@ function Body({ semester, demo }: { semester: Period; demo: boolean }): ReactEle
       card={card}
       period={semester.period}
     >
-      {data ? (
-        <IndicatorsView groups={data.groups} semester={semester.period} />
-      ) : query.isError ? (
-        <CardFailed retry={() => void query.refetch()} />
-      ) : (
-        <CardLoading />
-      )}
+      <CardResult failed={query.isError} retry={() => void query.refetch()}>
+        {data && <IndicatorsView groups={data.groups} semester={semester.period} />}
+      </CardResult>
     </CardFrame>
   );
 }

@@ -10,7 +10,7 @@ import { trpc } from "~/lib/trpc";
 import { CatalogExportButton } from "~/components/catalog-export-button";
 
 import { cardMeta } from "../card-catalog";
-import { CardFailed, CardFrame, CardLoading, CardNote, Stat } from "../card-frame";
+import { CardFrame, CardResult, CardNote, Stat } from "../card-frame";
 import type { AnalyticsCardProps } from "../card-props";
 import styles from "../cards.module.css";
 import { Meter, Split, toneClass, type Tone } from "../meter";
@@ -26,15 +26,15 @@ const card = cardMeta("financeiro.posicao")!;
 export type Snapshot = RouterOutputs["finance"]["receivablesSnapshot"];
 
 const BANDS: readonly { key: keyof Snapshot["ageBuckets"]; label: string; tone: Tone }[] = [
-  { key: "days1To7Cents", label: copyPt.analyticsOneToSevenDaysOverdue, tone: "warning" },
-  { key: "days8To30Cents", label: copyPt.analyticsEightToTwentyNineDays, tone: "gold" },
+  { key: "days1To7Cents", label: copyPt.analyticsCardDays1To7, tone: "warning" },
+  { key: "days8To30Cents", label: copyPt.analyticsCardDays8To29, tone: "gold" },
   { key: "days30PlusCents", label: copyPt.analytics30DaysOrMore, tone: "danger" },
 ];
 
 export function PositionView({ data }: { data: Snapshot }): ReactElement {
   const month = data.expectedThisMonthCents;
   return (
-    <>
+    <div className={styles.distribute}>
       <dl className={styles.stats}>
         <Stat
           format={formatBRLFromCents}
@@ -55,7 +55,7 @@ export function PositionView({ data }: { data: Snapshot }): ReactElement {
               tone: band.tone,
             }))}
           />
-          <dl className={styles.legend}>
+          <dl className={styles.legendList}>
             {BANDS.map((band) => (
               <div className={toneClass(band.tone)} key={band.key}>
                 <dt>{band.label}</dt>
@@ -67,26 +67,34 @@ export function PositionView({ data }: { data: Snapshot }): ReactElement {
       ) : (
         <CardNote>{copyPt.analyticsCardNothingOverdue}</CardNote>
       )}
-      <ul className={styles.ranks}>
-        <li>
-          <span>{copyPt.analyticsReceivedThisMonth}</span>
-          <strong>
-            {month > 0
-              ? formatMessage(
-                  copyPt.analyticsCardReceivedOfExpected,
-                  formatBRLFromCents(data.receivedThisMonthCents),
-                  formatBRLFromCents(month),
-                )
-              : formatBRLFromCents(data.receivedThisMonthCents)}
-          </strong>
-          {month > 0 ? (
-            <Meter tone="success" value={data.receivedThisMonthCents / month} />
-          ) : (
-            <span className={styles.more}>{copyPt.analyticsCardNothingExpectedThisMonth}</span>
-          )}
-        </li>
-      </ul>
-    </>
+      <div className={styles.cardBody}>
+        <dl className={styles.stats}>
+          <Stat
+            format={formatBRLFromCents}
+            label={copyPt.analyticsReceivedThisMonth}
+            value={data.receivedThisMonthCents}
+          />
+          <Stat
+            format={formatBRLFromCents}
+            label={copyPt.analyticsExpectedThisMonth}
+            value={month}
+          />
+        </dl>
+        {month > 0 ? (
+          <Meter
+            label={formatMessage(
+              copyPt.analyticsCardReceivedOfExpected,
+              formatBRLFromCents(data.receivedThisMonthCents),
+              formatBRLFromCents(month),
+            )}
+            tone="success"
+            value={data.receivedThisMonthCents / month}
+          />
+        ) : (
+          <span className={styles.more}>{copyPt.analyticsCardNothingExpectedThisMonth}</span>
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -106,13 +114,9 @@ export function PositionCard(_props: AnalyticsCardProps): ReactElement {
       card={card}
       period={copyPt.analyticsAsOfToday}
     >
-      {query.data ? (
-        <PositionView data={query.data} />
-      ) : query.isError ? (
-        <CardFailed retry={() => void query.refetch()} />
-      ) : (
-        <CardLoading />
-      )}
+      <CardResult failed={query.isError} retry={() => void query.refetch()}>
+        {query.data && <PositionView data={query.data} />}
+      </CardResult>
     </CardFrame>
   );
 }

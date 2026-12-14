@@ -34,7 +34,7 @@ type Subject = (typeof SUBJECTS)[keyof typeof SUBJECTS];
 
 /**
  * The financial analytics. On the single Analytics page it is `embedded`: the page owns the title
- * and the column, and `overview` draws the module's cards under the header. The year (`ano`) and
+ * and the column, and `overview` draws the module's cards above this analysis. The year (`ano`) and
  * the subject (`secao`: caixa, turmas, cobranca) live in the address. A profile without
  * school-level billing (Coordenação) sees only the overdue students; its cards come from
  * `overview`.
@@ -60,8 +60,8 @@ export function FinanceAnalyticsPage({
   if (!totals)
     return (
       <div className={pageClass(embedded)}>
-        <ReceivablesHeader embedded={embedded} />
         {overview?.(year)}
+        <ReceivablesHeader embedded={embedded} />
         <OverdueStudents />
       </div>
     );
@@ -106,8 +106,8 @@ function TotalsPage({
   );
   return (
     <div className={pageClass(embedded)}>
-      <AnalyticsHeader embedded={embedded} year={year} setYear={setYear} />
       {overview?.(year)}
+      <AnalyticsHeader embedded={embedded} year={year} setYear={setYear} />
       {query.isFetching && !query.isPending && (
         <div className="flex items-center gap-2 text-caption text-muted-foreground">
           <PencilLoader size="sm" label={formatMessage(copyPt.formatUpdatingIndicatorsFor, year)} />
@@ -136,9 +136,12 @@ function TotalsPage({
   );
 }
 
+/** Embedded under the module's cards, the title names the detailed analysis, a step below. */
 function PageTitle({ embedded, title }: { embedded: boolean; title: string }): ReactElement {
   return embedded ? (
-    <h2 className="sr-only">{title}</h2>
+    <h2 className="font-display text-xl leading-7 font-medium tracking-(--lz-tracking-display) text-heading">
+      {copyPt.analyticsDetailedAnalysis}
+    </h2>
   ) : (
     <h1 className="font-display text-(length:--lz-text-page-title) leading-7 font-medium tracking-(--lz-tracking-display) text-heading">
       {title}

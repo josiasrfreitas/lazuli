@@ -12,10 +12,10 @@ import { demoToday } from "../../pedagogical-analytics/demo";
 import { periodLabel, type Period, type Retention } from "../../pedagogical-analytics/model";
 import { demoRetention } from "../../pedagogical-analytics/retention-demo";
 import { cardMeta } from "../card-catalog";
-import { CardEmpty, CardFailed, CardFrame, CardLoading, Stat } from "../card-frame";
+import { CardEmpty, CardFrame, CardResult, Stat, integer } from "../card-frame";
 import type { AnalyticsCardProps } from "../card-props";
 import styles from "../cards.module.css";
-import { Meter, Split, toneClass } from "../meter";
+import { Meter, Split, toneClass, type Tone } from "../meter";
 import { useCardSemester } from "./semester";
 import { SemesterPending } from "./semester-pending";
 
@@ -27,9 +27,65 @@ import { SemesterPending } from "./semester-pending";
  */
 
 const card = cardMeta("pedagogico.permanencia")!;
-const integer = (value: number): string => Math.round(value).toLocaleString("pt-BR");
 
-export function RetentionView({ row, semester }: { row: Retention | undefined; semester: Period }) {
+/** Who stayed, left or has not confirmed, out of the previous semester's students. */
+function Outcome({ row, stayed }: { row: Retention; stayed: number }): ReactElement {
+  const parts: { key: string; label: string; value: number; tone: Tone }[] = [
+    { key: "stayed", label: copyPt.retained, value: stayed, tone: "success" },
+    { key: "exited", label: copyPt.exits, value: row.exited, tone: "gold" },
+    { key: "pending", label: copyPt.noConfirmation, value: row.pending, tone: "muted" },
+  ];
+  return (
+    <div className={styles.cardBody}>
+      <Split
+        label={formatMessage(
+          copyPt.analyticsCardRetentionSplit,
+          integer(stayed),
+          integer(row.exited),
+          integer(row.pending),
+          integer(row.base),
+        )}
+        segments={parts}
+      />
+      <dl className={styles.legendList}>
+        {parts.map((part) => (
+          <div className={toneClass(part.tone)} key={part.key}>
+            <dt>{part.label}</dt>
+            <dd>{integer(part.value)}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
+}
+
+function Arrivals({ row, semester }: { row: Retention; semester: Period }): ReactElement {
+  return (
+    <ul className={styles.ranks}>
+      <li>
+        <span>{formatMessage(copyPt.analyticsCardNewStudentsIn, semester.period)}</span>
+        <strong>{integer(row.entrants)}</strong>
+      </li>
+      <li>
+        <span>{copyPt.analyticsCardRenewals}</span>
+        <strong>
+          {row.due > 0
+            ? formatMessage(copyPt.analyticsCardRenewedOf, integer(row.renewed), integer(row.due))
+            : copyPt.analyticsCardNoneDue}
+        </strong>
+        {row.due > 0 && <Meter tone="success" value={row.renewed / row.due} />}
+      </li>
+    </ul>
+  );
+}
+
+export function RetentionView({
+  row,
+  semester,
+}: {
+  row: Retention | undefined;
+  semester: Period;
+}): ReactElement {
   if (!semester.previous)
     return (
       <CardEmpty
@@ -48,7 +104,7 @@ export function RetentionView({ row, semester }: { row: Retention | undefined; s
     );
   const stayed = Math.max(row.base - row.exited - row.pending, 0);
   return (
-    <>
+    <div className={styles.distribute}>
       <dl className={styles.stats}>
         <Stat
           detail={formatMessage(copyPt.analyticsCardStudentsIn, semester.previous)}
@@ -57,62 +113,21 @@ export function RetentionView({ row, semester }: { row: Retention | undefined; s
           lead
           value={row.base}
         />
-        <Stat format={integer} label={copyPt.retained} value={stayed} />
-        <Stat format={integer} label={copyPt.exits} value={row.exited} />
-        <Stat format={integer} label={copyPt.noConfirmation} value={row.pending} />
       </dl>
-      {row.base > 0 && (
-        <div className={styles.cardBody}>
-          <Split
-            label={formatMessage(
-              copyPt.analyticsCardRetentionSplit,
-              stayed,
-              row.exited,
-              row.pending,
-              row.base,
-            )}
-            segments={[
-              { key: "stayed", value: stayed, tone: "success" },
-              { key: "exited", value: row.exited, tone: "gold" },
-              { key: "pending", value: row.pending, tone: "muted" },
-            ]}
-          />
-          <dl className={styles.legend}>
-            <div className={toneClass("success")}>
-              <dt>{copyPt.retained}</dt>
-              <dd>{integer(stayed)}</dd>
-            </div>
-            <div className={toneClass("gold")}>
-              <dt>{copyPt.exits}</dt>
-              <dd>{integer(row.exited)}</dd>
-            </div>
-            <div className={toneClass("muted")}>
-              <dt>{copyPt.noConfirmation}</dt>
-              <dd>{integer(row.pending)}</dd>
-            </div>
-          </dl>
-        </div>
-      )}
-      <ul className={styles.ranks}>
-        <li>
-          <span>{formatMessage(copyPt.analyticsCardNewStudentsIn, semester.period)}</span>
-          <strong>{integer(row.entrants)}</strong>
-        </li>
-        <li>
-          <span>{copyPt.analyticsCardRenewals}</span>
-          <strong>
-            {row.due > 0
-              ? formatMessage(copyPt.analyticsCardRenewedOf, row.renewed, row.due)
-              : copyPt.analyticsCardNoneDue}
-          </strong>
-          {row.due > 0 && <Meter tone="success" value={row.renewed / row.due} />}
-        </li>
-      </ul>
-    </>
+      {row.base > 0 && <Outcome row={row} stayed={stayed} />}
+      <Arrivals row={row} semester={semester} />
+    </div>
   );
 }
 
-function Body({ semester, demo }: { semester: Period; demo: boolean }): ReactElement {
+/** The whole school's row for `semester`, from the server or the demonstration. */
+function useRetentionRows(
+  semester: Period,
+  demo: boolean,
+): {
+  rows: Retention[] | undefined;
+  query: ReturnType<typeof trpc.dashboard.pedagogicalRetention.useQuery>;
+} {
   const query = trpc.dashboard.pedagogicalRetention.useQuery(
     { group: "school", periodId: semester.id },
     { enabled: !demo && semester.previous !== null },
@@ -126,6 +141,11 @@ function Body({ semester, demo }: { semester: Period; demo: boolean }): ReactEle
         cutoff: demoToday,
       })
     : query.data?.rows;
+  return { rows, query };
+}
+
+function Body({ semester, demo }: { semester: Period; demo: boolean }): ReactElement {
+  const { rows, query } = useRetentionRows(semester, demo);
   const row = rows?.find((candidate) => candidate.id === semester.id);
   const ready = semester.previous === null || rows !== undefined;
   return (
@@ -147,13 +167,9 @@ function Body({ semester, demo }: { semester: Period; demo: boolean }): ReactEle
       card={card}
       period={semester.previous ? periodLabel(semester) : semester.period}
     >
-      {ready ? (
-        <RetentionView row={row} semester={semester} />
-      ) : query.isError ? (
-        <CardFailed retry={() => void query.refetch()} />
-      ) : (
-        <CardLoading />
-      )}
+      <CardResult failed={query.isError} retry={() => void query.refetch()}>
+        {ready && <RetentionView row={row} semester={semester} />}
+      </CardResult>
     </CardFrame>
   );
 }

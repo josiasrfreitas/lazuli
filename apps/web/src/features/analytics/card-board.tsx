@@ -14,7 +14,7 @@ import {
   StretchHorizontal,
   Columns2,
 } from "lucide-react";
-import { useEffect, useRef, useState, type ReactElement } from "react";
+import { useEffect, useRef, useState, type ReactElement, type RefObject } from "react";
 
 import motion from "../catalog-blocks/motion.module.css";
 import { analyticsCardsFor, type CardSize } from "./card-catalog";
@@ -51,34 +51,27 @@ type Props = {
   onStopEditing: () => void;
 };
 
-function CardTools({
-  entry,
-  index,
-  count,
-  apply,
-  focus,
-}: {
+type Apply = (next: (placed: PlacedCard[]) => PlacedCard[], message: string) => void;
+
+type ToolProps = {
   entry: PlacedCard;
   index: number;
   count: number;
-  apply: (next: PlacedCard[] | ((placed: PlacedCard[]) => PlacedCard[]), message: string) => void;
+  apply: Apply;
   focus: (target: string) => void;
-}): ReactElement {
-  const { card } = entry;
-  const other: CardSize = entry.size === "wide" ? "normal" : "wide";
+};
+
+/** Earlier and later; after a move the focus stays on a button that can still act. */
+function MoveTools({ entry: { card }, index, count, apply, focus }: ToolProps): ReactElement {
   return (
-    <div
-      aria-label={formatMessage(copyPt.analyticsCardToolsFor, card.title)}
-      className={cn(styles.cardTools, motion.fade)}
-      role="toolbar"
-    >
+    <>
       <Button
         aria-label={formatMessage(copyPt.analyticsMoveEarlier, card.title)}
         data-tool={`${card.id}:earlier`}
         disabled={index === 0}
         onClick={() => {
           apply(
-            (placed) => moveCard(placed, card.id, -1),
+            (placed) => moveCard(placed, { id: card.id, step: -1 }),
             formatMessage(copyPt.analyticsMovedTo, card.title, index, count),
           );
           focus(index - 1 === 0 ? `${card.id}:later` : `${card.id}:earlier`);
@@ -94,7 +87,7 @@ function CardTools({
         disabled={index === count - 1}
         onClick={() => {
           apply(
-            (placed) => moveCard(placed, card.id, 1),
+            (placed) => moveCard(placed, { id: card.id, step: 1 }),
             formatMessage(copyPt.analyticsMovedTo, card.title, index + 2, count),
           );
           focus(index + 2 === count ? `${card.id}:earlier` : `${card.id}:later`);
@@ -104,42 +97,56 @@ function CardTools({
       >
         <ArrowRight aria-hidden="true" />
       </Button>
-      {card.sizes.length > 1 && (
-        <Button
-          aria-label={formatMessage(
-            other === "wide" ? copyPt.analyticsMakeWide : copyPt.analyticsMakeNormal,
-            card.title,
-          )}
-          data-tool={`${card.id}:size`}
-          onClick={() => {
-            apply(
-              (placed) => setSize(placed, card.id, other),
-              formatMessage(
-                other === "wide" ? copyPt.analyticsMadeWide : copyPt.analyticsMadeNormal,
-                card.title,
-              ),
-            );
-            focus(`${card.id}:size`);
-          }}
-          size="icon-sm"
-          title={other === "wide" ? copyPt.analyticsWide : copyPt.analyticsNormalWidth}
-          variant="ghost"
-        >
-          {other === "wide" ? (
-            <StretchHorizontal aria-hidden="true" />
-          ) : (
-            <Columns2 aria-hidden="true" />
-          )}
-        </Button>
+    </>
+  );
+}
+
+function SizeTool({ entry, apply, focus }: ToolProps): ReactElement | null {
+  const { card } = entry;
+  if (card.sizes.length < 2) return null;
+  const wide = entry.size !== "wide";
+  const other: CardSize = wide ? "wide" : "normal";
+  return (
+    <Button
+      aria-label={formatMessage(
+        wide ? copyPt.analyticsMakeWide : copyPt.analyticsMakeNormal,
+        card.title,
       )}
+      data-tool={`${card.id}:size`}
+      onClick={() => {
+        apply(
+          (placed) => setSize(placed, { id: card.id, size: other }),
+          formatMessage(wide ? copyPt.analyticsMadeWide : copyPt.analyticsMadeNormal, card.title),
+        );
+        focus(`${card.id}:size`);
+      }}
+      size="icon-sm"
+      title={wide ? copyPt.analyticsWide : copyPt.analyticsNormalWidth}
+      variant="ghost"
+    >
+      {wide ? <StretchHorizontal aria-hidden="true" /> : <Columns2 aria-hidden="true" />}
+    </Button>
+  );
+}
+
+function CardTools(props: ToolProps): ReactElement {
+  const { card } = props.entry;
+  return (
+    <div
+      aria-label={formatMessage(copyPt.analyticsCardToolsFor, card.title)}
+      className={cn(styles.cardTools, motion.fade)}
+      role="toolbar"
+    >
+      <MoveTools {...props} />
+      <SizeTool {...props} />
       <Button
         aria-label={formatMessage(copyPt.analyticsHideCard, card.title)}
         onClick={() => {
-          apply(
-            (placed) => setVisible(placed, card.id, false),
+          props.apply(
+            (placed) => setVisible(placed, { id: card.id, visible: false }),
             formatMessage(copyPt.analyticsHidden, card.title),
           );
-          focus(`show:${card.id}`);
+          props.focus(`show:${card.id}`);
         }}
         size="icon-sm"
         title={copyPt.analyticsHide}
@@ -157,14 +164,12 @@ function EditBar({
   apply,
   focus,
   reset,
-  done,
 }: {
   module: AnalyticsModule;
   hidden: PlacedCard[];
-  apply: (next: (placed: PlacedCard[]) => PlacedCard[], message: string) => void;
+  apply: Apply;
   focus: (target: string) => void;
   reset: () => void;
-  done: () => void;
 }): ReactElement {
   return (
     <div className={cn(styles.editBar, motion.enter)} data-module={module}>
@@ -179,7 +184,7 @@ function EditBar({
               key={card.id}
               onClick={() => {
                 apply(
-                  (placed) => setVisible(placed, card.id, true),
+                  (placed) => setVisible(placed, { id: card.id, visible: true }),
                   formatMessage(copyPt.analyticsShown, card.title),
                 );
                 focus(`${card.id}:earlier`);
@@ -199,12 +204,62 @@ function EditBar({
           <RotateCcw aria-hidden="true" />
           {copyPt.analyticsRestoreDefault}
         </Button>
-        <Button onClick={done} size="sm" variant="secondary">
-          {copyPt.analyticsDoneCustomizing}
-        </Button>
       </div>
     </div>
   );
+}
+
+/** The visible cards in the person's order, each with its toolbar while editing. */
+function Grid({
+  visible,
+  period,
+  editing,
+  apply,
+  focus,
+}: {
+  visible: PlacedCard[];
+  period: CardPeriod;
+  editing: boolean;
+  apply: Apply;
+  focus: (target: string) => void;
+}): ReactElement {
+  const spans = columnSpans(visible);
+  return (
+    <div className={cn(styles.grid, motion.stagger)}>
+      {visible.map((entry, index) => (
+        <div
+          className={styles.slot}
+          data-editing={editing}
+          data-span={spans.get(entry.card.id) ?? 1}
+          key={entry.card.id}
+        >
+          {editing && (
+            <CardTools
+              apply={apply}
+              count={visible.length}
+              entry={entry}
+              focus={focus}
+              index={index}
+            />
+          )}
+          <AnalyticsCard id={entry.card.id} period={period} size={entry.size} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Moves the focus, after a change re-renders the toolbars, to the button named `target`. */
+function useFocusTarget(root: RefObject<HTMLElement | null>): (target: string) => void {
+  const [focusTarget, setFocusTarget] = useState<string | null>(null);
+  useEffect(() => {
+    if (focusTarget === null) return;
+    const target = root.current?.querySelector<HTMLElement>(`[data-tool="${focusTarget}"]`);
+    // A hidden target (the last card hidden, the last hidden card shown) falls back to the board.
+    (target && !target.hasAttribute("disabled") ? target : root.current)?.focus();
+    setFocusTarget(null);
+  });
+  return setFocusTarget;
 }
 
 export function CardBoard({
@@ -220,46 +275,37 @@ export function CardBoard({
   const placed = placeCards(cards, layout);
   const visible = placed.filter((entry) => entry.visible);
   const hidden = placed.filter((entry) => !entry.visible);
-  const spans = columnSpans(visible);
   const [announcement, setAnnouncement] = useState("");
-  const [focusTarget, setFocusTarget] = useState<string | null>(null);
   const root = useRef<HTMLElement>(null);
-
-  useEffect(() => {
-    if (focusTarget === null) return;
-    const target = root.current?.querySelector<HTMLElement>(`[data-tool="${focusTarget}"]`);
-    // A hidden target (the last card hidden, the last hidden card shown) falls back to the bar.
-    (target && !target.hasAttribute("disabled") ? target : root.current)?.focus();
-    setFocusTarget(null);
-  });
+  const setFocusTarget = useFocusTarget(root);
 
   if (cards.length === 0) return null;
 
-  function apply(
-    next: PlacedCard[] | ((current: PlacedCard[]) => PlacedCard[]),
-    message: string,
-  ): void {
-    const result = typeof next === "function" ? next(placed) : next;
-    onLayout(storeLayout(result));
+  const apply: Apply = (next, message) => {
+    onLayout(storeLayout(next(placed)));
     setAnnouncement(message);
-  }
+  };
+  const restore = (): void => onLayout(storeLayout(placeCards(cards)));
 
   return (
     <section
       aria-label={copyPt.analyticsCardsOfModule}
       className={styles.board}
+      onKeyDown={(event) => {
+        // Esc leaves the edit mode, as it closes any other transient mode.
+        if (editing && event.key === "Escape") onStopEditing();
+      }}
       ref={root}
       tabIndex={-1}
     >
       {editing && (
         <EditBar
           apply={apply}
-          done={onStopEditing}
           focus={setFocusTarget}
           hidden={hidden}
           module={module}
           reset={() => {
-            onLayout(storeLayout(placeCards(cards, undefined)));
+            restore();
             setAnnouncement(copyPt.analyticsRestored);
           }}
         />
@@ -267,37 +313,19 @@ export function CardBoard({
       {visible.length === 0 && !editing ? (
         <p className={styles.boardEmpty}>
           {copyPt.analyticsAllCardsHidden}
-          <Button
-            onClick={() => onLayout(storeLayout(placeCards(cards, undefined)))}
-            size="sm"
-            variant="ghost"
-          >
+          <Button onClick={restore} size="sm" variant="ghost">
             <RotateCcw aria-hidden="true" />
             {copyPt.analyticsRestoreDefault}
           </Button>
         </p>
       ) : (
-        <div className={cn(styles.grid, motion.stagger)}>
-          {visible.map((entry, index) => (
-            <div
-              className={styles.slot}
-              data-editing={editing}
-              data-span={spans.get(entry.card.id) ?? 1}
-              key={entry.card.id}
-            >
-              {editing && (
-                <CardTools
-                  apply={apply}
-                  count={visible.length}
-                  entry={entry}
-                  focus={setFocusTarget}
-                  index={index}
-                />
-              )}
-              <AnalyticsCard id={entry.card.id} period={period} size={entry.size} />
-            </div>
-          ))}
-        </div>
+        <Grid
+          apply={apply}
+          editing={editing}
+          focus={setFocusTarget}
+          period={period}
+          visible={visible}
+        />
       )}
       <p aria-live="polite" className={styles.srOnly}>
         {announcement}

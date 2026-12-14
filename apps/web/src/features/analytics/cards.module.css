@@ -9,6 +9,7 @@
   display: grid;
   gap: 0.75rem;
   min-width: 0;
+  margin-bottom: 1rem;
 }
 
 .grid {
@@ -35,19 +36,20 @@
 }
 
 .card {
+  --card-surface: var(--card);
   --focus-gap: var(--card);
   --lz-shadow-focus: 0 0 0 2px var(--focus-gap), 0 0 0 4px var(--ring);
   --lz-shadow-focus-invalid: 0 0 0 2px var(--focus-gap), 0 0 0 4px var(--destructive);
   container: analytics-card / inline-size;
   position: relative;
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  display: flex;
+  flex-direction: column;
   gap: 1rem;
   min-width: 0;
   padding: 1.125rem 1.25rem 1.25rem;
   overflow: hidden;
   border-radius: var(--radius-lg);
-  background: var(--card);
+  background: var(--card-surface);
   color: var(--foreground);
   font-variant-numeric: tabular-nums;
   transition:
@@ -60,12 +62,17 @@
 /* Hover: a half tone step towards the surface above, never a shadow. */
 @media (hover: hover) {
   .card:hover {
-    background: color-mix(in oklab, var(--card) 72%, var(--popover));
+    --card-surface: color-mix(in oklab, var(--card) 72%, var(--popover));
   }
 }
 
 .slot[data-editing="true"] .card {
   outline-color: var(--border-strong);
+}
+
+.grid:has(> .slot[data-editing="true"]) {
+  padding-top: 1.125rem;
+  row-gap: 2.25rem;
 }
 
 /* While new numbers load, a thin line sweeps along the top edge; old values stay readable. */
@@ -128,13 +135,22 @@
 
 .cardBody {
   display: grid;
+  flex: 1;
   align-content: start;
   gap: 1rem;
   min-width: 0;
 }
 
+/* A group inside the body keeps its own rhythm without growing. */
+.cardBody .cardBody {
+  flex: none;
+  gap: 0.625rem;
+}
+
 .cardFooter {
   display: flex;
+  padding-top: 0.75rem;
+  box-shadow: inset 0 1px 0 var(--border-subtle);
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
@@ -336,6 +352,16 @@
   grid-column: 1 / -1;
 }
 
+/* A wide card lists its stages in two columns, read down then across. */
+@container analytics-card (min-width: 44rem) {
+  .ranksColumns {
+    grid-auto-flow: column;
+    grid-template-rows: repeat(5, auto);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 2.5rem;
+  }
+}
+
 .more {
   color: var(--muted-foreground);
   font-size: var(--lz-text-caption);
@@ -407,6 +433,20 @@
   max-width: 16rem;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/*
+ * A table whose first column takes whatever room the figures leave: long names end in an ellipsis
+ * (full text on hover) instead of pushing the amounts out of the card.
+ */
+.fluid th:first-child,
+.fluid td:first-child {
+  width: 100%;
+  max-width: 0;
+}
+
+.fluid .truncate {
+  max-width: none;
 }
 
 /* A short explanation of a partial state, in the card's own tone. */
@@ -525,11 +565,12 @@
   margin-inline-start: auto;
 }
 
+/* Sits on the card's top edge, above its header, so it never covers the card's own actions. */
 .cardTools {
   position: absolute;
   z-index: 2;
-  top: 0.625rem;
-  right: 0.625rem;
+  top: -1.375rem;
+  right: 1rem;
   display: flex;
   gap: 0.125rem;
   padding: 0.1875rem;
@@ -583,5 +624,84 @@
   .card[data-busy="true"]::before {
     animation: none;
     transform: none;
+  }
+}
+
+/* A card whose neighbour on the row is taller spreads its groups instead of leaving a band. */
+.distribute {
+  display: grid;
+  flex: 1;
+  align-content: space-between;
+  gap: 1.25rem;
+  min-height: 100%;
+}
+
+.cardBody:has(> .distribute) {
+  align-content: stretch;
+}
+
+/* A legend read as a list: swatch, label, value at the end; rows share one rhythm. */
+.legendList {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+}
+
+.legendList > div {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  column-gap: 0.625rem;
+  align-items: baseline;
+  padding-block: 0.25rem;
+  font-size: var(--lz-text-control);
+}
+
+.legendList > div + div {
+  box-shadow: inset 0 1px 0 var(--border-subtle);
+  padding-top: 0.5rem;
+}
+
+.legendList > div::before {
+  content: "";
+  width: 0.625rem;
+  height: 0.625rem;
+  border-radius: 0.1875rem;
+  background: var(--segment);
+}
+
+.legendList dt {
+  overflow: hidden;
+  color: var(--muted-foreground);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.legendList dd {
+  margin: 0;
+  color: var(--heading);
+  font-weight: 600;
+}
+
+/*
+ * In a narrow card the due date gives way to the payer's name: the delay in days already says
+ * how old the installment is, and the full list in Recebíveis keeps the date.
+ */
+@container analytics-card (max-width: 30rem) {
+  .fluid [data-column="due"] {
+    display: none;
+  }
+}
+
+/*
+ * A table wider than its card scrolls sideways with its first column pinned, so each row keeps
+ * its name in view (the age bands on a phone).
+ */
+@container analytics-card (max-width: 40rem) {
+  .tableWrap .table:not(.fluid) th:first-child {
+    position: sticky;
+    z-index: 1;
+    left: 0;
+    padding-inline-end: 0.75rem;
+    background: var(--card-surface);
   }
 }

@@ -32,7 +32,8 @@ const SUBJECTS = { leads: "leads", fechamentos: "contracts" } as const;
  * title and the column. The year (`ano`) and the subject (`secao`: leads, fechamentos) live in
  * the address.
  */
-export function OperationsPage({ embedded = false }: { embedded?: boolean } = {}): ReactElement {
+/** The subject in `?secao=`, leads unless the address names another; a choice adds an entry. */
+function useSubject(): [(typeof SUBJECTS)[keyof typeof SUBJECTS], (next: string) => void] {
   const [subject, setSubject] = useAddressParam("secao");
   const tab = Object.hasOwn(SUBJECTS, subject ?? "")
     ? SUBJECTS[subject as keyof typeof SUBJECTS]
@@ -41,6 +42,11 @@ export function OperationsPage({ embedded = false }: { embedded?: boolean } = {}
     const entry = Object.entries(SUBJECTS).find(([, value]) => value === next);
     setSubject(entry?.[0] ?? "", "push");
   };
+  return [tab, setTab];
+}
+
+/** The year in `?ano=`, the current one unless the address names a plausible year. */
+function useYear(): [number, (next: number) => void] {
   const current = Number(toDateOnlySaoPaulo(new Date()).slice(0, YEAR_DIGITS));
   const [yearParam, setYearParam] = useAddressParam("ano");
   const requested = Number(yearParam);
@@ -48,7 +54,12 @@ export function OperationsPage({ embedded = false }: { embedded?: boolean } = {}
     Number.isInteger(requested) && requested >= MIN_YEAR && requested <= MAX_YEAR
       ? requested
       : current;
-  const setYear = (next: number): void => setYearParam(String(next), "replace");
+  return [year, (next) => setYearParam(String(next), "replace")];
+}
+
+export function OperationsPage({ embedded = false }: { embedded?: boolean } = {}): ReactElement {
+  const [tab, setTab] = useSubject();
+  const [year, setYear] = useYear();
   // Contract closings by value are school-level billing; without it only leads remain.
   const closings = useStaffAccess().can("revenue-totals");
   const active = closings ? tab : "leads";

@@ -112,6 +112,15 @@ export function AgingChart({
   data: Analytics;
   actions?: ReactNode;
 }): ReactElement {
+  // Nothing overdue draws no bars: a sentence instead of an axis of zeros.
+  if (data.aging.every((row) => row.balanceCents === 0))
+    return (
+      <ChartPanel title={copyPt.delayTime} description={copyPt.currentOverdueBalanceAllYears}>
+        <p className="py-12 text-center text-sm text-muted-foreground">
+          {copyPt.analyticsCardNoOverdueDescription}
+        </p>
+      </ChartPanel>
+    );
   return (
     <ChartPanel
       actions={actions}
@@ -123,7 +132,7 @@ export function AgingChart({
         {data.aging.map((row) => (
           <div key={row.label}>
             <dt className="text-caption text-muted-foreground">
-              {row.label} · {row.count} {copyPt.installments2}
+              {row.label} · {row.count.toLocaleString("pt-BR")} {copyPt.installments2}
             </dt>
             <dd className="mt-1 font-numeric text-sm font-medium tabular-nums">
               {formatBRLFromCents(row.balanceCents)}

@@ -4,6 +4,7 @@ import copyPt from "../../../i18n/pt";
 import { formatMessage } from "../../../i18n/format-message";
 import { ListOrdered } from "lucide-react";
 import Link from "next/link";
+import { cn } from "@lazuli/ui/lib/utils";
 import type { ReactElement } from "react";
 
 import { trpc } from "~/lib/trpc";
@@ -12,7 +13,7 @@ import { CatalogExportButton } from "~/components/catalog-export-button";
 import { demoDemand } from "../../pedagogical-analytics/demo";
 import type { Demand, Period } from "../../pedagogical-analytics/model";
 import { cardMeta, type CardSize } from "../card-catalog";
-import { CardEmpty, CardFailed, CardFrame, CardLoading, Stat } from "../card-frame";
+import { CardEmpty, CardFrame, CardResult, Stat, integer } from "../card-frame";
 import type { AnalyticsCardProps } from "../card-props";
 import styles from "../cards.module.css";
 import { Meter } from "../meter";
@@ -27,8 +28,7 @@ import { SemesterPending } from "./semester-pending";
  */
 
 const card = cardMeta("pedagogico.espera")!;
-const ROWS: Record<CardSize, number> = { normal: 5, wide: 8 };
-const integer = (value: number): string => Math.round(value).toLocaleString("pt-BR");
+const ROWS: Record<CardSize, number> = { normal: 5, wide: 10 };
 
 type Row = Pick<Demand, "id" | "label" | "waiting" | "unspecified" | "ppt">;
 
@@ -73,18 +73,31 @@ export function DemandView({
           value={sum((row) => row.unspecified)}
         />
       </dl>
-      <ul aria-label={copyPt.analyticsCardStagesWithDemand} className={styles.ranks}>
-        {shown.map((row) => (
-          <li key={row.id}>
-            <span title={row.label}>{row.label}</span>
-            <strong>{formatMessage(copyPt.analyticsCardQueueAndPpt, row.waiting, row.ppt)}</strong>
-            <Meter tone="regular" value={(row.waiting + row.ppt) / max} />
-          </li>
-        ))}
-      </ul>
-      {rest > 0 && (
-        <p className={styles.more}>{formatMessage(copyPt.analyticsCardMoreStages, rest)}</p>
-      )}
+      <div className={styles.cardBody}>
+        <ul
+          aria-label={copyPt.analyticsCardStagesWithDemand}
+          className={cn(styles.ranks, size === "wide" && styles.ranksColumns)}
+        >
+          {shown.map((row) => (
+            <li key={row.id}>
+              <span title={row.label}>{row.label}</span>
+              <strong>
+                {formatMessage(
+                  copyPt.analyticsCardQueueAndPpt,
+                  integer(row.waiting),
+                  integer(row.ppt),
+                )}
+              </strong>
+              <Meter tone="regular" value={(row.waiting + row.ppt) / max} />
+            </li>
+          ))}
+        </ul>
+        {rest > 0 && (
+          <p className={styles.more}>
+            {formatMessage(copyPt.analyticsCardMoreStages, integer(rest))}
+          </p>
+        )}
+      </div>
     </>
   );
 }
@@ -127,13 +140,9 @@ function Body({
       }
       period={semester.period}
     >
-      {rows ? (
-        <DemandView rows={rows} semester={semester.period} size={size} />
-      ) : query.isError ? (
-        <CardFailed retry={() => void query.refetch()} />
-      ) : (
-        <CardLoading />
-      )}
+      <CardResult failed={query.isError} retry={() => void query.refetch()}>
+        {rows && <DemandView rows={rows} semester={semester.period} size={size} />}
+      </CardResult>
     </CardFrame>
   );
 }

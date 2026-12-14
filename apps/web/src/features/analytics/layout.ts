@@ -67,7 +67,7 @@ export type PlacedCard = { card: AnalyticsCardMeta; size: CardSize; visible: boo
  */
 export function placeCards(
   cards: readonly AnalyticsCardMeta[],
-  stored: StoredLayout | undefined,
+  stored?: StoredLayout,
 ): PlacedCard[] {
   const byId = new Map(cards.map((card) => [card.id as string, card]));
   const known = (stored?.order ?? []).filter((id) => byId.has(id));
@@ -94,7 +94,10 @@ export function storeLayout(placed: readonly PlacedCard[]): StoredLayout {
 }
 
 /** Moves a card one place among the visible cards (`-1` earlier, `1` later). */
-export function moveCard(placed: readonly PlacedCard[], id: string, step: -1 | 1): PlacedCard[] {
+export function moveCard(
+  placed: readonly PlacedCard[],
+  { id, step }: { id: string; step: -1 | 1 },
+): PlacedCard[] {
   const visible = placed.filter((entry) => entry.visible);
   const from = visible.findIndex((entry) => entry.card.id === id);
   const to = from + step;
@@ -108,8 +111,7 @@ export function moveCard(placed: readonly PlacedCard[], id: string, step: -1 | 1
 /** Shows or hides a card; either way it lands after the visible cards (shown last, hidden first). */
 export function setVisible(
   placed: readonly PlacedCard[],
-  id: string,
-  visible: boolean,
+  { id, visible }: { id: string; visible: boolean },
 ): PlacedCard[] {
   const entry = placed.find((candidate) => candidate.card.id === id);
   if (!entry) return [...placed];
@@ -119,7 +121,10 @@ export function setVisible(
   return [...shown, { ...entry, visible }, ...hidden];
 }
 
-export function setSize(placed: readonly PlacedCard[], id: string, size: CardSize): PlacedCard[] {
+export function setSize(
+  placed: readonly PlacedCard[],
+  { id, size }: { id: string; size: CardSize },
+): PlacedCard[] {
   return placed.map((entry) =>
     entry.card.id === id && entry.card.sizes.includes(size) ? { ...entry, size } : entry,
   );

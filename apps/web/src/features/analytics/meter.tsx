@@ -46,8 +46,16 @@ export function Meter({
 
 export type Segment = { key: string; value: number; tone: Tone };
 
-function SegmentRect({ x, width, tone }: { x: number; width: number; tone: Tone }): ReactElement {
-  const shownX = useTweenedNumber(x);
+function SegmentRect({
+  start,
+  width,
+  tone,
+}: {
+  start: number;
+  width: number;
+  tone: Tone;
+}): ReactElement {
+  const shownX = useTweenedNumber(start);
   const shownWidth = useTweenedNumber(width);
   return <rect className={toneClass(tone)} height="10" width={shownWidth} x={shownX} />;
 }
@@ -55,7 +63,7 @@ function SegmentRect({ x, width, tone }: { x: number; width: number; tone: Tone 
 /** Segments in proportion to their values; an all-zero split draws only the track. */
 export function Split({ segments, label }: { segments: Segment[]; label: string }): ReactElement {
   const total = segments.reduce((sum, segment) => sum + Math.max(segment.value, 0), 0);
-  let x = 0;
+  let start = 0;
   return (
     <svg
       aria-label={label}
@@ -67,8 +75,10 @@ export function Split({ segments, label }: { segments: Segment[]; label: string 
       <rect className={styles.track} height="10" width="100" />
       {segments.map((segment) => {
         const width = total > 0 ? (Math.max(segment.value, 0) / total) * FULL : 0;
-        const rect = <SegmentRect key={segment.key} tone={segment.tone} width={width} x={x} />;
-        x += width;
+        const rect = (
+          <SegmentRect key={segment.key} start={start} tone={segment.tone} width={width} />
+        );
+        start += width;
         return rect;
       })}
     </svg>
