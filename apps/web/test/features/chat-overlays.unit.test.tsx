@@ -611,3 +611,29 @@ void it("marks the lab textarea invalid and preserves line breaks on paste", asy
     },
   );
 });
+
+void it("renders only exact standalone gap and refusal replies as fixed notes in either format", async () => {
+  const { LabMessage } = await import("../../src/features/chat-lab/chat-lab-page.js");
+  const base = { id: "reply", role: "assistant" as const };
+  for (const sentence of ["Ainda não tenho esse recorte.", "Sem acesso aos dados financeiros."]) {
+    for (const text of [sentence, sentence + " R$ 123"]) {
+      const block = { type: "text" as const, text };
+      for (const part of [block, { type: "data-blocks" as const, data: { blocks: [block] } }]) {
+        await renderChat(<LabMessage message={{ ...base, parts: [part] }} />, (host) => {
+          const note = host.querySelector('[role="note"]');
+          if (text !== sentence) {
+            // Free text already accepts numbers. Classification must not hide them.
+            assert.equal(note, null);
+            assert.ok(host.textContent?.includes(text));
+          } else {
+            assert.ok(note);
+            if (sentence === "Ainda não tenho esse recorte.")
+              assert.equal(note.textContent, sentence);
+            else assert.match(note.textContent ?? "", /Seu perfil não tem acesso/u);
+            assert.equal(host.querySelectorAll("p").length, note.querySelectorAll("p").length);
+          }
+        });
+      }
+    }
+  }
+});

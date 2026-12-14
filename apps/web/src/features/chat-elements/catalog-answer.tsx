@@ -1,4 +1,6 @@
 import type { ChatUIMessage } from "@lazuli/api";
+import { Alert, AlertContent, AlertIcon, AlertTitle } from "@lazuli/ui/components/alert";
+import { SearchX } from "lucide-react";
 import type { ReactElement } from "react";
 import {
   CatalogExportButton,
@@ -97,13 +99,41 @@ function ReadState({ read }: { read: Read }): ReactElement | null {
   return null;
 }
 
-export function isRevenueRefusal(part: Part): boolean {
-  return part.type === "text" && part.text.trim() === copyPt.chatRevenueRefusal;
+export function fixedReply(message: ChatUIMessage): "refusal" | "gap" | null {
+  if (message.role !== "assistant") return null;
+  const answers = message.parts.filter(
+    (part) => part.type === "text" || part.type === "data-blocks",
+  );
+  const [part] = answers;
+  if (!part || answers.length !== 1) return null;
+  const block =
+    part.type === "text" ? part : part.data.blocks.length === 1 ? part.data.blocks[0] : null;
+  if (block?.type !== "text") return null;
+  if (block.text === copyPt.chatRevenueRefusal) return "refusal";
+  if (block.text === copyPt.chatCatalogGap) return "gap";
+  return null;
+}
+
+function CatalogGap(): ReactElement {
+  return (
+    <div className={motion.enter}>
+      <Alert role="note" variant="neutral">
+        <AlertIcon>
+          <SearchX aria-hidden="true" />
+        </AlertIcon>
+        <AlertContent>
+          <AlertTitle>{copyPt.chatCatalogGap}</AlertTitle>
+        </AlertContent>
+      </Alert>
+    </div>
+  );
 }
 
 export function CatalogAnswer({ message }: { message: ChatUIMessage }): ReactElement | null {
   if (message.role !== "assistant") return null;
-  if (message.parts.some(isRevenueRefusal)) return <PermissionRefusal dataClass="revenue-totals" />;
+  const reply = fixedReply(message);
+  if (reply === "gap") return <CatalogGap />;
+  if (reply === "refusal") return <PermissionRefusal dataClass="revenue-totals" />;
   const reads = message.parts.filter((part) => part.type === "data-catalog");
   const blocks = message.parts.flatMap((part) =>
     part.type === "data-blocks" ? part.data.blocks.map((block) => adapt(block, reads)) : [],

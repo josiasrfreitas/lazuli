@@ -127,17 +127,28 @@ void it("omits the tool for an empty listing and explains the lack of access", (
   assert.match(chatInstructions("2026-12-14", empty), /Sem acesso a dados/u);
 });
 void it("calls a missing financial cut a gap, and only a lack of revenue access a refusal", () => {
-  const refusal = /Sem acesso aos dados financeiros/u;
-  const gap = /Ainda não tenho esse recorte/u;
-  const admin = chatCatalog({ staffUser: SYSTEM_ADMIN }, memoryChatStore().readTool);
-  assert.doesNotMatch(chatInstructions("2026-12-14", admin), refusal);
-  assert.match(chatInstructions("2026-12-14", admin), gap);
-  const restricted = chatCatalog(
-    { staffUser: chatAccessFor(SYSTEM_ADMIN, "restricted-admin") },
-    memoryChatStore().readTool,
-  );
-  assert.match(chatInstructions("2026-12-14", restricted), refusal);
-  assert.doesNotMatch(chatInstructions("2026-12-14", restricted), gap);
+  const refusal = 'um único bloco text contendo exatamente "Sem acesso aos dados financeiros."';
+  const gap = 'um único bloco text contendo exatamente "Ainda não tenho esse recorte."';
+  function instructions(staffUser: StaffUser): string {
+    return chatInstructions("2026-12-14", chatCatalog({ staffUser }, memoryChatStore().readTool));
+  }
+  for (const role of ["SYSTEM_ADMIN", "ADMIN"] as const) {
+    const prompt = instructions({ ...SYSTEM_ADMIN, role });
+    assert.ok(prompt.includes(gap), role);
+    assert.doesNotMatch(prompt, /Sem acesso aos dados financeiros|pelo título/u);
+  }
+  for (const staff of [
+    chatAccessFor(SYSTEM_ADMIN, "restricted-admin"),
+    { ...SYSTEM_ADMIN, role: "COORDINATOR" as const },
+    { ...SYSTEM_ADMIN, role: "SECRETARY" as const },
+  ]) {
+    const prompt = instructions(staff);
+    assert.ok(prompt.includes(refusal), staff.role);
+    assert.doesNotMatch(prompt, /Ainda não tenho esse recorte/u);
+  }
+  const empty = instructions(TEACHER_FIXTURE);
+  assert.match(empty, /Sem acesso a dados/u);
+  assert.doesNotMatch(empty, /Ainda não tenho esse recorte|Sem acesso aos dados financeiros/u);
 });
 void it("never offers or runs pending reads for a chat administrator", async () => {
   const client = chatCatalog({ staffUser: SYSTEM_ADMIN }, memoryChatStore().readTool);

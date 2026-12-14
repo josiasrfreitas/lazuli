@@ -108,8 +108,8 @@ function financialRule(client: CatalogClient): string {
     .list("model")
     .items.some((item) => item.requires.includes("revenue-totals"));
   if (!readsRevenue)
-    return 'Se a pergunta for financeira, não consulte outros itens. Responda apenas "Sem acesso aos dados financeiros.", sem estimativas.';
-  return 'Se nenhum item oferece o recorte ou a medida pedida, não consulte um item parecido como se fosse a resposta. Responda só com um bloco text: "Ainda não tenho esse recorte." e cite até dois itens próximos pelo título.';
+    return 'Se a pergunta for financeira, não consulte outros itens. Responda com um único bloco text contendo exatamente "Sem acesso aos dados financeiros."';
+  return 'Se nenhum item oferece o recorte ou a medida pedida, não consulte outros itens. Responda com um único bloco text contendo exatamente "Ainda não tenho esse recorte."';
 }
 
 export function chatInstructions(today: string, client: CatalogClient): string {

@@ -32,7 +32,7 @@ import { elementsCopy } from "./copy";
 import motion from "./motion.module.css";
 
 import { AnswerActions } from "./message-actions";
-import { CatalogAnswer, isRevenueRefusal } from "./catalog-answer";
+import { CatalogAnswer, fixedReply } from "./catalog-answer";
 import copyPt from "../../i18n/pt";
 
 const Markdown = lazy(() => import("./markdown").then((module) => ({ default: module.Markdown })));
@@ -177,7 +177,6 @@ function answerBlock(
   part: ChatUIMessage["parts"][number],
   streaming: boolean,
 ): ReactElement | null {
-  if (isRevenueRefusal(part)) return null;
   if (part.type === "data-chart-placeholder")
     return (
       <Entering>
@@ -227,12 +226,14 @@ function Turn({
     ) : (
       <Question message={message} />
     );
-  const text = answerText(message);
+  const fixed = fixedReply(message);
+  const text = fixed ? "" : answerText(message);
   return (
     <Message>
       <MessageContent>
         <MessageHeader className="sr-only">{labCopy.assistant}</MessageHeader>
         {message.parts.map((part, index) => {
+          if (fixed) return null;
           const block = answerBlock(part, streaming);
           return block === null ? null : (
             // Each answer block rises into place as it arrives.
