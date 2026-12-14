@@ -234,3 +234,4 @@ export {
   supplementContractPerson,
   contractSupplementValue,
 } from "./contract-preview-person.js";
+export { planMetrics, atRisk, resolveSemesterId } from "./formation-risk.js";

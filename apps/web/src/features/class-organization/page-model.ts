@@ -1,4 +1,5 @@
 "use client";
+import { resolveSemesterId } from "@lazuli/domain";
 import { formatMessage } from "../../i18n/format-message";
 import copyPt from "../../i18n/pt";
 import { useState, type Dispatch, type SetStateAction } from "react";
@@ -131,24 +132,4 @@ function useSemesterData(selectedPeriod: string): SemesterData {
   return { periods, query, semesterId, today };
 }
 
-export function resolveSemesterId({
-  selectedPeriod,
-  periods,
-  today,
-}: {
-  selectedPeriod: string;
-  periods: RouterOutputs["semesterOrganization"]["semesters"];
-  today: string;
-}): string {
-  const current = periods.find(
-    (period) => dateOnly(period.startDate) <= today && dateOnly(period.endDate) >= today,
-  );
-  const period =
-    selectedPeriod === "proximo"
-      ? periods.findLast((candidate) => dateOnly(candidate.startDate) > today)
-      : (periods.find((candidate) => candidate.id === selectedPeriod) ??
-        current ??
-        periods.findLast((candidate) => dateOnly(candidate.endDate) >= today) ??
-        periods[0]);
-  return period?.id ?? "";
-}
+export { resolveSemesterId } from "@lazuli/domain";
