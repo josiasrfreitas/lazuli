@@ -25,6 +25,7 @@ import { DiscardRegistrationDialog } from "~/features/shared/discard-registratio
 import { InterestChoice } from "./candidate-fields";
 import { formatLabel } from "./labels";
 import type { VisitCalendarData, VisitViewProps } from "./visit-dialog";
+import { VisitConflict } from "./visit-conflict-notice";
 import styles from "./visit-dialog.module.css";
 
 export function TrialVisitDialogView({
@@ -33,6 +34,7 @@ export function TrialVisitDialogView({
   calendar,
   validation,
   actions,
+  availability,
 }: VisitViewProps): JSX.Element {
   return (
     <Dialog
@@ -43,7 +45,7 @@ export function TrialVisitDialogView({
     >
       <DialogPortal>
         <DialogBackdrop />
-        <DialogContent className="h-[85dvh] max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-[1224px]">
+        <DialogContent className="h-[85dvh] max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] md:w-[calc(100vw-2rem)] md:max-w-[1224px]">
           <DialogHeader className="flex-row flex-wrap items-baseline gap-x-3 gap-y-1">
             <DialogTitle>
               {input.previousVisitId ? copyPt.rescheduleTrial : copyPt.scheduleTrial}
@@ -51,7 +53,7 @@ export function TrialVisitDialogView({
             <DialogDescription>{input.candidate.fullName}</DialogDescription>
           </DialogHeader>
           <DialogBody ref={actions.errors.body} className="flex min-h-0 flex-col overflow-hidden">
-            <VisitForm {...{ input, state, calendar, validation, actions }} />
+            <VisitForm {...{ input, state, calendar, validation, actions, availability }} />
           </DialogBody>
         </DialogContent>
         {state.discarding && (
@@ -66,8 +68,8 @@ export function TrialVisitDialogView({
 }
 
 function VisitForm(props: VisitViewProps): JSX.Element {
-  const { state, validation, actions } = props;
-  const { errors, save } = actions;
+  const { state, actions } = props;
+  const { save } = actions;
   return (
     <form
       id="trial-schedule"
@@ -84,11 +86,6 @@ function VisitForm(props: VisitViewProps): JSX.Element {
       </p>
       <VisitCalendarSection {...props} />
       <VisitFooter {...props} />
-      {(validation.selectionError || errors.fields.schedule) && (
-        <p role="alert" className="text-caption text-destructive">
-          {validation.selectionError || errors.fields.schedule}
-        </p>
-      )}
       {save.error && <ToastAlert variant="destructive">{save.error.message}</ToastAlert>}
     </form>
   );
@@ -229,16 +226,19 @@ function VisitCalendarSection(props: VisitViewProps): JSX.Element {
 function VisitFooter(props: VisitViewProps): JSX.Element {
   const { state, calendar } = props;
   return (
-    <div className={styles.footer}>
-      {state.kind === "INTRODUCTION" ? (
-        <VisitTimes {...props} />
-      ) : (
-        <p className="min-w-0 text-sm">
-          {calendar.chosen
-            ? `${calendar.chosen.className} · ${formatDateOnlyBR(calendar.chosen.date)} · ${calendar.chosen.startTime}–${calendar.chosen.endTime} · ${formatLabel(calendar.chosen.format)}`
-            : copyPt.selectALessonToContinue}
-        </p>
-      )}
+    <div className={styles.footer} data-kind={state.kind}>
+      <div className={styles.selection}>
+        {state.kind === "INTRODUCTION" ? (
+          <VisitTimes {...props} />
+        ) : (
+          <p className="min-w-0 text-sm">
+            {calendar.chosen
+              ? `${calendar.chosen.className} · ${formatDateOnlyBR(calendar.chosen.date)} · ${calendar.chosen.startTime}–${calendar.chosen.endTime} · ${formatLabel(calendar.chosen.format)}`
+              : copyPt.selectALessonToContinue}
+          </p>
+        )}
+        <VisitConflict {...props} />
+      </div>
       <VisitButtons {...props} />
     </div>
   );

@@ -22,12 +22,13 @@ const props: ScheduleCalendarProps = {
   toolbar: false,
 };
 
-void test("loading preserves weekday headings and time slots, with a pencil instead of stale events", () => {
+void test("loading preserves weekday headings and time slots, with a skeleton sweep instead of stale events", () => {
   const html = renderToStaticMarkup(
     createElement(ScheduleCalendar, { ...props, status: "loading" }),
   );
   assert.match(html, /aria-busy="true"/);
-  assert.match(html, /lz-pencil-loader/);
+  assert.match(html, /class="lz-calendar-loading" role="status"/);
+  assert.doesNotMatch(html, /lz-pencil-loader/);
   assert.match(html, /Carregando agenda/);
   assert.equal((html.match(/class="rbc-header[" ]/g) ?? []).length, 7);
   assert.match(html, />08:00</);
@@ -40,5 +41,5 @@ void test("ready calendars display the returned events without a loading indicat
   const html = renderToStaticMarkup(createElement(ScheduleCalendar, { ...props, status: "ready" }));
   assert.match(html, /aria-busy="false"/);
   assert.match(html, /Reunião pedagógica/);
-  assert.doesNotMatch(html, /lz-pencil-loader/);
+  assert.doesNotMatch(html, /lz-calendar-loading/);
 });

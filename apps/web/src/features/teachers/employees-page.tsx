@@ -4,22 +4,10 @@ import copyPt from "../../i18n/pt";
 import { useState, type ReactElement } from "react";
 import type { RouterOutputs } from "@lazuli/api";
 import type { DataTableColumn, DataTableState } from "@lazuli/ui";
+import { useRouter } from "next/navigation";
+import { IntentLink } from "~/components/intent-link";
 import { Plus } from "lucide-react";
-import {
-  Button,
-  DataTable,
-  DataTablePage,
-  TableFilters,
-  type TableFilterField,
-  Dialog,
-  DialogPortal,
-  DialogBackdrop,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-  DialogFooter,
-} from "@lazuli/ui";
+import { Button, DataTable, DataTablePage, TableFilters, type TableFilterField } from "@lazuli/ui";
 import { studentPaginationPolicy } from "@lazuli/validators";
 import { trpc } from "~/lib/trpc";
 import { useUrlPagination, tablePaginationPropsFor } from "~/lib/pagination";
@@ -30,7 +18,8 @@ import { TableSearch } from "~/components/table-search";
 
 export function EmployeesPage(): ReactElement {
   const [search, setSearch] = useState("");
-  const [selected, setSelected] = useState<string | null>(null);
+  const router = useRouter();
+  const [creating, setCreating] = useState(false);
   const pagination = useUrlPagination(studentPaginationPolicy);
   const { areas, profile, fields, clearFilters } = useEmployeeFilters(() => pagination.setPage(1));
   const query = trpc.employees.list.useQuery({
@@ -61,7 +50,7 @@ export function EmployeesPage(): ReactElement {
               />
             </div>
             <TableFilters fields={fields} onClearAll={clearFilters} />
-            <Button size="compact-responsive" onClick={() => setSelected("new")}>
+            <Button size="compact-responsive" onClick={() => setCreating(true)}>
               <Plus />
               {copyPt.newStaffMember}
             </Button>
@@ -71,8 +60,8 @@ export function EmployeesPage(): ReactElement {
         <DataTable
           errorTitle="Não foi possível carregar os colaboradores"
           label={copyPt.staff}
-          columns={employeeColumns({ setSelected, today: data?.today ?? "" })}
-          onRowClick={(row) => setSelected(row.id)}
+          columns={employeeColumns(data?.today ?? "")}
+          onRowClick={(row) => router.push(`/colaboradores/${row.id}`)}
           state={employeeState({
             data,
             filtered: Boolean(search || areas.length > 0 || profile.length > 0),
@@ -89,10 +78,7 @@ export function EmployeesPage(): ReactElement {
           }}
         />
       </DataTablePage>
-      {selected === "new" && <TeacherDialog onClose={() => setSelected(null)} />}
-      {selected && selected !== "new" && (
-        <EditEmployee key={selected} id={selected} close={() => setSelected(null)} />
-      )}
+      {creating && <TeacherDialog employeeRecord onClose={() => setCreating(false)} />}
     </>
   );
 }
@@ -112,26 +98,16 @@ function employeeState({
   if (data.rows.length > 0) return { kind: "data", rows: data.rows };
   return { kind: filtered ? "noResults" : "empty" };
 }
-function employeeColumns({
-  setSelected,
-  today,
-}: {
-  setSelected: (id: string) => void;
-  today: string;
-}): DataTableColumn<EmployeeRow>[] {
+function employeeColumns(today: string): DataTableColumn<EmployeeRow>[] {
   return [
     {
       id: "name",
       header: copyPt.name,
       width: "wide",
       cell: (row) => (
-        <button
-          type="button"
-          className="text-left font-medium hover:underline"
-          onClick={() => setSelected(row.id)}
-        >
+        <IntentLink className="font-medium hover:underline" href={`/colaboradores/${row.id}`}>
           {row.name}
-        </button>
+        </IntentLink>
       ),
     },
     {
@@ -158,39 +134,6 @@ function employeeColumns({
     },
   ];
 }
-function EditEmployee({ id, close }: { id: string; close: () => void }): ReactElement {
-  const query = trpc.employees.byId.useQuery({ id });
-  if (query.data) return <TeacherDialog teacher={query.data} onClose={close} />;
-  return (
-    <Dialog
-      open
-      onOpenChange={(open) => {
-        if (!open) close();
-      }}
-    >
-      <DialogPortal>
-        <DialogBackdrop />
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{copyPt.membershipOfTheEmployee}</DialogTitle>
-            <DialogDescription role="status">
-              {query.error ? query.error.message : copyPt.openingARecord}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="secondary" onClick={close}>
-              {copyPt.close}
-            </Button>
-            {query.error && (
-              <Button onClick={() => void query.refetch()}>{copyPt.tryAgain2}</Button>
-            )}
-          </DialogFooter>
-        </DialogContent>
-      </DialogPortal>
-    </Dialog>
-  );
-}
-
 type EmployeeFilters = {
   areas: (keyof typeof AREA_LABELS)[];
   profile: string[];

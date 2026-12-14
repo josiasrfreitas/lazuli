@@ -1,4 +1,5 @@
 import {
+  useEffect,
   useReducer,
   useRef,
   useState,
@@ -7,6 +8,9 @@ import {
   type SetStateAction,
 } from "react";
 import type { RouterInputs } from "@lazuli/api";
+import { addCalendarMonths } from "@lazuli/domain";
+import { formatDateOnlyBR, toDateOnlySaoPaulo } from "~/lib/format";
+import { parseDateBR } from "~/lib/masks";
 import type { SearchSelectOption } from "@lazuli/ui";
 import type { IntakePendingItem } from "./new-student-save";
 import { useContractFormState, useContractOffer } from "~/features/contracts/new-contract-state";
@@ -154,6 +158,23 @@ export type EnrollmentContract = {
   setContractEntry: Dispatch<SetStateAction<SetupStep | undefined>>;
 };
 
+/**
+ * The first charge falls a month after enrollment, never before the contract starts. It is set once;
+ * staff edits are kept.
+ */
+function useDefaultFirstDueDate(
+  open: boolean,
+  { fields, change }: Pick<ReturnType<typeof useContractFormState>, "fields" | "change">,
+): void {
+  const start = parseDateBR(fields.firstDueDate);
+  const unset = fields.billingFirstDueDate === undefined;
+  useEffect(() => {
+    if (!open || !unset || !start) return;
+    const nextMonth = addCalendarMonths(toDateOnlySaoPaulo(new Date()), 1);
+    change("billingFirstDueDate", formatDateOnlyBR(nextMonth > start ? nextMonth : start));
+  }, [open, unset, start, change]);
+}
+
 export function useEnrollmentContract(
   flow: EnrollmentFlow,
   contractStart: string | undefined,
@@ -169,6 +190,7 @@ export function useEnrollmentContract(
       contractState.change(...args);
     },
   };
+  useDefaultFirstDueDate(contractOpen, contractState);
   const offer = useContractOffer(contractOpen, contract.setSuggestedMonthlyAmount);
   const [contractEntry, setContractEntry] = useState<SetupStep | undefined>();
   return { contract, offer, contractEntry, setContractEntry };

@@ -12,6 +12,7 @@ const renewalInclude = {
       name: true,
       documentType: true,
       documentNumber: true,
+      additionalRg: true,
       phone: true,
       email: true,
     },

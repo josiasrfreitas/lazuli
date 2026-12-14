@@ -1,5 +1,4 @@
 import { sql } from "kysely";
-import { saoPauloDateOnly } from "@lazuli/domain";
 import type { FinanceDatabase } from "./shared.js";
 import { ledgerQuery } from "./installments-query.js";
 import type { Row } from "../../catalog/definition.js";
@@ -43,10 +42,10 @@ const measures = {
 };
 
 export async function readReceivablesDataset(tx: FinanceDatabase): Promise<Row[]> {
-  const request = datasetRequestFor(tx);
+  const { request, today } = datasetRequestFor(tx);
   const ledger = ledgerQuery({
     kysely: tx.$kysely,
-    businessDate: saoPauloDateOnly(new Date()),
+    businessDate: today,
     search: undefined,
   });
   const groups = request.groupBy.map((key) => dimensions[key]);

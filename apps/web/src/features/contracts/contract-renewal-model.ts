@@ -9,6 +9,7 @@ import { maskDateBR, parseDateBR } from "~/lib/masks";
 import {
   emptyContractFields,
   contractInputFromFields,
+  payerDocumentFields,
   type ContractFields,
 } from "~/features/contracts/contract-form-model";
 import {
@@ -148,8 +149,7 @@ function initialRenewalFields(data: RenewalTerms): ContractFields {
     payerId: data.payer.id,
     payerLabel: data.payer.name,
     payerName: data.payer.name,
-    payerDocumentType: data.payer.documentType ?? "",
-    payerDocumentNumber: data.payer.documentNumber ?? "",
+    ...payerDocumentFields(data.payer),
     payerPhone: data.payer.phone ?? "",
     payerEmail: data.payer.email ?? "",
     monthlyAmount: (data.baseMonthlyAmountCents / CENTS_PER_REAL).toFixed(2),
@@ -170,8 +170,7 @@ function renewalPayerFields(data: RenewalTerms): Partial<ContractFields> {
     payerId: data.payer.id,
     payerLabel: data.payer.name,
     payerName: data.payer.name,
-    payerDocumentType: data.payer.documentType ?? "",
-    payerDocumentNumber: data.payer.documentNumber ?? "",
+    ...payerDocumentFields(data.payer),
     payerPhone: data.payer.phone ?? "",
     payerEmail: data.payer.email ?? "",
   };

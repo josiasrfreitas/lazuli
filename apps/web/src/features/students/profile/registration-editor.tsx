@@ -12,7 +12,7 @@ import {
 import { ToastAlert, Button, Field, Input, Label, Textarea } from "@lazuli/ui";
 import { studentUpdateContactInputSchema } from "@lazuli/validators";
 import { trpc } from "~/lib/trpc";
-import { maskDateBR, maskPhoneBR, parseDateBR } from "~/lib/masks";
+import { maskCpfBR, maskRgBR, maskDateBR, maskPhoneBR, parseDateBR } from "~/lib/masks";
 import { formatDateOnlyBR } from "~/lib/format";
 import { registrationDocuments } from "../registration-documents";
 import type { StudentProfile } from "./logic";
@@ -357,6 +357,8 @@ function editorInputMode(name: string): "tel" | "numeric" | "email" | "text" {
 }
 
 function normalizeEditorValue(name: string, value: string): string {
+  if (name === "rg") return maskRgBR(value);
+  if (name === "cpf") return maskCpfBR(value);
   if (name === "phone") return maskPhoneBR(value);
   if (name === "birthDate") return maskDateBR(value);
   return value;
@@ -387,7 +389,7 @@ function EditorTextField({
         autoComplete="off"
         size="sm"
         placeholder={FIELDS[name]![1]}
-        value={values[name] ?? ""}
+        value={normalizeEditorValue(name, values[name] ?? "")}
         invalid={Boolean(errors[name])}
         aria-describedby={errors[name] ? `registration-error-${name}` : undefined}
         inputMode={editorInputMode(name)}

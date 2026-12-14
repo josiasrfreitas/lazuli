@@ -77,6 +77,8 @@
 @media (max-width: 900px) {
   .documentLayout[data-open="true"] {
     flex-direction: column;
+    margin-inline: -1.5rem;
+    padding-inline: 1.5rem;
     overflow-y: auto;
   }
   .documentLayout[data-open="true"] > :first-child {
@@ -111,5 +113,16 @@
   .stepTransition,
   .documentLayout :global([data-intake-body]) {
     animation: none;
+  }
+}
+
+@media (min-width: 901px) and (max-width: 1100px) {
+  .documentLayout[data-open="true"] .contactDocuments {
+    grid-template-columns: 8rem 7rem 8.5rem minmax(0, 1fr);
+  }
+}
+@media (min-width: 901px) and (max-width: 980px) {
+  .documentLayout[data-open="true"] .contactDocuments {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }

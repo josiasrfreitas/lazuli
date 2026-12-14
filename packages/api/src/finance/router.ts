@@ -622,10 +622,10 @@ export const financeRouter = router({
       }),
     ),
   receivablesSnapshot: totalsProcedure.query(({ ctx }) =>
-    finance(ctx.db, ctx.staffUser.id).receivablesSnapshot(),
+    finance(ctx.db, ctx.staffUser.id).receivablesSnapshot(ctx.now ?? new Date()),
   ),
   overdueList: contractsProcedure.query(({ ctx }) =>
-    finance(ctx.db, ctx.staffUser.id).overdueList(),
+    finance(ctx.db, ctx.staffUser.id).overdueList(ctx.now ?? new Date()),
   ),
   installments: contractsProcedure
     .input(financeInstallmentsInputSchema)

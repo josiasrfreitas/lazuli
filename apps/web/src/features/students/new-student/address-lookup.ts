@@ -5,7 +5,7 @@ import { trpc } from "~/lib/trpc";
 import type { AddressFields } from "./reducer";
 
 const ADDRESS_SEARCH_DELAY_MS = 350;
-const MIN_ADDRESS_QUERY_LENGTH = 3;
+export const MIN_ADDRESS_QUERY_LENGTH = 3;
 
 type LookupArgs = {
   address: AddressFields;
@@ -21,7 +21,6 @@ export type AddressLookup = {
   searching: boolean;
   loading: boolean;
   failed: boolean;
-  searchFailed: boolean;
   resolving: boolean;
   message: string;
   select: (placeId: string) => Promise<void>;
@@ -50,12 +49,11 @@ function lookupDisplay({
   isFetching: boolean;
   isError: boolean;
   isPending: boolean;
-}): Pick<AddressLookup, "options" | "loading" | "failed" | "searchFailed" | "resolving"> {
+}): Pick<AddressLookup, "options" | "loading" | "failed" | "resolving"> {
   return {
     options: searching && current ? (options ?? []) : [],
     loading: searching && (!current || isFetching || isPending),
     failed: searching && current && isError,
-    searchFailed: searching && isError,
     resolving: isPending,
   };
 }
@@ -99,10 +97,11 @@ export function useAddressLookup(args: LookupArgs): AddressLookup {
     return () => clearTimeout(timer);
   }, [query]);
   const search = trpc.addresses.search.useQuery(
-    { query: debounced },
+    { query: query.trim() },
     {
       enabled:
         searching && debounced.length >= MIN_ADDRESS_QUERY_LENGTH && query.trim() === debounced,
+      trpc: { abortOnUnmount: true },
       retry: false,
       gcTime: 0,
       staleTime: 0,
@@ -112,7 +111,7 @@ export function useAddressLookup(args: LookupArgs): AddressLookup {
   const resolve = trpc.addresses.resolve.useMutation();
   const current = query.trim() === debounced;
   const display = lookupDisplay({
-    searching,
+    searching: searching && query.trim().length >= MIN_ADDRESS_QUERY_LENGTH,
     current,
     options: search.data,
     isFetching: search.isFetching,
