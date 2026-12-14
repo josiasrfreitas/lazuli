@@ -97,6 +97,13 @@ const selectors: Record<Form, string> = {
   histogram: ".recharts-bar",
   cohort: "td svg",
 };
+function assertDiscreteLine(host: HTMLElement): void {
+  const path = host.querySelector(selectors.line)?.getAttribute("d") ?? "";
+  assert.doesNotMatch(path, /[CQ]/u);
+  assert.equal(host.querySelectorAll(".recharts-line-dot").length, 5);
+  assert.equal(path.split("M").length, 3);
+}
+
 for (const form of Object.keys(examples) as Form[]) {
   void it("renders " + form + " and sorts its accessible table", () => {
     const host = document.createElement("div");
@@ -106,11 +113,7 @@ for (const form of Object.keys(examples) as Form[]) {
       act(() => root.render(createElement(Answer, { form, result: examples[form].result })));
       assert.equal(host.querySelector("section")?.dataset.form, form);
       assert.ok(host.querySelector(selectors[form]));
-      if (form === "line") {
-        assert.doesNotMatch(host.querySelector(selectors.line)?.getAttribute("d") ?? "", /[CQ]/u);
-        assert.equal(host.querySelectorAll(".recharts-line-dot").length, 5);
-        assert.equal(host.querySelector(selectors.line)?.getAttribute("d")?.split("M").length, 3);
-      }
+      if (form === "line") assertDiscreteLine(host);
       if (form === "multiples") assert.equal(host.querySelectorAll("figure").length, 2);
       const table = form === "pivot" || form === "table" ? host : host.querySelector("details")!;
       const button = table.querySelector("th button")!;

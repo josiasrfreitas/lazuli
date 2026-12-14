@@ -171,6 +171,28 @@ function periodAxis(input: {
   };
 }
 
+function BlockTooltip({
+  block,
+  columns,
+}: {
+  block: ChartBlock;
+  columns: readonly ResultColumn[];
+}): ReactElement {
+  return (
+    <Tooltip
+      contentStyle={TOOLTIP_STYLE}
+      cursor={{ fill: "var(--muted)", fillOpacity: 0.5 }}
+      formatter={(value, name) => tooltipValue({ block, columns, value, name })}
+      labelFormatter={(value) =>
+        formatValue({
+          value: typeof value === "string" ? value : "",
+          type: columnType(columns, block.category),
+        })
+      }
+    />
+  );
+}
+
 export function BlockChart({
   block,
   columns,
@@ -226,17 +248,7 @@ export function BlockChart({
               {...axisProps(columnType(columns, right.column))}
             />
           ) : null}
-          <Tooltip
-            contentStyle={TOOLTIP_STYLE}
-            cursor={{ fill: "var(--muted)", fillOpacity: 0.5 }}
-            formatter={(value, name) => tooltipValue({ block, columns, value, name })}
-            labelFormatter={(value) =>
-              formatValue({
-                value: typeof value === "string" ? value : "",
-                type: columnType(columns, block.category),
-              })
-            }
-          />
+          <BlockTooltip block={block} columns={columns} />
           {block.series.map((series, index) => (
             <Series
               animate={animate}
