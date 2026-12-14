@@ -70,7 +70,7 @@ export const parcela = {
       "Saldo cobrável",
       "money",
       "sum",
-      "Previsto menos baixas líquidas, sem saldo negativo",
+      "Saldo atual por vencimento, mínimo zero. Baixas líquidas posteriores ao recorte também reduzem o saldo. Não reconstitui posição histórica.",
       sql<number>`(coalesce(sum(saldo),0)/100.0)::float8`,
     ]),
     measure("parcela.parcelas", [
@@ -91,7 +91,7 @@ export const parcela = {
       "Ticket médio mensal por pagador",
       "money",
       "ratio",
-      terms["Ticket médio / receita por aluno"].description,
+      terms["Ticket médio por pagador"].description,
       sql<number>`round(sum(previsto)/(100.0*nullif(count(distinct payer_id),0)),2)::float8`,
     ]),
   ],

@@ -15,13 +15,14 @@ export function canonical(key: z.output<typeof dimension>): (typeof dimensions)[
 const measure = names(measures);
 const unique = (items: string[]): boolean => new Set(items).size === items.length;
 const maxFilters = 2;
+const maxDimensions = 6;
 export const schema = z
   .object({
     dataset: z.literal(receivables.dataset),
     measures: z.array(measure).min(1).max(measures.length).refine(unique),
     groupBy: z
       .array(dimension)
-      .max(dimensions.length)
+      .max(maxDimensions)
       .refine((keys) => unique(keys.map((key) => canonical(key)))),
     period: monthRange.optional(),
     filters: z

@@ -49,8 +49,12 @@ void after(async () => {
   await db.$disconnect();
 });
 const period = { from: "2020-01", to: "2020-02" };
-async function run(input: JsonValue): Promise<Extract<CatalogResult, { status: "ok" }>> {
-  const result = await runDataset({ db, client: "chat", staffUser: staff("ADMIN") }, input);
+async function run(
+  input: JsonValue,
+  clock = now,
+): Promise<Extract<CatalogResult, { status: "ok" }>> {
+  const session = { db, client: "chat", staffUser: staff("ADMIN"), now: clock } as const;
+  const result = await runDataset(session, input);
   assert.equal(result.status, "ok");
   return result;
 }
@@ -315,4 +319,49 @@ void it("keeps the chat billing alias and restricts mixed student results to mat
   assert.equal(student.rows[0]?.aluno_id, orders[0]!.studentIds[0]);
   const totals = await run({ ...questions[2]!.input, groupBy: [] });
   assert.deepEqual(totals.rows, [{ "parcela.previsto": 1000, "chamada.frequencia": 80 }]);
+});
+
+void it("rejects mixed filtered scalars and keeps a zero finance total and empty grouped result", async () => {
+  const { orders } = await seed();
+  const paid = { ...debt, filters: [{ column: "situacao", operator: "eq", value: "PAID" }] };
+  const mixed = { ...paid, measures: [...debt.measures, "chamada.frequencia", "matricula.ativos"] };
+  const result = await runDataset({ db, client: "chat", staffUser: staff("ADMIN") }, mixed);
+  assert.equal(result.status, "invalid");
+  const standalone = await run(paid);
+  assert.deepEqual(standalone.rows, [
+    { "parcela.saldo": 0, "parcela.parcelas": 0, "parcela.pagadores": 0 },
+  ]);
+  const empty = await run({ ...mixed, groupBy: ["turma"] });
+  assert.deepEqual(empty.rows, []);
+  const selected = await run({
+    ...mixed,
+    groupBy: ["turma"],
+    filters: [{ column: "pagador", operator: "eq", value: orders[0]!.payerId }],
+  });
+  assert.equal(selected.rows[0]?.["parcela.pagadores"], 1);
+  assert.equal(selected.rows[0]?.["chamada.frequencia"], 80);
+  assert.equal(selected.rows[0]?.["matricula.ativos"], 5);
+});
+
+void it("caps attendance by São Paulo day but includes later allocations on the due-month ledger", async () => {
+  await seed();
+  const input = {
+    dataset: "recebiveis",
+    period,
+    groupBy: [],
+    measures: ["chamada.marcacoes", "parcela.saldo", "parcela.previsto"],
+  };
+  const early = await run(input, new Date("2020-02-10T02:59:59Z"));
+  const late = await run(input, new Date("2020-02-10T03:00:00Z"));
+  assert.deepEqual(early.rows, [
+    { "chamada.marcacoes": 5, "parcela.saldo": 975, "parcela.previsto": 1000 },
+  ]);
+  assert.deepEqual(late.rows, [
+    { "chamada.marcacoes": 10, "parcela.saldo": 975, "parcela.previsto": 1000 },
+  ]);
+  const vacation = await run(
+    { dataset: "recebiveis", groupBy: [], measures: ["matricula.ativos"] },
+    new Date("2020-07-01T12:00:00Z"),
+  );
+  assert.deepEqual(vacation.rows, [{ "matricula.ativos": 0 }]);
 });

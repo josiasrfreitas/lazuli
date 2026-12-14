@@ -47,10 +47,10 @@ export const chamada = {
       sql<number>`count(*)::int`,
     ]),
     measure("chamada.frequencia", [
-      "Frequência (%)",
+      "Frequência bruta (%)",
       "ratio",
       "ratio",
-      terms["Frequência / presença"].description,
+      terms["Frequência bruta"].description,
       sql<number>`round(100.0*sum(presente)/nullif(count(*),0),2)::float8`,
     ]),
   ],

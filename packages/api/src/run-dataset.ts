@@ -8,7 +8,7 @@ import type { DatasetRequest } from "./catalog/datasets/receivables.js";
 import type { JsonValue } from "./catalog/definition.js";
 import type { CatalogResult, CatalogSession } from "./catalog/run.js";
 
-type Session = Pick<CatalogSession, "staffUser" | "client"> & { db: DatabaseClient };
+type Session = Pick<CatalogSession, "staffUser" | "client"> & { db: DatabaseClient; now?: Date };
 
 // A finance call cannot substitute an outer client, another transaction or a different request.
 const authorized = new WeakMap<object, DatasetRequest>();
@@ -29,7 +29,7 @@ export async function runDataset(session: Session, input: JsonValue): Promise<Ca
       if (!("ledger" in request)) {
         const rows = await readFacts({
           db: tx.$kysely,
-          today: saoPauloDateOnly(new Date()),
+          today: saoPauloDateOnly(session.now ?? new Date()),
           request,
         });
         return projectFacts(request, rows);

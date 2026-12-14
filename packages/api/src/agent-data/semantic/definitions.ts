@@ -3,62 +3,67 @@ export const proposed = "padrão proposto, a revisar pelo dono";
 export const terms = {
   "Aluno ativo": {
     description:
-      "Aluno distinto com matrícula e semestre vigentes no corte, sem pausa ou saída agendada já efetiva",
+      "Aluno distinto na escola ou em cada turma, com semestre e matrícula vigentes, entrada inclusiva e saída exclusiva. Excluir CORRECTION e pausa ou saída agendada efetiva. Sem período, usar hoje mesmo por mês. Com período, usar o fim de cada intervalo até hoje. Comparar classTickets na mesma data, pois pode ancorar no semestre próximo nas férias, manter correções e exibir turmas vazias.",
     status: proposed,
   },
   "Evasão / churn": {
     description:
-      "Saída por abandono ou ausência no período seguinte após 60 dias, sem transferências",
+      "Abandono ou ausência de retorno até 60 dias após o início do período seguinte, sem contar transferências. schoolRetention mede abandono da coorte inicial até o corte e usa SemesterPlacement para renovação.",
     status: proposed,
   },
   "Retenção / rematrícula / continuidade": {
     description:
-      "Ativos no fim com nova matrícula até 60 dias após início seguinte / ativos no fim",
+      "Ativos no fim que retornam à escola até 60 dias após o início seguinte / ativos no fim. A retenção pedagógica pode incluir conclusões e transferências do último dia. Continuidade escolar independe de renovação contratual.",
     status: proposed,
   },
   Receita: {
     description:
-      "Previsto em reais por vencimento, com ajustes e sem dispensas. Caixa em série separada",
+      "Previsto em reais por vencimento, inclusive nas férias, com ajustes e sem dispensas. Excluir pedido cancelado, pedido ou pagador excluído. parcelas_vencidas e posicao_recebiveis podem incluir pedidos ou pagadores excluídos. Caixa segue a data do movimento.",
     status: proposed,
   },
   Inadimplência: {
     description:
-      "Saldo positivo após vencimento de parcela ativa não dispensada / previsto do recorte",
+      "Saldo vencido atual / previsto total do recorte. O complemento da taxa de cobrança da tela usa apenas vencimentos maturados.",
     status: proposed,
   },
-  "Ticket médio / receita por aluno": {
-    description: "Previsto mensal dividido por pagadores distintos no recorte",
+  "Ticket médio por pagador": {
+    description:
+      "Previsto mensal / pagadores distintos. Dois alunos de R$ 100 com um pagador dão R$ 200. Receita por aluno usa alunos distintos. classTickets divide mensalidades contratuais atribuídas pelos ativos da turma.",
     status: proposed,
   },
   "Ocupação / utilização de turma": {
-    description: "Matrículas vigentes / capacidade na data de corte",
+    description:
+      "Alunos ativos distintos da turma / capacidade na mesma data de corte de matrícula.",
     status: proposed,
   },
   "Lead / interessado / lead qualificado / conversão": {
     description:
-      "Oportunidade por candidato, qualificada após contato, convertida na matrícula vinculada",
+      "Oportunidade de entrada ou nova colocação, inclusive para aluno existente. Propõe-se qualificar após contato e converter pela matrícula vinculada.",
     status: proposed,
   },
   "Novo aluno vs. rematrícula vs. reativação": {
     description:
-      "Primeira entrada histórica, continuidade no período seguinte ou retorno após intervalo",
+      "Primeira entrada histórica na escola, continuidade no período seguinte mesmo trocando de turma ou retorno após intervalo.",
     status: proposed,
   },
   "Aprovado / reprovado / saiu": {
-    description: "Resultado registrado da etapa, saída separada, sem nota é pendência",
+    description:
+      "Preservar a decisão acadêmica registrada e separar saída. Sem nota nem decisão, assumir continuidade sem registro acadêmico. Nunca inferir reprovação.",
     status: proposed,
   },
-  "Frequência / presença": {
-    description: "Presenças / marcações confirmadas válidas, sem compensação",
+  "Frequência bruta": {
+    description:
+      "Presenças / marcações confirmadas válidas até hoje em São Paulo, sem aulas canceladas nem reposições. Exigir matrícula vigente na aula, como nos indicadores pedagógicos. A série anual por turma pode manter o dia da saída. Frequência compensada credita minutos em separado e preserva faltas.",
     status: proposed,
   },
   "Health score / risco": {
     description:
-      "Usar componentes e pesos versionados do indicador da escola, preservar avaliação manual separada",
+      "Proposta sem cálculo nestes fatos. Usar pesos versionados do indicador da escola e preservar a avaliação manual separada.",
     status: proposed,
   },
   "Margem / custo por aluno": {
-    description: "Previsto menos despesa por competência rateada por aluno-dia",
+    description:
+      "Proposta sem cálculo nestes fatos. Previsto menos despesa por competência rateada por aluno-dia.",
     status: proposed,
   },
   "Período letivo e mês de competência": {
@@ -70,7 +75,8 @@ export const terms = {
     status: proposed,
   },
   "Origem do lead": {
-    description: "LeadSource declarado na oportunidade, OTHER separado sem texto",
+    description:
+      "Categoria LeadSource da oportunidade. Manter origem ausente separada de Outro (OTHER), sem enviar texto de detalhe.",
     status: proposed,
   },
   "Horário de negócio": {

@@ -32,7 +32,7 @@ export const dimensions = [
   dimension("situacao", [
     "Situação",
     "category",
-    "Situação da parcela na data de negócio, conforme o financeiro",
+    "Situação no dia de negócio com baixas atuais. Atraso exige vencimento anterior ao dia e saldo positivo.",
   ]),
   dimension("pagador", [
     "Pagador",

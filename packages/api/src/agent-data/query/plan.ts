@@ -8,8 +8,11 @@ export function supported(input: FactRequest): boolean {
   if (input.sort && !selected.includes(input.sort.column)) return false;
   if (input.measures.includes("parcela.ticket") && !input.groupBy.includes("mes")) return false;
   const sources = selectedFacts(input);
-  if (input.filters.length > 0 && !sources.some((source) => source.name === "parcela"))
-    return false;
+  if (input.filters.length > 0) {
+    if (!sources.some((source) => source.name === "parcela")) return false;
+    // A scalar aggregate always produces a row, even if no charge matches the predicate.
+    if (sources.length > 1 && input.groupBy.length === 0) return false;
+  }
   return sources.every((source) =>
     input.groupBy.every((key) => source.dimensions.some((item) => item.name === canonical(key))),
   );
