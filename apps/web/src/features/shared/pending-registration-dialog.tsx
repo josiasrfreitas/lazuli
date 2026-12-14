@@ -61,7 +61,7 @@ function activeSurface(anchor: HTMLElement | null): HTMLElement | null {
   const own = anchor?.closest<HTMLElement>(SURFACE_SELECTOR);
   if (own) return own;
   const open = [...document.querySelectorAll<HTMLElement>(SURFACE_SELECTOR)].filter(
-    (surface) => !surface.hasAttribute("data-ending-style"),
+    (surface) => !Object.hasOwn(surface.dataset, "endingStyle"),
   );
   return open.at(-1) ?? null;
 }

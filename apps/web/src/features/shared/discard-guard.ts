@@ -17,6 +17,10 @@ export const MEANINGFUL_TEXT_LENGTH = 3;
 const TEXT_INPUT_TYPES = new Set(["", "text", "email", "tel", "url", "number"]);
 const FIELD_SELECTOR = "input, textarea, [contenteditable='true']";
 
+function wordLength(value: string): number {
+  return value.match(WORD_CHARACTER)?.length ?? 0;
+}
+
 /** Counts the letters and digits that differ between two values, ignoring a shared prefix/suffix. */
 export function changedWordCharacters(before: string, after: string): number {
   if (before === after) return 0;
@@ -29,8 +33,8 @@ export function changedWordCharacters(before: string, after: string): number {
     endBefore -= 1;
     endAfter -= 1;
   }
-  const removed = before.slice(start, endBefore).match(WORD_CHARACTER)?.length ?? 0;
-  const added = after.slice(start, endAfter).match(WORD_CHARACTER)?.length ?? 0;
+  const removed = wordLength(before.slice(start, endBefore));
+  const added = wordLength(after.slice(start, endAfter));
   return Math.max(removed, added);
 }
 
@@ -40,8 +44,7 @@ export function changedWordCharacters(before: string, after: string): number {
  */
 export function isMeaningfulEdit(
   before: string,
-  after: string,
-  kind: "text" | "decimal" = "text",
+  { after, kind = "text" }: { after: string; kind?: "text" | "decimal" },
 ): boolean {
   if (kind === "decimal") return before.trim() !== after.trim();
   return changedWordCharacters(before, after) >= MEANINGFUL_TEXT_LENGTH;
@@ -92,7 +95,8 @@ export function hasMeaningfulInput(container: ParentNode): boolean {
     if (!isTextField(element)) continue;
     const before = initialValues.get(element);
     if (before === undefined) continue;
-    if (isMeaningfulEdit(before, fieldValue(element), fieldKind(element))) return true;
+    if (isMeaningfulEdit(before, { after: fieldValue(element), kind: fieldKind(element) }))
+      return true;
   }
   return false;
 }
