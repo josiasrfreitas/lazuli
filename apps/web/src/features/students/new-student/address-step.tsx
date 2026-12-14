@@ -1,7 +1,7 @@
 import copyPt from "../../../i18n/pt";
-import { useEffect, useRef, useState, type ReactElement } from "react";
-import { ToastAlert, Field, FormRow, FormSection, Input, Label, SearchSelect } from "@lazuli/ui";
-import { useAddressLookup, type AddressLookup } from "./address-lookup";
+import { useEffect, useRef, type ReactElement } from "react";
+import { Field, FormRow, FormSection, Input, Label, SearchSelect } from "@lazuli/ui";
+import { MIN_ADDRESS_QUERY_LENGTH, useAddressLookup, type AddressLookup } from "./address-lookup";
 import type { AddressFields } from "./reducer";
 
 const EMPTY: AddressFields = {
@@ -22,7 +22,6 @@ const FIELDS = {
   state: ["UF", copyPt.eGAl],
   postalCode: ["CEP", "00000-000"],
 } as const;
-const MIN_ADDRESS_QUERY_LENGTH = 3;
 const POSTAL_CODE_LENGTH = 8;
 const MAX_POSTAL_INPUT_LENGTH = 9;
 const MAX_ADDRESS_LENGTH = 200;
@@ -125,14 +124,19 @@ function AddressSearchRow({
           name="address.street"
           placeholder={copyPt.enterStreetZipCodeOrPartAddress}
           value={null}
-          resultsOnly
           query={lookup.query}
           options={lookup.options}
-          minQueryLength={MIN_ADDRESS_QUERY_LENGTH}
+          minQueryLength={1}
           loading={lookup.loading}
           failed={lookup.failed}
           disabled={lookup.resolving}
-          emptyMessage=""
+          emptyMessage={
+            lookup.searching
+              ? lookup.query.trim().length < MIN_ADDRESS_QUERY_LENGTH
+                ? copyPt.typeAtLeastThreeCharactersToSearch
+                : copyPt.noAddressFoundFillBelow
+              : ""
+          }
           onQueryChange={lookup.changeQuery}
           onSelect={(option) => {
             void lookup.select(option.id);
@@ -146,10 +150,6 @@ function AddressSearchRow({
 }
 
 function AddressStatus({ lookup }: { lookup: AddressLookup }): ReactElement {
-  const [showSearchFailure, setShowSearchFailure] = useState(false);
-  useEffect(() => {
-    if (lookup.searchFailed) setShowSearchFailure(true);
-  }, [lookup.searchFailed]);
   return (
     <>
       {lookup.resolving && (
@@ -157,10 +157,10 @@ function AddressStatus({ lookup }: { lookup: AddressLookup }): ReactElement {
           {copyPt.loadingAddress}
         </p>
       )}
-      {showSearchFailure && (
-        <ToastAlert variant="warning">
+      {lookup.failed && (
+        <p role="status" className="text-caption text-muted-foreground">
           {copyPt.searchAddressesUnavailableYouCanFillAddressManually}
-        </ToastAlert>
+        </p>
       )}
       {lookup.message && (
         <p role="status" className="text-caption">

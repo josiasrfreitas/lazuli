@@ -53,6 +53,7 @@ function submitLabel(model: EnrollmentModel): string {
 }
 
 function classSummary(model: EnrollmentModel): string {
+  if (model.waitingPlacement && model.step === "pedagogy") return copyPt.placementPending;
   if (model.selected)
     return `${model.entryPeriod === "NEXT" ? copyPt.queue + " " : copyPt.classLabel + " "}${model.selected.scheduleType === "PERSONALIZED" ? "PPT" : model.selected.stageName} · ${model.selected.teacherName}`;
   if (model.existingEnrollment) return `Turma: ${model.existingEnrollment.class.portalClassName}`;
@@ -119,6 +120,7 @@ function EnrollmentMainContent({ model }: { model: EnrollmentModel }): ReactJSX.
   return (
     <DialogContent
       className="enrollment-dialog-motion w-[calc(100%-2rem)] md:w-[calc(100%-2rem)] max-w-7xl md:max-w-7xl data-[step=address]:md:max-w-208 data-[step=student]:data-[documents=false]:md:max-w-208 data-[documents=true]:md:max-w-6xl data-[step=pedagogy]:h-[min(54rem,calc(100dvh-2rem))] data-[step=pedagogy]:max-h-[calc(100dvh-2rem)] data-[step=pedagogy]:pb-3 data-[step=contract]:md:max-w-5xl data-[step=contract]:h-[min(48rem,calc(100dvh-4rem))] data-[step=material]:md:max-w-5xl data-[step=material]:h-[min(48rem,calc(100dvh-4rem))]"
+      data-placement={step === "pedagogy" && model.waitingPlacement && !model.existingEnrollment}
       data-step={step}
       data-documents={panelVisible}
       ref={popup}
@@ -176,7 +178,7 @@ function EnrollmentDialogHeader({ model }: { model: EnrollmentModel }): ReactJSX
         hasAddress={model.stepCompletion.address}
         hasContract={Boolean(model.existingContract)}
         pedagogyControls={
-          step === "pedagogy" && !existingEnrollment ? (
+          step === "pedagogy" && !existingEnrollment && !model.waitingPlacement ? (
             <fieldset disabled={model.pending} className="min-w-0">
               <IntakePedagogyControls
                 filters={pedagogyFilters(model)}

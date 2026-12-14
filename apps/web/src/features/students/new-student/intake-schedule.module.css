@@ -395,3 +395,8 @@
     white-space: nowrap;
   }
 }
+
+:global(.enrollment-dialog-motion[data-placement="true"]) {
+  height: auto;
+  max-width: 56rem;
+}
