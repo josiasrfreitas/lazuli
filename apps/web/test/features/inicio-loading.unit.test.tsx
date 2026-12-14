@@ -46,6 +46,7 @@ void it("shows active students and a retry for a failed semester lookup", async 
       queryKey: getQueryKey(trpc.dashboard.pedagogicalPeriods, undefined, "query"),
       queryFn: () => Promise.reject(new Error("fixture")),
     }),
+    /fixture/u,
   );
   const html = render(
     client,
@@ -114,6 +115,7 @@ void it("reports indicators and demand separately while retaining the active pop
   for (const queryKey of failed)
     await assert.rejects(
       client.fetchQuery({ queryKey, queryFn: () => Promise.reject(new Error("fixture")) }),
+      /fixture/u,
     );
   const html = render(
     client,
