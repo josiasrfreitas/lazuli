@@ -182,3 +182,49 @@ void it("partitions each window by its other five keys and refuses a seventh dim
     invalid,
   );
 });
+
+void it("counts key occurrences without promising distinct people", () => {
+  const occurrences = compile({ fn: "count", args: [people] });
+  assert.equal(occurrences.unit, "count");
+  assert.equal(occurrences.formula, "ocorrências de pagadores, por turma e mês");
+  assert.equal(compile({ fn: "count_distinct", args: [people] }).unit, "people");
+  assert.deepEqual(
+    compileExpressions(fact, {
+      groupBy: [],
+      expressions: [
+        { as: "valor", expr: { fn: "div", args: [money, { fn: "count", args: [people] }] } },
+      ],
+    }),
+    invalid,
+  );
+});
+
+void it("rejects unknown time grains and names the previous year for ano", () => {
+  const calendar = {
+    ...fact,
+    dimensions: [
+      { name: "ano", kind: "time" },
+      { name: "ciclo", kind: "time" },
+    ],
+  } as const;
+  const expressions = [{ as: "crescimento", expr: { fn: "pct_change", args: [money] } }];
+  assert.deepEqual(compileExpressions(calendar, { groupBy: ["ciclo"], expressions }), invalid);
+  const result = compileExpressions(calendar, { groupBy: ["ano"], expressions });
+  assert.equal(result.status, "ok");
+  assert.equal(
+    result.columns[0]?.formula,
+    "variação percentual de previsto em relação ao ano anterior, por ano",
+  );
+});
+
+void it("refuses share over both declared and derived ratios", () => {
+  for (const base of ["taxa", { fn: "div", args: [money, money] }]) {
+    assert.deepEqual(
+      compileExpressions(fact, {
+        groupBy: ["turma"],
+        expressions: [{ as: "parte", expr: { fn: "share", args: [base] } }],
+      }),
+      invalid,
+    );
+  }
+});

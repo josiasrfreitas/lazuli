@@ -113,12 +113,26 @@ function aggregation({ fn, column }: { fn: Aggregate | "ratio"; column: Fragment
     }
   }
 }
+function countsOccurrences(measure: Measure): boolean {
+  return measure.aggregation === "count_distinct" || measure.unit === "people";
+}
+
 function aggregateUnit(measure: Measure, fn: Aggregate | "ratio"): Unit | undefined {
-  const counting = fn === "count" || fn === "count_distinct";
   const identity = measure.aggregation === "count_distinct" || measure.aggregation === "count";
-  if (identity && !counting) return undefined;
+  if (fn === "count") return identity && !countsOccurrences(measure) ? measure.unit : "count";
+  if (fn === "count_distinct") return identity ? measure.unit : "count";
+  if (identity) return undefined;
   if (fn === "sum" && measure.unit === "ratio") return undefined;
-  return counting && !identity ? "count" : measure.unit;
+  return measure.unit;
+}
+
+function aggregateLabel(
+  measure: Measure,
+  { fn, title }: { fn: Aggregate | "ratio"; title: string },
+): string {
+  if (fn === "count" && countsOccurrences(measure))
+    return `ocorrências de ${label({ name: measure.name })}`;
+  return fn === measure.aggregation ? label(measure) : `${title} ${label(measure)}`;
 }
 function aggregate(
   { fact }: Context,
@@ -134,7 +148,7 @@ function aggregate(
     fragment: unit === "money" ? sql`(${fragment}::numeric / 100)` : fragment,
     unit,
     windowed: false,
-    formula: explicit ? `${title} ${label(measure)}` : label(measure),
+    formula: aggregateLabel(measure, { fn, title }),
   };
 }
 function partitionBy(dimensions: Dimension[]): Fragment {
@@ -163,24 +177,45 @@ function share(dimensions: Dimension[], value: Value): Value {
   };
 }
 
+// Semantic keys are YYYY-MM or YYYY. ISO dates at the period start also work.
+function calendar(
+  time: Dimension,
+): { period: Fragment; step: Fragment; label: string } | undefined {
+  const key = sql.id(time.name);
+  if (time.name === "mes")
+    return {
+      period: sql`to_date(left(${key}::text, 7), 'YYYY-MM')`,
+      step: sql`interval '1 month'`,
+      label: "mês",
+    };
+  if (time.name === "ano")
+    return {
+      period: sql`to_date(left(${key}::text, 4), 'YYYY')`,
+      step: sql`interval '1 year'`,
+      label: "ano",
+    };
+  return undefined;
+}
+
 function windowValue(
   { dimensions }: Context,
   { fn, value }: { fn: "share" | "pct_change"; value: Value },
 ): Value | undefined {
   if (value.windowed || value.unit === "scalar") return undefined;
   const amount = value.fragment;
-  if (fn === "share") return share(dimensions, value);
+  if (fn === "share") return value.unit === "ratio" ? undefined : share(dimensions, value);
   const times = dimensions.filter((field) => field.kind === "time");
   const time = times[0];
   if (!time || times.length !== 1) return undefined;
-  const month = sql.id(time.name);
+  const grain = calendar(time);
+  if (!grain) return undefined;
   const partition = partitionBy(dimensions.filter((field) => field !== time));
-  const over = sql`over (${partition} order by ${month} asc)`;
+  const over = sql`over (${partition} order by ${sql.id(time.name)} asc)`;
   return {
     unit: "ratio",
     windowed: true,
-    formula: `variação percentual de ${value.formula} em relação ao mês anterior`,
-    fragment: sql`(case when lag(${month}) ${over} = ${month} - interval '1 month' then ${amount}::numeric / nullif(lag(${amount}) ${over}, 0) - 1 end)`,
+    formula: `variação percentual de ${value.formula} em relação ao ${grain.label} anterior`,
+    fragment: sql`(case when lag(${grain.period}) ${over} = ${grain.period} - ${grain.step} then ${amount}::numeric / nullif(lag(${amount}) ${over}, 0) - 1 end)`,
   };
 }
 
@@ -226,7 +261,8 @@ function scale(unit: ResultUnit): number {
 /**
  * Compile the expression slice of a server-authorized dataset request. The source
  * projects exact fact names (including dots) as columns, money in integer cents,
- * distinct identities as keys and months as local first-of-month dates.
+ * distinct identities as keys and local periods as YYYY-MM or YYYY.
+ * Always render GROUP BY, including the empty grouping set for scalar projections.
  * Apply groupBy before windows and orderBy before limiting. Only the projection
  * is rounded (PostgreSQL numeric, ties away from zero, ratios as fractions).
  */
@@ -257,7 +293,7 @@ export function compileExpressions(fact: ExpressionFact, input: object): Result 
   return {
     status: "ok" as const,
     columns,
-    groupBy: groups,
+    groupBy: groups.length > 0 ? groups : [sql`()`],
     orderBy: groups.map((group) => sql`${group} asc nulls last`),
   };
 }

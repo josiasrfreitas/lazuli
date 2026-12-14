@@ -63,3 +63,96 @@ for (const groupBy of [
     );
   });
 }
+
+for (const [name, kind, keys] of [
+  ["ano", "text", sql`(values ('2023',100), ('2024',200), ('2026',400))`],
+  [
+    "ano",
+    "date",
+    sql`(values (date '2023-01-01',100), (date '2024-01-01',200), (date '2026-01-01',400))`,
+  ],
+  ["mes", "text", sql`(values ('2023-12',100), ('2024-01',200), ('2024-03',400))`],
+] as const) {
+  void it(`compares adjacent ${name} keys across years and skips gaps (${kind})`, async () => {
+    const result = compileExpressions(
+      {
+        measures: [{ name: "valor", unit: "money", aggregation: "sum" }],
+        dimensions: [{ name, kind: "time" }],
+      },
+      {
+        groupBy: [name],
+        expressions: [{ as: "crescimento", expr: { fn: "pct_change", args: ["valor"] } }],
+      },
+    );
+    assert.equal(result.status, "ok");
+    const [change] = result.columns;
+    assert.ok(change);
+    const { rows } = await sql<{ change: string | null }>`
+      select ${change.fragment} as change from ${keys} as source(${sql.id(name)},valor)
+      group by ${sql.join(result.groupBy)} order by ${sql.join(result.orderBy)}
+    `.execute(db.$kysely);
+    assert.deepEqual(
+      rows.map((row) => (row.change === null ? null : Number(row.change))),
+      [null, 1, null],
+    );
+  });
+}
+
+void it("groups an ungrouped literal once even with repeated source rows", async () => {
+  const result = compileExpressions(
+    { measures: [], dimensions: [] },
+    { groupBy: [], expressions: [{ as: "constante", expr: 42 }] },
+  );
+  assert.equal(result.status, "ok");
+  const [constant] = result.columns;
+  assert.ok(constant);
+  const { rows } = await sql<{ amount: string }>`
+    select ${constant.fragment} as amount from (values (1),(1)) as source(id)
+    group by ${sql.join(result.groupBy)}
+  `.execute(db.$kysely);
+  assert.deepEqual(
+    rows.map((row) => Number(row.amount)),
+    [42],
+  );
+});
+
+void it("counts two occurrences of one payer without halving money per person", async () => {
+  const result = compileExpressions(
+    {
+      dimensions: [],
+      measures: [
+        { name: "valor", unit: "money", aggregation: "sum" },
+        {
+          name: "pagador",
+          label: "pagadores distintos",
+          unit: "people",
+          aggregation: "count_distinct",
+        },
+      ],
+    },
+    {
+      groupBy: [],
+      expressions: [
+        { as: "linhas", expr: { fn: "count", args: ["pagador"] } },
+        { as: "pessoas", expr: { fn: "count_distinct", args: ["pagador"] } },
+        { as: "media", expr: { fn: "div", args: ["valor", "pagador"] } },
+      ],
+    },
+  );
+  assert.equal(result.status, "ok");
+  const [lines, people, average] = result.columns;
+  assert.ok(lines && people && average);
+  assert.deepEqual(
+    result.columns.map((column) => column.unit),
+    ["count", "people", "money_per_person"],
+  );
+  const { rows } = await sql<{ lines: string; people: string; average: string }>`
+    select ${lines.fragment} as lines, ${people.fragment} as people, ${average.fragment} as average
+    from (values ('A',100),('A',200)) as source(pagador,valor)
+    group by ${sql.join(result.groupBy)}
+  `.execute(db.$kysely);
+  assert.deepEqual(
+    rows.map((row) => [Number(row.lines), Number(row.people), Number(row.average)]),
+    [[2, 1, 3]],
+  );
+});
