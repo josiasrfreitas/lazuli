@@ -17,7 +17,6 @@ import styles from "./hub.module.css";
 import { analyticsCardsFor } from "./card-catalog";
 import { ModuleBody, type FinanceInitial } from "./module-body";
 import {
-  analyticsHref,
   MODULE_LABEL,
   MODULE_TITLE,
   modulesFor,
@@ -61,6 +60,20 @@ export function AnalyticsWorkspace({
   today: string;
 }): ReactElement {
   return <AnalyticsHub personId={personId} today={today} heading="none" />;
+}
+
+/** The parameters each module keeps in the address; they belong to the module being left. */
+const MODULE_PARAMS = ["secao", "periodo", "ano", "demo"];
+
+/**
+ * The current address showing `module`: same path and the page's own parameters (the Analytics
+ * page, or the Início that holds the workspace), without those of the module left.
+ */
+function moduleAddress(module: AnalyticsModule): URL {
+  const url = new URL(globalThis.location.href);
+  for (const key of MODULE_PARAMS) url.searchParams.delete(key);
+  url.searchParams.set("modulo", module);
+  return url;
 }
 
 function ModuleSwitch({
@@ -142,7 +155,7 @@ function useHubModule(personId: string): {
     if (!module || !preferences) return;
     if (preferences.module !== module) update((current) => ({ ...current, module }));
     if (requested && requested !== module)
-      globalThis.history.replaceState(null, "", analyticsHref(module));
+      globalThis.history.replaceState(null, "", moduleAddress(module));
   }, [module, preferences, update, requested]);
 
   return { role, offered, module, preferences, update };
@@ -207,7 +220,7 @@ function AnalyticsHub({
     if (next === module) return;
     setEditing(false);
     update((current) => ({ ...current, module: next }));
-    globalThis.history.pushState(null, "", analyticsHref(next));
+    globalThis.history.pushState(null, "", moduleAddress(next));
   }
 
   return (
