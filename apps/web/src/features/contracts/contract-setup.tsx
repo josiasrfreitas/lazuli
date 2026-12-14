@@ -290,7 +290,9 @@ function SetupLayout({
   onToggleSummary,
   onClearDueError,
 }: SetupLayoutProps): ReactElement {
-  const summary = props.showSummary !== false && step !== "material";
+  // Plan-only book rows are narrow enough to keep the live summary beside the material.
+  const summary =
+    props.showSummary !== false && (step !== "material" || props.planBooksOnly === true);
   return (
     <div className={styles.root} ref={props.state.popup}>
       <form id={id} noValidate onSubmit={submit} className={styles.layout} data-summary={summary}>
@@ -305,6 +307,7 @@ function SetupLayout({
             onEdit={go}
             open={summaryOpen}
             onToggle={onToggleSummary}
+            planOnly={props.planBooksOnly ?? false}
           />
         )}
         <SetupPanel
@@ -337,7 +340,9 @@ function SetupAside({
   onEdit,
   open,
   onToggle,
+  planOnly,
 }: {
+  planOnly: boolean;
   id: string;
   fields: FormProps["fields"];
   preview: FormProps["preview"];
@@ -370,6 +375,7 @@ function SetupAside({
           step={step}
           onEdit={onEdit}
           pending={pending}
+          planOnly={planOnly}
         />
       </div>
     </aside>

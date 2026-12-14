@@ -3,6 +3,7 @@ import { formatMessage } from "../../i18n/format-message";
 import copyPt from "../../i18n/pt";
 import { contractPeriodLabel } from "./contract-form-model";
 import { contractBooks } from "./semester-books";
+import { bookQuote } from "./book-agreement";
 import { type ReactElement } from "react";
 import { ChevronRight } from "lucide-react";
 import { trpc } from "~/lib/trpc";
@@ -21,12 +22,25 @@ type SummaryRow = {
   detail?: string | undefined;
 };
 
-function materialValue(fields: FormProps["fields"], material: SetupMaterial): string {
+function materialValue(
+  fields: FormProps["fields"],
+  material: SetupMaterial,
+  planOnly: boolean,
+): string {
   if (fields.materialBooks) {
-    const count = contractBooks(fields.materialBooks).length;
-    if (count === 0) return copyPt.noBooks;
-    return count === 1 ? "1 livro" : formatMessage(copyPt.formatBooks, count);
+    const books = contractBooks(fields.materialBooks);
+    if (books.length === 0) return copyPt.noBooks;
+    const label = books.length === 1 ? "1 livro" : formatMessage(copyPt.formatBooks, books.length);
+    const prices = material.prices.data;
+    if (!planOnly || !prices) return label;
+    // Plan-only receivables are nominal: the summary can show what the books add up to.
+    const total = books.reduce(
+      (sum, book) => sum + (book.acquisition ? bookQuote(book.acquisition, prices).net : 0),
+      0,
+    );
+    return total > 0 ? `${label} · ${money(total)}` : label;
   }
+  if (planOnly) return copyPt.chooseInMaterialStep;
   if (fields.materialPayment === "NONE") return copyPt.noNewAcquisition;
   if (!material.effective) return copyPt.booksAndValuesToDefine;
   const books = material.count === 1 ? "livro" : "livros";
@@ -36,6 +50,7 @@ function materialValue(fields: FormProps["fields"], material: SetupMaterial): st
 function materialDetail(
   fields: FormProps["fields"],
   methods: PaymentMethodOption[] | undefined,
+  planOnly: boolean,
 ): string | undefined {
   if (fields.materialBooks) {
     const schedules = contractBooks(fields.materialBooks).flatMap(
@@ -43,6 +58,7 @@ function materialDetail(
     );
     return schedules.length > 0 ? methodMix(schedules, methods) : undefined;
   }
+  if (planOnly) return undefined;
   if (fields.materialPayment === "NONE") return undefined;
   if (fields.materialScholarshipMode === "FULL") return copyPt.fullScholarship;
   if (fields.materialPayment === "CASH") return copyPt.upfrontTransfer;
@@ -54,11 +70,13 @@ function summaryRows({
   preview,
   material,
   methods,
+  planOnly,
 }: {
   fields: FormProps["fields"];
   preview: FormProps["preview"];
   material: SetupMaterial;
   methods: PaymentMethodOption[] | undefined;
+  planOnly: boolean;
 }): SummaryRow[] {
   const payer = fields.payerMode === "create" ? fields.payerName : fields.payerLabel;
   const fee = Math.round(Number(fields.enrollmentFee.replace(",", ".")) * CENTS_PER_REAL);
@@ -78,8 +96,8 @@ function summaryRows({
     {
       step: "material",
       title: copyPt.materials,
-      value: materialValue(fields, material),
-      detail: materialDetail(fields, methods),
+      value: materialValue(fields, material, planOnly),
+      detail: materialDetail(fields, methods, planOnly),
     },
     { step: "review", title: copyPt.review, value: "Revisar o combinado" },
   ];
@@ -92,14 +110,16 @@ export function SetupSummary({
   step,
   onEdit,
   pending,
+  planOnly = false,
 }: Pick<FormProps, "fields" | "preview"> & {
   material: SetupMaterial;
   step: SetupStep;
   onEdit: (step: SetupStep) => void;
   pending: boolean;
+  planOnly?: boolean;
 }): ReactElement {
   const methods = trpc.finance.paymentMethods.useQuery().data;
-  const rows = summaryRows({ fields, preview, material, methods });
+  const rows = summaryRows({ fields, preview, material, methods, planOnly });
   return (
     <nav aria-label={copyPt.contractMatters}>
       <ol className={styles.summaryList}>
