@@ -18,7 +18,7 @@ import type { AnalyticsView, ViewRead } from "./views";
 export type ViewResults =
   | { state: "loading" }
   | { state: "failed"; retry: () => void }
-  | { state: "ready"; results: Results; fetching: boolean; retry: () => void };
+  | { state: "ready"; results: Results; fetching: boolean; stale: boolean; retry: () => void };
 
 function presented(read: ViewRead, result: CatalogResult): CatalogResult {
   return result.status === "ok" ? { ...result, rows: presentRows(read, result.rows) } : result;
@@ -54,6 +54,7 @@ export function useViewResults({
   return {
     state: "ready",
     results,
+    stale: queries.some((query) => query.isPlaceholderData || query.isError),
     fetching: queries.some((query) => query.isFetching),
     retry,
   };
