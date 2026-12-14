@@ -5,7 +5,7 @@ import type { ChatModelId, ChatUIMessage } from "@lazuli/api";
 import { Alert, AlertContent, AlertDescription, AlertTitle } from "@lazuli/ui/components/alert";
 import { Button } from "@lazuli/ui/components/button";
 import { EmptyState } from "@lazuli/ui/components/empty-state";
-import { Input } from "@lazuli/ui/components/input";
+import { Textarea } from "@lazuli/ui/components/textarea";
 import { SegmentedControl, SegmentedControlItem } from "@lazuli/ui/components/segmented-control";
 import { Switch } from "@lazuli/ui/components/switch";
 import { transport } from "../chat-usage/transport";
@@ -14,7 +14,7 @@ import { useId, useState, type FormEvent, type ReactElement } from "react";
 import { PageFrame } from "~/components/page-frame/page-frame";
 import { trpc } from "~/lib/trpc";
 
-import { QuestionLimit, useQuestionField } from "../chat-elements/question-limit";
+import { QuestionLimit, submitOnEnter, useQuestionField } from "../chat-elements/question-limit";
 import { labCopy } from "./copy";
 import { CatalogAnswer, isRevenueRefusal } from "../chat-elements/catalog-answer";
 import { ChatUsageTable } from "./usage-table";
@@ -150,7 +150,7 @@ function LabControls({
   );
 }
 
-function QuestionForm({
+export function QuestionForm({
   busy,
   onAsk,
   onStop,
@@ -176,11 +176,13 @@ function QuestionForm({
           <label className="text-caption font-medium text-foreground" htmlFor={questionId}>
             {labCopy.questionLabel}
           </label>
-          <Input
+          <Textarea
             autoComplete="off"
             autoFocus
             aria-describedby={overLimit ? limitId : undefined}
-            aria-invalid={overLimit}
+            invalid={overLimit}
+            onKeyDown={submitOnEnter}
+            size="sm"
             id={questionId}
             onChange={(event) => setQuestion(event.target.value)}
             placeholder={labCopy.questionPlaceholder}

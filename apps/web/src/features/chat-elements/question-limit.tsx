@@ -1,11 +1,20 @@
 "use client";
 
 import { chatQuestionSchema, MAX_QUESTION_LENGTH } from "@lazuli/validators";
-import { useId, useState, type ReactElement } from "react";
+import { useId, useState, type KeyboardEvent, type ReactElement } from "react";
 import { formatMessage } from "../../i18n/format-message";
 import { useLocale } from "../../i18n/locale";
 import { elementsCopy } from "./copy";
 import motion from "./motion.module.css";
+
+// Bound synchronous normalization work without truncating a paste or changing the API byte cap.
+const MAX_RAW_QUESTION_LENGTH = 8192;
+
+export function submitOnEnter(event: KeyboardEvent<HTMLTextAreaElement>): void {
+  if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+  event.preventDefault();
+  event.currentTarget.form?.requestSubmit();
+}
 
 export function useQuestionField(): {
   question: string;
@@ -15,9 +24,12 @@ export function useQuestionField(): {
   limitId: string;
 } {
   const [question, setQuestion] = useState("");
+  const limitId = useId();
+  if (question.length > MAX_RAW_QUESTION_LENGTH)
+    return { question, setQuestion, text: undefined, overLimit: true, limitId };
   const parsed = chatQuestionSchema.safeParse(question);
   const overLimit = parsed.error?.issues.some((issue) => issue.code === "too_big") ?? false;
-  return { question, setQuestion, text: parsed.data, overLimit, limitId: useId() };
+  return { question, setQuestion, text: parsed.data, overLimit, limitId };
 }
 
 export function QuestionLimit({ id, active }: { id: string; active: boolean }): ReactElement {

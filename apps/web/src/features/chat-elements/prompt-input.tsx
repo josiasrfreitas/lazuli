@@ -3,18 +3,11 @@
 import { Button } from "@lazuli/ui/components/button";
 import { InputGroup, InputGroupAddon, InputGroupTextarea } from "@lazuli/ui/components/input-group";
 import { ArrowUp, Square } from "lucide-react";
-import {
-  useId,
-  useRef,
-  type FormEvent,
-  type KeyboardEvent,
-  type ReactElement,
-  type ReactNode,
-} from "react";
+import { useId, useRef, type FormEvent, type ReactElement, type ReactNode } from "react";
 
 import { useLocale } from "../../i18n/locale";
 import { elementsCopy } from "./copy";
-import { QuestionLimit, useQuestionField } from "./question-limit";
+import { QuestionLimit, submitOnEnter, useQuestionField } from "./question-limit";
 import motion from "./motion.module.css";
 
 /**
@@ -38,7 +31,6 @@ export function PromptInput({
 }): ReactElement {
   const { translate } = useLocale();
   const hintId = useId();
-  const formRef = useRef<HTMLFormElement>(null);
   const fieldRef = useRef<HTMLTextAreaElement>(null);
   const { question, setQuestion, text, overLimit, limitId } = useQuestionField();
   const canSend = Boolean(text) && !busy && !blocked;
@@ -52,14 +44,8 @@ export function PromptInput({
     fieldRef.current?.focus();
   }
 
-  function submitOnEnter(event: KeyboardEvent<HTMLTextAreaElement>): void {
-    if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
-    event.preventDefault();
-    formRef.current?.requestSubmit();
-  }
-
   return (
-    <form className="shrink-0" onSubmit={ask} ref={formRef}>
+    <form className="shrink-0" onSubmit={ask}>
       <InputGroup>
         <InputGroupTextarea
           aria-describedby={overLimit ? `${hintId} ${limitId}` : hintId}

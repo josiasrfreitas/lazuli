@@ -491,6 +491,18 @@ void it("renders catalog narrative as literal text even for approved paths", asy
   });
 });
 
+async function pasteQuestion(field: HTMLTextAreaElement, text: string): Promise<void> {
+  await act(() => {
+    const descriptor = Object.getOwnPropertyDescriptor(
+      window.HTMLTextAreaElement.prototype,
+      "value",
+    )!;
+    descriptor.set!.call(field, text);
+    field.dispatchEvent(new window.Event("input", { bubbles: true }));
+    return Promise.resolve();
+  });
+}
+
 void it("accepts a long decomposed paste but blocks overlong normalized questions", async () => {
   const { PromptInput } = await import("../../src/features/chat-elements/prompt-input.js");
   const sent: string[] = [];
@@ -499,44 +511,103 @@ void it("accepts a long decomposed paste but blocks overlong normalized question
     async (host) => {
       const field = host.querySelector("textarea")!;
       const submit = host.querySelector<HTMLButtonElement>('button[type="submit"]')!;
-      const paste = async (text: string): Promise<void> => {
-        await act(() => {
-          const descriptor = Object.getOwnPropertyDescriptor(
-            window.HTMLTextAreaElement.prototype,
-            "value",
-          )!;
-          descriptor.set!.call(field, text);
-          field.dispatchEvent(new window.Event("input", { bubbles: true }));
-          return Promise.resolve();
-        });
-      };
       const raw = "e\u0301".repeat(501);
       assert.ok(field.maxLength < 0 || field.maxLength >= raw.length);
       const warning = "A pergunta passou de 1.000 caracteres. Encurte para enviar.";
-      await paste("a".repeat(1000));
+      await pasteQuestion(field, "a".repeat(1000));
       assert.ok(!host.textContent?.includes(warning));
       assert.ok(!submit.disabled);
       const hint = field.getAttribute("aria-describedby");
-      await paste("a".repeat(1001));
+      await pasteQuestion(field, "a".repeat(1001));
       assert.ok(submit.disabled);
       assert.equal(field.getAttribute("aria-invalid"), "true");
       const live = host.querySelector<HTMLElement>('[role="status"][aria-live="polite"]')!;
       assert.equal(live.textContent, warning);
       assert.ok(live.id && field.getAttribute("aria-describedby")?.split(" ").includes(live.id));
       const announcement = live.firstChild;
-      await paste("a".repeat(1002));
+      await pasteQuestion(field, "a".repeat(1002));
       assert.strictEqual(live.firstChild, announcement);
-      await paste("Curta");
+      await pasteQuestion(field, "Curta");
       assert.equal(live.textContent, "");
       assert.equal(field.getAttribute("aria-describedby"), hint);
       assert.notStrictEqual(field.getAttribute("aria-invalid"), "true");
       assert.ok(!submit.disabled);
-      await paste("\u200B");
+      await pasteQuestion(field, "\u200B");
       assert.ok(submit.disabled);
-      await paste(raw);
+      await pasteQuestion(field, raw);
       assert.ok(!submit.disabled);
       await act(() => Promise.resolve(submit.click()));
       assert.deepEqual(sent, ["é".repeat(501)]);
+    },
+  );
+});
+
+void it("rejects a 1 MiB paste before normalization without truncating the field", async (test) => {
+  const { chatQuestionSchema } = await import("@lazuli/validators");
+  const { PromptInput } = await import("../../src/features/chat-elements/prompt-input.js");
+  const sent: string[] = [];
+  await renderChat(
+    <PromptInput busy={false} onAsk={(text) => sent.push(text)} onStop={() => {}} />,
+    async (host) => {
+      const field = host.querySelector("textarea")!;
+      const submit = host.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+      const parse = test.mock.method(chatQuestionSchema, "safeParse");
+      const huge = "a ".repeat(524288);
+      await pasteQuestion(field, huge);
+      assert.equal(parse.mock.callCount(), 0);
+      assert.equal(field.value.length, huge.length);
+      assert.ok(submit.disabled);
+      assert.match(host.textContent ?? "", /Encurte para enviar/u);
+      await pasteQuestion(field, "a".padEnd(8193));
+      assert.equal(parse.mock.callCount(), 0);
+      assert.ok(submit.disabled);
+      await pasteQuestion(field, "a".padEnd(8192));
+      assert.ok(!submit.disabled);
+      await pasteQuestion(field, "ok".padEnd(8191));
+      assert.ok(!submit.disabled);
+      await act(() => Promise.resolve(submit.click()));
+      assert.deepEqual(sent, ["ok"]);
+    },
+  );
+});
+
+void it("marks the lab textarea invalid and preserves line breaks on paste", async () => {
+  const { QuestionForm } = await import("../../src/features/chat-lab/chat-lab-page.js");
+  const sent: string[] = [];
+  await renderChat(
+    <QuestionForm busy={false} onAsk={(text) => sent.push(text)} onStop={() => {}} />,
+    async (host) => {
+      const field = host.querySelector("textarea");
+      assert.ok(field);
+      const submit = host.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+      await pasteQuestion(field, "a".repeat(999) + "\nb");
+      assert.equal(field.getAttribute("aria-invalid"), "true");
+      assert.equal(
+        field.getAttribute("aria-describedby"),
+        host.querySelector('[role="status"]')?.id,
+      );
+      assert.ok(submit.disabled);
+      const valid = "a".repeat(998) + "\r\nb";
+      await pasteQuestion(field, valid);
+      assert.notEqual(field.getAttribute("aria-invalid"), "true");
+      assert.ok(!submit.disabled);
+      const enter = async (shiftKey: boolean): Promise<void> => {
+        await act(() => {
+          field.dispatchEvent(
+            new window.KeyboardEvent("keydown", {
+              key: "Enter",
+              shiftKey,
+              bubbles: true,
+              cancelable: true,
+            }),
+          );
+          return Promise.resolve();
+        });
+      };
+      await enter(true);
+      assert.deepEqual(sent, []);
+      await enter(false);
+      assert.deepEqual(sent, ["a".repeat(998) + "\nb"]);
     },
   );
 });
