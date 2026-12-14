@@ -81,7 +81,9 @@ export type QueryOutputs = {
   forModel:
     | Extract<CatalogResult, { status: "ok" }>["model"]
     | {
-        code: keyof typeof messages | import("../rejection.js").Reason;
+        code:
+          | keyof typeof messages
+          | NonNullable<Extract<CatalogResult, { status: "invalid" }>["code"]>;
         message: string;
       };
 };

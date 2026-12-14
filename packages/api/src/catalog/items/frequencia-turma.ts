@@ -24,7 +24,7 @@ export const frequenciaTurma = defineCatalogItem({
     return {
       period: { kind: "none" },
       rows: rows.map((row) => ({
-        _classId: row.classId,
+        _modelClass: row.modelLabel ?? null,
         turma: row.className,
         semana: row.week,
         presencas: row.present,

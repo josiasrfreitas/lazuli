@@ -1,4 +1,4 @@
-import { labelClasses } from "./catalog/class-labels.js";
+import { labelClasses } from "./classes/read-labels.js";
 import { readPendingSnapshot } from "./dashboard/index.js";
 import type { DatabaseClient } from "@lazuli/db";
 import { saoPauloDateOnly } from "@lazuli/domain";
