@@ -1,3 +1,4 @@
+import { MAX_PANELS } from "../catalog-blocks/chart-rows";
 export type Unit = "money" | "people" | "lessons" | "count" | "ratio";
 type Field = { name: string; label: string };
 export type Measure = Field & {
@@ -33,7 +34,7 @@ export type Form =
   | "histogram"
   | "funnel"
   | "cohort";
-const MAX_PANELS = 12;
+
 const MAX_SERIES = 4; // Distinct colours in BlockChart.
 
 function oneAxis(axis: Dimension): Form[] {

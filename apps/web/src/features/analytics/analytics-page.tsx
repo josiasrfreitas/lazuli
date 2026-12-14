@@ -1,115 +1,66 @@
 "use client";
 
 import copyPt from "../../i18n/pt";
-import { formatMessage } from "../../i18n/format-message";
-import { EmptyState } from "@lazuli/ui";
+import { Button, EmptyState } from "@lazuli/ui";
 import { Tabs, TabsList, TabsTab } from "@lazuli/ui/components/tabs";
 import { cn } from "@lazuli/ui/lib/utils";
-import { useMemo, type ReactElement } from "react";
+import { Check, LayoutGrid } from "lucide-react";
+import { useSearchParams } from "next/navigation";
+import { useEffect, useRef, useState, type ReactElement } from "react";
 
-import { trpc } from "~/lib/trpc";
+import type { StaffRole } from "@lazuli/auth/roles";
+
+import { useStaffAccess } from "~/lib/staff-access-context";
 
 import motion from "../catalog-blocks/motion.module.css";
-import { ReadError, ViewLoading } from "../catalog-blocks/result-states";
-import styles from "./analytics.module.css";
-import { PageFrameA } from "./frame";
-import { PeriodSelect } from "./period-control";
+import styles from "./hub.module.css";
+import { analyticsCardsFor } from "./card-catalog";
+import { ModuleBody, type FinanceInitial } from "./module-body";
 import {
-  currentYear,
-  shownModule,
-  shownSemester,
-  yearOptions,
-  type AnalyticsPeriod,
-  type AnalyticsPreferences,
-} from "./period";
-import { SpreadsheetActionSeam } from "./spreadsheet-seam";
-import { useAnalyticsPreferences } from "./use-preferences";
-import { useViewResults } from "./use-view-results";
-import { ViewCardBody, ViewCardFrame } from "./view-card";
-import {
-  followsPeriod,
   MODULE_LABEL,
-  offeredModules,
-  offeredViews,
+  MODULE_TITLE,
+  modulesFor,
+  shownModule,
   type AnalyticsModule,
-  type AnalyticsView,
-} from "./views";
+} from "./modules";
+import type { AnalyticsPreferences } from "./layout";
+import { addressFor, memoryStep, MODULE_PARAMS, pinnedAddress } from "./module-address";
+import { useAnalyticsPreferences, type UpdatePreferences } from "./use-preferences";
 
 /*
- * The Analytics page (issue #365), composition A · "Conversa ao centro": the page header, a toolbar
- * with the module tabs and the period, then a grid of view cards. What a person sees comes from
- * `catalog.list` (which items they may run) and `catalog.run` (the rows or a typed refusal): the
- * page never checks a role. A module with no view the person may see is not offered; with a
- * single module the tabs give way to its name.
+ * The single Analytics page (issue #365): a module switch over the existing analytics of each
+ * module, complete. Above each module's detailed analysis sits a board of cards the person may
+ * personalise (`card-board.tsx`). The module is addressed by `?modulo=` and remembered per
+ * person; each module keeps its own parameters (`secao`, `periodo`, `ano`, `demo`).
+ *
+ * The modules a profile may open come from `modules.ts`, derived from the capabilities the API
+ * enforces, so the page never offers a module or card whose reads the server would refuse.
  */
 
-const LISTING_STALE_MS = 300_000;
-const SKELETON_CARDS = 3;
+type HubProps = {
+  personId: string;
+  /** Today in America/Sao_Paulo, `YYYY-MM-DD`, from the server. */
+  today: string;
+  initialFinance?: FinanceInitial;
+};
 
-type PeriodText = { label: string; emptyWhen: string };
-
-function periodText(
-  view: AnalyticsView,
-  { period, semester, today }: { period: AnalyticsPeriod; semester: string | null; today: string },
-): PeriodText {
-  const kinds = new Set(Object.values(view.reads).map((read) => read.period));
-  if (kinds.has("semester")) {
-    if (semester === null)
-      return { label: copyPt.analyticsCurrentSemester, emptyWhen: copyPt.analyticsThisSemester };
-
-    return {
-      label: formatMessage(copyPt.analyticsSemester, semester),
-      emptyWhen: formatMessage(copyPt.analyticsInSemester, semester),
-    };
-  }
-  if (kinds.has("year-months") || kinds.has("year-filter")) {
-    const ongoing = period.year === currentYear(today);
-    return {
-      label: ongoing
-        ? formatMessage(copyPt.analyticsYearToDate, period.year)
-        : formatMessage(copyPt.analyticsYear, period.year),
-      emptyWhen: formatMessage(copyPt.formatIn2, period.year),
-    };
-  }
-  return { label: copyPt.analyticsAsOfToday, emptyWhen: copyPt.analyticsToday };
+export function AnalyticsPage(props: HubProps): ReactElement {
+  return <AnalyticsHub {...props} heading="page" />;
 }
 
-function ViewCard({
-  view,
-  period,
-  semester,
+/**
+ * The single Analytics without the page's title: the module switch and the module's analytics.
+ * The Início without chat shows it inside its own frame, beside Pendências.
+ */
+export function AnalyticsWorkspace({
+  personId,
   today,
 }: {
-  view: AnalyticsView;
-  period: AnalyticsPeriod;
-  semester: string | null;
+  personId: string;
+  /** Today in America/Sao_Paulo, `YYYY-MM-DD`, from the server. */
   today: string;
 }): ReactElement {
-  const data = useViewResults({ view, period, today });
-  const text = periodText(view, { period, semester, today });
-  return (
-    <ViewCardFrame
-      actions={<SpreadsheetActionSeam data={data} today={today} period={period} view={view} />}
-      busy={data.state === "ready" && data.fetching}
-      periodLabel={text.label}
-      view={view}
-    >
-      <ViewCardBody data={data} emptyWhen={text.emptyWhen} view={view} />
-    </ViewCardFrame>
-  );
-}
-
-function SkeletonGrid(): ReactElement {
-  return (
-    <div className={styles.grid}>
-      {Array.from({ length: SKELETON_CARDS }, (_slot, index) => (
-        <div className={styles.card} key={index}>
-          <span className={cn("block h-4 w-40 rounded-sm bg-muted", motion.shimmer)} />
-          <ViewLoading chartHeight="sm" />
-        </div>
-      ))}
-    </div>
-  );
+  return <AnalyticsHub personId={personId} today={today} heading="none" />;
 }
 
 function ModuleSwitch({
@@ -123,74 +74,157 @@ function ModuleSwitch({
 }): ReactElement {
   if (modules.length === 1) return <h2 className={styles.single}>{MODULE_LABEL[value]}</h2>;
   return (
-    <Tabs
-      onValueChange={(next) => onChange(next as AnalyticsModule)}
-      value={value}
-      variant="underline"
-    >
-      <TabsList aria-label={copyPt.analyticsModule}>
-        {modules.map((module) => (
-          <TabsTab key={module} value={module}>
-            {MODULE_LABEL[module]}
-          </TabsTab>
-        ))}
-      </TabsList>
-    </Tabs>
+    <div className={styles.switch}>
+      <Tabs
+        onValueChange={(next) => onChange(next as AnalyticsModule)}
+        value={value}
+        variant="underline"
+      >
+        <TabsList aria-label={copyPt.analyticsModule}>
+          {modules.map((module) => (
+            <TabsTab key={module} value={module} title={MODULE_TITLE[module]}>
+              {MODULE_LABEL[module]}
+            </TabsTab>
+          ))}
+        </TabsList>
+      </Tabs>
+    </div>
   );
 }
 
-function PeriodInput({
-  module,
-  names,
-  semester,
-  year,
-  years,
-  remember,
+function PersonaliseButton({
+  editing,
+  onToggle,
 }: {
-  /** The module whose period to choose; null when none of its views follows a period. */
-  module: AnalyticsModule | null;
-  names: readonly string[];
-  semester: string | null;
-  year: number;
-  years: readonly number[];
-  remember: (next: Partial<AnalyticsPreferences>) => void;
-}): ReactElement | null {
-  if (module === "financeiro")
-    return (
-      <PeriodSelect
-        label={copyPt.year}
-        onChange={(next) => remember({ year: Number(next) })}
-        options={years.map((option) => ({ value: String(option), label: String(option) }))}
-        value={String(year)}
-      />
-    );
-  if (module === null || semester === null) return null;
+  editing: boolean;
+  onToggle: () => void;
+}): ReactElement {
   return (
-    <PeriodSelect
-      label={copyPt.semester}
-      onChange={(next) => remember({ semester: next })}
-      options={names.map((name) => ({ value: name, label: name }))}
-      value={semester}
-    />
+    <div className={styles.personalise} data-personalise="">
+      <Button
+        aria-pressed={editing}
+        onClick={onToggle}
+        size="sm"
+        variant={editing ? "secondary" : "ghost"}
+      >
+        {editing ? <Check aria-hidden="true" /> : <LayoutGrid aria-hidden="true" />}
+        {editing ? copyPt.finish : copyPt.analyticsCustomize}
+      </Button>
+    </div>
   );
 }
 
-/** The page once the listing and the remembered choice are known. */
-function AnalyticsContent({
-  views,
+/**
+ * Keeps the address and the memory in step with the module shown. An address naming a module this
+ * profile cannot open is corrected to the one shown; an address with none of the module's
+ * parameters (Analytics opened from the menu) gets back the subject, semester and year the person
+ * left it on; from then on the module and its parameters are remembered as they change.
+ */
+function useModuleMemory({
+  module,
   preferences,
-  remember,
-  semesterNames: names,
-  today,
+  update,
+  search,
+  inherited,
 }: {
-  views: readonly AnalyticsView[];
-  preferences: AnalyticsPreferences;
-  remember: (next: Partial<AnalyticsPreferences>) => void;
-  semesterNames: readonly string[];
+  module: AnalyticsModule | null | undefined;
+  preferences: AnalyticsPreferences | null;
+  update: UpdatePreferences;
+  search: Pick<URLSearchParams, "get">;
+  inherited: boolean;
+}): void {
+  const looked = useRef(false);
+  useEffect(() => {
+    if (!module || !preferences) return;
+    const { replace, remember } = memoryStep({
+      href: globalThis.location.href,
+      search,
+      module,
+      remembered: preferences.module,
+      saved: preferences.addresses[module],
+      first: !looked.current,
+      inherited,
+    });
+    looked.current = true;
+    if (replace) globalThis.history.replaceState(null, "", replace);
+    if (remember)
+      update((current) => ({
+        ...current,
+        module,
+        addresses: { ...current.addresses, [module]: remember },
+      }));
+  }, [module, preferences, update, search, inherited]);
+}
+
+/** The browser tab names the module open, as the former pages did (Financeiro had its own). */
+const TAB_TITLE: Record<AnalyticsModule, string> = {
+  ...MODULE_TITLE,
+  financeiro: copyPt.financialVision,
+};
+
+function useModuleTitle(module: AnalyticsModule | null | undefined): void {
+  useEffect(() => {
+    if (!module) return;
+    const previous = document.title;
+    document.title = `${TAB_TITLE[module]} | Lazuli`;
+    return () => {
+      document.title = previous;
+    };
+  }, [module]);
+}
+
+/**
+ * The module shown and the person's preferences. `module` is undefined for one tick while the
+ * stored layout is read, so cards are not fetched twice or rearranged on arrival; null when the
+ * profile may open no module.
+ */
+const NO_PARAMS = new URLSearchParams();
+
+function useHubModule(
+  personId: string,
+  inherited: boolean,
+): {
+  role: StaffRole | null;
+  offered: AnalyticsModule[];
+  module: AnalyticsModule | null | undefined;
+  preferences: AnalyticsPreferences | null;
+  update: (change: (current: AnalyticsPreferences) => AnalyticsPreferences) => void;
+} {
+  const { role } = useStaffAccess();
+  const address = useSearchParams();
+  // The previous person's address is not read for this one: it waits to be replaced by theirs.
+  const search = inherited ? NO_PARAMS : address;
+  const [preferences, update] = useAnalyticsPreferences(personId);
+  const offered = role === null ? [] : modulesFor(role);
+  const requested = search.get("modulo");
+  const module =
+    preferences === null
+      ? undefined
+      : shownModule({ requested, remembered: preferences.module, offered });
+
+  useModuleMemory({ module, preferences, update, search, inherited });
+
+  return { role, offered, module, preferences, update };
+}
+
+type Hub = ReturnType<typeof useHubModule>;
+
+/** The module's analytics; a sentence when no module is offered; a reserved space while reading. */
+function HubBody({
+  module,
+  role,
+  preferences,
+  update,
+  editing,
+  onStopEditing,
+  initialFinance,
+  today,
+}: Omit<Hub, "offered"> & {
+  editing: boolean;
+  onStopEditing: () => void;
+  initialFinance?: FinanceInitial;
   today: string;
 }): ReactElement {
-  const modules = offeredModules(views);
-  const module = shownModule(preferences.module, modules);
   if (module === null)
     return (
       <EmptyState
@@ -198,103 +232,107 @@ function AnalyticsContent({
         title={copyPt.analyticsNoAnalyticsToDisplay}
       />
     );
-  const chosen = shownSemester(preferences.semester, names);
-  // The current semester is the catalog's default: asking for it by name would fetch twice.
-  const period: AnalyticsPeriod = {
-    semester: chosen === names[0] ? null : chosen,
-    year: preferences.year,
-  };
-  const years = yearOptions(today);
-  if (!years.includes(preferences.year)) years.push(preferences.year);
-  const shown = views.filter((view) => view.module === module);
+  if (module === undefined || role === null)
+    return <div aria-busy="true" className={styles.pending} />;
   return (
-    <div className={styles.content}>
-      <div className={cn(styles.toolbar, motion.enter)}>
-        <ModuleSwitch
-          modules={modules}
-          onChange={(next) => remember({ module: next })}
-          value={module}
-        />
-        <div className={styles.toolbarEnd}>
-          <PeriodInput
-            module={shown.some((view) => followsPeriod(view)) ? module : null}
-            names={names}
-            remember={remember}
-            semester={chosen}
-            year={preferences.year}
-            years={years}
-          />
-        </div>
-      </div>
-      <div className={cn(styles.grid, motion.stagger)} key={module}>
-        {shown.map((view) => (
-          <ViewCard key={view.id} period={period} semester={chosen} today={today} view={view} />
-        ))}
-      </div>
+    <div className={cn(styles.module, motion.enter)} key={module}>
+      <ModuleBody
+        editing={editing}
+        initialFinance={initialFinance}
+        layout={preferences?.layouts[module]}
+        module={module}
+        onLayout={(layout) =>
+          update((current) => ({ ...current, layouts: { ...current.layouts, [module]: layout } }))
+        }
+        onStopEditing={onStopEditing}
+        role={role}
+        today={today}
+      />
     </div>
   );
 }
 
-export function AnalyticsPage({
-  personId,
-  today,
-}: {
-  personId: string;
-  /** Today in America/Sao_Paulo, `YYYY-MM-DD`, from the server. */
-  today: string;
-}): ReactElement {
-  return (
-    <PageFrameA title={copyPt.analytics}>
-      <AnalyticsWorkspace personId={personId} today={today} />
-    </PageFrameA>
-  );
-}
+type Scope = { personId: string; search: string; inheritedFrom: string | null };
 
 /**
- * The body of the Analytics page without its frame: the toolbar and the grid of view cards. The
- * Início without chat shows it inside its own frame, beside Pendências.
+ * Whose address this is. When the person signed in changes without the page unmounting, an
+ * address still as the previous person left it (with a module's parameters) is theirs, not a link
+ * the new person followed; it stays inherited until the address changes.
  */
-export function AnalyticsWorkspace({
+export function nextScope(scope: Scope, { personId, search }: Omit<Scope, "inheritedFrom">): Scope {
+  if (scope.personId === personId)
+    return scope.search === search ? scope : { ...scope, search, inheritedFrom: null };
+  const params = new URLSearchParams(search);
+  const hasAddress = params.has("modulo") || MODULE_PARAMS.some((key) => params.has(key));
+  const left = scope.search === search && hasAddress;
+  return { personId, search, inheritedFrom: left ? search : null };
+}
+
+function AnalyticsHub(props: HubProps & { heading: "page" | "none" }): ReactElement {
+  const search = useSearchParams().toString();
+  const [scope, setScope] = useState<Scope>({
+    personId: props.personId,
+    search,
+    inheritedFrom: null,
+  });
+  const next = nextScope(scope, { personId: props.personId, search });
+  if (next !== scope) setScope(next);
+  // Each person starts afresh: the first look at the address, the editing mode.
+  return <PersonHub {...props} inherited={next.inheritedFrom === search} key={props.personId} />;
+}
+
+function PersonHub({
   personId,
   today,
-}: {
-  personId: string;
-  /** Today in America/Sao_Paulo, `YYYY-MM-DD`, from the server. */
-  today: string;
-}): ReactElement {
-  const listing = trpc.catalog.list.useQuery(undefined, { staleTime: LISTING_STALE_MS });
-  const semesters = trpc.dashboard.pedagogicalPeriods.useQuery(undefined, {
-    staleTime: LISTING_STALE_MS,
-  });
-  const fallback = useMemo(
-    () => ({ module: null, semester: null, year: currentYear(today) }),
-    [today],
-  );
-  const [preferences, remember] = useAnalyticsPreferences({ personId, fallback });
-  let body: ReactElement;
-  if (listing.isError)
-    body = (
-      <div className={styles.toolbar}>
-        <div className="w-full max-w-xl">
-          <ReadError onRetry={() => void listing.refetch()} />
-        </div>
-      </div>
+  initialFinance,
+  heading,
+  inherited,
+}: HubProps & { heading: "page" | "none"; inherited: boolean }): ReactElement {
+  const { role, offered, module, preferences, update } = useHubModule(personId, inherited);
+  const [editing, setEditing] = useState(false);
+  useModuleTitle(heading === "page" ? module : null);
+  const personalisable = Boolean(role && module && analyticsCardsFor(role, module).length > 0);
+
+  function change(next: AnalyticsModule): void {
+    if (next === module || !module) return;
+    setEditing(false);
+    // The entry left names its module, so going back returns to it.
+    const pinned = pinnedAddress(globalThis.location.href, module);
+    if (pinned) globalThis.history.replaceState(null, "", pinned);
+    update((current) => ({ ...current, module: next }));
+    const params = preferences?.addresses[next];
+    globalThis.history.pushState(
+      null,
+      "",
+      addressFor(globalThis.location.href, { module: next, params }),
     );
-  else if (listing.data === undefined || preferences === null)
-    body = (
-      <div className={styles.content}>
-        <SkeletonGrid />
-      </div>
-    );
-  else
-    body = (
-      <AnalyticsContent
+  }
+
+  return (
+    <div className={styles.hub} data-heading={heading}>
+      <header className={cn(styles.header, motion.enter)}>
+        {heading === "page" && <h1 className={styles.title}>{copyPt.analytics}</h1>}
+        {module ? <ModuleSwitch modules={offered} onChange={change} value={module} /> : null}
+        {personalisable && (
+          <PersonaliseButton editing={editing} onToggle={() => setEditing(!editing)} />
+        )}
+      </header>
+      <HubBody
+        editing={editing}
+        initialFinance={initialFinance}
+        module={module}
+        onStopEditing={() => {
+          setEditing(false);
+          // Leaving with Esc returns focus to the toggle, not to the top of the page.
+          globalThis.requestAnimationFrame(() =>
+            document.querySelector<HTMLElement>("[data-personalise] button")?.focus(),
+          );
+        }}
         preferences={preferences}
-        remember={remember}
-        semesterNames={semesters.data?.periods.map((term) => term.period) ?? []}
+        role={role}
         today={today}
-        views={offeredViews(listing.data.items)}
+        update={update}
       />
-    );
-  return body;
+    </div>
+  );
 }

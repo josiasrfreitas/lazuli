@@ -1,3 +1,4 @@
+import { categoryLabel } from "../catalog-blocks/chart-rows";
 import type { ReactElement } from "react";
 import {
   CartesianGrid,
@@ -19,7 +20,7 @@ import { TableCell, TableHead } from "@lazuli/ui/components/table-cells";
 import { drawIn, useChartMotion } from "../catalog-blocks/use-motion";
 import { TOOLTIP_STYLE } from "../finance-analytics/chart-shared";
 import { formatMeasure, type Result } from "./contract";
-import { amount, categoryLabel, matrix } from "./matrix";
+import { amount, matrix } from "./matrix";
 
 export function ScatterPlot({ result }: { result: Result }): ReactElement {
   const horizontal = result.measures[0]!;

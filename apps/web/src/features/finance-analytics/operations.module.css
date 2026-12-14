@@ -8,6 +8,11 @@
   gap: 1.25rem;
   min-width: 0;
 }
+/* On the single Analytics page the page owns the column and its padding. */
+.page[data-embedded="true"] {
+  max-width: none;
+  padding: 0;
+}
 .header {
   display: flex;
   align-items: center;

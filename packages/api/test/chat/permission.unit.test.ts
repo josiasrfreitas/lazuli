@@ -10,6 +10,7 @@ import { createChatTools, chatInstructions } from "../../src/chat/tools.js";
 import { hasCapability } from "@lazuli/auth/capabilities";
 import {
   chatRequest,
+  datasetStep,
   memoryChatStore,
   memoryResponder,
   readUiChunks,
@@ -124,7 +125,43 @@ void it("omits the tool for an empty listing and explains the lack of access", (
   };
 
   assert.equal(createChatTools(empty, options), undefined);
-  assert.match(chatInstructions("2026-12-14", empty), /Sem acesso a dados/u);
+  assert.match(chatInstructions("2026-12-14", { client: empty }), /Sem acesso a dados/u);
+});
+
+function instructions(staffUser: StaffUser): string {
+  return chatInstructions("2026-12-14", {
+    client: chatCatalog({ staffUser }, memoryChatStore().readTool),
+    plan: { access: staffUser, read: undefined, selected: false },
+  });
+}
+
+function assertGap(staff: StaffUser): void {
+  const prompt = instructions(staff);
+  assert.ok(
+    prompt.includes('um único bloco text contendo exatamente "Ainda não tenho esse recorte."'),
+    staff.role,
+  );
+  assert.doesNotMatch(prompt, /Sem acesso aos dados financeiros|pelo título/u);
+}
+
+function assertRefusal(staff: StaffUser): void {
+  const prompt = instructions(staff);
+  assert.ok(
+    prompt.includes('um único bloco text contendo exatamente "Sem acesso aos dados financeiros."'),
+    staff.role,
+  );
+  assert.doesNotMatch(prompt, /Ainda não tenho esse recorte/u);
+}
+
+void it("calls a missing financial cut a gap, and only a lack of revenue access a refusal", () => {
+  assertGap(SYSTEM_ADMIN);
+  assertGap({ ...SYSTEM_ADMIN, role: "ADMIN" });
+  assertRefusal(chatAccessFor(SYSTEM_ADMIN, "restricted-admin"));
+  assertRefusal({ ...SYSTEM_ADMIN, role: "COORDINATOR" });
+  assertRefusal({ ...SYSTEM_ADMIN, role: "SECRETARY" });
+  const empty = instructions(TEACHER_FIXTURE);
+  assert.match(empty, /Sem acesso a dados/u);
+  assert.doesNotMatch(empty, /Ainda não tenho esse recorte|Sem acesso aos dados financeiros/u);
 });
 void it("never offers or runs pending reads for a chat administrator", async () => {
   const client = chatCatalog({ staffUser: SYSTEM_ADMIN }, memoryChatStore().readTool);
@@ -150,4 +187,135 @@ void it("drops invalid blocks and charges at most one correction", async () => {
   assert.doesNotMatch(body, /private_call|private_column|data-blocks/u);
   assert.equal(model.doStreamCalls.length, 2);
   assert.equal(store.records.at(-1)?.modelRequests, 2);
+});
+
+void it("plans a single local dataset answer without forwarding private rows or invented numbers", async () => {
+  const id = SYSTEM_ADMIN.id;
+  const input = {
+    groupBy: ["mes", "turma"],
+    measures: ["parcela.previsto", "parcela.ticket"],
+    period: { from: "2020-01", to: "2020-02" },
+    limit: 1,
+    sort: { column: "parcela.ticket", direction: "desc" },
+    filters: [{ column: "pagador", operator: "eq", value: id }],
+  };
+  const prompts = [];
+  for (const amount of [0, 12345]) {
+    const store = memoryChatStore();
+    let reads = 0;
+    store.dataset = async (access, raw) => {
+      reads++;
+      assert.deepEqual(raw, {
+        ...input,
+        measures: ["previsto", "ticket"],
+        sort: { column: "ticket", direction: "desc" },
+        dataset: "recebiveis",
+      });
+      assert.equal(access.role, SYSTEM_ADMIN.role);
+      const { projectDataset } = await import("../../src/catalog/dataset.js");
+      const { requestSchema } = await import("../../src/catalog/datasets/receivables.js");
+      return projectDataset(
+        requestSchema.parse(raw),
+        amount
+          ? [
+              {
+                mes: "2020-01",
+                turma: "Turma privada",
+                previsto: amount,
+                ticket: amount,
+                pagadores: 1,
+              },
+            ]
+          : [],
+      );
+    };
+    const model = scriptedChatModel([datasetStep(input, USAGE)]);
+    const response = await memoryResponder({ createModel: () => model }, store)(
+      systemAdminContext(),
+      chatRequest({ question: "Receita por turma e ticket médio?" }),
+    );
+    const body = await response.text();
+    assert.equal(reads, 1);
+    assert.equal(model.doStreamCalls.length, 1);
+    assert.doesNotMatch(body, /987654321/u);
+    assert.equal(body.includes("Turma privada"), Boolean(amount));
+    assert.deepEqual(store.records.at(-1)?.toolCalls[0]?.input, {
+      dataset: "recebiveis",
+      groupBy: input.groupBy,
+      measures: input.measures,
+      filters: ["pagador"],
+      limit: 1,
+      hasPeriod: true,
+      sort: input.sort,
+      rowCount: amount ? 1 : 0,
+    });
+    assert.equal(store.records.at(-1)?.toolCalls[0]?.dataClass, "revenue-totals");
+    prompts.push(JSON.stringify(model.doStreamCalls));
+  }
+  assert.equal(prompts[0], prompts[1]);
+  assert.match(prompts[0]!, /recebiveis/u);
+});
+void it("refuses unknown dimensions and missing permissions identically before reading", async () => {
+  const store = memoryChatStore();
+  store.dataset = () => assert.fail("unexpected read");
+  for (const [key, measure] of [
+    ["turma", "parcela.saldo"],
+    ["inexistente", "parcela.saldo"],
+    ["pagador", "saldo"],
+    ["pagador", "outra.saldo"],
+  ] as const) {
+    const model = scriptedChatModel([datasetStep({ groupBy: [key], measures: [measure] }, USAGE)]);
+    const response = await memoryResponder(
+      { createModel: () => model, allowSimulatedProfile: true },
+      store,
+    )(systemAdminContext(), chatRequest({ question: QUESTION, viewAs: "restricted-admin" }));
+    assert.match(await response.text(), /Consulta indisponível/u);
+    assert.equal(store.records.at(-1)?.toolCalls[0]?.outcome, "denied");
+    assert.equal(model.doStreamCalls.length, 1);
+  }
+});
+
+void it("logs a failed payer read as an error without changing its public refusal", async () => {
+  const store = memoryChatStore();
+  store.dataset = () => Promise.reject(new Error("internal"));
+  const model = scriptedChatModel([
+    datasetStep({ groupBy: ["pagador"], measures: ["parcela.saldo"] }, USAGE),
+  ]);
+  const response = await memoryResponder({ createModel: () => model }, store)(
+    systemAdminContext(),
+    chatRequest({ question: QUESTION }),
+  );
+  assert.match(await response.text(), /Consulta indisponível/u);
+  const call = store.records.at(-1)?.toolCalls[0];
+  assert.equal(call?.outcome, "error");
+  assert.equal(call?.dataClass, "contracts-receivables");
+  assert.deepEqual(call?.input, {
+    dataset: "recebiveis",
+    groupBy: ["pagador"],
+    measures: ["parcela.saldo"],
+    filters: [],
+    limit: 500,
+    hasPeriod: false,
+  });
+});
+
+void it("keeps fixed parameters in the compact catalog before the dataset within the input budget", () => {
+  const client = chatCatalog({ staffUser: SYSTEM_ADMIN }, memoryChatStore().readTool);
+  const plan = { access: SYSTEM_ADMIN, read: undefined, selected: false };
+  const listing = chatInstructions("2026-12-14", { client, plan });
+  const lines = listing.split("\n");
+  for (const item of client.list("model").items) {
+    const line = lines.find((entry) => entry.startsWith(item.key + ": "));
+    assert.ok(line);
+    assert.ok(line.includes(`groupBy[${item.groupBy.min}..${item.groupBy.max}]`));
+    assert.ok(line.includes("padrão [" + item.groupBy.default.join(",") + "]"));
+    for (const column of item.columns) assert.ok(line.includes(column.name + ":" + column.type));
+    for (const dimension of item.dimensions) assert.ok(line.includes(dimension.name));
+    for (const filter of item.filters) {
+      assert.ok(line.includes(filter.name));
+      for (const value of filter.values ?? []) assert.ok(line.includes(value));
+    }
+    assert.ok(listing.indexOf(line) < listing.indexOf("recebiveis: Parcela"));
+  }
+  assert.ok(Buffer.byteLength(listing) < 20_000);
 });

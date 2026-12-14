@@ -126,6 +126,9 @@ docker run -d --name mailpit --network lazuli --restart unless-stopped \\
   const openaiApiKeyArn = runtimeConfig.arn.apply((arn) =>
     arn.replace(/\/CONFIG$/, "/OPENAI_API_KEY"),
   );
+  const anthropicApiKeyArn = runtimeConfig.arn.apply((arn) =>
+    arn.replace(/\/CONFIG$/, "/ANTHROPIC_API_KEY"),
+  );
   new aws.ssm.Parameter(
     "migration-database-url",
     {
@@ -227,6 +230,7 @@ docker run -d --name mailpit --network lazuli --restart unless-stopped \\
           runtimeConfig.arn,
           ...optionalSecrets.map((parameter) => parameter.arn),
           openaiApiKeyArn,
+          anthropicApiKeyArn,
           ...(hatchetParameter ? [hatchetParameter.arn] : []),
         ])
         .apply((resources) =>

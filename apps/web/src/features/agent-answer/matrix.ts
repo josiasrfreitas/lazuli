@@ -1,10 +1,8 @@
+import { categoryLabel, chartRows } from "../catalog-blocks/chart-rows";
 import type { ResultColumn, Row } from "../catalog-blocks/spec";
 import { formatCellValue, type Dimension, type Measure, type Result } from "./contract";
 
 export type Category = string | number | null;
-export function categoryLabel(value: Category | undefined): string {
-  return value === null || value === undefined ? "Sem valor" : String(value);
-}
 function keyOf(row: Row, dimension: Dimension): Category {
   return row[dimension.name] ?? null;
 }
@@ -44,17 +42,16 @@ export function matrix(result: Result, panel?: Category): Result {
     name: "v" + index,
     label: categoryLabel(label),
   }));
-  const positions = new Map(groups.map((label, index) => [label, index]));
-  const points = new Map<Category, Record<string, string | number | null>>();
-  for (const label of values(result, axis)) points.set(label, { category: categoryLabel(label) });
-  const last = result.dimensions.at(-1)!;
-  for (const row of result.rows) {
-    if (panel !== undefined && keyOf(row, last) !== panel) continue;
-    const point = points.get(keyOf(row, axis));
-    const index = group ? positions.get(keyOf(row, group)) : 0;
-    if (point) point["v" + index] = amount(row, measure);
-  }
-  return { dimensions: [{ ...axis, name: "category" }], measures, rows: [...points.values()] };
+  const rows = chartRows(result.rows, {
+    axis: axis.name,
+    measure: measure.name,
+    categories: values(result, axis),
+    series: group?.name,
+    groups,
+    facet: panel === undefined ? undefined : result.dimensions.at(-1)?.name,
+    panel,
+  });
+  return { dimensions: [{ ...axis, name: "category" }], measures, rows };
 }
 
 const MAX_BINS = 10;

@@ -16,7 +16,7 @@ import {
 import { ChartLegend, TOOLTIP_STYLE } from "~/features/finance-analytics/chart-shared";
 
 import { drawIn, useChartMotion } from "./use-motion";
-import { formatAxis, formatValue, tick } from "./format";
+import { formatAxis, formatValue, isMonth, tick } from "./format";
 import type { ChartBlock, ChartSeries, ResultColumn, Row } from "./spec";
 
 /*
@@ -199,7 +199,7 @@ export function BlockChart({
   rows,
   size = "md",
   domain,
-  discrete = false,
+  discrete = rows.every((row) => isMonth(row[block.category] ?? null)),
 }: {
   block: ChartBlock;
   columns: readonly ResultColumn[];

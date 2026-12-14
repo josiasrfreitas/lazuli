@@ -6,6 +6,7 @@ import { navSectionsFor, type NavItem } from "~/components/app-shell/nav-items";
 import { canAccess, isAdministrativeRole, requires, type Access } from "~/lib/access";
 import { PAGE_ACCESS } from "~/lib/page-access";
 import type { Command, CommandAction } from "./model";
+import { analyticsHref, MODULE_TITLE, modulesFor } from "../analytics/modules";
 
 const ALIASES: Record<string, string[]> = {
   "/": ["inicio", "home"],
@@ -14,8 +15,18 @@ const ALIASES: Record<string, string[]> = {
   "/turmas": ["turma", "classes", "grupos"],
   "/aulas": ["aula", "calendario", "atendimentos", "agenda", "horarios"],
   "/turmas/formacao": ["organizar semestre", "alocacao"],
-  "/analytics": ["indicadores", "graficos", "relatorios", "pedagogico", "financeiro"],
-  "/financeiro": ["financeiro", "financas", "visao geral", "financeira"],
+  "/analytics": ["indicadores", "graficos", "relatorios"],
+  "/analytics?modulo=pedagogico": ["pedagogico", "permanencia", "espera", "ppt", "indicadores"],
+  "/analytics?modulo=financeiro": [
+    "financeiro",
+    "financas",
+    "visao financeira",
+    "visao geral",
+    "financeira",
+    "caixa",
+    "cobranca",
+  ],
+  "/analytics?modulo=comercial": ["comercial", "leads", "conversao", "fechamentos", "matriculas"],
   "/recebiveis": [
     "receber",
     "pagamentos",
@@ -35,10 +46,20 @@ const ALIASES: Record<string, string[]> = {
 export function pageCommands(role: StaffRole): Command[] {
   return navSectionsFor(role).flatMap((section) => {
     const pages: Pick<NavItem, "href" | "label" | "accessibleLabel">[] = section.items.flatMap(
-      (item) =>
-        item.href === "/turmas"
-          ? [item, { href: "/turmas/formacao", label: copyPt.classSetup }]
-          : [item],
+      (item) => {
+        if (item.href === "/turmas")
+          return [item, { href: "/turmas/formacao", label: copyPt.classSetup }];
+        // One Analytics page; the palette also opens each module the profile may open.
+        if (item.href === "/analytics")
+          return [
+            item,
+            ...modulesFor(role).map((module) => ({
+              href: analyticsHref(module),
+              label: MODULE_TITLE[module],
+            })),
+          ];
+        return [item];
+      },
     );
     return pages.map((item) => ({
       id: `page:${item.href}`,
@@ -54,7 +75,7 @@ export function pageCommands(role: StaffRole): Command[] {
 }
 
 function pageIcon(href: string): Command["icon"] {
-  if (href === "/recebiveis" || href === "/financeiro") return "finance";
+  if (href === "/recebiveis" || href === analyticsHref("financeiro")) return "finance";
   if (href === "/aulas") return "calendar";
   if (href === "/contratos") return "contract";
   return "page";

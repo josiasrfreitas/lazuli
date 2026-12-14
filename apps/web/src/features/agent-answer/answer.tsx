@@ -1,16 +1,16 @@
 "use client";
-import { useState, type ReactElement } from "react";
+import type { ReactElement } from "react";
 import { BlockChart } from "../catalog-blocks/block-chart";
-import { BlockTable } from "../catalog-blocks/block-table";
+import { BlockTable, useTableSort } from "../catalog-blocks/block-table";
 import { formatValue } from "../catalog-blocks/format";
-import type { TableBlock } from "../catalog-blocks/spec";
+import { categoryLabel } from "../catalog-blocks/chart-rows";
 import motion from "../chat-elements/motion.module.css";
 import { formatMeasure, formatCellValue, validForms, type Form, type Result } from "./contract";
-import { categoryLabel, type Category, amount, column, histogram, matrix, values } from "./matrix";
+import { type Category, amount, column, histogram, matrix, values } from "./matrix";
 import { Cohort, Funnel, ScatterPlot } from "./special";
 
 function Data({ result }: { result: Result }): ReactElement {
-  const [sort, setSort] = useState<TableBlock["sortBy"]>();
+  const { sort, onSort } = useTableSort();
   const columns = [...result.dimensions, ...result.measures].map((field) => column(field));
   return (
     <BlockTable
@@ -29,12 +29,7 @@ function Data({ result }: { result: Result }): ReactElement {
           ? formatCellValue(cell.value, measure.unit)
           : formatValue(cell);
       }}
-      onSort={(name) =>
-        setSort({
-          column: name,
-          direction: sort?.column === name && sort.direction === "asc" ? "desc" : "asc",
-        })
-      }
+      onSort={onSort}
     />
   );
 }
