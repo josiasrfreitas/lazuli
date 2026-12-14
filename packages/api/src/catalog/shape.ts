@@ -79,17 +79,34 @@ function textSummary(texts: string[], column: ResultColumn): Partial<ColumnSumma
   };
 }
 
+const ISO_DATE = /^\d{4}-\d{2}(?:-\d{2})?$/u;
+const ISO_MONTH = /^\d{4}-\d{2}$/u;
+
 function privateValues(column: ResultColumn): boolean {
-  return (
-    column.identifiesPerson ||
-    column.type === "text" ||
-    (column.type === "category" && !column.controlled)
-  );
+  if (column.identifiesPerson !== false) return true;
+  if (column.type === "category") return column.controlled !== true;
+  return column.type !== "date" && !NUMERIC.has(column.type);
+}
+
+// Never forward a spread of the source object. New period fields and row keys are private.
+function modelPeriod(period: AppliedPeriod): ModelView["period"] {
+  if (period.kind === "semester" && ISO_DATE.test(period.start) && ISO_DATE.test(period.end))
+    return { kind: "semester", start: period.start, end: period.end };
+  if (period.kind === "months" && ISO_MONTH.test(period.from) && ISO_MONTH.test(period.to))
+    return { kind: "months", from: period.from, to: period.to };
+  return { kind: "none" };
+}
+
+function modelCell(column: ResultColumn, cell: CellValue | undefined): CellValue {
+  if (column.type === "date") return typeof cell === "string" && ISO_DATE.test(cell) ? cell : null;
+  if (NUMERIC.has(column.type))
+    return typeof cell === "number" && Number.isFinite(cell) ? cell : null;
+  return typeof cell === "string" ? cell : null;
 }
 
 /** Free text and identifying values must also stay out of extrema and top values. */
 export function summarizeColumn(column: ResultColumn, rows: readonly Row[]): ColumnSummary {
-  const cells = rows.map((row) => row[column.name] ?? null);
+  const cells = rows.map((row) => modelCell(column, row[column.name]));
   const present = cells.filter((cell) => cell !== null);
   const base = {
     name: column.name,
@@ -164,14 +181,19 @@ export function modelView(
   const columns = result.columns.map((column) => modelColumn(column, result));
   const view: ModelView = {
     item: result.item,
-    period:
-      result.period.kind === "semester"
-        ? { kind: "semester", start: result.period.start, end: result.period.end }
-        : result.period,
+    period: modelPeriod(result.period),
     rowCount: result.rows.length,
     truncated: result.limit !== undefined && result.limit < result.rows.length,
     columns: permitsDetail(result) ? columns : columns.map((column) => totalsOnly(column)),
   };
-  if (modelReceivesRows(result)) view.rows = result.rows.slice(0, result.limit);
+  if (modelReceivesRows(result)) {
+    view.rows = result.rows
+      .slice(0, result.limit)
+      .map((row) =>
+        Object.fromEntries(
+          result.columns.map((column) => [column.name, modelCell(column, row[column.name])]),
+        ),
+      );
+  }
   return view;
 }

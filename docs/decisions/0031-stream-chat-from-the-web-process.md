@@ -68,6 +68,29 @@ the provider's own sharing configuration. Both projects request disabled respons
 through `providerOptions.openai.store = false`. This request alone cannot guarantee zero
 provider retention or prevent training on an incorrectly configured project.
 
+## Prompt injection and authority
+
+The model has no authority. The server derives capabilities from the authenticated identity
+and validates arguments to the single catalog tool, `consultar`. Even a hostile model cannot
+expand the listing, change identity or write school records. Claim the one allowed call before
+awaiting a read, and keep PostgreSQL read-only enforcement independent of the prompt.
+
+Three risks remain even within that boundary.
+
+- Hostile input can influence the answer. Project only classified values and known period
+  dates. Normalize the question, preserve user and assistant roles and omit past tool output.
+  Keep fixed instructions separate from the conversation.
+- Hostile output can mislead or disclose authorized data. Validate references against this
+  answer and render catalog prose literally. Only exact paths `/` and `/analytics` can be links.
+  Render other addresses as text and exclude active HTML and resource-loading elements.
+  A person may still copy an address or act on a false claim.
+- A request can waste its reservation. Bound steps, output and time independently of model
+  cooperation. Log counts of refused calls and discarded blocks without their content.
+  Only the browser knows which elements its renderer neutralized.
+
+Conduct instructions guide the answer but cannot enforce these controls. This design cannot
+inspect the provider's internal behavior or guarantee truthful or relevant prose.
+
 ## Conditions before using real data
 
 Keep production data disconnected until the school approves provider terms for sharing, retention
