@@ -33,10 +33,29 @@ export const receivables = {
   time: "vencimento",
   dimensions: {
     mes: { label: "Mês de vencimento", type: "date", requires: contracts, privacy: "controlled" },
+    turma: { label: "Turma no vencimento", type: "text", requires: totals, privacy: "free-text" },
+    ano: {
+      label: "Ano de vencimento",
+      type: "category",
+      requires: contracts,
+      privacy: "controlled",
+    },
+    tipo_cobranca: {
+      label: "Tipo de cobrança",
+      type: "category",
+      requires: contracts,
+      privacy: "controlled",
+    },
     situacao: { label: "Situação", type: "category", requires: contracts, privacy: "controlled" },
     pagador: { label: "Pagador", type: "text", requires: contracts, privacy: "identifiesPerson" },
   },
   measures: {
+    ticket: {
+      label: "Ticket médio mensal por pagador",
+      type: "money",
+      requires: totals,
+      privacy: "controlled",
+    },
     saldo: { label: "Saldo cobrável", type: "money", requires: contracts, privacy: "controlled" },
     parcelas: { label: "Parcelas", type: "number", requires: contracts, privacy: "controlled" },
     previsto: { label: "Previsto", type: "money", requires: totals, privacy: "controlled" },
@@ -56,8 +75,8 @@ function keys<T extends string>(columns: Record<T, Column>): z.ZodEnum<[T, ...T[
 }
 const dimensions = keys(receivables.dimensions);
 const measures = keys(receivables.measures);
-const MAX_DIMENSIONS = 2;
 const MAX_FILTERS = 2;
+export const MAX_DIMENSIONS = 6;
 export const MAX_GROUPS = 500;
 const unique = (values: string[]): boolean => new Set(values).size === values.length;
 export const requestSchema = z

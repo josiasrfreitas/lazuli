@@ -1,5 +1,5 @@
 import { monthRange, z } from "@lazuli/validators";
-import { MAX_GROUPS, receivables } from "../../catalog/datasets/receivables.js";
+import { MAX_DIMENSIONS, MAX_GROUPS, receivables } from "../../catalog/datasets/receivables.js";
 import { dimensions } from "../semantic/dimensions.js";
 import { measures } from "../semantic/facts/index.js";
 function names<Name extends string>(
@@ -15,14 +15,13 @@ export function canonical(key: z.output<typeof dimension>): (typeof dimensions)[
 const measure = names(measures);
 const unique = (items: string[]): boolean => new Set(items).size === items.length;
 const maxFilters = 2;
-const maxDimensions = 6;
 export const schema = z
   .object({
     dataset: z.literal(receivables.dataset),
     measures: z.array(measure).min(1).max(measures.length).refine(unique),
     groupBy: z
       .array(dimension)
-      .max(maxDimensions)
+      .max(MAX_DIMENSIONS)
       .refine((keys) => unique(keys.map((key) => canonical(key)))),
     period: monthRange.optional(),
     filters: z

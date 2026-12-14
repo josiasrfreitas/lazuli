@@ -8,3 +8,5 @@ export { readFacts } from "./query/compile.js";
 export { parcela } from "./semantic/facts/parcela.js";
 export { chamada } from "./semantic/facts/presenca.js";
 export { matricula } from "./semantic/facts/matricula.js";
+export { executeChatDataset } from "./adapters/chat-tool.js";
+export { compactListing } from "./discovery/model-index.js";

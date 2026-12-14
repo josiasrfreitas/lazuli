@@ -37,6 +37,8 @@ Define matrícula through Enrollment and entry rules in dashboard/operational-an
 
 [runDataset](../../packages/api/src/run-dataset.ts) is the sole package entry for dataset reads. It checks the session and request, opens withChatToolRead and sets a local two-second statement timeout before binding one read to that transaction. Payer groups include an identifying `pagador_id` only in local rows and columns so namesakes remain distinct.
 
+In the Dev lab, `consultar` accepts `recebiveis` alongside the fixed keys. The chat request and usage log use source-qualified measures (`parcela.saldo`) and shared dimensions (`mes`). Only the ledger adapter removes the prefix. A dataset call ends generation. Only the interface draws the result. Group by any distinct subset of due month, due year, order kind, status, payer and class. Class uses the union of active beneficiaries and the contract student, with enrollment entry inclusive and exit exclusive at the due date. Count each installment once, bucketing zero or multiple distinct classes separately. Class codes stay local. Monthly ticket requires due month and divides the group’s forecast by distinct payers, rounded to cents. Keep it local because additive summaries would misrepresent it.
+
 For the same business date and active, non-waived installments on uncancelled, undeleted orders with undeleted payers, the PostgreSQL fixtures demonstrate:
 
 - With `situacao=OVERDUE` across all years, `saldo` and distinct `pagadores` match `saldo_vencido`. The amount and installment count match the sum and row count of `parcelas_vencidas`. The amount matches only the `vencido` measure of `posicao_recebiveis`.
@@ -48,7 +50,7 @@ Five payers totaling R$500 and later six totaling R$600 both clear the threshold
 
 ### Database indexing
 
-At 60,000 installments, a partial active order index replaced the schedule scan but left the main scan and regressed a narrow overdue range from 281 to 990 ms in one run. Add no index yet. Push native due-date bounds into the ledger before testing a date index. Bound explicit periods to 36 months, groupings and filters to two each, groups to 500 and statements to two seconds. Refuse overflow even for top one.
+At 60,000 installments, a partial active order index replaced the schedule scan but left the main scan and regressed a narrow overdue range from 281 to 990 ms in one run. Add no index yet. Push native due-date bounds into the ledger before testing a date index. Bound explicit periods to 36 months, groupings to distinct declared dimensions, filters to two, groups to 500 and statements to two seconds. Refuse overflow even for top one.
 
 ### Discovery indexing
 
@@ -78,7 +80,7 @@ Estimate four follow-up PRs for the first production slice: shared declarations 
 
 ## Emenda de 14/12/2026 · fatos consultados na origem
 
-Para “agregar diferentes dados, sem muito custo de computação, dados ou memória”, usar três subconsultas Kysely em [agent-data](../../packages/api/src/agent-data/index.ts). O banco lê as fontes na mesma transação, sem tabela derivada, migração ou worker. Cada fato agrega pelas mesmas chaves antes da junção. Preservar grupos sem contraparte com medida nula. Para medidas qualificadas, substituir o teto de dois agrupamentos por seis dimensões distintas, mantendo até dois filtros. O pedido antigo continua com duas dimensões. Recusar mais de 500 grupos após agregar e ordenar, antes do limite solicitado. Isso limita a saída, mas o banco ainda pode processar muitos eventos e grupos. Manter o limite de dois segundos por instrução e medir em escala antes de ampliar o uso.
+Para “agregar diferentes dados, sem muito custo de computação, dados ou memória”, usar três subconsultas Kysely em [agent-data](../../packages/api/src/agent-data/index.ts). O banco lê as fontes na mesma transação, sem tabela derivada, migração ou worker. Cada fato agrega pelas mesmas chaves antes da junção. Preservar grupos sem contraparte com medida nula. Tanto o pedido financeiro quanto o de fatos aceitam até seis dimensões distintas e dois filtros. Limitar períodos explícitos a 36 meses. Recusar mais de 500 grupos após agregar e ordenar, antes do limite solicitado. Isso limita a saída, mas o banco ainda pode processar muitos eventos e grupos. Manter o limite de dois segundos por instrução e medir em escala antes de ampliar o uso.
 
 Filtros financeiros selecionam chaves da parcela. Sem correspondência, uma consulta agrupada retorna zero linhas. Se um pagador selecionar uma turma, a frequência inclui também os colegas. Recusar pedidos mistos com filtro e sem dimensão, mesmo que haja correspondência. Um total financeiro vazio ainda produziria uma linha e traria a frequência da escola inteira. Preservar o zero financeiro isolado e aceitar totais mistos sem filtro.
 
@@ -92,6 +94,6 @@ Continuidade vale na escola mesmo com troca de turma. A tolerância proposta de 
 
 A [regra comum](../../packages/api/src/agent-data/semantic/dimensions.ts) usa a matrícula explícita ou, na parcela, a do aluno do contrato ou beneficiário ativo. Exigir semestre vigente, entrada inclusiva e saída exclusiva. Sem turma ou com várias no vencimento, manter uma única parcela no respectivo grupo. Estágio e trilha exigem progresso único na data. Idade usa o início do semestre.
 
-O pedido de #394 entra em runDataset com dataset recebiveis, groupBy e measures qualificadas, por exemplo `["parcela.previsto","chamada.frequencia","matricula.ativos"]` por turma. Aceitar origem como alias de tipo_cobranca. Preservar a chamada antiga sem prefixos. A integração futura deve passar o pedido antes de retirar prefixos. Nenhuma alteração no chat. Nesta entrega a projeção dos fatos é local, inclusive pagador e aluno. Permissões continuam no servidor.
+O pedido de #394 entra em runDataset com dataset recebiveis, groupBy e measures qualificadas, por exemplo `["parcela.previsto","chamada.frequencia","matricula.ativos"]` por turma. Aceitar origem como alias de tipo_cobranca. Preservar a chamada antiga sem prefixos. O adaptador do laboratório continua restrito ao financeiro. Uma integração futura dos demais fatos deve validar o pedido antes de retirar prefixos. Nesta entrega a projeção dos fatos é local, inclusive pagador e aluno. Permissões continuam no servidor.
 
 Na [prova de integração](../../packages/api/test/agent-data/facts.integration.test.ts), dez parcelas e quinze marcações na mesma turma dão R$ 1.000 previstos, frequência de 80% e cinco ativos. Com FACT_VOLUME=1, 50 alunos, 100 parcelas e 150 marcações em PostgreSQL temporário, as medianas de cinco consultas em ms foram 10,69 por turma, 9,15 para ticket, 14,55 para receita e frequência, 16,18 para saldo vencido e frequência por aluno, 6,42 por faixa e 9,22 para receita mensal. Os tempos medem a leitura de dados para as [seis perguntas](../../packages/api/test/support/facts/questions.ts). O corte de 75% é aplicado no teste e a variação mensal fica para o compilador de expressões.
