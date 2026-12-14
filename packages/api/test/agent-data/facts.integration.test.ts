@@ -375,13 +375,17 @@ void it("keeps unassigned and ambiguous charges once and resolves all shared key
     groupBy: ["turma.professor"],
     measures: ["parcela.previsto", "parcela.ticket"],
   });
+  const teacher = await db.user.findUniqueOrThrow({
+    where: { id: TEACHER.id },
+    select: { name: true },
+  });
   assert.deepEqual(
     grouped.rows
       .map((row) => [row["turma.professor"], row["parcela.previsto"], row["parcela.ticket"]])
       .toSorted((left, right) => Number(left[1]) - Number(right[1])),
     [
       ["Várias turmas", 100, 100],
-      [TEACHER.name, 900, 100],
+      [teacher.name, 900, 100],
     ],
   );
   assert.equal(grouped.model.rows, undefined);
