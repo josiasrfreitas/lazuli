@@ -112,6 +112,37 @@ void it("filters captured leads by interest and lifecycle without including unre
     history.rows.map((row) => row.id),
     [archived.id],
   );
+  await caller().admissions.details({
+    ...values,
+    id: unknown.id,
+    fullName: `${prefix}Unknown interest`,
+    phone: "82999991236",
+    source: null,
+    interest: "UNKNOWN",
+  });
+  const referred = await caller().admissions.list({
+    search: prefix,
+    sources: ["REFERRAL"],
+    statuses: ["WAITING", "ARCHIVED"],
+  });
+  assert.deepEqual(
+    referred.rows.map((row) => row.id).toSorted(),
+    [high.id, archived.id].toSorted(),
+  );
+  const unspecified = await caller().admissions.list({ search: prefix, sources: ["UNSPECIFIED"] });
+  assert.deepEqual(
+    unspecified.rows.map((row) => row.id),
+    [unknown.id],
+  );
+  const either = await caller().admissions.list({
+    search: prefix,
+    sources: ["INSTAGRAM", "UNSPECIFIED"],
+    statuses: ["WAITING"],
+  });
+  assert.deepEqual(
+    either.rows.map((row) => row.id),
+    [unknown.id],
+  );
 });
 void it("keeps captured details and attributed activity readable after archiving and rejects edits until reopening", async () => {
   const lead = await capture("History");
