@@ -7,6 +7,7 @@ import { createCaller, type Context, type StaffUser } from "@lazuli/api";
 import { db } from "@lazuli/db";
 
 import { createChatLanguageModel } from "@lazuli/integrations/chat-model";
+import { protectionLogger } from "../../src/chat/protection.js";
 import { RESERVATION_TTL_MS } from "../../src/chat/budget.js";
 import { chatCatalog } from "../../src/catalog/client.js";
 import { prismaChatStore } from "../../src/chat/store.js";
@@ -643,7 +644,8 @@ void it("sanitizes a provider HTTP 200 dropped after a text delta and settles un
   assert.equal(settings.amounts.week.estimatedCostUsd, 0.00315);
 });
 
-void it("records missing token usage as uncertain on an otherwise completed response", async () => {
+void it("records missing token usage as uncertain on an otherwise completed response", async (test) => {
+  const info = test.mock.method(protectionLogger, "info", () => {});
   const step = textStep("Tudo bem.", ANSWER_STEP_USAGE);
   const stream = step.stream.pipeThrough(
     new TransformStream<StreamPart>({
@@ -660,6 +662,12 @@ void it("records missing token usage as uncertain on an otherwise completed resp
   const [row] = await waitForUsage(1);
   assert.equal(row?.status, "finished");
   assert.equal(Number(row?.uncertainUsd), 0.00315);
+  assert.deepEqual(info.mock.calls.at(-1)?.arguments[0], {
+    refused_tool_calls: 0,
+    dropped_blocks: 0,
+    invalid_usage_steps: 0,
+    missing_usage_steps: 1,
+  });
 });
 
 void it("counts an abandoned reservation in the meter and admission until expiry", async () => {

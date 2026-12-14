@@ -1,4 +1,4 @@
-import { FRAMING_TOKENS, MAX_CHAT_INPUT_TOKENS } from "@lazuli/integrations/chat-model";
+import { chatInputCeiling } from "@lazuli/integrations/chat-model";
 import { wrapLanguageModel, type LanguageModel } from "ai";
 import { MAX_OUTPUT_TOKENS } from "./budget.js";
 import type { ProtectionCounts } from "./protection.js";
@@ -29,14 +29,6 @@ function possible(usage: Usage, inputLimit: number): boolean {
       parts: [input.noCache, input.cacheRead, input.cacheWrite],
     }) && within(MAX_OUTPUT_TOKENS, { total: output.total, parts: [output.text, output.reasoning] })
   );
-}
-
-function inputCeiling(result: Result): number {
-  const body = result.request?.body;
-  // Scripted models have no HTTP request. The real adapter exposes the serialized request.
-  if (body === undefined) return MAX_CHAT_INPUT_TOKENS;
-  const bytes = Buffer.byteLength(typeof body === "string" ? body : JSON.stringify(body));
-  return Math.min(MAX_CHAT_INPUT_TOKENS, bytes + FRAMING_TOKENS);
 }
 
 const MAX_ID = 128;
@@ -84,7 +76,7 @@ export function guardProvider(model: LanguageModel, counts: ProtectionCounts): G
     middleware: {
       wrapStream: async ({ doStream }) => {
         const result = await doStream();
-        const ceiling = inputCeiling(result);
+        const ceiling = chatInputCeiling(model);
         let finished = false;
         const stream = result.stream.pipeThrough(
           new TransformStream<Part, Part>({

@@ -15,6 +15,7 @@
   "chatElementsPeriodCaption": "período",
   "chatElementsUsageButton": "Uso",
   "chatElementsUsageDescription": "Visível só para SYSTEM_ADMIN. Atualizado ao fim de cada resposta.",
+  "chatElementsQuestionTooLong": "A pergunta passou de {0} caracteres. Encurte para enviar.",
   "chatElementsPromptHint": "Enter envia · Shift+Enter quebra a linha",
   "chatElementsModel": "Modelo",
   "chatElementsModelsFailed": "Não foi possível carregar os modelos.",
