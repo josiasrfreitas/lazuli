@@ -277,7 +277,7 @@ void it("measures only normalized questions while retaining the raw HTTP byte ce
     store,
   );
   const cases = [
-    ["a".repeat(999) + "\u200b" + "a", "a".repeat(1000)],
+    ["a".repeat(999) + "\u200B" + "a", "a".repeat(1000)],
     ["e\u0301".repeat(501), "é".repeat(501)],
     ["a".repeat(998) + "\r\na", "a".repeat(998) + "\na"],
   ] as const;
@@ -291,7 +291,7 @@ void it("measures only normalized questions while retaining the raw HTTP byte ce
   assert.equal(invalid.status, 400);
   const oversized = await respond(
     systemAdminContext(),
-    chatRequest({ question: "\u200b".repeat(2730) + "a" }),
+    chatRequest({ question: "\u200B".repeat(2730) + "a" }),
   );
   assert.equal(oversized.status, 413);
   assert.equal(store.turns.length, 3);

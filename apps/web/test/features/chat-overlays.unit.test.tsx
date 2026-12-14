@@ -501,11 +501,11 @@ void it("accepts a long decomposed paste but blocks overlong normalized question
       const submit = host.querySelector<HTMLButtonElement>('button[type="submit"]')!;
       const paste = async (text: string): Promise<void> => {
         await act(() => {
-          const setter = Object.getOwnPropertyDescriptor(
+          const descriptor = Object.getOwnPropertyDescriptor(
             window.HTMLTextAreaElement.prototype,
             "value",
-          )!.set!;
-          setter.call(field, text);
+          )!;
+          descriptor.set!.call(field, text);
           field.dispatchEvent(new window.Event("input", { bubbles: true }));
           return Promise.resolve();
         });
@@ -514,7 +514,7 @@ void it("accepts a long decomposed paste but blocks overlong normalized question
       assert.ok(field.maxLength < 0 || field.maxLength >= raw.length);
       await paste("a".repeat(1001));
       assert.ok(submit.disabled);
-      await paste("\u200b");
+      await paste("\u200B");
       assert.ok(submit.disabled);
       await paste(raw);
       assert.ok(!submit.disabled);
