@@ -33,14 +33,23 @@ export type ClientError = TRPCClientErrorLike<AppRouter>;
 
 export type TRPCClient = ReturnType<typeof trpc.createClient>;
 
+// The home shell, chat composer and queue panel can each finish independently.
+const independentReads = new Set([
+  "dashboard.pedagogicalRetention",
+  "teachers.metrics",
+  "dashboard.pendingWork",
+  "chat.status",
+  "chat.models",
+  "chat.myUsage",
+]);
+
 export function createTRPCClient(): TRPCClient {
   const options = { url: TRPC_ENDPOINT, transformer: superjson };
   return trpc.createClient({
     links: [
       splitLink({
         // Long-running aggregates must not hold other queries in the same HTTP response.
-        condition: (op) =>
-          op.path === "dashboard.pedagogicalRetention" || op.path === "teachers.metrics",
+        condition: (op) => independentReads.has(op.path),
         true: httpLink(options),
         false: httpBatchLink(options),
       }),

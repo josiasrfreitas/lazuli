@@ -22,21 +22,12 @@ import {
   SheetTitle,
 } from "@lazuli/ui/components/sheet";
 import { cn } from "@lazuli/ui/lib/utils";
-import { ChevronDown, CircleAlert, Inbox, ListTodo, Lock, RefreshCw, X } from "lucide-react";
-import Link from "next/link";
-import {
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  type KeyboardEvent,
-  type ReactElement,
-  type RefObject,
-} from "react";
+import { CircleAlert, Inbox, ListTodo, Lock, RefreshCw, X } from "lucide-react";
+import { useEffect, useRef, type KeyboardEvent, type ReactElement, type RefObject } from "react";
 
 import motion from "../catalog-blocks/motion.module.css";
-import { useTweenedNumber } from "../catalog-blocks/use-motion";
-import type { PendingRow } from "../admin-home/home-pending-rows";
+import type { HomePreferences } from "./home/preferences";
+import { Count, GroupList, PendingSummary, type GroupEditing } from "./pending-groups";
 import type { PanelGroup } from "./pending-model";
 import styles from "./inicio.module.css";
 
@@ -50,20 +41,21 @@ export type PendingState =
   | { status: "loading" }
   | { status: "error"; retry: () => void }
   | { status: "unavailable" }
-  | { status: "ready"; groups: PanelGroup[]; total: number; attention: boolean };
+  | {
+      status: "ready";
+      warning?: { labels: string[]; retry: () => void } | undefined;
+      groups: PanelGroup[];
+      total: number;
+      attention: boolean;
+    };
 
 export const PANEL_ID = "inicio-pendencias";
 const TITLE_ID = "inicio-pendencias-titulo";
 
-function Count({ value }: { value: number }): ReactElement {
-  const shown = useTweenedNumber(value);
-  return <>{Math.round(shown).toLocaleString("pt-BR")}</>;
-}
-
 /** The total beside the label: it glides to each new value; its slot never changes width. */
 function CountSlot({ state }: { state: PendingState }): ReactElement {
   let content: ReactElement | string;
-  if (state.status === "ready") content = <Count value={state.total} />;
+  if (state.status === "ready") content = state.warning ? "!" : <Count value={state.total} />;
   else if (state.status === "unavailable") content = "—";
   else
     content = (
@@ -107,64 +99,10 @@ export function PendingButton({
         <CountSlot state={state} />
       </Button>
       <span aria-live="polite" className="sr-only">
-        {ready ? formatMessage(copyPt.inicioPendingAnnounce, ready.total) : ""}
+        {ready?.warning ? copyPt.unableToLoadToDos : null}
+        {ready && !ready.warning ? formatMessage(copyPt.inicioPendingAnnounce, ready.total) : null}
       </span>
     </span>
-  );
-}
-
-function CaseLine({ row }: { row: PendingRow }): ReactElement {
-  return (
-    <li>
-      <Link className={styles.caseLine} data-tone={row.tone} href={row.href}>
-        <span className={styles.caseTitle}>{row.title}</span>
-        <span className={styles.caseFact}>{row.amount ?? row.fact}</span>
-        {row.detail ? <span className={styles.caseDetail}>{row.detail}</span> : null}
-      </Link>
-    </li>
-  );
-}
-
-function GroupItem({ group }: { group: PanelGroup }): ReactElement {
-  const [open, setOpen] = useState(false);
-  const regionId = useId();
-  const Icon = group.meta.icon;
-  const more = group.count - group.rows.length;
-  return (
-    <li className={styles.group} data-tone={group.tone}>
-      <button
-        aria-controls={regionId}
-        aria-expanded={open}
-        className={styles.groupButton}
-        onClick={() => setOpen((current) => !current)}
-        type="button"
-      >
-        <Icon aria-hidden="true" className={styles.groupIcon} />
-        <span className={styles.groupTitle}>{group.meta.title}</span>
-        <span className={styles.groupCount}>
-          <Count value={group.count} />
-        </span>
-        <ChevronDown aria-hidden="true" className={cn(styles.chevron, motion.chevron)} />
-      </button>
-      <div className={motion.expand} data-open={open} id={regionId} inert={!open}>
-        <div>
-          <ul aria-label={group.meta.title} className={styles.cases}>
-            {group.rows.map((row) => (
-              <CaseLine key={row.id} row={row} />
-            ))}
-          </ul>
-          <Link className={styles.seeAll} href={group.meta.destination.href}>
-            {/* Two text nodes, so each is a catalog string the English translation knows. */}
-            <span>
-              {group.hasMore && more > 0
-                ? formatMessage(copyPt.inicioPendingMore, more.toLocaleString("pt-BR"))
-                : copyPt.inicioPendingSeeAll}
-            </span>{" "}
-            <span>{group.meta.destination.label}</span>
-          </Link>
-        </div>
-      </div>
-    </li>
   );
 }
 
@@ -178,8 +116,37 @@ function PanelSkeleton(): ReactElement {
   );
 }
 
+export function PendingWarning({ state }: { state: PendingState }): ReactElement | null {
+  if (state.status !== "ready" || !state.warning) return null;
+  return (
+    <Alert variant="destructive">
+      <AlertContent>
+        <AlertTitle>{copyPt.unableToLoadToDos}</AlertTitle>
+        <AlertDescription>
+          {state.warning.labels.map((label) => (
+            <span className="block" key={label}>
+              {label}
+            </span>
+          ))}
+        </AlertDescription>
+        <Button onClick={state.warning.retry} size="sm" variant="secondary">
+          {copyPt.tryAgain2}
+        </Button>
+      </AlertContent>
+    </Alert>
+  );
+}
+
 /** The panel's body in each state: loading, failed, refused to the preview, empty, ready. */
-export function PendingContent({ state }: { state: PendingState }): ReactElement {
+export function PendingContent({
+  state,
+  preferences,
+  editing,
+}: {
+  state: PendingState;
+  preferences?: Pick<HomePreferences, "pendingOrder" | "pendingCollapsed"> | undefined;
+  editing?: GroupEditing | null | undefined;
+}): ReactElement {
   if (state.status === "loading") return <PanelSkeleton />;
   if (state.status === "error")
     return (
@@ -199,7 +166,7 @@ export function PendingContent({ state }: { state: PendingState }): ReactElement
       </div>
     );
   if (state.status === "unavailable") return <PreviewNotNarrowed detail="pending" />;
-  if (state.groups.length === 0)
+  if (state.groups.length === 0 && !state.warning)
     return (
       <div className={motion.fade}>
         <EmptyState
@@ -210,11 +177,10 @@ export function PendingContent({ state }: { state: PendingState }): ReactElement
       </div>
     );
   return (
-    <ul aria-label={copyPt.toDoGroups} className={cn(styles.groups, motion.stagger)}>
-      {state.groups.map((group) => (
-        <GroupItem group={group} key={group.meta.id} />
-      ))}
-    </ul>
+    <>
+      <PendingWarning state={state} />
+      <GroupList editing={editing} groups={state.groups} preferences={preferences} />
+    </>
   );
 }
 
@@ -239,18 +205,24 @@ export function PreviewNotNarrowed({ detail }: { detail: "pending" | "analytics"
   );
 }
 
-function summary(state: PendingState): string | null {
-  return state.status === "ready" && state.total > 0
-    ? formatMessage(copyPt.inicioPendingTotal, state.total.toLocaleString("pt-BR"))
-    : null;
+function Summary({ state }: { state: PendingState }): ReactElement | null {
+  if (state.status !== "ready" || state.warning || state.total === 0) return null;
+  return <PendingSummary groups={state.groups} total={state.total} />;
 }
+
+type Arrangement = {
+  preferences?: Pick<HomePreferences, "pendingOrder" | "pendingCollapsed"> | undefined;
+  editing?: GroupEditing | null | undefined;
+};
 
 /** The side panel of a wide screen: a labelled region; Escape closes it and returns the focus. */
 export function PendingAside({
   state,
   onClose,
   focusOnOpen,
-}: {
+  preferences,
+  editing,
+}: Arrangement & {
   state: PendingState;
   onClose: () => void;
   /** Opened from the button, the focus moves in; restored from elsewhere, it stays put. */
@@ -260,7 +232,6 @@ export function PendingAside({
   useEffect(() => {
     if (focusOnOpen) close.current?.focus({ preventScroll: true });
   }, [focusOnOpen]);
-  const text = summary(state);
   function escape(event: KeyboardEvent<HTMLElement>): void {
     if (event.key !== "Escape") return;
     event.stopPropagation();
@@ -289,15 +260,10 @@ export function PendingAside({
         </Button>
       </div>
       <p className={styles.panelHint}>
-        {text ? (
-          <span className={motion.fade} key={text}>
-            {text} ·{" "}
-          </span>
-        ) : null}
-        {copyPt.inicioPendingHint}
+        <Summary state={state} />
       </p>
       <div className={styles.panelBody}>
-        <PendingContent state={state} />
+        <PendingContent editing={editing} preferences={preferences} state={state} />
       </div>
     </aside>
   );
@@ -309,14 +275,15 @@ export function PendingSheet({
   open,
   onOpenChange,
   returnFocus,
-}: {
+  preferences,
+  editing,
+}: Arrangement & {
   state: PendingState;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** The Pendências button: the focus goes back to it when the sheet closes. */
   returnFocus: RefObject<HTMLButtonElement | null>;
 }): ReactElement {
-  const text = summary(state);
   return (
     <Sheet onOpenChange={onOpenChange} open={open}>
       <SheetPortal>
@@ -330,13 +297,12 @@ export function PendingSheet({
           <SheetHeader>
             <SheetTitle>{copyPt.pendingItems}</SheetTitle>
             <SheetDescription>
-              {text ? `${text} · ` : ""}
-              {copyPt.inicioPendingHint}
+              <Summary state={state} />
             </SheetDescription>
           </SheetHeader>
           <SheetBody>
             <div className="py-3">
-              <PendingContent state={state} />
+              <PendingContent editing={editing} preferences={preferences} state={state} />
             </div>
           </SheetBody>
         </SheetContent>

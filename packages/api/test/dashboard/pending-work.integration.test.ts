@@ -56,6 +56,7 @@ for (const [role, keys] of [
 }
 
 void it("refuses pending work to TEACHER", async () => {
+  await assert.rejects(caller(TEACHER, NOW).dashboard.activeStudentCount(), { code: "FORBIDDEN" });
   await assert.rejects(caller(TEACHER, NOW).dashboard.pendingWork(), { code: "FORBIDDEN" });
 });
 
@@ -96,6 +97,7 @@ void it("matches ADMIN panel counts and bounds each preview", async () => {
   });
   try {
     const home = await admin.dashboard.home();
+    assert.equal(await admin.dashboard.activeStudentCount(), home.activeStudents);
     const teachers = await admin.dashboard.pendingLessonSummaries();
     const overdue = await admin.dashboard.overdueContracts();
     const board = await admin.semesterOrganization.detail({ semesterId: catalog.semesterId });
