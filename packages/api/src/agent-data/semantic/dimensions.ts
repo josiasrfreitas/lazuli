@@ -41,11 +41,17 @@ export const billingDimensions = [
   ]),
 ] as const;
 const renewal = [
-  dimension("semestre_alvo", ["Semestre alvo", "time", "Semestre da proposta"]),
+  dimension("campanha", ["Campanha", "time", "Semestre de origem → semestre alvo"]),
+  dimension("contrato_vence_na_virada", [
+    "Contrato vence na virada",
+    "category",
+    "Sim ou Não, inclusive contratos já renovados",
+  ]),
+  dimension("semestre_alvo", ["Semestre alvo", "time", "Semestre seguinte ao de origem"]),
   dimension("situacao_rematricula", [
     "Rematrícula",
     "category",
-    "Renovou, Pendente ou Não renovou",
+    "Confirmou, Pendente ou Não continua",
   ]),
   dimension("estagio_destino", [
     "Estágio de destino",
@@ -55,7 +61,7 @@ const renewal = [
   dimension("data_renovacao", [
     "Mês da rematrícula",
     "time",
-    "Mês da primeira entrada válida no alvo",
+    "Mês da primeira confirmação ou entrada válida no alvo",
   ]),
 ] as const;
 const books = [
@@ -128,6 +134,8 @@ export const ageToday = sql<string>`
 `;
 export type FactDimension = (typeof dimensions)[number];
 export const keys = {
+  campanha: sql<string>`event.campanha`,
+  contrato_vence_na_virada: sql<string>`event.contrato_vence_na_virada`,
   semestre_alvo: sql<string>`event.semestre_alvo`,
   situacao_rematricula: sql<string>`event.situacao_rematricula`,
   estagio_destino: sql<string>`event.estagio_destino`,
@@ -157,7 +165,10 @@ export const keys = {
 } satisfies Record<FactDimension["name"], RawBuilder<string>>;
 
 // An explicit enrollment fixes the class. A charge has no enrollment and must never fan out.
-export function classAtDate(day: RawBuilder<Date> = sql<Date>`event.day`): RawBuilder<{
+export function classAtDate(
+  day: RawBuilder<Date> = sql<Date>`event.day`,
+  membership = sql`event.enrollment_id is null or e.id=event.enrollment_id`,
+): RawBuilder<{
   turma: string;
   estagio: string | null;
   trilha: string | null;
@@ -184,7 +195,7 @@ export function classAtDate(day: RawBuilder<Date> = sql<Date>`event.day`): RawBu
     left join "Stage" stage on stage.id=placement.stage_id and stage.deleted_at is null
     left join "Track" track on track.id=stage.track_id and track.deleted_at is null
     where e.student_id=student.id and e.deleted_at is null
-    and (event.enrollment_id is null or e.id=event.enrollment_id)
+    and (${membership})
     and e.entry_date<=${day} and (e.exit_date is null or e.exit_date>${day})
     and e.exit_reason is distinct from 'CORRECTION' and ${day} between p.start_date and p.end_date
   `;

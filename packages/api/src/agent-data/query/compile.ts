@@ -12,7 +12,7 @@ function groups(request: FactRequest): Map<string, RawBuilder<string>> {
   const result = new Map<string, RawBuilder<string>>();
   for (const name of request.groupBy) {
     result.set(name, keys[canonical(name)]);
-    if (name === "semestre_alvo")
+    if (name === "semestre_alvo" || name === "campanha")
       result.set("semester_number", sql<string>`event.semester_number::text`);
     if (name === "estagio") result.set("stage_id", sql<string>`coalesce(school.stage_id,'')`);
     if (name === "trilha") result.set("track_id", sql<string>`coalesce(school.track_id,'')`);
@@ -50,8 +50,9 @@ function aggregate(
   const group = columns.length > 0 ? sql`group by ${sql.join([...dimensions.values()])}` : sql``;
   const source = fact.source(scope);
   const day = fact.name === "rematricula" ? sql<Date>`event.origin_end` : undefined;
+  const membership = fact.name === "rematricula" ? sql`e.id=any(event.enrollment_ids)` : undefined;
   const school = needsClass(fact, dimensions)
-    ? sql`cross join lateral (${classAtDate(day)}) school`
+    ? sql`cross join lateral (${classAtDate(day, membership)}) school`
     : sql``;
   return sql<Row>`
     select ${sql.join([...columns, ...projection])}

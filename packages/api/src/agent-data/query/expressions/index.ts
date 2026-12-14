@@ -193,7 +193,7 @@ function calendar(
   time: Dimension,
 ): { period: Fragment; step: Fragment; label: string } | undefined {
   const key = sql.id(time.name);
-  if (time.name === "semestre_alvo")
+  if (time.name === "semestre_alvo" || time.name === "campanha")
     return { period: sql`"semester_number"::int`, step: sql`1`, label: "semestre" };
   if (time.name === "mes")
     return {
@@ -223,7 +223,7 @@ function windowValue(
   const grain = calendar(time);
   if (!grain) return undefined;
   const partition = partitionBy(dimensions.filter((field) => field !== time));
-  const over = sql`over (${partition} order by ${time.name === "semestre_alvo" ? grain.period : sql.id(time.name)} asc)`;
+  const over = sql`over (${partition} order by ${time.name === "semestre_alvo" || time.name === "campanha" ? grain.period : sql.id(time.name)} asc)`;
   return {
     unit: "ratio",
     windowed: true,

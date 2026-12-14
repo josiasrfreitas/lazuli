@@ -1,10 +1,16 @@
 import type { MeasureUnit } from "../../catalog/definition.js";
 import type { RawBuilder } from "kysely";
 export const proposed = "padrão proposto, a revisar pelo dono";
+export const campaignWindow = { beforeEnd: 60, afterStart: 30 } as const;
+const decided = "decidido pelo dono em 14/12/2026";
 export const terms = {
-  "Rematrícula pedagógica": {
+  Rematrícula: {
     description:
-      "Aluno distinto com proposta do semestre imediatamente anterior para o alvo. Período pelo início do alvo. Renovou na primeira entrada válida até o corte, mesmo com troca de turma. Não renovou se recusou todas as propostas até o corte, senão Pendente. Turma e estágio no fim da origem, destino proposto. A tela anual compara anos. Renovação contratual pertence à fila de pendências financeiras.",
+      "Cada aluno ativo no fim do semestre de origem, com ou sem proposta ou contrato. Campanha pelo início do semestre seguinte. Confirmou por publicação ou entrada válida até o corte, mesmo sem proposta. Sem confirmação, recusa ou saída por desistência registrada ou agendada indica Não continua. Demais casos ficam Pendentes. Turma e estágio no fim da origem. Taxa por share de Confirmou.",
+    status: decided,
+  },
+  "Contrato vence na virada": {
+    description: `Contrato não excluído, mesmo renovado, com vencimento de ${campaignWindow.beforeEnd} dias antes do fim da origem até ${campaignWindow.afterStart} dias após o início do alvo, inclusive, em São Paulo. A retenção pedagógica conta vencimentos do semestre até o corte. A fila financeira procura contratos ainda sem renovação de hoje até 60 dias à frente.`,
     status: proposed,
   },
   "Próximo material": {
@@ -22,7 +28,7 @@ export const terms = {
       "Abandono ou ausência de retorno até 60 dias após o início do período seguinte, sem contar transferências. schoolRetention mede abandono da coorte inicial até o corte e usa SemesterPlacement para renovação.",
     status: proposed,
   },
-  "Retenção / rematrícula / continuidade": {
+  "Retenção / continuidade": {
     description:
       "Ativos no fim que retornam à escola até 60 dias após o início seguinte / ativos no fim. A retenção pedagógica pode incluir conclusões e transferências do último dia. Continuidade escolar independe de renovação contratual.",
     status: proposed,
@@ -99,7 +105,7 @@ export const terms = {
 type Definition = {
   label: string;
   description: string;
-  status: typeof proposed | `igual à tela ${string}`;
+  status: typeof decided | typeof proposed | `igual à tela ${string}`;
 };
 type Kind = "time" | "category" | "entity";
 export type Unit = MeasureUnit;

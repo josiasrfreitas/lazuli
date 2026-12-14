@@ -4,8 +4,9 @@ import { runDataset } from "@lazuli/api";
 import { facts, terms, validateFacts, projectFacts } from "../../src/agent-data/index.js";
 import { staff, unreachableDatabase } from "../support/catalog-probes.js";
 
-void it("declares one definition per field and all proposed business terms", () => {
-  assert.equal(Object.keys(terms).length, 19);
+void it("declares one definition per field and all business terms", () => {
+  assert.equal(Object.keys(terms).length, 20);
+  assert.equal(terms.Rematrícula.status, "decidido pelo dono em 14/12/2026");
   const measures = facts.flatMap((fact) => fact.measures.map((item) => item.name));
   assert.equal(new Set(measures).size, measures.length);
   for (const fact of facts) {

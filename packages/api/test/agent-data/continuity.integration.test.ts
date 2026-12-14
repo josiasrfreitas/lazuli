@@ -23,6 +23,7 @@ void after(async () => {
   await db.semesterPlacement.deleteMany({
     where: { recordedById: ADMIN.id, semester: { name: { startsWith: TEST_PREFIX } } },
   });
+  await db.enrollmentAction.deleteMany({ where: { enrollment: { class: classes } } });
   await db.$transaction([
     db.pedagogicalProgress.deleteMany({ where: { enrollment: { class: classes } } }),
     db.enrollment.deleteMany({ where: { class: classes } }),
@@ -56,6 +57,12 @@ async function setup(): Promise<void> {
   });
   const first = await seedClass({ ...ids, teacherId: TEACHER.id, code: "Origem" });
   const second = await seedClass({ ...ids, teacherId: TEACHER.id, code: "Outra" });
+  const transferred = await seedClass({
+    ...ids,
+    stageId: next.id,
+    teacherId: TEACHER.id,
+    code: "Transferida",
+  });
   const destination = await seedClass({
     semesterId: period.id,
     stageId: next.id,
@@ -74,7 +81,7 @@ async function setup(): Promise<void> {
     });
   }
   const cases = [
-    ["Transferência", new Date("2084-07-01"), "TRANSFERRED"],
+    ["Transferência", new Date("2084-06-20"), "TRANSFERRED"],
     ["Saída", new Date("2084-04-01"), "DROPPED"],
     ["Duas turmas", null, null],
     ["Repetição", null, null],
@@ -109,10 +116,28 @@ async function setup(): Promise<void> {
         sourceEnrollmentId: source.id,
         sourceProgressId: source.progressRecords[0]!.id,
         stageId: repeat ? stage.id : next.id,
-        ...(suffix === "Saída" ? { declinedAt: before, declinedReason: "Saída" } : {}),
+        ...(suffix === "Duas turmas" ? { declinedAt: before, declinedReason: "Saída" } : {}),
       },
     });
     if (suffix === "Transferência") {
+      await db.enrollment.create({
+        data: {
+          studentId,
+          classId: transferred,
+          entryDate: exitDate,
+          exitDate: new Date("2084-07-01"),
+          exitReason: "COMPLETED",
+          progressRecords: {
+            create: {
+              stageId: next.id,
+              startDate: exitDate,
+              endDate: new Date("2084-07-01"),
+              endReason: "COMPLETED",
+            },
+          },
+        },
+      });
+      await db.semesterPlacement.updateMany({ where: { studentId }, data: { deletedAt: before } });
       await db.enrollment.create({
         data: {
           studentId,
@@ -127,9 +152,10 @@ async function setup(): Promise<void> {
         data: {
           studentId,
           classId: second,
-          entryDate: origin,
           exitDate: new Date("2084-07-01"),
           exitReason: "COMPLETED",
+          entryDate: origin,
+
           progressRecords: {
             create: {
               stageId: stage.id,
@@ -142,7 +168,10 @@ async function setup(): Promise<void> {
       });
     }
   }
-  const payer = await db.payer.create({ data: { name: TEST_PREFIX + "Material" } });
+  const payer = await db.payer.create({
+    select: { id: true },
+    data: { name: TEST_PREFIX + "Material" },
+  });
   const studentId = await seedStudent({ suffix: "Livro", createdAt: origin });
   await db.enrollment.create({
     data: {
@@ -152,7 +181,9 @@ async function setup(): Promise<void> {
       progressRecords: { create: { stageId: stage.id, startDate: origin } },
     },
   });
-  const contract = await db.contract.create({ data: { payerId: payer.id, studentId } });
+  const contract = await db.contract.create({
+    data: { payerId: payer.id, studentId, endsOn: new Date("2084-05-01") },
+  });
   // Waiving a payment never cancels an acquisition in the coordination queue.
   const order = await db.order.create({
     data: {
@@ -189,6 +220,7 @@ async function setup(): Promise<void> {
 }
 
 void it("reconciles the single annual transition and the distinct pending queue for each role", async () => {
+  const baseline = await caller(staff("ADMIN"), before).dashboard.pending({ kind: "materials" });
   await setup();
   for (const role of ["SYSTEM_ADMIN", "ADMIN", "COORDINATOR", "SECRETARY", "TEACHER"] as const) {
     const staffUser = staff(role);
@@ -198,12 +230,23 @@ void it("reconciles the single annual transition and the distinct pending queue 
       {
         dataset: "recebiveis",
         measures: ["rematricula.alunos"],
-        groupBy: ["semestre_alvo", "situacao_rematricula"],
+        period: { from: "2085-02", to: "2085-03" },
+        groupBy: [
+          "campanha",
+          "situacao_rematricula",
+          "turma",
+          "estagio",
+          "contrato_vence_na_virada",
+        ],
       },
     );
     const material = await runDataset(
       { ...session, now: before },
-      { dataset: "recebiveis", measures: ["material.alunos"], groupBy: ["situacao_material"] },
+      {
+        dataset: "recebiveis",
+        measures: ["material.alunos"],
+        groupBy: ["semestre", "situacao_material"],
+      },
     );
     const retention = caller(staffUser, afterEntry).dashboard.schoolRetention({ year: 2085 });
 
@@ -213,17 +256,25 @@ void it("reconciles the single annual transition and the distinct pending queue 
     } else {
       const { renewal: screen } = await retention;
       assert.equal(renewal.status, "ok");
-      const counts = Object.fromEntries(
-        renewal.rows.map(
-          (row) => [String(row.situacao_rematricula), row["rematricula.alunos"]] as const,
-        ),
+      // The annual screen requires a live proposal and includes the mid-term departure.
+      assert.deepEqual(screen, { eligible: 3, renewed: 0, declined: 1 });
+      assert.deepEqual(
+        renewal.rows
+          .map((row) => [
+            row.turma,
+            row.estagio,
+            row.situacao_rematricula,
+            row.contrato_vence_na_virada,
+            row["rematricula.alunos"],
+          ])
+          .toSorted(),
+        [
+          ["Turma " + TEST_PREFIX + "Transferida", "FACTBOOK", "Confirmou", "Não", 1],
+          ["Turma " + TEST_PREFIX + "Origem", "GRE64DASH", "Pendente", "Não", 1],
+          ["Turma " + TEST_PREFIX + "Origem", "GRE64DASH", "Pendente", "Sim", 1],
+          ["Várias turmas", "Sem estágio", "Não continua", "Não", 1],
+        ].toSorted(),
       );
-      assert.deepEqual(screen, { eligible: 4, renewed: 1, declined: 1 });
-      assert.deepEqual(counts, {
-        Renovou: screen.renewed,
-        "Não renovou": screen.declined,
-        Pendente: 2,
-      });
     }
     const queue = caller(staffUser, before).dashboard.pending({ kind: "materials" });
     if (role === "TEACHER" || role === "SECRETARY") {
@@ -231,14 +282,91 @@ void it("reconciles the single annual transition and the distinct pending queue 
       assert.equal(material.status, "invalid");
     } else {
       const screen = await queue;
-      assert.equal(screen.total, 2);
+
       assert.equal(material.status, "ok");
+      assert.equal(screen.total - baseline.total, 2);
       assert.deepEqual(
         Object.fromEntries(
-          material.rows.map((row) => [row.situacao_material, row["material.alunos"]]),
+          material.rows
+            .filter((row) => row.semestre === TEST_PREFIX + "2084.1")
+            .map((row) => [row.situacao_material, row["material.alunos"]]),
         ),
-        { Pendente: screen.total, Comprado: 1, "Repete estágio": 1 },
+        { Pendente: screen.total - baseline.total, Comprado: 1, "Repete estágio": 1 },
       );
     }
   }
+
+  // A live refusal tied to the old class must not override a valid entry or pin its origin.
+  await db.semesterPlacement.updateMany({
+    where: {
+      semester: { name: TEST_PREFIX + "2085.1" },
+      sourceEnrollment: { exitReason: "TRANSFERRED" },
+    },
+    data: { deletedAt: null, declinedAt: afterEntry, declinedReason: "Recusa" },
+  });
+  const transfer = await runDataset(
+    { db, staffUser: staff("ADMIN"), client: "chat", now: afterEntry },
+    {
+      dataset: "recebiveis",
+      measures: ["rematricula.alunos"],
+      period: { from: "2085-02", to: "2085-03" },
+      groupBy: ["turma", "estagio", "situacao_rematricula"],
+    },
+  );
+  assert.equal(transfer.status, "ok");
+  assert.ok(
+    transfer.rows.some(
+      (row) =>
+        row.turma === "Turma " + TEST_PREFIX + "Transferida" &&
+        row.estagio === "FACTBOOK" &&
+        row.situacao_rematricula === "Confirmou" &&
+        row["rematricula.alunos"] === 1,
+    ),
+  );
+
+  const placement = await db.semesterPlacement.findFirstOrThrow({
+    where: {
+      semester: { name: TEST_PREFIX + "2085.1" },
+      sourceEnrollment: { exitReason: null },
+      mode: "REPEAT",
+    },
+  });
+  const book = await db.enrollment.findFirstOrThrow({
+    where: { class: classes, student: { contracts: { some: { endsOn: new Date("2084-05-01") } } } },
+  });
+  await db.semesterPlacement.update({
+    where: { id: placement.id },
+    data: {
+      publishedAt: before,
+      publishedById: ADMIN.id,
+      enrollmentId: placement.sourceEnrollmentId,
+    },
+  });
+  await db.enrollmentAction.create({
+    data: {
+      enrollmentId: book.id,
+      recordedById: ADMIN.id,
+      kind: "EXIT",
+      status: "SCHEDULED",
+      exitReason: "DROPPED",
+      effectiveDate: new Date("2084-07-01"),
+      createdAt: before,
+    },
+  });
+  const confirmed = await runDataset(
+    { db, staffUser: staff("ADMIN"), client: "chat", now: before },
+    {
+      dataset: "recebiveis",
+      measures: ["rematricula.alunos"],
+      period: { from: "2085-02", to: "2085-03" },
+      groupBy: ["situacao_rematricula"],
+    },
+  );
+  assert.equal(confirmed.status, "ok");
+  assert.deepEqual(
+    Object.fromEntries(
+      confirmed.rows.map((row) => [row.situacao_rematricula, row["rematricula.alunos"]]),
+    ),
+    { Confirmou: 1, "Não continua": 2, Pendente: 1 },
+  );
 });

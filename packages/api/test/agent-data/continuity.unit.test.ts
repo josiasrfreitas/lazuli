@@ -7,12 +7,12 @@ const renewal = "rematricula.alunos";
 const material = "material.alunos";
 const situation = "situacao_rematricula";
 const book = "situacao_material";
-const target = "semestre_alvo";
+const target = "campanha";
 const filters = [{ column: "tipo_cobranca", operator: "eq", value: "MATERIAL" }];
 const identity = { client: "chat", staffUser: staff("ADMIN") } as const;
 type Example = [string, string[], Record<string, JsonValue>?];
 const renewalCases: Example[] = [
-  ["Quantos renovaram por semestre?", [target, situation]],
+  ["Quantos confirmaram por campanha?", [target, situation]],
   [
     "Taxa de rematrícula por turma e estágio",
     ["turma", "estagio", situation],
@@ -23,7 +23,7 @@ const renewalCases: Example[] = [
   ["Qual o estágio proposto por turma?", ["turma", "estagio_destino"]],
   ["Quantos elegíveis por faixa?", ["faixa_etaria"]],
   ["Quantos renovaram por mês?", ["data_renovacao", situation]],
-  ["Quantas recusas por estágio?", ["estagio", situation]],
+  ["Quantos não continuam por vencimento na virada?", ["contrato_vence_na_virada", situation]],
   [
     "Como variou a rematrícula entre semestres?",
     [target, situation],

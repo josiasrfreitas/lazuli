@@ -1,39 +1,56 @@
 import { sql, type AliasedExpression } from "kysely";
 import type { Event, FactScope } from "./types.js";
-import { measure, terms } from "../definitions.js";
+import { campaignWindow, measure, terms } from "../definitions.js";
 import { renewalDimensions } from "../dimensions.js";
 
-// Semester version of schoolRetention. A transfer never creates another eligible person.
+// Build the campaign from active memberships, independently of proposals.
 function semesterRenewals({ today, request }: FactScope): AliasedExpression<Event, "event"> {
   const cut = request.period
     ? sql`least(${today}::date,(${request.period.to + "-01"}::date + interval '1 month - 1 day')::date)`
     : sql`${today}::date`;
   return sql<Event>`
     (
-    with cohort as (
-      select f.student_id, target.id, target.name semestre_alvo, target.start_date as day,
-        origin.end_date origin_end,
-        case when count(distinct e.id)=1 then min(e.id::text)::uuid end enrollment_id,
-        case when count(distinct st.id)>1 then 'Vários estágios'
-          else coalesce(min(st.internal_code),'Sem estágio') end estagio_destino,
-        bool_and(f.declined_at is not null and
-          (f.declined_at at time zone 'America/Sao_Paulo')::date <= ${cut}) declined
-      from "SemesterPlacement" f
-      join "Semester" target on target.id=f.semester_id and target.deleted_at is null
-      join lateral (select id,end_date from "Semester"
-        where deleted_at is null and start_date<target.start_date
-        order by start_date desc,id limit 1) origin on true
-      join "Enrollment" e on e.id=f.source_enrollment_id and e.deleted_at is null
-      join "Class" c on c.id=e.class_id and c.deleted_at is null and c.semester_id=origin.id
-      left join "Stage" st on st.id=f.stage_id and st.deleted_at is null
-      where f.deleted_at is null
-      group by f.student_id,target.id,origin.end_date
+    with periods as (
+      select id, name, start_date, row_number() over calendar semester_number,
+        lag(id) over calendar origin_id, lag(name) over calendar origin_name,
+        lag(end_date) over calendar origin_end
+      from "Semester" where deleted_at is null
+      window calendar as (order by start_date,id)
+    ), cohort as (
+      select p.id, e.student_id, array_agg(e.id) enrollment_ids,
+        bool_or(e.exit_reason='DROPPED' and e.exit_date<=${cut} or exists (
+          select from "EnrollmentAction" a where a.enrollment_id=e.id
+            and a.deleted_at is null and a.kind='EXIT' and a.status='SCHEDULED'
+            and a.exit_reason='DROPPED' and (a.created_at at time zone 'America/Sao_Paulo')::date<=${cut}
+        )) departing
+      from periods p join "Class" c on c.semester_id=p.origin_id and c.deleted_at is null
+      join "Enrollment" e on e.class_id=c.id and e.deleted_at is null
+      join "Student" s on s.id=e.student_id and s.deleted_at is null
+      where e.entry_date<=p.origin_end and (e.exit_date is null or e.exit_date>p.origin_end)
+        and e.exit_reason is distinct from 'CORRECTION'
+        and not exists (select from "EnrollmentAction" a where a.enrollment_id=e.id
+          and a.deleted_at is null and a.status='SCHEDULED' and a.kind in ('EXIT','PAUSE')
+          and a.effective_date<=p.origin_end)
+      group by p.id,e.student_id
     )
-    select cohort.*, outcome.renewed_on,
-      (select count(*) from "Semester" period where period.deleted_at is null and period.start_date <= cohort.day) semester_number,
-      case when outcome.renewed_on is not null then 'Renovou'
-        when declined then 'Não renovou' else 'Pendente' end situacao_rematricula
-    from cohort cross join lateral (
+    select cohort.*, null::uuid enrollment_id, p.start_date as day,p.origin_end,p.semester_number,
+      p.name semestre_alvo,p.origin_name||'→'||p.name campanha, proposal.estagio_destino,
+      least(outcome.renewed_on,proposal.confirmed_on) renewed_on,
+      case when outcome.renewed_on is not null or proposal.confirmed_on is not null then 'Confirmou'
+        when proposal.declined or cohort.departing then 'Não continua' else 'Pendente' end situacao_rematricula,
+      case when exists (select from "Contract" k where k.student_id=cohort.student_id
+        and k.deleted_at is null and k.ends_on between p.origin_end-${campaignWindow.beforeEnd}::int
+          and p.start_date+${campaignWindow.afterStart}::int) then 'Sim' else 'Não' end contrato_vence_na_virada
+    from cohort join periods p on p.id=cohort.id
+    cross join lateral (
+      select case when count(distinct st.id)>1 then 'Vários estágios'
+          else coalesce(min(st.internal_code),'Sem estágio') end estagio_destino,
+        min((f.published_at at time zone 'America/Sao_Paulo')::date)
+          filter(where (f.published_at at time zone 'America/Sao_Paulo')::date<=${cut}) confirmed_on,
+        bool_or((f.declined_at at time zone 'America/Sao_Paulo')::date<=${cut}) declined
+      from "SemesterPlacement" f left join "Stage" st on st.id=f.stage_id and st.deleted_at is null
+      where f.student_id=cohort.student_id and f.semester_id=p.id and f.deleted_at is null
+    ) proposal cross join lateral (
       select min(e.entry_date) renewed_on from "Enrollment" e
       join "Class" c on c.id=e.class_id and c.deleted_at is null
       where e.student_id=cohort.student_id and c.semester_id=cohort.id
@@ -52,8 +69,9 @@ export const rematricula = {
       "Alunos elegíveis",
       "people",
       "count_distinct",
-      terms["Rematrícula pedagógica"].description,
+      terms.Rematrícula.description,
       sql<number>`count(distinct event.student_id)::int`,
+      terms.Rematrícula.status,
     ]),
   ],
 } as const;
