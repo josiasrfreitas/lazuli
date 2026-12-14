@@ -36,7 +36,8 @@ export type CatalogEntry = {
   /** Capabilities exporting a spreadsheet requires beyond viewing. */
   exportRequires: readonly Capability[];
   provenance: CatalogItem["provenance"];
-  inputSchema: { [key: string]: JsonValue };
+  /** Omitted from the model projection because the full schema includes restricted fields. */
+  inputSchema?: { [key: string]: JsonValue };
 };
 
 export type CatalogListing = {
@@ -158,7 +159,7 @@ function modelEntries(
     missingCapability(session, field.requires) === null;
   return items
     .filter((item) => item.allowed && item.provenance.kind !== "new-pending")
-    .map((item) => ({
+    .map(({ inputSchema: _schema, ...item }) => ({
       ...item,
       dimensions: item.dimensions.filter(visible),
       filters: item.filters.filter(visible),

@@ -33,8 +33,7 @@ export function listingForModel(client: CatalogClient): string {
   ].join("\n");
 }
 
-/** Register only when the listing is nonempty. */
-export function queryTool(client: CatalogClient): {
+type QueryTool = {
   name: "consultar";
   description: string;
   inputSchema: {
@@ -43,7 +42,10 @@ export function queryTool(client: CatalogClient): {
     required: string[];
     additionalProperties: false;
   };
-} {
+};
+export function queryTool(client: CatalogClient): QueryTool | undefined {
+  const keys = client.list("model").items.map(({ key }) => key);
+  if (keys.length === 0) return undefined;
   return {
     name: "consultar",
     description:
@@ -51,7 +53,7 @@ export function queryTool(client: CatalogClient): {
     inputSchema: {
       type: "object",
       properties: {
-        key: { type: "string", enum: client.list("model").items.map(({ key }) => key) },
+        key: { type: "string", enum: keys },
         input: { type: "object" },
       },
       required: ["key", "input"],
@@ -74,7 +76,7 @@ const messages = {
   error: "Não foi possível concluir a consulta.",
 };
 
-type QueryOutputs = {
+export type QueryOutputs = {
   forInterface: CatalogResult;
   forModel:
     | Extract<CatalogResult, { status: "ok" }>["model"]

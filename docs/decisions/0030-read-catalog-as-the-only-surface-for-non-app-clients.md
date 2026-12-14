@@ -135,4 +135,5 @@ a teacher is refused every item.
 The base listing stays profile-independent. The model prefix and single `consultar` enum include
 only validated or mirrored items allowed through chat, even when pending items are enabled.
 Build both per request and omit the tool for an empty listing. Send only `forModel` to the provider.
-Keep successful `forInterface` results by call id and validate answer blocks against them before drawing.
+Create a fresh `createAnswer(client)` per answer. Its `run(id, input)` retains only this client's successes.
+Draw only the parsed specification returned by `validateAnswer(raw, answer)` on success.

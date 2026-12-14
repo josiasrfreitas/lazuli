@@ -82,6 +82,8 @@ export function forbiddenImports(file: string, relative: string): string[] {
 function modelImport(specifier: string, typeOnly: boolean): boolean {
   return (
     specifier === "@lazuli/validators" ||
+    specifier === "./blocks.js" ||
+    specifier === "./query.js" ||
     (typeOnly &&
       ["../client.js", "../definition.js", "../listing.js", "../run.js", "../shape.js"].includes(
         specifier,

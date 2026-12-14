@@ -110,7 +110,7 @@ const tableSchema = z.strictObject({
 
 const textSchema = z.strictObject({ type: z.literal("text"), text: z.string() });
 
-export const blockSchema = z.discriminatedUnion("type", [
+const blockSchema = z.discriminatedUnion("type", [
   chartSchema,
   statSchema,
   tableSchema,
@@ -118,7 +118,7 @@ export const blockSchema = z.discriminatedUnion("type", [
 ]);
 
 const blocksSchema = z.array(blockSchema).min(1).max(BLOCK_LIMITS.blocks);
-export const specSchema = z.strictObject({ blocks: blocksSchema });
+const specSchema = z.strictObject({ blocks: blocksSchema });
 
 export type Spec = z.infer<typeof specSchema>;
 export type Block = z.infer<typeof blockSchema>;
@@ -133,150 +133,111 @@ function numeric(column: ResultColumn): boolean {
   return ["money", "number", "percent"].includes(column.type);
 }
 
-/** Validate untrusted blocks against successful calls only. Empty means drawable. */
-export function validateBlocks(
-  blocks: JsonValue,
-  resultsById: ReadonlyMap<string, KnownResult>,
-): string[] {
-  const parsed = blocksSchema.safeParse(blocks);
-  if (!parsed.success) return ["Formato ou quantidade de blocos inválida."];
-  const errors: string[] = [];
-  for (const [index, block] of parsed.data.entries()) {
-    const at = `bloco ${index + 1} (${block.type})`;
-    for (const message of validateBlock(block, resultsById)) errors.push(`${at}: ${message}`);
+type Validation =
+  | { ok: true; spec: Spec }
+  | {
+      ok: false;
+      error: { code: "invalid_block"; block: number } | { code: "invalid_spec"; block: null };
+    };
+
+/** Parse once. Expose only a one-based block position, never private row-dependent details. */
+export function parseAnswer(raw: JsonValue, results: ReadonlyMap<string, KnownResult>): Validation {
+  const parsed = specSchema.safeParse(raw);
+  if (!parsed.success) {
+    const index = parsed.error.issues[0]?.path[1];
+    return typeof index === "number"
+      ? { ok: false, error: { code: "invalid_block", block: index + 1 } }
+      : { ok: false, error: { code: "invalid_spec", block: null } };
   }
-  return errors;
+  const invalid = validateBlocks(parsed.data.blocks, results);
+  return invalid === undefined
+    ? { ok: true, spec: parsed.data }
+    : { ok: false, error: { code: "invalid_block", block: invalid } };
 }
 
-function validateBlock(block: Block, results: ReadonlyMap<string, KnownResult>): string[] {
-  if (block.type === "text")
-    return block.text.length > BLOCK_LIMITS.textLength
-      ? [`texto com mais de ${BLOCK_LIMITS.textLength} caracteres.`]
-      : [];
+function validateBlocks(
+  blocks: Block[],
+  results: ReadonlyMap<string, KnownResult>,
+): number | undefined {
+  for (const [index, block] of blocks.entries()) if (!validBlock(block, results)) return index + 1;
+  return undefined;
+}
+
+type Lookup = (name: string) => ResultColumn | undefined;
+type Chart = z.infer<typeof chartSchema>;
+type Source = { rows: Row[]; column: Lookup };
+
+function validBlock(block: Block, results: ReadonlyMap<string, KnownResult>): boolean {
+  if (block.type === "text") return block.text.length <= BLOCK_LIMITS.textLength;
   const result = results.get(block.result);
-  if (result === undefined)
-    return [
-      `resultado "${block.result}" não existe; ids disponíveis: ${[...results.keys()].join(", ") || "nenhum"}.`,
-    ];
-  const errors: string[] = [];
-  const column = (name: string): ResultColumn | undefined => {
-    const found = result.columns.find((candidate) => candidate.name === name);
-    if (found === undefined)
-      errors.push(
-        `coluna "${name}" não existe em ${block.result}; colunas: ${result.columns.map((entry) => entry.name).join(", ")}.`,
-      );
-    return found;
-  };
-  errors.push(...validateWhere(block.where, column));
-  const rows = filterRows(result.rows, block.where);
-  if (block.type === "chart") errors.push(...validateChart(block, { rows, column }));
+  if (!result) return false;
+  const column: Lookup = (name) => result.columns.find((candidate) => candidate.name === name);
+  if (!validWhere(block.where, column)) return false;
   if (block.type === "stat") {
-    errors.push(...validateAggregate(block, column));
-    if (block.comparison !== undefined) {
-      errors.push(...validateBlock({ type: "stat", ...block.comparison }, results));
-    }
+    const found = column(block.column);
+    if (!found || (NUMERIC_AGGREGATES_ONLY.has(block.aggregate) && !numeric(found))) return false;
+    return !block.comparison || validBlock({ type: "stat", ...block.comparison }, results);
   }
-  if (block.type === "table") errors.push(...validateTable(block, { rows, column }));
-  return errors;
+  const source = { column, rows: filterRows(result.rows, block.where) };
+  return block.type === "table" ? validTable(block, source) : validChart(block, source);
 }
 
-type Source = { rows: Row[]; column: (name: string) => ResultColumn | undefined };
-function validateTable(block: z.infer<typeof tableSchema>, { rows, column }: Source): string[] {
-  const errors: string[] = [];
-  if (block.columns.length > BLOCK_LIMITS.tableColumns)
-    errors.push(`tabela com mais de ${BLOCK_LIMITS.tableColumns} colunas.`);
-  for (const name of block.columns) column(name);
-  if (block.sortBy !== undefined) column(block.sortBy.column);
-  if ((block.limit ?? rows.length) > BLOCK_LIMITS.tableRows)
-    errors.push(`limite acima de ${BLOCK_LIMITS.tableRows} linhas.`);
-  return errors;
+function validTable(block: z.infer<typeof tableSchema>, { column, rows }: Source): boolean {
+  if (block.columns.length > BLOCK_LIMITS.tableColumns) return false;
+  if (block.sortBy && !column(block.sortBy.column)) return false;
+  return (
+    (block.limit ?? rows.length) <= BLOCK_LIMITS.tableRows &&
+    block.columns.every((name) => column(name) !== undefined)
+  );
 }
 
-function validateWhere(where: Where, column: (name: string) => ResultColumn | undefined): string[] {
-  const errors: string[] = [];
+function validWhere(where: Where, column: Lookup): boolean {
   for (const condition of where ?? []) {
     const found = column(condition.column);
-    if (found === undefined) continue;
+    if (!found || numeric(found) !== (typeof condition.value === "number")) return false;
     const ordered = ["<", "<=", ">", ">="].includes(condition.op);
-    if (numeric(found) !== (typeof condition.value === "number"))
-      errors.push(`o filtro em "${condition.column}" tem tipo incompatível.`);
-    if (ordered && !numeric(found) && found.type !== "date")
-      errors.push(`"${condition.op}" não se aplica à coluna de texto "${condition.column}".`);
+    if (ordered && !numeric(found) && found.type !== "date") return false;
   }
-  return errors;
+  return true;
 }
 
-function validateAggregate(
-  { column: name, aggregate }: z.infer<typeof statSchema>,
-  column: (name: string) => ResultColumn | undefined,
-): string[] {
-  const found = column(name);
-  if (found === undefined) return [];
-  return NUMERIC_AGGREGATES_ONLY.has(aggregate) && !numeric(found)
-    ? [`"${aggregate}" exige coluna numérica; "${name}" é ${found.type}.`]
-    : [];
-}
-
-type Chart = z.infer<typeof chartSchema>;
-function validateSeries(block: Chart, column: Source["column"]): string[] {
-  const errors: string[] = [];
-  if (block.series.length > BLOCK_LIMITS.series)
-    errors.push(`no máximo ${BLOCK_LIMITS.series} séries por gráfico.`);
+function validSeries(block: Chart, column: Lookup): boolean {
+  if (block.series.length > BLOCK_LIMITS.series) return false;
   for (const series of block.series) {
     const found = column(series.column);
-    if (found !== undefined && !numeric(found))
-      errors.push(`a série "${series.column}" não é numérica.`);
+    if (!found || !numeric(found)) return false;
   }
-  const axes = new Set(block.series.map((series) => series.axis ?? "left"));
-  if (axes.has("right") && !axes.has("left"))
-    errors.push("o eixo direito exige ao menos uma série no eixo esquerdo.");
-  if (block.layout === "stacked") {
-    const marks = new Set(block.series.map((series) => series.mark));
-    if (marks.has("line") || marks.size > 1)
-      errors.push("empilhar exige séries só de barra ou só de área.");
-  }
+  if (block.series.every((series) => series.axis === "right")) return false;
+  if (block.layout !== "stacked") return true;
+  const marks = new Set(block.series.map((series) => series.mark));
+  return !marks.has("line") && marks.size === 1;
+}
 
-  return errors;
+function validSplit(block: Chart, { rows, column }: Source): boolean {
+  const { splitBy } = block;
+  if (splitBy === undefined) return true;
+  const split = column(splitBy);
+  if (!split || numeric(split) || block.series.length > 1) return false;
+  const splitValues = new Set(rows.map((row) => row[splitBy])).size;
+  if (splitValues > BLOCK_LIMITS.splitValues) return false;
+  return true;
 }
-function validateSplit(block: Chart, { rows, column }: Source): string[] {
-  const errors: string[] = [];
-  if (block.splitBy !== undefined) {
-    const split = column(block.splitBy);
-    if (split !== undefined && numeric(split))
-      errors.push(`splitBy "${block.splitBy}" é numérico; use uma coluna de texto.`);
-    if (block.series.length > 1) errors.push("splitBy aceita uma única série.");
-    const splitValues = new Set(rows.map((row) => row[block.splitBy ?? ""])).size;
-    if (splitValues > BLOCK_LIMITS.splitValues)
-      errors.push(
-        `splitBy "${block.splitBy}" tem ${splitValues} valores; o máximo é ${BLOCK_LIMITS.splitValues}. Filtre ou agrupe a consulta.`,
-      );
-  }
-  return errors;
-}
-function validateChart(block: Chart, source: Source): string[] {
+
+function validChart(block: Chart, source: Source): boolean {
   const { rows, column } = source;
-  const errors = [...validateSeries(block, column), ...validateSplit(block, source)];
   const category = column(block.x);
-  if (category && numeric(category)) errors.push("O eixo x exige texto, mês ou data.");
-  if (category === undefined) return errors;
+  if (!category || numeric(category) || rows.length === 0) return false;
+  if (!validSeries(block, column) || !validSplit(block, source)) return false;
   const categories = new Set(rows.map((row) => row[block.x]));
-  const onlyBars = block.series.every((series) => series.mark === "bar");
-  const limit = onlyBars ? BLOCK_LIMITS.barCategories : BLOCK_LIMITS.linePoints;
-  if (categories.size > limit)
-    errors.push(
-      `o eixo x "${block.x}" tem ${categories.size} valores; o máximo para ${onlyBars ? "barras" : "linha/área"} é ${limit}. Agrupe a consulta ou use uma tabela.`,
-    );
-  if (categories.size === 0) errors.push("o gráfico não tem linhas para desenhar.");
+  const hasBars = block.series.some((series) => series.mark === "bar");
+  const limit = hasBars ? BLOCK_LIMITS.barCategories : BLOCK_LIMITS.linePoints;
+  if (categories.size > limit) return false;
   const keyed = new Set(
     rows.map((row) =>
       JSON.stringify([row[block.x], block.splitBy === undefined ? null : row[block.splitBy]]),
     ),
   );
-  if (keyed.size < rows.length)
-    errors.push(
-      `há linhas repetidas para o mesmo "${block.x}"${block.splitBy ? ` e "${block.splitBy}"` : ""}; use splitBy com a outra dimensão ou consulte agrupando só por "${block.x}".`,
-    );
-  return errors;
+  return keyed.size === rows.length;
 }
 
 /** Applies a block's `where` to the rows, as the interface would. */

@@ -2,13 +2,14 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { it } from "node:test";
 
+import type { JsonValue } from "../../src/catalog/definition.js";
 import { catalogClient } from "../../src/catalog/client.js";
 import { CATALOG_ITEMS } from "../../src/catalog/registry.js";
 import { instructionRules } from "../../src/catalog/model/instructions.js";
 import { listingForModel, queryTool, runQueryTool } from "../../src/catalog/model/query.js";
 import {
   BLOCK_LIMITS,
-  validateBlocks,
+  parseAnswer,
   filterRows,
   type KnownResult,
 } from "../../src/catalog/model/blocks.js";
@@ -67,9 +68,18 @@ for (const [profile, keys, size, hash] of [
     assert.equal(listing.length, size);
     assert.equal(createHash("sha256").update(listing).digest("hex"), hash);
     assert.equal(listingForModel(client), listing);
+    const base = client.list().items;
+    assert.ok(base.every((item) => "inputSchema" in item));
+    for (const entry of client.list("model").items)
+      assert.equal("inputSchema" in entry, false, entry.key);
     const tool = queryTool(client);
-    assert.equal(tool.name, "consultar");
-    assert.deepEqual(tool.inputSchema.properties.key.enum, keys);
+    if (profile === "TEACHER") {
+      assert.equal(tool, undefined);
+    } else {
+      assert.ok(tool);
+      assert.equal(tool.name, "consultar");
+      assert.deepEqual(tool.inputSchema.properties.key.enum, keys);
+    }
     assert.deepEqual(
       listing
         .split("\n")
@@ -148,6 +158,9 @@ Se o resultado não permitir o gráfico ou a tabela solicitada, explique essa li
   );
 });
 
+function accepts(blocks: JsonValue, results: Map<string, KnownResult>): boolean {
+  return parseAnswer({ blocks }, results).ok;
+}
 const result: KnownResult = {
   columns: [
     { name: "mes", type: "date", label: "Mês", identifiesPerson: false },
@@ -161,10 +174,7 @@ const chart = { type: "chart", result: "r1", x: "mes", series: [{ mark: "bar", c
 const stat = { type: "stat", result: "r1", column: "total", label: "Valor", aggregate: "sum" };
 const table = { type: "table", result: "r1", columns: ["mes", "total"] };
 void it("accepts references for all renderers and filters interface rows", () => {
-  assert.deepEqual(
-    validateBlocks([chart, stat, table, { type: "text", text: "Total mensal" }], calls),
-    [],
-  );
+  assert.ok(accepts([chart, stat, table, { type: "text", text: "Total mensal" }], calls));
   assert.deepEqual(filterRows(result.rows, [{ column: "total", op: ">", value: 10 }]), []);
 });
 void it("rejects missing calls, columns, inline values and excessive series or rows", () => {
@@ -187,8 +197,126 @@ void it("rejects missing calls, columns, inline values and excessive series or r
     { ...chart, series: Array.from({ length: BLOCK_LIMITS.series + 1 }, () => chart.series[0]!) },
     { ...table, limit: BLOCK_LIMITS.tableRows + 1 },
   ]) {
-    assert.ok(validateBlocks([block], calls).length);
+    assert.ok(!accepts([block], calls));
   }
   const rows = Array.from({ length: BLOCK_LIMITS.tableRows + 1 }, () => ({ total: 1 }));
-  assert.ok(validateBlocks([table], new Map([["r1", { ...result, rows }]])).length);
+  assert.ok(!accepts([table], new Map([["r1", { ...result, rows }]])));
+});
+
+function categories(count: number): Map<string, KnownResult> {
+  const rows = Array.from({ length: count }, (_unused, index) => ({
+    mes: String(index),
+    total: 1,
+  }));
+  return new Map([["r1", { ...result, rows }]]);
+}
+
+for (const mark of ["line", "area"]) {
+  void it(`caps bars with ${mark} at 24 categories and ${mark} alone at 120`, () => {
+    const series = [{ mark, column: "total" }];
+    const mixed = { ...chart, series: [...series, ...chart.series] };
+    const continuous = { ...chart, series };
+    assert.ok(accepts([mixed], categories(24)));
+    assert.ok(!accepts([mixed], categories(25)));
+    assert.ok(accepts([continuous], categories(120)));
+    assert.ok(!accepts([continuous], categories(121)));
+  });
+}
+
+void it("rejects seven blocks", () => {
+  assert.ok(
+    !accepts(
+      Array.from({ length: 7 }, () => table),
+      calls,
+    ),
+  );
+});
+void it("rejects four filters", () => {
+  const where = Array.from({ length: 4 }, () => ({ column: "total", op: ">", value: 0 }));
+  assert.ok(!accepts([{ ...table, where }], calls));
+});
+void it("rejects long chart and table titles", () => {
+  for (const block of [chart, table])
+    assert.ok(!accepts([{ ...block, title: "a".repeat(81) }], calls));
+});
+void it("rejects a long series label", () => {
+  const series = [{ mark: "line", column: "total", label: "a".repeat(41) }];
+  assert.ok(!accepts([{ ...chart, series }], calls));
+});
+void it("rejects long stat and comparison labels", () => {
+  const label = "a".repeat(61);
+  assert.ok(!accepts([{ ...stat, label }], calls));
+  const comparison = { result: "r1", column: "total", aggregate: "sum", label };
+  assert.ok(!accepts([{ ...stat, comparison }], calls));
+});
+void it("rejects nine table columns", () => {
+  const columns = Array.from({ length: 9 }, () => "total");
+  assert.ok(!accepts([{ ...table, columns }], calls));
+});
+void it("rejects 601 characters of text", () => {
+  assert.ok(!accepts([{ type: "text", text: "a".repeat(601) }], calls));
+});
+void it("rejects nine split values", () => {
+  assert.ok(!accepts([{ ...chart, splitBy: "mes" }], categories(9)));
+});
+void it("rejects a missing sort column", () => {
+  assert.ok(!accepts([{ ...table, sortBy: { column: "missing", direction: "asc" } }], calls));
+});
+void it("removes restricted output columns for SECRETARY", () => {
+  const client = catalogClient(sessionFor("SECRETARY", { client: "chat" }));
+  const entry = client.list("model").items.find((item) => item.key === personLevelItem.key);
+  assert.ok(entry);
+  assert.equal("inputSchema" in entry, false);
+  assert.deepEqual(
+    entry.columns.map((column) => column.name),
+    ["frequencia_pct"],
+  );
+});
+void it("omits consultar for TEACHER", () => {
+  assert.equal(queryTool(catalogClient(sessionFor("TEACHER", { client: "chat" }))), undefined);
+});
+void it("exposes only combined validation and rejects 601 characters in the public API", async () => {
+  const api = await import("@lazuli/api");
+  for (const key of ["specSchema", "blockSchema", "validateBlocks"])
+    assert.equal(key in api, false);
+  const answer = api.createAnswer(catalogClient(sessionFor("ADMIN", { client: "chat" })));
+  assert.deepEqual(
+    api.validateAnswer({ blocks: [{ type: "text", text: "a".repeat(601) }] }, answer),
+    { ok: false, error: { code: "invalid_block", block: 1 } },
+  );
+  assert.deepEqual(api.validateAnswer({ blocks: [table], extra: true }, answer), {
+    ok: false,
+    error: { code: "invalid_spec", block: null },
+  });
+});
+void it("isolates calls by answer, identity and client, including failures and duplicate ids", async () => {
+  const { createAnswer, validateAnswer } = await import("@lazuli/api");
+  const admin = catalogClient(sessionFor("ADMIN", { client: "chat" }));
+  const own = createAnswer(admin);
+  const input = { key: personLevelItem.key, input: {} };
+  const spec = { blocks: [{ ...table, columns: ["valor"] }] };
+  const failure = { ok: false, error: { code: "invalid_block", block: 1 } };
+  const success = await own.run("r1", input);
+  assert.equal(success.forInterface.status, "ok");
+  assert.deepEqual(validateAnswer(spec, own), { ok: true, spec });
+  await assert.rejects(own.run("r1", input));
+  for (const client of [
+    admin,
+    catalogClient(sessionFor("SECRETARY", { client: "chat" })),
+    catalogClient(sessionFor("ADMIN", { client: "app" })),
+  ]) {
+    const next = createAnswer(client);
+    assert.deepEqual(validateAnswer(spec, next), failure);
+    const foreign = await next.run("r1", success.forInterface);
+    assert.equal(foreign.forInterface.status, "invalid");
+    assert.deepEqual(validateAnswer(spec, next), failure);
+  }
+});
+
+void it("returns only the block position for a private category limit", () => {
+  const blocks = [{ type: "text", text: "Resumo" }, chart];
+  assert.deepEqual(parseAnswer({ blocks }, categories(25)), {
+    ok: false,
+    error: { code: "invalid_block", block: 2 },
+  });
 });
