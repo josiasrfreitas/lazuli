@@ -204,7 +204,7 @@ function headingCopy({
   if (hasPendingItems)
     return {
       title: formatMessage(copyPt.formatSaveWithPendingItems, entity),
-      description: copyPt.youCanResolvePendingItemsLater,
+      description: copyPt.youCanWorkOutTheLooseEndsLater,
     };
   return {
     title: formatMessage(copyPt.formatSaveBeforeClosing, entity),

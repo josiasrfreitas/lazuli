@@ -53,7 +53,7 @@ function submitLabel(model: EnrollmentModel): string {
 }
 
 function classSummary(model: EnrollmentModel): string {
-  if (model.waitingPlacement && model.step === "pedagogy") return copyPt.placementPending;
+  if (model.waitingPlacement && model.step === "pedagogy") return copyPt.pendingPlacementTest;
   if (model.selected)
     return `${model.entryPeriod === "NEXT" ? copyPt.queue + " " : copyPt.classLabel + " "}${model.selected.scheduleType === "PERSONALIZED" ? "PPT" : model.selected.stageName} · ${model.selected.teacherName}`;
   if (model.existingEnrollment) return `Turma: ${model.existingEnrollment.class.portalClassName}`;
