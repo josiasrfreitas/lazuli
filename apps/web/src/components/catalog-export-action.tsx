@@ -30,13 +30,13 @@ function presentation(
       return [copy.catalogExportReady, Check];
     }
     case "failed": {
-      return [copy.catalogExportRetry, RotateCcw, copy.unableToExportTryAgain];
+      return [copy.tryAgain, RotateCcw, copy.unableToExportTryAgain];
     }
     case "refused": {
       return [copy.catalogExportRefused, LockKeyhole, copy.catalogExportDenied];
     }
     case "too-many-requests": {
-      return [copy.catalogExportRetry, Clock, copy.catalogExportWait];
+      return [copy.tryAgain, Clock, copy.catalogExportWait];
     }
   }
 }
