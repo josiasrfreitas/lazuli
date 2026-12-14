@@ -5,9 +5,11 @@ import type { JsonValue } from "../catalog/definition.js";
 import { createAnswer } from "../catalog/model/answer.js";
 import { BLOCK_LIMITS, type Spec } from "../catalog/model/blocks.js";
 import { instructionRules } from "../catalog/model/instructions.js";
-import { listingForModel, queryTool, type QueryOutputs } from "../catalog/model/query.js";
+import { consultDataset, datasetLine, type Plan } from "./dataset.js";
+import { queryTool, type QueryOutputs } from "../catalog/model/query.js";
 import type { ChatToolCallRecord } from "./store.js";
 
+const catalogPart = "data-catalog";
 type Input = { key: string; input: Record<string, JsonValue> };
 type Result = QueryOutputs["forInterface"];
 type Data = {
@@ -20,6 +22,7 @@ export type ChatMessageMetadata = { sessionId?: string; modelId?: string; modelF
 export type ChatUIMessage = UIMessage<ChatMessageMetadata, Data>;
 export type Writer = UIMessageStreamWriter<ChatUIMessage>;
 type Options = {
+  plan?: Plan;
   writer: Pick<Writer, "write">;
   calls: ChatToolCallRecord[];
   ids: string[];
@@ -31,6 +34,7 @@ type Tools = { consultar: Tool<Input, QueryOutputs["forModel"]> };
 export function createChatTools(client: CatalogClient, options: Options): Tools | undefined {
   const definition = queryTool(client);
   if (!definition) return undefined;
+  if (datasetLine(options.plan)) definition.inputSchema.properties.key.enum.push("recebiveis");
   const items = client.list("model").items;
   const auditItems = client.list().items;
   return {
@@ -40,31 +44,20 @@ export function createChatTools(client: CatalogClient, options: Options): Tools 
       inputSchema: jsonSchema<Input>(definition.inputSchema),
       execute: async (raw, { toolCallId }) => {
         const item = items.find((candidate) => candidate.key === raw?.key);
-        const title = item?.title ?? "";
+        const title = raw?.key === "recebiveis" ? "Recebíveis" : (item?.title ?? "");
         const id = "1";
         // Claim the single read before awaiting anything, even for parallel or duplicate calls.
         if (options.ids.length > 0 || !toolCallId)
           return { code: "invalid", message: "Consulta inválida." };
         options.ids.push(toolCallId);
-        options.writer.write({ type: "data-catalog", id, data: { title } });
+        options.writer.write({ type: catalogPart, id, data: { title } });
         const output = await executeQuery(options, { raw, id });
         const result = output.forInterface;
-        const success = result.status === "ok";
-        // Keep the internal audit classification separate from the chat listing.
-        const audit = auditItems.find((candidate) => candidate.key === raw?.key);
-        const denied = audit && !audit.allowed ? audit.requires[0] : undefined;
-        const shown: Result = item ? result : { status: "denied", dataClass: "procedure" };
-        options.calls.push(
-          callRecord(denied ? { status: "denied", dataClass: denied } : result, {
-            item: audit,
-            raw,
-          }),
-        );
-        options.writer.write({
-          type: "data-catalog",
-          id,
-          data: { title, result: shown, ...(success ? { input: raw.input } : {}) },
-        });
+        if (options.plan?.selected) {
+          options.writer.write({ type: catalogPart, id, data: { title, result } });
+          return output.forModel;
+        }
+        publishFixed(options, { raw, id, title, item, result, auditItems });
         return output.forModel;
       },
       toModelOutput: ({ output }) => ({ type: "json", value: output }),
@@ -89,6 +82,20 @@ async function executeQuery(
   call: { raw: Input; id: string },
 ): Promise<QueryOutputs> {
   try {
+    if (options.plan && call.raw.key === "recebiveis") {
+      const input = call.raw.input;
+      const valid =
+        input &&
+        typeof input === "object" &&
+        !Array.isArray(input) &&
+        !Object.hasOwn(input, "dataset") &&
+        Object.keys(call.raw).length === 2;
+      return await consultDataset(options.plan, {
+        input: valid ? { ...input, dataset: "recebiveis" } : null,
+        calls: options.calls,
+        simulate: options.simulate,
+      });
+    }
     if (!options.simulate) return await options.answer.run(call.id, call.raw);
   } catch {
     // Never forward transaction or duplicate-id errors.
@@ -99,8 +106,18 @@ async function executeQuery(
   };
 }
 
-export function chatInstructions(today: string, client: CatalogClient): string {
-  const listing = listingForModel(client);
+export function chatInstructions(
+  today: string,
+  { client, plan }: { client: CatalogClient; plan?: Plan },
+): string {
+  const listing = [
+    ...client
+      .list("model")
+      .items.map((item) => item.key + ": " + item.title + " (" + item.period + ")"),
+    datasetLine(plan),
+  ]
+    .filter(Boolean)
+    .join("\n");
   if (!listing) return instructionRules + "\nSem acesso a dados. Informe isso à pessoa.";
   return [
     instructionRules,
@@ -113,4 +130,34 @@ export function chatInstructions(today: string, client: CatalogClient): string {
     'Blocos: {"type":"chart","result":"1","x":"categoria","series":[{"column":"medida","mark":"bar"}]}, {"type":"stat","result":"1","label":"Total","aggregate":"sum","column":"medida"}, {"type":"table","result":"1","columns":["coluna"]}, {"type":"text","text":"frase"}.',
     `Até ${BLOCK_LIMITS.blocks} blocos. Prefira gráfico para séries. Sem linhas, não narre valores. Em erro ou recusa não repita a consulta.`,
   ].join("\n");
+}
+
+function publishFixed(
+  options: Options,
+  context: {
+    item: CatalogEntry | undefined;
+    raw: Input;
+    id: string;
+    title: string;
+    result: Result;
+    auditItems: readonly (CatalogEntry & { allowed: boolean })[];
+  },
+): void {
+  const { item, raw, id, title, result, auditItems } = context;
+  const success = result.status === "ok";
+  // Keep the internal audit classification separate from the chat listing.
+  const audit = auditItems.find((candidate) => candidate.key === raw?.key);
+  const denied = audit && !audit.allowed ? audit.requires[0] : undefined;
+  const shown: Result = item ? result : { status: "denied", dataClass: "procedure" };
+  options.calls.push(
+    callRecord(denied ? { status: "denied", dataClass: denied } : result, {
+      item: audit,
+      raw,
+    }),
+  );
+  options.writer.write({
+    type: catalogPart,
+    id,
+    data: { title, result: shown, ...(success ? { input: raw.input } : {}) },
+  });
 }

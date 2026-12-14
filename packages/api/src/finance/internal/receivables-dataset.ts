@@ -7,11 +7,35 @@ import { datasetRequestFor } from "../../run-dataset.js";
 import { MAX_GROUPS } from "../../catalog/datasets/receivables.js";
 const month = sql<string>`left("dueDate",7)`;
 const dimensions = {
+  // Reduce all beneficiaries before grouping so no installment is counted twice.
+  turma: sql<string>`
+    (
+    select case count(distinct c.id)
+      when 0 then 'Sem turma'
+      when 1 then 'Turma ' || min(c.internal_code)
+      else 'Várias turmas' end
+    from "Enrollment" e
+    join "Class" c on c.id = e.class_id and c.deleted_at is null
+    join "Student" s on s.id = e.student_id and s.deleted_at is null
+    where e.deleted_at is null and e.entry_date <= ledger."dueDate"::date
+      and (e.exit_date is null or e.exit_date > ledger."dueDate"::date)
+      and e.student_id in (
+        select b.student_id from "OrderBeneficiary" b
+          where b.order_id = ledger."orderId" and b.deleted_at is null
+        union
+        select k.student_id from "Order" o join "Contract" k on k.id = o.contract_id
+          where o.id = ledger."orderId" and k.deleted_at is null
+      )
+    )
+  `,
   mes: month,
+  ano: sql<string>`left("dueDate",4)`,
+  origem: sql<string>`origin`,
   situacao: sql<string>`status`,
   pagador: sql<string>`"payerName"`,
 };
 const measures = {
+  ticket: sql<number>`round(sum("expectedAmountCents") / (100.0 * nullif(count(distinct "payerId"),0)),2)::float8`,
   parcelas: sql<number>`count(*)::integer`,
   pagadores: sql<number>`count(distinct "payerId")::integer`,
   saldo: sql<number>`(coalesce(sum("collectibleBalanceCents"),0)/100.0)::float8`,

@@ -38,10 +38,12 @@ const NARROW_COLUMNS = 4;
 
 export function BlockTable({
   block,
+  formatCell = formatValue,
   columns,
   rows,
 }: {
   block: TableBlock;
+  formatCell?: typeof formatValue;
   columns: readonly ResultColumn[];
   rows: readonly Row[];
 }): ReactElement {
@@ -75,7 +77,7 @@ export function BlockTable({
                     className={cn(NUMERIC.has(column.type) && "text-right tabular-nums")}
                     key={column.name}
                   >
-                    {formatValue({ value: row[column.name] ?? null, type: column.type })}
+                    {formatCell({ value: row[column.name] ?? null, type: column.type })}
                   </TableCell>
                 ))}
               </TableRow>

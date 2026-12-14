@@ -201,3 +201,21 @@ export function memoryResponder(
     createStore: () => store,
   });
 }
+
+export function datasetStep(input: object, usage: StepUsage): StreamResult {
+  return step(
+    [
+      { type: "text-start", id: "draft" },
+      { type: "text-delta", id: "draft", delta: "R$ 987654321" },
+      { type: "text-end", id: "draft" },
+      {
+        type: "tool-call",
+        toolCallId: "call-1",
+        toolName: "consultar",
+        input: JSON.stringify({ key: "recebiveis", input }),
+      },
+      finish(usage, "tool-calls"),
+    ],
+    null,
+  );
+}

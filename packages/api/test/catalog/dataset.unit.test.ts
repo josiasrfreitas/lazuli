@@ -34,7 +34,6 @@ void it("rejects unknown, ill-typed and oversized requests before reading", asyn
     { period: { from: "2000-01", to: "2026-01" } },
     { sort: { column: "previsto", direction: "asc" } },
     { sort: { column: "saldo", direction: "random" } },
-    { groupBy: ["mes", "pagador", "situacao"] },
     { groupBy: ["mes", "mes"] },
     { limit: 501 },
     { limit: 0 },

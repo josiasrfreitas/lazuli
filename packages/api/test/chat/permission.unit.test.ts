@@ -10,6 +10,7 @@ import { createChatTools, chatInstructions } from "../../src/chat/tools.js";
 import { hasCapability } from "@lazuli/auth/capabilities";
 import {
   chatRequest,
+  datasetStep,
   memoryChatStore,
   memoryResponder,
   readUiChunks,
@@ -124,7 +125,7 @@ void it("omits the tool for an empty listing and explains the lack of access", (
   };
 
   assert.equal(createChatTools(empty, options), undefined);
-  assert.match(chatInstructions("2026-12-14", empty), /Sem acesso a dados/u);
+  assert.match(chatInstructions("2026-12-14", { client: empty }), /Sem acesso a dados/u);
 });
 void it("never offers or runs pending reads for a chat administrator", async () => {
   const client = chatCatalog({ staffUser: SYSTEM_ADMIN }, memoryChatStore().readTool);
@@ -150,4 +151,71 @@ void it("drops invalid blocks and charges at most one correction", async () => {
   assert.doesNotMatch(body, /private_call|private_column|data-blocks/u);
   assert.equal(model.doStreamCalls.length, 2);
   assert.equal(store.records.at(-1)?.modelRequests, 2);
+});
+
+void it("plans a single local dataset answer without forwarding private rows or invented numbers", async () => {
+  const id = SYSTEM_ADMIN.id;
+  const input = {
+    groupBy: ["mes", "turma"],
+    measures: ["previsto", "ticket"],
+    filters: [{ column: "pagador", operator: "eq", value: id }],
+  };
+  const prompts = [];
+  for (const amount of [0, 12345]) {
+    const store = memoryChatStore();
+    let reads = 0;
+    store.dataset = async (access, raw) => {
+      reads++;
+      assert.deepEqual(raw, { ...input, dataset: "recebiveis" });
+      assert.equal(access.role, SYSTEM_ADMIN.role);
+      const { projectDataset } = await import("../../src/catalog/dataset.js");
+      const { requestSchema } = await import("../../src/catalog/datasets/receivables.js");
+      return projectDataset(
+        requestSchema.parse(raw),
+        amount
+          ? [
+              {
+                mes: "2020-01",
+                turma: "Turma privada",
+                previsto: amount,
+                ticket: amount,
+                pagadores: 1,
+              },
+            ]
+          : [],
+      );
+    };
+    const model = scriptedChatModel([datasetStep(input, USAGE)]);
+    const response = await memoryResponder({ createModel: () => model }, store)(
+      systemAdminContext(),
+      chatRequest({ question: "Receita por turma e ticket médio?" }),
+    );
+    const body = await response.text();
+    assert.equal(reads, 1);
+    assert.equal(model.doStreamCalls.length, 1);
+    assert.doesNotMatch(body, /987654321/u);
+    assert.equal(body.includes("Turma privada"), Boolean(amount));
+    assert.deepEqual(store.records.at(-1)?.toolCalls[0]?.input, {
+      dataset: "recebiveis",
+      groupBy: input.groupBy,
+      measures: input.measures,
+      filters: ["pagador"],
+    });
+    prompts.push(JSON.stringify(model.doStreamCalls));
+  }
+  assert.equal(prompts[0], prompts[1]);
+  assert.match(prompts[0]!, /recebiveis/u);
+});
+void it("refuses unknown dimensions and missing permissions identically before reading", async () => {
+  const store = memoryChatStore();
+  store.dataset = () => assert.fail("unexpected read");
+  for (const key of ["turma", "inexistente"]) {
+    const model = scriptedChatModel([datasetStep({ groupBy: [key], measures: ["saldo"] }, USAGE)]);
+    const response = await memoryResponder(
+      { createModel: () => model, allowSimulatedProfile: true },
+      store,
+    )(systemAdminContext(), chatRequest({ question: QUESTION, viewAs: "restricted-admin" }));
+    assert.match(await response.text(), /Consulta indisponível/u);
+    assert.equal(model.doStreamCalls.length, 1);
+  }
 });

@@ -13,6 +13,7 @@ const fields = { ...receivables.dimensions, ...receivables.measures };
 type Identity = Pick<CatalogSession, "staffUser" | "client">;
 
 function allowed(identity: Identity, request: DatasetRequest): boolean {
+  if (request.measures.includes("ticket") && !request.groupBy.includes("mes")) return false;
   const selected = [...request.groupBy, ...request.measures];
   if (request.sort && !selected.includes(request.sort.column)) return false;
   // Even a count across the school requires school-level access.
@@ -41,6 +42,8 @@ function requiresLocalResult(request: DatasetRequest): boolean {
   // A payer may occur in multiple groups. Never sum group sizes to qualify a small group.
   return (
     request.filters.length > 0 ||
+    request.groupBy.includes("turma") ||
+    request.measures.includes("ticket") ||
     request.period !== undefined ||
     request.groupBy.includes("pagador") ||
     // shape sums numeric columns. Distinct payer counts are not additive across groups.
