@@ -6,6 +6,7 @@ import { createAnswer } from "../catalog/model/answer.js";
 import { BLOCK_LIMITS, type Spec } from "../catalog/model/blocks.js";
 import { instructionRules } from "../catalog/model/instructions.js";
 import { consultDataset, datasetLine, type Plan } from "./dataset.js";
+import { compactListing } from "../agent-data/index.js";
 import { queryTool, type QueryOutputs } from "../catalog/model/query.js";
 import type { ChatToolCallRecord } from "./store.js";
 
@@ -110,14 +111,7 @@ export function chatInstructions(
   today: string,
   { client, plan }: { client: CatalogClient; plan?: Plan },
 ): string {
-  const listing = [
-    ...client
-      .list("model")
-      .items.map((item) => item.key + ": " + item.title + " (" + item.period + ")"),
-    datasetLine(plan),
-  ]
-    .filter(Boolean)
-    .join("\n");
+  const listing = [compactListing(client), datasetLine(plan)].filter(Boolean).join("\n");
   if (!listing) return instructionRules + "\nSem acesso a dados. Informe isso à pessoa.";
   return [
     instructionRules,

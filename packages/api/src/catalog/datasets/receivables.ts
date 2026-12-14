@@ -40,8 +40,8 @@ export const receivables = {
       requires: contracts,
       privacy: "controlled",
     },
-    origem: {
-      label: "Tipo de pedido",
+    tipo_cobranca: {
+      label: "Tipo de cobrança",
       type: "category",
       requires: contracts,
       privacy: "controlled",

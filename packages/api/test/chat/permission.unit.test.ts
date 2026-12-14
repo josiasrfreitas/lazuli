@@ -158,6 +158,8 @@ void it("plans a single local dataset answer without forwarding private rows or 
   const input = {
     groupBy: ["mes", "turma"],
     measures: ["parcela.previsto", "parcela.ticket"],
+    period: { from: "2020-01", to: "2020-02" },
+    limit: 1,
     sort: { column: "parcela.ticket", direction: "desc" },
     filters: [{ column: "pagador", operator: "eq", value: id }],
   };
@@ -206,7 +208,12 @@ void it("plans a single local dataset answer without forwarding private rows or 
       groupBy: input.groupBy,
       measures: input.measures,
       filters: ["pagador"],
+      limit: 1,
+      hasPeriod: true,
+      sort: input.sort,
+      rowCount: amount ? 1 : 0,
     });
+    assert.equal(store.records.at(-1)?.toolCalls[0]?.dataClass, "revenue-totals");
     prompts.push(JSON.stringify(model.doStreamCalls));
   }
   assert.equal(prompts[0], prompts[1]);
@@ -227,6 +234,52 @@ void it("refuses unknown dimensions and missing permissions identically before r
       store,
     )(systemAdminContext(), chatRequest({ question: QUESTION, viewAs: "restricted-admin" }));
     assert.match(await response.text(), /Consulta indisponível/u);
+    assert.equal(store.records.at(-1)?.toolCalls[0]?.outcome, "denied");
     assert.equal(model.doStreamCalls.length, 1);
   }
+});
+
+void it("logs a failed payer read as an error without changing its public refusal", async () => {
+  const store = memoryChatStore();
+  store.dataset = () => Promise.reject(new Error("internal"));
+  const model = scriptedChatModel([
+    datasetStep({ groupBy: ["pagador"], measures: ["parcela.saldo"] }, USAGE),
+  ]);
+  const response = await memoryResponder({ createModel: () => model }, store)(
+    systemAdminContext(),
+    chatRequest({ question: QUESTION }),
+  );
+  assert.match(await response.text(), /Consulta indisponível/u);
+  const call = store.records.at(-1)?.toolCalls[0];
+  assert.equal(call?.outcome, "error");
+  assert.equal(call?.dataClass, "contracts-receivables");
+  assert.deepEqual(call?.input, {
+    dataset: "recebiveis",
+    groupBy: ["pagador"],
+    measures: ["parcela.saldo"],
+    filters: [],
+    limit: 500,
+    hasPeriod: false,
+  });
+});
+
+void it("keeps fixed parameters in the compact catalog before the dataset within the input budget", () => {
+  const client = chatCatalog({ staffUser: SYSTEM_ADMIN }, memoryChatStore().readTool);
+  const plan = { access: SYSTEM_ADMIN, read: undefined, selected: false };
+  const listing = chatInstructions("2026-12-14", { client, plan });
+  const lines = listing.split("\n");
+  for (const item of client.list("model").items) {
+    const line = lines.find((entry) => entry.startsWith(item.key + ": "));
+    assert.ok(line);
+    assert.ok(line.includes(`groupBy[${item.groupBy.min}..${item.groupBy.max}]`));
+    assert.ok(line.includes("padrão [" + item.groupBy.default.join(",") + "]"));
+    for (const column of item.columns) assert.ok(line.includes(column.name + ":" + column.type));
+    for (const dimension of item.dimensions) assert.ok(line.includes(dimension.name));
+    for (const filter of item.filters) {
+      assert.ok(line.includes(filter.name));
+      for (const value of filter.values ?? []) assert.ok(line.includes(value));
+    }
+    assert.ok(listing.indexOf(line) < listing.indexOf("recebiveis: Parcela"));
+  }
+  assert.ok(Buffer.byteLength(listing) < 20_000);
 });

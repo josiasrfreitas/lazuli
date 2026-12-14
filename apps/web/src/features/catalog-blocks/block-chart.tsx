@@ -35,6 +35,7 @@ const SERIES_COLORS = [
 const BAR_RADIUS = 3;
 const MAX_BAR = 32;
 const AXIS_WIDTH = 48;
+const MONEY_WIDTH = 88;
 const FONT_SIZE = 12;
 const LINE_WIDTH = 2;
 const DOT_RADIUS = 3;
@@ -126,9 +127,9 @@ function axisProps(type: ResultColumn["type"]): object {
     axisLine: false,
     fontSize: FONT_SIZE,
     stroke: "var(--muted-foreground)",
-    tickFormatter: (value: number) => formatAxis({ value, type }),
+    tickFormatter: (value: number) => (type === "money" ? "R$ " : "") + formatAxis({ value, type }),
     tickLine: false,
-    width: AXIS_WIDTH,
+    width: type === "money" ? MONEY_WIDTH : AXIS_WIDTH,
   };
 }
 
@@ -137,10 +138,12 @@ export function BlockChart({
   columns,
   rows,
   size = "md",
+  domain,
 }: {
   block: ChartBlock;
   columns: readonly ResultColumn[];
   rows: readonly Row[];
+  domain?: [number, number];
   size?: ChartSize | undefined;
 }): ReactElement {
   const animate = useChartMotion();
@@ -165,7 +168,7 @@ export function BlockChart({
             tickLine={false}
           />
           <YAxis
-            domain={left?.mark === "bar" ? [0, "auto"] : ["auto", "auto"]}
+            domain={domain ?? (left?.mark === "bar" ? [0, "auto"] : ["auto", "auto"])}
             yAxisId="left"
             {...axisProps(columnType(columns, left?.column ?? ""))}
           />

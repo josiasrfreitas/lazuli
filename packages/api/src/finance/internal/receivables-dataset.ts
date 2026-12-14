@@ -30,7 +30,7 @@ const dimensions = {
   `,
   mes: month,
   ano: sql<string>`left("dueDate",4)`,
-  origem: sql<string>`origin`,
+  tipo_cobranca: sql<string>`origin`,
   situacao: sql<string>`status`,
   pagador: sql<string>`"payerName"`,
 };

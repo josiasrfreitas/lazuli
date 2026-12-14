@@ -9,19 +9,36 @@ import { missingCapability, type CatalogResult, type CatalogSession } from "./ru
 import { MODEL_MIN_GROUP_SIZE, modelView, type ResultColumn } from "./shape.js";
 
 const refused = { status: "invalid", message: "Consulta indisponível." } as const;
+const totals = "revenue-totals";
 const fields = { ...receivables.dimensions, ...receivables.measures };
 type Identity = Pick<CatalogSession, "staffUser" | "client">;
+
+function requiredCapabilities(
+  request: DatasetRequest,
+): (typeof fields)[keyof typeof fields]["requires"][] {
+  const selected = [
+    ...request.groupBy,
+    ...request.measures,
+    ...request.filters.map((filter) => filter.column),
+  ];
+  const required = selected.map((name) => fields[name].requires);
+  required.push("contracts-receivables");
+  if (!request.groupBy.includes("pagador")) required.push(totals);
+  return required;
+}
+
+export function datasetClass(request: DatasetRequest): "revenue-totals" | "contracts-receivables" {
+  return requiredCapabilities(request).includes(totals) ? totals : "contracts-receivables";
+}
 
 function allowed(identity: Identity, request: DatasetRequest): boolean {
   if (request.measures.includes("ticket") && !request.groupBy.includes("mes")) return false;
   const selected = [...request.groupBy, ...request.measures];
   if (request.sort && !selected.includes(request.sort.column)) return false;
-  // Even a count across the school requires school-level access.
-  const required = selected.map((name) => fields[name].requires);
-  for (const filter of request.filters) required.push(fields[filter.column].requires);
-  required.push("contracts-receivables");
-  if (!request.groupBy.includes("pagador")) required.push("revenue-totals");
-  return identity.staffUser?.isEnabled === true && missingCapability(identity, required) === null;
+  return (
+    identity.staffUser?.isEnabled === true &&
+    missingCapability(identity, requiredCapabilities(request)) === null
+  );
 }
 
 function column(name: keyof typeof fields): ResultColumn {

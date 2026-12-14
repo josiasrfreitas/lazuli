@@ -70,11 +70,11 @@ void describe("active installment fixtures", () => {
     ]);
   });
   void it("reconciles due year and order kind across multiple dimensions", async () => {
-    const { rows } = await query({ groupBy: ["ano", "origem", "situacao", "mes"] });
+    const { rows } = await query({ groupBy: ["ano", "tipo_cobranca", "situacao", "mes"] });
     const balances = await fixed("saldo_vencido");
     assert.deepEqual(rows, [
-      { ano: "2020", origem: "TUITION", situacao: "OVERDUE", mes: "2020-01", saldo: 500 },
-      { ano: "2020", origem: "TUITION", situacao: "OVERDUE", mes: "2020-02", saldo: 475 },
+      { ano: "2020", tipo_cobranca: "TUITION", situacao: "OVERDUE", mes: "2020-01", saldo: 500 },
+      { ano: "2020", tipo_cobranca: "TUITION", situacao: "OVERDUE", mes: "2020-02", saldo: 475 },
     ]);
     assert.equal(
       rows.reduce((sum, row) => sum + Number(row.saldo), 0),
@@ -260,7 +260,7 @@ void it("assigns a due-date class once even when two enrollments overlap", async
     });
     const many = await query(request);
     const full = await query({
-      groupBy: ["mes", "ano", "origem", "situacao", "pagador", "turma"],
+      groupBy: ["mes", "ano", "tipo_cobranca", "situacao", "pagador", "turma"],
       measures: ["ticket", "saldo"],
     });
     assert.equal(full.rows.length, 1);
@@ -303,4 +303,28 @@ void it("keeps provider requests identical across empty and populated private le
   const empty = await verify(false);
   await createInstallmentOrder({ payerName: "Privado", dueDate: "2020-02-10" });
   assert.equal(await verify(true), empty);
+});
+
+void it("reconciles tuition and material across years and rounds fractional monthly tickets", async () => {
+  await cleanInstallmentsTestData();
+  const dueDate = "2020-01-10";
+  await createInstallmentOrder({ dueDate, amountCents: 10001, kind: "TUITION" });
+  await createInstallmentOrder({ dueDate, amountCents: 10000, kind: "MATERIAL" });
+  await createInstallmentOrder({ dueDate: "2021-01-10", amountCents: 8000, kind: "MATERIAL" });
+  const split = await query({ groupBy: ["ano", "tipo_cobranca"] });
+  assert.deepEqual(split.rows, [
+    { ano: "2020", tipo_cobranca: "TUITION", saldo: 100.01 },
+    { ano: "2020", tipo_cobranca: "MATERIAL", saldo: 100 },
+    { ano: "2021", tipo_cobranca: "MATERIAL", saldo: 80 },
+  ]);
+  const [balance] = await fixed("saldo_vencido");
+  assert.equal(
+    split.rows.reduce((sum, row) => sum + Number(row.saldo), 0),
+    balance!.saldo,
+  );
+  const monthly = await query({ groupBy: ["mes"], measures: ["previsto", "ticket"] });
+  assert.deepEqual(monthly.rows, [
+    { mes: "2020-01", previsto: 200.01, ticket: 100.01 },
+    { mes: "2021-01", previsto: 80, ticket: 80 },
+  ]);
 });

@@ -57,15 +57,59 @@ void it("pivots status into series without filling missing month values", () => 
   );
 });
 
-void it("renders month by status as two lines above the same four table rows", () => {
+for (const [lastMonth, mark] of [
+  ["2020-02", "line"],
+  ["2020-03", "bar"],
+] as const)
+  void it("renders month by status with " + mark + " series and sortable headers", () => {
+    const host = window.document.createElement("div");
+    window.document.body.append(host);
+    const root = createRoot(host);
+    const item = "recebiveis";
+    const period = { kind: "none" } as const;
+    const rows = ["2020-01", lastMonth].flatMap((mes) =>
+      ["OVERDUE", "UPCOMING"].map((situacao, index) => ({ mes, situacao, saldo: index + 1 })),
+    );
+    try {
+      act(() =>
+        root.render(
+          createElement(DatasetAnswer, {
+            result: {
+              status: "ok",
+              item,
+              period,
+              rows,
+              columns: [
+                { name: "mes", label: "Mês", type: "date", identifiesPerson: false },
+                { name: "situacao", label: "Situação", type: "category", identifiesPerson: false },
+                { name: "saldo", label: "Saldo", type: "money", identifiesPerson: false },
+              ],
+              model: { item, period, columns: [], rowCount: 0, truncated: false },
+            },
+          }),
+        ),
+      );
+      assert.equal(host.querySelectorAll(".recharts-line-curve").length, mark === "line" ? 2 : 0);
+      if (mark === "bar") assert.ok(host.querySelector(".recharts-bar"));
+      const sort = host.querySelector("th button");
+      assert.ok(sort instanceof window.HTMLElement);
+      act(() => sort.click());
+      assert.equal(host.querySelector("th")?.getAttribute("aria-sort"), "ascending");
+      assert.match(host.textContent, /R\$/u);
+      assert.equal(host.querySelectorAll("tbody tr").length, rows.length);
+      assert.match(host.textContent, /Vencida/u);
+      assert.match(host.textContent, /A vencer/u);
+    } finally {
+      act(() => root.unmount());
+      host.remove();
+    }
+  });
+
+void it("keeps Sem turma and Várias turmas distinct in the local table", () => {
   const host = window.document.createElement("div");
-  window.document.body.append(host);
   const root = createRoot(host);
   const item = "recebiveis";
   const period = { kind: "none" } as const;
-  const rows = ["2020-01", "2020-03"].flatMap((mes) =>
-    ["OVERDUE", "UPCOMING"].map((situacao, index) => ({ mes, situacao, saldo: index + 1 })),
-  );
   try {
     act(() =>
       root.render(
@@ -74,23 +118,29 @@ void it("renders month by status as two lines above the same four table rows", (
             status: "ok",
             item,
             period,
-            rows,
+            rows: [
+              { turma: "Sem turma", previsto: 15 },
+              { turma: "Várias turmas", previsto: 80 },
+            ],
             columns: [
-              { name: "mes", label: "Mês", type: "date", identifiesPerson: false },
-              { name: "situacao", label: "Situação", type: "category", identifiesPerson: false },
-              { name: "saldo", label: "Saldo", type: "money", identifiesPerson: false },
+              {
+                name: "turma",
+                label: "Turma no vencimento",
+                type: "text",
+                identifiesPerson: false,
+              },
+              { name: "previsto", label: "Previsto", type: "money", identifiesPerson: false },
             ],
             model: { item, period, columns: [], rowCount: 0, truncated: false },
           },
         }),
       ),
     );
-    assert.equal(host.querySelectorAll(".recharts-line-curve").length, 2);
-    assert.equal(host.querySelectorAll("tbody tr").length, rows.length);
-    assert.match(host.textContent, /Vencida/u);
-    assert.match(host.textContent, /A vencer/u);
+    assert.deepEqual(
+      [...host.querySelectorAll("tbody td:first-child")].map((cell) => cell.textContent),
+      ["Sem turma", "Várias turmas"],
+    );
   } finally {
     act(() => root.unmount());
-    host.remove();
   }
 });

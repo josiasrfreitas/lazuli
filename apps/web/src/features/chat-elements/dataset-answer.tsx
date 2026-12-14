@@ -1,16 +1,7 @@
 "use client";
 import { useState, type ReactElement } from "react";
-import {
-  Bar,
-  CartesianGrid,
-  ComposedChart,
-  Legend,
-  Line,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
+import { BlockChart } from "../catalog-blocks/block-chart";
+import { SegmentedControl, SegmentedControlItem } from "@lazuli/ui/components/segmented-control";
 import { BlockTable } from "../catalog-blocks/block-table";
 import { formatValue } from "../catalog-blocks/format";
 import type { OkResult, Row, ResultColumn, TableBlock } from "../catalog-blocks/spec";
@@ -34,7 +25,16 @@ const labels: Record<string, string> = {
 };
 const MAX_AXES = 3;
 const MAX_PANELS = 12;
-const COLORS = 5;
+const MONTHS = 12;
+function ordinal(month: string): number {
+  const [year, number] = month.split("-");
+  return Number(year) * MONTHS + Number(number);
+}
+function continuous(categories: string[]): boolean {
+  return categories.every(
+    (month, index) => index === 0 || ordinal(month) === ordinal(categories[index - 1]!) + 1,
+  );
+}
 const numeric = (column: ResultColumn): boolean =>
   column.type === "money" || column.type === "number";
 
@@ -48,7 +48,7 @@ function localRows(rows: Row[]): Row[] {
   }
   return rows.map((row) => {
     const result = { ...row };
-    for (const key of ["situacao", "origem"])
+    for (const key of ["situacao", "tipo_cobranca"])
       if (typeof row[key] === "string") result[key] = labels[row[key]] ?? row[key];
     const name = String(row.pagador);
     const ids = names.get(name)!;
@@ -105,8 +105,22 @@ function Charts({
   const categories = values(rows, axis);
   const groups = values(rows, series);
   const amounts = rows.map((row) => Number(row[measure.name]));
-  const domain = [Math.min(0, ...amounts), Math.max(1, ...amounts)];
-  const line = axis === "mes";
+  const domain: [number, number] = [Math.min(0, ...amounts), Math.max(1, ...amounts)];
+  const line = axis === "mes" && continuous(categories);
+  const seriesColumns = groups.map((name, index) => ({
+    ...measure,
+    name: "v" + index,
+    label: name || measure.label,
+  }));
+  const columns: ResultColumn[] = [
+    {
+      name: "category",
+      label: axis,
+      type: axis === "mes" ? "date" : "category",
+      identifiesPerson: axis === "pagador",
+    },
+    ...seriesColumns,
+  ];
   return (
     <div className={facet ? "grid min-w-0 gap-4 sm:grid-cols-2" : "min-w-0"}>
       {panels.map((panel) => {
@@ -115,43 +129,23 @@ function Charts({
           { axis, series, measure: measure.name, categories, groups },
         );
         return (
-          <div className="min-w-0" key={panel}>
+          <div className={"grid min-w-0 gap-2 " + motion.enter} key={panel}>
             {panel && <p className="text-sm font-medium">{panel}</p>}
-            <ResponsiveContainer height={240} width="100%">
-              <ComposedChart data={data} margin={{ right: 28, top: 8 }}>
-                <CartesianGrid vertical={false} stroke="var(--border)" />
-                <XAxis
-                  stroke="var(--muted-foreground)"
-                  dataKey="category"
-                  fontSize={11}
-                  tickLine={false}
-                />
-                <YAxis
-                  stroke="var(--muted-foreground)"
-                  domain={domain}
-                  fontSize={11}
-                  width={48}
-                  tickLine={false}
-                />
-                <Tooltip
-                  contentStyle={{ background: "var(--background)", borderColor: "var(--border)" }}
-                />
-                {series && <Legend wrapperStyle={{ fontSize: 12 }} />}
-                {groups.map((name, index) => {
-                  const color = "var(--chart-" + String((index % COLORS) + 1) + ")";
-                  const props = {
-                    dataKey: "v" + index,
-                    name: name || measure.label,
-                    isAnimationActive: false,
-                  };
-                  return line ? (
-                    <Line key={name} {...props} stroke={color} strokeWidth={2} dot />
-                  ) : (
-                    <Bar key={name} {...props} fill={color} maxBarSize={48} />
-                  );
-                })}
-              </ComposedChart>
-            </ResponsiveContainer>
+            <BlockChart
+              columns={columns}
+              rows={data}
+              domain={domain}
+              block={{
+                type: "chart",
+                result: "1",
+                category: "category",
+                series: seriesColumns.map((column) => ({
+                  column: column.name,
+                  label: column.label,
+                  mark: line ? "line" : "bar",
+                })),
+              }}
+            />
           </div>
         );
       })}
@@ -180,18 +174,21 @@ export function DatasetAnswer({ result }: { result: OkResult }): ReactElement {
         Apenas grupos com movimento. Meses ausentes são omitidos.
       </p>
       {measures.length > 1 ? (
-        <div className="flex flex-wrap gap-2">
-          {measures.map((column) => (
-            <button
-              type="button"
-              key={column.name}
-              className="rounded-md border px-3 py-1 text-sm motion-safe:transition-colors aria-pressed:bg-muted"
-              aria-pressed={column === measure}
-              onClick={() => setSelected(column.name)}
-            >
-              {column.label}
-            </button>
-          ))}
+        <div className="overflow-x-auto">
+          <SegmentedControl
+            aria-label="Medida"
+            size="sm"
+            value={measure.name}
+            onValueChange={(value) => {
+              if (value) setSelected(value);
+            }}
+          >
+            {measures.map((column) => (
+              <SegmentedControlItem key={column.name} value={column.name}>
+                {column.label}
+              </SegmentedControlItem>
+            ))}
+          </SegmentedControl>
         </div>
       ) : (
         <strong>{measure.label}</strong>
@@ -199,27 +196,14 @@ export function DatasetAnswer({ result }: { result: OkResult }): ReactElement {
       <div key={measure.name + JSON.stringify(rows)} className={motion.enter}>
         <Charts rows={rows} dimensions={dimensions} measure={measure} />
       </div>
-      <div className="flex flex-wrap gap-2 text-caption">
-        {columns.map((column) => (
-          <button
-            type="button"
-            key={column.name}
-            className="text-muted-foreground motion-safe:transition-colors hover:text-foreground"
-            onClick={() =>
-              setSort({
-                column: column.name,
-                direction:
-                  sort?.column === column.name && sort.direction === "asc" ? "desc" : "asc",
-              })
-            }
-          >
-            {column.label}{" "}
-            {sort?.column === column.name ? (sort.direction === "asc" ? "↑" : "↓") : "↕"}
-          </button>
-        ))}
-      </div>
       <div key={JSON.stringify([sort, rows])} className={motion.enter}>
         <BlockTable
+          onSort={(column) =>
+            setSort({
+              column,
+              direction: sort?.column === column && sort.direction === "asc" ? "desc" : "asc",
+            })
+          }
           formatCell={datasetCell}
           columns={columns.map((column) =>
             column.name === "ticket" ? { ...column, label: "Ticket" } : column,

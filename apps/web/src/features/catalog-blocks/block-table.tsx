@@ -39,11 +39,13 @@ const NARROW_COLUMNS = 4;
 export function BlockTable({
   block,
   formatCell = formatValue,
+  onSort,
   columns,
   rows,
 }: {
   block: TableBlock;
   formatCell?: typeof formatValue;
+  onSort?: (name: string) => void;
   columns: readonly ResultColumn[];
   rows: readonly Row[];
 }): ReactElement {
@@ -62,6 +64,17 @@ export function BlockTable({
               {shown.map((column) => (
                 <TableHead
                   className={cn(NUMERIC.has(column.type) && "text-right")}
+                  {...(onSort
+                    ? { onSort: () => onSort(column.name), numeric: NUMERIC.has(column.type) }
+                    : {})}
+                  {...(block.sortBy?.column === column.name
+                    ? {
+                        sortDirection:
+                          block.sortBy.direction === "asc"
+                            ? ("ascending" as const)
+                            : ("descending" as const),
+                      }
+                    : {})}
                   key={column.name}
                 >
                   {column.label}

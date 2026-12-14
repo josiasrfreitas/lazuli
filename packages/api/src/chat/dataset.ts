@@ -1,6 +1,6 @@
 import type { StaffUser } from "../trpc/context.js";
 import { missingCapability } from "../catalog/run.js";
-import { validateDataset } from "../catalog/dataset.js";
+import { executeChatDataset } from "../agent-data/index.js";
 import { receivables } from "../catalog/datasets/receivables.js";
 import type { JsonValue } from "../catalog/definition.js";
 import type { QueryOutputs } from "../catalog/model/query.js";
@@ -18,8 +18,8 @@ export function datasetLine(plan?: Plan): string {
       receivables.grain +
       "; por vencimento; input com groupBy (lista distinta), measures (lista obrigatória), period opcional {from,to} AAAA-MM, sort {column,direction:asc|desc}, limit até 500.",
     totals
-      ? "Dimensões mes,ano,origem,situacao,pagador,turma. Medidas parcela.saldo,parcela.parcelas,parcela.previsto,parcela.pagadores,parcela.ticket. Receita por turma: groupBy [turma], measures [parcela.previsto]. Ticket médio: previsto por pagador distinto, exige mes em groupBy e parcela.ticket em measures. Combine para ambas."
-      : "Dimensões mes,ano,origem,situacao,pagador (obrigatório). Medidas parcela.saldo,parcela.parcelas.",
+      ? "Dimensões mes,ano,tipo_cobranca,situacao,pagador,turma. Medidas parcela.saldo,parcela.parcelas,parcela.previsto,parcela.pagadores,parcela.ticket. Receita por turma: groupBy [turma], measures [parcela.previsto]. Ticket médio: previsto por pagador distinto, exige mes em groupBy e parcela.ticket em measures. Combine para ambas."
+      : "Dimensões mes,ano,tipo_cobranca,situacao,pagador (obrigatório). Medidas parcela.saldo,parcela.parcelas.",
     "filters opcional [{column,operator:eq,value}] situacao OVERDUE|PAID|UPCOMING|DUE_THIS_MONTH ou pagador UUID. Para recebiveis termine na chamada. Nunca narre números.",
   ].join(" ");
 }
@@ -52,24 +52,5 @@ export async function consultDataset(
   call: { input: JsonValue; calls: ChatToolCallRecord[]; simulate: boolean },
 ): Promise<QueryOutputs> {
   plan.selected = true;
-  const input = ledgerInput(call.input);
-  const request = validateDataset({ staffUser: plan.access, client: "chat" }, input);
-  const valid = !("status" in request);
-  const result = valid && plan.read && !call.simulate ? await plan.read(plan.access, input) : null;
-  call.calls.push({
-    toolName: "recebiveis",
-    dataClass: "contracts-receivables",
-    outcome: result?.status === "ok" ? "ok" : "error",
-    input: valid
-      ? {
-          dataset: request.dataset,
-          groupBy: request.groupBy,
-          measures: request.measures.map((name) => "parcela." + name),
-          filters: request.filters.map((filter) => filter.column),
-        }
-      : {},
-  });
-  if (result?.status === "ok") return { forInterface: result, forModel: result.model };
-  const message = "Consulta indisponível.";
-  return { forInterface: { status: "invalid", message }, forModel: { code: "invalid", message } };
+  return executeChatDataset(plan, { ...call, input: ledgerInput(call.input) });
 }

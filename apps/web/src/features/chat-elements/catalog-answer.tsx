@@ -118,7 +118,7 @@ export function CatalogAnswer({ message }: { message: ChatUIMessage }): ReactEle
   return (
     <div className={`grid min-w-0 grid-cols-1 gap-3 ${motion.enter}`}>
       {reads.map((read) => (
-        <div className="grid gap-2" key={read.id}>
+        <div className="grid min-w-0 grid-cols-1 gap-2" key={read.id}>
           <p className="text-caption text-muted-foreground">{read.data.title}</p>
           <ReadState read={read} />
         </div>
