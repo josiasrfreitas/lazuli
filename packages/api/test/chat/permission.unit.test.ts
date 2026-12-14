@@ -331,6 +331,8 @@ void it("keeps the fact registry in the 20 KB prompt and narrows discovery by pr
     assert.ok(Buffer.byteLength(prompt) < 20_000);
     assert.match(prompt, /chamada.frequencia:ratio/u);
     assert.match(prompt, /matricula.ativos:people/u);
+    assert.match(prompt, /aluno.total:people/u);
+    assert.match(prompt, /interessado.alunos:people/u);
     assert.match(prompt, /pct_change/u);
     assert.equal(prompt.includes("parcela.previsto:"), profile === "admin" || profile === "dev");
     assert.equal(prompt.includes("parcela.saldo:"), profile !== "operations");

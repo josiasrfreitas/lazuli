@@ -3,13 +3,36 @@ import { canonical, type FactRequest } from "./request.js";
 export function selectedFacts(input: FactRequest): Fact[] {
   return facts.filter((fact) => fact.measures.some((item) => input.measures.includes(item.name)));
 }
+export function isSnapshot(source: Fact): boolean {
+  return source.name === "aluno" || source.name === "interessado" || source.name === "pendencia";
+}
 export function supported(input: FactRequest): boolean {
   const selected = [...input.measures, ...input.groupBy];
   if (input.sort && !selected.includes(input.sort.column)) return false;
   if (input.measures.includes("parcela.ticket") && !input.groupBy.includes("mes")) return false;
   const sources = selectedFacts(input);
   if (!matches(input.facts, sources)) return false;
-  if (!compatible(input, sources)) return false;
+  if (sources.some((source) => isSnapshot(source))) return snapshotSupported(input, sources);
+  return eventSupported(input, sources);
+}
+function eventSupported(input: FactRequest, sources: Fact[]): boolean {
+  if (input.filters.length > 0) {
+    if (!input.filters.every(isBillingFilter)) return false;
+    if (!sources.some((source) => source.name === "parcela")) return false;
+    // A scalar aggregate always produces a row, even if no charge matches the predicate.
+    if (sources.length > 1 && input.groupBy.length === 0) return false;
+  }
+  return supportsGroups(input, sources);
+}
+function snapshotSupported(input: FactRequest, sources: Fact[]): boolean {
+  return (
+    !input.period &&
+    sources.length === 1 &&
+    snapshotFilters(input, sources[0]!) &&
+    supportsGroups(input, sources)
+  );
+}
+function supportsGroups(input: FactRequest, sources: Fact[]): boolean {
   return sources.every((source) =>
     input.groupBy.every((key) => source.dimensions.some((item) => item.name === canonical(key))),
   );
@@ -21,16 +44,10 @@ function matches(names: FactRequest["facts"], sources: Fact[]): boolean {
   );
 }
 
-function compatible(input: FactRequest, sources: Fact[]): boolean {
-  const pending = sources.some((source) => source.name === "pendencia");
-  if (input.filters.some((field) => pending === ["pagador", "situacao"].includes(field.column)))
-    return false;
-  if (pending)
-    return sources.length === 1 && !input.period && !["line", "cohort"].includes(input.form ?? "");
-  if (input.filters.length === 0) return true;
-  // Billing filters need matching charge tuples.
-  return (
-    sources.some((source) => source.name === "parcela") &&
-    (sources.length === 1 || input.groupBy.length > 0)
-  );
+function isBillingFilter(filter: FactRequest["filters"][number]): boolean {
+  return filter.column === "pagador" || filter.column === "situacao";
+}
+function snapshotFilters(input: FactRequest, fact: Fact): boolean {
+  if (fact.name !== "pendencia") return input.filters.length === 0;
+  return !input.filters.some(isBillingFilter) && input.form !== "line" && input.form !== "cohort";
 }
