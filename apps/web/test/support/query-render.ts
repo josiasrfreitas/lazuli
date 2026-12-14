@@ -3,8 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createTRPCClient, trpc } from "../../src/lib/trpc.js";
 
-export function renderWithQueries(element: ReactElement): string {
-  const queryClient = new QueryClient();
+export function renderWithQueries(element: ReactElement, queryClient = new QueryClient()): string {
   try {
     return renderToStaticMarkup(
       createElement(trpc.Provider, {

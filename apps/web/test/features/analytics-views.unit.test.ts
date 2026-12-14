@@ -1,3 +1,11 @@
+import { createElement } from "react";
+import { QueryClient } from "@tanstack/react-query";
+import { renderWithQueries } from "../support/query-render.js";
+import {
+  SpreadsheetActionSeam,
+  spreadsheetRequest,
+} from "../../src/features/analytics/spreadsheet-seam.js";
+import type { ViewResults } from "../../src/features/analytics/use-view-results.js";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { translate } from "../../src/i18n/english.js";
@@ -240,4 +248,92 @@ void it("translates every fixed view title and caption, including the installmen
   }
   assert.equal(translate("2026 até hoje"), "2026 to date");
   assert.equal(translate("no semestre 2026.2"), "in semester 2026.2");
+});
+
+const selection = { period: { year: 2026, semester: "2026.1" }, today: "2026-05-10" };
+function loaded(view: AnalyticsView): Extract<ViewResults, { state: "ready" }> {
+  const results = Object.fromEntries(
+    Object.keys(view.reads).map((id) => [id, ok([{ saldo: 12 }])]),
+  );
+  return { state: "ready", results, stale: false, fetching: false, retry: () => assert.fail() };
+}
+
+// Mirror the app decisions in catalog-access.unit.test.ts. For parcelas_vencidas,
+// Coordenação can read the rows but lacks revenue-totals for the spreadsheet.
+function financeActions(role: StaffRole): string[] {
+  return offeredViews(listingFor(role))
+    .filter((view) => view.module === "financeiro")
+    .flatMap((view) => {
+      const cache = new QueryClient();
+      for (const read of Object.values(view.reads)) {
+        const input = { key: read.key, input: readInput(read, selection) };
+        cache.setQueryData(
+          [["catalog", "exportAccess"], { type: "query", input }],
+          hasCapabilities(role, ["revenue-totals"])
+            ? { status: "allowed" }
+            : { status: "denied", dataClass: "revenue-totals" },
+        );
+      }
+      const html = renderWithQueries(
+        createElement(SpreadsheetActionSeam, { view, ...selection, data: loaded(view) }),
+        cache,
+      );
+      if (view.id === "vencido") assert.match(html, /Baixar faixas/u);
+      return html.includes("<button") ? [view.id] : [];
+    });
+}
+void describe("Analytics spreadsheet actions", () => {
+  void it("offers ADMIN every financial export and hides COORDINATOR's readable overdue list action and SECRETARY's financial module", () => {
+    assert.deepEqual(financeActions("ADMIN"), FINANCIAL);
+    assert.deepEqual(viewIds("COORDINATOR", "financeiro"), ["parcelas"]);
+    assert.deepEqual(financeActions("COORDINATOR"), []);
+    assert.deepEqual(financeActions("SECRETARY"), []);
+  });
+  void it("sends the current month range and the card's ordered chart marks without rows", () => {
+    const view = byId("receita-mensal");
+    assert.deepEqual(spreadsheetRequest({ view, ...selection, data: loaded(view) }), {
+      key: "receita_mensal",
+      input: { period: { from: "2026-01", to: "2026-05" } },
+      title: view.title,
+      chart: {
+        category: "mes",
+        series: [
+          { column: "previsto", kind: "bar" },
+          { column: "recebido", kind: "line" },
+        ],
+      },
+    });
+  });
+  void it("exports the aging chart alone and keeps the overdue table's sort and limit", () => {
+    const view = byId("vencido");
+    const request = spreadsheetRequest({ view, ...selection, data: loaded(view) });
+    assert.equal(request?.key, "atraso_por_faixa");
+    assert.equal(request?.chart?.category, "faixa");
+    const table = byId("parcelas");
+    const rows = spreadsheetRequest({ view: table, ...selection, data: loaded(table) });
+    assert.equal(rows?.chart, null);
+    assert.deepEqual(rows?.input, {
+      sort: { column: "dias_atraso", direction: "desc" },
+      limit: 10,
+    });
+  });
+  void it("suppresses loading, failed, stale, empty, denied, invalid and error states", () => {
+    const view = byId("ano");
+    const ready = loaded(view);
+    const states: ViewResults[] = [
+      { state: "loading" },
+      { state: "failed", retry: ready.retry },
+      { ...ready, stale: true },
+    ];
+    const results: CatalogResult[] = [
+      ok([]),
+      ok([{ ano: 2026, previsto: 0 }]),
+      { status: "denied", dataClass: "revenue-totals" },
+      { status: "invalid", message: "invalid" },
+      { status: "error" },
+    ];
+    for (const ano of results) states.push({ ...ready, results: { ano } });
+    for (const data of states) assert.equal(spreadsheetRequest({ view, ...selection, data }), null);
+    assert.ok(spreadsheetRequest({ view, ...selection, data: { ...ready, fetching: true } }));
+  });
 });

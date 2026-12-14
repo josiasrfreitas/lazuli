@@ -89,7 +89,7 @@ function ViewCard({
   const text = periodText(view, { period, semester, today });
   return (
     <ViewCardFrame
-      actions={<SpreadsheetActionSeam period={period} view={view} />}
+      actions={<SpreadsheetActionSeam data={data} today={today} period={period} view={view} />}
       busy={data.state === "ready" && data.fetching}
       periodLabel={text.label}
       view={view}

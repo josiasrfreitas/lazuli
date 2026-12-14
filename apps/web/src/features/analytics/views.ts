@@ -72,6 +72,7 @@ export type AnalyticsView = {
   caption: string;
   reads: Readonly<Record<string, ViewRead>>;
   blocks: Block[];
+  exportLabel?: string;
   /** `wide` spans two columns of the grid when there is room; `full` spans the whole row. */
   size?: "wide" | "full";
   chart?: ChartSize;
@@ -357,9 +358,10 @@ export const VIEWS: readonly AnalyticsView[] = [
     module: "financeiro",
     title: copyPt.analyticsOverdueBalanceByDaysPastDue,
     caption: copyPt.analyticsOverdueCaption,
+    exportLabel: copyPt.analyticsDownloadBands,
     reads: {
-      saldo: { key: "saldo_vencido", period: "today" },
       faixas: { key: "atraso_por_faixa", period: "today" },
+      saldo: { key: "saldo_vencido", period: "today" },
     },
     blocks: [
       {

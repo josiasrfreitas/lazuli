@@ -82,11 +82,21 @@ export function useCatalogExport(request: CatalogExportRequest): CatalogExport {
 
 export function CatalogExportButton({
   request,
+  header,
+  label,
 }: {
   request: CatalogExportRequest;
+  header?: boolean | undefined;
+  label?: string | undefined;
 }): ReactElement | null {
   const { allowed, state, download } = useCatalogExport(request);
   return allowed ? (
-    <CatalogExportAction title={request.title} state={state} download={() => void download()} />
+    <CatalogExportAction
+      header={header}
+      idleLabel={label}
+      title={request.title}
+      state={state}
+      download={() => void download()}
+    />
   ) : null;
 }

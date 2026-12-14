@@ -129,3 +129,11 @@
     transform: none;
   }
 }
+
+.card > header {
+  container: analytics-header / inline-size;
+}
+
+.card > header > div:empty {
+  display: none;
+}

@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { setImmediate } from "node:timers/promises";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient } from "@tanstack/react-query";
 import { renderToStaticMarkup } from "react-dom/server";
-import { createTRPCClient, trpc } from "../../src/lib/trpc.js";
+import { renderWithQueries } from "../support/query-render.js";
 import {
   CatalogExportButton,
   runCatalogExport,
@@ -30,17 +30,7 @@ function render(status: string): string {
     ],
     { status },
   );
-  try {
-    return renderToStaticMarkup(
-      <trpc.Provider client={createTRPCClient()} queryClient={cache}>
-        <QueryClientProvider client={cache}>
-          <CatalogExportButton request={request} />
-        </QueryClientProvider>
-      </trpc.Provider>,
-    );
-  } finally {
-    cache.clear();
-  }
+  return renderWithQueries(<CatalogExportButton request={request} />, cache);
 }
 void test("shows Baixar planilha only with export access for this item and input", () => {
   assert.equal(render("denied"), "");

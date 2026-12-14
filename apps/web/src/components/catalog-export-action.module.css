@@ -57,3 +57,12 @@
     stroke-dashoffset: 0;
   }
 }
+
+@container analytics-header (max-width: 30rem) {
+  .action[data-header="true"] .label {
+    min-width: 0;
+  }
+  .action[data-header="true"] .text {
+    display: none;
+  }
+}
