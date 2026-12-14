@@ -1,3 +1,7 @@
+import type { Prisma } from "@lazuli/db";
+import { catalogExportSchema } from "../catalog/spec.js";
+import { CATALOG_ITEMS } from "../catalog/registry.js";
+import { inputSchema } from "../catalog/input.js";
 import type { StaffRole } from "@lazuli/auth";
 import {
   ADMINISTRATIVE_ROLES,
@@ -41,7 +45,7 @@ export const TABLE_EXPORT_CAPABILITIES: Readonly<Record<Listing, readonly Capabi
 
 /** Classes of every other artifact kind. A spreadsheet is decided by its listing. */
 export const ARTIFACT_CAPABILITIES: Readonly<
-  Record<Exclude<ArtifactKind, "TABLE_XLSX">, readonly Capability[]>
+  Record<Exclude<ArtifactKind, "TABLE_XLSX" | "CATALOG_XLSX">, readonly Capability[]>
 > = {
   CONTRACT_PREVIEW_PDF: ["contracts-receivables"],
   CONTRACT_PREVIEW_DOCX: ["contracts-receivables"],
@@ -87,7 +91,7 @@ export function storedTableExportAccess(role: StaffRole, exportRequest: unknown)
 /** Whether an administrative `role` holds the classes of an artifact kind other than a spreadsheet. */
 export function artifactAccess(
   role: StaffRole,
-  kind: Exclude<ArtifactKind, "TABLE_XLSX">,
+  kind: Exclude<ArtifactKind, "TABLE_XLSX" | "CATALOG_XLSX">,
 ): boolean {
   return isAdministrativeRole(role) && hasCapabilities(role, ARTIFACT_CAPABILITIES[kind]);
 }
@@ -95,4 +99,27 @@ export function artifactAccess(
 /** The administrative profiles holding every class named, for a database filter on the requester. */
 export function administrativeRolesHolding(capabilities: readonly Capability[]): StaffRole[] {
   return ADMINISTRATIVE_ROLES.filter((role) => hasCapabilities(role, capabilities));
+}
+
+const storedCatalog = catalogExportSchema.extend({
+  writtenCapabilities: z.array(z.enum(CAPABILITIES)),
+  systemOnly: z.boolean(),
+});
+
+export function storedArtifactAccess(
+  role: StaffRole,
+  { kind, exportRequest: request }: { kind: ArtifactKind; exportRequest: Prisma.JsonValue },
+): boolean {
+  if (kind === "TABLE_XLSX") return storedTableExportAccess(role, request);
+  if (kind !== "CATALOG_XLSX") return artifactAccess(role, kind);
+  if (!isAdministrativeRole(role)) return false;
+  const saved = storedCatalog.safeParse(request);
+  if (!saved.success) return hasCapabilities(role, CAPABILITIES);
+  const { key, input, systemOnly, writtenCapabilities } = saved.data;
+  const item = CATALOG_ITEMS.find((entry) => entry.key === key);
+  if ((systemOnly || item?.provenance.kind === "new-pending") && role !== "SYSTEM_ADMIN")
+    return false;
+  if (!item || !inputSchema(item).safeParse(input ?? {}).success)
+    return hasCapabilities(role, CAPABILITIES);
+  return hasCapabilities(role, writtenCapabilities);
 }

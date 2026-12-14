@@ -132,7 +132,7 @@ function requestedPeriod(
 }
 
 /** Capabilities the parsed call adds to the item's: grouped dimensions and filters used. */
-function callCapabilities(
+export function callCapabilities(
   item: CatalogItem,
   { input, groupBy }: { input: CatalogInput; groupBy: readonly string[] },
 ): Capability[] {
@@ -142,7 +142,7 @@ function callCapabilities(
   return [...groupBy.flatMap((name) => item.dimensions[name]?.requires ?? []), ...filters];
 }
 
-function columnRequires(item: CatalogItem, name: string): readonly Capability[] {
+export function columnRequires(item: CatalogItem, name: string): readonly Capability[] {
   return (
     item.dimensions[name]?.requires ??
     item.measures[name]?.requires ??

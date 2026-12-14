@@ -140,7 +140,7 @@ export type CatalogItem = {
   population?: "school";
   /** Measure counting people behind each group. Omit when no reliable count exists. */
   groupSizeMeasure?: string;
-  measures: Readonly<Record<string, ColumnDeclaration>>;
+  measures: Readonly<Record<string, ColumnDeclaration & { additive?: true }>>;
   derived?: Readonly<Record<string, DerivedColumnDeclaration>>;
   /**
    * What exporting a spreadsheet of this item requires on top of viewing it (see `export.ts`).

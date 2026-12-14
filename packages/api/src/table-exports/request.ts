@@ -1,3 +1,7 @@
+import { catalogSession } from "../catalog/client.js";
+import { planExport } from "../catalog/export.js";
+import { catalogExportSchema, type CatalogExportRequest } from "../catalog/spec.js";
+import type { TableExportRequest } from "@lazuli/validators";
 import { TRPCError } from "@trpc/server";
 import { dispatchTableExport } from "@lazuli/integrations/hatchet";
 import { downloadExport, exportStatus } from "../private-export.js";
@@ -11,34 +15,60 @@ const EXPORT_LIFETIME_MS = MILLISECONDS_PER_DAY;
 
 export const requestTableExport = adminProcedure
   .input(tableExportSchema)
-  .mutation(async ({ ctx, input }) => {
+  .mutation(({ ctx, input }) => {
     // The listing decides the classes; the worker checks the same rule again when it renders.
     if (!tableExportAccess(ctx.staffUser.role, input.source).allowed)
       throw new TRPCError({ code: "FORBIDDEN" });
-    const artifact = await ctx.db.generatedArtifact.create({
-      data: {
-        kind: "TABLE_XLSX",
-        requestedById: ctx.staffUser.id,
-        exportRequest: input,
-        expiresAt: new Date(Date.now() + EXPORT_LIFETIME_MS),
-        fileName: "Lazuli - " + input.source.listing + ".xlsx",
-      },
-      select: { id: true },
+    return enqueue(ctx, {
+      kind: "TABLE_XLSX",
+      exportRequest: input,
+      fileName: "Lazuli - " + input.source.listing + ".xlsx",
     });
-    try {
-      await dispatchTableExport(artifact.id);
-    } catch {
-      await ctx.db.generatedArtifact.updateMany({
-        where: { id: artifact.id, startedAt: null },
-        data: { failedAt: new Date(), errorCode: "DISPATCH_FAILED" },
-      });
-      throw new TRPCError({
-        code: "SERVICE_UNAVAILABLE",
-        message: "Não foi possível iniciar a exportação.",
-      });
-    }
-    return artifact;
   });
+
+export const requestCatalogExport = adminProcedure
+  .input(catalogExportSchema)
+  .mutation(({ ctx, input }) => {
+    const plan = planExport(catalogSession(ctx, "app"), input);
+    if (plan.status === "denied") throw new TRPCError({ code: "FORBIDDEN" });
+    if (plan.status === "invalid")
+      throw new TRPCError({ code: "BAD_REQUEST", message: plan.message });
+    return enqueue(ctx, {
+      kind: "CATALOG_XLSX",
+      exportRequest: input,
+      fileName: "Lazuli - " + plan.item.title + ".xlsx",
+    });
+  });
+
+async function enqueue(
+  ctx: Context & { staffUser: { id: string } },
+  request: { fileName: string } & (
+    | { kind: "TABLE_XLSX"; exportRequest: TableExportRequest }
+    | { kind: "CATALOG_XLSX"; exportRequest: CatalogExportRequest }
+  ),
+): Promise<{ id: string }> {
+  const artifact = await ctx.db.generatedArtifact.create({
+    data: {
+      ...request,
+      requestedById: ctx.staffUser.id,
+      expiresAt: new Date(Date.now() + EXPORT_LIFETIME_MS),
+    },
+    select: { id: true },
+  });
+  try {
+    await (ctx.dispatchSpreadsheet ?? dispatchTableExport)(artifact.id);
+  } catch {
+    await ctx.db.generatedArtifact.updateMany({
+      where: { id: artifact.id, startedAt: null },
+      data: { failedAt: new Date(), errorCode: "DISPATCH_FAILED" },
+    });
+    throw new TRPCError({
+      code: "SERVICE_UNAVAILABLE",
+      message: "Não foi possível iniciar a exportação.",
+    });
+  }
+  return artifact;
+}
 
 export const tableExportStatus = adminProcedure
   .input(getArtifactInputSchema)

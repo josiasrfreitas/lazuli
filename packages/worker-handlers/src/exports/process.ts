@@ -1,3 +1,5 @@
+import { renderCatalog, type RenderInput, type Rendered } from "./catalog.js";
+import { ChartWorkbookError } from "./chart-workbook.js";
 import {
   type Capability,
   administrativeRolesHolding,
@@ -40,13 +42,33 @@ async function readAuthorizedExport(
   );
 }
 
+async function renderTable(
+  db: DatabaseClient,
+  { actor, raw, now }: RenderInput,
+): Promise<Rendered> {
+  const request = tableExportSchema.parse(raw);
+  const { data, writtenCapabilities } = await readAuthorizedExport(db, { request, actor, now });
+  return {
+    bytes: await buildWorkbook(request, data),
+    request,
+    writtenCapabilities,
+    systemOnly: false,
+  };
+}
+
+// Keep worker failures free of row data, including nested exception causes.
+function failedExport(kind: string): { status: string } {
+  if (kind === "TABLE_XLSX") throw new Error("TABLE_EXPORT_FAILED");
+  return { status: "FAILED" };
+}
+
 export async function processTableExport(
   db: DatabaseClient,
   id: string,
 ): Promise<{ status: string }> {
   const where = {
     id,
-    kind: "TABLE_XLSX" as const,
+    kind: { in: ["TABLE_XLSX" as const, "CATALOG_XLSX" as const] },
     deletedAt: null,
     expiresAt: { gt: new Date() },
     completedAt: null,
@@ -61,15 +83,14 @@ export async function processTableExport(
   });
   if (!claim.count) return { status: "SKIPPED" };
   try {
-    const request = tableExportSchema.parse(artifact.exportRequest);
     const actor = artifact.requestedById;
     if (!actor) throw new Error("EXPORT_ACCESS_DENIED");
-    const { data, writtenCapabilities } = await readAuthorizedExport(db, {
-      request,
+    const render = artifact.kind === "CATALOG_XLSX" ? renderCatalog : renderTable;
+    const { bytes, request, writtenCapabilities, systemOnly } = await render(db, {
       actor,
+      raw: artifact.exportRequest,
       now: artifact.requestedAt,
     });
-    const bytes = await buildWorkbook(request, data);
     const file = await getStorage().put({
       key: "table-exports/" + id + "/" + startedAt.getTime() + ".xlsx",
       contentType: TYPE,
@@ -82,7 +103,9 @@ export async function processTableExport(
         requestedBy: {
           isEnabled: true,
           deletedAt: null,
-          role: { in: administrativeRolesHolding(writtenCapabilities) },
+          role: systemOnly
+            ? "SYSTEM_ADMIN"
+            : { in: administrativeRolesHolding(writtenCapabilities) },
         },
       },
       data: {
@@ -101,12 +124,16 @@ export async function processTableExport(
       });
     }
     return { status: committed.count ? "COMPLETED" : "SKIPPED" };
-  } catch {
+  } catch (error) {
     await db.generatedArtifact.updateMany({
       where: { ...where, startedAt },
-      data: { failedAt: new Date(), errorCode: "EXPORT_FAILED" },
+      data: {
+        failedAt: new Date(),
+        errorCode: "EXPORT_FAILED",
+        ...(error instanceof ChartWorkbookError ? { errorMessage: error.message } : {}),
+      },
     });
-    throw new Error("TABLE_EXPORT_FAILED");
+    return failedExport(artifact.kind);
   }
 }
 
@@ -116,7 +143,9 @@ export async function removeExpiredExports(db: DatabaseClient): Promise<void> {
   for (;;) {
     const rows = await db.generatedArtifact.findMany({
       where: {
-        kind: { in: ["TABLE_XLSX", "CONTRACT_PREVIEW_PDF", "CONTRACT_PREVIEW_DOCX"] },
+        kind: {
+          in: ["TABLE_XLSX", "CATALOG_XLSX", "CONTRACT_PREVIEW_PDF", "CONTRACT_PREVIEW_DOCX"],
+        },
         deletedAt: null,
         expiresAt: { lte: cutoff },
       },

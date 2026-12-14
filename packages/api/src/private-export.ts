@@ -1,9 +1,13 @@
 import { TRPCError } from "@trpc/server";
 import type { Prisma } from "@lazuli/db";
 import { getStorage } from "@lazuli/storage";
-import { deriveArtifactStatus, getArtifactInputSchema } from "@lazuli/validators";
-import { artifactAccess, storedTableExportAccess } from "./reports/artifact-access.js";
-import type { Context, StaffUser } from "./trpc/context.js";
+import {
+  type ArtifactKind,
+  deriveArtifactStatus,
+  getArtifactInputSchema,
+} from "@lazuli/validators";
+import { storedArtifactAccess } from "./reports/artifact-access.js";
+import type { Context } from "./trpc/context.js";
 import { isAdministrator } from "./trpc/rbac.js";
 
 type ExportKind = "TABLE_XLSX" | "CONTRACT_PREVIEW_PDF" | "CONTRACT_PREVIEW_DOCX";
@@ -18,7 +22,7 @@ export async function exportStatus(
   const row = await ctx.db.generatedArtifact.findFirst({
     where: {
       id,
-      kind,
+      kind: kind === "TABLE_XLSX" ? { in: ["TABLE_XLSX", "CATALOG_XLSX"] } : kind,
       ...(kind === "TABLE_XLSX"
         ? {}
         : { student: { deletedAt: null }, expiresAt: { gt: ctx.now ?? new Date() } }),
@@ -31,23 +35,11 @@ export async function exportStatus(
   return deriveArtifactStatus(row);
 }
 
-/**
- * The requester may download their own file while they still hold its classes: a contract
- * preview needs contracts-receivables; a spreadsheet, the classes of its listing.
- */
-function mayDownload(
-  staffUser: StaffUser,
-  { kind, exportRequest }: { kind: ExportKind; exportRequest: Prisma.JsonValue | null },
-): boolean {
-  return kind === "TABLE_XLSX"
-    ? storedTableExportAccess(staffUser.role, exportRequest)
-    : artifactAccess(staffUser.role, kind);
-}
-
 function downloadable(
   ctx: Context,
   { id, kind, requestedById }: ExportTarget & { requestedById: string },
 ): Promise<{
+  kind: ArtifactKind;
   storageBucket: string | null;
   storageObject: string | null;
   fileName: string | null;
@@ -56,7 +48,7 @@ function downloadable(
   return ctx.db.generatedArtifact.findFirst({
     where: {
       id,
-      kind,
+      kind: kind === "TABLE_XLSX" ? { in: ["TABLE_XLSX", "CATALOG_XLSX"] } : kind,
       ...(kind === "TABLE_XLSX" ? {} : { student: { deletedAt: null } }),
       requestedById,
       deletedAt: null,
@@ -64,20 +56,30 @@ function downloadable(
       completedAt: { not: null },
       failedAt: null,
     },
-    select: { storageBucket: true, storageObject: true, fileName: true, exportRequest: true },
+    select: {
+      kind: true,
+      storageBucket: true,
+      storageObject: true,
+      fileName: true,
+      exportRequest: true,
+    },
   });
+}
+
+function isApp(ctx: Context): boolean {
+  return (ctx.client ?? "app") === "app";
 }
 
 export async function downloadExport(ctx: Context, target: ExportTarget): Promise<Response> {
   const staffUser = ctx.staffUser;
-  if (!staffUser || !isAdministrator(staffUser)) return new Response(null, { status: FORBIDDEN });
+  if (!staffUser || !isAdministrator(staffUser) || !isApp(ctx))
+    return new Response(null, { status: FORBIDDEN });
   if (!getArtifactInputSchema.safeParse({ id: target.id }).success)
     return new Response(null, { status: NOT_FOUND });
   const row = await downloadable(ctx, { ...target, requestedById: staffUser.id });
   if (!row?.storageBucket || !row.storageObject || !row.fileName)
     return new Response(null, { status: NOT_FOUND });
-  if (!mayDownload(staffUser, { kind: target.kind, exportRequest: row.exportRequest }))
-    return new Response(null, { status: FORBIDDEN });
+  if (!storedArtifactAccess(staffUser.role, row)) return new Response(null, { status: FORBIDDEN });
   const file = await getStorage().read({ bucket: row.storageBucket, key: row.storageObject });
   return new Response(new Uint8Array(file.bytes), {
     headers: {
