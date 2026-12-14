@@ -45,13 +45,13 @@ export function UsageSheet(): ReactElement {
       </SheetTrigger>
       <SheetPortal>
         <SheetBackdrop />
-        <SheetContent size="lg">
+        <SheetContent className="lg:max-w-5xl" size="lg">
           <SheetHeader>
             <SheetTitle>{elementsCopy.usageHeading}</SheetTitle>
             <SheetDescription>{elementsCopy.usageDescription}</SheetDescription>
           </SheetHeader>
           <SheetBody>
-            <div className="grid gap-6 pt-4">
+            <div className="grid gap-6 py-4">
               <section className="grid gap-2">
                 <h3 className="text-caption font-semibold text-muted-foreground">
                   {elementsCopy.totalsTitle}

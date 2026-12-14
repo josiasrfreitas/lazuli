@@ -12,8 +12,6 @@ import {
 import { UsageRing } from "@lazuli/ui/components/usage-ring";
 import { useState, type ReactElement } from "react";
 
-import { trpc } from "~/lib/trpc";
-
 import { chatUsageCopy } from "./copy";
 import { costFormatter } from "./cost";
 import motion from "./motion.module.css";
@@ -22,7 +20,6 @@ import { resetLabel } from "./reset-label";
 type Meter = ChatOwnUsage["week"];
 type Amounts = NonNullable<ChatOwnUsage["amounts"]>["week"];
 
-const PERCENT = 100;
 const HOVER_DELAY_MS = 150;
 
 const percentFormatter = new Intl.NumberFormat("pt-BR", { style: "percent" });
@@ -79,15 +76,13 @@ function LimitLine({
   );
 }
 
-export function ChatUsageDetails({
-  usage,
-  now,
-  allowance,
-}: {
+type UsageProps = {
   usage: ChatOwnUsage;
   now: Date;
   allowance?: { fraction: number; usedCostUsd: number } | undefined;
-}): ReactElement {
+};
+
+export function ChatUsageDetails({ usage, now, allowance }: UsageProps): ReactElement {
   return (
     <div className="grid gap-2 text-caption text-muted-foreground">
       <ul className="grid gap-1.5">
@@ -111,27 +106,19 @@ export function ChatUsageDetails({
   );
 }
 
-/** The larger-model allowance today, for the SYSTEM_ADMIN's hover; never fetched for others. */
-function useAllowance(enabled: boolean): { fraction: number; usedCostUsd: number } | undefined {
-  const allowance = trpc.chat.dailyAllowance.useQuery(undefined, { enabled });
-  const larger = allowance.data?.groups.find((group) => group.group === "larger");
-  if (!larger) return undefined;
-  const fraction = larger.dailyTokens === 0 ? 1 : larger.usedTokens / larger.dailyTokens;
-  return { fraction: Math.round(fraction * PERCENT) / PERCENT, usedCostUsd: larger.usedCostUsd };
-}
-
 /**
  * A usage ring in the composer, always visible and without figures at rest. Hover, keyboard
  * focus or a tap opens the details; it reads the caller's own state only and refreshes after
  * each answer by invalidating `chat.myUsage`. The blocked notice in the conversation stays the
  * place that says a limit stopped the questions.
  */
-export function ChatUsageButton(): ReactElement | null {
-  const usage = trpc.chat.myUsage.useQuery();
-  const allowance = useAllowance(usage.data?.exempt === true);
+export function ChatUsagePopover({
+  usage,
+  allowance,
+  now = new Date(),
+}: Omit<UsageProps, "now"> & { now?: Date }): ReactElement {
   const [open, setOpen] = useState(false);
-  if (!usage.data) return null;
-  const label = ringLabel(usage.data);
+  const label = ringLabel(usage);
   return (
     <Popover onOpenChange={setOpen} open={open}>
       <PopoverTrigger
@@ -141,11 +128,7 @@ export function ChatUsageButton(): ReactElement | null {
         openOnHover
         render={<Button aria-label={label} size="icon-sm" type="button" variant="ghost" />}
       >
-        <UsageRing
-          fraction={shownFraction(usage.data.week)}
-          label={label}
-          neverBlocks={usage.data.exempt}
-        />
+        <UsageRing fraction={shownFraction(usage.week)} label={label} neverBlocks={usage.exempt} />
       </PopoverTrigger>
       <PopoverContent align="start" finalFocus={false} initialFocus={false} side="top" size="lg">
         <div className="grid gap-2">
@@ -153,7 +136,7 @@ export function ChatUsageButton(): ReactElement | null {
             <PopoverTitle>{chatUsageCopy.heading}</PopoverTitle>
             <PopoverDescription>{chatUsageCopy.description}</PopoverDescription>
           </div>
-          <ChatUsageDetails allowance={allowance} now={new Date()} usage={usage.data} />
+          <ChatUsageDetails allowance={allowance} now={now} usage={usage} />
         </div>
       </PopoverContent>
     </Popover>

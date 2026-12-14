@@ -1,5 +1,6 @@
 {
   "extends": "@lazuli/tsconfig/base.json",
+  "files": ["node_modules/next/types/global.d.ts"],
   "compilerOptions": {
     "lib": ["DOM", "DOM.Iterable", "ES2023"],
     "jsx": "react-jsx"

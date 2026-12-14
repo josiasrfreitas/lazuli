@@ -4,7 +4,7 @@
  */
 export const elementsCopy = {
   title: "Laboratório do chat · AI Elements",
-  context: "Teste dos componentes do shadcn/ui · dados fictícios · fora da navegação",
+  context: "Dados fictícios · fora da navegação",
   conversationLabel: "Conversa",
   scrollToEnd: "Ir para a mensagem mais recente",
   promptLabel: "Pergunta",

@@ -55,7 +55,7 @@ function SettingsForm({
 
   return (
     <form
-      className="grid gap-4"
+      className="grid max-w-xl gap-4"
       onSubmit={(event) => {
         event.preventDefault();
         submit();

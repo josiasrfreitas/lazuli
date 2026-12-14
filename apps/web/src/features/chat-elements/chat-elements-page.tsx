@@ -13,7 +13,7 @@ import {
   useReachedLimit,
   type ReachedLimit,
 } from "~/features/chat-usage/chat-notice";
-import { ChatUsageButton } from "~/features/chat-usage/usage-meters";
+import { ChatUsageButton } from "~/features/chat-usage/usage-button";
 import { trpc } from "~/lib/trpc";
 
 import { elementsCopy } from "./copy";

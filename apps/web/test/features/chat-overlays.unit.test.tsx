@@ -5,6 +5,8 @@ import { getQueryKey } from "@trpc/react-query";
 import { JSDOM } from "jsdom";
 import { act, type ReactElement } from "react";
 
+import { personModels, personUsage, usageTime } from "./chat-person-fixture.js";
+
 // Install the document before Base UI and React DOM choose their browser effects.
 const dom = new JSDOM("<body></body>", { pretendToBeVisual: true });
 const { window } = dom;
@@ -31,7 +33,8 @@ const { PermissionRefusal } =
   await import("../../src/features/chat-elements/permission-refusal.js");
 const { ChatLimitNotice } = await import("../../src/features/chat-usage/chat-notice.js");
 const { UsageSheet } = await import("../../src/features/chat-elements/usage-panel.js");
-const { ChatUsageButton } = await import("../../src/features/chat-usage/usage-meters.js");
+const { ChatUsagePopover } = await import("../../src/features/chat-usage/usage-meters.js");
+const { ChatUsageButton } = await import("../../src/features/chat-usage/usage-button.js");
 
 function adminQueries(): QueryClient {
   const client = new QueryClient({
@@ -142,21 +145,22 @@ void it("uses the same rounded weekly cost in the header and the ring", async ()
   );
 });
 
-void it("opens the model list with both prices", async () => {
+void it("shows relative consumption without prices in the staff model list", async () => {
   await openOverlay(
-    <ModelSelect
-      models={[
-        { id: "gpt-6-luna", multiplier: 1 },
-        { id: "gpt-6.2-sol", multiplier: 2 },
-      ]}
-      onChange={() => {}}
-      value="gpt-6-luna"
-    />,
+    <ModelSelect models={personModels} onChange={() => {}} value="gpt-6-luna" />,
     (list) => {
       assert.equal(list.querySelectorAll('[role="option"]').length, 2);
-      assert.match(list.textContent ?? "", /gpt-6\.2-sol.*2×/u);
+      assert.match(list.textContent ?? "", /gpt-6-luna.*1×.*gpt-6\.2-sol.*20×/u);
+      assert.doesNotMatch(list.textContent ?? "", /US\$/u);
     },
   );
+});
+
+void it("shows the weekly percentage without money in the staff popover", async () => {
+  await openOverlay(<ChatUsagePopover usage={personUsage} now={usageTime} />, (dialog) => {
+    assert.match(dialog.textContent ?? "", /37%/u);
+    assert.doesNotMatch(dialog.textContent ?? "", /US\$|SYSTEM_ADMIN|Cota diária/u);
+  });
 });
 
 void it("opens the simulated profile list", async () => {
