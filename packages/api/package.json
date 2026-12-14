@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./artifact-access": "./src/reports/artifact-access.ts",
+    "./catalog-export": "./src/catalog/generate.ts",
     "./listing-reads": "./src/table-exports/listing-reads.ts",
     "./stage-plans": "./src/stage-planning/auto-plans.ts"
   },

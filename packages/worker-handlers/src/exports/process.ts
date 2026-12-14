@@ -1,10 +1,13 @@
+import { SPREADSHEET_TIMEOUT_MS } from "@lazuli/job-contracts";
+import { renderCatalog, type RenderInput, type Rendered } from "./catalog.js";
+import { ChartWorkbookError } from "./chart-workbook.js";
 import {
   type Capability,
   administrativeRolesHolding,
   TABLE_EXPORT_CAPABILITIES,
   tableExportAccess,
 } from "@lazuli/api/artifact-access";
-import type { DatabaseClient } from "@lazuli/db";
+import type { DatabaseClient, Prisma } from "@lazuli/db";
 import { getStorage } from "@lazuli/storage";
 import { tableExportSchema, type TableExportRequest } from "@lazuli/validators";
 import { readExport } from "./listings.js";
@@ -40,83 +43,195 @@ async function readAuthorizedExport(
   );
 }
 
-export async function processTableExport(
+async function renderTable(
   db: DatabaseClient,
-  id: string,
-): Promise<{ status: string }> {
+  { actor, raw, now }: RenderInput,
+): Promise<Rendered> {
+  const request = tableExportSchema.parse(raw);
+  const { data, writtenCapabilities } = await readAuthorizedExport(db, { request, actor, now });
+  return {
+    bytes: await buildWorkbook(request, data),
+    request,
+    writtenCapabilities,
+    systemOnly: false,
+  };
+}
+
+// Keep worker failures free of row data, including nested exception causes.
+function failedExport(kind: string): { status: string } {
+  if (kind === "TABLE_XLSX") throw new Error("TABLE_EXPORT_FAILED");
+  return { status: "FAILED" };
+}
+
+type Attempt = { id: string; startedAt: Date; storageObject: string; storageBucket: string };
+type Outcome = { status: string };
+
+async function publish(
+  db: DatabaseClient,
+  { attempt, rendered, actor }: { attempt: Attempt; rendered: Rendered; actor: string },
+): Promise<boolean> {
+  const { writtenCapabilities, systemOnly, request } = rendered;
+  const committed = await db.generatedArtifact.updateMany({
+    where: {
+      ...attempt,
+      requestedById: actor,
+      completedAt: null,
+      failedAt: null,
+      deletedAt: null,
+      expiresAt: { gt: new Date() },
+      requestedBy: {
+        isEnabled: true,
+        deletedAt: null,
+        role: systemOnly ? "SYSTEM_ADMIN" : { in: administrativeRolesHolding(writtenCapabilities) },
+      },
+    },
+    data: {
+      exportRequest: { ...request, writtenCapabilities },
+      contentType: TYPE,
+      completedAt: new Date(),
+    },
+  });
+  return committed.count === 1;
+}
+
+// Claim failure atomically against publication. A disconnected commit may have
+// succeeded. Never delete based on the exception alone, or on a stale read.
+async function reconcile(
+  db: DatabaseClient,
+  {
+    attempt,
+    errorCode,
+    errorMessage,
+    uploadStarted,
+  }: {
+    attempt: Attempt;
+    errorCode: string;
+    errorMessage: string | null;
+    uploadStarted: boolean;
+  },
+): Promise<boolean> {
+  const failed = await db.generatedArtifact.updateMany({
+    where: { ...attempt, completedAt: null, failedAt: null },
+    data: { failedAt: new Date(), errorCode, errorMessage },
+  });
+  if (!failed.count) {
+    const current = await db.generatedArtifact.findFirst({
+      where: attempt,
+      select: { completedAt: true, failedAt: true },
+    });
+    if (current?.completedAt) return true;
+    if (!current?.failedAt) return false;
+  }
+  if (uploadStarted)
+    await getStorage().remove({ bucket: attempt.storageBucket, key: attempt.storageObject });
+  return false;
+}
+
+async function recoverInterrupted(db: DatabaseClient, id?: string): Promise<void> {
+  const cutoff = new Date(Date.now() - SPREADSHEET_TIMEOUT_MS);
+  const rows = await db.generatedArtifact.updateManyAndReturn({
+    where: {
+      ...(id ? { id } : {}),
+      kind: { in: ["TABLE_XLSX", "CATALOG_XLSX"] },
+      startedAt: { lte: cutoff },
+      completedAt: null,
+      failedAt: null,
+      deletedAt: null,
+    },
+    data: { failedAt: new Date(), errorCode: "EXPORT_INTERRUPTED" },
+    select: { storageBucket: true, storageObject: true },
+  });
+  for (const row of rows) {
+    if (row.storageBucket && row.storageObject)
+      await getStorage().remove({ bucket: row.storageBucket, key: row.storageObject });
+  }
+}
+
+type Claim = {
+  attempt: Attempt;
+  artifact: {
+    requestedById: string | null;
+    kind: string;
+    exportRequest: Prisma.JsonValue;
+    requestedAt: Date;
+  };
+};
+
+async function claimSpreadsheet(db: DatabaseClient, id: string): Promise<Claim | null> {
   const where = {
     id,
-    kind: "TABLE_XLSX" as const,
+    kind: { in: ["TABLE_XLSX" as const, "CATALOG_XLSX" as const] },
     deletedAt: null,
     expiresAt: { gt: new Date() },
     completedAt: null,
     failedAt: null,
   };
   const artifact = await db.generatedArtifact.findFirst({ where });
-  if (!artifact) return { status: "SKIPPED" };
+  if (!artifact) return null;
+  if (artifact.startedAt) {
+    await recoverInterrupted(db, id);
+    return null;
+  }
+  const storage = getStorage();
   const startedAt = new Date();
+  const key = "table-exports/" + id + "/" + startedAt.getTime() + ".xlsx";
+  const reservation = { startedAt, storageObject: key, storageBucket: storage.bucket };
   const claim = await db.generatedArtifact.updateMany({
     where: { ...where, startedAt: null },
-    data: { startedAt },
+    data: reservation,
   });
-  if (!claim.count) return { status: "SKIPPED" };
+  return claim.count ? { attempt: { id, ...reservation }, artifact } : null;
+}
+
+export async function processTableExport(db: DatabaseClient, id: string): Promise<Outcome> {
+  const claim = await claimSpreadsheet(db, id);
+  if (!claim) return { status: "SKIPPED" };
+  const { attempt, artifact } = claim;
+  let uploadStarted = false;
   try {
-    const request = tableExportSchema.parse(artifact.exportRequest);
     const actor = artifact.requestedById;
     if (!actor) throw new Error("EXPORT_ACCESS_DENIED");
-    const { data, writtenCapabilities } = await readAuthorizedExport(db, {
-      request,
+    const render = artifact.kind === "CATALOG_XLSX" ? renderCatalog : renderTable;
+    const rendered = await render(db, {
       actor,
+      raw: artifact.exportRequest,
       now: artifact.requestedAt,
     });
-    const bytes = await buildWorkbook(request, data);
-    const file = await getStorage().put({
-      key: "table-exports/" + id + "/" + startedAt.getTime() + ".xlsx",
+    uploadStarted = true;
+    await getStorage().put({
+      key: attempt.storageObject,
       contentType: TYPE,
-      bytes,
+      bytes: rendered.bytes,
     });
-    const committed = await db.generatedArtifact.updateMany({
-      where: {
-        ...where,
-        startedAt,
-        requestedBy: {
-          isEnabled: true,
-          deletedAt: null,
-          role: { in: administrativeRolesHolding(writtenCapabilities) },
-        },
-      },
-      data: {
-        exportRequest: { ...request, writtenCapabilities },
-        storageBucket: file.bucket,
-        storageObject: file.key,
-        contentType: TYPE,
-        completedAt: new Date(),
-      },
+    if (await publish(db, { attempt, rendered, actor })) return { status: "COMPLETED" };
+  } catch (error) {
+    const committed = await reconcile(db, {
+      attempt,
+      errorCode: "EXPORT_FAILED",
+      errorMessage: error instanceof ChartWorkbookError ? error.message : null,
+      uploadStarted,
     });
-    if (!committed.count) {
-      await getStorage().remove(file);
-      await db.generatedArtifact.updateMany({
-        where: { ...where, startedAt },
-        data: { failedAt: new Date(), errorCode: "EXPORT_ACCESS_DENIED" },
-      });
-    }
-    return { status: committed.count ? "COMPLETED" : "SKIPPED" };
-  } catch {
-    await db.generatedArtifact.updateMany({
-      where: { ...where, startedAt },
-      data: { failedAt: new Date(), errorCode: "EXPORT_FAILED" },
-    });
-    throw new Error("TABLE_EXPORT_FAILED");
+    return committed ? { status: "COMPLETED" } : failedExport(artifact.kind);
   }
+  const committed = await reconcile(db, {
+    attempt,
+    errorCode: "EXPORT_ACCESS_DENIED",
+    errorMessage: null,
+    uploadStarted,
+  });
+  return { status: committed ? "COMPLETED" : "SKIPPED" };
 }
 
 /** The existing daily file recovery job also disposes of expired private exports. */
 export async function removeExpiredExports(db: DatabaseClient): Promise<void> {
+  await recoverInterrupted(db);
   const cutoff = new Date();
   for (;;) {
     const rows = await db.generatedArtifact.findMany({
       where: {
-        kind: { in: ["TABLE_XLSX", "CONTRACT_PREVIEW_PDF", "CONTRACT_PREVIEW_DOCX"] },
+        kind: {
+          in: ["TABLE_XLSX", "CATALOG_XLSX", "CONTRACT_PREVIEW_PDF", "CONTRACT_PREVIEW_DOCX"],
+        },
         deletedAt: null,
         expiresAt: { lte: cutoff },
       },

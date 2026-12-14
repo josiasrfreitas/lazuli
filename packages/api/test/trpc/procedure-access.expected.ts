@@ -55,7 +55,7 @@ export const HANDLER_RULES = {
   "own-occurrence":
     "TEACHER only for occurrences they recorded or interventions they are responsible for, and only for sessions they teach; administrative profiles unrestricted (occurrences/data.ts, occurrences/write.ts, occurrences/sessions.ts)",
   "artifact-scope":
-    "an administrative profile reads an artifact only when it holds the classes of the artifact's kind; TEACHER only class-roster artifacts of their own class; TABLE_XLSX only for whoever requested it (reports/get-artifact.ts, reports/artifact-access.ts)",
+    "an administrative profile reads an artifact only when it holds the classes of the artifact's kind; TEACHER only class-roster artifacts of their own class; TABLE_XLSX and CATALOG_XLSX only for whoever requested it (reports/get-artifact.ts, reports/artifact-access.ts)",
   "system-admin-target":
     "only SYSTEM_ADMIN may change a staff record whose role is SYSTEM_ADMIN; ADMIN is refused for that target (employees/read.ts requireEmployeeEditor, employees/save.ts, teachers/commands.ts)",
   "activity-scope":
@@ -474,4 +474,5 @@ dashboard.teacherHome                        query     -     -             -    
 catalog.list                                 query     -     yes           yes    yes          yes        -        -                    -
 catalog.run                                  query     -     yes           yes    yes          yes        -        capability-part      contracts-receivables,expenses,revenue-totals,staff-records,teacher-performance
 catalog.exportAccess                         query     -     yes           yes    yes          yes        -        -                    -
+catalog.requestExport                        mutation  -     yes           yes    yes          yes        -        capability-part      contracts-receivables,expenses,revenue-totals,staff-records,teacher-performance
 `;

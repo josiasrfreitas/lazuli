@@ -1,6 +1,6 @@
 import { z } from "@lazuli/validators";
 
-import { adminProcedure, router } from "../trpc/init.js";
+import { adminProcedure } from "../trpc/init.js";
 import { catalogClient, catalogSession } from "./client.js";
 import type { JsonValue } from "./definition.js";
 import { exportAccess } from "./export.js";
@@ -17,7 +17,7 @@ const runInput = z
  * FORBIDDEN, so every administrative profile is admitted and the catalog decides per item, call
  * and column (`capability-part` in the access table).
  */
-export const catalogRouter = router({
+export const catalogQueries = {
   list: adminProcedure.query(({ ctx }) => catalogClient(catalogSession(ctx, "app")).list()),
   run: adminProcedure
     .input(runInput)
@@ -27,4 +27,4 @@ export const catalogRouter = router({
   exportAccess: adminProcedure
     .input(runInput)
     .query(({ ctx, input }) => exportAccess(catalogSession(ctx, "app"), input)),
-});
+};
