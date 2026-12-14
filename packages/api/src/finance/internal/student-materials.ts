@@ -1,4 +1,9 @@
-import { purchasedBooks, studentMaterialSaleWhere } from "@lazuli/db/material-purchases";
+import {
+  purchasedBooks,
+  readMaterialCoverage,
+  soldStages,
+  studentMaterialSaleWhere,
+} from "@lazuli/db/material-purchases";
 import { ledgerQuery } from "./installments-query.js";
 import { toPublicRow } from "../installments-groups.js";
 import type { FinanceInstallmentRow } from "@lazuli/validators";
@@ -15,7 +20,9 @@ type Coverage = {
   id: string;
   name: string;
   code: string;
+  /** Paid, even partly. A book with only an open receivable is awaiting payment. */
   acquired: boolean;
+  awaitingPayment: boolean;
   source: "CURRENT" | "PLANNED" | "SEQUENCE";
   neededOn: string | null;
 };
@@ -82,10 +89,29 @@ type StudentMaterialsResult = {
     acquisitionSemester: number | null;
     agreedPriceCents: number | null;
     acquired: boolean;
+    awaitingPayment: boolean;
   }[];
   acquiredCount: number;
   suggestedStageId: string | null;
 };
+
+function upcomingPlacements(
+  database: FinanceDatabase,
+  { studentId, today }: { studentId: string; today: Date },
+): Promise<{ stageId: string | null; trackId: string | null }[]> {
+  return database.semesterPlacement.findMany({
+    where: {
+      studentId,
+      deletedAt: null,
+      declinedAt: null,
+      enrollmentId: null,
+      stageId: { not: null },
+      semester: { deletedAt: null, endDate: { gte: today } },
+    },
+    select: { stageId: true, trackId: true },
+    orderBy: [{ semester: { startDate: "asc" } }, { updatedAt: "desc" }, { id: "asc" }],
+  });
+}
 
 /** Acquisition coverage crosses contract boundaries; no academic progression is inferred or written. */
 export async function readStudentMaterials(
@@ -100,22 +126,12 @@ export async function readStudentMaterials(
   if (!student) throw notFound(STUDENT_NOT_FOUND_MESSAGE);
   const asOf = saoPauloDateOnly(input.now);
   const today = new Date(asOf);
-  const [enrollments, placements, catalog, sales, slots] = await Promise.all([
+  const [enrollments, placements, catalog, sales, coverageSets, slots] = await Promise.all([
     activeEnrollments(database, { studentId, today }),
-    database.semesterPlacement.findMany({
-      where: {
-        studentId,
-        deletedAt: null,
-        declinedAt: null,
-        enrollmentId: null,
-        stageId: { not: null },
-        semester: { deletedAt: null, endDate: { gte: today } },
-      },
-      select: { stageId: true, trackId: true },
-      orderBy: [{ semester: { startDate: "asc" } }, { updatedAt: "desc" }, { id: "asc" }],
-    }),
+    upcomingPlacements(database, { studentId, today }),
     contractMaterialOptions(database),
     materialSales(database, studentId),
+    readMaterialCoverage(database, [studentId]).then((map) => map.get(studentId)),
     database.contractBook.findMany({
       where: {
         contract: { studentId, deletedAt: null, terminatedAt: null, endsOn: { gte: today } },
@@ -132,8 +148,12 @@ export async function readStudentMaterials(
     }),
   ]);
   const acquisitions = sales.map((sale) => toAcquisition(sale, input.now));
-  const acquired = new Set(acquisitions.flatMap((sale) => sale.books.map((book) => book.stageId)));
-  const { current, next, nextAcquisitions, add } = createCollector({ catalog, acquired, asOf });
+  const owned: Owned = {
+    paid: coverageSets?.paid ?? new Set(),
+    awaitingPayment: coverageSets?.awaitingPayment ?? new Set(),
+    sold: soldStages(coverageSets),
+  };
+  const { current, next, nextAcquisitions, add } = createCollector({ catalog, owned, asOf });
   applyCoverage({ enrollments, placements, catalog, add });
   const unpaidOrders = acquisitions.filter((sale) => sale.balanceCents > 0).map((sale) => sale.id);
   const openMaterialRows = await openMaterialBalances(database, {
@@ -151,7 +171,8 @@ export async function readStudentMaterials(
       name: slot.stage?.name ?? null,
       acquisitionSemester: slot.acquisitionSemester,
       agreedPriceCents: slot.agreedPriceCents,
-      acquired: Boolean(slot.stageId && acquired.has(slot.stageId)),
+      acquired: Boolean(slot.stageId && owned.paid.has(slot.stageId)),
+      awaitingPayment: Boolean(slot.stageId && owned.awaitingPayment.has(slot.stageId)),
     })),
     current,
     next,
@@ -249,10 +270,13 @@ function toAcquisition(sale: MaterialSale, now: Date): Acquisition {
 export function enrollmentForecast(input: {
   enrollments: Awaited<ReturnType<typeof activeEnrollments>>;
   catalog: Book[];
+  /** Every sold stage, paid or not: the forecast only proposes books not sold yet. */
   acquired: Set<string>;
   asOf: string;
 }): string[] {
-  const collector = createCollector(input);
+  const { catalog, acquired, asOf } = input;
+  const owned = { paid: acquired, awaitingPayment: new Set<string>(), sold: acquired };
+  const collector = createCollector({ catalog, owned, asOf });
   for (const enrollment of input.enrollments)
     applyEnrollment(enrollment, { catalog: input.catalog, add: collector.add });
   return collector.nextAcquisitions.map((book) => book.id);
@@ -327,13 +351,16 @@ type Collector = {
   ) => void;
 };
 
+/** Paid books count as acquired; any sold book, paid or not, is never suggested again. */
+type Owned = { paid: Set<string>; awaitingPayment: Set<string>; sold: Set<string> };
+
 function createCollector({
   catalog,
-  acquired,
+  owned,
   asOf,
 }: {
   catalog: Book[];
-  acquired: Set<string>;
+  owned: Owned;
   asOf: string;
 }): Collector {
   const current: Coverage[] = [];
@@ -351,23 +378,23 @@ function createCollector({
     const following =
       planned ??
       catalog.find((item) => item.trackId === book.trackId && item.sequence > book.sequence);
-    current.push(coverage(book, { acquired, source: "CURRENT", neededOn: null }));
+    current.push(coverage(book, { owned, source: "CURRENT", neededOn: null }));
     if (following)
       next.push(
         coverage(following, {
-          acquired,
+          owned,
           source: planned ? "PLANNED" : "SEQUENCE",
           neededOn,
         }),
       );
     const later = laterBooks(catalog, following);
     const missing = [book, ...(following ? [following] : []), ...later].find(
-      (item) => !acquired.has(item.id),
+      (item) => !owned.sold.has(item.id),
     );
     if (missing)
       nextAcquisitions.push(
         coverage(missing, {
-          acquired,
+          owned,
           source: coverageSource(missing, { book, planned }),
           neededOn: coverageDate(missing, { book, following, asOf, neededOn }),
         }),
@@ -406,13 +433,14 @@ function coverageDate(
 
 function coverage(
   book: Book,
-  { acquired, source, neededOn }: Pick<Coverage, "source" | "neededOn"> & { acquired: Set<string> },
+  { owned, source, neededOn }: Pick<Coverage, "source" | "neededOn"> & { owned: Owned },
 ): Coverage {
   return {
     id: book.id,
     name: book.name,
     code: book.internalCode,
-    acquired: acquired.has(book.id),
+    acquired: owned.paid.has(book.id),
+    awaitingPayment: owned.awaitingPayment.has(book.id),
     source,
     neededOn,
   };

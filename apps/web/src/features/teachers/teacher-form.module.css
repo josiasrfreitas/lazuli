@@ -55,7 +55,8 @@
 }
 
 :global([data-teacher-form-dialog]) {
-  overflow: hidden;
+  width: calc(100% - 2rem);
+  overflow: clip;
 }
 .layout > * {
   min-width: 0;
@@ -80,6 +81,7 @@
 }
 
 .header {
+  padding-right: 2rem;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
@@ -88,11 +90,10 @@
 @media (max-width: 600px) {
   .header {
     grid-template-columns: auto minmax(0, 1fr);
-    padding-right: 1rem;
   }
   .header > button:last-child {
     grid-column: 2;
-    justify-self: start;
+    justify-self: end;
   }
 }
 
@@ -121,4 +122,53 @@
     transform: none;
     transition-property: opacity;
   }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .enter,
+  .files,
+  .files li {
+    animation: appear var(--lz-duration-base) var(--lz-ease-standard);
+  }
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+    transform: translateY(0.25rem);
+  }
+}
+.inlineAttachments {
+  margin-top: 1rem;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .layout :global(.attachment-panel__add),
+  .layout :global(.attachment-panel) li,
+  .layout :global(.attachment-panel) > * {
+    animation: appear var(--lz-duration-base) var(--lz-ease-standard);
+  }
+}
+.employeeFacts {
+  margin-top: 0.75rem;
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: minmax(0, 1fr);
+}
+.employeeFacts > div > section:first-child dl:only-of-type {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+@media (min-width: 1024px) {
+  .employeeFacts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 600px) {
+  .employeeFacts > div:first-child dl > div:last-child {
+    grid-column: 1 / -1;
+  }
+}
+.files {
+  margin-top: 1.5rem;
+}
+.inlineAttachments input {
+  scroll-margin-block: 1rem 10rem;
 }

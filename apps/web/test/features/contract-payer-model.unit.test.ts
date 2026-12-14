@@ -4,6 +4,7 @@ import {
   contractInputFromFields,
   contractPreview,
   emptyContractFields,
+  payerDocumentFields,
 } from "../../src/features/contracts/contract-form-model.js";
 import { fieldErrors } from "../../src/features/contracts/new-contract-state.js";
 
@@ -21,8 +22,8 @@ const fields = {
   materialTotal: "10000",
   materialQuoteVersion: "a".repeat(64),
   payerName: " Maria ",
-  payerDocumentType: "RG",
-  payerDocumentNumber: "12.345.678-X",
+  payerCpf: "",
+  payerRg: "12.345.678-X",
   payerPhone: " 123 ",
   payerEmail: "maria@example.com",
 };
@@ -45,13 +46,41 @@ void it("submits only the active payer source without consuming either draft", (
 });
 
 void it("ignores an invalid inactive draft and directs document errors to its control", () => {
-  const draft = { ...fields, payerName: "", payerDocumentType: "" };
+  const draft = { ...fields, payerName: "", payerRg: "" };
   assert.equal(contractInputFromFields(draft, COMMAND).success, true);
   const parsed = contractInputFromFields({ ...draft, payerMode: "create" }, COMMAND);
   assert.deepEqual(fieldErrors(parsed, false), {
     payerName: "Campo obrigatorio.",
-    payerDocumentNumber: "Confira o CPF ou RG informado.",
+    payerCpf: "Informe o CPF ou RG do pagador.",
   });
+});
+
+void it("keeps the payer CPF in the document pair and the RG beside it", () => {
+  const both = contractInputFromFields(
+    { ...fields, payerMode: "create", payerCpf: "529.982.247-25" },
+    COMMAND,
+  );
+  assert.deepEqual(both.data?.newPayer, {
+    name: "Maria",
+    documentType: "CPF",
+    documentNumber: "529.982.247-25",
+    additionalRg: "12.345.678-X",
+    phone: "123",
+    email: "maria@example.com",
+  });
+  assert.deepEqual(
+    payerDocumentFields({
+      documentType: "CPF",
+      documentNumber: "529.982.247-25",
+      additionalRg: "12.345.678-X",
+    }),
+    { payerCpf: "529.982.247-25", payerRg: "12.345.678-X" },
+  );
+  // A legacy payer with only an RG keeps it in the pair and still shows it as RG.
+  assert.deepEqual(
+    payerDocumentFields({ documentType: "RG", documentNumber: "1234567", additionalRg: null }),
+    { payerCpf: "", payerRg: "1234567" },
+  );
 });
 
 void it("sends blank optional contact fields as absent", () => {

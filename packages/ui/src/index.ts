@@ -213,6 +213,8 @@ export { TablePagination } from "./components/table-pagination";
 export { FloatingToolbar } from "./components/floating-toolbar";
 export { TableSkeleton } from "./components/table-skeleton";
 export type { TableSkeletonProps } from "./components/table-skeleton";
+export { Hint, markHintSeen, useHintSeen } from "./components/hint";
+export type { HintProps } from "./components/hint";
 export { InlineSkeleton } from "./components/inline-skeleton";
 export type { InlineSkeletonProps } from "./components/inline-skeleton";
 export type {

@@ -119,6 +119,10 @@
   align-items: center;
   gap: 0.75rem;
 }
+/* Plan only: due date, amount and an optional method; no card terms. */
+.lines[data-plan] :is(.columns, .line) {
+  grid-template-columns: minmax(8.5rem, 10rem) minmax(7rem, 9rem) minmax(11rem, 16rem) 1fr;
+}
 .columns {
   padding-inline: 0.5rem;
   font-size: var(--text-caption);
@@ -253,11 +257,16 @@
   .columns {
     display: none;
   }
-  .line {
+  .line,
+  .lines[data-plan] .line {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     align-items: start;
     gap: 0.625rem 0.75rem;
     padding: 0.75rem;
+  }
+  /* The method gets the whole row, so "Definir no pagamento" reads in full. */
+  .lines[data-plan] .line > .cell:nth-child(3) {
+    grid-column: 1 / -1;
   }
   .cellLabel {
     position: static;
