@@ -18,7 +18,7 @@ export async function readLimits(
   const month = saoPauloMonthInstantBounds(now).startInstant;
   const [people, runs] = await Promise.all([
     store.countPeople(settings, now),
-    store.limitRuns(week < month ? week : month),
+    store.limitRuns(week < month ? week : month, now),
   ]);
   return chatLimitState({
     settings,
@@ -30,12 +30,23 @@ export async function readLimits(
   });
 }
 
-export async function readOwnUsage(input: RequestContext): Promise<ChatOwnUsage> {
-  const settings = await input.store.readSettings();
+export async function readOwnUsage(
+  input: RequestContext & { settings?: ChatSettingsValues; configured?: boolean },
+): Promise<ChatOwnUsage> {
+  const settings = input.settings ?? (await input.store.readSettings());
 
   const { week, month, blockedBy } = await readLimits(input, settings);
-  return { week, blockedBy, monthResetsAt: blockedBy === "month" ? month.resetsAt : null };
+  const available = input.configured !== false && blockedBy === null;
+  if (input.staffUser.role !== "SYSTEM_ADMIN")
+    return { available, week, blockedBy: week.reached ? "week" : null };
+  return {
+    available,
+    week,
+    blockedBy,
+    monthResetsAt: blockedBy === "month" ? month.resetsAt : null,
+  };
 }
 export type ChatOwnUsage = Pick<ChatLimitState, "blockedBy" | "week"> & {
-  monthResetsAt: string | null;
+  available: boolean;
+  monthResetsAt?: string | null;
 };

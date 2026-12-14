@@ -1,9 +1,16 @@
+import type { TransactionClient } from "@lazuli/db";
 import { availableStaffRoles } from "@lazuli/auth/roles";
 import type { Context, StaffUser } from "../trpc/context.js";
 import type { ChatDataClass } from "./access.js";
+import { withChatToolRead, type ChatToolRead } from "./tool-read.js";
 import { readHistory } from "./history.js";
 import { readLimits } from "./usage-state.js";
-import { admissionLimit, remainingReservation } from "./budget.js";
+import {
+  admissionLimit,
+  remainingReservation,
+  RESERVATION_TTL_MS,
+  stepEstimate,
+} from "./budget.js";
 import type { CostedChatRun, ChatLimitState } from "./limits.js";
 import {
   chatModelPrice,
@@ -52,6 +59,7 @@ export type ChatRunRecord = {
   /** The answer's text, without tool results. */
   text: string;
   toolCalls: ChatToolCallRecord[];
+  unknownSteps: number;
   inputTokens: number;
   outputTokens: number;
   cachedInputTokens: number | null;
@@ -68,9 +76,10 @@ export type ChatRunRecord = {
 
 /** The chat's persistence, behind one seam so the responder can be tested without a database. */
 export type ChatStore = {
+  readTool: ChatToolRead;
   readSettings: () => Promise<ChatSettingsValues>;
   countPeople: (settings: ChatSettingsValues, now: Date) => Promise<number>;
-  limitRuns: (since: Date) => Promise<CostedChatRun[]>;
+  limitRuns: (since: Date, now: Date) => Promise<CostedChatRun[]>;
   /**
    * Opens or continues the session and appends the question. Returns null when the session id
    * belongs to someone else. An unknown id, or one from another profile, starts a new session.
@@ -126,7 +135,6 @@ async function continuedSession(
 
 function usageReader(
   db: Pick<Db, "user" | "chatUsage" | "chatSettings">,
-  reserve = false,
 ): Pick<ChatStore, "readSettings" | "countPeople" | "limitRuns"> {
   return {
     readSettings: () => readChatSettings(db),
@@ -146,10 +154,12 @@ function usageReader(
         availableStaffRoles(user, now).some((role) => mayUseChat(settings, { id: user.id, role })),
       ).length;
     },
-    limitRuns: async (since) => {
+    limitRuns: async (since, now) => {
+      const cutoff = now.getTime() - RESERVATION_TTL_MS;
       const rows = await db.chatUsage.findMany({
         where: { deletedAt: null, createdAt: { gte: since } },
         select: {
+          uncertainUsd: true,
           reservedUsd: true,
           createdAt: true,
           staffUserId: true,
@@ -168,7 +178,8 @@ function usageReader(
           createdAt: row.createdAt,
           staffUserId: row.staffUserId,
           costUsd:
-            (reserve ? Number(row.reservedUsd) : 0) +
+            Number(row.uncertainUsd) +
+            (row.createdAt.getTime() > cutoff ? Number(row.reservedUsd) : 0) +
             (prices === null ? maximumChatCostUsd(row) : chatCostUsd(row, prices)),
         };
       });
@@ -178,16 +189,13 @@ function usageReader(
 export function prismaChatStore(db: Db): ChatStore {
   return {
     ...usageReader(db),
+    readTool: (read) => withChatToolRead(db, read),
     startTurn: (turn) =>
       db.$transaction(async (tx) => {
         await lockChatBudget(tx);
         const continued = await continuedSession(tx, turn);
         if (continued === null) return null;
-        const settings = await readChatSettings(tx);
-        const price = admissionPrice(settings, turn);
-        const reservedUsd = remainingReservation(price, 0);
-        const state = await readLimits({ ...turn, store: usageReader(tx, true) }, settings);
-        const blocked = admissionLimit(state, reservedUsd);
+        const { price, reservedUsd, blocked } = await planAdmission(tx, turn);
         if (blocked) return { blocked };
 
         let sessionId = continued;
@@ -248,6 +256,8 @@ async function recordRun(db: Db, run: ChatRunRecord): Promise<void> {
   await db.$transaction(async (tx) => {
     const messageId = run.messageId;
     const counts = {
+      uncertainUsd:
+        run.unknownSteps > 0 && run.prices ? stepEstimate(run.prices) * run.unknownSteps : null,
       status: run.status,
       inputTokens: run.inputTokens,
       outputTokens: run.outputTokens,
@@ -297,4 +307,29 @@ function admissionPrice(settings: ChatSettingsValues, turn: ChatTurnStart): Chat
   )
     throw new Error("Chat settings changed");
   return price;
+}
+
+async function planAdmission(
+  tx: TransactionClient,
+  turn: ChatTurnStart,
+): Promise<{
+  price: ChatModelPrice;
+  reservedUsd: number;
+  blocked: ReturnType<typeof admissionLimit>;
+}> {
+  const settings = await readChatSettings(tx);
+  const price = admissionPrice(settings, turn);
+  // Readers ignore expired holds immediately. A subsequent admission closes stale rows
+  // under the budget lock without changing usage already reported by completed steps.
+  await tx.chatUsage.updateMany({
+    where: {
+      status: "running",
+      createdAt: { lte: new Date(turn.now.getTime() - RESERVATION_TTL_MS) },
+    },
+    data: { status: "failed", finishReason: "expired", reservedUsd: 0 },
+  });
+  const reservedUsd = remainingReservation(price, 0);
+  const state = await readLimits({ ...turn, store: usageReader(tx) }, settings);
+  const blocked = admissionLimit(state, reservedUsd);
+  return { price, reservedUsd, blocked };
 }

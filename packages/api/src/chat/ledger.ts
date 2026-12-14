@@ -11,6 +11,7 @@ const MILLISECONDS_PER_DAY = 86_400_000;
 const USAGE_SELECT = {
   createdAt: true,
   staffUserId: true,
+  uncertainUsd: true,
   modelId: true,
   inputTokens: true,
   outputTokens: true,
@@ -26,6 +27,7 @@ const USAGE_SELECT = {
 /** A run's cost at the prices it stored; null when it stored none ("no estimate"). */
 export function storedCostUsd(
   row: Parameters<typeof storedPrices>[0] & {
+    uncertainUsd?: { toString: () => string } | null;
     inputTokens: number;
     outputTokens: number;
     cachedInputTokens: number | null;
@@ -33,7 +35,7 @@ export function storedCostUsd(
   },
 ): number | null {
   const prices = storedPrices(row);
-  return prices === null ? null : chatCostUsd(row, prices);
+  return prices === null ? null : chatCostUsd(row, prices) + Number(row.uncertainUsd ?? 0);
 }
 
 export type ChatUsageByPersonDay = {

@@ -7,7 +7,7 @@ import { Collapsible, CollapsibleContent } from "@lazuli/ui/components/collapsib
 import { DailyAllowance } from "./daily-allowance";
 import { Button } from "@lazuli/ui/components/button";
 import { Checkbox } from "@lazuli/ui/components/checkbox";
-import { Field } from "@lazuli/ui/components/field";
+import { Field, FieldDescription } from "@lazuli/ui/components/field";
 import { Input } from "@lazuli/ui/components/input";
 import { Label } from "@lazuli/ui/components/label";
 import { SegmentedControl, SegmentedControlItem } from "@lazuli/ui/components/segmented-control";
@@ -198,6 +198,7 @@ function PoolFields({
           value={draft.monthlyPoolUsd}
           onChange={(event) => change({ ...draft, monthlyPoolUsd: Number(event.target.value) })}
         />
+        <FieldDescription>{sheetCopy.reservation}</FieldDescription>
       </Field>
       <div className="grid grid-cols-2 gap-3">
         <Field>

@@ -2845,6 +2845,8 @@ model ChatUsage {
   durationMs               Int         @map("duration_ms")
   status                   String      @default("finished")
   reservedUsd Decimal @default(0) @map("reserved_usd") @db.Decimal(12, 9)
+  /// Conservative local estimate for steps without a complete usage report. Null for fully reported runs.
+  uncertainUsd Decimal? @map("uncertain_usd") @db.Decimal(12, 9)
   sharedTraffic Boolean @default(false) @map("shared_traffic")
   /// The SDK's unified finish reason, or `error` / `aborted` when the run did not finish.
   finishReason             String      @map("finish_reason")

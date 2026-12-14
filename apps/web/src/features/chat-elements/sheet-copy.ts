@@ -24,6 +24,8 @@ export const sheetCopy = {
   allowedPeople: "Pessoas com acesso individual (um ID por linha)",
   models: "Modelos disponíveis",
   defaultModel: "Modelo padrão",
+  reservation:
+    "A reserva máxima por resposta é uma estimativa com base na tabela de preços local. O valor cobrado pelo provedor pode variar.",
   pool: "Orçamento mensal (US$)",
   month: "Mês da exceção",
   override: "Valor excepcional (US$)",

@@ -126,6 +126,7 @@ export async function readDailyAllowance(
     },
     orderBy: { createdAt: "asc" },
     select: {
+      uncertainUsd: true,
       modelId: true,
       inputTokens: true,
       outputTokens: true,

@@ -1,7 +1,9 @@
-import { createServiceLogger, safeError } from "@lazuli/logging";
+import { createServiceLogger } from "@lazuli/logging";
 import {
   type ModelMessage,
+  createUIMessageStream,
   createUIMessageStreamResponse,
+  type UIMessageStreamWriter,
   isStepCount,
   streamText,
   toUIMessageStream,
@@ -11,7 +13,7 @@ import {
 
 import type { StaffUser } from "../trpc/context.js";
 import type { ChatAccess } from "./access.js";
-import { MAX_MODEL_REQUESTS, MAX_OUTPUT_TOKENS } from "./budget.js";
+import { ANSWER_TIMEOUT_MS, MAX_MODEL_REQUESTS, MAX_OUTPUT_TOKENS } from "./budget.js";
 import { chatModelPrice, type ChatModelId } from "./models.js";
 import type { ChatStore, ChatToolCallRecord } from "./store.js";
 import {
@@ -22,6 +24,7 @@ import {
   type ChatUIMessage,
 } from "./tools.js";
 
+const STREAM_ERROR = "Não foi possível gerar a resposta. Tente novamente.";
 const logger = createServiceLogger("web");
 
 type ReasoningLevel = NonNullable<Parameters<typeof streamText>[0]["reasoning"]>;
@@ -51,6 +54,8 @@ export type ChatRun = {
 };
 
 type UsageTotals = {
+  unknownSteps: number;
+  stepPending: boolean;
   inputTokens: number;
   outputTokens: number;
   cachedInputTokens: number | null;
@@ -70,25 +75,45 @@ type UsageTotals = {
  * disconnects mid-stream does not abort the model call: the answer finishes, the provider reports
  * the real usage, and the row is still written (with `clientDisconnected`).
  */
-export async function streamChatAnswer(run: ChatRun): Promise<Response> {
-  const tools = createChatTools({
-    today: run.today,
-    access: run.access,
-    simulateToolFailure: run.simulateToolFailure,
+
+export function streamChatAnswer(run: ChatRun): Response {
+  return createUIMessageStreamResponse({
+    stream: createUIMessageStream<ChatUIMessage>({
+      execute: ({ writer }) => writeAnswer(run, writer),
+      onError: () => STREAM_ERROR,
+    }),
   });
+}
+
+async function writeAnswer(
+  run: ChatRun,
+  writer: UIMessageStreamWriter<ChatUIMessage>,
+): Promise<void> {
   const { totals, record } = recorder(run);
   try {
+    const tools = createChatTools({
+      readTool: run.store.readTool,
+      today: run.today,
+      access: run.access,
+      simulateToolFailure: run.simulateToolFailure,
+    });
+
     const result = streamText({
       model: run.model,
       instructions: chatInstructions(run.today),
       messages: run.messages,
       tools,
+      timeout: ANSWER_TIMEOUT_MS,
       maxRetries: 0,
       providerOptions: { openai: { store: false, parallelToolCalls: false } },
       stopWhen: isStepCount(MAX_MODEL_REQUESTS),
       reasoning: run.reasoning ?? "low",
       maxOutputTokens: MAX_OUTPUT_TOKENS,
+      onStepStart: () => {
+        totals.stepPending = true;
+      },
       onStepEnd: async (step) => {
+        totals.stepPending = false;
         addStepUsage(totals, step.usage);
         totals.text += step.text;
         const tier = step.providerMetadata?.["openai"]?.["serviceTier"];
@@ -108,35 +133,31 @@ export async function streamChatAnswer(run: ChatRun): Promise<Response> {
         await record("running");
       },
       onEnd: ({ finishReason }) => record(finishReason),
-      onError: async ({ error }) => {
-        logger.error(
-          { request_id: run.requestId, user_id: run.staffUser.id, ...safeError(error) },
-          "Chat model request failed",
-        );
-        await record("error");
-      },
+      onError: () => record("error"),
       onAbort: () => record("aborted"),
     });
 
-    // No await: removes the response's backpressure so the run completes without a reader.
-    void result.consumeStream();
-
-    return createUIMessageStreamResponse({
-      stream: toUIMessageStream<typeof tools, ChatUIMessage>({
-        stream: result.stream,
-        tools,
-        sendReasoning: false,
-        messageMetadata: ({ part }) =>
-          part.type === "start"
-            ? { sessionId: run.sessionId, modelId: run.modelId, modelFallback: run.modelFallback }
-            : undefined,
-        // Also replaces a tool's own error text, so internal messages never reach the browser.
-        onError: () => "Não foi possível gerar a resposta. Tente novamente.",
-      }),
-    });
-  } catch (error) {
+    // Read independently of client backpressure. A rejected read bypasses the SDK's
+    // error chunks and can carry the complete provider request.
+    const reader = toUIMessageStream<typeof tools, ChatUIMessage>({
+      stream: result.stream,
+      tools,
+      sendReasoning: false,
+      messageMetadata: ({ part }) =>
+        part.type === "start"
+          ? { sessionId: run.sessionId, modelId: run.modelId, modelFallback: run.modelFallback }
+          : undefined,
+      // Also replaces a tool's own error text, so internal messages never reach the browser.
+      onError: () => STREAM_ERROR,
+    }).getReader();
+    for (;;) {
+      const chunk = await reader.read();
+      if (chunk.done) break;
+      writer.write(chunk.value);
+    }
+  } catch {
     await record("error");
-    throw error;
+    writer.write({ type: "error", errorText: STREAM_ERROR });
   }
 }
 
@@ -151,6 +172,8 @@ function callOutcome(
 
 function emptyTotals(): UsageTotals {
   return {
+    unknownSteps: 0,
+    stepPending: false,
     inputTokens: 0,
     outputTokens: 0,
     cachedInputTokens: null,
@@ -165,8 +188,12 @@ function emptyTotals(): UsageTotals {
 
 function addStepUsage(totals: UsageTotals, usage: LanguageModelUsage): void {
   totals.modelRequests += 1;
-  totals.inputTokens += usage.inputTokens ?? 0;
-  totals.outputTokens += usage.outputTokens ?? 0;
+  if (usage.inputTokens === undefined || usage.outputTokens === undefined) {
+    totals.unknownSteps += 1;
+    return;
+  }
+  totals.inputTokens += usage.inputTokens;
+  totals.outputTokens += usage.outputTokens;
   totals.cachedInputTokens = sumReported(
     totals.cachedInputTokens,
     usage.inputTokenDetails.cacheReadTokens,
@@ -208,9 +235,9 @@ async function writeUsage(
         prices: chatModelPrice(run.modelId),
       });
       return;
-    } catch (error) {
+    } catch {
       logger.error(
-        { request_id: run.requestId, user_id: run.staffUser.id, ...safeError(error) },
+        { request_id: run.requestId, user_id: run.staffUser.id },
         "Chat usage could not be recorded",
       );
     }
@@ -236,6 +263,14 @@ function recorder(run: ChatRun): {
   const record = async (finishReason: string): Promise<void> => {
     if (recorded) return;
     recorded = finishReason !== "running";
+    if ((finishReason === "error" || finishReason === "aborted") && totals.stepPending) {
+      totals.modelRequests += 1;
+      totals.unknownSteps += 1;
+      logger.error(
+        { request_id: run.requestId, user_id: run.staffUser.id },
+        "Chat model request failed",
+      );
+    }
     await writeUsage(run, {
       messageId,
       ...totals,

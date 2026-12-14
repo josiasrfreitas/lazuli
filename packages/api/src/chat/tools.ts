@@ -1,3 +1,4 @@
+import type { ChatToolRead } from "./tool-read.js";
 import { z } from "@lazuli/validators";
 import { tool, type InferUITools, type Tool, type UIDataTypes, type UIMessage } from "ai";
 
@@ -47,6 +48,7 @@ export const CHAT_TOOL_DATA_CLASS = {
 } as const satisfies Record<ChatToolName, ChatDataClass | null>;
 
 export type ChatToolOptions = {
+  readTool: ChatToolRead;
   /** Today in `America/Sao_Paulo`, as `YYYY-MM-DD`. */
   today: string;
   /** What the acting profile may read; asked when a tool is called, never when tools are listed. */
@@ -85,11 +87,12 @@ export function createChatTools(options: ChatToolOptions): ChatTools {
         "New enrollments per month for an inclusive period (fictitious demonstration data). " +
         "The interface renders the chart and the list of enrollments from this call.",
       inputSchema: periodSchema,
-      execute: ({ startMonth, endMonth }): FictitiousEnrollments => {
-        if (options.simulateToolFailure === true)
-          throw new Error("Falha simulada pelo laboratório.");
-        return fictitiousEnrollments({ startMonth, endMonth, currentMonth });
-      },
+      execute: ({ startMonth, endMonth }) =>
+        options.readTool(() => {
+          if (options.simulateToolFailure === true)
+            throw new Error("Falha simulada pelo laboratório.");
+          return fictitiousEnrollments({ startMonth, endMonth, currentMonth });
+        }),
       toModelOutput: ({ output }) => ({ type: "json", value: enrollmentAggregate(output) }),
     }),
     revenueByMonth: tool({
@@ -97,14 +100,15 @@ export function createChatTools(options: ChatToolOptions): ChatTools {
         "Expected and received revenue per month, in cents of BRL, for an inclusive period " +
         "(fictitious demonstration data). The interface renders the chart from this call.",
       inputSchema: periodSchema,
-      execute: restrictedRead({
-        dataClass: CHAT_TOOL_DATA_CLASS.revenueByMonth,
-        access: options.access,
-        read: ({ startMonth, endMonth }: Period) =>
-          fictitiousRevenue({ startMonth, endMonth, currentMonth }),
-      }),
-      // Also applied to results the browser sends back in the history, so the access of this
-      // request decides again: a result from a broader profile becomes the refusal fact.
+      execute: (input) =>
+        options.readTool(() =>
+          restrictedRead({
+            dataClass: CHAT_TOOL_DATA_CLASS.revenueByMonth,
+            access: options.access,
+            read: ({ startMonth, endMonth }: Period) =>
+              fictitiousRevenue({ startMonth, endMonth, currentMonth }),
+          })(input),
+        ),
       toModelOutput: ({ output }) => ({
         type: "json",
         value: revenueModelOutput(

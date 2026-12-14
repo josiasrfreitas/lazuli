@@ -1,3 +1,4 @@
+import type { TransactionClient } from "@lazuli/db";
 import { simulateReadableStream } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 
@@ -8,7 +9,7 @@ import { createChatResponder, type ChatDependencies } from "../../src/chat/trans
 
 type MockOptions = NonNullable<ConstructorParameters<typeof MockLanguageModelV4>[0]>;
 type StreamResult = Extract<MockOptions["doStream"], object[]>[number];
-type StreamPart = StreamResult["stream"] extends ReadableStream<infer Part> ? Part : never;
+export type StreamPart = StreamResult["stream"] extends ReadableStream<infer Part> ? Part : never;
 
 export const SLOW_CHUNK_DELAY_MS = 20;
 
@@ -161,6 +162,7 @@ export const MEMORY_SESSION_ID = "00000000-0000-0000-0000-00000000c4a7";
 
 export function memoryChatStore(overrides: Partial<ChatSettingsValues> = {}): MemoryChatStore {
   const store: MemoryChatStore = {
+    readTool: (read) => Promise.resolve(read({} as TransactionClient)),
     settings: { ...DEFAULT_CHAT_SETTINGS, ...overrides },
     runs: [],
     turns: [],

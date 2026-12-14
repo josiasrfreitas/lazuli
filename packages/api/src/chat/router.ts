@@ -18,18 +18,32 @@ const MAX_USAGE_DAYS = 90;
 const chatUserProcedure = staffProcedure.use(async ({ ctx, next }) => {
   const settings = await readChatSettings(ctx.db);
 
-  return next({ ctx: { settings } });
+  const configured =
+    isChatModelConfigured() && isChatModelConfigured(undefined, settings.shareTraffic);
+  return next({ ctx: { settings, configured } });
 });
 
 export const chatRouter = router({
-  /** Whether the provider key is present, so the interface can say "not configured". */
-  status: chatUserProcedure.query(({ ctx }) => ({
-    configured:
-      isChatModelConfigured() && isChatModelConfigured(undefined, ctx.settings.shareTraffic),
-    defaultModelId: ctx.settings.defaultModelId,
-    systemAdmin: ctx.staffUser.role === "SYSTEM_ADMIN",
-    modelIds: ctx.settings.offeredModelIds,
-  })),
+  /** Staff see the same response for a missing project and a depleted school pool. */
+  status: chatUserProcedure.query(async ({ ctx }) => {
+    const systemAdmin = ctx.staffUser.role === "SYSTEM_ADMIN";
+    const { configured } = ctx;
+    const limits = configured
+      ? await readLimits(
+          { store: prismaChatStore(ctx.db), staffUser: ctx.staffUser, now: ctx.now ?? new Date() },
+          ctx.settings,
+        )
+      : null;
+    const available = limits?.blockedBy === null;
+    return {
+      configured: systemAdmin ? configured : available,
+      available,
+      ...(systemAdmin ? { blockedBy: limits?.blockedBy ?? null } : {}),
+      systemAdmin,
+      defaultModelId: ctx.settings.defaultModelId,
+      modelIds: ctx.settings.offeredModelIds,
+    };
+  }),
   usageByPersonDay: systemAdminProcedure
     .input(
       z
@@ -61,6 +75,8 @@ export const chatRouter = router({
   /** The caller's own weekly meter and block state. */
   myUsage: chatUserProcedure.query(({ ctx }) =>
     readOwnUsage({
+      settings: ctx.settings,
+      configured: ctx.configured,
       store: prismaChatStore(ctx.db),
       staffUser: ctx.staffUser,
       now: ctx.now ?? new Date(),

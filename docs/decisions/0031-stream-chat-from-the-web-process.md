@@ -27,14 +27,28 @@ Scheduled work, bulk processing and exports still cross the worker boundary unde
 Only SYSTEM_ADMIN can submit a question, regardless of the configured grants. Staff can read
 availability, relative model costs and their weekly usage. The school stop applies to everyone.
 The personal weekly share is the monthly pool divided among eligible people and prorated by
-calendar days. SYSTEM_ADMIN is exempt only from this weekly limit.
+calendar days. SYSTEM_ADMIN is exempt only from this weekly limit. Staff see a neutral
+unavailable state when the school budget runs out. Only SYSTEM_ADMIN sees the monthly reason
+and renewal date.
 
 A transaction serializes admission against other reservations and settings changes. It reserves
 four steps at the chosen price, each budgeting 16,000 input tokens including framing and
 800 output tokens. The integration rejects serialized inputs above 14,000 UTF-8 bytes. Each
 completed step updates one cumulative usage row, replacing that step's reservation with reported
-cost. Completion or failure releases the remainder. A crash or unavailable database can strand
-a reservation and require manual reconciliation.
+cost. The reserved maximum is an estimate from the local price table. Provider billing can
+differ because prices and token accounting, including the allowance for framing, can change.
+
+The weekly meter and admission both count active reservations. A response times out after
+two minutes. Unreconciled holds expire after fifteen minutes. The next admission closes stale
+rows and preserves reported costs. If a stream breaks or the provider omits usage, the ledger
+records the missing step as uncertain and counts the local estimate for that step before
+releasing the remaining reservation. Token counts include only reported steps. The stream
+reader catches provider failures and emits a fixed message without forwarding exception details.
+
+The registered tools are pinned by a read-only allowlist test. Tool callbacks run inside
+PostgreSQL read-only transactions using the transaction client supplied by
+[withChatToolRead](../../packages/api/src/chat/tool-read.ts). Session, message, tool-call
+and usage bookkeeping runs outside these transactions.
 
 The provider receives the new question, up to six previous turns of text from the person's
 stored session, instructions and projected results from fictitious tools. Enrollment counts
