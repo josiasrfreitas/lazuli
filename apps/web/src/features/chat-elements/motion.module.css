@@ -30,6 +30,11 @@
   }
 }
 
+/* Keep the same wrapping during fade-out and reserve the line while the live region is empty. */
+.limitPlaceholder::before {
+  content: attr(data-message);
+}
+
 /* The suggestions arrive one after another. */
 .stagger > * {
   transition:

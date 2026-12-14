@@ -17,6 +17,7 @@ export const elementsCopy = {
   periodCaption: copyPt.chatElementsPeriodCaption,
   usageButton: copyPt.chatElementsUsageButton,
   usageDescription: copyPt.chatElementsUsageDescription,
+  questionTooLong: copyPt.chatElementsQuestionTooLong,
   promptHint: copyPt.chatElementsPromptHint,
   model: copyPt.chatElementsModel,
   relative: copyPt.chatElementsRelative,
