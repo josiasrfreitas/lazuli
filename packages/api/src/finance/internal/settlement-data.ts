@@ -232,5 +232,5 @@ function isPlannedLine(item: {
   plannedMethod?: string | null;
   plannedExternalInstallments?: number | null;
 }): boolean {
-  return Boolean(item.plannedMethod) || item.plannedExternalInstallments != null;
+  return Boolean(item.plannedMethod) || typeof item.plannedExternalInstallments === "number";
 }

@@ -95,6 +95,24 @@ type StudentMaterialsResult = {
   suggestedStageId: string | null;
 };
 
+function upcomingPlacements(
+  database: FinanceDatabase,
+  { studentId, today }: { studentId: string; today: Date },
+): Promise<{ stageId: string | null; trackId: string | null }[]> {
+  return database.semesterPlacement.findMany({
+    where: {
+      studentId,
+      deletedAt: null,
+      declinedAt: null,
+      enrollmentId: null,
+      stageId: { not: null },
+      semester: { deletedAt: null, endDate: { gte: today } },
+    },
+    select: { stageId: true, trackId: true },
+    orderBy: [{ semester: { startDate: "asc" } }, { updatedAt: "desc" }, { id: "asc" }],
+  });
+}
+
 /** Acquisition coverage crosses contract boundaries; no academic progression is inferred or written. */
 export async function readStudentMaterials(
   database: FinanceDatabase,
@@ -110,18 +128,7 @@ export async function readStudentMaterials(
   const today = new Date(asOf);
   const [enrollments, placements, catalog, sales, coverageSets, slots] = await Promise.all([
     activeEnrollments(database, { studentId, today }),
-    database.semesterPlacement.findMany({
-      where: {
-        studentId,
-        deletedAt: null,
-        declinedAt: null,
-        enrollmentId: null,
-        stageId: { not: null },
-        semester: { deletedAt: null, endDate: { gte: today } },
-      },
-      select: { stageId: true, trackId: true },
-      orderBy: [{ semester: { startDate: "asc" } }, { updatedAt: "desc" }, { id: "asc" }],
-    }),
+    upcomingPlacements(database, { studentId, today }),
     contractMaterialOptions(database),
     materialSales(database, studentId),
     readMaterialCoverage(database, [studentId]).then((map) => map.get(studentId)),

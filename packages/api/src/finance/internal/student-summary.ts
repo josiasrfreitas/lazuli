@@ -379,8 +379,9 @@ const projectStudentContract = (
       order.installments.reduce((sum, row) => sum + renegotiatedAdjustment(row), 0),
     ...(order.installments.some((line) => line.plannedExternalInstallments !== null) && {
       plannedPayments: order.installments.flatMap((line) =>
-        line.plannedExternalInstallments !== null
-          ? [
+        line.plannedExternalInstallments === null
+          ? []
+          : [
               {
                 // Null when the method is left for the payment registration.
                 method: line.plannedPaymentMethod?.name ?? null,
@@ -390,8 +391,7 @@ const projectStudentContract = (
                 feePct: Number(line.plannedCardFeePct),
                 feeCents: line.plannedCardFeeCents ?? 0,
               },
-            ]
-          : [],
+            ],
       ),
     }),
     collection: itemCollection(balances.filter((row) => row.orderId === order.id)),

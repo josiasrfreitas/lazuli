@@ -234,16 +234,17 @@ function plannedBookCoverage(
         amountCents: line.amountCents,
         waived: line.waivedAt !== null,
         netPaidCents: line.allocations.reduce(
-          (sum, allocation) =>
-            sum +
-            allocation.amountCents -
-            allocation.reversals.reduce((total, reversal) => total + reversal.amountCents, 0),
+          (sum, allocation) => sum + allocation.amountCents - sumReversals(allocation.reversals),
           0,
         ),
       })),
     ),
   );
   return { acquired, awaitingPayment: !acquired && sales.length > 0 };
+}
+
+function sumReversals(reversals: { amountCents: number }[]): number {
+  return reversals.reduce((total, reversal) => total + reversal.amountCents, 0);
 }
 
 export function toRow(
@@ -320,9 +321,7 @@ export function orderFinancialSummary(
       order?.installments.map((installment) => ({
         ...installment,
         allocations: installment.allocations.map((allocation) => ({
-          amountCents:
-            allocation.amountCents -
-            allocation.reversals.reduce((total, reversal) => total + reversal.amountCents, 0),
+          amountCents: allocation.amountCents - sumReversals(allocation.reversals),
         })),
       })) ?? [],
     now,
