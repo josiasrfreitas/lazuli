@@ -6,10 +6,12 @@ import {
   useRef,
   useState,
   type Ref,
+  type RefObject,
   type Dispatch,
   type SetStateAction,
   type ReactElement,
 } from "react";
+import { flushSync } from "react-dom";
 import {
   missingStudentContractFields,
   contractPreviewPerson,
@@ -100,6 +102,8 @@ type DraftModel = {
   options: DocumentOptions;
   setOptions: Setter<DocumentOptions>;
   back: () => void;
+  closePreview: () => void;
+  previewTrigger: RefObject<HTMLButtonElement | null>;
   submit: () => Promise<void>;
 };
 function hasPendingChanges({
@@ -168,7 +172,20 @@ function useDraftModel({ profile, today, terms, onBack, exit }: DraftProps): Dra
   const persistence = useDraftSave(initial, today);
   const { saved, saving, commit } = persistence;
   const people: Signer[] = signer && signer !== "student" ? ["student", signer] : ["student"];
+  const previewTrigger = useRef<HTMLButtonElement>(null);
+  /** Closes only the preview and hands focus back to the button that opened it. */
+  function closePreview(): void {
+    // Show the draft and move focus in the same task: if the focused preview node vanished
+    // first, the dialog would park focus on its own surface.
+    flushSync(() => setPreview(null));
+    previewTrigger.current?.focus();
+  }
   function back(): void {
+    // Esc reaches the draft through the dialog: while previewing it only leaves the preview.
+    if (preview) {
+      closePreview();
+      return;
+    }
     if (checking || saving) return;
     if (hasPendingChanges({ values, saved, observations: options.observations })) setDiscard(true);
     else onBack();
@@ -217,6 +234,8 @@ function useDraftModel({ profile, today, terms, onBack, exit }: DraftProps): Dra
     options,
     setOptions,
     back,
+    closePreview,
+    previewTrigger,
     submit,
   };
 }
@@ -359,7 +378,13 @@ function DraftFooter({ model, formId }: FormProps): ReactElement {
       <Button variant="secondary" disabled={checking || saving} onClick={back}>
         {copyPt.back2}
       </Button>
-      <Button type="submit" form={formId} disabled={!signer} loading={checking}>
+      <Button
+        ref={model.previewTrigger}
+        type="submit"
+        form={formId}
+        disabled={!signer}
+        loading={checking}
+      >
         {copyPt.viewPreview}
       </Button>
     </DialogFooter>
@@ -378,7 +403,6 @@ export function ContractDraft(props: DraftProps): ReactElement {
     waived,
     options,
     setOptions,
-    setPreview,
     discard,
     setDiscard,
   } = model;
@@ -410,7 +434,7 @@ export function ContractDraft(props: DraftProps): ReactElement {
             ...options,
           }}
           setOptions={setOptions}
-          onClose={() => setPreview(null)}
+          onClose={model.closePreview}
         />
       )}
       {discard && (
