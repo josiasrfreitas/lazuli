@@ -525,11 +525,11 @@ void it("accepts a long decomposed paste but blocks overlong normalized question
       assert.ok(live.id && field.getAttribute("aria-describedby")?.split(" ").includes(live.id));
       const announcement = live.firstChild;
       await paste("a".repeat(1002));
-      assert.ok(live.firstChild === announcement);
+      assert.strictEqual(live.firstChild, announcement);
       await paste("Curta");
       assert.equal(live.textContent, "");
       assert.equal(field.getAttribute("aria-describedby"), hint);
-      assert.ok(field.getAttribute("aria-invalid") !== "true");
+      assert.notStrictEqual(field.getAttribute("aria-invalid"), "true");
       assert.ok(!submit.disabled);
       await paste("\u200B");
       assert.ok(submit.disabled);
