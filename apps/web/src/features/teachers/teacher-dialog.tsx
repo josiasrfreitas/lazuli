@@ -52,7 +52,7 @@ export function TeacherDialog({
   const documents = useTeacherDocuments(teacher?.id);
   const { photoInput, photoError, changePhoto } = useTeacherPhotoInput(documents);
   const { attachments, panel, trigger, closeAttachments, toggleAttachments, panelVisible } =
-    useAttachmentPanel();
+    useAttachmentPanel(Boolean(employeeRecord));
   const { draft, errors, failure, body, first, pending, change, submit } = useTeacherForm({
     teacher,
     onClose,
@@ -70,7 +70,7 @@ export function TeacherDialog({
         <DialogBackdrop />
         <DialogContent
           initialFocus={first}
-          className="md:max-w-3xl data-[documents]:md:max-w-7xl"
+          className="md:max-w-3xl data-[documents]:md:max-w-5xl"
           data-teacher-form-dialog
           data-documents={panelVisible || undefined}
         >
@@ -90,6 +90,7 @@ export function TeacherDialog({
             <TeacherFormBody
               body={body}
               employeeDocuments={employeeRecord ? documents : undefined}
+              panel={panel}
               submit={(event) => {
                 if (documents.busy) event.preventDefault();
                 else submit(event);
@@ -122,7 +123,7 @@ function hasTeachingProfile(teacher?: Teacher): boolean {
   return Boolean(teacher?.teacherProfile && !teacher.teacherProfile.deletedAt);
 }
 
-function useAttachmentPanel(): {
+function useAttachmentPanel(inline: boolean): {
   attachments: boolean;
   panel: RefObject<HTMLDivElement | null>;
   trigger: RefObject<HTMLButtonElement | null>;
@@ -143,6 +144,11 @@ function useAttachmentPanel(): {
   const panelVisible = useAttachmentPresence(attachments);
 
   function toggleAttachments(): void {
+    if (inline) {
+      panel.current?.focus({ preventScroll: true });
+      panel.current?.scrollIntoView({ block: "start" });
+      return;
+    }
     if (attachments) closeAttachments();
     else setAttachments(true);
   }
@@ -233,6 +239,7 @@ function TeacherIdentityFields(props: TeacherIdentityFieldsProps): ReactElement 
 
 type TeacherFormBodyProps = {
   employeeDocuments: TeacherDocuments | undefined;
+  panel: RefObject<HTMLDivElement | null>;
   body: RefObject<HTMLDivElement | null>;
   submit: (event: FormEvent<HTMLFormElement>) => void;
   first: RefObject<HTMLInputElement | null>;
@@ -299,8 +306,15 @@ function TeacherFormBody(props: TeacherFormBodyProps): ReactElement {
         {props.failure && <ToastAlert variant="destructive">{props.failure}</ToastAlert>}
       </form>
       {props.employeeDocuments && (
-        <div className={styles.inlineAttachments}>
-          <TeacherDocumentPanel documents={props.employeeDocuments} inline />
+        <div
+          id="registration-attachments"
+          ref={props.panel}
+          tabIndex={-1}
+          role="region"
+          aria-label={copyPt.attachments}
+          className={styles.inlineAttachments}
+        >
+          <TeacherDocumentPanel documents={props.employeeDocuments} />
         </div>
       )}
     </DialogBody>
@@ -385,20 +399,18 @@ function TeacherDialogHeader({
           {teacher ? teacher.name : copyPt.toLinkExistingAccountUseHerWillBePreserved}
         </DialogDescription>
       </DialogHeader>
-      {!employeeRecord && (
-        <Button
-          ref={trigger}
-          aria-expanded={expanded}
-          aria-controls={expanded ? "registration-attachments" : undefined}
-          variant="ghost"
-          size="sm"
-          disabled={pending}
-          onClick={onToggleAttachments}
-        >
-          <Paperclip /> {copyPt.attachments}
-          {documents.files.length > 0 ? ` (${documents.files.length})` : ""}
-        </Button>
-      )}
+      <Button
+        ref={trigger}
+        aria-expanded={employeeRecord ? undefined : expanded}
+        aria-controls={employeeRecord || expanded ? "registration-attachments" : undefined}
+        variant="secondary"
+        size="sm"
+        disabled={pending}
+        onClick={onToggleAttachments}
+      >
+        <Paperclip /> {copyPt.attachments}
+        {documents.files.length > 0 ? ` (${documents.files.length})` : ""}
+      </Button>
     </div>
   );
 }

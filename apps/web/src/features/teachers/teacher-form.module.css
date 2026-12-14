@@ -55,7 +55,8 @@
 }
 
 :global([data-teacher-form-dialog]) {
-  overflow: hidden;
+  width: calc(100% - 2rem);
+  overflow: clip;
 }
 .layout > * {
   min-width: 0;
@@ -80,6 +81,7 @@
 }
 
 .header {
+  padding-right: 2rem;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
@@ -88,11 +90,10 @@
 @media (max-width: 600px) {
   .header {
     grid-template-columns: auto minmax(0, 1fr);
-    padding-right: 1rem;
   }
   .header > button:last-child {
     grid-column: 2;
-    justify-self: start;
+    justify-self: end;
   }
 }
 
@@ -140,9 +141,9 @@
   margin-top: 1rem;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .inlineAttachments :global(.attachment-panel__add),
-  .inlineAttachments li,
-  .inlineAttachments :global(.attachment-panel) > * {
+  .layout :global(.attachment-panel__add),
+  .layout :global(.attachment-panel) li,
+  .layout :global(.attachment-panel) > * {
     animation: appear var(--lz-duration-base) var(--lz-ease-standard);
   }
 }
