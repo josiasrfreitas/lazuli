@@ -8,7 +8,7 @@ import {
 } from "@lazuli/ui/components/table";
 import { TableCell, TableHead } from "@lazuli/ui/components/table-cells";
 import { cn } from "@lazuli/ui/lib/utils";
-import { useState, type ReactElement } from "react";
+import { useState, type ReactNode, type ReactElement } from "react";
 
 import motion from "./motion.module.css";
 import { formatValue } from "./format";
@@ -49,7 +49,7 @@ export function useTableSort(): { sort: TableBlock["sortBy"]; onSort: (column: s
 
 type BlockTableProps = {
   block: TableBlock;
-  formatCell?: (cell: Parameters<typeof formatValue>[0], column: string) => string;
+  formatCell?: (cell: Parameters<typeof formatValue>[0], column: string) => ReactNode;
   onSort?: (name: string) => void;
   columns: readonly ResultColumn[];
   rows: readonly Row[];
@@ -79,7 +79,9 @@ export function BlockTable({
                 <TableHead
                   className={cn(
                     NUMERIC.has(column.type) && "text-right",
-                    column === pinned && column.type === "category" && "sticky left-0 z-10 bg-card",
+                    column === pinned &&
+                      column.type === "category" &&
+                      "sticky left-0 z-10 border-b border-border bg-card",
                   )}
                   {...(onSort
                     ? { onSort: () => onSort(column.name), numeric: NUMERIC.has(column.type) }

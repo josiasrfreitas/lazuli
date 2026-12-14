@@ -6,7 +6,9 @@ import { formatMessage } from "../../i18n/format-message";
 import { compactMonth } from "../catalog-blocks/format";
 import { Alert, AlertTitle, AlertDescription } from "@lazuli/ui/components/alert";
 import { Answer } from "../agent-answer/answer";
-import { validForms, type Result, type Dimension, type Form } from "../agent-answer/contract";
+import { preferredForm } from "../agent-answer/presentation";
+import motion from "./motion.module.css";
+import { type Result, type Dimension } from "../agent-answer/contract";
 import type { OkResult } from "../catalog-blocks/spec";
 import { localRows } from "./dataset-answer";
 
@@ -29,6 +31,42 @@ function periods(values: string[], monthly: boolean): string[] {
       : String(current);
   });
 }
+function formulaLabel(name: string): string {
+  if (name === "participacao") return "Participação";
+  if (name === "variacao") return "Variação";
+  return name.replaceAll("_", " ");
+}
+function title({ period }: OkResult, analysis: Analysis): string {
+  const metrics = analysis.measures.map((field) =>
+    field.name === "parcela.previsto" ? "Receita prevista" : field.label,
+  );
+  const axes = analysis.dimensions
+    .map((field) => field.label.toLocaleLowerCase("pt-BR"))
+    .join(" e ");
+  let range = analysis.measures.some((metric) => metric.name.startsWith("parcela."))
+    ? copyPt.chatAllDueDates
+    : "Sem filtro de período";
+  if (period.kind === "semester") range = period.name;
+  if (period.kind === "months")
+    range =
+      period.from === period.to
+        ? compactMonth(period.from)
+        : formatMessage(
+            copyPt.inicioAnswerMonths,
+            compactMonth(period.from),
+            compactMonth(period.to),
+          );
+  const cuts =
+    analysis.cuts?.map((value) =>
+      value === "pagador" ? "Pagador selecionado" : localRows([{ situacao: value }])[0]!.situacao,
+    ) ?? [];
+  return [
+    metrics.map((label, index) => (index ? label.toLocaleLowerCase("pt-BR") : label)).join(" e ") +
+      (axes ? " por " + axes : ""),
+    range,
+    ...cuts,
+  ].join(" · ");
+}
 function analyticalData(result: OkResult, analysis: Analysis): Result {
   const rows = localRows(result.rows).map((row) => {
     const values = { ...row };
@@ -50,44 +88,22 @@ function analyticalData(result: OkResult, analysis: Analysis): Result {
     dimensions,
     measures: [
       ...analysis.measures,
-      ...analysis.formulas.map(({ name, unit, formula }) => ({ name, unit, label: formula })),
+      ...analysis.formulas.map(({ name, unit }) => ({
+        name,
+        unit,
+        label: formulaLabel(name),
+      })),
     ],
   };
 }
-function answerForm(data: Result, analysis: Analysis): Form {
-  const options = validForms(data);
-  const ticket = analysis.measures.some((metric) => metric.name === "parcela.ticket");
-  return (
-    options.find((option) => option === analysis.form) ??
-    (ticket && data.measures.length > 1 ? "table" : options[0]!)
-  );
-}
-function AnalysisScope({
-  result,
-  analysis,
-}: {
-  result: OkResult;
-  analysis: Analysis;
-}): ReactElement {
-  const { period } = result;
-  return (
-    <>
-      {analysis.measures.some((metric) => metric.name.startsWith("parcela.")) && (
-        <p className="text-caption text-muted-foreground">
-          {period.kind === "months"
-            ? formatMessage(
-                copyPt.inicioAnswerMonths,
-                compactMonth(period.from),
-                compactMonth(period.to),
-              )
-            : copyPt.chatAllDueDates}
-        </p>
-      )}
-      {analysis.truncated && (
-        <p>{formatMessage(copyPt.chatLimitedGroups, String(result.rows.length))}</p>
-      )}
-    </>
-  );
+function answerForm(data: Result, analysis: Analysis): ReturnType<typeof preferredForm> {
+  const ticket =
+    data.measures.length > 1 &&
+    analysis.measures.some((metric) => metric.name === "parcela.ticket");
+  return preferredForm(data, {
+    relationship: analysis.relationship,
+    suggested: analysis.form ?? (ticket ? "table" : undefined),
+  });
 }
 export function AnalyticalAnswer({
   result,
@@ -99,13 +115,19 @@ export function AnalyticalAnswer({
   streaming?: boolean | undefined;
 }): ReactElement {
   const data = analyticalData(result, analysis);
+  const heading = title(result, analysis);
   const form = answerForm(data, analysis);
   const ready = useDeferredValue(true, !streaming);
   if (!ready && data.rows.length > 0 && form !== "number")
     return <ChatProgress building={form === "table" || form === "pivot" ? "table" : "chart"} />;
   return (
     <div className="grid min-w-0 grid-cols-1 gap-3">
-      <AnalysisScope result={result} analysis={analysis} />
+      <h3 key={heading} className={`font-semibold ${motion.enter}`}>
+        {heading}
+      </h3>
+      {analysis.truncated && (
+        <p>{formatMessage(copyPt.chatLimitedGroups, String(result.rows.length))}</p>
+      )}
       {analysis.coverage && <CoverageNotice coverage={analysis.coverage} />}
       {data.rows.length === 0 ? (
         <p>Nenhuma pendência neste recorte.</p>
@@ -113,15 +135,18 @@ export function AnalyticalAnswer({
         <Answer result={data} form={form} />
       )}
       {analysis.formulas.length > 0 && (
-        <div>
-          <strong>Como calculei</strong>
-          {analysis.formulas.map((field) => (
-            <p key={field.name}>{field.formula}</p>
-          ))}
-        </div>
+        <p
+          key={JSON.stringify(analysis.formulas)}
+          className={`text-caption text-muted-foreground ${motion.enter}`}
+        >
+          <strong>Como calculei</strong> ·{" "}
+          {analysis.formulas.map((field) => field.formula).join(" · ")}
+        </p>
       )}
       <details>
-        <summary className="cursor-pointer font-medium">Definições das medidas</summary>
+        <summary className="cursor-pointer text-caption font-medium">
+          Definições das medidas
+        </summary>
         <dl>
           {analysis.measures.map((field) => (
             <div className="mt-2" key={field.name}>

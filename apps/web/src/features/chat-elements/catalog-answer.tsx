@@ -223,6 +223,9 @@ function CatalogGap(): ReactElement {
   );
 }
 
+function analyticalRead({ data: { result } }: Read): boolean {
+  return result?.status === "ok" && Boolean(result.analysis);
+}
 export function CatalogAnswer({
   message,
   ...progress
@@ -244,7 +247,9 @@ export function CatalogAnswer({
     <div className={`grid min-w-0 grid-cols-1 gap-3 ${motion.enter}`}>
       {reads.map((read) => (
         <div className="grid min-w-0 grid-cols-1 gap-2" key={read.id}>
-          <p className="text-caption text-muted-foreground">{read.data.title}</p>
+          {!analyticalRead(read) && (
+            <p className="text-caption text-muted-foreground">{read.data.title}</p>
+          )}
           <ReadState read={read} hasBlocks={blocks.length > 0 || invalid} {...progress} />
         </div>
       ))}

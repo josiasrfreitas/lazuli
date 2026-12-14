@@ -53,6 +53,13 @@ export function projectFacts(input: Projection, all: Row[]): CatalogResult {
   if (!computed) return { status: "invalid", message: "Consulta indisponível." };
   const metrics = input.measures.map((name) => measures.find((metric) => metric.name === name)!);
   const analysis = {
+    cuts: input.filters.map((filter) => {
+      if (filter.column === "pagador") return "pagador";
+      if (filter.column === "dias_abertos") return "Mais de " + filter.value + " dias em aberto";
+      if (filter.column === "vencimento_mes") return "Vencimento em " + filter.value;
+      return filter.value;
+    }),
+    ...(input.relationship ? { relationship: true } : {}),
     truncated: all.length > input.limit,
     ...(coverage ? { coverage } : {}),
     ...(input.form ? { form: input.form } : {}),

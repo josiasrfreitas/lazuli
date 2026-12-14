@@ -113,6 +113,15 @@ for (const form of Object.keys(examples) as Form[]) {
       act(() => root.render(createElement(Answer, { form, result: examples[form].result })));
       assert.equal(host.querySelector("section")?.dataset.form, form);
       assert.ok(host.querySelector(selectors[form]));
+      if (form === "scatter") {
+        const point = host.querySelector<SVGCircleElement>("circle[tabindex]")!;
+        act(() => point.focus());
+        assert.ok(
+          host
+            .querySelector("figcaption")
+            ?.textContent?.includes(point.getAttribute("aria-label")!),
+        );
+      }
       if (form === "line") assertDiscreteLine(host);
       if (form === "multiples") assert.equal(host.querySelectorAll("figure").length, 2);
       const table = form === "pivot" || form === "table" ? host : host.querySelector("details")!;
@@ -180,4 +189,94 @@ void it("keeps absent categories distinct from literal null on both axes and in 
   } finally {
     act(() => root.unmount());
   }
+});
+
+import { preferredForm, groupAxis, observed } from "../../src/features/agent-answer/presentation";
+function comparison(count: number): typeof examples.scatter.result {
+  return {
+    ...examples.scatter.result,
+    rows: Array.from({ length: 32 }, (_unused, index) => ({
+      group: String(index),
+      students: index,
+      lessons: index < count ? index : null,
+    })),
+  };
+}
+
+void it("counts only finite pairs and respects valid suggestions without interpreting prose", () => {
+  const request = { question: "Sem dispersão, mostre A e B por turma", suggested: "table" };
+  assert.equal(preferredForm(comparison(31), request), "table");
+  for (const count of [0, 1, 30, 31]) {
+    const data = comparison(count);
+    assert.equal(preferredForm(data, { suggested: "scatter" }), count > 30 ? "scatter" : "table");
+    assert.equal(
+      preferredForm(data, { suggested: "scatter", relationship: true }),
+      count >= 2 ? "scatter" : "table",
+    );
+  }
+  assert.equal(preferredForm(comparison(31), { suggested: "pivot" }), "scatter");
+});
+
+void it("falls back to a visible table even for explicit scatter with insufficient pairs", () => {
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  try {
+    for (const count of [0, 1]) {
+      act(() => root.render(createElement(Answer, { form: "scatter", result: comparison(count) })));
+      assert.equal(host.querySelector("section")?.dataset.form, "table");
+      assert.equal(host.querySelectorAll("tbody tr").length, 32);
+    }
+  } finally {
+    act(() => root.unmount());
+  }
+});
+
+void it("numbers tied extremes and shares a marker for coincident points", () => {
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  const result = {
+    ...examples.scatter.result,
+    rows: [
+      { group: "Alpha", students: 0, lessons: 1 },
+      { group: "Beta", students: 0, lessons: 1 },
+      { group: "Gamma", students: 0, lessons: 2 },
+      { group: "Delta", students: 3, lessons: 3 },
+    ],
+  };
+  try {
+    act(() => root.render(createElement(Answer, { form: "scatter", result })));
+    assert.deepEqual(
+      Array.from(
+        host.querySelectorAll(".recharts-scatter-symbol text"),
+        (node) => node.textContent,
+      ),
+      ["1", "2", "3"],
+    );
+    const labels = host.querySelectorAll(".recharts-scatter-symbol text");
+    assert.ok(Number(labels[0]?.getAttribute("dx")) < 0);
+    assert.ok(Number(labels[2]?.getAttribute("dx")) > 0);
+    assert.deepEqual(
+      Array.from(host.querySelectorAll("figcaption li"), (node) => node.textContent),
+      ["1 · Alpha, Beta", "2 · Gamma", "3 · Delta"],
+    );
+  } finally {
+    act(() => root.unmount());
+  }
+});
+
+void it("groups a sparse pivot by its parent in either order and keeps zeros", () => {
+  const result = {
+    ...examples.pivot.result,
+    rows: [
+      { level: "A", shift: "X", students: 0 },
+      { level: "A", shift: "Y", students: 2 },
+      { level: "B", shift: "Z", students: 3 },
+      { level: "C", shift: "W", students: null },
+    ],
+  };
+  const source = observed(result);
+  assert.equal(source.rows.length, 3);
+  assert.equal(preferredForm(source), "pivot");
+  assert.equal(groupAxis(source)?.name, "level");
+  assert.equal(groupAxis({ ...source, dimensions: source.dimensions.toReversed() })?.name, "level");
 });

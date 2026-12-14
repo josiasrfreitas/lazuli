@@ -67,6 +67,8 @@ export type CatalogResult =
         truncated?: boolean;
         coverage?: { unavailable: string[]; restricted: string[]; filtered: string[] };
         form?: string;
+        relationship?: boolean;
+        cuts?: string[];
         dimensions: { name: string; label: string; kind: "time" | "category" | "entity" }[];
         measures: {
           name: string;

@@ -99,6 +99,11 @@ function fixedRequest(items: readonly CatalogEntry[]): ReturnType<typeof closed>
     ),
   });
 }
+const relationship = {
+  type: "boolean",
+  description:
+    "Use true com form scatter apenas quando a pergunta pedir uma relação entre duas medidas.",
+};
 const billingFilters = [
   closed({
     column: choices(["tipo_cobranca"]),
@@ -139,6 +144,7 @@ export function chatSchema(
       groupBy: { type: "array", maxItems: MAX_DIMENSIONS, items: choices(names) },
       expressions: { type: "array", maxItems: 16, items: closed({ as: text, expr: node }) },
       form: choices(forms),
+      relationship,
       period,
       sort,
       limit: { type: "integer", minimum: 1, maximum: MAX_GROUPS },

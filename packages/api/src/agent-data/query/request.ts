@@ -69,6 +69,7 @@ export const schema = z
     facts: z.array(names(facts)).min(1).max(facts.length).refine(unique).optional(),
     expressions: expressions.optional(),
     form: z.enum(forms).optional(),
+    relationship: z.boolean().optional(),
     dataset: z.literal(receivables.dataset),
     measures: z.array(measure).min(1).max(measures.length).refine(unique),
     groupBy: z

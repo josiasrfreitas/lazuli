@@ -1,5 +1,6 @@
+import { scatterPoints } from "./presentation";
 import { categoryLabel } from "../catalog-blocks/chart-rows";
-import type { ReactElement } from "react";
+import { useRef, type ReactElement } from "react";
 import {
   CartesianGrid,
   ResponsiveContainer,
@@ -22,23 +23,129 @@ import { TOOLTIP_STYLE } from "../finance-analytics/chart-shared";
 import { formatMeasure, type Result } from "./contract";
 import { amount, matrix } from "./matrix";
 
+const LABEL_DISTANCE = 14;
+const LABEL_BASELINE = 4;
+type Offset = { dx: number; dy: number };
+function extremeMarkers(points: ReturnType<typeof scatterPoints>): {
+  extremes: string[][];
+  numbers: (number | undefined)[];
+  offsets: Offset[];
+} {
+  const extremes: string[][] = [];
+  const offsets: Offset[] = [];
+  const markers = new Map<string, number>();
+  const bounds = (axis: "horizontal" | "vertical"): number[] => {
+    const coordinates = points.map((point) => point[axis]);
+    const min = Math.min(...coordinates);
+    const max = Math.max(...coordinates);
+    return min === max ? [] : [min, max];
+  };
+  const horizontal = bounds("horizontal");
+  const vertical = bounds("vertical");
+  const numbers = points.map((point) => {
+    if (!horizontal.includes(point.horizontal) && !vertical.includes(point.vertical)) return;
+    const key = JSON.stringify([point.horizontal, point.vertical]);
+    const existing = markers.get(key);
+    if (existing) {
+      extremes[existing - 1]!.push(point.label);
+      return existing;
+    }
+    // Place each label beyond the boundary where no other dot can cover it.
+    offsets.push(
+      horizontal.includes(point.horizontal)
+        ? {
+            dx: point.horizontal === horizontal[0] ? -LABEL_DISTANCE : LABEL_DISTANCE,
+            dy: LABEL_BASELINE,
+          }
+        : {
+            dx: 0,
+            dy:
+              LABEL_BASELINE + (point.vertical === vertical[0] ? LABEL_DISTANCE : -LABEL_DISTANCE),
+          },
+    );
+    const number = extremes.push([point.label]);
+    markers.set(key, number);
+    return number;
+  });
+  return { extremes, numbers, offsets };
+}
+function useScatterPoints(result: Result): {
+  points: { horizontal: number; vertical: number; label: string }[];
+  extremes: string[][];
+  label: React.RefObject<HTMLParagraphElement | null>;
+  symbol: (props: {
+    cx?: number | undefined;
+    cy?: number | undefined;
+    index: number;
+  }) => ReactElement;
+} {
+  const label = useRef<HTMLParagraphElement>(null);
+  function setFocused(text: string): void {
+    if (label.current) label.current.textContent = text;
+  }
+  const horizontal = result.measures[0]!;
+  const vertical = result.measures[1]!;
+  const points = scatterPoints(result);
+  const { extremes, numbers, offsets } = extremeMarkers(points);
+  function symbol({
+    cx,
+    cy,
+    index,
+  }: {
+    cx?: number | undefined;
+    cy?: number | undefined;
+    index: number;
+  }): ReactElement {
+    const point = points[index]!;
+    const description = [
+      point.label,
+      formatMeasure(point.horizontal, horizontal.unit),
+      formatMeasure(point.vertical, vertical.unit),
+    ].join(" · ");
+    const marker = numbers[index];
+    return (
+      <g>
+        <circle
+          cx={cx}
+          cy={cy}
+          r={5}
+          fill="var(--chart-1)"
+          stroke={marker ? "var(--foreground)" : "none"}
+          role="img"
+          tabIndex={0}
+          aria-label={description}
+          onFocus={() => setFocused(description)}
+          onBlur={() => setFocused("")}
+        >
+          <title>{description}</title>
+        </circle>
+        {marker && numbers.indexOf(marker) === index && (
+          <text
+            x={cx}
+            y={cy}
+            {...offsets[marker - 1]}
+            textAnchor="middle"
+            fontSize={11}
+            fill="var(--foreground)"
+            stroke="var(--background)"
+            strokeWidth={3}
+            paintOrder="stroke"
+            pointerEvents="none"
+            aria-hidden="true"
+          >
+            {marker}
+          </text>
+        )}
+      </g>
+    );
+  }
+  return { points, extremes, label, symbol };
+}
 export function ScatterPlot({ result }: { result: Result }): ReactElement {
+  const { points, extremes, label, symbol } = useScatterPoints(result);
   const horizontal = result.measures[0]!;
   const vertical = result.measures[1]!;
   const animate = useChartMotion();
-  const points = result.rows.flatMap((row) => {
-    const first = amount(row, horizontal);
-    const second = amount(row, vertical);
-    return first === null || second === null
-      ? []
-      : [
-          {
-            horizontal: first,
-            vertical: second,
-            label: categoryLabel(row[result.dimensions[0]!.name]),
-          },
-        ];
-  });
   return (
     <figure>
       <ResponsiveContainer width="100%" height={240}>
@@ -51,9 +158,10 @@ export function ScatterPlot({ result }: { result: Result }): ReactElement {
             tickFormatter={(value: number) => formatMeasure(value, horizontal.unit)}
             fontSize={11}
             stroke="var(--muted-foreground)"
-            padding={{ right: 30 }}
+            padding={{ left: 22, right: 30 }}
           />
           <YAxis
+            padding={{ bottom: 22, top: 22 }}
             type="number"
             dataKey="vertical"
             name={vertical.label}
@@ -72,11 +180,24 @@ export function ScatterPlot({ result }: { result: Result }): ReactElement {
               String((entry.payload as { label: string }).label) + " · " + String(name),
             ]}
           />
-          <Scatter data={points} fill="var(--chart-1)" {...drawIn(animate)} />
+          <Scatter shape={symbol} data={points} fill="var(--chart-1)" {...drawIn(animate)} />
         </ScatterChart>
       </ResponsiveContainer>
       <figcaption className="text-caption text-muted-foreground">
         Horizontal · {horizontal.label} / Vertical · {vertical.label}
+        <p ref={label} />
+        {extremes.length > 0 && (
+          <>
+            Mínimos e máximos por eixo
+            <ul>
+              {extremes.map((names, index) => (
+                <li key={JSON.stringify(names)}>
+                  {index + 1} · {names.join(", ")}
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
       </figcaption>
     </figure>
   );

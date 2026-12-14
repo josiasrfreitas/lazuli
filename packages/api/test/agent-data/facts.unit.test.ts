@@ -246,3 +246,21 @@ void it("projects a single aggregate expression while auditing only its structur
     expressions: [{ fn: "div", args: ["string", "number"] }],
   });
 });
+
+void it("passes structured relationship intent and the suggested form to the local answer", () => {
+  const request = validateFacts(
+    { client: "chat", staffUser: staff("ADMIN") },
+    {
+      dataset: "recebiveis",
+      groupBy: ["turma"],
+      measures: ["parcela.previsto", "chamada.frequencia"],
+      form: "scatter",
+      relationship: true,
+    },
+  );
+  assert.ok(request);
+  const result = projectFacts(request, []);
+  assert.equal(result.status, "ok");
+  assert.equal(result.analysis?.form, "scatter");
+  assert.equal(result.analysis?.relationship, true);
+});
