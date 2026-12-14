@@ -40,12 +40,10 @@ async function capture(
           source: { OPENAI_API_KEY: "test-only", ANTHROPIC_API_KEY: "test-only" },
           fetch: (_url, init) => {
             requests.push(serializedBody(init?.body));
-            const response =
-              modelId === "gpt-6-luna"
-                ? catalogStream(first, { key, answer, input })
-                : first
-                  ? anthropicStream(JSON.stringify({ key, input }), "tool_use")
-                  : anthropicStream(answer, "end_turn");
+            let response: Response;
+            if (modelId === "gpt-6-luna") response = catalogStream(first, { key, answer, input });
+            else if (first) response = anthropicStream(JSON.stringify({ key, input }), "tool_use");
+            else response = anthropicStream(answer, "end_turn");
             first = false;
             return Promise.resolve(response);
           },

@@ -1,3 +1,4 @@
+import type { ProviderMetadata } from "ai";
 import type { ChatRun } from "./run.js";
 import { isClaude } from "./models.js";
 
@@ -15,8 +16,7 @@ export function providerOptions(
   };
 }
 
-export function serviceTier(
-  metadata: Record<string, Record<string, unknown>> | undefined,
-): unknown {
-  return metadata?.["openai"]?.["serviceTier"];
+export function serviceTier(metadata: ProviderMetadata | undefined): string | undefined {
+  const tier = metadata?.["openai"]?.["serviceTier"];
+  return typeof tier === "string" ? tier : undefined;
 }
