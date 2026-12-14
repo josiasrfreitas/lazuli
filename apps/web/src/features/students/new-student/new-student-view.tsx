@@ -118,7 +118,7 @@ function EnrollmentMainContent({ model }: { model: EnrollmentModel }): ReactJSX.
   const panelVisible = step === "student" && (panelOpen || panelPresent);
   return (
     <DialogContent
-      className="enrollment-dialog-motion w-[calc(100%-2rem)] md:w-[calc(100%-2rem)] max-w-7xl md:max-w-7xl data-[step=address]:md:max-w-4xl data-[step=student]:data-[documents=false]:md:max-w-4xl data-[documents=true]:md:max-w-7xl data-[step=pedagogy]:h-[min(54rem,calc(100dvh-2rem))] data-[step=pedagogy]:max-h-[calc(100dvh-2rem)] data-[step=pedagogy]:pb-3 data-[step=contract]:md:max-w-6xl data-[step=contract]:h-[min(48rem,calc(100dvh-4rem))] data-[step=material]:md:max-w-6xl data-[step=material]:h-[min(48rem,calc(100dvh-4rem))]"
+      className="enrollment-dialog-motion w-[calc(100%-2rem)] md:w-[calc(100%-2rem)] max-w-7xl md:max-w-7xl data-[step=address]:md:max-w-[52rem] data-[step=student]:data-[documents=false]:md:max-w-[52rem] data-[documents=true]:md:max-w-6xl data-[step=pedagogy]:h-[min(54rem,calc(100dvh-2rem))] data-[step=pedagogy]:max-h-[calc(100dvh-2rem)] data-[step=pedagogy]:pb-3 data-[step=contract]:md:max-w-5xl data-[step=contract]:h-[min(48rem,calc(100dvh-4rem))] data-[step=material]:md:max-w-5xl data-[step=material]:h-[min(48rem,calc(100dvh-4rem))]"
       data-step={step}
       data-documents={panelVisible}
       ref={popup}
@@ -150,6 +150,7 @@ function EnrollmentDialogHeader({ model }: { model: EnrollmentModel }): ReactJSX
     <div className={documentStyles.header}>
       <IntakeDialogHeading
         compact={step === "student"}
+        action={step === "student" && <StudentDocumentButton documents={model.documents} />}
         onStepChange={(next) => {
           const contractPart = next === "contract" || next === "material";
           if (!model.pending && !(contractPart && model.existingContract)) {
@@ -333,7 +334,6 @@ function EnrollmentNameField({ model }: { model: EnrollmentModel }): ReactJSX.El
   const lookup = leadLookupStatus(model);
   return (
     <IntakeNameField
-      action={<StudentDocumentButton documents={model.documents} />}
       name={state.fields.fullName}
       error={state.errors.fullName}
       linked={Boolean(lead || existingStudentId || draftLead)}

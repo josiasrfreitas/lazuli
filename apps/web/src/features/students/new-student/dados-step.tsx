@@ -137,7 +137,7 @@ function GuardianFields({
         />
         <TextField
           error={errors.guardianEmail}
-          label={copyPt.emailLabel}
+          label={copyPt.email}
           name="guardianEmail"
           onChange={onFieldChange}
           placeholder={copyPt.nameExampleCom}
@@ -235,7 +235,7 @@ function ContactSection({ errors, fields, onFieldChange }: FieldsProps): ReactEl
       />
       <TextField
         error={errors.email}
-        label={copyPt.emailLabel}
+        label={copyPt.email}
         name="email"
         onChange={onFieldChange}
         placeholder={copyPt.nameExampleCom}

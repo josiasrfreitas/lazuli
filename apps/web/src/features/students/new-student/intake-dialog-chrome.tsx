@@ -26,6 +26,7 @@ type IntakeHeadingProps = {
   hasContract?: boolean;
   compact?: boolean;
   avatar?: ReactNode;
+  action?: ReactNode;
   pedagogyControls?: ReactNode;
   onStepChange: (step: IntakeStep) => void;
 };
@@ -45,6 +46,7 @@ export function IntakeDialogHeading({
   hasContract = false,
   compact = false,
   avatar,
+  action,
   pedagogyControls,
   onStepChange,
 }: IntakeHeadingProps): ReactJSX.Element {
@@ -59,9 +61,11 @@ export function IntakeDialogHeading({
       {step !== "pedagogy" && (
         <div className="flex min-w-0 items-center gap-3">
           {avatar && <div className="shrink-0">{avatar}</div>}
-          <DialogHeader className="min-w-0 flex-1 shrink">
+          <DialogHeader
+            className={compact ? "min-w-0 flex-1 shrink pr-0" : "min-w-0 flex-1 shrink"}
+          >
             <DialogTitle>{continuing ? copyPt.continueRegister : copyPt.newStudent}</DialogTitle>
-            <DialogDescription className={compact ? "sr-only" : undefined}>
+            <DialogDescription className={compact || step === "address" ? "sr-only" : undefined}>
               {description}
             </DialogDescription>
           </DialogHeader>
@@ -77,6 +81,7 @@ export function IntakeDialogHeading({
           </DialogHeader>
         </div>
       )}
+      {action}
       {step === "pedagogy" && pedagogyControls}
       <Stepper
         steps={[

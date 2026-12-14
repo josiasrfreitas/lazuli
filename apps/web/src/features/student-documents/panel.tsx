@@ -1,6 +1,6 @@
 import copyPt from "../../i18n/pt";
 import { isFileProcessingStale } from "~/features/shared/file-job-toast";
-import { useState, type ReactElement } from "react";
+import { useEffect, useState, type ReactElement } from "react";
 import {
   AttachmentPanel,
   AttachmentUploadRow,
@@ -53,8 +53,10 @@ export function StudentDocumentButton({
       size="sm"
       variant="secondary"
       aria-expanded={documents.open}
-      aria-controls="student-document-panel"
+      disabled={documents.captureBusy}
+      aria-controls={documents.open ? "student-document-panel" : undefined}
       onClick={() => {
+        if (documents.open) return documents.setOpen(false);
         documents.setOpen(true);
         void documents.ensureSession().catch(() => {});
       }}
@@ -76,6 +78,10 @@ export function StudentDocumentPanel({
 }): ReactElement {
   const { selection, setSelection, captureBusy: busy, setCaptureBusy: setBusy } = documents;
   const [qr, setQr] = useState(false);
+  useEffect(() => {
+    if (documents.open && window.matchMedia("(max-width: 900px)").matches)
+      document.getElementById("student-document-panel")?.scrollIntoView({ block: "start" });
+  }, [documents.open]);
   const selectedFile = documents.query.data?.files.findLast(
     (file) => file.kind === selection?.document.id,
   );
@@ -85,6 +91,7 @@ export function StudentDocumentPanel({
   const props = { documents, selection, qr, busy, setSelection, setQr, setBusy, prepare };
   return (
     <AttachmentPanel
+      variant="card"
       id="student-document-panel"
       open={documents.open}
       title={qr ? copyPt.sendOverThePhone : copyPt.studentAttachments}
