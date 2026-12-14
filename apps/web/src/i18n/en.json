@@ -44,7 +44,6 @@
   "chatBuilding": "Building the answer…",
   "chatOrganizing": "Organizing the answer…",
   "chatEmptyRead": "No data for this selection",
-  "chatRetryRead": "Try again",
   "chatReadFailed": "Could not complete the query.",
   "chatQueryPeriod": "for this query",
   "chatWithheld": "Individual rows were withheld from the assistant to protect the data.",

@@ -148,7 +148,7 @@ function ReadFailure({
       <p>{message}</p>
       {onRetry ? (
         <Button size="sm" variant="secondary" onClick={onRetry}>
-          {copyPt.chatRetryRead}
+          {copyPt.tryAgain}
         </Button>
       ) : null}
     </div>

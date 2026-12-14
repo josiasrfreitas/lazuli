@@ -44,7 +44,6 @@
   "chatBuilding": "Montando a resposta…",
   "chatOrganizing": "Organizando a resposta…",
   "chatEmptyRead": "Nenhum dado para esse recorte",
-  "chatRetryRead": "Tentar de novo",
   "chatReadFailed": "Não foi possível concluir a consulta.",
   "chatQueryPeriod": "nesta consulta",
   "chatWithheld": "As linhas ficaram fora da análise do assistente para proteger os dados.",
