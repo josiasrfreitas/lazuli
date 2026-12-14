@@ -204,7 +204,10 @@ void describe("questions about one person", () => {
     assert.equal(result.status, "ok");
     if (result.status !== "ok") return;
     assert.equal(result.rows.length, 2);
-    assert.deepEqual(result.model.rows, result.rows);
+    assert.deepEqual(
+      result.model.rows,
+      result.rows.map((row) => ({ ...row, turma: "Turma" })),
+    );
   });
 });
 
@@ -231,8 +234,8 @@ void describe("aggregate projection", () => {
           Promise.resolve({
             period: { kind: "none" },
             rows: [
-              { turma: "A", alunos: 4 },
-              { turma: "B", alunos: 6 },
+              { turma: "A", _modelClass: "E1-SEG-18", alunos: 4 },
+              { turma: "B", _modelClass: "E2-QUA-18", alunos: 6 },
             ],
           }),
       },
@@ -241,7 +244,7 @@ void describe("aggregate projection", () => {
     assert.equal(result.status, "ok");
     if (result.status !== "ok") return;
     assert.deepEqual(result.rows, [{ turma: "B", alunos: 6 }]);
-    assert.deepEqual(result.model.rows, result.rows);
+    assert.deepEqual(result.model.rows, [{ turma: "E2-QUA-18", alunos: 6 }]);
     assert.equal(result.model.rowCount, 2);
     assert.equal(result.model.columns[1]?.sum, 10);
     assert.equal(result.model.columns[1]?.min, 4);

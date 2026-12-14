@@ -268,7 +268,7 @@ void it("assigns a due-date class once even when two enrollments overlap", async
     assert.equal(full.rows[0]!.turma, "Várias turmas");
     assert.equal(full.model.rows, undefined);
     assert.deepEqual(many.rows, [{ turma: "Várias turmas", previsto: 100 }]);
-    assert.deepEqual(one.model.rows, one.rows);
+    assert.deepEqual(one.model.rows, [{ turma: "GRE66S1", previsto: 100 }]);
     assert.deepEqual(many.model.rows, many.rows);
     await db.enrollment.update({
       where: { id: enrollment.id },
