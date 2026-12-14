@@ -13,6 +13,7 @@ import { providerOptions, serviceTier } from "./provider.js";
 import { guardProvider } from "./provider-guard.js";
 import { ProtectionCounts } from "./protection.js";
 import type { StaffUser } from "../trpc/context.js";
+import { datasetPlan } from "./dataset.js";
 import { chatCatalog } from "../catalog/client.js";
 import type { Block } from "../catalog/model/blocks.js";
 import { createAnswer, validateAnswer } from "../catalog/model/answer.js";
@@ -95,7 +96,7 @@ async function writeAnswer(run: ChatRun, writer: Writer): Promise<void> {
     );
     const answer = createAnswer(client);
     const ids: string[] = [];
-    const plan = { access: run.access, read: run.store.dataset, selected: false };
+    const plan = datasetPlan(run);
     const tools = createChatTools(client, {
       plan,
       ids,

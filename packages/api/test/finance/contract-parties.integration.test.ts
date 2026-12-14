@@ -188,7 +188,7 @@ async function assertStudentAndDashboardRead(fixture: Fixture): Promise<void> {
     { studentId: fixture.student.id, hasActiveOrder: true, overdueCents: AMOUNT * 2 },
     { studentId: fixture.sibling.id, hasActiveOrder: true, overdueCents: AMOUNT },
   ]);
-  const list = await api.overdueList();
+  const list = await api.overdueList(NOW);
   assert.equal(
     list.rows.find((row) => row.orderId === fixture.contractualId)?.payer.id,
     fixture.payer.id,

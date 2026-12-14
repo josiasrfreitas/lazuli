@@ -20,12 +20,13 @@ function offersPendingItems(): boolean {
 
 /** A session for `context`'s person acting through `client`. */
 export function catalogSession(context: Context, client: ApiClient): CatalogSession {
+  const now = context.now ?? new Date();
   return {
     requestId: context.requestId,
     staffUser: context.staffUser,
     client,
-    reads: catalogReads(context, client),
-    now: context.now ?? new Date(),
+    reads: catalogReads({ ...context, now }, client),
+    now,
     offersPendingItems: client !== "app" && offersPendingItems(),
     items: CATALOG_ITEMS,
   };
@@ -82,7 +83,10 @@ export function chatCatalog(
     list: (audience) => listCatalog(session, audience),
     run: (key, input) =>
       read(async (db) => {
-        const reads = catalogReads({ ...identity, db: db as Context["db"] }, "chat");
+        const reads = catalogReads(
+          { ...identity, now: session.now, db: db as Context["db"] },
+          "chat",
+        );
         return runCatalogKey({ ...session, reads }, { key, input });
       }),
   };
