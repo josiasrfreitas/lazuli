@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { materialReminderState, stageMaterialAttention } from "../src/material-reminder.js";
+import {
+  materialReminderState,
+  materialSalePaid,
+  stageMaterialAttention,
+} from "../src/material-reminder.js";
 void it("shows attention only within sixty civil days of the academic plan end", () => {
   assert.equal(materialReminderState(null, "2026-10-19"), null);
   assert.equal(materialReminderState("2026-12-19", "2026-10-19"), null);
@@ -24,4 +28,20 @@ void it("does not ask to buy a book already included, or when staying in the sam
     stagePending: true,
   });
   assert.equal(stageMaterialAttention({ ...base, plannedEndOn: null }), null);
+});
+
+void it("counts a book as acquired only once its receivable received money", () => {
+  const line = (netPaidCents: number, extra: { amountCents?: number; waived?: boolean } = {}) => ({
+    amountCents: extra.amountCents ?? 36720,
+    waived: extra.waived ?? false,
+    netPaidCents,
+  });
+  assert.equal(materialSalePaid([line(0), line(0)]), false, "open");
+  assert.equal(materialSalePaid([line(10000), line(0)]), true, "partially paid");
+  assert.equal(materialSalePaid([line(36720), line(36720)]), true, "settled");
+  assert.equal(materialSalePaid([line(0)]), false, "fully reversed");
+  assert.equal(materialSalePaid([line(0, { waived: true })]), true, "waived");
+  assert.equal(materialSalePaid([line(0, { waived: true }), line(0)]), false, "partly waived");
+  assert.equal(materialSalePaid([line(0, { amountCents: 0 })]), true, "full scholarship");
+  assert.equal(materialSalePaid([]), true, "nothing to collect");
 });

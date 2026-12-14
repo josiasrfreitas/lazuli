@@ -157,7 +157,11 @@ function MaterialStatus({ material }: { material: SetupMaterial }): ReactElement
       {current.map((item) => (
         <li key={item.id}>
           {copyPt.inUseLabel} <strong>{item.code}</strong>
-          {item.acquired ? copyPt.alreadyPurchased : copyPt.noPurchaseRecorded}
+          {item.acquired
+            ? copyPt.alreadyPurchased
+            : item.awaitingPayment
+              ? copyPt.bookAwaitingPayment
+              : copyPt.noPurchaseRecorded}
         </li>
       ))}
       {next.map((item) => (

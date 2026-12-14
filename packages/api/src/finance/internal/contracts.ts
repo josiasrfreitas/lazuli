@@ -1,5 +1,5 @@
 import { materialOrderData, receiveNewMaterial } from "./contract-materials.js";
-import { readAcquiredStages } from "@lazuli/db/material-purchases";
+import { readMaterialCoverage } from "@lazuli/db/material-purchases";
 import { searchIds } from "../../search.js";
 import { createHash } from "node:crypto";
 
@@ -470,7 +470,7 @@ async function listGroupedContracts(
     select: contractSelect,
   });
   const byId = new Map(contracts.map((contract) => [contract.id, contract]));
-  const acquired = await readAcquiredStages(database, [
+  const coverage = await readMaterialCoverage(database, [
     ...new Set(contracts.map((row) => row.student.id)),
   ]);
   return {
@@ -480,7 +480,7 @@ async function listGroupedContracts(
       const materials = grouped.materials.get(row.student.id) ?? [];
       return [
         {
-          ...toRow(row, { now: options.now, acquiredStages: acquired.get(row.student.id) }),
+          ...toRow(row, { now: options.now, coverage: coverage.get(row.student.id) }),
           renewalPending: grouped.renewals.has(id),
           materialDue: materials.find((book) => book.status === "ACQUIRE")?.name ?? null,
           materialOutlook: materials,

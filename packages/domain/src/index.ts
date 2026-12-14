@@ -166,6 +166,8 @@ export {
 export {
   MATERIAL_REMINDER_DAYS,
   materialReminderState,
+  materialSalePaid,
+  type MaterialSaleInstallment,
   stageMaterialAttention,
 } from "./material-reminder.js";
 export {

@@ -3,7 +3,14 @@ import { ACADEMIC_COMPETENCES, ACADEMIC_PASS_SCORE, MATERIAL_REMINDER_DAYS } fro
 
 export type MaterialOutlook = {
   enrollmentId: string;
-  status: "ACQUIRE" | "ACQUIRED" | "REPEAT" | "LATER" | "NO_PLAN" | "TRACK_END";
+  status:
+    | "ACQUIRE"
+    | "ACQUIRED"
+    | "AWAITING_PAYMENT"
+    | "REPEAT"
+    | "LATER"
+    | "NO_PLAN"
+    | "TRACK_END";
   name: string | null;
   code: string | null;
   stageId: string | null;
@@ -26,11 +33,8 @@ export function enrollmentMaterialOutlook(studentId: Prisma.Sql): Prisma.Sql {
           OR (grade.decision IS DISTINCT FROM 'APPROVED' AND COALESCE(grade.low, false))
         ) THEN 'REPEAT'
         WHEN successor.id IS NULL THEN 'TRACK_END'
-        WHEN EXISTS (
-          SELECT 1 FROM "Contract" c JOIN "Order" o ON o.contract_id=c.id JOIN "MaterialOrder" m ON m.order_id=o.id
-          WHERE c.student_id=e.student_id AND c.deleted_at IS NULL AND o.deleted_at IS NULL AND o.cancelled_at IS NULL
-            AND (m.stage_id=successor.id OR EXISTS (SELECT 1 FROM "MaterialOrderItem" i WHERE i.order_id=o.id AND i.stage_id=successor.id))
-        ) THEN 'ACQUIRED'
+        WHEN sale.paid THEN 'ACQUIRED'
+        WHEN sale.sold THEN 'AWAITING_PAYMENT'
         WHEN plan.id IS NULL THEN 'NO_PLAN'
         WHEN plan.planned_end_on > params.today + ${MATERIAL_REMINDER_DAYS}::int THEN 'LATER'
         ELSE 'ACQUIRE'
@@ -61,6 +65,29 @@ export function enrollmentMaterialOutlook(studentId: Prisma.Sql): Prisma.Sql {
     LEFT JOIN "Stage" successor ON successor.id=COALESCE(
       NULLIF(destination.stage_id, pg.stage_id),
       (SELECT st.id FROM "Stage" st WHERE st.track_id=current_stage.track_id AND st.sequence>current_stage.sequence AND st.deleted_at IS NULL ORDER BY st.sequence LIMIT 1))
+    -- Same rule as materialSalePaid: a receivable only plans the payment. The book is acquired once
+    -- any installment received a net payment, or when nothing is left to collect.
+    LEFT JOIN LATERAL (
+      SELECT count(*) > 0 AS sold, COALESCE(bool_or(paid.settled), false) AS paid
+      FROM "Contract" c JOIN "Order" o ON o.contract_id=c.id JOIN "MaterialOrder" m ON m.order_id=o.id
+      CROSS JOIN LATERAL (
+        SELECT COALESCE(bool_or(line.net > 0), false)
+          OR COALESCE(bool_and(line.waived OR line.amount <= 0), true) AS settled
+        FROM (
+          SELECT inst.amount_cents AS amount, inst.waived_at IS NOT NULL AS waived,
+            COALESCE((
+              SELECT sum(pa.amount_cents - COALESCE((
+                SELECT sum(ra.amount_cents) FROM payment_reversal_allocations ra
+                JOIN payment_reversals pr ON pr.id=ra.payment_reversal_id AND pr.deleted_at IS NULL
+                WHERE ra.payment_allocation_id=pa.id AND ra.deleted_at IS NULL), 0))
+              FROM "PaymentAllocation" pa JOIN "PaymentEntry" pe ON pe.id=pa.payment_entry_id AND pe.deleted_at IS NULL
+              WHERE pa.installment_id=inst.id AND pa.deleted_at IS NULL), 0) AS net
+          FROM "Installment" inst WHERE inst.order_id=o.id AND inst.deleted_at IS NULL
+        ) line
+      ) paid
+      WHERE c.student_id=e.student_id AND c.deleted_at IS NULL AND o.deleted_at IS NULL AND o.cancelled_at IS NULL
+        AND (m.stage_id=successor.id OR EXISTS (SELECT 1 FROM "MaterialOrderItem" i WHERE i.order_id=o.id AND i.stage_id=successor.id))
+    ) sale ON true
     WHERE e.student_id=${studentId} AND e.deleted_at IS NULL AND cl.deleted_at IS NULL
       AND e.entry_date <= params.today AND (e.exit_date IS NULL OR e.exit_date > params.today)
   `;
