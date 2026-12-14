@@ -106,8 +106,8 @@ export function fixedReply(message: ChatUIMessage): "refusal" | "gap" | null {
   );
   const [part] = answers;
   if (!part || answers.length !== 1) return null;
-  const block =
-    part.type === "text" ? part : part.data.blocks.length === 1 ? part.data.blocks[0] : null;
+  if (part.type === "data-blocks" && part.data.blocks.length !== 1) return null;
+  const block = part.type === "text" ? part : part.data.blocks[0];
   if (block?.type !== "text") return null;
   if (block.text === copyPt.chatRevenueRefusal) return "refusal";
   if (block.text === copyPt.chatCatalogGap) return "gap";

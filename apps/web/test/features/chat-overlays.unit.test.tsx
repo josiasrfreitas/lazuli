@@ -612,28 +612,31 @@ void it("marks the lab textarea invalid and preserves line breaks on paste", asy
   );
 });
 
-void it("renders only exact standalone gap and refusal replies as fixed notes in either format", async () => {
+async function checkReply(text: string, check: (host: HTMLElement) => void): Promise<void> {
   const { LabMessage } = await import("../../src/features/chat-lab/chat-lab-page.js");
   const base = { id: "reply", role: "assistant" as const };
-  for (const sentence of ["Ainda não tenho esse recorte.", "Sem acesso aos dados financeiros."]) {
-    for (const text of [sentence, sentence + " R$ 123"]) {
-      const block = { type: "text" as const, text };
-      for (const part of [block, { type: "data-blocks" as const, data: { blocks: [block] } }]) {
-        await renderChat(<LabMessage message={{ ...base, parts: [part] }} />, (host) => {
-          const note = host.querySelector('[role="note"]');
-          if (text !== sentence) {
-            // Free text already accepts numbers. Classification must not hide them.
-            assert.equal(note, null);
-            assert.ok(host.textContent?.includes(text));
-          } else {
-            assert.ok(note);
-            if (sentence === "Ainda não tenho esse recorte.")
-              assert.equal(note.textContent, sentence);
-            else assert.match(note.textContent ?? "", /Seu perfil não tem acesso/u);
-            assert.equal(host.querySelectorAll("p").length, note.querySelectorAll("p").length);
-          }
-        });
-      }
-    }
+  const block = { type: "text" as const, text };
+  for (const part of [block, { type: "data-blocks" as const, data: { blocks: [block] } }]) {
+    await renderChat(<LabMessage message={{ ...base, parts: [part] }} />, check);
   }
+}
+
+async function checkFixedReply(sentence: string, expected: RegExp): Promise<void> {
+  await checkReply(sentence, (host) => {
+    const note = host.querySelector('[role="note"]');
+    assert.ok(note);
+    assert.match(note.textContent ?? "", expected);
+    assert.equal(host.querySelectorAll("p").length, note.querySelectorAll("p").length);
+  });
+  // Free text already accepts numbers. Classification must not hide them.
+  const extra = sentence + " R$ 123";
+  await checkReply(extra, (host) => {
+    assert.equal(host.querySelector('[role="note"]'), null);
+    assert.ok(host.textContent?.includes(extra));
+  });
+}
+
+void it("renders only exact standalone gap and refusal replies as fixed notes in either format", async () => {
+  await checkFixedReply("Ainda não tenho esse recorte.", /^Ainda não tenho esse recorte\.$/u);
+  await checkFixedReply("Sem acesso aos dados financeiros.", /Seu perfil não tem acesso/u);
 });
