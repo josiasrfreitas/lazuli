@@ -1,6 +1,7 @@
 "use client";
 
 import { Button } from "@lazuli/ui/components/button";
+import type { RouterOutputs } from "@lazuli/api";
 import Link from "next/link";
 import { lazy, Suspense, useState, type ReactElement } from "react";
 import { trpc } from "~/lib/trpc";
@@ -34,25 +35,16 @@ const ChatHome = lazy(() =>
   import("../chat-home").then(({ ChatHome: Component }) => ({ default: Component })),
 );
 
-export function Landing({
-  person,
-  arriving,
-}: {
-  person: HomePerson;
-  arriving: boolean;
-}): ReactElement {
-  const hydrated = useHydrated();
-  const status = trpc.chat.status.useQuery(undefined, { enabled: person.role === "SYSTEM_ADMIN" });
-  const admitted = person.role === "SYSTEM_ADMIN" && status.data?.systemAdmin === true;
-  const [overview, setOverview] = useState(false);
-  const chat = admitted && !overview;
-  const models = trpc.chat.models.useQuery(undefined, { enabled: chat });
+function useKit(
+  person: HomePerson,
+  { chat, editing, onDone }: { chat: boolean; editing: boolean; onDone: () => void },
+): HomeKit {
   const pending = usePendingState({ enabled: true, today: person.today });
   const handle = useHomePreferences({
     personId: `${person.personId}:${person.role}`,
     role: person.role,
   });
-  const [editing, setEditing] = useState(false);
+
   const listing = useListing();
   const year = Number.parseInt(person.today, 10);
   const kit: HomeKit = {
@@ -67,10 +59,40 @@ export function Landing({
       today: person.today,
       currentYear: year,
     },
-    bar: editing ? (
-      <PersonalizeBar handle={handle} onDone={() => setEditing(false)} periodsEnabled={!chat} />
-    ) : null,
+    bar: editing ? <PersonalizeBar handle={handle} onDone={onDone} periodsEnabled={!chat} /> : null,
   };
+  return kit;
+}
+
+function isReady(state: {
+  hydrated: boolean;
+  checkChat: boolean;
+  statusPending: boolean;
+  chat: boolean;
+  modelsPending: boolean;
+}): boolean {
+  return (
+    state.hydrated &&
+    !(state.checkChat && state.statusPending) &&
+    !(state.chat && state.modelsPending)
+  );
+}
+
+export function Landing({
+  person,
+  arriving,
+}: {
+  person: HomePerson;
+  arriving: boolean;
+}): ReactElement {
+  const hydrated = useHydrated();
+  const status = trpc.chat.status.useQuery(undefined, { enabled: person.role === "SYSTEM_ADMIN" });
+  const admitted = person.role === "SYSTEM_ADMIN" && status.data?.systemAdmin === true;
+  const [overview, setOverview] = useState(false);
+  const chat = admitted && !overview;
+  const models = trpc.chat.models.useQuery(undefined, { enabled: chat });
+  const [editing, setEditing] = useState(false);
+  const kit = useKit(person, { chat, editing, onDone: () => setEditing(false) });
   const actions = (
     <>
       {admitted ? (
@@ -78,73 +100,106 @@ export function Landing({
           {chat ? copyPt.overview : copyPt.chatElementsConversationLabel}
         </Button>
       ) : null}
-      <Link prefetch={false} className="text-caption hover:underline" href="/?painel=1">
+      <Link prefetch={false} className="text-sm hover:underline" href="/?painel=1">
         {copyPt.indicators}
       </Link>
       <PersonalizeButton editing={editing} onToggle={() => setEditing((current) => !current)} />
     </>
   );
-  const ready =
-    hydrated &&
-    !(person.role === "SYSTEM_ADMIN" && status.isPending) &&
-    !(chat && models.isPending);
+  const ready = isReady({
+    hydrated,
+    checkChat: person.role === "SYSTEM_ADMIN",
+    statusPending: status.isPending,
+    chat,
+    modelsPending: models.isPending,
+  });
   return (
     <>
       <HomeArrival enabled={arriving} ready={ready} />
       <div className={styles.root} data-page-scroll="internal" data-home-content>
-        {!ready ? (
-          <ViewLoading />
-        ) : chat && status.data ? (
-          <Suspense fallback={<ViewLoading />}>
-            <ChatHome
-              name={person.name}
-              personId={person.personId}
-              role={person.role}
-              viewAs="dev"
-              configured={status.data.configured}
-              defaultModelId={status.data.defaultModelId}
-              models={models.data ?? []}
-              hiddenSuggestions={handle.preferences.hiddenSuggestions}
-              onToggleSuggestion={suggestionToggle(handle, editing)}
-              extras={{ pin: (message) => pinControl(handle, message) }}
-              frame={({ newConversation, body }) => (
-                <InicioFrame
-                  context={person.todayLabel}
-                  actions={
-                    <>
-                      {actions}
-                      {newConversation}
-                    </>
-                  }
-                  editing={kit.groupEditing}
-                  pendingEnabled={false}
-                  pendingState={pending}
-                  preferences={handle.preferences}
-                  today={person.today}
-                >
-                  {kit.bar}
-                  {body}
-                </InicioFrame>
-              )}
-            />
-          </Suspense>
-        ) : (
-          <HomeFrame
-            actions={actions}
-            context={greetingContext(person)}
-            kit={kit}
+        {ready ? (
+          <Content
             person={person}
-            withPending={framesPending(HOME_COMPOSITION)}
-          >
-            {(openPending) => (
-              <>
-                {status.isError ? <p role="alert">{copyPt.inicioChatStatusFailed}</p> : null}
-                <HomeBody alternative={HOME_COMPOSITION} kit={kit} onOpenPending={openPending} />
-              </>
-            )}
-          </HomeFrame>
+            kit={kit}
+            actions={actions}
+            failed={status.isError}
+            chat={chat ? status.data : undefined}
+            models={models.data ?? []}
+          />
+        ) : (
+          <ViewLoading />
         )}
       </div>
     </>
+  );
+}
+
+function Content({
+  person,
+  kit,
+  actions,
+  failed,
+  chat,
+  models,
+}: {
+  person: HomePerson;
+  kit: HomeKit;
+  actions: ReactElement;
+  failed: boolean;
+  chat: RouterOutputs["chat"]["status"] | undefined;
+  models: RouterOutputs["chat"]["models"];
+}): ReactElement {
+  const { handle, editing, pending } = kit;
+  if (chat)
+    return (
+      <Suspense fallback={<ViewLoading />}>
+        <ChatHome
+          name={person.name}
+          personId={person.personId}
+          role={person.role}
+          viewAs="dev"
+          configured={chat.configured}
+          defaultModelId={chat.defaultModelId}
+          models={models}
+          hiddenSuggestions={handle.preferences.hiddenSuggestions}
+          onToggleSuggestion={suggestionToggle(handle, editing)}
+          extras={{ pin: (message) => pinControl(handle, message) }}
+          frame={({ newConversation, body }) => (
+            <InicioFrame
+              context={person.todayLabel}
+              actions={
+                <>
+                  {actions}
+                  {newConversation}
+                </>
+              }
+              editing={kit.groupEditing}
+              pendingEnabled={false}
+              pendingState={pending}
+              preferences={handle.preferences}
+              today={person.today}
+            >
+              {kit.bar}
+              {body}
+            </InicioFrame>
+          )}
+        />
+      </Suspense>
+    );
+  return (
+    <HomeFrame
+      actions={actions}
+      context={greetingContext(person)}
+      kit={kit}
+      person={person}
+      withPending={framesPending(HOME_COMPOSITION)}
+    >
+      {(openPending) => (
+        <>
+          {failed ? <p role="alert">{copyPt.inicioChatStatusFailed}</p> : null}
+          <HomeBody alternative={HOME_COMPOSITION} kit={kit} onOpenPending={openPending} />
+        </>
+      )}
+    </HomeFrame>
   );
 }
