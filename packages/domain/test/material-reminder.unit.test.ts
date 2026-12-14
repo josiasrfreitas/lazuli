@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import {
+  type MaterialSaleInstallment,
   materialReminderState,
   materialSalePaid,
   stageMaterialAttention,
@@ -30,12 +31,14 @@ void it("does not ask to buy a book already included, or when staying in the sam
   assert.equal(stageMaterialAttention({ ...base, plannedEndOn: null }), null);
 });
 
+function line(
+  netPaidCents: number,
+  extra: { amountCents?: number; waived?: boolean } = {},
+): MaterialSaleInstallment {
+  return { amountCents: 36720, waived: false, ...extra, netPaidCents };
+}
+
 void it("counts a book as acquired only once its receivable received money", () => {
-  const line = (netPaidCents: number, extra: { amountCents?: number; waived?: boolean } = {}) => ({
-    amountCents: extra.amountCents ?? 36720,
-    waived: extra.waived ?? false,
-    netPaidCents,
-  });
   assert.equal(materialSalePaid([line(0), line(0)]), false, "open");
   assert.equal(materialSalePaid([line(10000), line(0)]), true, "partially paid");
   assert.equal(materialSalePaid([line(36720), line(36720)]), true, "settled");
