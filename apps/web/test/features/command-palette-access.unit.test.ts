@@ -31,6 +31,7 @@ void describe("command palette by profile", () => {
   void it("offers ADMIN every page and student destination it offered before", () => {
     assert.deepEqual(pageHrefs("ADMIN"), [
       "/",
+      "/analytics",
       "/pedagogico/analytics",
       "/alunos",
       "/professores",

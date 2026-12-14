@@ -1,8 +1,38 @@
 # Início and Analytics workshop
 
-Status: **decisão do dono: pendente**. Part of issue #365. Three structurally different
-alternatives are browsable at `/laboratorio/inicio` (SYSTEM_ADMIN only). Fictional data only: no
-model calls, no new API procedures, no migrations. Nothing here is the shipped Início.
+Status: **decidido pelo dono em 14/12/2026: alternativa A · "Conversa ao centro"**. Part of issue
+#365. Three structurally different alternatives are browsable at `/laboratorio/inicio`
+(SYSTEM_ADMIN only). Fictional data only: no model calls, no new API procedures, no migrations.
+Nothing here is the shipped Início.
+
+## Decisão
+
+On 14/12/2026 the owner chose **alternative A · "Conversa ao centro"**, with certainty, for all
+three screens: Início with chat, Início without chat, and Analytics.
+
+- **Chosen:** A's single centred column for the chat, Pendências as a button with a count that
+  opens a side panel (a bottom sheet on a narrow screen), a grid of view cards without chat, and
+  underline tabs for the Analytics modules.
+- **Discarded:** B · "Relatório em faixas" (the workshop's recommendation) and C · "Mesa
+  dividida". Their code stays in the workshop until a later cleanup.
+- **A's known costs, and how the build mitigates them:** charts capped by the 48rem column apply
+  to the chat only; the Analytics page lays its cards out over the page's width (one to three
+  columns, up to 112rem). Pendências being one click away is for the Início slice to mitigate
+  inside A, keeping the count and the gold dot on the button.
+
+The open questions below have no owner answer yet. The first Analytics build (pull request for
+issue #365) defaults to these **assumptions, not owner decisions**:
+
+- Coordenação and a "Cobrança" slice: the page follows what `catalog.list` allows. Today
+  `parcelas_vencidas` requires only `contracts-receivables`, so Coordenação sees the Financeiro
+  module with the overdue instalments list alone, without totals. The workshop suggested "no";
+  withholding it would need a catalog or capability change, not a page rule.
+- Analytics remembers the last module and period per person, in local storage.
+- A refusal names the Administração and offers no request-access path.
+
+The first build lives at `/analytics`, beside Início in the navigation group without a label
+(menu A). See `apps/web/src/features/analytics/` and the shared block renderer in
+`apps/web/src/features/catalog-blocks/`.
 
 ## Settled by the owner before the workshop
 
@@ -137,7 +167,8 @@ selected one. Analytics adds the module switch and period control to the pane.
 
 ## Recommendation
 
-**B for Início, with C's view list for Analytics** — subject to the owner's choice.
+**B for Início, with C's view list for Analytics** — subject to the owner's choice. Not followed:
+the owner chose A on 14/12/2026 (see Decisão).
 
 - Pendências is operational work. B keeps it visible without stealing the main view, and that
   matches the owner's decision to keep it inside the chat view.
@@ -171,9 +202,8 @@ Still missing:
 - Weekly usage per person: the percentage for everyone; cost and tokens only for SYSTEM_ADMIN.
 - The model list with relative multipliers.
 - Clearing the single conversation.
-- Fixed views mapped onto catalog items with a period input, listed per profile through the
-  catalog's `list`. The workshop's 13 fictional views must be cut down to what the 14 trusted
-  items actually cover.
+- ~~Fixed views mapped onto catalog items with a period input, listed per profile through the
+  catalog's `list`.~~ Built on `/analytics` (issue #365): eleven views over the trusted items.
 - The export job itself: a "Baixar planilha" request that passes `exportAccess`, crosses the worker
   boundary, re-runs the item and calls `buildChartWorkbook`. The result is a private file with a
   short-lived link.

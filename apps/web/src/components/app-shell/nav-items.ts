@@ -47,7 +47,10 @@ export const NAV_SECTIONS: readonly NavSection[] = [
   {
     id: "primary",
     label: null,
-    items: [{ href: "/", label: copyPt.home, icon: Home }],
+    items: [
+      { href: "/", label: copyPt.home, icon: Home },
+      { href: "/analytics", label: copyPt.analytics, icon: ChartNoAxesCombined },
+    ],
   },
   {
     id: "pedagogico",

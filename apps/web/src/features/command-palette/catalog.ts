@@ -14,6 +14,7 @@ const ALIASES: Record<string, string[]> = {
   "/turmas": ["turma", "classes", "grupos"],
   "/aulas": ["aula", "calendario", "atendimentos", "agenda", "horarios"],
   "/turmas/formacao": ["organizar semestre", "alocacao"],
+  "/analytics": ["indicadores", "graficos", "relatorios", "pedagogico", "financeiro"],
   "/financeiro": ["financeiro", "financas", "visao geral", "financeira"],
   "/recebiveis": [
     "receber",
