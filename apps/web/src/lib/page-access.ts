@@ -19,6 +19,7 @@ import {
  */
 /** The teacher record: registration data and the metrics that expose a teacher. */
 export const TEACHER_RECORD = ["staff-records", "teacher-performance"] as const;
+const STAFF_RECORDS = requires("staff-records");
 
 export const PAGE_ACCESS = {
   "/": ADMINISTRATIVE,
@@ -37,7 +38,8 @@ export const PAGE_ACCESS = {
   "/aulas/calendario-workshop": ADMINISTRATIVE,
   "/avaliacoes": ADMINISTRATIVE_AND_TEACHER,
   "/avaliacoes/lancar": ADMINISTRATIVE_AND_TEACHER,
-  "/colaboradores": requires("staff-records"),
+  "/colaboradores": STAFF_RECORDS,
+  "/colaboradores/[id]": STAFF_RECORDS,
   "/comercial/analytics": ADMINISTRATIVE,
   "/configuracoes/presenca": ADMINISTRATIVE,
   "/contratos": requires("contracts-receivables"),
