@@ -3,17 +3,35 @@ import { canonical, type FactRequest } from "./request.js";
 export function selectedFacts(input: FactRequest): Fact[] {
   return facts.filter((fact) => fact.measures.some((item) => input.measures.includes(item.name)));
 }
+export function isSnapshot(source: Fact): boolean {
+  return source.name === "aluno" || source.name === "interessado";
+}
 export function supported(input: FactRequest): boolean {
   const selected = [...input.measures, ...input.groupBy];
   if (input.sort && !selected.includes(input.sort.column)) return false;
   if (input.measures.includes("parcela.ticket") && !input.groupBy.includes("mes")) return false;
   const sources = selectedFacts(input);
   if (!matches(input.facts, sources)) return false;
+  if (sources.some((source) => isSnapshot(source))) return snapshotSupported(input, sources);
+  return eventSupported(input, sources);
+}
+function eventSupported(input: FactRequest, sources: Fact[]): boolean {
   if (input.filters.length > 0) {
     if (!sources.some((source) => source.name === "parcela")) return false;
     // A scalar aggregate always produces a row, even if no charge matches the predicate.
     if (sources.length > 1 && input.groupBy.length === 0) return false;
   }
+  return supportsGroups(input, sources);
+}
+function snapshotSupported(input: FactRequest, sources: Fact[]): boolean {
+  return (
+    !input.period &&
+    sources.length === 1 &&
+    input.filters.length === 0 &&
+    supportsGroups(input, sources)
+  );
+}
+function supportsGroups(input: FactRequest, sources: Fact[]): boolean {
   return sources.every((source) =>
     input.groupBy.every((key) => source.dimensions.some((item) => item.name === canonical(key))),
   );

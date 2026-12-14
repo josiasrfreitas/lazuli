@@ -86,6 +86,24 @@ void it("distinguishes the proposed indicators from similarly named screen metri
   assert.match(terms["Aprovado / reprovado / saiu"].description, /continuidade/u);
 });
 
+void it("restricts today's snapshots to administrative roles and refuses historical cuts", () => {
+  for (const measure of ["aluno.total", "interessado.alunos", "interessado.total"]) {
+    const input = { dataset: "recebiveis", groupBy: [], measures: [measure] };
+    const admin = { client: "chat", staffUser: staff("ADMIN") } as const;
+    for (const role of ["SECRETARY", "ADMIN", "COORDINATOR", "SYSTEM_ADMIN"] as const)
+      assert.deepEqual(validateFacts({ ...admin, staffUser: staff(role) }, input)?.measures, [
+        measure,
+      ]);
+    assert.equal(validateFacts({ ...admin, staffUser: staff("TEACHER") }, input), null);
+    for (const fields of [
+      { period: { from: "2020-01", to: "2020-01" } },
+      { groupBy: ["mes"] },
+      { groupBy: ["ano"] },
+      { measures: [measure, "parcela.saldo"] },
+    ])
+      assert.equal(validateFacts(admin, { ...input, ...fields }), null);
+  }
+});
 void it("applies the pedagogical and financial screen permissions to every selected measure", () => {
   const base = {
     dataset: "recebiveis",

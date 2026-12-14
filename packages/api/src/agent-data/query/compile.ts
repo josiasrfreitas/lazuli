@@ -1,12 +1,12 @@
 import { sql, type RawBuilder } from "kysely";
 import type { Row } from "../../catalog/definition.js";
 import { MAX_GROUPS } from "../../catalog/datasets/receivables.js";
-import { classAtDate, keys } from "../semantic/dimensions.js";
+import { ageToday, classAtDate, keys } from "../semantic/dimensions.js";
 import type { Fact } from "../semantic/facts/index.js";
 import type { FactScope } from "../semantic/facts/types.js";
 import { canonical, type FactRequest } from "./request.js";
+import { selectedFacts, isSnapshot } from "./plan.js";
 import { calculations } from "./calculations.js";
-import { selectedFacts } from "./plan.js";
 type Scope = Omit<FactScope, "request"> & { request: FactRequest };
 function groups(request: FactRequest): Map<string, RawBuilder<string>> {
   const result = new Map<string, RawBuilder<string>>();
@@ -24,7 +24,7 @@ function aggregate(
   scope: Scope & { partials: NonNullable<ReturnType<typeof calculations>>["partials"] },
 ): RawBuilder<Row> {
   const { request } = scope;
-  const dimensions = groups(request);
+  const dimensions = factGroups(fact, request);
   const columns = [...dimensions].map(
     ([name, expression]) => sql`${expression} as ${sql.id(name)}`,
   );
@@ -35,10 +35,11 @@ function aggregate(
     if (fact.measures.some((metric) => metric.name === part.measure.name))
       projection.push(sql`${part.expression} as ${sql.id(part.name)}`);
   }
-  const person = fact.name === "parcela" ? sql`event.payer_id` : sql`event.student_id`;
+  const person = identityKey(fact);
   projection.push(sql`count(distinct ${person})::int as ${sql.id("_size_" + fact.name)}`);
   const where = [sql`true`];
-  if (fact.name !== "parcela") where.push(sql`school.matches=1`);
+  const requiresEnrollment = needsEnrollment(fact);
+  if (requiresEnrollment) where.push(sql`school.matches=1`);
   if (dimensions.has("aluno")) where.push(sql`student.id is not null`);
   if (request.period)
     where.push(
@@ -46,10 +47,9 @@ function aggregate(
     );
   const group = columns.length > 0 ? sql`group by ${sql.join([...dimensions.values()])}` : sql``;
   const source = fact.source(scope);
-  const needClass =
-    fact.name !== "parcela" ||
-    ["turma", "estagio", "trilha", "faixa_etaria"].some((name) => dimensions.has(name));
-  const school = needClass ? sql`cross join lateral (${classAtDate()}) school` : sql``;
+  const school = needsClass(fact, dimensions)
+    ? sql`cross join lateral (${classAtDate()}) school`
+    : sql``;
   return sql<Row>`
     select ${sql.join([...columns, ...projection])}
     from ${source} left join "Student" student on student.id=event.student_id and student.deleted_at is null
@@ -106,4 +106,29 @@ function orderBy(
     order.unshift(sql`${sql.id(request.sort.column)} ${direction} nulls last`);
   }
   return order.length > 0 ? sql`order by ${sql.join(order)}` : sql``;
+}
+
+function factGroups(fact: Fact, request: FactRequest): Map<string, RawBuilder<string>> {
+  const dimensions = groups(request);
+  if (isSnapshot(fact) && dimensions.has("faixa_etaria")) dimensions.set("faixa_etaria", ageToday);
+  if (fact.name === "interessado" && dimensions.has("estagio")) {
+    dimensions.set("estagio", sql<string>`coalesce(event.estagio,'Sem estágio definido')`);
+    dimensions.set("stage_id", sql<string>`coalesce(event.stage_id::text,'')`);
+  }
+  return dimensions;
+}
+function needsClass(fact: Fact, dimensions: Map<string, RawBuilder<string>>): boolean {
+  return (
+    needsEnrollment(fact) ||
+    (fact.name !== "interessado" &&
+      (["turma", "estagio", "trilha", "situacao_turma"].some((name) => dimensions.has(name)) ||
+        (fact.name === "parcela" && dimensions.has("faixa_etaria"))))
+  );
+}
+function identityKey(fact: Fact): RawBuilder<string | null> {
+  if (fact.name === "interessado") return sql`coalesce(event.student_id,event.id)`;
+  return fact.name === "parcela" ? sql`event.payer_id` : sql`event.student_id`;
+}
+function needsEnrollment(fact: Fact): boolean {
+  return fact.name === "matricula" || fact.name === "chamada";
 }
