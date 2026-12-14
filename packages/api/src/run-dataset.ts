@@ -11,8 +11,9 @@ import type { CatalogResult, CatalogSession } from "./catalog/run.js";
 type Session = Pick<CatalogSession, "staffUser" | "client"> & { db: DatabaseClient; now?: Date };
 
 // A finance call cannot substitute an outer client, another transaction or a different request.
-const authorized = new WeakMap<object, DatasetRequest>();
-export function datasetRequestFor(transaction: object): DatasetRequest {
+type BoundDataset = { request: DatasetRequest; today: string };
+const authorized = new WeakMap<object, BoundDataset>();
+export function datasetRequestFor(transaction: object): BoundDataset {
   const request = authorized.get(transaction);
   if (!request) throw new Error("Dataset requires a bound read-only transaction");
   authorized.delete(transaction);
@@ -23,19 +24,20 @@ export async function runDataset(session: Session, input: JsonValue): Promise<Ca
   const legacy = validateDataset(session, input);
   const request = "status" in legacy ? validateFacts(session, input) : { ledger: legacy };
   if (!request) return { status: "invalid", message: "Consulta indisponível." };
+  const today = saoPauloDateOnly(session.now ?? new Date());
   try {
     return await withChatToolRead(session.db, async (tx) => {
       await tx.$executeRaw`SET LOCAL statement_timeout = '2s'`;
       if (!("ledger" in request)) {
         const rows = await readFacts({
           db: tx.$kysely,
-          today: saoPauloDateOnly(session.now ?? new Date()),
+          today,
           request,
         });
         return projectFacts(request, rows);
       }
       const { ledger } = request;
-      authorized.set(tx, ledger);
+      authorized.set(tx, { request: ledger, today });
       try {
         const rows = await finance(tx, session.staffUser!.id).receivablesDataset();
         return projectDataset(ledger, rows);

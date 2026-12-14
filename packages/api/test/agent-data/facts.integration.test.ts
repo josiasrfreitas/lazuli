@@ -121,66 +121,124 @@ async function seed(size = 5): Promise<{
   });
   return { classId, orders, ...ids };
 }
-void it("reconciles parcelas_vencidas, saldo_vencido, posicao_recebiveis and receita_mensal", async () => {
-  const { orders } = await seed();
+// The fixed items cover the whole school, so compare the change caused by our rows.
+async function overdueTotals(): Promise<{
+  amount: number;
+  count: number;
+  payers: number;
+  listed: number;
+  listedAmount: number;
+  balance: number;
+  overduePayers: number;
+  position: number;
+  recent: number;
+}> {
   const { rows } = await run(debt);
-  const listed = await fixed("parcelas_vencidas");
+  const listed = await fixed("parcelas_vencidas", { limit: 5000 });
   const [balance] = await fixed("saldo_vencido");
   const [position] = await fixed("posicao_recebiveis");
-  assert.deepEqual(rows, [
-    { "parcela.saldo": 975, "parcela.parcelas": 10, "parcela.pagadores": 5 },
-  ]);
-  assert.equal(listed.length, rows[0]!["parcela.parcelas"]);
-  assert.equal(
-    listed.reduce((sum, row) => sum + Number(row.saldo), 0),
-    balance?.saldo,
-  );
-  assert.equal(balance?.saldo, rows[0]!["parcela.saldo"]);
-  assert.equal(position?.vencido, balance?.saldo);
-  assert.equal(balance?.pagadores, rows[0]!["parcela.pagadores"]);
+  return {
+    amount: Number(rows[0]!["parcela.saldo"]),
+    count: Number(rows[0]!["parcela.parcelas"]),
+    payers: Number(rows[0]!["parcela.pagadores"]),
+    listed: listed.length,
+    listedAmount: listed.reduce((sum, row) => sum + Number(row.saldo), 0),
+    balance: Number(balance?.saldo),
+    overduePayers: Number(balance?.pagadores),
+    position: Number(position?.vencido),
+    recent: Number(position?.dias_1_7),
+  };
+}
+
+void it("reconciles parcelas_vencidas, saldo_vencido, posicao_recebiveis and receita_mensal", async () => {
+  await cleanup();
+  const before = await overdueTotals();
+  const { orders } = await seed();
+  const afterSeed = await overdueTotals();
+  assert.deepEqual(afterSeed, {
+    ...before,
+    amount: before.amount + 975,
+    count: before.count + 10,
+    payers: before.payers + 5,
+    listed: before.listed + 10,
+    listedAmount: before.listedAmount + 975,
+    balance: before.balance + 975,
+    overduePayers: before.overduePayers + 5,
+    position: before.position + 975,
+  });
   const monthly = await fixed("receita_mensal", { period });
   const derived = await run({
     dataset: "recebiveis",
     groupBy: ["mes"],
     period,
-    measures: ["parcela.previsto", "parcela.saldo", "parcela.ticket"],
+    measures: ["parcela.previsto", "parcela.saldo", "parcela.ticket", "parcela.pagadores"],
   });
   assert.deepEqual(
-    derived.rows,
-    monthly.map((row) => ({
-      mes: row.mes,
-      "parcela.previsto": row.previsto,
-      "parcela.saldo": row.em_aberto,
-      "parcela.ticket": Number(row.previsto) / orders.length,
-    })),
+    derived.rows.map((row) => row.mes),
+    monthly.map((row) => row.mes),
   );
+  for (const [index, row] of monthly.entries()) {
+    const values = derived.rows[index]!;
+    const payers = Number(values["parcela.pagadores"]);
+    assert.ok(payers >= orders.length);
+    assert.equal(values["parcela.previsto"], row.previsto);
+    assert.equal(values["parcela.saldo"], row.em_aberto);
+    assert.equal(values["parcela.ticket"], Math.round((Number(row.previsto) * 100) / payers) / 100);
+  }
   const id = orders[0]!.installmentIds[1]!;
   await db.installment.update({ where: { id }, data: { waivedAt: now, waivedReason: "teste" } });
   const afterWaiver = await run(debt);
   assert.deepEqual(afterWaiver.rows, [
-    { "parcela.saldo": 875, "parcela.parcelas": 9, "parcela.pagadores": 5 },
+    {
+      "parcela.saldo": before.amount + 875,
+      "parcela.parcelas": before.count + 9,
+      "parcela.pagadores": before.payers + 5,
+    },
   ]);
 });
 for (const parent of ["order", "payer"] as const)
   void it("retains the documented deleted " + parent + " discrepancy", async () => {
     await cleanup();
-    const order = await createInstallmentOrder({ dueDate: "2020-01-10" });
+    const before = await overdueTotals();
+    const order = await createInstallmentOrder({ dueDate: "2020-03-14" });
     const data = { deletedAt: now };
     await (parent === "order"
       ? db.order.update({ where: { id: order.orderId }, data })
       : db.payer.update({ where: { id: order.payerId }, data }));
-    const { rows } = await run(debt);
-    const [balance] = await fixed("saldo_vencido");
-    const listed = await fixed("parcelas_vencidas");
-    const [position] = await fixed("posicao_recebiveis");
-    assert.deepEqual(rows, [{ "parcela.saldo": 0, "parcela.parcelas": 0, "parcela.pagadores": 0 }]);
-    assert.equal(balance?.saldo, 0);
-    assert.deepEqual(
-      listed.map((row) => row.saldo),
-      [100],
-    );
-    assert.equal(position?.vencido, 100);
+    assert.deepEqual(await overdueTotals(), {
+      ...before,
+      listed: before.listed + 1,
+      listedAmount: before.listedAmount + 100,
+      position: before.position + 100,
+      recent: before.recent + 100,
+    });
   });
+
+void it("captures the current time once when a catalog request omits the clock", async (context) => {
+  await cleanup();
+  await createInstallmentOrder({ dueDate: "2020-03-14" });
+  context.mock.timers.enable({ apis: ["Date"], now });
+  const request = createCatalogClientForRequest({ db, staffUser: staff("ADMIN") });
+  context.mock.timers.setTime(new Date("2020-04-15T12:00:00Z").getTime());
+  for (const key of ["parcelas_vencidas", "posicao_recebiveis", "saldo_vencido"]) {
+    const result = await request.run(key);
+    assert.equal(result.status, "ok");
+    assert.deepEqual(result.rows, await fixed(key));
+  }
+});
+
+void it("uses the same São Paulo midnight for the legacy dataset and facts", async () => {
+  await cleanup();
+  const order = await createInstallmentOrder({ dueDate: today });
+  const filters = [overdue, { column: "pagador", operator: "eq", value: order.payerId }];
+  for (const measure of ["parcelas", "parcela.parcelas"]) {
+    const input = { ...debt, filters, measures: [measure] };
+    const sameDay = await run(input, new Date("2020-03-16T02:59:59Z"));
+    const nextDay = await run(input, new Date("2020-03-16T03:00:00Z"));
+    assert.equal(sameDay.rows[0]?.[measure], 0);
+    assert.equal(nextDay.rows[0]?.[measure], 1);
+  }
+});
 void it("reconciles confirmed marks with frequencia_turma and frequencia_semanal", async () => {
   await seed();
   const measures = ["chamada.presencas", "chamada.marcacoes", "chamada.frequencia"];
@@ -331,7 +389,13 @@ void it("keeps the chat billing alias and restricts mixed student results to mat
 
 void it("rejects mixed filtered scalars and keeps a zero finance total and empty grouped result", async () => {
   const { orders } = await seed();
-  const paid = { ...debt, filters: [{ column: "situacao", operator: "eq", value: "PAID" }] };
+  const paid = {
+    ...debt,
+    filters: [
+      { column: "situacao", operator: "eq", value: "PAID" },
+      { column: "pagador", operator: "eq", value: orders[0]!.payerId },
+    ],
+  };
   const mixed = { ...paid, measures: [...debt.measures, "chamada.frequencia", "matricula.ativos"] };
   const result = await runDataset({ db, client: "chat", staffUser: staff("ADMIN") }, mixed);
   assert.equal(result.status, "invalid");
@@ -510,7 +574,7 @@ void it("keeps private student groups byte-identical to an empty database for th
       datasetStep({ groupBy: input.groupBy, measures: input.measures }, { input: 10, output: 5 }),
     ]);
     const views: string[] = [];
-    store.dataset = async (staffUser, raw) => {
+    store.dataset = async ({ staffUser }, raw) => {
       const result = await runDataset({ db, client: "chat", staffUser, now }, raw);
       assert.equal(result.status, "ok");
       assert.equal(result.rows.length, expected);

@@ -61,8 +61,10 @@ export type OverdueListResult = {
   rows: OverdueListRow[];
 };
 
-export async function receivablesSnapshot(database: FinanceDatabase): Promise<ReceivablesSnapshot> {
-  const now = new Date();
+export async function receivablesSnapshot(
+  database: FinanceDatabase,
+  now: Date,
+): Promise<ReceivablesSnapshot> {
   const installments = await loadSnapshotInstallments(database);
   const ledgers = deriveInstallmentLedgers({
     installments: installments.map((installment) => ({ ...installment, orderCancelledAt: null })),
@@ -81,8 +83,11 @@ export async function receivablesSnapshot(database: FinanceDatabase): Promise<Re
   });
 }
 
-export async function overdueList(database: FinanceDatabase): Promise<OverdueListResult> {
-  const derivedInstallments = await loadDerivedReceivablesInstallments(database);
+export async function overdueList(
+  database: FinanceDatabase,
+  now: Date,
+): Promise<OverdueListResult> {
+  const derivedInstallments = await loadDerivedReceivablesInstallments(database, now);
 
   const overdueInstallments = derivedInstallments.filter(
     (installment) =>
@@ -105,7 +110,7 @@ export async function overdueList(database: FinanceDatabase): Promise<OverdueLis
 
 async function loadDerivedReceivablesInstallments(
   database: FinanceDatabase,
-  now: Date = new Date(),
+  now: Date,
 ): Promise<DerivedReceivablesInstallment[]> {
   const installments = await loadActiveOrderInstallments(database);
 
