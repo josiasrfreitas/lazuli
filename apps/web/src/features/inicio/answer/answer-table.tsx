@@ -44,6 +44,37 @@ function sorted(rows: readonly Row[], sortBy: TableBlock["sortBy"]): Row[] {
   });
 }
 
+function AnswerRows({
+  rows,
+  shown,
+}: {
+  rows: readonly Row[];
+  shown: readonly ResultColumn[];
+}): ReactElement {
+  return (
+    <TableBody>
+      {rows.map((row, index) => (
+        <TableRow key={`${String(row[shown[0]?.name ?? ""])}-${index}`}>
+          {shown.map((column) => {
+            const text = formatValue({ value: row[column.name] ?? null, type: column.type });
+            return NUMERIC.has(column.type) ? (
+              <TableCell className="text-right tabular-nums" key={column.name}>
+                {text}
+              </TableCell>
+            ) : (
+              <TableCell key={column.name}>
+                <span className={styles.cellText} title={text}>
+                  {text}
+                </span>
+              </TableCell>
+            );
+          })}
+        </TableRow>
+      ))}
+    </TableBody>
+  );
+}
+
 export function AnswerTable({
   block,
   columns,
@@ -62,14 +93,14 @@ export function AnswerTable({
   const visible = open ? body : body.slice(0, PREVIEW_ROWS);
   const more = body.length - PREVIEW_ROWS;
   return (
-    <div className={cn("grid gap-2", motion.rows)}>
-      <TableContainer className={cn(open && styles.tableOpen)} id={regionId}>
+    <div className={cn("grid gap-2", motion.rows, styles.table)} data-open={open}>
+      <TableContainer id={regionId}>
         <Table
           aria-label={label}
           className={cn(shown.length <= NARROW_COLUMNS && "min-w-0")}
           density="compact"
         >
-          <TableHeader className={styles.stickyHead}>
+          <TableHeader>
             <TableRow>
               {shown.map((column) => (
                 <TableHead
@@ -81,26 +112,7 @@ export function AnswerTable({
               ))}
             </TableRow>
           </TableHeader>
-          <TableBody>
-            {visible.map((row, index) => (
-              <TableRow key={`${String(row[shown[0]?.name ?? ""])}-${index}`}>
-                {shown.map((column) => {
-                  const text = formatValue({ value: row[column.name] ?? null, type: column.type });
-                  return NUMERIC.has(column.type) ? (
-                    <TableCell className="text-right tabular-nums" key={column.name}>
-                      {text}
-                    </TableCell>
-                  ) : (
-                    <TableCell key={column.name}>
-                      <span className={styles.cellText} title={text}>
-                        {text}
-                      </span>
-                    </TableCell>
-                  );
-                })}
-              </TableRow>
-            ))}
-          </TableBody>
+          <AnswerRows rows={visible} shown={shown} />
         </Table>
       </TableContainer>
       {more > 0 ? (

@@ -1,5 +1,6 @@
 "use client";
 
+import copyPt from "../../../i18n/pt";
 import type { ChatUIMessage } from "@lazuli/api";
 import {
   Alert,
@@ -90,14 +91,7 @@ export function HomeTranscript({
             {status === "submitted" ? (
               <MessageScrollerItem>
                 <Entering>
-                  <Trace>
-                    <TraceLine role="status" status="running">
-                      <TraceIcon>
-                        <LoaderCircle className="animate-spin motion-reduce:animate-none" />
-                      </TraceIcon>
-                      <TraceTitle>{labCopy.thinking}</TraceTitle>
-                    </TraceLine>
-                  </Trace>
+                  <Thinking />
                 </Entering>
               </MessageScrollerItem>
             ) : null}
@@ -111,17 +105,7 @@ export function HomeTranscript({
             {error && !refusal ? (
               <MessageScrollerItem>
                 <Entering>
-                  <Alert variant="destructive">
-                    <AlertContent>
-                      <AlertTitle>{labCopy.requestFailed}</AlertTitle>
-                      <AlertDescription>{error.message}</AlertDescription>
-                    </AlertContent>
-                    <AlertAction>
-                      <Button onClick={onRetry} size="sm" variant="secondary">
-                        {labCopy.retry}
-                      </Button>
-                    </AlertAction>
-                  </Alert>
+                  <RequestFailed error={error} onRetry={onRetry} />
                 </Entering>
               </MessageScrollerItem>
             ) : null}
@@ -130,6 +114,35 @@ export function HomeTranscript({
         <MessageScrollerButton aria-label={elementsCopy.scrollToEnd} />
       </MessageScroller>
     </MessageScrollerProvider>
+  );
+}
+
+function Thinking(): ReactElement {
+  return (
+    <Trace>
+      <TraceLine role="status" status="running">
+        <TraceIcon>
+          <LoaderCircle className="animate-spin motion-reduce:animate-none" />
+        </TraceIcon>
+        <TraceTitle>{labCopy.thinking}</TraceTitle>
+      </TraceLine>
+    </Trace>
+  );
+}
+
+function RequestFailed({ error, onRetry }: { error: Error; onRetry: () => void }): ReactElement {
+  return (
+    <Alert variant="destructive">
+      <AlertContent>
+        <AlertTitle>{labCopy.requestFailed}</AlertTitle>
+        <AlertDescription>{error.message}</AlertDescription>
+      </AlertContent>
+      <AlertAction>
+        <Button onClick={onRetry} size="sm" variant="secondary">
+          {labCopy.retry}
+        </Button>
+      </AlertAction>
+    </Alert>
   );
 }
 
@@ -193,6 +206,12 @@ function Turn({
             </div>
           ) : null,
         )}
+        {message.parts.some((part) => part.type === "data-chart-placeholder") ? (
+          // After a reload the tab keeps no rows, only this note (as the shared transcript does).
+          <p className={`text-caption text-muted-foreground ${motion.status}`}>
+            {copyPt.chatAskAgain}
+          </p>
+        ) : null}
         <AnswerCard
           exportSlot={extras.exportSlot?.(message)}
           message={message}

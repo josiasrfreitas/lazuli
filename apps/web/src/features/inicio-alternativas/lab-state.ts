@@ -35,17 +35,19 @@ export type LabState = {
   bar: boolean;
 };
 
-function pick<T extends string>(options: readonly T[], value: string | null, fallback: T): T {
-  return options.find((option) => option === value) ?? fallback;
+type Choice<T extends string> = { options: readonly T[]; fallback: T };
+
+function pick<T extends string>(choice: Choice<T>, value: string | null): T {
+  return choice.options.find((option) => option === value) ?? choice.fallback;
 }
 
 export function readLabState(params: URLSearchParams): LabState {
   return {
-    alternative: pick(ALTERNATIVES, params.get("alt"), "painel"),
-    profile: pick(PROFILES, params.get("perfil"), "secretaria"),
+    alternative: pick({ options: ALTERNATIVES, fallback: "painel" }, params.get("alt")),
+    profile: pick({ options: PROFILES, fallback: "secretaria" }, params.get("perfil")),
     chat: params.get("chat") === "1",
     conversation: params.get("conversa") === "1",
-    scenario: pick(SCENARIOS, params.get("cenario"), "normal"),
+    scenario: pick({ options: SCENARIOS, fallback: "normal" }, params.get("cenario")),
     bar: params.get("barra") !== "0",
   };
 }

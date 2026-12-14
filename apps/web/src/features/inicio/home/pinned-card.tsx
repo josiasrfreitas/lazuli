@@ -147,6 +147,49 @@ function EditControls({
   );
 }
 
+type PinnedView = NonNullable<ReturnType<typeof pinnableById>>;
+type ViewData = ReturnType<typeof usePinnedViewResults>;
+
+function ViewPinBody({
+  view,
+  pin,
+  scenario,
+  data,
+}: {
+  view: PinnedView;
+  pin: Extract<Pin, { kind: "view" }>;
+  scenario: Results | undefined;
+  data: ViewData;
+}): ReactElement {
+  const chart = pin.size === "wide" ? "md" : "sm";
+  if (scenario)
+    return (
+      <AnswerBody
+        blocks={view.blocks}
+        chart={chart}
+        emptyWhen={copyPt.analyticsThisSemester}
+        keys={view.keys}
+        label={view.title}
+        results={scenario}
+        tables="with-chart-hidden"
+      />
+    );
+  if (data.state === "loading") return <ViewLoading chartHeight="sm" />;
+  if (data.state === "failed") return <ReadError onRetry={data.retry} />;
+  return (
+    <AnswerBody
+      blocks={view.blocks}
+      chart={chart}
+      emptyWhen={copyPt.analyticsThisSemester}
+      keys={view.keys}
+      label={view.title}
+      onRetry={data.retry}
+      results={data.results}
+      tables="with-chart-hidden"
+    />
+  );
+}
+
 function ViewPin({
   pin,
   context,
@@ -171,32 +214,6 @@ function ViewPin({
     currentYear: context.currentYear,
   })} · ${view.caption}`;
   const request = scenario ? null : viewExport({ id: pin.view, ...context, data });
-  const body = scenario ? (
-    <AnswerBody
-      blocks={view.blocks}
-      chart={pin.size === "wide" ? "md" : "sm"}
-      emptyWhen={copyPt.analyticsThisSemester}
-      keys={view.keys}
-      label={view.title}
-      results={scenario}
-      tables="with-chart-hidden"
-    />
-  ) : data.state === "loading" ? (
-    <ViewLoading chartHeight="sm" />
-  ) : data.state === "failed" ? (
-    <ReadError onRetry={data.retry} />
-  ) : (
-    <AnswerBody
-      blocks={view.blocks}
-      chart={pin.size === "wide" ? "md" : "sm"}
-      emptyWhen={copyPt.analyticsThisSemester}
-      keys={view.keys}
-      label={view.title}
-      onRetry={data.retry}
-      results={data.results}
-      tables="with-chart-hidden"
-    />
-  );
   return (
     <Frame
       action={request ? <CatalogExportButton header request={request} /> : null}
@@ -206,9 +223,48 @@ function ViewPin({
       pin={pin}
       title={view.title}
     >
-      {body}
+      <ViewPinBody data={data} pin={pin} scenario={scenario} view={view} />
     </Frame>
   );
+}
+
+type AnswerPinData = {
+  failed: boolean;
+  loading: boolean;
+  busy: boolean;
+  results: Record<string, CatalogResult>;
+  retry: () => void;
+};
+
+function useAnswerPinData(
+  pin: Extract<Pin, { kind: "answer" }>,
+  scenario: Results | undefined,
+): AnswerPinData {
+  const queries = trpc.useQueries((client) =>
+    scenario
+      ? []
+      : pin.reads.map((read) =>
+          client.catalog.run(
+            { key: read.key, input: read.input },
+            { placeholderData: keepPreviousData },
+          ),
+        ),
+  );
+  const results: Record<string, CatalogResult> = scenario ? { ...scenario } : {};
+  if (!scenario)
+    for (const [index, read] of pin.reads.entries()) {
+      const data = queries[index]?.data;
+      if (data) results[read.id] = data;
+    }
+  return {
+    failed: queries.some((query) => query.isError && query.data === undefined),
+    loading: !scenario && queries.some((query) => query.data === undefined),
+    busy: queries.some((query) => query.isFetching),
+    results,
+    retry: () => {
+      for (const query of queries) void query.refetch();
+    },
+  };
 }
 
 function AnswerPin({
@@ -220,52 +276,39 @@ function AnswerPin({
   context: PinContext;
   editing: PinEditing | null;
 }): ReactElement {
-  const scenario = context.scenario?.(pin);
-  const queries = trpc.useQueries((client) =>
-    scenario
-      ? []
-      : pin.reads.map((read) =>
-          client.catalog.run(
-            { key: read.key, input: read.input as never },
-            { placeholderData: keepPreviousData },
-          ),
-        ),
-  );
-  const failed = queries.some((query) => query.isError && query.data === undefined);
-  const loading = !scenario && queries.some((query) => query.data === undefined);
-  const results: Record<string, CatalogResult> = scenario ? { ...scenario } : {};
-  if (!scenario)
-    for (const [index, read] of pin.reads.entries()) {
-      const data = queries[index]?.data;
-      if (data) results[read.id] = data;
-    }
-  const retry = (): void => {
-    for (const query of queries) void query.refetch();
-  };
+  const data = useAnswerPinData(pin, context.scenario?.(pin));
   return (
     <Frame
-      busy={queries.some((query) => query.isFetching)}
+      busy={data.busy}
       editing={editing}
       meta={copyPt.inicioPinnedFromChat}
       pin={pin}
       title={pin.title}
     >
-      {failed ? (
-        <ReadError onRetry={retry} />
-      ) : loading ? (
-        <ViewLoading chartHeight="sm" />
-      ) : (
-        <AnswerBody
-          blocks={pin.blocks}
-          chart={pin.size === "wide" ? "md" : "sm"}
-          emptyWhen={copyPt.chatQueryPeriod}
-          label={pin.title}
-          onRetry={retry}
-          results={results}
-          tables="with-chart-hidden"
-        />
-      )}
+      <AnswerPinBody data={data} pin={pin} />
     </Frame>
+  );
+}
+
+function AnswerPinBody({
+  pin,
+  data,
+}: {
+  pin: Extract<Pin, { kind: "answer" }>;
+  data: AnswerPinData;
+}): ReactElement {
+  if (data.failed) return <ReadError onRetry={data.retry} />;
+  if (data.loading) return <ViewLoading chartHeight="sm" />;
+  return (
+    <AnswerBody
+      blocks={pin.blocks}
+      chart={pin.size === "wide" ? "md" : "sm"}
+      emptyWhen={copyPt.chatQueryPeriod}
+      label={pin.title}
+      onRetry={data.retry}
+      results={data.results}
+      tables="with-chart-hidden"
+    />
   );
 }
 

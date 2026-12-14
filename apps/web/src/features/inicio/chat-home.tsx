@@ -1,7 +1,7 @@
 "use client";
 
 import copyPt from "../../i18n/pt";
-import type { ChatModelId, ChatViewAsProfile } from "@lazuli/api";
+import type { ChatModelId, ChatUIMessage, ChatViewAsProfile } from "@lazuli/api";
 import type { StaffRole } from "@lazuli/auth/roles";
 import {
   Alert,
@@ -13,7 +13,7 @@ import {
 import { Button } from "@lazuli/ui/components/button";
 import { cn } from "@lazuli/ui/lib/utils";
 import { ArrowUpRight, Eye, EyeOff, SquarePen, TriangleAlert } from "lucide-react";
-import type { ReactElement, ReactNode } from "react";
+import { useEffect, useRef, type ReactElement, type ReactNode } from "react";
 
 import { useReachedLimit } from "~/features/chat-usage/chat-notice";
 
@@ -222,6 +222,52 @@ function warmAnswer(): void {
   );
 }
 
+/** The greeting while the conversation is empty, the transcript once it has begun. */
+function ChatTop({
+  chat,
+  name,
+  configured,
+  extras,
+}: {
+  chat: Session;
+  name: string;
+  configured: boolean;
+  extras: AnswerExtras | undefined;
+}): ReactElement {
+  if (chat.messages.length === 0)
+    return (
+      <div className={styles.emptyTop}>
+        <Greeting name={name} />
+        <p className={cn(styles.lede, motion.enter)}>{copyPt.inicioChatLede}</p>
+        {configured ? null : <NotConfigured />}
+      </div>
+    );
+  return (
+    <div className={styles.transcript}>
+      <HomeTranscript
+        error={chat.error}
+        extras={extras}
+        messages={chat.messages}
+        onRetry={() => void chat.regenerate({ body: chat.settings })}
+        status={chat.status}
+      />
+    </div>
+  );
+}
+
+/** Hands a starting conversation to the chat once, on mount. */
+function useSeed(
+  setMessages: (messages: ChatUIMessage[]) => void,
+  seed: ChatUIMessage[] | undefined,
+): void {
+  const done = useRef(false);
+  useEffect(() => {
+    if (done.current || !seed || seed.length === 0) return;
+    done.current = true;
+    setMessages(seed);
+  }, [seed, setMessages]);
+}
+
 export function ChatHome({
   name,
   personId,
@@ -235,6 +281,7 @@ export function ChatHome({
   hiddenSuggestions = [],
   onToggleSuggestion,
   companion,
+  seedMessages,
 }: {
   name: string;
   personId: string;
@@ -253,9 +300,11 @@ export function ChatHome({
   onToggleSuggestion?: ((item: string) => void) | undefined;
   /** What the empty page shows under the suggestions (pinned charts, the day's work, shortcuts). */
   companion?: ReactNode;
+  /** Laboratory only: the conversation to start from (scenario or server-read answers). */
+  seedMessages?: ChatUIMessage[] | undefined;
 }): ReactElement {
   const chat = useChatSession({ defaultModelId, personId, models });
-  const busy = chat.status === "submitted" || chat.status === "streaming";
+  useSeed(chat.setMessages, seedMessages);
   const empty = chat.messages.length === 0;
   const reached = useReachedLimit();
   const blocked = reached !== null || !configured;
@@ -271,30 +320,14 @@ export function ChatHome({
   // the empty state into a conversation (the same arrangement as the chat laboratory).
   const body = (
     <div className={styles.chat}>
-      {empty ? (
-        <div className={styles.emptyTop}>
-          <Greeting name={name} />
-          <p className={cn(styles.lede, motion.enter)}>{copyPt.inicioChatLede}</p>
-          {configured ? null : <NotConfigured />}
-        </div>
-      ) : (
-        <div className={styles.transcript}>
-          <HomeTranscript
-            error={chat.error}
-            extras={extras}
-            messages={chat.messages}
-            onRetry={() => void chat.regenerate({ body: chat.settings })}
-            status={chat.status}
-          />
-        </div>
-      )}
+      <ChatTop chat={chat} configured={configured} extras={extras} name={name} />
       {reached ? <EnteringLimitNotice reached={reached} /> : null}
       {configured || empty ? null : <NotConfigured />}
       <Composer blocked={blocked} chat={chat} configured={configured} models={models} />
       {empty ? (
         <div className={styles.emptyBottom}>
           <SuggestionList
-            disabled={blocked || busy}
+            disabled={blocked || chat.status === "submitted" || chat.status === "streaming"}
             hidden={hiddenSuggestions}
             onToggle={onToggleSuggestion}
             onAsk={(question) => {

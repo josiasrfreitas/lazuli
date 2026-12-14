@@ -3,9 +3,12 @@ import {
   createCatalogClientForRequest,
   createTRPCContext,
   validateAnswer,
+  type Block,
   type ChatUIMessage,
 } from "@lazuli/api";
 import { headers } from "next/headers";
+
+import realQuestions from "./real-questions.json";
 
 /*
  * Real answers for the laboratory, built on the server through the chat's own path without a
@@ -14,7 +17,8 @@ import { headers } from "next/headers";
  * (`createCatalogClientForRequest`, the same `consultar` envelope) and the hand-written block
  * specification is checked by the server's validator (`validateAnswer`), exactly as a model's
  * answer would be. A specification the validator refuses becomes the `data-invalid` part the
- * chat would send. The messages carry the same parts the chat streams.
+ * chat would send. The messages carry the same parts the chat streams. The questions, reads and
+ * block specifications live in `real-questions.json`.
  */
 
 type Question = {
@@ -22,71 +26,10 @@ type Question = {
   question: string;
   text: string;
   reads: { id: string; title: string; key: string; input: Record<string, string | string[]> }[];
-  blocks: unknown[];
+  blocks: Block[];
 };
 
-const QUESTIONS: readonly Question[] = [
-  {
-    id: "real-1",
-    question: "Como estão frequência e notas por faixa etária neste semestre?",
-    text: "Resposta montada pelo laboratório sobre dados reais do catálogo (nenhum modelo respondeu).",
-    reads: [
-      {
-        id: "1",
-        title: "Indicadores pedagógicos",
-        key: "indicadores_pedagogicos",
-        input: { groupBy: ["faixa_etaria"] },
-      },
-    ],
-    blocks: [
-      {
-        type: "stat",
-        result: "1",
-        label: "Alunos no semestre",
-        column: "alunos",
-        aggregate: "sum",
-      },
-      { type: "stat", result: "1", label: "Ocorrências", column: "ocorrencias", aggregate: "sum" },
-      {
-        type: "chart",
-        result: "1",
-        title: "Frequência por faixa etária",
-        x: "faixa_etaria",
-        series: [{ column: "frequencia_pct", mark: "bar" }],
-      },
-      {
-        type: "table",
-        result: "1",
-        columns: ["faixa_etaria", "alunos", "frequencia_pct", "nota_media", "ocorrencias"],
-      },
-    ],
-  },
-  {
-    id: "real-2",
-    question: "Quantos alunos aguardam turma em cada estágio?",
-    text: "Resposta montada pelo laboratório sobre dados reais do catálogo (nenhum modelo respondeu).",
-    reads: [{ id: "1", title: "Demanda por estágio", key: "demanda_por_estagio", input: {} }],
-    blocks: [
-      {
-        type: "stat",
-        result: "1",
-        label: "Na fila regular",
-        column: "fila_regular",
-        aggregate: "sum",
-      },
-      {
-        type: "chart",
-        result: "1",
-        title: "Fila regular por estágio",
-        x: "estagio",
-        series: [
-          { column: "fila_regular", mark: "bar" },
-          { column: "entradas_ppt", mark: "bar" },
-        ],
-      },
-    ],
-  },
-];
+const QUESTIONS = realQuestions as readonly Question[];
 
 async function answerFor(
   client: ReturnType<typeof createCatalogClientForRequest>,
@@ -107,7 +50,7 @@ async function answerFor(
       },
     });
   }
-  const valid = validateAnswer({ blocks: question.blocks } as never, answer);
+  const valid = validateAnswer({ blocks: question.blocks }, answer);
   parts.push(
     valid.ok ? { type: "data-blocks", data: valid.spec } : { type: "data-invalid", data: true },
   );

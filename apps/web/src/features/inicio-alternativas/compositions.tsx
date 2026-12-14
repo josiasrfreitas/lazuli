@@ -168,12 +168,23 @@ export function PendingDigest({
       ) : (
         <PendingContent state={kit.pending} />
       )}
-      {rest > 0 && onOpenAll && !kit.groupEditing ? (
-        <button className={styles.moreLink} onClick={onOpenAll} type="button">
-          {formatMessage(copyPt.inicioDigestMore, rest)}
-        </button>
-      ) : null}
+      {kit.groupEditing ? null : <DigestMore onOpenAll={onOpenAll} rest={rest} />}
     </section>
+  );
+}
+
+function DigestMore({
+  rest,
+  onOpenAll,
+}: {
+  rest: number;
+  onOpenAll: (() => void) | undefined;
+}): ReactElement | null {
+  if (rest <= 0 || !onOpenAll) return null;
+  return (
+    <button className={styles.moreLink} onClick={onOpenAll} type="button">
+      {formatMessage(copyPt.inicioDigestMore, rest)}
+    </button>
   );
 }
 

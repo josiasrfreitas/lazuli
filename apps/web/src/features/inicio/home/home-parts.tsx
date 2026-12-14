@@ -84,7 +84,10 @@ function Tweened({ value }: { value: number | null }): ReactElement {
   return <>{value === null ? "—" : Math.round(shown).toLocaleString("pt-BR")}</>;
 }
 
-function sumOf(results: Results | undefined, id: string, column: string): number | null {
+function sumOf(
+  results: Results | undefined,
+  { id, column }: { id: string; column: string },
+): number | null {
   const result = results?.[id];
   return result?.status === "ok"
     ? statValue({ rows: result.rows, column, aggregate: "sum" })
@@ -98,6 +101,31 @@ const SCENARIO_PIN = (view: string): Pin => ({
   size: "normal",
 });
 
+/** The sum of one column of a pinnable view, from the scenario or the person's own read. */
+function useViewSum(context: PinContext, target: { id: string; column: string }): number | null {
+  const scenario = context.scenario?.(SCENARIO_PIN(target.id));
+  const read = usePinnedViewResults({
+    id: scenario ? "" : target.id,
+    period: context.period,
+    today: context.today,
+  });
+  return sumOf(scenario ?? (read.state === "ready" ? read.results : undefined), target);
+}
+
+type KeyNumber = { label: string; value: number | null; mark?: boolean };
+
+function pendingNumbers(pending: PendingState): KeyNumber[] {
+  const ready = pending.status === "ready" ? pending : null;
+  return [
+    {
+      label: copyPt.inicioKeyUrgent,
+      value: ready ? attentionCount(ready.groups) : null,
+      mark: true,
+    },
+    { label: copyPt.inicioKeyPending, value: ready ? ready.total : null },
+  ];
+}
+
 /**
  * The day in four numbers: students this semester and the regular waiting list (pedagogy, which
  * every administrative profile reads), and what Pendências holds. No ratio is computed here: each
@@ -110,38 +138,12 @@ export function KeyNumbers({
   context: PinContext;
   pending: PendingState;
 }): ReactElement {
-  const scenarioIndicators = context.scenario?.(SCENARIO_PIN("indicadores"));
-  const scenarioDemand = context.scenario?.(SCENARIO_PIN("demanda"));
-  const indicators = usePinnedViewResults({
-    id: scenarioIndicators ? "" : "indicadores",
-    period: context.period,
-    today: context.today,
-  });
-  const demand = usePinnedViewResults({
-    id: scenarioDemand ? "" : "demanda",
-    period: context.period,
-    today: context.today,
-  });
-  const students = sumOf(
-    scenarioIndicators ?? (indicators.state === "ready" ? indicators.results : undefined),
-    "indicadores",
-    "alunos",
-  );
-  const waiting = sumOf(
-    scenarioDemand ?? (demand.state === "ready" ? demand.results : undefined),
-    "demanda",
-    "fila_regular",
-  );
-  const ready = pending.status === "ready" ? pending : null;
-  const items = [
+  const students = useViewSum(context, { id: "indicadores", column: "alunos" });
+  const waiting = useViewSum(context, { id: "demanda", column: "fila_regular" });
+  const items: KeyNumber[] = [
     { label: copyPt.inicioKeyStudents, value: students },
     { label: copyPt.inicioKeyWaiting, value: waiting },
-    {
-      label: copyPt.inicioKeyUrgent,
-      value: ready ? attentionCount(ready.groups) : null,
-      mark: true,
-    },
-    { label: copyPt.inicioKeyPending, value: ready ? ready.total : null },
+    ...pendingNumbers(pending),
   ];
   return (
     <dl className={cn(styles.keys, motion.stagger)}>

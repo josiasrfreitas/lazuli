@@ -35,7 +35,7 @@ type ModelBlock = Extract<Part, { type: "data-blocks" }>["data"]["blocks"][numbe
 
 /** The chat's block spec names the chart's category `x`; the renderer calls it `category`. */
 function adapt(block: ModelBlock, reads: readonly Read[]): Block {
-  if (block.type !== "chart") return block as Block;
+  if (block.type !== "chart") return block;
   const result = reads.find((read) => read.id === block.result)?.data.result;
   const columns = result?.status === "ok" ? result.columns : [];
   return {
@@ -134,6 +134,42 @@ function filtersRead(blocks: readonly Block[], id: string | undefined): boolean 
   });
 }
 
+function PinButton({ pin }: { pin: PinControl | undefined }): ReactElement | null {
+  if (!pin) return null;
+  const refused = !pin.pinned && pin.full;
+  return (
+    <Button
+      aria-pressed={pin.pinned}
+      disabled={refused}
+      onClick={pin.toggle}
+      size="sm"
+      title={refused ? copyPt.inicioPinFull : undefined}
+      variant="ghost"
+    >
+      {pin.pinned ? (
+        <PinOff aria-hidden="true" className={motion.swap} key="off" />
+      ) : (
+        <Pin aria-hidden="true" className={motion.swap} key="on" />
+      )}
+      {pin.pinned ? copyPt.inicioUnpin : copyPt.inicioPin}
+    </Button>
+  );
+}
+
+/** One spreadsheet action per read that can be exported. */
+function readExports(parts: AnswerParts): ReactNode {
+  return parts.reads.map((read) => {
+    const request = exportForRead(read, parts.blocks);
+    return request ? (
+      <CatalogExportButton
+        key={read.id}
+        label={filtersRead(parts.blocks, read.id) ? copyPt.catalogExportComplete : undefined}
+        request={request}
+      />
+    ) : null;
+  });
+}
+
 export function AnswerCard({
   message,
   pin,
@@ -156,18 +192,7 @@ export function AnswerCard({
       </div>
     );
   const period = appliedPeriodLabel(parts.reads[0]?.data.result);
-  const exports =
-    exportSlot ??
-    parts.reads.map((read) => {
-      const request = exportForRead(read, parts.blocks);
-      return request ? (
-        <CatalogExportButton
-          key={read.id}
-          label={filtersRead(parts.blocks, read.id) ? copyPt.catalogExportComplete : undefined}
-          request={request}
-        />
-      ) : null;
-    });
+  const exports = exportSlot ?? readExports(parts);
   return (
     <section aria-label={parts.title} className={cn(styles.card, motion.enter)}>
       <header className={styles.header}>
@@ -185,23 +210,7 @@ export function AnswerCard({
         />
       ) : null}
       <footer className={styles.footer}>
-        {pin ? (
-          <Button
-            aria-pressed={pin.pinned}
-            disabled={!pin.pinned && pin.full}
-            onClick={pin.toggle}
-            size="sm"
-            title={!pin.pinned && pin.full ? copyPt.inicioPinFull : undefined}
-            variant="ghost"
-          >
-            {pin.pinned ? (
-              <PinOff aria-hidden="true" className={motion.swap} key="off" />
-            ) : (
-              <Pin aria-hidden="true" className={motion.swap} key="on" />
-            )}
-            {pin.pinned ? copyPt.inicioUnpin : copyPt.inicioPin}
-          </Button>
-        ) : null}
+        <PinButton pin={pin} />
         <span className={styles.footerEnd}>{exports}</span>
       </footer>
     </section>

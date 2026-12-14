@@ -6,8 +6,11 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type Dispatch,
   type ReactElement,
   type ReactNode,
+  type RefObject,
+  type SetStateAction,
 } from "react";
 
 import { trpc } from "~/lib/trpc";
@@ -68,19 +71,7 @@ export function usePendingState({
   };
 }
 
-export function InicioFrame({
-  context,
-  actions,
-  pendingEnabled,
-  today,
-  children,
-  pendingState,
-  preferences,
-  editing,
-  pendingOpen = false,
-  openRequest = 0,
-  withPending = true,
-}: {
+type InicioFrameProps = {
   context: ReactNode;
   actions?: ReactNode;
   /** False while a profile preview cannot be applied to `dashboard.pendingWork` by the server. */
@@ -97,17 +88,26 @@ export function InicioFrame({
   openRequest?: number;
   /** False where the page itself shows Pendências (no button, no panel). */
   withPending?: boolean;
-}): ReactElement {
-  const narrow = useNarrow();
+};
+
+/** The panel's open state, whether the button opened it, and the button focus returns to. */
+function usePanel({
+  pendingOpen = false,
+  openRequest = 0,
+}: {
+  pendingOpen?: boolean | undefined;
+  openRequest?: number | undefined;
+}): {
+  open: boolean;
+  setOpen: Dispatch<SetStateAction<boolean>>;
+  fromButton: boolean;
+  button: RefObject<HTMLButtonElement | null>;
+  toggle: () => void;
+  close: () => void;
+} {
   const [open, setOpen] = useState(pendingOpen);
   const [fromButton, setFromButton] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
-  const served = usePendingState({
-    enabled: pendingEnabled && pendingState === undefined && withPending,
-    today,
-  });
-  const state = pendingState ?? served;
-  const shownOpen = open && withPending;
   useEffect(() => {
     if (openRequest > 0) setOpen(true);
   }, [openRequest]);
@@ -117,6 +117,48 @@ export function InicioFrame({
     button.current?.focus({ preventScroll: true });
   }
 
+  function toggle(): void {
+    setFromButton(true);
+    setOpen((current) => !current);
+  }
+
+  return { open, setOpen, fromButton, button, toggle, close };
+}
+
+/** The Pendências the frame shows: handed in, or read from the server where it may be. */
+function useFrameState({
+  pendingEnabled,
+  pendingState,
+  withPending,
+  today,
+}: Pick<InicioFrameProps, "pendingEnabled" | "pendingState" | "today"> & {
+  withPending: boolean;
+}): PendingState {
+  const served = usePendingState({
+    enabled: pendingEnabled && pendingState === undefined && withPending,
+    today,
+  });
+  return pendingState ?? served;
+}
+
+export function InicioFrame({
+  context,
+  actions,
+  pendingEnabled,
+  today,
+  children,
+  pendingState,
+  preferences,
+  editing,
+  pendingOpen,
+  openRequest,
+  withPending = true,
+}: InicioFrameProps): ReactElement {
+  const narrow = useNarrow();
+  const panel = usePanel({ pendingOpen, openRequest });
+  const state = useFrameState({ pendingEnabled, pendingState, withPending, today });
+  const shownOpen = panel.open && withPending;
+
   return (
     <>
       <PageFrame
@@ -125,11 +167,8 @@ export function InicioFrame({
             {actions}
             {withPending ? (
               <PendingButton
-                buttonRef={button}
-                onToggle={() => {
-                  setFromButton(true);
-                  setOpen((current) => !current);
-                }}
+                buttonRef={panel.button}
+                onToggle={panel.toggle}
                 open={shownOpen}
                 state={state}
               />
@@ -140,8 +179,8 @@ export function InicioFrame({
           shownOpen && !narrow ? (
             <PendingAside
               editing={editing}
-              focusOnOpen={fromButton}
-              onClose={close}
+              focusOnOpen={panel.fromButton}
+              onClose={panel.close}
               preferences={preferences}
               state={state}
             />
@@ -155,10 +194,10 @@ export function InicioFrame({
       {narrow && withPending ? (
         <PendingSheet
           editing={editing}
-          onOpenChange={setOpen}
-          open={open}
+          onOpenChange={panel.setOpen}
+          open={panel.open}
           preferences={preferences}
-          returnFocus={button}
+          returnFocus={panel.button}
           state={state}
         />
       ) : null}

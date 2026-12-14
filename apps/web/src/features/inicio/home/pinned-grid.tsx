@@ -15,10 +15,10 @@ import {
 } from "@lazuli/ui/components/sheet";
 import { cn } from "@lazuli/ui/lib/utils";
 import { Check, ChartColumnBig, Plus } from "lucide-react";
-import { useRef, useState, type ReactElement } from "react";
+import { useRef, useState, type ReactElement, type ReactNode } from "react";
 
 import motion from "../../catalog-blocks/motion.module.css";
-import { PinnedCard, type PinContext } from "./pinned-card";
+import { PinnedCard, type PinContext, type PinEditing } from "./pinned-card";
 import type { PinnableView } from "./pinnable";
 import {
   addPin,
@@ -51,6 +51,46 @@ export function shownPins(pins: readonly Pin[], offered: readonly PinnableView[]
 
 function viewPin(view: PinnableView): Pin {
   return { id: viewPinId(view.id), kind: "view", view: view.id, size: "normal" };
+}
+
+function AddItem({
+  view,
+  pinned,
+  full,
+  update,
+}: {
+  view: PinnableView;
+  pinned: boolean;
+  full: boolean;
+  update: PreferencesHandle["update"];
+}): ReactElement {
+  return (
+    <li>
+      <button
+        aria-pressed={pinned}
+        className={styles.addItem}
+        disabled={!pinned && full}
+        onClick={() =>
+          update((current) =>
+            pinned ? removePin(current, viewPinId(view.id)) : addPin(current, viewPin(view)),
+          )
+        }
+        type="button"
+      >
+        <span className={styles.addCheck} data-on={pinned}>
+          {pinned ? (
+            <Check aria-hidden="true" className={motion.swap} />
+          ) : (
+            <Plus aria-hidden="true" className={motion.swap} />
+          )}
+        </span>
+        <span className={styles.addText}>
+          <span className={styles.addTitle}>{view.title}</span>
+          <span className={styles.addCaption}>{view.caption}</span>
+        </span>
+      </button>
+    </li>
+  );
 }
 
 export function AddSheet({
@@ -87,38 +127,15 @@ export function AddSheet({
                   <ul className={cn(styles.addList, motion.stagger)}>
                     {offered
                       .filter((view) => view.moduleLabel === module)
-                      .map((view) => {
-                        const pinned = hasPin(preferences, viewPinId(view.id));
-                        return (
-                          <li key={view.id}>
-                            <button
-                              aria-pressed={pinned}
-                              className={styles.addItem}
-                              disabled={!pinned && full}
-                              onClick={() =>
-                                update((current) =>
-                                  pinned
-                                    ? removePin(current, viewPinId(view.id))
-                                    : addPin(current, viewPin(view)),
-                                )
-                              }
-                              type="button"
-                            >
-                              <span className={styles.addCheck} data-on={pinned}>
-                                {pinned ? (
-                                  <Check aria-hidden="true" className={motion.swap} />
-                                ) : (
-                                  <Plus aria-hidden="true" className={motion.swap} />
-                                )}
-                              </span>
-                              <span className={styles.addText}>
-                                <span className={styles.addTitle}>{view.title}</span>
-                                <span className={styles.addCaption}>{view.caption}</span>
-                              </span>
-                            </button>
-                          </li>
-                        );
-                      })}
+                      .map((view) => (
+                        <AddItem
+                          full={full}
+                          key={view.id}
+                          pinned={hasPin(preferences, viewPinId(view.id))}
+                          update={update}
+                          view={view}
+                        />
+                      ))}
                   </ul>
                 </section>
               ))}
@@ -127,6 +144,47 @@ export function AddSheet({
         </SheetContent>
       </SheetPortal>
     </Sheet>
+  );
+}
+
+function pinEditing(
+  update: PreferencesHandle["update"],
+  { pin, index, count }: { pin: Pin; index: number; count: number },
+): PinEditing {
+  return {
+    first: index === 0,
+    last: index === count - 1,
+    onMove: (delta) => update((current) => movePin(current, { id: pin.id, delta })),
+    onResize: () =>
+      update((current) =>
+        resizePin(current, { id: pin.id, size: pin.size === "wide" ? "normal" : "wide" }),
+      ),
+    onRemove: () => update((current) => removePin(current, pin.id)),
+  };
+}
+
+function EmptyPins({
+  hint,
+  onAdd,
+  children,
+}: {
+  hint: string | undefined;
+  onAdd: () => void;
+  children: ReactNode;
+}): ReactElement {
+  return (
+    <div className={cn(styles.pinsEmpty, motion.enter)}>
+      <ChartColumnBig aria-hidden="true" className={styles.pinsEmptyIcon} />
+      <div className="grid gap-1">
+        <p className={styles.pinsEmptyTitle}>{copyPt.inicioPinsEmptyTitle}</p>
+        <p className={styles.pinsEmptyText}>{hint ?? copyPt.inicioPinsEmptyText}</p>
+      </div>
+      <Button onClick={onAdd} size="sm" variant="secondary">
+        <Plus aria-hidden="true" />
+        {copyPt.inicioAddChart}
+      </Button>
+      {children}
+    </div>
   );
 }
 
@@ -162,18 +220,9 @@ export function PinnedGrid({
   );
   if (pins.length === 0)
     return (
-      <div className={cn(styles.pinsEmpty, motion.enter)}>
-        <ChartColumnBig aria-hidden="true" className={styles.pinsEmptyIcon} />
-        <div className="grid gap-1">
-          <p className={styles.pinsEmptyTitle}>{copyPt.inicioPinsEmptyTitle}</p>
-          <p className={styles.pinsEmptyText}>{emptyHint ?? copyPt.inicioPinsEmptyText}</p>
-        </div>
-        <Button onClick={() => setAdding(true)} size="sm" variant="secondary">
-          <Plus aria-hidden="true" />
-          {copyPt.inicioAddChart}
-        </Button>
+      <EmptyPins hint={emptyHint} onAdd={() => setAdding(true)}>
         {sheet}
-      </div>
+      </EmptyPins>
     );
   return (
     <>
@@ -184,20 +233,7 @@ export function PinnedGrid({
         {pins.map((pin, index) => (
           <PinnedCard
             context={context}
-            editing={
-              editing
-                ? {
-                    first: index === 0,
-                    last: index === pins.length - 1,
-                    onMove: (delta) => update((current) => movePin(current, pin.id, delta)),
-                    onResize: () =>
-                      update((current) =>
-                        resizePin(current, pin.id, pin.size === "wide" ? "normal" : "wide"),
-                      ),
-                    onRemove: () => update((current) => removePin(current, pin.id)),
-                  }
-                : null
-            }
+            editing={editing ? pinEditing(update, { pin, index, count: pins.length }) : null}
             key={pin.id}
             pin={pin}
           />

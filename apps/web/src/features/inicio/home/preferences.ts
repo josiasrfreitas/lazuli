@@ -1,3 +1,4 @@
+import type { JsonValue } from "@lazuli/api";
 import type { StaffRole } from "@lazuli/auth/roles";
 import { z } from "@lazuli/validators";
 
@@ -23,7 +24,7 @@ export const PIN_SIZES = ["normal", "wide"] as const;
 export type PinSize = (typeof PIN_SIZES)[number];
 
 /** A read of a pinned answer: the catalog item and the input the chat used. */
-export type PinnedRead = { id: string; key: string; input: Record<string, unknown> };
+export type PinnedRead = { id: string; key: string; input: Record<string, JsonValue> };
 
 export type Pin =
   | { id: string; kind: "view"; view: string; size: PinSize }
@@ -119,7 +120,7 @@ export function removePin(preferences: HomePreferences, id: string): HomePrefere
   return { ...preferences, pins: preferences.pins.filter((pin) => pin.id !== id) };
 }
 
-function moveItem<T>(items: readonly T[], from: number, to: number): T[] {
+function moveItem<T>(items: readonly T[], { from, to }: { from: number; to: number }): T[] {
   if (from < 0 || to < 0 || from >= items.length || to >= items.length || from === to)
     return [...items];
   const next = [...items];
@@ -129,15 +130,17 @@ function moveItem<T>(items: readonly T[], from: number, to: number): T[] {
 }
 
 /** Moves a pin by `delta` places (−1 earlier, +1 later); at an end it stays. */
-export function movePin(preferences: HomePreferences, id: string, delta: number): HomePreferences {
+export function movePin(
+  preferences: HomePreferences,
+  { id, delta }: { id: string; delta: number },
+): HomePreferences {
   const from = preferences.pins.findIndex((pin) => pin.id === id);
-  return { ...preferences, pins: moveItem(preferences.pins, from, from + delta) };
+  return { ...preferences, pins: moveItem(preferences.pins, { from, to: from + delta }) };
 }
 
 export function resizePin(
   preferences: HomePreferences,
-  id: string,
-  size: PinSize,
+  { id, size }: { id: string; size: PinSize },
 ): HomePreferences {
   return {
     ...preferences,
@@ -175,12 +178,10 @@ export function orderGroups<T extends { id: PendingGroupId; urgency: number }>(
 /** Moves a group within the order the person sees (`shown`), recording that order. */
 export function moveGroup(
   preferences: HomePreferences,
-  shown: readonly PendingGroupId[],
-  id: PendingGroupId,
-  delta: number,
+  { shown, id, delta }: { shown: readonly PendingGroupId[]; id: PendingGroupId; delta: number },
 ): HomePreferences {
   const from = shown.indexOf(id);
-  return { ...preferences, pendingOrder: moveItem(shown, from, from + delta) };
+  return { ...preferences, pendingOrder: moveItem(shown, { from, to: from + delta }) };
 }
 
 export function toggleCollapsed(preferences: HomePreferences, id: PendingGroupId): HomePreferences {
@@ -211,6 +212,10 @@ export function setSemester(
 }
 
 const MAX_TEXT = 200;
+const MAX_PIN_READS = 4;
+const MAX_PIN_BLOCKS = 6;
+/** Generous bounds for stored lists, so a tampered value cannot grow without limit. */
+const MAX_STORED_LIST = 40;
 const text = z.string().min(1).max(MAX_TEXT);
 const size = z.enum(PIN_SIZES);
 const pinSchema = z.discriminatedUnion("kind", [
@@ -222,19 +227,21 @@ const pinSchema = z.discriminatedUnion("kind", [
     reads: z
       .array(z.object({ id: text, key: text, input: z.record(z.unknown()) }))
       .min(1)
-      .max(4),
+      .max(MAX_PIN_READS),
     // Blocks are checked again when rendered: a block naming an unknown result shows a refusal.
-    blocks: z.array(z.custom<Block>((value) => typeof value === "object" && value !== null)).max(6),
+    blocks: z
+      .array(z.custom<Block>((value) => typeof value === "object" && value !== null))
+      .max(MAX_PIN_BLOCKS),
     size,
   }),
 ]);
 const preferencesSchema = z.object({
   version: z.literal(1),
   pins: z.array(pinSchema).max(MAX_PINS),
-  pendingOrder: z.array(text).max(40),
-  pendingCollapsed: z.array(text).max(40),
-  hiddenSuggestions: z.array(text).max(40),
-  semester: z.string().max(40).nullable(),
+  pendingOrder: z.array(text).max(MAX_STORED_LIST),
+  pendingCollapsed: z.array(text).max(MAX_STORED_LIST),
+  hiddenSuggestions: z.array(text).max(MAX_STORED_LIST),
+  semester: z.string().max(MAX_STORED_LIST).nullable(),
 });
 
 /** Stored preferences, or null when absent, malformed or from another version. */

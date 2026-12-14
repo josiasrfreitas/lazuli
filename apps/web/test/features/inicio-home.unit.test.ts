@@ -8,6 +8,8 @@ import { offeredViews } from "../../src/features/analytics/views.js";
 import {
   axisDomain,
   categoryOrder,
+  emptyColumn,
+  emptySeries,
   chartShape,
   orderRows,
   rangeRank,
@@ -71,9 +73,17 @@ function serverListing(role: StaffRole): ListingItem[] {
 
 const ROLES: StaffRole[] = ["ADMIN", "COORDINATOR", "SECRETARY"];
 
-describe("default pins per profile", () => {
+function views(role: StaffRole): string[] {
+  return defaultPreferences(role).pins.flatMap((pin) => (pin.kind === "view" ? [pin.view] : []));
+}
+
+function view(id: string): Pin {
+  return { id: viewPinId(id), kind: "view", view: id, size: "normal" };
+}
+
+void describe("default pins per profile", () => {
   for (const role of ROLES) {
-    it(`${role} starts only with charts its listing allows`, () => {
+    void it(`${role} starts only with charts its listing allows`, () => {
       const offered = new Set(offeredViews(serverListing(role)).map((view) => view.id));
       const pins = defaultPreferences(role).pins;
       assert.ok(pins.length >= 3, "a profile never starts empty");
@@ -84,9 +94,7 @@ describe("default pins per profile", () => {
     });
   }
 
-  it("Secretaria starts without finance and Coordenação with receivables, not revenue", () => {
-    const views = (role: StaffRole): string[] =>
-      defaultPreferences(role).pins.flatMap((pin) => (pin.kind === "view" ? [pin.view] : []));
+  void it("Secretaria starts without finance and Coordenação with receivables, not revenue", () => {
     assert.ok(
       !views("SECRETARY").some((view) => ["receita-mensal", "vencido", "parcelas"].includes(view)),
     );
@@ -95,7 +103,7 @@ describe("default pins per profile", () => {
     assert.ok(views("ADMIN").includes("receita-mensal"));
   });
 
-  it("a SYSTEM_ADMIN's preview offers exactly what the previewed role is listed", () => {
+  void it("a SYSTEM_ADMIN's preview offers exactly what the previewed role is listed", () => {
     const admin = serverListing("SYSTEM_ADMIN");
     for (const role of ROLES) {
       assert.deepEqual(
@@ -107,11 +115,10 @@ describe("default pins per profile", () => {
   });
 });
 
-describe("preference operations", () => {
+void describe("preference operations", () => {
   const base = defaultPreferences("SECRETARY");
-  const view = (id: string): Pin => ({ id: viewPinId(id), kind: "view", view: id, size: "normal" });
 
-  it("adds once, removes, and stops at the limit", () => {
+  void it("adds once, removes, and stops at the limit", () => {
     const added = addPin(base, view("saude"));
     assert.equal(added.pins.at(-1)?.id, viewPinId("saude"));
     assert.equal(addPin(added, view("saude")).pins.length, added.pins.length);
@@ -121,16 +128,16 @@ describe("preference operations", () => {
     assert.equal(full.pins.length, MAX_PINS);
   });
 
-  it("reorders within bounds and toggles the size", () => {
+  void it("reorders within bounds and toggles the size", () => {
     const first = base.pins[0]?.id ?? "";
-    const moved = movePin(base, first, 1);
+    const moved = movePin(base, { id: first, delta: 1 });
     assert.equal(moved.pins[1]?.id, first);
-    assert.deepEqual(movePin(base, first, -1).pins, base.pins);
-    const wide = resizePin(base, base.pins[1]?.id ?? "", "wide");
+    assert.deepEqual(movePin(base, { id: first, delta: -1 }).pins, base.pins);
+    const wide = resizePin(base, { id: base.pins[1]?.id ?? "", size: "wide" });
     assert.equal(wide.pins[1]?.size, "wide");
   });
 
-  it("orders Pendências by the person's order, then urgency; folded groups last", () => {
+  void it("orders Pendências by the person's order, then urgency; folded groups last", () => {
     const groups = [
       { id: "contract" as const, urgency: 2 },
       { id: "overdue" as const, urgency: 0 },
@@ -140,7 +147,11 @@ describe("preference operations", () => {
       orderGroups(groups, base).map((group) => group.id),
       ["overdue", "lessons", "contract"],
     );
-    const chosen = moveGroup(base, ["overdue", "lessons", "contract"], "contract", -2);
+    const chosen = moveGroup(base, {
+      shown: ["overdue", "lessons", "contract"],
+      id: "contract",
+      delta: -2,
+    });
     assert.deepEqual(
       orderGroups(groups, chosen).map((group) => group.id),
       ["contract", "overdue", "lessons"],
@@ -150,23 +161,26 @@ describe("preference operations", () => {
     assert.deepEqual(toggleCollapsed(folded, "contract").pendingCollapsed, []);
   });
 
-  it("dismisses and restores a suggestion", () => {
+  void it("dismisses and restores a suggestion", () => {
     const hidden = toggleSuggestion(base, "receita_mensal");
     assert.deepEqual(hidden.hiddenSuggestions, ["receita_mensal"]);
     assert.deepEqual(toggleSuggestion(hidden, "receita_mensal").hiddenSuggestions, []);
   });
 
-  it("restores defaults from what is stored, and refuses a damaged or foreign value", () => {
-    const stored = JSON.stringify(movePin(base, base.pins[0]?.id ?? "", 1));
-    assert.deepEqual(parsePreferences(stored), movePin(base, base.pins[0]?.id ?? "", 1));
+  void it("restores defaults from what is stored, and refuses a damaged or foreign value", () => {
+    const stored = JSON.stringify(movePin(base, { id: base.pins[0]?.id ?? "", delta: 1 }));
+    assert.deepEqual(
+      parsePreferences(stored),
+      movePin(base, { id: base.pins[0]?.id ?? "", delta: 1 }),
+    );
     assert.equal(parsePreferences(null), null);
     assert.equal(parsePreferences("{"), null);
     assert.equal(parsePreferences(JSON.stringify({ version: 2 })), null);
   });
 });
 
-describe("chart order and axis in a chat answer", () => {
-  it("keeps time and ranges in their natural order", () => {
+void describe("chart order and axis in a chat answer", () => {
+  void it("keeps time and ranges in their natural order", () => {
     assert.equal(categoryOrder(["2026-02", "2026-01"], { bars: true, series: 1 }), "time");
     assert.equal(
       categoryOrder(["18 anos ou mais", "Até 11 anos", "12 a 17 anos"], { bars: true, series: 1 }),
@@ -189,7 +203,7 @@ describe("chart order and axis in a chat answer", () => {
     );
   });
 
-  it("ranks names the catalog sent alphabetically by value; keeps a meaningful order", () => {
+  void it("ranks names the catalog sent alphabetically by value; keeps a meaningful order", () => {
     const rows = [
       { estagio: "Adults 1", alunos: 4 },
       { estagio: "Conversation", alunos: 8 },
@@ -219,7 +233,7 @@ describe("chart order and axis in a chat answer", () => {
     );
   });
 
-  it("starts bars at zero and zooms lines, inside 0–100 for percentages", () => {
+  void it("starts bars at zero and zooms lines, inside 0–100 for percentages", () => {
     assert.deepEqual(axisDomain([82, 91, 88], { bars: true, type: "percent" }).min, 0);
     assert.ok(axisDomain([82, 91, 88], { bars: true, type: "percent" }).max <= 100);
     assert.equal(axisDomain([82, 84, 83], { bars: true, type: "number" }).labelBars, true);
@@ -229,22 +243,22 @@ describe("chart order and axis in a chat answer", () => {
     assert.ok(axisDomain([0, 2], { bars: false, type: "number" }).min >= 0);
   });
 
-  it("lays many or long nominal labels horizontally and thins dense time ticks", () => {
-    const stages = Array.from({ length: 20 }, (_, index) => `Estágio ${index + 1}`);
+  void it("lays many or long nominal labels horizontally and thins dense time ticks", () => {
+    const stages = Array.from({ length: 20 }, (_slot, index) => `Estágio ${index + 1}`);
     assert.equal(
       chartShape({ labels: stages, bars: true, time: false, base: 232 }).horizontal,
       true,
     );
-    const months = Array.from({ length: 24 }, (_, index) => `m${index}`);
+    const months = Array.from({ length: 24 }, (_slot, index) => `m${index}`);
     const shape = chartShape({ labels: months, bars: true, time: true, base: 232 });
     assert.equal(shape.horizontal, false);
     assert.ok(shape.tickEvery >= 2);
   });
 });
 
-describe("shortcuts and scenario Pendências per profile", () => {
+void describe("shortcuts and scenario Pendências per profile", () => {
   for (const role of ROLES) {
-    it(`${role} gets only shortcuts to pages it may open`, () => {
+    void it(`${role} gets only shortcuts to pages it may open`, () => {
       const shortcuts = shortcutsFor(role);
       assert.ok(shortcuts.length >= 4);
       for (const shortcut of shortcuts) {
@@ -254,20 +268,32 @@ describe("shortcuts and scenario Pendências per profile", () => {
     });
   }
 
-  it("Secretaria gets no receivables shortcut nor financial Pendências", () => {
+  void it("Secretaria gets no receivables shortcut nor financial Pendências", () => {
     assert.ok(!shortcutsFor("SECRETARY").some((shortcut) => shortcut.href === "/recebiveis"));
     for (const kind of ["normal", "dense"] as const) {
       const ids = scenarioGroups(kind, "SECRETARY").map((group) => group.meta.id);
-      assert.ok(!ids.includes("overdue") && !ids.includes("contract"), ids.join());
+      assert.ok(!ids.includes("overdue") && !ids.includes("contract"), ids.join(","));
     }
   });
 
-  it("scenario groups follow the same capability rule as the server", () => {
+  void it("scenario groups follow the same capability rule as the server", () => {
     for (const role of ROLES) {
       const capabilities = new Set(ROLE_CAPABILITIES[role]);
       assert.equal(groupAllowed(role, "overdue"), capabilities.has("revenue-totals"));
       assert.equal(groupAllowed(role, "contract"), capabilities.has("contracts-receivables"));
     }
     assert.deepEqual(scenarioGroups("sparse", "ADMIN"), []);
+  });
+});
+
+void describe("what an answer drops as missing", () => {
+  void it("a chart drops a series with no number; a table keeps a text column", () => {
+    const rows = [
+      { turma: "A", docente: "Maria (cenário)", nota: null },
+      { turma: "B", docente: "João (cenário)", nota: null },
+    ];
+    assert.equal(emptySeries(rows, "nota"), true);
+    assert.equal(emptyColumn(rows, "nota"), true);
+    assert.equal(emptyColumn(rows, "docente"), false);
   });
 });

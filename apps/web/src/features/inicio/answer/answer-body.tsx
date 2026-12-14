@@ -23,7 +23,7 @@ import {
   type TableBlock,
 } from "../../catalog-blocks/spec";
 import type { AnswerChartSize } from "./answer-chart";
-import { emptySeries } from "./chart-rules";
+import { emptyColumn, emptySeries } from "./chart-rules";
 import { AnswerTable } from "./answer-table";
 import styles from "./answer.module.css";
 
@@ -84,7 +84,7 @@ function tablePart(
   // The block's filter applies before its sort and limit, as in the shared renderer.
   const rows = filterRows(result.rows, block.where);
   const [first, ...others] = block.columns;
-  const empty = others.filter((column) => emptySeries(rows, column));
+  const empty = others.filter((column) => emptyColumn(rows, column));
   const columns = [first ?? "", ...others.filter((column) => !empty.includes(column))];
   return {
     missing: empty.map((column) => labelOf(result, column)),
@@ -135,6 +135,80 @@ export function MissingNote({ labels }: { labels: readonly string[] }): ReactEle
   );
 }
 
+type DrawContext = {
+  results: Results;
+  chart: AnswerChartSize;
+  label: string;
+  tables: "always" | "with-chart-hidden";
+  onRetry: (() => void) | undefined;
+};
+
+/** One block other than a stat: text, a refusal in place, or its chart or table. */
+function drawBlock(
+  { block, index }: { block: Exclude<Block, StatBlock>; index: number },
+  { results, chart, label, onRetry }: DrawContext,
+): Drawn {
+  if (block.type === "text")
+    return {
+      missing: [],
+      element: (
+        <p className={styles.text} key={`text-${index}`}>
+          {block.text}
+        </p>
+      ),
+    };
+  const result = resultOf(results, block.result);
+  if (result.status !== "ok")
+    return {
+      missing: [],
+      element: <ResultRefusal key={`refusal-${index}`} onRetry={onRetry} result={result} />,
+    };
+  const drawn =
+    block.type === "chart"
+      ? chartPart(block, { result, size: chart })
+      : tablePart(block, { result, label });
+  return {
+    missing: drawn.missing,
+    element: drawn.element ? <div key={`${block.type}-${index}`}>{drawn.element}</div> : null,
+  };
+}
+
+function drawBlocks(
+  blocks: readonly Block[],
+  context: DrawContext,
+): { parts: ReactElement[]; missing: string[] } {
+  const parts: ReactElement[] = [];
+  const missing: string[] = [];
+  const hasChart = blocks.some((block) => block.type === "chart");
+  for (const [index, block] of blocks.entries()) {
+    if (block.type === "stat") continue;
+    if (block.type === "table" && hasChart && context.tables === "with-chart-hidden") continue;
+    const drawn = drawBlock({ block, index }, context);
+    missing.push(...drawn.missing);
+    if (drawn.element) parts.push(drawn.element);
+  }
+  return { parts, missing };
+}
+
+function StatRow({
+  blocks,
+  results,
+}: {
+  blocks: readonly StatBlock[];
+  results: Results;
+}): ReactElement | null {
+  if (blocks.length === 0) return null;
+  return (
+    <div className={styles.stats}>
+      {blocks.map((block) => (
+        <div className={styles.stat} key={`${block.result}-${block.column}-${block.label}`}>
+          <BlockStat block={block} results={results} size="sm" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export function AnswerBody({
   blocks,
   results,
@@ -168,43 +242,12 @@ export function AnswerBody({
     (block) => resultOf(results, block.result).status === "ok" && !statMissing(block, results),
   );
   const missing = stats.filter((block) => statMissing(block, results)).map((block) => block.label);
-  const parts: ReactElement[] = [];
-  const hasChart = blocks.some((block) => block.type === "chart");
-  for (const [index, block] of blocks.entries()) {
-    if (block.type === "stat") continue;
-    if (block.type === "table" && hasChart && tables === "with-chart-hidden") continue;
-    if (block.type === "text") {
-      parts.push(
-        <p className={styles.text} key={`text-${index}`}>
-          {block.text}
-        </p>,
-      );
-      continue;
-    }
-    const result = resultOf(results, block.result);
-    if (result.status !== "ok") {
-      parts.push(<ResultRefusal key={`refusal-${index}`} onRetry={onRetry} result={result} />);
-      continue;
-    }
-    const drawn =
-      block.type === "chart"
-        ? chartPart(block, { result, size: chart })
-        : tablePart(block, { result, label });
-    missing.push(...drawn.missing);
-    if (drawn.element) parts.push(<div key={`${block.type}-${index}`}>{drawn.element}</div>);
-  }
+  const drawn = drawBlocks(blocks, { results, chart, label, tables, onRetry });
+  missing.push(...drawn.missing);
   return (
     <div className={cn(styles.body, motion.stagger)}>
-      {shownStats.length > 0 ? (
-        <div className={styles.stats}>
-          {shownStats.map((block) => (
-            <div className={styles.stat} key={`${block.result}-${block.column}-${block.label}`}>
-              <BlockStat block={block} results={results} size="sm" />
-            </div>
-          ))}
-        </div>
-      ) : null}
-      {parts}
+      <StatRow blocks={shownStats} results={results} />
+      {drawn.parts}
       <MissingNote labels={missing} />
     </div>
   );

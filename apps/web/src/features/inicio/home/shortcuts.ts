@@ -82,9 +82,14 @@ const BY_PROFILE: Readonly<Record<"full" | "coordination" | "office", readonly s
   office: ["alunos", "interessados", "turmas", "aulas", "estagios", "avaliacoes"],
 };
 
+function profileOf(role: StaffRole): keyof typeof BY_PROFILE {
+  if (role === "COORDINATOR") return "coordination";
+  if (role === "SECRETARY") return "office";
+  return "full";
+}
+
 export function shortcutsFor(role: StaffRole): Shortcut[] {
-  const profile =
-    role === "COORDINATOR" ? "coordination" : role === "SECRETARY" ? "office" : "full";
+  const profile = profileOf(role);
   return BY_PROFILE[profile].flatMap((id) => {
     const shortcut = ALL[id];
     const access = shortcut ? pageAccessFor(shortcut.href) : null;

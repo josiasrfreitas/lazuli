@@ -95,13 +95,16 @@
   background: var(--muted);
 }
 
-/* An opened long table: bounded, scrolling inside, its header stays. */
-.tableOpen [data-slot="table-viewport"] {
+/*
+ * An opened long table: bounded, scrolling inside, its header stays. Set on the answer's own
+ * wrapper, since the shared table primitives take only static class strings.
+ */
+.table[data-open="true"] [data-slot="table-viewport"] {
   max-height: 24rem;
   overflow-y: auto;
 }
 
-.stickyHead {
+.table [data-slot="table-header"] {
   position: sticky;
   top: 0;
   z-index: 1;

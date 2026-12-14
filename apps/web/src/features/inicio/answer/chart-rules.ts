@@ -67,6 +67,18 @@ export type CategoryOrder = "time" | "range" | "numbered" | "ranked" | "as-given
  *   leader is on top (teachers, payment methods);
  * - `as-given`: anything else keeps the catalog's order, which already means something (stages).
  */
+/** Beyond this many names, alphabetical bars or long labels are rearranged. */
+const FEW_CATEGORIES = 3;
+
+/** `range` or `numbered` when the informed labels (more than one) all follow that pattern. */
+function informedOrder(informed: readonly string[]): "range" | "numbered" | null {
+  if (informed.length <= 1) return null;
+  if (informed.every((label) => rangeRank(label) !== null)) return "range";
+  const templates = new Set(informed.map((label) => template(label)));
+  if (templates.size === 1 && [...templates][0]?.includes("#")) return "numbered";
+  return null;
+}
+
 export function categoryOrder(
   values: readonly CellValue[],
   { bars, series }: { bars: boolean; series: number },
@@ -74,12 +86,10 @@ export function categoryOrder(
   const labels = values.filter((value): value is string => typeof value === "string");
   if (labels.length === 0) return "as-given";
   if (labels.every((label) => MONTH.test(label))) return "time";
-  const informed = labels.filter((label) => !NOT_INFORMED.test(label));
-  if (informed.length > 1 && informed.every((label) => rangeRank(label) !== null)) return "range";
-  const templates = new Set(informed.map((label) => template(label)));
-  if (informed.length > 1 && templates.size === 1 && [...templates][0]?.includes("#"))
-    return "numbered";
-  if (bars && series === 1 && labels.length > 3 && alphabetical(labels)) return "ranked";
+  const informed = informedOrder(labels.filter((label) => !NOT_INFORMED.test(label)));
+  if (informed !== null) return informed;
+  if (bars && series === 1 && labels.length > FEW_CATEGORIES && alphabetical(labels))
+    return "ranked";
   return "as-given";
 }
 
@@ -122,7 +132,12 @@ export function orderRows(
   return [...rows];
 }
 
-const NICE_STEPS = [1, 2, 2.5, 5, 10] as const;
+const DECADE = 10;
+const HALF_DECADE = 5;
+const QUARTER_DECADE = 2.5;
+const NICE_STEPS = [1, 2, QUARTER_DECADE, HALF_DECADE, DECADE] as const;
+/** A nice axis step is about a quarter of the value's order of magnitude. */
+const AXIS_DIVISIONS = 4;
 const PERCENT_MAX = 100;
 /** Breathing room above and below a line, as a share of the values' range. */
 const LINE_PAD = 0.12;
@@ -131,21 +146,21 @@ const NEAR_EQUAL = 0.12;
 
 function niceStep(span: number): number {
   if (span <= 0) return 1;
-  const magnitude = 10 ** Math.floor(Math.log10(span));
-  const step = NICE_STEPS.find((candidate) => candidate * magnitude >= span) ?? 10;
+  const magnitude = DECADE ** Math.floor(Math.log10(span));
+  const step = NICE_STEPS.find((candidate) => candidate * magnitude >= span) ?? DECADE;
   return step * magnitude;
 }
 
 /** `value` rounded up to a step that reads well on an axis (a quarter of its order of magnitude). */
 export function niceCeil(value: number): number {
   if (value <= 0) return 0;
-  const step = niceStep(value / 4);
+  const step = niceStep(value / AXIS_DIVISIONS);
   return Math.ceil(value / step) * step;
 }
 
 export function niceFloor(value: number): number {
   if (value <= 0) return value < 0 ? -niceCeil(-value) : 0;
-  const step = niceStep(value / 4);
+  const step = niceStep(value / AXIS_DIVISIONS);
   return Math.floor(value / step) * step;
 }
 
@@ -165,22 +180,34 @@ export function axisDomain(
 ): Domain {
   const finite = values.filter((value) => Number.isFinite(value));
   if (finite.length === 0) return { min: 0, max: 1, labelBars: false };
-  const low = Math.min(...finite);
-  const high = Math.max(...finite);
-  const ceiling = type === "percent" ? PERCENT_MAX : Number.POSITIVE_INFINITY;
-  if (bars) {
-    const max = Math.min(niceCeil(high), ceiling) || 1;
-    const spread = high === 0 ? 0 : (high - low) / high;
-    return {
-      min: Math.min(0, niceFloor(low)),
-      max,
-      labelBars: finite.length > 1 && spread < NEAR_EQUAL,
-    };
-  }
+  const extent: Extent = {
+    low: Math.min(...finite),
+    high: Math.max(...finite),
+    count: finite.length,
+    percent: type === "percent",
+  };
+  return bars ? barDomain(extent) : lineDomain(extent);
+}
+
+type Extent = { low: number; high: number; count: number; percent: boolean };
+
+function barDomain({ low, high, count, percent }: Extent): Domain {
+  const ceiling = percent ? PERCENT_MAX : Number.POSITIVE_INFINITY;
+  const max = Math.min(niceCeil(high), ceiling) || 1;
+  const spread = high === 0 ? 0 : (high - low) / high;
+  return {
+    min: Math.min(0, niceFloor(low)),
+    max,
+    labelBars: count > 1 && spread < NEAR_EQUAL,
+  };
+}
+
+function lineDomain({ low, high, percent }: Extent): Domain {
+  const ceiling = percent ? PERCENT_MAX : Number.POSITIVE_INFINITY;
   const range = high - low;
   const pad = range === 0 ? Math.max(Math.abs(high) * LINE_PAD, 1) : range * LINE_PAD;
   const floor = low >= 0 ? 0 : Number.NEGATIVE_INFINITY;
-  const min = Math.max(niceFloor(low - pad), floor, type === "percent" ? 0 : floor);
+  const min = Math.max(niceFloor(low - pad), floor, percent ? 0 : floor);
   const max = Math.min(niceCeil(high + pad), ceiling);
   return { min, max: max > min ? max : min + 1, labelBars: false };
 }
@@ -222,11 +249,12 @@ export function chartShape({
   time: boolean;
   base: number;
 }): ChartShape {
-  const longest = labels.reduce((length, label) => Math.max(length, label.length), 0);
+  let longest = 0;
+  for (const label of labels) longest = Math.max(longest, label.length);
   const horizontal =
     bars &&
     !time &&
-    (labels.length > MANY_CATEGORIES || (longest > LONG_LABEL && labels.length > 3));
+    (labels.length > MANY_CATEGORIES || (longest > LONG_LABEL && labels.length > FEW_CATEGORIES));
   if (horizontal)
     return {
       horizontal,
@@ -245,4 +273,12 @@ export function chartShape({
 /** Whether a series has nothing to draw: every value missing (a measure not yet recorded). */
 export function emptySeries(rows: readonly Row[], column: string): boolean {
   return rows.every((row) => typeof row[column] !== "number");
+}
+
+/** A table column with no value in any row (text counts; only null, missing or blank do not). */
+export function emptyColumn(rows: readonly Row[], column: string): boolean {
+  return rows.every((row) => {
+    const cell = row[column];
+    return cell === null || cell === undefined || cell === "";
+  });
 }

@@ -15,7 +15,7 @@ import { formatMessage } from "../../../i18n/format-message";
 import { trpc } from "~/lib/trpc";
 
 import { allEmpty, type Block, type Results } from "../../catalog-blocks/spec";
-import { readInput, type AnalyticsPeriod } from "../../analytics/period";
+import type { AnalyticsPeriod } from "../../analytics/period";
 import { useViewResults, type ViewResults } from "../../analytics/use-view-results";
 import {
   MODULE_LABEL,
@@ -147,5 +147,5 @@ export function periodLabel(
   return copyPt.analyticsAsOfToday;
 }
 
-export { readInput };
+export { readInput } from "../../analytics/period";
 export { listingFor, type ListingItem } from "./listing";

@@ -25,7 +25,7 @@ import type {
   Row,
 } from "../../catalog-blocks/spec";
 import { drawIn, useChartMotion } from "../../catalog-blocks/use-motion";
-import { axisDomain, chartShape, orderRows, type Domain } from "./chart-rules";
+import { axisDomain, chartShape, orderRows, type ChartShape, type Domain } from "./chart-rules";
 
 /*
  * The chart of an answer or a pinned view, a sibling of `catalog-blocks/block-chart.tsx` that adds
@@ -49,6 +49,13 @@ const LINE_WIDTH = 2;
 const DOT_RADIUS = 2.5;
 const DENSE_POINTS = 16;
 const AREA_OPACITY = 0.16;
+/** Room for values written on bars: above a vertical chart, beside a horizontal one. */
+const WRITTEN_TOP = 18;
+const WRITTEN_RIGHT = 36;
+const EDGE = 6;
+/** A plain number axis spanning fewer units than this keeps whole ticks. */
+const FEW_UNITS = 5;
+const CURSOR_OPACITY = 0.5;
 
 export type AnswerChartSize = "sm" | "md" | "lg";
 const HEIGHT: Record<AnswerChartSize, number> = { sm: 168, md: 232, lg: 288 };
@@ -72,12 +79,14 @@ function valuesOf(rows: readonly Row[], series: readonly ChartSeries[]): number[
 
 /** Stacked bars measure their sum per category, not each part. */
 function stackedTotals(rows: readonly Row[], series: readonly ChartSeries[]): number[] {
-  return rows.map((row) =>
-    series.reduce((sum, one) => {
+  return rows.map((row) => {
+    let sum = 0;
+    for (const one of series) {
       const cell = row[one.column];
-      return sum + (typeof cell === "number" ? cell : 0);
-    }, 0),
-  );
+      sum += typeof cell === "number" ? cell : 0;
+    }
+    return sum;
+  });
 }
 
 function sideDomain(input: {
@@ -93,6 +102,68 @@ function sideDomain(input: {
   return axisDomain(values, { bars, type: typeOf(columns, series[0]?.column ?? "") });
 }
 
+type MarkOptions = {
+  animate: boolean;
+  stacked: boolean;
+  dense: boolean;
+  label: ((value: number) => string) | null;
+  horizontal: boolean;
+};
+
+type CommonProps = {
+  dataKey: string;
+  name: string;
+  xAxisId?: string;
+  yAxisId?: string;
+  stackId?: string;
+} & ReturnType<typeof drawIn>;
+
+function commonProps(
+  series: ChartSeries,
+  { horizontal, stacked, animate }: Pick<MarkOptions, "horizontal" | "stacked" | "animate">,
+): CommonProps {
+  const axis = series.axis ?? "left";
+  return {
+    dataKey: series.column,
+    name: series.label ?? series.column,
+    ...(horizontal ? { xAxisId: axis } : { yAxisId: axis }),
+    ...(stacked && series.mark !== "line" ? { stackId: axis } : {}),
+    ...drawIn(animate),
+  };
+}
+
+function barMark(
+  series: ChartSeries,
+  {
+    common,
+    color,
+    label,
+    horizontal,
+  }: Pick<MarkOptions, "label" | "horizontal"> & {
+    common: CommonProps;
+    color: string;
+  },
+): ReactElement {
+  return (
+    <Bar
+      {...common}
+      fill={color}
+      maxBarSize={MAX_BAR}
+      radius={horizontal ? [0, BAR_RADIUS, BAR_RADIUS, 0] : [BAR_RADIUS, BAR_RADIUS, 0, 0]}
+    >
+      {label ? (
+        <LabelList
+          dataKey={series.column}
+          fill="var(--foreground)"
+          fontSize={FONT_SIZE}
+          formatter={(value) => (typeof value === "number" ? label(value) : "")}
+          position={horizontal ? "right" : "top"}
+        />
+      ) : null}
+    </Bar>
+  );
+}
+
 function SeriesMark({
   series,
   index,
@@ -101,43 +172,10 @@ function SeriesMark({
   dense,
   label,
   horizontal,
-}: {
-  series: ChartSeries;
-  index: number;
-  animate: boolean;
-  stacked: boolean;
-  dense: boolean;
-  label: ((value: number) => string) | null;
-  horizontal: boolean;
-}): ReactElement {
-  const axis = series.axis ?? "left";
-  const common = {
-    dataKey: series.column,
-    name: series.label ?? series.column,
-    ...(horizontal ? { xAxisId: axis } : { yAxisId: axis }),
-    ...(stacked && series.mark !== "line" ? { stackId: axis } : {}),
-    ...drawIn(animate),
-  };
+}: MarkOptions & { series: ChartSeries; index: number }): ReactElement {
+  const common = commonProps(series, { horizontal, stacked, animate });
   const color = colorOf(index);
-  if (series.mark === "bar")
-    return (
-      <Bar
-        {...common}
-        fill={color}
-        maxBarSize={MAX_BAR}
-        radius={horizontal ? [0, BAR_RADIUS, BAR_RADIUS, 0] : [BAR_RADIUS, BAR_RADIUS, 0, 0]}
-      >
-        {label ? (
-          <LabelList
-            dataKey={series.column}
-            fill="var(--foreground)"
-            fontSize={FONT_SIZE}
-            formatter={(value: unknown) => (typeof value === "number" ? label(value) : "")}
-            position={horizontal ? "right" : "top"}
-          />
-        ) : null}
-      </Bar>
-    );
+  if (series.mark === "bar") return barMark(series, { common, color, label, horizontal });
   if (series.mark === "area")
     return (
       <Area
@@ -176,7 +214,7 @@ function valueAxis(input: {
     tickCount: 5,
     tickFormatter: (value: number) => formatAxis({ value, type: input.type }),
     tickLine: false,
-    allowDecimals: input.type !== "number" || input.domain.max - input.domain.min < 5,
+    allowDecimals: input.type !== "number" || input.domain.max - input.domain.min < FEW_UNITS,
   };
   if (input.horizontal)
     return (
@@ -193,6 +231,105 @@ function valueAxis(input: {
   );
 }
 
+function categoryAxis(shape: ChartShape, category: string): ReactElement {
+  if (shape.horizontal)
+    return (
+      <YAxis
+        axisLine={false}
+        dataKey={category}
+        fontSize={FONT_SIZE}
+        interval={0}
+        stroke="var(--muted-foreground)"
+        tickFormatter={tick}
+        tickLine={false}
+        type="category"
+        width={shape.labelWidth}
+      />
+    );
+  return (
+    <XAxis
+      axisLine={false}
+      dataKey={category}
+      fontSize={FONT_SIZE}
+      interval={shape.tickEvery - 1}
+      stroke="var(--muted-foreground)"
+      tickFormatter={tick}
+      tickLine={false}
+    />
+  );
+}
+
+type ChartModel = {
+  rows: Row[];
+  shape: ChartShape;
+  categoryType: ColumnType;
+  left: { domain: Domain | null; type: ColumnType };
+  right: { domain: Domain | null; type: ColumnType };
+  stacked: boolean;
+  writeValues: boolean;
+  dense: boolean;
+};
+
+function chartModel(
+  block: ChartBlock,
+  {
+    columns,
+    rows: given,
+    size,
+  }: { columns: readonly ResultColumn[]; rows: readonly Row[]; size: AnswerChartSize },
+): ChartModel {
+  const series = block.series;
+  const bars = series.some((one) => one.mark === "bar");
+  const stacked = block.layout === "stacked";
+  const rows = orderRows(given, {
+    category: block.category,
+    measure: series[0]?.column,
+    bars,
+    series: series.length,
+  });
+  const categoryType = typeOf(columns, block.category);
+  const shape = chartShape({
+    labels: rows.map((row) => tick(row[block.category] ?? null)),
+    bars,
+    time: categoryType === "date",
+    base: HEIGHT[size],
+  });
+  const left = series.filter((one) => (one.axis ?? "left") === "left");
+  const right = series.filter((one) => one.axis === "right");
+  const leftDomain = sideDomain({ rows, series: left, columns, stacked });
+  return {
+    rows,
+    shape,
+    categoryType,
+    left: { domain: leftDomain, type: typeOf(columns, left[0]?.column ?? "") },
+    right: {
+      domain: sideDomain({ rows, series: right, columns, stacked: false }),
+      type: typeOf(columns, right[0]?.column ?? ""),
+    },
+    stacked,
+    writeValues: (leftDomain?.labelBars ?? false) && series.length === 1 && !stacked,
+    dense: rows.length > DENSE_POINTS,
+  };
+}
+
+function sideAxis(
+  id: "left" | "right",
+  { side, horizontal }: { side: ChartModel["left"]; horizontal: boolean },
+): ReactElement | null {
+  return side.domain ? valueAxis({ id, domain: side.domain, type: side.type, horizontal }) : null;
+}
+
+function ChartCaption({ series }: { series: readonly ChartSeries[] }): ReactElement | null {
+  if (series.length <= 1) return null;
+  return (
+    <figcaption className="flex flex-wrap gap-x-4 gap-y-1">
+      {series.map((one, index) => (
+        <ChartLegend color={colorOf(index)} key={one.column} label={one.label ?? one.column} />
+      ))}
+    </figcaption>
+  );
+}
+
 export function AnswerChart({
   block,
   columns,
@@ -206,52 +343,8 @@ export function AnswerChart({
 }): ReactElement {
   const animate = useChartMotion();
   const series = block.series;
-  const bars = series.some((one) => one.mark === "bar");
-  const stacked = block.layout === "stacked";
-  const rows = orderRows(given, {
-    category: block.category,
-    measure: series[0]?.column,
-    bars,
-    series: series.length,
-  });
-  const categoryType = typeOf(columns, block.category);
-  const labels = rows.map((row) => tick(row[block.category] ?? null));
-  const shape = chartShape({
-    labels,
-    bars,
-    time: categoryType === "date",
-    base: HEIGHT[size],
-  });
-  const left = series.filter((one) => (one.axis ?? "left") === "left");
-  const right = series.filter((one) => one.axis === "right");
-  const leftDomain = sideDomain({ rows, series: left, columns, stacked });
-  const rightDomain = sideDomain({ rows, series: right, columns, stacked: false });
-  const leftType = typeOf(columns, left[0]?.column ?? "");
-  const writeValues = (leftDomain?.labelBars ?? false) && series.length === 1 && !stacked;
-  const dense = rows.length > DENSE_POINTS;
-  const categoryAxis = shape.horizontal ? (
-    <YAxis
-      axisLine={false}
-      dataKey={block.category}
-      fontSize={FONT_SIZE}
-      interval={0}
-      stroke="var(--muted-foreground)"
-      tickFormatter={tick}
-      tickLine={false}
-      type="category"
-      width={shape.labelWidth}
-    />
-  ) : (
-    <XAxis
-      axisLine={false}
-      dataKey={block.category}
-      fontSize={FONT_SIZE}
-      interval={shape.tickEvery - 1}
-      stroke="var(--muted-foreground)"
-      tickFormatter={tick}
-      tickLine={false}
-    />
-  );
+  const model = chartModel(block, { columns, rows: given, size });
+  const { rows, shape, categoryType, writeValues } = model;
   return (
     <figure className="grid min-w-0 gap-3">
       <ResponsiveContainer height={shape.height} minWidth={0} width="100%">
@@ -259,33 +352,24 @@ export function AnswerChart({
           accessibilityLayer
           data={rows}
           layout={shape.horizontal ? "vertical" : "horizontal"}
-          margin={{ top: writeValues ? 18 : 6, right: writeValues ? 36 : 6, bottom: 0, left: 0 }}
+          margin={{
+            top: writeValues ? WRITTEN_TOP : EDGE,
+            right: writeValues ? WRITTEN_RIGHT : EDGE,
+            bottom: 0,
+            left: 0,
+          }}
         >
           <CartesianGrid
             horizontal={!shape.horizontal}
             stroke="var(--chart-grid)"
             vertical={shape.horizontal}
           />
-          {categoryAxis}
-          {leftDomain
-            ? valueAxis({
-                id: "left",
-                domain: leftDomain,
-                type: leftType,
-                horizontal: shape.horizontal,
-              })
-            : null}
-          {rightDomain
-            ? valueAxis({
-                id: "right",
-                domain: rightDomain,
-                type: typeOf(columns, right[0]?.column ?? ""),
-                horizontal: shape.horizontal,
-              })
-            : null}
+          {categoryAxis(shape, block.category)}
+          {sideAxis("left", { side: model.left, horizontal: shape.horizontal })}
+          {sideAxis("right", { side: model.right, horizontal: shape.horizontal })}
           <Tooltip
             contentStyle={TOOLTIP_STYLE}
-            cursor={{ fill: "var(--muted)", fillOpacity: 0.5 }}
+            cursor={{ fill: "var(--muted)", fillOpacity: CURSOR_OPACITY }}
             formatter={(value, name) => {
               const one = series.find(
                 (candidate) => (candidate.label ?? candidate.column) === name,
@@ -301,24 +385,18 @@ export function AnswerChart({
           {series.map((one, index) => (
             <SeriesMark
               animate={animate}
-              dense={dense}
+              dense={model.dense}
               horizontal={shape.horizontal}
               index={index}
               key={one.column}
-              label={writeValues ? (value) => formatValue({ value, type: leftType }) : null}
+              label={writeValues ? (value) => formatValue({ value, type: model.left.type }) : null}
               series={one}
-              stacked={stacked}
+              stacked={model.stacked}
             />
           ))}
         </ComposedChart>
       </ResponsiveContainer>
-      {series.length > 1 ? (
-        <figcaption className="flex flex-wrap gap-x-4 gap-y-1">
-          {series.map((one, index) => (
-            <ChartLegend color={colorOf(index)} key={one.column} label={one.label ?? one.column} />
-          ))}
-        </figcaption>
-      ) : null}
+      <ChartCaption series={series} />
     </figure>
   );
 }

@@ -19,11 +19,12 @@ import type { PendingState } from "../inicio/pending-panel";
 export type ScenarioKind = "normal" | "dense" | "sparse";
 
 /** The capabilities each group needs, as `packages/api/src/dashboard/pending-work.ts` decides. */
+const CONTRACTS: Capability = "contracts-receivables";
 const GROUP_NEEDS: Partial<Record<PendingGroupId, readonly Capability[]>> = {
-  overdue: ["contracts-receivables", "revenue-totals"],
-  contract: ["contracts-receivables"],
-  renewals: ["contracts-receivables"],
-  materials: ["contracts-receivables"],
+  overdue: [CONTRACTS, "revenue-totals"],
+  contract: [CONTRACTS],
+  renewals: [CONTRACTS],
+  materials: [CONTRACTS],
   lessons: ["teacher-performance"],
 };
 
@@ -46,6 +47,15 @@ const NORMAL: Partial<Record<PendingGroupId, { count: number; tone: UrgencyTier 
 };
 
 const DENSE_TONES: readonly UrgencyTier[] = ["critical", "attention", "info", "calm"];
+/** Dense groups cycle through the first three tones; their case rows step down to calm. */
+const DENSE_GROUP_TONES = 3;
+const LAST_TONE = 3;
+/** A dense group holds 120 to 379 cases, spread deterministically by its position. */
+const DENSE_BASE = 120;
+const DENSE_STEP = 37;
+const DENSE_SPREAD = 260;
+/** Case rows a group shows before "more". */
+const SHOWN_CASES = 4;
 
 const CASE_NAMES = [
   "Maria Aparecida Figueiredo Nascimento (cenário)",
@@ -61,10 +71,12 @@ const FACTS: Readonly<Record<UrgencyTier, string>> = {
   calm: "Hoje",
 };
 
-function rows(id: PendingGroupId, tone: UrgencyTier, count: number): PendingRow[] {
+type GroupSeed = { id: PendingGroupId; count: number; tone: UrgencyTier };
+
+function rows({ id, tone, count }: GroupSeed): PendingRow[] {
   const meta = PENDING_GROUPS.find((candidate) => candidate.id === id);
-  return CASE_NAMES.slice(0, Math.min(4, count)).map((title, index) => {
-    const rowTone = index === 0 ? tone : (DENSE_TONES[Math.min(3, index + 1)] ?? "calm");
+  return CASE_NAMES.slice(0, Math.min(SHOWN_CASES, count)).map((title, index) => {
+    const rowTone = index === 0 ? tone : (DENSE_TONES[Math.min(LAST_TONE, index + 1)] ?? "calm");
     return {
       id: `${id}-${index}`,
       title,
@@ -75,10 +87,11 @@ function rows(id: PendingGroupId, tone: UrgencyTier, count: number): PendingRow[
   });
 }
 
-function group(id: PendingGroupId, count: number, tone: UrgencyTier): PanelGroup | null {
+function group(seed: GroupSeed): PanelGroup | null {
+  const { id, count } = seed;
   const meta = PENDING_GROUPS.find((candidate) => candidate.id === id);
   if (!meta) return null;
-  const caseRows = rows(id, tone, count);
+  const caseRows = rows(seed);
   return {
     meta,
     count,
@@ -94,11 +107,15 @@ export function scenarioGroups(kind: ScenarioKind, role: StaffRole): PanelGroup[
   return PENDING_GROUPS.flatMap((meta, index) => {
     if (!groupAllowed(role, meta.id)) return [];
     if (kind === "dense") {
-      const made = group(meta.id, 120 + ((index * 37) % 260), DENSE_TONES[index % 3] ?? "info");
+      const made = group({
+        id: meta.id,
+        count: DENSE_BASE + ((index * DENSE_STEP) % DENSE_SPREAD),
+        tone: DENSE_TONES[index % DENSE_GROUP_TONES] ?? "info",
+      });
       return made ? [made] : [];
     }
     const normal = NORMAL[meta.id];
-    const made = normal ? group(meta.id, normal.count, normal.tone) : null;
+    const made = normal ? group({ id: meta.id, ...normal }) : null;
     return made ? [made] : [];
   });
 }
