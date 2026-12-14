@@ -9,7 +9,7 @@ export const conversaoLeads = defineCatalogItem({
   requires: [],
   period: "none",
   dimensions: {
-    origem: { label: "Origem", type: "category" },
+    origem: { label: "Origem", type: "category", source: "free-text" },
     responsavel: { label: "Responsável", type: "text", identifiesPerson: true },
   },
   groupBy: { default: ["origem", "responsavel"], min: 2, max: 2 },

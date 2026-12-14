@@ -1,7 +1,7 @@
 import type { TransactionClient } from "@lazuli/db";
 import { availableStaffRoles } from "@lazuli/auth/roles";
 import type { Context, StaffUser } from "../trpc/context.js";
-import type { ChatDataClass } from "./access.js";
+import type { JsonValue } from "../catalog/definition.js";
 import { withChatToolRead, type ChatToolRead } from "./tool-read.js";
 import { readHistory } from "./history.js";
 import { readLimits } from "./usage-state.js";
@@ -13,6 +13,8 @@ import {
 } from "./budget.js";
 import type { CostedChatRun, ChatLimitState } from "./limits.js";
 import {
+  checkedCost,
+  checkCounters,
   chatModelPrice,
   type ChatModelId,
   maximumChatCostUsd,
@@ -33,8 +35,8 @@ type StoredDecimal = { toString: () => string } | null;
 /** What the record keeps of one tool call: the request and how it ended, never its result. */
 export type ChatToolCallRecord = {
   toolName: string;
-  input: Record<string, string>;
-  dataClass: ChatDataClass | null;
+  input: Record<string, JsonValue>;
+  dataClass: string | null;
   outcome: "ok" | "denied" | "error";
 };
 
@@ -178,8 +180,8 @@ function usageReader(
           createdAt: row.createdAt,
           staffUserId: row.staffUserId,
           costUsd:
-            Number(row.uncertainUsd) +
-            (row.createdAt.getTime() > cutoff ? Number(row.reservedUsd) : 0) +
+            checkedCost(Number(row.uncertainUsd)) +
+            (row.createdAt.getTime() > cutoff ? checkedCost(Number(row.reservedUsd)) : 0) +
             (prices === null ? maximumChatCostUsd(row) : chatCostUsd(row, prices)),
         };
       });
@@ -234,7 +236,7 @@ export function prismaChatStore(db: Db): ChatStore {
             createdAt: turn.now,
             modelId: turn.modelId,
             sharedTraffic: turn.shareTraffic,
-            reservedUsd,
+            reservedUsd: checkedCost(reservedUsd),
             inputTokens: 0,
             outputTokens: 0,
             modelRequests: 0,
@@ -252,8 +254,24 @@ export function prismaChatStore(db: Db): ChatStore {
   };
 }
 
+function validateAccounting(run: ChatRunRecord): void {
+  checkCounters([
+    run.modelRequests,
+    run.unknownSteps,
+    run.inputTokens,
+    run.outputTokens,
+    run.cachedInputTokens,
+    run.cacheWriteTokens,
+    run.reasoningTokens,
+  ]);
+  if ((run.reasoningTokens ?? 0) > run.outputTokens || run.unknownSteps > run.modelRequests)
+    throw new RangeError("Invalid chat totals");
+  if (run.prices) chatCostUsd(run, run.prices);
+}
+
 async function recordRun(db: Db, run: ChatRunRecord): Promise<void> {
   await db.$transaction(async (tx) => {
+    validateAccounting(run);
     const messageId = run.messageId;
     const counts = {
       uncertainUsd:
@@ -276,7 +294,7 @@ async function recordRun(db: Db, run: ChatRunRecord): Promise<void> {
         : 0;
     const result = await tx.chatUsage.updateMany({
       where: { messageId, status: "running" },
-      data: { ...counts, reservedUsd },
+      data: { ...counts, reservedUsd: checkedCost(reservedUsd) },
     });
     if (!result.count || run.status === "running") return;
     await tx.chatMessage.update({

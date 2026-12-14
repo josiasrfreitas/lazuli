@@ -4,11 +4,16 @@ import { cn } from "@lazuli/ui/lib/utils";
 import type { ReactElement } from "react";
 
 import motion from "./motion.module.css";
-import { BlockChart, type ChartSize } from "./block-chart";
+import dynamic from "next/dynamic";
+import type { ChartSize } from "./block-chart";
 import { BlockStat, type StatSize } from "./block-stat";
 import { BlockTable } from "./block-table";
-import { ResultRefusal } from "./result-states";
+import { ResultRefusal, ViewLoading } from "./result-states";
 import { filterRows, resultOf, type Block, type Results, type StatBlock } from "./spec";
+
+const BlockChart = dynamic(() => import("./block-chart").then((module) => module.BlockChart), {
+  loading: () => <ViewLoading />,
+});
 
 /*
  * Renders a block specification (see `spec.ts`) against catalog results: stats side by side in one
@@ -45,7 +50,8 @@ function OneBlock({
   onRetry?: (() => void) | undefined;
   deniedDetail?: string | undefined;
 }): ReactElement | null {
-  if (block.type === "text") return <p className="text-body text-foreground">{block.text}</p>;
+  if (block.type === "text")
+    return <p className="text-body text-foreground [overflow-wrap:anywhere]">{block.text}</p>;
   const result = resultOf(results, block.result);
   if (result.status !== "ok")
     return <ResultRefusal deniedDetail={deniedDetail} onRetry={onRetry} result={result} />;
@@ -69,7 +75,11 @@ function OneBlock({
       {block.title ? (
         <h4 className="text-control font-semibold text-heading">{block.title}</h4>
       ) : null}
-      <BlockTable block={block} columns={result.columns} rows={result.rows} />
+      <BlockTable
+        block={block}
+        columns={result.columns}
+        rows={filterRows(result.rows, block.where)}
+      />
     </div>
   );
 }

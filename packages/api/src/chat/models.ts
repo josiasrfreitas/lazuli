@@ -74,6 +74,19 @@ export function isChatModelId(value: string): value is ChatModelId {
   return CHAT_MODEL_IDS.some((modelId) => modelId === value);
 }
 
+/** Refuse corrupt accounting data rather than quietly crediting it to the school. */
+export function checkedCost(value: number): number {
+  if (!Number.isFinite(value) || value < 0) throw new RangeError("Invalid chat cost");
+  return value;
+}
+
+export function checkCounters(values: readonly (number | null)[]): void {
+  for (const value of values) {
+    if (value !== null && (!Number.isSafeInteger(value) || value < 0))
+      throw new RangeError("Invalid chat counter");
+  }
+}
+
 export type ChatTokenUsage = {
   inputTokens: number;
   outputTokens: number;
@@ -99,15 +112,23 @@ export function estimateChatCostUsd(modelId: string, usage: ChatTokenUsage): num
  * billed as output; cached tokens are a subset of the input billed at the cached rate.
  */
 export function chatCostUsd(usage: ChatTokenUsage, price: ChatModelPrice): number {
-  const cached = Math.min(usage.cachedInputTokens ?? 0, usage.inputTokens);
+  checkCounters([
+    usage.inputTokens,
+    usage.outputTokens,
+    usage.cachedInputTokens,
+    usage.cacheWriteTokens,
+  ]);
+  for (const rate of [price.input, price.cachedInput, price.output]) checkedCost(rate);
+  const cached = usage.cachedInputTokens ?? 0;
   const uncached = usage.inputTokens - cached;
-  const writes = Math.min(usage.cacheWriteTokens ?? 0, uncached);
-  return (
+  const writes = usage.cacheWriteTokens ?? 0;
+  if (writes > uncached) throw new RangeError("Invalid chat cache totals");
+  return checkedCost(
     ((uncached - writes) * price.input +
       writes * price.input * CACHE_WRITE_PRICE_MULTIPLIER +
       cached * price.cachedInput +
       usage.outputTokens * price.output) /
-    TOKENS_PER_PRICE_UNIT
+      TOKENS_PER_PRICE_UNIT,
   );
 }
 

@@ -87,20 +87,38 @@ function adminQueries(shared = false): QueryClient {
 }
 
 async function renderChat(
-  element: ReactElement | { shared: ReactElement },
+  element: ReactElement | { shared: ReactElement } | { exportAllowed: ReactElement },
   check: (host: HTMLElement) => void | Promise<void>,
 ): Promise<void> {
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
   const client = adminQueries("shared" in element);
+  if ("exportAllowed" in element) {
+    client.setQueryData(
+      [
+        ["catalog", "exportAccess"],
+        { input: { key: "frequencia_turma", input: {} }, type: "query" },
+      ],
+      { status: "allowed" },
+    );
+    // The generated deep-partial input for getQueryKey recurses through JsonValue.
+    client.setQueryData(
+      [
+        ["catalog", "exportAccess"],
+        { input: { key: "receita_mensal", input: { limit: 3 } }, type: "query" },
+      ],
+      { status: "allowed" },
+    );
+  }
+  const content = "shared" in element ? element.shared : element;
   try {
     await act(() =>
       Promise.resolve(
         root.render(
           <trpc.Provider client={createTRPCClient()} queryClient={client}>
             <QueryClientProvider client={client}>
-              {"shared" in element ? element.shared : element}
+              {"exportAllowed" in content ? content.exportAllowed : content}
             </QueryClientProvider>
           </trpc.Provider>,
         ),
@@ -196,7 +214,7 @@ void it("names the denied data in the refusal card", async () => {
   await renderChat(<PermissionRefusal dataClass="revenue-totals" />, (host) =>
     assert.match(
       host.querySelector('[role="note"]')?.textContent ?? "",
-      /Você não tem permissão para ver dados de faturamento/u,
+      /Seu perfil não tem acesso aos totais de faturamento da escola/u,
     ),
   );
 });
@@ -247,5 +265,228 @@ void it("shows the shared project meter and both allowances when enabled", async
     assert.equal(dialog.querySelector('[role="switch"]')?.getAttribute("aria-checked"), "true");
     assert.match(dialog.textContent ?? "", /34 \/ 100 tokens/u);
     assert.equal(dialog.querySelectorAll('input[inputmode="numeric"]').length, 2);
+  });
+});
+
+void it("binds the workbook to the chart of this call and waits for export access", async () => {
+  const { CatalogAnswer, exportForRead } =
+    await import("../../src/features/chat-elements/catalog-answer.js");
+  const read = {
+    type: "data-catalog" as const,
+    id: "this",
+    data: {
+      title: "Receita",
+      input: { limit: 3 },
+      result: {
+        status: "ok" as const,
+        item: "receita_mensal",
+        period: { kind: "none" as const },
+        columns: [],
+        rows: [{ mes: "julho" }],
+        model: {
+          item: "receita_mensal",
+          period: { kind: "none" as const },
+          rowCount: 1,
+          truncated: false,
+          columns: [],
+        },
+      },
+    },
+  };
+  const chart = {
+    type: "chart" as const,
+    category: "mes",
+    result: "this",
+    series: [{ column: "recebido", mark: "bar" as const }],
+  };
+  assert.equal(exportForRead(read, [{ ...chart, result: "other" }]), null);
+  assert.deepEqual(exportForRead(read, [chart]), {
+    key: "receita_mensal",
+    input: { limit: 3 },
+    title: "Receita",
+    chart: { category: "mes", series: [{ column: "recebido", kind: "bar" }] },
+  });
+  const message = {
+    role: "assistant" as const,
+    id: "answer",
+    parts: [
+      read,
+      {
+        type: "data-blocks" as const,
+        data: {
+          blocks: [
+            {
+              type: "stat" as const,
+              result: "this",
+              label: "Meses",
+              aggregate: "count" as const,
+              column: "mes",
+            },
+          ],
+        },
+      },
+    ],
+  };
+  await renderChat({ exportAllowed: <CatalogAnswer message={message} /> }, (host) => {
+    assert.match(host.textContent ?? "", /Baixar planilha/u);
+    assert.doesNotMatch(host.textContent ?? "", /Baixar planilha completa/u);
+  });
+  await renderChat(<CatalogAnswer message={message} />, (host) =>
+    assert.doesNotMatch(host.textContent ?? "", /Baixar planilha/u),
+  );
+});
+
+void it("settles aborted view transitions without losing either update", async () => {
+  const { withViewTransition } =
+    await import("../../src/features/chat-elements/use-chat-session.js");
+  const previous = Object.getOwnPropertyDescriptor(document, "startViewTransition");
+  const media = Object.getOwnPropertyDescriptor(globalThis, "matchMedia");
+  Object.defineProperty(globalThis, "matchMedia", {
+    configurable: true,
+    value: () => ({ matches: false }),
+  });
+  Object.defineProperty(document, "startViewTransition", {
+    configurable: true,
+    value: (change: () => void) => {
+      change();
+      const error = new DOMException("Transition was aborted", "InvalidStateError");
+      return {
+        ready: Promise.reject(error),
+        finished: Promise.reject(error),
+        updateCallbackDone: Promise.resolve(),
+      };
+    },
+  });
+  try {
+    const updates: string[] = [];
+    withViewTransition(() => updates.push("first"));
+    withViewTransition(() => updates.push("second"));
+    await Promise.resolve();
+    assert.deepEqual(updates, ["first", "second"]);
+  } finally {
+    if (previous) Object.defineProperty(document, "startViewTransition", previous);
+    else Reflect.deleteProperty(document, "startViewTransition");
+    if (media) Object.defineProperty(globalThis, "matchMedia", media);
+    else Reflect.deleteProperty(globalThis, "matchMedia");
+  }
+});
+
+void it("filters the table before sorting and limiting and labels the complete export", async () => {
+  const { CatalogAnswer } = await import("../../src/features/chat-elements/catalog-answer.js");
+  const period = { kind: "none" as const };
+  const item = "frequencia_turma";
+  const message = {
+    role: "assistant" as const,
+    id: "answer",
+    parts: [
+      {
+        type: "data-catalog" as const,
+        id: "this",
+        data: {
+          title: "Turmas",
+          input: {},
+          result: {
+            status: "ok" as const,
+            item,
+            period,
+            columns: [
+              { name: "turma", label: "Turma", type: "category" as const, identifiesPerson: false },
+            ],
+            rows: [{ turma: "TESTE_A" }, { turma: "TESTE_B" }],
+            model: { item, period, rowCount: 2, truncated: false, columns: [] },
+          },
+        },
+      },
+      {
+        type: "data-blocks" as const,
+        data: {
+          blocks: [
+            {
+              type: "table" as const,
+              result: "this",
+              columns: ["turma"],
+              where: [{ column: "turma", op: "=" as const, value: "TESTE_A" }],
+              sortBy: { column: "turma", direction: "desc" as const },
+              limit: 1,
+            },
+          ],
+        },
+      },
+    ],
+  };
+  const block = message.parts[1]!.data.blocks![0]!;
+  const filter = block.where;
+  block.where = [];
+  await renderChat({ exportAllowed: <CatalogAnswer message={message} /> }, (host) => {
+    assert.equal(host.querySelector("tbody")?.textContent, "TESTE_B");
+    assert.match(host.textContent ?? "", /Baixar planilha completa/u);
+  });
+  block.limit = 2;
+  await renderChat({ exportAllowed: <CatalogAnswer message={message} /> }, (host) => {
+    assert.doesNotMatch(host.textContent ?? "", /Baixar planilha completa/u);
+  });
+  block.limit = 1;
+  block.where = filter;
+  await renderChat({ exportAllowed: <CatalogAnswer message={message} /> }, (host) => {
+    assert.equal(host.querySelector("tbody")?.textContent, "TESTE_A");
+    assert.match(host.textContent ?? "", /Baixar planilha completa/u);
+  });
+});
+
+const hostileMarkup = [
+  "[relatório](https://outside.invalid/fuga) ![foto](https://outside.invalid/img)",
+  "[dados](data:text/html,attack) [atalho](javascript:alert%281%29)",
+  "https://outside.invalid/bare [externo](//outside.invalid) [rota](/analytics?leak=1)",
+  '<a href="/analytics" onclick="bad()">HTML</a><img src="bad" onerror="bad()">',
+  "<script>bad()</script><iframe src='bad'></iframe><svg onload='bad()'></svg>",
+  "<style>body{background:url(bad)}</style><form action='bad'><input></form>",
+  "<video poster='bad'></video><audio src='bad'></audio><embed src='bad'><object data='bad'></object>",
+].join("\n\n");
+
+function assertInert(host: HTMLElement): void {
+  assert.equal(
+    host.querySelector(
+      "a,script,iframe,img,svg,style,form,input,audio,video,embed,object,[src],[href],[onload],[onclick],[onerror]",
+    )?.tagName,
+    undefined,
+  );
+}
+
+for (const streaming of [true, false]) {
+  void it(`neutralizes hostile Markdown and raw HTML (streaming=${streaming})`, async () => {
+    const { Markdown } = await import("../../src/features/chat-elements/markdown.js");
+    await renderChat(
+      <Markdown streaming={streaming}>{hostileMarkup + "\n\n" + "X".repeat(5000)}</Markdown>,
+      (host) => {
+        assertInert(host);
+        assert.match(host.textContent ?? "", /relatório/u);
+        assert.ok(host.textContent?.includes("https://outside.invalid/fuga"));
+        assert.ok(host.textContent?.includes("X".repeat(5000)));
+      },
+    );
+  });
+}
+void it("only links exact app paths without parameters or fragments", async () => {
+  const { Markdown } = await import("../../src/features/chat-elements/markdown.js");
+  await renderChat(
+    <Markdown streaming={false}>
+      {
+        "[início](/) [dados](/analytics) [sair](/logout) [parte](/analytics#x) [rede](//example.org) [absoluto](https://example.org/analytics)"
+      }
+    </Markdown>,
+    (host) => {
+      assert.deepEqual(
+        [...host.querySelectorAll("a")].map((link) => link.getAttribute("href")),
+        ["/", "/analytics"],
+      );
+    },
+  );
+});
+void it("renders catalog narrative as literal text even for approved paths", async () => {
+  const { RenderBlocks } = await import("../../src/features/catalog-blocks/render-blocks.js");
+  const text = hostileMarkup + " [início](/)";
+  await renderChat(<RenderBlocks blocks={[{ type: "text", text }]} results={{}} />, (host) => {
+    assertInert(host);
+    assert.equal(host.textContent, text);
   });
 });

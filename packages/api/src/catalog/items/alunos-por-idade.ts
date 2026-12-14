@@ -8,7 +8,7 @@ export const alunosPorIdade = defineCatalogItem({
   provenance: { kind: "new-pending", read: "dashboard.home" },
   requires: [],
   period: "none",
-  dimensions: { faixa_etaria: { label: "Faixa etária", type: "category" } },
+  dimensions: { faixa_etaria: { label: "Faixa etária", type: "category", source: "controlled" } },
   groupBy: { default: ["faixa_etaria"], min: 1, max: 1 },
   filters: {},
   groupSizeMeasure: "alunos",

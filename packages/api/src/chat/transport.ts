@@ -1,6 +1,6 @@
 import { saoPauloDateOnly } from "@lazuli/domain";
 import { createChatLanguageModel, isChatModelConfigured } from "@lazuli/integrations/chat-model";
-import { z } from "@lazuli/validators";
+import { normalizeChatQuestion, z } from "@lazuli/validators";
 import { type LanguageModel } from "ai";
 
 import type { Context } from "../trpc/context.js";
@@ -20,7 +20,11 @@ const HTTP_TOO_MANY_REQUESTS = 429;
 const HTTP_SERVICE_UNAVAILABLE = 503;
 
 const bodySchema = z.strictObject({
-  question: z.string().trim().min(1).max(MAX_QUESTION_LENGTH),
+  question: z
+    .string()
+    .max(MAX_QUESTION_LENGTH)
+    .transform(normalizeChatQuestion)
+    .pipe(z.string().min(1).max(MAX_QUESTION_LENGTH)),
   sessionId: z.string().uuid().optional(),
 });
 export type ChatDependencies = {

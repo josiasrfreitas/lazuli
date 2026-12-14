@@ -8,7 +8,7 @@ export const pendenciasEscola = defineCatalogItem({
   provenance: { kind: "new-pending", read: "dashboard.home" },
   requires: [],
   period: "none",
-  dimensions: { fila: { label: "Fila", type: "category" } },
+  dimensions: { fila: { label: "Fila", type: "category", source: "controlled" } },
   groupBy: { default: ["fila"], min: 1, max: 1 },
   filters: {},
   measures: {

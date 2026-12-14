@@ -14,18 +14,35 @@ import {
 } from "@lazuli/ui/components/select";
 import { Switch } from "@lazuli/ui/components/switch";
 import { cn } from "@lazuli/ui/lib/utils";
-import { useId, useState, useSyncExternalStore, type ReactElement, type ReactNode } from "react";
+import {
+  lazy,
+  Suspense,
+  useId,
+  useState,
+  useSyncExternalStore,
+  type ReactElement,
+  type ReactNode,
+} from "react";
 
 import { trpc } from "~/lib/trpc";
 
 import motion from "../catalog-blocks/motion.module.css";
-import { AnalyticsWorkspace } from "../analytics/analytics-page";
+import { ViewLoading } from "../catalog-blocks/result-states";
 import { isViewAsProfile, readSession, writeSession } from "../chat-elements/session-store";
-import { ChatHome } from "./chat-home";
+
 import { InicioFrame } from "./inicio-frame";
 import { PreviewNotNarrowed } from "./pending-panel";
 import { hasChat, PREVIEW_LABEL, PREVIEW_PROFILES, readsMatchShownRole } from "./profile";
 import styles from "./inicio.module.css";
+
+const ChatHome = lazy(() =>
+  import("./chat-home").then(({ ChatHome: Component }) => ({ default: Component })),
+);
+const AnalyticsWorkspace = lazy(() =>
+  import("../analytics/analytics-page").then(({ AnalyticsWorkspace: Component }) => ({
+    default: Component,
+  })),
+);
 
 /*
  * The real Início (issue #365, composition A), behind `/laboratorio/inicio-real` until the owner
@@ -136,7 +153,9 @@ function AnalyticsHome({
       <div className={styles.analytics}>
         {notice}
         {exact ? (
-          <AnalyticsWorkspace personId={person.personId} today={person.today} />
+          <Suspense fallback={<ViewLoading />}>
+            <AnalyticsWorkspace personId={person.personId} today={person.today} />
+          </Suspense>
         ) : (
           <div className={styles.analyticsNotice}>
             <PreviewNotNarrowed detail="analytics" />
@@ -153,14 +172,16 @@ export function InicioPage(person: Person): ReactElement {
   return <InicioContent person={person} />;
 }
 
+function initialPreview(person: Person): Preview {
+  const stored = person.role === "SYSTEM_ADMIN" ? readSession(person.personId) : undefined;
+  return { viewAs: stored?.viewAs ?? "dev", withChat: true };
+}
+
 function InicioContent({ person }: { person: Person }): ReactElement {
   const status = trpc.chat.status.useQuery();
   const models = trpc.chat.models.useQuery();
   const systemAdmin = person.role === "SYSTEM_ADMIN";
-  const [preview, setPreview] = useState<Preview>(() => ({
-    viewAs: (systemAdmin ? readSession(person.personId)?.viewAs : undefined) ?? "dev",
-    withChat: true,
-  }));
+  const [preview, setPreview] = useState(() => initialPreview(person));
   const exact = readsMatchShownRole(person.role, preview.viewAs);
 
   if (status.isPending || (status.data?.configured && models.isPending))
@@ -170,7 +191,6 @@ function InicioContent({ person }: { person: Person }): ReactElement {
     systemAdmin ? (
       <PreviewControls
         onViewAs={(viewAs) => {
-          // As in the chat laboratory, another profile starts the conversation again.
           if (restart) restart(viewAs);
           else writeSession(person.personId, { viewAs, messages: [] });
           setPreview((current) => ({ ...current, viewAs }));
@@ -204,31 +224,33 @@ function InicioContent({ person }: { person: Person }): ReactElement {
     );
 
   return (
-    <div className={styles.root} data-page-scroll="internal">
-      <ChatHome
-        configured={status.data.configured}
-        defaultModelId={status.data.defaultModelId}
-        frame={({ restart, newConversation, body }) => (
-          <InicioFrame
-            actions={
-              <>
-                {controls(restart)}
-                {newConversation}
-              </>
-            }
-            context={person.todayLabel}
-            pendingEnabled={exact}
-            today={person.today}
-          >
-            {body}
-          </InicioFrame>
-        )}
-        models={models.data ?? []}
-        name={person.name}
-        personId={person.personId}
-        role={person.role}
-        viewAs={preview.viewAs}
-      />
-    </div>
+    <Suspense fallback={<Loading person={person} />}>
+      <div className={styles.root} data-page-scroll="internal">
+        <ChatHome
+          configured={status.data.configured}
+          defaultModelId={status.data.defaultModelId}
+          frame={({ restart, newConversation, body }) => (
+            <InicioFrame
+              actions={
+                <>
+                  {controls(restart)}
+                  {newConversation}
+                </>
+              }
+              context={person.todayLabel}
+              pendingEnabled={exact}
+              today={person.today}
+            >
+              {body}
+            </InicioFrame>
+          )}
+          models={models.data ?? []}
+          name={person.name}
+          personId={person.personId}
+          role={person.role}
+          viewAs={preview.viewAs}
+        />
+      </div>
+    </Suspense>
   );
 }

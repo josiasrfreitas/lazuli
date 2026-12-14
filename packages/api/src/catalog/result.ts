@@ -31,6 +31,9 @@ export function resultColumns(
       label: column.label,
       type: column.type,
       identifiesPerson: column.identifiesPerson === true,
+      ...(column.type === "category" && column.source === "controlled"
+        ? { controlled: true as const }
+        : {}),
     }));
   const present = new Set(declared.map((column) => column.name));
   const derived = Object.entries(item.derived ?? {})

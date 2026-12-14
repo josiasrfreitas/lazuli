@@ -20,13 +20,47 @@ type Children = { children?: ReactNode } & ExtraProps;
 // The lint rule on identifier length rejects the one-letter tag name as an object key.
 const ANCHOR_TAG = "a";
 
-/**
- * Every element Streamdown can emit is mapped to this repo's tokens and table primitives, so its
- * own Tailwind classes (and the `@source` line they need in the global stylesheet) are not used.
- * Paragraphs have no Streamdown styling of their own and inherit the type of the reply.
- */
-const components: Components = {
-  [ANCHOR_TAG]: ({ children, href }: Children & { href?: string | undefined }) => (
+// No query, fragment, encoded path, protocol or dynamic segment can carry model data.
+const appPaths = new Set(["/", "/analytics"]);
+const allowed = [
+  "p",
+  "span",
+  "a",
+  "strong",
+  "em",
+  "del",
+  "br",
+  "ul",
+  "ol",
+  "li",
+  "h1",
+  "h2",
+  "h3",
+  "h4",
+  "h5",
+  "h6",
+  "hr",
+  "blockquote",
+  "code",
+  "pre",
+  "table",
+  "thead",
+  "tbody",
+  "tr",
+  "th",
+  "td",
+];
+
+function AnswerLink({ children, href }: Children & { href?: string | undefined }): ReactElement {
+  if (!href || !appPaths.has(href)) {
+    return (
+      <span>
+        {children}
+        {href && children !== href ? ` (${href})` : null}
+      </span>
+    );
+  }
+  return (
     <a
       className="text-interactive underline underline-offset-4"
       href={href}
@@ -36,7 +70,11 @@ const components: Components = {
       {children}
       <span className="sr-only"> ({elementsCopy.openLink})</span>
     </a>
-  ),
+  );
+}
+
+const components: Components = {
+  [ANCHOR_TAG]: AnswerLink,
   strong: ({ children }: Children) => (
     <strong className="font-semibold text-heading">{children}</strong>
   ),
@@ -89,7 +127,7 @@ function Heading({ children }: Children): ReactElement {
 
 /** The assistant's reply as markdown, tolerant of the unfinished syntax of a streaming answer. */
 const WORD_FADE = { animation: "fadeIn", duration: 150, sep: "word" } as const;
-const staticClass = "grid min-w-0 gap-3 text-body text-foreground";
+const staticClass = "grid min-w-0 gap-3 text-body text-foreground [overflow-wrap:anywhere]";
 const streamingClass = `${staticClass} ${motion.streaming}`;
 
 export function Markdown({
@@ -107,9 +145,12 @@ export function Markdown({
       className={streaming ? streamingClass : staticClass}
       components={components}
       controls={false}
-      disallowedElements={["img"]}
+      allowedElements={allowed}
+      skipHtml
+      rehypePlugins={[]}
+      // Preserve the address for AnswerLink's text node. Only exact app paths become anchors.
+      urlTransform={(url, key) => (key === "href" ? url : "")}
       isAnimating={streaming}
-      linkSafety={{ enabled: false }}
       mode={streaming ? "streaming" : "static"}
     >
       {children}

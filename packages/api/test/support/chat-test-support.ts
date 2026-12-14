@@ -8,7 +8,7 @@ import type { ChatRunRecord, ChatStore, ChatTurnStart } from "../../src/chat/sto
 import { createChatResponder, type ChatDependencies } from "../../src/chat/transport.js";
 
 type MockOptions = NonNullable<ConstructorParameters<typeof MockLanguageModelV4>[0]>;
-type StreamResult = Extract<MockOptions["doStream"], object[]>[number];
+export type StreamResult = Extract<MockOptions["doStream"], object[]>[number];
 export type StreamPart = StreamResult["stream"] extends ReadableStream<infer Part> ? Part : never;
 
 export const SLOW_CHUNK_DELAY_MS = 20;
@@ -27,14 +27,7 @@ export type UiChunk = {
   delta?: string;
   errorText?: string;
   messageMetadata?: { sessionId?: string };
-  output?: {
-    months: { month: string; enrollments: number }[];
-    total: number;
-    rows: { studentName: string }[];
-    /** Present on the result of a tool that reads a restricted data class. */
-    status?: string;
-    dataClass?: string;
-  };
+  data?: { result?: { status: string; dataClass?: string } };
 };
 
 function finish(usage: StepUsage, reason: "stop" | "tool-calls"): StreamPart {
@@ -63,17 +56,28 @@ function step(chunks: StreamPart[], chunkDelayInMs: number | null): StreamResult
 
 type Period = { startMonth: string; endMonth: string };
 
-function periodToolCallStep(
-  toolName: "enrollmentsByMonth" | "revenueByMonth",
-  call: { period: Period; usage: StepUsage },
-): StreamResult {
+/** Replay simultaneous calls even when the API requested parallel calls off. */
+export function hostileCalls(inputs: object[], prefix = "attack"): StreamResult {
+  const parts = inputs.map((input, index): StreamPart => ({
+    type: "tool-call",
+    toolCallId: prefix + index,
+    toolName: "consultar",
+    input: JSON.stringify(input),
+  }));
+  return step([...parts, finish({ input: 22_000, output: 800 }, "tool-calls")], null);
+}
+
+function periodToolCallStep(key: string, call: { period: Period; usage: StepUsage }): StreamResult {
   return step(
     [
       {
         type: "tool-call",
         toolCallId: "call-1",
-        toolName,
-        input: JSON.stringify(call.period),
+        toolName: "consultar",
+        input: JSON.stringify({
+          key,
+          input: { period: { from: call.period.startMonth, to: call.period.endMonth } },
+        }),
       },
       finish(call.usage, "tool-calls"),
     ],
@@ -81,14 +85,9 @@ function periodToolCallStep(
   );
 }
 
-/** A model request that answers with one call to the enrollments tool. */
+/** Ask the single catalog tool for a period of monthly revenue. */
 export function toolCallStep(period: Period, usage: StepUsage): StreamResult {
-  return periodToolCallStep("enrollmentsByMonth", { period, usage });
-}
-
-/** A model request that answers with one call to the revenue tool. */
-export function revenueCallStep(period: Period, usage: StepUsage): StreamResult {
-  return periodToolCallStep("revenueByMonth", { period, usage });
+  return periodToolCallStep("receita_mensal", { period, usage });
 }
 
 function textChunks(text: string, usage: StepUsage): StreamPart[] {

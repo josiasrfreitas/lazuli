@@ -1,3 +1,5 @@
+import type { CatalogWhere as Where } from "@lazuli/validators";
+export { filterCatalogRows as filterRows, type CatalogWhere as Where } from "@lazuli/validators";
 import copyPt from "../../i18n/pt";
 import { formatMessage } from "../../i18n/format-message";
 import type { RouterOutputs } from "@lazuli/api";
@@ -16,7 +18,7 @@ import type { RouterOutputs } from "@lazuli/api";
  *   catalog does not give.
  * - `chart`: bar, line and area `series` over one `category` column, on one or two value axes,
  *   `grouped` or `stacked`.
- * - `table`: some columns of a result, optionally sorted and limited.
+ * - `table`: some columns of a result, optionally filtered, sorted and limited.
  * - `text`: a paragraph.
  *
  * The chart's category key is `category` here and `x` in the chat's block spec (branch
@@ -35,30 +37,24 @@ export type ColumnType = ResultColumn["type"];
 export type Row = OkResult["rows"][number];
 export type CellValue = Row[string];
 
-export type Where = {
-  column: string;
-  op: "=" | "!=" | "<" | "<=" | ">" | ">=";
-  value: string | number;
-}[];
-
 export type Aggregate = "sum" | "mean" | "min" | "max" | "count" | "first" | "last" | "change_pct";
 
 export type ChartSeries = {
   column: string;
   mark: "bar" | "line" | "area";
-  axis?: "left" | "right";
-  label?: string;
+  axis?: "left" | "right" | undefined;
+  label?: string | undefined;
 };
 
 export type ChartBlock = {
   type: "chart";
   result: string;
-  title?: string;
+  title?: string | undefined;
   /** The category column; `x` in the chat block spec. */
   category: string;
   series: ChartSeries[];
-  layout?: "grouped" | "stacked";
-  where?: Where;
+  layout?: "grouped" | "stacked" | undefined;
+  where?: Where | undefined;
 };
 
 export type StatBlock = {
@@ -67,23 +63,26 @@ export type StatBlock = {
   label: string;
   column: string;
   aggregate: Aggregate;
-  where?: Where;
-  comparison?: {
-    result: string;
-    column: string;
-    aggregate: Aggregate;
-    label: string;
-    where?: Where;
-  };
+  where?: Where | undefined;
+  comparison?:
+    | undefined
+    | {
+        result: string;
+        column: string;
+        aggregate: Aggregate;
+        label: string;
+        where?: Where | undefined;
+      };
 };
 
 export type TableBlock = {
   type: "table";
   result: string;
-  title?: string;
+  title?: string | undefined;
   columns: string[];
-  sortBy?: { column: string; direction: "asc" | "desc" };
-  limit?: number;
+  where?: Where | undefined;
+  sortBy?: undefined | { column: string; direction: "asc" | "desc" };
+  limit?: number | undefined;
 };
 
 export type TextBlock = { type: "text"; text: string };
@@ -92,36 +91,6 @@ export type Block = ChartBlock | StatBlock | TableBlock | TextBlock;
 
 /** Results by id, as the interface holds them when it renders a specification. */
 export type Results = Readonly<Record<string, CatalogResult>>;
-
-function matches(row: Row, condition: Where[number]): boolean {
-  const cell = row[condition.column];
-  if (cell === null || cell === undefined) return false;
-  switch (condition.op) {
-    case "=": {
-      return cell === condition.value;
-    }
-    case "!=": {
-      return cell !== condition.value;
-    }
-    case "<": {
-      return cell < condition.value;
-    }
-    case "<=": {
-      return cell <= condition.value;
-    }
-    case ">": {
-      return cell > condition.value;
-    }
-    case ">=": {
-      return cell >= condition.value;
-    }
-  }
-}
-
-export function filterRows(rows: readonly Row[], where: Where | undefined): Row[] {
-  if (where === undefined || where.length === 0) return [...rows];
-  return rows.filter((row) => where.every((condition) => matches(row, condition)));
-}
 
 const PERCENT = 100;
 

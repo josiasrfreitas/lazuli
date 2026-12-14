@@ -10,6 +10,7 @@ import {
 } from "@lazuli/ui/components/select";
 import type { ReactElement } from "react";
 
+import { formatMessage } from "../../i18n/format-message";
 import { elementsCopy } from "./copy";
 
 export type ChatModelOption = RouterOutputs["chat"]["models"][number];
@@ -20,11 +21,12 @@ const priceFormatter = new Intl.NumberFormat("pt-BR", { style: "currency", curre
 /** `entrada US$ 0,10 · saída US$ 0,50 por 1M tokens`, from the server's price table. */
 export function modelPriceLabel(model: ChatModelOption): string {
   if ("multiplier" in model)
-    return `${elementsCopy.relative} ${relative.format(model.multiplier)}× ${elementsCopy.weekly}`;
-  return [
-    `${elementsCopy.priceInput} ${priceFormatter.format(model.inputUsdPerMillion)}`,
-    `${elementsCopy.priceOutput} ${priceFormatter.format(model.outputUsdPerMillion)} ${elementsCopy.pricePerMillion}`,
-  ].join(" · ");
+    return formatMessage(elementsCopy.relative, relative.format(model.multiplier));
+  return formatMessage(
+    elementsCopy.prices,
+    priceFormatter.format(model.inputUsdPerMillion),
+    priceFormatter.format(model.outputUsdPerMillion),
+  );
 }
 
 /**

@@ -1,3 +1,4 @@
+import copyPt from "../../i18n/pt";
 /**
  * Copy of the chat lab, a SYSTEM_ADMIN test harness outside the navigation (issue #365, phase 2).
  * Kept beside the harness instead of the shared catalog: it is deleted when the product chat of
@@ -5,7 +6,7 @@
  */
 export const labCopy = {
   title: "Laboratório do chat",
-  context: "Fase 2 do #365 · dados fictícios · fora da navegação",
+  context: copyPt.chatCatalog,
   notConfiguredTitle: "Chat não configurado",
   notConfiguredDescription:
     "Defina OPENAI_API_KEY no .env deste ambiente e reinicie o servidor para conversar com o modelo.",
@@ -13,27 +14,15 @@ export const labCopy = {
   model: "Modelo",
   simulateFailure: "Simular falha da ferramenta",
   questionLabel: "Pergunta",
-  questionPlaceholder: "Quantas matrículas tivemos por mês no último semestre?",
+  questionPlaceholder: copyPt.chatAsk,
   ask: "Perguntar",
   stop: "Parar",
-  emptyConversation: "Faça uma pergunta sobre matrículas para ver a resposta e o gráfico.",
+  emptyConversation: copyPt.chatAsk,
   you: "Você",
   assistant: "Assistente",
   thinking: "Aguardando o modelo…",
   requestFailed: "A resposta falhou.",
   retry: "Tentar novamente",
-  toolLoading: "Consultando matrículas…",
-  toolErrorTitle: "Não foi possível consultar as matrículas",
-  toolEmptyTitle: "Sem matrículas no período",
-  toolEmptyDescription: "Os dados fictícios não cobrem os meses pedidos.",
-  chartTitle: "Matrículas por mês",
-  fictitious: "Dados fictícios",
-  series: "Matrículas",
-  total: "Total",
-  rowsSummary: "Lista recebida só pela interface",
-  student: "Aluno",
-  className: "Turma",
-  enrolledOn: "Entrada",
   usageTitle: "Uso por pessoa e dia",
   usageEmpty: "Nenhuma pergunta registrada nos últimos 30 dias.",
   usageFailed: "Não foi possível carregar o uso.",

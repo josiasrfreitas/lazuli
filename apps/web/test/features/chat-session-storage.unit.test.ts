@@ -15,7 +15,6 @@ void it("restores text and a chart placeholder without saving tool results in th
     },
   });
   try {
-    const period = { startMonth: "2026-07", endMonth: "2026-12" };
     writeSession("person", {
       viewAs: "dev",
       messages: [
@@ -26,19 +25,29 @@ void it("restores text and a chart placeholder without saving tool results in th
           metadata: { sessionId: "session" },
           parts: [
             {
-              type: "tool-enrollmentsByMonth",
-              toolCallId: "call",
-              state: "output-available",
-              input: period,
-              output: {
-                ...period,
-                fictitious: true,
-                months: [],
-                total: 1,
-                rows: [
-                  { studentName: "private", className: "class", id: "id", enrolledOn: "date" },
-                ],
+              type: "data-catalog",
+              id: "call",
+              data: {
+                title: "private",
+                result: {
+                  status: "ok",
+                  item: "private",
+                  period: { kind: "none" },
+                  columns: [],
+                  rows: [{ studentName: "private" }],
+                  model: {
+                    item: "private",
+                    period: { kind: "none" },
+                    rowCount: 1,
+                    truncated: false,
+                    columns: [],
+                  },
+                },
               },
+            },
+            {
+              type: "data-blocks",
+              data: { blocks: [{ type: "table", result: "call", columns: ["studentName"] }] },
             },
             { type: "text", text: "Resposta" },
           ],
@@ -49,7 +58,7 @@ void it("restores text and a chart placeholder without saving tool results in th
     const stored = readSession("person");
     assert.equal(stored?.messages[1]?.metadata?.sessionId, "session");
     assert.deepEqual(stored?.messages[1]?.parts, [
-      { type: "data-chart-placeholder", data: "enrollmentsByMonth" },
+      { type: "data-chart-placeholder", data: true },
       { type: "text", text: "Resposta" },
     ]);
   } finally {

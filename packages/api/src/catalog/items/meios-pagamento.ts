@@ -8,7 +8,7 @@ export const meiosPagamento = defineCatalogItem({
   provenance: { kind: "mirrors", read: "finance.analytics" },
   requires: ["revenue-totals"],
   period: "none",
-  dimensions: { metodo: { label: "Meio de pagamento", type: "category" } },
+  dimensions: { metodo: { label: "Meio de pagamento", type: "category", source: "free-text" } },
   groupBy: { default: ["metodo"], min: 1, max: 1 },
   filters: { ano: { label: "Ano (AAAA)" } },
   measures: {
