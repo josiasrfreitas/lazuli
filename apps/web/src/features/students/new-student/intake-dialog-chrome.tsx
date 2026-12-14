@@ -62,10 +62,13 @@ export function IntakeDialogHeading({
         <div className="flex min-w-0 items-center gap-3">
           {avatar && <div className="shrink-0">{avatar}</div>}
           <DialogHeader
-            className={compact ? "min-w-0 flex-1 shrink pr-0" : "min-w-0 flex-1 shrink"}
+            className="min-w-0 flex-1 shrink data-[compact=true]:pr-0"
+            data-compact={compact}
           >
             <DialogTitle>{continuing ? copyPt.continueRegister : copyPt.newStudent}</DialogTitle>
-            <DialogDescription className={compact || step === "address" ? "sr-only" : undefined}>
+            <DialogDescription
+              className={["student", "address"].includes(step) ? "sr-only" : undefined}
+            >
               {description}
             </DialogDescription>
           </DialogHeader>

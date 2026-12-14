@@ -79,8 +79,8 @@ export function StudentDocumentPanel({
   const { selection, setSelection, captureBusy: busy, setCaptureBusy: setBusy } = documents;
   const [qr, setQr] = useState(false);
   useEffect(() => {
-    if (documents.open && window.matchMedia("(max-width: 900px)").matches)
-      document.getElementById("student-document-panel")?.scrollIntoView({ block: "start" });
+    if (documents.open && globalThis.matchMedia("(max-width: 900px)").matches)
+      document.querySelector("#student-document-panel")?.scrollIntoView({ block: "start" });
   }, [documents.open]);
   const selectedFile = documents.query.data?.files.findLast(
     (file) => file.kind === selection?.document.id,
