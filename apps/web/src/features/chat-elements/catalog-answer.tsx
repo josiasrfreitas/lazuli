@@ -1,4 +1,6 @@
 import type { ChatUIMessage } from "@lazuli/api";
+import { Alert, AlertContent, AlertIcon, AlertTitle } from "@lazuli/ui/components/alert";
+import { SearchX } from "lucide-react";
 import type { ReactElement } from "react";
 import {
   CatalogExportButton,
@@ -97,14 +99,56 @@ function ReadState({ read }: { read: Read }): ReactElement | null {
   return null;
 }
 
-export function isRevenueRefusal(part: Part): boolean {
-  return part.type === "text" && part.text.trim() === copyPt.chatRevenueRefusal;
+function isRead(part: Part): part is Read {
+  return part.type === "data-catalog";
+}
+
+function standaloneText(message: ChatUIMessage): string | null {
+  if (message.role !== "assistant") return null;
+  const [part, extra] = message.parts.filter(
+    (part) => part.type === "text" || part.type === "data-blocks",
+  );
+  if (!part || extra) return null;
+  if (part.type !== "text" && part.data.blocks.length !== 1) return null;
+  const block = part.type === "text" ? part : part.data.blocks[0];
+  return block?.type === "text" ? block.text : null;
+}
+
+export function fixedReply(message: ChatUIMessage): "refusal" | "gap" | null {
+  if (message.parts.some(isRead)) return null;
+  if (
+    message.parts.some(
+      (part) => part.type === "data-invalid" || part.type === "data-chart-placeholder",
+    )
+  )
+    return null;
+  const text = standaloneText(message);
+  if (text === copyPt.chatRevenueRefusal) return "refusal";
+  if (text === copyPt.chatCatalogGap) return "gap";
+  return null;
+}
+
+function CatalogGap(): ReactElement {
+  return (
+    <div className={motion.enter}>
+      <Alert role="note" variant="neutral">
+        <AlertIcon>
+          <SearchX aria-hidden="true" />
+        </AlertIcon>
+        <AlertContent>
+          <AlertTitle>{copyPt.chatCatalogGap}</AlertTitle>
+        </AlertContent>
+      </Alert>
+    </div>
+  );
 }
 
 export function CatalogAnswer({ message }: { message: ChatUIMessage }): ReactElement | null {
   if (message.role !== "assistant") return null;
-  if (message.parts.some(isRevenueRefusal)) return <PermissionRefusal dataClass="revenue-totals" />;
-  const reads = message.parts.filter((part) => part.type === "data-catalog");
+  const reply = fixedReply(message);
+  if (reply === "gap") return <CatalogGap />;
+  if (reply === "refusal") return <PermissionRefusal dataClass="revenue-totals" />;
+  const reads = message.parts.filter(isRead);
   const blocks = message.parts.flatMap((part) =>
     part.type === "data-blocks" ? part.data.blocks.map((block) => adapt(block, reads)) : [],
   );

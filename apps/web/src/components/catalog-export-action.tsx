@@ -48,6 +48,8 @@ type ActionProps = {
   title: string;
   state: CatalogExportState;
   download: () => void;
+  /** The panel still shows other data than the request would export (a period change, a failed refresh). */
+  stale?: boolean | undefined;
 };
 
 export function CatalogExportAction({
@@ -56,6 +58,7 @@ export function CatalogExportAction({
   download,
   header,
   idleLabel,
+  stale,
 }: ActionProps): ReactElement {
   const [defaultLabel, Icon, message] = presentation(state);
   const label = state === "idle" && idleLabel ? idleLabel : defaultLabel;
@@ -70,7 +73,7 @@ export function CatalogExportAction({
       <Button
         variant="secondary"
         size="sm"
-        disabled={busy || state === "refused"}
+        disabled={busy || state === "refused" || stale === true}
         focusableWhenDisabled
         aria-busy={busy}
         aria-label={name}
