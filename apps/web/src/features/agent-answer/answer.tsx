@@ -6,7 +6,7 @@ import { formatValue } from "../catalog-blocks/format";
 import type { TableBlock } from "../catalog-blocks/spec";
 import motion from "../chat-elements/motion.module.css";
 import { formatMeasure, formatCellValue, validForms, type Form, type Result } from "./contract";
-import { amount, column, histogram, matrix, values } from "./matrix";
+import { categoryLabel, type Category, amount, column, histogram, matrix, values } from "./matrix";
 import { Cohort, Funnel, ScatterPlot } from "./special";
 
 function Data({ result }: { result: Result }): ReactElement {
@@ -24,6 +24,7 @@ function Data({ result }: { result: Result }): ReactElement {
       }}
       formatCell={(cell, name) => {
         const measure = result.measures.find((series) => series.name === name);
+        if (cell.type === "category") return categoryLabel(cell.value);
         return measure && typeof cell.value === "number"
           ? formatCellValue(cell.value, measure.unit)
           : formatValue(cell);
@@ -46,7 +47,7 @@ function Plot({
 }: {
   result: Result;
   form: Form;
-  panel?: string;
+  panel?: Category;
 }): ReactElement {
   const grid = matrix(result, panel);
   const axis = grid.dimensions[0]!;
@@ -117,8 +118,8 @@ function Visual({ result, form }: { result: Result; form: Form }): ReactElement 
       return (
         <div className="grid gap-4 sm:grid-cols-2">
           {values(result, result.dimensions.at(-1)!).map((panel) => (
-            <div key={panel} className="min-w-0">
-              <strong>{panel}</strong>
+            <div key={JSON.stringify(panel)} className="min-w-0">
+              <strong>{categoryLabel(panel)}</strong>
               <Plot result={result} form={form} panel={panel} />
             </div>
           ))}

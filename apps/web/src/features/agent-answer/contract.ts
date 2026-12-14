@@ -1,6 +1,11 @@
 export type Unit = "money" | "people" | "lessons" | "count" | "ratio";
 type Field = { name: string; label: string };
-export type Measure = Field & { unit: Unit };
+export type Measure = Field & {
+  unit: Unit;
+  aggregation?: "sum" | "average" | "median" | "distinct" | "count";
+  /** Only a declared sum across this named dimension can be stacked. */
+  additiveAcross?: string;
+};
 export type Dimension = Field & { cardinality: number } &
   // Complete chronological domain, including periods absent from the local rows.
   (
@@ -41,6 +46,13 @@ function oneAxis(axis: Dimension): Form[] {
   if (axis.cardinality > 1) forms.push("histogram");
   return forms;
 }
+function canStack(measure: Measure, group: Dimension): boolean {
+  return (
+    measure.unit !== "ratio" &&
+    measure.aggregation === "sum" &&
+    measure.additiveAcross === group.name
+  );
+}
 function twoAxes(shape: Shape): Form[] {
   const [axis, group] = shape.dimensions;
   const forms: Form[] = [];
@@ -49,7 +61,7 @@ function twoAxes(shape: Shape): Form[] {
     if (axis.role === "cohort" && group.role === "period" && ratio) forms.push("cohort");
     if (group.cardinality <= MAX_SERIES) {
       forms.push("grouped");
-      if (!ratio) forms.push("stacked");
+      if (canStack(shape.measures[0]!, group)) forms.push("stacked");
     }
   }
   return forms;

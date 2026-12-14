@@ -19,7 +19,7 @@ import { TableCell, TableHead } from "@lazuli/ui/components/table-cells";
 import { drawIn, useChartMotion } from "../catalog-blocks/use-motion";
 import { TOOLTIP_STYLE } from "../finance-analytics/chart-shared";
 import { formatMeasure, type Result } from "./contract";
-import { amount, matrix } from "./matrix";
+import { amount, categoryLabel, matrix } from "./matrix";
 
 export function ScatterPlot({ result }: { result: Result }): ReactElement {
   const horizontal = result.measures[0]!;
@@ -30,7 +30,13 @@ export function ScatterPlot({ result }: { result: Result }): ReactElement {
     const second = amount(row, vertical);
     return first === null || second === null
       ? []
-      : [{ horizontal: first, vertical: second, label: String(row[result.dimensions[0]!.name]) }];
+      : [
+          {
+            horizontal: first,
+            vertical: second,
+            label: categoryLabel(row[result.dimensions[0]!.name]),
+          },
+        ];
   });
   return (
     <figure>
@@ -84,7 +90,7 @@ export function Funnel({ result }: { result: Result }): ReactElement {
   return (
     <ol className="grid gap-3">
       {result.rows.map((row) => {
-        const stage = String(row[result.dimensions[0]!.name]);
+        const stage = categoryLabel(row[result.dimensions[0]!.name]);
         const value = amount(row, measure);
         const width = maximum ? Math.max(0, value ?? 0) / maximum : 0;
         return (

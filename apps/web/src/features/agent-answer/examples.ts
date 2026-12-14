@@ -5,7 +5,7 @@ const school: Dimension = { name: "level", kind: "category", cardinality: 4, lab
 const shift: Dimension = { name: "shift", kind: "category", cardinality: 2, label: "Turno" };
 const classes: Result = {
   dimensions: [school, shift],
-  measures: [people],
+  measures: [{ ...people, aggregation: "sum", additiveAcross: shift.name }],
   rows: [
     { level: "A1", shift: "Manhã", students: 34 },
     { level: "A1", shift: "Tarde", students: 18 },

@@ -122,3 +122,59 @@ for (const form of Object.keys(examples) as Form[]) {
     }
   });
 }
+
+void it("permits stacking only for an explicit additive sum across this series", () => {
+  const { dimensions } = examples.grouped.result;
+  for (const measure of [
+    { name: "value", unit: "money", label: "Ticket médio", aggregation: "average" },
+    { name: "value", unit: "money", label: "Mediana", aggregation: "median" },
+    { name: "value", unit: "people", label: "Pagadores distintos", aggregation: "distinct" },
+    { name: "value", unit: "count", label: "Sem declaração" },
+    { name: "value", unit: "ratio", label: "Taxa", aggregation: "sum", additiveAcross: "shift" },
+    { name: "value", unit: "money", label: "Total", aggregation: "sum", additiveAcross: "level" },
+  ] as const)
+    assert.ok(!validForms({ dimensions, measures: [measure] }).includes("stacked"), measure.label);
+  assert.ok(validForms(examples.stacked.result).includes("stacked"));
+});
+
+void it("uses the displayed cent boundary as the inclusive lower bound", () => {
+  const bins = histogram({
+    dimensions: examples.histogram.result.dimensions,
+    measures: [{ name: "price", label: "Preço", unit: "money" }],
+    rows: [0.1, 0.3, 0.3, 0.5].map((price) => ({ price })),
+  });
+  assert.deepEqual(
+    bins.rows.map((row) => row.frequency),
+    [1, 3],
+  );
+  assert.match(String(bins.rows[1]?.category), /^R\$\s*0,30/u);
+});
+
+void it("keeps absent categories distinct from literal null on both axes and in the table", () => {
+  const result = {
+    ...examples.grouped.result,
+    rows: [
+      { level: null, shift: null, students: 5 },
+      { level: "null", shift: null, students: 9 },
+      { level: null, shift: "null", students: 7 },
+    ],
+  };
+  const grid = matrix(result);
+  assert.deepEqual(grid.rows, [
+    { category: "Sem valor", v0: 5, v1: 7 },
+    { category: "null", v0: 9 },
+  ]);
+  assert.deepEqual(
+    grid.measures.map((field) => field.label),
+    ["Sem valor", "null"],
+  );
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  try {
+    act(() => root.render(createElement(Answer, { form: "grouped", result })));
+    assert.match(host.querySelector("details")?.textContent ?? "", /Sem valor/u);
+    assert.match(host.querySelector("figcaption")?.textContent ?? "", /Sem valor/u);
+  } finally {
+    act(() => root.unmount());
+  }
+});
