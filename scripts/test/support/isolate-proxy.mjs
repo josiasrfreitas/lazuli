@@ -3,13 +3,14 @@ import { once } from "node:events";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { URL } from "node:url";
 import "./guard-caddy.mjs";
 
 export async function isolateProxy(context) {
   const directory = await mkdtemp(path.join(tmpdir(), "lazuli-test-proxy-"));
   context.after(() => rm(directory, { recursive: true, force: true }));
   // The command tests use spawnSync, so the admin API needs its own event loop.
-  const child = fork(new URL("./fake-caddy.mjs", import.meta.url), [], { execArgv: [] });
+  const child = fork(new URL("fake-caddy.mjs", import.meta.url), [], { execArgv: [] });
   const exited = once(child, "exit");
   context.after(async () => {
     if (child.connected) child.disconnect();
