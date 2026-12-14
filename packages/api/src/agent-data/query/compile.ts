@@ -14,6 +14,8 @@ function groups(request: FactRequest): Map<string, RawBuilder<string>> {
     result.set(name, keys[canonical(name)]);
     if (name === "semestre_alvo" || name === "campanha")
       result.set("semester_number", sql<string>`event.semester_number::text`);
+    if (name === "docente_responsavel")
+      result.set("docente_responsavel_id", sql<string>`event.teacher_id::text`);
     if (name === "estagio") result.set("stage_id", sql<string>`coalesce(school.stage_id,'')`);
     if (name === "trilha") result.set("track_id", sql<string>`coalesce(school.track_id,'')`);
     if (name === "pagador") result.set("pagador_id", sql<string>`event.payer_id::text`);
@@ -37,6 +39,9 @@ function aggregate(
     if (fact.measures.some((metric) => metric.name === part.measure.name))
       projection.push(sql`${part.expression} as ${sql.id(part.name)}`);
   }
+  // Keep snapshot positions server-side to account for filters, entity joins and limits.
+  if (fact.name === "pendencia")
+    projection.push(sql`string_agg(event.position::text,',') as _positions`);
   const person = identityKey(fact);
   projection.push(sql`count(distinct ${person})::int as ${sql.id("_size_" + fact.name)}`);
   const where = [sql`true`];
@@ -87,6 +92,7 @@ export async function readFacts(scope: Scope): Promise<Row[]> {
       2,
       ...dimensions,
       sql`max(${size}) as "_size"`,
+      ...(scope.pending ? [sql`max(_positions) as _positions`] : []),
       ...request.measures.map((name) => sql`max(${sql.id(name)}) as ${sql.id(name)}`),
       ...plan.columns.map((column) => sql`(${column.fragment})::float8 as ${sql.id(column.as)}`),
     );
@@ -112,6 +118,14 @@ function orderBy(
   return order.length > 0 ? sql`order by ${sql.join(order)}` : sql``;
 }
 
+function pendingGroups(result: Map<string, RawBuilder<string>>): void {
+  if (result.has("turma"))
+    result.set("turma", sql<string>`coalesce('Turma '||event.class_code,school.turma)`);
+  if (result.has("estagio")) {
+    result.set("estagio", sql<string>`coalesce(event.stage_code,school.estagio,'Sem estágio')`);
+    result.set("stage_id", sql<string>`coalesce(event.direct_stage_id::text,school.stage_id,'')`);
+  }
+}
 function factGroups(fact: Fact, request: FactRequest): Map<string, RawBuilder<string>> {
   const dimensions = groups(request);
   if (fact.name === "material" && dimensions.has("estagio")) {
@@ -119,6 +133,7 @@ function factGroups(fact: Fact, request: FactRequest): Map<string, RawBuilder<st
     dimensions.set("stage_id", sql<string>`coalesce(event.book_stage::text,'')`);
   }
 
+  if (fact.name === "pendencia") pendingGroups(dimensions);
   if (isSnapshot(fact) && dimensions.has("faixa_etaria")) dimensions.set("faixa_etaria", ageToday);
   if (fact.name === "interessado" && dimensions.has("estagio")) {
     dimensions.set("estagio", sql<string>`coalesce(event.estagio,'Sem estágio definido')`);

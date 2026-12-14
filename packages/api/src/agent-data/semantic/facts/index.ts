@@ -3,6 +3,7 @@ import { interessado } from "./interessado.js";
 import { parcela } from "./parcela.js";
 import { chamada } from "./presenca.js";
 import { matricula } from "./matricula.js";
+import { pendencia } from "./pendencia.js";
 import { rematricula } from "./rematricula.js";
 import { material } from "./material.js";
 export const facts = [
@@ -13,6 +14,7 @@ export const facts = [
   interessado,
   rematricula,
   material,
+  pendencia,
 ] as const;
 export type Fact = (typeof facts)[number];
 export type FactMeasure = Fact["measures"][number];
@@ -25,4 +27,5 @@ export const measures: FactMeasure[] = [
   ...material.measures,
   ...aluno.measures,
   ...interessado.measures,
+  ...pendencia.measures,
 ];

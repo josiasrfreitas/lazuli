@@ -1,4 +1,5 @@
 "use client";
+import { Alert, AlertTitle, AlertDescription } from "@lazuli/ui/components/alert";
 import type { ReactElement } from "react";
 import { Answer } from "../agent-answer/answer";
 import { validForms, type Result, type Dimension } from "../agent-answer/contract";
@@ -58,7 +59,12 @@ export function AnalyticalAnswer({
   const form = options.find((option) => option === analysis.form) ?? options[0]!;
   return (
     <div className="grid min-w-0 grid-cols-1 gap-3">
-      <Answer result={data} form={form} />
+      {analysis.coverage && <CoverageNotice coverage={analysis.coverage} />}
+      {rows.length === 0 ? (
+        <p>Nenhuma pendência neste recorte.</p>
+      ) : (
+        <Answer result={data} form={form} />
+      )}
       {analysis.formulas.length > 0 && (
         <div>
           <strong>Como calculei</strong>
@@ -79,5 +85,29 @@ export function AnalyticalAnswer({
         </dl>
       </details>
     </div>
+  );
+}
+
+function CoverageNotice({
+  coverage,
+}: {
+  coverage: NonNullable<Analysis["coverage"]>;
+}): ReactElement {
+  const { unavailable, restricted, filtered } = coverage;
+  return (
+    <Alert role="note" variant="warning">
+      <AlertTitle>Resultado parcial</AlertTitle>
+      {unavailable.length > 0 && (
+        <AlertDescription>Filas indisponíveis — {unavailable.join(", ")}.</AlertDescription>
+      )}
+      {restricted.length > 0 && (
+        <AlertDescription>Sem permissão para consultar — {restricted.join(", ")}.</AlertDescription>
+      )}
+      {filtered.length > 0 && (
+        <AlertDescription>
+          Grupos ou itens filtrados pelo recorte — {filtered.join(", ")}.
+        </AlertDescription>
+      )}
+    </Alert>
   );
 }

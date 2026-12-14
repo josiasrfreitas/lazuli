@@ -29,6 +29,8 @@ export type HomeTiming =
   | { kind: "record"; date: string; endTime: string }
   | { kind: "waiting"; since: string }
   | { kind: "entry"; date: string };
+// Internal fields survive item spreads but never enter the dashboard JSON.
+export const pendingFields = Symbol("pendingFields");
 export type HomeItem = {
   id: string;
   title: string;
@@ -40,6 +42,16 @@ export type HomeItem = {
   stageName?: string;
   studentCount?: number;
   ageDays?: number;
+  [pendingFields]?: {
+    studentId?: string | null;
+    stageId?: string | null;
+    classId?: string;
+    open?: boolean;
+    opened?: string | null;
+    score?: number;
+    observing?: boolean;
+    teacherId?: string | null;
+  };
   placementPhase?: "APPLICATION" | "CORRECTION";
   missingDocuments?: ("student" | "guardian" | "residence" | "photo")[];
 };
@@ -189,6 +201,7 @@ export function linkItem({
   departedTeacherName,
   stageName,
   studentCount,
+  pending,
 }: {
   id: string;
   title: string;
@@ -199,6 +212,7 @@ export function linkItem({
   departedTeacherName?: string;
   stageName?: string;
   studentCount?: number;
+  pending?: HomeItem[typeof pendingFields];
 }): HomeItem {
   return {
     id,
@@ -206,6 +220,7 @@ export function linkItem({
     detail,
     date,
     action: { kind: "link", href },
+    ...(pending && { [pendingFields]: pending }),
     ...(timing && { timing }),
     ...(departedTeacherName && { departedTeacherName }),
     ...(stageName && { stageName }),

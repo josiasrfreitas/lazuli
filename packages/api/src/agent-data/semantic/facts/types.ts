@@ -1,12 +1,10 @@
 import type { TransactionClient } from "@lazuli/db";
-import type { DatasetRequest } from "../../../catalog/datasets/receivables.js";
-export type ChargeKindFilter = { column: "tipo_cobranca"; operator: "eq"; value: "MATERIAL" };
+import type { FactRequest } from "../../query/request.js";
+import type { PendingSnapshot } from "../../../dashboard/index.js";
 export type FactScope = {
   db: TransactionClient["$kysely"];
   today: string;
-  request: Pick<DatasetRequest, "period"> & {
-    filters: (DatasetRequest["filters"][number] | ChargeKindFilter)[];
-    groupBy: readonly string[];
-  };
+  pending?: Pick<PendingSnapshot, "rows" | "unavailable"> | undefined;
+  request: Pick<FactRequest, "period" | "filters"> & { groupBy: readonly string[] };
 };
 export type Event = { day: Date; student_id: string | null; enrollment_id: string | null };

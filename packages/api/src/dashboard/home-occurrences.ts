@@ -35,6 +35,7 @@ export async function readOccurrencePending(
     total,
     items: rows.map((row) =>
       linkItem({
+        pending: { studentId: row.studentId, open: row.status === "OPEN" },
         id: row.id,
         title: row.student.fullName,
         detail: `${row.status === "OPEN" ? "Aberta" : "Em acompanhamento"} · ${row.title}`,

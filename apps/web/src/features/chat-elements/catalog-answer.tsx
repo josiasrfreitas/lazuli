@@ -95,7 +95,8 @@ function ReadState({ read }: { read: Read }): ReactElement | null {
   const { result } = read.data;
   if (!result) return <ViewLoading chartHeight="sm" />;
   if (result.status !== "ok") return <ResultRefusal result={result} />;
-  if (result.rows.length === 0) return <ViewEmpty when={copyPt.chatQueryPeriod} />;
+  if (result.rows.length === 0 && !result.analysis?.coverage)
+    return <ViewEmpty when={copyPt.chatQueryPeriod} />;
   if (result.analysis) return <AnalyticalAnswer result={result} analysis={result.analysis} />;
   if (result.item === "recebiveis") return <DatasetAnswer result={result} />;
   if (!result.model.rows)

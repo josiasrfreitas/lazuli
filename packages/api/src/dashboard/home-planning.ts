@@ -69,6 +69,7 @@ export async function readPlanningPending(
     total: counts[0]?.total ?? 0,
     items: rows.map((row) =>
       linkItem({
+        pending: row.rank === 1 ? { classId: row.id } : { stageId: row.id },
         id: row.rank === 1 ? row.id : `${row.id}:${row.title}`,
         title: row.title,
         detail: row.detail,

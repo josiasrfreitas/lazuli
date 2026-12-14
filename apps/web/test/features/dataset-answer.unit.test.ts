@@ -194,3 +194,96 @@ void it("renders a local dataset and a separate fixed gap in the same conversati
     act(() => root.unmount());
   }
 });
+
+const { AnalyticalAnswer } = await import("../../src/features/chat-elements/analytical-answer.js");
+const pendingMeasure = {
+  name: "pendencia.total",
+  label: "Pendências",
+  unit: "count",
+  description: "Pendências atuais",
+} as const;
+const period = { kind: "none" } as const;
+const pendingResult = {
+  status: "ok" as const,
+  item: "recebiveis",
+  period,
+  columns: [],
+  model: { item: "recebiveis", period, columns: [], rowCount: 0, truncated: false },
+};
+void it("shows partial coverage beside the subtotal before opening definitions", () => {
+  const host = window.document.createElement("div");
+  const root = createRoot(host);
+  const analysis = {
+    dimensions: [],
+    measures: [pendingMeasure],
+    formulas: [],
+    coverage: {
+      unavailable: ["Ocorrências pendentes"],
+      restricted: ["Aulas sem registro"],
+      filtered: ["Score baixo"],
+    },
+  };
+  try {
+    act(() =>
+      root.render(
+        createElement(AnalyticalAnswer, {
+          result: { ...pendingResult, rows: [{ "pendencia.total": 119 }] },
+          analysis,
+        }),
+      ),
+    );
+    assert.match(host.textContent, /119/u);
+    assert.equal(host.querySelector("details[open]"), null);
+    const notice = host.querySelector('[role="note"]');
+    assert.ok(notice);
+    assert.equal(notice.closest("details"), null);
+    assert.match(notice.textContent, /Resultado parcial/u);
+    assert.match(notice.textContent, /indisponíveis.*Ocorrências pendentes/iu);
+    assert.match(notice.textContent, /sem permissão.*Aulas sem registro/iu);
+    assert.match(notice.textContent, /filtrados.*Score baixo/iu);
+  } finally {
+    act(() => root.unmount());
+  }
+});
+void it("preserves both teachers with the same name in the initial pivot", () => {
+  const host = window.document.createElement("div");
+  const root = createRoot(host);
+  const rows = [2, 3].map((count) => ({
+    docente_responsavel: "Docente",
+    docente_responsavel_id: "private-" + String(count),
+    grupo: "Aulas sem registro",
+    "pendencia.total": count,
+  }));
+  try {
+    act(() =>
+      root.render(
+        createElement(AnalyticalAnswer, {
+          result: { ...pendingResult, rows },
+          analysis: {
+            form: "pivot",
+            dimensions: [
+              { name: "docente_responsavel", label: "Docente", kind: "entity" },
+              { name: "grupo", label: "Grupo", kind: "category" },
+            ],
+            measures: [pendingMeasure],
+            formulas: [],
+          },
+        }),
+      ),
+    );
+    const table = host.querySelector('[data-form="pivot"] table');
+    assert.ok(table);
+    assert.deepEqual(
+      [...table.querySelectorAll("tbody tr")].map((row) =>
+        [...row.querySelectorAll("td")].map((cell) => cell.textContent),
+      ),
+      [
+        ["Docente · 1", "2"],
+        ["Docente · 2", "3"],
+      ],
+    );
+    assert.doesNotMatch(host.textContent, /private-/u);
+  } finally {
+    act(() => root.unmount());
+  }
+});

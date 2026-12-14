@@ -13,8 +13,8 @@ import {
   datasetStep,
 } from "../support/chat-test-support.js";
 void after(() => db.$disconnect());
-void it("executes twenty specialist and ten operational questions through the single chat read", async () => {
-  assert.equal(analytical.length, 20);
+void it("executes forty analytical questions through the single chat read", async () => {
+  assert.equal(analytical.length, 30);
   const now = new Date("2020-03-15T12:00:00Z");
   assert.equal(snapshotQuestions.length, 10);
   const operational = snapshotQuestions.map((example) => ({

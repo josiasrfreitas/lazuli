@@ -4,7 +4,7 @@ export function selectedFacts(input: FactRequest): Fact[] {
   return facts.filter((fact) => fact.measures.some((item) => input.measures.includes(item.name)));
 }
 export function isSnapshot(source: Fact): boolean {
-  return source.name === "aluno" || source.name === "interessado";
+  return source.name === "aluno" || source.name === "interessado" || source.name === "pendencia";
 }
 export function supported(input: FactRequest): boolean {
   const selected = [...input.measures, ...input.groupBy];
@@ -17,6 +17,7 @@ export function supported(input: FactRequest): boolean {
 }
 function eventSupported(input: FactRequest, sources: Fact[]): boolean {
   if (input.filters.length > 0) {
+    if (!input.filters.every(isBillingFilter)) return false;
     if (!sources.some((source) => source.name === "parcela")) return false;
     // A scalar aggregate always produces a row, even if no charge matches the predicate.
     if (sources.length > 1 && input.groupBy.length === 0) return false;
@@ -27,7 +28,7 @@ function snapshotSupported(input: FactRequest, sources: Fact[]): boolean {
   return (
     !input.period &&
     sources.length === 1 &&
-    input.filters.length === 0 &&
+    snapshotFilters(input, sources[0]!) &&
     supportsGroups(input, sources)
   );
 }
@@ -41,4 +42,14 @@ function matches(names: FactRequest["facts"], sources: Fact[]): boolean {
     !names ||
     (names.length === sources.length && sources.every((source) => names.includes(source.name)))
   );
+}
+
+function isBillingFilter(filter: FactRequest["filters"][number]): boolean {
+  return (
+    filter.column === "tipo_cobranca" || filter.column === "pagador" || filter.column === "situacao"
+  );
+}
+function snapshotFilters(input: FactRequest, fact: Fact): boolean {
+  if (fact.name !== "pendencia") return input.filters.length === 0;
+  return !input.filters.some(isBillingFilter) && input.form !== "line" && input.form !== "cohort";
 }
