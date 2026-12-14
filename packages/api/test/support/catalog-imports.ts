@@ -17,6 +17,13 @@ const ALLOWED_IMPORTS = new Set([
   "../reports/artifact-access.js",
 ]);
 
+const READ_ROUTERS = new Set([
+  "../classes/router.js",
+  "../semester-organization/router.js",
+  "../teachers/router.js",
+  "../teaching-programs/router.js",
+]);
+
 const DEFINITION_TYPES = new Set([
   "@lazuli/auth/capabilities",
   "../reports/artifact-access.js",
@@ -30,6 +37,7 @@ function allowedImport(node: ts.ImportDeclaration, relative: string): boolean {
   if (relative === "definition.ts")
     return node.importClause.isTypeOnly && DEFINITION_TYPES.has(specifier);
   return (
+    (relative === "reads.ts" && READ_ROUTERS.has(specifier)) ||
     ALLOWED_IMPORTS.has(specifier) ||
     (specifier.startsWith("./") && !specifier.split("/").includes(".."))
   );

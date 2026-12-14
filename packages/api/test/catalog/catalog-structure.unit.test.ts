@@ -106,11 +106,34 @@ void describe("catalog structure", () => {
     );
   });
 
-  void it("exposes exactly the three named queries to catalog items", () => {
+  void it("exposes exactly the reviewed named queries to catalog items", () => {
     assert.deepEqual(readQueries().toSorted(), [
+      "classes.list",
+      "classes.rosterAverages",
+      "dashboard.adminMetrics",
+      "dashboard.enrollmentProduction",
+      "dashboard.home",
+      "dashboard.leadPerformance",
+      "dashboard.pedagogicalDemand",
       "dashboard.pedagogicalIndicators",
       "dashboard.pedagogicalPeriods",
+      "dashboard.pedagogicalRetention",
+      "dashboard.pedagogicalRetentionTeachers",
+      "dashboard.pendingLessonSummaries",
+      "dashboard.placementDemand",
+      "dashboard.schoolRetention",
+      "dashboard.teachingActivity",
+      "dashboard.weeklyAttendance",
       "finance.analytics",
+      "finance.contractClosings",
+      "finance.installments",
+      "finance.listContracts",
+      "finance.overdueList",
+      "finance.receivablesSnapshot",
+      "semesterOrganization.detail",
+      "teachers.list",
+      "teachers.metrics",
+      "teachingPrograms.directory",
     ]);
   });
 
@@ -135,7 +158,7 @@ void describe("catalog structure", () => {
   void it("names, for every mirroring item, a query of the read router and a parity case", () => {
     const queries = readQueries();
     const problems = CATALOG_ITEMS.flatMap((item) => {
-      if (item.provenance.kind !== "mirrors") return [];
+      if (item.provenance.kind === "new-validated" || item.provenance.read === undefined) return [];
       return [
         ...(queries.includes(item.provenance.read)
           ? []
@@ -147,7 +170,9 @@ void describe("catalog structure", () => {
     assert.deepEqual(problems, []);
     assert.deepEqual(
       Object.keys(PARITY_CASES).toSorted(),
-      CATALOG_ITEMS.filter((item) => item.provenance.kind === "mirrors")
+      CATALOG_ITEMS.filter(
+        (item) => item.provenance.kind !== "new-validated" && item.provenance.read !== undefined,
+      )
         .map((item) => item.key)
         .toSorted(),
     );
@@ -164,14 +189,18 @@ void describe("catalog structure", () => {
 
 void describe("catalog listing", () => {
   void it("gives the model the same bytes for every profile and every call, per client", () => {
-    for (const client of ["app", "chat"] as const) {
-      const prompts = PROFILES.map(
-        (profile) => listCatalog(sessionFor(profile, { client })).prompt,
-      );
-      prompts.push(listCatalog(sessionFor("ADMIN", { client })).prompt);
+    for (const items of [undefined, CATALOG_ITEMS])
+      for (const client of ["app", "chat", "cli"] as const) {
+        const prompts = PROFILES.map(
+          (profile) =>
+            listCatalog(sessionFor(profile, { client, ...(items ? { items } : {}) })).prompt,
+        );
+        prompts.push(
+          listCatalog(sessionFor("ADMIN", { client, ...(items ? { items } : {}) })).prompt,
+        );
 
-      assert.equal(new Set(prompts).size, 1, client);
-    }
+        assert.equal(new Set(prompts).size, 1, client);
+      }
     assert.deepEqual(
       PROFILES.map((profile) =>
         JSON.stringify(
@@ -200,6 +229,18 @@ void describe("catalog listing", () => {
       [
         ["indicadores_pedagogicos", true],
         ["receita_mensal", false],
+        ["demanda_por_estagio", true],
+        ["frequencia_turma", true],
+        ["frequencia_semanal", true],
+        ["composicao_saude", true],
+        ["cobertura_indicadores", true],
+        ["retencao_semestral", true],
+        ["receita_anual", false],
+        ["meios_pagamento", false],
+        ["saldo_vencido", false],
+        ["atraso_por_faixa", false],
+        ["parcelas_vencidas", true],
+        ["posicao_recebiveis", false],
       ],
     );
     assert.ok(listing.prompt.includes("receita_mensal"));
