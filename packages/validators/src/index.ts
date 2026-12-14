@@ -1,3 +1,4 @@
+export { normalizeChatQuestion } from "./chat-question.js";
 export { catalogFilterSchema, filterCatalogRows, type CatalogWhere } from "./catalog-filter.js";
 export { civilDateSchema } from "./civil-date.js";
 export { studentCompletionInputSchema, studentPedagogyIntakeSchema } from "./student-completion.js";

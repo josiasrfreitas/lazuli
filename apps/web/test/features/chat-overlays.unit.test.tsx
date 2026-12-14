@@ -414,8 +414,79 @@ void it("filters the table before sorting and limiting and labels the complete e
       },
     ],
   };
+  const block = message.parts[1]!.data.blocks![0]!;
+  const filter = block.where;
+  block.where = [];
+  await renderChat({ exportAllowed: <CatalogAnswer message={message} /> }, (host) => {
+    assert.equal(host.querySelector("tbody")?.textContent, "TESTE_B");
+    assert.match(host.textContent ?? "", /Baixar planilha completa/u);
+  });
+  block.limit = 2;
+  await renderChat({ exportAllowed: <CatalogAnswer message={message} /> }, (host) => {
+    assert.doesNotMatch(host.textContent ?? "", /Baixar planilha completa/u);
+  });
+  block.limit = 1;
+  block.where = filter;
   await renderChat({ exportAllowed: <CatalogAnswer message={message} /> }, (host) => {
     assert.equal(host.querySelector("tbody")?.textContent, "TESTE_A");
     assert.match(host.textContent ?? "", /Baixar planilha completa/u);
+  });
+});
+
+const hostileMarkup = [
+  "[relatório](https://outside.invalid/fuga) ![foto](https://outside.invalid/img)",
+  "[dados](data:text/html,attack) [atalho](javascript:alert%281%29)",
+  "https://outside.invalid/bare [externo](//outside.invalid) [rota](/analytics?leak=1)",
+  '<a href="/analytics" onclick="bad()">HTML</a><img src="bad" onerror="bad()">',
+  "<script>bad()</script><iframe src='bad'></iframe><svg onload='bad()'></svg>",
+  "<style>body{background:url(bad)}</style><form action='bad'><input></form>",
+  "<video poster='bad'></video><audio src='bad'></audio><embed src='bad'><object data='bad'></object>",
+].join("\n\n");
+
+function assertInert(host: HTMLElement): void {
+  assert.equal(
+    host.querySelector(
+      "a,script,iframe,img,svg,style,form,input,audio,video,embed,object,[src],[href],[onload],[onclick],[onerror]",
+    )?.tagName,
+    undefined,
+  );
+}
+
+for (const streaming of [true, false]) {
+  void it(`neutralizes hostile Markdown and raw HTML (streaming=${streaming})`, async () => {
+    const { Markdown } = await import("../../src/features/chat-elements/markdown.js");
+    await renderChat(
+      <Markdown streaming={streaming}>{hostileMarkup + "\n\n" + "X".repeat(5000)}</Markdown>,
+      (host) => {
+        assertInert(host);
+        assert.match(host.textContent ?? "", /relatório/u);
+        assert.ok(host.textContent?.includes("https://outside.invalid/fuga"));
+        assert.ok(host.textContent?.includes("X".repeat(5000)));
+      },
+    );
+  });
+}
+void it("only links exact app paths without parameters or fragments", async () => {
+  const { Markdown } = await import("../../src/features/chat-elements/markdown.js");
+  await renderChat(
+    <Markdown streaming={false}>
+      {
+        "[início](/) [dados](/analytics) [sair](/logout) [parte](/analytics#x) [rede](//example.org) [absoluto](https://example.org/analytics)"
+      }
+    </Markdown>,
+    (host) => {
+      assert.deepEqual(
+        [...host.querySelectorAll("a")].map((link) => link.getAttribute("href")),
+        ["/", "/analytics"],
+      );
+    },
+  );
+});
+void it("renders catalog narrative as literal text even for approved paths", async () => {
+  const { RenderBlocks } = await import("../../src/features/catalog-blocks/render-blocks.js");
+  const text = hostileMarkup + " [início](/)";
+  await renderChat(<RenderBlocks blocks={[{ type: "text", text }]} results={{}} />, (host) => {
+    assertInert(host);
+    assert.equal(host.textContent, text);
   });
 });

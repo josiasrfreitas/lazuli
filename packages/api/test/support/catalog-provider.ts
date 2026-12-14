@@ -5,7 +5,11 @@ export function serializedBody(body: NonNullable<Parameters<typeof fetch>[1]>["b
 
 export function catalogStream(
   first: boolean,
-  { key = "receita_anual", answer }: { key?: string; answer?: string } = {},
+  {
+    key = "receita_anual",
+    answer,
+    input = {},
+  }: { key?: string; answer?: string; input?: object } = {},
 ): Response {
   const item = {
     type: "function_call",
@@ -13,7 +17,7 @@ export function catalogStream(
     id: "fc_1",
     name: "consultar",
     call_id: "call_ledger",
-    arguments: JSON.stringify({ key, input: {} }),
+    arguments: JSON.stringify({ key, input }),
   };
   const text =
     answer ??

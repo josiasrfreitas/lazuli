@@ -58,15 +58,32 @@ export function exportForRead(read: Read, blocks: Block[]): CatalogExportRequest
   };
 }
 
-function filtersRead(blocks: Block[], id: Read["id"]): boolean {
+function limitsTable(block: Block, read: Read): boolean {
+  const { result } = read.data;
+  return (
+    block.type === "table" &&
+    block.result === read.id &&
+    block.limit !== undefined &&
+    result?.status === "ok" &&
+    block.limit < result.rows.length
+  );
+}
+
+function filtersComparison(
+  comparison: Extract<Block, { type: "stat" }>["comparison"],
+  id: Read["id"],
+): boolean {
+  return comparison?.result === id && Boolean(comparison?.where?.length);
+}
+
+function filtersRead(blocks: Block[], read: Read): boolean {
+  const { id } = read;
   return blocks.some((block) => {
     if (block.type === "text") return false;
     if (block.result === id && block.where?.length) return true;
-    return (
-      block.type === "stat" &&
-      block.comparison?.result === id &&
-      Boolean(block.comparison?.where?.length)
-    );
+    if (limitsTable(block, read)) return true;
+    if (block.type !== "stat") return false;
+    return filtersComparison(block.comparison, id);
   });
 }
 
@@ -118,7 +135,7 @@ export function CatalogAnswer({ message }: { message: ChatUIMessage }): ReactEle
           <div key={read.id}>
             <CatalogExportButton
               request={request}
-              label={filtersRead(blocks, read.id) ? copyPt.catalogExportComplete : undefined}
+              label={filtersRead(blocks, read) ? copyPt.catalogExportComplete : undefined}
             />
           </div>
         ) : null;

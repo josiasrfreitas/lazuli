@@ -1,7 +1,7 @@
 import { saoPauloDateOnly } from "@lazuli/domain";
 
 import type { Context } from "../trpc/context.js";
-import { chatCostUsd, maximumChatCostUsd } from "./models.js";
+import { checkedCost, chatCostUsd, maximumChatCostUsd } from "./models.js";
 import { storedPrices } from "./store.js";
 
 type Db = Context["db"];
@@ -35,7 +35,9 @@ export function storedCostUsd(
   },
 ): number | null {
   const prices = storedPrices(row);
-  return prices === null ? null : chatCostUsd(row, prices) + Number(row.uncertainUsd ?? 0);
+  return prices === null
+    ? null
+    : chatCostUsd(row, prices) + checkedCost(Number(row.uncertainUsd ?? 0));
 }
 
 export type ChatUsageByPersonDay = {
