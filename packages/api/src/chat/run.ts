@@ -123,6 +123,7 @@ async function writeAnswer(run: ChatRun, writer: Writer): Promise<void> {
           counts.attempted += step.toolCalls.length;
           totals.stepPending = false;
           addStepUsage(totals, step.usage);
+          counts.missingUsage = totals.unknownSteps;
           const tier = step.providerMetadata?.["openai"]?.["serviceTier"];
           if (typeof tier === "string" && !totals.serviceTiers.includes(tier))
             totals.serviceTiers.push(tier);

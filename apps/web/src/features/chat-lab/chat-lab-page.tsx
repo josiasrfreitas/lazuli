@@ -1,6 +1,6 @@
 "use client";
 
-import { normalizeChatQuestion } from "@lazuli/validators";
+import { chatQuestionSchema } from "@lazuli/validators";
 
 import { useChat } from "@ai-sdk/react";
 import type { ChatModelId, ChatUIMessage } from "@lazuli/api";
@@ -162,11 +162,11 @@ function QuestionForm({
 }): ReactElement {
   const questionId = useId();
   const [question, setQuestion] = useState("");
+  const { data: text } = chatQuestionSchema.safeParse(question);
 
   function ask(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
-    const text = normalizeChatQuestion(question);
-    if (text.length === 0 || busy) return;
+    if (!text || busy) return;
     onAsk(text);
     setQuestion("");
   }
@@ -181,7 +181,6 @@ function QuestionForm({
           autoComplete="off"
           autoFocus
           id={questionId}
-          maxLength={1000}
           onChange={(event) => setQuestion(event.target.value)}
           placeholder={labCopy.questionPlaceholder}
           value={question}
@@ -192,7 +191,7 @@ function QuestionForm({
           {labCopy.stop}
         </Button>
       ) : (
-        <Button disabled={question.trim().length === 0} type="submit">
+        <Button disabled={!text} type="submit">
           {labCopy.ask}
         </Button>
       )}

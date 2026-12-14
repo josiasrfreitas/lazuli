@@ -490,3 +490,36 @@ void it("renders catalog narrative as literal text even for approved paths", asy
     assert.equal(host.textContent, text);
   });
 });
+
+void it("accepts a long decomposed paste but blocks overlong normalized questions", async () => {
+  const { PromptInput } = await import("../../src/features/chat-elements/prompt-input.js");
+  const sent: string[] = [];
+  await renderChat(
+    <PromptInput busy={false} onAsk={(text) => sent.push(text)} onStop={() => {}} />,
+    async (host) => {
+      const field = host.querySelector("textarea")!;
+      const submit = host.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+      const paste = async (text: string): Promise<void> => {
+        await act(() => {
+          const setter = Object.getOwnPropertyDescriptor(
+            window.HTMLTextAreaElement.prototype,
+            "value",
+          )!.set!;
+          setter.call(field, text);
+          field.dispatchEvent(new window.Event("input", { bubbles: true }));
+          return Promise.resolve();
+        });
+      };
+      const raw = "e\u0301".repeat(501);
+      assert.ok(field.maxLength < 0 || field.maxLength >= raw.length);
+      await paste("a".repeat(1001));
+      assert.ok(submit.disabled);
+      await paste("\u200b");
+      assert.ok(submit.disabled);
+      await paste(raw);
+      assert.ok(!submit.disabled);
+      await act(() => Promise.resolve(submit.click()));
+      assert.deepEqual(sent, ["é".repeat(501)]);
+    },
+  );
+});

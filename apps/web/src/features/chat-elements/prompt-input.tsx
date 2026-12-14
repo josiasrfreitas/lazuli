@@ -2,6 +2,7 @@
 
 import { Button } from "@lazuli/ui/components/button";
 import { InputGroup, InputGroupAddon, InputGroupTextarea } from "@lazuli/ui/components/input-group";
+import { chatQuestionSchema } from "@lazuli/validators";
 import { ArrowUp, Square } from "lucide-react";
 import {
   useId,
@@ -16,8 +17,6 @@ import {
 import { useLocale } from "../../i18n/locale";
 import { elementsCopy } from "./copy";
 import motion from "./motion.module.css";
-
-const MAX_QUESTION_LENGTH = 1000;
 
 /**
  * The composer: one card with the question on top and a toolbar below it, options on the left and
@@ -43,12 +42,13 @@ export function PromptInput({
   const formRef = useRef<HTMLFormElement>(null);
   const fieldRef = useRef<HTMLTextAreaElement>(null);
   const [question, setQuestion] = useState("");
-  const canSend = question.trim().length > 0 && !busy && !blocked;
+  const parsed = chatQuestionSchema.safeParse(question);
+  const canSend = parsed.success && !busy && !blocked;
 
   function ask(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
     if (!canSend) return;
-    onAsk(question.trim());
+    onAsk(parsed.data);
     setQuestion("");
     // Sending with the button would leave the focus on a control that turns into Stop.
     fieldRef.current?.focus();
@@ -68,7 +68,6 @@ export function PromptInput({
           aria-label={translate(elementsCopy.promptLabel)}
           autoComplete="off"
           autoFocus
-          maxLength={MAX_QUESTION_LENGTH}
           onChange={(event) => setQuestion(event.target.value)}
           onKeyDown={submitOnEnter}
           placeholder={translate(elementsCopy.promptPlaceholder)}

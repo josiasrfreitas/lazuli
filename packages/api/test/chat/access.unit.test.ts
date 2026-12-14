@@ -269,3 +269,30 @@ void it("defaults to private traffic and asks the provider not to store response
   await readUiChunks(response);
   assert.equal(model.doStreamCalls[0]?.providerOptions?.openai?.store, false);
 });
+
+void it("measures only normalized questions while retaining the raw HTTP byte ceiling", async () => {
+  const store = memoryChatStore();
+  const respond = memoryResponder(
+    { createModel: () => scriptedChatModel([textStep("ok", USAGE)]) },
+    store,
+  );
+  const cases = [
+    ["a".repeat(999) + "\u200b" + "a", "a".repeat(1000)],
+    ["e\u0301".repeat(501), "é".repeat(501)],
+    ["a".repeat(998) + "\r\na", "a".repeat(998) + "\na"],
+  ] as const;
+  for (const [question, expected] of cases) {
+    const response = await respond(systemAdminContext(), chatRequest({ question }));
+    assert.equal(response.status, 200);
+    await response.text();
+    assert.equal(store.turns.at(-1)?.question, expected);
+  }
+  const invalid = await respond(systemAdminContext(), chatRequest({ question: "a".repeat(1001) }));
+  assert.equal(invalid.status, 400);
+  const oversized = await respond(
+    systemAdminContext(),
+    chatRequest({ question: "\u200b".repeat(2730) + "a" }),
+  );
+  assert.equal(oversized.status, 413);
+  assert.equal(store.turns.length, 3);
+});
