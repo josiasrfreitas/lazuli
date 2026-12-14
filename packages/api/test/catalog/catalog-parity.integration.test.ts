@@ -17,9 +17,11 @@ import {
   seedStudent,
 } from "../support/dashboard-test-support.js";
 import {
+  INSTALLMENTS_PREFIX,
   cleanInstallmentsTestData,
   createInstallmentOrder,
 } from "../support/finance-installments-test-support.js";
+import { CATALOG_ITEMS } from "../../src/catalog/registry.js";
 import { PARITY_CASES, PARITY_SEMESTER } from "../support/catalog-parity.js";
 
 /*
@@ -46,12 +48,70 @@ async function seedPedagogy(): Promise<void> {
       sequence: 1,
     },
   });
+  const current = await db.period.create({
+    data: {
+      name: PARITY_SEMESTER + " atual",
+      startDate: new Date("2085-01-01"),
+      endDate: new Date("2085-06-30"),
+    },
+  });
+  const activeClass = await seedClass({
+    code: "PAR-ATUAL",
+    teacherId: TEACHER.id,
+    semesterId: current.id,
+    stageId: stage.id,
+  });
+  const currentStudent = await seedStudent({ suffix: "Atual", createdAt: new Date("2085-01-01") });
+  await db.enrollment.create({
+    data: {
+      classId: activeClass,
+      studentId: currentStudent,
+      entryDate: new Date("2085-01-01"),
+      progressRecords: { create: { stageId: stage.id, startDate: new Date("2085-01-01") } },
+    },
+  });
+  await db.teachingProgram.create({
+    data: {
+      stage: { connect: { id: stage.id } },
+      modality: { create: { code: "CATPAR", name: "Paridade" } },
+      scheduleType: "REGULAR",
+      sourceProvider: "catalog",
+      sourceReference: "catalog",
+      sourceRevision: "1",
+      contentHash: "catalog",
+    },
+  });
+  const previous = await db.period.create({
+    data: {
+      name: PARITY_SEMESTER + " anterior",
+      startDate: new Date("2083-08-01"),
+      endDate: new Date("2083-12-01"),
+    },
+  });
+  await db.admissionCandidate.create({
+    data: {
+      fullName: TEST_PREFIX + "Fila",
+      email: "fila-paridade@example.com",
+      recordedById: ADMIN.id,
+      createdAt: new Date("2084-03-01"),
+      stageId: stage.id,
+      status: "WAITING",
+      allocationPendingAt: new Date("2084-03-01"),
+      allocationPendingReason: "Horário",
+    },
+  });
   const semester = await db.period.create({
     data: {
       name: PARITY_SEMESTER,
       startDate: new Date("2084-02-01T00:00:00.000Z"),
       endDate: new Date("2084-06-30T00:00:00.000Z"),
     },
+  });
+  const origin = await seedClass({
+    code: "PAR-ORIG",
+    teacherId: TEACHER.id,
+    semesterId: previous.id,
+    stageId: stage.id,
   });
   const classes = [
     await seedClass({
@@ -98,6 +158,47 @@ async function seedPedagogy(): Promise<void> {
         progressRecords: { create: { stageId: stage.id, startDate: new Date("2084-02-01") } },
       },
     });
+    if (index === 0) {
+      await db.admissionCandidate.create({
+        data: {
+          fullName: TEST_PREFIX + "Entrada",
+          email: "entrada-paridade@example.com",
+          createdAt: new Date("2084-03-10"),
+          studentId,
+          enrollmentId: enrollment.id,
+          status: "ENROLLED",
+          recordedById: ADMIN.id,
+        },
+      });
+      const prior = await db.enrollment.create({
+        include: { progressRecords: true },
+        data: {
+          classId: origin,
+          progressRecords: {
+            create: {
+              stageId: stage.id,
+              startDate: new Date("2083-08-01"),
+              endDate: new Date("2083-12-01"),
+              endReason: "COMPLETED",
+            },
+          },
+          studentId,
+          entryDate: new Date("2083-08-01"),
+          exitDate: new Date("2083-12-01"),
+          exitReason: "COMPLETED",
+        },
+      });
+      await db.semesterPlacement.create({
+        data: {
+          semesterId: semester.id,
+          studentId,
+          sourceEnrollmentId: prior.id,
+          sourceProgressId: prior.progressRecords[0]!.id,
+          mode: "CONTINUE",
+          recordedById: ADMIN.id,
+        },
+      });
+    }
     for (const day of days)
       await db.attendance.create({
         data: {
@@ -111,10 +212,47 @@ async function seedPedagogy(): Promise<void> {
 }
 
 async function seedFinance(): Promise<void> {
+  await createInstallmentOrder({ dueDate: "2020-01-01", amountCents: 1234 });
   const order = await createInstallmentOrder({
     installmentCount: 3,
     dueDate: "2084-03-10",
     amountCents: 12_345,
+  });
+  const contract = await db.contract.create({
+    data: {
+      commandId: crypto.randomUUID(),
+      commandFingerprint: "paridade",
+      tuitionCeilingCents: 12345,
+      baseMonthlyAmountCents: 12345,
+      maximumDiscountPct: 0,
+      punctualityDiscountPct: 0,
+      cancellationFeePct: 20,
+      payerId: order.payerId,
+      studentId: order.studentIds[0]!,
+      agreedOn: new Date("2084-03-10"),
+      monthlyAmountCents: 12345,
+      durationMonths: 6,
+      startsOn: new Date("2084-03-10"),
+      endsOn: new Date("2084-09-09"),
+    },
+  });
+  await db.order.create({
+    data: {
+      contractId: contract.id,
+      kind: "TUITION",
+      firstDueDate: new Date("2084-03-10"),
+      startDate: new Date("2084-03-10"),
+      principalAmountCents: 74070,
+      dueDay: 10,
+      installmentCount: 6,
+      installments: {
+        create: Array.from({ length: 6 }, (_value, index) => ({
+          sequenceNumber: index + 1,
+          amountCents: 12345,
+          dueDate: new Date(Date.UTC(2084, index + 2, 10)),
+        })),
+      },
+    },
   });
   const payment = await db.paymentEntry.create({
     data: {
@@ -134,6 +272,12 @@ async function seedFinance(): Promise<void> {
 }
 
 async function cleanPedagogy(): Promise<void> {
+  const where = { payer: { name: { startsWith: INSTALLMENTS_PREFIX } } };
+  await db.installment.deleteMany({ where: { order: { contract: where } } });
+  await db.order.deleteMany({ where: { contract: where } });
+  await db.contract.deleteMany({ where });
+  await db.semesterPlacement.deleteMany({ where: { semester: { name: PARITY_SEMESTER } } });
+  await db.admissionCandidate.deleteMany({ where: { fullName: { startsWith: TEST_PREFIX } } });
   const students = { student: { fullName: { startsWith: TEST_PREFIX } } };
   await db.attendance.deleteMany({ where: { enrollment: students } });
   await db.pedagogicalProgress.deleteMany({ where: { enrollment: students } });
@@ -142,7 +286,9 @@ async function cleanPedagogy(): Promise<void> {
     where: { class: { internalCode: { startsWith: TEST_PREFIX } } },
   });
   await db.class.deleteMany({ where: { internalCode: { startsWith: TEST_PREFIX } } });
-  await db.period.deleteMany({ where: { name: PARITY_SEMESTER } });
+  await db.period.deleteMany({ where: { name: { startsWith: PARITY_SEMESTER } } });
+  await db.teachingProgram.deleteMany({ where: { stage: { internalCode: "CATPAR" } } });
+  await db.teachingModality.deleteMany({ where: { code: "CATPAR" } });
   await db.stage.deleteMany({ where: { internalCode: "CATPAR" } });
   await db.track.deleteMany({ where: { name: `${TEST_PREFIX}Paridade` } });
   await db.productLine.deleteMany({ where: { key: "catalog_parity_line" } });
@@ -182,7 +328,14 @@ void describe("catalog items that mirror an existing read", () => {
     for (const parity of cases)
       void it(`returns exactly the mirrored read's rows: ${key}, ${parity.name}`, async () => {
         const expected = await parity.expected(createCaller(context));
-        const result = await createCatalogClientForRequest(context).run(key, parity.input);
+        const item = CATALOG_ITEMS.find((candidate) => candidate.key === key);
+        const result =
+          item?.provenance.kind === "new-pending"
+            ? await createCaller({
+                ...context,
+                staffUser: { ...ADMIN, role: "SYSTEM_ADMIN" },
+              }).catalog.run({ key, input: parity.input })
+            : await createCatalogClientForRequest(context).run(key, parity.input);
 
         assert.equal(result.status, "ok");
         const rows = result.status === "ok" ? result.rows : [];

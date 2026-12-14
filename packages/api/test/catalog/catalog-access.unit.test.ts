@@ -37,6 +37,47 @@ const CALLS: Record<string, { key: string; input: JsonValue }> = {
   largestExpenses: { key: "maiores_despesas", input: {} },
   expenseRevenue: { key: "despesas_e_receita", input: {} },
   pendente: { key: "teste_pendente", input: {} },
+  demanda_por_estagio: { key: "demanda_por_estagio", input: {} },
+  frequencia_turma: { key: "frequencia_turma", input: {} },
+  frequencia_semanal: { key: "frequencia_semanal", input: {} },
+  "frequencia_semanal/prof": { key: "frequencia_semanal", input: { groupBy: ["professor"] } },
+  composicao_saude: { key: "composicao_saude", input: {} },
+  "composicao_saude/prof": { key: "composicao_saude", input: { groupBy: ["professor"] } },
+  cobertura_indicadores: { key: "cobertura_indicadores", input: {} },
+  "cobertura_indicadores/prof": { key: "cobertura_indicadores", input: { groupBy: ["professor"] } },
+  retencao_semestral: { key: "retencao_semestral", input: {} },
+  "retencao_semestral/prof": { key: "retencao_semestral", input: { groupBy: ["professor"] } },
+  "retencao/filtro": { key: "retencao_semestral", input: { filters: { professor: "Ana" } } },
+  receita_anual: { key: "receita_anual", input: {} },
+  meios_pagamento: { key: "meios_pagamento", input: {} },
+  saldo_vencido: { key: "saldo_vencido", input: {} },
+  atraso_por_faixa: { key: "atraso_por_faixa", input: {} },
+  parcelas_vencidas: { key: "parcelas_vencidas", input: {} },
+  posicao_recebiveis: { key: "posicao_recebiveis", input: {} },
+  conversao_leads: { key: "conversao_leads", input: {} },
+  matriculas_leads: { key: "matriculas_leads", input: {} },
+  contratos_fechados: { key: "contratos_fechados", input: {} },
+  ocupacao_turmas: { key: "ocupacao_turmas", input: {} },
+  fila_e_vagas: { key: "fila_e_vagas", input: {} },
+  perdas_periodo: { key: "perdas_periodo", input: {} },
+  continuidade_anual: { key: "continuidade_anual", input: {} },
+  alunos_por_idade: { key: "alunos_por_idade", input: {} },
+  movimento_escolar: { key: "movimento_escolar", input: {} },
+  pendencias_escola: { key: "pendencias_escola", input: {} },
+  aulas_sem_registro: { key: "aulas_sem_registro", input: {} },
+  resumo_administrativo: { key: "resumo_administrativo", input: {} },
+  uso_estagios: { key: "uso_estagios", input: {} },
+  horas_programadas: { key: "horas_programadas", input: {} },
+  propostas_semestre: { key: "propostas_semestre", input: {} },
+  vagas_turmas: { key: "vagas_turmas", input: {} },
+  indicadores_docente: {
+    key: "indicadores_docente",
+    input: { filters: { professor: "00000000-0000-0000-0000-000000640002" } },
+  },
+  recebiveis_pagador: { key: "recebiveis_pagador", input: {} },
+  carga_docente: { key: "carga_docente", input: {} },
+  pagamento_contratos: { key: "pagamento_contratos", input: {} },
+  medias_turma: { key: "medias_turma", input: { filters: { turma: "T1" } } },
   colaboradores: { key: "teste_colaboradores", input: {} },
 };
 
@@ -78,6 +119,228 @@ export  pendente               cli     client          client        client     
 export  colaboradores          app     administrative  allowed       allowed             staff-records        staff-records         administrative
 export  colaboradores          chat    client          client        client              client               client                client
 export  colaboradores          cli     client          client        client              client               client                client
+run     demanda_por_estagio            app     administrative  read          read                read                 read                  administrative
+run     demanda_por_estagio            chat    administrative  read          read                read                 read                  administrative
+run     demanda_por_estagio            cli     administrative  read          read                read                 read                  administrative
+export  demanda_por_estagio            app     administrative  allowed       allowed             allowed              allowed               administrative
+export  demanda_por_estagio            chat    client          client        client              client               client                client
+export  demanda_por_estagio            cli     client          client        client              client               client                client
+run     frequencia_turma            app     administrative  read          read                read                 read                  administrative
+run     frequencia_turma            chat    administrative  read          read                read                 read                  administrative
+run     frequencia_turma            cli     administrative  read          read                read                 read                  administrative
+export  frequencia_turma            app     administrative  allowed       allowed             allowed              allowed               administrative
+export  frequencia_turma            chat    client          client        client              client               client                client
+export  frequencia_turma            cli     client          client        client              client               client                client
+run     frequencia_semanal            app     administrative  read          read                read                 read                  administrative
+run     frequencia_semanal            chat    administrative  read          read                read                 read                  administrative
+run     frequencia_semanal            cli     administrative  read          read                read                 read                  administrative
+export  frequencia_semanal            app     administrative  allowed       allowed             allowed              allowed               administrative
+export  frequencia_semanal            chat    client          client        client              client               client                client
+export  frequencia_semanal            cli     client          client        client              client               client                client
+run     frequencia_semanal/prof  app     administrative  read          read                teacher-performance  teacher-performance   administrative
+run     frequencia_semanal/prof  chat    administrative  read          read                teacher-performance  teacher-performance   administrative
+run     frequencia_semanal/prof  cli     administrative  read          read                teacher-performance  teacher-performance   administrative
+export  frequencia_semanal/prof  app     administrative  allowed       allowed             teacher-performance  teacher-performance   administrative
+export  frequencia_semanal/prof  chat    client          client        client              client               client                client
+export  frequencia_semanal/prof  cli     client          client        client              client               client                client
+run     composicao_saude            app     administrative  read          read                read                 read                  administrative
+run     composicao_saude            chat    administrative  read          read                read                 read                  administrative
+run     composicao_saude            cli     administrative  read          read                read                 read                  administrative
+export  composicao_saude            app     administrative  allowed       allowed             allowed              allowed               administrative
+export  composicao_saude            chat    client          client        client              client               client                client
+export  composicao_saude            cli     client          client        client              client               client                client
+run     composicao_saude/prof  app     administrative  read          read                teacher-performance  teacher-performance   administrative
+run     composicao_saude/prof  chat    administrative  read          read                teacher-performance  teacher-performance   administrative
+run     composicao_saude/prof  cli     administrative  read          read                teacher-performance  teacher-performance   administrative
+export  composicao_saude/prof  app     administrative  allowed       allowed             teacher-performance  teacher-performance   administrative
+export  composicao_saude/prof  chat    client          client        client              client               client                client
+export  composicao_saude/prof  cli     client          client        client              client               client                client
+run     cobertura_indicadores            app     administrative  read          read                read                 read                  administrative
+run     cobertura_indicadores            chat    administrative  read          read                read                 read                  administrative
+run     cobertura_indicadores            cli     administrative  read          read                read                 read                  administrative
+export  cobertura_indicadores            app     administrative  allowed       allowed             allowed              allowed               administrative
+export  cobertura_indicadores            chat    client          client        client              client               client                client
+export  cobertura_indicadores            cli     client          client        client              client               client                client
+run     cobertura_indicadores/prof  app     administrative  read          read                teacher-performance  teacher-performance   administrative
+run     cobertura_indicadores/prof  chat    administrative  read          read                teacher-performance  teacher-performance   administrative
+run     cobertura_indicadores/prof  cli     administrative  read          read                teacher-performance  teacher-performance   administrative
+export  cobertura_indicadores/prof  app     administrative  allowed       allowed             teacher-performance  teacher-performance   administrative
+export  cobertura_indicadores/prof  chat    client          client        client              client               client                client
+export  cobertura_indicadores/prof  cli     client          client        client              client               client                client
+run     retencao_semestral            app     administrative  read          read                read                 read                  administrative
+run     retencao_semestral            chat    administrative  read          read                read                 read                  administrative
+run     retencao_semestral            cli     administrative  read          read                read                 read                  administrative
+export  retencao_semestral            app     administrative  allowed       allowed             allowed              allowed               administrative
+export  retencao_semestral            chat    client          client        client              client               client                client
+export  retencao_semestral            cli     client          client        client              client               client                client
+run     retencao_semestral/prof  app     administrative  read          read                teacher-performance  teacher-performance   administrative
+run     retencao_semestral/prof  chat    administrative  read          read                teacher-performance  teacher-performance   administrative
+run     retencao_semestral/prof  cli     administrative  read          read                teacher-performance  teacher-performance   administrative
+export  retencao_semestral/prof  app     administrative  allowed       allowed             teacher-performance  teacher-performance   administrative
+export  retencao_semestral/prof  chat    client          client        client              client               client                client
+export  retencao_semestral/prof  cli     client          client        client              client               client                client
+run     receita_anual                app     administrative  read          read                revenue-totals       revenue-totals        administrative
+run     receita_anual                chat    administrative  read          read                revenue-totals       revenue-totals        administrative
+run     receita_anual                cli     administrative  read          read                revenue-totals       revenue-totals        administrative
+export  receita_anual                app     administrative  allowed       allowed             revenue-totals       revenue-totals        administrative
+export  receita_anual                chat    client          client        client              client               client                client
+export  receita_anual                cli     client          client        client              client               client                client
+run     meios_pagamento                app     administrative  read          read                revenue-totals       revenue-totals        administrative
+run     meios_pagamento                chat    administrative  read          read                revenue-totals       revenue-totals        administrative
+run     meios_pagamento                cli     administrative  read          read                revenue-totals       revenue-totals        administrative
+export  meios_pagamento                app     administrative  allowed       allowed             revenue-totals       revenue-totals        administrative
+export  meios_pagamento                chat    client          client        client              client               client                client
+export  meios_pagamento                cli     client          client        client              client               client                client
+run     saldo_vencido                app     administrative  read          read                revenue-totals       revenue-totals        administrative
+run     saldo_vencido                chat    administrative  read          read                revenue-totals       revenue-totals        administrative
+run     saldo_vencido                cli     administrative  read          read                revenue-totals       revenue-totals        administrative
+export  saldo_vencido                app     administrative  allowed       allowed             revenue-totals       revenue-totals        administrative
+export  saldo_vencido                chat    client          client        client              client               client                client
+export  saldo_vencido                cli     client          client        client              client               client                client
+run     atraso_por_faixa                app     administrative  read          read                revenue-totals       revenue-totals        administrative
+run     atraso_por_faixa                chat    administrative  read          read                revenue-totals       revenue-totals        administrative
+run     atraso_por_faixa                cli     administrative  read          read                revenue-totals       revenue-totals        administrative
+export  atraso_por_faixa                app     administrative  allowed       allowed             revenue-totals       revenue-totals        administrative
+export  atraso_por_faixa                chat    client          client        client              client               client                client
+export  atraso_por_faixa                cli     client          client        client              client               client                client
+run     parcelas_vencidas        app     administrative  read            read                  read                   contracts-receivables administrative
+run     parcelas_vencidas        chat    administrative  read            read                  read                   contracts-receivables administrative
+run     parcelas_vencidas        cli     administrative  read            read                  read                   contracts-receivables administrative
+export  parcelas_vencidas        app     administrative  allowed       allowed             revenue-totals       contracts-receivables administrative
+export  parcelas_vencidas        chat    client          client        client              client               client                client
+export  parcelas_vencidas        cli     client          client        client              client               client                client
+run     posicao_recebiveis                app     administrative  read          read                revenue-totals       revenue-totals        administrative
+run     posicao_recebiveis                chat    administrative  read          read                revenue-totals       revenue-totals        administrative
+run     posicao_recebiveis                cli     administrative  read          read                revenue-totals       revenue-totals        administrative
+export  posicao_recebiveis                app     administrative  allowed       allowed             revenue-totals       revenue-totals        administrative
+export  posicao_recebiveis                chat    client          client        client              client               client                client
+export  posicao_recebiveis                cli     client          client        client              client               client                client
+run     conversao_leads               app     administrative  read            pending-validation  pending-validation   pending-validation    administrative
+run     conversao_leads               chat    invalid         invalid       invalid             invalid              invalid               invalid
+run     conversao_leads               cli     invalid         invalid       invalid             invalid              invalid               invalid
+export  conversao_leads               app     administrative  allowed       pending-validation  pending-validation   pending-validation    administrative
+export  conversao_leads               chat    client          client        client              client               client                client
+export  conversao_leads               cli     client          client        client              client               client                client
+run     matriculas_leads               app     administrative  read            pending-validation  pending-validation   pending-validation    administrative
+run     matriculas_leads               chat    invalid         invalid       invalid             invalid              invalid               invalid
+run     matriculas_leads               cli     invalid         invalid       invalid             invalid              invalid               invalid
+export  matriculas_leads               app     administrative  allowed       pending-validation  pending-validation   pending-validation    administrative
+export  matriculas_leads               chat    client          client        client              client               client                client
+export  matriculas_leads               cli     client          client        client              client               client                client
+run     contratos_fechados               app     administrative  read            pending-validation  pending-validation   pending-validation    administrative
+run     contratos_fechados               chat    invalid         invalid       invalid             invalid              invalid               invalid
+run     contratos_fechados               cli     invalid         invalid       invalid             invalid              invalid               invalid
+export  contratos_fechados               app     administrative  allowed       pending-validation  pending-validation   pending-validation    administrative
+export  contratos_fechados               chat    client          client        client              client               client                client
+export  contratos_fechados               cli     client          client        client              client               client                client
+run     ocupacao_turmas               app     administrative  read            pending-validation  pending-validation   pending-validation    administrative
+run     ocupacao_turmas               chat    invalid         invalid       invalid             invalid              invalid               invalid
+run     ocupacao_turmas               cli     invalid         invalid       invalid             invalid              invalid               invalid
+export  ocupacao_turmas               app     administrative  allowed       pending-validation  pending-validation   pending-validation    administrative
+export  ocupacao_turmas               chat    client          client        client              client               client                client
+export  ocupacao_turmas               cli     client          client        client              client               client                client
+run     fila_e_vagas               app     administrative  read            pending-validation  pending-validation   pending-validation    administrative
+run     fila_e_vagas               chat    invalid         invalid       invalid             invalid              invalid               invalid
+run     fila_e_vagas               cli     invalid         invalid       invalid             invalid              invalid               invalid
+export  fila_e_vagas               app     administrative  allowed       pending-validation  pending-validation   pending-validation    administrative
+export  fila_e_vagas               chat    client          client        client              client               client                client
+export  fila_e_vagas               cli     client          client        client              client               client                client
+run     perdas_periodo               app     administrative  read            pending-validation  pending-validation   pending-validation    administrative
+run     perdas_periodo               chat    invalid         invalid       invalid             invalid              invalid               invalid
+run     perdas_periodo               cli     invalid         invalid       invalid             invalid              invalid               invalid
+export  perdas_periodo               app     administrative  allowed       pending-validation  pending-validation   pending-validation    administrative
+export  perdas_periodo               chat    client          client        client              client               client                client
+export  perdas_periodo               cli     client          client        client              client               client                client
+run     continuidade_anual               app     administrative  read            pending-validation  pending-validation   pending-validation    administrative
+run     continuidade_anual               chat    invalid         invalid       invalid             invalid              invalid               invalid
+run     continuidade_anual               cli     invalid         invalid       invalid             invalid              invalid               invalid
+export  continuidade_anual               app     administrative  allowed       pending-validation  pending-validation   pending-validation    administrative
+export  continuidade_anual               chat    client          client        client              client               client                client
+export  continuidade_anual               cli     client          client        client              client               client                client
+run     alunos_por_idade               app     administrative  read            pending-validation  pending-validation   pending-validation    administrative
+run     alunos_por_idade               chat    invalid         invalid       invalid             invalid              invalid               invalid
+run     alunos_por_idade               cli     invalid         invalid       invalid             invalid              invalid               invalid
+export  alunos_por_idade               app     administrative  allowed       pending-validation  pending-validation   pending-validation    administrative
+export  alunos_por_idade               chat    client          client        client              client               client                client
+export  alunos_por_idade               cli     client          client        client              client               client                client
+run     movimento_escolar               app     administrative  read            pending-validation  pending-validation   pending-validation    administrative
+run     movimento_escolar               chat    invalid         invalid       invalid             invalid              invalid               invalid
+run     movimento_escolar               cli     invalid         invalid       invalid             invalid              invalid               invalid
+export  movimento_escolar               app     administrative  allowed       pending-validation  pending-validation   pending-validation    administrative
+export  movimento_escolar               chat    client          client        client              client               client                client
+export  movimento_escolar               cli     client          client        client              client               client                client
+run     pendencias_escola               app     administrative  read            pending-validation  pending-validation   pending-validation    administrative
+run     pendencias_escola               chat    invalid         invalid       invalid             invalid              invalid               invalid
+run     pendencias_escola               cli     invalid         invalid       invalid             invalid              invalid               invalid
+export  pendencias_escola               app     administrative  allowed       pending-validation  pending-validation   pending-validation    administrative
+export  pendencias_escola               chat    client          client        client              client               client                client
+export  pendencias_escola               cli     client          client        client              client               client                client
+run     aulas_sem_registro               app     administrative  read            pending-validation  pending-validation   pending-validation    administrative
+run     aulas_sem_registro               chat    invalid         invalid       invalid             invalid              invalid               invalid
+run     aulas_sem_registro               cli     invalid         invalid       invalid             invalid              invalid               invalid
+export  aulas_sem_registro               app     administrative  allowed       pending-validation  pending-validation   pending-validation    administrative
+export  aulas_sem_registro               chat    client          client        client              client               client                client
+export  aulas_sem_registro               cli     client          client        client              client               client                client
+run     resumo_administrativo               app     administrative  read            pending-validation  pending-validation   pending-validation    administrative
+run     resumo_administrativo               chat    invalid         invalid       invalid             invalid              invalid               invalid
+run     resumo_administrativo               cli     invalid         invalid       invalid             invalid              invalid               invalid
+export  resumo_administrativo               app     administrative  allowed       pending-validation  pending-validation   pending-validation    administrative
+export  resumo_administrativo               chat    client          client        client              client               client                client
+export  resumo_administrativo               cli     client          client        client              client               client                client
+run     uso_estagios               app     administrative  read            pending-validation  pending-validation   pending-validation    administrative
+run     uso_estagios               chat    invalid         invalid       invalid             invalid              invalid               invalid
+run     uso_estagios               cli     invalid         invalid       invalid             invalid              invalid               invalid
+export  uso_estagios               app     administrative  allowed       pending-validation  pending-validation   pending-validation    administrative
+export  uso_estagios               chat    client          client        client              client               client                client
+export  uso_estagios               cli     client          client        client              client               client                client
+run     horas_programadas               app     administrative  read            pending-validation  pending-validation   pending-validation    administrative
+run     horas_programadas               chat    invalid         invalid       invalid             invalid              invalid               invalid
+run     horas_programadas               cli     invalid         invalid       invalid             invalid              invalid               invalid
+export  horas_programadas               app     administrative  allowed       pending-validation  pending-validation   pending-validation    administrative
+export  horas_programadas               chat    client          client        client              client               client                client
+export  horas_programadas               cli     client          client        client              client               client                client
+run     propostas_semestre               app     administrative  read            pending-validation  pending-validation   pending-validation    administrative
+run     propostas_semestre               chat    invalid         invalid       invalid             invalid              invalid               invalid
+run     propostas_semestre               cli     invalid         invalid       invalid             invalid              invalid               invalid
+export  propostas_semestre               app     administrative  allowed       pending-validation  pending-validation   pending-validation    administrative
+export  propostas_semestre               chat    client          client        client              client               client                client
+export  propostas_semestre               cli     client          client        client              client               client                client
+run     vagas_turmas               app     administrative  read            pending-validation  pending-validation   pending-validation    administrative
+run     vagas_turmas               chat    invalid         invalid       invalid             invalid              invalid               invalid
+run     vagas_turmas               cli     invalid         invalid       invalid             invalid              invalid               invalid
+export  vagas_turmas               app     administrative  allowed       pending-validation  pending-validation   pending-validation    administrative
+export  vagas_turmas               chat    client          client        client              client               client                client
+export  vagas_turmas               cli     client          client        client              client               client                client
+run     indicadores_docente               app     administrative  read            pending-validation  pending-validation   pending-validation    administrative
+run     indicadores_docente               chat    invalid         invalid       invalid             invalid              invalid               invalid
+run     indicadores_docente               cli     invalid         invalid       invalid             invalid              invalid               invalid
+export  indicadores_docente               app     administrative  allowed       pending-validation  pending-validation   pending-validation    administrative
+export  indicadores_docente               chat    client          client        client              client               client                client
+export  indicadores_docente               cli     client          client        client              client               client                client
+run     recebiveis_pagador               app     administrative  read            pending-validation  pending-validation   pending-validation    administrative
+run     recebiveis_pagador               chat    invalid         invalid       invalid             invalid              invalid               invalid
+run     recebiveis_pagador               cli     invalid         invalid       invalid             invalid              invalid               invalid
+export  recebiveis_pagador               app     administrative  allowed       pending-validation  pending-validation   pending-validation    administrative
+export  recebiveis_pagador               chat    client          client        client              client               client                client
+export  recebiveis_pagador               cli     client          client        client              client               client                client
+run     carga_docente               app     administrative  read            pending-validation  pending-validation   pending-validation    administrative
+run     carga_docente               chat    invalid         invalid       invalid             invalid              invalid               invalid
+run     carga_docente               cli     invalid         invalid       invalid             invalid              invalid               invalid
+export  carga_docente               app     administrative  allowed       pending-validation  pending-validation   pending-validation    administrative
+export  carga_docente               chat    client          client        client              client               client                client
+export  carga_docente               cli     client          client        client              client               client                client
+run     pagamento_contratos               app     administrative  read            pending-validation  pending-validation   pending-validation    administrative
+run     pagamento_contratos               chat    invalid         invalid       invalid             invalid              invalid               invalid
+run     pagamento_contratos               cli     invalid         invalid       invalid             invalid              invalid               invalid
+export  pagamento_contratos               app     administrative  allowed       pending-validation  pending-validation   pending-validation    administrative
+export  pagamento_contratos               chat    client          client        client              client               client                client
+export  pagamento_contratos               cli     client          client        client              client               client                client
+run     medias_turma               app     administrative  read            pending-validation  pending-validation   pending-validation    administrative
+run     medias_turma               chat    invalid         invalid       invalid             invalid              invalid               invalid
+run     medias_turma               cli     invalid         invalid       invalid             invalid              invalid               invalid
+export  medias_turma               app     administrative  allowed       pending-validation  pending-validation   pending-validation    administrative
+export  medias_turma               chat    client          client        client              client               client                client
+export  medias_turma               cli     client          client        client              client               client                client
 run     expenseMonths          app     administrative  read          pending-validation  pending-validation   pending-validation    administrative
 run     expenseMonths          chat    invalid         invalid       invalid             invalid              invalid               invalid
 run     expenseMonths          cli     invalid         invalid       invalid             invalid              invalid               invalid

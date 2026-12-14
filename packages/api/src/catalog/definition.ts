@@ -104,17 +104,18 @@ export type ItemOutput = { rows: readonly Row[]; period: AppliedPeriod };
  *   catalog's read router), unrounded and unrecomputed. A parity test in
  *   `test/support/catalog-parity.ts` must assert it on real data; a unit test fails without one.
  * - `new-validated`: a number the application did not show before, validated by the owner.
- * - `new-pending`: new and not validated. Listed and runnable through the web application by
+ * - `new-pending`: not validated. When `read` is set, mirrors that procedure and requires parity. Listed and runnable through the web application by
  *   SYSTEM_ADMIN only, so the owner can inspect it; never offered to nor runnable by the chat
  *   unless the server setting `CATALOG_CHAT_PENDING_ITEMS=on` says so. With `appOnly`, even
  *   this opt-in cannot publish the item before validation.
  * Trusted today (owner, 13/12/2026): the existing pedagogical analytics and the existing finance
- * analytics. There are no expense analytics yet; everything else is new.
+ * analytics. The new expense analytics await validation.
  */
 export type Provenance =
   | { kind: "mirrors"; read: string }
   | { kind: "new-validated"; validatedBy: string; validatedOn: string }
-  | { kind: "new-pending"; appOnly?: true };
+  // A pending mirror retains its source and parity requirement under the existing pending gate.
+  | { kind: "new-pending"; read?: string; appOnly?: true };
 
 /**
  * One read of the catalog. `run` reaches data only through `reads`, the existing read procedures
@@ -174,4 +175,32 @@ function validateSchoolPopulation(item: CatalogItem): void {
 export function defineCatalogItem(item: CatalogItem): CatalogItem {
   if (item.population === "school") validateSchoolPopulation(item);
   return item;
+}
+
+export async function catalogSemester(
+  request: ItemRequest,
+  reads: CatalogReads,
+): Promise<{ periodId: string; period: AppliedPeriod }> {
+  const { periods } = await reads.dashboard.pedagogicalPeriods();
+  const wanted = request.period.kind === "semester" ? request.period.semester : null;
+  const semester =
+    wanted === null ? periods[0] : periods.find((candidate) => candidate.period === wanted);
+  if (semester === undefined)
+    throw new CatalogInputError(
+      periods.length === 0
+        ? "não há semestre iniciado"
+        : `semestre "${wanted}" não existe; semestres: ${periods.map((candidate) => candidate.period).join(", ")}`,
+    );
+
+  return {
+    periodId: semester.id,
+    period: { kind: "semester", name: semester.period, start: semester.start, end: semester.end },
+  };
+}
+
+export function catalogYear(request: ItemRequest): number {
+  const year = request.filters.ano ?? request.today.split("-")[0]!;
+  if (!/^(?:20\d{2}|2100)$/u.test(year))
+    throw new CatalogInputError("Informe um ano de 2000 a 2100.");
+  return Number(year);
 }

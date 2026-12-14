@@ -472,6 +472,6 @@ dashboard.adminMetrics                       query     -     yes           yes  
 dashboard.teacherHome                        query     -     -             -      -            -          yes      -                    -
 
 catalog.list                                 query     -     yes           yes    yes          yes        -        -                    -
-catalog.run                                  query     -     yes           yes    yes          yes        -        capability-part      expenses,revenue-totals,teacher-performance
+catalog.run                                  query     -     yes           yes    yes          yes        -        capability-part      contracts-receivables,expenses,revenue-totals,staff-records,teacher-performance
 catalog.exportAccess                         query     -     yes           yes    yes          yes        -        -                    -
 `;

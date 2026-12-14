@@ -1,0 +1,40 @@
+import { defineCatalogItem } from "../definition.js";
+
+export const horasProgramadas = defineCatalogItem({
+  key: "horas_programadas",
+  title: "Carga dos programas",
+  description:
+    "Horas-aula programadas e minutos semanais por estágio e modalidade do catálogo atual. Não conta aulas já dadas.",
+  provenance: { kind: "new-pending", read: "teachingPrograms.directory" },
+  requires: [],
+  period: "none",
+  dimensions: {
+    trilha: { label: "Trilha", type: "category" },
+    estagio: { label: "Estágio", type: "category" },
+    modalidade: { label: "Modalidade", type: "category" },
+  },
+  groupBy: { default: ["trilha", "estagio", "modalidade"], min: 3, max: 3 },
+  filters: {},
+  measures: {
+    minutos_semanais: { label: "Minutos semanais", type: "number" },
+    horas: { label: "Horas", type: "number" },
+  },
+  export: { listing: "Estágios" },
+  run: async (_request, reads) => {
+    const { tracks } = await reads.teachingPrograms.directory();
+    return {
+      period: { kind: "none" },
+      rows: tracks.flatMap((track) =>
+        track.stages.flatMap((stage) =>
+          stage.teachingPrograms.map((program) => ({
+            trilha: track.name,
+            estagio: stage.name,
+            modalidade: program.scheduleType,
+            minutos_semanais: program.modality.weeklyMinutes,
+            horas: program._count.teachingHours,
+          })),
+        ),
+      ),
+    };
+  },
+});

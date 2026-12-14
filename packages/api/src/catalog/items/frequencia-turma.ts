@@ -1,0 +1,34 @@
+import { defineCatalogItem, catalogYear } from "../definition.js";
+
+export const frequenciaTurma = defineCatalogItem({
+  key: "frequencia_turma",
+  title: "Frequência semanal por turma",
+  description:
+    "Presenças e marcações confirmadas por turma e semana no ano até hoje, sem compensar reposições.",
+  provenance: { kind: "mirrors", read: "dashboard.weeklyAttendance" },
+  requires: [],
+  period: "none",
+  dimensions: {
+    turma: { label: "Turma", type: "category" },
+    semana: { label: "Semana", type: "date" },
+  },
+  groupBy: { default: ["turma", "semana"], min: 2, max: 2 },
+  filters: { ano: { label: "Ano (AAAA)" } },
+  measures: {
+    presencas: { label: "Presenças", type: "number" },
+    marcacoes: { label: "Marcações", type: "number" },
+  },
+  export: { listing: "Turmas" },
+  run: async (request, reads) => {
+    const rows = await reads.dashboard.weeklyAttendance({ year: catalogYear(request) });
+    return {
+      period: { kind: "none" },
+      rows: rows.map((row) => ({
+        turma: row.className,
+        semana: row.week,
+        presencas: row.present,
+        marcacoes: row.marked,
+      })),
+    };
+  },
+});

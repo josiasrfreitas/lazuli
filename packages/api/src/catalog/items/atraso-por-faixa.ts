@@ -1,0 +1,30 @@
+import { defineCatalogItem } from "../definition.js";
+const CENTS = 100;
+export const atrasoPorFaixa = defineCatalogItem({
+  key: "atraso_por_faixa",
+  title: "Atrasos por faixa de dias",
+  description:
+    "Saldo vencido em R$ e quantidade de parcelas, não de pagadores, por faixa de dias de atraso hoje, de todos os anos.",
+  provenance: { kind: "mirrors", read: "finance.analytics" },
+  requires: ["revenue-totals"],
+  period: "none",
+  dimensions: { faixa: { label: "Faixa", type: "category" } },
+  groupBy: { default: ["faixa"], min: 1, max: 1 },
+  filters: {},
+  measures: {
+    saldo: { label: "Saldo", type: "money" },
+    parcelas: { label: "Parcelas em atraso", type: "number" },
+  },
+  export: { listing: "Recebíveis" },
+  run: async (request, reads) => {
+    const data = await reads.finance.analytics({ year: Number(request.today.split("-")[0]) });
+    return {
+      period: { kind: "none" },
+      rows: data.aging.map((bucket) => ({
+        faixa: bucket.label,
+        saldo: bucket.balanceCents / CENTS,
+        parcelas: bucket.count,
+      })),
+    };
+  },
+});
