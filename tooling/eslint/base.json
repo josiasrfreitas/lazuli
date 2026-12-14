@@ -429,6 +429,26 @@
             "target": "./packages/worker-handlers"
           },
           {
+            "from": "./packages/api/src/agent-data",
+            "except": ["index.ts"],
+            "message": "Import agent data through packages/api/src/agent-data/index.ts.",
+            "target": [
+              "./!(packages){,/**}",
+              "./packages/!(api){,/**}",
+              "./packages/api/!(src){,/**}",
+              "./packages/api/src/!(agent-data){,/**}"
+            ]
+          },
+          {
+            "from": [
+              "./packages/api/src/chat",
+              "./packages/api/src/agent-data/adapters",
+              "./apps/web"
+            ],
+            "message": "Agent data semantics must be independent of chat, adapters and web.",
+            "target": "./packages/api/src/agent-data/semantic"
+          },
+          {
             "from": "./packages/api/src/finance/internal",
             "message": "Finance internals are private. Call packages/api/src/finance/index.ts instead.",
             "target": [
