@@ -29,6 +29,7 @@ import {
 } from "./contract-setup-model";
 import { useSetupMaterial, type SetupMaterial } from "./contract-setup-material";
 import { SetupParties, SetupReview, SetupTuition } from "./contract-setup-sections";
+import { OfferFeedback } from "./contract-setup-offer-feedback";
 import { SetupSummary } from "./contract-setup-summary";
 import { booksScheduleIssue } from "./book-schedule-model";
 import styles from "./contract-setup.module.css";
@@ -632,29 +633,4 @@ function SetupFooter({
       </div>
     </div>
   );
-}
-
-function OfferFeedback({ offer }: { offer: ContractOperation["offer"] }): ReactElement | null {
-  if (offer.isPending)
-    return (
-      <p role="status" className={styles.help}>
-        {copyPt.loadingConditions}
-      </p>
-    );
-  if (offer.isError)
-    return (
-      <ToastAlert variant="destructive">
-        {copyPt.couldNotLoadConditions}{" "}
-        <Button type="button" variant="link" onClick={() => void offer.refetch()}>
-          {copyPt.tryAgain2}
-        </Button>
-      </ToastAlert>
-    );
-  if (!offer.data)
-    return (
-      <ToastAlert variant="warning" toastTimeout={0}>
-        {copyPt.setFinancialConditionsInSettingsToCreateTheContract}
-      </ToastAlert>
-    );
-  return null;
 }
