@@ -373,7 +373,8 @@ void it("starts with the December 2026 override and keeps the owner’s decision
     if (previous) await db.chatSettings.create({ data: previous });
   }
 });
-void it("rejects teacher grants while allowing staff usage and enforces the monthly stop for SYSTEM_ADMIN", async () => {
+void it("rejects teacher grants while allowing staff usage and enforces the monthly stop for SYSTEM_ADMIN", async (testContext) => {
+  testContext.mock.property(process, "env", { OPENAI_API_KEY: "test-only" });
   const previous = await db.chatSettings.findUnique({ where: { id: "singleton" } });
 
   const teacher: StaffUser = {

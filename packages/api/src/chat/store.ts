@@ -163,6 +163,7 @@ function usageReader(
         select: {
           uncertainUsd: true,
           reservedUsd: true,
+          modelId: true,
           createdAt: true,
           staffUserId: true,
           inputTokens: true,
@@ -178,6 +179,7 @@ function usageReader(
         const prices = storedPrices(row);
         return {
           createdAt: row.createdAt,
+          modelId: row.modelId,
           staffUserId: row.staffUserId,
           costUsd:
             checkedCost(Number(row.uncertainUsd)) +
@@ -347,7 +349,7 @@ async function planAdmission(
     data: { status: "failed", finishReason: "expired", reservedUsd: 0 },
   });
   const reservedUsd = remainingReservation(price, 0);
-  const state = await readLimits({ ...turn, store: usageReader(tx) }, settings);
+  const state = await readLimits({ ...turn, store: usageReader(tx) }, settings, turn.modelId);
   const blocked = admissionLimit(state, reservedUsd);
   return { price, reservedUsd, blocked };
 }

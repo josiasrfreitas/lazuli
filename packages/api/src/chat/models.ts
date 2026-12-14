@@ -10,7 +10,14 @@ const LUNA = "gpt-6-luna";
 const TERRA = "gpt-6.1-terra";
 const SOL = "gpt-6.2-sol";
 
-export const CHAT_MODEL_IDS = [LUNA, TERRA, SOL] as const;
+const SONNET = "claude-sonnet-5-5";
+const HAIKU = "claude-haiku-5-5";
+const OPUS = "claude-opus-5-5";
+export const CLAUDE_IDS = [SONNET, HAIKU, OPUS] as const;
+export function isClaude(id: string): boolean {
+  return id.startsWith("claude-");
+}
+export const CHAT_MODEL_IDS = [LUNA, TERRA, SOL, ...CLAUDE_IDS] as const;
 
 export type ChatModelId = (typeof CHAT_MODEL_IDS)[number];
 
@@ -18,6 +25,11 @@ const CHAT_MODEL_PRICES = new Map<string, ChatModelPrice>([
   [LUNA, { input: 0.1, cachedInput: 0.01, output: 0.5 }],
   [TERRA, { input: 1, cachedInput: 0.05, output: 5 }],
   [SOL, { input: 2, cachedInput: 0.1, output: 10 }],
+  // https://platform.claude.com/docs/en/about-claude/pricing (2026-12-14).
+  // Five-minute writes cost 1.25x input ($2.50, $0.125, $5). The input cap keeps Haiku below 100k.
+  [SONNET, { input: 2, cachedInput: 0.1, output: 10 }],
+  [HAIKU, { input: 0.1, cachedInput: 0.01, output: 0.5 }],
+  [OPUS, { input: 4, cachedInput: 0.2, output: 20 }],
 ]);
 
 /**
@@ -47,7 +59,7 @@ export const DEFAULT_CHAT_MODEL: ChatModelId = LUNA;
 
 // Legacy rows without prices count at the most expensive configured model for their token mix.
 export function maximumChatCostUsd(usage: ChatTokenUsage): number {
-  return Math.max(...Array.from(CHAT_MODEL_PRICES.values(), (price) => chatCostUsd(usage, price)));
+  return Math.max(...[LUNA, TERRA, SOL].map((id) => estimateChatCostUsd(id, usage) ?? 0));
 }
 const CACHE_WRITE_PRICE_MULTIPLIER = 1.25;
 const TOKENS_PER_PRICE_UNIT = 1_000_000;

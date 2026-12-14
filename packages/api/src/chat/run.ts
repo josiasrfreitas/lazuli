@@ -9,6 +9,7 @@ import {
   type LanguageModelUsage,
 } from "ai";
 
+import { providerOptions } from "./provider.js";
 import { guardProvider } from "./provider-guard.js";
 import { ProtectionCounts } from "./protection.js";
 import type { StaffUser } from "../trpc/context.js";
@@ -112,9 +113,9 @@ async function writeAnswer(run: ChatRun, writer: Writer): Promise<void> {
         ...(tools && !repair ? { tools } : {}),
         abortSignal: signal,
         maxRetries: 0,
-        providerOptions: { openai: { instructions, store: false, parallelToolCalls: false } },
+        ...providerOptions(run.modelId, instructions, run.reasoning),
         stopWhen: isStepCount(repair ? 1 : MAX_MODEL_REQUESTS - 1),
-        reasoning: run.reasoning ?? "low",
+
         maxOutputTokens: MAX_OUTPUT_TOKENS,
         onStepStart: () => {
           totals.stepPending = true;
@@ -134,7 +135,10 @@ async function writeAnswer(run: ChatRun, writer: Writer): Promise<void> {
       });
       await consume(result.stream, drawing);
       const text = await result.text;
-      const rendered = renderAnswer({ ...drawing, text });
+      const rendered =
+        (await result.finishReason) === "content-filter"
+          ? renderAnswer({ ...drawing, text: "Não foi possível responder a essa pergunta." })
+          : renderAnswer({ ...drawing, text });
       if (rendered === null && !repair) {
         writer.write({ type: "data-invalid", data: true });
         const steps = await result.steps;

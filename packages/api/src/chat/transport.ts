@@ -1,5 +1,9 @@
 import { saoPauloDateOnly } from "@lazuli/domain";
-import { createChatLanguageModel, isChatModelConfigured } from "@lazuli/integrations/chat-model";
+import {
+  hasAnthropicKey,
+  createChatLanguageModel,
+  isChatModelConfigured,
+} from "@lazuli/integrations/chat-model";
 import { chatQuestionSchema, z } from "@lazuli/validators";
 import { type LanguageModel } from "ai";
 
@@ -202,7 +206,7 @@ async function admit(gate: ChatGate, request: Request): Promise<Response | Admit
   };
 }
 export const chatResponse = createChatResponder({
-  isConfigured: () => isChatModelConfigured(),
+  isConfigured: () => isChatModelConfigured() || hasAnthropicKey(),
   createModel: (modelId, shareTraffic) => createChatLanguageModel(modelId, { shareTraffic }),
   allowSimulatedProfile: true,
 });

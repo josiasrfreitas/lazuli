@@ -6,7 +6,14 @@ import { Alert, AlertContent, AlertDescription, AlertTitle } from "@lazuli/ui/co
 import { Button } from "@lazuli/ui/components/button";
 import { EmptyState } from "@lazuli/ui/components/empty-state";
 import { Textarea } from "@lazuli/ui/components/textarea";
-import { SegmentedControl, SegmentedControlItem } from "@lazuli/ui/components/segmented-control";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@lazuli/ui/components/select";
+import { modelLabel } from "../chat-elements/model-select";
 import { Switch } from "@lazuli/ui/components/switch";
 import { transport } from "../chat-usage/transport";
 import { useId, useState, type FormEvent, type ReactElement } from "react";
@@ -123,21 +130,24 @@ function LabControls({
   const failureId = useId();
   return (
     <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-      <SegmentedControl
-        aria-label={labCopy.model}
-        onValueChange={(value) => {
-          const modelId = modelIds.find((candidate) => candidate === value);
+      <Select<ChatModelId>
+        items={modelIds.map((id) => ({ value: id, label: modelLabel(id) }))}
+        value={settings.modelId}
+        onValueChange={(modelId) => {
           if (modelId) onChange({ ...settings, modelId });
         }}
-        size="sm"
-        value={settings.modelId}
       >
-        {modelIds.map((id) => (
-          <SegmentedControlItem key={id} value={id}>
-            {id}
-          </SegmentedControlItem>
-        ))}
-      </SegmentedControl>
+        <SelectTrigger aria-label={labCopy.model} size="sm">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {modelIds.map((id) => (
+            <SelectItem key={id} value={id} label={modelLabel(id)}>
+              {modelLabel(id)}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
       <label className="flex items-center gap-2 text-caption text-foreground" htmlFor={failureId}>
         <Switch
           checked={settings.simulateToolFailure}

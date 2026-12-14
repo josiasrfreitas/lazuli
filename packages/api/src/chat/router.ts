@@ -1,15 +1,15 @@
-import { isChatModelConfigured } from "@lazuli/integrations/chat-model";
+import { hasAnthropicKey, isChatModelConfigured } from "@lazuli/integrations/chat-model";
 import { z } from "@lazuli/validators";
 
 import { activityTransaction } from "../activity/record.js";
 import { staffProcedure, router, systemAdminProcedure } from "../trpc/init.js";
 import { readDailyAllowance } from "./allowance.js";
 import { chatUsageByPerson, chatUsageByPersonDay } from "./ledger.js";
-import { CHAT_MODEL_IDS, offeredOptions } from "./models.js";
+import { CHAT_MODEL_IDS, isClaude, offeredOptions } from "./models.js";
 import { chatSessionsInputSchema, listChatSessions } from "./sessions.js";
 import { chatSettingsInputSchema, readChatSettings, saveChatSettings } from "./settings.js";
 import { prismaChatStore } from "./store.js";
-import { readLimits, readOwnUsage } from "./usage-state.js";
+import { readAvailableLimits, readLimits, readOwnUsage } from "./usage-state.js";
 
 const DEFAULT_USAGE_DAYS = 30;
 const MAX_USAGE_DAYS = 90;
@@ -18,9 +18,21 @@ const MAX_USAGE_DAYS = 90;
 const chatUserProcedure = staffProcedure.use(async ({ ctx, next }) => {
   const settings = await readChatSettings(ctx.db);
 
-  const configured =
-    isChatModelConfigured() && isChatModelConfigured(undefined, settings.shareTraffic);
-  return next({ ctx: { settings, configured } });
+  const openai = isChatModelConfigured() && isChatModelConfigured(undefined, settings.shareTraffic);
+  const anthropic = hasAnthropicKey();
+  const offeredModelIds = settings.offeredModelIds.filter((id) =>
+    isClaude(id) ? anthropic : openai,
+  );
+  const defaultModelId =
+    offeredModelIds.find((id) => id === settings.defaultModelId) ??
+    offeredModelIds[0] ??
+    settings.defaultModelId;
+  return next({
+    ctx: {
+      settings: { ...settings, defaultModelId, offeredModelIds },
+      configured: offeredModelIds.length > 0,
+    },
+  });
 });
 
 export const chatRouter = router({
@@ -29,7 +41,7 @@ export const chatRouter = router({
     const systemAdmin = ctx.staffUser.role === "SYSTEM_ADMIN";
     const { configured } = ctx;
     const limits = configured
-      ? await readLimits(
+      ? await readAvailableLimits(
           { store: prismaChatStore(ctx.db), staffUser: ctx.staffUser, now: ctx.now ?? new Date() },
           ctx.settings,
         )
@@ -88,6 +100,7 @@ export const chatRouter = router({
     const { amounts } = await readLimits(
       { store: prismaChatStore(ctx.db), staffUser: ctx.staffUser, now: ctx.now ?? new Date() },
       settings,
+      "gpt-6-luna",
     );
     return {
       ...settings,

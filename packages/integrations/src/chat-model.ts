@@ -1,3 +1,4 @@
+import { anthropicModel } from "./chat-model/anthropic.js";
 import { createOpenAI } from "@ai-sdk/openai";
 
 import { readOpenAiApiKey } from "./chat-model/env.js";
@@ -68,6 +69,16 @@ export function createChatLanguageModel(
     source?: Record<string, string | undefined>;
   } = {},
 ): ChatLanguageModel | null {
+  if (modelId.startsWith("claude-")) {
+    const key = (options.source ?? process.env)["ANTHROPIC_API_KEY"]?.trim();
+    if (!key) return null;
+    const claude = anthropicModel(
+      modelId,
+      key,
+      boundedFetch(options.fetch ?? globalThis.fetch, (bytes) => requestBytes.set(claude, bytes)),
+    );
+    return claude;
+  }
   const openAiKey = readOpenAiApiKey(options.source, options.shareTraffic);
   if (openAiKey === undefined) return null;
   const provider = createOpenAI({
@@ -78,4 +89,8 @@ export function createChatLanguageModel(
   });
   const model: ChatLanguageModel = provider.responses(modelId);
   return model;
+}
+
+export function hasAnthropicKey(source: Record<string, string | undefined> = process.env): boolean {
+  return Boolean(source["ANTHROPIC_API_KEY"]?.trim());
 }
