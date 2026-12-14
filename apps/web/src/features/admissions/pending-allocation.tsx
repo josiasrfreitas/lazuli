@@ -4,7 +4,7 @@ import type { JSX as ReactJSX } from "react";
 import { useState } from "react";
 import Link from "next/link";
 import { ArrowUpRight, UsersRound } from "lucide-react";
-import { Button } from "@lazuli/ui";
+import { Button, Hint } from "@lazuli/ui";
 import { trpc } from "~/lib/trpc";
 import { TaskDialog, NarrativeField } from "~/features/shared/task-form";
 import type { Candidate } from "./labels";
@@ -99,6 +99,13 @@ function PendingAllocationTrigger({
         <Button size="sm" variant={pending ? "ghost" : "secondary"} onClick={onOpen}>
           {pending ? copyPt.editToDo : copyPt.leaveAllocationPending}
         </Button>
+        {!pending && (
+          <Hint id="leads.pending-allocation" title={copyPt.leaveAllocationPending}>
+            <p>{copyPt.hintPendingAllocationWhen}</p>
+            <p>{copyPt.hintPendingAllocationWhere}</p>
+            <p>{copyPt.hintPendingAllocationUndo}</p>
+          </Hint>
+        )}
       </div>
     </section>
   );

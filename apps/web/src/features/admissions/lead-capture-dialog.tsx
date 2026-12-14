@@ -4,7 +4,7 @@ import type { JSX as ReactJSX } from "react";
 import { useState, type Dispatch, type FormEvent, type SetStateAction } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, ArrowRight, Save, UserRoundPlus } from "lucide-react";
-import { FormSection, Stepper } from "@lazuli/ui";
+import { FormSection, Hint, Stepper } from "@lazuli/ui";
 import {
   leadCaptureSchema,
   leadRegistrationSchema,
@@ -486,6 +486,21 @@ function ExperienceFields({ props, state, actions }: CaptureViewProps): ReactJSX
         label={copyPt.haveYouEverStudiedEnglish}
         value={state.draft.englishExperience}
         options={{ NONE: copyPt.itsStarting, SOME: copyPt.hasPriorKnowledge }}
+        hint={
+          <Hint
+            id="leads.english-experience"
+            title={copyPt.hintEnglishExperienceTitle}
+            side="left"
+            align="start"
+          >
+            <p>
+              <strong>{copyPt.itsStarting}:</strong> {copyPt.hintEnglishExperienceStarting}
+            </p>
+            <p>
+              <strong>{copyPt.hasPriorKnowledge}:</strong> {copyPt.hintEnglishExperienceKnowledge}
+            </p>
+          </Hint>
+        }
         onChange={(value) => {
           actions.change("englishExperience", value as Draft["englishExperience"]);
           actions.change("stageId", null);
