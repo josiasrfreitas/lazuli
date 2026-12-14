@@ -102,6 +102,7 @@ export const reportsRouter = router({
         database,
         staffUser: ctx.staffUser,
         id: input.id,
+        now: ctx.now ?? new Date(),
       }),
     ),
   ),

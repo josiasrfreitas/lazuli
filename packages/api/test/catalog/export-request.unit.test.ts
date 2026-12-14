@@ -110,14 +110,14 @@ void test("ADMIN cannot read an incomplete system-only record or a removed item"
   }
 });
 
-void test("SECRETARY cannot read receita_mensal with empty saved classes", () => {
-  assert.equal(
-    storedArtifactAccess("SECRETARY", {
-      kind: "CATALOG_XLSX",
-      exportRequest: { ...baseFile, key: "receita_mensal" },
-    }),
-    false,
-  );
+void test("ADMIN reads receita_mensal with empty saved classes because current requirements are rechecked, SECRETARY and COORDINATOR cannot", () => {
+  const file = {
+    kind: "CATALOG_XLSX" as const,
+    exportRequest: { ...baseFile, key: "receita_mensal" },
+  };
+  assert.equal(storedArtifactAccess("ADMIN", file), true);
+  assert.equal(storedArtifactAccess("SECRETARY", file), false);
+  assert.equal(storedArtifactAccess("COORDINATOR", file), false);
 });
 
 void test("download enforces today's listing, dimension, filter and historical classes", () => {

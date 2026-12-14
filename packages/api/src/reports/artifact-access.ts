@@ -89,6 +89,8 @@ const storedCatalog = catalogExportSchema.extend({
   systemOnly: z.boolean(),
 });
 
+/** For valid catalog metadata, require today’s item and input permissions plus every saved class.
+ * An empty or narrower list can neither waive current requirements nor bar a role that meets them. */
 export function storedArtifactAccess(
   role: StaffRole,
   { kind, exportRequest: request }: { kind: ArtifactKind; exportRequest: Prisma.JsonValue },

@@ -175,6 +175,27 @@ for (const kind of ["TABLE_XLSX", "CATALOG_XLSX"] as const) {
     },
   );
 
+  void test(
+    kind + " getArtifact stops reporting ready at the exact expiry time",
+    async (context) => {
+      const { request, session } = await setup(context);
+      const { id } = await request(kind);
+      assert.deepEqual(await processTableExport(db, id), { status: "COMPLETED" });
+      const ctx = await session();
+      const file = await createCaller(ctx).reports.getArtifact({ id });
+      assert.ok(file.expiresAt);
+      const before = createCaller({ ...ctx, now: new Date(file.expiresAt.getTime() - 1) });
+      const available = await before.reports.getArtifact({ id });
+      assert.equal(available.status, "ready");
+      const expired = { ...ctx, now: file.expiresAt };
+      const { reports } = createCaller(expired);
+      await assert.rejects(reports.getArtifact({ id }), { code: "NOT_FOUND" });
+      await assert.rejects(reports.tableExportStatus({ id }), { code: "NOT_FOUND" });
+      const response = await downloadTableExport(expired, id);
+      assert.equal(response.status, 404);
+    },
+  );
+
   void test(kind + " status and download follow session demotion and expiry", async (context) => {
     const { request, actor, session } = await setup(context);
     const { id } = await request(kind);

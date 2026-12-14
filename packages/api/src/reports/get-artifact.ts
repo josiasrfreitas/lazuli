@@ -33,12 +33,14 @@ export async function getArtifact(input: {
   database: GetArtifactDatabase;
   staffUser: StaffUser;
   id: string;
+  now: Date;
 }): Promise<GetArtifactOutput> {
   const artifact = await input.database.generatedArtifact.findFirst({
     where: {
       id: input.id,
       deletedAt: null,
       kind: { notIn: ["CONTRACT_PREVIEW_PDF", "CONTRACT_PREVIEW_DOCX"] },
+      OR: [{ kind: { notIn: ["TABLE_XLSX", "CATALOG_XLSX"] } }, { expiresAt: { gt: input.now } }],
     },
   });
 
