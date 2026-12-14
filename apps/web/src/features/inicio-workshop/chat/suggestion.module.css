@@ -1,0 +1,72 @@
+.card {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: 0.25rem;
+  width: 100%;
+  min-height: 4.5rem;
+  padding: 0.75rem 2.25rem 0.75rem 0.875rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-lg);
+  background: var(--card);
+  color: var(--foreground);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color var(--lz-duration-fast) var(--lz-ease-standard),
+    transform var(--lz-duration-fast) var(--lz-ease-standard);
+}
+
+.card:hover {
+  background: var(--accent);
+  transform: translateY(-1px);
+}
+
+.card:active {
+  transform: translateY(0);
+}
+
+.card:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.module {
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-micro);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  line-height: var(--lz-leading-micro);
+  text-transform: uppercase;
+}
+
+.question {
+  font-size: var(--lz-text-control);
+  line-height: var(--lz-leading-control);
+}
+
+.icon {
+  position: absolute;
+  top: 0.75rem;
+  right: 0.75rem;
+  width: 1rem;
+  height: 1rem;
+  color: var(--muted-foreground);
+  transition: transform var(--lz-duration-fast) var(--lz-ease-standard);
+}
+
+.card:hover .icon {
+  transform: translate(2px, -2px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card,
+  .icon {
+    transition: none;
+  }
+
+  .card:hover,
+  .card:hover .icon {
+    transform: none;
+  }
+}
