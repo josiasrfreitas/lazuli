@@ -93,7 +93,7 @@ void it("exige endereço local e banco dedicado sem redirecionamento", () => {
     "postgresql://localhost/lazuli",
     "postgresql://localhost/chat_eval?host=example.invalid",
   ])
-    assert.throws(() => fixtures.localDatabase(url));
+    assert.throws(() => fixtures.localDatabase(url), /base local exclusiva/u);
 });
 void it("cobre desistência, semestre letivo e dependências de caixa", () => {
   assert.ok(

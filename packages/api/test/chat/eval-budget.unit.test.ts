@@ -11,7 +11,7 @@ void it("debita antes de cada chamada, inclusive reparo e juiz", async () => {
   });
   await send("https://example.invalid");
   await send("https://example.invalid");
-  await assert.rejects(send("https://example.invalid"));
+  await assert.rejects(send("https://example.invalid"), /Orçamento esgotado/u);
   assert.equal(calls, 2);
   budget.settle(0.25, 2);
   assert.equal(budget.total(), 0.25);
