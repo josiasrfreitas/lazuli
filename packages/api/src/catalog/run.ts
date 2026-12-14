@@ -62,6 +62,17 @@ export type CatalogResult =
       rows: Row[];
       period: AppliedPeriod;
       model: ModelView;
+      analysis?: {
+        form?: string;
+        dimensions: { name: string; label: string; kind: "time" | "category" | "entity" }[];
+        measures: {
+          name: string;
+          label: string;
+          unit: import("../agent-data/index.js").Unit;
+          description: string;
+        }[];
+        formulas: { name: string; formula: string; unit: import("../agent-data/index.js").Unit }[];
+      };
     }
   | { status: "denied"; dataClass: DeniedClass }
   | { status: "invalid"; message: string }

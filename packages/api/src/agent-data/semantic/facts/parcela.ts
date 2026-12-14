@@ -16,6 +16,7 @@ function charges({ db, today, request }: FactScope): AliasedExpression<Charge, "
     .selectFrom("ledger")
     .select([
       "orderId",
+      "installmentId",
       "dueDate",
       "payerId",
       "payerName",
@@ -47,6 +48,7 @@ function charges({ db, today, request }: FactScope): AliasedExpression<Charge, "
       "charge.expectedAmountCents as previsto",
       "charge.collectibleBalanceCents as saldo",
       "charge.payerId as payer_id",
+      "charge.installmentId as installment_id",
       "charge.payerName as pagador",
       "charge.status as situacao",
       "charge.origin as tipo_cobranca",
@@ -60,6 +62,7 @@ export const parcela = {
   dimensions,
   measures: [
     measure("parcela.previsto", [
+      "revenue-totals",
       "Previsto",
       "money",
       "sum",
@@ -67,6 +70,7 @@ export const parcela = {
       sql<number>`(coalesce(sum(previsto),0)/100.0)::float8`,
     ]),
     measure("parcela.saldo", [
+      "contracts-receivables",
       "Saldo cobrável",
       "money",
       "sum",
@@ -74,6 +78,7 @@ export const parcela = {
       sql<number>`(coalesce(sum(saldo),0)/100.0)::float8`,
     ]),
     measure("parcela.parcelas", [
+      "contracts-receivables",
       "Parcelas",
       "count",
       "count",
@@ -81,6 +86,7 @@ export const parcela = {
       sql<number>`count(*)::int`,
     ]),
     measure("parcela.pagadores", [
+      "revenue-totals",
       "Pagadores distintos",
       "people",
       "count_distinct",
@@ -88,6 +94,7 @@ export const parcela = {
       sql<number>`count(distinct payer_id)::int`,
     ]),
     measure("parcela.ticket", [
+      "revenue-totals",
       "Ticket médio mensal por pagador",
       "money",
       "ratio",

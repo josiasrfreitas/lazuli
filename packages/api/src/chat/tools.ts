@@ -6,7 +6,7 @@ import { createAnswer } from "../catalog/model/answer.js";
 import { BLOCK_LIMITS, type Spec } from "../catalog/model/blocks.js";
 import { instructionRules } from "../catalog/model/instructions.js";
 import { consultDataset, datasetLine, type Plan } from "./dataset.js";
-import { compactListing } from "../agent-data/index.js";
+import { compactListing, chatSchema } from "../agent-data/index.js";
 import { queryTool, type QueryOutputs } from "../catalog/model/query.js";
 import type { ChatToolCallRecord } from "./store.js";
 
@@ -35,17 +35,20 @@ type Tools = { consultar: Tool<Input, QueryOutputs["forModel"]> };
 export function createChatTools(client: CatalogClient, options: Options): Tools | undefined {
   const definition = queryTool(client);
   if (!definition) return undefined;
-  if (datasetLine(options.plan)) definition.inputSchema.properties.key.enum.push("recebiveis");
+  const schema =
+    options.plan && datasetLine(options.plan)
+      ? chatSchema(options.plan.access, definition.inputSchema.properties.key.enum)
+      : definition.inputSchema;
   const items = client.list("model").items;
   const auditItems = client.list().items;
   return {
     consultar: tool({
       description: definition.description,
       strict: false,
-      inputSchema: jsonSchema<Input>(definition.inputSchema),
+      inputSchema: jsonSchema<Input>(schema),
       execute: async (raw, { toolCallId }) => {
         const item = items.find((candidate) => candidate.key === raw?.key);
-        const title = raw?.key === "recebiveis" ? "Recebíveis" : (item?.title ?? "");
+        const title = raw?.key === "recebiveis" ? "Análise" : (item?.title ?? "");
         const id = "1";
         // Claim the single read before awaiting anything, even for parallel or duplicate calls.
         if (options.ids.length > 0 || !toolCallId)

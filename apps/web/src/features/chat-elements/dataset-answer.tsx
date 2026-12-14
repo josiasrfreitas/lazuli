@@ -40,7 +40,7 @@ function continuous(categories: string[]): boolean {
 const numeric = (column: ResultColumn): boolean =>
   column.type === "money" || column.type === "number";
 
-function localRows(rows: Row[]): Row[] {
+export function localRows(rows: Row[]): Row[] {
   const names = new Map<string, Set<string>>();
   for (const row of rows) {
     const name = String(row.pagador);

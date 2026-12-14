@@ -207,22 +207,20 @@ void it("plans a single local dataset answer without forwarding private rows or 
       reads++;
       assert.deepEqual(raw, {
         ...input,
-        measures: ["previsto", "ticket"],
-        sort: { column: "ticket", direction: "desc" },
+
         dataset: "recebiveis",
       });
       assert.equal(access.role, SYSTEM_ADMIN.role);
-      const { projectDataset } = await import("../../src/catalog/dataset.js");
-      const { requestSchema } = await import("../../src/catalog/datasets/receivables.js");
-      return projectDataset(
-        requestSchema.parse(raw),
+      const { projectFacts, validateFacts } = await import("../../src/agent-data/index.js");
+      return projectFacts(
+        validateFacts({ staffUser: access, client: "chat" }, raw)!,
         amount
           ? [
               {
                 mes: "2020-01",
                 turma: "Turma privada",
-                previsto: amount,
-                ticket: amount,
+                "parcela.previsto": amount,
+                "parcela.ticket": amount,
                 pagadores: 1,
               },
             ]
@@ -243,6 +241,7 @@ void it("plans a single local dataset answer without forwarding private rows or 
       dataset: "recebiveis",
       groupBy: input.groupBy,
       measures: input.measures,
+      dataClasses: ["revenue-totals", "revenue-totals"],
       filters: ["pagador"],
       limit: 1,
       hasPeriod: true,
@@ -293,6 +292,7 @@ void it("logs a failed payer read as an error without changing its public refusa
     dataset: "recebiveis",
     groupBy: ["pagador"],
     measures: ["parcela.saldo"],
+    dataClasses: ["contracts-receivables"],
     filters: [],
     limit: 500,
     hasPeriod: false,
@@ -318,4 +318,21 @@ void it("keeps fixed parameters in the compact catalog before the dataset within
     assert.ok(listing.indexOf(line) < listing.indexOf("recebiveis: Parcela"));
   }
   assert.ok(Buffer.byteLength(listing) < 20_000);
+});
+
+void it("keeps the fact registry in the 20 KB prompt and narrows discovery by profile", () => {
+  for (const profile of ["dev", "admin", "restricted-admin", "operations"] as const) {
+    const access = chatAccessFor(SYSTEM_ADMIN, profile);
+    const client = chatCatalog({ staffUser: access }, memoryChatStore().readTool);
+    const prompt = chatInstructions("2026-12-14", {
+      client,
+      plan: { access, read: undefined, selected: false },
+    });
+    assert.ok(Buffer.byteLength(prompt) < 20_000);
+    assert.match(prompt, /chamada.frequencia:ratio/u);
+    assert.match(prompt, /matricula.ativos:people/u);
+    assert.match(prompt, /pct_change/u);
+    assert.equal(prompt.includes("parcela.previsto:"), profile === "admin" || profile === "dev");
+    assert.equal(prompt.includes("parcela.saldo:"), profile !== "operations");
+  }
 });
