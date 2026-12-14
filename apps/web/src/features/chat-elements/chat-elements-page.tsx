@@ -191,7 +191,7 @@ function DeveloperActions({ chat }: { chat: ReturnType<typeof useChatSession> })
 }
 
 /** The limit notice rises into place above the composer when a limit is reached. */
-function EnteringLimitNotice({ reached }: { reached: ReachedLimit }): ReactElement {
+export function EnteringLimitNotice({ reached }: { reached: ReachedLimit }): ReactElement {
   return (
     <div className={motion.enter}>
       <ChatLimitNotice now={new Date()} reached={reached} />
@@ -199,7 +199,8 @@ function EnteringLimitNotice({ reached }: { reached: ReachedLimit }): ReactEleme
   );
 }
 
-function ModelOptions({
+/** The composer's options: the person's weekly usage, the model and its relative price. */
+export function ModelOptions({
   models,
   onChange,
   value,

@@ -1,0 +1,232 @@
+"use client";
+
+import copyPt from "../../i18n/pt";
+import type { ChatModelId, ChatViewAsProfile } from "@lazuli/api";
+import type { StaffRole } from "@lazuli/auth/roles";
+import {
+  Alert,
+  AlertContent,
+  AlertDescription,
+  AlertIcon,
+  AlertTitle,
+} from "@lazuli/ui/components/alert";
+import { Button } from "@lazuli/ui/components/button";
+import { cn } from "@lazuli/ui/lib/utils";
+import { ArrowUpRight, SquarePen, TriangleAlert } from "lucide-react";
+import type { ReactElement, ReactNode } from "react";
+
+import { useReachedLimit } from "~/features/chat-usage/chat-notice";
+
+import motion from "../catalog-blocks/motion.module.css";
+import { EnteringLimitNotice, ModelOptions } from "../chat-elements/chat-elements-page";
+import type { ChatModelOption } from "../chat-elements/model-select";
+import { PromptInput } from "../chat-elements/prompt-input";
+import { Transcript } from "../chat-elements/transcript";
+import { useChatSession } from "../chat-elements/use-chat-session";
+import { moduleLabel, shownRole, suggestionsFor } from "./profile";
+import styles from "./inicio.module.css";
+
+/*
+ * A1 · Início with chat (composition A, "Conversa ao centro"): one column at reading width. Empty,
+ * it greets the person, holds the composer in the middle and offers questions for their profile;
+ * once asked, the conversation scrolls above the composer docked at the bottom. The conversation is
+ * the chat laboratory's tab session (`chat-elements/use-chat-session.ts`), unchanged: nothing is
+ * kept beyond the tab, and changing the simulated profile starts it again.
+ */
+
+export type ChatFrameInput = {
+  /** Changes the simulated profile; the conversation starts again, as in the chat laboratory. */
+  restart: (viewAs?: ChatViewAsProfile) => void;
+  newConversation: ReactNode;
+  body: ReactNode;
+};
+
+function SuggestionCard({
+  module,
+  question,
+  onAsk,
+  disabled,
+}: {
+  module: string;
+  question: string;
+  onAsk: (question: string) => void;
+  /** While the chat cannot take a question (not configured, a limit reached). */
+  disabled: boolean;
+}): ReactElement {
+  return (
+    <button
+      className={styles.suggestion}
+      disabled={disabled}
+      onClick={() => onAsk(question)}
+      type="button"
+    >
+      <span className={styles.suggestionModule}>{module}</span>
+      <span className={styles.suggestionQuestion}>{question}</span>
+      <ArrowUpRight aria-hidden="true" className={styles.suggestionIcon} />
+    </button>
+  );
+}
+
+export function Greeting({ name }: { name: string }): ReactElement {
+  const first = name.trim().split(/\s+/u)[0];
+  if (!first) return <h2 className={cn(styles.greeting, motion.enter)}>{copyPt.hello2}</h2>;
+  const [before, after] = copyPt.inicioGreetingName.split("{0}");
+  return (
+    <h2 className={cn(styles.greeting, motion.enter)}>
+      {before}
+      <em>{first}</em>
+      {after}
+    </h2>
+  );
+}
+
+export function NotConfigured(): ReactElement {
+  return (
+    <div className={motion.enter}>
+      <Alert variant="warning">
+        <AlertIcon>
+          <TriangleAlert aria-hidden="true" />
+        </AlertIcon>
+        <AlertContent>
+          <AlertTitle>{copyPt.inicioChatNotConfiguredTitle}</AlertTitle>
+          <AlertDescription>{copyPt.inicioChatNotConfiguredDetail}</AlertDescription>
+        </AlertContent>
+      </Alert>
+    </div>
+  );
+}
+
+type Session = ReturnType<typeof useChatSession>;
+
+function SuggestionList({
+  role,
+  viewAs,
+  disabled,
+  onAsk,
+}: {
+  role: StaffRole;
+  viewAs: ChatViewAsProfile;
+  disabled: boolean;
+  onAsk: (question: string) => void;
+}): ReactElement | null {
+  const suggestions = suggestionsFor(shownRole(role, viewAs));
+  if (suggestions.length === 0) return null;
+  return (
+    <ul
+      aria-label={copyPt.inicioSuggestionsLabel}
+      className={cn(styles.suggestions, motion.stagger)}
+      key={viewAs}
+    >
+      {suggestions.map((suggestion) => (
+        <li key={suggestion.question}>
+          <SuggestionCard
+            disabled={disabled}
+            module={moduleLabel(suggestion.module)}
+            onAsk={onAsk}
+            question={suggestion.question}
+          />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Composer({
+  chat,
+  blocked,
+  configured,
+  models,
+}: {
+  chat: Session;
+  blocked: boolean;
+  configured: boolean;
+  models: ChatModelOption[];
+}): ReactElement {
+  const { settings, setSettings } = chat;
+  return (
+    <PromptInput
+      blocked={blocked}
+      busy={chat.status === "submitted" || chat.status === "streaming"}
+      onAsk={chat.ask}
+      onStop={() => void chat.stop()}
+      options={
+        configured && models.length > 0 ? (
+          <ModelOptions
+            models={models}
+            onChange={(modelId) => setSettings({ ...settings, modelId })}
+            value={settings.modelId}
+          />
+        ) : undefined
+      }
+    />
+  );
+}
+
+export function ChatHome({
+  name,
+  personId,
+  role,
+  viewAs,
+  configured,
+  defaultModelId,
+  models,
+  frame,
+}: {
+  name: string;
+  personId: string;
+  role: StaffRole;
+  /** The simulated profile the page is drawn for; the session keeps its own copy for the server. */
+  viewAs: ChatViewAsProfile;
+  configured: boolean;
+  defaultModelId: ChatModelId;
+  models: ChatModelOption[];
+  /** Draws the page frame around the conversation, with the session's own actions. */
+  frame: (input: ChatFrameInput) => ReactElement;
+}): ReactElement {
+  const chat = useChatSession({ defaultModelId, personId, models });
+  const busy = chat.status === "submitted" || chat.status === "streaming";
+  const empty = chat.messages.length === 0;
+  const reached = useReachedLimit();
+  const blocked = reached !== null || !configured;
+
+  const newConversation = (
+    <Button disabled={empty} onClick={() => chat.restart()} size="sm" variant="ghost">
+      <SquarePen aria-hidden="true" />
+      <span className="max-lg:sr-only">{copyPt.inicioNewConversation}</span>
+    </Button>
+  );
+
+  // The composer keeps its place in the tree, so it keeps the focus when the first question turns
+  // the empty state into a conversation (the same arrangement as the chat laboratory).
+  const body = (
+    <div className={styles.chat}>
+      {empty ? (
+        <div className={styles.emptyTop}>
+          <Greeting name={name} />
+          <p className={cn(styles.lede, motion.enter)}>{copyPt.inicioChatLede}</p>
+          {configured ? null : <NotConfigured />}
+        </div>
+      ) : (
+        <div className={styles.transcript}>
+          <Transcript
+            error={chat.error}
+            messages={chat.messages}
+            onRetry={() => void chat.regenerate({ body: chat.settings })}
+            status={chat.status}
+          />
+        </div>
+      )}
+      {reached ? <EnteringLimitNotice reached={reached} /> : null}
+      {configured || empty ? null : <NotConfigured />}
+      <div className={cn(styles.composer, motion.enter)}>
+        <Composer blocked={blocked} chat={chat} configured={configured} models={models} />
+      </div>
+      {empty ? (
+        <div className={styles.emptyBottom}>
+          <SuggestionList disabled={blocked || busy} onAsk={chat.ask} role={role} viewAs={viewAs} />
+        </div>
+      ) : null}
+    </div>
+  );
+  return frame({ restart: chat.restart, newConversation, body });
+}

@@ -1,0 +1,510 @@
+/*
+ * The real Início (issue #365), composition A · "Conversa ao centro", from the workshop's
+ * `inicio-workshop/alt-a`: one column at reading width carries the chat; Pendências is a panel that
+ * pushes the page from the right. Gold is only a mark (the stripe of a group or case that needs
+ * attention now, a pulsing dot on the button); the level is said in words by the case's fact.
+ */
+
+/* The page fills `main` and scrolls inside its regions, so the composer stays docked. */
+.root {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  height: 100%;
+  min-height: 0;
+}
+
+/* ── A1: the conversation column ─────────────────────────────────────────────── */
+
+.chat {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 0.75rem;
+  width: 100%;
+  max-width: 48rem;
+  min-height: 0;
+  margin: 0 auto;
+  padding: 0 1.5rem 1rem;
+}
+
+.emptyTop {
+  display: grid;
+  flex: 1 1 0;
+  align-content: end;
+  gap: 1.25rem;
+  min-height: 0;
+  padding-top: 1.5rem;
+}
+
+.emptyBottom {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.transcript {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.composer {
+  flex: none;
+}
+
+.greeting {
+  margin: 0;
+  color: var(--heading);
+  font-family: var(--lz-font-display);
+  font-size: var(--lz-text-h1);
+  font-weight: 500;
+  line-height: var(--lz-leading-h1);
+  text-align: center;
+}
+
+.greeting em {
+  font-weight: 400;
+}
+
+.lede {
+  margin: -0.75rem 0 0;
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-body);
+  line-height: var(--lz-leading-body);
+  text-align: center;
+}
+
+.suggestions {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0.25rem 0 0;
+  list-style: none;
+}
+
+.suggestion {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: 0.25rem;
+  width: 100%;
+  min-height: 4.5rem;
+  padding: 0.75rem 2.25rem 0.75rem 0.875rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-lg);
+  background: var(--card);
+  color: var(--foreground);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color var(--lz-duration-fast) var(--lz-ease-standard),
+    transform var(--lz-duration-fast) var(--lz-ease-standard);
+}
+
+.suggestion:hover {
+  background: var(--accent);
+  transform: translateY(-1px);
+}
+
+.suggestion:active {
+  background: var(--accent-active);
+  transform: translateY(0) scale(0.99);
+}
+
+.suggestion:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.suggestionModule {
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-micro);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  line-height: var(--lz-leading-micro);
+  text-transform: uppercase;
+}
+
+.suggestionQuestion {
+  font-size: var(--lz-text-control);
+  line-height: var(--lz-leading-control);
+}
+
+.suggestionIcon {
+  position: absolute;
+  top: 0.75rem;
+  right: 0.75rem;
+  width: 1rem;
+  height: 1rem;
+  color: var(--muted-foreground);
+  transition: transform var(--lz-duration-fast) var(--lz-ease-standard);
+}
+
+.suggestion:hover .suggestionIcon {
+  transform: translate(2px, -2px);
+}
+
+/* ── A2: Analytics inside the Início frame ───────────────────────────────────── */
+
+.analytics {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.analyticsNotice {
+  max-width: 40rem;
+  padding: 0.5rem 1.5rem;
+}
+
+/* The SYSTEM_ADMIN's profile preview: laboratory tooling, quiet and grouped. */
+.preview {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  white-space: nowrap;
+  gap: 0.5rem 0.75rem;
+  padding-inline-end: 0.5rem;
+  margin-inline-end: 0.25rem;
+  border-inline-end: 1px solid var(--border);
+}
+
+.previewLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-caption);
+  line-height: var(--lz-leading-caption);
+}
+
+.loading {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 1rem;
+  width: 100%;
+  max-width: 48rem;
+  height: 100%;
+  margin: 0 auto;
+  padding: 0 1.5rem;
+}
+
+.loadingLine {
+  display: block;
+  width: 14rem;
+  height: 2rem;
+  border-radius: var(--radius-md);
+  background: var(--muted);
+}
+
+.loadingBlock {
+  display: block;
+  width: 100%;
+  height: 7rem;
+  border-radius: var(--radius-lg);
+  background: var(--muted);
+}
+
+/* ── Pendências: the button ──────────────────────────────────────────────────── */
+
+.pendingSlot {
+  display: inline-flex;
+}
+
+/* Open, the button stays a quiet ghost on the accent tone: the panel itself shows the state. */
+.pendingSlot > [aria-expanded="true"] {
+  background: var(--accent);
+}
+
+.countSlot {
+  display: inline-flex;
+  justify-content: flex-end;
+  min-width: 2.5ch;
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+
+.countPlaceholder {
+  display: inline-block;
+  width: 2ch;
+  height: 0.75rem;
+  border-radius: var(--radius-sm);
+  background: var(--muted);
+}
+
+.attentionDot {
+  width: 0.4375rem;
+  height: 0.4375rem;
+  border-radius: 999px;
+  background: var(--attention);
+}
+
+/* ── Pendências: the panel ───────────────────────────────────────────────────── */
+
+.panel {
+  --focus-gap: var(--card);
+  --lz-shadow-focus: 0 0 0 2px var(--focus-gap), 0 0 0 4px var(--ring);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  margin: 0 1rem 1rem 0;
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+  background: var(--card);
+}
+
+.panelHeader {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.875rem 0.75rem 0.25rem 1rem;
+}
+
+.panelTitle {
+  margin: 0;
+  color: var(--heading);
+  font-size: var(--lz-text-panel-title);
+  font-weight: 600;
+  line-height: var(--lz-leading-h3);
+}
+
+.panelHint {
+  margin: 0;
+  padding: 0 1rem 0.75rem;
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-caption);
+  line-height: var(--lz-leading-caption);
+}
+
+.panelBody {
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 0.5rem 1rem;
+}
+
+.groups {
+  display: grid;
+  gap: 0.125rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.group {
+  position: relative;
+  border-radius: var(--radius-md);
+}
+
+.group[data-tone="critical"]::before,
+.group[data-tone="attention"]::before {
+  content: "";
+  position: absolute;
+  top: 0.625rem;
+  left: 0.25rem;
+  width: 3px;
+  height: 1.25rem;
+  border-radius: 999px;
+  background: var(--attention);
+}
+
+.groupButton {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 0.625rem;
+  width: 100%;
+  min-height: 2.5rem;
+  padding: 0.375rem 0.5rem 0.375rem 0.875rem;
+  border-radius: var(--radius-md);
+  color: var(--foreground);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color var(--lz-duration-fast) var(--lz-ease-standard),
+    transform var(--lz-duration-fast) var(--lz-ease-standard);
+}
+
+.groupButton:hover {
+  background: var(--accent);
+}
+
+.groupButton:active {
+  transform: scale(0.99);
+}
+
+.groupButton:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+.groupIcon {
+  width: 1rem;
+  height: 1rem;
+  color: var(--muted-foreground);
+}
+
+.groupTitle {
+  min-width: 0;
+  font-size: var(--lz-text-control);
+  font-weight: 600;
+  line-height: var(--lz-leading-control);
+}
+
+.groupCount {
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-control);
+  font-variant-numeric: tabular-nums;
+}
+
+.chevron {
+  width: 1rem;
+  height: 1rem;
+  color: var(--muted-foreground);
+}
+
+.cases {
+  display: grid;
+  gap: 0.125rem;
+  margin: 0;
+  padding: 0.125rem 0 0 1.5rem;
+  list-style: none;
+}
+
+.caseLine {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 0.125rem 0.75rem;
+  padding: 0.375rem 0.625rem;
+  border-radius: var(--radius-md);
+  color: inherit;
+  text-decoration: none;
+  transition: background-color var(--lz-duration-fast) var(--lz-ease-standard);
+}
+
+.caseLine:hover {
+  background: var(--accent);
+}
+
+.caseLine:active {
+  background: var(--accent-active);
+}
+
+.caseLine:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+.caseTitle {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--foreground);
+  font-size: var(--lz-text-caption);
+  font-weight: 500;
+  line-height: var(--lz-leading-caption);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.caseFact {
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-caption);
+  line-height: var(--lz-leading-caption);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.caseLine[data-tone="critical"] .caseFact,
+.caseLine[data-tone="attention"] .caseFact {
+  color: var(--foreground);
+  font-weight: 600;
+}
+
+.caseDetail {
+  grid-column: 1 / -1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-micro);
+  line-height: var(--lz-leading-micro);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.seeAll {
+  display: inline-block;
+  margin: 0.25rem 0 0.5rem 2.125rem;
+  padding: 0.125rem 0.25rem;
+  border-radius: var(--radius-sm);
+  color: var(--interactive);
+  font-size: var(--lz-text-caption);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.seeAll:hover {
+  text-decoration: underline;
+}
+
+.seeAll:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.groupSkeleton {
+  display: block;
+  height: 2.5rem;
+  border-radius: var(--radius-md);
+  background: var(--muted);
+}
+
+@media (max-width: 1023px) {
+  .chat {
+    padding: 0 1rem 0.75rem;
+  }
+
+  .greeting {
+    font-size: var(--lz-text-h2);
+    line-height: var(--lz-leading-h2);
+  }
+
+  .preview {
+    border-inline-end: 0;
+  }
+
+  .analyticsNotice {
+    padding-inline: 1rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .suggestion,
+  .suggestionIcon,
+  .groupButton,
+  .caseLine {
+    transition: none;
+  }
+
+  .suggestion:hover,
+  .suggestion:active,
+  .suggestion:hover .suggestionIcon,
+  .groupButton:active {
+    transform: none;
+  }
+}
+
+.suggestion:disabled {
+  color: var(--muted-foreground);
+  cursor: not-allowed;
+  transform: none;
+}
+
+.suggestion:disabled:hover {
+  background: var(--card);
+}
+
+.suggestion:disabled .suggestionIcon {
+  opacity: 0;
+}
