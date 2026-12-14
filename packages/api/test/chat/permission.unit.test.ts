@@ -126,6 +126,19 @@ void it("omits the tool for an empty listing and explains the lack of access", (
   assert.equal(createChatTools(empty, options), undefined);
   assert.match(chatInstructions("2026-12-14", empty), /Sem acesso a dados/u);
 });
+void it("calls a missing financial cut a gap, and only a lack of revenue access a refusal", () => {
+  const refusal = /Sem acesso aos dados financeiros/u;
+  const gap = /Ainda não tenho esse recorte/u;
+  const admin = chatCatalog({ staffUser: SYSTEM_ADMIN }, memoryChatStore().readTool);
+  assert.doesNotMatch(chatInstructions("2026-12-14", admin), refusal);
+  assert.match(chatInstructions("2026-12-14", admin), gap);
+  const restricted = chatCatalog(
+    { staffUser: chatAccessFor(SYSTEM_ADMIN, "restricted-admin") },
+    memoryChatStore().readTool,
+  );
+  assert.match(chatInstructions("2026-12-14", restricted), refusal);
+  assert.doesNotMatch(chatInstructions("2026-12-14", restricted), gap);
+});
 void it("never offers or runs pending reads for a chat administrator", async () => {
   const client = chatCatalog({ staffUser: SYSTEM_ADMIN }, memoryChatStore().readTool);
   assert.equal(
