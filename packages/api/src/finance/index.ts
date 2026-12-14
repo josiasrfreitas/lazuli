@@ -331,3 +331,4 @@ export {
 
 // The analytical adapter uses the same ledger definitions as finance analytics.
 export { ledgerQuery } from "./internal/installments-query.js";
+export { enrollmentMaterialOutlook } from "./internal/upcoming-material.js";

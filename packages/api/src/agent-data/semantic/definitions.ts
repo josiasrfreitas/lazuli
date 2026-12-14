@@ -2,6 +2,16 @@ import type { MeasureUnit } from "../../catalog/definition.js";
 import type { RawBuilder } from "kysely";
 export const proposed = "padrão proposto, a revisar pelo dono";
 export const terms = {
+  "Rematrícula pedagógica": {
+    description:
+      "Aluno distinto com proposta do semestre imediatamente anterior para o alvo. Período pelo início do alvo. Renovou na primeira entrada válida até o corte, mesmo com troca de turma. Não renovou se recusou todas as propostas até o corte, senão Pendente. Turma e estágio no fim da origem, destino proposto. A tela anual compara anos. Renovação contratual pertence à fila de pendências financeiras.",
+    status: proposed,
+  },
+  "Próximo material": {
+    description:
+      "Aluno ativo por livro previsto na fila de coordenação hoje, com turma e semestre de origem e estágio do próximo livro. Venda válida cobre o estágio mesmo sem pagamento. Sem dispensa registrada. Questão para o dono: após reprovação ao fim do plano, a fila indica repetição, mas material-needs.ts do financeiro pode pedir o próximo livro. Receita em parcela por vencimento e estágio vigente.",
+    status: proposed,
+  },
   "Aluno ativo": {
     description:
       "Aluno distinto na escola ou em cada turma, com semestre e matrícula vigentes, entrada inclusiva e saída exclusiva. Excluir CORRECTION e pausa ou saída agendada efetiva. Sem período, usar hoje mesmo por mês. Com período, usar o fim de cada intervalo até hoje. Comparar classTickets na mesma data, pois pode ancorar no semestre próximo nas férias, manter correções e exibir turmas vazias.",

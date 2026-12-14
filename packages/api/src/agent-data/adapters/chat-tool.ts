@@ -130,6 +130,11 @@ export function chatSchema(
               items: {
                 anyOf: [
                   closed({
+                    column: choices(["tipo_cobranca"]),
+                    operator: choices(["eq"]),
+                    value: choices(["MATERIAL"]),
+                  }),
+                  closed({
                     column: choices(["situacao"]),
                     operator: choices(["eq"]),
                     value: choices(["OVERDUE", "PAID", "UPCOMING", "DUE_THIS_MONTH"]),

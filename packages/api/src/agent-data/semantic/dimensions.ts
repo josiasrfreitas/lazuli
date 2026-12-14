@@ -26,7 +26,7 @@ const billing = dimension("tipo_cobranca", [
   "category",
   "Natureza do pedido, inclusive material",
 ]);
-export const dimensions = [
+export const billingDimensions = [
   ...common,
   billing,
   dimension("situacao", [
@@ -40,8 +40,46 @@ export const dimensions = [
     terms["Pagador vs. responsável vs. aluno"].description,
   ]),
 ] as const;
+const renewal = [
+  dimension("semestre_alvo", ["Semestre alvo", "time", "Semestre da proposta"]),
+  dimension("situacao_rematricula", [
+    "Rematrícula",
+    "category",
+    "Renovou, Pendente ou Não renovou",
+  ]),
+  dimension("estagio_destino", [
+    "Estágio de destino",
+    "category",
+    "Estágio proposto para o semestre alvo",
+  ]),
+  dimension("data_renovacao", [
+    "Mês da rematrícula",
+    "time",
+    "Mês da primeira entrada válida no alvo",
+  ]),
+] as const;
+const books = [
+  dimension("semestre", ["Semestre", "time", "Semestre da turma de origem"]),
+  dimension("situacao_material", [
+    "Material",
+    "category",
+    "Comprado, Pendente, Repete estágio, Fim da trilha, Mais tarde ou Sem plano",
+  ]),
+] as const;
+export const renewalDimensions = [...common, ...renewal] as const;
+export const bookDimensions = [
+  ...common.filter((axis) => axis.name !== "trilha"),
+  ...books,
+] as const;
+export const dimensions = [...billingDimensions, ...renewal, ...books] as const;
 export type FactDimension = (typeof dimensions)[number];
 export const keys = {
+  semestre_alvo: sql<string>`event.semestre_alvo`,
+  situacao_rematricula: sql<string>`event.situacao_rematricula`,
+  estagio_destino: sql<string>`event.estagio_destino`,
+  data_renovacao: sql<string>`coalesce(to_char(event.renewed_on,'YYYY-MM'),'Sem renovação')`,
+  semestre: sql<string>`event.semestre`,
+  situacao_material: sql<string>`event.situacao_material`,
   mes: sql<string>`to_char(event.day,'YYYY-MM')`,
   ano: sql<string>`to_char(event.day,'YYYY')`,
   turma: sql<string>`school.turma`,
@@ -60,7 +98,7 @@ export const keys = {
 } satisfies Record<FactDimension["name"], RawBuilder<string>>;
 
 // An explicit enrollment fixes the class. A charge has no enrollment and must never fan out.
-export function classAtDate(): RawBuilder<{
+export function classAtDate(day: RawBuilder<Date> = sql<Date>`event.day`): RawBuilder<{
   turma: string;
   estagio: string | null;
   trilha: string | null;
@@ -81,14 +119,14 @@ export function classAtDate(): RawBuilder<{
     join "Semester" p on p.id=c.semester_id and p.deleted_at is null
     left join lateral (
       select (array_agg(progress.stage_id))[1] stage_id from "PedagogicalProgress" progress
-      where progress.enrollment_id=e.id and progress.deleted_at is null and progress.start_date<=event.day
-        and (progress.end_date is null or progress.end_date>event.day) having count(*)=1
+      where progress.enrollment_id=e.id and progress.deleted_at is null and progress.start_date<=${day}
+        and (progress.end_date is null or progress.end_date>${day}) having count(*)=1
     ) placement on true
     left join "Stage" stage on stage.id=placement.stage_id and stage.deleted_at is null
     left join "Track" track on track.id=stage.track_id and track.deleted_at is null
     where e.student_id=student.id and e.deleted_at is null
     and (event.enrollment_id is null or e.id=event.enrollment_id)
-    and e.entry_date<=event.day and (e.exit_date is null or e.exit_date>event.day)
-    and e.exit_reason is distinct from 'CORRECTION' and event.day between p.start_date and p.end_date
+    and e.entry_date<=${day} and (e.exit_date is null or e.exit_date>${day})
+    and e.exit_reason is distinct from 'CORRECTION' and ${day} between p.start_date and p.end_date
   `;
 }

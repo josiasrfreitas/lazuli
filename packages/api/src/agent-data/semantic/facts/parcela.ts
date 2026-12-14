@@ -2,7 +2,7 @@ import { sql, type AliasedExpression } from "kysely";
 import type { Event, FactScope } from "./types.js";
 import { terms, measure } from "../definitions.js";
 import { ledgerQuery } from "../../../finance/index.js";
-import { dimensions } from "../dimensions.js";
+import { billingDimensions } from "../dimensions.js";
 type Charge = Event & {
   previsto: number;
   saldo: number;
@@ -27,6 +27,10 @@ function charges({ db, today, request }: FactScope): AliasedExpression<Charge, "
     ])
     .where("status", "!=", "WAIVED");
   for (const filter of request.filters) {
+    if (filter.column === "tipo_cobranca") {
+      ledger = ledger.where("origin", "=", filter.value);
+      continue;
+    }
     ledger =
       filter.column === "pagador"
         ? ledger.where("payerId", "=", filter.value)
@@ -60,7 +64,7 @@ const totals = "revenue-totals";
 export const parcela = {
   source: charges,
   name: "parcela",
-  dimensions,
+  dimensions: billingDimensions,
   measures: [
     measure("parcela.previsto", [
       totals,
