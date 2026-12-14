@@ -7633,6 +7633,8 @@
   "inicioFoldedGroups": "{0} folded groups",
   "inicioFoldedLabel": "Folded groups",
   "inicioKeyPending": "Pending items in total",
+  "inicioActiveStudents": "Active students",
+  "scoreByTeacher": "Score by teacher",
   "inicioKeyStudents": "Students this semester",
   "inicioKeyUrgent": "Groups needing attention",
   "inicioKeyWaiting": "Waiting for a regular class",

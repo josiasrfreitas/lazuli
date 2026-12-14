@@ -471,6 +471,7 @@ dashboard.teachingActivity                   query     -     yes           yes  
 dashboard.receiptTypes                       query     -     yes           yes    -            -          -        -                    revenue-totals
 dashboard.placementDemand                    query     -     yes           yes    yes          yes        -        -                    -
 dashboard.home                               query     -     yes           yes    yes          yes        -        capability-part      contracts-receivables
+dashboard.activeStudentCount                 query     -     yes           yes    yes          yes        -        -                    -
 dashboard.pendingWork                        query     -     yes           yes    yes          yes        -        capability-part      contracts-receivables,revenue-totals,teacher-performance
 dashboard.pending                            query     -     yes           yes    yes          yes        -        capability-part      contracts-receivables
 dashboard.pendingLessons                     query     -     yes           yes    -            -          -        -                    teacher-performance

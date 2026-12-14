@@ -448,6 +448,10 @@
   margin: 0;
 }
 
+.keys:has(> :nth-child(5)) {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
 .key {
   display: grid;
   gap: 0.25rem;
@@ -490,7 +494,12 @@
     grid-column: auto;
   }
 
-  .keys {
+  .keys:has(> :nth-child(5)) > :first-child {
+    grid-column: 1 / -1;
+  }
+
+  .keys,
+  .keys:has(> :nth-child(5)) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }

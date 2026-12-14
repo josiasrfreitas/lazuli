@@ -344,3 +344,27 @@ void describe("dense scenario pinned answer", () => {
     assert.deepEqual(used, ["1", "1", "mes", "aulas", "frequencia_pct"]);
   });
 });
+
+void it("frees a retired pin's slot before moving and adding visible cards", () => {
+  const base = defaultPreferences("ADMIN");
+  const answers = Array.from({ length: 3 }, (_item, index) => ({
+    ...DENSE_ANSWER_PIN,
+    id: `answer:${index}`,
+  }));
+  const stored = [...base.pins, ...answers];
+  stored.splice(1, 0, view("retired"));
+  assert.equal(stored.length, MAX_PINS);
+  const restored = parsePreferences(JSON.stringify({ ...base, pins: stored }));
+  assert.ok(restored);
+  assert.equal(restored.pins.length, MAX_PINS - 1);
+  const moved = movePin(restored, { id: base.pins[0]!.id, delta: 1 });
+  assert.equal(moved.pins[0]?.id, base.pins[1]?.id);
+  assert.equal(
+    addPin(moved, view("financeiro.parcelas")).pins.at(-1)?.id,
+    viewPinId("financeiro.parcelas"),
+  );
+});
+
+void it("translates the teacher score heading at the indicators destination", () => {
+  assert.equal(translate("Score por professor"), "Score by teacher");
+});

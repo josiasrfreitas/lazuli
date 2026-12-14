@@ -63,20 +63,6 @@ function useKit(
   return kit;
 }
 
-function isReady(state: {
-  hydrated: boolean;
-  checkChat: boolean;
-  statusPending: boolean;
-  chat: boolean;
-  modelsPending: boolean;
-}): boolean {
-  return (
-    state.hydrated &&
-    !(state.checkChat && state.statusPending) &&
-    !(state.chat && state.modelsPending)
-  );
-}
-
 function ViewSwitch({
   admitted,
   chat,
@@ -130,11 +116,13 @@ export function Landing({
   arriving: boolean;
 }): ReactElement {
   const hydrated = useHydrated();
-  const status = trpc.chat.status.useQuery(undefined, { enabled: person.role === "SYSTEM_ADMIN" });
+  const enabled = person.role === "SYSTEM_ADMIN";
+  const status = trpc.chat.status.useQuery(undefined, { enabled });
+  const models = trpc.chat.models.useQuery(undefined, { enabled });
+  trpc.chat.myUsage.useQuery(undefined, { enabled, staleTime: 60_000 });
   const admitted = person.role === "SYSTEM_ADMIN" && status.data?.systemAdmin === true;
   const [overview, setOverview] = useState(false);
   const chat = admitted && !overview;
-  const models = trpc.chat.models.useQuery(undefined, { enabled: chat });
   const [editing, setEditing] = useState(false);
   const kit = useKit(person, { chat, editing, onDone: () => setEditing(false) });
   const actions = (
@@ -143,28 +131,35 @@ export function Landing({
       <PersonalizeButton editing={editing} onToggle={() => setEditing((current) => !current)} />
     </>
   );
-  const ready = isReady({
-    hydrated,
-    checkChat: person.role === "SYSTEM_ADMIN",
-    statusPending: status.isPending,
-    chat,
-    modelsPending: models.isPending,
-  });
+  const ready = hydrated && !(enabled && status.isPending);
+  const loading = (
+    <InicioFrame
+      context={person.todayLabel}
+      actions={actions}
+      pendingState={kit.pending}
+      pendingEnabled={false}
+      today={person.today}
+    >
+      <ViewLoading />
+    </InicioFrame>
+  );
   return (
     <>
       <HomeArrival enabled={arriving} ready={ready} />
       <div className={styles.root} data-page-scroll="internal" data-home-content>
         {ready ? (
-          <Content
-            person={person}
-            kit={kit}
-            actions={actions}
-            failed={status.isError}
-            chat={chat ? status.data : undefined}
-            models={models.data ?? []}
-          />
+          <Suspense fallback={loading}>
+            <Content
+              person={person}
+              kit={kit}
+              actions={actions}
+              failed={status.isError}
+              chat={chat ? status.data : undefined}
+              models={models.data ?? []}
+            />
+          </Suspense>
         ) : (
-          <ViewLoading />
+          loading
         )}
       </div>
     </>
@@ -189,39 +184,37 @@ function Content({
   const { handle, editing, pending } = kit;
   if (chat)
     return (
-      <Suspense fallback={<ViewLoading />}>
-        <ChatHome
-          name={person.name}
-          personId={person.personId}
-          role={person.role}
-          viewAs="dev"
-          configured={chat.configured}
-          defaultModelId={chat.defaultModelId}
-          models={models}
-          hiddenSuggestions={handle.preferences.hiddenSuggestions}
-          onToggleSuggestion={suggestionToggle(handle, editing)}
-          extras={{ pin: (message) => pinControl(handle, message) }}
-          frame={({ newConversation, body }) => (
-            <InicioFrame
-              context={person.todayLabel}
-              actions={
-                <>
-                  {actions}
-                  {newConversation}
-                </>
-              }
-              editing={kit.groupEditing}
-              pendingEnabled={false}
-              pendingState={pending}
-              preferences={handle.preferences}
-              today={person.today}
-            >
-              {kit.bar}
-              {body}
-            </InicioFrame>
-          )}
-        />
-      </Suspense>
+      <ChatHome
+        name={person.name}
+        personId={person.personId}
+        role={person.role}
+        viewAs="dev"
+        configured={chat.configured}
+        defaultModelId={chat.defaultModelId}
+        models={models}
+        hiddenSuggestions={handle.preferences.hiddenSuggestions}
+        onToggleSuggestion={suggestionToggle(handle, editing)}
+        extras={{ pin: (message) => pinControl(handle, message) }}
+        frame={({ newConversation, body }) => (
+          <InicioFrame
+            context={person.todayLabel}
+            actions={
+              <>
+                {actions}
+                {newConversation}
+              </>
+            }
+            editing={kit.groupEditing}
+            pendingEnabled={false}
+            pendingState={pending}
+            preferences={handle.preferences}
+            today={person.today}
+          >
+            {kit.bar}
+            {body}
+          </InicioFrame>
+        )}
+      />
     );
   return (
     <HomeFrame

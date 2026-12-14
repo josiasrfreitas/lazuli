@@ -3,7 +3,12 @@
 import type { StaffRole } from "@lazuli/auth/roles";
 import { useCallback, useMemo, useSyncExternalStore } from "react";
 
-import { defaultPreferences, parsePreferences, type HomePreferences } from "./preferences";
+import {
+  defaultPreferences,
+  normalizePins,
+  parsePreferences,
+  type HomePreferences,
+} from "./preferences";
 
 /*
  * Where a person's Início preferences live, behind one small interface. Today: this browser's
@@ -105,13 +110,13 @@ export function useHomePreferences({
     () => null,
   );
   const defaults = useMemo(() => defaultPreferences(role), [role]);
-  const stored = useMemo(() => (raw === null ? null : parsePreferences(raw)), [raw]);
+  const stored = useMemo(() => (raw === null ? null : parsePreferences(raw, role)), [raw, role]);
   const preferences = stored ?? defaults;
   const update = useCallback(
     (change: (current: HomePreferences) => HomePreferences) => {
-      store.write(personId, change(store.read(personId) ?? defaults));
+      store.write(personId, change(normalizePins(store.read(personId) ?? defaults, role)));
     },
-    [defaults, personId, store],
+    [defaults, personId, store, role],
   );
   const restore = useCallback(() => store.clear(personId), [personId, store]);
   return { preferences, customized: stored !== null, update, restore };

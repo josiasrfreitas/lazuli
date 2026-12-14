@@ -3,6 +3,7 @@
 import copyPt from "../../../i18n/pt";
 import type { StaffRole } from "@lazuli/auth/roles";
 import { cn } from "@lazuli/ui/lib/utils";
+import { Button } from "@lazuli/ui/components/button";
 import { ArrowUpRight } from "lucide-react";
 import Link from "next/link";
 import type { ReactElement } from "react";
@@ -101,50 +102,79 @@ const SCENARIO_PIN = (view: string): Pin => ({
   size: "normal",
 });
 
-/** Share the registry cards' queries, including the selected semester. */
-function useKeyCounts(context: PinContext): [number | null, number | null] {
-  const students = context.scenario?.(SCENARIO_PIN("indicadores"));
-  const waiting = context.scenario?.(SCENARIO_PIN("demanda"));
-  const id = usePeriodId(context, !students || !waiting);
-  const count = useStudentCount(id, students);
-  const queue = useWaitingCount(id, waiting);
-  return [count, queue];
+type Source = { isError: boolean; refetch: () => Promise<object> };
+type KeyNumber = { label: string; value: number | null; mark?: boolean };
+type SourceError = { label: string; retry: () => void };
+
+function failure(label: string, source: Source): SourceError[] {
+  return source.isError ? [{ label, retry: () => void source.refetch() }] : [];
 }
 
-function usePeriodId(context: PinContext, enabled: boolean): string {
-  const periods = trpc.dashboard.pedagogicalPeriods.useQuery(undefined, {
-    enabled,
-  });
+function usePeriod(
+  context: PinContext,
+  enabled: boolean,
+): { periodId: string; errors: SourceError[] } {
+  const periods = trpc.dashboard.pedagogicalPeriods.useQuery(undefined, { enabled });
   const terms = periods.data?.periods;
-  const periodId = (terms?.find((term) => term.period === context.period.semester) ?? terms?.[0])
-    ?.id;
-  return periodId ?? "";
+  const term = terms?.find((item) => item.period === context.period.semester) ?? terms?.[0];
+  return { periodId: term?.id ?? "", errors: enabled ? failure(copyPt.semester, periods) : [] };
 }
 
-function useStudentCount(periodId: string, students: Results | undefined): number | null {
+type Highlights = { items: KeyNumber[]; errors: SourceError[] };
+
+function useSemesterCounts(periodId: string): Highlights {
+  const enabled = Boolean(periodId);
   const indicators = trpc.dashboard.pedagogicalIndicators.useQuery(
     { periodId, group: "age" },
-    { enabled: Boolean(periodId) && !students },
+    { enabled },
   );
-  return students
-    ? sumOf(students, { id: "indicadores", column: "alunos" })
-    : (indicators.data?.groups.reduce((total, group) => total + group.base, 0) ?? null);
+  const demand = trpc.dashboard.pedagogicalDemand.useQuery({ periodId }, { enabled });
+  return {
+    items: [
+      {
+        label: copyPt.inicioKeyStudents,
+        value: indicators.data?.groups.reduce((total, group) => total + group.base, 0) ?? null,
+      },
+      {
+        label: copyPt.inicioKeyWaiting,
+        value: demand.data?.rows.reduce((total, row) => total + row.waiting, 0) ?? null,
+      },
+    ],
+    errors: enabled
+      ? [...failure(copyPt.indicators, indicators), ...failure(copyPt.inicioKeyWaiting, demand)]
+      : [],
+  };
 }
 
-function useWaitingCount(periodId: string, waiting: Results | undefined): number | null {
-  const demand = trpc.dashboard.pedagogicalDemand.useQuery(
-    { periodId },
-    { enabled: Boolean(periodId) && !waiting },
-  );
-  return waiting
-    ? sumOf(waiting, { id: "demanda", column: "fila_regular" })
-    : (demand.data?.rows.reduce((total, row) => total + row.waiting, 0) ?? null);
+function useHighlights(context: PinContext): Highlights {
+  const students = context.scenario?.(SCENARIO_PIN("indicadores"));
+  const waiting = context.scenario?.(SCENARIO_PIN("demanda"));
+  const simulated = Boolean(students && waiting);
+  const active = trpc.dashboard.activeStudentCount.useQuery(undefined, { enabled: !simulated });
+  const { periodId, errors } = usePeriod(context, !simulated);
+  const semester = useSemesterCounts(simulated ? "" : periodId);
+  if (simulated)
+    return {
+      items: [
+        {
+          label: copyPt.inicioKeyStudents,
+          value: sumOf(students, { id: "indicadores", column: "alunos" }),
+        },
+        {
+          label: copyPt.inicioKeyWaiting,
+          value: sumOf(waiting, { id: "demanda", column: "fila_regular" }),
+        },
+      ],
+      errors: [],
+    };
+  return {
+    items: [{ label: copyPt.inicioActiveStudents, value: active.data ?? null }, ...semester.items],
+    errors: [...failure(copyPt.inicioActiveStudents, active), ...errors, ...semester.errors],
+  };
 }
-
-type KeyNumber = { label: string; value: number | null; mark?: boolean };
 
 function pendingNumbers(pending: PendingState): KeyNumber[] {
-  const ready = pending.status === "ready" ? pending : null;
+  const ready = pending.status === "ready" && !pending.warning ? pending : null;
   return [
     {
       label: copyPt.inicioKeyUrgent,
@@ -155,11 +185,6 @@ function pendingNumbers(pending: PendingState): KeyNumber[] {
   ];
 }
 
-/**
- * The day in four numbers: students this semester and the regular waiting list (pedagogy, which
- * every administrative profile reads), and what Pendências holds. No ratio is computed here: each
- * number is a sum the catalog already gives or a count of the person's own pending work.
- */
 export function KeyNumbers({
   context,
   pending,
@@ -167,27 +192,34 @@ export function KeyNumbers({
   context: PinContext;
   pending: PendingState;
 }): ReactElement {
-  const [students, waiting] = useKeyCounts(context);
-  const items: KeyNumber[] = [
-    { label: copyPt.inicioKeyStudents, value: students },
-    { label: copyPt.inicioKeyWaiting, value: waiting },
-    ...pendingNumbers(pending),
-  ];
+  const highlights = useHighlights(context);
+  const items = [...highlights.items, ...pendingNumbers(pending)];
   return (
-    <dl className={cn(styles.keys, motion.stagger)}>
-      {items.map((item) => (
-        <div className={styles.key} key={item.label}>
-          <dt className={styles.keyLabel}>
-            {item.mark && (item.value ?? 0) > 0 ? (
-              <span aria-hidden="true" className={cn(styles.keyDot, motion.pulse)} />
-            ) : null}
-            {item.label}
-          </dt>
-          <dd className={styles.keyValue}>
-            <Tweened value={item.value} />
-          </dd>
+    <>
+      {highlights.errors.map((error) => (
+        <div role="alert" className="flex flex-wrap items-center gap-2" key={error.label}>
+          <strong>{error.label}</strong>
+          <span>{copyPt.analyticsCouldNotLoadThisData}</span>
+          <Button variant="secondary" size="sm" onClick={error.retry}>
+            {copyPt.tryAgain2}
+          </Button>
         </div>
       ))}
-    </dl>
+      <dl className={cn(styles.keys, motion.stagger)}>
+        {items.map((item) => (
+          <div className={styles.key} key={item.label}>
+            <dt className={styles.keyLabel}>
+              {item.mark && (item.value ?? 0) > 0 ? (
+                <span aria-hidden="true" className={cn(styles.keyDot, motion.pulse)} />
+              ) : null}
+              {item.label}
+            </dt>
+            <dd className={styles.keyValue}>
+              <Tweened value={item.value} />
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </>
   );
 }

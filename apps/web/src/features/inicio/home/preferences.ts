@@ -2,6 +2,7 @@ import type { JsonValue } from "@lazuli/api";
 import type { StaffRole } from "@lazuli/auth/roles";
 import { z } from "@lazuli/validators";
 
+import { cardMeta, canSeeCard } from "../../analytics/card-catalog";
 import type { PendingGroupId } from "../../admin-home/home-pending-rows";
 import type { Block } from "../../catalog-blocks/spec";
 
@@ -250,12 +251,23 @@ const preferencesSchema = z.object({
   semester: z.string().max(MAX_STORED_LIST).nullable(),
 });
 
-/** Stored preferences, or null when absent, malformed or from another version. */
-export function parsePreferences(raw: string | null): HomePreferences | null {
+/** Retired or unavailable cards must not occupy slots or affect visible ordering. */
+export function normalizePins(preferences: HomePreferences, role?: StaffRole): HomePreferences {
+  return {
+    ...preferences,
+    pins: preferences.pins.filter((pin) => {
+      if (pin.kind === "answer") return true;
+      const card = cardMeta(pin.view);
+      return card !== undefined && (!role || canSeeCard(role, card));
+    }),
+  };
+}
+
+export function parsePreferences(raw: string | null, role?: StaffRole): HomePreferences | null {
   if (raw === null) return null;
   try {
     const parsed = preferencesSchema.safeParse(JSON.parse(raw));
-    return parsed.success ? (parsed.data as HomePreferences) : null;
+    return parsed.success ? normalizePins(parsed.data as HomePreferences, role) : null;
   } catch {
     return null;
   }

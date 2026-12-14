@@ -11,6 +11,12 @@ const AGE_BANDS = [
   { id: "adults", label: "Adultos", maximum: Infinity },
 ];
 
+const activeStudents = { deletedAt: null, status: "ACTIVE" } as const;
+
+export function countActiveStudents(database: Context["db"]): Promise<number> {
+  return database.student.count({ where: activeStudents });
+}
+
 export async function readStudentAges(
   database: Context["db"],
   now: Date,
@@ -18,7 +24,7 @@ export async function readStudentAges(
   const today = saoPauloDateOnly(now);
   const rows = await database.student.groupBy({
     by: ["birthDate"],
-    where: { deletedAt: null, status: "ACTIVE" },
+    where: activeStudents,
     _count: { _all: true },
   });
   const groups = [

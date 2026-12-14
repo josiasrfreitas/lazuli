@@ -18,7 +18,7 @@ import { trpc } from "~/lib/trpc";
 import type { HomePreferences } from "./home/preferences";
 import { PageFrame } from "./page-frame";
 import type { GroupEditing } from "./pending-groups";
-import { needsAttention, panelGroups, pendingTotal } from "./pending-model";
+import { failedGroupLabels, needsAttention, panelGroups, pendingTotal } from "./pending-model";
 import { PendingAside, PendingButton, PendingSheet, type PendingState } from "./pending-panel";
 
 /*
@@ -63,8 +63,12 @@ export function usePendingState({
       ? { status: "error", retry: () => void query.refetch() }
       : { status: "loading" };
   const groups = panelGroups(query.data, today);
+  const labels = failedGroupLabels(query.data);
+  if (query.isError) labels.push(copyPt.pendingItems);
+  const warning = labels.length > 0 ? { labels, retry: () => void query.refetch() } : undefined;
   return {
     status: "ready",
+    warning,
     groups,
     total: pendingTotal(groups),
     attention: needsAttention(groups),

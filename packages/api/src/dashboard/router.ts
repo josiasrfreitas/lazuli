@@ -1,3 +1,4 @@
+import { countActiveStudents } from "./home-audience.js";
 import { readPendingWork } from "./pending-work.js";
 import {
   pedagogicalRetentionTeachers,
@@ -70,6 +71,7 @@ export const dashboardRouter = router({
       ...(input?.month ? { month: input.month } : {}),
     }),
   ),
+  activeStudentCount: adminProcedure.query(({ ctx }) => countActiveStudents(ctx.db)),
   pendingWork: adminProcedure.query(({ ctx }) => readPendingWork(ctx)),
   pending: adminProcedure
     .input(

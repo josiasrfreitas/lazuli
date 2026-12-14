@@ -13,7 +13,7 @@ import type { PinnableView } from "../inicio/home/pinnable";
 import { PinnedGrid } from "../inicio/home/pinned-grid";
 import type { PreferencesHandle } from "../inicio/home/preferences-store";
 import { GroupList, PendingSummary, type GroupEditing } from "../inicio/pending-groups";
-import { PendingContent, type PendingState } from "../inicio/pending-panel";
+import { PendingWarning, PendingContent, type PendingState } from "../inicio/pending-panel";
 import styles from "./alternativas.module.css";
 
 /*
@@ -86,13 +86,14 @@ function DeskPending({ kit }: { kit: HomeKit }): ReactElement {
     <section aria-labelledby="mesa-pendencias" className={cn(styles.panel, styles.deskMain)}>
       <div className={styles.panelHead}>
         <SectionHeading id="mesa-pendencias" title={copyPt.inicioDeskTitle} />
-        {ready && ready.total > 0 ? (
+        {ready && !ready.warning && ready.total > 0 ? (
           <p className={styles.panelSummary}>
             <PendingSummary groups={ready.groups} total={ready.total} />
           </p>
         ) : null}
       </div>
       <div className={styles.deskGroups}>
+        {ready && ready.groups.length > 0 ? <PendingWarning state={ready} /> : null}
         {ready ? (
           ready.groups.length === 0 ? (
             <PendingContent state={kit.pending} />
@@ -152,19 +153,22 @@ export function PendingDigest({
     <section aria-labelledby="visao-pendencias" className={styles.panel}>
       <div className={styles.panelHead}>
         <SectionHeading id="visao-pendencias" title={copyPt.pendingItems} />
-        {ready && ready.total > 0 ? (
+        {ready && !ready.warning && ready.total > 0 ? (
           <p className={styles.panelSummary}>
             <PendingSummary groups={ready.groups} total={ready.total} />
           </p>
         ) : null}
       </div>
       {ready && ready.groups.length > 0 ? (
-        <GroupList
-          editing={kit.groupEditing}
-          groups={ready.groups}
-          limit={kit.groupEditing ? undefined : DIGEST_GROUPS}
-          preferences={kit.handle.preferences}
-        />
+        <>
+          <PendingWarning state={ready} />
+          <GroupList
+            editing={kit.groupEditing}
+            groups={ready.groups}
+            limit={kit.groupEditing ? undefined : DIGEST_GROUPS}
+            preferences={kit.handle.preferences}
+          />
+        </>
       ) : (
         <PendingContent state={kit.pending} />
       )}

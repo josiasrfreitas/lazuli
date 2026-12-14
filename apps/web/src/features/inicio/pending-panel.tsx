@@ -41,7 +41,13 @@ export type PendingState =
   | { status: "loading" }
   | { status: "error"; retry: () => void }
   | { status: "unavailable" }
-  | { status: "ready"; groups: PanelGroup[]; total: number; attention: boolean };
+  | {
+      status: "ready";
+      warning?: { labels: string[]; retry: () => void } | undefined;
+      groups: PanelGroup[];
+      total: number;
+      attention: boolean;
+    };
 
 export const PANEL_ID = "inicio-pendencias";
 const TITLE_ID = "inicio-pendencias-titulo";
@@ -49,7 +55,7 @@ const TITLE_ID = "inicio-pendencias-titulo";
 /** The total beside the label: it glides to each new value; its slot never changes width. */
 function CountSlot({ state }: { state: PendingState }): ReactElement {
   let content: ReactElement | string;
-  if (state.status === "ready") content = <Count value={state.total} />;
+  if (state.status === "ready") content = state.warning ? "!" : <Count value={state.total} />;
   else if (state.status === "unavailable") content = "—";
   else
     content = (
@@ -93,7 +99,8 @@ export function PendingButton({
         <CountSlot state={state} />
       </Button>
       <span aria-live="polite" className="sr-only">
-        {ready ? formatMessage(copyPt.inicioPendingAnnounce, ready.total) : ""}
+        {ready?.warning ? copyPt.unableToLoadToDos : null}
+        {ready && !ready.warning ? formatMessage(copyPt.inicioPendingAnnounce, ready.total) : null}
       </span>
     </span>
   );
@@ -106,6 +113,27 @@ function PanelSkeleton(): ReactElement {
         <span className={cn(styles.groupSkeleton, motion.shimmer)} key={index} />
       ))}
     </div>
+  );
+}
+
+export function PendingWarning({ state }: { state: PendingState }): ReactElement | null {
+  if (state.status !== "ready" || !state.warning) return null;
+  return (
+    <Alert variant="destructive">
+      <AlertContent>
+        <AlertTitle>{copyPt.unableToLoadToDos}</AlertTitle>
+        <AlertDescription>
+          {state.warning.labels.map((label) => (
+            <span className="block" key={label}>
+              {label}
+            </span>
+          ))}
+        </AlertDescription>
+        <Button onClick={state.warning.retry} size="sm" variant="secondary">
+          {copyPt.tryAgain2}
+        </Button>
+      </AlertContent>
+    </Alert>
   );
 }
 
@@ -138,7 +166,7 @@ export function PendingContent({
       </div>
     );
   if (state.status === "unavailable") return <PreviewNotNarrowed detail="pending" />;
-  if (state.groups.length === 0)
+  if (state.groups.length === 0 && !state.warning)
     return (
       <div className={motion.fade}>
         <EmptyState
@@ -148,7 +176,12 @@ export function PendingContent({
         />
       </div>
     );
-  return <GroupList editing={editing} groups={state.groups} preferences={preferences} />;
+  return (
+    <>
+      <PendingWarning state={state} />
+      <GroupList editing={editing} groups={state.groups} preferences={preferences} />
+    </>
+  );
 }
 
 /** Said where a preview cannot be applied by the server: nothing was loaded for it. */
@@ -173,7 +206,7 @@ export function PreviewNotNarrowed({ detail }: { detail: "pending" | "analytics"
 }
 
 function Summary({ state }: { state: PendingState }): ReactElement | null {
-  if (state.status !== "ready" || state.total === 0) return null;
+  if (state.status !== "ready" || state.warning || state.total === 0) return null;
   return <PendingSummary groups={state.groups} total={state.total} />;
 }
 

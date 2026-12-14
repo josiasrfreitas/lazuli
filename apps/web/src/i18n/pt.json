@@ -7633,6 +7633,8 @@
   "inicioFoldedGroups": "{0} grupos recolhidos",
   "inicioFoldedLabel": "Grupos recolhidos",
   "inicioKeyPending": "Pendências no total",
+  "inicioActiveStudents": "Alunos ativos",
+  "scoreByTeacher": "Score por professor",
   "inicioKeyStudents": "Alunos neste semestre",
   "inicioKeyUrgent": "Grupos pedindo atenção",
   "inicioKeyWaiting": "Aguardando turma regular",

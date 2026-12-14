@@ -39,6 +39,11 @@ function groupId(group: PendingWorkGroup): PendingGroupId {
   return GROUP_OF_KIND[group.key];
 }
 
+export function failedGroupLabels(groups: readonly PendingWorkGroup[]): string[] {
+  const failed = new Set(groups.filter((group) => group.failed).map((group) => groupId(group)));
+  return PENDING_GROUPS.filter((meta) => failed.has(meta.id)).map((meta) => meta.title);
+}
+
 function rowsOf(group: PendingWorkGroup, today: string): PendingRow[] {
   switch (group.key) {
     case "overdue": {
