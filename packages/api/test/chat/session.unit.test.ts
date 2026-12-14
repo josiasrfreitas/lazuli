@@ -86,7 +86,7 @@ void it("tells the browser its session and records the run without the tool's da
 });
 
 void it("exposes only the weekly meter and blocked state to every role", async () => {
-  const store = memoryChatStore();
+  const store = memoryChatStore({ offeredModelIds: ["gpt-6-luna"] });
   store.runs = fullWeek();
   const own = await readOwnUsage({ store, staffUser: ADMIN_FIXTURE, now: NOW });
   assert.deepEqual(own, {
@@ -162,7 +162,7 @@ void it("retries each failed write once without interrupting the answer", async 
 });
 
 void it("does not expose another person's spending through myUsage", async () => {
-  const store = memoryChatStore();
+  const store = memoryChatStore({ offeredModelIds: ["gpt-6-luna"] });
   for (const staffUser of [ADMIN_FIXTURE, SYSTEM_ADMIN]) {
     const read = (): ReturnType<typeof readOwnUsage> =>
       readOwnUsage({ store, staffUser, now: NOW });
@@ -186,4 +186,21 @@ void it("refuses admission if the reservation cannot be persisted", async () => 
   );
   assert.equal(response.status, 503);
   assert.equal(model.doStreamCalls.length, 0);
+});
+
+void it("keeps chat available until both providers reach their monthly limit", async () => {
+  const store = memoryChatStore();
+  const input = { store, staffUser: SYSTEM_ADMIN, now: NOW };
+  store.runs = [{ staffUserId: "other", createdAt: NOW, costUsd: 75, modelId: "gpt-6-luna" }];
+  const one = await readOwnUsage(input);
+  assert.equal(one.available, true);
+  store.runs.push({
+    staffUserId: "other",
+    createdAt: NOW,
+    costUsd: 100,
+    modelId: "claude-opus-5-5",
+  });
+  const both = await readOwnUsage(input);
+  assert.equal(both.available, false);
+  assert.equal(both.blockedBy, "month");
 });

@@ -5,7 +5,7 @@ import { z } from "@lazuli/validators";
 
 import type { Context, StaffUser } from "../trpc/context.js";
 
-import { CHAT_MODEL_IDS, type ChatModelId } from "./models.js";
+import { CLAUDE_IDS, CHAT_MODEL_IDS, type ChatModelId } from "./models.js";
 
 type Db = Pick<Context["db"], "chatSettings">;
 type UserRole = StaffUser["role"];
@@ -55,7 +55,7 @@ export const DEFAULT_CHAT_SETTINGS: ChatSettingsValues = {
   ...INITIAL_MONTH_OVERRIDE,
   allowedRoles: ["SYSTEM_ADMIN", "ADMIN"],
   allowedUserIds: [],
-  offeredModelIds: ["gpt-6-luna", "gpt-6.2-sol"],
+  offeredModelIds: ["gpt-6-luna", "gpt-6.2-sol", ...CLAUDE_IDS],
   defaultModelId: "gpt-6-luna",
   complimentaryLargerDailyTokens: 250_000,
   complimentarySmallerDailyTokens: 2_500_000,

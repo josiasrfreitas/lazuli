@@ -120,3 +120,25 @@ to explicitly approved activities. Protect free text and prior answers against d
 names and identifiers. Enforce permissions through the catalog and verify group sizes before
 sending totals or aggregate rows. Validate provider token accounting and recover interrupted
 reservations before widening access.
+
+## Amendment — Anthropic Messages
+
+Use the stateless [Messages API](https://platform.claude.com/docs/en/api/messages/create)
+with the same reduced catalog listing, client tool schema and local validation as OpenAI.
+Send only the reduced result as a [tool result](https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools).
+Place a [five-minute cache breakpoint](https://platform.claude.com/docs/en/build-with-claude/prompt-caching)
+at the end of the system instructions. This covers the preceding tools and instructions,
+excluding conversation turns. A short prefix may fall below the provider's caching threshold.
+Do not enable hosted conversations, files, server tools or beta features.
+
+Anthropic's [commercial retention policy](https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data)
+says API inputs and outputs are normally deleted within 30 days. Exceptions include other
+contractual terms, longer-lived features, policy enforcement and legal obligations. The owner
+can request a Zero Data Retention agreement. Verify the organization's contract and
+[model and feature eligibility](https://platform.claude.com/docs/en/manage-claude/api-and-data-retention)
+before relying on it. Stateless requests alone provide no such guarantee.
+
+Each answer's model ID identifies its provider. Charge Claude against a separate USD 100
+monthly pool and compute weekly shares separately. Keep the OpenAI monthly override and
+complimentary allowance exclusive to OpenAI. Count uncached input, five-minute writes and
+cache reads once each, using the stored input price times 1.25 for writes.

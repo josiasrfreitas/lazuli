@@ -1,6 +1,8 @@
+import { anthropicModel } from "./chat-model/anthropic.js";
 import { createOpenAI } from "@ai-sdk/openai";
 
-import { readOpenAiApiKey } from "./chat-model/env.js";
+export { haikuEnabled } from "./chat-model/env.js";
+import { readAnthropicApiKey, readOpenAiApiKey } from "./chat-model/env.js";
 
 type OpenAiProvider = ReturnType<typeof createOpenAI>;
 type OpenAiFetch = NonNullable<Parameters<typeof createOpenAI>[0]>["fetch"];
@@ -57,7 +59,7 @@ export function isChatModelConfigured(
 }
 
 /**
- * OpenAI Responses model for the chat, or `null` when `OPENAI_API_KEY` is absent. `fetch` exists
+ * A fresh model per answer, or `null` when its provider key is absent. `fetch` exists
  * so a measurement script can observe the exact HTTP exchange; the app never passes it.
  */
 export function createChatLanguageModel(
@@ -68,6 +70,17 @@ export function createChatLanguageModel(
     source?: Record<string, string | undefined>;
   } = {},
 ): ChatLanguageModel | null {
+  if (modelId.startsWith("claude-")) {
+    const key = readAnthropicApiKey(options.source);
+    if (!key) return null;
+    const claude = anthropicModel(modelId, {
+      apiKey: key,
+      send: boundedFetch(options.fetch ?? globalThis.fetch, (bytes) =>
+        requestBytes.set(claude, bytes),
+      ),
+    });
+    return claude;
+  }
   const openAiKey = readOpenAiApiKey(options.source, options.shareTraffic);
   if (openAiKey === undefined) return null;
   const provider = createOpenAI({
@@ -78,4 +91,8 @@ export function createChatLanguageModel(
   });
   const model: ChatLanguageModel = provider.responses(modelId);
   return model;
+}
+
+export function hasAnthropicKey(source?: Record<string, string | undefined>): boolean {
+  return readAnthropicApiKey(source) !== undefined;
 }

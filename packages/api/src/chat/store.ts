@@ -165,6 +165,7 @@ function usageReader(
         select: {
           uncertainUsd: true,
           reservedUsd: true,
+          modelId: true,
           createdAt: true,
           staffUserId: true,
           inputTokens: true,
@@ -180,6 +181,7 @@ function usageReader(
         const prices = storedPrices(row);
         return {
           createdAt: row.createdAt,
+          modelId: row.modelId,
           staffUserId: row.staffUserId,
           costUsd:
             checkedCost(Number(row.uncertainUsd)) +
