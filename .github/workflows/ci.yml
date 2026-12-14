@@ -54,39 +54,41 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      pull-requests: read
     outputs:
       # "false" only when every changed file is outside the application; empty or "true" runs all.
       app: ${{ steps.classify.outputs.app }}
     steps:
-      - name: Preparar classificador
+      - name: Preparar classificador e histórico
         uses: actions/checkout@v4
         with:
+          fetch-depth: 0
+          filter: blob:none
           sparse-checkout: scripts/ci
       - name: Listar arquivos alterados
         id: classify
         continue-on-error: true
         env:
-          GH_TOKEN: ${{ github.token }}
-          PR: ${{ github.event.pull_request.number }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
           BEFORE: ${{ github.event.before }}
         run: |
           set -euo pipefail
-          api="repos/$GITHUB_REPOSITORY"
+          sha='^[a-f0-9]{40}$'
+          # Immutable commits from the event, so a re-run classifies the revision it tests.
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
-            gh api --paginate "$api/pulls/$PR/files" --jq '.[] | @json' > entries.jsonl
-            expected=$(gh api "$api/pulls/$PR" --jq .changed_files)
+            [[ "$BASE" =~ $sha && "$HEAD" =~ $sha ]] || exit 0
+            range="$BASE...$HEAD"
           else
-            [[ "$BEFORE" =~ ^[a-f0-9]{40}$ && ! "$BEFORE" =~ ^0+$ ]] || exit 0
-            gh api "$api/compare/$BEFORE...$GITHUB_SHA" --jq '.files[] | @json' > entries.jsonl
-            expected=$(wc -l < entries.jsonl)
-            # The compare API lists at most 300 files.
-            [[ "$expected" -lt 300 ]] || exit 0
+            # Tree to tree: a force push that reverts application code still lists that code.
+            [[ "$BEFORE" =~ $sha && ! "$BEFORE" =~ ^0+$ ]] || exit 0
+            range="$BEFORE $GITHUB_SHA"
           fi
-          # A truncated or empty list cannot prove that the application is untouched.
-          [[ "$(wc -l < entries.jsonl)" -eq "$expected" && "$expected" -gt 0 ]] || exit 0
-          jq -r '.filename, (.previous_filename // empty)' entries.jsonl \
-            | node scripts/ci/change-scope.mjs >> "$GITHUB_OUTPUT"
+          # Without rename detection a move lists both the old and the new path.
+          # shellcheck disable=SC2086
+          git diff --name-only --no-renames $range > files.txt
+          [[ -s files.txt ]] || exit 0
+          result=$(node scripts/ci/change-scope.mjs < files.txt)
+          echo "$result" >> "$GITHUB_OUTPUT"
 
   checks:
     needs: previous
