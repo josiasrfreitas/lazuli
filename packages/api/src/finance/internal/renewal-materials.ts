@@ -1,4 +1,4 @@
-import { readAcquiredStages } from "@lazuli/db/material-purchases";
+import { readMaterialCoverage, soldStages } from "@lazuli/db/material-purchases";
 import { saoPauloDateOnly } from "@lazuli/domain";
 import { activeEnrollments } from "./material-needs.js";
 import { enrollmentForecast } from "./student-materials.js";
@@ -41,10 +41,11 @@ export async function renewalMaterials(
       orderBy: { semester: "asc" },
       include: { stage: { select: { id: true, trackId: true, sequence: true } } },
     }),
-    readAcquiredStages(database, [studentId]),
+    readMaterialCoverage(database, [studentId]),
     activeEnrollments(database, { studentId, today: new Date(asOf) }),
   ]);
-  const acquired = new Set(coverage.get(studentId));
+  // A book with a receivable, paid or not, is never offered again: that would charge it twice.
+  const acquired = soldStages(coverage.get(studentId));
   const academic = enrollmentForecast({ enrollments, acquired, catalog, asOf });
   if (academic.length === 0 && sales.length === 0 && planned.length === 0) return null;
   const books = new Map(

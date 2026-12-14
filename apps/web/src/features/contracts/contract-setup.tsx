@@ -29,6 +29,7 @@ import {
 } from "./contract-setup-model";
 import { useSetupMaterial, type SetupMaterial } from "./contract-setup-material";
 import { SetupParties, SetupReview, SetupTuition } from "./contract-setup-sections";
+import { OfferFeedback } from "./contract-setup-offer-feedback";
 import { SetupSummary } from "./contract-setup-summary";
 import { booksScheduleIssue } from "./book-schedule-model";
 import styles from "./contract-setup.module.css";
@@ -57,6 +58,8 @@ type Props = {
   initialStep?: SetupStep | undefined;
   /** Keeps the side summary; the material step always uses the full width. */
   showSummary?: boolean;
+  /** Enrollment plans each book receivable only: no "Só prever", fees or card terms. */
+  planBooksOnly?: boolean;
   /** Called when validation points to a step outside `steps`. */
   onLeaveSteps?: (step: SetupStep) => void;
 };
@@ -288,7 +291,9 @@ function SetupLayout({
   onToggleSummary,
   onClearDueError,
 }: SetupLayoutProps): ReactElement {
-  const summary = props.showSummary !== false && step !== "material";
+  // Plan-only book rows are narrow enough to keep the live summary beside the material.
+  const summary =
+    props.showSummary !== false && (step !== "material" || props.planBooksOnly === true);
   return (
     <div className={styles.root} ref={props.state.popup}>
       <form id={id} noValidate onSubmit={submit} className={styles.layout} data-summary={summary}>
@@ -303,6 +308,8 @@ function SetupLayout({
             onEdit={go}
             open={summaryOpen}
             onToggle={onToggleSummary}
+            planOnly={props.planBooksOnly ?? false}
+            offer={props.offer.data}
           />
         )}
         <SetupPanel
@@ -335,7 +342,11 @@ function SetupAside({
   onEdit,
   open,
   onToggle,
+  planOnly,
+  offer,
 }: {
+  planOnly: boolean;
+  offer: FormProps["offer"];
   id: string;
   fields: FormProps["fields"];
   preview: FormProps["preview"];
@@ -368,6 +379,8 @@ function SetupAside({
           step={step}
           onEdit={onEdit}
           pending={pending}
+          planOnly={planOnly}
+          offer={offer}
         />
       </div>
     </aside>
@@ -496,19 +509,21 @@ function SetupStepFields({
     return (
       <SetupParties
         {...formProps}
-        studentKnown={props.studentKnown ?? false}
+        studentKnown={Boolean(props.studentKnown)}
         billingFirstDueDate={props.billingFirstDueDate}
         dueError={dueError}
       />
     );
   if (step === "tuition")
-    return <SetupTuition {...formProps} allowEnrollmentFee={props.allowEnrollmentFee ?? false} />;
+    return <SetupTuition {...formProps} allowEnrollmentFee={Boolean(props.allowEnrollmentFee)} />;
   if (step === "material")
     return (
       <SetupMaterialStep
         formProps={formProps}
         material={material}
         billingDueDate={props.billingFirstDueDate?.value}
+        missingStage={Boolean(props.steps && !props.suggestedStageId)}
+        planOnly={props.planBooksOnly ?? false}
       />
     );
   if (step === "review")
@@ -527,7 +542,11 @@ function SetupMaterialStep({
   formProps,
   material,
   billingDueDate,
+  missingStage,
+  planOnly,
 }: {
+  missingStage: boolean;
+  planOnly: boolean;
   formProps: FormProps;
   material: SetupMaterial;
   billingDueDate: string | undefined;
@@ -535,7 +554,21 @@ function SetupMaterialStep({
   const months = durationFromDates(formProps.fields);
   if (months < 1 || months > MAX_CONTRACT_MONTHS)
     return <p>{copyPt.setDurationContractSelectBooks}</p>;
-  return <SemesterBooks {...formProps} material={material} billingDueDate={billingDueDate} />;
+  return (
+    <>
+      {missingStage && (
+        <p role="status" className="text-caption text-muted-foreground">
+          {copyPt.stageNotSetChooseBookManually}
+        </p>
+      )}
+      <SemesterBooks
+        {...formProps}
+        material={material}
+        billingDueDate={billingDueDate}
+        planOnly={planOnly}
+      />
+    </>
+  );
 }
 
 function nextButtonLabel(next: SetupStep | undefined, completeLabel: string): string {
@@ -600,29 +633,4 @@ function SetupFooter({
       </div>
     </div>
   );
-}
-
-function OfferFeedback({ offer }: { offer: ContractOperation["offer"] }): ReactElement | null {
-  if (offer.isPending)
-    return (
-      <p role="status" className={styles.help}>
-        {copyPt.loadingConditions}
-      </p>
-    );
-  if (offer.isError)
-    return (
-      <ToastAlert variant="destructive">
-        {copyPt.couldNotLoadConditions}{" "}
-        <Button type="button" variant="link" onClick={() => void offer.refetch()}>
-          {copyPt.tryAgain2}
-        </Button>
-      </ToastAlert>
-    );
-  if (!offer.data)
-    return (
-      <ToastAlert variant="warning" toastTimeout={0}>
-        {copyPt.setFinancialConditionsInSettingsToCreateTheContract}
-      </ToastAlert>
-    );
-  return null;
 }

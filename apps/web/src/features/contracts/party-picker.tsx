@@ -8,6 +8,7 @@ import { trpc } from "~/lib/trpc";
 
 export type ContractPartyOption = SearchSelectOption & {
   documentType?: string | null;
+  additionalRg?: string | null;
   phone?: string | null;
   email?: string | null;
 };
@@ -33,6 +34,7 @@ type PartyRow = {
   document?: string | null;
   detail?: string | null;
   documentType?: string | null;
+  additionalRg?: string | null;
   phone?: string | null;
   email?: string | null;
 };
@@ -45,6 +47,7 @@ function toOption(row: PartyRow): ContractPartyOption {
     ...(row.document ? { document: detectPersonDocument(row.document).documentNumber } : {}),
     ...(description ? { description } : {}),
     ...(row.documentType === undefined ? {} : { documentType: row.documentType }),
+    ...(row.additionalRg === undefined ? {} : { additionalRg: row.additionalRg }),
     ...(row.phone === undefined ? {} : { phone: row.phone }),
     ...(row.email === undefined ? {} : { email: row.email }),
   };

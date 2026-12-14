@@ -161,7 +161,7 @@ export function DraftPersonFields({
               <Input
                 size="sm"
                 name={who + "-" + key}
-                value={value}
+                value={key === "rg" ? maskValue(key, value) : value}
                 autoComplete="off"
                 placeholder={placeholder}
                 inputMode={inputMode(key)}

@@ -2,16 +2,14 @@
 import { formatMessage } from "../../i18n/format-message";
 import copyPt from "../../i18n/pt";
 import { useState, type ReactElement, type Dispatch, type SetStateAction } from "react";
-import { ChevronDown, Download, FileText, Plus, X } from "lucide-react";
+import { ChevronDown, Download, FileText, X } from "lucide-react";
 import {
   AttachmentPanel,
-  FileUpload,
   AttachmentUploadRow,
   AttachmentAdd,
   Button,
   ToastAlert,
 } from "@lazuli/ui";
-import { AttachmentEmpty } from "~/features/mobile-upload/attachment-empty";
 import { MobileUploadLink } from "~/features/mobile-upload/session-link";
 import { type UploadCategory } from "~/features/mobile-upload/file-editor";
 import type { TeacherDocuments } from "./use-teacher-documents";
@@ -80,8 +78,6 @@ export function TeacherDocumentPanel({
   );
 }
 
-const MAX_ATTACHMENT_LABEL_LENGTH = 100;
-
 export function AttachmentLoadError({ documents }: { documents: TeacherDocuments }): ReactElement {
   return (
     <ToastAlert variant="destructive">
@@ -126,64 +122,25 @@ function TeacherAttachmentList({
   return (
     <>
       <ul className="max-h-80 overflow-y-auto overscroll-contain scrollbar-subtle empty:hidden">
-        {inRecord &&
-          TEACHER_UPLOAD_CATEGORIES.filter(
-            (category) =>
-              (category.id === "ID" || category.id === "CONTRACT") &&
-              !documents.files.some((file) => file.kind === category.id),
-          ).map((category) => row(category, category.id))}
+        {TEACHER_UPLOAD_CATEGORIES.filter(
+          (category) =>
+            (category.id === "ID" || category.id === "CONTRACT") &&
+            !documents.files.some((file) => file.kind === category.id),
+        ).map((category) => row(category, category.id))}
         <SavedAttachments documents={documents} hidePhoto={inRecord} onRemove={onRemove} />
         {extras.map((item, index) => row(item, `extra-${index}`))}
       </ul>
-      {!inRecord && documents.files.length === 0 && extras.length === 0 ? (
-        <FirstAttachment busy={documents.busy} send={send} />
-      ) : (
-        <AttachmentAdd
-          disabled={documents.busy}
-          onAdd={({ title, subtitle }) =>
-            setExtras((previous) => [...previous, { id: "OTHER", label: title, subtitle }])
-          }
-        />
-      )}
+      <AttachmentAdd
+        disabled={documents.busy}
+        onAdd={({ title, subtitle }) =>
+          setExtras((previous) => [...previous, { id: "OTHER", label: title, subtitle }])
+        }
+      />
       {error && <ToastAlert variant="destructive">{error}</ToastAlert>}
     </>
   );
 }
 
-function FirstAttachment({
-  busy,
-  send,
-}: {
-  busy: boolean;
-  send: ReturnType<typeof useAttachmentSend>["send"];
-}): ReactElement {
-  return (
-    <AttachmentEmpty>
-      <FileUpload
-        compact
-        accept="image/jpeg,image/png,application/pdf"
-        acceptLabel="JPG, PNG ou PDF"
-        maxSize={5_242_880}
-        value={[]}
-        disabled={busy}
-        onValueChange={(files) => {
-          const file = files[0];
-          if (file)
-            void send(
-              { id: "OTHER", label: file.name.slice(0, MAX_ATTACHMENT_LABEL_LENGTH) },
-              file,
-            );
-        }}
-        renderTrigger={({ open, disabled }) => (
-          <Button type="button" size="sm" disabled={disabled} onClick={open}>
-            <Plus />
-            {copyPt.addFirstAttachment}
-          </Button>
-        )}
-      />
-    </AttachmentEmpty>
-  );
-}
 async function removeAttachment(
   documents: TeacherDocuments,
   {

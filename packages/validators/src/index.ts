@@ -223,6 +223,7 @@ export {
   admissionValuesSchema,
   admissionSaveSchema,
   admissionListSchema,
+  leadSourceFilterSchema,
   admissionMatchesSchema,
   entryVisitScheduleSchema,
   entryVisitCalendarSchema,

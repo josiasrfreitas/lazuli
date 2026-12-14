@@ -1,7 +1,7 @@
 "use client";
 import copyPt from "../../i18n/pt";
 import type { JSX as ReactJSX } from "react";
-import { Mail, Phone, UserRound } from "lucide-react";
+import { Mail, Pencil, Phone, UserRound } from "lucide-react";
 import { Button } from "@lazuli/ui";
 import { toWhatsAppUrl } from "~/lib/format";
 import {
@@ -12,7 +12,6 @@ import {
   type Candidate,
 } from "./labels";
 import styles from "./lead-workspace.module.css";
-import { PendingAllocation } from "./pending-allocation";
 
 const experienceLabels: Record<string, string> = {
   NONE: copyPt.beginner,
@@ -27,20 +26,19 @@ export function LeadContext({
   candidate: Candidate;
   onEdit: () => void;
 }): ReactJSX.Element {
+  // The lead's record comes first: the page exists to collect who they are and how they arrived.
   return (
-    <aside className={styles.context} aria-label={copyPt.leadData}>
+    <section className={styles.record} aria-label={copyPt.leadData}>
       <LeadFacts candidate={candidate} onEdit={onEdit} />
+      <LeadArrival candidate={candidate} />
       <LeadContact candidate={candidate} />
       {candidate.notes && (
-        <section className={styles.contextSection}>
+        <section className={styles.recordSection}>
           <h2>{copyPt.notes2}</h2>
           <p className={styles.notes}>{candidate.notes}</p>
         </section>
       )}
-      <p className={styles.createdAt}>
-        {copyPt.registeredIn} {dateLabel(candidate.createdAt)}
-      </p>
-    </aside>
+    </section>
   );
 }
 
@@ -52,17 +50,18 @@ function LeadFacts({
   onEdit: () => void;
 }): ReactJSX.Element {
   return (
-    <section className={styles.contextSection}>
+    <section className={styles.recordSection}>
       <div className={styles.sectionHeading}>
-        <h2>{copyPt.aboutTheLead}</h2>
+        <h2>{copyPt.leadProfileAndInterest}</h2>
         {candidate.status === "WAITING" && (
           <Button variant="ghost" size="compact-responsive" onClick={onEdit}>
+            <Pencil />
             {copyPt.edit}
           </Button>
         )}
       </div>
       <dl className={styles.facts}>
-        <div className={styles.experience}>
+        <div>
           <dt>{copyPt.experienceWithEnglish}</dt>
           <dd>{experienceLabels[candidate.englishExperience] ?? copyPt.notInformed}</dd>
         </div>
@@ -87,17 +86,45 @@ function LeadFacts({
           {copyPt.registerStartedContinueClassContractOpenStudent}
         </p>
       )}
-      {candidate.status === "WAITING" && <PendingAllocation candidate={candidate} />}
+    </section>
+  );
+}
+
+function LeadArrival({ candidate }: { candidate: Candidate }): ReactJSX.Element {
+  return (
+    <section className={styles.recordSection}>
+      <h2>{copyPt.howTheyHeardAboutTheSchool}</h2>
+      <dl className={styles.facts}>
+        <div>
+          <dt>{copyPt.source2}</dt>
+          <dd data-empty={!candidate.source || undefined}>
+            {candidate.source ? leadSourceLabel(candidate) : copyPt.notInformed}
+          </dd>
+        </div>
+        <div>
+          <dt>{copyPt.registeredIn}</dt>
+          <dd>{dateLabel(candidate.createdAt)}</dd>
+        </div>
+      </dl>
     </section>
   );
 }
 
 function LeadContact({ candidate }: { candidate: Candidate }): ReactJSX.Element {
   return (
-    <section className={styles.contextSection} aria-label={copyPt.contact}>
+    <section className={styles.recordSection} aria-label={copyPt.contact}>
       <h2>{copyPt.contact}</h2>
-      <LeadContactChannels candidate={candidate} />
-      <LeadContactMeta candidate={candidate} />
+      <div className={styles.contactLayout}>
+        <LeadContactChannels candidate={candidate} />
+        {candidate.birthDate && (
+          <dl className={styles.facts}>
+            <div>
+              <dt>{copyPt.dateOfBirth}</dt>
+              <dd>{dateLabel(candidate.birthDate)}</dd>
+            </div>
+          </dl>
+        )}
+      </div>
     </section>
   );
 }
@@ -152,25 +179,5 @@ function LeadContactName({ candidate }: { candidate: Candidate }): ReactJSX.Elem
         <p>{candidate.contactName}</p>
       </div>
     </div>
-  );
-}
-
-function LeadContactMeta({ candidate }: { candidate: Candidate }): ReactJSX.Element | null {
-  if (!candidate.birthDate && !candidate.source) return null;
-  return (
-    <dl className={styles.facts}>
-      {candidate.birthDate && (
-        <div>
-          <dt>{copyPt.dateOfBirth}</dt>
-          <dd>{dateLabel(candidate.birthDate)}</dd>
-        </div>
-      )}
-      {candidate.source && (
-        <div>
-          <dt>{copyPt.source2}</dt>
-          <dd>{leadSourceLabel(candidate)}</dd>
-        </div>
-      )}
-    </dl>
   );
 }

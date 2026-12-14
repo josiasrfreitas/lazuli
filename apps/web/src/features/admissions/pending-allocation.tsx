@@ -3,10 +3,12 @@ import copyPt from "../../i18n/pt";
 import type { JSX as ReactJSX } from "react";
 import { useState } from "react";
 import Link from "next/link";
-import { Button } from "@lazuli/ui";
+import { ArrowUpRight, UsersRound } from "lucide-react";
+import { Button, Hint } from "@lazuli/ui";
 import { trpc } from "~/lib/trpc";
 import { TaskDialog, NarrativeField } from "~/features/shared/task-form";
 import type { Candidate } from "./labels";
+import styles from "./lead-workspace.module.css";
 
 const MIN_PENDING_REASON_LENGTH = 3;
 
@@ -60,6 +62,21 @@ export function PendingAllocation({ candidate }: { candidate: Candidate }): Reac
   );
 }
 
+function PendingAllocationSummary({ candidate }: { candidate: Candidate }): ReactJSX.Element {
+  const pending = Boolean(candidate.allocationPendingAt);
+  const reason = pending && candidate.allocationPendingReason;
+  return (
+    <>
+      <h2 id="lead-pending-title">
+        {pending && <UsersRound aria-hidden="true" />}
+        {pending ? copyPt.allocationPending : copyPt.noClassMeetsTheDeal}
+      </h2>
+      <p>{pending ? copyPt.pendingAllocationWhere : copyPt.pendingAllocationExplained}</p>
+      {reason && <blockquote>{reason}</blockquote>}
+    </>
+  );
+}
+
 function PendingAllocationTrigger({
   candidate,
   onOpen,
@@ -67,22 +84,39 @@ function PendingAllocationTrigger({
   candidate: Candidate;
   onOpen: () => void;
 }): ReactJSX.Element {
+  const pending = Boolean(candidate.allocationPendingAt);
+
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
-      <div className="grid gap-1">
-        <p className="text-caption">
-          {candidate.allocationPendingAt ? copyPt.allocationPending : copyPt.noClassMeetsTheDeal}
-        </p>
-        {candidate.allocationPendingAt && (
-          <Link className="text-caption text-interactive" href="/turmas/formacao">
+    <section
+      className={styles.pending}
+      data-state={pending ? "pending" : "idle"}
+      aria-labelledby="lead-pending-title"
+    >
+      <PendingAllocationSummary candidate={candidate} />
+      <div className={styles.pendingActions}>
+        {pending && (
+          <Button
+            size="sm"
+            variant="secondary"
+            nativeButton={false}
+            render={<Link href={`/turmas/formacao?leadFormacao=${candidate.id}`} />}
+          >
+            <ArrowUpRight />
             {copyPt.seeInClassFormation}
-          </Link>
+          </Button>
+        )}
+        <Button size="sm" variant={pending ? "ghost" : "secondary"} onClick={onOpen}>
+          {pending ? copyPt.editToDo : copyPt.leaveAllocationPending}
+        </Button>
+        {!pending && (
+          <Hint id="leads.pending-allocation" title={copyPt.leaveAllocationPending}>
+            <p>{copyPt.hintPendingAllocationWhen}</p>
+            <p>{copyPt.hintPendingAllocationWhere}</p>
+            <p>{copyPt.hintPendingAllocationUndo}</p>
+          </Hint>
         )}
       </div>
-      <Button size="sm" variant="secondary" onClick={onOpen}>
-        {candidate.allocationPendingAt ? copyPt.editToDo : copyPt.leaveAllocationPending}
-      </Button>
-    </div>
+    </section>
   );
 }
 

@@ -916,6 +916,7 @@ model Payer {
   taxId          String?       @map("tax_id")
   documentType   DocumentType? @map("document_type")
   documentNumber String?       @map("document_number")
+  additionalRg   String?       @map("additional_rg")
   phone          String?
   email          String?
   createdById    String?       @map("created_by_id") @db.Uuid

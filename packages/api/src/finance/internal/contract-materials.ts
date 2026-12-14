@@ -13,6 +13,7 @@ import { type AddContractMaterialInput, type ContractMaterialInput } from "@lazu
 import { TRPCError } from "@trpc/server";
 import { badRequest } from "../../trpc/errors.js";
 import { lockCreationCommand } from "../../creation-command.js";
+import { assertBooksNotSold } from "./material-resale.js";
 import { toDateOnly, toDateOnlyString, type FinanceDatabase } from "./shared.js";
 import { readMaterialCardFeeRates } from "./settings.js";
 import {
@@ -357,6 +358,12 @@ export async function addContractMaterial(input: {
       : { scheduleAnchor: { date: anchor, offset: monthDistance } }),
     staffUserId,
   });
+  const { studentId } = await database.contract.findUniqueOrThrow({
+    where: { id: contractId },
+    select: { studentId: true },
+  });
+  // After the contract and price checks, so their more specific messages still come first.
+  await assertBooksNotSold(database, { studentId, stageIds: values.material.stageIds });
   const order = await database.order.create({
     data: { ...data, contract: { connect: { id: contractId } } },
     include: { contract: { select: { payerId: true } }, installments: true },

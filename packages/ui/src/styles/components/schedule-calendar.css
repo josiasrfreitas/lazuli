@@ -29,12 +29,45 @@
   min-width: 0;
   min-height: 0;
 }
+/* Loading skeleton: the empty grid stays in place under a soft veil and a sweeping highlight. */
 .lz-calendar-loading {
   position: absolute;
   inset: 0;
-  display: grid;
-  place-items: center;
+  z-index: 3;
+  overflow: hidden;
   pointer-events: none;
+  background: color-mix(in oklch, var(--card) 40%, transparent);
+  animation: lz-calendar-loading-in var(--lz-duration-base) var(--lz-ease-standard) both;
+}
+.lz-calendar-loading::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    100deg,
+    transparent 30%,
+    color-mix(in oklch, var(--muted-foreground) 18%, transparent) 50%,
+    transparent 70%
+  );
+  transform: translateX(-100%);
+  animation: lz-calendar-sweep 1.6s var(--lz-ease-standard) infinite;
+}
+@keyframes lz-calendar-loading-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes lz-calendar-sweep {
+  to {
+    transform: translateX(100%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lz-calendar-loading::before {
+    animation: none;
+    transform: none;
+    background: color-mix(in oklch, var(--muted-foreground) 6%, transparent);
+  }
 }
 .lz-calendar-viewport {
   --lz-calendar-expansion-duration: calc(var(--lz-duration-slow) * 1.25);

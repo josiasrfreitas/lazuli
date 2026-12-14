@@ -72,7 +72,6 @@ export function SetupParties(
               label={copyPt.firstDueDate}
               placeholder={copyPt.ddMmYyyyLabel}
               date
-              maskedDate
               value={props.fields.billingFirstDueDate ?? props.fields.firstDueDate}
               error={props.errors.billingFirstDueDate}
               onChange={(value) => props.change("billingFirstDueDate", value)}

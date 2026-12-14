@@ -32,8 +32,8 @@ export type ContractFields = {
   installmentCount: string;
   payerMode: string;
   payerName: string;
-  payerDocumentType: string;
-  payerDocumentNumber: string;
+  payerCpf: string;
+  payerRg: string;
   payerPhone: string;
   payerEmail: string;
   studentMode: string;
@@ -83,8 +83,8 @@ export const emptyContractFields: ContractFields = {
   installmentCount: "",
   payerMode: "existing",
   payerName: "",
-  payerDocumentType: "",
-  payerDocumentNumber: "",
+  payerCpf: "",
+  payerRg: "",
   payerPhone: "",
   payerEmail: "",
   studentMode: "existing",
@@ -189,13 +189,40 @@ function guardianInput(fields: ContractFields): object | undefined {
   };
 }
 
+type StoredPayerDocuments = {
+  documentType?: string | null | undefined;
+  documentNumber?: string | null | undefined;
+  additionalRg?: string | null | undefined;
+};
+
+/** The stored pair holds the CPF when there is one; the RG then goes beside it. */
+export function payerDocumentFields(payer: StoredPayerDocuments): {
+  payerCpf: string;
+  payerRg: string;
+} {
+  const cpf = payer.documentType === "CPF" ? (payer.documentNumber ?? "") : "";
+  const rg =
+    payer.documentType === "RG" ? (payer.documentNumber ?? "") : (payer.additionalRg ?? "");
+  return { payerCpf: cpf, payerRg: rg };
+}
+
+export function payerDocumentInput(fields: Pick<ContractFields, "payerCpf" | "payerRg">): {
+  documentType?: "CPF" | "RG";
+  documentNumber?: string;
+  additionalRg?: string;
+} {
+  const cpf = fields.payerCpf.trim();
+  const rg = fields.payerRg.trim();
+  if (cpf) return { documentType: "CPF", documentNumber: cpf, ...(rg ? { additionalRg: rg } : {}) };
+  return rg ? { documentType: "RG", documentNumber: rg } : {};
+}
+
 function payerInput(fields: ContractFields): object {
   if (fields.payerMode === "existing") return { payerId: fields.payerId };
   return {
     newPayer: {
       name: fields.payerName,
-      documentType: fields.payerDocumentType || undefined,
-      documentNumber: fields.payerDocumentNumber.trim() || undefined,
+      ...payerDocumentInput(fields),
       phone: fields.payerPhone.trim() || undefined,
       email: fields.payerEmail.trim() || undefined,
     },
