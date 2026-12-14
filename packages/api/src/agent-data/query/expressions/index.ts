@@ -35,6 +35,7 @@ function label(field: Field): string {
     field.name
   );
 }
+const MAX_DIMENSIONS = 6;
 const MAX_DEPTH = 6;
 const MAX_COLUMNS = 16;
 const PRECISION = 6;
@@ -57,7 +58,7 @@ function tree(depth: number): z.ZodType<Node> {
   ]);
 }
 const request = z.object({
-  groupBy: z.array(z.string()).max(2),
+  groupBy: z.array(z.string()).max(MAX_DIMENSIONS),
   expressions: z
     .array(
       z.object({ as: z.string().regex(/^[a-z][a-z0-9_]{0,62}$/u), expr: tree(MAX_DEPTH) }).strict(),
@@ -136,25 +137,44 @@ function aggregate(
     formula: explicit ? `${title} ${label(measure)}` : label(measure),
   };
 }
+function partitionBy(dimensions: Dimension[]): Fragment {
+  const keys = dimensions.map((field) => sql.id(field.name));
+  return keys.length > 0 ? sql`partition by ${sql.join(keys)}` : sql``;
+}
+
+const list = new Intl.ListFormat("pt-BR");
+function describe(dimensions: Dimension[]): string {
+  return list.format(dimensions.map((field) => label(field)));
+}
+
+// The final groupBy field varies within each combination of the preceding fields.
+function share(dimensions: Dimension[], value: Value): Value {
+  const axis = dimensions.at(-1);
+  const fixed = dimensions.slice(0, -1);
+  const scope =
+    fixed.length > 0 ? `no total de cada grupo de ${describe(fixed)}` : "no total geral";
+  const by = axis ? ` por ${label(axis)}` : "";
+  const total = sql`sum(${value.fragment}) over (${partitionBy(fixed)})`;
+  return {
+    unit: "ratio",
+    windowed: true,
+    formula: `participação de ${value.formula}${by} ${scope}`,
+    fragment: sql`(${value.fragment}::numeric / nullif(${total}, 0))`,
+  };
+}
+
 function windowValue(
   { dimensions }: Context,
   { fn, value }: { fn: "share" | "pct_change"; value: Value },
 ): Value | undefined {
   if (value.windowed || value.unit === "scalar") return undefined;
   const amount = value.fragment;
-  if (fn === "share")
-    return {
-      unit: "ratio",
-      windowed: true,
-      formula: `participação de ${value.formula} no total`,
-      fragment: sql`(${amount}::numeric / nullif(sum(${amount}) over (), 0))`,
-    };
+  if (fn === "share") return share(dimensions, value);
   const times = dimensions.filter((field) => field.kind === "time");
   const time = times[0];
   if (!time || times.length !== 1) return undefined;
   const month = sql.id(time.name);
-  const others = dimensions.filter((field) => field !== time).map((field) => sql.id(field.name));
-  const partition = others.length > 0 ? sql`partition by ${sql.join(others)}` : sql``;
+  const partition = partitionBy(dimensions.filter((field) => field !== time));
   const over = sql`over (${partition} order by ${month} asc)`;
   return {
     unit: "ratio",
@@ -196,6 +216,10 @@ function visit(context: Context, node: Node): Value | undefined {
   const right = visit(context, args[1]);
   return right ? divide({ left, right }) : undefined;
 }
+function groupingSuffix(node: Node, dimensions: Dimension[]): string {
+  if (typeof node === "object" && node.fn === "share") return "";
+  return dimensions.length > 0 ? `, por ${describe(dimensions)}` : "";
+}
 function scale(unit: ResultUnit): number {
   return unit === "money" || unit === "money_per_person" ? 2 : PRECISION;
 }
@@ -216,8 +240,6 @@ export function compileExpressions(fact: ExpressionFact, input: object): Result 
     dimensions.push(dimension);
   }
   const groups = dimensions.map((field) => sql.id(field.name));
-  const suffix =
-    dimensions.length > 0 ? `, por ${dimensions.map((field) => label(field)).join(" e ")}` : "";
   const names = new Set([...fact.dimensions, ...fact.measures].map((field) => field.name));
   const columns: Column[] = [];
   for (const entry of parsed.data.expressions) {
@@ -228,7 +250,7 @@ export function compileExpressions(fact: ExpressionFact, input: object): Result 
     columns.push({
       as: entry.as,
       unit: value.unit,
-      formula: value.formula + suffix,
+      formula: value.formula + groupingSuffix(entry.expr, dimensions),
       fragment: sql`round((${value.fragment})::numeric, ${scale(value.unit)})`,
     });
   }

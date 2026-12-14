@@ -79,7 +79,7 @@ void it("derives units and Portuguese formulas from the same tree", () => {
   assert.equal(compile({ fn: "pct_change", args: [money] }).unit, "ratio");
   assert.equal(
     compile({ fn: "share", args: [money] }).formula,
-    "participação de previsto no total, por turma e mês",
+    "participação de previsto por mês no total de cada grupo de turma",
   );
 });
 const invalid = { status: "invalid", message: "Consulta indisponível." };
@@ -139,4 +139,46 @@ void it("refuses duplicate groups and aliases that shadow other outputs or fact 
   ]) {
     assert.deepEqual(compileExpressions(fact, request), invalid);
   }
+});
+
+void it("partitions each window by its other five keys and refuses a seventh dimension", () => {
+  const dimensions = [
+    ...fact.dimensions,
+    ...["turno", "curso", "sala", "trilha", "estagio"].map((name) => ({
+      name,
+      kind: "category" as const,
+    })),
+  ];
+  const groupBy = dimensions.slice(0, 6).map((field) => field.name);
+  const expressions = ["pct_change", "share"].map((fn) => ({
+    as: fn,
+    expr: { fn, args: [money] },
+  }));
+  const result = compileExpressions({ ...fact, dimensions }, { groupBy, expressions });
+  assert.equal(result.status, "ok");
+  const [change, share] = result.columns;
+  assert.ok(change && share);
+  assert.match(
+    change.fragment.compile(db).sql,
+    /partition by "turma", "turno", "curso", "sala", "trilha" order by "mes" asc/u,
+  );
+  assert.match(
+    share.fragment.compile(db).sql,
+    /partition by "turma", "mes", "turno", "curso", "sala"\)/u,
+  );
+  assert.equal(
+    share.formula,
+    "participação de previsto por trilha no total de cada grupo de turma, mês, turno, curso e sala",
+  );
+  assert.deepEqual(
+    compileExpressions({ ...fact, dimensions }, { groupBy: [...groupBy, "estagio"], expressions }),
+    invalid,
+  );
+  assert.deepEqual(
+    compileExpressions(
+      { ...fact, dimensions },
+      { groupBy: ["turma", "turno", "curso"], expressions },
+    ),
+    invalid,
+  );
 });
