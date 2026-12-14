@@ -10,7 +10,7 @@ const pending = {
 } as const;
 const scheduled = { label: "Valor com vencimento no período", type: "money" } as const;
 const paid = { label: "Pago", type: "money" } as const;
-const category = { label: "Categoria", type: "category" } as const;
+const category = { label: "Categoria", type: "category", source: "free-text" } as const;
 const monthly = {
   ...pending,
   period: "months",
@@ -94,7 +94,7 @@ export const expenseItems = [
     description:
       "Saldo total em aberto, vencimentos de hoje, próximos 7 e 30 dias e atraso por faixa. Os próximos 30 dias incluem os próximos 7.",
     period: "none",
-    dimensions: { faixa: { label: "Prazo", type: "category" } },
+    dimensions: { faixa: { label: "Prazo", type: "category", source: "controlled" } },
     groupBy: { default: ["faixa"], min: 1, max: 1 },
     measures: { saldo: { label: "Saldo em aberto", type: "money" } },
     run: async (_request, reads) => {

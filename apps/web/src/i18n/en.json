@@ -875,6 +875,7 @@
   "cashFlow": "Cash flow",
   "cashRegisteredIn": "Cash registered in",
   "catalogExportDenied": "You do not have permission to download this spreadsheet.",
+  "catalogExportComplete": "Download full spreadsheet",
   "catalogExportDownload": "Download spreadsheet",
   "catalogExportGenerating": "Generating…",
   "catalogExportReady": "Spreadsheet ready",

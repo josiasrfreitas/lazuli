@@ -74,7 +74,11 @@ function OneBlock({
       {block.title ? (
         <h4 className="text-control font-semibold text-heading">{block.title}</h4>
       ) : null}
-      <BlockTable block={block} columns={result.columns} rows={result.rows} />
+      <BlockTable
+        block={block}
+        columns={result.columns}
+        rows={filterRows(result.rows, block.where)}
+      />
     </div>
   );
 }

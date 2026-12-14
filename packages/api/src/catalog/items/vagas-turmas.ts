@@ -8,7 +8,7 @@ export const vagasTurmas = defineCatalogItem({
   provenance: { kind: "new-pending", read: "classes.list" },
   requires: [],
   period: "semester",
-  dimensions: { turma: { label: "Turma", type: "category" } },
+  dimensions: { turma: { label: "Turma", type: "category", source: "free-text" } },
   groupBy: { default: ["turma"], min: 1, max: 1 },
   filters: {},
   measures: {

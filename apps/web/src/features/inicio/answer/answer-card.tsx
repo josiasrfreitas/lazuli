@@ -121,6 +121,19 @@ export function pinnedReads(parts: AnswerParts): PinnedRead[] | null {
 
 export type PinControl = { pinned: boolean; toggle: () => void; full: boolean };
 
+/** Whether a block shows only some rows of a read: its spreadsheet then says it is the complete one. */
+function filtersRead(blocks: readonly Block[], id: string | undefined): boolean {
+  return blocks.some((block) => {
+    if (block.type === "text") return false;
+    if (block.result === id && block.where?.length) return true;
+    return (
+      block.type === "stat" &&
+      block.comparison?.result === id &&
+      Boolean(block.comparison?.where?.length)
+    );
+  });
+}
+
 export function AnswerCard({
   message,
   pin,
@@ -147,7 +160,13 @@ export function AnswerCard({
     exportSlot ??
     parts.reads.map((read) => {
       const request = exportForRead(read, parts.blocks);
-      return request ? <CatalogExportButton key={read.id} request={request} /> : null;
+      return request ? (
+        <CatalogExportButton
+          key={read.id}
+          label={filtersRead(parts.blocks, read.id) ? copyPt.catalogExportComplete : undefined}
+          request={request}
+        />
+      ) : null;
     });
   return (
     <section aria-label={parts.title} className={cn(styles.card, motion.enter)}>

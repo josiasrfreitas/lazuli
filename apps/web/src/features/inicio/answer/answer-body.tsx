@@ -81,8 +81,10 @@ function tablePart(
   block: TableBlock,
   { result, label }: { result: OkResult; label: string },
 ): Drawn {
+  // The block's filter applies before its sort and limit, as in the shared renderer.
+  const rows = filterRows(result.rows, block.where);
   const [first, ...others] = block.columns;
-  const empty = others.filter((column) => emptySeries(result.rows, column));
+  const empty = others.filter((column) => emptySeries(rows, column));
   const columns = [first ?? "", ...others.filter((column) => !empty.includes(column))];
   return {
     missing: empty.map((column) => labelOf(result, column)),
@@ -93,7 +95,7 @@ function tablePart(
           block={{ ...block, columns }}
           columns={result.columns}
           label={block.title ?? label}
-          rows={result.rows}
+          rows={rows}
         />
       </div>
     ),

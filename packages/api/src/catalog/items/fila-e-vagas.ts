@@ -9,8 +9,8 @@ export const filaEVagas = defineCatalogItem({
   requires: [],
   period: "none",
   dimensions: {
-    estagio: { label: "Estágio", type: "category" },
-    formato: { label: "Formato", type: "category" },
+    estagio: { label: "Estágio", type: "category", source: "free-text" },
+    formato: { label: "Formato", type: "category", source: "controlled" },
   },
   groupBy: { default: ["estagio", "formato"], min: 2, max: 2 },
   filters: {},
