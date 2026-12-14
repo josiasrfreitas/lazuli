@@ -1,0 +1,78 @@
+/*
+ * The page frame of composition A · "Conversa ao centro" (issue #365): a compact header with the
+ * title, an optional context line and actions at the end, then a body that may open a side panel
+ * on the right (Pendências on Início), pushing the main area instead of covering it. On a narrow
+ * screen the panel's owner turns it into a bottom sheet.
+ */
+.page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  min-height: 100%;
+}
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  min-height: 3rem;
+  padding: 0.5rem 1.5rem 0.25rem;
+}
+
+.title {
+  margin: 0;
+  color: var(--heading);
+  font-family: var(--lz-font-display);
+  font-size: var(--lz-text-page-title);
+  font-weight: 500;
+  line-height: var(--lz-leading-page-title);
+  letter-spacing: var(--lz-tracking-display);
+}
+
+.context {
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-caption);
+}
+
+.headerEnd {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  margin-inline-start: auto;
+}
+
+.body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 0;
+  min-height: 0;
+  transition: grid-template-columns var(--lz-duration-slow) var(--lz-ease-standard);
+}
+
+.body[data-aside="true"] {
+  grid-template-columns: minmax(0, 1fr) 22.5rem;
+}
+
+.main {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+
+@media (max-width: 1023px) {
+  .body,
+  .body[data-aside="true"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .header {
+    padding-inline: 1rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .body {
+    transition: none;
+  }
+}

@@ -80,7 +80,7 @@ function SidebarNavLink({ item, pathname }: { item: NavItem; pathname: string })
   return (
     <NavLink
       aria-current={active ? "page" : undefined}
-      aria-label={label}
+      aria-label={translate(item.accessibleLabel ?? item.label)}
       className={cn(
         "relative flex min-h-11 items-center gap-2.5 overflow-hidden rounded-md px-2.5 py-2 text-control sm:min-h-0 sm:px-1.75",
         "transition-colors duration-fast ease-standard",
