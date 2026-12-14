@@ -6,7 +6,14 @@ import { Alert, AlertContent, AlertDescription, AlertTitle } from "@lazuli/ui/co
 import { Button } from "@lazuli/ui/components/button";
 import { EmptyState } from "@lazuli/ui/components/empty-state";
 import { Textarea } from "@lazuli/ui/components/textarea";
-import { SegmentedControl, SegmentedControlItem } from "@lazuli/ui/components/segmented-control";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@lazuli/ui/components/select";
+import { modelLabel } from "../chat-elements/model-select";
 import { Switch } from "@lazuli/ui/components/switch";
 import { transport } from "../chat-usage/transport";
 import { useId, useState, type FormEvent, type ReactElement } from "react";
@@ -46,6 +53,7 @@ export function ChatLabPage(): ReactElement {
           <Conversation
             defaultModelId={status.data.defaultModelId}
             modelIds={status.data.modelIds}
+            unavailable={status.data.unavailableModelIds}
           />
         ) : null}
         <section className="grid gap-2">
@@ -62,25 +70,36 @@ type LabSettings = { modelId: ChatModelId; simulateToolFailure: boolean };
 function Conversation({
   defaultModelId,
   modelIds,
+  unavailable,
 }: {
   defaultModelId: ChatModelId;
   modelIds: ChatModelId[];
+  unavailable: ChatModelId[];
 }): ReactElement {
   const utils = trpc.useUtils();
-  const [settings, setSettings] = useState<LabSettings>({
+  const [selection, setSettings] = useState<LabSettings>({
     modelId: defaultModelId,
     simulateToolFailure: false,
   });
+  const settings =
+    unavailable.includes(selection.modelId) || !modelIds.includes(selection.modelId)
+      ? { ...selection, modelId: defaultModelId }
+      : selection;
   const chat = useChat<ChatUIMessage>({
     transport,
     // The ledger row is written when the answer ends, so the usage table is read again then.
-    onFinish: () => void utils.chat.usageByPersonDay.invalidate(),
+    onFinish: () => void utils.chat.invalidate(),
   });
   const busy = chat.status === "submitted" || chat.status === "streaming";
 
   return (
     <section className="grid min-w-0 grid-cols-1 gap-4">
-      <LabControls modelIds={modelIds} onChange={setSettings} settings={settings} />
+      <LabControls
+        unavailable={unavailable}
+        modelIds={modelIds}
+        onChange={setSettings}
+        settings={settings}
+      />
 
       <div aria-live="polite" className="grid min-w-0 grid-cols-1 gap-4">
         {chat.messages.length === 0 ? <EmptyState title={labCopy.emptyConversation} /> : null}
@@ -113,31 +132,44 @@ function Conversation({
 
 function LabControls({
   modelIds,
+  unavailable,
   onChange,
   settings,
 }: {
   modelIds: ChatModelId[];
+  unavailable: ChatModelId[];
   onChange: (settings: LabSettings) => void;
   settings: LabSettings;
 }): ReactElement {
   const failureId = useId();
   return (
     <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-      <SegmentedControl
-        aria-label={labCopy.model}
-        onValueChange={(value) => {
-          const modelId = modelIds.find((candidate) => candidate === value);
+      <Select<ChatModelId>
+        items={modelIds.map((id) => ({
+          value: id,
+          label: modelLabel(id, unavailable.includes(id)),
+        }))}
+        value={settings.modelId}
+        onValueChange={(modelId) => {
           if (modelId) onChange({ ...settings, modelId });
         }}
-        size="sm"
-        value={settings.modelId}
       >
-        {modelIds.map((id) => (
-          <SegmentedControlItem key={id} value={id}>
-            {id}
-          </SegmentedControlItem>
-        ))}
-      </SegmentedControl>
+        <SelectTrigger aria-label={labCopy.model} size="sm">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {modelIds.map((id) => (
+            <SelectItem
+              disabled={unavailable.includes(id)}
+              key={id}
+              value={id}
+              label={modelLabel(id, unavailable.includes(id))}
+            >
+              {modelLabel(id, unavailable.includes(id))}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
       <label className="flex items-center gap-2 text-caption text-foreground" htmlFor={failureId}>
         <Switch
           checked={settings.simulateToolFailure}

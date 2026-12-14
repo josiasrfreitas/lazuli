@@ -60,6 +60,7 @@ function adminQueries(shared = false): QueryClient {
   ]);
   client.setQueryData(getQueryKey(trpc.chat.readSettings, undefined, "query"), {
     shareTraffic: shared,
+    anthropicMonth: { limitUsd: 100, estimatedCostUsd: 12.5 },
     sharingAvailable: shared,
     amounts: { week: amount, month: amount, people: 8, shareUsd: 9.375, ownMonthUsd: 0.02284 },
     allowedRoles: ["SYSTEM_ADMIN"],
@@ -148,6 +149,7 @@ void it("opens the SYSTEM_ADMIN usage sheet with the loaded settings form", asyn
   await openOverlay(<UsageSheet />, (dialog) => {
     assert.ok(dialog.querySelector('form [aria-label="Modelo padrão"]'));
     assert.match(dialog.textContent ?? "", /Orçamento mensal/u);
+    assert.match(dialog.textContent ?? "", /Anthropic · US\$\s87,50 disponíveis de US\$\s100,00/u);
     assert.match(
       dialog.textContent ?? "",
       /reserva máxima.*tabela de preços local.*cobrado pelo provedor pode variar/u,
@@ -659,4 +661,22 @@ async function checkAfterRead(sentence: string): Promise<void> {
 void it("keeps a successful read and the ordinary reply visible in either format", async () => {
   await checkAfterRead("Sem acesso aos dados financeiros.");
   await checkAfterRead("Ainda não tenho esse recorte.");
+});
+
+void it("marks an exhausted model as disabled without revealing money", async () => {
+  await openOverlay(
+    <ModelSelect
+      models={[
+        { id: "gpt-6-luna", multiplier: 1, unavailable: true },
+        { id: "claude-sonnet-5-5", multiplier: 1 },
+      ]}
+      value="claude-sonnet-5-5"
+      onChange={() => {}}
+    />,
+    (list) => {
+      const disabled = list.querySelector('[role="option"][aria-disabled="true"]');
+      assert.match(disabled?.textContent ?? "", /gpt-6-luna.*Indisponível/u);
+      assert.doesNotMatch(list.textContent ?? "", /US\$/u);
+    },
+  );
 });

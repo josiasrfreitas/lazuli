@@ -16,7 +16,7 @@ import type { CatalogResult } from "../../src/catalog/run.js";
 import { COLUMN_TYPES, type ItemRequest } from "../../src/catalog/definition.js";
 
 import { receitaAnual } from "../../src/catalog/items/receita-anual.js";
-import { catalogStream, serializedBody } from "../support/catalog-provider.js";
+import { anthropicStream, catalogStream, serializedBody } from "../support/catalog-provider.js";
 import { chatRequest, memoryResponder } from "../support/chat-test-support.js";
 import { staff } from "../support/catalog-probes.js";
 import { contextFor } from "../support/support.js";
@@ -24,27 +24,41 @@ import { contextFor } from "../support/support.js";
 async function capture(
   key: string,
   {
-    answer = "Resumo",
+    answer = JSON.stringify({ blocks: [{ type: "text", text: "Resumo" }] }),
     viewAs = "dev",
     input = {},
   }: { answer?: string; viewAs?: string; input?: object } = {},
 ): Promise<{ requests: string[]; stream: string }> {
   const requests: string[] = [];
-  const respond = memoryResponder({
-    allowSimulatedProfile: true,
-    createModel: (id) =>
-      createChatLanguageModel(id, {
-        source: { OPENAI_API_KEY: "test-only" },
-        fetch: (_url, init) => {
-          requests.push(serializedBody(init?.body));
-          return Promise.resolve(catalogStream(requests.length === 1, { key, answer, input }));
-        },
-      }),
-  });
-  const context = contextFor(staff("SYSTEM_ADMIN"));
-  const response = await respond(context, chatRequest({ question: "Mostre os dados.", viewAs }));
-  const stream = await response.text();
-  assert.match(stream, /"status":"ok"/u);
+  let stream = "";
+  for (const modelId of ["gpt-6-luna", "claude-sonnet-5-5"]) {
+    let first = true;
+    const respond = memoryResponder({
+      allowSimulatedProfile: true,
+      createModel: (id) =>
+        createChatLanguageModel(id, {
+          source: { OPENAI_API_KEY: "test-only", ANTHROPIC_API_KEY: "test-only" },
+          fetch: (_url, init) => {
+            requests.push(serializedBody(init?.body));
+            let response: Response;
+            if (modelId === "gpt-6-luna") response = catalogStream(first, { key, answer, input });
+            else if (first)
+              response = anthropicStream(JSON.stringify({ pedido: { key, input } }), "tool_use");
+            else response = anthropicStream(answer, "end_turn");
+            first = false;
+            return Promise.resolve(response);
+          },
+        }),
+    });
+    const context = contextFor(staff("SYSTEM_ADMIN"));
+    const response = await respond(
+      context,
+      chatRequest({ question: "Mostre os dados.", viewAs, modelId }),
+    );
+    const body = await response.text();
+    assert.match(body, /"status":"ok"/u);
+    stream += body;
+  }
   return { requests, stream };
 }
 
@@ -74,8 +88,8 @@ void it("sends identical provider requests whether a private filter matches or n
   const matching = await capture(receitaAnual.key, { answer });
   previsto = 1;
   const missing = await capture(receitaAnual.key, { answer });
-  assert.equal(matching.requests.length, 2);
-  assert.equal(missing.requests.length, 2);
+  assert.equal(matching.requests.length, 4);
+  assert.equal(missing.requests.length, 4);
   assert.deepEqual(missing.requests, matching.requests);
   assert.match(matching.stream, /"type":"chart"/u);
   assert.doesNotMatch(missing.stream, /"type":"chart"/u);
@@ -224,7 +238,7 @@ void it("keeps school free text out of every offered model result and provider b
     checkEditableLabels(forInterface);
     if (item.dimensions.professor) await checkTeacher(client, key);
     const { requests } = await capture(key);
-    assert.equal(requests.length, 2, key);
+    assert.equal(requests.length, 4, key);
     if (JSON.stringify(forModel).includes(marker)) leaks.push(key + " model");
     if (requests.some((body) => body.includes(marker))) leaks.push(key + " HTTP");
   }
@@ -243,9 +257,12 @@ void it("keeps semester labels local for empty Secretary queries", async (test) 
     const item = CATALOG_ITEMS.find((candidate) => candidate.key === key)!;
     const run = item.run;
     test.mock.method(item, "run", (request: ItemRequest) => run(request, reads));
-    const { stream, requests } = await capture(key, { answer: "Sem dados.", viewAs: "operations" });
+    const { stream, requests } = await capture(key, {
+      answer: JSON.stringify({ blocks: [{ type: "text", text: "Sem dados." }] }),
+      viewAs: "operations",
+    });
     assert.ok(stream.includes(marker));
-    assert.equal(requests.length, 2);
+    assert.equal(requests.length, 4);
     assert.ok(requests[1]?.includes("2026-08-01"));
     assert.ok(!requests.some((body) => body.includes(marker)));
   }
