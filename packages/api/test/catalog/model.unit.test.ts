@@ -299,7 +299,7 @@ void it("isolates calls by answer, identity and client, including failures and d
   const success = await own.run("r1", input);
   assert.equal(success.forInterface.status, "ok");
   assert.deepEqual(validateAnswer(spec, own), { ok: true, spec });
-  await assert.rejects(own.run("r1", input));
+  await assert.rejects(own.run("r1", input), { message: "Identificador de chamada inválido." });
   for (const client of [
     admin,
     catalogClient(sessionFor("SECRETARY", { client: "chat" })),
