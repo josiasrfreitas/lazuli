@@ -41,15 +41,18 @@ function request(model: string, options: Options): Anthropic.MessageCreateParams
       },
     };
   });
+  const toolChoice: Anthropic.ToolChoice = options.prompt.some((message) => message.role === "tool")
+    ? { type: "none" }
+    : { type: "auto", disable_parallel_tool_use: true };
   return {
     model,
     stream: true,
+    output_config: { effort: "low" },
+    thinking: { type: "adaptive", display: "omitted" },
     max_tokens: options.maxOutputTokens,
     system: [{ type: "text", text: instructions, cache_control: { type: "ephemeral" } }],
     messages: messages(options.prompt),
-    ...(tools?.length
-      ? { tools, tool_choice: { type: "auto", disable_parallel_tool_use: true } }
-      : {}),
+    ...(tools?.length ? { tools, tool_choice: toolChoice } : {}),
   };
 }
 
@@ -118,12 +121,30 @@ function finish(usage: Anthropic.Usage | undefined, reason: Anthropic.StopReason
   };
 }
 
+// Claude 5.5 may emit private reasoning blocks even with display omitted.
+// Discard the whole block, including its signature, before building chat history.
+async function* visibleEvents(events: AsyncIterable<Event>): AsyncGenerator<Event, void> {
+  let hidden: number | undefined;
+  for await (const event of events) {
+    if (
+      event.type === "content_block_start" &&
+      (event.content_block.type === "thinking" || event.content_block.type === "redacted_thinking")
+    )
+      hidden = event.index;
+    if ("index" in event && event.index === hidden) {
+      if (event.type === "content_block_stop") hidden = undefined;
+      continue;
+    }
+    yield event;
+  }
+}
+
 async function* parts(events: AsyncIterable<Event>): AsyncGenerator<Part, void> {
   let usage: Anthropic.Usage | undefined;
   let reason: Anthropic.StopReason | null = null;
   const content = new Content();
   yield { type: "stream-start", warnings: [] };
-  for await (const event of events) {
+  for await (const event of visibleEvents(events)) {
     if (event.type === "message_start") usage = event.message.usage;
     if (event.type === "content_block_start") yield content.start(event);
     if (event.type === "content_block_delta") yield content.delta(event);

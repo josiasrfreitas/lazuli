@@ -70,6 +70,13 @@ export function anthropicStream(text: string, reason: string): Response {
         },
       },
     },
+    { type: "content_block_start", index: 1, content_block: { type: "thinking", thinking: "" } },
+    {
+      type: "content_block_delta",
+      index: 1,
+      delta: { type: "signature_delta", signature: "private-fixture-signature" },
+    },
+    { type: "content_block_stop", index: 1 },
     {
       type: "content_block_start",
       index: 0,
