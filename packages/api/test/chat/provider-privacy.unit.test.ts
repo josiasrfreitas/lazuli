@@ -148,11 +148,9 @@ function checkEditableLabels(forInterface: Extract<CatalogResult, { status: "ok"
   }
 }
 
-function checkConfiguredLabels(key: string, forModel: unknown, requests: string[]): void {
+function checkConfiguredLabels(key: string, bodies: string[]): void {
   if (["demanda_por_estagio", "frequencia_turma", "retencao_semestral"].includes(key)) {
-    assert.ok(JSON.stringify(forModel).includes(configured), key);
-    assert.ok(requests[1]?.includes(configured), key);
-    assert.ok(requests[3]?.includes(configured), key);
+    for (const body of bodies) assert.ok(body.includes(configured), key);
   }
 }
 
@@ -246,7 +244,7 @@ void it("keeps school free text out of every offered model result and provider b
     if (item.dimensions.professor) await checkTeacher(client, key);
     const { requests } = await capture(key);
     assert.equal(requests.length, 4, key);
-    checkConfiguredLabels(key, forModel, requests);
+    checkConfiguredLabels(key, [JSON.stringify(forModel), requests[1]!, requests[3]!]);
     if (JSON.stringify(forModel).includes(marker)) leaks.push(key + " model");
     if (requests.some((body) => body.includes(marker))) leaks.push(key + " HTTP");
   }
