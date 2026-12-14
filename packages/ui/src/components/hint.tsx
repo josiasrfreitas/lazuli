@@ -20,7 +20,7 @@ const listeners = new Set<() => void>();
 
 function readStore(): string {
   try {
-    return window.localStorage.getItem(STORAGE_KEY) ?? "";
+    return globalThis.localStorage.getItem(STORAGE_KEY) ?? "";
   } catch {
     return "";
   }
@@ -28,7 +28,7 @@ function readStore(): string {
 
 function seenIds(raw: string): string[] {
   try {
-    const value: unknown = JSON.parse(raw);
+    const value = JSON.parse(raw) as string | number | boolean | object | null;
     return Array.isArray(value)
       ? value.filter((item): item is string => typeof item === "string")
       : [];
@@ -43,10 +43,10 @@ function subscribe(listener: () => void): () => void {
   const onStorage = (event: StorageEvent): void => {
     if (event.key === STORAGE_KEY) listener();
   };
-  window.addEventListener("storage", onStorage);
+  globalThis.addEventListener("storage", onStorage);
   return () => {
     listeners.delete(listener);
-    window.removeEventListener("storage", onStorage);
+    globalThis.removeEventListener("storage", onStorage);
   };
 }
 
@@ -55,7 +55,7 @@ export function markHintSeen(id: string): void {
   const ids = seenIds(readStore());
   if (ids.includes(id)) return;
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify([...ids, id]));
+    globalThis.localStorage.setItem(STORAGE_KEY, JSON.stringify([...ids, id]));
   } catch {
     // Without storage the hint simply stays new; it never blocks the page.
   }
