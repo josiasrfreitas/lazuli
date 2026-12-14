@@ -166,7 +166,6 @@ export function AnalyticsC(props: AltProps): ReactElement {
   return (
     <ListAndDesk
       controls={controls}
-      key={module}
       withPending={false}
       props={props}
       title="Analytics"
