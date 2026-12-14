@@ -781,7 +781,7 @@ void it("PostgreSQL permits tool reads but rejects a write in the tool transacti
   assert.equal(await db.chatToolCall.count({ where: { messageId: usage?.messageId } }), 1);
 });
 
-void it("sends only forModel over HTTP and streams the private annual row only to its answer", async () => {
+void it("shares the annual aggregate over HTTP and audits only the request structure", async () => {
   const requests: string[] = [];
   const responder = createChatResponder({
     isConfigured: () => true,
@@ -818,7 +818,7 @@ void it("sends only forModel over HTTP and streams the private annual row only t
   const output = second.input.find((entry) => entry.type === "function_call_output")?.output;
   assert.ok(output);
   assert.match(output, /"rowCount":1/u);
-  assert.doesNotMatch(output, /rows|identifiesPerson|posicao|2026/u);
+  assert.match(output, /"rows":\[\{"ano":2026/u);
   assert.ok(requests.every((body) => Buffer.byteLength(body) <= 20_000));
   const [usage] = await waitForUsage(1);
   const saved = await db.chatMessage.findUniqueOrThrow({

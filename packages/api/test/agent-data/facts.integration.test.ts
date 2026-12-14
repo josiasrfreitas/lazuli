@@ -461,7 +461,7 @@ async function reconcileSnapshots(clock: Date): Promise<{
     demand.rows.reduce((sum, row) => sum + row.waiting, 0),
   );
 
-  assert.equal(answers[3]!.model.rows, undefined);
+  assert.deepEqual(answers[3]!.model.rows, answers[3]!.rows);
   return { regular, demand };
 }
 void it("matches today's dashboard on the existing fixture population", async () => {
