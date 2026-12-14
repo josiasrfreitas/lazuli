@@ -44,11 +44,7 @@ if (options.includes("--staff")) {
     throw new Error("Conjunto da escola inválido");
   cases.push(...staff);
 }
-const corpus = cases.filter(
-  (scenario) =>
-    !scenario.requiresReceived &&
-    (!scenario.requiresClassTeacher || options.includes("--class-teacher")),
-);
+const corpus = cases.filter((scenario) => !scenario.requiresReceived);
 const allowed = new Set(
   cases.flatMap((scenario) =>
     scenario.accepted.flatMap((expected) => expected.filters?.map((filter) => filter.value) ?? []),

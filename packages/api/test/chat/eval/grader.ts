@@ -21,7 +21,6 @@ export type Question = {
   text: string;
   first: string | null;
   category: string;
-  requiresClassTeacher: boolean;
   requiresReceived?: boolean;
   facts: string[];
   accepted: Plan[];
@@ -36,17 +35,26 @@ export function questions(file = new URL("questions.jsonl", import.meta.url)): Q
     .map((line) => JSON.parse(line) as Question);
 }
 
+// Only the equivalences listed in the evaluation corpus. Other graph paths stay distinct.
+const aliases = new Map([
+  ["origem", "tipo_cobranca"],
+  ["aluno.turma", "turma"],
+  ["aluno.turma.professor", "turma.professor"],
+  ["professor", "turma.professor"],
+]);
+function normalizedCell([field, value]: [string, Row[string]]): [string, Row[string]] {
+  const key = aliases.get(field) ?? field;
+  const teacher = key === "docente_responsavel" || key === "turma.professor";
+  if (teacher && typeof value === "string" && !/^[a-f0-9]{64}$/u.test(value))
+    return [key, createHash("sha256").update(value).digest("hex")];
+  return [key, value];
+}
 export function normalize(rows: Row[]): Row[] {
   return rows.map((row) =>
     Object.fromEntries(
       Object.entries(row)
         .filter(([key]) => !key.endsWith("_id"))
-        .map(([key, value]) => [
-          key === "origem" ? "tipo_cobranca" : key,
-          typeof value === "string" && ["docente_responsavel", "turma.professor"].includes(key)
-            ? createHash("sha256").update(value).digest("hex")
-            : value,
-        ]),
+        .map((entry) => normalizedCell(entry)),
     ),
   );
 }

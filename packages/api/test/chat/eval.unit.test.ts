@@ -61,9 +61,7 @@ void it("reproduz as respostas sintéticas de desenvolvimento pelo chat sem rede
     .split("\n")
     .map((line) => JSON.parse(line) as { id: string; turns: Synthetic[] });
   assert.equal(tapes.length, 70);
-  for (const scenario of cases.filter(
-    (item) => item.split === "dev" && !item.requiresClassTeacher && !item.requiresReceived,
-  )) {
+  for (const scenario of cases.filter((item) => item.split === "dev" && !item.requiresReceived)) {
     const tape = tapes.find((row) => row.id === scenario.id)!.turns;
     const result = await simulate(scenario, tape);
     assert.equal(

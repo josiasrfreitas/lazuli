@@ -104,3 +104,19 @@ void it("cobre desistência, semestre letivo e dependências de caixa", () => {
   assert.deepEqual(item("q057").accepted[0]?.period, { from: "2026-09", to: "2026-11" });
   assert.ok(item("q040").requiresReceived && item("q041").requiresReceived);
 });
+
+void it("habilita os onze casos do portal e reconhece os caminhos equivalentes", () => {
+  const turma = cases.filter((scenario) =>
+    scenario.accepted.some((plan) => plan.groupBy.includes("turma")),
+  );
+  const docente = cases.filter((scenario) =>
+    scenario.accepted.some((plan) => plan.groupBy.includes("turma.professor")),
+  );
+  assert.equal(turma.length + docente.length, 11);
+  assert.ok([...turma, ...docente].every((entry) => !Object.hasOwn(entry, "requiresClassTeacher")));
+  assert.ok(
+    docente.every((entry) =>
+      entry.accepted.some((plan) => plan.groupBy.includes("aluno.turma.professor")),
+    ),
+  );
+});

@@ -57,16 +57,17 @@ de recusa devolvem zero linhas. O nome do docente só entra no gabarito como has
 
 ## Execução manual
 
-Somente após a integração de #410 e autorização para incorrer em custo, disponibilize
+Somente após autorização para incorrer em custo, disponibilize
 `OPENAI_API_KEY` no ambiente e execute o comando abaixo. Para Anthropic use
 `anthropic`, um modelo do catálogo e `ANTHROPIC_API_KEY`. Nunca inclua uma chave nos argumentos.
 
 ```sh
-NODE_ENV=test node --import tsx packages/api/scripts/chat-eval.ts live openai gpt-6-luna --class-teacher --usd=5
+NODE_ENV=test node --import tsx packages/api/scripts/chat-eval.ts live openai gpt-6-luna --usd=5
 ```
 
-Sem `--class-teacher`, as 11 perguntas que dependem de códigos do portal ou de
-`turma.professor` ficam fora da medição. A execução chama o mesmo responder de
+As 11 perguntas de turma e professor estão ativas. O gabarito usa o código do portal e
+aceita os caminhos equivalentes do grafo de #410, incluindo `turma.professor` e
+`aluno.turma.professor`. A execução chama o mesmo responder de
 `POST /api/chat` com o perfil de administração do sistema, persistência da conversa em memória
 e consultas reais. Cada tentativa inicia outra conversa, inclusive para os pares de turnos.
 O orçamento padrão é US$ 5 por execução. Antes de começar cada pergunta o programa
