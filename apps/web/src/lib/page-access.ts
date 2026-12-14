@@ -48,6 +48,7 @@ export const PAGE_ACCESS = {
   "/interessados/[id]": ADMINISTRATIVE,
   "/laboratorio/chat": SYSTEM_ADMIN_ONLY,
   "/laboratorio/chat-elements": SYSTEM_ADMIN_ONLY,
+  "/laboratorio/inicio": SYSTEM_ADMIN_ONLY,
   "/organizacao": ADMINISTRATIVE,
   "/parcelas-a-pagar": requires("expenses"),
   "/pedagogico/analytics": ADMINISTRATIVE,

@@ -1,0 +1,60 @@
+/* Usage ring, as on the chat spike (`packages/ui/src/styles/components/usage-ring.css`): it enters
+   with what holds it, grows slightly on hover or focus of its trigger, and the arc (a circle with
+   pathLength 100, so the dash offset is the share left) draws in from empty and glides to each new
+   value; its tone fades between states. Nothing moves under reduced motion. */
+.ring {
+  transition:
+    opacity var(--lz-duration-base) var(--lz-ease-standard),
+    transform var(--lz-duration-fast) var(--lz-ease-standard);
+}
+
+@starting-style {
+  .ring {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+
+:is(:hover, :focus-visible) > .ring {
+  transform: scale(1.12);
+}
+
+.track {
+  stroke: var(--border-strong);
+}
+
+.arc {
+  stroke-dasharray: 100;
+  transition:
+    stroke-dashoffset var(--lz-duration-slow) var(--lz-ease-standard),
+    stroke var(--lz-duration-slow) var(--lz-ease-standard);
+}
+
+@starting-style {
+  .arc {
+    stroke-dashoffset: 100;
+  }
+}
+
+.arc[data-state="normal"] {
+  stroke: var(--primary);
+}
+
+.arc[data-state="near"] {
+  stroke: var(--warning);
+}
+
+.arc[data-state="reached"] {
+  stroke: var(--destructive);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ring,
+  .arc {
+    transition: none;
+  }
+
+  :is(:hover, :focus-visible) > .ring {
+    transform: none;
+  }
+}
