@@ -126,7 +126,7 @@ export function LabControls({
         </label>
       ) : null}
       <LabeledSelect
-        label={copyPt.inicioLabScenario}
+        label={copyPt.analyticsLabScenario}
         labels={SCENARIO_LABEL}
         onChange={(scenario) => onChange({ scenario })}
         options={SCENARIOS}

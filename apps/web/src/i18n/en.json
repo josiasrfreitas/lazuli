@@ -7639,7 +7639,6 @@
   "inicioLabAlternative": "Composition",
   "inicioLabDecided": "With chat and full access: decided (composition A), no alternatives.",
   "inicioLabPendingScenario": "Scenario pending work: the server does not narrow the preview",
-  "inicioLabScenario": "Scenario",
   "inicioLabScenarioData": "Scenario data (synthetic)",
   "inicioLabTitleShort": "Home laboratory",
   "inicioLabWithAnswers": "With answers",
