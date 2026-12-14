@@ -1,10 +1,6 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 
-import {
-  fictitiousEnrollments,
-  FictitiousEnrollmentPeriodError,
-} from "../../src/chat/fictitious-enrollments.js";
 import { CHAT_MODEL_IDS, chatModelOptions, estimateChatCostUsd } from "../../src/chat/models.js";
 
 void it("prices cached input at the cached rate and reasoning as part of output", () => {
@@ -51,27 +47,6 @@ void it("gives no estimate for a model that is not in the price table", () => {
       outputTokens: 1,
     }),
     null,
-  );
-});
-
-void it("has no fictitious enrollments after the current month and rejects an inverted period", () => {
-  const future = fictitiousEnrollments({
-    startMonth: "2027-01",
-    endMonth: "2027-03",
-    currentMonth: "2026-12",
-  });
-  assert.deepEqual(
-    { months: future.months, total: future.total, rows: future.rows },
-    { months: [], total: 0, rows: [] },
-  );
-  assert.throws(
-    () =>
-      fictitiousEnrollments({
-        startMonth: "2026-06",
-        endMonth: "2026-01",
-        currentMonth: "2026-12",
-      }),
-    FictitiousEnrollmentPeriodError,
   );
 });
 

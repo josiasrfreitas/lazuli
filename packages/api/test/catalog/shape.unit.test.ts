@@ -29,6 +29,7 @@ const CLASS: ResultColumn = {
   name: "turma",
   label: "Turma",
   type: "category",
+  controlled: true,
   identifiesPerson: false,
 };
 const STUDENT: ResultColumn = {

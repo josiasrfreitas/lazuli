@@ -13,8 +13,8 @@ export const retencaoSemestral = defineCatalogItem({
   requires: [],
   period: "semester",
   dimensions: {
-    escola: { label: "Escola", type: "category" },
-    faixa_etaria: { label: "Faixa etária", type: "category" },
+    escola: { label: "Escola", type: "category", source: "controlled" },
+    faixa_etaria: { label: "Faixa etária", type: "category", source: "controlled" },
     professor: {
       label: "Professor",
       type: "text",
@@ -30,7 +30,7 @@ export const retencaoSemestral = defineCatalogItem({
   },
   groupSizeMeasure: "base",
   measures: {
-    anterior: { label: "Anterior", type: "category" },
+    anterior: { label: "Anterior", type: "category", source: "free-text" },
     ate: { label: "Renovações até", type: "date" },
     base: { label: "Base", type: "number" },
     transferencias: { label: "Transferências", type: "number" },

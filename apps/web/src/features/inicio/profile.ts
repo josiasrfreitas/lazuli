@@ -69,6 +69,7 @@ export function hasChat({
 }
 
 export type Suggestion = {
+  item: string;
   question: string;
   module: AnalyticsModule;
   /** The data class the answer needs; `null` when every administrative profile may read it. */
@@ -77,10 +78,26 @@ export type Suggestion = {
 
 /** Starting questions, in display order. A financial one names the class its answer reads. */
 export const SUGGESTIONS: readonly Suggestion[] = [
-  { question: copyPt.inicioSuggestEnrollments, module: "pedagogico", requires: null },
-  { question: copyPt.inicioSuggestRevenue, module: "financeiro", requires: "revenue-totals" },
-  { question: copyPt.inicioSuggestCompare, module: "pedagogico", requires: null },
   {
+    item: "indicadores_pedagogicos",
+    question: copyPt.chatAttendance,
+    module: "pedagogico",
+    requires: null,
+  },
+  {
+    item: "receita_mensal",
+    question: copyPt.chatRevenue,
+    module: "financeiro",
+    requires: "revenue-totals",
+  },
+  {
+    item: "cobertura_indicadores",
+    question: copyPt.inicioSuggestCoverage,
+    module: "pedagogico",
+    requires: null,
+  },
+  {
+    item: "parcelas_vencidas",
     question: copyPt.inicioSuggestOverdue,
     module: "financeiro",
     requires: "contracts-receivables",
@@ -89,6 +106,7 @@ export const SUGGESTIONS: readonly Suggestion[] = [
 
 /** The suggestions a role may have answered: a profile without the class gets none of its kind. */
 export function suggestionsFor(role: StaffRole): Suggestion[] {
+  if (role === "TEACHER") return [];
   return SUGGESTIONS.filter(
     (suggestion) => suggestion.requires === null || hasCapability(role, suggestion.requires),
   );

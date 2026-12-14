@@ -15,7 +15,7 @@ import {
   memoryResponder,
   MEMORY_SESSION_ID,
   readUiChunks,
-  revenueCallStep,
+  toolCallStep,
   scriptedChatModel,
   textStep,
 } from "../support/chat-test-support.js";
@@ -57,7 +57,7 @@ void it("refuses a session id that belongs to another person", async () => {
 void it("tells the browser its session and records the run without the tool's data", async () => {
   const store = memoryChatStore();
   const model = scriptedChatModel([
-    revenueCallStep(SEMESTER, USAGE),
+    toolCallStep(SEMESTER, USAGE),
     textStep("Você não tem permissão para ver esse dado.", USAGE),
   ]);
   const response = await memoryResponder(
@@ -77,7 +77,7 @@ void it("tells the browser its session and records the run without the tool's da
   assert.equal(turn?.simulatedProfile, "operations");
   const record = await waitForRecord(store);
   assert.deepEqual(record.toolCalls, [
-    { toolName: "revenueByMonth", input: SEMESTER, dataClass: "revenue-totals", outcome: "denied" },
+    { toolName: "receita_mensal", input: {}, dataClass: "revenue-totals", outcome: "denied" },
   ]);
   assert.equal(record.text, "Você não tem permissão para ver esse dado.");
   assert.deepEqual(record.prices, { input: 0.1, cachedInput: 0.01, output: 0.5 });

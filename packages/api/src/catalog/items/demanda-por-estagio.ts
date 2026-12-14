@@ -8,7 +8,7 @@ export const demandaPorEstagio = defineCatalogItem({
   provenance: { kind: "mirrors", read: "dashboard.pedagogicalDemand" },
   requires: [],
   period: "semester",
-  dimensions: { estagio: { label: "Estágio", type: "category" } },
+  dimensions: { estagio: { label: "Estágio", type: "category", source: "free-text" } },
   groupBy: { default: ["estagio"], min: 1, max: 1 },
   filters: {},
   measures: {

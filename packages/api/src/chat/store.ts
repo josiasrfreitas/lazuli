@@ -1,7 +1,7 @@
 import type { TransactionClient } from "@lazuli/db";
 import { availableStaffRoles } from "@lazuli/auth/roles";
 import type { Context, StaffUser } from "../trpc/context.js";
-import type { ChatDataClass } from "./access.js";
+import type { JsonValue } from "../catalog/definition.js";
 import { withChatToolRead, type ChatToolRead } from "./tool-read.js";
 import { readHistory } from "./history.js";
 import { readLimits } from "./usage-state.js";
@@ -33,8 +33,8 @@ type StoredDecimal = { toString: () => string } | null;
 /** What the record keeps of one tool call: the request and how it ended, never its result. */
 export type ChatToolCallRecord = {
   toolName: string;
-  input: Record<string, string>;
-  dataClass: ChatDataClass | null;
+  input: Record<string, JsonValue>;
+  dataClass: string | null;
   outcome: "ok" | "denied" | "error";
 };
 

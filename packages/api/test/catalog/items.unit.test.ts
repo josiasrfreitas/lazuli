@@ -145,7 +145,7 @@ void describe("receita_mensal", () => {
           population: "school",
           dimensions: {
             ...monthlyRevenue.dimensions,
-            professor: { label: "Professor", type: "category" },
+            professor: { label: "Professor", type: "category", source: "free-text" },
           },
         }),
       /school/u,
