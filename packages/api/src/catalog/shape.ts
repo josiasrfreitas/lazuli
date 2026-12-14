@@ -1,9 +1,6 @@
 import { civilDateSchema } from "@lazuli/validators";
 import type { AppliedPeriod, CellValue, ColumnType, Row } from "./definition.js";
 
-/** Minimum number of people behind every group before exposing group-level values. */
-export const MODEL_MIN_GROUP_SIZE = 5;
-
 /** The most rows of an aggregated result the model may receive. */
 export const MODEL_ROW_LIMIT = 50;
 const TOP_VALUES = 5;
@@ -135,54 +132,30 @@ function summarizeCells(column: ResultColumn, cells: CellValue[]): ColumnSummary
 
 type ModelResult = {
   aggregated: boolean;
-  population?: "school" | undefined;
-  groupSizeMeasure?: string | undefined;
+  nonAdditive?: readonly string[];
   columns: readonly ResultColumn[];
   rows: readonly Row[];
 };
 
-/** Missing or malformed counts contribute nothing. Without a measure each row counts once. */
-function observations(row: Row, measure: string | undefined): number {
-  if (measure === undefined) return 1;
-  const size = row[measure];
-  return typeof size === "number" && Number.isSafeInteger(size) && size > 0 ? size : 0;
-}
-
 function permitsDetail(result: ModelResult): boolean {
-  return (
-    result.aggregated &&
-    result.groupSizeMeasure !== undefined &&
-    !result.columns.some(privateValues) &&
-    result.rows.every((row) => observations(row, result.groupSizeMeasure) >= MODEL_MIN_GROUP_SIZE)
-  );
+  return result.aggregated && !result.columns.some(privateValues);
 }
 
-/** The school exception applies only to rows, never to summary statistics. */
 export function modelReceivesRows(result: ModelResult): boolean {
-  if (result.rows.length > MODEL_ROW_LIMIT) return false;
-  if (result.population === "school")
-    return result.aggregated && !result.columns.some(privateValues);
-  return permitsDetail(result);
+  return result.rows.length <= MODEL_ROW_LIMIT && permitsDetail(result);
 }
 
-/** Null cells do not contribute observations to a column's sum or mean. */
-function modelColumn(column: ResultColumn, result: ModelResult): ColumnSummary {
-  let count = 0;
-  const cells: CellValue[] = [];
-  let nulls = 0;
-  for (const row of result.rows) {
-    const cell = modelCell(column, row[column.name]);
-    cells.push(cell);
-    if (cell === null) nulls++;
-    else count += observations(row, result.groupSizeMeasure);
+function modelColumn(
+  column: ResultColumn,
+  result: ModelResult & { detail: boolean },
+): ColumnSummary {
+  const summary = summarizeColumn(column, result.rows);
+  if (!result.detail) return { label: column.label, type: column.type, nulls: summary.nulls };
+  if (result.nonAdditive?.includes(column.name)) {
+    delete summary.sum;
+    delete summary.mean;
   }
-  if (count < MODEL_MIN_GROUP_SIZE) return { label: column.label, type: column.type, nulls };
-  return summarizeCells(column, cells);
-}
-
-function totalsOnly(summary: ColumnSummary): ColumnSummary {
-  const { min: _min, max: _max, top: _top, ...totals } = summary;
-  return totals;
+  return summary;
 }
 
 /** Summaries always cover all rows, so a top-one request cannot isolate a teacher's metrics. */
@@ -193,13 +166,14 @@ export function modelView(
     limit?: number;
   },
 ): ModelView {
-  const columns = result.columns.map((column) => modelColumn(column, result));
+  const projection = { ...result, detail: permitsDetail(result) };
+  const columns = result.columns.map((column) => modelColumn(column, projection));
   const view: ModelView = {
     item: result.item,
     period: modelPeriod(result.period),
     rowCount: result.rows.length,
     truncated: result.limit !== undefined && result.limit < result.rows.length,
-    columns: permitsDetail(result) ? columns : columns.map((column) => totalsOnly(column)),
+    columns,
   };
   if (modelReceivesRows(result)) {
     view.rows = result.rows

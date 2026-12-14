@@ -19,7 +19,6 @@ export const coberturaIndicadores = defineCatalogItem({
   },
   groupBy: { default: ["faixa_etaria"], min: 1, max: 1 },
   filters: {},
-  groupSizeMeasure: "alunos",
   measures: {
     alunos: { label: "Alunos", type: "number" },
     com_chamada: { label: "Com chamada", type: "number" },

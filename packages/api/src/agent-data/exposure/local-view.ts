@@ -2,7 +2,7 @@ import type { AppliedPeriod, Row } from "../../catalog/definition.js";
 import { MAX_GROUPS } from "../../catalog/datasets/receivables.js";
 import type { CatalogResult } from "../../catalog/run.js";
 import { calculations } from "../query/calculations.js";
-import { MODEL_MIN_GROUP_SIZE, modelView, type ResultColumn } from "../../catalog/shape.js";
+import { modelView, type ResultColumn } from "../../catalog/shape.js";
 import { canonical, type FactRequest } from "../query/request.js";
 import { dimensions } from "../semantic/dimensions.js";
 import { measures, type FactMeasure } from "../semantic/facts/index.js";
@@ -24,6 +24,7 @@ function columnsFor(input: FactRequest): ResultColumn[] {
       label: field.label,
       type: dimensionType(name, field.localOnly),
       identifiesPerson: field.localOnly,
+      ...(!field.localOnly && name !== "mes" ? { controlled: true as const } : {}),
     });
     if (field.localOnly)
       columns.push({
@@ -77,43 +78,27 @@ export function projectFacts(input: FactRequest, all: Row[]): CatalogResult {
   const rows = all
     .slice(0, input.limit)
     .map((row) => Object.fromEntries(columns.map(({ name }) => [name, row[name] ?? null])));
-  const safe = canExpose(input, all);
+  const safe =
+    input.filters.length === 0 &&
+    !input.period &&
+    !columns.some((column) => column.identifiesPerson);
   const model = modelView({
     item,
     period,
-    columns: columns.filter(
-      (column) =>
-        !column.identifiesPerson && !analysis.formulas.some((entry) => entry.name === column.name),
-    ),
+    columns: columns.filter((column) => !column.identifiesPerson),
+    nonAdditive: [
+      ...metrics
+        .filter(({ aggregation }) => aggregation !== "sum" && aggregation !== "count")
+        .map(({ name }) => name),
+      ...analysis.formulas.map(({ name }) => name),
+    ],
     rows: safe ? all : [],
     limit: input.limit,
-    groupSizeMeasure: "_size",
     aggregated: safe,
   });
   return { status: "ok", item, period, columns, rows, model, analysis };
 }
 
-function canExpose(input: FactRequest, all: Row[]): boolean {
-  // Windows can include suppressed groups. Keep them and all private axes local.
-  return (
-    input.filters.length === 0 &&
-    !input.period &&
-    !input.expressions &&
-    !input.measures.includes("parcela.ticket") &&
-    (input.groupBy.length === 0 ||
-      input.measures.every(
-        (name) => measures.find((metric) => metric.name === name)?.aggregation !== "count_distinct",
-      )) &&
-    input.groupBy.every((name) => name === "mes") &&
-    all.length > 0 &&
-    all.every(
-      (row) =>
-        typeof row._size === "number" &&
-        Number.isSafeInteger(row._size) &&
-        row._size >= MODEL_MIN_GROUP_SIZE,
-    )
-  );
-}
 function displayUnit(
   unit: FactMeasure["unit"] | "money_per_person" | "scalar",
 ): FactMeasure["unit"] {

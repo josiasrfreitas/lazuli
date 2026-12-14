@@ -253,9 +253,11 @@ async function executeItem(
     model: modelView({
       item: item.key,
       period: output.period,
-      aggregated: groupBy.length > 0,
-      population: item.population,
-      groupSizeMeasure: item.groupSizeMeasure,
+      aggregated:
+        (groupBy.length > 0 || item.scalar === true) &&
+        !Object.keys(input.filters ?? {}).some(
+          (name) => item.dimensions[name]?.identifiesPerson === true,
+        ),
       limit: rows.length,
       columns,
       rows: all,

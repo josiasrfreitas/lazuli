@@ -501,17 +501,13 @@ void it("computes raw aggregates before joins and windows after aggregation", as
 void it("keeps private student groups byte-identical to an empty database for the model", async () => {
   const input = {
     dataset: "recebiveis",
-    period,
     groupBy: ["aluno"],
     measures: ["chamada.frequencia", "parcela.previsto"],
   };
   const observe = async (expected: number): Promise<string> => {
     const store = memoryChatStore();
     const model = scriptedChatModel([
-      datasetStep(
-        { period, groupBy: input.groupBy, measures: input.measures },
-        { input: 10, output: 5 },
-      ),
+      datasetStep({ groupBy: input.groupBy, measures: input.measures }, { input: 10, output: 5 }),
     ]);
     const views: string[] = [];
     store.dataset = async (staffUser, raw) => {
@@ -535,3 +531,28 @@ void it("keeps private student groups byte-identical to an empty database for th
   await seed(4);
   assert.equal(await observe(4), empty);
 });
+
+void it("keeps one-class aggregates identical across databases with different identities and notes", async () => {
+  const first = await observeClass("Observação privada A");
+  const second = await observeClass("Observação privada B");
+  assert.notEqual(first.id, second.id);
+  assert.deepEqual(first.model, second.model);
+});
+
+async function observeClass(
+  notes: string,
+): Promise<{ id: string; model: Awaited<ReturnType<typeof run>>["model"] }> {
+  const { orders } = await seed(1);
+  const id = orders[0]!.studentIds[0]!;
+  await db.student.update({ where: { id }, data: { notes } });
+  const result = await run({
+    dataset: "recebiveis",
+    groupBy: ["turma"],
+    measures: ["chamada.marcacoes"],
+  });
+  assert.deepEqual(result.model.rows, [
+    { turma: "Turma " + TEST_PREFIX + "Fatos", "chamada.marcacoes": 3 },
+  ]);
+  assert.ok(!JSON.stringify(result.model).includes(notes));
+  return { id, model: result.model };
+}

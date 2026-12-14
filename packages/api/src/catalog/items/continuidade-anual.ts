@@ -11,7 +11,7 @@ export const continuidadeAnual = defineCatalogItem({
   dimensions: {},
   groupBy: { default: [], min: 0, max: 0 },
   filters: { ano: { label: "Ano (AAAA)" } },
-  groupSizeMeasure: "elegiveis",
+  scalar: true,
   measures: {
     elegiveis: { label: "Elegíveis", type: "number" },
     matriculados: { label: "Matriculados", type: "number" },

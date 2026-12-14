@@ -8,10 +8,9 @@ export const perdasPeriodo = defineCatalogItem({
   provenance: { kind: "new-pending", read: "dashboard.schoolRetention" },
   requires: [],
   period: "none",
-  dimensions: { periodo: { label: "Período", type: "category", source: "free-text" } },
+  dimensions: { periodo: { label: "Período", type: "category", source: "controlled" } },
   groupBy: { default: ["periodo"], min: 1, max: 1 },
   filters: { ano: { label: "Ano (AAAA)" } },
-  groupSizeMeasure: "base",
   measures: {
     base: { label: "Base", type: "number" },
     perdas: { label: "Perdas", type: "number" },

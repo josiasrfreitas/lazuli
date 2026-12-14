@@ -67,8 +67,8 @@ void it("uses the full groups before limit and never projects the hidden payer c
   const mixed = projectDataset(input, rows);
   assert.equal(mixed.status, "ok");
   assert.deepEqual(mixed.rows, five.rows);
-  assert.equal(mixed.model.rows, undefined);
-  assert.equal(mixed.model.columns[1]!.sum, undefined);
+  assert.deepEqual(mixed.model.rows, mixed.rows);
+  assert.equal(mixed.model.columns[1]!.sum, 130);
 });
 
 void it("exports one dataset entry and requires a timed read-only transaction before ledger access", async () => {
@@ -111,9 +111,9 @@ void it("exports one dataset entry and requires a timed read-only transaction be
   );
 });
 
-void it("documents that the group threshold alone permits differences across snapshots", () => {
+void it("shows exact scalar totals across snapshots", () => {
   const request = requestSchema.parse({ ...base, groupBy: [] });
-  const first = projectDataset(request, [{ saldo: 500, pagadores: 5 }]);
+  const first = projectDataset(request, [{ saldo: 500, pagadores: 1 }]);
   const later = projectDataset(request, [{ saldo: 600, pagadores: 6 }]);
   assert.equal(first.status, "ok");
   assert.equal(later.status, "ok");

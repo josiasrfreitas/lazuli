@@ -53,14 +53,6 @@ function derivedProblem(item: CatalogItem): string | false {
   );
 }
 
-function groupSizeProblem(item: CatalogItem): string | false {
-  return (
-    item.groupSizeMeasure !== undefined &&
-    item.measures[item.groupSizeMeasure]?.type !== "number" &&
-    "group size must name a numeric measure"
-  );
-}
-
 function declarationProblems(item: CatalogItem): string[] {
   const dimensions = Object.keys(item.dimensions);
   const problems = [
@@ -72,7 +64,6 @@ function declarationProblems(item: CatalogItem): string[] {
     (item.groupBy.default.length < item.groupBy.min ||
       item.groupBy.default.length > item.groupBy.max) &&
       "default groupBy outside min/max",
-    groupSizeProblem(item),
     derivedProblem(item),
     item.provenance.kind === "new-validated" &&
       !/^\d{4}-\d{2}-\d{2}$/u.test(item.provenance.validatedOn) &&

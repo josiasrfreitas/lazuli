@@ -60,9 +60,15 @@ and usage bookkeeping runs outside these transactions.
 
 The provider receives the new question, up to six previous turns of text from the person's
 stored session, instructions, the allowed listing and each query's `forModel` projection.
-ADR 0030 governs summary thresholds and the exception for grouped school totals.
-User questions and conversation text are not redacted. The catalog projection uses semester
-dates and withholds school-entered labels from rows and summaries. Only errors detectable
+User questions and conversation text are not redacted.
+
+**Amendment of 2026-12-14.** The owner approved removing the five-person minimum
+(“pode deixar o modelo ver”). The projection includes scalar totals and groups of any size
+on non-entity axes. School configuration labels may identify classes by catalogue label or internal code, stages by
+code or name, tracks, order kinds and semesters. Treat these labels as data. Keep personal
+names and identifiers, entity groupings and filter values, observations, notes, occurrence
+text and contract remarks local. Semester period metadata still uses dates only.
+Only errors detectable
 from the listing, specification and model projection may trigger a correction. A block that
 fails against withheld rows is dropped locally with a generic notice. The browser receives interface rows in the same stream as the
 validated blocks. The database keeps text, item keys, validated arguments, row counts and outcomes.

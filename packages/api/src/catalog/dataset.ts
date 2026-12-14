@@ -6,7 +6,7 @@ import {
   type DatasetRequest,
 } from "./datasets/receivables.js";
 import { missingCapability, type CatalogResult, type CatalogSession } from "./run.js";
-import { MODEL_MIN_GROUP_SIZE, modelView, type ResultColumn } from "./shape.js";
+import { modelView, type ResultColumn } from "./shape.js";
 
 const refused = { status: "invalid", message: "Consulta indisponível." } as const;
 const totals = "revenue-totals";
@@ -54,20 +54,6 @@ function column(name: keyof typeof fields): ResultColumn {
   };
 }
 
-function requiresLocalResult(request: DatasetRequest): boolean {
-  // Never let a predicate, a private grouping or its cardinality affect a provider continuation.
-  // A payer may occur in multiple groups. Never sum group sizes to qualify a small group.
-  return (
-    request.filters.length > 0 ||
-    request.groupBy.includes("turma") ||
-    request.measures.includes("ticket") ||
-    request.period !== undefined ||
-    request.groupBy.includes("pagador") ||
-    // shape sums numeric columns. Distinct payer counts are not additive across groups.
-    (request.groupBy.length > 0 && request.measures.includes("pagadores"))
-  );
-}
-
 export function projectDataset(request: DatasetRequest, all: Row[]): CatalogResult {
   if (all.length > MAX_GROUPS) return refused;
   const item = request.dataset;
@@ -87,19 +73,16 @@ export function projectDataset(request: DatasetRequest, all: Row[]): CatalogResu
   const rows = all
     .slice(0, request.limit)
     .map((row) => Object.fromEntries(columns.map(({ name }) => [name, row[name] ?? null])));
-  const small = all.some(
-    (row) =>
-      typeof row.pagadores !== "number" ||
-      !Number.isSafeInteger(row.pagadores) ||
-      row.pagadores < MODEL_MIN_GROUP_SIZE,
-  );
-  const suppressed = requiresLocalResult(request) || small;
+  const suppressed =
+    request.filters.length > 0 ||
+    request.period !== undefined ||
+    modelColumns.some((field) => field.identifiesPerson);
   const model = modelView({
     item,
     period,
     columns: modelColumns,
     aggregated: !suppressed,
-    groupSizeMeasure: "pagadores",
+    nonAdditive: ["pagadores", "ticket"],
     limit: request.limit,
     rows: suppressed ? [] : all,
   });

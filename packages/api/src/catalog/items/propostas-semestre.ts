@@ -11,7 +11,7 @@ export const propostasSemestre = defineCatalogItem({
   dimensions: {},
   groupBy: { default: [], min: 0, max: 0 },
   filters: {},
-  groupSizeMeasure: "cadastrados",
+  scalar: true,
   measures: {
     propostos: { label: "Propostos", type: "number" },
     cadastrados: { label: "Cadastrados", type: "number" },

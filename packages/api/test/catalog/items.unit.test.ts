@@ -83,7 +83,7 @@ void describe("indicadores_pedagogicos", () => {
     assert.equal(result.model.rows, undefined);
     assert.equal(result.model.rowCount, 2);
     const students = result.model.columns.find((column) => column.name === "alunos");
-    assert.equal(students?.mean, 10);
+    assert.equal(students?.mean, undefined);
     assert.equal(students?.min, undefined);
     assert.equal(students?.max, undefined);
   });
@@ -113,7 +113,7 @@ void describe("indicadores_pedagogicos", () => {
 });
 
 void describe("receita_mensal", () => {
-  void it("sends monthly school revenue rows while suppressing short-period summaries", async () => {
+  void it("sends monthly school revenue rows with short-period summaries", async () => {
     const result = await runCatalogKey(session("ADMIN", "chat"), {
       key: "receita_mensal",
       input: { period: { from: "2026-01", to: "2026-02" } },
@@ -122,7 +122,7 @@ void describe("receita_mensal", () => {
     if (result.status !== "ok") return;
     assert.equal(result.rows.length, 2);
     assert.deepEqual(result.model.rows, result.rows);
-    assert.deepEqual(result.model.columns[1], { label: "Previsto", type: "money", nulls: 0 });
+    assert.equal(typeof result.model.columns[1]?.sum, "number");
   });
 
   void it("rejects a person column on a school-wide item", () => {
@@ -510,6 +510,8 @@ void it("movimento_escolar preserves the procedure values", async () => {
 void it("pendencias_escola preserves the procedure values", async () => {
   const admin = session("SYSTEM_ADMIN");
   const result = await runCatalogKey(admin, { key: "pendencias_escola" });
+  assert.equal(result.status, "ok");
+  assert.deepEqual(result.model.rows, result.rows);
   assert.equal(admin.calls.at(-1)?.path, "dashboard.home");
   assert.deepEqual(result.status === "ok" && result.rows[0], {
     fila: "Aulas",
@@ -706,8 +708,8 @@ void it("medias_turma preserves the procedure values", async () => {
   });
 });
 
-void it("uses distinct overdue payers to guard the balance at the five-person boundary", async () => {
-  for (const overduePayers of [4, 5]) {
+void it("shares the overdue balance even for a single payer", async () => {
+  for (const overduePayers of [1, 4]) {
     const { reads } = recordingReads({
       ...CANNED,
       "finance.analytics": () => ({ asOf: "2026-12-13", overdueCents: 2222, overduePayers }),
@@ -719,21 +721,18 @@ void it("uses distinct overdue payers to guard the balance at the five-person bo
     if (result.status !== "ok") return;
     const balance = result.model.columns.find((column) => column.label === "Saldo");
     assert.ok(balance);
-    assert.deepEqual(result.model.rows, overduePayers === 5 ? result.rows : undefined);
-    assert.equal(balance.sum, overduePayers === 5 ? 22.22 : undefined);
-    assert.equal(balance.min, overduePayers === 5 ? 22.22 : undefined);
+    assert.deepEqual(result.model.rows, result.rows);
+    assert.equal(balance.sum, 22.22);
+    assert.equal(balance.min, 22.22);
   }
 });
 
-void it("keeps the ungrouped school snapshot and the four aging buckets out of model rows", async () => {
+void it("shares school snapshots and small groups", async () => {
   for (const key of ["posicao_recebiveis", "atraso_por_faixa", "receita_anual"]) {
     const result = await runCatalogKey(session("ADMIN", "chat"), { key });
     assert.equal(result.status, "ok");
     if (result.status !== "ok") return;
-    assert.equal(result.model.rows, undefined);
-    assert.ok(
-      result.model.columns.every((column) => column.sum === undefined && column.mean === undefined),
-    );
+    assert.deepEqual(result.model.rows, result.rows);
   }
 });
 
@@ -758,7 +757,7 @@ void it("limits expense rows after shares and keeps suppliers out of the model",
     assert.equal(result.status, "ok");
     if (result.status !== "ok") return;
     assert.deepEqual(result.rows, [expected]);
-    assert.equal(result.model.rows, undefined);
+    assert.deepEqual(result.model.rows, key === "posicao_a_pagar" ? result.rows : undefined);
     assert.ok(!JSON.stringify(result.model).includes("Fornecedor Teste"));
   }
 });

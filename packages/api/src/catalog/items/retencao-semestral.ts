@@ -28,9 +28,8 @@ export const retencaoSemestral = defineCatalogItem({
     faixa_etaria: { label: "Faixa etária", values: ages },
     ate: { label: "Renovações até (AAAA-MM-DD)" },
   },
-  groupSizeMeasure: "base",
   measures: {
-    anterior: { label: "Anterior", type: "category", source: "free-text" },
+    anterior: { label: "Anterior", type: "category", source: "controlled" },
     ate: { label: "Renovações até", type: "date" },
     base: { label: "Base", type: "number" },
     transferencias: { label: "Transferências", type: "number" },

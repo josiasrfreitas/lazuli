@@ -127,22 +127,14 @@ void it("redacts denials for gated filters", async () => {
   assert.deepEqual(result.forModel, { code: "denied", message: "Consulta não autorizada." });
 });
 
-void it("keeps small groups on the interface and delegates school rows to the catalog", async () => {
-  const item = {
-    ...pendingItem,
-    provenance: personLevelItem.provenance,
-    groupSizeMeasure: "alunos",
-  };
-  for (const population of [undefined, "school"] as const) {
-    const client = catalogClient(
-      sessionFor("ADMIN", { client: "chat", items: [population ? { ...item, population } : item] }),
-    );
-    const { forModel, forInterface } = await runQueryTool(client, { key: item.key, input: {} });
-    assert.equal(forInterface.status, "ok");
-    assert.deepEqual(forInterface.rows, [{ turma: "E1", alunos: 3 }]);
-    assert.deepEqual(forModel, forInterface.model);
-    assert.equal("rows" in forModel, Boolean(population));
-  }
+void it("sends a three-student class through the model tool", async () => {
+  const item = { ...pendingItem, provenance: personLevelItem.provenance };
+  const client = catalogClient(sessionFor("ADMIN", { client: "chat", items: [item] }));
+  const { forModel, forInterface } = await runQueryTool(client, { key: item.key, input: {} });
+  assert.equal(forInterface.status, "ok");
+  assert.deepEqual(forInterface.rows, [{ turma: "E1", alunos: 3 }]);
+  assert.deepEqual(forModel, forInterface.model);
+  assert.deepEqual(forInterface.model.rows, forInterface.rows);
 });
 
 void it("pins the instruction text", () => {

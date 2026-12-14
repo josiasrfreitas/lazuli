@@ -13,7 +13,6 @@ export const indicadoresDocente = defineCatalogItem({
   filters: {
     professor: { label: "Identificador do docente (UUID)", requires: ["teacher-performance"] },
   },
-  groupSizeMeasure: "alunos",
   measures: {
     inicio: { label: "Início", type: "date" },
     fim: { label: "Fim", type: "date" },

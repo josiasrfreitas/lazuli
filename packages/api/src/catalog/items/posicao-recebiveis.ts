@@ -12,6 +12,7 @@ export const posicaoRecebiveis = defineCatalogItem({
   groupBy: { default: [], min: 0, max: 0 },
   filters: {},
   // One school-wide snapshot across all payers, without dimensions or filters.
+  scalar: true,
   population: "school",
   measures: {
     previsto: { label: "Previsto", type: "money" },

@@ -8,7 +8,7 @@ export const mediasTurma = defineCatalogItem({
   provenance: { kind: "new-pending", read: "classes.rosterAverages" },
   requires: [],
   period: "none",
-  dimensions: { turma: { label: "Turma", type: "category", source: "free-text" } },
+  dimensions: { turma: { label: "Turma", type: "category", source: "controlled" } },
   groupBy: { default: ["turma"], min: 1, max: 1 },
   filters: { turma: { label: "Nome exato da turma" } },
   measures: {

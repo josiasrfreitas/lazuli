@@ -11,7 +11,7 @@ export const resumoAdministrativo = defineCatalogItem({
   dimensions: {},
   groupBy: { default: [], min: 0, max: 0 },
   filters: {},
-  groupSizeMeasure: "ativos",
+  scalar: true,
   measures: {
     ativos: { label: "Alunos ativos", type: "number" },
     novos: { label: "Novos", type: "number" },
