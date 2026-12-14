@@ -23,6 +23,13 @@ function groups(request: FactRequest): Map<string, RawBuilder<string>> {
   }
   return result;
 }
+function schoolAtEvent(fact: Fact): ReturnType<typeof classAtDate> {
+  if (fact.name === "rematricula") {
+    return classAtDate(sql<Date>`event.origin_end`, sql`e.id=any(event.enrollment_ids)`);
+  }
+  return classAtDate();
+}
+
 function aggregate(
   fact: Fact,
   scope: Scope & { partials: NonNullable<ReturnType<typeof calculations>>["partials"] },
@@ -54,10 +61,8 @@ function aggregate(
     );
   const group = columns.length > 0 ? sql`group by ${sql.join([...dimensions.values()])}` : sql``;
   const source = fact.source(scope);
-  const day = fact.name === "rematricula" ? sql<Date>`event.origin_end` : undefined;
-  const membership = fact.name === "rematricula" ? sql`e.id=any(event.enrollment_ids)` : undefined;
   const school = needsClass(fact, dimensions)
-    ? sql`cross join lateral (${classAtDate(day, membership)}) school`
+    ? sql`cross join lateral (${schoolAtEvent(fact)}) school`
     : sql``;
   return sql<Row>`
     select ${sql.join([...columns, ...projection])}
