@@ -373,7 +373,9 @@
 @media (max-width: 40rem) {
   .dialogHeading :global([data-slot="stepper"]) {
     display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: 0.75fr 1.05fr 1.3fr 1fr 1fr;
+    justify-self: stretch;
+    gap: 0.25rem;
   }
   .dialogHeading :global([data-slot="stepper-step"]) {
     justify-content: center;

@@ -77,6 +77,8 @@
 @media (max-width: 900px) {
   .documentLayout[data-open="true"] {
     flex-direction: column;
+    margin-inline: -1.5rem;
+    padding-inline: 1.5rem;
     overflow-y: auto;
   }
   .documentLayout[data-open="true"] > :first-child {
