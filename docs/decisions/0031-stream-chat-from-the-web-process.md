@@ -97,7 +97,7 @@ awaiting it, and keep PostgreSQL read-only enforcement independent of the prompt
 
 Let the assistant correct its own analytical request once synchronously when the catalog
 detects a structural error before reading data. Eligible errors are unknown axes or paths,
-a measure incompatible with a fact, a missing required axis, invalid periods, more than six
+an unknown measure or one incompatible with a fact, a missing required axis, invalid periods, more than six
 axes or a requested limit above 500 groups. Only a completed pre-read rejection can release
 the claim for a corrected request. Audit both attempts using structure only. Send the closed
 catalog reason without rejected arguments and render the corrected table locally or show the

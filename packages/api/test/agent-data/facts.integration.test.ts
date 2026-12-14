@@ -674,7 +674,7 @@ async function observeClass(
 }
 
 async function assertClassAttributes(classId: string, stageId: string): Promise<void> {
-  const attributes = async () => {
+  const attributes = async (): Promise<Awaited<ReturnType<typeof run>>["rows"]> => {
     const groupBy = [
       "turma.professor",
       "turma.estagio",
@@ -693,7 +693,9 @@ async function assertClassAttributes(classId: string, stageId: string): Promise<
       rows.reduce((sum, row) => sum + Number(row["parcela.previsto"]), 0),
       1000,
     );
-    return rows.toSorted((a, b) => Number(a["parcela.previsto"]) - Number(b["parcela.previsto"]));
+    return rows.toSorted(
+      (left, right) => Number(left["parcela.previsto"]) - Number(right["parcela.previsto"]),
+    );
   };
   const same = await attributes();
   assert.equal(same.length, 1);
@@ -726,5 +728,6 @@ async function assertClassAttributes(classId: string, stageId: string): Promise<
     data: { name: TEST_PREFIX + "Outra", productLineId: track.productLineId, status: "ACTIVE" },
   });
   await db.stage.update({ where: { id: stage.id }, data: { trackId: otherTrack.id } });
-  assert.equal((await attributes())[0]?.["turma.estagio.trilha"], "Várias trilhas");
+  const [different] = await attributes();
+  assert.equal(different?.["turma.estagio.trilha"], "Várias trilhas");
 }

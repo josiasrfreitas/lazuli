@@ -66,7 +66,7 @@ function explainAxes(
   if (measures.includes("ticket") && !groupBy.includes("mes"))
     return rejection("measure_needs_axis");
   if (measures.some((name) => !fields.some((field) => field.name === name)))
-    return rejection("not_permitted");
+    return rejection("invalid_measure");
   const selected = sources.filter((source) =>
     source.measures.some((metric) => measures.includes(metric.name)),
   );
@@ -99,13 +99,25 @@ export function canReformulate(access: StaffUser, input: JsonValue): boolean {
   if (!input || typeof input !== "object" || Array.isArray(input)) return false;
   const { measures, groupBy, filters } = input;
   if (!Array.isArray(measures) || !Array.isArray(groupBy)) return false;
+  if (measures.some((name) => typeof name !== "string")) return false;
   const payerAxes = new Set(["pagador", "pagador_contrato", ...pathsFor(["pagador_contrato"])]);
   const probe = {
     dataset: "recebiveis",
-    measures: measures.map((name) => (name === "ticket" ? "parcela.ticket" : name)),
     groupBy: groupBy.filter((name) => typeof name === "string" && payerAxes.has(name)),
     ...(filters === undefined ? {} : { filters }),
   };
-  const parsed = validateFacts({ staffUser: access, client: "chat" }, probe);
-  return !!parsed && parsed.filters.every((filter) => filter.column !== "pagador");
+  const known = measures
+    .map((name) => (name === "ticket" ? "parcela.ticket" : name))
+    .filter((name) => knownMeasures.some((metric) => metric.name === name));
+  // An unknown name grants nothing. Check that a listed replacement could pass
+  // the original filter and payer restrictions without dropping any known measure.
+  const candidates =
+    known.length > 0 ? [known] : available(access).fields.map((field) => [field.name]);
+  return candidates.some((candidate) => {
+    const parsed = validateFacts(
+      { staffUser: access, client: "chat" },
+      { ...probe, measures: candidate },
+    );
+    return !!parsed && parsed.filters.every((filter) => filter.column !== "pagador");
+  });
 }

@@ -9,14 +9,24 @@ export function joinClassAttributes(
   return sql`
     cross join lateral (
       select case when count(*)=0 then 'Sem turma (sem professor)'
-        when count(*)>1 then 'Várias turmas'
+        when count(distinct coalesce(u.id::text,''))>1 then 'Vários professores'
         else coalesce(min(u.name),'Sem professor') end professor,
-        case when count(*)=1 then coalesce(min(u.id::text),'') else '' end professor_id,
-        case count(*) when 0 then 'Sem turma' when 1 then min(p.name) else 'Várias turmas' end semestre,
-        case count(*) when 0 then 'Sem turma' when 1 then min(case when c.format='ONLINE' then 'On-line' else 'Presencial' end) else 'Várias turmas' end formato,
-        case count(*) when 0 then 'Sem turma' when 1 then coalesce(min(slots.label),'Sem horário') else 'Várias turmas' end horario,
-        case count(*) when 0 then 'Sem turma' when 1 then coalesce(min(st.internal_code),'Sem estágio') else 'Várias turmas' end estagio,
-        case count(*) when 0 then 'Sem turma' when 1 then coalesce(min(t.name),'Sem trilha') else 'Várias turmas' end trilha
+        case when count(distinct coalesce(u.id::text,''))=1 then coalesce(min(u.id::text),'') else '' end professor_id,
+        case when count(*)=0 then 'Sem turma'
+          when count(distinct p.id)>1 then 'Vários semestres'
+          else min(p.name) end semestre,
+        case when count(*)=0 then 'Sem turma'
+          when count(distinct c.format)>1 then 'Vários formatos'
+          else min(case when c.format='ONLINE' then 'On-line' else 'Presencial' end) end formato,
+        case when count(*)=0 then 'Sem turma'
+          when count(distinct coalesce(slots.label,''))>1 then 'Vários horários'
+          else coalesce(min(slots.label),'Sem horário') end horario,
+        case when count(*)=0 then 'Sem turma'
+          when count(distinct coalesce(st.id::text,''))>1 then 'Vários estágios'
+          else coalesce(min(st.internal_code),'Sem estágio') end estagio,
+        case when count(*)=0 then 'Sem turma'
+          when count(distinct coalesce(t.id::text,''))>1 then 'Várias trilhas'
+          else coalesce(min(t.name),'Sem trilha') end trilha
       from "Class" c join "Semester" p on p.id=c.semester_id
       left join "Stage" st on st.id=c.shared_stage_id
       left join "Track" t on t.id=st.track_id
