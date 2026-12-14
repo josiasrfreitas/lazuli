@@ -7,11 +7,15 @@ import { canonical, type FactRequest } from "./request.js";
 type PartialColumn = { measure: FactMeasure; expression: ReturnType<typeof sql>; name: string };
 const partitions = new Map([
   ["aluno", "aluno_id"],
+  ["docente_responsavel", "docente_responsavel_id"],
   ["pagador", "pagador_id"],
   ["estagio", "stage_id"],
   ["trilha", "track_id"],
 ]);
 const raw = {
+  "pendencia.total": null,
+  "pendencia.dias_abertos": sql`event.days`,
+  "pendencia.alunos_afetados": sql`event.student_id`,
   "parcela.previsto": sql`event.previsto`,
   "parcela.saldo": sql`event.saldo`,
   "parcela.parcelas": sql`event.installment_id`,

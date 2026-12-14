@@ -31,6 +31,39 @@ export const forms = [
 const measure = names(measures);
 const unique = (items: string[]): boolean => new Set(items).size === items.length;
 const maxFilters = 2;
+const pendingFilter = z.union([
+  z
+    .object({ column: z.literal("grupo"), operator: z.literal("eq"), value: z.string().min(1) })
+    .strict(),
+  z
+    .object({
+      column: z.literal("urgencia"),
+      operator: z.literal("eq"),
+      value: z.enum(["Crítica", "Atenção", "Informativa", "Tranquila"]),
+    })
+    .strict(),
+  z
+    .object({
+      column: z.literal("idade_faixa"),
+      operator: z.literal("eq"),
+      value: z.enum(["0–7", "8–30", "31–90", "91+", "Sem data"]),
+    })
+    .strict(),
+  z
+    .object({
+      column: z.literal("dias_abertos"),
+      operator: z.literal("gt"),
+      value: z.number().int().nonnegative(),
+    })
+    .strict(),
+  z
+    .object({
+      column: z.literal("vencimento_mes"),
+      operator: z.literal("eq"),
+      value: z.string().regex(/^\d{4}-(?:0[1-9]|1[0-2])$/u),
+    })
+    .strict(),
+]);
 export const schema = z
   .object({
     facts: z.array(names(facts)).min(1).max(facts.length).refine(unique).optional(),
@@ -45,7 +78,7 @@ export const schema = z
       .refine((keys) => unique(keys.map((key) => canonical(key)))),
     period: monthRange.optional(),
     filters: z
-      .array(receivables.filters)
+      .array(z.union([receivables.filters, pendingFilter]))
       .max(maxFilters)
       .refine((items) => unique(items.map((item) => item.column)))
       .default([]),
