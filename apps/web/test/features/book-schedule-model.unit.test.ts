@@ -3,10 +3,12 @@ import { it } from "node:test";
 import {
   evenAmounts,
   methodMix,
+  plannedScheduleLine,
   scheduleIssue,
   scheduleView,
   withAmount,
   withLineCount,
+  withPlannedMethod,
 } from "../../src/features/contracts/book-schedule-model.js";
 
 const methods = [
@@ -65,4 +67,34 @@ void it("applies a manual fee over the configured rate and shows the method mix"
     methodMix([credit, { method: "PIX", externalInstallments: 1 }], methods),
     "Crédito 2× + Pix",
   );
+});
+
+void it("plans enrollment receivables at nominal value with an optional method", async () => {
+  const { contractMaterialInputSchema } = await import("@lazuli/validators");
+  const base = {
+    stageIds: ["00000000-0000-4000-8000-000000000004"],
+    category: "ADULT" as const,
+    payment: "CASH" as const,
+    installmentCount: 1,
+    quoteVersion: "a".repeat(64),
+    expectedTotalCents: 73440,
+  };
+  assert.deepEqual(plannedScheduleLine, { externalInstallments: 1 });
+  const credit = withPlannedMethod({ ...plannedScheduleLine, dueDate: "2027-01-10" }, "CREDIT");
+  assert.deepEqual(credit, {
+    method: "CREDIT",
+    cardFeePct: 0,
+    externalInstallments: 1,
+    dueDate: "2027-01-10",
+  });
+  assert.deepEqual(withPlannedMethod(credit, undefined), {
+    externalInstallments: 1,
+    dueDate: "2027-01-10",
+  });
+  for (const line of [plannedScheduleLine, credit, withPlannedMethod(credit, undefined)])
+    assert.equal(
+      contractMaterialInputSchema.safeParse({ ...base, schedule: [line] }).success,
+      true,
+    );
+  assert.equal(methodMix([plannedScheduleLine], methods), "Definir no pagamento");
 });

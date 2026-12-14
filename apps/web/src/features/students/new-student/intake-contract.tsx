@@ -75,6 +75,7 @@ export function IntakeContract({
       steps={partSteps[part]}
       initialStep={initialStep}
       showSummary={false}
+      planBooksOnly
       onLeaveSteps={onLeaveSteps}
       completeLabel={part === "contract" ? copyPt.goToMaterials : copyPt.completeRegister}
       onComplete={onComplete}

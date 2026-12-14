@@ -11,6 +11,21 @@ export type PaymentMethodOption = {
 };
 
 export const initialScheduleLine: ScheduleLine = { method: "PIX", externalInstallments: 1 };
+/** Enrollment only plans the receivable: the method is chosen when the payment is registered. */
+export const plannedScheduleLine: ScheduleLine = { externalInstallments: 1 };
+
+/**
+ * Plan-only lines stay at the nominal value: a method is only an intention, so it carries no card
+ * installments and no fee. Clearing it leaves the choice to the payment.
+ */
+export function withPlannedMethod(line: ScheduleLine, method: string | undefined): ScheduleLine {
+  return {
+    ...(method ? { method, cardFeePct: 0 } : {}),
+    externalInstallments: 1,
+    ...(line.dueDate ? { dueDate: line.dueDate } : {}),
+    ...(line.amountCents === undefined ? {} : { amountCents: line.amountCents }),
+  };
+}
 export const MAX_SCHEDULE_LINES = 24;
 
 export type ScheduleLineView = {
@@ -167,7 +182,7 @@ export function methodMix(
 ): string {
   const labels = schedule.map((line) => {
     const method = methods?.find((item) => item.code === line.method);
-    const name = method?.name ?? line.method;
+    const name = method?.name ?? line.method ?? copyPt.chooseAtPayment;
     return method?.allowsExternalInstallments && line.externalInstallments > 1
       ? `${name} ${line.externalInstallments}×`
       : name;

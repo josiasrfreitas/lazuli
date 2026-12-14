@@ -21,6 +21,7 @@ import {
   hasCustomAmounts,
   initialScheduleLine,
   MAX_SCHEDULE_LINES,
+  plannedScheduleLine,
   methodMix,
   scheduleIssue,
   scheduleView,
@@ -31,12 +32,16 @@ import {
   withMethod,
   withoutAmounts,
   withoutLine,
+  withPlannedMethod,
   withRate,
   type ScheduleLine,
   type ScheduleLineView,
 } from "./book-schedule-model";
 import type { SetupMaterial } from "./contract-setup-material";
 import styles from "./material-plan.module.css";
+
+/** Select value for a line whose method is chosen when the payment is registered. */
+const AT_PAYMENT = "at-payment";
 
 type Prices = NonNullable<SetupMaterial["prices"]["data"]>;
 type Methods = { code: string; name: string; allowsExternalInstallments: boolean }[];
@@ -47,6 +52,8 @@ type ScheduleProps = {
   firstDueDate: string;
   change: (terms: ContractMaterialInput) => void;
   label: string;
+  /** Plan the receivable only: nominal value, optional method, no card terms or fees. */
+  planOnly?: boolean;
 };
 
 /** Receivables of one book: the school's installments, each with its own method and fee. */
@@ -56,10 +63,11 @@ export function BookSchedule({
   firstDueDate,
   change,
   label,
+  planOnly = false,
 }: ScheduleProps): ReactElement {
   const methods = trpc.finance.paymentMethods.useQuery();
   const quote = bookQuote(terms, prices);
-  const schedule = terms.schedule ?? [initialScheduleLine];
+  const schedule = terms.schedule ?? [planOnly ? plannedScheduleLine : initialScheduleLine];
   const view = scheduleView({
     schedule,
     netCents: quote.net,
@@ -83,6 +91,7 @@ export function BookSchedule({
         view={view}
         methods={methods.data ?? []}
         rates={prices.cardFeeRates}
+        planOnly={planOnly}
         edit={scheduleEdits({ terms, schedule, netCents: quote.net }, change)}
       />
       <ScheduleAlerts issue={scheduleIssue(schedule, quote.net)} methodsFailed={methods.isError} />
@@ -96,10 +105,11 @@ export function BookSchedule({
         >
           <Plus aria-hidden="true" /> {copyPt.addInstallment}
         </Button>
-        {(view.length > 1 || view.some((row) => row.totalCents !== row.netCents)) && (
+        {!planOnly && (view.length > 1 || view.some((row) => row.totalCents !== row.netCents)) && (
           <ScheduleTotals view={view} />
         )}
       </div>
+      {planOnly && <p className={styles.quiet}>{copyPt.receivableIsOnlyAPlan}</p>}
     </div>
   );
 }
@@ -201,12 +211,14 @@ function ScheduleTable({
   view,
   methods,
   rates,
+  planOnly,
   edit,
 }: {
   label: string;
   view: ScheduleLineView[];
   methods: Methods;
   rates: Record<string, number>;
+  planOnly: boolean;
   edit: RowEdits;
 }): ReactElement {
   const custom = hasCustomAmounts(view.map((row) => row.line));
@@ -215,14 +227,19 @@ function ScheduleTable({
       role="table"
       aria-label={formatMessage(copyPt.formatInstallmentsOf, label)}
       className={styles.lines}
+      data-plan={planOnly || undefined}
     >
       <div role="row" className={styles.columns}>
         <span role="columnheader">{copyPt.dueDate}</span>
-        <span role="columnheader">{copyPt.schoolReceives}</span>
+        <span role="columnheader">{planOnly ? copyPt.amount : copyPt.schoolReceives}</span>
         <span role="columnheader">{copyPt.form}</span>
-        <span role="columnheader">{copyPt.byCard}</span>
-        <span role="columnheader">{copyPt.fee}</span>
-        <span role="columnheader">{copyPt.studentPays}</span>
+        {!planOnly && (
+          <>
+            <span role="columnheader">{copyPt.byCard}</span>
+            <span role="columnheader">{copyPt.fee}</span>
+            <span role="columnheader">{copyPt.studentPays}</span>
+          </>
+        )}
         <span role="columnheader" className="sr-only">
           {copyPt.remove}
         </span>
@@ -232,7 +249,7 @@ function ScheduleTable({
           key={index}
           row={row}
           place={{ index, count: view.length, custom }}
-          options={{ methods, rates }}
+          options={{ methods, rates, planOnly }}
           edit={edit}
         />
       ))}
@@ -264,7 +281,7 @@ function ScheduleTotals({ view }: { view: ScheduleLineView[] }): ReactElement {
 }
 
 type RowPlace = { index: number; count: number; custom: boolean };
-type RowOptions = { methods: Methods; rates: Record<string, number> };
+type RowOptions = { methods: Methods; rates: Record<string, number>; planOnly: boolean };
 
 function ScheduleRow({
   row,
@@ -292,7 +309,7 @@ function ScheduleRow({
           onChange={(event) => edit.due(index, event.target.value)}
         />
       </Cell>
-      <Cell label={copyPt.schoolReceives}>
+      <Cell label={options.planOnly ? copyPt.amount : copyPt.schoolReceives}>
         <AmountCell
           label={`Valor${position}`}
           netCents={row.netCents}
@@ -306,9 +323,42 @@ function ScheduleRow({
           label={`Forma${position}`}
           methods={options.methods}
           value={line.method}
-          onChange={(method) => onLine(withMethod(line, method))}
+          optional={options.planOnly}
+          onChange={(method) =>
+            onLine(
+              options.planOnly
+                ? withPlannedMethod(line, method)
+                : method
+                  ? withMethod(line, method)
+                  : line,
+            )
+          }
         />
       </Cell>
+      {!options.planOnly && (
+        <CardTerms row={row} position={position} options={options} onLine={onLine} />
+      )}
+      <div role="cell" className={styles.removeCell}>
+        {count > 1 && <RemoveLine index={index} onRemove={() => edit.remove(index)} />}
+      </div>
+    </div>
+  );
+}
+
+function CardTerms({
+  row,
+  position,
+  options,
+  onLine,
+}: {
+  row: ScheduleLineView;
+  position: string;
+  options: RowOptions;
+  onLine: (next: ScheduleLine) => void;
+}): ReactElement {
+  const { line } = row;
+  return (
+    <>
       <Cell label={copyPt.byCard}>
         {row.card ? (
           <CardInstallmentsSelect
@@ -332,10 +382,7 @@ function ScheduleRow({
       <Cell label={copyPt.studentPays}>
         <StudentPays row={row} />
       </Cell>
-      <div role="cell" className={styles.removeCell}>
-        {count > 1 && <RemoveLine index={index} onRemove={() => edit.remove(index)} />}
-      </div>
-    </div>
+    </>
   );
 }
 
@@ -396,23 +443,31 @@ function MethodSelect({
   label,
   methods,
   value,
+  optional = false,
   onChange,
 }: {
   label: string;
   methods: Methods;
   value: string | undefined;
-  onChange: (method: string) => void;
+  /** Offers "Definir no pagamento", which leaves the method to the payment. */
+  optional?: boolean;
+  onChange: (method: string | undefined) => void;
 }): ReactElement {
+  const items = methods.map((method) => ({ value: method.code, label: method.name }));
   return (
     <Select
-      items={methods.map((method) => ({ value: method.code, label: method.name }))}
-      value={value ?? null}
-      onValueChange={(method) => method && onChange(method)}
+      items={optional ? [{ value: AT_PAYMENT, label: copyPt.chooseAtPayment }, ...items] : items}
+      value={value ?? (optional ? AT_PAYMENT : null)}
+      onValueChange={(method) => {
+        if (method === AT_PAYMENT) onChange(undefined);
+        else if (method) onChange(method);
+      }}
     >
       <SelectTrigger size="sm" aria-label={label}>
         <SelectValue placeholder={copyPt.select} />
       </SelectTrigger>
       <SelectContent>
+        {optional && <SelectItem value={AT_PAYMENT}>{copyPt.chooseAtPayment}</SelectItem>}
         {methods.map((method) => (
           <SelectItem key={method.code} value={method.code}>
             {method.name}

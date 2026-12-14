@@ -57,6 +57,8 @@ type Props = {
   initialStep?: SetupStep | undefined;
   /** Keeps the side summary; the material step always uses the full width. */
   showSummary?: boolean;
+  /** Enrollment plans each book receivable only: no "Só prever", fees or card terms. */
+  planBooksOnly?: boolean;
   /** Called when validation points to a step outside `steps`. */
   onLeaveSteps?: (step: SetupStep) => void;
 };
@@ -509,6 +511,8 @@ function SetupStepFields({
         formProps={formProps}
         material={material}
         billingDueDate={props.billingFirstDueDate?.value}
+        missingStage={Boolean(props.steps && !props.suggestedStageId)}
+        planOnly={props.planBooksOnly ?? false}
       />
     );
   if (step === "review")
@@ -527,7 +531,11 @@ function SetupMaterialStep({
   formProps,
   material,
   billingDueDate,
+  missingStage,
+  planOnly,
 }: {
+  missingStage: boolean;
+  planOnly: boolean;
   formProps: FormProps;
   material: SetupMaterial;
   billingDueDate: string | undefined;
@@ -535,7 +543,21 @@ function SetupMaterialStep({
   const months = durationFromDates(formProps.fields);
   if (months < 1 || months > MAX_CONTRACT_MONTHS)
     return <p>{copyPt.setDurationContractSelectBooks}</p>;
-  return <SemesterBooks {...formProps} material={material} billingDueDate={billingDueDate} />;
+  return (
+    <>
+      {missingStage && (
+        <p role="status" className="text-caption text-muted-foreground">
+          {copyPt.stageNotSetChooseBookManually}
+        </p>
+      )}
+      <SemesterBooks
+        {...formProps}
+        material={material}
+        billingDueDate={billingDueDate}
+        planOnly={planOnly}
+      />
+    </>
+  );
 }
 
 function nextButtonLabel(next: SetupStep | undefined, completeLabel: string): string {
