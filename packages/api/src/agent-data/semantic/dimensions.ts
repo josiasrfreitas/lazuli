@@ -40,6 +40,20 @@ export const billingDimensions = [
     terms["Pagador vs. responsável vs. aluno"].description,
   ]),
 ] as const;
+export const pendingAxes = [
+  dimension("grupo", ["Grupo", "category", "Fila do Início"]),
+  dimension("urgencia", ["Urgência", "category", "Prioridade do item no Início"]),
+  dimension("idade_faixa", [
+    "Tempo em aberto",
+    "category",
+    "0–7, 8–30, 31–90, 91+ dias ou Sem data",
+  ]),
+  dimension("docente_responsavel", [
+    "Docente responsável",
+    "entity",
+    "Docente identificado na fila, apenas localmente",
+  ]),
+] as const;
 export const currentAge = dimension("faixa_etaria", [
   "Faixa etária",
   "category",
@@ -81,6 +95,7 @@ export const format = dimension("formato", [
 ]);
 export const dimensions = [
   ...billingDimensions,
+  ...pendingAxes,
   contract,
   entry,
   classStatus,
@@ -95,6 +110,10 @@ export const ageToday = sql<string>`
 `;
 export type FactDimension = (typeof dimensions)[number];
 export const keys = {
+  grupo: sql<string>`event.grupo`,
+  urgencia: sql<string>`event.urgencia`,
+  idade_faixa: sql<string>`event.idade_faixa`,
+  docente_responsavel: sql<string>`event.docente_responsavel`,
   contrato: sql<string>`event.contrato`,
   entrada: sql<string>`case when date_trunc('month',event.created_at at time zone 'America/Sao_Paulo')=date_trunc('month',event.day::timestamp) then 'Neste mês' else 'Fora deste mês' end`,
   situacao_turma: sql<string>`case when school.matches=0 then 'Sem turma' else 'Em turma' end`,

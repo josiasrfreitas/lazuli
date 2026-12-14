@@ -1,3 +1,4 @@
+import { pendingLabels, permittedQueues } from "../../dashboard/index.js";
 import type { CatalogEntry } from "../../catalog/listing.js";
 import { MAX_ROW_LIMIT } from "../../catalog/input.js";
 import type { StaffUser } from "../../trpc/context.js";
@@ -122,23 +123,28 @@ export function chatSchema(
       period,
       sort,
       limit: { type: "integer", minimum: 1, maximum: MAX_GROUPS },
-      ...(sources.some((entry) => entry.name === "parcela")
+      ...(sources.length > 0
         ? {
             filters: {
               type: "array",
               maxItems: 2,
               items: {
                 anyOf: [
-                  closed({
-                    column: choices(["situacao"]),
-                    operator: choices(["eq"]),
-                    value: choices(["OVERDUE", "PAID", "UPCOMING", "DUE_THIS_MONTH"]),
-                  }),
-                  closed({
-                    column: choices(["pagador"]),
-                    operator: choices(["eq"]),
-                    value: { type: "string", format: "uuid" },
-                  }),
+                  ...pendingFilters(access),
+                  ...(sources.some((entry) => entry.name === "parcela")
+                    ? [
+                        closed({
+                          column: choices(["situacao"]),
+                          operator: choices(["eq"]),
+                          value: choices(["OVERDUE", "PAID", "UPCOMING", "DUE_THIS_MONTH"]),
+                        }),
+                        closed({
+                          column: choices(["pagador"]),
+                          operator: choices(["eq"]),
+                          value: { type: "string", format: "uuid" },
+                        }),
+                      ]
+                    : []),
                 ],
               },
             },
@@ -162,4 +168,36 @@ export function chatSchema(
       },
     },
   };
+}
+
+function pendingFilters(access: StaffUser): ReturnType<typeof closed>[] {
+  return [
+    closed({
+      column: choices(["grupo"]),
+      operator: choices(["eq"]),
+      value: choices(
+        permittedQueues({ ...access, client: "chat" }).map((key) => pendingLabels[key]),
+      ),
+    }),
+    closed({
+      column: choices(["idade_faixa"]),
+      operator: choices(["eq"]),
+      value: choices(["0–7", "8–30", "31–90", "91+", "Sem data"]),
+    }),
+    closed({
+      column: choices(["urgencia"]),
+      operator: choices(["eq"]),
+      value: choices(["Crítica", "Atenção", "Informativa", "Tranquila"]),
+    }),
+    closed({
+      column: choices(["vencimento_mes"]),
+      operator: choices(["eq"]),
+      value: text,
+    }),
+    closed({
+      column: choices(["dias_abertos"]),
+      operator: choices(["gt"]),
+      value: { type: "integer", minimum: 0 },
+    }),
+  ];
 }

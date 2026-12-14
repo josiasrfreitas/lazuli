@@ -30,6 +30,7 @@ export type ColumnSummary = {
 };
 
 export type ModelView = {
+  unavailable?: string[];
   item: string;
   period:
     | Exclude<AppliedPeriod, { kind: "semester" }>

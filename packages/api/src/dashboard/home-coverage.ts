@@ -52,6 +52,7 @@ export async function readCoverage(
     if (affected.length === 0) return [];
     return [
       linkItem({
+        pending: { teacherId: profile.userId },
         id: `teacher:${profile.userId}`,
         title: profile.user.name,
         detail: `${affected.length} ${affected.length === 1 ? "turma precisa" : "turmas precisam"} de docente`,

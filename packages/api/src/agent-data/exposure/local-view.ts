@@ -1,3 +1,4 @@
+import type { PendingSnapshot } from "../../dashboard/index.js";
 import type { AppliedPeriod, Row } from "../../catalog/definition.js";
 import { MAX_GROUPS } from "../../catalog/datasets/receivables.js";
 import type { CatalogResult } from "../../catalog/run.js";
@@ -40,8 +41,9 @@ function columnsFor(input: FactRequest): ResultColumn[] {
   }
   return columns;
 }
-export function projectFacts(input: FactRequest, all: Row[]): CatalogResult {
+export function projectFacts(input: Projection, all: Row[]): CatalogResult {
   if (all.length > MAX_GROUPS) return { status: "invalid", message: "Consulta indisponível." };
+  const coverage = queueCoverage(input, all);
   const item = input.dataset;
   const period: AppliedPeriod = input.period
     ? { kind: "months", ...input.period }
@@ -51,6 +53,7 @@ export function projectFacts(input: FactRequest, all: Row[]): CatalogResult {
   if (!computed) return { status: "invalid", message: "Consulta indisponível." };
   const metrics = input.measures.map((name) => measures.find((metric) => metric.name === name)!);
   const analysis = {
+    ...(coverage ? { coverage } : {}),
     ...(input.form ? { form: input.form } : {}),
     dimensions: input.groupBy.map((name) => {
       const { kind, label } = dimensions.find((axis) => axis.name === canonical(name))!;
@@ -78,25 +81,49 @@ export function projectFacts(input: FactRequest, all: Row[]): CatalogResult {
   const rows = all
     .slice(0, input.limit)
     .map((row) => Object.fromEntries(columns.map(({ name }) => [name, row[name] ?? null])));
+  const model = projectModel({ input, period, columns, all, metrics, formulas: analysis.formulas });
+  return { status: "ok", item, period, columns, rows, model, analysis };
+}
+
+const DAYS = "pendencia.dias_abertos";
+function projectModel({
+  input,
+  period,
+  columns,
+  all,
+  metrics,
+  formulas,
+}: {
+  input: Projection;
+  period: AppliedPeriod;
+  columns: ResultColumn[];
+  all: Row[];
+  metrics: FactMeasure[];
+  formulas: { name: string }[];
+}): ReturnType<typeof modelView> {
   const safe =
     input.filters.length === 0 &&
     !input.period &&
     !columns.some((column) => column.identifiesPerson);
+  const local = new Set([DAYS]);
+  if (input.measures.includes(DAYS)) for (const formula of formulas) local.add(formula.name);
   const model = modelView({
-    item,
+    item: input.dataset,
     period,
-    columns: columns.filter((column) => !column.identifiesPerson),
+    columns: columns.filter((column) => !column.identifiesPerson && !local.has(column.name)),
     nonAdditive: [
       ...metrics
         .filter(({ aggregation }) => aggregation !== "sum" && aggregation !== "count")
         .map(({ name }) => name),
-      ...analysis.formulas.map(({ name }) => name),
+      ...formulas.map(({ name }) => name),
     ],
     rows: safe ? all : [],
     limit: input.limit,
     aggregated: safe,
   });
-  return { status: "ok", item, period, columns, rows, model, analysis };
+  if (input.pending && input.pending.unavailable.length > 0)
+    model.unavailable = input.pending.unavailable;
+  return model;
 }
 
 function displayUnit(
@@ -104,4 +131,34 @@ function displayUnit(
 ): FactMeasure["unit"] {
   if (unit === "money_per_person") return "money";
   return unit === "scalar" ? "count" : unit;
+}
+
+type Projection = FactRequest & { pending?: PendingSnapshot | undefined };
+function queueCoverage(
+  { pending, limit, measures }: Projection,
+  all: Row[],
+): Omit<PendingSnapshot, "rows"> | undefined {
+  if (!pending) return;
+  const { restricted, unavailable, rows } = pending;
+  const filtered = new Set(pending.filtered);
+  const included = visiblePositions(all.slice(0, limit));
+  for (const [index, item] of rows.entries()) {
+    if (
+      !included.has(index) ||
+      (measures.includes(DAYS) && item.days === null) ||
+      (measures.includes("pendencia.alunos_afetados") && !item.student_id)
+    )
+      filtered.add(item.grupo);
+  }
+  if (filtered.size + restricted.length + unavailable.length === 0) return;
+  return { unavailable, restricted, filtered: [...filtered] };
+}
+
+function visiblePositions(rows: Row[]): Set<number> {
+  const included = new Set<number>();
+  for (const row of rows) {
+    if (typeof row._positions === "string")
+      for (const position of row._positions.split(",")) included.add(Number(position));
+  }
+  return included;
 }
