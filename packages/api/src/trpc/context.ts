@@ -34,6 +34,7 @@ type DbClient = (typeof import("@lazuli/db"))["db"];
 export type StaffUser = StaffIdentity & { client?: ApiClient };
 
 export type Context = {
+  dispatchSpreadsheet?: ((artifactId: string) => Promise<void>) | undefined;
   db: DbClient;
   now?: Date | undefined;
   reportGenerateQueue?: ReportGenerateQueue | undefined;

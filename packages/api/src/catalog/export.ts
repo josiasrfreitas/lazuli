@@ -1,12 +1,24 @@
+import type { CatalogExportRequest } from "./spec.js";
+import { resultColumns } from "./result.js";
+import { inputSchema, type CatalogInput } from "./input.js";
 import type { Capability } from "@lazuli/auth/capabilities";
 
-import { TABLE_EXPORT_CAPABILITIES } from "../reports/artifact-access.js";
+import { TABLE_EXPORT_CAPABILITIES } from "./table-capabilities.js";
 import type { CatalogItem, JsonValue } from "./definition.js";
-import { authorize, findOffered, type CatalogSession, type Refused } from "./run.js";
+import {
+  authorize,
+  callCapabilities,
+  columnRequires,
+  missingCapability,
+  findOffered,
+  type Authorized,
+  type CatalogSession,
+  type Refused,
+} from "./run.js";
 
 /*
  * The permission seam for downloading a spreadsheet of a catalog block (chart on the first
- * sheet, formatted data on the second). The export itself is a later task; its contract is fixed
+ * sheet, formatted data on the second). The contract is fixed
  * here and in ADR 0030:
  *
  * - An export is always an `app` action: the person clicks a button on a block the interface
@@ -33,13 +45,94 @@ export function exportCapabilities(item: Pick<CatalogItem, "export">): Capabilit
 export type ExportDecision = { status: "allowed" } | Refused;
 
 /** May this person, through this client, export the item `key` with `input`? */
-export function exportAccess(
+function checkExport(
   session: Pick<CatalogSession, "staffUser" | "client" | "offersPendingItems" | "items">,
   { key, input }: { key: string; input?: JsonValue | undefined },
-): ExportDecision {
-  if (session.client !== "app") return { status: "denied", dataClass: "client" };
+): Refused | (Authorized & { item: CatalogItem }) {
+  if (session.client !== "app") return { status: "denied", dataClass: "client" } as const;
   const item = findOffered(session, key);
   if ("status" in item) return item;
   const decision = authorize(session, { item, input, extra: exportCapabilities(item) });
-  return "status" in decision ? decision : { status: "allowed" };
+  return "status" in decision ? decision : { item, ...decision };
+}
+
+export function exportAccess(
+  session: Parameters<typeof checkExport>[0],
+  request: Parameters<typeof checkExport>[1],
+): ExportDecision {
+  const result = checkExport(session, request);
+  return "status" in result ? result : { status: "allowed" };
+}
+
+type ExportPlan = {
+  status: "allowed";
+  item: CatalogItem;
+  input: CatalogInput;
+  writtenCapabilities: Capability[];
+  systemOnly: boolean;
+};
+
+export function planExport(
+  session: CatalogSession,
+  request: CatalogExportRequest,
+): Refused | ExportPlan {
+  const decision = checkExport(session, request);
+  if ("status" in decision) return decision;
+  const { item, input, groupBy } = decision;
+  const columns = resultColumns(item, {
+    groupBy,
+    visible: (name) => missingCapability(session, columnRequires(item, name)) === null,
+  });
+  const writtenCapabilities = requiredClasses(request, { ...decision, columns });
+  if (!writtenCapabilities)
+    return {
+      status: "invalid",
+      message: "Confira as colunas selecionadas e use séries numéricas.",
+    };
+  return {
+    status: "allowed",
+    item,
+    input,
+    writtenCapabilities,
+    systemOnly: item.provenance.kind === "new-pending",
+  };
+}
+
+// Stored classes can only raise the floor. Reconstruct the full projection from
+// the saved grouping so missing metadata never hides a now-protected column.
+export function minimumExportCapabilities(
+  item: CatalogItem,
+  request: CatalogExportRequest,
+): Capability[] | null {
+  const parsed = inputSchema(item).safeParse(request.input ?? {});
+  if (!parsed.success) return null;
+  const groupBy = parsed.data.groupBy ?? item.groupBy.default;
+  const columns = resultColumns(item, { groupBy, visible: () => true });
+  return requiredClasses(request, { item, input: parsed.data, groupBy, columns });
+}
+
+function requiredClasses(
+  request: CatalogExportRequest,
+  decision: Authorized & { item: CatalogItem; columns: ReturnType<typeof resultColumns> },
+): Capability[] | null {
+  const { input, item, columns } = decision;
+  const types = new Map(columns.map((column) => [column.name, column.type]));
+  const { chart } = request;
+  if (
+    (input.sort && !types.has(input.sort.column)) ||
+    (chart &&
+      (!types.has(chart.category) ||
+        chart.series.some(
+          ({ column }) => !["number", "money", "percent"].includes(types.get(column) ?? ""),
+        )))
+  )
+    return null;
+  return [
+    ...new Set([
+      ...item.requires,
+      ...exportCapabilities(item),
+      ...callCapabilities(item, decision),
+      ...columns.flatMap((column) => columnRequires(item, column.name)),
+    ]),
+  ];
 }

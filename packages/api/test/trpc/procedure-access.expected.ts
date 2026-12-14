@@ -11,9 +11,8 @@
  * - ANON is a request without a staff identity. The other columns are the acting role
  *   (`staffUser.role`). An administrator who switched to the teaching profile is the TEACHER
  *   column: the API reads only the acting role, and the test pins that.
- * - COORDINATOR ("admin restrito") and SECRETARY ("operação") cannot sign in today
- *   (`packages/auth/src/staff-access.ts`), so a real request from one arrives as ANON. Their
- *   columns record what the gates do with such an identity once sign-in is enabled.
+ * - COORDINATOR ("admin restrito") and SECRETARY ("operação") sign in like ADMIN
+ *   (`packages/auth/src/staff-access.ts`); their columns are what the gates do with them.
  * - `handler`: `-`, or keys of `HANDLER_RULES` separated by commas. These rules run inside the
  *   handler, mostly after data is loaded, and narrow a `yes`. They were read from the code and are
  *   NOT exercised by this test, which only checks that each key exists and is used.
@@ -55,7 +54,7 @@ export const HANDLER_RULES = {
   "own-occurrence":
     "TEACHER only for occurrences they recorded or interventions they are responsible for, and only for sessions they teach; administrative profiles unrestricted (occurrences/data.ts, occurrences/write.ts, occurrences/sessions.ts)",
   "artifact-scope":
-    "an administrative profile reads an artifact only when it holds the classes of the artifact's kind; TEACHER only class-roster artifacts of their own class; TABLE_XLSX only for whoever requested it (reports/get-artifact.ts, reports/artifact-access.ts)",
+    "an administrative profile reads an artifact only when it holds the classes of the artifact's kind; TEACHER only class-roster artifacts of their own class; TABLE_XLSX and CATALOG_XLSX only for whoever requested it (reports/get-artifact.ts, reports/artifact-access.ts)",
   "system-admin-target":
     "only SYSTEM_ADMIN may change a staff record whose role is SYSTEM_ADMIN; ADMIN is refused for that target (employees/read.ts requireEmployeeEditor, employees/save.ts, teachers/commands.ts)",
   "activity-scope":
@@ -484,4 +483,5 @@ dashboard.teacherHome                        query     -     -             -    
 catalog.list                                 query     -     yes           yes    yes          yes        -        -                    -
 catalog.run                                  query     -     yes           yes    yes          yes        -        capability-part      contracts-receivables,expenses,revenue-totals,staff-records,teacher-performance
 catalog.exportAccess                         query     -     yes           yes    yes          yes        -        -                    -
+catalog.requestExport                        mutation  -     yes           yes    yes          yes        -        capability-part      contracts-receivables,expenses,revenue-totals,staff-records,teacher-performance
 `;

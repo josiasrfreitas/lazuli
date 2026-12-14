@@ -256,6 +256,8 @@ export const PERIODIC_WORKFLOWS = {
   plans: { name: "stage-plans-ensure", cron: "0 25 3 * * *", timeout: "10m" },
 } as const;
 
+// Beyond both the 10-minute Hatchet queue and 5-minute execution deadlines.
+export const SPREADSHEET_TIMEOUT_MS = 1_200_000;
 export const TABLE_EXPORT_WORKFLOW = "table-export";
 export const tableExportPayloadSchema = z.object({ artifactId: z.string().uuid() }).strict();
 

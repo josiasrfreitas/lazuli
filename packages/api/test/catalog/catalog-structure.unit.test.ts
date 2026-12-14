@@ -8,6 +8,7 @@ import { TRPCError } from "@trpc/server";
 import { createCatalogClientForRequest, createCaller, type Context } from "@lazuli/api";
 
 import type { CatalogItem } from "../../src/catalog/definition.js";
+import { exportCapabilities } from "../../src/catalog/export.js";
 import { CATALOG_ITEMS } from "../../src/catalog/registry.js";
 import { listCatalog } from "../../src/catalog/listing.js";
 import { catalogReadRouter } from "../../src/catalog/reads.js";
@@ -183,13 +184,19 @@ void describe("catalog structure", () => {
     );
   });
 
-  void it("classifies catalog.run in the access table with exactly the classes its items can return", () => {
-    const row = PROCEDURE_ACCESS_TABLE.split("\n").find((line) => line.startsWith("catalog.run "));
-    const declared = row?.trim().split(/\s+/u).at(-1)?.split(",").toSorted();
-    const required = [...new Set(CATALOG_ITEMS.flatMap((item) => capabilitiesOf(item)))].toSorted();
-
-    assert.deepEqual(declared, required);
-  });
+  for (const procedure of ["catalog.run", "catalog.requestExport"]) {
+    void it(`classifies ${procedure} in the access table with all required classes`, () => {
+      const row = PROCEDURE_ACCESS_TABLE.split("\n").find((line) =>
+        line.startsWith(procedure + " "),
+      );
+      const declared = row?.trim().split(/\s+/u).at(-1)?.split(",").toSorted();
+      const required = CATALOG_ITEMS.flatMap((item) => [
+        ...capabilitiesOf(item),
+        ...(procedure === "catalog.requestExport" ? exportCapabilities(item) : []),
+      ]);
+      assert.deepEqual(declared, [...new Set(required)].toSorted());
+    });
+  }
 });
 
 void describe("catalog listing", () => {

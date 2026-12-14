@@ -12,14 +12,18 @@ const formats = {
   text: "@",
 };
 type Column = { key: string; label: string; type: keyof typeof formats };
-export type ChartSeries = { column: string; kind: "bar" | "line" | "area"; stack?: string };
+export type ChartSeries = {
+  column: string;
+  kind: "bar" | "line" | "area";
+  stack?: string | undefined;
+};
 /** Use reais, fractional percentages and YYYY-MM-DD calendar dates. */
 export type ChartWorkbook = {
   title: string;
   filters: { label: string; value: string }[];
   columns: Column[];
   rows: Record<string, string | number | null>[];
-  chart: { category: string; valueAxisLabel?: string; series: ChartSeries[] } | null;
+  chart: { category: string; valueAxisLabel?: string | undefined; series: ChartSeries[] } | null;
   totals?: string[];
 };
 export class ChartWorkbookError extends Error {}
