@@ -3,13 +3,11 @@ import type { Capability } from "@lazuli/auth/capabilities";
 import type { CatalogItem, ColumnType, JsonValue, PeriodKind } from "./definition.js";
 import { inputJsonSchema } from "./input.js";
 import { exportCapabilities } from "./export.js";
-import { itemRefusal, offered, type CatalogSession } from "./run.js";
+import { itemRefusal, missingCapability, offered, type CatalogSession } from "./run.js";
 
 /*
- * The catalog as the model and the web application see it. Every item is listed for every
- * caller: the model's prompt must be the same bytes for every profile so the provider can cache
- * it, and a person without a capability should get the typed refusal rather than a model unaware
- * the data exists. Only `allowed` depends on the caller, and it is not part of the prompt.
+ * The default catalog includes every offered item, even when refused. Only the allowed flag
+ * varies by caller. The model adapter requests a narrower view before composing its own prefix.
  */
 
 type ListedColumn = {
@@ -44,7 +42,7 @@ export type CatalogEntry = {
 export type CatalogListing = {
   /**
    * Compact, deterministic text of every item offered, for a model prompt: the same bytes for
-   * every profile and every call (no time, no caller), so the provider's prompt cache holds.
+   * every profile and every call by default (no time, no caller), so the provider's prompt cache holds.
    */
   prompt: string;
   /** `allowed`: whether the session may run the item as a whole (gated parts may still be denied). */
@@ -148,16 +146,34 @@ export function catalogPrompt(entries: readonly CatalogEntry[]): string {
   ].join("\n");
 }
 
-/** Every item offered to the session, with whether it may run each one as a whole. */
-export function listCatalog(
-  session: Pick<CatalogSession, "staffUser" | "client" | "offersPendingItems" | "items">,
-): CatalogListing {
-  const visible = session.items.filter((item) => offered(session, item));
-  return {
-    prompt: catalogPrompt(visible.map((item) => cachedEntry(item))),
-    items: visible.map((item) => ({
+type ListingSession = Pick<CatalogSession, "staffUser" | "client" | "offersPendingItems" | "items">;
+
+/** Narrow the default listing for the model without changing the client's list/run surface. */
+function modelEntries(
+  session: ListingSession,
+  items: CatalogListing["items"],
+): CatalogListing["items"] {
+  if (session.client !== "chat") return [];
+  const visible = (field: { requires: readonly Capability[] }): boolean =>
+    missingCapability(session, field.requires) === null;
+  return items
+    .filter((item) => item.allowed && item.provenance.kind !== "new-pending")
+    .map((item) => ({
+      ...item,
+      dimensions: item.dimensions.filter(visible),
+      filters: item.filters.filter(visible),
+      columns: item.columns.filter(visible),
+    }));
+}
+
+/** The default listing includes refused items with their allowed flag. */
+export function listCatalog(session: ListingSession, audience?: "model"): CatalogListing {
+  const offeredItems = session.items
+    .filter((item) => offered(session, item))
+    .map((item) => ({
       ...cachedEntry(item),
       allowed: itemRefusal(session, item) === null,
-    })),
-  };
+    }));
+  const items = audience === "model" ? modelEntries(session, offeredItems) : offeredItems;
+  return { prompt: catalogPrompt(items), items };
 }

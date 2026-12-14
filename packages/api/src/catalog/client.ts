@@ -9,7 +9,7 @@ import { runCatalogKey, type CatalogResult, type CatalogSession } from "./run.js
 
 /** The narrow object a catalog client holds: list the items, run one. Nothing else. */
 export type CatalogClient = {
-  list: () => CatalogListing;
+  list: (audience?: "model") => CatalogListing;
   run: (key: string, input?: JsonValue) => Promise<CatalogResult>;
 };
 
@@ -34,7 +34,7 @@ export function catalogSession(context: Context, client: ApiClient): CatalogSess
 /** The catalog client over a session. */
 export function catalogClient(session: CatalogSession): CatalogClient {
   return {
-    list: () => listCatalog(session),
+    list: (audience) => listCatalog(session, audience),
     run: (key, input) => runCatalogKey(session, { key, input }),
   };
 }
@@ -48,7 +48,7 @@ export function catalogClient(session: CatalogSession): CatalogClient {
  * The returned client is bound to that person, acting through `chat`: what it can read is the
  * person's capabilities intersected with the chat's scope (never staff records), and it reaches
  * only catalog items, which reach only query procedures. `list()` is the same for every profile
- * except `allowed`; `list().prompt` is the cacheable text for the model. `run()` never throws a
+ * except `allowed`. Use `listingForModel` for the chat prompt. `run()` never throws a
  * refusal: it resolves to `ok` (send `rows` to the interface and only `model` to the model),
  * `denied` (the data class, nothing else), `invalid` (a message the model can act on), or
  * `error` (no details). Do not hand the chat anything else: no router, no caller,

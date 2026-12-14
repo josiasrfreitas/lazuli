@@ -129,3 +129,10 @@ personal token may follow. Sensitive data is already separated by capability
 The command-line client and its personal token, the chat itself, the export job and expense
 analytics are not built here. Whether teachers get catalog access later is open; in this version
 a teacher is refused every item.
+
+## Model adapter (catalog/model)
+
+The base listing stays profile-independent. The model prefix and single `consultar` enum include
+only validated or mirrored items allowed through chat, even when pending items are enabled.
+Build both per request and omit the tool for an empty listing. Send only `forModel` to the provider.
+Keep successful `forInterface` results by call id and validate answer blocks against them before drawing.
