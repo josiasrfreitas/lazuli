@@ -144,22 +144,46 @@ function Composer({
 }): ReactElement {
   const { settings, setSettings } = chat;
   return (
-    <PromptInput
-      blocked={blocked}
-      busy={chat.status === "submitted" || chat.status === "streaming"}
-      onAsk={chat.ask}
-      onStop={() => void chat.stop()}
-      options={
-        configured && models.length > 0 ? (
-          <ModelOptions
-            models={models}
-            onChange={(modelId) => setSettings({ ...settings, modelId })}
-            value={settings.modelId}
-          />
-        ) : undefined
-      }
-    />
+    <div
+      className={cn(styles.composer, motion.enter)}
+      onFocus={(event) => {
+        if (!blocked && event.relatedTarget) warmAnswer();
+      }}
+      onInput={() => {
+        if (!blocked) warmAnswer();
+      }}
+    >
+      <PromptInput
+        blocked={blocked}
+        busy={chat.status === "submitted" || chat.status === "streaming"}
+        onAsk={chat.ask}
+        onStop={() => void chat.stop()}
+        options={
+          configured && models.length > 0 ? (
+            <ModelOptions
+              models={models}
+              onChange={(modelId) => setSettings({ ...settings, modelId })}
+              value={settings.modelId}
+            />
+          ) : undefined
+        }
+      />
+    </div>
   );
+}
+
+// The composer autofocuses on mount. Wait for user input or a subsequent focus
+// before warming the renderers. A failed preload can be retried at render time.
+let warming = false;
+function warmAnswer(): void {
+  if (warming) return;
+  warming = true;
+  void Promise.all([
+    import("../chat-elements/markdown"),
+    import("../catalog-blocks/block-chart"),
+  ]).catch(() => {
+    warming = false;
+  });
 }
 
 export function ChatHome({
@@ -218,12 +242,18 @@ export function ChatHome({
       )}
       {reached ? <EnteringLimitNotice reached={reached} /> : null}
       {configured || empty ? null : <NotConfigured />}
-      <div className={cn(styles.composer, motion.enter)}>
-        <Composer blocked={blocked} chat={chat} configured={configured} models={models} />
-      </div>
+      <Composer blocked={blocked} chat={chat} configured={configured} models={models} />
       {empty ? (
         <div className={styles.emptyBottom}>
-          <SuggestionList disabled={blocked || busy} onAsk={chat.ask} role={role} viewAs={viewAs} />
+          <SuggestionList
+            disabled={blocked || busy}
+            onAsk={(question) => {
+              warmAnswer();
+              chat.ask(question);
+            }}
+            role={role}
+            viewAs={viewAs}
+          />
         </div>
       ) : null}
     </div>

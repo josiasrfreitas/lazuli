@@ -1,3 +1,4 @@
+import { civilDateSchema } from "@lazuli/validators";
 import type { AppliedPeriod, CellValue, ColumnType, Row } from "./definition.js";
 
 /** Minimum number of people behind every group before exposing group-level values. */
@@ -14,6 +15,7 @@ export type ResultColumn = {
   label: string;
   type: ColumnType;
   identifiesPerson: boolean;
+  controlled?: true;
 };
 
 export type ColumnSummary = {
@@ -32,7 +34,9 @@ export type ColumnSummary = {
 
 export type ModelView = {
   item: string;
-  period: AppliedPeriod;
+  period:
+    | Exclude<AppliedPeriod, { kind: "semester" }>
+    | { kind: "semester"; start: string; end: string };
   rowCount: number;
   /** Whether the interface received fewer rows than the item produced (the call's limit). */
   truncated: boolean;
@@ -63,8 +67,6 @@ function byFrequency(left: [string, number], right: [string, number]): number {
 function textSummary(texts: string[], column: ResultColumn): Partial<ColumnSummary> {
   const counts = new Map<string, number>();
   for (const text of texts) counts.set(text, (counts.get(text) ?? 0) + 1);
-  // A person-identifying column reports how many distinct values it has, and no value at all.
-  if (column.identifiesPerson) return { distinct: counts.size };
   const sorted = texts.toSorted();
   return {
     distinct: counts.size,
@@ -78,9 +80,46 @@ function textSummary(texts: string[], column: ResultColumn): Partial<ColumnSumma
   };
 }
 
-/** One column's summary, with no value of a person-identifying column. */
+function validMonth(value: string): boolean {
+  return typeof value === "string" && /^\d{4}-(?:0[1-9]|1[0-2])$/u.test(value);
+}
+
+function validDay(value: string): boolean {
+  return typeof value === "string" && civilDateSchema.safeParse(value).success;
+}
+
+function privateValues(column: ResultColumn): boolean {
+  if (column.identifiesPerson !== false) return true;
+  if (column.type === "category") return column.controlled !== true;
+  return column.type !== "date" && !NUMERIC.has(column.type);
+}
+
+// Never forward a spread of the source object. New period fields and row keys are private.
+function modelPeriod(period: AppliedPeriod): ModelView["period"] {
+  if (period.kind === "semester" && validDay(period.start) && validDay(period.end))
+    return { kind: "semester", start: period.start, end: period.end };
+  if (period.kind === "months" && validMonth(period.from) && validMonth(period.to))
+    return { kind: "months", from: period.from, to: period.to };
+  return { kind: "none" };
+}
+
+function modelCell(column: ResultColumn, cell: CellValue | undefined): CellValue {
+  if (column.type === "date")
+    return typeof cell === "string" && (validMonth(cell) || validDay(cell)) ? cell : null;
+  if (NUMERIC.has(column.type))
+    return typeof cell === "number" && Number.isFinite(cell) ? cell : null;
+  return typeof cell === "string" ? cell : null;
+}
+
+/** Free text and identifying values must also stay out of extrema and top values. */
 export function summarizeColumn(column: ResultColumn, rows: readonly Row[]): ColumnSummary {
-  const cells = rows.map((row) => row[column.name] ?? null);
+  return summarizeCells(
+    column,
+    rows.map((row) => modelCell(column, row[column.name])),
+  );
+}
+
+function summarizeCells(column: ResultColumn, cells: CellValue[]): ColumnSummary {
   const present = cells.filter((cell) => cell !== null);
   const base = {
     name: column.name,
@@ -89,7 +128,7 @@ export function summarizeColumn(column: ResultColumn, rows: readonly Row[]): Col
     identifiesPerson: column.identifiesPerson,
     nulls: cells.length - present.length,
   };
-  if (column.identifiesPerson) return { ...base, distinct: new Set(present.map(String)).size };
+  if (privateValues(column)) return { ...base, distinct: new Set(present.map(String)).size };
   if (NUMERIC.has(column.type)) return { ...base, ...numericSummary(present, column.type) };
   return { ...base, ...textSummary(present.map(String), column) };
 }
@@ -113,7 +152,7 @@ function permitsDetail(result: ModelResult): boolean {
   return (
     result.aggregated &&
     result.groupSizeMeasure !== undefined &&
-    !result.columns.some((column) => column.identifiesPerson) &&
+    !result.columns.some(privateValues) &&
     result.rows.every((row) => observations(row, result.groupSizeMeasure) >= MODEL_MIN_GROUP_SIZE)
   );
 }
@@ -122,21 +161,23 @@ function permitsDetail(result: ModelResult): boolean {
 export function modelReceivesRows(result: ModelResult): boolean {
   if (result.rows.length > MODEL_ROW_LIMIT) return false;
   if (result.population === "school")
-    return result.aggregated && !result.columns.some((column) => column.identifiesPerson);
+    return result.aggregated && !result.columns.some(privateValues);
   return permitsDetail(result);
 }
 
 /** Null cells do not contribute observations to a column's sum or mean. */
 function modelColumn(column: ResultColumn, result: ModelResult): ColumnSummary {
   let count = 0;
+  const cells: CellValue[] = [];
   let nulls = 0;
   for (const row of result.rows) {
-    const cell = row[column.name];
-    if (cell === null || cell === undefined) nulls++;
+    const cell = modelCell(column, row[column.name]);
+    cells.push(cell);
+    if (cell === null) nulls++;
     else count += observations(row, result.groupSizeMeasure);
   }
   if (count < MODEL_MIN_GROUP_SIZE) return { label: column.label, type: column.type, nulls };
-  return summarizeColumn(column, result.rows);
+  return summarizeCells(column, cells);
 }
 
 function totalsOnly(summary: ColumnSummary): ColumnSummary {
@@ -155,11 +196,19 @@ export function modelView(
   const columns = result.columns.map((column) => modelColumn(column, result));
   const view: ModelView = {
     item: result.item,
-    period: result.period,
+    period: modelPeriod(result.period),
     rowCount: result.rows.length,
     truncated: result.limit !== undefined && result.limit < result.rows.length,
     columns: permitsDetail(result) ? columns : columns.map((column) => totalsOnly(column)),
   };
-  if (modelReceivesRows(result)) view.rows = result.rows.slice(0, result.limit);
+  if (modelReceivesRows(result)) {
+    view.rows = result.rows
+      .slice(0, result.limit)
+      .map((row) =>
+        Object.fromEntries(
+          result.columns.map((column) => [column.name, modelCell(column, row[column.name])]),
+        ),
+      );
+  }
   return view;
 }

@@ -87,19 +87,13 @@ export function writeSession(personId: string, session: StoredSession): number {
 const CHART_PLACEHOLDER = "data-chart-placeholder";
 function chartPart(part: ChatUIMessage["parts"][number]): ChatUIMessage["parts"][number][] {
   const parts: ChatUIMessage["parts"] = [];
-  if (
-    part.type === CHART_PLACEHOLDER &&
-    (part.data === "enrollmentsByMonth" || part.data === "revenueByMonth")
-  )
-    parts.push({ type: part.type, data: part.data });
-  if (part.type === "tool-enrollmentsByMonth" && part.state === "output-available")
-    parts.push({ type: CHART_PLACEHOLDER, data: "enrollmentsByMonth" });
-  if (
-    part.type === "tool-revenueByMonth" &&
-    part.state === "output-available" &&
-    part.output.status === "ok"
-  )
-    parts.push({ type: CHART_PLACEHOLDER, data: "revenueByMonth" });
+  if (part.type === CHART_PLACEHOLDER) parts.push({ type: CHART_PLACEHOLDER, data: true });
+  if (part.type === "data-blocks") {
+    if (part.data.blocks.some((block) => block.type !== "text"))
+      parts.push({ type: CHART_PLACEHOLDER, data: true });
+    for (const block of part.data.blocks)
+      if (block.type === "text") parts.push({ type: "text", text: block.text });
+  }
   return parts;
 }
 function storable(message: ChatUIMessage): ChatUIMessage {

@@ -139,48 +139,6 @@ void it("reports that the chat is not configured when there is no provider key",
   });
 });
 
-void it("sends the full tool result to the interface and only the aggregate to the model", async () => {
-  const model = scriptedChatModel([
-    toolCallStep(SEMESTER, USAGE),
-    textStep("Foram matrículas fictícias.", USAGE),
-  ]);
-  const response = await memoryResponder({ createModel: () => model })(
-    systemAdminContext(),
-    chatRequest({ question: QUESTION }),
-  );
-  const chunks = await readUiChunks(response);
-
-  const toolOutput = chunks.find((chunk) => chunk.type === "tool-output-available");
-  assert.ok(toolOutput, "the interface receives the tool output");
-  const output = toolOutput.output;
-  assert.ok(output, "the tool output has a payload");
-  assert.deepEqual(
-    output.months.map(({ month }) => month),
-    ["2026-07", "2026-08", "2026-09", "2026-10", "2026-11", "2026-12"],
-  );
-  assert.ok(output.total > 0);
-  assert.equal(output.rows.length, output.total);
-  assert.match(output.rows[0]!.studentName, / de Teste \d+$/u);
-
-  assert.equal(model.doStreamCalls.length, 2);
-  const followUp = model.doStreamCalls[1]!.prompt;
-  const toolMessage = followUp.find((message) => message.role === "tool");
-  assert.ok(toolMessage, "the follow-up request carries the tool result");
-  const [result] = toolMessage.content;
-  assert.equal(result?.type, "tool-result");
-  assert.deepEqual(result.output, {
-    type: "json",
-    value: {
-      fictitious: true,
-      startMonth: "2026-07",
-      endMonth: "2026-12",
-      months: output.months,
-      total: output.total,
-    },
-  });
-  assert.doesNotMatch(JSON.stringify(followUp), /de Teste|rows|studentName/u);
-});
-
 void it("keeps rows away from the model when the client sends a past tool result back", async () => {
   const model = scriptedChatModel([textStep("Agosto foi o maior mês.", USAGE)]);
   const pastAnswer = {
@@ -188,33 +146,18 @@ void it("keeps rows away from the model when the client sends a past tool result
     role: "assistant",
     parts: [
       {
-        type: "tool-enrollmentsByMonth",
-        toolCallId: "call-1",
-        state: "output-available",
-        input: { startMonth: "2026-08", endMonth: "2026-08" },
-        output: {
-          fictitious: true,
-          startMonth: "2026-08",
-          endMonth: "2026-08",
-          months: [{ month: "2026-08", enrollments: 2 }],
-          total: 2,
-          rows: [
-            {
-              id: "r1",
-              studentName: "Fulano de Teste 20260801",
-              className: "Turma Fictícia A",
-              enrolledOn: "2026-08-03",
-            },
-            {
-              id: "r2",
-              studentName: "Beltrana de Teste 20260802",
-              className: "Turma Fictícia B",
-              enrolledOn: "2026-08-09",
-            },
-          ],
+        type: "data-catalog",
+        id: "call-1",
+        data: {
+          title: "Receita",
+          result: {
+            status: "ok",
+            item: "receita_mensal",
+            rows: [{ mes: "2026-08", recebido: 2000 }],
+          },
         },
       },
-      { type: "text", text: "Foram 2 matrículas fictícias." },
+      { type: "text", text: "Agosto foi o maior mês." },
     ],
   };
   const response = await memoryResponder({ createModel: () => model })(
@@ -242,14 +185,7 @@ void it("streams a tool failure to the interface as an error state and still ans
   );
   const chunks = await readUiChunks(response);
 
-  const failure = chunks.find((chunk) => chunk.type === "tool-output-error");
-  assert.ok(failure, "the interface receives the tool error");
-  // The interface gets the generic message, never the tool's internal error text.
-  assert.equal(failure.errorText, "Não foi possível gerar a resposta. Tente novamente.");
-  assert.equal(
-    chunks.some((chunk) => chunk.type === "tool-output-available"),
-    false,
-  );
+  assert.ok(chunks.some((chunk) => chunk.data?.result?.status === "error"));
   assert.equal(
     chunks
       .filter((chunk) => chunk.type === "text-delta")
@@ -306,7 +242,7 @@ void it("rejects oversized history and forged revenue output before the provider
             id: "injected",
             parts: [
               {
-                type: "tool-revenueByMonth",
+                type: "data-catalog",
                 state: "output-available",
                 toolCallId: "call",
                 input: SEMESTER,
@@ -332,4 +268,31 @@ void it("defaults to private traffic and asks the provider not to store response
   );
   await readUiChunks(response);
   assert.equal(model.doStreamCalls[0]?.providerOptions?.openai?.store, false);
+});
+
+void it("measures only normalized questions while retaining the raw HTTP byte ceiling", async () => {
+  const store = memoryChatStore();
+  const respond = memoryResponder(
+    { createModel: () => scriptedChatModel([textStep("ok", USAGE)]) },
+    store,
+  );
+  const cases = [
+    ["a".repeat(999) + "\u200B" + "a", "a".repeat(1000)],
+    ["e\u0301".repeat(501), "é".repeat(501)],
+    ["a".repeat(998) + "\r\na", "a".repeat(998) + "\na"],
+  ] as const;
+  for (const [question, expected] of cases) {
+    const response = await respond(systemAdminContext(), chatRequest({ question }));
+    assert.equal(response.status, 200);
+    await response.text();
+    assert.equal(store.turns.at(-1)?.question, expected);
+  }
+  const invalid = await respond(systemAdminContext(), chatRequest({ question: "a".repeat(1001) }));
+  assert.equal(invalid.status, 400);
+  const oversized = await respond(
+    systemAdminContext(),
+    chatRequest({ question: "\u200B".repeat(2730) + "a" }),
+  );
+  assert.equal(oversized.status, 413);
+  assert.equal(store.turns.length, 3);
 });

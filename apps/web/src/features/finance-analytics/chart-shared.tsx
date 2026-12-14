@@ -31,15 +31,21 @@ export function monthLabel(month: string): string {
 export function ChartPanel({
   title,
   description,
+  actions,
   children,
 }: {
   title: string;
   description: string;
+  /** The panel's own actions (its spreadsheet), at the end of the title line. */
+  actions?: ReactNode;
   children: ReactNode;
 }): ReactElement {
   return (
     <section className="min-w-0 rounded-xl border border-border bg-card p-5 sm:p-6">
-      <h2 className="text-(length:--lz-text-h3) leading-7 font-semibold text-heading">{title}</h2>
+      <div className="flex items-start justify-between gap-3">
+        <h2 className="text-(length:--lz-text-h3) leading-7 font-semibold text-heading">{title}</h2>
+        {actions}
+      </div>
       <p className="mt-1 text-caption text-muted-foreground">{description}</p>
       {children}
     </section>

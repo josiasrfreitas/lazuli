@@ -3,20 +3,12 @@
 import { Button } from "@lazuli/ui/components/button";
 import { InputGroup, InputGroupAddon, InputGroupTextarea } from "@lazuli/ui/components/input-group";
 import { ArrowUp, Square } from "lucide-react";
-import {
-  useId,
-  useRef,
-  useState,
-  type FormEvent,
-  type KeyboardEvent,
-  type ReactElement,
-  type ReactNode,
-} from "react";
+import { useId, useRef, type FormEvent, type ReactElement, type ReactNode } from "react";
 
+import { useLocale } from "../../i18n/locale";
 import { elementsCopy } from "./copy";
+import { QuestionLimit, submitOnEnter, useQuestionField } from "./question-limit";
 import motion from "./motion.module.css";
-
-const MAX_QUESTION_LENGTH = 1000;
 
 /**
  * The composer: one card with the question on top and a toolbar below it, options on the left and
@@ -37,42 +29,40 @@ export function PromptInput({
   onStop: () => void;
   options?: ReactNode;
 }): ReactElement {
+  const { translate } = useLocale();
   const hintId = useId();
-  const formRef = useRef<HTMLFormElement>(null);
   const fieldRef = useRef<HTMLTextAreaElement>(null);
-  const [question, setQuestion] = useState("");
-  const canSend = question.trim().length > 0 && !busy && !blocked;
+  const { question, setQuestion, text, overLimit, limitId } = useQuestionField();
+  const canSend = Boolean(text) && !busy && !blocked;
 
   function ask(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
-    if (!canSend) return;
-    onAsk(question.trim());
+    if (!canSend || !text) return;
+    onAsk(text);
     setQuestion("");
     // Sending with the button would leave the focus on a control that turns into Stop.
     fieldRef.current?.focus();
   }
 
-  function submitOnEnter(event: KeyboardEvent<HTMLTextAreaElement>): void {
-    if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
-    event.preventDefault();
-    formRef.current?.requestSubmit();
-  }
-
   return (
-    <form className="shrink-0" onSubmit={ask} ref={formRef}>
+    <form className="shrink-0" onSubmit={ask}>
       <InputGroup>
         <InputGroupTextarea
-          aria-describedby={hintId}
-          aria-label={elementsCopy.promptLabel}
+          aria-describedby={overLimit ? `${hintId} ${limitId}` : hintId}
+          aria-invalid={overLimit}
+          aria-label={translate(elementsCopy.promptLabel)}
           autoComplete="off"
           autoFocus
-          maxLength={MAX_QUESTION_LENGTH}
+          className="max-h-58"
           onChange={(event) => setQuestion(event.target.value)}
           onKeyDown={submitOnEnter}
-          placeholder={elementsCopy.promptPlaceholder}
+          placeholder={translate(elementsCopy.promptPlaceholder)}
           ref={fieldRef}
           value={question}
         />
+        <div className="px-4 pt-2 pb-1">
+          <QuestionLimit id={limitId} active={overLimit} />
+        </div>
         <InputGroupAddon>
           {options}
           <span className="sr-only" id={hintId}>

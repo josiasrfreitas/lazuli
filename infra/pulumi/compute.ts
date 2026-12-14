@@ -120,6 +120,15 @@ docker run -d --name mailpit --network lazuli --restart unless-stopped \\
         ),
       ]
     : [];
+  // The chat model key is optional and lives outside Pulumi state: operators write it directly as
+  // a SecureString (`aws ssm put-parameter --overwrite`), so rotating it needs no stack passphrase.
+  // The runtime role may always read this name; while it is absent the deploy simply omits it.
+  const openaiApiKeyArn = runtimeConfig.arn.apply((arn) =>
+    arn.replace(/\/CONFIG$/, "/OPENAI_API_KEY"),
+  );
+  const anthropicApiKeyArn = runtimeConfig.arn.apply((arn) =>
+    arn.replace(/\/CONFIG$/, "/ANTHROPIC_API_KEY"),
+  );
   new aws.ssm.Parameter(
     "migration-database-url",
     {
@@ -220,6 +229,8 @@ docker run -d --name mailpit --network lazuli --restart unless-stopped \\
           authSecret.arn,
           runtimeConfig.arn,
           ...optionalSecrets.map((parameter) => parameter.arn),
+          openaiApiKeyArn,
+          anthropicApiKeyArn,
           ...(hatchetParameter ? [hatchetParameter.arn] : []),
         ])
         .apply((resources) =>

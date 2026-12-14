@@ -1,3 +1,4 @@
+import type { readReceivablesDataset } from "./internal/receivables-dataset.js";
 import { expenseAnalytics, type ExpenseAnalytics } from "./internal/expense-analytics.js";
 import {
   expenseReasonOperations,
@@ -110,6 +111,11 @@ export function finance(db: FinanceDatabase, staffUserId: string): FinanceModule
     previewTermination: (id, now) => previewContractTermination(db, { contractId: id, now }),
     confirmTermination: (values, now) =>
       confirmContractTermination({ database: db, values, now, staffUserId }),
+    // The dataset entry point binds the approved request to its transaction.
+    receivablesDataset: async () => {
+      const dataset = await import("./internal/receivables-dataset.js");
+      return dataset.readReceivablesDataset(db);
+    },
     analytics: (values) => readAnalytics(db, values),
     studentSummary: (values) => readStudentSummary(db, values),
     contractInstallments: (values) => readContractInstallments(db, values),
@@ -215,6 +221,7 @@ export interface FinanceModule
     values: ContractRenegotiationConfirm,
     context: { actorName: string; now: Date },
   ) => ReturnType<typeof confirmContractRenegotiation>;
+  receivablesDataset: () => ReturnType<typeof readReceivablesDataset>;
   analytics: (values: { year: number; now: Date }) => ReturnType<typeof readAnalytics>;
   contractClosings: (
     year: number,
@@ -321,3 +328,6 @@ export {
   financialPendingStudentWhere,
   type FinancialPendingFacts,
 } from "./internal/pending-students.js";
+
+// The analytical adapter uses the same ledger definitions as finance analytics.
+export { ledgerQuery } from "./internal/installments-query.js";

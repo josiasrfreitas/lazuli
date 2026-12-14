@@ -1,8 +1,4 @@
-import { PedagogicalAnalytics } from "~/features/pedagogical-analytics/page";
-import { requirePageAccess } from "~/lib/require-access";
-import type { ReactElement } from "react";
+import { legacyRedirectPage } from "~/features/analytics/legacy-redirect";
 
-export default async function Page(): Promise<ReactElement> {
-  await requirePageAccess("/pedagogico/analytics");
-  return <PedagogicalAnalytics />;
-}
+/** The former page lives on as its module of the single Analytics page (issue #365). */
+export default legacyRedirectPage("/pedagogico/analytics");

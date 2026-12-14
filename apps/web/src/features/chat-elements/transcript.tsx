@@ -22,7 +22,7 @@ import {
 import { Trace, TraceIcon, TraceLine, TraceTitle } from "@lazuli/ui/components/trace";
 import type { ChatStatus } from "ai";
 import { LoaderCircle } from "lucide-react";
-import { useState, type ReactElement, type ReactNode } from "react";
+import { lazy, Suspense, useState, type ReactElement, type ReactNode } from "react";
 
 import { labCopy } from "~/features/chat-lab/copy";
 import { ChatRefusalNotice } from "~/features/chat-usage/chat-notice";
@@ -30,9 +30,12 @@ import { chatRefusalOf } from "~/features/chat-usage/refusal";
 
 import { elementsCopy } from "./copy";
 import motion from "./motion.module.css";
-import { Markdown } from "./markdown";
+
 import { AnswerActions } from "./message-actions";
-import { EnrollmentsToolRow, RevenueToolRow } from "./tool-row";
+import { CatalogAnswer, fixedReply } from "./catalog-answer";
+import copyPt from "../../i18n/pt";
+
+const Markdown = lazy(() => import("./markdown").then((module) => ({ default: module.Markdown })));
 
 /**
  * The conversation: the only part of the page that scrolls. It follows the answer while it
@@ -177,15 +180,23 @@ function answerBlock(
   if (part.type === "data-chart-placeholder")
     return (
       <Entering>
-        <p className="text-caption text-muted-foreground">Pergunte de novo para ver o gráfico.</p>
+        <p className="text-caption text-muted-foreground">{copyPt.chatAskAgain}</p>
       </Entering>
     );
   if (part.type === "text")
-    return <Markdown streaming={streaming && part.state === "streaming"}>{part.text}</Markdown>;
-  if (part.type === "tool-enrollmentsByMonth")
-    return <EnrollmentsToolRow part={part} streaming={streaming} />;
-  if (part.type === "tool-revenueByMonth")
-    return <RevenueToolRow part={part} streaming={streaming} />;
+    return (
+      <Suspense
+        fallback={
+          <div
+            className={`grid min-w-0 gap-3 whitespace-pre-wrap text-body text-foreground ${motion.status}`}
+          >
+            {part.text}
+          </div>
+        }
+      >
+        <Markdown streaming={streaming && part.state === "streaming"}>{part.text}</Markdown>
+      </Suspense>
+    );
   return null;
 }
 
@@ -215,12 +226,14 @@ function Turn({
     ) : (
       <Question message={message} />
     );
-  const text = answerText(message);
+  const fixed = fixedReply(message);
+  const text = fixed ? "" : answerText(message);
   return (
     <Message>
       <MessageContent>
         <MessageHeader className="sr-only">{labCopy.assistant}</MessageHeader>
         {message.parts.map((part, index) => {
+          if (fixed) return null;
           const block = answerBlock(part, streaming);
           return block === null ? null : (
             // Each answer block rises into place as it arrives.
@@ -234,6 +247,7 @@ function Turn({
             </div>
           );
         })}
+        <CatalogAnswer message={message} />
         {!streaming && text.length > 0 ? <AnswerActions text={text} /> : null}
       </MessageContent>
     </Message>

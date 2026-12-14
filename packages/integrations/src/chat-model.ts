@@ -9,8 +9,46 @@ type OpenAiFetch = NonNullable<Parameters<typeof createOpenAI>[0]>["fetch"];
 export type ChatLanguageModel = ReturnType<OpenAiProvider["responses"]>;
 
 // Reserve one input token per UTF-8 byte, with extra capacity for provider framing.
-export const MAX_CHAT_INPUT_TOKENS = 16_000;
+export const MAX_CHAT_INPUT_TOKENS = 22_000;
 const FRAMING_TOKENS = 2000;
+
+// The SDK request metadata can omit fields added during HTTP serialization. The chat creates
+// a fresh model per answer and streams one step at a time. Retain only the current byte count.
+const requestBytes = new WeakMap<object, number>();
+
+export function chatInputCeiling(model: object): number {
+  const bytes = requestBytes.get(model);
+  return bytes === undefined ? MAX_CHAT_INPUT_TOKENS : bytes + FRAMING_TOKENS;
+}
+
+// One model instance per answer. Include SSE framing, repeated tool payloads and error bodies.
+const MAX_RESPONSE_BYTES = 524_288; // 512 KiB
+function boundedFetch(
+  send: NonNullable<OpenAiFetch>,
+  measure: (bytes: number) => void,
+): NonNullable<OpenAiFetch> {
+  let remaining = MAX_RESPONSE_BYTES;
+  return async (url, init) => {
+    if (typeof init?.body !== "string") throw new Error("Expected serialized chat input");
+    const bytes = Buffer.byteLength(init.body);
+    if (bytes > MAX_CHAT_INPUT_TOKENS - FRAMING_TOKENS)
+      throw new Error("Chat input budget exceeded");
+    measure(bytes);
+    const response = await send(url, init);
+    if (!response.body) return response;
+    const body = response.body.pipeThrough(
+      new TransformStream<Uint8Array, Uint8Array>({
+        transform(chunk, controller) {
+          remaining -= chunk.byteLength;
+          if (remaining <= 0) throw new Error("Chat response budget exceeded");
+          controller.enqueue(chunk);
+        },
+      }),
+    );
+    return new Response(body, response);
+  };
+}
+
 export function isChatModelConfigured(
   source?: Record<string, string | undefined>,
   shared = false,
@@ -34,14 +72,10 @@ export function createChatLanguageModel(
   if (openAiKey === undefined) return null;
   const provider = createOpenAI({
     apiKey: openAiKey,
-    fetch: (url, init) => {
-      if (
-        typeof init?.body !== "string" ||
-        Buffer.byteLength(init.body) > MAX_CHAT_INPUT_TOKENS - FRAMING_TOKENS
-      )
-        throw new Error("Chat input budget exceeded");
-      return (options.fetch ?? globalThis.fetch)(url, init);
-    },
+    fetch: boundedFetch(options.fetch ?? globalThis.fetch, (bytes) => {
+      requestBytes.set(model, bytes);
+    }),
   });
-  return provider.responses(modelId);
+  const model: ChatLanguageModel = provider.responses(modelId);
+  return model;
 }

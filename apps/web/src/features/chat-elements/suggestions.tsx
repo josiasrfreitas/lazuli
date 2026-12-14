@@ -16,7 +16,12 @@ export function Suggestions({ onAsk }: { onAsk: (question: string) => void }): R
     >
       {elementsCopy.suggestions.map((question) => (
         <li key={question}>
-          <Button onClick={() => onAsk(question)} size="sm" variant="secondary">
+          <Button
+            className="h-auto min-h-8 max-w-full whitespace-normal"
+            onClick={() => onAsk(question)}
+            size="sm"
+            variant="secondary"
+          >
             {question}
           </Button>
         </li>

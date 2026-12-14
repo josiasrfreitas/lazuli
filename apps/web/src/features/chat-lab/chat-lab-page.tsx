@@ -5,7 +5,7 @@ import type { ChatModelId, ChatUIMessage } from "@lazuli/api";
 import { Alert, AlertContent, AlertDescription, AlertTitle } from "@lazuli/ui/components/alert";
 import { Button } from "@lazuli/ui/components/button";
 import { EmptyState } from "@lazuli/ui/components/empty-state";
-import { Input } from "@lazuli/ui/components/input";
+import { Textarea } from "@lazuli/ui/components/textarea";
 import { SegmentedControl, SegmentedControlItem } from "@lazuli/ui/components/segmented-control";
 import { Switch } from "@lazuli/ui/components/switch";
 import { transport } from "../chat-usage/transport";
@@ -14,19 +14,19 @@ import { useId, useState, type FormEvent, type ReactElement } from "react";
 import { PageFrame } from "~/components/page-frame/page-frame";
 import { trpc } from "~/lib/trpc";
 
+import { QuestionLimit, submitOnEnter, useQuestionField } from "../chat-elements/question-limit";
 import { labCopy } from "./copy";
-import { EnrollmentsToolPart } from "./enrollments-part";
+import { CatalogAnswer, fixedReply } from "../chat-elements/catalog-answer";
 import { ChatUsageTable } from "./usage-table";
 
 /**
- * Test harness for the chat spike: message list, input and the enrollments tool part rendered as
- * a chart. Not product UI; the design workshop for the real Início happens in phase 4.
+ * The original laboratory shares the catalog answer renderer with AI Elements.
  */
 export function ChatLabPage(): ReactElement {
   const status = trpc.chat.status.useQuery();
   return (
     <PageFrame context={labCopy.context} title={labCopy.title}>
-      <div className="grid w-full max-w-4xl gap-6 pb-10">
+      <div className="grid w-full min-w-0 grid-cols-1 max-w-4xl gap-6 pb-10">
         {status.isError ? (
           <Alert variant="destructive">
             <AlertContent>
@@ -79,13 +79,13 @@ function Conversation({
   const busy = chat.status === "submitted" || chat.status === "streaming";
 
   return (
-    <section className="grid gap-4">
+    <section className="grid min-w-0 grid-cols-1 gap-4">
       <LabControls modelIds={modelIds} onChange={setSettings} settings={settings} />
 
-      <div aria-live="polite" className="grid gap-4">
+      <div aria-live="polite" className="grid min-w-0 grid-cols-1 gap-4">
         {chat.messages.length === 0 ? <EmptyState title={labCopy.emptyConversation} /> : null}
         {chat.messages.map((message) => (
-          <Message key={message.id} message={message} />
+          <LabMessage key={message.id} message={message} />
         ))}
         {chat.status === "submitted" ? (
           <p className="text-caption text-muted-foreground" role="status">
@@ -150,7 +150,7 @@ function LabControls({
   );
 }
 
-function QuestionForm({
+export function QuestionForm({
   busy,
   onAsk,
   onStop,
@@ -160,64 +160,70 @@ function QuestionForm({
   onStop: () => void;
 }): ReactElement {
   const questionId = useId();
-  const [question, setQuestion] = useState("");
+  const { question, setQuestion, text, overLimit, limitId } = useQuestionField();
 
   function ask(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
-    const text = question.trim();
-    if (text.length === 0 || busy) return;
+    if (!text || busy) return;
     onAsk(text);
     setQuestion("");
   }
 
   return (
-    <form className="flex items-end gap-2" onSubmit={ask}>
-      <div className="grid min-w-0 flex-1 gap-1">
-        <label className="text-caption font-medium text-foreground" htmlFor={questionId}>
-          {labCopy.questionLabel}
-        </label>
-        <Input
-          autoComplete="off"
-          autoFocus
-          id={questionId}
-          maxLength={1000}
-          onChange={(event) => setQuestion(event.target.value)}
-          placeholder={labCopy.questionPlaceholder}
-          value={question}
-        />
+    <form className="grid gap-1" onSubmit={ask}>
+      <div className="flex items-end gap-2">
+        <div className="grid min-w-0 flex-1 gap-1">
+          <label className="text-caption font-medium text-foreground" htmlFor={questionId}>
+            {labCopy.questionLabel}
+          </label>
+          <Textarea
+            autoComplete="off"
+            autoFocus
+            aria-describedby={overLimit ? limitId : undefined}
+            invalid={overLimit}
+            onKeyDown={submitOnEnter}
+            size="sm"
+            id={questionId}
+            onChange={(event) => setQuestion(event.target.value)}
+            placeholder={labCopy.questionPlaceholder}
+            value={question}
+          />
+        </div>
+        {busy ? (
+          <Button onClick={onStop} type="button" variant="secondary">
+            {labCopy.stop}
+          </Button>
+        ) : (
+          <Button disabled={!text} type="submit">
+            {labCopy.ask}
+          </Button>
+        )}
       </div>
-      {busy ? (
-        <Button onClick={onStop} type="button" variant="secondary">
-          {labCopy.stop}
-        </Button>
-      ) : (
-        <Button disabled={question.trim().length === 0} type="submit">
-          {labCopy.ask}
-        </Button>
-      )}
+      <QuestionLimit id={limitId} active={overLimit} />
     </form>
   );
 }
 
-function Message({ message }: { message: ChatUIMessage }): ReactElement {
+export function LabMessage({ message }: { message: ChatUIMessage }): ReactElement {
+  const fixed = fixedReply(message);
   const fromUser = message.role === "user";
   return (
-    <article className="grid gap-2">
+    <article className="grid min-w-0 grid-cols-1 gap-2">
       <h3 className="text-caption font-semibold text-muted-foreground">
         {fromUser ? labCopy.you : labCopy.assistant}
       </h3>
       {message.parts.map((part, index) => {
         const key = `${message.id}-${index}`;
+        if (fixed) return null;
         if (part.type === "text")
           return (
             <p className="text-body whitespace-pre-wrap text-foreground" key={key}>
               {part.text}
             </p>
           );
-        if (part.type === "tool-enrollmentsByMonth")
-          return <EnrollmentsToolPart key={key} part={part} />;
         return null;
       })}
+      <CatalogAnswer message={message} />
     </article>
   );
 }

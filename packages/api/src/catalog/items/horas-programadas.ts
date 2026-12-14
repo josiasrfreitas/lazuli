@@ -9,9 +9,9 @@ export const horasProgramadas = defineCatalogItem({
   requires: [],
   period: "none",
   dimensions: {
-    trilha: { label: "Trilha", type: "category" },
-    estagio: { label: "Estágio", type: "category" },
-    modalidade: { label: "Modalidade", type: "category" },
+    trilha: { label: "Trilha", type: "category", source: "free-text" },
+    estagio: { label: "Estágio", type: "category", source: "free-text" },
+    modalidade: { label: "Modalidade", type: "category", source: "controlled" },
   },
   groupBy: { default: ["trilha", "estagio", "modalidade"], min: 3, max: 3 },
   filters: {},

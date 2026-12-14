@@ -181,3 +181,33 @@ void describe("Início Pendências panel", () => {
     assert.equal(needsAttention(calm), false);
   });
 });
+
+void it("maps every starting question to an offered item of the real chat listing", async () => {
+  const { createCatalogClientForRequest } = await import("@lazuli/api");
+  for (const role of ["SYSTEM_ADMIN", "ADMIN", "COORDINATOR", "SECRETARY", "TEACHER"] as const) {
+    const catalog = createCatalogClientForRequest(
+      {
+        db: {} as import("@lazuli/api").Context["db"],
+        staffUser: {
+          role,
+          id: "fixture",
+          isEnabled: true,
+          name: "Fixture",
+          email: "fixture@example.test",
+        },
+      },
+      "chat",
+    );
+    const offered = new Set(catalog.list("model").items.map((item) => item.key));
+    for (const suggestion of suggestionsFor(role))
+      assert.ok(offered.has(suggestion.item), role + " " + suggestion.question);
+  }
+});
+
+void it("translates the school prompt and the restored chart notice", async () => {
+  const { translate } = await import("../../src/i18n/english.js");
+  const { elementsCopy } = await import("../../src/features/chat-elements/copy.js");
+  const { default: copyPt } = await import("../../src/i18n/pt.js");
+  assert.equal(translate(elementsCopy.promptPlaceholder), "Ask about the school");
+  assert.equal(translate(copyPt.chatAskAgain), "Ask again to see the chart.");
+});

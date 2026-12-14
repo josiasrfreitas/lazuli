@@ -9,15 +9,14 @@ Implementation evidence: [HTTP route](../../apps/web/src/app/api/chat/route.ts),
 ## Context
 
 A person asks a question in the Início chat and waits for an answer. The model runs at an
-external provider. It may request a read before it can answer. The laboratory uses fictitious
-queries. Real school reads would have to go through the [read catalog](0030-read-catalog-as-the-only-surface-for-non-app-clients.md)
-under the person's permissions. This proposal sets conditions for that future connection.
+external provider. It may request a read before it can answer. The laboratory queries the [read catalog](0030-read-catalog-as-the-only-surface-for-non-app-clients.md)
+under the person's permissions. Use only local fixtures until the conditions below are met.
 
 ## Decision
 
 Allow the web process to send the question and permitted results to the provider and stream
 the answer over the same HTTP request. The person can read the answer as it arrives. A job
-queue would require a second channel to deliver that interaction. Limit each answer to four
+queue would require a second channel to deliver that interaction. Limit each answer to three
 model steps with at most 800 output tokens per step. A disconnect can leave the bounded
 stream finishing on the server so usage is accounted for. Never schedule background retries.
 Scheduled work, bulk processing and exports still cross the worker boundary under 0003.
@@ -32,11 +31,20 @@ unavailable state when the school budget runs out. Only SYSTEM_ADMIN sees the mo
 and renewal date.
 
 A transaction serializes admission against other reservations and settings changes. It reserves
-four steps at the chosen price, each budgeting 16,000 input tokens including framing and
-800 output tokens. The integration rejects serialized inputs above 14,000 UTF-8 bytes. Each
+three steps at the chosen price, each budgeting 22,000 input tokens including framing and
+800 output tokens. The integration rejects serialized inputs above 20,000 UTF-8 bytes, including the listing. The third step is reserved for one correction of an invalid specification. Each
 completed step updates one cumulative usage row, replacing that step's reservation with reported
 cost. The reserved maximum is an estimate from the local price table. Provider billing can
 differ because prices and token accounting, including the allowance for framing, can change.
+
+Validate step counters before accumulation. Totals and parts must be nonnegative safe
+integers and parts must fit their total. Allow at most the serialized request's UTF-8 byte
+count plus 2,000 tokens for framing, capped at 22,000. The 800 output tokens include reasoning.
+There is no output tolerance because each additional token could exceed the reservation.
+Impossible usage stops the run. The ledger keeps earlier valid steps, books the full estimate
+for the failed step and releases the remaining hold in the same transaction. These limits
+bound local accounting only. They cannot constrain the provider's invoice. Invalid stored
+costs fail explicitly so they cannot become credits.
 
 The weekly meter and admission both count active reservations. A response times out after
 two minutes. Unreconciled holds expire after fifteen minutes. The next admission closes stale
@@ -51,11 +59,13 @@ PostgreSQL read-only transactions using the transaction client supplied by
 and usage bookkeeping runs outside these transactions.
 
 The provider receives the new question, up to six previous turns of text from the person's
-stored session, instructions and projected results from fictitious tools. Enrollment counts
-and totals are included only for at most 50 groups with at least five people each. Otherwise
-only the period and shape are sent. Revenue lacks group sizes, so its amounts stay out of the
-model prompt. No individual rows or names from tools are sent. Free text is not redacted.
-Tool results are transient. The database keeps text, tool names, arguments and outcomes.
+stored session, instructions, the allowed listing and each query's `forModel` projection.
+ADR 0030 governs summary thresholds and the exception for grouped school totals.
+User questions and conversation text are not redacted. The catalog projection uses semester
+dates and withholds school-entered labels from rows and summaries. Only errors detectable
+from the listing, specification and model projection may trigger a correction. A block that
+fails against withheld rows is dropped locally with a generic notice. The browser receives interface rows in the same stream as the
+validated blocks. The database keeps text, item keys, validated arguments, row counts and outcomes.
 [Tab storage](../../apps/web/src/features/chat-elements/session-store.ts) keeps text and
 chart placeholders. A reload requires a new question to regenerate a chart.
 
@@ -67,9 +77,43 @@ the provider's own sharing configuration. Both projects request disabled respons
 through `providerOptions.openai.store = false`. This request alone cannot guarantee zero
 provider retention or prevent training on an incorrectly configured project.
 
+## Prompt injection and authority
+
+The model has no authority. The server derives capabilities from the authenticated identity
+and validates arguments to the single catalog tool, `consultar`. Even a hostile model cannot
+expand the listing, change identity or write school records. Claim the one allowed call before
+awaiting a read, and keep PostgreSQL read-only enforcement independent of the prompt.
+
+Three risks remain even within that boundary.
+
+- Hostile input can influence the answer. Project only classified values and known period
+  dates. Normalize the question, preserve user and assistant roles and omit past tool output.
+  Keep fixed instructions separate from the conversation.
+  A mistaken `controlled` declaration crosses a trust boundary, so check controlled categories
+  against known value sets when practical.
+- Hostile output can mislead or disclose authorized data. Validate references against this
+  answer and render catalog prose literally. Only exact paths `/` and `/analytics` can be links.
+  Render other addresses as text and exclude active HTML and resource-loading elements.
+  A person may still copy an address or act on a false claim.
+- A request can waste its reservation. Bound steps, output and time independently of model
+  cooperation. Log counts of refused calls, discarded blocks and invalid usage steps
+  without their content.
+  Only the browser knows which elements its renderer neutralized.
+
+Cancel the HTTP stream at 512 KiB per answer, including event framing across all steps.
+Before tool dispatch, cap IDs at 128 UTF-16 units and arguments at 2,048. The 8,192-unit
+answer limit covers text, distinct IDs and arguments, including streamed and completed copies.
+These transport and content limits are independent of the token budget. The browser receives
+only a local reference (`1`) and titles from the model listing. The tool audit keeps the catalog
+key when known, validated inputs and row count on success, classification and outcome, never
+the provider call ID.
+
+Conduct instructions guide the answer but cannot enforce these controls. This design cannot
+inspect the provider's internal behavior or guarantee truthful or relevant prose.
+
 ## Conditions before using real data
 
-Keep real reads disconnected until the school approves provider terms for sharing, retention
+Keep production data disconnected until the school approves provider terms for sharing, retention
 and training, verifies each project's controls, provisions and rotates production credentials,
 and defines retention and deletion for sessions and usage. Restrict any future shared traffic
 to explicitly approved activities. Protect free text and prior answers against disclosure of

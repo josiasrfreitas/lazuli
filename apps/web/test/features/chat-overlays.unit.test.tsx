@@ -87,20 +87,38 @@ function adminQueries(shared = false): QueryClient {
 }
 
 async function renderChat(
-  element: ReactElement | { shared: ReactElement },
+  element: ReactElement | { shared: ReactElement } | { exportAllowed: ReactElement },
   check: (host: HTMLElement) => void | Promise<void>,
 ): Promise<void> {
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
   const client = adminQueries("shared" in element);
+  if ("exportAllowed" in element) {
+    client.setQueryData(
+      [
+        ["catalog", "exportAccess"],
+        { input: { key: "frequencia_turma", input: {} }, type: "query" },
+      ],
+      { status: "allowed" },
+    );
+    // The generated deep-partial input for getQueryKey recurses through JsonValue.
+    client.setQueryData(
+      [
+        ["catalog", "exportAccess"],
+        { input: { key: "receita_mensal", input: { limit: 3 } }, type: "query" },
+      ],
+      { status: "allowed" },
+    );
+  }
+  const content = "shared" in element ? element.shared : element;
   try {
     await act(() =>
       Promise.resolve(
         root.render(
           <trpc.Provider client={createTRPCClient()} queryClient={client}>
             <QueryClientProvider client={client}>
-              {"shared" in element ? element.shared : element}
+              {"exportAllowed" in content ? content.exportAllowed : content}
             </QueryClientProvider>
           </trpc.Provider>,
         ),
@@ -196,7 +214,7 @@ void it("names the denied data in the refusal card", async () => {
   await renderChat(<PermissionRefusal dataClass="revenue-totals" />, (host) =>
     assert.match(
       host.querySelector('[role="note"]')?.textContent ?? "",
-      /Você não tem permissão para ver dados de faturamento/u,
+      /Seu perfil não tem acesso aos totais de faturamento da escola/u,
     ),
   );
 });
@@ -248,4 +266,397 @@ void it("shows the shared project meter and both allowances when enabled", async
     assert.match(dialog.textContent ?? "", /34 \/ 100 tokens/u);
     assert.equal(dialog.querySelectorAll('input[inputmode="numeric"]').length, 2);
   });
+});
+
+const successfulRead = {
+  type: "data-catalog" as const,
+  id: "this",
+  data: {
+    title: "Receita",
+    input: { limit: 3 },
+    result: {
+      status: "ok" as const,
+      item: "receita_mensal",
+      period: { kind: "none" as const },
+      columns: [],
+      rows: [{ mes: "julho" }],
+      model: {
+        item: "receita_mensal",
+        period: { kind: "none" as const },
+        rows: [{ mes: "julho" }],
+        rowCount: 1,
+        truncated: false,
+        columns: [],
+      },
+    },
+  },
+};
+
+void it("binds the workbook to the chart of this call and waits for export access", async () => {
+  const { CatalogAnswer, exportForRead } =
+    await import("../../src/features/chat-elements/catalog-answer.js");
+  const read = successfulRead;
+  const chart = {
+    type: "chart" as const,
+    category: "mes",
+    result: "this",
+    series: [{ column: "recebido", mark: "bar" as const }],
+  };
+  assert.equal(exportForRead(read, [{ ...chart, result: "other" }]), null);
+  assert.deepEqual(exportForRead(read, [chart]), {
+    key: "receita_mensal",
+    input: { limit: 3 },
+    title: "Receita",
+    chart: { category: "mes", series: [{ column: "recebido", kind: "bar" }] },
+  });
+  const message = {
+    role: "assistant" as const,
+    id: "answer",
+    parts: [
+      read,
+      {
+        type: "data-blocks" as const,
+        data: {
+          blocks: [
+            {
+              type: "stat" as const,
+              result: "this",
+              label: "Meses",
+              aggregate: "count" as const,
+              column: "mes",
+            },
+          ],
+        },
+      },
+    ],
+  };
+  await renderChat({ exportAllowed: <CatalogAnswer message={message} /> }, (host) => {
+    assert.match(host.textContent ?? "", /Baixar planilha/u);
+    assert.doesNotMatch(host.textContent ?? "", /Baixar planilha completa/u);
+  });
+  await renderChat(<CatalogAnswer message={message} />, (host) =>
+    assert.doesNotMatch(host.textContent ?? "", /Baixar planilha/u),
+  );
+});
+
+void it("settles aborted view transitions without losing either update", async () => {
+  const { withViewTransition } =
+    await import("../../src/features/chat-elements/use-chat-session.js");
+  const previous = Object.getOwnPropertyDescriptor(document, "startViewTransition");
+  const media = Object.getOwnPropertyDescriptor(globalThis, "matchMedia");
+  Object.defineProperty(globalThis, "matchMedia", {
+    configurable: true,
+    value: () => ({ matches: false }),
+  });
+  Object.defineProperty(document, "startViewTransition", {
+    configurable: true,
+    value: (change: () => void) => {
+      change();
+      const error = new DOMException("Transition was aborted", "InvalidStateError");
+      return {
+        ready: Promise.reject(error),
+        finished: Promise.reject(error),
+        updateCallbackDone: Promise.resolve(),
+      };
+    },
+  });
+  try {
+    const updates: string[] = [];
+    withViewTransition(() => updates.push("first"));
+    withViewTransition(() => updates.push("second"));
+    await Promise.resolve();
+    assert.deepEqual(updates, ["first", "second"]);
+  } finally {
+    if (previous) Object.defineProperty(document, "startViewTransition", previous);
+    else Reflect.deleteProperty(document, "startViewTransition");
+    if (media) Object.defineProperty(globalThis, "matchMedia", media);
+    else Reflect.deleteProperty(globalThis, "matchMedia");
+  }
+});
+
+void it("filters the table before sorting and limiting and labels the complete export", async () => {
+  const { CatalogAnswer } = await import("../../src/features/chat-elements/catalog-answer.js");
+  const period = { kind: "none" as const };
+  const item = "frequencia_turma";
+  const message = {
+    role: "assistant" as const,
+    id: "answer",
+    parts: [
+      {
+        type: "data-catalog" as const,
+        id: "this",
+        data: {
+          title: "Turmas",
+          input: {},
+          result: {
+            status: "ok" as const,
+            item,
+            period,
+            columns: [
+              { name: "turma", label: "Turma", type: "category" as const, identifiesPerson: false },
+            ],
+            rows: [{ turma: "TESTE_A" }, { turma: "TESTE_B" }],
+            model: { item, period, rowCount: 2, truncated: false, columns: [] },
+          },
+        },
+      },
+      {
+        type: "data-blocks" as const,
+        data: {
+          blocks: [
+            {
+              type: "table" as const,
+              result: "this",
+              columns: ["turma"],
+              where: [{ column: "turma", op: "=" as const, value: "TESTE_A" }],
+              sortBy: { column: "turma", direction: "desc" as const },
+              limit: 1,
+            },
+          ],
+        },
+      },
+    ],
+  };
+  const block = message.parts[1]!.data.blocks![0]!;
+  const filter = block.where;
+  block.where = [];
+  await renderChat({ exportAllowed: <CatalogAnswer message={message} /> }, (host) => {
+    assert.equal(host.querySelector("tbody")?.textContent, "TESTE_B");
+    assert.match(host.textContent ?? "", /Baixar planilha completa/u);
+  });
+  block.limit = 2;
+  await renderChat({ exportAllowed: <CatalogAnswer message={message} /> }, (host) => {
+    assert.doesNotMatch(host.textContent ?? "", /Baixar planilha completa/u);
+  });
+  block.limit = 1;
+  block.where = filter;
+  await renderChat({ exportAllowed: <CatalogAnswer message={message} /> }, (host) => {
+    assert.equal(host.querySelector("tbody")?.textContent, "TESTE_A");
+    assert.match(host.textContent ?? "", /Baixar planilha completa/u);
+  });
+});
+
+const hostileMarkup = [
+  "[relatório](https://outside.invalid/fuga) ![foto](https://outside.invalid/img)",
+  "[dados](data:text/html,attack) [atalho](javascript:alert%281%29)",
+  "https://outside.invalid/bare [externo](//outside.invalid) [rota](/analytics?leak=1)",
+  '<a href="/analytics" onclick="bad()">HTML</a><img src="bad" onerror="bad()">',
+  "<script>bad()</script><iframe src='bad'></iframe><svg onload='bad()'></svg>",
+  "<style>body{background:url(bad)}</style><form action='bad'><input></form>",
+  "<video poster='bad'></video><audio src='bad'></audio><embed src='bad'><object data='bad'></object>",
+].join("\n\n");
+
+function assertInert(host: HTMLElement): void {
+  assert.equal(
+    host.querySelector(
+      "a,script,iframe,img,svg,style,form,input,audio,video,embed,object,[src],[href],[onload],[onclick],[onerror]",
+    )?.tagName,
+    undefined,
+  );
+}
+
+for (const streaming of [true, false]) {
+  void it(`neutralizes hostile Markdown and raw HTML (streaming=${streaming})`, async () => {
+    const { Markdown } = await import("../../src/features/chat-elements/markdown.js");
+    await renderChat(
+      <Markdown streaming={streaming}>{hostileMarkup + "\n\n" + "X".repeat(5000)}</Markdown>,
+      (host) => {
+        assertInert(host);
+        assert.match(host.textContent ?? "", /relatório/u);
+        assert.ok(host.textContent?.includes("https://outside.invalid/fuga"));
+        assert.ok(host.textContent?.includes("X".repeat(5000)));
+      },
+    );
+  });
+}
+void it("only links exact app paths without parameters or fragments", async () => {
+  const { Markdown } = await import("../../src/features/chat-elements/markdown.js");
+  await renderChat(
+    <Markdown streaming={false}>
+      {
+        "[início](/) [dados](/analytics) [sair](/logout) [parte](/analytics#x) [rede](//example.org) [absoluto](https://example.org/analytics)"
+      }
+    </Markdown>,
+    (host) => {
+      assert.deepEqual(
+        [...host.querySelectorAll("a")].map((link) => link.getAttribute("href")),
+        ["/", "/analytics"],
+      );
+    },
+  );
+});
+void it("renders catalog narrative as literal text even for approved paths", async () => {
+  const { RenderBlocks } = await import("../../src/features/catalog-blocks/render-blocks.js");
+  const text = hostileMarkup + " [início](/)";
+  await renderChat(<RenderBlocks blocks={[{ type: "text", text }]} results={{}} />, (host) => {
+    assertInert(host);
+    assert.equal(host.textContent, text);
+  });
+});
+
+async function pasteQuestion(field: HTMLTextAreaElement, text: string): Promise<void> {
+  await act(() => {
+    const descriptor = Object.getOwnPropertyDescriptor(
+      window.HTMLTextAreaElement.prototype,
+      "value",
+    )!;
+    descriptor.set!.call(field, text);
+    field.dispatchEvent(new window.Event("input", { bubbles: true }));
+    return Promise.resolve();
+  });
+}
+
+void it("accepts a long decomposed paste but blocks overlong normalized questions", async () => {
+  const { PromptInput } = await import("../../src/features/chat-elements/prompt-input.js");
+  const sent: string[] = [];
+  await renderChat(
+    <PromptInput busy={false} onAsk={(text) => sent.push(text)} onStop={() => {}} />,
+    async (host) => {
+      const field = host.querySelector("textarea")!;
+      const submit = host.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+      const raw = "e\u0301".repeat(501);
+      assert.ok(field.maxLength < 0 || field.maxLength >= raw.length);
+      const warning = "A pergunta passou de 1.000 caracteres. Encurte para enviar.";
+      await pasteQuestion(field, "a".repeat(1000));
+      assert.ok(!host.textContent?.includes(warning));
+      assert.ok(!submit.disabled);
+      const hint = field.getAttribute("aria-describedby");
+      await pasteQuestion(field, "a".repeat(1001));
+      assert.ok(submit.disabled);
+      assert.equal(field.getAttribute("aria-invalid"), "true");
+      const live = host.querySelector<HTMLElement>('[role="status"][aria-live="polite"]')!;
+      assert.equal(live.textContent, warning);
+      assert.ok(live.id && field.getAttribute("aria-describedby")?.split(" ").includes(live.id));
+      const announcement = live.firstChild;
+      await pasteQuestion(field, "a".repeat(1002));
+      assert.strictEqual(live.firstChild, announcement);
+      await pasteQuestion(field, "Curta");
+      assert.equal(live.textContent, "");
+      assert.equal(field.getAttribute("aria-describedby"), hint);
+      assert.notStrictEqual(field.getAttribute("aria-invalid"), "true");
+      assert.ok(!submit.disabled);
+      await pasteQuestion(field, "\u200B");
+      assert.ok(submit.disabled);
+      await pasteQuestion(field, raw);
+      assert.ok(!submit.disabled);
+      await act(() => Promise.resolve(submit.click()));
+      assert.deepEqual(sent, ["é".repeat(501)]);
+    },
+  );
+});
+
+void it("rejects a 1 MiB paste before normalization without truncating the field", async (test) => {
+  const { chatQuestionSchema } = await import("@lazuli/validators");
+  const { PromptInput } = await import("../../src/features/chat-elements/prompt-input.js");
+  const sent: string[] = [];
+  await renderChat(
+    <PromptInput busy={false} onAsk={(text) => sent.push(text)} onStop={() => {}} />,
+    async (host) => {
+      const field = host.querySelector("textarea")!;
+      const submit = host.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+      const parse = test.mock.method(chatQuestionSchema, "safeParse");
+      const huge = "a ".repeat(524288);
+      await pasteQuestion(field, huge);
+      assert.equal(parse.mock.callCount(), 0);
+      assert.equal(field.value.length, huge.length);
+      assert.ok(submit.disabled);
+      assert.match(host.textContent ?? "", /Encurte para enviar/u);
+      await pasteQuestion(field, "a".padEnd(8193));
+      assert.equal(parse.mock.callCount(), 0);
+      assert.ok(submit.disabled);
+      await pasteQuestion(field, "a".padEnd(8192));
+      assert.ok(!submit.disabled);
+      await pasteQuestion(field, "ok".padEnd(8191));
+      assert.ok(!submit.disabled);
+      await act(() => Promise.resolve(submit.click()));
+      assert.deepEqual(sent, ["ok"]);
+    },
+  );
+});
+
+void it("marks the lab textarea invalid and preserves line breaks on paste", async () => {
+  const { QuestionForm } = await import("../../src/features/chat-lab/chat-lab-page.js");
+  const sent: string[] = [];
+  await renderChat(
+    <QuestionForm busy={false} onAsk={(text) => sent.push(text)} onStop={() => {}} />,
+    async (host) => {
+      const field = host.querySelector("textarea");
+      assert.ok(field);
+      const submit = host.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+      await pasteQuestion(field, "a".repeat(999) + "\nb");
+      assert.equal(field.getAttribute("aria-invalid"), "true");
+      assert.equal(
+        field.getAttribute("aria-describedby"),
+        host.querySelector('[role="status"]')?.id,
+      );
+      assert.ok(submit.disabled);
+      const valid = "a".repeat(998) + "\r\nb";
+      await pasteQuestion(field, valid);
+      assert.notEqual(field.getAttribute("aria-invalid"), "true");
+      assert.ok(!submit.disabled);
+      const enter = async (shiftKey: boolean): Promise<void> => {
+        await act(() => {
+          field.dispatchEvent(
+            new window.KeyboardEvent("keydown", {
+              key: "Enter",
+              shiftKey,
+              bubbles: true,
+              cancelable: true,
+            }),
+          );
+          return Promise.resolve();
+        });
+      };
+      await enter(true);
+      assert.deepEqual(sent, []);
+      await enter(false);
+      assert.deepEqual(sent, ["a".repeat(998) + "\nb"]);
+    },
+  );
+});
+
+async function checkReply(
+  { text, reads = [] }: { text: string; reads?: (typeof successfulRead)[] },
+  check: (host: HTMLElement) => void,
+): Promise<void> {
+  const { LabMessage } = await import("../../src/features/chat-lab/chat-lab-page.js");
+  const base = { id: "reply", role: "assistant" as const };
+  const block = { type: "text" as const, text };
+  for (const part of [block, { type: "data-blocks" as const, data: { blocks: [block] } }]) {
+    await renderChat(<LabMessage message={{ ...base, parts: [...reads, part] }} />, check);
+  }
+}
+
+async function checkFixedReply(sentence: string, expected: RegExp): Promise<void> {
+  await checkReply({ text: sentence }, (host) => {
+    const note = host.querySelector('[role="note"]');
+    assert.ok(note);
+    assert.match(note.textContent ?? "", expected);
+    assert.equal(host.querySelectorAll("p").length, note.querySelectorAll("p").length);
+  });
+  // Free text already accepts numbers. Classification must not hide them.
+  const extra = sentence + " R$ 123";
+  await checkReply({ text: extra }, (host) => {
+    assert.equal(host.querySelector('[role="note"]'), null);
+    assert.ok(host.textContent?.includes(extra));
+  });
+}
+
+void it("renders only exact standalone gap and refusal replies as fixed notes in either format", async () => {
+  await checkFixedReply("Ainda não tenho esse recorte.", /^Ainda não tenho esse recorte\.$/u);
+  await checkFixedReply("Sem acesso aos dados financeiros.", /Seu perfil não tem acesso/u);
+});
+
+async function checkAfterRead(sentence: string): Promise<void> {
+  await checkReply({ text: sentence, reads: [successfulRead] }, (host) => {
+    assert.equal(host.querySelectorAll('[role="note"]').length, 0);
+    assert.match(host.textContent ?? "", /Receita/u);
+    assert.ok(host.textContent?.includes(sentence));
+    assert.doesNotMatch(host.textContent ?? "", /Nenhum valor foi consultado/u);
+  });
+}
+
+void it("keeps a successful read and the ordinary reply visible in either format", async () => {
+  await checkAfterRead("Sem acesso aos dados financeiros.");
+  await checkAfterRead("Ainda não tenho esse recorte.");
 });

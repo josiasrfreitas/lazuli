@@ -9,7 +9,7 @@ export const composicaoSaude = defineCatalogItem({
   requires: [],
   period: "semester",
   dimensions: {
-    faixa_etaria: { label: "Faixa etária", type: "category" },
+    faixa_etaria: { label: "Faixa etária", type: "category", source: "controlled" },
     professor: {
       label: "Professor",
       type: "text",
@@ -20,7 +20,7 @@ export const composicaoSaude = defineCatalogItem({
   groupBy: { default: ["faixa_etaria"], min: 1, max: 1 },
   filters: {},
   measures: {
-    componente: { label: "Componente", type: "category" },
+    componente: { label: "Componente", type: "category", source: "controlled" },
     valor: { label: "Valor", type: "number" },
     peso: { label: "Peso", type: "number" },
   },

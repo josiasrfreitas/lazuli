@@ -8,7 +8,7 @@ import {
 } from "@lazuli/ui/components/table";
 import { TableCell, TableHead } from "@lazuli/ui/components/table-cells";
 import { cn } from "@lazuli/ui/lib/utils";
-import type { ReactElement } from "react";
+import { useState, type ReactElement } from "react";
 
 import motion from "./motion.module.css";
 import { formatValue } from "./format";
@@ -36,12 +36,27 @@ const NUMERIC = new Set<ResultColumn["type"]>(["number", "money", "percent"]);
 /** Up to this many columns fit a narrow card without the table's default scroll width. */
 const NARROW_COLUMNS = 4;
 
+export function useTableSort(): { sort: TableBlock["sortBy"]; onSort: (column: string) => void } {
+  const [sort, setSort] = useState<TableBlock["sortBy"]>();
+  function onSort(column: string): void {
+    setSort((previous) => ({
+      column,
+      direction: previous?.column === column && previous.direction === "asc" ? "desc" : "asc",
+    }));
+  }
+  return { sort, onSort };
+}
+
 export function BlockTable({
   block,
+  formatCell = formatValue,
+  onSort,
   columns,
   rows,
 }: {
   block: TableBlock;
+  formatCell?: (cell: Parameters<typeof formatValue>[0], column: string) => string;
+  onSort?: (name: string) => void;
   columns: readonly ResultColumn[];
   rows: readonly Row[];
 }): ReactElement {
@@ -60,6 +75,17 @@ export function BlockTable({
               {shown.map((column) => (
                 <TableHead
                   className={cn(NUMERIC.has(column.type) && "text-right")}
+                  {...(onSort
+                    ? { onSort: () => onSort(column.name), numeric: NUMERIC.has(column.type) }
+                    : {})}
+                  {...(block.sortBy?.column === column.name
+                    ? {
+                        sortDirection:
+                          block.sortBy.direction === "asc"
+                            ? ("ascending" as const)
+                            : ("descending" as const),
+                      }
+                    : {})}
                   key={column.name}
                 >
                   {column.label}
@@ -75,7 +101,10 @@ export function BlockTable({
                     className={cn(NUMERIC.has(column.type) && "text-right tabular-nums")}
                     key={column.name}
                   >
-                    {formatValue({ value: row[column.name] ?? null, type: column.type })}
+                    {formatCell(
+                      { value: row[column.name] ?? null, type: column.type },
+                      column.name,
+                    )}
                   </TableCell>
                 ))}
               </TableRow>

@@ -32,17 +32,17 @@ void describe("command palette by profile", () => {
     assert.deepEqual(pageHrefs("ADMIN"), [
       "/",
       "/analytics",
-      "/pedagogico/analytics",
+      "/analytics?modulo=pedagogico",
+      "/analytics?modulo=financeiro",
+      "/analytics?modulo=comercial",
       "/alunos",
       "/professores",
       "/turmas",
       "/turmas/formacao",
       "/aulas",
       "/estagios",
-      "/comercial/analytics",
       "/colaboradores",
       "/interessados",
-      "/financeiro",
       "/contratos",
       "/recebiveis",
       "/despesas",
@@ -64,13 +64,9 @@ void describe("command palette by profile", () => {
     const pages = pageHrefs("COORDINATOR");
     for (const href of ["/contratos", "/recebiveis", "/alunos", "/professores"])
       assert.ok(pages.includes(href), href);
-    for (const href of [
-      "/financeiro",
-      "/despesas",
-      "/parcelas-a-pagar",
-      "/colaboradores",
-      "/atividades",
-    ])
+    // Financeiro opens narrowed to the receivables; the palette offers it like the page.
+    assert.ok(pages.includes("/analytics?modulo=financeiro"));
+    for (const href of ["/despesas", "/parcelas-a-pagar", "/colaboradores", "/atividades"])
       assert.equal(pages.includes(href), false, href);
     assert.deepEqual(studentDestinations("COORDINATOR"), studentDestinations("ADMIN"));
   });
@@ -78,7 +74,9 @@ void describe("command palette by profile", () => {
   void it("offers SECRETARY no financial destination and opens teachers as the plain list", () => {
     const pages = pageHrefs("SECRETARY");
     assert.equal(
-      pages.some((href) => ["/contratos", "/recebiveis", "/financeiro"].includes(href)),
+      pages.some((href) =>
+        ["/contratos", "/recebiveis", "/analytics?modulo=financeiro"].includes(href),
+      ),
       false,
     );
     assert.deepEqual(studentDestinations("SECRETARY"), [
@@ -100,10 +98,12 @@ void describe("command palette by profile", () => {
   });
 });
 
-void it("distinguishes all four analytics destinations", () => {
+void it("opens the single Analytics and each module by its former name", () => {
   const names = new Map(pageCommands("ADMIN").map((item) => [item.href, item.title]));
-  assert.equal(names.get("/analytics"), "Analytics · visão geral");
-  assert.equal(names.get("/pedagogico/analytics"), "Analytics pedagógicos");
-  assert.equal(names.get("/comercial/analytics"), "Analytics comercial");
-  assert.equal(names.get("/financeiro"), "Analytics financeiro");
+  assert.equal(names.get("/analytics"), "Analytics");
+  assert.equal(names.get("/analytics?modulo=pedagogico"), "Analytics pedagógicos");
+  assert.equal(names.get("/analytics?modulo=comercial"), "Analytics comercial");
+  assert.equal(names.get("/analytics?modulo=financeiro"), "Analytics financeiro");
+  for (const former of ["/pedagogico/analytics", "/comercial/analytics", "/financeiro"])
+    assert.equal(names.has(former), false, former);
 });

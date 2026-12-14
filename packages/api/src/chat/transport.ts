@@ -1,6 +1,6 @@
 import { saoPauloDateOnly } from "@lazuli/domain";
 import { createChatLanguageModel, isChatModelConfigured } from "@lazuli/integrations/chat-model";
-import { z } from "@lazuli/validators";
+import { chatQuestionSchema, z } from "@lazuli/validators";
 import { type LanguageModel } from "ai";
 
 import type { Context } from "../trpc/context.js";
@@ -12,7 +12,6 @@ import { mayUseChat } from "./settings.js";
 import { prismaChatStore, type ChatStore } from "./store.js";
 const MAX_BYTES = 8192;
 const TOO_LARGE = 413;
-const MAX_QUESTION_LENGTH = 1000;
 const HTTP_BAD_REQUEST = 400;
 const HTTP_UNAUTHORIZED = 401;
 const HTTP_FORBIDDEN = 403;
@@ -20,7 +19,7 @@ const HTTP_TOO_MANY_REQUESTS = 429;
 const HTTP_SERVICE_UNAVAILABLE = 503;
 
 const bodySchema = z.strictObject({
-  question: z.string().trim().min(1).max(MAX_QUESTION_LENGTH),
+  question: chatQuestionSchema,
   sessionId: z.string().uuid().optional(),
 });
 export type ChatDependencies = {

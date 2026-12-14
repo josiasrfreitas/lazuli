@@ -32,7 +32,6 @@ export type JsonValue =
 export type ColumnDeclaration = {
   /** Portuguese label shown in the interface and to the model. */
   label: string;
-  type: ColumnType;
   /**
    * The column names a student, guardian or staff member. Its values never reach the model: the
    * shape reports only how many distinct values it has, and a result holding it sends no rows.
@@ -40,7 +39,12 @@ export type ColumnDeclaration = {
   identifiesPerson?: true;
   /** Extra capabilities to see this column; a caller lacking one gets the result without it. */
   requires?: readonly Capability[];
-};
+} &
+  // School-defined category labels are free text. Only fixed codes/labels may reach the model.
+  (
+    | { type: "category"; source: "controlled" | "free-text" }
+    | { type: Exclude<ColumnType, "category"> }
+  );
 
 /** A dimension also gates grouping: asking to group by it without `requires` is `denied`. */
 export type DimensionDeclaration = ColumnDeclaration;
