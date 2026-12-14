@@ -349,3 +349,48 @@ void it("withholds unknown keys, unclassified categories and non-date strings ev
     { kind: "none" },
   );
 });
+
+void it("counts only sanitized observations for summaries and rows", () => {
+  for (const invalid of ["bad", Number.NaN, Infinity, -Infinity]) {
+    const data = {
+      aggregated: true,
+      item: "demo",
+      columns: [AMOUNT],
+      groupSizeMeasure: "alunos",
+      period: { kind: "none" as const },
+      rows: [
+        { alunos: 1, valor: 123 },
+        { alunos: 4, valor: invalid },
+      ],
+    };
+    const view = modelView(data);
+    assert.equal(view.rows, undefined);
+    assert.deepEqual(view.columns, [{ label: "Valor", type: "money", nulls: 1 }]);
+    const school = modelView({ ...data, population: "school" });
+    assert.deepEqual(school.rows, [{ valor: 123 }, { valor: null }]);
+    assert.deepEqual(school.columns, view.columns);
+  }
+});
+
+void it("requires real calendar strings in periods and date cells", () => {
+  const base = {
+    item: "demo",
+    aggregated: true,
+    population: "school" as const,
+    columns: [MONTH],
+    rows: ["2026-02-29", "2024-02-29", "2026-13", "2026-00", "2026-03"].map((mes) => ({ mes })),
+  };
+  for (const start of [["2026-01-01"], "2026-99-99", "2026-02-29"]) {
+    const period = { kind: "semester" as const, name: "x", start: "", end: "2026-12-31" };
+    // Simulate a malformed value from a runtime boundary.
+    Reflect.set(period, "start", start);
+    const view = modelView({ ...base, period });
+    assert.deepEqual(view.period, { kind: "none" });
+  }
+  const view = modelView({ ...base, period: { kind: "months", from: "2026-00", to: "2026-13" } });
+  assert.deepEqual(view.period, { kind: "none" });
+  assert.deepEqual(
+    view.rows?.map((row) => row["mes"]),
+    [null, "2024-02-29", null, null, "2026-03"],
+  );
+});

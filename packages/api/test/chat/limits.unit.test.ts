@@ -142,3 +142,16 @@ void it("refuses a maximum beyond the weekly remainder unless personally exempt"
   assert.equal(admissionLimit({ ...stateNow, exempt: true }, maximum), null);
   assert.equal(admissionLimit({ ...stateNow, exempt: true }, 76)?.blockedBy, "month");
 });
+
+void it("rejects negative costs instead of crediting a weekly or monthly budget", () => {
+  assert.throws(() =>
+    chatLimitState({
+      settings: DEFAULT_CHAT_SETTINGS,
+      now: NOW,
+      people: 1,
+      staffUserId,
+      exempt: false,
+      runs: [{ createdAt: NOW, staffUserId, costUsd: -1 }],
+    }),
+  );
+});

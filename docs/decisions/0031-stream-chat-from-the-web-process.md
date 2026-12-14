@@ -37,6 +37,15 @@ completed step updates one cumulative usage row, replacing that step's reservati
 cost. The reserved maximum is an estimate from the local price table. Provider billing can
 differ because prices and token accounting, including the allowance for framing, can change.
 
+Validate step counters before accumulation. Totals and parts must be nonnegative safe
+integers and parts must fit their total. Allow at most the serialized request's UTF-8 byte
+count plus 2,000 tokens for framing, capped at 22,000. The 800 output tokens include reasoning.
+There is no output tolerance because each additional token could exceed the reservation.
+Impossible usage stops the run. The ledger keeps earlier valid steps, books the full estimate
+for the failed step and releases the remaining hold in the same transaction. These limits
+bound local accounting only. They cannot constrain the provider's invoice. Invalid stored
+costs fail explicitly so they cannot become credits.
+
 The weekly meter and admission both count active reservations. A response times out after
 two minutes. Unreconciled holds expire after fifteen minutes. The next admission closes stale
 rows and preserves reported costs. If a stream breaks or the provider omits usage, the ledger
@@ -80,13 +89,24 @@ Three risks remain even within that boundary.
 - Hostile input can influence the answer. Project only classified values and known period
   dates. Normalize the question, preserve user and assistant roles and omit past tool output.
   Keep fixed instructions separate from the conversation.
+  A mistaken `controlled` declaration crosses a trust boundary, so check controlled categories
+  against known value sets when practical.
 - Hostile output can mislead or disclose authorized data. Validate references against this
   answer and render catalog prose literally. Only exact paths `/` and `/analytics` can be links.
   Render other addresses as text and exclude active HTML and resource-loading elements.
   A person may still copy an address or act on a false claim.
 - A request can waste its reservation. Bound steps, output and time independently of model
-  cooperation. Log counts of refused calls and discarded blocks without their content.
+  cooperation. Log counts of refused calls, discarded blocks and invalid usage steps
+  without their content.
   Only the browser knows which elements its renderer neutralized.
+
+Cancel the HTTP stream at 512 KiB per answer, including event framing across all steps.
+Before tool dispatch, cap IDs at 128 UTF-16 units and arguments at 2,048. The 8,192-unit
+answer limit covers text, distinct IDs and arguments, including streamed and completed copies.
+These transport and content limits are independent of the token budget. The browser receives
+only a local reference (`1`) and titles from the model listing. The tool audit keeps the catalog
+key when known, validated inputs and row count on success, classification and outcome, never
+the provider call ID.
 
 Conduct instructions guide the answer but cannot enforce these controls. This design cannot
 inspect the provider's internal behavior or guarantee truthful or relevant prose.

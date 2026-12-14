@@ -31,7 +31,8 @@ type Tools = { consultar: Tool<Input, QueryOutputs["forModel"]> };
 export function createChatTools(client: CatalogClient, options: Options): Tools | undefined {
   const definition = queryTool(client);
   if (!definition) return undefined;
-  const items = client.list().items;
+  const items = client.list("model").items;
+  const auditItems = client.list().items;
   return {
     consultar: tool({
       description: definition.description,
@@ -40,18 +41,25 @@ export function createChatTools(client: CatalogClient, options: Options): Tools 
       execute: async (raw, { toolCallId }) => {
         const item = items.find((candidate) => candidate.key === raw?.key);
         const title = item?.title ?? "";
-        const id = toolCallId;
+        const id = "1";
         // Claim the single read before awaiting anything, even for parallel or duplicate calls.
-        if (options.ids.length > 0 || !id)
+        if (options.ids.length > 0 || !toolCallId)
           return { code: "invalid", message: "Consulta inválida." };
-        options.ids.push(id);
+        options.ids.push(toolCallId);
         options.writer.write({ type: "data-catalog", id, data: { title } });
         const output = await executeQuery(options, { raw, id });
         const result = output.forInterface;
         const success = result.status === "ok";
-        const denied = item && !item.allowed ? item.requires[0] : undefined;
-        const shown: Result = denied ? { status: "denied", dataClass: denied } : result;
-        options.calls.push(callRecord(shown, { item, raw }));
+        // Keep the internal audit classification separate from the chat listing.
+        const audit = auditItems.find((candidate) => candidate.key === raw?.key);
+        const denied = audit && !audit.allowed ? audit.requires[0] : undefined;
+        const shown: Result = item ? result : { status: "denied", dataClass: "procedure" };
+        options.calls.push(
+          callRecord(denied ? { status: "denied", dataClass: denied } : result, {
+            item: audit,
+            raw,
+          }),
+        );
         options.writer.write({
           type: "data-catalog",
           id,

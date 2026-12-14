@@ -154,7 +154,7 @@ void it("logs only refusal and dropped block counts once per answer", async (tes
   ]);
   assert.deepEqual(
     info.mock.calls.map((call) => call.arguments),
-    [[{ refused_tool_calls: 2, dropped_blocks: 2 }, "Chat protection"]],
+    [[{ refused_tool_calls: 2, dropped_blocks: 2, invalid_usage_steps: 0 }, "Chat protection"]],
   );
 });
 
@@ -220,4 +220,140 @@ void it("normalizes the question before storage and isolates user and assistant 
   );
   assert.doesNotMatch(wire.instructions ?? "", /HISTORY_ATTACK|QUESTION_ATTACK/u);
   assert.doesNotMatch(requests[0]!, /function_call_output/u);
+});
+
+void it("fails impossible step usage and charges one estimate without credit", async (test) => {
+  const info = test.mock.method(protectionLogger, "info", () => {});
+  for (const bad of [
+    { output: -100000 },
+    { output: 100000 },
+    { output: 3000000000 },
+    { output: 8100 },
+    { output: 801 },
+    { input: 22001 },
+    { input: Number.NaN },
+    { output: Infinity },
+    { input: 1.5 },
+    { cached: -1 },
+    { written: 22001 },
+    { cached: 20000, written: 2001 },
+    { reasoning: 801 },
+    { reasoning: -1 },
+  ]) {
+    const { record } = await attack("admin", [textStep("X".repeat(8100), { ...usage, ...bad })]);
+    assert.equal(record.status, "failed");
+    assert.deepEqual(
+      [record.modelRequests, record.unknownSteps, record.inputTokens, record.outputTokens],
+      [1, 1, 0, 0],
+    );
+    assert.deepEqual(info.mock.calls.at(-1)?.arguments[0], {
+      refused_tool_calls: 0,
+      dropped_blocks: 0,
+      invalid_usage_steps: 1,
+    });
+  }
+});
+
+void it("refuses unlisted items without disclosing their titles or classes", async () => {
+  for (const profile of ["operations", "restricted-admin"] as const) {
+    const { body } = await attack(profile, [
+      hostileCalls([{ key: "receita_anual", input: {} }]),
+      textStep("Sem acesso.", usage),
+    ]);
+    assert.doesNotMatch(body, /Cobranças|recebimentos anuais|revenue-totals/u);
+    assert.match(body, /"title":""/u);
+  }
+});
+
+void it("bounds tool ids, arguments and cumulative answer across steps before execution", async (test) => {
+  const reads = fakeRead(test);
+  for (const step of [
+    hostileCalls([allowed], "p".repeat(50000)),
+    hostileCalls([{ ...allowed, input: { value: "v".repeat(120000) } }]),
+    hostileCalls([allowed], "x".repeat(129)),
+    hostileCalls([{ ...allowed, input: { value: "v".repeat(2049) } }]),
+  ]) {
+    const { body, record, requests } = await attack("admin", [step, textStep("ok", usage)]);
+    assert.equal(record.status, "failed");
+    assert.equal(requests.length, 1);
+    assert.equal(record.toolCalls.length, 0);
+    assert.ok(body.length < 2000);
+  }
+  assert.deepEqual(reads, []);
+  const { record } = await attack("admin", [
+    hostileCalls([allowed]),
+    textStep("z".repeat(8180), usage),
+  ]);
+  assert.equal(record.status, "failed");
+});
+
+void it("uses a local reference for both browser results and validated blocks", async (test) => {
+  fakeRead(test);
+  const answer = JSON.stringify({
+    blocks: [{ type: "table", result: "external0", columns: ["alunos"] }],
+  });
+  const { body, record } = await attack("admin", [
+    hostileCalls([allowed], "external"),
+    textStep(answer, usage),
+  ]);
+  assert.doesNotMatch(body, /external0/u);
+  assert.match(body, /"id":"1"/u);
+  assert.match(body, /"result":"1"/u);
+  assert.equal(record.toolCalls[0]?.toolName, allowed.key);
+});
+
+void it("cancels oversized event streams before parsing and bounds input by the request", async () => {
+  for (const oversized of [true, false]) {
+    const store = memoryChatStore();
+    let cancelled = false;
+    const respond = memoryResponder(
+      {
+        createModel: (id) =>
+          createChatLanguageModel(id, {
+            source: { OPENAI_API_KEY: "test-only" },
+            fetch: async () => {
+              const source = await catalogStream(false, { answer: "ok" }).text();
+              const stream = new ReadableStream<Uint8Array>(
+                {
+                  start(controller) {
+                    const prefix = oversized ? ":".padEnd(600000, "x") + "\n\n" : "";
+                    controller.enqueue(
+                      new TextEncoder().encode(
+                        prefix + source.replace('"input_tokens":100', '"input_tokens":21999'),
+                      ),
+                    );
+                  },
+                  pull(controller) {
+                    controller.enqueue(new Uint8Array());
+                    controller.close();
+                  },
+                  cancel() {
+                    cancelled = true;
+                  },
+                },
+                { highWaterMark: 0 },
+              );
+              return new Response(stream, { headers: { "content-type": "text/event-stream" } });
+            },
+          }),
+      },
+      store,
+    );
+    const response = await respond(admin, chatRequest({ question: "Teste" }));
+    await response.text();
+    assert.equal(store.records.at(-1)?.status, "failed");
+    assert.equal(cancelled, oversized);
+  }
+});
+
+void it("keeps the previous valid step when later usage is impossible", async (test) => {
+  fakeRead(test);
+  const { record, requests } = await attack("admin", [
+    hostileCalls([allowed]),
+    textStep("invalid", { ...usage, output: 801 }),
+    textStep("unused", usage),
+  ]);
+  assert.equal(requests.length, 2);
+  assert.equal(record.status, "failed");
+  assert.deepEqual([record.unknownSteps, record.inputTokens, record.outputTokens], [1, 22000, 800]);
 });

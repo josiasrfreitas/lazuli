@@ -62,3 +62,14 @@ void it("offers exactly the accepted models, each with its list price per millio
     outputUsdPerMillion: 0.5,
   });
 });
+
+void it("rejects negative counter credits at the cost boundary", () => {
+  assert.throws(() =>
+    estimateChatCostUsd("gpt-6-luna", {
+      inputTokens: 100,
+      outputTokens: -100000,
+      cachedInputTokens: null,
+      cacheWriteTokens: null,
+    }),
+  );
+});

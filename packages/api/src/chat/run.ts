@@ -9,6 +9,7 @@ import {
   type LanguageModelUsage,
 } from "ai";
 
+import { guardProvider } from "./provider-guard.js";
 import { ProtectionCounts } from "./protection.js";
 import type { StaffUser } from "../trpc/context.js";
 import { chatCatalog } from "../catalog/client.js";
@@ -20,7 +21,6 @@ import { chatModelPrice, type ChatModelId } from "./models.js";
 import type { ChatStore, ChatToolCallRecord } from "./store.js";
 import { chatInstructions, createChatTools, type Writer, type ChatUIMessage } from "./tools.js";
 
-const MAX_ANSWER_CHARACTERS = 8192;
 const STREAM_ERROR = "Não foi possível gerar a resposta. Tente novamente.";
 const logger = createServiceLogger("web");
 
@@ -86,14 +86,8 @@ async function writeAnswer(run: ChatRun, writer: Writer): Promise<void> {
   const { totals, record } = recorder(run);
   const counts = new ProtectionCounts();
   try {
-    writer.write({
-      type: "start",
-      messageMetadata: {
-        sessionId: run.sessionId,
-        modelId: run.modelId,
-        modelFallback: run.modelFallback,
-      },
-    });
+    const { sessionId, modelId, modelFallback } = run;
+    writer.write({ type: "start", messageMetadata: { sessionId, modelId, modelFallback } });
     const client = chatCatalog(
       { staffUser: run.access, now: run.startedAt, requestId: run.requestId },
       run.store.readTool,
@@ -109,10 +103,11 @@ async function writeAnswer(run: ChatRun, writer: Writer): Promise<void> {
     });
     const drawing = { writer, ids, answer, counts };
     const instructions = chatInstructions(run.today, client);
+    const model = guardProvider(run.model, counts);
     const signal = AbortSignal.timeout(ANSWER_TIMEOUT_MS);
     const generate = async (messages: ModelMessage[], repair: boolean): Promise<void> => {
       const result = streamText({
-        model: run.model,
+        model,
         messages,
         ...(tools && !repair ? { tools } : {}),
         abortSignal: signal,
@@ -173,14 +168,11 @@ async function consume(
   try {
     for await (const part of stream) {
       if (part.type === "text-delta") partial += part.text ?? "";
-      if (partial.length > MAX_ANSWER_CHARACTERS) {
-        partial = "";
-        throw new Error(STREAM_ERROR);
-      }
       if (part.type === "error" || part.type === "abort") throw new Error(STREAM_ERROR);
     }
   } catch {
-    if (partial && !/[{`[]/u.test(partial)) renderAnswer({ ...drawing, text: partial });
+    if (!drawing.counts.invalidUsage && partial && !/[{`[]/u.test(partial))
+      renderAnswer({ ...drawing, text: partial });
     throw new Error(STREAM_ERROR);
   }
 }
@@ -218,9 +210,9 @@ function renderAnswer({
   if (!clean || /^[{[]/u.test(clean) || clean.includes('"blocks"')) {
     let parsed;
     try {
-      // Resolve the prompt's short reference only for an unambiguous, response-local call.
+      // Translate only this answer's provider ID to the short local reference.
       const raw = JSON.parse(clean, (key: string, value: JsonValue): JsonValue =>
-        key === "result" && value === "1" && ids.length === 1 ? ids[0]! : value,
+        key === "result" && value === ids[0] && ids.length === 1 ? "1" : value,
       ) as JsonValue;
       parsed = answer.validateForModel(raw);
       if (!parsed.ok) {
