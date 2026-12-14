@@ -44,6 +44,30 @@ async function splitPayment(tx: TransactionClient): Promise<void> {
   const actor = await tx.user.create({
     data: { name: "Fixture", role: "ADMIN", email: randomUUID() + "@example.invalid" },
   });
+  const cancelled = await tx.paymentEntry.create({
+    data: {
+      payerId: payer.id,
+      date,
+      method: "PIX",
+      amountCents: 2000,
+      allocations: { create: { installmentId: order.installments[0]!.id, amountCents: 2000 } },
+    },
+    include: { allocations: true },
+  });
+  await tx.paymentReversal.create({
+    data: {
+      commandId: randomUUID(),
+      commandFingerprint: randomUUID(),
+      createdById: actor.id,
+      paymentEntryId: cancelled.id,
+      kind: "CANCELLATION",
+      occurredOn: new Date("2085-02-02T00:00:00Z"),
+      amountCents: 2000,
+      allocations: {
+        create: { paymentAllocationId: cancelled.allocations[0]!.id, amountCents: 2000 },
+      },
+    },
+  });
   await tx.paymentReversal.create({
     data: {
       commandId: randomUUID(),
@@ -61,7 +85,7 @@ async function splitPayment(tx: TransactionClient): Promise<void> {
   });
 }
 
-void it("reconciles split payments and later refunds with independent entry SQL and divides by billed per class", async () => {
+void it("reconciles split payments and refunds and backdated cancellations with independent SQL", async () => {
   const rollback = new Error("rollback");
   await assert.rejects(
     db.$transaction(async (tx) => {
@@ -84,7 +108,7 @@ void it("reconciles split payments and later refunds with independent entry SQL 
         from (
         select date as day,method,amount_cents cents,id,payer_id from "PaymentEntry" where deleted_at is null
         union all
-        select r.occurred_on,p.method,-r.amount_cents,null,null from payment_reversals r
+        select case when r.kind='CANCELLATION' then p.date else r.occurred_on end,p.method,-r.amount_cents,null,null from payment_reversals r
         join "PaymentEntry" p on p.id=r.payment_entry_id where p.deleted_at is null and r.deleted_at is null
         ) entries join payment_methods m on m.code=entries.method
         where day>=date '2085-01-01' and day<date '2085-03-01'
@@ -98,10 +122,7 @@ void it("reconciles split payments and later refunds with independent entry SQL 
       const ratio = validateFacts(identity, {
         ...input,
         groupBy: ["mes", "turma", "aluno.turma.professor", "turma.estagio.trilha"],
-        measures: ["pagamento.recebido", "parcela.previsto"],
-        expressions: [
-          { as: "taxa", expr: { fn: "div", args: ["pagamento.recebido", "parcela.previsto"] } },
-        ],
+        measures: ["parcela.taxa_recebimento"],
       });
       assert.ok(ratio);
       const result = await readFacts({ request: ratio, db, today });
@@ -110,13 +131,67 @@ void it("reconciles split payments and later refunds with independent entry SQL 
           row.turma,
           row["aluno.turma.professor"],
           row["turma.estagio.trilha"],
-          row.taxa,
+          row["parcela.taxa_recebimento"],
         ]),
-        [
-          ["Sem turma", "Sem turma", "Sem turma", 1],
-          ["Sem turma", "Sem turma", "Sem turma", null],
-        ],
+        [["Sem turma", "Sem turma", "Sem turma", 87.5]],
       );
+      throw rollback;
+    }),
+    (error) => error === rollback,
+  );
+});
+
+void it("reproduces T1 at 65.09% including advance and late payments only through the clock", async () => {
+  const rollback = new Error("rollback");
+  await assert.rejects(
+    db.$transaction(async (tx) => {
+      const payer = await tx.payer.create({ data: { name: "Fixture T1" } });
+      const dueDate = new Date("2086-11-05T00:00:00Z");
+      const order = await tx.order.create({
+        data: {
+          payerId: payer.id,
+          kind: "OTHER",
+          startDate: dueDate,
+          dueDay: 5,
+          principalAmountCents: 71612,
+          installmentCount: 1,
+          installments: { create: { sequenceNumber: 1, amountCents: 71612, dueDate } },
+        },
+        include: { installments: true },
+      });
+      for (const [day, amountCents] of [
+        ["2086-10-21", 20000],
+        ["2086-12-12", 26612],
+        ["2086-12-15", 25000],
+      ] as const) {
+        await tx.paymentEntry.create({
+          data: {
+            payerId: payer.id,
+            method: "PIX",
+            date: new Date(day),
+            amountCents,
+            allocations: { create: { installmentId: order.installments[0]!.id, amountCents } },
+          },
+        });
+      }
+      const request = validateFacts(
+        { client: "chat", staffUser: staff("ADMIN") },
+        {
+          dataset: "recebiveis",
+          period: { from: "2086-11", to: "2086-11" },
+          groupBy: [],
+          measures: ["parcela.taxa_recebimento"],
+        },
+      );
+      assert.ok(request);
+      for (const [today, expected] of [
+        ["2086-11-04", null],
+        ["2086-12-14", 65.09],
+        ["2086-12-15", 100],
+      ] as const) {
+        const rows = await readFacts({ request, db: tx.$kysely, today });
+        assert.equal(rows[0]?.["parcela.taxa_recebimento"], expected);
+      }
       throw rollback;
     }),
     (error) => error === rollback,

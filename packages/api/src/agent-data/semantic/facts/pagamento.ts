@@ -1,15 +1,16 @@
 import { sql, type AliasedExpression } from "kysely";
 import { measure } from "../definitions.js";
 import { billingDimensions, contract, paymentAxes } from "../dimensions.js";
-import type { Event } from "./types.js";
+import type { Event, FactScope } from "./types.js";
 
-// Both dates are São Paulo civil dates. Even cancellations affect the reversal day.
+// Finance dashboard dates: a cancellation corrects the original entry, a refund moves cash later.
 const movements = sql`
   select id payment_id, null::uuid reversal_id, date as day, amount_cents cents
   from "PaymentEntry" where deleted_at is null
   union all
-  select payment_entry_id, id, occurred_on, -amount_cents
-  from payment_reversals where deleted_at is null
+  select p.id, r.id, case when r.kind='CANCELLATION' then p.date else r.occurred_on end, -r.amount_cents
+  from payment_reversals r join "PaymentEntry" p on p.id=r.payment_entry_id
+  where r.deleted_at is null and p.deleted_at is null
 `;
 
 // Attribute only the reversed installments. Keep any unallocated balance once, without a class.
@@ -23,7 +24,7 @@ const allocations = sql`
   where r.deleted_at is null
 `;
 
-function payments(): AliasedExpression<Event, "event"> {
+function payments({ today }: FactScope): AliasedExpression<Event, "event"> {
   return sql<Event>`
     (
     with movements as (${movements}), allocations as (${allocations}),
@@ -55,6 +56,7 @@ function payments(): AliasedExpression<Event, "event"> {
     left join "Order" o on o.id=i.order_id
     left join "Contract" c on c.id=o.contract_id and c.deleted_at is null
     left join "OrderBeneficiary" b on b.order_id=o.id and b.deleted_at is null
+    where part.day<=${today}::date
     )
   `.as("event");
 }
@@ -71,10 +73,10 @@ export const pagamento = {
   measures: [
     measure("pagamento.recebido", [
       totals,
-      "Recebido",
+      "Entradas no caixa",
       "money",
       "sum",
-      "Bruto por data de pagamento menos estornos e cancelamentos na data da reversão. Método e turma do pagamento original, valores por parcela.",
+      "Entradas até hoje, com cancelamentos na data do pagamento e devoluções na data da devolução. Método e turma do pagamento original, valores por parcela.",
       sql<number>`(coalesce(sum(event.cents),0)/100.0)::float8`,
     ]),
     measure("pagamento.pagamentos", [

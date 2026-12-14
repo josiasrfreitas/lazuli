@@ -81,7 +81,7 @@ export function factIndex(access: StaffUser): string {
     ),
     ...(fields.some((metric) => metric.name === "pagamento.recebido")
       ? [
-          "Recebido por mês e método usa pagamento.recebido com mes,metodo. Taxa de recebimento usa div(pagamento.recebido,parcela.previsto) por mes ou turma.",
+          "Entradas no caixa por mês e método: pagamento.recebido com mes,metodo. Para taxa use parcela.taxa_recebimento sem expressions, nunca divida caixa por previsto.",
         ]
       : []),
     ...(fields.some((metric) => metric.name === "parcela.ticket")

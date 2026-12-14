@@ -7,6 +7,7 @@ import {
 import { type QueryCreator, type RawBuilder, type SelectExpression, sql } from "kysely";
 
 type QueryInput = {
+  allocationThrough?: string | undefined;
   kysely: DatabaseClient["$kysely"];
   businessDate: string;
   search: string | undefined;
@@ -123,7 +124,7 @@ export async function loadInstallmentPage(
 }
 
 export function ledgerQuery(input: QueryInput): QueryCreator<LedgerDatabase> {
-  const aggregates = aggregateQuery(input.kysely);
+  const aggregates = aggregateQuery(input.kysely, input.allocationThrough);
   const expected = sql<number>`"Installment".amount_cents + coalesce(adjustment_totals.amount_cents, 0)`;
   const paid = sql<number>`coalesce(allocation_totals.amount_cents, 0)`;
   const overdue = sql<number>`greatest(${input.businessDate}::date - "Installment".due_date, 0)`;
@@ -167,7 +168,10 @@ function matchesStudent(studentId: string | undefined): RawBuilder<boolean> {
   `;
 }
 
-function aggregateQuery(kysely: DatabaseClient["$kysely"]): QueryCreator<AggregateDatabase> {
+function aggregateQuery(
+  kysely: DatabaseClient["$kysely"],
+  through?: string,
+): QueryCreator<AggregateDatabase> {
   return kysely
     .with("adjustment_totals", (database) =>
       database
@@ -190,11 +194,13 @@ function aggregateQuery(kysely: DatabaseClient["$kysely"]): QueryCreator<Aggrega
               join payment_reversals reversal on reversal.id = reversal_line.payment_reversal_id
               where reversal_line.payment_allocation_id = "PaymentAllocation".id
                 and reversal_line.deleted_at is null and reversal.deleted_at is null
+                ${through ? sql`and reversal.occurred_on <= ${through}::date` : sql``}
             ), 0))::integer
           `.as("amount_cents"),
         )
         .where("PaymentAllocation.deleted_at", "is", null)
         .where("PaymentEntry.deleted_at", "is", null)
+        .where(through ? sql<boolean>`"PaymentEntry".date <= ${through}::date` : sql<boolean>`true`)
         .groupBy("PaymentAllocation.installment_id"),
     )
     .with("schedule_totals", (database) =>

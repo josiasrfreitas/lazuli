@@ -112,7 +112,6 @@ function projectModel({
   formulas: { name: string }[];
 }): ReturnType<typeof modelView> {
   const safe =
-    !input.groupBy.includes("metodo") &&
     input.filters.length === 0 &&
     !input.period &&
     !columns.some((column) => column.identifiesPerson);

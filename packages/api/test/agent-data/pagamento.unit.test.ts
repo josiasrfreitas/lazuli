@@ -16,7 +16,7 @@ const input = {
   groupBy: ["mes", "metodo"],
 };
 
-void it("exposes payments only to finance and supports receipts over billed by month and class", () => {
+void it("exposes payments only to finance and rejects cash over billed by month and class", () => {
   assert.ok(validateFacts(identity, input));
   assert.ok(
     validateFacts(identity, {
@@ -24,7 +24,7 @@ void it("exposes payments only to finance and supports receipts over billed by m
       groupBy: ["dia", "contrato", "tipo_cobranca", "aluno", "pagador"],
     }),
   );
-  assert.ok(
+  assert.equal(
     validateFacts(identity, {
       ...input,
       groupBy: ["mes", "turma"],
@@ -33,6 +33,7 @@ void it("exposes payments only to finance and supports receipts over billed by m
         { as: "taxa", expr: { fn: "div", args: ["pagamento.recebido", "parcela.previsto"] } },
       ],
     }),
+    null,
   );
   for (const role of ["TEACHER", "COORDINATOR", "SECRETARY"] as const) {
     assert.equal(validateFacts({ ...identity, staffUser: staff(role) }, input), null);
@@ -59,7 +60,7 @@ async function copy(
               mes: "2026-11",
               "turma.professor": name,
               "turma.professor_id": name,
-              metodo: name,
+              metodo: "Pix",
               aluno: name,
               aluno_id: name,
               pagador: name,
@@ -80,12 +81,42 @@ async function copy(
   };
 }
 
-void it("keeps two copies with different people, amounts and free-text methods indistinguishable in model and audit", async () => {
-  for (const groupBy of [["aluno", "pagador"], ["turma.professor"], ["mes", "metodo"]]) {
+void it("keeps two copies with different people and amounts indistinguishable in model and audit", async () => {
+  for (const groupBy of [["aluno", "pagador"], ["turma.professor"], ["mes", "metodo", "pagador"]]) {
     const query = { ...input, groupBy };
     const first = await copy(query, 1);
     const second = await copy(query, 2);
     assert.notDeepEqual(first.local, second.local);
     assert.deepEqual(first.remote, second.remote);
   }
+});
+
+void it("publishes configured methods only for authorized aggregate views", () => {
+  const request = validateFacts(identity, input);
+  assert.ok(request);
+  const rows = [
+    {
+      mes: "2026-11",
+      metodo: "Pix",
+      "pagamento.recebido": 123,
+      "pagamento.pagamentos": 1,
+      "pagamento.pagadores_distintos": 1,
+    },
+  ];
+  const result = projectFacts(request, rows);
+  assert.equal(result.status, "ok");
+  assert.equal(result.model.rows?.[0]?.metodo, "Pix");
+  assert.equal(result.analysis?.measures[0]?.label, "Entradas no caixa");
+  const scoped = projectFacts({ ...request, period: { from: "2026-11", to: "2026-11" } }, rows);
+  assert.equal(scoped.status, "ok");
+  assert.equal(scoped.model.rows, undefined);
+});
+
+void it("offers a dedicated due-date rate only to finance", () => {
+  const rate = { ...input, measures: ["parcela.taxa_recebimento"], groupBy: ["mes", "turma"] };
+  assert.ok(validateFacts(identity, rate));
+  assert.match(factIndex(access), /parcela\.taxa_recebimento/u);
+  assert.doesNotMatch(factIndex(access), /div\(pagamento/u);
+  for (const role of ["TEACHER", "SECRETARY", "COORDINATOR"] as const)
+    assert.equal(validateFacts({ ...identity, staffUser: staff(role) }, rate), null);
 });
