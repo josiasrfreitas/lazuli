@@ -204,9 +204,10 @@ for (const kind of ["TABLE_XLSX", "CATALOG_XLSX"] as const) {
     const demoted = await session();
     const response = await downloadTableExport(demoted, id);
     assert.equal(response.status, 403);
-    assert.equal(demoted.staffUser, null);
+    // SECRETARY signs in, so the demoted requester keeps a session and is refused by capability.
+    assert.equal(demoted.staffUser?.role, "SECRETARY");
     await assert.rejects(createCaller(demoted).reports.tableExportStatus({ id }), {
-      code: "UNAUTHORIZED",
+      code: "FORBIDDEN",
     });
     const current = await db.user.update({ where: { id: actor }, data: { role: "ADMIN" } });
     const restricted = createCaller({ db, staffUser: { ...current, role: "SECRETARY" } });
