@@ -85,7 +85,11 @@ export const terms = {
   },
 } as const;
 
-type Definition = { label: string; description: string; status: typeof proposed };
+type Definition = {
+  label: string;
+  description: string;
+  status: typeof proposed | `igual à tela ${string}`;
+};
 type Kind = "time" | "category" | "entity";
 export type Unit = "money" | "people" | "lessons" | "ratio" | "count";
 export type Aggregation = "sum" | "count" | "count_distinct" | "avg" | "ratio";
@@ -99,19 +103,20 @@ type Measure = Definition & {
 
 export function dimension<const Name extends string>(
   name: Name,
-  [label, kind, description]: [string, Kind, string],
+  [label, kind, description, status = proposed]: [string, Kind, string, Definition["status"]?],
 ): Dimension & { name: Name } {
-  return { name, label, kind, description, status: proposed, localOnly: kind === "entity" };
+  return { name, label, kind, description, status, localOnly: kind === "entity" };
 }
 export function measure<const Name extends string>(
   name: Name,
-  [label, unit, aggregation, description, expression]: [
+  [label, unit, aggregation, description, expression, status = proposed]: [
     string,
     Unit,
     Aggregation,
     string,
     RawBuilder<number>,
+    Definition["status"]?,
   ],
 ): Measure & { name: Name } {
-  return { name, label, unit, aggregation, description, expression, status: proposed };
+  return { name, label, unit, aggregation, description, expression, status };
 }

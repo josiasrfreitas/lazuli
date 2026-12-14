@@ -3,7 +3,7 @@ import { MAX_GROUPS } from "../../catalog/datasets/receivables.js";
 import type { CatalogResult } from "../../catalog/run.js";
 import { modelView, type ResultColumn } from "../../catalog/shape.js";
 import { canonical, type FactRequest } from "../query/request.js";
-import { dimensions } from "../semantic/dimensions.js";
+import { selectedFacts } from "../query/plan.js";
 import { measures, type FactMeasure } from "../semantic/facts/index.js";
 
 function typeOf(unit: FactMeasure["unit"]): ResultColumn["type"] {
@@ -16,6 +16,7 @@ function dimensionType(name: string, local: boolean): ResultColumn["type"] {
 }
 function columnsFor(input: FactRequest): ResultColumn[] {
   const columns: ResultColumn[] = [];
+  const dimensions = selectedFacts(input)[0]!.dimensions;
   for (const name of input.groupBy) {
     const field = dimensions.find((item) => item.name === canonical(name))!;
     columns.push({
