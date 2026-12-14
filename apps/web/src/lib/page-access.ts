@@ -25,6 +25,8 @@ export const PAGE_ACCESS = {
   "/acompanhamento/intervencoes/[id]": ADMINISTRATIVE_AND_TEACHER,
   "/acompanhamento/ocorrencias/[id]": ADMINISTRATIVE_AND_TEACHER,
   "/ajustes": ADMINISTRATIVE,
+  // Each view is offered by `catalog.list`, which decides per item and capability.
+  "/analytics": ADMINISTRATIVE,
   "/alunos": ADMINISTRATIVE,
   "/alunos/[id]": ADMINISTRATIVE,
   "/atendimentos/[id]": ADMINISTRATIVE_AND_TEACHER,

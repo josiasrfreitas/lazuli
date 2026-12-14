@@ -49,6 +49,7 @@ void describe("role-aware navigation", () => {
       navItemsFor("ADMIN").map((item) => item.href),
       [
         "/",
+        "/analytics",
         "/pedagogico/analytics",
         STUDENTS_PATH,
         TEACHERS_PATH,
@@ -75,7 +76,7 @@ void describe("role-aware navigation", () => {
 
   void it("places Alunos, Professores and Turmas under Pedagógico and hides empty sections", () => {
     assert.deepEqual(sectionsSummary(navSectionsFor("ADMIN")), [
-      { label: null, items: ["Início"] },
+      { label: null, items: ["Início", "Analytics"] },
       {
         label: PEDAGOGICAL_LABEL,
         items: ["Analytics", STUDENTS_LABEL, "Docentes", "Turmas", "Agenda", "Estágios"],
@@ -140,7 +141,7 @@ void it("limits Financeiro to the profiles holding each class and supplies its b
 
 void it("shows the restricted profiles only the pages their capabilities open", () => {
   assert.deepEqual(sectionsSummary(navSectionsFor("COORDINATOR")), [
-    { label: null, items: ["Início"] },
+    { label: null, items: ["Início", "Analytics"] },
     {
       label: PEDAGOGICAL_LABEL,
       items: ["Analytics", STUDENTS_LABEL, "Docentes", "Turmas", "Agenda", "Estágios"],
@@ -150,7 +151,7 @@ void it("shows the restricted profiles only the pages their capabilities open", 
     { label: "Sistema", items: ["Ajustes"] },
   ]);
   assert.deepEqual(sectionsSummary(navSectionsFor("SECRETARY")), [
-    { label: null, items: ["Início"] },
+    { label: null, items: ["Início", "Analytics"] },
     {
       label: PEDAGOGICAL_LABEL,
       items: ["Analytics", STUDENTS_LABEL, "Docentes", "Turmas", "Agenda", "Estágios"],
@@ -168,6 +169,7 @@ void it("keeps school location under Ajustes for administrators without a separa
     navItemsFor("SYSTEM_ADMIN").map((item) => item.href),
     [
       "/",
+      "/analytics",
       "/pedagogico/analytics",
       STUDENTS_PATH,
       TEACHERS_PATH,
@@ -250,4 +252,14 @@ void it("returns child pages to their authorized source and ignores foreign dest
   }
   assert.equal(navReturnFor({ pathname: "/turmas", role: "ADMIN", back: null }), null);
   assert.equal(navReturnFor({ pathname: "/turmas/a-class", role: "TEACHER", back: null }), null);
+});
+
+void it("distinguishes all four analytics destinations", () => {
+  const names = new Map(
+    navItemsFor("ADMIN").map((item) => [item.href, item.accessibleLabel ?? item.label]),
+  );
+  assert.equal(names.get("/analytics"), "Analytics · visão geral");
+  assert.equal(names.get("/pedagogico/analytics"), "Analytics pedagógicos");
+  assert.equal(names.get("/comercial/analytics"), "Analytics comercial");
+  assert.equal(names.get("/financeiro"), "Analytics financeiro");
 });

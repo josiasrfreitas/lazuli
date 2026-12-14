@@ -11,6 +11,8 @@ import {
   preflightInfrastructure,
 } from "../lib/ephemeral-test-database.mjs";
 
+import { isolateProxy } from "./support/isolate-proxy.mjs";
+
 const repositoryRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), "../..");
 
 function execute(command, arguments_, options = {}) {
@@ -110,6 +112,7 @@ function databaseQuery(database, sql) {
 }
 
 test("full setup, maintenance, and teardown isolate real worktree resources", async (context) => {
+  await isolateProxy(context);
   const docker = spawnSync("docker", ["compose", "version"], { cwd: repositoryRoot });
   assert.equal(
     docker.status,

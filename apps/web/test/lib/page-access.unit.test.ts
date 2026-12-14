@@ -19,6 +19,7 @@ const EXPECTED: Record<GuardedPage, string[]> = {
   "/acompanhamento/intervencoes/[id]": ADMINISTRATIVE_AND_TEACHER,
   "/acompanhamento/ocorrencias/[id]": ADMINISTRATIVE_AND_TEACHER,
   "/ajustes": ADMINISTRATIVE,
+  "/analytics": ADMINISTRATIVE,
   "/alunos": ADMINISTRATIVE,
   "/alunos/[id]": ADMINISTRATIVE,
   "/atendimentos/[id]": ADMINISTRATIVE_AND_TEACHER,
