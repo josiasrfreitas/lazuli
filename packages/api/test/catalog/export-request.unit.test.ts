@@ -63,13 +63,13 @@ void test("spreadsheet job accepts only an artifact identifier", () => {
   assert.equal(tableExportPayloadSchema.safeParse({ ...payload, request }).success, false);
 });
 
-void test("saved classes survive demotion and malformed metadata requires all classes", () => {
+void test("saved classes survive demotion and malformed metadata requires SYSTEM_ADMIN", () => {
   const saved = { ...request, writtenCapabilities: ["teacher-performance"], systemOnly: false };
   for (const role of ["SYSTEM_ADMIN", "ADMIN", "COORDINATOR", "SECRETARY", "TEACHER"] as const) {
     for (const value of [saved, null, { ...saved, input: { rows: [] }, writtenCapabilities: [] }]) {
       assert.equal(
         storedArtifactAccess(role, { kind: "CATALOG_XLSX", exportRequest: value }),
-        role === "ADMIN" || role === "SYSTEM_ADMIN",
+        role === "SYSTEM_ADMIN" || (role === "ADMIN" && value === saved),
       );
     }
     assert.equal(
@@ -95,4 +95,107 @@ void test("a gated filter or visible financial column adds the financial class",
     const filtered = planExport(session, { ...base, input: { filters: { situacao: "em_dia" } } });
     assert.equal(filtered.status, role === "SECRETARY" ? "denied" : "allowed");
   }
+});
+
+const baseFile = { title: "A", chart: null, systemOnly: false, writtenCapabilities: [] };
+void test("ADMIN cannot read an incomplete system-only record or a removed item", () => {
+  for (const exportRequest of [
+    { systemOnly: true },
+    { ...baseFile, key: "removed" },
+    { ...baseFile, key: "vagas_turmas" },
+  ]) {
+    const file = { kind: "CATALOG_XLSX" as const, exportRequest };
+    assert.equal(storedArtifactAccess("ADMIN", file), false);
+    assert.equal(storedArtifactAccess("SYSTEM_ADMIN", file), true);
+  }
+});
+
+void test("SECRETARY cannot read receita_mensal with empty saved classes", () => {
+  assert.equal(
+    storedArtifactAccess("SECRETARY", {
+      kind: "CATALOG_XLSX",
+      exportRequest: { ...baseFile, key: "receita_mensal" },
+    }),
+    false,
+  );
+});
+
+void test("download enforces today's listing, dimension, filter and historical classes", () => {
+  const retention = { ...baseFile, key: "retencao_semestral" };
+  for (const exportRequest of [
+    { ...baseFile, key: "parcelas_vencidas" },
+    { ...retention, input: { groupBy: ["professor"] } },
+    { ...retention, input: { filters: { professor: "Teste" } } },
+    { ...retention, writtenCapabilities: ["staff-records"] },
+  ]) {
+    assert.equal(
+      storedArtifactAccess("COORDINATOR", { kind: "CATALOG_XLSX", exportRequest }),
+      false,
+    );
+  }
+  assert.equal(
+    storedArtifactAccess("SECRETARY", { kind: "CATALOG_XLSX", exportRequest: retention }),
+    true,
+  );
+});
+
+void test("records an item-only staff requirement", () => {
+  const plan = planExport(sessionFor("ADMIN", { client: "app" }), {
+    key: "teste_colaboradores",
+    chart: null,
+    title: "Equipe",
+  });
+  assert.equal(plan.status, "allowed");
+  assert.deepEqual(plan.writtenCapabilities, ["staff-records"]);
+});
+
+void test("records a teacher filter even when grouped only by school", () => {
+  const plan = planExport(sessionFor("ADMIN", { client: "app" }), {
+    key: "retencao_semestral",
+    input: { filters: { professor: "Teste" } },
+    chart: null,
+    title: "Escola",
+  });
+  assert.equal(plan.status, "allowed");
+  assert.deepEqual(plan.writtenCapabilities, ["teacher-performance"]);
+});
+
+void test("records the listing's additional revenue requirement", () => {
+  const plan = planExport(sessionFor("ADMIN", { client: "app" }), {
+    key: "parcelas_vencidas",
+    chart: null,
+    title: "Parcelas",
+  });
+  assert.equal(plan.status, "allowed");
+  assert.deepEqual(plan.writtenCapabilities, ["contracts-receivables", "revenue-totals"]);
+});
+
+void test("combines distinct item, export, filter and column classes", () => {
+  const session = sessionFor("SYSTEM_ADMIN", { client: "app" });
+  const item = session.items.find((entry) => entry.key === "teste_alunos");
+  assert.ok(item);
+  const isolated = {
+    ...session,
+    items: [
+      {
+        ...item,
+        requires: ["staff-records" as const],
+        export: { requires: ["expenses" as const] },
+        filters: { perfil: { label: "Perfil", requires: ["teacher-performance" as const] } },
+      },
+    ],
+  };
+  const plan = planExport(isolated, {
+    key: item.key,
+    title: "Teste",
+    chart: null,
+    input: { filters: { perfil: "Teste" } },
+  });
+  assert.equal(plan.status, "allowed");
+  assert.deepEqual(plan.writtenCapabilities, [
+    "staff-records",
+    "expenses",
+    "teacher-performance",
+    "contracts-receivables",
+  ]);
 });

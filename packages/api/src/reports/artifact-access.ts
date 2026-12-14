@@ -1,7 +1,8 @@
 import type { Prisma } from "@lazuli/db";
 import { catalogExportSchema } from "../catalog/spec.js";
 import { CATALOG_ITEMS } from "../catalog/registry.js";
-import { inputSchema } from "../catalog/input.js";
+import { minimumExportCapabilities } from "../catalog/export.js";
+import { TABLE_EXPORT_CAPABILITIES } from "../catalog/table-capabilities.js";
 import type { StaffRole } from "@lazuli/auth";
 import {
   ADMINISTRATIVE_ROLES,
@@ -23,25 +24,7 @@ import { selectsByFinance } from "../students/finance-pending.js";
 
 export type { Capability };
 type ExportSource = TableExportRequest["source"];
-type Listing = ExportSource["listing"];
-
-/**
- * Classes a spreadsheet export carries, per listing. Exporting contract or receivable rows also
- * requires revenue-totals: whoever exports the rows can sum them. The student listing has no
- * class of its own; its finance column is left out for a profile without contracts-receivables.
- */
-export const TABLE_EXPORT_CAPABILITIES: Readonly<Record<Listing, readonly Capability[]>> = {
-  Alunos: [],
-  Turmas: [],
-  Leads: [],
-  Estágios: [],
-  Docentes: ["staff-records", "teacher-performance"],
-  Professores: ["staff-records", "teacher-performance"],
-  Contratos: ["contracts-receivables", "revenue-totals"],
-  Recebíveis: ["contracts-receivables", "revenue-totals"],
-  "Fluxo de caixa": ["revenue-totals"],
-  "Contratos fechados": ["revenue-totals"],
-};
+export { TABLE_EXPORT_CAPABILITIES };
 
 /** Classes of every other artifact kind. A spreadsheet is decided by its listing. */
 export const ARTIFACT_CAPABILITIES: Readonly<
@@ -113,13 +96,12 @@ export function storedArtifactAccess(
   if (kind === "TABLE_XLSX") return storedTableExportAccess(role, request);
   if (kind !== "CATALOG_XLSX") return artifactAccess(role, kind);
   if (!isAdministrativeRole(role)) return false;
+  // Only SYSTEM_ADMIN may inspect a pending or unverifiable catalog file.
+  if (role === "SYSTEM_ADMIN") return true;
   const saved = storedCatalog.safeParse(request);
-  if (!saved.success) return hasCapabilities(role, CAPABILITIES);
-  const { key, input, systemOnly, writtenCapabilities } = saved.data;
-  const item = CATALOG_ITEMS.find((entry) => entry.key === key);
-  if ((systemOnly || item?.provenance.kind === "new-pending") && role !== "SYSTEM_ADMIN")
-    return false;
-  if (!item || !inputSchema(item).safeParse(input ?? {}).success)
-    return hasCapabilities(role, CAPABILITIES);
-  return hasCapabilities(role, writtenCapabilities);
+  if (!saved.success || saved.data.systemOnly) return false;
+  const item = CATALOG_ITEMS.find((entry) => entry.key === saved.data.key);
+  if (!item || item.provenance.kind === "new-pending") return false;
+  const minimum = minimumExportCapabilities(item, saved.data);
+  return minimum !== null && hasCapabilities(role, [...minimum, ...saved.data.writtenCapabilities]);
 }

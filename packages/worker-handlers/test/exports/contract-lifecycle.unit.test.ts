@@ -92,6 +92,7 @@ void test("recovery deletes expired requests with and without files, retaining u
   const start = Date.now();
   const db = {
     generatedArtifact: {
+      updateManyAndReturn: () => Promise.resolve([]),
       // Only the delegate methods used by the job are needed.
       findMany: ({ where }: Prisma.GeneratedArtifactFindManyArgs) => {
         assert.deepEqual(where?.kind, {

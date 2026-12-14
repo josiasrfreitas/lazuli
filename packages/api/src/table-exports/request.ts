@@ -1,3 +1,4 @@
+import { SPREADSHEET_TIMEOUT_MS } from "@lazuli/job-contracts";
 import { catalogSession } from "../catalog/client.js";
 import { planExport } from "../catalog/export.js";
 import { catalogExportSchema, type CatalogExportRequest } from "../catalog/spec.js";
@@ -47,14 +48,46 @@ async function enqueue(
     | { kind: "CATALOG_XLSX"; exportRequest: CatalogExportRequest }
   ),
 ): Promise<{ id: string }> {
-  const artifact = await ctx.db.generatedArtifact.create({
-    data: {
-      ...request,
-      requestedById: ctx.staffUser.id,
-      expiresAt: new Date(Date.now() + EXPORT_LIFETIME_MS),
+  const requestedById = ctx.staffUser.id;
+  const artifact = await ctx.db.$transaction(
+    async (transaction) => {
+      // Serialize both kinds for this person. A second connection waits until
+      // the first insertion is visible, before checking the same slot.
+      await transaction.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${"spreadsheet:" + requestedById}, 0))`;
+      const now = new Date();
+      const pending = {
+        requestedById,
+        kind: { in: ["TABLE_XLSX" as const, "CATALOG_XLSX" as const] },
+        deletedAt: null,
+        completedAt: null,
+        failedAt: null,
+        expiresAt: { gt: now },
+      };
+      // Release abandoned slots even when Hatchet never redelivers the job.
+      const cutoff = new Date(now.getTime() - SPREADSHEET_TIMEOUT_MS);
+      await transaction.generatedArtifact.updateMany({
+        where: {
+          ...pending,
+          OR: [{ startedAt: null, requestedAt: { lte: cutoff } }, { startedAt: { lte: cutoff } }],
+        },
+        data: { failedAt: now, errorCode: "EXPORT_INTERRUPTED" },
+      });
+      if (await transaction.generatedArtifact.findFirst({ where: pending, select: { id: true } }))
+        throw new TRPCError({
+          code: "TOO_MANY_REQUESTS",
+          message: "Aguarde a conclusão da planilha em andamento.",
+        });
+      return transaction.generatedArtifact.create({
+        data: {
+          ...request,
+          requestedById,
+          expiresAt: new Date(now.getTime() + EXPORT_LIFETIME_MS),
+        },
+        select: { id: true },
+      });
     },
-    select: { id: true },
-  });
+    { isolationLevel: "ReadCommitted" },
+  );
   try {
     await (ctx.dispatchSpreadsheet ?? dispatchTableExport)(artifact.id);
   } catch {

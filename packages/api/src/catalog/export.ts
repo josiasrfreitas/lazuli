@@ -1,9 +1,9 @@
 import type { CatalogExportRequest } from "./spec.js";
 import { resultColumns } from "./result.js";
-import type { CatalogInput } from "./input.js";
+import { inputSchema, type CatalogInput } from "./input.js";
 import type { Capability } from "@lazuli/auth/capabilities";
 
-import { TABLE_EXPORT_CAPABILITIES } from "../reports/artifact-access.js";
+import { TABLE_EXPORT_CAPABILITIES } from "./table-capabilities.js";
 import type { CatalogItem, JsonValue } from "./definition.js";
 import {
   authorize,
@@ -83,6 +83,39 @@ export function planExport(
     groupBy,
     visible: (name) => missingCapability(session, columnRequires(item, name)) === null,
   });
+  const writtenCapabilities = requiredClasses(request, { ...decision, columns });
+  if (!writtenCapabilities)
+    return {
+      status: "invalid",
+      message: "Confira as colunas selecionadas e use séries numéricas.",
+    };
+  return {
+    status: "allowed",
+    item,
+    input,
+    writtenCapabilities,
+    systemOnly: item.provenance.kind === "new-pending",
+  };
+}
+
+// Stored classes can only raise the floor. Reconstruct the full projection from
+// the saved grouping so missing metadata never hides a now-protected column.
+export function minimumExportCapabilities(
+  item: CatalogItem,
+  request: CatalogExportRequest,
+): Capability[] | null {
+  const parsed = inputSchema(item).safeParse(request.input ?? {});
+  if (!parsed.success) return null;
+  const groupBy = parsed.data.groupBy ?? item.groupBy.default;
+  const columns = resultColumns(item, { groupBy, visible: () => true });
+  return requiredClasses(request, { item, input: parsed.data, groupBy, columns });
+}
+
+function requiredClasses(
+  request: CatalogExportRequest,
+  decision: Authorized & { item: CatalogItem; columns: ReturnType<typeof resultColumns> },
+): Capability[] | null {
+  const { input, item, columns } = decision;
   const types = new Map(columns.map((column) => [column.name, column.type]));
   const { chart } = request;
   if (
@@ -93,11 +126,8 @@ export function planExport(
           ({ column }) => !["number", "money", "percent"].includes(types.get(column) ?? ""),
         )))
   )
-    return {
-      status: "invalid",
-      message: "Confira as colunas selecionadas e use séries numéricas.",
-    };
-  const writtenCapabilities = [
+    return null;
+  return [
     ...new Set([
       ...item.requires,
       ...exportCapabilities(item),
@@ -105,11 +135,4 @@ export function planExport(
       ...columns.flatMap((column) => columnRequires(item, column.name)),
     ]),
   ];
-  return {
-    status: "allowed",
-    item,
-    input,
-    writtenCapabilities,
-    systemOnly: item.provenance.kind === "new-pending",
-  };
 }
