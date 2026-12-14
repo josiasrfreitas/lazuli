@@ -46,7 +46,11 @@ void it("recovers from an unreadable record instead of breaking the page", () =>
 
 void it("renders quiet on the server, so nothing pulses before the browser knows what was read", () => {
   const markup = renderToStaticMarkup(
-    createElement(Hint, { id: "leads.pending-allocation", title: "Deixar alocação pendente" }, "x"),
+    createElement(Hint, {
+      id: "leads.pending-allocation",
+      title: "Deixar alocação pendente",
+      children: "x",
+    }),
   );
   assert.match(markup, /data-state="seen"/u);
   assert.match(markup, /aria-label="Dica: Deixar alocação pendente"/u);
