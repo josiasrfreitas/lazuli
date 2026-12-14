@@ -44,7 +44,9 @@ function matches(names: FactRequest["facts"], sources: Fact[]): boolean {
 }
 
 function isBillingFilter(filter: FactRequest["filters"][number]): boolean {
-  return filter.column === "pagador" || filter.column === "situacao";
+  return (
+    filter.column === "tipo_cobranca" || filter.column === "pagador" || filter.column === "situacao"
+  );
 }
 function snapshotFilters(input: FactRequest, fact: Fact): boolean {
   if (fact.name !== "pendencia") return input.filters.length === 0;

@@ -99,6 +99,24 @@ function fixedRequest(items: readonly CatalogEntry[]): ReturnType<typeof closed>
     ),
   });
 }
+const billingFilters = [
+  closed({
+    column: choices(["tipo_cobranca"]),
+    operator: choices(["eq"]),
+    value: choices(["MATERIAL"]),
+  }),
+  closed({
+    column: choices(["situacao"]),
+    operator: choices(["eq"]),
+    value: choices(["OVERDUE", "PAID", "UPCOMING", "DUE_THIS_MONTH"]),
+  }),
+  closed({
+    column: choices(["pagador"]),
+    operator: choices(["eq"]),
+    value: { type: "string", format: "uuid" },
+  }),
+];
+
 export function chatSchema(
   access: StaffUser | undefined,
   items: readonly CatalogEntry[],
@@ -132,20 +150,7 @@ export function chatSchema(
               items: {
                 anyOf: [
                   ...pendingFilters(access),
-                  ...(sources.some((entry) => entry.name === "parcela")
-                    ? [
-                        closed({
-                          column: choices(["situacao"]),
-                          operator: choices(["eq"]),
-                          value: choices(["OVERDUE", "PAID", "UPCOMING", "DUE_THIS_MONTH"]),
-                        }),
-                        closed({
-                          column: choices(["pagador"]),
-                          operator: choices(["eq"]),
-                          value: { type: "string", format: "uuid" },
-                        }),
-                      ]
-                    : []),
+                  ...(sources.some((entry) => entry.name === "parcela") ? billingFilters : []),
                 ],
               },
             },
