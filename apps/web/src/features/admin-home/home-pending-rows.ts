@@ -571,7 +571,10 @@ export function lessonRow(lesson: Lesson, teacherName: string): PendingRow {
   };
 }
 
-export function formationRow(plan: FormationPlan, semesterId: string): PendingRow {
+export function formationRow(
+  plan: Pick<FormationPlan, "id" | "name">,
+  semesterId: string,
+): PendingRow {
   return {
     id: plan.id,
     title: plan.name,

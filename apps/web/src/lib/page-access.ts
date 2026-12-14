@@ -51,6 +51,7 @@ export const PAGE_ACCESS = {
   "/laboratorio/chat": SYSTEM_ADMIN_ONLY,
   "/laboratorio/chat-elements": SYSTEM_ADMIN_ONLY,
   "/laboratorio/inicio": SYSTEM_ADMIN_ONLY,
+  "/laboratorio/inicio-real": SYSTEM_ADMIN_ONLY,
   "/organizacao": ADMINISTRATIVE,
   "/parcelas-a-pagar": requires("expenses"),
   "/pedagogico/analytics": ADMINISTRATIVE,

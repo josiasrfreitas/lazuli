@@ -243,6 +243,25 @@ export function AnalyticsPage({
   /** Today in America/Sao_Paulo, `YYYY-MM-DD`, from the server. */
   today: string;
 }): ReactElement {
+  return (
+    <PageFrameA title={copyPt.analytics}>
+      <AnalyticsWorkspace personId={personId} today={today} />
+    </PageFrameA>
+  );
+}
+
+/**
+ * The body of the Analytics page without its frame: the toolbar and the grid of view cards. The
+ * Início without chat shows it inside its own frame, beside Pendências.
+ */
+export function AnalyticsWorkspace({
+  personId,
+  today,
+}: {
+  personId: string;
+  /** Today in America/Sao_Paulo, `YYYY-MM-DD`, from the server. */
+  today: string;
+}): ReactElement {
   const listing = trpc.catalog.list.useQuery(undefined, { staleTime: LISTING_STALE_MS });
   const semesters = trpc.dashboard.pedagogicalPeriods.useQuery(undefined, {
     staleTime: LISTING_STALE_MS,
@@ -277,5 +296,5 @@ export function AnalyticsPage({
         views={offeredViews(listing.data.items)}
       />
     );
-  return <PageFrameA title={copyPt.analytics}>{body}</PageFrameA>;
+  return body;
 }
