@@ -68,6 +68,7 @@ function Plot({
   }
   return (
     <BlockChart
+      discrete={axis.kind === "time"}
       columns={[axis, ...grid.measures].map((field) => column(field))}
       rows={rows}
       {...(panel !== undefined && domain[0] !== domain[1] ? { domain, size: "sm" as const } : {})}

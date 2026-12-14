@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactElement } from "react";
+import { useState, type ReactElement } from "react";
 import {
   Area,
   Bar,
@@ -72,11 +72,13 @@ function Series({
   index,
   animate,
   stacked,
+  discrete,
 }: {
   series: ChartSeries;
   index: number;
   animate: boolean;
   stacked: boolean;
+  discrete: boolean;
 }): ReactElement {
   const common = {
     dataKey: series.column,
@@ -107,7 +109,8 @@ function Series({
       dot={{ fill: color, strokeWidth: 0, ["r"]: DOT_RADIUS }}
       stroke={color}
       strokeWidth={LINE_WIDTH}
-      type="monotone"
+      type={discrete ? "linear" : "monotone"}
+      connectNulls={false}
     />
   );
 }
@@ -133,25 +136,69 @@ function axisProps(type: ResultColumn["type"]): object {
   };
 }
 
+const PERIOD_STEP = 46;
+const END_PADDING = PERIOD_STEP / 2;
+
+/** Round evenly spaced positions to real periods, retaining both endpoints. */
+export function periodTicks(labels: readonly string[], width: number): string[] {
+  const last = labels.length - 1;
+  if (last <= 1 || last * PERIOD_STEP <= width) return [...labels];
+  // Rounding to real periods can otherwise place adjacent labels too close.
+  const stride = Math.ceil((last * PERIOD_STEP) / Math.max(width, 1));
+  const intervals = Math.max(1, Math.floor(last / stride));
+  return Array.from(
+    { length: intervals + 1 },
+    (_unused, index) => labels[Math.round((index * last) / intervals)]!,
+  );
+}
+
+function periodAxis(input: {
+  discrete: boolean;
+  width: number;
+  type: ResultColumn["type"];
+  rows: readonly Row[];
+  category: string;
+}): object {
+  if (!input.discrete) return { interval: "preserveStartEnd" };
+  const axisWidth = input.type === "money" ? MONEY_WIDTH : AXIS_WIDTH;
+  return {
+    interval: 0,
+    padding: { left: END_PADDING, right: END_PADDING },
+    ticks: periodTicks(
+      input.rows.map((row) => String(row[input.category])),
+      input.width - axisWidth - PERIOD_STEP,
+    ),
+  };
+}
+
 export function BlockChart({
   block,
   columns,
   rows,
   size = "md",
   domain,
+  discrete = false,
 }: {
   block: ChartBlock;
   columns: readonly ResultColumn[];
   rows: readonly Row[];
   domain?: [number, number];
+  discrete?: boolean;
   size?: ChartSize | undefined;
 }): ReactElement {
   const animate = useChartMotion();
+  const [width, setWidth] = useState(0);
   const left = block.series.find((series) => (series.axis ?? "left") === "left");
   const right = block.series.find((series) => series.axis === "right");
+  const leftType = columnType(columns, left?.column ?? "");
   return (
     <figure className="grid min-w-0 gap-3">
-      <ResponsiveContainer height={HEIGHT[size]} minWidth={0} width="100%">
+      <ResponsiveContainer
+        {...(discrete ? { onResize: setWidth } : {})}
+        height={HEIGHT[size]}
+        minWidth={0}
+        width="100%"
+      >
         <ComposedChart
           accessibilityLayer
           data={[...rows]}
@@ -162,7 +209,7 @@ export function BlockChart({
             axisLine={false}
             dataKey={block.category}
             fontSize={FONT_SIZE}
-            interval="preserveStartEnd"
+            {...periodAxis({ discrete, width, type: leftType, rows, category: block.category })}
             stroke="var(--muted-foreground)"
             tickFormatter={tick}
             tickLine={false}
@@ -170,7 +217,7 @@ export function BlockChart({
           <YAxis
             domain={domain ?? (left?.mark === "bar" ? [0, "auto"] : ["auto", "auto"])}
             yAxisId="left"
-            {...axisProps(columnType(columns, left?.column ?? ""))}
+            {...axisProps(leftType)}
           />
           {right ? (
             <YAxis
@@ -193,6 +240,7 @@ export function BlockChart({
           {block.series.map((series, index) => (
             <Series
               animate={animate}
+              discrete={discrete}
               index={index}
               key={series.column}
               series={series}

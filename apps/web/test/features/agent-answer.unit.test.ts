@@ -36,6 +36,14 @@ import { examples } from "../../src/features/agent-answer/examples";
 import { formatMeasure, validForms, type Form } from "../../src/features/agent-answer/contract";
 import { matrix, histogram } from "../../src/features/agent-answer/matrix";
 
+const { periodTicks } = await import("../../src/features/catalog-blocks/block-chart.js");
+void it("spaces period labels evenly while retaining the endpoints", () => {
+  const labels = ["jan", "fev", "mar", "abr", "mai", "jun"];
+  assert.deepEqual(periodTicks(labels, 232), labels);
+  assert.deepEqual(periodTicks(labels, 140), ["jan", "abr", "jun"]);
+  assert.deepEqual(periodTicks([...labels, "jul"], 140), ["jan", "mar", "mai", "jul"]);
+  assert.deepEqual(periodTicks(labels, 30), ["jan", "jun"]);
+});
 void it("orders compatible forms and limits panels and non-additive stacks", () => {
   assert.deepEqual(validForms(examples.grouped.result), [
     "grouped",
@@ -98,8 +106,11 @@ for (const form of Object.keys(examples) as Form[]) {
       act(() => root.render(createElement(Answer, { form, result: examples[form].result })));
       assert.equal(host.querySelector("section")?.dataset.form, form);
       assert.ok(host.querySelector(selectors[form]));
-      if (form === "line")
+      if (form === "line") {
+        assert.doesNotMatch(host.querySelector(selectors.line)?.getAttribute("d") ?? "", /[CQ]/u);
+        assert.equal(host.querySelectorAll(".recharts-line-dot").length, 5);
         assert.equal(host.querySelector(selectors.line)?.getAttribute("d")?.split("M").length, 3);
+      }
       if (form === "multiples") assert.equal(host.querySelectorAll("figure").length, 2);
       const table = form === "pivot" || form === "table" ? host : host.querySelector("details")!;
       const button = table.querySelector("th button")!;
