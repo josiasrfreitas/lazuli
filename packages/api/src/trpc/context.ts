@@ -1,3 +1,4 @@
+import type { ApiClient } from "@lazuli/auth/capabilities";
 import {
   resolveStaffIdentity,
   staffRoleFromHeaders,
@@ -25,8 +26,12 @@ const logger = createServiceLogger("web");
  * singleton is resolved lazily by {@link createTRPCContext}. */
 type DbClient = (typeof import("@lazuli/db"))["db"];
 
-/** Domain identity for an authenticated staff member. `id` is always `User.id`. */
-export type StaffUser = StaffIdentity;
+/**
+ * Domain identity for an authenticated staff member. `id` is always `User.id`. `client` is the
+ * client this identity acts through when it is not the web application; only the catalog's read
+ * context sets it, and the capability checks in `rbac.ts` narrow to that client's scope.
+ */
+export type StaffUser = StaffIdentity & { client?: ApiClient };
 
 export type Context = {
   db: DbClient;
@@ -37,6 +42,12 @@ export type Context = {
   studentHealthRefreshQueue?: StudentHealthRefreshQueue | undefined;
   staffUser: StaffUser | null;
   requestId?: string | undefined;
+  /**
+   * Which client the request comes through; absent means `app`. Set only by server code, never
+   * from a header or an input the browser controls. The base procedure in `init.ts` refuses every
+   * procedure to any other client, so a `chat` context reaches nothing of the router by itself.
+   */
+  client?: ApiClient | undefined;
 };
 
 type CreateTRPCContextInput = {
@@ -49,6 +60,8 @@ type CreateTRPCContextInput = {
   studentHealthRefreshQueue?: StudentHealthRefreshQueue | undefined;
   session: StaffSession | null;
   requestId?: string;
+  /** Server code only, never derived from the request. Defaults to `app`. */
+  client?: ApiClient;
 };
 
 /**
@@ -87,6 +100,7 @@ export async function createTRPCContext(input: CreateTRPCContextInput): Promise<
         input.studentHealthRefreshQueue ?? createHatchetStudentHealthRefreshQueue(),
       staffUser,
       requestId,
+      client: clientForContext(input),
     };
     return context;
   } catch (error) {
@@ -101,6 +115,11 @@ export async function createTRPCContext(input: CreateTRPCContextInput): Promise<
     );
     throw error;
   }
+}
+
+/** The client is a server argument; nothing in the request can choose it. */
+function clientForContext(input: CreateTRPCContextInput): ApiClient {
+  return input.client ?? "app";
 }
 
 function requestIdForContext(input: CreateTRPCContextInput): string | undefined {

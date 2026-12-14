@@ -572,6 +572,9 @@ importers:
       typescript:
         specifier: 'catalog:'
         version: 7.0.2
+      typescript6:
+        specifier: npm:@typescript/typescript6@^6.0.2
+        version: '@typescript/typescript6@6.0.2'
 
   packages/auth:
     dependencies:
