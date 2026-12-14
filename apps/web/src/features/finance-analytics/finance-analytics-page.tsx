@@ -2,7 +2,7 @@
 import { formatMessage } from "../../i18n/format-message";
 import copyPt from "../../i18n/pt";
 import { TableExportButton } from "~/components/table-export-button";
-import { useState, type ReactElement } from "react";
+import { useState, type ReactElement, type ReactNode } from "react";
 import { keepPreviousData } from "@tanstack/react-query";
 import Link from "next/link";
 import { ArrowUpRight, ChevronLeft, ChevronRight } from "lucide-react";
@@ -21,18 +21,80 @@ import { ClassTickets } from "./class-tickets";
 import { AnalyticsDetails } from "./analytics-details";
 import { type Analytics, monthLabel } from "./chart-shared";
 import { AnalyticsLoading } from "./finance-analytics-loading";
+import { OverdueStudents } from "./overdue-students";
+import { useAddressParam } from "./use-address-param";
+import { useStaffAccess } from "~/lib/staff-access-context";
 
 const MONTH_KEY_LENGTH = 7;
 const MIN_YEAR = 2000;
 const MAX_YEAR = 2100;
+/** The subjects of the page, by their address in `?secao=`. */
+const SUBJECTS = { caixa: "cash", turmas: "classes", cobranca: "debt" } as const;
+type Subject = (typeof SUBJECTS)[keyof typeof SUBJECTS];
+
+/**
+ * The financial analytics. On the single Analytics page it is `embedded`: the page owns the title
+ * and the column, and `overview` draws the module's cards under the header. The year (`ano`) and
+ * the subject (`secao`: caixa, turmas, cobranca) live in the address. A profile without
+ * school-level billing (Coordenação) sees only the overdue students; its cards come from
+ * `overview`.
+ */
 export function FinanceAnalyticsPage({
   initial,
+  embedded = false,
+  overview,
 }: {
   initial?: { data: Analytics; updatedAt: number } | undefined;
+  embedded?: boolean;
+  overview?: (year: number) => ReactNode;
 }): ReactElement {
-  const [year, setYear] = useState(
-    () => initial?.data.year ?? Number(toDateOnlySaoPaulo(new Date()).split("-")[0]),
+  const totals = useStaffAccess().can("revenue-totals");
+  const current = Number(toDateOnlySaoPaulo(new Date()).split("-")[0]);
+  const [yearParam, setYearParam] = useAddressParam("ano");
+  const requestedYear = Number(yearParam);
+  const year =
+    Number.isInteger(requestedYear) && requestedYear >= MIN_YEAR && requestedYear <= MAX_YEAR
+      ? requestedYear
+      : (initial?.data.year ?? current);
+  const setYear = (next: number): void => setYearParam(String(next), "replace");
+  if (!totals)
+    return (
+      <div className={pageClass(embedded)}>
+        <ReceivablesHeader embedded={embedded} />
+        {overview?.(year)}
+        <OverdueStudents />
+      </div>
+    );
+  return (
+    <TotalsPage
+      embedded={embedded}
+      initial={initial}
+      overview={overview}
+      setYear={setYear}
+      year={year}
+    />
   );
+}
+
+function pageClass(embedded: boolean): string {
+  return embedded
+    ? "w-full min-w-0 space-y-5"
+    : "mx-auto w-full min-w-0 max-w-7xl space-y-5 p-4 sm:p-6 lg:p-8";
+}
+
+function TotalsPage({
+  initial,
+  embedded,
+  overview,
+  year,
+  setYear,
+}: {
+  initial: { data: Analytics; updatedAt: number } | undefined;
+  embedded: boolean;
+  overview: ((year: number) => ReactNode) | undefined;
+  year: number;
+  setYear: (year: number) => void;
+}): ReactElement {
   const query = trpc.finance.analytics.useQuery(
     { year },
     {
@@ -43,8 +105,9 @@ export function FinanceAnalyticsPage({
     },
   );
   return (
-    <div className="mx-auto w-full min-w-0 max-w-7xl space-y-5 p-4 sm:p-6 lg:p-8">
-      <AnalyticsHeader year={year} setYear={setYear} />
+    <div className={pageClass(embedded)}>
+      <AnalyticsHeader embedded={embedded} year={year} setYear={setYear} />
+      {overview?.(year)}
       {query.isFetching && !query.isPending && (
         <div className="flex items-center gap-2 text-caption text-muted-foreground">
           <PencilLoader size="sm" label={formatMessage(copyPt.formatUpdatingIndicatorsFor, year)} />
@@ -72,19 +135,53 @@ export function FinanceAnalyticsPage({
     </div>
   );
 }
+
+function PageTitle({ embedded, title }: { embedded: boolean; title: string }): ReactElement {
+  return embedded ? (
+    <h2 className="sr-only">{title}</h2>
+  ) : (
+    <h1 className="font-display text-(length:--lz-text-page-title) leading-7 font-medium tracking-(--lz-tracking-display) text-heading">
+      {title}
+    </h1>
+  );
+}
+
+function ReceivablesHeader({ embedded }: { embedded: boolean }): ReactElement {
+  return (
+    <header className="flex flex-wrap items-start justify-between gap-4">
+      <div>
+        <PageTitle embedded={embedded} title={copyPt.financialAnalytics} />
+        <p className="mt-1 text-sm text-muted-foreground">
+          {copyPt.analyticsFinanceCollectionOnly}
+        </p>
+      </div>
+      <ReceivablesLink />
+    </header>
+  );
+}
+
+function ReceivablesLink(): ReactElement {
+  return (
+    <Button variant="secondary" nativeButton={false} render={<Link href="/recebiveis" />}>
+      {copyPt.receivables}
+      <ArrowUpRight aria-hidden="true" />
+    </Button>
+  );
+}
+
 function AnalyticsHeader({
+  embedded,
   year,
   setYear,
 }: {
+  embedded: boolean;
   year: number;
   setYear: (year: number) => void;
 }): ReactElement {
   return (
     <header className="flex flex-wrap items-start justify-between gap-4">
       <div>
-        <h1 className="font-display text-(length:--lz-text-page-title) leading-7 font-medium tracking-(--lz-tracking-display) text-heading">
-          {copyPt.financialVision}
-        </h1>
+        <PageTitle embedded={embedded} title={copyPt.financialVision} />
         <p className="mt-1 text-sm text-muted-foreground">
           {copyPt.receiptsCollectionsAndTuitionsPerClass}
         </p>
@@ -134,15 +231,19 @@ function YearSelector({
           <ChevronRight />
         </Button>
       </div>
-      <Button variant="secondary" nativeButton={false} render={<Link href="/recebiveis" />}>
-        {copyPt.receivables}
-        <ArrowUpRight aria-hidden="true" />
-      </Button>
+      <ReceivablesLink />
     </div>
   );
 }
 function AnalyticsContent({ data }: { data: Analytics }): ReactElement {
-  const [tab, setTab] = useState("cash");
+  const [subject, setSubject] = useAddressParam("secao");
+  const tab: Subject = Object.hasOwn(SUBJECTS, subject ?? "")
+    ? SUBJECTS[subject as keyof typeof SUBJECTS]
+    : "cash";
+  const setTab = (next: string): void => {
+    const entry = Object.entries(SUBJECTS).find(([, value]) => value === next);
+    setSubject(entry?.[0] ?? "", "push");
+  };
   return (
     <>
       <AnalyticsSections

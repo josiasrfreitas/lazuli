@@ -1,13 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
-import { parsePreferences, preferencesKey, type AnalyticsPreferences } from "./period";
+import { parsePreferences, preferencesKey, type AnalyticsPreferences } from "./layout";
 
 /*
- * The last module and period per person, in this browser's local storage. Read after mounting, so
- * the server render and the first client render agree; `null` until then. Storage failures (a
- * private window, a full quota) fall back to the defaults silently.
+ * The last module and each module's card layout, per person, in this browser's local storage.
+ * Read after mounting, so the server render and the first client render agree; `null` until then.
+ * Storage failures (a private window, a full quota) fall back to the defaults silently. Moving
+ * this to the server is a separate decision: nothing else would change but this hook.
  */
 
 function read(key: string): string | null {
@@ -26,26 +27,24 @@ function write(key: string, value: AnalyticsPreferences): void {
   }
 }
 
-export function useAnalyticsPreferences({
-  personId,
-  fallback,
-}: {
-  personId: string;
-  fallback: AnalyticsPreferences;
-}): [AnalyticsPreferences | null, (next: Partial<AnalyticsPreferences>) => void] {
+export type UpdatePreferences = (
+  change: (current: AnalyticsPreferences) => AnalyticsPreferences,
+) => void;
+
+export function useAnalyticsPreferences(
+  personId: string,
+): [AnalyticsPreferences | null, UpdatePreferences] {
   const key = preferencesKey(personId);
   const [preferences, setPreferences] = useState<AnalyticsPreferences | null>(null);
-  // The fallback only seeds the first read; a later render must not reset the person's choice.
-  const seed = useRef(fallback);
   useEffect(() => {
-    setPreferences(parsePreferences(read(key)) ?? seed.current);
+    setPreferences(parsePreferences(read(key)));
   }, [key]);
-  const update = useCallback(
-    (next: Partial<AnalyticsPreferences>) => {
+  const update = useCallback<UpdatePreferences>(
+    (change) => {
       setPreferences((current) => {
-        const merged = { ...(current ?? seed.current), ...next };
-        write(key, merged);
-        return merged;
+        const next = change(current ?? parsePreferences(read(key)));
+        write(key, next);
+        return next;
       });
     },
     [key],

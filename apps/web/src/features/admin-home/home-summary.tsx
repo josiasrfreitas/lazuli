@@ -65,7 +65,7 @@ export function HomeAudience({ data }: { data: HomeData }): ReactElement {
         )}
       </article>
       <article className={styles.conversion}>
-        <StoryHeading title={copyPt.conversion} href="/comercial/analytics" />
+        <StoryHeading title={copyPt.conversion} href="/analytics?modulo=comercial" />
         {data.leadConversion ? (
           <LeadConversion data={data.leadConversion} />
         ) : (
@@ -103,7 +103,7 @@ function ReceiptsStory({
 }): ReactElement {
   return (
     <article className={`${styles.receipts} ${styles.financialPanel}`}>
-      <StoryHeading title={copyPt.receiptsAndForecasting} href="/financeiro" />
+      <StoryHeading title={copyPt.receiptsAndForecasting} href="/analytics?modulo=financeiro" />
       {data ? (
         <>
           <dl className={styles.cashFigures}>
@@ -131,7 +131,8 @@ function ReceiptsFeedback({ error }: { error: boolean }): ReactElement {
   if (error) {
     return (
       <p className={styles.unavailable}>
-        {copyPt.couldNotLoadRecipe} <Link href="/financeiro">{copyPt.openFinance}</Link>
+        {copyPt.couldNotLoadRecipe}{" "}
+        <Link href="/analytics?modulo=financeiro">{copyPt.openFinance}</Link>
       </p>
     );
   }

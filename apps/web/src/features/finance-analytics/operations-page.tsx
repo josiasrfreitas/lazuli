@@ -14,6 +14,7 @@ import { AnalyticsFilters } from "./analytics-filters";
 import styles from "./operations.module.css";
 
 import { QueryNotice } from "./query-notice";
+import { useAddressParam } from "./use-address-param";
 import type { RouterOutputs } from "@lazuli/api";
 import type { ReactElement } from "react";
 const YEAR_DIGITS = 4;
@@ -23,17 +24,42 @@ const THIRD_QUARTER = 3;
 const FOURTH_QUARTER = 4;
 const percent = (count: number, base: number): string =>
   formatAttendancePercent(base ? count / base : null);
-export function OperationsPage(): ReactElement {
-  const [tab, setTab] = useState("leads");
+/** The subjects of the page, by their address in `?secao=`. */
+const SUBJECTS = { leads: "leads", fechamentos: "contracts" } as const;
+
+/**
+ * The commercial analytics. On the single Analytics page it is `embedded`: the page owns the
+ * title and the column. The year (`ano`) and the subject (`secao`: leads, fechamentos) live in
+ * the address.
+ */
+export function OperationsPage({ embedded = false }: { embedded?: boolean } = {}): ReactElement {
+  const [subject, setSubject] = useAddressParam("secao");
+  const tab = Object.hasOwn(SUBJECTS, subject ?? "")
+    ? SUBJECTS[subject as keyof typeof SUBJECTS]
+    : "leads";
+  const setTab = (next: string): void => {
+    const entry = Object.entries(SUBJECTS).find(([, value]) => value === next);
+    setSubject(entry?.[0] ?? "", "push");
+  };
   const current = Number(toDateOnlySaoPaulo(new Date()).slice(0, YEAR_DIGITS));
-  const [year, setYear] = useState(current);
+  const [yearParam, setYearParam] = useAddressParam("ano");
+  const requested = Number(yearParam);
+  const year =
+    Number.isInteger(requested) && requested >= MIN_YEAR && requested <= MAX_YEAR
+      ? requested
+      : current;
+  const setYear = (next: number): void => setYearParam(String(next), "replace");
   // Contract closings by value are school-level billing; without it only leads remain.
   const closings = useStaffAccess().can("revenue-totals");
   const active = closings ? tab : "leads";
   return (
-    <div className={styles.page}>
+    <div className={styles.page} data-embedded={embedded}>
       <header className={styles.header}>
-        <h1>{copyPt.commercialAnalytics}</h1>
+        {embedded ? (
+          <h2 className="sr-only">{copyPt.commercialAnalytics}</h2>
+        ) : (
+          <h1>{copyPt.commercialAnalytics}</h1>
+        )}
         <label>
           {copyPt.year}{" "}
           <input

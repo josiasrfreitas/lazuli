@@ -1,8 +1,12 @@
-import { PedagogicalAnalytics } from "~/features/pedagogical-analytics/page";
-import { requirePageAccess } from "~/lib/require-access";
-import type { ReactElement } from "react";
+import { redirect } from "next/navigation";
 
-export default async function Page(): Promise<ReactElement> {
-  await requirePageAccess("/pedagogico/analytics");
-  return <PedagogicalAnalytics />;
+import { legacyAnalyticsHref } from "~/features/analytics/modules";
+
+/** The former page lives on as its module of the single Analytics page (issue #365). */
+export default async function Page({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}): Promise<never> {
+  redirect(legacyAnalyticsHref("/pedagogico/analytics", await searchParams));
 }

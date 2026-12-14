@@ -1,6 +1,6 @@
 import { formatMessage } from "../../i18n/format-message";
 import copyPt from "../../i18n/pt";
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 import {
   Bar,
   BarChart,
@@ -29,10 +29,17 @@ const BAR_CORNER_RADIUS = 4;
 const PIE_HEIGHT = 184;
 const AGING_HEIGHT = 210;
 type PaymentMethod = Analytics["methods"][number] & { label: string };
-export function PaymentMethodsChart({ data }: { data: Analytics }): ReactElement {
+export function PaymentMethodsChart({
+  data,
+  actions,
+}: {
+  data: Analytics;
+  actions?: ReactNode;
+}): ReactElement {
   const methods = data.methods;
   return (
     <ChartPanel
+      actions={methods.length > 0 ? actions : null}
       title={copyPt.meansOfPayment}
       description={formatMessage(copyPt.formatPaymentsReceivedFor, data.year)}
     >
@@ -98,9 +105,19 @@ function PaymentMethodsPie({ methods }: { methods: PaymentMethod[] }): ReactElem
     </div>
   );
 }
-export function AgingChart({ data }: { data: Analytics }): ReactElement {
+export function AgingChart({
+  data,
+  actions,
+}: {
+  data: Analytics;
+  actions?: ReactNode;
+}): ReactElement {
   return (
-    <ChartPanel title={copyPt.delayTime} description={copyPt.currentOverdueBalanceAllYears}>
+    <ChartPanel
+      actions={actions}
+      title={copyPt.delayTime}
+      description={copyPt.currentOverdueBalanceAllYears}
+    >
       <AgingBarPlot aging={data.aging} />
       <dl className="mt-5 grid grid-cols-2 gap-4">
         {data.aging.map((row) => (

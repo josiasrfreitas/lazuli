@@ -1,7 +1,8 @@
 "use client";
 import copyPt from "../../i18n/pt";
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { useState } from "react";
+import type { CardPeriod } from "../analytics/card-props";
 import { useSearchParams } from "next/navigation";
 import { CalendarDays, SlidersHorizontal } from "lucide-react";
 import { Button, EmptyState, Popover, PopoverContent, PopoverTrigger } from "@lazuli/ui";
@@ -22,7 +23,19 @@ const sections = {
   indicadores: copyPt.educationalIndicators,
   espera: copyPt.waitAndPpt,
 };
-export function PedagogicalAnalytics(): ReactElement {
+/**
+ * The pedagogical analytics. On the single Analytics page it is `embedded`: the page owns the
+ * title and the column, and `overview` draws the module's cards under these controls, following
+ * the chosen semester. The subject (`secao`), the period (`periodo`) and the demonstration
+ * (`demo`) live in the address.
+ */
+export function PedagogicalAnalytics({
+  embedded = false,
+  overview,
+}: {
+  embedded?: boolean;
+  overview?: (period: CardPeriod) => ReactNode;
+} = {}): ReactElement {
   const search = useSearchParams();
   const demo = search.get("demo") === "1";
   const incoming = search.get("secao") ?? "";
@@ -31,12 +44,20 @@ export function PedagogicalAnalytics(): ReactElement {
     : "permanencia";
   const [layout, setLayout] = useState<"overview" | "history" | "detail">("overview");
   const [scenario, setScenario] = useState<Scenario>("reference");
-  const { period, periods, result, query, setRequested } = usePeriods(section, demo);
+  const { period, periods, result, query, setRequested } = usePeriods(
+    section,
+    demo,
+    search.get("periodo") ?? "",
+  );
   const activeLayout = demo ? layout : "overview";
   return (
-    <div className={styles.page} data-layout={activeLayout}>
+    <div className={styles.page} data-embedded={embedded} data-layout={activeLayout}>
       <header className={styles.heading}>
-        <h1>{copyPt.academicAnalytics}</h1>
+        {embedded ? (
+          <h2 className="sr-only">{copyPt.academicAnalytics}</h2>
+        ) : (
+          <h1>{copyPt.academicAnalytics}</h1>
+        )}
         {demo && <small className="text-muted-foreground">{copyPt.demonstrationData}</small>}
         <Dropdown
           label={copyPt.subject}
@@ -70,6 +91,13 @@ export function PedagogicalAnalytics(): ReactElement {
           }}
         />
       )}
+      {result &&
+        overview?.({
+          semester: period ?? null,
+          year: Number(result.today.slice(0, YEAR_LENGTH)),
+          today: result.today,
+          demo,
+        })}
       <LayoutContext.Provider value={activeLayout}>
         {result ? (
           <Subject
@@ -92,9 +120,11 @@ export function PedagogicalAnalytics(): ReactElement {
 }
 type Layout = "overview" | "detail" | "history";
 type Section = keyof typeof sections;
+const YEAR_LENGTH = 4;
 function usePeriods(
   section: Section,
   demo: boolean,
+  requested: string,
 ): {
   periods: Period[];
   period: Period | undefined;
@@ -102,7 +132,8 @@ function usePeriods(
   query: Pick<ReturnType<typeof trpc.dashboard.pedagogicalPeriods.useQuery>, "isError" | "refetch">;
   setRequested: (value: string) => void;
 } {
-  const [requested, setRequested] = useState("");
+  // The chosen period is part of the address; changing it replaces the entry, as before.
+  const setRequested = (id: string): void => navigate("periodo", id, "replace");
   const query = trpc.dashboard.pedagogicalPeriods.useQuery(undefined, { enabled: !demo });
   const result = demo ? { periods: demoPeriods, today: demoToday } : query.data;
 
@@ -210,11 +241,12 @@ function DemoMenu({
     </div>
   );
 }
-function navigate(key: string, value: string): void {
+function navigate(key: string, value: string, mode: "push" | "replace" = "push"): void {
   const url = new URL(globalThis.location.href);
   if (value) url.searchParams.set(key, value);
   else url.searchParams.delete(key);
-  globalThis.history.pushState(null, "", url);
+  if (mode === "replace") globalThis.history.replaceState(null, "", url);
+  else globalThis.history.pushState(null, "", url);
 }
 type ReportProps = { demo: boolean; expanded: boolean; section: string };
 function Subject({

@@ -3,7 +3,7 @@ import { hasCapability, ROLE_CAPABILITIES, type Capability } from "@lazuli/auth/
 import type { StaffRole } from "@lazuli/auth/roles";
 import type { ChatViewAsProfile } from "@lazuli/api";
 
-import { MODULE_LABEL, type AnalyticsModule } from "../analytics/views";
+import { MODULE_LABEL, type AnalyticsModule } from "../analytics/modules";
 
 /*
  * Who the Início is drawn for (issue #365). The page has two states: with chat (the conversation
