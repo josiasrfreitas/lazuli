@@ -12,6 +12,7 @@ import { CatalogExportButton } from "~/components/catalog-export-button";
 import motion from "../../catalog-blocks/motion.module.css";
 import { demoIndicators } from "../../pedagogical-analytics/demo";
 import { numberLabel, type Indicators, type Period } from "../../pedagogical-analytics/model";
+import { inAgeOrder } from "../age-order";
 import { cardMeta } from "../card-catalog";
 import { CardEmpty, CardFrame, CardResult, CardNote, Stat, integer } from "../card-frame";
 import type { AnalyticsCardProps } from "../card-props";
@@ -124,12 +125,13 @@ function BandShares({ groups, total }: { groups: readonly Group[]; total: number
 
 /** The card's body for a semester's groups; exported for the volume laboratory. */
 export function IndicatorsView({
-  groups,
+  groups: received,
   semester,
 }: {
   groups: readonly Group[];
   semester: string;
 }): ReactElement {
+  const groups = inAgeOrder(received);
   const total = groups.reduce((sum, group) => sum + group.base, 0);
   if (groups.length === 0 || total === 0)
     return (

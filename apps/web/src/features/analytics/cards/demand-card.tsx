@@ -58,7 +58,7 @@ export function DemandView({
   const shown = active.slice(0, ROWS[size]);
   const rest = active.length - shown.length;
   return (
-    <>
+    <div className={styles.fill}>
       <dl className={styles.stats}>
         <Stat
           format={integer}
@@ -73,32 +73,30 @@ export function DemandView({
           value={sum((row) => row.unspecified)}
         />
       </dl>
-      <div className={styles.cardBody}>
-        <ul
-          aria-label={copyPt.analyticsCardStagesWithDemand}
-          className={cn(styles.ranks, size === "wide" && styles.ranksColumns)}
-        >
-          {shown.map((row) => (
-            <li key={row.id}>
-              <span title={row.label}>{row.label}</span>
-              <strong>
-                {formatMessage(
-                  copyPt.analyticsCardQueueAndPpt,
-                  integer(row.waiting),
-                  integer(row.ppt),
-                )}
-              </strong>
-              <Meter tone="regular" value={(row.waiting + row.ppt) / max} />
-            </li>
-          ))}
-        </ul>
-        {rest > 0 && (
-          <p className={styles.more}>
-            {formatMessage(copyPt.analyticsCardMoreStages, integer(rest))}
-          </p>
-        )}
-      </div>
-    </>
+      <ul
+        aria-label={copyPt.analyticsCardStagesWithDemand}
+        className={cn(styles.ranks, styles.grows, size === "wide" && styles.ranksColumns)}
+      >
+        {shown.map((row) => (
+          <li key={row.id}>
+            <span title={row.label}>{row.label}</span>
+            <strong>
+              {formatMessage(
+                copyPt.analyticsCardQueueAndPpt,
+                integer(row.waiting),
+                integer(row.ppt),
+              )}
+            </strong>
+            <Meter tone="regular" value={(row.waiting + row.ppt) / max} />
+          </li>
+        ))}
+      </ul>
+      {rest > 0 && (
+        <p className={styles.more}>
+          {formatMessage(copyPt.analyticsCardMoreStages, integer(rest))}
+        </p>
+      )}
+    </div>
   );
 }
 

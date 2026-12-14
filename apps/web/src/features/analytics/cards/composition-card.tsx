@@ -12,6 +12,7 @@ import { CatalogExportButton } from "~/components/catalog-export-button";
 import motion from "../../catalog-blocks/motion.module.css";
 import { demoIndicators } from "../../pedagogical-analytics/demo";
 import { numberLabel, type Indicators, type Period } from "../../pedagogical-analytics/model";
+import { inAgeOrder } from "../age-order";
 import { cardMeta } from "../card-catalog";
 import { CardEmpty, CardFrame, CardResult, integer } from "../card-frame";
 import type { AnalyticsCardProps } from "../card-props";
@@ -38,12 +39,13 @@ const COMPONENT_LABEL: Record<Component["key"], string> = {
 };
 
 export function CompositionView({
-  groups,
+  groups: received,
   semester,
 }: {
   groups: readonly Group[];
   semester: string;
 }): ReactElement {
+  const groups = inAgeOrder(received);
   const columns = groups[0]?.components ?? [];
   const anyValue = groups.some((group) => group.components.some((part) => part.value !== null));
   if (!anyValue)

@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 
 import type { StaffRole } from "@lazuli/auth/roles";
 
+import { inAgeOrder } from "../../src/features/analytics/age-order.js";
 import copyPt from "../../src/i18n/pt.js";
 import { translate } from "../../src/i18n/english.js";
 import {
@@ -225,4 +226,22 @@ void it("translates every card and the personalisation controls", () => {
   }
   assert.equal(translate(copyPt.analyticsCustomize), "Customize");
   assert.equal(translate(copyPt.analyticsRestoreDefault), "Restore default");
+});
+
+void describe("age bands as a category", () => {
+  void it("read in natural order, whatever order the server sends, with the unknown age last", () => {
+    const sent = ["12 a 17 anos", "18 anos ou mais", "Até 11 anos", "Idade não informada"];
+    const ordered = inAgeOrder(sent.map((label) => ({ label }))).map((group) => group.label);
+    assert.deepEqual(ordered, [
+      "Até 11 anos",
+      "12 a 17 anos",
+      "18 anos ou mais",
+      "Idade não informada",
+    ]);
+    const unknownFirst = inAgeOrder([{ label: "Idade não informada" }, { label: "Até 11 anos" }]);
+    assert.deepEqual(
+      unknownFirst.map((group) => group.label),
+      ["Até 11 anos", "Idade não informada"],
+    );
+  });
 });

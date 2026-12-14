@@ -56,17 +56,8 @@ const WEIGHTS: Record<Part["key"], number> = {
   interventions: 15,
 };
 
+/** In the order the server sends them (by label), so the cards' own ordering is exercised. */
 const BANDS: Band[] = [
-  {
-    label: "Até 11 anos",
-    base: 1318,
-    sparseBase: 42,
-    score: { value: 72.4, covered: 1305 },
-    attendance: { value: 61.4, covered: 1318 },
-    grades: { value: 83.4, covered: 1292 },
-    occurrences: { value: 140, covered: 1318 },
-    parts: { attendance: 61.4, grades: 72.4, occurrences: 83.4, interventions: 94.4 },
-  },
   {
     label: "12 a 17 anos",
     base: 2946,
@@ -86,6 +77,16 @@ const BANDS: Band[] = [
     grades: { value: 97.4, covered: 1535 },
     occurrences: { value: 334, covered: 1561 },
     parts: { attendance: 75.4, grades: 86.4, occurrences: 97.4, interventions: 71.4 },
+  },
+  {
+    label: "Até 11 anos",
+    base: 1318,
+    sparseBase: 42,
+    score: { value: 72.4, covered: 1305 },
+    attendance: { value: 61.4, covered: 1318 },
+    grades: { value: 83.4, covered: 1292 },
+    occurrences: { value: 140, covered: 1318 },
+    parts: { attendance: 61.4, grades: 72.4, occurrences: 83.4, interventions: 94.4 },
   },
   {
     label: "Idade não informada",

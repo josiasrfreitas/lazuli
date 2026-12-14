@@ -3,6 +3,7 @@
 import copyPt from "../../../i18n/pt";
 import { formatMessage } from "../../../i18n/format-message";
 import type { RouterOutputs } from "@lazuli/api";
+import { cn } from "@lazuli/ui/lib/utils";
 import type { ReactElement } from "react";
 
 import { formatBRLFromCents } from "~/lib/format";
@@ -31,10 +32,13 @@ const BANDS: readonly { key: keyof Snapshot["ageBuckets"]; label: string; tone: 
   { key: "days30PlusCents", label: copyPt.analytics30DaysOrMore, tone: "danger" },
 ];
 
+const percentFormat = new Intl.NumberFormat("pt-BR", { style: "percent" });
+const percent = (share: number): string => percentFormat.format(share);
+
 export function PositionView({ data }: { data: Snapshot }): ReactElement {
   const month = data.expectedThisMonthCents;
   return (
-    <div className={styles.distribute}>
+    <div className={styles.fill}>
       <dl className={styles.stats}>
         <Stat
           format={formatBRLFromCents}
@@ -44,7 +48,7 @@ export function PositionView({ data }: { data: Snapshot }): ReactElement {
         />
       </dl>
       {data.overdueCents > 0 ? (
-        <div className={styles.cardBody}>
+        <>
           <Split
             label={BANDS.map(
               (band) => `${band.label}: ${formatBRLFromCents(data.ageBuckets[band.key])}`,
@@ -55,19 +59,27 @@ export function PositionView({ data }: { data: Snapshot }): ReactElement {
               tone: band.tone,
             }))}
           />
-          <dl className={styles.legendList}>
+          <dl className={cn(styles.legendList, styles.grows)}>
             {BANDS.map((band) => (
               <div className={toneClass(band.tone)} key={band.key}>
                 <dt>{band.label}</dt>
                 <dd>{formatBRLFromCents(data.ageBuckets[band.key])}</dd>
+                <dd className={styles.share}>
+                  {formatMessage(
+                    copyPt.analyticsCardShareOfOverdue,
+                    percent(data.ageBuckets[band.key] / data.overdueCents),
+                  )}
+                </dd>
               </div>
             ))}
           </dl>
-        </div>
+        </>
       ) : (
-        <CardNote>{copyPt.analyticsCardNothingOverdue}</CardNote>
+        <div className={styles.grows}>
+          <CardNote>{copyPt.analyticsCardNothingOverdue}</CardNote>
+        </div>
       )}
-      <div className={styles.cardBody}>
+      <div className={styles.closing}>
         <dl className={styles.stats}>
           <Stat
             format={formatBRLFromCents}
