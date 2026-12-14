@@ -136,11 +136,14 @@ function useHubModule(personId: string): {
       ? undefined
       : shownModule({ requested, remembered: preferences.module, offered });
 
-  // The module shown, whether chosen here or opened by address, is the one remembered.
+  // The module shown, whether chosen here or opened by address, is the one remembered; an
+  // address naming a module this profile cannot open is corrected to the one shown.
   useEffect(() => {
-    if (module && preferences && preferences.module !== module)
-      update((current) => ({ ...current, module }));
-  }, [module, preferences, update]);
+    if (!module || !preferences) return;
+    if (preferences.module !== module) update((current) => ({ ...current, module }));
+    if (requested && requested !== module)
+      globalThis.history.replaceState(null, "", analyticsHref(module));
+  }, [module, preferences, update, requested]);
 
   return { role, offered, module, preferences, update };
 }

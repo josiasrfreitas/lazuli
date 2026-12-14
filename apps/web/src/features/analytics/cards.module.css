@@ -402,11 +402,12 @@
   color: var(--table-heading-foreground);
   font-size: var(--lz-text-caption);
   font-weight: 500;
-  box-shadow: inset 0 -1px 0 var(--table-heading-border);
+  border-bottom: 1px solid var(--table-heading-border);
 }
 
+/* Borders, not per-cell inset shadows: those leave hairline seams between cells. */
 .table tbody tr + tr > * {
-  box-shadow: inset 0 1px 0 var(--border-subtle);
+  border-top: 1px solid var(--border-subtle);
 }
 
 .table tbody th {
