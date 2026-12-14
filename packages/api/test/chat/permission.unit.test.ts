@@ -367,7 +367,7 @@ void it("sends an Anthropic object root and OpenAI-compatible nested alternative
   const tool = model.doStreamCalls[0]?.tools?.find(
     (entry) => entry.type === "function" && entry.name === "consultar",
   );
-  assert.ok(tool?.type === "function");
+  assert.strictEqual(tool?.type, "function");
   const schema = tool.inputSchema as ToolSchema;
   assert.equal(schema.type, "object");
   assert.deepEqual(schema.required, ["pedido"]);
