@@ -37,8 +37,9 @@ type Subject = (typeof SUBJECTS)[keyof typeof SUBJECTS];
  * The financial analytics. On the single Analytics page it is `embedded`: the page owns the title
  * and the column, and `overview` draws the module's cards above this analysis. The year (`ano`) and
  * the subject (`secao`: caixa, turmas, cobranca) live in the address. A profile without
- * school-level billing (Coordenação) sees only the overdue students; its cards come from
- * `overview`.
+ * school-level billing (Coordenação) gets no analysis here, as the former `/financeiro` barred it:
+ * only its cards from `overview` and a pointer to Receivables. The overdue students panel stays in
+ * the full analysis.
  */
 export function FinanceAnalyticsPage({
   initial,
@@ -278,7 +279,7 @@ function CashPanels({ data, stale }: { data: Analytics; stale: boolean }): React
         }
         data={data}
       />
-      <MonthlyTable data={data} />
+      <MonthlyTable data={data} stale={stale} />
     </>
   );
 }
@@ -313,7 +314,8 @@ function AnalyticsContent({ data, stale }: { data: Analytics; stale: boolean }):
     </>
   );
 }
-function AnalyticsMetrics({ data }: { data: Analytics }): ReactElement {
+/** The year's figures; exported for tests. */
+export function AnalyticsMetrics({ data }: { data: Analytics }): ReactElement {
   const collection = data.maturedCents > 0 ? data.settledMaturedCents / data.maturedCents : null;
   return (
     <dl className="grid gap-px overflow-hidden rounded-xl border border-transparent bg-border bg-clip-padding sm:grid-cols-2 xl:grid-cols-4">
@@ -337,8 +339,29 @@ function AnalyticsMetrics({ data }: { data: Analytics }): ReactElement {
         label={copyPt.settlementToDate}
         value={formatAttendancePercent(collection)}
         detail={formatMessage(copyPt.formatInstallmentsForOverdueOrDueToday, data.year)}
-      />
+      >
+        <SettlementAmounts data={data} />
+      </Metric>
     </dl>
+  );
+}
+/** The amounts behind the settlement rate, which the former catalog view showed on their own. */
+function SettlementAmounts({ data }: { data: Analytics }): ReactElement {
+  return (
+    <dd className="grid gap-0.5 text-caption text-muted-foreground">
+      <span>
+        {copyPt.analyticsDueToDate}{" "}
+        <strong className="font-numeric font-medium text-foreground tabular-nums">
+          {formatBRLFromCents(data.maturedCents)}
+        </strong>
+      </span>
+      <span>
+        {copyPt.analyticsSettledAgainstAmountsDue}{" "}
+        <strong className="font-numeric font-medium text-foreground tabular-nums">
+          {formatBRLFromCents(data.settledMaturedCents)}
+        </strong>
+      </span>
+    </dd>
   );
 }
 function Metric({
@@ -346,11 +369,13 @@ function Metric({
   value,
   detail,
   accent = false,
+  children,
 }: {
   label: string;
   value: string;
   detail: string;
   accent?: boolean;
+  children?: ReactNode;
 }): ReactElement {
   return (
     <div className="grid gap-2 bg-card p-5 sm:p-6">
@@ -361,11 +386,13 @@ function Metric({
         {value}
       </dd>
       <dd className="text-caption text-muted-foreground">{detail}</dd>
+      {children}
     </div>
   );
 }
 type MonthlyRow = Analytics["months"][number] & { id: string };
-function MonthlyTable({ data }: { data: Analytics }): ReactElement {
+/** The month-by-month table, collapsed until asked; exported for tests. */
+export function MonthlyTable({ data, stale }: { data: Analytics; stale: boolean }): ReactElement {
   const [expanded, setExpanded] = useState(false);
   return (
     <section>
@@ -382,6 +409,7 @@ function MonthlyTable({ data }: { data: Analytics }): ReactElement {
               <TableExportButton
                 source={{ listing: "Fluxo de caixa", filters: { year: data.year } }}
                 criteria={[[copyPt.year, String(data.year)]]}
+                stale={stale}
               />
             }
             label={copyPt.monthlyFinancialDetail}

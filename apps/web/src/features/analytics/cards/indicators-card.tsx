@@ -160,6 +160,12 @@ export function IndicatorsView({
         value={sum((group) => group.grades.covered)}
       />
       <Stat
+        detail={formatMessage(copyPt.formatOfStudents, integer(total))}
+        format={integer}
+        label={copyPt.analyticsWithAHealthScore}
+        value={sum((group) => group.score.covered)}
+      />
+      <Stat
         format={integer}
         label={copyPt.analyticsCardIncidentsRecorded}
         value={sum((group) => group.occurrences.value ?? 0)}

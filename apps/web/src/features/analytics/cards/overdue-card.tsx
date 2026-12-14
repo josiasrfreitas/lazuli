@@ -23,8 +23,8 @@ import styles from "../cards.module.css";
  * The installments overdue the longest today, one row each: payer, beneficiaries, due date, days
  * past due and balance. It runs `parcelas_vencidas` (mirror of `finance.overdueList`, which no
  * screen showed before) sorted by days past due; the list stops at a fixed number of rows by
- * size, and the spreadsheet brings the whole list. Coordination reads it too: it needs only the
- * receivables capability.
+ * size, and the spreadsheet brings the ten oldest, the cut the former catalog view exported.
+ * Coordination reads the card too: it needs only the receivables capability.
  */
 
 const card = cardMeta("financeiro.parcelas")!;

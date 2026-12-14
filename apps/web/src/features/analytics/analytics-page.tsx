@@ -125,11 +125,13 @@ function useModuleMemory({
   preferences,
   update,
   search,
+  inherited,
 }: {
   module: AnalyticsModule | null | undefined;
   preferences: AnalyticsPreferences | null;
   update: UpdatePreferences;
-  search: ReturnType<typeof useSearchParams>;
+  search: Pick<URLSearchParams, "get">;
+  inherited: boolean;
 }): void {
   const looked = useRef(false);
   useEffect(() => {
@@ -141,6 +143,7 @@ function useModuleMemory({
       remembered: preferences.module,
       saved: preferences.addresses[module],
       first: !looked.current,
+      inherited,
     });
     looked.current = true;
     if (replace) globalThis.history.replaceState(null, "", replace);
@@ -150,7 +153,7 @@ function useModuleMemory({
         module,
         addresses: { ...current.addresses, [module]: remember },
       }));
-  }, [module, preferences, update, search]);
+  }, [module, preferences, update, search, inherited]);
 }
 
 /** The browser tab names the module open, as the former pages did (Financeiro had its own). */
@@ -175,7 +178,12 @@ function useModuleTitle(module: AnalyticsModule | null | undefined): void {
  * stored layout is read, so cards are not fetched twice or rearranged on arrival; null when the
  * profile may open no module.
  */
-function useHubModule(personId: string): {
+const NO_PARAMS = new URLSearchParams();
+
+function useHubModule(
+  personId: string,
+  inherited: boolean,
+): {
   role: StaffRole | null;
   offered: AnalyticsModule[];
   module: AnalyticsModule | null | undefined;
@@ -183,7 +191,9 @@ function useHubModule(personId: string): {
   update: (change: (current: AnalyticsPreferences) => AnalyticsPreferences) => void;
 } {
   const { role } = useStaffAccess();
-  const search = useSearchParams();
+  const address = useSearchParams();
+  // The previous person's address is not read for this one: it waits to be replaced by theirs.
+  const search = inherited ? NO_PARAMS : address;
   const [preferences, update] = useAnalyticsPreferences(personId);
   const offered = role === null ? [] : modulesFor(role);
   const requested = search.get("modulo");
@@ -192,7 +202,7 @@ function useHubModule(personId: string): {
       ? undefined
       : shownModule({ requested, remembered: preferences.module, offered });
 
-  useModuleMemory({ module, preferences, update, search });
+  useModuleMemory({ module, preferences, update, search, inherited });
 
   return { role, offered, module, preferences, update };
 }
@@ -242,13 +252,41 @@ function HubBody({
   );
 }
 
-function AnalyticsHub({
+type Scope = { personId: string; search: string; inheritedFrom: string | null };
+
+/**
+ * Whose address this is. When the person signed in changes without the page unmounting, an
+ * address still as the previous person left it (with a module's parameters) is theirs, not a link
+ * the new person followed; it stays inherited until the address changes.
+ */
+export function nextScope(scope: Scope, { personId, search }: Omit<Scope, "inheritedFrom">): Scope {
+  if (scope.personId === personId)
+    return scope.search === search ? scope : { ...scope, search, inheritedFrom: null };
+  const left = scope.search === search && new URLSearchParams(search).has("modulo");
+  return { personId, search, inheritedFrom: left ? search : null };
+}
+
+function AnalyticsHub(props: HubProps & { heading: "page" | "none" }): ReactElement {
+  const search = useSearchParams().toString();
+  const [scope, setScope] = useState<Scope>({
+    personId: props.personId,
+    search,
+    inheritedFrom: null,
+  });
+  const next = nextScope(scope, { personId: props.personId, search });
+  if (next !== scope) setScope(next);
+  // Each person starts afresh: the first look at the address, the editing mode.
+  return <PersonHub {...props} inherited={next.inheritedFrom === search} key={props.personId} />;
+}
+
+function PersonHub({
   personId,
   today,
   initialFinance,
   heading,
-}: HubProps & { heading: "page" | "none" }): ReactElement {
-  const { role, offered, module, preferences, update } = useHubModule(personId);
+  inherited,
+}: HubProps & { heading: "page" | "none"; inherited: boolean }): ReactElement {
+  const { role, offered, module, preferences, update } = useHubModule(personId, inherited);
   const [editing, setEditing] = useState(false);
   useModuleTitle(heading === "page" ? module : null);
   const personalisable = Boolean(role && module && analyticsCardsFor(role, module).length > 0);

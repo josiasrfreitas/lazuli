@@ -11,7 +11,8 @@ import type { StaffRole } from "@lazuli/auth/roles";
  *   teacher cut, the contract closings), and the module bodies leave those parts out.
  * - Financeiro opens to a profile holding school-level billing (`revenue-totals`, the former
  *   `/financeiro`) or one payer's receivables (`contracts-receivables`). Without billing it shows
- *   only what the receivables capability reads: the overdue students and installments.
+ *   only the oldest overdue installments card and a pointer to Receivables; the overdue students
+ *   panel stays with billing, as on the former `/financeiro`.
  */
 
 export const ANALYTICS_MODULES = ["pedagogico", "financeiro", "comercial"] as const;

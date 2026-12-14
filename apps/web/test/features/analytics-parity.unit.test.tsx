@@ -40,7 +40,8 @@ import {
   pinnedAddress,
 } from "../../src/features/analytics/module-address.js";
 import { preferencesFor } from "../../src/features/analytics/use-preferences.js";
-import { demoPeriods } from "../../src/features/pedagogical-analytics/demo.js";
+import { demoIndicators, demoPeriods } from "../../src/features/pedagogical-analytics/demo.js";
+import { IndicatorsView } from "../../src/features/analytics/cards/indicators-card.js";
 import { renderWithQueries } from "../support/query-render.js";
 
 /*
@@ -358,6 +359,18 @@ void describe("module address and memory", () => {
     const loaded = { key: "lazuli.analytics.v2:one", preferences: parsePreferences(null) };
     assert.equal(preferencesFor(loaded, "lazuli.analytics.v2:two"), null);
     assert.equal(preferencesFor(loaded, "lazuli.analytics.v2:one"), loaded.preferences);
+  });
+});
+
+void describe("indicators card", () => {
+  void it("states how many students have a health score, as the coverage view did", () => {
+    const { groups } = demoIndicators("age", demoPeriods[0]!);
+    const scored = groups.reduce((sum, group) => sum + group.score.covered, 0);
+    const html = renderToStaticMarkup(<IndicatorsView groups={groups} semester="2026.2" />);
+    assert.match(
+      html,
+      new RegExp(`${copyPt.analyticsWithAHealthScore}</dt><dd>(<[^>]+>)*${scored}<`, "u"),
+    );
   });
 });
 

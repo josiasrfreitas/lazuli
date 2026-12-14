@@ -65,6 +65,11 @@ type Memory = {
   saved: ModuleParams | undefined;
   /** Whether this is the first look at the address since the page opened. */
   first: boolean;
+  /**
+   * The address was left by the person signed in before, untouched since: their module and
+   * parameters, not a link this person followed.
+   */
+  inherited?: boolean;
 };
 
 const isEmpty = (params: ModuleParams | undefined): boolean =>
@@ -85,6 +90,9 @@ export function memoryStep(memory: Memory): {
   remember: ModuleParams | null;
 } {
   const { href, search, module, remembered, saved } = memory;
+  // Nothing of the previous person's address is remembered for this one: it is replaced by theirs.
+  if (memory.inherited)
+    return { replace: addressFor(href, { module, params: saved }), remember: null };
   if (restores(memory))
     return { replace: addressFor(href, { module, params: saved }), remember: null };
   const requested = search.get("modulo");
