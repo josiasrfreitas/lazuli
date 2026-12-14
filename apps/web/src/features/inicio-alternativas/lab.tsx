@@ -159,9 +159,16 @@ function groupEditingFor(
   };
 }
 
-function greetingContext(person: LabPerson): string {
+function greetingContext(person: LabPerson): ReactNode {
   const first = person.name.trim().split(/\s+/u)[0] ?? "";
-  return `${formatMessage(copyPt.inicioGreetingName, first).replace(/\.$/u, "")} · ${person.todayLabel}`;
+  // Separate texts, so the English catalog matches the greeting and the date each on its own.
+  return (
+    <>
+      <span>{formatMessage(copyPt.inicioHello, first)}</span>
+      <span aria-hidden="true"> · </span>
+      <span>{person.todayLabel}</span>
+    </>
+  );
 }
 
 type LabSetup = { person: LabPerson; realMessages: ChatUIMessage[]; state: LabState };
@@ -171,9 +178,14 @@ function useLabKit({ person, realMessages, state }: LabSetup): {
   messages: ChatUIMessage[];
   editing: boolean;
   setEditing: Dispatch<SetStateAction<boolean>>;
+  own: boolean;
 } {
   const role = PROFILE_ROLE[state.profile];
-  const exact = state.profile === "administracao" && state.scenario === "normal";
+  // The server narrows Pendências to the signed-in person only: they are real when the profile shown
+  // is the person's own (an administrator seen as Administração has the same capabilities).
+  const own =
+    role === person.role || (state.profile === "administracao" && person.role === "SYSTEM_ADMIN");
+  const exact = own && state.scenario === "normal";
   const handle = useHomePreferences({
     personId: labPersonKey(person.personId, role),
     role,
@@ -207,7 +219,7 @@ function useLabKit({ person, realMessages, state }: LabSetup): {
       <PersonalizeBar handle={handle} onDone={() => setEditing(false)} periodsEnabled />
     ) : null,
   };
-  return { kit, messages, editing, setEditing };
+  return { kit, messages, editing, setEditing, own };
 }
 
 function LabContent({ person, realMessages, state }: LabSetup): ReactElement {
@@ -215,11 +227,11 @@ function LabContent({ person, realMessages, state }: LabSetup): ReactElement {
   const pathname = usePathname();
   const set = (next: Partial<LabState>): void =>
     router.replace(`${pathname}${labQuery({ ...state, ...next })}`, { scroll: false });
-  const { kit, messages, editing, setEditing } = useLabKit({ person, realMessages, state });
+  const { kit, messages, editing, setEditing, own } = useLabKit({ person, realMessages, state });
   const personalize = (
     <PersonalizeButton editing={editing} onToggle={() => setEditing((current) => !current)} />
   );
-  const controls = state.bar ? <LabControls onChange={set} state={state} /> : null;
+  const controls = state.bar ? <LabControls onChange={set} ownPending={own} state={state} /> : null;
 
   if (state.chat)
     return (
@@ -273,7 +285,7 @@ function HomeFrame({
   children,
 }: {
   person: LabPerson;
-  context: string;
+  context: ReactNode;
   actions: ReactNode;
   kit: HomeKit;
   withPending: boolean;

@@ -251,11 +251,46 @@ function categoryAxis(shape: ChartShape, category: string): ReactElement {
       axisLine={false}
       dataKey={category}
       fontSize={FONT_SIZE}
+      height={WRAPPED_AXIS_HEIGHT}
       interval={shape.tickEvery - 1}
       stroke="var(--muted-foreground)"
-      tickFormatter={tick}
+      tick={<WrappedTick />}
       tickLine={false}
     />
+  );
+}
+
+const WRAP_AT = 10;
+const WRAPPED_AXIS_HEIGHT = 34;
+const LINE_EM = 1.1;
+const FIRST_LINE_EM = 0.9;
+
+/** A label split at the space nearest its middle, so "18 anos ou mais" never runs into its neighbour. */
+export function wrapLabel(label: string): [string] | [string, string] {
+  if (label.length <= WRAP_AT || !label.includes(" ")) return [label];
+  const middle = label.length / 2;
+  let split = -1;
+  for (let index = 0; index < label.length; index += 1)
+    if (
+      label[index] === " " &&
+      (split === -1 || Math.abs(index - middle) < Math.abs(split - middle))
+    )
+      split = index;
+  return [label.slice(0, split), label.slice(split + 1)];
+}
+
+type TickProps = { x?: number; y?: number; payload?: { value?: string | number } };
+
+function WrappedTick({ x = 0, y = 0, payload }: TickProps): ReactElement {
+  const lines = wrapLabel(tick(payload?.value ?? ""));
+  return (
+    <text fill="var(--muted-foreground)" fontSize={FONT_SIZE} textAnchor="middle" x={x} y={y}>
+      {lines.map((line, index) => (
+        <tspan dy={`${index === 0 ? FIRST_LINE_EM : LINE_EM}em`} key={line} x={x}>
+          {line}
+        </tspan>
+      ))}
+    </text>
   );
 }
 

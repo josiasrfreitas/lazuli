@@ -7684,5 +7684,6 @@
   "inicioShowGroup": "Mostrar este grupo",
   "inicioUnpin": "Desafixar do Início",
   "inicioYourCharts": "Seus gráficos",
-  "inicioYourChartsDetail": "Fixados por você · personalize no topo da página"
+  "inicioYourChartsDetail": "Fixados por você · personalize no topo da página",
+  "inicioHello": "Olá, {0}"
 }

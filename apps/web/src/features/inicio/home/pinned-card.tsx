@@ -59,7 +59,8 @@ function Frame({
 }: {
   pin: Pin;
   title: string;
-  meta: string;
+  /** Parts of the line under the title, each its own text so the English catalog matches it. */
+  meta: readonly string[];
   action?: ReactNode;
   editing: PinEditing | null;
   busy: boolean;
@@ -80,8 +81,13 @@ function Frame({
             {title}
           </h2>
           <p className={styles.pinMeta}>
-            <span className={motion.fade} key={meta}>
-              {meta}
+            <span className={motion.fade} key={meta.join("|")}>
+              {meta.map((part, index) => (
+                <span key={part}>
+                  {index > 0 ? " · " : null}
+                  {part}
+                </span>
+              ))}
             </span>
           </p>
         </div>
@@ -208,11 +214,14 @@ function ViewPin({
     today: context.today,
   });
   if (!view) return null;
-  const meta = `${periodLabel(view, {
-    semester: context.period.semester,
-    year: context.period.year,
-    currentYear: context.currentYear,
-  })} · ${view.caption}`;
+  const meta = [
+    periodLabel(view, {
+      semester: context.period.semester,
+      year: context.period.year,
+      currentYear: context.currentYear,
+    }),
+    view.caption,
+  ];
   const request = scenario ? null : viewExport({ id: pin.view, ...context, data });
   return (
     <Frame
@@ -281,7 +290,7 @@ function AnswerPin({
     <Frame
       busy={data.busy}
       editing={editing}
-      meta={copyPt.inicioPinnedFromChat}
+      meta={[copyPt.inicioPinnedFromChat]}
       pin={pin}
       title={pin.title}
     >

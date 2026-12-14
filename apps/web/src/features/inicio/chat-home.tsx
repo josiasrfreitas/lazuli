@@ -319,7 +319,7 @@ export function ChatHome({
   // The composer keeps its place in the tree, so it keeps the focus when the first question turns
   // the empty state into a conversation (the same arrangement as the chat laboratory).
   const body = (
-    <div className={styles.chat}>
+    <div className={styles.chat} data-companion={companion ? true : undefined}>
       <ChatTop chat={chat} configured={configured} extras={extras} name={name} />
       {reached ? <EnteringLimitNotice reached={reached} /> : null}
       {configured || empty ? null : <NotConfigured />}

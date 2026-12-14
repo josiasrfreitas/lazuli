@@ -7684,5 +7684,6 @@
   "inicioShowGroup": "Show this group",
   "inicioUnpin": "Unpin from home",
   "inicioYourCharts": "Your charts",
-  "inicioYourChartsDetail": "Pinned by you · customize at the top of the page"
+  "inicioYourChartsDetail": "Pinned by you · customize at the top of the page",
+  "inicioHello": "Hello, {0}"
 }

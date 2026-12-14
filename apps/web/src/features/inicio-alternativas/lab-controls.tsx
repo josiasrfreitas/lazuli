@@ -77,8 +77,11 @@ function LabeledSelect<T extends string>({
 export function LabControls({
   state,
   onChange,
+  ownPending,
 }: {
   state: LabState;
+  /** Whether Pendências are the server's for this profile (the person's own), not scenario ones. */
+  ownPending: boolean;
   onChange: (next: Partial<LabState>) => void;
 }): ReactElement {
   const chatId = useId();
@@ -133,7 +136,7 @@ export function LabControls({
       {state.scenario === "normal" ? null : (
         <span className={styles.scenarioNote}>{copyPt.inicioLabScenarioData}</span>
       )}
-      {state.scenario === "normal" && state.profile !== "administracao" ? (
+      {state.scenario === "normal" && !ownPending ? (
         <span className={styles.scenarioNote}>{copyPt.inicioLabPendingScenario}</span>
       ) : null}
     </div>

@@ -589,3 +589,15 @@
 .suggestion[data-kept] .suggestionIcon {
   opacity: 1;
 }
+
+/*
+ * With something under the suggestions (an alternative's companion), the empty conversation starts
+ * near the top instead of centring, so no band is left above the greeting; the companion scrolls.
+ */
+.chat[data-companion] .emptyTop {
+  flex: none;
+}
+
+.chat[data-companion] .emptyBottom {
+  flex: 1 1 auto;
+}

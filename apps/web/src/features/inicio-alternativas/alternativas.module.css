@@ -131,6 +131,11 @@
   min-height: 0;
 }
 
+/* Without the controls (captures), the page alone takes the whole height. */
+.lab > :only-child {
+  grid-row: 1 / -1;
+}
+
 .controls {
   display: flex;
   flex-wrap: wrap;
