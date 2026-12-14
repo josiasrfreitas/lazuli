@@ -5,49 +5,16 @@ import { createChatLanguageModel } from "@lazuli/integrations/chat-model";
 import { chatRequest, memoryResponder, memoryChatStore } from "../support/chat-test-support.js";
 import { staff } from "../support/catalog-probes.js";
 import { contextFor } from "../support/support.js";
-import { serializedBody } from "../support/catalog-provider.js";
+import { anthropicStream as reply, serializedBody } from "../support/catalog-provider.js";
 import { estimateChatCostUsd } from "../../src/chat/models.js";
 import { readLimits } from "../../src/chat/usage-state.js";
 
 const modelId = "claude-sonnet-5-5";
-function reply(text: string, reason: string) {
-  const tool = reason === "tool_use";
-  const events = [
-    {
-      type: "message_start",
-      message: {
-        usage: {
-          input_tokens: 100,
-          cache_creation_input_tokens: 50,
-          cache_read_input_tokens: 30,
-          output_tokens: 1,
-        },
-      },
-    },
-    {
-      type: "content_block_start",
-      index: 0,
-      content_block: tool
-        ? { type: "tool_use", name: "consultar", id: "tool_1", input: {} }
-        : { type: "text", text: "" },
-    },
-    {
-      type: "content_block_delta",
-      index: 0,
-      delta: tool ? { type: "input_json_delta", partial_json: text } : { type: "text_delta", text },
-    },
-    { type: "content_block_stop", index: 0 },
-    { type: "message_delta", delta: { stop_reason: reason }, usage: { output_tokens: 20 } },
-    { type: "message_stop" },
-  ];
-  return new Response(
-    events
-      .map((event) => "event: " + event.type + "\ndata: " + JSON.stringify(event) + "\n\n")
-      .join(""),
-    { headers: { "content-type": "text/event-stream" } },
-  );
-}
-async function ask(next: (index: number) => Response) {
+async function ask(next: (index: number) => Response): Promise<{
+  requests: string[];
+  stream: string;
+  record: ReturnType<typeof memoryChatStore>["records"][number] | undefined;
+}> {
   const requests: string[] = [];
   const store = memoryChatStore();
   const respond = memoryResponder(
@@ -80,8 +47,8 @@ void it("uses consultar, caches instructions, renders the local reference and ch
       ],
     }),
   );
-  const { requests, stream, record } = await ask((i) =>
-    i === 1
+  const { requests, stream, record } = await ask((index) =>
+    index === 1
       ? reply(query, "tool_use")
       : reply(
           '{"blocks":[{"type":"table","result":"1","columns":["ano","recebido"]}]}',
@@ -108,8 +75,8 @@ void it("does not retry refusals or oversized arguments", async () => {
   }
 });
 void it("bounds invalid answer repair at three requests", async () => {
-  const { requests } = await ask((i) =>
-    i === 1 ? reply(query, "tool_use") : reply("{", "end_turn"),
+  const { requests } = await ask((index) =>
+    index === 1 ? reply(query, "tool_use") : reply("{", "end_turn"),
   );
   assert.equal(requests.length, 3);
 });
@@ -120,6 +87,8 @@ void it("isolates provider reservations and refuses missing keys", async () => {
   const staffUser = staff("SYSTEM_ADMIN");
   store.runs.push({ createdAt: now, staffUserId: staffUser.id, costUsd: 100, modelId });
   const input = { store, now, staffUser };
-  assert.equal((await readLimits(input, store.settings, modelId)).blockedBy, "month");
-  assert.equal((await readLimits(input, store.settings)).blockedBy, null);
+  const claude = await readLimits({ ...input, modelId }, store.settings);
+  const openai = await readLimits(input, store.settings);
+  assert.equal(claude.blockedBy, "month");
+  assert.equal(openai.blockedBy, null);
 });

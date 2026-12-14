@@ -55,3 +55,41 @@ export function catalogStream(
     headers: { "content-type": "text/event-stream" },
   });
 }
+
+export function anthropicStream(text: string, reason: string): Response {
+  const tool = reason === "tool_use";
+  const events = [
+    {
+      type: "message_start",
+      message: {
+        usage: {
+          input_tokens: 100,
+          cache_creation_input_tokens: 50,
+          cache_read_input_tokens: 30,
+          output_tokens: 1,
+        },
+      },
+    },
+    {
+      type: "content_block_start",
+      index: 0,
+      content_block: tool
+        ? { type: "tool_use", name: "consultar", id: "tool_1", input: {} }
+        : { type: "text", text: "" },
+    },
+    {
+      type: "content_block_delta",
+      index: 0,
+      delta: tool ? { type: "input_json_delta", partial_json: text } : { type: "text_delta", text },
+    },
+    { type: "content_block_stop", index: 0 },
+    { type: "message_delta", delta: { stop_reason: reason }, usage: { output_tokens: 20 } },
+    { type: "message_stop" },
+  ];
+  return new Response(
+    events
+      .map((event) => "event: " + event.type + "\ndata: " + JSON.stringify(event) + "\n\n")
+      .join(""),
+    { headers: { "content-type": "text/event-stream" } },
+  );
+}

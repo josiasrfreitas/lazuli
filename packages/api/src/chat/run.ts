@@ -9,7 +9,7 @@ import {
   type LanguageModelUsage,
 } from "ai";
 
-import { providerOptions } from "./provider.js";
+import { providerOptions, serviceTier } from "./provider.js";
 import { guardProvider } from "./provider-guard.js";
 import { ProtectionCounts } from "./protection.js";
 import type { StaffUser } from "../trpc/context.js";
@@ -113,7 +113,7 @@ async function writeAnswer(run: ChatRun, writer: Writer): Promise<void> {
         ...(tools && !repair ? { tools } : {}),
         abortSignal: signal,
         maxRetries: 0,
-        ...providerOptions(run.modelId, instructions, run.reasoning),
+        ...providerOptions(run, instructions),
         stopWhen: isStepCount(repair ? 1 : MAX_MODEL_REQUESTS - 1),
 
         maxOutputTokens: MAX_OUTPUT_TOKENS,
@@ -125,7 +125,7 @@ async function writeAnswer(run: ChatRun, writer: Writer): Promise<void> {
           totals.stepPending = false;
           addStepUsage(totals, step.usage);
           counts.missingUsage = totals.unknownSteps;
-          const tier = step.providerMetadata?.["openai"]?.["serviceTier"];
+          const tier = serviceTier(step.providerMetadata);
           if (typeof tier === "string" && !totals.serviceTiers.includes(tier))
             totals.serviceTiers.push(tier);
           await record("running");

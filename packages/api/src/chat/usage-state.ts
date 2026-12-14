@@ -9,12 +9,12 @@ type RequestContext = {
   store: Pick<ChatStore, "countPeople" | "limitRuns" | "readSettings">;
   staffUser: Pick<StaffUser, "id" | "role">;
   now: Date;
+  modelId?: string;
 };
 
 export async function readLimits(
-  { store, staffUser, now }: RequestContext,
+  { store, staffUser, now, modelId }: RequestContext,
   settings: ChatSettingsValues,
-  modelId: string = settings.defaultModelId,
 ): Promise<ChatLimitState> {
   const week = saoPauloWeekBounds(now).start;
   const month = saoPauloMonthInstantBounds(now).startInstant;
@@ -22,7 +22,7 @@ export async function readLimits(
     store.countPeople(settings, now),
     store.limitRuns(week < month ? week : month, now),
   ]);
-  const anthropic = isClaude(modelId);
+  const anthropic = isClaude(modelId ?? settings.defaultModelId);
   return chatLimitState({
     settings: anthropic
       ? { ...settings, monthlyPoolUsd: 100, overrideMonth: null, overridePoolUsd: null }
@@ -44,7 +44,7 @@ export async function readAvailableLimits(
     (id) => isClaude(id) !== isClaude(settings.defaultModelId),
   );
   if (!primary.blockedBy || !alternate) return primary;
-  const other = await readLimits(input, settings, alternate);
+  const other = await readLimits({ ...input, modelId: alternate }, settings);
   return other.blockedBy ? primary : other;
 }
 

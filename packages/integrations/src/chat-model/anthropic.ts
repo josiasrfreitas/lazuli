@@ -53,78 +53,87 @@ function request(model: string, options: Options): Anthropic.MessageCreateParams
   };
 }
 
-async function* parts(
-  events: AsyncIterable<Anthropic.RawMessageStreamEvent>,
-): AsyncGenerator<Part> {
+type Event = Anthropic.RawMessageStreamEvent;
+type Tool = { id: string; name: string; input: string };
+
+class Content {
+  private tool: Tool | undefined;
+
+  start(event: Extract<Event, { type: "content_block_start" }>): Part {
+    const block = event.content_block;
+    if (block.type === "text") return { type: "text-start", id: String(event.index) };
+    if (block.type !== "tool_use") throw new Error("Unexpected chat block");
+    this.tool = { id: block.id, name: block.name, input: "" };
+    return { type: "tool-input-start", id: block.id, toolName: block.name };
+  }
+
+  delta(event: Extract<Event, { type: "content_block_delta" }>): Part {
+    const { delta } = event;
+    if (delta.type === "text_delta")
+      return { type: "text-delta", id: String(event.index), delta: delta.text };
+    if (delta.type !== "input_json_delta" || !this.tool) throw new Error("Unexpected chat delta");
+    this.tool.input += delta.partial_json;
+    return { type: "tool-input-delta", id: this.tool.id, delta: delta.partial_json };
+  }
+
+  stop(index: number): Part[] {
+    const tool = this.tool;
+    if (!tool) return [{ type: "text-end", id: String(index) }];
+    this.tool = undefined;
+    return [
+      { type: "tool-input-end", id: tool.id },
+      { type: "tool-call", toolCallId: tool.id, toolName: tool.name, input: tool.input || "{}" },
+    ];
+  }
+}
+
+type Finish = Extract<Part, { type: "finish" }>;
+function stopReason(reason: Anthropic.StopReason): Finish["finishReason"]["unified"] {
+  if (reason === "tool_use") return "tool-calls";
+  if (reason === "refusal") return "content-filter";
+  if (reason === "max_tokens") return "length";
+  return "stop";
+}
+
+function finish(usage: Anthropic.Usage | undefined, reason: Anthropic.StopReason | null): Finish {
+  if (!usage || !reason) throw new Error("Incomplete chat response");
+  const {
+    input_tokens: noCache,
+    cache_creation_input_tokens: writes,
+    cache_read_input_tokens: reads,
+    output_tokens: total,
+  } = usage;
+  return {
+    type: "finish",
+    finishReason: { raw: reason, unified: stopReason(reason) },
+    usage: {
+      inputTokens: {
+        total: noCache + (writes ?? 0) + (reads ?? 0),
+        noCache,
+        cacheRead: reads ?? undefined,
+        cacheWrite: writes ?? undefined,
+      },
+      outputTokens: { total, text: undefined, reasoning: undefined },
+    },
+  };
+}
+
+async function* parts(events: AsyncIterable<Event>): AsyncGenerator<Part, void> {
   let usage: Anthropic.Usage | undefined;
   let reason: Anthropic.StopReason | null = null;
-  let tool: { id: string; name: string; input: string } | undefined;
+  const content = new Content();
   yield { type: "stream-start", warnings: [] };
   for await (const event of events) {
     if (event.type === "message_start") usage = event.message.usage;
-    if (event.type === "content_block_start") {
-      const block = event.content_block;
-      if (block.type === "tool_use") {
-        tool = { id: block.id, name: block.name, input: "" };
-        yield { type: "tool-input-start", id: block.id, toolName: block.name };
-      } else if (block.type === "text") yield { type: "text-start", id: String(event.index) };
-      else throw new Error("Unexpected chat block");
-    }
-    if (event.type === "content_block_delta") {
-      const delta = event.delta;
-      if (delta.type === "text_delta")
-        yield { type: "text-delta", id: String(event.index), delta: delta.text };
-      else if (delta.type === "input_json_delta" && tool) {
-        yield { type: "tool-input-delta", id: tool.id, delta: delta.partial_json };
-        tool.input += delta.partial_json;
-      } else throw new Error("Unexpected chat delta");
-    }
-    if (event.type === "content_block_stop") {
-      if (tool) {
-        yield { type: "tool-input-end", id: tool.id };
-        yield {
-          type: "tool-call",
-          toolCallId: tool.id,
-          toolName: tool.name,
-          input: tool.input || "{}",
-        };
-        tool = undefined;
-      } else yield { type: "text-end", id: String(event.index) };
-    }
+    if (event.type === "content_block_start") yield content.start(event);
+    if (event.type === "content_block_delta") yield content.delta(event);
+    if (event.type === "content_block_stop") yield* content.stop(event.index);
     if (event.type === "message_delta" && usage) {
       reason = event.delta.stop_reason;
       usage.output_tokens = event.usage.output_tokens;
     }
-    if (event.type === "message_stop" && usage && reason) {
-      const {
-        input_tokens: noCache,
-        cache_creation_input_tokens: writes,
-        cache_read_input_tokens: reads,
-        output_tokens: total,
-      } = usage;
-      yield {
-        type: "finish",
-        finishReason: {
-          raw: reason,
-          unified:
-            reason === "tool_use"
-              ? "tool-calls"
-              : reason === "refusal"
-                ? "content-filter"
-                : reason === "max_tokens"
-                  ? "length"
-                  : "stop",
-        },
-        usage: {
-          inputTokens: {
-            total: noCache + (writes ?? 0) + (reads ?? 0),
-            noCache,
-            cacheRead: reads ?? undefined,
-            cacheWrite: writes ?? undefined,
-          },
-          outputTokens: { total, text: undefined, reasoning: undefined },
-        },
-      };
+    if (event.type === "message_stop") {
+      yield finish(usage, reason);
       return;
     }
   }
@@ -133,8 +142,7 @@ async function* parts(
 
 export function anthropicModel(
   modelId: string,
-  apiKey: string,
-  send: typeof fetch,
+  { apiKey, send }: { apiKey: string; send: typeof fetch },
 ): ChatLanguageModel {
   const client = new Anthropic({
     apiKey,
@@ -164,7 +172,7 @@ export function anthropicModel(
             else controller.enqueue(next.value);
           },
           async cancel() {
-            await iterator.return(undefined);
+            await iterator.return();
           },
         }),
       };

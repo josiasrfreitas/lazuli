@@ -98,9 +98,13 @@ export const chatRouter = router({
   readSettings: systemAdminProcedure.query(async ({ ctx }) => {
     const settings = await readChatSettings(ctx.db);
     const { amounts } = await readLimits(
-      { store: prismaChatStore(ctx.db), staffUser: ctx.staffUser, now: ctx.now ?? new Date() },
+      {
+        store: prismaChatStore(ctx.db),
+        staffUser: ctx.staffUser,
+        now: ctx.now ?? new Date(),
+        modelId: "gpt-6-luna",
+      },
       settings,
-      "gpt-6-luna",
     );
     return {
       ...settings,

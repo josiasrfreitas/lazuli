@@ -22,3 +22,9 @@ export function readOpenAiApiKey(
   const key = env.OPENAI_SHARED_TRAFFIC_API_KEY;
   return key && key !== env.OPENAI_API_KEY ? key : undefined;
 }
+
+export function readAnthropicApiKey(
+  source: Record<string, string | undefined> = process.env,
+): string | undefined {
+  return source["ANTHROPIC_API_KEY"]?.trim() || undefined;
+}

@@ -349,7 +349,7 @@ async function planAdmission(
     data: { status: "failed", finishReason: "expired", reservedUsd: 0 },
   });
   const reservedUsd = remainingReservation(price, 0);
-  const state = await readLimits({ ...turn, store: usageReader(tx) }, settings, turn.modelId);
+  const state = await readLimits({ ...turn, store: usageReader(tx) }, settings);
   const blocked = admissionLimit(state, reservedUsd);
   return { price, reservedUsd, blocked };
 }
