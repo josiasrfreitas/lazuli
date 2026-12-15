@@ -393,6 +393,7 @@ finance.expenseCategories                    query     -     yes           yes  
 finance.payablesPosition                     query     -     yes           yes    -            -          -        -                    expenses
 finance.largestExpenses                      query     -     yes           yes    -            -          -        -                    expenses
 finance.expenseRevenue                       query     -     yes           yes    -            -          -        -                    expenses,revenue-totals
+finance.moneySeries                          query     -     yes           yes    -            -          -        -                    expenses,revenue-totals
 finance.expenses                             query     -     yes           yes    -            -          -        -                    expenses
 finance.payables                             query     -     yes           yes    -            -          -        -                    expenses
 finance.supplierPaymentHistory               query     -     yes           yes    -            -          -        -                    expenses

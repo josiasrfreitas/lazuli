@@ -1,3 +1,4 @@
+import { moneySeries } from "./internal/money-series.js";
 import { TRPCError } from "@trpc/server";
 import { assertCapability } from "../trpc/rbac.js";
 import { activityMoney } from "../activity/format.js";
@@ -90,6 +91,9 @@ export const financeRouter = router({
   expenseFilterOptions: expensesProcedure
     .input(expenseFilterOptionsSchema)
     .query(({ ctx, input }) => finance(ctx.db, ctx.staffUser.id).expenseFilterOptions(input)),
+  moneySeries: screenComparison
+    .input(z.object({ months: z.union([z.literal(12), z.literal(24)]) }))
+    .query(({ ctx, input }) => moneySeries(ctx.db, ctx.now ?? new Date(), input.months)),
   expenseMonths: screenExpenses.input(contractClosingsInputSchema).query(({ ctx, input }) =>
     ctx.db.$transaction(
       (tx) =>
