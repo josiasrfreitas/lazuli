@@ -5159,7 +5159,6 @@
   "receiptsFrom": "Recebimentos de",
   "receiptsRegistered": "recebimentos registrados.",
   "receivable": "A receber",
-  "receivableIsOnlyAPlan": "O recebível é um mero planejamento do pagamento. Forma, taxa e o registro do pagamento ficam para quando o pagamento chegar.",
   "receivableLabel": "A receber:",
   "receivables": "Recebíveis",
   "receivables2": "recebíveis",
@@ -7827,5 +7826,6 @@
   "treatmentChooseOne": "Escolha ao menos uma parcela.",
   "treatmentNeedsChange": "Reduza encargos ou dê um novo vencimento.",
   "treatmentReasonMissing": "Falta o motivo do acordo",
-  "treatmentValuesChanged": "Os valores mudaram desde que você abriu. Confira os novos e confirme de novo."
+  "treatmentValuesChanged": "Os valores mudaram desde que você abriu. Confira os novos e confirme de novo.",
+  "receivableIsOnlyAPlan": "O recebível é um mero planejamento do pagamento. Forma, taxa e o registro do pagamento ficam para quando o pagamento chegar."
 }

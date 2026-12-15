@@ -18,7 +18,7 @@ import styles from "./treatment.module.css";
 type StateProps = { state: TreatmentState };
 
 export function TreatmentParcels({ state }: StateProps): ReactElement {
-  const visible = state.showAll ? state.rows : state.chosen;
+  const { visible } = state;
   const several = new Set(state.chosen.map((row) => row.party.key)).size > 1;
   return (
     <FormSection
@@ -53,7 +53,6 @@ export function TreatmentParcels({ state }: StateProps): ReactElement {
   );
 }
 
-/** A batch already brings the parcels picked in the table; only a student has others to add. */
 function ListActions({ state }: StateProps): ReactElement {
   const missing = state.rows.length > state.chosen.length;
   return (
@@ -63,12 +62,10 @@ function ListActions({ state }: StateProps): ReactElement {
           <CheckCheck aria-hidden /> {copyPt.treatmentAll}
         </Button>
       )}
-      {!state.batch && (
-        <Button type="button" size="sm" variant="ghost" onClick={state.toggleShowAll}>
-          {state.showAll ? <X aria-hidden /> : <Plus aria-hidden />}
-          {state.showAll ? copyPt.treatmentOnlyChosen : copyPt.treatmentIncludeOthers}
-        </Button>
-      )}
+      <Button type="button" size="sm" variant="ghost" onClick={state.toggleShowAll}>
+        {state.showAll ? <X aria-hidden /> : <Plus aria-hidden />}
+        {state.showAll ? copyPt.treatmentOnlyChosen : copyPt.treatmentIncludeOthers}
+      </Button>
     </div>
   );
 }

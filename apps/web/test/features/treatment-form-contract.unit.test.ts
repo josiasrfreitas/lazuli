@@ -30,9 +30,9 @@ const state: TreatmentState = {
     fetchNextPage: async () => {},
     refetch: async () => {},
   },
-  batch: false,
   rows: [row],
   chosen: [row],
+  visible: [row],
   selected: [row.id],
   showAll: true,
   mode: "reduce",
@@ -112,6 +112,7 @@ void it("locks edits and cancellation while leaving reconciliation available wit
     isLocked: () => true,
     rows: [],
     chosen: [],
+    visible: [],
     available: { ...state.available, isError: true },
   });
   assert.match(html, /<fieldset[^>]*disabled=""/);

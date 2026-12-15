@@ -27,9 +27,10 @@ type Available = {
 };
 export type TreatmentState = {
   available: Available;
-  batch: boolean;
   rows: TreatmentRow[];
   chosen: TreatmentRow[];
+  /** What the list shows: unticking one that opened with the form keeps it at hand. */
+  visible: TreatmentRow[];
   selected: string[];
   showAll: boolean;
   mode: TreatmentMode;
@@ -63,8 +64,8 @@ export type TreatmentState = {
   changeReason: (value: string) => void;
 };
 function useTreatmentRows(
-  studentId: string | undefined,
-  initialIds: string[],
+  { studentId, initialIds }: { studentId: string | undefined; initialIds: string[] },
+  showAll: boolean,
 ): { available: Available; rows: TreatmentRow[] } {
   const query = trpc.finance.treatmentInstallments.useInfiniteQuery(
     studentId ? { studentId } : { installmentIds: initialIds },
@@ -74,20 +75,10 @@ function useTreatmentRows(
     { studentId, installmentIds: initialIds },
     { enabled: initialIds.length > 0, staleTime: 0 },
   );
-  const rows = [
-    ...new Map(
-      [
-        ...(initial.data?.rows ?? []),
-        ...(query.data?.pages.flatMap((page) => page.rows) ?? []),
-      ].map((row) => [row.id, row]),
-    ).values(),
-  ].toSorted(
-    // A batch has several students; each one's installments stay together.
-    (left, right) =>
-      left.party.name.localeCompare(right.party.name, "pt-BR") ||
-      left.party.key.localeCompare(right.party.key) ||
-      left.dueDate.localeCompare(right.dueDate),
-  );
+  const opened = initial.data?.rows ?? [];
+  const others = useOtherInstallments(studentId ? [] : opened, showAll);
+  const listed = query.data?.pages.flatMap((page) => page.rows) ?? [];
+  const rows = treatmentList([...opened, ...listed, ...others.rows]);
   return {
     rows,
     available: {
@@ -97,12 +88,51 @@ function useTreatmentRows(
         await query.fetchNextPage();
       },
       isPending: query.isPending || (initialIds.length > 0 && initial.isPending),
-      isError: query.isError || (initialIds.length > 0 && initial.isError),
+      isError: [query, initial, others].some((source) => source.isError),
       refetch: async () => {
-        await Promise.all([query.refetch(), ...(initialIds.length > 0 ? [initial.refetch()] : [])]);
+        await Promise.all([
+          query.refetch(),
+          ...(initialIds.length > 0 ? [initial.refetch()] : []),
+          others.refetch(),
+        ]);
       },
     },
   };
+}
+/** Each installment once. A batch has several students; each one's installments stay together. */
+function treatmentList(rows: TreatmentRow[]): TreatmentRow[] {
+  return [...new Map(rows.map((row) => [row.id, row])).values()].toSorted(
+    (left, right) =>
+      left.party.name.localeCompare(right.party.name, "pt-BR") ||
+      left.party.key.localeCompare(right.party.key) ||
+      left.dueDate.localeCompare(right.dueDate),
+  );
+}
+/**
+ * Opened from the table, the form knows the installments ticked there; "others" are the overdue
+ * ones of the same students.
+ */
+function useOtherInstallments(
+  rows: TreatmentRow[],
+  enabled: boolean,
+): { rows: TreatmentRow[]; isError: boolean; refetch: () => Promise<void> } {
+  const queries = trpc.useQueries((client) =>
+    partyStudents(rows).map((studentId) =>
+      client.finance.treatmentInstallments({ studentId }, { enabled, staleTime: 0 }),
+    ),
+  );
+  return {
+    rows: queries.flatMap((query) => query.data?.rows ?? []),
+    isError: queries.some((query) => query.isError),
+    refetch: async () => {
+      if (enabled) await Promise.all(queries.map((query) => query.refetch()));
+    },
+  };
+}
+/** A party is its students' ids joined by ":"; a sale without students is keyed by its payer. */
+function partyStudents(rows: TreatmentRow[]): string[] {
+  const keys = rows.map((row) => row.party.key).filter((key) => !key.startsWith("payer:"));
+  return [...new Set(keys.flatMap((key) => key.split(":")))];
 }
 function useTreatmentDraft(initialIds: string[]): {
   selected: string[];
@@ -282,10 +312,10 @@ export function useTreatment({
   onClose: () => void;
   onConfirmed: (() => void) | undefined;
 }): TreatmentState {
-  const { available, rows } = useTreatmentRows(studentId, initialIds);
+  const [showAll, setShowAll] = useState(initialIds.length === 0);
+  const { available, rows } = useTreatmentRows({ studentId, initialIds }, showAll);
   const draft = useTreatmentDraft(initialIds);
   const flow = useTreatmentFlow({ refetch: available.refetch, onClose, onConfirmed });
-  const [showAll, setShowAll] = useState(!studentId || initialIds.length === 0);
   const chosen = rows.filter((row) => draft.selected.includes(row.id));
   const charges = chosen.reduce((sum, row) => sum + row.chargesCents, 0);
   const balance = chosen.reduce((sum, row) => sum + row.balanceCents, 0);
@@ -303,7 +333,9 @@ export function useTreatment({
     available,
     rows,
     chosen,
-    batch: !studentId,
+    visible: showAll
+      ? rows
+      : rows.filter((row) => chosen.includes(row) || initialIds.includes(row.id)),
     showAll,
     charges,
     balance,

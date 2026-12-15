@@ -5159,7 +5159,6 @@
   "receiptsFrom": "Receipts from",
   "receiptsRegistered": "Receipts registered.",
   "receivable": "Received",
-  "receivableIsOnlyAPlan": "The receivable only plans the payment. Method, fees and the payment record come when the payment arrives.",
   "receivableLabel": "Received:",
   "receivables": "Receivables",
   "receivables2": "receivables",
@@ -7827,5 +7826,6 @@
   "treatmentChooseOne": "Choose at least one installment.",
   "treatmentNeedsChange": "Reduce charges or give a new due date.",
   "treatmentReasonMissing": "The reason for the agreement is missing",
-  "treatmentValuesChanged": "The values changed since you opened this. Check the new ones and confirm again."
+  "treatmentValuesChanged": "The values changed since you opened this. Check the new ones and confirm again.",
+  "receivableIsOnlyAPlan": "The receivable only plans the payment. Method, fees and the payment record come when the payment arrives."
 }
