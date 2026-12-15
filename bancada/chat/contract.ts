@@ -15,7 +15,7 @@ export type Result = {
   cut: boolean;
 };
 export type Results = Map<string, Result>;
-export type Engine = "sql" | "steps";
+export type Engine = "sql" | "steps" | "ladder";
 export type Calcular = (
   input: Record<string, unknown>,
   results: Results,
@@ -33,5 +33,8 @@ export type Turn = {
     ms: number;
   }[];
   ms: number;
+  inputTokens?: number;
+  cachedTokens?: number;
+  promptTokens?: Record<string, number>;
   cost: number;
 };

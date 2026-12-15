@@ -40,14 +40,24 @@ export async function conversar(
   ]);
   const g = await gate(options.role);
   const instructions = prompt(g);
+  const parts = instructions.split(/(?=^consultar:|^indicadores:|^## Leituras|^## Indicadores)/m);
+  const promptTokens = Object.fromEntries(
+    parts.map((s, i) => [
+      ["geral", "consultar", "indicadores"][i],
+      Math.ceil(Buffer.byteLength(s) / 3.5),
+    ]),
+  );
+  promptTokens.calcular = Math.ceil(
+    Buffer.byteLength(calc.description(options.engine ?? "ladder")) / 3.5,
+  );
   const model = createOpenAI().responses("gpt-6-luna");
-  const engine = options.engine ?? "sql";
+  const engine = options.engine ?? "ladder";
   const history: any[] = [];
   const results: Results = new Map();
   const turns: Turn[] = [];
   for (const question of questions) {
     const start = performance.now();
-    const turn: Turn = { question, calls: [], answer: "", ms: 0, cost: 0 };
+    const turn: Turn = { promptTokens, question, calls: [], answer: "", ms: 0, cost: 0 };
     let pending: ReturnType<typeof reserve> | undefined;
     let failure = "";
     function wrap(
@@ -127,6 +137,8 @@ export async function conversar(
         onStepEnd: (step) => {
           const u = step.usage;
           const cached = u.inputTokenDetails?.cacheReadTokens ?? 0;
+          turn.inputTokens = (turn.inputTokens ?? 0) + (u.inputTokens ?? 0);
+          turn.cachedTokens = (turn.cachedTokens ?? 0) + cached;
           if (u.inputTokens !== undefined && u.outputTokens !== undefined) {
             const cost =
               ((u.inputTokens - cached) * 0.1 + cached * 0.01 + u.outputTokens * 0.5) / 1e6;
