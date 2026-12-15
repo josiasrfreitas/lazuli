@@ -17,6 +17,7 @@ import {
   MoneyField,
   Row,
   Section,
+  type Fold,
   TextField,
   Value,
 } from "./fields";
@@ -24,7 +25,11 @@ import styles from "./form.module.css";
 import { money, payerOf, termMonths, tuitionPlan, type Draft, type Person } from "./model";
 import motion from "./motion.module.css";
 import { ContactRow } from "./person-sections";
+import { contractGist } from "./summary";
 import type { SectionProps } from "./use-draft";
+
+/** Who folds the groups of the contract. */
+type FoldProps = { fold: Omit<Fold, "summary"> };
 
 const PAYERS = [
   { id: "student", label: "O próprio aluno" },
@@ -66,7 +71,12 @@ function PayerFacts({ person, onEdit }: { person: Person; onEdit: () => void }):
   );
 }
 
-export function PayerSection({ draft, change, error }: SectionProps): ReactElement {
+export function PayerSection({
+  draft,
+  change,
+  error,
+  fold,
+}: SectionProps & FoldProps): ReactElement {
   const [editing, setEditing] = useState(false);
   const person = payerOf(draft);
   const complete = Boolean(
@@ -91,10 +101,11 @@ export function PayerSection({ draft, change, error }: SectionProps): ReactEleme
           value={draft.payerMode}
         />
       }
+      fold={{ ...fold, summary: contractGist(draft).payer }}
       title="Quem paga"
     >
       {open ? (
-        <div className={`grid gap-4 ${motion.enter}`} key={draft.payerMode}>
+        <div className={`${styles.section} ${motion.enter}`} key={draft.payerMode}>
           <Row>
             <TextField
               error={error("payer.name")}
@@ -121,17 +132,14 @@ export function PayerSection({ draft, change, error }: SectionProps): ReactEleme
   );
 }
 
-export function TermSection({ draft, change }: SectionProps): ReactElement {
+export function TermSection({ draft, change, fold }: SectionProps & FoldProps): ReactElement {
   const patch = (next: Partial<Draft["term"]>): void =>
     change((current) => ({ term: { ...current.term, ...next } }));
   const months = termMonths(draft);
   return (
     <Section
-      note={
-        <span className="text-control font-normal text-muted-foreground">
-          <Value>{`${months} meses`}</Value>
-        </span>
-      }
+      note={<Value>{`${months} meses`}</Value>}
+      fold={{ ...fold, summary: contractGist(draft).term }}
       title="Vigência"
     >
       <Row>
@@ -186,23 +194,15 @@ function SchoolConditions(): ReactElement {
   );
 }
 
-/** The result in words, for directions that have no live summary next to the fields. */
-function Outcome({ draft }: { draft: Draft }): ReactElement {
+/** What each month costs after the rules on this line, next to the name of the section. */
+function Outcome({ draft }: { draft: Draft }): ReactElement | null {
   const plan = tuitionPlan(draft);
-  if (draft.tuition.scholarship === "full")
-    return (
-      <p className={styles.outcome}>
-        <Value>Nenhuma mensalidade será cobrada.</Value>
-      </p>
-    );
-  return (
-    <p className={styles.outcome}>
-      {plan.onTimeCents === null ? "Cada mensalidade fica em" : "Pagando até o vencimento, sai por"}
-      <strong>
-        <Value>{money(plan.onTimeCents ?? plan.cents)}</Value>
-      </strong>
-    </p>
-  );
+  const { scholarship } = draft.tuition;
+  let text = "";
+  if (scholarship === "full") text = "Nenhuma mensalidade será cobrada";
+  else if (plan.onTimeCents !== null) text = `${money(plan.onTimeCents)} pagando até o vencimento`;
+  else if (plan.cents > 0) text = `${money(plan.cents)} por mês`;
+  return text ? <Value>{text}</Value> : null;
 }
 
 /** Punctuality and scholarship exclude each other: one percent field, with the name that applies. */
@@ -220,7 +220,6 @@ function PercentField({ draft, error, patch }: TuitionFieldProps): ReactElement 
       name={partial ? "tuition.pct" : "tuition.onTimePct"}
       onChange={(value) => patch(partial ? { pct: value } : { onTimePct: value })}
       placeholder={partial ? "50" : "10"}
-      span={2}
       suffix="%"
       value={partial ? tuition.pct : tuition.onTimePct}
     />
@@ -235,14 +234,19 @@ export function TuitionSection({
   draft,
   change,
   error,
-  outcome = false,
-}: SectionProps & { outcome?: boolean }): ReactElement {
+  fold,
+}: SectionProps & FoldProps): ReactElement {
   const { tuition } = draft;
   const patch = (next: Partial<Draft["tuition"]>): void =>
     change((current) => ({ tuition: { ...current.tuition, ...next } }));
   const full = tuition.scholarship === "full";
   return (
-    <Section action={<SchoolConditions />} title="Mensalidade">
+    <Section
+      action={<SchoolConditions />}
+      fold={{ ...fold, summary: contractGist(draft).tuition }}
+      note={<Outcome draft={draft} />}
+      title="Mensalidade"
+    >
       <Row>
         <MoneyField
           error={error("tuition.cents")}
@@ -259,14 +263,13 @@ export function TuitionSection({
           name="tuition.count"
           onChange={(count) => patch({ count })}
           placeholder="12"
-          span={2}
           value={full ? "0" : tuition.count}
         />
         <ChoiceField
           label="Bolsa"
           onChange={(scholarship) => patch({ scholarship })}
           options={SCHOLARSHIPS}
-          span={full ? 7 : 5}
+          span={full ? 6 : 3}
           value={tuition.scholarship}
         />
         <PercentField draft={draft} error={error} patch={patch} />
@@ -286,7 +289,6 @@ export function TuitionSection({
           </Row>
         </div>
       )}
-      {outcome && tuitionPlan(draft).cents + Number(full) > 0 ? <Outcome draft={draft} /> : null}
     </Section>
   );
 }

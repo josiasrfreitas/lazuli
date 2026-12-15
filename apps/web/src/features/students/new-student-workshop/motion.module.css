@@ -73,7 +73,8 @@
   /* Holds its screen-reader-only button, which would otherwise stretch the page when closed. */
   position: relative;
   min-height: 0;
-  overflow: hidden;
+  overflow: clip;
+  overflow-clip-margin: 0.25rem;
   visibility: hidden;
   opacity: 0;
   transition:

@@ -4,14 +4,20 @@ import { Button } from "@lazuli/ui/components/button";
 import { CalendarClock, CalendarSearch, Check } from "lucide-react";
 import type { ReactElement } from "react";
 
-import { RecurringSchedule } from "~/features/students/new-student/intake-classes";
-
 import styles from "./class-section.module.css";
 import { ChoiceField, Pick } from "./fields";
-import { CLASSES, scheduleLabel, STAGES, visibleClasses, type ClassFixture } from "./fixtures";
+import {
+  CLASSES,
+  scheduleLabel,
+  STAGES,
+  visibleClasses,
+  twinMark,
+  type ClassFixture,
+} from "./fixtures";
 import form from "./form.module.css";
 import type { Draft } from "./model";
 import motion from "./motion.module.css";
+import scale from "./scale.module.css";
 import type { SectionProps } from "./use-draft";
 
 const ENTRIES = [
@@ -37,8 +43,8 @@ const TEACHERS = [
 
 function StageField({ draft, change }: SectionProps): ReactElement {
   return (
-    <div className={`grid gap-1.5 ${form.stage}`}>
-      <span aria-hidden="true" className="w-fit text-caption font-medium leading-4 text-foreground">
+    <div className={`${form.labelled} ${form.stage}`}>
+      <span aria-hidden="true" className={scale.label}>
         Estágio inicial
       </span>
       <Pick
@@ -76,11 +82,8 @@ function Filters(props: SectionProps): ReactElement {
         options={FORMATS}
         value={draft.format}
       />
-      <div className={`grid gap-1.5 ${form.grow}`}>
-        <span
-          aria-hidden="true"
-          className="w-fit text-caption font-medium leading-4 text-foreground"
-        >
+      <div className={`${form.labelled} ${form.grow}`}>
+        <span aria-hidden="true" className={scale.label}>
           Docente
         </span>
         <Pick
@@ -184,7 +187,7 @@ function ClassList({
             </span>
             <strong>{scheduleLabel(choice)}</strong>
             <span>{choice.teacherName}</span>
-            <span>{choice.code}</span>
+            <span>{twinMark(choice)}</span>
             <span>{enrolledLabel(choice)}</span>
           </button>
         );
@@ -193,9 +196,9 @@ function ClassList({
   );
 }
 
-/** Stage, filters and classes. The same data reads as a weekly grid or as a list. */
-export function ClassSection(props: SectionProps & { view: "grid" | "list" }): ReactElement {
-  const { draft, change, view } = props;
+/** Stage, filters and classes. */
+export function ClassSection(props: SectionProps): ReactElement {
+  const { draft, change } = props;
   if (draft.placement) return <PlacementNotice {...props} />;
   const choices = visibleClasses(draft);
   const selection = {
@@ -206,14 +209,7 @@ export function ClassSection(props: SectionProps & { view: "grid" | "list" }): R
     <div className="grid gap-4">
       <Filters {...props} />
       {choices.length === 0 ? <EmptyClasses {...props} /> : null}
-      {choices.length > 0 && view === "list" ? (
-        <ClassList choices={choices} {...selection} />
-      ) : null}
-      {choices.length > 0 && view === "grid" ? (
-        <div className={`${styles.week} ${motion.enter}`}>
-          <RecurringSchedule choices={choices} {...selection} />
-        </div>
-      ) : null}
+      {choices.length > 0 ? <ClassList choices={choices} {...selection} /> : null}
     </div>
   );
 }

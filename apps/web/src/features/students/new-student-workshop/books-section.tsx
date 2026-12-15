@@ -3,304 +3,412 @@
 import { Button } from "@lazuli/ui/components/button";
 import { CurrencyInput } from "@lazuli/ui/components/currency-input";
 import { Input } from "@lazuli/ui/components/input";
-import { BookOpen, Plus, Trash2 } from "lucide-react";
-import { useRef, type ReactElement, type ReactNode } from "react";
+import { BookOpen, ChevronDown, ChevronsUpDown, Plus, Trash2, UnfoldVertical } from "lucide-react";
+import { useEffect, useId, useRef, useState, type ReactElement, type ReactNode } from "react";
 
 import { maskDateBR } from "~/lib/masks";
 
-import { Pick, Section } from "./fields";
-import { METHODS, newBook, STAGES, stageOf } from "./fixtures";
-import styles from "./form.module.css";
-import { splitBook, type Book, type Installment } from "./model";
+import { BookPicker } from "./book-picker";
+import styles from "./books-section.module.css";
+import { Pick, Value } from "./fields";
+import { METHODS, newBook, stageOf } from "./fixtures";
+import {
+  bookTotal,
+  customSplit,
+  money,
+  splitBook,
+  withAmount,
+  type Book,
+  type Installment,
+} from "./model";
+import { MoreBelow, useMoreBelow } from "./more-below";
 import motion from "./motion.module.css";
 import type { SectionProps } from "./use-draft";
 
-const MAX_INSTALLMENTS = 12;
+const MAX_INSTALLMENTS = 24;
+/** From here on the installments read down two columns. */
+const LONG_PLAN = 4;
 
 const digits = (raw: string): string => raw.replaceAll(/\D/gu, "").slice(0, 2);
+const MONTH = "/".length + 2;
+
+/** "15/01/2027 a 15/03/2027" without repeating the year when it is the same. */
+function period(lines: readonly Installment[]): string {
+  const first = lines[0]?.due ?? "";
+  const last = lines.at(-1)?.due ?? "";
+  if (lines.length < 2) return `Vence ${first}`;
+  const sameYear = first.slice(-4) === last.slice(-4);
+  return `${sameYear ? first.slice(0, 2 + MONTH) : first} a ${last}`;
+}
+
+function amounts(book: Book): string {
+  const { lines } = book;
+  if (bookTotal(book) === 0) return "Sem cobrança";
+  if (lines.length === 1) {
+    const method = METHODS.find(({ id }) => id === lines[0]?.method);
+    return method && method.id !== "later" ? method.label : "Forma no pagamento";
+  }
+  return customSplit(book)
+    ? `${lines.length} de valores diferentes`
+    : `${lines.length} de ${money(lines[0]?.cents ?? 0)}`;
+}
+
+function InstallmentRow({
+  book,
+  index,
+  onChange,
+}: {
+  book: Book;
+  index: number;
+  onChange: (lines: Installment[]) => void;
+}): ReactElement | null {
+  const line = book.lines[index];
+  if (!line) return null;
+  const name = `${index + 1}ª parcela`;
+  const closes = index === book.lines.length - 1;
+  const patch = (next: Partial<Installment>): void =>
+    onChange(book.lines.map((item, at) => (at === index ? { ...item, ...next } : item)));
+  return (
+    <li>
+      <span aria-hidden="true">{index + 1}ª</span>
+      <Input
+        aria-label={`Vencimento da ${name}`}
+        autoComplete="off"
+        inputMode="numeric"
+        name="book-due"
+        onChange={(event) => patch({ due: maskDateBR(event.target.value) })}
+        placeholder="dd/mm/aaaa"
+        size="sm"
+        value={line.due}
+      />
+      {closes ? (
+        <output aria-label={`Valor da ${name}`} title="Fecha o valor do livro">
+          <Value>{money(line.cents)}</Value>
+          {book.lines.length > 1 ? <small>fecha o total</small> : null}
+        </output>
+      ) : (
+        <CurrencyInput
+          aria-label={`Valor da ${name}`}
+          name="book-installment"
+          onValueChange={(cents) => onChange(withAmount(book, index, cents ?? 0))}
+          placeholder="R$ 0,00"
+          size="sm"
+          value={line.cents}
+        />
+      )}
+      <Pick
+        label={`Forma de pagamento da ${name}`}
+        onChange={(method) => patch({ method })}
+        options={METHODS}
+        size="sm"
+        value={line.method as (typeof METHODS)[number]["id"]}
+      />
+    </li>
+  );
+}
+
+function Installments({
+  book,
+  onChange,
+}: {
+  book: Book;
+  onChange: (lines: Installment[]) => void;
+}): ReactElement {
+  if (bookTotal(book) === 0)
+    return <p className={styles.quiet}>Bolsa integral: este livro não gera cobrança.</p>;
+  return (
+    <>
+      <ol data-long={book.lines.length > LONG_PLAN || undefined}>
+        {book.lines.map((_line, index) => (
+          <InstallmentRow book={book} index={index} key={index} onChange={onChange} />
+        ))}
+      </ol>
+      {customSplit(book) ? (
+        <Button
+          className={motion.enter}
+          onClick={() => onChange(splitBook(book, book.lines.length, ""))}
+          size="sm"
+          variant="ghost"
+        >
+          Dividir igualmente
+        </Button>
+      ) : null}
+    </>
+  );
+}
 
 type BookRowProps = {
   book: Book;
-  error: SectionProps["error"];
+  issue: string | undefined;
+  taken: readonly string[];
+  suggested: string | null;
+  open: boolean;
+  onToggle: () => void;
   onChange: (book: Book) => void;
   onRemove: () => void;
 };
 
-function Cell({
-  label,
-  className = "",
-  children,
-}: {
-  label: string;
-  className?: string | undefined;
-  children?: ReactNode;
-}): ReactElement {
+function Cell({ label, children }: { label: string; children: ReactNode }): ReactElement {
   return (
-    <div className={`min-w-0 ${className}`}>
-      <span aria-hidden="true" className={styles.cellLabel}>
-        {label}
-      </span>
+    <div className={styles.cell}>
+      <span aria-hidden="true">{label}</span>
       {children}
     </div>
   );
 }
 
-function DueInput({
-  line,
-  label,
-  onChange,
-  size,
-}: {
-  line: Installment;
-  label: string;
-  onChange: (line: Installment) => void;
-  size: "sm" | "md";
-}): ReactElement {
-  return (
-    <Input
-      aria-label={label}
-      autoComplete="off"
-      inputMode="numeric"
-      name="book-due"
-      onChange={(event) => onChange({ ...line, due: maskDateBR(event.target.value) })}
-      placeholder="dd/mm/aaaa"
-      size={size}
-      value={line.due}
-    />
-  );
-}
-
-function InstallmentRow({
-  line,
-  index,
-  onChange,
-}: {
-  line: Installment;
-  index: number;
-  onChange: (line: Installment) => void;
-}): ReactElement {
-  const name = `${index + 1}ª parcela`;
-  return (
-    <div className={`${styles.lineRow} ${motion.enter}`}>
-      <span className={styles.lineName}>{index + 1}ª</span>
-      <div className={styles.lineAmount}>
-        <CurrencyInput
-          aria-label={`Valor da ${name}`}
-          name="book-installment"
-          onValueChange={(cents) => onChange({ ...line, cents: cents ?? 0 })}
-          placeholder="R$ 0,00"
-          size="sm"
-          value={line.cents}
-        />
-      </div>
-      <div className={styles.lineDue}>
-        <DueInput label={`Vencimento da ${name}`} line={line} onChange={onChange} size="sm" />
-      </div>
-      <div className={styles.lineMethod}>
-        <Pick
-          label={`Forma de pagamento da ${name}`}
-          onChange={(method) => onChange({ ...line, method })}
-          options={METHODS}
-          size="sm"
-          value={line.method as (typeof METHODS)[number]["id"]}
-        />
-      </div>
-    </div>
-  );
-}
-
-function BookFields({ book, error, onChange, onRemove }: BookRowProps): ReactElement {
-  const first = book.lines[0];
-  const single = book.lines.length === 1 && first;
-  const name = stageOf(book.stageId)?.label ?? "livro";
+function BookRow(props: BookRowProps): ReactElement {
+  const { book, issue, open, onToggle, onChange } = props;
+  const plan = useId();
+  const stage = stageOf(book.stageId);
+  const name = stage?.label ?? "livro";
   const resplit = (next: Book, count = book.lines.length): void =>
-    onChange({ ...next, lines: splitBook(next, count, first?.due ?? "15/01/2027") });
-  const setFirst = (line: Installment): void => onChange({ ...book, lines: [line] });
+    onChange({ ...next, lines: splitBook(next, count, book.lines[0]?.due ?? "") });
   return (
-    <div className={styles.bookRow}>
-      <Cell className={styles.cellBook} label="Livro">
-        <Pick
-          invalid={Boolean(error(`book.${book.id}`))}
-          label="Livro"
-          onChange={(stageId) =>
-            resplit({ ...book, stageId, priceCents: stageOf(stageId)?.priceCents ?? 0 })
-          }
-          options={STAGES}
-          placeholder="Escolha o livro"
-          value={book.stageId}
-        />
-      </Cell>
-      <Cell label="Valor">
-        <CurrencyInput
-          aria-label={`Valor de ${name}`}
-          name="book-price"
-          onValueChange={(cents) => resplit({ ...book, priceCents: cents ?? 0 })}
-          placeholder="R$ 0,00"
-          value={book.priceCents}
-        />
-      </Cell>
-      <Cell label="Bolsa">
-        <div className={styles.suffix}>
+    <li className={`${styles.book} ${motion.enter}`} data-open={open || undefined}>
+      <div className={styles.line}>
+        <Cell label="Livro">
+          <BookPicker
+            label={`Trocar ${name}`}
+            onPick={(stageId) =>
+              resplit({ ...book, stageId, priceCents: stageOf(stageId)?.priceCents ?? 0 })
+            }
+            selected={book.stageId}
+            suggested={props.suggested}
+            taken={props.taken}
+            trigger={
+              <button className={styles.name} type="button">
+                <strong title={name}>
+                  <Value>{name}</Value>
+                </strong>
+                <ChevronsUpDown aria-hidden="true" className="size-4" />
+              </button>
+            }
+          />
+        </Cell>
+        <Cell label="Valor">
+          <CurrencyInput
+            aria-label={`Valor de ${name}`}
+            name="book-price"
+            onValueChange={(cents) => resplit({ ...book, priceCents: cents ?? 0 })}
+            placeholder="R$ 0,00"
+            value={book.priceCents}
+          />
+        </Cell>
+        <Cell label="Bolsa">
+          <div className={styles.suffix}>
+            <Input
+              aria-label={`Bolsa de ${name}, em porcentagem`}
+              autoComplete="off"
+              inputMode="numeric"
+              name="book-scholarship"
+              onChange={(event) =>
+                resplit({ ...book, scholarshipPct: percent(event.target.value) })
+              }
+              placeholder="0"
+              value={book.scholarshipPct}
+            />
+            <span aria-hidden="true">%</span>
+          </div>
+        </Cell>
+        <Cell label="Parcelas">
           <Input
-            aria-label={`Bolsa de ${name}, em porcentagem`}
+            aria-label={`Parcelas de ${name}`}
             autoComplete="off"
             inputMode="numeric"
-            name="book-scholarship"
-            onChange={(event) => resplit({ ...book, scholarshipPct: digits(event.target.value) })}
-            placeholder="0"
-            value={book.scholarshipPct}
+            name="book-count"
+            onChange={(event) => {
+              const count = Number(digits(event.target.value));
+              if (count > 0) resplit(book, Math.min(count, MAX_INSTALLMENTS));
+            }}
+            onFocus={(event) => event.target.select()}
+            placeholder="1"
+            value={String(book.lines.length)}
           />
-          <span aria-hidden="true">%</span>
-        </div>
-      </Cell>
-      <Cell label="Parcelas">
-        <Input
-          aria-label={`Parcelas de ${name}`}
-          autoComplete="off"
-          inputMode="numeric"
-          name="book-count"
-          onChange={(event) => {
-            const count = Number(digits(event.target.value));
-            if (count > 0) resplit(book, Math.min(count, MAX_INSTALLMENTS));
-          }}
-          onFocus={(event) => event.target.select()}
-          placeholder="1"
-          value={String(book.lines.length)}
-        />
-      </Cell>
-      {single ? (
-        <>
-          <Cell label="Vencimento">
-            <DueInput label={`Vencimento de ${name}`} line={first} onChange={setFirst} size="md" />
-          </Cell>
-          <Cell className={styles.cellMethod} label="Forma de pagamento">
-            <Pick
-              label={`Forma de pagamento de ${name}`}
-              onChange={(method) => setFirst({ ...first, method })}
-              options={METHODS}
-              value={first.method as (typeof METHODS)[number]["id"]}
-            />
-          </Cell>
-        </>
-      ) : null}
-      <div className={styles.cellRemove}>
-        <Button aria-label={`Remover ${name}`} onClick={onRemove} size="icon-sm" variant="ghost">
+        </Cell>
+        <Cell label="Vencimentos">
+          <button
+            aria-controls={plan}
+            aria-expanded={open}
+            aria-label={`Vencimentos de ${name}: ${period(book.lines)}`}
+            className={styles.summary}
+            data-invalid={Boolean(issue) || undefined}
+            onClick={onToggle}
+            type="button"
+          >
+            <span>
+              <strong>
+                <Value>{period(book.lines)}</Value>
+              </strong>
+              <small>
+                <Value>{amounts(book)}</Value>
+              </small>
+            </span>
+            <ChevronDown aria-hidden="true" className="size-4" />
+          </button>
+        </Cell>
+        <Button
+          aria-label={`Remover ${name}`}
+          className={styles.remove}
+          onClick={props.onRemove}
+          size="icon-sm"
+          variant="ghost"
+        >
           <Trash2 aria-hidden="true" />
         </Button>
       </div>
-    </div>
-  );
-}
-
-function BookRow(props: BookRowProps): ReactElement {
-  const { book, error, onChange } = props;
-  const gap = error(`lines.${book.id}`);
-  const unnamed = error(`book.${book.id}`);
-  return (
-    <div className={`${styles.book} ${motion.enter}`}>
-      <BookFields {...props} />
-      {unnamed ? <p className={styles.gap}>{unnamed}</p> : null}
-      {book.lines.length > 1
-        ? book.lines.map((line, index) => (
-            <InstallmentRow
-              index={index}
-              key={index}
-              line={line}
-              onChange={(next) =>
-                onChange({
-                  ...book,
-                  lines: book.lines.map((item, position) => (position === index ? next : item)),
-                })
-              }
-            />
-          ))
-        : null}
-      {gap ? (
-        <div className={`${styles.lineRow} ${motion.enter}`}>
-          <p className={`${styles.gap} ${styles.s12}`} role="alert">
-            {gap}
-          </p>
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
-function NoBooks({
-  draft,
-  onAdd,
-}: DraftOnly & { onAdd: (stageId: string | null) => void }): ReactElement {
-  const stage = stageOf(draft.stageId);
-  return (
-    <div className={`${styles.notice} ${motion.enter}`}>
-      <BookOpen aria-hidden="true" className="size-5" />
-      <div>
-        <strong>Nenhum livro neste contrato</strong>
-        <p>
-          {stage
-            ? `O estágio escolhido usa o ${stage.label}. Se o aluno já tem o livro, siga sem adicionar.`
-            : "O estágio ainda não foi definido. Adicione o livro agora, sem alterar o estágio, ou deixe para depois."}
+      {issue ? (
+        <p className={`${styles.issue} ${motion.enter}`} role="alert">
+          {issue}
         </p>
+      ) : null}
+      <div className={motion.expand} data-open={open} id={plan}>
+        <div>
+          <div className={styles.plan}>
+            <Installments book={book} onChange={(lines) => onChange({ ...book, lines })} />
+          </div>
+        </div>
       </div>
-      <Button onClick={() => onAdd(stage?.id ?? null)} size="sm" variant="secondary">
-        <Plus aria-hidden="true" />
-        {stage ? `Adicionar ${stage.label}` : "Escolher um livro"}
-      </Button>
+    </li>
+  );
+}
+
+const FULL = 100;
+const percent = (raw: string): string => {
+  const value = raw.replaceAll(/\D/gu, "").slice(0, 3);
+  return Number(value) > FULL ? String(FULL) : value;
+};
+
+function NoBooks({ stage }: { stage: ReturnType<typeof stageOf> }): ReactElement {
+  return (
+    <div className={`${styles.empty} ${motion.enter}`}>
+      <BookOpen aria-hidden="true" className="size-5" />
+      <p>
+        <strong>Nenhum livro neste contrato.</strong>{" "}
+        {stage
+          ? `O estágio escolhido usa o ${stage.label}. Se o aluno já tem o livro, siga sem adicionar.`
+          : "Adicione agora ou deixe para quando o estágio for definido."}
+      </p>
     </div>
   );
 }
 
-type DraftOnly = { draft: SectionProps["draft"] };
-
-export function BooksSection({ draft, change, error }: SectionProps): ReactElement {
+/** Material, the last part of the contract: one line per book, and only this list scrolls. */
+export function BooksSection({
+  draft,
+  change,
+  error,
+  onRoom,
+  onUndoRoom,
+}: SectionProps & {
+  /** Folds the groups above; absent when they already are. */
+  onRoom: (() => void) | undefined;
+  onUndoRoom: (() => void) | undefined;
+}): ReactElement {
   const added = useRef(0);
-  const add = (stageId: string | null): void => {
+  const [open, setOpen] = useState<string | null>(null);
+  const [arrived, setArrived] = useState<string | null>(null);
+  const { books, stageId } = draft;
+  const more = useMoreBelow(books.length);
+  const taken = books.flatMap((book) => book.stageId ?? []);
+  const broken = books.find((book) => error(`lines.${book.id}`))?.id ?? null;
+  const shown = open ?? broken;
+
+  /* The line someone just added or opened comes into sight. */
+  const { ref } = more;
+  useEffect(() => {
+    const id = arrived ?? shown;
+    const at = books.findIndex((book) => book.id === id);
+    const frame = window.setTimeout(
+      () => ref.current?.children[at]?.scrollIntoView({ block: "nearest", behavior: "smooth" }),
+      300,
+    );
+    return () => window.clearTimeout(frame);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the line changes
+  }, [arrived, shown]);
+
+  const add = (next: string): void => {
     added.current += 1;
-    const book = newBook(stageId, { firstDue: draft.term.firstDue, id: `novo-${added.current}` });
-    change(({ books }) => ({ books: [...books, book] }));
+    const id = `novo-${added.current}`;
+    change((current) => ({
+      books: [...current.books, newBook(next, { firstDue: current.term.firstDue, id })],
+    }));
+    setArrived(id);
   };
-  const nextStage = STAGES.find((stage) => !draft.books.some((book) => book.stageId === stage.id));
   return (
-    <Section
-      action={
-        draft.books.length > 0 ? (
-          <Button onClick={() => add(nextStage?.id ?? null)} size="sm" variant="secondary">
-            <Plus aria-hidden="true" />
-            Adicionar livro
+    <fieldset aria-label="Material" className={styles.section}>
+      <div className={styles.head}>
+        <p>
+          Material
+          {books.length > 1 ? (
+            <small>
+              <Value>{`${books.length} livros`}</Value>
+            </small>
+          ) : null}
+        </p>
+        {onUndoRoom ? (
+          <Button
+            className={`ml-auto ${motion.enter}`}
+            onClick={onUndoRoom}
+            size="sm"
+            variant="ghost"
+          >
+            <UnfoldVertical aria-hidden="true" />
+            Reabrir seções
           </Button>
-        ) : null
-      }
-      title="Livros"
-    >
-      {draft.books.length === 0 ? (
-        <NoBooks draft={draft} onAdd={add} />
+        ) : null}
+        <BookPicker
+          label="Adicionar livro"
+          onPick={add}
+          suggested={stageId}
+          taken={taken}
+          trigger={
+            <Button size="sm" variant="secondary">
+              <Plus aria-hidden="true" />
+              Adicionar livro
+            </Button>
+          }
+        />
+      </div>
+      {books.length === 0 ? (
+        <NoBooks stage={stageOf(stageId)} />
       ) : (
-        <div className={styles.books}>
-          <div aria-hidden="true" className={styles.bookHead}>
+        <div className={styles.table}>
+          <div aria-hidden="true" className={styles.columns}>
             <span>Livro</span>
             <span>Valor</span>
             <span>Bolsa</span>
             <span>Parcelas</span>
-            <span>Vencimento</span>
-            <span>Forma de pagamento</span>
+            <span>Vencimentos</span>
           </div>
-          {draft.books.map((book) => (
-            <BookRow
-              book={book}
-              error={error}
-              key={book.id}
-              onChange={(next) =>
-                change(({ books }) => ({
-                  books: books.map((item) => (item.id === book.id ? next : item)),
-                }))
-              }
-              onRemove={() =>
-                change(({ books }) => ({ books: books.filter((item) => item.id !== book.id) }))
-              }
-            />
-          ))}
+          <div className={styles.scroll}>
+            <ul className={`${styles.books} scrollbar-subtle`} ref={ref}>
+              {books.map((book) => (
+                <BookRow
+                  book={book}
+                  issue={error(`lines.${book.id}`)}
+                  key={book.id}
+                  onChange={(next) =>
+                    change((current) => ({
+                      books: current.books.map((item) => (item.id === book.id ? next : item)),
+                    }))
+                  }
+                  onRemove={() =>
+                    change((current) => ({
+                      books: current.books.filter((item) => item.id !== book.id),
+                    }))
+                  }
+                  onToggle={() => setOpen(shown === book.id ? "" : book.id)}
+                  open={shown === book.id}
+                  suggested={stageId}
+                  taken={taken}
+                />
+              ))}
+            </ul>
+            <MoreBelow more={more} noun={["livro", "livros"]} onRoom={onRoom} />
+          </div>
         </div>
       )}
-    </Section>
+    </fieldset>
   );
 }

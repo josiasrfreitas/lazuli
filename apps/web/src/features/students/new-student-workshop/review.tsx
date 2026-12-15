@@ -88,7 +88,7 @@ export function PendingReview({
                 {DOCUMENT_TITLES[id].title}
                 <Button
                   aria-label={`Enviar ${DOCUMENT_TITLES[id].title}`}
-                  loading={draft.documents[id].status === "sending"}
+                  loading={draft.documents[id]?.status === "sending"}
                   onClick={() => controller.send(id)}
                   size="sm"
                   variant="secondary"

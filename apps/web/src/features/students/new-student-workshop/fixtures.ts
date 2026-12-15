@@ -1,5 +1,5 @@
 import type { Address, Book, DocumentId, Draft, Person } from "./model";
-import { splitBook } from "./model";
+import { splitBook, withAmount } from "./model";
 
 /** Fictitious people, classes and prices: no record here exists in the school. */
 
@@ -10,6 +10,9 @@ export const SCENARIOS = [
   "nivelamento",
   "sem-estagio",
   "dois-livros",
+  "tres-livros",
+  "cinco-livros",
+  "anexos",
   "bolsa-parcial",
   "bolsa-integral",
   "erros",
@@ -23,17 +26,51 @@ export const SCENARIO_LABEL: Record<Scenario, string> = {
   nivelamento: "Nivelamento pendente",
   "sem-estagio": "Sem estágio e sem livro",
   "dois-livros": "Dois livros parcelados",
+  "tres-livros": "Três livros parcelados",
+  "cinco-livros": "Cinco livros parcelados",
+  anexos: "Quatro anexos avulsos",
   "bolsa-parcial": "Bolsa parcial",
   "bolsa-integral": "Bolsa integral",
   erros: "Erros de validação",
 };
 
 export const STAGES = [
-  { id: "ess1", label: "Essentials 1", code: "ESS1", priceCents: 73_440 },
-  { id: "ess2", label: "Essentials 2", code: "ESS2", priceCents: 73_440 },
-  { id: "int1", label: "Intermediate Conversation 1", code: "INT1", priceCents: 81_250 },
-  { id: "int2", label: "Intermediate Conversation 2", code: "INT2", priceCents: 81_250 },
-  { id: "teen", label: "Teens Explorer 3", code: "TEX3", priceCents: 68_900 },
+  { id: "ess1", label: "Essentials 1", code: "ESS1", priceCents: 73440, track: "Adultos" },
+  { id: "ess2", label: "Essentials 2", code: "ESS2", priceCents: 73440, track: "Adultos" },
+  { id: "ess3", label: "Essentials 3", code: "ESS3", priceCents: 73440, track: "Adultos" },
+  {
+    id: "int1",
+    label: "Intermediate Conversation 1",
+    code: "INT1",
+    priceCents: 81250,
+    track: "Adultos",
+  },
+  {
+    id: "int2",
+    label: "Intermediate Conversation 2",
+    code: "INT2",
+    priceCents: 81250,
+    track: "Adultos",
+  },
+  { id: "adv1", label: "Advanced Fluency 1", code: "ADV1", priceCents: 89900, track: "Adultos" },
+  {
+    id: "teen2",
+    label: "Teens Explorer 2",
+    code: "TEX2",
+    priceCents: 68900,
+    track: "Adolescentes",
+  },
+  { id: "teen", label: "Teens Explorer 3", code: "TEX3", priceCents: 68900, track: "Adolescentes" },
+  {
+    id: "teen4",
+    label: "Teens Explorer 4",
+    code: "TEX4",
+    priceCents: 68900,
+    track: "Adolescentes",
+  },
+  { id: "kids1", label: "Kids Adventure 1", code: "KID1", priceCents: 59000, track: "Crianças" },
+  { id: "kids2", label: "Kids Adventure 2", code: "KID2", priceCents: 59000, track: "Crianças" },
+  { id: "bus", label: "Business English", code: "BUS1", priceCents: 94500, track: "Cursos livres" },
 ] as const;
 
 export const stageOf = (id: string | null): (typeof STAGES)[number] | undefined =>
@@ -67,6 +104,11 @@ export const DOCUMENT_TITLES: Record<DocumentId, { title: string; detail: string
     },
     photo: { title: "Foto do aluno", detail: "Rosto visível, boa luz", file: "foto.jpg" },
   };
+
+/** The file that arrives when something is sent, by document. */
+export const DOCUMENT_FILES: Record<string, string> = Object.fromEntries(
+  Object.entries(DOCUMENT_TITLES).map(([id, { file }]) => [id, file]),
+);
 
 const EMPTY_PERSON: Person = { name: "", birth: "", cpf: "", rg: "", phone: "", email: "" };
 const EMPTY_ADDRESS: Address = {
@@ -192,9 +234,28 @@ const BASE: Draft = {
     residence: { status: "missing" },
     photo: { status: "missing" },
   },
+  extras: [],
 };
 
-const sent = (id: DocumentId): Draft["documents"][DocumentId] => ({
+/** A term of study with several books, one semester after the other. */
+function manyBooks(count: number): Book[] {
+  return [
+    newBook("ess1", { count: 3 }),
+    newBook("ess2", { count: 4, firstDue: "15/07/2027" }),
+    newBook("ess3", { count: 3, firstDue: "15/01/2028" }),
+    newBook("int1", { count: 6, firstDue: "15/07/2028" }),
+    newBook("int2", { firstDue: "15/01/2029" }),
+  ].slice(0, count);
+}
+
+const EXTRAS = [
+  { id: "extra-historico", title: "Histórico escolar do último ano", file: "historico-2026.pdf" },
+  { id: "extra-convenio", title: "Carta do convênio da empresa", file: "carta-convenio.pdf" },
+  { id: "extra-laudo", title: "Laudo para atendimento adaptado", file: "laudo.pdf" },
+  { id: "extra-autorizacao", title: "Autorização de saída", file: undefined },
+];
+
+const sent = (id: DocumentId): Draft["documents"][string] => ({
   status: "sent",
   file: DOCUMENT_TITLES[id].file,
 });
@@ -240,9 +301,21 @@ export function scenarioDraft(scenario: Scenario): Draft {
       placement: { date: "18/12/2026", time: "15:00", teacher: "Rafael Monteiro" },
     }),
     "sem-estagio": () => ({ ...adultDraft(), stageId: null, classId: "", books: [] }),
-    "dois-livros": () => ({
+    "dois-livros": () => ({ ...minor, books: manyBooks(2) }),
+    "tres-livros": () => ({ ...minor, books: manyBooks(3) }),
+    "cinco-livros": () => ({ ...minor, books: manyBooks(5) }),
+    anexos: () => ({
       ...minor,
-      books: [newBook("ess1", { count: 3 }), newBook("ess2", { count: 4, firstDue: "15/07/2027" })],
+      extras: EXTRAS.map(({ id, title }) => ({ id, title })),
+      documents: {
+        ...minor.documents,
+        ...Object.fromEntries(
+          EXTRAS.map(({ id, file }) => [
+            id,
+            file ? { status: "sent" as const, file } : { status: "missing" as const },
+          ]),
+        ),
+      },
     }),
     "bolsa-parcial": () => ({
       ...minor,
@@ -270,7 +343,7 @@ export function scenarioDraft(scenario: Scenario): Draft {
       tuition: { ...BASE.tuition, cents: null, scholarship: "partial", pct: "0" },
       books: minor.books.map((book) => ({
         ...book,
-        lines: book.lines.map((line, index) => (index === 1 ? { ...line, cents: 20_000 } : line)),
+        lines: withAmount(book, 0, 80_000),
       })),
     }),
   };
@@ -280,7 +353,8 @@ export function scenarioDraft(scenario: Scenario): Draft {
 type Weekday = "MONDAY" | "TUESDAY" | "WEDNESDAY" | "THURSDAY" | "FRIDAY" | "SATURDAY";
 export type ClassFixture = {
   id: string;
-  code: string;
+  /** When the class started; tells apart two classes equal in everything else. */
+  since: string;
   stageId: string;
   stageName: string;
   teacherId: string;
@@ -302,7 +376,7 @@ function classFixture(
   const stage = stageOf(stageId);
   return {
     id,
-    code: `${stage?.code ?? "PPT"}-${id.split("-")[1]?.toUpperCase() ?? ""}`,
+    since: "03/08/2026",
     stageId,
     stageName: stage?.label ?? "PPT",
     teacherId: teacherName,
@@ -331,6 +405,12 @@ function stageClasses(stageId: string): ClassFixture[] {
       "Camila Duarte",
       { days: ["MONDAY", "WEDNESDAY"], startTime: "14:00", endTime: "15:30" },
       { enrolled: 7 },
+    ),
+    c(
+      "seg2",
+      "Camila Duarte",
+      { days: ["MONDAY", "WEDNESDAY"], startTime: "14:00", endTime: "15:30" },
+      { enrolled: 3, since: "12/10/2026" },
     ),
     c(
       "ter",
@@ -392,6 +472,17 @@ export function scheduleLabel(choice: ClassFixture): string {
   const first = choice.slots[0];
   const days = choice.slots.map((slot) => DAY_SHORT[slot.weekday]).join(" e ");
   return first ? `${days}, ${first.startTime}–${first.endTime}` : "Sem horário fixo";
+}
+
+/** Words that tell a class from its twin: same stage, schedule and teacher. Empty without one. */
+export function twinMark(choice: ClassFixture): string {
+  const same = CLASSES.filter(
+    (item) =>
+      item.stageId === choice.stageId &&
+      item.teacherId === choice.teacherId &&
+      scheduleLabel(item) === scheduleLabel(choice),
+  );
+  return same.length > 1 ? `Iniciada em ${choice.since}` : "";
 }
 
 export function visibleClasses(draft: Draft): ClassFixture[] {

@@ -3,7 +3,7 @@ import type { ReactElement } from "react";
 
 import { workshopEnabled } from "~/features/students/follow-up-workshop/config";
 import { SCENARIOS } from "~/features/students/new-student-workshop/fixtures";
-import { DIRECTIONS, STEPS } from "~/features/students/new-student-workshop/model";
+import { STEPS } from "~/features/students/new-student-workshop/model";
 import { NewStudentWorkshop } from "~/features/students/new-student-workshop/workshop";
 
 export const metadata = { title: "Oficina · Novo aluno" };
@@ -24,7 +24,6 @@ export default async function Page({
   return (
     <NewStudentWorkshop
       controls={query.controles !== "0"}
-      direction={oneOf(DIRECTIONS, query.direcao)}
       scenario={oneOf(SCENARIOS, query.cenario)}
       step={oneOf(STEPS, query.etapa)}
     />

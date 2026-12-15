@@ -1,8 +1,5 @@
 /** Novo aluno workshop: the draft, its rules and the derived money. Everything here is fictitious. */
 
-export const DIRECTIONS = ["a", "b", "c"] as const;
-export type Direction = (typeof DIRECTIONS)[number];
-
 export const STEPS = [
   "aluno",
   "endereco",
@@ -13,32 +10,15 @@ export const STEPS = [
 ] as const;
 export type Step = (typeof STEPS)[number];
 
-/** One screen of a direction; a direction may gather two steps in a single screen. */
+/** One screen of the modal; a screen may gather two steps. */
 export type Screen = { id: string; label: string; steps: readonly Step[] };
 
-export const SCREENS: Record<Direction, readonly Screen[]> = {
-  a: [
-    { id: "aluno", label: "Aluno", steps: ["aluno"] },
-    { id: "endereco", label: "Endereço", steps: ["endereco"] },
-    { id: "pedagogico", label: "Pedagógico", steps: ["pedagogico"] },
-    { id: "contrato", label: "Contrato", steps: ["contrato"] },
-    { id: "material", label: "Material", steps: ["material"] },
-    { id: "conferir", label: "Conferir", steps: ["conferir"] },
-  ],
-  b: [
-    { id: "aluno", label: "Aluno e endereço", steps: ["aluno", "endereco"] },
-    { id: "pedagogico", label: "Pedagógico", steps: ["pedagogico"] },
-    { id: "contrato", label: "Contrato", steps: ["contrato"] },
-    { id: "material", label: "Material", steps: ["material"] },
-    { id: "conferir", label: "Conferir", steps: ["conferir"] },
-  ],
-  c: [
-    { id: "aluno", label: "Aluno e endereço", steps: ["aluno", "endereco"] },
-    { id: "pedagogico", label: "Pedagógico", steps: ["pedagogico"] },
-    { id: "contrato", label: "Contrato e material", steps: ["contrato", "material"] },
-    { id: "conferir", label: "Conferir", steps: ["conferir"] },
-  ],
-};
+export const SCREENS: readonly Screen[] = [
+  { id: "aluno", label: "Aluno e endereço", steps: ["aluno", "endereco"] },
+  { id: "pedagogico", label: "Pedagógico", steps: ["pedagogico"] },
+  { id: "contrato", label: "Contrato", steps: ["contrato", "material"] },
+  { id: "conferir", label: "Conferir", steps: ["conferir"] },
+];
 
 export type Person = {
   name: string;
@@ -71,6 +51,10 @@ export type Book = {
 export type DocumentId = "student" | "guardian" | "residence" | "photo";
 export type DocumentState = { status: "missing" | "sending" | "sent"; file?: string };
 
+/** Sending from the phone: one code at a time, for the whole list or for a single attachment. */
+export type PhoneStatus = "generating" | "waiting" | "received" | "expired";
+export type Phone = { status: PhoneStatus; target: string | null; received: string[] };
+
 export type Scholarship = "none" | "partial" | "full";
 export type Draft = {
   student: Person;
@@ -96,7 +80,9 @@ export type Draft = {
     agreement: string;
   };
   books: Book[];
-  documents: Record<DocumentId, DocumentState>;
+  documents: Record<string, DocumentState>;
+  /** Attachments the school names itself, below the ones every enrollment asks for. */
+  extras: { id: string; title: string }[];
 };
 
 const FULL = 100;
@@ -202,16 +188,32 @@ export function bookTotal(book: Book): number {
   return Math.round(book.priceCents * (1 - (Number(book.scholarshipPct) || 0) / FULL));
 }
 
-/** Splits the book's amount in monthly installments; the first ones absorb the odd cents. */
+/** Splits the book's amount evenly; the last installment absorbs the odd cents. */
 export function splitBook(book: Book, count: number, firstDue: string): Installment[] {
   const total = bookTotal(book);
   const each = Math.floor(total / count);
-  const rest = total - each * count;
   return Array.from({ length: count }, (_line, index) => ({
     due: book.lines[index]?.due ?? addMonths(book.lines[0]?.due ?? firstDue, index),
-    cents: each + (index < rest ? 1 : 0),
+    cents: index === count - 1 ? total - each * (count - 1) : each,
     method: book.lines[index]?.method ?? "later",
   }));
+}
+
+/** One installment changed by hand: the last one closes the value of the book. */
+export function withAmount(book: Book, index: number, cents: number): Installment[] {
+  const lines = book.lines.map((line, position) =>
+    position === index ? { ...line, cents } : line,
+  );
+  const before = lines.slice(0, -1).reduce((sum, line) => sum + line.cents, 0);
+  return lines.map((line, position) =>
+    position === lines.length - 1 ? { ...line, cents: bookTotal(book) - before } : line,
+  );
+}
+
+/** Installments that no longer follow the even split. */
+export function customSplit(book: Book): boolean {
+  const even = splitBook(book, book.lines.length, "");
+  return book.lines.some((line, index) => line.cents !== even[index]?.cents);
 }
 
 export type Totals = {
@@ -231,23 +233,6 @@ export function totals(draft: Draft): Totals {
     total: tuition + books,
     onTimeTotal: plan.onTimeCents === null ? null : plan.count * plan.onTimeCents + books,
   };
-}
-
-export type MonthCharge = { index: number; tuition: number; books: number };
-
-/** What falls due in each month, from the first charge to the last one. */
-export function monthlyCharges(draft: Draft): MonthCharge[] {
-  const plan = tuitionPlan(draft);
-  const months = new Map<number, MonthCharge>();
-  const add = (index: number, kind: "tuition" | "books", cents: number): void => {
-    const current = months.get(index) ?? { index, tuition: 0, books: 0 };
-    months.set(index, { ...current, [kind]: current[kind] + cents });
-  };
-  const first = monthIndex(draft.term.firstDue);
-  for (let offset = 0; offset < plan.count; offset += 1) add(first + offset, "tuition", plan.cents);
-  for (const book of draft.books)
-    for (const line of book.lines) add(monthIndex(line.due), "books", line.cents);
-  return [...months.values()].toSorted((left, right) => left.index - right.index);
 }
 
 export type Issue = { step: Step; field: string; message: string };
@@ -310,20 +295,13 @@ function tuitionIssues({ tuition }: Draft): Issue[] {
 }
 
 function bookIssues(draft: Draft): Issue[] {
-  return draft.books.flatMap((book): Issue[] => {
-    if (!book.stageId)
-      return [{ step: "material", field: `book.${book.id}`, message: "Escolha o livro." }];
-    const gap = bookTotal(book) - book.lines.reduce((sum, line) => sum + line.cents, 0);
-    if (gap === 0) return [];
-    const verb = gap > 0 ? "Faltam" : "Sobram";
-    return [
-      {
-        step: "material",
-        field: `lines.${book.id}`,
-        message: `${verb} ${money(Math.abs(gap))} para fechar o valor do livro.`,
-      },
-    ];
-  });
+  return draft.books
+    .filter((book) => bookTotal(book) > 0 && book.lines.some((line) => line.cents <= 0))
+    .map((book) => ({
+      step: "material",
+      field: `lines.${book.id}`,
+      message: "As parcelas passam do valor do livro. Diminua uma delas ou divida igualmente.",
+    }));
 }
 
 export function issuesOf(draft: Draft): Issue[] {
@@ -362,5 +340,5 @@ export function requiredDocuments(draft: Draft): DocumentId[] {
 }
 
 export function missingDocuments(draft: Draft): DocumentId[] {
-  return requiredDocuments(draft).filter((id) => draft.documents[id].status !== "sent");
+  return requiredDocuments(draft).filter((id) => draft.documents[id]?.status !== "sent");
 }

@@ -12,12 +12,14 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@lazuli/ui/components/select";
-import type { ReactElement, ReactNode } from "react";
+import { ChevronDown } from "lucide-react";
+import { useId, type ReactElement, type ReactNode } from "react";
 
 import { maskDateBR } from "~/lib/masks";
 
 import styles from "./form.module.css";
 import motion from "./motion.module.css";
+import scale from "./scale.module.css";
 
 type Span = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 9 | 12;
 const SPAN: Record<Span, string | undefined> = {
@@ -173,8 +175,8 @@ export function ChoiceField<T extends string>({
   ...choice
 }: Parameters<typeof Choice<T>>[0] & { span?: Span }): ReactElement {
   return (
-    <div className={`grid gap-1.5 ${span ? (SPAN[span] ?? "") : ""}`}>
-      <span aria-hidden="true" className="w-fit text-caption font-medium leading-4 text-foreground">
+    <div className={`${styles.labelled} ${span ? (SPAN[span] ?? "") : ""}`}>
+      <span aria-hidden="true" className={scale.label}>
         {choice.label}
       </span>
       <Choice {...choice} fill={fill ?? Boolean(span)} />
@@ -221,28 +223,61 @@ export function Pick<T extends string>({
   );
 }
 
+/** Folding a group into one line: what it says closed, and who decides. */
+export type Fold = { open: boolean; summary: string; onToggle: () => void };
+
 /** A group of the form: its name, an optional control at the end of the line, and the rows. */
 export function Section({
   title,
   note,
   action,
+  fold,
   children,
 }: {
   title: string;
   note?: ReactNode;
   action?: ReactNode;
+  fold?: Fold | undefined;
   children: ReactNode;
 }): ReactElement {
+  const body = useId();
+  if (!fold)
+    return (
+      <fieldset aria-label={title} className={styles.section}>
+        <div className={styles.head}>
+          <p className={styles.title}>
+            {title}
+            {note}
+          </p>
+          {action}
+        </div>
+        {children}
+      </fieldset>
+    );
+  const { open, summary, onToggle } = fold;
   return (
-    <fieldset aria-label={title} className={styles.section}>
+    <fieldset aria-label={title} className={styles.section} data-fold={open ? "open" : "closed"}>
       <div className={styles.head}>
-        <p className={styles.title}>
-          {title}
-          {note}
-        </p>
-        {action}
+        <button
+          aria-controls={body}
+          aria-expanded={open}
+          className={styles.toggle}
+          onClick={onToggle}
+          type="button"
+        >
+          <span className={styles.title}>{title}</span>
+          <span className={`${styles.gist} ${motion.value}`} key={String(open)}>
+            {open ? note : summary}
+          </span>
+          <ChevronDown aria-hidden="true" className="size-4" />
+        </button>
+        {open ? <div className={motion.enter}>{action}</div> : null}
       </div>
-      {children}
+      <div className={motion.expand} data-open={open} id={body}>
+        <div>
+          <div className={styles.body}>{children}</div>
+        </div>
+      </div>
     </fieldset>
   );
 }

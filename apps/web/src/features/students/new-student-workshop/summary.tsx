@@ -3,7 +3,7 @@
 import type { ReactElement } from "react";
 
 import { Value } from "./fields";
-import { CLASSES, METHODS, scheduleLabel, stageOf } from "./fixtures";
+import { CLASSES, METHODS, scheduleLabel, stageOf, twinMark } from "./fixtures";
 import {
   ageOf,
   bookTotal,
@@ -88,7 +88,7 @@ function classFact(draft: Draft): Fact {
     detail: join(
       choice.teacherName,
       choice.format === "ONLINE" ? "Online" : "Presencial",
-      choice.code,
+      twinMark(choice),
     ),
   };
 }
@@ -146,6 +146,16 @@ function contractFacts(draft: Draft): Fact[] {
   ];
 }
 
+/** Each group of the contract in one line, for when it is folded. */
+export function contractGist(draft: Draft): { payer: string; term: string; tuition: string } {
+  const { start, end, firstDue } = draft.term;
+  return {
+    payer: payerOf(draft).name || "A preencher",
+    term: join(`${start} a ${end}`, `1º vencimento ${firstDue}`),
+    tuition: join(planLabel(draft), discountLabel(draft)),
+  };
+}
+
 function bookFacts(draft: Draft): Fact[] {
   if (draft.books.length === 0) return [{ label: "Livros", value: "Nenhum livro" }];
   return draft.books.map((book) => ({
@@ -172,13 +182,13 @@ export function stepOutcome(draft: Draft, steps: readonly Step[]): string {
   if (steps.includes("pedagogico")) {
     if (draft.placement) return `Nivelamento em ${draft.placement.date}`;
     const choice = CLASSES.find((item) => item.id === draft.classId);
-    if (choice) return join(choice.code, scheduleLabel(choice));
+    if (choice) return join(choice.stageName, scheduleLabel(choice));
     return stageOf(draft.stageId)?.label ?? "Turma a definir";
   }
-  const books = draft.books.map(bookName).join(" e ") || "Nenhum livro";
-  if (steps.includes("contrato"))
-    return steps.includes("material") ? join(planLabel(draft), books) : planLabel(draft);
-  return steps.includes("material") ? books : "";
+  if (!steps.includes("contrato")) return "";
+  const [first, ...others] = draft.books;
+  const several = others.length > 0 && `${draft.books.length} livros`;
+  return join(planLabel(draft), several || (first ? bookName(first) : "Nenhum livro"));
 }
 
 /** `only` is the name already written as the title of the group: it stays for screen readers. */
@@ -218,46 +228,5 @@ export function Total({ draft }: { draft: Draft }): ReactElement {
         </small>
       )}
     </div>
-  );
-}
-
-/** Money only: what the fields on the left add up to. It informs and has nothing to click. */
-export function LiveSummary({ draft }: { draft: Draft }): ReactElement {
-  const plan = tuitionPlan(draft);
-  return (
-    <section aria-label="Resumo" aria-live="polite" className={styles.summary}>
-      <h3>Resumo</h3>
-      <div className={styles.block}>
-        <span>Mensalidades</span>
-        <strong>
-          <Value>{planLabel(draft)}</Value>
-        </strong>
-        {plan.onTimeCents === null ? null : (
-          <small>
-            <Value>{`${money(plan.onTimeCents)} até o vencimento`}</Value>
-          </small>
-        )}
-        {draft.tuition.scholarship === "none" ? null : (
-          <small>
-            <Value>{discountLabel(draft)}</Value>
-          </small>
-        )}
-        <small>{tuitionPeriod(draft)}</small>
-      </div>
-      <div className={styles.block}>
-        <span>Livros</span>
-        {draft.books.length === 0 ? <small>Nenhum por enquanto</small> : null}
-        {draft.books.map((book) => (
-          <p className={styles.book} key={book.id}>
-            <strong>{bookName(book)}</strong>
-            <Value>{money(bookTotal(book))}</Value>
-            <small>
-              <Value>{bookPlan(book)}</Value>
-            </small>
-          </p>
-        ))}
-      </div>
-      <Total draft={draft} />
-    </section>
   );
 }

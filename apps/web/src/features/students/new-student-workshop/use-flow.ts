@@ -87,8 +87,12 @@ export function useFlow({
 /** First thing to fill in the open screen, or its main action when there is nothing to fill. */
 export function firstField(): HTMLElement | null {
   const root = document.querySelector("[data-new-student] [data-current='true']");
+  const inputs = root?.querySelectorAll<HTMLElement>(
+    "input:not([aria-hidden='true'], [tabindex='-1'])",
+  );
   return (
-    root?.querySelector<HTMLElement>("input:not([aria-hidden='true'], [tabindex='-1'])") ??
+    /* A folded group keeps its fields on the page, out of sight and out of reach. */
+    [...(inputs ?? [])].find((input) => input.checkVisibility({ visibilityProperty: true })) ??
     root?.querySelector<HTMLElement>("[role='combobox']") ??
     document.querySelector<HTMLElement>("[data-new-student] [data-primary]:not(:disabled)") ??
     document.querySelector<HTMLElement>("[data-new-student] footer button")

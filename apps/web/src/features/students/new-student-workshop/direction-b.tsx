@@ -3,12 +3,11 @@
 import { Button } from "@lazuli/ui/components/button";
 import { DialogTitle } from "@lazuli/ui/components/dialog";
 import { Check, X } from "lucide-react";
-import type { ReactElement, ReactNode } from "react";
+import { useState, type ReactElement, type ReactNode } from "react";
 
 import { Actions, Finished } from "./actions";
-import { BooksSection } from "./books-section";
 import { ClassSection } from "./class-section";
-import { PayerSection, TermSection, TuitionSection } from "./contract-sections";
+import { ContractScreen, type Folded } from "./contract-screen";
 import styles from "./direction-b.module.css";
 import { Documents } from "./documents";
 import form from "./form.module.css";
@@ -16,6 +15,7 @@ import type { Draft, Screen } from "./model";
 import motion from "./motion.module.css";
 import { AddressSection, GuardianSection, StudentSection } from "./person-sections";
 import { PendingReview } from "./review";
+import scale from "./scale.module.css";
 import { enrollmentFacts, Facts, stepOutcome, Total } from "./summary";
 import type { DirectionProps, DraftController } from "./use-draft";
 import { useFlow, useStepFocus, type Flow } from "./use-flow";
@@ -90,9 +90,13 @@ function Review({ controller }: { controller: DraftController }): ReactElement {
 function ScreenFields({
   screen,
   controller,
+  folded,
+  onFold,
 }: {
   screen: Screen | undefined;
   controller: DraftController;
+  folded: Folded;
+  onFold: (folded: Folded) => void;
 }): ReactElement {
   const fields: Record<string, () => ReactNode> = {
     aluno: () => (
@@ -101,32 +105,26 @@ function ScreenFields({
         <GuardianSection {...controller} />
         <AddressSection {...controller} />
         <div className={styles.phoneDocuments}>
-          <Documents controller={controller} layout="panel" />
+          <Documents controller={controller} />
         </div>
       </>
     ),
-    pedagogico: () => <ClassSection {...controller} view="list" />,
-    contrato: () => (
-      <>
-        <PayerSection {...controller} />
-        <TermSection {...controller} />
-        <TuitionSection {...controller} outcome />
-      </>
-    ),
-    material: () => <BooksSection {...controller} />,
+    pedagogico: () => <ClassSection {...controller} />,
+    contrato: () => <ContractScreen controller={controller} folded={folded} onFold={onFold} />,
     conferir: () => <Review controller={controller} />,
   };
   return <>{fields[screen?.id ?? "aluno"]?.()}</>;
 }
 
-/** B · Full screen: the left trail holds progress, results, papers and total; the rest is form. */
+/** One large modal: the left trail holds progress, results, papers and total; the rest is form. */
 export function DirectionB(props: DirectionProps): ReactElement {
   const { controller, screens, index } = props;
   const flow = useFlow(props);
+  const [folded, setFolded] = useState<Folded>([]);
   useStepFocus(index);
   if (props.finished) return <Finished draft={controller.draft} onClose={props.onClose} />;
   return (
-    <div className={styles.frame} data-new-student="b">
+    <div className={`${styles.frame} ${scale.scale}`} data-new-student="b">
       <aside className={styles.rail}>
         <DialogTitle>Novo aluno</DialogTitle>
         <Trail
@@ -137,7 +135,7 @@ export function DirectionB(props: DirectionProps): ReactElement {
           screens={screens}
         />
         <div className={styles.papers}>
-          <Documents controller={controller} layout="rail" />
+          <Documents controller={controller} />
         </div>
         {index >= 2 ? (
           <div className={`${styles.money} ${motion.enter}`}>
@@ -159,9 +157,15 @@ export function DirectionB(props: DirectionProps): ReactElement {
             className={`${form.canvas} ${motion.step} ${styles.canvas}`}
             data-back={flow.back}
             data-current="true"
+            data-screen={screens[index]?.id}
             data-usable
           >
-            <ScreenFields controller={controller} screen={screens[index]} />
+            <ScreenFields
+              controller={controller}
+              folded={folded}
+              onFold={setFolded}
+              screen={screens[index]}
+            />
           </div>
           <button className="sr-only" tabIndex={-1} type="submit">
             Avançar
