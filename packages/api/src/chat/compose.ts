@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { Prisma } from "@lazuli/db/prisma";
-import { measures, type Row } from "../agent-data/index.js";
-import { CATALOG_ITEMS } from "../catalog/registry.js";
+import type { Row } from "../agent-data/index.js";
+import { additive, population } from "./metric-policy.js";
 import { arithmetic } from "./quantities.js";
 import type { Evidence } from "./evidence.js";
 
@@ -61,20 +61,6 @@ type Entry = { values: Values; refs: Record<string, string[]> };
 export type Table = { axes: Axis[]; fields: Field[]; entries: Entry[]; hidden: boolean };
 const numericUnits = new Set(["money", "people", "count", "lessons", "ratio", "number"]);
 const axisKey = (name: string): string => (name === "aluno.turma" ? "turma" : name);
-function additive(item: Evidence, name: string): boolean {
-  const request = item.request;
-  if (request.dataset === "fixed")
-    return (
-      CATALOG_ITEMS.find((entry) => entry.key === request.key)?.measures[name]?.additive === true
-    );
-  const metric = measures.find((entry) => entry.name === name);
-  return metric?.aggregation === "sum" || metric?.aggregation === "count";
-}
-function population(item: Evidence, name: string): string {
-  if (item.request.dataset !== "fixed") return name.split(".")[0]!;
-  if (item.request.key === "receita_mensal") return name === "recebido" ? "pagamento" : "parcela";
-  return item.request.key + "." + name;
-}
 function pick(values: Row, names: string[]): Values {
   return Object.fromEntries(names.map((name) => [name, values[name] ?? null]));
 }
@@ -87,8 +73,8 @@ export function table(id: string, item: Evidence, local?: Row[]): Table {
     .filter((field) => numericUnits.has(field.unit))
     .map((field) => ({
       ...field,
-      additive: field.additive ?? additive(item, field.name),
-      population: field.population ?? population(item, field.name),
+      additive: additive(item, field),
+      population: population(item, field),
     }));
   const names = [...item.axes, ...fields].map((field) => field.name);
   if (!fields.length || (!item.axes.length && rows.length > 1)) throw new Refusal("grain");
@@ -244,6 +230,7 @@ function compute(data: Table, step: Compute): void {
   }
 }
 function share(data: Table, field: Field): void {
+  // A distinct headcount needs a separate whole-population denominator.
   if (!field.additive) throw new Refusal("population");
   const { name } = field;
   const sum = calculate(

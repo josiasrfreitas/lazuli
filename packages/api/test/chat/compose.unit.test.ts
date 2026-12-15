@@ -131,3 +131,45 @@ void it("publica blocos em ordem, descarta título contraditório e reautoriza o
   assert.equal(historyMessages([entry], staff("SECRETARY")).length, 0);
   assert.match(JSON.stringify(historyMessages([entry], access)), /diff/u);
 });
+
+void it("reorganiza o histórico sem ler a base e sem enviar o apelido ao provedor", async () => {
+  const store = memoryChatStore();
+  const prior = sample();
+  prior.displayed = true;
+  const history = historyMessages(
+    [
+      {
+        role: "ASSISTANT",
+        text: "Tabela.",
+        toolCalls: [{ input: { evidence: JSON.stringify(prior) } }],
+      },
+    ],
+    access,
+  );
+  const start = store.startTurn;
+  store.startTurn = async (turn) => {
+    const state = await start(turn);
+    return state && { ...state, history };
+  };
+  let reads = 0;
+  store.dataset = () => {
+    reads++;
+    return Promise.resolve({ status: "error" });
+  };
+  const model = scriptedChatModel([
+    composeStep(
+      { source: "h1", select: [{ column: balance, alias: "Restante" }, { column: forecast }] },
+      usage,
+    ),
+    textStep(JSON.stringify({ show: ["1"], text: "Veja a tabela." }), usage),
+  ]);
+  const response = await memoryResponder({ createModel: () => model }, store)(
+    contextFor(access),
+    chatRequest({ question }),
+  );
+  const body = await response.text();
+  assert.equal(reads, 0);
+  assert.match(body, /Restante \(Saldo cobrável\)/u);
+  assert.doesNotMatch(JSON.stringify(model.doStreamCalls), /Restante/u);
+  assert.equal(store.records.at(-1)?.toolCalls.length, 1);
+});

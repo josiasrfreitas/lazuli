@@ -1,3 +1,4 @@
+import { additive, population } from "./metric-policy.js";
 import { Prisma } from "@lazuli/db/prisma";
 import type { Evidence } from "./evidence.js";
 
@@ -7,6 +8,8 @@ type Cell = {
   number: Prisma.Decimal;
   unit: string;
   key: string;
+  additive: boolean;
+  population: string;
   name: string;
   group: string;
   detail: string;
@@ -45,6 +48,8 @@ function cell(key: string, sources: Sources): Cell {
     number: new Prisma.Decimal(value),
     unit: field.unit,
     key,
+    additive: additive(item, field),
+    population: population(item, field),
     name: field.name,
     group,
     detail,
@@ -92,6 +97,10 @@ function inputs(raw: string, sources: Sources): Cell[] {
   return cells;
 }
 function calculate(op: string, cells: Cell[]): Prisma.Decimal {
+  if (op === "sum" && cells.some((entry) => !entry.additive || entry.name !== cells[0]!.name))
+    throw new Error("Medidas não aditivas");
+  if (op !== "count" && cells.some((entry) => entry.population !== cells[0]!.population))
+    throw new Error("Populações diferentes");
   const values = cells.map((entry) => entry.number);
   return arithmetic(op, values);
 }

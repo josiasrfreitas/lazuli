@@ -65,3 +65,28 @@ faixas financeiras de atraso_por_faixa (diferentes da idade das pendências), de
 e séries semanais. Para previsto, usar parcela.previsto por vencimento. Entradas no caixa
 usam pagamento.recebido por data do movimento, com filtro opcional por método. A taxa de
 recebimento usa parcela.taxa_recebimento sobre os vencimentos já ocorridos.
+
+### Composição no chat em 15/12/2026
+
+O modelo decide a montagem e pode chamar `compor` sobre leituras desta resposta ou
+evidências reautorizadas do histórico. A ferramenta ocupa uma das três posições de resultado.
+Mantêm-se o teto de cinco pedidos ao provedor, a reserva por etapa, o prazo e os limites de
+projeção integral da ADR 0031. Nenhuma operação consulta o banco ou executa código fornecido.
+
+A ordem é junção interna de grupos únicos nos mesmos eixos, filtro, um cálculo, ordenação
+com posição e limite opcionais e seleção das medidas. Há no máximo 500 linhas e 16 colunas.
+Uma nova composição pode usar o resultado anterior. Aritmética decimal e regras de população
+também se aplicam às citações. Totais exigem medidas aditivas. Bases nulas em divisões não
+geram zero. Recusar e explicar incompatibilidade de população, unidade ou granularidade.
+
+O servidor mantém a origem local das células por leitura, índice do grupo, coluna e operação.
+A projeção para revisão e memória não inclui linhas individuais, identificadores ou texto
+livre. Detalhes pessoais só existem na resposta corrente. Na retomada, revalidar cada origem
+com o perfil atual e descartar o histórico em caso de perda de acesso. Na auditoria de
+composição guardar operações, desfecho e contagem, sem valores, apelidos ou argumentos livres.
+A evidência de memória fica separada como nas leituras.
+
+A decisão final ordena os blocos e indica forma, título e medidas em destaque. O servidor
+restringe títulos aos rótulos do recorte, mantém o rótulo original nos apelidos e envia
+uma linha de medidas, períodos e filtros em cada bloco. Citações continuam vinculadas a
+células verificadas pelo servidor.
