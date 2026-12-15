@@ -92,6 +92,22 @@ export async function assertFeeFitsMethod(
   if (books > 0) throw missingCardFee();
 }
 
+/** The card price holds a fee, so a book already received in another method cannot be sold by it. */
+export async function assertPriceFitsMethod(
+  database: FinanceDatabase,
+  sale: { payment: "CASH" | "INSTALLMENTS"; receivedMethod?: string | undefined },
+): Promise<void> {
+  if (sale.payment === "CASH" || !sale.receivedMethod) return;
+  const method = await database.paymentMethod.findUnique({
+    where: { code: sale.receivedMethod },
+    select: { allowsExternalInstallments: true },
+  });
+  if (!method?.allowsExternalInstallments)
+    throw badRequest(
+      "O preço no cartão só vale para livro recebido no crédito. Use o preço à vista.",
+    );
+}
+
 /** A book sold as already received in credit: the sale says what the card took on top of it. */
 export async function soldCardFee(
   database: FinanceDatabase,

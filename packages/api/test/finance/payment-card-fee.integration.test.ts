@@ -331,12 +331,14 @@ void it("refuses books in credit without a fee on every way of registering", asy
   );
 });
 
-/** A book of R$ 90,00, with 10% for the card, sold as already received. */
-async function receivedBook(receivedMethod: string): Promise<{
-  entry: Awaited<ReturnType<typeof db.paymentEntry.findFirstOrThrow>>;
-  charge: { installmentId: string; payerId: string };
+type Terms = Parameters<ReturnType<typeof caller>["finance"]["addContractMaterial"]>[0]["material"];
+
+/** A contract ready to buy a book of R$ 90,00 already received, with 10% for the card. */
+async function bookSale(): Promise<{
+  contractId: string;
+  sell: (terms: Pick<Terms, "payment" | "receivedMethod">) => Promise<{ orderId: string }>;
 }> {
-  const { contractId, payerId } = await paymentFixture(PREFIX);
+  const { contractId } = await paymentFixture(PREFIX);
   const { material } = await db.order.findFirstOrThrow({
     where: { contractId, kind: "MATERIAL" },
     select: { material: { select: { stage: { select: { trackId: true } } } } },
@@ -347,38 +349,52 @@ async function receivedBook(receivedMethod: string): Promise<{
   });
   const price = await caller().finance.readMaterialPrice();
   assert.ok(price);
-  const listed = cardFeeQuote({
-    priceCents: price.adult.cashCents,
-    cardFeePct: 10,
-    bearer: "STUDENT",
-  });
-  const { orderId } = await caller().finance.addContractMaterial({
-    commandId: randomUUID(),
+  const { cashCents, version } = price.adult;
+  const card = cardFeeQuote({ priceCents: cashCents, cardFeePct: 10, bearer: "STUDENT" });
+  return {
     contractId,
-    firstDueDate: PAID_ON,
-    material: {
-      stageIds: [stage.id],
-      category: "ADULT",
-      payment: "INSTALLMENTS",
-      installmentCount: 1,
-      quoteVersion: price.adult.version,
-      priceOverrideCents: 9_000,
-      cardFeeOverridePct: 10,
-      expectedTotalCents: listed.chargedCents,
-      receivedMethod,
-    },
-  });
-  const { id } = await db.installment.findFirstOrThrow({ where: { orderId } });
+    sell: (terms) =>
+      caller().finance.addContractMaterial({
+        commandId: randomUUID(),
+        contractId,
+        firstDueDate: PAID_ON,
+        material: {
+          ...terms,
+          stageIds: [stage.id],
+          category: "ADULT",
+          installmentCount: 1,
+          quoteVersion: version,
+          priceOverrideCents: 9_000,
+          ...(terms.payment === "INSTALLMENTS" && { cardFeeOverridePct: 10 }),
+          expectedTotalCents: terms.payment === "INSTALLMENTS" ? card.chargedCents : cashCents,
+        },
+      }),
+  };
+}
+
+/** The sale, as the contract shows it, and the receipt, as the payments show it. */
+async function soldAndReceived(orderId: string): Promise<{
+  entry: Awaited<ReturnType<typeof db.paymentEntry.findFirstOrThrow>>;
+  fees: { charged: number | null; sale: number | null; received: number; receipt: number };
+}> {
+  const sale = await db.materialOrder.findUniqueOrThrow({ where: { orderId } });
   const entry = await db.paymentEntry.findFirstOrThrow({
-    where: { allocations: { some: { installmentId: id } } },
+    where: { allocations: { some: { installment: { orderId } } } },
   });
-  return { entry, charge: { installmentId: id, payerId } };
+  const fees = {
+    charged: sale.chargedAmountCents,
+    sale: sale.cardFeeCents,
+    received: entry.amountCents,
+    receipt: entry.cardFeeCents,
+  };
+  return { entry, fees };
 }
 
 void it("keeps the fee of a book sold as already received in credit, and returns it", async () => {
-  const { entry } = await receivedBook("CREDIT");
-  assert.equal(entry.amountCents, 9_000);
-  assert.equal(entry.cardFeeCents, 1_000);
+  const { sell } = await bookSale();
+  const { orderId } = await sell({ payment: "INSTALLMENTS", receivedMethod: "CREDIT" });
+  const { entry, fees } = await soldAndReceived(orderId);
+  assert.deepEqual(fees, { charged: 10_000, sale: 1_000, received: 9_000, receipt: 1_000 });
   assert.equal(entry.cardFeePct?.toNumber(), 10);
   assert.equal(entry.cardFeeBearer, "STUDENT");
   const options = await caller().finance.paymentReversalOptions({ paymentEntryId: entry.id });
@@ -393,12 +409,25 @@ void it("keeps the fee of a book sold as already received in credit, and returns
   assert.equal(after.reversals[0]?.cardFeeCents, 1_000);
 });
 
-void it("records no card fee on a book received in another method", async () => {
-  const { entry } = await receivedBook("PIX");
-  assert.equal(entry.amountCents, 9_000);
-  assert.equal(entry.cardFeeCents, 0);
+void it("has no card fee in the sale or in the receipt of a book received in another method", async () => {
+  const { contractId, sell } = await bookSale();
+  const saved = (): Promise<number[]> =>
+    Promise.all([
+      db.materialOrder.count({ where: { order: { contractId } } }),
+      db.paymentEntry.count({
+        where: { allocations: { some: { installment: { order: { contractId } } } } },
+      }),
+    ]);
+  const before = await saved();
+  await assert.rejects(
+    sell({ payment: "INSTALLMENTS", receivedMethod: "PIX" }),
+    /preço no cartão só vale para livro recebido no crédito/u,
+  );
+  assert.deepEqual(await saved(), before);
+  const { orderId } = await sell({ payment: "CASH", receivedMethod: "PIX" });
+  const { entry, fees } = await soldAndReceived(orderId);
+  assert.deepEqual(fees, { charged: 9_000, sale: 0, received: 9_000, receipt: 0 });
   assert.equal(entry.cardFeeBearer, null);
-  assert.equal(entry.cardFeePct, null);
 });
 
 void it("keeps the total of the card slip when the cents do not come back the same", async () => {

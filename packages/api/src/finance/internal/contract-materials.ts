@@ -1,5 +1,5 @@
 import { materialFinalPriceVersion, materialPriceVersion } from "./material-price-version.js";
-import { soldCardFee } from "./card-fee.js";
+import { assertPriceFitsMethod, soldCardFee } from "./card-fee.js";
 import { registerPayment } from "./register-payment.js";
 import { createHash, randomUUID } from "node:crypto";
 import {
@@ -54,6 +54,7 @@ export async function materialOrderData(input: {
   staffUserId: string;
 }): Promise<Prisma.OrderCreateWithoutContractInput> {
   const { database, material, settings, firstDueDate, staffUserId } = input;
+  await assertPriceFitsMethod(database, material);
   const orderedStages = await materialStages(database, material.stageIds);
   const { quote, cash, cardFeePct } = settings
     ? quotedMaterial(material, settings)
