@@ -1,6 +1,7 @@
 import copyPt from "../../../i18n/pt";
 import type { ReactElement } from "react";
-import { InlineSkeleton } from "@lazuli/ui";
+import { History } from "lucide-react";
+import { Button, InlineSkeleton } from "@lazuli/ui";
 import styles from "./finance-overview.module.css";
 
 /** Keep the same compact summary in place while balances arrive. */
@@ -20,6 +21,9 @@ export function FinanceOverviewLoading(): ReactElement {
             <InlineSkeleton className="w-64 max-w-full" />
           </p>
         </div>
+        <Button variant="ghost" size="sm" disabled>
+          <History aria-hidden="true" /> {copyPt.history}
+        </Button>
       </div>
       <div className={styles.overviewFacts}>
         <dl className={styles.essentials}>

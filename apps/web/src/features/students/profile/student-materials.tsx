@@ -22,7 +22,7 @@ import { BookOpen, CheckCircle2, Wallet } from "lucide-react";
 import { trpc } from "~/lib/trpc";
 import { formatBRLFromCents as money, formatDateOnlyBR } from "~/lib/format";
 import { PaymentDialog } from "~/features/installments/payment/payment-dialog";
-import { visibleFinanceContracts } from "./finance-contract-terms";
+import { visibleFinanceContracts } from "./finance-contracts";
 import { StudentMaterialPlan } from "./student-material-plan";
 import { MaterialReceipt, type MaterialTarget } from "./material-receipt";
 import styles from "./student-materials.module.css";

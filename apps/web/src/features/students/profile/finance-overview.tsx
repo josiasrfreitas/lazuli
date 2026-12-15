@@ -8,7 +8,7 @@ import { formatBRLFromCents as money, formatDateOnlyBR } from "~/lib/format";
 import { ProfileError } from "./profile-shared";
 import type { StudentFinanceState } from "./finance-logic";
 import type { StudentProfile } from "./logic";
-import { FinanceDetails } from "./finance-details-dialog";
+import { FinanceHistoryDialog } from "./finance-history-dialog";
 import { ContractTerminationNotice } from "./contract-termination-notice";
 import { FinanceOverviewLoading } from "./finance-overview-loading";
 import { FinanceContractDates } from "./finance-contract-dates";
@@ -53,7 +53,11 @@ export function FinanceOverview({
           studentName={profile.contact.fullName}
           summary={summary.data}
         />
-        <FinanceDetails summary={summary.data} profile={profile} />
+        <FinanceHistoryDialog
+          studentId={profile.id}
+          studentName={profile.contact.fullName}
+          history={summary.data.history}
+        />
       </div>
       <div className={styles.overviewFacts}>
         <FinanceEssentials summary={summary.data} arrival={arrival} />

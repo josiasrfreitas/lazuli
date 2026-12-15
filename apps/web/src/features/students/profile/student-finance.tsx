@@ -33,7 +33,7 @@ import { installmentColumnMode } from "~/features/installments/column-policy";
 import { useStudentFinance, type StudentFinanceState } from "./finance-logic";
 import { financeColumns, type FinanceRow } from "./finance-columns";
 import { FinanceOverview } from "./finance-overview";
-import { visibleFinanceContracts } from "./finance-contract-terms";
+import { visibleFinanceContracts } from "./finance-contracts";
 import { ContractRenegotiationDialog } from "./contract-renegotiation-dialog";
 import { ContractTerminationNotice } from "./contract-termination-notice";
 import { PaymentReversalDialog } from "./payment-reversal-dialog";
@@ -290,7 +290,6 @@ function FinanceManagementActions({
 }): ReactElement | null {
   const [open, setOpen] = useState(false);
   const [, setMaterial] = useQueryState("material");
-  const [, setDetails] = useQueryState("detalhesContrato");
   const contracts = state.summary.data ? visibleFinanceContracts(state.summary.data) : [];
   const showNegotiate = installmentColumnMode(state.situations) !== "paid";
   function select(action: () => void): () => void {
@@ -310,14 +309,9 @@ function FinanceManagementActions({
       <PopoverContent align="end" size="menu">
         <div className="grid min-w-64 gap-0.5">
           {state.summary.data && (
-            <>
-              <FinanceAction onClick={select(() => void setMaterial("1"))}>
-                <BookOpen aria-hidden="true" /> {copyPt.educationalMaterial}
-              </FinanceAction>
-              <FinanceAction onClick={select(() => void setDetails("1"))}>
-                <FileText aria-hidden="true" /> {copyPt.contractAndDetails}
-              </FinanceAction>
-            </>
+            <FinanceAction onClick={select(() => void setMaterial("1"))}>
+              <BookOpen aria-hidden="true" /> {copyPt.educationalMaterial}
+            </FinanceAction>
           )}
           {showNegotiate && (
             <FinanceAction onClick={select(onTreat)}>

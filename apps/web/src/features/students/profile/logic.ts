@@ -17,10 +17,13 @@ export function useStudentSectionData(
   {
     section,
     canViewFinance,
+    contractOpen,
   }: {
     section: string;
     /** Whether the profile sees the student's contracts and receivables. */
     canViewFinance: boolean;
+    /** The contract opens over any section and reads the same summary. */
+    contractOpen: boolean;
   },
 ): {
   pedagogy: QueryResult<StudentPedagogy>;
@@ -41,10 +44,11 @@ export function useStudentSectionData(
     {
       enabled:
         canViewFinance &&
-        needsStudentFinanceSummary(section, {
-          ready: Boolean(pedagogy.data),
-          hasPersonalizedEnrollment: hasPpt,
-        }),
+        (contractOpen ||
+          needsStudentFinanceSummary(section, {
+            ready: Boolean(pedagogy.data),
+            hasPersonalizedEnrollment: hasPpt,
+          })),
     },
   );
   return { pedagogy, finance, hasPpt };

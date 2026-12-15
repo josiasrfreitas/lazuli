@@ -3,7 +3,7 @@ import copyPt from "../../../i18n/pt";
 import type { ReactElement } from "react";
 import { cn } from "@lazuli/ui";
 import type { RouterOutputs } from "@lazuli/api";
-import { visibleFinanceContracts } from "./finance-contract-terms";
+import { visibleFinanceContracts } from "./finance-contracts";
 import styles from "./finance-overview.module.css";
 
 type Summary = RouterOutputs["finance"]["studentSummary"];
@@ -20,6 +20,23 @@ function formatMonthYear(date: string): string {
   return formatted.charAt(0).toLocaleUpperCase("pt-BR") + formatted.slice(1);
 }
 
+type Contract = Summary["contracts"][number];
+
+export function contractPeriod({ startsOn, endsOn }: Contract): string {
+  const [start, end] = [startsOn, endsOn].map((date) =>
+    date ? formatMonthYear(date) : NOT_INFORMED,
+  );
+  return `${start} → ${end}`;
+}
+
+export function monthlyDueLabel(contract: Contract): string {
+  if (contract.scholarshipPct === FULL_SCHOLARSHIP_PCT) return "Bolsa integral · sem cobrança";
+  const tuition = contract.schedules.find((schedule) => schedule.kind === "TUITION");
+  return tuition?.dueDay
+    ? formatMessage(copyPt.formatDayOfEachMonth, tuition.dueDay)
+    : NOT_INFORMED;
+}
+
 export function FinanceContractDates({
   summary,
   arrival,
@@ -31,37 +48,26 @@ export function FinanceContractDates({
   if (contracts.length === 0) return null;
   return (
     <div className={styles.contractDates}>
-      {contracts.map((contract) => {
-        const tuition = contract.schedules.find((schedule) => schedule.kind === "TUITION");
-        let monthlyDue = tuition?.dueDay
-          ? formatMessage(copyPt.formatDayOfEachMonth, tuition.dueDay)
-          : NOT_INFORMED;
-        if (contract.scholarshipPct === FULL_SCHOLARSHIP_PCT)
-          monthlyDue = "Bolsa integral · sem cobrança";
-        return (
-          <dl
-            key={contract.id}
-            aria-label={copyPt.contractConditions}
-            className={styles.contractDatesRow}
-          >
-            <div>
-              <dt>{copyPt.durationOfTheContract}</dt>
-              <dd className={arrival}>
-                {contract.startsOn ? formatMonthYear(contract.startsOn) : NOT_INFORMED} →{" "}
-                {contract.endsOn ? formatMonthYear(contract.endsOn) : NOT_INFORMED}
-              </dd>
-            </div>
-            <div>
-              <dt>{copyPt.monthlyDueDate}</dt>
-              <dd className={cn(styles.dueValue, arrival)}>{monthlyDue}</dd>
-            </div>
-            <div>
-              <dt>{copyPt.payer}</dt>
-              <dd className={arrival}>{contract.payerName}</dd>
-            </div>
-          </dl>
-        );
-      })}
+      {contracts.map((contract) => (
+        <dl
+          key={contract.id}
+          aria-label={copyPt.contractConditions}
+          className={styles.contractDatesRow}
+        >
+          <div>
+            <dt>{copyPt.durationOfTheContract}</dt>
+            <dd className={arrival}>{contractPeriod(contract)}</dd>
+          </div>
+          <div>
+            <dt>{copyPt.monthlyDueDate}</dt>
+            <dd className={cn(styles.dueValue, arrival)}>{monthlyDueLabel(contract)}</dd>
+          </div>
+          <div>
+            <dt>{copyPt.payer}</dt>
+            <dd className={arrival}>{contract.payerName}</dd>
+          </div>
+        </dl>
+      ))}
     </div>
   );
 }

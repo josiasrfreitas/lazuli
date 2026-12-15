@@ -1,52 +1,15 @@
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
 import type { ReactElement } from "react";
-import Link from "next/link";
-import { ArrowUpRight } from "lucide-react";
-import { Button } from "@lazuli/ui";
 import type { StudentFinanceSummary } from "@lazuli/domain";
-import { StudentPayments } from "./student-payments";
-import { FinanceHistoryDialog } from "./finance-history-dialog";
-import styles from "./finance-details-dialog.module.css";
+import styles from "./payment-behavior.module.css";
 
-export function FinancePaymentHistory({
-  summary,
-  studentId,
-  studentName,
-  onPendingChange,
+/** How punctual the settled charges were; closed until someone asks. */
+export function PaymentBehavior({
+  history,
 }: {
-  summary: StudentFinanceSummary;
-  studentId: string;
-  studentName: string;
-  onPendingChange: (pending: boolean) => void;
+  history: StudentFinanceSummary["history"];
 }): ReactElement {
-  return (
-    <div className={styles.history}>
-      <div className={styles.historyHeading}>
-        <h3>{copyPt.studentReceipts}</h3>
-        <p>{copyPt.latestFirstSelectToSeeTheReceipts}</p>
-      </div>
-      <StudentPayments studentId={studentId} onPendingChange={onPendingChange} />
-      {summary.history.settledCount > 0 && <PaymentBehavior history={summary.history} />}
-      <div className={styles.historyFooter}>
-        <div className={styles.activityLink}>
-          <FinanceHistoryDialog studentId={studentId} studentName={studentName} />
-          <span>{copyPt.activitiesAndTreatatives}</span>
-        </div>
-        <Button
-          variant="link"
-          size="inline"
-          nativeButton={false}
-          render={<Link href={`/recebiveis?aluno=${studentId}`} />}
-        >
-          {copyPt.seeRecoveriesInReceipts} <ArrowUpRight aria-hidden="true" />
-        </Button>
-      </div>
-    </div>
-  );
-}
-
-function PaymentBehavior({ history }: { history: StudentFinanceSummary["history"] }): ReactElement {
   return (
     <details className={styles.behavior}>
       <summary>
