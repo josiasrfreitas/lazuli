@@ -83,6 +83,8 @@ export const chatSettingsInputSchema = z
     defaultModelId: modelId,
     complimentaryLargerDailyTokens: tokens,
     complimentarySmallerDailyTokens: tokens,
+    /** The version the form was opened with, null before the first save; a stale one is refused. */
+    updatedAt: z.date().nullable(),
   })
   .refine((values) => (values.overrideMonth === null) === (values.overridePoolUsd === null))
   .refine((values) => values.offeredModelIds.includes(values.defaultModelId), {
@@ -127,13 +129,42 @@ export async function readChatSettings(db: Db): Promise<ChatSettingsView> {
   };
 }
 
+/** People a SYSTEM_ADMIN may choose: enabled staff, the same rule `saveChatSettings` validates. */
+export function chatPeople(
+  db: Pick<Context["db"], "user">,
+): Promise<{ id: string; name: string; role: UserRole }[]> {
+  return db.user.findMany({
+    where: {
+      role: { in: STAFF_ROLES.filter((role) => role !== "SYSTEM_ADMIN") },
+      deletedAt: null,
+      isEnabled: true,
+    },
+    select: { id: true, name: true, role: true },
+    orderBy: [{ name: "asc" }, { id: "asc" }],
+  });
+}
+
+/** Read under the save lock, so an old form never restores an access that was taken away. */
+async function refuseStaleVersion(db: Db, openedVersion: Date | null): Promise<void> {
+  const current = await db.chatSettings.findUnique({
+    where: { id: SINGLETON },
+    select: { updatedAt: true },
+  });
+  if (current?.updatedAt.getTime() !== openedVersion?.getTime())
+    throw new TRPCError({
+      code: "CONFLICT",
+      message: "A configuração mudou depois que você abriu esta tela.",
+    });
+}
+
 export async function saveChatSettings(input: {
   db: Db & Pick<Context["db"], "user" | "$executeRaw">;
   staffUserId: string;
-  values: ChatSettingsValues;
+  values: ChatSettingsValues & Pick<ChatSettingsView, "updatedAt">;
 }): Promise<ChatSettingsView> {
+  const { updatedAt: openedVersion, ...submitted } = input.values;
   const values = {
-    ...input.values,
+    ...submitted,
     allowedRoles: [...new Set(input.values.allowedRoles)],
     allowedUserIds: [...new Set(input.values.allowedUserIds)],
   };
@@ -143,6 +174,7 @@ export async function saveChatSettings(input: {
       message: "Configure a chave do projeto com compartilhamento para ativar",
     });
   await lockChatBudget(input.db);
+  await refuseStaleVersion(input.db, openedVersion);
   if (
     values.allowedUserIds.length > 0 &&
     (await input.db.user.count({
@@ -166,17 +198,33 @@ export async function saveChatSettings(input: {
   return readChatSettings(input.db);
 }
 
-/** Whether this staff member may use the chat: by active role or individually. */
-export function mayUseChat(
-  settings: Pick<ChatSettingsValues, "allowedRoles" | "allowedUserIds">,
-  staffUser: Pick<StaffUser, "id" | "role">,
+type ChatPerson = Pick<StaffUser, "id" | "role" | "isEnabled">;
+
+/** Saved role grants are dormant. The active experience and domain User id decide access. */
+export function hasChatGrant(
+  settings: Pick<ChatSettingsValues, "allowedUserIds">,
+  staffUser: Pick<ChatPerson, "id" | "role">,
 ): boolean {
-  if (staffUser.role === "TEACHER") return false;
   return (
-    staffUser.role === "SYSTEM_ADMIN" ||
-    settings.allowedRoles.includes(staffUser.role) ||
-    settings.allowedUserIds.includes(staffUser.id)
+    staffUser.role !== "TEACHER" &&
+    (staffUser.role === "SYSTEM_ADMIN" || settings.allowedUserIds.includes(staffUser.id))
   );
+}
+
+export function mayUseChat(
+  settings: Pick<ChatSettingsValues, "allowedUserIds">,
+  staffUser: ChatPerson,
+): boolean {
+  return staffUser.isEnabled && hasChatGrant(settings, staffUser);
+}
+
+export async function mayUseChatOnHome(person: ChatPerson): Promise<boolean> {
+  const { db } = await import("@lazuli/db");
+  const settings = await db.chatSettings.findUnique({
+    where: { id: SINGLETON },
+    select: { allowedUserIds: true },
+  });
+  return mayUseChat(settings ?? DEFAULT_CHAT_SETTINGS, person);
 }
 
 export async function lockChatBudget(db: Pick<Context["db"], "$executeRaw">): Promise<void> {

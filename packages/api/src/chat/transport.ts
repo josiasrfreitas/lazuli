@@ -52,7 +52,11 @@ function refuse(refusal: ChatRefusal, status: number): Response {
   return Response.json(refusal, { status });
 }
 
-function limitRefusal(state: ChatLimitState & { blockedBy: "week" | "month" }): Response {
+function limitRefusal(
+  state: ChatLimitState & { blockedBy: "week" | "month" },
+  systemAdmin: boolean,
+): Response {
+  if (state.blockedBy === "month" && !systemAdmin) return unavailable();
   const meter = state.blockedBy === "week" ? state.week : state.month;
   return refuse(
     {
@@ -76,10 +80,6 @@ type ChatQuestion = {
   sessionId: string | undefined;
 };
 
-// Remove this restriction deliberately when the product leaves the laboratory.
-function mayUseChatLaboratory(user: NonNullable<Context["staffUser"]>): boolean {
-  return user.role === "SYSTEM_ADMIN";
-}
 function unavailable(): Response {
   return Response.json(
     { code: "CHAT_NOT_CONFIGURED", message: "O chat ainda não está configurado neste ambiente." },
@@ -91,12 +91,6 @@ export function createChatResponder(
 ): (context: Context, request: Request) => Promise<Response> {
   return async (context, request) => {
     if (!context.staffUser) return new Response(null, { status: HTTP_UNAUTHORIZED });
-    if (!mayUseChatLaboratory(context.staffUser))
-      return refuse(
-        { code: "CHAT_NOT_ENABLED", message: "O chat não está habilitado para o seu perfil." },
-        HTTP_FORBIDDEN,
-      );
-    if (!dependencies.isConfigured()) return unavailable();
     const gate: ChatGate = {
       dependencies,
       staffUser: context.staffUser,
@@ -144,7 +138,8 @@ async function beginAnswer({
       { message: "Não foi possível reservar o uso do chat." },
       { status: HTTP_SERVICE_UNAVAILABLE },
     );
-  if (turn && "blocked" in turn) return limitRefusal(turn.blocked);
+  if (turn && "blocked" in turn)
+    return limitRefusal(turn.blocked, gate.staffUser.role === "SYSTEM_ADMIN");
   if (turn === null)
     return refuse(
       { code: "CHAT_SESSION_FORBIDDEN", message: "Esta conversa pertence a outra pessoa." },
@@ -186,8 +181,6 @@ type ChatGate = {
 
 /** Every check before a model call except the session's owner; a refusal is the response. */
 async function admit(gate: ChatGate, request: Request): Promise<Response | Admitted> {
-  const asked = await readQuestion(request);
-  if (asked instanceof Response) return asked;
   const settings = await gate.store.readSettings();
   if (!mayUseChat(settings, gate.staffUser))
     return refuse(
@@ -195,6 +188,9 @@ async function admit(gate: ChatGate, request: Request): Promise<Response | Admit
       HTTP_FORBIDDEN,
     );
 
+  if (!gate.dependencies.isConfigured()) return unavailable();
+  const asked = await readQuestion(request);
+  if (asked instanceof Response) return asked;
   const modelId = resolveModel(gate.dependencies, { ...settings, asked: asked.modelId });
   if (!modelId) return unavailable();
   const model = gate.dependencies.createModel(modelId, settings.shareTraffic);

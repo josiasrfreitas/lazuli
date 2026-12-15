@@ -49,7 +49,7 @@ async function askAs(
   return { status: response.status, body, modelCalls: model.doStreamCalls.length };
 }
 
-void it("keeps the laboratory exclusive to SYSTEM_ADMIN even with a teacher id, before any model call", async () => {
+void it("rejects anonymous, unlisted and teacher access, before any model call", async () => {
   const defaults = memoryChatStore();
   const anonymous = await askAs(null, defaults);
   assert.equal(anonymous.status, 401);
@@ -59,7 +59,7 @@ void it("keeps the laboratory exclusive to SYSTEM_ADMIN even with a teacher id, 
   for (const role of ["COORDINATOR", "SECRETARY"] as const) {
     const result = await askAs(
       { ...ADMIN_FIXTURE, role },
-      memoryChatStore({ allowedRoles: [role], allowedUserIds: [ADMIN_FIXTURE.id] }),
+      memoryChatStore({ allowedRoles: [role] }),
     );
     assert.equal(result.status, 403);
     assert.equal(result.modelCalls, 0);
@@ -102,8 +102,9 @@ void it("keeps sessions, the daily allowance and the chat setting for SYSTEM_ADM
     const caller = createCaller(contextFor(staffUser));
     await assert.rejects(caller.chat.sessions({ staffUserId: SYSTEM_ADMIN.id }), { code });
     await assert.rejects(caller.chat.dailyAllowance(), { code });
+    await assert.rejects(caller.chat.people(), { code });
     await assert.rejects(caller.chat.readSettings(), { code });
-    await assert.rejects(caller.chat.saveSettings(settings), { code });
+    await assert.rejects(caller.chat.saveSettings({ ...settings, updatedAt: null }), { code });
   }
   await assert.rejects(createCaller(contextFor(null)).chat.myUsage(), { code: "UNAUTHORIZED" });
 });
@@ -195,7 +196,7 @@ void it("streams a tool failure to the interface as an error state and still ans
   );
 });
 
-void it("checks lab role and key before constructing a store or consuming invalid JSON", async () => {
+void it("checks access and configuration before consuming invalid JSON", async () => {
   const store = memoryChatStore();
   let reads = 0;
   store.readSettings = () => {
@@ -213,7 +214,7 @@ void it("checks lab role and key before constructing a store or consuming invali
     )(contextFor(staffUser), request);
     assert.equal(response.status, status);
     assert.equal(request.bodyUsed, false);
-    assert.equal(reads, 0);
+    assert.ok(reads > 0);
   }
 });
 
@@ -296,3 +297,31 @@ void it("measures only normalized questions while retaining the raw HTTP byte ce
   assert.equal(oversized.status, 413);
   assert.equal(store.turns.length, 3);
 });
+
+for (const role of ["ADMIN", "COORDINATOR", "SECRETARY", "SYSTEM_ADMIN", "TEACHER"] as const) {
+  void it(`checks pessoas escolhidas on status and each submit for ${role}`, async (testContext) => {
+    testContext.mock.property(process, "env", {});
+    const user = { ...ADMIN_FIXTURE, role };
+    const store = memoryChatStore({ allowedUserIds: [user.id] });
+    const db = {
+      chatSettings: { findUnique: () => Promise.resolve({ ...store.settings, updatedBy: null }) },
+    };
+    const caller = createCaller({ ...contextFor(user), db: db as object as Context["db"] });
+    const allowed = role !== "TEACHER";
+    const first = await askAs(user, store);
+    const status = await caller.chat.status();
+    const disabled = await askAs({ ...user, isEnabled: false }, store);
+    assert.equal(first.status, allowed ? 200 : 403);
+    assert.equal(status.mayUse, allowed);
+    assert.equal(disabled.status, 403);
+    store.settings.allowedUserIds = [];
+    const afterRemoval = await caller.chat.status();
+    assert.equal(afterRemoval.mayUse, role === "SYSTEM_ADMIN");
+    const response = await memoryResponder(
+      { createModel: () => scriptedChatModel([textStep("ok", USAGE)]) },
+      store,
+    )(contextFor(user), chatRequest({ question: QUESTION, sessionId: user.id }));
+    assert.equal(response.status, role === "SYSTEM_ADMIN" ? 200 : 403);
+    await response.text();
+  });
+}

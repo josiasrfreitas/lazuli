@@ -22,11 +22,12 @@ function render(client: QueryClient, body: ReactElement): string {
   return renderToStaticMarkup(provided(client, body));
 }
 
-function home(role: StaffRole): ReactElement {
+function home(role: StaffRole, mayUseChat: boolean): ReactElement {
   return (
     <Landing
       arriving={false}
       person={{
+        mayUseChat,
         personId: "fixture",
         name: "Teste",
         role,
@@ -39,7 +40,7 @@ function home(role: StaffRole): ReactElement {
 
 async function served(role: StaffRole): Promise<string> {
   const client = new QueryClient();
-  const stream = await renderToReadableStream(provided(client, home(role)));
+  const stream = await renderToReadableStream(provided(client, home(role, true)));
   await stream.allReady;
   const html = await new Response(stream).text();
   client.clear();
@@ -48,7 +49,7 @@ async function served(role: StaffRole): Promise<string> {
 
 function landing(role: StaffRole): string {
   const client = new QueryClient();
-  const html = render(client, home(role));
+  const html = render(client, home(role, false));
   client.clear();
   return html;
 }
@@ -81,6 +82,15 @@ void it("opens the conversation in place while the server decides about the chat
     /<button[^>]*data-waiting="true"[^>]*disabled|<button[^>]*disabled[^>]*data-waiting="true"/u,
   );
   assert.match(html, /data-model-loading/u);
+});
+
+void it("opens the conversation for pessoas escolhidas while status loads", async () => {
+  for (const role of ["ADMIN", "COORDINATOR", "SECRETARY"] as const) {
+    const html = await served(role);
+    assert.match(html, /Conversa/u);
+    assert.match(html, /Visão geral/u);
+    assert.match(html, /<textarea/u);
+  }
 });
 
 void it("shows no view selector to who has no chat", () => {
