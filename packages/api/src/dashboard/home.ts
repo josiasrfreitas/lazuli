@@ -48,7 +48,7 @@ type HomeBusiness = {
   months: Analytics["months"];
 };
 const YEAR_LENGTH = 4;
-const REPORT_MONTHS = 6;
+const REPORT_MONTHS = 12;
 const CONTRACT_REPORT_MONTHS = 8;
 const logger = createServiceLogger("web");
 export async function readAdminHome({
@@ -146,12 +146,16 @@ export async function readHomeBusiness({
   requestId?: string | undefined;
 }): Promise<HomeBusiness> {
   const requestLogger = logger.child({ request_id: requestId, procedure: "dashboard.business" });
-  const period = homePeriod(now, { requestedMonth });
+  const period = homePeriod(now, { requestedMonth, seriesMonths: REPORT_MONTHS });
   const [analytics, comparison] = await Promise.all([
     withCheckpoint(requestLogger, {
       checkpoint: "business_analytics",
       action: () =>
-        readAnalytics(database, { year: Number(period.month.slice(0, YEAR_LENGTH)), now }),
+        readAnalytics(database, {
+          year: Number(period.month.slice(0, YEAR_LENGTH)),
+          months: period.months,
+          now,
+        }),
     }),
     withCheckpoint(requestLogger, {
       checkpoint: "business_comparison",
@@ -178,6 +182,6 @@ export async function readHomeBusiness({
     receivedSeries: comparison.received,
     previousReceivedCents: comparison.previousReceivedCents,
     agreements: comparison.agreements,
-    months: analytics.months.filter((row) => row.month <= period.month).slice(-REPORT_MONTHS),
+    months: analytics.months,
   };
 }
