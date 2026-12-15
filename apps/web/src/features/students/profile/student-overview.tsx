@@ -182,10 +182,7 @@ function CurrentSummary({
     <EnrollmentFrame
       arrival={arrival}
       title={
-        <Link
-          href={`/turmas/${row.class.id}?voltar=${back}`}
-          title={copyPt.openClass}
-        >
+        <Link href={`/turmas/${row.class.id}?voltar=${back}`} title={copyPt.openClass}>
           {stage?.stage ?? copyPt.stageTbd}
           <ArrowUpRight aria-hidden="true" />
         </Link>
