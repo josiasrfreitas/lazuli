@@ -77,6 +77,7 @@ export function demoDemand(period: Period | undefined): Demand[] {
       label: "Foundations",
       waiting: 8,
       unspecified: 1,
+      waitingPpt: 0,
       ...(current
         ? { ppt: 6, regularReferral: 3, direct: 2 }
         : { ppt: 3, regularReferral: 1, direct: 1 }),
@@ -86,6 +87,7 @@ export function demoDemand(period: Period | undefined): Demand[] {
       label: "Elementary",
       waiting: 5,
       unspecified: 0,
+      waitingPpt: 0,
       ppt: 2,
       regularReferral: 1,
       direct: 1,
@@ -95,6 +97,7 @@ export function demoDemand(period: Period | undefined): Demand[] {
       label: "Intermediate",
       waiting: 2,
       unspecified: 1,
+      waitingPpt: 0,
       ppt: 0,
       regularReferral: 0,
       direct: 0,

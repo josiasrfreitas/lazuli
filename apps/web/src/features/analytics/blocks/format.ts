@@ -46,6 +46,10 @@ export function axisMonth(month: string): string {
   return month.endsWith("-01") ? `${name}/${yearOf(month).slice(-YEAR_DIGITS)}` : name;
 }
 
+/** Every tick with its year, for a window longer than one year. */
+export const axisMonthYear = (month: string): string =>
+  `${monthShort(month)}/${yearOf(month).slice(-YEAR_DIGITS)}`;
+
 /** "15/12" from a civil date. */
 export function dayMonth(date: string): string {
   const [, month, day] = date.split("-");

@@ -17,7 +17,7 @@ import {
 import copyPt from "../../../../i18n/pt";
 import { formatMessage } from "../../../../i18n/format-message";
 import { drawIn, useChartMotion } from "../../../catalog-blocks/use-motion";
-import { axisMoney, axisMonth, dayMonth, monthYear, reais } from "../format";
+import { axisMoney, axisMonth, axisMonthYear, dayMonth, monthYear, reais } from "../format";
 import styles from "../blocks.module.css";
 
 /*
@@ -53,6 +53,8 @@ const NEGATIVE = "var(--destructive)";
 const FONT_SIZE = 12;
 const AXIS_WIDTH = 56;
 const TICKS = 4;
+/** Past a year the same month comes twice, so every tick says its year. */
+const YEAR_MONTHS = 12;
 const MIN_TICK_GAP = 6;
 const LINE_WIDTH = 2.5;
 const DOT = 3;
@@ -209,7 +211,7 @@ export function MonthChart(props: MonthChartProps): ReactElement {
               minTickGap={MIN_TICK_GAP}
               padding={shape === "line" ? { left: 12, right: 12 } : { left: 0, right: 0 }}
               tick={tickStyle}
-              tickFormatter={axisMonth}
+              tickFormatter={rows.length > YEAR_MONTHS ? axisMonthYear : axisMonth}
               tickLine={false}
             />
             <YAxis
