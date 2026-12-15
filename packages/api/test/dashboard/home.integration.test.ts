@@ -1,3 +1,4 @@
+import { readCatalogExport } from "../../src/catalog/generate.js";
 import assert from "node:assert/strict";
 import { after, beforeEach, it } from "node:test";
 import { db, Prisma } from "@lazuli/db";
@@ -800,7 +801,7 @@ void it("leaves the contract queues out for a profile without contracts and keep
   });
 });
 
-void it("uses the named next semester during recess and counts reserved seats through opening day", async () => {
+void it("uses the named next semester during recess and projects reserved seats only before opening day", async () => {
   const catalog = await seedDashboardCatalog();
   await db.period.create({
     data: {
@@ -820,10 +821,24 @@ void it("uses the named next semester during recess and counts reserved seats th
       progressRecords: { create: { stageId: catalog.stageId, startDate: entryDate } },
     },
   });
-  for (const date of ["2083-12-19", "2084-01-01", "2084-02-01"]) {
+  const exported = await readCatalogExport(
+    { db, staffUser: { ...ADMIN, role: "SYSTEM_ADMIN" }, now: new Date("2083-12-19T03:00:00Z") },
+    { key: "fila_e_vagas", title: "Fila e vagas", chart: null },
+  );
+  assert.equal(
+    exported.rows.find((item) => item.estagio === TEST_PREFIX + "Stage")?.semestre,
+    TEST_PREFIX + "2084.1",
+  );
+  assert.ok(exported.columns.some((column) => column.name === "semestre"));
+  for (const [date, seats] of [
+    ["2083-12-19", 11],
+    ["2084-01-01", 11],
+    ["2084-02-01", 12],
+    ["2084-02-05", 11],
+  ] as const) {
     const rows = await caller(ADMIN, new Date(date + "T03:00:00Z")).dashboard.placementDemand();
     const row = rows.find((item) => item.stage === TEST_PREFIX + "Stage");
-    assert.equal(row?.seats, 11, date);
+    assert.equal(row?.seats, seats, date);
     assert.equal(row.semesterName, TEST_PREFIX + "2084.1");
   }
 });

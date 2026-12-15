@@ -361,6 +361,7 @@ export const PARITY_CASES: Readonly<Record<string, readonly ParityCase[]>> = {
       expected: async (caller) => {
         const result = await caller.dashboard.placementDemand();
         return result.map((record) => ({
+          semestre: record.semesterName ?? "Sem semestre cadastrado",
           estagio: record.stage,
           formato: record.format,
           fila: record.waiting,

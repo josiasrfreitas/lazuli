@@ -225,7 +225,9 @@ export const placementDemand = adminProcedure.query(({ ctx }) => {
  ), supply AS (
    SELECT c.shared_stage_id AS stage_id,c.format,greatest(0,c.capacity-count(DISTINCT e.student_id)) AS free
    FROM "Class" c JOIN target p ON p.id=c.semester_id
-   LEFT JOIN "Enrollment" e ON e.class_id=c.id AND e.deleted_at IS NULL AND e.entry_date<=p.end_date AND e.exit_reason IS DISTINCT FROM 'CORRECTION'
+   LEFT JOIN "Enrollment" e ON e.class_id=c.id AND e.deleted_at IS NULL AND e.entry_date<=CASE
+     WHEN p.start_date>${today}::date THEN p.end_date ELSE ${today}::date END
+     AND (p.start_date<=${today}::date OR e.exit_reason IS DISTINCT FROM 'CORRECTION')
      AND (e.exit_date IS NULL OR e.exit_date>greatest(p.start_date,${today}::date))
    WHERE c.deleted_at IS NULL AND c.status='ACTIVE'
    GROUP BY c.id
