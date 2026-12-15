@@ -30,25 +30,41 @@ type ChargeMonth = Omit<MonthlyAmounts, "receivedCents"> &
 type PaymentMonth = Pick<MonthlyAmounts, "month" | "receivedCents">;
 type Overdue = Pick<FinanceAnalytics, "overdueCents" | "overduePayers">;
 type Ledger = ReturnType<typeof ledgerQuery>;
-type Period = { year: number; asOf: string };
+type Period = { from: string; until: string; asOf: string };
 
 export async function readAnalytics(
   database: FinanceDatabase,
-  input: { year: number; now: Date },
+  input: { year: number; now: Date; months?: string[] },
 ): Promise<FinanceAnalytics> {
   const asOf = saoPauloDateOnly(input.now);
+  const months =
+    input.months ??
+    Array.from(
+      { length: MONTHS_IN_YEAR },
+      (_, index) => `${input.year}-${String(index + 1).padStart(2, "0")}`,
+    );
+  const end = new Date(months.at(-1) + "-01");
+  end.setUTCMonth(end.getUTCMonth() + 1);
+  const period = { asOf, from: months[0] + "-01", until: end.toISOString().split("T")[0]! };
   const ledger = ledgerQuery({ kysely: database.$kysely, businessDate: asOf, search: undefined });
-  const charges = await readChargeMonths(ledger, { year: input.year, asOf });
+  const charges = await readChargeMonths(ledger, period);
   const overdue = await readCurrentOverdue(ledger);
-  const payments = await readPaymentAnalytics(database, { year: input.year, asOf });
+  const payments = await readPaymentAnalytics(database, period);
   const aging = await readAging(ledger);
   return {
-    ...aggregateAnalytics({ year: input.year, asOf, charges, payments: payments.months, overdue }),
+    ...aggregateAnalytics({
+      year: input.year,
+      asOf,
+      months,
+      charges,
+      payments: payments.months,
+      overdue,
+    }),
     methods: payments.methods,
     aging,
   };
 }
-function readChargeMonths(ledger: Ledger, { year, asOf }: Period): Promise<ChargeMonth[]> {
+function readChargeMonths(ledger: Ledger, { from, until, asOf }: Period): Promise<ChargeMonth[]> {
   const monthKey = sql<string>`left("dueDate", 7)`;
   return ledger
     .selectFrom("ledger")
@@ -64,8 +80,8 @@ function readChargeMonths(ledger: Ledger, { year, asOf }: Period): Promise<Charg
       ),
     ])
     .where("status", "!=", "WAIVED")
-    .where("dueDate", ">=", `${year}-01-01`)
-    .where("dueDate", "<", `${year + 1}-01-01`)
+    .where("dueDate", ">=", from)
+    .where("dueDate", "<", until)
     .groupBy(monthKey)
     .execute();
 }
@@ -81,10 +97,10 @@ function readCurrentOverdue(ledger: Ledger): Promise<Overdue> {
 }
 async function readPaymentAnalytics(
   database: FinanceDatabase,
-  { year, asOf }: Period,
+  { from, until, asOf }: Period,
 ): Promise<{ months: PaymentMonth[]; methods: FinanceAnalytics["methods"] }> {
-  const start = new Date(`${year}-01-01T00:00:00.000Z`);
-  const end = new Date(`${year + 1}-01-01T00:00:00.000Z`);
+  const start = new Date(from);
+  const end = new Date(until);
   const movements = await database.$queryRaw<
     Array<{
       month: string;
@@ -167,11 +183,15 @@ async function readAging(ledger: Ledger): Promise<FinanceAnalytics["aging"]> {
 }
 function aggregateAnalytics({
   year,
+  months: keys,
   asOf,
   charges,
   payments,
   overdue,
-}: Period & {
+}: {
+  year: number;
+  months: string[];
+  asOf: string;
   charges: ChargeMonth[];
   payments: PaymentMonth[];
   overdue: Overdue;
@@ -183,8 +203,7 @@ function aggregateAnalytics({
     totals.settledMaturedCents += charge.settledMaturedCents;
   }
   for (const payment of payments) totals.receivedCents += payment.receivedCents;
-  const months = Array.from({ length: MONTHS_IN_YEAR }, (_unused, index) => {
-    const month = `${year}-${String(index + 1).padStart(2, "0")}`;
+  const months = keys.map((month) => {
     const charge = charges.find((row) => row.month === month);
     const payment = payments.find((row) => row.month === month);
     const row = {

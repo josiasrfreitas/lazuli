@@ -206,24 +206,33 @@ export const teachingActivity = adminProcedure.input(yearInput).query(async ({ c
 export const placementDemand = adminProcedure.query(({ ctx }) => {
   const today = saoPauloDateOnly(ctx.now ?? new Date());
   return ctx.db.$queryRaw<
-    { stage: string; format: string | null; waiting: number; seats: number }[]
+    {
+      semesterName: string | null;
+      stage: string;
+      format: string | null;
+      waiting: number;
+      seats: number;
+    }[]
   >`
- WITH demand AS (
+ WITH target AS (
+   SELECT id,name,start_date,end_date FROM "Semester"
+   WHERE deleted_at IS NULL AND end_date>=${today}::date
+   ORDER BY start_date,id LIMIT 1
+ ), demand AS (
    SELECT stage_id,format,count(*)::int AS waiting FROM "AdmissionCandidate"
    WHERE deleted_at IS NULL AND status='WAITING' AND allocation_pending_at IS NOT NULL
    GROUP BY stage_id,format
  ), supply AS (
    SELECT c.shared_stage_id AS stage_id,c.format,greatest(0,c.capacity-count(DISTINCT e.student_id)) AS free
-   FROM "Class" c JOIN "Semester" p ON p.id=c.semester_id
-   LEFT JOIN "Enrollment" e ON e.class_id=c.id AND e.deleted_at IS NULL AND e.entry_date<=${today}::date
-     AND (e.exit_date IS NULL OR e.exit_date>${today}::date)
-   WHERE c.deleted_at IS NULL AND c.status='ACTIVE' AND p.deleted_at IS NULL
-     AND ${today}::date BETWEEN p.start_date AND p.end_date
+   FROM "Class" c JOIN target p ON p.id=c.semester_id
+   LEFT JOIN "Enrollment" e ON e.class_id=c.id AND e.deleted_at IS NULL AND e.entry_date<=p.end_date AND e.exit_reason IS DISTINCT FROM 'CORRECTION'
+     AND (e.exit_date IS NULL OR e.exit_date>greatest(p.start_date,${today}::date))
+   WHERE c.deleted_at IS NULL AND c.status='ACTIVE'
    GROUP BY c.id
  ), combined AS (
    SELECT stage_id,format,waiting,0 AS free FROM demand
    UNION ALL SELECT stage_id,format,0 AS waiting,free FROM supply
- ) SELECT coalesce(st.name,'Sem estágio definido') AS stage,x.format::text AS format,
+ ) SELECT (SELECT name FROM target) AS "semesterName",coalesce(st.name,'Sem estágio definido') AS stage,x.format::text AS format,
    sum(waiting)::int AS waiting,sum(free)::int AS seats FROM combined x LEFT JOIN "Stage" st ON st.id=x.stage_id
    GROUP BY st.id,st.name,x.format HAVING sum(waiting)>0 OR sum(free)>0 ORDER BY waiting DESC,stage,format`;
 });
