@@ -188,8 +188,7 @@ function projectModel({
   formulas: { name: string }[];
 }): ReturnType<typeof modelView> {
   const safe =
-    input.filters.length === 0 &&
-    !input.period &&
+    !input.filters.some((filter) => filter.column === "pagador") &&
     !columns.some((column) => column.identifiesPerson);
   const local = new Set([DAYS]);
   if (input.measures.includes(DAYS)) for (const formula of formulas) local.add(formula.name);
@@ -203,10 +202,23 @@ function projectModel({
         .map(({ name }) => name),
       ...formulas.map(({ name }) => name),
     ],
-    rows: safe ? modelClassRows(all) : [],
+    rows: safe
+      ? modelClassRows([...localOrder(input, all.slice(0, input.limit)), ...all.slice(input.limit)])
+      : [],
+    includeAllGroups: true,
     limit: input.limit,
     aggregated: safe,
   });
+  if (!safe && !input.filters.some((filter) => filter.column === "pagador")) {
+    model.withheld = all.length;
+    model.totals = Object.fromEntries(
+      metrics.flatMap(({ name, aggregation }) => {
+        if (local.has(name) || (aggregation !== "sum" && aggregation !== "count")) return [];
+        const values = all.map((row) => row[name]).filter((value) => typeof value === "number");
+        return values.length > 0 ? [[name, values.reduce((sum, value) => sum + value, 0)]] : [];
+      }),
+    );
+  }
   if (input.pending && input.pending.unavailable.length > 0)
     model.unavailable = input.pending.unavailable;
   return model;

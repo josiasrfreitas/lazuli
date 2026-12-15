@@ -48,6 +48,7 @@ export function useTableSort(): { sort: TableBlock["sortBy"]; onSort: (column: s
 }
 
 type BlockTableProps = {
+  notes?: Record<string, string | undefined>;
   block: TableBlock;
   formatCell?: (cell: Parameters<typeof formatValue>[0], column: string) => ReactNode;
   onSort?: (name: string) => void;
@@ -56,6 +57,7 @@ type BlockTableProps = {
 };
 
 export function BlockTable({
+  notes,
   block,
   formatCell = formatValue,
   onSort,
@@ -79,6 +81,7 @@ export function BlockTable({
                 <TableHead
                   className={cn(
                     NUMERIC.has(column.type) && "text-right",
+                    notes?.[column.name] && "min-w-40 align-top [&_button]:h-auto",
                     column === pinned &&
                       column.type === "category" &&
                       "sticky left-0 z-10 border-b border-border bg-card",
@@ -96,7 +99,14 @@ export function BlockTable({
                     : {})}
                   key={column.name}
                 >
-                  {column.label}
+                  {notes?.[column.name] ? (
+                    <span className="block max-w-48 whitespace-normal py-1">
+                      {column.label}
+                      <span className="block text-micro font-normal">{notes[column.name]}</span>
+                    </span>
+                  ) : (
+                    column.label
+                  )}
                 </TableHead>
               ))}
             </TableRow>

@@ -16,7 +16,7 @@ under the person's permissions. Use only local fixtures until the conditions bel
 
 Allow the web process to send the question and permitted results to the provider and stream
 the answer over the same HTTP request. The person can read the answer as it arrives. A job
-queue would require a second channel to deliver that interaction. Limit each answer to three
+queue would require a second channel to deliver that interaction. Limit each answer to five
 model steps with at most 800 output tokens per step. A disconnect can leave the bounded
 stream finishing on the server so usage is accounted for. Never schedule background retries.
 Scheduled work, bulk processing and exports still cross the worker boundary under 0003.
@@ -31,8 +31,8 @@ unavailable state when the school budget runs out. Only SYSTEM_ADMIN sees the mo
 and renewal date.
 
 A transaction serializes admission against other reservations and settings changes. It reserves
-three steps at the chosen price, each budgeting 22,000 input tokens including framing and
-800 output tokens. The integration rejects serialized inputs above 20,000 UTF-8 bytes, including the listing. The third step can correct an invalid presentation only when no query reformulation was used. Each
+five steps at the chosen price, each budgeting 22,000 input tokens including framing and
+800 output tokens. The integration rejects serialized inputs above 20,000 UTF-8 bytes, including the listing. Presentation repair shares the same request budget. Each
 completed step updates one cumulative usage row, replacing that step's reservation with reported
 cost. The reserved maximum is an estimate from the local price table. Provider billing can
 differ because prices and token accounting, including the allowance for framing, can change.
@@ -58,7 +58,7 @@ PostgreSQL read-only transactions using the transaction client supplied by
 [withChatToolRead](../../packages/api/src/chat/tool-read.ts). Session, message, tool-call
 and usage bookkeeping runs outside these transactions.
 
-The provider receives the new question, up to six previous turns of text from the person's
+The provider receives the new question, up to six previous turns of text and authorized aggregate evidence from the person's
 stored session, instructions, the allowed listing and each query's `forModel` projection.
 User questions and conversation text are not redacted.
 
@@ -90,7 +90,7 @@ provider retention or prevent training on an incorrectly configured project.
 
 The model has no authority. The server derives capabilities from the authenticated identity
 and validates arguments to the single catalog tool, `consultar`. Even a hostile model cannot
-expand the listing, change identity or write school records. Claim the single read atomically before
+expand the listing, change identity or write school records. Claim each step’s read atomically before
 awaiting it, and keep PostgreSQL read-only enforcement independent of the prompt.
 
 ### Amendment of 2026-12-14
@@ -101,9 +101,24 @@ an unknown measure or one incompatible with a fact, a missing required axis, inv
 axes or a requested limit above 500 groups. Only a completed pre-read rejection can release
 the claim for a corrected request. Audit both attempts using structure only. Send the closed
 catalog reason without rejected arguments and render the corrected table locally or show the
-final closed reason. Keep the three-request ceiling and skip presentation repair after a retry.
+final closed reason. An analytical correction shares the provider budget below.
 Permission and privacy refusals, personal filters, execution failures and a result exceeding
 500 groups after the read are terminal. Parallel calls never gain a second read.
+
+### Amendment of 2026-12-15
+
+The owner requested analysis before publication. A single cut can be insufficient, so allow
+three sequential successful fact reads, one structural correction and a final decision within
+five provider requests and the same two-minute timeout. Reserve all five before admission.
+After each success, send the permitted aggregate view, never the draft or rejected arguments.
+The model chooses the cuts to show and may answer in text alone. Server labels, numerical
+validation and duplicate suppression apply before publication. If review fails, keep the
+last valid cut and a neutral explanation. The fixed catalog retains its block protocol.
+
+The six-turn, 5,000-byte history now includes bounded aggregate evidence from the server
+in the existing tool-call JSON. Validate each plan again for the effective profile before
+reuse. Hide evidence from the session audit view. Personal filters remain terminal.
+See [0033](0033-camada-de-dados-para-agentes.md) for the projection.
 
 Three risks remain even within that boundary.
 

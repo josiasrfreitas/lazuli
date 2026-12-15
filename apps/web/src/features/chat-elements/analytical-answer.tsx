@@ -36,16 +36,8 @@ function formulaLabel(name: string): string {
   if (name === "variacao") return "Variação";
   return name.replaceAll("_", " ");
 }
-function title({ period }: OkResult, analysis: Analysis): string {
-  const metrics = analysis.measures.map((field) =>
-    field.name === "parcela.previsto" ? "Receita prevista" : field.label,
-  );
-  const axes = analysis.dimensions
-    .map((field) => field.label.toLocaleLowerCase("pt-BR"))
-    .join(" e ");
-  let range = analysis.measures.some((metric) => metric.name.startsWith("parcela."))
-    ? copyPt.chatAllDueDates
-    : "Sem filtro de período";
+function measureNote(period: OkResult["period"], name: string, asOf?: string): string {
+  let range = name.startsWith("parcela.") ? copyPt.chatAllDueDates : "Sem filtro de período";
   if (period.kind === "semester")
     range = [period.start, period.end]
       .map((value) => formatValue({ value, type: "date" }))
@@ -59,19 +51,44 @@ function title({ period }: OkResult, analysis: Analysis): string {
             compactMonth(period.from),
             compactMonth(period.to),
           );
-  if (analysis.measures.some((field) => field.name === "parcela.taxa_recebimento"))
+  if (name === "parcela.taxa_recebimento")
     range =
       period.kind === "none" ? copyPt.chatAllMatured : formatMessage(copyPt.chatPaidByToday, range);
+
+  if (name.startsWith("pagamento."))
+    range = period.kind === "none" ? "Todos os movimentos até hoje" : "Movimentos em " + range;
+  else if (
+    name.startsWith("parcela.") &&
+    name !== "parcela.taxa_recebimento" &&
+    period.kind !== "none"
+  )
+    range = "Vencimentos em " + range;
+  return asOf ? range.replace("hoje", formatValue({ value: asOf, type: "date" })) : range;
+}
+function title({ period }: OkResult, analysis: Analysis): string {
+  const metrics = analysis.measures.map((field) =>
+    field.name === "parcela.previsto" ? "Receita prevista" : field.label,
+  );
+  const axes = analysis.dimensions
+    .map((field) => field.label.toLocaleLowerCase("pt-BR"))
+    .join(" e ");
+  const range =
+    analysis.measures.length === 1
+      ? measureNote(period, analysis.measures[0]!.name, analysis.asOf)
+      : "";
   const cuts =
     analysis.cuts?.map((value) =>
       value === "pagador" ? "Pagador selecionado" : localRows([{ situacao: value }])[0]!.situacao,
     ) ?? [];
   return [
-    metrics.map((label, index) => (index ? label.toLocaleLowerCase("pt-BR") : label)).join(" e ") +
-      (axes ? " por " + axes : ""),
+    new Intl.ListFormat("pt-BR").format(
+      metrics.map((label, index) => (index ? label.toLocaleLowerCase("pt-BR") : label)),
+    ) + (axes ? " por " + axes : ""),
     range,
     ...cuts,
-  ].join(" · ");
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }
 function analyticalData(result: OkResult, analysis: Analysis): Result {
   const rows = localRows(result.rows).map((row) => {
@@ -93,7 +110,11 @@ function analyticalData(result: OkResult, analysis: Analysis): Result {
     rows,
     dimensions,
     measures: [
-      ...analysis.measures,
+      ...analysis.measures.map((field) =>
+        analysis.measures.length > 1
+          ? { ...field, note: measureNote(result.period, field.name, analysis.asOf) }
+          : field,
+      ),
       ...analysis.formulas.map(({ name, unit }) => ({
         name,
         unit,

@@ -1,3 +1,4 @@
+import { historyMessages } from "../../../src/chat/history.js";
 import { fixedResult } from "./fixed.js";
 import type { AppliedPeriod, Spec } from "../../../src/agent-data/index.js";
 import { acceptedRead, type Audit } from "./refusal.js";
@@ -82,9 +83,13 @@ export function conversation(options: Options): (question: string) => Promise<Tu
   });
   if (options.readTool) store.readTool = options.readTool;
   const respond = memoryResponder({ createModel }, store);
-  const history: { role: "user" | "assistant"; content: string }[] = [];
+  const history: Parameters<typeof historyMessages>[0] = [];
   store.startTurn = () =>
-    Promise.resolve({ sessionId: MEMORY_SESSION_ID, messageId: "eval", history });
+    Promise.resolve({
+      sessionId: MEMORY_SESSION_ID,
+      messageId: "eval",
+      history: historyMessages(history, staff("SYSTEM_ADMIN")),
+    });
   return async (question: string) => {
     let plan: Plan | undefined;
     store.dataset = (scope, input) => {
@@ -109,8 +114,8 @@ export function conversation(options: Options): (question: string) => Promise<Tu
     const fixed = plan ? undefined : projectFixed(chunks, { record, results });
     const text = record?.text ?? "";
 
-    history.push({ role: "user", content: question });
-    if (text) history.push({ role: "assistant", content: text });
+    history.unshift({ role: "USER", text: question });
+    if (record) history.unshift({ role: "ASSISTANT", text, toolCalls: record.toolCalls });
     const answer: Answer = {
       plan,
       ...inspect(results, record),

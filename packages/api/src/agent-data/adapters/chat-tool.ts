@@ -206,7 +206,7 @@ const sort = closed({
 });
 export function chatSchema(
   access: StaffUser | undefined,
-  items: readonly CatalogEntry[],
+  { items, compact }: { items: readonly CatalogEntry[]; compact: boolean | undefined },
 ): Parameters<typeof import("ai").jsonSchema>[0] {
   const fixed = fixedRequest(access ? fixedItems(items) : items);
   if (!access) return closed({ pedido: fixed });
@@ -241,14 +241,20 @@ export function chatSchema(
             filters: {
               type: "array",
               maxItems: 2,
-              items: {
-                anyOf: [
-                  ...pendingFilters(access),
-                  ...(sources.some((entry) => entry.name === "rematricula") ? [renewalFilter] : []),
-                  ...(sources.some((entry) => entry.name === "pagamento") ? [methodFilter] : []),
-                  ...(sources.some((entry) => entry.name === "parcela") ? billingFilters : []),
-                ],
-              },
+              items: compact
+                ? compactFilter(sources)
+                : {
+                    anyOf: [
+                      ...pendingFilters(access),
+                      ...(sources.some((entry) => entry.name === "rematricula")
+                        ? [renewalFilter]
+                        : []),
+                      ...(sources.some((entry) => entry.name === "pagamento")
+                        ? [methodFilter]
+                        : []),
+                      ...(sources.some((entry) => entry.name === "parcela") ? billingFilters : []),
+                    ],
+                  },
             },
           }
         : {}),
@@ -304,4 +310,25 @@ function pendingFilters(access: StaffUser): ReturnType<typeof closed>[] {
       value: { type: "integer", minimum: 0 },
     }),
   ];
+}
+
+function compactFilter(
+  sources: ReturnType<typeof available>["sources"],
+): ReturnType<typeof closed> {
+  return closed({
+    column: choices([
+      "grupo",
+      "idade_faixa",
+      "urgencia",
+      "vencimento_mes",
+      "dias_abertos",
+      ...sources.flatMap(({ name }) => {
+        if (name === "parcela") return ["tipo_cobranca", "situacao", "pagador"];
+        if (name === "pagamento") return ["metodo"];
+        return name === "rematricula" ? ["situacao_rematricula"] : [];
+      }),
+    ]),
+    operator: choices(["eq", "gt"]),
+    value: { anyOf: [text, { type: "number" }] },
+  });
 }

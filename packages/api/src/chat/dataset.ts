@@ -1,10 +1,16 @@
+import { evidenceFor, type Reading } from "./evidence.js";
 import { z } from "zod";
 import { chatPeriod, closedMonths } from "./period.js";
 import { saoPauloDateOnly } from "@lazuli/domain";
 import type { rejection } from "../catalog/rejection.js";
 import type { StaffUser } from "../trpc/context.js";
 import { missingCapability } from "../catalog/run.js";
-import { type OnAggregate, executeChatDataset, factIndex } from "../agent-data/index.js";
+import {
+  validateFacts,
+  type OnAggregate,
+  executeChatDataset,
+  factIndex,
+} from "../agent-data/index.js";
 
 import type { JsonValue } from "../catalog/definition.js";
 import type { QueryOutputs } from "../catalog/model/query.js";
@@ -17,6 +23,7 @@ export type Plan = {
   access: StaffUser;
   read: Parameters<typeof executeChatDataset>[0]["read"];
   selected: boolean;
+  readings?: Reading[];
   rejected?: { issue: ReturnType<typeof rejection>; retryMessage: string };
   correcting?: boolean;
   calendarRead?: boolean;
@@ -63,6 +70,7 @@ export function datasetPlan(
           dataset({ staffUser: run.access, now: run.startedAt, onAggregate }, input)
       : undefined,
     selected: false,
+    readings: [],
   };
   return plan;
 }
@@ -100,7 +108,7 @@ export async function consultDataset(
 ): Promise<QueryOutputs> {
   plan.selected = true;
   if (!call.simulate) call = { ...call, input: await resolvePeriod(plan, call.input) };
-  return executeChatDataset(
+  const output = await executeChatDataset(
     {
       ...plan,
       onStructural(issue, retryMessage) {
@@ -109,4 +117,20 @@ export async function consultDataset(
     },
     call,
   );
+
+  const result = output.forInterface;
+  const request = validateFacts({ staffUser: plan.access, client: "chat" }, call.input);
+  const audit = call.calls.at(-1);
+  if (
+    result.status === "ok" &&
+    request &&
+    audit &&
+    plan.readings &&
+    !request.filters.some((filter) => filter.column === "pagador")
+  ) {
+    if (!result.analysis?.dimensions.length) request.groupBy = [];
+    const evidence = evidenceFor(request, { result, today: plan.today ?? "" });
+    plan.readings.push({ result, evidence, audit });
+  }
+  return output;
 }

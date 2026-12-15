@@ -239,9 +239,9 @@ void it("plans a single local dataset answer without forwarding private rows or 
       chunks
         .filter((chunk) => chunk.type === "data-catalog")
         .map((chunk) => chunk.data?.result?.status),
-      [undefined, undefined, "ok"],
+      ["ok"],
     );
-    assert.match(body, /"aggregate":\{"axes":\["Mês","Turma"\]/u);
+    assert.doesNotMatch(body, /"aggregate":/u);
     assert.ok(!chunks.some((chunk) => chunk.type === "data-blocks"));
     assert.equal(reads, 1);
     assert.equal(model.doStreamCalls.length, 1);
@@ -298,7 +298,7 @@ void it("logs a failed payer read as an error without changing its public refusa
     chunks
       .filter((chunk) => chunk.type === "data-catalog")
       .map((chunk) => chunk.data?.result?.status),
-    [undefined, "invalid"],
+    ["invalid"],
   );
   assert.match(JSON.stringify(chunks), /Consulta indisponível/u);
   const call = store.records.at(-1)?.toolCalls[0];
@@ -467,14 +467,11 @@ for (const reason of ["TimeoutError", "AbortError"]) {
       );
       assert.ok(execution instanceof Promise);
       const part = { type: "data-catalog", id: "1", data: { title: "Análise" } };
-      assert.deepEqual(writes, [part]);
+      assert.deepEqual(writes, []);
       controller.abort(new DOMException("cancelled", reason));
-      assert.deepEqual(writes, [
-        part,
-        { ...part, data: { ...part.data, result: { status: "error" } } },
-      ]);
+      assert.deepEqual(writes, [{ ...part, data: { ...part.data, result: { status: "error" } } }]);
       await assert.rejects(execution, { name: reason });
-      assert.equal(writes.length, 2);
+      assert.equal(writes.length, 1);
     },
   );
 }
@@ -483,9 +480,10 @@ void it("answers revenue and ticket by class, then by its professor locally", as
   const store = memoryChatStore();
   const measures = ["parcela.previsto", "parcela.ticket"];
   const model = scriptedChatModel(
-    ["turma", "professor"].map((axis) =>
+    ["turma", "professor"].flatMap((axis) => [
       datasetStep({ groupBy: [axis], measures, form: "table" }, USAGE),
-    ),
+      textStep("Veja a tabela.", USAGE),
+    ]),
   );
   const respond = memoryResponder({ createModel: () => model }, store);
   const { projectFacts, validateFacts } = await import("../../src/agent-data/index.js");
@@ -544,7 +542,7 @@ void it("reformulates an unknown path once and renders only the corrected local 
   assert.equal(reads, 1);
   assert.match(body, /Sem turma \(sem professor\)/u);
   assert.doesNotMatch(body, /unknown_axis/u);
-  assert.equal(model.doStreamCalls.length, 2);
+  assert.equal(model.doStreamCalls.length, 3);
   assert.doesNotMatch(JSON.stringify(model.doStreamCalls[1]), /segredo/u);
   assert.equal(store.records.at(-1)?.toolCalls[0]?.input["reformulated"], true);
   assert.match(JSON.stringify(model.doStreamCalls[1]), /rematricula.alunos com campanha/u);
@@ -645,7 +643,7 @@ void it("corrects an unknown measure without explicit facts before the only read
   );
   assert.match(await response.text(), /"analysis"/u);
   assert.equal(reads, 1);
-  assert.equal(model.doStreamCalls.length, 2);
+  assert.equal(model.doStreamCalls.length, 3);
   const prompt = JSON.stringify(model.doStreamCalls[1]);
   assert.match(prompt, /Medida/u);
   assert.doesNotMatch(prompt, /inexistente/u);
@@ -680,7 +678,7 @@ void it("corrects a malformed facts period once with the closed format and no hi
   );
   assert.match(await response.text(), /"analysis"/u);
   assert.equal(reads, 1);
-  assert.equal(model.doStreamCalls.length, 2);
+  assert.equal(model.doStreamCalls.length, 3);
   const prompt = JSON.stringify(model.doStreamCalls[1]?.prompt);
   assert.match(prompt, /Reformule fatos.*Período inválido.*from.*AAAA-MM.*to.*AAAA-MM/u);
   assert.doesNotMatch(
@@ -747,4 +745,139 @@ void it("reviews aggregate values before publication and drops unsupported sente
   assert.match(body, /366 mil/u);
   assert.doesNotMatch(body, /987\.654/u);
   assert.equal(store.records.at(-1)?.text, "A previsão é de R$ 366 mil.");
+});
+
+const financeCut = {
+  groupBy: [],
+  measures: ["parcela.previsto", "parcela.saldo"],
+  period: { from: "2026-11", to: "2026-11" },
+};
+function reviewedStore(): ReturnType<typeof memoryChatStore> {
+  const store = memoryChatStore();
+  store.dataset = async ({ staffUser }, input) => {
+    const { validateFacts, projectFacts } = await import("../../src/agent-data/index.js");
+    const request = validateFacts({ staffUser, client: "chat" }, input)!;
+    return projectFacts(request, [{ "parcela.previsto": 400, "parcela.saldo": 100 }]);
+  };
+  return store;
+}
+
+void it("reserves five requests for a structural correction, three reads and one publication", async () => {
+  const { remainingReservation, stepEstimate } = await import("../../src/chat/budget.js");
+  const store = reviewedStore();
+  const model = scriptedChatModel([
+    datasetStep({ ...financeCut, measures: ["unknown"] }, USAGE),
+    ...["09", "10", "11"].map((month) =>
+      datasetStep({ ...financeCut, period: { from: "2026-" + month, to: "2026-" + month } }, USAGE),
+    ),
+    textStep(
+      JSON.stringify({
+        show: ["2"],
+        text: "A diferença é de R$ 300. O saldo equivale a 25% do previsto.",
+      }),
+      USAGE,
+    ),
+  ]);
+  const response = await memoryResponder({ createModel: () => model }, store)(
+    systemAdminContext(),
+    chatRequest({ question: QUESTION }),
+  );
+  const body = await response.text();
+  assert.equal(model.doStreamCalls.length, 5);
+  assert.ok(model.doStreamCalls.every((step) => step.providerOptions?.openai?.store === false));
+  assert.equal(model.doStreamCalls.at(-1)?.tools, undefined);
+  assert.match(body, /R\$ 300/u);
+  assert.match(body, /25%/u);
+  assert.equal(body.match(/data-catalog/gu)?.length, 1);
+  const record = store.records.at(-1)!;
+  assert.equal(record.toolCalls.filter((call) => call.outcome === "ok").length, 3);
+  assert.equal(record.modelRequests, 5);
+  assert.equal(remainingReservation(record.prices!, 0), 5 * stepEstimate(record.prices!));
+  assert.equal(remainingReservation(record.prices!, 5), 0);
+});
+
+void it("keeps the last valid table and charges an interrupted review", async () => {
+  const store = reviewedStore();
+  const model = scriptedChatModel([datasetStep(financeCut, USAGE)]);
+  const response = await memoryResponder({ createModel: () => model }, store)(
+    systemAdminContext(),
+    chatRequest({ question: QUESTION }),
+  );
+  const body = await response.text();
+  assert.match(body, /Confira os dados/u);
+  assert.match(body, /data-catalog/u);
+  assert.doesNotMatch(body, /"type":"error"/u);
+  assert.equal(store.records.at(-1)?.unknownSteps, 1);
+});
+
+void it("keeps the authorized aggregate, suppresses subsets and honors explicit replay", async () => {
+  const { historyMessages } = await import("../../src/chat/history.js");
+  const store = reviewedStore();
+  const model = scriptedChatModel([
+    datasetStep(financeCut, USAGE),
+    textStep("Saldo de R$ 100.", USAGE),
+    ...[false, true].flatMap((repeat) => [
+      datasetStep({ ...financeCut, measures: ["parcela.saldo"] }, USAGE),
+      textStep(JSON.stringify({ show: ["1"], repeat, text: "Saldo de R$ 100." }), USAGE),
+    ]),
+  ]);
+  const respond = memoryResponder({ createModel: () => model }, store);
+  const ask = async (): Promise<string> => {
+    const response = await respond(systemAdminContext(), chatRequest({ question: QUESTION }));
+    return response.text();
+  };
+  assert.match(await ask(), /data-catalog/u);
+  const record = store.records.at(-1)!;
+  const rows = [{ role: "ASSISTANT", text: record.text, toolCalls: record.toolCalls }];
+  const history = historyMessages(rows, SYSTEM_ADMIN);
+  assert.match(JSON.stringify(history), /400/u);
+  assert.deepEqual(historyMessages(rows, chatAccessFor(SYSTEM_ADMIN, "operations")), []);
+  const start = store.startTurn;
+  store.startTurn = async (turn) => {
+    const state = await start(turn);
+    return state && { ...state, history };
+  };
+  assert.doesNotMatch(await ask(), /data-catalog/u);
+  assert.match(await ask(), /data-catalog/u);
+});
+
+void it("keeps person rows out of review and history across two fixture populations", async () => {
+  const { historyMessages } = await import("../../src/chat/history.js");
+  const copies = [];
+  for (const name of ["Fixture A", "Fixture B"]) {
+    const store = memoryChatStore();
+    store.dataset = async ({ staffUser }, raw) => {
+      const { validateFacts, projectFacts } = await import("../../src/agent-data/index.js");
+      return projectFacts(
+        validateFacts({ staffUser, client: "chat" }, raw)!,
+        [0, 1].map((index) => ({
+          professor: name + index,
+          professor_id: name + index,
+          "parcela.previsto": name === "Fixture A" ? 100 : 200 * index,
+        })),
+      );
+    };
+    const model = scriptedChatModel([
+      datasetStep({ groupBy: ["professor"], measures: ["parcela.previsto"] }, USAGE),
+      textStep("São R$ 200.", USAGE),
+    ]);
+    const response = await memoryResponder({ createModel: () => model }, store)(
+      systemAdminContext(),
+      chatRequest({ question: QUESTION }),
+    );
+    const body = await response.text();
+    assert.ok(body.includes(name));
+    assert.match(body, /detalhes estão na tabela/u);
+    const record = store.records.at(-1)!;
+    const history = historyMessages(
+      [{ role: "ASSISTANT", text: record.text, toolCalls: record.toolCalls }],
+      SYSTEM_ADMIN,
+    );
+    const copy = JSON.stringify([model.doStreamCalls[1]?.prompt, history]);
+    assert.match(copy, /withheld/u);
+    assert.match(copy, /200/u);
+    assert.doesNotMatch(copy, /Fixture|professor_id/u);
+    copies.push(copy);
+  }
+  assert.equal(copies[0], copies[1]);
 });

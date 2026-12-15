@@ -1,0 +1,123 @@
+import type { ModelMessage } from "ai";
+import {
+  calendarMonths,
+  validateFacts,
+  type CatalogResult,
+  type FactRequest,
+  type JsonValue,
+  type Row,
+} from "../agent-data/index.js";
+import type { StaffUser } from "../trpc/context.js";
+import type { ChatToolCallRecord } from "./store.js";
+
+type Success = Extract<CatalogResult, { status: "ok" }>;
+export type Evidence = {
+  request: FactRequest;
+  today: string;
+  displayed: boolean;
+  fields: { name: string; label: string; unit: string; scope: string }[];
+  axes: { name: string; label: string }[];
+  totals: Record<string, number>;
+  rows: Row[];
+  omitted: number;
+  withheld: number;
+};
+export type Reading = { result: Success; evidence: Evidence; audit: ChatToolCallRecord };
+
+function scope(name: string): string {
+  if (name === "parcela.taxa_recebimento") return "vencimentos até hoje, pagamentos até hoje";
+  if (name.startsWith("parcela.")) return "vencimentos inclusive futuros";
+  if (name.startsWith("pagamento.")) return "data da entrada";
+  return "período solicitado ou base completa conforme a medida";
+}
+
+export function evidenceFor(
+  request: FactRequest,
+  { result, today }: { result: Success; today: string },
+): Evidence {
+  const { model, analysis } = result;
+  const rows = model.rows ?? [];
+  return {
+    request,
+    today,
+    displayed: false,
+    axes: analysis?.dimensions.map(({ name, label }) => ({ name, label })) ?? [],
+    fields: [
+      ...(analysis?.measures ?? []).map(({ name, label, unit }) => ({
+        name,
+        label,
+        unit,
+        scope: scope(name),
+      })),
+      ...(analysis?.formulas ?? []).map(({ name, formula, unit }) => ({
+        name,
+        label: formula,
+        unit,
+        scope: "cálculo",
+      })),
+    ],
+    totals:
+      model.totals ??
+      Object.fromEntries(
+        model.columns.flatMap((field) =>
+          field.name && field.sum !== undefined ? [[field.name, field.sum]] : [],
+        ),
+      ),
+    rows,
+    omitted: model.rowCount - rows.length,
+    withheld: model.withheld ?? 0,
+  };
+}
+
+export const RESULT_BYTES = 4000;
+export function fitEvidence(value: Evidence, bytes = RESULT_BYTES): Evidence {
+  const fitted = { ...value, rows: [] as Row[], omitted: value.omitted + value.rows.length };
+  let remaining = bytes - Buffer.byteLength(JSON.stringify(fitted));
+  for (const row of value.rows) {
+    remaining -= Buffer.byteLength(JSON.stringify(row)) + 1;
+    if (remaining < 0) break;
+    fitted.rows.push(row);
+    fitted.omitted--;
+  }
+  return fitted;
+}
+
+export function historyEvidence(messages: ModelMessage[]): Evidence[] {
+  return messages.flatMap((message) => {
+    if (
+      message.role !== "assistant" ||
+      typeof message.content !== "string" ||
+      !message.content.startsWith('{"evidence":')
+    )
+      return [];
+    const parsed = JSON.parse(message.content) as { evidence: Evidence[] };
+    return parsed.evidence;
+  });
+}
+
+export function authorizedEvidence(value: string, access: StaffUser): Evidence | null {
+  try {
+    const data = JSON.parse(value) as Evidence;
+    const request = validateFacts({ staffUser: access, client: "chat" }, data.request as JsonValue);
+    return request ? { ...data, request } : null;
+  } catch {
+    return null;
+  }
+}
+
+function cut(request: FactRequest): string {
+  return JSON.stringify({
+    axes: request.groupBy.toSorted(),
+    period: request.period ? calendarMonths(request.period) : null,
+    filters: request.filters.toSorted((left, right) => left.column.localeCompare(right.column)),
+    expressions: request.expressions,
+  });
+}
+export function alreadyShown(next: Evidence, previous: Evidence[]): boolean {
+  return previous.some(
+    (item) =>
+      item.displayed &&
+      cut(item.request) === cut(next.request) &&
+      next.request.measures.every((name) => item.request.measures.includes(name)),
+  );
+}

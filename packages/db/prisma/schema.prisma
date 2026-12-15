@@ -2779,9 +2779,8 @@ model ChatSession {
 }
 
 /// One message of a session, in order. The record keeps what was asked, what was answered and
-/// which queries ran, never the data: tool results (neither the rows the interface draws nor the
-/// aggregate the model reads) are not stored. Reopening a conversation must run the queries again
-/// under the permissions the person has at that time.
+/// which queries ran. Only permission-checked aggregate evidence may accompany a tool call.
+/// The local rows used to draw a table are never persisted here.
 model ChatMessage {
   id        String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   createdAt DateTime        @default(now()) @map("created_at") @db.Timestamptz
@@ -2800,7 +2799,7 @@ model ChatMessage {
   @@unique([sessionId, position])
 }
 
-/// A tool call made for an assistant message: what was asked and how it ended, never its result.
+/// A tool call made for an assistant message: what was asked, its outcome and bounded model evidence.
 model ChatToolCall {
   id        String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   createdAt DateTime            @default(now()) @map("created_at") @db.Timestamptz
@@ -2811,7 +2810,7 @@ model ChatToolCall {
   /// 0-based call order within the message.
   position  Int
   toolName  String              @map("tool_name")
-  /// Tool arguments as the model produced them.
+  /// Server-generated audit fields and optional sanitized aggregate memory.
   input     Json
   /// The restricted data class the tool exposes, or null when it reads nothing restricted.
   dataClass String?             @map("data_class")

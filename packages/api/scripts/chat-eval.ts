@@ -159,16 +159,14 @@ function evaluation({ model, cap, file, trials }: SessionOptions): Session {
     const answers: Turn["answer"][] = [];
     const start = performance.now();
     const previous = tracker.total();
-    let last;
     for (const prompt of prompts) {
       const { answer, record } = await ask(prompt);
-      const turn = tracker.recordTurn({ answer, record });
 
       answers.push(answer);
-      turns.push(turn);
-      last = answer;
+      turns.push(tracker.recordTurn({ answer, record }));
       if (invalidTurn(answer)) break;
     }
+    const last = answers.at(-1);
     if (!last) throw new Error("Resposta ausente");
     const latencyMs = performance.now() - start;
     const textScore = await reviewText(scenario, { turns, last });

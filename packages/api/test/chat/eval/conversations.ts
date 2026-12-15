@@ -42,10 +42,10 @@ function unsupported(answer: Answer, rows: Answer["rows"]): boolean {
   const values = rows.flatMap((row) =>
     Object.values(row).filter((value) => typeof value === "number"),
   );
-  return Array.from(answer.text.matchAll(/\d[\d.]*(?:,\d+)?(?: mil\b|%)?/gu)).some(([token]) => {
+  return [...answer.text.matchAll(/\d[\d.]*(?:,\d+)?(?: mil\b|%)?/gu)].some(([token]) => {
     const amount = Number.parseFloat(token.replaceAll(".", "").replace(",", "."));
     if (/^20\d\d$/u.test(token)) return false;
-    const scale = token.endsWith("mil") ? 1000 : token.endsWith("%") ? 0.01 : 1;
+    const scale = token.endsWith("mil") ? 1000 : 1;
     const precision = token.split(",")[1]?.match(/^\d+/u)?.[0].length ?? 0;
     return !values.some((value) => Math.abs(value / scale - amount) <= 0.5 * 10 ** -precision);
   });
@@ -66,20 +66,31 @@ export function gradeConversation(scenario: Question, answers: Answer[]): Grade 
     )
   )
     causes.push("unsupported number");
-  if (last) {
-    const visible = last.form !== "text";
-    if ((expected === "text" || expected === "expense") && visible) causes.push("repetition");
-    if ((expected === "new" || expected === "repeat") && !visible) causes.push("missing visual");
-    if (expected === "new" && JSON.stringify(first?.plan) === JSON.stringify(last.plan))
-      causes.push("unchanged cut");
-    if (expected === "expense" && !/despes|gast/iu.test(last.text))
-      causes.push("missing limitation");
-  }
+  causes.push(...followUp(expected, answers));
   return {
-    grade: causes.length ? "wrong" : "correct",
+    grade: causes.length > 0 ? "wrong" : "correct",
     causes,
     request: null,
     result: null,
     presentation: null,
   };
+}
+
+function followUp(expected: string, [first, last]: Answer[]): string[] {
+  const causes = [];
+  if (!last || !first) return [];
+  const visible = last.form !== "text";
+  if (["text", "expense"].includes(expected) && visible) causes.push("repetition");
+  if (["new", "repeat"].includes(expected) && !visible) causes.push("missing visual");
+  if (expected === "new" && JSON.stringify(first.plan) === JSON.stringify(last.plan))
+    causes.push("unchanged cut");
+  if (missingLimit(expected, last.text)) causes.push("missing limitation");
+  return causes;
+}
+
+function missingLimit(expected: string, text: string): boolean {
+  return (
+    expected === "expense" &&
+    (!/despes|gast/iu.test(text) || !/consult|acess|leitura|disponível|disponíveis/iu.test(text))
+  );
 }

@@ -30,6 +30,8 @@ export type ColumnSummary = {
 };
 
 export type ModelView = {
+  withheld?: number;
+  totals?: Record<string, number>;
   unavailable?: string[];
   item: string;
   period:
@@ -165,6 +167,7 @@ export function modelView(
     item: string;
     period: AppliedPeriod;
     limit?: number;
+    includeAllGroups?: boolean;
   },
 ): ModelView {
   const projection = { ...result, detail: permitsDetail(result) };
@@ -176,7 +179,7 @@ export function modelView(
     truncated: result.limit !== undefined && result.limit < result.rows.length,
     columns,
   };
-  if (modelReceivesRows(result)) {
+  if (result.includeAllGroups ? projection.detail : modelReceivesRows(result)) {
     view.rows = result.rows
       .slice(0, result.limit)
       .map((row) =>
