@@ -139,11 +139,21 @@ void it("preserves the server's actionable financial rejection", () => {
   );
 });
 
-void it("keeps two deferred book slots when enrolling a new student for one year", () => {
-  const books = [
-    { stageId: fields.materialStageIds, acquisitionSemester: 1 },
-    { stageId: null, acquisitionSemester: null },
-  ];
+void it("enrolls a new student for one year with a charge for each book", () => {
+  const stageIds = [fields.materialStageIds, "00000000-0000-4000-8000-000000000005"];
+  const books = stageIds.map((stageId) => ({
+    stageId,
+    acquisitionSemester: null,
+    acquisition: {
+      stageIds: [stageId],
+      category: "ADULT",
+      payment: "CASH",
+      installmentCount: 1,
+      quoteVersion: fields.materialQuoteVersion,
+      expectedTotalCents: 73440,
+      schedule: [{ externalInstallments: 1 }],
+    },
+  }));
   const result = studentContractInput({
     fields: { ...fields, materialBooks: JSON.stringify(books) },
     student,

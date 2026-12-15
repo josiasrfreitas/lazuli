@@ -1,0 +1,122 @@
+import { JSDOM } from "jsdom";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, type ReactElement } from "react";
+import superjson from "superjson";
+
+// Installed before React DOM is loaded, which is why it is imported on demand below.
+const dom = new JSDOM("<body></body>", { pretendToBeVisual: true, url: "http://lazuli.test/" });
+const { window } = dom;
+class NoResizeObserver {
+  observe(): void {}
+  unobserve(): void {}
+  disconnect(): void {}
+}
+Object.assign(globalThis, {
+  window,
+  self: window,
+  document: window.document,
+  location: window.location,
+  sessionStorage: window.sessionStorage,
+  localStorage: window.localStorage,
+  Node: window.Node,
+  Element: window.Element,
+  HTMLElement: window.HTMLElement,
+  HTMLInputElement: window.HTMLInputElement,
+  MutationObserver: window.MutationObserver,
+  ResizeObserver: NoResizeObserver,
+  getComputedStyle: window.getComputedStyle,
+  requestAnimationFrame: window.requestAnimationFrame,
+  cancelAnimationFrame: window.cancelAnimationFrame,
+  IS_REACT_ACT_ENVIRONMENT: true,
+});
+window.Element.prototype.scrollIntoView = () => {};
+
+/** What a fake answer carries; the app reads it through its own types. */
+export type Wire = object | null;
+type Reply = { data: Wire } | { refused: string };
+export type Answer = (path: string, input: Wire) => Reply;
+
+function reply(answer: Reply, path: string): object {
+  if ("data" in answer) return { result: { data: superjson.serialize(answer.data) } };
+  const data = { code: "BAD_REQUEST", httpStatus: 400, path };
+  return { error: superjson.serialize({ message: answer.refused, code: -32_600, data }) };
+}
+
+/** The app's own client, with the server replaced at the network boundary. */
+function answerCalls(answer: Answer): void {
+  globalThis.fetch = async (target, init) => {
+    const url = new URL(target instanceof Request ? target.url : target, window.location.href);
+    const paths = url.pathname.split("/").at(-1)?.split(",") ?? [];
+    const raw = typeof init?.body === "string" ? init.body : url.searchParams.get("input");
+    const inputs = JSON.parse(raw ?? "{}") as Record<
+      string,
+      Parameters<typeof superjson.deserialize>[0]
+    >;
+    const replies = paths.map((path, index) =>
+      reply(answer(path, superjson.deserialize<Wire>(inputs[index]!)), path),
+    );
+    await Promise.resolve();
+    return Response.json(replies);
+  };
+}
+
+export async function settle(work: () => void = () => {}): Promise<void> {
+  await act(async () => {
+    work();
+    await new Promise((resolve) => globalThis.setTimeout(resolve, 30));
+  });
+}
+
+export async function mount(element: ReactElement, answer: Answer): Promise<() => Promise<void>> {
+  answerCalls(answer);
+  const { createRoot } = await import("react-dom/client");
+  const { createTRPCClient, trpc } = await import("../../src/lib/trpc.js");
+  const host = document.createElement("div");
+  document.body.append(host);
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const root = createRoot(host);
+  await settle(() => {
+    root.render(
+      <trpc.Provider client={createTRPCClient()} queryClient={queryClient}>
+        <QueryClientProvider client={queryClient}>{element}</QueryClientProvider>
+      </trpc.Provider>,
+    );
+  });
+  await settle();
+  return async () => {
+    await settle(() => root.unmount());
+    queryClient.clear();
+    host.remove();
+  };
+}
+
+/** The first enabled control whose text or accessible name has these words. */
+export function control(name: string): HTMLElement {
+  const found = [...document.querySelectorAll<HTMLElement>("button, a")].find(
+    (item) =>
+      !item.closest("[inert]") &&
+      (item.textContent?.includes(name) || item.getAttribute("aria-label")?.includes(name)),
+  );
+  if (!found) throw new Error(`No control named ${name}`);
+  return found;
+}
+export const press = (name: string): void => control(name).click();
+
+export function type(selector: string, value: string): void {
+  const field = document.querySelector<HTMLInputElement | HTMLTextAreaElement>(selector);
+  if (!field) throw new Error(`No field ${selector}`);
+  const owner =
+    field instanceof window.HTMLTextAreaElement
+      ? window.HTMLTextAreaElement
+      : window.HTMLInputElement;
+  Object.getOwnPropertyDescriptor(owner.prototype, "value")?.set?.call(field, value);
+  field.dispatchEvent(new window.Event("input", { bubbles: true }));
+}
+
+export async function waitFor(what: string, ready: () => boolean): Promise<void> {
+  for (let attempt = 0; attempt < 50; attempt++) {
+    if (ready()) return;
+    await settle();
+  }
+  throw new Error(`Never happened: ${what}`);
+}

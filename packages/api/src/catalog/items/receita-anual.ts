@@ -12,11 +12,35 @@ export const receitaAnual = defineCatalogItem({
   groupBy: { default: ["ano"], min: 1, max: 1 },
   filters: { ano: { label: "Ano (AAAA)" } },
   measures: {
-    posicao: { label: "Posição", type: "date" },
-    previsto: { label: "Previsto", type: "money" },
-    recebido: { label: "Recebido", type: "money" },
-    ate_hoje: { label: "Vencimentos até hoje", type: "money" },
-    liquidado: { label: "Liquidado dos vencimentos até hoje", type: "money" },
+    posicao: {
+      label: "Posição",
+      humanDescription: "É a data de referência dos valores apresentados.",
+      type: "date",
+    },
+    previsto: {
+      label: "Previsto",
+      humanDescription:
+        "É a soma das cobranças com vencimento no ano. Entram também as que ainda vão vencer.",
+      type: "money",
+    },
+    recebido: {
+      label: "Recebido",
+      humanDescription:
+        "É o que entrou no caixa no ano até a data de referência, já descontados os estornos.",
+      type: "money",
+    },
+    ate_hoje: {
+      label: "Vencimentos até hoje",
+      humanDescription:
+        "É o valor previsto das parcelas do ano com vencimento até a data de referência.",
+      type: "money",
+    },
+    liquidado: {
+      label: "Liquidado dos vencimentos até hoje",
+      humanDescription:
+        "É a parte já quitada das parcelas do ano que venceram até a data de referência.",
+      type: "money",
+    },
   },
   export: { listing: "Fluxo de caixa" },
   run: async (request, reads) => {

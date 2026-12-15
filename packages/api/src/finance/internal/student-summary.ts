@@ -4,10 +4,13 @@ import { draftBookTerms } from "../draft-book-terms.js";
 import { studentPaymentWhere } from "./student-payments-query.js";
 import { pendingRenewalWhere } from "./renewal-pending.js";
 import { readMaterialNeeds } from "./material-needs.js";
+import { isMinorInSaoPaulo } from "../../students/date-rules.js";
 import {
+  contractPayerRole,
   materialInstallmentPlan,
   priceAfterDiscountCents,
   saoPauloDateOnly,
+  type ContractSigner,
   type StudentFinanceSummary,
   type StudentContractPreviewInput,
 } from "@lazuli/domain";
@@ -190,13 +193,19 @@ const studentContractSelect = {
   student: {
     select: {
       fullName: true,
+      documentType: true,
+      documentNumber: true,
+      birthDate: true,
+      guardian: {
+        select: { fullName: true, documentType: true, documentNumber: true, deletedAt: true },
+      },
       enrollments: {
         where: { deletedAt: null, class: { deletedAt: null } },
         select: { entryDate: true, exitDate: true, class: { select: { portalClassName: true } } },
       },
     },
   },
-  payer: { select: { name: true } },
+  payer: { select: { name: true, taxId: true, documentType: true, documentNumber: true } },
   startsOn: true,
   endsOn: true,
   durationMonths: true,
@@ -264,6 +273,9 @@ type StudentContractView = {
   monthlyAmountCents: number | null;
   studentName: string;
   payerName: string;
+  /** Who the payer is on this record, and whether the student can sign alone. */
+  payerRole: ContractSigner;
+  studentMinor: boolean;
   startsOn: string | null;
   endsOn: string | null;
   durationMonths: number | null;
@@ -347,6 +359,7 @@ async function readStudentContractTerms(
   return contracts.map((contract) =>
     projectStudentContract(contract, {
       balances,
+      now: options.now,
       terms: draftTerms(contract, { asOf: options.asOf, history }),
     }),
   );
@@ -354,7 +367,11 @@ async function readStudentContractTerms(
 
 const projectStudentContract = (
   contract: StudentContract,
-  { balances, terms }: { balances: ItemBalance[]; terms: ReturnType<typeof draftTerms> },
+  {
+    balances,
+    terms,
+    now,
+  }: { balances: ItemBalance[]; terms: ReturnType<typeof draftTerms>; now: Date },
 ): StudentContractView => ({
   draftTerms: terms,
   id: contract.id,
@@ -365,6 +382,8 @@ const projectStudentContract = (
   monthlyAmountCents: contract.monthlyAmountCents,
   studentName: contract.student.fullName,
   payerName: contract.payer.name,
+  payerRole: payerRole(contract),
+  studentMinor: isMinorInSaoPaulo({ birthDate: contract.student.birthDate, now }),
   startsOn: contract.startsOn ? toDateOnlyString(contract.startsOn) : null,
   endsOn: contract.endsOn ? toDateOnlyString(contract.endsOn) : null,
   durationMonths: contract.durationMonths,
@@ -416,6 +435,25 @@ const projectStudentContract = (
         : null,
   })),
 });
+
+function payerRole({ payer, student }: StudentContract): ContractSigner {
+  const guardian = student.guardian?.deletedAt === null ? student.guardian : null;
+  return contractPayerRole(
+    { name: payer.name, document: cpf(payer) ?? payer.taxId },
+    {
+      student: { name: student.fullName, document: cpf(student) },
+      guardian: guardian && { name: guardian.fullName, document: cpf(guardian) },
+    },
+  );
+}
+
+/** Only CPFs are comparable: the same person may have an RG on one record and a CPF on the other. */
+function cpf(person: {
+  documentType: string | null;
+  documentNumber: string | null;
+}): string | null {
+  return person.documentType === "CPF" ? person.documentNumber : null;
+}
 
 function renegotiatedAdjustment(row: { adjustments: { amountCents: number }[] }): number {
   return row.adjustments.reduce((sum, adjustment) => sum + adjustment.amountCents, 0);

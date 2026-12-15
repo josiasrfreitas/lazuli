@@ -25,7 +25,7 @@ import {
 } from "./models.js";
 import {
   lockChatBudget,
-  mayUseChat,
+  hasChatGrant,
   readChatSettings,
   type ChatSettingsValues,
 } from "./settings.js";
@@ -162,7 +162,9 @@ function usageReader(
         },
       });
       return users.filter((user) =>
-        availableStaffRoles(user, now).some((role) => mayUseChat(settings, { id: user.id, role })),
+        availableStaffRoles(user, now).some((role) =>
+          hasChatGrant(settings, { id: user.id, role }),
+        ),
       ).length;
     },
     limitRuns: async (since, now) => {
@@ -334,7 +336,7 @@ function admissionPrice(settings: ChatSettingsValues, turn: ChatTurnStart): Chat
     !price ||
     !settings.offeredModelIds.includes(turn.modelId) ||
     settings.shareTraffic !== turn.shareTraffic ||
-    !mayUseChat(settings, turn.staffUser)
+    !hasChatGrant(settings, turn.staffUser)
   )
     throw new Error("Chat settings changed");
   return price;

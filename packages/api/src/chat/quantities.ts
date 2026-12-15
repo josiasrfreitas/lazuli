@@ -12,6 +12,7 @@ type Cell = {
   name: string;
   group: string;
   population: string;
+  scope: string;
   additive: boolean;
   detail: string;
 };
@@ -23,6 +24,7 @@ const two = 2;
 const operations = new Map([
   ["sum", "Soma"],
   ["diff", "Diferença"],
+  ["times", "Razão"],
   ["share", "Proporção"],
   ["variation", "Variação"],
   ["min", "Mínimo"],
@@ -37,7 +39,7 @@ function period(item: Evidence): string {
 }
 function formatPeriod(request: Evidence["request"], today: string): string {
   const dates = request.period;
-  if (!dates) return "base completa em " + today;
+  if (!dates) return "base em " + today;
   return dates.from === dates.to ? dates.from : dates.from + " a " + dates.to;
 }
 function cell(key: string, sources: Sources): Cell {
@@ -59,7 +61,8 @@ function cell(key: string, sources: Sources): Cell {
     family: population(item, field),
     name: field.name,
     group,
-    population: detail.replace(group || "Escola", "grupos retornados"),
+    population: group ? detail.replace(group, "grupos retornados") : detail,
+    scope: field.scope,
     detail,
   };
 }
@@ -81,7 +84,20 @@ function describe(
     index === "total"
       ? "Total"
       : item.axes.map((axis) => axis.label + " " + String(row[axis.name] ?? "—")).join(", ");
-  const filters = (item.origins ?? [item.request])
+  const filters = filterLabel(item);
+  const detail = [
+    field.label,
+    item.omitted && index !== "total" ? "recorte limitado a " + item.rows.length + " grupos" : "",
+    group,
+    period(item),
+    filters,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  return { group, detail };
+}
+function filterLabel(item: Evidence): string {
+  return (item.origins ?? [item.request])
     .flatMap((origin) =>
       origin.filters.map((filter) => ({ column: filter.column, value: filter.value })),
     )
@@ -92,17 +108,16 @@ function describe(
       return filter.column.replaceAll("_", " ") + " = " + filter.value;
     })
     .join(", ");
-  const detail = [
-    field.label,
-    item.omitted && index !== "total" ? "recorte limitado a " + item.rows.length + " grupos" : "",
-    group || "Escola",
+}
+export function cutLabel(item: Evidence): string {
+  return [
+    item.fields.map((field) => field.label).join(", "),
+    item.axes.map((axis) => axis.label).join(", "),
     period(item),
-    field.scope,
-    filters,
+    filterLabel(item),
   ]
     .filter(Boolean)
     .join(" · ");
-  return { group, detail };
 }
 function inputs(raw: string, sources: Sources): Cell[] {
   const parts = raw.split(",");
@@ -136,26 +151,50 @@ export function arithmetic(op: string, values: Prisma.Decimal[]): Prisma.Decimal
 }
 function binary(op: string, values: Prisma.Decimal[]): Prisma.Decimal {
   const [left, right] = values;
-  if (op === "cell" && values.length === 1) return left!;
-  if (op === "cell") throw new Error("Referência múltipla");
+  if (op === "cell") {
+    if (values.length === 1) return left!;
+    throw new Error("Referência múltipla");
+  }
   if (values.length !== two || !right || !left) throw new Error("Operandos inválidos");
   if (op === "diff") return left.minus(right);
   if (right.isZero()) throw new Error("Base nula");
+  if (op === "times") return left.div(right);
   return (op === "variation" ? left.minus(right) : left).times(hundred).div(right);
 }
-function format(number: Prisma.Decimal, { unit, style }: { unit: string; style: string }): string {
-  const scaled = style === "mil" ? number.div(thousand) : number;
-  let digits = two;
-  if (style === "mil") digits = 0;
-  if (style === "decimal") digits = 1;
-  const amount = scaled.toDecimalPlaces(digits, Prisma.Decimal.ROUND_HALF_UP);
-  const formatted = amount.toNumber().toLocaleString("pt-BR", { maximumFractionDigits: digits });
+const scalable = new Set(["money", "people", "lessons", "count"]);
+const minimumThousands = 10;
+type Display = { unit: string; style: "mil" | "decimal" | "exact" };
+function format(number: Prisma.Decimal, { unit, style }: Display): string {
+  const scale =
+    style === "mil" && scalable.has(unit) && number.abs().gte(thousand * minimumThousands);
+  const value = scale ? number.div(thousand) : number;
+  const amount = displayAmount(value, { scale, style });
   return (
     (unit === "money" ? "R$ " : "") +
-    formatted +
-    (style === "mil" ? " mil" : "") +
+    localized(amount) +
+    (scale ? " mil" : "") +
     (unit === "ratio" ? "%" : "")
   );
+}
+function displayAmount(
+  value: Prisma.Decimal,
+  { scale, style }: { scale: boolean; style: Display["style"] },
+): Prisma.Decimal {
+  if (style === "mil" && !scale) return value;
+  const digits = style === "decimal" ? 1 : two;
+  const rounded = value.toDecimalPlaces(scale ? 0 : digits, Prisma.Decimal.ROUND_HALF_UP);
+  return rounded.isZero() ? value : rounded;
+}
+function localized(amount: Prisma.Decimal): string {
+  const [integer, fraction] = amount.abs().toFixed(amount.decimalPlaces()).split(".");
+  return (
+    (amount.isNegative() && !amount.isZero() ? "-" : "") +
+    BigInt(integer!).toLocaleString("pt-BR") +
+    (fraction ? "," + fraction : "")
+  );
+}
+function displayStyle(style: string | undefined): Display["style"] {
+  return style === "mil" || style === "decimal" ? style : "exact";
 }
 export function resolveQuantity(body: string, sources: Sources): Quantity {
   const match = /^(?:([a-z]+)\(([^()|]+)\)|([^()|]+))(?:\|(mil|decimal))?$/u.exec(body);
@@ -165,8 +204,10 @@ export function resolveQuantity(body: string, sources: Sources): Quantity {
   if (!description) throw new Error("Operação inválida");
   const cells = inputs((match[2] ?? match[3])!, sources);
   const unit = operationUnit(op, cells);
-  const value = format(calculate(op, cells), { unit, style: match[4] ?? "" });
-  const detail = match[2]?.includes("*")
+  const value =
+    format(calculate(op, cells), { unit, style: displayStyle(match[4]) }) +
+    (op === "times" ? " vezes" : "");
+  const detail = wildcardRange(match[2], op)
     ? cells[0]!.population
     : cells.map((entry) => entry.detail).join(" / ");
   const label = (op === "cell" ? detail : description + " (" + detail + ")") + ": ";
@@ -175,7 +216,12 @@ export function resolveQuantity(body: string, sources: Sources): Quantity {
     label,
     value,
     cells,
-    detail: description + " · " + detail,
+    detail:
+      description +
+      " · " +
+      detail +
+      " · " +
+      [...new Set(cells.map((entry) => entry.scope))].join(" / "),
   };
 }
 
@@ -194,6 +240,7 @@ function canSum(item: Evidence, field: Evidence["fields"][number]): boolean {
 
 function operationUnit(op: string, cells: Cell[]): string {
   let unit = cells[0]!.unit;
+  if (op === "times") return "multiple";
   if (op === "count") unit = "count";
   if (["share", "variation"].includes(op)) unit = "ratio";
   if (
@@ -208,4 +255,7 @@ function operationUnit(op: string, cells: Cell[]): string {
   )
     throw new Error("Soma inválida");
   return unit;
+}
+function wildcardRange(body: string | undefined, op: string): boolean {
+  return !!body?.includes("*") && !["times", "diff", "share", "variation"].includes(op);
 }

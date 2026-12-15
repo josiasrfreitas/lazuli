@@ -6,6 +6,7 @@ import type { RouterOutputs } from "@lazuli/api";
 import { MAX_PAYMENT_PROOF_BYTES, PAYMENT_PROOF_ACCEPT } from "@lazuli/validators";
 import { Button, FileUpload, ToastAlert } from "@lazuli/ui";
 import { formatBRLFromCents, formatDateOnlyBR } from "~/lib/format";
+import { ReversalFeeRecord } from "./payment-reversal-fee";
 import { uploadPaymentReversalProof } from "~/features/installments/payment/payment-reversal-proof";
 
 type Options = RouterOutputs["finance"]["paymentReversalOptions"];
@@ -24,6 +25,7 @@ export function ReversalHistory({ props }: { props: ReversalHistoryProps }): Rea
         <ReversalHistoryRow
           key={row.id}
           row={row}
+          bearer={props.options.cardFee?.bearer}
           onBusyChange={props.onBusyChange}
           onSaved={props.onSaved}
         />
@@ -34,10 +36,12 @@ export function ReversalHistory({ props }: { props: ReversalHistoryProps }): Rea
 
 function ReversalHistoryRow({
   row,
+  bearer,
   onBusyChange,
   onSaved,
 }: {
   row: Options["reversals"][number];
+  bearer: NonNullable<Options["cardFee"]>["bearer"] | undefined;
   onBusyChange: ReversalHistoryProps["onBusyChange"];
   onSaved: ReversalHistoryProps["onSaved"];
 }): ReactElement {
@@ -55,6 +59,7 @@ function ReversalHistoryRow({
         {row.refundMethodName ? ` · ${row.refundMethodName}` : ""}
         {row.refundReference ? ` · ${row.refundReference}` : ""}
       </p>
+      <ReversalFeeRecord row={row} bearer={bearer} />
       {row.reason && <p>{row.reason}</p>}
       {row.proofs.map((file) => (
         <a

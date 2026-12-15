@@ -1,0 +1,247 @@
+"use client";
+import { formatMessage } from "../../../i18n/format-message";
+import copyPt from "../../../i18n/pt";
+import { useEffect, useId, useRef, useState, type ReactElement, type RefObject } from "react";
+import { Button, InlineSkeleton, SegmentedControl, SegmentedControlItem } from "@lazuli/ui";
+import motion from "~/features/catalog-blocks/motion.module.css";
+import { DiscardRegistrationDialog } from "~/features/shared/discard-registration-dialog";
+import { useScrollToError } from "~/lib/scroll-to-error";
+import { ContractConditions, type FinanceContract } from "./contract-conditions";
+import { ContractFileActions } from "./contract-file-actions";
+import { useContractFile, type Terms } from "./contract-file-model";
+import { ContractSigning } from "./contract-signing";
+import { ContractWording } from "./contract-wording";
+import { visibleFinanceContracts } from "./finance-contracts";
+import type { StudentFinanceState } from "./finance-logic";
+import type { StudentProfile } from "./logic";
+import { ProfileError } from "./profile-shared";
+import {
+  RecordDialog,
+  RecordDialogBody,
+  RecordDialogFooter,
+  useArrivalFocus,
+} from "./record-dialog";
+import { contractReturnFocus } from "./student-rail";
+
+const ANNUAL_CONTRACT_MONTHS = 12;
+/** What an open contract holds that closing would lose or interrupt. */
+type Work = { dirty: boolean; checking: boolean };
+type Contents = {
+  profile: StudentProfile | undefined;
+  summary: StudentFinanceState["summary"];
+  onFinance: () => void;
+};
+
+/** Opens from any section: the conditions on top, the file to sign below, with no second step. */
+export function StudentContractDialog({
+  open,
+  onClose,
+  ...contents
+}: Contents & { open: boolean; onClose: () => void }): ReactElement {
+  const work = useRef(new Map<string, Work>());
+  const [leaving, setLeaving] = useState(false);
+  function requestClose(): void {
+    const items = [...work.current.values()];
+    if (items.some((item) => item.checking)) return;
+    if (items.some((item) => item.dirty)) setLeaving(true);
+    else onClose();
+  }
+  return (
+    <RecordDialog
+      wide
+      open={open}
+      title={copyPt.contract}
+      description={contents.profile?.contact.fullName ?? <InlineSkeleton className="w-40" />}
+      finalFocus={contractReturnFocus}
+      onClose={requestClose}
+    >
+      <ContractContents {...contents} work={work} />
+      {leaving && (
+        <DiscardRegistrationDialog
+          onKeep={() => setLeaving(false)}
+          onDiscard={() => {
+            setLeaving(false);
+            onClose();
+          }}
+          copy={{
+            title: copyPt.leaveContractFile,
+            description: copyPt.pendingFieldsAndDetailsSpecificToThisContractWill,
+            consequence: copyPt.detailsAlreadySavedInTheRecordWillBeKept,
+            discard: copyPt.discardAndExit,
+            keep: copyPt.keepFilling,
+          }}
+        />
+      )}
+    </RecordDialog>
+  );
+}
+
+type WorkRegistry = RefObject<Map<string, Work>>;
+
+function ContractContents({
+  profile,
+  summary,
+  onFinance,
+  work,
+}: Contents & { work: WorkRegistry }): ReactElement {
+  const [chosen, setChosen] = useState("");
+  if (summary.isError)
+    return (
+      <RecordDialogBody>
+        <ProfileError
+          message={copyPt.couldNotLoadFinancialSummary}
+          onRetry={() => void summary.refetch()}
+          isRetrying={summary.isFetching}
+        />
+      </RecordDialogBody>
+    );
+  if (!summary.data || !profile)
+    return (
+      <RecordDialogBody>
+        <ContractLoading />
+      </RecordDialogBody>
+    );
+  const contracts = visibleFinanceContracts(summary.data);
+  const selected = contracts.find((item) => item.id === chosen) ?? contracts[0];
+  if (!selected)
+    return (
+      <RecordDialogBody>
+        <div className="grid justify-items-start gap-3">
+          <p className="text-sm text-muted-foreground">{copyPt.noContractInForceCreateInFinance}</p>
+          <Button size="sm" onClick={onFinance}>
+            {copyPt.goToFinance}
+          </Button>
+        </div>
+      </RecordDialogBody>
+    );
+  const choice =
+    contracts.length > 1 ? (
+      <ContractChoice contracts={contracts} value={selected.id} onChange={setChosen} />
+    ) : null;
+  // Every contract stays mounted, so switching between two never drops what was typed.
+  return (
+    <>
+      {contracts.map((contract) => (
+        <div key={contract.id} className={contract === selected ? "contents" : "hidden"}>
+          {contract.draftTerms ? (
+            <ContractPanel
+              {...{ contract, profile, choice, work }}
+              terms={contract.draftTerms}
+              today={summary.data.asOf}
+            />
+          ) : (
+            <RecordDialogBody>
+              {choice}
+              <ContractConditions contract={contract} />
+            </RecordDialogBody>
+          )}
+        </div>
+      ))}
+    </>
+  );
+}
+
+function ContractPanel({
+  contract,
+  profile,
+  terms,
+  today,
+  choice,
+  work,
+}: {
+  contract: FinanceContract;
+  profile: StudentProfile;
+  terms: Terms;
+  today: string;
+  choice: ReactElement | null;
+  work: WorkRegistry;
+}): ReactElement {
+  const file = useContractFile({ profile, contract, terms, today });
+  const fields = useScrollToError(file.revision);
+  const headingId = useId();
+  const { dirty, checking } = file;
+  useArrivalFocus();
+  useEffect(() => {
+    const registry = work.current;
+    registry.set(contract.id, { dirty, checking });
+    return () => void registry.delete(contract.id);
+  }, [work, contract.id, dirty, checking]);
+  return (
+    <>
+      <RecordDialogBody>
+        {choice}
+        <div className={motion.fade}>
+          <ContractConditions contract={contract} />
+        </div>
+        <div ref={fields}>
+          <fieldset
+            className="grid min-w-0 gap-6"
+            disabled={checking || file.download.state === "pending"}
+          >
+            <ContractSigning {...{ file, contract, headingId }} />
+            <ContractWording file={file} />
+          </fieldset>
+        </div>
+      </RecordDialogBody>
+      <RecordDialogFooter>
+        <ContractFileActions file={file} />
+      </RecordDialogFooter>
+    </>
+  );
+}
+
+function ContractChoice({
+  contracts,
+  value,
+  onChange,
+}: {
+  contracts: FinanceContract[];
+  value: string;
+  onChange: (id: string) => void;
+}): ReactElement {
+  return (
+    <SegmentedControl
+      size="sm"
+      wrap
+      aria-label={copyPt.contract}
+      value={value}
+      onValueChange={(next) => {
+        if (next) onChange(next);
+      }}
+    >
+      {contracts.map((contract) => (
+        <SegmentedControlItem key={contract.id} value={contract.id}>
+          {contractLabel(contract)}
+        </SegmentedControlItem>
+      ))}
+    </SegmentedControl>
+  );
+}
+
+const startMonth = new Intl.DateTimeFormat("pt-BR", {
+  month: "2-digit",
+  year: "numeric",
+  timeZone: "UTC",
+});
+
+function contractLabel({ durationMonths, startsOn }: FinanceContract): string {
+  let name: string = copyPt.contract;
+  if (durationMonths === ANNUAL_CONTRACT_MONTHS) name = copyPt.annualContract;
+  else if (durationMonths)
+    name = formatMessage(
+      copyPt.formatContractFor,
+      durationMonths,
+      durationMonths === 1 ? copyPt.month2 : "meses",
+    );
+  return startsOn ? `${name} · ${startMonth.format(new Date(`${startsOn}T00:00:00Z`))}` : name;
+}
+
+function ContractLoading(): ReactElement {
+  return (
+    <div className="grid gap-3" aria-busy="true">
+      <InlineSkeleton className="h-4 w-48" />
+      <InlineSkeleton className="h-24 w-full" shape="block" />
+      <InlineSkeleton className="h-16 w-full" shape="block" />
+    </div>
+  );
+}

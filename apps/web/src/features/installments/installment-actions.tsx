@@ -4,6 +4,7 @@ import copyPt from "../../i18n/pt";
 import type { JSX as ReactJSX } from "react";
 import { createContext, useContext } from "react";
 import { DollarSign, FileText, Handshake } from "lucide-react";
+import { isNegotiableInstallment } from "@lazuli/domain";
 import { Button, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@lazuli/ui";
 import type { FinanceInstallmentRow } from "@lazuli/validators";
 import { formatDateOnlyBR } from "~/lib/format";
@@ -47,7 +48,9 @@ export function InstallmentRowActions({
       <div className="flex items-center justify-end gap-1">
         {[
           { label: copyPt.registerPayment, Icon: DollarSign, action: actions.receive },
-          { label: copyPt.negotiate, Icon: Handshake, action: actions.negotiate },
+          ...(isNegotiableInstallment(row)
+            ? [{ label: copyPt.negotiate, Icon: Handshake, action: actions.negotiate }]
+            : []),
         ].map(({ label, Icon, action }) => (
           <Tooltip key={label}>
             <TooltipTrigger

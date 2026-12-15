@@ -11,6 +11,7 @@ import { badRequest } from "../../trpc/errors.js";
 import { type FinanceDatabase, toDateOnlyString } from "./shared.js";
 
 const settlementInclude = {
+  plannedPaymentMethod: { select: { allowsExternalInstallments: true } },
   agreements: { orderBy: [{ effectiveDate: "asc" }, { createdAt: "asc" }, { id: "asc" }] },
   order: { include: { contract: true, material: true } },
   adjustments: { where: { deletedAt: null }, orderBy: { id: "asc" } },

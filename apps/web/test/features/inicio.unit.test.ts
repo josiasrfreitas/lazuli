@@ -208,6 +208,12 @@ void it("maps every starting question to an offered item of the real chat listin
       "chat",
     );
     const offered = new Set(catalog.list("model").items.map((item) => item.key));
+    const revenue = role === "ADMIN" || role === "SYSTEM_ADMIN";
+    assert.equal(offered.has("receita_mensal"), revenue);
+    assert.equal(
+      suggestionsFor(role).some((item) => item.item === "receita_mensal"),
+      revenue,
+    );
     for (const suggestion of suggestionsFor(role))
       assert.ok(offered.has(suggestion.item), role + " " + suggestion.question);
   }

@@ -32,6 +32,8 @@ export type DataTableProps<Row extends { id: string }> = {
   beforeTable?: ReactNode;
   updating?: boolean;
   loadingRows?: number;
+  /** Use 2 when rows show a caption under the first reading, so they keep their height. */
+  loadingLines?: 1 | 2;
   onRetry: () => void;
   /** Activates a data row by pointer or Enter; nested controls keep their own action. */
   onRowClick?: (row: Row) => void;
@@ -59,15 +61,17 @@ function StateRows<Row extends { id: string }>({
   empty,
   errorTitle,
   loadingRows = SKELETON_ROWS,
+  loadingLines = 1,
 }: Pick<
   DataTableProps<Row>,
-  "state" | "columns" | "onRetry" | "empty" | "errorTitle" | "loadingRows"
+  "state" | "columns" | "onRetry" | "empty" | "errorTitle" | "loadingRows" | "loadingLines"
 >): ReactElement {
   if (state.kind === "loading") {
     return (
       <TableSkeleton
         columns={columns.length}
         rows={loadingRows}
+        lines={loadingLines}
         numericColumns={columns.flatMap((column, index) => (column.numeric ? [index] : []))}
       />
     );

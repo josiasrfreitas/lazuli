@@ -5,6 +5,7 @@ import { badRequest } from "../../trpc/errors.js";
 import { loadSettlementItems, settlementLine, type SettlementItem } from "./settlement-data.js";
 import { toDateOnlyString, type FinanceDatabase } from "./shared.js";
 import {
+  requireNegotiable,
   treatmentParties,
   treatmentParty,
   type TreatmentParty,
@@ -42,6 +43,7 @@ export async function previewTreatment(
   const parties = await treatmentParties(database, { ids, studentId: values.studentId });
   if (parties.size !== ids.length)
     throw badRequest("Selecione apenas parcelas disponíveis deste aluno ou lote.");
+  await requireNegotiable(database, { ids, today });
   const items = await loadSettlementItems(database, ids);
   const byId = new Map(items.map((item) => [item.id, item]));
   const lines = values.rows.map((choice) => {

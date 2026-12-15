@@ -1,0 +1,60 @@
+.facts small,
+.total small {
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-caption);
+  line-height: 1.5;
+}
+
+.total {
+  display: grid;
+  gap: 0.125rem;
+}
+
+.total > span {
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-caption);
+}
+
+.total > strong {
+  font-family: var(--lz-font-display);
+  font-size: var(--lz-text-h2);
+  font-weight: 500;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The total closes the column, at the same height in every step that has it. */
+.facts {
+  display: grid;
+  gap: 0.875rem;
+  font-size: var(--lz-text-control);
+}
+
+.facts > div {
+  display: grid;
+  align-content: start;
+  gap: 0.125rem;
+}
+
+.facts dt {
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-caption);
+}
+
+.facts dd {
+  display: grid;
+  gap: 0.125rem;
+  min-width: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.facts small {
+  font-weight: 400;
+}
+
+.facts small {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1rem;
+}

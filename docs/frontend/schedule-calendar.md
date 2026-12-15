@@ -219,9 +219,8 @@ overlap lanes remain unchanged.
 
 ## States and integration
 
-- `status="loading"`: keeps the empty grid, weekday headings and time axis visible, with a centered
-  `PencilLoader`; hides stale events and prevents selection. The indicator stays centered in the
-  visible viewport even when the calendar scrolls horizontally.
+- `status="loading"`: keeps the empty grid, weekday headings and time axis visible under a soft veil,
+  with a few slots breathing as placeholder events; hides stale events and prevents selection.
 - `status="error"`: displays `errorMessage` and `onRetry` when supplied; prevents selection.
 - Empty ready state: preserves the grid, so users can create a new interval. `emptyMessage`
   customizes the explanatory sentence.

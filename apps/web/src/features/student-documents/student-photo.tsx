@@ -10,9 +10,9 @@ import { ProfilePhotoView } from "./profile-photo-view";
 const MAX_PHOTO_BYTES = 26_214_400;
 const PHOTO_REFRESH_MS = 3000;
 type PhotoSession = { id: string; token: string };
-type StudentPhotoProps = { studentId: string; name: string };
+type StudentPhotoProps = { studentId: string; name: string; className?: string | undefined };
 
-export function StudentPhoto({ studentId, name }: StudentPhotoProps): ReactElement {
+export function StudentPhoto({ studentId, name, className }: StudentPhotoProps): ReactElement {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [loaded, setLoaded] = useState(false);
@@ -58,6 +58,7 @@ export function StudentPhoto({ studentId, name }: StudentPhotoProps): ReactEleme
   return (
     <ProfilePhotoView
       subjectLabel="aluno"
+      className={className}
       maxSize={MAX_PHOTO_BYTES}
       name={name}
       photoUrl={photoUrl}

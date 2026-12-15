@@ -50,6 +50,13 @@
   font-variant-numeric: tabular-nums;
   color: var(--heading);
 }
+/* Every span here is a caption; the animated figure keeps the size of its number. */
+.essentials .money,
+.essentials .money > span[aria-hidden] {
+  color: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+}
 .essentials [data-overdue] dd {
   color: var(--destructive);
 }

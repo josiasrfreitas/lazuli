@@ -68,6 +68,7 @@ export {
   deriveInstallmentLedgers,
   deriveOrderLedger,
   derivePaymentEntryRemainder,
+  isNegotiableInstallment,
   type DeriveInstallmentLedgerInput,
   type DeriveOrderLedgerInput,
   type DerivePaymentEntryRemainderInput,
@@ -143,6 +144,17 @@ export {
   type CompetenceResult,
 } from "./assessment.js";
 export {
+  contractPayerRole,
+  suggestedContractSigner,
+  type ContractSigner,
+} from "./contract-signer.js";
+export {
+  MIN_CLASSMATES_TO_COMPARE,
+  compareWithClass,
+  type ClassComparison,
+  type ComparedCompetence,
+} from "./class-comparison.js";
+export {
   normalizeAttendanceName,
   matchAttendanceNames,
   attendanceDistance,
@@ -163,6 +175,11 @@ export {
   materialPriceQuote,
   materialScholarshipQuote,
   materialInstallmentPlan,
+  CARD_FEE_BEARERS,
+  type CardFeeBearer,
+  cardFeeQuote,
+  isCardFee,
+  reversedCardFeeCents,
 } from "./material-pricing.js";
 export {
   MATERIAL_REMINDER_DAYS,

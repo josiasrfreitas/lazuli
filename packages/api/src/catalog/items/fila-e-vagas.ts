@@ -15,7 +15,20 @@ export const filaEVagas = defineCatalogItem({
   },
   groupBy: { default: ["semestre", "estagio", "formato"], min: 3, max: 3 },
   filters: {},
-  measures: { fila: { label: "Fila", type: "number" }, vagas: { label: "Vagas", type: "number" } },
+  measures: {
+    fila: {
+      label: "Fila",
+      humanDescription:
+        "São os pedidos que aguardam vaga hoje nesse estágio e formato. Cada pedido conta uma vez.",
+      type: "number",
+    },
+    vagas: {
+      label: "Vagas",
+      humanDescription:
+        "São as vagas disponíveis no semestre considerado. No recesso, a conta usa o próximo semestre e desconta entradas agendadas.",
+      type: "number",
+    },
+  },
   export: {},
   run: async (_request, reads) => {
     const data = await reads.dashboard.placementDemand();

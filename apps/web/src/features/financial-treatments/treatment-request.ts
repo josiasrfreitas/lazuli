@@ -7,15 +7,15 @@ import { parseDateBR } from "~/lib/masks";
 import type { TreatmentRow } from "./use-treatment";
 
 const MAX_SELECTION = 100;
-const MIN_REASON_LENGTH = 3;
+export const MIN_REASON_LENGTH = 3;
 const MAX_REASON_LENGTH = 2000;
-const CENTS_PER_REAL = 100;
-const MONEY_PARTS = 2;
+export type TreatmentMode = "keep" | "reduce" | "forgive";
 type Draft = {
   studentId: string | undefined;
   chosen: TreatmentRow[];
   selected: string[];
-  amounts: Record<string, string>;
+  mode: TreatmentMode;
+  amounts: Record<string, number | null>;
   suspension: boolean;
   until: string;
   reason: string;
@@ -36,7 +36,7 @@ export function treatmentRequest(draft: Draft): {
   if (draft.reason.trim().length > MAX_REASON_LENGTH) errors.reason = "Use até 2.000 caracteres.";
   const newDueDate = suspensionDate(draft, errors);
   const rows = draft.chosen.map((row) =>
-    treatmentChoice(row, { value: draft.amounts[row.id], errors }),
+    treatmentChoice(row, { reductionCents: treatmentReduction(row, draft), errors }),
   );
   if (!draft.suspension && rows.every((row) => row.reductionCents === 0))
     errors.action = "Reduza os encargos ou defina um novo vencimento.";
@@ -57,24 +57,19 @@ function suspensionDate(draft: Draft, errors: TreatmentErrors): string | null {
     errors.until = "A data não pode antecipar o vencimento de nenhuma parcela selecionada.";
   return value;
 }
+/** What is forgiven on one installment; "all" is every charge still unpaid on it. */
+export function treatmentReduction(
+  row: Pick<TreatmentRow, "id" | "chargesCents">,
+  { mode, amounts }: Pick<Draft, "mode" | "amounts">,
+): number {
+  if (mode === "keep" || row.chargesCents === 0) return 0;
+  return mode === "forgive" ? row.chargesCents : (amounts[row.id] ?? 0);
+}
 function treatmentChoice(
   row: TreatmentRow,
-  context: { value: string | undefined; errors: TreatmentErrors },
+  context: { reductionCents: number; errors: TreatmentErrors },
 ): FinancialTreatmentPreview["rows"][number] {
-  const { value, errors } = context;
-  const clean = (value ?? "0,00").trim();
-  const reductionCents = row.chargesCents === 0 ? 0 : parseReduction(clean);
-  if (!Number.isFinite(reductionCents)) errors[row.id] = "Informe um valor, como 10,00.";
-  else if (reductionCents > row.chargesCents)
-    errors[row.id] = "A redução não pode superar os encargos.";
+  const { reductionCents, errors } = context;
+  if (reductionCents > row.chargesCents) errors[row.id] = "A redução não pode superar os encargos.";
   return { installmentId: row.id, reductionCents, forgiveCharges: false };
-}
-
-function parseReduction(value: string): number {
-  if (!value) return 0;
-  const parts = value.replace(",", ".").split(".");
-  const [units = "", decimals = ""] = parts;
-  if (parts.length > MONEY_PARTS || !/^\d+$/.test(units) || !/^\d{0,2}$/.test(decimals))
-    return Number.NaN;
-  return Math.round(Number(value.replace(",", ".")) * CENTS_PER_REAL);
 }

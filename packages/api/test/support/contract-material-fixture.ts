@@ -1,8 +1,11 @@
 import { createHash, randomUUID } from "node:crypto";
-import type { TransactionClient } from "@lazuli/db";
+import { Prisma, type TransactionClient } from "@lazuli/db";
 import type { CreateMonthlyContractInput } from "@lazuli/validators";
 
 export const TEST_MATERIAL_SETTINGS = {
+  // The single-receipt-v1 quote below uses the legacy installment price.
+  adultMaterialCashPriceCents: null,
+  materialCardFeeRates: Prisma.DbNull,
   adultMaterialInstallments: 1,
   adultMaterialInstallmentCents: 100,
   materialCardFeePct: 0,

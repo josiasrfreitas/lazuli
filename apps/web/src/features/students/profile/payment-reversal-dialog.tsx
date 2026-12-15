@@ -116,6 +116,9 @@ export function PaymentReversalDialog({
       onUncertainChange={setUncertain}
       onBusyChange={setBusy}
       onSaved={refresh}
+      onStale={async () => {
+        await Promise.allSettled([options.refetch(), payments.refetch()]);
+      }}
       onClose={onClose}
     />
   );
@@ -143,6 +146,7 @@ type DialogViewProps = {
   onUncertainChange: (uncertain: boolean) => void;
   onBusyChange: (busy: boolean) => void;
   onSaved: () => Promise<void>;
+  onStale: () => Promise<void>;
   onClose: () => void;
 };
 
@@ -256,6 +260,7 @@ function ReversalPanel(props: DialogViewProps): ReactElement {
           onUncertainChange={props.onUncertainChange}
           onBusyChange={props.onBusyChange}
           onSaved={props.onSaved}
+          onStale={props.onStale}
         />
       )}
     </section>

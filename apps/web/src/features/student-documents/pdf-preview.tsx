@@ -1,7 +1,14 @@
 "use client";
 import { formatMessage } from "../../i18n/format-message";
 import copyPt from "../../i18n/pt";
-import { useEffect, useRef, useState, type ReactElement, type RefObject } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ReactElement,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { ArrowLeft, ArrowRight, ExternalLink, FileText, LoaderCircle } from "lucide-react";
 import { Button } from "@lazuli/ui";
@@ -26,10 +33,13 @@ export function PdfPreview({
   src,
   title,
   showOpenLink = true,
+  loading,
 }: {
   src: string;
   title: string;
   showOpenLink?: boolean;
+  /** Continues a loading state already on screen instead of replacing it with a spinner. */
+  loading?: ReactNode;
 }): ReactElement {
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
   const [page, setPage] = useState(1);
@@ -51,6 +61,7 @@ export function PdfPreview({
         pages={pdf?.numPages}
         rendering={rendering}
         error={error}
+        loading={loading}
         onRetry={() => setAttempt((value) => value + 1)}
       />
       <PdfControls
@@ -73,6 +84,7 @@ function PdfPage({
   pages,
   rendering,
   error,
+  loading,
   onRetry,
 }: {
   host: RefObject<HTMLDivElement | null>;
@@ -82,6 +94,7 @@ function PdfPage({
   pages: number | undefined;
   rendering: boolean;
   error: string;
+  loading: ReactNode;
   onRetry: () => void;
 }): ReactElement {
   return (
@@ -92,24 +105,30 @@ function PdfPage({
         role="img"
         aria-label={formatMessage(copyPt.formatPageOf, title, page, pages ?? "…")}
       />
-      {(rendering || error) && (
-        <div className={styles.pdfFallback} role={error ? "alert" : "status"}>
-          {error ? (
-            <>
-              <FileText aria-hidden="true" />
-              <p>{error}</p>
-              <Button variant="secondary" size="sm" onClick={onRetry}>
-                {copyPt.tryAgain2}
-              </Button>
-            </>
-          ) : (
-            <>
-              <LoaderCircle className={styles.processingSpinner} aria-hidden="true" />
-              <p>{copyPt.loadingPdf}</p>
-            </>
-          )}
-        </div>
-      )}
+      {error && <PdfFailure error={error} onRetry={onRetry} />}
+      {rendering && !error && <PdfLoading loading={loading} />}
+    </div>
+  );
+}
+
+function PdfFailure({ error, onRetry }: { error: string; onRetry: () => void }): ReactElement {
+  return (
+    <div className={styles.pdfFallback} role="alert">
+      <FileText aria-hidden="true" />
+      <p>{error}</p>
+      <Button variant="secondary" size="sm" onClick={onRetry}>
+        {copyPt.tryAgain2}
+      </Button>
+    </div>
+  );
+}
+
+function PdfLoading({ loading }: { loading: ReactNode }): ReactElement {
+  if (loading) return <div className={styles.pdfLoading}>{loading}</div>;
+  return (
+    <div className={styles.pdfFallback} role="status">
+      <LoaderCircle className={styles.processingSpinner} aria-hidden="true" />
+      <p>{copyPt.loadingPdf}</p>
     </div>
   );
 }

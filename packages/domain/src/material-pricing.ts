@@ -51,6 +51,60 @@ export function materialFinalPriceQuote(input: {
   return { cashCents, totalCents: low };
 }
 
+/** Who bears what the card operator keeps: the buyer, on top of the price, or the school. */
+export const CARD_FEE_BEARERS = ["STUDENT", "SCHOOL"] as const;
+export type CardFeeBearer = (typeof CARD_FEE_BEARERS)[number];
+
+/**
+ * The operator keeps a percentage of whatever goes on the card. When the student bears it the card
+ * total grows until the school is left with the whole price; when the school does, the student pays
+ * the price and the fee is the school's cost.
+ */
+export function cardFeeQuote(input: {
+  priceCents: number;
+  cardFeePct: number;
+  bearer: CardFeeBearer;
+}): { feeCents: number; chargedCents: number; schoolCents: number } {
+  const { priceCents, cardFeePct, bearer } = input;
+  const { totalCents } = materialFinalPriceQuote({ cashCents: priceCents, cardFeePct });
+  const chargedCents = bearer === "STUDENT" ? totalCents : priceCents;
+  const schoolCents =
+    bearer === "STUDENT"
+      ? priceCents
+      : cardReceivableCents(priceCents, Math.round(cardFeePct * PERCENT_PRECISION));
+  return { feeCents: chargedCents - schoolCents, chargedCents, schoolCents };
+}
+
+/**
+ * Two directions, one fee: from the price, or from the total on the card slip. Rounding can leave
+ * them a cent apart, and then the slip is right, because it is what the student paid.
+ */
+export function isCardFee(input: {
+  priceCents: number;
+  cardFeePct: number;
+  bearer: CardFeeBearer;
+  feeCents: number;
+}): boolean {
+  const { feeCents, ...quote } = input;
+  if (cardFeeQuote(quote).feeCents === feeCents) return true;
+  if (quote.bearer === "SCHOOL" || feeCents < 0) return false;
+  const slip = { ...quote, priceCents: quote.priceCents + feeCents, bearer: "SCHOOL" as const };
+  return cardFeeQuote(slip).schoolCents === quote.priceCents;
+}
+
+/** The share of the fee that goes back with books returned so far; everything back returns it all. */
+export function reversedCardFeeCents(input: {
+  feeCents: number;
+  booksCents: number;
+  reversedCents: number;
+}): number {
+  const { feeCents, booksCents, reversedCents } = input;
+  if (booksCents <= 0) return 0;
+  const books = BigInt(booksCents);
+  const share = (BigInt(feeCents) * BigInt(reversedCents) + books / ROUNDING_DIVISOR) / books;
+  return Math.min(feeCents, Number(share));
+}
+
 function cardReceivableCents(totalCents: number, feeUnits: number): number {
   const base = BigInt(FULL_PERCENT);
   const feeCents = (BigInt(totalCents) * BigInt(feeUnits) + base / ROUNDING_DIVISOR) / base;

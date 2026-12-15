@@ -1,0 +1,78 @@
+/* Over the form and its actions, on the same side of the modal; the rail stays in sight. */
+.stage {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  background: var(--card);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  border-bottom: 1px solid var(--border);
+  padding: 0.875rem 4rem 0.875rem 1.25rem;
+}
+
+.head h3 {
+  color: var(--heading);
+  font-size: var(--lz-text-h3);
+  font-weight: 600;
+  line-height: var(--lz-leading-h3);
+}
+
+.head p {
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-caption);
+  line-height: 1.5;
+}
+
+.body {
+  display: grid;
+  min-height: 0;
+  align-content: start;
+  gap: 1rem;
+  overflow-y: auto;
+  padding: 1.25rem 4rem 1.5rem 2rem;
+}
+
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.sent {
+  display: grid;
+  align-items: start;
+  gap: 1.5rem;
+}
+
+.sent[data-extracts] {
+  grid-template-columns: minmax(0, 1.4fr) minmax(16rem, 1fr);
+}
+
+.sent img {
+  max-width: 100%;
+  max-height: 30rem;
+  border-radius: var(--radius-lg);
+  object-fit: contain;
+}
+
+@media (max-width: 60rem) {
+  .head {
+    padding-inline: 1rem 3.5rem;
+  }
+
+  .body {
+    padding-inline: 1rem;
+  }
+
+  .sent[data-extracts] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

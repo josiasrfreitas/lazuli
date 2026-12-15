@@ -30,9 +30,6 @@ import {
   financeCreateOrderInputSchema,
   financeInstallmentsInputSchema,
   financeStudentSummaryInputSchema,
-  financialTreatmentInstallmentsSchema,
-  financialTreatmentPreviewSchema,
-  financialTreatmentConfirmSchema,
   financeInstallmentsOutputSchema,
   financeRegisterPaymentInputSchema,
   financeReversePaymentInputSchema,
@@ -57,6 +54,7 @@ import {
 import { finance } from "./index.js";
 import { installmentPayments, studentPayments } from "./payment-proofs.js";
 import { createPaymentMethod } from "./payment-methods.js";
+import { treatmentProcedures } from "./treatment-procedures.js";
 import { renewalTerms } from "./internal/renewal.js";
 
 const AGREEMENT_TRANSACTION_TIMEOUT_MS = 30_000;
@@ -309,42 +307,7 @@ export const financeRouter = router({
         options: { timeout: 30_000 },
       }),
     ),
-  treatmentInstallments: contractsProcedure
-    .input(financialTreatmentInstallmentsSchema)
-    .query(({ ctx, input }) =>
-      ctx.db.$transaction(
-        (transaction) =>
-          finance(transaction, ctx.staffUser.id).treatmentInstallments(
-            input,
-            ctx.now ?? new Date(),
-          ),
-        { isolationLevel: "RepeatableRead" },
-      ),
-    ),
-  treatmentHistory: contractsProcedure
-    .input(financeStudentSummaryInputSchema)
-    .query(({ ctx, input }) => finance(ctx.db, ctx.staffUser.id).treatmentHistory(input.studentId)),
-  previewTreatment: contractsProcedure
-    .input(financialTreatmentPreviewSchema)
-    .query(({ ctx, input }) =>
-      ctx.db.$transaction(
-        (transaction) =>
-          finance(transaction, ctx.staffUser.id).previewTreatment(input, ctx.now ?? new Date()),
-        { isolationLevel: "RepeatableRead" },
-      ),
-    ),
-  confirmTreatment: contractsProcedure
-    .input(financialTreatmentConfirmSchema)
-    .mutation(({ ctx, input }) =>
-      ctx.db.$transaction(
-        (transaction) =>
-          finance(transaction, ctx.staffUser.id).confirmTreatment(input, {
-            actorName: ctx.staffUser.name,
-            now: ctx.now ?? new Date(),
-          }),
-        { timeout: AGREEMENT_TRANSACTION_TIMEOUT_MS },
-      ),
-    ),
+  ...treatmentProcedures,
   studentMaterials: contractsProcedure
     .input(financeStudentSummaryInputSchema)
     .query(({ ctx, input }) =>
@@ -353,6 +316,16 @@ export const financeRouter = router({
         now: ctx.now ?? new Date(),
       }),
     ),
+  studentBooks: contractsProcedure.input(financeStudentSummaryInputSchema).query(({ ctx, input }) =>
+    ctx.db.$transaction(
+      (transaction) =>
+        finance(transaction, ctx.staffUser.id).studentBooks({
+          studentId: input.studentId,
+          now: ctx.now ?? new Date(),
+        }),
+      { isolationLevel: "RepeatableRead" },
+    ),
+  ),
   studentSummary: contractsProcedure
     .input(financeStudentSummaryInputSchema)
     .query(({ ctx, input }) =>

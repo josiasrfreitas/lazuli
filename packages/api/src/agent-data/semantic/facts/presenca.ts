@@ -39,6 +39,7 @@ export const chamada = {
       "lessons",
       "sum",
       "Marcações confirmadas de presença, sem reposição",
+      "É a quantidade de presenças confirmadas. Aulas canceladas e reposições ficam de fora.",
       sql<number>`coalesce(sum(presente),0)::int`,
     ]),
     measure("chamada.marcacoes", [
@@ -47,6 +48,7 @@ export const chamada = {
       "lessons",
       "count",
       "Marcações confirmadas de presença ou ausência",
+      "É a soma das presenças e faltas confirmadas. Aulas canceladas e reposições ficam de fora.",
       sql<number>`count(*)::int`,
     ]),
     measure("chamada.frequencia", [
@@ -55,6 +57,7 @@ export const chamada = {
       "ratio",
       "ratio",
       terms["Frequência bruta"].description,
+      "É a porcentagem de presenças entre as presenças e faltas confirmadas. Reposições não compensam faltas aqui.",
       sql<number>`round(100.0*sum(presente)/nullif(count(*),0),2)::float8`,
     ]),
   ],

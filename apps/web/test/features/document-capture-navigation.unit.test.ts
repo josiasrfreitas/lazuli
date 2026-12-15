@@ -5,6 +5,7 @@ import { initialNewStudentState } from "../../src/features/students/new-student/
 
 type Context = Parameters<typeof createEnrollmentNavigation>[0];
 type Scenario = {
+  context: Context;
   navigation: ReturnType<typeof createEnrollmentNavigation>;
   documents: { captureBusy: boolean; selection: Context["documents"]["selection"] };
   steps: string[];
@@ -46,13 +47,20 @@ function scenario(): Scenario {
     } as Context["identity"],
     classes: { minor: false, blockedLead: false } as Context["classes"],
     today: "2026-10-27",
-    existingStudentId: undefined,
     onOpenChange: (open: boolean) => closed.push(open),
+    hasWorkToLose: () => true,
     saveBeforeClose: () => {
       throw new Error("Capture must be settled before save");
     },
   };
-  return { navigation: createEnrollmentNavigation(context), documents, steps, closed, errors };
+  return {
+    context,
+    navigation: createEnrollmentNavigation(context),
+    documents,
+    steps,
+    closed,
+    errors,
+  };
 }
 
 void it("keeps navigation and closure blocked during image preparation or upload", () => {
@@ -86,7 +94,44 @@ void it("requires an unsent selection to be sent or discarded, then permits navi
   state.navigation.advance({ preventDefault() {} } as Parameters<
     typeof state.navigation.advance
   >[0]);
-  assert.deepEqual(state.steps, ["address"]);
+  assert.deepEqual(state.steps, ["pedagogy"]);
   state.navigation.close();
   assert.deepEqual(state.closed, [false]);
+});
+
+void it("closes a touched registration without asking when nothing real was typed", () => {
+  const state = scenario();
+  state.context.flow.dirty = true;
+  state.context.hasWorkToLose = () => false;
+  state.navigation.close();
+  assert.deepEqual(state.closed, [false]);
+});
+
+void it("offers to save before closing when there is work to lose", () => {
+  const state = scenario();
+  let offers = 0;
+  state.context.flow.dirty = true;
+  state.context.saveBeforeClose = () => {
+    offers += 1;
+    return true;
+  };
+  state.navigation.close();
+  assert.equal(offers, 1);
+  assert.deepEqual(state.closed, []);
+});
+
+void it("goes from the class to the contract and from the contract to the review", () => {
+  for (const [from, to] of [
+    ["student", "pedagogy"],
+    ["pedagogy", "contract"],
+    ["contract", "review"],
+  ] as const) {
+    const state = scenario();
+    state.context.flow.step = from;
+    state.context.flow.setVisitedContract = () => {};
+    state.navigation.advance({ preventDefault() {} } as Parameters<
+      typeof state.navigation.advance
+    >[0]);
+    assert.deepEqual(state.steps, [to]);
+  }
 });

@@ -23,7 +23,10 @@ Scheduled work, bulk processing and exports still cross the worker boundary unde
 
 ## What the laboratory enforces today
 
-Only SYSTEM_ADMIN can submit a question, regardless of the configured grants. Staff can read
+Active SYSTEM_ADMIN and individually selected administrative staff (User.id in
+allowedUserIds) can submit questions. TEACHER never participates. Saved allowedRoles grants
+are ignored. Home and status use the same rule as each submission, including follow-ups.
+Answers and history remain scoped to the current role. Staff can read
 availability, relative model costs and their weekly usage. The school stop applies to everyone.
 The personal weekly share is the monthly pool divided among eligible people and prorated by
 calendar days. SYSTEM_ADMIN is exempt only from this weekly limit. Staff see a neutral
@@ -132,8 +135,8 @@ Hide all assistant text and evidence from the session audit view. Personal filte
 Quantities in prose refer to a result, row or authorized total, and measure. Resolve those
 references and a closed set of decimal operations locally. Show the source beside the value.
 Render each fact with its own measure, group, period and filters, including subset limits. Keep commentary separate from claims and restrict sums to disjoint cells of one additive measure in one result. Bare quantities trigger one repair within
-the request ceiling, then discard invalid sentences. Allow only checked dates or quotations
-from the question. This does not verify arbitrary natural-language interpretations.
+the request ceiling, then discard invalid sentences. After a read, publish only complete facts, keyed local openings and follow-up questions without digits. Render dates from cells and label the single unconfirmed amount
+from the question only through a dedicated token. Scaling to thousands requires a count or monetary value of at least ten thousand. This does not verify arbitrary natural-language interpretations.
 See [0033](0033-camada-de-dados-para-agentes.md) for the projection.
 
 Three risks remain even within that boundary.

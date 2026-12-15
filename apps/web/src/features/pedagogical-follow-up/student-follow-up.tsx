@@ -2,7 +2,7 @@
 import copyPt from "../../i18n/pt";
 import { useEffect, useRef, useState, type ReactElement } from "react";
 import { parseAsString, useQueryState } from "nuqs";
-import { ArrowLeft, ClipboardList, Plus } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { Button } from "@lazuli/ui";
 import { trpc } from "~/lib/trpc";
 import { QueryLoading } from "~/components/query-loading";
@@ -11,7 +11,7 @@ import { ScheduleAppointmentDialog } from "~/features/appointments/schedule-dial
 import { OccurrenceForm } from "./occurrence-form";
 import { StudentInterventionForm } from "./student-intervention-form";
 import { DeskEmptyDetail } from "./student-desk-empty";
-import { StudentDeskLoading } from "./student-desk-loading";
+import { DeskHeading, StudentDeskLoading } from "./student-desk-loading";
 import { StudentDeskRail } from "./student-desk-rail";
 import { DeskIntervention } from "./desk-intervention";
 import { DeskOccurrence } from "./desk-occurrence";
@@ -22,6 +22,7 @@ import {
 } from "./student-navigation";
 import styles from "./student-desk.module.css";
 import { isAdministrativeRole } from "~/lib/access";
+import { useStaffAccess } from "~/lib/staff-access-context";
 type Props = {
   studentId: string;
   studentName: string;
@@ -40,7 +41,9 @@ export function StudentFollowUp({
   const [record, setRecord] = useQueryState("registro", parseAsString.withDefault(""));
   const [action, setAction] = useState<Action>(null);
   const me = trpc.me.useQuery();
-  const admin = me.data !== undefined && isAdministrativeRole(me.data.role);
+  // The shell already knows the role: without it the second action would push in after the query.
+  const access = useStaffAccess();
+  const admin = me.data ? isAdministrativeRole(me.data.role) : access.administrative;
   const selection = parseFollowUpSelection(record);
   const select: SelectFollowUp = (next) => {
     void setRecord(`${next.kind}:${next.id}`);
@@ -79,42 +82,6 @@ export function StudentFollowUp({
         />
       )}
     </section>
-  );
-}
-function DeskHeading({
-  admin,
-  canRecord,
-  open,
-}: {
-  admin: boolean;
-  canRecord: boolean;
-  open: (action: Action) => void;
-}): ReactElement {
-  return (
-    <header className={styles.heading}>
-      <div>
-        <h2>{canRecord ? copyPt.educationalFollowUp : copyPt.academicHistory}</h2>
-        <p>
-          {canRecord
-            ? copyPt.eventsTreatativesAndStudentEvolutions
-            : copyPt.previousRecordsAvailableForConsultation}
-        </p>
-      </div>
-      {canRecord && (
-        <div className={styles.actions}>
-          {admin && (
-            <Button size="sm" variant="secondary" onClick={() => open("intervention")}>
-              <ClipboardList aria-hidden="true" />
-              {copyPt.registerIntervention}
-            </Button>
-          )}
-          <Button size="sm" onClick={() => open("occurrence")}>
-            <Plus aria-hidden="true" />
-            {copyPt.logIncident}
-          </Button>
-        </div>
-      )}
-    </header>
   );
 }
 type DeskProps = {

@@ -70,7 +70,13 @@ type LedgerTables =
 
 export type InstallmentQueryRow = Omit<
   FinanceInstallmentRow,
-  "payer" | "beneficiaries" | "suspendedUntil" | "material" | "paidOn" | "paymentMethodNames"
+  | "payer"
+  | "beneficiaries"
+  | "suspendedUntil"
+  | "material"
+  | "paidOn"
+  | "paymentMethodNames"
+  | "hasProof"
 > & {
   paidOn: string | null;
   material: NonNullable<FinanceInstallmentRow["material"]> | null;

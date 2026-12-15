@@ -4,7 +4,8 @@ import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { trpc, createTRPCClient } from "../../src/lib/trpc.js";
-import { AddressStep } from "../../src/features/students/new-student/address-step.js";
+import { AddressSection } from "../../src/features/students/new-student/modal/address-section.js";
+import type { EnrollmentModel } from "../../src/features/students/new-student/new-student-dialog.js";
 import {
   toCreateInput,
   toContactUpdate,
@@ -25,10 +26,8 @@ void it("labels address controls and prevents staff browser autofill", () => {
       children: React.createElement(
         QueryClientProvider,
         { client: queryClient },
-        React.createElement(AddressStep, {
-          value: undefined,
-          onChange: () => {},
-          onBusyChange: () => {},
+        React.createElement(AddressSection, {
+          model: { state: initialNewStudentState } as object as EnrollmentModel,
         }),
       ),
     }),
@@ -42,8 +41,8 @@ void it("labels address controls and prevents staff browser autofill", () => {
     assert.match(tag, /placeholder="[^"]+"/);
     assert.match(tag, /autoComplete="off"/i);
   }
-  assert.match(markup, /Endereço do aluno/);
-  assert.match(markup, /Rua ou avenida/);
+  assert.match(markup, /aria-label="Endereço"/);
+  assert.match(markup, /CEP, rua ou avenida/);
   queryClient.clear();
 });
 

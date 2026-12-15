@@ -3,29 +3,46 @@ import { describe, it } from "node:test";
 
 import {
   changedWordCharacters,
-  isMeaningfulEdit,
+  isFilledField,
+  isMeaningfulWork,
 } from "../../../src/features/shared/discard-guard.js";
 
 void describe("discard guard rule", () => {
-  void it("ignores a stray letter or a single digit typed in a text field", () => {
-    assert.equal(isMeaningfulEdit("", { after: "a" }), false);
-    assert.equal(isMeaningfulEdit("Ana", { after: "Anab" }), false);
-    assert.equal(isMeaningfulEdit("14/05/2000", { after: "15/05/2000" }), false);
+  void it("does not take a few letters or a short number for a filled field", () => {
+    assert.equal(isFilledField({ before: "", after: "An" }), false);
+    assert.equal(isFilledField({ before: "Ana", after: "Anab" }), false);
+    assert.equal(isFilledField({ before: "", after: "120" }), false);
+    assert.equal(isFilledField({ before: "", after: "14/05/2000" }), false);
+    assert.equal(isFilledField({ before: "", after: "14:30" }), false);
   });
 
-  void it("asks once a word is typed or erased", () => {
-    assert.equal(isMeaningfulEdit("", { after: "Ana" }), true);
-    assert.equal(isMeaningfulEdit("Quer aula", { after: "Quer aula à noite" }), true);
-    assert.equal(isMeaningfulEdit("Eduardo Pires Calado", { after: "Eduardo Calado" }), true);
+  void it("takes a name, document, phone or erased text for a filled field", () => {
+    assert.equal(isFilledField({ before: "", after: "Ana" }), true);
+    assert.equal(isFilledField({ before: "", after: "123.456.789-09" }), true);
+    assert.equal(isFilledField({ before: "", after: "(82) 99999-0000" }), true);
+    assert.equal(isFilledField({ before: "Eduardo Pires", after: "" }), true);
   });
 
   void it("does not count spaces or punctuation as words", () => {
     assert.equal(changedWordCharacters("", "  ,. - "), 0);
-    assert.equal(isMeaningfulEdit("", { after: "(8" }), false);
+    assert.equal(isFilledField({ before: "", after: "(8" }), false);
   });
 
-  void it("counts any change in a decimal field such as a grade", () => {
-    assert.equal(isMeaningfulEdit("", { after: "8", kind: "decimal" }), true);
-    assert.equal(isMeaningfulEdit("7,5", { after: "7,5 ", kind: "decimal" }), false);
+  void it("asks from two filled fields", () => {
+    const name = { before: "", after: "Maria Eduarda dos Santos Pires Calado" };
+    assert.equal(isMeaningfulWork([]), false);
+    assert.equal(isMeaningfulWork([name]), false);
+    assert.equal(isMeaningfulWork([name, { before: "", after: "ab" }]), false);
+    assert.equal(isMeaningfulWork([name, { before: "", after: "ana@example.com" }]), true);
+  });
+
+  void it("asks for five words typed in one free text", () => {
+    const note = (after: string, before = ""): Parameters<typeof isMeaningfulWork>[0] => [
+      { before, after, freeText: true },
+    ];
+    assert.equal(isMeaningfulWork(note("Prefere aulas à noite")), false);
+    assert.equal(isMeaningfulWork(note("Prefere aulas à noite sempre")), true);
+    assert.equal(isMeaningfulWork(note("Quer aula à noite e revisão hoje", "Quer aula")), true);
+    assert.equal(isMeaningfulWork(note("Quer aula à noite, hoje", "Quer aula à noite")), false);
   });
 });

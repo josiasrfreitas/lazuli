@@ -16,14 +16,21 @@ const developmentDelay = isDevelopment
   ? parseTrpcDevelopmentDelay(globalThis.process.env.TRPC_DEV_DELAY_MS)
   : 0;
 
+/** Rules written for people reach the screen as a sentence, not as Zod's serialized issue list. */
+function refusalMessage(error: TRPCError, fallback: string): string {
+  if (error.code === "INTERNAL_SERVER_ERROR")
+    return "Não foi possível concluir a operação. Tente novamente.";
+  const issues = error.cause instanceof z.ZodError ? error.cause.issues : [];
+  return issues.length > 0 && issues.every((issue) => issue.code === "custom")
+    ? [...new Set(issues.map((issue) => issue.message))].join(" ")
+    : fallback;
+}
+
 const trpc = initTRPC.context<Context>().create({
   transformer: superjson,
   errorFormatter: ({ shape, error }) => ({
     ...shape,
-    message:
-      error.code === "INTERNAL_SERVER_ERROR"
-        ? "Não foi possível concluir a operação. Tente novamente."
-        : shape.message,
+    message: refusalMessage(error, shape.message),
     data: {
       ...shape.data,
       stack: undefined,

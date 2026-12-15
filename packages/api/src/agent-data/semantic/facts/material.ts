@@ -41,6 +41,7 @@ export const material = {
       "people",
       "count_distinct",
       terms["Próximo material"].description,
+      "São os alunos ativos na consulta de material. Cada um conta uma vez por grupo, mesmo quando ainda não há livro definido.",
       sql<number>`count(distinct event.student_id)::int`,
     ]),
   ],

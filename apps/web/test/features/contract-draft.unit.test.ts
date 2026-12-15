@@ -2,10 +2,7 @@ import assert from "node:assert/strict";
 import { it } from "node:test";
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import {
-  DraftPersonFields,
-  SignerChoice,
-} from "../../src/features/students/profile/contract-draft-fields.js";
+import { DraftPersonFields } from "../../src/features/students/profile/contract-draft-fields.js";
 import {
   missingKeys,
   saveRequest,
@@ -28,16 +25,7 @@ const profile = {
   guardian: { id: "guardian", fullName: "Responsável", address: null },
 } as StudentProfile;
 
-void it("asks for one signer and keeps absent documents and address fields separate", () => {
-  const choice = renderToStaticMarkup(
-    React.createElement(SignerChoice, {
-      signer: null,
-      hasGuardian: true,
-      onSelect: unexpectedEvent,
-    }),
-  );
-  assert.match(choice, /Quem vai assinar o contrato\?/);
-  for (const option of ["Aluno", "Responsável", "Outra pessoa"]) assert.ok(choice.includes(option));
+void it("keeps absent documents and address fields separate", () => {
   const absent = missingKeys(profile, "student");
   const markup = renderToStaticMarkup(
     React.createElement(DraftPersonFields, {

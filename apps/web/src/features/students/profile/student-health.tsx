@@ -17,13 +17,14 @@ import {
   DialogTitle,
   DialogTrigger,
   InlineSkeleton,
+  cn,
+  useArrival,
 } from "@lazuli/ui";
 import { trpc } from "~/lib/trpc";
 import { formatDateOnlyBR } from "~/lib/format";
 import { StudentHealthRefresh } from "./health-refresh";
 import { ProfileError } from "./profile-shared";
 import styles from "./student-overview.module.css";
-import loading from "./student-loading.module.css";
 
 type Health = RouterOutputs["students"]["health"];
 const LABELS = {
@@ -32,6 +33,13 @@ const LABELS = {
   occurrences: copyPt.incidents,
   interventions: copyPt.interventions,
 };
+type IndicatorKey = Health["indicators"][number]["key"];
+const INDICATORS: readonly IndicatorKey[] = [
+  "attendance",
+  "grades",
+  "occurrences",
+  "interventions",
+];
 const LEVELS = {
   HEALTHY: { label: copyPt.healthyLink, variant: "success" },
   ATTENTION: { label: copyPt.needsAttention3, variant: "warning" },
@@ -48,17 +56,7 @@ export function StudentHealth({ studentId }: { studentId: string }): ReactElemen
       {query.isError && (
         <ProfileError message={copyPt.scoreUnavailable2} onRetry={() => void query.refetch()} />
       )}
-      {!query.isError && query.data && <HealthReading health={query.data} />}
-      {!query.isError && !query.data && <HealthLoading />}
-    </section>
-  );
-}
-
-export function StudentHealthLoading(): ReactElement {
-  return (
-    <section className={styles.health} aria-labelledby="student-health-title">
-      <HealthHeader />
-      <HealthLoading />
+      {!query.isError && <HealthReading health={query.data} />}
     </section>
   );
 }
@@ -67,14 +65,14 @@ function HealthHeader({
   health,
   studentId,
 }: {
-  health?: Health | undefined;
-  studentId?: string;
+  health: Health | undefined;
+  studentId: string;
 }): ReactElement {
   return (
     <header className={styles.sectionHeading}>
       <h2 id="student-health-title">
         <Activity aria-hidden="true" /> {copyPt.linkHealth}
-        {studentId && <StudentHealthRefresh key={studentId} studentId={studentId} />}
+        <StudentHealthRefresh key={studentId} studentId={studentId} />
       </h2>
       {health ? (
         <HealthExplanation health={health} />
@@ -92,47 +90,99 @@ function HealthHeader({
   );
 }
 
-function HealthReading({ health }: { health: Health }): ReactElement {
-  const level = LEVELS[health.level];
+/** One tree for both states, so the labels hold still and the meter fills from empty. */
+function HealthReading({ health }: { health: Health | undefined }): ReactElement {
+  const arrival = useArrival(Boolean(health));
   return (
-    <div className={styles.reveal}>
-      <div className={styles.healthReading} data-level={health.level}>
+    <div
+      aria-busy={!health || undefined}
+      aria-label={health ? undefined : copyPt.calculatingBondHealth}
+    >
+      <div className={styles.healthReading} data-level={health?.level}>
         <p className={styles.healthNumber}>
-          {health.score ?? "—"}
+          <span className={arrival}>
+            {health ? (
+              (health.score ?? "—")
+            ) : (
+              <InlineSkeleton shape="block" className="h-9 w-full" />
+            )}
+          </span>
           <span>/100</span>
         </p>
-        <div className={styles.healthStatus}>
-          <Badge variant={level.variant}>{level.label}</Badge>
-          <span>
-            {health.score === null ? copyPt.waitingForPeriodRecords : copyPt.studentHealthScore}
-          </span>
-        </div>
+        <HealthStatus health={health} arrival={arrival} />
       </div>
-      {health.score !== null && (
-        <meter
-          className={styles.healthMeter}
-          data-level={health.level}
-          min={0}
-          max={100}
-          value={health.score}
-          aria-label={formatMessage(copyPt.formatEnrollmentHealthOutOf100, health.score)}
-        />
-      )}
+      <HealthMeter health={health} />
       <dl className={styles.healthIndicators}>
-        {health.indicators.map((indicator) => (
-          <div key={indicator.key}>
-            <dt>{LABELS[indicator.key]}</dt>
-            <dd>{indicatorValue(health, indicator)}</dd>
+        {INDICATORS.map((key) => (
+          <div key={key}>
+            <dt>{LABELS[key]}</dt>
+            <dd className={arrival}>
+              {health ? indicatorText(health, key) : <InlineSkeleton className="w-20 max-w-full" />}
+            </dd>
           </div>
         ))}
       </dl>
-      <p className={styles.supporting}>
-        {health.from ? copyPt.currentSchoolPeriod : copyPt.noEnrollmentInTheCurrentPeriod}
-        {health.score !== null &&
-          formatMessage(copyPt.formatOf4IndicatorsAvailable, health.availableIndicators)}
+      <p className={cn(styles.supporting, arrival)}>
+        {health ? healthPeriod(health) : <InlineSkeleton className="w-56 max-w-full" />}
       </p>
     </div>
   );
+}
+
+function HealthStatus({
+  health,
+  arrival,
+}: {
+  health: Health | undefined;
+  arrival: string | undefined;
+}): ReactElement {
+  if (!health)
+    return (
+      <div className={styles.healthStatus}>
+        <InlineSkeleton shape="block" className="h-5.25 w-28" />
+        <span>
+          <InlineSkeleton className="w-32" />
+        </span>
+      </div>
+    );
+  const level = LEVELS[health.level];
+  return (
+    <div className={cn(styles.healthStatus, arrival)}>
+      <Badge variant={level.variant}>{level.label}</Badge>
+      <span>
+        {health.score === null ? copyPt.waitingForPeriodRecords : copyPt.studentHealthScore}
+      </span>
+    </div>
+  );
+}
+
+/** The track keeps its place without a score; only a real score is announced as a measurement. */
+function HealthMeter({ health }: { health: Health | undefined }): ReactElement {
+  const score = health?.score ?? null;
+  return (
+    <meter
+      className={styles.healthMeter}
+      data-level={health?.level}
+      min={0}
+      max={100}
+      value={score ?? 0}
+      aria-hidden={score === null || undefined}
+      aria-label={
+        score === null ? undefined : formatMessage(copyPt.formatEnrollmentHealthOutOf100, score)
+      }
+    />
+  );
+}
+
+function healthPeriod(health: Health): string {
+  const period = health.from ? copyPt.currentSchoolPeriod : copyPt.noEnrollmentInTheCurrentPeriod;
+  if (health.score === null) return period;
+  return period + formatMessage(copyPt.formatOf4IndicatorsAvailable, health.availableIndicators);
+}
+
+function indicatorText(health: Health, key: IndicatorKey): string {
+  const indicator = health.indicators.find((item) => item.key === key);
+  return indicator ? indicatorValue(health, indicator) : copyPt.noData;
 }
 
 function indicatorValue(health: Health, indicator: Health["indicators"][number]): string {
@@ -284,35 +334,4 @@ function indicatorEvidence(health: Health, key: Health["indicators"][number]["ke
       );
     }
   }
-}
-
-function HealthLoading(): ReactElement {
-  return (
-    <div className={loading.surface} aria-label={copyPt.calculatingBondHealth} aria-busy="true">
-      <div className={styles.healthReading}>
-        <p className={styles.healthNumber}>
-          <InlineSkeleton shape="block" className="h-12 w-14" />
-          <span>/100</span>
-        </p>
-        <div className={styles.healthStatus}>
-          <InlineSkeleton shape="block" className="h-5 w-28" />
-          <InlineSkeleton className="w-32" />
-        </div>
-      </div>
-      <InlineSkeleton shape="block" className="block h-1.5 w-full" />
-      <dl className={styles.healthIndicators}>
-        {Object.values(LABELS).map((label) => (
-          <div key={label}>
-            <dt>{label}</dt>
-            <dd>
-              <InlineSkeleton className="w-20 max-w-full" />
-            </dd>
-          </div>
-        ))}
-      </dl>
-      <p className={styles.supporting}>
-        <InlineSkeleton className="w-56 max-w-full" />
-      </p>
-    </div>
-  );
 }

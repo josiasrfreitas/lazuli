@@ -92,7 +92,7 @@ export function ScheduleCalendar<Event extends CalendarEvent>(
             onRejected={setMessage}
           />
           {status === "loading" && (
-            // The grid stays drawn underneath; a light sweep marks it as loading.
+            // The grid stays drawn underneath; a few of its slots breathe as placeholder events.
             <div className="lz-calendar-loading" role="status">
               <span className="sr-only">{copyPt.loadingSchedule}</span>
             </div>

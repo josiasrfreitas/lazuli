@@ -31,6 +31,7 @@ import { formatBRLFromCents, formatDateOnlyBR } from "~/lib/format";
 import { uploadPaymentReversalProof } from "~/features/installments/payment/payment-reversal-proof";
 
 import { maskDateBR, parseDateBR } from "~/lib/masks";
+import { ReversedFee } from "./payment-reversal-fee";
 import { ReversalHistory } from "./payment-reversal-history";
 
 type Options = RouterOutputs["finance"]["paymentReversalOptions"];
@@ -48,6 +49,8 @@ type FormProps = {
   onUncertainChange: (uncertain: boolean) => void;
   onBusyChange: (busy: boolean) => void;
   onSaved: () => Promise<void>;
+  /** Refused because the receipt is no longer as shown: read it again, keeping what was typed. */
+  onStale: () => Promise<void>;
 };
 
 const DATE_ONLY_LENGTH = 10;
@@ -263,7 +266,10 @@ function useConfirmAction(input: {
     } catch (error_) {
       const failure = error_ instanceof Error ? error_ : null;
       const rejected = isReversalRejected(failure);
-      if (rejected) props.onAttemptChange(null);
+      if (rejected) {
+        props.onAttemptChange(null);
+        void props.onStale();
+      }
       props.onUncertainChange(!rejected);
       state.setError(reversalErrorMessage(failure, rejected));
     } finally {
@@ -298,6 +304,7 @@ function useSubmitAction(input: {
       commandId: state.commandId,
       paymentEntryId: props.options.paymentEntryId,
       kind: state.kind,
+      seenAvailableCents: props.options.availableAmountCents,
       ...(state.kind === "REFUND"
         ? {
             occurredOn: new Date(`${date}T00:00:00.000Z`),
@@ -340,6 +347,11 @@ export function PaymentReversalForm(props: FormProps): ReactElement {
             <span className="font-numeric text-lg font-semibold tabular-nums">
               {formatBRLFromCents(state.total)}
             </span>
+            <ReversedFee
+              options={props.options}
+              kind={state.kind}
+              allocations={state.allocations}
+            />
           </div>
           <ReversalSubmit props={props} state={state} upload={upload} confirm={confirm} />
         </div>

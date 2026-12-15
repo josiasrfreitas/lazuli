@@ -25,6 +25,9 @@ void it("keeps the exact command after a lost confirmation and ignores a replace
   assert.equal(confirmation.pending, false);
   assert.equal(confirmation.uncertain, true);
   assert.equal(confirmation.locked, true, "editing and closing remain locked");
+  assert.deepEqual(confirmation.resume(), command, "checking resends the same command");
+  assert.equal(confirmation.resume(), undefined);
+  confirmation.reject();
   const replacement = {
     ...command,
     commandId: "73ca1dfd-9c08-49be-93fb-a7db1b135f4d",
@@ -51,6 +54,7 @@ void it("unlocks a definitively rejected first attempt but preserves unknown ser
     assert.deepEqual(confirmation.begin(replacement), replacement, code);
   }
   const confirmation = new TreatmentConfirmation();
+  assert.equal(confirmation.resume(), undefined, "nothing to check before the first attempt");
   confirmation.begin(command);
   confirmation.reject("INTERNAL_SERVER_ERROR");
   assert.equal(confirmation.uncertain, true);

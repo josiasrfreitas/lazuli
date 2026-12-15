@@ -8,22 +8,24 @@
   animation: lz-table-rows 180ms ease-out;
 }
 
-/* Keep the sweep attached to the visible scroll frame, above the rows and
-   below pagination. The placeholders keep their real column geometry. */
-[data-slot="table-scroll-area"]:has([data-slot="table-skeleton-row"], table[aria-busy="true"]),
+/* A refresh over rows that are already readable: a sweep crosses the visible scroll frame, below
+   pagination. The first load has no sweep; its blocks carry their own motion (skeleton.css). */
+[data-slot="table-scroll-area"]:has(table[aria-busy="true"]):not(
+    :has([data-slot="table-skeleton-row"])
+  ),
 [data-slot="table-container"]
-  > [data-slot="table-viewport"]:has([data-slot="table-skeleton-row"], table[aria-busy="true"]) {
+  > [data-slot="table-viewport"]:has(table[aria-busy="true"]):not(
+    :has([data-slot="table-skeleton-row"])
+  ) {
   isolation: isolate;
 }
 
-[data-slot="table-scroll-area"]:has(
-    [data-slot="table-skeleton-row"],
-    table[aria-busy="true"]
+[data-slot="table-scroll-area"]:has(table[aria-busy="true"]):not(
+    :has([data-slot="table-skeleton-row"])
   )::after,
 [data-slot="table-container"]
-  > [data-slot="table-viewport"]:has(
-    [data-slot="table-skeleton-row"],
-    table[aria-busy="true"]
+  > [data-slot="table-viewport"]:has(table[aria-busy="true"]):not(
+    :has([data-slot="table-skeleton-row"])
   )::after {
   content: "";
   position: absolute;
@@ -46,9 +48,8 @@
 
 /* Native horizontal scroll remains available during background refreshes. */
 [data-slot="table-container"]
-  > [data-slot="table-viewport"]:has(
-    [data-slot="table-skeleton-row"],
-    table[aria-busy="true"]
+  > [data-slot="table-viewport"]:has(table[aria-busy="true"]):not(
+    :has([data-slot="table-skeleton-row"])
   )::after {
   transform: none;
   background-size: 300% 100%;
@@ -142,34 +143,6 @@
   [data-slot="table-filter-chip"] > button {
     height: auto;
     min-height: var(--spacing-control-sm);
-  }
-}
-
-/* The bars breathe independently of the sweep, without moving cell boundaries. */
-[data-slot="table-skeleton-bar"] {
-  animation: lz-table-skeleton-breathe 2.4s ease-in-out infinite;
-  animation-delay: var(--skeleton-row-delay, 0s);
-}
-[data-slot="table-skeleton-row"]:nth-child(3n + 2) {
-  --skeleton-row-delay: -0.8s;
-}
-[data-slot="table-skeleton-row"]:nth-child(3n + 3) {
-  --skeleton-row-delay: -1.6s;
-}
-@keyframes lz-table-skeleton-breathe {
-  0%,
-  100% {
-    opacity: 0.6;
-    transform: scaleX(0.92);
-  }
-  50% {
-    opacity: 1;
-    transform: scaleX(1);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  [data-slot="table-skeleton-bar"] {
-    animation: none;
   }
 }
 

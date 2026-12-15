@@ -483,14 +483,11 @@ export function ContractBooksReview({
 }): ReactElement {
   const books = contractBooks(value);
   if (books.length === 0) return <p className={styles.help}>{copyPt.noBooksInThisContract}</p>;
-  const charged = books.filter((book) => book.acquisition).length;
-  const headline = [
-    books.length === 1 ? "1 livro" : formatMessage(copyPt.formatBooks, books.length),
-    chargedLabel(charged, books.length),
-  ].join(" · ");
   return (
     <div className="grid gap-2">
-      <p className="font-medium">{headline}</p>
+      <p className="font-medium">
+        {books.length === 1 ? "1 livro" : formatMessage(copyPt.formatBooks, books.length)}
+      </p>
       <ul className="grid gap-1 text-caption text-muted-foreground">
         {books.map((book, index) => (
           <li key={index}>
@@ -506,22 +503,13 @@ export function ContractBooksReview({
                 firstDueDate={firstDueDate}
               />
             ) : (
-              <span>
-                {bookPaymentLabel(book)}
-                {book.agreedPriceCents ? ` · ${money(book.agreedPriceCents)}` : ""}
-              </span>
+              <span>{copyPt.chargeToReview}</span>
             )}
           </li>
         ))}
       </ul>
     </div>
   );
-}
-
-function bookPaymentLabel(book: ReturnType<typeof contractBooks>[number]): string {
-  return book.acquisitionSemester
-    ? formatMessage(copyPt.formatReservedForSemester, book.acquisitionSemester)
-    : "Reservado, data em aberto";
 }
 
 function MaterialQuoteReview({
@@ -557,10 +545,4 @@ function MaterialQuoteReview({
       )}
     </>
   );
-}
-
-function chargedLabel(charged: number, total: number): string {
-  if (charged === 0) return copyPt.reservedOnly;
-  if (charged < total) return formatMessage(copyPt.formatWithCharges, charged);
-  return total === 1 ? copyPt.withCharges : copyPt.allWithCharges;
 }

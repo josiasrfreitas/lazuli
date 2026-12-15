@@ -1,8 +1,12 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { parseReceipt } from "../../src/features/installments/payment/receipt-fields.js";
-import { withReceiptFields } from "../../src/features/installments/payment/with-receipt-fields.js";
-import { PAYMENT_DRAFT } from "../support/payment-draft.js";
+import {
+  suggestedDraft,
+  withReceiptFields,
+} from "../../src/features/installments/payment/with-receipt-fields.js";
+import { draftReceipts } from "../../src/features/installments/payment/draft.js";
+import { PAYMENT_DRAFT, PAYMENT_PREVIEW } from "../support/payment-draft.js";
 
 void it("selects the paid amount and transaction date among boleto fields", () => {
   assert.deepEqual(
@@ -26,16 +30,56 @@ void it("preserves manual fields and does not allocate a shared receipt", () => 
     },
   };
   const item = PAYMENT_DRAFT.items[0]!;
-  const single = withReceiptFields(PAYMENT_DRAFT, proofs);
+  const single = withReceiptFields(PAYMENT_DRAFT, { proofs, preview: [] });
   assert.equal(single.items[0]?.amount, 12345);
   assert.equal(single.date, "18/11/2026");
   const edited = withReceiptFields(
     { ...PAYMENT_DRAFT, dateEdited: true, items: [item, { ...item, amount: 500 }] },
-    proofs,
+    { proofs, preview: [] },
   );
   assert.equal(edited.date, PAYMENT_DRAFT.date);
   assert.deepEqual(
     edited.items.map((row) => row.amount),
     [undefined, 500],
   );
+});
+void it("takes the fee out of a slip for a book whose credit was only planned", () => {
+  const [item] = PAYMENT_DRAFT.items;
+  const [quoted] = PAYMENT_PREVIEW;
+  assert.ok(item && quoted?.line);
+  const draft = {
+    ...PAYMENT_DRAFT,
+    items: [{ ...item, row: { ...item.row, origin: "MATERIAL" as const } }],
+  };
+  const preview = [
+    {
+      ...quoted,
+      cardFee: { agreed: { pct: 10, times: 6 }, configured: {} },
+      line: {
+        ...quoted.line,
+        materialReceipt: {
+          name: "Essentials 1",
+          chargedCents: 22_222,
+          feeCents: 2_222,
+          netCents: 20_000,
+          plannedMethod: "CREDIT",
+          plannedExternalInstallments: 6,
+        },
+      },
+    },
+  ];
+  const methods = [{ code: "CREDIT", allowsExternalInstallments: true }];
+  const slip = { id: "proof", file: undefined, error: "", fields: { cents: 10_000 } };
+  const known = { methods, preview, proofs: { "receipt-one": slip } };
+  const [receipt] = draftReceipts(suggestedDraft(draft, known), preview);
+  assert.equal(receipt?.amountCents, 9_000);
+  assert.deepEqual(receipt.cardFee, { pct: 10, bearer: "STUDENT", feeCents: 1_000 });
+  const odd = { ...known, proofs: { "receipt-one": { ...slip, fields: { cents: 10_005 } } } };
+  const [whole] = draftReceipts(suggestedDraft(draft, odd), preview);
+  assert.equal(whole?.amountCents, 9_004);
+  assert.equal(whole.cardFee?.feeCents, 1_001, "the fee takes the cent that rounding left out");
+  const absorbed = { ...draft, cardFees: { "receipt-one": { bearer: "SCHOOL" as const } } };
+  assert.equal(draftReceipts(suggestedDraft(absorbed, known), preview)[0]?.amountCents, 10_000);
+  const cash = { ...draft, method: "CASH", methodEdited: true };
+  assert.equal(draftReceipts(suggestedDraft(cash, known), preview)[0]?.amountCents, 10_000);
 });

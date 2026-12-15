@@ -12,8 +12,17 @@ export const vagasTurmas = defineCatalogItem({
   groupBy: { default: ["turma"], min: 1, max: 1 },
   filters: {},
   measures: {
-    capacidade: { label: "Vagas totais", type: "number" },
-    ocupadas: { label: "Ocupadas", type: "number" },
+    capacidade: {
+      label: "Vagas totais",
+      humanDescription: "É a quantidade total de vagas da turma, incluindo as ocupadas.",
+      type: "number",
+    },
+    ocupadas: {
+      label: "Ocupadas",
+      humanDescription:
+        "São as vagas ocupadas hoje. Entradas, pausas e saídas só mudam a conta a partir da data marcada.",
+      type: "number",
+    },
   },
   export: { listing: "Turmas" },
   run: async (request, reads) => {

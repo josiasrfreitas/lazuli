@@ -67,12 +67,11 @@ type ChatAccess = {
 };
 
 /** Whether this person has the chat, and what it needs to open. */
-function useChatAccess(person: HomePerson): ChatAccess {
-  const enabled = person.role === "SYSTEM_ADMIN";
+function useChatAccess(enabled: boolean): ChatAccess {
   const status = trpc.chat.status.useQuery(undefined, { enabled });
   const models = trpc.chat.models.useQuery(undefined, { enabled });
   const usage = trpc.chat.myUsage.useQuery(undefined, { enabled, staleTime: 60_000 });
-  const admitted = enabled && status.data?.systemAdmin === true;
+  const admitted = enabled && status.data?.mayUse === true;
   const settling = enabled && status.isPending;
   return {
     admitted,
@@ -116,11 +115,11 @@ export function Landing({
   person,
   arriving,
 }: {
-  person: HomePerson;
+  person: HomePerson & { mayUseChat: boolean };
   arriving: boolean;
 }): ReactElement {
   const hydrated = useHydrated();
-  const access = useChatAccess(person);
+  const access = useChatAccess(person.mayUseChat);
   const [overview, setOverview] = useState(false);
   // The conversation opens before the server answers; only what depends on it waits.
   const chat = (access.admitted || access.settling) && !overview;
@@ -164,7 +163,7 @@ function Content({
     return (
       <ChatHome
         name={person.name}
-        personId={person.personId}
+        personId={`${person.personId}:${person.role}`}
         role={person.role}
         viewAs="dev"
         waiting={access.settling}

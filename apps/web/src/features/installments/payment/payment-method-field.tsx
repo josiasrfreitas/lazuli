@@ -1,15 +1,12 @@
 "use client";
 import copyPt from "../../../i18n/pt";
-import { Check, ChevronDown, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import {
-  useEffect,
   useId,
-  useRef,
   useState,
   type Dispatch,
   type FormEvent,
   type ReactElement,
-  type RefObject,
   type SetStateAction,
 } from "react";
 import {
@@ -19,6 +16,7 @@ import {
 } from "@lazuli/validators";
 import {
   Button,
+  cn,
   Field,
   FieldError,
   Input,
@@ -26,21 +24,21 @@ import {
   Popover,
   PopoverContent,
   PopoverTrigger,
+  SegmentedControl,
+  SegmentedControlItem,
 } from "@lazuli/ui";
 import { trpc } from "~/lib/trpc";
 import type { PaymentFormState } from "./logic";
+import { isLocked } from "./payment-lines";
+import styles from "./payment.module.css";
 
 type PaymentMethodModel = {
   open: boolean;
   setOpen: Dispatch<SetStateAction<boolean>>;
-  adding: boolean;
-  setAdding: Dispatch<SetStateAction<boolean>>;
   name: string;
   setName: Dispatch<SetStateAction<string>>;
   error: string;
   setError: Dispatch<SetStateAction<string>>;
-  input: RefObject<HTMLInputElement | null>;
-  inputId: string;
   create: ReturnType<typeof trpc.finance.createPaymentMethod.useMutation>;
   selected: PaymentFormState["methods"][number] | undefined;
   close: () => void;
@@ -49,22 +47,14 @@ type PaymentMethodModel = {
 
 function usePaymentMethodField(state: PaymentFormState): PaymentMethodModel {
   const [open, setOpen] = useState(false);
-  const [adding, setAdding] = useState(false);
   const [name, setName] = useState("");
   const [error, setError] = useState("");
-  const input = useRef<HTMLInputElement>(null);
-  const inputId = useId();
   const utils = trpc.useUtils();
   const create = trpc.finance.createPaymentMethod.useMutation();
   const selected = state.methods.find((method) => method.code === state.draft.method);
 
-  useEffect(() => {
-    if (open && adding) input.current?.focus();
-  }, [open, adding]);
-
   const close = (): void => {
     setOpen(false);
-    setAdding(false);
     setName("");
     setError("");
   };
@@ -84,11 +74,7 @@ function usePaymentMethodField(state: PaymentFormState): PaymentMethodModel {
             : [...(current ?? []), method],
         );
         void utils.finance.paymentMethods.invalidate();
-        state.dispatch({
-          type: "method",
-          value: method.code,
-          externalFinancing: method.allowsExternalInstallments,
-        });
+        chooseMethod(state, method);
         close();
       },
       onError: (cause) => setError(cause.message),
@@ -98,14 +84,10 @@ function usePaymentMethodField(state: PaymentFormState): PaymentMethodModel {
   return {
     open,
     setOpen,
-    adding,
-    setAdding,
     name,
     setName,
     error,
     setError,
-    input,
-    inputId,
     create,
     selected,
     close,
@@ -113,133 +95,118 @@ function usePaymentMethodField(state: PaymentFormState): PaymentMethodModel {
   };
 }
 
+/** Every active method is one tap away; "Outra" creates the one the school does not have yet. */
 export function PaymentMethodField({ state }: { state: PaymentFormState }): ReactElement {
+  const label = useId();
   const model = usePaymentMethodField(state);
-  return <PaymentMethodFieldView state={state} model={model} />;
-}
-
-function PaymentMethodFieldView({
-  state,
-  model,
-}: {
-  state: PaymentFormState;
-  model: PaymentMethodModel;
-}): ReactElement {
-  const { open, setOpen, create, selected, close } = model;
-
+  const { selected } = model;
   return (
-    <Field className="max-w-64">
-      <Label id="payment-method-label">{copyPt.paymentMethod}</Label>
-      <Popover
-        open={open}
-        onOpenChange={(next) => {
-          if (!next && create.isPending) return;
-          if (next) setOpen(true);
-          else close();
-        }}
-      >
-        <PopoverTrigger
-          type="button"
-          disabled={state.methodsLoading || state.methodsError || create.isPending}
-          aria-labelledby="payment-method-label"
-          className="flex h-control-sm w-full items-center justify-between gap-2 rounded-sm border border-input bg-field px-3 text-left text-control text-foreground outline-none focus-visible:border-ring focus-visible:shadow-focus disabled:cursor-not-allowed disabled:opacity-disabled"
-        >
-          <span className="min-w-0 truncate">
-            {selected?.name ?? (state.methodsLoading ? copyPt.loadingProgress : copyPt.select)}
-          </span>
-          <ChevronDown aria-hidden="true" className="size-4 shrink-0 text-icon" />
-        </PopoverTrigger>
-        <PaymentMethodOptions state={state} model={model} />
-      </Popover>
+    <div className={styles.methodField}>
+      <span id={label} className={styles.label}>
+        {copyPt.form}
+      </span>
+      {state.methodsLoading && (
+        <p role="status" className={styles.methodsLoading}>
+          <span className="sr-only">{copyPt.loadingProgress}</span>
+        </p>
+      )}
       {state.methodsError && (
-        <FieldError match>
+        <p role="alert" className="text-caption text-destructive">
           {copyPt.couldNotLoadPaymentForms}{" "}
-          <Button variant="link" size="inline" onClick={state.refresh}>
+          <Button type="button" variant="link" size="inline" onClick={state.refresh}>
             {copyPt.tryAgain2}
           </Button>
-        </FieldError>
+        </p>
       )}
-    </Field>
+      {!state.methodsLoading && !state.methodsError && (
+        <div className={cn(styles.methodRow, styles.enter)}>
+          <SegmentedControl
+            size="sm"
+            wrap
+            aria-labelledby={label}
+            disabled={isLocked(state)}
+            invalid={state.revision > 0 && !selected}
+            value={selected?.code ?? null}
+            onValueChange={(code) => {
+              const method = state.methods.find((entry) => entry.code === code);
+              if (method) chooseMethod(state, method);
+            }}
+          >
+            {state.methods.map((method) => (
+              <SegmentedControlItem key={method.id} value={method.code}>
+                {method.name}
+              </SegmentedControlItem>
+            ))}
+          </SegmentedControl>
+          <NewMethod state={state} model={model} />
+        </div>
+      )}
+    </div>
   );
 }
 
-function PaymentMethodOptions({
+function chooseMethod(state: PaymentFormState, method: PaymentFormState["methods"][number]): void {
+  state.dispatch({
+    type: "method",
+    value: method.code,
+    externalFinancing: method.allowsExternalInstallments,
+  });
+}
+
+function NewMethod({
   state,
   model,
 }: {
   state: PaymentFormState;
   model: PaymentMethodModel;
 }): ReactElement {
-  const { adding, setAdding, selected, close } = model;
+  const { open, setOpen, create, close } = model;
   return (
-    <PopoverContent
-      align="start"
-      size="menu"
-      showArrow={false}
-      aria-label={copyPt.methodsOfPayment}
-      className="w-(--anchor-width)"
+    <Popover
+      open={open}
+      onOpenChange={(next) => {
+        if (!next && create.isPending) return;
+        if (next) setOpen(true);
+        else close();
+      }}
     >
-      <div className="grid gap-1">
-        {state.methods.map((method) => (
-          <button
-            key={method.id}
-            type="button"
-            className="flex w-full items-center justify-between gap-2 rounded-sm px-2 py-2 text-left text-control text-foreground outline-none hover:bg-accent focus-visible:bg-accent focus-visible:shadow-focus"
-            aria-current={selected?.code === method.code ? "true" : undefined}
-            onClick={() => {
-              state.dispatch({
-                type: "method",
-                value: method.code,
-                externalFinancing: method.allowsExternalInstallments,
-              });
-              close();
-            }}
-          >
-            <span className="min-w-0 truncate">{method.name}</span>
-            {selected?.code === method.code && <Check aria-hidden="true" className="size-4" />}
-          </button>
-        ))}
-        <div className="my-1 border-t border-border" />
-        {adding ? (
-          <NewPaymentMethodForm model={model} />
-        ) : (
-          <button
-            type="button"
-            className="flex w-full items-center gap-2 rounded-sm px-2 py-2 text-left text-control text-foreground outline-none hover:bg-accent focus-visible:bg-accent focus-visible:shadow-focus"
-            onClick={() => setAdding(true)}
-          >
-            <Plus aria-hidden="true" className="size-4" /> {copyPt.add}
-          </button>
-        )}
-      </div>
-    </PopoverContent>
+      <PopoverTrigger
+        disabled={isLocked(state)}
+        render={
+          <Button type="button" size="sm" variant="ghost" aria-label={copyPt.payOtherMethod} />
+        }
+      >
+        <Plus aria-hidden /> {copyPt.payOther}
+      </PopoverTrigger>
+      <PopoverContent size="sm" align="end" showArrow={false}>
+        <NewPaymentMethodForm model={model} />
+      </PopoverContent>
+    </Popover>
   );
 }
 
 function NewPaymentMethodForm({ model }: { model: PaymentMethodModel }): ReactElement {
-  const { submit, inputId, input, name, error, create, setName, setError } = model;
+  const { submit, name, error, create, setName, setError } = model;
   return (
-    <form noValidate onSubmit={submit} className="grid gap-2 pt-1">
-      <Label htmlFor={inputId} className="sr-only">
-        {copyPt.newFormOfPayment}
-      </Label>
-      <Input
-        id={inputId}
-        ref={input}
-        name="paymentMethodName"
-        autoComplete="off"
-        size="sm"
-        maxLength={MAX_PAYMENT_METHOD_NAME_LENGTH}
-        placeholder={copyPt.exampleTransfer}
-        value={name}
-        invalid={Boolean(error)}
-        disabled={create.isPending}
-        onChange={(event) => {
-          setName(capitalizePaymentMethodName(event.target.value));
-          setError("");
-        }}
-      />
-      {error && <FieldError match>{error}</FieldError>}
+    <form noValidate onSubmit={submit} className="grid gap-2">
+      <Field>
+        <Label>{copyPt.payOtherMethod}</Label>
+        <Input
+          name="paymentMethodName"
+          autoComplete="off"
+          size="sm"
+          maxLength={MAX_PAYMENT_METHOD_NAME_LENGTH}
+          placeholder={copyPt.exampleTransfer}
+          value={name}
+          invalid={Boolean(error)}
+          disabled={create.isPending}
+          onChange={(event) => {
+            setName(capitalizePaymentMethodName(event.target.value));
+            setError("");
+          }}
+        />
+        {error && <FieldError match>{error}</FieldError>}
+      </Field>
       <Button type="submit" size="sm" loading={create.isPending}>
         {copyPt.add}
       </Button>

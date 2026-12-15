@@ -129,15 +129,23 @@ void it("requires a confirmation ID for paid purchases and rejects a forged auth
   const command = { ...body, commandId: randomUUID() };
   const anonymous = await callHttpMutation({ path, body: command, staffUser: null });
   assert.equal(anonymous.status, 401);
-  for (const [invalid, reason] of [
-    [body, /commandId/],
-    [{ ...command, createdById: randomUUID() }, /createdById/],
-    [{ ...command, cashPaidOn: "2026-11-31" }, /cashPaidOn/],
+  const unconfirmed = "Informe o identificador da confirmação.";
+  for (const [invalid, reason, fieldErrors] of [
+    [body, /^Informe o identificador da confirmação\.$/, { commandId: [unconfirmed] }],
+    [{ ...command, createdById: randomUUID() }, /createdById/, {}],
+    [
+      { ...command, cashPaidOn: "2026-11-31" },
+      /^Data inválida\.$/,
+      { cashPaidOn: ["Data inválida."] },
+    ],
   ] as const) {
     const response = await callHttpMutation({ path, body: invalid, staffUser: ADMIN });
     assert.equal(response.status, 400);
-    const payload = (await response.json()) as { error: { json: { message: string } } };
+    const payload = (await response.json()) as {
+      error: { json: { message: string; data: { zodError: { fieldErrors: object } } } };
+    };
     assert.match(payload.error.json.message, reason);
+    assert.deepEqual(payload.error.json.data.zodError.fieldErrors, fieldErrors);
   }
 });
 

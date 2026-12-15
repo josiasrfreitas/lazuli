@@ -3,11 +3,12 @@ import copyPt from "../../../i18n/pt";
 import { useEffect, useReducer, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import type { FinanceInstallmentRow, PaymentOperationInput } from "@lazuli/validators";
 import type { RouterOutputs } from "@lazuli/api";
+import { keepPreviousData } from "@tanstack/react-query";
 import { trpc, type QueryResult } from "~/lib/trpc";
 import { parseDateBR } from "~/lib/masks";
 import { businessDate } from "../view-model";
 import { usePaymentConfirmation } from "./use-payment-confirmation";
-import { withReceiptFields } from "./with-receipt-fields";
+import { useSuggestedDraft } from "./suggested-draft";
 import type { PaymentProofDrafts } from "./payment-proof";
 import {
   paymentDateLabel,
@@ -15,7 +16,6 @@ import {
   initialPaymentDraft,
   paymentDraftError,
   paymentDraftReducer,
-  withPlannedMethod,
   type DraftAction,
   type PaymentDraft,
   type PreviewRow,
@@ -57,11 +57,9 @@ export function usePaymentForm(input: PaymentFormInput): PaymentFormState {
   const methods = trpc.finance.paymentMethods.useQuery();
   const confirmation = usePaymentConfirmation(input.onRegistered);
   const proofEditor = usePaymentProofEditor(confirmation.locked, setError);
-  const receiptDraft = withReceiptFields(manualDraft, proofEditor.proofs);
-  const query = usePaymentPreview(receiptDraft);
-  const draft = withPlannedMethod(receiptDraft, {
-    preview: query.data ?? [],
-    methods: methods.data ?? [],
+  const { draft, preview, ...quote } = useSuggestedDraft(manualDraft, {
+    methods: methods.data,
+    proofs: proofEditor.proofs,
   });
   useIncomingRows({ rows: input.rows, dispatch, locked: confirmation.locked });
   const change = paymentDraftDispatch({ locked: confirmation.locked, setError, dispatch });
@@ -69,8 +67,8 @@ export function usePaymentForm(input: PaymentFormInput): PaymentFormState {
     draft,
     proofs: proofEditor.proofs,
     methods: methods.data ?? [],
-    preview: query.data ?? [],
-    previewPending: query.isFetching || query.isError,
+    preview,
+    previewPending: !quote.ready,
     confirmation,
     setError,
     setRevision,
@@ -81,12 +79,12 @@ export function usePaymentForm(input: PaymentFormInput): PaymentFormState {
     methodsError: methods.isError,
     draft,
     dispatch: change,
-    preview: query.data ?? [],
-    loading: query.isFetching,
+    preview,
+    loading: quote.loading,
     error: paymentFormError({
       error,
       confirmationError: confirmation.error,
-      previewError: query.isError,
+      previewError: quote.failed,
     }),
     submitting: confirmation.submitting,
     uncertain: confirmation.uncertain,
@@ -100,7 +98,7 @@ export function usePaymentForm(input: PaymentFormInput): PaymentFormState {
     revision,
     submit,
     isSubmitting: confirmation.isSubmitting,
-    refresh: paymentRefresh({ setError, confirmation, query, methods }),
+    refresh: paymentRefresh({ setError, confirmation, retry: quote.retry, methods }),
   };
 }
 
@@ -155,18 +153,18 @@ function paymentFormError({
 function paymentRefresh({
   setError,
   confirmation,
-  query,
+  retry,
   methods,
 }: {
   setError: (error: string | null) => void;
   confirmation: ReturnType<typeof usePaymentConfirmation>;
-  query: ReturnType<typeof usePaymentPreview>;
+  retry: () => void;
   methods: ReturnType<typeof trpc.finance.paymentMethods.useQuery>;
 }): () => void {
   return () => {
     setError(null);
     confirmation.clearError();
-    void query.refetch();
+    retry();
     void methods.refetch();
   };
 }
@@ -273,23 +271,6 @@ function paymentSubmitProblem({
   return proofError || methodError || paymentDraftError(draft, preview);
 }
 
-function usePaymentPreview(draft: PaymentDraft): QueryResult<PreviewRow[]> {
-  const date = parseDateBR(draft.date);
-  return trpc.finance.previewPayments.useQuery(
-    {
-      date: date ?? "",
-      items: draft.items.map((item) => ({
-        installmentId: item.row.installmentId,
-        ...(item.amount && item.amount > 0 ? { amountCents: item.amount } : {}),
-      })),
-    },
-    {
-      enabled: date !== null && draft.items.length > 0,
-      retry: false,
-      refetchOnWindowFocus: false,
-    },
-  );
-}
 export function usePaymentSearch(input: {
   search: string;
   page: number;
@@ -297,7 +278,7 @@ export function usePaymentSearch(input: {
 }): QueryResult<import("@lazuli/validators").FinanceInstallmentsOutput> {
   return trpc.finance.installments.useQuery(
     { view: "all", page: input.page, pageSize: 25, search: input.search },
-    { enabled: input.enabled },
+    { enabled: input.enabled, placeholderData: keepPreviousData },
   );
 }
 

@@ -16,17 +16,22 @@ import { DeleteDocumentButton } from "./delete-document-button";
 import { DocumentCapture } from "./capture";
 import { DocumentReviewNotice } from "./review-notice";
 import { DocumentResult, isDocumentProcessing } from "./result";
+import { readMobileHash } from "./mobile-target";
 import { useCaptureSession } from "./use-capture-session";
 import styles from "./documents.module.css";
 
 export function DocumentMobilePage(): ReactElement {
   const [token, setToken] = useState("");
-  useEffect(() => {
-    setToken(location.hash.slice(1));
-  }, []);
-  const state = useCaptureSession(token);
   const [selected, setSelected] = useState<DocumentDefinition | null>(null);
   const [editing, setEditing] = useState(false);
+  useEffect(() => {
+    const { token: opened, target } = readMobileHash(location.hash);
+    setToken(opened);
+    if (!target) return;
+    setSelected(target);
+    setEditing(true);
+  }, []);
+  const state = useCaptureSession(token);
   const [busy, setBusy] = useState(false);
   const result = selected ? state.session?.documents[selected.id] : undefined;
   function select(document: DocumentDefinition): void {

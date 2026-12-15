@@ -27,6 +27,7 @@ const componentSourcePaths = {
   dialogLayoutSource: "packages/ui/src/components/dialog-layout.tsx",
   dialogSource: "packages/ui/src/components/dialog.tsx",
   dialogStory: "apps/storybook/src/components/dialog.stories.tsx",
+  inlineSkeletonSource: "packages/ui/src/components/inline-skeleton.tsx",
   inputSource: "packages/ui/src/components/input.tsx",
   inputStory: "apps/storybook/src/components/input.stories.tsx",
   popoverSource: "packages/ui/src/components/popover.tsx",
@@ -35,7 +36,7 @@ const componentSourcePaths = {
   tableCellsSource: "packages/ui/src/components/table-cells.tsx",
   tableSource: "packages/ui/src/components/table.tsx",
   tableSkeletonSource: "packages/ui/src/components/table-skeleton.tsx",
-  tableMotionStyles: "packages/ui/src/styles/components/table-motion.css",
+  skeletonStyles: "packages/ui/src/styles/components/skeleton.css",
   tableStory: "apps/storybook/src/components/table.stories.tsx",
   tabsSource: "packages/ui/src/components/tabs.tsx",
   tabsStory: "apps/storybook/src/components/tabs.stories.tsx",
@@ -245,23 +246,41 @@ function assertTableContract({ tableSource, tableCellsSource }) {
   assert.match(tableCellsSource, /numeric &&[^"]*"text-right[^"]*\btabular-nums\b/u);
 }
 
-function assertTableSkeletonContract({ tableSkeletonSource, tableMotionStyles }) {
+function assertTableSkeletonContract({
+  inlineSkeletonSource,
+  skeletonStyles,
+  tableSkeletonSource,
+}) {
   // Loading draws real rows and cells so the columns keep their widths; a
   // centred message here would resize the table when the data lands.
-  for (const slot of ["table-skeleton-row", "table-skeleton-cell", "table-skeleton-bar"]) {
-    assert.match(tableSkeletonSource, new RegExp(`data-slot="${slot}"`, "u"));
-  }
-  assert.match(
-    tableMotionStyles,
-    /\[data-slot="table-skeleton-bar"\]\s*\{\s*animation: lz-table-skeleton-breathe/u,
-  );
-  assert.match(
-    tableMotionStyles,
-    /@media \(prefers-reduced-motion: reduce\)\s*\{\s*\[data-slot="table-skeleton-bar"\]\s*\{\s*animation: none/u,
-  );
+  assert.match(tableSkeletonSource, /<tr\b[^>]*data-slot="table-skeleton-row"/u);
+  assert.match(tableSkeletonSource, /<td\b[^>]*data-slot="table-skeleton-cell"/u);
+  // Every cell is filled by the shared loading block, which owns the motion.
+  assert.match(tableSkeletonSource, /<InlineSkeleton\b/u);
+  assert.match(inlineSkeletonSource, /data-slot="inline-skeleton"/u);
+  assert.match(inlineSkeletonSource, /"lz-skeleton /u);
   // The bars are decorative; the sr-only status row is what gets announced.
-  assert.match(tableSkeletonSource, /aria-hidden="true"/u);
-  assert.match(tableSkeletonSource, /role="status"/u);
+  assert.match(
+    tableSkeletonSource,
+    /<td\b[^>]*aria-hidden="true"[^>]*data-slot="table-skeleton-cell"/u,
+  );
+  assert.match(inlineSkeletonSource, /aria-hidden="true"/u);
+  assert.match(
+    tableSkeletonSource,
+    /<tr className="sr-only"[^>]*>\s*<td\b[^>]*role="status"[^>]*>\s*\{label\}/u,
+  );
+  assertSkeletonMotion(skeletonStyles);
+}
+
+function assertSkeletonMotion(skeletonStyles) {
+  const [motion, reduced] = skeletonStyles.split("@media (prefers-reduced-motion: reduce)");
+  assert.match(motion, /\.lz-skeleton\s*\{[^}]*lz-skeleton-breathe[^}]*infinite/u);
+  // Reduced motion replaces the whole animation: the block waits and is then simply there.
+  // Only an instant step is allowed, never a fade, the breathing or a loop.
+  assert.ok(reduced, "skeleton.css must answer prefers-reduced-motion");
+  assert.match(reduced, /\.lz-skeleton\s*\{\s*animation: (?:none|lz-skeleton-appear 1ms [^;,]*);/u);
+  assert.match(reduced, /\.lz-arrive\s*\{\s*animation(?:: none|-duration: 1ms);/u);
+  assert.doesNotMatch(reduced, /infinite|lz-skeleton-breathe/u);
 }
 
 function assertTableStoryContract({ tableStory }) {

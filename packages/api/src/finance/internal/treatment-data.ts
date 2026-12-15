@@ -1,9 +1,10 @@
 import type { Prisma, Order } from "@lazuli/db";
 import {
   FINANCIAL_TREATMENT_PAGE_SIZE,
+  type FinanceInstallmentRow,
   type FinancialTreatmentInstallments,
 } from "@lazuli/validators";
-import { saoPauloDateOnly } from "@lazuli/domain";
+import { isNegotiableInstallment, saoPauloDateOnly } from "@lazuli/domain";
 import { sql } from "kysely";
 import { badRequest } from "../../trpc/errors.js";
 import { ledgerQuery } from "./installments-query.js";
@@ -17,6 +18,8 @@ export type TreatmentRow = {
   id: string;
   party: TreatmentParty;
   sequenceNumber: number;
+  scheduleTotal: number;
+  material?: FinanceInstallmentRow["material"];
   origin: Order["kind"];
   dueDate: string;
   balanceCents: number;
@@ -117,7 +120,7 @@ export async function treatmentInstallments(
     search: undefined,
   })
     .selectFrom("ledger")
-    .select("installmentId")
+    .select(["installmentId", "scheduleTotal", "material"])
     .where("status", "=", "OVERDUE")
     .where("collectibleBalanceCents", ">", 0)
     .where(
@@ -130,17 +133,21 @@ export async function treatmentInstallments(
     .limit(pageSize + 1)
     .offset((page - 1) * pageSize)
     .execute();
-  const selected = ids.slice(0, pageSize).map((row) => row.installmentId);
+  const described = new Map(ids.slice(0, pageSize).map((row) => [row.installmentId, row]));
+  const selected = [...described.keys()];
   const parties = await treatmentParties(database, { ids: selected, studentId: values.studentId });
   const items = await loadSettlementItems(database, selected);
   const rows = items
     .filter((item) => parties.has(item.id))
     .map((item) => {
       const { quote } = settlementLine({ item, date: saoPauloDateOnly(now), now });
+      const ledger = described.get(item.id);
       return {
         id: item.id,
         party: treatmentParty(parties, item.id),
         sequenceNumber: item.sequenceNumber,
+        scheduleTotal: ledger?.scheduleTotal ?? 1,
+        ...(ledger?.material ? { material: ledger.material } : {}),
         origin: item.order.kind,
         dueDate: toDateOnlyString(item.dueDate),
         balanceCents: quote.balanceCents + quote.newInterestCents,
@@ -152,4 +159,23 @@ export async function treatmentInstallments(
       (left, right) => left.dueDate.localeCompare(right.dueDate) || left.id.localeCompare(right.id),
     );
   return { rows, nextCursor: ids.length > pageSize ? page + 1 : null };
+}
+
+/** The server side of the rule the screens use to offer "negociar": overdue, with a balance. */
+export async function requireNegotiable(
+  database: FinanceDatabase,
+  input: { ids: string[]; today: string },
+): Promise<void> {
+  const rows = await ledgerQuery({
+    kysely: database.$kysely,
+    businessDate: input.today,
+    studentId: undefined,
+    search: undefined,
+  })
+    .selectFrom("ledger")
+    .select(["status", "collectibleBalanceCents"])
+    .where("installmentId", "in", input.ids)
+    .execute();
+  if (rows.length !== input.ids.length || !rows.every((row) => isNegotiableInstallment(row)))
+    throw badRequest("Só parcelas vencidas e com saldo podem ser negociadas. Revise a seleção.");
 }

@@ -12,8 +12,16 @@ export const saldoVencido = defineCatalogItem({
   groupBy: { default: ["posicao"], min: 1, max: 1 },
   filters: {},
   measures: {
-    saldo: { label: "Saldo", type: "money" },
-    pagadores: { label: "Pagadores com saldo vencido hoje", type: "number" },
+    saldo: {
+      label: "Saldo",
+      humanDescription: "É o que ainda falta receber das parcelas em atraso hoje, de qualquer ano.",
+      type: "money",
+    },
+    pagadores: {
+      label: "Pagadores com saldo vencido hoje",
+      humanDescription: "São os pagadores que ainda têm saldo vencido hoje. Cada um conta uma vez.",
+      type: "number",
+    },
   },
   export: { listing: "Recebíveis" },
   run: async (request, reads) => {

@@ -1,6 +1,6 @@
 import { ChatProgress } from "./chat-progress";
 import { Button } from "@lazuli/ui/components/button";
-import { AnalyticalAnswer } from "./analytical-answer";
+import { AnalyticalAnswer, MeasureDefinitions } from "./analytical-answer";
 import { DatasetAnswer } from "./dataset-answer";
 import type { ChatUIMessage } from "@lazuli/api";
 import { Alert, AlertContent, AlertIcon, AlertTitle } from "@lazuli/ui/components/alert";
@@ -166,7 +166,13 @@ function CompletedRead({
   if (result.rows.length === 0 && !result.analysis?.coverage) return <p>{copyPt.chatEmptyRead}</p>;
   if (result.analysis)
     return <AnalyticalAnswer result={result} analysis={result.analysis} streaming={streaming} />;
-  if (result.item === "recebiveis") return <DatasetAnswer result={result} />;
+  if (result.item === "recebiveis")
+    return (
+      <>
+        <DatasetAnswer result={result} />
+        <MeasureDefinitions fields={result.definitions ?? []} />
+      </>
+    );
   if (!result.model.rows)
     return <p className="text-caption text-muted-foreground">{copyPt.chatWithheld}</p>;
   return null;
@@ -219,6 +225,34 @@ function CatalogGap(): ReactElement {
 function analyticalRead({ data: { result } }: Read): boolean {
   return result?.status === "ok" && Boolean(result.analysis);
 }
+function usesColumn(block: Block, { id, name }: { id: string; name: string }): boolean {
+  if (block.type === "text") return false;
+  if (block.type === "stat" && block.comparison?.result === id && block.comparison.column === name)
+    return true;
+  if (block.result !== id) return false;
+  if (block.type === "table") return block.columns.includes(name);
+  if (block.type === "chart")
+    return block.category === name || block.series.some((series) => series.column === name);
+  return block.column === name;
+}
+
+export function BlockDefinitions({
+  blocks,
+  results,
+}: {
+  blocks: Block[];
+  results: Results;
+}): ReactElement {
+  const fields = Object.entries(results).flatMap(([id, result]) => {
+    if (result.status !== "ok" || result.item === "recebiveis" || result.rows.length === 0)
+      return [];
+    return (result.definitions ?? [])
+      .filter((field) => blocks.some((block) => usesColumn(block, { id, name: field.name })))
+      .map((field) => ({ ...field, name: id + "." + field.name }));
+  });
+  return <MeasureDefinitions fields={fields} />;
+}
+
 export function CatalogAnswer({
   message,
   ...progress
@@ -254,6 +288,7 @@ export function CatalogAnswer({
           results={results}
         />
       ) : null}
+      <BlockDefinitions blocks={blocks} results={results} />
       {reads.map((read) => {
         const request = exportForRead(read, blocks);
         return request ? (

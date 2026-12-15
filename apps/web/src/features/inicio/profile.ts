@@ -53,11 +53,7 @@ export function readsMatchShownRole(role: StaffRole, preview: ChatViewAsProfile)
   return sameCapabilities(role, shownRole(role, preview));
 }
 
-/**
- * Whether the person gets the chat. Today the server admits only SYSTEM_ADMIN to ask
- * (ADR 0031, "What the laboratory enforces today"), which `chat.status` reports as `systemAdmin`.
- * The preview may take the chat away (to see the page without it), never give it.
- */
+/** The preview may hide chat, never grant it. */
 export function hasChat({
   admitted,
   previewWithChat,

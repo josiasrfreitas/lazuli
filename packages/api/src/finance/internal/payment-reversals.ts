@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { TRPCError } from "@trpc/server";
 import type { Prisma } from "@lazuli/db";
-import { saoPauloDateOnly } from "@lazuli/domain";
+import { reversedCardFeeCents, saoPauloDateOnly, type CardFeeBearer } from "@lazuli/domain";
 import type { financeReversePaymentInputSchema, z } from "@lazuli/validators";
 
 import { badRequest, notFound } from "../../trpc/errors.js";
@@ -17,6 +17,14 @@ type ReversalResult = {
   amountCents: number;
 };
 
+type CardFee = {
+  bearer: CardFeeBearer;
+  feeCents: number;
+  booksCents: number;
+  /** Books already returned, before any new reversal. */
+  reversedCents: number;
+};
+
 type PaymentReversalOptions = {
   paymentEntryId: string;
   date: string;
@@ -26,6 +34,8 @@ type PaymentReversalOptions = {
   originalAmountCents: number;
   availableAmountCents: number;
   unallocatedAmountCents: number;
+  /** The fee goes back with the books it was charged on, in the same proportion. */
+  cardFee: CardFee | null;
   allocations: Array<{
     id: string;
     installmentId: string;
@@ -38,12 +48,14 @@ type PaymentReversalOptions = {
   reversals: Array<
     Omit<
       ReversalPayment["reversals"][number],
-      "occurredOn" | "createdAt" | "method" | "createdBy"
+      "occurredOn" | "createdAt" | "method" | "createdBy" | "allocations"
     > & {
       occurredOn: string;
       createdAt: string;
       refundMethodName: string | null;
       createdByName: string;
+      /** Part of the card fee that went back with this one. */
+      cardFeeCents: number;
     }
   >;
 };
@@ -54,6 +66,9 @@ function fingerprint(input: ReversePaymentInput): string {
       JSON.stringify({
         paymentEntryId: input.paymentEntryId,
         kind: input.kind,
+        ...(input.seenAvailableCents === undefined
+          ? {}
+          : { seenAvailableCents: input.seenAvailableCents }),
         occurredOn: input.occurredOn?.toISOString().slice(0, DATE_ONLY_LENGTH) ?? null,
         reason: input.reason?.trim() || null,
         refundMethod: input.refundMethod ?? null,
@@ -71,6 +86,8 @@ const paymentSelect = {
   date: true,
   payerId: true,
   amountCents: true,
+  cardFeeCents: true,
+  cardFeeBearer: true,
   paymentMethod: { select: { name: true } },
   payer: { select: { name: true } },
   allocations: {
@@ -107,6 +124,10 @@ const paymentSelect = {
       refundReference: true,
       method: { select: { name: true } },
       createdBy: { select: { name: true } },
+      allocations: {
+        where: { deletedAt: null },
+        select: { paymentAllocationId: true, amountCents: true },
+      },
       proofs: {
         where: { deletedAt: null },
         select: { id: true, fileName: true },
@@ -143,6 +164,7 @@ export async function paymentReversalOptions(
       allocation.amountCents -
       allocation.reversals.reduce((total, reversal) => total + reversal.amountCents, 0),
   }));
+  const fees = reversedFees(payment);
   const reversedCents = payment.reversals.reduce(
     (total, reversal) => total + reversal.amountCents,
     0,
@@ -160,15 +182,55 @@ export async function paymentReversalOptions(
     originalAmountCents: payment.amountCents,
     availableAmountCents,
     unallocatedAmountCents,
+    cardFee: standingCardFee(payment),
     allocations,
-    reversals: payment.reversals.map(({ method, createdBy, ...reversal }) => ({
+    reversals: payment.reversals.map(({ method, createdBy, allocations: _lines, ...reversal }) => ({
       ...reversal,
       occurredOn: toDateOnlyString(reversal.occurredOn),
       createdAt: reversal.createdAt.toISOString(),
       refundMethodName: method?.name ?? null,
       createdByName: createdBy.name,
+      cardFeeCents: fees.get(reversal.id) ?? 0,
     })),
   };
+}
+
+function standingCardFee(payment: ReversalPayment): CardFee | null {
+  if (payment.cardFeeBearer === null) return null;
+  const books = payment.allocations.filter((row) => row.installment.order.kind === "MATERIAL");
+  return {
+    bearer: payment.cardFeeBearer,
+    feeCents: payment.cardFeeCents,
+    booksCents: books.reduce((sum, row) => sum + row.amountCents, 0),
+    reversedCents: books
+      .flatMap((row) => row.reversals)
+      .reduce((sum, row) => sum + row.amountCents, 0),
+  };
+}
+
+/** Each reversal took what was missing up to the share of everything returned by then. */
+function reversedFees(payment: ReversalPayment): Map<string, number> {
+  const fee = standingCardFee(payment);
+  if (!fee) return new Map();
+  const books = new Set(
+    payment.allocations
+      .filter((row) => row.installment.order.kind === "MATERIAL")
+      .map((row) => row.id),
+  );
+  const fees = new Map<string, number>();
+  let before = 0;
+  for (const reversal of payment.reversals.toReversed()) {
+    const after = reversal.allocations
+      .filter((row) => books.has(row.paymentAllocationId))
+      .reduce((sum, row) => sum + row.amountCents, before);
+    fees.set(
+      reversal.id,
+      reversedCardFeeCents({ ...fee, reversedCents: after }) -
+        reversedCardFeeCents({ ...fee, reversedCents: before }),
+    );
+    before = after;
+  }
+  return fees;
 }
 
 export async function reversePayment(input: {
@@ -186,6 +248,7 @@ export async function reversePayment(input: {
     SELECT id FROM "PaymentEntry" WHERE id = ${values.paymentEntryId}::uuid FOR UPDATE
   `;
   const payment = await paymentReversalOptions(database, values.paymentEntryId);
+  assertStillSeen(values, payment);
   const amountCents = values.allocations.reduce((total, row) => total + row.amountCents, 0);
   assertAvailableAllocations({ values, payment, amountCents });
   await validateRefundMethod(database, values);
@@ -210,6 +273,21 @@ export async function reversePayment(input: {
       },
     },
     select: { id: true, paymentEntryId: true, kind: true, amountCents: true },
+  });
+}
+
+/** Another return changes the balance and the share of the fee that was shown. */
+function assertStillSeen(values: ReversePaymentInput, payment: PaymentReversalOptions): void {
+  const { seenAvailableCents } = values;
+  if (seenAvailableCents === undefined)
+    throw new TRPCError({
+      code: "CONFLICT",
+      message: "Atualize a página, confira os valores deste recebimento e confirme de novo.",
+    });
+  if (seenAvailableCents === payment.availableAmountCents) return;
+  throw new TRPCError({
+    code: "CONFLICT",
+    message: "Este recebimento mudou em outra tela. Confira os valores e confirme de novo.",
   });
 }
 

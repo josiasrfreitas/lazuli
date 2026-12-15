@@ -423,7 +423,7 @@ void it("sends an Anthropic object root and OpenAI-compatible nested alternative
     (entry) => entry.type === "function" && entry.name === "consultar",
   );
   assert.strictEqual(tool?.type, "function");
-  assert.match(tool.description ?? "", /Prefira fatos.*consultas prontas.*filters.*groupBy/su);
+  assert.match(tool.description ?? "", /Prefira key fatos.*groupBy.*filters/su);
   const schema = tool.inputSchema as ToolSchema;
   assert.equal(schema.type, "object");
   assert.deepEqual(schema.required, ["pedido"]);
@@ -494,7 +494,7 @@ void it("answers revenue and ticket by class, then by its professor locally", as
   const model = scriptedChatModel(
     ["turma", "professor"].flatMap((axis) => [
       datasetStep({ groupBy: [axis], measures, form: "table" }, USAGE),
-      textStep("Veja a tabela.", USAGE),
+      textStep("{{abertura:dados}}.", USAGE),
     ]),
   );
   const respond = memoryResponder({ createModel: () => model }, store);
@@ -1087,7 +1087,7 @@ void it("delivers all 500 groups or requests refinement before sending the revie
     };
     const model = scriptedChatModel([
       datasetStep({ groupBy: ["estagio"], measures: ["parcela.previsto"] }, USAGE),
-      textStep("Confira os valores.", USAGE),
+      textStep("{{abertura:dados}}.", USAGE),
     ]);
     const response = await memoryResponder({ createModel: () => model }, store)(
       systemAdminContext(),
@@ -1143,7 +1143,7 @@ void it("informa lacunas de cobertura na revisão e no texto mesmo sem visual", 
   };
   const model = scriptedChatModel([
     datasetStep({ groupBy: [], measures: ["matricula.ativos"] }, USAGE),
-    textStep(JSON.stringify({ text: "Confira a contagem.", show: [] }), USAGE),
+    textStep(JSON.stringify({ text: "{{abertura:resumo}}.", show: [] }), USAGE),
   ]);
   const response = await memoryResponder({ createModel: () => model }, store)(
     systemAdminContext(),
@@ -1153,4 +1153,29 @@ void it("informa lacunas de cobertura na revisão e no texto mesmo sem visual", 
   assert.match(JSON.stringify(model.doStreamCalls[1]), /excludedStudents/u);
   assert.match(body, /cobertura é parcial/u);
   assert.match(body, /alunos fora da contagem/u);
+});
+void it("oferece um recorte autorizado e usa a definição da medida antes da oferta", async () => {
+  const store = reviewedStore();
+  const model = scriptedChatModel([
+    datasetStep(financeCut, USAGE),
+    textStep(
+      JSON.stringify({
+        text: "{{abertura:dados}} {{1:0:parcela.previsto}}.",
+        show: ["1"],
+        note: "parcela.previsto",
+        offer: "mes-anterior",
+      }),
+      USAGE,
+    ),
+  ]);
+  const response = await memoryResponder({ createModel: () => model }, store)(
+    systemAdminContext(),
+    chatRequest({ question: QUESTION }),
+  );
+  await response.text();
+  const record = store.records.at(-1)!;
+  assert.match(record.text, /Aqui estão os dados.*R\$ 400.*vencimento.*\?$/su);
+  assert.match(JSON.stringify(model.doStreamCalls[1]), /mes-anterior/u);
+  assert.match(JSON.stringify(record.memory), /2026-10/u);
+  assert.doesNotMatch(JSON.stringify(record.toolCalls), /2026-10/u);
 });

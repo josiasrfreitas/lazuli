@@ -110,17 +110,18 @@ void it("corrige uma vez mesmo sem histórico e exclui a frase inventada do regi
   assert.equal(store.records[0]?.droppedSentences, 1);
 });
 
-void it("aceita só datas verificadas e números citados literalmente pela pessoa", () => {
+void it("rotula o valor fornecido pela pessoa sem confirmar a quantia", () => {
   const sources = sourceMap([evidence()], []);
   const question = "O que representa R$ 50?";
-  const answer = checkSentences(
-    "Em 2026, há dados. Em 2025 não houve entrada. Você citou “R$ 50”. Você citou “R$ 500”.",
-    { sources, question },
-  );
+  const answer = checkSentences("Em 2026, há dados. Você citou “R$ 50”. {{pergunta}}.", {
+    sources,
+    question,
+  });
   assert.equal(answer.dropped, 2);
-  assert.equal(answer.text, "Em 2026, há dados. Você citou “R$ 50”.");
+  assert.equal(answer.text, "Valor informado por você, sem confirmação pelos dados: R$ 50.");
+  assert.equal(checkSentences("Confirmo {{pergunta}}.", { sources, question }).text, "");
+  assert.equal(checkSentences("{{pergunta}}.", { sources, question: "50 ou 60?" }).text, "");
 });
-
 void it("exibe a fonte de uma resposta derivada sem repetir a leitura nem a tabela", async () => {
   const store = memoryChatStore();
   const start = store.startTurn;
@@ -256,3 +257,126 @@ function token(key: string): string {
 function operation(op: string, keys: string[]): string {
   return token(op + "(" + keys.join(",") + ")");
 }
+for (const historical of [false, true]) {
+  void it(
+    "bloqueia quantidades disfarçadas de ano, citação e numeral em " +
+      (historical ? "histórico" : "publicação"),
+    () => {
+      const item = evidence();
+      const sources = historical ? sourceMap([], [item]) : sourceMap([item], []);
+      const question = "Foram 999 parcelas?";
+      for (const text of [
+        "O total foi de 2026 parcelas.",
+        'Confirmo que foram "999" parcelas.',
+        "Em 2026-01.",
+        "Foram novecentas e noventa e nove parcelas.",
+        "Há três alunos.",
+        "São vinte mil reais.",
+        "Há uma parcela.",
+      ]) {
+        assert.equal(checkSentences(text, { sources, question }).text, "", text);
+      }
+    },
+  );
+  void it(
+    "preserva pequenas grandezas e percentuais em " + (historical ? "histórico" : "publicação"),
+    () => {
+      const item = evidence();
+      item.totals = { "parcela.previsto": 160 };
+      const sources = historical ? sourceMap([], [item]) : sourceMap([item], []);
+      const id = historical ? "h1" : "1";
+      const check = (body: string): string =>
+        checkSentences(token(body) + ".", { sources, question: "" }).sources[0]!.value;
+      const first = id + ":0:parcela.previsto";
+      assert.equal(check(first + "|mil"), "R$ 120");
+      assert.equal(
+        check("share(" + id + ":1:parcela.previsto," + id + ":total:parcela.previsto)|mil"),
+        "25%",
+      );
+      for (const [amount, expected] of [
+        [9876, "R$ 9.876"],
+        [365980, "R$ 366 mil"],
+        [-12, "R$ -12"],
+        [0.01, "R$ 0,01"],
+      ] as const) {
+        item.rows = [{ "parcela.previsto": amount }];
+        assert.equal(check(first + "|mil"), expected);
+      }
+      assert.equal(check(first + "|decimal"), "R$ 0,01");
+    },
+  );
+}
+for (const historical of [false, true]) {
+  void it("separa comparação e comentário em " + (historical ? "histórico" : "publicação"), () => {
+    const item = evidence();
+    const sources = historical ? sourceMap([], [item]) : sourceMap([item], []);
+    const id = historical ? "h1" : "1";
+    const check = (text: string): string =>
+      checkSentences(text, { sources, question: "A previsão chega a R$ 2 milhões?" }).text;
+    const claim = token(id + ":1:parcela.previsto") + ".";
+    const falseClaim = "Em fevereiro, o previsto foi o quádruplo de janeiro.";
+    for (const text of [
+      falseClaim,
+      "A escola recebeu meio real.",
+      "Há dezanove parcelas.",
+      "{{pergunta}}.",
+      "Fevereiro superou janeiro.",
+      "O previsto caiu.",
+    ])
+      assert.equal(check(text), "", text);
+    assert.equal(check(claim + " " + falseClaim), check(claim));
+    assert.ok(check(claim + " Quer ver por estágio?").endsWith("Quer ver por estágio?"));
+    assert.ok(
+      check(
+        operation("times", [id + ":0:parcela.previsto", id + ":1:parcela.previsto"]) + ".",
+      ).endsWith("3 vezes."),
+    );
+    item.axes = [{ name: "estagio", label: "Estágio" }];
+    item.rows = [{ estagio: "Avançado", "parcela.previsto": 120 }];
+    assert.equal(check("Avançado teve o dobro."), "");
+  });
+}
+for (const historical of [false, true]) {
+  void it(
+    "exige fato completo, pergunta ou abertura após leitura em " +
+      (historical ? "histórico" : "publicação"),
+    () => {
+      const item = evidence();
+      const sources = historical ? sourceMap([], [item]) : sourceMap([item], []);
+      const id = historical ? "h1" : "1";
+      const check = (text: string, question = ""): string =>
+        checkSentences(text, { sources, question }).text;
+      assert.equal(check("O valor foi o quádruplo do mês anterior."), "");
+      assert.equal(check("Quer ver os 123 maiores?"), "");
+      assert.equal(
+        check("Quer ver uma comparação por estágio?"),
+        "Quer ver uma comparação por estágio?",
+      );
+      assert.equal(check("{{abertura:dados}}."), "Aqui estão os dados.");
+      for (const sign of ["−", "-", "–", "—"]) {
+        for (const figure of [sign + "10%", sign + "R$ 120"]) {
+          const quoted = check("{{pergunta}}.", "A variação foi " + figure + "?");
+          assert.ok(!quoted || quoted.includes(figure));
+        }
+      }
+      for (const op of ["diff", "times", "variation", "share"])
+        assert.match(
+          check(operation(op, [id + ":*:parcela.previsto"]) + ".").replaceAll(" ", ""),
+          /2026-01.*2026-02/u,
+        );
+    },
+  );
+}
+
+void it("separa abertura e fato, concentra a resposta e mantém os dados da fonte", () => {
+  const sources = sourceMap([evidence()], []);
+  const answer = checkSentences(
+    "{{abertura:dados}} {{1:0:parcela.previsto}}. {{1:1:parcela.previsto}}. {{1:0:parcela.previsto}}.",
+    { sources, question: "" },
+  );
+  assert.match(answer.text, /^Aqui estão os dados\. Previsto/u);
+  assert.equal(answer.sources.length, 2);
+  for (const source of answer.sources)
+    assert.equal(answer.text.slice(source.start, source.start + source.value.length), source.value);
+  assert.ok(answer.text.length < 200);
+});

@@ -5,7 +5,7 @@ export { classAtDate, dimensions, type FactDimension } from "./semantic/dimensio
 export { terms, type Unit, type Aggregation } from "./semantic/definitions.js";
 export type { FactRequest } from "./query/request.js";
 export { validateFacts } from "./exposure/access.js";
-export { projectFacts } from "./exposure/local-view.js";
+export { formulaDescriptions, projectFacts } from "./exposure/local-view.js";
 export { countExcludedStudents, readFacts, type OnAggregate } from "./query/compile.js";
 export { parcela } from "./semantic/facts/parcela.js";
 export { chamada } from "./semantic/facts/presenca.js";

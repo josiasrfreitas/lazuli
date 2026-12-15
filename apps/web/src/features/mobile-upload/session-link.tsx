@@ -5,7 +5,8 @@ import { QRCodeSVG } from "qrcode.react";
 import { Check, Copy, ExternalLink } from "lucide-react";
 import { Button, ToastAlert } from "@lazuli/ui";
 import styles from "./mobile-upload.module.css";
-export function MobileUploadLink({ url }: { url?: string | undefined }): ReactElement {
+/** The address a phone can open, which may differ from this computer's. Null while it is unknown. */
+export function useMobileDestination(url: string | undefined): string | null {
   const [originReady, setOriginReady] = useState(false);
   const [mobileOrigin, setMobileOrigin] = useState<string | null>(null);
   useEffect(() => {
@@ -24,8 +25,12 @@ export function MobileUploadLink({ url }: { url?: string | undefined }): ReactEl
       active = false;
     };
   }, []);
-  const destination =
-    originReady && url ? (mobileOrigin ? url.replace(location.origin, mobileOrigin) : url) : null;
+  if (!originReady || !url) return null;
+  return mobileOrigin ? url.replace(location.origin, mobileOrigin) : url;
+}
+
+export function MobileUploadLink({ url }: { url?: string | undefined }): ReactElement {
+  const destination = useMobileDestination(url);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState("");
   return (

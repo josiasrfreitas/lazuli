@@ -12,7 +12,7 @@ export type DatasetDefinition = {
   grain: string;
   time: string;
   dimensions: Record<string, Column>;
-  measures: Record<string, Column>;
+  measures: Record<string, Column & { humanDescription: string }>;
   filters: z.ZodTypeAny;
 };
 const contracts = "contracts-receivables";
@@ -56,15 +56,40 @@ export const receivables = {
   },
   measures: {
     ticket: {
+      humanDescription:
+        "É o valor médio previsto por pagador no mês. A conta divide o total previsto pelo número de pagadores, contando cada pessoa uma vez.",
       label: "Ticket médio mensal por pagador",
       type: "money",
       requires: totals,
       privacy: "controlled",
     },
-    saldo: { label: "Saldo cobrável", type: "money", requires: contracts, privacy: "controlled" },
-    parcelas: { label: "Parcelas", type: "number", requires: contracts, privacy: "controlled" },
-    previsto: { label: "Previsto", type: "money", requires: totals, privacy: "controlled" },
+    saldo: {
+      humanDescription:
+        "É o que ainda falta receber das parcelas do período. Pagamentos posteriores também reduzem o saldo, que nunca fica negativo por parcela.",
+      label: "Saldo cobrável",
+      type: "money",
+      requires: contracts,
+      privacy: "controlled",
+    },
+    parcelas: {
+      humanDescription:
+        "É a quantidade de parcelas pelo vencimento. Pedidos cancelados e parcelas dispensadas ficam de fora.",
+      label: "Parcelas",
+      type: "number",
+      requires: contracts,
+      privacy: "controlled",
+    },
+    previsto: {
+      humanDescription:
+        "É o que está previsto para entrar no período, já com os ajustes. Vale a data de vencimento, mesmo nas férias, e não a de pagamento. Pedidos cancelados e parcelas dispensadas ficam de fora.",
+      label: "Previsto",
+      type: "money",
+      requires: totals,
+      privacy: "controlled",
+    },
     pagadores: {
+      humanDescription:
+        "São os pagadores das parcelas do período. Cada um conta uma vez, mesmo com várias parcelas.",
       label: "Pagadores distintos",
       type: "number",
       requires: totals,

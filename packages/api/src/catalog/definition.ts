@@ -58,6 +58,7 @@ export type DimensionDeclaration = ColumnDeclaration;
  * It is withheld whenever one of its source columns is withheld.
  */
 export type DerivedColumnDeclaration = Omit<ColumnDeclaration, "type" | "identifiesPerson"> & {
+  humanDescription: string;
   derive:
     | { kind: "ratio"; numerator: string; denominator: string }
     | { kind: "share"; of: string }
@@ -148,7 +149,9 @@ export type CatalogItem = {
   population?: "school";
   /** A single aggregate without grouping dimensions. */
   scalar?: true;
-  measures: Readonly<Record<string, ColumnDeclaration & { additive?: true }>>;
+  measures: Readonly<
+    Record<string, ColumnDeclaration & { humanDescription: string; additive?: true }>
+  >;
   derived?: Readonly<Record<string, DerivedColumnDeclaration>>;
   /**
    * What exporting a spreadsheet of this item requires on top of viewing it (see `export.ts`).

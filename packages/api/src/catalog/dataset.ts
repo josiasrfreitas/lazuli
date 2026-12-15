@@ -88,7 +88,11 @@ export function projectDataset(request: DatasetRequest, all: Row[]): CatalogResu
     limit: request.limit,
     rows: suppressed ? [] : modelClassRows(all),
   });
-  return { status: "ok", item, period, columns, rows, model };
+  const definitions = request.measures.map((name) => {
+    const field = receivables.measures[name];
+    return { name, label: field.label, description: field.humanDescription };
+  });
+  return { status: "ok", item, period, columns, rows, model, definitions };
 }
 
 export function validateDataset(
