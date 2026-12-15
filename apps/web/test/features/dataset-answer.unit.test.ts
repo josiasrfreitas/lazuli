@@ -436,3 +436,51 @@ void it("keeps the maturity note on the rate column in a mixed financial answer"
     act(() => root.unmount());
   }
 });
+
+void it("identifica atraso e posição atual sem incluir vencimentos futuros", () => {
+  const host = window.document.createElement("div");
+  const root = createRoot(host);
+  try {
+    act(() =>
+      root.render(
+        createElement(AnalyticalAnswer, {
+          result: { ...pendingResult, period: { kind: "none" }, rows: [{ "parcela.saldo": 100 }] },
+          analysis: {
+            dimensions: [],
+            formulas: [],
+            cuts: ["OVERDUE"],
+            asOf: "2026-12-15",
+            measures: [
+              { name: "parcela.saldo", label: "Saldo", description: "Saldo", unit: "money" },
+            ],
+          },
+        }),
+      ),
+    );
+    const title = host.querySelector("h3")?.textContent ?? "";
+    assert.match(title, /em atraso/u);
+    assert.doesNotMatch(title, /inclusive futuros/u);
+    assert.match(title, /15.*12.*2026/u);
+  } finally {
+    act(() => root.unmount());
+  }
+});
+void it("expõe a fonte do valor como botão acessível sem mudar a frase", async () => {
+  const { SourcedText } = await import("../../src/features/chat-elements/sourced-text.js");
+  const host = window.document.createElement("div");
+  const root = createRoot(host);
+  try {
+    act(() =>
+      root.render(
+        createElement(SourcedText, {
+          text: "Saldo de R$ 100.",
+          sources: [{ start: 9, value: "R$ 100", detail: "Saldo · Escola · Dezembro · Em atraso" }],
+        }),
+      ),
+    );
+    assert.equal(host.textContent, "Saldo de R$ 100.");
+    assert.equal(host.querySelector("button")?.getAttribute("aria-label"), "Fonte de R$ 100");
+  } finally {
+    act(() => root.unmount());
+  }
+});

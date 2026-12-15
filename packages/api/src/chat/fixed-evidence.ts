@@ -1,3 +1,4 @@
+import { measureWords } from "./claims.js";
 import { type CatalogEntry, type CatalogResult, type JsonValue } from "../agent-data/index.js";
 import type { StaffUser } from "../trpc/context.js";
 import type { Evidence } from "./evidence.js";
@@ -60,6 +61,7 @@ export function fixedEvidence(
       name,
       label,
       unit: type === "percent" ? "ratio" : type,
+      words: measureWords(name, label),
       scope: item.title,
     }));
   const request: FixedRequest = {

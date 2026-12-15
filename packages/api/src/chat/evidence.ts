@@ -1,3 +1,4 @@
+import { measureWords } from "./claims.js";
 import { authorizedFixed, type FixedRequest } from "./fixed-evidence.js";
 import type { ModelMessage } from "ai";
 import {
@@ -14,10 +15,11 @@ import type { ChatToolCallRecord } from "./store.js";
 
 type Success = Extract<CatalogResult, { status: "ok" }>;
 export type Evidence = {
+  id?: string;
   request: FactRequest | FixedRequest;
   today: string;
   displayed: boolean;
-  fields: { name: string; label: string; unit: string; scope: string }[];
+  fields: { name: string; label: string; unit: string; words?: string[]; scope: string }[];
   axes: { name: string; label: string }[];
   totals: Record<string, number>;
   rows: Row[];
@@ -55,6 +57,7 @@ export function evidenceFor(
         name,
         label,
         unit,
+        words: measureWords(name, name),
         scope:
           request.filters.some((filter) => filter.value === "OVERDUE") &&
           name.startsWith("parcela.")
@@ -65,6 +68,7 @@ export function evidenceFor(
         name,
         label: formula,
         unit,
+        words: measureWords(name, name),
         scope: "cálculo",
       })),
     ],

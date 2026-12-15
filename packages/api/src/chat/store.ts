@@ -64,6 +64,7 @@ export type ChatRunRecord = {
   /** The answer's text, without tool results. */
   text: string;
   toolCalls: ChatToolCallRecord[];
+  droppedSentences?: number;
   unknownSteps: number;
   inputTokens: number;
   outputTokens: number;

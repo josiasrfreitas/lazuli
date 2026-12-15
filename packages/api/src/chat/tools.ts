@@ -1,3 +1,5 @@
+import { citationRule } from "./claims.js";
+import type { CellSource } from "./quantities.js";
 import { fixedEvidence } from "./fixed-evidence.js";
 import { schoolContext } from "./school.js";
 import { jsonSchema, tool, type Tool, type UIMessage, type UIMessageStreamWriter } from "ai";
@@ -18,6 +20,7 @@ type Input = { key: string; input: Record<string, JsonValue> };
 type Envelope = { pedido: Input };
 type Result = QueryOutputs["forInterface"];
 type Data = {
+  sources: { text: string; sources: CellSource[] };
   catalog: {
     title: string;
     aggregate?: Parameters<OnAggregate>[0];
@@ -262,6 +265,7 @@ export function chatInstructions(
   return [
     schoolContext(plan),
     instructionRules,
+    citationRule,
     plan?.today ? "" : `Hoje é ${today} em São Paulo.`,
     listing,
     financialRule(client),

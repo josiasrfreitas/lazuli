@@ -233,6 +233,7 @@ type TurnLog = Tape & {
   input: number | undefined;
   output: number | undefined;
   cached: number | null | undefined;
+  droppedSentences: number | undefined;
   failed: boolean;
 };
 function accounting(
@@ -256,9 +257,11 @@ function accounting(
     return dispatch(input, init);
   };
   const createModel = (): ReturnType<typeof modelFor> => modelFor(model, send);
+  function charged({ answer, record }: Turn): number | null {
+    return record && !answer.failed && !record.unknownSteps ? chatCostUsd(record, price) : null;
+  }
   function recordTurn({ answer, record }: Turn): TurnLog {
-    const usage =
-      record && !answer.failed && !record.unknownSteps ? chatCostUsd(record, price) : null;
+    const usage = charged({ answer, record });
     const cost = budget.settle(usage, record?.modelRequests ?? 0);
     const plan = safePlan(answer.plan);
 
@@ -277,6 +280,7 @@ function accounting(
       output: record?.outputTokens,
       cached: record?.cachedInputTokens,
       rows: safeRows(answer.rows),
+      droppedSentences: record?.droppedSentences,
       failed: answer.failed,
     };
   }

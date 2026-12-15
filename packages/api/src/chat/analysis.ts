@@ -1,3 +1,4 @@
+import { checkSentences, sourceMap } from "./claims.js";
 import type { Block } from "../agent-data/index.js";
 import { z } from "zod";
 import { alreadyShown, type Evidence, type Reading } from "./evidence.js";
@@ -27,85 +28,44 @@ const decision = z.object({
     )
     .optional(),
 });
-const sentences = new Intl.Segmenter("pt-BR", { granularity: "sentence" });
-const numbers =
-  /(?<currency>R\$\s*)?(?<amount>[−+-]?(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d+)?)(?<suffix>\s*(?:%|milhões\b|milhão\b|mil\b))?/giu;
-const maxPrecision = 12;
-const percent = 100;
-const thousand = 1000;
-const million = 1_000_000;
-
-function facts(items: Evidence[]): Map<string, Set<number>> {
-  const values = new Map<string, Set<number>>();
-  for (const item of items) {
-    for (const field of item.fields) {
-      const group = values.get(field.unit) ?? new Set<number>();
-      for (const row of [...item.rows, item.totals]) {
-        const value = row[field.name];
-        if (typeof value === "number") group.add(value);
-      }
-      values.set(field.unit, group);
-    }
+export type ClaimCheck = { question: string; totals: { droppedSentences: number } };
+export function publication(
+  text: string,
+  review: Pick<Review, "writer" | "history" | "readings" | "check">,
+): string {
+  const checked = checkSentences(text, {
+    question: review.check?.question ?? "",
+    sources: sourceMap(
+      review.readings.map((item) => item.evidence),
+      review.history,
+    ),
+  });
+  if (review.check) review.check.totals.droppedSentences += checked.dropped;
+  if (checked.sources.length > 0)
+    review.writer.write({
+      type: "data-sources",
+      data: { text: checked.text, sources: checked.sources },
+    });
+  return checked.text;
+}
+export function needsRepair(raw: string, review: Review): boolean {
+  let texts = [raw];
+  try {
+    const body = JSON.parse(raw) as { text?: string; blocks?: { text?: string }[] };
+    texts = body.text ? [body.text] : (body.blocks ?? []).map((block) => block.text ?? "");
+  } catch {
+    if (raw.startsWith("{") && !raw.startsWith("{{")) return false;
   }
-  return values;
+  const sources = sourceMap(
+    review.readings.map((item) => item.evidence),
+    review.history,
+  );
+  return texts.some(
+    (text) =>
+      typeof text === "string" &&
+      checkSentences(text, { question: review.check?.question ?? "", sources }).dropped > 0,
+  );
 }
-
-type Claim = { matches: (value: number) => boolean; currency: boolean; share: boolean };
-function derived(group: Set<number>, { matches, share }: Claim): boolean {
-  for (const value of group)
-    for (const other of group) {
-      if (value === other) continue;
-      if (
-        share
-          ? other !== 0 && matches((percent * value) / other)
-          : matches(value - other) || matches(value + other)
-      )
-        return true;
-    }
-  return false;
-}
-function supportsGroup([unit, group]: [string, Set<number>], claim: Claim): boolean {
-  if (claim.currency && unit !== "money") return false;
-  if ((!claim.share || unit === "ratio") && [...group].some((value) => claim.matches(value)))
-    return true;
-  return derived(group, claim);
-}
-function supported(match: RegExpExecArray, values: Map<string, Set<number>>): boolean {
-  const { amount = "", currency, suffix = "" } = match.groups ?? {};
-  let scale = 1;
-  if (suffix.includes("mil")) scale = suffix.trim() === "mil" ? thousand : million;
-  const target = Number(amount.replaceAll(".", "").replace(",", ".").replace("−", "-"));
-  const digits = amount.split(",")[1]?.length ?? 0;
-  if (!Number.isFinite(target) || digits > maxPrecision) return false;
-  const matches = (value: number): boolean => Number((value / scale).toFixed(digits)) === target;
-  const claim = { matches, currency: Boolean(currency), share: suffix.includes("%") };
-  return [...values].some((group) => supportsGroup(group, claim));
-}
-
-export function grounded(text: string, items: Evidence[]): string {
-  const values = facts(items);
-  const dates = items.flatMap(({ today, request, rows }) => [
-    today,
-    request.period?.from,
-    request.period?.to,
-    ...rows.flatMap((row) => Object.values(row).filter((value) => typeof value === "string")),
-  ]);
-  return Array.from(sentences.segment(text), ({ segment }) => {
-    const claim = segment.replaceAll(
-      /(?<!R\$\s*)\b\d{4}(?:-\d{2}){0,2}\b(?![,%]|\s*mil)/gu,
-      (date) => (dates.some((value) => value?.startsWith(date)) ? "" : date),
-    );
-    if (
-      /\d\.\d{1,2}(?!\d)/u.test(claim) ||
-      [...claim.matchAll(numbers)].some((match) => !supported(match, values))
-    )
-      return "";
-    return segment;
-  })
-    .join("")
-    .trim();
-}
-
 export function reviewMessage(readings: Reading[]): string {
   return JSON.stringify({
     resultados: readings.map(({ evidence }, index) => ({
@@ -124,7 +84,7 @@ function parse(text: string): z.infer<typeof decision> | undefined {
   }
 }
 
-type Review = { writer: Writer; readings: Reading[]; history: Evidence[] };
+type Review = { check?: ClaimCheck; writer: Writer; readings: Reading[]; history: Evidence[] };
 function selectReadings(
   { readings, history }: Review,
   choice: { show: string[]; repeat: boolean; forms: Record<string, string> | undefined },
@@ -145,10 +105,9 @@ function selectReadings(
   return selected;
 }
 export function publishAnalysis(review: Review, raw: string): string {
-  const { writer, history, readings } = review;
+  const { writer, readings } = review;
   const parsed = parse(raw);
-  const current = readings.map(({ evidence }) => evidence);
-  let text = parsed ? grounded(parsed.text, [...current, ...history]) : "";
+  let text = parsed ? publication(parsed.text, review) : "";
   const selected = selectReadings(review, {
     show: text && parsed ? parsed.show : [String(readings.length)],
     repeat: parsed?.repeat ?? false,

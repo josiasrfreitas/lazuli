@@ -36,6 +36,12 @@ function restore(row: Entry, access?: StaffUser): Evidence[] | null {
   }
   return evidence;
 }
+function serialize(row: Entry, evidence: Evidence[]): string {
+  if (evidence.length > 0) return JSON.stringify({ evidence, text: row.text });
+  return row.role === "ASSISTANT" && row.text.startsWith('{"evidence":')
+    ? " " + row.text
+    : row.text;
+}
 export function historyMessages(rows: Entry[], access?: StaffUser): ModelMessage[] {
   const messages: ModelMessage[] = [];
   let remaining = HISTORY_BYTES;
@@ -44,14 +50,10 @@ export function historyMessages(rows: Entry[], access?: StaffUser): ModelMessage
   if (rows.some((row) => !authorizedSession(row, access) || !restore(row, access))) return [];
   for (const row of rows) {
     const evidence = restore(row, access)!;
-    const quoted =
-      row.role === "ASSISTANT" && row.text.startsWith('{"evidence":') ? " " + row.text : row.text;
-    const content = evidence.length
-      ? JSON.stringify({
-          evidence: evidence.map((item) => ({ ...item, id: "h" + String(++index) })),
-          text: row.text,
-        })
-      : quoted;
+    const content = serialize(
+      row,
+      evidence.map((item) => ({ ...item, id: "h" + String(++index) })),
+    );
     remaining -= Buffer.byteLength(JSON.stringify(content));
     plain -= Buffer.byteLength(row.text);
     if ((remaining < 0 || plain < 0) && !(messages.length === 0 && evidence.length > 0)) break;

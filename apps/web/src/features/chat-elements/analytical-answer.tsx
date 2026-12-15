@@ -54,7 +54,11 @@ function periodLabel(period: OkResult["period"], name: string): string {
   return range;
 }
 function measureNote(
-  { period, asOf }: { period: OkResult["period"]; asOf: string | undefined },
+  {
+    period,
+    asOf,
+    overdue,
+  }: { period: OkResult["period"]; asOf: string | undefined; overdue: boolean },
   name: string,
 ): string {
   let range = periodLabel(period, name);
@@ -63,14 +67,32 @@ function measureNote(
       period.kind === "none" ? copyPt.chatAllMatured : formatMessage(copyPt.chatPaidByToday, range);
 
   if (name.startsWith("pagamento."))
-    range = period.kind === "none" ? "Todos os movimentos até hoje" : "Movimentos em " + range;
+    range =
+      period.kind === "none"
+        ? "Todos os movimentos até hoje"
+        : "Movimentos em " + range + ", até hoje";
   else if (
     name.startsWith("parcela.") &&
     name !== "parcela.taxa_recebimento" &&
     period.kind !== "none"
   )
     range = "Vencimentos em " + range;
-  return asOf ? range.replace("hoje", formatValue({ value: asOf, type: "date" })) : range;
+  return positionNote(range, { name, period, overdue, asOf });
+}
+function positionNote(
+  label: string,
+  {
+    name,
+    period,
+    overdue,
+    asOf,
+  }: { name: string; period: OkResult["period"]; overdue: boolean; asOf: string | undefined },
+): string {
+  let range = label;
+  if (overdue && name.startsWith("parcela."))
+    range = period.kind === "none" ? "Apenas vencimentos em atraso" : range + " · em atraso";
+  if (name === "parcela.saldo") range += " · saldo de hoje";
+  return asOf ? range.replaceAll("hoje", formatValue({ value: asOf, type: "date" })) : range;
 }
 function title({ period }: OkResult, analysis: Analysis): string {
   const metrics = analysis.measures.map((field) =>
@@ -81,7 +103,10 @@ function title({ period }: OkResult, analysis: Analysis): string {
     .join(" e ");
   const range =
     analysis.measures.length === 1
-      ? measureNote({ period, asOf: analysis.asOf }, analysis.measures[0]!.name)
+      ? measureNote(
+          { period, asOf: analysis.asOf, overdue: analysis.cuts?.includes("OVERDUE") ?? false },
+          analysis.measures[0]!.name,
+        )
       : "";
   const cuts =
     analysis.cuts?.map((value) =>
@@ -121,7 +146,14 @@ function analyticalData(result: OkResult, analysis: Analysis): Result {
         analysis.measures.length > 1
           ? {
               ...field,
-              note: measureNote({ period: result.period, asOf: analysis.asOf }, field.name),
+              note: measureNote(
+                {
+                  period: result.period,
+                  asOf: analysis.asOf,
+                  overdue: analysis.cuts?.includes("OVERDUE") ?? false,
+                },
+                field.name,
+              ),
             }
           : field,
       ),
@@ -129,6 +161,7 @@ function analyticalData(result: OkResult, analysis: Analysis): Result {
         name,
         unit,
         label: formulaLabel(name),
+        note: periodLabel(result.period, name),
       })),
     ],
   };
@@ -141,6 +174,24 @@ function answerForm(data: Result, analysis: Analysis): ReturnType<typeof preferr
     relationship: analysis.relationship,
     suggested: analysis.form ?? (ticket ? "table" : undefined),
   });
+}
+function ChartNotes({
+  data,
+  form,
+}: {
+  data: Result;
+  form: ReturnType<typeof preferredForm>;
+}): ReactElement | null {
+  if (form === "table" || data.measures.length < 2) return null;
+  return (
+    <ul className="text-caption text-muted-foreground">
+      {data.measures.map((field) => (
+        <li key={field.name}>
+          {field.label} · {field.note}
+        </li>
+      ))}
+    </ul>
+  );
 }
 export function AnalyticalAnswer({
   result,
@@ -162,6 +213,7 @@ export function AnalyticalAnswer({
       <h3 key={heading} className={`font-semibold ${motion.enter}`}>
         {heading}
       </h3>
+      <ChartNotes data={data} form={form} />
       {analysis.truncated && (
         <p>{formatMessage(copyPt.chatLimitedGroups, String(result.rows.length))}</p>
       )}

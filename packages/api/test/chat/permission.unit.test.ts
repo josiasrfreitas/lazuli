@@ -725,7 +725,17 @@ void it("reviews aggregate values before publication and drops unsupported sente
   const model = scriptedChatModel([
     datasetStep(input, USAGE),
     textStep(
-      JSON.stringify({ show: ["1"], text: "A previsão é de R$ 366 mil. Faltam R$ 987.654." }),
+      JSON.stringify({
+        show: ["1"],
+        text: "A previsão é de {{1:0:parcela.previsto|mil}}. Faltam R$ 987.654.",
+      }),
+      USAGE,
+    ),
+    textStep(
+      JSON.stringify({
+        show: ["1"],
+        text: "A previsão é de {{1:0:parcela.previsto|mil}}. Faltam R$ 987.654.",
+      }),
       USAGE,
     ),
   ]);
@@ -734,7 +744,7 @@ void it("reviews aggregate values before publication and drops unsupported sente
     chatRequest({ question: "Qual a previsão de novembro?" }),
   );
   const body = await response.text();
-  assert.equal(model.doStreamCalls.length, 2);
+  assert.equal(model.doStreamCalls.length, 3);
   assert.match(JSON.stringify(model.doStreamCalls[1]), /365980/u);
   assert.match(body, /366 mil/u);
   assert.doesNotMatch(body, /987\.654/u);
@@ -767,7 +777,7 @@ void it("reserves five requests for a structural correction, three reads and one
     textStep(
       JSON.stringify({
         show: ["2"],
-        text: "A diferença é de R$ 300. O saldo equivale a 25% do previsto.",
+        text: "A diferença é de {{diff(2:0:parcela.previsto,2:0:parcela.saldo)}}. O saldo equivale a {{share(2:0:parcela.saldo,2:0:parcela.previsto)}} do previsto.",
       }),
       USAGE,
     ),
@@ -809,10 +819,13 @@ void it("keeps the authorized aggregate, suppresses subsets and honors explicit 
   const store = reviewedStore();
   const model = scriptedChatModel([
     datasetStep(financeCut, USAGE),
-    textStep("Saldo de R$ 100.", USAGE),
+    textStep("Saldo de {{1:0:parcela.saldo}}.", USAGE),
     ...[false, true].flatMap((repeat) => [
       datasetStep({ ...financeCut, measures: ["parcela.saldo"] }, USAGE),
-      textStep(JSON.stringify({ show: ["1"], repeat, text: "Saldo de R$ 100." }), USAGE),
+      textStep(
+        JSON.stringify({ show: ["1"], repeat, text: "Saldo de {{1:0:parcela.saldo}}." }),
+        USAGE,
+      ),
     ]),
   ]);
   const respond = memoryResponder({ createModel: () => model }, store);
@@ -865,7 +878,7 @@ void it("keeps person rows out of review and history across two fixture populati
     };
     const model = scriptedChatModel([
       datasetStep({ groupBy: ["professor"], measures: ["parcela.previsto"] }, USAGE),
-      textStep("São R$ 200.", USAGE),
+      textStep("São {{1:total:parcela.previsto}}.", USAGE),
     ]);
     const response = await memoryResponder({ createModel: () => model }, store)(
       systemAdminContext(),
@@ -930,7 +943,10 @@ for (const [period, message] of [
       const input = { groupBy: [], measures: ["parcela.previsto"] };
       const model = scriptedChatModel([
         ...(turn === 2
-          ? [datasetStep(input, USAGE), textStep("O previsto é de R$ 100.", USAGE)]
+          ? [
+              datasetStep(input, USAGE),
+              textStep("O previsto é de {{1:0:parcela.previsto}}.", USAGE),
+            ]
           : []),
         datasetStep({ ...input, period }, USAGE),
       ]);
@@ -986,7 +1002,7 @@ void it("reviews a ready-made aggregate with facts, remembers the selected cut a
   const annual = (ano: string): ReturnType<typeof hostileCalls> =>
     hostileCalls([{ key: "receita_anual", input: { filters: { ano } } }]);
   const write = textStep(
-    JSON.stringify({ show: ["1"], text: "Entraram R$ 240. Faltam R$ 9.999." }),
+    JSON.stringify({ show: ["1"], text: "Entraram {{1:0:recebido}}." }),
     USAGE,
   );
   const model = scriptedChatModel([

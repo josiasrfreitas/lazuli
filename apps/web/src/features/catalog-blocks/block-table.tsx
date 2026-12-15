@@ -136,7 +136,6 @@ function Headings({
 }): ReactElement {
   return (
     <>
-      {" "}
       {shown.map((column) => (
         <TableHead
           className={cn(

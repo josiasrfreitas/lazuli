@@ -1,4 +1,10 @@
-import { publishAnalysis, reviewMessage, grounded } from "./analysis.js";
+import {
+  publishAnalysis,
+  reviewMessage,
+  needsRepair,
+  publication,
+  type ClaimCheck,
+} from "./analysis.js";
 import { alreadyShown, completeReadings, historyEvidence, type Evidence } from "./evidence.js";
 import { createServiceLogger } from "@lazuli/logging";
 import {
@@ -66,6 +72,7 @@ export type ChatRun = {
 };
 
 type UsageTotals = {
+  droppedSentences: number;
   unknownSteps: number;
   stepPending: boolean;
   inputTokens: number;
@@ -105,8 +112,14 @@ async function writeAnswer(run: ChatRun, writer: Writer): Promise<void> {
   const history = historyEvidence(run.messages);
   const readings = plan.readings!;
   try {
-    const { sessionId, modelId, modelFallback } = run;
-    writer.write({ type: "start", messageMetadata: { sessionId, modelId, modelFallback } });
+    writer.write({
+      type: "start",
+      messageMetadata: {
+        sessionId: run.sessionId,
+        modelId: run.modelId,
+        modelFallback: run.modelFallback,
+      },
+    });
     const dates = await run.store
       .readTool((tx) => schoolDates(tx, { access: run.access, today: run.today }))
       .catch(() => null);
@@ -182,49 +195,27 @@ function provider(
   };
 }
 
-async function generateAnswer(run: ChatRun, context: Generation): Promise<void> {
-  const { plan, writer, history, counts, totals, record } = context;
+type FinishContext = {
+  run: ChatRun;
+  drawing: Drawing;
+  context: Generation;
+  client: ReturnType<typeof chatCatalog>;
+  generate: (messages: ModelMessage[], repair: boolean) => Promise<void>;
+};
+type Finish = (
+  result: ReturnType<ReturnType<typeof provider>>,
+  turn: { messages: ModelMessage[]; repair: boolean },
+) => Promise<void>;
+function finishers({ run, drawing, context, client, generate }: FinishContext): {
+  finishReview: Finish;
+  finishFixed: Finish;
+} {
+  const { totals, record, writer, history } = context;
+  const { ids, plan, check } = drawing;
   const readings = plan.readings!;
-  const client = chatCatalog(
-    { staffUser: run.access, now: run.startedAt, requestId: run.requestId },
-    run.store.readTool,
-  );
-  const answer = createAnswer(client);
-  const ids: string[] = [];
-
-  const drawing = { plan, history, writer, ids, answer, counts };
-  const request = provider(run, { ...context, ids, answer, client });
-  const generate = async (messages: ModelMessage[], repair: boolean): Promise<void> => {
-    const before = readings.length;
-    const result = request(messages, repair);
-    await consume(result.stream, drawing);
-    if (plan.rejected && totals.modelRequests < MAX_MODEL_REQUESTS)
-      return reformulate({ ...drawing, messages, calls: totals.toolCalls }, generate);
-    if (!completeReadings(readings)) {
-      totals.text =
-        "Há dados demais para analisar de uma vez. Escolha menos grupos ou indique um limite.";
-      writer.write({ type: "text-start", id: "limit" });
-      writer.write({ type: "text-delta", id: "limit", delta: totals.text });
-      writer.write({ type: "text-end", id: "limit" });
-      await record("stop");
-      return;
-    }
-    if (readings.length > 0) {
-      if (readings.length > before && totals.modelRequests < MAX_MODEL_REQUESTS) {
-        ids.length = 0;
-        plan.selected = false;
-        await generate(
-          [...run.messages, { role: "user", content: reviewMessage(readings) }],
-          false,
-        );
-        return;
-      }
-      return finishReview(result, { messages, repair });
-    }
-    await finishFixed(result, { messages, repair });
-  };
+  const review = { writer, history, readings, check };
   async function finishReview(
-    result: ReturnType<typeof request>,
+    result: ReturnType<ReturnType<typeof provider>>,
     turn: { messages: ModelMessage[]; repair: boolean },
   ): Promise<void> {
     const finish = await result.finishReason;
@@ -240,11 +231,11 @@ async function generateAnswer(run: ChatRun, context: Generation): Promise<void> 
       await finishFixed(result, turn);
       return;
     }
-    totals.text = publishAnalysis({ writer, readings, history }, text);
+    totals.text = publishAnalysis(review, text);
     await record(finish);
   }
   async function finishFixed(
-    result: ReturnType<typeof request>,
+    result: ReturnType<ReturnType<typeof provider>>,
     { messages, repair }: { messages: ModelMessage[]; repair: boolean },
   ): Promise<void> {
     const columns = listedColumns(client, totals.toolCalls);
@@ -264,6 +255,74 @@ async function generateAnswer(run: ChatRun, context: Generation): Promise<void> 
       rendered ?? (readings.length > 0 ? publishAnalysis({ writer, readings, history }, "") : "");
     await record(await result.finishReason);
   }
+  return { finishReview, finishFixed };
+}
+function tooLarge({ writer, totals, record }: Generation): Promise<void> {
+  const id = "refine";
+  totals.text =
+    "Há dados demais para analisar de uma vez. Escolha menos grupos ou indique um limite.";
+  writer.write({ type: "text-start", id });
+  writer.write({ type: "text-delta", id, delta: totals.text });
+  writer.write({ type: "text-end", id });
+  return record("stop");
+}
+async function invalidClaims(
+  result: ReturnType<ReturnType<typeof provider>>,
+  review: Parameters<typeof needsRepair>[1],
+): Promise<boolean> {
+  return (await result.finishReason) === "stop" && needsRepair(await result.text, review);
+}
+async function generateAnswer(run: ChatRun, context: Generation): Promise<void> {
+  const { plan, writer, history, counts, totals } = context;
+  const readings = plan.readings!;
+  const client = chatCatalog(
+    { staffUser: run.access, now: run.startedAt, requestId: run.requestId },
+    run.store.readTool,
+  );
+  const answer = createAnswer(client);
+  const ids: string[] = [];
+
+  const question = run.messages.at(-1)?.content;
+  const check = { question: typeof question === "string" ? question : "", totals };
+  const drawing = { plan, history, writer, ids, answer, counts, check };
+  const review = { writer, history, readings, check };
+  const request = provider(run, { ...context, ids, answer, client });
+  const generate = async (messages: ModelMessage[], repair: boolean): Promise<void> => {
+    const before = readings.length;
+    const result = request(messages, repair);
+    await consume(result.stream, drawing);
+    if (plan.rejected)
+      return reformulate({ ...drawing, messages, calls: totals.toolCalls }, generate);
+    if (!completeReadings(readings)) return tooLarge(context);
+    const { finishReview, finishFixed } = finishers({ run, drawing, context, client, generate });
+    const canContinue = totals.modelRequests < MAX_MODEL_REQUESTS;
+    if (!repair && !plan.selected && canContinue && (await invalidClaims(result, review))) {
+      return generate(
+        [
+          ...messages,
+          {
+            role: "user",
+            content:
+              "Corrija uma vez a resposta. Remova quantidades sem fonte. Para citar um número, use apenas referências às células da medida e grupo corretos. Conserve o formato solicitado.",
+          },
+        ],
+        true,
+      );
+    }
+    if (readings.length > 0) {
+      if (readings.length > before && canContinue) {
+        ids.length = 0;
+        plan.selected = false;
+        await generate(
+          [...run.messages, { role: "user", content: reviewMessage(readings) }],
+          false,
+        );
+        return;
+      }
+      return finishReview(result, { messages, repair });
+    }
+    await finishFixed(result, { messages, repair });
+  };
   await generate(run.messages, false);
 }
 function markPending(totals: UsageTotals): void {
@@ -315,6 +374,7 @@ function displayResult(
 }
 
 type Drawing = {
+  check: ClaimCheck;
   history: Evidence[];
   plan: Plan;
   counts: ProtectionCounts;
@@ -382,7 +442,7 @@ function renderAnswer(options: Drawing & { text: string; requireBlocks?: boolean
   if (!clean || /^[{[]/u.test(clean) || clean.includes('"blocks"'))
     return renderJson(options, clean);
   if (options.requireBlocks) return null;
-  const text = historyText(options.text, options.ids.length === 0 ? options.history : []);
+  const text = historyText(options.text, options);
   const { writer } = options;
   writer.write({ type: "text-start", id: "answer" });
   writer.write({ type: "text-delta", id: "answer", delta: text });
@@ -426,7 +486,7 @@ function publishBlocks(drawing: Drawing, blocks: Block[]): string {
   const reading = plan.readings?.[0];
   if (reading?.fixed) {
     const { fixed, result, evidence, audit } = reading;
-    filterHistoryText(blocks, [...history, evidence]);
+    filterHistoryText(blocks, drawing);
     if (!blocks.some((block) => block.type === "text"))
       blocks.unshift({
         type: "text",
@@ -446,16 +506,18 @@ function publishBlocks(drawing: Drawing, blocks: Block[]): string {
       id: "1",
       data: { title: fixed.title, input: fixed.input, result },
     });
-  } else filterHistoryText(blocks, history);
+  } else filterHistoryText(blocks, drawing);
   return drawLocal(blocks, drawing);
 }
-function historyText(text: string, history: Evidence[]): string {
-  if (history.length === 0) return text;
-  return grounded(text, history) || "Não consegui confirmar esse valor nos dados apresentados.";
+function historyText(text: string, { plan, writer, history, check }: Drawing): string {
+  return (
+    publication(text, { writer, history, check, readings: plan.readings ?? [] }) ||
+    "Não consegui confirmar esse valor nos dados apresentados."
+  );
 }
-function filterHistoryText(blocks: Block[], history: Evidence[]): void {
+function filterHistoryText(blocks: Block[], drawing: Drawing): void {
   for (const block of blocks)
-    if (block.type === "text") block.text = historyText(block.text, history);
+    if (block.type === "text") block.text = historyText(block.text, drawing);
 }
 function blockCount(value: JsonValue): number {
   if (!value || typeof value !== "object" || Array.isArray(value)) return 0;
@@ -482,6 +544,7 @@ function trackTier(totals: UsageTotals, tier: string | undefined): void {
 }
 function emptyTotals(): UsageTotals {
   return {
+    droppedSentences: 0,
     unknownSteps: 0,
     stepPending: false,
     inputTokens: 0,
