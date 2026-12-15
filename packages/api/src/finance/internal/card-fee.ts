@@ -1,5 +1,5 @@
 import { cardFeeQuote } from "@lazuli/domain";
-import type { PaymentOperationInput } from "@lazuli/validators";
+import type { PaymentCardFee, PaymentOperationInput } from "@lazuli/validators";
 import { badRequest } from "../../trpc/errors.js";
 import type { SettlementItem } from "./settlement-data.js";
 import { readMaterialPrice } from "./settings.js";
@@ -22,7 +22,8 @@ export function isBook(item: SettlementItem): boolean {
 export async function configuredCardFees(
   database: FinanceDatabase,
 ): Promise<Record<string, number>> {
-  return (await readMaterialPrice(database))?.cardFeeRates ?? {};
+  const price = await readMaterialPrice(database);
+  return price?.cardFeeRates ?? {};
 }
 
 export function agreedCardFee(item: SettlementItem): CardFeeTerms["agreed"] {
@@ -59,9 +60,49 @@ export function assertCardFee(
     if (cardFee) throw badRequest("A taxa do cartão só existe para livros pagos no crédito.");
     return;
   }
-  if (!cardFee) throw badRequest("Informe a taxa do cartão dos livros e confirme de novo.");
+  if (!cardFee) throw missingCardFee();
   if (quotedFee(priceCents, cardFee) !== cardFee.feeCents)
     throw badRequest("A taxa do cartão mudou. Confira os valores e confirme de novo.");
+}
+
+const missingCardFee = (): ReturnType<typeof badRequest> =>
+  badRequest("Informe a taxa do cartão dos livros e confirme de novo.");
+
+/** Every way of registering asks this, so none can lose the fee of a book paid in credit. */
+export async function assertFeeKept(
+  database: FinanceDatabase,
+  receipt: {
+    credit: boolean;
+    cardFee: PaymentCardFee | undefined;
+    allocations: { installmentId: string }[];
+  },
+): Promise<void> {
+  if (!receipt.credit || receipt.cardFee) return;
+  const ids = receipt.allocations.map((row) => row.installmentId);
+  const books = await database.installment.count({
+    where: { id: { in: ids }, order: { kind: "MATERIAL" } },
+  });
+  if (books > 0) throw missingCardFee();
+}
+
+/** A book sold as already received: the sale says what the card took on top of its price. */
+export async function soldCardFee(
+  database: FinanceDatabase,
+  sale: { installmentId: string; method: string },
+): Promise<PaymentCardFee | undefined> {
+  const [terms, method] = await Promise.all([
+    database.materialOrder.findFirst({
+      where: { order: { installments: { some: { id: sale.installmentId } } } },
+      select: { cardFeePct: true, cardFeeCents: true },
+    }),
+    database.paymentMethod.findUnique({
+      where: { code: sale.method },
+      select: { allowsExternalInstallments: true },
+    }),
+  ]);
+  const feeCents = terms?.cardFeeCents ?? 0;
+  if (feeCents === 0 && !method?.allowsExternalInstallments) return undefined;
+  return { pct: terms?.cardFeePct?.toNumber() ?? 0, bearer: "STUDENT", feeCents };
 }
 
 function quotedFee(priceCents: number, fee: NonNullable<Receipt["cardFee"]>): number {

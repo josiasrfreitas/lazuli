@@ -59,6 +59,28 @@ export function receiptFee(receipt: Receipt, input: FeeInput): ReceiptFee | null
   };
 }
 
+/**
+ * What a card slip settles: its total is what the student paid, with the fee inside when the student
+ * bears it. Nothing is guessed while the fee is unknown.
+ */
+export function settledBySlip(
+  slip: { commandId: string; installmentId: string; cents: number },
+  input: FeeInput,
+): number | null {
+  const { commandId, installmentId, cents } = slip;
+  const fee = receiptFee(
+    { commandId, amountCents: cents, allocations: [{ installmentId, amountCents: cents }] },
+    input,
+  );
+  if (!fee) return cents;
+  if (!fee.command) return null;
+  if (fee.bearer === "SCHOOL") return cents;
+  return (
+    cardFeeQuote({ priceCents: cents, cardFeePct: fee.command.pct, bearer: "SCHOOL" })
+      .schoolCents || null
+  );
+}
+
 type Book = { terms: FeeTerms; amountCents: number };
 function receiptBooks(receipt: Receipt, preview: PreviewRow[]): Book[] {
   return receipt.allocations.flatMap((row) => {

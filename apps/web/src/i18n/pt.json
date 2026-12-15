@@ -5715,7 +5715,6 @@
   "rollOfInstallments": "Rolagem das parcelas",
   "routeNotAvailable": "Percurso não disponível",
   "rowOnHover": "Linha em hover",
-  "sale": "Venda",
   "sales": "Comercial",
   "salesPeople": "Comercial e Pessoas",
   "salesPeople2": "comercial e pessoas",
@@ -7969,7 +7968,7 @@
   "treatmentCheckAgain": "Confira os valores e confirme de novo.",
   "formatPayTimesLast": "{0}× de {1}, a última de {2}",
   "payOtherTimes": "Outro número",
-  "payNoFeeTuition": "Mensalidade não tem taxa de cartão.",
+  "payNoFeeTuition": "Mensalidade sem taxa.",
   "payFeeBearer": "Quem paga a taxa",
   "payFeeInvalid": "Use de 0 a 99,99%.",
   "payFeeMissing": "Informe a taxa do cartão, de 0 a 99,99%.",
@@ -8092,5 +8091,7 @@
   "readyToFinish": "Pronto para concluir",
   "studentAndAddress": "Aluno e endereço",
   "goToReview": "Ir para conferir",
-  "formatAverageWithRecovery": "Média {0} em {1} notas, com recuperação"
+  "formatAverageWithRecovery": "Média {0} em {1} notas, com recuperação",
+  "formatFeeCancelled": "Com a taxa do cartão, o lançamento desfeito é de {0}",
+  "formatFeeCancelledRecord": "Com a taxa do cartão, foram desfeitos {0} ({1} de taxa)"
 }

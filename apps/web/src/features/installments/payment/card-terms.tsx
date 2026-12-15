@@ -17,7 +17,7 @@ import { FeeBearerField, FeeField, FeeNote } from "./card-fee-fields";
 import { receiptInstallmentCount } from "./draft";
 import type { PaymentFormState } from "./logic";
 import { isLocked, type PaymentReceipt } from "./payment-lines";
-import styles from "./payment.module.css";
+import styles from "./card-terms.module.css";
 
 const USUAL_CARD_TIMES = 12;
 const OTHER = "other";
@@ -28,7 +28,7 @@ type ReceiptProps = { receipt: PaymentReceipt; state: PaymentFormState };
 export function CardTerms({ receipt, state }: ReceiptProps): ReactElement {
   const { fee } = receipt;
   return (
-    <div className={styles.card}>
+    <div className={styles.card} data-compact={fee ? undefined : true}>
       <div className={styles.cardFields}>
         <TimesField receipt={receipt} state={state} />
         {fee && (

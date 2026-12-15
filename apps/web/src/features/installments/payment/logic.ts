@@ -8,7 +8,7 @@ import { trpc, type QueryResult } from "~/lib/trpc";
 import { parseDateBR } from "~/lib/masks";
 import { businessDate } from "../view-model";
 import { usePaymentConfirmation } from "./use-payment-confirmation";
-import { withReceiptFields } from "./with-receipt-fields";
+import { suggestedDraft } from "./with-receipt-fields";
 import type { PaymentProofDrafts } from "./payment-proof";
 import {
   paymentDateLabel,
@@ -16,7 +16,6 @@ import {
   initialPaymentDraft,
   paymentDraftError,
   paymentDraftReducer,
-  withPlannedMethod,
   type DraftAction,
   type PaymentDraft,
   type PreviewRow,
@@ -58,11 +57,9 @@ export function usePaymentForm(input: PaymentFormInput): PaymentFormState {
   const methods = trpc.finance.paymentMethods.useQuery();
   const confirmation = usePaymentConfirmation(input.onRegistered);
   const proofEditor = usePaymentProofEditor(confirmation.locked, setError);
-  const receiptDraft = withReceiptFields(manualDraft, proofEditor.proofs);
-  const query = usePaymentPreview(receiptDraft);
-  const draft = withPlannedMethod(receiptDraft, {
-    preview: query.data ?? [],
-    methods: methods.data ?? [],
+  const { draft, query, loading } = useSuggestedDraft(manualDraft, {
+    methods: methods.data,
+    proofs: proofEditor.proofs,
   });
   useIncomingRows({ rows: input.rows, dispatch, locked: confirmation.locked });
   const change = paymentDraftDispatch({ locked: confirmation.locked, setError, dispatch });
@@ -71,7 +68,7 @@ export function usePaymentForm(input: PaymentFormInput): PaymentFormState {
     proofs: proofEditor.proofs,
     methods: methods.data ?? [],
     preview: query.data ?? [],
-    previewPending: query.isFetching || query.isError || query.isPlaceholderData,
+    previewPending: loading || query.isError || query.isPlaceholderData,
     confirmation,
     setError,
     setRevision,
@@ -83,7 +80,7 @@ export function usePaymentForm(input: PaymentFormInput): PaymentFormState {
     draft,
     dispatch: change,
     preview: query.data ?? [],
-    loading: query.isFetching,
+    loading,
     error: paymentFormError({
       error,
       confirmationError: confirmation.error,
@@ -103,6 +100,21 @@ export function usePaymentForm(input: PaymentFormInput): PaymentFormState {
     isSubmitting: confirmation.isSubmitting,
     refresh: paymentRefresh({ setError, confirmation, query, methods }),
   };
+}
+
+function useSuggestedDraft(
+  manualDraft: PaymentDraft,
+  {
+    methods = [],
+    proofs,
+  }: { methods: PaymentFormState["methods"] | undefined; proofs: PaymentProofDrafts },
+): { draft: PaymentDraft; query: ReturnType<typeof usePaymentPreview>; loading: boolean } {
+  // The plan and the card fees, before any proof changes an amount; without proofs it is the same
+  // request as the one below.
+  const terms = usePaymentPreview(manualDraft);
+  const draft = suggestedDraft(manualDraft, { preview: terms.data ?? [], methods, proofs });
+  const query = usePaymentPreview(draft);
+  return { draft, query, loading: terms.isFetching || query.isFetching };
 }
 
 function createAttachItemProof({

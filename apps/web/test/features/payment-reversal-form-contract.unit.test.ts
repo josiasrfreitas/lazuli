@@ -42,6 +42,7 @@ function render(overrides: Partial<Props> = {}): string {
     onUncertainChange: () => {},
     onBusyChange: () => {},
     onSaved: async () => {},
+    onStale: async () => {},
     ...overrides,
   };
   const html = renderToStaticMarkup(
@@ -108,4 +109,23 @@ void it("disables confirmation when no allocated amount remains", () => {
   });
   assert.match(html, /<button[^>]*type="submit"[^>]*disabled/);
   assert.match(html, /R\$ 0,00/);
+});
+
+void it("says the student receives money only when money goes back", () => {
+  const withFee: Props["options"] = {
+    ...options,
+    cardFee: { bearer: "STUDENT", feeCents: 2200, booksCents: 19800, reversedCents: 0 },
+    allocations: options.allocations.map((row) => ({ ...row, kind: "MATERIAL" as const })),
+  };
+  const attempt = (kind: "CANCELLATION" | "REFUND"): NonNullable<Props["attempt"]> => ({
+    commandId: "command",
+    paymentEntryId: "payment",
+    kind,
+    allocations: [{ paymentAllocationId: "allocation", amountCents: 19800 }],
+  });
+  const cancelled = render({ options: withFee, uncertain: true, attempt: attempt("CANCELLATION") });
+  assert.doesNotMatch(cancelled, /o aluno recebe/u);
+  assert.match(cancelled, /o lançamento desfeito é de R\$\s220,00/u);
+  const refunded = render({ options: withFee, uncertain: true, attempt: attempt("REFUND") });
+  assert.match(refunded, /o aluno recebe R\$\s220,00/u);
 });

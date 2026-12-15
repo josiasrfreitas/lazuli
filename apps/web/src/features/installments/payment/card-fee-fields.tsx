@@ -18,6 +18,7 @@ import { formatPct, type FeeSource, type ReceiptFee } from "./card-fee";
 import type { PaymentFormState } from "./logic";
 import { isLocked, type PaymentReceipt } from "./payment-lines";
 import { Tip, Value } from "./payment-parts";
+import cardStyles from "./card-terms.module.css";
 import styles from "./payment.module.css";
 
 const MAX_PCT_LENGTH = 7;
@@ -26,10 +27,10 @@ type FeeProps = { id: string; fee: ReceiptFee; state: PaymentFormState };
 export function FeeField({ id, fee, state }: FeeProps): ReactElement {
   const invalid = !fee.command && (fee.source === "edited" || state.revision > 0);
   return (
-    <div className={styles.pctField}>
+    <div className={cardStyles.pctField}>
       <Field>
         <Label>{copyPt.cardFee}</Label>
-        <div className={styles.pctInput}>
+        <div className={cardStyles.pctInput}>
           <Input
             name={`card-fee-${id}`}
             autoComplete="off"
@@ -76,7 +77,7 @@ const BEARERS: Record<CardFeeBearer, string> = { STUDENT: copyPt.student, SCHOOL
 export function FeeBearerField({ id, fee, state }: FeeProps): ReactElement {
   const label = useId();
   return (
-    <div className={styles.bearerField}>
+    <div className={cardStyles.bearerField}>
       <span id={label} className={styles.label}>
         {copyPt.payFeeBearer}
       </span>
@@ -162,7 +163,7 @@ export function FeeSplit({ receipts }: { receipts: PaymentReceipt[] }): ReactEle
     0,
   );
   return (
-    <dl className={styles.split} aria-live="polite">
+    <dl className={cardStyles.split} aria-live="polite">
       <div>
         <dt>{copyPt.studentPays}</dt>
         <dd>

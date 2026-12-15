@@ -165,15 +165,6 @@ function interestEntries(line: PaymentLine): Entry[] {
   return entries;
 }
 
-function materialEntries({ material }: PaymentLine): Entry[] {
-  if (!material) return [];
-  return [
-    { term: copyPt.sale, detail: money(material.chargedCents) },
-    { term: copyPt.cardFee, detail: money(material.feeCents) },
-    { term: copyPt.schoolReceives, detail: money(material.netCents) },
-  ];
-}
-
 function noInterest(line: PaymentLine): Entry {
   const late = line.overdueDays > 0;
   const onTime = late ? copyPt.payNoneOnDate : copyPt.payOnTime;
@@ -186,7 +177,7 @@ function noInterest(line: PaymentLine): Entry {
 /** Everything that used to stay open on screen: periods, posted interest, past receipts. */
 export function Calculation({ line }: { line: PaymentLine }): ReactElement {
   const paid = line.row.paidAmountCents;
-  const entries = [...interestEntries(line), ...materialEntries(line)];
+  const entries = interestEntries(line);
   if (paid > 0) entries.push({ term: copyPt.payAlreadyReceived, detail: money(paid) });
   if (entries.length === 0) entries.push(noInterest(line));
   return (

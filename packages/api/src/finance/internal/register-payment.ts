@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 
 import { loadSettlementItems, settlementLine, type SettlementLine } from "./settlement-data.js";
 import { assertReceivablePayment, persistSettlementAdjustments } from "./settlement-write.js";
-import type { financeRegisterPaymentInputSchema, z } from "@lazuli/validators";
+import type { financeRegisterPaymentInputSchema, PaymentCardFee, z } from "@lazuli/validators";
 import { badRequest, notFound } from "../../trpc/errors.js";
 
 import {
@@ -31,6 +31,7 @@ import {
 
 export type RegisterPaymentInput = z.infer<typeof financeRegisterPaymentInputSchema> & {
   externalInstallments?: number;
+  cardFee?: PaymentCardFee;
 };
 
 export type RegisterPaymentResult = {
@@ -138,6 +139,7 @@ function fingerprint(values: RegisterPaymentInput): string {
     ...((values.externalInstallments ?? 1) > 1
       ? { externalInstallments: values.externalInstallments }
       : {}),
+    ...(values.cardFee ? { cardFee: values.cardFee } : {}),
     note: values.note ?? null,
     externalReference: values.externalReference ?? null,
     allocations: sortStrings(combined.map((row) => row.installmentId)).map((installmentId) => ({

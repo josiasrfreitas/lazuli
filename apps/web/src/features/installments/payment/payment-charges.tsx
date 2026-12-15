@@ -33,14 +33,9 @@ type LineProps = { line: PaymentLine; state: PaymentFormState };
 
 /** With no interest, discount or earlier receipt the field already says everything. */
 function isExplained(line: PaymentLine): boolean {
-  const { quote, material, row } = line;
+  const { quote, row } = line;
   if (!quote) return false;
-  return (
-    quote.newInterestCents > 0 ||
-    quote.discountCents > 0 ||
-    row.paidAmountCents > 0 ||
-    Boolean(material)
-  );
+  return quote.newInterestCents > 0 || quote.discountCents > 0 || row.paidAmountCents > 0;
 }
 
 /** One charge: the whole dialog is about it, so its amount leads. */

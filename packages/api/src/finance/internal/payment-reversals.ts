@@ -66,6 +66,9 @@ function fingerprint(input: ReversePaymentInput): string {
       JSON.stringify({
         paymentEntryId: input.paymentEntryId,
         kind: input.kind,
+        ...(input.seenAvailableCents === undefined
+          ? {}
+          : { seenAvailableCents: input.seenAvailableCents }),
         occurredOn: input.occurredOn?.toISOString().slice(0, DATE_ONLY_LENGTH) ?? null,
         reason: input.reason?.trim() || null,
         refundMethod: input.refundMethod ?? null,
@@ -245,6 +248,7 @@ export async function reversePayment(input: {
     SELECT id FROM "PaymentEntry" WHERE id = ${values.paymentEntryId}::uuid FOR UPDATE
   `;
   const payment = await paymentReversalOptions(database, values.paymentEntryId);
+  assertStillSeen(values, payment);
   const amountCents = values.allocations.reduce((total, row) => total + row.amountCents, 0);
   assertAvailableAllocations({ values, payment, amountCents });
   await validateRefundMethod(database, values);
@@ -269,6 +273,17 @@ export async function reversePayment(input: {
       },
     },
     select: { id: true, paymentEntryId: true, kind: true, amountCents: true },
+  });
+}
+
+/** Another return changes the balance and the share of the fee that was shown. */
+function assertStillSeen(values: ReversePaymentInput, payment: PaymentReversalOptions): void {
+  const { seenAvailableCents } = values;
+  if (seenAvailableCents === undefined || seenAvailableCents === payment.availableAmountCents)
+    return;
+  throw new TRPCError({
+    code: "CONFLICT",
+    message: "Este recebimento mudou em outra tela. Confira os valores e confirme de novo.",
   });
 }
 

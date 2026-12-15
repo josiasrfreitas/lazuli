@@ -1,5 +1,4 @@
 "use client";
-import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
 import { useState, type ReactElement } from "react";
 import { Download, Paperclip } from "lucide-react";
@@ -7,6 +6,7 @@ import type { RouterOutputs } from "@lazuli/api";
 import { MAX_PAYMENT_PROOF_BYTES, PAYMENT_PROOF_ACCEPT } from "@lazuli/validators";
 import { Button, FileUpload, ToastAlert } from "@lazuli/ui";
 import { formatBRLFromCents, formatDateOnlyBR } from "~/lib/format";
+import { ReversalFeeRecord } from "./payment-reversal-fee";
 import { uploadPaymentReversalProof } from "~/features/installments/payment/payment-reversal-proof";
 
 type Options = RouterOutputs["finance"]["paymentReversalOptions"];
@@ -59,17 +59,7 @@ function ReversalHistoryRow({
         {row.refundMethodName ? ` · ${row.refundMethodName}` : ""}
         {row.refundReference ? ` · ${row.refundReference}` : ""}
       </p>
-      {row.cardFeeCents > 0 && (
-        <p className="text-muted-foreground">
-          {bearer === "STUDENT"
-            ? formatMessage(
-                copyPt.formatFeeReturned,
-                formatBRLFromCents(row.amountCents + row.cardFeeCents),
-                formatBRLFromCents(row.cardFeeCents),
-              )
-            : formatMessage(copyPt.formatFeeRevertedWithIt, formatBRLFromCents(row.cardFeeCents))}
-        </p>
-      )}
+      <ReversalFeeRecord row={row} bearer={bearer} />
       {row.reason && <p>{row.reason}</p>}
       {row.proofs.map((file) => (
         <a

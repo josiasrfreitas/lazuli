@@ -1,4 +1,5 @@
 import { materialFinalPriceVersion, materialPriceVersion } from "./material-price-version.js";
+import { soldCardFee } from "./card-fee.js";
 import { registerPayment } from "./register-payment.js";
 import { createHash, randomUUID } from "node:crypto";
 import {
@@ -309,6 +310,10 @@ export async function receiveNewMaterial(input: {
   const { receivedMethod, installmentCount } = input.material;
   const [line] = input.order.installments;
   if (!receivedMethod || !line) return;
+  const cardFee = await soldCardFee(input.database, {
+    installmentId: line.id,
+    method: receivedMethod,
+  });
   await registerPayment({
     database: input.database,
     staffUserId: input.staffUserId,
@@ -319,6 +324,7 @@ export async function receiveNewMaterial(input: {
       method: receivedMethod,
       amountCents: line.amountCents,
       externalInstallments: installmentCount,
+      ...(cardFee && { cardFee }),
       allocations: [{ installmentId: line.id, amountCents: line.amountCents }],
     },
   });

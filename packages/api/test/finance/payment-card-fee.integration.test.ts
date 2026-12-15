@@ -135,7 +135,8 @@ void it("keeps the receipt nominal and the fee beside it, whoever bears it", asy
     assert.equal(entry.cardFeeBearer, bearer);
     assert.equal(entry.cardFeePct?.toNumber(), 10);
   }
-  assert.equal(replay?.id, (await stored(only(student).commandId)).id);
+  const original = await stored(only(student).commandId);
+  assert.equal(replay?.id, original.id);
   assert.equal(await db.paymentEntry.count({ where: { payerId } }), 2);
   assert.equal(await balance(byStudent), 0);
   assert.equal(await balance(bySchool), 0);
@@ -147,7 +148,8 @@ void it("rounds the fee of a partial receipt to the cent and leaves the rest ope
   const part = { installmentId, payerId, amountCents: 333 };
   const command = await credit(part, { pct: 11.5, bearer: "SCHOOL", feeCents: 38 });
   await confirmPaymentCommand(command);
-  assert.equal((await stored(only(command).commandId)).cardFeeCents, 38);
+  const entry = await stored(only(command).commandId);
+  assert.equal(entry.cardFeeCents, 38);
   assert.equal(await balance(installmentId), BOOK_CENTS - 333);
 });
 
@@ -270,10 +272,54 @@ void it("returns the fee with the books, in parts that add up to the whole", asy
     [0, 2_720, 5_440],
   );
   // The receipt itself is never rewritten, and the book is owed again at its nominal price.
-  assert.equal((await stored(receipt.commandId)).cardFeeCents, 8_160);
+  const unchanged = await stored(receipt.commandId);
+  assert.equal(unchanged.cardFeeCents, 8_160);
   const [reopened] = await finance(db, ADMIN.id).previewPayments(
     { date: "2026-02-15", items: [{ installmentId }] },
     PAYMENT_NOW,
   );
   assert.equal(reopened?.line?.quote.balanceCents, BOOK_CENTS);
+});
+
+void it("refuses a second return made over a receipt that has already changed", async () => {
+  const { payerId } = await paymentFixture(PREFIX);
+  const installmentId = await book(payerId);
+  const fee = { pct: 10, bearer: "STUDENT", feeCents: 8_160 } as const;
+  const command = await credit({ installmentId, payerId }, fee);
+  await confirmPaymentCommand(command);
+  const entry = await stored(only(command).commandId);
+  const options = (): ReturnType<ReturnType<typeof caller>["finance"]["paymentReversalOptions"]> =>
+    caller().finance.paymentReversalOptions({ paymentEntryId: entry.id });
+  const seen = await options();
+  const part = (): Parameters<ReturnType<typeof caller>["finance"]["reversePayment"]>[0] => ({
+    commandId: randomUUID(),
+    paymentEntryId: entry.id,
+    kind: "CANCELLATION",
+    seenAvailableCents: seen.availableAmountCents,
+    allocations: [{ paymentAllocationId: seen.allocations[0]!.id, amountCents: 500 }],
+  });
+  const first = part();
+  const done = await caller().finance.reversePayment(first);
+  await assert.rejects(caller().finance.reversePayment(part()), /mudou em outra tela/u);
+  // Recovering the first one is not a new return.
+  const replay = await caller().finance.reversePayment(first);
+  assert.equal(replay.id, done.id);
+  const { reversals } = await options();
+  assert.equal(reversals.length, 1);
+});
+
+void it("refuses books in credit without a fee on every way of registering", async () => {
+  const { payerId } = await paymentFixture(PREFIX);
+  const installmentId = await book(payerId);
+  await assert.rejects(
+    caller().finance.registerPayment({
+      commandId: randomUUID(),
+      payerId,
+      date: new Date(PAID_ON),
+      method: "CREDIT",
+      amountCents: BOOK_CENTS,
+      allocations: [{ installmentId, amountCents: BOOK_CENTS }],
+    }),
+    /Informe a taxa do cartão/u,
+  );
 });

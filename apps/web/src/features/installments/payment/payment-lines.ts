@@ -18,7 +18,6 @@ export type PaymentLine = {
   student: string;
   quote: PreviewLine["quote"] | undefined;
   interest: PreviewLine["interestDetails"];
-  material: PreviewLine["materialReceipt"];
   amount: number | null;
   invalid: boolean;
   error: string | null;
@@ -63,7 +62,6 @@ function paymentLine(item: DraftItem, state: PaymentFormState): PaymentLine {
     student: studentNames(item.row),
     quote,
     interest: line?.interestDetails,
-    material: line?.materialReceipt,
     ...typedAmount(item, quote),
     error: lineError(item, { preview, error: state.error }),
     // On the date of receipt, like the interest, not on the day of registration.
@@ -98,12 +96,10 @@ export function paymentReceipts(state: PaymentFormState): PaymentReceipt[] {
     const items = state.draft.items.filter((item) => item.receiptId === receipt.commandId);
     const times = receipt.externalInstallments ?? 1;
     const fee = receiptFee(receipt, { draft: state.draft, preview: state.preview, times });
-    const lines = items.map((item) => paymentLine(item, state));
     return {
       ...receipt,
       payer: items[0]?.row.payer.name ?? "",
-      // The fee planned at enrollment would contradict the one being decided on the card fields.
-      lines: fee ? lines.map((line) => ({ ...line, material: undefined })) : lines,
+      lines: items.map((item) => paymentLine(item, state)),
       fee,
       chargedCents: fee?.chargedCents ?? receipt.amountCents,
     };

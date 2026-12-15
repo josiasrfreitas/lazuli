@@ -966,7 +966,7 @@ void it("offers a book the previous contract only planned as a renewal suggestio
     });
     const routed = createCaller({
       ...contextFor(ADMIN, NOW),
-      db: tx as unknown as typeof db,
+      db: tx as typeof tx & typeof db,
     }).finance;
     type Material = NonNullable<Awaited<ReturnType<typeof routed.renewalTerms>>["material"]>;
     const renewal = async (): Promise<Partial<Pick<Material, "stageIds" | "carriedBooks">>> => {
@@ -1033,6 +1033,50 @@ void it("rejects an initial contract without material before persisting it", asy
   await scenario(async (tx, { values }) => {
     await assert.rejects(finance(tx, ADMIN.id).createMonthlyContract(values), /Inclua o material/);
     assert.equal(await tx.contract.count({ where: { studentId: values.studentId } }), 0);
+  });
+});
+
+void it("keeps the fee of a book already received in credit, and returns it with the book", async () => {
+  await scenario(async (tx, { stageId, values }) => {
+    const service = finance(tx, ADMIN.id);
+    const contract = await service.createMonthlyContract({
+      ...values,
+      durationMonths: 6,
+      books: [
+        {
+          stageId,
+          acquisitionSemester: null,
+          acquisition: {
+            stageIds: [stageId],
+            category: "ADULT",
+            payment: "INSTALLMENTS",
+            installmentCount: 6,
+            quoteVersion: ADULT_VERSION,
+            expectedTotalCents: 81_600,
+            receivedMethod: "CREDIT",
+          },
+        },
+      ],
+    });
+    const entry = await tx.paymentEntry.findFirstOrThrow({
+      where: { allocations: { some: { installment: { order: { contractId: contract.id } } } } },
+      include: { allocations: true },
+    });
+    assert.equal(entry.amountCents, 73_440);
+    assert.equal(entry.cardFeeCents, 8_160);
+    assert.equal(entry.cardFeePct?.toNumber(), 10);
+    assert.equal(entry.cardFeeBearer, "STUDENT");
+    await service.reversePayment(
+      {
+        commandId: randomUUID(),
+        paymentEntryId: entry.id,
+        kind: "CANCELLATION",
+        allocations: [{ paymentAllocationId: entry.allocations[0]!.id, amountCents: 73_440 }],
+      },
+      NOW,
+    );
+    const { reversals } = await service.paymentReversalOptions(entry.id);
+    assert.equal(reversals[0]?.cardFeeCents, 8_160);
   });
 });
 

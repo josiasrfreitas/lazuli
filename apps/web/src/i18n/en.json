@@ -5715,7 +5715,6 @@
   "rollOfInstallments": "Roll of installments",
   "routeNotAvailable": "Route not available",
   "rowOnHover": "Row on hover",
-  "sale": "Sale",
   "sales": "Sales",
   "salesPeople": "Sales & people",
   "salesPeople2": "sales & people",
@@ -7969,7 +7968,7 @@
   "treatmentCheckAgain": "Check the values and confirm again.",
   "formatPayTimesLast": "{0}× of {1}, the last one of {2}",
   "payOtherTimes": "Another number",
-  "payNoFeeTuition": "Tuition has no card fee.",
+  "payNoFeeTuition": "No fee on tuition.",
   "payFeeBearer": "Who pays the fee",
   "payFeeInvalid": "Use 0 to 99.99%.",
   "payFeeMissing": "Enter the card fee, from 0 to 99.99%.",
@@ -8092,5 +8091,7 @@
   "readyToFinish": "Ready to finish",
   "studentAndAddress": "Student and address",
   "goToReview": "Go to review",
-  "formatAverageWithRecovery": "Average {0} from {1} grades, with remedial work"
+  "formatAverageWithRecovery": "Average {0} from {1} grades, with remedial work",
+  "formatFeeCancelled": "With the card fee, the entry undone is {0}",
+  "formatFeeCancelledRecord": "With the card fee, {0} was undone ({1} of fee)"
 }

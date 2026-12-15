@@ -42,11 +42,11 @@ const quotes = ({ items }: Preview): Wire =>
     line: { ...PAYMENT_PREVIEW[0]?.line, installmentId },
   }));
 
-async function openPayment(rows = ROWS): Promise<PaymentOperationInput[]> {
+async function openPayment(rows = ROWS, quote = quotes): Promise<PaymentOperationInput[]> {
   const sent: PaymentOperationInput[] = [];
   const answers: Record<string, (input: Wire) => Wire> = {
     "finance.paymentMethods": () => METHODS,
-    "finance.previewPayments": (input) => quotes(input as Preview),
+    "finance.previewPayments": (input) => quote(input as Preview),
     "finance.installments": () => ({ view: "all", rows: [], page: 1, pageCount: 1 }),
     "finance.confirmPayments": (input) => {
       sent.push(input as PaymentOperationInput);
@@ -180,4 +180,30 @@ void it("charges the fee on the book only and sends what is on screen", async ()
   // 230,00 of tuition stay out; 230,00 of books take 10% of 255,56.
   assert.deepEqual(sent[0]?.receipts[0]?.cardFee, { pct: 10, bearer: "STUDENT", feeCents: 2556 });
   assert.equal(sent[0]?.receipts[0]?.amountCents, 46_000);
+});
+
+void it("leaves the planned card fee out of a book paid in another method", async () => {
+  const book = { ...PAYMENT_ROW, installmentId: BOOK_ID, origin: "MATERIAL" as const };
+  const materialReceipt = {
+    name: "Essentials 1",
+    chargedCents: 25_556,
+    feeCents: 2556,
+    netCents: 23_000,
+    plannedMethod: "CREDIT",
+    plannedExternalInstallments: 6,
+  };
+  const line = { ...PAYMENT_PREVIEW[0]?.line, installmentId: BOOK_ID, materialReceipt };
+  const sent = await openPayment([book], () => [
+    { ...PAYMENT_PREVIEW[0], installmentId: BOOK_ID, line, cardFee: null },
+  ]);
+  await quoted();
+  await settle(() => press("Pix"));
+  await quoted();
+  for (const toggle of document.querySelectorAll<HTMLButtonElement>('[aria-expanded="false"]'))
+    await settle(() => toggle.click());
+  const text = document.body.textContent ?? "";
+  assert.doesNotMatch(text, /Venda|Taxa do cartão|255,56/u);
+  await settle(() => submitForm("register-payments"));
+  assert.equal(sent[0]?.receipts[0]?.cardFee, undefined);
+  assert.equal(sent[0]?.receipts[0]?.amountCents, 23_000);
 });
