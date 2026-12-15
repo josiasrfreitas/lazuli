@@ -12,9 +12,22 @@ export const demandaPorEstagio = defineCatalogItem({
   groupBy: { default: ["estagio"], min: 1, max: 1 },
   filters: {},
   measures: {
-    fila_regular: { label: "Fila regular", type: "number" },
-    nao_informada: { label: "Modalidade não informada", type: "number" },
-    entradas_ppt: { label: "Entradas em PPT", type: "number" },
+    fila_regular: {
+      label: "Fila regular",
+      humanDescription: "São as pessoas que aguardam hoje uma vaga regular nesse estágio.",
+      type: "number",
+    },
+    nao_informada: {
+      label: "Modalidade não informada",
+      humanDescription: "São as pessoas na fila de hoje sem modalidade informada.",
+      type: "number",
+    },
+    entradas_ppt: {
+      label: "Entradas em PPT",
+      humanDescription:
+        "São os alunos que entraram na modalidade PPT nesse estágio durante o semestre.",
+      type: "number",
+    },
   },
   export: {},
   run: async (request, reads) => {

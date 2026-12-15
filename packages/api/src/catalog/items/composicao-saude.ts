@@ -20,9 +20,23 @@ export const composicaoSaude = defineCatalogItem({
   groupBy: { default: ["faixa_etaria"], min: 1, max: 1 },
   filters: {},
   measures: {
-    componente: { label: "Componente", type: "category", source: "controlled" },
-    valor: { label: "Valor", type: "number" },
-    peso: { label: "Peso", type: "number" },
+    componente: {
+      label: "Componente",
+      humanDescription: "É o aspecto da vida escolar avaliado no índice de saúde.",
+      type: "category",
+      source: "controlled",
+    },
+    valor: {
+      label: "Valor",
+      humanDescription:
+        "É a pontuação média desse aspecto, de zero a cem. Só entram alunos com pontuação disponível.",
+      type: "number",
+    },
+    peso: {
+      label: "Peso",
+      humanDescription: "É quanto esse aspecto pesa no cálculo da saúde escolar.",
+      type: "number",
+    },
   },
   export: {},
   run: async (request, reads) => {

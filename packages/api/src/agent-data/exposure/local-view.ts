@@ -6,6 +6,7 @@ import { modelClassRows } from "../../catalog/class-labels.js";
 import type { AppliedPeriod, Row } from "../../catalog/definition.js";
 import { MAX_GROUPS } from "../../catalog/datasets/receivables.js";
 import type { CatalogResult } from "../../catalog/run.js";
+import type { functions } from "../query/expressions/index.js";
 import { calculations } from "../query/calculations.js";
 import { modelView, type ResultColumn } from "../../catalog/shape.js";
 import { canonical, type FactRequest } from "../query/request.js";
@@ -120,6 +121,29 @@ function localOrder(input: FactRequest, rows: Row[]): Row[] {
   });
 }
 
+export const formulaDescriptions = {
+  share:
+    "É o percentual sobre o total. A conta divide o valor de cada linha pela soma das linhas do mesmo grupo, antes do limite de exibição.",
+  pct_change:
+    "É quanto o valor aumentou ou diminuiu em porcentagem. A comparação usa o período imediatamente anterior e fica em branco se ele faltar ou tiver valor zero.",
+  div: "É o resultado da divisão indicada acima. Se o divisor for zero, o resultado fica em branco.",
+  sum: "É a soma dos valores do grupo.",
+  count: "É a quantidade de registros com valor informado, incluindo repetições.",
+  count_distinct: "É a quantidade de valores diferentes no grupo. Cada valor conta uma vez.",
+  avg: "É a média dos valores informados no grupo.",
+  median:
+    "É o valor central depois de ordenar os valores do grupo. Se houver dois no centro, vale a média deles.",
+  min: "É o menor valor informado no grupo.",
+  max: "É o maior valor informado no grupo.",
+} satisfies Record<(typeof functions)[number], string>;
+
+function formulaDescription(input: FactRequest, index: number): string {
+  const expr = input.expressions![index]!.expr;
+  if (typeof expr === "object") return formulaDescriptions[expr.fn];
+  if (typeof expr === "number") return "É um valor fixo usado na conta.";
+  return measures.find((metric) => metric.name === expr)!.humanDescription;
+}
+
 export function projectFacts(input: Projection, all: Row[]): CatalogResult {
   if (all.length > MAX_GROUPS) return rejection("too_many_groups");
   const coverage = queueCoverage(input, all);
@@ -153,9 +177,10 @@ export function projectFacts(input: Projection, all: Row[]): CatalogResult {
       name: metric.name,
       label: metricLabel(input, metric),
       unit: metric.unit,
-      description: metric.description,
+      description: metric.humanDescription,
     })),
-    formulas: computed.columns.map(({ as, formula, unit }) => ({
+    formulas: computed.columns.map(({ as, formula, unit }, index) => ({
+      description: formulaDescription(input, index),
       name: as,
       formula,
       unit: displayUnit(unit),

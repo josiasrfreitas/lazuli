@@ -64,8 +64,17 @@ export const personLevelItem: CatalogItem = defineCatalogItem({
     },
   },
   measures: {
-    frequencia_pct: { label: "Frequência", type: "percent" },
-    valor: { label: "Valor em atraso", type: "money", requires: ["contracts-receivables"] },
+    frequencia_pct: {
+      label: "Frequência",
+      humanDescription: "Frequência no período.",
+      type: "percent",
+    },
+    valor: {
+      label: "Valor em atraso",
+      humanDescription: "Valor em atraso no período.",
+      type: "money",
+      requires: ["contracts-receivables"],
+    },
   },
   export: {},
   run: (request) => {
@@ -101,7 +110,7 @@ export const pendingItem: CatalogItem = defineCatalogItem({
   dimensions: { turma: { label: "Turma", type: "category", source: "controlled" } },
   groupBy: { default: ["turma"], min: 1, max: 1 },
   filters: {},
-  measures: { alunos: { label: "Alunos", type: "number" } },
+  measures: { alunos: { label: "Alunos", humanDescription: "Alunos no período.", type: "number" } },
   export: {},
   run: () => Promise.resolve({ rows: [{ turma: "E1", alunos: 3 }], period: { kind: "none" } }),
 });
@@ -117,7 +126,9 @@ export const staffRecordsItem: CatalogItem = defineCatalogItem({
   dimensions: { cargo: { label: "Cargo", type: "category", source: "controlled" } },
   groupBy: { default: ["cargo"], min: 1, max: 1 },
   filters: {},
-  measures: { pessoas: { label: "Pessoas", type: "number" } },
+  measures: {
+    pessoas: { label: "Pessoas", humanDescription: "Pessoas no período.", type: "number" },
+  },
   export: {},
   run: () =>
     Promise.resolve({ rows: [{ cargo: "Professor", pessoas: 4 }], period: { kind: "none" } }),

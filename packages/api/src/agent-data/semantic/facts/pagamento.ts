@@ -78,6 +78,7 @@ export const pagamento = {
       "money",
       "sum",
       "Entradas até hoje, com cancelamentos na data do pagamento e devoluções na data da devolução. Método e turma do pagamento original, valores por parcela.",
+      "É o que entrou no caixa até hoje, já descontados os estornos. Cancelamentos reduzem o valor na data do pagamento e devoluções na data da devolução.",
       sql<number>`(coalesce(sum(event.cents),0)/100.0)::float8`,
     ]),
     measure("pagamento.pagamentos", [
@@ -86,6 +87,7 @@ export const pagamento = {
       "count",
       "count_distinct",
       "Pagamentos distintos pela data de entrada, inclusive os estornados",
+      "É a quantidade de pagamentos pela data de entrada. Mesmo um pagamento estornado conta uma vez.",
       sql<number>`count(distinct event.entry_id)::int`,
     ]),
     measure("pagamento.pagadores_distintos", [
@@ -94,6 +96,7 @@ export const pagamento = {
       "people",
       "count_distinct",
       "Pagadores com entrada no período, sem contar estornos como entradas",
+      "São as pessoas que fizeram pagamentos no período. Cada uma conta uma vez e estornos não contam como novos pagamentos.",
       sql<number>`count(distinct event.paid_by)::int`,
     ]),
   ],

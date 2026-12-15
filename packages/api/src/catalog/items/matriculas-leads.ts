@@ -14,7 +14,14 @@ export const matriculasLeads = defineCatalogItem({
   },
   groupBy: { default: ["mes", "responsavel"], min: 2, max: 2 },
   filters: { ano: { label: "Ano (AAAA)" } },
-  measures: { matriculas: { label: "Matrículas", type: "number" } },
+  measures: {
+    matriculas: {
+      label: "Matrículas",
+      humanDescription:
+        "São as entradas em turma no mês de interessados cadastrados em qualquer época. A data do cadastro não determina o mês.",
+      type: "number",
+    },
+  },
   export: { listing: "Leads" },
   run: async (request, reads) => {
     const data = await reads.dashboard.enrollmentProduction({ year: catalogYear(request) });

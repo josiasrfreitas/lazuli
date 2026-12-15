@@ -63,6 +63,7 @@ export const matricula = {
       "people",
       "count_distinct",
       terms["Aluno ativo"].description,
+      "São os alunos com matrícula em vigor na data considerada. Cada aluno conta uma vez no grupo, desde a entrada até a véspera da saída.",
       sql<number>`count(distinct student_id)::int`,
     ]),
   ],

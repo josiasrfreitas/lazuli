@@ -12,8 +12,17 @@ export const perdasPeriodo = defineCatalogItem({
   groupBy: { default: ["periodo"], min: 1, max: 1 },
   filters: { ano: { label: "Ano (AAAA)" } },
   measures: {
-    base: { label: "Base", type: "number" },
-    perdas: { label: "Perdas", type: "number" },
+    base: {
+      label: "Base",
+      humanDescription: "São os alunos que estavam na escola na abertura do período.",
+      type: "number",
+    },
+    perdas: {
+      label: "Perdas",
+      humanDescription:
+        "São os alunos desse grupo que desistiram e estavam sem matrícula ativa na data considerada.",
+      type: "number",
+    },
   },
   export: {},
   run: async (request, reads) => {

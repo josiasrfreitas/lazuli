@@ -102,3 +102,61 @@ for (const Card of [AnswerCard, LabMessage]) {
     },
   );
 }
+
+for (const Card of [AnswerCard, LabMessage]) {
+  void it(Card.name + " defines derived measures alongside facts", () => {
+    const analysis = {
+      ...result.analysis,
+      formulas: [
+        {
+          name: "participacao",
+          unit: "ratio" as const,
+          formula: "participação do previsto",
+          description: "É o percentual sobre o total.",
+        },
+      ],
+    };
+    const html = renderToStaticMarkup(
+      <Card
+        message={message({
+          result: { ...result, analysis, rows: [{ ...result.rows[0], participacao: 1 }] },
+        })}
+      />,
+    );
+    assert.match(html, /Receita prevista.*É o percentual sobre o total\./u);
+  });
+  void it(Card.name + " defines only the catalog columns used in the answer", () => {
+    const fixed = message({
+      result: {
+        status: "ok",
+        item: "receita_mensal",
+        period,
+        model: result.model,
+        rows: [{ recebido_pct: 80, previsto: 100 }],
+        columns: [
+          {
+            name: "recebido_pct",
+            label: "Recebido sobre previsto",
+            type: "percent",
+            identifiesPerson: false,
+          },
+        ],
+        definitions: [
+          {
+            name: "recebido_pct",
+            label: "Recebido sobre previsto",
+            description: "É quanto entrou em relação ao previsto.",
+          },
+          { name: "previsto", label: "Previsto", description: "Vale o vencimento." },
+        ],
+      },
+    });
+    fixed.parts.push({
+      type: "data-blocks",
+      data: { blocks: [{ type: "table", result: "1", columns: ["recebido_pct"] }] },
+    });
+    const html = renderToStaticMarkup(<Card message={fixed} />);
+    assert.match(html, /Definições das medidas.*É quanto entrou/u);
+    assert.doesNotMatch(html, /Vale o vencimento/u);
+  });
+}

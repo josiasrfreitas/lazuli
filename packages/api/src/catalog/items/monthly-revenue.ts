@@ -29,13 +29,32 @@ export const monthlyRevenue = defineCatalogItem({
   // finance.analytics totals the entire school per month. No payer or class can be selected.
   population: "school",
   measures: {
-    previsto: { label: "Previsto", type: "money", additive: true },
-    recebido: { label: "Recebido", type: "money", additive: true },
-    em_aberto: { label: "Em aberto", type: "money", additive: true },
+    previsto: {
+      label: "Previsto",
+      humanDescription:
+        "É o que está previsto para entrar no mês. Vale a data de vencimento, mesmo nas férias.",
+      type: "money",
+      additive: true,
+    },
+    recebido: {
+      label: "Recebido",
+      humanDescription:
+        "É o que entrou no caixa no mês, já descontados os estornos. O vencimento pode ser de outro mês.",
+      type: "money",
+      additive: true,
+    },
+    em_aberto: {
+      label: "Em aberto",
+      humanDescription: "É o que ainda falta receber das parcelas com vencimento no mês.",
+      type: "money",
+      additive: true,
+    },
   },
   derived: {
     recebido_pct: {
       label: "Recebido sobre previsto",
+      humanDescription:
+        "É quanto o dinheiro recebido no mês representa do previsto para o mesmo mês. Pode passar de cem por cento porque os pagamentos podem ser de outros meses.",
       derive: { kind: "ratio", numerator: "recebido", denominator: "previsto" },
     },
   },

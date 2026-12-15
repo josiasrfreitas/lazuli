@@ -15,12 +15,36 @@ export const posicaoRecebiveis = defineCatalogItem({
   scalar: true,
   population: "school",
   measures: {
-    previsto: { label: "Previsto", type: "money" },
-    recebido: { label: "Recebido", type: "money" },
-    vencido: { label: "Vencido", type: "money" },
-    dias_1_7: { label: "1 a 7 dias", type: "money" },
-    dias_8_29: { label: "8 a 29 dias", type: "money" },
-    dias_30_mais: { label: "30 dias ou mais", type: "money" },
+    previsto: {
+      label: "Previsto",
+      humanDescription: "É o valor previsto para entrar neste mês, pela data de vencimento.",
+      type: "money",
+    },
+    recebido: {
+      label: "Recebido",
+      humanDescription: "É o que entrou no caixa neste mês, já descontados os estornos.",
+      type: "money",
+    },
+    vencido: {
+      label: "Vencido",
+      humanDescription: "É o que continua em atraso hoje. Entram vencimentos de qualquer ano.",
+      type: "money",
+    },
+    dias_1_7: {
+      label: "1 a 7 dias",
+      humanDescription: "É o saldo das parcelas vencidas há um a sete dias.",
+      type: "money",
+    },
+    dias_8_29: {
+      label: "8 a 29 dias",
+      humanDescription: "É o saldo das parcelas vencidas há oito a vinte e nove dias.",
+      type: "money",
+    },
+    dias_30_mais: {
+      label: "30 dias ou mais",
+      humanDescription: "É o saldo das parcelas vencidas há pelo menos trinta dias.",
+      type: "money",
+    },
   },
   export: { listing: "Recebíveis" },
   run: async (_request, reads) => {

@@ -18,16 +18,56 @@ export const indicadoresDocente = defineCatalogItem({
     },
   },
   measures: {
-    inicio: { label: "Início", type: "date" },
-    fim: { label: "Fim", type: "date" },
-    alunos: { label: "Alunos", type: "number" },
-    avaliados: { label: "Avaliados", type: "number" },
-    notas: { label: "Notas", type: "number" },
-    media: { label: "Média", type: "number" },
-    saude: { label: "Saúde", type: "number" },
-    minutos_ausentes: { label: "Minutos ausentes", type: "number" },
-    chamadas: { label: "Chamadas", type: "number" },
-    confirmadas: { label: "Confirmadas", type: "number" },
+    inicio: {
+      label: "Início",
+      humanDescription: "É a data inicial do período analisado para o professor.",
+      type: "date",
+    },
+    fim: {
+      label: "Fim",
+      humanDescription: "É o último dia considerado nos indicadores do professor.",
+      type: "date",
+    },
+    alunos: {
+      label: "Alunos",
+      humanDescription: "São os alunos atuais do professor.",
+      type: "number",
+    },
+    avaliados: {
+      label: "Avaliados",
+      humanDescription: "São os alunos que têm avaliação com nota.",
+      type: "number",
+    },
+    notas: {
+      label: "Notas",
+      humanDescription: "É a quantidade de notas registradas. Um aluno pode ter várias.",
+      type: "number",
+    },
+    media: {
+      label: "Média",
+      humanDescription: "É a média das notas consideradas para o professor.",
+      type: "number",
+    },
+    saude: {
+      label: "Saúde",
+      humanDescription: "É a média dos índices de saúde escolar disponíveis entre os alunos.",
+      type: "number",
+    },
+    minutos_ausentes: {
+      label: "Minutos ausentes",
+      humanDescription: "É a soma dos minutos de aula perdidos por falta.",
+      type: "number",
+    },
+    chamadas: {
+      label: "Chamadas",
+      humanDescription: "É a quantidade de chamadas que já deveriam ter sido feitas.",
+      type: "number",
+    },
+    confirmadas: {
+      label: "Confirmadas",
+      humanDescription: "São as chamadas que já tiveram confirmação.",
+      type: "number",
+    },
   },
   export: {},
   run: async (request, reads) => {

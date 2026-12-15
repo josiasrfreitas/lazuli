@@ -33,19 +33,79 @@ export const retencaoSemestral = defineCatalogItem({
     ate: { label: "Renovações até (AAAA-MM-DD)" },
   },
   measures: {
-    anterior: { label: "Anterior", type: "category", source: "controlled" },
-    ate: { label: "Renovações até", type: "date" },
-    base: { label: "Base", type: "number" },
-    transferencias: { label: "Transferências", type: "number" },
-    nos_dois: { label: "Nos dois", type: "number" },
-    entradas: { label: "Entradas", type: "number" },
-    saidas_novas: { label: "Saídas entre novos", type: "number" },
-    apenas_origem: { label: "Apenas origem", type: "number" },
-    saidas: { label: "Saídas", type: "number" },
-    sem_confirmacao: { label: "Sem confirmação", type: "number" },
-    rescisoes: { label: "Rescisões", type: "number" },
-    vencimentos: { label: "Alunos com vencimento", type: "number" },
-    renovacoes: { label: "Alunos que renovaram", type: "number" },
+    anterior: {
+      label: "Anterior",
+      humanDescription: "É o semestre anterior usado na comparação.",
+      type: "category",
+      source: "controlled",
+    },
+    ate: {
+      label: "Renovações até",
+      humanDescription: "É a última data considerada para as renovações.",
+      type: "date",
+    },
+    base: {
+      label: "Base",
+      humanDescription: "São os alunos com matrícula no semestre anterior.",
+      type: "number",
+    },
+    transferencias: {
+      label: "Transferências",
+      humanDescription: "São os alunos do semestre anterior que tiveram transferência registrada.",
+      type: "number",
+    },
+    nos_dois: {
+      label: "Nos dois",
+      humanDescription: "São os alunos com matrícula nos dois semestres.",
+      type: "number",
+    },
+    entradas: {
+      label: "Entradas",
+      humanDescription:
+        "São os alunos do semestre atual sem matrícula no anterior. Podem já ter estudado na escola antes.",
+      type: "number",
+    },
+    saidas_novas: {
+      label: "Saídas entre novos",
+      humanDescription:
+        "São os alunos que entraram sem matrícula no semestre anterior e depois desistiram.",
+      type: "number",
+    },
+    apenas_origem: {
+      label: "Apenas origem",
+      humanDescription: "São os alunos do semestre anterior sem matrícula no atual.",
+      type: "number",
+    },
+    saidas: {
+      label: "Saídas",
+      humanDescription:
+        "São os alunos do semestre anterior que desistiram e não voltaram até a data considerada.",
+      type: "number",
+    },
+    sem_confirmacao: {
+      label: "Sem confirmação",
+      humanDescription:
+        "São os alunos do semestre anterior sem matrícula no atual, sem saída confirmada e sem contrato que continue em vigor.",
+      type: "number",
+    },
+    rescisoes: {
+      label: "Rescisões",
+      humanDescription:
+        "São os alunos do semestre anterior que saíram e tiveram rescisão de contrato.",
+      type: "number",
+    },
+    vencimentos: {
+      label: "Alunos com vencimento",
+      humanDescription:
+        "São os alunos com contrato vencendo no semestre até a data considerada. Cada aluno conta uma vez.",
+      type: "number",
+    },
+    renovacoes: {
+      label: "Alunos que renovaram",
+      humanDescription:
+        "São os alunos desse grupo de vencimentos que renovaram o contrato até a data considerada.",
+      type: "number",
+    },
   },
   export: {},
   run: async (request, reads) => {

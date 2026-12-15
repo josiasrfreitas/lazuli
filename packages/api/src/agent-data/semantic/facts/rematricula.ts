@@ -71,6 +71,7 @@ export const rematricula = {
       "people",
       "count_distinct",
       terms.Rematrícula.description,
+      "São os alunos ativos no fim do semestre anterior à campanha. Cada um conta uma vez, mesmo sem proposta ou contrato.",
       sql<number>`count(distinct event.student_id)::int`,
       terms.Rematrícula.status,
     ]),

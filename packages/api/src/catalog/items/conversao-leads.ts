@@ -18,8 +18,18 @@ export const conversaoLeads = defineCatalogItem({
     trimestre: { label: "Trimestre de cadastro", values: ["1", "2", "3", "4"] },
   },
   measures: {
-    leads: { label: "Leads", type: "number" },
-    matriculas: { label: "Matrículas", type: "number" },
+    leads: {
+      label: "Leads",
+      humanDescription:
+        "São os interessados cadastrados no período, pela origem e pelo responsável atual.",
+      type: "number",
+    },
+    matriculas: {
+      label: "Matrículas",
+      humanDescription:
+        "São os interessados desse período que entraram em turma até hoje. Só ter cadastro de aluno não basta.",
+      type: "number",
+    },
   },
   export: { listing: "Leads" },
   run: async (request, reads) => {

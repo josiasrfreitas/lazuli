@@ -12,11 +12,32 @@ export const movimentoEscolar = defineCatalogItem({
   groupBy: { default: ["mes"], min: 1, max: 1 },
   filters: { mes: { label: "Mês (AAAA-MM)" } },
   measures: {
-    cadastros: { label: "Cadastros", type: "number" },
-    entradas: { label: "Entradas", type: "number" },
-    experiencias: { label: "Visitas realizadas", type: "number" },
-    leads: { label: "Leads", type: "number" },
-    vinculados: { label: "Com vínculo de aluno", type: "number" },
+    cadastros: {
+      label: "Cadastros",
+      humanDescription: "São os cadastros de alunos feitos no mês.",
+      type: "number",
+    },
+    entradas: {
+      label: "Entradas",
+      humanDescription: "São as entradas em turma no mês. Transferências também contam.",
+      type: "number",
+    },
+    experiencias: {
+      label: "Visitas realizadas",
+      humanDescription: "São as visitas realizadas no mês.",
+      type: "number",
+    },
+    leads: {
+      label: "Leads",
+      humanDescription: "São os novos registros de interessados no mês.",
+      type: "number",
+    },
+    vinculados: {
+      label: "Com vínculo de aluno",
+      humanDescription:
+        "São os interessados cadastrados no mês que já têm vínculo com um aluno. A matrícula não é obrigatória.",
+      type: "number",
+    },
   },
   export: {},
   run: async (request, reads) => {
