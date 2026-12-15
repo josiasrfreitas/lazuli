@@ -24,7 +24,7 @@ function line(item: CatalogEntry): string {
         : item.title),
     periods[item.period],
     `groupBy[${min}..${max}] ${dimensions.join(",")} padrão [${defaults.join(",")}]`,
-    filters.length ? "filters " + filters.join(",") : "",
+    filters.length > 0 ? "filters " + filters.join(",") : "",
     columns.join(","),
   ]
     .filter(Boolean)
