@@ -72,7 +72,8 @@ export const calcular: Calcular = async (input, results, engine) => {
     );
     const hints = {
       invalid: "Confira sintaxe, tabelas e colunas.",
-      denied: "Use um único SELECT ou WITH sem comentários ou comandos externos.",
+      denied:
+        "Use um único SELECT ou WITH com FROM r1 (ou outro id informado), sem comentários ou comandos externos.",
       columns: "Use AS nome em cada expressão, sem espaços ou duplicatas.",
       limit: "Reduza as linhas ou colunas.",
       timeout: "Consulta longa. Agregue antes da junção.",

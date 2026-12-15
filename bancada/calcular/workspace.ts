@@ -21,7 +21,7 @@ const deadline = 1500;
 
 const maxColumns = 256;
 const denied =
-  /^(?:sqlite_|pragma|attach|detach|vacuum|load_extension|readfile|writefile|fts|dbstat|recursive|insert|update|delete|drop|alter|create|replace|reindex|analyze|transaction|begin|commit|rollback|savepoint|release|end_transaction|randomblob|zeroblob|printf|format|json|eval|shell)/iu;
+  /^(?:sqlite_.*|pragma.*|attach|detach|vacuum|load_extension|readfile|writefile|fts|dbstat|recursive|insert|update|delete|drop|alter|create|replace|reindex|analyze|transaction|begin|commit|rollback|savepoint|release|end_transaction|randomblob|zeroblob|printf|format|json.*|eval|shell)$/iu;
 const grammar = new Set(
   "select distinct from as on and or in group by order asc desc inner left outer join with case when then else end count sum min max avg lag over partition null nullif coalesce round abs cast real integer text is not between like where having limit offset union all except exists substr lower upper length trim ifnull date strftime rank dense_rank row_number true false".split(
     " ",
@@ -36,6 +36,7 @@ function plan(sql: string, catalog: Table[]): { structure: string } | null {
     catalog.flatMap((table) => [table.name, ...table.columns.map((column) => column.name)]),
   );
   const structure = [];
+  let referencesResult = false;
   if (sql.includes("--") || sql.includes("/*")) return null;
   for (const token of tokens) {
     if (/^\s+$/u.test(token)) continue;
@@ -49,9 +50,10 @@ function plan(sql: string, catalog: Table[]): { structure: string } | null {
     }
     const word = token.toLowerCase();
     if (!/^[a-z_][a-z_0-9]*$/u.test(word) || denied.test(word)) return null;
+    if (catalog.some((t) => t.name === word)) referencesResult = true;
     structure.push(grammar.has(word) || known.has(word) ? word : "_");
   }
-  return { structure: structure.join(" ") };
+  return referencesResult ? { structure: structure.join(" ") } : null;
 }
 function start(): ChildProcess {
   return fork(new URL("./sqlite.mjs", import.meta.url), [], {

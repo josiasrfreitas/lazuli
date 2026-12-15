@@ -120,3 +120,62 @@ for (const engine of ["sql", "steps"] as const) {
     await assert.rejects(run("SELECT * FROM r1", [], missing), /cortado/);
   });
 }
+for (const engine of ["sql", "steps"] as const) {
+  test(engine + " resultados encadeados preservam os dados das leituras", async () => {
+    const results = fixture([
+      { createdAt: "2026-12-01", valor: 0.1, extra: "fora da projeção" },
+      { createdAt: "2026-12-02", valor: 0.2 },
+    ]);
+    const t = results.get("r1")!;
+    t.columns = t.columns.filter((c) => c.name !== "extra");
+    const before = structuredClone(t);
+    const a = await calcular(
+      {
+        ids: ["r1"],
+        sql: "SELECT * FROM r1 ORDER BY createdAt DESC",
+        steps: [{ op: "sort", column: "createdAt", direction: "desc" }],
+      },
+      results,
+      engine,
+    );
+    assert.deepEqual(t, before);
+    assert.equal(a.rows[1]?.extra, undefined);
+    results.set("r2", a);
+    const b = await calcular(
+      {
+        ids: ["r2"],
+        sql: "SELECT ROUND(SUM(valor),2) AS soma FROM r2",
+        steps: [{ op: "group", metrics: { soma: "sum:valor" } }],
+      },
+      results,
+      engine,
+    );
+    assert.deepEqual(b.rows, [{ soma: 0.3 }]);
+  });
+  test(engine + " não inventa participação quando o total é zero", async () => {
+    const r = await calcular(
+      {
+        ids: ["r1"],
+        sql: "SELECT valor,100.0*valor/SUM(valor) OVER() AS pct FROM r1",
+        steps: [{ op: "share", column: "valor", as: "pct" }],
+      },
+      fixture([{ valor: 0 }, { valor: null }]),
+      engine,
+    );
+    assert.deepEqual(r.rows, [
+      { valor: 0, pct: null },
+      { valor: null, pct: null },
+    ]);
+  });
+}
+test("passos recusam filtro incompatível e argumentos ignorados", async () => {
+  for (const step of [
+    { op: "filter", column: "valor", test: "eq", value: "20" },
+    { op: "group", metrics: { soma: "sum:valor" }, where: { valor: 20 } },
+  ]) {
+    await assert.rejects(
+      async () => calcular({ ids: ["r1"], steps: [step] }, data, "steps"),
+      /mesmo tipo|aceita apenas/,
+    );
+  }
+});

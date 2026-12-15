@@ -56,7 +56,11 @@ function metric(spec: string, names: string[]) {
     const numbers = values.map(num);
     if (op === "min") return Math.min(...numbers);
     if (op === "max") return Math.max(...numbers);
-    const sum = numbers.reduce((a, b) => a + b, 0);
+    // Sum integer cents when all values have at most two decimal places.
+    const cents = numbers.every((v) => Math.round(v * 100) / 100 === v);
+    const total = numbers.reduce((a, b) => a + (cents ? Math.round(b * 100) : b), 0);
+    if (cents) check(Number.isSafeInteger(total), "Total em centavos excede o intervalo exato.");
+    const sum = cents ? total / 100 : total;
     return round(op === "avg" ? sum / numbers.length : sum);
   };
 }
@@ -76,8 +80,8 @@ export function steps(raw: unknown, tables: Result[]) {
   );
   const descriptions = new Map<string, string>();
   const first = tables[0]!;
-  let rows = first.rows.slice(),
-    names = first.columns.map((c) => c.name);
+  let names = first.columns.map((c) => c.name);
+  let rows = first.rows.map((row) => pick(row, names));
   function source(id: string) {
     const t = tables.find((t) => t.name === id);
     check(t, "Inclua a fonte em ids e use seu nome r1, r2 etc.");
@@ -94,6 +98,32 @@ export function steps(raw: unknown, tables: Result[]) {
   }
   for (const [i, s] of list.entries()) {
     check(s && typeof s.op === "string", "Cada passo precisa de op.");
+    const allowed: Record<string, string> = {
+      filter: "column test value",
+      sort: "column direction limit",
+      distinct: "by",
+      select: "columns",
+      join: "by right rightBy kind",
+      group: "by metrics",
+      pivot: "by axis metric",
+      totals: "metrics",
+      share: "column by as",
+      diff: "column base by as",
+      variation: "column base by as",
+    };
+    if (Object.hasOwn(allowed, s.op)) {
+      const keys = allowed[s.op]!.split(" ");
+      check(
+        Object.keys(s).every((k) => k === "op" || keys.includes(k)),
+        "Passo " +
+          (i + 1) +
+          " (" +
+          s.op +
+          ") aceita apenas " +
+          keys.join(", ") +
+          ". Separe operações em passos.",
+      );
+    }
     const { op, column: c, value, test } = s;
     if (op === "filter") {
       columns([c]);
@@ -103,6 +133,19 @@ export function steps(raw: unknown, tables: Result[]) {
         "Escolha test e value para o filtro.",
       );
       if (test === "in") check(Array.isArray(value), "in exige lista.");
+      const sample = rows.find((row) => row[c] != null)?.[c];
+      if (sample != null) {
+        if (test === "contains")
+          check(
+            typeof sample === "string" && typeof value === "string",
+            "Use contains somente com textos.",
+          );
+        for (const v of test === "in" ? value : [value])
+          check(
+            v === null || typeof v === typeof sample,
+            "Compare valores do mesmo tipo da coluna (" + typeof sample + ").",
+          );
+      }
       rows = rows.filter((r) => {
         const v = r[c] ?? null;
         if (test === "in") return value.includes(v);
