@@ -419,6 +419,7 @@ finance.treatmentInstallments                query     -     yes           yes  
 finance.treatmentHistory                     query     -     yes           yes    yes          -          -        -                    contracts-receivables
 finance.previewTreatment                     query     -     yes           yes    yes          -          -        -                    contracts-receivables
 finance.confirmTreatment                     mutation  -     yes           yes    yes          -          -        -                    contracts-receivables
+finance.studentBooks                         query     -     yes           yes    yes          -          -        -                    contracts-receivables
 finance.studentMaterials                     query     -     yes           yes    yes          -          -        -                    contracts-receivables
 finance.studentSummary                       query     -     yes           yes    yes          -          -        -                    contracts-receivables
 finance.analytics                            query     -     yes           yes    -            -          -        -                    revenue-totals

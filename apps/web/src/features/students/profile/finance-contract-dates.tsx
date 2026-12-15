@@ -55,7 +55,7 @@ export function FinanceContractDates({
           className={styles.contractDatesRow}
         >
           <div>
-            <dt>{copyPt.durationOfTheContract}</dt>
+            <dt>{copyPt.effectivePeriod}</dt>
             <dd className={arrival}>{contractPeriod(contract)}</dd>
           </div>
           <div>

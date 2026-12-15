@@ -4,9 +4,10 @@ import { CircleCheck, Ellipsis } from "lucide-react";
 import { Button, DataTable, TableFilters, type DataTableColumn } from "@lazuli/ui";
 import { FINANCE_INSTALLMENTS_PAGE_SIZE } from "@lazuli/validators";
 import { FinanceOverviewLoading } from "./finance-overview-loading";
-import styles from "./finance-overview.module.css";
+import { BookGroupsLoading } from "./student-book-groups";
+import styles from "./student-charges.module.css";
 
-/** The headings `financeColumns` shows before any situation is chosen. */
+/** The headings `chargeColumns` shows before any situation is chosen. */
 const COLUMNS: DataTableColumn<{ id: string }>[] = [
   { id: "kind", header: copyPt.type, width: "standard", cell: () => null },
   { id: "due", header: copyPt.dueDate, width: "medium", cell: () => null },
@@ -30,17 +31,13 @@ export function StudentFinanceLoading(): ReactElement {
   return (
     <div className="grid min-w-0 gap-6" inert>
       <FinanceOverviewLoading />
-      <section className={`${styles.charges} grid min-w-0 gap-3`}>
-        <div className="flex flex-wrap items-center justify-between gap-3">
+      <section className={styles.charges}>
+        <div className={styles.header}>
           <div>
-            <h2 className="text-(length:--lz-text-h3) leading-7 font-semibold text-heading">
-              {copyPt.charges}
-            </h2>
-            <p className="mt-1 text-caption text-muted-foreground">
-              {copyPt.theStudentsPersonalitiesMaterialAndOtherCharges}
-            </p>
+            <h2>{copyPt.charges}</h2>
+            <p>{copyPt.booksGroupedAndBelowTheTuition}</p>
           </div>
-          <div className="flex flex-wrap items-center justify-end gap-3">
+          <div className={styles.tools}>
             <Button variant="secondary" size="sm">
               <Ellipsis aria-hidden="true" /> {copyPt.otherActions}
             </Button>
@@ -62,6 +59,7 @@ export function StudentFinanceLoading(): ReactElement {
             />
           </div>
         </div>
+        <BookGroupsLoading />
         <DataTable
           label={copyPt.studentsCollections}
           columns={COLUMNS}

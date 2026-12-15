@@ -345,6 +345,16 @@ export const financeRouter = router({
         now: ctx.now ?? new Date(),
       }),
     ),
+  studentBooks: contractsProcedure.input(financeStudentSummaryInputSchema).query(({ ctx, input }) =>
+    ctx.db.$transaction(
+      (transaction) =>
+        finance(transaction, ctx.staffUser.id).studentBooks({
+          studentId: input.studentId,
+          now: ctx.now ?? new Date(),
+        }),
+      { isolationLevel: "RepeatableRead" },
+    ),
+  ),
   studentSummary: contractsProcedure
     .input(financeStudentSummaryInputSchema)
     .query(({ ctx, input }) =>

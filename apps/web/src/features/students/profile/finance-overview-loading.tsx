@@ -41,7 +41,7 @@ export function FinanceOverviewLoading(): ReactElement {
         </dl>
         <div className={styles.contractDates}>
           <dl className={styles.contractDatesRow}>
-            {[copyPt.durationOfTheContract, copyPt.monthlyDueDate, copyPt.payer].map((label) => (
+            {[copyPt.effectivePeriod, copyPt.monthlyDueDate, copyPt.payer].map((label) => (
               <div key={label}>
                 <dt>{label}</dt>
                 <dd>

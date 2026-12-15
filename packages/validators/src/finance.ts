@@ -132,6 +132,8 @@ export const financeInstallmentRowSchema = z
     dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
     paidOn: civilDateSchema.nullable().optional(),
     paymentMethodNames: z.array(z.string()).optional(),
+    /** Only on paid installments: whether any of their receipts has a proof attached. */
+    hasProof: z.boolean().optional(),
     originalAmountCents: z.number().int(),
     expectedAmountCents: z.number().int(),
     paidAmountCents: z.number().int(),

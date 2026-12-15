@@ -21,6 +21,7 @@ import {
   type LoadedBeneficiaries,
   toPublicRow,
 } from "../installments-groups.js";
+import { readInstallmentReceipts } from "./installment-receipts.js";
 import type { FinanceDatabase } from "./shared.js";
 
 type InstallmentsResponseBody = Omit<Extract<FinanceInstallmentsOutput, { view: "all" }>, "view">;
@@ -59,12 +60,12 @@ export async function listInstallments(input: {
     page: input.values.page,
     pageSize: input.values.pageSize,
   });
-  const [beneficiaries, paymentMethodNames] = await Promise.all([
+  const [beneficiaries, receipts] = await Promise.all([
     loadBeneficiaries(
       input.database,
       rows.map((row) => row.orderId),
     ),
-    loadPaymentMethodNames(
+    readInstallmentReceipts(
       input.database,
       rows.filter((row) => row.status === "PAID").map((row) => row.installmentId),
     ),
@@ -72,9 +73,7 @@ export async function listInstallments(input: {
   const response: InstallmentsResponseBody = {
     rows: rows.map((row) => ({
       ...toPublicRow(row, beneficiaries),
-      ...(paymentMethodNames.has(row.installmentId)
-        ? { paymentMethodNames: paymentMethodNames.get(row.installmentId) }
-        : {}),
+      ...receipts.get(row.installmentId),
     })),
     page: input.values.page,
     pageSize: input.values.pageSize,
@@ -85,47 +84,6 @@ export async function listInstallments(input: {
   return input.values.view === "paid"
     ? { view: "paid", ...response }
     : { view: "all", ...response, ...(studentFilter ? { studentFilter } : {}) };
-}
-
-async function loadPaymentMethodNames(
-  database: FinanceDatabase,
-  installmentIds: string[],
-): Promise<Map<string, string[]>> {
-  if (installmentIds.length === 0) return new Map();
-  const allocations = await database.paymentAllocation.findMany({
-    where: {
-      installmentId: { in: installmentIds },
-      deletedAt: null,
-      paymentEntry: { is: { deletedAt: null } },
-    },
-    select: {
-      installmentId: true,
-      paymentEntry: { select: { paymentMethod: { select: { name: true } } } },
-      amountCents: true,
-      reversals: {
-        where: { deletedAt: null, reversal: { deletedAt: null } },
-        select: { amountCents: true },
-      },
-    },
-  });
-  const methods = new Map<string, Set<string>>();
-  for (const allocation of allocations) {
-    if (
-      allocation.amountCents <=
-      allocation.reversals.reduce((total, reversal) => total + reversal.amountCents, 0)
-    )
-      continue;
-    const names = methods.get(allocation.installmentId) ?? new Set<string>();
-    names.add(allocation.paymentEntry.paymentMethod.name);
-    methods.set(allocation.installmentId, names);
-  }
-  const result = new Map<string, string[]>();
-  for (const [installmentId, names] of methods)
-    result.set(
-      installmentId,
-      [...names].toSorted((left, right) => left.localeCompare(right, "pt-BR")),
-    );
-  return result;
 }
 
 function installmentQueryInput(

@@ -4,6 +4,7 @@ import type { ReactElement } from "react";
 import { useArrival } from "@lazuli/ui";
 import { AlertCircle, CheckCircle2 } from "lucide-react";
 import type { StudentFinanceSummary } from "@lazuli/domain";
+import { TweenedValue } from "~/features/analytics/card-frame";
 import { formatBRLFromCents as money, formatDateOnlyBR } from "~/lib/format";
 import { ProfileError } from "./profile-shared";
 import type { StudentFinanceState } from "./finance-logic";
@@ -12,7 +13,6 @@ import { FinanceHistoryDialog } from "./finance-history-dialog";
 import { ContractTerminationNotice } from "./contract-termination-notice";
 import { FinanceOverviewLoading } from "./finance-overview-loading";
 import { FinanceContractDates } from "./finance-contract-dates";
-import { StudentMaterials } from "./student-materials";
 import styles from "./finance-overview.module.css";
 
 const DEBT_TEXT = "text-destructive";
@@ -48,11 +48,6 @@ export function FinanceOverview({
           hasDebt={summary.data.overdueCount > 0}
           arrival={arrival}
         />
-        <StudentMaterials
-          studentId={profile.id}
-          studentName={profile.contact.fullName}
-          summary={summary.data}
-        />
         <FinanceHistoryDialog
           studentId={profile.id}
           studentName={profile.contact.fullName}
@@ -78,7 +73,9 @@ function FinanceEssentials({
     <dl className={styles.essentials}>
       <div data-overdue={summary.overdueCount > 0 || undefined}>
         <dt>{copyPt.totalOverdue}</dt>
-        <dd className={arrival}>{money(summary.overdueCents)}</dd>
+        <dd className={arrival}>
+          <Money cents={summary.overdueCents} />
+        </dd>
         <span className={arrival}>
           {summary.overdueCount > 0
             ? `${summary.overdueCount} ${summary.overdueCount === 1 ? copyPt.lateBilling : copyPt.lateBilling2}`
@@ -87,17 +84,30 @@ function FinanceEssentials({
       </div>
       <div>
         <dt>{copyPt.nextDueDate}</dt>
-        <dd className={arrival}>{summary.nextDueDate ? money(summary.nextDueCents) : "—"}</dd>
+        <dd className={arrival}>
+          {summary.nextDueDate ? <Money cents={summary.nextDueCents} /> : "—"}
+        </dd>
         <span className={arrival}>
           {summary.nextDueDate ? formatDateOnlyBR(summary.nextDueDate) : copyPt.noFutureBilling}
         </span>
       </div>
       <div>
         <dt>{copyPt.balanceReceivable}</dt>
-        <dd className={arrival}>{money(summary.outstandingCents)}</dd>
+        <dd className={arrival}>
+          <Money cents={summary.outstandingCents} />
+        </dd>
         <span className={arrival}>{copyPt.includesOverdueAndUpcomingCharges}</span>
       </div>
     </dl>
+  );
+}
+
+/** A balance glides to its new value after a payment, instead of jumping. */
+function Money({ cents }: { cents: number }): ReactElement {
+  return (
+    <b className={styles.money}>
+      <TweenedValue value={cents} format={(value) => money(Math.round(value))} />
+    </b>
   );
 }
 
@@ -148,13 +158,20 @@ function financeBalanceDescription(summary: StudentFinanceSummary, hasDebt: bool
       summary.overdueCount === 1 ? copyPt.collectionDue : copyPt.overdueCharges,
       summary.oldestOverdueDays,
     );
-  if (summary.nextDueDate)
-    return formatMessage(
-      copyPt.formatNextPaymentDueOn,
-      formatDateOnlyBR(summary.nextDueDate),
-      money(summary.nextDueCents),
-    );
-  return copyPt.newChargesAndReceiptsWillAppearHere;
+  return settledNote(summary.history) ?? copyPt.newChargesAndReceiptsWillAppearHere;
+}
+
+/** How the paid charges were paid; the next due date already has its own figure below. */
+function settledNote({
+  settledCount,
+  lateCount,
+}: StudentFinanceSummary["history"]): string | undefined {
+  if (settledCount === 0) return undefined;
+  if (settledCount === 1)
+    return lateCount === 0 ? copyPt.oneChargePaidOnTime : copyPt.oneChargePaidLate;
+  return lateCount === 0
+    ? formatMessage(copyPt.formatChargesPaidAllOnTime, settledCount)
+    : formatMessage(copyPt.formatChargesPaidLate, settledCount, lateCount);
 }
 
 function financeBalanceLabel(summary: StudentFinanceSummary, contractTerminated: boolean): string {

@@ -22,8 +22,23 @@ type FinanceColumnOptions = {
 };
 
 export function financeColumns(options: FinanceColumnOptions): DataTableColumn<FinanceRow>[] {
-  const mode = installmentColumnMode(options.situations);
-  const overdue = mode === "unpaid" && options.situations[0] === "OVERDUE";
+  return [
+    ...chargeFactColumns(options.situations),
+    {
+      id: "action",
+      header: <span className="sr-only">{copyPt.actions}</span>,
+      width: "wide",
+      cell: (row) => <FinanceAction row={row} options={options} />,
+    },
+  ];
+}
+
+/** What a charge is, when it is due and how much; its actions belong to each screen. */
+export function chargeFactColumns(
+  situations: readonly InstallmentSituation[],
+): DataTableColumn<FinanceRow>[] {
+  const mode = installmentColumnMode(situations);
+  const overdue = mode === "unpaid" && situations[0] === "OVERDUE";
   return [
     {
       id: "kind",
@@ -45,12 +60,6 @@ export function financeColumns(options: FinanceColumnOptions): DataTableColumn<F
       cell: (row) => <InstallmentAmounts row={row} />,
     },
     ...conditionalFinanceColumns(mode),
-    {
-      id: "action",
-      header: <span className="sr-only">{copyPt.actions}</span>,
-      width: "wide",
-      cell: (row) => <FinanceAction row={row} options={options} />,
-    },
   ];
 }
 

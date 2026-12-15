@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { TRPCError } from "@trpc/server";
 import { getStorage } from "@lazuli/storage";
+import { saoPauloDateOnly } from "@lazuli/domain";
 import type { OrderKind, TransactionClient } from "@lazuli/db";
 import type { PaymentProofUpload } from "@lazuli/validators";
 import type { Context, StaffUser } from "../trpc/context.js";
@@ -208,6 +209,12 @@ export async function installmentPayments(
     date: string;
     amountCents: number;
     originalAmountCents: number;
+    method: string;
+    payerName: string;
+    thirdPartyName: string | null;
+    externalInstallments: number;
+    registeredBy: string | null;
+    registeredOn: string;
     proofs: Array<{ id: string; fileName: string; byteLength: number }>;
   }>;
 }> {
@@ -228,6 +235,12 @@ export async function installmentPayments(
         select: {
           id: true,
           date: true,
+          createdAt: true,
+          createdBy: { select: { name: true } },
+          payer: { select: { name: true } },
+          paymentMethod: { select: { name: true } },
+          thirdPartyName: true,
+          externalInstallments: true,
           proofs: {
             where: { deletedAt: null },
             select: { id: true, fileName: true, byteLength: true },
@@ -246,6 +259,12 @@ export async function installmentPayments(
           allocation.amountCents -
           allocation.reversals.reduce((total, reversal) => total + reversal.amountCents, 0),
         originalAmountCents: allocation.amountCents,
+        method: allocation.paymentEntry.paymentMethod.name,
+        payerName: allocation.paymentEntry.payer.name,
+        thirdPartyName: allocation.paymentEntry.thirdPartyName,
+        externalInstallments: allocation.paymentEntry.externalInstallments,
+        registeredBy: allocation.paymentEntry.createdBy?.name ?? null,
+        registeredOn: saoPauloDateOnly(allocation.paymentEntry.createdAt),
         proofs: allocation.paymentEntry.proofs,
       }))
       .toSorted(

@@ -50,6 +50,13 @@
   font-variant-numeric: tabular-nums;
   color: var(--heading);
 }
+/* Every span here is a caption; the animated figure keeps the size of its number. */
+.essentials .money,
+.essentials .money > span[aria-hidden] {
+  color: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+}
 .essentials [data-overdue] dd {
   color: var(--destructive);
 }
@@ -93,10 +100,4 @@
   .essentials > :last-child dd {
     font-size: 1.5rem;
   }
-}
-
-/* The tab already brings the section in; the frame does not enter again when the section's code
-   takes over from its loading state. */
-.charges [data-slot="table-container"] {
-  animation: none;
 }
