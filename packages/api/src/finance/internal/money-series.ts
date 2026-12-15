@@ -1,7 +1,48 @@
-import { sql } from "kysely";
+import { Prisma } from "@lazuli/db/prisma";
 import { homePeriod } from "../../dashboard/home-insights.js";
-import { ledgerQuery } from "./installments-query.js";
+
 import type { FinanceDatabase } from "./shared.js";
+
+// Same live orders, payers, adjustments and waivers as the installment ledger.
+// Do not aggregate payment history to answer a forecast by due date.
+export const scheduledReceivables = Prisma.sql`
+  SELECT i.id,i.due_date,i.amount_cents+coalesce((
+    SELECT sum(adj.amount_cents) FROM "InstallmentAdjustment" adj
+    WHERE adj.installment_id=i.id AND adj.deleted_at IS NULL
+  ),0) AS expected
+  FROM "Installment" i
+  WHERE i.deleted_at IS NULL AND i.waived_at IS NULL
+    AND i.order_id NOT IN (
+      SELECT o.id FROM "Order" o
+      LEFT JOIN "Contract" c ON c.id=o.contract_id
+      LEFT JOIN "Payer" p ON p.id=coalesce(c.payer_id,o.payer_id)
+      WHERE o.deleted_at IS NOT NULL OR o.cancelled_at IS NOT NULL
+        OR p.id IS NULL OR p.deleted_at IS NOT NULL
+    )`;
+
+type CashDay = { day: string; received: number | null; paid: number | null };
+export async function dailyCash(
+  db: FinanceDatabase,
+  { from, through }: { from: string; through: string },
+): Promise<CashDay[]> {
+  return db.$queryRaw<CashDay[]>`
+    WITH movements(day,received,paid) AS (
+      SELECT date,amount_cents,null::int FROM "PaymentEntry" WHERE deleted_at IS NULL
+      UNION ALL
+      SELECT CASE WHEN r.kind='CANCELLATION' THEN p.date ELSE r.occurred_on END,-r.amount_cents,null
+      FROM payment_reversals r JOIN "PaymentEntry" p ON p.id=r.payment_entry_id
+      WHERE r.deleted_at IS NULL AND p.deleted_at IS NULL
+      UNION ALL
+      SELECT p."paidOn",null,a."amountCents" FROM "SupplierPayment" p
+      JOIN "SupplierPaymentAllocation" a ON a."paymentId"=p.id
+      JOIN "PayableInstallment" i ON i.id=a."installmentId"
+      JOIN "Expense" e ON e.id=i."expenseId"
+      WHERE p.deleted_at IS NULL AND a.deleted_at IS NULL AND i.deleted_at IS NULL AND e.deleted_at IS NULL
+        AND NOT EXISTS(SELECT FROM "SupplierPaymentReversal" r WHERE r."paymentId"=p.id AND r.deleted_at IS NULL)
+    )
+    SELECT day::text AS day,sum(received)::float8 received,sum(paid)::float8 paid FROM movements
+    WHERE day BETWEEN ${from}::date AND ${through}::date GROUP BY day`;
+}
 
 type Month = {
   month: string;
@@ -32,36 +73,12 @@ export async function moneySeries(
     previousMonth,
   } = homePeriod(now, { seriesMonths: months });
   const from = keys[0] + "-01";
-  const ledger = ledgerQuery({ kysely: db.$kysely, businessDate: through, search: undefined });
-  const charges = await ledger
-    .selectFrom("ledger")
-    .select(["dueDate", sql<number>`sum("expectedAmountCents")::float8`.as("expectedCents")])
-    .where("status", "!=", "WAIVED")
-    .where("dueDate", ">=", from)
-    .where(
-      "dueDate",
-      "<=",
-      sql<string>`to_char(date_trunc('month',${through}::date)+interval '1 month - 1 day','YYYY-MM-DD')`,
-    )
-    .groupBy("dueDate")
-    .execute();
-  const cash = await db.$queryRaw<{ day: string; received: number | null; paid: number | null }[]>`
-    WITH movements(day,received,paid) AS (
-      SELECT date,amount_cents,null::int FROM "PaymentEntry" WHERE deleted_at IS NULL
-      UNION ALL
-      SELECT CASE WHEN r.kind='CANCELLATION' THEN p.date ELSE r.occurred_on END,-r.amount_cents,null
-      FROM payment_reversals r JOIN "PaymentEntry" p ON p.id=r.payment_entry_id
-      WHERE r.deleted_at IS NULL AND p.deleted_at IS NULL
-      UNION ALL
-      SELECT p."paidOn",null,a."amountCents" FROM "SupplierPayment" p
-      JOIN "SupplierPaymentAllocation" a ON a."paymentId"=p.id
-      JOIN "PayableInstallment" i ON i.id=a."installmentId"
-      JOIN "Expense" e ON e.id=i."expenseId"
-      WHERE p.deleted_at IS NULL AND a.deleted_at IS NULL AND i.deleted_at IS NULL AND e.deleted_at IS NULL
-        AND NOT EXISTS(SELECT FROM "SupplierPaymentReversal" r WHERE r."paymentId"=p.id AND r.deleted_at IS NULL)
-    )
-    SELECT day::text AS day,sum(received)::float8 received,sum(paid)::float8 paid FROM movements
-    WHERE day BETWEEN ${from}::date AND ${through}::date GROUP BY day`;
+  const charges = await db.$queryRaw<{ dueDate: string; expectedCents: number }[]>`
+    SELECT due_date::text AS "dueDate",sum(expected)::float8 AS "expectedCents"
+    FROM (${scheduledReceivables}) charges
+    WHERE due_date>=${from}::date AND due_date<date_trunc('month',${through}::date)+interval '1 month'
+    GROUP BY due_date`;
+  const cash = await dailyCash(db, { from, through });
   const expenses = await db.$queryRaw<{ month: string }[]>`
     SELECT DISTINCT to_char(i."dueDate",'YYYY-MM') AS month FROM "PayableInstallment" i
     JOIN "Expense" e ON e.id=i."expenseId" WHERE i.deleted_at IS NULL AND e.deleted_at IS NULL
