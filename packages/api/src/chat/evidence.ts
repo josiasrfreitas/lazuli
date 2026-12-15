@@ -61,6 +61,12 @@ function scope(name: string): string {
   return "período solicitado ou base completa conforme a medida";
 }
 
+function visibility(result: Success): Pick<Evidence, "truncated" | "private"> {
+  return {
+    ...(result.model.truncated ? { truncated: true } : {}),
+    ...(result.columns.some((column) => column.identifiesPerson) ? { private: true } : {}),
+  };
+}
 export function evidenceFor(
   request: FactRequest,
   { result, today }: { result: Success; today: string },
@@ -70,8 +76,7 @@ export function evidenceFor(
   const withheld = model.withheld ?? 0;
   return {
     request,
-    ...(model.truncated ? { truncated: true } : {}),
-    ...(result.columns.some((column) => column.identifiesPerson) ? { private: true } : {}),
+    ...visibility(result),
     today,
     displayed: false,
     axes: analysis?.dimensions.map(({ name, label }) => ({ name, label })) ?? [],

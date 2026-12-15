@@ -74,7 +74,7 @@ function pick(values: Row, names: string[]): Values {
 }
 export function table(id: string, item: Evidence & { local?: Row[] }): Table {
   const { local } = item;
-  if (item.omitted || item.truncated || (item.withheld && !local)) throw new Refusal("source");
+  if (item.omitted || item.truncated) throw new Refusal("source");
   const hidden = Boolean(item.private || item.withheld);
   const rows = hidden ? local : item.rows;
   if (!rows || rows.length > maxRows) throw new Refusal("source");
@@ -86,7 +86,8 @@ export function table(id: string, item: Evidence & { local?: Row[] }): Table {
       population: population(item, field),
     }));
   const names = [...item.axes, ...fields].map((field) => field.name);
-  if (!fields.length || (!item.axes.length && rows.length > 1)) throw new Refusal("grain");
+  if (fields.length === 0 || (item.axes.length === 0 && rows.length > 1))
+    throw new Refusal("grain");
   const entries = rows.map((row, index) => ({
     values: pick(row, names),
     refs: Object.fromEntries(names.map((name) => [name, [id + ":" + index + ":" + name]])),
@@ -147,7 +148,7 @@ function number(entry: Entry, name: string): number {
   return value;
 }
 function calculate(op: string, values: number[]): number | null {
-  if (!values.length || (["variation", "share"].includes(op) && values[1] === 0)) return null;
+  if (values.length === 0 || (["variation", "share"].includes(op) && values[1] === 0)) return null;
   const result = arithmetic(
     op,
     values.map((value) => new Prisma.Decimal(value)),
@@ -157,7 +158,14 @@ function calculate(op: string, values: number[]): number | null {
 }
 type Compute = NonNullable<Composition["compute"]>;
 function grouped(data: Table, axes: Axis[]): Map<string, Entry[]> {
-  return Map.groupBy(data.entries, (entry) => key(entry, axes));
+  const result = new Map<string, Entry[]>();
+  for (const entry of data.entries) {
+    const group = key(entry, axes);
+    const rows = result.get(group) ?? [];
+    rows.push(entry);
+    result.set(group, rows);
+  }
+  return result;
 }
 function baseRow(entry: Entry, axes: Axis[]): Entry {
   const names = axes.map((axis) => axis.name);
@@ -188,7 +196,7 @@ function pivot(data: Table, { field, axis }: { field: Field; axis: string }): vo
   if (axes.length === data.axes.length) throw new Refusal("grain");
   unique(data, data.axes);
   const labels = [...new Set(data.entries.map((entry) => entry.values[axis]))];
-  if (!labels.length || labels.length > maxColumns) throw new Refusal("limit");
+  if (labels.length === 0 || labels.length > maxColumns) throw new Refusal("limit");
   data.fields = labels.map((label, index) => ({
     ...field,
     name: "p" + index,
@@ -205,7 +213,7 @@ function pivot(data: Table, { field, axis }: { field: Field; axis: string }): vo
   });
   data.axes = axes;
 }
-function derived(name: string, label: string, unit: string): Field {
+function derived(name: string, { label, unit }: { label: string; unit: string }): Field {
   return { name, label, unit, scope: label, additive: false, population: name };
 }
 function compute(data: Table, step: Compute): void {
@@ -238,7 +246,7 @@ function difference(
     field.label +
     " em relação a " +
     base.label;
-  append(data, derived(op, label, op === "diff" ? field.unit : "ratio"));
+  append(data, derived(op, { label, unit: op === "diff" ? field.unit : "ratio" }));
   for (const entry of data.entries) {
     entry.values[op] = calculate(op, [number(entry, name), number(entry, base.name)]);
     entry.refs[op] = [...entry.refs[name]!, ...entry.refs[base.name]!];
@@ -254,7 +262,10 @@ function share(data: Table, field: Field): void {
         "sum",
         data.entries.map((entry) => number(entry, name)),
       );
-  append(data, derived("share", "Participação de " + field.label + " no recorte", "ratio"));
+  append(
+    data,
+    derived("share", { label: "Participação de " + field.label + " no recorte", unit: "ratio" }),
+  );
   const refs = data.denominator?.refs[name] ?? data.entries.flatMap((entry) => entry.refs[name]!);
   data.groups = { ...data.groups, total: refs };
   for (const entry of data.entries) {
@@ -272,7 +283,7 @@ function sort(data: Table, order: NonNullable<Composition["order"]>): void {
       key(left, data.axes).localeCompare(key(right, data.axes)),
   );
   if (order.rank) {
-    append(data, derived("rank", "Posição por " + field.label, "count"));
+    append(data, derived("rank", { label: "Posição por " + field.label, unit: "count" }));
     const refs = data.entries.flatMap((entry) => entry.refs[field.name]!);
     data.groups = { ...data.groups, ranking: refs };
     let rank = 1;

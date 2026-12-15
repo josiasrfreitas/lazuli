@@ -163,6 +163,24 @@ async function collect(
     })),
   };
 }
+function recordComposition(
+  scenario: Question,
+  {
+    turns,
+    last,
+    analysis,
+  }: {
+    turns: TurnLog[];
+    last: Turn["answer"];
+    analysis: Awaited<ReturnType<typeof judgeConversation>> | undefined;
+  },
+): { grounded?: boolean | null } {
+  if (!composing) return {};
+  const turn = turns.at(-1)!;
+  turn.rows = safeRows(positionalRows(scenario, last.rows));
+  turn.renamed = last.renamed;
+  return { grounded: analysis?.verdict?.fundamentada ?? null };
+}
 function evaluation({ model, cap, file, trials }: SessionOptions): Session {
   const price = chatModelPrice(model)!;
   const store = prismaChatStore(db);
@@ -210,14 +228,10 @@ function evaluation({ model, cap, file, trials }: SessionOptions): Session {
       composing || conversations.includes(scenario)
         ? await tracker.analyze(prompts, responses)
         : undefined;
-    if (composing) {
-      const turn = turns.at(-1)!;
-      turn.rows = safeRows(positionalRows(scenario, last.rows));
-      turn.renamed = last.renamed;
-    }
+    const grounding = recordComposition(scenario, { turns, last, analysis });
     const trial = {
       analysis,
-      ...(composing ? { grounded: analysis?.verdict?.fundamentada ?? null } : {}),
+      ...grounding,
       dataGrade:
         scenario.behavior === "answer" && !analysis
           ? gradeAttempt(scenario, { turns, last: { ...last, text: "" } }).grade
@@ -322,7 +336,7 @@ function accounting(
       }),
   };
 }
-async function run(model: ChatModelId): Promise<void> {
+function spendingLimit(model: ChatModelId): number {
   const cap = Number(
     options.find((option) => option.startsWith("--usd="))?.slice("--usd=".length) ?? defaultCap,
   );
@@ -330,6 +344,10 @@ async function run(model: ChatModelId): Promise<void> {
 
   if (composing && (cap > defaultCap || model !== "gpt-6-luna"))
     throw new Error("Modelo ou limite inválido");
+  return cap;
+}
+async function run(model: ChatModelId): Promise<void> {
+  const cap = spendingLimit(model);
   const file = "chat-eval-" + Date.now() + ".jsonl";
   writeFileSync(file, "", { flag: "wx", mode: 0o600 });
   const trials: (Trial & { grounded?: boolean | null })[] = [];
@@ -392,16 +410,34 @@ function replayFile(provider: string, aggregate: boolean): void {
   process.stdout.write(JSON.stringify(output) + "\n");
   return;
 }
+async function verifyCompositions(): Promise<void> {
+  await verify(db, cases);
+  for (const row of cases.flatMap((item) => item.rows)) {
+    for (const value of Object.values(row)) labels.add(value);
+    for (const field of Object.keys(row)) fields.add(field);
+  }
+}
+function liveModel({
+  mode,
+  provider,
+  model,
+}: {
+  mode: string | undefined;
+  provider: string | undefined;
+  model: string | undefined;
+}): ChatModelId {
+  if (
+    mode !== "live" ||
+    !model ||
+    !isChatModelId(model) ||
+    provider !== (isClaude(model) ? "anthropic" : "openai")
+  )
+    throw new Error("Modelo inválido");
+  return model;
+}
 async function main(): Promise<void> {
   const [mode, provider, model] = options;
-  if (composing) {
-    await verify(db, cases);
-    for (const item of cases)
-      for (const row of item.rows) {
-        for (const value of Object.values(row)) labels.add(value);
-        for (const field of Object.keys(row)) fields.add(field);
-      }
-  }
+  if (composing) await verifyCompositions();
   if ((mode === "replay" || mode === "replay-summary") && provider)
     return replayFile(provider, mode === "replay-summary");
   if (!composing)
@@ -413,14 +449,7 @@ async function main(): Promise<void> {
     process.stdout.write("SQL conferido.\n");
     return;
   }
-  if (
-    mode !== "live" ||
-    !model ||
-    !isChatModelId(model) ||
-    provider !== (isClaude(model) ? "anthropic" : "openai")
-  )
-    throw new Error("Modelo inválido");
-  await run(model);
+  await run(liveModel({ mode, provider, model }));
 }
 try {
   await main();

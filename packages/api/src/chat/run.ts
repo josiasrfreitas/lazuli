@@ -296,17 +296,7 @@ async function generateAnswer(run: ChatRun, context: Generation): Promise<void> 
     const before = readings.length;
     const result = request(messages, repair);
     await consume(result.stream, drawing);
-    if (plan.compositionIssue) {
-      const issue = plan.compositionIssue;
-      delete plan.compositionIssue;
-      ids.length = 0;
-      plan.selected = false;
-      if (totals.modelRequests < MAX_MODEL_REQUESTS)
-        return generate(
-          [...messages, { role: "user", content: JSON.stringify({ compor: issue }) }],
-          false,
-        );
-    }
+    if (plan.compositionIssue) return generate(compositionFeedback(messages, drawing), false);
     if (plan.rejected)
       return reformulate({ ...drawing, messages, calls: totals.toolCalls }, generate);
     if (!completeReadings(readings)) return tooLarge(context);
@@ -345,6 +335,13 @@ function markPending(totals: UsageTotals): void {
   totals.stepPending = true;
 }
 
+function compositionFeedback(messages: ModelMessage[], { plan, ids }: Drawing): ModelMessage[] {
+  const content = JSON.stringify({ compor: plan.compositionIssue });
+  delete plan.compositionIssue;
+  ids.length = 0;
+  plan.selected = false;
+  return [...messages, { role: "user", content }];
+}
 async function reformulate(
   {
     plan,

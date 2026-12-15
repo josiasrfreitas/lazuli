@@ -22,10 +22,12 @@ function unit(value: string): MeasureUnit {
     case "people":
     case "lessons":
     case "money":
-    case "ratio":
+    case "ratio": {
       return value;
-    default:
+    }
+    default: {
       return "count";
+    }
   }
 }
 function columns(data: Table): ResultColumn[] {
@@ -142,40 +144,46 @@ function markPeriod(item: Input): void {
     field.label += " · " + dates.from + " a " + dates.to;
   }
 }
+function populationKey(item: Evidence): string {
+  const { request, today } = item;
+  return JSON.stringify([
+    request.dataset,
+    request.dataset === "fixed" ? request.key : null,
+    today,
+    request.period,
+    request.filters,
+  ]);
+}
 function denominator(left: Input, total: Input): void {
-  const { request } = left.evidence;
-  const other = total.evidence.request;
   if (
     total.data.hidden ||
-    total.data.axes.length ||
+    total.data.axes.length > 0 ||
     total.data.entries.length !== 1 ||
     total.evidence.operation
   )
     throw new Refusal("grain");
-  if (
-    (request.dataset === "fixed" && other.dataset === "fixed" && request.key !== other.key) ||
-    request.dataset !== other.dataset ||
-    left.evidence.today !== total.evidence.today ||
-    JSON.stringify([request.period, request.filters]) !==
-      JSON.stringify([other.period, other.filters])
-  )
+  if (populationKey(left.evidence) !== populationKey(total.evidence))
     throw new Refusal("population");
   left.data.denominator = total.data.entries[0]!;
 }
 function prepare(request: Composition, context: Sources): { data: Table; inputs: Evidence[] } {
   const left = input(request.source, context);
   const total = request.compute?.op === "share" ? request.compute.total : undefined;
-  if (total && (request.join || request.filter || left.evidence.operation))
-    throw new Refusal("population");
-  const id = total ?? request.join;
-  const right = id ? input(id, context) : undefined;
-  if (total && right) denominator(left, right);
-  if (request.join && right) {
+  const inputs = [left.evidence];
+  if (total) {
+    if (request.join || request.filter || left.evidence.operation) throw new Refusal("population");
+    const whole = input(total, context);
+    denominator(left, whole);
+    inputs.push(whole.evidence);
+  }
+  if (request.join) {
+    const right = input(request.join, context);
     markPeriod(left);
     markPeriod(right);
+    inputs.push(right.evidence);
+    return { data: transform(left.data, { ...request, right: right.data }), inputs };
   }
-  const data = transform(left.data, right && !total ? { ...request, right: right.data } : request);
-  return { data, inputs: right ? [left.evidence, right.evidence] : [left.evidence] };
+  return { data: transform(left.data, request), inputs };
 }
 function traceSources(
   request: Composition,

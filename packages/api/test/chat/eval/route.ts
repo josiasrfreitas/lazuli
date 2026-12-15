@@ -62,6 +62,11 @@ function rejected(record?: RecordRun, data?: Data): boolean {
     (!!data && data.status !== "ok")
   );
 }
+function renamed(results: Data[]): boolean | undefined {
+  return results
+    .at(-1)
+    ?.columns?.some((field) => /^Restante \(Saldo cobrável\)$/iu.test(field.label));
+}
 function inspect(
   results: Data[],
   record?: RecordRun,
@@ -138,9 +143,7 @@ export function conversation(options: Options): (question: string) => Promise<Tu
     const answer: Answer = {
       plan,
       ...inspect(results, record),
-      renamed: results
-        .at(-1)
-        ?.columns?.some((field) => /^Restante \(Saldo cobrável\)$/iu.test(field.label)),
+      renamed: renamed(results),
       visibleForecast: results[0]?.analysis?.measures.some(
         (field) => field.name === "parcela.previsto",
       ),

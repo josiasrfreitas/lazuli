@@ -104,9 +104,11 @@ const question = "Mostre as diferenças.";
 void it("publica blocos em ordem, descarta título contraditório e reautoriza o histórico", async () => {
   const store = memoryChatStore();
   let reads = 0;
-  store.dataset = async ({ staffUser }, input) => {
+  store.dataset = ({ staffUser }, input) => {
     reads++;
-    return projectFacts(validateFacts({ staffUser, client: "chat" }, input)!, sample().rows);
+    return Promise.resolve(
+      projectFacts(validateFacts({ staffUser, client: "chat" }, input)!, sample().rows),
+    );
   };
   const model = scriptedChatModel([
     datasetStep({ measures: [forecast, balance], groupBy: [axis] }, usage),

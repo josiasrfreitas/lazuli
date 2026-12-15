@@ -328,6 +328,21 @@ function comparableResult(
   return resultMatches(scenario, response);
 }
 
+function compositionCauses({
+  request,
+  result,
+  presentation,
+}: {
+  request: boolean;
+  result: boolean;
+  presentation: boolean;
+}): string[] {
+  const causes = [];
+  if (!request) causes.push("composition missing or unexpected read");
+  if (!result) causes.push("SQL or order mismatch");
+  if (!presentation) causes.push("presentation mismatch");
+  return causes;
+}
 const sortedCases = new Set(["q203", "q207", "q208", "q215"]);
 export function positionalRows(scenario: Question, rows: Row[]): Row[] {
   const names = Object.keys(scenario.rows[0] ?? {});
@@ -337,14 +352,18 @@ export function positionalRows(scenario: Question, rows: Row[]): Row[] {
     return Object.fromEntries(names.map((name, index) => [name, values[index]!]));
   });
 }
-function gradeComposition(scenario: Question, response: Evidence): Grade {
+function validComposition(scenario: Question, response: Evidence): boolean {
   const calls = response.audit?.calls ?? [];
-  const request =
+  return (
     !response.rejected &&
     !response.failed &&
     !response.truncated &&
     calls.some((call) => call.outcome === "ok" && call.toolName === "compor") &&
-    (!scenario.first || calls.every((call) => call.toolName === "compor"));
+    (!scenario.first || calls.every((call) => call.toolName === "compor"))
+  );
+}
+function gradeComposition(scenario: Question, response: Evidence): Grade {
+  const request = validComposition(scenario, response);
   const rows = positionalRows(scenario, response.rows);
   const result =
     scenario.rows.length > 0 &&
@@ -353,11 +372,7 @@ function gradeComposition(scenario: Question, response: Evidence): Grade {
       scenario.rows.every((row, index) => equalRow(row, rows[index]!)));
   const presentation =
     response.form === "table" && (scenario.id !== "q214" || response.renamed === true);
-  const causes = [
-    ...(!request ? ["composition missing or unexpected read"] : []),
-    ...(!result ? ["SQL or order mismatch"] : []),
-    ...(!presentation ? ["presentation mismatch"] : []),
-  ];
+  const causes = compositionCauses({ request, result, presentation });
   return {
     request,
     result,

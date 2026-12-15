@@ -13,7 +13,7 @@ import { conversation } from "./eval/route.js";
 void after(() => db.$disconnect());
 const usage = { input: 10, output: 5 };
 const measure = "parcela.previsto";
-async function capture(database: DatabaseClient, label: string) {
+async function capture(database: DatabaseClient, label: string): Promise<string> {
   const model = scriptedChatModel([
     datasetStep({ groupBy: ["professor"], measures: [measure] }, usage),
     composeStep({ source: "1", order: { column: measure, direction: "desc", rank: true } }, usage),

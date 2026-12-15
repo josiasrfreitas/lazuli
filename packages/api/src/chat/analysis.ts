@@ -119,14 +119,14 @@ function selectReadings(
   }
   const position = (reading: Reading): number =>
     order.indexOf(String(readings.indexOf(reading) + 1));
-  return selected.sort((left, right) => position(left) - position(right));
+  return selected.toSorted((left, right) => position(left) - position(right));
 }
 export function publishAnalysis(review: Review, raw: string): string {
   const { writer, readings } = review;
   const parsed = parse(raw);
   let text = parsed ? publication(parsed.text, review) : "";
   const selected = selectReadings(review, {
-    show: parsed && (text || parsed.show.length) ? parsed.show : [String(readings.length)],
+    show: parsed?.show ?? [String(readings.length)],
     repeat: parsed?.repeat ?? false,
     forms: parsed?.forms,
   });
@@ -180,6 +180,18 @@ function fixedBlock({ result, evidence }: Reading, id: string): Block {
     };
   return { type: "table", result: id, columns: result.columns.map((column) => column.name) };
 }
+function presentation(
+  reading: Reading,
+  { choice, id }: { choice: z.infer<typeof decision> | undefined; id: string },
+): { title: string; emphasis: string[] } {
+  return {
+    title: headline(choice?.headlines?.[id], reading.evidence) ?? reading.fixed?.title ?? "Análise",
+    emphasis:
+      choice?.emphasis?.[id]?.filter((name) =>
+        reading.evidence.fields.some((field) => field.name === name),
+      ) ?? [],
+  };
+}
 function publishSelected(
   { writer, readings }: Review,
   { selected, choice }: { selected: Reading[]; choice: z.infer<typeof decision> | undefined },
@@ -192,13 +204,9 @@ function publishSelected(
       type: "data-catalog",
       id,
       data: {
-        title: headline(choice?.headlines?.[id], reading.evidence) ?? fixed?.title ?? "Análise",
+        ...presentation(reading, { choice, id }),
         scope: scopeLine(reading),
         ...(reading.trace ? { trace: reading.trace } : {}),
-        emphasis:
-          choice?.emphasis?.[id]?.filter((name) =>
-            reading.evidence.fields.some((field) => field.name === name),
-          ) ?? [],
         result,
         ...(fixed ? { input: fixed.input } : {}),
       },

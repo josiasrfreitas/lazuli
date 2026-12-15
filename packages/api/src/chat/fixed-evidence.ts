@@ -80,7 +80,7 @@ export function fixedEvidence(
   return {
     request,
     ...(model.truncated ? { truncated: true } : {}),
-    ...(!model.rows ? { private: true } : {}),
+    ...(model.rows ? {} : { private: true }),
     axes,
     fields,
     today,

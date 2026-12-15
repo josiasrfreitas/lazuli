@@ -89,10 +89,10 @@ function composeTool(options: Options): Tool<Composition, Feedback> {
       "Combine resultados completos por id (1, 2, h1...). join cruza eixos iguais por interseção, duplicatas recebem prefixo b. Depois filter, compute, order e select (só medidas). share no recorte (para pessoas distintas informe total com id de leitura sem eixos e mesmos filtros), diff e variation de column contra base, pivot cria p0,p1..., rank adiciona rank, bucket cria faixa. Resultados derivados usam o nome da operação.",
     inputSchema: composition,
     strict: false,
-    execute: async (request, { toolCallId }) => {
+    execute: (request, { toolCallId }) => {
       const { plan, ids, calls } = options;
-      if (!plan?.readings || ids.length || !toolCallId)
-        return { code: "invalid", message: "Use uma operação por etapa." };
+      if (!plan?.readings || ids.length > 0 || !toolCallId)
+        return Promise.resolve({ code: "invalid", message: "Use uma operação por etapa." });
       ids.push(toolCallId);
       plan.selected = true;
       const audit = compositionAudit(request);
@@ -104,11 +104,11 @@ function composeTool(options: Options): Tool<Composition, Feedback> {
           audit,
         });
         plan.readings.push(reading);
-        return { code: "ok", message: "Resultado disponível para revisão." };
+        return Promise.resolve({ code: "ok", message: "Resultado disponível para revisão." });
       } catch (error) {
         const issue = error instanceof Refusal ? error : new Refusal("source");
         plan.compositionIssue = { code: issue.code, message: issue.message };
-        return plan.compositionIssue;
+        return Promise.resolve(plan.compositionIssue);
       }
     },
   });

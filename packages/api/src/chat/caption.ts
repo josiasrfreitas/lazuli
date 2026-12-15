@@ -8,7 +8,7 @@ function interval(request: Evidence["request"], today: string): string {
       ? "em atraso"
       : filter.column.replaceAll("_", " ") + " = " + filter.value,
   );
-  return [dates, ...(cuts.length ? cuts : ["sem filtros"])].join(" · ");
+  return [dates, ...(cuts.length > 0 ? cuts : ["sem filtros"])].join(" · ");
 }
 export function scopeLine({ evidence, trace }: Reading): string {
   const { fields, today, request, origins } = evidence;

@@ -106,11 +106,28 @@ void it("registers exactly the model tools reviewed as read-only", () => {
     ids: [],
     calls: [],
   };
-  const reviewed = { consultar: "read-only" } satisfies Record<
+  const reviewed = { compor: "read-only", consultar: "read-only" } satisfies Record<
     keyof NonNullable<ReturnType<typeof createChatTools>>,
     "read-only"
   >;
-  assert.deepEqual(Object.keys(createChatTools(client, options) ?? {}), Object.keys(reviewed));
+  assert.deepEqual(Object.keys(createChatTools(client, options) ?? {}), ["consultar"]);
+  const history = [
+    {
+      request: { dataset: "fixed", key: "receita_mensal", measures: [], filters: [], groupBy: [] },
+      axes: [],
+      fields: [],
+      totals: {},
+      rows: [],
+      today: "2026-12-14",
+      omitted: 0,
+      withheld: 0,
+      displayed: true,
+    },
+  ] satisfies import("../../src/chat/evidence.js").Evidence[];
+  assert.deepEqual(
+    Object.keys(createChatTools(client, { ...options, history }) ?? {}),
+    Object.keys(reviewed),
+  );
 });
 void it("omits the tool for an empty listing and explains the lack of access", () => {
   const empty = chatCatalog({ staffUser: TEACHER_FIXTURE }, memoryChatStore().readTool);

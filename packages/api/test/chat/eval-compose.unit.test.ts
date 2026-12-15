@@ -3,14 +3,14 @@ import { it } from "node:test";
 import { readFileSync } from "node:fs";
 import { grade, questions, type Answer } from "./eval/grader.js";
 
-const cases = questions(new URL("./eval/dev-compose.jsonl", import.meta.url));
+const cases = questions(new URL("eval/dev-compose.jsonl", import.meta.url));
 void it("separa quinze famílias de composição com SQL independente", () => {
   assert.equal(cases.length, 15);
   assert.equal(new Set(cases.map((item) => item.family)).size, 15);
   for (const item of cases) {
     assert.equal(item.split, "dev");
     assert.match(
-      readFileSync(new URL("./eval/sql/" + item.id + ".sql", import.meta.url), "utf8"),
+      readFileSync(new URL("eval/sql/" + item.id + ".sql", import.meta.url), "utf8"),
       /^select /iu,
     );
   }
