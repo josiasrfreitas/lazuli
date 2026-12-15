@@ -6,11 +6,15 @@ import {
   DialogClose,
   Field,
   FieldDescription,
+  FieldError,
   Input,
   Label,
 } from "@lazuli/ui";
+import { CalendarDays } from "lucide-react";
+import { CalendarDatePicker } from "~/features/class-records/calendar-date-picker";
 import { SelectControl } from "~/features/classes/form-controls";
 import { formatBRLFromCents as money, formatDateOnlyBR } from "~/lib/format";
+import { maskDateBR, parseDateBR } from "~/lib/masks";
 import { soldBook, type BookGroup } from "./charges";
 import { RecordDialog } from "./record-dialog";
 import type { Scenario } from "./model";
@@ -19,6 +23,7 @@ import styles from "./finance.module.css";
 const CATALOG = ["Connect 4", "Transitions 1", "Transitions 2", "Speed 1"];
 const PRICE_CENTS = 42_000;
 const COUNTS = [1, 2, 3, 4, 6];
+const TODAY = "2026-12-15";
 const FIRST_DUE = "2027-01-10";
 
 export type Sale = { name?: string };
@@ -67,9 +72,10 @@ function SaleForm({
   const [name, setName] = useState(initial);
   const [cents, setCents] = useState<number | null>(PRICE_CENTS);
   const [count, setCount] = useState(1);
-  const [firstDue, setFirstDue] = useState(FIRST_DUE);
+  const [dueText, setDueText] = useState(formatDateOnlyBR(FIRST_DUE));
+  const firstDue = parseDateBR(dueText);
   const [tried, setTried] = useState(false);
-  const valid = name !== "" && cents !== null && cents > 0 && firstDue !== "";
+  const valid = name !== "" && cents !== null && cents > 0 && firstDue !== null;
   const preview = valid ? soldBook(scenario, { name, cents, count, firstDue }) : null;
   return (
     <form
@@ -104,15 +110,7 @@ function SaleForm({
           label: value === 1 ? "À vista" : `${value} parcelas`,
         }))}
       />
-      <Field>
-        <Label>Primeiro vencimento</Label>
-        <Input
-          size="sm"
-          type="date"
-          value={firstDue}
-          onChange={(event) => setFirstDue(event.target.value)}
-        />
-      </Field>
+      <DueDateField value={dueText} invalid={tried && !firstDue} onChange={setDueText} />
       {preview && (
         <ol className={styles.salePreview} aria-label="Cobranças que serão criadas">
           {preview.rows.map((row) => (
@@ -127,5 +125,53 @@ function SaleForm({
         </ol>
       )}
     </form>
+  );
+}
+
+/** The project's date field: typed dd/mm/aaaa, with the shared calendar at the end. */
+function DueDateField({
+  value,
+  invalid,
+  onChange,
+}: {
+  value: string;
+  invalid: boolean;
+  onChange: (value: string) => void;
+}): ReactElement {
+  return (
+    <Field>
+      <Label>Primeiro vencimento</Label>
+      <div className="relative">
+        <Input
+          size="sm"
+          className="pr-9 font-numeric"
+          placeholder="dd/mm/aaaa"
+          inputMode="numeric"
+          autoComplete="off"
+          maxLength={10}
+          value={value}
+          invalid={invalid}
+          onChange={(event) => onChange(maskDateBR(event.target.value))}
+        />
+        <div className="absolute inset-y-0 right-0 flex items-center">
+          <CalendarDatePicker
+            date={parseDateBR(value) ?? FIRST_DUE}
+            today={TODAY}
+            onChange={(date) => onChange(formatDateOnlyBR(date))}
+            trigger={
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Abrir calendário do primeiro vencimento"
+              >
+                <CalendarDays aria-hidden="true" />
+              </Button>
+            }
+          />
+        </div>
+      </div>
+      <FieldError match={invalid}>Informe uma data válida.</FieldError>
+    </Field>
   );
 }

@@ -13,6 +13,21 @@ import {
 } from "@lazuli/ui";
 import styles from "./ficha.module.css";
 
+const CONTROL = ':is(button, input, textarea, [role="radio"][tabindex="0"]):not(:disabled)';
+
+/** The first control of the body, then of the footer; a read-only dialog takes the focus itself. */
+function firstControl(): HTMLElement | null {
+  const dialog = document.querySelector<HTMLElement>('[data-slot="dialog-content"]');
+  const controls = dialog?.querySelectorAll<HTMLElement>(
+    `[data-slot="dialog-body"] ${CONTROL}, [data-slot="dialog-footer"] ${CONTROL}`,
+  );
+  return (
+    [...(controls ?? [])].find((item) => item.tabIndex >= 0 && !item.closest("[inert]")) ??
+    dialog ??
+    null
+  );
+}
+
 /** Every dialog of the record: the height follows the content and only one opens at a time. */
 export function RecordDialog({
   open,
@@ -39,6 +54,7 @@ export function RecordDialog({
         <DialogBackdrop />
         <DialogContent
           motion="subtle"
+          initialFocus={firstControl}
           className={wide ? "md:max-w-2xl" : "md:max-w-lg"}
           {...(finalFocus && { finalFocus })}
         >

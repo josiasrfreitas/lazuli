@@ -58,11 +58,6 @@ export function ContractDialog({
   const contract = contracts.find((item) => item.id === chosen) ?? contracts[0];
   const suggested = suggestedSigner({ ...student, payer: contract?.payer ?? student.payer });
   const signer = picked ?? suggested;
-  const names: Record<Signer, string> = {
-    student: student.fullName,
-    guardian: student.guardian ?? "responsável",
-    other: suggested === "other" && contract ? contract.payer : "outra pessoa",
-  };
   const ready = contract !== undefined && scenario !== "carregando";
   useEffect(() => {
     if (file?.state !== "working") return;
@@ -84,7 +79,7 @@ export function ContractDialog({
         ready && (
           <FileActions
             file={file}
-            signer={names[signer]}
+
             onStart={(kind) => setFile({ kind, state: "working" })}
           />
         )
@@ -282,18 +277,15 @@ function Adjustments(): ReactElement {
 
 function FileActions({
   file,
-  signer,
   onStart,
 }: {
   file: FileStatus;
-  signer: string;
   onStart: (kind: FileKind) => void;
 }): ReactElement {
   const working = file?.state === "working";
   return (
     <div className={styles.files}>
       <p role="status" key={file ? `${file.kind}-${file.state}` : "idle"} className={motion.fade}>
-        {!file && `Assina: ${signer}`}
         {working && "Gerando o arquivo…"}
         {file?.state === "done" && (
           <>
