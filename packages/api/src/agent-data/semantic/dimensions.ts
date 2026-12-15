@@ -148,7 +148,12 @@ export const format = dimension("formato", [
   "category",
   "Formato solicitado pelo interessado.",
 ]);
+export const paymentAxes = [
+  dimension("dia", ["Dia", "time", "Data civil do pagamento ou estorno em São Paulo"]),
+  dimension("metodo", ["Método", "category", "Meio do pagamento original"]),
+] as const;
 export const dimensions = [
+  ...paymentAxes,
   ...billingDimensions,
   ...renewal,
   ...books,
@@ -167,6 +172,8 @@ export const ageToday = sql<string>`
 `;
 export type FactDimension = (typeof dimensions)[number];
 export const keys = {
+  dia: sql<string>`to_char(event.day,'YYYY-MM-DD')`,
+  metodo: sql<string>`event.metodo`,
   campanha: sql<string>`event.campanha`,
   contrato_vence_na_virada: sql<string>`event.contrato_vence_na_virada`,
   semestre_alvo: sql<string>`event.semestre_alvo`,

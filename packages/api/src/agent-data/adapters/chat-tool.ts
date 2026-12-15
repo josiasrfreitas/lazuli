@@ -157,17 +157,20 @@ export function chatSchema(
   const metrics = fields.map((metric) => metric.name);
   const names: string[] = axes.map((axis) => axis.name);
   names.push(...pathsFor(names));
+  // Reuse the allowlists across grouping, sorting and expression operands within the provider budget.
+  const axis = { $ref: "#/$defs/axis" };
+  const metric = { $ref: "#/$defs/metric" };
   const node = { $ref: "#/$defs/node" };
   const period = closed({ from: text, to: text });
   const sort = closed({
-    column: choices([...names, ...metrics]),
+    column: { anyOf: [axis, metric] },
     direction: choices(["asc", "desc"]),
   });
   const input = closed(
     {
       facts: { type: "array", items: choices(sources.map((source) => source.name)) },
-      measures: { type: "array", minItems: 1, items: choices(metrics) },
-      groupBy: { type: "array", maxItems: MAX_DIMENSIONS, items: choices(names) },
+      measures: { type: "array", minItems: 1, items: metric },
+      groupBy: { type: "array", maxItems: MAX_DIMENSIONS, items: axis },
       expressions: { type: "array", maxItems: 16, items: closed({ as: text, expr: node }) },
       form: choices(forms),
       relationship,
@@ -194,9 +197,11 @@ export function chatSchema(
   return {
     ...closed({ pedido: { anyOf: [closed({ key: choices(["recebiveis"]), input }), fixed] } }),
     $defs: {
+      axis: choices(names),
+      metric: choices(metrics),
       node: {
         anyOf: [
-          choices(metrics),
+          metric,
           { type: "number" as const },
           closed({
             fn: choices(functions),

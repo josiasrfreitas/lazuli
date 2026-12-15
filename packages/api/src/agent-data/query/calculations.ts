@@ -14,9 +14,13 @@ const partitions = new Map([
   ["trilha", "track_id"],
 ]);
 const raw = {
+  "pagamento.recebido": null,
+  "pagamento.pagamentos": sql`event.entry_id`,
+  "pagamento.pagadores_distintos": sql`event.paid_by`,
   "pendencia.total": null,
   "pendencia.dias_abertos": sql`event.days`,
   "pendencia.alunos_afetados": sql`event.student_id`,
+  "parcela.taxa_recebimento": null,
   "parcela.previsto": sql`event.previsto`,
   "parcela.saldo": sql`event.saldo`,
   "parcela.parcelas": sql`event.installment_id`,
@@ -55,6 +59,7 @@ export function calculations(input: FactRequest): {
       resolve(name, fn) {
         const measure = selected.find((metric) => metric.name === name)!;
         const key = measure.name;
+        if (key === "pagamento.recebido") return;
         if (fn === measure.aggregation) {
           const value = sql`max(${sql.id(name)})::numeric`;
           return measure.unit === "ratio" ? sql`(${value}/100)` : value;
