@@ -108,7 +108,8 @@ void it("excludes today and overdue balances and includes the seventh and thirti
     const api = createCaller(contextFor(ADMIN, new Date("2094-02-02T02:30:00Z"))).finance;
     const series = await api.moneySeries({ months: 12 });
     assert.equal(series.closed.at(-1)?.maturedCents, 10000);
-    assert.equal((await api.upcoming()).days30.receivableCents, 0);
+    const overdue = await api.upcoming();
+    assert.equal(overdue.days30.receivableCents, 0);
     for (const [date, week, month] of [
       ["2094-02-01", 0, 0],
       ["2094-02-08", 10000, 10000],

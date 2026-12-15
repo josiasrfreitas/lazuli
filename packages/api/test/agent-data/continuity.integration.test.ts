@@ -387,13 +387,11 @@ void it("reconciles the single annual transition and the distinct pending queue 
   assert.deepEqual(summary.totals, { confirmed: 1, notContinuing: 2, pending: 1, total: 4 });
   for (const groups of [summary.byStage, summary.byClass])
     assert.equal(
-      groups.reduce((n, row) => n + row.total, 0),
+      groups.reduce((sum, row) => sum + row.total, 0),
       4,
     );
-  assert.equal(
-    (await api.students.list({ pendingReenrollment: true })).total,
-    summary.totals.pending,
-  );
+  const list = await api.students.list({ pendingReenrollment: true });
+  assert.equal(list.total, summary.totals.pending);
   const active = await api.dashboard.activeStudents();
   assert.equal(active.through, "2084-06-15");
   assert.equal(active.closed.length, 11);

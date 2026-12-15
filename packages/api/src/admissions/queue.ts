@@ -1,4 +1,4 @@
-import { Prisma } from "@lazuli/db";
+import { Prisma } from "@lazuli/db/prisma";
 
 // One place per person, stage and queue. Keep the oldest open request for the list.
 export const allocationQueue = Prisma.sql`
