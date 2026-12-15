@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { after, afterEach, beforeEach, it } from "node:test";
+import type { RouterOutputs } from "@lazuli/api";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { JSDOM } from "jsdom";
 import { setTimeout as delay } from "node:timers/promises";
@@ -117,7 +118,7 @@ const links = (host: HTMLElement): string[] =>
     (anchor) => anchor.getAttribute("href") ?? "",
   );
 
-type QueueItem = Extract<WorkGroup, { key: "coverage" }>["items"][number];
+type QueueItem = RouterOutputs["dashboard"]["pending"]["items"][number];
 const item = (id: string, href: string): QueueItem => ({
   id,
   title: `Caso ${id}`,
