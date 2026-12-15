@@ -1,6 +1,7 @@
 export { calendarMonths } from "./semantic/period.js";
 export { facts, measures, type Fact, type FactMeasure } from "./semantic/facts/index.js";
-export { dimensions, type FactDimension } from "./semantic/dimensions.js";
+export { rematricula } from "./semantic/facts/rematricula.js";
+export { classAtDate, dimensions, type FactDimension } from "./semantic/dimensions.js";
 export { terms, type Unit, type Aggregation } from "./semantic/definitions.js";
 export type { FactRequest } from "./query/request.js";
 export { validateFacts } from "./exposure/access.js";

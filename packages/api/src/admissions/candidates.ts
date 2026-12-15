@@ -1,3 +1,4 @@
+import { allocationQueue } from "./queue.js";
 import { checkLeadPhone } from "./phone.js";
 import { searchIds } from "../search.js";
 import type { Prisma } from "@lazuli/db";
@@ -121,6 +122,7 @@ export async function listCandidates(
     query: input.search,
   });
   const where: Prisma.AdmissionCandidateWhereInput = {
+    ...(input.stageId ? { stageId: input.stageId === "unknown" ? null : input.stageId } : {}),
     deletedAt: null,
     ...(input.unlinkedOnly ? { studentId: null, enrollmentId: null } : {}),
     ...(input.statuses.length > 0 ? { status: { in: input.statuses } } : {}),
@@ -128,6 +130,12 @@ export async function listCandidates(
     ...sourceWhere(input.sources),
     ...(matchingIds === undefined ? {} : { id: matchingIds }),
   };
+  if (input.queue) {
+    const members = await database.$queryRaw<
+      { id: string }[]
+    >`select id from (${allocationQueue}) q where queue=${input.queue}`;
+    where.AND = { id: { in: members.map((row) => row.id) } };
+  }
   const [rows, total] = await Promise.all([
     database.admissionCandidate.findMany({
       where,
