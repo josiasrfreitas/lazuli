@@ -30,6 +30,10 @@ function unit(value: string): MeasureUnit {
     }
   }
 }
+function numericType(kind: string): ResultColumn["type"] {
+  if (kind === "money") return "money";
+  return kind === "ratio" ? "percent" : "number";
+}
 function columns(data: Table): ResultColumn[] {
   const axes = data.axes.map(({ name, label }): ResultColumn => ({
     name,
@@ -40,7 +44,7 @@ function columns(data: Table): ResultColumn[] {
   const fields = data.fields.map(({ name, label, unit: kind }): ResultColumn => ({
     name,
     label,
-    type: kind === "money" ? "money" : kind === "ratio" ? "percent" : "number",
+    type: numericType(kind),
     identifiesPerson: false,
   }));
   return [...axes, ...fields];

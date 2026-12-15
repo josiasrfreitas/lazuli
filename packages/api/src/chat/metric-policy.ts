@@ -18,8 +18,10 @@ export function population(item: Evidence, field: Field): string {
   if (field.population) return field.population;
   const { name } = field;
   if (item.request.dataset === "fixed") {
-    if (item.request.key === "receita_mensal")
-      return name === "recebido" ? "pagamento" : name === "recebido_pct" ? "taxa" : "parcela";
+    if (item.request.key === "receita_mensal") {
+      if (name === "recebido") return "pagamento";
+      return name === "recebido_pct" ? "taxa" : "parcela";
+    }
     return item.request.key + "." + name;
   }
   if (!additive(item, field)) return name;

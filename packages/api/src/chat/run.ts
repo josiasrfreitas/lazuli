@@ -302,7 +302,7 @@ async function generateAnswer(run: ChatRun, context: Generation): Promise<void> 
     if (!completeReadings(readings)) return tooLarge(context);
     const { finishReview, finishFixed } = finishers({ run, drawing, context, client, generate });
     const canContinue = totals.modelRequests < MAX_MODEL_REQUESTS;
-    if (!repair && !plan.selected && canContinue && (await invalidClaims(result, review))) {
+    if (mayRepair(plan, { repair, canContinue }) && (await invalidClaims(result, review))) {
       return generate(
         [
           ...messages,
@@ -335,6 +335,12 @@ function markPending(totals: UsageTotals): void {
   totals.stepPending = true;
 }
 
+function mayRepair(
+  plan: Plan,
+  { repair, canContinue }: { repair: boolean; canContinue: boolean },
+): boolean {
+  return !repair && !plan.selected && canContinue;
+}
 function compositionFeedback(messages: ModelMessage[], { plan, ids }: Drawing): ModelMessage[] {
   const content = JSON.stringify({ compor: plan.compositionIssue });
   delete plan.compositionIssue;
