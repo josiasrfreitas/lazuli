@@ -209,6 +209,7 @@ function accounting(
     return {
       plan,
       audit: answer.audit,
+      visibleForecast: answer.visibleForecast,
       version,
       rejected: answer.rejected,
       truncated: answer.truncated,

@@ -1,3 +1,4 @@
+import { firstDay, lastDay } from "../period.js";
 import { sql, type AliasedExpression, type RawBuilder } from "kysely";
 import type { Event, FactScope } from "./types.js";
 import { terms, measure } from "../definitions.js";
@@ -7,9 +8,8 @@ type Membership = Event & { student_id: string; enrollment_id: string };
 // A stock, never the sum of monthly headcounts. Without a time grouping use the final cut.
 function cuts({ request, today }: FactScope): RawBuilder<{ day: Date }> {
   if (!request.period) return sql`select ${today}::date as day`;
-  const first = request.period.from + "-01";
-  const last = request.period.to + "-01";
-  const end = sql`least(${today}::date,(${last}::date+interval '1 month - 1 day')::date)`;
+  const first = firstDay(request.period.from);
+  const end = sql`least(${today}::date,${lastDay(request.period.to)})`;
   if (!request.groupBy.includes("mes") && !request.groupBy.includes("ano"))
     return sql`select ${end} as day where ${end}>=${first}::date`;
   const bucket = request.groupBy.includes("mes")
@@ -17,7 +17,7 @@ function cuts({ request, today }: FactScope): RawBuilder<{ day: Date }> {
     : sql`date_trunc('year',month_start)`;
   return sql`
     select least(${end},max(month_start+interval '1 month - 1 day')::date) as day
-    from generate_series(${first}::timestamp,${end}::timestamp,interval '1 month') month_start group by ${bucket}
+    from generate_series(date_trunc('month',${first}::timestamp),${end}::timestamp,interval '1 month') month_start group by ${bucket}
   `;
 }
 

@@ -1,5 +1,5 @@
 import { fixedResult } from "./fixed.js";
-import type { Spec } from "../../../src/agent-data/index.js";
+import type { AppliedPeriod, Spec } from "../../../src/agent-data/index.js";
 import type { Audit } from "./refusal.js";
 import type { Context } from "../../../src/trpc/context.js";
 import type { ChatModelId } from "../../../src/chat/models.js";
@@ -26,6 +26,7 @@ type Options = {
 };
 type Data = {
   status: string;
+  period?: AppliedPeriod;
   code?: Audit["codes"][number];
   rows?: Row[];
   analysis?: {
@@ -112,6 +113,9 @@ export function conversation(options: Options): (question: string) => Promise<Tu
     const answer: Answer = {
       plan,
       ...inspect(results, record),
+      visibleForecast: results[0]?.analysis?.measures.some(
+        (field) => field.name === "parcela.previsto",
+      ),
       ...fixed,
       failed: !response.ok || record?.status !== "finished",
       audit: audit(results, record),
@@ -159,7 +163,11 @@ function projectFixed(
     .filter((block) => block.type !== "text");
   return blocks.length === 1
     ? fixedResult(
-        { key: record?.toolCalls[0]?.toolName ?? "", rows: results[0]?.rows ?? [] },
+        {
+          key: record?.toolCalls[0]?.toolName ?? "",
+          rows: results[0]?.rows ?? [],
+          period: results[0]?.period,
+        },
         blocks[0]!,
       )
     : undefined;

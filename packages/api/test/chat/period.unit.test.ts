@@ -1,3 +1,4 @@
+import type { TransactionClient } from "@lazuli/db";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { chatPeriod } from "../../src/chat/period.js";
@@ -12,4 +13,28 @@ void it("normalizes inclusive Portuguese and ISO ranges and resolves the school 
   assert.deepEqual(await resolve("este mês"), { from: "2026-12", to: "2026-12" });
   assert.equal(await resolve("inválido"), "inválido");
   assert.match(rejection("invalid_period").message, /from.*to/u);
+});
+void it("uses the last completed school semester down to its inclusive days", async () => {
+  const { datasetPlan } = await import("../../src/chat/dataset.js");
+  const { memoryChatStore } = await import("../support/chat-test-support.js");
+  const { staff } = await import("../support/catalog-probes.js");
+  const store = memoryChatStore();
+  store.readTool = async (read) =>
+    read({
+      period: {
+        findFirst: () =>
+          Promise.resolve({
+            name: "2026.1",
+            startDate: new Date("2026-02-12"),
+            endDate: new Date("2026-06-15"),
+          }),
+      },
+    } as object as TransactionClient);
+  const plan = datasetPlan({
+    store,
+    access: staff("SYSTEM_ADMIN"),
+    startedAt: new Date("2026-12-14T15:00:00Z"),
+  });
+  assert.deepEqual(await plan.period!("último semestre", true), { semester: "2026.1" });
+  assert.deepEqual(await plan.period!("último semestre"), { from: "2026-02-12", to: "2026-06-15" });
 });

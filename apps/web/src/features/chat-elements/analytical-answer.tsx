@@ -3,7 +3,7 @@ import { ChatProgress } from "./chat-progress";
 import { useDeferredValue, type ReactElement } from "react";
 import copyPt from "../../i18n/pt";
 import { formatMessage } from "../../i18n/format-message";
-import { compactMonth } from "../catalog-blocks/format";
+import { compactMonth, formatValue } from "../catalog-blocks/format";
 import { Alert, AlertTitle, AlertDescription } from "@lazuli/ui/components/alert";
 import { Answer } from "../agent-answer/answer";
 import { preferredForm } from "../agent-answer/presentation";
@@ -46,7 +46,10 @@ function title({ period }: OkResult, analysis: Analysis): string {
   let range = analysis.measures.some((metric) => metric.name.startsWith("parcela."))
     ? copyPt.chatAllDueDates
     : "Sem filtro de período";
-  if (period.kind === "semester") range = period.name;
+  if (period.kind === "semester")
+    range = [period.start, period.end]
+      .map((value) => formatValue({ value, type: "date" }))
+      .join(" a ");
   if (period.kind === "months")
     range =
       period.from === period.to

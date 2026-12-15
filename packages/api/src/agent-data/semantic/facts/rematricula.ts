@@ -1,3 +1,4 @@
+import { lastDay } from "../period.js";
 import { sql, type AliasedExpression } from "kysely";
 import type { Event, FactScope } from "./types.js";
 import { campaignWindow, measure, terms } from "../definitions.js";
@@ -6,7 +7,7 @@ import { renewalDimensions } from "../dimensions.js";
 // Build the campaign from active memberships, independently of proposals.
 function semesterRenewals({ today, request }: FactScope): AliasedExpression<Event, "event"> {
   const cut = request.period
-    ? sql`least(${today}::date,(${request.period.to + "-01"}::date + interval '1 month - 1 day')::date)`
+    ? sql`least(${today}::date,${lastDay(request.period.to)})`
     : sql`${today}::date`;
   return sql<Event>`
     (

@@ -74,8 +74,10 @@ export function createChatTools(client: CatalogClient, options: Options): Tools 
           return { code: "invalid", message: "Consulta inválida." };
         options.ids.push(toolCallId);
         if (!raw) return { code: "invalid", message: "Consulta indisponível." };
-        if (typeof raw.input?.period === "string") raw = await normalizePeriod(raw, options);
-        const item = items.find((candidate) => candidate.key === raw.key);
+        const { key } = raw;
+        const item = items.find((candidate) => candidate.key === key);
+        if (typeof raw.input?.period === "string")
+          raw = await normalizePeriod(raw, { options, item });
         const title = raw.key === "recebiveis" ? "Análise" : (item?.title ?? "");
         return publishRead(options, { raw, id, title, item, auditItems, abortSignal });
       },
@@ -250,11 +252,17 @@ function publishFixed(options: Options, context: ReadContext & { result: Result 
   });
 }
 
-async function normalizePeriod(raw: Input, options: Options): Promise<Input> {
+async function normalizePeriod(
+  raw: Input,
+  { options, item }: { options: Options; item: CatalogEntry | undefined },
+): Promise<Input> {
   if (typeof raw.input?.period === "string" && options.plan?.period && !options.simulate)
     return {
       ...raw,
-      input: { ...raw.input, period: await options.plan.period(raw.input.period) },
+      input: {
+        ...raw.input,
+        period: await options.plan.period(raw.input.period, item?.period === "semester"),
+      },
     };
   return raw;
 }

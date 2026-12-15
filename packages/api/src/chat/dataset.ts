@@ -10,7 +10,7 @@ import type { ChatRun } from "./run.js";
 import type { ChatToolCallRecord } from "./store.js";
 
 export type Plan = {
-  period?: (value: string) => Promise<JsonValue>;
+  period?: (value: string, named?: boolean) => Promise<JsonValue>;
   access: StaffUser;
   read: Parameters<typeof executeChatDataset>[0]["read"];
   selected: boolean;
@@ -20,7 +20,7 @@ export function datasetPlan(run: Pick<ChatRun, "access" | "startedAt" | "store">
   const { dataset } = run.store;
   return {
     access: run.access,
-    period: (value) =>
+    period: (value, named) =>
       chatPeriod(value, {
         today: saoPauloDateOnly(run.startedAt),
         semester: () =>
@@ -31,12 +31,13 @@ export function datasetPlan(run: Pick<ChatRun, "access" | "startedAt" | "store">
                 endDate: { lt: new Date(saoPauloDateOnly(run.startedAt)) },
               },
               orderBy: { endDate: "desc" },
-              select: { startDate: true, endDate: true },
+              select: { name: true, startDate: true, endDate: true },
             });
+            if (row && named) return { semester: row.name };
             return row
               ? {
-                  from: row.startDate.toISOString().slice(0, "AAAA-MM".length),
-                  to: row.endDate.toISOString().slice(0, "AAAA-MM".length),
+                  from: row.startDate.toISOString().slice(0, "AAAA-MM-DD".length),
+                  to: row.endDate.toISOString().slice(0, "AAAA-MM-DD".length),
                 }
               : null;
           }),

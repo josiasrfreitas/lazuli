@@ -66,6 +66,17 @@ const pendingFilter = z.union([
     })
     .strict(),
 ]);
+const schoolDays = z
+  .object({ from: z.string().date(), to: z.string().date() })
+  .strict()
+  .refine(
+    ({ from, to }) =>
+      from <= to &&
+      monthRange.safeParse({
+        from: from.slice(0, "AAAA-MM".length),
+        to: to.slice(0, "AAAA-MM".length),
+      }).success,
+  );
 export const schema = z
   .object({
     facts: z.array(names(facts)).min(1).max(facts.length).refine(unique).optional(),
@@ -78,7 +89,7 @@ export const schema = z
       .array(dimension)
       .max(MAX_DIMENSIONS)
       .refine((keys) => unique(keys.map((key) => canonical(key)))),
-    period: monthRange.optional(),
+    period: z.union([monthRange, schoolDays]).optional(),
     filters: z
       .array(
         z.union([

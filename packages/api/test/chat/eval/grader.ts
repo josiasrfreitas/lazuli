@@ -1,3 +1,4 @@
+import { monthRange } from "@lazuli/validators";
 import {
   decision,
   reply,
@@ -135,6 +136,7 @@ function mismatch(
   return same(filters(expected), filters(actual)) ? null : "wrong filter";
 }
 export type Answer = {
+  visibleForecast?: boolean | undefined;
   audit?: Audit | undefined;
   judge?: Judgment | undefined;
   plan?: Plan | undefined;
@@ -252,9 +254,8 @@ function gradeNumeric(scenario: Question, response: Evidence): Grade {
   const causes: string[] = [];
   if (response.failed) causes.push("failed");
   if (response.reply !== "empty") causes.push("text review");
-  const result = resultMatches(scenario, response);
-  const equivalent = result && acceptedFixed(response);
-  const issue = equivalent ? null : requestIssue(scenario, response.plan);
+  const issue = requestIssue(scenario, response.plan);
+  const result = comparableResult({ scenario, issue }, response);
   const request = issue === null;
   if (issue) causes.push(issue);
   if (response.rejected) causes.push("tool rejection");
@@ -274,29 +275,22 @@ function gradeNumeric(scenario: Question, response: Evidence): Grade {
 // scalar, an unrelated read or an unreviewed narrative is not a stated default.
 function statedDefault(scenario: Question, response: Evidence): boolean {
   const measure = scenario.defaultMeasure;
-  if (!measure || !successfulRead(response) || !plainPlan(response.plan)) return false;
-  return (
-    ["line", "table", "bars"].includes(response.form) &&
-    response.rows.length > 0 &&
-    response.rows.every(
-      (row) =>
-        typeof row[measure] === "number" &&
-        typeof row.mes === "string" &&
-        /^\d{4}-\d{2}$/u.test(row.mes) &&
-        Object.keys(row).length === 2,
-    )
-  );
+  const plan = response.plan;
+  if (!measure || !plan || !successfulRead(response) || !plainPlan(plan)) return false;
+  if (response.visibleForecast !== true || !["line", "table", "bars"].includes(response.form))
+    return false;
+  if (!same([measure], plan.measures) || !same(["mes"], plan.groupBy)) return false;
+  const reference = defaultRows(scenario, plan.period);
+  return reference.length > 0 && equalRows(reference, response.rows);
 }
 
-function acceptedFixed(response: Evidence): boolean {
-  const calls = response.audit?.calls;
-  return (
-    response.rows.length > 0 &&
-    !response.plan &&
-    calls?.length === 1 &&
-    calls[0]?.outcome === "ok" &&
-    calls[0].toolName !== "recebiveis"
-  );
+function defaultRows(scenario: Question, period: Plan["period"]): Row[] {
+  if (!period) return scenario.rows;
+  if (!monthRange.safeParse(period).success) return [];
+  const { from, to } = period;
+  const months = scenario.rows.map((row) => String(row.mes)).toSorted();
+  if (from < months[0]! || to > months.at(-1)!) return [];
+  return scenario.rows.filter(({ mes }) => typeof mes === "string" && from <= mes && mes <= to);
 }
 
 function successfulRead(response: Evidence): boolean {
@@ -315,4 +309,15 @@ function successfulRead(response: Evidence): boolean {
 
 function plainPlan(plan?: Plan): boolean {
   return !plan?.filters?.length && !plan?.expressions?.length;
+}
+
+// A projected fixed total loses the time axis. A numeric collision outside
+// the accepted cut is not independent evidence of a matching result.
+function comparableResult(
+  { scenario, issue }: { scenario: Question; issue: string | null },
+  response: Evidence,
+): boolean {
+  const call = response.audit?.calls[0];
+  if (call && call.toolName !== "recebiveis" && (issue || call.outcome !== "ok")) return false;
+  return resultMatches(scenario, response);
 }

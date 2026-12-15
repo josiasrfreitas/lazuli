@@ -669,3 +669,26 @@ async function observeClass(
   assert.ok(!JSON.stringify(result.model).includes(notes));
   return { id, model: result.model };
 }
+
+void it("counts only events inside both inclusive semester boundaries", async () => {
+  const { orders } = await seed(2);
+  const dates = ["2020-02-11", "2020-02-12", "2020-06-15", "2020-06-16"];
+  for (const [index, id] of orders.flatMap((order) => order.installmentIds).entries())
+    await db.installment.update({ where: { id }, data: { dueDate: new Date(dates[index]!) } });
+  const result = await run({
+    dataset: "recebiveis",
+    measures: ["parcela.parcelas"],
+    groupBy: ["mes"],
+    period: { from: "2020-02-12", to: "2020-06-15" },
+  });
+  assert.deepEqual(result.rows, [
+    { mes: "2020-02", "parcela.parcelas": 1 },
+    { mes: "2020-06", "parcela.parcelas": 1 },
+  ]);
+  assert.deepEqual(result.period, {
+    kind: "semester",
+    name: "Último semestre",
+    start: "2020-02-12",
+    end: "2020-06-15",
+  });
+});

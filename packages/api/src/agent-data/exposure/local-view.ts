@@ -1,3 +1,4 @@
+import { isDay } from "../semantic/period.js";
 import { rejection } from "../../catalog/rejection.js";
 import type { PendingSnapshot } from "../../dashboard/index.js";
 import { modelClassRows } from "../../catalog/class-labels.js";
@@ -43,13 +44,17 @@ function columnsFor(input: FactRequest): ResultColumn[] {
   }
   return columns;
 }
+function appliedPeriod(period: Projection["period"]): AppliedPeriod {
+  if (!period) return { kind: "none" };
+  if (isDay(period.from))
+    return { kind: "semester", name: "Último semestre", start: period.from, end: period.to };
+  return { kind: "months", ...period };
+}
 export function projectFacts(input: Projection, all: Row[]): CatalogResult {
   if (all.length > MAX_GROUPS) return rejection("too_many_groups");
   const coverage = queueCoverage(input, all);
   const item = input.dataset;
-  const period: AppliedPeriod = input.period
-    ? { kind: "months", ...input.period }
-    : { kind: "none" };
+  const period = appliedPeriod(input.period);
   const columns = columnsFor(input);
   const computed = calculations(input);
   if (!computed) return { status: "invalid", message: "Consulta indisponível." };

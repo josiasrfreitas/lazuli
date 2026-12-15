@@ -1,22 +1,51 @@
-import type { Block } from "../../../src/agent-data/index.js";
-import type { Row } from "./grader.js";
+import { monthRange } from "@lazuli/validators";
+import type { AppliedPeriod, Block } from "../../../src/agent-data/index.js";
+import type { Plan, Row } from "./grader.js";
 
 const fields: Record<string, Record<string, string>> = {
   receita_mensal: { mes: "mes", previsto: "parcela.previsto" },
   receita_anual: { ano: "ano", previsto: "parcela.previsto" },
   saldo_vencido: { saldo: "parcela.saldo", pagadores: "parcela.pagadores" },
   alunos_por_idade: { faixa_etaria: "faixa_etaria", alunos: "aluno.total" },
-  frequencia_turma: {
-    turma: "turma",
-    presencas: "chamada.presencas",
-    marcacoes: "chamada.marcacoes",
-  },
 };
 // Only compare values actually displayed by validated blocks. Never sum a series
 // merely because the oracle expects a total.
 type Projection = { rows: Row[]; form: string } | undefined;
-type Source = { key: string; rows: Row[] };
-export function fixedResult({ key, rows }: Source, block: Block): Projection {
+type Source = { key: string; rows: Row[]; period?: AppliedPeriod | undefined };
+type FixedProjection = NonNullable<Projection> & { plan: Plan; visibleForecast: boolean };
+function cut({ key, period, rows }: Source): Pick<Plan, "period" | "filters"> | undefined {
+  if (key === "receita_mensal") return monthlyCut({ key, rows, period });
+  if (period?.kind !== "none") return;
+  if (key === "saldo_vencido")
+    return { filters: [{ column: "situacao", operator: "eq", value: "OVERDUE" }] };
+  if (key === "alunos_por_idade") return {};
+  if (key === "receita_anual" && rows.length === 1 && typeof rows[0]?.ano === "number")
+    return { period: { from: String(rows[0].ano) + "-01", to: String(rows[0].ano) + "-12" } };
+  return;
+}
+export function fixedResult(source: Source, block: Block): FixedProjection | undefined {
+  const scope = cut(source);
+  if (!scope) return;
+  const projection = display(source, block);
+  if (!projection) return;
+  const columns = Object.keys(projection.rows[0]!);
+  const measures = columns.filter((column) => column.includes("."));
+  const groupBy = columns.filter((column) => !column.includes("."));
+  const visibleForecast = source.key === "receita_mensal" && showsForecast(block);
+  return { ...projection, visibleForecast, plan: { ...scope, measures, groupBy } };
+}
+function showsForecast(block: Block): boolean {
+  if (block.type === "table") return block.columns.includes("previsto");
+  return (
+    block.type === "chart" &&
+    block.series.some(
+      (series) =>
+        series.column === "previsto" &&
+        (series.label === undefined || /^(?:receita )?previst[oa]$/iu.test(series.label.trim())),
+    )
+  );
+}
+function display({ key, rows }: Source, block: Block): Projection {
   const mapping = fields[key];
   if (!mapping || block.type === "text" || block.where?.length || rows.length === 0) return;
   if (block.type === "stat") return stat({ key, rows }, block);
@@ -62,4 +91,18 @@ function plainSeries(block: Extract<Block, { type: "chart" | "table" }>, size: n
     !block.splitBy &&
     block.series.every((series) => !series.transform || series.transform === "none")
   );
+}
+
+function monthlyCut({ rows, period }: Source): Pick<Plan, "period"> | undefined {
+  if (period?.kind !== "months") return;
+  const { from, to } = period;
+  if (!monthRange.safeParse({ from, to }).success) return;
+  const valid = rows.every(
+    ({ mes }) =>
+      typeof mes === "string" &&
+      monthRange.safeParse({ from: mes, to: mes }).success &&
+      mes >= from &&
+      mes <= to,
+  );
+  return valid ? { period: { from, to } } : undefined;
 }

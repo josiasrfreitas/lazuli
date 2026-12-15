@@ -53,7 +53,8 @@ interrompe a execução antes do modelo. Preserve o banco isolado durante a medi
 Para auditar uma resposta, carregue `world.sql` e depois `sql/q001.sql`, por exemplo,
 na mesma sessão psql. As views temporárias foram escritas para essas fixtures, sem estornos
 ou saídas efetivadas. Não são uma implementação geral das regras da escola. As consultas
-de recusa devolvem zero linhas. O nome do docente só entra no gabarito como hash.
+de recusa devolvem zero linhas. Para uma interpretação padrão, o SQL guarda também a série de referência.
+O nome do docente só entra no gabarito como hash.
 
 ## Execução manual
 
@@ -138,10 +139,13 @@ tem relatório próprio e depende das 20 perguntas a fornecer pela escola.
 ### Comparabilidade em 15/12/2026
 
 Uma leitura fixa autorizada pode satisfazer o pedido por equivalência dos valores exibidos.
-A projeção respeita colunas e agregações do bloco validado. Não somamos uma série por conta
-própria para obter um total. O replay marca colunas não permitidas sem conservar nomes ou valores
+A projeção guarda o período efetivo antes de agregar e exige um pedido compatível, inclusive
+nos meses sem movimento. Não somamos uma série por conta própria para obter um total. O replay marca colunas não permitidas sem conservar nomes ou valores
 e rejeita linhas que perderam um eixo declarado no plano, inclusive nas gravações antigas.
 
 Para perguntas vagas com `defaultMeasure`, também aceitamos a interpretação padrão declarada
-na série mensal rotulada. Em q042, receita significa previsto por vencimento, conforme a definição
-de Receita. Sem série identificada, continua valendo a pergunta de esclarecimento avaliada pelo juiz.
+na série mensal rotulada. O avaliador confere todos os meses e valores do recorte informado contra
+a série SQL independente. Sem período, exige a série completa. O replay registra a presença do
+rótulo em `visibleForecast`, sem guardar texto livre. Em q042, receita significa previsto por
+vencimento, conforme a definição de Receita. Sem série identificada, continua valendo a pergunta
+de esclarecimento avaliada pelo juiz.
