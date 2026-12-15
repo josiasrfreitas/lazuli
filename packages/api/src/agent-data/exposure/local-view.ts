@@ -17,7 +17,7 @@ function typeOf(unit: FactMeasure["unit"]): ResultColumn["type"] {
   return unit === "ratio" ? "percent" : "number";
 }
 function dimensionType(name: string, local: boolean): ResultColumn["type"] {
-  if (name === "mes") return "date";
+  if (name === "mes" || name === "semana") return "date";
   return local ? "text" : "category";
 }
 function columnsFor(input: FactRequest): ResultColumn[] {

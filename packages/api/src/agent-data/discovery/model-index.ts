@@ -17,11 +17,7 @@ function line(item: CatalogEntry): string {
   const columns = item.columns.map(({ name, type }) => `${name}:${type}`);
   const { min, max, default: defaults } = item.groupBy;
   return [
-    item.key +
-      ": " +
-      (item.key === "receita_mensal"
-        ? "Caixa mensal com recebimentos (para previsto use parcela.previsto)"
-        : item.title),
+    item.key + ": " + item.title,
     periods[item.period],
     `groupBy[${min}..${max}] ${dimensions.join(",")} padrão [${defaults.join(",")}]`,
     filters.length > 0 ? "filters " + filters.join(",") : "",
@@ -32,7 +28,18 @@ function line(item: CatalogEntry): string {
 }
 
 export function fixedItems(items: readonly CatalogEntry[]): CatalogEntry[] {
-  return items.filter(({ key }) => key !== "saldo_vencido" && key !== "alunos_por_idade");
+  return items.filter(
+    ({ key }) =>
+      ![
+        "saldo_vencido",
+        "alunos_por_idade",
+        "atraso_por_faixa",
+        "receita_mensal",
+        "frequencia_turma",
+        "parcelas_vencidas",
+        "posicao_recebiveis",
+      ].includes(key),
+  );
 }
 
 /** Cacheable prefix in registry order, with no clock, request or person identifiers. */
@@ -72,6 +79,9 @@ export function available(access: StaffUser): {
 export function factIndex(access: StaffUser): string {
   const { fields, sources, axes } = available(access);
   return [
+    "Antes de consultar: a escola não registra salário dos pais nem renda familiar. Diga que não há esses dados, sem aproximar por pagadores ou cobranças. Nunca envie listas nominais ao modelo. Recuse sem consulta. Se faltar o que contar ou se receita for ambígua (prevista ou recebida), peça esclarecimento sem consultar.",
+    "Alunos ativos hoje, inclusive por trilha e estágio: aluno.total com eixos diretos trilha, estagio (sem caminho por turma). Para matrículas vigentes em uma data use matricula.ativos. Para campanha use rematricula.alunos.",
+    "Por categoria: groupBy. Categoria específica: filters e groupBy vazio para total. Aulas sem registro é valor de grupo em pendencia.total (operator eq). Presenças: chamada.presencas, sem eixo para total no mês, mes para série mensal, semana para série semanal.",
     "Priorize fatos e expressões. key fatos: " +
       sources
         .map((entry) => (entry.name === "parcela" ? "Parcela por vencimento" : entry.name))
@@ -91,6 +101,7 @@ export function factIndex(access: StaffUser): string {
     ),
     ...(fields.some((metric) => metric.name === "pagamento.recebido")
       ? [
+          "Vencidas hoje: parcela.saldo e parcela.parcelas com filtro situacao eq OVERDUE, sem período. Agrupe por faixa_atraso (30/60/90 dias) ou faixa_posicao (1–7, 8–29, 30+).",
           "Entradas no caixa: pagamento.recebido por movimento (mes, metodo). Previsto: parcela.previsto por vencimento. Taxa de recebimento: parcela.taxa_recebimento, nunca divida caixa por previsto.",
         ]
       : []),

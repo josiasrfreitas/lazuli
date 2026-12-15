@@ -327,7 +327,16 @@ void it("keeps fixed parameters in the compact catalog after the facts within th
   const lines = listing.split("\n");
   for (const item of client.list("model").items) {
     const line = lines.find((entry) => entry.startsWith(item.key + ": "));
-    if (item.key === "saldo_vencido") {
+    if (
+      [
+        "saldo_vencido",
+        "atraso_por_faixa",
+        "receita_mensal",
+        "frequencia_turma",
+        "parcelas_vencidas",
+        "posicao_recebiveis",
+      ].includes(item.key)
+    ) {
       assert.equal(line, undefined);
       continue;
     }
@@ -411,7 +420,18 @@ void it("sends an Anthropic object root and OpenAI-compatible nested alternative
   assert.deepEqual(variants[0]!.properties!.key!.enum, ["fatos"]);
   const fixedKeys = variants[1]!.properties!.key!.enum!;
   assert.ok(!fixedKeys.includes("saldo_vencido"));
-  assert.ok(fixedKeys.includes("receita_mensal"));
+  for (const key of [
+    "receita_mensal",
+    "atraso_por_faixa",
+    "frequencia_turma",
+    "parcelas_vencidas",
+    "posicao_recebiveis",
+  ])
+    assert.ok(!fixedKeys.includes(key), key);
+  const prompt = JSON.stringify(model.doStreamCalls[0]);
+  assert.match(prompt, /renda familiar/u);
+  assert.match(prompt, /trilha e estágio/u);
+  assert.match(prompt, /Aulas sem registro/u);
   assert.ok(!fixedKeys.includes("recebiveis"));
 });
 
@@ -522,6 +542,8 @@ void it("reformulates an unknown path once and renders only the corrected local 
   assert.doesNotMatch(body, /unknown_axis/u);
   assert.equal(model.doStreamCalls.length, 2);
   assert.doesNotMatch(JSON.stringify(model.doStreamCalls[1]), /segredo/u);
+  assert.equal(store.records.at(-1)?.toolCalls[0]?.input["reformulated"], true);
+  assert.match(JSON.stringify(model.doStreamCalls[1]), /rematricula.alunos com campanha/u);
   assert.deepEqual(
     store.records.at(-1)?.toolCalls.map((call) => call.outcome),
     ["denied", "ok"],
@@ -665,4 +687,28 @@ void it("corrects a malformed facts period once with the closed format and no hi
     store.records.at(-1)?.toolCalls.map((call) => call.outcome),
     ["denied", "ok"],
   );
+});
+
+void it("plans a scalar for one month and preserves the monthly series", async () => {
+  for (const form of ["number", "line"]) {
+    const store = memoryChatStore();
+    const input = {
+      groupBy: ["mes"],
+      measures: ["chamada.presencas"],
+      period: { from: "2026-11", to: "2026-11" },
+      form,
+    };
+    const received: import("@lazuli/api").JsonValue[] = [];
+    store.dataset = (_scope, raw) => {
+      received.push(raw);
+      return Promise.resolve({ status: "error" });
+    };
+    const model = scriptedChatModel([datasetStep(input, USAGE)]);
+    const response = await memoryResponder({ createModel: () => model }, store)(
+      systemAdminContext(),
+      chatRequest({ question: QUESTION }),
+    );
+    await response.text();
+    assert.deepEqual((received[0] as typeof input).groupBy, form === "number" ? [] : ["mes"]);
+  }
 });

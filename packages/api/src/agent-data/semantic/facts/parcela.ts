@@ -2,8 +2,9 @@ import { sql, type AliasedExpression } from "kysely";
 import type { Event, FactScope } from "./types.js";
 import { terms, measure } from "../definitions.js";
 import { ledgerQuery } from "../../../finance/index.js";
-import { billingDimensions } from "../dimensions.js";
+import { billingDimensions, aging } from "../dimensions.js";
 type Charge = Event & {
+  dias: number;
   previsto: number;
   saldo: number;
   pagador: string;
@@ -23,6 +24,7 @@ function charges({ db, today, request }: FactScope): AliasedExpression<Charge, "
       "orderId",
       "installmentId",
       "dueDate",
+      "overdueDays",
       "payerId",
       "payerName",
       "status",
@@ -63,6 +65,7 @@ function charges({ db, today, request }: FactScope): AliasedExpression<Charge, "
       "charge.installmentId as installment_id",
       "charge.payerName as pagador",
       "charge.status as situacao",
+      "charge.overdueDays as dias",
       "charge.origin as tipo_cobranca",
     ])
     .as("event");
@@ -72,7 +75,7 @@ const totals = "revenue-totals";
 export const parcela = {
   source: charges,
   name: "parcela",
-  dimensions: billingDimensions,
+  dimensions: [...billingDimensions, ...aging],
   measures: [
     measure("parcela.taxa_recebimento", [
       totals,

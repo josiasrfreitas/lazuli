@@ -132,7 +132,8 @@ async function writeAnswer(run: ChatRun, writer: Writer): Promise<void> {
         onAbort: () => record("aborted"),
       });
       await consume(result.stream, drawing);
-      if (plan.rejected) return reformulate({ ...drawing, messages }, generate);
+      if (plan.rejected)
+        return reformulate({ ...drawing, messages, calls: totals.toolCalls }, generate);
       const columns = listedColumns(client, totals.toolCalls);
       const text = await result.text;
       const filtered = (await result.finishReason) === "content-filter";
@@ -164,9 +165,17 @@ function markPending(totals: UsageTotals): void {
 }
 
 async function reformulate(
-  { plan, ids, writer, messages }: Drawing & { messages: ModelMessage[] },
+  {
+    plan,
+    ids,
+    writer,
+    messages,
+    calls,
+  }: Drawing & { messages: ModelMessage[]; calls: ChatToolCallRecord[] },
   generate: (messages: ModelMessage[], repair: boolean) => Promise<void>,
 ): Promise<void> {
+  const rejected = calls.at(-1);
+  if (rejected) rejected.input["reformulated"] = true;
   const { issue, retryMessage } = plan.rejected!;
   // Only a completed pre-read rejection releases the claim, never a parallel call.
   delete plan.rejected;

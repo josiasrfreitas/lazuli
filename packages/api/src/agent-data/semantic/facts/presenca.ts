@@ -1,7 +1,7 @@
 import { sql, type AliasedExpression } from "kysely";
 import type { Event, FactScope } from "./types.js";
 import { terms, measure } from "../definitions.js";
-import { common } from "../dimensions.js";
+import { common, week } from "../dimensions.js";
 type Mark = Event & { presente: number };
 function marks({ db, today }: FactScope): AliasedExpression<Mark, "event"> {
   return db
@@ -31,7 +31,7 @@ function marks({ db, today }: FactScope): AliasedExpression<Mark, "event"> {
 export const chamada = {
   source: marks,
   name: "chamada",
-  dimensions: common,
+  dimensions: [...common, week],
   measures: [
     measure("chamada.presencas", [
       "administrative",

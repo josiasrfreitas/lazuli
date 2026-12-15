@@ -1,3 +1,4 @@
+import { calendarMonths } from "../semantic/period.js";
 import { rejection } from "../../catalog/rejection.js";
 import { canReformulate, explain } from "../exposure/rejection.js";
 import { pathsFor } from "../semantic/relationships.js";
@@ -22,6 +23,32 @@ const refusal: QueryOutputs = {
   forModel: { code: "invalid", message },
 };
 
+function scalarMonth(input: JsonValue, request: ReturnType<typeof validateFacts>): JsonValue {
+  if (
+    !input ||
+    typeof input !== "object" ||
+    Array.isArray(input) ||
+    !request?.period ||
+    !singleNumber(request)
+  )
+    return input;
+  const period = calendarMonths(request.period);
+  if (period.from !== period.to || period.from.length !== "YYYY-MM".length) return input;
+  const result = { ...input, period, groupBy: [] };
+  Reflect.deleteProperty(result, "sort");
+  return result;
+}
+
+function singleNumber(request: NonNullable<ReturnType<typeof validateFacts>>): boolean {
+  return (
+    request.form === "number" &&
+    request.groupBy.length === 1 &&
+    request.groupBy[0] === "mes" &&
+    !request.expressions &&
+    request.measures.length === 1
+  );
+}
+
 export async function executeChatDataset(
   plan: {
     access: StaffUser;
@@ -30,8 +57,8 @@ export async function executeChatDataset(
   },
   call: { input: JsonValue; calls: ReadAudit[]; simulate: boolean; onAggregate?: OnAggregate },
 ): Promise<QueryOutputs> {
-  const { input } = call;
-  const request = validateFacts({ staffUser: plan.access, client: "chat" }, input);
+  const request = validateFacts({ staffUser: plan.access, client: "chat" }, call.input);
+  const input = scalarMonth(call.input, request);
   const record = startAudit(input);
   call.calls.push(record);
   if (!request) return refuse(plan, input);
