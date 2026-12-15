@@ -1,0 +1,49 @@
+import { db } from "../../packages/db/src/index.js";
+import { verifyOrigin } from "../../packages/api/test/chat/eval/fixture.js";
+import { readFileSync } from "node:fs";
+import type { Dialog, Q } from "./light.js";
+export { db };
+export type Data = Record<string, string | number | null>[];
+export type Truth = Q & { rows: Data; forbid: string[] };
+export async function oracle(items: Dialog[]) {
+  await verifyOrigin(db);
+  return db.$transaction(
+    async (tx) => {
+      const statements = readFileSync(new URL("./views.sql", import.meta.url), "utf8")
+        .split(";")
+        .filter((s) => s.trim());
+      for (const s of statements) await tx.$executeRawUnsafe(s);
+      async function rows(sql: string): Promise<Data> {
+        const result = await tx.$queryRawUnsafe<{ data: Data[number] }[]>(
+          "select row_to_json(r) data from (" + sql + ") r",
+        );
+        return result.map((r) => r.data);
+      }
+      const domains: Record<string, string[]> = {};
+      for (const [key, sql] of Object.entries({
+        turma: 'select portal_class_name from "Class" where deleted_at is null',
+        aluno: 'select full_name from "Student" where deleted_at is null',
+        docente: "select distinct docente from turmas",
+        pagador: 'select name from "Payer" where deleted_at is null',
+      }))
+        domains[key] = (await rows(sql)).map((r) => String(Object.values(r)[0]));
+      const answers = new Map<string, Truth[]>();
+      for (const item of items) {
+        const result: Truth[] = [];
+        for (const t of item.turns) {
+          const data = t.sql ? await rows(t.sql) : [];
+          const expected = data.flatMap((row) => Object.values(row));
+          const forbid = t.domain
+            ? domains[t.domain]!.filter((name) => !expected.includes(name))
+            : [];
+          result.push({ ...t, rows: data, forbid });
+        }
+        answers.set(item.id, result);
+      }
+      for (const s of statements.reverse())
+        await tx.$executeRawUnsafe("drop view pg_temp." + /create temp view (\w+)/u.exec(s)![1]);
+      return answers;
+    },
+    { timeout: 60000 },
+  );
+}

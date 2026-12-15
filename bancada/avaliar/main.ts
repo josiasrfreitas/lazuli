@@ -1,0 +1,111 @@
+import { fixture, shutdown } from "../chat/fixture.js";
+import { spent } from "../chat/cost.js";
+import { light, type Dialog } from "./light.js";
+import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
+import type { Turn } from "../chat/contract.js";
+const args = process.argv.slice(2);
+const arg = (key: string) => args.find((a) => a.startsWith("--" + key + "="))?.split("=")[1];
+const engine = arg("engine") ?? "steps";
+const dir = "/mnt/data/lazuli-365/rodadas";
+mkdirSync(dir, { recursive: true, mode: 0o700 });
+if (!["prod", "sql", "steps"].includes(engine)) throw Error("Use prod, sql ou steps");
+export async function pool<T, R>(rows: T[], fn: (item: T) => Promise<R>) {
+  let cursor = 0;
+  const results: R[] = [];
+  await Promise.all(
+    Array.from({ length: Math.min(12, rows.length) }, async () => {
+      while (cursor < rows.length) {
+        const i = cursor++;
+        results[i] = await fn(rows[i]!);
+      }
+    }),
+  );
+  return results;
+}
+async function run() {
+  await fixture();
+  const { oracle } = await import("./db.js");
+  const { production } = await import("./prod.js");
+  const { assess, report } = await import("./score.js");
+  const start = Date.now();
+  for (const stage of ["relampago", "rapida", "completa"]) {
+    if (arg("etapa") && arg("etapa") !== stage) continue;
+    const path = dir + "/" + engine + "-" + stage;
+    const prev = existsSync(path + ".json") ? JSON.parse(readFileSync(path + ".json", "utf8")) : {};
+    const all: Dialog[] = stage === "relampago" ? light : (await import("./dev.js")).dev;
+    let items = stage === "rapida" ? all.slice(0, 12) : all;
+    if (arg("id")) items = items.filter((i) => i.id === arg("id"));
+    if (arg("tema")) items = items.filter((i) => i.turns.some((t) => t.subject === arg("tema")));
+    if (args.includes("--falhas"))
+      items = items.filter((i) => prev[i.id]?.some((t) => t.kind !== "certa"));
+    if (!items.length) {
+      console.log(stage, "sem conversas selecionadas");
+      continue;
+    }
+    const truths = await oracle(items);
+    if (args.includes("--sql")) {
+      console.log(stage, items.length, items.flatMap((i) => i.turns).length);
+      continue;
+    }
+    const recorded = arg("reler") ? JSON.parse(readFileSync(arg("reler")!, "utf8")) : null;
+    const chat = engine === "prod" || recorded ? null : await import("../chat/index.js");
+    const from = Date.now();
+    const data = await pool(items, async (item) => {
+      let turns: Turn[] = [];
+      try {
+        turns = recorded
+          ? recorded[item.id]
+          : chat
+            ? await chat.conversar(
+                item.turns.map((t) => t.q),
+                { role: item.role ?? "ADMIN", engine },
+              )
+            : await production(item);
+      } catch (err) {
+        console.error(item.id, "erro de execução", err instanceof Error ? err.name : "");
+      }
+      return [item.id, turns] as const;
+    });
+    const tape = Object.fromEntries(data);
+    const file = path + "-" + from + ".json";
+    if (!recorded) writeFileSync(file, JSON.stringify(tape), { mode: 0o600 });
+    const scores = Object.fromEntries(
+      await pool(items, async (item) => [
+        item.id,
+        await assess(item, truths.get(item.id)!, tape[item.id] ?? []),
+      ]),
+    );
+    const pass = report(stage, scores, prev);
+    if (!recorded)
+      writeFileSync(path + ".json", JSON.stringify({ ...prev, ...scores }), { mode: 0o600 });
+    console.log(((Date.now() - from) / 1000).toFixed(1) + "s", recorded ? "releitura" : file);
+    if (!pass) {
+      process.exitCode = 1;
+      break;
+    }
+    if (arg("id") || arg("tema") || args.includes("--falhas")) break;
+  }
+  console.log(
+    "Tempo",
+    ((Date.now() - start) / 1000).toFixed(1) + "s",
+    "US$ bancada",
+    spent().total.toFixed(5),
+  );
+}
+try {
+  await run();
+} catch (e) {
+  console.error(
+    "Falha na avaliação",
+    e instanceof Error ? e.name : "",
+    e instanceof Error
+      ? e.stack
+          ?.split("\n")
+          .filter((l) => l.includes("/bancada/"))
+          .slice(0, 2)
+      : "",
+  );
+  process.exitCode = 2;
+} finally {
+  await shutdown();
+}
