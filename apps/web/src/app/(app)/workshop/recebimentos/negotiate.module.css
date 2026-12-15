@@ -1,0 +1,209 @@
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: 1.5rem;
+}
+.left,
+.right {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  gap: 1.25rem;
+}
+.right {
+  padding-inline-start: 1.5rem;
+  border-inline-start: 1px solid var(--border);
+}
+.parcels {
+  overflow-y: auto;
+  max-height: min(20rem, 38dvh);
+  scrollbar-width: thin;
+}
+.parcel {
+  border-top: 1px solid var(--border);
+  opacity: 0.75;
+  transition: opacity var(--lz-duration-base) var(--lz-ease-standard);
+  animation: parcel-in var(--lz-duration-slow) var(--lz-ease-standard);
+}
+.parcel[data-checked] {
+  opacity: 1;
+}
+.parcelLine {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.4375rem 0.25rem;
+  font-size: var(--lz-text-control);
+}
+.parcelLine > label {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 0.75rem;
+  cursor: pointer;
+}
+.parcelLine > label > span:first-child {
+  font-weight: 500;
+}
+.parcelLine > label > span:first-child > span {
+  font-weight: 400;
+}
+.parcelAmount {
+  display: flex;
+  min-width: 5.25rem;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+.parcelTotal {
+  font-weight: 600;
+}
+.reduce {
+  display: grid;
+  grid-template-columns: auto 7rem minmax(0, 1fr);
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.125rem 0.25rem 0.5rem 2rem;
+}
+
+.choice {
+  display: grid;
+  min-width: 0;
+  gap: 0.5rem;
+}
+.choice > legend {
+  padding-bottom: 0.5rem;
+  font-size: var(--lz-text-control);
+  font-weight: 600;
+}
+.options {
+  display: grid;
+  gap: 0.375rem;
+}
+.options > label {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--radius-md);
+  background: var(--muted);
+  box-shadow: inset 0 0 0 1px transparent;
+  font-size: var(--lz-text-control);
+  cursor: pointer;
+  transition:
+    background-color var(--lz-duration-base) var(--lz-ease-standard),
+    box-shadow var(--lz-duration-base) var(--lz-ease-standard);
+}
+.options > label:hover {
+  background: var(--popover-hover);
+}
+.options > label[data-checked] {
+  background: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--interactive);
+}
+.options > label:has(input:focus-visible) {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.options input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.dot {
+  display: grid;
+  width: 1rem;
+  height: 1rem;
+  place-items: center;
+  border: 1px solid var(--input);
+  border-radius: 50%;
+  background: var(--field);
+  transition: border-color var(--lz-duration-base) var(--lz-ease-standard);
+}
+.dot::after {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--interactive);
+  content: "";
+  scale: 0;
+  transition: scale var(--lz-duration-base) var(--lz-ease-standard);
+}
+label[data-checked] > .dot {
+  border-color: var(--interactive);
+}
+label[data-checked] > .dot::after {
+  scale: 1;
+}
+.optionText {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.5rem;
+}
+.optionText > span:first-child {
+  font-weight: 500;
+}
+.optionResult {
+  font-weight: 600;
+  white-space: nowrap;
+}
+.optionResult > span:first-child {
+  font-weight: 400;
+}
+.outcome {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.375rem;
+}
+.outcomeValue {
+  font-size: var(--lz-text-h3);
+  font-weight: 600;
+}
+@keyframes parcel-in {
+  from {
+    opacity: 0;
+    translate: 0 0.25rem;
+  }
+}
+@media (max-width: 767px) {
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .right {
+    padding-block-start: 1.25rem;
+    padding-inline-start: 0;
+    border-block-start: 1px solid var(--border);
+    border-inline-start: 0;
+  }
+  .parcels {
+    max-height: none;
+  }
+  .parcelLine > label {
+    flex-direction: column;
+  }
+  .parcelLine > label > span {
+    overflow: hidden;
+    max-width: 100%;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .parcel {
+    animation: none;
+  }
+  .parcel,
+  .options > label,
+  .dot,
+  .dot::after {
+    transition: none;
+  }
+}

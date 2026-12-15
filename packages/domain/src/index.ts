@@ -68,6 +68,7 @@ export {
   deriveInstallmentLedgers,
   deriveOrderLedger,
   derivePaymentEntryRemainder,
+  isNegotiableInstallment,
   type DeriveInstallmentLedgerInput,
   type DeriveOrderLedgerInput,
   type DerivePaymentEntryRemainderInput,

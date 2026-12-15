@@ -2705,6 +2705,7 @@
   "formatMoreThan30DaysOverdue": "{0} more than 30 days overdue",
   "formatNameOfThe": "Name of the {0}",
   "formatNegotiateOrSuspend": "Negotiate or suspend {0}",
+  "formatNegotiateOverdue": "Negotiate {0} overdue",
   "formatNegotiatedPenalty": "Negotiated penalty ({0}%)",
   "formatNewDueDateNoNewInterestDuringSuspension": "New due date: {0}. No new interest during suspension.",
   "formatNextEndDate": "Next end date {0}",

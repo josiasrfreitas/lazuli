@@ -2705,6 +2705,7 @@
   "formatMoreThan30DaysOverdue": "{0} vencidas há mais de 30 dias",
   "formatNameOfThe": "Nome do {0}",
   "formatNegotiateOrSuspend": "Negociar ou suspender {0}",
+  "formatNegotiateOverdue": "Negociar {0} em atraso",
   "formatNegotiatedPenalty": "Multa negociada ({0}%)",
   "formatNewDueDateNoNewInterestDuringSuspension": "Novo vencimento em {0}. Sem novos juros durante a suspensão.",
   "formatNextEndDate": "Próximo término {0}",

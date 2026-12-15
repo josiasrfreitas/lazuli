@@ -15,6 +15,18 @@ type DateInput = Date | string;
 type NullableDateInput = DateInput | null;
 type AmountFact = { amountCents: number };
 
+/**
+ * Whether an installment can enter an agreement: overdue, with something still to collect. The
+ * treatment list on the server filters by this same rule, so a screen that offers "negociar" for
+ * anything else opens an empty form.
+ */
+export function isNegotiableInstallment(installment: {
+  status: InstallmentDisplayStatus;
+  collectibleBalanceCents: number;
+}): boolean {
+  return installment.status === "OVERDUE" && installment.collectibleBalanceCents > 0;
+}
+
 export type DeriveInstallmentLedgerInput = {
   amountCents: number;
   dueDate: DateInput;
