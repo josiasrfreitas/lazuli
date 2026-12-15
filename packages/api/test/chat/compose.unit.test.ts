@@ -53,12 +53,18 @@ void it("cruza por grupo mesmo fora de ordem, recusa duplicatas e mistura de cai
     join: "2",
     compute: { op: "variation", column: forecast, base: "b." + forecast },
   } as const;
-  const joined = transform(table(source, sample()), request, table("2", right));
+  const joined = transform(table(source, sample()), { ...request, right: table("2", right) });
   assert.equal(joined.entries[0]?.values.variation, 0);
   right.fields[0]!.population = "pagamento";
-  assert.throws(() => transform(table(source, sample()), request, table("2", right)), Refusal);
+  assert.throws(
+    () => transform(table(source, sample()), { ...request, right: table("2", right) }),
+    Refusal,
+  );
   right.rows.push(right.rows[0]!);
-  assert.throws(() => transform(table(source, sample()), request, table("2", right)), Refusal);
+  assert.throws(
+    () => transform(table(source, sample()), { ...request, right: table("2", right) }),
+    Refusal,
+  );
 });
 void it("pivota, soma e cria faixas sem aceitar totais distintos", () => {
   const data = sample();
@@ -172,4 +178,70 @@ void it("reorganiza o histórico sem ler a base e sem enviar o apelido ao proved
   assert.match(body, /Restante \(Saldo cobrável\)/u);
   assert.doesNotMatch(JSON.stringify(model.doStreamCalls), /Restante/u);
   assert.equal(store.records.at(-1)?.toolCalls.length, 1);
+});
+
+import { composeReading, compositionAudit } from "../../src/chat/composed-reading.js";
+import { checkSentences, sourceMap } from "../../src/chat/claims.js";
+void it("calcula participação de pessoas com o total independente e recusa a soma dos grupos", () => {
+  const people = "aluno.total";
+  const grouped: Evidence = {
+    ...sample(),
+    id: "h1",
+    fields: [{ name: people, label: "Alunos", scope: "Hoje", unit: "people" }],
+    axes: [{ name: "trilha", label: "Trilha" }],
+    rows: [
+      { trilha: "A", [people]: 3 },
+      { trilha: "B", [people]: 4 },
+    ],
+  };
+  const total: Evidence = { ...grouped, id: "h2", axes: [], rows: [{ [people]: 5 }] };
+  const request = { source: "h1", compute: { op: "share" as const, column: people, total: "h2" } };
+  const context = { readings: [], history: [grouped, total], audit: compositionAudit(request) };
+  const reading = composeReading(request, context);
+  assert.equal(reading.result.rows[0]?.share, 60);
+  assert.deepEqual(reading.trace?.groups?.total, ["h2:0:aluno.total"]);
+  assert.throws(
+    () => composeReading({ source: "h1", compute: { op: "share", column: people } }, context),
+    Refusal,
+  );
+  assert.equal(
+    checkSentences("Total {{sum(h1:*:aluno.total)}}.", {
+      question: "",
+      sources: sourceMap([], context.history),
+    }).text,
+    "",
+  );
+});
+void it("compõe o catálogo mensal sem misturar vencimentos e caixa", () => {
+  const item: Evidence = {
+    ...sample(),
+    id: "h1",
+    request: {
+      dataset: "fixed",
+      key: "receita_mensal",
+      measures: ["previsto", "recebido"],
+      groupBy: [axis],
+      filters: [],
+    },
+    fields: ["previsto", "recebido"].map((name) => ({
+      name,
+      label: name,
+      scope: "Mês",
+      unit: "money",
+    })),
+    rows: [{ mes: "2026-01", previsto: 20, recebido: 5 }],
+  };
+  const request = { source: "h1", select: [{ column: "previsto" }] };
+  const context = { history: [item], readings: [], audit: compositionAudit(request) };
+  assert.deepEqual(composeReading(request, context).result.rows, [
+    { mes: "2026-01", previsto: 20 },
+  ]);
+  assert.throws(
+    () =>
+      composeReading(
+        { ...request, compute: { op: "diff", column: "previsto", base: "recebido" } },
+        context,
+      ),
+    Refusal,
+  );
 });

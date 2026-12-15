@@ -39,7 +39,15 @@ export type Evidence = {
   withheld: number;
 };
 export type Reading = {
-  trace?: { operation: import("./compose.js").Composition; cells: Record<string, string[]>[] };
+  trace?: {
+    sources: Record<
+      string,
+      { axes: Evidence["axes"]; groups: Row[]; origins: Evidence["request"][]; operation?: string }
+    >;
+    groups?: Record<string, string[]>;
+    operation: import("./compose.js").Composition;
+    cells: Record<string, string[]>[];
+  };
   result: Success;
   evidence: Evidence;
   audit: ChatToolCallRecord;

@@ -3,7 +3,11 @@ import type { Evidence, Reading } from "./evidence.js";
 function interval(request: Evidence["request"], today: string): string {
   const { period, filters } = request;
   const dates = period ? period.from + " a " + period.to : "sem período · " + today;
-  const cuts = filters.map((filter) => filter.column + " = " + filter.value);
+  const cuts = filters.map((filter) =>
+    filter.value === "OVERDUE"
+      ? "em atraso"
+      : filter.column.replaceAll("_", " ") + " = " + filter.value,
+  );
   return [dates, ...(cuts.length ? cuts : ["sem filtros"])].join(" · ");
 }
 export function scopeLine({ evidence, trace }: Reading): string {

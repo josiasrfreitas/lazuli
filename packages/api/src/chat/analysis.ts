@@ -136,7 +136,7 @@ export function publishAnalysis(review: Review, raw: string): string {
   writer.write({ type: "text-start", id: "analysis" });
   writer.write({ type: "text-delta", id: "analysis", delta: text });
   writer.write({ type: "text-end", id: "analysis" });
-  publishSelected(review, selected, parsed);
+  publishSelected(review, { selected, choice: parsed });
   return text;
 }
 
@@ -182,8 +182,7 @@ function fixedBlock({ result, evidence }: Reading, id: string): Block {
 }
 function publishSelected(
   { writer, readings }: Review,
-  selected: Reading[],
-  choice?: z.infer<typeof decision>,
+  { selected, choice }: { selected: Reading[]; choice: z.infer<typeof decision> | undefined },
 ): void {
   const blocks: Block[] = [];
   for (const reading of selected) {

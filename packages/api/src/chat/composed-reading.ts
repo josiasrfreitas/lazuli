@@ -14,7 +14,8 @@ function input(id: string, context: Sources): Input {
   ).get(id);
   if (!item) throw new Refusal("source");
   const local = context.readings[Number(id) - 1]?.result.rows;
-  return { evidence: item, data: table(id, item, local) };
+  const data = table(id, { ...item, ...(local ? { local } : {}) });
+  return { evidence: item, data };
 }
 function unit(value: string): MeasureUnit {
   switch (value) {
@@ -61,7 +62,10 @@ export function compositionAudit(request: Composition): ChatToolCallRecord {
     input: { operations: operations(request) },
   };
 }
-function projection(data: Table, request: Composition, inputs: Evidence[]): Evidence {
+function projection(
+  data: Table,
+  { request, inputs }: { request: Composition; inputs: Evidence[] },
+): Evidence {
   const original = inputs[0]!;
   const origins = inputs.flatMap((item) => item.origins ?? [item.request]);
   const fields = data.fields.map((field, index) => {
@@ -83,7 +87,10 @@ function projection(data: Table, request: Composition, inputs: Evidence[]): Evid
     private: data.hidden,
   };
 }
-function resultFor(data: Table, evidence: Evidence, rows: Row[]): Reading["result"] {
+function resultFor(
+  data: Table,
+  { evidence, rows }: { evidence: Evidence; rows: Row[] },
+): Reading["result"] {
   const item = "compor";
   const period = { kind: "none" } as const;
   return {
@@ -128,22 +135,86 @@ function localRows(data: Table, context: Sources): Row[] {
     return row;
   });
 }
+function markPeriod(item: Input): void {
+  const dates = item.evidence.request.period;
+  if (!dates || item.evidence.operation) return;
+  for (const field of item.data.fields) {
+    field.label += " · " + dates.from + " a " + dates.to;
+  }
+}
+function denominator(left: Input, total: Input): void {
+  const { request } = left.evidence;
+  const other = total.evidence.request;
+  if (
+    total.data.hidden ||
+    total.data.axes.length ||
+    total.data.entries.length !== 1 ||
+    total.evidence.operation
+  )
+    throw new Refusal("grain");
+  if (
+    (request.dataset === "fixed" && other.dataset === "fixed" && request.key !== other.key) ||
+    request.dataset !== other.dataset ||
+    left.evidence.today !== total.evidence.today ||
+    JSON.stringify([request.period, request.filters]) !==
+      JSON.stringify([other.period, other.filters])
+  )
+    throw new Refusal("population");
+  left.data.denominator = total.data.entries[0]!;
+}
+function prepare(request: Composition, context: Sources): { data: Table; inputs: Evidence[] } {
+  const left = input(request.source, context);
+  const total = request.compute?.op === "share" ? request.compute.total : undefined;
+  if (total && (request.join || request.filter || left.evidence.operation))
+    throw new Refusal("population");
+  const id = total ?? request.join;
+  const right = id ? input(id, context) : undefined;
+  if (total && right) denominator(left, right);
+  if (request.join && right) {
+    markPeriod(left);
+    markPeriod(right);
+  }
+  const data = transform(left.data, right && !total ? { ...request, right: right.data } : request);
+  return { data, inputs: right ? [left.evidence, right.evidence] : [left.evidence] };
+}
+function traceSources(
+  request: Composition,
+  inputs: Evidence[],
+): NonNullable<Reading["trace"]>["sources"] {
+  const total = request.compute?.op === "share" ? request.compute.total : undefined;
+  const ids = [request.source, request.join ?? total];
+  return Object.fromEntries(
+    inputs.map((item, index) => [
+      ids[index]!,
+      {
+        axes: item.axes,
+        origins: item.origins ?? [item.request],
+        ...(item.operation ? { operation: item.operation } : {}),
+        groups: item.rows.map((row) =>
+          Object.fromEntries(item.axes.map((axis) => [axis.name, row[axis.name] ?? null])),
+        ),
+      },
+    ]),
+  );
+}
 export function composeReading(
   request: Composition,
-  context: Sources,
-  audit: ChatToolCallRecord,
+  context: Sources & { audit: ChatToolCallRecord },
 ): Reading {
-  const left = input(request.source, context);
-  const right = request.join ? input(request.join, context) : undefined;
-  const data = transform(left.data, request, right?.data);
-  const inputs = right ? [left.evidence, right.evidence] : [left.evidence];
-  const evidence = projection(data, request, inputs);
-  const result = resultFor(data, evidence, localRows(data, context));
+  const { audit } = context;
+  const { data, inputs } = prepare(request, context);
+  const evidence = projection(data, { request, inputs });
+  const result = resultFor(data, { evidence, rows: localRows(data, context) });
   const names = result.columns.map((field) => field.name);
   const cells = data.entries.map((entry) =>
     Object.fromEntries(names.map((name) => [name, entry.refs[name] ?? []])),
   );
-  const trace = { operation: request, cells };
+  const trace = {
+    operation: request,
+    sources: traceSources(request, inputs),
+    cells,
+    ...(data.groups ? { groups: data.groups } : {}),
+  };
   audit.outcome = "ok";
   audit.input.rowCount = data.entries.length;
   return { result, evidence, audit, trace };

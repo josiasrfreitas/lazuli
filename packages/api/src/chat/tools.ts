@@ -86,7 +86,7 @@ function nextId(plan?: Plan): string {
 function composeTool(options: Options): Tool<Composition, Feedback> {
   return tool({
     description:
-      "Combine resultados completos por id (1, 2, h1...). join cruza eixos iguais por interseção, duplicatas recebem prefixo b. Depois filter, compute, order e select (só medidas). share no recorte, diff e variation de column contra base, pivot cria p0,p1..., rank adiciona rank, bucket cria faixa. Resultados derivados usam o nome da operação.",
+      "Combine resultados completos por id (1, 2, h1...). join cruza eixos iguais por interseção, duplicatas recebem prefixo b. Depois filter, compute, order e select (só medidas). share no recorte (para pessoas distintas informe total com id de leitura sem eixos e mesmos filtros), diff e variation de column contra base, pivot cria p0,p1..., rank adiciona rank, bucket cria faixa. Resultados derivados usam o nome da operação.",
     inputSchema: composition,
     strict: false,
     execute: async (request, { toolCallId }) => {
@@ -98,11 +98,11 @@ function composeTool(options: Options): Tool<Composition, Feedback> {
       const audit = compositionAudit(request);
       calls.push(audit);
       try {
-        const reading = composeReading(
-          request,
-          { readings: plan.readings, history: options.history ?? [] },
+        const reading = composeReading(request, {
+          readings: plan.readings,
+          history: options.history ?? [],
           audit,
-        );
+        });
         plan.readings.push(reading);
         return { code: "ok", message: "Resultado disponível para revisão." };
       } catch (error) {

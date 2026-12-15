@@ -29,8 +29,13 @@ const operations = new Map([
   ["cell", "Valor"],
 ]);
 function period(item: Evidence): string {
-  const dates = item.request.period;
-  return dates ? dates.from + " a " + dates.to : "Base sem filtro de período em " + item.today;
+  return [
+    ...new Set(
+      (item.origins ?? [item.request]).map(({ period: dates }) =>
+        dates ? dates.from + " a " + dates.to : "Base sem filtro de período em " + item.today,
+      ),
+    ),
+  ].join(" · ");
 }
 function cell(key: string, sources: Sources): Cell {
   const match = /^(h?[1-9]\d*):(\d+|total):([a-z_][a-z0-9_.]*)$/u.exec(key);
@@ -67,7 +72,10 @@ function describe(
     index === "total"
       ? "Total"
       : item.axes.map((axis) => axis.label + " " + String(row[axis.name] ?? "—")).join(", ");
-  const filters = item.request.filters
+  const filters = (item.origins ?? [item.request])
+    .flatMap((origin) =>
+      origin.filters.map((filter) => ({ column: filter.column, value: filter.value })),
+    )
     .map((filter) => filter.column + " = " + filter.value)
     .join(", ");
   const detail = [
