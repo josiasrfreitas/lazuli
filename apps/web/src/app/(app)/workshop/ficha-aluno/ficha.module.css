@@ -1,0 +1,376 @@
+.scrollport {
+  display: flex;
+  height: 100%;
+  min-height: 0;
+  flex-direction: column;
+}
+/* Same gutters as the student record; the rail bleeds to the screen edge like the teacher's. */
+.pageBody {
+  --page-gutter: 1rem;
+  --rail-width: 2.5rem;
+  --rail-gap: 0.75rem;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  padding: 1.25rem var(--page-gutter);
+}
+@media (min-width: 640px) {
+  .pageBody {
+    --page-gutter: 1.5rem;
+  }
+}
+@media (min-width: 1024px) {
+  .pageBody {
+    --page-gutter: 2rem;
+  }
+}
+@media (max-width: 639px) {
+  .pageBody {
+    --rail-gap: 0.375rem;
+  }
+}
+@media (pointer: coarse) {
+  .pageBody {
+    --rail-width: 3.25rem;
+  }
+}
+.sections {
+  composes: frame from "../../../../components/record-tabs.module.css";
+  margin-inline-end: calc(-1 * var(--page-gutter));
+}
+.sections > :global([data-record-tabs]) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--rail-width);
+  grid-template-rows: auto minmax(0, 1fr);
+  column-gap: var(--rail-gap);
+}
+.sections > :global([data-record-tabs]) > :global([data-slot="tabs-panel"]) {
+  grid-area: 2 / 1;
+  min-width: 0;
+}
+/* Base UI keeps the leaving panel mounted; its view was already captured by the carousel. */
+.sections > :global([data-record-tabs]) > :global([data-slot="tabs-panel"])[hidden],
+.sections > :global([data-record-tabs]) > :global([data-slot="tabs-panel"])[data-ending-style] {
+  display: none;
+  view-transition-name: none;
+}
+.header {
+  grid-column: 1 / -1;
+  margin-inline-end: var(--page-gutter);
+}
+.tabContent {
+  min-width: 0;
+  padding-block: 1.5rem;
+}
+
+/* Rail additions. The base comes untouched from record-tabs-rail.module.css. */
+.rail[data-held][data-held] {
+  width: var(--rail-open-width);
+}
+.more {
+  margin-block-start: 0.375rem;
+  padding-block-start: 0.375rem;
+  border-block-start: 1px solid var(--border);
+}
+.moreTrigger {
+  display: grid;
+  width: 100%;
+  height: 2.25rem;
+  grid-template-columns:
+    calc(var(--rail-width) - 2 * var(--rail-inset) - 1px)
+    minmax(0, 1fr) auto;
+  align-items: center;
+  overflow: hidden;
+  border-radius: var(--radius-md);
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-control);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  outline: none;
+  transition:
+    background-color var(--lz-duration-fast) var(--lz-ease-standard),
+    color var(--lz-duration-fast) var(--lz-ease-standard);
+}
+.moreTrigger > svg {
+  width: 1rem;
+  height: 1rem;
+}
+.moreTrigger > svg:first-child {
+  grid-area: 1 / 1;
+  place-self: center;
+}
+.moreTrigger:hover,
+.moreTrigger[aria-expanded="true"] {
+  background: var(--muted);
+  color: var(--foreground);
+}
+.moreTrigger:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+.moreTrigger > .moreChevron {
+  width: 0.875rem;
+  height: 0.875rem;
+  margin-inline-end: 0.5rem;
+  transition: transform var(--lz-duration-base) var(--lz-ease-standard);
+}
+.moreTrigger[aria-expanded="true"] > .moreChevron {
+  transform: translateX(-0.1875rem);
+}
+
+/* A */
+.menu {
+  display: grid;
+  gap: 0.125rem;
+}
+.menuItem {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  height: 2.25rem;
+  padding-inline: 0.625rem 1rem;
+  border-radius: var(--radius-md);
+  font-size: var(--lz-text-control);
+  color: var(--popover-foreground);
+  cursor: pointer;
+  outline: none;
+  transition: background-color var(--lz-duration-fast) var(--lz-ease-standard);
+}
+.menuItem > svg {
+  width: 1rem;
+  height: 1rem;
+  color: var(--muted-foreground);
+}
+.menuItem:focus {
+  background: var(--popover-hover);
+}
+.menuItem:focus-visible,
+.panelItem:focus-visible,
+.levelItem:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+/* B: the pane shares the rail's surface and border, so there is no gap to cross. */
+.level {
+  position: absolute;
+  inset-block-start: -1px;
+  inset-inline-end: calc(100% - 1rem);
+  z-index: -1;
+  display: grid;
+  width: 16.5rem;
+  min-height: calc(100% + 2px);
+  align-content: start;
+  gap: 0.1875rem;
+  padding: 0.5rem 1.25rem 0.5rem 0.25rem;
+  border: 1px solid var(--border);
+  border-inline-end: 0;
+  border-radius: 1rem 0 1rem 1rem;
+  background: var(--card);
+  clip-path: inset(0 0 0 100%);
+  visibility: hidden;
+  transition:
+    clip-path var(--lz-duration-base) var(--lz-ease-standard),
+    visibility 0s var(--lz-duration-base);
+}
+.level[data-open] {
+  clip-path: inset(0);
+  visibility: visible;
+  transition:
+    clip-path var(--lz-duration-slow) var(--lz-ease-standard),
+    visibility 0s;
+}
+.levelItem {
+  display: grid;
+  grid-template-columns: 2.25rem minmax(0, 1fr);
+  align-items: center;
+  padding-block: 0.5rem;
+  border-radius: var(--radius-md);
+  text-align: start;
+  color: var(--foreground);
+  font-size: var(--lz-text-control);
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color var(--lz-duration-fast) var(--lz-ease-standard);
+}
+.levelItem > svg {
+  width: 1rem;
+  height: 1rem;
+  grid-row: 1 / 3;
+  place-self: center;
+  color: var(--muted-foreground);
+}
+.levelItem > small {
+  grid-column: 2;
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-caption);
+  font-weight: 400;
+}
+.levelItem:hover {
+  background: var(--muted);
+}
+
+/* C */
+.panel {
+  display: grid;
+  width: min(21rem, calc(100vw - 2.5rem));
+  gap: 0.125rem;
+}
+.panelItem {
+  display: grid;
+  grid-template-columns: 1rem minmax(0, 1fr) 1rem;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+  padding: 0.75rem;
+  border-radius: var(--radius-md);
+  text-align: start;
+  cursor: pointer;
+  transition: background-color var(--lz-duration-fast) var(--lz-ease-standard);
+}
+.panelItem > svg {
+  width: 1rem;
+  height: 1rem;
+  color: var(--muted-foreground);
+}
+.panelLabel {
+  color: var(--heading);
+  font-size: var(--lz-text-control);
+  font-weight: 600;
+}
+.panelFacts {
+  display: grid;
+  grid-column: 2;
+  grid-row: 2;
+  gap: 0.125rem;
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-caption);
+  font-variant-numeric: tabular-nums;
+}
+.panelChevron {
+  transition: transform var(--lz-duration-fast) var(--lz-ease-standard);
+}
+.panelItem:hover {
+  background: var(--popover-hover);
+}
+.panelItem:hover > .panelChevron {
+  transform: translateX(0.125rem);
+}
+
+@media (pointer: coarse) {
+  .moreTrigger,
+  .menuItem {
+    height: 2.75rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .level,
+  .level[data-open],
+  .moreChevron,
+  .panelChevron {
+    transition: none;
+  }
+}
+
+/* Simple stand-ins for the other sections. */
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: 1.5rem;
+}
+.card {
+  display: grid;
+  align-content: start;
+  gap: 1rem;
+  min-height: 13rem;
+  padding: 1rem 1.25rem;
+  border-radius: var(--radius-lg);
+  background: var(--card);
+}
+.card h2 {
+  color: var(--heading);
+  font-size: var(--lz-text-panel-title);
+  font-weight: 600;
+}
+.facts {
+  display: grid;
+  gap: 0.75rem;
+}
+.facts > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.125rem 1rem;
+  font-size: var(--lz-text-control);
+}
+.facts dt {
+  color: var(--muted-foreground);
+}
+.facts dd {
+  color: var(--heading);
+  font-weight: 500;
+}
+
+.dialogBody {
+  display: grid;
+  gap: 1.5rem;
+  padding-top: 1.25rem;
+}
+.rowActions {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+.direct {
+  display: grid;
+  gap: 0.1875rem;
+}
+
+/* Workshop controls float so the page keeps the real record's geometry. */
+.bar {
+  position: fixed;
+  inset-block-end: 0.75rem;
+  inset-inline-start: 50%;
+  z-index: 40;
+  display: flex;
+  width: max-content;
+  max-width: calc(100vw - 1rem);
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--radius-lg);
+  background: var(--popover);
+  box-shadow: var(--lz-shadow-lg);
+  translate: -50% 0;
+}
+.bar > p {
+  max-width: 30rem;
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-caption);
+}
+.settings {
+  display: grid;
+  gap: 1rem;
+}
+.settings label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  font-size: var(--lz-text-control);
+}
+.scenarios {
+  display: grid;
+  gap: 0.25rem;
+}
+@media (max-width: 639px) {
+  .bar > p {
+    display: none;
+  }
+}
