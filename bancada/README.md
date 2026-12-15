@@ -14,3 +14,5 @@ O primeiro comando passa de relampago para rapida e completa se alcançar pelo m
 - Use `--etapa=relampago --falhas` para repetir conversas com falhas. Histórico separado por motor e etapa.
 - Use `--sql` para conferir apenas referências sem modelo. `--reler=/caminho/da/gravação.json` evita novas chamadas de chat, mas pode cobrar pelo juiz.
 - A saída mostra regressões, consertos, falhas, tempo e custo acumulado. Gravações privadas em `/mnt/data/lazuli-365/rodadas`. Só fixtures. O custo usa o contador compartilhado.
+
+Cada rodada ao vivo acrescenta uma linha ao PLACAR e a MUDANCAS. Indique a hipótese em `--mudanca="texto curto"`. Use `--repetir=3` para repetir, `--engine=ladder` para ambos os motores e `--sem=medidas` ou `--sem=relatorios` para ablações quando o chat implementar essas opções. A base padrão é chat_eval_bancada365. A referência de produção é executada no mesmo banco local.

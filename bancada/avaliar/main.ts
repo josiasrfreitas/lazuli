@@ -1,3 +1,4 @@
+import { board } from "./board.js";
 import { fixture, shutdown } from "../chat/fixture.js";
 import { spent } from "../chat/cost.js";
 import { light, type Dialog } from "./light.js";
@@ -8,7 +9,7 @@ const arg = (key: string) => args.find((a) => a.startsWith("--" + key + "="))?.s
 const engine = arg("engine") ?? "steps";
 const dir = "/mnt/data/lazuli-365/rodadas";
 mkdirSync(dir, { recursive: true, mode: 0o700 });
-if (!["prod", "sql", "steps"].includes(engine)) throw Error("Use prod, sql ou steps");
+if (!["prod", "sql", "steps", "ladder"].includes(engine)) throw Error("Use prod, sql ou steps");
 export async function pool<T, R>(rows: T[], fn: (item: T) => Promise<R>) {
   let cursor = 0;
   const results: R[] = [];
@@ -30,7 +31,8 @@ async function run() {
   const start = Date.now();
   for (const stage of ["relampago", "rapida", "completa"]) {
     if (arg("etapa") && arg("etapa") !== stage) continue;
-    const path = dir + "/" + engine + "-" + stage;
+    const version = engine + (arg("sem") ? "-sem-" + arg("sem") : "");
+    const path = dir + "/" + version + "-" + stage;
     const prev = existsSync(path + ".json") ? JSON.parse(readFileSync(path + ".json", "utf8")) : {};
     const all: Dialog[] = stage === "relampago" ? light : (await import("./dev.js")).dev;
     let items = stage === "rapida" ? all.slice(0, 12) : all;
@@ -58,7 +60,7 @@ async function run() {
           : chat
             ? await chat.conversar(
                 item.turns.map((t) => t.q),
-                { role: item.role ?? "ADMIN", engine },
+                { role: item.role ?? "ADMIN", engine, sem: arg("sem") },
               )
             : await production(item);
       } catch (err) {
@@ -76,7 +78,16 @@ async function run() {
       ]),
     );
     const pass = report(stage, scores, prev);
-    if (!recorded)
+    board(
+      tape,
+      scores,
+      prev,
+      version,
+      stage,
+      arg("mudanca") ?? "Referência",
+      !recorded || args.includes("--registrar"),
+    );
+    if (!recorded || args.includes("--registrar"))
       writeFileSync(path + ".json", JSON.stringify({ ...prev, ...scores }), { mode: 0o600 });
     console.log(((Date.now() - from) / 1000).toFixed(1) + "s", recorded ? "releitura" : file);
     if (!pass) {
@@ -93,7 +104,8 @@ async function run() {
   );
 }
 try {
-  await run();
+  const repeat = arg("repetir") === "3" ? 3 : 1;
+  for (let i = 0; i < repeat; i++) await run();
 } catch (e) {
   console.error(
     "Falha na avaliação",

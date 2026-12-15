@@ -10,6 +10,15 @@ const refusal =
 export function check(t: Truth, raw: string): string | undefined {
   const a = norm(raw);
   if (!a) return "execução";
+  if (t.subject === "fila" && a.includes("pessoas distintas por estagio") && !a.includes("fila"))
+    return "ferramenta errada";
+  if (
+    t.subject === "alunos" &&
+    t.kind === "number" &&
+    a.startsWith("alunos ativos hoje ") &&
+    !a.includes("turma")
+  )
+    return "filtro ignorado";
   if (t.gap === "sem registro" || t.kind === "judge") return;
   if (refusal.test(a)) return t.gap === "sem leitura" ? "sem leitura" : "recusa sem motivo";
   if (t.kind === "list") {
@@ -24,7 +33,13 @@ export function check(t: Truth, raw: string): string | undefined {
         ),
     );
     if (extras.length) return "filtro ignorado";
-    if (!missing.length && t.rows.length > 0) return "certa";
+    if (norm(t.q).includes("so nomes") && /\d/.test(a)) return "parcial";
+    if (
+      !missing.length &&
+      t.rows.length > 0 &&
+      !/nao (?:e|esta|inclui|tem|sao|da)|exceto|talvez/.test(a)
+    )
+      return "certa";
     if (missing.length && missing.length < t.rows.length) return "parcial";
     if (/alunos ativos|matriculas ativas/.test(a) && t.subject !== "alunos")
       return "ferramenta errada";
@@ -32,7 +47,14 @@ export function check(t: Truth, raw: string): string | undefined {
   }
   if (t.kind === "money" || t.kind === "number") {
     const n = Object.values(t.rows[0] ?? {})[0];
-    const numbers = (a.match(/-?\d{1,3}(?:\.\d{3})+,\d+|-?\d+(?:[.,]\d+)?/g) ?? []).map(num);
+    const cleaned = a
+      .replace(/\b[a-z][a-z0-9/]*-(?:seg|ter|qua|qui|sex|sab|dom)(?:\/[a-z]+)?-\d+(?::\d+)?/gu, " ")
+      .replace(
+        /\b(?:20\d{2}[-.]\d{1,2}(?:-\d{1,2})?|\d{1,2}[/]\d{1,2}(?:[/]\d+)?|\d{1,2}:\d{2}|\d{1,2}h|20\d{2})\b/gu,
+        " ",
+      )
+      .replace(/\b[a-z]+\d+\b/gu, " ");
+    const numbers = (cleaned.match(/-?\d{1,3}(?:\.\d{3})+,\d+|-?\d+(?:[.,]\d+)?/g) ?? []).map(num);
     if (
       numbers.length === 1 &&
       numbers[0] === n &&
@@ -41,7 +63,17 @@ export function check(t: Truth, raw: string): string | undefined {
         (t.subject === "fila" && /fila de interessados/.test(a)))
     )
       return "certa";
-    if (numbers.length === 1 && numbers[0] !== n) return "cálculo errado";
+    if (
+      numbers.length &&
+      numbers.every((value) => value === n) &&
+      !/(?:nao (?:sao|e|foram)|talvez|possivel|\?)/.test(a)
+    ) {
+      if (t.subject === "vagas" && /matriculados|capacidade/.test(a) && !a.includes("vaga"))
+        return "ferramenta errada";
+      if (t.subject === "recebido" && /previsto|esperado/.test(a)) return "ferramenta errada";
+      return "certa";
+    }
+    if (numbers.length === 1 && numbers[0] !== n && !a.includes("?")) return "número errado";
     if (numbers.length > 2 && /\|/.test(a) && /horario da turma|alunos ativos/.test(a))
       return "filtro ignorado";
   }
@@ -73,7 +105,11 @@ export function report(stage: string, scores: any, prev: any) {
   const passed = rows.filter((g) => g.kind === "certa").length;
   const failed = rows
     .filter((g) => g.kind !== "certa")
-    .sort((a, b) => Number(b.was === "certa") - Number(a.was === "certa"));
+    .sort(
+      (a, b) =>
+        Number(b.kind === "número errado") - Number(a.kind === "número errado") ||
+        Number(b.was === "certa") - Number(a.was === "certa"),
+    );
   const fixed = rows.filter((g) => g.was && g.was !== "certa" && g.kind === "certa");
   const complete = Object.values(scores).filter((v: any) =>
     v.every((g) => g.kind === "certa"),

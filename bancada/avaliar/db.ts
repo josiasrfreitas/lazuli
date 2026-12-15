@@ -12,7 +12,16 @@ export async function oracle(items: Dialog[]) {
       const statements = readFileSync(new URL("./views.sql", import.meta.url), "utf8")
         .split(";")
         .filter((s) => s.trim());
-      for (const s of statements) await tx.$executeRawUnsafe(s);
+      for (const s of statements)
+        try {
+          await tx.$executeRawUnsafe(s);
+        } catch (e) {
+          console.error(
+            s.trim().slice(0, 35),
+            e.meta?.driverAdapterError?.cause?.originalMessage?.slice(0, 105),
+          );
+          throw e;
+        }
       async function rows(sql: string): Promise<Data> {
         const result = await tx.$queryRawUnsafe<{ data: Data[number] }[]>(
           "select row_to_json(r) data from (" + sql + ") r",
@@ -31,7 +40,16 @@ export async function oracle(items: Dialog[]) {
       for (const item of items) {
         const result: Truth[] = [];
         for (const t of item.turns) {
-          const data = t.sql ? await rows(t.sql) : [];
+          const data = t.sql
+            ? await rows(t.sql).catch((e) => {
+                console.error(
+                  item.id,
+                  result.length + 1,
+                  e.meta?.driverAdapterError?.cause?.originalMessage?.slice(0, 95),
+                );
+                throw e;
+              })
+            : [];
           const expected = data.flatMap((row) => Object.values(row));
           const forbid = t.domain
             ? domains[t.domain]!.filter((name) => !expected.includes(name))

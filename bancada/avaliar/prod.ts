@@ -32,7 +32,9 @@ export function visible(parts: any[]) {
       continue;
     }
     if (blocks.length && !r.analysis && r.item !== "recebiveis") continue;
-    const columns = r.columns ?? [];
+    const columns = (r.columns ?? []).filter(
+      (c) => !c.name.endsWith("_id") && !c.label.startsWith("Identificador de"),
+    );
     output.push(
       [
         r.analysis?.title,
