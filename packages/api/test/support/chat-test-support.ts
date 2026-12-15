@@ -204,7 +204,10 @@ export function memoryResponder(
   });
 }
 
-export function datasetStep(input: object, usage: StepUsage): StreamResult {
+export function datasetStep(
+  input: object,
+  { key = "recebiveis", ...usage }: StepUsage & { key?: "fatos" | "recebiveis" },
+): StreamResult {
   return step(
     [
       { type: "text-start", id: "draft" },
@@ -214,7 +217,7 @@ export function datasetStep(input: object, usage: StepUsage): StreamResult {
         type: "tool-call",
         toolCallId: "call-1",
         toolName: "consultar",
-        input: JSON.stringify({ pedido: { key: "recebiveis", input } }),
+        input: JSON.stringify({ pedido: { key, input } }),
       },
       finish(usage, "tool-calls"),
     ],

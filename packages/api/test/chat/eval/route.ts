@@ -1,6 +1,6 @@
 import { fixedResult } from "./fixed.js";
 import type { AppliedPeriod, Spec } from "../../../src/agent-data/index.js";
-import type { Audit } from "./refusal.js";
+import { acceptedRead, type Audit } from "./refusal.js";
 import type { Context } from "../../../src/trpc/context.js";
 import type { ChatModelId } from "../../../src/chat/models.js";
 import type { ChatDependencies } from "../../../src/chat/transport.js";
@@ -56,7 +56,8 @@ type RecordRun = import("../../../src/chat/store.js").ChatRunRecord;
 type Turn = { record: RecordRun | undefined; answer: Answer };
 function rejected(record?: RecordRun, data?: Data): boolean {
   return (
-    !!record?.toolCalls.some((call) => call.outcome !== "ok") || (!!data && data.status !== "ok")
+    (!!record?.toolCalls.length && !acceptedRead(record.toolCalls)) ||
+    (!!data && data.status !== "ok")
   );
 }
 function inspect(

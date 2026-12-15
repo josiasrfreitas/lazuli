@@ -54,6 +54,8 @@ e ticket correspondem às de mesmo nome em parcela. O catálogo de telas e expor
 Retiramos da descoberta saldo_vencido (parcela.saldo e parcela.pagadores com situação OVERDUE).
 Alunos_por_idade já fica fora do chat por ser pendente. A comparação de valores está em
 [facts.integration.test.ts](../../packages/api/test/agent-data/facts.integration.test.ts).
-Mantemos como fixos os recortes sem equivalência completa, inclusive caixa em receita_mensal,
+Mantemos como fixos os recortes sem equivalência completa, inclusive o percentual de caixa sobre previsto de receita_mensal,
 faixas financeiras de atraso_por_faixa (diferentes da idade das pendências), detalhes nominais
-e séries semanais. Para previsto, preferir parcela.previsto.
+e séries semanais. Para previsto, usar parcela.previsto por vencimento. Entradas no caixa
+usam pagamento.recebido por data do movimento, com filtro opcional por método. A taxa de
+recebimento usa parcela.taxa_recebimento sobre os vencimentos já ocorridos.

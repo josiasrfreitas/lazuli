@@ -1,5 +1,5 @@
 import { rejection } from "../../catalog/rejection.js";
-import { explain } from "../exposure/rejection.js";
+import { canReformulate, explain } from "../exposure/rejection.js";
 import { pathsFor } from "../semantic/relationships.js";
 import type { OnAggregate } from "../query/compile.js";
 import { pendingLabels, permittedQueues } from "../../dashboard/index.js";
@@ -13,7 +13,7 @@ import { validateFacts } from "../exposure/access.js";
 import { startAudit, type ReadAudit } from "../exposure/audit.js";
 import { available, fixedItems } from "../discovery/model-index.js";
 import { functions } from "../query/expressions/index.js";
-import { forms } from "../query/request.js";
+import { forms, paymentMethods } from "../query/request.js";
 import { MAX_DIMENSIONS, MAX_GROUPS } from "../../catalog/datasets/receivables.js";
 
 const message = "Consulta indisponível.";
@@ -25,6 +25,7 @@ const refusal: QueryOutputs = {
 export async function executeChatDataset(
   plan: {
     access: StaffUser;
+    onStructural?: (issue: ReturnType<typeof rejection>, retryMessage: string) => void;
     read: ((input: JsonValue, onAggregate?: OnAggregate) => Promise<CatalogResult>) | undefined;
   },
   call: { input: JsonValue; calls: ReadAudit[]; simulate: boolean; onAggregate?: OnAggregate },
@@ -33,10 +34,7 @@ export async function executeChatDataset(
   const request = validateFacts({ staffUser: plan.access, client: "chat" }, input);
   const record = startAudit(input);
   call.calls.push(record);
-  if (!request) {
-    const issue = explain(plan.access, input);
-    return { forInterface: issue, forModel: { code: issue.code, message: issue.message } };
-  }
+  if (!request) return refuse(plan, input);
   record.outcome = "error";
   if (!plan.read || call.simulate) return refusal;
   try {
@@ -55,6 +53,23 @@ export async function executeChatDataset(
     // Keep the same external refusal even when storage fails.
   }
   return refusal;
+}
+
+function refuse(plan: Parameters<typeof executeChatDataset>[0], input: JsonValue): QueryOutputs {
+  const { retryMessage, ...issue } = explain(plan.access, input);
+  if (
+    [
+      "group_limit",
+      "unknown_axis",
+      "invalid_period",
+      "measure_needs_axis",
+      "invalid_measure",
+    ].includes(issue.code) &&
+    canReformulate(plan.access, input)
+  ) {
+    plan.onStructural?.(issue, retryMessage ?? issue.message);
+  }
+  return { forInterface: issue, forModel: { code: issue.code, message: issue.message } };
 }
 
 const text = { type: "string" } as const;
@@ -142,17 +157,20 @@ export function chatSchema(
   const metrics = fields.map((metric) => metric.name);
   const names: string[] = axes.map((axis) => axis.name);
   names.push(...pathsFor(names));
+  // Reuse the allowlists across grouping, sorting and expression operands within the provider budget.
+  const axis = { $ref: "#/$defs/axis" };
+  const metric = { $ref: "#/$defs/metric" };
   const node = { $ref: "#/$defs/node" };
   const period = { anyOf: [closed({ from: text, to: text }), text] };
   const sort = closed({
-    column: choices([...names, ...metrics]),
+    column: { anyOf: [axis, metric] },
     direction: choices(["asc", "desc"]),
   });
   const input = closed(
     {
       facts: { type: "array", items: choices(sources.map((source) => source.name)) },
-      measures: { type: "array", minItems: 1, items: choices(metrics) },
-      groupBy: { type: "array", maxItems: MAX_DIMENSIONS, items: choices(names) },
+      measures: { type: "array", minItems: 1, items: metric },
+      groupBy: { type: "array", maxItems: MAX_DIMENSIONS, items: axis },
       expressions: { type: "array", maxItems: 16, items: closed({ as: text, expr: node }) },
       form: choices(forms),
       relationship,
@@ -167,6 +185,15 @@ export function chatSchema(
               items: {
                 anyOf: [
                   ...pendingFilters(access),
+                  ...(sources.some((entry) => entry.name === "pagamento")
+                    ? [
+                        closed({
+                          column: choices(["metodo"]),
+                          operator: choices(["eq"]),
+                          value: choices([...paymentMethods]),
+                        }),
+                      ]
+                    : []),
                   ...(sources.some((entry) => entry.name === "parcela") ? billingFilters : []),
                 ],
               },
@@ -179,9 +206,11 @@ export function chatSchema(
   return {
     ...closed({ pedido: { anyOf: [closed({ key: choices(["fatos"]), input }), fixed] } }),
     $defs: {
+      axis: choices(names),
+      metric: choices(metrics),
       node: {
         anyOf: [
-          choices(metrics),
+          metric,
           { type: "number" as const },
           closed({
             fn: choices(functions),

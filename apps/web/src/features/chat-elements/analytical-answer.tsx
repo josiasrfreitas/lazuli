@@ -59,6 +59,9 @@ function title({ period }: OkResult, analysis: Analysis): string {
             compactMonth(period.from),
             compactMonth(period.to),
           );
+  if (analysis.measures.some((field) => field.name === "parcela.taxa_recebimento"))
+    range =
+      period.kind === "none" ? copyPt.chatAllMatured : formatMessage(copyPt.chatPaidByToday, range);
   const cuts =
     analysis.cuts?.map((value) =>
       value === "pagador" ? "Pagador selecionado" : localRows([{ situacao: value }])[0]!.situacao,

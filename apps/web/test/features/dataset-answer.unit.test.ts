@@ -288,6 +288,45 @@ void it("preserves both teachers with the same name in the initial pivot", () =>
   }
 });
 
+void it("labels the due cohort and capitalizes the collection rate column", () => {
+  const host = window.document.createElement("div");
+  const root = createRoot(host);
+  try {
+    act(() =>
+      root.render(
+        createElement(AnalyticalAnswer, {
+          result: {
+            ...pendingResult,
+            period: { kind: "months", from: "2026-11", to: "2026-11" },
+            rows: [{ turma: "T1", "parcela.taxa_recebimento": 65.09 }],
+          },
+          analysis: {
+            form: "table",
+            dimensions: [{ name: "turma", label: "Turma", kind: "category" }],
+            measures: [
+              {
+                name: "parcela.taxa_recebimento",
+                label: "Taxa de recebimento",
+                unit: "ratio",
+                description: "Pago até hoje",
+              },
+            ],
+            formulas: [],
+          },
+        }),
+      ),
+    );
+    assert.match(
+      host.querySelector("h3")?.textContent ?? "",
+      /Pago até hoje das parcelas que venceram em nov\/2026/u,
+    );
+    assert.match(host.querySelector("thead")?.textContent ?? "", /Taxa de recebimento/u);
+    assert.match(host.textContent, /65,09%/u);
+  } finally {
+    act(() => root.unmount());
+  }
+});
+
 void it("shows both inclusive school dates in the analytical title", () => {
   const host = window.document.createElement("div");
   const root = createRoot(host);

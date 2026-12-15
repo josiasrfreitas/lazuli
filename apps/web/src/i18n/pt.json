@@ -37,6 +37,8 @@
   "chatRetention": "Como está a retenção semestral?",
   "chatAskAgain": "Pergunte de novo para ver o gráfico.",
   "chatInvalidBlocks": "Não foi possível exibir a visualização solicitada.",
+  "chatPaidByToday": "Pago até hoje das parcelas que venceram em {0}",
+  "chatAllMatured": "Pago até hoje das parcelas já vencidas",
   "chatAllDueDates": "Todos os vencimentos, inclusive futuros",
   "chatLimitedGroups": "Resultado parcial. Exibindo os primeiros {0} grupos.",
   "chatCrossing": "Cruzando {0}…",

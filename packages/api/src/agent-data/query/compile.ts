@@ -38,11 +38,10 @@ function groups(request: FactRequest): Map<string, RawBuilder<string>> {
   }
   return result;
 }
-function schoolAtEvent(fact: Fact): ReturnType<typeof classAtDate> {
-  if (fact.name === "rematricula") {
-    return classAtDate(sql<Date>`event.origin_end`, sql`e.id=any(event.enrollment_ids)`);
-  }
-  return classAtDate();
+function relationshipDay(fact: Fact): RawBuilder<Date> {
+  if (fact.name === "pagamento") return sql<Date>`event.payment_day`;
+  if (fact.name === "rematricula") return sql<Date>`event.origin_end`;
+  return sql<Date>`event.day`;
 }
 
 function aggregate(
@@ -177,7 +176,8 @@ function needsEnrollment(fact: Fact): boolean {
 function relationships(fact: Fact, request: FactRequest): ReturnType<typeof sql> {
   const axes = new Set(request.groupBy.map((name) => canonical(name)));
   const derived = classAttributes.some((axis) => axes.has(axis.name));
-  const day = fact.name === "rematricula" ? sql`event.origin_end` : sql`event.day`;
+  const day = relationshipDay(fact);
+  const membership = fact.name === "rematricula" ? sql`e.id=any(event.enrollment_ids)` : undefined;
   const payer = axes.has("pagador_contrato") ? contractPayer(day) : sql``;
   const attributes = derived
     ? joinClassAttributes(
@@ -189,7 +189,7 @@ function relationships(fact: Fact, request: FactRequest): ReturnType<typeof sql>
     : sql``;
   const school =
     derived || needsClass(fact, axes)
-      ? sql`cross join lateral (${schoolAtEvent(fact)}) school`
+      ? sql`cross join lateral (${classAtDate(day, membership)}) school`
       : sql``;
   return sql`${school} ${attributes} ${payer}`;
 }

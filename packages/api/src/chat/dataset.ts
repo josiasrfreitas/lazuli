@@ -1,5 +1,6 @@
 import { chatPeriod } from "./period.js";
 import { saoPauloDateOnly } from "@lazuli/domain";
+import type { rejection } from "../catalog/rejection.js";
 import type { StaffUser } from "../trpc/context.js";
 import { missingCapability } from "../catalog/run.js";
 import { type OnAggregate, executeChatDataset, factIndex } from "../agent-data/index.js";
@@ -14,17 +15,21 @@ export type Plan = {
   access: StaffUser;
   read: Parameters<typeof executeChatDataset>[0]["read"];
   selected: boolean;
+  rejected?: { issue: ReturnType<typeof rejection>; retryMessage: string };
+  correcting?: boolean;
+  calendarRead?: boolean;
 };
 
 export function datasetPlan(run: Pick<ChatRun, "access" | "startedAt" | "store">): Plan {
   const { dataset } = run.store;
-  return {
+  const plan: Plan = {
     access: run.access,
     period: (value, named) =>
       chatPeriod(value, {
         today: saoPauloDateOnly(run.startedAt),
         semester: () =>
           run.store.readTool(async (tx) => {
+            plan.calendarRead = true;
             const row = await tx.period.findFirst({
               where: {
                 deletedAt: null,
@@ -48,6 +53,7 @@ export function datasetPlan(run: Pick<ChatRun, "access" | "startedAt" | "store">
       : undefined,
     selected: false,
   };
+  return plan;
 }
 
 export function datasetLine(plan?: Plan): string {
@@ -66,5 +72,13 @@ export async function consultDataset(
   },
 ): Promise<QueryOutputs> {
   plan.selected = true;
-  return executeChatDataset(plan, call);
+  return executeChatDataset(
+    {
+      ...plan,
+      onStructural(issue, retryMessage) {
+        if (!plan.correcting && !plan.calendarRead) plan.rejected = { issue, retryMessage };
+      },
+    },
+    call,
+  );
 }

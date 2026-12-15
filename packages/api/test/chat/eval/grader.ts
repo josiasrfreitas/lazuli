@@ -1,5 +1,6 @@
 import { monthRange } from "@lazuli/validators";
 import {
+  acceptedRead,
   decision,
   reply,
   type Decision,
@@ -30,7 +31,6 @@ export type Question = {
   text: string;
   first: string | null;
   category: string;
-  requiresReceived?: boolean;
   expectedRefusal?: Decision;
   defaultMeasure?: string;
   facts: string[];
@@ -297,8 +297,7 @@ function successfulRead(response: Evidence): boolean {
   const audit = response.audit;
   return (
     !!audit &&
-    audit.calls.length === 1 &&
-    audit.calls[0]!.outcome === "ok" &&
+    acceptedRead(audit.calls) &&
     audit.codes.length === 0 &&
     !response.failed &&
     !response.rejected &&

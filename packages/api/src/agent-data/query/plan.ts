@@ -16,6 +16,12 @@ export function supported(input: FactRequest): boolean {
 }
 function eventSupported(input: FactRequest, sources: Fact[]): boolean {
   if (input.filters.length > 0) {
+    if (sources.some((source) => source.name === "pagamento"))
+      return (
+        sources.length === 1 &&
+        input.filters.every((filter) => filter.column === "metodo") &&
+        supportsGroups(input, sources)
+      );
     if (!input.filters.every(isBillingFilter)) return false;
     if (!sources.some((source) => source.name === "parcela")) return false;
     // A scalar aggregate always produces a row, even if no charge matches the predicate.
@@ -50,5 +56,9 @@ function isBillingFilter(filter: FactRequest["filters"][number]): boolean {
 }
 function snapshotFilters(input: FactRequest, fact: Fact): boolean {
   if (fact.name !== "pendencia") return input.filters.length === 0;
-  return !input.filters.some(isBillingFilter) && input.form !== "line" && input.form !== "cohort";
+  return (
+    !input.filters.some((filter) => isBillingFilter(filter) || filter.column === "metodo") &&
+    input.form !== "line" &&
+    input.form !== "cohort"
+  );
 }

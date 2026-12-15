@@ -3,7 +3,7 @@ import type { AppliedPeriod, Block } from "../../../src/agent-data/index.js";
 import type { Plan, Row } from "./grader.js";
 
 const fields: Record<string, Record<string, string>> = {
-  receita_mensal: { mes: "mes", previsto: "parcela.previsto" },
+  receita_mensal: { mes: "mes", previsto: "parcela.previsto", recebido: "pagamento.recebido" },
   receita_anual: { ano: "ano", previsto: "parcela.previsto" },
   saldo_vencido: { saldo: "parcela.saldo", pagadores: "parcela.pagadores" },
   alunos_por_idade: { faixa_etaria: "faixa_etaria", alunos: "aluno.total" },

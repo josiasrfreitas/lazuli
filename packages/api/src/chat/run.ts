@@ -13,8 +13,8 @@ import { providerOptions, serviceTier } from "./provider.js";
 import { guardProvider } from "./provider-guard.js";
 import { ProtectionCounts } from "./protection.js";
 import type { StaffUser } from "../trpc/context.js";
-import { datasetPlan } from "./dataset.js";
-import { chatCatalog } from "../catalog/client.js";
+import { datasetPlan, type Plan } from "./dataset.js";
+import { chatCatalog, fixedItems } from "../agent-data/index.js";
 import type { Block } from "../catalog/model/blocks.js";
 import { createAnswer, validateAnswer } from "../catalog/model/answer.js";
 import type { JsonValue } from "../catalog/definition.js";
@@ -119,9 +119,7 @@ async function writeAnswer(run: ChatRun, writer: Writer): Promise<void> {
         ...providerOptions(run, instructions),
         stopWhen: [() => plan.selected, isStepCount(repair ? 1 : MAX_MODEL_REQUESTS - 1)],
         maxOutputTokens: MAX_OUTPUT_TOKENS,
-        onStepStart: () => {
-          totals.stepPending = true;
-        },
+        onStepStart: () => markPending(totals),
         onStepEnd: async (step) => {
           counts.attempted += step.toolCalls.length;
           totals.stepPending = false;
@@ -134,6 +132,7 @@ async function writeAnswer(run: ChatRun, writer: Writer): Promise<void> {
         onAbort: () => record("aborted"),
       });
       await consume(result.stream, drawing);
+      if (plan.rejected) return reformulate({ ...drawing, messages }, generate);
       const columns = listedColumns(client, totals.toolCalls);
       const text = await result.text;
       const filtered = (await result.finishReason) === "content-filter";
@@ -160,6 +159,27 @@ async function writeAnswer(run: ChatRun, writer: Writer): Promise<void> {
   }
 }
 
+function markPending(totals: UsageTotals): void {
+  totals.stepPending = true;
+}
+
+async function reformulate(
+  { plan, ids, writer, messages }: Drawing & { messages: ModelMessage[] },
+  generate: (messages: ModelMessage[], repair: boolean) => Promise<void>,
+): Promise<void> {
+  const { issue, retryMessage } = plan.rejected!;
+  // Only a completed pre-read rejection releases the claim, never a parallel call.
+  delete plan.rejected;
+  plan.correcting = true;
+  ids.length = 0;
+  await generate(
+    [...messages, { role: "user", content: "Reformule fatos uma única vez. " + retryMessage }],
+    false,
+  );
+  if (ids.length === 0)
+    writer.write({ type: "data-catalog", id: "1", data: { title: "Análise", result: issue } });
+}
+
 // Only names already in the model listing. No validation feedback from private rows.
 function listedColumns(
   client: ReturnType<typeof chatCatalog>,
@@ -167,7 +187,7 @@ function listedColumns(
 ): string[] {
   const call = calls.find((entry) => entry.outcome === "ok");
   if (!call) return [];
-  const item = client.list("model").items.find((entry) => entry.key === call.toolName);
+  const item = fixedItems(client.list("model").items).find((entry) => entry.key === call.toolName);
   return item?.columns.map((column) => column.name) ?? [];
 }
 function displayResult(
@@ -180,7 +200,7 @@ function displayResult(
 }
 
 type Drawing = {
-  plan: { selected: boolean };
+  plan: Plan;
   counts: ProtectionCounts;
   writer: Writer;
   ids: string[];

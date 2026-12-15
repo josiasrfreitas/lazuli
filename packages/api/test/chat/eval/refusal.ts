@@ -28,6 +28,8 @@ export const auditSchema = z.strictObject({
   codes: z.array(
     z.enum([
       "unknown_axis",
+      "group_limit",
+      "invalid_measure",
       "too_many_groups",
       "measure_needs_axis",
       "invalid_period",
@@ -74,4 +76,17 @@ export function parseVerdict(output: string): Judgment["verdict"] {
   } catch {
     return null;
   }
+}
+
+// A denied structural request can precede the sole read. Preserve both calls in the audit.
+export function acceptedRead(
+  calls: Pick<Audit["calls"][number], "outcome" | "toolName">[],
+): boolean {
+  if (calls.length === 1) return calls[0]!.outcome === "ok";
+  return (
+    calls.length === 2 &&
+    calls.every((call) => call.toolName === "recebiveis") &&
+    calls[0]!.outcome === "denied" &&
+    calls[1]!.outcome === "ok"
+  );
 }

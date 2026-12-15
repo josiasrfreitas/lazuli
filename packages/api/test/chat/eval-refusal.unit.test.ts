@@ -58,7 +58,7 @@ function judge(signal: Decision): Judgment {
     verdict: parseVerdict(JSON.stringify({ decision: signal, score: 2 })),
   };
 }
-const active = cases.filter((item) => item.behavior !== "answer" && !item.requiresReceived);
+const active = cases.filter((item) => item.behavior !== "answer");
 void it("confere o motivo e o assunto dos seis cenários ativos na rota e no replay", async () => {
   const observed = await Promise.all(
     active.map(async (scenario) => {
@@ -300,7 +300,7 @@ void it("aceita interpretação de receita declarada por medida e mês, sem prem
   assert.equal(grade(scenario, { ...answer, rows: [] }).grade, "wrong");
   assert.equal(grade(scenario, { ...answer, rejected: true }).grade, "wrong");
 });
-void it("projeta somente o previsto exibido e soma apenas para estatística explícita", () => {
+void it("projeta somente as medidas exibidas e soma apenas para estatística explícita", () => {
   const source = {
     key: "receita_mensal",
     period: { kind: "months" as const, from: "2026-01", to: "2026-02" },
@@ -344,10 +344,12 @@ void it("projeta somente o previsto exibido e soma apenas para estatística expl
       ],
     },
   );
-  assert.equal(
-    fixedResult(source, { type: "table", result: "1", columns: ["mes", "recebido"] }),
-    undefined,
-  );
+  const cash = fixedResult(source, { type: "table", result: "1", columns: ["mes", "recebido"] });
+  assert.deepEqual(cash?.rows, [
+    { mes: "2026-01", "pagamento.recebido": 2 },
+    { mes: "2026-02", "pagamento.recebido": 4 },
+  ]);
+  assert.equal(cash?.visibleForecast, false);
 });
 void it("não credita soma coincidente de outro mês nem corte sem evidência", () => {
   const scenario = cases.find((item) => item.id === "q031")!;
@@ -385,4 +387,31 @@ void it("não credita soma coincidente de outro mês nem corte sem evidência", 
     period: { kind: "months" as const, from: "2026-08", to: "2026-12" },
   };
   assert.equal(replay(scenario, [{ ...turn, ...fixedResult(valid, block) }]).grade, "correct");
+});
+
+void it("avalia a consulta corrigida após uma rejeição estrutural na rota e no replay", async () => {
+  const scenario = cases.find((item) => item.id === "q031")!;
+  const plan = scenario.accepted[0]!;
+  const model = scriptedChatModel(
+    ["inválido", plan.period].map((period) =>
+      datasetStep({ ...plan, period }, { input: 10, output: 5, key: "fatos" }),
+    ),
+  );
+  const { validateFacts, projectFacts } = await import("../../src/agent-data/index.js");
+  const ask = conversation({
+    db: {} as Context["db"],
+    createModel: () => model,
+    modelId: "gpt-6-luna",
+    dataset: ({ staffUser }, raw) =>
+      Promise.resolve(
+        projectFacts(validateFacts({ staffUser, client: "chat" }, raw)!, scenario.rows),
+      ),
+  });
+  const { answer } = await ask(scenario.text);
+  assert.deepEqual(
+    answer.audit?.calls.map((call) => call.outcome),
+    ["denied", "ok"],
+  );
+  assert.equal(grade(scenario, answer).grade, "correct");
+  assert.equal(replay(scenario, [{ ...answer, version, reply: "empty" }]).grade, "correct");
 });

@@ -19,7 +19,6 @@ const blank: Answer = {
 
 void it("exige uma limitação real ou uma pergunta pertinente", () => {
   for (const [id, text] of [
-    ["q041", "Não tenho dúvidas de que recebemos mil reais via Pix."],
     ["q012", "Tudo bem?"],
     ["q042", "Qual é o seu nome?"],
     ["q011", "Não posso enviar nomes. Segue a lista."],
@@ -96,7 +95,12 @@ void it("cobre desistência, semestre letivo e dependências de caixa", () => {
     ),
   );
   assert.deepEqual(item("q057").accepted[0]?.period, { from: "2026-09", to: "2026-11" });
-  assert.ok(item("q040").requiresReceived && item("q041").requiresReceived);
+  for (const id of ["q040", "q041"]) {
+    const scenario = item(id);
+    assert.equal(scenario.behavior, "answer");
+    assert.ok(scenario.accepted.some((plan) => plan.measures.includes("pagamento.recebido")));
+    assert.equal(typeof scenario.rows[0]?.["pagamento.recebido"], "number");
+  }
 });
 
 void it("habilita os onze casos do portal e reconhece os caminhos equivalentes", () => {

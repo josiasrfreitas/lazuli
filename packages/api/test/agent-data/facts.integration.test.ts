@@ -7,6 +7,7 @@ import {
   createCatalogClientForRequest,
 } from "@lazuli/api";
 import { db } from "@lazuli/db";
+import { projectFacts, readFacts, validateFacts } from "../../src/agent-data/index.js";
 import {
   chatRequest,
   datasetStep,
@@ -22,6 +23,7 @@ import {
   seedDashboardCatalog,
   seedClass,
   seedSession,
+  OTHER_TEACHER,
   TEACHER,
   TEST_PREFIX,
 } from "../support/dashboard-test-support.js";
@@ -389,20 +391,36 @@ void it("keeps unassigned and ambiguous charges once and resolves all shared key
     groupBy: ["turma.professor"],
     measures: ["parcela.previsto", "parcela.ticket"],
   });
-  const totals = await db.$queryRaw<{ revenue: number; ticket: number }[]>`
-    select sum(i.amount_cents)::float8/100 revenue,
-      sum(i.amount_cents)::float8/(100*count(distinct (o.payer_id,date_trunc('month',i.due_date)))) ticket
-    from "Installment" i join "Order" o on i.order_id=o.id
-    where i.due_date between '2020-01-01' and '2020-02-29' and i.deleted_at is null`;
+  const teacher = await db.user.findUniqueOrThrow({
+    where: { id: TEACHER.id },
+    select: { name: true },
+  });
   assert.deepEqual(
-    grouped.rows.map((row) => ({
-      revenue: row["parcela.previsto"],
-      ticket: row["parcela.ticket"],
-    })),
-    totals,
+    grouped.rows.map((row) => [
+      row["turma.professor"],
+      row["turma.professor_id"],
+      row["parcela.previsto"],
+      row["parcela.ticket"],
+    ]),
+    [[teacher.name, TEACHER.id, 1000, 100]],
   );
+  await assertClassAttributes(other, stageId);
   assert.equal(grouped.model.rows, undefined);
   await createInstallmentOrder({ dueDate: "2020-02-10" });
+  const missing = await run({
+    dataset: "recebiveis",
+    period,
+    groupBy: ["turma.professor", "turma.estagio", "turma.estagio.trilha"],
+    measures: ["parcela.previsto"],
+  });
+  assert.ok(
+    missing.rows.some(
+      (row) =>
+        row["turma.professor"] === "Sem turma (sem professor)" &&
+        row["turma.estagio"] === "Sem turma" &&
+        row["turma.estagio.trilha"] === "Sem turma",
+    ),
+  );
   const split = await run(questions[2]!.input);
   assert.deepEqual(
     split.rows.toSorted((left, right) => String(left.turma).localeCompare(String(right.turma))),
@@ -608,20 +626,36 @@ void it("computes raw aggregates before joins and windows after aggregation", as
   assert.match(result.analysis!.formulas[0]!.formula, /variação percentual/u);
 });
 
+// Exercise the privacy of the axis alone too. A period on the projection would itself hide rows.
+async function unscopedProjection(
+  staffUser: ReturnType<typeof staff>,
+  raw: JsonValue,
+): Promise<CatalogResult> {
+  const request = validateFacts({ staffUser, client: "chat" }, raw);
+  assert.ok(request);
+  const rows = await readFacts({ db: db.$kysely, today, request: { ...request, period } });
+  return projectFacts(request, rows);
+}
 void it("keeps private student groups byte-identical to an empty database for the model", async () => {
   const input = {
     dataset: "recebiveis",
     groupBy: ["aluno"],
     measures: ["chamada.frequencia", "parcela.previsto"],
   };
-  const observe = async (expected: number): Promise<string> => {
+  const observe = async (expected: number, endToEnd: boolean): Promise<string> => {
     const store = memoryChatStore();
     const model = scriptedChatModel([
-      datasetStep({ groupBy: input.groupBy, measures: input.measures }, { input: 10, output: 5 }),
+      datasetStep(
+        { groupBy: input.groupBy, measures: input.measures, ...(endToEnd ? { period } : {}) },
+        { input: 10, output: 5, key: "fatos" },
+      ),
     ]);
     const views: string[] = [];
-    store.dataset = async ({ staffUser }, raw) => {
-      const result = await runDataset({ db, client: "chat", staffUser, now }, raw);
+    store.dataset = async ({ staffUser, onAggregate }, raw) => {
+      const session = { db, staffUser, client: "chat", now, onAggregate } as const;
+      const result = endToEnd
+        ? await runDataset(session, raw)
+        : await unscopedProjection(staffUser, raw);
       assert.equal(result.status, "ok");
       assert.equal(result.rows.length, expected);
       views.push(JSON.stringify(result.model));
@@ -637,9 +671,11 @@ void it("keeps private student groups byte-identical to an empty database for th
     return JSON.stringify([model.doStreamCalls, views]);
   };
   await cleanup();
-  const empty = await observe(0);
+  const empty = await observe(0, true);
+  const unscoped = await observe(0, false);
   await seed(4);
-  assert.equal(await observe(4), empty);
+  assert.equal(await observe(4, true), empty);
+  assert.equal(await observe(4, false), unscoped);
 });
 
 void it("keeps one-class aggregates identical across databases with different identities and notes", async () => {
@@ -691,4 +727,110 @@ void it("counts only events inside both inclusive semester boundaries", async ()
     start: "2020-02-12",
     end: "2020-06-15",
   });
+});
+
+async function assertClassAttributes(classId: string, stageId: string): Promise<void> {
+  const attributes = async (): Promise<Awaited<ReturnType<typeof run>>["rows"]> => {
+    const groupBy = [
+      "turma.professor",
+      "turma.estagio",
+      "turma.estagio.trilha",
+      "turma.semestre",
+      "turma.formato",
+      "turma.horario",
+    ];
+    const { rows } = await run({
+      dataset: "recebiveis",
+      period,
+      groupBy,
+      measures: ["parcela.previsto"],
+    });
+    assert.equal(
+      rows.reduce((sum, row) => sum + Number(row["parcela.previsto"]), 0),
+      1000,
+    );
+    return rows.toSorted(
+      (left, right) => Number(left["parcela.previsto"]) - Number(right["parcela.previsto"]),
+    );
+  };
+  const same = await attributes();
+  assert.equal(same.length, 1);
+  const { track } = await db.stage.findUniqueOrThrow({
+    where: { id: stageId },
+    include: { track: true },
+  });
+  const stage = await db.stage.create({
+    data: {
+      trackId: track.id,
+      name: TEST_PREFIX + "Segundo",
+      internalCode: "GRE64DASH2",
+      sequence: 2,
+    },
+  });
+  await db.class.update({
+    where: { id: classId },
+    data: { teacherId: OTHER_TEACHER.id, sharedStageId: stage.id, format: "ONLINE" },
+  });
+  const [mixed] = await attributes();
+  assert.equal(mixed?.["parcela.previsto"], 100);
+  assert.equal(mixed?.["turma.professor"], "Vários professores");
+  assert.equal(mixed?.["turma.professor_id"], "");
+  assert.equal(mixed?.["turma.estagio"], "Vários estágios");
+  assert.equal(mixed?.["turma.estagio.trilha"], track.name);
+  assert.equal(mixed?.["turma.formato"], "Vários formatos");
+  assert.equal(mixed?.["turma.semestre"], TEST_PREFIX + "2084.1");
+  assert.equal(mixed?.["turma.horario"], "Sem horário");
+  const otherTrack = await db.track.create({
+    data: { name: TEST_PREFIX + "Outra", productLineId: track.productLineId, status: "ACTIVE" },
+  });
+  await db.stage.update({ where: { id: stage.id }, data: { trackId: otherTrack.id } });
+  const [different] = await attributes();
+  assert.equal(different?.["turma.estagio.trilha"], "Várias trilhas");
+}
+
+void it("attributes late payment to the new class for cash and the class at maturity for collection", async () => {
+  const { orders, stageId, semesterId } = await seed(1);
+  const order = orders[0]!;
+  const studentId = order.studentIds[0]!;
+  const other = await seedClass({ stageId, semesterId, teacherId: TEACHER.id, code: "Destino" });
+  const transfer = new Date("2020-02-20");
+  await db.$transaction(async (tx) => {
+    await tx.pedagogicalProgress.updateMany({
+      where: { enrollment: { studentId } },
+      data: { endDate: transfer, endReason: "COMPLETED" },
+    });
+    await tx.enrollment.updateMany({
+      where: { studentId },
+      data: { exitDate: transfer, exitReason: "COMPLETED" },
+    });
+    await tx.enrollment.create({
+      data: {
+        studentId,
+        classId: other,
+        entryDate: transfer,
+        progressRecords: { create: { stageId, startDate: transfer } },
+      },
+    });
+    await tx.paymentEntry.updateMany({
+      where: { payerId: order.payerId },
+      data: { date: new Date("2020-03-01") },
+    });
+  });
+  const query = { dataset: "recebiveis", groupBy: ["mes", "turma"] };
+  const rate = await run({ ...query, period, measures: ["parcela.taxa_recebimento"] });
+  assert.deepEqual(
+    rate.rows.map((row) => [row.mes, row.turma, row["parcela.taxa_recebimento"]]),
+    [
+      ["2020-01", TEST_PREFIX + "Portal Fatos", 25],
+      ["2020-02", TEST_PREFIX + "Portal Fatos", 0],
+    ],
+  );
+  const cash = await run({
+    ...query,
+    period: { from: "2020-03", to: "2020-03" },
+    measures: ["pagamento.recebido"],
+  });
+  assert.deepEqual(cash.rows, [
+    { mes: "2020-03", turma: TEST_PREFIX + "Portal Destino", "pagamento.recebido": 25 },
+  ]);
 });

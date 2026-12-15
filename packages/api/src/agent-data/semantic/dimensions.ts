@@ -1,3 +1,4 @@
+import { noClass, multipleClasses, noStage, noTrack } from "./class-attributes.js";
 import { sql, type RawBuilder } from "kysely";
 import { terms, dimension } from "./definitions.js";
 export const classAttributes = [
@@ -148,7 +149,12 @@ export const format = dimension("formato", [
   "category",
   "Formato solicitado pelo interessado.",
 ]);
+export const paymentAxes = [
+  dimension("dia", ["Dia", "time", "Data civil do pagamento ou estorno em São Paulo"]),
+  dimension("metodo", ["Método", "category", "Meio do pagamento original"]),
+] as const;
 export const dimensions = [
+  ...paymentAxes,
   ...billingDimensions,
   ...renewal,
   ...books,
@@ -167,6 +173,8 @@ export const ageToday = sql<string>`
 `;
 export type FactDimension = (typeof dimensions)[number];
 export const keys = {
+  dia: sql<string>`to_char(event.day,'YYYY-MM-DD')`,
+  metodo: sql<string>`event.metodo`,
   campanha: sql<string>`event.campanha`,
   contrato_vence_na_virada: sql<string>`event.contrato_vence_na_virada`,
   semestre_alvo: sql<string>`event.semestre_alvo`,
@@ -181,7 +189,7 @@ export const keys = {
   docente_responsavel: sql<string>`event.docente_responsavel`,
   contrato: sql<string>`event.contrato`,
   entrada: sql<string>`case when date_trunc('month',event.created_at at time zone 'America/Sao_Paulo')=date_trunc('month',event.day::timestamp) then 'Neste mês' else 'Fora deste mês' end`,
-  situacao_turma: sql<string>`case when school.matches=0 then 'Sem turma' else 'Em turma' end`,
+  situacao_turma: sql<string>`case when school.matches=0 then ${sql.lit(noClass)} else 'Em turma' end`,
   horario: sql<string>`event.horario`,
   formato: sql<string>`event.formato`,
   mes: sql<string>`to_char(event.day,'YYYY-MM')`,
@@ -194,8 +202,8 @@ export const keys = {
   horario_turma: sql<string>`attributes.horario`,
   estagio_turma: sql<string>`attributes.estagio`,
   trilha_turma: sql<string>`attributes.trilha`,
-  estagio: sql<string>`coalesce(school.estagio,'Sem estágio')`,
-  trilha: sql<string>`coalesce(school.trilha,'Sem trilha')`,
+  estagio: sql<string>`coalesce(school.estagio,${sql.lit(noStage)})`,
+  trilha: sql<string>`coalesce(school.trilha,${sql.lit(noTrack)})`,
   faixa_etaria: sql<string>`
     case when student.birth_date is null or school.start_date is null then 'Idade não informada'
     when age(school.start_date,student.birth_date)<interval '12 years' then 'Até 11 anos'
@@ -223,7 +231,7 @@ export function classAtDate(
 }> {
   return sql`
     select count(*)::int matches, array_agg(distinct c.id) class_ids,
-    case count(distinct c.id) when 0 then 'Sem turma' when 1 then min(c.id::text) else 'Várias turmas' end turma,
+    case count(distinct c.id) when 0 then ${sql.lit(noClass)} when 1 then min(c.id::text) else ${sql.lit(multipleClasses)} end turma,
     case when count(*)=1 then min(p.start_date) end start_date,
     case when count(*)=1 then min(stage.id::text) end stage_id,
     case when count(*)=1 then min(track.id::text) end track_id,

@@ -15,7 +15,7 @@ void it("normalizes inclusive Portuguese and ISO ranges and resolves the school 
   assert.match(rejection("invalid_period").message, /from.*to/u);
 });
 void it("uses the last completed school semester down to its inclusive days", async () => {
-  const { datasetPlan } = await import("../../src/chat/dataset.js");
+  const { datasetPlan, consultDataset } = await import("../../src/chat/dataset.js");
   const { memoryChatStore } = await import("../support/chat-test-support.js");
   const { staff } = await import("../support/catalog-probes.js");
   const store = memoryChatStore();
@@ -36,5 +36,17 @@ void it("uses the last completed school semester down to its inclusive days", as
     startedAt: new Date("2026-12-14T15:00:00Z"),
   });
   assert.deepEqual(await plan.period!("último semestre", true), { semester: "2026.1" });
-  assert.deepEqual(await plan.period!("último semestre"), { from: "2026-02-12", to: "2026-06-15" });
+  const period = await plan.period!("último semestre");
+  assert.deepEqual(period, { from: "2026-02-12", to: "2026-06-15" });
+  await consultDataset(plan, {
+    input: {
+      dataset: "recebiveis",
+      period,
+      measures: ["parcela.previsto"],
+      groupBy: ["inexistente"],
+    },
+    calls: [],
+    simulate: false,
+  });
+  assert.equal(plan.rejected, undefined, "calendar lookup already read the database");
 });

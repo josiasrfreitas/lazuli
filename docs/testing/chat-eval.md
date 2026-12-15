@@ -19,9 +19,9 @@ ou toda a campanha indicada. Os meses de cobrança são os de vencimento.
 São 60 bases, das quais 20 recebem duas variantes cada. As famílias permanecem inteiras
 em desenvolvimento (70) ou reserva (30). Use somente desenvolvimento para ajustar ferramentas
 e instruções. O repositório é público, portanto a separação é metodológica. Seis casos ativos exigem recusa ou
-esclarecimento pertinente. As questões q040 e q041 estão suspensas por `requiresReceived`
-até a integração da medida de caixa e a revisão dos pedidos e gabaritos. Seu comportamento
-anterior de recusa não entra nas métricas. A campanha tem 222 elegíveis, com 12 confirmações,
+esclarecimento pertinente. As 100 perguntas estão ativas. As questões q040 e q041
+usam SQL independente para descontar cancelamentos na data original e devoluções no dia
+da devolução. O método é o da entrada original. A campanha tem 222 elegíveis, com 12 confirmações,
 209 pendências e uma desistência formal adicionada exclusivamente na carga de avaliação.
 
 Sem qualificação, semestre é o período letivo cadastrado em `Period` (tabela `Semester`).
@@ -103,8 +103,9 @@ tem relatório próprio e depende das 20 perguntas a fornecer pela escola.
 
 ## Interpretação
 
-- **Pedido** compara fatos, eixos e caminhos, medidas, expressões, filtros e meses com
-  cada interpretação de `accepted`. Aliases aceitos devem preservar o sentido e o resultado.
+- **Pedido** compara fatos, eixos e caminhos, medidas, expressões, filtros e períodos com
+  cada interpretação de `accepted`. Uma rejeição estrutural seguida da única leitura aceita
+  mantém as duas chamadas na auditoria e avalia o pedido corrigido. Aliases aceitos devem preservar o sentido e o resultado.
 - **Execução** compara multiconjuntos de linhas, mantendo dimensões, repetições e nulos.
   Contagens exigem inteiros exatos. Valores monetários e frequência são comparados após
   arredondamento a duas casas e variações a seis, com empates afastados de zero. A comparação por execução segue a prática do

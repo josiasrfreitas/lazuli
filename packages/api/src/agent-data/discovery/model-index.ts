@@ -81,7 +81,7 @@ export function factIndex(access: StaffUser): string {
       pathsFor(axes.map((axis) => axis.name)).join(", "),
     ...(axes.some((axis) => axis.name === "turma")
       ? [
-          "turma (código) → " +
+          "turma (nome do portal na interface) → " +
             classAttributes.map((axis) => axis.name).join(", ") +
             ". Professor local: use groupBy ['professor'] e form table.",
         ]
@@ -89,6 +89,11 @@ export function factIndex(access: StaffUser): string {
     ...fields.map(
       (metric) => metric.name + ":" + metric.unit + " " + metric.description.split(". ")[0],
     ),
+    ...(fields.some((metric) => metric.name === "pagamento.recebido")
+      ? [
+          "Entradas no caixa: pagamento.recebido por movimento (mes, metodo). Previsto: parcela.previsto por vencimento. Taxa de recebimento: parcela.taxa_recebimento, nunca divida caixa por previsto.",
+        ]
+      : []),
     ...(fields.some((metric) => metric.name === "parcela.ticket")
       ? [
           'Receita e ticket médio por turma: groupBy ["turma"], measures ["parcela.previsto","parcela.ticket"], form "table". Sem limit ou period, salvo pedido explícito.',
