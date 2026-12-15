@@ -171,11 +171,23 @@ export function pedagogyFor(scenario: Scenario, ppt: boolean): Pedagogy {
       ]),
       followUp: MANY,
     };
-  if (scenario === "recente")
+  if (scenario === "saudavel")
+    return {
+      ...base,
+      lessons: lessons("pppppppapppppppppppp"),
+      grades: solo([
+        [82, 88, 74],
+        [78, 84, 71],
+        [80, 86, 78],
+        [94, 96, 85],
+      ]),
+      followUp: OCCURRENCES.slice(1),
+    };
+  if (scenario === "recente" || scenario === "sem-dados")
     return {
       ...base,
       enrollment: { ...base.enrollment, since: "08/12/2026" },
-      lessons: lessons("p"),
+      lessons: lessons(scenario === "recente" ? "p" : ""),
       grades: solo([
         [null, null, null],
         [null, null, null],
@@ -185,8 +197,8 @@ export function pedagogyFor(scenario: Scenario, ppt: boolean): Pedagogy {
       stage: {
         ...STAGE,
         previous: [],
-        given: 1,
-        remaining: 31,
+        given: scenario === "recente" ? 1 : 0,
+        remaining: scenario === "recente" ? 31 : 32,
         latest: null,
         endsOn: "08/04/2027",
       },

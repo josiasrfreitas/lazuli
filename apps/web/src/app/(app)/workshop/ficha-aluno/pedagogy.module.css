@@ -19,7 +19,6 @@
   flex: 1 1 16rem;
 }
 .enrollment strong {
-  margin-inline-end: 0.5rem;
   color: var(--heading);
   font-size: var(--lz-text-panel-title);
   font-weight: 600;

@@ -2,11 +2,13 @@
 import { useState, type ReactElement } from "react";
 import { GraduationCap } from "lucide-react";
 import { Button, InlineSkeleton } from "@lazuli/ui";
+import type { StudentHealthIndicator } from "@lazuli/domain";
 import { CardFrame, CardLoading } from "~/features/analytics/card-frame";
 import cards from "~/features/analytics/cards.module.css";
 import motion from "~/features/catalog-blocks/motion.module.css";
 import type { Scenario } from "./model";
 import { AttendanceBody, EvolutionBody, GradesBody, StageBody } from "./pedagogy-charts";
+import { ScoreCard } from "./score-card";
 import { PedagogyDialogs, type PedagogyDialog } from "./pedagogy-dialogs";
 import { FollowUpSection, type FollowUpActions } from "./pedagogy-follow-up";
 import { pedagogyFor, type Pedagogy } from "./pedagogy-model";
@@ -134,6 +136,16 @@ function AnalyticsCard({
 
 /** Follow-up folded into one line, then the same analytics board as the Início. */
 function Board({ data, loading, open, follow }: LayoutProps): ReactElement {
+  const [following, setFollowing] = useState(false);
+  const inspect = (key: StudentHealthIndicator): void => {
+    const byRecord = key === "occurrences" || key === "interventions";
+    if (byRecord) setFollowing(true);
+    const target = document.querySelector<HTMLElement>(
+      byRecord ? "#acompanhamento button" : `[data-card="${key}"] footer button`,
+    );
+    target?.focus({ preventScroll: true });
+    target?.closest("section")?.scrollIntoView({ block: "center" });
+  };
   return (
     <>
       {loading ? (
@@ -142,12 +154,20 @@ function Board({ data, loading, open, follow }: LayoutProps): ReactElement {
           <InlineSkeleton className="h-3 w-96 max-w-full" />
         </div>
       ) : (
-        <FollowUpSection entries={data.followUp} initialOpen={false} {...follow} />
+        <FollowUpSection
+          entries={data.followUp}
+          open={following}
+          onToggle={setFollowing}
+          {...follow}
+        />
       )}
       <div className={cards.board}>
         <div className={`${cards.grid} ${motion.stagger}`}>
+          <div className={cards.slot} data-span="2">
+            <ScoreCard {...{ data, loading }} onInspect={inspect} />
+          </div>
           {(["attendance", "grades", "evolution", "stage"] as const).map((id) => (
-            <div key={id} className={cards.slot}>
+            <div key={id} className={cards.slot} data-card={id}>
               <AnalyticsCard {...{ id, data, loading, open }} />
             </div>
           ))}

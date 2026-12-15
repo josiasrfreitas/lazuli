@@ -235,7 +235,7 @@ function ChargesHeader({
         <p>{empty ? "Nenhuma cobrança ainda." : "Livros agrupados e, abaixo, as mensalidades."}</p>
       </div>
       <div className={styles.chargesTools}>
-        <FinanceActions {...{ contracts, onSell }} />
+        {contracts.length > 0 && <FinanceActions {...{ contracts, onSell }} />}
         {filter}
       </div>
     </div>
@@ -272,7 +272,7 @@ function SituationFilter({
 
 const ACTIONS_TRIGGER_ID = "student-charge-actions";
 
-/** Without a contract only the sale is left; it stays in the menu so it is always found here. */
+/** Only with a contract: the server sells a book inside one. */
 function FinanceActions({
   contracts,
   onSell,
@@ -282,7 +282,7 @@ function FinanceActions({
 }): ReactElement {
   const actions: { key: string; label: string; icon: LucideIcon; onSelect?: () => void }[] = [
     { key: "sell", label: "Vender livro", icon: BookPlus, onSelect: onSell },
-    ...(contracts.length > 0 ? contractActions(contracts) : []),
+    ...contractActions(contracts),
   ];
   return (
     <Popover>
@@ -360,9 +360,7 @@ function NoContract(): ReactElement {
       <FileText aria-hidden="true" strokeWidth={1.5} />
       <div>
         <h2>Sem contrato vigente</h2>
-        <p>
-          As mensalidades começam com o contrato. Para vender um livro antes dele, use Outras ações.
-        </p>
+        <p>As mensalidades e os livros começam com o contrato.</p>
       </div>
       <Button size="sm">Criar contrato</Button>
     </section>

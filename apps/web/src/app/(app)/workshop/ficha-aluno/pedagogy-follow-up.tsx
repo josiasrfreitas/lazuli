@@ -52,14 +52,18 @@ export function FollowUpButtons({
 /** Full-width section: closed it answers "is there anything open?", opened it lists and filters. */
 export function FollowUpSection({
   entries,
-  initialOpen,
+  open,
+  onToggle,
   ...actions
-}: FollowUpActions & { entries: FollowUpEntry[]; initialOpen: boolean }): ReactElement {
-  const [open, setOpen] = useState(initialOpen);
+}: FollowUpActions & {
+  entries: FollowUpEntry[];
+  open: boolean;
+  onToggle: (open: boolean) => void;
+}): ReactElement {
   const panelId = useId();
   const empty = entries.length === 0;
   return (
-    <section className={styles.follow} aria-labelledby={`${panelId}-title`}>
+    <section id="acompanhamento" className={styles.follow} aria-labelledby={`${panelId}-title`}>
       <div className={styles.followHeader}>
         <button
           type="button"
@@ -67,7 +71,7 @@ export function FollowUpSection({
           aria-expanded={empty ? undefined : open}
           aria-controls={empty ? undefined : panelId}
           disabled={empty}
-          onClick={() => setOpen(!open)}
+          onClick={() => onToggle(!open)}
         >
           <MessageSquareWarning aria-hidden="true" />
           <span>
