@@ -176,3 +176,17 @@ ao desenvolvimento. Os identificadores q101–q120 continuam exclusivos de `--st
 Com `--dev`, a execução reúne os dois conjuntos de desenvolvimento. Para conferir a
 reprodução de todas as notas sem expor as tentativas reservadas, use `replay-summary arquivo.jsonl`
 e confira o total de tentativas e divergências.
+
+### Montagem de resultados
+
+O seletor isolado `--dev-compose` usa apenas as 15 famílias q201 a q215. Em `verify`,
+obter as linhas esperadas diretamente do SQL versionado na base de avaliação validada.
+A nota compara as colunas pela posição, exige a ordem das linhas nos rankings e verifica
+que a reorganização do histórico não fez outra leitura. A pergunta de apelido exige que
+o nome original continue visível. O replay deste conjunto também requer a base de avaliação.
+
+Em `live openai gpt-6-luna --dev-compose --usd=5`, somente após autorização, o cálculo
+de custo inclui o julgamento de fundamentação. São duas rodadas de três tentativas por
+família sob um teto compartilhado. Relatar primeiro as respostas julgadas sem fundamento
+e em separado as não julgadas e a exatidão dos dados. O conjunto selado será fornecido
+por autor independente antes da rodada paga.

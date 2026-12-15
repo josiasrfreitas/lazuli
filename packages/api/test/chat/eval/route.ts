@@ -30,6 +30,7 @@ type Data = {
   period?: AppliedPeriod;
   code?: Audit["codes"][number];
   rows?: Row[];
+  columns?: { label: string }[];
   analysis?: {
     form?: string;
     truncated: boolean;
@@ -137,6 +138,9 @@ export function conversation(options: Options): (question: string) => Promise<Tu
     const answer: Answer = {
       plan,
       ...inspect(results, record),
+      renamed: results
+        .at(-1)
+        ?.columns?.some((field) => /^Restante \(Saldo cobrável\)$/iu.test(field.label)),
       visibleForecast: results[0]?.analysis?.measures.some(
         (field) => field.name === "parcela.previsto",
       ),

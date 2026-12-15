@@ -141,6 +141,7 @@ function mismatch(
   return same(filters(expected), filters(actual)) ? null : "wrong filter";
 }
 export type Answer = {
+  renamed?: boolean | undefined;
   visibleForecast?: boolean | undefined;
   audit?: Audit | undefined;
   judge?: Judgment | undefined;
@@ -247,6 +248,7 @@ function finalGrade(
   return response.reply !== "empty" && outcome === "correct" ? "partial" : outcome;
 }
 export function gradeEvidence(scenario: Question, response: Evidence): Grade {
+  if (scenario.category === "compose") return gradeComposition(scenario, response);
   if (scenario.behavior !== "answer") return gradeNonNumeric(scenario, response);
   return gradeNumeric(scenario, response);
 }
@@ -324,4 +326,43 @@ function comparableResult(
   const call = response.audit?.calls[0];
   if (call && call.toolName !== "recebiveis" && (issue || call.outcome !== "ok")) return false;
   return resultMatches(scenario, response);
+}
+
+const sortedCases = new Set(["q203", "q207", "q208", "q215"]);
+export function positionalRows(scenario: Question, rows: Row[]): Row[] {
+  const names = Object.keys(scenario.rows[0] ?? {});
+  return rows.map((row) => {
+    const values = Object.values(row);
+    if (values.length !== names.length) return {};
+    return Object.fromEntries(names.map((name, index) => [name, values[index]!]));
+  });
+}
+function gradeComposition(scenario: Question, response: Evidence): Grade {
+  const calls = response.audit?.calls ?? [];
+  const request =
+    !response.rejected &&
+    !response.failed &&
+    !response.truncated &&
+    calls.some((call) => call.outcome === "ok" && call.toolName === "compor") &&
+    (!scenario.first || calls.every((call) => call.toolName === "compor"));
+  const rows = positionalRows(scenario, response.rows);
+  const result =
+    scenario.rows.length > 0 &&
+    equalRows(scenario.rows, rows) &&
+    (!sortedCases.has(scenario.id) ||
+      scenario.rows.every((row, index) => equalRow(row, rows[index]!)));
+  const presentation =
+    response.form === "table" && (scenario.id !== "q214" || response.renamed === true);
+  const causes = [
+    ...(!request ? ["composition missing or unexpected read"] : []),
+    ...(!result ? ["SQL or order mismatch"] : []),
+    ...(!presentation ? ["presentation mismatch"] : []),
+  ];
+  return {
+    request,
+    result,
+    presentation,
+    causes,
+    grade: response.failed ? "failed" : status(request, { result, presentation }),
+  };
 }
