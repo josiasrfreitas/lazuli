@@ -169,7 +169,9 @@ export const CANNED: CannedReads = {
   "dashboard.teachingActivity": () => [
     { name: "A", active: 5, capacity: 9, pending: 2, present: 15, marked: 20 },
   ],
-  "dashboard.placementDemand": () => [{ stage: "E1", format: null, waiting: 4, seats: 0 }],
+  "dashboard.placementDemand": () => [
+    { semesterName: "2084.1", stage: "E1", format: null, waiting: 4, seats: 0 },
+  ],
   "dashboard.schoolRetention": () => ({
     periods: [{ name: "2026.1", base: 7, lost: 1 }],
     renewal: { eligible: 4, renewed: 3, declined: 1 },
