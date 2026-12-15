@@ -46,3 +46,10 @@ export function SourcedText({ text, sources }: Sources): ReactElement {
     </p>
   );
 }
+
+export function sourcedText(message: ChatUIMessage, text: string): ReactElement | null {
+  const source = message.parts.find(
+    (entry) => entry.type === "data-sources" && text.startsWith(entry.data.text),
+  );
+  return source?.type === "data-sources" ? <SourcedText {...source.data} text={text} /> : null;
+}
