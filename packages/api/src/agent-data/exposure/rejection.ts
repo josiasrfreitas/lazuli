@@ -123,7 +123,12 @@ function unknownAxis(
   const options = new Intl.ListFormat("pt-BR", { type: "disjunction" }).format(labels);
   return {
     ...issue,
-    retryMessage: issue.message,
+    retryMessage:
+      issue.message +
+      " Não repita o par inválido. Se o eixo define a pergunta, troque a medida e o fato, preservando o eixo." +
+      (allowed.some((axis) => axis.name === "campanha")
+        ? " Para rematrícula use rematricula.alunos com campanha, nunca aluno.total."
+        : ""),
     message: options
       ? "Agrupamento indisponível. Nesta consulta você pode agrupar por " + options + "."
       : "Agrupamento indisponível nesta consulta.",

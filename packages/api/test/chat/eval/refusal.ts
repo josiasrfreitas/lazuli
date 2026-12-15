@@ -41,6 +41,7 @@ export const auditSchema = z.strictObject({
   ),
   calls: z.array(
     z.strictObject({
+      reformulated: z.literal(true).optional(),
       toolName: z.string(),
       outcome: z.enum(["denied", "error", "ok"]),
       dataClass: z.string().nullable(),

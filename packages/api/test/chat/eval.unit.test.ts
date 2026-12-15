@@ -92,3 +92,31 @@ void it("preserva divergências gravadas e exige três acertos", async () => {
   assert.equal(stats["passAt1"], 1);
   assert.equal(stats["passPower3"], 0);
 });
+
+void it("compara meses civis completos sem aceitar outros cortes, grupos ou totais", () => {
+  const measures = ["chamada.presencas"];
+  const rows = [{ "chamada.presencas": 3 }];
+  const plan = { measures, groupBy: [], period: { from: "2024-02", to: "2024-02" } };
+  const scenario = { ...cases[0]!, facts: ["chamada"], accepted: [plan], forms: ["number"], rows };
+  const answer = {
+    rows,
+    form: "number",
+    text: "",
+    failed: false,
+    truncated: false,
+    rejected: false,
+    plan: { ...plan, period: { from: "2024-02-01", to: "2024-02-29" } },
+  };
+  assert.equal(grade(scenario, answer).grade, "correct");
+  for (const to of ["2024-02-28", "2024-03-01", "2024-02-30"])
+    assert.equal(
+      grade(scenario, { ...answer, plan: { ...plan, period: { ...answer.plan.period, to } } })
+        .request,
+      false,
+    );
+  assert.equal(grade(scenario, { ...answer, rows: [{ "chamada.presencas": 4 }] }).result, false);
+  assert.equal(
+    grade(scenario, { ...answer, plan: { ...answer.plan, groupBy: ["mes"] } }).request,
+    false,
+  );
+});

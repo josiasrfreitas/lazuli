@@ -152,11 +152,39 @@ async function overdueTotals(): Promise<{
   };
 }
 
+async function comparePosition(): Promise<void> {
+  const [snapshot] = await fixed("posicao_recebiveis");
+  const positionBands = await run({ ...debt, groupBy: ["faixa_posicao"] });
+  for (const [label, key] of [
+    ["1 a 7 dias", "dias_1_7"],
+    ["8 a 29 dias", "dias_8_29"],
+    ["30 dias ou mais", "dias_30_mais"],
+  ] as const) {
+    assert.equal(
+      positionBands.rows.find((row) => row.faixa_posicao === label)?.["parcela.saldo"] ?? 0,
+      snapshot?.[key],
+    );
+  }
+}
+async function compareAging(): Promise<void> {
+  const aging = await fixed("atraso_por_faixa");
+  const bands = await run({ ...debt, groupBy: ["faixa_atraso"] });
+  for (const row of aging) {
+    const band = bands.rows.find((item) => item.faixa_atraso === row.faixa);
+    assert.equal(band?.["parcela.saldo"] ?? 0, row.saldo);
+    assert.equal(band?.["parcela.parcelas"] ?? 0, row.parcelas);
+  }
+}
 void it("reconciles parcelas_vencidas, saldo_vencido, posicao_recebiveis and receita_mensal", async () => {
   await cleanup();
   const before = await overdueTotals();
   const { orders } = await seed();
   const afterSeed = await overdueTotals();
+  await comparePosition();
+  await compareAging();
+  assert.equal(afterSeed.amount, afterSeed.listedAmount);
+  assert.equal(afterSeed.count, afterSeed.listed);
+  assert.equal(afterSeed.amount, afterSeed.position);
   assert.deepEqual(afterSeed, {
     ...before,
     amount: before.amount + 975,
@@ -175,6 +203,17 @@ void it("reconciles parcelas_vencidas, saldo_vencido, posicao_recebiveis and rec
     { saldo: afterSeed.amount, parcelas: afterSeed.count, pagadores: afterSeed.payers },
   ]);
   const monthly = await fixed("receita_mensal", { period });
+  const payments = await run({
+    dataset: "recebiveis",
+    period,
+    groupBy: ["mes"],
+    measures: ["pagamento.recebido"],
+  });
+  for (const row of monthly)
+    assert.equal(
+      payments.rows.find((item) => item.mes === row.mes)?.["pagamento.recebido"] ?? 0,
+      row.recebido,
+    );
   const oldSeries = await run({
     dataset: "recebiveis",
     period,
@@ -263,6 +302,23 @@ void it("reconciles confirmed marks with frequencia_turma and frequencia_semanal
     ["frequencia_semanal", "faixa_etaria"],
   ] as const) {
     const weekly = await fixed(key, key === "frequencia_turma" ? { filters: { ano: "2020" } } : {});
+    if (key === "frequencia_turma") {
+      const byWeek = await run({
+        dataset: "recebiveis",
+        period,
+        measures,
+        groupBy: ["turma", "semana"],
+      });
+      assert.deepEqual(
+        byWeek.rows.map((row) => [
+          row.turma,
+          row.semana,
+          row["chamada.presencas"],
+          row["chamada.marcacoes"],
+        ]),
+        weekly.map((row) => [row.turma, row.semana, row.presencas, row.marcacoes]),
+      );
+    }
     const present = weekly.reduce((sum, row) => sum + Number(row.presencas), 0);
     const marked = weekly.reduce((sum, row) => sum + Number(row.marcacoes), 0);
     const { rows } = await run({ dataset: "recebiveis", period, measures, groupBy: [dimension] });

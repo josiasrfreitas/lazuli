@@ -1,3 +1,4 @@
+import { calendarMonths } from "../../../src/agent-data/index.js";
 import { monthRange } from "@lazuli/validators";
 import {
   acceptedRead,
@@ -116,6 +117,9 @@ export function equalRows(expected: Row[], actual: Row[]): boolean {
 function same(left: string[], right: string[]): boolean {
   return isDeepStrictEqual(left.toSorted(), right.toSorted());
 }
+function normalizedPeriod({ period }: Plan): Plan["period"] {
+  return period && calendarMonths(period);
+}
 function mismatch(
   { scenario, expected }: { scenario: Question; expected: Plan },
   actual: Plan,
@@ -128,7 +132,8 @@ function mismatch(
     !isDeepStrictEqual(expected.expressions ?? [], actual.expressions ?? [])
   )
     return "wrong measure";
-  if (!isDeepStrictEqual(expected.period, actual.period)) return "wrong period";
+  if (!isDeepStrictEqual(normalizedPeriod(expected), normalizedPeriod(actual)))
+    return "wrong period";
   const filters = (plan: Plan): string[] =>
     (plan.filters ?? []).map(({ column, operator, value }) =>
       JSON.stringify([column, operator, value]),

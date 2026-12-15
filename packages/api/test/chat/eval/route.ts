@@ -147,6 +147,7 @@ function audit(results: Data[], record?: RecordRun): Audit {
         toolName,
         outcome,
         dataClass,
+        ...(raw["reformulated"] === true ? { reformulated: true as const } : {}),
         measures: fields(raw["measures"]),
         groupBy: fields(raw["groupBy"]),
         filters: fields(raw["filters"]),

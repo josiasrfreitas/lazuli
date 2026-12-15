@@ -153,7 +153,22 @@ export const paymentAxes = [
   dimension("dia", ["Dia", "time", "Data civil do pagamento ou estorno em São Paulo"]),
   dimension("metodo", ["Método", "category", "Meio do pagamento original"]),
 ] as const;
+export const week = dimension("semana", ["Semana", "time", "Segunda-feira da semana da chamada"]);
+export const aging = [
+  dimension("faixa_atraso", [
+    "Faixa de atraso",
+    "category",
+    "Dias em atraso até 30, 60, 90 ou mais",
+  ]),
+  dimension("faixa_posicao", [
+    "Faixa da posição",
+    "category",
+    "Dias em atraso de 1 a 7, 8 a 29 ou 30 e mais",
+  ]),
+] as const;
 export const dimensions = [
+  week,
+  ...aging,
   ...paymentAxes,
   ...billingDimensions,
   ...renewal,
@@ -173,6 +188,9 @@ export const ageToday = sql<string>`
 `;
 export type FactDimension = (typeof dimensions)[number];
 export const keys = {
+  semana: sql<string>`date_trunc('week',event.day)::date::text`,
+  faixa_atraso: sql<string>`case when event.situacao <> 'OVERDUE' then 'Sem atraso' when event.dias <= 30 then '1–30 dias' when event.dias <= 60 then '31–60 dias' when event.dias <= 90 then '61–90 dias' else 'Mais de 90 dias' end`,
+  faixa_posicao: sql<string>`case when event.situacao <> 'OVERDUE' then 'Sem atraso' when event.dias <= 7 then '1 a 7 dias' when event.dias < 30 then '8 a 29 dias' else '30 dias ou mais' end`,
   dia: sql<string>`to_char(event.day,'YYYY-MM-DD')`,
   metodo: sql<string>`event.metodo`,
   campanha: sql<string>`event.campanha`,
