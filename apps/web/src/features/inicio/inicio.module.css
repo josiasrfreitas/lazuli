@@ -52,16 +52,29 @@
    transition (`use-chat-session.ts`), which does not run under reduced motion. */
 .composer {
   flex: none;
-  view-transition-name: inicio-composer;
+  /* Through a variable: a name written here directly would be scoped by the CSS module. */
+  --inicio-composer-transition: inicio-composer;
+  view-transition-name: var(--inicio-composer-transition);
 }
 
 :global(::view-transition-group(inicio-composer)) {
+  overflow: clip;
+  /* Room for the focus ring. */
+  overflow-clip-margin: 4px;
   animation-duration: var(--lz-duration-slow);
   animation-timing-function: var(--lz-ease-standard);
 }
 
-/* The box changes height, not its text: each picture keeps its size, clipped to the box. */
-:global(::view-transition-old(inicio-composer)),
+/*
+ * The box changes height, not its text: each picture keeps its size, clipped to the box. Two
+ * rules on purpose: the compiler turns a selector list into `:is()`, which pseudo-elements void.
+ */
+:global(::view-transition-old(inicio-composer)) {
+  height: 100%;
+  object-fit: none;
+  object-position: left bottom;
+}
+
 :global(::view-transition-new(inicio-composer)) {
   height: 100%;
   object-fit: none;
