@@ -497,7 +497,7 @@ function SalePreview({ lines }: { lines: SaleLine[] }): ReactElement | null {
     <ol className={styles.preview} aria-label={copyPt.chargesThatWillBeCreated}>
       {lines.map((line) => (
         <li key={line.number}>
-          <span>{formatMessage(copyPt.formatCountOf, line.number, lines.length)}</span>
+          <span>{formatMessage(copyPt.formatOf3, line.number, lines.length)}</span>
           <span>{formatDateOnlyBR(line.dueDate)}</span>
           <strong>{money(line.cents)}</strong>
         </li>

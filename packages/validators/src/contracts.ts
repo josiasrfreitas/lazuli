@@ -220,7 +220,10 @@ type PlannedBook = {
 
 function booksMatchContract(books: readonly PlannedBook[]): boolean {
   const stageIds = books.flatMap(({ stageId }) => (stageId ? [stageId] : []));
-  return new Set(stageIds).size === stageIds.length && books.every(bookMatchesAcquisition);
+  return (
+    new Set(stageIds).size === stageIds.length &&
+    books.every((book) => bookMatchesAcquisition(book))
+  );
 }
 
 function bookMatchesAcquisition(book: PlannedBook): boolean {
@@ -324,6 +327,8 @@ export const createMonthlyContractInputSchema = z
         path: ["books"],
         message: "Confira a ordem dos vencimentos e a vigência do contrato.",
       });
+  })
+  .superRefine((input, context) => {
     if (input.books && (input.material || !booksMatchContract(input.books))) {
       context.addIssue({
         code: "custom",

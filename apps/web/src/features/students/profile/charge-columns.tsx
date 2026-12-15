@@ -56,7 +56,7 @@ function installmentCell({ sequenceNumber, scheduleTotal }: FinanceRow): ReactEl
     <span className="font-medium">
       {scheduleTotal === 1
         ? copyPt.upfront
-        : formatMessage(copyPt.formatCountOf, sequenceNumber, scheduleTotal)}
+        : formatMessage(copyPt.formatOf3, sequenceNumber, scheduleTotal)}
     </span>
   );
 }

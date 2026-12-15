@@ -13,6 +13,8 @@ import {
 } from "~/features/pedagogical-follow-up/follow-up-panel";
 import { PedagogyLoading } from "./student-loading";
 import { EnrollmentHistory } from "./student-history";
+import { OccurrenceClassContext } from "~/features/pedagogical-follow-up/occurrence-class";
+import { classOutsideHeader } from "./pedagogy/stage-model";
 import { PedagogyPanel } from "./pedagogy/pedagogy-panel";
 import { ContractTerminationNotice } from "./contract-termination-notice";
 import { StudentChooseClass } from "./student-choose-class";
@@ -35,7 +37,12 @@ export function StudentPedagogySection(props: PedagogyProps): ReactElement {
 
 function StudentPedagogyWithQuery(props: PedagogyProps): ReactElement {
   const query = useStudentPedagogy(props.profile.id);
-  return <StudentPedagogyContent {...props} query={query} />;
+  const enrollments = query.data?.enrollments ?? [];
+  return (
+    <OccurrenceClassContext value={({ id }) => classOutsideHeader(enrollments, id)}>
+      <StudentPedagogyContent {...props} query={query} />
+    </OccurrenceClassContext>
+  );
 }
 
 function StudentPedagogyContent(

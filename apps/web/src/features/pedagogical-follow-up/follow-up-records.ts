@@ -94,12 +94,10 @@ export function followUpSummary(records: readonly FollowUpRecord[], today: strin
   const [latest] = newestFirst(occurrences);
   if (!latest)
     return interventions > 0
-      ? `${copyPt.noIncidentYet} · ${interventionCount(interventions)}`
-      : copyPt.noIncidentYet;
+      ? `${copyPt.noIncidentsRecorded} · ${interventionCount(interventions)}`
+      : copyPt.noIncidentsRecorded;
   return [
-    open === 0
-      ? copyPt.noneStillOpen
-      : formatMessage(copyPt.formatOpenOf, open, occurrences.length),
+    open === 0 ? copyPt.noneOpen : formatMessage(copyPt.formatOpenOf, open, occurrences.length),
     interventionCount(interventions),
     latestText(latest, today),
   ].join(" · ");

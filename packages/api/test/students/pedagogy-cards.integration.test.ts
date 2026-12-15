@@ -124,13 +124,15 @@ void it("shows the class average only with four graded classmates and never thei
   await grade(await idOf("Bruno Low"), 50);
   await grade(await joinClass("Joana Extra"), 60);
   await grade(await joinClass("Karina Extra"), 70);
-  const few = (await cardsOf("Ana Attend")).stages[0]!.grades;
+  const early = await cardsOf("Ana Attend");
+  const few = early.stages[0]!.grades;
   assert.equal(few.average, 90);
   assert.equal(few.classAverage, null);
   assert.equal(few.withoutClass, "FEW_CLASSMATES");
 
   await grade(await joinClass("Lucas Extra"), 80);
-  const { grades } = (await cardsOf("Ana Attend")).stages[0]!;
+  const cards = await cardsOf("Ana Attend");
+  const { grades } = cards.stages[0]!;
   // (90 + 50 + 60 + 70 + 80) / 5
   assert.equal(grades.classAverage, 70);
   assert.equal(grades.withoutClass, null);
@@ -163,17 +165,20 @@ void it("does not count a classmate who has left the class", async () => {
       data: { exitDate: new Date("2044-04-01"), exitReason: "DROPPED" },
     });
   });
-  const { grades } = (await cardsOf("Ana Attend")).stages[0]!;
+  const cards = await cardsOf("Ana Attend");
+  const { grades } = cards.stages[0]!;
   assert.equal(grades.classAverage, null);
   assert.equal(grades.withoutClass, "FEW_CLASSMATES");
 });
 
 void it("answers empty cards before the first lesson, and no stage without an enrollment", async () => {
-  const { attendance, grades } = (await cardsOf("Carla NoData")).stages[0]!;
+  const cards = await cardsOf("Carla NoData");
+  const { attendance, grades } = cards.stages[0]!;
   assert.equal(attendance.progress.percent, null);
   assert.deepEqual(attendance.lessons, []);
   assert.deepEqual(attendance.months, []);
   assert.equal(grades.average, null);
   assert.equal(grades.withoutClass, null);
-  assert.deepEqual((await cardsOf("Davi NoClass")).stages, []);
+  const unenrolled = await cardsOf("Davi NoClass");
+  assert.deepEqual(unenrolled.stages, []);
 });

@@ -159,7 +159,7 @@ function StageNumbers({ reading }: { reading: StageReading | undefined }): React
             lead
             label={copyPt.lessonsGiven}
             value={reading.given}
-            format={(value) => formatMessage(copyPt.formatCountOf, Math.round(value), total)}
+            format={(value) => formatMessage(copyPt.formatOf3, Math.round(value), total)}
             detail={formatMessage(copyPt.formatExpectedEnd, formatDateOnlyBR(reading.endsOn))}
           />
         ) : (

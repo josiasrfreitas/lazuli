@@ -60,9 +60,9 @@ function EnrollmentText({ enrollment, today, studentId }: Props): ReactElement {
   const { teacher, scheduleType, format } = enrollment.class;
   const details = [
     format === "ONLINE" ? copyPt.online : null,
-    formatMessage(copyPt.formatEnrolledSince, formatDateOnlyBR(enrollment.entryDate)),
+    formatMessage(copyPt.formatSince3, formatDateOnlyBR(enrollment.entryDate)),
     enrollment.exitDate &&
-      formatMessage(copyPt.formatEnrolledUntil, formatDateOnlyBR(enrollment.exitDate)),
+      formatMessage(copyPt.formatUntil2, formatDateOnlyBR(enrollment.exitDate)),
   ].filter(Boolean);
   return (
     <p className={cn(arrival)}>

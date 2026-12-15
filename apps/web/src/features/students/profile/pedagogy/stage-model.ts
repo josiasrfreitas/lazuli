@@ -60,12 +60,14 @@ export function monthName(month: string): string {
 /** "fev a set/2026", "nov/2025 a mar/2026" or, within one month, "fev/2026". */
 export function stagePeriod(startDate: string, endDate: string | null): string {
   const start = monthOf(startDate);
-  if (!endDate) return formatMessage(copyPt.formatEnrolledSince, `${start.name}/${start.year}`);
+  if (!endDate) return formatMessage(copyPt.formatSince3, `${start.name}/${start.year}`);
   const end = monthOf(endDate);
   const last = `${end.name}/${end.year}`;
   if (start.year !== end.year)
-    return formatMessage(copyPt.formatMonthRange, `${start.name}/${start.year}`, last);
-  return start.name === end.name ? last : formatMessage(copyPt.formatMonthRange, start.name, last);
+    return formatMessage(copyPt.inicioAnswerMonths, `${start.name}/${start.year}`, last);
+  return start.name === end.name
+    ? last
+    : formatMessage(copyPt.inicioAnswerMonths, start.name, last);
 }
 
 function monthOf(date: string): { name: string; year: string } {
@@ -73,6 +75,29 @@ function monthOf(date: string): { name: string; year: string } {
     name: shortMonth.format(new Date(`${date}T00:00:00Z`)).replace(".", ""),
     year: date.split("-")[0] ?? "",
   };
+}
+
+type ClassEnrollment = {
+  current: boolean;
+  class: { id: string; schedule: readonly Slot[] };
+  progress: readonly Progress[];
+};
+
+/**
+ * The class of a record in words: nothing for the one class the header already describes, and the
+ * stage with its days and time for any other.
+ */
+export function classOutsideHeader(
+  enrollments: readonly ClassEnrollment[],
+  classId: string,
+): string | null {
+  const own = enrollments.find((row) => row.class.id === classId);
+  const onlyCurrent = enrollments.filter((row) => row.current).length === 1;
+  if (!own || (own.current && onlyCurrent)) return null;
+  return (
+    [own.progress.at(-1)?.stage, scheduleText(own.class.schedule)].filter(Boolean).join(", ") ||
+    null
+  );
 }
 
 /** The progress of an enrollment under way on `today`. */

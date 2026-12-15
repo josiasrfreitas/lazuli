@@ -6,6 +6,7 @@ import {
   scoreParts,
 } from "../../src/features/students/profile/pedagogy/score-parts.js";
 import {
+  classOutsideHeader,
   monthName,
   scheduleText,
   stagePeriod,
@@ -96,5 +97,21 @@ void describe("enrollment line and stage periods", () => {
       [around.previous.map((item) => item.id), around.next.map((item) => item.id)],
       [["first"], ["later"]],
     );
+  });
+
+  void it("name the class of a record only when the header does not", () => {
+    const enrollment = (
+      current: boolean,
+      id: string,
+    ): Parameters<typeof classOutsideHeader>[0][0] => ({
+      current,
+      class: { id, schedule: [{ weekday: "MONDAY", startTime: "19:00", endTime: "20:00" }] },
+      progress: [{ id, stage: "Connect 1", startDate: "2026-02-01", endDate: null }],
+    });
+    const rows = [enrollment(true, "now"), enrollment(false, "past")];
+    assert.equal(classOutsideHeader(rows, "now"), null);
+    assert.equal(classOutsideHeader(rows, "past"), "Connect 1, Segunda, 19:00 às 20:00");
+    const two = [enrollment(true, "now"), enrollment(true, "other")];
+    assert.equal(classOutsideHeader(two, "now"), "Connect 1, Segunda, 19:00 às 20:00");
   });
 });

@@ -44,7 +44,7 @@ const LABELS: Record<StudentHealthIndicator, string> = {
   interventions: copyPt.interventions,
 };
 const LINKS: Record<StudentHealthIndicator, string> = {
-  attendance: copyPt.goToAttendance,
+  attendance: copyPt.viewAttendance2,
   grades: copyPt.seeGrades,
   occurrences: copyPt.goToIncidents,
   interventions: copyPt.goToIncidents,
@@ -66,8 +66,11 @@ export function ScoreCard({
   failed = false,
   retry,
   onInspect,
+  recovered = false,
 }: {
   health: Health | undefined;
+  /** The stage card replaces the units by their recovery; the score counts every grade. */
+  recovered?: boolean;
   failed?: boolean;
   retry?: () => void;
   onInspect?: (key: StudentHealthIndicator) => void;
@@ -97,6 +100,7 @@ export function ScoreCard({
                   name={key}
                   part={parts.find((part) => part.key === key)}
                   health={health}
+                  recovered={recovered}
                 />
               ))}
             </ul>
@@ -139,10 +143,12 @@ function Part({
   name,
   part,
   health,
+  recovered,
 }: {
   name: StudentHealthIndicator;
   part: ScorePart | undefined;
   health: Health | undefined;
+  recovered: boolean;
 }): ReactElement {
   const arrival = useArrival(Boolean(part));
   const score = part?.score;
@@ -165,7 +171,7 @@ function Part({
       />
       <p className={styles.fact}>
         {health ? (
-          <span className={arrival}>{fact(name, health)}</span>
+          <span className={arrival}>{fact(name, { ...health, recovered })}</span>
         ) : (
           <InlineSkeleton className="w-40 max-w-full" />
         )}
@@ -217,16 +223,26 @@ function calculation({ score, weight, max, lost }: ScorePart): string {
   return formatMessage(copyPt.formatIndicatorTakesPoints, grade, max, lost);
 }
 
-function fact(key: StudentHealthIndicator, health: Health): string {
+function fact(key: StudentHealthIndicator, health: Health & { recovered: boolean }): string {
   const score = health.indicators.find((row) => row.key === key)?.score ?? null;
   if (key === "attendance") return attendanceFact(score, health.heldSessions);
-  if (key === "grades") {
-    if (score === null) return copyPt.noGradeRecordedYet;
-    return health.gradeCount === 1
-      ? copyPt.averageOfOneGrade
-      : formatMessage(copyPt.formatAverageOfGrades, health.gradeCount);
-  }
+  if (key === "grades") return gradesFact(score, health);
   return key === "occurrences" ? occurrencesFact(score, health) : interventionsFact(health);
+}
+
+/** Says the number the points come from, so it never seems to contradict the stage's average. */
+function gradesFact(
+  score: number | null,
+  { gradeCount: count, recovered }: Health & { recovered: boolean },
+): string {
+  if (score === null) return copyPt.noGradeRecordedYet;
+  const average = number.format(score);
+  if (count === 1) return formatMessage(copyPt.averageOfOneGrade, average);
+  return formatMessage(
+    recovered ? copyPt.formatAverageWithRecovery : copyPt.formatAverageOfGrades,
+    average,
+    count,
+  );
 }
 
 function attendanceFact(score: number | null, lessons: number): string {
@@ -248,7 +264,7 @@ function interventionsFact({ occurrenceCount, accompaniedOccurrences }: Health):
   if (occurrenceCount === 0) return copyPt.noIncidentToFollowUp;
   return occurrenceCount === 1
     ? formatMessage(copyPt.formatOneIncidentFollowedUp, accompaniedOccurrences)
-    : formatMessage(copyPt.formatIncidentsFollowedUpOf, accompaniedOccurrences, occurrenceCount);
+    : formatMessage(copyPt.formatOfIncidentsFollowedUp, accompaniedOccurrences, occurrenceCount);
 }
 
 /** What pulls the score down the most, and what is missing when fewer than four indicators count. */

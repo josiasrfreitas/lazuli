@@ -1,5 +1,6 @@
 /* The overview's number on the left, its four parts in a row: the width reads as a sum. */
 .score {
+  min-height: 4rem;
   display: grid;
   gap: 1rem 2rem;
 }

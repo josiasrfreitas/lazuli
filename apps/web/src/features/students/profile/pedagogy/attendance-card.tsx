@@ -119,7 +119,7 @@ function AttendanceStats({
       <Stat
         label={copyPt.attendanceRecords2}
         value={having("PRESENT")}
-        format={(value) => formatMessage(copyPt.formatCountOf, count(value), lessons.length)}
+        format={(value) => formatMessage(copyPt.formatOf3, count(value), lessons.length)}
       />
       <Stat
         label={copyPt.absences}

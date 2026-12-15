@@ -69,6 +69,7 @@ export function PedagogyPanel({
           <div className={cards.slot} data-span="2">
             <ScoreCard
               health={health.data}
+              recovered={stages.data?.stages.some(hasRecovery) ?? false}
               failed={health.isError}
               retry={() => void health.refetch()}
               onInspect={(key) => {
@@ -237,6 +238,10 @@ function NoStage({
       </CardFrame>
     </div>
   );
+}
+
+function hasRecovery({ grades }: StageCardsData): boolean {
+  return grades.competences.some((row) => row.recovery !== null);
 }
 
 function isRecordIndicator(key: StudentHealthIndicator): boolean {

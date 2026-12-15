@@ -184,11 +184,9 @@ async function stageGrades(
   const isGroup = progress.enrollment.class.scheduleType === "REGULAR";
   const classmates = isGroup ? await classmateGrades(database, { progress, today }) : [];
   const comparison = compareWithClass(academicGrades(progress.assessment), classmates);
-  const compared = comparison.average === null || comparison.classAverage !== null;
-  return {
-    ...comparison,
-    withoutClass: compared ? null : isGroup ? "FEW_CLASSMATES" : "NOT_A_GROUP",
-  };
+  if (comparison.average === null || comparison.classAverage !== null)
+    return { ...comparison, withoutClass: null };
+  return { ...comparison, withoutClass: isGroup ? "FEW_CLASSMATES" : "NOT_A_GROUP" };
 }
 
 /** Classmates enrolled today in the same class and stage. Their grades never leave the server. */

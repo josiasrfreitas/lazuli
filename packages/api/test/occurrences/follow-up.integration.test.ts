@@ -359,7 +359,8 @@ void it("refuses a new treatment while the student has no occurrence and keeps e
     version: 0,
     body: "A intervenção anterior continua recebendo evoluções.",
   });
-  assert.equal((await caller().interventions.byId(earlier)).followUps.length, 1);
+  const intervened = await caller().interventions.byId(earlier);
+  assert.equal(intervened.followUps.length, 1);
 });
 void it("restricts narratives, roster and writes to the responsible teachers and administrators", async () => {
   const fixtureData = await fixture();

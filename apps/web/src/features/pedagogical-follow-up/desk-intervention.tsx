@@ -11,6 +11,7 @@ import {
   QueryState,
   type Intervention,
 } from "./shared";
+import { useOccurrenceClass } from "./occurrence-class";
 import { InterventionFollowUpForm } from "./action-forms";
 import { LinkOccurrenceForm } from "./link-form";
 import type { SelectFollowUp } from "./student-navigation";
@@ -143,6 +144,7 @@ function InterventionSources({
   row: Intervention;
   select: SelectFollowUp;
 }): ReactElement {
+  const lessonClass = useOccurrenceClass();
   return (
     <section>
       <h4>
@@ -155,8 +157,12 @@ function InterventionSources({
           onClick={() => select({ kind: "occurrence", id: item.id })}
         >
           <small>
-            {dateLabel(item.classSession?.date ?? item.occurredOn ?? item.createdAt)} ·{" "}
-            {item.classSession?.class.portalClassName ?? copyPt.outOfLessonTitle}
+            {[
+              dateLabel(item.classSession?.date ?? item.occurredOn ?? item.createdAt),
+              lessonClass(item.classSession),
+            ]
+              .filter(Boolean)
+              .join(" · ")}
           </small>
           <strong>{item.title}</strong>
         </button>

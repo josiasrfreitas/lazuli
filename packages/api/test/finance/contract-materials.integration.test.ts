@@ -968,9 +968,10 @@ void it("offers a book the previous contract only planned as a renewal suggestio
       ...contextFor(ADMIN, NOW),
       db: tx as unknown as typeof db,
     }).finance;
-    const renewal = async (): Promise<{ stageIds: unknown; carriedBooks: unknown }> => {
+    type Material = NonNullable<Awaited<ReturnType<typeof routed.renewalTerms>>["material"]>;
+    const renewal = async (): Promise<Partial<Pick<Material, "stageIds" | "carriedBooks">>> => {
       const { material } = await routed.renewalTerms({ contractId: contract.id });
-      return { stageIds: material?.stageIds, carriedBooks: material?.carriedBooks };
+      return material ? { stageIds: material.stageIds, carriedBooks: material.carriedBooks } : {};
     };
     const carriedBooks = [{ stageId: second, agreedPriceCents: 50000 }];
     await assert.rejects(
