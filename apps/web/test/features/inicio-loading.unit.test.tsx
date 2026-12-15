@@ -4,24 +4,26 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { getQueryKey } from "@trpc/react-query";
 import type { StaffRole } from "@lazuli/auth/roles";
 import type { ReactElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
+import { renderToReadableStream, renderToStaticMarkup } from "react-dom/server";
 import { createTRPCClient, trpc } from "../../src/lib/trpc.js";
 import { Landing } from "../../src/features/inicio/home/landing.js";
 import { KeyNumbers } from "../../src/features/inicio/home/home-parts.js";
 import { PendingContent } from "../../src/features/inicio/pending-panel.js";
 
-function render(client: QueryClient, body: ReactElement): string {
-  return renderToStaticMarkup(
+function provided(client: QueryClient, body: ReactElement): ReactElement {
+  return (
     <trpc.Provider client={createTRPCClient()} queryClient={client}>
       <QueryClientProvider client={client}>{body}</QueryClientProvider>
-    </trpc.Provider>,
+    </trpc.Provider>
   );
 }
 
-function landing(role: StaffRole): string {
-  const client = new QueryClient();
-  const html = render(
-    client,
+function render(client: QueryClient, body: ReactElement): string {
+  return renderToStaticMarkup(provided(client, body));
+}
+
+function home(role: StaffRole): ReactElement {
+  return (
     <Landing
       arriving={false}
       person={{
@@ -31,14 +33,28 @@ function landing(role: StaffRole): string {
         today: "2026-12-14",
         todayLabel: "Hoje",
       }}
-    />,
+    />
   );
+}
+
+async function served(role: StaffRole): Promise<string> {
+  const client = new QueryClient();
+  const stream = await renderToReadableStream(provided(client, home(role)));
+  await stream.allReady;
+  const html = await new Response(stream).text();
   client.clear();
   return html;
 }
 
-void it("keeps the place of the conversation and the overview, unseen, until the server confirms the chat", () => {
-  const html = landing("SYSTEM_ADMIN");
+function landing(role: StaffRole): string {
+  const client = new QueryClient();
+  const html = render(client, home(role));
+  client.clear();
+  return html;
+}
+
+void it("keeps the place of the conversation and the overview, unseen, until the server confirms the chat", async () => {
+  const html = await served("SYSTEM_ADMIN");
   const views = [...html.matchAll(/data-slot="segmented-control-item"[^>]*>(.*?)<\/button>/gu)].map(
     (match) => match[1]?.replaceAll(/<[^>]*>/gu, ""),
   );
@@ -52,10 +68,25 @@ void it("keeps the place of the conversation and the overview, unseen, until the
   assert.match(html, /Pendências/u);
 });
 
+void it("opens the conversation in place while the server decides about the chat", async () => {
+  const html = await served("SYSTEM_ADMIN");
+  assert.match(html, /<h2[^>]*>.*Teste/u);
+  const field = /<textarea[^>]*>/u.exec(html)?.[0];
+  assert.ok(field);
+  assert.doesNotMatch(field, /\s(disabled|readonly)=/iu);
+  assert.doesNotMatch(html, /inert/u);
+  // The suggestions hold their own words, unseen, so they do not change size when they appear.
+  assert.match(
+    html,
+    /<button[^>]*data-waiting="true"[^>]*disabled|<button[^>]*disabled[^>]*data-waiting="true"/u,
+  );
+  assert.match(html, /data-model-loading/u);
+});
+
 void it("shows no view selector to who has no chat", () => {
   for (const role of ["ADMIN", "COORDINATOR", "SECRETARY"] as const) {
     const html = landing(role);
-    assert.doesNotMatch(html, /segmented-control|Conversa|Resumo do dia|painel=1/u);
+    assert.doesNotMatch(html, /<textarea|segmented-control|Conversa|Resumo do dia|painel=1/u);
     assert.match(html, /Pendências/u);
   }
 });

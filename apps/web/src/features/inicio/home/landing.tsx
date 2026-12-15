@@ -1,8 +1,8 @@
 "use client";
 
 import { SegmentedControl, SegmentedControlItem } from "@lazuli/ui";
-import type { RouterOutputs } from "@lazuli/api";
-import { lazy, Suspense, useState, type ReactElement } from "react";
+import type { ChatModelId, RouterOutputs } from "@lazuli/api";
+import { lazy, useState, type ReactElement } from "react";
 import { trpc } from "~/lib/trpc";
 
 import copyPt from "../../../i18n/pt";
@@ -30,6 +30,8 @@ import {
 } from "./shared";
 
 const HOME_COMPOSITION: Alternative = "visao";
+/** Stands in until the server names the default; nothing can be asked before that. */
+const UNKNOWN_MODEL: ChatModelId = "gpt-6-luna";
 const ChatHome = lazy(() =>
   import("../chat-home").then(({ ChatHome: Component }) => ({ default: Component })),
 );
@@ -66,7 +68,8 @@ type ChatAccess = {
   settling: boolean;
   failed: boolean;
   status: RouterOutputs["chat"]["status"] | undefined;
-  models: RouterOutputs["chat"]["models"];
+  /** Absent until everything beside the composer can be drawn at once. */
+  models: RouterOutputs["chat"]["models"] | undefined;
 };
 
 /** Whether this person has the chat, and what it needs to open. */
@@ -74,7 +77,7 @@ function useChatAccess(person: HomePerson): ChatAccess {
   const enabled = person.role === "SYSTEM_ADMIN";
   const status = trpc.chat.status.useQuery(undefined, { enabled });
   const models = trpc.chat.models.useQuery(undefined, { enabled });
-  trpc.chat.myUsage.useQuery(undefined, { enabled, staleTime: 60_000 });
+  const usage = trpc.chat.myUsage.useQuery(undefined, { enabled, staleTime: 60_000 });
   const admitted = enabled && status.data?.systemAdmin === true;
   const settling = enabled && status.isPending;
   return {
@@ -82,7 +85,7 @@ function useChatAccess(person: HomePerson): ChatAccess {
     settling,
     failed: status.isError,
     status: status.data,
-    models: models.data ?? [],
+    models: models.isPending || usage.isPending ? undefined : (models.data ?? []),
   };
 }
 
@@ -125,7 +128,8 @@ export function Landing({
   const hydrated = useHydrated();
   const access = useChatAccess(person);
   const [overview, setOverview] = useState(false);
-  const chat = access.admitted && !overview;
+  // The conversation opens before the server answers; only what depends on it waits.
+  const chat = (access.admitted || access.settling) && !overview;
   const [editing, setEditing] = useState(false);
   const kit = useKit(person, { chat, editing, onDone: () => setEditing(false) });
   const actions = (
@@ -136,35 +140,25 @@ export function Landing({
       <PersonalizeButton editing={editing} onToggle={() => setEditing((current) => !current)} />
     </>
   );
-  const ready = hydrated && !access.settling;
-  const loading = (
-    <InicioFrame
-      context={person.todayLabel}
-      actions={actions}
-      pendingState={kit.pending}
-      pendingEnabled={false}
-      today={person.today}
-    >
-      <ViewLoading />
-    </InicioFrame>
-  );
+  const ready = hydrated && (chat || !access.settling);
   return (
     <>
       <HomeArrival enabled={arriving} ready={ready} />
       <div className={styles.root} data-page-scroll="internal" data-home-content>
-        {ready ? (
-          <Suspense fallback={loading}>
-            <Content
-              person={person}
-              kit={kit}
-              actions={actions}
-              failed={access.failed}
-              chat={chat ? access.status : undefined}
-              models={access.models}
-            />
-          </Suspense>
+        {/* No Suspense here: the conversation's code arrives with the page, so nothing stands in for
+            it and then blinks when it takes over. */}
+        {chat || ready ? (
+          <Content person={person} kit={kit} actions={actions} access={access} chat={chat} />
         ) : (
-          loading
+          <InicioFrame
+            context={person.todayLabel}
+            actions={actions}
+            pendingState={kit.pending}
+            pendingEnabled={false}
+            today={person.today}
+          >
+            <ViewLoading />
+          </InicioFrame>
         )}
       </div>
     </>
@@ -175,16 +169,14 @@ function Content({
   person,
   kit,
   actions,
-  failed,
+  access,
   chat,
-  models,
 }: {
   person: HomePerson;
   kit: HomeKit;
   actions: ReactElement;
-  failed: boolean;
-  chat: RouterOutputs["chat"]["status"] | undefined;
-  models: RouterOutputs["chat"]["models"];
+  access: ChatAccess;
+  chat: boolean;
 }): ReactElement {
   const { handle, editing, pending } = kit;
   if (chat)
@@ -194,9 +186,10 @@ function Content({
         personId={person.personId}
         role={person.role}
         viewAs="dev"
-        configured={chat.configured}
-        defaultModelId={chat.defaultModelId}
-        models={models}
+        waiting={access.settling}
+        configured={access.status?.configured ?? false}
+        defaultModelId={access.status?.defaultModelId ?? UNKNOWN_MODEL}
+        models={access.models}
         hiddenSuggestions={handle.preferences.hiddenSuggestions}
         onToggleSuggestion={suggestionToggle(handle, editing)}
         extras={{ pin: (message) => pinControl(handle, message) }}
@@ -231,7 +224,7 @@ function Content({
     >
       {(openPending) => (
         <>
-          {failed ? <p role="alert">{copyPt.inicioChatStatusFailed}</p> : null}
+          {access.failed ? <p role="alert">{copyPt.inicioChatStatusFailed}</p> : null}
           <HomeBody alternative={HOME_COMPOSITION} kit={kit} onOpenPending={openPending} />
         </>
       )}

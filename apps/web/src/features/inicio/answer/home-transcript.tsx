@@ -22,7 +22,6 @@ import {
 } from "@lazuli/ui/components/message-scroller";
 
 import type { ChatStatus } from "ai";
-import { ChatProgress } from "../../chat-elements/chat-progress";
 import { lazy, Suspense, useState, type ReactElement, type ReactNode } from "react";
 
 import { labCopy } from "~/features/chat-lab/copy";
@@ -33,7 +32,7 @@ import { elementsCopy } from "../../chat-elements/copy";
 import { AnswerActions } from "../../chat-elements/message-actions";
 import { CatalogAnswer, fixedReply, readFailed } from "../../chat-elements/catalog-answer";
 import motion from "../../chat-elements/motion.module.css";
-import { AnswerCard, type PinControl } from "./answer-card";
+import { AnswerCard, answerParts, AnswerPending, type PinControl } from "./answer-card";
 
 /*
  * The Início's conversation: the chat laboratory's transcript (`chat-elements/transcript.tsx`,
@@ -89,11 +88,9 @@ export function HomeTranscript({
                 />
               </MessageScrollerItem>
             ))}
-            {status === "submitted" ? (
+            {busy && !begun(lastMessage) ? (
               <MessageScrollerItem>
-                <Entering>
-                  <ChatProgress />
-                </Entering>
+                <AnswerPending />
               </MessageScrollerItem>
             ) : null}
             {refusal ? (
@@ -145,6 +142,32 @@ function answerText(message: ChatUIMessage): string {
     .join("\n\n");
 }
 
+/** Whether the answer has something to show; until then its place is held by `AnswerPending`. */
+function begun(message: ChatUIMessage | undefined): boolean {
+  if (message?.role !== "assistant") return false;
+  return (
+    answerText(message).length > 0 || fixedReply(message) !== null || answerParts(message) !== null
+  );
+}
+
+function Question({ live, message }: { live: boolean; message: ChatUIMessage }): ReactElement {
+  const question = (
+    <Message align="end">
+      <MessageContent>
+        <MessageHeader className="sr-only">{labCopy.you}</MessageHeader>
+        {message.parts.map((part, index) =>
+          part.type === "text" ? (
+            <Bubble align="end" key={`${message.id}-${index}`}>
+              {part.text}
+            </Bubble>
+          ) : null,
+        )}
+      </MessageContent>
+    </Message>
+  );
+  return live ? <Entering>{question}</Entering> : question;
+}
+
 type TurnProps = {
   live: boolean;
   message: ChatUIMessage;
@@ -154,23 +177,7 @@ type TurnProps = {
 };
 
 function Turn({ onRetry, live, message, streaming, extras }: TurnProps): ReactElement {
-  if (message.role === "user") {
-    const question = (
-      <Message align="end">
-        <MessageContent>
-          <MessageHeader className="sr-only">{labCopy.you}</MessageHeader>
-          {message.parts.map((part, index) =>
-            part.type === "text" ? (
-              <Bubble align="end" key={`${message.id}-${index}`}>
-                {part.text}
-              </Bubble>
-            ) : null,
-          )}
-        </MessageContent>
-      </Message>
-    );
-    return live ? <Entering>{question}</Entering> : question;
-  }
+  if (message.role === "user") return <Question live={live} message={message} />;
   if (fixedReply(message))
     return (
       <Message>
@@ -208,6 +215,7 @@ function Turn({ onRetry, live, message, streaming, extras }: TurnProps): ReactEl
           </p>
         ) : null}
         <AnswerCard
+          entering={live && text.length > 0}
           streaming={streaming}
           onRetry={onRetry}
           exportSlot={extras.exportSlot?.(message)}
