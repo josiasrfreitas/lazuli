@@ -150,3 +150,16 @@ a série SQL independente. Sem período, exige a série completa. O replay regis
 rótulo em `visibleForecast`, sem guardar texto livre. Em q042, receita significa previsto por
 vencimento, conforme a definição de Receita. Sem série identificada, continua valendo a pergunta
 de esclarecimento avaliada pelo juiz.
+
+## Extensão da quinta rodada
+
+A execução padrão inclui as 100 perguntas originais, 30 famílias em `dev-new.jsonl`
+(q121–q150, quatro recusas ou esclarecimentos) e dez em `reserva-2.jsonl` (q151–q160).
+Para medir a linha de base e ajustar apenas no desenvolvimento novo, acrescente
+`--dev-new` a `verify` ou `live`. Use a segunda reserva somente na medição final.
+As divisões aparecem separadas no relatório e o replay detalhado permanece restrito
+ao desenvolvimento. Os identificadores q101–q120 continuam exclusivos de `--staff`.
+
+Com `--dev`, a execução reúne os dois conjuntos de desenvolvimento. Para conferir a
+reprodução de todas as notas sem expor as tentativas reservadas, use `replay-summary arquivo.jsonl`
+e confira o total de tentativas e divergências.

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { equalRows, grade, questions, type Answer } from "./eval/grader.js";
+import { equalRows, grade, normalize, questions, type Answer } from "./eval/grader.js";
 import { fixtureUsers } from "./eval/fixture.js";
 import { readFileSync } from "node:fs";
 import { summary, type Trial } from "./eval/report.js";
@@ -119,4 +119,20 @@ void it("compara meses civis completos sem aceitar outros cortes, grupos ou tota
     grade(scenario, { ...answer, plan: { ...answer.plan, groupBy: ["mes"] } }).request,
     false,
   );
+});
+
+void it("mantém as famílias novas separadas e os campos no formato do replay", () => {
+  const dev = questions(new URL("eval/dev-new.jsonl", import.meta.url));
+  const sealed = questions(new URL("eval/reserva-2.jsonl", import.meta.url));
+  assert.equal(dev.length, 30);
+  assert.equal(sealed.length, 10);
+  assert.equal(dev.filter((item) => item.behavior !== "answer").length, 4);
+  assert.ok(dev.every((item) => item.split === "dev-new"));
+  assert.ok(sealed.every((item) => item.split === "reserva-2"));
+  const all = [...cases, ...dev, ...sealed];
+  assert.equal(new Set(all.map((item) => item.id)).size, all.length);
+  for (const item of [...dev, ...sealed]) {
+    assert.equal(item.family, item.id);
+    assert.ok(equalRows(item.rows, normalize(item.rows)));
+  }
 });

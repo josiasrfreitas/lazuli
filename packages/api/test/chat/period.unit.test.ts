@@ -50,3 +50,44 @@ void it("uses the last completed school semester down to its inclusive days", as
   });
   assert.equal(plan.rejected, undefined, "calendar lookup already read the database");
 });
+
+void it("resolves named and current semesters from the school calendar only", async () => {
+  const { datasetPlan } = await import("../../src/chat/dataset.js");
+  const { memoryChatStore } = await import("../support/chat-test-support.js");
+  const { staff } = await import("../support/catalog-probes.js");
+  const store = memoryChatStore();
+  type Lookup = {
+    deletedAt: null;
+    name?: string;
+    startDate?: { lte: Date };
+    endDate?: { gte: Date };
+  };
+  const lookups: Lookup[] = [];
+  store.readTool = async (read) =>
+    read({
+      period: {
+        findFirst: ({ where }: { where: Lookup }) => {
+          lookups.push(where);
+          return Promise.resolve({
+            name: "2031.1",
+            startDate: new Date("2031-02-10"),
+            endDate: new Date("2031-07-02"),
+          });
+        },
+      },
+    } as object as TransactionClient);
+  const plan = datasetPlan({
+    store,
+    access: staff("SYSTEM_ADMIN"),
+    startedAt: new Date("2031-03-14T15:00:00Z"),
+  });
+  const dates = { from: "2031-02-10", to: "2031-07-02" };
+  assert.deepEqual(await plan.period!("2031.1"), dates);
+  assert.deepEqual(await plan.period!("semestre atual"), dates);
+  assert.equal(await plan.period!("2031.3"), "2031.3");
+  const day = new Date("2031-03-14");
+  assert.deepEqual(lookups, [
+    { deletedAt: null, name: "2031.1" },
+    { deletedAt: null, startDate: { lte: day }, endDate: { gte: day } },
+  ]);
+});

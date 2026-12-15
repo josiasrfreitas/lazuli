@@ -27,13 +27,19 @@ export function datasetPlan(run: Pick<ChatRun, "access" | "startedAt" | "store">
     period: (value, named) =>
       chatPeriod(value, {
         today: saoPauloDateOnly(run.startedAt),
-        semester: () =>
+        semester: (selector) =>
           run.store.readTool(async (tx) => {
             plan.calendarRead = true;
+            const day = new Date(saoPauloDateOnly(run.startedAt));
+            const namedOrPast = selector ? { name: selector } : { endDate: { lt: day } };
+            const period =
+              selector === "current"
+                ? { startDate: { lte: day }, endDate: { gte: day } }
+                : namedOrPast;
             const row = await tx.period.findFirst({
               where: {
                 deletedAt: null,
-                endDate: { lt: new Date(saoPauloDateOnly(run.startedAt)) },
+                ...period,
               },
               orderBy: { endDate: "desc" },
               select: { name: true, startDate: true, endDate: true },

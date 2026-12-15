@@ -31,7 +31,18 @@ const staffCount = 20,
   defaultCap = 5,
   repetitions = 3;
 const options = process.argv.slice(2);
-const cases = questions();
+const newDev = questions(new URL("../test/chat/eval/dev-new.jsonl", import.meta.url));
+function selectedQuestions(): Question[] {
+  if (options.includes("--dev-new")) return newDev;
+  if (options.includes("--dev"))
+    return [...questions().filter((item) => item.split === "dev"), ...newDev];
+  return [
+    ...questions(),
+    ...newDev,
+    ...questions(new URL("../test/chat/eval/reserva-2.jsonl", import.meta.url)),
+  ];
+}
+const cases = selectedQuestions();
 if (options.includes("--staff")) {
   const staff = questions(new URL("../test/chat/eval/staff.jsonl", import.meta.url));
   if (
@@ -264,11 +275,13 @@ async function run(model: ChatModelId): Promise<void> {
     }) + "\n",
   );
 }
-function replayFile(provider: string): void {
+function replayFile(provider: string, aggregate: boolean): void {
   const grades = [];
   for (const line of readFileSync(provider, "utf8").trim().split("\n")) {
     const recorded = JSON.parse(line) as { id: string; turns: Tape[]; grade: string };
-    const scenario = cases.find((item) => item.id === recorded.id && item.split === "dev");
+    const scenario = cases.find(
+      (item) => item.id === recorded.id && (aggregate || ["dev", "dev-new"].includes(item.split)),
+    );
     if (scenario)
       grades.push({
         id: scenario.id,
@@ -276,12 +289,19 @@ function replayFile(provider: string): void {
         ...replay(scenario, recorded.turns),
       });
   }
-  process.stdout.write(JSON.stringify(grades) + "\n");
+  const output = aggregate
+    ? {
+        attempts: grades.length,
+        differences: grades.filter((row) => row.grade !== row.previous).length,
+      }
+    : grades;
+  process.stdout.write(JSON.stringify(output) + "\n");
   return;
 }
 async function main(): Promise<void> {
   const [mode, provider, model] = options;
-  if (mode === "replay" && provider) return replayFile(provider);
+  if ((mode === "replay" || mode === "replay-summary") && provider)
+    return replayFile(provider, mode === "replay-summary");
   await verify(db, cases);
   if (mode === "verify") {
     process.stdout.write("SQL conferido.\n");

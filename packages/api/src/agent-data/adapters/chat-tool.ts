@@ -14,7 +14,7 @@ import { validateFacts } from "../exposure/access.js";
 import { startAudit, type ReadAudit } from "../exposure/audit.js";
 import { available, fixedItems } from "../discovery/model-index.js";
 import { functions } from "../query/expressions/index.js";
-import { forms, paymentMethods } from "../query/request.js";
+import { forms, paymentMethods, renewalStatuses } from "../query/request.js";
 import { MAX_DIMENSIONS, MAX_GROUPS } from "../../catalog/datasets/receivables.js";
 
 const message = "Consulta indisponível.";
@@ -174,6 +174,26 @@ const billingFilters = [
   }),
 ];
 
+const period = {
+  anyOf: [
+    closed({ from: text, to: text }),
+    {
+      ...text,
+      description:
+        "Semestre letivo: AAAA.N, semestre atual ou último semestre. Datas resolvidas pelo calendário da escola.",
+    },
+  ],
+};
+const methodFilter = closed({
+  column: choices(["metodo"]),
+  operator: choices(["eq"]),
+  value: choices(paymentMethods),
+});
+const renewalFilter = closed({
+  column: choices(["situacao_rematricula"]),
+  operator: choices(["eq"]),
+  value: choices(renewalStatuses),
+});
 export function chatSchema(
   access: StaffUser | undefined,
   items: readonly CatalogEntry[],
@@ -188,7 +208,6 @@ export function chatSchema(
   const axis = { $ref: "#/$defs/axis" };
   const metric = { $ref: "#/$defs/metric" };
   const node = { $ref: "#/$defs/node" };
-  const period = { anyOf: [closed({ from: text, to: text }), text] };
   const sort = closed({
     column: { anyOf: [axis, metric] },
     direction: choices(["asc", "desc"]),
@@ -197,7 +216,13 @@ export function chatSchema(
     {
       facts: { type: "array", items: choices(sources.map((source) => source.name)) },
       measures: { type: "array", minItems: 1, items: metric },
-      groupBy: { type: "array", maxItems: MAX_DIMENSIONS, items: axis },
+      groupBy: {
+        type: "array",
+        description:
+          "[] para total do período, mesmo com várias medidas. mes só para série mensal.",
+        maxItems: MAX_DIMENSIONS,
+        items: axis,
+      },
       expressions: { type: "array", maxItems: 16, items: closed({ as: text, expr: node }) },
       form: choices(forms),
       relationship,
@@ -212,15 +237,8 @@ export function chatSchema(
               items: {
                 anyOf: [
                   ...pendingFilters(access),
-                  ...(sources.some((entry) => entry.name === "pagamento")
-                    ? [
-                        closed({
-                          column: choices(["metodo"]),
-                          operator: choices(["eq"]),
-                          value: choices([...paymentMethods]),
-                        }),
-                      ]
-                    : []),
+                  ...(sources.some((entry) => entry.name === "rematricula") ? [renewalFilter] : []),
+                  ...(sources.some((entry) => entry.name === "pagamento") ? [methodFilter] : []),
                   ...(sources.some((entry) => entry.name === "parcela") ? billingFilters : []),
                 ],
               },

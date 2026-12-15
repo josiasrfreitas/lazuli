@@ -32,6 +32,8 @@ export async function verify(database: typeof db, cases: Question[]): Promise<vo
           throw new Error("Snapshot divergente em " + scenario.id);
       }
       for (const name of [
+        "financeiro",
+        "caixa",
         "livros",
         "renovacoes",
         "pendencias",

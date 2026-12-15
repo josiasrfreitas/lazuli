@@ -129,3 +129,18 @@ function expectedRows(
   if (groupBy.includes("aluno")) return undefined;
   return [{ [measure]: 1, ...(groupBy.includes("turma") ? { turma: "Turma E1" } : {}) }];
 }
+
+const renewalRequest = (measure: string, value: string): ReturnType<typeof validateFacts> =>
+  validateFacts(identity, {
+    dataset: "recebiveis",
+    measures: [measure],
+    groupBy: [],
+    filters: [{ column: situation, operator: "eq", value }],
+  });
+void it("restricts the renewal status filter to renewal cohorts and closed values", () => {
+  for (const status of ["Confirmou", "Não continua", "Pendente"])
+    assert.ok(renewalRequest(renewal, status));
+  assert.equal(renewalRequest(renewal, "Outro"), null);
+  for (const measure of ["pendencia.total", "parcela.saldo", "aluno.total", material])
+    assert.equal(renewalRequest(measure, "Confirmou"), null);
+});

@@ -370,6 +370,18 @@ void it("reconciles the single annual transition and the distinct pending queue 
     ),
     { Confirmou: 1, "Não continua": 2, Pendente: 1 },
   );
+  const pending = await runDataset(
+    { db, staffUser: staff("ADMIN"), client: "chat", now: before },
+    {
+      dataset: "recebiveis",
+      measures: ["rematricula.alunos"],
+      period: { from: "2085-02", to: "2085-03" },
+      groupBy: [],
+      filters: [{ column: "situacao_rematricula", operator: "eq", value: "Pendente" }],
+    },
+  );
+  assert.equal(pending.status, "ok");
+  assert.deepEqual(pending.rows, [{ "rematricula.alunos": 1 }]);
 });
 
 async function comparePrivateCopies(): Promise<void> {
