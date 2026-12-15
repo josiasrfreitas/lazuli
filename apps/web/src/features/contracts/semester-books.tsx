@@ -85,9 +85,6 @@ export function SemesterBooks({
           {errors.materialBooks}
         </p>
       )}
-      {planOnly && rows.some((book) => book.acquisition) && (
-        <p className={styles.quiet}>{copyPt.receivableIsOnlyAPlan}</p>
-      )}
       <Button
         type="button"
         variant="secondary"

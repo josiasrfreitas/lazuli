@@ -13,7 +13,6 @@ import { materialCardFeeInput } from "./material-card-fee";
 
 const CENTS_PER_REAL = 100;
 const MAX_PERCENT = 100;
-export const MONTHS_PER_SEMESTER = 6;
 
 export type ContractFields = {
   // Comma-separated UUID draft keeps the shared string-field form interface; commas preserve empty book slots.

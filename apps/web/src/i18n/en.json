@@ -1098,7 +1098,7 @@
   "chooseTeacherDaysIntervalSeeHowMuchSelectionCovers": "Choose teacher, days and interval to see how much this selection covers.",
   "chooseTermFromBeginningClassSemester": "Choose a term from the beginning of the class semester.",
   "chooseTheBooksAgreeOnPaymentAndReviewThe": "Choose the books, agree on payment and review the contract.",
-  "chooseTheBooksAndReviewEachCharge": "Each book you include becomes a charge. Check its amount and due date.",
+  "chooseTheBooksAndReviewEachCharge": "Each book you include becomes a charge. The payment method can be set later.",
   "chooseTheFileAgain": "Choose the file again.",
   "chooseTheInitialStage": "Choose the initial stage.",
   "chooseTheLessonInProgressOrAlreadyHeld": "Choose the lesson in progress or already held",
@@ -7826,6 +7826,5 @@
   "treatmentChooseOne": "Choose at least one installment.",
   "treatmentNeedsChange": "Reduce charges or give a new due date.",
   "treatmentReasonMissing": "The reason for the agreement is missing",
-  "treatmentValuesChanged": "The values changed since you opened this. Check the new ones and confirm again.",
-  "receivableIsOnlyAPlan": "The receivable only plans the payment. Method, fees and the payment record come when the payment arrives."
+  "treatmentValuesChanged": "The values changed since you opened this. Check the new ones and confirm again."
 }

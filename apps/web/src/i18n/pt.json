@@ -1098,7 +1098,7 @@
   "chooseTeacherDaysIntervalSeeHowMuchSelectionCovers": "Escolha docente, dias e intervalo para ver quanto essa seleção cobre.",
   "chooseTermFromBeginningClassSemester": "Escolha uma vigência a partir do início do semestre da turma.",
   "chooseTheBooksAgreeOnPaymentAndReviewThe": "Escolha os livros, combine o pagamento e confira o contrato.",
-  "chooseTheBooksAndReviewEachCharge": "Cada livro incluído vira uma cobrança. Confira valor e vencimento.",
+  "chooseTheBooksAndReviewEachCharge": "Cada livro incluído vira uma cobrança. A forma de pagamento pode ser definida depois.",
   "chooseTheFileAgain": "Escolha o arquivo novamente.",
   "chooseTheInitialStage": "Escolha o estágio inicial.",
   "chooseTheLessonInProgressOrAlreadyHeld": "Escolha a aula em andamento ou já realizada",
@@ -7826,6 +7826,5 @@
   "treatmentChooseOne": "Escolha ao menos uma parcela.",
   "treatmentNeedsChange": "Reduza encargos ou dê um novo vencimento.",
   "treatmentReasonMissing": "Falta o motivo do acordo",
-  "treatmentValuesChanged": "Os valores mudaram desde que você abriu. Confira os novos e confirme de novo.",
-  "receivableIsOnlyAPlan": "O recebível é um mero planejamento do pagamento. Forma, taxa e o registro do pagamento ficam para quando o pagamento chegar."
+  "treatmentValuesChanged": "Os valores mudaram desde que você abriu. Confira os novos e confirme de novo."
 }
