@@ -120,6 +120,7 @@ function EnrollmentMainContent({ model }: { model: EnrollmentModel }): ReactJSX.
       className="enrollment-dialog-motion w-[calc(100%-2rem)] md:w-[calc(100%-2rem)] max-w-7xl md:max-w-7xl data-[step=address]:md:max-w-5xl data-[step=student]:data-[documents=false]:md:max-w-5xl data-[documents=true]:md:max-w-6xl data-[step=pedagogy]:h-[min(54rem,calc(100dvh-2rem))] data-[step=pedagogy]:max-h-[calc(100dvh-2rem)] data-[step=pedagogy]:pb-3 data-[step=contract]:md:max-w-5xl data-[step=contract]:h-[min(48rem,calc(100dvh-4rem))] data-[step=material]:md:max-w-5xl data-[step=material]:h-[min(48rem,calc(100dvh-4rem))]"
       data-placement={step === "pedagogy" && model.waitingPlacement && !model.existingEnrollment}
       data-step={step}
+      data-discard-scope={model.discardScope}
       data-documents={panelVisible}
       ref={popup}
       initialFocus={() =>
@@ -524,6 +525,8 @@ function EnrollmentAuxDialogs({ model }: { model: EnrollmentModel }): ReactJSX.E
       {model.confirmation && <EnrollmentConfirmation model={model} />}
       {model.discarding && (
         <DiscardRegistrationDialog
+          // `close` already found work to lose, which may be a file or a lead instead of text.
+          significant
           onKeep={() => model.setDiscarding(false)}
           onDiscard={() => model.onOpenChange(false)}
         />

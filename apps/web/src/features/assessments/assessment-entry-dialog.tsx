@@ -32,6 +32,7 @@ import { AssessmentGradeFields } from "./assessment-grade-fields";
 import { FileList } from "~/features/assessment-files/attachments";
 import { fileListRefreshInterval } from "~/features/assessment-files/polling";
 import { useAssessmentUploads } from "~/features/assessment-files/queue-provider";
+import { isMeaningfulWork } from "~/features/shared/discard-guard";
 import { DiscardRegistrationDialog } from "~/features/shared/discard-registration-dialog";
 import { useAssessmentForm, type GradeDraft } from "./use-assessment-form";
 import {
@@ -95,6 +96,22 @@ function changedGrade(grades: GradeDraft[], baseline: GradeDraft[]): boolean {
       grade.reason !== previous.reason
     );
   });
+}
+
+/**
+ * A typed grade is the whole datum, so this screen asks before losing even one, which the shared
+ * rule for amounts would let go. Notes follow that rule, but in every unit, not just the open one.
+ */
+function losesWork(grades: GradeDraft[], baseline: GradeDraft[]): boolean {
+  const scoreChanged = grades.some(
+    (grade, index) => grade.score.trim() !== baseline[index]!.score.trim(),
+  );
+  const notes = grades.map((grade, index) => ({
+    before: baseline[index]!.notes,
+    after: grade.notes,
+    multiline: true,
+  }));
+  return scoreChanged || isMeaningfulWork(notes);
 }
 
 function useInvalidGradePhase({
@@ -479,7 +496,7 @@ function EntryDialogContent(model: EntryModel): ReactJSX.Element {
         </DialogContent>
         {actions.discard && (
           <DiscardRegistrationDialog
-            significant={fields.pendingCount > 0}
+            significant={fields.pendingCount > 0 || losesWork(fields.form.grades, fields.baseline)}
             onKeep={() => actions.setDiscard(false)}
             onDiscard={props.onClose}
           />

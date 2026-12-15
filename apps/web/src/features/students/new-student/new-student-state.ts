@@ -15,6 +15,7 @@ import type { SearchSelectOption } from "@lazuli/ui";
 import type { IntakePendingItem } from "./new-student-save";
 import { useContractFormState, useContractOffer } from "~/features/contracts/new-contract-state";
 import type { LeadRegistration } from "~/features/admissions/lead-capture-dialog";
+import { useDiscardScope } from "~/features/shared/use-discard-scope";
 import { initialNewStudentState, newStudentReducer } from "./reducer";
 import type { IntakeStep } from "./new-student-dialog";
 import type { SetupStep } from "~/features/contracts/contract-setup-model";
@@ -118,6 +119,8 @@ export type EnrollmentFlow = {
   setDiscarding: Dispatch<SetStateAction<boolean>>;
   commandId: string;
   busy: RefObject<boolean>;
+  /** Ties what was typed in every step to this registration when it is closed. */
+  discardScope: string;
 };
 
 export function useEnrollmentFlow(initialStep: IntakeStep = "student"): EnrollmentFlow {
@@ -130,6 +133,7 @@ export function useEnrollmentFlow(initialStep: IntakeStep = "student"): Enrollme
   const [discarding, setDiscarding] = useState(false);
   const [commandId] = useState(() => crypto.randomUUID());
   const busy = useRef(false);
+  const discardScope = useDiscardScope();
   return {
     error,
     setError,
@@ -147,6 +151,7 @@ export function useEnrollmentFlow(initialStep: IntakeStep = "student"): Enrollme
     setDiscarding,
     commandId,
     busy,
+    discardScope,
   };
 }
 

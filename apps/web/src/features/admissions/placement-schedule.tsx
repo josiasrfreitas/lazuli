@@ -56,6 +56,8 @@ type ScheduleProps = {
     onDraftChange: (draft: PlacementScheduleDraft) => void;
     pending: boolean;
     error?: string | undefined;
+    /** The lead registration this step belongs to; see `useDiscardScope`. */
+    discardScope: string;
   };
 };
 

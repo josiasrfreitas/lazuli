@@ -18,6 +18,8 @@ export type EnrollmentDocuments = {
   selection: DocumentSelection | null;
   setSelection: Dispatch<SetStateAction<DocumentSelection | null>>;
   captureBusy: boolean;
+  /** Whether a file was uploaded during this registration. */
+  hasSessionFiles: boolean;
   setCaptureBusy: Dispatch<SetStateAction<boolean>>;
   session: Session | null;
   create: ReturnType<typeof trpc.studentDocuments.create.useMutation>;
@@ -48,9 +50,12 @@ export function useEnrollmentDocuments({
     { enabled: Boolean(session), refetchInterval: POLL_MS },
   );
   useDocumentFileNotices({ files: query.data?.files, token: session?.token });
+  const hasSessionFiles = Boolean(
+    session && query.data?.files.some((file) => file.sessionId === session.id),
+  );
   useDocumentSessionLifecycle({
     sessionId: session?.id,
-    files: query.data?.files,
+    hasSessionFiles,
     setDirty: flow.setDirty,
   });
   const { touched, dispatch } = useDocumentDraftDispatch(identity);
@@ -63,6 +68,7 @@ export function useEnrollmentDocuments({
     selection,
     setSelection,
     captureBusy,
+    hasSessionFiles,
     setCaptureBusy,
     session,
     create,
@@ -151,11 +157,11 @@ function useDocumentPrefill({
 
 function useDocumentSessionLifecycle({
   sessionId,
-  files,
+  hasSessionFiles,
   setDirty,
 }: {
   sessionId: string | undefined;
-  files: import("./prefill").DocumentRow[] | undefined;
+  hasSessionFiles: boolean;
   setDirty: Dispatch<SetStateAction<boolean>>;
 }): void {
   const close = trpc.studentDocuments.close.useMutation();
@@ -166,6 +172,6 @@ function useDocumentSessionLifecycle({
     return () => closeRef.current({ id: sessionId });
   }, [sessionId]);
   useEffect(() => {
-    if (sessionId && files?.some((file) => file.sessionId === sessionId)) setDirty(true);
-  }, [sessionId, files, setDirty]);
+    if (hasSessionFiles) setDirty(true);
+  }, [hasSessionFiles, setDirty]);
 }

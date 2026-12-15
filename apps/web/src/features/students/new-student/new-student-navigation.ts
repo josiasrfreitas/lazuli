@@ -21,6 +21,8 @@ type NavigationContext = {
   today: string;
   existingStudentId: string | undefined;
   onOpenChange: (open: boolean) => void;
+  /** Whether closing would lose real work, by the shared discard rule. */
+  hasWorkToLose: () => boolean;
   saveBeforeClose: () => boolean;
 };
 
@@ -68,7 +70,7 @@ export function createEnrollmentNavigation(context: NavigationContext): Enrollme
       flow.capturingLead
     )
       return;
-    if (flow.dirty) {
+    if (flow.dirty && context.hasWorkToLose()) {
       if (!context.saveBeforeClose()) flow.setDiscarding(true);
     } else onOpenChange(false);
   };

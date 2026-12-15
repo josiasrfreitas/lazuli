@@ -6,6 +6,7 @@ import {
 import { useEffect, type JSX as ReactJSX } from "react";
 import { showMobileUploadHint } from "~/features/student-documents/mobile-upload-hint";
 import { toDateOnlySaoPaulo } from "~/lib/format";
+import { hasMeaningfulInput } from "~/features/shared/discard-guard";
 import { dateOnly } from "~/features/class-organization/shared";
 import { EnrollmentDialogView } from "./new-student-view";
 import {
@@ -104,6 +105,10 @@ function useEnrollmentController(props: NewStudentDialogProps): EnrollmentModel 
     classes: classSources,
     today,
     existingStudentId: props.existingStudentId,
+    hasWorkToLose: () =>
+      Boolean(identity.draftLead) ||
+      documents.hasSessionFiles ||
+      hasMeaningfulInput(flow.discardScope),
     saveBeforeClose: () => requestSave(false, true),
     onOpenChange: props.onOpenChange,
   });
