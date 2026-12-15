@@ -21,6 +21,7 @@ const two = 2;
 const operations = new Map([
   ["sum", "Soma"],
   ["diff", "Diferença"],
+  ["times", "Razão"],
   ["share", "Proporção"],
   ["variation", "Variação"],
   ["min", "Mínimo"],
@@ -120,11 +121,14 @@ function calculate(op: string, cells: Cell[]): Prisma.Decimal {
 }
 function binary(op: string, values: Prisma.Decimal[]): Prisma.Decimal {
   const [left, right] = values;
-  if (op === "cell" && values.length === 1) return left!;
-  if (op === "cell") throw new Error("Referência múltipla");
+  if (op === "cell") {
+    if (values.length === 1) return left!;
+    throw new Error("Referência múltipla");
+  }
   if (values.length !== two || !right || !left) throw new Error("Operandos inválidos");
   if (op === "diff") return left.minus(right);
   if (right.isZero()) throw new Error("Base nula");
+  if (op === "times") return left.div(right);
   return (op === "variation" ? left.minus(right) : left).times(hundred).div(right);
 }
 const scalable = new Set(["money", "people", "lessons", "count"]);
@@ -170,7 +174,9 @@ export function resolveQuantity(body: string, sources: Sources): Quantity {
   if (!description) throw new Error("Operação inválida");
   const cells = inputs((match[2] ?? match[3])!, sources);
   const unit = operationUnit(op, cells);
-  const value = format(calculate(op, cells), { unit, style: displayStyle(match[4]) });
+  const value =
+    format(calculate(op, cells), { unit, style: displayStyle(match[4]) }) +
+    (op === "times" ? " vezes" : "");
   const detail = match[2]?.includes("*")
     ? cells[0]!.population
     : cells.map((entry) => entry.detail).join(" / ");
@@ -196,6 +202,7 @@ function canSum(item: Evidence, field: Evidence["fields"][number]): boolean {
 
 function operationUnit(op: string, cells: Cell[]): string {
   let unit = cells[0]!.unit;
+  if (op === "times") return "multiple";
   if (op === "count") unit = "count";
   if (["share", "variation"].includes(op)) unit = "ratio";
   if (

@@ -306,3 +306,33 @@ for (const historical of [false, true]) {
     },
   );
 }
+for (const historical of [false, true]) {
+  void it("separa comparação e comentário em " + (historical ? "histórico" : "publicação"), () => {
+    const item = evidence();
+    const sources = historical ? sourceMap([], [item]) : sourceMap([item], []);
+    const id = historical ? "h1" : "1";
+    const check = (text: string): string =>
+      checkSentences(text, { sources, question: "A previsão chega a R$ 2 milhões?" }).text;
+    const claim = token(id + ":1:parcela.previsto") + ".";
+    const falseClaim = "Em fevereiro, o previsto foi o quádruplo de janeiro.";
+    for (const text of [
+      falseClaim,
+      "A escola recebeu meio real.",
+      "Há dezanove parcelas.",
+      "{{pergunta}}.",
+      "Fevereiro superou janeiro.",
+      "O previsto caiu.",
+    ])
+      assert.equal(check(text), "", text);
+    assert.equal(check(claim + " " + falseClaim), check(claim));
+    assert.ok(check(claim + " Quer ver por estágio?").endsWith("Quer ver por estágio?"));
+    assert.ok(
+      check(
+        operation("times", [id + ":0:parcela.previsto", id + ":1:parcela.previsto"]) + ".",
+      ).endsWith("3 vezes."),
+    );
+    item.axes = [{ name: "estagio", label: "Estágio" }];
+    item.rows = [{ estagio: "Avançado", "parcela.previsto": 120 }];
+    assert.equal(check("Avançado teve o dobro."), "");
+  });
+}
