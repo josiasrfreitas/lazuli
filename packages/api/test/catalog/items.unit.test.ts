@@ -127,7 +127,7 @@ void describe("receita_mensal", () => {
       result.definitions?.map((field) => field.name),
       ["previsto", "recebido", "em_aberto", "recebido_pct"],
     );
-    assert.match(result.definitions!.at(-1)!.description, /cem por cento/u);
+    assert.match(result.definitions.at(-1)!.description, /cem por cento/u);
     assert.doesNotMatch(JSON.stringify(result.model), /cem por cento/u);
   });
 

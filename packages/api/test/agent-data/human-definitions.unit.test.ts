@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { measures, projectFacts, validateFacts } from "../../src/agent-data/index.js";
-import { formulaDescriptions } from "../../src/agent-data/exposure/local-view.js";
+import {
+  factIndex,
+  formulaDescriptions,
+  measures,
+  projectFacts,
+  validateFacts,
+} from "../../src/agent-data/index.js";
 import { receivables } from "../../src/catalog/datasets/receivables.js";
 import { CATALOG_ITEMS } from "../../src/catalog/registry.js";
 import { staff } from "../support/catalog-probes.js";
@@ -28,6 +33,12 @@ void it("keeps every human definition short and free of identifiers, SQL and Eng
 });
 
 void it("projects plain definitions for the selected measure and its share without exposing model instructions", () => {
+  const prompt = factIndex(staff("ADMIN"));
+  assert.match(
+    prompt,
+    /Previsto em reais por vencimento, inclusive nas férias, com ajustes e sem dispensas/u,
+  );
+  assert.doesNotMatch(prompt, /previsto para entrar/u);
   const request = validateFacts(
     { client: "chat", staffUser: staff("ADMIN") },
     {

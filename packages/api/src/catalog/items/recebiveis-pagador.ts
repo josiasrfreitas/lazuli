@@ -31,7 +31,8 @@ export const recebiveisPagador = defineCatalogItem({
     },
     pago: {
       label: "Pago",
-      humanDescription: "É o valor já pago nas parcelas do grupo, quando disponível.",
+      humanDescription:
+        "É o valor já pago nas parcelas do grupo. Na consulta só de vencidas, esse campo fica em branco.",
       type: "money",
     },
     saldo: {

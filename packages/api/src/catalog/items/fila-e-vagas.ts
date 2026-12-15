@@ -18,7 +18,8 @@ export const filaEVagas = defineCatalogItem({
   measures: {
     fila: {
       label: "Fila",
-      humanDescription: "São as pessoas que aguardam vaga hoje nesse estágio e formato.",
+      humanDescription:
+        "São os pedidos que aguardam vaga hoje nesse estágio e formato. Cada pedido conta uma vez.",
       type: "number",
     },
     vagas: {

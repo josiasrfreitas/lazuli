@@ -225,7 +225,7 @@ function CatalogGap(): ReactElement {
 function analyticalRead({ data: { result } }: Read): boolean {
   return result?.status === "ok" && Boolean(result.analysis);
 }
-function usesColumn(block: Block, id: string, name: string): boolean {
+function usesColumn(block: Block, { id, name }: { id: string; name: string }): boolean {
   if (block.type === "text") return false;
   if (block.type === "stat" && block.comparison?.result === id && block.comparison.column === name)
     return true;
@@ -244,9 +244,10 @@ export function BlockDefinitions({
   results: Results;
 }): ReactElement {
   const fields = Object.entries(results).flatMap(([id, result]) => {
-    if (result.status !== "ok" || result.item === "recebiveis" || !result.rows.length) return [];
+    if (result.status !== "ok" || result.item === "recebiveis" || result.rows.length === 0)
+      return [];
     return (result.definitions ?? [])
-      .filter((field) => blocks.some((block) => usesColumn(block, id, field.name)))
+      .filter((field) => blocks.some((block) => usesColumn(block, { id, name: field.name })))
       .map((field) => ({ ...field, name: id + "." + field.name }));
   });
   return <MeasureDefinitions fields={fields} />;

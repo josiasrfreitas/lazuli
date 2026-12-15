@@ -200,7 +200,7 @@ export function MeasureDefinitions({
 }: {
   fields: NonNullable<OkResult["definitions"]>;
 }): ReactElement | null {
-  if (!fields.length) return null;
+  if (fields.length === 0) return null;
   return (
     <details>
       <summary className="cursor-pointer text-caption font-medium">Definições das medidas</summary>

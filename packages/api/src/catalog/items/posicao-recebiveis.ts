@@ -22,7 +22,8 @@ export const posicaoRecebiveis = defineCatalogItem({
     },
     recebido: {
       label: "Recebido",
-      humanDescription: "É o que entrou no caixa neste mês, já descontados os estornos.",
+      humanDescription:
+        "É o valor dos pagamentos deste mês já distribuídos entre as parcelas. Os estornos já foram descontados.",
       type: "money",
     },
     vencido: {

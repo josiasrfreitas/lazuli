@@ -57,7 +57,7 @@ export const receivables = {
   measures: {
     ticket: {
       humanDescription:
-        "É o valor mensal médio previsto por pagador. O total previsto é dividido pela soma das contagens mensais de pagadores, contando cada pessoa uma vez por mês.",
+        "É o valor médio previsto por pagador no mês. A conta divide o total previsto pelo número de pagadores, contando cada pessoa uma vez.",
       label: "Ticket médio mensal por pagador",
       type: "money",
       requires: totals,

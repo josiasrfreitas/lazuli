@@ -15,7 +15,7 @@ export const ocupacaoTurmas = defineCatalogItem({
     ativos: {
       label: "Alunos matriculados na turma",
       humanDescription:
-        "São os alunos ativos na turma na data considerada, até hoje ou o fim do período.",
+        "São os alunos da turma hoje ou no último dia do semestre, se ele já terminou. Cada aluno conta uma vez.",
       type: "number",
     },
     capacidade: {
@@ -25,7 +25,8 @@ export const ocupacaoTurmas = defineCatalogItem({
     },
     pendencias: {
       label: "Aulas pendentes",
-      humanDescription: "São as aulas da turma com registro pendente no ano até ontem.",
+      humanDescription:
+        "São as aulas da turma sem chamada confirmada no ano até ontem. Aulas canceladas ficam de fora.",
       type: "number",
     },
     presencas: {

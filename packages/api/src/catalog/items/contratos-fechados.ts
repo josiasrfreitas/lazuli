@@ -21,12 +21,13 @@ export const contratosFechados = defineCatalogItem({
     volume: {
       label: "Volume contratado",
       humanDescription:
-        "É a soma dos valores contratados para todo o prazo. O dinheiro pode ainda não ter entrado.",
+        "É a soma das mensalidades de todo o prazo contratado. Só entram contratos com valor e duração definidos. O dinheiro pode ainda não ter entrado.",
       type: "money",
     },
     mensalidade: {
       label: "Mensalidade equivalente",
-      humanDescription: "É a soma dos valores mensais dos contratos fechados no mês.",
+      humanDescription:
+        "É a soma dos valores mensais dos contratos fechados no mês. Só entram contratos com valor e duração definidos.",
       type: "money",
     },
   },

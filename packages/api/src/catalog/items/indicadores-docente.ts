@@ -45,7 +45,8 @@ export const indicadoresDocente = defineCatalogItem({
     },
     media: {
       label: "Média",
-      humanDescription: "É a média das notas consideradas para o professor.",
+      humanDescription:
+        "É a média das notas dos alunos do professor. Primeiro se calcula a média de cada aluno, para que todos tenham o mesmo peso.",
       type: "number",
     },
     saude: {
