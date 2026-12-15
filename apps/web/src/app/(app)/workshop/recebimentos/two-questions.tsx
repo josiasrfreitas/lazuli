@@ -5,10 +5,10 @@ import { Button, Checkbox, cn, DialogBody, DialogFooter } from "@lazuli/ui";
 import { formatBRLFromCents as money } from "~/lib/format";
 import { Due, AddCharge, SingleCharge } from "./charges";
 import { quoteLine, TODAY, type Charge } from "./model";
+import { CardTerms } from "./card-terms";
 import {
   AmountEffect,
   AmountInput,
-  CardTerms,
   DateField,
   onCard,
   MethodField,
@@ -186,7 +186,7 @@ function HowStep({
             {state.receipts.length > 1 && (
               <p className={styles.howPayer}>
                 {receipt.payer}
-                <Money cents={receipt.receivedCents + receipt.feeCents} />
+                <Money cents={receipt.chargedCents} />
               </p>
             )}
             <Reveal open={onCard(state)}>

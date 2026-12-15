@@ -14,7 +14,8 @@ import {
 } from "@lazuli/ui";
 import { AddCharge, ChargeList, SingleCharge } from "./charges";
 import type { Count, Direction, Scenario } from "./model";
-import { CardTerms, DateField, onCard, MethodField, Money, ReceiptExtras, Reveal } from "./parts";
+import { CardTerms } from "./card-terms";
+import { DateField, onCard, MethodField, Money, ReceiptExtras, Reveal } from "./parts";
 import { useReceive, type ReceiveState } from "./use-receive";
 import { FooterButtons, TotalsLine } from "./totals";
 import { TwoQuestions } from "./two-questions";
@@ -254,7 +255,7 @@ function ReceiptTotals({ state }: { state: ReceiveState }): ReactElement | null 
         <div className={styles.enter}>
           <dt>Escola recebe</dt>
           <dd>
-            <Money cents={totals.receivedCents} />
+            <Money cents={totals.schoolCents} />
           </dd>
         </div>
       )}

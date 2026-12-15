@@ -4,11 +4,11 @@ import { Plus, Search, Split, Trash2, X } from "lucide-react";
 import { Button, cn, Input } from "@lazuli/ui";
 import { formatBRLFromCents as money, formatDateOnlyBR } from "~/lib/format";
 import { overdue, quoteLine, TODAY, type Line } from "./model";
+import { CardTerms } from "./card-terms";
 import {
   AmountEffect,
   AmountInput,
   Calculation,
-  CardTerms,
   Composition,
   DetailToggle,
   dueText,
@@ -196,7 +196,7 @@ function GroupHeading({ receipt, state }: { receipt: Receipt; state: ReceiveStat
     <div className={styles.groupHeading}>
       <h3>{receipt.payer}</h3>
       <ReceiptExtras receipt={receipt} state={state} compact />
-      <Money cents={receipt.receivedCents + receipt.feeCents} className={styles.groupTotal} />
+      <Money cents={receipt.chargedCents} className={styles.groupTotal} />
       <div className={styles.groupCard}>
         <Reveal open={onCard(state)}>
           <CardTerms receipt={receipt} state={state} />

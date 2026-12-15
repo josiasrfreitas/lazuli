@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import type { CardFeeBearer } from "@lazuli/domain";
 import { formatDateOnlyBR } from "~/lib/format";
 import { parseDateBR } from "~/lib/masks";
 import {
@@ -19,16 +20,26 @@ const EXAMPLE_TIMES = 6;
 const MAX_PCT = 100;
 const LEAVE_MS = 180;
 
-export type CardTermsDraft = { times: number; pct: string | null };
+export type CardTermsDraft = { times: number; pct: string | null; bearer?: CardFeeBearer };
 export type Receipt = {
   id: string;
   payer: string;
   lines: Line[];
   receivedCents: number;
-  card: { times: number; pct: number; pctText: string; source: "agreed" | "configured" | "edited" };
+  card: {
+    times: number;
+    pct: number;
+    pctText: string;
+    source: "agreed" | "configured" | "edited";
+    bearer: CardFeeBearer;
+  };
   feeBaseCents: number;
   feeCents: number;
   feeInvalid: boolean;
+  /** What goes on the card, with the fee when the student bears it. */
+  chargedCents: number;
+  /** What is left for the school after the operator keeps its part. */
+  schoolCents: number;
 };
 type Draft = {
   date: string;
@@ -45,7 +56,7 @@ type Draft = {
 function initialDraft(scenario: Scenario, count: Count): Draft {
   const items = openCharges(scenario).slice(0, Number(count));
   const first = items[0];
-  const card = scenario === "cartao" || scenario === "combinada";
+  const card = ["cartao", "combinada", "mista"].includes(scenario);
   return {
     date: formatDateOnlyBR(TODAY),
     method: card ? "CREDIT" : "PIX",
@@ -69,15 +80,16 @@ const typedPct = (text: string): number =>
 function receiptCard(lines: Line[], draft: CardTermsDraft | undefined): Receipt["card"] {
   const books = lines.some((line) => line.charge.origin === "MATERIAL");
   const agreed = lines.find((line) => line.charge.agreedFee)?.charge.agreedFee;
-  const { times, pct } = draft ?? {
-    times: agreed?.times ?? (books ? EXAMPLE_TIMES : 1),
-    pct: null,
-  };
-  if (pct !== null) return { times, pct: typedPct(pct), pctText: pct, source: "edited" };
+  const {
+    times,
+    pct,
+    bearer = "STUDENT",
+  } = draft ?? { times: agreed?.times ?? (books ? EXAMPLE_TIMES : 1), pct: null };
+  if (pct !== null) return { times, pct: typedPct(pct), pctText: pct, source: "edited", bearer };
   if (agreed?.times === times)
-    return { times, pct: agreed.pct, pctText: pctLabel(agreed.pct), source: "agreed" };
+    return { times, pct: agreed.pct, pctText: pctLabel(agreed.pct), source: "agreed", bearer };
   const standard = configuredRate(times);
-  return { times, pct: standard, pctText: pctLabel(standard), source: "configured" };
+  return { times, pct: standard, pctText: pctLabel(standard), source: "configured", bearer };
 }
 
 function toReceipts(draft: Draft, lines: Line[]): Receipt[] {
@@ -92,16 +104,20 @@ function toReceipts(draft: Draft, lines: Line[]): Receipt[] {
     );
     const card = receiptCard(rows, draft.card[id]);
     const feeInvalid = !Number.isFinite(card.pct) || card.pct < 0 || card.pct >= MAX_PCT;
-    const fee =
-      draft.method === "CREDIT" && !feeInvalid ? cardFee(rows, card.pct) : cardFee(rows, 0);
+    const applies = draft.method === "CREDIT" && !feeInvalid;
+    const fee = cardFee(rows, { pct: applies ? card.pct : 0, bearer: card.bearer });
+    const receivedCents = rows.reduce(
+      (sum, row) => sum + (row.invalid ? 0 : row.quote.receivedCents),
+      0,
+    );
+    const chargedCents = receivedCents + (card.bearer === "STUDENT" ? fee.feeCents : 0);
     return {
       id,
       payer: rows[0]?.charge.payer ?? "",
       lines: rows,
-      receivedCents: rows.reduce(
-        (sum, row) => sum + (row.invalid ? 0 : row.quote.receivedCents),
-        0,
-      ),
+      receivedCents,
+      chargedCents,
+      schoolCents: chargedCents - fee.feeCents,
       card,
       feeBaseCents: fee.baseCents,
       feeCents: fee.feeCents,
@@ -117,6 +133,7 @@ type Totals = Record<
   | "receivedCents"
   | "feeCents"
   | "chargedCents"
+  | "schoolCents"
   | "balanceCents"
   | "interestCents"
   | "discountCents"
@@ -153,6 +170,7 @@ export function useReceive(scenario: Scenario, count: Count): ReceiveState {
   const receipts = toReceipts(draft, lines);
   const receivedCents = receipts.reduce((total, receipt) => total + receipt.receivedCents, 0);
   const feeCents = receipts.reduce((total, receipt) => total + receipt.feeCents, 0);
+  const chargedCents = receipts.reduce((total, receipt) => total + receipt.chargedCents, 0);
   const drop = (id: string): void => {
     patch({ leaving: [...draft.leaving, id] });
     globalThis.setTimeout(() => {
@@ -175,7 +193,8 @@ export function useReceive(scenario: Scenario, count: Count): ReceiveState {
     totals: {
       receivedCents,
       feeCents,
-      chargedCents: receivedCents + feeCents,
+      chargedCents,
+      schoolCents: chargedCents - feeCents,
       balanceCents: sum(lines, (line) => line.quote.balanceCents),
       interestCents: sum(lines, (line) => line.quote.newInterestCents),
       discountCents: sum(lines, (line) => line.quote.discountCents),

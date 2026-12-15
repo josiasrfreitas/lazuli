@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import {
+  cardFeeQuote,
   materialFinalPriceQuote,
   materialFinalSaleQuote,
   materialPriceQuote,
@@ -163,4 +164,38 @@ void it("rejects installments smaller than one cent and invalid negotiated price
         }),
       /valor de material/,
     );
+});
+
+void it("charges the card fee to the student on top of the price, or takes it from the school", () => {
+  const quote = { priceCents: 106_650, cardFeePct: 10 };
+  assert.deepEqual(cardFeeQuote({ ...quote, bearer: "STUDENT" }), {
+    feeCents: 11_850,
+    chargedCents: 118_500,
+    schoolCents: 106_650,
+  });
+  assert.deepEqual(cardFeeQuote({ ...quote, bearer: "SCHOOL" }), {
+    feeCents: 10_665,
+    chargedCents: 106_650,
+    schoolCents: 95_985,
+  });
+});
+
+void it("rounds the card fee to whole cents and always adds up", () => {
+  for (const priceCents of [0, 1, 2, 99, 333, 10_001, 106_651])
+    for (const cardFeePct of [0, 0.0001, 2.39, 7, 11.5, 13.75, 99.99])
+      for (const bearer of ["STUDENT", "SCHOOL"] as const) {
+        const quote = cardFeeQuote({ priceCents, cardFeePct, bearer });
+        assert.equal(quote.chargedCents - quote.feeCents, quote.schoolCents);
+        assert.ok(Number.isInteger(quote.feeCents) && quote.feeCents >= 0);
+        assert.equal(bearer === "STUDENT" ? quote.schoolCents : quote.chargedCents, priceCents);
+      }
+  assert.equal(
+    cardFeeQuote({ priceCents: 333, cardFeePct: 11.5, bearer: "SCHOOL" }).feeCents,
+    38,
+    "38,295 cents",
+  );
+  assert.throws(
+    () => cardFeeQuote({ priceCents: 1000, cardFeePct: 100, bearer: "SCHOOL" }),
+    /válidos/,
+  );
 });

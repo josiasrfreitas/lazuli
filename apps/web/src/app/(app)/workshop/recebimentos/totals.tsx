@@ -3,7 +3,8 @@ import type { ReactElement, ReactNode } from "react";
 import { Check } from "lucide-react";
 import { Button, cn } from "@lazuli/ui";
 import { formatBRLFromCents as money } from "~/lib/format";
-import { FeeSplit, Money } from "./parts";
+import { FeeSplit } from "./card-terms";
+import { Money } from "./parts";
 import type { ReceiveState } from "./use-receive";
 import styles from "./recebimentos.module.css";
 
@@ -49,7 +50,7 @@ export function TotalsLine({ state }: { state: ReceiveState }): ReactElement {
   if (totals.feeCents > 0)
     return (
       <div className={styles.totals}>
-        <FeeSplit chargedCents={totals.chargedCents} receivedCents={totals.receivedCents} />
+        <FeeSplit chargedCents={totals.chargedCents} schoolCents={totals.schoolCents} />
       </div>
     );
   if (lines.length < 2) return <div className={styles.totals} />;

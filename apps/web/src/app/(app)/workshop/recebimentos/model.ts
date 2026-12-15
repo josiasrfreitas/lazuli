@@ -1,5 +1,6 @@
 import {
-  materialFinalPriceQuote,
+  cardFeeQuote,
+  type CardFeeBearer,
   quoteSettlement,
   settlementInterestDetails,
   type SettlementInput,
@@ -23,6 +24,7 @@ export const SCENARIO_IDS = [
   "em-dia",
   "cartao",
   "combinada",
+  "mista",
   "parcial",
   "terceiro",
 ] as const;
@@ -32,6 +34,7 @@ export const SCENARIOS: Record<Scenario, string> = {
   "em-dia": "Em dia",
   cartao: "Cartão com taxa",
   combinada: "Taxa já combinada",
+  mista: "Livro e mensalidade no cartão",
   parcial: "Parcial",
   terceiro: "Pix de terceiro",
 };
@@ -164,6 +167,7 @@ const FIRST_BY_SCENARIO: Partial<Record<Scenario, string[]>> = {
   "em-dia": ["adryan-3", "alice-4", ALICE_BOOK_ID, "adryan-4", "alice-livro-2"],
   cartao: [ADRYAN_BOOK_ID, ALICE_BOOK_ID],
   combinada: [ADRYAN_BOOK_ID, ALICE_BOOK_ID],
+  mista: [ADRYAN_BOOK_ID, "adryan-3", "adryan-4"],
 };
 
 export function openCharges(scenario: Scenario): Charge[] {
@@ -245,16 +249,17 @@ const CARD_RATES: Record<number, number> = {
 export const MAX_CARD_TIMES = 12;
 export const configuredRate = (times: number): number => CARD_RATES[times] ?? 0;
 
-/** One card swipe per receipt. Only books carry the configured fee today. */
-export function cardFee(lines: Line[], pct: number): { baseCents: number; feeCents: number } {
+/** One card swipe per receipt. Only books carry the fee. */
+export function cardFee(
+  lines: Line[],
+  { pct, bearer }: { pct: number; bearer: CardFeeBearer },
+): { baseCents: number; feeCents: number } {
   const baseCents = lines
     .filter((line) => line.charge.origin === "MATERIAL")
     .reduce((sum, line) => sum + (line.invalid ? 0 : line.quote.receivedCents), 0);
-  if (baseCents === 0) return { baseCents, feeCents: 0 };
   return {
     baseCents,
-    feeCents:
-      materialFinalPriceQuote({ cashCents: baseCents, cardFeePct: pct }).totalCents - baseCents,
+    feeCents: cardFeeQuote({ priceCents: baseCents, cardFeePct: pct, bearer }).feeCents,
   };
 }
 

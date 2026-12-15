@@ -1,6 +1,6 @@
 "use client";
 import { useId, useRef, useState, type ReactElement, type ReactNode } from "react";
-import { ChevronDown, Paperclip, Plus, RotateCcw, UserRoundPlus, X } from "lucide-react";
+import { ChevronDown, Paperclip, Plus, UserRoundPlus, X } from "lucide-react";
 import {
   Button,
   cn,
@@ -14,11 +14,6 @@ import {
   PopoverTrigger,
   SegmentedControl,
   SegmentedControlItem,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
   Tooltip,
   TooltipContent,
   TooltipProvider,
@@ -26,7 +21,7 @@ import {
 } from "@lazuli/ui";
 import { firstTwoNames, formatBRLFromCents as money, formatDateOnlyBR } from "~/lib/format";
 import { maskDateBR } from "~/lib/masks";
-import { configuredRate, MAX_CARD_TIMES, METHODS, overdue, type Line } from "./model";
+import { METHODS, overdue, type Line } from "./model";
 import type { Receipt, ReceiveState } from "./use-receive";
 import styles from "./recebimentos.module.css";
 
@@ -182,153 +177,6 @@ function NewMethod({ onAdd }: { onAdd: (name: string) => void }): ReactElement {
         </form>
       </PopoverContent>
     </Popover>
-  );
-}
-
-/** Every card receipt says in how many times; the fee only exists when there are books in it. */
-export function CardTerms({
-  receipt,
-  state,
-}: {
-  receipt: Receipt;
-  state: ReceiveState;
-}): ReactElement {
-  const charged = receipt.receivedCents + receipt.feeCents;
-  return (
-    <div className={styles.card}>
-      <div className={styles.cardFields}>
-        <TimesField receipt={receipt} state={state} chargedCents={charged} />
-        {receipt.feeBaseCents > 0 && <FeeField receipt={receipt} state={state} />}
-      </div>
-      <p className={styles.cardNote}>
-        <FeeNote receipt={receipt} />
-      </p>
-    </div>
-  );
-}
-
-function FeeField({ receipt, state }: { receipt: Receipt; state: ReceiveState }): ReactElement {
-  const { card } = receipt;
-  return (
-    <div className={styles.pctField}>
-      <Field>
-        <Label>Taxa do cartão</Label>
-        <div className={styles.pctInput}>
-          <Input
-            name={`card-fee-${receipt.id}`}
-            autoComplete="off"
-            inputMode="decimal"
-            placeholder="10"
-            size="sm"
-            className="font-numeric"
-            value={card.pctText}
-            invalid={receipt.feeInvalid}
-            onChange={(event) =>
-              state.setCard(receipt.id, { times: card.times, pct: event.target.value })
-            }
-          />
-          <span aria-hidden>%</span>
-          {card.source === "edited" && (
-            <span className={styles.enter}>
-              <Button
-                type="button"
-                size="icon-sm"
-                variant="ghost"
-                aria-label="Voltar à taxa configurada"
-                onClick={() => state.setCard(receipt.id, { times: card.times, pct: null })}
-              >
-                <RotateCcw aria-hidden />
-              </Button>
-            </span>
-          )}
-        </div>
-        {receipt.feeInvalid && <FieldError match>Use de 0 a 99,99%.</FieldError>}
-      </Field>
-    </div>
-  );
-}
-
-/** The percentage is taken from what goes on the card, so both ends of the sum are named. */
-function FeeNote({ receipt }: { receipt: Receipt }): ReactElement {
-  const { card, feeBaseCents, feeCents, receivedCents } = receipt;
-  if (feeBaseCents === 0) return <>Mensalidade não tem taxa de cartão.</>;
-  if (receipt.feeInvalid) return <>{FEE_SOURCE[card.source]}</>;
-  const mixed = feeBaseCents !== receivedCents;
-  return (
-    <>
-      {FEE_SOURCE[card.source]} A operadora desconta {card.pctText}% de{" "}
-      {money(feeBaseCents + feeCents)}
-      {mixed && " (só os livros)"} e sobram {money(feeBaseCents)}.
-    </>
-  );
-}
-
-const FEE_SOURCE: Record<Receipt["card"]["source"], string> = {
-  agreed: "Taxa combinada na matrícula.",
-  configured: "Taxa dos Ajustes para este parcelamento.",
-  edited: "Taxa alterada só neste pagamento.",
-};
-
-export function FeeSplit({
-  chargedCents,
-  receivedCents,
-}: {
-  chargedCents: number;
-  receivedCents: number;
-}): ReactElement {
-  return (
-    <dl className={styles.split} aria-live="polite">
-      <div>
-        <dt>Aluno paga</dt>
-        <dd>
-          <Money cents={chargedCents} />
-        </dd>
-      </div>
-      <div>
-        <dt>Escola recebe</dt>
-        <dd>
-          <Money cents={receivedCents} />
-        </dd>
-      </div>
-    </dl>
-  );
-}
-
-function TimesField({
-  receipt,
-  state,
-  chargedCents,
-}: {
-  receipt: Receipt;
-  state: ReceiveState;
-  chargedCents: number;
-}): ReactElement {
-  const times = receipt.card.times;
-  const label = (count: number): string =>
-    count === 1 ? "À vista" : `${count}× de ${money(Math.floor(chargedCents / count))}`;
-  return (
-    <div className={styles.timesField}>
-      <Field>
-        <Label>No cartão</Label>
-        <Select
-          value={String(times)}
-          onValueChange={(value) => state.setCard(receipt.id, { times: Number(value), pct: null })}
-        >
-          <SelectTrigger size="sm" aria-label="Parcelas no cartão">
-            <SelectValue>{() => label(times)}</SelectValue>
-          </SelectTrigger>
-          <SelectContent>
-            {Array.from({ length: MAX_CARD_TIMES }, (_slot, index) => (
-              <SelectItem key={index} value={String(index + 1)}>
-                {index === 0 ? "À vista" : `${index + 1}×`}
-                {receipt.feeBaseCents > 0 &&
-                  ` · ${configuredRate(index + 1).toLocaleString("pt-BR")}%`}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </Field>
-    </div>
   );
 }
 

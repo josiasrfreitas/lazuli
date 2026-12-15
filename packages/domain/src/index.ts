@@ -144,6 +144,11 @@ export {
   type CompetenceResult,
 } from "./assessment.js";
 export {
+  contractPayerRole,
+  suggestedContractSigner,
+  type ContractSigner,
+} from "./contract-signer.js";
+export {
   MIN_CLASSMATES_TO_COMPARE,
   compareWithClass,
   type ClassComparison,
@@ -170,6 +175,9 @@ export {
   materialPriceQuote,
   materialScholarshipQuote,
   materialInstallmentPlan,
+  CARD_FEE_BEARERS,
+  type CardFeeBearer,
+  cardFeeQuote,
 } from "./material-pricing.js";
 export {
   MATERIAL_REMINDER_DAYS,
