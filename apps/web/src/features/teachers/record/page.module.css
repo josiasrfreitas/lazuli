@@ -92,6 +92,16 @@
   align-items: center;
   gap: var(--pair);
 }
+.search {
+  width: 17.5rem;
+  max-width: 100%;
+}
+.count {
+  margin-inline: var(--tight) auto;
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-control);
+  font-variant-numeric: tabular-nums;
+}
 .section {
   display: grid;
   min-width: 0;

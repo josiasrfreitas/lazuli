@@ -1,0 +1,50 @@
+.names {
+  composes: rhythm from "./rhythm.module.css";
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr));
+  align-items: start;
+  gap: var(--block);
+}
+.names > section {
+  padding: var(--block) var(--edge);
+  border-radius: var(--lz-radius-lg);
+  background: var(--card);
+  font-size: var(--lz-text-control);
+}
+.names header {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: var(--block);
+  padding-block-end: var(--fact);
+  color: var(--muted-foreground);
+}
+.names ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+  column-gap: var(--edge);
+}
+.names li {
+  display: flex;
+  min-width: 0;
+  height: var(--lz-control-md);
+  align-items: center;
+  gap: var(--fact);
+  border-block-start: 1px solid var(--border-subtle);
+}
+.names li a {
+  overflow: hidden;
+  color: var(--heading);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.names a:hover {
+  color: var(--interactive);
+  text-decoration: underline;
+}
+.names a:focus-visible {
+  border-radius: var(--lz-radius-sm);
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}

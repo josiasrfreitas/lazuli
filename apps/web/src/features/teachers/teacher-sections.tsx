@@ -12,24 +12,26 @@ import { useSectionCarousel } from "~/lib/use-section-carousel";
 import { TeacherHeader } from "./teacher-header";
 import { TeacherHeaderLoading } from "./teacher-loading";
 import { ClassesLoading } from "./record/classes-loading";
+import { StudentsLoading } from "./record/students-loading";
+import { Departed } from "./record/departed";
 import { TeacherOverview, type OverviewTarget } from "./record/overview";
 import { TeacherRegistrationLoading } from "./teacher-section-loading";
-import { TeacherStudentsLoading } from "./teacher-students-loading";
 import styles from "./record/page.module.css";
 
 const ClassesSection = dynamic(
   () => import("./record/classes-section").then((module) => module.ClassesSection),
   { loading: ClassesLoading },
 );
-const TeacherStudents = dynamic(
-  () => import("./teacher-students").then((module) => module.TeacherStudents),
-  { loading: TeacherStudentsLoading },
+const StudentsSection = dynamic(
+  () => import("./record/students-section").then((module) => module.StudentsSection),
+  { loading: StudentsLoading },
 );
 const TeacherRegistration = dynamic(
   () => import("./teacher-registration").then((module) => module.TeacherRegistration),
   { loading: TeacherRegistrationLoading },
 );
 
+type Teacher = RouterOutputs["teachers"]["profile"];
 const OVERVIEW_SECTION = "visao-geral";
 const SECTIONS = [OVERVIEW_SECTION, "turmas", "alunos", "cadastro"] as const;
 type TeacherSection = (typeof SECTIONS)[number];
@@ -44,7 +46,7 @@ export function TeacherSections({
   back,
 }: {
   id: string;
-  teacher: RouterOutputs["teachers"]["profile"] | undefined;
+  teacher: Teacher | undefined;
   onEdit: () => void;
   onDepart: () => void;
   back: string;
@@ -52,8 +54,11 @@ export function TeacherSections({
   const [section, setSection] = useQueryState("secao", sectionQuery);
   const [, setView] = useQueryState("visao-turmas");
   const [, setChosenClass] = useQueryState("turma");
+  const [, setFollowUp] = useQueryState("acompanhar");
   const [busy, setBusy] = useState(false);
   const switchSection = useSectionCarousel({ order: SECTIONS, scope: "recordCarousel" });
+
+  const departure = teacher && departedOn(teacher);
 
   useLegacyTeacherSection(setSection);
 
@@ -69,6 +74,7 @@ export function TeacherSections({
       // The class that asks for the most opens first.
       void setChosenClass(null);
     }
+    if (target === "students") void setFollowUp("true");
     navigate(target === "students" ? "alunos" : "turmas");
   }
 
@@ -92,16 +98,14 @@ export function TeacherSections({
         <TeacherSectionMenu busy={busy} />
         <TabsPanel key={section} value={section}>
           <div className={styles.content} data-section={section}>
-            {section === OVERVIEW_SECTION && (
-              <TeacherOverview
-                name={teacher?.name ?? null}
-                id={id}
-                back={back}
-                onGo={goFromOverview}
-              />
+            {departure && (section === OVERVIEW_SECTION || section === "turmas") && (
+              <Departed id={id} back={back} departure={departure} />
             )}
-            {section === "turmas" && <ClassesSection id={id} back={back} />}
-            {section === "alunos" && <TeacherStudents id={id} />}
+            {!departure && section === OVERVIEW_SECTION && (
+              <TeacherOverview id={id} back={back} onGo={goFromOverview} />
+            )}
+            {!departure && section === "turmas" && <ClassesSection id={id} back={back} />}
+            {section === "alunos" && <StudentsSection id={id} back={back} />}
             {section === "cadastro" &&
               (teacher ? (
                 <TeacherRegistration teacher={teacher} onEdit={onEdit} onBusyChange={setBusy} />
@@ -113,6 +117,14 @@ export function TeacherSections({
       </RecordTabs>
     </div>
   );
+}
+
+const ISO_DATE_LENGTH = 10;
+/** The last day, once it has passed; a scheduled departure changes nothing yet. */
+function departedOn({ teacherProfile, today }: Teacher): Date | null {
+  const departure = teacherProfile?.departureDate;
+  if (!departure) return null;
+  return departure.toISOString().slice(0, ISO_DATE_LENGTH) <= today ? departure : null;
 }
 
 function useLegacyTeacherSection(
