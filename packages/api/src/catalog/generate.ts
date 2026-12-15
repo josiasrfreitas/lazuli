@@ -44,15 +44,15 @@ export async function generateCatalogExport(
   if (plan.status !== "allowed") throw new Error("EXPORT_ACCESS_DENIED");
   let rows: Row[];
   let period: AppliedPeriod;
-  if (request.topPayers !== undefined) {
-    // The ordinary catalog row cap would split a payer's installments.
-    const result = await overdueInstallments(session.reads, request.topPayers);
-    rows = finishRows(plan.item, { rows: result.rows, columns: plan.columns, sort: undefined });
-    period = result.period;
-  } else {
+  if (request.topPayers === undefined) {
     const result = await catalogClient(session).run(request.key, request.input);
     if (result.status !== "ok") throw new Error("EXPORT_READ_FAILED");
     rows = result.rows;
+    period = result.period;
+  } else {
+    // The ordinary catalog row cap would split a payer's installments.
+    const result = await overdueInstallments(session.reads, request.topPayers);
+    rows = finishRows(plan.item, { rows: result.rows, columns: plan.columns, sort: undefined });
     period = result.period;
   }
   const filters = periodFilter(period);

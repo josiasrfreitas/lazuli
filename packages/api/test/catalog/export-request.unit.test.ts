@@ -202,19 +202,18 @@ void test("combines distinct item, export, filter and column classes", () => {
   ]);
 });
 
+function installment(id: string, cents: number): object {
+  return {
+    payer: { id, name: id === "top" ? "Maior" : "Homônimo" },
+    beneficiaries: [],
+    dueDate: "2026-11-03",
+    ledger: { overdueDays: 40, collectibleRemainingCents: cents },
+  };
+}
+
 void test("Quem mais deve ranks payer IDs before limiting and keeps every installment", async () => {
-  function installment(id: string, name: string, cents: number) {
-    return {
-      payer: { id, name },
-      beneficiaries: [],
-      dueDate: "2026-11-03",
-      ledger: { overdueDays: 40, collectibleRemainingCents: cents },
-    };
-  }
-  const rows = Array.from({ length: 1000 }, (_, index) =>
-    installment(String(index), "Homônimo", 10000),
-  );
-  rows.push(installment("top", "Maior", 9000), installment("top", "Maior", 9000));
+  const rows = Array.from({ length: 1000 }, (_value, index) => installment(String(index), 10000));
+  rows.push(installment("top", 9000), installment("top", 9000));
   const { reads } = recordingReads({ "finance.overdueList": () => ({ rows }) });
   const session = sessionFor("ADMIN", { client: "app", reads });
   const report = {
@@ -240,20 +239,14 @@ void test("Quem mais deve ranks payer IDs before limiting and keeps every instal
     [["Maior", 90], ["Maior", 90], ...Array.from({ length: 4 }, () => ["Homônimo", 100])],
   );
   assert.deepEqual(data.filters, []);
-  rows.push(...Array.from({ length: 1000 }, () => installment("top", "Maior", 100)));
+  rows.push(...Array.from({ length: 1000 }, () => installment("top", 100)));
   const large = await generateCatalogExport(session, report);
   assert.equal(large.rows.length, 1006);
 });
 
 void test("Quem mais deve breaks fifth-place ties by payer ID in either input order", async () => {
-  const installment = (id: string, cents: number) => ({
-    payer: { id, name: "Homônimo" },
-    dueDate: "2026-11-03",
-    beneficiaries: [],
-    ledger: { overdueDays: 40, collectibleRemainingCents: cents },
-  });
   const input = [
-    ...Array.from({ length: 4 }, (_, index) => installment(String(index), 20000)),
+    ...Array.from({ length: 4 }, (_value, index) => installment(String(index), 20000)),
     installment("a", 5000),
     installment("a", 5000),
     installment("b", 10000),
