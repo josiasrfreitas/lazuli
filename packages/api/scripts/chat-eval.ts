@@ -42,7 +42,7 @@ function selectedQuestions(): Question[] {
     ...questions(new URL("../test/chat/eval/reserva-2.jsonl", import.meta.url)),
   ];
 }
-const cases = selectedQuestions();
+const cases = options[0] === "conversas" ? [] : selectedQuestions();
 if (options.includes("--staff")) {
   const staff = questions(new URL("../test/chat/eval/staff.jsonl", import.meta.url));
   if (
@@ -299,6 +299,10 @@ function replayFile(provider: string, aggregate: boolean): void {
   return;
 }
 async function main(): Promise<void> {
+  if (options[0] === "conversas") {
+    const { runConversations } = await import("../test/chat/eval/conversations/run.js");
+    return runConversations(options.slice(1));
+  }
   const [mode, provider, model] = options;
   if ((mode === "replay" || mode === "replay-summary") && provider)
     return replayFile(provider, mode === "replay-summary");
