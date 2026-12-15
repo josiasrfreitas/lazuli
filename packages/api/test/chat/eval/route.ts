@@ -1,3 +1,5 @@
+import { fixedResult } from "./fixed.js";
+import type { Spec } from "../../../src/agent-data/index.js";
 import type { Audit } from "./refusal.js";
 import type { Context } from "../../../src/trpc/context.js";
 import type { ChatModelId } from "../../../src/chat/models.js";
@@ -102,6 +104,7 @@ export function conversation(options: Options): (question: string) => Promise<Tu
       chunk.type === "data-catalog" && chunk.data?.result ? [chunk.data.result as Data] : [],
     );
 
+    const fixed = plan ? undefined : projectFixed(chunks, { record, results });
     const text = record?.text ?? "";
 
     history.push({ role: "user", content: question });
@@ -109,6 +112,7 @@ export function conversation(options: Options): (question: string) => Promise<Tu
     const answer: Answer = {
       plan,
       ...inspect(results, record),
+      ...fixed,
       failed: !response.ok || record?.status !== "finished",
       audit: audit(results, record),
       text,
@@ -144,4 +148,19 @@ function audit(results: Data[], record?: RecordRun): Audit {
       };
     }),
   };
+}
+
+function projectFixed(
+  chunks: Awaited<ReturnType<typeof readUiChunks>>,
+  { record, results }: { record: RecordRun | undefined; results: Data[] },
+): ReturnType<typeof fixedResult> {
+  const blocks = chunks
+    .flatMap((chunk) => (chunk.type === "data-blocks" ? (chunk.data as Spec).blocks : []))
+    .filter((block) => block.type !== "text");
+  return blocks.length === 1
+    ? fixedResult(
+        { key: record?.toolCalls[0]?.toolName ?? "", rows: results[0]?.rows ?? [] },
+        blocks[0]!,
+      )
+    : undefined;
 }

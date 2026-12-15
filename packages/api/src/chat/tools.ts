@@ -40,7 +40,9 @@ type Tools = { consultar: Tool<Envelope, QueryOutputs["forModel"]> };
 
 function unwrap(envelope: Envelope): Input | undefined {
   if (envelope && Object.keys(envelope).length === 1 && Object.hasOwn(envelope, "pedido"))
-    return envelope.pedido;
+    return envelope.pedido?.key === "fatos"
+      ? { ...envelope.pedido, key: "recebiveis" }
+      : envelope.pedido;
   return undefined;
 }
 
@@ -52,17 +54,27 @@ export function createChatTools(client: CatalogClient, options: Options): Tools 
   const auditItems = client.list().items;
   return {
     consultar: tool({
-      description: definition.description,
+      description: datasetLine(options.plan)
+        ? [
+            'Use pedido {key:"fatos",input:{measures,groupBy}}. Prefira fatos inclusive para previsto e pendências. Use fixos só quando faltar a medida ou eixo.',
+            'Ativos hoje com e sem contrato → measures:["aluno.total"], groupBy:["contrato"] (pessoas mesmo sem turma). Só matrículas vigentes → matricula.ativos.',
+            'Fila por situação → measures:["interessado.total"], groupBy:["situacao"]. interessado.alunos conta alunos distintos.',
+            'Quantas X → filtre e totalize, sem agrupar. Por Y → groupBy:["Y"]. Quantas pendências críticas → measures:["pendencia.total"], filters:[{column:"urgencia",operator:"eq",value:"Crítica"}], groupBy:[]',
+            'Frequência mensal → measures:["chamada.frequencia"], groupBy:["mes"] (taxa, não contagens de presenças ou marcações).',
+            'Intervalo inclusivo period:{from:"AAAA-MM",to:"AAAA-MM"}. Omita period para retratos atuais. Use todos os eixos solicitados.',
+          ].join("\n")
+        : definition.description,
       strict: false,
       inputSchema: jsonSchema<Envelope>(schema),
       execute: async (envelope, { toolCallId, abortSignal }) => {
-        const raw = unwrap(envelope);
+        let raw = unwrap(envelope);
         const id = "1";
         // Claim the single read before awaiting anything, even for parallel or duplicate calls.
         if (options.ids.length > 0 || !toolCallId)
           return { code: "invalid", message: "Consulta inválida." };
         options.ids.push(toolCallId);
         if (!raw) return { code: "invalid", message: "Consulta indisponível." };
+        if (typeof raw.input?.period === "string") raw = await normalizePeriod(raw, options);
         const item = items.find((candidate) => candidate.key === raw.key);
         const title = raw.key === "recebiveis" ? "Análise" : (item?.title ?? "");
         return publishRead(options, { raw, id, title, item, auditItems, abortSignal });
@@ -202,7 +214,7 @@ export function chatInstructions(
   today: string,
   { client, plan }: { client: CatalogClient; plan?: Plan },
 ): string {
-  const listing = [compactListing(client), datasetLine(plan)].filter(Boolean).join("\n");
+  const listing = [datasetLine(plan), compactListing(client)].filter(Boolean).join("\n");
 
   if (!listing) return instructionRules + "\nSem acesso a dados. Informe isso à pessoa.";
   return [
@@ -236,4 +248,13 @@ function publishFixed(options: Options, context: ReadContext & { result: Result 
     id,
     data: { title, result: shown, ...(success ? { input: raw.input } : {}) },
   });
+}
+
+async function normalizePeriod(raw: Input, options: Options): Promise<Input> {
+  if (typeof raw.input?.period === "string" && options.plan?.period && !options.simulate)
+    return {
+      ...raw,
+      input: { ...raw.input, period: await options.plan.period(raw.input.period) },
+    };
+  return raw;
 }

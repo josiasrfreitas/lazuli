@@ -262,7 +262,7 @@ void it("plans a single local dataset answer without forwarding private rows or 
     prompts.push(JSON.stringify(model.doStreamCalls));
   }
   assert.equal(prompts[0], prompts[1]);
-  assert.match(prompts[0]!, /recebiveis/u);
+  assert.match(prompts[0]!, /fatos/u);
 });
 void it("refuses unknown dimensions and missing permissions before reading", async () => {
   const store = memoryChatStore();
@@ -316,13 +316,17 @@ void it("logs a failed payer read as an error without changing its public refusa
   });
 });
 
-void it("keeps fixed parameters in the compact catalog before the dataset within the input budget", () => {
+void it("keeps fixed parameters in the compact catalog after the facts within the input budget", () => {
   const client = chatCatalog({ staffUser: SYSTEM_ADMIN }, memoryChatStore().readTool);
   const plan = { access: SYSTEM_ADMIN, read: undefined, selected: false };
   const listing = chatInstructions("2026-12-14", { client, plan });
   const lines = listing.split("\n");
   for (const item of client.list("model").items) {
     const line = lines.find((entry) => entry.startsWith(item.key + ": "));
+    if (item.key === "saldo_vencido") {
+      assert.equal(line, undefined);
+      continue;
+    }
     assert.ok(line);
     assert.ok(line.includes(`groupBy[${item.groupBy.min}..${item.groupBy.max}]`));
     assert.ok(line.includes("padrão [" + item.groupBy.default.join(",") + "]"));
@@ -332,7 +336,7 @@ void it("keeps fixed parameters in the compact catalog before the dataset within
       assert.ok(line.includes(filter.name));
       for (const value of filter.values ?? []) assert.ok(line.includes(value));
     }
-    assert.ok(listing.indexOf(line) < listing.indexOf("recebiveis: Parcela"));
+    assert.ok(listing.indexOf(line) > listing.indexOf("fatos: Parcela"));
   }
   assert.ok(Buffer.byteLength(listing) < 20_000);
 });
@@ -387,6 +391,10 @@ void it("sends an Anthropic object root and OpenAI-compatible nested alternative
     (entry) => entry.type === "function" && entry.name === "consultar",
   );
   assert.strictEqual(tool?.type, "function");
+  assert.match(
+    tool.description ?? "",
+    /aluno.total.*matricula.ativos.*interessado.total.*chamada.frequencia/su,
+  );
   const schema = tool.inputSchema as ToolSchema;
   assert.equal(schema.type, "object");
   assert.deepEqual(schema.required, ["pedido"]);
@@ -396,8 +404,9 @@ void it("sends an Anthropic object root and OpenAI-compatible nested alternative
   assertClosedObjects(schema);
   const variants = schema.properties!.pedido!.anyOf!;
   assert.equal(variants.length, 2);
-  assert.deepEqual(variants[0]!.properties!.key!.enum, ["recebiveis"]);
+  assert.deepEqual(variants[0]!.properties!.key!.enum, ["fatos"]);
   const fixedKeys = variants[1]!.properties!.key!.enum!;
+  assert.ok(!fixedKeys.includes("saldo_vencido"));
   assert.ok(fixedKeys.includes("receita_mensal"));
   assert.ok(!fixedKeys.includes("recebiveis"));
 });

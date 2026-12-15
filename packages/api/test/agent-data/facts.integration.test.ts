@@ -166,7 +166,19 @@ void it("reconciles parcelas_vencidas, saldo_vencido, posicao_recebiveis and rec
     overduePayers: before.overduePayers + 5,
     position: before.position + 975,
   });
+  assert.equal(afterSeed.amount, afterSeed.balance);
+  assert.equal(afterSeed.payers, afterSeed.overduePayers);
+  const legacy = await run({ ...debt, measures: ["saldo", "parcelas", "pagadores"] });
+  assert.deepEqual(legacy.rows, [
+    { saldo: afterSeed.amount, parcelas: afterSeed.count, pagadores: afterSeed.payers },
+  ]);
   const monthly = await fixed("receita_mensal", { period });
+  const oldSeries = await run({
+    dataset: "recebiveis",
+    period,
+    groupBy: ["mes"],
+    measures: ["previsto", "ticket"],
+  });
   const derived = await run({
     dataset: "recebiveis",
     groupBy: ["mes"],
@@ -179,6 +191,8 @@ void it("reconciles parcelas_vencidas, saldo_vencido, posicao_recebiveis and rec
   );
   for (const [index, row] of monthly.entries()) {
     const values = derived.rows[index]!;
+    assert.equal(values["parcela.previsto"], oldSeries.rows[index]?.previsto);
+    assert.equal(values["parcela.ticket"], oldSeries.rows[index]?.ticket);
     const payers = Number(values["parcela.pagadores"]);
     assert.ok(payers >= orders.length);
     assert.equal(values["parcela.previsto"], row.previsto);

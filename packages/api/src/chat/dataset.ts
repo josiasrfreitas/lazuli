@@ -1,3 +1,5 @@
+import { chatPeriod } from "./period.js";
+import { saoPauloDateOnly } from "@lazuli/domain";
 import type { StaffUser } from "../trpc/context.js";
 import { missingCapability } from "../catalog/run.js";
 import { type OnAggregate, executeChatDataset, factIndex } from "../agent-data/index.js";
@@ -8,6 +10,7 @@ import type { ChatRun } from "./run.js";
 import type { ChatToolCallRecord } from "./store.js";
 
 export type Plan = {
+  period?: (value: string) => Promise<JsonValue>;
   access: StaffUser;
   read: Parameters<typeof executeChatDataset>[0]["read"];
   selected: boolean;
@@ -17,6 +20,27 @@ export function datasetPlan(run: Pick<ChatRun, "access" | "startedAt" | "store">
   const { dataset } = run.store;
   return {
     access: run.access,
+    period: (value) =>
+      chatPeriod(value, {
+        today: saoPauloDateOnly(run.startedAt),
+        semester: () =>
+          run.store.readTool(async (tx) => {
+            const row = await tx.period.findFirst({
+              where: {
+                deletedAt: null,
+                endDate: { lt: new Date(saoPauloDateOnly(run.startedAt)) },
+              },
+              orderBy: { endDate: "desc" },
+              select: { startDate: true, endDate: true },
+            });
+            return row
+              ? {
+                  from: row.startDate.toISOString().slice(0, "AAAA-MM".length),
+                  to: row.endDate.toISOString().slice(0, "AAAA-MM".length),
+                }
+              : null;
+          }),
+      }),
     read: dataset
       ? (input, onAggregate) =>
           dataset({ staffUser: run.access, now: run.startedAt, onAggregate }, input)

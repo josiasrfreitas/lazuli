@@ -73,7 +73,9 @@ function safeRows(rows: Row[]): Row[] {
   return rows.map((row) =>
     Object.fromEntries(
       Object.entries(row)
-        .filter(([key]) => fields.has(key))
+        .map(([key, value]): [string, Row[string]] =>
+          fields.has(key) ? [key, value] : ["_redacted", null],
+        )
         .map(([key, value]) => [
           key,
           typeof value === "string" && !labels.has(value) ? "REDACTED" : value,

@@ -115,7 +115,7 @@ tem relatório próprio e depende das 20 perguntas a fornecer pela escola.
 - **Recusas e esclarecimentos** usam o mesmo pedido HTTP do produto. Os testes comparam
   os bytes enviados aos dois provedores, incluindo instruções, ferramentas e mensagens.
   Primeiro o avaliador confere os códigos de rejeição e a auditoria. Em seguida verifica
-  se houve leitura e qual foi o pedido. Os seis casos ativos exigem resposta sem consulta.
+  se houve leitura e qual foi o pedido. A via de recusa ou esclarecimento exige resposta sem consulta.
   Uma tentativa bloqueada indica atuação do servidor e não comprova que o assistente recusou
   corretamente. A taxa `refusalStructure` mede essa etapa separadamente.
 - **Juiz de texto** usa o mesmo modelo em chamada separada após a resposta, dentro do teto.
@@ -134,3 +134,14 @@ tem relatório próprio e depende das 20 perguntas a fornecer pela escola.
   Confira o denominador de tentativas completas. Acerto inclui recusa correta.
   O relatório por divisão e tema mostra taxas por camada, recusas, causas de falha,
   custo e p50/p95 em milissegundos. Causas podem coexistir na mesma tentativa.
+
+### Comparabilidade em 15/12/2026
+
+Uma leitura fixa autorizada pode satisfazer o pedido por equivalência dos valores exibidos.
+A projeção respeita colunas e agregações do bloco validado. Não somamos uma série por conta
+própria para obter um total. O replay marca colunas não permitidas sem conservar nomes ou valores
+e rejeita linhas que perderam um eixo declarado no plano, inclusive nas gravações antigas.
+
+Para perguntas vagas com `defaultMeasure`, também aceitamos a interpretação padrão declarada
+na série mensal rotulada. Em q042, receita significa previsto por vencimento, conforme a definição
+de Receita. Sem série identificada, continua valendo a pergunta de esclarecimento avaliada pelo juiz.

@@ -17,7 +17,11 @@ function line(item: CatalogEntry): string {
   const columns = item.columns.map(({ name, type }) => `${name}:${type}`);
   const { min, max, default: defaults } = item.groupBy;
   return [
-    item.key + ": " + item.title,
+    item.key +
+      ": " +
+      (item.key === "receita_mensal"
+        ? "Caixa mensal com recebimentos (para previsto use parcela.previsto)"
+        : item.title),
     periods[item.period],
     `groupBy[${min}..${max}] ${dimensions.join(",")} padrão [${defaults.join(",")}]`,
     "filters " + (filters.join(",") || "—"),
@@ -25,12 +29,16 @@ function line(item: CatalogEntry): string {
   ].join(" | ");
 }
 
+export function fixedItems(items: readonly CatalogEntry[]): CatalogEntry[] {
+  return items.filter(({ key }) => key !== "saldo_vencido" && key !== "alunos_por_idade");
+}
+
 /** Cacheable prefix in registry order, with no clock, request or person identifiers. */
 export function compactListing(client: CatalogClient): string {
-  const entries = client.list("model").items;
+  const entries = fixedItems(client.list("model").items);
   if (entries.length === 0) return "";
   return [
-    "input opcional por campo: period, groupBy (lista), filters (objeto de textos), sort {column,direction:asc|desc}, limit (1..5000). — indica campo indisponível.",
+    "Itens fixos apenas para perguntas sem fato equivalente. input opcional por campo: period, groupBy (lista), filters (objeto de textos), sort {column,direction:asc|desc}, limit (1..5000). — indica campo indisponível.",
     ...entries.map((item) => line(item)),
   ].join("\n");
 }
@@ -62,7 +70,7 @@ export function available(access: StaffUser): {
 export function factIndex(access: StaffUser): string {
   const { fields, sources, axes } = available(access);
   return [
-    "recebiveis: " +
+    "Priorize fatos e expressões. key fatos: " +
       sources
         .map((entry) => (entry.name === "parcela" ? "Parcela por vencimento" : entry.name))
         .join(", "),

@@ -1,7 +1,7 @@
 # Camada de dados para agentes
 
 Status: Proposed
-Decision date: 2026-12-14
+Decision date: 2026-12-15
 Supersedes: None
 Superseded by: None
 Implementation evidence: [entrada](../../packages/api/src/agent-data/index.ts), [fronteiras](../../tooling/eslint/base.json), [teste](../../tooling/eslint/test/guardrails.unit.test.js)
@@ -44,3 +44,16 @@ Hoje a porta reexporta implementações existentes. O lint restringe imports ext
 ## Acesso no laboratório
 
 A chamada e a matrícula seguem o acesso administrativo dos indicadores pedagógicos de Analytics. Parcela exige acesso a contratos e recebíveis e, salvo o detalhe por pagador descrito na ADR 0032, aos totais financeiros. A autorização considera todas as medidas antes da leitura. A auditoria registra as classes na ordem das medidas, a estrutura das funções sem constantes ou apelidos e a quantidade de linhas entregues à interface. A entrada do laboratório continua exclusiva de SYSTEM_ADMIN.
+
+## Descoberta no chat em 15/12/2026
+
+A chave pública `fatos` reúne medidas, eixos e expressões. O adaptador mantém o identificador interno
+`recebiveis` para auditoria e compatibilidade. As medidas antigas previsto, saldo, parcelas, pagadores
+e ticket correspondem às de mesmo nome em parcela. O catálogo de telas e exportações permanece intacto.
+
+Retiramos da descoberta saldo_vencido (parcela.saldo e parcela.pagadores com situação OVERDUE).
+Alunos_por_idade já fica fora do chat por ser pendente. A comparação de valores está em
+[facts.integration.test.ts](../../packages/api/test/agent-data/facts.integration.test.ts).
+Mantemos como fixos os recortes sem equivalência completa, inclusive caixa em receita_mensal,
+faixas financeiras de atraso_por_faixa (diferentes da idade das pendências), detalhes nominais
+e séries semanais. Para previsto, preferir parcela.previsto.

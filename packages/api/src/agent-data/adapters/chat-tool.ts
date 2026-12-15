@@ -11,7 +11,7 @@ import type { QueryOutputs } from "../../catalog/model/query.js";
 import type { JsonValue } from "../../catalog/definition.js";
 import { validateFacts } from "../exposure/access.js";
 import { startAudit, type ReadAudit } from "../exposure/audit.js";
-import { available } from "../discovery/model-index.js";
+import { available, fixedItems } from "../discovery/model-index.js";
 import { functions } from "../query/expressions/index.js";
 import { forms } from "../query/request.js";
 import { MAX_DIMENSIONS, MAX_GROUPS } from "../../catalog/datasets/receivables.js";
@@ -96,7 +96,7 @@ function fixedRequest(items: readonly CatalogEntry[]): ReturnType<typeof closed>
     key: choices(items.map((item) => item.key)),
     input: closed(
       {
-        period: { anyOf: [closed({ semester: text }), closed({ from: text, to: text })] },
+        period: { anyOf: [closed({ semester: text }), closed({ from: text, to: text }), text] },
         groupBy: { type: "array", items: choices([...axes]) },
         filters: closed(filters, []),
         sort: closed(
@@ -136,14 +136,14 @@ export function chatSchema(
   access: StaffUser | undefined,
   items: readonly CatalogEntry[],
 ): Parameters<typeof import("ai").jsonSchema>[0] {
-  const fixed = fixedRequest(items);
+  const fixed = fixedRequest(access ? fixedItems(items) : items);
   if (!access) return closed({ pedido: fixed });
   const { fields, sources, axes } = available(access);
   const metrics = fields.map((metric) => metric.name);
   const names: string[] = axes.map((axis) => axis.name);
   names.push(...pathsFor(names));
   const node = { $ref: "#/$defs/node" };
-  const period = closed({ from: text, to: text });
+  const period = { anyOf: [closed({ from: text, to: text }), text] };
   const sort = closed({
     column: choices([...names, ...metrics]),
     direction: choices(["asc", "desc"]),
@@ -177,7 +177,7 @@ export function chatSchema(
     ["measures", "groupBy"],
   );
   return {
-    ...closed({ pedido: { anyOf: [closed({ key: choices(["recebiveis"]), input }), fixed] } }),
+    ...closed({ pedido: { anyOf: [closed({ key: choices(["fatos"]), input }), fixed] } }),
     $defs: {
       node: {
         anyOf: [
