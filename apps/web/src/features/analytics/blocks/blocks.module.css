@@ -809,6 +809,12 @@ a.pair:focus-visible {
   font-variant-numeric: tabular-nums;
 }
 
+.detail small {
+  margin-inline-start: 0.5rem;
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-caption);
+}
+
 .detail a {
   border-radius: 0.25rem;
   color: inherit;

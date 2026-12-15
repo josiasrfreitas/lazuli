@@ -8,7 +8,6 @@ import { Block, Figure, type Placed, type ShapedMeta } from "./block";
 import { RankBars } from "./charts/rank-bars";
 import { people } from "./format";
 import { unsettled } from "./money-blocks";
-import { openClasses } from "./people-model";
 import { readOf } from "./use-money";
 
 const CLASSES: ShapedMeta = {
@@ -24,8 +23,6 @@ const CLASSES: ShapedMeta = {
     body: { kind: "bars", rows: 5, columns: true },
   },
 };
-/** The class list's own largest page; a school of this size has some thirty classes. */
-const ALL_CLASSES = 100;
 
 /** The semester running today; null in the recess, when no class has anyone in it. */
 function useCurrentSemester(): {
@@ -45,31 +42,18 @@ function quietClasses(text: string, href: string): Placed {
 /** The regular classes that do not fill, each with the seats it still has. */
 export function useOpenClassesBlock({ limit }: { limit: number }): Placed {
   const { read: semester } = useCurrentSemester();
-  const query = trpc.classes.list.useQuery(
-    {
-      page: 1,
-      pageSize: ALL_CLASSES,
-      semesterIds: semester.data ? [semester.data.id] : [],
-      scheduleTypes: ["REGULAR"],
-      statuses: ["ACTIVE"],
-    },
+  const query = trpc.classes.openSeats.useQuery(
+    { semesterId: semester.data?.id ?? "" },
     { enabled: Boolean(semester.data) },
   );
   if (semester.data === undefined) return unsettled(CLASSES, semester);
   if (semester.data === null) return quietClasses(copyPt.blocksNoCurrentSemester, "/turmas");
   if (!query.data) return unsettled(CLASSES, readOf(query));
   const list = `/turmas?tipo=REGULAR&estado=ACTIVE&semestre=${semester.data.id}`;
-  const { rows, free, halfEmpty } = openClasses(
-    query.data.rows.map((group) => ({
-      id: group.id,
-      name: group.modelLabel,
-      occupancy: group.occupancy,
-      capacity: group.capacity,
-    })),
-  );
+  const { rows, free, halfEmpty, total } = query.data;
   if (rows.length === 0)
     return quietClasses(
-      query.data.total === 0 ? copyPt.blocksNoClassesNow : copyPt.blocksAllClassesFull,
+      total === 0 ? copyPt.blocksNoClassesNow : copyPt.blocksAllClassesFull,
       list,
     );
   return {
@@ -85,7 +69,7 @@ export function useOpenClassesBlock({ limit }: { limit: number }): Placed {
               format={people}
               href={list}
               label={formatMessage(copyPt.blocksRegularClassesIn, semester.data.period)}
-              value={query.data.total}
+              value={total}
             />
           </>
         }
@@ -99,7 +83,7 @@ export function useOpenClassesBlock({ limit }: { limit: number }): Placed {
           rows={rows.slice(0, limit).map((row) => ({
             key: row.id,
             label: row.name,
-            size: row.filled,
+            size: row.occupancy / row.capacity,
             value: formatMessage(copyPt.blocksSeatsTaken, row.occupancy, row.capacity),
             tone: "received",
             href: `/turmas/${row.id}`,

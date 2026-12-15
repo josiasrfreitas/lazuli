@@ -180,7 +180,7 @@ function relationships(fact: Fact, request: FactRequest): ReturnType<typeof sql>
   const axes = new Set(request.groupBy.map((name) => canonical(name)));
   const derived = classAttributes.some((axis) => axes.has(axis.name));
   const day = relationshipDay(fact);
-  const membership = fact.name === "rematricula" ? sql`e.id=any(event.enrollment_ids)` : undefined;
+  const membership = fact.name === "rematricula" ? "campaign" : "event";
   const payer = axes.has("pagador_contrato") ? contractPayer(day) : sql``;
   const attributes = derived
     ? joinClassAttributes(

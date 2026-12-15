@@ -75,15 +75,19 @@ function Suppliers({ rows, list }: { rows: readonly Supplier[]; list: string }):
       <ul>
         {rows.slice(0, SUPPLIER_ROWS).map((row) => (
           <li key={`${row.supplier}-${row.category}`}>
-            {row.category === UNNAMED ? (
-              <span>{row.supplier}</span>
-            ) : (
-              <Link
-                href={`${list}&fornecedor=${encodeURIComponent(row.supplier)}&motivo=${encodeURIComponent(row.category)}`}
-              >
-                {row.supplier}
-              </Link>
-            )}
+            <span>
+              {row.category === UNNAMED ? (
+                row.supplier
+              ) : (
+                <Link
+                  href={`${list}&fornecedor=${encodeURIComponent(row.supplier)}&motivo=${encodeURIComponent(row.category)}`}
+                >
+                  {row.supplier}
+                </Link>
+              )}
+              {/* One supplier may serve two categories: each line is one of them. */}
+              <small>{row.category}</small>
+            </span>
             <strong>{reais(row.dueCents)}</strong>
           </li>
         ))}
@@ -260,7 +264,7 @@ export function useDebtorsBlock(today: string, enabled: boolean): Placed {
             size: payer.cents,
             value: reais(payer.cents),
             tone: "band3",
-            href: `${OVERDUE_LIST}&busca=${encodeURIComponent(payer.name)}`,
+            href: `${OVERDUE_LIST}&pagador=${payer.id}`,
           }))}
         />
       </Block>

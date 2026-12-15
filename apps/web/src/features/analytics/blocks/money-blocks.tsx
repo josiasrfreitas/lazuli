@@ -409,23 +409,27 @@ function Expenses({ series, rows, busy, since }: Drawn): ReactElement {
       busy={busy}
       figures={
         <>
-          <Figure
-            detail={
-              <SameDays
-                current={current.paidCents}
-                previous={paidCents({ ...previous, partial: false })}
-                until={previousThrough}
-              />
-            }
-            format={reais}
-            label={formatMessage(copyPt.blocksPaidUntil, dayMonth(through))}
-            lead
-            value={current.paidCents}
-          />
+          {/* Nothing recorded this month is unknown: no zero, and no fall against the last one. */}
+          {current.hasExpenses ? (
+            <Figure
+              detail={
+                <SameDays
+                  current={current.paidCents}
+                  previous={paidCents({ ...previous, partial: false })}
+                  until={previousThrough}
+                />
+              }
+              format={reais}
+              label={formatMessage(copyPt.blocksPaidUntil, dayMonth(through))}
+              lead
+              value={current.paidCents}
+            />
+          ) : null}
           {total.months > 0 ? (
             <Figure
               format={reais}
               label={copyPt.blocksMonthlyAverage}
+              lead={!current.hasExpenses}
               value={total.cents / total.months}
             />
           ) : null}
@@ -441,6 +445,7 @@ function Expenses({ series, rows, busy, since }: Drawn): ReactElement {
         />
       }
       meta={EXPENSES}
+      note={current.hasExpenses ? undefined : copyPt.blocksNoExpensesThisMonth}
       since={since}
     >
       <MonthChart

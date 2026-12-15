@@ -244,6 +244,7 @@ students.setStatus                           mutation  -     yes           yes  
 classes.generation                           query     -     yes           yes    yes          yes        -        -                    -
 classes.sessions                             query     -     yes           yes    yes          yes        -        -                    -
 classes.list                                 query     -     yes           yes    yes          yes        -        -                    -
+classes.openSeats                            query     -     yes           yes    yes          yes        -        -                    -
 classes.byId                                 query     -     yes           yes    yes          yes        -        -                    -
 classes.rosterAverages                       query     -     yes           yes    yes          yes        -        -                    -
 classes.roster                               query     -     yes           yes    yes          yes        -        -                    -

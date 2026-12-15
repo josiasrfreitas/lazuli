@@ -73,39 +73,7 @@ export function sumOf<Row>(rows: readonly Row[], value: (row: Row) => number): n
   return rows.reduce((sum, row) => sum + value(row), 0);
 }
 
-type SeatedClass = { id: string; name: string; occupancy: number; capacity: number };
-export type OpenClass = SeatedClass & { free: number; filled: number };
-
 const HALF = 0.5;
-
-/**
- * The classes with room, the emptiest first: how full each one is, how many seats the school could
- * still give and how many classes have half of their seats or fewer taken.
- */
-export function openClasses(classes: readonly SeatedClass[]): {
-  rows: OpenClass[];
-  free: number;
-  halfEmpty: number;
-} {
-  const rows = classes
-    .map((group) => ({
-      ...group,
-      free: Math.max(group.capacity - group.occupancy, 0),
-      filled: group.capacity > 0 ? group.occupancy / group.capacity : 1,
-    }))
-    .filter((group) => group.free > 0)
-    .toSorted(
-      (first, second) =>
-        first.filled - second.filled ||
-        second.free - first.free ||
-        first.name.localeCompare(second.name, "pt-BR", { numeric: true }),
-    );
-  return {
-    rows,
-    free: sumOf(rows, (row) => row.free),
-    halfEmpty: rows.filter((row) => row.filled <= HALF).length,
-  };
-}
 
 type Week = { week: string; present: number; marked: number };
 

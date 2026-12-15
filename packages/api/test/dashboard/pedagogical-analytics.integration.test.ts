@@ -573,6 +573,7 @@ void it("counts the leads of the last ninety days by origin, as the list they op
         fullName: `${TEST_PREFIX}${suffix}`,
         recordedById: ADMIN.id,
         source: "INSTAGRAM",
+        email: "lead@example.test",
         createdAt: new Date(createdAt),
       },
     });
@@ -598,4 +599,34 @@ void it("counts the leads of the last ninety days by origin, as the list they op
   } finally {
     await db.admissionCandidate.deleteMany({ where: { id: { in: rows.map((row) => row.id) } } });
   }
+});
+
+void it("counts direct PPT enrollment at its entry stage separately from the live queue", async () => {
+  const personal = await db.class.findFirstOrThrow({
+    where: { internalCode: TEST_PREFIX + "PPT" },
+  });
+  const direct = await student("Direct PPT");
+  await enroll(direct, { classId: personal.id, start: "2084-08-01", end: "2084-10-01" });
+  const period = { periodId: added.second };
+  const before = await caller(
+    ADMIN,
+    new Date("2084-08-01T02:59:59.999Z"),
+  ).dashboard.pedagogicalDemand(period);
+  const entry = await caller(ADMIN, new Date("2084-08-01T03:00:00Z")).dashboard.pedagogicalDemand(
+    period,
+  );
+  const recess = await caller(ADMIN, new Date("2085-01-08T03:00:00Z")).dashboard.pedagogicalDemand(
+    period,
+  );
+  assert.deepEqual(
+    [before, entry, recess].map((result) => {
+      const row = result.rows.find((item) => item.id === added.stage);
+      return [row?.ppt, row?.waitingPpt];
+    }),
+    [
+      [1, 1],
+      [2, 1],
+      [2, 1],
+    ],
+  );
 });

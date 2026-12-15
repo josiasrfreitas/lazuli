@@ -7,6 +7,7 @@ import {
   type FinanceOverduePayerGroup,
 } from "@lazuli/validators";
 import {
+  hasInstallmentFilters,
   normalizeFilters,
   queryInput,
   searchPatch,
@@ -396,4 +397,15 @@ void test("civil dates and due-today warnings respect Sao Paulo and settled stat
     label: "Dispensada",
     variant: "neutral",
   });
+});
+
+void test("one payer is filtered by identity, kept in the address and cleared alone", () => {
+  const payerId = "66666666-6666-4666-8666-666666666666";
+  const filters = normalizeFilters(
+    { ...blankParams, status: "vencidas", payerId },
+    { page: 1, pageSize: 25 },
+  );
+  assert.equal(hasInstallmentFilters(filters), true);
+  assert.equal(queryInput(filters).payerId, payerId);
+  assert.deepEqual(urlParamsForFilterPatch({ payerId: null }), { pagador: null });
 });

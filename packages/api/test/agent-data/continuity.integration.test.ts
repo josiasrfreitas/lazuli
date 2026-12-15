@@ -273,7 +273,7 @@ void it("reconciles the single annual transition and the distinct pending queue 
           [TEST_PREFIX + "Portal Transferida", "FACTBOOK", "Confirmou", "Não", 1],
           [TEST_PREFIX + "Portal Origem", "GRE64DASH", "Pendente", "Não", 1],
           [TEST_PREFIX + "Portal Origem", "GRE64DASH", "Pendente", "Sim", 1],
-          ["Várias turmas", "Sem estágio", "Não continua", "Não", 1],
+          ["Várias turmas", "GRE64DASH", "Não continua", "Não", 1],
         ].toSorted(),
       );
     }
@@ -297,6 +297,7 @@ void it("reconciles the single annual transition and the distinct pending queue 
     }
   }
 
+  await addParallelStage();
   // A live refusal tied to the old class must not override a valid entry or pin its origin.
   await db.semesterPlacement.updateMany({
     where: {
@@ -321,6 +322,16 @@ void it("reconciles the single annual transition and the distinct pending queue 
         row.turma === TEST_PREFIX + "Portal Transferida" &&
         row.estagio === "FACTBOOK" &&
         row.situacao_rematricula === "Confirmou" &&
+        row["rematricula.alunos"] === 1,
+    ),
+  );
+
+  assert.ok(
+    transfer.rows.some(
+      (row) =>
+        row.turma === "Várias turmas" &&
+        row.estagio === "Vários estágios" &&
+        row.situacao_rematricula === "Não continua" &&
         row["rematricula.alunos"] === 1,
     ),
   );
@@ -385,11 +396,26 @@ void it("reconciles the single annual transition and the distinct pending queue 
   const api = caller(ADMIN, before);
   const summary = await api.dashboard.reenrollment();
   assert.deepEqual(summary.totals, { confirmed: 1, notContinuing: 2, pending: 1, total: 4 });
-  for (const groups of [summary.byStage, summary.byClass])
-    assert.equal(
-      groups.reduce((sum, row) => sum + row.total, 0),
-      4,
+  const distribution = (groups: typeof summary.byStage): Record<string, typeof summary.totals> =>
+    Object.fromEntries(
+      groups.map(({ label, confirmed, pending, notContinuing, total }) => [
+        label,
+        { confirmed, pending, notContinuing, total },
+      ]),
     );
+  const original = { confirmed: 1, pending: 0, notContinuing: 1, total: 2 };
+  const transferred = { confirmed: 0, pending: 1, notContinuing: 0, total: 1 };
+  const multiple = { confirmed: 0, pending: 0, notContinuing: 1, total: 1 };
+  assert.deepEqual(distribution(summary.byStage), {
+    GRE64DASH: original,
+    FACTBOOK: transferred,
+    "Vários estágios": multiple,
+  });
+  assert.deepEqual(distribution(summary.byClass), {
+    [TEST_PREFIX + "Portal Origem"]: original,
+    [TEST_PREFIX + "Portal Transferida"]: transferred,
+    "Várias turmas": multiple,
+  });
   const list = await api.students.list({ pendingReenrollment: true });
   assert.equal(list.total, summary.totals.pending);
   const active = await api.dashboard.activeStudents();
@@ -435,4 +461,42 @@ async function continuityViews(): Promise<string> {
     views.push(groups.model, people.model);
   }
   return JSON.stringify(views);
+}
+
+async function addParallelStage(): Promise<void> {
+  const existing = await db.enrollment.findFirstOrThrow({
+    where: {
+      student: { fullName: TEST_PREFIX + "Duas turmas" },
+      class: { internalCode: TEST_PREFIX + "Origem" },
+    },
+    include: { class: { include: { sharedStage: { include: { track: true } } } } },
+  });
+  const stage = await db.stage.create({
+    data: {
+      track: {
+        create: {
+          productLineId: existing.class.sharedStage!.track.productLineId,
+          name: TEST_PREFIX + "Parallel",
+          status: "ACTIVE",
+        },
+      },
+      name: TEST_PREFIX + "Parallel",
+      internalCode: "FACTPAR",
+      sequence: 1,
+    },
+  });
+  const classId = await seedClass({
+    code: "Parallel",
+    teacherId: TEACHER.id,
+    semesterId: existing.class.semesterId,
+    stageId: stage.id,
+  });
+  await db.enrollment.create({
+    data: {
+      studentId: existing.studentId,
+      classId,
+      entryDate: origin,
+      progressRecords: { create: { stageId: stage.id, startDate: origin } },
+    },
+  });
 }

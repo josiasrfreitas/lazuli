@@ -4,7 +4,6 @@ import { describe, it } from "node:test";
 import {
   campaignRows,
   enoughRecords,
-  openClasses,
   placeRows,
   weeklyPresence,
 } from "../../src/features/analytics/blocks/people-model.js";
@@ -77,22 +76,6 @@ void describe("espera e vagas", () => {
 });
 
 void describe("classes and classroom", () => {
-  void it("puts the emptiest class first and leaves the full ones out", () => {
-    const { rows, free, halfEmpty } = openClasses([
-      { id: "full", name: "Full", occupancy: 10, capacity: 10 },
-      { id: "over", name: "Over", occupancy: 11, capacity: 10 },
-      { id: "half", name: "Half", occupancy: 5, capacity: 10 },
-      { id: "empty", name: "Empty", occupancy: 1, capacity: 8 },
-      { id: "almost", name: "Almost", occupancy: 9, capacity: 10 },
-    ]);
-    assert.deepEqual(
-      rows.map((row) => row.id),
-      ["empty", "half", "almost"],
-    );
-    assert.equal(free, 13);
-    assert.equal(halfEmpty, 2);
-  });
-
   void it("weighs each week by its marks, every group together", () => {
     const weeks = weeklyPresence([
       { week: "2026-03-09", present: 9, marked: 10 },
