@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { after, it } from "node:test";
 import { JSDOM } from "jsdom";
 import { act, type ReactElement } from "react";
+import type { Root } from "react-dom/client";
+import { renderToString } from "react-dom/server";
 
 // Install the document before Base UI and React DOM choose their browser effects.
 const dom = new JSDOM("<body></body>", { pretendToBeVisual: true });
@@ -19,7 +21,7 @@ Object.assign(globalThis, {
   IS_REACT_ACT_ENVIRONMENT: true,
 });
 after(() => window.close());
-const { createRoot } = await import("react-dom/client");
+const { createRoot, hydrateRoot } = await import("react-dom/client");
 const { PromptInput } = await import("../../src/features/chat-elements/prompt-input.js");
 const { ModelSelect } = await import("../../src/features/chat-elements/model-select.js");
 
@@ -109,4 +111,22 @@ void it("keeps the model's price in the tooltip of the thin bar, not in its text
   assert.match(trigger?.getAttribute("title") ?? "", /GPT 6\.2 Luna · entrada/u);
   assert.equal(trigger?.textContent, "GPT 6.2 Luna");
   close();
+});
+
+void it("keeps what was typed before the page came alive", () => {
+  const composer = (blocked: boolean): ReactElement => (
+    <PromptInput blocked={blocked} busy={false} onAsk={() => {}} onStop={() => {}} />
+  );
+  const host = document.createElement("div");
+  document.body.append(host);
+  host.innerHTML = renderToString(composer(true));
+  field(host).value = "Quantas turmas?";
+  const roots: Root[] = [];
+  act(() => {
+    roots.push(hydrateRoot(host, composer(true)));
+  });
+  act(() => roots[0]?.render(composer(false)));
+  assert.equal(field(host).value, "Quantas turmas?");
+  act(() => roots[0]?.unmount());
+  host.remove();
 });

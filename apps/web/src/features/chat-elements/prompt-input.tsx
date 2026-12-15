@@ -4,13 +4,31 @@ import { Button } from "@lazuli/ui/components/button";
 import { InputGroup, InputGroupAddon, InputGroupTextarea } from "@lazuli/ui/components/input-group";
 import { cn } from "@lazuli/ui/lib/utils";
 import { ArrowUp, Square } from "lucide-react";
-import { useId, useRef, type FormEvent, type ReactElement, type ReactNode } from "react";
+import {
+  useId,
+  useLayoutEffect,
+  useRef,
+  type FormEvent,
+  type ReactElement,
+  type ReactNode,
+  type RefObject,
+} from "react";
 
 import { useLocale } from "../../i18n/locale";
 import blocks from "../catalog-blocks/motion.module.css";
 import { elementsCopy } from "./copy";
 import { QuestionLimit, submitOnEnter, useQuestionField } from "./question-limit";
 import motion from "./motion.module.css";
+
+/** Keeps what was typed on the server's drawing, before the page came alive. */
+function useTypedEarly(
+  field: RefObject<HTMLTextAreaElement | null>,
+  keep: (typed: string) => void,
+): void {
+  useLayoutEffect(() => {
+    if (field.current?.value) keep(field.current.value);
+  }, [field, keep]);
+}
 
 /**
  * The composer: one card with the question on top and a toolbar below it, options on the left and
@@ -39,6 +57,7 @@ export function PromptInput({
   const hintId = useId();
   const fieldRef = useRef<HTMLTextAreaElement>(null);
   const { question, setQuestion, text, overLimit, limitId } = useQuestionField();
+  useTypedEarly(fieldRef, setQuestion);
   const canSend = Boolean(text) && !busy && !blocked;
 
   function ask(event: FormEvent<HTMLFormElement>): void {

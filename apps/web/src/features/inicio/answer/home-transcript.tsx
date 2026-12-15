@@ -68,12 +68,14 @@ export function HomeTranscript({
   const lastMessage = messages.at(-1);
   const refusal = chatRefusalOf(error);
   const [restored] = useState(() => new Set(messages.map((message) => message.id)));
+  const pending = busy && !begun(lastMessage);
+  const shown = pending ? withoutEmptyAnswer(messages) : messages;
   return (
     <MessageScrollerProvider autoScroll>
       <MessageScroller>
         <MessageScrollerViewport aria-label={elementsCopy.conversationLabel}>
           <MessageScrollerContent aria-busy={busy}>
-            {messages.map((message) => (
+            {shown.map((message) => (
               <MessageScrollerItem
                 key={message.id}
                 messageId={message.id}
@@ -88,11 +90,7 @@ export function HomeTranscript({
                 />
               </MessageScrollerItem>
             ))}
-            {busy && !begun(lastMessage) ? (
-              <MessageScrollerItem>
-                <AnswerPending />
-              </MessageScrollerItem>
-            ) : null}
+            {pending ? <PendingTurn /> : null}
             {refusal ? (
               <MessageScrollerItem>
                 <Entering>
@@ -140,6 +138,24 @@ function answerText(message: ChatUIMessage): string {
     .flatMap((part) => (part.type === "text" ? [part.text.trim()] : []))
     .filter((text) => text.length > 0)
     .join("\n\n");
+}
+
+/** In the same frame as an answer, so its text has the same size. */
+function PendingTurn(): ReactElement {
+  return (
+    <MessageScrollerItem>
+      <Message>
+        <MessageContent>
+          <AnswerPending />
+        </MessageContent>
+      </Message>
+    </MessageScrollerItem>
+  );
+}
+
+/** An answer with nothing to show yet would push `AnswerPending` down by an empty line. */
+function withoutEmptyAnswer(messages: ChatUIMessage[]): ChatUIMessage[] {
+  return messages.at(-1)?.role === "assistant" ? messages.slice(0, -1) : messages;
 }
 
 /** Whether the answer has something to show; until then its place is held by `AnswerPending`. */

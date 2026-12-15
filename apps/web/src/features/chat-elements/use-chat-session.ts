@@ -47,8 +47,6 @@ function noop(): void {}
 function subscribeToNothing(): () => void {
   return noop;
 }
-// The server has no layout to wait for; React would warn about the effect there.
-const useBeforePaint = globalThis.window === undefined ? useEffect : useLayoutEffect;
 
 /**
  * The conversation of this tab: restored from `sessionStorage` on mount (or, on a page drawn by the
@@ -98,7 +96,7 @@ export function useChatSession({
 
   // Written between answers, not on every streamed chunk: a reload mid-answer keeps the question.
   const { messages, setMessages, status } = chat;
-  useBeforePaint(() => {
+  useLayoutEffect(() => {
     if (!pendingRestore.current) return;
     pendingRestore.current = false;
     const stored = readSession(personId);
