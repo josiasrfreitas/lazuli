@@ -1,15 +1,10 @@
-import { alignQuestion } from "./align-question.js";
-import { chatPeriod } from "./period.js";
+import { z } from "zod";
+import { chatPeriod, closedMonths } from "./period.js";
 import { saoPauloDateOnly } from "@lazuli/domain";
 import type { rejection } from "../catalog/rejection.js";
 import type { StaffUser } from "../trpc/context.js";
 import { missingCapability } from "../catalog/run.js";
-import {
-  type OnAggregate,
-  validateFacts,
-  executeChatDataset,
-  factIndex,
-} from "../agent-data/index.js";
+import { type OnAggregate, executeChatDataset, factIndex } from "../agent-data/index.js";
 
 import type { JsonValue } from "../catalog/definition.js";
 import type { QueryOutputs } from "../catalog/model/query.js";
@@ -17,7 +12,7 @@ import type { ChatRun } from "./run.js";
 import type { ChatToolCallRecord } from "./store.js";
 
 export type Plan = {
-  align?: (input: Record<string, JsonValue>) => Promise<Record<string, JsonValue>>;
+  today?: string;
   period?: (value: string, named?: boolean) => Promise<JsonValue>;
   access: StaffUser;
   read: Parameters<typeof executeChatDataset>[0]["read"];
@@ -33,6 +28,7 @@ export function datasetPlan(
   const { dataset } = run.store;
   const plan: Plan = {
     access: run.access,
+    today: saoPauloDateOnly(run.startedAt),
     period: (value, named) =>
       chatPeriod(value, {
         today: saoPauloDateOnly(run.startedAt),
@@ -68,16 +64,6 @@ export function datasetPlan(
       : undefined,
     selected: false,
   };
-  const question = run.messages?.at(-1);
-  if (question?.role === "user" && typeof question.content === "string") {
-    const text = question.content;
-    plan.align = (input) =>
-      alignQuestion(input, {
-        question: text,
-        today: saoPauloDateOnly(run.startedAt),
-        resolve: plan.period!,
-      });
-  }
   return plan;
 }
 
@@ -85,6 +71,22 @@ export function datasetLine(plan?: Plan): string {
   if (!plan) return "";
   const identity = { staffUser: plan.access, client: "chat" } as const;
   return missingCapability(identity, []) ? "" : factIndex(plan.access);
+}
+
+const semesterPeriod = z.strictObject({
+  semester: z.string().regex(/^(?:atual|último|\d{4}\.[12])$/u),
+  closedMonths: z.boolean().optional(),
+});
+
+async function resolvePeriod(plan: Plan, input: JsonValue): Promise<JsonValue> {
+  if (!plan.period || !input || typeof input !== "object" || Array.isArray(input)) return input;
+  const parsed = semesterPeriod.safeParse(input.period);
+  if (!parsed.success) return input;
+  const { semester } = parsed.data;
+  const selectors: Record<string, string> = { atual: "semestre atual", último: "último semestre" };
+  const range = await plan.period(selectors[semester] ?? semester);
+  if (!parsed.data.closedMonths) return { ...input, period: range };
+  return { ...input, period: plan.today ? closedMonths(range, plan.today) : null };
 }
 
 export async function consultDataset(
@@ -97,16 +99,7 @@ export async function consultDataset(
   },
 ): Promise<QueryOutputs> {
   plan.selected = true;
-  const { input } = call;
-  if (
-    plan.align &&
-    !call.simulate &&
-    input &&
-    typeof input === "object" &&
-    !Array.isArray(input) &&
-    validateFacts({ staffUser: plan.access, client: "chat" }, input)
-  )
-    call = { ...call, input: await plan.align(input) };
+  if (!call.simulate) call = { ...call, input: await resolvePeriod(plan, call.input) };
   return executeChatDataset(
     {
       ...plan,

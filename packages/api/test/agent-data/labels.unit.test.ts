@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 import { it } from "node:test";
 import { projectFacts, validateFacts } from "../../src/agent-data/index.js";
 import { staff } from "../support/catalog-probes.js";
-import { alignQuestion } from "../../src/chat/align-question.js";
+import { consultDataset, datasetPlan } from "../../src/chat/dataset.js";
+import { memoryChatStore } from "../support/chat-test-support.js";
+import type { JsonValue } from "../../src/catalog/definition.js";
+import type { TransactionClient } from "@lazuli/db";
 
 const identity = { staffUser: staff("ADMIN"), client: "chat" } as const;
 const input = { dataset: "recebiveis", measures: ["matricula.ativos"], groupBy: ["estagio"] };
@@ -17,42 +20,79 @@ void it("names enrollment in the title and column and keeps exclusions local", (
   assert.equal(result.analysis?.excludedStudents, 10);
   assert.ok(!JSON.stringify(result.model).includes("excludedStudents"));
 });
-const calendar = (): Promise<{ from: string; to: string }> =>
-  Promise.resolve({ from: "2026-08-24", to: "2027-02-08" });
-const context = { today: "2026-12-14", resolve: calendar };
-for (const axis of ["estagio", "trilha", "turma"]) {
-  void it("resolves active students and preserves enrollment intent for " + axis, async () => {
-    const query = { ...input, groupBy: [axis] };
-    const aligned = await alignQuestion(query, {
-      ...context,
-      question: "Quantos alunos ativos por " + axis + "?",
-    });
-    assert.deepEqual(validateFacts(identity, aligned)?.measures, ["aluno.total"]);
-    assert.deepEqual(
-      await alignQuestion(query, { ...context, question: "Ativos com matrícula por " + axis }),
-      query,
-    );
+async function readPlan(question: string, query: Record<string, JsonValue>): Promise<JsonValue[]> {
+  const store = memoryChatStore();
+  const reads: JsonValue[] = [];
+  store.dataset = async (_, raw) => {
+    reads.push(raw);
+    return { status: "error" };
+  };
+  store.readTool = async (read) =>
+    read({
+      period: {
+        findFirst: ({ where }: { where: { endDate?: { lt?: Date } } }) =>
+          Promise.resolve(
+            where.endDate?.lt
+              ? {
+                  name: "2026.1",
+                  startDate: new Date("2026-02-12"),
+                  endDate: new Date("2026-06-15"),
+                }
+              : {
+                  name: "2026.2",
+                  startDate: new Date("2026-08-24"),
+                  endDate: new Date("2027-02-08"),
+                },
+          ),
+      },
+    } as object as TransactionClient);
+  const plan = datasetPlan({
+    store,
+    access: identity.staffUser,
+    startedAt: new Date("2026-12-14T15:00:00Z"),
+    messages: [{ role: "user", content: question }],
+  });
+  await consultDataset(plan, { input: query, calls: [], simulate: false });
+  return reads;
+}
+for (const question of [
+  "Quantos alunos com vínculo vigente estão ativos por turma?",
+  "Quantos alunos ativos por turma, só os que têm vaga ocupada em uma turma hoje?",
+  "E os ativos por turma?",
+  "Alunos ativos por turma, exclua quem não tem turma",
+]) {
+  void it(question, async () => {
+    const query = { ...input, groupBy: ["turma"] };
+    assert.deepEqual(await readPlan(question, query), [query]);
   });
 }
-void it("uses the school calendar for named semesters and closed months", async () => {
-  const query = {
-    period: { from: "2026-07", to: "2026-11" },
-    measures: ["parcela.previsto"],
-    groupBy: ["mes"],
-  };
+const revenue = { ...input, measures: ["parcela.previsto"], groupBy: ["mes"] };
+for (const question of [
+  "Apenas de outubro a novembro deste semestre",
+  "De outubro a novembro de 2026",
+]) {
+  void it(question, async () => {
+    const query = { ...revenue, period: { from: "2026-10", to: "2026-11" } };
+    assert.deepEqual(await readPlan(question, query), [query]);
+  });
+}
+for (const [semester, from, to] of [
+  ["2026.2", "2026-08-24", "2027-02-08"],
+  ["atual", "2026-08-24", "2027-02-08"],
+  ["último", "2026-02-12", "2026-06-15"],
+] as const) {
+  void it("resolves semester " + semester, async () => {
+    assert.deepEqual(await readPlan("Receita", { ...revenue, period: { semester } }), [
+      { ...revenue, period: { from, to } },
+    ]);
+  });
+}
+void it("uses only complete months when explicitly selected", async () => {
   assert.deepEqual(
-    await alignQuestion(query, {
-      ...context,
-      question: "Só os meses completos já encerrados deste semestre",
-    }),
-    { ...query, period: { from: "2026-09", to: "2026-11" } },
-  );
-  assert.deepEqual(
-    await alignQuestion(query, { ...context, question: "Receita do semestre 2026.2" }),
-    { ...query, period: await calendar() },
+    await readPlan("Receita", { ...revenue, period: { semester: "atual", closedMonths: true } }),
+    [{ ...revenue, period: { from: "2026-09", to: "2026-11" } }],
   );
 });
-
 for (const [measure, column, value, label] of [
   ["parcela.parcelas", "situacao", "OVERDUE", "Parcelas em atraso"],
   ["parcela.pagadores", "situacao", "OVERDUE", "Pagadores distintos com parcelas em atraso"],
@@ -99,11 +139,4 @@ void it("distinguishes open installments still due this month from the full mont
   const result = projectFacts(request, []);
   assert.strictEqual(result.status, "ok");
   assert.deepEqual(result.analysis?.cuts, ["A vencer neste mês, sem vencidas"]);
-});
-void it("honors a named school semester even if the plan omits its period", async () => {
-  const query = { measures: ["parcela.previsto"], groupBy: [] };
-  assert.deepEqual(
-    await alignQuestion(query, { ...context, question: "Receita no semestre 2026.2" }),
-    { ...query, period: await calendar() },
-  );
 });

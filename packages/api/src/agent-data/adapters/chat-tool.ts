@@ -177,6 +177,13 @@ const billingFilters = [
 const period = {
   anyOf: [
     closed({ from: text, to: text }),
+    closed(
+      {
+        semester: { ...text, pattern: "^(atual|último|[0-9]{4}\\.[12])$" },
+        closedMonths: { type: "boolean" },
+      },
+      ["semester"],
+    ),
     {
       ...text,
       description:
@@ -215,7 +222,12 @@ export function chatSchema(
   const input = closed(
     {
       facts: { type: "array", items: choices(sources.map((source) => source.name)) },
-      measures: { type: "array", minItems: 1, items: metric },
+      measures: {
+        type: "array",
+        minItems: 1,
+        items: metric,
+        description: "Alunos ativos: aluno.total. Só com vínculo vigente: matricula.ativos.",
+      },
       groupBy: {
         type: "array",
         description:

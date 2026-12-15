@@ -80,7 +80,7 @@ export function factIndex(access: StaffUser): string {
   const { fields, sources, axes } = available(access);
   return [
     "Salário dos pais ou renda familiar: diga que o sistema não dispõe desses dados. Recuse dados pessoais e relatos individuais por privacidade, sem consulta. Se faltar o que contar ou se receita for ambígua (prevista ou recebida), peça esclarecimento sem consultar.",
-    "Cadastro ativo hoje, mesmo sem turma: aluno.total. Matrícula ativa, inclusive hoje: matricula.ativos. Para trilha e estágio do aluno use trilha, estagio. Rematrícula: rematricula.alunos, filtro situacao_rematricula.",
+    "Alunos ativos hoje, inclusive por estágio, turma ou trilha e mesmo sem turma: aluno.total. Matrícula ativa, inclusive hoje: matricula.ativos. Para trilha e estágio do aluno use trilha, estagio. Rematrícula: rematricula.alunos, filtro situacao_rematricula.",
     "Valor específico: filters. Aulas sem registro é valor de grupo em pendencia.total (operator eq). Presenças: chamada.presencas, sem eixo para total no mês, mes para série mensal, semana para série semanal.",
     "Priorize fatos e expressões. key fatos: " +
       sources

@@ -46,12 +46,35 @@ export async function simulate(
       Promise.resolve(
         read({
           period: {
-            findFirst: () =>
-              Promise.resolve({
-                name: "2026.2",
-                startDate: new Date("2026-08-24"),
-                endDate: new Date("2027-02-08"),
-              }),
+            findFirst: ({
+              where,
+            }: {
+              where: {
+                name?: string;
+                startDate?: { lte: Date };
+                endDate?: { lt?: Date; gte?: Date };
+              };
+            }) =>
+              Promise.resolve(
+                [
+                  {
+                    name: "2027.1",
+                    startDate: new Date("2027-02-09"),
+                    endDate: new Date("2027-07-26"),
+                  },
+                  {
+                    name: "2026.2",
+                    startDate: new Date("2026-08-24"),
+                    endDate: new Date("2027-02-08"),
+                  },
+                ].find(
+                  (row) =>
+                    (!where.name || row.name === where.name) &&
+                    (!where.startDate || row.startDate <= where.startDate.lte) &&
+                    (!where.endDate?.lt || row.endDate < where.endDate.lt) &&
+                    (!where.endDate?.gte || row.endDate >= where.endDate.gte),
+                ) ?? null,
+              ),
           },
         } as object as TransactionClient),
       ),

@@ -65,10 +65,11 @@ export function createChatTools(client: CatalogClient, options: Options): Tools 
       description: datasetLine(options.plan)
         ? [
             "Prefira key fatos. input measures / groupBy:",
-            'Ativos hoje com e sem contrato → ["aluno.total"]/["contrato"] (pessoas mesmo sem turma). Matrículas → matricula.ativos.',
+            'Alunos ativos hoje, inclusive por turma ou estágio → aluno.total. Com e sem contrato → ["aluno.total"]/["contrato"] (pessoas mesmo sem turma). Matrículas → matricula.ativos.',
             'Fila por situação → ["interessado.total"]/["situacao"]. interessado.alunos conta alunos.',
             'Quantas X → filtre e totalize. Por Y → agrupe. Pendências críticas → ["pendencia.total"]/[], filters:[{column:"urgencia",operator:"eq",value:"Crítica"}]',
             'Frequência mensal → ["chamada.frequencia"]/["mes"] (taxa, não contagem).',
+            'Semestre letivo → period:{semester:"atual"|"último"|"AAAA.N"}. closedMonths:true só para meses completos encerrados. Para subintervalos use datas.',
             'period:{from:"AAAA-MM",to:"AAAA-MM"} inclusivo; para dias, AAAA-MM-DD. Omita nos retratos.',
           ].join("\n")
         : definition.description,
