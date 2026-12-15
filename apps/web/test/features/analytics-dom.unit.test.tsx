@@ -2,9 +2,7 @@ import assert from "node:assert/strict";
 import { after, it } from "node:test";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { JSDOM } from "jsdom";
-import { act, useSyncExternalStore, type ReactElement, type ReactNode } from "react";
-
-import copyPt from "../../src/i18n/pt.js";
+import { act, useSyncExternalStore, type ReactElement } from "react";
 
 // Install the document before React DOM chooses its browser effects.
 const dom = new JSDOM("<body></body>", {
@@ -38,8 +36,6 @@ const { AppRouterContext } =
 const { createTRPCClient, trpc } = await import("../../src/lib/trpc.js");
 const { StaffAccessProvider } = await import("../../src/lib/staff-access-context.js");
 const { AnalyticsPage } = await import("../../src/features/analytics/analytics-page.js");
-const { AnalyticsMetrics, MonthlyTable } =
-  await import("../../src/features/finance-analytics/finance-analytics-page.js");
 
 /** Runs a change and lets React and the lazy module bodies finish. */
 async function settle(work: () => void): Promise<void> {
@@ -101,16 +97,14 @@ function seed(): void {
     key("one"),
     JSON.stringify({
       module: "financeiro",
-      layouts: {},
-      addresses: { financeiro: { ano: "2025" } },
+      addresses: { financeiro: { meses: "24" } },
     }),
   );
   window.localStorage.setItem(
     key("two"),
     JSON.stringify({
-      module: "pedagogico",
-      layouts: {},
-      addresses: { pedagogico: { secao: "espera" } },
+      module: "turmas",
+      addresses: { turmas: { meses: "24" } },
     }),
   );
 }
@@ -153,14 +147,14 @@ async function mountAs(person: string): Promise<{
   };
 }
 
-void it("a new person on a clean address gets their own module and subject back", async () => {
+void it("a new person on a clean address gets their own section and period back", async () => {
   seed();
   window.history.replaceState(null, "", "/analytics");
   const page = await mountAs("one");
-  assert.equal(window.location.search, "?modulo=financeiro&ano=2025");
+  assert.equal(window.location.search, "?modulo=financeiro&meses=24");
   await page.rerender("two", "/analytics");
-  assert.equal(window.location.search, "?modulo=pedagogico&secao=espera");
-  assert.deepEqual(stored("two").addresses, { pedagogico: { secao: "espera" } });
+  assert.equal(window.location.search, "?modulo=turmas&meses=24");
+  assert.deepEqual(stored("two").addresses, { turmas: { meses: "24" } });
   await page.unmount();
 });
 
@@ -168,26 +162,26 @@ void it("the address the previous person left is not taken for the new person's 
   seed();
   window.history.replaceState(null, "", "/analytics");
   const page = await mountAs("one");
-  assert.equal(window.location.search, "?modulo=financeiro&ano=2025");
+  assert.equal(window.location.search, "?modulo=financeiro&meses=24");
   await page.rerender("two");
-  assert.equal(window.location.search, "?modulo=pedagogico&secao=espera");
-  assert.equal(stored("two").module, "pedagogico");
-  assert.deepEqual(stored("two").addresses, { pedagogico: { secao: "espera" } });
+  assert.equal(window.location.search, "?modulo=turmas&meses=24");
+  assert.equal(stored("two").module, "turmas");
+  assert.deepEqual(stored("two").addresses, { turmas: { meses: "24" } });
   await page.unmount();
 });
 
-void it("a section without modulo stays with the previous person", async () => {
+void it("a period without modulo stays with the previous person", async () => {
   seed();
   window.localStorage.removeItem(key("one"));
   window.history.replaceState(null, "", "/analytics");
   const page = await mountAs("one");
   await settle(() => {
-    window.history.pushState(null, "", "/analytics?secao=indicadores");
+    window.history.pushState(null, "", "/analytics?meses=12");
   });
-  assert.equal(window.location.search, "?secao=indicadores");
+  assert.equal(window.location.search, "?meses=12");
   await page.rerender("two");
-  assert.deepEqual(stored("two").addresses, { pedagogico: { secao: "espera" } });
-  assert.equal(window.location.search, "?modulo=pedagogico&secao=espera");
+  assert.deepEqual(stored("two").addresses, { turmas: { meses: "24" } });
+  assert.equal(window.location.search, "?modulo=turmas&meses=24");
   await page.unmount();
 });
 
@@ -195,87 +189,8 @@ void it("a link the new person follows still opens what it names", async () => {
   seed();
   window.history.replaceState(null, "", "/analytics");
   const page = await mountAs("one");
-  await page.rerender("two", "/analytics?modulo=financeiro&ano=2024");
-  assert.equal(window.location.search, "?modulo=financeiro&ano=2024");
+  await page.rerender("two", "/analytics?modulo=financeiro&meses=12");
+  assert.equal(window.location.search, "?modulo=financeiro&meses=12");
   assert.equal(stored("two").module, "financeiro");
   await page.unmount();
-});
-
-const YEAR = 2025;
-const finance = {
-  year: YEAR,
-  asOf: "2025-06-15",
-  months: Array.from({ length: 12 }, (_unused, index) => ({
-    month: `${YEAR}-${String(index + 1).padStart(2, "0")}`,
-    expectedCents: 100_000,
-    receivedCents: 90_000,
-    balanceCents: 10_000,
-  })),
-  methods: [],
-  aging: [],
-  receivedCents: 1_080_000,
-  expectedCents: 1_200_000,
-  overdueCents: 30_000,
-  overduePayers: 2,
-  maturedCents: 600_000,
-  settledMaturedCents: 570_000,
-};
-
-async function render(
-  element: ReactNode,
-): Promise<{ host: HTMLElement; done: () => Promise<void> }> {
-  const host = document.createElement("div");
-  document.body.append(host);
-  const queryClient = new QueryClient();
-  const root = createRoot(host);
-  await settle(() => {
-    root.render(
-      <trpc.Provider client={createTRPCClient()} queryClient={queryClient}>
-        <QueryClientProvider client={queryClient}>
-          <StaffAccessProvider role="ADMIN">{element}</StaffAccessProvider>
-        </QueryClientProvider>
-      </trpc.Provider>,
-    );
-  });
-  return {
-    host,
-    done: async () => {
-      await settle(() => {
-        root.unmount();
-      });
-      queryClient.clear();
-      host.remove();
-    },
-  };
-}
-
-const exportLabel = (host: HTMLElement): HTMLButtonElement | null =>
-  host.querySelector<HTMLButtonElement>('button[aria-label^="' + copyPt.export + '"]');
-
-void it("the month-by-month export waits while the table still shows another year", async () => {
-  const stale = await render(<MonthlyTable data={finance} stale />);
-  await settle(() => {
-    stale.host.querySelector<HTMLButtonElement>("button")?.click();
-  });
-  const button = exportLabel(stale.host);
-  assert.ok(button, "the table is expanded with its export");
-  assert.equal(button.disabled, true);
-  await stale.done();
-  const current = await render(<MonthlyTable data={finance} stale={false} />);
-  await settle(() => {
-    current.host.querySelector<HTMLButtonElement>("button")?.click();
-  });
-  assert.equal(exportLabel(current.host)?.disabled, false);
-  await current.done();
-});
-
-void it("the settlement shows the amounts due to date and settled, as the former view did", async () => {
-  const page = await render(<AnalyticsMetrics data={finance} />);
-  const text = page.host.textContent ?? "";
-  assert.match(text, new RegExp(copyPt.analyticsDueToDate + String.raw`\s*R\$\s*6\.000,00`, "u"));
-  assert.match(
-    text,
-    new RegExp(copyPt.analyticsSettledAgainstAmountsDue + String.raw`\s*R\$\s*5\.700,00`, "u"),
-  );
-  await page.done();
 });

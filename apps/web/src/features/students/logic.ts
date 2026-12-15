@@ -44,6 +44,7 @@ const searchParamsConfig = {
   professores: parseAsString,
   cadastroDe: parseAsString,
   cadastroAte: parseAsString,
+  rematricula: parseAsString,
 };
 
 export type StudentFilterPatch = Partial<{
@@ -58,6 +59,7 @@ export type StudentFilterPatch = Partial<{
   teacherIds: string | null;
   registeredFrom: string | null;
   registeredTo: string | null;
+  reenrollment: string | null;
 }>;
 
 function ids(value: string | null): string[] {
@@ -65,6 +67,8 @@ function ids(value: string | null): string[] {
 }
 
 const PENDING_MATCH_ALL_PARAM = "todas";
+/** `rematricula=pendente`: who has not answered for the next semester, as the Início counts. */
+export const PENDING_REENROLLMENT_PARAM = "pendente";
 const uuidSchema = z.string().uuid();
 const MAX_FILTER_IDS = 50;
 const SEARCH_MAX_LENGTH = 80;
@@ -100,6 +104,7 @@ const FILTER_URL_PARAMS = {
   teacherIds: "professores",
   registeredFrom: "cadastroDe",
   registeredTo: "cadastroAte",
+  reenrollment: "rematricula",
 } as const satisfies Record<Exclude<keyof StudentFilterPatch, "pendingMatch">, string>;
 
 function studentFilterUrlPatch(patch: StudentFilterPatch): Record<string, string | null> {
@@ -129,6 +134,7 @@ export type StudentsFilters = {
   teacherIds: string[];
   registeredFrom: string;
   registeredTo: string;
+  pendingReenrollment: boolean;
   search: string;
   page: number;
   pageSize: StudentListInput["pageSize"];
@@ -183,6 +189,7 @@ export function useStudentsFilters(): StudentsFilters {
     teacherIds: filterIdsFromUrl(params.professores),
     registeredFrom: invalidPeriod ? "" : registeredFrom,
     registeredTo: invalidPeriod ? "" : registeredTo,
+    pendingReenrollment: params.rematricula === PENDING_REENROLLMENT_PARAM,
     search: params.busca.slice(0, SEARCH_MAX_LENGTH),
     page: pagination.page,
     pageSize: pagination.pageSize,
@@ -208,6 +215,7 @@ type StudentsListQueryInput = Pick<
   | "teacherIds"
   | "registeredFrom"
   | "registeredTo"
+  | "pendingReenrollment"
   | "search"
   | "page"
   | "pageSize"
@@ -361,5 +369,6 @@ export function studentListInput(filters: StudentsListQueryInput): StudentListIn
     ...(filters.teacherIds.length > 0 ? { teacherIds: filters.teacherIds } : {}),
     ...(filters.registeredFrom ? { registeredFrom: filters.registeredFrom } : {}),
     ...(filters.registeredTo ? { registeredTo: filters.registeredTo } : {}),
+    ...(filters.pendingReenrollment ? { pendingReenrollment: true } : {}),
   };
 }

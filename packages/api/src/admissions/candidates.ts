@@ -125,6 +125,9 @@ export async function listCandidates(
     ...(input.stageId ? { stageId: input.stageId === "unknown" ? null : input.stageId } : {}),
     deletedAt: null,
     ...(input.unlinkedOnly ? { studentId: null, enrollmentId: null } : {}),
+    ...(input.arrivedFrom
+      ? { createdAt: { gte: new Date(`${input.arrivedFrom}T00:00:00-03:00`) } }
+      : {}),
     ...(input.statuses.length > 0 ? { status: { in: input.statuses } } : {}),
     ...(input.interests.length > 0 ? { interest: { in: input.interests } } : {}),
     ...sourceWhere(input.sources),

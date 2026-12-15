@@ -5,7 +5,7 @@ import { chatQuestionSchema } from "@lazuli/validators";
 import { useChat } from "@ai-sdk/react";
 import type { ChatModelId, ChatUIMessage, ChatViewAsProfile } from "@lazuli/api";
 import { transport } from "../chat-usage/transport";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 
 import { trpc } from "~/lib/trpc";
@@ -43,9 +43,14 @@ type ChatSession = ReturnType<typeof useChat<ChatUIMessage>> & {
   restart: (viewAs?: ChatViewAsProfile) => void;
 };
 
+function noop(): void {}
+function subscribeToNothing(): () => void {
+  return noop;
+}
+
 /**
- * The conversation of this tab: restored from `sessionStorage` on mount (client-only, so the caller
- * mounts it after hydration), stored again whenever it is not streaming, and emptied by "Nova
+ * The conversation of this tab: restored from `sessionStorage` on mount (or, on a page drawn by the
+ * server, right after hydration and before the browser paints again), stored again whenever it is not streaming, and emptied by "Nova
  * conversa" or a change of the simulated profile.
  *
  * The server creates a session on the first question and names it in the answer's metadata; the
@@ -62,15 +67,24 @@ export function useChatSession({
   personId: string;
 }): ChatSession {
   const utils = trpc.useUtils();
-  const [restored] = useState(() => readSession(personId));
-  const [selection, setSettings] = useState<LabSettings>({
-    modelId: defaultModelId,
+  // False only while hydrating: the stored conversation is not in the server's drawing.
+  const inBrowser = useSyncExternalStore(
+    subscribeToNothing,
+    () => true,
+    () => false,
+  );
+  const [restored] = useState(() => (inBrowser ? readSession(personId) : null));
+  const pendingRestore = useRef(!inBrowser);
+  // Nothing chosen yet follows the default, which may arrive after the page opens.
+  const [selection, setSettings] = useState<
+    Omit<LabSettings, "modelId"> & { modelId: ChatModelId | null }
+  >({
+    modelId: null,
     simulateToolFailure: false,
     viewAs: restored?.viewAs ?? "dev",
   });
-  const settings = models.some((model) => model.id === selection.modelId && !model.unavailable)
-    ? selection
-    : { ...selection, modelId: defaultModelId };
+  const chosen = models.find((model) => model.id === selection.modelId && !model.unavailable);
+  const settings: LabSettings = { ...selection, modelId: chosen?.id ?? defaultModelId };
   const chat = useChat<ChatUIMessage>({
     transport,
     messages: restored?.messages ?? [],
@@ -81,7 +95,15 @@ export function useChatSession({
   });
 
   // Written between answers, not on every streamed chunk: a reload mid-answer keeps the question.
-  const { messages, status } = chat;
+  const { messages, setMessages, status } = chat;
+  useLayoutEffect(() => {
+    if (!pendingRestore.current) return;
+    pendingRestore.current = false;
+    const stored = readSession(personId);
+    if (!stored) return;
+    setSettings((current) => ({ ...current, viewAs: stored.viewAs }));
+    setMessages(stored.messages);
+  }, [personId, setMessages]);
   useEffect(() => {
     if (status === "streaming") return;
     writeSession(personId, { viewAs: settings.viewAs, messages });

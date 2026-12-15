@@ -20,6 +20,7 @@ void test("shared student filter URLs keep unique valid identifiers within the s
 
 void test("the pending match reaches the list input only as 'all' with two or more pendings", () => {
   const base = {
+    pendingReenrollment: false,
     pending: [],
     situations: [],
     scheduleType: undefined,

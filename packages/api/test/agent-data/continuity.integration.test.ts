@@ -407,8 +407,8 @@ void it("reconciles the single annual transition and the distinct pending queue 
   const transferred = { confirmed: 0, pending: 1, notContinuing: 0, total: 1 };
   const multiple = { confirmed: 0, pending: 0, notContinuing: 1, total: 1 };
   assert.deepEqual(distribution(summary.byStage), {
-    GRE64DASH: original,
-    FACTBOOK: transferred,
+    [TEST_PREFIX + "Stage"]: original,
+    [TEST_PREFIX + "Livro"]: transferred,
     "Vários estágios": multiple,
   });
   assert.deepEqual(distribution(summary.byClass), {

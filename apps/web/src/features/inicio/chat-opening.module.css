@@ -1,0 +1,30 @@
+/* The words of a suggestion while the chat is not ready: bars as wide as the words themselves, so the
+   card does not change size when they appear. */
+.words {
+  border-radius: var(--radius-sm);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  transition:
+    color var(--lz-duration-slow) var(--lz-ease-standard),
+    background-color var(--lz-duration-slow) var(--lz-ease-standard);
+}
+
+.card[data-waiting] .words {
+  background: color-mix(in oklab, var(--foreground) 10%, transparent);
+  color: transparent;
+}
+
+.card[data-waiting]:disabled {
+  cursor: progress;
+}
+
+/* Over the field, where the muted tone disappears in the dark theme. */
+.option {
+  background: color-mix(in oklab, var(--foreground) 10%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .words {
+    transition: none;
+  }
+}

@@ -13,7 +13,14 @@ type QueryInput = {
   search: string | undefined;
 } & Pick<
   FinanceInstallmentsInput,
-  "studentId" | "statuses" | "origins" | "dueFrom" | "dueTo" | "amountFromCents" | "amountToCents"
+  | "studentId"
+  | "payerId"
+  | "statuses"
+  | "origins"
+  | "dueFrom"
+  | "dueTo"
+  | "amountFromCents"
+  | "amountToCents"
 >;
 type AggregateDatabase = KyselyDatabase & {
   adjustment_totals: { installment_id: string; amount_cents: number };
@@ -148,7 +155,12 @@ export function ledgerQuery(input: QueryInput): QueryCreator<LedgerDatabase> {
       .where("Order.deleted_at", "is", null)
       .where("Order.cancelled_at", "is", null)
       .where("Payer.deleted_at", "is", null)
-      .where(matchesStudent(input.studentId));
+      .where(matchesStudent(input.studentId))
+      .where(
+        input.payerId === undefined
+          ? sql<boolean>`true`
+          : sql<boolean>`"Payer".id = ${input.payerId}::uuid`,
+      );
     return query;
   }) as object as QueryCreator<LedgerDatabase>;
 }

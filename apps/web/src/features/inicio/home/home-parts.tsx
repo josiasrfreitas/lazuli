@@ -40,37 +40,44 @@ export function SectionHeading({
   );
 }
 
-/** Shortcuts as a list of rows (a rail) or a row of chips (under the chat's suggestions). */
+const SHORTCUT_STYLES = {
+  list: { group: styles.shortcuts, item: styles.shortcut },
+  tiles: { group: styles.tiles, item: styles.tile },
+  chips: { group: styles.chips, item: styles.chip },
+} as const;
+
+/**
+ * Shortcuts as rows, as tiles that share the height of the Visão geral's right column, or as chips
+ * under the chat's suggestions.
+ */
 export function Shortcuts({
   role,
   variant = "list",
 }: {
   role: StaffRole;
-  variant?: "list" | "chips";
+  variant?: keyof typeof SHORTCUT_STYLES;
 }): ReactElement | null {
   const shortcuts = shortcutsFor(role);
   if (shortcuts.length === 0) return null;
   return (
     <nav aria-label={copyPt.inicioShortcuts}>
-      <ul className={cn(variant === "chips" ? styles.chips : styles.shortcuts, motion.stagger)}>
+      <ul className={cn(SHORTCUT_STYLES[variant].group, motion.stagger)}>
         {shortcuts.map((shortcut) => {
           const Icon = shortcut.icon;
           return (
             <li key={shortcut.href}>
               <Link
-                className={variant === "chips" ? styles.chip : styles.shortcut}
+                className={SHORTCUT_STYLES[variant].item}
                 href={shortcut.href}
+                title={shortcut.hint}
               >
                 <Icon aria-hidden="true" className={styles.shortcutIcon} />
                 <span className={styles.shortcutText}>
                   <span className={styles.shortcutLabel}>{shortcut.label}</span>
-                  {variant === "list" ? (
-                    <span className={styles.shortcutHint}>{shortcut.hint}</span>
-                  ) : null}
                 </span>
-                {variant === "list" ? (
+                {variant === "chips" ? null : (
                   <ArrowUpRight aria-hidden="true" className={styles.shortcutArrow} />
-                ) : null}
+                )}
               </Link>
             </li>
           );

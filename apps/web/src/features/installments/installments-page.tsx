@@ -147,6 +147,12 @@ export function InstallmentsPagination({
 type InstallmentsPageState = ReturnType<typeof useInstallments>;
 type TableData = Pick<ComponentProps<typeof InstallmentsTable>, "rows" | "groups">;
 
+/** The name of the payer the list is filtered by: every row of such a list is theirs. */
+function payerNameOf(data: InstallmentsPageState["data"]): string | undefined {
+  const { rows, groups } = tableData(data);
+  return (groups?.[0] ?? rows?.[0])?.payer.name;
+}
+
 function tableData(data: InstallmentsPageState["data"]): TableData {
   if (!data) return {};
   if (data.view === "all" || data.view === "paid") return { rows: data.rows };
@@ -227,6 +233,7 @@ function InstallmentsTableFrame({
           <InstallmentsControls
             search={state.filters.search}
             filters={state.filters}
+            payerName={payerNameOf(state.data)}
             onSearch={state.setSearch}
             onFilters={state.setFilters}
           />

@@ -57,13 +57,6 @@ function stageCounts(row: Row): string {
     : formatMessage(copyPt.analyticsCardQueueAndPpt, integer(row.waiting), integer(row.ppt));
 }
 
-/** The Espera e PPT subject in the card's semester, inside the demonstration when the card is. */
-export function demandDetailHref({ periodId, demo }: { periodId: string; demo: boolean }): string {
-  const search = new URLSearchParams({ modulo: "pedagogico", secao: "espera", periodo: periodId });
-  if (demo) search.set("demo", "1");
-  return `/analytics?${search.toString()}`;
-}
-
 export function DemandView({
   rows,
   semester,
@@ -150,7 +143,7 @@ function Body({
     { enabled: !demo },
   );
   const rows = demo ? demoDemand(semester) : query.data?.rows;
-  const detail = demandDetailHref({ periodId: semester.id, demo });
+  const detail = "/analytics?modulo=turmas";
   return (
     <CardFrame
       actions={
