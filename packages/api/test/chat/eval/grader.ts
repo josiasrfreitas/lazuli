@@ -28,7 +28,7 @@ export type Plan = {
 export type Question = {
   id: string;
   family: string;
-  split: "dev" | "held-out" | "staff";
+  split: "dev" | "dev-new" | "reserva-2" | "held-out" | "staff";
   text: string;
   first: string | null;
   category: string;

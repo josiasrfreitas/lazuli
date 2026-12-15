@@ -48,7 +48,7 @@ from parcelas p left join vinculos v on p.student_id=v.student_id and v.entry_da
 and p.dia between '2026-08-24' and '2027-02-08';
 
 create temp view chamadas as
-select to_char(s.date,'YYYY-MM') mes, v.turma, v.professor, (a.status='PRESENT')::int presenca
+select date_trunc('week',s.date)::date::text semana, to_char(s.date,'YYYY-MM') mes, v.turma, v.professor, (a.status='PRESENT')::int presenca
 from "Attendance" a join "ClassSession" s on s.id=a.class_session_id
 join vinculos v on v.matricula=a.enrollment_id and s.class_id=v.class_id
 where s.attendance_confirmed_at is not null and s.status<>'CANCELLED' and s.date<='2026-12-14'
@@ -102,3 +102,27 @@ select d.*, '2026.2' semestre,case when destino=stage_id then 'Repete estágio' 
  when planned_end_on is null then 'Sem plano' when planned_end_on>'2027-02-12' then 'Mais tarde'
  else 'Pendente' end situacao_material
 from destinos d;
+
+create temp view financeiro as
+select p.*, coalesce(v.turma,'Sem turma') turma,
+       coalesce(v.professor,'Sem turma (sem professor)') professor,
+       coalesce(st.internal_code,'Sem estágio') estagio,
+       case when v.matricula is null or s.birth_date is null then 'Idade não informada'
+            when s.birth_date>'2014-08-24' then 'Até 11 anos'
+            when s.birth_date>'2008-08-24' then '12 a 17 anos' else '18 anos ou mais' end faixa_etaria
+from parcelas p left join "OrderBeneficiary" b on b.order_id=p.order_id and b.deleted_at is null
+left join "Student" s on s.id=coalesce(p.student_id,b.student_id)
+left join vinculos v on v.student_id=s.id and v.entry_date<=p.dia and p.dia between '2026-08-24' and '2027-02-08'
+left join "PedagogicalProgress" g on g.enrollment_id=v.matricula and g.deleted_at is null
+  and p.dia>=g.start_date and (g.end_date is null or p.dia<g.end_date)
+left join "Stage" st on st.id=g.stage_id;
+
+create temp view caixa as
+select m.name metodo, x.dia, to_char(x.dia,'YYYY-MM') mes, x.valor/100.0 valor
+from "PaymentEntry" e join payment_methods m on m.code=e.method
+cross join lateral (
+  select e.date dia,e.amount_cents valor
+  union all
+  select case when r.kind='CANCELLATION' then e.date else r.occurred_on end,-r.amount_cents
+  from payment_reversals r where r.payment_entry_id=e.id and r.deleted_at is null
+) x where e.deleted_at is null and x.dia<='2026-12-14';

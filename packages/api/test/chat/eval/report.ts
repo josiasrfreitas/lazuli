@@ -51,7 +51,7 @@ export function summary(trials: Trial[]): Summary {
 }
 export function report(trials: Trial[]): object {
   return Object.fromEntries(
-    ["dev", "held-out", "staff"].map((split) => {
+    ["dev", "dev-new", "held-out", "reserva-2", "staff"].map((split) => {
       const rows = trials.filter((trial) => trial.split === split);
       return [
         split,

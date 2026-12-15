@@ -31,7 +31,14 @@ const staffCount = 20,
   defaultCap = 5,
   repetitions = 3;
 const options = process.argv.slice(2);
-const cases = questions();
+const newDev = questions(new URL("../test/chat/eval/dev-new.jsonl", import.meta.url));
+const cases = options.includes("--dev-new")
+  ? newDev
+  : [
+      ...questions(),
+      ...newDev,
+      ...questions(new URL("../test/chat/eval/reserva-2.jsonl", import.meta.url)),
+    ];
 if (options.includes("--staff")) {
   const staff = questions(new URL("../test/chat/eval/staff.jsonl", import.meta.url));
   if (
@@ -268,7 +275,9 @@ function replayFile(provider: string): void {
   const grades = [];
   for (const line of readFileSync(provider, "utf8").trim().split("\n")) {
     const recorded = JSON.parse(line) as { id: string; turns: Tape[]; grade: string };
-    const scenario = cases.find((item) => item.id === recorded.id && item.split === "dev");
+    const scenario = cases.find(
+      (item) => item.id === recorded.id && ["dev", "dev-new"].includes(item.split),
+    );
     if (scenario)
       grades.push({
         id: scenario.id,
