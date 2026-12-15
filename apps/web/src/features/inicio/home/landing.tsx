@@ -1,9 +1,7 @@
 "use client";
 
 import { SegmentedControl, SegmentedControlItem } from "@lazuli/ui";
-import { MessagesSquare, CalendarDays } from "lucide-react";
 import type { RouterOutputs } from "@lazuli/api";
-import Link from "next/link";
 import { lazy, Suspense, useState, type ReactElement } from "react";
 import { trpc } from "~/lib/trpc";
 
@@ -63,12 +61,11 @@ function useKit(
   return kit;
 }
 
+/** Conversa or Visão geral: only for who has the chat; everyone else has the one page. */
 function ViewSwitch({
-  admitted,
   chat,
   onChange,
 }: {
-  admitted: boolean;
   chat: boolean;
   onChange: (overview: boolean) => void;
 }): ReactElement {
@@ -81,29 +78,10 @@ function ViewSwitch({
         if (value === "chat" || value === "overview") onChange(value === "overview");
       }}
     >
-      {admitted ? (
-        <SegmentedControlItem value="chat" title={copyPt.chatElementsConversationLabel}>
-          <MessagesSquare className="size-4 sm:hidden" aria-hidden="true" />
-          <span className="max-sm:sr-only">{copyPt.chatElementsConversationLabel}</span>
-        </SegmentedControlItem>
-      ) : null}
+      <SegmentedControlItem value="chat">
+        {copyPt.chatElementsConversationLabel}
+      </SegmentedControlItem>
       <SegmentedControlItem value="overview">{copyPt.overview}</SegmentedControlItem>
-      <SegmentedControlItem
-        value="daily"
-        nativeButton={false}
-        render={<Link prefetch={false} href="/?painel=1" />}
-        title={copyPt.inicioDailySummary}
-      >
-        <CalendarDays className="size-4 sm:hidden" aria-hidden="true" />
-        <span className="max-sm:sr-only">{copyPt.inicioDailySummary}</span>
-      </SegmentedControlItem>
-      <SegmentedControlItem
-        value="indicators"
-        nativeButton={false}
-        render={<Link href="/analytics?modulo=pedagogico&secao=indicadores" />}
-      >
-        {copyPt.indicators}
-      </SegmentedControlItem>
     </SegmentedControl>
   );
 }
@@ -123,11 +101,13 @@ export function Landing({
   const admitted = person.role === "SYSTEM_ADMIN" && status.data?.systemAdmin === true;
   const [overview, setOverview] = useState(false);
   const chat = admitted && !overview;
+  // While the server has not answered yet, the selector already holds its place.
+  const offersChat = admitted || (enabled && status.isPending);
   const [editing, setEditing] = useState(false);
   const kit = useKit(person, { chat, editing, onDone: () => setEditing(false) });
   const actions = (
     <>
-      <ViewSwitch admitted={admitted} chat={chat} onChange={setOverview} />
+      {offersChat ? <ViewSwitch chat={!overview} onChange={setOverview} /> : null}
       <PersonalizeButton editing={editing} onToggle={() => setEditing((current) => !current)} />
     </>
   );

@@ -199,12 +199,19 @@ export function EnteringLimitNotice({ reached }: { reached: ReachedLimit }): Rea
   );
 }
 
-/** The composer's options: the person's weekly usage, the model and its relative price. */
+/**
+ * The composer's options: the person's weekly usage, the model and its relative price. Without
+ * `showPrice` the price stays in the model's menu and tooltip only.
+ */
 export function ModelOptions({
+  compact = false,
   models,
   onChange,
+  showPrice = true,
   value,
 }: {
+  compact?: boolean;
+  showPrice?: boolean;
   models: ChatModelOption[];
   onChange: (modelId: ChatModelId) => void;
   value: ChatModelId;
@@ -213,10 +220,12 @@ export function ModelOptions({
   return (
     <>
       <ChatUsageButton />
-      <div className="w-44 shrink-0">
-        <ModelSelect models={models} onChange={onChange} value={value} />
+      <div className={compact ? "shrink-0" : "w-44 shrink-0"}>
+        <ModelSelect compact={compact} models={models} onChange={onChange} value={value} />
       </div>
-      {selected ? <span className="min-w-0 truncate">{modelPriceLabel(selected)}</span> : null}
+      {showPrice && selected ? (
+        <span className="min-w-0 truncate">{modelPriceLabel(selected)}</span>
+      ) : null}
     </>
   );
 }

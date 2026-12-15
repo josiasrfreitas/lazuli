@@ -7,17 +7,26 @@ import { cn } from "../lib/utils";
  *
  * Ported from the shadcn/ui `input-group` component (base-nova), reduced to the multiline
  * composition a prompt needs. Actions are this package's `Button`, placed in an addon.
+ *
+ * `inline` is its compact form: the control rests at one line with the addon beside it, at the
+ * level of the last line while the text grows. Anything else in the group takes a row below.
  */
-export function InputGroup({ className, ...props }: ComponentProps<"div">): ReactElement {
+export function InputGroup({
+  className,
+  inline = false,
+  ...props
+}: ComponentProps<"div"> & { inline?: boolean }): ReactElement {
   return (
     <div
       className={cn(
-        "flex w-full min-w-0 flex-col rounded-lg border border-input bg-field",
+        "group/input-group flex w-full min-w-0 flex-col rounded-lg border border-input bg-field",
+        "data-inline:flex-row data-inline:flex-wrap data-inline:items-end",
         "transition-[border-color,box-shadow] duration-fast ease-standard",
         "has-[[data-slot=input-group-control]:focus-visible]:border-ring has-[[data-slot=input-group-control]:focus-visible]:shadow-focus",
         "has-[[data-slot=input-group-control]:disabled]:opacity-disabled",
         className,
       )}
+      data-inline={inline || undefined}
       data-slot="input-group"
       role="group"
       {...props}
@@ -25,7 +34,7 @@ export function InputGroup({ className, ...props }: ComponentProps<"div">): Reac
   );
 }
 
-/** A row of actions or hints below the control. Clicking its empty area focuses the control. */
+/** A row of actions or hints below the control, or beside it in an inline group. Clicking its empty area focuses the control. */
 export function InputGroupAddon({
   className,
   onClick,
@@ -45,6 +54,8 @@ export function InputGroupAddon({
     <div
       className={cn(
         "flex w-full cursor-text items-center gap-2 px-3 pb-3 text-caption text-muted-foreground",
+        "group-data-inline/input-group:w-auto group-data-inline/input-group:shrink-0",
+        "group-data-inline/input-group:gap-1 group-data-inline/input-group:p-1",
         className,
       )}
       data-slot="input-group-addon"
@@ -67,6 +78,8 @@ export function InputGroupTextarea({
         "overflow-y-auto rounded-lg bg-transparent px-4 py-3",
         "text-body text-foreground outline-none placeholder:text-muted-foreground",
         "disabled:cursor-not-allowed",
+        "group-data-inline/input-group:max-h-40 group-data-inline/input-group:min-h-0",
+        "group-data-inline/input-group:py-2 group-data-inline/input-group:pr-1",
         className,
       )}
       data-slot="input-group-control"

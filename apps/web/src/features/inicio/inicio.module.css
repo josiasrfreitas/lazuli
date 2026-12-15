@@ -48,15 +48,32 @@
   min-height: 0;
 }
 
+/* Named, so the first question (and "Nova conversa") moves and resizes it in the page's view
+   transition (`use-chat-session.ts`), which does not run under reduced motion. */
 .composer {
   flex: none;
+  view-transition-name: inicio-composer;
+}
+
+:global(::view-transition-group(inicio-composer)) {
+  animation-duration: var(--lz-duration-slow);
+  animation-timing-function: var(--lz-ease-standard);
+}
+
+/* The box changes height, not its text: each picture keeps its size, clipped to the box. */
+:global(::view-transition-old(inicio-composer)),
+:global(::view-transition-new(inicio-composer)) {
+  height: 100%;
+  object-fit: none;
+  object-position: left bottom;
 }
 
 /*
  * Composition A's composer is one line of question over its toolbar (workshop `chat/composer`);
  * the shared field starts at four lines. It still grows with the text, up to the field's maximum.
+ * Once the conversation has begun the field's own compact form applies.
  */
-.composer :global(textarea) {
+.composer:not([data-compact]) :global(textarea) {
   min-height: 3rem;
 }
 
