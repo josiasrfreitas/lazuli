@@ -59,7 +59,6 @@ function useKit(
 type ChatAccess = {
   admitted: boolean;
   settling: boolean;
-  offered: boolean;
   failed: boolean;
   status: RouterOutputs["chat"]["status"] | undefined;
   models: RouterOutputs["chat"]["models"];
@@ -76,8 +75,6 @@ function useChatAccess(person: HomePerson): ChatAccess {
   return {
     admitted,
     settling,
-    // While the server has not answered yet, the selector already holds its place.
-    offered: admitted || settling,
     failed: status.isError,
     status: status.data,
     models: models.data ?? [],
@@ -86,15 +83,19 @@ function useChatAccess(person: HomePerson): ChatAccess {
 
 /** Conversa or Visão geral: only for who has the chat; everyone else has the one page. */
 function ViewSwitch({
+  held,
   chat,
   onChange,
 }: {
+  /** The server has not said yet whether there is a chat: the place is kept, nothing is shown. */
+  held: boolean;
   chat: boolean;
   onChange: (overview: boolean) => void;
 }): ReactElement {
   return (
     <SegmentedControl
       aria-label={copyPt.home}
+      className={held ? "invisible" : undefined}
       size="sm"
       value={chat ? "chat" : "overview"}
       onValueChange={(value) => {
@@ -124,7 +125,9 @@ export function Landing({
   const kit = useKit(person, { chat, editing, onDone: () => setEditing(false) });
   const actions = (
     <>
-      {access.offered ? <ViewSwitch chat={!overview} onChange={setOverview} /> : null}
+      {access.admitted || access.settling ? (
+        <ViewSwitch chat={!overview} held={access.settling} onChange={setOverview} />
+      ) : null}
       <PersonalizeButton editing={editing} onToggle={() => setEditing((current) => !current)} />
     </>
   );

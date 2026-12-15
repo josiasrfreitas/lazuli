@@ -10,9 +10,10 @@ import { useId, useRef, useState, type ReactElement } from "react";
 
 import motion from "../catalog-blocks/motion.module.css";
 import { useTweenedNumber } from "../catalog-blocks/use-motion";
-import type { PendingGroupId, PendingRow } from "../admin-home/home-pending-rows";
+import type { PendingGroupId } from "../admin-home/home-pending-rows";
 import { orderGroups, type HomePreferences } from "./home/preferences";
 import { useFlip } from "./home/use-flip";
+import { GroupCases } from "./pending-case-list";
 import { attentionCount, groupFact, urgencyOf, type PanelGroup } from "./pending-model";
 import styles from "./inicio.module.css";
 
@@ -20,7 +21,7 @@ import styles from "./inicio.module.css";
  * The Pendências groups, as composition A's workshop draws them (`inicio-workshop/pending`): a line
  * per group with its title, its most pressing case in words and its count in the tone of its level,
  * a gold stripe only when it needs attention now. The real page adds what the workshop could not:
- * a group opens in place on its first cases, each leading where `/` leads; the person's order and
+ * a group opens in place on all its cases, each leading to where it is solved; the person's order and
  * folded groups (personalization) apply; with hundreds of cases the counts stay one tabular number.
  */
 
@@ -32,18 +33,6 @@ export type GroupEditing = {
 export function Count({ value }: { value: number }): ReactElement {
   const shown = useTweenedNumber(value);
   return <>{Math.round(shown).toLocaleString("pt-BR")}</>;
-}
-
-function CaseLine({ row }: { row: PendingRow }): ReactElement {
-  return (
-    <li>
-      <Link className={styles.caseLine} data-tone={row.tone} href={row.href}>
-        <span className={styles.caseTitle}>{row.title}</span>
-        <span className={styles.caseFact}>{row.amount ?? row.fact}</span>
-        {row.detail ? <span className={styles.caseDetail}>{row.detail}</span> : null}
-      </Link>
-    </li>
-  );
 }
 
 function GroupEditControls({
@@ -109,8 +98,10 @@ export function GroupItem({
   startOpen?: boolean;
 }): ReactElement {
   const [open, setOpen] = useState(startOpen);
+  // The cases stay mounted after the first opening, so closing animates too.
+  const [opened, setOpened] = useState(startOpen);
   const regionId = useId();
-  const more = group.count - group.rows.length;
+  const { destination } = group.meta;
   const expanded = open && !editing;
   return (
     <li className={styles.group} data-flip-key={group.meta.id} data-tone={group.tone}>
@@ -120,7 +111,10 @@ export function GroupItem({
           aria-expanded={expanded}
           className={styles.groupButton}
           disabled={Boolean(editing)}
-          onClick={() => setOpen((current) => !current)}
+          onClick={() => {
+            setOpened(true);
+            setOpen((current) => !current);
+          }}
           type="button"
         >
           <span className={styles.groupTitle}>{group.meta.title}</span>
@@ -144,19 +138,12 @@ export function GroupItem({
       </div>
       <div className={motion.expand} data-open={expanded} id={regionId} inert={!expanded}>
         <div>
-          <ul aria-label={group.meta.title} className={styles.cases}>
-            {group.rows.map((row) => (
-              <CaseLine key={row.id} row={row} />
-            ))}
-          </ul>
-          <Link className={styles.seeAll} href={group.meta.destination.href}>
-            <span>
-              {group.hasMore && more > 0
-                ? formatMessage(copyPt.inicioPendingMore, more.toLocaleString("pt-BR"))
-                : copyPt.inicioPendingSeeAll}
-            </span>{" "}
-            <span>{group.meta.destination.label}</span>
-          </Link>
+          {opened ? <GroupCases group={group} open={expanded} /> : null}
+          {destination ? (
+            <Link className={styles.seeAll} href={destination.href}>
+              <span>{copyPt.inicioPendingSeeAll}</span> <span>{destination.label}</span>
+            </Link>
+          ) : null}
         </div>
       </div>
     </li>
