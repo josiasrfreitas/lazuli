@@ -58,8 +58,6 @@ export function TeacherSections({
   const [busy, setBusy] = useState(false);
   const switchSection = useSectionCarousel({ order: SECTIONS, scope: "recordCarousel" });
 
-  const departure = teacher && departedOn(teacher);
-
   useLegacyTeacherSection(setSection);
 
   function navigate(next: TeacherSection): void {
@@ -98,14 +96,15 @@ export function TeacherSections({
         <TeacherSectionMenu busy={busy} />
         <TabsPanel key={section} value={section}>
           <div className={styles.content} data-section={section}>
-            {departure && (section === OVERVIEW_SECTION || section === "turmas") && (
-              <Departed id={id} back={back} departure={departure} />
+            {section !== "cadastro" && (
+              <TeachingSection
+                section={section}
+                id={id}
+                back={back}
+                departure={teacher ? departedOn(teacher) : null}
+                onGo={goFromOverview}
+              />
             )}
-            {!departure && section === OVERVIEW_SECTION && (
-              <TeacherOverview id={id} back={back} onGo={goFromOverview} />
-            )}
-            {!departure && section === "turmas" && <ClassesSection id={id} back={back} />}
-            {section === "alunos" && <StudentsSection id={id} back={back} />}
             {section === "cadastro" &&
               (teacher ? (
                 <TeacherRegistration teacher={teacher} onEdit={onEdit} onBusyChange={setBusy} />
@@ -117,6 +116,26 @@ export function TeacherSections({
       </RecordTabs>
     </div>
   );
+}
+
+/** What the teacher teaches now; after the departure only the class history has answers. */
+function TeachingSection({
+  section,
+  id,
+  back,
+  departure,
+  onGo,
+}: {
+  section: Exclude<TeacherSection, "cadastro">;
+  id: string;
+  back: string;
+  departure: Date | null;
+  onGo: (target: OverviewTarget) => void;
+}): ReactElement {
+  if (section === "alunos") return <StudentsSection id={id} back={back} />;
+  if (departure) return <Departed id={id} back={back} departure={departure} />;
+  if (section === "turmas") return <ClassesSection id={id} back={back} />;
+  return <TeacherOverview id={id} back={back} onGo={onGo} />;
 }
 
 const ISO_DATE_LENGTH = 10;
