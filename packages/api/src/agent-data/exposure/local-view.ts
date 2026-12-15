@@ -1,3 +1,4 @@
+import { residualLabels } from "../semantic/class-attributes.js";
 import { rejection } from "../../catalog/rejection.js";
 import type { PendingSnapshot } from "../../dashboard/index.js";
 import { modelClassRows } from "../../catalog/class-labels.js";
@@ -43,6 +44,29 @@ function columnsFor(input: FactRequest): ResultColumn[] {
   }
   return columns;
 }
+const labels = new Intl.Collator("pt-BR", { numeric: true });
+
+function localOrder(input: FactRequest, rows: Row[]): Row[] {
+  if (input.sort || input.groupBy.length === 0) return rows;
+  const time = input.groupBy.filter((name) =>
+    dimensions.some((field) => field.name === canonical(name) && field.kind === "time"),
+  );
+  const axes = [...time, ...input.groupBy.filter((name) => !time.includes(name))].map((axis) => ({
+    axis,
+    residuals: residualLabels.get(canonical(axis)) ?? [],
+  }));
+  return rows.toSorted((first, second) => {
+    for (const { axis, residuals } of axes) {
+      const left = String(first[axis] ?? "");
+      const right = String(second[axis] ?? "");
+      const residual = Number(residuals.includes(left)) - Number(residuals.includes(right));
+      const order = residual || labels.compare(left, right);
+      if (order) return order;
+    }
+    return 0;
+  });
+}
+
 export function projectFacts(input: Projection, all: Row[]): CatalogResult {
   if (all.length > MAX_GROUPS) return rejection("too_many_groups");
   const coverage = queueCoverage(input, all);
@@ -88,9 +112,9 @@ export function projectFacts(input: Projection, all: Row[]): CatalogResult {
       type: typeOf(field.unit),
       identifiesPerson: false,
     });
-  const rows = all
-    .slice(0, input.limit)
-    .map((row) => Object.fromEntries(columns.map(({ name }) => [name, row[name] ?? null])));
+  const rows = localOrder(input, all.slice(0, input.limit)).map((row) =>
+    Object.fromEntries(columns.map(({ name }) => [name, row[name] ?? null])),
+  );
   const model = projectModel({ input, period, columns, all, metrics, formulas: analysis.formulas });
   return { status: "ok", item, period, columns, rows, model, analysis };
 }

@@ -32,7 +32,7 @@ and renewal date.
 
 A transaction serializes admission against other reservations and settings changes. It reserves
 three steps at the chosen price, each budgeting 22,000 input tokens including framing and
-800 output tokens. The integration rejects serialized inputs above 20,000 UTF-8 bytes, including the listing. The third step is reserved for one correction of an invalid specification. Each
+800 output tokens. The integration rejects serialized inputs above 20,000 UTF-8 bytes, including the listing. The third step can correct an invalid presentation only when no query reformulation was used. Each
 completed step updates one cumulative usage row, replacing that step's reservation with reported
 cost. The reserved maximum is an estimate from the local price table. Provider billing can
 differ because prices and token accounting, including the allowance for framing, can change.
@@ -90,8 +90,20 @@ provider retention or prevent training on an incorrectly configured project.
 
 The model has no authority. The server derives capabilities from the authenticated identity
 and validates arguments to the single catalog tool, `consultar`. Even a hostile model cannot
-expand the listing, change identity or write school records. Claim the one allowed call before
-awaiting a read, and keep PostgreSQL read-only enforcement independent of the prompt.
+expand the listing, change identity or write school records. Claim the single read atomically before
+awaiting it, and keep PostgreSQL read-only enforcement independent of the prompt.
+
+### Amendment of 2026-12-14
+
+Let the assistant correct its own analytical request once synchronously when the catalog
+detects a structural error before reading data. Eligible errors are unknown axes or paths,
+an unknown measure or one incompatible with a fact, a missing required axis, invalid periods, more than six
+axes or a requested limit above 500 groups. Only a completed pre-read rejection can release
+the claim for a corrected request. Audit both attempts using structure only. Send the closed
+catalog reason without rejected arguments and render the corrected table locally or show the
+final closed reason. Keep the three-request ceiling and skip presentation repair after a retry.
+Permission and privacy refusals, personal filters, execution failures and a result exceeding
+500 groups after the read are terminal. Parallel calls never gain a second read.
 
 Three risks remain even within that boundary.
 
