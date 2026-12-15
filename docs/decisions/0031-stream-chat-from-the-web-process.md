@@ -132,8 +132,8 @@ Hide all assistant text and evidence from the session audit view. Personal filte
 Quantities in prose refer to a result, row or authorized total, and measure. Resolve those
 references and a closed set of decimal operations locally. Show the source beside the value.
 Render each fact with its own measure, group, period and filters, including subset limits. Keep commentary separate from claims and restrict sums to disjoint cells of one additive measure in one result. Bare quantities trigger one repair within
-the request ceiling, then discard invalid sentences. Allow only checked dates or quotations
-from the question. This does not verify arbitrary natural-language interpretations.
+the request ceiling, then discard invalid sentences. Reject free digits and Portuguese cardinal words. Render dates from cells and label the single unconfirmed amount
+from the question only through a dedicated token. Scaling to thousands requires a count or monetary value of at least ten thousand. This does not verify arbitrary natural-language interpretations.
 See [0033](0033-camada-de-dados-para-agentes.md) for the projection.
 
 Three risks remain even within that boundary.

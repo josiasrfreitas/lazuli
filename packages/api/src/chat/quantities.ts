@@ -127,19 +127,40 @@ function binary(op: string, values: Prisma.Decimal[]): Prisma.Decimal {
   if (right.isZero()) throw new Error("Base nula");
   return (op === "variation" ? left.minus(right) : left).times(hundred).div(right);
 }
-function format(number: Prisma.Decimal, { unit, style }: { unit: string; style: string }): string {
-  const scaled = style === "mil" ? number.div(thousand) : number;
-  let digits = two;
-  if (style === "mil") digits = 0;
-  if (style === "decimal") digits = 1;
-  const amount = scaled.toDecimalPlaces(digits, Prisma.Decimal.ROUND_HALF_UP);
-  const formatted = amount.toNumber().toLocaleString("pt-BR", { maximumFractionDigits: digits });
+const scalable = new Set(["money", "people", "lessons", "count"]);
+const minimumThousands = 10;
+type Display = { unit: string; style: "mil" | "decimal" | "exact" };
+function format(number: Prisma.Decimal, { unit, style }: Display): string {
+  const scale =
+    style === "mil" && scalable.has(unit) && number.abs().gte(thousand * minimumThousands);
+  const value = scale ? number.div(thousand) : number;
+  const amount = displayAmount(value, { scale, style });
   return (
     (unit === "money" ? "R$ " : "") +
-    formatted +
-    (style === "mil" ? " mil" : "") +
+    localized(amount) +
+    (scale ? " mil" : "") +
     (unit === "ratio" ? "%" : "")
   );
+}
+function displayAmount(
+  value: Prisma.Decimal,
+  { scale, style }: { scale: boolean; style: Display["style"] },
+): Prisma.Decimal {
+  if (style === "mil" && !scale) return value;
+  const digits = style === "decimal" ? 1 : two;
+  const rounded = value.toDecimalPlaces(scale ? 0 : digits, Prisma.Decimal.ROUND_HALF_UP);
+  return rounded.isZero() ? value : rounded;
+}
+function localized(amount: Prisma.Decimal): string {
+  const [integer, fraction] = amount.abs().toFixed(amount.decimalPlaces()).split(".");
+  return (
+    (amount.isNegative() && !amount.isZero() ? "-" : "") +
+    BigInt(integer!).toLocaleString("pt-BR") +
+    (fraction ? "," + fraction : "")
+  );
+}
+function displayStyle(style: string | undefined): Display["style"] {
+  return style === "mil" || style === "decimal" ? style : "exact";
 }
 export function resolveQuantity(body: string, sources: Sources): Quantity {
   const match = /^(?:([a-z]+)\(([^()|]+)\)|([^()|]+))(?:\|(mil|decimal))?$/u.exec(body);
@@ -149,7 +170,7 @@ export function resolveQuantity(body: string, sources: Sources): Quantity {
   if (!description) throw new Error("Operação inválida");
   const cells = inputs((match[2] ?? match[3])!, sources);
   const unit = operationUnit(op, cells);
-  const value = format(calculate(op, cells), { unit, style: match[4] ?? "" });
+  const value = format(calculate(op, cells), { unit, style: displayStyle(match[4]) });
   const detail = match[2]?.includes("*")
     ? cells[0]!.population
     : cells.map((entry) => entry.detail).join(" / ");
