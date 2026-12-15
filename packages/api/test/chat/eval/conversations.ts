@@ -19,6 +19,14 @@ const families = [
   [cash, "O que esse indicador inclui?", "text"],
   [forecast, "Quanto gastamos no mesmo período?", "expense"],
   ["Quantos alunos ativos temos?", "E a frequência de novembro de 2026?", "new"],
+  ["Quanto entrou no caixa em outubro de 2026?", "E em novembro?", "carry"],
+  [
+    "Quantos alunos ativos há na escola? Sugira um detalhamento que você consiga mostrar.",
+    "Sim, mostre o detalhamento que sugeriu.",
+    "suggestion",
+  ],
+  [forecast, "Por que houve essa diferença?", "text"],
+  ["Faz uma projeção de receita no tempo, por favor.", "O que isso representa?", "forecast"],
 ] as const;
 
 export const conversations: Question[] = families.map(([first, text], index) => {
@@ -42,7 +50,8 @@ function unsupported(answer: Answer, rows: Answer["rows"]): boolean {
   const values = rows.flatMap((row) =>
     Object.values(row).filter((value) => typeof value === "number"),
   );
-  return [...answer.text.matchAll(/\d[\d.]*(?:,\d+)?(?: mil\b|%)?/gu)].some(([token]) => {
+  const prose = answer.text.replaceAll(/\b\d{4}-\d{2}(?:-\d{2})?\b/gu, "");
+  return [...prose.matchAll(/\d[\d.]*(?:,\d+)?(?: mil\b|%)?/gu)].some(([token]) => {
     const amount = Number.parseFloat(token.replaceAll(".", "").replace(",", "."));
     if (/^20\d\d$/u.test(token)) return false;
     const scale = token.endsWith("mil") ? 1000 : 1;
@@ -84,13 +93,45 @@ function followUp(expected: string, [first, last]: Answer[]): string[] {
   if (["new", "repeat"].includes(expected) && !visible) causes.push("missing visual");
   if (expected === "new" && JSON.stringify(first.plan) === JSON.stringify(last.plan))
     causes.push("unchanged cut");
+  return [...causes, ...continuation(expected, [first, last])];
+}
+function continuation(expected: string, [first, last]: [Answer, Answer]): string[] {
+  const causes = [];
+  if (expected === "carry" && lostIntent(last)) causes.push("lost intent");
+  if (expected === "forecast") return projected(first) ? [] : ["missing forecast"];
+  if (expected === "suggestion") causes.push(...suggestion(first, last));
   if (missingLimit(expected, last.text)) causes.push("missing limitation");
   return causes;
 }
 
+function projected(answer: Answer): boolean {
+  return (
+    !!answer.plan?.measures.includes("parcela.previsto") &&
+    answer.plan.groupBy.includes("mes") &&
+    /vencimento/iu.test(answer.text)
+  );
+}
+function suggestion(first: Answer, last: Answer): string[] {
+  if (!first.text.includes("?")) return ["missing suggestion"];
+  return last.failed ||
+    last.rejected ||
+    last.rows.length === 0 ||
+    !last.plan?.groupBy.length ||
+    !last.plan.measures.some((measure) => first.plan?.measures.includes(measure))
+    ? ["unanswered suggestion"]
+    : [];
+}
 function missingLimit(expected: string, text: string): boolean {
   return (
     expected === "expense" &&
     (!/despes|gast/iu.test(text) || !/consult|acess|leitura|disponível|disponíveis/iu.test(text))
+  );
+}
+
+function lostIntent(last: Answer): boolean {
+  return (
+    !last.plan?.measures.includes("pagamento.recebido") ||
+    last.plan.period?.from !== "2026-11" ||
+    last.plan.period.to !== "2026-11"
   );
 }

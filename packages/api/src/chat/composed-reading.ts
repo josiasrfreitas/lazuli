@@ -229,5 +229,5 @@ export function composeReading(
   };
   audit.outcome = "ok";
   audit.input.rowCount = data.entries.length;
-  return { result, evidence, audit, trace };
+  return { result, evidence, trace };
 }

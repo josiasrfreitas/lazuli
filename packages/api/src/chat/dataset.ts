@@ -140,17 +140,16 @@ export async function consultDataset(
 
   const result = output.forInterface;
   const request = validateFacts({ staffUser: plan.access, client: "chat" }, resolved.input);
-  const audit = call.calls.at(-1);
+
   if (
     result.status === "ok" &&
     request &&
-    audit &&
     plan.readings &&
     !request.filters.some((filter) => filter.column === "pagador")
   ) {
     if (!result.analysis?.dimensions.length) request.groupBy = [];
     const evidence = evidenceFor(request, { result, today: plan.today ?? "" });
-    plan.readings.push({ result, evidence, audit });
+    plan.readings.push({ result, evidence });
   }
   return output;
 }

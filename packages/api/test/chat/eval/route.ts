@@ -1,3 +1,4 @@
+import { messageText } from "../../../src/chat/history.js";
 import { historyMessages } from "../../../src/chat/history.js";
 import { fixedResult } from "./fixed.js";
 import type { AppliedPeriod, Spec } from "../../../src/agent-data/index.js";
@@ -139,7 +140,12 @@ export function conversation(options: Options): (question: string) => Promise<Tu
     const text = record?.text ?? "";
 
     history.unshift({ role: "USER", text: question });
-    if (record) history.unshift({ role: "ASSISTANT", text, toolCalls: record.toolCalls });
+    if (record)
+      history.unshift({
+        role: "ASSISTANT",
+        text: messageText(record),
+        toolCalls: record.toolCalls,
+      });
     const answer: Answer = {
       plan,
       ...inspect(results, record),

@@ -1,3 +1,4 @@
+import { messageText } from "../../src/chat/history.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 
@@ -744,14 +745,14 @@ void it("reviews aggregate values before publication and drops unsupported sente
     textStep(
       JSON.stringify({
         show: ["1"],
-        text: "A previsão é de {{1:0:parcela.previsto|mil}}. Faltam R$ 987.654.",
+        text: "{{1:0:parcela.previsto|mil}}. Faltam R$ 987.654.",
       }),
       USAGE,
     ),
     textStep(
       JSON.stringify({
         show: ["1"],
-        text: "A previsão é de {{1:0:parcela.previsto|mil}}. Faltam R$ 987.654.",
+        text: "{{1:0:parcela.previsto|mil}}. Faltam R$ 987.654.",
       }),
       USAGE,
     ),
@@ -765,7 +766,7 @@ void it("reviews aggregate values before publication and drops unsupported sente
   assert.match(JSON.stringify(model.doStreamCalls[1]), /365980/u);
   assert.match(body, /366 mil/u);
   assert.doesNotMatch(body, /987\.654/u);
-  assert.equal(store.records.at(-1)?.text, "A previsão é de R$ 366 mil.");
+  assert.match(store.records.at(-1)!.text, /Previsto.*R\$ 366 mil\.$/u);
 });
 
 const financeCut = {
@@ -794,7 +795,7 @@ void it("reserves five requests for a structural correction, three reads and one
     textStep(
       JSON.stringify({
         show: ["2"],
-        text: "A diferença é de {{diff(2:0:parcela.previsto,2:0:parcela.saldo)}}. O saldo equivale a {{share(2:0:parcela.saldo,2:0:parcela.previsto)}} do previsto.",
+        text: "{{diff(2:0:parcela.previsto,2:0:parcela.saldo)}}. {{share(2:0:parcela.saldo,2:0:parcela.previsto)}}.",
       }),
       USAGE,
     ),
@@ -836,13 +837,10 @@ void it("keeps the authorized aggregate, suppresses subsets and honors explicit 
   const store = reviewedStore();
   const model = scriptedChatModel([
     datasetStep(financeCut, USAGE),
-    textStep("Saldo de {{1:0:parcela.saldo}}.", USAGE),
+    textStep("{{1:0:parcela.saldo}}.", USAGE),
     ...[false, true].flatMap((repeat) => [
       datasetStep({ ...financeCut, measures: ["parcela.saldo"] }, USAGE),
-      textStep(
-        JSON.stringify({ show: ["1"], repeat, text: "Saldo de {{1:0:parcela.saldo}}." }),
-        USAGE,
-      ),
+      textStep(JSON.stringify({ show: ["1"], repeat, text: "{{1:0:parcela.saldo}}." }), USAGE),
     ]),
   ]);
   const respond = memoryResponder({ createModel: () => model }, store);
@@ -852,7 +850,8 @@ void it("keeps the authorized aggregate, suppresses subsets and honors explicit 
   };
   assert.match(await ask(), /data-catalog/u);
   const record = store.records.at(-1)!;
-  const rows = [{ role: "ASSISTANT", text: record.text, toolCalls: record.toolCalls }];
+  assert.doesNotMatch(JSON.stringify(record.toolCalls), /evidence|400/u);
+  const rows = [{ role: "ASSISTANT", text: messageText(record), toolCalls: record.toolCalls }];
   const history = historyMessages(rows, SYSTEM_ADMIN);
   assert.match(JSON.stringify(history), /400/u);
   const bounded = historyMessages(
@@ -895,7 +894,7 @@ void it("keeps person rows out of review and history across two fixture populati
     };
     const model = scriptedChatModel([
       datasetStep({ groupBy: ["professor"], measures: ["parcela.previsto"] }, USAGE),
-      textStep("São {{1:total:parcela.previsto}}.", USAGE),
+      textStep("{{1:total:parcela.previsto}}.", USAGE),
     ]);
     const response = await memoryResponder({ createModel: () => model }, store)(
       systemAdminContext(),
@@ -906,7 +905,7 @@ void it("keeps person rows out of review and history across two fixture populati
     assert.match(body, /detalhes estão na tabela/u);
     const record = store.records.at(-1)!;
     const history = historyMessages(
-      [{ role: "ASSISTANT", text: record.text, toolCalls: record.toolCalls }],
+      [{ role: "ASSISTANT", text: messageText(record), toolCalls: record.toolCalls }],
       SYSTEM_ADMIN,
     );
     const copy = JSON.stringify([model.doStreamCalls[1]?.prompt, history]);
@@ -960,10 +959,7 @@ for (const [period, message] of [
       const input = { groupBy: [], measures: ["parcela.previsto"] };
       const model = scriptedChatModel([
         ...(turn === 2
-          ? [
-              datasetStep(input, USAGE),
-              textStep("O previsto é de {{1:0:parcela.previsto}}.", USAGE),
-            ]
+          ? [datasetStep(input, USAGE), textStep("{{1:0:parcela.previsto}}.", USAGE)]
           : []),
         datasetStep({ ...input, period }, USAGE),
       ]);
@@ -1018,10 +1014,7 @@ void it("reviews a ready-made aggregate with facts, remembers the selected cut a
   const store = reviewedStore();
   const annual = (ano: string): ReturnType<typeof hostileCalls> =>
     hostileCalls([{ key: "receita_anual", input: { filters: { ano } } }]);
-  const write = textStep(
-    JSON.stringify({ show: ["1"], text: "Entraram {{1:0:recebido}}." }),
-    USAGE,
-  );
+  const write = textStep(JSON.stringify({ show: ["1"], text: "{{1:0:recebido}}." }), USAGE);
   const model = scriptedChatModel([
     annual("2026"),
     datasetStep(financeCut, USAGE),
@@ -1046,9 +1039,9 @@ void it("reviews a ready-made aggregate with facts, remembers the selected cut a
   assert.match(prompt, /rematrícula/u);
   assert.doesNotMatch(prompt, /Administradora do Sistema de Teste/u);
   const record = store.records[0]!;
-  assert.equal(record.text, "Entraram R$ 240.");
+  assert.match(record.text, /2026.*R\$ 240\.$/u);
   const history = historyMessages(
-    [{ role: "ASSISTANT", text: record.text, toolCalls: record.toolCalls }],
+    [{ role: "ASSISTANT", text: messageText(record), toolCalls: record.toolCalls }],
     SYSTEM_ADMIN,
   );
   assert.match(JSON.stringify(history), /receita_anual/u);
@@ -1109,4 +1102,55 @@ void it("delivers all 500 groups or requests refinement before sending the revie
       assert.match(body, /menos grupos/u);
     }
   }
+});
+
+void it("distingue falta de registros de consulta indisponível e orienta a projeção por vencimento", async () => {
+  const store = memoryChatStore();
+  store.dataset = async ({ staffUser }, input) => {
+    const { validateFacts, projectFacts } = await import("../../src/agent-data/index.js");
+    return projectFacts(validateFacts({ staffUser, client: "chat" }, input)!, []);
+  };
+  const model = scriptedChatModel([
+    datasetStep(
+      { groupBy: ["faixa_etaria"], measures: ["chamada.frequencia"], form: "bars" },
+      USAGE,
+    ),
+    textStep(JSON.stringify({ text: "Ainda não tenho esse recorte.", show: [] }), USAGE),
+  ]);
+  const response = await memoryResponder({ createModel: () => model }, store)(
+    systemAdminContext(),
+    chatRequest({ question: "Mostre a frequência por faixa etária em gráfico." }),
+  );
+  const body = await response.text();
+  assert.match(body, /Não encontrei registros nesse recorte/u);
+  assert.doesNotMatch(body, /Ainda não tenho esse recorte/u);
+  assert.match(instructions(SYSTEM_ADMIN), /projeção.*parcela\.previsto.*vencimento/u);
+  assert.doesNotMatch(
+    instructions(chatAccessFor(SYSTEM_ADMIN, "operations")),
+    /parcela\.previsto/u,
+  );
+});
+
+void it("informa lacunas de cobertura na revisão e no texto mesmo sem visual", async () => {
+  const store = memoryChatStore();
+  store.dataset = async ({ staffUser }, input) => {
+    const { validateFacts, projectFacts } = await import("../../src/agent-data/index.js");
+    const request = validateFacts({ staffUser, client: "chat" }, input)!;
+    const result = projectFacts({ ...request, excludedStudents: 2 }, [{ "matricula.ativos": 20 }]);
+    if (result.status === "ok" && result.analysis)
+      result.analysis.coverage = { unavailable: ["Grupo"], restricted: [], filtered: [] };
+    return result;
+  };
+  const model = scriptedChatModel([
+    datasetStep({ groupBy: [], measures: ["matricula.ativos"] }, USAGE),
+    textStep(JSON.stringify({ text: "Confira a contagem.", show: [] }), USAGE),
+  ]);
+  const response = await memoryResponder({ createModel: () => model }, store)(
+    systemAdminContext(),
+    chatRequest({ question: "E os vínculos ativos?" }),
+  );
+  const body = await response.text();
+  assert.match(JSON.stringify(model.doStreamCalls[1]), /excludedStudents/u);
+  assert.match(body, /cobertura é parcial/u);
+  assert.match(body, /alunos fora da contagem/u);
 });

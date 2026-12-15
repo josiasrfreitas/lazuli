@@ -8,13 +8,15 @@ type Cell = {
   number: Prisma.Decimal;
   unit: string;
   key: string;
-  additive: boolean;
-  population: string;
+  family: string;
   name: string;
   group: string;
+  population: string;
+  additive: boolean;
   detail: string;
 };
-export type Quantity = { value: string; detail: string; cells: Cell[] };
+export type Quantity = { label: string; value: string; detail: string; cells: Cell[] };
+const maxLabel = 1000;
 const hundred = 100;
 const thousand = 1000;
 const two = 2;
@@ -30,12 +32,13 @@ const operations = new Map([
 ]);
 function period(item: Evidence): string {
   return [
-    ...new Set(
-      (item.origins ?? [item.request]).map(({ period: dates }) =>
-        dates ? dates.from + " a " + dates.to : "Base sem filtro de período em " + item.today,
-      ),
-    ),
+    ...new Set((item.origins ?? [item.request]).map((origin) => formatPeriod(origin, item.today))),
   ].join(" · ");
+}
+function formatPeriod(request: Evidence["request"], today: string): string {
+  const dates = request.period;
+  if (!dates) return "base completa em " + today;
+  return dates.from === dates.to ? dates.from : dates.from + " a " + dates.to;
 }
 function cell(key: string, sources: Sources): Cell {
   const match = /^(h?[1-9]\d*):(\d+|total):([a-z_][a-z0-9_.]*)$/u.exec(key);
@@ -45,21 +48,27 @@ function cell(key: string, sources: Sources): Cell {
   const field = item?.fields.find((entry) => entry.name === name);
   if (!item || !field) throw new Error("Medida indisponível");
   const row = index === "total" ? item.totals : item.rows[Number(index)];
-  const value = row?.[field.name];
-  if (!row || typeof value !== "number" || !Number.isFinite(value))
-    throw new Error("Célula indisponível");
+  if (!row) throw new Error("Linha indisponível");
+  const value = numberAt(row, field.name);
   const { group, detail } = describe(item, { index: index!, row, field });
   return {
     number: new Prisma.Decimal(value),
     unit: field.unit,
-    key,
-    additive: additive(item, field),
-    population: population(item, field),
+    key: id + ":" + (index === "total" ? index : String(Number(index))) + ":" + field.name,
+    additive: canSum(item, field),
+    family: population(item, field),
     name: field.name,
     group,
+    population: detail.replace(group || "Escola", "grupos retornados"),
     detail,
   };
 }
+const statusLabels = new Map([
+  ["OVERDUE", "em atraso"],
+  ["PAID", "pagas"],
+  ["UPCOMING", "a vencer"],
+  ["DUE_THIS_MONTH", "a vencer neste mês"],
+]);
 function describe(
   item: Evidence,
   {
@@ -76,15 +85,23 @@ function describe(
     .flatMap((origin) =>
       origin.filters.map((filter) => ({ column: filter.column, value: filter.value })),
     )
-    .map((filter) => filter.column + " = " + filter.value)
+    .map((filter) => {
+      if (filter.column === "dias_abertos") return "mais de " + filter.value + " dias em aberto";
+      if (filter.column === "situacao")
+        return statusLabels.get(String(filter.value)) ?? String(filter.value);
+      return filter.column.replaceAll("_", " ") + " = " + filter.value;
+    })
     .join(", ");
   const detail = [
     field.label,
+    item.omitted && index !== "total" ? "recorte limitado a " + item.rows.length + " grupos" : "",
     group || "Escola",
     period(item),
     field.scope,
-    filters || "Sem filtros",
-  ].join(" · ");
+    filters,
+  ]
+    .filter(Boolean)
+    .join(" · ");
   return { group, detail };
 }
 function inputs(raw: string, sources: Sources): Cell[] {
@@ -105,9 +122,7 @@ function inputs(raw: string, sources: Sources): Cell[] {
   return cells;
 }
 function calculate(op: string, cells: Cell[]): Prisma.Decimal {
-  if (op === "sum" && cells.some((entry) => !entry.additive || entry.name !== cells[0]!.name))
-    throw new Error("Medidas não aditivas");
-  if (op !== "count" && cells.some((entry) => entry.population !== cells[0]!.population))
+  if (op !== "count" && cells.some((entry) => entry.family !== cells[0]!.family))
     throw new Error("Populações diferentes");
   const values = cells.map((entry) => entry.number);
   return arithmetic(op, values);
@@ -149,13 +164,48 @@ export function resolveQuantity(body: string, sources: Sources): Quantity {
   const description = operations.get(op);
   if (!description) throw new Error("Operação inválida");
   const cells = inputs((match[2] ?? match[3])!, sources);
+  const unit = operationUnit(op, cells);
+  const value = format(calculate(op, cells), { unit, style: match[4] ?? "" });
+  const detail = match[2]?.includes("*")
+    ? cells[0]!.population
+    : cells.map((entry) => entry.detail).join(" / ");
+  const label = (op === "cell" ? detail : description + " (" + detail + ")") + ": ";
+  if (label.length > maxLabel) throw new Error("Detalhamento extenso");
+  return {
+    label,
+    value,
+    cells,
+    detail: description + " · " + detail,
+  };
+}
+
+function numberAt(row: Evidence["rows"][number], name: string): number {
+  const value = row[name];
+  if (typeof value !== "number" || !Number.isFinite(value)) throw new Error("Célula indisponível");
+  return value;
+}
+
+function canSum(item: Evidence, field: Evidence["fields"][number]): boolean {
+  return (
+    field.unit !== "ratio" &&
+    (item.operation ? additive(item, field) : Object.hasOwn(item.totals, field.name))
+  );
+}
+
+function operationUnit(op: string, cells: Cell[]): string {
   let unit = cells[0]!.unit;
   if (op === "count") unit = "count";
   if (["share", "variation"].includes(op)) unit = "ratio";
-  const value = format(calculate(op, cells), { unit, style: match[4] ?? "" });
-  return {
-    value,
-    cells,
-    detail: description + " · " + cells.map((entry) => entry.detail).join(" + "),
-  };
+  if (
+    op === "sum" &&
+    cells.some(
+      (entry) =>
+        !entry.additive ||
+        entry.name !== cells[0]!.name ||
+        entry.key.split(":")[0] !== cells[0]!.key.split(":")[0] ||
+        entry.key.includes(":total:"),
+    )
+  )
+    throw new Error("Soma inválida");
+  return unit;
 }

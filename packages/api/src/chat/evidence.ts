@@ -1,4 +1,3 @@
-import { measureWords } from "./claims.js";
 import { authorizedFixed, type FixedRequest } from "./fixed-evidence.js";
 import type { ModelMessage } from "ai";
 import {
@@ -11,7 +10,6 @@ import {
   type Row,
 } from "../agent-data/index.js";
 import type { StaffUser } from "../trpc/context.js";
-import type { ChatToolCallRecord } from "./store.js";
 
 type Success = Extract<CatalogResult, { status: "ok" }>;
 export type Evidence = {
@@ -27,7 +25,6 @@ export type Evidence = {
     name: string;
     label: string;
     unit: string;
-    words?: string[];
     scope: string;
     additive?: boolean;
     population?: string;
@@ -35,6 +32,8 @@ export type Evidence = {
   axes: { name: string; label: string }[];
   totals: Record<string, number>;
   rows: Row[];
+  coverage?: NonNullable<Success["analysis"]>["coverage"];
+  excludedStudents?: number | undefined;
   omitted: number;
   withheld: number;
 };
@@ -50,7 +49,7 @@ export type Reading = {
   };
   result: Success;
   evidence: Evidence;
-  audit: ChatToolCallRecord;
+
   fixed?: { title: string; input: Record<string, JsonValue>; callId: string };
 };
 
@@ -79,13 +78,13 @@ export function evidenceFor(
     ...visibility(result),
     today,
     displayed: false,
+    ...coverageOf(analysis),
     axes: analysis?.dimensions.map(({ name, label }) => ({ name, label })) ?? [],
     fields: [
       ...(analysis?.measures ?? []).map(({ name, label, unit }) => ({
         name,
         label,
         unit,
-        words: measureWords(name, name),
         scope:
           request.filters.some((filter) => filter.value === "OVERDUE") &&
           name.startsWith("parcela.")
@@ -96,7 +95,6 @@ export function evidenceFor(
         name,
         label: formula,
         unit,
-        words: measureWords(name, name),
         scope: "cálculo",
       })),
     ],
@@ -182,4 +180,10 @@ export function alreadyShown(next: Evidence, previous: Evidence[]): boolean {
       cut(item.request) === cut(next.request) &&
       next.request.measures.every((name) => item.request.measures.some((value) => value === name)),
   );
+}
+
+function coverageOf(
+  analysis: Success["analysis"],
+): Pick<Evidence, "coverage" | "excludedStudents"> {
+  return { coverage: analysis?.coverage, excludedStudents: analysis?.excludedStudents };
 }

@@ -22,19 +22,38 @@ function authorizedSession(entry: Entry, access?: StaffUser): boolean {
     simulatedProfile && isChatViewAsProfile(simulatedProfile) ? simulatedProfile : undefined;
   return chatAccessFor({ ...access, role }, view).role === access.role;
 }
-function restore(row: Entry, access?: StaffUser): Evidence[] | null {
-  const evidence: Evidence[] = [];
-  const calls = row.toolCalls ?? [];
-  for (const { input } of calls) {
-    if (!input || typeof input !== "object" || !("evidence" in input)) continue;
-    const item =
-      access && typeof input.evidence === "string"
-        ? authorizedEvidence(input.evidence, access)
-        : null;
-    if (!item) return null;
-    evidence.push(item);
+const privatePrefix = "\u001ELZ1:";
+export function messageText({
+  text,
+  memory,
+}: {
+  text: string;
+  memory?: Evidence[] | undefined;
+}): string {
+  const content = text.slice(0, maxText);
+  if (!memory?.length && !content.startsWith(privatePrefix)) return content;
+  return privatePrefix + JSON.stringify({ text: content, memory: memory ?? [] });
+}
+const maxText = 20_000;
+function restore(row: Entry, access?: StaffUser): { text: string; evidence: Evidence[] } | null {
+  if (!authorizedSession(row, access) || !access) return null;
+  if (row.role !== "ASSISTANT" || !row.text.startsWith(privatePrefix))
+    return { text: row.text, evidence: [] };
+  try {
+    const { text, memory } = JSON.parse(row.text.slice(privatePrefix.length)) as {
+      text: string;
+      memory: Evidence[];
+    };
+    const evidence: Evidence[] = [];
+    for (const stored of memory) {
+      const item = authorizedEvidence(JSON.stringify(stored), access);
+      if (!item) return null;
+      evidence.push(item);
+    }
+    return { text, evidence };
+  } catch {
+    return null;
   }
-  return evidence;
 }
 function serialize(row: Entry, evidence: Evidence[]): string {
   if (evidence.length > 0) return JSON.stringify({ evidence, text: row.text });
@@ -47,16 +66,17 @@ export function historyMessages(rows: Entry[], access?: StaffUser): ModelMessage
   let remaining = HISTORY_BYTES;
   let plain = HISTORY_TEXT_BYTES;
   let index = 0;
-  if (rows.some((row) => !authorizedSession(row, access) || !restore(row, access))) return [];
   for (const row of rows) {
-    const evidence = restore(row, access)!;
+    const restored = restore(row, access);
+    if (!restored) return [];
+    const { text, evidence } = restored;
     const content = serialize(
-      row,
+      { ...row, text },
       evidence.map((item) => ({ ...item, id: "h" + String(++index) })),
     );
     remaining -= Buffer.byteLength(JSON.stringify(content));
-    plain -= Buffer.byteLength(row.text);
-    if ((remaining < 0 || plain < 0) && !(messages.length === 0 && evidence.length > 0)) break;
+    plain -= Buffer.byteLength(text);
+    if ((remaining < 0 || plain < 0) && !(messages.length === 0 && evidence.length > 0)) continue;
     if (content) messages.unshift({ role: row.role === "USER" ? "user" : "assistant", content });
   }
   return messages;

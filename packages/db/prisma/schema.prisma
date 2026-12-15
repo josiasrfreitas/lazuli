@@ -2779,7 +2779,7 @@ model ChatSession {
 }
 
 /// One message of a session, in order. The record keeps what was asked, what was answered and
-/// which queries ran. Only permission-checked aggregate evidence may accompany a tool call.
+/// which queries ran. Only the private assistant message may contain permitted aggregate evidence.
 /// The local rows used to draw a table are never persisted here.
 model ChatMessage {
   id        String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
@@ -2791,7 +2791,7 @@ model ChatMessage {
   /// 0-based order within the session.
   position  Int
   role      ChatMessageRole
-  /// The question, or the answer's text without tool results.
+  /// The question, plain answer or versioned private answer with permitted aggregate memory.
   text      String
   toolCalls ChatToolCall[]
   usage     ChatUsage?
@@ -2799,7 +2799,7 @@ model ChatMessage {
   @@unique([sessionId, position])
 }
 
-/// A tool call made for an assistant message: what was asked, its outcome and bounded model evidence.
+/// A tool call made for an assistant message: what was asked, its outcome and no result values.
 model ChatToolCall {
   id        String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   createdAt DateTime            @default(now()) @map("created_at") @db.Timestamptz
@@ -2810,7 +2810,7 @@ model ChatToolCall {
   /// 0-based call order within the message.
   position  Int
   toolName  String              @map("tool_name")
-  /// Server-generated audit fields and optional sanitized aggregate memory.
+  /// Server-generated audit fields without aggregate memory.
   input     Json
   /// The restricted data class the tool exposes, or null when it reads nothing restricted.
   dataClass String?             @map("data_class")

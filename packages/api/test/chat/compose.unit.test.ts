@@ -97,7 +97,7 @@ import {
   textStep,
 } from "../support/chat-test-support.js";
 import { contextFor } from "../support/support.js";
-import { historyMessages } from "../../src/chat/history.js";
+import { historyMessages, messageText } from "../../src/chat/history.js";
 const usage = { input: 10, output: 5 };
 const access = staff("SYSTEM_ADMIN");
 const question = "Mostre as diferenças.";
@@ -115,7 +115,7 @@ void it("publica blocos em ordem, descarta título contraditório e reautoriza o
     composeStep({ source, compute: { op: "diff", column: forecast, base: balance } }, usage),
     textStep(
       JSON.stringify({
-        text: "Diferença de {{2:0:diff}}.",
+        text: "{{2:0:diff}}.",
         show: ["2", "1"],
         headlines: { "2": "Despesas de março", "1": "Previsto por mês" },
         emphasis: { "2": ["diff", "absent"] },
@@ -135,7 +135,8 @@ void it("publica blocos em ordem, descarta título contraditório e reautoriza o
   assert.ok(body.indexOf('"trace"') < body.indexOf("Previsto por mês"));
   const calls = store.records.at(-1)!.toolCalls;
   assert.deepEqual(calls[1]?.input.operations, ["diff"]);
-  const entry = { role: "ASSISTANT", text: "", toolCalls: calls };
+  assert.deepEqual(calls[1]?.input, { operations: ["diff"], rowCount: 2 });
+  const entry = { role: "ASSISTANT", text: messageText(store.records.at(-1)!), toolCalls: calls };
   assert.equal(historyMessages([entry], staff("SECRETARY")).length, 0);
   assert.match(JSON.stringify(historyMessages([entry], access)), /diff/u);
 });
@@ -148,8 +149,7 @@ void it("reorganiza o histórico sem ler a base e sem enviar o apelido ao proved
     [
       {
         role: "ASSISTANT",
-        text: "Tabela.",
-        toolCalls: [{ input: { evidence: JSON.stringify(prior) } }],
+        text: messageText({ text: "Tabela.", memory: [prior] }),
       },
     ],
     access,
@@ -207,7 +207,7 @@ void it("calcula participação de pessoas com o total independente e recusa a s
     Refusal,
   );
   assert.equal(
-    checkSentences("Total {{sum(h1:*:aluno.total)}}.", {
+    checkSentences("{{sum(h1:*:aluno.total)}}.", {
       question: "",
       sources: sourceMap([], context.history),
     }).text,

@@ -53,11 +53,11 @@ for (const historical of [true, false]) {
       ];
       for (const text of bad)
         assert.equal(checkSentences(text, { sources, question: "" }).text, "", text);
-      const correct = checkSentences("Em janeiro, o previsto foi " + ref + ".", {
+      const correct = checkSentences(ref + ".", {
         sources,
         question: "",
       });
-      assert.equal(correct.text, "Em janeiro, o previsto foi R$ 120.");
+      assert.match(correct.text, /Previsto.*2026-01.*R\$ 120/u);
       assert.match(correct.sources[0]!.detail, /Previsto.*2026-01/u);
     },
   );
@@ -68,7 +68,7 @@ void it("soma células iguais e séries, arredonda decimal e calcula operações
   const check = (text: string): string => checkSentences(text, { sources, question: "" }).text;
   const metric = "parcela.previsto";
   item.rows = [120, 120].map((value) => ({ [metric]: value }));
-  assert.equal(check("Total {{sum(1:*:parcela.previsto)}}."), "Total R$ 240.");
+  assert.ok(check("{{sum(1:*:parcela.previsto)}}.").endsWith("R$ 240."));
   item.rows = [1, 2, 4].map((value) => ({ [metric]: value }));
   for (const [op, expected] of [
     ["sum", "R$ 7"],
@@ -76,14 +76,11 @@ void it("soma células iguais e séries, arredonda decimal e calcula operações
     ["max", "R$ 4"],
     ["count", "3"],
   ] as const)
-    assert.equal(check("Valor {{" + op + "(1:*:parcela.previsto)}}."), "Valor " + expected + ".");
-  assert.equal(
-    check("Variação {{variation(1:2:parcela.previsto,1:1:parcela.previsto)}}."),
-    "Variação 100%.",
-  );
+    assert.ok(check("{{" + op + "(1:*:parcela.previsto)}}.").endsWith(expected + "."));
+  assert.ok(check("{{variation(1:2:parcela.previsto,1:1:parcela.previsto)}}.").endsWith("100%."));
   item.fields[0]!.unit = "ratio";
   item.rows = [{ [metric]: 12.35 }];
-  assert.equal(check("Valor {{1:0:parcela.previsto|decimal}}."), "Valor 12,4%.");
+  assert.ok(check("{{1:0:parcela.previsto|decimal}}.").endsWith("12,4%."));
 });
 void it("distingue ordem e limite na decisão de repetir", () => {
   const item = evidence();
@@ -117,11 +114,11 @@ void it("aceita só datas verificadas e números citados literalmente pela pesso
   const sources = sourceMap([evidence()], []);
   const question = "O que representa R$ 50?";
   const answer = checkSentences(
-    "Em 2026, a previsão era {{1:0:parcela.previsto}}. Em 2025 não houve entrada. Você citou “R$ 50”. Você citou “R$ 500”.",
+    "Em 2026, há dados. Em 2025 não houve entrada. Você citou “R$ 50”. Você citou “R$ 500”.",
     { sources, question },
   );
   assert.equal(answer.dropped, 2);
-  assert.equal(answer.text, "Em 2026, a previsão era R$ 120. Você citou “R$ 50”.");
+  assert.equal(answer.text, "Em 2026, há dados. Você citou “R$ 50”.");
 });
 
 void it("exibe a fonte de uma resposta derivada sem repetir a leitura nem a tabela", async () => {
@@ -136,7 +133,7 @@ void it("exibe a fonte de uma resposta derivada sem repetir a leitura nem a tabe
     return state && { ...state, history: [{ role: "assistant", content }] };
   };
   const draft = JSON.stringify({
-    blocks: [{ type: "text", text: "Em fevereiro, a previsão foi {{h1:1:parcela.previsto}}." }],
+    blocks: [{ type: "text", text: "{{h1:1:parcela.previsto}}." }],
   });
   const model = scriptedChatModel([textStep(draft, { input: 10, output: 5 })]);
   const response = await memoryResponder({ createModel: () => model }, store)(
@@ -147,6 +144,115 @@ void it("exibe a fonte de uma resposta derivada sem repetir a leitura nem a tabe
   assert.match(body, /data-sources/u);
   assert.match(body, /text-delta/u);
   assert.doesNotMatch(body, /data-catalog|data-blocks/u);
-  assert.equal(store.records[0]?.text, "Em fevereiro, a previsão foi R$ 40.");
+  assert.match(store.records[0]!.text, /2026-02.*R\$ 40/u);
   assert.equal(store.records[0]?.toolCalls.length, 0);
 });
+
+void it("vincula cada valor ao grupo e aos filtros até em comparações", () => {
+  const item = evidence();
+  const check = (text: string): ReturnType<typeof checkSentences> =>
+    checkSentences(text, { sources: sourceMap([item], []), question: "" });
+  const jan = "{{1:0:parcela.previsto}}";
+  const feb = "{{1:1:parcela.previsto}}";
+  assert.equal(
+    check("O previsto de janeiro foi " + feb + " e o de fevereiro foi " + jan + ".").text,
+    "",
+  );
+  assert.match(
+    check(jan + " e " + feb + ".").text,
+    /Previsto.*2026-01.*R\$ 120.*Previsto.*2026-02.*R\$ 40/u,
+  );
+  item.axes = [{ name: "estagio", label: "Estágio" }];
+  item.rows = item.rows.map((row, index) => ({
+    ...row,
+    estagio: index === 0 ? "Inicial" : "Avançado",
+  }));
+  item.request.filters = [{ column: "situacao", operator: "eq", value: "OVERDUE" }];
+  assert.equal(check("Avançado " + jan + ".").text, "");
+  assert.equal(check("Parcelas pagas " + jan + ".").text, "");
+  assert.equal(check("Pagas {{sum(1:*:parcela.previsto)}}.").text, "");
+  assert.match(check(jan + ".").text, /Inicial.*em atraso.*R\$ 120/u);
+});
+
+void it("responde mesmo quando uma correção sem consulta vem vazia", async () => {
+  const store = memoryChatStore();
+  const model = scriptedChatModel(
+    ["R$ 987654.", ""].map((text) => textStep(text, { input: 10, output: 5 })),
+  );
+  const response = await memoryResponder({ createModel: () => model }, store)(
+    contextFor(staff("SYSTEM_ADMIN")),
+    chatRequest({ question: "Como estamos?" }),
+  );
+  const body = await response.text();
+  assert.ok(store.records.at(-1)?.text.trim());
+  assert.match(body, /text-delta/u);
+  assert.doesNotMatch(body, /987654/u);
+});
+for (const historical of [true, false]) {
+  void it(
+    "gera os dez fatos e rejeita dez atribuições inseguras em " +
+      (historical ? "histórico" : "publicação"),
+    () => {
+      const item = evidence();
+      item.totals = { "parcela.previsto": 160 };
+      const sources = historical ? sourceMap([], [item]) : sourceMap([item], []);
+      const id = historical ? "h1" : "1";
+      const cell = (row: string): string => id + ":" + row + ":parcela.previsto";
+      const january = cell("0"),
+        february = cell("1"),
+        total = cell("total");
+      const check = (text: string): string =>
+        checkSentences(text + ".", { sources, question: "" }).text;
+      for (const bad of [
+        "Em fevereiro, recebemos R$ 120",
+        "A despesa foi de R$ 160",
+        "A frequência foi de 33,3%",
+        "O previsto de janeiro foi " + token(february) + " e o de fevereiro foi " + token(january),
+        "Em março, o previsto foi " + token(total),
+        "Só em parcelas vencidas, o previsto de janeiro foi " + token(january),
+        "Em janeiro, o previsto foi " + token(february),
+        operation("sum", [january, cell("00")]),
+        operation("sum", [total, january]),
+        "A previsão de fevereiro superou a de janeiro em " + operation("diff", [january, february]),
+      ])
+        assert.equal(check(bad), "", bad);
+      for (const [claim, expected] of [
+        [token(january), "R$ 120"],
+        [token(february), "R$ 40"],
+        [token(january) + " e " + token(february), "R$ 40"],
+        [token(total), "R$ 160"],
+        [operation("sum", [january, february]), "R$ 160"],
+        [operation("diff", [january, february]), "R$ 80"],
+        [operation("max", [january, february]), "R$ 120"],
+        [operation("min", [january, february]), "R$ 40"],
+        [operation("count", [january, february]), "2."],
+        [operation("share", [february, total]), "25%"],
+      ] as const)
+        assert.ok(check(claim).endsWith(expected.endsWith(".") ? expected : expected + "."), claim);
+    },
+  );
+}
+void it("recusa somas sem aditividade e indica os limites e o operador reais", () => {
+  const item = evidence();
+  const check = (body: string): ReturnType<typeof checkSentences> =>
+    checkSentences("{{" + body + "}}.", { sources: sourceMap([item], []), question: "" });
+  item.request.limit = 1;
+  item.omitted = 1;
+  item.request.filters = [{ column: "dias_abertos", operator: "gt", value: 7 }];
+  const sum = check("sum(1:*:parcela.previsto)");
+  assert.match(sum.text, /recorte.*mais de 7 dias/u);
+  assert.match(sum.sources[0]!.detail, /recorte.*mais de 7 dias/u);
+  for (const name of ["parcela.taxa_recebimento", "aluno.total", "parcela.saldo"]) {
+    item.fields.push({ ...item.fields[0]!, name });
+    item.rows = item.rows.map((row) => ({ ...row, [name]: 1 }));
+    assert.equal(check("sum(1:0:parcela.previsto,1:1:" + name + ")").text, "");
+    if (name !== "parcela.saldo") assert.equal(check("sum(1:*:" + name + ")").text, "");
+  }
+});
+
+function token(key: string): string {
+  return "{{" + key + "}}";
+}
+function operation(op: string, keys: string[]): string {
+  return token(op + "(" + keys.join(",") + ")");
+}
