@@ -11,7 +11,7 @@ void it("names enrollment in the title and column and keeps exclusions local", (
   const result = projectFacts({ ...request, excludedStudents: 10 }, [
     { estagio: "A", "matricula.ativos": 222 },
   ]);
-  assert.ok(result.status === "ok");
+  assert.strictEqual(result.status, "ok");
   assert.equal(result.analysis?.measures[0]?.label, "Alunos com matrícula vigente");
   assert.equal(result.columns[1]?.label, "Alunos com matrícula vigente");
   assert.equal(result.analysis?.excludedStudents, 10);
@@ -20,8 +20,8 @@ void it("names enrollment in the title and column and keeps exclusions local", (
 const calendar = (): Promise<{ from: string; to: string }> =>
   Promise.resolve({ from: "2026-08-24", to: "2027-02-08" });
 const context = { today: "2026-12-14", resolve: calendar };
-void it("resolves active students across school axes and preserves enrollment intent", async () => {
-  for (const axis of ["estagio", "trilha", "turma"]) {
+for (const axis of ["estagio", "trilha", "turma"]) {
+  void it("resolves active students and preserves enrollment intent for " + axis, async () => {
     const query = { ...input, groupBy: [axis] };
     const aligned = await alignQuestion(query, {
       ...context,
@@ -32,8 +32,8 @@ void it("resolves active students across school axes and preserves enrollment in
       await alignQuestion(query, { ...context, question: "Ativos com matrícula por " + axis }),
       query,
     );
-  }
-});
+  });
+}
 void it("uses the school calendar for named semesters and closed months", async () => {
   const query = {
     period: { from: "2026-07", to: "2026-11" },
@@ -53,12 +53,12 @@ void it("uses the school calendar for named semesters and closed months", async 
   );
 });
 
-void it("distinguishes installments, payers and contract queue items", () => {
-  for (const [measure, column, value, label] of [
-    ["parcela.parcelas", "situacao", "OVERDUE", "Parcelas em atraso"],
-    ["parcela.pagadores", "situacao", "OVERDUE", "Pagadores distintos com parcelas em atraso"],
-    ["pendencia.total", "grupo", "Parcelas em atraso", "Pendências de atraso por contrato"],
-  ] as const) {
+for (const [measure, column, value, label] of [
+  ["parcela.parcelas", "situacao", "OVERDUE", "Parcelas em atraso"],
+  ["parcela.pagadores", "situacao", "OVERDUE", "Pagadores distintos com parcelas em atraso"],
+  ["pendencia.total", "grupo", "Parcelas em atraso", "Pendências de atraso por contrato"],
+] as const) {
+  void it("distinguishes overdue counts for " + measure, () => {
     const request = validateFacts(identity, {
       ...input,
       measures: [measure],
@@ -67,26 +67,26 @@ void it("distinguishes installments, payers and contract queue items", () => {
     });
     assert.ok(request);
     const result = projectFacts(request, []);
-    assert.ok(result.status === "ok");
+    assert.strictEqual(result.status, "ok");
     assert.equal(result.columns[0]?.label, label);
     assert.equal(result.analysis?.measures[0]?.label, label);
-  }
-});
-void it("keeps stage labels tied to the fact and relationship", () => {
-  for (const [measure, axis, label] of [
-    ["aluno.total", "estagio", "Estágio do aluno"],
-    ["aluno.total", "turma.estagio", "Estágio da turma"],
-    ["interessado.total", "estagio", "Estágio solicitado"],
-    ["material.alunos", "estagio", "Estágio do próximo livro"],
-  ] as const) {
+  });
+}
+for (const [measure, axis, label] of [
+  ["aluno.total", "estagio", "Estágio do aluno"],
+  ["aluno.total", "turma.estagio", "Estágio da turma"],
+  ["interessado.total", "estagio", "Estágio solicitado"],
+  ["material.alunos", "estagio", "Estágio do próximo livro"],
+] as const) {
+  void it("labels " + axis + " for " + measure, () => {
     const request = validateFacts(identity, { ...input, measures: [measure], groupBy: [axis] });
     assert.ok(request);
     const result = projectFacts(request, []);
-    assert.ok(result.status === "ok");
+    assert.strictEqual(result.status, "ok");
     assert.equal(result.columns[0]?.label, label);
     assert.equal(result.analysis?.dimensions[0]?.label, label);
-  }
-});
+  });
+}
 
 void it("distinguishes open installments still due this month from the full month", () => {
   const request = validateFacts(identity, {
@@ -97,7 +97,7 @@ void it("distinguishes open installments still due this month from the full mont
   });
   assert.ok(request);
   const result = projectFacts(request, []);
-  assert.ok(result.status === "ok");
+  assert.strictEqual(result.status, "ok");
   assert.deepEqual(result.analysis?.cuts, ["A vencer neste mês, sem vencidas"]);
 });
 void it("honors a named school semester even if the plan omits its period", async () => {
