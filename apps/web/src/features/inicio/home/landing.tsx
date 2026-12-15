@@ -68,11 +68,11 @@ type ChatAccess = {
 
 /** Whether this person has the chat, and what it needs to open. */
 function useChatAccess(person: HomePerson): ChatAccess {
-  const enabled = person.role === "SYSTEM_ADMIN";
+  const enabled = person.mayUseChat;
   const status = trpc.chat.status.useQuery(undefined, { enabled });
   const models = trpc.chat.models.useQuery(undefined, { enabled });
   const usage = trpc.chat.myUsage.useQuery(undefined, { enabled, staleTime: 60_000 });
-  const admitted = enabled && status.data?.systemAdmin === true;
+  const admitted = enabled && status.data?.mayUse === true;
   const settling = enabled && status.isPending;
   return {
     admitted,
@@ -164,7 +164,7 @@ function Content({
     return (
       <ChatHome
         name={person.name}
-        personId={person.personId}
+        personId={`${person.personId}:${person.role}`}
         role={person.role}
         viewAs="dev"
         waiting={access.settling}

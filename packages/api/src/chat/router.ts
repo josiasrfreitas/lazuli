@@ -7,7 +7,12 @@ import { readDailyAllowance } from "./allowance.js";
 import { chatUsageByPerson, chatUsageByPersonDay } from "./ledger.js";
 import { HAIKU, CHAT_MODEL_IDS, offeredOptions } from "./models.js";
 import { chatSessionsInputSchema, listChatSessions } from "./sessions.js";
-import { chatSettingsInputSchema, readChatSettings, saveChatSettings } from "./settings.js";
+import {
+  mayUseChat,
+  chatSettingsInputSchema,
+  readChatSettings,
+  saveChatSettings,
+} from "./settings.js";
 import { configuredModel } from "./provider.js";
 import { prismaChatStore } from "./store.js";
 import { pickerState, readPools, readOwnUsage } from "./usage-state.js";
@@ -64,6 +69,7 @@ export const chatRouter = router({
   status: pickerProcedure.query(({ ctx }) => {
     const { configured, available, systemAdmin, limits } = ctx;
     return {
+      mayUse: mayUseChat(ctx.settings, ctx.staffUser),
       configured: systemAdmin ? configured : available,
       available,
       ...(systemAdmin ? { blockedBy: limits?.blockedBy ?? null } : {}),

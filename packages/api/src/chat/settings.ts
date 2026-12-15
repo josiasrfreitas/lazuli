@@ -166,17 +166,27 @@ export async function saveChatSettings(input: {
   return readChatSettings(input.db);
 }
 
-/** Whether this staff member may use the chat: by active role or individually. */
+type ChatPerson = Pick<StaffUser, "id" | "role" | "isEnabled">;
+
+/** Saved role grants are dormant. The active experience and domain User id decide access. */
 export function mayUseChat(
-  settings: Pick<ChatSettingsValues, "allowedRoles" | "allowedUserIds">,
-  staffUser: Pick<StaffUser, "id" | "role">,
+  settings: Pick<ChatSettingsValues, "allowedUserIds">,
+  staffUser: ChatPerson,
 ): boolean {
-  if (staffUser.role === "TEACHER") return false;
   return (
-    staffUser.role === "SYSTEM_ADMIN" ||
-    settings.allowedRoles.includes(staffUser.role) ||
-    settings.allowedUserIds.includes(staffUser.id)
+    staffUser.isEnabled &&
+    staffUser.role !== "TEACHER" &&
+    (staffUser.role === "SYSTEM_ADMIN" || settings.allowedUserIds.includes(staffUser.id))
   );
+}
+
+export async function mayUseChatOnHome(person: ChatPerson): Promise<boolean> {
+  const { db } = await import("@lazuli/db");
+  const settings = await db.chatSettings.findUnique({
+    where: { id: SINGLETON },
+    select: { allowedUserIds: true },
+  });
+  return mayUseChat(settings ?? DEFAULT_CHAT_SETTINGS, person);
 }
 
 export async function lockChatBudget(db: Pick<Context["db"], "$executeRaw">): Promise<void> {

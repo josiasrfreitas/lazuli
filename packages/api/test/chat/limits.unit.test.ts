@@ -136,8 +136,8 @@ void it("bounds monthly budgets and daily allowances and excludes the teaching r
   );
   assert.equal(
     mayUseChat(
-      { allowedRoles: ["TEACHER"], allowedUserIds: [staffUserId] },
-      { id: staffUserId, role: "TEACHER" },
+      { allowedUserIds: [staffUserId] },
+      { id: staffUserId, role: "TEACHER", isEnabled: true },
     ),
     false,
   );

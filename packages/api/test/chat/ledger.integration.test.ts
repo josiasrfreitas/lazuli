@@ -430,6 +430,12 @@ void it("rejects teacher grants while allowing staff usage and enforces the mont
       isConfigured: () => true,
       createModel: () => scriptedChatModel([]),
     })(context, chatRequest(body));
+    const neutral = await createChatResponder({
+      isConfigured: () => true,
+      createModel: () => scriptedChatModel([]),
+    })({ ...context, staffUser: otherAdmin }, chatRequest(body));
+    assert.equal(neutral.status, 503);
+    assert.doesNotMatch(await neutral.text(), /month|mensal|resetsAt/iu);
     assert.equal(response.status, 429);
     assert.deepEqual(await response.json(), {
       code: "CHAT_LIMIT_REACHED",
@@ -459,18 +465,21 @@ void it("records the default model when no model was selected", async () => {
   assert.equal(row?.modelId, settings.defaultModelId);
 });
 
-function usageRows(): ReturnType<typeof db.chatUsage.findMany> {
+function usageRows(staffUserId = systemAdmin.id): ReturnType<typeof db.chatUsage.findMany> {
   return db.chatUsage.findMany({
-    where: { staffUserId: systemAdmin.id },
+    where: { staffUserId },
     orderBy: { createdAt: "asc" },
   });
 }
 
 /** Rows are finalized when the run ends, which can be after the response body closed. */
-async function waitForUsage(count: number): Promise<Awaited<ReturnType<typeof usageRows>>> {
+async function waitForUsage(
+  count: number,
+  staffUserId = systemAdmin.id,
+): Promise<Awaited<ReturnType<typeof usageRows>>> {
   const deadline = Date.now() + 5000;
   for (;;) {
-    const rows = await usageRows();
+    const rows = await usageRows(staffUserId);
     if (rows.length >= count && rows.every((row) => row.status !== "running")) return rows;
     if (Date.now() > deadline) throw new Error(`Expected ${count} usage rows before the deadline`);
     await new Promise((resolve) => setTimeout(resolve, SLOW_CHUNK_DELAY_MS));
@@ -854,5 +863,67 @@ void it("settles impossible HTTP usage as a failed step with zero reservation", 
       assert.equal(Number(row.uncertainUsd), 0.00315);
       assert.equal(Number(row.reservedUsd), 0);
     }
+  }
+});
+
+void it("scopes revenue answers and history to the current role of pessoas escolhidas", async () => {
+  const where = { id: "singleton" };
+  const previous = await db.chatSettings.findUnique({ where });
+  const admin = createCaller(context);
+  try {
+    const values = { ...DEFAULT_CHAT_SETTINGS, allowedUserIds: [otherAdmin.id] };
+    await admin.chat.saveSettings(values);
+    const saved = await admin.chat.saveSettings({ ...values, monthlyPoolUsd: 120 });
+    assert.deepEqual(saved.allowedUserIds, values.allowedUserIds);
+    let sessionId: string | undefined;
+    let count = 0;
+    for (const role of ["ADMIN", "COORDINATOR", "SECRETARY"] as const) {
+      const staffUser = { ...otherAdmin, role };
+      const revenue = role === "ADMIN";
+      const answer = revenue ? "Consultei a receita mensal." : "Sem acesso aos dados financeiros.";
+      const model = scriptedChatModel([
+        toolCallStep(SEMESTER, TOOL_STEP_USAGE),
+        textStep(answer, ANSWER_STEP_USAGE),
+      ]);
+      const response = await createChatResponder({
+        isConfigured: () => true,
+        createModel: () => model,
+        allowSimulatedProfile: true,
+      })(
+        { ...context, staffUser },
+        chatRequest({
+          question: QUESTION,
+          sessionId,
+          viewAs: "dev",
+          simulateToolFailure: true,
+        }),
+      );
+      assert.equal(response.status, 200);
+      const chunks = await readUiChunks(response);
+      const result = chunks.find((chunk) => chunk.data?.result?.status)?.data?.result;
+      assert.equal(result?.status, revenue ? "ok" : "denied");
+      const next = chunks.find((chunk) => chunk.type === "start")?.messageMetadata?.sessionId;
+      assert.ok(next && next !== sessionId);
+      sessionId = next;
+      await waitForUsage(++count, staffUser.id);
+      if (!revenue) {
+        assert.doesNotMatch(
+          JSON.stringify(model.doStreamCalls[0]?.prompt),
+          /Consultei a receita mensal/u,
+        );
+        assert.doesNotMatch(JSON.stringify(result), /rows/u);
+      }
+      const session = await db.chatSession.findUniqueOrThrow({
+        where: { id: sessionId },
+        include: { messages: { orderBy: { position: "asc" }, include: { toolCalls: true } } },
+      });
+      assert.equal(session.simulatedProfile, null);
+      assert.equal(session.role, role);
+      assert.equal(session.messages[1]?.text, answer);
+      assert.equal(session.messages[1]?.toolCalls[0]?.outcome, revenue ? "OK" : "DENIED");
+    }
+  } finally {
+    await db.chatSettings.deleteMany({ where });
+    if (previous) await db.chatSettings.create({ data: previous });
   }
 });

@@ -43,7 +43,7 @@ export type ChatToolCallRecord = {
 };
 
 export type ChatTurnStart = {
-  staffUser: Pick<StaffUser, "id" | "role">;
+  staffUser: Pick<StaffUser, "id" | "role" | "isEnabled">;
   /** The id the browser kept with the conversation; absent for a new conversation. */
   sessionId: string | undefined;
   simulatedProfile: string | null;
@@ -159,7 +159,9 @@ function usageReader(
         },
       });
       return users.filter((user) =>
-        availableStaffRoles(user, now).some((role) => mayUseChat(settings, { id: user.id, role })),
+        availableStaffRoles(user, now).some((role) =>
+          mayUseChat(settings, { id: user.id, role, isEnabled: user.isEnabled }),
+        ),
       ).length;
     },
     limitRuns: async (since, now) => {
