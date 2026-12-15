@@ -67,8 +67,7 @@ type ChatAccess = {
 };
 
 /** Whether this person has the chat, and what it needs to open. */
-function useChatAccess(person: HomePerson): ChatAccess {
-  const enabled = person.mayUseChat;
+function useChatAccess(enabled: boolean): ChatAccess {
   const status = trpc.chat.status.useQuery(undefined, { enabled });
   const models = trpc.chat.models.useQuery(undefined, { enabled });
   const usage = trpc.chat.myUsage.useQuery(undefined, { enabled, staleTime: 60_000 });
@@ -116,11 +115,11 @@ export function Landing({
   person,
   arriving,
 }: {
-  person: HomePerson;
+  person: HomePerson & { mayUseChat: boolean };
   arriving: boolean;
 }): ReactElement {
   const hydrated = useHydrated();
-  const access = useChatAccess(person);
+  const access = useChatAccess(person.mayUseChat);
   const [overview, setOverview] = useState(false);
   // The conversation opens before the server answers; only what depends on it waits.
   const chat = (access.admitted || access.settling) && !overview;

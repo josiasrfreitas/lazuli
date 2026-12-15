@@ -866,6 +866,71 @@ void it("settles impossible HTTP usage as a failed step with zero reservation", 
   }
 });
 
+async function verifyRevenueTurn(
+  role: "ADMIN" | "COORDINATOR" | "SECRETARY",
+  sessionId: string | undefined,
+  count: number,
+): Promise<string> {
+  const staffUser = { ...otherAdmin, role };
+  const revenue = role === "ADMIN";
+  const answer = revenue ? "Consultei a receita mensal." : "Sem acesso aos dados financeiros.";
+  const model = scriptedChatModel([
+    toolCallStep(SEMESTER, TOOL_STEP_USAGE),
+    textStep(answer, ANSWER_STEP_USAGE),
+  ]);
+  const response = await createChatResponder({
+    isConfigured: () => true,
+    createModel: () => model,
+    allowSimulatedProfile: true,
+  })(
+    { ...context, staffUser },
+    chatRequest({
+      question: QUESTION,
+      sessionId,
+      viewAs: "dev",
+      simulateToolFailure: true,
+    }),
+  );
+  assert.equal(response.status, 200);
+  const chunks = await readUiChunks(response);
+  const next = checkRevenueResult(chunks, revenue);
+  assert.ok(next && next !== sessionId);
+  await waitForUsage(count, staffUser.id);
+  if (!revenue) {
+    assert.doesNotMatch(
+      JSON.stringify(model.doStreamCalls[0]?.prompt),
+      /Consultei a receita mensal/u,
+    );
+  }
+  await checkRevenueHistory(next, role, answer);
+  return next;
+}
+
+function checkRevenueResult(
+  chunks: Awaited<ReturnType<typeof readUiChunks>>,
+  revenue: boolean,
+): string | undefined {
+  const result = chunks.find((chunk) => chunk.data?.result?.status)?.data?.result;
+  assert.equal(result?.status, revenue ? "ok" : "denied");
+  if (!revenue) assert.doesNotMatch(JSON.stringify(result), /rows/u);
+  return chunks.find((chunk) => chunk.type === "start")?.messageMetadata?.sessionId;
+}
+
+async function checkRevenueHistory(
+  sessionId: string,
+  role: StaffUser["role"],
+  answer: string,
+): Promise<void> {
+  const session = await db.chatSession.findUniqueOrThrow({
+    where: { id: sessionId },
+    include: { messages: { orderBy: { position: "asc" }, include: { toolCalls: true } } },
+  });
+  assert.equal(session.simulatedProfile, null);
+  assert.equal(session.role, role);
+  assert.equal(session.messages[1]?.text, answer);
+  assert.equal(session.messages[1]?.toolCalls[0]?.outcome, role === "ADMIN" ? "OK" : "DENIED");
+}
+
 void it("scopes revenue answers and history to the current role of pessoas escolhidas", async () => {
   const where = { id: "singleton" };
   const previous = await db.chatSettings.findUnique({ where });
@@ -875,53 +940,9 @@ void it("scopes revenue answers and history to the current role of pessoas escol
     await admin.chat.saveSettings(values);
     const saved = await admin.chat.saveSettings({ ...values, monthlyPoolUsd: 120 });
     assert.deepEqual(saved.allowedUserIds, values.allowedUserIds);
-    let sessionId: string | undefined;
-    let count = 0;
-    for (const role of ["ADMIN", "COORDINATOR", "SECRETARY"] as const) {
-      const staffUser = { ...otherAdmin, role };
-      const revenue = role === "ADMIN";
-      const answer = revenue ? "Consultei a receita mensal." : "Sem acesso aos dados financeiros.";
-      const model = scriptedChatModel([
-        toolCallStep(SEMESTER, TOOL_STEP_USAGE),
-        textStep(answer, ANSWER_STEP_USAGE),
-      ]);
-      const response = await createChatResponder({
-        isConfigured: () => true,
-        createModel: () => model,
-        allowSimulatedProfile: true,
-      })(
-        { ...context, staffUser },
-        chatRequest({
-          question: QUESTION,
-          sessionId,
-          viewAs: "dev",
-          simulateToolFailure: true,
-        }),
-      );
-      assert.equal(response.status, 200);
-      const chunks = await readUiChunks(response);
-      const result = chunks.find((chunk) => chunk.data?.result?.status)?.data?.result;
-      assert.equal(result?.status, revenue ? "ok" : "denied");
-      const next = chunks.find((chunk) => chunk.type === "start")?.messageMetadata?.sessionId;
-      assert.ok(next && next !== sessionId);
-      sessionId = next;
-      await waitForUsage(++count, staffUser.id);
-      if (!revenue) {
-        assert.doesNotMatch(
-          JSON.stringify(model.doStreamCalls[0]?.prompt),
-          /Consultei a receita mensal/u,
-        );
-        assert.doesNotMatch(JSON.stringify(result), /rows/u);
-      }
-      const session = await db.chatSession.findUniqueOrThrow({
-        where: { id: sessionId },
-        include: { messages: { orderBy: { position: "asc" }, include: { toolCalls: true } } },
-      });
-      assert.equal(session.simulatedProfile, null);
-      assert.equal(session.role, role);
-      assert.equal(session.messages[1]?.text, answer);
-      assert.equal(session.messages[1]?.toolCalls[0]?.outcome, revenue ? "OK" : "DENIED");
-    }
+    const first = await verifyRevenueTurn("ADMIN", undefined, 1);
+    const second = await verifyRevenueTurn("COORDINATOR", first, 2);
+    await verifyRevenueTurn("SECRETARY", second, 3);
   } finally {
     await db.chatSettings.deleteMany({ where });
     if (previous) await db.chatSettings.create({ data: previous });

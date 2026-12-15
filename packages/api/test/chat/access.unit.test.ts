@@ -298,20 +298,24 @@ void it("measures only normalized questions while retaining the raw HTTP byte ce
 });
 
 for (const role of ["ADMIN", "COORDINATOR", "SECRETARY", "SYSTEM_ADMIN", "TEACHER"] as const) {
-  void it(`checks pessoas escolhidas on status and each submit for ${role}`, async (t) => {
-    t.mock.property(process, "env", {});
+  void it(`checks pessoas escolhidas on status and each submit for ${role}`, async (testContext) => {
+    testContext.mock.property(process, "env", {});
     const user = { ...ADMIN_FIXTURE, role };
     const store = memoryChatStore({ allowedUserIds: [user.id] });
     const db = {
-      chatSettings: { findUnique: async () => ({ ...store.settings, updatedBy: null }) },
+      chatSettings: { findUnique: () => Promise.resolve({ ...store.settings, updatedBy: null }) },
     };
     const caller = createCaller({ ...contextFor(user), db: db as object as Context["db"] });
     const allowed = role !== "TEACHER";
-    assert.equal((await askAs(user, store)).status, allowed ? 200 : 403);
-    assert.equal((await caller.chat.status()).mayUse, allowed);
-    assert.equal((await askAs({ ...user, isEnabled: false }, store)).status, 403);
+    const first = await askAs(user, store);
+    const status = await caller.chat.status();
+    const disabled = await askAs({ ...user, isEnabled: false }, store);
+    assert.equal(first.status, allowed ? 200 : 403);
+    assert.equal(status.mayUse, allowed);
+    assert.equal(disabled.status, 403);
     store.settings.allowedUserIds = [];
-    assert.equal((await caller.chat.status()).mayUse, role === "SYSTEM_ADMIN");
+    const afterRemoval = await caller.chat.status();
+    assert.equal(afterRemoval.mayUse, role === "SYSTEM_ADMIN");
     const response = await memoryResponder(
       { createModel: () => scriptedChatModel([textStep("ok", USAGE)]) },
       store,

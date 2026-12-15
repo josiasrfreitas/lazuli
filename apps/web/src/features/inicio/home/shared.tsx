@@ -23,7 +23,6 @@ import {
 } from "./preferences";
 
 export type HomePerson = {
-  mayUseChat: boolean;
   personId: string;
   name: string;
   role: StaffRole;

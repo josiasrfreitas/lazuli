@@ -52,7 +52,11 @@ function refuse(refusal: ChatRefusal, status: number): Response {
   return Response.json(refusal, { status });
 }
 
-function limitRefusal(state: ChatLimitState & { blockedBy: "week" | "month" }): Response {
+function limitRefusal(
+  state: ChatLimitState & { blockedBy: "week" | "month" },
+  systemAdmin: boolean,
+): Response {
+  if (state.blockedBy === "month" && !systemAdmin) return unavailable();
   const meter = state.blockedBy === "week" ? state.week : state.month;
   return refuse(
     {
@@ -134,11 +138,8 @@ async function beginAnswer({
       { message: "Não foi possível reservar o uso do chat." },
       { status: HTTP_SERVICE_UNAVAILABLE },
     );
-  if (turn && "blocked" in turn) {
-    if (turn.blocked.blockedBy === "month" && gate.staffUser.role !== "SYSTEM_ADMIN")
-      return unavailable();
-    return limitRefusal(turn.blocked);
-  }
+  if (turn && "blocked" in turn)
+    return limitRefusal(turn.blocked, gate.staffUser.role === "SYSTEM_ADMIN");
   if (turn === null)
     return refuse(
       { code: "CHAT_SESSION_FORBIDDEN", message: "Esta conversa pertence a outra pessoa." },
