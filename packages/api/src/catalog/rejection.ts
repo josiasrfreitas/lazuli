@@ -6,6 +6,8 @@ const reasons = {
   unknown_axis: "Agrupamento indisponível nesta consulta. Use ",
   too_many_groups: `A consulta ultrapassou o limite de ${MAX_GROUPS} grupos. Aplique um filtro ou reduza o período.`,
   measure_needs_axis: "Para o ticket mensal, inclua o mês (mes) no agrupamento.",
+  semester_not_found: "Não encontrei esse semestre no calendário da escola.",
+  no_closed_months: "Ainda não há meses completos encerrados nesse semestre.",
   invalid_period:
     'Período inválido. Use period {from: "AAAA-MM", to: "AAAA-MM"} em ordem crescente ou retire o período para dados atuais.',
   not_permitted: "Você não tem permissão para consultar esses dados.",

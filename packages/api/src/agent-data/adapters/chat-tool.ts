@@ -55,13 +55,19 @@ export async function executeChatDataset(
     onStructural?: (issue: ReturnType<typeof rejection>, retryMessage: string) => void;
     read: ((input: JsonValue, onAggregate?: OnAggregate) => Promise<CatalogResult>) | undefined;
   },
-  call: { input: JsonValue; calls: ReadAudit[]; simulate: boolean; onAggregate?: OnAggregate },
+  call: {
+    periodIssue?: "semester_not_found" | "no_closed_months";
+    input: JsonValue;
+    calls: ReadAudit[];
+    simulate: boolean;
+    onAggregate?: OnAggregate;
+  },
 ): Promise<QueryOutputs> {
   const request = validateFacts({ staffUser: plan.access, client: "chat" }, call.input);
   const input = scalarMonth(call.input, request);
   const record = startAudit(input);
   call.calls.push(record);
-  if (!request) return refuse(plan, input);
+  if (!request) return refuse(plan, call);
   record.outcome = "error";
   if (!plan.read || call.simulate) return refusal;
   try {
@@ -82,8 +88,13 @@ export async function executeChatDataset(
   return refusal;
 }
 
-function refuse(plan: Parameters<typeof executeChatDataset>[0], input: JsonValue): QueryOutputs {
-  const { retryMessage, ...issue } = explain(plan.access, input);
+function refuse(
+  plan: Parameters<typeof executeChatDataset>[0],
+  { input, periodIssue }: Parameters<typeof executeChatDataset>[1],
+): QueryOutputs {
+  const { retryMessage, ...original } = explain(plan.access, input);
+  const issue =
+    original.code === "invalid_period" && periodIssue ? rejection(periodIssue) : original;
   if (
     [
       "group_limit",

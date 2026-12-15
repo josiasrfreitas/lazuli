@@ -86,15 +86,30 @@ const semesterPeriod = z.strictObject({
   closedMonths: z.boolean().optional(),
 });
 
-async function resolvePeriod(plan: Plan, input: JsonValue): Promise<JsonValue> {
-  if (!plan.period || !input || typeof input !== "object" || Array.isArray(input)) return input;
+type ResolvedPeriod = Pick<Parameters<typeof executeChatDataset>[1], "input" | "periodIssue">;
+
+function resolveClosedMonths(
+  input: Record<string, JsonValue> & { period: JsonValue },
+  today?: string,
+): ResolvedPeriod {
+  const period = today ? closedMonths(input.period, today) : null;
+  return {
+    input: { ...input, period },
+    ...(period === null ? { periodIssue: "no_closed_months" } : {}),
+  };
+}
+
+async function resolvePeriod(plan: Plan, input: JsonValue): Promise<ResolvedPeriod> {
+  if (!plan.period || !input || typeof input !== "object" || Array.isArray(input)) return { input };
   const parsed = semesterPeriod.safeParse(input.period);
-  if (!parsed.success) return input;
+  if (!parsed.success) return { input };
   const { semester } = parsed.data;
   const selectors: Record<string, string> = { atual: "semestre atual", último: "último semestre" };
   const range = await plan.period(selectors[semester] ?? semester);
-  if (!parsed.data.closedMonths) return { ...input, period: range };
-  return { ...input, period: plan.today ? closedMonths(range, plan.today) : null };
+  if (range === null)
+    return { input: { ...input, period: null }, periodIssue: "semester_not_found" };
+  if (!parsed.data.closedMonths) return { input: { ...input, period: range } };
+  return resolveClosedMonths({ ...input, period: range }, plan.today);
 }
 
 export async function consultDataset(
@@ -107,7 +122,7 @@ export async function consultDataset(
   },
 ): Promise<QueryOutputs> {
   plan.selected = true;
-  if (!call.simulate) call = { ...call, input: await resolvePeriod(plan, call.input) };
+  const resolved = call.simulate ? { input: call.input } : await resolvePeriod(plan, call.input);
   const output = await executeChatDataset(
     {
       ...plan,
@@ -115,11 +130,11 @@ export async function consultDataset(
         if (!plan.correcting && !plan.calendarRead) plan.rejected = { issue, retryMessage };
       },
     },
-    call,
+    { ...call, ...resolved },
   );
 
   const result = output.forInterface;
-  const request = validateFacts({ staffUser: plan.access, client: "chat" }, call.input);
+  const request = validateFacts({ staffUser: plan.access, client: "chat" }, resolved.input);
   const audit = call.calls.at(-1);
   if (
     result.status === "ok" &&
