@@ -89,4 +89,8 @@ export type DirectionProps = {
   finished: boolean;
   onFinish: () => void;
   onClose: () => void;
+  /** The footer is asking whether to discard; Esc, X and Cancelar all end up here. */
+  leaving: boolean;
+  onLeave: () => void;
+  onStay: () => void;
 };

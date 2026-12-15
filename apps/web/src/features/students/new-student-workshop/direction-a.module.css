@@ -197,12 +197,15 @@
   .progress {
     grid-column: 1 / -1;
     grid-row: 2;
-    grid-template-columns: repeat(6, minmax(1.5rem, 1fr));
-    grid-auto-columns: auto;
+    display: flex;
+  }
+
+  .progress li {
+    flex: 1;
   }
 
   .progress li:has([aria-current="step"]) {
-    min-width: 7.5rem;
+    flex: 0 0 auto;
   }
 
   .progress button {

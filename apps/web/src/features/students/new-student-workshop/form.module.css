@@ -304,6 +304,13 @@
   }
 }
 
+/* Short notebook: the tracks tighten so the name of the book stays readable. */
+@container (max-width: 60rem) {
+  .books {
+    --tracks: minmax(8rem, 1fr) 7rem 4.5rem 4.5rem 7.25rem 12rem 2rem;
+  }
+}
+
 /* Half of the page: the book keeps one line, its date and method go to the next. */
 @container (max-width: 50rem) {
   .people > * {
@@ -358,6 +365,18 @@
   }
 }
 
+/* Half of a short notebook: the scholarship needs the second line for its three options. */
+@container (min-width: 30.01rem) and (max-width: 36rem) {
+  .row:has(> .s5) > * {
+    grid-column: span 4;
+  }
+
+  .row:has(> .s5) > :first-child,
+  .row > .s5 {
+    grid-column: span 8;
+  }
+}
+
 @container (max-width: 30rem) {
   .filters > .stage,
   .filters > .grow {
@@ -389,8 +408,17 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
+  .row:has(> .s5) > * {
+    grid-column: span 3;
+  }
+
+  .row > .s5 {
+    grid-column: 1 / -1;
+  }
+
   .bookRow > .cellBook {
     grid-column: 1 / -1;
+    grid-row: 1;
     padding-right: 2.75rem;
   }
 

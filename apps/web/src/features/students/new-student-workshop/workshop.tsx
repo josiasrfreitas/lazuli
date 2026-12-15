@@ -58,6 +58,9 @@ function fromAddress(): { direction: Direction; step: Step; scenario: Scenario }
   };
 }
 
+/** Asking before discarding only makes sense when there is something written. */
+const RELEVANT_NAME = 3;
+
 const screenOf = (direction: Direction, step: Step): number =>
   Math.max(
     0,
@@ -134,6 +137,7 @@ export function NewStudentWorkshop(initial: WorkshopProps): ReactElement {
   const [open, setOpen] = useState(true);
   const [finished, setFinished] = useState(false);
   const controller = useDraft(initial.scenario);
+  const [leaving, setLeaving] = useState(false);
   const { load } = controller;
 
   useEffect(() => {
@@ -143,6 +147,7 @@ export function NewStudentWorkshop(initial: WorkshopProps): ReactElement {
       setStep(next.step);
       setScenario(next.scenario);
       setFinished(false);
+      setLeaving(false);
       setOpen(true);
       load(next.scenario);
     };
@@ -164,6 +169,11 @@ export function NewStudentWorkshop(initial: WorkshopProps): ReactElement {
     window.history.replaceState(null, "", `?${query}`);
   };
 
+  const close = (): void => {
+    setOpen(false);
+    setFinished(false);
+    setLeaving(false);
+  };
   const screens = SCREENS[direction];
   const props: DirectionProps = {
     direction,
@@ -173,9 +183,16 @@ export function NewStudentWorkshop(initial: WorkshopProps): ReactElement {
     onIndex: (index) => show({ step: screens[index]?.steps[0] ?? "aluno" }),
     finished,
     onFinish: () => setFinished(true),
-    onClose: () => {
-      setOpen(false);
-      setFinished(false);
+    onClose: close,
+    leaving,
+    onLeave: () => {
+      if (!finished && controller.draft.student.name.trim().length >= RELEVANT_NAME)
+        setLeaving(true);
+      else close();
+    },
+    onStay: () => {
+      setLeaving(false);
+      firstField()?.focus({ preventScroll: true });
     },
   };
   const controls = initial.controls ? (
@@ -210,7 +227,7 @@ export function NewStudentWorkshop(initial: WorkshopProps): ReactElement {
       </div>
     );
   return (
-    <Dialog onOpenChange={() => undefined} open>
+    <Dialog onOpenChange={props.onLeave} open>
       <DialogPortal>
         <DialogBackdrop />
         <DialogContent

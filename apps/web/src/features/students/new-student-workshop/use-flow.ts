@@ -5,8 +5,6 @@ import { useEffect, useRef, useState } from "react";
 import { issuesOf, STEPS } from "./model";
 import type { DirectionProps } from "./use-draft";
 
-const RELEVANT_NAME = 3;
-
 export type Flow = {
   /** The last move went backwards, so the step arrives from the other side. */
   back: boolean;
@@ -41,8 +39,10 @@ export function useFlow({
   onIndex,
   onFinish,
   onClose,
+  leaving,
+  onLeave,
+  onStay,
 }: DirectionProps): Flow {
-  const [leaving, setLeaving] = useState(false);
   const [back, setBack] = useState(false);
   const { draft } = controller;
   const last = index === screens.length - 1;
@@ -75,15 +75,9 @@ export function useFlow({
     },
     previous: index > 0 ? () => go(index - 1) : undefined,
     go,
-    close: () => {
-      if (draft.student.name.trim().length >= RELEVANT_NAME) setLeaving(true);
-      else onClose();
-    },
-    stay: () => setLeaving(false),
-    leave: () => {
-      setLeaving(false);
-      onClose();
-    },
+    close: onLeave,
+    stay: onStay,
+    leave: onClose,
     saveWithoutContract: screen?.steps.some((step) => step === "contrato" || step === "material")
       ? onFinish
       : undefined,
