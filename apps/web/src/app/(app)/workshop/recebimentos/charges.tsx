@@ -12,7 +12,7 @@ import {
   Composition,
   DetailToggle,
   dueText,
-  feeApplies,
+  onCard,
   Money,
   ReceiptExtras,
   Reveal,
@@ -49,7 +49,7 @@ export function SingleCharge({ line, state }: { line: Line; state: ReceiveState 
           </p>
         </div>
         <div className={styles.singleAmount}>
-          <AmountInput line={line} state={state} size="lg" />
+          <AmountInput line={line} state={state} hero />
           <span className={styles.effect} aria-live="polite">
             <AmountEffect line={line} />
           </span>
@@ -121,15 +121,22 @@ export function ChargeRow({
               {(siblings > 1 || separated) && (
                 <Button
                   type="button"
-                  size="sm"
-                  variant="ghost"
+                  size="inline"
+                  variant="text"
+                  className="text-foreground"
                   onClick={() => state.separate(charge.id)}
                 >
                   <Split aria-hidden />
                   {separated ? "Juntar ao mesmo recebimento" : "Foi pago separado"}
                 </Button>
               )}
-              <Button type="button" size="sm" variant="ghost" onClick={() => state.drop(charge.id)}>
+              <Button
+                type="button"
+                size="inline"
+                variant="text"
+                className="text-foreground"
+                onClick={() => state.drop(charge.id)}
+              >
                 <Trash2 aria-hidden /> Tirar da lista
               </Button>
             </div>
@@ -191,8 +198,8 @@ function GroupHeading({ receipt, state }: { receipt: Receipt; state: ReceiveStat
       <ReceiptExtras receipt={receipt} state={state} compact />
       <Money cents={receipt.receivedCents + receipt.feeCents} className={styles.groupTotal} />
       <div className={styles.groupCard}>
-        <Reveal open={feeApplies(state, receipt)}>
-          <CardTerms receipt={receipt} state={state} totals={false} />
+        <Reveal open={onCard(state)}>
+          <CardTerms receipt={receipt} state={state} />
         </Reveal>
       </div>
     </div>
@@ -223,10 +230,10 @@ export function AddCharge({
     <>
       <Button
         type="button"
-        size="sm"
-        variant="ghost"
+        size="inline"
+        variant="text"
         aria-expanded={open}
-        className="-ml-2"
+        className="text-foreground"
         onClick={toggle}
       >
         {open ? <X aria-hidden /> : <Plus aria-hidden />}

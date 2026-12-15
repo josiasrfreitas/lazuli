@@ -67,8 +67,12 @@ const typedPct = (text: string): number =>
   text.trim() === "" ? Number.NaN : Number(text.replace(",", "."));
 
 function receiptCard(lines: Line[], draft: CardTermsDraft | undefined): Receipt["card"] {
+  const books = lines.some((line) => line.charge.origin === "MATERIAL");
   const agreed = lines.find((line) => line.charge.agreedFee)?.charge.agreedFee;
-  const { times, pct } = draft ?? { times: agreed?.times ?? EXAMPLE_TIMES, pct: null };
+  const { times, pct } = draft ?? {
+    times: agreed?.times ?? (books ? EXAMPLE_TIMES : 1),
+    pct: null,
+  };
   if (pct !== null) return { times, pct: typedPct(pct), pctText: pct, source: "edited" };
   if (agreed?.times === times)
     return { times, pct: agreed.pct, pctText: pctLabel(agreed.pct), source: "agreed" };

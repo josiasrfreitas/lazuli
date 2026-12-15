@@ -10,12 +10,11 @@ import {
   AmountInput,
   CardTerms,
   DateField,
-  feeApplies,
+  onCard,
   MethodField,
   Money,
   ReceiptExtras,
   Reveal,
-  shortStudent,
 } from "./parts";
 import { FooterButtons, TotalsLine } from "./totals";
 import type { ReceiveState } from "./use-receive";
@@ -135,7 +134,7 @@ function CheckRow({ charge, state }: { charge: Charge; state: ReceiveState }): R
       />
       <label htmlFor={id}>
         <span>
-          {charge.label} <span className={styles.meta}>{shortStudent(line)}</span>
+          {charge.label} <span className={styles.meta}>{charge.student.split(" ", 1)[0]}</span>
         </span>
         <span className={styles.meta}>
           <Due line={line} short /> {chosen && <AmountEffect line={line} />}
@@ -190,8 +189,8 @@ function HowStep({
                 <Money cents={receipt.receivedCents + receipt.feeCents} />
               </p>
             )}
-            <Reveal open={feeApplies(state, receipt)}>
-              <CardTerms receipt={receipt} state={state} totals={false} />
+            <Reveal open={onCard(state)}>
+              <CardTerms receipt={receipt} state={state} />
             </Reveal>
             <ReceiptExtras receipt={receipt} state={state} />
           </div>

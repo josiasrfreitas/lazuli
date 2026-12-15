@@ -14,15 +14,7 @@ import {
 } from "@lazuli/ui";
 import { AddCharge, ChargeList, SingleCharge } from "./charges";
 import type { Count, Direction, Scenario } from "./model";
-import {
-  CardTerms,
-  DateField,
-  feeApplies,
-  MethodField,
-  Money,
-  ReceiptExtras,
-  Reveal,
-} from "./parts";
+import { CardTerms, DateField, onCard, MethodField, Money, ReceiptExtras, Reveal } from "./parts";
 import { useReceive, type ReceiveState } from "./use-receive";
 import { FooterButtons, TotalsLine } from "./totals";
 import { TwoQuestions } from "./two-questions";
@@ -59,7 +51,9 @@ export function ReceiveDialog(props: Props): ReactElement {
             "gap-0",
             props.direction === "lista" && "md:max-w-[47rem]",
             props.direction === "recibo" &&
-              (props.count === "1" ? "md:max-w-[54rem]" : "md:max-w-[66rem]"),
+              "md:transition-[opacity,scale,translate,max-width]! motion-reduce:transition-opacity!",
+            props.direction === "recibo" &&
+              (state.lines.length === 1 ? "md:max-w-[42rem]" : "md:max-w-[66rem]"),
             props.direction === "perguntas" && "md:max-w-[37rem]",
           )}
           initialFocus={() =>
@@ -135,8 +129,8 @@ function SingleList({
         </div>
         {oneReceipt && (
           <>
-            <Reveal open={feeApplies(state, oneReceipt)}>
-              <CardTerms receipt={oneReceipt} state={state} totals={false} />
+            <Reveal open={onCard(state)}>
+              <CardTerms receipt={oneReceipt} state={state} />
             </Reveal>
             <ReceiptExtras key={oneReceipt.id} receipt={oneReceipt} state={state} />
           </>
@@ -161,13 +155,17 @@ function ListAndReceipt({
   const [only] = state.lines;
   const [receipt] = state.receipts;
   const oneReceipt = state.receipts.length === 1 ? receipt : undefined;
+  const single = state.lines.length === 1;
   return (
     <>
       <DialogBody className="flex flex-col gap-1 pt-4 pb-2">
-        <div className={styles.columns}>
+        <div className={styles.columns} data-many={!single || undefined}>
           <div className={styles.columnList}>
-            {state.lines.length === 1 && only ? (
-              <SingleCharge key={only.charge.id} line={only} state={state} />
+            {single && only ? (
+              <>
+                <SingleCharge key={only.charge.id} line={only} state={state} />
+                <ReceiptTotals state={state} />
+              </>
             ) : (
               <ChargeList state={state} />
             )}
@@ -184,13 +182,15 @@ function ListAndReceipt({
             <MethodField state={state} grid />
             {oneReceipt && (
               <>
-                <Reveal open={feeApplies(state, oneReceipt)}>
-                  <CardTerms receipt={oneReceipt} state={state} totals={false} />
+                <Reveal open={onCard(state)}>
+                  <CardTerms receipt={oneReceipt} state={state} />
                 </Reveal>
                 <ReceiptExtras key={oneReceipt.id} receipt={oneReceipt} state={state} />
               </>
             )}
-            <ReceiptTotals state={state} />
+            <Reveal open={!single}>
+              <ReceiptTotals state={state} />
+            </Reveal>
           </aside>
         </div>
       </DialogBody>

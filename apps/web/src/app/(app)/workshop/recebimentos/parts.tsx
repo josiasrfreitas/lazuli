@@ -19,12 +19,19 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
 } from "@lazuli/ui";
 import { firstTwoNames, formatBRLFromCents as money, formatDateOnlyBR } from "~/lib/format";
 import { maskDateBR } from "~/lib/masks";
 import { configuredRate, MAX_CARD_TIMES, METHODS, overdue, type Line } from "./model";
 import type { Receipt, ReceiveState } from "./use-receive";
 import styles from "./recebimentos.module.css";
+
+/** A button with no box: its icon starts exactly at the text margin. */
+const PLAIN_TEXT = "text-foreground";
 
 /** The key restarts the entrance, so every changed value visibly settles in place. */
 export function Money({
@@ -41,6 +48,19 @@ export function Money({
       {sign}
       {money(cents)}
     </span>
+  );
+}
+
+/** Icon-only buttons carry their accessible name; this shows it to who uses the mouse. */
+function Tip({ label, children }: { label: string | null; children: ReactElement }): ReactElement {
+  if (label === null) return children;
+  return (
+    <TooltipProvider>
+      <Tooltip>
+        <TooltipTrigger render={children} />
+        <TooltipContent>{label}</TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
   );
 }
 
@@ -113,7 +133,6 @@ export function MethodField({
           ))}
         </SegmentedControl>
         <NewMethod
-          label={grid}
           onAdd={(name) => {
             setExtra((now) => [...now, name]);
             state.patch({ method: name });
@@ -124,28 +143,15 @@ export function MethodField({
   );
 }
 
-function NewMethod({
-  onAdd,
-  label,
-}: {
-  onAdd: (name: string) => void;
-  label: boolean;
-}): ReactElement {
+function NewMethod({ onAdd }: { onAdd: (name: string) => void }): ReactElement {
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
-        render={
-          <Button
-            type="button"
-            size={label ? "sm" : "icon-sm"}
-            variant="ghost"
-            aria-label="Outra forma"
-          />
-        }
+        render={<Button type="button" size="sm" variant="ghost" aria-label="Outra forma" />}
       >
-        <Plus aria-hidden /> {label && "Outra"}
+        <Plus aria-hidden /> Outra
       </PopoverTrigger>
       <PopoverContent size="sm" align="end" showArrow={false}>
         <form
@@ -179,65 +185,81 @@ function NewMethod({
   );
 }
 
-/** Times on the card and the fee. Rendered only when the receipt carries a fee. */
+/** Every card receipt says in how many times; the fee only exists when there are books in it. */
 export function CardTerms({
   receipt,
   state,
-  totals = true,
 }: {
   receipt: Receipt;
   state: ReceiveState;
-  totals?: boolean;
 }): ReactElement {
-  const { card } = receipt;
   const charged = receipt.receivedCents + receipt.feeCents;
-  const mixed = receipt.feeBaseCents !== receipt.receivedCents;
   return (
     <div className={styles.card}>
       <div className={styles.cardFields}>
         <TimesField receipt={receipt} state={state} chargedCents={charged} />
-        <div className={styles.pctField}>
-          <Field>
-            <Label>Taxa do cartão</Label>
-            <div className={styles.pctInput}>
-              <Input
-                name={`card-fee-${receipt.id}`}
-                autoComplete="off"
-                inputMode="decimal"
-                placeholder="10"
-                size="sm"
-                className="font-numeric"
-                value={card.pctText}
-                invalid={receipt.feeInvalid}
-                onChange={(event) =>
-                  state.setCard(receipt.id, { times: card.times, pct: event.target.value })
-                }
-              />
-              <span aria-hidden>%</span>
-              {card.source === "edited" && (
-                <span className={styles.enter}>
-                  <Button
-                    type="button"
-                    size="icon-sm"
-                    variant="ghost"
-                    aria-label="Voltar à taxa configurada"
-                    onClick={() => state.setCard(receipt.id, { times: card.times, pct: null })}
-                  >
-                    <RotateCcw aria-hidden />
-                  </Button>
-                </span>
-              )}
-            </div>
-            {receipt.feeInvalid && <FieldError match>Use de 0 a 99,99%.</FieldError>}
-          </Field>
-        </div>
+        {receipt.feeBaseCents > 0 && <FeeField receipt={receipt} state={state} />}
       </div>
       <p className={styles.cardNote}>
-        {FEE_SOURCE[card.source]}
-        {mixed && ` Incide só nos livros (${money(receipt.feeBaseCents)}).`}
+        <FeeNote receipt={receipt} />
       </p>
-      {totals && <FeeSplit chargedCents={charged} receivedCents={receipt.receivedCents} />}
     </div>
+  );
+}
+
+function FeeField({ receipt, state }: { receipt: Receipt; state: ReceiveState }): ReactElement {
+  const { card } = receipt;
+  return (
+    <div className={styles.pctField}>
+      <Field>
+        <Label>Taxa do cartão</Label>
+        <div className={styles.pctInput}>
+          <Input
+            name={`card-fee-${receipt.id}`}
+            autoComplete="off"
+            inputMode="decimal"
+            placeholder="10"
+            size="sm"
+            className="font-numeric"
+            value={card.pctText}
+            invalid={receipt.feeInvalid}
+            onChange={(event) =>
+              state.setCard(receipt.id, { times: card.times, pct: event.target.value })
+            }
+          />
+          <span aria-hidden>%</span>
+          {card.source === "edited" && (
+            <span className={styles.enter}>
+              <Button
+                type="button"
+                size="icon-sm"
+                variant="ghost"
+                aria-label="Voltar à taxa configurada"
+                onClick={() => state.setCard(receipt.id, { times: card.times, pct: null })}
+              >
+                <RotateCcw aria-hidden />
+              </Button>
+            </span>
+          )}
+        </div>
+        {receipt.feeInvalid && <FieldError match>Use de 0 a 99,99%.</FieldError>}
+      </Field>
+    </div>
+  );
+}
+
+/** The percentage is taken from what goes on the card, so both ends of the sum are named. */
+function FeeNote({ receipt }: { receipt: Receipt }): ReactElement {
+  const { card, feeBaseCents, feeCents, receivedCents } = receipt;
+  if (feeBaseCents === 0) return <>Mensalidade não tem taxa de cartão.</>;
+  if (receipt.feeInvalid) return <>{FEE_SOURCE[card.source]}</>;
+  const mixed = feeBaseCents !== receivedCents;
+  return (
+    <>
+      {FEE_SOURCE[card.source]} A operadora desconta {card.pctText}% de{" "}
+      {money(feeBaseCents + feeCents)}
+      {mixed && " (só os livros)"} e sobram {money(feeBaseCents)}.
+    </>
   );
 }
 
@@ -298,8 +320,9 @@ function TimesField({
           <SelectContent>
             {Array.from({ length: MAX_CARD_TIMES }, (_slot, index) => (
               <SelectItem key={index} value={String(index + 1)}>
-                {index === 0 ? "À vista" : `${index + 1}×`} ·{" "}
-                {configuredRate(index + 1).toLocaleString("pt-BR")}%
+                {index === 0 ? "À vista" : `${index + 1}×`}
+                {receipt.feeBaseCents > 0 &&
+                  ` · ${configuredRate(index + 1).toLocaleString("pt-BR")}%`}
               </SelectItem>
             ))}
           </SelectContent>
@@ -370,18 +393,20 @@ function ThirdPartyToggle({
 }): ReactElement {
   const label = asked ? "Não foi terceiro" : "Pix de terceiro";
   return (
-    <Button
-      type="button"
-      size={payer ? "icon-sm" : "sm"}
-      variant="ghost"
-      aria-expanded={asked}
-      aria-label={payer ? `${label}: ${payer}` : undefined}
-      title={payer ? label : undefined}
-      onClick={onToggle}
-    >
-      {asked ? <X aria-hidden /> : <UserRoundPlus aria-hidden />}
-      {!payer && label}
-    </Button>
+    <Tip label={payer ? label : null}>
+      <Button
+        type="button"
+        size={payer ? "icon-sm" : "inline"}
+        variant={payer ? "ghost" : "text"}
+        className={cn(!payer && PLAIN_TEXT)}
+        aria-expanded={asked}
+        aria-label={payer ? `${label}: ${payer}` : undefined}
+        onClick={onToggle}
+      >
+        {asked ? <X aria-hidden /> : <UserRoundPlus aria-hidden />}
+        {!payer && label}
+      </Button>
+    </Tip>
   );
 }
 
@@ -420,17 +445,19 @@ function ProofButton({
           </Button>
         </span>
       ) : (
-        <Button
-          type="button"
-          size={compact ? "icon-sm" : "sm"}
-          variant="ghost"
-          aria-label={compact ? `Anexar comprovante: ${receipt.payer}` : undefined}
-          title={compact ? "Anexar comprovante" : undefined}
-          onClick={() => input.current?.click()}
-        >
-          <Paperclip aria-hidden />
-          {!compact && "Anexar comprovante"}
-        </Button>
+        <Tip label={compact ? "Anexar comprovante" : null}>
+          <Button
+            type="button"
+            size={compact ? "icon-sm" : "inline"}
+            variant={compact ? "ghost" : "text"}
+            className={cn(!compact && PLAIN_TEXT)}
+            aria-label={compact ? `Anexar comprovante: ${receipt.payer}` : undefined}
+            onClick={() => input.current?.click()}
+          >
+            <Paperclip aria-hidden />
+            {!compact && "Anexar comprovante"}
+          </Button>
+        </Tip>
       )}
     </>
   );
@@ -439,11 +466,11 @@ function ProofButton({
 export function AmountInput({
   line,
   state,
-  size = "sm",
+  hero = false,
 }: {
   line: Line;
   state: ReceiveState;
-  size?: "sm" | "lg";
+  hero?: boolean;
 }): ReactElement {
   const { charge, quote } = line;
   const typed = state.draft.amounts[charge.id];
@@ -453,8 +480,8 @@ export function AmountInput({
       aria-label={`Valor recebido: ${charge.label}, ${charge.student}`}
       autoComplete="off"
       placeholder="R$ 0,00"
-      size={size === "lg" ? "lg" : "sm"}
-      className={cn("text-right font-numeric", size === "lg" && "text-h3 font-semibold")}
+      size="sm"
+      className={cn("text-right font-numeric", hero && "font-semibold")}
       value={typed === undefined ? quote.receivedCents : typed}
       invalid={line.invalid}
       onValueChange={(value) => state.setAmount(charge.id, value)}
@@ -551,21 +578,24 @@ export function DetailToggle({
   label: string;
   children?: ReactNode;
 }): ReactElement {
+  const hint = open ? "Fechar detalhes" : "Ver detalhes";
   return (
-    <Button
-      type="button"
-      size={children ? "sm" : "icon-sm"}
-      variant="ghost"
-      aria-expanded={open}
-      aria-label={children ? undefined : label}
-      onClick={onToggle}
-    >
-      {children}
-      <ChevronDown aria-hidden className={styles.chevron} data-open={open || undefined} />
-    </Button>
+    <Tip label={children ? null : hint}>
+      <Button
+        type="button"
+        size={children ? "inline" : "icon-sm"}
+        variant={children ? "text" : "ghost"}
+        className={cn(children && PLAIN_TEXT)}
+        aria-expanded={open}
+        aria-label={children ? undefined : label}
+        onClick={onToggle}
+      >
+        {children}
+        <ChevronDown aria-hidden className={styles.chevron} data-open={open || undefined} />
+      </Button>
+    </Tip>
   );
 }
 
 export const shortStudent = (line: Line): string => firstTwoNames(line.charge.student);
-export const feeApplies = (state: ReceiveState, receipt: Receipt): boolean =>
-  state.draft.method === "CREDIT" && receipt.feeBaseCents > 0;
+export const onCard = (state: ReceiveState): boolean => state.draft.method === "CREDIT";

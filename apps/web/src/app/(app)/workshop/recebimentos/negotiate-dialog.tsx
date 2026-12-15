@@ -53,6 +53,7 @@ type State = {
   reducedCents: number;
   beforeCents: number;
   validDate: string | null;
+  acts: boolean;
   reduction: (line: Line) => number;
   tooMuch: (line: Line) => boolean;
   check: () => boolean;
@@ -79,6 +80,8 @@ function problems(agreement: {
   return next;
 }
 
+const afterToday = (text: string): boolean => (parseDateBR(text) ?? "") > TODAY;
+
 function useNegotiation(count: Count): State {
   const [lines] = useState(() =>
     negotiable().map((charge) => quoteLine(charge, { date: TODAY, amount: undefined })),
@@ -100,7 +103,6 @@ function useNegotiation(count: Count): State {
   };
   const tooMuch = (line: Line): boolean => reduction(line) > charges(line);
   const reducedCents = chosen.reduce((total, line) => total + reduction(line), 0);
-  const date = parseDateBR(until);
   // Without charges there is nothing to reduce: only a new due date can be agreed.
   const onlyDate = chosen.length > 0 && chargesCents === 0;
   const withDate = extend || onlyDate;
@@ -108,7 +110,7 @@ function useNegotiation(count: Count): State {
     const next = problems({
       acts: reducedCents > 0 || withDate,
       tooMuch: chosen.some((line) => tooMuch(line)),
-      lateDate: !withDate || (date !== null && date > TODAY),
+      lateDate: !withDate || afterToday(until),
       reason,
     });
     setErrors(next);
@@ -127,10 +129,11 @@ function useNegotiation(count: Count): State {
     chargesCents,
     reducedCents,
     beforeCents: chosen.reduce((total, line) => total + owed(line), 0),
-    validDate: withDate && date && date > TODAY ? until : null,
+    validDate: withDate && afterToday(until) ? until : null,
     reduction,
     tooMuch,
     check,
+    acts: reducedCents > 0 || withDate,
     setAmount: (id: string, value: number | null) => {
       setAmounts((now) => ({ ...now, [id]: value }));
       setErrors((now) => ({ ...now, action: undefined }));
@@ -255,7 +258,7 @@ function NegotiateForm({
           <Button type="button" size="sm" variant="ghost" onClick={onClose}>
             Cancelar
           </Button>
-          <Button type="submit" size="sm" disabled={state.chosen.length === 0}>
+          <Button type="submit" size="sm" disabled={state.chosen.length === 0 || !state.acts}>
             Confirmar acordo <Check aria-hidden />
           </Button>
         </div>
@@ -397,7 +400,7 @@ function ChargesChoice({ state }: { state: State }): ReactElement {
   return (
     <fieldset className={negotiation.choice}>
       <legend>
-        Encargos em aberto: <Money cents={state.chargesCents} />
+        Encargos ainda não pagos: <Money cents={state.chargesCents} />
       </legend>
       <div className={negotiation.options}>
         {options.map((option) => (
@@ -509,6 +512,32 @@ function Outcome({ state }: { state: State }): ReactElement {
       {state.validDate && (
         <span className={cn(styles.meta, styles.enter)}>para pagar até {state.validDate}</span>
       )}
+      <StillMissing state={state} />
     </p>
+  );
+}
+
+/** Why the agreement cannot be confirmed yet; on a phone the reason field is below the fold. */
+function StillMissing({ state }: { state: State }): ReactElement | null {
+  if (state.chosen.length === 0)
+    return <span className={negotiation.missing}>Escolha ao menos uma parcela.</span>;
+  if (!state.acts)
+    return (
+      <span key="acts" className={negotiation.missing}>
+        Reduza encargos ou dê um novo vencimento.
+      </span>
+    );
+  if (state.reason.trim().length >= MIN_REASON) return null;
+  return (
+    <span key="reason" className={negotiation.missing}>
+      <Button
+        type="button"
+        size="inline"
+        variant="link"
+        onClick={() => document.querySelector<HTMLElement>(`#${FORM} [name="reason"]`)?.focus()}
+      >
+        Falta o motivo do acordo
+      </Button>
+    </span>
   );
 }

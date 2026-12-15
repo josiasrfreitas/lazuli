@@ -167,6 +167,12 @@ label[data-checked] > .dot::after {
   font-size: var(--lz-text-h3);
   font-weight: 600;
 }
+.missing {
+  width: 100%;
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-caption);
+  animation: parcel-in var(--lz-duration-slow) var(--lz-ease-standard);
+}
 @keyframes parcel-in {
   from {
     opacity: 0;
@@ -185,6 +191,11 @@ label[data-checked] > .dot::after {
   }
   .parcels {
     max-height: none;
+  }
+  .parcelAmount {
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 0;
   }
   .parcelLine > label {
     flex-direction: column;
