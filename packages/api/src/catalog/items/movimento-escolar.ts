@@ -19,7 +19,8 @@ export const movimentoEscolar = defineCatalogItem({
     },
     entradas: {
       label: "Entradas",
-      humanDescription: "São as entradas em turma no mês. Transferências também contam.",
+      humanDescription:
+        "São as entradas em turma no mês até hoje, inclusive transferências. Um aluno pode ter mais de uma entrada.",
       type: "number",
     },
     experiencias: {
@@ -35,7 +36,7 @@ export const movimentoEscolar = defineCatalogItem({
     vinculados: {
       label: "Com vínculo de aluno",
       humanDescription:
-        "São os interessados cadastrados no mês que já têm vínculo com um aluno. A matrícula não é obrigatória.",
+        "São os registros de interessados feitos no mês que já têm aluno vinculado, mesmo sem matrícula.",
       type: "number",
     },
   },

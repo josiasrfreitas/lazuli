@@ -20,7 +20,7 @@ export const perdasPeriodo = defineCatalogItem({
     perdas: {
       label: "Perdas",
       humanDescription:
-        "São os alunos desse grupo que desistiram e estavam sem matrícula ativa na data considerada.",
+        "São os alunos da base inicial que desistiram e ficaram sem matrícula ativa no fim do período ou hoje, se ele ainda estiver em andamento.",
       type: "number",
     },
   },

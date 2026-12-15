@@ -20,7 +20,7 @@ export const vagasTurmas = defineCatalogItem({
     ocupadas: {
       label: "Ocupadas",
       humanDescription:
-        "São as vagas ocupadas na turma, considerando as entradas e saídas agendadas.",
+        "São as vagas ocupadas hoje. Entradas, pausas e saídas só mudam a conta a partir da data marcada.",
       type: "number",
     },
   },

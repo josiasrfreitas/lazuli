@@ -22,18 +22,18 @@ export const continuidadeAnual = defineCatalogItem({
     matriculados: {
       label: "Matriculados",
       humanDescription:
-        "São os alunos com proposta que entraram em turma no ano escolhido até a data considerada.",
+        "São os alunos com proposta que entraram em turma no ano escolhido até a data de corte.",
       type: "number",
     },
     recusas: {
       label: "Recusas",
       humanDescription:
-        "São os alunos sem matrícula no ano escolhido que recusaram todas as propostas até a data considerada.",
+        "São os alunos que recusaram todas as propostas e não entraram em turma no ano escolhido até a data de corte.",
       type: "number",
     },
     corte: {
       label: "Corte",
-      humanDescription: "É a data até a qual a continuidade foi verificada.",
+      humanDescription: "É o último dia do ano escolhido ou hoje, se o ano ainda não terminou.",
       type: "date",
     },
   },

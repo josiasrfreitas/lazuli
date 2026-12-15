@@ -14,18 +14,20 @@ export const demandaPorEstagio = defineCatalogItem({
   measures: {
     fila_regular: {
       label: "Fila regular",
-      humanDescription: "São as pessoas que aguardam hoje uma vaga regular nesse estágio.",
+      humanDescription:
+        "São os pedidos de vaga regular em espera hoje nesse estágio. Cada aluno conta uma vez e cada pedido sem aluno vinculado conta separadamente.",
       type: "number",
     },
     nao_informada: {
       label: "Modalidade não informada",
-      humanDescription: "São as pessoas na fila de hoje sem modalidade informada.",
+      humanDescription:
+        "São os pedidos em espera hoje sem modalidade informada nesse estágio. Cada aluno conta uma vez e cada pedido sem aluno vinculado conta separadamente.",
       type: "number",
     },
     entradas_ppt: {
       label: "Entradas em PPT",
       humanDescription:
-        "São os alunos que entraram na modalidade PPT nesse estágio durante o semestre.",
+        "São os alunos que entraram em PPT nesse estágio no semestre, até hoje. Cada aluno conta uma vez por estágio.",
       type: "number",
     },
   },

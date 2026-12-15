@@ -123,7 +123,7 @@ function localOrder(input: FactRequest, rows: Row[]): Row[] {
 
 export const formulaDescriptions = {
   share:
-    "É o percentual sobre o total. A conta divide o valor de cada linha pela soma das linhas do mesmo grupo, antes do limite de exibição.",
+    "Cada linha mostra seu percentual sobre o total do grupo. A conta inclui até as linhas que não aparecem na tela.",
   pct_change:
     "É quanto o valor aumentou ou diminuiu em porcentagem. A comparação usa o período imediatamente anterior e fica em branco se ele faltar ou tiver valor zero.",
   div: "É o resultado da divisão indicada acima. Se o divisor for zero, o resultado fica em branco.",

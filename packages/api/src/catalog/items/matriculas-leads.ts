@@ -18,7 +18,7 @@ export const matriculasLeads = defineCatalogItem({
     matriculas: {
       label: "Matrículas",
       humanDescription:
-        "São as entradas em turma no mês de interessados cadastrados em qualquer época. A data do cadastro não determina o mês.",
+        "São os registros de interessados com entrada em turma no mês, até hoje. Vale a data da entrada, mesmo que o registro seja de outro mês.",
       type: "number",
     },
   },

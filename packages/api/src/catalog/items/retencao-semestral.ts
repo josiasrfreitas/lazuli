@@ -41,7 +41,8 @@ export const retencaoSemestral = defineCatalogItem({
     },
     ate: {
       label: "Renovações até",
-      humanDescription: "É a última data considerada para as renovações.",
+      humanDescription:
+        "É a data limite para contar vencimentos e renovações de contratos. Ela não muda a contagem de matrículas e saídas.",
       type: "date",
     },
     base: {
@@ -53,61 +54,61 @@ export const retencaoSemestral = defineCatalogItem({
     transferencias: {
       label: "Transferências",
       humanDescription:
-        "São os alunos do fim do semestre anterior com transferência registrada na virada ou no semestre atual.",
+        "São os alunos da base que se transferiram no semestre ou saíram da turma anterior por transferência no recesso. A transferência no último dia do semestre anterior só vale para a base.",
       type: "number",
     },
     nos_dois: {
       label: "Nos dois",
       humanDescription:
-        "São os alunos do fim do semestre anterior que tiveram matrícula no atual até a data considerada.",
+        "São os alunos da base que tiveram matrícula no semestre analisado. Contam as entradas até o fim do semestre ou até hoje, se ainda estiver em andamento.",
       type: "number",
     },
     entradas: {
       label: "Entradas",
       humanDescription:
-        "São os alunos do semestre atual que não estavam na escola no fim do anterior. Podem já ter estudado aqui antes.",
+        "São os alunos que entraram no semestre analisado e não faziam parte da base anterior. Entradas futuras ficam de fora.",
       type: "number",
     },
     saidas_novas: {
       label: "Saídas entre novos",
       humanDescription:
-        "São os alunos que chegaram neste semestre e desistiram sem voltar até a data considerada. Quem estava na escola no fim do semestre anterior fica de fora.",
+        "São os alunos de fora da base que entraram no semestre analisado e depois desistiram. Só contam os que não voltaram até o fim do semestre ou até hoje, se ainda estiver em andamento.",
       type: "number",
     },
     apenas_origem: {
       label: "Apenas origem",
       humanDescription:
-        "São os alunos do fim do semestre anterior que ainda não tiveram matrícula no atual até a data considerada.",
+        "São os alunos da base sem matrícula no semestre analisado. A conta vai até o fim do semestre ou até hoje, se ainda estiver em andamento.",
       type: "number",
     },
     saidas: {
       label: "Saídas",
       humanDescription:
-        "São os alunos do fim do semestre anterior que desistiram e não voltaram até a data considerada.",
+        "São os alunos da base que desistiram e não voltaram até o fim do semestre analisado ou até hoje, se ainda estiver em andamento.",
       type: "number",
     },
     sem_confirmacao: {
       label: "Sem confirmação",
       humanDescription:
-        "São os alunos do fim do semestre anterior sem matrícula no atual. Quem saiu por desistência ou ainda tem contrato em vigor fica de fora.",
+        "São os alunos da base sem nova matrícula, saída confirmada ou contrato em vigor. Vale o fim do semestre analisado ou hoje, se ainda estiver em andamento.",
       type: "number",
     },
     rescisoes: {
       label: "Rescisões",
       humanDescription:
-        "São os alunos do fim do semestre anterior que desistiram e não voltaram até a data considerada. Só entram saídas ligadas à rescisão de contrato.",
+        "São os alunos da base que desistiram com rescisão de contrato. Só entram os que não voltaram até o fim do semestre analisado ou até hoje, se ainda estiver em andamento.",
       type: "number",
     },
     vencimentos: {
       label: "Alunos com vencimento",
       humanDescription:
-        "São os alunos com contrato vencendo no semestre até a data considerada. Cada aluno conta uma vez.",
+        "São os alunos com contrato que vence no semestre até a data indicada em “Renovações até”. Cada aluno conta uma vez.",
       type: "number",
     },
     renovacoes: {
       label: "Alunos que renovaram",
       humanDescription:
-        "São os alunos desse grupo de vencimentos que renovaram o contrato até a data considerada.",
+        "São os alunos desse grupo de vencimentos que renovaram o contrato até a data indicada em “Renovações até”.",
       type: "number",
     },
   },

@@ -21,13 +21,13 @@ export const conversaoLeads = defineCatalogItem({
     leads: {
       label: "Leads",
       humanDescription:
-        "São os interessados cadastrados no período, pela origem e pelo responsável atual.",
+        "São os registros de interessados criados no período, por origem e responsável atual. Uma pessoa pode ter mais de um registro.",
       type: "number",
     },
     matriculas: {
       label: "Matrículas",
       humanDescription:
-        "São os interessados desse período que entraram em turma até hoje. Só ter cadastro de aluno não basta.",
+        "São os registros do período com matrícula vinculada e entrada em turma até hoje. Só o cadastro de aluno não basta.",
       type: "number",
     },
   },

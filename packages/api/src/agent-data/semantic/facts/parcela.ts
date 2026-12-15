@@ -131,7 +131,7 @@ export const parcela = {
       "money",
       "ratio",
       terms["Ticket médio por pagador"].description,
-      "É o valor mensal médio previsto por pagador. O total previsto é dividido pela soma das contagens mensais de pagadores, contando cada pessoa uma vez por mês.",
+      "Dividimos o total previsto pelo número de pagadores de cada mês somado ao longo do período. Quem aparece em três meses conta três vezes.",
       sql<number>`round(sum(previsto)/(100.0*nullif(count(distinct (payer_id, date_trunc('month', event.day))),0)),2)::float8`,
     ]),
   ],

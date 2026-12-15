@@ -23,8 +23,7 @@ export const horasProgramadas = defineCatalogItem({
     },
     horas: {
       label: "Horas",
-      humanDescription:
-        "É a quantidade de horas de aula programadas para o estágio nessa modalidade. As aulas ainda podem estar por acontecer.",
+      humanDescription: "São as horas-aula previstas no programa para esse estágio e modalidade.",
       type: "number",
     },
   },
