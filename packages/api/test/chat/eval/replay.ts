@@ -1,3 +1,4 @@
+import type { TransactionClient } from "@lazuli/db";
 import { auditSchema, judgment, rubricVersion, replySchema, type Decision } from "./refusal.js";
 import type { Context } from "../../../src/trpc/context.js";
 import { validateFacts, projectFacts } from "../../../src/agent-data/index.js";
@@ -40,6 +41,20 @@ export async function simulate(
     db: {} as Context["db"],
     modelId: "gpt-6-luna",
     createModel: () => model,
+    // Offline turns use the same school calendar as the December fixture.
+    readTool: (read) =>
+      Promise.resolve(
+        read({
+          period: {
+            findFirst: () =>
+              Promise.resolve({
+                name: "2026.2",
+                startDate: new Date("2026-08-24"),
+                endDate: new Date("2027-02-08"),
+              }),
+          },
+        } as object as TransactionClient),
+      ),
     dataset: (scope, input) =>
       Promise.resolve(
         projectFacts(
