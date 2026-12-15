@@ -1,24 +1,4 @@
 /** Disposable fixtures: nothing here reads or writes real records. */
-export const PEDAGOGY_DIRECTIONS = [
-  {
-    id: "1",
-    title: "1 · Painel",
-    note: "Acompanhamento numa linha que abre; abaixo, os cards de analytics.",
-  },
-  {
-    id: "2",
-    title: "2 · Lado a lado",
-    note: "Analytics à esquerda; acompanhamento numa coluna estreita à direita.",
-  },
-  {
-    id: "3",
-    title: "3 · Perguntas",
-    note: "Uma sanfona por pergunta, com a resposta visível quando fechada.",
-  },
-] as const;
-export type PedagogyDirection = (typeof PEDAGOGY_DIRECTIONS)[number]["id"];
-export const PEDAGOGY_DIRECTION_IDS = PEDAGOGY_DIRECTIONS.map((item) => item.id);
-
 export const SCENARIOS = [
   { id: "normal", label: "Em dia, livro em 3 parcelas" },
   { id: "inadimplente", label: "Inadimplente, muitas ocorrências" },

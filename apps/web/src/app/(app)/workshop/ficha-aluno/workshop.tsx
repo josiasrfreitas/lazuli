@@ -11,8 +11,6 @@ import {
   Popover,
   PopoverContent,
   PopoverTrigger,
-  SegmentedControl,
-  SegmentedControlItem,
   Switch,
   TabsPanel,
 } from "@lazuli/ui";
@@ -21,8 +19,6 @@ import { useSectionCarousel } from "~/lib/use-section-carousel";
 import {
   SCENARIO_IDS,
   SCENARIOS,
-  PEDAGOGY_DIRECTION_IDS,
-  PEDAGOGY_DIRECTIONS,
   SECTIONS,
   studentFor,
   type Scenario,
@@ -36,7 +32,6 @@ import { StandIn } from "./sections";
 import styles from "./ficha.module.css";
 
 const sectionQuery = parseAsStringLiteral(SECTIONS).withDefault("financeiro");
-const pedagogyQuery = parseAsStringLiteral(PEDAGOGY_DIRECTION_IDS).withDefault("1");
 const pptQuery = parseAsBoolean.withDefault(false);
 const scenarioQuery = parseAsStringLiteral(SCENARIO_IDS).withDefault("normal");
 
@@ -92,7 +87,7 @@ export function StudentRecordWorkshop(): ReactElement {
           navigate("financeiro");
         }}
       />
-      {bar && <WorkshopBar section={section} />}
+      {bar && <WorkshopBar />}
     </div>
   );
 }
@@ -107,11 +102,9 @@ function SectionContent({
   ppt: boolean;
 }): ReactElement {
   const [material] = useQueryState("material");
-  const [pedagogy] = useQueryState("pedagogico", pedagogyQuery);
   if (section === "financeiro")
     return <FinanceSection scenario={scenario} focusBooks={material === "1"} />;
-  if (section === "pedagogico")
-    return <PedagogySection direction={pedagogy} {...{ scenario, ppt }} />;
+  if (section === "pedagogico") return <PedagogySection {...{ scenario, ppt }} />;
   return <StandIn section={section} scenario={scenario} />;
 }
 
@@ -162,36 +155,11 @@ function RecordHeader({ scenario }: { scenario: Scenario }): ReactElement {
   );
 }
 
-function WorkshopBar({ section }: { section: Section }): ReactElement {
+function WorkshopBar(): ReactElement {
   return (
     <div className={styles.bar} role="region" aria-label="Controles do protótipo">
-      {section === "pedagogico" && <PedagogyChoice />}
       <ScenarioSettings />
     </div>
-  );
-}
-
-function PedagogyChoice(): ReactElement {
-  const [current, setCurrent] = useQueryState("pedagogico", pedagogyQuery);
-  return (
-    <>
-      <SegmentedControl
-        size="sm"
-        aria-label="Direção do Pedagógico"
-        value={current}
-        onValueChange={(value) => {
-          const next = PEDAGOGY_DIRECTION_IDS.find((id) => id === value);
-          if (next) void setCurrent(next);
-        }}
-      >
-        {PEDAGOGY_DIRECTIONS.map((item) => (
-          <SegmentedControlItem key={item.id} value={item.id}>
-            {item.title}
-          </SegmentedControlItem>
-        ))}
-      </SegmentedControl>
-      <p>{PEDAGOGY_DIRECTIONS.find((item) => item.id === current)?.note}</p>
-    </>
   );
 }
 

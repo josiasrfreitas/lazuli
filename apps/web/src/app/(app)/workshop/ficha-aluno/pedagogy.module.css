@@ -108,8 +108,7 @@
 .stripKey i:not(:first-child) {
   margin-inline-start: 0.5rem;
 }
-.detail[data-alert],
-.question [data-alert] {
+.detail[data-alert] {
   color: var(--destructive);
   font-weight: 500;
 }
@@ -195,9 +194,7 @@
 }
 
 /* Follow-up */
-.follow,
-.feed,
-.questions {
+.follow {
   min-width: 0;
   border-radius: var(--radius-lg);
   background: var(--card);
@@ -235,8 +232,7 @@
   cursor: default;
 }
 .followToggle svg,
-.entry > button > svg,
-.question > button > svg {
+.entry > button > svg {
   width: 1rem;
   height: 1rem;
   color: var(--icon);
@@ -249,13 +245,11 @@
   font-weight: 600;
 }
 .followToggle:enabled:hover strong,
-.entry > button:hover strong,
-.question > button:hover strong {
+.entry > button:hover strong {
   color: var(--interactive);
 }
 .followToggle:focus-visible,
-.entry > button:focus-visible,
-.question > button:focus-visible {
+.entry > button:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: -2px;
 }
@@ -264,11 +258,6 @@
   justify-items: start;
   gap: 0.75rem;
   padding: 0.25rem 1.25rem 1.25rem;
-}
-.followList {
-  display: grid;
-  justify-items: start;
-  gap: 0.75rem;
 }
 .followButtons {
   display: flex;
@@ -321,140 +310,7 @@
   margin-inline-start: -0.625rem;
 }
 
-/* 2 */
-.sides {
-  display: grid;
-  align-items: start;
-  gap: 1rem;
-}
-@media (min-width: 1024px) {
-  .sides {
-    grid-template-columns: minmax(0, 1fr) 23rem;
-    transition: grid-template-columns var(--lz-duration-slow) var(--lz-ease-standard);
-  }
-  .sides[data-shown="false"] {
-    grid-template-columns: minmax(0, 1fr) 15rem;
-  }
-}
-.feed {
-  display: grid;
-  gap: 0.75rem;
-  padding: 1rem 1.25rem;
-}
-.feed > header {
-  display: flex;
-  align-items: start;
-  justify-content: space-between;
-  gap: 0.75rem;
-}
-.feed h2 {
-  color: var(--heading);
-  font-size: 0.9375rem;
-  font-weight: 600;
-}
-.feed header p {
-  color: var(--muted-foreground);
-  font-size: var(--lz-text-caption);
-}
-.feed .followButtons {
-  justify-content: flex-start;
-}
-.feed .followButtons > button {
-  flex: 1 1 auto;
-}
-.feed .entry > button {
-  grid-template-columns: minmax(0, 1fr) auto;
-}
-.feed .entry > button > svg:last-child {
-  grid-row: 1;
-  grid-column: 2;
-}
-.feed .entry > button > svg:first-child {
-  display: none;
-}
-.feed .entry > button > :global([data-slot="badge"]) {
-  grid-row: 2;
-  justify-self: start;
-}
-.feed .entryBody {
-  padding-inline-start: 0;
-}
-
-/* 3 */
-.question {
-  position: relative;
-}
-.question + .question {
-  border-top: 1px solid var(--border-subtle);
-}
-.question > button {
-  display: grid;
-  width: 100%;
-  grid-template-columns: 17rem minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 0.25rem 1.5rem;
-  padding: 1rem 1.25rem;
-  border-radius: var(--radius-lg);
-  text-align: start;
-  font-size: var(--lz-text-control);
-  cursor: pointer;
-  outline: none;
-}
-.question > button > strong {
-  color: var(--heading);
-  font-size: 0.9375rem;
-  font-weight: 600;
-}
-.aside {
-  position: absolute;
-  inset-block-start: 0.75rem;
-  inset-inline-end: 3.5rem;
-  width: 18rem;
-}
-.aside .strip {
-  height: 1.75rem;
-}
-.questionBody {
-  display: grid;
-  justify-items: start;
-  gap: 1rem;
-  padding: 0.25rem 1.25rem 1.25rem;
-}
-.questionBody > * {
-  max-width: 100%;
-}
-.questionBody > dl,
-.questionBody > div {
-  width: 100%;
-}
-.questionBody > .attendanceAnswer {
-  display: grid;
-  max-width: 44rem;
-  gap: 1rem;
-}
-.twoUp {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
-  gap: 1.5rem 2.5rem;
-}
-.twoUp > div {
-  display: grid;
-  align-content: start;
-  gap: 1rem;
-}
-@media (max-width: 1023px) {
-  .aside {
-    display: none;
-  }
-}
 @media (max-width: 639px) {
-  .question > button {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-  .question > button > span {
-    grid-row: 2;
-    grid-column: 1 / -1;
-  }
   .followHeader {
     padding-block-end: 0.75rem;
     padding-inline: 0;
@@ -486,10 +342,5 @@
     grid-row: 2;
     grid-column: 2;
     justify-self: start;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .sides {
-    transition: none;
   }
 }

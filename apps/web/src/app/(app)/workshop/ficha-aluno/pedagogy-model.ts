@@ -28,7 +28,7 @@ export type FollowUpEntry = {
   answers?: string;
 };
 export type Pedagogy = {
-  enrollment: { className: string; teacher: string; schedule: string; since: string };
+  enrollment: { individual: boolean; teacher: string; schedule: string; since: string };
   lessons: Lesson[];
   grades: Grade[];
   stage: {
@@ -144,7 +144,7 @@ export function pedagogyFor(scenario: Scenario, ppt: boolean): Pedagogy {
     grades(rows.map(([one, two, average]) => [one, two, ppt ? null : average]));
   const base: Pedagogy = {
     enrollment: {
-      className: ppt ? "Aula individual (PPT)" : "Turma C2-TER/QUI-19:00",
+      individual: ppt,
       teacher: "Rafael Mendes",
       schedule: "Terça e quinta, 19:00 às 20:30",
       since: "01/10/2026",
