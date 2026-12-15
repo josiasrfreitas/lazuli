@@ -23,9 +23,10 @@ void it("names enrollment in the title and column and keeps exclusions local", (
 async function readPlan(question: string, query: Record<string, JsonValue>): Promise<JsonValue[]> {
   const store = memoryChatStore();
   const reads: JsonValue[] = [];
-  store.dataset = async (_, raw) => {
+  store.dataset = (scope, raw) => {
+    assert.equal(scope.staffUser, identity.staffUser);
     reads.push(raw);
-    return { status: "error" };
+    return Promise.resolve({ status: "error" });
   };
   store.readTool = async (read) =>
     read({

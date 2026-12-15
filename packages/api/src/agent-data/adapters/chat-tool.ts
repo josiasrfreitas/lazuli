@@ -179,7 +179,7 @@ const period = {
     closed({ from: text, to: text }),
     closed(
       {
-        semester: { ...text, pattern: "^(atual|último|[0-9]{4}\\.[12])$" },
+        semester: { ...text, pattern: "^(atual|último|[0-9]{4}[.][12])$" },
         closedMonths: { type: "boolean" },
       },
       ["semester"],
@@ -201,6 +201,14 @@ const renewalFilter = closed({
   operator: choices(["eq"]),
   value: choices(renewalStatuses),
 });
+// Reuse the allowlists across grouping, sorting and expression operands within the provider budget.
+const axis = { $ref: "#/$defs/axis" };
+const metric = { $ref: "#/$defs/metric" };
+const node = { $ref: "#/$defs/node" };
+const sort = closed({
+  column: { anyOf: [axis, metric] },
+  direction: choices(["asc", "desc"]),
+});
 export function chatSchema(
   access: StaffUser | undefined,
   items: readonly CatalogEntry[],
@@ -211,14 +219,6 @@ export function chatSchema(
   const metrics = fields.map((metric) => metric.name);
   const names: string[] = axes.map((axis) => axis.name);
   names.push(...pathsFor(names));
-  // Reuse the allowlists across grouping, sorting and expression operands within the provider budget.
-  const axis = { $ref: "#/$defs/axis" };
-  const metric = { $ref: "#/$defs/metric" };
-  const node = { $ref: "#/$defs/node" };
-  const sort = closed({
-    column: { anyOf: [axis, metric] },
-    direction: choices(["asc", "desc"]),
-  });
   const input = closed(
     {
       facts: { type: "array", items: choices(sources.map((source) => source.name)) },
