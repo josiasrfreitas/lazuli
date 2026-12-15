@@ -97,6 +97,16 @@ function Sent({ documents, selection }: StageProps): ReactElement {
   );
 }
 
+function focusRow(dialog: Element | null | undefined, id: string): void {
+  requestAnimationFrame(() => {
+    if (globalThis.document.activeElement !== globalThis.document.body) return;
+    const row = `[data-document="${CSS.escape(id)}"]`;
+    dialog
+      ?.querySelector<HTMLElement>(`${row} button:not(:disabled)`)
+      ?.focus({ preventScroll: true });
+  });
+}
+
 /**
  * A file takes the place of the form while it is cropped or checked, inside the same modal. Going
  * back, or Esc, leaves only this view: the form is still there with everything that was typed.
@@ -104,7 +114,12 @@ function Sent({ documents, selection }: StageProps): ReactElement {
 export function DocumentStage({ documents, selection }: StageProps): ReactElement {
   const back = useRef<HTMLButtonElement>(null);
   const { document, file } = selection;
-  useEffect(() => back.current?.focus({ preventScroll: true }), [document.id]);
+  useEffect(() => {
+    const dialog = back.current?.closest('[data-slot="dialog-content"]');
+    back.current?.focus({ preventScroll: true });
+    // Leaving gives the focus back to the line of this document, not to the page.
+    return () => focusRow(dialog, document.id);
+  }, [document.id]);
   return (
     <section aria-label={document.title} className={`${styles.stage} ${motion.enter}`}>
       <header className={styles.head}>

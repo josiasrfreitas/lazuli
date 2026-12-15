@@ -282,7 +282,11 @@ function DocumentRow({ row, documents }: RowProps): ReactElement {
   const status = rowStatus(file);
   const moving = [extra && motion.enter, status === "sending" && motion.sending];
   return (
-    <li className={[styles.item, ...moving].filter(Boolean).join(" ")} data-status={status}>
+    <li
+      className={[styles.item, ...moving].filter(Boolean).join(" ")}
+      data-document={document.id}
+      data-status={status}
+    >
       <span className={styles.icon}>
         {file ? (
           <Check aria-hidden="true" className={`size-4 ${motion.pop}`} />
