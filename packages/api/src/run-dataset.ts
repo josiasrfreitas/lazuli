@@ -58,7 +58,10 @@ export async function runDataset(session: Session, input: JsonValue): Promise<Ca
           onAggregate: session.onAggregate,
         });
         const excludedStudents =
-          request.measures.includes("matricula.ativos") &&
+          request.measures.length === 1 &&
+          request.measures[0] === "matricula.ativos" &&
+          request.filters.length === 0 &&
+          rows.length <= request.limit &&
           !request.period &&
           validateFacts(session, { dataset: "recebiveis", measures: ["aluno.total"], groupBy: [] })
             ? await countExcludedStudents({ db: tx.$kysely, today, request })

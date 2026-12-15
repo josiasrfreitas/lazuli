@@ -509,6 +509,22 @@ void it("keeps the chat billing alias and restricts mixed student results to mat
 
 void it("rejects mixed filtered scalars and keeps a zero finance total and empty grouped result", async () => {
   const { orders } = await seed();
+  for (const filter of [
+    overdue,
+    { column: "pagador", operator: "eq", value: orders[0]!.payerId },
+    { column: "tipo_cobranca", operator: "eq", value: "MATERIAL" },
+  ]) {
+    const scoped = await run(
+      {
+        dataset: "recebiveis",
+        measures: ["parcela.parcelas", "matricula.ativos"],
+        groupBy: ["aluno"],
+        filters: [filter],
+      },
+      new Date("2020-07-01T12:00:00Z"),
+    );
+    assert.equal(scoped.analysis?.excludedStudents, undefined, filter.column);
+  }
   const paid = {
     ...debt,
     filters: [
