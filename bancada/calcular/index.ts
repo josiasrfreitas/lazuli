@@ -1,10 +1,11 @@
+import { sqlUnits, label, type Units } from "./units.js";
 import type { Calcular, Column, Engine, Result, Row } from "../chat/contract.js";
 import { Workspace } from "./workspace.js";
 import { steps, guide } from "./steps.js";
 
 export function description(engine: Engine) {
   return (
-    "Calcule apenas sobre resultados completos já lidos (ids em ordem, ex. [r1,r2]). Preserve unidades e filtros. Cents são centavos (divida por 100 para reais). " +
+    "Calcule apenas sobre resultados completos já lidos (ids em ordem, ex. [r1,r2]). Preserve unidades e filtros. Valores _reais já estão em reais. Não divida por 100. Mantenha o sufixo _reais em somas e médias. Apenas Cents ou _centavos estão em centavos. " +
     (engine === "sql"
       ? "SQLite SELECT ou WITH sobre r1, r2 etc. sem ponto e vírgula. Use AS nome para expressões, nomes únicos simples, aspas duplas em colunas com ponto. Use ROUND e 100.0 em divisões. Para juntar totais de populações diferentes agregue cada um antes de CROSS JOIN. Para pivot use SUM(CASE WHEN ... THEN ... ELSE 0 END)."
       : guide)
@@ -61,6 +62,7 @@ export const calcular: Calcular = async (input, results, engine) => {
       );
     return { ...t, name: id };
   });
+  let known: Units;
   let rows: Row[],
     names: string[],
     descriptions = new Map<string, string>();
@@ -90,10 +92,11 @@ export const calcular: Calcular = async (input, results, engine) => {
             .slice(0, 1500),
       );
     if (result.truncated) throw Error("Resultado grande demais. Agrupe ou restrinja o período.");
+    known = sqlUnits(input.sql, tables);
     rows = result.rows;
     names = result.columns;
   } else {
-    ({ rows, names, descriptions } = steps(input.steps, tables));
+    ({ rows, names, descriptions, known } = steps(input.steps, tables));
   }
   const columns = infer(
     rows,
@@ -103,10 +106,12 @@ export const calcular: Calcular = async (input, results, engine) => {
   for (const c of columns) if (descriptions.has(c.name)) c.description = descriptions.get(c.name)!;
   return {
     name: "calcular",
-    columns,
-    rows,
+    ...label(columns, rows, known),
     total: rows.length,
     cut: false,
-    filters: Object.fromEntries(tables.map((t) => [t.name, t.filters])),
+    filters: {
+      ...Object.fromEntries(tables.map((t) => [t.name, t.filters])),
+      ...(descriptions.size ? { pivo: Object.fromEntries(descriptions) } : {}),
+    },
   };
 };

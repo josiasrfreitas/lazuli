@@ -215,3 +215,19 @@ for (const engine of ["sql", "steps"] as const) {
     assert.deepEqual(result.rows, [{ mes: "2026-12", ausentes: 3, aulas: 12, pct: 25 }]);
   });
 }
+for (const engine of ["sql", "steps"] as const) {
+  test(engine + " preserva reais ao renomear e não converte duas vezes", async () => {
+    const d = fixture([{ saldo_reais: 10000 }, { saldo_reais: 120 }]);
+    const r = await calcular(
+      {
+        ids: ["r1"],
+        sql: "SELECT SUM(saldo_reais) AS total FROM r1",
+        steps: [{ op: "group", metrics: { total: "sum:saldo_reais" } }],
+      },
+      d,
+      engine,
+    );
+    assert.deepEqual(r.rows, [{ total_reais: 10120 }]);
+    assert.equal(r.columns[0]!.unit, "reais");
+  });
+}

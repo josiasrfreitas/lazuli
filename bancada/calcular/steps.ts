@@ -1,3 +1,4 @@
+import { metricUnit, units } from "./units.js";
 // Generalização dos passos de chat-compoe (#424) para as linhas de consultar.
 import type { Cell, Result, Row } from "../chat/contract.js";
 export const guide =
@@ -80,6 +81,7 @@ export function steps(raw: unknown, tables: Result[]) {
   );
   const descriptions = new Map<string, string>();
   const first = tables[0]!;
+  const known = units(first.columns);
   let names = first.columns.map((c) => c.name);
   let rows = first.rows.map((row) => pick(row, names));
   function source(id: string) {
@@ -201,6 +203,8 @@ export function steps(raw: unknown, tables: Result[]) {
           });
       }
       rows = joined;
+      const rightUnits = units(right.columns);
+      for (const [name, out] of extras) known.set(out, rightUnits.get(name));
       names = names.concat(extras.map((pair) => pair[1]));
     } else if (op === "totals" || op === "group") {
       const totals = op === "totals";
@@ -225,6 +229,16 @@ export function steps(raw: unknown, tables: Result[]) {
         ...pick(g[0] ?? {}, by),
         ...Object.fromEntries(metrics.map(([name, fn]) => [name, fn(g)])),
       }));
+      const next = Object.entries(s.metrics).map(([name, spec]) => {
+        const [id, ...parts] = (spec as string).split(":");
+        return [
+          name,
+          totals
+            ? metricUnit(parts.join(":"), units(source(id!).columns))
+            : metricUnit(spec as string, known),
+        ] as const;
+      });
+      for (const [name, unit] of next) known.set(name, unit);
       names = by.concat(metrics.map((m) => m[0]));
     } else if (op === "pivot") {
       const by = columns(s.by ?? []);
@@ -246,6 +260,7 @@ export function steps(raw: unknown, tables: Result[]) {
           ]),
         ),
       }));
+      for (const alias of aliases) known.set(alias, metricUnit(s.metric, known));
       names = by.concat(aliases);
       // Return labels separately so that pivot columns are reusable as identifiers.
       for (let j = 0; j < labels.length; j++) descriptions.set(aliases[j]!, String(labels[j]));
@@ -283,6 +298,15 @@ export function steps(raw: unknown, tables: Result[]) {
       check(safe(out) && !names.includes(out), "Escolha as com nome novo.");
       if ((op !== "share" || s.base !== undefined) && s.base !== "@prev") columns([s.base]);
       const by = columns(s.by ?? []);
+      if (
+        s.base &&
+        s.base !== "@prev" &&
+        known.get(c) &&
+        known.get(s.base) &&
+        known.get(c) !== known.get(s.base)
+      )
+        throw Error("Compare medidas da mesma unidade.");
+      known.set(out, op === "diff" ? known.get(c) : "%");
       const computed = new Map<Row, Cell>();
       for (const group of grouped(rows, by)) {
         const total =
@@ -317,5 +341,5 @@ export function steps(raw: unknown, tables: Result[]) {
       "Nomes de saída repetidos ou mais de 256 colunas. Renomeie as métricas.",
     );
   }
-  return { rows, names, descriptions };
+  return { rows, names, descriptions, known };
 }
