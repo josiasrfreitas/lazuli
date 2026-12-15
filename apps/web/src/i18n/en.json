@@ -7730,7 +7730,7 @@
   "blocksHalfEmpty": "Up to half full",
   "blocksFreeSeats": "Seats free today",
   "blocksRegularClassesIn": "Classes in {0}",
-  "blocksSeatsTaken": "{0} of {1} seats",
+  "blocksSeatsTaken": "{0} of {1} seats taken",
   "blocksNoCurrentSemester": "No semester is running today, so no class has an occupancy to show.",
   "blocksNoClassesNow": "There is no active regular class this semester yet.",
   "blocksAllClassesFull": "Every regular class of the semester is full.",

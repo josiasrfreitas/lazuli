@@ -7730,7 +7730,7 @@
   "blocksHalfEmpty": "Até metade cheias",
   "blocksFreeSeats": "Vagas livres hoje",
   "blocksRegularClassesIn": "Turmas em {0}",
-  "blocksSeatsTaken": "{0} de {1} vagas",
+  "blocksSeatsTaken": "{0} de {1} lugares ocupados",
   "blocksNoCurrentSemester": "Não há semestre em andamento hoje, então nenhuma turma tem lotação para mostrar.",
   "blocksNoClassesNow": "Ainda não há turma regular ativa neste semestre.",
   "blocksAllClassesFull": "Todas as turmas regulares do semestre estão cheias.",
