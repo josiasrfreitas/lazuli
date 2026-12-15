@@ -60,7 +60,7 @@ void it("uses consultar, caches instructions, renders the local reference and ch
   assert.match(requests[0] ?? "", /"cache_control":\{"type":"ephemeral"/u);
   assert.match(requests[0] ?? "", /"properties":\{"pedido":/u);
   assert.match(requests[1] ?? "", /resultados/u);
-  assert.match(requests[1] ?? "", /"tools"/u);
+  assert.match(requests[1] ?? "", /"name":"compor"/u);
   assert.doesNotMatch(requests.join("") + stream, /private-fixture-signature/u);
   assert.match(stream, /"data-blocks"/u);
   assert.ok(record);
