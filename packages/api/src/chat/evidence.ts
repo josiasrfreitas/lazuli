@@ -55,7 +55,11 @@ export function evidenceFor(
         name,
         label,
         unit,
-        scope: scope(name),
+        scope:
+          request.filters.some((filter) => filter.value === "OVERDUE") &&
+          name.startsWith("parcela.")
+            ? "vencimentos em atraso"
+            : scope(name),
       })),
       ...(analysis?.formulas ?? []).map(({ name, formula, unit }) => ({
         name,
@@ -77,17 +81,13 @@ export function evidenceFor(
   };
 }
 
-export const RESULT_BYTES = 4000;
-export function fitEvidence(value: Evidence, bytes = RESULT_BYTES): Evidence {
-  const fitted = { ...value, rows: [] as Row[], omitted: value.omitted + value.rows.length };
-  let remaining = bytes - Buffer.byteLength(JSON.stringify(fitted));
-  for (const row of value.rows) {
-    remaining -= Buffer.byteLength(JSON.stringify(row)) + 1;
-    if (remaining < 0) break;
-    fitted.rows.push(row);
-    fitted.omitted--;
-  }
-  return fitted;
+// Includes escaping for JSON embedded in the provider's user message.
+export const RESULT_BYTES = 32_000;
+export function completeReadings(readings: Reading[]): boolean {
+  const size = Buffer.byteLength(
+    JSON.stringify(JSON.stringify(readings.map((reading) => reading.evidence))),
+  );
+  return size <= RESULT_BYTES;
 }
 
 export function historyEvidence(messages: ModelMessage[]): Evidence[] {
@@ -122,12 +122,16 @@ function cut(request: Evidence["request"]): string {
       request.groupBy.toSorted(),
       request.period,
       request.filters,
+      request.sort,
+      request.limit,
     ]);
   return JSON.stringify({
     axes: request.groupBy.map(canonical).toSorted(),
     period: request.period ? calendarMonths(request.period) : null,
     filters: request.filters.toSorted((left, right) => left.column.localeCompare(right.column)),
     expressions: request.expressions,
+    sort: request.sort,
+    limit: request.limit,
   });
 }
 export function alreadyShown(next: Evidence, previous: Evidence[]): boolean {

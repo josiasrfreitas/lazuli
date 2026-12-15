@@ -1027,3 +1027,53 @@ void it("reviews a ready-made aggregate with facts, remembers the selected cut a
   assert.doesNotMatch(await send(), /data-catalog/u);
   assert.match(await send(), /data-catalog/u);
 });
+
+void it("invalidates six summaries even after the originating query has left history", async () => {
+  const { historyMessages } = await import("../../src/chat/history.js");
+  const summaries = Array.from({ length: 6 }, () => [
+    { role: "ASSISTANT", text: "Previsto R$ 789." },
+    { role: "USER", text: "Resumo" },
+  ]).flat();
+  const access = chatAccessFor(SYSTEM_ADMIN, "operations");
+  assert.deepEqual(historyMessages(summaries, access), []);
+  const rows = summaries.map((row) => ({
+    ...row,
+    session: { role: SYSTEM_ADMIN.role, simulatedProfile: "dev" },
+  }));
+  assert.deepEqual(historyMessages(rows, access), []);
+  assert.equal(historyMessages(rows, SYSTEM_ADMIN).length, 12);
+  assert.deepEqual(historyMessages(rows, chatAccessFor(SYSTEM_ADMIN, "admin")), []);
+});
+
+void it("delivers all 500 groups or requests refinement before sending the review", async () => {
+  for (const size of [1, 200]) {
+    const store = memoryChatStore();
+    store.dataset = async ({ staffUser }, raw) => {
+      const { projectFacts, validateFacts } = await import("../../src/agent-data/index.js");
+      const request = validateFacts({ staffUser, client: "chat" }, raw)!;
+      return projectFacts(
+        request,
+        Array.from({ length: 500 }, (_entry, index) => ({
+          estagio: "Etapa " + String(index).padStart(size, "0"),
+          "parcela.previsto": index + 1,
+        })),
+      );
+    };
+    const model = scriptedChatModel([
+      datasetStep({ groupBy: ["estagio"], measures: ["parcela.previsto"] }, USAGE),
+      textStep("Confira os valores.", USAGE),
+    ]);
+    const response = await memoryResponder({ createModel: () => model }, store)(
+      systemAdminContext(),
+      chatRequest({ question: QUESTION }),
+    );
+    const body = await response.text();
+    if (size === 1) {
+      assert.equal(model.doStreamCalls.length, 2);
+      assert.match(JSON.stringify(model.doStreamCalls[1]?.prompt), /500/u);
+    } else {
+      assert.equal(model.doStreamCalls.length, 1);
+      assert.match(body, /menos grupos/u);
+    }
+  }
+});

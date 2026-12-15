@@ -418,14 +418,14 @@ void it("rejects teacher grants while allowing staff usage and enforces the mont
     assert.ok(reduced.amounts && reduced.amounts.week.limitUsd > initial.amounts.week.limitUsd);
     await db.user.update({ where: { id: otherAdmin.id }, data: { isEnabled: true } });
     const body = { question: QUESTION };
-    await admin.chat.saveSettings({ ...values, overridePoolUsd: 1 });
+    await admin.chat.saveSettings({ ...values, overridePoolUsd: 2 });
     await ask({
       steps: [textStep("Certo.", ANSWER_STEP_USAGE)],
       body: { ...body, modelId: "gpt-6.2-sol" },
     });
     const [spent] = await waitForUsage(1);
     // Seed prior spend independently of a single answer's token ceiling.
-    await db.chatUsage.update({ where: { id: spent!.id }, data: { uncertainUsd: 1 } });
+    await db.chatUsage.update({ where: { id: spent!.id }, data: { uncertainUsd: 2 } });
     const response = await createChatResponder({
       isConfigured: () => true,
       createModel: () => scriptedChatModel([]),
@@ -485,7 +485,7 @@ void it("counts the running answer and keeps the first step when the second thro
       calls += 1;
       const [row] = await usageRows();
       const usage = await createCaller(context).chat.readSettings();
-      assert.equal(Number(row?.reservedUsd), calls === 1 ? 0.02575 : 0.0206);
+      assert.equal(Number(row?.reservedUsd), calls === 1 ? 0.06325 : 0.0506);
       snapshots.push([
         row?.status,
         row?.inputTokens,
@@ -503,22 +503,22 @@ void it("counts the running answer and keeps the first step when the second thro
   await readUiChunks(response);
   const [row] = await waitForUsage(1);
   assert.deepEqual(snapshots, [
-    ["running", 0, 0, 0.02575],
-    ["running", 120, 30, 0.0206 + 0.000027],
+    ["running", 0, 0, 0.06325],
+    ["running", 120, 30, 0.0506 + 0.000027],
   ]);
   assert.equal(Number(row?.reservedUsd), 0);
-  assert.equal(Number(row?.uncertainUsd), 0.00515);
+  assert.equal(Number(row?.uncertainUsd), 0.01265);
   assert.equal(row?.modelRequests, 2);
   assert.deepEqual([row?.status, row?.inputTokens, row?.outputTokens], ["failed", 120, 30]);
 });
 
-void it("admits only one of two concurrent Luna answers under a three-cent school cap", async () => {
+void it("admits only one of two concurrent Luna answers under a seven-cent school cap", async () => {
   const where = { id: "singleton" };
   const previous = await db.chatSettings.findUnique({ where });
   try {
     await createCaller(context).chat.saveSettings({
       ...DEFAULT_CHAT_SETTINGS,
-      monthlyPoolUsd: 0.03,
+      monthlyPoolUsd: 0.07,
       overrideMonth: null,
       overridePoolUsd: null,
     });
@@ -533,7 +533,7 @@ void it("admits only one of two concurrent Luna answers under a three-cent schoo
     assert.equal(rows.length, 1);
     assert.equal(rows[0]?.inputTokens, 10_000);
     // A settled 10k-token step alone leaves room for another reservation.
-    await db.chatUsage.update({ where: { id: rows[0].id }, data: { uncertainUsd: 0.004 } });
+    await db.chatUsage.update({ where: { id: rows[0].id }, data: { uncertainUsd: 0.007 } });
     const blocked = await send();
     assert.equal(blocked.status, 429);
     assert.equal(await db.chatSession.count({ where: { staffUserId: systemAdmin.id } }), 1);
@@ -639,9 +639,9 @@ void it("sanitizes a provider HTTP 200 dropped after a text delta and settles un
   const [row] = await waitForUsage(1);
   assert.equal(row?.status, "failed");
   assert.equal(Number(row?.reservedUsd), 0);
-  assert.equal(Number(row?.uncertainUsd), 0.00515);
+  assert.equal(Number(row?.uncertainUsd), 0.01265);
   const settings = await createCaller(context).chat.readSettings();
-  assert.equal(settings.amounts.week.estimatedCostUsd, 0.00515);
+  assert.equal(settings.amounts.week.estimatedCostUsd, 0.01265);
 });
 
 void it("records missing token usage as uncertain on an otherwise completed response", async (test) => {
@@ -661,7 +661,7 @@ void it("records missing token usage as uncertain on an otherwise completed resp
   await ask({ steps: [{ ...step, stream }], body: { question: QUESTION } });
   const [row] = await waitForUsage(1);
   assert.equal(row?.status, "finished");
-  assert.equal(Number(row?.uncertainUsd), 0.00515);
+  assert.equal(Number(row?.uncertainUsd), 0.01265);
   assert.deepEqual(info.mock.calls.at(-1)?.arguments[0], {
     refused_tool_calls: 0,
     dropped_blocks: 0,
@@ -824,7 +824,7 @@ void it("shares the annual aggregate over HTTP and audits only the request struc
   assert.ok(output);
   assert.match(output, /"rowCount":1/u);
   assert.match(output, /"rows":\[\{"ano":2026/u);
-  assert.ok(requests.every((body) => Buffer.byteLength(body) <= 36_000));
+  assert.ok(requests.every((body) => Buffer.byteLength(body) <= 96_000));
   const [usage] = await waitForUsage(1);
   const saved = await db.chatMessage.findUniqueOrThrow({
     where: { id: usage!.messageId },
@@ -863,7 +863,7 @@ void it("settles impossible HTTP usage as a failed step with zero reservation", 
         [row.status, row.inputTokens, row.outputTokens, row.modelRequests],
         ["failed", 0, 0, 1],
       );
-      assert.equal(Number(row.uncertainUsd), 0.00515);
+      assert.equal(Number(row.uncertainUsd), 0.01265);
       assert.equal(Number(row.reservedUsd), 0);
     }
   }

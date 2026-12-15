@@ -1,12 +1,6 @@
 import type { Block } from "../agent-data/index.js";
 import { z } from "zod";
-import {
-  RESULT_BYTES,
-  alreadyShown,
-  fitEvidence,
-  type Evidence,
-  type Reading,
-} from "./evidence.js";
+import { alreadyShown, type Evidence, type Reading } from "./evidence.js";
 import type { Writer } from "./tools.js";
 
 const decision = z.object({
@@ -117,7 +111,7 @@ export function reviewMessage(readings: Reading[]): string {
     resultados: readings.map(({ evidence }, index) => ({
       id: String(index + 1),
       rowCount: evidence.rows.length + evidence.omitted + evidence.withheld,
-      ...fitEvidence(evidence, Math.floor(RESULT_BYTES / readings.length)),
+      ...evidence,
     })),
   });
 }
@@ -146,16 +140,14 @@ function selectReadings(
       selected.push(reading);
       previous.push(evidence);
     }
-    audit.input.evidence = JSON.stringify(fitEvidence(evidence));
+    audit.input.evidence = JSON.stringify(evidence);
   }
   return selected;
 }
 export function publishAnalysis(review: Review, raw: string): string {
   const { writer, history, readings } = review;
   const parsed = parse(raw);
-  const current = readings.map(({ evidence }) =>
-    fitEvidence(evidence, Math.floor(RESULT_BYTES / readings.length)),
-  );
+  const current = readings.map(({ evidence }) => evidence);
   let text = parsed ? grounded(parsed.text, [...current, ...history]) : "";
   const selected = selectReadings(review, {
     show: text && parsed ? parsed.show : [String(readings.length)],

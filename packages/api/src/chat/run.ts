@@ -1,5 +1,5 @@
 import { publishAnalysis, reviewMessage, grounded } from "./analysis.js";
-import { alreadyShown, fitEvidence, historyEvidence, type Evidence } from "./evidence.js";
+import { alreadyShown, completeReadings, historyEvidence, type Evidence } from "./evidence.js";
 import { createServiceLogger } from "@lazuli/logging";
 import {
   type ModelMessage,
@@ -98,6 +98,7 @@ export function streamChatAnswer(run: ChatRun): Response {
 }
 
 async function writeAnswer(run: ChatRun, writer: Writer): Promise<void> {
+  const signal = AbortSignal.timeout(ANSWER_TIMEOUT_MS);
   const { totals, record } = recorder(run);
   const counts = new ProtectionCounts();
   const plan = datasetPlan(run);
@@ -110,7 +111,8 @@ async function writeAnswer(run: ChatRun, writer: Writer): Promise<void> {
       .readTool((tx) => schoolDates(tx, { access: run.access, today: run.today }))
       .catch(() => null);
     if (dates) plan.dates = dates;
-    await generateAnswer(run, { writer, totals, record, plan, counts, history });
+    signal.throwIfAborted();
+    await generateAnswer(run, { signal, writer, totals, record, plan, counts, history });
 
     writer.write({ type: "finish" });
   } catch {
@@ -127,8 +129,10 @@ async function writeAnswer(run: ChatRun, writer: Writer): Promise<void> {
   }
 }
 
-type Generation = ReturnType<typeof recorder> &
-  Pick<Drawing, "writer" | "plan" | "history" | "counts">;
+type Generation = ReturnType<typeof recorder> & { signal: AbortSignal } & Pick<
+    Drawing,
+    "writer" | "plan" | "history" | "counts"
+  >;
 function provider(
   run: ChatRun,
   context: Generation &
@@ -146,7 +150,7 @@ function provider(
 
   const instructions = chatInstructions(run.today, { client, plan });
   const model = guardProvider(run.model, counts);
-  const signal = AbortSignal.timeout(ANSWER_TIMEOUT_MS);
+  const signal = context.signal;
 
   // Each invocation shares the same timeout and provider guard.
   return (messages: ModelMessage[], repair: boolean) => {
@@ -196,6 +200,15 @@ async function generateAnswer(run: ChatRun, context: Generation): Promise<void> 
     await consume(result.stream, drawing);
     if (plan.rejected && totals.modelRequests < MAX_MODEL_REQUESTS)
       return reformulate({ ...drawing, messages, calls: totals.toolCalls }, generate);
+    if (!completeReadings(readings)) {
+      totals.text =
+        "Há dados demais para analisar de uma vez. Escolha menos grupos ou indique um limite.";
+      writer.write({ type: "text-start", id: "limit" });
+      writer.write({ type: "text-delta", id: "limit", delta: totals.text });
+      writer.write({ type: "text-end", id: "limit" });
+      await record("stop");
+      return;
+    }
     if (readings.length > 0) {
       if (readings.length > before && totals.modelRequests < MAX_MODEL_REQUESTS) {
         ids.length = 0;
@@ -413,7 +426,7 @@ function publishBlocks(drawing: Drawing, blocks: Block[]): string {
   const reading = plan.readings?.[0];
   if (reading?.fixed) {
     const { fixed, result, evidence, audit } = reading;
-    filterHistoryText(blocks, [...history, fitEvidence(evidence)]);
+    filterHistoryText(blocks, [...history, evidence]);
     if (!blocks.some((block) => block.type === "text"))
       blocks.unshift({
         type: "text",
@@ -427,7 +440,7 @@ function publishBlocks(drawing: Drawing, blocks: Block[]): string {
         drawing,
       );
     evidence.displayed = blocks.some((block) => block.type !== "text");
-    audit.input.evidence = JSON.stringify(fitEvidence(evidence));
+    audit.input.evidence = JSON.stringify(evidence);
     writer.write({
       type: "data-catalog",
       id: "1",

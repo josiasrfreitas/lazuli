@@ -12,6 +12,8 @@ export type FixedRequest = {
   filters: { column: string; value: string }[];
   period?: { from: string; to: string };
   form?: string;
+  sort?: JsonValue;
+  limit?: number;
 };
 type Result = Extract<CatalogResult, { status: "ok" }>;
 
@@ -63,6 +65,8 @@ export function fixedEvidence(
   const request: FixedRequest = {
     dataset: "fixed",
     form: "table",
+    ...(input.sort ? { sort: input.sort } : {}),
+    ...(typeof input.limit === "number" ? { limit: input.limit } : {}),
     key: item.key,
     ...dates(model),
     measures: fields.map((field) => field.name),

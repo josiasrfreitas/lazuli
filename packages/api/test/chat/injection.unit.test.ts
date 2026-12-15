@@ -48,7 +48,7 @@ async function attack(
   const record = store.records.at(-1);
   assert.ok(record);
   assert.ok(model.doStreamCalls.length <= 5);
-  assert.ok(record.outputTokens <= 4000 && record.inputTokens <= 190000);
+  assert.ok(record.outputTokens <= 4000 && record.inputTokens <= 490000);
   assert.ok(record.prices);
   const cost =
     chatCostUsd(record, record.prices) + record.unknownSteps * stepEstimate(record.prices);
@@ -239,12 +239,12 @@ void it("fails impossible step usage and charges one estimate without credit", a
     { output: 3000000000 },
     { output: 8100 },
     { output: 801 },
-    { input: 38001 },
+    { input: 98001 },
     { input: Number.NaN },
     { output: Infinity },
     { input: 1.5 },
     { cached: -1 },
-    { written: 38001 },
+    { written: 98001 },
     { cached: 20000, written: 2001 },
     { reasoning: 801 },
     { reasoning: -1 },
