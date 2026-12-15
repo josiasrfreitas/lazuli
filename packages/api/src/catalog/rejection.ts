@@ -1,5 +1,6 @@
 import { MAX_DIMENSIONS, MAX_GROUPS } from "./datasets/receivables.js";
 const reasons = {
+  unknown_value: "Escolha um dos valores disponíveis na escola.",
   invalid_measure:
     "Medida desconhecida ou incompatível com os fatos. Use as medidas listadas para os fatos escolhidos.",
   group_limit: `Use até ${MAX_DIMENSIONS} eixos e um limite de até ${MAX_GROUPS} grupos.`,

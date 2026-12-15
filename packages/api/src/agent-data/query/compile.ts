@@ -1,3 +1,4 @@
+import { predicate } from "./filter.js";
 import { firstDay, lastDay } from "../semantic/period.js";
 import { sql, type RawBuilder } from "kysely";
 import type { Row } from "../../catalog/definition.js";
@@ -16,7 +17,9 @@ import { canonical, type FactRequest } from "./request.js";
 import { selectedFacts, isSnapshot } from "./plan.js";
 import { calculations } from "./calculations.js";
 export type OnAggregate = (fields: { axes: string[]; measures: string[] }) => void;
-type Scope = Omit<FactScope, "request"> & { request: FactRequest };
+type Scope = Omit<FactScope, "request"> & {
+  request: FactRequest;
+};
 const personIds = new Map([
   ["professor", sql<string>`attributes.professor_id`],
   ["pagador_contrato", sql<string>`contract_payer.id`],
@@ -46,24 +49,30 @@ function relationshipDay(fact: Fact): RawBuilder<Date> {
 
 function aggregate(
   fact: Fact,
-  scope: Scope & { partials: NonNullable<ReturnType<typeof calculations>>["partials"] },
+  scope: Scope & {
+    predicates?: RawBuilder<unknown>[];
+    probe?: FactRequest;
+    partials: NonNullable<ReturnType<typeof calculations>>["partials"];
+  },
 ): RawBuilder<Row> {
   const { request } = scope;
-  const dimensions = factGroups(fact, request);
+  const dimensions = factGroups(fact, scope.probe ?? request);
   const columns = [...dimensions].map(
     ([name, expression]) => sql`${expression} as ${sql.id(name)}`,
   );
-  const projection = fact.measures
-    .filter((item) => request.measures.includes(item.name))
-    .map((item) => sql`${item.expression} as ${sql.id(item.name)}`);
+  const projection = scope.probe
+    ? []
+    : fact.measures
+        .filter((item) => request.measures.includes(item.name))
+        .map((item) => sql`${item.expression} as ${sql.id(item.name)}`);
   for (const part of scope.partials) {
     if (fact.measures.some((metric) => metric.name === part.measure.name))
       projection.push(sql`${part.expression} as ${sql.id(part.name)}`);
   }
   // Keep snapshot positions server-side to account for filters, entity joins and limits.
-  if (fact.name === "pendencia")
+  if (!scope.probe && fact.name === "pendencia")
     projection.push(sql`string_agg(event.position::text,',') as _positions`);
-  const where = [sql`true`];
+  const where = [sql`true`, ...(scope.predicates ?? [])];
   const status = request.filters.find((filter) => filter.column === "situacao_rematricula");
   if (status && fact.name === "rematricula")
     where.push(sql`event.situacao_rematricula=${status.value}`);
@@ -93,10 +102,20 @@ export async function readFacts(
   const sources = selectedFacts(request);
   const plan = calculations(request);
   if (!plan) throw new Error("Invalid expressions");
-  const tables = sources.map(
-    (fact) =>
-      sql`(${aggregate(fact, { ...scope, partials: plan.partials })}) as ${sql.id(fact.name)}`,
-  );
+  const tables = [];
+  for (const fact of sources) {
+    const predicates = [];
+    for (const filter of request.axisFilters ?? []) {
+      const probe = { ...request, groupBy: [filter.column] };
+      const expression = factGroups(fact, probe).get(filter.column)!;
+      const domain = aggregate(fact, { ...scope, probe, partials: [] });
+      const { rows } = await domain.execute(db);
+      predicates.push(await predicate(db, filter, expression, rows));
+    }
+    tables.push(
+      sql`(${aggregate(fact, { ...scope, predicates, partials: plan.partials })}) as ${sql.id(fact.name)}`,
+    );
+  }
   let joined = tables[0]!;
   // Billing filters restrict the visible tuples to keys with matching charges.
   const join = request.filters.length > 0 ? sql`left join` : sql`full join`;
@@ -177,7 +196,11 @@ function needsEnrollment(fact: Fact): boolean {
 }
 
 function relationships(fact: Fact, request: FactRequest): ReturnType<typeof sql> {
-  const axes = new Set(request.groupBy.map((name) => canonical(name)));
+  const axes = new Set(
+    [...request.groupBy, ...(request.axisFilters ?? []).map((f) => f.column)].map((name) =>
+      canonical(name),
+    ),
+  );
   const derived = classAttributes.some((axis) => axes.has(axis.name));
   const day = relationshipDay(fact);
   const membership = fact.name === "rematricula" ? "campaign" : "event";

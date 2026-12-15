@@ -1,3 +1,4 @@
+import { AxisValueError } from "./agent-data/query/filter.js";
 import { labelClasses } from "./classes/read-labels.js";
 import { readPendingSnapshot } from "./dashboard/index.js";
 import type { DatabaseClient } from "@lazuli/db";
@@ -60,6 +61,7 @@ export async function runDataset(session: Session, input: JsonValue): Promise<Ca
         const excludedStudents =
           request.measures.length === 1 &&
           request.measures[0] === "matricula.ativos" &&
+          !request.axisFilters &&
           request.filters.length === 0 &&
           rows.length <= request.limit &&
           !request.period &&
@@ -80,7 +82,9 @@ export async function runDataset(session: Session, input: JsonValue): Promise<Ca
         authorized.delete(tx);
       }
     });
-  } catch {
+  } catch (error) {
+    if (error instanceof AxisValueError)
+      return { status: "invalid", code: "unknown_value", message: error.message };
     return { status: "error" };
   }
 }

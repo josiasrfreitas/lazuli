@@ -29,7 +29,7 @@ export function startAudit(input: JsonValue): ReadAudit {
     groupBy: request.groupBy,
     measures: request.measures,
     dataClasses: required,
-    filters: request.filters.map((entry) => entry.column),
+    filters: [...request.filters, ...(request.axisFilters ?? [])].map((entry) => entry.column),
     limit: request.limit,
     hasPeriod: Boolean(request.period),
     ...(request.sort ? { sort: request.sort } : {}),

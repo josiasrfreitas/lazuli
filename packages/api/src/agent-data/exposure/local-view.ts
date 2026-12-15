@@ -155,16 +155,30 @@ export function projectFacts(input: Projection, all: Row[]): CatalogResult {
   const metrics = input.measures.map((name) => measures.find((metric) => metric.name === name)!);
   const analysis = {
     ...(input.excludedStudents ? { excludedStudents: input.excludedStudents } : {}),
-    cuts: input.filters
-      .filter((filter) => !redundantCut(input, filter))
-      .map((filter) => {
-        if (filter.column === "situacao" && filter.value === "DUE_THIS_MONTH")
-          return "A vencer neste mês, sem vencidas";
-        if (filter.column === "pagador") return "pagador";
-        if (filter.column === "dias_abertos") return "Mais de " + filter.value + " dias em aberto";
-        if (filter.column === "vencimento_mes") return "Vencimento em " + filter.value;
-        return filter.value;
+    cuts: [
+      ...(input.axisFilters ?? []).map((filter) => {
+        const value = Array.isArray(filter.value)
+          ? filter.value.join(filter.operator === "between" ? " a " : ", ")
+          : String(filter.value);
+        return (
+          axisLabel(input, filter.column) +
+          " " +
+          (filter.operator === "not_in" ? "exceto " : "") +
+          value
+        );
       }),
+      ...input.filters
+        .filter((filter) => !redundantCut(input, filter))
+        .map((filter) => {
+          if (filter.column === "situacao" && filter.value === "DUE_THIS_MONTH")
+            return "A vencer neste mês, sem vencidas";
+          if (filter.column === "pagador") return "pagador";
+          if (filter.column === "dias_abertos")
+            return "Mais de " + filter.value + " dias em aberto";
+          if (filter.column === "vencimento_mes") return "Vencimento em " + filter.value;
+          return filter.value;
+        }),
+    ],
     ...(input.relationship ? { relationship: true } : {}),
     truncated: all.length > input.limit,
     ...(coverage ? { coverage } : {}),
@@ -217,6 +231,7 @@ function projectModel({
   formulas: { name: string }[];
 }): ReturnType<typeof modelView> {
   const safe =
+    !input.axisFilters &&
     input.filters.length === 0 &&
     !input.period &&
     !columns.some((column) => column.identifiesPerson);

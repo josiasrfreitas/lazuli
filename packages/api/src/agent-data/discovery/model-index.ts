@@ -81,6 +81,7 @@ export function factIndex(access: StaffUser): string {
     "Sem renda familiar ou salários dos pais. Esclareça o que contar e receita ambígua (prevista ou recebida) sem consulta.",
     "Alunos ativos por turma, trilha e estágio, mesmo sem turma: aluno.total. Vínculos: matricula.ativos. Rematrícula: rematricula.alunos, filtro situacao_rematricula.",
     "Valor específico: filters. Aulas sem registro é valor de grupo em pendencia.total (operator eq). Presenças: chamada.presencas, sem eixo para total no mês, mes para série mensal, semana para série semanal.",
+    "filters em qualquer eixo, mesmo fora de groupBy: eq, has, in/not_in [valores], between [início,fim].",
     "Priorize fatos e expressões. key fatos: " +
       sources
         .map((entry) => (entry.name === "parcela" ? "Parcela por vencimento" : entry.name))

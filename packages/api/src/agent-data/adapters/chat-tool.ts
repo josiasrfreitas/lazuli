@@ -14,7 +14,7 @@ import { validateFacts } from "../exposure/access.js";
 import { startAudit, type ReadAudit } from "../exposure/audit.js";
 import { available, fixedItems } from "../discovery/model-index.js";
 import { functions } from "../query/expressions/index.js";
-import { forms, paymentMethods, renewalStatuses } from "../query/request.js";
+import { forms, maxFilters, paymentMethods, renewalStatuses } from "../query/request.js";
 import { MAX_DIMENSIONS, MAX_GROUPS } from "../../catalog/datasets/receivables.js";
 
 const message = "Consulta indisponível.";
@@ -80,7 +80,10 @@ export async function executeChatDataset(
     if (result.status !== "error") record.outcome = "denied";
     if (result.status === "invalid" && result.code) {
       const issue = rejection(result.code);
-      return { forInterface: issue, forModel: { code: issue.code, message: issue.message } };
+      return {
+        forInterface: result.code === "unknown_value" ? result : issue,
+        forModel: { code: issue.code, message: issue.message },
+      };
     }
   } catch {
     // Keep the same external refusal even when storage fails.
@@ -251,10 +254,21 @@ export function chatSchema(
         ? {
             filters: {
               type: "array",
-              maxItems: 2,
+              maxItems: maxFilters,
               items: {
                 anyOf: [
                   ...pendingFilters(access),
+                  closed({
+                    column: axis,
+                    operator: choices(["eq", "in", "not_in", "between", "has"]),
+                    value: {
+                      anyOf: [
+                        text,
+                        { type: "number" },
+                        { type: "array", items: { anyOf: [text, { type: "number" }] } },
+                      ],
+                    },
+                  }),
                   ...(sources.some((entry) => entry.name === "rematricula") ? [renewalFilter] : []),
                   ...(sources.some((entry) => entry.name === "pagamento") ? [methodFilter] : []),
                   ...(sources.some((entry) => entry.name === "parcela") ? billingFilters : []),

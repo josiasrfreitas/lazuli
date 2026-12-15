@@ -20,7 +20,11 @@ export function classes(request: FactRequest): (typeof measures)[number]["requir
       ? "revenue-totals"
       : required;
   });
-  if (request.groupBy.some((name) => canonical(name) === "pagador_contrato"))
+  if (
+    [...request.groupBy, ...(request.axisFilters ?? []).map((f) => f.column)].some(
+      (name) => canonical(name) === "pagador_contrato",
+    )
+  )
     requiredClasses.push(contracts);
   return requiredClasses;
 }

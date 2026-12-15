@@ -11,6 +11,26 @@ export function supported(input: FactRequest): boolean {
   if (input.sort && !selected.includes(input.sort.column)) return false;
   const sources = selectedFacts(input);
   if (!matches(input.facts, sources)) return false;
+  for (const filter of input.axisFilters ?? []) {
+    const axis = canonical(filter.column);
+    if (!sources.every((source) => source.dimensions.some((field) => field.name === axis)))
+      return false;
+    if (axis === "situacao_rematricula" && filter.operator === "eq") return false;
+    if (
+      filter.operator === "between" &&
+      ![
+        "mes",
+        "ano",
+        "dia",
+        "semana",
+        "data_renovacao",
+        "semestre",
+        "semestre_turma",
+        "semestre_alvo",
+      ].includes(axis)
+    )
+      return false;
+  }
   if (input.filters.some((filter) => filter.column === "situacao_rematricula"))
     return (
       sources.length === 1 &&

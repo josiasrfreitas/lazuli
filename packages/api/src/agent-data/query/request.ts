@@ -32,7 +32,22 @@ export const forms = [
 ] as const;
 const measure = names(measures);
 const unique = (items: string[]): boolean => new Set(items).size === items.length;
-const maxFilters = 2;
+export const maxFilters = 6;
+const term = z.union([z.string().trim().min(1).max(180), z.number().finite()]);
+const axisFilter = z.union([
+  z.strictObject({ column: dimension, operator: z.enum(["eq", "has"]), value: term }),
+  z.strictObject({
+    column: dimension,
+    operator: z.enum(["in", "not_in"]),
+    value: z.array(term).min(1).max(50),
+  }),
+  z.strictObject({
+    column: dimension,
+    operator: z.literal("between"),
+    value: z.tuple([term, term]),
+  }),
+]);
+export type AxisFilter = z.output<typeof axisFilter>;
 export const renewalStatuses = ["Confirmou", "Não continua", "Pendente"] as const;
 const pendingFilter = z.union([
   z
@@ -91,6 +106,29 @@ const schoolDays = z
       }).success,
   );
 export const factPeriod = z.union([monthRange, schoolDays]);
+const legacyFilter = z.union([
+  receivables.filters,
+  pendingFilter,
+  z.strictObject({
+    column: z.literal("situacao_rematricula"),
+    operator: z.literal("eq"),
+    value: z.enum(renewalStatuses),
+  }),
+  z
+    .object({
+      column: z.literal("metodo"),
+      operator: z.literal("eq"),
+      value: z.enum(paymentMethods),
+    })
+    .strict(),
+  z
+    .object({
+      column: z.literal("tipo_cobranca"),
+      operator: z.literal("eq"),
+      value: z.literal("MATERIAL"),
+    })
+    .strict(),
+]);
 export const schema = z
   .object({
     facts: z.array(names(facts)).min(1).max(facts.length).refine(unique).optional(),
@@ -106,29 +144,7 @@ export const schema = z
     period: factPeriod.optional(),
     filters: z
       .array(
-        z.union([
-          receivables.filters,
-          pendingFilter,
-          z.strictObject({
-            column: z.literal("situacao_rematricula"),
-            operator: z.literal("eq"),
-            value: z.enum(renewalStatuses),
-          }),
-          z
-            .object({
-              column: z.literal("metodo"),
-              operator: z.literal("eq"),
-              value: z.enum(paymentMethods),
-            })
-            .strict(),
-          z
-            .object({
-              column: z.literal("tipo_cobranca"),
-              operator: z.literal("eq"),
-              value: z.literal("MATERIAL"),
-            })
-            .strict(),
-        ]),
+        z.union([legacyFilter, axisFilter.transform((axis) => ({ column: axis.column, axis }))]),
       )
       .max(maxFilters)
       .refine((items) => unique(items.map((item) => item.column)))
@@ -139,5 +155,14 @@ export const schema = z
       .optional(),
     limit: z.number().int().min(1).max(MAX_GROUPS).default(MAX_GROUPS),
   })
-  .strict();
+  .strict()
+  .transform(({ filters, ...rest }) => {
+    const axisFilters: AxisFilter[] = [];
+    const legacy: z.output<typeof legacyFilter>[] = [];
+    for (const item of filters) {
+      if ("axis" in item) axisFilters.push(item.axis);
+      else legacy.push(item);
+    }
+    return { ...rest, filters: legacy, ...(axisFilters.length ? { axisFilters } : {}) };
+  });
 export type FactRequest = z.output<typeof schema>;

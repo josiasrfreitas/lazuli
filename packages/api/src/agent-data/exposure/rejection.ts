@@ -1,7 +1,7 @@
 import { MAX_DIMENSIONS, MAX_GROUPS } from "../../catalog/datasets/receivables.js";
 import { validateFacts } from "./access.js";
 import { measures as knownMeasures } from "../semantic/facts/index.js";
-import { factPeriod } from "../query/request.js";
+import { canonical, factPeriod } from "../query/request.js";
 import { rejection } from "../../catalog/rejection.js";
 import type { JsonValue } from "../../catalog/definition.js";
 import { available } from "../discovery/model-index.js";
@@ -160,6 +160,14 @@ export function canReformulate(access: StaffUser, input: JsonValue): boolean {
       { staffUser: access, client: "chat" },
       { ...probe, measures: candidate },
     );
-    return !!parsed && parsed.filters.every((filter) => filter.column !== "pagador");
+    return (
+      !!parsed &&
+      parsed.filters.every((filter) => filter.column !== "pagador") &&
+      !parsed.axisFilters?.some((filter) =>
+        available(access).axes.some(
+          (axis) => axis.name === canonical(filter.column) && axis.localOnly,
+        ),
+      )
+    );
   });
 }
