@@ -119,6 +119,17 @@ void it("reconciles split payments and refunds and backdated cancellations with 
         rows.map((row) => row["pagamento.recebido"]),
         [100, -12.5],
       );
+      for (const value of ["Pix", "Dinheiro"]) {
+        const filtered = validateFacts(identity, {
+          ...input,
+          filters: [{ column: "metodo", operator: "eq", value }],
+        });
+        assert.ok(filtered);
+        assert.deepEqual(
+          await readFacts({ request: filtered, db, today }),
+          value === "Pix" ? rows : [],
+        );
+      }
       const ratio = validateFacts(identity, {
         ...input,
         groupBy: ["mes", "turma", "aluno.turma.professor", "turma.estagio.trilha"],

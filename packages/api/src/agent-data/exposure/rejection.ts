@@ -1,7 +1,7 @@
 import { MAX_DIMENSIONS, MAX_GROUPS } from "../../catalog/datasets/receivables.js";
 import { validateFacts } from "./access.js";
 import { measures as knownMeasures } from "../semantic/facts/index.js";
-import { monthRange } from "@lazuli/validators";
+import { factPeriod } from "../query/request.js";
 import { rejection } from "../../catalog/rejection.js";
 import type { JsonValue } from "../../catalog/definition.js";
 import { available } from "../discovery/model-index.js";
@@ -73,7 +73,7 @@ function explainAxes(
   );
   if (
     period !== undefined &&
-    (!monthRange.safeParse(period).success || selected.some((source) => isSnapshot(source)))
+    (!factPeriod.safeParse(period).success || selected.some((source) => isSnapshot(source)))
   )
     return rejection("invalid_period");
   const axes: string[] = (selected[0]?.dimensions ?? [])

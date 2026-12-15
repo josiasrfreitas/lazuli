@@ -262,7 +262,7 @@ void it("plans a single local dataset answer without forwarding private rows or 
     prompts.push(JSON.stringify(model.doStreamCalls));
   }
   assert.equal(prompts[0], prompts[1]);
-  assert.match(prompts[0]!, /recebiveis/u);
+  assert.match(prompts[0]!, /fatos/u);
 });
 void it("refuses unknown dimensions and missing permissions before reading", async () => {
   const store = memoryChatStore();
@@ -315,13 +315,22 @@ void it("logs a failed payer read as an error without changing its public refusa
   });
 });
 
-void it("keeps fixed parameters in the compact catalog before the dataset within the input budget", () => {
+void it("keeps fixed parameters in the compact catalog after the facts within the input budget", () => {
   const client = chatCatalog({ staffUser: SYSTEM_ADMIN }, memoryChatStore().readTool);
   const plan = { access: SYSTEM_ADMIN, read: undefined, selected: false };
   const listing = chatInstructions("2026-12-14", { client, plan });
+  assert.doesNotMatch(listing, /saldo_vencido|alunos_por_idade/u);
+  assert.match(
+    listing,
+    /Entradas no caixa.*pagamento.recebido.*Previsto.*parcela.previsto.*Taxa de recebimento.*parcela.taxa_recebimento/u,
+  );
   const lines = listing.split("\n");
   for (const item of client.list("model").items) {
     const line = lines.find((entry) => entry.startsWith(item.key + ": "));
+    if (item.key === "saldo_vencido") {
+      assert.equal(line, undefined);
+      continue;
+    }
     assert.ok(line);
     assert.ok(line.includes(`groupBy[${item.groupBy.min}..${item.groupBy.max}]`));
     assert.ok(line.includes("padrão [" + item.groupBy.default.join(",") + "]"));
@@ -331,7 +340,7 @@ void it("keeps fixed parameters in the compact catalog before the dataset within
       assert.ok(line.includes(filter.name));
       for (const value of filter.values ?? []) assert.ok(line.includes(value));
     }
-    assert.ok(listing.indexOf(line) < listing.indexOf("recebiveis: Parcela"));
+    assert.ok(listing.indexOf(line) > listing.indexOf("fatos: Parcela"));
   }
   assert.ok(Buffer.byteLength(listing) < 20_000);
 });
@@ -386,6 +395,10 @@ void it("sends an Anthropic object root and OpenAI-compatible nested alternative
     (entry) => entry.type === "function" && entry.name === "consultar",
   );
   assert.strictEqual(tool?.type, "function");
+  assert.match(
+    tool.description ?? "",
+    /aluno.total.*matricula.ativos.*interessado.total.*chamada.frequencia/su,
+  );
   const schema = tool.inputSchema as ToolSchema;
   assert.equal(schema.type, "object");
   assert.deepEqual(schema.required, ["pedido"]);
@@ -395,8 +408,9 @@ void it("sends an Anthropic object root and OpenAI-compatible nested alternative
   assertClosedObjects(schema);
   const variants = schema.properties!.pedido!.anyOf!;
   assert.equal(variants.length, 2);
-  assert.deepEqual(variants[0]!.properties!.key!.enum, ["recebiveis"]);
+  assert.deepEqual(variants[0]!.properties!.key!.enum, ["fatos"]);
   const fixedKeys = variants[1]!.properties!.key!.enum!;
+  assert.ok(!fixedKeys.includes("saldo_vencido"));
   assert.ok(fixedKeys.includes("receita_mensal"));
   assert.ok(!fixedKeys.includes("recebiveis"));
 });
@@ -609,6 +623,44 @@ void it("corrects an unknown measure without explicit facts before the only read
   const prompt = JSON.stringify(model.doStreamCalls[1]);
   assert.match(prompt, /Medida/u);
   assert.doesNotMatch(prompt, /inexistente/u);
+  assert.deepEqual(
+    store.records.at(-1)?.toolCalls.map((call) => call.outcome),
+    ["denied", "ok"],
+  );
+});
+
+void it("corrects a malformed facts period once with the closed format and no hidden keys", async () => {
+  const store = memoryChatStore();
+  const period = { from: "2026-08", to: "2026-12" };
+  let reads = 0;
+  store.dataset = async ({ staffUser }, raw) => {
+    reads++;
+    const { projectFacts, validateFacts } = await import("../../src/agent-data/index.js");
+    const request = validateFacts({ staffUser, client: "chat" }, raw)!;
+    assert.deepEqual(request.period, period);
+    return projectFacts(request, [{ "parcela.previsto": 100 }]);
+  };
+  const model = scriptedChatModel(
+    ["período inventado", "agosto a dezembro de 2026"].map((value) =>
+      datasetStep(
+        { groupBy: [], measures: ["parcela.previsto"], period: value },
+        { ...USAGE, key: "fatos" },
+      ),
+    ),
+  );
+  const response = await memoryResponder({ createModel: () => model }, store)(
+    systemAdminContext(),
+    chatRequest({ question: QUESTION }),
+  );
+  assert.match(await response.text(), /"analysis"/u);
+  assert.equal(reads, 1);
+  assert.equal(model.doStreamCalls.length, 2);
+  const prompt = JSON.stringify(model.doStreamCalls[1]?.prompt);
+  assert.match(prompt, /Reformule fatos.*Período inválido.*from.*AAAA-MM.*to.*AAAA-MM/u);
+  assert.doesNotMatch(
+    JSON.stringify(model.doStreamCalls),
+    /saldo_vencido|alunos_por_idade|período inventado/u,
+  );
   assert.deepEqual(
     store.records.at(-1)?.toolCalls.map((call) => call.outcome),
     ["denied", "ok"],

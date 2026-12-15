@@ -168,7 +168,19 @@ void it("reconciles parcelas_vencidas, saldo_vencido, posicao_recebiveis and rec
     overduePayers: before.overduePayers + 5,
     position: before.position + 975,
   });
+  assert.equal(afterSeed.amount, afterSeed.balance);
+  assert.equal(afterSeed.payers, afterSeed.overduePayers);
+  const legacy = await run({ ...debt, measures: ["saldo", "parcelas", "pagadores"] });
+  assert.deepEqual(legacy.rows, [
+    { saldo: afterSeed.amount, parcelas: afterSeed.count, pagadores: afterSeed.payers },
+  ]);
   const monthly = await fixed("receita_mensal", { period });
+  const oldSeries = await run({
+    dataset: "recebiveis",
+    period,
+    groupBy: ["mes"],
+    measures: ["previsto", "ticket"],
+  });
   const derived = await run({
     dataset: "recebiveis",
     groupBy: ["mes"],
@@ -181,6 +193,8 @@ void it("reconciles parcelas_vencidas, saldo_vencido, posicao_recebiveis and rec
   );
   for (const [index, row] of monthly.entries()) {
     const values = derived.rows[index]!;
+    assert.equal(values["parcela.previsto"], oldSeries.rows[index]?.previsto);
+    assert.equal(values["parcela.ticket"], oldSeries.rows[index]?.ticket);
     const payers = Number(values["parcela.pagadores"]);
     assert.ok(payers >= orders.length);
     assert.equal(values["parcela.previsto"], row.previsto);
@@ -612,24 +626,36 @@ void it("computes raw aggregates before joins and windows after aggregation", as
   assert.match(result.analysis!.formulas[0]!.formula, /variação percentual/u);
 });
 
+// Exercise the privacy of the axis alone too. A period on the projection would itself hide rows.
+async function unscopedProjection(
+  staffUser: ReturnType<typeof staff>,
+  raw: JsonValue,
+): Promise<CatalogResult> {
+  const request = validateFacts({ staffUser, client: "chat" }, raw);
+  assert.ok(request);
+  const rows = await readFacts({ db: db.$kysely, today, request: { ...request, period } });
+  return projectFacts(request, rows);
+}
 void it("keeps private student groups byte-identical to an empty database for the model", async () => {
   const input = {
     dataset: "recebiveis",
     groupBy: ["aluno"],
     measures: ["chamada.frequencia", "parcela.previsto"],
   };
-  const observe = async (expected: number): Promise<string> => {
+  const observe = async (expected: number, endToEnd: boolean): Promise<string> => {
     const store = memoryChatStore();
     const model = scriptedChatModel([
-      datasetStep({ groupBy: input.groupBy, measures: input.measures }, { input: 10, output: 5 }),
+      datasetStep(
+        { groupBy: input.groupBy, measures: input.measures, ...(endToEnd ? { period } : {}) },
+        { input: 10, output: 5, key: "fatos" },
+      ),
     ]);
     const views: string[] = [];
-    store.dataset = async ({ staffUser }, raw) => {
-      const request = validateFacts({ staffUser, client: "chat" }, raw);
-      assert.ok(request);
-      // Scope only the seed read. A period on the projection would itself hide the rows.
-      const rows = await readFacts({ db: db.$kysely, today, request: { ...request, period } });
-      const result = projectFacts(request, rows);
+    store.dataset = async ({ staffUser, onAggregate }, raw) => {
+      const session = { db, staffUser, client: "chat", now, onAggregate } as const;
+      const result = endToEnd
+        ? await runDataset(session, raw)
+        : await unscopedProjection(staffUser, raw);
       assert.equal(result.status, "ok");
       assert.equal(result.rows.length, expected);
       views.push(JSON.stringify(result.model));
@@ -645,9 +671,11 @@ void it("keeps private student groups byte-identical to an empty database for th
     return JSON.stringify([model.doStreamCalls, views]);
   };
   await cleanup();
-  const empty = await observe(0);
+  const empty = await observe(0, true);
+  const unscoped = await observe(0, false);
   await seed(4);
-  assert.equal(await observe(4), empty);
+  assert.equal(await observe(4, true), empty);
+  assert.equal(await observe(4, false), unscoped);
 });
 
 void it("keeps one-class aggregates identical across databases with different identities and notes", async () => {
@@ -677,6 +705,29 @@ async function observeClass(
   assert.ok(!JSON.stringify(result.model).includes(notes));
   return { id, model: result.model };
 }
+
+void it("counts only events inside both inclusive semester boundaries", async () => {
+  const { orders } = await seed(2);
+  const dates = ["2020-02-11", "2020-02-12", "2020-06-15", "2020-06-16"];
+  for (const [index, id] of orders.flatMap((order) => order.installmentIds).entries())
+    await db.installment.update({ where: { id }, data: { dueDate: new Date(dates[index]!) } });
+  const result = await run({
+    dataset: "recebiveis",
+    measures: ["parcela.parcelas"],
+    groupBy: ["mes"],
+    period: { from: "2020-02-12", to: "2020-06-15" },
+  });
+  assert.deepEqual(result.rows, [
+    { mes: "2020-02", "parcela.parcelas": 1 },
+    { mes: "2020-06", "parcela.parcelas": 1 },
+  ]);
+  assert.deepEqual(result.period, {
+    kind: "semester",
+    name: "Último semestre",
+    start: "2020-02-12",
+    end: "2020-06-15",
+  });
+});
 
 async function assertClassAttributes(classId: string, stageId: string): Promise<void> {
   const attributes = async (): Promise<Awaited<ReturnType<typeof run>>["rows"]> => {

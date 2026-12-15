@@ -326,3 +326,41 @@ void it("labels the due cohort and capitalizes the collection rate column", () =
     act(() => root.unmount());
   }
 });
+
+void it("shows both inclusive school dates in the analytical title", () => {
+  const host = window.document.createElement("div");
+  const root = createRoot(host);
+  try {
+    act(() =>
+      root.render(
+        createElement(AnalyticalAnswer, {
+          result: {
+            ...pendingResult,
+            period: {
+              kind: "semester",
+              name: "Último semestre",
+              start: "2026-02-12",
+              end: "2026-06-15",
+            },
+            rows: [{ "parcela.previsto": 100 }],
+          },
+          analysis: {
+            dimensions: [],
+            measures: [
+              {
+                name: "parcela.previsto",
+                label: "Previsto",
+                unit: "money",
+                description: "Previsto",
+              },
+            ],
+            formulas: [],
+          },
+        }),
+      ),
+    );
+    assert.match(host.textContent, /12\/02\/2026 a 15\/06\/2026/u);
+  } finally {
+    act(() => root.unmount());
+  }
+});

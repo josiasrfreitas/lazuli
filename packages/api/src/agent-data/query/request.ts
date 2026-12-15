@@ -66,6 +66,30 @@ const pendingFilter = z.union([
     })
     .strict(),
 ]);
+export const paymentMethods = [
+  "Pix",
+  "Dinheiro",
+  "Débito",
+  "Crédito recorrente",
+  "Transferência",
+  "Cartão",
+  "Cheque",
+  "Boleto",
+  "Outro",
+  "Crédito",
+] as const;
+const schoolDays = z
+  .object({ from: z.string().date(), to: z.string().date() })
+  .strict()
+  .refine(
+    ({ from, to }) =>
+      from <= to &&
+      monthRange.safeParse({
+        from: from.slice(0, "AAAA-MM".length),
+        to: to.slice(0, "AAAA-MM".length),
+      }).success,
+  );
+export const factPeriod = z.union([monthRange, schoolDays]);
 export const schema = z
   .object({
     facts: z.array(names(facts)).min(1).max(facts.length).refine(unique).optional(),
@@ -78,12 +102,19 @@ export const schema = z
       .array(dimension)
       .max(MAX_DIMENSIONS)
       .refine((keys) => unique(keys.map((key) => canonical(key)))),
-    period: monthRange.optional(),
+    period: factPeriod.optional(),
     filters: z
       .array(
         z.union([
           receivables.filters,
           pendingFilter,
+          z
+            .object({
+              column: z.literal("metodo"),
+              operator: z.literal("eq"),
+              value: z.enum(paymentMethods),
+            })
+            .strict(),
           z
             .object({
               column: z.literal("tipo_cobranca"),

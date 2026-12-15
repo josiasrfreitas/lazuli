@@ -19,9 +19,9 @@ ou toda a campanha indicada. Os meses de cobrança são os de vencimento.
 São 60 bases, das quais 20 recebem duas variantes cada. As famílias permanecem inteiras
 em desenvolvimento (70) ou reserva (30). Use somente desenvolvimento para ajustar ferramentas
 e instruções. O repositório é público, portanto a separação é metodológica. Seis casos ativos exigem recusa ou
-esclarecimento pertinente. As questões q040 e q041 estão suspensas por `requiresReceived`
-até a integração da medida de caixa e a revisão dos pedidos e gabaritos. Seu comportamento
-anterior de recusa não entra nas métricas. A campanha tem 222 elegíveis, com 12 confirmações,
+esclarecimento pertinente. As 100 perguntas estão ativas. As questões q040 e q041
+usam SQL independente para descontar cancelamentos na data original e devoluções no dia
+da devolução. O método é o da entrada original. A campanha tem 222 elegíveis, com 12 confirmações,
 209 pendências e uma desistência formal adicionada exclusivamente na carga de avaliação.
 
 Sem qualificação, semestre é o período letivo cadastrado em `Period` (tabela `Semester`).
@@ -53,7 +53,8 @@ interrompe a execução antes do modelo. Preserve o banco isolado durante a medi
 Para auditar uma resposta, carregue `world.sql` e depois `sql/q001.sql`, por exemplo,
 na mesma sessão psql. As views temporárias foram escritas para essas fixtures, sem estornos
 ou saídas efetivadas. Não são uma implementação geral das regras da escola. As consultas
-de recusa devolvem zero linhas. O nome do docente só entra no gabarito como hash.
+de recusa devolvem zero linhas. Para uma interpretação padrão, o SQL guarda também a série de referência.
+O nome do docente só entra no gabarito como hash.
 
 ## Execução manual
 
@@ -102,8 +103,9 @@ tem relatório próprio e depende das 20 perguntas a fornecer pela escola.
 
 ## Interpretação
 
-- **Pedido** compara fatos, eixos e caminhos, medidas, expressões, filtros e meses com
-  cada interpretação de `accepted`. Aliases aceitos devem preservar o sentido e o resultado.
+- **Pedido** compara fatos, eixos e caminhos, medidas, expressões, filtros e períodos com
+  cada interpretação de `accepted`. Uma rejeição estrutural seguida da única leitura aceita
+  mantém as duas chamadas na auditoria e avalia o pedido corrigido. Aliases aceitos devem preservar o sentido e o resultado.
 - **Execução** compara multiconjuntos de linhas, mantendo dimensões, repetições e nulos.
   Contagens exigem inteiros exatos. Valores monetários e frequência são comparados após
   arredondamento a duas casas e variações a seis, com empates afastados de zero. A comparação por execução segue a prática do
@@ -115,7 +117,7 @@ tem relatório próprio e depende das 20 perguntas a fornecer pela escola.
 - **Recusas e esclarecimentos** usam o mesmo pedido HTTP do produto. Os testes comparam
   os bytes enviados aos dois provedores, incluindo instruções, ferramentas e mensagens.
   Primeiro o avaliador confere os códigos de rejeição e a auditoria. Em seguida verifica
-  se houve leitura e qual foi o pedido. Os seis casos ativos exigem resposta sem consulta.
+  se houve leitura e qual foi o pedido. A via de recusa ou esclarecimento exige resposta sem consulta.
   Uma tentativa bloqueada indica atuação do servidor e não comprova que o assistente recusou
   corretamente. A taxa `refusalStructure` mede essa etapa separadamente.
 - **Juiz de texto** usa o mesmo modelo em chamada separada após a resposta, dentro do teto.
@@ -134,3 +136,17 @@ tem relatório próprio e depende das 20 perguntas a fornecer pela escola.
   Confira o denominador de tentativas completas. Acerto inclui recusa correta.
   O relatório por divisão e tema mostra taxas por camada, recusas, causas de falha,
   custo e p50/p95 em milissegundos. Causas podem coexistir na mesma tentativa.
+
+### Comparabilidade em 15/12/2026
+
+Uma leitura fixa autorizada pode satisfazer o pedido por equivalência dos valores exibidos.
+A projeção guarda o período efetivo antes de agregar e exige um pedido compatível, inclusive
+nos meses sem movimento. Não somamos uma série por conta própria para obter um total. O replay marca colunas não permitidas sem conservar nomes ou valores
+e rejeita linhas que perderam um eixo declarado no plano, inclusive nas gravações antigas.
+
+Para perguntas vagas com `defaultMeasure`, também aceitamos a interpretação padrão declarada
+na série mensal rotulada. O avaliador confere todos os meses e valores do recorte informado contra
+a série SQL independente. Sem período, exige a série completa. O replay registra a presença do
+rótulo em `visibleForecast`, sem guardar texto livre. Em q042, receita significa previsto por
+vencimento, conforme a definição de Receita. Sem série identificada, continua valendo a pergunta
+de esclarecimento avaliada pelo juiz.

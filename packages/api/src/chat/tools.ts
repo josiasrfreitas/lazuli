@@ -48,7 +48,9 @@ function allowedCorrection(plan: Plan | undefined, raw: Input | undefined): bool
 
 function unwrap(envelope: Envelope): Input | undefined {
   if (envelope && Object.keys(envelope).length === 1 && Object.hasOwn(envelope, "pedido"))
-    return envelope.pedido;
+    return envelope.pedido?.key === "fatos"
+      ? { ...envelope.pedido, key: "recebiveis" }
+      : envelope.pedido;
   return undefined;
 }
 
@@ -60,18 +62,30 @@ export function createChatTools(client: CatalogClient, options: Options): Tools 
   const auditItems = client.list().items;
   return {
     consultar: tool({
-      description: definition.description,
+      description: datasetLine(options.plan)
+        ? [
+            "Prefira key fatos. input measures / groupBy:",
+            'Ativos hoje com e sem contrato → ["aluno.total"]/["contrato"] (pessoas mesmo sem turma). Matrículas → matricula.ativos.',
+            'Fila por situação → ["interessado.total"]/["situacao"]. interessado.alunos conta alunos.',
+            'Quantas X → filtre e totalize. Por Y → agrupe. Pendências críticas → ["pendencia.total"]/[], filters:[{column:"urgencia",operator:"eq",value:"Crítica"}]',
+            'Frequência mensal → ["chamada.frequencia"]/["mes"] (taxa, não contagem).',
+            'period:{from:"AAAA-MM",to:"AAAA-MM"} inclusivo; para dias, AAAA-MM-DD. Omita nos retratos.',
+          ].join("\n")
+        : definition.description,
       strict: false,
       inputSchema: jsonSchema<Envelope>(schema),
       execute: async (envelope, { toolCallId, abortSignal }) => {
-        const raw = unwrap(envelope);
+        let raw = unwrap(envelope);
         const id = "1";
         // Claim the single read before awaiting anything, even for parallel or duplicate calls.
         if (options.ids.length > 0 || !toolCallId || !allowedCorrection(options.plan, raw))
           return { code: "invalid", message: "Consulta inválida." };
         options.ids.push(toolCallId);
         if (!raw) return { code: "invalid", message: "Consulta indisponível." };
-        const item = items.find((candidate) => candidate.key === raw.key);
+        const { key } = raw;
+        const item = items.find((candidate) => candidate.key === key);
+        if (typeof raw.input?.period === "string")
+          raw = await normalizePeriod(raw, { options, item });
         const title = raw.key === "recebiveis" ? "Análise" : (item?.title ?? "");
         return publishRead(options, { raw, id, title, item, auditItems, abortSignal });
       },
@@ -211,7 +225,7 @@ export function chatInstructions(
   today: string,
   { client, plan }: { client: CatalogClient; plan?: Plan },
 ): string {
-  const listing = [compactListing(client), datasetLine(plan)].filter(Boolean).join("\n");
+  const listing = [datasetLine(plan), compactListing(client)].filter(Boolean).join("\n");
 
   if (!listing) return instructionRules + "\nSem acesso a dados. Informe isso à pessoa.";
   return [
@@ -245,4 +259,19 @@ function publishFixed(options: Options, context: ReadContext & { result: Result 
     id,
     data: { title, result: shown, ...(success ? { input: raw.input } : {}) },
   });
+}
+
+async function normalizePeriod(
+  raw: Input,
+  { options, item }: { options: Options; item: CatalogEntry | undefined },
+): Promise<Input> {
+  if (typeof raw.input?.period === "string" && options.plan?.period && !options.simulate)
+    return {
+      ...raw,
+      input: {
+        ...raw.input,
+        period: await options.plan.period(raw.input.period, item?.period === "semester"),
+      },
+    };
+  return raw;
 }

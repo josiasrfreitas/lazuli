@@ -1,3 +1,4 @@
+import { firstDay, lastDay } from "../semantic/period.js";
 import { sql, type RawBuilder } from "kysely";
 import type { Row } from "../../catalog/definition.js";
 import { MAX_GROUPS } from "../../catalog/datasets/receivables.js";
@@ -68,7 +69,7 @@ function aggregate(
   if (dimensions.has("aluno")) where.push(sql`student.id is not null`);
   if (request.period)
     where.push(
-      sql`event.day>=${request.period.from + "-01"}::date and event.day<${request.period.to + "-01"}::date+interval '1 month'`,
+      sql`event.day between ${firstDay(request.period.from)}::date and ${lastDay(request.period.to)}`,
     );
   const group = columns.length > 0 ? sql`group by ${sql.join([...dimensions.values()])}` : sql``;
   const source = fact.source(scope);

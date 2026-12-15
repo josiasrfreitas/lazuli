@@ -53,5 +53,5 @@ export {
   type QueryOutputs,
 } from "../catalog/model/query.js";
 export { executeChatDataset, chatSchema } from "./adapters/chat-tool.js";
-export { compactListing, factIndex } from "./discovery/model-index.js";
+export { compactListing, factIndex, fixedItems } from "./discovery/model-index.js";
 export { compileExpressions, type ExpressionFact, type Node } from "./query/expressions/index.js";

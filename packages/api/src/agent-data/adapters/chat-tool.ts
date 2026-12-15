@@ -11,9 +11,9 @@ import type { QueryOutputs } from "../../catalog/model/query.js";
 import type { JsonValue } from "../../catalog/definition.js";
 import { validateFacts } from "../exposure/access.js";
 import { startAudit, type ReadAudit } from "../exposure/audit.js";
-import { available } from "../discovery/model-index.js";
+import { available, fixedItems } from "../discovery/model-index.js";
 import { functions } from "../query/expressions/index.js";
-import { forms } from "../query/request.js";
+import { forms, paymentMethods } from "../query/request.js";
 import { MAX_DIMENSIONS, MAX_GROUPS } from "../../catalog/datasets/receivables.js";
 
 const message = "Consulta indisponível.";
@@ -111,7 +111,7 @@ function fixedRequest(items: readonly CatalogEntry[]): ReturnType<typeof closed>
     key: choices(items.map((item) => item.key)),
     input: closed(
       {
-        period: { anyOf: [closed({ semester: text }), closed({ from: text, to: text })] },
+        period: { anyOf: [closed({ semester: text }), closed({ from: text, to: text }), text] },
         groupBy: { type: "array", items: choices([...axes]) },
         filters: closed(filters, []),
         sort: closed(
@@ -151,7 +151,7 @@ export function chatSchema(
   access: StaffUser | undefined,
   items: readonly CatalogEntry[],
 ): Parameters<typeof import("ai").jsonSchema>[0] {
-  const fixed = fixedRequest(items);
+  const fixed = fixedRequest(access ? fixedItems(items) : items);
   if (!access) return closed({ pedido: fixed });
   const { fields, sources, axes } = available(access);
   const metrics = fields.map((metric) => metric.name);
@@ -161,7 +161,7 @@ export function chatSchema(
   const axis = { $ref: "#/$defs/axis" };
   const metric = { $ref: "#/$defs/metric" };
   const node = { $ref: "#/$defs/node" };
-  const period = closed({ from: text, to: text });
+  const period = { anyOf: [closed({ from: text, to: text }), text] };
   const sort = closed({
     column: { anyOf: [axis, metric] },
     direction: choices(["asc", "desc"]),
@@ -185,6 +185,15 @@ export function chatSchema(
               items: {
                 anyOf: [
                   ...pendingFilters(access),
+                  ...(sources.some((entry) => entry.name === "pagamento")
+                    ? [
+                        closed({
+                          column: choices(["metodo"]),
+                          operator: choices(["eq"]),
+                          value: choices([...paymentMethods]),
+                        }),
+                      ]
+                    : []),
                   ...(sources.some((entry) => entry.name === "parcela") ? billingFilters : []),
                 ],
               },
@@ -195,7 +204,7 @@ export function chatSchema(
     ["measures", "groupBy"],
   );
   return {
-    ...closed({ pedido: { anyOf: [closed({ key: choices(["recebiveis"]), input }), fixed] } }),
+    ...closed({ pedido: { anyOf: [closed({ key: choices(["fatos"]), input }), fixed] } }),
     $defs: {
       axis: choices(names),
       metric: choices(metrics),

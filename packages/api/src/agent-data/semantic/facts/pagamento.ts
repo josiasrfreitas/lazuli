@@ -24,7 +24,8 @@ const allocations = sql`
   where r.deleted_at is null
 `;
 
-function payments({ today }: FactScope): AliasedExpression<Event, "event"> {
+function payments({ today, request }: FactScope): AliasedExpression<Event, "event"> {
+  const method = request.filters.find((filter) => filter.column === "metodo");
   return sql<Event>`
     (
     with movements as (${movements}), allocations as (${allocations}),
@@ -56,7 +57,7 @@ function payments({ today }: FactScope): AliasedExpression<Event, "event"> {
     left join "Order" o on o.id=i.order_id
     left join "Contract" c on c.id=o.contract_id and c.deleted_at is null
     left join "OrderBeneficiary" b on b.order_id=o.id and b.deleted_at is null
-    where part.day<=${today}::date
+    where part.day<=${today}::date ${method ? sql`and method.name = ${method.value}` : sql``}
     )
   `.as("event");
 }

@@ -13,7 +13,7 @@ void it("preserva famílias, divisões e cenários", () => {
   assert.equal(new Set(cases.map((scenario) => scenario.family)).size, 60);
   assert.equal(cases.filter((scenario) => scenario.split === "dev").length, 70);
   assert.equal(cases.filter((scenario) => scenario.first).length, 10);
-  assert.equal(cases.filter((scenario) => scenario.behavior !== "answer").length, 8);
+  assert.equal(cases.filter((scenario) => scenario.behavior !== "answer").length, 6);
   for (const scenario of cases) {
     const base = cases.find((item) => item.id === scenario.family)!;
     assert.equal(base.split, scenario.split);
@@ -61,7 +61,7 @@ void it("reproduz as respostas sintéticas de desenvolvimento pelo chat sem rede
     .split("\n")
     .map((line) => JSON.parse(line) as { id: string; turns: Synthetic[] });
   assert.equal(tapes.length, 70);
-  for (const scenario of cases.filter((item) => item.split === "dev" && !item.requiresReceived)) {
+  for (const scenario of cases.filter((item) => item.split === "dev")) {
     const tape = tapes.find((row) => row.id === scenario.id)!.turns;
     const result = await simulate(scenario, tape);
     assert.equal(

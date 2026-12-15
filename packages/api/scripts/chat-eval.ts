@@ -44,7 +44,6 @@ if (options.includes("--staff")) {
     throw new Error("Conjunto da escola inválido");
   cases.push(...staff);
 }
-const corpus = cases.filter((scenario) => !scenario.requiresReceived);
 const allowed = new Set(
   cases.flatMap((scenario) =>
     scenario.accepted.flatMap((expected) => expected.filters?.map((filter) => filter.value) ?? []),
@@ -73,7 +72,9 @@ function safeRows(rows: Row[]): Row[] {
   return rows.map((row) =>
     Object.fromEntries(
       Object.entries(row)
-        .filter(([key]) => fields.has(key))
+        .map(([key, value]): [string, Row[string]] =>
+          fields.has(key) ? [key, value] : ["_redacted", null],
+        )
         .map(([key, value]) => [
           key,
           typeof value === "string" && !labels.has(value) ? "REDACTED" : value,
@@ -207,6 +208,7 @@ function accounting(
     return {
       plan,
       audit: answer.audit,
+      visibleForecast: answer.visibleForecast,
       version,
       rejected: answer.rejected,
       truncated: answer.truncated,
@@ -245,7 +247,7 @@ async function run(model: ChatModelId): Promise<void> {
   const session = evaluation({ model, cap, file, trials });
   let capped = false;
   outer: for (let index = 1; index <= repetitions; index++)
-    for (const scenario of corpus) {
+    for (const scenario of cases) {
       if (!(await session.attempt(scenario, index))) {
         capped = true;
         break outer;
@@ -257,7 +259,7 @@ async function run(model: ChatModelId): Promise<void> {
       model,
       spent: session.total(),
       capped,
-      skipped: cases.length - corpus.length,
+      skipped: 0,
       report: report(trials),
     }) + "\n",
   );
@@ -266,7 +268,7 @@ function replayFile(provider: string): void {
   const grades = [];
   for (const line of readFileSync(provider, "utf8").trim().split("\n")) {
     const recorded = JSON.parse(line) as { id: string; turns: Tape[]; grade: string };
-    const scenario = corpus.find((item) => item.id === recorded.id && item.split === "dev");
+    const scenario = cases.find((item) => item.id === recorded.id && item.split === "dev");
     if (scenario)
       grades.push({
         id: scenario.id,

@@ -1,3 +1,5 @@
+import { chatPeriod } from "./period.js";
+import { saoPauloDateOnly } from "@lazuli/domain";
 import type { rejection } from "../catalog/rejection.js";
 import type { StaffUser } from "../trpc/context.js";
 import { missingCapability } from "../catalog/run.js";
@@ -9,23 +11,49 @@ import type { ChatRun } from "./run.js";
 import type { ChatToolCallRecord } from "./store.js";
 
 export type Plan = {
+  period?: (value: string, named?: boolean) => Promise<JsonValue>;
   access: StaffUser;
   read: Parameters<typeof executeChatDataset>[0]["read"];
   selected: boolean;
   rejected?: { issue: ReturnType<typeof rejection>; retryMessage: string };
   correcting?: boolean;
+  calendarRead?: boolean;
 };
 
 export function datasetPlan(run: Pick<ChatRun, "access" | "startedAt" | "store">): Plan {
   const { dataset } = run.store;
-  return {
+  const plan: Plan = {
     access: run.access,
+    period: (value, named) =>
+      chatPeriod(value, {
+        today: saoPauloDateOnly(run.startedAt),
+        semester: () =>
+          run.store.readTool(async (tx) => {
+            plan.calendarRead = true;
+            const row = await tx.period.findFirst({
+              where: {
+                deletedAt: null,
+                endDate: { lt: new Date(saoPauloDateOnly(run.startedAt)) },
+              },
+              orderBy: { endDate: "desc" },
+              select: { name: true, startDate: true, endDate: true },
+            });
+            if (row && named) return { semester: row.name };
+            return row
+              ? {
+                  from: row.startDate.toISOString().slice(0, "AAAA-MM-DD".length),
+                  to: row.endDate.toISOString().slice(0, "AAAA-MM-DD".length),
+                }
+              : null;
+          }),
+      }),
     read: dataset
       ? (input, onAggregate) =>
           dataset({ staffUser: run.access, now: run.startedAt, onAggregate }, input)
       : undefined,
     selected: false,
   };
+  return plan;
 }
 
 export function datasetLine(plan?: Plan): string {
@@ -48,7 +76,7 @@ export async function consultDataset(
     {
       ...plan,
       onStructural(issue, retryMessage) {
-        if (!plan.correcting) plan.rejected = { issue, retryMessage };
+        if (!plan.correcting && !plan.calendarRead) plan.rejected = { issue, retryMessage };
       },
     },
     call,

@@ -120,3 +120,20 @@ void it("offers a dedicated due-date rate only to finance", () => {
   for (const role of ["TEACHER", "SECRETARY", "COORDINATOR"] as const)
     assert.equal(validateFacts({ ...identity, staffUser: staff(role) }, rate), null);
 });
+
+void it("allows a payment method cut only on cash movements", () => {
+  const filters = [{ column: "metodo", operator: "eq", value: "Pix" }];
+  const query = {
+    ...input,
+    groupBy: [],
+    filters,
+    period: { from: "2026-12-13", to: "2026-12-13" },
+  };
+  assert.ok(validateFacts(identity, query));
+  for (const measures of [
+    ["parcela.previsto"],
+    ["pagamento.recebido", "parcela.previsto"],
+    ["pendencia.total"],
+  ])
+    assert.equal(validateFacts(identity, { ...input, groupBy: [], filters, measures }), null);
+});

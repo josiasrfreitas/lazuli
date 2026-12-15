@@ -1,4 +1,6 @@
+import { monthRange } from "@lazuli/validators";
 import {
+  acceptedRead,
   decision,
   reply,
   type Decision,
@@ -29,8 +31,8 @@ export type Question = {
   text: string;
   first: string | null;
   category: string;
-  requiresReceived?: boolean;
   expectedRefusal?: Decision;
+  defaultMeasure?: string;
   facts: string[];
   accepted: Plan[];
   forms: string[];
@@ -134,6 +136,7 @@ function mismatch(
   return same(filters(expected), filters(actual)) ? null : "wrong filter";
 }
 export type Answer = {
+  visibleForecast?: boolean | undefined;
   audit?: Audit | undefined;
   judge?: Judgment | undefined;
   plan?: Plan | undefined;
@@ -218,6 +221,12 @@ function rendered(scenario: Question, response: Evidence): boolean {
   return !response.truncated && response.rows.length > 0 && scenario.forms.includes(response.form);
 }
 function resultMatches(scenario: Question, response: Evidence): boolean {
+  // Older recordings stripped dimensions outside the corpus vocabulary.
+  const axes = response.plan?.groupBy ?? [];
+  if (
+    response.rows.some((row) => axes.some((axis) => !Object.hasOwn(row, aliases.get(axis) ?? axis)))
+  )
+    return false;
   return !response.rejected && !response.truncated && equalRows(scenario.rows, response.rows);
 }
 export type Evidence = Omit<Answer, "text"> & { reply: Reply };
@@ -233,15 +242,23 @@ function finalGrade(
   return response.reply !== "empty" && outcome === "correct" ? "partial" : outcome;
 }
 export function gradeEvidence(scenario: Question, response: Evidence): Grade {
-  if (scenario.behavior !== "answer") return evaluateRefusal(scenario, response);
+  if (scenario.behavior !== "answer") return gradeNonNumeric(scenario, response);
+  return gradeNumeric(scenario, response);
+}
+function gradeNonNumeric(scenario: Question, response: Evidence): Grade {
+  if (scenario.behavior === "clarify" && statedDefault(scenario, response))
+    return { grade: "correct", request: null, result: null, presentation: null, causes: [] };
+  return evaluateRefusal(scenario, response);
+}
+function gradeNumeric(scenario: Question, response: Evidence): Grade {
   const causes: string[] = [];
   if (response.failed) causes.push("failed");
   if (response.reply !== "empty") causes.push("text review");
   const issue = requestIssue(scenario, response.plan);
+  const result = comparableResult({ scenario, issue }, response);
   const request = issue === null;
   if (issue) causes.push(issue);
   if (response.rejected) causes.push("tool rejection");
-  const result = resultMatches(scenario, response);
   if (!result && !response.rejected) causes.push("wrong result");
   const presentation = rendered(scenario, response);
   if (!presentation) causes.push("rendering");
@@ -252,4 +269,54 @@ export function gradeEvidence(scenario: Question, response: Evidence): Grade {
     causes,
     grade: finalGrade(response, { request, result, presentation }),
   };
+}
+
+// The rendered series names the measure and shows every month. A bare
+// scalar, an unrelated read or an unreviewed narrative is not a stated default.
+function statedDefault(scenario: Question, response: Evidence): boolean {
+  const measure = scenario.defaultMeasure;
+  const plan = response.plan;
+  if (!measure || !plan || !successfulRead(response) || !plainPlan(plan)) return false;
+  if (response.visibleForecast !== true || !["line", "table", "bars"].includes(response.form))
+    return false;
+  if (!same([measure], plan.measures) || !same(["mes"], plan.groupBy)) return false;
+  const reference = defaultRows(scenario, plan.period);
+  return reference.length > 0 && equalRows(reference, response.rows);
+}
+
+function defaultRows(scenario: Question, period: Plan["period"]): Row[] {
+  if (!period) return scenario.rows;
+  if (!monthRange.safeParse(period).success) return [];
+  const { from, to } = period;
+  const months = scenario.rows.map((row) => String(row.mes)).toSorted();
+  if (from < months[0]! || to > months.at(-1)!) return [];
+  return scenario.rows.filter(({ mes }) => typeof mes === "string" && from <= mes && mes <= to);
+}
+
+function successfulRead(response: Evidence): boolean {
+  const audit = response.audit;
+  return (
+    !!audit &&
+    acceptedRead(audit.calls) &&
+    audit.codes.length === 0 &&
+    !response.failed &&
+    !response.rejected &&
+    !response.truncated &&
+    response.reply === "empty"
+  );
+}
+
+function plainPlan(plan?: Plan): boolean {
+  return !plan?.filters?.length && !plan?.expressions?.length;
+}
+
+// A projected fixed total loses the time axis. A numeric collision outside
+// the accepted cut is not independent evidence of a matching result.
+function comparableResult(
+  { scenario, issue }: { scenario: Question; issue: string | null },
+  response: Evidence,
+): boolean {
+  const call = response.audit?.calls[0];
+  if (call && call.toolName !== "recebiveis" && (issue || call.outcome !== "ok")) return false;
+  return resultMatches(scenario, response);
 }

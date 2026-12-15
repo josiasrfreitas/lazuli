@@ -1,4 +1,6 @@
-import type { Audit } from "./refusal.js";
+import { fixedResult } from "./fixed.js";
+import type { AppliedPeriod, Spec } from "../../../src/agent-data/index.js";
+import { acceptedRead, type Audit } from "./refusal.js";
 import type { Context } from "../../../src/trpc/context.js";
 import type { ChatModelId } from "../../../src/chat/models.js";
 import type { ChatDependencies } from "../../../src/chat/transport.js";
@@ -24,6 +26,7 @@ type Options = {
 };
 type Data = {
   status: string;
+  period?: AppliedPeriod;
   code?: Audit["codes"][number];
   rows?: Row[];
   analysis?: {
@@ -53,7 +56,8 @@ type RecordRun = import("../../../src/chat/store.js").ChatRunRecord;
 type Turn = { record: RecordRun | undefined; answer: Answer };
 function rejected(record?: RecordRun, data?: Data): boolean {
   return (
-    !!record?.toolCalls.some((call) => call.outcome !== "ok") || (!!data && data.status !== "ok")
+    (!!record?.toolCalls.length && !acceptedRead(record.toolCalls)) ||
+    (!!data && data.status !== "ok")
   );
 }
 function inspect(
@@ -102,6 +106,7 @@ export function conversation(options: Options): (question: string) => Promise<Tu
       chunk.type === "data-catalog" && chunk.data?.result ? [chunk.data.result as Data] : [],
     );
 
+    const fixed = plan ? undefined : projectFixed(chunks, { record, results });
     const text = record?.text ?? "";
 
     history.push({ role: "user", content: question });
@@ -109,6 +114,10 @@ export function conversation(options: Options): (question: string) => Promise<Tu
     const answer: Answer = {
       plan,
       ...inspect(results, record),
+      visibleForecast: results[0]?.analysis?.measures.some(
+        (field) => field.name === "parcela.previsto",
+      ),
+      ...fixed,
       failed: !response.ok || record?.status !== "finished",
       audit: audit(results, record),
       text,
@@ -144,4 +153,23 @@ function audit(results: Data[], record?: RecordRun): Audit {
       };
     }),
   };
+}
+
+function projectFixed(
+  chunks: Awaited<ReturnType<typeof readUiChunks>>,
+  { record, results }: { record: RecordRun | undefined; results: Data[] },
+): ReturnType<typeof fixedResult> {
+  const blocks = chunks
+    .flatMap((chunk) => (chunk.type === "data-blocks" ? (chunk.data as Spec).blocks : []))
+    .filter((block) => block.type !== "text");
+  return blocks.length === 1
+    ? fixedResult(
+        {
+          key: record?.toolCalls[0]?.toolName ?? "",
+          rows: results[0]?.rows ?? [],
+          period: results[0]?.period,
+        },
+        blocks[0]!,
+      )
+    : undefined;
 }

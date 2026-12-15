@@ -14,7 +14,7 @@ import { guardProvider } from "./provider-guard.js";
 import { ProtectionCounts } from "./protection.js";
 import type { StaffUser } from "../trpc/context.js";
 import { datasetPlan, type Plan } from "./dataset.js";
-import { chatCatalog } from "../catalog/client.js";
+import { chatCatalog, fixedItems } from "../agent-data/index.js";
 import type { Block } from "../catalog/model/blocks.js";
 import { createAnswer, validateAnswer } from "../catalog/model/answer.js";
 import type { JsonValue } from "../catalog/definition.js";
@@ -173,7 +173,7 @@ async function reformulate(
   plan.correcting = true;
   ids.length = 0;
   await generate(
-    [...messages, { role: "user", content: "Reformule recebiveis uma única vez. " + retryMessage }],
+    [...messages, { role: "user", content: "Reformule fatos uma única vez. " + retryMessage }],
     false,
   );
   if (ids.length === 0)
@@ -187,7 +187,7 @@ function listedColumns(
 ): string[] {
   const call = calls.find((entry) => entry.outcome === "ok");
   if (!call) return [];
-  const item = client.list("model").items.find((entry) => entry.key === call.toolName);
+  const item = fixedItems(client.list("model").items).find((entry) => entry.key === call.toolName);
   return item?.columns.map((column) => column.name) ?? [];
 }
 function displayResult(
