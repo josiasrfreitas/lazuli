@@ -184,11 +184,6 @@ const period = {
       },
       ["semester"],
     ),
-    {
-      ...text,
-      description:
-        "Semestre letivo: AAAA.N, semestre atual ou último semestre. Datas resolvidas pelo calendário da escola.",
-    },
   ],
 };
 const methodFilter = closed({

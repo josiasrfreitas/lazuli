@@ -363,6 +363,10 @@ void it("keeps the fact registry in the 20 KB prompt and narrows discovery by pr
       plan: { access, read: undefined, selected: false },
     });
     assert.ok(Buffer.byteLength(prompt) < 20_000);
+    assert.match(prompt, /sem chamar a ferramenta/u);
+    assert.match(prompt, /recuse relatos individuais, dados pessoais e envio de listas nominais/u);
+    assert.match(prompt, /Não substitua o pedido por outros dados ou agregados/u);
+    assert.doesNotMatch(prompt, /Use consultar e|usando consultar|Para dados, consulte uma vez/u);
     assert.match(prompt, /chamada.frequencia:ratio/u);
     assert.match(prompt, /matricula.ativos:people/u);
     assert.match(prompt, /aluno.total:people/u);

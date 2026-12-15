@@ -2,7 +2,6 @@ import type { CatalogClient } from "../../catalog/client.js";
 import type { CatalogEntry } from "../../catalog/listing.js";
 import type { StaffUser } from "../../trpc/context.js";
 import { missingCapability } from "../../catalog/run.js";
-import { pathsFor } from "../semantic/relationships.js";
 import { facts, measures } from "../semantic/facts/index.js";
 import { dimensions } from "../semantic/dimensions.js";
 import { functions } from "../query/expressions/index.js";
@@ -79,8 +78,8 @@ export function available(access: StaffUser): {
 export function factIndex(access: StaffUser): string {
   const { fields, sources, axes } = available(access);
   return [
-    "Salário dos pais ou renda familiar: diga que o sistema não dispõe desses dados. Recuse dados pessoais e relatos individuais por privacidade, sem consulta. Se faltar o que contar ou se receita for ambígua (prevista ou recebida), peça esclarecimento sem consultar.",
-    "Alunos ativos hoje, inclusive por estágio, turma ou trilha e mesmo sem turma: aluno.total. Matrícula ativa, inclusive hoje: matricula.ativos. Para trilha e estágio do aluno use trilha, estagio. Rematrícula: rematricula.alunos, filtro situacao_rematricula.",
+    "Sem renda familiar ou salários dos pais. Esclareça o que contar e receita ambígua (prevista ou recebida) sem consulta.",
+    "Alunos ativos por turma, trilha e estágio, mesmo sem turma: aluno.total. Vínculos: matricula.ativos. Rematrícula: rematricula.alunos, filtro situacao_rematricula.",
     "Valor específico: filters. Aulas sem registro é valor de grupo em pendencia.total (operator eq). Presenças: chamada.presencas, sem eixo para total no mês, mes para série mensal, semana para série semanal.",
     "Priorize fatos e expressões. key fatos: " +
       sources
@@ -91,8 +90,7 @@ export function factIndex(access: StaffUser): string {
         axis.name === "idade_faixa" ? axis.name + " (" + axis.label + ")" : axis.name,
       )
       .join(","),
-    "Caminhos por aluno ou turma (até 3 níveis): " +
-      pathsFor(axes.map((axis) => axis.name)).join(", "),
+    "Caminhos por aluno ou turma: use os eixos com ponto do esquema.",
     ...(axes.some((axis) => axis.name === "turma")
       ? [
           "Por turma: turma (nome do portal). Por professor: professor (tabela local). semestre_turma identifica o semestre.",
