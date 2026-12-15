@@ -1,3 +1,4 @@
+import { reenrollment } from "./reenrollment.js";
 import { countActiveStudents } from "./home-audience.js";
 import { readPendingWork } from "./pending-work.js";
 import {
@@ -46,6 +47,7 @@ const homePeriodInput = z
   .optional();
 
 export const dashboardRouter = router({
+  reenrollment: adminProcedure.query(({ ctx }) => reenrollment(ctx.db, ctx.now ?? new Date())),
   pedagogicalPeriods,
   pedagogicalRetention,
   pedagogicalRetentionTeachers,

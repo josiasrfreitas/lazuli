@@ -1,3 +1,4 @@
+import { pendingReenrollmentIds } from "../dashboard/reenrollment.js";
 import { studentPendingFilter } from "./list-pending.js";
 import { readStudentPendingFacts } from "./list-pending-facts.js";
 import { studentsWithPendingRegistration } from "./pending-actions.js";
@@ -119,6 +120,8 @@ async function studentListWhere(
   searchWhere: Parameters<typeof buildStudentListWhere>[1],
 ): Promise<Prisma.StudentWhereInput> {
   const base = buildStudentListWhere({ ...input.values, teacherIds: [] }, searchWhere);
+  if (input.values.pendingReenrollment)
+    base.id = { in: await pendingReenrollmentIds(input.database, input.values.now) };
   if (!input.values.pending?.length) return base;
   const pending = await studentPendingFilter(input.database, {
     kinds: input.values.pending,
@@ -138,6 +141,7 @@ function hasAdditionalStudentFilters(values: StudentListInput): boolean {
       values.classIds,
       values.teacherIds,
     ].some((selection) => selection?.length) ||
+    values.pendingReenrollment ||
     values.scheduleType ||
     values.registeredFrom ||
     values.registeredTo,
