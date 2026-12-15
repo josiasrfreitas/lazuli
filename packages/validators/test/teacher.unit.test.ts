@@ -24,3 +24,13 @@ void test("custom attachments require a label and photo uploads reject PDFs", ()
   assert.equal(teacherFileUploadSchema.safeParse({ ...input, kind: "PHOTO" }).success, false);
   assert.equal(teacherFileUploadSchema.safeParse({ ...input, byteLength: 5242881 }).success, false);
 });
+void test("an empty required field asks for the value; a wrong one says it is invalid", () => {
+  const messages = (values: { cpf?: string; email?: string }): string[] => {
+    const parsed = teacherCreateInputSchema.safeParse({ ...identity, ...values });
+    return parsed.success ? [] : parsed.error.issues.map((issue) => issue.message);
+  };
+  assert.deepEqual(messages({ cpf: " " }), ["Informe o CPF."]);
+  assert.deepEqual(messages({ email: " " }), ["Informe o e-mail."]);
+  assert.deepEqual(messages({ cpf: "529.982.247-00" }), ["CPF inválido."]);
+  assert.deepEqual(messages({ email: "maria@" }), ["E-mail inválido."]);
+});
