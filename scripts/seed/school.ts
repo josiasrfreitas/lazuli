@@ -21,7 +21,7 @@ import { seedSemesterOrganization } from "./semester-organization.js";
 /** Shared by initial provisioning and the destructive pnpm seed entry point. */
 export async function seedSchool(
   database: DatabaseClient,
-  options: { todayIso: string; includeNextSemester: boolean },
+  options: { todayIso: string; includeNextSemester: boolean; skipFiles?: boolean },
 ): Promise<void> {
   const { todayIso } = options;
   await seedCourseCatalog(database);
@@ -42,7 +42,7 @@ export async function seedSchool(
   if (options.includeNextSemester) await seedSemesterOrganization(database, todayIso);
   await seedClassOrganization(database, todayIso);
   await seedActivity(database, todayIso);
-  await seedSchoolFiles(database);
+  if (!options.skipFiles) await seedSchoolFiles(database);
   process.stdout.write(
     `School loaded for ${todayIso}: ${DEV_STUDENTS.length + 2} students, ${DEV_CLASSES.length + 1} current-semester classes and ${DEV_TEACHERS.length} teachers.\n`,
   );
