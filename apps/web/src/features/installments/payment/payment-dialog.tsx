@@ -1,8 +1,8 @@
 "use client";
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
-import { CalendarDays, Check, Wallet } from "lucide-react";
-import { useRef, type ReactNode, type ReactElement } from "react";
+import { Check } from "lucide-react";
+import { useRef, type ReactElement } from "react";
 import {
   Button,
   Dialog,
@@ -14,10 +14,9 @@ import {
   DialogHeader,
   DialogPortal,
   DialogTitle,
+  cn,
   Field,
   FieldError,
-  FormRow,
-  FormSection,
   Input,
   Label,
 } from "@lazuli/ui";
@@ -26,11 +25,14 @@ import { formatBRLFromCents as money } from "~/lib/format";
 import { maskDateBR, parseDateBR } from "~/lib/masks";
 import { useScrollToError } from "~/lib/scroll-to-error";
 import { usePaymentForm, type PaymentFormState } from "./logic";
-import { PaymentSummary } from "./payment-summary";
-import { PaymentGrid } from "./payment-grid";
-import { PaymentPicker } from "./payment-picker";
-import { draftReceipts } from "./draft";
+import { paymentDraftError } from "./draft";
+import { ChargeList, SingleCharge } from "./payment-charges";
+import { isLocked, paymentReceipts, whoPaid, type PaymentReceipt } from "./payment-lines";
 import { PaymentMethodField } from "./payment-method-field";
+import { Reveal, Value } from "./payment-parts";
+import { PaymentPicker } from "./payment-picker";
+import { CardTerms, ReceiptExtras } from "./payment-receipt-extras";
+import styles from "./payment.module.css";
 const FORM_ID = "register-payments";
 
 type Props = {
@@ -52,7 +54,7 @@ export function PaymentDialog(props: Props): ReactElement {
       <DialogPortal>
         <DialogBackdrop />
         <DialogContent
-          className="md:max-w-[min(72rem,calc(100vw-2rem))]"
+          className="gap-0 md:max-w-[47rem]"
           data-student-dialog-motion
           ref={popup}
           initialFocus={() =>
@@ -64,150 +66,150 @@ export function PaymentDialog(props: Props): ReactElement {
           }
         >
           <DialogHeader>
-            <DialogTitle>
-              <span className="flex items-center gap-2.5">
-                <Wallet className="size-5 text-muted-foreground" aria-hidden />
-                {copyPt.registerPayment}
-              </span>
-            </DialogTitle>
-            <DialogDescription>
-              {copyPt.enterWhenHowYouReceivedCheckValuesEachCharge}
-            </DialogDescription>
+            <DialogTitle>{copyPt.registerPayment}</DialogTitle>
+            <DialogDescription>{whoPaid(paymentReceipts(state))}</DialogDescription>
           </DialogHeader>
-          <PaymentForm state={state}>
-            <PaymentPicker state={state} />
-          </PaymentForm>
-          <PaymentFooter state={state} onClose={() => close(false)} />
+          <PaymentForm state={state} onClose={() => close(false)} />
         </DialogContent>
       </DialogPortal>
     </Dialog>
   );
 }
+/** The list grows; "when and how" stays put right above the confirmation. */
 export function PaymentForm({
-  state,
-  children,
-}: {
-  state: PaymentFormState;
-  children: ReactNode;
-}): ReactElement {
-  const body = useScrollToError(state.revision);
-  return (
-    <DialogBody className="mt-3" ref={body}>
-      <form
-        id={FORM_ID}
-        noValidate
-        onSubmit={(event) => {
-          event.preventDefault();
-          state.submit();
-        }}
-      >
-        <fieldset
-          disabled={state.submitting || state.uncertain || state.registered}
-          className="min-w-0"
-        >
-          <legend className="sr-only">{copyPt.dataFromReceipt}</legend>
-          <div className="grid min-w-0 gap-4 md:grid-cols-[minmax(0,2fr)_minmax(18rem,1fr)] md:gap-5">
-            <div className="grid min-w-0 grid-cols-1 content-start gap-3">
-              {children}
-              <PaymentGrid state={state} />
-            </div>
-            <div className="grid min-w-0 content-start gap-4 border-t border-border pt-4 md:border-t-0 md:border-l md:pt-0 md:pl-5">
-              <PaymentFields state={state} />
-              <PaymentSummary state={state} />
-            </div>
-          </div>
-        </fieldset>
-      </form>
-      <PaymentFormNotice state={state} />
-    </DialogBody>
-  );
-}
-
-function PaymentFormNotice({ state }: { state: PaymentFormState }): ReactElement {
-  return (
-    <>
-      {state.error && (
-        <div
-          role="alert"
-          className="mt-3 rounded-md border border-destructive p-3 text-caption text-destructive"
-        >
-          <p>{state.error}</p>
-          {!state.uncertain && !state.registered && (
-            <Button type="button" size="sm" variant="secondary" onClick={state.refresh}>
-              {copyPt.updatePreviewAndCheck}
-            </Button>
-          )}
-        </div>
-      )}
-      {state.uncertain && (
-        <p role="status" className="mt-3 text-caption">
-          {copyPt.theResultHasNotYetBeenWithoutDoublingPayment}
-        </p>
-      )}
-    </>
-  );
-}
-
-function PaymentFields({ state }: { state: PaymentFormState }): ReactElement {
-  const invalid = state.revision > 0 && !parseDateBR(state.draft.date);
-  return (
-    <FormSection
-      title={
-        <span className="flex items-center gap-2">
-          <CalendarDays className="size-4" aria-hidden /> {copyPt.dataFromReceipt}
-        </span>
-      }
-    >
-      <FormRow className="grid-cols-2">
-        <Field className="max-w-36">
-          <Label>{copyPt.dateOfReceipt}</Label>
-          <Input
-            name="date"
-            autoComplete="off"
-            placeholder={copyPt.ddMmYyyyLabel}
-            inputMode="numeric"
-            size="sm"
-            className="font-numeric"
-            value={state.draft.date}
-            invalid={invalid}
-            onChange={(event) =>
-              state.dispatch({ type: "date", value: maskDateBR(event.target.value) })
-            }
-          />
-          {invalid && <FieldError match>{copyPt.enterAValidDate}</FieldError>}
-        </Field>
-        <PaymentMethodField state={state} />
-      </FormRow>
-      <p className="text-caption text-muted-foreground">
-        {copyPt.interestAndDiscountsCalculatedOnTheDateOfReceipt}
-      </p>
-    </FormSection>
-  );
-}
-
-function PaymentFooter({
   state,
   onClose,
 }: {
   state: PaymentFormState;
   onClose: () => void;
 }): ReactElement {
-  const total = draftReceipts(state.draft, state.preview).reduce(
-    (sum, receipt) => sum + receipt.amountCents,
-    0,
+  const fields = useScrollToError(state.revision);
+  const receipts = paymentReceipts(state);
+  const lines = receipts.flatMap((receipt) => receipt.lines);
+  const [only] = lines;
+  return (
+    <form
+      id={FORM_ID}
+      noValidate
+      className={styles.form}
+      data-loading={state.loading || undefined}
+      onSubmit={(event) => {
+        event.preventDefault();
+        state.submit();
+      }}
+    >
+      <fieldset disabled={isLocked(state)} className="contents">
+        <legend className="sr-only">{copyPt.dataFromReceipt}</legend>
+        <div ref={fields} className="contents">
+          <DialogBody className="flex flex-col gap-1 pt-4 pb-2">
+            {lines.length === 1 && only ? (
+              <SingleCharge key={only.row.installmentId} line={only} state={state} />
+            ) : (
+              <ChargeList receipts={receipts} state={state} />
+            )}
+            <PaymentPicker key={String(lines.length === 0)} state={state} />
+          </DialogBody>
+          <WhenAndHow state={state} receipts={receipts} />
+        </div>
+      </fieldset>
+      <PaymentFormNotice state={state} />
+      <PaymentFooter state={state} receipts={receipts} onClose={onClose} />
+    </form>
   );
+}
+
+type SectionProps = { state: PaymentFormState; receipts: PaymentReceipt[] };
+
+/** With several receipts each heading carries its own card, proof and third party. */
+function WhenAndHow({ state, receipts }: SectionProps): ReactElement {
+  const [first] = receipts;
+  const receipt = receipts.length === 1 ? first : undefined;
+  return (
+    <div className={styles.band}>
+      <div className={styles.bandFields}>
+        <DateField state={state} />
+        <PaymentMethodField state={state} />
+      </div>
+      {receipt && (
+        <>
+          <Reveal open={state.draft.externalFinancing}>
+            <CardTerms receipt={receipt} state={state} />
+          </Reveal>
+          <ReceiptExtras key={receipt.commandId} receipt={receipt} state={state} />
+        </>
+      )}
+    </div>
+  );
+}
+
+function DateField({ state }: { state: PaymentFormState }): ReactElement {
+  const invalid = state.revision > 0 && !parseDateBR(state.draft.date);
+  return (
+    <div className={styles.dateField}>
+      <Field>
+        <Label>{copyPt.receivedIn}</Label>
+        <Input
+          name="date"
+          autoComplete="off"
+          placeholder={copyPt.ddMmYyyyLabel}
+          inputMode="numeric"
+          size="sm"
+          className="font-numeric"
+          value={state.draft.date}
+          invalid={invalid}
+          onChange={(event) =>
+            state.dispatch({ type: "date", value: maskDateBR(event.target.value) })
+          }
+        />
+        {invalid && <FieldError match>{copyPt.enterAValidDate}</FieldError>}
+      </Field>
+    </div>
+  );
+}
+
+/** Refused before reaching the server: typing fixes it and a new preview would not. */
+function isTypedError({ draft, preview, error }: PaymentFormState): boolean {
+  const quoted = draft.items.every((item) =>
+    preview.some((row) => row.line && row.installmentId === item.row.installmentId),
+  );
+  return quoted && error !== null && error === paymentDraftError(draft, preview);
+}
+
+function PaymentFormNotice({ state }: { state: PaymentFormState }): ReactElement | null {
+  if (state.uncertain)
+    return (
+      <div className={cn(styles.notice, styles.enter)}>
+        <p role="alert">{copyPt.theResultHasNotYetBeenWithoutDoublingPayment}</p>
+      </div>
+    );
+  const typed = isTypedError(state);
+  // The date field already says it, right above.
+  if (!state.error || (typed && !parseDateBR(state.draft.date))) return null;
+  return (
+    <div className={cn(styles.notice, styles.enter)} data-error>
+      <p role="alert">{state.error}</p>
+      {!typed && !state.registered && (
+        <Button type="button" size="inline" variant="link" onClick={state.refresh}>
+          {copyPt.updatePreviewAndCheck}
+        </Button>
+      )}
+    </div>
+  );
+}
+
+function PaymentFooter({
+  state,
+  receipts,
+  onClose,
+}: SectionProps & { onClose: () => void }): ReactElement {
+  const total = receipts.reduce((sum, receipt) => sum + receipt.amountCents, 0);
   const disabled =
     state.submitting ||
     (!state.uncertain && !state.registered && (state.loading || state.draft.items.length === 0));
   return (
-    <DialogFooter className="mt-3 border-t border-border pt-3">
-      <div className="mr-auto self-center text-caption" aria-live="polite">
-        <p className="flex items-baseline gap-3">
-          <span className="text-muted-foreground">{copyPt.totalReceived}</span>
-          <span className="font-numeric text-control font-semibold">{money(total)}</span>
-        </p>
-      </div>
-      <div className="flex justify-end gap-2">
+    <DialogFooter className="mt-0 items-center border-t border-border pt-3.5 max-md:flex-col max-md:items-stretch max-md:gap-2.5">
+      <TotalsLine receipts={receipts} />
+      <div className={styles.footerButtons}>
         <Button
           type="button"
           size="sm"
@@ -217,12 +219,37 @@ function PaymentFooter({
         >
           {state.registered ? copyPt.finishWithoutResend : copyPt.cancel}
         </Button>
-        <Button type="submit" form={FORM_ID} size="sm" disabled={disabled}>
-          {submissionLabel(state, total)}
-          <Check className="size-4" aria-hidden />
+        <Button type="submit" size="sm" disabled={disabled}>
+          <Value>{submissionLabel(state, total)}</Value>
+          <Check aria-hidden />
         </Button>
       </div>
     </DialogFooter>
+  );
+}
+
+/** Only totals nobody can read elsewhere: nothing for one plain charge. */
+function TotalsLine({ receipts }: { receipts: PaymentReceipt[] }): ReactElement {
+  const lines = receipts.flatMap((receipt) => receipt.lines);
+  if (lines.length < 2) return <div className={styles.totals} />;
+  const interest = lines.reduce((sum, line) => sum + (line.quote?.newInterestCents ?? 0), 0);
+  const remaining = lines.reduce((sum, line) => sum + (line.quote?.remainingCents ?? 0), 0);
+  return (
+    <p className={cn(styles.totals, styles.meta, styles.quote)} aria-live="polite">
+      {formatMessage(copyPt.formatPayCharges, lines.length)}
+      {interest > 0 && (
+        <>
+          {" · "}
+          <Value>{formatMessage(copyPt.formatPayTotalInterest, money(interest))}</Value>
+        </>
+      )}
+      {remaining > 0 && (
+        <>
+          {" · "}
+          <Value>{formatMessage(copyPt.formatPayTotalMissing, money(remaining))}</Value>
+        </>
+      )}
+    </p>
   );
 }
 
@@ -230,5 +257,7 @@ function submissionLabel(state: PaymentFormState, total: number): string {
   if (state.uploading) return copyPt.sendingProof;
   if (state.registered && !state.submitting) return copyPt.resendProof;
   if (state.submitting) return copyPt.registeringEllipsis;
-  return state.uncertain ? copyPt.checkLog : formatMessage(copyPt.formatRecord, money(total));
+  if (state.uncertain) return copyPt.checkLog;
+  if (state.draft.items.length === 0) return copyPt.registerPayment;
+  return formatMessage(copyPt.formatRecord, money(total));
 }

@@ -205,7 +205,7 @@ function itemError(item: DraftItem, preview: PreviewRow[]): string | null {
   if (amount <= 0 || amount > row.line.quote.settlementCents)
     return formatMessage(
       copyPt.formatInstallmentEnterAPositiveAmountUpToTheOutstanding,
-      item.row.installmentId,
+      `${item.row.sequenceNumber}/${item.row.scheduleTotal}`,
     );
   return null;
 }

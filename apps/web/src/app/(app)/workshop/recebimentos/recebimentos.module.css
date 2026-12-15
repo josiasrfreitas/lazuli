@@ -586,6 +586,9 @@
   font-size: var(--lz-text-caption);
   animation: enter var(--lz-duration-slow) var(--lz-ease-standard);
 }
+.extras:not(.extrasCompact) .proof {
+  padding-inline-start: 0;
+}
 .proof > svg {
   width: 0.875rem;
   height: 0.875rem;

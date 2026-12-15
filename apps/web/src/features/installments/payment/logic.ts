@@ -3,6 +3,7 @@ import copyPt from "../../../i18n/pt";
 import { useEffect, useReducer, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import type { FinanceInstallmentRow, PaymentOperationInput } from "@lazuli/validators";
 import type { RouterOutputs } from "@lazuli/api";
+import { keepPreviousData } from "@tanstack/react-query";
 import { trpc, type QueryResult } from "~/lib/trpc";
 import { parseDateBR } from "~/lib/masks";
 import { businessDate } from "../view-model";
@@ -70,7 +71,7 @@ export function usePaymentForm(input: PaymentFormInput): PaymentFormState {
     proofs: proofEditor.proofs,
     methods: methods.data ?? [],
     preview: query.data ?? [],
-    previewPending: query.isFetching || query.isError,
+    previewPending: query.isFetching || query.isError || query.isPlaceholderData,
     confirmation,
     setError,
     setRevision,
@@ -287,6 +288,8 @@ function usePaymentPreview(draft: PaymentDraft): QueryResult<PreviewRow[]> {
       enabled: date !== null && draft.items.length > 0,
       retry: false,
       refetchOnWindowFocus: false,
+      // The last numbers stay on screen, dimmed, while the new ones arrive; they cannot be sent.
+      placeholderData: keepPreviousData,
     },
   );
 }
@@ -297,7 +300,7 @@ export function usePaymentSearch(input: {
 }): QueryResult<import("@lazuli/validators").FinanceInstallmentsOutput> {
   return trpc.finance.installments.useQuery(
     { view: "all", page: input.page, pageSize: 25, search: input.search },
-    { enabled: input.enabled },
+    { enabled: input.enabled, placeholderData: keepPreviousData },
   );
 }
 
