@@ -7,20 +7,23 @@ import styles from "./panel.module.css";
 /** A titled surface of the teacher record; the heading names the region. */
 export function RecordPanel({
   title,
+  heading: Heading = "h2",
   aside,
-  busy,
+  busy = false,
   children,
 }: {
   title: string;
+  /** "h3" inside a region that already has its own title. */
+  heading?: "h2" | "h3";
   aside?: ReactNode;
-  busy: boolean;
+  busy?: boolean;
   children: ReactNode;
 }): ReactElement {
-  const heading = useId();
+  const headingId = useId();
   return (
-    <section className={styles.panel} aria-labelledby={heading} aria-busy={busy}>
+    <section className={styles.panel} aria-labelledby={headingId} aria-busy={busy}>
       <header className={styles.header}>
-        <h2 id={heading}>{title}</h2>
+        <Heading id={headingId}>{title}</Heading>
         {aside}
       </header>
       {children}

@@ -92,21 +92,6 @@
   align-items: center;
   gap: var(--pair);
 }
-.count {
-  margin-inline: var(--tight) auto;
-  color: var(--muted-foreground);
-  font-size: var(--lz-text-control);
-  font-variant-numeric: tabular-nums;
-}
-.choice {
-  --choice-width: 12.5rem;
-  display: grid;
-  grid-template-columns: auto var(--choice-width);
-  align-items: center;
-  gap: var(--pair);
-  color: var(--muted-foreground);
-  font-size: var(--lz-text-control);
-}
 .section {
   display: grid;
   min-width: 0;

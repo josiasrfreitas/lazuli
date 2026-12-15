@@ -1,6 +1,7 @@
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
 import {
+  classHref,
   className,
   firstAndLast,
   joined,
@@ -142,10 +143,6 @@ function gradeItems(data: TeacherRecord, back: string): AttentionItem[] {
       href: classHref(classId, { secao: "desempenho", voltar: back }),
     },
   }));
-}
-
-function classHref(id: string, query: Record<string, string>): string {
-  return `/turmas/${id}?${new URLSearchParams(query).toString()}`;
 }
 
 function namesOf(data: TeacherRecord, ids: readonly string[]): string {

@@ -110,3 +110,12 @@ export function classTitle(row: Pick<RecordClass, "stages" | "scheduleType">): s
     ? formatMessage(copyPt.formatStageCount, row.stages.length)
     : className(row);
 }
+
+/** A class page at one place of it, with the way back to the record. */
+export function classHref(id: string, query: Record<string, string>): string {
+  return `/turmas/${id}?${new URLSearchParams(query).toString()}`;
+}
+
+/** "Seg 14/12" from a civil date. */
+export const shortLessonDate = (date: string): string =>
+  `${sentence(shortWeekday.format(new Date(`${date}T00:00:00Z`)).replace(".", ""))} ${shortDate(date)}`;

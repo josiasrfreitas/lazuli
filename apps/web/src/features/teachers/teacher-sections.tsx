@@ -11,7 +11,7 @@ import rail from "~/components/record-tabs-rail.module.css";
 import { useSectionCarousel } from "~/lib/use-section-carousel";
 import { TeacherHeader } from "./teacher-header";
 import { TeacherHeaderLoading } from "./teacher-loading";
-import { ClassListLoading } from "./record/class-item";
+import { ClassesLoading } from "./record/classes-loading";
 import { TeacherOverview, type OverviewTarget } from "./record/overview";
 import { TeacherRegistrationLoading } from "./teacher-section-loading";
 import { TeacherStudentsLoading } from "./teacher-students-loading";
@@ -19,7 +19,7 @@ import styles from "./record/page.module.css";
 
 const ClassesSection = dynamic(
   () => import("./record/classes-section").then((module) => module.ClassesSection),
-  { loading: ClassListLoading },
+  { loading: ClassesLoading },
 );
 const TeacherStudents = dynamic(
   () => import("./teacher-students").then((module) => module.TeacherStudents),
@@ -51,7 +51,7 @@ export function TeacherSections({
 }): ReactElement {
   const [section, setSection] = useQueryState("secao", sectionQuery);
   const [, setView] = useQueryState("visao-turmas");
-  const [, setOrder] = useQueryState("ordem-turmas");
+  const [, setChosenClass] = useQueryState("turma");
   const [busy, setBusy] = useState(false);
   const switchSection = useSectionCarousel({ order: SECTIONS, scope: "recordCarousel" });
 
@@ -66,7 +66,8 @@ export function TeacherSections({
     if (target === "week") void setView("agenda");
     if (target === "classes") {
       void setView(null);
-      void setOrder("attention");
+      // The class that asks for the most opens first.
+      void setChosenClass(null);
     }
     navigate(target === "students" ? "alunos" : "turmas");
   }
