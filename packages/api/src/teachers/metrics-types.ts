@@ -64,6 +64,8 @@ export type MetricOccurrence = {
   initialResponse: string | null;
   interventions: { intervention: { studentId: string } }[];
 };
+/** `assessed` counts the students behind the average. */
+export type PhaseAverage = { phase: string; average: number | null; assessed: number };
 export type TeacherMetricsSummary = {
   from: string;
   through: string;
@@ -98,7 +100,7 @@ export type TeacherMetricsSummary = {
     gradeCount: number;
     studentCount: number;
     assessedStudents: number;
-    phases: { phase: string; average: number | null }[];
+    phases: PhaseAverage[];
   }[];
   classes: {
     id: string;
@@ -119,8 +121,18 @@ export type TeacherMetricsSummary = {
       startTime: string;
       endTime: string;
       confirmed: boolean;
+      /** Students marked in the attendance, and how many of them were absent. */
+      marked: number;
+      absent: number;
     }[];
-    phases: { phase: string; average: number | null }[];
+    /** Attendance as the class page counts it, makeups included: percent by current student. */
+    presence: {
+      average: number | null;
+      students: { studentId: string; percent: number | null }[];
+    };
+    /** Lessons of the class in the semester, closed days already out, whoever teaches them. */
+    calendar: { elapsed: number; total: number; endsOn: string | null };
+    phases: PhaseAverage[];
   }[];
   occurrences: {
     id: string;

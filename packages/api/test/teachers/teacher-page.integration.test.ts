@@ -117,10 +117,66 @@ void describe("teacher page reads", () => {
       },
     ]);
     assert.deepEqual(metrics.classes.find((item) => item.id === group)?.phases, [
-      { phase: "BLOCK_ONE", average: 70 },
-      { phase: "BLOCK_TWO", average: null },
-      { phase: "RECOVERY", average: null },
+      { phase: "BLOCK_ONE", average: 70, assessed: 1 },
+      { phase: "BLOCK_TWO", average: null, assessed: 0 },
+      { phase: "RECOVERY", average: null, assessed: 0 },
     ]);
+  });
+
+  void it("counts presence as the class page does, and the lessons left in the semester", async () => {
+    const group = await seedClass({ code: "Presence", teacherId: TEACHER.id, ...catalog });
+    await addSlot(group);
+    const lessons = await Promise.all(
+      ["2084-04-11", "2084-04-18", "2084-04-25"].map((date) =>
+        seedSession({ classId: group, date, attendanceConfirmedAt: CONFIRMED }),
+      ),
+    );
+    // One absence in three lessons, and an enrollment that only saw the last one.
+    const enrollments = [
+      { suffix: "Antigo", entryDate: "2084-02-01", absences: [0] },
+      { suffix: "Recente", entryDate: "2084-04-20", absences: [2] },
+    ];
+    for (const { suffix, entryDate, absences } of enrollments) {
+      const studentId = await seedStudent({ suffix, createdAt: NOW });
+      const { id } = await db.enrollment.create({
+        data: {
+          studentId,
+          classId: group,
+          entryDate: new Date(entryDate),
+          progressRecords: {
+            create: { stageId: catalog.stageId, startDate: new Date(entryDate) },
+          },
+        },
+        select: { id: true },
+      });
+      await db.attendance.createMany({
+        data: lessons.map((classSessionId, index) => ({
+          classSessionId,
+          enrollmentId: id,
+          status: absences.includes(index) ? ("ABSENT" as const) : ("PRESENT" as const),
+        })),
+      });
+    }
+    const admin = caller(ADMIN, NOW);
+
+    const metrics = await admin.teachers.metrics({ id: TEACHER.id });
+    const page = await admin.classes.rosterAverages({ id: group });
+
+    const row = metrics.classes.find((item) => item.id === group);
+    // (2/3 + 0) / 2, each student weighing the same.
+    assert.equal(row?.presence.average?.toFixed(2), "33.33");
+    assert.equal(page.attendance.average?.toFixed(4), "0.3333");
+    assert.equal(row?.score, page.score.average);
+    assert.deepEqual(
+      row?.lessons.map(({ marked, absent }) => [marked, absent]),
+      [
+        [2, 1],
+        [2, 0],
+        [2, 1],
+      ],
+    );
+    // The semester ends on Friday, 2084-06-30: nine Tuesdays left from May 2.
+    assert.deepEqual(row?.calendar, { elapsed: 3, total: 12, endsOn: "2084-06-27" });
   });
 
   void it("projects the next lessons, moving a covered one to who will teach it", async () => {
@@ -206,6 +262,7 @@ async function clean(): Promise<void> {
   const classes = { class: { internalCode: { startsWith: TEST_PREFIX } } };
   const students = { student: { fullName: { startsWith: TEST_PREFIX } } };
   await db.$transaction(async (tx) => {
+    await tx.attendance.deleteMany({ where: { enrollment: classes } });
     await tx.pedagogicalProgress.deleteMany({ where: { enrollment: classes } });
     await tx.assessmentGrade.deleteMany({ where: { assessment: students } });
     await tx.stageAssessment.deleteMany({ where: students });

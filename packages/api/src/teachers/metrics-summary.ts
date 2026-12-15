@@ -2,7 +2,13 @@ import type { readStudentHealthBatch } from "@lazuli/db/student-health-batch";
 import { mean, studentMean, absenceSummary } from "./metric-rules.js";
 import type { AttendanceEvidence } from "./metrics-attendance.js";
 import type { GradeEvidence, MetricBook } from "./metrics-grades.js";
-import type { MetricGroup, MetricOccurrence, TeacherMetricsSummary } from "./metrics-types.js";
+import type { ClassFacts } from "./metrics-classes.js";
+import type {
+  MetricGroup,
+  MetricOccurrence,
+  PhaseAverage,
+  TeacherMetricsSummary,
+} from "./metrics-types.js";
 const ACCOUNT_SUMMARY_LIMIT = 600;
 const RESPONSE_SUMMARY_LIMIT = 300;
 const ISO_DATE_LENGTH = 10;
@@ -69,11 +75,15 @@ export function summarizeMetricBook(
     phases: phaseAverages(rows),
   };
 }
-function phaseAverages(rows: GradeEvidence[]): { phase: string; average: number | null }[] {
-  return ["BLOCK_ONE", "BLOCK_TWO", "RECOVERY"].map((phase) => ({
-    phase,
-    average: studentMean(rows.filter((row) => row.phase === phase)),
-  }));
+function phaseAverages(rows: GradeEvidence[]): PhaseAverage[] {
+  return ["BLOCK_ONE", "BLOCK_TWO", "RECOVERY"].map((phase) => {
+    const own = rows.filter((row) => row.phase === phase);
+    return {
+      phase,
+      average: studentMean(own),
+      assessed: new Set(own.map((row) => row.studentId)).size,
+    };
+  });
 }
 export function summarizeMetricClass(
   group: MetricGroup,
@@ -83,9 +93,10 @@ export function summarizeMetricClass(
     grades: GradeEvidence[];
     attendance: AttendanceEvidence["students"];
     attendanceEvidence: AttendanceEvidence;
+    facts: ClassFacts;
   },
 ): TeacherMetricsSummary["classes"][number] {
-  const { today, studentRows, grades, attendance, attendanceEvidence } = input;
+  const { today, studentRows, grades, attendance, attendanceEvidence, facts } = input;
   const ids = new Set(group.enrollments.map((row) => row.studentId));
   const rows = studentRows.filter((row) => ids.has(row.id));
   return {
@@ -105,15 +116,23 @@ export function summarizeMetricClass(
     },
     lessons: attendanceEvidence.lessons
       .filter((row) => row.classId === group.id)
-      .map(({ sessionId, date, startTime, endTime, confirmed }) => ({
-        sessionId,
-        date,
-        startTime,
-        endTime,
-        confirmed,
-      })),
+      .map(({ classId: _classId, ...lesson }) => lesson),
+    presence: facts.presence.get(group.id) ?? { average: null, students: [] },
+    calendar: classCalendar({
+      elapsed: attendanceEvidence.elapsed.get(group.id) ?? 0,
+      ahead: facts.ahead.get(group.id) ?? [],
+    }),
     phases: phaseAverages(grades.filter((row) => row.classId === group.id)),
   };
+}
+function classCalendar({
+  elapsed,
+  ahead,
+}: {
+  elapsed: number;
+  ahead: { date: string }[];
+}): TeacherMetricsSummary["classes"][number]["calendar"] {
+  return { elapsed, total: elapsed + ahead.length, endsOn: ahead.at(-1)?.date ?? null };
 }
 function classStages(group: MetricGroup, today: Date): string[] {
   return group.sharedStage

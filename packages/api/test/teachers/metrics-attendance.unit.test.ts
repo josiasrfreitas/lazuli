@@ -76,6 +76,16 @@ void it("counts only due eligible attendance, preserves absences and excludes an
   assert.deepEqual(result.classes, [{ classId: "class", due: 5, confirmed: 4 }]);
   assert.equal(result.students.length, 2);
   assert.deepEqual(
+    result.lessons.map(({ confirmed, marked, absent }) => [confirmed, marked, absent]),
+    [
+      [true, 1, 0],
+      [true, 1, 0],
+      [true, 1, 1],
+      [false, 1, 0],
+      [true, 0, 0],
+    ],
+  );
+  assert.deepEqual(
     result.students.filter((row) => row.studentId === "student"),
     [
       {
@@ -156,4 +166,7 @@ void it("attributes recurring-slot attendance to the substitute only on its matc
   assert.equal(usual.students[0]?.heldMinutes, 120);
   assert.equal(substitute.students[0]?.heldMinutes, 60);
   assert.equal(substitute.students[0]?.absentMinutes, 60);
+  // The class had three lessons, whoever taught them.
+  assert.equal(usual.elapsed.get("class"), 3);
+  assert.equal(substitute.elapsed.get("class"), 3);
 });

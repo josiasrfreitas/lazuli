@@ -198,6 +198,8 @@ const lesson = ({
   sessionId,
   date,
   confirmed,
+  marked: 0,
+  absent: 0,
   startTime: "14:00",
   endTime: "15:00",
 });
@@ -221,6 +223,8 @@ const classRow = ({
   attendance: absence,
   calls: { due: 0, confirmed: 0 },
   lessons,
+  presence: { average: null, students: [] },
+  calendar: { elapsed: 0, total: 0, endsOn: null },
   phases: [],
 });
 
