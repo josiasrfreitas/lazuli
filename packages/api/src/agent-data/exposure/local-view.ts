@@ -89,8 +89,12 @@ function columnsFor(input: FactRequest): ResultColumn[] {
 }
 function appliedPeriod(period: Projection["period"]): AppliedPeriod {
   if (!period) return { kind: "none" };
-  if (isDay(period.from))
-    return { kind: "semester", name: "Último semestre", start: period.from, end: period.to };
+  if (isDay(period.from)) {
+    const name = [period.from, period.to]
+      .map((day) => day.split("-").toReversed().join("/"))
+      .join(" a ");
+    return { kind: "semester", name, start: period.from, end: period.to };
+  }
   return { kind: "months", ...period };
 }
 const labels = new Intl.Collator("pt-BR", { numeric: true });

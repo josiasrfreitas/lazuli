@@ -141,3 +141,11 @@ void it("distinguishes open installments still due this month from the full mont
   assert.strictEqual(result.status, "ok");
   assert.deepEqual(result.analysis?.cuts, ["A vencer neste mês, sem vencidas"]);
 });
+
+void it("names a daily range by its actual dates", () => {
+  const period = { from: "2026-08-24", to: "2027-02-08" };
+  const result = projectFacts(validateFacts(identity, { ...revenue, period })!, []);
+  assert.strictEqual(result.status, "ok");
+  assert.strictEqual(result.period.kind, "semester");
+  assert.equal(result.period.name, "24/08/2026 a 08/02/2027");
+});
