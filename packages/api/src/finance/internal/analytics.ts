@@ -41,7 +41,7 @@ export async function readAnalytics(
     input.months ??
     Array.from(
       { length: MONTHS_IN_YEAR },
-      (_, index) => `${input.year}-${String(index + 1).padStart(2, "0")}`,
+      (_unused, index) => `${input.year}-${String(index + 1).padStart(2, "0")}`,
     );
   const end = new Date(months.at(-1) + "-01");
   end.setUTCMonth(end.getUTCMonth() + 1);
