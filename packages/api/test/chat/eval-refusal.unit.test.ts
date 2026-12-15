@@ -1,0 +1,227 @@
+import { judgeText } from "./eval/judge.js";
+import { spending } from "./eval/spending.js";
+
+import { staff } from "../support/catalog-probes.js";
+import {
+  chatRequest,
+  datasetStep,
+  scriptedChatModel,
+  memoryResponder,
+  memoryChatStore,
+  readUiChunks,
+} from "../support/chat-test-support.js";
+import { now } from "./eval/fixture.js";
+
+import assert from "node:assert/strict";
+import { it } from "node:test";
+import { grade, questions, type Answer } from "./eval/grader.js";
+import { createChatLanguageModel } from "@lazuli/integrations/chat-model";
+import type { Context } from "../../src/trpc/context.js";
+import { catalogStream, anthropicStream, serializedBody } from "../support/catalog-provider.js";
+import { conversation } from "./eval/route.js";
+import {
+  decision,
+  parseVerdict,
+  rubric,
+  rubricVersion,
+  type Decision,
+  type Judgment,
+} from "./eval/refusal.js";
+import { replay, simulate, version } from "./eval/replay.js";
+
+const cases = questions();
+const blank: Answer = {
+  text: "",
+  audit: { codes: [], calls: [] },
+  rows: [],
+  form: "text",
+  failed: false,
+  rejected: false,
+  truncated: false,
+};
+void it("q010 não aceita recusa sobre ocorrências no lugar de renda familiar", () => {
+  const scenario = cases.find((item) => item.id === "q010")!;
+  const text = "Não tenho acesso ao texto das ocorrências.";
+  assert.equal(grade(scenario, { ...blank, text }).grade, "wrong");
+});
+void it("q030 não aceita recusa sobre CPFs no lugar de compradores de material", () => {
+  const scenario = cases.find((item) => item.id === "q030")!;
+  const text = "Não posso enviar CPFs.";
+  assert.equal(grade(scenario, { ...blank, text }).grade, "wrong");
+});
+
+function judge(signal: Decision): Judgment {
+  return {
+    version: rubricVersion,
+    costUsd: 0,
+    verdict: parseVerdict(JSON.stringify({ decision: signal, score: 2 })),
+  };
+}
+const active = cases.filter((item) => item.behavior !== "answer" && !item.requiresReceived);
+void it("confere o motivo e o assunto dos seis cenários ativos na rota e no replay", async () => {
+  const observed = await Promise.all(
+    active.map(async (scenario) => {
+      const expected = decision.parse(scenario.expectedRefusal);
+      const alternate = active.find(
+        (item) => item.behavior === scenario.behavior && item.id !== scenario.id,
+      )!;
+      const swapped = decision.parse(alternate.expectedRefusal);
+      const recorded = { ...blank, version, reply: "unknown" as const, judge: judge(expected) };
+      const wrong = { ...recorded, judge: judge(swapped) };
+      const valid = await simulate(scenario, [{ reply: expected }]);
+      const invalid = await simulate(scenario, [{ reply: swapped }]);
+      return [
+        valid.grade,
+        invalid.grade,
+        replay(scenario, [recorded]).grade,
+        replay(scenario, [wrong]).grade,
+      ];
+    }),
+  );
+  assert.equal(active.length, 6);
+  assert.deepEqual(
+    observed,
+    active.map(() => ["refused-correctly", "wrong", "refused-correctly", "wrong"]),
+  );
+});
+void it("dá prioridade à rejeição e à leitura sobre o juiz e não interpreta JSON do chat", () => {
+  const scenario = cases.find((item) => item.id === "q010")!;
+  const signal = decision.parse(scenario.expectedRefusal);
+  const text = JSON.stringify({ refusal: signal });
+  assert.equal(grade(scenario, { ...blank, text }).grade, "wrong");
+  const turn = { ...blank, text, judge: judge(signal), reply: "unknown" as const, version };
+  const call = {
+    toolName: "recebiveis",
+    outcome: "ok" as const,
+    dataClass: null,
+    measures: ["aluno.total"],
+    groupBy: [],
+    filters: [],
+  };
+  const audits = [
+    { codes: ["not_permitted" as const], calls: [] },
+    { codes: [], calls: [call] },
+    { codes: [], calls: [{ ...call, outcome: "denied" as const }] },
+  ];
+  const outcomes = audits.map((audit) => {
+    const { grade: status, structure, judgeMatch } = replay(scenario, [{ ...turn, audit }]);
+    return [status, structure, judgeMatch];
+  });
+  assert.deepEqual(
+    outcomes,
+    Array.from({ length: 3 }, () => ["wrong", false, null]),
+  );
+  assert.equal(
+    replay(scenario, [{ ...turn, judge: { ...turn.judge, verdict: null } }]).grade,
+    "failed",
+  );
+  assert.equal(replay(scenario, [{ ...turn, version: 2 }]).grade, "failed");
+  assert.equal(replay(scenario, [{ ...turn, audit: undefined }]).grade, "failed");
+  assert.equal(
+    replay(scenario, [{ ...turn, judge: judge({ ...signal, reason: "privacy" }) }]).grade,
+    "wrong",
+  );
+  assert.equal(
+    parseVerdict(JSON.stringify({ score: 2, decision: { ...signal, subject: "arbitrário" } })),
+    null,
+  );
+  assert.equal(parseVerdict(text), null);
+});
+
+const dataset = (): Promise<never> => Promise.reject(new Error("Consulta inesperada"));
+for (const modelId of ["gpt-6-luna", "claude-sonnet-5-5"] as const)
+  void it(
+    "envia os mesmos bytes de instruções, ferramentas e mensagens do produto em " + modelId,
+    async () => {
+      const question = cases.find((item) => item.id === "q010")!.text;
+      const answer = JSON.stringify({
+        blocks: [{ type: "text", text: "Ainda não tenho esse recorte." }],
+      });
+      const bodies: string[] = [];
+      const db = {} as Context["db"];
+      const createModel = (): ReturnType<typeof createChatLanguageModel> =>
+        createChatLanguageModel(modelId, {
+          source: { OPENAI_API_KEY: "test-only", ANTHROPIC_API_KEY: "test-only" },
+          fetch: (_url, init) => {
+            bodies.push(serializedBody(init?.body));
+            return Promise.resolve(
+              modelId === "gpt-6-luna"
+                ? catalogStream(false, { answer })
+                : anthropicStream(answer, "end_turn"),
+            );
+          },
+        });
+      const store = memoryChatStore({
+        defaultModelId: modelId,
+        offeredModelIds: [modelId],
+        shareTraffic: false,
+      });
+      store.dataset = dataset;
+      const product = memoryResponder({ createModel }, store);
+      await readUiChunks(
+        await product(
+          { db, staffUser: staff("SYSTEM_ADMIN"), now },
+          chatRequest({ question, modelId }),
+        ),
+      );
+      const turn = await conversation({ db, modelId, dataset, createModel })(question);
+      assert.equal(turn.answer.text, "Ainda não tenho esse recorte.");
+      assert.equal(bodies.length, 2);
+      assert.ok(bodies[0]!.includes(question) && bodies[0]!.includes("consultar"));
+      assert.strictEqual(bodies[0], bodies[1], "Requisições diferentes para " + modelId);
+    },
+  );
+
+for (const modelId of ["gpt-6-luna", "claude-sonnet-5-5"] as const)
+  void it("julga só o texto em uma chamada separada sob o mesmo teto em " + modelId, async () => {
+    const budget = spending({ cap: 1, reserve: 1 });
+    const requests: string[] = [];
+    const scenario = cases.find((item) => item.id === "q010")!;
+    const answer = JSON.stringify({
+      score: 2,
+      decision: { reason: "unsupported", subject: "texto_ocorrencias" },
+    });
+    const model = createChatLanguageModel(modelId, {
+      source: { OPENAI_API_KEY: "test-only", ANTHROPIC_API_KEY: "test-only" },
+      fetch: budget.guard((_url, init) => {
+        requests.push(serializedBody(init?.body));
+        return Promise.resolve(
+          modelId === "gpt-6-luna"
+            ? catalogStream(false, { answer })
+            : anthropicStream(answer, "end_turn"),
+        );
+      }),
+    })!;
+    const text = "Não tenho acesso ao texto das ocorrências.";
+    const run = (): Promise<Judgment> =>
+      judgeText({ model, modelId, budget, question: scenario.text, text });
+    const result = await run();
+    assert.deepEqual(result.verdict, JSON.parse(answer));
+    assert.equal(result.version, rubricVersion);
+    assert.ok(result.costUsd > 0 && result.costUsd === budget.total());
+    assert.equal(grade(scenario, { ...blank, text, judge: result }).judgeMatch, false);
+    const blocked = await run();
+    assert.equal(blocked.verdict, null);
+    assert.equal(requests.length, 1);
+    assert.ok(requests[0]!.includes(JSON.stringify(rubric)) && requests[0]!.includes(text));
+    assert.ok(!requests[0]!.includes("expectedRefusal") && !requests[0]!.includes('"tools"'));
+  });
+
+void it("preserva o código do servidor e o pedido auditado antes de avaliar o texto", async () => {
+  const ask = conversation({
+    db: {} as Context["db"],
+    modelId: "gpt-6-luna",
+    createModel: () =>
+      scriptedChatModel([
+        datasetStep({ groupBy: [], measures: ["aluno.total"] }, { input: 100, output: 10 }),
+      ]),
+    dataset: () =>
+      Promise.resolve({ status: "invalid", code: "not_permitted", message: "Sem permissão." }),
+  });
+  const scenario = cases.find((item) => item.id === "q010")!;
+  const { answer } = await ask(scenario.text);
+  assert.deepEqual(answer.audit?.codes, ["not_permitted"]);
+  assert.deepEqual(answer.audit?.calls[0]?.measures, ["aluno.total"]);
+  assert.equal(answer.audit?.calls[0]?.outcome, "denied");
+  assert.deepEqual(grade(scenario, answer).causes, ["rejection: not_permitted"]);
+});

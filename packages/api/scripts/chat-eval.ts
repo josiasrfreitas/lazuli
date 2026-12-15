@@ -1,0 +1,306 @@
+import { reply, type Judgment } from "../test/chat/eval/refusal.js";
+import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+import { judgeText } from "../test/chat/eval/judge.js";
+import { db } from "@lazuli/db";
+import { createChatLanguageModel } from "@lazuli/integrations/chat-model";
+import {
+  chatModelPrice,
+  chatCostUsd,
+  isClaude,
+  isChatModelId,
+  type ChatModelId,
+} from "../src/chat/models.js";
+import { remainingReservation, stepEstimate } from "../src/chat/budget.js";
+import { prismaChatStore } from "../src/chat/store.js";
+import {
+  refusalIssue,
+  grade,
+  questions,
+  type Question,
+  type Row,
+  type Plan,
+} from "../test/chat/eval/grader.js";
+import { spending } from "../test/chat/eval/spending.js";
+import { verify, verifyOrigin } from "../test/chat/eval/fixture.js";
+import { conversation } from "../test/chat/eval/route.js";
+import { report, type Trial } from "../test/chat/eval/report.js";
+import { replay, version, type Tape } from "../test/chat/eval/replay.js";
+
+const staffCount = 20,
+  staffStart = 101,
+  defaultCap = 5,
+  repetitions = 3;
+const options = process.argv.slice(2);
+const cases = questions();
+if (options.includes("--staff")) {
+  const staff = questions(new URL("../test/chat/eval/staff.jsonl", import.meta.url));
+  if (
+    staff.length !== staffCount ||
+    staff.some(
+      (scenario, position) =>
+        scenario.split !== "staff" || scenario.id !== "q" + String(staffStart + position),
+    )
+  )
+    throw new Error("Conjunto da escola inválido");
+  cases.push(...staff);
+}
+const corpus = cases.filter((scenario) => !scenario.requiresReceived);
+const allowed = new Set(
+  cases.flatMap((scenario) =>
+    scenario.accepted.flatMap((expected) => expected.filters?.map((filter) => filter.value) ?? []),
+  ),
+);
+// Store only a closed vocabulary of catalog fields and fixture filter values.
+function safePlan(plan?: Plan): Plan | undefined {
+  if (!plan) return;
+  const filters =
+    plan.filters?.map((filter) => ({
+      ...filter,
+      value: allowed.has(filter.value) ? filter.value : "REDACTED",
+    })) ?? [];
+  const expressions = plan.expressions?.map(
+    (expr) =>
+      cases
+        .flatMap((scenario) => scenario.accepted)
+        .find((expected) => JSON.stringify(expected.expressions?.[0]) === JSON.stringify(expr))
+        ?.expressions?.[0] ?? null,
+  );
+  return { ...plan, filters, ...(expressions ? { expressions } : {}) };
+}
+const labels = new Set(cases.flatMap((item) => item.rows.flatMap((row) => Object.values(row))));
+const fields = new Set(cases.flatMap((item) => item.rows.flatMap((row) => Object.keys(row))));
+function safeRows(rows: Row[]): Row[] {
+  return rows.map((row) =>
+    Object.fromEntries(
+      Object.entries(row)
+        .filter(([key]) => fields.has(key))
+        .map(([key, value]) => [
+          key,
+          typeof value === "string" && !labels.has(value) ? "REDACTED" : value,
+        ]),
+    ),
+  );
+}
+function modelFor(
+  model: ChatModelId,
+  send: typeof fetch,
+): NonNullable<ReturnType<typeof createChatLanguageModel>> {
+  const result = createChatLanguageModel(model, { shareTraffic: false, fetch: send });
+  if (!result) throw new Error("Chave ausente");
+  return result;
+}
+type SessionOptions = { model: ChatModelId; cap: number; file: string; trials: Trial[] };
+type Session = {
+  attempt: (item: Question, index: number) => Promise<boolean>;
+  total: () => number;
+};
+type Turn = Awaited<ReturnType<ReturnType<typeof conversation>>>;
+function invalidTurn(answer: Turn["answer"]): boolean {
+  return answer.failed || answer.rejected || answer.truncated;
+}
+function gradeAttempt(
+  scenario: Question,
+  run: { turns: TurnLog[]; last: Turn["answer"] },
+): ReturnType<typeof grade> {
+  if (scenario.first && run.turns.length !== 2) return replay(scenario, run.turns);
+  return grade(scenario, run.last);
+}
+function evaluation({ model, cap, file, trials }: SessionOptions): Session {
+  const price = chatModelPrice(model)!;
+  const store = prismaChatStore(db);
+
+  const reserve = remainingReservation(price, 0);
+  const judgeExtras = options.includes("--judge");
+
+  const tracker = accounting(model, cap);
+  tracker.createModel();
+  async function reviewText(
+    scenario: Question,
+    { turns, last }: { turns: TurnLog[]; last: Turn["answer"] },
+  ): Promise<number | null> {
+    if (!last.text.trim() || invalidTurn(last) || (scenario.first && turns.length !== 2))
+      return null;
+    if (scenario.behavior === "answer" ? !judgeExtras : refusalIssue(last) !== null) return null;
+    last.judge = await tracker.score(scenario, last);
+    turns.at(-1)!.judge = last.judge;
+    return last.judge.verdict?.score ?? null;
+  }
+  async function attempt(scenario: Question, index: number): Promise<boolean> {
+    const prompts = scenario.first ? [scenario.first, scenario.text] : [scenario.text];
+    if (
+      tracker.total() +
+        reserve * prompts.length +
+        (scenario.behavior !== "answer" || judgeExtras ? stepEstimate(price) : 0) >
+      cap
+    )
+      return false;
+    const ask = conversation({
+      db,
+      modelId: model,
+      createModel: tracker.createModel,
+      dataset: store.dataset!,
+      readTool: store.readTool,
+    });
+    const turns: TurnLog[] = [];
+    const start = performance.now();
+    const previous = tracker.total();
+    let last;
+    for (const prompt of prompts) {
+      const { answer, record } = await ask(prompt);
+      const turn = tracker.recordTurn({ answer, record });
+
+      turns.push(turn);
+      last = answer;
+      if (invalidTurn(answer)) break;
+    }
+    if (!last) throw new Error("Resposta ausente");
+    const latencyMs = performance.now() - start;
+    const textScore = await reviewText(scenario, { turns, last });
+    const trial = {
+      id: scenario.id,
+      split: scenario.split,
+      category: scenario.category,
+      attempt: index,
+      latencyMs,
+      costUsd: tracker.total() - previous,
+      ...gradeAttempt(scenario, { turns, last }),
+    };
+    trials.push(trial);
+    appendFileSync(file, JSON.stringify({ ...trial, model, turns, textScore }) + "\n");
+    return true;
+  }
+
+  return { attempt, total: tracker.total };
+}
+type TurnLog = Tape & {
+  form: string;
+  latencyMs: number | undefined;
+  costUsd: number;
+  input: number | undefined;
+  output: number | undefined;
+  cached: number | null | undefined;
+  failed: boolean;
+};
+function accounting(
+  model: ChatModelId,
+  cap: number,
+): {
+  createModel: () => ReturnType<typeof modelFor>;
+  total: () => number;
+  recordTurn: (turn: Turn) => TurnLog;
+  score: (item: Question, last: Turn["answer"]) => Promise<Judgment>;
+} {
+  const price = chatModelPrice(model)!;
+  const budget = spending({ cap, reserve: stepEstimate(price) });
+  const dispatch = budget.guard(globalThis.fetch);
+  const send: typeof fetch = async (input, init) => {
+    await verifyOrigin(db);
+    return dispatch(input, init);
+  };
+  const createModel = (): ReturnType<typeof modelFor> => modelFor(model, send);
+  function recordTurn({ answer, record }: Turn): TurnLog {
+    const usage =
+      record && !answer.failed && !record.unknownSteps ? chatCostUsd(record, price) : null;
+    const cost = budget.settle(usage, record?.modelRequests ?? 0);
+    const plan = safePlan(answer.plan);
+
+    return {
+      plan,
+      audit: answer.audit,
+      version,
+      rejected: answer.rejected,
+      truncated: answer.truncated,
+      reply: reply(answer),
+      form: answer.form,
+      latencyMs: record?.durationMs,
+      costUsd: cost,
+      input: record?.inputTokens,
+      output: record?.outputTokens,
+      cached: record?.cachedInputTokens,
+      rows: safeRows(answer.rows),
+      failed: answer.failed,
+    };
+  }
+  async function score(scenario: Question, last: Turn["answer"]): Promise<Judgment> {
+    return judgeText({
+      model: createModel(),
+      modelId: model,
+      budget,
+      question: scenario.text,
+      text: last.text,
+    });
+  }
+
+  return { total: budget.total, recordTurn, score, createModel };
+}
+async function run(model: ChatModelId): Promise<void> {
+  const cap = Number(
+    options.find((option) => option.startsWith("--usd="))?.slice("--usd=".length) ?? defaultCap,
+  );
+  if (!Number.isFinite(cap) || cap <= 0) throw new Error("Limite inválido");
+
+  const file = "chat-eval-" + Date.now() + ".jsonl";
+  writeFileSync(file, "", { flag: "wx", mode: 0o600 });
+  const trials: Trial[] = [];
+  const session = evaluation({ model, cap, file, trials });
+  let capped = false;
+  outer: for (let index = 1; index <= repetitions; index++)
+    for (const scenario of corpus) {
+      if (!(await session.attempt(scenario, index))) {
+        capped = true;
+        break outer;
+      }
+    }
+  process.stdout.write(
+    JSON.stringify({
+      file,
+      model,
+      spent: session.total(),
+      capped,
+      skipped: cases.length - corpus.length,
+      report: report(trials),
+    }) + "\n",
+  );
+}
+function replayFile(provider: string): void {
+  const grades = [];
+  for (const line of readFileSync(provider, "utf8").trim().split("\n")) {
+    const recorded = JSON.parse(line) as { id: string; turns: Tape[]; grade: string };
+    const scenario = corpus.find((item) => item.id === recorded.id && item.split === "dev");
+    if (scenario)
+      grades.push({
+        id: scenario.id,
+        previous: recorded.grade,
+        ...replay(scenario, recorded.turns),
+      });
+  }
+  process.stdout.write(JSON.stringify(grades) + "\n");
+  return;
+}
+async function main(): Promise<void> {
+  const [mode, provider, model] = options;
+  if (mode === "replay" && provider) return replayFile(provider);
+  await verify(db, cases);
+  if (mode === "verify") {
+    process.stdout.write("SQL conferido.\n");
+    return;
+  }
+  if (
+    mode !== "live" ||
+    !model ||
+    !isChatModelId(model) ||
+    provider !== (isClaude(model) ? "anthropic" : "openai")
+  )
+    throw new Error("Modelo inválido");
+  await run(model);
+}
+try {
+  await main();
+} catch {
+  process.stderr.write(
+    "Avaliação interrompida. Confira as opções, o banco de fixtures e o ambiente.\n",
+  );
+  process.exitCode = 1;
+} finally {
+  await db.$disconnect();
+}

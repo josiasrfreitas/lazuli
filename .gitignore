@@ -68,3 +68,10 @@ docs/discovery
 reports/
 
 /apps/web/public/receipt-ocr/
+
+# Avaliações locais do chat
+/chat-eval-*.jsonl
+/packages/api/test/chat/eval/staff.jsonl
+/packages/api/test/chat/eval/sql/q10[1-9].sql
+/packages/api/test/chat/eval/sql/q120.sql
+/packages/api/test/chat/eval/sql/q11[0-9].sql
