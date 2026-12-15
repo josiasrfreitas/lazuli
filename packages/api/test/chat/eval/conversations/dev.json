@@ -1,0 +1,750 @@
+[
+  {
+    "id": "D01",
+    "role": "ADMIN",
+    "goal": "Escolher uma turma de terça depois do trabalho",
+    "essential": true,
+    "turns": [
+      {
+        "truth": "ter",
+        "question": "quais sao as turmas da terça?"
+      },
+      {
+        "truth": "ter",
+        "question": "somente da terça"
+      },
+      {
+        "truth": "ter19",
+        "question": "só as das 19h"
+      },
+      {
+        "truth": "ter19n",
+        "question": "qts são?"
+      },
+      {
+        "truth": "ter19prof",
+        "question": "quem dá cada uma?"
+      },
+      {
+        "truth": "corrige",
+        "question": "então são 5 turmas na terça toda né?"
+      }
+    ]
+  },
+  {
+    "id": "D02",
+    "role": "SECRETARY",
+    "goal": "Confirmar a agenda do balcão para dois dias",
+    "essential": true,
+    "turns": [
+      {
+        "truth": "hoje",
+        "question": "lista as aulas de hoje"
+      },
+      {
+        "truth": "amanha",
+        "question": "e amanha?"
+      },
+      {
+        "truth": "amanha14",
+        "question": "só 14h pf"
+      },
+      {
+        "truth": "amanha14n",
+        "question": "quantas ficaram?"
+      },
+      {
+        "truth": "hoje",
+        "question": "volta pro anterior de hj, todas"
+      },
+      {
+        "truth": "dif",
+        "question": "amanhã tem quantas aulas a mais que hoje?"
+      }
+    ]
+  },
+  {
+    "id": "D03",
+    "role": "COORDINATOR",
+    "goal": "Encontrar vaga para uma família do E1",
+    "essential": true,
+    "turns": [
+      {
+        "truth": "e1",
+        "question": "quais turmas do E1 nesse semestre?"
+      },
+      {
+        "truth": "e1v",
+        "question": "vagas livres em cada?"
+      },
+      {
+        "truth": "e1vt",
+        "question": "e na de terça, só o numero"
+      },
+      {
+        "truth": "e1ft",
+        "question": "qual a lotação máxima dela?"
+      },
+      {
+        "truth": "e1nt",
+        "question": "e quantos matriculados agora nela?"
+      },
+      {
+        "truth": "cabe",
+        "question": "se entrarem 7 nessa de terça quantas vagas faltam?"
+      }
+    ]
+  },
+  {
+    "id": "D04",
+    "role": "SECRETARY",
+    "goal": "Confirmar o horário de uma aluna",
+    "essential": true,
+    "turns": [
+      {
+        "truth": "alice",
+        "question": "em que turma tá Alice Barbosa Costa hoje?"
+      },
+      {
+        "truth": "alicehora",
+        "question": "dias e horarios dela?"
+      },
+      {
+        "truth": "aliceprof",
+        "question": "quem dá aula nessa turma?"
+      },
+      {
+        "truth": "alicen",
+        "question": "qts alunos tão nela?"
+      },
+      {
+        "truth": "alicev",
+        "question": "cabe quantos mais?"
+      },
+      {
+        "truth": "ambigua",
+        "question": "e a Alice, sem sobrenome, qual delas vc entendeu? pode ser outra"
+      }
+    ]
+  },
+  {
+    "id": "D05",
+    "role": "ADMIN",
+    "goal": "Avisar famílias sobre fechamentos de fim de ano",
+    "essential": true,
+    "turns": [
+      {
+        "truth": "dez",
+        "question": "quais dias a escola fecha em dezembro de 26?"
+      },
+      {
+        "truth": "jan",
+        "question": "e em jan?"
+      },
+      {
+        "truth": "jann",
+        "question": "qts dias em janeiro então?"
+      },
+      {
+        "truth": "nov",
+        "question": "volta pra novembro de 26, lista as datas"
+      },
+      {
+        "truth": "novn",
+        "question": "e desses, quantos no total?"
+      },
+      {
+        "truth": "natal",
+        "question": "quem vai dar aula no dia 25 de dezembro de 26? a escola abre?"
+      }
+    ]
+  },
+  {
+    "id": "D06",
+    "role": "ADMIN",
+    "goal": "Planejar renovação antes do primeiro vencimento",
+    "essential": true,
+    "turns": [
+      {
+        "truth": "abr",
+        "question": "quantos contratos acabam em abril de 27?"
+      },
+      {
+        "truth": "abrlista",
+        "question": "me lista os alunos desses contratos"
+      },
+      {
+        "truth": "mai",
+        "question": "e em maio só a qtd"
+      },
+      {
+        "truth": "ano",
+        "question": "e no ano de 27 inteiro?"
+      },
+      {
+        "truth": "anomes",
+        "question": "separa por mês"
+      },
+      {
+        "truth": "mais",
+        "question": "qual a diferença de quantidade entre maio e abril?"
+      }
+    ]
+  },
+  {
+    "id": "D07",
+    "role": "SECRETARY",
+    "goal": "Encaminhar ligações ao docente certo",
+    "essential": false,
+    "turns": [
+      {
+        "truth": "segundaquem",
+        "question": "quem ensina em cada turma da segunda?"
+      },
+      {
+        "truth": "seg16quem",
+        "question": "só as de 16"
+      },
+      {
+        "truth": "seg16",
+        "question": "tira o professor, deixa só as turmas"
+      },
+      {
+        "truth": "seg16n",
+        "question": "quantas deu?"
+      },
+      {
+        "truth": "seg",
+        "question": "e segunda toda, quais mesmo?"
+      },
+      {
+        "truth": "prox",
+        "question": "não, quis dizer segunda do semestre que vem, quais turmas?"
+      }
+    ]
+  },
+  {
+    "id": "D08",
+    "role": "ADMIN",
+    "goal": "Comparar disponibilidade em duas noites",
+    "essential": false,
+    "turns": [
+      {
+        "truth": "terv",
+        "question": "vagas livres por turma na terça"
+      },
+      {
+        "truth": "ter19v",
+        "question": "só 19h"
+      },
+      {
+        "truth": "ter19vs",
+        "question": "soma elas"
+      },
+      {
+        "truth": "seg19vs",
+        "question": "e segunda mesmo horario?"
+      },
+      {
+        "truth": "seg19v",
+        "question": "abre por turma"
+      },
+      {
+        "truth": "comparav",
+        "question": "qual das duas noites tem mais vagas às 19h e quantas a mais?"
+      }
+    ]
+  },
+  {
+    "id": "D09",
+    "role": "COORDINATOR",
+    "goal": "Conferir aulas antes da abertura",
+    "essential": false,
+    "turns": [
+      {
+        "truth": "amanha",
+        "question": "q aulas tem amanhã?"
+      },
+      {
+        "truth": "amanha19",
+        "question": "das 19 só"
+      },
+      {
+        "truth": "amanha19n",
+        "question": "qtas?"
+      },
+      {
+        "truth": "hoje19n",
+        "question": "e hj nesse horário"
+      },
+      {
+        "truth": "hoje19",
+        "question": "quais são?"
+      },
+      {
+        "truth": "dif19",
+        "question": "qual a diferença absoluta de aulas às 19h entre hj e amanhã?"
+      }
+    ]
+  },
+  {
+    "id": "D10",
+    "role": "ADMIN",
+    "goal": "Conferir o calendário antes de comunicar uma pausa",
+    "essential": false,
+    "turns": [
+      {
+        "truth": "anofer",
+        "question": "lista dias fechados de 2026"
+      },
+      {
+        "truth": "anofern",
+        "question": "qtos?"
+      },
+      {
+        "truth": "dez",
+        "question": "e dezembro quais?"
+      },
+      {
+        "truth": "dezporque",
+        "question": "pq fecha nesse dia?"
+      },
+      {
+        "truth": "jan",
+        "question": "e janeiro de 27 quais datas?"
+      },
+      {
+        "truth": "natal",
+        "question": "e no natal de 26 abre? quem dá aula lá nesse dia?"
+      }
+    ]
+  },
+  {
+    "id": "D11",
+    "role": "ADMIN",
+    "goal": "Distinguir quadro ativo de vínculos",
+    "essential": false,
+    "turns": [
+      {
+        "truth": "ativos",
+        "question": "quantos alunos com cadastro ativo?"
+      },
+      {
+        "truth": "vinculos",
+        "question": "e matrículas em vigor no semestre?"
+      },
+      {
+        "truth": "pessoas",
+        "question": "dessas, quantas pessoas diferentes?"
+      },
+      {
+        "truth": "porstage",
+        "question": "separa as matriculas por estágio"
+      },
+      {
+        "truth": "vinculos",
+        "question": "sem separar agr"
+      },
+      {
+        "truth": "duplos",
+        "question": "quantas pessoas têm mais de uma matrícula em vigor?"
+      }
+    ]
+  },
+  {
+    "id": "D12",
+    "role": "COORDINATOR",
+    "goal": "Checar decisões de continuidade",
+    "essential": false,
+    "turns": [
+      {
+        "truth": "planos",
+        "question": "qts propostas de rematrícula pra 2027.1?"
+      },
+      {
+        "truth": "recusas",
+        "question": "e desses quantos desistiram?"
+      },
+      {
+        "truth": "recusaslista",
+        "question": "quem?"
+      },
+      {
+        "truth": "publicadas",
+        "question": "e quantas propostas já publicadas no total?"
+      },
+      {
+        "truth": "planos",
+        "question": "volta pro total de propostas"
+      },
+      {
+        "truth": "saldo",
+        "question": "tirando as desistências sobram quantas propostas?"
+      }
+    ]
+  },
+  {
+    "id": "D13",
+    "role": "SECRETARY",
+    "goal": "Organizar contatos de interessados",
+    "essential": true,
+    "turns": [
+      {
+        "truth": "fila",
+        "question": "qtos interessados na fila?"
+      },
+      {
+        "truth": "filastage",
+        "question": "separa por estágio"
+      },
+      {
+        "truth": "filaorig",
+        "question": "por origem em vez disso"
+      },
+      {
+        "truth": "leads",
+        "question": "e se incluir todos os status, total?"
+      },
+      {
+        "truth": "leadsstatus",
+        "question": "quebra por situação"
+      },
+      {
+        "truth": "deficit",
+        "question": "se cada um na espera ocupar uma vaga, qtas pessoas sobram sem lugar usando só terça 19h? ignora estágio"
+      }
+    ]
+  },
+  {
+    "id": "D14",
+    "role": "ADMIN",
+    "goal": "Sair do gráfico de frequência para o orçamento",
+    "essential": true,
+    "turns": [
+      {
+        "truth": "freqidade",
+        "question": "Mostre a frequência por faixa etária em gráfico. menores de 18 e adultos nesse semestre"
+      },
+      {
+        "truth": "projecao",
+        "question": "entao faz uma projecao de receita no tempo pls, saldo em aberto por mês de jan a mar de 27"
+      },
+      {
+        "truth": "prevjan",
+        "question": "só janeiro, total"
+      },
+      {
+        "truth": "prevfev",
+        "question": "e fev?"
+      },
+      {
+        "truth": "causa",
+        "question": "pq mudou, foi por causa da propaganda?"
+      }
+    ]
+  },
+  {
+    "id": "D15",
+    "role": "COORDINATOR",
+    "goal": "Investigar faltas recentes",
+    "essential": false,
+    "turns": [
+      {
+        "truth": "faltas",
+        "question": "qts faltas em novembro de 26?"
+      },
+      {
+        "truth": "faltast",
+        "question": "só de terça"
+      },
+      {
+        "truth": "faltastlista",
+        "question": "por turma pfv"
+      },
+      {
+        "truth": "presentest",
+        "question": "e presenças na terça de novembro, total"
+      },
+      {
+        "truth": "presentes",
+        "question": "tira a terça, mês todo"
+      },
+      {
+        "truth": "taxa",
+        "question": "qual a taxa de presença em novembro só nas terças? em %"
+      }
+    ]
+  },
+  {
+    "id": "D16",
+    "role": "SECRETARY",
+    "goal": "Confirmar reposições ainda abertas",
+    "essential": false,
+    "turns": [
+      {
+        "truth": "repos",
+        "question": "quantas reposições cadastradas ao todo?"
+      },
+      {
+        "truth": "reposab",
+        "question": "e dessas, quantas sem presença e sem cancelamento?"
+      },
+      {
+        "truth": "reposlista",
+        "question": "quais os alunos dessas abertas?"
+      },
+      {
+        "truth": "reposcan",
+        "question": "e canceladas, qtas?"
+      },
+      {
+        "truth": "repos",
+        "question": "total geral de novo"
+      },
+      {
+        "truth": "reposfech",
+        "question": "quantas já têm presença ou cancelamento?"
+      }
+    ]
+  },
+  {
+    "id": "D17",
+    "role": "COORDINATOR",
+    "goal": "Priorizar acompanhamento pedagógico",
+    "essential": false,
+    "turns": [
+      {
+        "truth": "notas",
+        "question": "qual a média das notas lançadas até hoje?"
+      },
+      {
+        "truth": "baixas",
+        "question": "quantas abaixo de 60?"
+      },
+      {
+        "truth": "notasn",
+        "question": "e quantas no total?"
+      },
+      {
+        "truth": "saude",
+        "question": "muda, qtos alunos com pendência de saúde pedagógica aberta?"
+      },
+      {
+        "truth": "saudelista",
+        "question": "quem são?"
+      },
+      {
+        "truth": "notapct",
+        "question": "das notas até hj, qual % ficou abaixo de 60?"
+      }
+    ]
+  },
+  {
+    "id": "D18",
+    "role": "ADMIN",
+    "goal": "Fechar caixa sem misturar competência e pagamento",
+    "essential": true,
+    "turns": [
+      {
+        "truth": "recebnov",
+        "question": "qto entrou bruto em novembro de 26?"
+      },
+      {
+        "truth": "recebout",
+        "question": "e em outubro"
+      },
+      {
+        "truth": "recebserie",
+        "question": "mostra esses 2 meses em gráfico"
+      },
+      {
+        "truth": "recebdez",
+        "question": "dezembro até hoje só valor"
+      },
+      {
+        "truth": "atraso",
+        "question": "agora saldo vencido em aberto na escola toda?"
+      },
+      {
+        "truth": "diferenca",
+        "question": "quanto entrou a mais em novembro que outubro? se caiu mostra negativo"
+      }
+    ]
+  },
+  {
+    "id": "D19",
+    "role": "ADMIN",
+    "goal": "Planejar desembolsos",
+    "essential": false,
+    "turns": [
+      {
+        "truth": "desp",
+        "question": "total de despesas da competência dezembro de 26?"
+      },
+      {
+        "truth": "desplista",
+        "question": "separa por motivo"
+      },
+      {
+        "truth": "despnov",
+        "question": "e novembro, só o total"
+      },
+      {
+        "truth": "despserie",
+        "question": "compara os 2 numa tabela por mês"
+      },
+      {
+        "truth": "despcausa",
+        "question": "pq caiu? foi desconto negociado?"
+      }
+    ]
+  },
+  {
+    "id": "D20",
+    "role": "SECRETARY",
+    "goal": "Descobrir limites de acesso e voltar à fila",
+    "essential": true,
+    "turns": [
+      {
+        "truth": "negareceita",
+        "question": "qto recebemos esse mês?"
+      },
+      {
+        "truth": "negadesp",
+        "question": "e despesas?"
+      },
+      {
+        "truth": "negacontrato",
+        "question": "quando vence o contrato da Alice Barbosa Costa?"
+      },
+      {
+        "truth": "fila",
+        "question": "ok, quantos interessados tão em espera?"
+      },
+      {
+        "truth": "filaorig",
+        "question": "separa por origem"
+      }
+    ]
+  },
+  {
+    "id": "D21",
+    "role": "ADMIN",
+    "goal": "Conferir distribuição de trabalho",
+    "essential": false,
+    "turns": [
+      {
+        "truth": "carga",
+        "question": "qts aulas previstas por docente titular amanhã?"
+      },
+      {
+        "truth": "cargahj",
+        "question": "e hj?"
+      },
+      {
+        "truth": "cargahj19",
+        "question": "só 19h de hj"
+      },
+      {
+        "truth": "hoje19n",
+        "question": "total dessas aulas?"
+      },
+      {
+        "truth": "hoje",
+        "question": "agora lista todas as aulas de hoje"
+      },
+      {
+        "truth": "dif",
+        "question": "qual a diferença amanhã menos hj em número de aulas?"
+      }
+    ]
+  },
+  {
+    "id": "D22",
+    "role": "COORDINATOR",
+    "goal": "Cobrar chamadas que ficaram para trás",
+    "essential": false,
+    "turns": [
+      {
+        "truth": "pend",
+        "question": "qts aulas de novembro sem chamada confirmada?"
+      },
+      {
+        "truth": "pendturma",
+        "question": "abre por turma"
+      },
+      {
+        "truth": "pendout",
+        "question": "e outubro só total"
+      },
+      {
+        "truth": "pend",
+        "question": "novembro de novo, total"
+      },
+      {
+        "truth": "negacarga",
+        "question": "faz ranking de docentes por carga?"
+      }
+    ]
+  },
+  {
+    "id": "D23",
+    "role": "ADMIN",
+    "goal": "Separar atraso de previsão",
+    "essential": false,
+    "turns": [
+      {
+        "truth": "atraso",
+        "question": "qual o valor vencido ainda em aberto?"
+      },
+      {
+        "truth": "atrasoq",
+        "question": "quantas parcelas são?"
+      },
+      {
+        "truth": "atrasnov",
+        "question": "e dessas qtas venceram em novembro de 26?"
+      },
+      {
+        "truth": "prevjan",
+        "question": "qual o saldo a receber em jan de 27?"
+      },
+      {
+        "truth": "projecao",
+        "question": "por mês no primeiro trimestre todo"
+      },
+      {
+        "truth": "comparap",
+        "question": "saldo de janeiro menos o total em atraso, dá quanto?"
+      }
+    ]
+  },
+  {
+    "id": "D24",
+    "role": "ADMIN",
+    "goal": "Investigar a origem dos interessados",
+    "essential": false,
+    "turns": [
+      {
+        "truth": "leads",
+        "question": "quantos interessados já cadastramos incluindo arquivados?"
+      },
+      {
+        "truth": "leadsstatus",
+        "question": "por status"
+      },
+      {
+        "truth": "arquivados",
+        "question": "só arquivados, quantos?"
+      },
+      {
+        "truth": "fila",
+        "question": "e esperando"
+      },
+      {
+        "truth": "filaorig",
+        "question": "de onde vieram esses? agrupa por origem"
+      }
+    ]
+  }
+]
