@@ -1,0 +1,13 @@
+/*
+ * The spacing of the teacher record, five steps with one job each: `tight` inside a pair, `pair`
+ * between controls, `fact` between facts of a line, `block` between blocks and `edge` inside one.
+ */
+.rhythm {
+  --tight: var(--lz-space-unit);
+  --pair: calc(var(--lz-space-unit) * 2);
+  --fact: calc(var(--lz-space-unit) * 3);
+  --block: calc(var(--lz-space-unit) * 4);
+  --edge: calc(var(--lz-space-unit) * 5);
+  --icon-size: calc(var(--lz-space-unit) * 4);
+  --icon-small: calc(var(--lz-space-unit) * 3.5);
+}

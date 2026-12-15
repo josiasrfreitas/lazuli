@@ -1,9 +1,10 @@
 import copyPt from "../../i18n/pt";
 import type { ReactElement } from "react";
-import { BookOpen, Clock3, Mail, Pencil, MoreHorizontal } from "lucide-react";
+import { BookOpen, Clock3, Pencil, MoreHorizontal } from "lucide-react";
 import { DetailHeader, Button, InlineSkeleton } from "@lazuli/ui";
 
-import styles from "./teacher-overview.module.css";
+import { HeaderFactsLoading } from "./record/header-facts";
+import styles from "./record/page.module.css";
 
 const SKELETON_ROW_COUNT = 4;
 
@@ -17,7 +18,7 @@ export function TeacherHeaderLoading(): ReactElement {
       title={<InlineSkeleton shape="block" className="h-6 w-48 max-w-full" />}
       metadata={
         <>
-          <div className={styles.teacherActions}>
+          <div className={styles.headerActions}>
             <InlineSkeleton shape="block" className="h-5 w-12" />
             <Button variant="ghost" size="icon-sm" aria-label={copyPt.editDetails} disabled>
               <Pencil />
@@ -31,13 +32,7 @@ export function TeacherHeaderLoading(): ReactElement {
               <MoreHorizontal />
             </Button>
           </div>
-          <span className={styles.email}>
-            <Mail aria-hidden="true" />
-            <InlineSkeleton className="w-40 max-w-full" />
-          </span>
-          <span className={styles.loadingAccess}>
-            <InlineSkeleton shape="block" className="h-5 w-full" />
-          </span>
+          <HeaderFactsLoading />
         </>
       }
     />

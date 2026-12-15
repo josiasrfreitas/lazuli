@@ -37,6 +37,7 @@ export function TeacherOccurrencePreview({
   const open = rows.filter((item) => item.status !== "CLOSED");
   return (
     <section
+      id="ocorrencias-do-docente"
       className={`${styles.metricCard} ${styles.occurrenceCard}`}
       aria-label={copyPt.monitoring}
       data-attention={open.length > 0 || undefined}

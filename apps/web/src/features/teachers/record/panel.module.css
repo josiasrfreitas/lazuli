@@ -1,10 +1,5 @@
-/* Rhythm: `pair` inside a pair, `fact` between facts, `block` and `edge` around the panel. */
 .panel {
-  --pair: calc(var(--lz-space-unit) * 2);
-  --fact: calc(var(--lz-space-unit) * 3);
-  --block: calc(var(--lz-space-unit) * 4);
-  --edge: calc(var(--lz-space-unit) * 5);
-  --icon-size: calc(var(--lz-space-unit) * 4);
+  composes: rhythm from "./rhythm.module.css";
   --focus-gap: var(--card);
   --lz-shadow-focus: 0 0 0 2px var(--focus-gap), 0 0 0 4px var(--ring);
   --lz-shadow-focus-invalid: 0 0 0 2px var(--focus-gap), 0 0 0 4px var(--destructive);
@@ -90,6 +85,11 @@
   min-height: var(--lz-control-md);
   font-variant-numeric: tabular-nums;
 }
+.lessons time,
+.lessons small {
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-caption);
+}
 .lessons a {
   overflow: hidden;
   color: var(--heading);
@@ -105,4 +105,13 @@
   border-radius: var(--lz-radius-sm);
   outline: 2px solid var(--ring);
   outline-offset: -2px;
+}
+@media (max-width: 639px) {
+  .tasks > li {
+    grid-template-columns: var(--icon-size) minmax(0, 1fr);
+  }
+  .tasks > li > :last-child {
+    grid-column: 2;
+    justify-self: start;
+  }
 }

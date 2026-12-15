@@ -104,6 +104,7 @@ void test("next lessons say when in words, the class without its code, and a sub
   const html = renderToStaticMarkup(
     <NextLessons
       read={ready({ today: "2026-12-15", upcoming: [lesson], byClass: [] })}
+      record={undefined}
       back="/docentes/1"
       onWeek={refetch}
     />,

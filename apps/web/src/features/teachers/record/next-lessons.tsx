@@ -7,7 +7,7 @@ import { Badge, Button, InlineSkeleton } from "@lazuli/ui";
 import { cn } from "@lazuli/ui/lib/utils";
 import motion from "~/features/catalog-blocks/motion.module.css";
 import copyPt from "../../../i18n/pt";
-import { lessonMoment, type NextLesson, type Read } from "./format";
+import { cohortText, lessonMoment, type NextLesson, type Read, type TeacherRecord } from "./format";
 import { PanelError, RecordPanel } from "./panel";
 import styles from "./panel.module.css";
 
@@ -17,10 +17,13 @@ const LOADING_ROWS = ["first", "second", "third", "fourth"];
 /** The next lessons this teacher leads, coverage included. */
 export function NextLessons({
   read,
+  record,
   back,
   onWeek,
 }: {
   read: Read<NextLessonsData>;
+  /** Says who is in each class once it arrives; a covered class is not in it. */
+  record: TeacherRecord | undefined;
   back: string;
   onWeek: () => void;
 }): ReactElement {
@@ -34,16 +37,18 @@ export function NextLessons({
         </Button>
       }
     >
-      <NextLessonsBody read={read} back={back} />
+      <NextLessonsBody read={read} record={record} back={back} />
     </RecordPanel>
   );
 }
 
 function NextLessonsBody({
   read,
+  record,
   back,
 }: {
   read: Read<NextLessonsData>;
+  record: TeacherRecord | undefined;
   back: string;
 }): ReactElement {
   const { data } = read;
@@ -62,6 +67,7 @@ function NextLessonsBody({
           key={`${lesson.classId}-${lesson.date}-${lesson.startTime}`}
           lesson={lesson}
           today={data.today}
+          record={record}
           back={back}
         />
       ))}
@@ -72,12 +78,15 @@ function NextLessonsBody({
 function LessonRow({
   lesson,
   today,
+  record,
   back,
 }: {
   lesson: NextLesson;
   today: string;
+  record: TeacherRecord | undefined;
   back: string;
 }): ReactElement {
+  const row = record?.classes.find(({ id }) => id === lesson.classId);
   const type = formatClassScheduleType(lesson.scheduleType);
   return (
     <li>
@@ -86,6 +95,7 @@ function LessonRow({
         {lesson.stageName ?? type}
       </Link>
       {lesson.substituting && <Badge variant="info">{copyPt.substitutionOfTeacher}</Badge>}
+      {!lesson.substituting && row && <small>{cohortText(row, record?.students ?? [])}</small>}
     </li>
   );
 }
@@ -97,6 +107,7 @@ function NextLessonsLoading(): ReactElement {
         <li key={key}>
           <InlineSkeleton className="w-24" />
           <InlineSkeleton className="w-28" />
+          <InlineSkeleton className="w-16" />
         </li>
       ))}
     </ul>

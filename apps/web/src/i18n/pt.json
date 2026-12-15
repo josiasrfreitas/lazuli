@@ -7995,5 +7995,10 @@
   "formatItemsCount": "{0} itens",
   "couldNotLoadTheNextLessons": "Não foi possível carregar as próximas aulas.",
   "couldNotLoadWhatIsPending": "Não foi possível carregar as pendências do docente.",
-  "loadingNextLessons": "Carregando próximas aulas"
+  "loadingNextLessons": "Carregando próximas aulas",
+  "formatHours": "{0} h",
+  "formatStudentCount": "{0} aluno",
+  "formatClassCount": "{0} turma",
+  "formatPerWeek": "{0} por semana",
+  "noAccessToTheSystem": "Sem acesso ao sistema"
 }

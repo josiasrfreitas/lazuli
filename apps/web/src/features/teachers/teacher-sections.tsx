@@ -8,14 +8,13 @@ import type { RouterOutputs } from "@lazuli/api";
 import { TabsList, TabsPanel, TabsTab } from "@lazuli/ui";
 import { RecordTabs } from "~/components/record-tabs";
 import rail from "~/components/record-tabs-rail.module.css";
-import frame from "~/components/record-tabs.module.css";
 import { useSectionCarousel } from "~/lib/use-section-carousel";
 import { TeacherHeader } from "./teacher-header";
 import { TeacherHeaderLoading } from "./teacher-loading";
-import { TeacherMetrics } from "./teacher-metrics";
+import { TeacherOverview, type OverviewTarget } from "./record/overview";
 import { TeacherClassesPanelLoading, TeacherRegistrationLoading } from "./teacher-section-loading";
 import { TeacherStudentsLoading } from "./teacher-students-loading";
-import styles from "./teacher-overview.module.css";
+import styles from "./record/page.module.css";
 
 const TeacherClassesPanel = dynamic(
   () => import("./teacher-classes-panel").then((module) => module.TeacherClassesPanel),
@@ -50,6 +49,7 @@ export function TeacherSections({
   back: string;
 }): ReactElement {
   const [section, setSection] = useQueryState("secao", sectionQuery);
+  const [, setView] = useQueryState("visao-turmas");
   const [busy, setBusy] = useState(false);
   const switchSection = useSectionCarousel({ order: SECTIONS, scope: "recordCarousel" });
 
@@ -60,8 +60,13 @@ export function TeacherSections({
     switchSection(section, { next, update: () => void setSection(next, { history: "push" }) });
   }
 
+  function goFromOverview(target: OverviewTarget): void {
+    if (target === "week") void setView("agenda");
+    navigate(target === "students" ? "alunos" : "turmas");
+  }
+
   return (
-    <div className={`${frame.frame} ${styles.sections}`}>
+    <div className={styles.sections}>
       <RecordTabs
         orientation="vertical"
         value={section}
@@ -70,7 +75,7 @@ export function TeacherSections({
           if (next) navigate(next);
         }}
       >
-        <div className={styles.recordHeader}>
+        <div className={styles.header}>
           {teacher ? (
             <TeacherHeader {...{ teacher, onEdit, onDepart }} />
           ) : (
@@ -79,12 +84,13 @@ export function TeacherSections({
         </div>
         <TeacherSectionMenu busy={busy} />
         <TabsPanel key={section} value={section}>
-          <div className={styles.sectionContent} data-section={section}>
+          <div className={styles.content} data-section={section}>
             {section === OVERVIEW_SECTION && (
-              <TeacherMetrics
-                teacherName={teacher?.name ?? null}
+              <TeacherOverview
+                name={teacher?.name ?? null}
                 id={id}
-                onStudents={() => navigate("alunos")}
+                back={back}
+                onGo={goFromOverview}
               />
             )}
             {section === "turmas" && <TeacherClassesPanel id={id} back={back} />}

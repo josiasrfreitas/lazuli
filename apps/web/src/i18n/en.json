@@ -7995,5 +7995,10 @@
   "formatItemsCount": "{0} items",
   "couldNotLoadTheNextLessons": "The next lessons could not be loaded.",
   "couldNotLoadWhatIsPending": "The teacher's pending items could not be loaded.",
-  "loadingNextLessons": "Loading next lessons"
+  "loadingNextLessons": "Loading next lessons",
+  "formatHours": "{0} h",
+  "formatStudentCount": "{0} student",
+  "formatClassCount": "{0} class",
+  "formatPerWeek": "{0} per week",
+  "noAccessToTheSystem": "No system access"
 }

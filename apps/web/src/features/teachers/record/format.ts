@@ -79,3 +79,25 @@ export function firstAndLast(name: string): string {
   const words = name.trim().split(/\s+/u);
   return words.length > 1 ? `${words[0]} ${words.at(-1)}` : name;
 }
+
+const MAX_NAMED = 2;
+const MINUTES_PER_HOUR = 60;
+
+export const studentCount = (count: number): string =>
+  formatMessage(count === 1 ? copyPt.formatStudentCount : copyPt.formatStudents, count);
+
+/** One or two students are named; more are counted. */
+export function cohortText(
+  row: Pick<RecordClass, "studentIds" | "studentCount">,
+  students: TeacherRecord["students"],
+): string {
+  if (row.studentCount > MAX_NAMED || row.studentCount === 0) return studentCount(row.studentCount);
+  return joined(
+    students.filter(({ id }) => row.studentIds.includes(id)).map(({ name }) => firstAndLast(name)),
+  );
+}
+
+export const decimal = (value: number): string =>
+  value.toLocaleString("pt-BR", { maximumFractionDigits: 1 });
+export const hoursText = (minutes: number): string =>
+  formatMessage(copyPt.formatHours, decimal(minutes / MINUTES_PER_HOUR));
