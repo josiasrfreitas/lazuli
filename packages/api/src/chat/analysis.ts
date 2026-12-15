@@ -113,6 +113,11 @@ function selectReadings(
 }
 export function publishAnalysis(review: Review, raw: string): string {
   const { writer, readings } = review;
+  if (readings.every((reading) => emptyRead(reading))) {
+    const reason = "Não encontrei registros nesse recorte.";
+    sendText(writer, reason);
+    return reason;
+  }
   const parsed = parse(raw);
   let text = parsed ? publication(parsed.text, review) : "";
   const selected = selectReadings(review, {
@@ -123,11 +128,17 @@ export function publishAnalysis(review: Review, raw: string): string {
   const detail = selected.some(({ evidence }) => evidence.withheld > 0);
   if (!text) text = fallback(selected);
   text = withLimits(text, { readings, detail });
+  sendText(writer, text);
+  publishSelected(review, selected);
+  return text;
+}
+function emptyRead({ result, evidence }: Reading): boolean {
+  return result.rows.length === 0 && !evidence.coverage && !evidence.excludedStudents;
+}
+function sendText(writer: Writer, text: string): void {
   writer.write({ type: "text-start", id: "analysis" });
   writer.write({ type: "text-delta", id: "analysis", delta: text });
   writer.write({ type: "text-end", id: "analysis" });
-  publishSelected(review, selected);
-  return text;
 }
 
 function fallback(selected: Reading[]): string {

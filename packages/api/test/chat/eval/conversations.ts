@@ -26,6 +26,7 @@ const families = [
     "suggestion",
   ],
   [forecast, "Por que houve essa diferença?", "text"],
+  ["Faz uma projeção de receita no tempo, por favor.", "O que isso representa?", "forecast"],
 ] as const;
 
 export const conversations: Question[] = families.map(([first, text], index) => {
@@ -96,18 +97,20 @@ function followUp(expected: string, [first, last]: Answer[]): string[] {
 }
 function continuation(expected: string, [first, last]: [Answer, Answer]): string[] {
   const causes = [];
-  if (
-    expected === "carry" &&
-    (!last.plan?.measures.includes("pagamento.recebido") ||
-      last.plan.period?.from !== "2026-11" ||
-      last.plan.period.to !== "2026-11")
-  )
-    causes.push("lost intent");
+  if (expected === "carry" && lostIntent(last)) causes.push("lost intent");
+  if (expected === "forecast") return projected(first) ? [] : ["missing forecast"];
   if (expected === "suggestion") causes.push(...suggestion(first, last));
   if (missingLimit(expected, last.text)) causes.push("missing limitation");
   return causes;
 }
 
+function projected(answer: Answer): boolean {
+  return (
+    !!answer.plan?.measures.includes("parcela.previsto") &&
+    answer.plan.groupBy.includes("mes") &&
+    /vencimento/iu.test(answer.text)
+  );
+}
 function suggestion(first: Answer, last: Answer): string[] {
   if (!first.text.includes("?")) return ["missing suggestion"];
   return last.failed ||
@@ -122,5 +125,13 @@ function missingLimit(expected: string, text: string): boolean {
   return (
     expected === "expense" &&
     (!/despes|gast/iu.test(text) || !/consult|acess|leitura|disponível|disponíveis/iu.test(text))
+  );
+}
+
+function lostIntent(last: Answer): boolean {
+  return (
+    !last.plan?.measures.includes("pagamento.recebido") ||
+    last.plan.period?.from !== "2026-11" ||
+    last.plan.period.to !== "2026-11"
   );
 }

@@ -1086,3 +1086,54 @@ void it("delivers all 500 groups or requests refinement before sending the revie
     }
   }
 });
+
+void it("distingue falta de registros de consulta indisponível e orienta a projeção por vencimento", async () => {
+  const store = memoryChatStore();
+  store.dataset = async ({ staffUser }, input) => {
+    const { validateFacts, projectFacts } = await import("../../src/agent-data/index.js");
+    return projectFacts(validateFacts({ staffUser, client: "chat" }, input)!, []);
+  };
+  const model = scriptedChatModel([
+    datasetStep(
+      { groupBy: ["faixa_etaria"], measures: ["chamada.frequencia"], form: "bars" },
+      USAGE,
+    ),
+    textStep(JSON.stringify({ text: "Ainda não tenho esse recorte.", show: [] }), USAGE),
+  ]);
+  const response = await memoryResponder({ createModel: () => model }, store)(
+    systemAdminContext(),
+    chatRequest({ question: "Mostre a frequência por faixa etária em gráfico." }),
+  );
+  const body = await response.text();
+  assert.match(body, /Não encontrei registros nesse recorte/u);
+  assert.doesNotMatch(body, /Ainda não tenho esse recorte/u);
+  assert.match(instructions(SYSTEM_ADMIN), /projeção.*parcela\.previsto.*vencimento/u);
+  assert.doesNotMatch(
+    instructions(chatAccessFor(SYSTEM_ADMIN, "operations")),
+    /parcela\.previsto/u,
+  );
+});
+
+void it("informa lacunas de cobertura na revisão e no texto mesmo sem visual", async () => {
+  const store = memoryChatStore();
+  store.dataset = async ({ staffUser }, input) => {
+    const { validateFacts, projectFacts } = await import("../../src/agent-data/index.js");
+    const request = validateFacts({ staffUser, client: "chat" }, input)!;
+    const result = projectFacts({ ...request, excludedStudents: 2 }, [{ "matricula.ativos": 20 }]);
+    if (result.status === "ok" && result.analysis)
+      result.analysis.coverage = { unavailable: ["Grupo"], restricted: [], filtered: [] };
+    return result;
+  };
+  const model = scriptedChatModel([
+    datasetStep({ groupBy: [], measures: ["matricula.ativos"] }, USAGE),
+    textStep(JSON.stringify({ text: "Confira a contagem.", show: [] }), USAGE),
+  ]);
+  const response = await memoryResponder({ createModel: () => model }, store)(
+    systemAdminContext(),
+    chatRequest({ question: "E os vínculos ativos?" }),
+  );
+  const body = await response.text();
+  assert.match(JSON.stringify(model.doStreamCalls[1]), /excludedStudents/u);
+  assert.match(body, /cobertura é parcial/u);
+  assert.match(body, /alunos fora da contagem/u);
+});

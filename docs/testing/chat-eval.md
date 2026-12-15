@@ -77,9 +77,9 @@ e juiz, debita o máximo da chamada a preços de catálogo. Após o turno devolv
 apenas quando o uso está completo e o total de chamadas confere. O teto é uma estimativa local, sujeita
 a alterações de preço do provedor. A saída indica se o orçamento impediu concluir a amostra.
 
-As 15 famílias de conversa em `conversations.ts` integram apenas o desenvolvimento.
+As 16 famílias de conversa em `conversations.ts` integram apenas o desenvolvimento.
 A execução padrão testa dois turnos, presença de texto, repetição, resposta sobre
-limitações e números sem suporte. Três famílias adicionais verificam a continuidade do período, o atendimento a uma sugestão e os limites de uma explicação causal. Um juiz recebe perguntas, respostas e somente
+limitações e números sem suporte. Quatro famílias adicionais verificam a projeção por vencimento, a continuidade do período, o atendimento a uma sugestão e os limites de uma explicação causal. Um juiz recebe perguntas, respostas e somente
 a projeção dos agregados já autorizada para o modelo. O campo `analysis` guarda
 o custo e cinco avaliações booleanas sobre resposta ao pedido, uso dos números,
 utilidade para a gestão, limites e fundamentação. Um resultado nulo indica falha

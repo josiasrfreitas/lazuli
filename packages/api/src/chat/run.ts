@@ -315,7 +315,7 @@ async function generateAnswer(run: ChatRun, context: Generation): Promise<void> 
           {
             role: "user",
             content:
-              "Corrija uma vez a resposta. Remova quantidades sem fonte. Para citar um número, use apenas referências às células da medida e grupo corretos. Conserve o formato solicitado.",
+              "Corrija uma vez a resposta. Remova quantidades sem fonte. Cada frase com referência deve conter apenas os tokens de células, sem palavras ao redor. Separe os comentários em outras frases. Conserve o formato solicitado.",
           },
         ],
         true,

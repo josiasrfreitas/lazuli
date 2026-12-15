@@ -102,6 +102,7 @@ export function factIndex(access: StaffUser): string {
     ...(fields.some((metric) => metric.name === "pagamento.recebido")
       ? [
           "Vencidas: situacao eq OVERDUE. Valor: parcela.saldo. Quantidade: parcela.parcelas. Faixas: faixa_atraso (30/60/90 dias), faixa_posicao (1–7, 8–29, 30+).",
+          "Uma projeção de receita já define a medida: consulte logo parcela.previsto por mes de vencimento, sem pedir esclarecimento. Explique que são os vencimentos das parcelas registradas, não garantia de entrada no caixa.",
           "Entradas no caixa: pagamento.recebido por movimento (mes, metodo). Previsto: parcela.previsto por vencimento. Taxa de recebimento: parcela.taxa_recebimento, nunca divida caixa por previsto.",
         ]
       : []),

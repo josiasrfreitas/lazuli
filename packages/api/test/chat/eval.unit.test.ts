@@ -139,7 +139,7 @@ void it("mantém as famílias novas separadas e os campos no formato do replay",
 
 void it("confere repetição, texto e números nas famílias de conversa DEV", async () => {
   const { conversations, gradeConversation } = await import("./eval/conversations.js");
-  assert.equal(new Set(conversations.map((item) => item.family)).size, 15);
+  assert.equal(new Set(conversations.map((item) => item.family)).size, 16);
   assert.ok(conversations.every((item) => item.split === "dev" && item.first));
   const answer: Answer = {
     rows: [{ total: 365980 }],
