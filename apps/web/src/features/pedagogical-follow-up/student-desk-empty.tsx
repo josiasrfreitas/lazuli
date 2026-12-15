@@ -3,7 +3,7 @@ import type { ReactElement } from "react";
 import { BookOpenText, Plus, Search } from "lucide-react";
 import { Button } from "@lazuli/ui";
 import { trpc } from "~/lib/trpc";
-import { QueryState } from "./shared";
+import { KEEP_FAILURE, QueryState } from "./shared";
 import { DeskDetailLoading } from "./student-desk-loading";
 import { DeskOccurrence } from "./desk-occurrence";
 import { DeskIntervention } from "./desk-intervention";
@@ -22,19 +22,21 @@ export function DeskEmptyDetail({
   readOnly?: boolean;
 }): ReactElement {
   const input = { studentId, search: "", page: 1 };
-  const occurrences = trpc.occurrences.list.useQuery(input);
-  const interventions = trpc.interventions.list.useQuery(input);
+  const occurrences = trpc.occurrences.list.useQuery(input, KEEP_FAILURE);
+  const interventions = trpc.interventions.list.useQuery(input, KEEP_FAILURE);
   if (occurrences.isPending || interventions.isPending) return <DeskDetailLoading />;
   if (!occurrences.data || !interventions.data)
     return (
-      <QueryState
-        pending={occurrences.isPending || interventions.isPending}
-        error={occurrences.error ?? interventions.error}
-        retry={() => {
-          void occurrences.refetch();
-          void interventions.refetch();
-        }}
-      />
+      <div className={styles.failure}>
+        <QueryState
+          pending={false}
+          error={occurrences.error ?? interventions.error}
+          retry={() => {
+            void occurrences.refetch();
+            void interventions.refetch();
+          }}
+        />
+      </div>
     );
   return (
     <DeskFirstRecord

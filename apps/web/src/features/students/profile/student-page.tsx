@@ -7,8 +7,9 @@ import dynamic from "next/dynamic";
 import { BookOpen, CalendarDays, LayoutDashboard, UserRound, Wallet } from "lucide-react";
 import { parseAsStringLiteral, useQueryState } from "nuqs";
 import type { RouterOutputs } from "@lazuli/api";
-import { Button, DetailHeader, InlineSkeleton, TabsPanel, TabsTab } from "@lazuli/ui";
+import { DetailHeader, InlineSkeleton, TabsPanel, TabsTab, cn, useArrival } from "@lazuli/ui";
 import { firstTwoNames } from "~/lib/format";
+import { trpc } from "~/lib/trpc";
 import { useAnimationPreviewDelay } from "~/lib/animation-preview";
 import { StudentPhoto } from "~/features/student-documents/student-photo";
 
@@ -21,14 +22,15 @@ import {
 import { StudentStatus } from "./student-identity";
 import { ProfileError } from "./profile-shared";
 
-import { FinanceOverviewLoading } from "./finance-overview-loading";
+import { StudentFinanceLoading } from "./student-finance-loading";
 import type { StudentFinanceState } from "./finance-logic";
 import { StudentRegistrationLoading } from "./student-registration-loading";
 
-import { StudentOverview, StudentOverviewLoading } from "./student-overview";
+import { StudentOverview } from "./student-overview";
 import { StudentAgendaAction } from "./student-agenda-action";
 
-import { PedagogyLoading, EnrollmentLoading } from "./student-loading";
+import { PlanningLoading } from "~/features/stage-planning/planning-loading";
+import { PedagogyLoading } from "./student-loading";
 import { useSectionCarousel } from "~/lib/use-section-carousel";
 import { useStaffAccess } from "~/lib/staff-access-context";
 import styles from "./student-profile.module.css";
@@ -44,12 +46,12 @@ const StudentPedagogySection = dynamic(
 );
 const StudentFinanceSection = dynamic(
   () => import("./student-finance").then((module) => module.StudentFinanceSection),
-  { loading: FinanceOverviewLoading },
+  { loading: StudentFinanceLoading },
 );
 const StudentPlanning = dynamic(
   () =>
     import("~/features/stage-planning/student-planning").then((module) => module.StudentPlanning),
-  { loading: EnrollmentLoading },
+  { loading: PlanningLoading },
 );
 
 const StudentFormationDialog = dynamic(() =>
@@ -71,7 +73,8 @@ const SECTIONS = [
   "financeiro",
 ] as const;
 const PREVIEW_DELAY_MS = 1800;
-const ENTRANCE_DURATION_MS = 720;
+/** Dialogs opened by the URL wait for the values to settle (`lz-arrive`). */
+const ENTRANCE_DURATION_MS = 280;
 const SECTION_QUERY = "secao";
 type StudentSection = (typeof SECTIONS)[number];
 type PageProps = { id: string; pedagogyWorkspacePreview?: ReactNode };
@@ -317,7 +320,7 @@ function SectionsHeader({
   overdueCents: number;
 }): ReactElement {
   return (
-    <div className={styles.stickyHeader} data-ready={profile ? true : undefined}>
+    <div className={styles.stickyHeader}>
       <StudentIdentityHeader
         id={id}
         profile={profile}
@@ -365,18 +368,17 @@ function SectionContent(props: SectionContentProps): ReactElement {
   const { section, id, profile, navigate, onBusyChange } = props;
   return (
     <div className={styles.tabContent}>
-      {section === OVERVIEW_SECTION &&
-        (profile ? (
-          <StudentOverview profile={profile} navigate={navigate} pedagogy={props.pedagogy} />
-        ) : (
-          <StudentOverviewLoading />
-        ))}
-      {section === "cadastro" &&
-        (profile ? (
-          <StudentRegistrationSection profile={profile} onBusyChange={onBusyChange} />
-        ) : (
-          <StudentRegistrationLoading />
-        ))}
+      {section === OVERVIEW_SECTION && (
+        <StudentOverview
+          studentId={id}
+          profile={profile}
+          navigate={navigate}
+          pedagogy={props.pedagogy}
+        />
+      )}
+      {section === "cadastro" && (
+        <StudentRegistrationSection studentId={id} profile={profile} onBusyChange={onBusyChange} />
+      )}
       {(section === PEDAGOGY_SECTION || section === PLANNING_SECTION) && (
         <PedagogySection {...props} />
       )}
@@ -421,66 +423,56 @@ function StudentIdentityHeader({
   renewalAction: ReactNode;
   navigation: ReactNode;
 }): ReactElement {
+  const arrival = useArrival(Boolean(profile));
+  // Same request as the profile, so the photo does not land as a later, separate change.
+  const photoPending = trpc.studentDocuments.photo.useQuery({ studentId: id }).isPending;
+  const photoArrival = useArrival(Boolean(profile) && !photoPending);
+  if (!profile) return <StudentIdentityLoading navigation={navigation} />;
   return (
     <DetailHeader
       size="sm"
-      title={
-        profile ? (
-          firstTwoNames(profile.contact.fullName)
-        ) : (
-          <InlineSkeleton shape="block" className="h-7 w-48 max-w-full sm:w-64" />
-        )
-      }
+      title={<span className={arrival}>{firstTwoNames(profile.contact.fullName)}</span>}
       leading={
-        profile ? (
-          <StudentPhoto studentId={id} name={profile.contact.fullName} />
-        ) : (
+        photoPending ? (
           <InlineSkeleton className="size-10" />
+        ) : (
+          <StudentPhoto studentId={id} name={profile.contact.fullName} className={photoArrival} />
         )
       }
       metadata={
-        <>
-          {profile ? (
-            <StudentStatus profile={profile} />
-          ) : (
-            <InlineSkeleton shape="block" className="h-5 w-12" />
-          )}
-          <StudentHeaderActions
-            profile={profile}
-            canSchedule={canSchedule}
-            renewalAction={renewalAction}
-          />
-        </>
+        <div className={cn(styles.headerFacts, arrival)}>
+          <StudentStatus profile={profile} />
+          <div className={styles.headerActions}>
+            <StudentAgendaAction
+              profile={profile}
+              canSchedule={canSchedule}
+              secondary={Boolean(renewalAction)}
+            />
+            {renewalAction}
+          </div>
+        </div>
       }
       actions={navigation}
     />
   );
 }
 
-function StudentHeaderActions({
-  profile,
-  canSchedule,
-  renewalAction,
-}: {
-  profile: StudentProfile | undefined;
-  canSchedule: boolean;
-  renewalAction: ReactNode;
-}): ReactElement {
+/** Everything after the name moves with its length, so the status and the action wait with it. */
+function StudentIdentityLoading({ navigation }: { navigation: ReactNode }): ReactElement {
   return (
-    <div className={styles.headerActions}>
-      {profile ? (
-        <StudentAgendaAction
-          profile={profile}
-          canSchedule={canSchedule}
-          secondary={Boolean(renewalAction)}
-        />
-      ) : (
-        <Button size="sm" disabled>
-          <CalendarDays aria-hidden="true" /> {copyPt.schedule}
-        </Button>
-      )}
-      {renewalAction}
-    </div>
+    <DetailHeader
+      size="sm"
+      aria-busy
+      title={<InlineSkeleton shape="block" className="h-7 w-48 max-w-full" />}
+      leading={<InlineSkeleton className="size-10" />}
+      metadata={
+        <div className={styles.headerFacts}>
+          <InlineSkeleton shape="block" className="h-5.25 w-12" />
+          <InlineSkeleton shape="block" className="h-control-sm w-24" />
+        </div>
+      }
+      actions={navigation}
+    />
   );
 }
 

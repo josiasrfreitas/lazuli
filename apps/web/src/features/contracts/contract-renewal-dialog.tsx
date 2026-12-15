@@ -145,11 +145,7 @@ function RenewalFields({
 
 function RenewalLoading(): ReactElement {
   return (
-    <div
-      className={`${layout.root} ${styles.loading}`}
-      aria-busy="true"
-      aria-label={copyPt.loadingRenewal}
-    >
+    <div className={layout.root} aria-busy="true" aria-label={copyPt.loadingRenewal}>
       <span className="sr-only" role="status">
         {copyPt.loadingTermsOfContract}
       </span>

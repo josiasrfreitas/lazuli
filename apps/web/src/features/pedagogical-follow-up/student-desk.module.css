@@ -77,6 +77,9 @@
   scrollbar-gutter: stable;
   padding-inline: 8px;
 }
+.failure {
+  padding: 16px;
+}
 .tabCount {
   color: var(--muted-foreground);
   font-size: 12px;
@@ -313,8 +316,25 @@
   }
 }
 
+/* The record takes the place of its loading blocks; the pane around it stays. */
+.detail > :not(.loadingDetail) {
+  animation: detail-arrive 260ms var(--lz-ease-standard) backwards;
+}
+@keyframes detail-arrive {
+  from {
+    opacity: 0.4;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .detail > :not(.loadingDetail) {
+    animation: none;
+  }
+}
 .loadingDetail {
-  padding: 1rem;
+  display: grid;
+  justify-items: start;
+  gap: 0.75rem;
+  padding: 1.5rem;
 }
 
 /* Teacher area: the desk is a paper surface on the chalk canvas, separated by tone. */

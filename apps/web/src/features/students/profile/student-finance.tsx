@@ -37,6 +37,7 @@ import { visibleFinanceContracts } from "./finance-contract-terms";
 import { ContractRenegotiationDialog } from "./contract-renegotiation-dialog";
 import { ContractTerminationNotice } from "./contract-termination-notice";
 import { PaymentReversalDialog } from "./payment-reversal-dialog";
+import overviewStyles from "./finance-overview.module.css";
 import { formatDateOnlyBR } from "~/lib/format";
 import type { StudentProfile } from "./logic";
 
@@ -77,7 +78,10 @@ export function StudentFinanceSection({
       {(!noContract || hasHistory) && (
         <div className="grid min-w-0 gap-6">
           <FinanceOverview state={state} profile={profile} />
-          <section className="grid min-w-0 gap-3" aria-labelledby="student-charges-heading">
+          <section
+            className={`${overviewStyles.charges} grid min-w-0 gap-3`}
+            aria-labelledby="student-charges-heading"
+          >
             <FinanceHeading
               state={state}
               onTreat={() => setTreatmentIds([])}
@@ -413,12 +417,13 @@ function FinanceTable({
       label={overdue ? copyPt.recoverysThatNeedAction : copyPt.studentsCollections}
       columns={columns}
       state={financeTableState(state)}
-      onRetry={() => void state.query.refetch()}
+      onRetry={() => void (state.summary.isError ? state.summary.refetch() : state.query.refetch())}
       errorTitle="Não foi possível carregar as cobranças"
       empty={{
         title: copyPt.noChargesLinked,
         description: copyPt.tuitionMaterialsOtherChargesStudentWillAppearHere,
       }}
+      loadingLines={2}
       updating={state.query.isFetching && !state.query.isPending}
       pagination={financePagination(state)}
     />
@@ -429,7 +434,8 @@ function isEmptyOverdue(state: StudentFinanceState, overdue: boolean): boolean {
   return overdue && state.data?.total === 0 && !state.query.isError;
 }
 function financeTableState(state: StudentFinanceState): DataTableState<FinanceRow> {
-  if (state.query.isError) return { kind: "error" };
+  // Charges are only read once the summary is known, so its failure is theirs too.
+  if (state.query.isError || state.summary.isError) return { kind: "error" };
   if (!state.data) return { kind: "loading" };
   const rows = state.data.rows.map((row) => ({ ...row, id: row.installmentId }));
   return rows.length > 0

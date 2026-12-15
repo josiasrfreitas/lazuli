@@ -209,6 +209,25 @@ The module pass is done. What remains:
   (`admin-home/home-pending.module.css`). The gold dot on the rail is not; `--navigation-attention`
   has no consumer outside `/design-system`.
 
+## Loading and arrival
+
+`InlineSkeleton` owns the loading motion: it lives inside the block, every block on the page shares
+one clock, and a block waits 160ms before it appears, so a quick answer shows no placeholder. Do not
+paint a gradient over a card or a page.
+
+- **One tree for both states.** The component takes its data as `undefined` while it loads and puts an
+  `InlineSkeleton` inside the same element that will hold the value, shorter than its line box.
+  Cards, titles, labels, icons and actions are then the same nodes, and nothing moves. A separate
+  loading component is only for code that has not arrived yet (`dynamic`), and mirrors that tree.
+- **Only the value arrives.** `useArrival(ready)` returns the class for the value that replaces a
+  block, and nothing when the data was already in cache. Never put it on a card, title or label.
+- What cannot be known before the data (an action that depends on it, a section that may not exist)
+  holds its place with a block, or arrives below what is already on screen.
+- Start the reads a section needs together, without waiting for the record: they share one request
+  and land at once.
+
+The tab entrance belongs to `useSectionCarousel` and runs only when the tab changes.
+
 ## Forms
 
 Product forms follow [the form standard](forms.md): a real `form` so Enter submits, first-field

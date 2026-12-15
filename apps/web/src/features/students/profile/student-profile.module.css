@@ -29,18 +29,16 @@
   background: var(--meter-fill);
 }
 
-/* Keep the student's identity present while the tab content changes beneath it. */
-.stickyHeader[data-ready] :global([data-slot="detail-header"]) {
-  animation: student-header-reveal 380ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
-}
-
-.stickyHeader[data-ready] > :not(:first-child) {
-  animation: student-context-arrive 320ms cubic-bezier(0.16, 1, 0.3, 1) 110ms backwards;
-}
-
 .tabContent {
   min-width: 0;
   padding-block: 1.5rem;
+}
+
+.headerFacts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
 }
 
 .headerActions {
@@ -48,14 +46,6 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
-}
-
-.sections[data-entering] > :global([data-slot="tabs"]) > :global([data-slot="tabs-panel"]) > * {
-  animation: student-data-arrive 560ms cubic-bezier(0.16, 1, 0.3, 1) 80ms both;
-}
-
-.lateData {
-  animation: student-context-arrive 320ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
 
 .journey:not([open]) > ol {
@@ -72,53 +62,7 @@
   }
 }
 
-@keyframes student-header-reveal {
-  from {
-    clip-path: inset(0 0 100% 0);
-  }
-  to {
-    clip-path: inset(0);
-  }
-}
-
-@keyframes student-context-arrive {
-  from {
-    opacity: 0.35;
-    transform: translateY(6px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@keyframes student-data-arrive {
-  from {
-    opacity: 0.2;
-    clip-path: inset(0 0 8% 0);
-    transform: translateY(10px);
-  }
-  to {
-    opacity: 1;
-    clip-path: inset(0);
-    transform: translateY(0);
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .stickyHeader[data-ready] :global([data-slot="detail-header"]),
-  .stickyHeader[data-ready] > :not(:first-child) {
-    animation: student-context-dissolve 100ms ease-out;
-  }
-
-  .sections[data-entering] > :global([data-slot="tabs"]) > :global([data-slot="tabs-panel"]) > * {
-    animation: student-context-dissolve 120ms ease-out both;
-  }
-
-  .lateData {
-    animation: student-context-dissolve 120ms ease-out;
-  }
-
   .journey[data-pointer-navigation][open] > ol {
     transition-duration: var(--lz-duration-fast);
   }
@@ -127,15 +71,6 @@
     .journey[data-pointer-navigation][open] > ol {
       opacity: 0.95;
     }
-  }
-}
-
-@keyframes student-context-dissolve {
-  from {
-    opacity: 0.8;
-  }
-  to {
-    opacity: 1;
   }
 }
 

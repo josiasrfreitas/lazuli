@@ -1,13 +1,13 @@
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
 import type { ReactElement } from "react";
-import { Button } from "@lazuli/ui";
+import { Button, cn, useArrival } from "@lazuli/ui";
 import { trpc } from "~/lib/trpc";
 import { gradeAverage } from "~/features/assessments/grade-average";
 import { gradeLabel } from "~/features/assessments/shared";
 import { StudentAssessmentsDialog } from "./student-assessments-dialog";
 import { MetricHeading } from "./metric-heading";
-import styles from "./student-profile.module.css";
+import { MetricReadingLoading } from "./student-loading";
 
 export function EnrollmentGradeAverage({
   progressId,
@@ -58,10 +58,12 @@ function GradeAverageContent({
   grades: readonly { score: number }[];
   retry: () => void;
 }): ReactElement {
+  const arrival = useArrival(!pending);
   if (pending)
     return (
-      <div className="min-h-10" role="status">
+      <div role="status">
         <span className="sr-only">{copyPt.averageLoading}</span>
+        <MetricReadingLoading lines={2} />
       </div>
     );
   if (error)
@@ -73,12 +75,18 @@ function GradeAverageContent({
         </Button>
       </div>
     );
-  return <GradeAverageReading grades={grades} />;
+  return <GradeAverageReading grades={grades} arrival={arrival} />;
 }
 
-function GradeAverageReading({ grades }: { grades: readonly { score: number }[] }): ReactElement {
+function GradeAverageReading({
+  grades,
+  arrival,
+}: {
+  grades: readonly { score: number }[];
+  arrival: string | undefined;
+}): ReactElement {
   return (
-    <div className={`${styles.lateData} grid gap-2`}>
+    <div className={cn("grid gap-2", arrival)}>
       <p className="font-numeric text-4xl font-semibold leading-none tracking-tight tabular-nums text-heading">
         {gradeLabel(gradeAverage(grades))}
       </p>

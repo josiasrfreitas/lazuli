@@ -1,11 +1,10 @@
 import copyPt from "../../../i18n/pt";
 import type { ReactElement } from "react";
-import { Camera, FileText, FolderOpen, House, IdCard, UsersRound } from "lucide-react";
-import { InlineSkeleton } from "@lazuli/ui";
+import { Camera, FileText, FolderOpen, House, IdCard, Plus, UsersRound } from "lucide-react";
+import { InlineSkeleton, useArrival } from "@lazuli/ui";
 import { DOCUMENTS } from "~/features/student-documents/model";
 import { RegistrationDocumentLoading } from "./registration-document-preview";
 import styles from "./student-registration.module.css";
-import loading from "./student-loading.module.css";
 export const DOCUMENT_LABELS = {
   student: copyPt.student,
   guardian: copyPt.guardian,
@@ -40,6 +39,7 @@ export function DocumentsHeader({
   pending: boolean;
   count?: number | undefined;
 }): ReactElement {
+  const arrival = useArrival(!pending);
   return (
     <header className={styles.documentHeader}>
       <h3>
@@ -47,11 +47,15 @@ export function DocumentsHeader({
         {copyPt.documents}
       </h3>
       {pending ? (
-        <InlineSkeleton className="w-16" />
+        <span className={styles.count}>
+          <InlineSkeleton className="w-16" />
+        </span>
       ) : (
         count !== undefined && (
           <span className={styles.count}>
-            {count} {count === 1 ? "arquivo" : "arquivos"}
+            <span className={arrival}>
+              {count} {count === 1 ? "arquivo" : "arquivos"}
+            </span>
           </span>
         )
       )}
@@ -60,14 +64,13 @@ export function DocumentsHeader({
 }
 export function DocumentsLoading(): ReactElement {
   return (
-    <div className={`${styles.documents} ${loading.surface}`}>
+    <div className={styles.documents}>
       <div className={styles.documentSelector}>
         {DOCUMENTS.filter((document) => document.id !== "payment").map((document) => {
-          const Icon = DOCUMENT_ICONS[document.id];
           return (
             <div key={document.id} className={styles.choiceSkeleton}>
               <span className={styles.choicePlaceholder}>
-                <Icon aria-hidden="true" />
+                <InlineSkeleton shape="block" className="size-6" />
               </span>
               <span className={styles.choiceLabel}>{DOCUMENT_LABELS[document.id]}</span>
               <span className={styles.choiceStatus}>
@@ -76,11 +79,21 @@ export function DocumentsLoading(): ReactElement {
             </div>
           );
         })}
+        <div className={styles.choiceSkeleton}>
+          <span className={styles.choicePlaceholder}>
+            <Plus aria-hidden="true" />
+          </span>
+          <span className={styles.choiceLabel}>{copyPt.add}</span>
+        </div>
       </div>
-      <div className={styles.documentStage}>
+      <div className={styles.documentStage} data-loading="true">
         <div className={styles.previewTitle} aria-hidden="true">
-          <InlineSkeleton className="w-40" />
-          <InlineSkeleton className="w-16" />
+          <h4>
+            <InlineSkeleton className="w-40" />
+          </h4>
+          <span className={styles.documentStatus}>
+            <InlineSkeleton className="w-16" />
+          </span>
         </div>
         <div className={styles.preview} data-loading="true">
           <RegistrationDocumentLoading />

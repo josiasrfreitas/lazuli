@@ -2,26 +2,17 @@
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
 import { formatClassScheduleType } from "@lazuli/domain";
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 import Link from "next/link";
-import {
-  ArrowRight,
-  ArrowUpRight,
-  CalendarDays,
-  GraduationCap,
-  NotebookPen,
-  Pencil,
-  CircleCheck,
-} from "lucide-react";
-import { Badge, Button, InlineSkeleton } from "@lazuli/ui";
+import { ArrowRight, ArrowUpRight, CalendarDays, GraduationCap } from "lucide-react";
+import { Badge, Button, InlineSkeleton, cn, useArrival } from "@lazuli/ui";
 import { formatDateOnlyBR } from "~/lib/format";
 import { useStudentPedagogy, type StudentEnrollment, type StudentProfile } from "./logic";
 import { StudentPendingActions } from "./student-pending-actions";
 import { StudentNotes } from "./student-notes";
-import { StudentHealth, StudentHealthLoading } from "./student-health";
+import { StudentHealth } from "./student-health";
 import { ProfileError } from "./profile-shared";
 import styles from "./student-overview.module.css";
-import loading from "./student-loading.module.css";
 import { useTeacherRecordAccess } from "~/features/teachers/teacher-record-access";
 
 type Navigate = (section: "cadastro" | "pedagogico" | "financeiro") => void;
@@ -36,37 +27,40 @@ const DAYS: Record<string, string> = {
 };
 const WEEKDAYS = Object.keys(DAYS);
 
+/** One tree for both states: cards, titles and labels stay mounted while their values arrive. */
 export function StudentOverview({
+  studentId,
   profile,
   navigate,
   pedagogy,
 }: {
-  profile: StudentProfile;
+  studentId: string;
+  profile: StudentProfile | undefined;
   navigate: Navigate;
   pedagogy: ReturnType<typeof useStudentPedagogy>;
 }): ReactElement {
   return (
     <div className={styles.overview}>
       <div className={styles.summaryGrid}>
-        <OverviewMain profile={profile} navigate={navigate} pedagogy={pedagogy} />
+        <OverviewMain studentId={studentId} navigate={navigate} pedagogy={pedagogy} />
         <div className={styles.healthColumn}>
-          <StudentHealth studentId={profile.id} />
+          <StudentHealth studentId={studentId} />
         </div>
       </div>
       <div className={styles.workGrid}>
         <StudentNotes profile={profile} />
-        <StudentPendingActions studentId={profile.id} pedagogy={pedagogy} onNavigate={navigate} />
+        <StudentPendingActions studentId={studentId} pedagogy={pedagogy} onNavigate={navigate} />
       </div>
     </div>
   );
 }
 
 function OverviewMain({
-  profile,
+  studentId,
   navigate,
   pedagogy,
 }: {
-  profile: StudentProfile;
+  studentId: string;
   navigate: Navigate;
   pedagogy: ReturnType<typeof useStudentPedagogy>;
 }): ReactElement {
@@ -79,7 +73,7 @@ function OverviewMain({
             {copyPt.academics} <ArrowRight aria-hidden="true" />
           </Button>
         </header>
-        <EnrollmentState pedagogy={pedagogy} studentId={profile.id} />
+        <EnrollmentState pedagogy={pedagogy} studentId={studentId} />
       </section>
     </div>
   );
@@ -92,6 +86,7 @@ function EnrollmentState({
   pedagogy: ReturnType<typeof useStudentPedagogy>;
   studentId: string;
 }): ReactElement {
+  const arrival = useArrival(Boolean(pedagogy.data));
   if (pedagogy.isError) {
     return (
       <ProfileError message={copyPt.couldNotLoadPlate} onRetry={() => void pedagogy.refetch()} />
@@ -103,6 +98,7 @@ function EnrollmentState({
         rows={pedagogy.data.enrollments}
         today={pedagogy.data.today}
         studentId={studentId}
+        arrival={arrival}
       />
     );
   }
@@ -113,10 +109,12 @@ function EnrollmentSummary({
   rows,
   today,
   studentId,
+  arrival,
 }: {
   rows: StudentEnrollment[];
   today: string;
   studentId: string;
+  arrival: string | undefined;
 }): ReactElement {
   const current = rows.filter((row) => row.current);
   if (current.length === 0) {
@@ -124,7 +122,7 @@ function EnrollmentSummary({
       .filter((row) => row.entryDate > today)
       .toSorted((first, second) => first.entryDate.localeCompare(second.entryDate))[0];
     return (
-      <div className={styles.enrollmentEmpty}>
+      <div className={cn(styles.enrollmentEmpty, arrival)}>
         <GraduationCap aria-hidden="true" />
         <h3>{enrollmentEmptyTitle(Boolean(next), rows.length)}</h3>
         <p>
@@ -142,7 +140,13 @@ function EnrollmentSummary({
   return (
     <>
       {current.map((row) => (
-        <CurrentSummary key={row.id} row={row} today={today} studentId={studentId} />
+        <CurrentSummary
+          key={row.id}
+          row={row}
+          today={today}
+          studentId={studentId}
+          arrival={arrival}
+        />
       ))}
     </>
   );
@@ -163,152 +167,118 @@ function CurrentSummary({
   row,
   today,
   studentId,
+  arrival,
 }: {
   row: StudentEnrollment;
   today: string;
   studentId: string;
+  arrival: string | undefined;
 }): ReactElement {
   const stage = row.progress.find(
     (item) => item.startDate <= today && (!item.endDate || item.endDate >= today),
   );
   const back = encodeURIComponent(`/alunos/${studentId}`);
   return (
+    <EnrollmentFrame
+      arrival={arrival}
+      title={
+        <Link
+          href={`/turmas/${row.class.id}?voltar=${back}`}
+          title={formatMessage(copyPt.formatOpenClass3, row.class.name)}
+        >
+          {stage?.stage ?? row.class.name}
+          <ArrowUpRight aria-hidden="true" />
+        </Link>
+      }
+      badge={<Badge variant="neutral">{formatClassScheduleType(row.class.scheduleType)}</Badge>}
+      period={
+        <>
+          {row.class.semester} ·{" "}
+          {row.class.format === "IN_PERSON" ? copyPt.inPerson : copyPt.online} {copyPt.bulletSince}{" "}
+          {formatDateOnlyBR(row.entryDate)}
+          {row.exitDate && formatMessage(copyPt.formatLeftOn, formatDateOnlyBR(row.exitDate))}
+        </>
+      }
+      teacher={
+        row.class.teacher ? <TeacherName teacher={row.class.teacher} back={back} /> : copyPt.tbd
+      }
+      lessons={<EnrollmentLessons schedule={row.class.schedule} />}
+    />
+  );
+}
+
+function EnrollmentLessons({
+  schedule,
+}: {
+  schedule: StudentEnrollment["class"]["schedule"];
+}): ReactElement {
+  if (schedule.length === 0) return <>{copyPt.seeTheMeetingsInTheSchedule}</>;
+  return (
+    <ul>
+      {schedule
+        .toSorted(
+          (first, second) =>
+            WEEKDAYS.indexOf(first.weekday) - WEEKDAYS.indexOf(second.weekday) ||
+            first.startTime.localeCompare(second.startTime),
+        )
+        .map((slot) => (
+          <li key={slot.id}>
+            {DAYS[slot.weekday]}{" "}
+            <span>
+              {slot.startTime}–{slot.endTime}
+            </span>
+          </li>
+        ))}
+    </ul>
+  );
+}
+
+/** The enrollment layout shared by the reading and its placeholder. */
+function EnrollmentFrame({
+  title,
+  badge,
+  period,
+  teacher,
+  lessons,
+  arrival,
+}: Record<"title" | "badge" | "period" | "teacher" | "lessons", ReactNode> & {
+  arrival?: string | undefined;
+}): ReactElement {
+  return (
     <article className={styles.enrollmentSummary}>
-      <div className={styles.stageHeading}>
-        <h3>
-          <Link
-            href={`/turmas/${row.class.id}?voltar=${back}`}
-            title={formatMessage(copyPt.formatOpenClass3, row.class.name)}
-          >
-            {stage?.stage ?? row.class.name}
-            <ArrowUpRight aria-hidden="true" />
-          </Link>
-        </h3>
-        <Badge variant="neutral">{formatClassScheduleType(row.class.scheduleType)}</Badge>
+      <div className={cn(styles.stageHeading, arrival)}>
+        <h3>{title}</h3>
+        {badge}
       </div>
-      <p className={styles.enrollmentPeriod}>
-        {row.class.semester} · {row.class.format === "IN_PERSON" ? copyPt.inPerson : copyPt.online}{" "}
-        {copyPt.bulletSince} {formatDateOnlyBR(row.entryDate)}
-        {row.exitDate && formatMessage(copyPt.formatLeftOn, formatDateOnlyBR(row.exitDate))}
-      </p>
-      <EnrollmentFacts row={row} back={back} />
-    </article>
-  );
-}
-
-function EnrollmentFacts({ row, back }: { row: StudentEnrollment; back: string }): ReactElement {
-  return (
-    <dl className={styles.enrollmentFacts}>
-      <div>
-        <dt>
-          <GraduationCap aria-hidden="true" /> {copyPt.teacher}
-        </dt>
-        <dd>
-          {row.class.teacher ? <TeacherName teacher={row.class.teacher} back={back} /> : copyPt.tbd}
-        </dd>
-      </div>
-      <div>
-        <dt>
-          <CalendarDays aria-hidden="true" /> {copyPt.lessons}
-        </dt>
-        <dd>
-          {row.class.schedule.length > 0 ? (
-            <ul>
-              {row.class.schedule
-                .toSorted(
-                  (first, second) =>
-                    WEEKDAYS.indexOf(first.weekday) - WEEKDAYS.indexOf(second.weekday) ||
-                    first.startTime.localeCompare(second.startTime),
-                )
-                .map((slot) => (
-                  <li key={slot.id}>
-                    {DAYS[slot.weekday]}{" "}
-                    <span>
-                      {slot.startTime}–{slot.endTime}
-                    </span>
-                  </li>
-                ))}
-            </ul>
-          ) : (
-            copyPt.seeTheMeetingsInTheSchedule
-          )}
-        </dd>
-      </div>
-    </dl>
-  );
-}
-
-function EnrollmentSummaryLoading(): ReactElement {
-  return (
-    <div
-      className={`${styles.enrollmentSummary} ${loading.surface}`}
-      aria-busy="true"
-      aria-label={copyPt.loadingEnrollment}
-    >
-      <div className={styles.stageHeading}>
-        <InlineSkeleton shape="block" className="h-7 w-48 max-w-full" />
-        <InlineSkeleton shape="block" className="h-5 w-16" />
-      </div>
-      <p className={styles.enrollmentPeriod}>
-        <InlineSkeleton className="w-72 max-w-full" />
-      </p>
+      <p className={cn(styles.enrollmentPeriod, arrival)}>{period}</p>
       <dl className={styles.enrollmentFacts}>
         <div>
           <dt>
             <GraduationCap aria-hidden="true" /> {copyPt.teacher}
           </dt>
-          <dd>
-            <InlineSkeleton className="h-3 w-32 max-w-full" />
-          </dd>
+          <dd className={arrival}>{teacher}</dd>
         </div>
         <div>
           <dt>
             <CalendarDays aria-hidden="true" /> {copyPt.lessons}
           </dt>
-          <dd>
-            <InlineSkeleton className="h-3 w-36 max-w-full" />
-          </dd>
+          <dd className={arrival}>{lessons}</dd>
         </div>
       </dl>
-    </div>
+    </article>
   );
 }
 
-export function StudentOverviewLoading(): ReactElement {
+function EnrollmentSummaryLoading(): ReactElement {
   return (
-    <div className={styles.overview} aria-busy="true" aria-label={copyPt.loadingStudentOverview}>
-      <div className={styles.summaryGrid}>
-        <section className={styles.enrollment}>
-          <header className={styles.sectionHeading}>
-            <h2>{copyPt.currentEnrollment}</h2>
-          </header>
-          <EnrollmentSummaryLoading />
-        </section>
-        <div className={styles.healthColumn}>
-          <StudentHealthLoading />
-        </div>
-      </div>
-      <div className={styles.workGrid}>
-        <section className={styles.notes}>
-          <header className={styles.sectionHeading}>
-            <h2>
-              <NotebookPen aria-hidden="true" /> {copyPt.notes}
-            </h2>
-            <Button size="sm" variant="ghost" disabled>
-              <Pencil aria-hidden="true" /> {copyPt.edit}
-            </Button>
-          </header>
-          <InlineSkeleton className="mt-6 w-5/6" />
-        </section>
-        <section className={styles.notes}>
-          <header className={styles.sectionHeading}>
-            <h2>
-              <CircleCheck aria-hidden="true" /> {copyPt.pendingItems}
-            </h2>
-          </header>
-          <InlineSkeleton className="mt-6 w-5/6" />
-        </section>
-      </div>
+    <div aria-busy="true" aria-label={copyPt.loadingEnrollment}>
+      <EnrollmentFrame
+        title={<InlineSkeleton shape="block" className="h-6 w-48 max-w-full" />}
+        badge={<InlineSkeleton shape="block" className="h-5.25 w-16" />}
+        period={<InlineSkeleton className="w-72 max-w-full" />}
+        teacher={<InlineSkeleton className="w-32 max-w-full" />}
+        lessons={<InlineSkeleton className="w-36 max-w-full" />}
+      />
     </div>
   );
 }

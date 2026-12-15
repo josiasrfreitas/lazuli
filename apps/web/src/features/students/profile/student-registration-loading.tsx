@@ -1,21 +1,20 @@
 import copyPt from "../../../i18n/pt";
 import type { ReactElement } from "react";
-import { RegistrationFactsLoading } from "./student-contact";
+import { RegistrationFactsSections } from "./student-contact";
 import styles from "./student-overview.module.css";
-import loading from "./student-loading.module.css";
 import { RegistrationDocumentsLoading } from "./registration-documents-loading";
 
+/** Stands in while the section's code loads; same panels, at their final height. */
 export function StudentRegistrationLoading(): ReactElement {
   return (
     <div
       className={styles.registration}
-      data-loading="true"
       aria-busy="true"
       aria-label={copyPt.loadingStudentRegistration}
     >
-      <div className={`${styles.registrationFacts} ${loading.surface}`}>
-        <RegistrationFactsLoading />
-      </div>
+      <section className={styles.registrationFacts}>
+        <RegistrationFactsSections profile={undefined} />
+      </section>
       <div className={styles.registrationDocuments}>
         <RegistrationDocumentsLoading />
       </div>

@@ -5,7 +5,7 @@ import { formatClassScheduleType } from "@lazuli/domain";
 import { useState, type ReactElement } from "react";
 import Link from "next/link";
 import { ArrowUpRight, CalendarDays, ChevronDown, GraduationCap } from "lucide-react";
-import { Button } from "@lazuli/ui";
+import { Button, cn, useArrival } from "@lazuli/ui";
 import { formatDateOnlyBR } from "~/lib/format";
 import type { StudentEnrollment, StudentProfile } from "./logic";
 import { EnrollmentAttendance } from "./enrollment-attendance";
@@ -69,8 +69,9 @@ function EnrollmentHeading({ enrollment, today }: EnrollmentProps): ReactElement
   const stage = enrollment.progress.find(
     (item) => item.startDate <= today && (!item.endDate || item.endDate >= today),
   );
+  const arrival = useArrival(true);
   return (
-    <div className="grid gap-1">
+    <div className={cn("grid gap-1", arrival)}>
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <h2 className="font-display text-(length:--lz-text-page-title) leading-9 font-medium tracking-tight text-heading">
           {stage?.stage ?? copyPt.uninformedStage}
@@ -108,9 +109,10 @@ function EnrollmentSchedule({
 }): ReactElement {
   const back = encodeURIComponent(`/alunos/${studentId}`);
   const teacherRecord = useTeacherRecordAccess();
+  const arrival = useArrival(true);
   return (
     <div className="grid gap-2">
-      <div className="flex flex-wrap items-center gap-x-6 gap-y-1">
+      <div className={cn("flex flex-wrap items-center gap-x-6 gap-y-1", arrival)}>
         <Link
           className="inline-flex min-h-11 items-center gap-2 text-base font-semibold text-interactive hover:underline sm:min-h-0 sm:text-sm"
           href={`/turmas/${enrollment.class.id}?voltar=${back}`}
@@ -135,7 +137,7 @@ function EnrollmentSchedule({
       </div>
       <div className="flex items-start gap-2 text-base sm:text-sm">
         <CalendarDays aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-icon" />
-        <ul className="flex flex-wrap gap-x-4 gap-y-1">
+        <ul className={cn("flex flex-wrap gap-x-4 gap-y-1", arrival)}>
           {enrollment.class.schedule
             .toSorted(
               (left, right) =>

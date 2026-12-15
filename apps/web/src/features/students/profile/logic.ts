@@ -28,6 +28,11 @@ export function useStudentSectionData(
   hasPpt: boolean;
 } {
   const pedagogy = useStudentPedagogy(id, needsStudentPedagogy(section));
+  // The follow-up desk mounts after the enrollment is known. Reading its records in the same
+  // request spares the section a second round of loading.
+  const followUp = { studentId: id, search: "", page: 1 };
+  trpc.occurrences.list.useQuery(followUp, { enabled: section === "pedagogico" });
+  trpc.interventions.list.useQuery(followUp, { enabled: section === "pedagogico" });
   const hasPpt = Boolean(
     pedagogy.data?.enrollments.some((row) => row.class.scheduleType === "PERSONALIZED"),
   );

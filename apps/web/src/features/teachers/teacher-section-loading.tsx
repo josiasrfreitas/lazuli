@@ -4,7 +4,6 @@ import { BriefcaseBusiness, UserRound } from "lucide-react";
 import { AttachmentPanel, InlineSkeleton } from "@lazuli/ui";
 import layout from "../students/profile/student-overview.module.css";
 import shared from "../students/profile/student-registration.module.css";
-import loading from "../students/profile/student-loading.module.css";
 import {
   DocumentsHeader,
   DocumentsLoading,
@@ -18,7 +17,7 @@ export function TeacherRegistrationLoading(): ReactElement {
       aria-busy="true"
       aria-label={copyPt.loadingTeachersRegistration}
     >
-      <div className={`${layout.registrationFacts} ${loading.surface}`}>
+      <div className={layout.registrationFacts}>
         {[
           {
             title: copyPt.personalData,
@@ -61,7 +60,7 @@ export function TeacherRegistrationLoading(): ReactElement {
 
 export function TeacherAttachmentsLoading(): ReactElement {
   return (
-    <div className={`${loading.surface} rounded-lg`}>
+    <div className="rounded-lg">
       <AttachmentPanel title={copyPt.attachments} variant="card" busy>
         <div aria-busy="true" aria-label={copyPt.loadingAttachments} className="grid gap-5">
           <InlineSkeleton className="w-4/5" />

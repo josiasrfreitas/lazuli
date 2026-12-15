@@ -1,6 +1,7 @@
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
 import type { ReactElement } from "react";
+import { useArrival } from "@lazuli/ui";
 import { AlertCircle, CheckCircle2 } from "lucide-react";
 import type { StudentFinanceSummary } from "@lazuli/domain";
 import { formatBRLFromCents as money, formatDateOnlyBR } from "~/lib/format";
@@ -25,6 +26,7 @@ export function FinanceOverview({
   profile?: StudentProfile | undefined;
 }): ReactElement {
   const { summary } = state;
+  const arrival = useArrival(Boolean(summary.data && profile));
   if (summary.isError)
     return (
       <ProfileError
@@ -44,6 +46,7 @@ export function FinanceOverview({
             summary.data.latestTermination && summary.data.contracts.length === 0,
           )}
           hasDebt={summary.data.overdueCount > 0}
+          arrival={arrival}
         />
         <StudentMaterials
           studentId={profile.id}
@@ -53,8 +56,8 @@ export function FinanceOverview({
         <FinanceDetails summary={summary.data} profile={profile} />
       </div>
       <div className={styles.overviewFacts}>
-        <FinanceEssentials summary={summary.data} />
-        <FinanceContractDates summary={summary.data} />
+        <FinanceEssentials summary={summary.data} arrival={arrival} />
+        <FinanceContractDates summary={summary.data} arrival={arrival} />
       </div>
     </section>
   );
@@ -62,15 +65,17 @@ export function FinanceOverview({
 
 function FinanceEssentials({
   summary,
+  arrival,
 }: {
   summary: NonNullable<StudentFinanceState["summary"]["data"]>;
+  arrival: string | undefined;
 }): ReactElement {
   return (
     <dl className={styles.essentials}>
       <div data-overdue={summary.overdueCount > 0 || undefined}>
         <dt>{copyPt.totalOverdue}</dt>
-        <dd>{money(summary.overdueCents)}</dd>
-        <span>
+        <dd className={arrival}>{money(summary.overdueCents)}</dd>
+        <span className={arrival}>
           {summary.overdueCount > 0
             ? `${summary.overdueCount} ${summary.overdueCount === 1 ? copyPt.lateBilling : copyPt.lateBilling2}`
             : copyPt.noLateCharges}
@@ -78,15 +83,15 @@ function FinanceEssentials({
       </div>
       <div>
         <dt>{copyPt.nextDueDate}</dt>
-        <dd>{summary.nextDueDate ? money(summary.nextDueCents) : "—"}</dd>
-        <span>
+        <dd className={arrival}>{summary.nextDueDate ? money(summary.nextDueCents) : "—"}</dd>
+        <span className={arrival}>
           {summary.nextDueDate ? formatDateOnlyBR(summary.nextDueDate) : copyPt.noFutureBilling}
         </span>
       </div>
       <div>
         <dt>{copyPt.balanceReceivable}</dt>
-        <dd>{money(summary.outstandingCents)}</dd>
-        <span>{copyPt.includesOverdueAndUpcomingCharges}</span>
+        <dd className={arrival}>{money(summary.outstandingCents)}</dd>
+        <span className={arrival}>{copyPt.includesOverdueAndUpcomingCharges}</span>
       </div>
     </dl>
   );
@@ -96,13 +101,15 @@ function FinanceBalanceHeading({
   summary,
   contractTerminated,
   hasDebt,
+  arrival,
 }: {
   summary: StudentFinanceSummary;
   contractTerminated: boolean;
   hasDebt: boolean;
+  arrival: string | undefined;
 }): ReactElement {
   return (
-    <div>
+    <div className={arrival}>
       <h2
         className={`flex items-center gap-3 font-display text-2xl font-medium ${hasDebt ? DEBT_TEXT : STANDARD_TEXT}`}
       >

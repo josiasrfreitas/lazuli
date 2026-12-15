@@ -1,6 +1,7 @@
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
 import type { ReactElement } from "react";
+import { cn } from "@lazuli/ui";
 import type { RouterOutputs } from "@lazuli/api";
 import { visibleFinanceContracts } from "./finance-contract-terms";
 import styles from "./finance-overview.module.css";
@@ -19,7 +20,13 @@ function formatMonthYear(date: string): string {
   return formatted.charAt(0).toLocaleUpperCase("pt-BR") + formatted.slice(1);
 }
 
-export function FinanceContractDates({ summary }: { summary: Summary }): ReactElement | null {
+export function FinanceContractDates({
+  summary,
+  arrival,
+}: {
+  summary: Summary;
+  arrival: string | undefined;
+}): ReactElement | null {
   const contracts = visibleFinanceContracts(summary);
   if (contracts.length === 0) return null;
   return (
@@ -39,18 +46,18 @@ export function FinanceContractDates({ summary }: { summary: Summary }): ReactEl
           >
             <div>
               <dt>{copyPt.durationOfTheContract}</dt>
-              <dd>
+              <dd className={arrival}>
                 {contract.startsOn ? formatMonthYear(contract.startsOn) : NOT_INFORMED} →{" "}
                 {contract.endsOn ? formatMonthYear(contract.endsOn) : NOT_INFORMED}
               </dd>
             </div>
             <div>
               <dt>{copyPt.monthlyDueDate}</dt>
-              <dd className={styles.dueValue}>{monthlyDue}</dd>
+              <dd className={cn(styles.dueValue, arrival)}>{monthlyDue}</dd>
             </div>
             <div>
               <dt>{copyPt.payer}</dt>
-              <dd>{contract.payerName}</dd>
+              <dd className={arrival}>{contract.payerName}</dd>
             </div>
           </dl>
         );

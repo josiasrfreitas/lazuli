@@ -94,3 +94,9 @@
     font-size: 1.5rem;
   }
 }
+
+/* The tab already brings the section in; the frame does not enter again when the section's code
+   takes over from its loading state. */
+.charges [data-slot="table-container"] {
+  animation: none;
+}

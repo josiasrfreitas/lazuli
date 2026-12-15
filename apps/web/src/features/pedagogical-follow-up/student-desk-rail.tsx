@@ -2,9 +2,19 @@ import { formatMessage } from "../../i18n/format-message";
 import copyPt from "../../i18n/pt";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useEffect, useState, type ReactElement } from "react";
-import { Badge, Button, Input, Tabs, TabsList, TabsTab, TabsPanel } from "@lazuli/ui";
+import {
+  Badge,
+  Button,
+  Input,
+  Tabs,
+  TabsList,
+  TabsTab,
+  TabsPanel,
+  cn,
+  useArrival,
+} from "@lazuli/ui";
 import { trpc } from "~/lib/trpc";
-import { dateLabel, QueryState } from "./shared";
+import { KEEP_FAILURE, dateLabel, QueryState } from "./shared";
 import type { FollowUpSelection, SelectFollowUp } from "./student-navigation";
 import { DeskEmptyList } from "./student-desk-empty";
 import { DeskRowsLoading } from "./student-desk-loading";
@@ -20,16 +30,22 @@ export function StudentDeskRail(props: Props): ReactElement {
   const [tab, setTab] = useState<FollowUpSelection["kind"]>("occurrence");
   const activeTab = props.selected?.kind ?? tab;
   const querySearch = useDeskSearch(search);
-  const occurrences = trpc.occurrences.list.useQuery({
-    studentId: props.studentId,
-    search: querySearch,
-    page: 1,
-  });
-  const interventions = trpc.interventions.list.useQuery({
-    studentId: props.studentId,
-    search: querySearch,
-    page: 1,
-  });
+  const occurrences = trpc.occurrences.list.useQuery(
+    {
+      studentId: props.studentId,
+      search: querySearch,
+      page: 1,
+    },
+    KEEP_FAILURE,
+  );
+  const interventions = trpc.interventions.list.useQuery(
+    {
+      studentId: props.studentId,
+      search: querySearch,
+      page: 1,
+    },
+    KEEP_FAILURE,
+  );
   return (
     <aside className={styles.rail} aria-label={copyPt.studentRecords2}>
       <Tabs
@@ -74,19 +90,20 @@ function DeskRailToolbar({
   occurrenceCount?: number | undefined;
   interventionCount?: number | undefined;
 }): ReactElement {
+  const arrival = useArrival(occurrenceCount !== undefined);
   return (
     <div className={styles.railToolbar}>
       <TabsList aria-label={copyPt.registrationType}>
         <TabsTab value="occurrence">
           {copyPt.incidents}
           {occurrenceCount !== undefined && (
-            <span className={styles.tabCount}>{occurrenceCount}</span>
+            <span className={cn(styles.tabCount, arrival)}>{occurrenceCount}</span>
           )}
         </TabsTab>
         <TabsTab value="intervention">
           {copyPt.interventions}
           {interventionCount !== undefined && (
-            <span className={styles.tabCount}>{interventionCount}</span>
+            <span className={cn(styles.tabCount, arrival)}>{interventionCount}</span>
           )}
         </TabsTab>
       </TabsList>
@@ -127,17 +144,22 @@ function InterventionList({
   search,
 }: Props & { search: string }): ReactElement {
   const [page, setPage] = useState(1);
-  const query = trpc.interventions.list.useQuery({ studentId, search, page });
+  const query = trpc.interventions.list.useQuery({ studentId, search, page }, KEEP_FAILURE);
+  const arrival = useArrival(!query.isPending);
   return (
     <section className={styles.group} aria-label={copyPt.interventions}>
       <div
-        className={styles.listScroll}
+        className={cn(styles.listScroll, arrival)}
         tabIndex={0}
         role="region"
         aria-label={copyPt.listOfRecords}
       >
         {query.isPending && <DeskRowsLoading />}
-        <QueryState pending={false} error={query.error} retry={() => void query.refetch()} />
+        {query.error && (
+          <div className={styles.failure}>
+            <QueryState pending={false} error={query.error} retry={() => void query.refetch()} />
+          </div>
+        )}
         {query.data?.rows.map((row) => (
           <button
             type="button"
@@ -176,17 +198,22 @@ function OccurrenceList({
   search,
 }: Props & { search: string }): ReactElement {
   const [page, setPage] = useState(1);
-  const query = trpc.occurrences.list.useQuery({ studentId, search, page });
+  const query = trpc.occurrences.list.useQuery({ studentId, search, page }, KEEP_FAILURE);
+  const arrival = useArrival(!query.isPending);
   return (
     <section className={styles.group} aria-label={copyPt.incidents}>
       <div
-        className={styles.listScroll}
+        className={cn(styles.listScroll, arrival)}
         tabIndex={0}
         role="region"
         aria-label={copyPt.listOfRecords}
       >
         {query.isPending && <DeskRowsLoading />}
-        <QueryState pending={false} error={query.error} retry={() => void query.refetch()} />
+        {query.error && (
+          <div className={styles.failure}>
+            <QueryState pending={false} error={query.error} retry={() => void query.refetch()} />
+          </div>
+        )}
         {query.data?.rows.map((row) => (
           <button
             type="button"

@@ -4,7 +4,7 @@ import { useState, type Dispatch, type ReactElement, type SetStateAction } from 
 import type { RouterOutputs } from "@lazuli/api";
 import { Check, ExternalLink, FileText, FolderOpen, Plus } from "lucide-react";
 import { NewAttachment } from "./new-attachment";
-import { Button } from "@lazuli/ui";
+import { Button, cn, useArrival } from "@lazuli/ui";
 import { trpc, type QueryResult } from "~/lib/trpc";
 import {
   DOCUMENTS,
@@ -13,7 +13,11 @@ import {
   type DocumentKind,
 } from "~/features/student-documents/model";
 import { RegistrationDocumentUpload } from "./registration-document-upload";
-import { DocumentImage, DocumentThumbnail } from "./registration-document-preview";
+import {
+  DocumentImage,
+  DocumentThumbnail,
+  RegistrationDocumentLoading,
+} from "./registration-document-preview";
 import styles from "./student-registration.module.css";
 import {
   DOCUMENT_LABELS,
@@ -70,6 +74,8 @@ type DocumentsModel = {
   definition: DocumentDefinition | undefined;
   file: DocumentFile | undefined;
   processing: boolean;
+  /** Entrance of the readings that replace the loading blocks. */
+  arrival: string | undefined;
   refresh: () => Promise<void>;
 };
 
@@ -86,6 +92,7 @@ function useDocumentsModel(
           : false,
     },
   );
+  const arrival = useArrival(!documents.isPending);
   const utils = trpc.useUtils();
   const [upload, setUpload] = useState<DocumentDefinition | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -116,6 +123,7 @@ function useDocumentsModel(
     definition,
     file,
     processing,
+    arrival,
     refresh,
   };
 }
@@ -170,13 +178,15 @@ function DocumentChoice({
       aria-pressed={model.selected?.id === slot.id}
       onClick={() => model.setSelectedId(slot.id)}
     >
-      <DocumentChoicePreview slot={slot} />
+      <span className={model.arrival}>
+        <DocumentChoicePreview slot={slot} />
+      </span>
       <span className={styles.choiceLabel}>
         {DOCUMENT_LABELS[slot.kind as keyof typeof DOCUMENT_LABELS] ??
           slot.file?.title ??
           copyPt.document}
       </span>
-      <span className={styles.choiceStatus}>
+      <span className={cn(styles.choiceStatus, model.arrival)}>
         {slot.file ? (
           <>
             <Check aria-hidden="true" />
@@ -252,6 +262,7 @@ function StagePreview({ model }: { model: DocumentsModel }): ReactElement {
         src={`/api/student-document-files/${file.id}?v=${file.updatedAt.getTime()}`}
         title={definition?.title ?? file.title ?? copyPt.document}
         showOpenLink={false}
+        loading={<RegistrationDocumentLoading />}
       />
     );
   if (file)
