@@ -117,11 +117,11 @@ finance studentBooks Livros do aluno
 finance studentMaterials Materiais do aluno
 finance studentSummary Financeiro do aluno
 finance analytics Indicadores financeiros
-finance contractClosings Contratos fechados
+finance contractClosings Assinaturas de contratos por agreedOn. Para vencimento use contratos.
 finance readMaterialPrice Preço do material
 finance readContract Detalhe do contrato
 finance contractMaterialOptions Materiais para contrato
-finance listContracts Contratos e vencimentos
+finance listContracts Vigência sobreposta ao intervalo. Para vencimento use contratos.
 finance searchContractParties Alunos e pagadores
 finance readContractOffer Oferta de contrato
 finance receivablesSnapshot Posição de recebíveis

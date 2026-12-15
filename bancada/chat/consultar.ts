@@ -9,8 +9,11 @@ const asDate = (value: Date) => value.toISOString().slice(0, 10);
 const shift = (time: string) => (time < "12:00" ? "manhã" : time < "18:00" ? "tarde" : "noite");
 type Params = Record<string, any>;
 function check(input: Params, allowed: string[]) {
-  if (Object.keys(input).some((key) => !allowed.includes(key)))
-    throw new Feedback("Filtros disponíveis: " + allowed.join(", "));
+  const invalid = Object.keys(input).filter((key) => !allowed.includes(key));
+  if (invalid.length)
+    throw new Feedback(
+      "Filtro desconhecido: " + invalid.join(", ") + ". Filtros disponíveis: " + allowed.join(", "),
+    );
 }
 function one(value: string, valid: string[]) {
   const k = norm(value)
@@ -173,6 +176,11 @@ export async function consultar(
   ]);
   if (g.access.has("dashboard.overdueStudents"))
     direct.set("devedores", "Sem filtros. Uma linha por aluno, saldo_reais vencido.");
+  if (g.access.has("finance.listContracts"))
+    direct.set(
+      "contratos",
+      "Término contratual por endsOn. fimDe e fimAte em AAAA-MM-DD inclusivos, semEncerramentoAntecipado booleano. Sem filtros, todos os contratos da tela.",
+    );
   if (describe) {
     if (direct.has(name)) throw new Feedback("Filtros de " + name + ": " + direct.get(name));
     if (!g.access.has(name)) throw new Feedback("Use nome exato de uma consulta disponível.");
@@ -317,8 +325,74 @@ export async function consultar(
       f,
     );
   }
+  if (name === "contratos") {
+    check(f, ["fimDe", "fimAte", "semEncerramentoAntecipado"]);
+    for (const k of ["fimDe", "fimAte"])
+      if (
+        k in f &&
+        (!/^\d{4}-\d{2}-\d{2}$/.test(f[k]) ||
+          !Number.isFinite(Date.parse(f[k])) ||
+          asDate(new Date(f[k])) !== f[k])
+      )
+        throw new Feedback("Data inválida em " + k + ". Use AAAA-MM-DD.");
+    if (
+      f.fimDe > f.fimAte ||
+      ("semEncerramentoAntecipado" in f && typeof f.semEncerramentoAntecipado !== "boolean")
+    )
+      throw new Feedback("Confira o intervalo de término e o filtro booleano.");
+    const all = await g.query("finance.listContracts", {});
+    if (all.cut || all.rows.length !== all.total)
+      throw new Feedback("Contratos incompletos. Não informe um total.");
+    const rows = all.rows
+      .map((c) => {
+        if (!c.endsOn || !c.status)
+          throw new Feedback("Contrato sem data de término ou situação. Não informe um total.");
+        return {
+          contrato: g.token(c.id),
+          aluno: g.token(c.student.id),
+          pagador: c.payer ? g.token(c.payer.id) : null,
+          inicio: c.startsOn,
+          fim: c.endsOn,
+          mes_fim: c.endsOn.slice(0, 7),
+          encerrado_antecipadamente: c.status === "CANCELADO",
+        };
+      })
+      .filter(
+        (c) =>
+          (!f.fimDe || c.fim >= f.fimDe) &&
+          (!f.fimAte || c.fim <= f.fimAte) &&
+          (!f.semEncerramentoAntecipado || !c.encerrado_antecipadamente),
+      );
+    return table(name, rows, { ...f, data: "fim contratual (endsOn)" });
+  }
+  if (name === "finance.listContracts" && (f.materialState || f.followUp) && !f.grouped)
+    throw new Feedback("materialState e followUp exigem grouped:true.");
   const result = await g.query(name, f);
+  if (name === "finance.listContracts") {
+    if (
+      !f.grouped &&
+      result.rows.some(
+        (r) =>
+          (f.startsFrom && !(r.endsOn >= f.startsFrom)) || (f.endsTo && !(r.startsOn <= f.endsTo)),
+      )
+    )
+      throw new Feedback("Intervalo de vigência não confirmado. Para término use contratos.");
+    f = {
+      ...f,
+      criterio:
+        "Vigência sobreposta: endsOn >= startsFrom e startsOn <= endsTo. Para término use contratos.",
+    };
+  }
+  if (name === "finance.contractClosings")
+    f = { ...f, data: "Assinatura (agreedOn). Para vencimentos use contratos." };
+
   let rows = result.rows.map((item) => g.flatten(item));
+  if (name === "finance.contractClosings")
+    for (const r of result.rows)
+      for (const m of r.months ?? []) {
+        m.assinados = m.count;
+        delete m.count;
+      }
   if (name === "students.list")
     rows = result.rows.map((row) => ({
       aluno: g.token(row.id),

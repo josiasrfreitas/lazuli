@@ -32,6 +32,7 @@ consultar aceita nome e filtros (objeto). Use esquema:true para ver entradas e o
 • aulas {data:"AAAA-MM-DD",turma?} aulas reais da data. chamada {data,turma?} presenças confirmadas, ABSENT=falta. Reposição e faltas em appointments.absences e appointments.list.
 • rematriculas {semestre:"AAAA.N"} propostas de renovação para o próximo semestre, publicada e recusada por aluno. Para saber quem ainda não renovou, inclua também quem não tem proposta, juntando pela esquerda com os alunos de origem. A fila de alocação dos interessados está em admissions.list, coluna fila.
 ${g.access.has("dashboard.overdueStudents") ? '• Inadimplentes: devedores {} retorna saldo_reais vencido por aluno. Junte por aluno com matriculas. finance.installments {view:"overdue"} traz saldo_reais vencido por pagador.' : ""}
+${g.access.has("finance.listContracts") ? "• contratos {fimDe,fimAte,semEncerramentoAntecipado:true} para vencimento ou término contratual. Datas inclusivas AAAA-MM-DD, opcionais. finance.contractClosings mede assinaturas. finance.listContracts filtra vigência por sobreposição." : ""}
 Consultas da API por assunto. Informe o nome completo com ponto e filtros originais da tela.
 ${[...subjects].map(([k, v]) => k + ": " + v.join(",")).join("\n")}
 

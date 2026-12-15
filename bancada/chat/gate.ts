@@ -248,7 +248,10 @@ export async function gate(role = "ADMIN") {
     const fields = spec.properties ?? {};
     const args = convert(filters);
     const unknown = Object.keys(args).filter((key) => !Object.hasOwn(fields, key));
-    if (unknown.length) throw new Feedback("Entrada inválida. Esquema: " + JSON.stringify(spec));
+    if (unknown.length)
+      throw new Feedback(
+        "Filtros desconhecidos: " + unknown.join(", ") + ". Esquema: " + JSON.stringify(spec),
+      );
     return withChatToolRead(db, async (tx) => {
       await tx.$executeRaw`SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY`;
       await auth(tx);
