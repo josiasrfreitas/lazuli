@@ -48,7 +48,9 @@ const logger = createServiceLogger("web");
 
 type ReasoningLevel = NonNullable<Parameters<typeof streamText>[0]["reasoning"]>;
 
+import { prepareTurn, type Privacy } from "./masked-turn.js";
 export type ChatRun = {
+  privacy?: Privacy;
   store: ChatStore;
   staffUser: StaffUser;
   messageId: string;
@@ -73,6 +75,7 @@ export type ChatRun = {
 };
 
 type UsageTotals = {
+  privacy?: import("./history.js").PrivateTurn;
   memory?: Evidence[];
   droppedSentences: number;
   unknownSteps: number;
@@ -111,7 +114,7 @@ async function writeAnswer(run: ChatRun, writer: Writer): Promise<void> {
   const plan = datasetPlan(run);
   const { totals, record } = recorder(run, plan);
   const counts = new ProtectionCounts();
-  const history = historyEvidence(run.messages);
+  let history = historyEvidence(run.messages);
   const readings = plan.readings!;
   try {
     writer.write({
@@ -122,6 +125,18 @@ async function writeAnswer(run: ChatRun, writer: Writer): Promise<void> {
         modelFallback: run.modelFallback,
       },
     });
+    if (run.privacy) {
+      const prepared = await prepareTurn(run, run.privacy);
+      if (!prepared.turn) {
+        writeText(writer, { id: "answer", text: prepared.choice });
+        await record("stop");
+        writer.write({ type: "finish" });
+        return;
+      }
+      plan.masked = prepared.turn;
+      run = { ...run, messages: prepared.messages };
+      history = historyEvidence(run.messages);
+    }
     const dates = await run.store
       .readTool((tx) => schoolDates(tx, { access: run.access, today: run.today }))
       .catch(() => null);
@@ -183,7 +198,10 @@ function provider(
       maxRetries: 0,
       ...providerOptions(
         run,
-        before ? reviewInstructions(instructions) : repair ? instructions : initial,
+        (before ? reviewInstructions(instructions) : repair ? instructions : initial) +
+          (plan.masked
+            ? "\nUse apenas os pseudônimos fornecidos para pessoas. Copie o identificador completo, inclusive o sufixo. Não invente identificadores ou links."
+            : ""),
       ),
       stopWhen: [() => plan.selected, isStepCount(repair || before || plan.correcting ? 1 : 2)],
       maxOutputTokens: MAX_OUTPUT_TOKENS,
@@ -221,12 +239,16 @@ function finishers({ run, drawing, context, client, generate }: FinishContext): 
   const { ids, plan, check } = drawing;
   const readings = plan.readings!;
   const review = { writer, history, readings, check };
+  async function visible(result: ReturnType<ReturnType<typeof provider>>) {
+    const text = await result.text;
+    return plan.masked ? plan.masked.display(text, writer) : text;
+  }
   async function finishReview(
     result: ReturnType<ReturnType<typeof provider>>,
     turn: { messages: ModelMessage[]; repair: boolean },
   ): Promise<void> {
     const finish = await result.finishReason;
-    const text = finish === "stop" ? await result.text : "";
+    const text = finish === "stop" ? await visible(result) : "";
     const fixed = readings.length === 1 && readings[0]?.fixed;
     if (
       fixed &&
@@ -246,7 +268,7 @@ function finishers({ run, drawing, context, client, generate }: FinishContext): 
     { messages, repair }: { messages: ModelMessage[]; repair: boolean },
   ): Promise<void> {
     const columns = listedColumns(client, totals.toolCalls);
-    const text = await result.text;
+    const text = await visible(result);
     const filtered = (await result.finishReason) === "content-filter";
     const rendered = displayResult(drawing, {
       text,
@@ -255,7 +277,15 @@ function finishers({ run, drawing, context, client, generate }: FinishContext): 
     });
     if (rendered === null && !repair && totals.modelRequests < MAX_MODEL_REQUESTS) {
       if (readings.length === 0) writer.write({ type: "data-invalid", data: true });
-      await generate([...messages, ...repairMessages(await result.steps, columns)], true);
+      await generate(
+        [
+          ...messages,
+          ...(plan.masked
+            ? [{ role: "user" as const, content: correction(columns) }]
+            : repairMessages(await result.steps, columns)),
+        ],
+        true,
+      );
       return;
     }
     totals.text =
@@ -332,7 +362,10 @@ async function generateAnswer(run: ChatRun, context: Generation): Promise<void> 
         ids.length = 0;
         plan.selected = false;
         await generate(
-          [...run.messages, { role: "user", content: reviewMessage(readings, run.access) }],
+          [
+            ...run.messages,
+            { role: "user", content: reviewMessage(readings, run.access, plan.masked) },
+          ],
           false,
         );
         return;
@@ -402,7 +435,7 @@ type Drawing = {
 };
 
 function canRenderPartial({ plan, counts }: Drawing): boolean {
-  return !plan.readings?.length && !counts.invalidUsage;
+  return !plan.masked && !plan.readings?.length && !counts.invalidUsage;
 }
 async function consume(
   stream: AsyncIterable<{ type: string; text?: string }>,
@@ -668,6 +701,14 @@ function recorder(
     }
     if (recorded && plan.readings?.length && completeReadings(plan.readings))
       totals.memory = plan.readings.map((item) => item.evidence);
+    if (plan.masked) {
+      totals.privacy = plan.masked.snapshot();
+      totals.text = plan.masked.history(totals.text);
+      if (totals.memory)
+        totals.memory = totals.memory.map(({ summary, ...rest }) =>
+          summary ? { ...rest, summary: plan.masked!.history(summary) } : rest,
+        );
+    }
     await writeUsage(run, {
       messageId,
       ...totals,

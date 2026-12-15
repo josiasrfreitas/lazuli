@@ -87,7 +87,11 @@ export function needsRepair(raw: string, review: Review): boolean {
       checkSentences(text, { question: review.check?.question ?? "", sources }).dropped > 0,
   );
 }
-export function reviewMessage(readings: Reading[], access: StaffUser): string {
+export function reviewMessage(
+  readings: Reading[],
+  access: StaffUser,
+  masked?: import("./masked-turn.js").MaskedTurn,
+): string {
   const latest = readings.at(-1)!;
   latest.offers = offersFor(latest.evidence, access);
   return JSON.stringify({
@@ -97,6 +101,7 @@ export function reviewMessage(readings: Reading[], access: StaffUser): string {
       id: String(index + 1),
       rowCount: evidence.rows.length + evidence.omitted + evidence.withheld,
       ...evidence,
+      pessoas: masked?.rows(readings[index]!),
     })),
   });
 }
