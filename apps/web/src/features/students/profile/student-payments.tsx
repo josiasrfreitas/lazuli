@@ -135,6 +135,22 @@ function PaymentListStatus({
   return null;
 }
 
+function PaymentCardFee({ payment }: { payment: Payment }): ReactElement | null {
+  const { amountCents, cardFeeCents, cardFeeBearer } = payment;
+  if (cardFeeCents === 0) return null;
+  return (
+    <p>
+      {cardFeeBearer === "STUDENT"
+        ? formatMessage(
+            copyPt.formatFeePaidByStudent,
+            formatBRLFromCents(amountCents + cardFeeCents),
+            formatBRLFromCents(cardFeeCents),
+          )
+        : formatMessage(copyPt.formatFeePaidBySchool, formatBRLFromCents(cardFeeCents))}
+    </p>
+  );
+}
+
 function PaymentRow({
   payment,
   disabled,
@@ -160,6 +176,7 @@ function PaymentRow({
               {copyPt.pixMadeByLabel} {payment.thirdPartyName}
             </p>
           )}
+          <PaymentCardFee payment={payment} />
           {payment.externalInstallments > 1 && (
             <p>
               {payment.externalInstallments} {copyPt.receivedAtOnceByTheSchool}

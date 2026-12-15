@@ -24,13 +24,21 @@ afterEach(async () => {
 
 const OTHER_ID = "15300000-0000-4000-8000-000000000009";
 const ROWS = [PAYMENT_ROW, { ...PAYMENT_ROW, installmentId: OTHER_ID, sequenceNumber: 2 }];
-const METHODS = [{ id: "pix", code: "PIX", name: "Pix", allowsExternalInstallments: false }];
+const METHODS = [
+  { id: "pix", code: "PIX", name: "Pix", allowsExternalInstallments: false },
+  { id: "credit", code: "CREDIT", name: "Crédito", allowsExternalInstallments: true },
+];
 
+const BOOK_ID = "15300000-0000-4000-8000-000000000019";
 type Preview = { items: { installmentId: string }[] };
 const quotes = ({ items }: Preview): Wire =>
   items.map(({ installmentId }) => ({
     ...PAYMENT_PREVIEW[0],
     installmentId,
+    // The second charge is a book, agreed at 10% in 6 times; Settings say 11.5% for 3.
+    ...(installmentId === BOOK_ID && {
+      cardFee: { agreed: { pct: 10, times: 6 }, configured: { "3": 11.5 } },
+    }),
     line: { ...PAYMENT_PREVIEW[0]?.line, installmentId },
   }));
 
@@ -153,4 +161,23 @@ void it("shows the new balance and what changed when the agreement is refused", 
   await waitFor("the refusal", () => alerts().includes("passou de"));
   assert.match(alerts(), /Mensalidade 4\/12.*R\$\u00A0269,33.*R\$\u00A0259,33/);
   assert.match(document.querySelector("li s")?.textContent ?? "", /259,33/);
+});
+
+void it("charges the fee on the book only and sends what is on screen", async () => {
+  const book = { ...PAYMENT_ROW, installmentId: BOOK_ID, origin: "MATERIAL" as const };
+  const sent = await openPayment([PAYMENT_ROW, book]);
+  await settle(() => press("Crédito"));
+  const receiptId = document.querySelector<HTMLInputElement>('[name^="card-fee-"]')?.name.slice(9);
+  assert.ok(receiptId);
+  // Paid at once, the agreed 10% for 6 times does not apply and Settings have no rate.
+  assert.match(document.body.textContent ?? "", /combinada na matrícula, 10%, era para 6×/u);
+  await quoted();
+  await settle(() => submitForm("register-payments"));
+  assert.equal(sent.length, 0);
+  assert.match(alerts(), /Informe a taxa do cartão/u);
+  await settle(() => type(`[name="card-fee-${receiptId}"]`, "10"));
+  await settle(() => submitForm("register-payments"));
+  // 230,00 of tuition stay out; 230,00 of books take 10% of 255,56.
+  assert.deepEqual(sent[0]?.receipts[0]?.cardFee, { pct: 10, bearer: "STUDENT", feeCents: 2556 });
+  assert.equal(sent[0]?.receipts[0]?.amountCents, 46_000);
 });

@@ -233,7 +233,7 @@ function GroupHeading({
     <div className={styles.groupHeading} inert={receipt.leaving.size === receipt.lines.length}>
       <h3>{receipt.payer}</h3>
       <ReceiptExtras receipt={receipt} state={state} compact />
-      <Value className={styles.groupTotal}>{money(receipt.amountCents)}</Value>
+      <Value className={styles.groupTotal}>{money(receipt.chargedCents)}</Value>
       <div className={styles.groupCard}>
         <Reveal open={state.draft.externalFinancing}>
           <CardTerms receipt={receipt} state={state} />

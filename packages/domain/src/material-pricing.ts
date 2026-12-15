@@ -75,6 +75,19 @@ export function cardFeeQuote(input: {
   return { feeCents: chargedCents - schoolCents, chargedCents, schoolCents };
 }
 
+/** The share of the fee that goes back with books returned so far; everything back returns it all. */
+export function reversedCardFeeCents(input: {
+  feeCents: number;
+  booksCents: number;
+  reversedCents: number;
+}): number {
+  const { feeCents, booksCents, reversedCents } = input;
+  if (booksCents <= 0) return 0;
+  const books = BigInt(booksCents);
+  const share = (BigInt(feeCents) * BigInt(reversedCents) + books / ROUNDING_DIVISOR) / books;
+  return Math.min(feeCents, Number(share));
+}
+
 function cardReceivableCents(totalCents: number, feeUnits: number): number {
   const base = BigInt(FULL_PERCENT);
   const feeCents = (BigInt(totalCents) * BigInt(feeUnits) + base / ROUNDING_DIVISOR) / base;

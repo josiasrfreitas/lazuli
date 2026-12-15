@@ -1,5 +1,21 @@
-import type { PaymentDraft } from "./draft";
+import type { DraftItem, PaymentDraft } from "./draft";
 import type { PaymentProofDrafts } from "./payment-proof";
+
+/** A card slip for a book shows the total with the fee, which is not what settles the book. */
+function mayIncludeFee({
+  item,
+  draft,
+  cents,
+}: {
+  item: DraftItem;
+  draft: PaymentDraft;
+  cents: number;
+}): boolean {
+  return (
+    item.row.origin === "MATERIAL" &&
+    (draft.externalFinancing || cents > item.row.collectibleBalanceCents)
+  );
+}
 
 export function withReceiptFields(draft: PaymentDraft, proofs: PaymentProofDrafts): PaymentDraft {
   const receiptIds = new Set(draft.items.map((item) => item.receiptId));
@@ -13,6 +29,7 @@ export function withReceiptFields(draft: PaymentDraft, proofs: PaymentProofDraft
     items: draft.items.map((item) => {
       const cents = proofs[item.receiptId]?.fields?.cents;
       if (item.amount !== undefined || !cents || counts.get(item.receiptId) !== 1) return item;
+      if (mayIncludeFee({ item, draft, cents })) return item;
       return { ...item, amount: cents };
     }),
   };

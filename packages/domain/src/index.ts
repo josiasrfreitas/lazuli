@@ -178,6 +178,7 @@ export {
   CARD_FEE_BEARERS,
   type CardFeeBearer,
   cardFeeQuote,
+  reversedCardFeeCents,
 } from "./material-pricing.js";
 export {
   MATERIAL_REMINDER_DAYS,

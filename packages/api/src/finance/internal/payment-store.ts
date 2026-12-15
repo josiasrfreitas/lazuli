@@ -1,5 +1,6 @@
 import type { PaymentAllocation, PaymentEntry } from "@lazuli/db";
 
+import type { PaymentCardFee } from "@lazuli/validators";
 import { badRequest } from "../../trpc/errors.js";
 import type { FinanceDatabase } from "./shared.js";
 
@@ -67,6 +68,7 @@ export async function persistPayment(input: {
     amountCents: number;
     method: PaymentEntry["method"];
     externalInstallments?: number | undefined;
+    cardFee?: PaymentCardFee | undefined;
     note?: string | null | undefined;
     externalReference?: string | null | undefined;
     thirdPartyName?: string | null | undefined;
@@ -92,6 +94,7 @@ export async function persistPayment(input: {
       amountCents: input.values.amountCents,
       method: input.values.method,
       externalInstallments,
+      ...storedCardFee(input.values.cardFee),
       note: input.values.note ?? null,
       externalReference: input.values.externalReference ?? null,
       thirdPartyName: input.values.thirdPartyName?.trim() || null,
@@ -103,6 +106,13 @@ export async function persistPayment(input: {
 
   const allocations = await persistAllocations(input, paymentEntry.id);
   return { paymentEntry, allocations };
+}
+
+function storedCardFee(
+  fee: PaymentCardFee | undefined,
+): Partial<Pick<PaymentEntry, "cardFeeCents" | "cardFeeBearer">> & { cardFeePct?: number } {
+  if (!fee) return {};
+  return { cardFeePct: fee.pct, cardFeeCents: fee.feeCents, cardFeeBearer: fee.bearer };
 }
 
 function validatedExternalInstallments(requested: number | undefined, allowed: boolean): number {

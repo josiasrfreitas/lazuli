@@ -1082,6 +1082,7 @@ void it("records bank installments on one receipt and keeps one material charge"
           payerId: values.payerId,
           amountCents: 150000,
           externalInstallments: 6,
+          cardFee: { pct: 10, bearer: "STUDENT" as const, feeCents: 16667 },
           allocations: [
             { installmentId: charge.id, amountCents: 150000, version: preview.line.version },
           ],
@@ -1089,7 +1090,14 @@ void it("records bank installments on one receipt and keeps one material charge"
       ],
     };
     await assert.rejects(
-      service.confirmPayments({ ...command, method: "PIX" }, NOW),
+      service.confirmPayments(
+        {
+          ...command,
+          method: "PIX",
+          receipts: command.receipts.map(({ cardFee: _fee, ...receipt }) => receipt),
+        },
+        NOW,
+      ),
       /não permite parcelamento por terceiros/,
     );
     assert.equal(await tx.paymentEntry.count({ where: { payerId: values.payerId } }), 0);

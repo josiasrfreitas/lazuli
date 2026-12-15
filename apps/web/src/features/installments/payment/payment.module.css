@@ -498,6 +498,38 @@
   align-items: center;
   gap: 0.625rem;
 }
+.pctField {
+  width: 8.5rem;
+}
+.pctInput {
+  display: grid;
+  grid-template-columns: 4rem auto auto;
+  align-items: center;
+  gap: 0.375rem;
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-caption);
+}
+.bearerField {
+  display: grid;
+  align-content: start;
+  gap: 0.375rem;
+}
+.split {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.125rem 1.25rem;
+  font-size: var(--lz-text-caption);
+}
+.split > div {
+  display: flex;
+  gap: 0.375rem;
+}
+.split dt {
+  color: var(--muted-foreground);
+}
+.split dd {
+  font-weight: 600;
+}
 .cardNote {
   color: var(--muted-foreground);
   font-size: var(--lz-text-caption);

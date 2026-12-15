@@ -1,0 +1,279 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { after, before, it } from "node:test";
+import { db, Prisma } from "@lazuli/db";
+import { paymentOperationSchema, type PaymentCardFee } from "@lazuli/validators";
+import { finance } from "../../src/finance/index.js";
+import { ADMIN, caller, ensureAdminUser } from "../support/finance-test-support.js";
+import {
+  cleanPaymentOperations,
+  confirmPaymentCommand,
+  PAYMENT_NOW,
+  paymentCommand,
+  paymentFixture,
+} from "../support/payment-operation.js";
+
+const PREFIX = "Payment card fee integration ";
+const PAID_ON = "2026-01-31";
+const BOOK_CENTS = 73_440;
+type Command = Awaited<ReturnType<typeof paymentCommand>>;
+type Receipt = Command["receipts"][number];
+
+void before(ensureAdminUser);
+void after(async () => {
+  const paymentEntry = { payer: { name: { startsWith: PREFIX } } };
+  await db.paymentReversalAllocation.deleteMany({ where: { reversal: { paymentEntry } } });
+  await db.paymentReversal.deleteMany({ where: { paymentEntry } });
+  await cleanPaymentOperations(PREFIX);
+});
+
+/** A book still to be paid, with the fee agreed at enrollment when there is one. */
+async function book(payerId: string, agreed?: { pct: number; times: number }): Promise<string> {
+  const order = await db.order.create({
+    data: {
+      payerId,
+      kind: "MATERIAL",
+      principalAmountCents: BOOK_CENTS,
+      startDate: new Date(PAID_ON),
+      dueDay: 10,
+      installments: {
+        create: {
+          sequenceNumber: 1,
+          dueDate: new Date(PAID_ON),
+          amountCents: BOOK_CENTS,
+          ...(agreed && {
+            plannedMethod: "CREDIT",
+            plannedExternalInstallments: agreed.times,
+            plannedCardFeePct: agreed.pct,
+            plannedCardFeeCents: 8_160,
+          }),
+        },
+      },
+    },
+    include: { installments: true },
+  });
+  return order.installments[0]!.id;
+}
+
+async function credit(
+  charge: { installmentId: string; payerId: string; amountCents?: number },
+  cardFee?: PaymentCardFee,
+): Promise<Command> {
+  const command = await paymentCommand({ ...charge, date: PAID_ON });
+  const receipts = command.receipts.map((receipt) => ({
+    ...receipt,
+    externalInstallments: 6,
+    ...(cardFee && { cardFee }),
+  }));
+  return { ...command, method: "CREDIT", receipts };
+}
+const only = (command: Command): Receipt => {
+  const [receipt] = command.receipts;
+  assert.ok(receipt);
+  return receipt;
+};
+const stored = (commandId: string): ReturnType<typeof db.paymentEntry.findUniqueOrThrow> =>
+  db.paymentEntry.findUniqueOrThrow({ where: { commandId } });
+
+async function balance(installmentId: string): Promise<number | undefined> {
+  const [row] = await finance(db, ADMIN.id).previewPayments(
+    { date: PAID_ON, items: [{ installmentId }] },
+    PAYMENT_NOW,
+  );
+  return row?.line?.quote.balanceCents;
+}
+
+void it("suggests the agreed fee and the configured rates on books only", async () => {
+  const tuition = await paymentFixture(PREFIX);
+  const agreed = await book(tuition.payerId, { pct: 10, times: 6 });
+  const open = await book(tuition.payerId);
+  await db.financeSettings.update({
+    where: { id: "singleton" },
+    data: { materialCardFeeRates: { "1": 2.39, "6": 11.5 } },
+  });
+  const rows = await finance(db, ADMIN.id).previewPayments(
+    {
+      date: PAID_ON,
+      items: [tuition.installmentId, agreed, open].map((installmentId) => ({ installmentId })),
+    },
+    PAYMENT_NOW,
+  );
+  // The next contracts quote their books with the fixture's own settings.
+  await db.financeSettings.update({
+    where: { id: "singleton" },
+    data: { materialCardFeeRates: Prisma.DbNull },
+  });
+  const configured = { "1": 2.39, "6": 11.5 };
+  assert.deepEqual(
+    rows.map((row) => row.cardFee),
+    [undefined, { agreed: { pct: 10, times: 6 }, configured }, { agreed: null, configured }],
+  );
+});
+
+void it("keeps the receipt nominal and the fee beside it, whoever bears it", async () => {
+  const { payerId } = await paymentFixture(PREFIX);
+  const byStudent = await book(payerId);
+  const bySchool = await book(payerId);
+  const student = await credit(
+    { installmentId: byStudent, payerId },
+    { pct: 10, bearer: "STUDENT", feeCents: 8_160 },
+  );
+  const school = await credit(
+    { installmentId: bySchool, payerId },
+    { pct: 10, bearer: "SCHOOL", feeCents: 7_344 },
+  );
+  await confirmPaymentCommand(student);
+  await confirmPaymentCommand(school);
+  const [replay] = await confirmPaymentCommand(student);
+  for (const [command, fee, bearer] of [
+    [student, 8_160, "STUDENT"],
+    [school, 7_344, "SCHOOL"],
+  ] as const) {
+    const entry = await stored(only(command).commandId);
+    assert.equal(entry.amountCents, BOOK_CENTS);
+    assert.equal(entry.cardFeeCents, fee);
+    assert.equal(entry.cardFeeBearer, bearer);
+    assert.equal(entry.cardFeePct?.toNumber(), 10);
+  }
+  assert.equal(replay?.id, (await stored(only(student).commandId)).id);
+  assert.equal(await db.paymentEntry.count({ where: { payerId } }), 2);
+  assert.equal(await balance(byStudent), 0);
+  assert.equal(await balance(bySchool), 0);
+});
+
+void it("rounds the fee of a partial receipt to the cent and leaves the rest open", async () => {
+  const { payerId } = await paymentFixture(PREFIX);
+  const installmentId = await book(payerId);
+  const part = { installmentId, payerId, amountCents: 333 };
+  const command = await credit(part, { pct: 11.5, bearer: "SCHOOL", feeCents: 38 });
+  await confirmPaymentCommand(command);
+  assert.equal((await stored(only(command).commandId)).cardFeeCents, 38);
+  assert.equal(await balance(installmentId), BOOK_CENTS - 333);
+});
+
+void it("refuses a fee that is missing, different or out of place", async () => {
+  const tuition = await paymentFixture(PREFIX);
+  const { payerId } = tuition;
+  const installmentId = await book(payerId);
+  const fee = { pct: 10, bearer: "STUDENT", feeCents: 8_160 } as const;
+  const charge = { installmentId, payerId };
+  await assert.rejects(confirmPaymentCommand(await credit(charge)), /Informe a taxa do cartão/u);
+  await assert.rejects(
+    confirmPaymentCommand(await credit(charge, { ...fee, feeCents: 8_159 })),
+    /taxa do cartão mudou/u,
+  );
+  const cash = await credit(charge, fee);
+  const { externalInstallments: _times, ...receipt } = only(cash);
+  await assert.rejects(
+    confirmPaymentCommand({ ...cash, method: "DEBIT", receipts: [receipt] }),
+    /só existe para livros pagos no crédito/u,
+  );
+  await assert.rejects(
+    confirmPaymentCommand(await credit(tuition, fee)),
+    /só existe para livros pagos no crédito/u,
+  );
+  assert.equal(await db.paymentEntry.count({ where: { payerId } }), 0);
+  for (const pct of [-1, 100, 10.000_01]) {
+    const command = await credit(charge, { ...fee, pct });
+    assert.equal(paymentOperationSchema.safeParse(command).success, false, String(pct));
+  }
+});
+
+void it("charges each payer the fee of their own books, never of the tuition", async () => {
+  const first = await paymentFixture(PREFIX);
+  const second = await paymentFixture(PREFIX);
+  const firstBook = await book(first.payerId);
+  const secondBook = await book(second.payerId);
+  const tuition = only(await credit(first));
+  const mixed = only(
+    await credit(
+      { installmentId: firstBook, payerId: first.payerId },
+      { pct: 10, bearer: "STUDENT", feeCents: 8_160 },
+    ),
+  );
+  const other = only(
+    await credit(
+      { installmentId: secondBook, payerId: second.payerId },
+      { pct: 5, bearer: "SCHOOL", feeCents: 3_672 },
+    ),
+  );
+  await confirmPaymentCommand({
+    operationId: randomUUID(),
+    date: PAID_ON,
+    method: "CREDIT",
+    receipts: [
+      {
+        ...mixed,
+        amountCents: mixed.amountCents + tuition.amountCents,
+        allocations: [...mixed.allocations, ...tuition.allocations],
+      },
+      other,
+    ],
+  });
+  const entries = await Promise.all([stored(mixed.commandId), stored(other.commandId)]);
+  assert.deepEqual(
+    entries.map((entry) => [entry.payerId, entry.amountCents, entry.cardFeeCents]),
+    [
+      [first.payerId, BOOK_CENTS + tuition.amountCents, 8_160],
+      [second.payerId, BOOK_CENTS, 3_672],
+    ],
+  );
+});
+
+void it("returns the fee with the books, in parts that add up to the whole", async () => {
+  const tuition = await paymentFixture(PREFIX);
+  const { payerId } = tuition;
+  const installmentId = await book(payerId);
+  const fee = { pct: 10, bearer: "STUDENT", feeCents: 8_160 } as const;
+  const command = await credit({ installmentId, payerId }, fee);
+  const monthly = only(await credit(tuition));
+  const receipt = only(command);
+  await confirmPaymentCommand({
+    ...command,
+    receipts: [
+      {
+        ...receipt,
+        amountCents: receipt.amountCents + monthly.amountCents,
+        allocations: [...receipt.allocations, ...monthly.allocations],
+      },
+    ],
+  });
+  const entry = await stored(receipt.commandId);
+  const allocations = await db.paymentAllocation.findMany({ where: { paymentEntryId: entry.id } });
+  const refund = async (target: string, amountCents: number): Promise<string> => {
+    const allocation = allocations.find((row) => row.installmentId === target);
+    assert.ok(allocation);
+    const { id } = await caller().finance.reversePayment({
+      commandId: randomUUID(),
+      paymentEntryId: entry.id,
+      kind: "REFUND",
+      occurredOn: new Date("2026-02-15T00:00:00.000Z"),
+      refundMethod: "PIX",
+      allocations: [{ paymentAllocationId: allocation.id, amountCents }],
+    });
+    return id;
+  };
+  const steps = [
+    await refund(tuition.installmentId, 1_000),
+    await refund(installmentId, 24_481),
+    await refund(installmentId, 48_959),
+  ];
+  const options = await caller().finance.paymentReversalOptions({ paymentEntryId: entry.id });
+  assert.deepEqual(options.cardFee, {
+    bearer: "STUDENT",
+    feeCents: 8_160,
+    booksCents: BOOK_CENTS,
+    reversedCents: BOOK_CENTS,
+  });
+  assert.deepEqual(
+    steps.map((id) => options.reversals.find((row) => row.id === id)?.cardFeeCents),
+    [0, 2_720, 5_440],
+  );
+  // The receipt itself is never rewritten, and the book is owed again at its nominal price.
+  assert.equal((await stored(receipt.commandId)).cardFeeCents, 8_160);
+  const [reopened] = await finance(db, ADMIN.id).previewPayments(
+    { date: "2026-02-15", items: [{ installmentId }] },
+    PAYMENT_NOW,
+  );
+  assert.equal(reopened?.line?.quote.balanceCents, BOOK_CENTS);
+});

@@ -4,7 +4,7 @@ import copyPt from "../../../i18n/pt";
 import { useState, type FormEvent, type ReactElement } from "react";
 import { CircleX, Paperclip, RotateCcw } from "lucide-react";
 import type { RouterOutputs } from "@lazuli/api";
-import { saoPauloDateOnly } from "@lazuli/domain";
+import { reversedCardFeeCents, saoPauloDateOnly } from "@lazuli/domain";
 import {
   financeReversePaymentInputSchema,
   MAX_PAYMENT_PROOF_BYTES,
@@ -340,12 +340,43 @@ export function PaymentReversalForm(props: FormProps): ReactElement {
             <span className="font-numeric text-lg font-semibold tabular-nums">
               {formatBRLFromCents(state.total)}
             </span>
+            <ReversedFee options={props.options} allocations={state.allocations} />
           </div>
           <ReversalSubmit props={props} state={state} upload={upload} confirm={confirm} />
         </div>
       </form>
       <ReversalHistory props={props} />
     </div>
+  );
+}
+
+/** The fee charged on the books goes back with them, in the same proportion. */
+function ReversedFee({
+  options,
+  allocations,
+}: {
+  options: Options;
+  allocations: Attempt["allocations"];
+}): ReactElement | null {
+  const { cardFee } = options;
+  if (!cardFee) return null;
+  const books = new Set(
+    options.allocations.filter((row) => row.kind === "MATERIAL").map((row) => row.id),
+  );
+  const returned = allocations
+    .filter((row) => books.has(row.paymentAllocationId))
+    .reduce((sum, row) => sum + row.amountCents, cardFee.reversedCents);
+  const feeCents =
+    reversedCardFeeCents({ ...cardFee, reversedCents: Math.min(returned, cardFee.booksCents) }) -
+    reversedCardFeeCents(cardFee);
+  if (feeCents === 0) return null;
+  const total = allocations.reduce((sum, row) => sum + row.amountCents, feeCents);
+  return (
+    <span className="text-caption text-muted-foreground">
+      {cardFee.bearer === "STUDENT"
+        ? formatMessage(copyPt.formatFeeReversedStudent, formatBRLFromCents(total))
+        : formatMessage(copyPt.formatFeeReversedSchool, formatBRLFromCents(feeCents))}
+    </span>
   );
 }
 

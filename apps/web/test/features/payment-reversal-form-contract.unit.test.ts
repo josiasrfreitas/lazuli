@@ -16,6 +16,7 @@ const options: Props["options"] = {
   originalAmountCents: 19800,
   availableAmountCents: 19800,
   unallocatedAmountCents: 0,
+  cardFee: null,
   allocations: [
     {
       id: "allocation",

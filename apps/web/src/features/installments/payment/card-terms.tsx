@@ -13,6 +13,7 @@ import {
   SelectValue,
 } from "@lazuli/ui";
 import { formatBRLFromCents as money } from "~/lib/format";
+import { FeeBearerField, FeeField, FeeNote } from "./card-fee-fields";
 import { receiptInstallmentCount } from "./draft";
 import type { PaymentFormState } from "./logic";
 import { isLocked, type PaymentReceipt } from "./payment-lines";
@@ -23,14 +24,27 @@ const OTHER = "other";
 const MAX_TIMES_DIGITS = 3;
 type ReceiptProps = { receipt: PaymentReceipt; state: PaymentFormState };
 
-/** Every card receipt says in how many times the bank charged it. */
+/** Every card receipt says in how many times; the fee only exists when there are books in it. */
 export function CardTerms({ receipt, state }: ReceiptProps): ReactElement {
+  const { fee } = receipt;
   return (
     <div className={styles.card}>
       <div className={styles.cardFields}>
         <TimesField receipt={receipt} state={state} />
+        {fee && (
+          <>
+            <FeeField id={receipt.commandId} fee={fee} state={state} />
+            <FeeBearerField id={receipt.commandId} fee={fee} state={state} />
+          </>
+        )}
       </div>
-      <p className={styles.cardNote}>{copyPt.theSchoolReceivesASinglePayment}</p>
+      <p className={styles.cardNote} aria-live="polite">
+        {fee ? (
+          <FeeNote fee={fee} amountCents={receipt.amountCents} />
+        ) : (
+          `${copyPt.payNoFeeTuition} ${copyPt.theSchoolReceivesASinglePayment}`
+        )}
+      </p>
     </div>
   );
 }
@@ -55,7 +69,7 @@ function TimesField({ receipt, state }: ReceiptProps): ReactElement {
           }}
         >
           <SelectTrigger size="sm" aria-label={copyPt.cardInstallments} disabled={isLocked(state)}>
-            <SelectValue>{() => timesLabel(count, receipt.amountCents)}</SelectValue>
+            <SelectValue>{() => timesLabel(count, receipt.chargedCents)}</SelectValue>
           </SelectTrigger>
           <SelectContent>
             {Array.from({ length: USUAL_CARD_TIMES }, (_slot, index) => (
@@ -99,7 +113,7 @@ function OtherTimes({
             onChange={(event) => onChange(event.target.value.replaceAll(/\D/gu, ""))}
           />
           <span className={styles.cardNote} aria-live="polite">
-            {count > 1 && timesLabel(count, receipt.amountCents)}
+            {count > 1 && timesLabel(count, receipt.chargedCents)}
           </span>
         </div>
       </Field>

@@ -26,6 +26,7 @@ import { maskDateBR, parseDateBR } from "~/lib/masks";
 import { useScrollToError } from "~/lib/scroll-to-error";
 import { usePaymentForm, type PaymentFormState } from "./logic";
 import { paymentDraftError } from "./draft";
+import { FeeSplit } from "./card-fee-fields";
 import { CardTerms } from "./card-terms";
 import { ChargeList, SingleCharge } from "./payment-charges";
 import { useLeavingCharges } from "./leaving-charges";
@@ -214,7 +215,6 @@ function PaymentFooter({
   receipts,
   onClose,
 }: SectionProps & { onClose: () => void }): ReactElement {
-  const total = receipts.reduce((sum, receipt) => sum + receipt.amountCents, 0);
   const disabled =
     state.submitting ||
     (!state.uncertain && !state.registered && (state.loading || state.draft.items.length === 0));
@@ -232,7 +232,7 @@ function PaymentFooter({
           {state.registered ? copyPt.finishWithoutResend : copyPt.cancel}
         </Button>
         <Button type="submit" size="sm" disabled={disabled}>
-          <Value>{submissionLabel(state, total)}</Value>
+          <Value>{submissionLabel(state, receipts)}</Value>
           <Check aria-hidden />
         </Button>
       </div>
@@ -240,9 +240,18 @@ function PaymentFooter({
   );
 }
 
+const hasFee = (receipts: PaymentReceipt[]): boolean =>
+  receipts.some((receipt) => receipt.fee !== null && receipt.fee.feeCents > 0);
+
 /** Only totals nobody can read elsewhere: nothing for one plain charge. */
 function TotalsLine({ receipts }: { receipts: PaymentReceipt[] }): ReactElement {
   const lines = receipts.flatMap((receipt) => receipt.lines);
+  if (hasFee(receipts))
+    return (
+      <div className={styles.totals}>
+        <FeeSplit receipts={receipts} />
+      </div>
+    );
   if (lines.length < 2) return <div className={styles.totals} />;
   const interest = lines.reduce((sum, line) => sum + (line.quote?.newInterestCents ?? 0), 0);
   const remaining = lines.reduce((sum, line) => sum + (line.quote?.remainingCents ?? 0), 0);
@@ -265,11 +274,13 @@ function TotalsLine({ receipts }: { receipts: PaymentReceipt[] }): ReactElement 
   );
 }
 
-function submissionLabel(state: PaymentFormState, total: number): string {
+function submissionLabel(state: PaymentFormState, receipts: PaymentReceipt[]): string {
   if (state.uploading) return copyPt.sendingProof;
   if (state.registered && !state.submitting) return copyPt.resendProof;
   if (state.submitting) return copyPt.registeringEllipsis;
   if (state.uncertain) return copyPt.checkLog;
-  if (state.draft.items.length === 0) return copyPt.registerPayment;
+  // With a fee one amount would be ambiguous: the two sides are beside the button.
+  if (state.draft.items.length === 0 || hasFee(receipts)) return copyPt.registerPayment;
+  const total = receipts.reduce((sum, receipt) => sum + receipt.amountCents, 0);
   return formatMessage(copyPt.formatRecord, money(total));
 }

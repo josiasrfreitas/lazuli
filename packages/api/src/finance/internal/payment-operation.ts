@@ -2,6 +2,7 @@ import type { PaymentEntry } from "@lazuli/db";
 import { createHash } from "node:crypto";
 import type { PaymentOperationInput } from "@lazuli/validators";
 import { lockInstallments, persistPayment, type PaymentEntrySummary } from "./payment-store.js";
+import { assertCardFee } from "./card-fee.js";
 import { loadSettlementItems, settlementLine, type SettlementLine } from "./settlement-data.js";
 import { assertReceivablePayment, persistSettlementAdjustments } from "./settlement-write.js";
 import { badRequest } from "../../trpc/errors.js";
@@ -43,11 +44,13 @@ async function validateOperation(
   ids: string[],
 ): Promise<SettlementLine[]> {
   const items = await loadSettlementItems(input.database, ids);
+  const credit = await isCredit(input);
   const lines: SettlementLine[] = [];
   for (const receipt of input.values.receipts) {
     const allocated = receipt.allocations.reduce((sum, row) => sum + row.amountCents, 0);
     if (allocated !== receipt.amountCents)
       throw badRequest("Total recebido deve coincidir com as alocações.");
+    assertCardFee(receipt, { items, credit });
     for (const allocation of receipt.allocations) {
       const item = items.find((entry) => entry.id === allocation.installmentId);
       if (!item) throw badRequest(`Parcela ${allocation.installmentId}: não encontrada.`);
@@ -66,6 +69,14 @@ async function validateOperation(
     }
   }
   return lines;
+}
+
+async function isCredit({ database, values }: OperationContext): Promise<boolean> {
+  const method = await database.paymentMethod.findUnique({
+    where: { code: values.method },
+    select: { allowsExternalInstallments: true },
+  });
+  return method?.allowsExternalInstallments ?? false;
 }
 
 async function persistReceipts(

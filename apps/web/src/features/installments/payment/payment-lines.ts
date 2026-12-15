@@ -3,6 +3,7 @@ import copyPt from "../../../i18n/pt";
 import type { FinanceInstallmentRow } from "@lazuli/validators";
 import { parseDateBR } from "~/lib/masks";
 import { originLabel } from "../view-model";
+import { receiptFee, type ReceiptFee } from "./card-fee";
 import { draftReceipts, type DraftItem, type PaymentDraft, type PreviewRow } from "./draft";
 import type { PaymentFormState } from "./logic";
 
@@ -26,6 +27,9 @@ export type PaymentLine = {
 export type PaymentReceipt = ReturnType<typeof draftReceipts>[number] & {
   payer: string;
   lines: PaymentLine[];
+  fee: ReceiptFee | null;
+  /** What goes through the card: the fee included when the student bears it. */
+  chargedCents: number;
 };
 
 type LabelledCharge = Pick<
@@ -92,10 +96,16 @@ function lineError(
 export function paymentReceipts(state: PaymentFormState): PaymentReceipt[] {
   return draftReceipts(state.draft, state.preview).map((receipt) => {
     const items = state.draft.items.filter((item) => item.receiptId === receipt.commandId);
+    const times = receipt.externalInstallments ?? 1;
+    const fee = receiptFee(receipt, { draft: state.draft, preview: state.preview, times });
+    const lines = items.map((item) => paymentLine(item, state));
     return {
       ...receipt,
       payer: items[0]?.row.payer.name ?? "",
-      lines: items.map((item) => paymentLine(item, state)),
+      // The fee planned at enrollment would contradict the one being decided on the card fields.
+      lines: fee ? lines.map((line) => ({ ...line, material: undefined })) : lines,
+      fee,
+      chargedCents: fee?.chargedCents ?? receipt.amountCents,
     };
   });
 }

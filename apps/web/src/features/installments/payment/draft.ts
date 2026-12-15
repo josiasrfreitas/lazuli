@@ -1,9 +1,11 @@
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
+import type { CardFeeBearer } from "@lazuli/domain";
 import type { RouterOutputs } from "@lazuli/api";
 import type { FinanceInstallmentRow, PaymentOperationInput } from "@lazuli/validators";
 import { formatDateOnlyBR } from "~/lib/format";
 import { parseDateBR } from "~/lib/masks";
+import { receiptFee } from "./card-fee";
 
 const MAX_DATABASE_INSTALLMENTS = 2_147_483_647;
 
@@ -24,7 +26,12 @@ export type PaymentDraft = {
   thirdPartyNames: Record<string, string>;
   externalFinancing: boolean;
   externalInstallments: Record<string, string>;
+  /** Only what was changed by hand, per receipt; the rest follows the suggestion. */
+  cardFees: Record<string, { pct?: string; bearer?: CardFeeBearer }>;
 };
+type FeeAction =
+  | { type: "cardFee"; id: string; pct: string | null }
+  | { type: "feeBearer"; id: string; value: CardFeeBearer };
 export type DraftAction =
   | { type: "add"; row: FinanceInstallmentRow; receiptId: string }
   | { type: "remove"; id: string }
@@ -33,17 +40,20 @@ export type DraftAction =
   | { type: "total"; id: string; value: number | null }
   | { type: "thirdPartyName"; id: string; value: string }
   | { type: "externalInstallments"; id: string; value: string }
+  | FeeAction
   | { type: "date"; value: string }
   | { type: "method"; value: PaymentDraft["method"]; externalFinancing?: boolean };
 
 export function paymentDraftReducer(state: PaymentDraft, action: DraftAction): PaymentDraft {
   if (action.type === "add") return addDraftItem(state, action);
+  if (action.type === "cardFee" || action.type === "feeBearer")
+    return { ...state, cardFees: changeFee(state.cardFees, action) };
   return updateDraft(state, action);
 }
 
 function updateDraft(
   state: PaymentDraft,
-  action: Exclude<DraftAction, { type: "add" }>,
+  action: Exclude<DraftAction, FeeAction | { type: "add" }>,
 ): PaymentDraft {
   switch (action.type) {
     case "date": {
@@ -70,6 +80,8 @@ function updateDraft(
       return {
         ...state,
         externalInstallments: { ...state.externalInstallments, [action.id]: action.value },
+        // A rate typed for another number of installments no longer applies.
+        cardFees: changeFee(state.cardFees, { type: "cardFee", id: action.id, pct: null }),
       };
     }
     case "remove": {
@@ -85,6 +97,19 @@ function updateDraft(
       return updateDraftItem(state, { id: action.id, changes: { receiptId: action.receiptId } });
     }
   }
+}
+function changeFee(fees: PaymentDraft["cardFees"], action: FeeAction): PaymentDraft["cardFees"] {
+  const { [action.id]: current, ...others } = fees;
+  if (action.type === "feeBearer")
+    return { ...others, [action.id]: { ...current, bearer: action.value } };
+  const bearer = current?.bearer;
+  return {
+    ...others,
+    [action.id]: {
+      ...(bearer ? { bearer } : {}),
+      ...(action.pct === null ? {} : { pct: action.pct }),
+    },
+  };
 }
 function updateDraftItem(
   state: PaymentDraft,
@@ -120,6 +145,7 @@ export function initialPaymentDraft(rows: FinanceInstallmentRow[], date: string)
     thirdPartyNames: {},
     externalFinancing: false,
     externalInstallments: {},
+    cardFees: {},
   };
   for (const row of rows)
     state = paymentDraftReducer(state, { type: "add", row, receiptId: crypto.randomUUID() });
@@ -150,10 +176,12 @@ export function draftReceipts(
   }
   return [...receipts.values()].map((receipt) => {
     const thirdPartyName = draft.thirdPartyNames[receipt.commandId]?.trim();
+    const times = Number(receiptInstallmentCount(draft, receipt.commandId));
+    const cardFee = receiptFee(receipt, { draft, preview, times })?.command;
     return {
       ...receipt,
       ...(draft.externalFinancing
-        ? { externalInstallments: Number(receiptInstallmentCount(draft, receipt.commandId)) }
+        ? { externalInstallments: times, ...(cardFee ? { cardFee } : {}) }
         : {}),
       ...(draft.method === "PIX" && thirdPartyName ? { thirdPartyName } : {}),
       amountCents:
@@ -171,7 +199,7 @@ export function paymentDraftError(draft: PaymentDraft, preview: PreviewRow[]): s
     if (error) return error;
   }
   for (const receipt of draftReceipts(draft, preview)) {
-    const error = receiptError(receipt);
+    const error = receiptError(receipt) ?? feeError(receipt, { draft, preview });
     if (error) return error;
   }
   return null;
@@ -188,6 +216,15 @@ function receiptError(receipt: PaymentOperationInput["receipts"][number]): strin
   if (receipt.amountCents !== receipt.allocations.reduce((sum, row) => sum + row.amountCents, 0))
     return copyPt.checkTotalReceivedMustMatchSumInstallments;
   return null;
+}
+
+function feeError(
+  receipt: PaymentOperationInput["receipts"][number],
+  { draft, preview }: { draft: PaymentDraft; preview: PreviewRow[] },
+): string | null {
+  const times = receipt.externalInstallments ?? 1;
+  const fee = receiptFee(receipt, { draft, preview, times });
+  return fee && !fee.command ? copyPt.payFeeMissing : null;
 }
 
 export function receiptInstallmentCount(draft: PaymentDraft, receiptId: string): string {

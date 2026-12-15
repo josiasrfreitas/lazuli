@@ -1,4 +1,5 @@
 "use client";
+import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
 import { useState, type ReactElement } from "react";
 import { Download, Paperclip } from "lucide-react";
@@ -24,6 +25,7 @@ export function ReversalHistory({ props }: { props: ReversalHistoryProps }): Rea
         <ReversalHistoryRow
           key={row.id}
           row={row}
+          bearer={props.options.cardFee?.bearer}
           onBusyChange={props.onBusyChange}
           onSaved={props.onSaved}
         />
@@ -34,10 +36,12 @@ export function ReversalHistory({ props }: { props: ReversalHistoryProps }): Rea
 
 function ReversalHistoryRow({
   row,
+  bearer,
   onBusyChange,
   onSaved,
 }: {
   row: Options["reversals"][number];
+  bearer: NonNullable<Options["cardFee"]>["bearer"] | undefined;
   onBusyChange: ReversalHistoryProps["onBusyChange"];
   onSaved: ReversalHistoryProps["onSaved"];
 }): ReactElement {
@@ -55,6 +59,17 @@ function ReversalHistoryRow({
         {row.refundMethodName ? ` · ${row.refundMethodName}` : ""}
         {row.refundReference ? ` · ${row.refundReference}` : ""}
       </p>
+      {row.cardFeeCents > 0 && (
+        <p className="text-muted-foreground">
+          {bearer === "STUDENT"
+            ? formatMessage(
+                copyPt.formatFeeReturned,
+                formatBRLFromCents(row.amountCents + row.cardFeeCents),
+                formatBRLFromCents(row.cardFeeCents),
+              )
+            : formatMessage(copyPt.formatFeeRevertedWithIt, formatBRLFromCents(row.cardFeeCents))}
+        </p>
+      )}
       {row.reason && <p>{row.reason}</p>}
       {row.proofs.map((file) => (
         <a

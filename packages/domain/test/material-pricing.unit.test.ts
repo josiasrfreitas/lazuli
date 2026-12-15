@@ -7,6 +7,7 @@ import {
   materialPriceQuote,
   materialScholarshipQuote,
   materialInstallmentPlan,
+  reversedCardFeeCents,
 } from "../src/material-pricing.js";
 
 void it("uses the negotiated cash total and passes the selected card rate to the customer", () => {
@@ -198,4 +199,22 @@ void it("rounds the card fee to whole cents and always adds up", () => {
     () => cardFeeQuote({ priceCents: 1000, cardFeePct: 100, bearer: "SCHOOL" }),
     /válidos/,
   );
+});
+
+void it("returns the card fee with the books, to the last cent", () => {
+  const fee = { feeCents: 8_160, booksCents: 73_440 };
+  assert.equal(reversedCardFeeCents({ ...fee, reversedCents: 0 }), 0);
+  assert.equal(reversedCardFeeCents({ ...fee, reversedCents: 36_720 }), 4_080);
+  assert.equal(reversedCardFeeCents({ ...fee, reversedCents: 73_440 }), 8_160);
+  // Three uneven parts: what is rounded in one is corrected in the next.
+  const thirds = [3_333, 6_666, 10_000].map((reversedCents) =>
+    reversedCardFeeCents({ feeCents: 101, booksCents: 10_000, reversedCents }),
+  );
+  assert.deepEqual(thirds, [34, 67, 101]);
+  const most = 2_147_483_647;
+  assert.equal(
+    reversedCardFeeCents({ feeCents: most, booksCents: most, reversedCents: most - 1 }),
+    most - 1,
+  );
+  assert.equal(reversedCardFeeCents({ feeCents: 0, booksCents: 0, reversedCents: 0 }), 0);
 });
