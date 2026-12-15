@@ -75,6 +75,23 @@ export function cardFeeQuote(input: {
   return { feeCents: chargedCents - schoolCents, chargedCents, schoolCents };
 }
 
+/**
+ * Two directions, one fee: from the price, or from the total on the card slip. Rounding can leave
+ * them a cent apart, and then the slip is right, because it is what the student paid.
+ */
+export function isCardFee(input: {
+  priceCents: number;
+  cardFeePct: number;
+  bearer: CardFeeBearer;
+  feeCents: number;
+}): boolean {
+  const { feeCents, ...quote } = input;
+  if (cardFeeQuote(quote).feeCents === feeCents) return true;
+  if (quote.bearer === "SCHOOL" || feeCents < 0) return false;
+  const slip = { ...quote, priceCents: quote.priceCents + feeCents, bearer: "SCHOOL" as const };
+  return cardFeeQuote(slip).schoolCents === quote.priceCents;
+}
+
 /** The share of the fee that goes back with books returned so far; everything back returns it all. */
 export function reversedCardFeeCents(input: {
   feeCents: number;

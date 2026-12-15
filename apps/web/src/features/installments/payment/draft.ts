@@ -28,6 +28,8 @@ export type PaymentDraft = {
   externalInstallments: Record<string, string>;
   /** Only what was changed by hand, per receipt; the rest follows the suggestion. */
   cardFees: Record<string, { pct?: string; bearer?: CardFeeBearer }>;
+  /** Totals read from card slips, for the receipts whose amount came from one. */
+  slipCents?: Record<string, number>;
 };
 type FeeAction =
   | { type: "cardFee"; id: string; pct: string | null }

@@ -28,7 +28,7 @@ const state: TreatmentState = {
     hasNextPage: false,
     isFetchingNextPage: false,
     fetchNextPage: async () => {},
-    refetch: async () => [],
+    refetch: () => Promise.resolve([]),
   },
   rows: [row],
   chosen: [row],

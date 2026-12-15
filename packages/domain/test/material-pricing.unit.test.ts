@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { it } from "node:test";
 import {
   cardFeeQuote,
+  isCardFee,
   materialFinalPriceQuote,
   materialFinalSaleQuote,
   materialPriceQuote,
@@ -217,4 +218,20 @@ void it("returns the card fee with the books, to the last cent", () => {
     most - 1,
   );
   assert.equal(reversedCardFeeCents({ feeCents: 0, booksCents: 0, reversedCents: 0 }), 0);
+});
+
+void it("accepts the fee worked out from the price or from the card slip, and no other", () => {
+  const book = { priceCents: 9_004, cardFeePct: 10, bearer: "STUDENT" as const };
+  const accepted = [999, 1_000, 1_001, 1_002].filter((feeCents) =>
+    isCardFee({ ...book, feeCents }),
+  );
+  assert.deepEqual(accepted, [1_000, 1_001], "R$ 100,04 and R$ 100,05 both leave R$ 90,04");
+  assert.equal(isCardFee({ ...book, bearer: "SCHOOL", feeCents: 900 }), true);
+  assert.equal(isCardFee({ ...book, bearer: "SCHOOL", feeCents: 901 }), false);
+  for (const cardFeePct of [0, 2.39, 10, 11.5, 33.3333])
+    for (let slipCents = 9_990; slipCents <= 10_010; slipCents++) {
+      const { schoolCents } = cardFeeQuote({ priceCents: slipCents, cardFeePct, bearer: "SCHOOL" });
+      const feeCents = slipCents - schoolCents;
+      assert.ok(isCardFee({ priceCents: schoolCents, cardFeePct, bearer: "STUDENT", feeCents }));
+    }
 });

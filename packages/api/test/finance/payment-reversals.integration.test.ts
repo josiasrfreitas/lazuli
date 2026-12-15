@@ -36,6 +36,7 @@ void it("reopens installment balance with partial cancellation and refund while 
     commandId: randomUUID(),
     paymentEntryId: payment.id,
     kind: "CANCELLATION" as const,
+    seenAvailableCents: payment.amountCents,
     allocations: [{ paymentAllocationId: allocation.id, amountCents: 4_000 }],
   };
   const cancelled = await caller().finance.reversePayment(firstCommand);
@@ -52,6 +53,7 @@ void it("reopens installment balance with partial cancellation and refund while 
     kind: "REFUND",
     occurredOn: new Date("2026-02-15T00:00:00.000Z"),
     refundMethod: "PIX",
+    seenAvailableCents: payment.amountCents - 4_000,
     allocations: [{ paymentAllocationId: allocation.id, amountCents: 3_000 }],
   });
   assert.equal(refunded.amountCents, 3_000);
@@ -93,6 +95,7 @@ void it("reopens installment balance with partial cancellation and refund while 
       kind: "REFUND",
       occurredOn: new Date("2026-02-16T00:00:00.000Z"),
       refundMethod: "PIX",
+      seenAvailableCents: payment.amountCents - 7_000,
       allocations: [{ paymentAllocationId: allocation.id, amountCents: allocation.amountCents }],
     }),
     /saldo disponível/u,

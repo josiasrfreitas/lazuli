@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, it } from "node:test";
 import { db, Prisma } from "@lazuli/db";
+import { cardFeeQuote } from "@lazuli/domain";
 import { paymentOperationSchema, type PaymentCardFee } from "@lazuli/validators";
 import { finance } from "../../src/finance/index.js";
 import { ADMIN, caller, ensureAdminUser } from "../support/finance-test-support.js";
@@ -242,6 +243,7 @@ void it("returns the fee with the books, in parts that add up to the whole", asy
   });
   const entry = await stored(receipt.commandId);
   const allocations = await db.paymentAllocation.findMany({ where: { paymentEntryId: entry.id } });
+  let available = entry.amountCents;
   const refund = async (target: string, amountCents: number): Promise<string> => {
     const allocation = allocations.find((row) => row.installmentId === target);
     assert.ok(allocation);
@@ -251,8 +253,10 @@ void it("returns the fee with the books, in parts that add up to the whole", asy
       kind: "REFUND",
       occurredOn: new Date("2026-02-15T00:00:00.000Z"),
       refundMethod: "PIX",
+      seenAvailableCents: available,
       allocations: [{ paymentAllocationId: allocation.id, amountCents }],
     });
+    available -= amountCents;
     return id;
   };
   const steps = [
@@ -301,6 +305,9 @@ void it("refuses a second return made over a receipt that has already changed", 
   const first = part();
   const done = await caller().finance.reversePayment(first);
   await assert.rejects(caller().finance.reversePayment(part()), /mudou em outra tela/u);
+  // A page open since before this check says nothing about what it showed.
+  const { seenAvailableCents: _seen, ...unseen } = part();
+  await assert.rejects(caller().finance.reversePayment(unseen), /Atualize a página/u);
   // Recovering the first one is not a new return.
   const replay = await caller().finance.reversePayment(first);
   assert.equal(replay.id, done.id);
@@ -322,4 +329,87 @@ void it("refuses books in credit without a fee on every way of registering", asy
     }),
     /Informe a taxa do cartão/u,
   );
+});
+
+/** A book of R$ 90,00, with 10% for the card, sold as already received. */
+async function receivedBook(receivedMethod: string): Promise<{
+  entry: Awaited<ReturnType<typeof db.paymentEntry.findFirstOrThrow>>;
+  charge: { installmentId: string; payerId: string };
+}> {
+  const { contractId, payerId } = await paymentFixture(PREFIX);
+  const { material } = await db.order.findFirstOrThrow({
+    where: { contractId, kind: "MATERIAL" },
+    select: { material: { select: { stage: { select: { trackId: true } } } } },
+  });
+  assert.ok(material);
+  const stage = await db.stage.create({
+    data: { trackId: material.stage.trackId, name: "Next", internalCode: "T2", sequence: 2 },
+  });
+  const price = await caller().finance.readMaterialPrice();
+  assert.ok(price);
+  const listed = cardFeeQuote({
+    priceCents: price.adult.cashCents,
+    cardFeePct: 10,
+    bearer: "STUDENT",
+  });
+  const { orderId } = await caller().finance.addContractMaterial({
+    commandId: randomUUID(),
+    contractId,
+    firstDueDate: PAID_ON,
+    material: {
+      stageIds: [stage.id],
+      category: "ADULT",
+      payment: "INSTALLMENTS",
+      installmentCount: 1,
+      quoteVersion: price.adult.version,
+      priceOverrideCents: 9_000,
+      cardFeeOverridePct: 10,
+      expectedTotalCents: listed.chargedCents,
+      receivedMethod,
+    },
+  });
+  const { id } = await db.installment.findFirstOrThrow({ where: { orderId } });
+  const entry = await db.paymentEntry.findFirstOrThrow({
+    where: { allocations: { some: { installmentId: id } } },
+  });
+  return { entry, charge: { installmentId: id, payerId } };
+}
+
+void it("keeps the fee of a book sold as already received in credit, and returns it", async () => {
+  const { entry } = await receivedBook("CREDIT");
+  assert.equal(entry.amountCents, 9_000);
+  assert.equal(entry.cardFeeCents, 1_000);
+  assert.equal(entry.cardFeePct?.toNumber(), 10);
+  assert.equal(entry.cardFeeBearer, "STUDENT");
+  const options = await caller().finance.paymentReversalOptions({ paymentEntryId: entry.id });
+  await caller().finance.reversePayment({
+    commandId: randomUUID(),
+    paymentEntryId: entry.id,
+    kind: "CANCELLATION",
+    seenAvailableCents: options.availableAmountCents,
+    allocations: [{ paymentAllocationId: options.allocations[0]!.id, amountCents: 9_000 }],
+  });
+  const after = await caller().finance.paymentReversalOptions({ paymentEntryId: entry.id });
+  assert.equal(after.reversals[0]?.cardFeeCents, 1_000);
+});
+
+void it("records no card fee on a book received in another method", async () => {
+  const { entry } = await receivedBook("PIX");
+  assert.equal(entry.amountCents, 9_000);
+  assert.equal(entry.cardFeeCents, 0);
+  assert.equal(entry.cardFeeBearer, null);
+  assert.equal(entry.cardFeePct, null);
+});
+
+void it("keeps the total of the card slip when the cents do not come back the same", async () => {
+  const { payerId } = await paymentFixture(PREFIX);
+  const charge = { installmentId: await book(payerId), payerId, amountCents: 9_004 };
+  const fee = (feeCents: number): Promise<Command> =>
+    credit(charge, { pct: 10, bearer: "STUDENT", feeCents });
+  // R$ 100,05 on the slip leaves R$ 90,04; R$ 90,04 alone would ask for R$ 100,04.
+  await assert.rejects(confirmPaymentCommand(await fee(1_002)), /A taxa do cartão mudou/u);
+  const command = await fee(1_001);
+  await confirmPaymentCommand(command);
+  const entry = await stored(only(command).commandId);
+  assert.equal(entry.amountCents + entry.cardFeeCents, 10_005);
 });

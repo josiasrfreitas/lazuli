@@ -8,7 +8,7 @@ import { trpc, type QueryResult } from "~/lib/trpc";
 import { parseDateBR } from "~/lib/masks";
 import { businessDate } from "../view-model";
 import { usePaymentConfirmation } from "./use-payment-confirmation";
-import { suggestedDraft } from "./with-receipt-fields";
+import { useSuggestedDraft } from "./suggested-draft";
 import type { PaymentProofDrafts } from "./payment-proof";
 import {
   paymentDateLabel,
@@ -57,7 +57,7 @@ export function usePaymentForm(input: PaymentFormInput): PaymentFormState {
   const methods = trpc.finance.paymentMethods.useQuery();
   const confirmation = usePaymentConfirmation(input.onRegistered);
   const proofEditor = usePaymentProofEditor(confirmation.locked, setError);
-  const { draft, query, loading } = useSuggestedDraft(manualDraft, {
+  const { draft, preview, ...quote } = useSuggestedDraft(manualDraft, {
     methods: methods.data,
     proofs: proofEditor.proofs,
   });
@@ -67,8 +67,8 @@ export function usePaymentForm(input: PaymentFormInput): PaymentFormState {
     draft,
     proofs: proofEditor.proofs,
     methods: methods.data ?? [],
-    preview: query.data ?? [],
-    previewPending: loading || query.isError || query.isPlaceholderData,
+    preview,
+    previewPending: !quote.ready,
     confirmation,
     setError,
     setRevision,
@@ -79,12 +79,12 @@ export function usePaymentForm(input: PaymentFormInput): PaymentFormState {
     methodsError: methods.isError,
     draft,
     dispatch: change,
-    preview: query.data ?? [],
-    loading,
+    preview,
+    loading: quote.loading,
     error: paymentFormError({
       error,
       confirmationError: confirmation.error,
-      previewError: query.isError,
+      previewError: quote.failed,
     }),
     submitting: confirmation.submitting,
     uncertain: confirmation.uncertain,
@@ -98,23 +98,8 @@ export function usePaymentForm(input: PaymentFormInput): PaymentFormState {
     revision,
     submit,
     isSubmitting: confirmation.isSubmitting,
-    refresh: paymentRefresh({ setError, confirmation, query, methods }),
+    refresh: paymentRefresh({ setError, confirmation, retry: quote.retry, methods }),
   };
-}
-
-function useSuggestedDraft(
-  manualDraft: PaymentDraft,
-  {
-    methods = [],
-    proofs,
-  }: { methods: PaymentFormState["methods"] | undefined; proofs: PaymentProofDrafts },
-): { draft: PaymentDraft; query: ReturnType<typeof usePaymentPreview>; loading: boolean } {
-  // The plan and the card fees, before any proof changes an amount; without proofs it is the same
-  // request as the one below.
-  const terms = usePaymentPreview(manualDraft);
-  const draft = suggestedDraft(manualDraft, { preview: terms.data ?? [], methods, proofs });
-  const query = usePaymentPreview(draft);
-  return { draft, query, loading: terms.isFetching || query.isFetching };
 }
 
 function createAttachItemProof({
@@ -168,18 +153,18 @@ function paymentFormError({
 function paymentRefresh({
   setError,
   confirmation,
-  query,
+  retry,
   methods,
 }: {
   setError: (error: string | null) => void;
   confirmation: ReturnType<typeof usePaymentConfirmation>;
-  query: ReturnType<typeof usePaymentPreview>;
+  retry: () => void;
   methods: ReturnType<typeof trpc.finance.paymentMethods.useQuery>;
 }): () => void {
   return () => {
     setError(null);
     confirmation.clearError();
-    void query.refetch();
+    retry();
     void methods.refetch();
   };
 }
@@ -286,25 +271,6 @@ function paymentSubmitProblem({
   return proofError || methodError || paymentDraftError(draft, preview);
 }
 
-function usePaymentPreview(draft: PaymentDraft): QueryResult<PreviewRow[]> {
-  const date = parseDateBR(draft.date);
-  return trpc.finance.previewPayments.useQuery(
-    {
-      date: date ?? "",
-      items: draft.items.map((item) => ({
-        installmentId: item.row.installmentId,
-        ...(item.amount && item.amount > 0 ? { amountCents: item.amount } : {}),
-      })),
-    },
-    {
-      enabled: date !== null && draft.items.length > 0,
-      retry: false,
-      refetchOnWindowFocus: false,
-      // The last numbers stay on screen, dimmed, while the new ones arrive; they cannot be sent.
-      placeholderData: keepPreviousData,
-    },
-  );
-}
 export function usePaymentSearch(input: {
   search: string;
   page: number;

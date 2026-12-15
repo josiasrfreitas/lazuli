@@ -2,7 +2,7 @@ import type { PaymentAllocation, PaymentEntry } from "@lazuli/db";
 
 import type { PaymentCardFee } from "@lazuli/validators";
 import { badRequest } from "../../trpc/errors.js";
-import { assertFeeKept } from "./card-fee.js";
+import { assertFeeFitsMethod } from "./card-fee.js";
 import type { FinanceDatabase } from "./shared.js";
 
 export type PaymentAllocationInput = {
@@ -86,7 +86,7 @@ export async function persistPayment(input: {
     input.values.externalInstallments,
     method.allowsExternalInstallments,
   );
-  await assertFeeKept(input.database, {
+  await assertFeeFitsMethod(input.database, {
     credit: method.allowsExternalInstallments,
     cardFee: input.values.cardFee,
     allocations: input.allocationRows,

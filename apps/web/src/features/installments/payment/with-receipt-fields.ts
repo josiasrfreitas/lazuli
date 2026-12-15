@@ -31,15 +31,20 @@ export function withReceiptFields(
   const [date] = dates;
   const counts = new Map<string, number>();
   for (const item of draft.items) counts.set(item.receiptId, (counts.get(item.receiptId) ?? 0) + 1);
+  const slipCents: Record<string, number> = {};
+  const items = draft.items.map((item) => {
+    const cents = proofs[item.receiptId]?.fields?.cents;
+    if (item.amount !== undefined || !cents || counts.get(item.receiptId) !== 1) return item;
+    const amount = slipAmount(item, { draft, preview, cents });
+    if (amount === null) return item;
+    slipCents[item.receiptId] = cents;
+    return { ...item, amount };
+  });
   return {
     ...draft,
+    slipCents,
     date: !draft.dateEdited && dates.size === 1 && date ? date : draft.date,
-    items: draft.items.map((item) => {
-      const cents = proofs[item.receiptId]?.fields?.cents;
-      if (item.amount !== undefined || !cents || counts.get(item.receiptId) !== 1) return item;
-      const amount = slipAmount(item, { draft, preview, cents });
-      return amount === null ? item : { ...item, amount };
-    }),
+    items,
   };
 }
 

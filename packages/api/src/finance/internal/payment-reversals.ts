@@ -279,8 +279,12 @@ export async function reversePayment(input: {
 /** Another return changes the balance and the share of the fee that was shown. */
 function assertStillSeen(values: ReversePaymentInput, payment: PaymentReversalOptions): void {
   const { seenAvailableCents } = values;
-  if (seenAvailableCents === undefined || seenAvailableCents === payment.availableAmountCents)
-    return;
+  if (seenAvailableCents === undefined)
+    throw new TRPCError({
+      code: "CONFLICT",
+      message: "Atualize a página, confira os valores deste recebimento e confirme de novo.",
+    });
+  if (seenAvailableCents === payment.availableAmountCents) return;
   throw new TRPCError({
     code: "CONFLICT",
     message: "Este recebimento mudou em outra tela. Confira os valores e confirme de novo.",

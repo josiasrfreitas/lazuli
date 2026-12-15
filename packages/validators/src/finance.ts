@@ -371,7 +371,10 @@ export const financeReversePaymentInputSchema = z
     reason: z.string().trim().max(MAX_REVERSAL_REASON_LENGTH).nullish(),
     refundMethod: paymentMethodSchema.nullish(),
     refundReference: z.string().trim().max(MAX_REFUND_REFERENCE_LENGTH).nullish(),
-    /** What the receipt still had when the form was opened; another return makes it stale. */
+    /**
+     * What the receipt still had when the form was opened; another return makes it stale. Optional
+     * only so that a page from before this field can recover what it sent: a new return needs it.
+     */
     seenAvailableCents: z.number().int().nonnegative().optional(),
     allocations: z.array(
       z

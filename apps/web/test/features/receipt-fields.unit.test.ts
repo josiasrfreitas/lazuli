@@ -74,6 +74,10 @@ void it("takes the fee out of a slip for a book whose credit was only planned", 
   const [receipt] = draftReceipts(suggestedDraft(draft, known), preview);
   assert.equal(receipt?.amountCents, 9_000);
   assert.deepEqual(receipt.cardFee, { pct: 10, bearer: "STUDENT", feeCents: 1_000 });
+  const odd = { ...known, proofs: { "receipt-one": { ...slip, fields: { cents: 10_005 } } } };
+  const [whole] = draftReceipts(suggestedDraft(draft, odd), preview);
+  assert.equal(whole?.amountCents, 9_004);
+  assert.equal(whole.cardFee?.feeCents, 1_001, "the fee takes the cent that rounding left out");
   const absorbed = { ...draft, cardFees: { "receipt-one": { bearer: "SCHOOL" as const } } };
   assert.equal(draftReceipts(suggestedDraft(absorbed, known), preview)[0]?.amountCents, 10_000);
   const cash = { ...draft, method: "CASH", methodEdited: true };

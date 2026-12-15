@@ -1,4 +1,4 @@
-import { cardFeeQuote, type CardFeeBearer } from "@lazuli/domain";
+import { cardFeeQuote, isCardFee, type CardFeeBearer } from "@lazuli/domain";
 import type { PaymentCardFee } from "@lazuli/validators";
 import type { PaymentDraft, PreviewRow } from "./draft";
 
@@ -43,7 +43,12 @@ export function receiptFee(receipt: Receipt, input: FeeInput): ReceiptFee | null
   if (books.length === 0) return null;
   const { source, elsewhere, text, bearer } = feeChoice(receipt, { ...input, books });
   const booksCents = books.reduce((sum, book) => sum + book.amountCents, 0);
-  const command = feeCommand({ text, priceCents: booksCents, bearer });
+  const command = feeCommand({
+    text,
+    priceCents: booksCents,
+    bearer,
+    slipCents: input.draft.slipCents?.[receipt.commandId],
+  });
   const feeCents = command?.feeCents ?? 0;
   const byStudent = bearer === "STUDENT";
   return {
@@ -106,15 +111,22 @@ function feeCommand({
   text,
   priceCents,
   bearer,
+  slipCents,
 }: {
   text: string;
   priceCents: number;
   bearer: CardFeeBearer;
+  slipCents: number | undefined;
 }): PaymentCardFee | null {
   const pct = parsePct(text);
   if (pct === null) return null;
   try {
-    const { feeCents } = cardFeeQuote({ priceCents, cardFeePct: pct, bearer });
+    const quote = { priceCents, cardFeePct: pct, bearer };
+    // The total on the slip is what was paid, so the fee takes the cent rounding may leave out.
+    const onSlip = (slipCents ?? 0) - priceCents;
+    const feeCents = isCardFee({ ...quote, feeCents: onSlip })
+      ? onSlip
+      : cardFeeQuote(quote).feeCents;
     return { pct, bearer, feeCents };
   } catch {
     // Beyond what the card total can hold.
