@@ -348,3 +348,35 @@ void it("keeps a class saved after dispatch failure and exposes a recoverable re
   );
   assert.equal(queue.calls.length, 1);
 });
+
+void it("counts the free seats of every class, more than one page of the list", async () => {
+  await cleanClassDatabase();
+  await ensureTeacherUser();
+  const fixtures = await seedClassCatalogFixtures();
+  const classes = 103;
+  const capacity = 4;
+  await db.class.createMany({
+    data: Array.from({ length: classes }, (_row, index) => ({
+      internalCode: `TUR-2026-SEATS-${index}`,
+      portalClassName: `SEATS-${index}`,
+      teacherId: TEACHER_USER_ID,
+      scheduleType: "REGULAR" as const,
+      format: "IN_PERSON" as const,
+      sharedStageId: fixtures.stageId,
+      semesterId: fixtures.semesterId,
+      year: 2026,
+      capacity,
+    })),
+  });
+  const seats = await caller().classes.openSeats({ semesterId: fixtures.semesterId });
+  const listed = await caller().classes.list({
+    semesterIds: [fixtures.semesterId],
+    scheduleTypes: ["REGULAR"],
+    statuses: ["ACTIVE"],
+  });
+  assert.equal(listed.total, classes);
+  assert.deepEqual(
+    [seats.total, seats.halfEmpty, seats.free, seats.rows.length],
+    [classes, classes, classes * capacity, 16],
+  );
+});

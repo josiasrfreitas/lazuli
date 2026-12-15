@@ -81,7 +81,7 @@ export const SUGGESTIONS: readonly Suggestion[] = [
   {
     item: "indicadores_pedagogicos",
     question: copyPt.chatAttendance,
-    module: "pedagogico",
+    module: "aula",
     requires: null,
   },
   {
@@ -93,7 +93,7 @@ export const SUGGESTIONS: readonly Suggestion[] = [
   {
     item: "cobertura_indicadores",
     question: copyPt.inicioSuggestCoverage,
-    module: "pedagogico",
+    module: "aula",
     requires: null,
   },
   {

@@ -1,3 +1,5 @@
+import { upcoming } from "./internal/upcoming.js";
+import { moneySeries } from "./internal/money-series.js";
 import { TRPCError } from "@trpc/server";
 import { assertCapability } from "../trpc/rbac.js";
 import { activityMoney } from "../activity/format.js";
@@ -63,17 +65,17 @@ const INSTALLMENTS_TRANSACTION_TIMEOUT_MS = 15_000;
 const MAX_PLANNED_MATERIAL_LINES = 120;
 const CREATE_ORDER_ACTION = "finance.createOrder";
 const processLogger = createServiceLogger("web");
-// Pending validation also protects direct app calls outside the catalog.
-const pendingExpenses = systemAdminProcedure.use(({ ctx, next }) => {
+const expensesProcedure = capabilityProcedure("expenses");
+const ONE_YEAR = 12;
+const TWO_YEARS = 24;
+const screenExpenses = expensesProcedure.use(({ ctx, next }) => {
   if ((ctx.staffUser.client ?? "app") !== "app") throw new TRPCError({ code: "FORBIDDEN" });
-  assertCapability(ctx.staffUser, "expenses");
   return next();
 });
-const pendingComparison = pendingExpenses.use(({ ctx, next }) => {
+const screenComparison = screenExpenses.use(({ ctx, next }) => {
   assertCapability(ctx.staffUser, "revenue-totals");
   return next();
 });
-const expensesProcedure = capabilityProcedure("expenses");
 const contractsProcedure = capabilityProcedure("contracts-receivables");
 const totalsProcedure = capabilityProcedure("revenue-totals");
 
@@ -92,7 +94,13 @@ export const financeRouter = router({
   expenseFilterOptions: expensesProcedure
     .input(expenseFilterOptionsSchema)
     .query(({ ctx, input }) => finance(ctx.db, ctx.staffUser.id).expenseFilterOptions(input)),
-  expenseMonths: pendingExpenses.input(contractClosingsInputSchema).query(({ ctx, input }) =>
+  upcoming: screenComparison.query(({ ctx }) => upcoming(ctx.db, ctx.now ?? new Date())),
+  moneySeries: screenComparison
+    .input(z.object({ months: z.union([z.literal(ONE_YEAR), z.literal(TWO_YEARS)]) }))
+    .query(({ ctx, input }) =>
+      moneySeries(ctx.db, { now: ctx.now ?? new Date(), months: input.months }),
+    ),
+  expenseMonths: screenExpenses.input(contractClosingsInputSchema).query(({ ctx, input }) =>
     ctx.db.$transaction(
       (tx) =>
         finance(tx, ctx.staffUser.id).expenseMonths({
@@ -102,16 +110,16 @@ export const financeRouter = router({
       { isolationLevel: "RepeatableRead" },
     ),
   ),
-  expenseCategories: pendingExpenses
+  expenseCategories: screenExpenses
     .input(monthRange)
     .query(({ ctx, input }) => finance(ctx.db, ctx.staffUser.id).expenseCategories(input)),
-  payablesPosition: pendingExpenses.query(({ ctx }) =>
+  payablesPosition: screenExpenses.query(({ ctx }) =>
     finance(ctx.db, ctx.staffUser.id).payablesPosition(ctx.now ?? new Date()),
   ),
-  largestExpenses: pendingExpenses
+  largestExpenses: screenExpenses
     .input(monthRange)
     .query(({ ctx, input }) => finance(ctx.db, ctx.staffUser.id).largestExpenses(input)),
-  expenseRevenue: pendingComparison.input(contractClosingsInputSchema).query(({ ctx, input }) =>
+  expenseRevenue: screenComparison.input(contractClosingsInputSchema).query(({ ctx, input }) =>
     ctx.db.$transaction(
       (tx) =>
         finance(tx, ctx.staffUser.id).expenseRevenue({

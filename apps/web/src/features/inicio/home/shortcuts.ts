@@ -7,6 +7,8 @@ import {
   GraduationCap,
   HandCoins,
   Layers,
+  Puzzle,
+  Receipt,
   UserPlus,
   Users,
   type LucideIcon,
@@ -27,49 +29,61 @@ export type Shortcut = { href: string; label: string; hint: string; icon: Lucide
 const ALL: Readonly<Record<string, Shortcut>> = {
   aulas: {
     href: "/aulas",
-    label: copyPt.inicioShortcutLessons,
+    label: copyPt.lessons,
     hint: copyPt.inicioShortcutLessonsHint,
     icon: CalendarCheck,
   },
   alunos: {
     href: "/alunos",
-    label: copyPt.inicioShortcutStudents,
+    label: copyPt.students,
     hint: copyPt.inicioShortcutStudentsHint,
     icon: Users,
   },
   turmas: {
     href: "/turmas",
-    label: copyPt.inicioShortcutClasses,
+    label: copyPt.classes,
     hint: copyPt.inicioShortcutClassesHint,
     icon: Layers,
   },
   interessados: {
     href: "/interessados",
-    label: copyPt.inicioShortcutLeads,
+    label: copyPt.prospects,
     hint: copyPt.inicioShortcutLeadsHint,
     icon: UserPlus,
   },
   avaliacoes: {
     href: "/avaliacoes",
-    label: copyPt.inicioShortcutAssessments,
+    label: copyPt.assessments,
     hint: copyPt.inicioShortcutAssessmentsHint,
     icon: GraduationCap,
   },
   estagios: {
     href: "/estagios",
-    label: copyPt.inicioShortcutStages,
+    label: copyPt.stages,
     hint: copyPt.inicioShortcutStagesHint,
     icon: BookOpen,
   },
   planejamento: {
     href: "/planejamento",
-    label: copyPt.inicioShortcutPlanning,
+    label: copyPt.planning,
     hint: copyPt.inicioShortcutPlanningHint,
     icon: ClipboardList,
   },
+  formacao: {
+    href: "/turmas/formacao",
+    label: copyPt.classSetup,
+    hint: copyPt.homeShortcutFormationHint,
+    icon: Puzzle,
+  },
+  despesas: {
+    href: "/despesas",
+    label: copyPt.expenses,
+    hint: copyPt.homeShortcutExpensesHint,
+    icon: Receipt,
+  },
   recebiveis: {
     href: "/recebiveis",
-    label: copyPt.inicioShortcutReceivables,
+    label: copyPt.receivables,
     hint: copyPt.inicioShortcutReceivablesHint,
     icon: HandCoins,
   },
@@ -77,9 +91,9 @@ const ALL: Readonly<Record<string, Shortcut>> = {
 
 /** What each profile reaches for first, in its order. */
 const BY_PROFILE: Readonly<Record<"full" | "coordination" | "office", readonly string[]>> = {
-  full: ["alunos", "turmas", "recebiveis", "interessados", "aulas", "avaliacoes"],
-  coordination: ["turmas", "aulas", "avaliacoes", "planejamento", "alunos", "recebiveis"],
-  office: ["alunos", "interessados", "turmas", "aulas", "estagios", "avaliacoes"],
+  full: ["alunos", "turmas", "recebiveis", "despesas", "interessados", "aulas", "avaliacoes"],
+  coordination: ["formacao", "turmas", "aulas", "avaliacoes", "planejamento", "alunos"],
+  office: ["interessados", "alunos", "turmas", "aulas", "formacao", "estagios"],
 };
 
 function profileOf(role: StaffRole): keyof typeof BY_PROFILE {

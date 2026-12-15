@@ -96,7 +96,7 @@ function rows({ id, tone, count }: GroupSeed): PendingRow[] {
     return {
       id: `${id}-${index}`,
       title,
-      href: meta?.destination.href ?? "/",
+      href: meta?.destination?.href ?? "/",
       fact: FACTS[rowTone],
       tone: rowTone,
     };

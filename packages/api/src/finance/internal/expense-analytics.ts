@@ -1,7 +1,7 @@
 import type { KyselyDatabase } from "@lazuli/db";
 import { sql, type SelectQueryBuilder } from "kysely";
 import { saoPauloDateOnly } from "@lazuli/domain";
-import { readAnalytics } from "./analytics.js";
+import { dailyCash } from "./money-series.js";
 import { payableBalances } from "./payable-balances.js";
 import type { FinanceDatabase } from "./shared.js";
 
@@ -81,13 +81,23 @@ export function expenseAnalytics(db: FinanceDatabase): ExpenseAnalytics {
     },
     // Compare cash flows, retaining finance.analytics's received cents and reversal rules.
     async expenseRevenue(input) {
-      const paid = await paidMonths(db, input);
-      const { months } = await readAnalytics(db, input);
-      return months.map(({ month, receivedCents }) => ({
-        month,
-        receivedCents,
-        paidCents: paid.find((row) => row.month === month)?.paidCents ?? 0,
-      }));
+      const days = await dailyCash(db, {
+        from: input.year + "-01-01",
+        through:
+          saoPauloDateOnly(input.now) < input.year + "-12-31"
+            ? saoPauloDateOnly(input.now)
+            : input.year + "-12-31",
+      });
+      return Array.from({ length: MONTHS }, (_unused, index) => {
+        const month = `${input.year}-${String(index + 1).padStart(2, "0")}`;
+        const totals = { month, receivedCents: 0, paidCents: 0 };
+        for (const day of days)
+          if (day.day.startsWith(month)) {
+            totals.receivedCents += Number(day.received);
+            totals.paidCents += Number(day.paid);
+          }
+        return totals;
+      });
     },
     // Percentage of all cents due in the inclusive month range, before any display limit.
     expenseCategories(period) {

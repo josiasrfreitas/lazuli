@@ -71,6 +71,8 @@ export const financeInstallmentsInputSchema = z
   .object({
     view: financeInstallmentViewSchema.default("all"),
     studentId: z.string().uuid().optional(),
+    /** Who pays: exactly this person, homonyms apart. */
+    payerId: z.string().uuid().optional(),
     /** The student screen can choose its initial filter without waiting for a summary. */
     studentFilter: z.enum(["auto", "all", "overdue", "paid"]).optional(),
     page: financeInstallmentsPaginationPolicy.pageSchema,

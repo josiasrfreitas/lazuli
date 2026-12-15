@@ -1,3 +1,4 @@
+import type { ResultColumn } from "./shape.js";
 import type { CatalogExportRequest } from "./spec.js";
 import { resultColumns } from "./result.js";
 import { inputSchema, type CatalogInput } from "./input.js";
@@ -68,6 +69,7 @@ type ExportPlan = {
   status: "allowed";
   item: CatalogItem;
   input: CatalogInput;
+  columns: ResultColumn[];
   writtenCapabilities: Capability[];
   systemOnly: boolean;
 };
@@ -93,6 +95,7 @@ export function planExport(
     status: "allowed",
     item,
     input,
+    columns,
     writtenCapabilities,
     systemOnly: item.provenance.kind === "new-pending",
   };
@@ -116,6 +119,11 @@ function requiredClasses(
   decision: Authorized & { item: CatalogItem; columns: ReturnType<typeof resultColumns> },
 ): Capability[] | null {
   const { input, item, columns } = decision;
+  if (
+    request.topPayers !== undefined &&
+    (item.key !== "parcelas_vencidas" || input.sort || input.limit !== undefined)
+  )
+    return null;
   const types = new Map(columns.map((column) => [column.name, column.type]));
   const { chart } = request;
   if (

@@ -206,7 +206,7 @@ The module pass is done. What remains:
   offsets from -2px to 4px. The 3px and 4px ones were not normalized to 2px, because some of those
   modules are shared with the teacher area.
 - The gold stripe is wired: `--attention` marks pending groups on Início
-  (`admin-home/home-pending.module.css`). The gold dot on the rail is not; `--navigation-attention`
+  (`inicio/inicio.module.css`). The gold dot on the rail is not; `--navigation-attention`
   has no consumer outside `/design-system`.
 
 ## Forms

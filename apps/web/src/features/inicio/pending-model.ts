@@ -13,6 +13,7 @@ import {
   type PendingGroupMeta,
   type PendingRow,
 } from "../admin-home/home-pending-rows";
+import type { CaseSource } from "./pending-cases";
 
 /*
  * The Pendências panel of the Início (issue #365) over `dashboard.pendingWork`. The server returns
@@ -27,8 +28,12 @@ export type PendingWorkGroup = RouterOutputs["dashboard"]["pendingWork"][number]
 export type PanelGroup = {
   meta: PendingGroupMeta;
   count: number;
-  /** The server holds more cases than the preview: the destination lists them all. */
+  /** The server holds more cases than `rows`; the open group reads them from `source`. */
   hasMore: boolean;
+  /** Absent in the laboratory's scenarios, which have no server behind them. */
+  source?: CaseSource | undefined;
+  /** What the cases owe in all, when `rows` is already every case. */
+  balanceCents?: number | undefined;
   /** The strongest level among the cases shown; gold marks only `critical` and `attention`. */
   tone: UrgencyTier;
   rows: PendingRow[];
@@ -62,15 +67,25 @@ function rowsOf(group: PendingWorkGroup, today: string): PendingRow[] {
   }
 }
 
-/** Where "see all" leads: the formation board opens on the semester at risk, as on `/`. */
-function metaOf(group: PendingWorkGroup, meta: PendingGroupMeta): PendingGroupMeta {
-  if (group.key !== "formation") return meta;
-  const semesterId = group.items[0]?.semesterId;
-  if (!semesterId) return meta;
-  return {
-    ...meta,
-    destination: { ...meta.destination, href: `/turmas/formacao?semestre=${semesterId}` },
-  };
+function sourceOf(group: PendingWorkGroup, today: string): CaseSource | undefined {
+  switch (group.key) {
+    case "overdue":
+    case "lessons": {
+      return { type: group.key };
+    }
+    case "formation": {
+      const semesterId = group.items[0]?.semesterId;
+      return semesterId ? { type: "formation", semesterId } : undefined;
+    }
+    default: {
+      return { type: "pages", kind: group.key, today };
+    }
+  }
+}
+
+function balanceOf(group: PendingWorkGroup): number | undefined {
+  if (group.key !== "overdue" || group.hasMore) return undefined;
+  return group.items.reduce((sum, contract) => sum + contract.balanceCents, 0);
 }
 
 /** The groups with at least one case, in the current Início's fixed order. */
@@ -82,9 +97,11 @@ export function panelGroups(groups: readonly PendingWorkGroup[], today: string):
     const rows = rowsOf(group, today);
     return [
       {
-        meta: metaOf(group, meta),
+        meta,
         count: group.count,
         hasMore: group.hasMore,
+        source: sourceOf(group, today),
+        balanceCents: balanceOf(group),
         tone: strongestTier(rows.map((row) => row.tone)),
         rows,
       },

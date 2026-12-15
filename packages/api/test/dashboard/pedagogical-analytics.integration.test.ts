@@ -179,6 +179,16 @@ before(async () => {
       recordedById: ADMIN.id,
     },
   });
+  await db.admissionCandidate.create({
+    data: {
+      fullName: TEST_PREFIX + "PPT waiting",
+      email: "queue@example.test",
+      stageId: added.stage,
+      scheduleType: "PERSONALIZED",
+      allocationPendingAt: now,
+      recordedById: ADMIN.id,
+    },
+  });
   const personal = await db.class.create({
     data: {
       internalCode: TEST_PREFIX + "PPT",
@@ -273,12 +283,39 @@ void it("keeps the current regular queue independent from historical PPT entries
   assert.equal(today, "2085-01-08");
   assert.deepEqual(
     rows.find((row) => row.id === added.stage),
-    { id: added.stage, label: TEST_PREFIX + "Stage", waiting: 1, unspecified: 0, ppt: 0 },
+    {
+      id: added.stage,
+      label: TEST_PREFIX + "Stage",
+      waiting: 1,
+      waitingPpt: 1,
+      unspecified: 0,
+      ppt: 0,
+    },
   );
+  const api = caller(ADMIN, now);
+  const list = await api.admissions.list({ stageId: added.stage, queue: "ppt" });
+  assert.equal(list.total, rows.find((row) => row.id === added.stage)?.waitingPpt);
+  const future = await caller(ADMIN, new Date("2084-06-30T03:00:00Z")).dashboard.pedagogicalDemand(
+    {},
+  );
+  const occupied = await db.enrollment.count({
+    where: {
+      classId: { in: [added.classA, added.classB] },
+      OR: [{ exitDate: null }, { exitDate: { gt: new Date("2084-07-01") } }],
+    },
+  });
+  assert.equal(future.next.find((row) => row.id === added.stage)?.seats, 24 - occupied);
   const current = await dashboard.pedagogicalDemand({ periodId: added.second });
   assert.deepEqual(
     current.rows.find((row) => row.id === added.stage),
-    { id: added.stage, label: TEST_PREFIX + "Stage", waiting: 1, unspecified: 0, ppt: 1 },
+    {
+      id: added.stage,
+      label: TEST_PREFIX + "Stage",
+      waiting: 1,
+      waitingPpt: 1,
+      unspecified: 0,
+      ppt: 1,
+    },
   );
 });
 
@@ -526,5 +563,70 @@ void it("uses distinct staff labels in the teacher options and unfiltered compar
   assert.deepEqual(
     expected.map(([id]) => [id, comparison.rows.find((row) => row.groupId === id)?.label]),
     expected,
+  );
+});
+
+void it("counts the leads of the last ninety days by origin, as the list they open", async () => {
+  const lead = (suffix: string, createdAt: string): Promise<{ id: string }> =>
+    db.admissionCandidate.create({
+      data: {
+        fullName: `${TEST_PREFIX}${suffix}`,
+        recordedById: ADMIN.id,
+        source: "INSTAGRAM",
+        email: "lead@example.test",
+        createdAt: new Date(createdAt),
+      },
+    });
+  const before = await dashboard.leadOrigins();
+  const admissions = caller(ADMIN, now).admissions;
+  const total = async (): Promise<number> => {
+    const list = await admissions.list({ statuses: [], arrivedFrom: before.from });
+    return list.total;
+  };
+  const listed = await total();
+  // The window opens at midnight in São Paulo, three hours after midnight UTC.
+  const rows = await Promise.all([
+    lead("Lead outside", "2084-10-11T02:59:00Z"),
+    lead("Lead first day", "2084-10-11T03:00:00Z"),
+  ]);
+  try {
+    const counted = await dashboard.leadOrigins();
+    const of = (result: typeof before): number =>
+      result.origins.find((row) => row.source === "INSTAGRAM")?.leads ?? 0;
+    assert.deepEqual([before.from, before.through], ["2084-10-11", "2085-01-08"]);
+    assert.equal(of(counted) - of(before), 1);
+    assert.equal((await total()) - listed, 1);
+  } finally {
+    await db.admissionCandidate.deleteMany({ where: { id: { in: rows.map((row) => row.id) } } });
+  }
+});
+
+void it("counts direct PPT enrollment at its entry stage separately from the live queue", async () => {
+  const personal = await db.class.findFirstOrThrow({
+    where: { internalCode: TEST_PREFIX + "PPT" },
+  });
+  const direct = await student("Direct PPT");
+  await enroll(direct, { classId: personal.id, start: "2084-08-01", end: "2084-10-01" });
+  const period = { periodId: added.second };
+  const before = await caller(
+    ADMIN,
+    new Date("2084-08-01T02:59:59.999Z"),
+  ).dashboard.pedagogicalDemand(period);
+  const entry = await caller(ADMIN, new Date("2084-08-01T03:00:00Z")).dashboard.pedagogicalDemand(
+    period,
+  );
+  const recess = await caller(ADMIN, new Date("2085-01-08T03:00:00Z")).dashboard.pedagogicalDemand(
+    period,
+  );
+  assert.deepEqual(
+    [before, entry, recess].map((result) => {
+      const row = result.rows.find((item) => item.id === added.stage);
+      return [row?.ppt, row?.waitingPpt];
+    }),
+    [
+      [1, 1],
+      [2, 1],
+      [2, 1],
+    ],
   );
 });

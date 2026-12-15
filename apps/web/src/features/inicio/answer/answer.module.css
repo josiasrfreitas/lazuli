@@ -30,6 +30,15 @@
   line-height: var(--lz-leading-control);
 }
 
+/* A title still to come: a bar on the title's own line. */
+.titleLoading {
+  width: 9rem;
+  height: 0.75rem;
+  margin-block: calc((var(--lz-text-control) * var(--lz-leading-control) - 0.75rem) / 2);
+  border-radius: var(--radius-sm);
+  background: var(--muted);
+}
+
 .meta {
   margin: 0;
   color: var(--muted-foreground);

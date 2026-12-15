@@ -20,6 +20,7 @@ export type InitialInstallmentsData = { data: FinanceInstallmentsOutput; updated
 
 const parsers = {
   aluno: parseAsString,
+  pagador: parseAsString,
   status: parseAsString,
   busca: parseAsString,
   situacoes: parseAsString,
@@ -38,6 +39,7 @@ function filtersFromUrl(
   return normalizeFilters(
     {
       studentId: params.aluno,
+      payerId: params.pagador,
       status: params.status,
       search: params.busca,
       situations: params.situacoes,
@@ -64,6 +66,7 @@ type InstallmentsQueryScope = Pick<
   ReturnType<typeof queryInput>,
   | "search"
   | "studentId"
+  | "payerId"
   | "view"
   | "statuses"
   | "origins"
@@ -75,6 +78,7 @@ type InstallmentsQueryScope = Pick<
 
 export function urlParamsForFilterPatch(patch: InstallmentFilterPatch): Partial<{
   aluno: string | null;
+  pagador: string | null;
   status: string | null;
   situacoes: string | null;
   origens: string | null;
@@ -85,6 +89,7 @@ export function urlParamsForFilterPatch(patch: InstallmentFilterPatch): Partial<
 }> {
   const params: ReturnType<typeof urlParamsForFilterPatch> = {};
   if (patch.studentId !== undefined) params.aluno = patch.studentId;
+  if (patch.payerId !== undefined) params.pagador = patch.payerId;
   if (patch.status !== undefined) params.status = patch.status;
   if (patch.situations !== undefined) params.situacoes = patch.situations;
   if (patch.origins !== undefined) params.origens = patch.origins;
@@ -102,6 +107,7 @@ export function sameInstallmentsQueryScope(
   return (
     previous !== undefined &&
     previous.studentId === current.studentId &&
+    previous.payerId === current.payerId &&
     previous.search === current.search &&
     previous.view === current.view &&
     sameInstallmentsQueryFilters(previous, current)

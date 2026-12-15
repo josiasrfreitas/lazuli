@@ -8,8 +8,6 @@ import type { CatalogExportRequest } from "~/components/catalog-export-button";
  * numbers. The current semester is implicit (no period), as it was; another semester goes by name.
  */
 
-const MONTH_LENGTH = 7;
-const YEAR_LENGTH = 4;
 /** The oldest overdue instalments the list shows and the spreadsheet carries. */
 export const OLDEST_OVERDUE_ROWS = 10;
 
@@ -91,39 +89,6 @@ export function demandExport(chosen: string | null): CatalogExportRequest {
   };
 }
 
-/** January to the current month in the current year, January to December in a past one. */
-export function monthlyRevenueExport({
-  year,
-  today,
-}: {
-  year: number;
-  today: string;
-}): CatalogExportRequest {
-  const last =
-    year === Number(today.slice(0, YEAR_LENGTH)) ? today.slice(0, MONTH_LENGTH) : `${year}-12`;
-  return {
-    key: "receita_mensal",
-    input: { period: { from: `${year}-01`, to: last } },
-    title: copyPt.analyticsExpectedAndReceivedByMonth,
-    chart: {
-      category: "mes",
-      series: [
-        { column: "previsto", kind: "bar" },
-        { column: "recebido", kind: "line" },
-      ],
-    },
-  };
-}
-
-export function annualRevenueExport(year: number): CatalogExportRequest {
-  return {
-    key: "receita_anual",
-    input: { filters: { ano: String(year) } },
-    title: copyPt.analyticsAnnualChargesAndSettlements,
-    chart: null,
-  };
-}
-
 /** Overdue balance in bars and instalments in a line, by days past due; every year, as today. */
 export function agingExport(): CatalogExportRequest {
   return {
@@ -149,21 +114,80 @@ export function positionExport(): CatalogExportRequest {
   };
 }
 
-export function methodsExport(year: number): CatalogExportRequest {
-  return {
-    key: "meios_pagamento",
-    input: { filters: { ano: String(year) }, sort: { column: "recebido", direction: "desc" } },
-    title: copyPt.analyticsReceiptsByPaymentMethod,
-    chart: { category: "metodo", series: [{ column: "recebido", kind: "bar" }] },
-  };
-}
-
 /** The ten oldest instalments with a collectable balance today, as the list shows them. */
 export function oldestOverdueExport(): CatalogExportRequest {
   return {
     key: "parcelas_vencidas",
     input: { sort: { column: "dias_atraso", direction: "desc" }, limit: OLDEST_OVERDUE_ROWS },
     title: copyPt.analyticsOldestOverdueInstallments,
+    chart: null,
+  };
+}
+
+type Months = { from: string; to: string };
+
+/** Expected and received over any run of months, across years. */
+export function rollingRevenueExport(period: Months): CatalogExportRequest {
+  return {
+    key: "receita_mensal",
+    input: { period },
+    title: copyPt.analyticsExpectedAndReceivedByMonth,
+    chart: {
+      category: "mes",
+      series: [
+        { column: "previsto", kind: "bar" },
+        { column: "recebido", kind: "line" },
+      ],
+    },
+  };
+}
+
+export function resultExport(period: Months): CatalogExportRequest {
+  return {
+    key: "despesas_e_receita",
+    input: { period },
+    title: copyPt.blocksMonthlyResult,
+    chart: {
+      category: "mes",
+      series: [
+        { column: "recebido", kind: "bar" },
+        { column: "pago", kind: "bar" },
+      ],
+    },
+  };
+}
+
+export function monthlyExpensesExport(period: Months): CatalogExportRequest {
+  return {
+    key: "despesas_mensais",
+    input: { period },
+    title: copyPt.blocksExpenses,
+    chart: {
+      category: "mes",
+      series: [
+        { column: "pago", kind: "bar" },
+        { column: "previsto", kind: "line" },
+      ],
+    },
+  };
+}
+
+export function expenseCategoriesExport(period: Months): CatalogExportRequest {
+  return {
+    key: "despesas_por_categoria",
+    input: { period },
+    title: copyPt.blocksCategories,
+    chart: { category: "categoria", series: [{ column: "previsto", kind: "bar" }] },
+  };
+}
+
+/** The overdue instalments behind the largest balances, largest first. */
+export function largestOverdueExport(topPayers: number): CatalogExportRequest {
+  return {
+    key: "parcelas_vencidas",
+    input: {},
+    topPayers,
+    title: copyPt.blocksDebtors,
     chart: null,
   };
 }

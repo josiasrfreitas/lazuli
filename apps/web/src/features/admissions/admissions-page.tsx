@@ -21,7 +21,7 @@ import { tablePaginationPropsFor, useUrlPagination } from "~/lib/pagination";
 import { LeadCaptureDialog } from "./lead-capture-dialog";
 import { admissionColumns } from "./admission-columns";
 import type { CandidateRow } from "./labels";
-import { leadFilterFields, leadFilterInput } from "./lead-filter-fields";
+import { leadFilterFields, leadFilterInput, NO_LEAD_FILTERS } from "./lead-filter-fields";
 
 type CandidateQuery = QueryResult<RouterOutputs["admissions"]["list"]>;
 export function AdmissionsPage(): ReactElement {
@@ -30,6 +30,9 @@ export function AdmissionsPage(): ReactElement {
     busca: parseAsString.withDefault(""),
     situacao: parseAsString.withDefault("WAITING"),
     origem: parseAsString.withDefault("ALL"),
+    fila: parseAsString.withDefault("ALL"),
+    estagio: parseAsString.withDefault("ALL"),
+    desde: parseAsString.withDefault(""),
   });
   const pagination = useUrlPagination(studentPaginationPolicy);
   const input = {
@@ -40,9 +43,13 @@ export function AdmissionsPage(): ReactElement {
   };
   const query = trpc.admissions.list.useQuery(input);
   const [creating, setCreating] = useState(false);
-  const fields = leadFilterFields(params, (values) => {
-    void setParams(values);
-    pagination.setPage(1);
+  const stages = trpc.admissions.stages.useQuery();
+  const fields = leadFilterFields(params, {
+    stages: stages.data ?? [],
+    change: (values) => {
+      void setParams(values);
+      pagination.setPage(1);
+    },
   });
   return (
     <>
@@ -53,7 +60,10 @@ export function AdmissionsPage(): ReactElement {
           Boolean(params.busca) ||
           params.interesse !== "ALL" ||
           params.situacao !== "ALL" ||
-          params.origem !== "ALL"
+          params.origem !== "ALL" ||
+          params.fila !== "ALL" ||
+          params.estagio !== "ALL" ||
+          params.desde !== ""
         }
         controls={
           <div className="flex flex-wrap items-center gap-2">
@@ -66,7 +76,7 @@ export function AdmissionsPage(): ReactElement {
               search={params.busca}
               fields={fields}
               onClear={() => {
-                void setParams({ situacao: "ALL", interesse: "ALL", origem: "ALL" });
+                void setParams(NO_LEAD_FILTERS);
                 pagination.setPage(1);
               }}
               onCreate={() => setCreating(true)}

@@ -47,6 +47,7 @@ void describe("finance installments query", { concurrency: 1 }, () => {
   registerVisibilityTest();
   registerDatesTest();
   registerFilteredGroupsTest();
+  registerPayerTest();
 });
 function registerFilteredGroupsTest(): void {
   void it("recomputes an overdue payer group from installments inside the period and amount range", async () => {
@@ -75,6 +76,27 @@ function registerFilteredGroupsTest(): void {
     assert.equal(result.groups[0]?.installmentCount, 1);
     assert.equal(result.groups[0]?.collectibleBalanceCents, INSTALLMENT_CENTS);
     assert.deepEqual(result.counts, { all: 1, paid: 0, overdue: 1 });
+  });
+}
+function registerPayerTest(): void {
+  void it("opens exactly one payer, whoever else has the same name", async () => {
+    const payer = await createOrder({
+      installmentCount: 2,
+      dueDate: RECENT_DUE_DATE,
+      payerName: "Homônimo",
+    });
+    const homonym = await createOrder({ dueDate: RECENT_DUE_DATE, payerName: "Homônimo" });
+    const both = await read({ view: "overdue", search: "Homônimo" });
+    assert.deepEqual(
+      new Set(both.groups.map((group) => group.payer.id)),
+      new Set([payer.payerId, homonym.payerId]),
+    );
+    const one = await read({ view: "overdue", payerId: payer.payerId });
+    assert.deepEqual(
+      one.groups.map((group) => [group.payer.id, group.collectibleBalanceCents]),
+      [[payer.payerId, 2 * INSTALLMENT_CENTS]],
+    );
+    assert.equal(one.counts.overdue, 2);
   });
 }
 function registerPaginationTest(): void {
