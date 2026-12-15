@@ -382,6 +382,18 @@ void it("reconciles the single annual transition and the distinct pending queue 
   );
   assert.equal(pending.status, "ok");
   assert.deepEqual(pending.rows, [{ "rematricula.alunos": 1 }]);
+  const api = caller(ADMIN, before);
+  const summary = await api.dashboard.reenrollment();
+  assert.deepEqual(summary.totals, { confirmed: 1, notContinuing: 2, pending: 1, total: 4 });
+  for (const groups of [summary.byStage, summary.byClass])
+    assert.equal(
+      groups.reduce((n, row) => n + row.total, 0),
+      4,
+    );
+  assert.equal(
+    (await api.students.list({ pendingReenrollment: true })).total,
+    summary.totals.pending,
+  );
 });
 
 async function comparePrivateCopies(): Promise<void> {
