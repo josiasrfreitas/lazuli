@@ -240,7 +240,7 @@ export function useDebtorsBlock(today: string, enabled: boolean): Placed {
         actions={
           <CatalogExportButton
             header
-            request={largestOverdueExport()}
+            request={largestOverdueExport(DEBTOR_ROWS)}
             stale={query.isPlaceholderData}
           />
         }

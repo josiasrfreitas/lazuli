@@ -182,10 +182,11 @@ export function expenseCategoriesExport(period: Months): CatalogExportRequest {
 }
 
 /** The overdue instalments behind the largest balances, largest first. */
-export function largestOverdueExport(): CatalogExportRequest {
+export function largestOverdueExport(topPayers: number): CatalogExportRequest {
   return {
     key: "parcelas_vencidas",
-    input: { sort: { column: "saldo", direction: "desc" } },
+    input: {},
+    topPayers,
     title: copyPt.blocksDebtors,
     chart: null,
   };

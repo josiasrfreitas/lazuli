@@ -17,6 +17,7 @@ export const catalogExportSchema = z
     key: label.max(MAX_KEY_LENGTH),
     // authorize parses the item-specific schema before persistence and again at generation.
     input: z.custom<JsonValue>(() => true).optional(),
+    topPayers: z.number().int().min(1).max(5).optional(),
     title: label,
     chart: z
       .object({

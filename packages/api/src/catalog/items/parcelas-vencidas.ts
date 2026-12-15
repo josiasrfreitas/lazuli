@@ -1,4 +1,4 @@
-import { defineCatalogItem } from "../definition.js";
+import { defineCatalogItem, type CatalogItem, type ItemOutput } from "../definition.js";
 const CENTS = 100;
 export const parcelasVencidas = defineCatalogItem({
   key: "parcelas_vencidas",
@@ -18,17 +18,44 @@ export const parcelasVencidas = defineCatalogItem({
     saldo: { label: "Saldo", type: "money" },
   },
   export: { listing: "Recebíveis" },
-  run: async (_request, reads) => {
-    const { rows } = await reads.finance.overdueList();
-    return {
-      period: { kind: "none" },
-      rows: rows.map((row) => ({
-        pagador: row.payer.name,
-        beneficiarios: row.beneficiaries.map((person) => person.fullName).join(", "),
-        vencimento: row.dueDate,
-        dias_atraso: row.ledger.overdueDays,
-        saldo: row.ledger.collectibleRemainingCents / CENTS,
-      })),
-    };
-  },
+  run: (_request, reads) => overdueInstallments(reads),
 });
+
+type Reads = Parameters<CatalogItem["run"]>[1];
+
+export async function overdueInstallments(reads: Reads, topPayers?: number): Promise<ItemOutput> {
+  const { rows } = await reads.finance.overdueList();
+  const selected = topPayers === undefined ? rows : largestBalances(rows, topPayers);
+  return {
+    period: { kind: "none" },
+    rows: selected.map((row) => ({
+      pagador: row.payer.name,
+      beneficiarios: row.beneficiaries.map((person) => person.fullName).join(", "),
+      vencimento: row.dueDate,
+      dias_atraso: row.ledger.overdueDays,
+      saldo: row.ledger.collectibleRemainingCents / CENTS,
+    })),
+  };
+}
+
+type Installment = Awaited<ReturnType<Reads["finance"]["overdueList"]>>["rows"][number];
+
+function largestBalances(rows: readonly Installment[], limit: number): Installment[] {
+  const payers = new Map<string, { name: string; cents: number; rows: Installment[] }>();
+  for (const row of rows) {
+    const { id, name } = row.payer;
+    let payer = payers.get(id);
+    if (!payer) {
+      payer = { name, cents: 0, rows: [] };
+      payers.set(id, payer);
+    }
+    payer.cents += row.ledger.collectibleRemainingCents;
+    payer.rows.push(row);
+  }
+  return [...payers.values()]
+    .toSorted(
+      (left, right) => right.cents - left.cents || left.name.localeCompare(right.name, "pt-BR"),
+    )
+    .slice(0, limit)
+    .flatMap((payer) => payer.rows);
+}
