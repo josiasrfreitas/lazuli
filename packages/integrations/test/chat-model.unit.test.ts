@@ -22,7 +22,7 @@ void it("refuses an oversized provider step before the HTTP call", async () => {
   await assert.rejects(
     Promise.resolve(
       model.doStream({
-        prompt: [{ role: "user", content: [{ type: "text", text: "á".repeat(10_000) }] }],
+        prompt: [{ role: "user", content: [{ type: "text", text: "á".repeat(18_000) }] }],
       }),
     ),
     /input budget/u,

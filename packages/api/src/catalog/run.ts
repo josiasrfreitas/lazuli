@@ -225,6 +225,18 @@ export async function runCatalogItem(
   }
 }
 
+function nonAdditiveColumns(
+  item: CatalogItem,
+  {
+    columns,
+    client,
+    count,
+  }: { columns: ResultColumn[]; client: CatalogSession["client"]; count: number },
+): string[] {
+  if (client !== "chat" || count <= 1) return [];
+  return columns.filter((field) => !item.measures[field.name]?.additive).map((field) => field.name);
+}
+
 async function executeItem(
   session: CatalogSession,
   { item, input: rawInput }: { item: CatalogItem; input?: JsonValue | undefined },
@@ -262,9 +274,7 @@ async function executeItem(
     model: modelView({
       item: item.key,
       includeAllGroups: session.client === "chat",
-      nonAdditive: columns
-        .filter((field) => !item.measures[field.name]?.additive)
-        .map((field) => field.name),
+      nonAdditive: nonAdditiveColumns(item, { columns, client: session.client, count: all.length }),
       period: output.period,
       aggregated:
         (groupBy.length > 0 || item.scalar === true) &&
