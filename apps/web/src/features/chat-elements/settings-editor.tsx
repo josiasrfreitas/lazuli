@@ -32,7 +32,10 @@ export function ChatSettingsEditor(): ReactElement {
   if (settings.isError)
     return <p className="text-caption text-destructive">{sheetCopy.settingsFailed}</p>;
   if (!settings.data) return <p className="text-caption text-muted-foreground">…</p>;
-  return <SettingsForm initial={settings.data} key={String(settings.data.updatedAt)} />;
+  // Milliseconds matter: a new version always starts a new draft, never keeps the old people.
+  return (
+    <SettingsForm initial={settings.data} key={settings.data.updatedAt?.getTime() ?? "first"} />
+  );
 }
 
 function SettingsForm({

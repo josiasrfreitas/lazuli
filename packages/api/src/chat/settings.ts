@@ -83,8 +83,8 @@ export const chatSettingsInputSchema = z
     defaultModelId: modelId,
     complimentaryLargerDailyTokens: tokens,
     complimentarySmallerDailyTokens: tokens,
-    /** The version the form was opened with: a stale one is refused instead of undoing a change. */
-    updatedAt: z.date().nullish(),
+    /** The version the form was opened with, null before the first save; a stale one is refused. */
+    updatedAt: z.date().nullable(),
   })
   .refine((values) => (values.overrideMonth === null) === (values.overridePoolUsd === null))
   .refine((values) => values.offeredModelIds.includes(values.defaultModelId), {
@@ -141,7 +141,6 @@ export function chatPeople(
     },
     select: { id: true, name: true, role: true },
     orderBy: [{ name: "asc" }, { id: "asc" }],
-    take: MAX_ALLOWED_PEOPLE,
   });
 }
 
@@ -161,7 +160,7 @@ async function refuseStaleVersion(db: Db, openedVersion: Date | null): Promise<v
 export async function saveChatSettings(input: {
   db: Db & Pick<Context["db"], "user" | "$executeRaw">;
   staffUserId: string;
-  values: ChatSettingsValues & { updatedAt?: Date | null | undefined };
+  values: ChatSettingsValues & Pick<ChatSettingsView, "updatedAt">;
 }): Promise<ChatSettingsView> {
   const { updatedAt: openedVersion, ...submitted } = input.values;
   const values = {
@@ -175,7 +174,7 @@ export async function saveChatSettings(input: {
       message: "Configure a chave do projeto com compartilhamento para ativar",
     });
   await lockChatBudget(input.db);
-  if (openedVersion !== undefined) await refuseStaleVersion(input.db, openedVersion);
+  await refuseStaleVersion(input.db, openedVersion);
   if (
     values.allowedUserIds.length > 0 &&
     (await input.db.user.count({

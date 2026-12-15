@@ -104,7 +104,7 @@ void it("keeps sessions, the daily allowance and the chat setting for SYSTEM_ADM
     await assert.rejects(caller.chat.dailyAllowance(), { code });
     await assert.rejects(caller.chat.people(), { code });
     await assert.rejects(caller.chat.readSettings(), { code });
-    await assert.rejects(caller.chat.saveSettings(settings), { code });
+    await assert.rejects(caller.chat.saveSettings({ ...settings, updatedAt: null }), { code });
   }
   await assert.rejects(createCaller(contextFor(null)).chat.myUsage(), { code: "UNAUTHORIZED" });
 });
