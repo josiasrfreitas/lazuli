@@ -24,9 +24,11 @@ function line(item: CatalogEntry): string {
         : item.title),
     periods[item.period],
     `groupBy[${min}..${max}] ${dimensions.join(",")} padrão [${defaults.join(",")}]`,
-    "filters " + (filters.join(",") || "—"),
+    filters.length ? "filters " + filters.join(",") : "",
     columns.join(","),
-  ].join(" | ");
+  ]
+    .filter(Boolean)
+    .join("|");
 }
 
 export function fixedItems(items: readonly CatalogEntry[]): CatalogEntry[] {
@@ -38,7 +40,7 @@ export function compactListing(client: CatalogClient): string {
   const entries = fixedItems(client.list("model").items);
   if (entries.length === 0) return "";
   return [
-    "Itens fixos apenas para perguntas sem fato equivalente. input opcional por campo: period, groupBy (lista), filters (objeto de textos), sort {column,direction:asc|desc}, limit (1..5000). — indica campo indisponível.",
+    "Fixos sem fato equivalente. input opcional: period, groupBy, filters (objeto), sort, limit. — sem período.",
     ...entries.map((item) => line(item)),
   ].join("\n");
 }

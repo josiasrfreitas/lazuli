@@ -56,12 +56,12 @@ export function createChatTools(client: CatalogClient, options: Options): Tools 
     consultar: tool({
       description: datasetLine(options.plan)
         ? [
-            'Use pedido {key:"fatos",input:{measures,groupBy}}. Prefira fatos inclusive para previsto e pendências. Use fixos só quando faltar a medida ou eixo.',
-            'Ativos hoje com e sem contrato → measures:["aluno.total"], groupBy:["contrato"] (pessoas mesmo sem turma). Só matrículas vigentes → matricula.ativos.',
-            'Fila por situação → measures:["interessado.total"], groupBy:["situacao"]. interessado.alunos conta alunos distintos.',
-            'Quantas X → filtre e totalize, sem agrupar. Por Y → groupBy:["Y"]. Quantas pendências críticas → measures:["pendencia.total"], filters:[{column:"urgencia",operator:"eq",value:"Crítica"}], groupBy:[]',
-            'Frequência mensal → measures:["chamada.frequencia"], groupBy:["mes"] (taxa, não contagens de presenças ou marcações).',
-            'Intervalo inclusivo period:{from:"AAAA-MM",to:"AAAA-MM"}. Omita period para retratos atuais. Use todos os eixos solicitados.',
+            "Prefira key fatos. input measures / groupBy:",
+            'Ativos hoje com e sem contrato → ["aluno.total"]/["contrato"] (pessoas mesmo sem turma). Matrículas → matricula.ativos.',
+            'Fila por situação → ["interessado.total"]/["situacao"]. interessado.alunos conta alunos.',
+            'Quantas X → filtre e totalize. Por Y → agrupe. Pendências críticas → ["pendencia.total"]/[], filters:[{column:"urgencia",operator:"eq",value:"Crítica"}]',
+            'Frequência mensal → ["chamada.frequencia"]/["mes"] (taxa, não contagem).',
+            'period:{from:"AAAA-MM",to:"AAAA-MM"} inclusivo. Omita nos retratos.',
           ].join("\n")
         : definition.description,
       strict: false,
