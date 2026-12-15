@@ -116,7 +116,11 @@ void it("records the session, the question, the answer with its tool calls, and 
     },
   );
   assert.deepEqual(
-    session.messages.map((message) => [message.position, message.role, message.text]),
+    session.messages.map((message) => [
+      message.position,
+      message.role,
+      message.role === "USER" ? message.text : privateAnswer(message.text),
+    ]),
     [
       [0, "USER", QUESTION],
       [1, "ASSISTANT", "Consultei a receita mensal."],
@@ -297,6 +301,7 @@ void it("lists a person's sessions with their questions and tool calls, page by 
   assert.equal(second.nextCursor, null);
   const questions = [...first.items, ...second.items].map((session) => session.messages[0]?.text);
   assert.deepEqual(questions.toSorted(), ["Primeira pergunta", "Segunda pergunta"]);
+  assert.equal(first.items[0]!.messages[1]!.text, "Resposta privada");
   assert.deepEqual(first.items[0]!.messages[1]!.toolCalls, [
     {
       toolName: "receita_mensal",
@@ -785,11 +790,17 @@ void it("PostgreSQL permits tool reads but rejects a write in the tool transacti
   assert.equal(await db.chatToolCall.count({ where: { messageId: usage?.messageId } }), 1);
 });
 
+function privateAnswer(value: string): string {
+  const parsed = JSON.parse(value.slice(value.indexOf("{"))) as {
+    text: string;
+    memory: Prisma.JsonValue[];
+  };
+  assert.ok(parsed.memory.length > 0);
+  return parsed.text;
+}
 function auditOnly(value: Prisma.JsonValue): object {
-  assert.ok(value && typeof value === "object" && "evidence" in value);
-  const { evidence, ...audit } = value;
-  assert.equal(typeof evidence, "string");
-  return audit;
+  assert.ok(value && typeof value === "object" && !("evidence" in value));
+  return value;
 }
 void it("shares the annual aggregate over HTTP and audits only the request structure", async () => {
   const requests: string[] = [];
@@ -839,7 +850,7 @@ void it("shares the annual aggregate over HTTP and audits only the request struc
     saved.toolCalls.map((call) => [call.toolName, auditOnly(call.input)]),
     [["receita_anual", { input: {}, rowCount: 1 }]],
   );
-  assert.equal(saved.text, "Confira os dados abaixo.");
+  assert.equal(privateAnswer(saved.text), "Confira os dados abaixo.");
 });
 
 void it("settles impossible HTTP usage as a failed step with zero reservation", async () => {

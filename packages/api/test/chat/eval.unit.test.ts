@@ -137,9 +137,9 @@ void it("mantém as famílias novas separadas e os campos no formato do replay",
   }
 });
 
-void it("confere repetição, texto e números nas doze famílias de conversa DEV", async () => {
+void it("confere repetição, texto e números nas famílias de conversa DEV", async () => {
   const { conversations, gradeConversation } = await import("./eval/conversations.js");
-  assert.equal(new Set(conversations.map((item) => item.family)).size, 12);
+  assert.equal(new Set(conversations.map((item) => item.family)).size, 15);
   assert.ok(conversations.every((item) => item.split === "dev" && item.first));
   const answer: Answer = {
     rows: [{ total: 365980 }],
@@ -149,6 +149,19 @@ void it("confere repetição, texto e números nas doze famílias de conversa DE
     rejected: false,
     truncated: false,
   };
+  const offer = conversations[13]!;
+  const offered = {
+    ...answer,
+    text: "Quer separar por estágio?",
+    plan: { measures: ["aluno.total"], groupBy: [] },
+  };
+  assert.ok(
+    gradeConversation(offer, [offered, { ...answer, rejected: true }]).causes.includes(
+      "unanswered suggestion",
+    ),
+  );
+  const fulfilled = { ...answer, plan: { ...offered.plan, groupBy: ["estagio"] } };
+  assert.equal(gradeConversation(offer, [offered, fulfilled]).grade, "correct");
   const summary = conversations[2]!;
   const follow = { ...answer, form: "text", rows: [] };
   assert.equal(gradeConversation(summary, [answer, follow]).grade, "correct");

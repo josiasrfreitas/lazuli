@@ -140,11 +140,7 @@ async function collect(
     const { answer, record } = await ask(prompt);
 
     answers.push(answer);
-    evidence.push(
-      record?.toolCalls.flatMap(({ input }) =>
-        typeof input.evidence === "string" ? [input.evidence] : [],
-      ) ?? [],
-    );
+    evidence.push(record?.memory?.map((item) => JSON.stringify(item)) ?? []);
     turns.push(tracker.recordTurn({ answer, record }));
     if (invalidTurn(answer)) break;
   }

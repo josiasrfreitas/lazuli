@@ -125,13 +125,13 @@ sampling. Luna reserves USD 0.06325 per answer at five requests including the co
 cache write estimate. The 120-second deadline begins before loading the school context.
 
 Within six turns, retain up to 5,000 bytes of ordinary dialogue plus the evidence in the
-existing tool-call JSON. Keep the latest data answer intact. Validate each plan and the
+person’s own assistant message, using a versioned envelope in its existing text field. The tool audit retains only request structure and status. Keep the latest data answer intact. Validate each plan and the
 session's effective role again before reuse. Changing profile starts a separate session.
-Hide evidence from the session audit view. Personal filters remain terminal.
+Hide all assistant text and evidence from the session audit view. Personal filters remain terminal.
 
 Quantities in prose refer to a result, row or authorized total, and measure. Resolve those
 references and a closed set of decimal operations locally. Show the source beside the value.
-Check known measure vocabulary and calendar groups. Bare quantities trigger one repair within
+Render each fact with its own measure, group, period and filters, including subset limits. Keep commentary separate from claims and restrict sums to disjoint cells of one additive measure in one result. Bare quantities trigger one repair within
 the request ceiling, then discard invalid sentences. Allow only checked dates or quotations
 from the question. This does not verify arbitrary natural-language interpretations.
 See [0033](0033-camada-de-dados-para-agentes.md) for the projection.

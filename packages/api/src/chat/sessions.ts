@@ -79,7 +79,7 @@ export async function listChatSessions(
       messages: session.messages.map((message) => ({
         position: message.position,
         role: message.role,
-        text: message.text,
+        text: message.role === "USER" ? message.text : "Resposta privada",
         modelId: message.usage?.modelId ?? null,
         tokens:
           message.usage === null ? null : message.usage.inputTokens + message.usage.outputTokens,

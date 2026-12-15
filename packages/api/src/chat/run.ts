@@ -72,6 +72,7 @@ export type ChatRun = {
 };
 
 type UsageTotals = {
+  memory?: Evidence[];
   droppedSentences: number;
   unknownSteps: number;
   stepPending: boolean;
@@ -106,9 +107,9 @@ export function streamChatAnswer(run: ChatRun): Response {
 
 async function writeAnswer(run: ChatRun, writer: Writer): Promise<void> {
   const signal = AbortSignal.timeout(ANSWER_TIMEOUT_MS);
-  const { totals, record } = recorder(run);
-  const counts = new ProtectionCounts();
   const plan = datasetPlan(run);
+  const { totals, record } = recorder(run, plan);
+  const counts = new ProtectionCounts();
   const history = historyEvidence(run.messages);
   const readings = plan.readings!;
   try {
@@ -252,10 +253,18 @@ function finishers({ run, drawing, context, client, generate }: FinishContext): 
       return;
     }
     totals.text =
-      rendered ?? (readings.length > 0 ? publishAnalysis({ writer, readings, history }, "") : "");
+      rendered ??
+      (readings.length > 0
+        ? publishAnalysis({ writer, readings, history }, "")
+        : explainFailure(writer));
     await record(await result.finishReason);
   }
   return { finishReview, finishFixed };
+}
+function explainFailure(writer: Writer): string {
+  const text = "Não consegui confirmar uma resposta. Pode reformular a pergunta?";
+  writeText(writer, { id: "answer", text });
+  return text;
 }
 function writeText(writer: Writer, { id, text }: { id: string; text: string }): void {
   writer.write({ type: "text-start", id });
@@ -442,7 +451,7 @@ function correction(columns: string[]): string {
 function renderAnswer(options: Drawing & { text: string; requireBlocks?: boolean }): string | null {
   if (options.plan.selected) return options.plan.terminal ?? "";
   const clean = options.text.trim().replaceAll(/^`{3}(?:json)?\s*|\s*`{3}$/gu, "");
-  if (!clean || /^[{[]/u.test(clean) || clean.includes('"blocks"'))
+  if (!clean || (!clean.startsWith("{{") && /^[{[]/u.test(clean)) || clean.includes('"blocks"'))
     return renderJson(options, clean);
   if (options.requireBlocks) return null;
   const text = historyText(options.text, options);
@@ -486,7 +495,7 @@ function publishBlocks(drawing: Drawing, blocks: Block[]): string {
   const { writer, history, plan } = drawing;
   const reading = plan.readings?.[0];
   if (reading?.fixed) {
-    const { fixed, result, evidence, audit } = reading;
+    const { fixed, result, evidence } = reading;
     filterHistoryText(blocks, drawing);
     if (!blocks.some((block) => block.type === "text"))
       blocks.unshift({
@@ -501,7 +510,7 @@ function publishBlocks(drawing: Drawing, blocks: Block[]): string {
         drawing,
       );
     evidence.displayed = blocks.some((block) => block.type !== "text");
-    audit.input.evidence = JSON.stringify(evidence);
+
     writer.write({
       type: "data-catalog",
       id: "1",
@@ -619,10 +628,7 @@ async function writeUsage(
       });
       return;
     } catch {
-      logger.error(
-        { request_id: run.requestId, user_id: run.staffUser.id },
-        "Chat usage could not be recorded",
-      );
+      logger.error({ request_id: run.requestId }, "Chat usage could not be recorded");
     }
   }
 }
@@ -635,7 +641,10 @@ function runStatus(
   return disconnected ? "disconnected" : "finished";
 }
 
-function recorder(run: ChatRun): {
+function recorder(
+  run: ChatRun,
+  plan: Plan,
+): {
   totals: UsageTotals;
   record: (reason: string) => Promise<void>;
 } {
@@ -649,11 +658,10 @@ function recorder(run: ChatRun): {
     if ((finishReason === "error" || finishReason === "aborted") && totals.stepPending) {
       totals.modelRequests += 1;
       totals.unknownSteps += 1;
-      logger.error(
-        { request_id: run.requestId, user_id: run.staffUser.id },
-        "Chat model request failed",
-      );
+      logger.error({ request_id: run.requestId }, "Chat model request failed");
     }
+    if (recorded && plan.readings?.length && completeReadings(plan.readings))
+      totals.memory = plan.readings.map((item) => item.evidence);
     await writeUsage(run, {
       messageId,
       ...totals,

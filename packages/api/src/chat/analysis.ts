@@ -86,7 +86,9 @@ function parse(text: string): z.infer<typeof decision> | undefined {
   try {
     return decision.safeParse(JSON.parse(text)).data;
   } catch {
-    return text.trim() && !/[{`[]/u.test(text) ? { show: ["1"], text } : undefined;
+    return text.trim() && (text.startsWith("{{") || !/[{`[]/u.test(text))
+      ? { show: ["1"], text }
+      : undefined;
   }
 }
 
@@ -98,7 +100,7 @@ function selectReadings(
   const selected: Reading[] = [];
   const previous = [...history];
   for (const [index, reading] of readings.entries()) {
-    const { evidence, audit } = reading;
+    const { evidence } = reading;
     const requested = choice.show.includes(String(index + 1)) || evidence.withheld > 0;
     if (requested && (choice.repeat || !alreadyShown(evidence, previous))) {
       evidence.displayed = true;
@@ -106,7 +108,6 @@ function selectReadings(
       selected.push(reading);
       previous.push(evidence);
     }
-    audit.input.evidence = JSON.stringify(evidence);
   }
   return selected;
 }
@@ -121,7 +122,7 @@ export function publishAnalysis(review: Review, raw: string): string {
   });
   const detail = selected.some(({ evidence }) => evidence.withheld > 0);
   if (!text) text = fallback(selected);
-  if (detail && !/tabela/iu.test(text)) text += " Os detalhes estão na tabela.";
+  text = withLimits(text, { readings, detail });
   writer.write({ type: "text-start", id: "analysis" });
   writer.write({ type: "text-delta", id: "analysis", delta: text });
   writer.write({ type: "text-end", id: "analysis" });
@@ -182,4 +183,16 @@ function publishSelected({ writer, readings }: Review, selected: Reading[]): voi
     if (fixed) blocks.push(fixedBlock(reading, id));
   }
   if (blocks.length > 0) writer.write({ type: "data-blocks", data: { blocks } });
+}
+
+function withLimits(
+  text: string,
+  { readings, detail }: { readings: Reading[]; detail: boolean },
+): string {
+  if (readings.some((item) => item.evidence.coverage))
+    text += " A cobertura é parcial. Há grupos indisponíveis ou fora do recorte.";
+  if (readings.some((item) => item.evidence.excludedStudents))
+    text += " Há alunos fora da contagem por falta de estágio.";
+  if (detail && !/tabela/iu.test(text)) text += " Os detalhes estão na tabela.";
+  return text;
 }
