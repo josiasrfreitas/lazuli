@@ -45,6 +45,10 @@ function identifier(name) {
   return '"' + name + '"';
 }
 function load(db, { name, columns, rows }) {
+  if (!columns.length && !rows.length) {
+    db.exec("CREATE TABLE " + identifier(name) + " (_vazio INTEGER)");
+    return;
+  }
   const fields = columns.map(
     (column) =>
       identifier(column.name) +

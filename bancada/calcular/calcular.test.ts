@@ -179,3 +179,39 @@ test("passos recusam filtro incompatível e argumentos ignorados", async () => {
     );
   }
 });
+for (const engine of ["sql", "steps"] as const) {
+  test(engine + " total zero para uma leitura vazia sem esquema", async () => {
+    const results: Results = new Map([
+      ["r1", { columns: [], rows: [], total: 0, cut: false, name: "alunos", filters: {} }],
+    ]);
+    const result = await calcular(
+      {
+        ids: ["r1"],
+        sql: "SELECT COUNT(*) AS n FROM r1",
+        steps: [{ op: "group", metrics: { n: "count" } }],
+      },
+      results,
+      engine,
+    );
+    assert.deepEqual(result.rows, [{ n: 0 }]);
+  });
+  test(engine + " participação sobre denominador independente e agrupamento por mês", async () => {
+    const result = await calcular(
+      {
+        ids: ["r1"],
+        sql: "SELECT substr(data,1,7) AS mes,SUM(faltas) AS ausentes,SUM(total) AS aulas,100.0*SUM(faltas)/SUM(total) AS pct FROM r1 GROUP BY mes",
+        steps: [
+          { op: "period", column: "data", unit: "month", as: "mes" },
+          { op: "group", by: ["mes"], metrics: { ausentes: "sum:faltas", aulas: "sum:total" } },
+          { op: "share", column: "ausentes", base: "aulas", as: "pct" },
+        ],
+      },
+      fixture([
+        { data: "2026-12-02", faltas: 1, total: 8 },
+        { data: "2026-12-09", faltas: 2, total: 4 },
+      ]),
+      engine,
+    );
+    assert.deepEqual(result.rows, [{ mes: "2026-12", ausentes: 3, aulas: 12, pct: 25 }]);
+  });
+}

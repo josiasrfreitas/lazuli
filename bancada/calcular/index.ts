@@ -4,9 +4,9 @@ import { steps, guide } from "./steps.js";
 
 export function description(engine: Engine) {
   return (
-    "Calcule apenas sobre resultados completos já lidos (ids em ordem, ex. [r1,r2]). Preserve unidades e filtros. " +
+    "Calcule apenas sobre resultados completos já lidos (ids em ordem, ex. [r1,r2]). Preserve unidades e filtros. Cents são centavos (divida por 100 para reais). " +
     (engine === "sql"
-      ? "SQLite SELECT ou WITH sobre r1, r2 etc. sem ponto e vírgula. Use AS nome para expressões, nomes únicos simples, aspas duplas em colunas com ponto. Dinheiro em reais, use ROUND. Para juntar totais de populações diferentes agregue cada um antes de CROSS JOIN. Para pivot use SUM(CASE WHEN ... THEN ... ELSE 0 END)."
+      ? "SQLite SELECT ou WITH sobre r1, r2 etc. sem ponto e vírgula. Use AS nome para expressões, nomes únicos simples, aspas duplas em colunas com ponto. Use ROUND e 100.0 em divisões. Para juntar totais de populações diferentes agregue cada um antes de CROSS JOIN. Para pivot use SUM(CASE WHEN ... THEN ... ELSE 0 END)."
       : guide)
   );
 }

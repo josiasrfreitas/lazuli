@@ -1,7 +1,7 @@
 // Generalização dos passos de chat-compoe (#424) para as linhas de consultar.
 import type { Cell, Result, Row } from "../chat/contract.js";
 export const guide =
-  'steps é um array JSON em texto, iniciado em ids[0]. Exemplos de passos (use só os necessários): {"op":"filter","column":"vagas","test":"gt","value":0} (eq ne gt gte lt lte in contains), {"op":"sort","column":"vagas","direction":"desc","limit":5}, {"op":"select","columns":["turma"]}, {"op":"distinct","by":["aluno"]}, {"op":"join","right":"r2","by":["turma"]} (rightBy opcional, kind inner ou left, colisões r2_nome), {"op":"group","by":["mes"],"metrics":{"total":"sum:valor","n":"count","pessoas":"distinct:aluno","media":"avg:valor"}} (min max também), {"op":"pivot","by":["turma","dia"],"axis":"mes","metric":"sum:valor"}, {"op":"totals","metrics":{"a":"r1:count","b":"r2:sum:valor"}} (fontes originais independentes, primeiro passo), {"op":"share","column":"total","as":"pct"} (percentual, by opcional), {"op":"diff","column":"fim","base":"inicio","as":"delta"} (variation para %, base @prev para linha anterior após sort).';
+  'steps é um array JSON em texto, iniciado em ids[0]. Exemplos de passos (use só os necessários): {"op":"filter","column":"vagas","test":"gt","value":0} (eq ne gt gte lt lte in contains), {"op":"sort","column":"vagas","direction":"desc","limit":5}, {"op":"select","columns":["turma"]}, {"op":"distinct","by":["aluno"]}, {"op":"join","right":"r2","by":["turma"]} (rightBy opcional, kind inner ou left, colisões r2_nome), {"op":"group","by":["mes"],"metrics":{"total":"sum:valor","n":"count","pessoas":"distinct:aluno","media":"avg:valor"}} (min max também), {"op":"pivot","by":["turma","dia"],"axis":"mes","metric":"sum:valor"}, {"op":"totals","metrics":{"a":"r1:count","b":"r2:sum:valor"}} (fontes originais independentes, primeiro passo), {"op":"share","column":"total","as":"pct"} (percentual, by opcional, base opcional para dividir por outra coluna), {"op":"diff","column":"fim","base":"inicio","as":"delta"} (variation para %, base @prev para linha anterior após sort), {"op":"period","column":"data","unit":"month","as":"mes"} (month YYYY-MM ou weekday MONDAY etc. para datas ISO).';
 type Step = Record<string, any>;
 function check(ok: unknown, hint: string): asserts ok {
   if (!ok) throw Error(hint);
@@ -107,7 +107,8 @@ export function steps(raw: unknown, tables: Result[]) {
       group: "by metrics",
       pivot: "by axis metric",
       totals: "metrics",
-      share: "column by as",
+      share: "column base by as",
+      period: "column unit as",
       diff: "column base by as",
       variation: "column base by as",
     };
@@ -248,17 +249,51 @@ export function steps(raw: unknown, tables: Result[]) {
       names = by.concat(aliases);
       // Return labels separately so that pivot columns are reusable as identifiers.
       for (let j = 0; j < labels.length; j++) descriptions.set(aliases[j]!, String(labels[j]));
+    } else if (op === "period") {
+      columns([c]);
+      const out = s.as ?? s.unit;
+      check(
+        ["month", "weekday"].includes(s.unit) && safe(out) && !names.includes(out),
+        "Use month ou weekday e nome novo em as.",
+      );
+      rows = rows.map((row) => {
+        const v = row[c];
+        if (v == null) return { ...row, [out]: null };
+        check(typeof v === "string" && /^\d{4}-\d{2}-\d{2}/u.test(v), "Use uma data ISO.");
+        const date = v.slice(0, 10);
+        const day = new Date(date);
+        check(
+          Number.isFinite(day.getTime()) && day.toISOString().startsWith(date),
+          "Data inválida. Use uma data ISO.",
+        );
+        return {
+          ...row,
+          [out]:
+            s.unit === "month"
+              ? date.slice(0, 7)
+              : ["SUNDAY", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY"][
+                  day.getUTCDay()
+                ]!,
+        };
+      });
+      names = [...names, out];
     } else if (["share", "diff", "variation"].includes(op)) {
       columns([c]);
       const out = s.as ?? op;
       check(safe(out) && !names.includes(out), "Escolha as com nome novo.");
-      if (op !== "share" && s.base !== "@prev") columns([s.base]);
+      if ((op !== "share" || s.base !== undefined) && s.base !== "@prev") columns([s.base]);
       const by = columns(s.by ?? []);
       const computed = new Map<Row, Cell>();
       for (const group of grouped(rows, by)) {
-        const total = op === "share" ? metric("sum:" + c, names)(group) : null;
+        const total =
+          op === "share" && s.base === undefined ? metric("sum:" + c, names)(group) : null;
         for (const [j, r] of group.entries()) {
-          const base = op === "share" ? total : s.base === "@prev" ? group[j - 1]?.[c] : r[s.base];
+          const base =
+            op === "share" && s.base === undefined
+              ? total
+              : s.base === "@prev"
+                ? group[j - 1]?.[c]
+                : r[s.base];
           computed.set(
             r,
             base == null || r[c] == null || (op !== "diff" && base === 0)
@@ -275,7 +310,7 @@ export function steps(raw: unknown, tables: Result[]) {
       names = [...names, out];
     } else
       throw Error(
-        "Operação desconhecida. Use filter, select, sort, join, group, distinct, totals, pivot, share, diff ou variation.",
+        "Operação desconhecida. Use filter, select, sort, join, period, group, distinct, totals, pivot, share, diff ou variation.",
       );
     check(
       names.length <= 256 && new Set(names).size === names.length,
