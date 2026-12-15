@@ -240,7 +240,7 @@ export function monthMoneyBlock(money: Read<MoneySeries>): Placed {
   const series = money.data;
   if (!series) return unsettled(MONTH_MONEY, money);
   const rows = moneyMonths(series);
-  if (rows.length === 0) return receiptsBlock(money, HOME_MONTHS);
+  if (rows.length === 0) return receiptsBlock(money);
   return {
     id: MONTH_MONEY.id,
     card: <MonthMoney busy={money.busy} rows={rows} series={series} />,

@@ -12,7 +12,7 @@ import {
 } from "../../components/catalog-export-button";
 import copyPt from "../../i18n/pt";
 import { RenderBlocks } from "../catalog-blocks/render-blocks";
-import { InvalidRequest, ResultRefusal, ViewLoading } from "../catalog-blocks/result-states";
+import { InvalidRequest, ResultRefusal } from "../catalog-blocks/result-states";
 import type { Block, ChartBlock, Results } from "../catalog-blocks/spec";
 import { PermissionRefusal } from "./permission-refusal";
 import motion from "./motion.module.css";
@@ -134,14 +134,7 @@ function PendingRead({
   onRetry,
 }: { title: string; aggregate?: Read["data"]["aggregate"] } & ReadProgress): ReactElement {
   if (!streaming) return <ReadFailure onRetry={onRetry} />;
-  return (
-    <>
-      <ChatProgress title={title} aggregate={aggregate} />
-      <div aria-hidden="true">
-        <ViewLoading chartHeight="sm" />
-      </div>
-    </>
-  );
+  return <ChatProgress title={title} aggregate={aggregate} />;
 }
 
 function ReadFailure({

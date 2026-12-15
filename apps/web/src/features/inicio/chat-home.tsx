@@ -12,7 +12,7 @@ import {
 } from "@lazuli/ui/components/alert";
 import { Button } from "@lazuli/ui/components/button";
 import { cn } from "@lazuli/ui/lib/utils";
-import { ArrowUpRight, Eye, EyeOff, SquarePen, TriangleAlert } from "lucide-react";
+import { SquarePen, TriangleAlert } from "lucide-react";
 import { useEffect, useRef, type ReactElement, type ReactNode } from "react";
 
 import { useReachedLimit } from "~/features/chat-usage/chat-notice";
@@ -23,7 +23,7 @@ import type { ChatModelOption } from "../chat-elements/model-select";
 import { PromptInput } from "../chat-elements/prompt-input";
 import { useChatSession } from "../chat-elements/use-chat-session";
 import { HomeTranscript, type AnswerExtras } from "./answer/home-transcript";
-import { moduleLabel, shownRole, suggestionsFor } from "./profile";
+import { Greeting, ModelOptionsLoading, SuggestionList } from "./chat-opening";
 import styles from "./inicio.module.css";
 
 /*
@@ -40,66 +40,6 @@ export type ChatFrameInput = {
   newConversation: ReactNode;
   body: ReactNode;
 };
-
-function SuggestionCard({
-  module,
-  question,
-  onAsk,
-  disabled,
-  editing,
-}: {
-  module: string;
-  question: string;
-  onAsk: (question: string) => void;
-  /** While the chat cannot take a question (not configured, a limit reached). */
-  disabled: boolean;
-  /** Personalizing: the card shows and toggles whether it is kept. */
-  editing?: { kept: boolean; onToggle: () => void } | undefined;
-}): ReactElement {
-  if (editing)
-    return (
-      <button
-        aria-pressed={editing.kept}
-        className={styles.suggestion}
-        data-kept={editing.kept}
-        onClick={editing.onToggle}
-        type="button"
-      >
-        <span className={styles.suggestionModule}>{module}</span>
-        <span className={styles.suggestionQuestion}>{question}</span>
-        {editing.kept ? (
-          <Eye aria-hidden="true" className={cn(styles.suggestionIcon, motion.swap)} key="on" />
-        ) : (
-          <EyeOff aria-hidden="true" className={cn(styles.suggestionIcon, motion.swap)} key="off" />
-        )}
-      </button>
-    );
-  return (
-    <button
-      className={styles.suggestion}
-      disabled={disabled}
-      onClick={() => onAsk(question)}
-      type="button"
-    >
-      <span className={styles.suggestionModule}>{module}</span>
-      <span className={styles.suggestionQuestion}>{question}</span>
-      <ArrowUpRight aria-hidden="true" className={styles.suggestionIcon} />
-    </button>
-  );
-}
-
-export function Greeting({ name }: { name: string }): ReactElement {
-  const first = name.trim().split(/\s+/u)[0];
-  if (!first) return <h2 className={cn(styles.greeting, motion.enter)}>{copyPt.hello2}</h2>;
-  const [before, after] = copyPt.inicioGreetingName.split("{0}");
-  return (
-    <h2 className={cn(styles.greeting, motion.enter)}>
-      {before}
-      <em>{first}</em>
-      {after}
-    </h2>
-  );
-}
 
 export function NotConfigured(): ReactElement {
   return (
@@ -119,53 +59,8 @@ export function NotConfigured(): ReactElement {
 
 type Session = ReturnType<typeof useChatSession>;
 
-function SuggestionList({
-  role,
-  viewAs,
-  disabled,
-  onAsk,
-  hidden,
-  onToggle,
-}: {
-  role: StaffRole;
-  viewAs: ChatViewAsProfile;
-  disabled: boolean;
-  onAsk: (question: string) => void;
-  /** Suggestions the person dismissed (personalization). */
-  hidden: readonly string[];
-  /** Personalizing: every suggestion shows, each toggles whether it is kept. */
-  onToggle?: ((item: string) => void) | undefined;
-}): ReactElement | null {
-  const suggestions = suggestionsFor(shownRole(role, viewAs)).filter(
-    (suggestion) => onToggle !== undefined || !hidden.includes(suggestion.item),
-  );
-  if (suggestions.length === 0) return null;
-  return (
-    <ul
-      aria-label={copyPt.inicioSuggestionsLabel}
-      className={cn(styles.suggestions, motion.stagger)}
-      key={viewAs}
-    >
-      {suggestions.map((suggestion) => (
-        <li key={suggestion.question}>
-          <SuggestionCard
-            disabled={disabled}
-            editing={
-              onToggle
-                ? {
-                    kept: !hidden.includes(suggestion.item),
-                    onToggle: () => onToggle(suggestion.item),
-                  }
-                : undefined
-            }
-            module={moduleLabel(suggestion.module)}
-            onAsk={onAsk}
-            question={suggestion.question}
-          />
-        </li>
-      ))}
-    </ul>
-  );
+function answering({ status }: Session): boolean {
+  return status === "submitted" || status === "streaming";
 }
 
 /** Generous while the conversation is empty; a thin bar once it has begun. */
@@ -178,10 +73,22 @@ function Composer({
   chat: Session;
   blocked: boolean;
   configured: boolean;
-  models: ChatModelOption[];
+  models: ChatModelOption[] | undefined;
 }): ReactElement {
   const { settings, setSettings } = chat;
   const compact = chat.messages.length > 0;
+  let options: ReactElement | undefined;
+  if (models === undefined) options = <ModelOptionsLoading compact={compact} />;
+  else if (configured && models.length > 0)
+    options = (
+      <ModelOptions
+        compact={compact}
+        models={models}
+        onChange={(modelId) => setSettings({ ...settings, modelId })}
+        showPrice={false}
+        value={settings.modelId}
+      />
+    );
   return (
     <div
       className={cn(styles.composer, motion.enter)}
@@ -195,21 +102,11 @@ function Composer({
     >
       <PromptInput
         blocked={blocked}
-        busy={chat.status === "submitted" || chat.status === "streaming"}
+        busy={answering(chat)}
         compact={compact}
         onAsk={chat.ask}
         onStop={() => void chat.stop()}
-        options={
-          configured && models.length > 0 ? (
-            <ModelOptions
-              compact={compact}
-              models={models}
-              onChange={(modelId) => setSettings({ ...settings, modelId })}
-              showPrice={false}
-              value={settings.modelId}
-            />
-          ) : undefined
-        }
+        options={options}
       />
     </div>
   );
@@ -274,7 +171,45 @@ function useSeed(
   }, [seed, setMessages]);
 }
 
+function NewConversation({
+  disabled,
+  onStart,
+}: {
+  disabled: boolean;
+  onStart: () => void;
+}): ReactElement {
+  return (
+    <Button
+      disabled={disabled}
+      onClick={onStart}
+      title={copyPt.inicioNewConversation}
+      size="icon-sm"
+      variant="ghost"
+    >
+      <SquarePen aria-hidden="true" />
+      <span className="sr-only">{copyPt.inicioNewConversation}</span>
+    </Button>
+  );
+}
+
+type ChatGate = {
+  reached: ReturnType<typeof useReachedLimit>;
+  unconfigured: boolean;
+  blocked: boolean;
+};
+
+/** Whether a question can be sent now, and what to say when it cannot. */
+function useChatGate(waiting: boolean, configured: boolean): ChatGate {
+  const reached = useReachedLimit();
+  return {
+    reached,
+    unconfigured: !waiting && !configured,
+    blocked: waiting || reached !== null || !configured,
+  };
+}
+
 export function ChatHome({
+  waiting = false,
   name,
   personId,
   role,
@@ -289,6 +224,8 @@ export function ChatHome({
   companion,
   seedMessages,
 }: {
+  /** The server has not said yet how the chat stands: one can write, not send. */
+  waiting?: boolean;
   name: string;
   personId: string;
   role: StaffRole;
@@ -296,7 +233,8 @@ export function ChatHome({
   viewAs: ChatViewAsProfile;
   configured: boolean;
   defaultModelId: ChatModelId;
-  models: ChatModelOption[];
+  /** Absent while they are still being read: their place is kept. */
+  models: ChatModelOption[] | undefined;
   /** Draws the page frame around the conversation, with the session's own actions. */
   frame: (input: ChatFrameInput) => ReactElement;
   /** "Fixar no Início" and the spreadsheet of each answer. */
@@ -309,37 +247,26 @@ export function ChatHome({
   /** Laboratory only: the conversation to start from (scenario or server-read answers). */
   seedMessages?: ChatUIMessage[] | undefined;
 }): ReactElement {
-  const chat = useChatSession({ defaultModelId, personId, models });
+  const chat = useChatSession({ defaultModelId, personId, models: models ?? [] });
   useSeed(chat.setMessages, seedMessages);
   const empty = chat.messages.length === 0;
-  const reached = useReachedLimit();
-  const blocked = reached !== null || !configured;
+  const { reached, unconfigured, blocked } = useChatGate(waiting, configured);
 
-  const newConversation = (
-    <Button
-      disabled={empty}
-      onClick={() => chat.restart()}
-      title={copyPt.inicioNewConversation}
-      size="icon-sm"
-      variant="ghost"
-    >
-      <SquarePen aria-hidden="true" />
-      <span className="sr-only">{copyPt.inicioNewConversation}</span>
-    </Button>
-  );
+  const newConversation = <NewConversation disabled={empty} onStart={() => chat.restart()} />;
 
   // The composer keeps its place in the tree, so it keeps the focus when the first question turns
   // the empty state into a conversation (the same arrangement as the chat laboratory).
   const body = (
     <div className={styles.chat} data-companion={companion ? true : undefined}>
-      <ChatTop chat={chat} configured={configured} extras={extras} name={name} />
+      <ChatTop chat={chat} configured={!unconfigured} extras={extras} name={name} />
       {reached ? <EnteringLimitNotice reached={reached} /> : null}
-      {configured || empty ? null : <NotConfigured />}
+      {unconfigured && !empty ? <NotConfigured /> : null}
       <Composer blocked={blocked} chat={chat} configured={configured} models={models} />
       {empty ? (
         <div className={styles.emptyBottom}>
           <SuggestionList
-            disabled={blocked || chat.status === "submitted" || chat.status === "streaming"}
+            disabled={blocked || answering(chat)}
+            waiting={waiting}
             hidden={hiddenSuggestions}
             onToggle={onToggleSuggestion}
             onAsk={(question) => {
