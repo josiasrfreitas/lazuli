@@ -65,7 +65,7 @@ export function HomeAudience({ data }: { data: HomeData }): ReactElement {
         )}
       </article>
       <article className={styles.conversion}>
-        <StoryHeading title={copyPt.conversion} href="/analytics?modulo=comercial" />
+        <StoryHeading title={copyPt.conversion} href="/analytics?modulo=captacao" />
         {data.leadConversion ? (
           <LeadConversion data={data.leadConversion} />
         ) : (

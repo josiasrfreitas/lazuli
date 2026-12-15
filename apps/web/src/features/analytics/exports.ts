@@ -91,39 +91,6 @@ export function demandExport(chosen: string | null): CatalogExportRequest {
   };
 }
 
-/** January to the current month in the current year, January to December in a past one. */
-export function monthlyRevenueExport({
-  year,
-  today,
-}: {
-  year: number;
-  today: string;
-}): CatalogExportRequest {
-  const last =
-    year === Number(today.slice(0, YEAR_LENGTH)) ? today.slice(0, MONTH_LENGTH) : `${year}-12`;
-  return {
-    key: "receita_mensal",
-    input: { period: { from: `${year}-01`, to: last } },
-    title: copyPt.analyticsExpectedAndReceivedByMonth,
-    chart: {
-      category: "mes",
-      series: [
-        { column: "previsto", kind: "bar" },
-        { column: "recebido", kind: "line" },
-      ],
-    },
-  };
-}
-
-export function annualRevenueExport(year: number): CatalogExportRequest {
-  return {
-    key: "receita_anual",
-    input: { filters: { ano: String(year) } },
-    title: copyPt.analyticsAnnualChargesAndSettlements,
-    chart: null,
-  };
-}
-
 /** Overdue balance in bars and instalments in a line, by days past due; every year, as today. */
 export function agingExport(): CatalogExportRequest {
   return {
@@ -146,15 +113,6 @@ export function positionExport(): CatalogExportRequest {
     input: {},
     title: copyPt.analyticsReceivablesOverview,
     chart: null,
-  };
-}
-
-export function methodsExport(year: number): CatalogExportRequest {
-  return {
-    key: "meios_pagamento",
-    input: { filters: { ano: String(year) }, sort: { column: "recebido", direction: "desc" } },
-    title: copyPt.analyticsReceiptsByPaymentMethod,
-    chart: { category: "metodo", series: [{ column: "recebido", kind: "bar" }] },
   };
 }
 

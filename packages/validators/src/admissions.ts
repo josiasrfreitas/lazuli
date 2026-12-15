@@ -51,6 +51,8 @@ export const admissionListSchema = z
   .object({
     stageId: z.union([z.string().uuid(), z.literal("unknown")]).optional(),
     queue: z.enum(["regular", "ppt", "unspecified"]).optional(),
+    /** Who arrived on this day or after it, in the school's time. */
+    arrivedFrom: civilDateSchema.optional(),
     search: z.string().trim().max(MAX_NAME).default(""),
     statuses: z
       .array(z.enum(["WAITING", "ENROLLED", "ARCHIVED"]))

@@ -464,6 +464,7 @@ dashboard.pedagogicalIndicators              query     -     yes           yes  
 dashboard.overdueStudents                    query     -     yes           yes    yes          -          -        -                    contracts-receivables
 dashboard.weeklyAttendance                   query     -     yes           yes    yes          yes        -        -                    -
 dashboard.classTickets                       query     -     yes           yes    -            -          -        -                    revenue-totals
+dashboard.leadOrigins                        query     -     yes           yes    yes          yes        -        -                    -
 dashboard.leadPerformance                    query     -     yes           yes    yes          yes        -        -                    -
 dashboard.enrollmentProduction               query     -     yes           yes    yes          yes        -        -                    -
 dashboard.schoolRetention                    query     -     yes           yes    yes          yes        -        -                    -

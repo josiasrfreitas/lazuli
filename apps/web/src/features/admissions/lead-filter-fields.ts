@@ -1,5 +1,5 @@
 import copyPt from "../../i18n/pt";
-import { BookOpen, Gauge, ListOrdered, Megaphone, UsersRound } from "lucide-react";
+import { BookOpen, CalendarDays, Gauge, ListOrdered, Megaphone, UsersRound } from "lucide-react";
 import type { TableFilterField } from "@lazuli/ui";
 import { leadSourceFilterSchema, leadSourceLabels, z } from "@lazuli/validators";
 import { leadInterestLabels, statusLabels } from "./labels";
@@ -26,6 +26,8 @@ export type LeadFilterParams = {
   /** Who waits for a class, by kind of queue; one person counts once, as on the Início. */
   fila: string;
   estagio: string;
+  /** The first day of arrival, as Captação links to its ninety days. */
+  desde: string;
 };
 export const NO_LEAD_FILTERS: LeadFilterParams = {
   situacao: "ALL",
@@ -33,6 +35,7 @@ export const NO_LEAD_FILTERS: LeadFilterParams = {
   origem: "ALL",
   fila: "ALL",
   estagio: "ALL",
+  desde: "",
 };
 
 function sourceLabel(source: LeadSourceFilter): string {
@@ -45,8 +48,10 @@ export function leadFilterInput(params: LeadFilterParams): {
   sources: LeadSourceFilter[];
   queue?: Queue;
   stageId?: string;
+  arrivedFrom?: string;
 } {
   const queue = queues.find((value) => value === params.fila);
+  const arrivedFrom = z.string().date().safeParse(params.desde);
   const stage = stageIdSchema.safeParse(params.estagio);
   return {
     statuses: statuses.filter((value) => params.situacao.split(",").includes(value)),
@@ -54,6 +59,7 @@ export function leadFilterInput(params: LeadFilterParams): {
     sources: sources.filter((value) => params.origem.split(",").includes(value)),
     ...(queue ? { queue } : {}),
     ...(stage.success ? { stageId: stage.data } : {}),
+    ...(arrivedFrom.success ? { arrivedFrom: arrivedFrom.data } : {}),
   };
 }
 export function leadFilterFields(
@@ -123,6 +129,16 @@ export function leadFilterFields(
       selected: selected.stageId ? [selected.stageId] : [],
       onChange: (values) => change({ estagio: values.at(-1) ?? "ALL" }),
       onClear: () => change({ estagio: "ALL" }),
+    },
+    {
+      id: "desde",
+      label: copyPt.blocksArrivedFrom,
+      kind: "period",
+      icon: CalendarDays,
+      from: selected.arrivedFrom ?? "",
+      to: "",
+      onChange: (from) => change({ desde: from }),
+      onClear: () => change({ desde: "" }),
     },
   ];
 }

@@ -32,9 +32,11 @@ void describe("command palette by profile", () => {
     assert.deepEqual(pageHrefs("ADMIN"), [
       "/",
       "/analytics",
-      "/analytics?modulo=pedagogico",
       "/analytics?modulo=financeiro",
-      "/analytics?modulo=comercial",
+      "/analytics?modulo=alunos",
+      "/analytics?modulo=turmas",
+      "/analytics?modulo=captacao",
+      "/analytics?modulo=aula",
       "/alunos",
       "/professores",
       "/turmas",
@@ -103,11 +105,11 @@ void describe("command palette by profile", () => {
   });
 });
 
-void it("opens the single Analytics and each module by its former name", () => {
+void it("opens the single Analytics and each section by its name", () => {
   const names = new Map(pageCommands("ADMIN").map((item) => [item.href, item.title]));
   assert.equal(names.get("/analytics"), "Analytics");
-  assert.equal(names.get("/analytics?modulo=pedagogico"), "Analytics pedagógicos");
-  assert.equal(names.get("/analytics?modulo=comercial"), "Analytics comercial");
+  assert.equal(names.get("/analytics?modulo=alunos"), "Análise de alunos");
+  assert.equal(names.get("/analytics?modulo=captacao"), "Análise de captação");
   assert.equal(names.get("/analytics?modulo=financeiro"), "Analytics financeiro");
   for (const former of ["/pedagogico/analytics", "/comercial/analytics", "/financeiro"])
     assert.equal(names.has(former), false, former);

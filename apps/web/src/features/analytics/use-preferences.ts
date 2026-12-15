@@ -2,10 +2,10 @@
 
 import { useCallback, useEffect, useState } from "react";
 
-import { parsePreferences, preferencesKey, type AnalyticsPreferences } from "./layout";
+import { parsePreferences, preferencesKey, type AnalyticsPreferences } from "./preferences";
 
 /*
- * The last module and each module's card layout, per person, in this browser's local storage.
+ * The last section and the period of each one, per person, in this browser's local storage.
  * Read after mounting, so the server render and the first client render agree; `null` until then.
  * Storage failures (a private window, a full quota) fall back to the defaults silently. Moving
  * this to the server is a separate decision: nothing else would change but this hook.

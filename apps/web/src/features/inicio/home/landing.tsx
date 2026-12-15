@@ -95,7 +95,7 @@ function ViewSwitch({
       <SegmentedControlItem
         value="indicators"
         nativeButton={false}
-        render={<Link href="/analytics?modulo=pedagogico&secao=indicadores" />}
+        render={<Link href="/analytics" />}
       >
         {copyPt.indicators}
       </SegmentedControlItem>

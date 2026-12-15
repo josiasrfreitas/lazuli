@@ -3,30 +3,33 @@ import { hasCapability, isAdministrativeRole } from "@lazuli/auth/capabilities";
 import type { StaffRole } from "@lazuli/auth/roles";
 
 /*
- * The modules of the single Analytics page (issue #365) and who may open each one. The page, the
+ * The sections of the single Analytics page (issue #365) and who may open each one. The page, the
  * command palette and the redirects of the former pages all read this file.
  *
- * - Pedagógico and Comercial open to every administrative profile, as `/pedagogico/analytics` and
- *   `/comercial/analytics` did. Their procedures narrow the parts that need a capability (the
- *   teacher cut, the contract closings), and the module bodies leave those parts out.
- * - Dinheiro (`financeiro`) opens to a profile holding school-level billing (`revenue-totals`):
- *   every block of it is a total of the school. One payer's debt stays in Recebíveis.
+ * - Dinheiro (`financeiro`) comes first, for a profile holding school-level billing
+ *   (`revenue-totals`): every block of it is a total of the school. One payer's debt stays in
+ *   Recebíveis.
+ * - The others count people and classes, and open to every administrative profile.
  */
 
-export const ANALYTICS_MODULES = ["pedagogico", "financeiro", "comercial"] as const;
+export const ANALYTICS_MODULES = ["financeiro", "alunos", "turmas", "captacao", "aula"] as const;
 export type AnalyticsModule = (typeof ANALYTICS_MODULES)[number];
 
 export const MODULE_LABEL: Record<AnalyticsModule, string> = {
-  pedagogico: copyPt.academics,
   financeiro: copyPt.analyticsMoney,
-  comercial: copyPt.sales,
+  alunos: copyPt.analyticsStudents,
+  turmas: copyPt.analyticsPlaces,
+  captacao: copyPt.blocksLeads,
+  aula: copyPt.analyticsClassroom,
 };
 
-/** The module's former page title: what the command palette and assistive text call it. */
+/** What the command palette and the tab's tooltip call the section, away from the page's title. */
 export const MODULE_TITLE: Record<AnalyticsModule, string> = {
-  pedagogico: copyPt.academicAnalytics,
   financeiro: copyPt.financialAnalytics,
-  comercial: copyPt.commercialAnalytics,
+  alunos: copyPt.analyticsStudentsTitle,
+  turmas: copyPt.analyticsPlacesTitle,
+  captacao: copyPt.analyticsLeadsTitle,
+  aula: copyPt.analyticsClassroomTitle,
 };
 
 /** Whether `role` may open `module`; teachers keep their own analytics under `/professor`. */
@@ -43,6 +46,20 @@ export function modulesFor(role: StaffRole): AnalyticsModule[] {
 
 export function isAnalyticsModule(value: string | null | undefined): value is AnalyticsModule {
   return ANALYTICS_MODULES.some((module) => module === value);
+}
+
+/** Where the subjects of the former Pedagógico are now; its others are about the classroom. */
+const FORMER_SUBJECTS: Readonly<Record<string, AnalyticsModule>> = {
+  permanencia: "alunos",
+  espera: "turmas",
+};
+
+/** The section an address asks for, with the names the former three modules had. */
+export function requestedModule(search: Pick<URLSearchParams, "get">): string | null {
+  const requested = search.get("modulo");
+  if (requested === "comercial") return "captacao";
+  if (requested !== "pedagogico") return requested;
+  return FORMER_SUBJECTS[search.get("secao") ?? ""] ?? "aula";
 }
 
 /**
@@ -68,27 +85,21 @@ export function analyticsHref(module: AnalyticsModule): string {
   return `/analytics?modulo=${module}`;
 }
 
-/** The former pages, now redirected to their module. */
+/** The former pages, now redirected to the section that took their place. */
 export const LEGACY_ANALYTICS_PAGES = {
   "/pedagogico/analytics": "pedagogico",
   "/financeiro": "financeiro",
   "/comercial/analytics": "comercial",
-} as const satisfies Record<string, AnalyticsModule>;
+} as const;
 
 export type LegacyAnalyticsPage = keyof typeof LEGACY_ANALYTICS_PAGES;
 
 type SearchParams = Readonly<Record<string, string | string[] | undefined>>;
 
-/**
- * Where a former page now lives: `/analytics` with its module, keeping every parameter it was
- * opened with (`secao`, `demo`, `periodo`, `ano`) so a saved link opens the same subject.
- */
+/** Where a former page now lives; its subject (`secao`) says which section answers it. */
 export function legacyAnalyticsHref(page: LegacyAnalyticsPage, search: SearchParams): string {
-  const params = new URLSearchParams();
-  params.set("modulo", LEGACY_ANALYTICS_PAGES[page]);
-  for (const [key, value] of Object.entries(search)) {
-    if (key === "modulo" || value === undefined) continue;
-    for (const item of Array.isArray(value) ? value : [value]) params.append(key, item);
-  }
-  return `/analytics?${params.toString()}`;
+  const subject = search.secao;
+  const params = new URLSearchParams({ modulo: LEGACY_ANALYTICS_PAGES[page] });
+  if (typeof subject === "string") params.set("secao", subject);
+  return `/analytics?modulo=${requestedModule(params)}`;
 }

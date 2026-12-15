@@ -7,6 +7,7 @@ import { ROLE_CAPABILITIES } from "@lazuli/auth/capabilities";
 import type { StaffRole } from "@lazuli/auth/roles";
 
 import { analyticsCardsFor } from "../../src/features/analytics/card-catalog.js";
+import { ANALYTICS_MODULES } from "../../src/features/analytics/modules.js";
 import {
   axisDomain,
   categoryOrder,
@@ -74,7 +75,7 @@ void describe("what each profile opens to", () => {
     for (const role of ROLES) {
       assert.deepEqual(
         offeredPinnable(role).map((view) => view.id),
-        [...analyticsCardsFor(role, "pedagogico"), ...analyticsCardsFor(role, "financeiro")].map(
+        ANALYTICS_MODULES.flatMap((module) => analyticsCardsFor(role, module)).map(
           (view) => view.id,
         ),
         role,

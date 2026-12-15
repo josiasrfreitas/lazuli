@@ -5,10 +5,9 @@ import type { StaffRole } from "@lazuli/auth/roles";
 import type { AnalyticsModule } from "./modules";
 
 /*
- * The cards a module of the Analytics page offers above its detailed analysis (issue #365): what
- * the person may show, hide, reorder and widen. This file is metadata only, so tests and other
- * features (the Início pins) can read it without loading a chart; `registry.tsx` adds the
- * component that draws each card.
+ * The cards a person may pin to their Início, under the blocks every profile gets (issue #365).
+ * This file is metadata only, so tests and other features can read it without loading a chart;
+ * `registry.tsx` adds the component that draws each card.
  *
  * Every card reads a procedure the application already showed, so its numbers are the existing
  * screens' numbers. The spreadsheet of a card runs the catalog item that mirrors that procedure
@@ -46,7 +45,7 @@ export type AnalyticsCardMeta = {
 export const ANALYTICS_CARDS: readonly AnalyticsCardMeta[] = [
   {
     id: "pedagogico.indicadores",
-    module: "pedagogico",
+    module: "aula",
     title: copyPt.analyticsCardIndicatorsTitle,
     description: copyPt.analyticsCardIndicatorsDescription,
     requires: [],
@@ -57,7 +56,7 @@ export const ANALYTICS_CARDS: readonly AnalyticsCardMeta[] = [
   },
   {
     id: "pedagogico.permanencia",
-    module: "pedagogico",
+    module: "alunos",
     title: copyPt.retention,
     description: copyPt.analyticsCardRetentionDescription,
     requires: [],
@@ -68,7 +67,7 @@ export const ANALYTICS_CARDS: readonly AnalyticsCardMeta[] = [
   },
   {
     id: "pedagogico.espera",
-    module: "pedagogico",
+    module: "turmas",
     title: copyPt.waitAndPpt,
     description: copyPt.analyticsCardDemandDescription,
     requires: [],
@@ -79,7 +78,7 @@ export const ANALYTICS_CARDS: readonly AnalyticsCardMeta[] = [
   },
   {
     id: "pedagogico.composicao",
-    module: "pedagogico",
+    module: "aula",
     title: copyPt.scoreComposition,
     description: copyPt.analyticsCardScoreDescription,
     requires: [],

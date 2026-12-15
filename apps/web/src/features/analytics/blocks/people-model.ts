@@ -76,3 +76,57 @@ export function placeRows(
 export function sumOf<Row>(rows: readonly Row[], value: (row: Row) => number): number {
   return rows.reduce((sum, row) => sum + value(row), 0);
 }
+
+type SeatedClass = { id: string; name: string; occupancy: number; capacity: number };
+export type OpenClass = SeatedClass & { free: number; filled: number };
+
+const HALF = 0.5;
+
+/**
+ * The classes with room, the emptiest first: how full each one is, how many seats the school could
+ * still give and how many classes have half of their seats or fewer taken.
+ */
+export function openClasses(classes: readonly SeatedClass[]): {
+  rows: OpenClass[];
+  free: number;
+  halfEmpty: number;
+} {
+  const rows = classes
+    .map((group) => ({
+      ...group,
+      free: Math.max(group.capacity - group.occupancy, 0),
+      filled: group.capacity > 0 ? group.occupancy / group.capacity : 1,
+    }))
+    .filter((group) => group.free > 0)
+    .toSorted(
+      (a, b) =>
+        a.filled - b.filled ||
+        b.free - a.free ||
+        a.name.localeCompare(b.name, "pt-BR", { numeric: true }),
+    );
+  return {
+    rows,
+    free: sumOf(rows, (row) => row.free),
+    halfEmpty: rows.filter((row) => row.filled <= HALF).length,
+  };
+}
+
+type Week = { week: string; present: number; marked: number };
+
+/** The share of present marks in each week, every group together. */
+export function weeklyPresence(rows: readonly Week[]): (Week & { share: number })[] {
+  const weeks = new Map<string, Week>();
+  for (const { week, present, marked } of rows) {
+    const sum = weeks.get(week) ?? { week, present: 0, marked: 0 };
+    weeks.set(week, { week, present: sum.present + present, marked: sum.marked + marked });
+  }
+  return [...weeks.values()]
+    .filter((entry) => entry.marked > 0)
+    .map((entry) => ({ ...entry, share: entry.present / entry.marked }))
+    .toSorted((a, b) => a.week.localeCompare(b.week));
+}
+
+/** A drawing of the classroom needs records of at least half of the students behind it. */
+export function enoughRecords({ covered, base }: { covered: number; base: number }): boolean {
+  return base > 0 && covered / base >= HALF;
+}

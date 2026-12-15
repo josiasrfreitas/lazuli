@@ -1,6 +1,7 @@
 "use client";
 
 import { cn } from "@lazuli/ui/lib/utils";
+import Link from "next/link";
 import type { ReactElement } from "react";
 
 import motion from "../../../catalog-blocks/motion.module.css";
@@ -36,11 +37,14 @@ function Part({ segment, from, to }: { segment: Segment; from: number; to: numbe
 export function StackBar({
   segments,
   size = "row",
+  max,
 }: {
   segments: readonly Segment[];
   size?: "lead" | "row";
+  /** What a full bar is worth; the bar's own total otherwise. */
+  max?: number | undefined;
 }): ReactElement {
-  const total = segments.reduce((sum, segment) => sum + segment.value, 0);
+  const total = max ?? segments.reduce((sum, segment) => sum + segment.value, 0);
   const ends = segments.map(
     (_, index) =>
       (segments.slice(0, index + 1).reduce((sum, segment) => sum + segment.value, 0) /
@@ -61,14 +65,24 @@ export function StackBar({
   );
 }
 
-export type StackRow = { key: string; label: string; value: string; segments: Segment[] };
+export type StackRow = {
+  key: string;
+  label: string;
+  value: string;
+  segments: Segment[];
+  /** The list that holds the row. */
+  href?: string | undefined;
+};
 
 export function StackRows({
   rows,
   label,
+  max,
 }: {
   rows: readonly StackRow[];
   label: string;
+  /** Draws the rows on one scale, so a longer bar is a larger group. */
+  max?: number;
 }): ReactElement {
   return (
     <ul aria-label={label} className={cn(styles.ranks, motion.stagger)} data-flow="columns">
@@ -76,7 +90,7 @@ export function StackRows({
         <li key={row.key}>
           <div className={styles.rank}>
             <span className={styles.rankLabel} title={row.label}>
-              {row.label}
+              {row.href ? <Link href={row.href}>{row.label}</Link> : row.label}
             </span>
             <span className={styles.stackValue}>{row.value}</span>
             <span className={styles.srOnly}>
@@ -84,7 +98,7 @@ export function StackRows({
                 .map((segment) => `${segment.label}: ${segment.value.toLocaleString("pt-BR")}`)
                 .join(", ")}
             </span>
-            <StackBar segments={row.segments} />
+            <StackBar max={max} segments={row.segments} />
           </div>
         </li>
       ))}

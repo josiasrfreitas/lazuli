@@ -32,6 +32,7 @@ export function AdmissionsPage(): ReactElement {
     origem: parseAsString.withDefault("ALL"),
     fila: parseAsString.withDefault("ALL"),
     estagio: parseAsString.withDefault("ALL"),
+    desde: parseAsString.withDefault(""),
   });
   const pagination = useUrlPagination(studentPaginationPolicy);
   const input = {
@@ -61,7 +62,8 @@ export function AdmissionsPage(): ReactElement {
           params.situacao !== "ALL" ||
           params.origem !== "ALL" ||
           params.fila !== "ALL" ||
-          params.estagio !== "ALL"
+          params.estagio !== "ALL" ||
+          params.desde !== ""
         }
         controls={
           <div className="flex flex-wrap items-center gap-2">

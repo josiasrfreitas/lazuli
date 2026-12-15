@@ -30,7 +30,7 @@ void describe("Início suggestions per profile", () => {
   void it("gives Administração every suggestion, pedagogical and financial", () => {
     for (const role of ["SYSTEM_ADMIN", "ADMIN"] as const) {
       assert.equal(suggestionsFor(role).length, 4);
-      assert.deepEqual(modules(role), ["pedagogico", "financeiro"]);
+      assert.deepEqual(modules(role), ["aula", "financeiro"]);
     }
   });
 
@@ -43,7 +43,7 @@ void describe("Início suggestions per profile", () => {
   });
 
   void it("gives Secretaria no financial suggestion at all", () => {
-    assert.deepEqual(modules("SECRETARY"), ["pedagogico"]);
+    assert.deepEqual(modules("SECRETARY"), ["aula"]);
     assert.ok(suggestionsFor("SECRETARY").every((item) => item.requires === null));
   });
 });

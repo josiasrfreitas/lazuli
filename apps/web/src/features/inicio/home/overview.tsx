@@ -3,6 +3,8 @@
 import type { ReactElement } from "react";
 
 import copyPt from "../../../i18n/pt";
+import { useOpenClassesBlock } from "../../analytics/blocks/classes-block";
+import { useLeadsBlock } from "../../analytics/blocks/leads-block";
 import { BlockGrid } from "../../analytics/blocks/block";
 import { useOverdueBlock } from "../../analytics/blocks/balance-blocks";
 import { HOME_MONTHS, monthMoneyBlock } from "../../analytics/blocks/money-blocks";
@@ -25,9 +27,9 @@ import styles from "./overview.module.css";
  * pins comes under the blocks and never moves them.
  */
 
-/** Stages drawn: two columns under the money, one tall column where the block is half the page. */
+/** Stages drawn: two columns where the block is wide, one where it is half of the page. */
 const STAGES_WIDE = 6;
-const STAGES_TALL = 9;
+const STAGES_HALF = 5;
 
 function AdministrationBlocks({ today }: { today: string }): ReactElement {
   const money = useMoneySeries(HOME_MONTHS);
@@ -45,10 +47,25 @@ function AdministrationBlocks({ today }: { today: string }): ReactElement {
   );
 }
 
-function PeopleBlocks(): ReactElement {
-  const reenrollment = useReenrollmentBlock({ limit: STAGES_TALL });
-  const places = usePlacesBlock({ limit: STAGES_TALL });
-  return <BlockGrid fill rows={[{ blocks: [reenrollment, places] }]} />;
+/** Coordination: the classes that do not fill, beside who waits for one. */
+function CoordinationBlocks(): ReactElement {
+  const reenrollment = useReenrollmentBlock({ limit: STAGES_WIDE });
+  const places = usePlacesBlock({ limit: STAGES_HALF });
+  const classes = useOpenClassesBlock({ limit: STAGES_HALF });
+  return <BlockGrid fill rows={[{ blocks: [reenrollment] }, { blocks: [places, classes] }]} />;
+}
+
+/** The office: where the people who arrive come from, beside who waits for a class. */
+function OfficeBlocks(): ReactElement {
+  const reenrollment = useReenrollmentBlock({ limit: STAGES_WIDE });
+  const places = usePlacesBlock({ limit: STAGES_HALF });
+  const leads = useLeadsBlock();
+  return <BlockGrid fill rows={[{ blocks: [reenrollment] }, { blocks: [places, leads] }]} />;
+}
+
+function RoleBlocks({ role, today }: { role: HomeKit["role"]; today: string }): ReactElement {
+  if (readsSchoolMoney(role)) return <AdministrationBlocks today={today} />;
+  return role === "COORDINATOR" ? <CoordinationBlocks /> : <OfficeBlocks />;
 }
 
 export function Overview({ kit }: { kit: HomeKit }): ReactElement {
@@ -59,11 +76,7 @@ export function Overview({ kit }: { kit: HomeKit }): ReactElement {
         {kit.bar}
         <div className={styles.columns}>
           <div className={styles.main}>
-            {readsSchoolMoney(kit.role) ? (
-              <AdministrationBlocks today={kit.pinContext.today} />
-            ) : (
-              <PeopleBlocks />
-            )}
+            <RoleBlocks role={kit.role} today={kit.pinContext.today} />
             {pinned ? (
               <section aria-labelledby="inicio-fixados" className={styles.pinned}>
                 <SectionHeading id="inicio-fixados" title={copyPt.homePinnedByYou} />

@@ -71,13 +71,19 @@ function RowBody({ row, max }: { row: RankRow; max: number }): ReactNode {
 export function RankBars({
   rows,
   label,
+  max: end,
+  flow,
 }: {
   rows: readonly RankRow[];
   label: string;
+  /** The size of a full bar, where the value has one; the largest row otherwise. */
+  max?: number;
+  /** Long lists use two columns where there is room. */
+  flow?: "columns";
 }): ReactElement {
-  const max = Math.max(...rows.map((row) => row.size), 0);
+  const max = end ?? Math.max(...rows.map((row) => row.size), 0);
   return (
-    <ul aria-label={label} className={cn(styles.ranks, motion.stagger)}>
+    <ul aria-label={label} className={cn(styles.ranks, motion.stagger)} data-flow={flow}>
       {rows.map((row) => (
         <li key={row.key}>
           {row.href ? (

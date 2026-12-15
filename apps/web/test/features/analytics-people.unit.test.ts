@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { campaignRows, placeRows } from "../../src/features/analytics/blocks/people-model.js";
+import {
+  campaignRows,
+  enoughRecords,
+  openClasses,
+  placeRows,
+  weeklyPresence,
+} from "../../src/features/analytics/blocks/people-model.js";
 
 const stage = (
   label: string,
@@ -67,5 +73,42 @@ void describe("espera e vagas", () => {
       { id: "a", label: "A1", waiting: 2, seats: 4 },
       { id: "d", label: "B2", waiting: 0, seats: 6 },
     ]);
+  });
+});
+
+void describe("classes and classroom", () => {
+  void it("puts the emptiest class first and leaves the full ones out", () => {
+    const { rows, free, halfEmpty } = openClasses([
+      { id: "full", name: "Full", occupancy: 10, capacity: 10 },
+      { id: "over", name: "Over", occupancy: 11, capacity: 10 },
+      { id: "half", name: "Half", occupancy: 5, capacity: 10 },
+      { id: "empty", name: "Empty", occupancy: 1, capacity: 8 },
+      { id: "almost", name: "Almost", occupancy: 9, capacity: 10 },
+    ]);
+    assert.deepEqual(
+      rows.map((row) => row.id),
+      ["empty", "half", "almost"],
+    );
+    assert.equal(free, 13);
+    assert.equal(halfEmpty, 2);
+  });
+
+  void it("weighs each week by its marks, every group together", () => {
+    const weeks = weeklyPresence([
+      { week: "2026-03-09", present: 9, marked: 10 },
+      { week: "2026-03-02", present: 1, marked: 2 },
+      { week: "2026-03-02", present: 7, marked: 8 },
+      { week: "2026-03-16", present: 0, marked: 0 },
+    ]);
+    assert.deepEqual(weeks, [
+      { week: "2026-03-02", present: 8, marked: 10, share: 0.8 },
+      { week: "2026-03-09", present: 9, marked: 10, share: 0.9 },
+    ]);
+  });
+
+  void it("draws the classroom only with records of at least half of the students", () => {
+    assert.equal(enoughRecords({ covered: 49, base: 100 }), false);
+    assert.equal(enoughRecords({ covered: 50, base: 100 }), true);
+    assert.equal(enoughRecords({ covered: 0, base: 0 }), false);
   });
 });
