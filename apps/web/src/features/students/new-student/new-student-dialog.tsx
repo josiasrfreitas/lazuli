@@ -8,7 +8,7 @@ import { showMobileUploadHint } from "~/features/student-documents/mobile-upload
 import { toDateOnlySaoPaulo } from "~/lib/format";
 import { hasMeaningfulInput } from "~/features/shared/discard-guard";
 import { dateOnly } from "~/features/class-organization/shared";
-import { EnrollmentDialogView } from "./new-student-view";
+import { EnrollmentDialogView } from "./modal/enrollment-modal";
 import {
   useEnrollmentIdentity,
   useEnrollmentFlow,
@@ -28,7 +28,7 @@ import { useEnrollmentPersistence, type EnrollmentPersistence } from "./new-stud
 import { createRequestSave } from "./new-student-request-save";
 import { intakeStepCompletion } from "./new-student-completion";
 
-export type IntakeStep = "student" | "address" | "pedagogy" | "contract" | "material";
+export type IntakeStep = "student" | "address" | "pedagogy" | "contract" | "material" | "review";
 const MOBILE_HINT_DELAY_MS = 2500;
 
 export type NewStudentDialogProps = {
@@ -95,7 +95,7 @@ function useEnrollmentController(props: NewStudentDialogProps): EnrollmentModel 
     identity.entryPeriod === "NEXT" && nextPeriodStart ? dateOnly(nextPeriodStart) : undefined;
   const contractData = useEnrollmentContract(flow, contractStart);
   useEffect(() => {
-    if (existingSources.existingContract && (flow.step === "contract" || flow.step === "material"))
+    if (existingSources.existingContract && (flow.step === "contract" || flow.step === "review"))
       flow.setStep("pedagogy");
   }, [existingSources.existingContract, flow.step, flow.setStep]);
   const navigation = createEnrollmentNavigation({

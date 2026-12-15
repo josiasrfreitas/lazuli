@@ -4,7 +4,6 @@ import { validateDados } from "./reducer";
 import type { ClassSources } from "./new-student-sources";
 import type { EnrollmentIdentity, EnrollmentFlow } from "./new-student-state";
 import type { EnrollmentDocuments } from "~/features/student-documents/use-enrollment-documents";
-import { intakeStepCompletion } from "./new-student-completion";
 
 export type EnrollmentNavigation = {
   clearLead: () => void;
@@ -98,17 +97,9 @@ export function createEnrollmentNavigation(context: NavigationContext): Enrollme
     if (captureBlocksAdvance(documents, flow)) return;
     if (identity.addressPending) return;
     flow.setError("");
-    if (flow.step === "student") {
-      const completion = intakeStepCompletion({
-        documents,
-        fields: identity.state.fields,
-        today,
-        existingStudentId: context.existingStudentId,
-      });
-      flow.setStep(context.existingStudentId && completion.address ? "pedagogy" : "address");
-    } else if (flow.step === "address") flow.setStep("pedagogy");
+    if (flow.step === "student") flow.setStep("pedagogy");
     else {
-      flow.setStep("contract");
+      flow.setStep(flow.step === "contract" ? "review" : "contract");
       flow.setVisitedContract(true);
     }
   };

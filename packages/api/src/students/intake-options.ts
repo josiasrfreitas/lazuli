@@ -35,6 +35,8 @@ type IntakeOptionsResult = {
     slots: Array<ReturnType<typeof databaseSlotToCandidate>>;
     enrolled: number;
     capacity: number;
+    /** Tells apart two classes with the same stage, schedule and teacher. */
+    startDate: Date | null;
   }>;
   meetings: Array<Pick<Meeting, "classId" | "date" | "startTime" | "endTime">>;
 };
@@ -124,6 +126,7 @@ function currentClassOption(
     slots: row.scheduleSlots.map((slot) => databaseSlotToCandidate(slot)),
     enrolled: row._count.enrollments,
     capacity: row.capacity,
+    startDate: row.startDate,
   };
 }
 
@@ -163,6 +166,7 @@ async function futureIntakeClasses(
     slots: readSlots(plan.slots),
     enrolled: plan._count.placements,
     capacity: plan.class?.capacity ?? plan.sourceClass?.capacity ?? 0,
+    startDate: plan.startsOn,
   }));
 }
 

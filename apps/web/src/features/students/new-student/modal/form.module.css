@@ -1,0 +1,371 @@
+/*
+ * One grid for every section: twelve tracks, four visual columns. The canvas is the container, so
+ * the same section fits the wide modal, the full screen and half of the page.
+ */
+.canvas {
+  container-type: inline-size;
+  display: grid;
+  align-content: start;
+  gap: var(--apart);
+  min-width: 0;
+}
+
+.section {
+  gap: 0.75rem;
+}
+
+.section {
+  display: grid;
+  gap: var(--row);
+  min-width: 0;
+}
+
+.labelled {
+  display: grid;
+  align-content: start;
+  gap: var(--near);
+}
+
+/* A group that folds. Its distance to the rows lives inside, so it closes together with them. */
+.section[data-fold] {
+  gap: 0;
+}
+
+.body {
+  display: grid;
+  gap: var(--row);
+  padding: 0.5rem 0 1px;
+}
+
+.toggle {
+  display: flex;
+  min-width: 0;
+  min-height: 1.75rem;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 0.625rem;
+  border-radius: var(--radius-md);
+  margin-inline: -0.5rem;
+  padding-inline: 0.5rem;
+  cursor: pointer;
+  text-align: left;
+  transition: background-color var(--lz-duration-fast) var(--lz-ease-standard);
+}
+
+.section[data-fold="closed"] .toggle {
+  flex: 1;
+}
+
+.toggle:hover {
+  background: var(--row-hover);
+}
+
+.toggle:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+.toggle > svg {
+  flex-shrink: 0;
+  color: var(--muted-foreground);
+  transition: rotate var(--lz-duration-base) var(--lz-ease-standard);
+}
+
+.toggle[aria-expanded="true"] > svg {
+  rotate: 180deg;
+}
+
+/* The text of a quiet button alone on its line starts where the rest of the column starts. */
+.flushStart {
+  margin-left: -0.75rem;
+  justify-self: start;
+}
+
+.note {
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-caption);
+  font-weight: 400;
+}
+
+.gist {
+  overflow: hidden;
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-control);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Closed, what was agreed is the content of the line: it reads as a value. */
+.section[data-fold="closed"] .gist {
+  flex: 1;
+  color: var(--foreground);
+}
+
+.section[data-fold="closed"] .title {
+  min-width: 6.5rem;
+}
+
+.head {
+  display: flex;
+  min-height: 1.75rem;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+
+.title {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  color: var(--heading);
+  font-size: var(--lz-text-h3);
+  font-weight: 600;
+  line-height: var(--lz-leading-h3);
+}
+
+.row {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  align-items: start;
+  gap: var(--row) 1rem;
+}
+
+.s1 {
+  grid-column: span 1;
+}
+.s2 {
+  grid-column: span 2;
+}
+.s3 {
+  grid-column: span 3;
+}
+.s4 {
+  grid-column: span 4;
+}
+.s5 {
+  grid-column: span 5;
+}
+.s6 {
+  grid-column: span 6;
+}
+.s7 {
+  grid-column: span 7;
+}
+.s9 {
+  grid-column: span 9;
+}
+.s12 {
+  grid-column: 1 / -1;
+}
+
+.suffix {
+  position: relative;
+}
+
+.suffix > span {
+  position: absolute;
+  inset: 0 0.75rem 0 auto;
+  display: grid;
+  place-items: center;
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-control);
+  pointer-events: none;
+}
+
+.fill {
+  width: 100%;
+}
+
+/* A person: the name on its line, then birth, CPF, RG, phone and e-mail on the next one. */
+.people > :last-child {
+  grid-column: span 4;
+}
+
+/* Facts in one line: who pays, the linked lead, what a rule means now. */
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 1.25rem;
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-control);
+  line-height: 1.5;
+}
+
+/* Who pays, already registered: the name and its papers, with the one action at the end. */
+.payer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.125rem 1rem;
+  font-size: var(--lz-text-control);
+  line-height: 1.5;
+}
+
+.payer > strong {
+  font-weight: 600;
+}
+
+.payer > span {
+  grid-column: 1;
+  color: var(--muted-foreground);
+}
+
+.payer > span > span {
+  display: inline-block;
+  margin-right: 1.25rem;
+}
+
+.payer > button {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+}
+
+.facts strong {
+  color: var(--foreground);
+  font-weight: 600;
+}
+
+/* A quiet action at the end of a line: its text closes on the same edge as the fields. */
+.flush {
+  margin-right: -0.75rem;
+}
+
+/* Pedagogical choices: one line of controls, then the classes. */
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 1rem 1.5rem;
+}
+
+.filters {
+  /* The stage search is a shared field of the small size; here it follows the others. */
+  --lz-control-sm: var(--lz-control-md);
+}
+
+.filters > * {
+  width: auto;
+}
+
+.filters > .stage {
+  width: 15rem;
+}
+
+.filters > .grow {
+  flex: 1 1 12rem;
+  max-width: 20rem;
+}
+
+.notice {
+  /* The secondary button is as grey as this surface: here it takes the tone of the page sheet. */
+  --secondary: var(--card);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1rem;
+  border-radius: var(--radius-lg);
+  background: var(--muted);
+  padding: 1rem 1.25rem;
+  font-size: var(--lz-text-control);
+  line-height: 1.5;
+}
+
+.notice > svg {
+  flex-shrink: 0;
+  color: var(--interactive);
+}
+
+.notice > div {
+  flex: 1 1 18rem;
+  min-width: 0;
+}
+
+.notice strong {
+  display: block;
+  font-weight: 600;
+}
+
+.notice p {
+  max-width: 70ch;
+  color: var(--muted-foreground);
+}
+
+/* Beside the rail: the five filters still share one line. */
+@container (max-width: 68rem) {
+  .filters {
+    column-gap: 1rem;
+  }
+
+  .filters > .stage {
+    width: 11.5rem;
+  }
+
+  .filters > .grow {
+    flex-basis: 10rem;
+  }
+}
+
+/* Half of the page: the book keeps one line, its date and method go to the next. */
+@container (max-width: 50rem) {
+  .people > * {
+    grid-column: span 4;
+  }
+
+  .people > :last-child {
+    grid-column: span 8;
+  }
+
+  .people[data-without-birth] > :last-child {
+    grid-column: 1 / -1;
+  }
+}
+
+/* Half of a short notebook: the scholarship needs the second line for its three options. */
+@container (min-width: 30.01rem) and (max-width: 36rem) {
+  .row:has(> .s5) > * {
+    grid-column: span 4;
+  }
+
+  .row:has(> .s5) > :first-child,
+  .row > .s5 {
+    grid-column: span 8;
+  }
+}
+
+@container (max-width: 30rem) {
+  .filters > .stage,
+  .filters > .grow {
+    width: 100%;
+    max-width: none;
+    flex-basis: 100%;
+  }
+
+  .row {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+
+  .s3,
+  .s2,
+  .s1,
+  .people > * {
+    grid-column: span 3;
+  }
+
+  .s5,
+  .s6,
+  .s7,
+  .s9,
+  .people > :last-child {
+    grid-column: 1 / -1;
+  }
+
+  .row:has(> .s5) > * {
+    grid-column: span 3;
+  }
+
+  .row > .s5 {
+    grid-column: 1 / -1;
+  }
+}

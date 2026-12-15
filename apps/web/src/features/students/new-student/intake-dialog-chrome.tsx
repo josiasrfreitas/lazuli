@@ -31,7 +31,13 @@ type IntakeHeadingProps = {
   onStepChange: (step: IntakeStep) => void;
 };
 
-const intakeSteps = ["student", "address", "pedagogy", "contract", "material"] as const;
+const intakeSteps: readonly IntakeStep[] = [
+  "student",
+  "address",
+  "pedagogy",
+  "contract",
+  "material",
+];
 
 function stepIndex(step: IntakeStep): number {
   return intakeSteps.indexOf(step);

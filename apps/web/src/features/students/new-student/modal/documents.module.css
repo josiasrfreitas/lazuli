@@ -1,0 +1,178 @@
+/* Title, list and action. Only the list gives way, so the total below never leaves the column. */
+.documents {
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 0.25rem;
+}
+
+.head {
+  display: flex;
+  min-height: 2rem;
+  align-items: center;
+  gap: 0.625rem;
+}
+
+.head > h3 {
+  color: var(--heading);
+  font-size: var(--lz-text-control);
+  font-weight: 600;
+}
+
+.head > span {
+  flex: 1;
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-caption);
+  font-variant-numeric: tabular-nums;
+}
+
+.scroll {
+  --surface: var(--background);
+  position: relative;
+  display: grid;
+  min-height: 0;
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.items {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.item {
+  display: grid;
+  min-height: 2.5rem;
+  grid-template-columns: 1.25rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.icon {
+  display: grid;
+  width: 1.25rem;
+  height: 1.25rem;
+  place-items: center;
+  border: 1px dashed var(--input);
+  border-radius: var(--radius-full);
+  color: var(--muted-foreground);
+  transition:
+    background-color var(--lz-duration-base) var(--lz-ease-standard),
+    border-color var(--lz-duration-base) var(--lz-ease-standard);
+}
+
+.icon svg {
+  width: 0.75rem;
+  height: 0.75rem;
+}
+
+.item[data-status="failed"] .icon {
+  border: 1px solid transparent;
+  background: var(--warning-muted);
+  color: var(--warning);
+}
+
+.item[data-status="sent"] .icon {
+  border: 1px solid transparent;
+  background: var(--success-muted);
+  color: var(--success);
+}
+
+.copy {
+  display: grid;
+  min-width: 0;
+}
+
+.copy > strong {
+  overflow: hidden;
+  font-size: var(--lz-text-control);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A sent file opens for checking: its name is the way in. */
+.copy > button {
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  font-size: var(--lz-text-control);
+  font-weight: 500;
+  text-align: left;
+  text-overflow: ellipsis;
+  text-underline-offset: 0.2em;
+  white-space: nowrap;
+}
+
+.copy > button:hover {
+  text-decoration: underline;
+}
+
+.copy > button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+/* The second line only while a file travels: a long list stays readable at a glance. */
+.copy > small {
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-caption);
+}
+
+.item:not([data-status="sending"], [data-status="failed"]) .copy > small {
+  display: none;
+}
+
+.rowActions {
+  display: flex;
+  align-items: center;
+}
+
+/* The question takes the whole line, where the file was. */
+.item[data-confirming] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.confirm {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: var(--lz-text-control);
+}
+
+.confirm > span {
+  flex: 1;
+  min-width: 0;
+}
+
+.picker {
+  display: contents;
+}
+
+.add {
+  justify-self: start;
+  margin-left: -0.5rem;
+}
+
+.adding {
+  display: grid;
+  gap: 0.5rem;
+  border-radius: var(--radius-md);
+  padding-block: 0.25rem;
+}
+
+.addingActions {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.addingActions > :last-child {
+  margin-left: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .icon {
+    transition: none;
+  }
+}

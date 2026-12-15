@@ -95,7 +95,7 @@ void it("requires an unsent selection to be sent or discarded, then permits navi
   state.navigation.advance({ preventDefault() {} } as Parameters<
     typeof state.navigation.advance
   >[0]);
-  assert.deepEqual(state.steps, ["address"]);
+  assert.deepEqual(state.steps, ["pedagogy"]);
   state.navigation.close();
   assert.deepEqual(state.closed, [false]);
 });

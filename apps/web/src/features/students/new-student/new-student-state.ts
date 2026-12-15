@@ -184,7 +184,9 @@ export function useEnrollmentContract(
   flow: EnrollmentFlow,
   contractStart: string | undefined,
 ): EnrollmentContract {
-  const contractOpen = flow.step === "contract" || flow.step === "material";
+  // The review still shows and saves the contract, so it stays open there.
+  const contractOpen =
+    flow.step === "contract" || flow.step === "material" || flow.step === "review";
   const contractState = useContractFormState(contractOpen, {
     suggestedStart: contractStart,
   });

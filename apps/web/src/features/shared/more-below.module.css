@@ -1,0 +1,46 @@
+/* Laid over the last line of a scrolling list. The surface below it comes from --surface. */
+.more {
+  position: absolute;
+  inset: auto 0 0;
+  display: flex;
+  height: 3.25rem;
+  align-items: end;
+  justify-content: center;
+  background: linear-gradient(to top, var(--surface, var(--card)) 35%, transparent);
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity var(--lz-duration-base) var(--lz-ease-standard),
+    visibility var(--lz-duration-base);
+  visibility: hidden;
+}
+
+.more[data-open] {
+  opacity: 1;
+  visibility: visible;
+}
+
+.more > button {
+  display: flex;
+  height: 1.75rem;
+  align-items: center;
+  gap: 0.25rem;
+  border-radius: var(--radius-full);
+  background: var(--accent);
+  padding-inline: 0.75rem 0.5rem;
+  color: var(--accent-foreground);
+  cursor: pointer;
+  font-size: var(--lz-text-caption);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.more[data-open] > button {
+  pointer-events: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .more {
+    transition: none;
+  }
+}
