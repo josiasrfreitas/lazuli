@@ -7,6 +7,8 @@ import { metricAttendance } from "./metrics-attendance.js";
 import { readTeacher } from "./read.js";
 import { readMetricGroups, readMetricOccurrences } from "./metrics-read.js";
 import { collectMetricGrades } from "./metrics-grades.js";
+import { readClassFacts } from "./metrics-classes.js";
+import { missingGrades, teacherAttention } from "./metrics-attention.js";
 import {
   summarizeMetricStudent,
   summarizeMetricBook,
@@ -34,11 +36,8 @@ export async function teacherMetrics(
       group.enrollments.map((row) => [row.studentId, row.student.fullName] as const),
     ),
   );
-  const from =
-    classes.length > 0
-      ? new Date(Math.min(...classes.map((row) => row.semester.startDate.getTime())))
-      : today;
-  const [health, attendanceEvidence, occurrences] = await Promise.all([
+  const from = firstDay(classes) ?? today;
+  const [health, attendanceEvidence, occurrences, facts] = await Promise.all([
     readStudentHealthBatch({
       database,
       ids: [...students.keys()],
@@ -53,14 +52,10 @@ export async function teacherMetrics(
       today,
       visible: input.visibleOccurrences,
     }),
+    readClassFacts(database, { classes, now: input.now }),
   ]);
   const byStudent = new Map(health.map((row) => [row.studentId, row]));
   const attendance = attendanceEvidence.students;
-  const calls = { due: 0, confirmed: 0 };
-  for (const row of attendanceEvidence.classes) {
-    calls.due += row.due;
-    calls.confirmed += row.confirmed;
-  }
   const { gradeCandidates, books } = collectMetricGrades(classes, {
     today,
     teacherId: input.teacherId,
@@ -70,6 +65,9 @@ export async function teacherMetrics(
   const studentRows = [...students].map(([id, name]) =>
     summarizeMetricStudent({ id, name }, { byStudent, attendance, grades, occurrences }),
   );
+  const evidence = { today, studentRows, grades, attendance, attendanceEvidence, facts };
+  const classRows = classes.map((group) => summarizeMetricClass(group, evidence));
+  const occurrenceRows = occurrences.map((row) => summarizeMetricOccurrence(row, students));
   return {
     from: from.toISOString().slice(0, ISO_DATE_LENGTH),
     through: saoPauloDateOnly(input.now),
@@ -82,12 +80,29 @@ export async function teacherMetrics(
     ambiguousGrades: [...gradeCandidates.values()].filter((rows) => rows.length > 1).length,
     grades: studentMean(grades),
     attendance: absenceSummary(attendance),
-    calls,
+    calls: callTotals(attendanceEvidence.classes),
     students: studentRows,
     books: [...books.values()].map((book) => summarizeMetricBook(book, grades)),
-    classes: classes.map((group) =>
-      summarizeMetricClass(group, { today, studentRows, grades, attendance, attendanceEvidence }),
+    classes: classRows,
+    occurrences: occurrenceRows,
+    attention: teacherAttention(
+      { classes: classRows, students: studentRows, occurrences: occurrenceRows },
+      missingGrades(classes, today),
     ),
-    occurrences: occurrences.map((row) => summarizeMetricOccurrence(row, students)),
   };
+}
+
+function firstDay(classes: { semester: { startDate: Date } }[]): Date | null {
+  return classes.length > 0
+    ? new Date(Math.min(...classes.map((row) => row.semester.startDate.getTime())))
+    : null;
+}
+
+function callTotals(rows: { due: number; confirmed: number }[]): TeacherMetricsSummary["calls"] {
+  const calls = { due: 0, confirmed: 0 };
+  for (const row of rows) {
+    calls.due += row.due;
+    calls.confirmed += row.confirmed;
+  }
+  return calls;
 }

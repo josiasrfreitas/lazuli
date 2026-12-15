@@ -1,0 +1,51 @@
+.identity {
+  composes: rhythm from "./rhythm.module.css";
+  display: grid;
+  min-width: 0;
+}
+.title {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--pair);
+}
+.title strong {
+  overflow: hidden;
+  color: var(--heading);
+  font-size: var(--lz-text-body);
+  font-weight: 600;
+  line-height: var(--lz-leading-body);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.identity small {
+  overflow: hidden;
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-caption);
+  font-weight: 400;
+  line-height: var(--lz-leading-caption);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.reading {
+  composes: rhythm from "./rhythm.module.css";
+  display: inline-flex;
+  align-items: center;
+  gap: var(--tight);
+  color: var(--heading);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.reading[data-alert] {
+  color: var(--warning);
+}
+.reading svg {
+  width: var(--icon-small);
+  height: var(--icon-small);
+  flex-shrink: 0;
+}
+.missing {
+  color: var(--muted-foreground);
+  font-weight: 400;
+}

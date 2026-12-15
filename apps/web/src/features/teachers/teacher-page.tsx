@@ -7,6 +7,7 @@ import { type ClientError, trpc } from "~/lib/trpc";
 import { useSearchParams } from "next/navigation";
 import { ToastAlert, Button } from "@lazuli/ui";
 import { TeacherDialogBoundary } from "./teacher-dialog-boundary";
+import styles from "./record/page.module.css";
 
 const TeacherDialog = lazy(async () => {
   const { TeacherDialog } = await import("./teacher-dialog");
@@ -25,10 +26,7 @@ export function TeacherPage({ id }: TeacherPageInput): ReactElement {
   const detail = teacher.error?.data?.code === "NOT_FOUND" ? undefined : teacher.data;
   const back = `/professores/${id}?${params.toString()}`;
   return (
-    <div
-      data-page-scroll="internal"
-      className="flex h-full min-h-0 w-full flex-col gap-5 py-4 ps-4 sm:py-6 sm:ps-6"
-    >
+    <div data-page-scroll="internal" className={styles.page}>
       {teacher.isError && !detail && (
         <TeacherLoadError
           teacherError={teacher.error}

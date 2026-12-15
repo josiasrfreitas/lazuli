@@ -8,7 +8,6 @@ import {
   DocumentsHeader,
   DocumentsLoading,
 } from "../students/profile/registration-documents-loading";
-import { TeacherClassMetricsLoading } from "./teacher-class-metrics-loading";
 
 export function TeacherRegistrationLoading(): ReactElement {
   return (
@@ -77,14 +76,5 @@ export function TeacherAttachmentsLoading(): ReactElement {
         </div>
       </AttachmentPanel>
     </div>
-  );
-}
-
-export function TeacherClassesPanelLoading(): ReactElement {
-  return (
-    <section className="grid gap-4" aria-busy="true" aria-label={copyPt.loadingClassesAndSchedule}>
-      <InlineSkeleton className="h-8 w-48" />
-      <TeacherClassMetricsLoading />
-    </section>
   );
 }

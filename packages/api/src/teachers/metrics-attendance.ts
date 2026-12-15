@@ -9,6 +9,20 @@ const ISO_TIME_END = 16;
 export type AttendanceEvidence = {
   students: (AttendanceTotals & { studentId: string; classId: string })[];
   classes: { classId: string; due: number; confirmed: number }[];
+  /** Elapsed lessons of each class, whoever taught them. */
+  elapsed: Map<string, number>;
+  /** The elapsed lessons behind "due", oldest first. */
+  lessons: {
+    classId: string;
+    sessionId: string;
+    date: string;
+    startTime: string;
+    endTime: string;
+    confirmed: boolean;
+    /** Students marked in the attendance, and how many of them were absent. */
+    marked: number;
+    absent: number;
+  }[];
 };
 type MetricInput = { classes: MetricClass[]; teacherId: string; now: Date };
 const attendanceSelect = {
@@ -71,21 +85,22 @@ export async function metricAttendance(
   database: AttendanceDatabase,
   input: MetricInput,
 ): Promise<AttendanceEvidence> {
-  if (input.classes.length === 0) return { students: [], classes: [] };
+  if (input.classes.length === 0)
+    return { students: [], classes: [], elapsed: new Map(), lessons: [] };
   const [substitutions, sessions] = await Promise.all([
     readSubstitutions(database, input),
     readSessions(database, input),
   ]);
-  const today = saoPauloDateOnly(input.now);
+  const lessons: AttendanceEvidence["lessons"] = [];
+  const elapsed = new Map<string, number>();
   const classCalls: { classId: string; due: number; confirmed: number }[] = [];
   const students = input.classes.flatMap((group) => {
     const periods = teacherResponsibilityPeriods(group, input.teacherId);
-    const own = sessions.filter((session) => {
-      if (session.classId !== group.id) return false;
-      const date = session.date.toISOString().slice(0, ISO_DATE_LENGTH);
-      const endTime = session.endTime.toISOString().slice(ISO_TIME_START, ISO_TIME_END);
-      if (date > today || (date === today && sessionEndInstant({ date, endTime }) > input.now))
-        return false;
+    const held = sessions.filter(
+      (session) => session.classId === group.id && hasEnded(session, input.now),
+    );
+    elapsed.set(group.id, held.length);
+    const own = held.filter((session) => {
       const teacher = sessionTeacher(session, substitutions);
       if (teacher) return teacher === input.teacherId;
       return periods.some((period) => inWindow(session.date, period));
@@ -95,6 +110,7 @@ export async function metricAttendance(
       due: own.length,
       confirmed: own.filter((session) => session.attendanceConfirmedAt).length,
     });
+    lessons.push(...own.map((session) => elapsedLesson(session)));
     return group.enrollments.map((enrollment) => {
       const total = {
         studentId: enrollment.studentId,
@@ -135,7 +151,33 @@ export async function metricAttendance(
       return total;
     });
   });
-  return { students, classes: classCalls };
+  return { students, classes: classCalls, elapsed, lessons: oldestFirst(lessons) };
+}
+
+function hasEnded(session: AttendanceSession, now: Date): boolean {
+  const today = saoPauloDateOnly(now);
+  const date = session.date.toISOString().slice(0, ISO_DATE_LENGTH);
+  const endTime = session.endTime.toISOString().slice(ISO_TIME_START, ISO_TIME_END);
+  return date < today || (date === today && sessionEndInstant({ date, endTime }) <= now);
+}
+
+function oldestFirst(lessons: AttendanceEvidence["lessons"]): AttendanceEvidence["lessons"] {
+  return lessons.toSorted((left, right) =>
+    `${left.date}${left.startTime}`.localeCompare(`${right.date}${right.startTime}`),
+  );
+}
+
+function elapsedLesson(session: AttendanceSession): AttendanceEvidence["lessons"][number] {
+  return {
+    classId: session.classId,
+    sessionId: session.id,
+    date: session.date.toISOString().slice(0, ISO_DATE_LENGTH),
+    startTime: session.startTime.toISOString().slice(ISO_TIME_START, ISO_TIME_END),
+    endTime: session.endTime.toISOString().slice(ISO_TIME_START, ISO_TIME_END),
+    confirmed: session.attendanceConfirmedAt !== null,
+    marked: session.attendanceRows.length,
+    absent: session.attendanceRows.filter((row) => row.status === "ABSENT").length,
+  };
 }
 
 function sessionTeacher(

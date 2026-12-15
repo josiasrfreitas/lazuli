@@ -9,6 +9,7 @@ import type {
 import type { Prisma } from "@lazuli/db";
 import type { readStudentHealthBatch } from "@lazuli/db/student-health-batch";
 import type { AbsenceSummary } from "./metric-rules.js";
+import type { TeacherAttention } from "./metrics-attention.js";
 type StudentHealthLevel = Awaited<ReturnType<typeof readStudentHealthBatch>>[number]["level"];
 export type MetricGroup = {
   id: string;
@@ -63,6 +64,8 @@ export type MetricOccurrence = {
   initialResponse: string | null;
   interventions: { intervention: { studentId: string } }[];
 };
+/** `assessed` counts the students behind the average. */
+export type PhaseAverage = { phase: string; average: number | null; assessed: number };
 export type TeacherMetricsSummary = {
   from: string;
   through: string;
@@ -97,7 +100,7 @@ export type TeacherMetricsSummary = {
     gradeCount: number;
     studentCount: number;
     assessedStudents: number;
-    phases: { phase: string; average: number | null }[];
+    phases: PhaseAverage[];
   }[];
   classes: {
     id: string;
@@ -111,6 +114,25 @@ export type TeacherMetricsSummary = {
     grades: number | null;
     attendance: AbsenceSummary;
     calls: { classId: string; due: number; confirmed: number } | { due: number; confirmed: number };
+    /** The elapsed lessons counted in `calls`, oldest first. */
+    lessons: {
+      sessionId: string;
+      date: string;
+      startTime: string;
+      endTime: string;
+      confirmed: boolean;
+      /** Students marked in the attendance, and how many of them were absent. */
+      marked: number;
+      absent: number;
+    }[];
+    /** Attendance as the class page counts it, makeups included: percent by current student. */
+    presence: {
+      average: number | null;
+      students: { studentId: string; percent: number | null }[];
+    };
+    /** Lessons of the class in the semester, closed days already out, whoever teaches them. */
+    calendar: { elapsed: number; total: number; endsOn: string | null };
+    phases: PhaseAverage[];
   }[];
   occurrences: {
     id: string;
@@ -126,4 +148,5 @@ export type TeacherMetricsSummary = {
     date: string | null;
     accompanied: boolean;
   }[];
+  attention: TeacherAttention;
 };

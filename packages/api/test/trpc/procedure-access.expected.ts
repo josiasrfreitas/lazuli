@@ -264,6 +264,7 @@ employees.save                               mutation  -     yes           yes  
 
 teachers.listScores                          query     -     yes           yes    -            -          -        -                    teacher-performance
 teachers.metrics                             query     -     yes           yes    -            -          -        -                    teacher-performance
+teachers.monthlyHours                        query     -     yes           yes    -            -          -        -                    teacher-performance
 teachers.uploads.renew                       mutation  -     yes           yes    -            -          -        system-admin-target  staff-records
 teachers.uploads.create                      mutation  -     yes           yes    -            -          -        system-admin-target  staff-records
 teachers.uploads.status                      query     -     yes           yes    -            -          -        -                    staff-records
@@ -279,6 +280,7 @@ teachers.create                              mutation  -     yes           yes  
 teachers.update                              mutation  -     yes           yes    -            -          -        system-admin-target  staff-records
 teachers.agenda                              query     -     yes           yes    yes          yes        -        -                    -
 teachers.week                                query     -     yes           yes    yes          yes        -        -                    -
+teachers.nextLessons                         query     -     yes           yes    yes          yes        -        -                    -
 teachers.uncovered                           query     -     yes           yes    yes          yes        -        -                    -
 teachers.previewDeparture                    query     -     yes           yes    -            -          -        -                    staff-records
 teachers.depart                              mutation  -     yes           yes    -            -          -        system-admin-target  staff-records

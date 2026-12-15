@@ -1,0 +1,142 @@
+.frame {
+  composes: rhythm from "./rhythm.module.css";
+  --name: 21rem;
+  --number: 7.5rem;
+  --score: 9.5rem;
+  --incidents: 11.5rem;
+  container: students / inline-size;
+}
+.frame table {
+  min-width: 56rem;
+  table-layout: fixed;
+  font-size: var(--lz-text-control);
+}
+.frame th:first-child {
+  width: var(--name);
+}
+.frame[data-single] {
+  --name: 25rem;
+}
+.frame th:last-child {
+  width: var(--incidents);
+}
+.frame th:is(:nth-child(4), :nth-child(5)) {
+  width: var(--number);
+}
+.frame th:nth-child(3) {
+  width: var(--score);
+}
+/* A narrower frame takes the room from the names, not from the reasons. */
+@media (max-width: 1279px) {
+  .frame {
+    --name: 16rem;
+    --number: 6.25rem;
+    --score: 8.75rem;
+  }
+}
+.frame tr[data-line="class"] {
+  background: color-mix(in oklab, var(--surface-sunken) 45%, var(--card));
+}
+.frame tr[data-line="class"] td {
+  height: calc(var(--lz-space-unit) * 14);
+}
+.frame tr[data-line="class"] button {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: var(--fact);
+  border-radius: var(--lz-radius-sm);
+  outline: none;
+  text-align: start;
+  cursor: pointer;
+}
+.frame tr[data-line="class"] button > svg {
+  width: var(--icon-size);
+  height: var(--icon-size);
+  flex-shrink: 0;
+  color: var(--muted-foreground);
+  rotate: -90deg;
+  transition: rotate var(--lz-duration-base) var(--lz-ease-standard);
+}
+.frame tr[data-line="class"] button[aria-expanded="true"] > svg {
+  rotate: 0deg;
+}
+.frame tr[data-line="class"] button:focus-visible,
+.groupFacts a:focus-visible,
+.person a:focus-visible {
+  border-radius: var(--lz-radius-sm);
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.groupFacts {
+  display: flex;
+  align-items: center;
+  gap: var(--block);
+  color: var(--muted-foreground);
+  white-space: nowrap;
+}
+.groupFacts a {
+  color: var(--interactive);
+  font-weight: 500;
+}
+.groupFacts a:hover,
+.person a:hover {
+  color: var(--interactive);
+  text-decoration: underline;
+}
+.groupFacts > span {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--tight);
+  color: var(--warning);
+  font-weight: 600;
+}
+.groupFacts svg {
+  width: var(--icon-small);
+  height: var(--icon-small);
+}
+.person {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--fact);
+}
+.person a {
+  overflow: hidden;
+  color: var(--heading);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.person small {
+  margin-inline-start: auto;
+  flex-shrink: 0;
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-caption);
+}
+.why {
+  display: block;
+  overflow: hidden;
+  color: var(--muted-foreground);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.score {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--pair);
+  font-weight: 600;
+}
+.frame td[data-low] {
+  color: var(--warning);
+  font-weight: 600;
+}
+.none {
+  color: var(--muted-foreground);
+  font-weight: 400;
+}
+@media (prefers-reduced-motion: reduce) {
+  .frame tr[data-line="class"] button > svg {
+    transition: none;
+  }
+}

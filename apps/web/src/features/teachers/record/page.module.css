@@ -1,0 +1,138 @@
+/* The page of the record: same gutters as the student's, with the rail at the screen edge. */
+.page {
+  composes: rhythm from "./rhythm.module.css";
+  --page-gutter: var(--block);
+  --rail-width: var(--lz-control-md);
+  --rail-gap: var(--fact);
+  display: flex;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  padding: var(--edge) var(--page-gutter) 0;
+}
+@media (min-width: 640px) {
+  .page {
+    --page-gutter: calc(var(--lz-space-unit) * 6);
+  }
+}
+@media (min-width: 1024px) {
+  .page {
+    --page-gutter: calc(var(--lz-space-unit) * 8);
+  }
+}
+@media (max-width: 639px) {
+  .page {
+    --rail-gap: var(--pair);
+  }
+}
+@media (pointer: coarse) {
+  .page {
+    --rail-width: calc(var(--lz-space-unit) * 13);
+  }
+}
+.sections {
+  composes: frame from "../../../components/record-tabs.module.css";
+  margin-inline-end: calc(-1 * var(--page-gutter));
+}
+.sections > :global([data-record-tabs]) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--rail-width);
+  grid-template-rows: auto minmax(0, 1fr);
+  column-gap: var(--rail-gap);
+}
+.sections > :global([data-record-tabs]) > :global([data-slot="tabs-panel"]) {
+  grid-area: 2 / 1;
+  min-width: 0;
+}
+/* Base UI keeps the leaving panel mounted; its view was already captured by the carousel. */
+.sections > :global([data-record-tabs]) > :global([data-slot="tabs-panel"])[hidden],
+.sections > :global([data-record-tabs]) > :global([data-slot="tabs-panel"])[data-ending-style] {
+  display: none;
+  view-transition-name: none;
+}
+.header {
+  grid-column: 1 / -1;
+  margin-inline-end: var(--page-gutter);
+}
+.headerActions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--tight);
+}
+.headerFacts {
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-control);
+  font-variant-numeric: tabular-nums;
+}
+.content {
+  min-width: 0;
+  padding-block: var(--fact) var(--edge);
+}
+@media (min-width: 901px) {
+  .content[data-section="cadastro"] {
+    height: 100%;
+  }
+}
+.content:has(> .fill) {
+  height: 100%;
+}
+.fill {
+  display: flex;
+  height: 100%;
+  min-height: 24rem;
+  flex-direction: column;
+  gap: var(--block);
+}
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--pair);
+}
+.search {
+  width: 17.5rem;
+  max-width: 100%;
+}
+.count {
+  margin-inline: var(--tight) auto;
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-control);
+  font-variant-numeric: tabular-nums;
+}
+.section {
+  display: grid;
+  min-width: 0;
+  gap: var(--block);
+}
+.top {
+  display: grid;
+  gap: var(--block);
+}
+@media (min-width: 1024px) {
+  .top {
+    grid-template-columns: minmax(0, 1.9fr) minmax(19rem, 1fr);
+  }
+}
+.notice {
+  display: flex;
+  align-items: center;
+  gap: var(--pair);
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-control);
+}
+.notice svg {
+  width: var(--icon-size);
+  height: var(--icon-size);
+  flex-shrink: 0;
+  color: var(--icon);
+}
+.week {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+  gap: var(--pair);
+}

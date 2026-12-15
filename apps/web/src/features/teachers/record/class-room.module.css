@@ -1,0 +1,174 @@
+.room {
+  composes: rhythm from "./rhythm.module.css";
+  --lesson-height: calc(var(--lz-space-unit) * 10);
+  --six-lessons: calc(var(--lesson-height) * 6);
+  display: grid;
+  min-width: 0;
+  gap: var(--block);
+}
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--pair);
+}
+.header > div {
+  flex: 1 1 18rem;
+  min-width: 0;
+}
+.header h2 {
+  display: flex;
+  align-items: center;
+  gap: var(--fact);
+  color: var(--heading);
+  font-family: var(--lz-font-display);
+  font-size: var(--lz-text-h2);
+  font-weight: 500;
+  line-height: var(--lz-leading-h2);
+}
+.header h2 > span {
+  font-family: var(--lz-font-body);
+}
+.header p {
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-control);
+}
+.header strong {
+  color: var(--heading);
+  font-weight: 500;
+}
+.columns {
+  display: grid;
+  gap: var(--block);
+}
+@media (min-width: 1024px) {
+  .columns {
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  }
+}
+.quiet {
+  color: var(--muted-foreground);
+}
+.presenceTotal {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--pair);
+}
+.lessons {
+  min-height: var(--six-lessons);
+  align-content: start;
+  font-variant-numeric: tabular-nums;
+}
+.lessons > li {
+  display: grid;
+  height: var(--lesson-height);
+  grid-template-columns: calc(var(--lz-space-unit) * 22) minmax(4rem, 1fr) calc(
+      var(--lz-space-unit) * 30
+    ) var(--icon-size);
+  align-items: center;
+  gap: var(--block);
+}
+.lessons > li[data-loading] {
+  grid-template-columns: 1fr;
+}
+.lessons > li + li,
+.people li + li {
+  border-block-start: 1px solid var(--border-subtle);
+}
+.lessons time,
+.lessons span {
+  color: var(--muted-foreground);
+}
+.lessons > li > svg:last-child {
+  width: var(--icon-size);
+  height: var(--icon-size);
+  color: var(--success);
+}
+.lessons > li[data-missing] > :is(strong, svg) {
+  color: var(--warning);
+  font-weight: 600;
+}
+.lessons a {
+  color: var(--interactive);
+  font-weight: 500;
+}
+.lessons a:hover {
+  text-decoration: underline;
+}
+.lessons a:focus-visible {
+  border-radius: var(--lz-radius-sm);
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+/* The card takes the height of the lessons beside it; only the list moves. */
+.people {
+  position: relative;
+  min-height: var(--six-lessons);
+  margin-inline: calc(-1 * var(--fact));
+}
+.people > ul {
+  --fade: calc(var(--lz-space-unit) * 8);
+  position: absolute;
+  inset: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-width: thin;
+}
+.people > ul[data-before] {
+  mask-image: linear-gradient(to bottom, transparent, #000 var(--fade));
+}
+.people > ul[data-after] {
+  mask-image: linear-gradient(to top, transparent, #000 var(--fade));
+}
+.people > ul[data-before][data-after] {
+  mask-image: linear-gradient(
+    to bottom,
+    transparent,
+    #000 var(--fade),
+    #000 calc(100% - var(--fade)),
+    transparent
+  );
+}
+.people a {
+  display: grid;
+  min-height: calc(var(--lz-space-unit) * 12);
+  grid-template-columns: auto minmax(0, 1fr) auto calc(var(--lz-space-unit) * 14);
+  align-items: center;
+  gap: var(--fact);
+  padding: var(--tight) var(--fact);
+  outline: none;
+  transition: background-color var(--lz-duration-fast) var(--lz-ease-standard);
+}
+.people a:hover {
+  background: var(--lz-row-action-hover, var(--muted));
+}
+.people a:focus-visible {
+  border-radius: var(--lz-radius-sm);
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+.people strong,
+.people small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.people strong {
+  color: var(--heading);
+  font-weight: 500;
+}
+.people small {
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-caption);
+  line-height: var(--lz-leading-caption);
+}
+.score {
+  grid-column: 4;
+  justify-self: end;
+}
+@media (prefers-reduced-motion: reduce) {
+  .people a {
+    transition: none;
+  }
+}

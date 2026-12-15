@@ -6,10 +6,11 @@ import type { TeacherMetricsSummary } from "../teachers/metrics-types.js";
 
 /**
  * The teacher's own view of the current-cohort indicators the coordination reads.
- * It omits the aggregate teacher score, which only makes sense next to colleagues, and
+ * It omits the aggregate teacher score, which only makes sense next to colleagues, and the
+ * coordination's attention list (the teacher's home already has its own pending work), and
  * counts only the occurrences the teacher may open under the follow-up visibility rule.
  */
-export type TeacherSelfMetrics = Omit<TeacherMetricsSummary, "score">;
+export type TeacherSelfMetrics = Omit<TeacherMetricsSummary, "score" | "attention">;
 
 export async function teacherSelfMetrics(
   context: RecordContext & { database: TransactionClient },

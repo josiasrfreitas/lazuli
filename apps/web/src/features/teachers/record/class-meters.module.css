@@ -1,0 +1,66 @@
+.bar {
+  display: block;
+  width: 100%;
+  height: calc(var(--lz-space-unit) * 1.5);
+  overflow: hidden;
+  border-radius: var(--lz-radius-full);
+}
+.bar rect,
+.units rect {
+  fill: var(--chart-1);
+}
+.bar rect[data-track],
+.units rect[data-track] {
+  fill: var(--surface-sunken);
+}
+.progress {
+  composes: rhythm from "./rhythm.module.css";
+  display: grid;
+  gap: var(--pair);
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+.progress > p {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--block);
+}
+.progress strong {
+  color: var(--heading);
+  font-weight: 600;
+}
+.units {
+  composes: rhythm from "./rhythm.module.css";
+  display: grid;
+  gap: var(--fact);
+  font-variant-numeric: tabular-nums;
+}
+.units > li {
+  display: grid;
+  grid-template-columns: calc(var(--lz-space-unit) * 22) minmax(4rem, 1fr) calc(
+      var(--lz-space-unit) * 16
+    );
+  align-items: center;
+  column-gap: var(--block);
+}
+.units > li > :nth-child(3) {
+  justify-self: end;
+}
+.units small {
+  grid-column: 2 / -1;
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-caption);
+  line-height: var(--lz-leading-caption);
+}
+.units svg:not(.units span svg) {
+  width: 100%;
+  height: var(--icon-size);
+}
+.units rect[data-low] {
+  fill: var(--warning);
+}
+.units line {
+  stroke: var(--foreground);
+  stroke-width: 2px;
+  vector-effect: non-scaling-stroke;
+}

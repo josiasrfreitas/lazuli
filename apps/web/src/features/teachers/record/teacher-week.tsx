@@ -1,6 +1,6 @@
 "use client";
-import { formatMessage } from "../../i18n/format-message";
-import copyPt from "../../i18n/pt";
+import { formatMessage } from "../../../i18n/format-message";
+import copyPt from "../../../i18n/pt";
 import { useState, type ReactElement } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -9,16 +9,27 @@ import {
   type CalendarEvent,
   type CalendarView,
 } from "@lazuli/ui";
-import { MeetingDialog, type Meeting } from "./meeting-dialog";
+import { MeetingDialog, type Meeting } from "../meeting-dialog";
 import { trpc } from "~/lib/trpc";
-import { mondayOf, todayInSchool } from "./format";
+import { mondayOf, todayInSchool } from "../format";
 import type { RouterOutputs } from "@lazuli/api";
-import styles from "./teacher-overview.module.css";
+import { formatClassScheduleType } from "@lazuli/domain";
+import { cohortText, type TeacherRecord } from "./format";
+import styles from "./page.module.css";
 
 const MINUTES_PER_HOUR = 60;
 type Event = CalendarEvent & { href: string; meeting?: Meeting };
 type Week = RouterOutputs["teachers"]["week"];
-export function TeacherDatedAgenda({ id, back }: { id: string; back: string }): ReactElement {
+/** The dated week: lessons, appointments and trials, with the substitution one click away. */
+export function TeacherWeek({
+  id,
+  back,
+  record,
+}: {
+  id: string;
+  back: string;
+  record: TeacherRecord | undefined;
+}): ReactElement {
   const [date, setDate] = useState(todayInSchool);
   const [view, setView] = useState<CalendarView>("week");
   const router = useRouter();
@@ -27,21 +38,13 @@ export function TeacherDatedAgenda({ id, back }: { id: string; back: string }): 
     { id, week: mondayOf(date) },
     { staleTime: 60_000, refetchOnWindowFocus: false },
   );
-  const events = query.data ? agendaEvents(query.data, id) : [];
+  const events = query.data ? agendaEvents(query.data, { teacherId: id, record }) : [];
   const range = getScheduleCalendarRange({ date, view });
   const visible = events.filter((event) => event.date >= range.from && event.date <= range.through);
   const hours = occupiedHours(visible);
   return (
-    <section className={styles.agenda} aria-label={copyPt.teachersSchedule}>
-      <div>
-        <h2>{copyPt.teachersSchedule}</h2>
-        <p className="text-caption text-muted-foreground">
-          {copyPt.lessonsAppointmentsAndTrialLessonsSaoPauloTime}
-        </p>
-        <p className="mt-1 text-caption text-muted-foreground">
-          {copyPt.clickFutureLessonChooseReplacementDateOrRecordsBlocked}
-        </p>
-      </div>
+    <section className={styles.week} aria-label={copyPt.teachersSchedule}>
+      <p className={styles.notice}>{copyPt.clickFutureLessonForReplacement}</p>
       <ScheduleCalendar
         date={date}
         view={view}
@@ -64,7 +67,10 @@ export function TeacherDatedAgenda({ id, back }: { id: string; back: string }): 
     </section>
   );
 }
-function agendaEvents(data: Week, teacherId: string): Event[] {
+function agendaEvents(
+  data: Week,
+  { teacherId, record }: { teacherId: string; record: TeacherRecord | undefined },
+): Event[] {
   return [
     ...data.rows
       .filter((row) => !row.cancelled)
@@ -73,10 +79,10 @@ function agendaEvents(data: Week, teacherId: string): Event[] {
         date: row.date,
         startTime: row.startTime,
         endTime: row.endTime,
-        title: row.className,
+        title: row.stageName ?? formatClassScheduleType(row.scheduleType),
         subtitle: row.substituteTeacherId
           ? formatMessage(copyPt.formatSubstitution, row.substituteTeacherName ?? copyPt.teacher)
-          : (row.stageName ?? copyPt.lesson),
+          : cohortOf(row.classId, record),
         tone:
           row.substituteTeacherId && row.substituteTeacherId !== teacherId
             ? ("warning" as const)
@@ -119,6 +125,11 @@ function agendaEvents(data: Week, teacherId: string): Event[] {
         href: `/interessados/${row.candidateId}`,
       })),
   ];
+}
+
+function cohortOf(classId: string, record: TeacherRecord | undefined): string {
+  const row = record?.classes.find(({ id }) => id === classId);
+  return row && record ? cohortText(row, record.students) : copyPt.lesson;
 }
 
 function occupiedHours(events: Event[]): { start: string; end: string } {

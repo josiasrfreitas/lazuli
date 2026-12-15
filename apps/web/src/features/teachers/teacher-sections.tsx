@@ -8,28 +8,30 @@ import type { RouterOutputs } from "@lazuli/api";
 import { TabsList, TabsPanel, TabsTab } from "@lazuli/ui";
 import { RecordTabs } from "~/components/record-tabs";
 import rail from "~/components/record-tabs-rail.module.css";
-import frame from "~/components/record-tabs.module.css";
 import { useSectionCarousel } from "~/lib/use-section-carousel";
 import { TeacherHeader } from "./teacher-header";
 import { TeacherHeaderLoading } from "./teacher-loading";
-import { TeacherMetrics } from "./teacher-metrics";
-import { TeacherClassesPanelLoading, TeacherRegistrationLoading } from "./teacher-section-loading";
-import { TeacherStudentsLoading } from "./teacher-students-loading";
-import styles from "./teacher-overview.module.css";
+import { ClassesLoading } from "./record/classes-loading";
+import { StudentsLoading } from "./record/students-loading";
+import { Departed } from "./record/departed";
+import { TeacherOverview, type OverviewTarget } from "./record/overview";
+import { TeacherRegistrationLoading } from "./teacher-section-loading";
+import styles from "./record/page.module.css";
 
-const TeacherClassesPanel = dynamic(
-  () => import("./teacher-classes-panel").then((module) => module.TeacherClassesPanel),
-  { loading: TeacherClassesPanelLoading },
+const ClassesSection = dynamic(
+  () => import("./record/classes-section").then((module) => module.ClassesSection),
+  { loading: ClassesLoading },
 );
-const TeacherStudents = dynamic(
-  () => import("./teacher-students").then((module) => module.TeacherStudents),
-  { loading: TeacherStudentsLoading },
+const StudentsSection = dynamic(
+  () => import("./record/students-section").then((module) => module.StudentsSection),
+  { loading: StudentsLoading },
 );
 const TeacherRegistration = dynamic(
   () => import("./teacher-registration").then((module) => module.TeacherRegistration),
   { loading: TeacherRegistrationLoading },
 );
 
+type Teacher = RouterOutputs["teachers"]["profile"];
 const OVERVIEW_SECTION = "visao-geral";
 const SECTIONS = [OVERVIEW_SECTION, "turmas", "alunos", "cadastro"] as const;
 type TeacherSection = (typeof SECTIONS)[number];
@@ -44,12 +46,15 @@ export function TeacherSections({
   back,
 }: {
   id: string;
-  teacher: RouterOutputs["teachers"]["profile"] | undefined;
+  teacher: Teacher | undefined;
   onEdit: () => void;
   onDepart: () => void;
   back: string;
 }): ReactElement {
   const [section, setSection] = useQueryState("secao", sectionQuery);
+  const [, setView] = useQueryState("visao-turmas");
+  const [, setChosenClass] = useQueryState("turma");
+  const [, setFollowUp] = useQueryState("acompanhar");
   const [busy, setBusy] = useState(false);
   const switchSection = useSectionCarousel({ order: SECTIONS, scope: "recordCarousel" });
 
@@ -60,8 +65,19 @@ export function TeacherSections({
     switchSection(section, { next, update: () => void setSection(next, { history: "push" }) });
   }
 
+  function goFromOverview(target: OverviewTarget): void {
+    if (target === "week") void setView("agenda");
+    if (target === "classes") {
+      void setView(null);
+      // The class that asks for the most opens first.
+      void setChosenClass(null);
+    }
+    if (target === "students") void setFollowUp("true");
+    navigate(target === "students" ? "alunos" : "turmas");
+  }
+
   return (
-    <div className={`${frame.frame} ${styles.sections}`}>
+    <div className={styles.sections}>
       <RecordTabs
         orientation="vertical"
         value={section}
@@ -70,7 +86,7 @@ export function TeacherSections({
           if (next) navigate(next);
         }}
       >
-        <div className={styles.recordHeader}>
+        <div className={styles.header}>
           {teacher ? (
             <TeacherHeader {...{ teacher, onEdit, onDepart }} />
           ) : (
@@ -79,16 +95,16 @@ export function TeacherSections({
         </div>
         <TeacherSectionMenu busy={busy} />
         <TabsPanel key={section} value={section}>
-          <div className={styles.sectionContent} data-section={section}>
-            {section === OVERVIEW_SECTION && (
-              <TeacherMetrics
-                teacherName={teacher?.name ?? null}
+          <div className={styles.content} data-section={section}>
+            {section !== "cadastro" && (
+              <TeachingSection
+                section={section}
                 id={id}
-                onStudents={() => navigate("alunos")}
+                back={back}
+                departure={teacher ? departedOn(teacher) : null}
+                onGo={goFromOverview}
               />
             )}
-            {section === "turmas" && <TeacherClassesPanel id={id} back={back} />}
-            {section === "alunos" && <TeacherStudents id={id} />}
             {section === "cadastro" &&
               (teacher ? (
                 <TeacherRegistration teacher={teacher} onEdit={onEdit} onBusyChange={setBusy} />
@@ -100,6 +116,34 @@ export function TeacherSections({
       </RecordTabs>
     </div>
   );
+}
+
+/** What the teacher teaches now; after the departure only the class history has answers. */
+function TeachingSection({
+  section,
+  id,
+  back,
+  departure,
+  onGo,
+}: {
+  section: Exclude<TeacherSection, "cadastro">;
+  id: string;
+  back: string;
+  departure: Date | null;
+  onGo: (target: OverviewTarget) => void;
+}): ReactElement {
+  if (section === "alunos") return <StudentsSection id={id} back={back} />;
+  if (departure) return <Departed id={id} back={back} departure={departure} />;
+  if (section === "turmas") return <ClassesSection id={id} back={back} />;
+  return <TeacherOverview id={id} back={back} onGo={onGo} />;
+}
+
+const ISO_DATE_LENGTH = 10;
+/** The last day, once it has passed; a scheduled departure changes nothing yet. */
+function departedOn({ teacherProfile, today }: Teacher): Date | null {
+  const departure = teacherProfile?.departureDate;
+  if (!departure) return null;
+  return departure.toISOString().slice(0, ISO_DATE_LENGTH) <= today ? departure : null;
 }
 
 function useLegacyTeacherSection(
