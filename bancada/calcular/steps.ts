@@ -118,7 +118,11 @@ export function steps(raw: unknown, tables: Result[]) {
       const keys = allowed[s.op]!.split(" ");
       check(
         Object.keys(s).every((k) => k === "op" || keys.includes(k)),
-        "Passo " +
+        "Campos não aceitos: " +
+          Object.keys(s)
+            .filter((k) => k !== "op" && !keys.includes(k))
+            .join(", ") +
+          ". Passo " +
           (i + 1) +
           " (" +
           s.op +

@@ -3,31 +3,44 @@ import type { Calcular, Column, Engine, Result, Row } from "../chat/contract.js"
 import { Workspace } from "./workspace.js";
 import { steps, guide } from "./steps.js";
 
+const both = (engine: Engine) => engine !== "sql" && engine !== "steps";
 export function description(engine: Engine) {
+  const common =
+    "Calcule nas linhas completas dos ids lidos. Confira recorte e unidade. _reais já é R$, nunca divida por 100. Preserve sufixos. ";
+  const closed =
+    'steps é texto com array JSON ordenado a partir de ids[0]. Ex.: [{"op":"group","by":["turma"],"metrics":{"n":"distinct:aluno","total_reais":"sum:saldo_reais"}},{"op":"sort","column":"total_reais","direction":"desc","limit":5}]. Para cruzar: [{"op":"join","right":"r2","by":["aluno"]}].';
+  const sql =
+    "sql é SELECT SQLite sobre os ids, sem comentários. Nomeie expressões com AS e use 100.0 nas divisões. Ex.: SELECT mes, SUM(valor_reais) AS total_reais FROM r1 GROUP BY mes.";
+  if (!both(engine)) return common + (engine === "sql" ? sql : closed);
   return (
-    "Calcule apenas sobre resultados completos já lidos (ids em ordem, ex. [r1,r2]). Preserve unidades e filtros. Valores _reais já estão em reais. Não divida por 100. Mantenha o sufixo _reais em somas e médias. Apenas Cents ou _centavos estão em centavos. " +
-    (engine === "sql"
-      ? "SQLite SELECT ou WITH sobre r1, r2 etc. sem ponto e vírgula. Use AS nome para expressões, nomes únicos simples, aspas duplas em colunas com ponto. Use ROUND e 100.0 em divisões. Para juntar totais de populações diferentes agregue cada um antes de CROSS JOIN. Para pivot use SUM(CASE WHEN ... THEN ... ELSE 0 END)."
-      : guide)
+    common +
+    "Prefira motor steps. Use motor sql se os passos não cobrem tudo ou falharam duas vezes. Informe motivo ao passar a SQL. " +
+    closed +
+    " " +
+    sql
   );
 }
 export function schema(engine: Engine) {
-  const key = engine === "sql" ? "sql" : "steps";
+  const ids = { type: "array", items: { type: "string" }, minItems: 1, maxItems: 10 };
+  const steps = { type: "string", description: "Array de passos em texto JSON." };
+  const sql = { type: "string", description: "SELECT SQLite." };
   return {
     type: "object",
-    properties: {
-      ids: { type: "array", items: { type: "string" }, minItems: 1, maxItems: 10 },
-      [key]: {
-        type: "string",
-        description:
-          engine === "sql"
-            ? "Consulta SELECT SQLite"
-            : "Array JSON serializado de operações na ordem de execução.",
-      },
-    },
-    required: ["ids", key],
+    properties: both(engine)
+      ? {
+          ids,
+          motor: { type: "string", enum: ["steps", "sql"] },
+          steps,
+          sql,
+          motivo: {
+            type: "string",
+            description: "O que os passos não cobrem ou quais duas tentativas falharam.",
+          },
+        }
+      : { ids, [engine]: engine === "sql" ? sql : steps },
+    required: ["ids", both(engine) ? "motor" : engine],
     additionalProperties: false,
-  } as const;
+  };
 }
 export function infer(rows: Row[], names: string[], base: Column[]): Column[] {
   return names.map((name) => {
@@ -47,6 +60,33 @@ export function infer(rows: Row[], names: string[], base: Column[]): Column[] {
   });
 }
 export const calcular: Calcular = async (input, results, engine) => {
+  const motor = both(engine) ? input.motor : engine;
+  if (motor !== "steps" && motor !== "sql")
+    throw Error("Escolha motor steps ou sql. Comece por steps.");
+  const permitted = ["ids", motor, ...(both(engine) ? ["motor", "motivo"] : [])];
+  const extra = Object.keys(input).filter((k) => !permitted.includes(k));
+  if (extra.length)
+    throw Error(
+      "Campo não aplicado: " + extra.join(", ") + ". Passe os filtros dentro de " + motor + ".",
+    );
+  if (both(engine) && motor === "sql" && (typeof input.motivo !== "string" || !input.motivo.trim()))
+    throw Error("Informe motivo para usar SQL ou use steps.");
+  try {
+    return await execute(input, results, motor);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Falha de cálculo.";
+    if (!both(engine) || message.includes("foi cortado") || message.includes("ids presentes"))
+      throw error;
+    if (motor === "steps")
+      throw Error(
+        message +
+          " Corrija steps. Se a operação não couber ou já falhou duas vezes, use motor sql com motivo. " +
+          guide,
+      );
+    throw Error(message + " Corrija o SELECT ou use motor steps com os mesmos ids.");
+  }
+};
+const execute: Calcular = async (input, results, engine) => {
   const { ids } = input;
   if (!Array.isArray(ids) || !ids.length || ids.length > 10 || new Set(ids).size !== ids.length)
     throw Error("Informe ids uma vez cada, de r1 até o último resultado disponível.");

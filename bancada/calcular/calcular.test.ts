@@ -1,7 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { calcular, infer } from "./index.js";
-import type { Row, Results } from "../chat/contract.js";
+import { calcular as execute, infer } from "./index.js";
+import type { Row, Results, Calcular } from "../chat/contract.js";
+const calcular: Calcular = (input, results, engine) =>
+  execute(
+    engine === "ladder" ? input : { ids: input.ids, [engine]: input[engine] },
+    results,
+    engine,
+  );
 function fixture(...tables: Row[][]): Results {
   return new Map(
     tables.map((rows, i) => [
@@ -231,3 +237,26 @@ for (const engine of ["sql", "steps"] as const) {
     assert.equal(r.columns[0]!.unit, "reais");
   });
 }
+test("motor combinado exige motivo e explica opções de correção", async () => {
+  const run = async (input: Record<string, unknown>) =>
+    calcular({ ids: ["r1"], ...input }, data, "ladder");
+  await assert.rejects(run({ motor: "sql", sql: "SELECT * FROM r1" }), /motivo/);
+  await assert.rejects(
+    run({ motor: "steps", steps: [{ op: "sort", column: "valor", semestre: "2026.2" }] }),
+    /semestre.*motor sql/,
+  );
+  await assert.rejects(
+    run({ motor: "sql", motivo: "janela", sql: "SELECT ausente FROM r1" }),
+    /motor steps/,
+  );
+  const a = await run({
+    motor: "steps",
+    steps: '[{"op":"group","by":[],"metrics":{"soma":"sum:valor"}}]',
+  });
+  const b = await run({
+    motor: "sql",
+    motivo: "duas tentativas anteriores falharam",
+    sql: "SELECT SUM(valor) AS soma FROM r1",
+  });
+  assert.deepEqual(a.rows, b.rows);
+});
