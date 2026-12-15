@@ -1,3 +1,4 @@
+import { conversations, gradeConversation } from "../test/chat/eval/conversations.js";
 import { reply, type Judgment } from "../test/chat/eval/refusal.js";
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { judgeText } from "../test/chat/eval/judge.js";
@@ -43,6 +44,7 @@ function selectedQuestions(): Question[] {
   ];
 }
 const cases = selectedQuestions();
+if (!options.includes("--dev-new")) cases.push(...conversations);
 if (options.includes("--staff")) {
   const staff = questions(new URL("../test/chat/eval/staff.jsonl", import.meta.url));
   if (
@@ -154,6 +156,7 @@ function evaluation({ model, cap, file, trials }: SessionOptions): Session {
       readTool: store.readTool,
     });
     const turns: TurnLog[] = [];
+    const answers: Turn["answer"][] = [];
     const start = performance.now();
     const previous = tracker.total();
     let last;
@@ -161,6 +164,7 @@ function evaluation({ model, cap, file, trials }: SessionOptions): Session {
       const { answer, record } = await ask(prompt);
       const turn = tracker.recordTurn({ answer, record });
 
+      answers.push(answer);
       turns.push(turn);
       last = answer;
       if (invalidTurn(answer)) break;
@@ -175,7 +179,9 @@ function evaluation({ model, cap, file, trials }: SessionOptions): Session {
       attempt: index,
       latencyMs,
       costUsd: tracker.total() - previous,
-      ...gradeAttempt(scenario, { turns, last }),
+      ...(conversations.includes(scenario)
+        ? gradeConversation(scenario, answers)
+        : gradeAttempt(scenario, { turns, last })),
     };
     trials.push(trial);
     appendFileSync(file, JSON.stringify({ ...trial, model, turns, textScore }) + "\n");
@@ -302,7 +308,10 @@ async function main(): Promise<void> {
   const [mode, provider, model] = options;
   if ((mode === "replay" || mode === "replay-summary") && provider)
     return replayFile(provider, mode === "replay-summary");
-  await verify(db, cases);
+  await verify(
+    db,
+    cases.filter((item) => !conversations.includes(item)),
+  );
   if (mode === "verify") {
     process.stdout.write("SQL conferido.\n");
     return;

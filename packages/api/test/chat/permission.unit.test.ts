@@ -716,3 +716,35 @@ void it("plans a scalar for one month and preserves the monthly series", async (
     assert.deepEqual((received[0] as typeof input).groupBy, form === "number" ? [] : ["mes"]);
   }
 });
+
+void it("reviews aggregate values before publication and drops unsupported sentences", async () => {
+  const store = memoryChatStore();
+  store.dataset = async ({ staffUser }, raw) => {
+    const { projectFacts, validateFacts } = await import("../../src/agent-data/index.js");
+    return projectFacts(validateFacts({ staffUser, client: "chat" }, raw)!, [
+      { "parcela.previsto": 365980 },
+    ]);
+  };
+  const input = {
+    groupBy: [],
+    measures: ["parcela.previsto"],
+    period: { from: "2026-11", to: "2026-11" },
+  };
+  const model = scriptedChatModel([
+    datasetStep(input, USAGE),
+    textStep(
+      JSON.stringify({ show: ["1"], text: "A previsão é de R$ 366 mil. Faltam R$ 987.654." }),
+      USAGE,
+    ),
+  ]);
+  const response = await memoryResponder({ createModel: () => model }, store)(
+    systemAdminContext(),
+    chatRequest({ question: "Qual a previsão de novembro?" }),
+  );
+  const body = await response.text();
+  assert.equal(model.doStreamCalls.length, 2);
+  assert.match(JSON.stringify(model.doStreamCalls[1]), /365980/u);
+  assert.match(body, /366 mil/u);
+  assert.doesNotMatch(body, /987\.654/u);
+  assert.equal(store.records.at(-1)?.text, "A previsão é de R$ 366 mil.");
+});
