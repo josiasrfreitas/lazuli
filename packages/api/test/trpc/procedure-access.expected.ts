@@ -233,6 +233,7 @@ students.listFilterOptions                   query     -     yes           yes  
 students.list                                query     -     yes           yes    yes          yes        -        capability-part      contracts-receivables
 students.preview                             query     -     yes           yes    yes          yes        -        capability-part      contracts-receivables
 students.pedagogy                            query     -     yes           yes    yes          yes        -        -                    -
+students.pedagogyCards                       query     -     yes           yes    yes          yes        -        -                    -
 students.attendanceHistory                   query     -     yes           yes    yes          yes        -        -                    -
 students.byId                                query     -     yes           yes    yes          yes        -        capability-part      contracts-receivables
 students.search                              query     -     yes           yes    yes          yes        -        -                    -
@@ -420,6 +421,7 @@ finance.treatmentInstallments                query     -     yes           yes  
 finance.treatmentHistory                     query     -     yes           yes    yes          -          -        -                    contracts-receivables
 finance.previewTreatment                     query     -     yes           yes    yes          -          -        -                    contracts-receivables
 finance.confirmTreatment                     mutation  -     yes           yes    yes          -          -        -                    contracts-receivables
+finance.studentBooks                         query     -     yes           yes    yes          -          -        -                    contracts-receivables
 finance.studentMaterials                     query     -     yes           yes    yes          -          -        -                    contracts-receivables
 finance.studentSummary                       query     -     yes           yes    yes          -          -        -                    contracts-receivables
 finance.analytics                            query     -     yes           yes    -            -          -        -                    revenue-totals

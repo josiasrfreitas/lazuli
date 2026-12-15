@@ -54,6 +54,8 @@ type LeadFormDialogProps = {
   cancelIcon?: ReactNode;
   submitIcon?: ReactNode;
   backAtTop?: boolean;
+  /** Set when the form continues in another dialog; see `useDiscardScope`. */
+  discardScope?: string;
 };
 
 export function LeadFormDialog({
@@ -74,6 +76,7 @@ export function LeadFormDialog({
   cancelIcon = <X aria-hidden="true" />,
   submitIcon = <Check aria-hidden="true" />,
   backAtTop = false,
+  discardScope,
 }: LeadFormDialogProps): ReactElement {
   return (
     <Dialog
@@ -86,6 +89,7 @@ export function LeadFormDialog({
         <DialogBackdrop />
         <DialogContent
           className={wide ? "md:max-w-3xl" : undefined}
+          data-discard-scope={discardScope}
           initialFocus={() => document.querySelector<HTMLElement>(`#${CSS.escape(firstField)}`)}
           showCloseButton={!backAtTop}
         >

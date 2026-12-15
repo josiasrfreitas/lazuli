@@ -1144,6 +1144,10 @@ model PaymentEntry {
   amountCents       Int           @map("amount_cents")
   method            String
   externalInstallments Int @default(1) @map("external_installments")
+  /// The card operator's fee on the books of this receipt; amountCents stays nominal.
+  cardFeePct        Decimal?       @map("card_fee_pct") @db.Decimal(7, 4)
+  cardFeeCents      Int            @default(0) @map("card_fee_cents")
+  cardFeeBearer     CardFeeBearer? @map("card_fee_bearer")
   paymentMethod     PaymentMethod @relation(fields: [method], references: [code], onDelete: Restrict, onUpdate: Restrict)
   note              String?
   externalReference String?       @map("external_reference")
@@ -1162,6 +1166,12 @@ model PaymentEntry {
   @@index([payerId])
   @@index([createdById])
   @@index([updatedById])
+}
+
+/// Who bears the card fee: the student, on top of the price, or the school, as a cost.
+enum CardFeeBearer {
+  STUDENT
+  SCHOOL
 }
 
 model PaymentProof {

@@ -341,6 +341,27 @@ void it("records a standalone treatment by non-teaching staff and rejects future
   );
   assert.deepEqual(linked.followUps, []);
 });
+void it("refuses a new treatment while the student has no occurrence and keeps earlier ones readable", async () => {
+  const { ana } = await fixture();
+  const values = { ...interventionValues, studentId: ana.id, occurrenceIds: [] };
+  const earlier = await caller().interventions.create(values);
+  await db.pedagogicalOccurrence.updateMany({
+    where: { studentId: ana.id },
+    data: { deletedAt: now },
+  });
+  await assert.rejects(caller().interventions.create(values), {
+    code: "BAD_REQUEST",
+    message: "Registre uma ocorrência antes da intervenção. Este aluno ainda não tem nenhuma.",
+  });
+  assert.equal(await db.pedagogicalIntervention.count({ where: { studentId: ana.id } }), 1);
+  await caller(teacher).interventions.followUp({
+    ...earlier,
+    version: 0,
+    body: "A intervenção anterior continua recebendo evoluções.",
+  });
+  const intervened = await caller().interventions.byId(earlier);
+  assert.equal(intervened.followUps.length, 1);
+});
 void it("restricts narratives, roster and writes to the responsible teachers and administrators", async () => {
   const fixtureData = await fixture();
   const stranger = caller({ ...teacher, id: "00000000-0000-0000-0000-000000001791" });

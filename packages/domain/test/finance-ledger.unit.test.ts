@@ -4,9 +4,11 @@ import { describe, it } from "node:test";
 import {
   type DeriveInstallmentLedgerInput,
   type DeriveOrderLedgerInput,
+  type InstallmentDisplayStatus,
   deriveInstallmentLedger,
   deriveOrderLedger,
   derivePaymentEntryRemainder,
+  isNegotiableInstallment,
 } from "../src/finance-ledger.js";
 
 const JULY_TENTH_MIDDAY_UTC = new Date("2026-07-10T15:00:00.000Z"); // 12:00 in Sao Paulo.
@@ -277,5 +279,17 @@ void describe("derivePaymentEntryRemainder", () => {
     });
 
     assert.equal(ledger.unallocatedRemainderCents, FIFTY_THOUSAND_CENTS);
+  });
+});
+
+const accepted = (status: InstallmentDisplayStatus, collectibleBalanceCents: number): boolean =>
+  isNegotiableInstallment({ status, collectibleBalanceCents });
+
+void describe("isNegotiableInstallment", () => {
+  void it("accepts only overdue installments with a balance to collect", () => {
+    assert.equal(accepted("OVERDUE", 1), true);
+    assert.equal(accepted("OVERDUE", 0), false);
+    for (const status of ["WAIVED", "PAID", "DUE_THIS_MONTH", "UPCOMING"] as const)
+      assert.equal(accepted(status, TEN_THOUSAND_CENTS), false, status);
   });
 });

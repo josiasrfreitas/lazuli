@@ -1,8 +1,8 @@
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
-import { BookOpen, DollarSign, GraduationCap, Handshake, Paperclip } from "lucide-react";
+import { BookOpen, GraduationCap } from "lucide-react";
 import type { ReactElement } from "react";
-import { Badge, Button, type DataTableColumn } from "@lazuli/ui";
+import { Badge, type DataTableColumn } from "@lazuli/ui";
 import type { FinanceInstallmentRow } from "@lazuli/validators";
 import { formatBRLFromCents as money, formatDateOnlyBR } from "~/lib/format";
 import { installmentVm, businessDate, originLabel } from "~/features/installments/view-model";
@@ -13,17 +13,12 @@ import {
 
 export type FinanceRow = FinanceInstallmentRow & { id: string };
 
-type FinanceColumnOptions = {
-  onReceive: (row: FinanceInstallmentRow) => void;
-  onViewProof: (row: FinanceInstallmentRow) => void;
-  priorityId?: string | undefined;
-  onTreat: (row: FinanceInstallmentRow) => void;
-  situations: readonly InstallmentSituation[];
-};
-
-export function financeColumns(options: FinanceColumnOptions): DataTableColumn<FinanceRow>[] {
-  const mode = installmentColumnMode(options.situations);
-  const overdue = mode === "unpaid" && options.situations[0] === "OVERDUE";
+/** What a charge is, when it is due and how much; its actions belong to each screen. */
+export function chargeFactColumns(
+  situations: readonly InstallmentSituation[],
+): DataTableColumn<FinanceRow>[] {
+  const mode = installmentColumnMode(situations);
+  const overdue = mode === "unpaid" && situations[0] === "OVERDUE";
   return [
     {
       id: "kind",
@@ -45,12 +40,6 @@ export function financeColumns(options: FinanceColumnOptions): DataTableColumn<F
       cell: (row) => <InstallmentAmounts row={row} />,
     },
     ...conditionalFinanceColumns(mode),
-    {
-      id: "action",
-      header: <span className="sr-only">{copyPt.actions}</span>,
-      width: "wide",
-      cell: (row) => <FinanceAction row={row} options={options} />,
-    },
   ];
 }
 
@@ -89,60 +78,6 @@ function conditionalFinanceColumns(
       cell: (row) => <InstallmentStatus row={row} />,
     });
   return columns;
-}
-
-function FinanceAction({
-  row,
-  options,
-}: {
-  row: FinanceInstallmentRow;
-  options: FinanceColumnOptions;
-}): ReactElement | null {
-  if (row.status === "PAID")
-    return (
-      <div className="flex justify-end">
-        <Button
-          size="sm"
-          variant="secondary"
-          aria-label={formatMessage(
-            copyPt.formatViewProofOfPaymentForDue,
-            row.payer.name,
-            formatDateOnlyBR(row.dueDate),
-          )}
-          onClick={() => options.onViewProof(row)}
-        >
-          <Paperclip aria-hidden="true" /> {copyPt.seeProof}
-        </Button>
-      </div>
-    );
-  if (row.collectibleBalanceCents <= 0) return null;
-  return (
-    <div className="flex flex-nowrap items-center justify-end gap-2">
-      <Button
-        size="sm"
-        variant={row.installmentId === options.priorityId ? "primary" : "secondary"}
-        onClick={() => options.onReceive(row)}
-        aria-label={formatMessage(
-          copyPt.formatCollectDueOn,
-          row.origin === "MATERIAL" ? "material" : `parcela ${row.sequenceNumber}`,
-          formatDateOnlyBR(row.dueDate),
-        )}
-      >
-        <DollarSign aria-hidden="true" /> {copyPt.receive}
-      </Button>
-      <Button
-        size="sm"
-        variant="ghost"
-        onClick={() => options.onTreat(row)}
-        aria-label={formatMessage(
-          copyPt.formatNegotiateOrSuspend,
-          row.origin === "MATERIAL" ? copyPt.collectionOfMaterial : `parcela ${row.sequenceNumber}`,
-        )}
-      >
-        <Handshake aria-hidden="true" /> {copyPt.negotiate}
-      </Button>
-    </div>
-  );
 }
 
 function ChargeKind({ row }: { row: FinanceInstallmentRow }): ReactElement {

@@ -28,8 +28,13 @@
   padding: 16px 24px;
   border-top: 1px solid var(--border);
   background: var(--popover);
-  box-shadow: 0 -12px 32px -16px color-mix(in oklab, var(--foreground) 28%, transparent);
+  box-shadow: 0 -12px 32px -16px rgb(20 24 43 / 28%);
   animation: discard-rise var(--lz-duration-slow) cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* A shadow stays dark in the dark theme; mixed from the foreground it became a pale glow. */
+:global(.dark) .panel {
+  box-shadow: 0 -12px 32px -16px rgb(0 0 0 / 60%);
 }
 
 .message {
@@ -59,6 +64,19 @@
   justify-content: flex-end;
   gap: 8px;
   margin-left: auto;
+}
+
+/* On a phone both choices take the full width, with a comfortable touch height. */
+@media (max-width: 30rem) {
+  .actions {
+    flex: 1 1 100%;
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .actions > button {
+    min-height: 44px;
+  }
 }
 
 @keyframes discard-veil {

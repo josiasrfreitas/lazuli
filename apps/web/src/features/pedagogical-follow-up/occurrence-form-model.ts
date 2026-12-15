@@ -223,7 +223,11 @@ function useOccurrenceSave({
   const utils = trpc.useUtils();
   const save = trpc.occurrences.create.useMutation({
     onSuccess: async (result, submitted) => {
-      await Promise.all([utils.occurrences.invalidate(), utils.dashboard.invalidate()]);
+      await Promise.all([
+        utils.occurrences.invalidate(),
+        utils.dashboard.invalidate(),
+        utils.students.health.invalidate(),
+      ]);
       onClose();
       if (onCreated) onCreated(result.id);
       else

@@ -185,6 +185,7 @@ export {
   paymentPreviewSchema,
   paymentOperationSchema,
   type PaymentPreviewInput,
+  type PaymentCardFee,
   type PaymentOperationInput,
 } from "./payment-operation.js";
 export {

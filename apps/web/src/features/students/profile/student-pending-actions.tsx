@@ -9,10 +9,12 @@ import {
   FilePenLine,
   FileText,
   FolderOpen,
+  RefreshCw,
   UsersRound,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { RouterOutputs } from "@lazuli/api";
+import { Button, InlineSkeleton, cn, useArrival } from "@lazuli/ui";
 import { trpc } from "~/lib/trpc";
 import { NewStudentDialog, type IntakeStep } from "../new-student/new-student-dialog";
 import type { useStudentPedagogy } from "./logic";
@@ -45,6 +47,8 @@ export function StudentPendingActions({ studentId, pedagogy, onNavigate }: Props
     ready,
     createContract: intake ? createContract : null,
   });
+  const settled = [ready, failed].some(Boolean);
+  const arrival = useArrival(ready);
   const closeIntake = (): void => {
     setStep(null);
     void setCreateContract(null);
@@ -60,20 +64,24 @@ export function StudentPendingActions({ studentId, pedagogy, onNavigate }: Props
   };
   return (
     <section className={styles.panel} aria-labelledby="student-pending-title">
-      <PendingHeader count={count} ready={ready} />
+      <PendingHeader count={count} ready={ready} arrival={arrival} />
       <PendingFeedback
         ready={ready}
         failed={failed}
         empty={count === 0}
+        arrival={arrival}
         retry={() => void Promise.all([query.refetch(), intentions.refetch(), pedagogy.refetch()])}
       />
-      <PendingActionList
-        items={items}
-        destinations={destinations}
-        nextPeriod={awaitsNextPeriod(query.data)}
-        onContinue={intake ? setStep : null}
-        onNavigate={onNavigate}
-      />
+      {settled && (
+        <PendingActionList
+          items={items}
+          destinations={destinations}
+          arrival={arrival}
+          nextPeriod={awaitsNextPeriod(query.data)}
+          onContinue={intake ? setStep : null}
+          onNavigate={onNavigate}
+        />
+      )}
       <NewStudentDialog
         open={step !== null || requestedContract}
         initialStep={step ?? (requestedContract ? "contract" : "student")}
@@ -92,11 +100,19 @@ function awaitsNextPeriod(data: RouterOutputs["students"]["pendingActions"] | un
   return Boolean(data?.futurePlacement || data?.undatedIntake);
 }
 
-function PendingHeader({ count, ready }: { count: number; ready: boolean }): ReactElement {
+function PendingHeader({
+  count,
+  ready,
+  arrival,
+}: {
+  count: number;
+  ready: boolean;
+  arrival: string | undefined;
+}): ReactElement {
   return (
     <header className={styles.heading}>
       <h2 id="student-pending-title">{copyPt.pendingItems}</h2>
-      {ready && count > 0 && <span>{count}</span>}
+      {ready && count > 0 && <span className={arrival}>{count}</span>}
     </header>
   );
 }
@@ -155,12 +171,14 @@ export function visibleActions(
 function PendingActionList({
   items,
   destinations,
+  arrival,
   nextPeriod,
   onContinue,
   onNavigate,
 }: {
   items: PendingAction[];
   destinations: Intent;
+  arrival: string | undefined;
   nextPeriod: boolean;
   /** `null` when the profile may not run the intake: the work stays listed, without action. */
   onContinue: ((step: IntakeStep) => void) | null;
@@ -168,8 +186,12 @@ function PendingActionList({
 }): ReactElement {
   return (
     <ul className={styles.list}>
-      {items.map((item) => (
-        <li key={item.id}>
+      {items.map((item, index) => (
+        <li
+          key={item.id}
+          className={cn(styles.item, arrival)}
+          data-first={index === 0 || undefined}
+        >
           <RegistrationWork
             item={item}
             nextPeriod={nextPeriod}
@@ -178,8 +200,12 @@ function PendingActionList({
           />
         </li>
       ))}
-      {destinations.map(({ semester, placement }) => (
-        <li key={placement.id}>
+      {destinations.map(({ semester, placement }, index) => (
+        <li
+          key={placement.id}
+          className={cn(styles.item, arrival)}
+          data-first={(items.length === 0 && index === 0) || undefined}
+        >
           <WorkRow
             icon={UsersRound}
             title={placement.publishedAt ? copyPt.newClassConfirmed : copyPt.confirmProposedClass}
@@ -310,34 +336,54 @@ function PendingFeedback({
   ready,
   failed,
   empty,
+  arrival,
   retry,
 }: {
   ready: boolean;
   failed: boolean;
   empty: boolean;
+  arrival: string | undefined;
   retry: () => void;
 }): ReactElement | null {
   if (failed)
     return (
       <div className={styles.feedback} role="alert">
         <p>{copyPt.unableToUpdateAllToDos}</p>
-        <button type="button" onClick={retry}>
+        <Button variant="secondary" size="sm" onClick={retry}>
+          <RefreshCw aria-hidden="true" />
           {copyPt.tryAgain2}
-        </button>
+        </Button>
       </div>
     );
-  if (!ready)
-    return (
-      <p className={styles.feedback} role="status">
-        {copyPt.checkingForLooseEnds}
-      </p>
-    );
+  if (!ready) return <PendingLoading />;
   if (!empty) return null;
   return (
-    <div className={styles.empty}>
+    <div className={cn(styles.empty, arrival)}>
       <CircleCheck aria-hidden="true" />
       <h3>{copyPt.nothingHangingAroundHere}</h3>
       <p>{copyPt.allRightWithTheEntranceAndTheStudentsClass}</p>
+    </div>
+  );
+}
+
+/** One row with the geometry of real work: the first pending item takes its exact place. */
+function PendingLoading(): ReactElement {
+  return (
+    <div className={styles.list} role="status" aria-busy="true">
+      <span className="sr-only">{copyPt.checkingForLooseEnds}</span>
+      <div className={styles.row} data-loading="true" aria-hidden="true">
+        <span className={styles.icon}>
+          <InlineSkeleton shape="block" className="size-4" />
+        </span>
+        <span className={styles.identity}>
+          <strong>
+            <InlineSkeleton className="w-44 max-w-full" />
+          </strong>
+          <span>
+            <InlineSkeleton className="w-64 max-w-full" />
+          </span>
+        </span>
+      </div>
     </div>
   );
 }

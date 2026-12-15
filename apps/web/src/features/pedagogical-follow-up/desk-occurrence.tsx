@@ -5,6 +5,7 @@ import { Link2, Pencil } from "lucide-react";
 import { Badge, Button } from "@lazuli/ui";
 import { trpc } from "~/lib/trpc";
 import { CATEGORY, dateLabel, recordedLabel, QueryState, type Occurrence } from "./shared";
+import { useOccurrenceClass } from "./occurrence-class";
 import { OccurrenceStatus } from "./occurrence-status";
 import { OccurrenceEditForm } from "./action-forms";
 import { LinkOccurrenceForm } from "./link-form";
@@ -81,6 +82,7 @@ function OccurrenceHeading({
   readOnly: boolean;
   onLink: () => void;
 }): ReactElement {
+  const lessonClass = useOccurrenceClass()(row.classSession);
   return (
     <header className={styles.recordHeading}>
       <h3>{row.title}</h3>
@@ -89,8 +91,8 @@ function OccurrenceHeading({
           <p>
             {row.classSession ? copyPt.lessonOf + " " : copyPt.eventIn + " "}
             {dateLabel(row.classSession?.date ?? row.occurredOn ?? row.createdAt)}{" "}
-            {row.occurredTime} ·{" "}
-            {row.classSession?.class.portalClassName ?? copyPt.outOfLessonTitle}
+            {row.occurredTime}
+            {lessonClass && ` · ${lessonClass}`}
           </p>
           <span aria-hidden="true">·</span>
           <span className={styles.recordType}>{copyPt.incident}</span>

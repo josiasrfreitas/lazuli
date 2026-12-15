@@ -34,6 +34,7 @@ import { listStudents, previewStudent } from "./list.js";
 import { setStudentStatus } from "./status.js";
 import { readStudentPedagogy } from "./pedagogy.js";
 import { readStudentAttendanceHistory } from "./attendance-history.js";
+import { readStudentPedagogyCards } from "./pedagogy-cards.js";
 import { completeStudent } from "./completion.js";
 import { readStudentHealth, readStudentHealthBatch } from "./health.js";
 import { TRPCError } from "@trpc/server";
@@ -306,6 +307,11 @@ export const studentsRouter = router({
     .input(studentIdInputSchema)
     .query(({ ctx, input }) =>
       readStudentPedagogy({ database: ctx.db, id: input.id, now: ctx.now ?? new Date() }),
+    ),
+  pedagogyCards: adminProcedure
+    .input(studentIdInputSchema)
+    .query(({ ctx, input }) =>
+      readStudentPedagogyCards({ database: ctx.db, id: input.id, now: ctx.now ?? new Date() }),
     ),
   attendanceHistory: adminProcedure
     .input(

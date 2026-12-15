@@ -1,51 +1,39 @@
-import copyPt from "../../../i18n/pt";
-import { useState, type ReactElement, type ReactNode } from "react";
-import { useQueryState } from "nuqs";
+"use client";
+import { useEffect, useRef, useState, type ReactElement } from "react";
 import dynamic from "next/dynamic";
-import {
-  ArrowRight,
-  BookOpen,
-  Handshake,
-  FilePenLine,
-  FileText,
-  Ellipsis,
-  CircleCheck,
-  CheckCircle2,
-  RotateCcw,
-} from "lucide-react";
+import { useQueryState } from "nuqs";
+import { FileText } from "lucide-react";
+import { Button, toastManager } from "@lazuli/ui";
+import type { FinanceInstallmentRow } from "@lazuli/validators";
 import { TreatmentDialog } from "~/features/financial-treatments/treatment-dialog";
-import { trpc } from "~/lib/trpc";
-import {
-  Button,
-  DataTable,
-  TableFilters,
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-  type DataTableState,
-  type TablePaginationConfig,
-} from "@lazuli/ui";
-import { FINANCE_INSTALLMENTS_PAGE_SIZE, type FinanceInstallmentRow } from "@lazuli/validators";
 import { PaymentDialog } from "~/features/installments/payment/payment-dialog";
-import { InstallmentProofDialog } from "~/features/installments/installment-proof-dialog";
-import { INSTALLMENT_STATUSES, INSTALLMENT_STATUS_LABELS } from "~/features/installments/filters";
-import { installmentColumnMode } from "~/features/installments/column-policy";
-import { useStudentFinance, type StudentFinanceState } from "./finance-logic";
-import { financeColumns, type FinanceRow } from "./finance-columns";
-import { FinanceOverview } from "./finance-overview";
-import { visibleFinanceContracts } from "./finance-contract-terms";
+import { trpc } from "~/lib/trpc";
+import { formatMessage } from "../../../i18n/format-message";
+import copyPt from "../../../i18n/pt";
 import { ContractRenegotiationDialog } from "./contract-renegotiation-dialog";
 import { ContractTerminationNotice } from "./contract-termination-notice";
-import { PaymentReversalDialog } from "./payment-reversal-dialog";
-import { formatDateOnlyBR } from "~/lib/format";
+import { useStudentFinance, type StudentFinanceState } from "./finance-logic";
+import { FinanceOverview } from "./finance-overview";
 import type { StudentProfile } from "./logic";
+import { PaymentReversalDialog } from "./payment-reversal-dialog";
+import { ReceiptDialog } from "./receipt-dialog";
+import { contractById, sellingContract } from "./sell-book-model";
+import { SellBookDialog, type SaleTarget } from "./sell-book-dialog";
+import { openRows, type PlannedBook } from "./student-book-groups";
+import { CHARGE_ACTIONS_ID, StudentCharges } from "./student-charges";
+import styles from "./student-charges.module.css";
 
 const NewContractDialog = dynamic(() =>
   import("~/features/contracts/contracts-page").then((module) => module.NewContractDialog),
 );
 
-const financeActionClassName =
-  "flex w-full items-center gap-3 rounded-md px-3 py-2.5 text-left text-control text-popover-foreground outline-none transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:shadow-focus [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-muted-foreground";
+type Summary = NonNullable<StudentFinanceState["summary"]["data"]>;
+type Overlay =
+  | { kind: "negotiate"; ids: string[] }
+  | { kind: "manage"; contractId: string }
+  | { kind: "reverse" }
+  | { kind: "create" }
+  | null;
 
 export function StudentFinanceSection({
   id,
@@ -57,122 +45,262 @@ export function StudentFinanceSection({
   summary?: StudentFinanceState["summary"] | undefined;
 }): ReactElement {
   const state = useStudentFinance(id, summary);
-  const [contractId, setContractId] = useState<string | null>(null);
-  const [treatmentIds, setTreatmentIds] = useState<string[] | null>(null);
-  const [proofRow, setProofRow] = useState<FinanceInstallmentRow | null>(null);
-  const [creatingContract, setCreatingContract] = useState(false);
-  const [reversingPayment, setReversingPayment] = useState(false);
-  const noContract = state.summary.data?.contracts.length === 0;
-  const hasHistory = Boolean(state.summary.data?.installmentCount);
+  const [overlay, setOverlay] = useState<Overlay>(null);
+  const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
+  const sale = useBookSale(state);
+  const receipt = useReceipt();
+  const highlighted = useMaterialLink(state, {
+    openBook: (orderId) => setOpened((now) => new Set([...now, orderId])),
+    sell: sale.start,
+  });
+  const data = state.summary.data;
   return (
-    <div className={noContract ? "flex min-h-full min-w-0 flex-col" : "grid min-w-0 gap-6"}>
-      {noContract && (
-        <>
-          {!hasHistory && (
-            <ContractTerminationNotice termination={state.summary.data?.latestTermination} />
-          )}
-          <NoContractFinance hasHistory={hasHistory} onCreate={() => setCreatingContract(true)} />
-        </>
+    <div className="grid min-w-0 gap-6">
+      <FinanceStanding {...{ state, profile }} onCreate={() => setOverlay({ kind: "create" })} />
+      <StudentCharges
+        {...{ state, opened, highlighted }}
+        actions={{
+          onSell: data && sellingContract(data) ? () => sale.start(null) : undefined,
+          onNegotiate: (ids) => setOverlay({ kind: "negotiate", ids }),
+          onReversePayment: () => setOverlay({ kind: "reverse" }),
+          onManageContract: (contractId) => setOverlay({ kind: "manage", contractId }),
+        }}
+        onToggle={(orderId) => setOpened((now) => toggled(now, orderId))}
+        onCharge={sale.charge}
+        onReceipt={receipt.show}
+      />
+      <NewStudentContract {...{ id, profile, overlay, setOverlay }} />
+      <StudentFinanceDialogs {...{ id, state, overlay, setOverlay }} />
+      {receipt.shown && (
+        <ReceiptDialog {...receipt.shown} open={receipt.open} onClose={receipt.close} />
       )}
-      {(!noContract || hasHistory) && (
-        <div className="grid min-w-0 gap-6">
-          <FinanceOverview state={state} profile={profile} />
-          <section className="grid min-w-0 gap-3" aria-labelledby="student-charges-heading">
-            <FinanceHeading
-              state={state}
-              onTreat={() => setTreatmentIds([])}
-              onManageContract={setContractId}
-              onReversePayment={() => setReversingPayment(true)}
-            />
-            <FinanceTable
-              state={state}
-              onTreat={(row) => setTreatmentIds([row.installmentId])}
-              onViewProof={setProofRow}
-            />
-          </section>
-        </div>
-      )}
-      <StudentFinanceDialogs
-        id={id}
-        profile={profile}
-        state={state}
-        contractId={contractId}
-        setContractId={setContractId}
-        treatmentIds={treatmentIds}
-        setTreatmentIds={setTreatmentIds}
-        proofRow={proofRow}
-        setProofRow={setProofRow}
-        creatingContract={creatingContract}
-        setCreatingContract={setCreatingContract}
-        reversingPayment={reversingPayment}
-        setReversingPayment={setReversingPayment}
+      <StudentBookSale
+        {...{ sale, state }}
+        onSold={(orderId) => setOpened((now) => new Set([...now, orderId]))}
       />
     </div>
   );
 }
 
-type FinanceDialogsProps = {
-  id: string;
-  profile: StudentProfile | undefined;
+/** What the student owes; without a contract, the way to start one comes first. */
+function FinanceStanding({
+  state,
+  profile,
+  onCreate,
+}: {
   state: StudentFinanceState;
-  contractId: string | null;
-  setContractId: (id: string | null) => void;
-  treatmentIds: string[] | null;
-  setTreatmentIds: (ids: string[] | null) => void;
-  proofRow: FinanceInstallmentRow | null;
-  setProofRow: (row: FinanceInstallmentRow | null) => void;
-  creatingContract: boolean;
-  setCreatingContract: (open: boolean) => void;
-  reversingPayment: boolean;
-  setReversingPayment: (open: boolean) => void;
-};
-
-function StudentFinanceDialogs(props: FinanceDialogsProps): ReactElement {
-  const {
-    id,
-    profile,
-    state,
-    contractId,
-    setContractId,
-    treatmentIds,
-    setTreatmentIds,
-    proofRow,
-    setProofRow,
-    creatingContract,
-    setCreatingContract,
-    reversingPayment,
-    setReversingPayment,
-  } = props;
-  const utils = trpc.useUtils();
+  profile: StudentProfile | undefined;
+  onCreate: () => void;
+}): ReactElement {
+  const data = state.summary.data;
+  if (data?.contracts.length !== 0) return <FinanceOverview state={state} profile={profile} />;
+  const hasHistory = data.installmentCount > 0;
   return (
     <>
-      <NewContractDialog
-        open={creatingContract}
-        initialFields={{
-          studentMode: "existing",
-          studentId: id,
-          studentName: profile?.contact.fullName ?? "",
-        }}
-        onOpenChange={setCreatingContract}
-        onCreated={() => {
-          setCreatingContract(false);
-          void Promise.all([
-            utils.finance.invalidate(),
-            utils.students.invalidate(),
-            utils.dashboard.invalidate(),
-          ]);
-        }}
-      />
-      {contractId && (
-        <ContractRenegotiationDialog contractId={contractId} onClose={() => setContractId(null)} />
+      {!hasHistory && <ContractTerminationNotice termination={data.latestTermination} />}
+      <NoContract onCreate={onCreate} />
+      {hasHistory && <FinanceOverview state={state} profile={profile} />}
+    </>
+  );
+}
+
+function StudentBookSale({
+  sale,
+  state,
+  onSold,
+}: {
+  sale: BookSale;
+  state: StudentFinanceState;
+  onSold: (orderId: string) => void;
+}): ReactElement | null {
+  const books = state.books.data;
+  const summary = state.summary.data;
+  if (!sale.target || !books || !summary) return null;
+  return (
+    <SellBookDialog
+      open={sale.open}
+      target={sale.target}
+      books={books}
+      today={summary.asOf}
+      onClose={sale.close}
+      finalFocus={sale.returnFocus}
+      onSold={({ orderId, name }) => {
+        sale.close();
+        onSold(orderId);
+        toastManager.add({
+          title: formatMessage(copyPt.formatChargeForCreated, name),
+          type: "success",
+        });
+      }}
+    />
+  );
+}
+
+function toggled(now: ReadonlySet<string>, orderId: string): ReadonlySet<string> {
+  const next = new Set(now);
+  if (!next.delete(orderId)) next.add(orderId);
+  return next;
+}
+
+type BookSale = {
+  open: boolean;
+  /** Kept while the dialog leaves the screen. */
+  target: SaleTarget | null;
+  start: (stageId: string | null) => void;
+  charge: (book: PlannedBook) => void;
+  close: () => void;
+  returnFocus: () => HTMLElement | null;
+};
+
+function useBookSale({ summary }: StudentFinanceState): BookSale {
+  const [open, setOpen] = useState(false);
+  const [target, setTarget] = useState<SaleTarget | null>(null);
+  const opener = useRef<Element | null>(null);
+  const show = (next: SaleTarget | null): void => {
+    if (!next) return;
+    opener.current = document.activeElement;
+    setTarget(next);
+    setOpen(true);
+  };
+  return {
+    open,
+    target,
+    start: (stageId) => {
+      const contract = summary.data && sellingContract(summary.data);
+      show(contract ? { contract, stageId } : null);
+    },
+    charge: (planned) => {
+      const contract = summary.data && contractById(summary.data, planned.contractId);
+      show(contract ? { contract, stageId: planned.stageId, planned } : null);
+    },
+    close: () => setOpen(false),
+    // The menu item, or the button of a book that is now charged, is gone by then.
+    returnFocus: () => {
+      const previous = opener.current;
+      return previous instanceof HTMLButtonElement && previous.isConnected
+        ? previous
+        : document.querySelector<HTMLElement>(`#${CHARGE_ACTIONS_ID}`);
+    },
+  };
+}
+
+function useReceipt(): {
+  open: boolean;
+  shown: { row: FinanceInstallmentRow; attach: boolean } | null;
+  show: (row: FinanceInstallmentRow, options?: { attach: boolean }) => void;
+  close: () => void;
+} {
+  const [open, setOpen] = useState(false);
+  const [shown, setShown] = useState<{ row: FinanceInstallmentRow; attach: boolean } | null>(null);
+  return {
+    open,
+    shown,
+    show: (row, options) => {
+      setShown({ row, attach: options?.attach ?? false });
+      setOpen(true);
+    },
+    close: () => setOpen(false),
+  };
+}
+
+/**
+ * `?material=1`, from the home and the contract list: shows the book still owed or still to be
+ * charged and, when the student needs one nobody sold yet, starts the sale. Answered once.
+ */
+function useMaterialLink(
+  { summary, books }: StudentFinanceState,
+  actions: { openBook: (orderId: string) => void; sell: (stageId: string | null) => void },
+): boolean {
+  const [requested, setRequested] = useQueryState("material");
+  const [highlighted, setHighlighted] = useState(false);
+  const run = useRef(actions);
+  run.current = actions;
+  const answer = requested === "1" && summary.data && books.data;
+  useEffect(() => {
+    if (!answer || !summary.data || !books.data) return;
+    const { groups, planned, suggestedStageId } = books.data;
+    const owed = groups.find((group) => openRows(group).length > 0);
+    if (owed) run.current.openBook(owed.orderId);
+    else if (planned.length === 0 && needsBook(summary.data)) run.current.sell(suggestedStageId);
+    setHighlighted(true);
+    void setRequested(null);
+  }, [answer, books.data, summary.data, setRequested]);
+  return highlighted;
+}
+
+function needsBook(summary: Summary): boolean {
+  return summary.materialNeeds.length > 0;
+}
+
+function NoContract({ onCreate }: { onCreate: () => void }): ReactElement {
+  return (
+    <section className={styles.noContract} aria-labelledby="finance-empty-title">
+      <FileText aria-hidden="true" strokeWidth={1.5} />
+      <div>
+        <h2 id="finance-empty-title">{copyPt.noContractInForce}</h2>
+        <p>{copyPt.tuitionAndBooksStartWithTheContract}</p>
+      </div>
+      <Button size="sm" onClick={onCreate}>
+        {copyPt.createContract}
+      </Button>
+    </section>
+  );
+}
+
+function NewStudentContract({
+  id,
+  profile,
+  overlay,
+  setOverlay,
+}: {
+  id: string;
+  profile: StudentProfile | undefined;
+  overlay: Overlay;
+  setOverlay: (next: Overlay) => void;
+}): ReactElement {
+  const utils = trpc.useUtils();
+  return (
+    <NewContractDialog
+      open={overlay?.kind === "create"}
+      initialFields={{
+        studentMode: "existing",
+        studentId: id,
+        studentName: profile?.contact.fullName ?? "",
+      }}
+      onOpenChange={(open) => setOverlay(open ? { kind: "create" } : null)}
+      onCreated={() => {
+        setOverlay(null);
+        void Promise.all([
+          utils.finance.invalidate(),
+          utils.students.invalidate(),
+          utils.dashboard.invalidate(),
+        ]);
+      }}
+    />
+  );
+}
+
+function StudentFinanceDialogs({
+  id,
+  state,
+  overlay,
+  setOverlay,
+}: {
+  id: string;
+  state: StudentFinanceState;
+  overlay: Overlay;
+  setOverlay: (next: Overlay) => void;
+}): ReactElement {
+  const close = (): void => setOverlay(null);
+  return (
+    <>
+      {overlay?.kind === "manage" && (
+        <ContractRenegotiationDialog contractId={overlay.contractId} onClose={close} />
       )}
-      {treatmentIds && (
-        <TreatmentDialog
-          studentId={id}
-          initialIds={treatmentIds}
-          onClose={() => setTreatmentIds(null)}
-        />
+      {overlay?.kind === "negotiate" && (
+        <TreatmentDialog studentId={id} initialIds={overlay.ids} onClose={close} />
       )}
+      {overlay?.kind === "reverse" && <PaymentReversalDialog studentId={id} onClose={close} />}
       {state.payment && (
         <PaymentDialog
           open
@@ -183,267 +311,6 @@ function StudentFinanceDialogs(props: FinanceDialogsProps): ReactElement {
           onRegistered={state.registered}
         />
       )}
-      {proofRow && (
-        <InstallmentProofDialog
-          installmentId={proofRow.installmentId}
-          payerName={proofRow.payer.name}
-          onClose={() => setProofRow(null)}
-        />
-      )}
-      {reversingPayment && (
-        <PaymentReversalDialog studentId={id} onClose={() => setReversingPayment(false)} />
-      )}
     </>
   );
-}
-
-function NoContractFinance({
-  hasHistory,
-  onCreate,
-}: {
-  hasHistory: boolean;
-  onCreate: () => void;
-}): ReactElement {
-  return (
-    <section
-      aria-labelledby="finance-empty-title"
-      className="flex flex-1 flex-col items-center justify-center gap-3 px-6 py-16 text-center"
-    >
-      <FileText aria-hidden="true" className="mb-2 size-12 text-icon" strokeWidth={1.5} />
-      <h2
-        id="finance-empty-title"
-        className="font-display text-(length:--lz-text-h3) leading-(--lz-leading-h3) font-semibold text-heading"
-      >
-        {hasHistory ? copyPt.noContractInForce2 : copyPt.theFinancialBeginsWithTheContract}
-      </h2>
-      <p className="max-w-md text-sm leading-relaxed text-muted-foreground">
-        {hasHistory
-          ? copyPt.studentWithoutCurrentContractPreviousChargesRemainAvailableBelow
-          : copyPt.studentHasNoContractYetWhenWillAppearHere}
-      </p>
-      <Button onClick={onCreate}>
-        {copyPt.createContract} <ArrowRight aria-hidden="true" />
-      </Button>
-    </section>
-  );
-}
-
-function FinanceHeading({
-  state,
-  onTreat,
-  onManageContract,
-  onReversePayment,
-}: {
-  state: StudentFinanceState;
-  onTreat: () => void;
-  onManageContract: (contractId: string) => void;
-  onReversePayment: () => void;
-}): ReactElement {
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      <FinanceHeadingCopy situations={state.situations} />
-      <div className="flex flex-wrap items-center justify-end gap-3">
-        <FinanceManagementActions
-          state={state}
-          onTreat={onTreat}
-          onManageContract={onManageContract}
-          onReversePayment={onReversePayment}
-        />
-        <TableFilters
-          fields={[
-            {
-              id: "situations",
-              label: copyPt.status,
-              kind: "options",
-              icon: CircleCheck,
-              promoted: true,
-              options: INSTALLMENT_STATUSES.map((id) => ({
-                id,
-                label: INSTALLMENT_STATUS_LABELS[id],
-              })),
-              selected: state.situations,
-              onChange: state.setSituations,
-              onClear: () => state.setSituations([]),
-            },
-          ]}
-          onClearAll={() => state.setSituations([])}
-        />
-      </div>
-    </div>
-  );
-}
-
-function FinanceManagementActions({
-  state,
-  onTreat,
-  onManageContract,
-  onReversePayment,
-}: {
-  state: StudentFinanceState;
-  onTreat: () => void;
-  onManageContract: (id: string) => void;
-  onReversePayment: () => void;
-}): ReactElement | null {
-  const [open, setOpen] = useState(false);
-  const [, setMaterial] = useQueryState("material");
-  const [, setDetails] = useQueryState("detalhesContrato");
-  const contracts = state.summary.data ? visibleFinanceContracts(state.summary.data) : [];
-  const showNegotiate = installmentColumnMode(state.situations) !== "paid";
-  function select(action: () => void): () => void {
-    return () => {
-      setOpen(false);
-      action();
-    };
-  }
-  return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger
-        id="student-finance-actions"
-        render={<Button variant="secondary" size="sm" />}
-      >
-        <Ellipsis aria-hidden="true" /> {copyPt.otherActions}
-      </PopoverTrigger>
-      <PopoverContent align="end" size="menu">
-        <div className="grid min-w-64 gap-0.5">
-          {state.summary.data && (
-            <>
-              <FinanceAction onClick={select(() => void setMaterial("1"))}>
-                <BookOpen aria-hidden="true" /> {copyPt.educationalMaterial}
-              </FinanceAction>
-              <FinanceAction onClick={select(() => void setDetails("1"))}>
-                <FileText aria-hidden="true" /> {copyPt.contractAndDetails}
-              </FinanceAction>
-            </>
-          )}
-          {showNegotiate && (
-            <FinanceAction onClick={select(onTreat)}>
-              <Handshake aria-hidden="true" /> {copyPt.negotiateInstallments}
-            </FinanceAction>
-          )}
-          <FinanceAction onClick={select(onReversePayment)}>
-            <RotateCcw aria-hidden="true" /> {copyPt.cancelReversePayment}
-          </FinanceAction>
-          {contracts.map((contract) => (
-            <FinanceAction key={contract.id} onClick={select(() => onManageContract(contract.id))}>
-              <FilePenLine aria-hidden="true" /> {copyPt.renegotiateTerminate}
-              {contracts.length > 1 && contract.startsOn
-                ? ` · ${formatDateOnlyBR(contract.startsOn)}`
-                : ""}
-            </FinanceAction>
-          ))}
-        </div>
-      </PopoverContent>
-    </Popover>
-  );
-}
-
-function FinanceAction({
-  onClick,
-  children,
-}: {
-  onClick: () => void;
-  children: ReactNode;
-}): ReactElement {
-  return (
-    <button type="button" className={financeActionClassName} onClick={onClick}>
-      {children}
-    </button>
-  );
-}
-
-function FinanceHeadingCopy({ situations }: Pick<StudentFinanceState, "situations">): ReactElement {
-  const overdue = situations.length === 1 && situations[0] === "OVERDUE";
-  const paid = situations.length === 1 && situations[0] === "PAID";
-  let description = copyPt.theStudentsPersonalitiesMaterialAndOtherCharges;
-  if (overdue) description = "Vencimentos mais antigos primeiro.";
-  else if (paid) description = "Cobranças quitadas deste aluno.";
-  return (
-    <div>
-      <h2
-        id="student-charges-heading"
-        className="text-(length:--lz-text-h3) leading-7 font-semibold text-heading"
-      >
-        {overdue ? copyPt.delayedBilling : copyPt.charges}
-      </h2>
-      <p className="mt-1 text-caption text-muted-foreground">{description}</p>
-    </div>
-  );
-}
-
-function FinanceTable({
-  state,
-  onTreat,
-  onViewProof,
-}: {
-  state: StudentFinanceState;
-  onTreat: (row: FinanceInstallmentRow) => void;
-  onViewProof: (row: FinanceInstallmentRow) => void;
-}): ReactElement {
-  const overdue = state.situations.length === 1 && state.situations[0] === "OVERDUE";
-  if (isEmptyOverdue(state, overdue))
-    return (
-      <div className="flex flex-wrap items-center justify-between gap-4 border-y border-border py-5">
-        <div className="flex items-center gap-3">
-          <CheckCircle2 className="size-5 shrink-0 text-muted-foreground" aria-hidden />
-          <div>
-            <p className="text-sm font-medium text-heading">{copyPt.noLateCharges}</p>
-            <p className="mt-1 text-caption text-muted-foreground">
-              {copyPt.theNextDueDatesPreviousPaymentsAreHistory}
-            </p>
-          </div>
-        </div>
-        <Button
-          variant="secondary"
-          size="compact-responsive"
-          onClick={() => state.setSituations([])}
-        >
-          {copyPt.seeAllCharges}
-        </Button>
-      </div>
-    );
-  const columns = financeColumns({
-    onReceive: state.setPayment,
-    onViewProof,
-    priorityId: overdue ? state.data?.rows[0]?.installmentId : undefined,
-    onTreat,
-    situations: state.situations,
-  });
-  return (
-    <DataTable<FinanceRow>
-      label={overdue ? copyPt.recoverysThatNeedAction : copyPt.studentsCollections}
-      columns={columns}
-      state={financeTableState(state)}
-      onRetry={() => void state.query.refetch()}
-      errorTitle="Não foi possível carregar as cobranças"
-      empty={{
-        title: copyPt.noChargesLinked,
-        description: copyPt.tuitionMaterialsOtherChargesStudentWillAppearHere,
-      }}
-      updating={state.query.isFetching && !state.query.isPending}
-      pagination={financePagination(state)}
-    />
-  );
-}
-
-function isEmptyOverdue(state: StudentFinanceState, overdue: boolean): boolean {
-  return overdue && state.data?.total === 0 && !state.query.isError;
-}
-function financeTableState(state: StudentFinanceState): DataTableState<FinanceRow> {
-  if (state.query.isError) return { kind: "error" };
-  if (!state.data) return { kind: "loading" };
-  const rows = state.data.rows.map((row) => ({ ...row, id: row.installmentId }));
-  return rows.length > 0
-    ? { kind: "data", rows }
-    : { kind: state.situations.length === 0 ? "empty" : "noResults" };
-}
-function financePagination(state: StudentFinanceState): TablePaginationConfig {
-  const common = {
-    page: state.page,
-    pageSize: FINANCE_INSTALLMENTS_PAGE_SIZE,
-    onPageChange: state.setPage,
-    itemLabel: { singular: copyPt.charge2, plural: copyPt.charges2 },
-  };
-  return state.data
-    ? { ...common, pageCount: Math.max(1, state.data.pageCount), totalItems: state.data.total }
-    : { ...common, loading: true };
 }

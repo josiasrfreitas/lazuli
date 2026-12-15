@@ -15,9 +15,9 @@ import type { SearchSelectOption } from "@lazuli/ui";
 import type { IntakePendingItem } from "./new-student-save";
 import { useContractFormState, useContractOffer } from "~/features/contracts/new-contract-state";
 import type { LeadRegistration } from "~/features/admissions/lead-capture-dialog";
+import { useDiscardScope } from "~/features/shared/use-discard-scope";
 import { initialNewStudentState, newStudentReducer } from "./reducer";
 import type { IntakeStep } from "./new-student-dialog";
-import type { SetupStep } from "~/features/contracts/contract-setup-model";
 
 type Format = "IN_PERSON" | "ONLINE";
 type ScheduleType = "REGULAR" | "PERSONALIZED" | "VIP";
@@ -118,6 +118,8 @@ export type EnrollmentFlow = {
   setDiscarding: Dispatch<SetStateAction<boolean>>;
   commandId: string;
   busy: RefObject<boolean>;
+  /** Ties what was typed in every step to this registration when it is closed. */
+  discardScope: string;
 };
 
 export function useEnrollmentFlow(initialStep: IntakeStep = "student"): EnrollmentFlow {
@@ -130,6 +132,7 @@ export function useEnrollmentFlow(initialStep: IntakeStep = "student"): Enrollme
   const [discarding, setDiscarding] = useState(false);
   const [commandId] = useState(() => crypto.randomUUID());
   const busy = useRef(false);
+  const discardScope = useDiscardScope();
   return {
     error,
     setError,
@@ -147,15 +150,13 @@ export function useEnrollmentFlow(initialStep: IntakeStep = "student"): Enrollme
     setDiscarding,
     commandId,
     busy,
+    discardScope,
   };
 }
 
 export type EnrollmentContract = {
   contract: ReturnType<typeof useContractFormState>;
   offer: ReturnType<typeof useContractOffer>;
-  /** Wizard step the contract part opens on when the registration returns to it. */
-  contractEntry: SetupStep | undefined;
-  setContractEntry: Dispatch<SetStateAction<SetupStep | undefined>>;
 };
 
 /**
@@ -179,7 +180,8 @@ export function useEnrollmentContract(
   flow: EnrollmentFlow,
   contractStart: string | undefined,
 ): EnrollmentContract {
-  const contractOpen = flow.step === "contract" || flow.step === "material";
+  // The review still shows and saves the contract, so it stays open there.
+  const contractOpen = flow.step === "contract" || flow.step === "review";
   const contractState = useContractFormState(contractOpen, {
     suggestedStart: contractStart,
   });
@@ -192,6 +194,5 @@ export function useEnrollmentContract(
   };
   useDefaultFirstDueDate(contractOpen, contractState);
   const offer = useContractOffer(contractOpen, contract.setSuggestedMonthlyAmount);
-  const [contractEntry, setContractEntry] = useState<SetupStep | undefined>();
-  return { contract, offer, contractEntry, setContractEntry };
+  return { contract, offer };
 }

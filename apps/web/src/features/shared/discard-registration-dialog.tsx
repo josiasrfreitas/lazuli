@@ -51,8 +51,8 @@ type DiscardProps = {
   onDiscard: () => void;
   copy?: DiscardCopy;
   /**
-   * Asks even without typed text, for work the text rule cannot see: a pending upload or data
-   * typed in an earlier step whose fields are no longer mounted.
+   * Asks even without typed text, for work the text rule cannot see: a pending upload or a typed
+   * grade. Steps of one form share a `data-discard-scope` instead.
    */
   significant?: boolean;
 };
@@ -62,9 +62,9 @@ type DiscardProps = {
  *
  * Inside an open dialog or sheet it never stacks a second modal: the confirmation rises from the
  * bottom of that same surface, over its footer, and the rest of the form pauses behind a veil.
- * It only asks when the shared rule in `discard-guard.ts` finds meaningful typed text (or the
- * caller marks the work `significant`); otherwise it discards at once, so a stray letter, a
- * switch, a check or a dropdown choice closes without friction. Without a surrounding dialog (a
+ * It only asks when the shared rule in `discard-guard.ts` finds real typed volume (or the caller
+ * marks the work `significant`); otherwise it discards at once, so a word, a switch, a check or a
+ * dropdown choice closes without friction. Without a surrounding dialog (a
  * page that is being left) it keeps the standalone confirmation dialog.
  */
 export function DiscardRegistrationDialog({

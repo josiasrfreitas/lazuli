@@ -52,8 +52,9 @@ controlled through `onRowClick`. Focus feedback stays distinct from the persiste
 Do not render a second `TableFilterChips` row above results. The disclosure opens on hover
 or activation and portals its removable selections without changing the table's height.
 
-Table frames share a short entrance; skeleton rows and busy tables share the diagonal loading
-sweep. Keep initial loading inside `DataTable` (or `TableSkeleton` for existing composed tables)
+Table frames share a short entrance. Skeleton rows are `InlineSkeleton` blocks and breathe with every
+other block on the page; the diagonal sweep only marks a refresh over rows that are already
+readable. Keep initial loading inside `DataTable` (or `TableSkeleton` for existing composed tables)
 instead of replacing the frame with a spinner. Reduced-motion preferences retain static loading
 placeholders, and background refreshes preserve readable rows and pagination.
 

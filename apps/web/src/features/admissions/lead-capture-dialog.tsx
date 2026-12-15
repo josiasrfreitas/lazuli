@@ -18,6 +18,8 @@ import { InterestChoice } from "./candidate-fields";
 import { IntakeStageSelect } from "./intake-fields";
 import { dateLabel, leadInterestLabels, type Candidate } from "./labels";
 import { toDateOnlySaoPaulo } from "~/lib/format";
+import { hasMeaningfulInput } from "~/features/shared/discard-guard";
+import { useDiscardScope } from "~/features/shared/use-discard-scope";
 import { DiscardRegistrationDialog } from "~/features/shared/discard-registration-dialog";
 import { PendingRegistrationDialog } from "~/features/shared/pending-registration-dialog";
 import { PlacementSchedule, type PlacementScheduleDraft } from "./placement-schedule";
@@ -129,6 +131,7 @@ type CaptureState = {
   setConfirmPending: Dispatch<SetStateAction<boolean>>;
   draft: Draft;
   setDraft: Dispatch<SetStateAction<Draft>>;
+  discardScope: string;
 };
 
 function leadId(props: CaptureProps): string {
@@ -154,6 +157,7 @@ function useCaptureState(props: CaptureProps): CaptureState {
     initialPlacementDraft(props.destination),
   );
   const [confirmPending, setConfirmPending] = useState(false);
+  const discardScope = useDiscardScope();
   const [draft, setDraft] = useState<Draft>(() =>
     initialDraft({
       candidate: props.candidate,
@@ -177,6 +181,7 @@ function useCaptureState(props: CaptureProps): CaptureState {
     setConfirmPending,
     draft,
     setDraft,
+    discardScope,
   };
 }
 
@@ -257,7 +262,7 @@ function useCaptureActions(input: {
   const complete = registrationCompletion({ props, state, capture: saveModel.capture });
   function requestClose(): void {
     if (saveModel.save.isPending || state.confirmPending || state.discarding) return;
-    if (state.dirty || state.scheduling) {
+    if (hasMeaningfulInput(state.discardScope)) {
       if (canSavePendingLead(props, state)) state.setConfirmPending(true);
       else state.setDiscarding(true);
     } else props.onClose();
@@ -325,6 +330,7 @@ function CaptureScheduleStep({ props, state, actions }: CaptureViewProps): React
           onDirty: () => state.setDirty(true),
           pending: actions.capture.isPending,
           error: actions.capture.error?.message,
+          discardScope: state.discardScope,
         }}
       />
       <PendingPlacementDialog props={props} state={state} actions={actions} />
@@ -360,13 +366,8 @@ function CaptureDiscard({
   onClose: () => void;
 }): ReactJSX.Element | null {
   if (!state.discarding) return null;
-  // On the scheduling step the lead's typed details are no longer mounted, but they are real work.
   return (
-    <DiscardRegistrationDialog
-      significant={state.scheduling}
-      onKeep={() => state.setDiscarding(false)}
-      onDiscard={onClose}
-    />
+    <DiscardRegistrationDialog onKeep={() => state.setDiscarding(false)} onDiscard={onClose} />
   );
 }
 
@@ -423,6 +424,7 @@ function CaptureDetailsStep({ props, state, actions }: CaptureViewProps): ReactJ
         cancelLabel={props.destination ? copyPt.backToRegistration : copyPt.cancel}
         cancelIcon={props.destination ? <ArrowLeft aria-hidden="true" /> : undefined}
         backAtTop={Boolean(props.destination)}
+        discardScope={state.discardScope}
       >
         <CaptureFields props={props} state={state} actions={actions} />
       </LeadFormDialog>

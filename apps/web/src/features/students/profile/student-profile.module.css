@@ -29,18 +29,16 @@
   background: var(--meter-fill);
 }
 
-/* Keep the student's identity present while the tab content changes beneath it. */
-.stickyHeader[data-ready] :global([data-slot="detail-header"]) {
-  animation: student-header-reveal 380ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
-}
-
-.stickyHeader[data-ready] > :not(:first-child) {
-  animation: student-context-arrive 320ms cubic-bezier(0.16, 1, 0.3, 1) 110ms backwards;
-}
-
 .tabContent {
   min-width: 0;
   padding-block: 1.5rem;
+}
+
+.headerFacts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
 }
 
 .headerActions {
@@ -48,14 +46,6 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
-}
-
-.sections[data-entering] > :global([data-slot="tabs"]) > :global([data-slot="tabs-panel"]) > * {
-  animation: student-data-arrive 560ms cubic-bezier(0.16, 1, 0.3, 1) 80ms both;
-}
-
-.lateData {
-  animation: student-context-arrive 320ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
 
 .journey:not([open]) > ol {
@@ -72,53 +62,7 @@
   }
 }
 
-@keyframes student-header-reveal {
-  from {
-    clip-path: inset(0 0 100% 0);
-  }
-  to {
-    clip-path: inset(0);
-  }
-}
-
-@keyframes student-context-arrive {
-  from {
-    opacity: 0.35;
-    transform: translateY(6px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@keyframes student-data-arrive {
-  from {
-    opacity: 0.2;
-    clip-path: inset(0 0 8% 0);
-    transform: translateY(10px);
-  }
-  to {
-    opacity: 1;
-    clip-path: inset(0);
-    transform: translateY(0);
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .stickyHeader[data-ready] :global([data-slot="detail-header"]),
-  .stickyHeader[data-ready] > :not(:first-child) {
-    animation: student-context-dissolve 100ms ease-out;
-  }
-
-  .sections[data-entering] > :global([data-slot="tabs"]) > :global([data-slot="tabs-panel"]) > * {
-    animation: student-context-dissolve 120ms ease-out both;
-  }
-
-  .lateData {
-    animation: student-context-dissolve 120ms ease-out;
-  }
-
   .journey[data-pointer-navigation][open] > ol {
     transition-duration: var(--lz-duration-fast);
   }
@@ -130,21 +74,63 @@
   }
 }
 
-@keyframes student-context-dissolve {
-  from {
-    opacity: 0.8;
+/* The rail bleeds to the screen edge like the teacher's and the class's. */
+.pageBody {
+  --page-gutter: 1rem;
+  --rail-width: 2.5rem;
+  --rail-gap: 0.75rem;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  padding: 1.25rem var(--page-gutter);
+}
+@media (min-width: 640px) {
+  .pageBody {
+    --page-gutter: 1.5rem;
   }
-  to {
-    opacity: 1;
+}
+@media (min-width: 1024px) {
+  .pageBody {
+    --page-gutter: 2rem;
+  }
+}
+@media (max-width: 639px) {
+  .pageBody {
+    --rail-gap: 0.375rem;
+  }
+}
+@media (pointer: coarse) {
+  .pageBody {
+    --rail-width: 3.25rem;
   }
 }
 
 .sections {
-  composes: person from "../../../components/record-tabs.module.css";
+  composes: frame from "../../../components/record-tabs.module.css";
+  margin-inline-end: calc(-1 * var(--page-gutter));
+}
+.sections > :global([data-record-tabs]) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--rail-width);
+  grid-template-rows: auto minmax(0, 1fr);
+  column-gap: var(--rail-gap);
+}
+.sections > :global([data-record-tabs]) > :global([data-slot="tabs-panel"]) {
+  grid-area: 2 / 1;
+  min-width: 0;
+}
+/* Base UI keeps the leaving panel mounted; its view was already captured by the carousel. */
+.sections > :global([data-record-tabs]) > :global([data-slot="tabs-panel"])[hidden],
+.sections > :global([data-record-tabs]) > :global([data-slot="tabs-panel"])[data-ending-style] {
+  display: none;
+  view-transition-name: none;
 }
 
 .stickyHeader {
-  flex-shrink: 0;
+  grid-column: 1 / -1;
+  margin-inline-end: var(--page-gutter);
 }
 
 @media (min-width: 901px) and (min-height: 640px) {

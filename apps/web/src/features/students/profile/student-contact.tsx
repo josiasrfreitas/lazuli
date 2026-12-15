@@ -5,7 +5,7 @@ import copyPt from "../../../i18n/pt";
 import { STUDENT_STATUS_LABELS } from "@lazuli/validators";
 import type { ReactElement, ReactNode } from "react";
 import { ExternalLink, MapPin, Pencil, UserRound, UsersRound, type LucideIcon } from "lucide-react";
-import { Button, InlineSkeleton } from "@lazuli/ui";
+import { Button, InlineSkeleton, cn, useArrival } from "@lazuli/ui";
 import { formatDateOnlyBR, toWhatsAppUrl } from "~/lib/format";
 import { registrationDocuments } from "../registration-documents";
 import type { StudentProfile } from "./logic";
@@ -14,13 +14,19 @@ import styles from "./student-registration.module.css";
 
 const NOT_INFORMED = copyPt.notReported;
 
+/**
+ * One tree for both states. Sections whose size depends on the record (guardian data, addresses)
+ * arrive below what is already on screen, so nothing above them moves.
+ */
 export function RegistrationFactsSections({
   profile,
   onEdit,
 }: {
-  profile: StudentProfile;
-  onEdit: (target: RegistrationEditTarget) => void;
+  profile: StudentProfile | undefined;
+  onEdit?: ((target: RegistrationEditTarget) => void) | undefined;
 }): ReactElement {
+  const arrival = useArrival(Boolean(profile));
+  const edit = profile ? onEdit : undefined;
   return (
     <>
       <section className={styles.section}>
@@ -28,48 +34,55 @@ export function RegistrationFactsSections({
           title={copyPt.studentData}
           icon={UserRound}
           target="student"
-          onEdit={onEdit}
+          onEdit={edit}
         />
-        <StudentContactFacts profile={profile} />
+        <StudentContactFacts contact={profile?.contact} arrival={arrival} />
       </section>
       <section className={styles.section}>
         <SectionHeading
           title={copyPt.academicStatus}
           icon={UserRound}
           target="status"
-          onEdit={onEdit}
+          onEdit={edit}
         />
-        <p>{STUDENT_STATUS_LABELS[profile.contact.status]}</p>
+        <p className={arrival}>
+          {profile ? (
+            STUDENT_STATUS_LABELS[profile.contact.status]
+          ) : (
+            <InlineSkeleton className="w-16" />
+          )}
+        </p>
       </section>
       <section className={styles.section}>
-        <SectionHeading
-          title={copyPt.guardian}
-          icon={UsersRound}
-          target="guardian"
-          onEdit={onEdit}
-        />
-        {profile.guardian ? (
-          <GuardianContact guardian={profile.guardian} />
+        <SectionHeading title={copyPt.guardian} icon={UsersRound} target="guardian" onEdit={edit} />
+        {profile ? (
+          <GuardianDetails guardian={profile.guardian} arrival={arrival} />
         ) : (
-          <p className={styles.supporting}>{copyPt.noResponsiblePersonsReported}</p>
+          <div className={styles.guardianName}>
+            <p>
+              <InlineSkeleton className="w-40 max-w-full" />
+            </p>
+          </div>
         )}
       </section>
-      <section className={styles.section}>
-        <SectionHeading
-          title={copyPt.studentAddress}
-          icon={MapPin}
-          target="address"
-          onEdit={onEdit}
-        />
-        <StudentAddress address={profile.address} />
-      </section>
-      {profile.guardian && (
-        <section className={styles.section}>
+      {profile && (
+        <section className={cn(styles.section, arrival)}>
+          <SectionHeading
+            title={copyPt.studentAddress}
+            icon={MapPin}
+            target="address"
+            onEdit={edit}
+          />
+          <StudentAddress address={profile.address} />
+        </section>
+      )}
+      {profile?.guardian && (
+        <section className={cn(styles.section, arrival)}>
           <SectionHeading
             title={copyPt.guardiansAddress}
             icon={MapPin}
             target="guardianAddress"
-            onEdit={onEdit}
+            onEdit={edit}
           />
           <StudentAddress address={profile.guardian.address} />
         </section>
@@ -78,79 +91,85 @@ export function RegistrationFactsSections({
   );
 }
 
-export function RegistrationFactsLoading(): ReactElement {
-  return (
-    <>
-      <section className={styles.section}>
-        <SectionHeading title={copyPt.studentData} icon={UserRound} target="student" />
-        <dl className={styles.facts}>
-          <ProfileFact label={copyPt.fullName} wide>
-            <InlineSkeleton className="w-48 max-w-full" />
-          </ProfileFact>
-          <ProfileFact label={copyPt.document}>
-            <InlineSkeleton className="w-24 max-w-full" />
-          </ProfileFact>
-          <ProfileFact label={copyPt.dateOfBirth}>
-            <InlineSkeleton className="w-20 max-w-full" />
-          </ProfileFact>
-          <ProfileFact label={copyPt.phone}>
-            <InlineSkeleton className="w-24 max-w-full" />
-          </ProfileFact>
-          <ProfileFact label={copyPt.email} wide>
-            <InlineSkeleton className="w-48 max-w-full" />
-          </ProfileFact>
-        </dl>
-      </section>
-      <section className={styles.section}>
-        <SectionHeading title={copyPt.guardian} icon={UsersRound} target="guardian" />
-        <div className={styles.guardianName}>
-          <InlineSkeleton className="w-40 max-w-full" />
-        </div>
-      </section>
-      <section className={styles.section}>
-        <SectionHeading title={copyPt.address} icon={MapPin} target="address" />
-        <div className={styles.addressText}>
-          <p>
-            <InlineSkeleton className="w-56 max-w-full" />
-          </p>
-          <p className={styles.supporting}>
-            <InlineSkeleton className="w-40 max-w-full" />
-          </p>
-        </div>
-      </section>
-    </>
-  );
+function GuardianDetails({
+  guardian,
+  arrival,
+}: {
+  guardian: StudentProfile["guardian"];
+  arrival: string | undefined;
+}): ReactElement {
+  if (!guardian)
+    return <p className={cn(styles.supporting, arrival)}>{copyPt.noResponsiblePersonsReported}</p>;
+  return <GuardianContact guardian={guardian} arrival={arrival} />;
 }
 
 function DocumentFacts({
   person,
+  arrival,
 }: {
   person: StudentProfile["contact"] | StudentProfile["guardian"];
+  arrival?: string | undefined;
 }): ReactElement {
   const { cpf, rg } = registrationDocuments(person);
   return (
     <>
-      <ProfileFact label={copyPt.cpf}>{cpf || NOT_INFORMED}</ProfileFact>
-      <ProfileFact label={copyPt.rg}>{maskRgBR(rg) || NOT_INFORMED}</ProfileFact>
+      <ProfileFact label={copyPt.cpf} arrival={arrival}>
+        {cpf || NOT_INFORMED}
+      </ProfileFact>
+      <ProfileFact label={copyPt.rg} arrival={arrival}>
+        {maskRgBR(rg) || NOT_INFORMED}
+      </ProfileFact>
     </>
   );
 }
 
-function StudentContactFacts({ profile }: { profile: StudentProfile }): ReactElement {
+function StudentContactFacts({
+  contact,
+  arrival,
+}: {
+  contact: StudentProfile["contact"] | undefined;
+  arrival: string | undefined;
+}): ReactElement {
+  if (!contact) return <StudentContactFactsLoading />;
+  return (
+    <dl className={styles.facts}>
+      <ProfileFact label={copyPt.fullName} wide arrival={arrival}>
+        {contact.fullName}
+      </ProfileFact>
+      <DocumentFacts person={contact} arrival={arrival} />
+      <ProfileFact label={copyPt.dateOfBirth} arrival={arrival}>
+        {contact.birthDate ? formatDateOnlyBR(contact.birthDate) : NOT_INFORMED}
+      </ProfileFact>
+      <ProfileFact label={copyPt.phone} arrival={arrival}>
+        <PhoneLink phone={contact.phone} />
+      </ProfileFact>
+      <ProfileFact label={copyPt.email} wide arrival={arrival}>
+        <EmailLink email={contact.email} />
+      </ProfileFact>
+    </dl>
+  );
+}
+
+function StudentContactFactsLoading(): ReactElement {
   return (
     <dl className={styles.facts}>
       <ProfileFact label={copyPt.fullName} wide>
-        {profile.contact.fullName}
+        <InlineSkeleton className="w-48 max-w-full" />
       </ProfileFact>
-      <DocumentFacts person={profile.contact} />
+      <ProfileFact label={copyPt.cpf}>
+        <InlineSkeleton className="w-28 max-w-full" />
+      </ProfileFact>
+      <ProfileFact label={copyPt.rg}>
+        <InlineSkeleton className="w-24 max-w-full" />
+      </ProfileFact>
       <ProfileFact label={copyPt.dateOfBirth}>
-        {profile.contact.birthDate ? formatDateOnlyBR(profile.contact.birthDate) : NOT_INFORMED}
+        <InlineSkeleton className="w-20 max-w-full" />
       </ProfileFact>
       <ProfileFact label={copyPt.phone}>
-        <PhoneLink phone={profile.contact.phone} />
+        <InlineSkeleton className="w-32 max-w-full" />
       </ProfileFact>
       <ProfileFact label={copyPt.email} wide>
-        <EmailLink email={profile.contact.email} />
+        <InlineSkeleton className="w-48 max-w-full" />
       </ProfileFact>
     </dl>
   );
@@ -158,16 +177,18 @@ function StudentContactFacts({ profile }: { profile: StudentProfile }): ReactEle
 
 function GuardianContact({
   guardian,
+  arrival,
 }: {
   guardian: NonNullable<StudentProfile["guardian"]>;
+  arrival: string | undefined;
 }): ReactElement {
   return (
     <>
-      <div className={styles.guardianName}>
+      <div className={cn(styles.guardianName, arrival)}>
         <p>{guardian.fullName}</p>
         {guardian.relationship && <span>{guardian.relationship}</span>}
       </div>
-      <dl className={styles.facts}>
+      <dl className={cn(styles.facts, arrival)}>
         <DocumentFacts person={guardian} />
         <ProfileFact label={copyPt.dateOfBirth}>
           {guardian.birthDate ? formatDateOnlyBR(guardian.birthDate) : NOT_INFORMED}
@@ -213,15 +234,17 @@ function ProfileFact({
   label,
   children,
   wide = false,
+  arrival,
 }: {
   label: string;
   children: ReactNode;
-  wide?: boolean;
+  wide?: boolean | undefined;
+  arrival?: string | undefined;
 }): ReactElement {
   return (
     <div className={styles.fact} data-wide={wide || undefined}>
       <dt>{label}</dt>
-      <dd>{children}</dd>
+      <dd className={arrival}>{children}</dd>
     </div>
   );
 }
@@ -235,7 +258,7 @@ function SectionHeading({
   title: string;
   icon: LucideIcon;
   target: RegistrationEditTarget;
-  onEdit?: (target: RegistrationEditTarget) => void;
+  onEdit: ((target: RegistrationEditTarget) => void) | undefined;
 }): ReactElement {
   return (
     <div className={styles.sectionHeading}>

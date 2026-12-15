@@ -1,37 +1,27 @@
 "use client";
 import { formatMessage } from "../../i18n/format-message";
 import copyPt from "../../i18n/pt";
-import {
-  Button,
-  CurrencyInput,
-  Field,
-  FieldError,
-  InlineSkeleton,
-  Label,
-  SegmentedControl,
-  SegmentedControlItem,
-} from "@lazuli/ui";
+import { Button, CurrencyInput, Field, FieldError, InlineSkeleton, Label } from "@lazuli/ui";
 import { Plus, Trash2 } from "lucide-react";
 import { bookQuote } from "./book-agreement";
 import { BookScholarship } from "./book-scholarship";
-import { plannedScheduleLine, withoutAmounts } from "./book-schedule-model";
+import { initialScheduleLine, plannedScheduleLine, withoutAmounts } from "./book-schedule-model";
 import styles from "./material-plan.module.css";
 import { MaterialBookSelection } from "./material-book-fields";
 import { materialBookOptions } from "./material-book-options";
 import { initialBookTerms } from "./book-receipt-terms";
 import { BookSchedule } from "./book-schedule";
-import { SelectControl } from "~/features/classes/form-controls";
 import { useEffect, useState, type ReactElement } from "react";
 import type { ContractMaterialInput } from "@lazuli/validators";
 import type { FormProps } from "./contract-form-fields";
 import { formatBRLFromCents as money, formatDateOnlyBR } from "~/lib/format";
 import { parseDateBR } from "~/lib/masks";
-import { durationFromDates, MONTHS_PER_SEMESTER } from "./contract-form-model";
 import type { SetupMaterial } from "./contract-setup-material";
 
 type Book = {
   stageId: string | null;
-  acquisitionSemester: number | null;
+  /** Only older contracts hold a forecast; every book added here becomes a receivable. */
+  acquisitionSemester: null;
   agreedPriceCents?: number | null | undefined;
   acquisition?: ContractMaterialInput;
 };
@@ -43,22 +33,22 @@ export function SemesterBooks({
   fields,
   change,
   errors,
-  requireReceivable: receivableRequired = false,
   planOnly = false,
   billingDueDate,
   contractId,
   material,
 }: Pick<FormProps, "fields" | "change" | "errors"> & {
   material: SetupMaterial;
-  requireReceivable?: boolean;
-  /** Enrollment: every book gets a receivable that only plans the payment, at nominal value. */
+  /** Always true: "Planejar material" still passes it. Drop it together with that screen. */
+  requireReceivable?: true;
+  /** The receivable only plans the payment: nominal value, optional method, no card terms. */
   planOnly?: boolean;
   billingDueDate?: string | undefined;
-  contractId?: string;
+  /** Contract whose planned books lend their agreed price: the one being planned or renewed. */
+  contractId?: string | undefined;
 }): ReactElement {
   const catalog = material.stages.data ?? [];
-  const requireReceivable = receivableRequired || planOnly;
-  const rows = draftBooks({ fields, material, requireReceivable, planOnly, contractId });
+  const rows = draftBooks({ fields, material, planOnly, contractId });
   const serialized = JSON.stringify(rows);
   useEffect(() => {
     if (fields.materialBooks !== serialized) change("materialBooks", serialized);
@@ -78,9 +68,10 @@ export function SemesterBooks({
           book={book}
           index={index}
           rows={rows}
-          requireReceivable={requireReceivable}
           planOnly={planOnly}
-          periods={durationFromDates(fields, MONTHS_PER_SEMESTER)}
+          carried={
+            planOnly && Boolean(plannedBook({ material, contractId, stageId: book.stageId }))
+          }
           defaultDueDate={defaultDueDate}
           remove={() => save(rows.filter((_book, position) => position !== index))}
           catalog={catalog}
@@ -88,6 +79,12 @@ export function SemesterBooks({
           update={(row) => save(rows.map((old, position) => (position === index ? row : old)))}
         />
       ))}
+      {errors.materialBooks && (
+        // Invalid and focusable, so a refused step scrolls here instead of failing out of sight.
+        <p role="alert" tabIndex={-1} aria-invalid="true" className={styles.issue}>
+          {errors.materialBooks}
+        </p>
+      )}
       <Button
         type="button"
         variant="secondary"
@@ -96,11 +93,6 @@ export function SemesterBooks({
       >
         <Plus aria-hidden="true" /> {copyPt.addBook}
       </Button>
-      {errors.materialBooks && (
-        <p role="alert" className={styles.issue}>
-          {errors.materialBooks}
-        </p>
-      )}
     </section>
   );
 }
@@ -109,13 +101,11 @@ export function SemesterBooks({
 function draftBooks({
   fields,
   material,
-  requireReceivable,
   planOnly,
   contractId,
 }: {
   fields: FormProps["fields"];
   material: SetupMaterial;
-  requireReceivable: boolean;
   planOnly: boolean;
   contractId: string | undefined;
 }): Book[] {
@@ -126,40 +116,58 @@ function draftBooks({
     seededBook(
       stored[index] ?? {
         stageId: suggestions[index] || null,
-        acquisitionSemester: index === 0 ? 1 : null,
+        acquisitionSemester: null,
       },
-      { material, requireReceivable, planOnly, contractId },
+      { material, planOnly, contractId },
     ),
   );
 }
 
+/** The book this contract planned and never sold, if any. */
+function plannedBook({
+  material,
+  contractId,
+  stageId,
+}: {
+  material: SetupMaterial;
+  contractId: string | undefined;
+  stageId: string | null;
+}): NonNullable<SetupMaterial["status"]["data"]>["plannedBooks"][number] | undefined {
+  if (!contractId || !stageId) return undefined;
+  return material.status.data?.plannedBooks.find(
+    (item) =>
+      item.contractId === contractId &&
+      item.stageId === stageId &&
+      !item.acquired &&
+      !item.awaitingPayment,
+  );
+}
+
+/** Turns a chosen book into a receivable as soon as its price is known. */
 function seededBook(
   book: Book,
   {
     material,
-    requireReceivable,
     planOnly,
     contractId,
-  }: {
-    material: SetupMaterial;
-    requireReceivable: boolean;
-    planOnly: boolean;
-    contractId: string | undefined;
-  },
+  }: { material: SetupMaterial; planOnly: boolean; contractId: string | undefined },
 ): Book {
-  const catalog = material.stages.data ?? [];
+  const stage = material.stages.data?.find((item) => item.id === book.stageId);
   const prices = material.prices.data;
-  const stage = catalog.find((item) => item.id === book.stageId);
-  if (!stage || !prices || book.acquisition || book.agreedPriceCents !== undefined) return book;
-  if (requireReceivable) {
-    const reserved = material.status.data?.plannedBooks.find(
-      (item) => item.contractId === contractId && item.stageId === stage.id,
-    );
-    const agreed = { ...book, agreedPriceCents: reserved?.agreedPriceCents };
-    return bookForPayment({ book: agreed, value: "now", catalog, prices, planOnly });
-  }
-  const reference = initialBookTerms(stage, prices).expectedTotalCents;
-  return reference > 0 ? { ...book, agreedPriceCents: reference } : book;
+  if (!stage || !prices || book.acquisition) return book;
+  const agreedPriceCents =
+    book.agreedPriceCents ??
+    plannedBook({ material, contractId, stageId: stage.id })?.agreedPriceCents;
+  return {
+    stageId: stage.id,
+    acquisitionSemester: null,
+    acquisition: {
+      ...initialBookTerms(stage, prices),
+      receivedMethod: undefined,
+      schedule: [planOnly ? plannedScheduleLine : initialScheduleLine],
+      priceOverrideCents: agreedPriceCents ?? undefined,
+    },
+  };
 }
 
 function purchaseStatus(item: { acquired: boolean; awaitingPayment: boolean }): string {
@@ -195,9 +203,9 @@ type BookRowProps = {
   book: Book;
   index: number;
   rows: Book[];
-  requireReceivable: boolean;
   planOnly: boolean;
-  periods: number;
+  /** Planned by the contract being renewed and never charged. */
+  carried: boolean;
   defaultDueDate: string;
   remove: () => void;
   catalog: NonNullable<SetupMaterial["stages"]["data"]>;
@@ -205,33 +213,14 @@ type BookRowProps = {
   update: (book: Book) => void;
 };
 
-function BookTimingFields({
-  planOnly,
-  book,
-  material,
-  index,
-  periods,
-  update,
-  catalog,
-}: Pick<
-  BookRowProps,
-  "planOnly" | "book" | "material" | "index" | "periods" | "update" | "catalog"
->): ReactElement | null {
-  if (!book.stageId || book.acquisition) return null;
-  const prices = material.prices.data;
-  if (planOnly)
-    return material.prices.isLoading ? (
-      <InlineSkeleton shape="block" className="h-9 w-full" />
-    ) : (
-      <p className={styles.quiet}>{copyPt.materialPriceMissingForReceivable}</p>
-    );
+/** The receivable needs the price list: say whether it is loading, failed or missing. */
+function BookWithoutPrice({ prices }: { prices: SetupMaterial["prices"] }): ReactElement | null {
+  if (prices.isLoading) return <InlineSkeleton shape="block" className="h-9 w-full" />;
+  if (prices.data) return null;
   return (
-    <BookTiming
-      book={book}
-      index={index}
-      periods={periods}
-      onChange={(value) => update(bookForPayment({ book, value, catalog, prices }))}
-    />
+    <p role="status" className={styles.quiet}>
+      {prices.isError ? copyPt.couldNotLoadPrices : copyPt.materialPriceMissingForReceivable}
+    </p>
   );
 }
 
@@ -239,9 +228,8 @@ function SemesterBookRow({
   book,
   index,
   rows,
-  requireReceivable,
   planOnly,
-  periods,
+  carried,
   defaultDueDate,
   remove,
   catalog,
@@ -262,26 +250,13 @@ function SemesterBookRow({
           selected={rows.map((row) => row.stageId ?? "")}
           pending={material.stages.isLoading}
           failed={material.stages.isError}
-          onChange={(stageId) =>
-            update({
-              stageId: stageId || null,
-              acquisitionSemester: book.acquisitionSemester,
-            })
-          }
+          onChange={(stageId) => update({ stageId: stageId || null, acquisitionSemester: null })}
         />
         {book.stageId && <BookPrice book={book} index={index} prices={prices} update={update} />}
-        {!requireReceivable && (
-          <SemesterBookPayment
-            book={book}
-            index={index}
-            catalog={catalog}
-            prices={prices}
-            update={update}
-          />
-        )}
         <RemoveBook label={label} onRemove={remove} />
       </div>
-      <BookTimingFields {...{ planOnly, book, material, index, periods, update, catalog }} />
+      {carried && <p className={styles.quiet}>{copyPt.bookPlannedInPreviousContract}</p>}
+      {book.stageId && !book.acquisition && <BookWithoutPrice prices={material.prices} />}
       {book.acquisition && prices && (
         <div className={styles.bookBody}>
           <BookSchedule
@@ -314,34 +289,6 @@ function RemoveBook({ label, onRemove }: { label: string; onRemove: () => void }
       >
         <Trash2 aria-hidden="true" />
       </Button>
-    </div>
-  );
-}
-
-function BookTiming({
-  book,
-  index,
-  periods,
-  onChange,
-}: Pick<BookRowProps, "book" | "index" | "periods"> & {
-  onChange: (value: string) => void;
-}): ReactElement {
-  return (
-    <div className={styles.bookBody}>
-      <SelectControl
-        name={`book-timing-${index}`}
-        label={copyPt.expectedPurchase}
-        value={String(book.acquisitionSemester ?? "open")}
-        choices={[
-          { value: "open", label: copyPt.openDate },
-          ...Array.from({ length: periods }, (_entry, semesterIndex) => ({
-            value: String(semesterIndex + 1),
-            label: formatMessage(copyPt.formatInSemester, semesterIndex + 1),
-          })),
-        ]}
-        onChange={onChange}
-      />
-      <p className={styles.quiet}>{copyPt.reservedInTheContractAtNoChargeYouCan}</p>
     </div>
   );
 }
@@ -405,73 +352,6 @@ function BookPrice({
       )}
     </Field>
   );
-}
-
-function SemesterBookPayment({
-  book,
-  index,
-  catalog,
-  prices,
-  update,
-}: Pick<BookRowProps, "book" | "index" | "catalog" | "update"> & {
-  prices: SetupMaterial["prices"]["data"];
-}): ReactElement {
-  const paymentMode = book.acquisition ? "now" : "later";
-  const deferredValue = index === 0 ? "1" : "open";
-  return (
-    <div className={styles.mode}>
-      <span className={styles.modeLabel}>{copyPt.charge}</span>
-      <SegmentedControl
-        size="sm"
-        aria-label={formatMessage(copyPt.formatChargeForBook, index + 1)}
-        disabled={!book.stageId}
-        value={book.stageId ? paymentMode : null}
-        onValueChange={(mode) => {
-          if (!mode) return;
-          const value = mode === "now" ? "now" : deferredValue;
-          update(bookForPayment({ book, value, catalog, prices }));
-        }}
-      >
-        <SegmentedControlItem value="later">{copyPt.planOnly}</SegmentedControlItem>
-        <SegmentedControlItem value="now" disabled={!book.stageId || !prices}>
-          {copyPt.createReceivable}
-        </SegmentedControlItem>
-      </SegmentedControl>
-    </div>
-  );
-}
-
-function bookForPayment({
-  book,
-  value,
-  catalog,
-  prices,
-  planOnly = false,
-}: {
-  book: Book;
-  value: string;
-  catalog: NonNullable<SetupMaterial["stages"]["data"]>;
-  prices: SetupMaterial["prices"]["data"];
-  planOnly?: boolean;
-}): Book {
-  const stage = catalog.find((stage) => stage.id === book.stageId);
-  if (value === "now" && stage && prices) {
-    return {
-      stageId: book.stageId,
-      acquisitionSemester: null,
-      acquisition: {
-        ...initialBookTerms(stage, prices),
-        receivedMethod: undefined,
-        schedule: [planOnly ? plannedScheduleLine : { method: "PIX", externalInstallments: 1 }],
-        priceOverrideCents: book.agreedPriceCents ?? undefined,
-      },
-    };
-  }
-  return {
-    stageId: book.stageId,
-    agreedPriceCents: book.agreedPriceCents ?? book.acquisition?.priceOverrideCents,
-    acquisitionSemester: Number(value) || null,
-  };
 }
 
 export function SemesterBookSearch({

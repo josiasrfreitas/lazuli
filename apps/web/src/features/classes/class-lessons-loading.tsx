@@ -47,7 +47,7 @@ export function LessonPresenceLoading({
 }: { label?: string; empty?: boolean } = {}): ReactElement {
   if (empty) return <EmptyLessonLoading label={label} />;
   return (
-    <div className={loadingStyles.surface} role="status" aria-busy="true">
+    <div role="status" aria-busy="true">
       <span className="sr-only">{label}</span>
       <div className={attendanceStyles.attendance} aria-hidden="true">
         <div className={attendanceStyles.listHeading} data-compact="true">
@@ -88,7 +88,7 @@ export function LessonPresenceLoading({
 
 function EmptyLessonLoading({ label }: { label: string }): ReactElement {
   return (
-    <div className={`${loadingStyles.surface} ${styles.unrecorded}`} role="status" aria-busy="true">
+    <div className={styles.unrecorded} role="status" aria-busy="true">
       <span className="sr-only">{label}</span>
       <InlineSkeleton shape="block" className="size-10" />
       <InlineSkeleton className="h-5 w-40" />

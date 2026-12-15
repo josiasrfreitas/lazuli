@@ -11,6 +11,7 @@ import {
 } from "react";
 import { useRouter } from "next/navigation";
 import { DollarSign, Handshake, X } from "lucide-react";
+import { isNegotiableInstallment } from "@lazuli/domain";
 import { Button, DataTablePage, FloatingToolbar, TablePagination, toastManager } from "@lazuli/ui";
 import {
   financeInstallmentsPaginationPolicy,
@@ -70,12 +71,14 @@ function useEntrySession(clear: () => void): EntrySession {
 
 function SelectionToolbar({
   count,
+  negotiable,
   outside,
   clear,
   begin,
   negotiate,
 }: {
   count: number;
+  negotiable: number;
   outside: number;
   clear: () => void;
   begin: () => void;
@@ -90,16 +93,20 @@ function SelectionToolbar({
         {count} {copyPt.selectedPlural}
         {outside > 0 ? formatMessage(copyPt.formatOutOfView, outside) : ""}
       </span>
-      <Button
-        size="sm"
-        variant="secondary"
-        onClick={negotiate}
-        disabled={count > MAX_NEGOTIATION_INSTALLMENTS}
-      >
-        <Handshake aria-hidden="true" />
-        {copyPt.negotiate}
-      </Button>
-      {count > MAX_NEGOTIATION_INSTALLMENTS && (
+      {negotiable > 0 && (
+        <Button
+          size="sm"
+          variant="secondary"
+          onClick={negotiate}
+          disabled={negotiable > MAX_NEGOTIATION_INSTALLMENTS}
+        >
+          <Handshake aria-hidden="true" />
+          {negotiable === count
+            ? copyPt.negotiate
+            : formatMessage(copyPt.formatNegotiateOverdue, negotiable)}
+        </Button>
+      )}
+      {negotiable > MAX_NEGOTIATION_INSTALLMENTS && (
         <span className="text-caption">{copyPt.tradeUpTo100InstallmentsPerLot}</span>
       )}
       <Button size="sm" onClick={begin}>
@@ -402,18 +409,20 @@ function selectionToolbar({
   setTreatmentRegistered: Dispatch<SetStateAction<boolean>>;
 }): ReactElement | null {
   if (rows.length === 0 || entry.open || paymentRow || treatmentIds) return null;
+  const negotiable = rows.filter((row) => isNegotiableInstallment(row));
   const outside = rows.filter(
     (row) => !visible.some((item) => item.installmentId === row.installmentId),
   ).length;
   return (
     <SelectionToolbar
       count={rows.length}
+      negotiable={negotiable.length}
       outside={outside}
       clear={() => setRows([])}
       begin={() => entry.begin(rows)}
       negotiate={() => {
         setTreatmentRegistered(false);
-        setTreatmentIds(rows.map((row) => row.installmentId));
+        setTreatmentIds(negotiable.map((row) => row.installmentId));
       }}
     />
   );

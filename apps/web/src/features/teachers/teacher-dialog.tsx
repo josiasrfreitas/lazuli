@@ -31,6 +31,7 @@ import {
   Label,
   Switch,
 } from "@lazuli/ui";
+import { DiscardRegistrationDialog } from "~/features/shared/discard-registration-dialog";
 import { maskPhoneBR } from "~/lib/masks";
 import { PersonDocumentField } from "~/components/person-document-field";
 import { TeacherEmploymentFields } from "./teacher-employment-fields";
@@ -59,13 +60,9 @@ export function TeacherDialog({
     documentSessionId: documents.session?.id,
   });
   const busy = pending || documents.busy;
+  const discard = useTeacherDiscard({ teacher, documents, busy, onDiscard: onClose });
   return (
-    <Dialog
-      open
-      onOpenChange={(open) => {
-        if (!open && !busy) onClose();
-      }}
-    >
+    <Dialog open onOpenChange={discard.onOpenChange}>
       <DialogPortal>
         <DialogBackdrop />
         <DialogContent
@@ -110,13 +107,45 @@ export function TeacherDialog({
           <FormDialogFooter
             form="teacher-form"
             pending={busy}
-            onCancel={onClose}
+            onCancel={discard.request}
             label={teacher ? copyPt.saveChanges : copyPt.registerStaffMember}
           />
+          {discard.asking && <DiscardRegistrationDialog {...discard.dialog} />}
         </DialogContent>
       </DialogPortal>
     </Dialog>
   );
+}
+
+/** The shared rule decides whether to ask; with nothing real to lose it closes at once. */
+function useTeacherDiscard({
+  teacher,
+  documents,
+  busy,
+  onDiscard,
+}: {
+  teacher: Teacher | undefined;
+  documents: TeacherDocuments;
+  busy: boolean;
+  onDiscard: () => void;
+}): {
+  asking: boolean;
+  request: () => void;
+  onOpenChange: (open: boolean) => void;
+  dialog: { significant: boolean; onKeep: () => void; onDiscard: () => void };
+} {
+  const [asking, setAsking] = useState(false);
+  const request = (): void => setAsking(true);
+  // Files of an existing record are already linked to it; those of a new one are lost.
+  const significant = !teacher && documents.files.length > 0;
+  return {
+    asking,
+    request,
+    onOpenChange: (open) => {
+      if (!open && !busy) request();
+    },
+    dialog: { significant, onKeep: () => setAsking(false), onDiscard },
+  };
 }
 
 function hasTeachingProfile(teacher?: Teacher): boolean {

@@ -101,7 +101,11 @@ function useLinkOccurrenceModel({ studentId, target, exclude, onClose }: Props):
 function useLinkMutation(target: Target, onClose: () => void): LinkMutation {
   const utils = trpc.useUtils();
   const onSuccess = async (): Promise<void> => {
-    await Promise.all([utils.occurrences.invalidate(), utils.interventions.invalidate()]);
+    await Promise.all([
+      utils.occurrences.invalidate(),
+      utils.interventions.invalidate(),
+      utils.students.health.invalidate(),
+    ]);
     onClose();
   };
   const occurrence = trpc.occurrences.link.useMutation({ onSuccess });

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { invoiceTotals } from "../../src/features/students/profile/contract-invoice-totals.js";
-import type { FinanceSchedule } from "../../src/features/students/profile/contract-invoice.js";
+import { invoiceTotals } from "../../src/features/students/profile/contract-totals.js";
+import type { FinanceSchedule } from "../../src/features/students/profile/contract-conditions.js";
 
 function schedule(overrides: Partial<FinanceSchedule> = {}): FinanceSchedule {
   return {

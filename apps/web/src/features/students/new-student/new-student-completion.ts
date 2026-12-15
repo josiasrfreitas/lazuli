@@ -1,6 +1,6 @@
 import { missingRegistrationDocuments, type RegistrationDocumentKind } from "@lazuli/domain";
 import type { EnrollmentDocuments } from "~/features/student-documents/use-enrollment-documents";
-import { isMinorFromFields, validateDados, type NewStudentFields } from "./reducer";
+import { isMinorFromFields, type NewStudentFields } from "./reducer";
 
 type CompletionInput = {
   documents: EnrollmentDocuments;
@@ -17,22 +17,4 @@ export function missingIntakeDocuments(input: CompletionInput): RegistrationDocu
     isMinorFromFields(fields, today),
     (files ?? []).map((file) => file.kind),
   );
-}
-
-export function intakeStepCompletion(input: CompletionInput): {
-  student: boolean;
-  address: boolean;
-} {
-  const { fields, today } = input;
-  const missing = missingIntakeDocuments(input);
-  const address = fields.address;
-  return {
-    student: Object.keys(validateDados(fields, today)).length === 0 && missing?.length === 0,
-    address: Boolean(
-      address &&
-      [address.street, address.neighborhood, address.city, address.state, address.postalCode].every(
-        (value) => value.trim().length > 0,
-      ),
-    ),
-  };
 }

@@ -45,7 +45,28 @@
   border-radius: var(--radius-md);
   cursor: pointer;
 }
-.row:hover {
+/* The first row takes the place of the loading row: only its content arrives, the surface that was
+   already on screen stays. */
+.item[data-first] {
+  animation: none;
+}
+.item[data-first]:global(.lz-arrive) .row > * {
+  animation: pending-content-arrive 260ms var(--lz-ease-standard) backwards;
+}
+@keyframes pending-content-arrive {
+  from {
+    opacity: 0.4;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .item[data-first]:global(.lz-arrive) .row > * {
+    animation: none;
+  }
+}
+.row[data-loading] {
+  cursor: default;
+}
+.row:not([data-loading]):hover {
   background: var(--accent-hover);
 }
 .row:focus-visible,
@@ -134,10 +155,7 @@
   color: var(--muted-foreground);
 }
 .feedback button {
-  color: var(--interactive);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  margin-top: 0.5rem;
+  margin-top: 0.75rem;
 }
 
 .panel {

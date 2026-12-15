@@ -1,16 +1,7 @@
 import copyPt from "../../../i18n/pt";
 import { useState, type ReactElement } from "react";
 import { Check } from "lucide-react";
-import {
-  Field,
-  FieldError,
-  FormRow,
-  FormSection,
-  Input,
-  Label,
-  SegmentedControl,
-  SegmentedControlItem,
-} from "@lazuli/ui";
+import { Field, FieldError, FormRow, FormSection, Input, Label } from "@lazuli/ui";
 import {
   fields,
   type Key,
@@ -21,36 +12,6 @@ import {
   type Signer,
 } from "./contract-draft-logic";
 
-type ChoiceProps = {
-  signer: Signer | null;
-  hasGuardian: boolean;
-  onSelect: (value: Signer) => void;
-};
-export function SignerChoice({ signer, hasGuardian, onSelect }: ChoiceProps): ReactElement {
-  return (
-    <FormSection title={copyPt.whoWillSignTheContract} className="gap-2">
-      <SegmentedControl
-        size="sm"
-        contrast="high"
-        wrap
-        aria-label={copyPt.whoWillSignTheContract}
-        value={signer}
-        onValueChange={(value) => {
-          if (value === "student" || value === "guardian" || value === "other") onSelect(value);
-        }}
-      >
-        <SegmentedControlItem value="student">{copyPt.student}</SegmentedControlItem>
-        <SegmentedControlItem value="guardian" disabled={!hasGuardian}>
-          {copyPt.guardian}
-        </SegmentedControlItem>
-        <SegmentedControlItem value="other">{copyPt.someoneElse}</SegmentedControlItem>
-      </SegmentedControl>
-      {!hasGuardian && (
-        <p className="text-caption text-muted-foreground">{copyPt.noGuardianOnFile}</p>
-      )}
-    </FormSection>
-  );
-}
 type Props = {
   who: Signer;
   title: string;

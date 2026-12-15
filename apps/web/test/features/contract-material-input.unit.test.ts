@@ -9,7 +9,10 @@ import {
   selectedMaterialCardFee,
 } from "../../src/features/contracts/material-card-fee.js";
 import { fieldErrors } from "../../src/features/contracts/new-contract-state.js";
-import { setupValidation } from "../../src/features/contracts/contract-setup-model.js";
+import {
+  firstInvalidStep,
+  setupValidation,
+} from "../../src/features/contracts/contract-setup-model.js";
 import { materialFinalPriceQuote, materialFinalSaleQuote } from "@lazuli/domain";
 const books = [
   "00000000-0000-4000-8000-000000000004",
@@ -68,15 +71,16 @@ void it("does not create planned book slots when material is omitted at creation
   }
 });
 
-void it("accepts an open or later payment semester for the first book", () => {
-  for (const acquisitionSemester of [null, 2]) {
-    const materialBooks = JSON.stringify([
-      { stageId: books[0], acquisitionSemester },
-      { stageId: books[1], acquisitionSemester: null },
-    ]);
-    const parsed = contractInputFromFields({ ...base, materialBooks }, command);
-    assert.equal(parsed.success, true);
-    assert.equal(parsed.data.books?.[0]?.acquisitionSemester, acquisitionSemester);
+void it("keeps the contract in the material step while a book has no charge", () => {
+  const fields = {
+    ...base,
+    materialBooks: JSON.stringify([{ stageId: books[0], acquisitionSemester: null }]),
+  };
+  for (const renewedFromId of [undefined, books[1]]) {
+    const errors = fieldErrors(contractInputFromFields(fields, command, renewedFromId), true);
+    assert.deepEqual(Object.keys(errors), ["materialBooks"]);
+    assert.match(errors.materialBooks ?? "", /gera uma cobrança/u);
+    assert.equal(firstInvalidStep(errors), "material");
   }
 });
 

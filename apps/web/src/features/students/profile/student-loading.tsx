@@ -4,81 +4,13 @@ import { useQueryState } from "nuqs";
 import { ArrowLeft, ArrowRight, CalendarDays } from "lucide-react";
 import agenda from "~/features/appointments/student-carousel.module.css";
 import { Button, InlineSkeleton } from "@lazuli/ui";
-import { StudentDeskLoading } from "~/features/pedagogical-follow-up/student-desk-loading";
-import desk from "~/features/pedagogical-follow-up/student-desk.module.css";
+import { PedagogyPanelLoading } from "./pedagogy/pedagogy-loading";
 import styles from "./student-loading.module.css";
-
-export function EnrollmentLoading(): ReactElement {
-  return (
-    <article
-      aria-label={copyPt.loadingEnrollment}
-      aria-busy="true"
-      className={`min-w-0 border border-border bg-record-summary-surface ${styles.surface}`}
-    >
-      <div className="grid gap-5 px-5 py-4 lg:grid-cols-2 lg:gap-8">
-        <div className={`grid content-start gap-3 ${styles.intro}`}>
-          <InlineSkeleton className="h-7 w-48" />
-          <InlineSkeleton className="h-3 w-64 max-w-full" />
-          <div className="flex gap-5">
-            <InlineSkeleton className="h-4 w-24" />
-            <InlineSkeleton className="h-4 w-32" />
-          </div>
-          <InlineSkeleton className="h-4 w-48" />
-          <div className="border-t border-border/60 pt-2">
-            <InlineSkeleton className="h-3 w-32" />
-          </div>
-        </div>
-        <div className="grid grid-cols-1 gap-4 border-t sm:grid-cols-2 border-border/60 pt-4 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-6">
-          <div className={`flex min-w-0 flex-col gap-3 ${styles.metric}`}>
-            <InlineSkeleton className="h-4 w-24" />
-            <InlineSkeleton className="h-10 w-20" />
-            <InlineSkeleton className="h-3 w-28" />
-            <InlineSkeleton className="h-1.5 w-full" />
-            <div className="flex gap-4">
-              <InlineSkeleton className="h-5 w-20" />
-              <InlineSkeleton className="h-5 w-20" />
-            </div>
-            <InlineSkeleton className="mt-auto h-8 w-36" />
-          </div>
-          <div className={`flex min-w-0 flex-col gap-3 ${styles.metric}`}>
-            <InlineSkeleton className="h-4 w-24" />
-            <InlineSkeleton className="h-10 w-20" />
-            <InlineSkeleton className="h-3 w-28" />
-            <InlineSkeleton className="h-3 w-24" />
-            <InlineSkeleton className="mt-auto h-8 w-36" />
-          </div>
-        </div>
-      </div>
-    </article>
-  );
-}
-
-export function FollowUpLoading(): ReactElement {
-  return (
-    <section className={desk.workspace} aria-busy="true" aria-label={copyPt.loadingAccompaniment}>
-      <header className={desk.heading}>
-        <div>
-          <h2>{copyPt.educationalFollowUp}</h2>
-          <p>{copyPt.eventsTreatativesAndStudentEvolutions}</p>
-        </div>
-        <Button size="sm" disabled>
-          {copyPt.logIncident}
-        </Button>
-      </header>
-      <StudentDeskLoading />
-    </section>
-  );
-}
 
 export function PedagogyLoading(): ReactElement {
   const [requested] = useQueryState("definirTurma");
   if (requested === "1") return <FirstClassLoading />;
-  return (
-    <div className="grid min-w-0 gap-6">
-      <EnrollmentLoading />
-      <FollowUpLoading />
-    </div>
-  );
+  return <PedagogyPanelLoading />;
 }
 
 export function AppointmentsLoading({

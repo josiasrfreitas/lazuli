@@ -47,6 +47,7 @@ export function PlacementScheduleView({
         <DialogBackdrop />
         <DialogContent
           className="h-[85dvh] max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] md:w-[calc(100vw-2rem)] md:max-w-[1224px]"
+          data-discard-scope={registration?.discardScope}
           initialFocus={() => document.querySelector("#appointment-date")}
           showCloseButton={!registration}
         >

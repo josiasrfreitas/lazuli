@@ -245,6 +245,7 @@ export { DetailHeader, DetailFacts, DetailFact } from "./components/detail-heade
 export { PencilLoader } from "./components/pencil-loader";
 export type { PencilLoaderProps } from "./components/pencil-loader";
 
+export { useArrival } from "./hooks/use-arrival";
 export { useStickyBoundary } from "./hooks/use-sticky-boundary";
 
 export { CommandMenu } from "./components/command-menu";

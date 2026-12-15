@@ -331,6 +331,60 @@ void describe("book schedule payment method", () => {
   });
 });
 
+void describe("contract books", () => {
+  const stageId = "00000000-0000-4000-8000-0000000000a1";
+  const { material, ...contract } = VALID_INPUT;
+  const acquisition = {
+    ...material,
+    stageIds: [stageId],
+    payment: "CASH" as const,
+    installmentCount: 1,
+    schedule: [{ externalInstallments: 1 }],
+  };
+  const charged = { stageId, acquisitionSemester: null, acquisition };
+  const renewedFromId = "00000000-0000-4000-8000-0000000000b1";
+
+  void it("accepts a charged book without a payment method, in a new contract and a renewal", () => {
+    for (const origin of [{}, { renewedFromId }]) {
+      const parsed = createMonthlyContractInputSchema.parse({
+        ...contract,
+        ...origin,
+        books: [charged],
+      });
+      assert.deepEqual(parsed.books, [charged]);
+    }
+  });
+
+  void it("refuses a book that is only planned, in a new contract and a renewal", () => {
+    const planned = [
+      { stageId, acquisitionSemester: 1 },
+      { stageId, acquisitionSemester: null, agreedPriceCents: 50000 },
+      { stageId: null, acquisitionSemester: null },
+    ];
+    for (const origin of [{}, { renewedFromId }])
+      for (const book of planned) {
+        const result = createMonthlyContractInputSchema.safeParse({
+          ...contract,
+          ...origin,
+          books: [book],
+        });
+        assert.deepEqual(
+          result.error?.issues.map((issue) => [issue.path, issue.message]),
+          [
+            [
+              ["books"],
+              "Todo livro do contrato gera uma cobrança. Escolha o livro e confira os termos, ou remova-o.",
+            ],
+          ],
+        );
+      }
+  });
+
+  void it("still accepts a contract without books", () => {
+    assert.deepEqual(createMonthlyContractInputSchema.parse({ ...contract, books: [] }).books, []);
+  });
+});
+
 void describe("payer documents", () => {
   const payer = { name: "Maria", phone: "(11) 91234-5678" };
 

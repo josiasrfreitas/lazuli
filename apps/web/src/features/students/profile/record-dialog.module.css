@@ -1,0 +1,6 @@
+.body {
+  display: grid;
+  gap: 1.5rem;
+  min-width: 0;
+  padding-top: 1.25rem;
+}

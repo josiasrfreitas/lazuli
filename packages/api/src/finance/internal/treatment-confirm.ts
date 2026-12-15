@@ -32,7 +32,9 @@ export async function confirmTreatment(input: ConfirmInput): Promise<{ count: nu
   const { commandId: _commandId, reason: _reason, version, ...request } = values;
   const result = await previewTreatment(database, { values: request, now });
   if (result.version !== version)
-    throw badRequest("As parcelas mudaram. Revise uma nova prévia antes de confirmar.");
+    throw badRequest(
+      "As parcelas mudaram durante a confirmação. Confira os valores e confirme de novo.",
+    );
   const changed = result.lines.filter(
     (line) => line.reductionCents > 0 || line.newDueDate !== null,
   );
