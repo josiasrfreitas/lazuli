@@ -3,6 +3,7 @@ import {
   memoryChatStore,
   scriptedChatModel,
   datasetStep,
+  textStep,
   memoryResponder,
   chatRequest,
 } from "../support/chat-test-support.js";
@@ -282,7 +283,7 @@ void it("assigns a due-date class once even when two enrollments overlap", async
   }
 });
 
-void it("keeps provider requests identical across empty and populated private ledgers", async () => {
+void it("exposes only counts and totals across empty and populated private ledgers", async () => {
   await cleanInstallmentsTestData();
   const now = new Date("2026-12-13T15:00:00Z");
   const usage = { input: 10, output: 5 };
@@ -291,6 +292,7 @@ void it("keeps provider requests identical across empty and populated private le
     store.dataset = prismaChatStore(db).dataset!;
     const model = scriptedChatModel([
       datasetStep({ groupBy: ["pagador"], measures: ["parcela.saldo"] }, usage),
+      textStep("Veja a tabela.", usage),
     ]);
     const response = await memoryResponder({ createModel: () => model }, store)(
       { db, staffUser: staff("SYSTEM_ADMIN"), now },
@@ -298,8 +300,11 @@ void it("keeps provider requests identical across empty and populated private le
     );
     const body = await response.text();
     assert.equal(body.includes("Privado"), populated);
-    assert.equal(model.doStreamCalls.length, 1);
-    return JSON.stringify(model.doStreamCalls);
+    assert.equal(model.doStreamCalls.length, 2);
+    const review = JSON.stringify(model.doStreamCalls[1]?.prompt);
+    assert.doesNotMatch(review, /Privado|pagador_id/u);
+    assert.match(review, /withheld/u);
+    return JSON.stringify(model.doStreamCalls[0]);
   };
   const empty = await verify(false);
   await createInstallmentOrder({ payerName: "Privado", dueDate: "2020-02-10" });
