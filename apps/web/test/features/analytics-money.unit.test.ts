@@ -176,3 +176,23 @@ void it("marks an axis that crosses zero at round amounts that cover every month
   assert.deepEqual(balanceTicks([-90]), [-100, -50, 0]);
   assert.deepEqual(balanceTicks([0, 0]), [0]);
 });
+
+void it("desempata homônimos na quinta posição pelo ID nas duas ordens de entrada", () => {
+  const installment = (id: string, cents: number) => ({
+    payer: { id, name: "Homônimo" },
+    dueDate: "2026-11-03",
+    beneficiaries: [],
+    ledger: { overdueDays: 40, collectibleRemainingCents: cents },
+  });
+  const input = [
+    ...Array.from({ length: 4 }, (_, index) => installment(String(index), 20000)),
+    installment("a", 5000),
+    installment("a", 5000),
+    installment("b", 10000),
+  ];
+  for (const rows of [input, input.toReversed()]) {
+    const fifth = debtors(rows, "2026-12-13")[4];
+    assert.equal(fifth?.id, "a");
+    assert.equal(fifth?.count, 2);
+  }
+});

@@ -41,12 +41,15 @@ export async function overdueInstallments(reads: Reads, topPayers?: number): Pro
 type Installment = Awaited<ReturnType<Reads["finance"]["overdueList"]>>["rows"][number];
 
 function largestBalances(rows: readonly Installment[], limit: number): Installment[] {
-  const payers = new Map<string, { name: string; cents: number; rows: Installment[] }>();
+  const payers = new Map<
+    string,
+    { id: string; name: string; cents: number; rows: Installment[] }
+  >();
   for (const row of rows) {
     const { id, name } = row.payer;
     let payer = payers.get(id);
     if (!payer) {
-      payer = { name, cents: 0, rows: [] };
+      payer = { id, name, cents: 0, rows: [] };
       payers.set(id, payer);
     }
     payer.cents += row.ledger.collectibleRemainingCents;
@@ -54,7 +57,10 @@ function largestBalances(rows: readonly Installment[], limit: number): Installme
   }
   return [...payers.values()]
     .toSorted(
-      (left, right) => right.cents - left.cents || left.name.localeCompare(right.name, "pt-BR"),
+      (left, right) =>
+        right.cents - left.cents ||
+        left.name.localeCompare(right.name, "pt-BR") ||
+        left.id.localeCompare(right.id, "pt-BR"),
     )
     .slice(0, limit)
     .flatMap((payer) => payer.rows);

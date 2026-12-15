@@ -149,7 +149,10 @@ export function debtors(rows: readonly Overdue[], today: string): Debtor[] {
     });
   }
   return [...byPayer.values()].toSorted(
-    (left, right) => right.cents - left.cents || left.name.localeCompare(right.name, "pt-BR"),
+    (left, right) =>
+      right.cents - left.cents ||
+      left.name.localeCompare(right.name, "pt-BR") ||
+      left.id.localeCompare(right.id, "pt-BR"),
   );
 }
 

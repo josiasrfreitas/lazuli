@@ -244,3 +244,32 @@ void test("Quem mais deve ranks payer IDs before limiting and keeps every instal
   const large = await generateCatalogExport(session, report);
   assert.equal(large.rows.length, 1006);
 });
+
+void test("Quem mais deve breaks fifth-place ties by payer ID in either input order", async () => {
+  const installment = (id: string, cents: number) => ({
+    payer: { id, name: "Homônimo" },
+    dueDate: "2026-11-03",
+    beneficiaries: [],
+    ledger: { overdueDays: 40, collectibleRemainingCents: cents },
+  });
+  const input = [
+    ...Array.from({ length: 4 }, (_, index) => installment(String(index), 20000)),
+    installment("a", 5000),
+    installment("a", 5000),
+    installment("b", 10000),
+  ];
+  for (const rows of [input, input.toReversed()]) {
+    const { reads } = recordingReads({ "finance.overdueList": () => ({ rows }) });
+    const session = sessionFor("ADMIN", { client: "app", reads });
+    const data = await generateCatalogExport(session, {
+      key: "parcelas_vencidas",
+      title: "Quem mais deve",
+      chart: null,
+      topPayers: 5,
+    });
+    assert.deepEqual(
+      data.rows.slice(4).map((row) => row.saldo),
+      [50, 50],
+    );
+  }
+});
