@@ -5,6 +5,7 @@ import { useState, type ReactElement } from "react";
 import { Merge, Split, Trash2 } from "lucide-react";
 import { cn } from "@lazuli/ui";
 import { formatBRLFromCents as money } from "~/lib/format";
+import { CardTerms } from "./card-terms";
 import type { PaymentFormState } from "./logic";
 import {
   AmountEffect,
@@ -15,18 +16,19 @@ import {
   effectId,
   RowExtra,
 } from "./payment-amount";
-import { isLocked, receiptToJoin, type PaymentLine, type PaymentReceipt } from "./payment-lines";
+import { isLocked, receiptToJoin, type PaymentLine } from "./payment-lines";
+import type { ShownReceipt } from "./leaving-charges";
 import { DetailToggle, PlainButton, Reveal, Value } from "./payment-parts";
-import { CardTerms, ProofButton, ReceiptExtras } from "./payment-receipt-extras";
+import { ProofButton, ReceiptExtras } from "./payment-receipt-extras";
 import styles from "./payment.module.css";
 
-const LEAVE_MS = 180;
-/** Separating or removing a line takes the pressed button away; focus goes to a nearby amount. */
+/** Separating a line takes the pressed button away; focus goes to a nearby amount. */
 function focusAmount(selector: string): void {
   globalThis.requestAnimationFrame(() =>
     document.querySelector<HTMLInputElement>(selector)?.focus({ preventScroll: true }),
   );
 }
+type RowProps = LineProps & { leaving: boolean; onRemove: (id: string) => void };
 type LineProps = { line: PaymentLine; state: PaymentFormState };
 
 /** With no interest, discount or earlier receipt the field already says everything. */
@@ -94,18 +96,15 @@ function LineError({ line }: { line: PaymentLine }): ReactElement | null {
 }
 
 /** Several charges: one line each; the detail opens inside the line. */
-function ChargeRow({ line, state }: LineProps): ReactElement {
+function ChargeRow({ line, state, leaving, onRemove }: RowProps): ReactElement {
   const [open, setOpen] = useState(false);
-  const [leaving, setLeaving] = useState(false);
-  const remove = (): void => {
-    setLeaving(true);
-    globalThis.setTimeout(() => {
-      state.dispatch({ type: "remove", id: line.row.installmentId });
-      focusAmount('input[name^="received-"]');
-    }, LEAVE_MS);
-  };
   return (
-    <li className={styles.row} data-leaving={leaving || undefined} data-open={open || undefined}>
+    <li
+      className={styles.row}
+      inert={leaving}
+      data-leaving={leaving || undefined}
+      data-open={open || undefined}
+    >
       <div>
         <div className={styles.rowLine}>
           <p className={styles.rowName}>
@@ -137,7 +136,11 @@ function ChargeRow({ line, state }: LineProps): ReactElement {
         <Reveal open={open}>
           <div className={styles.rowDetail}>
             <Calculation line={line} />
-            <RowActions line={line} state={state} onRemove={remove} />
+            <RowActions
+              line={line}
+              state={state}
+              onRemove={() => onRemove(line.row.installmentId)}
+            />
           </div>
         </Reveal>
         {line.quote && (
@@ -191,9 +194,11 @@ function RowActions({ line, state, onRemove }: LineProps & { onRemove: () => voi
 export function ChargeList({
   receipts,
   state,
+  onRemove,
 }: {
-  receipts: PaymentReceipt[];
+  receipts: ShownReceipt[];
   state: PaymentFormState;
+  onRemove: (id: string) => void;
 }): ReactElement {
   return (
     <div className={styles.list}>
@@ -202,7 +207,13 @@ export function ChargeList({
           {receipts.length > 1 && <GroupHeading receipt={receipt} state={state} />}
           <ul>
             {receipt.lines.map((line) => (
-              <ChargeRow key={line.row.installmentId} line={line} state={state} />
+              <ChargeRow
+                key={line.row.installmentId}
+                line={line}
+                state={state}
+                leaving={receipt.leaving.has(line.row.installmentId)}
+                onRemove={onRemove}
+              />
             ))}
           </ul>
         </section>
@@ -215,11 +226,11 @@ function GroupHeading({
   receipt,
   state,
 }: {
-  receipt: PaymentReceipt;
+  receipt: ShownReceipt;
   state: PaymentFormState;
 }): ReactElement {
   return (
-    <div className={styles.groupHeading}>
+    <div className={styles.groupHeading} inert={receipt.leaving.size === receipt.lines.length}>
       <h3>{receipt.payer}</h3>
       <ReceiptExtras receipt={receipt} state={state} compact />
       <Value className={styles.groupTotal}>{money(receipt.amountCents)}</Value>

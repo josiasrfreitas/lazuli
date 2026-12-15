@@ -2,7 +2,7 @@
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
 import { useId, useRef, useState, type ReactElement } from "react";
-import { Plus, Search, X } from "lucide-react";
+import { Plus, Search, Trash2, X } from "lucide-react";
 import { Button, cn, Input } from "@lazuli/ui";
 import type { FinanceInstallmentRow } from "@lazuli/validators";
 import { firstTwoNames, formatBRLFromCents as money, formatDateOnlyBR } from "~/lib/format";
@@ -14,7 +14,14 @@ import styles from "./payment.module.css";
 const OPEN_MS = 300;
 
 /** Starts open when nothing was chosen yet: finding the charge is then the first thing to do. */
-export function PaymentPicker({ state }: { state: PaymentFormState }): ReactElement {
+export function PaymentPicker({
+  state,
+  onRemoveOnly,
+}: {
+  state: PaymentFormState;
+  /** With a single charge there is no row to open, so taking it off is offered here. */
+  onRemoveOnly: (() => void) | undefined;
+}): ReactElement {
   const [open, setOpen] = useState(state.draft.items.length === 0);
   const searchId = useId();
   const panel = useRef<HTMLDivElement>(null);
@@ -29,10 +36,17 @@ export function PaymentPicker({ state }: { state: PaymentFormState }): ReactElem
   };
   return (
     <div className={styles.addLine}>
-      <PlainButton aria-controls={searchId} aria-expanded={open} onClick={toggle}>
-        {open ? <X aria-hidden /> : <Plus aria-hidden />}
-        {open ? copyPt.closeSearch : copyPt.addCharge}
-      </PlainButton>
+      <div className={styles.addButtons}>
+        <PlainButton aria-controls={searchId} aria-expanded={open} onClick={toggle}>
+          {open ? <X aria-hidden /> : <Plus aria-hidden />}
+          {open ? copyPt.closeSearch : copyPt.addCharge}
+        </PlainButton>
+        {onRemoveOnly && (
+          <PlainButton onClick={onRemoveOnly}>
+            <Trash2 aria-hidden /> {copyPt.payTakeOffList}
+          </PlainButton>
+        )}
+      </div>
       <div ref={panel} id={searchId} className={styles.addPanel}>
         <Reveal open={open}>
           <ChargeSearch state={state} enabled={open} />

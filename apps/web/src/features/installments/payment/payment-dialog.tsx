@@ -26,12 +26,14 @@ import { maskDateBR, parseDateBR } from "~/lib/masks";
 import { useScrollToError } from "~/lib/scroll-to-error";
 import { usePaymentForm, type PaymentFormState } from "./logic";
 import { paymentDraftError } from "./draft";
+import { CardTerms } from "./card-terms";
 import { ChargeList, SingleCharge } from "./payment-charges";
+import { useLeavingCharges } from "./leaving-charges";
 import { isLocked, paymentReceipts, whoPaid, type PaymentReceipt } from "./payment-lines";
 import { PaymentMethodField } from "./payment-method-field";
 import { Reveal, Value } from "./payment-parts";
 import { PaymentPicker } from "./payment-picker";
-import { CardTerms, ReceiptExtras } from "./payment-receipt-extras";
+import { ReceiptExtras } from "./payment-receipt-extras";
 import styles from "./payment.module.css";
 const FORM_ID = "register-payments";
 
@@ -86,6 +88,8 @@ export function PaymentForm({
   const fields = useScrollToError(state.revision);
   const receipts = paymentReceipts(state);
   const lines = receipts.flatMap((receipt) => receipt.lines);
+  const leaving = useLeavingCharges(receipts, state.dispatch);
+  const shown = leaving.shown.flatMap((receipt) => receipt.lines);
   const [only] = lines;
   return (
     <form
@@ -102,12 +106,20 @@ export function PaymentForm({
         <legend className="sr-only">{copyPt.dataFromReceipt}</legend>
         <div ref={fields} className="contents">
           <DialogBody className="flex flex-col gap-1 pt-4 pb-2">
-            {lines.length === 1 && only ? (
+            {shown.length === 1 && only ? (
               <SingleCharge key={only.row.installmentId} line={only} state={state} />
             ) : (
-              <ChargeList receipts={receipts} state={state} />
+              <ChargeList receipts={leaving.shown} state={state} onRemove={leaving.remove} />
             )}
-            <PaymentPicker key={String(lines.length === 0)} state={state} />
+            <PaymentPicker
+              key={String(lines.length === 0)}
+              state={state}
+              onRemoveOnly={
+                shown.length === 1 && only
+                  ? () => leaving.remove(only.row.installmentId)
+                  : undefined
+              }
+            />
           </DialogBody>
           <WhenAndHow state={state} receipts={receipts} />
         </div>

@@ -19,7 +19,8 @@ type StateProps = { state: TreatmentState };
 
 export function TreatmentParcels({ state }: StateProps): ReactElement {
   const { visible } = state;
-  const several = new Set(state.chosen.map((row) => row.party.key)).size > 1;
+  // From the list, not from what is ticked: an unticked one must still say whose it is.
+  const several = new Set(visible.map((row) => row.party.key)).size > 1;
   return (
     <FormSection
       title={<SectionTitle icon={ListChecks}>{copyPt.treatmentOverdue}</SectionTitle>}

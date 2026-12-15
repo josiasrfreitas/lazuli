@@ -7826,5 +7826,9 @@
   "treatmentChooseOne": "Escolha ao menos uma parcela.",
   "treatmentNeedsChange": "Reduza encargos ou dê um novo vencimento.",
   "treatmentReasonMissing": "Falta o motivo do acordo",
-  "treatmentValuesChanged": "Os valores mudaram desde que você abriu. Confira os novos e confirme de novo."
+  "treatmentValuesChanged": "Os valores mudaram desde que você abriu. Confira os novos e confirme de novo.",
+  "formatTreatmentBalanceChanged": "{0} passou de {1} para {2}.",
+  "treatmentCheckAgain": "Confira os valores e confirme de novo.",
+  "formatPayTimesLast": "{0}× de {1}, a última de {2}",
+  "payOtherTimes": "Outro número"
 }

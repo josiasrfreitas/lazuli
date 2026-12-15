@@ -7826,5 +7826,9 @@
   "treatmentChooseOne": "Choose at least one installment.",
   "treatmentNeedsChange": "Reduce charges or give a new due date.",
   "treatmentReasonMissing": "The reason for the agreement is missing",
-  "treatmentValuesChanged": "The values changed since you opened this. Check the new ones and confirm again."
+  "treatmentValuesChanged": "The values changed since you opened this. Check the new ones and confirm again.",
+  "formatTreatmentBalanceChanged": "{0} went from {1} to {2}.",
+  "treatmentCheckAgain": "Check the values and confirm again.",
+  "formatPayTimesLast": "{0}× of {1}, the last one of {2}",
+  "payOtherTimes": "Another number"
 }

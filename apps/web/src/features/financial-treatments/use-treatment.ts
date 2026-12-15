@@ -1,9 +1,12 @@
 "use client";
+import { formatMessage } from "../../i18n/format-message";
 import copyPt from "../../i18n/pt";
 import { useRef, useState, type RefObject } from "react";
 import type { RouterOutputs } from "@lazuli/api";
 import { saoPauloDateOnly } from "@lazuli/domain";
 import type { FinancialTreatmentPreview } from "@lazuli/validators";
+import { firstTwoNames, formatBRLFromCents as money } from "~/lib/format";
+import { chargeLabel } from "~/features/installments/payment/payment-lines";
 import { parseDateBR } from "~/lib/masks";
 import { trpc } from "~/lib/trpc";
 import { useScrollToError } from "~/lib/scroll-to-error";
@@ -23,7 +26,8 @@ type Available = {
   hasNextPage: boolean;
   isFetchingNextPage: boolean;
   fetchNextPage: () => Promise<void>;
-  refetch: () => Promise<void>;
+  /** Answers with what the installments are worth now. */
+  refetch: () => Promise<TreatmentRow[]>;
 };
 export type TreatmentState = {
   available: Available;
@@ -90,10 +94,15 @@ function useTreatmentRows(
       isPending: query.isPending || (initialIds.length > 0 && initial.isPending),
       isError: [query, initial, others].some((source) => source.isError),
       refetch: async () => {
-        await Promise.all([
+        const [page, ticked, rest] = await Promise.all([
           query.refetch(),
-          ...(initialIds.length > 0 ? [initial.refetch()] : []),
+          initialIds.length > 0 ? initial.refetch() : undefined,
           others.refetch(),
+        ]);
+        return treatmentList([
+          ...(ticked?.data?.rows ?? []),
+          ...(page.data?.pages.flatMap((entry) => entry.rows) ?? []),
+          ...rest,
         ]);
       },
     },
@@ -115,7 +124,7 @@ function treatmentList(rows: TreatmentRow[]): TreatmentRow[] {
 function useOtherInstallments(
   rows: TreatmentRow[],
   enabled: boolean,
-): { rows: TreatmentRow[]; isError: boolean; refetch: () => Promise<void> } {
+): { rows: TreatmentRow[]; isError: boolean; refetch: () => Promise<TreatmentRow[]> } {
   const queries = trpc.useQueries((client) =>
     partyStudents(rows).map((studentId) =>
       client.finance.treatmentInstallments({ studentId }, { enabled, staleTime: 0 }),
@@ -125,7 +134,9 @@ function useOtherInstallments(
     rows: queries.flatMap((query) => query.data?.rows ?? []),
     isError: queries.some((query) => query.isError),
     refetch: async () => {
-      if (enabled) await Promise.all(queries.map((query) => query.refetch()));
+      if (!enabled) return [];
+      const answers = await Promise.all(queries.map((query) => query.refetch()));
+      return answers.flatMap((answer) => answer.data?.rows ?? []);
     },
   };
 }
@@ -188,7 +199,7 @@ type Confirmation = {
   uncertain: boolean;
 };
 function useTreatmentConfirmation(input: {
-  refetch: () => Promise<void>;
+  refetch: () => Promise<TreatmentRow[]>;
   onClose: () => void;
   onConfirmed: (() => void) | undefined;
 }): Confirmation {
@@ -206,11 +217,43 @@ function useTreatmentConfirmation(input: {
     onError: (error) => {
       attempt.reject(error.data?.code);
       setUncertain(attempt.uncertain);
-      // Refused for good: show what the installments are worth now before another try.
-      if (!attempt.uncertain) void input.refetch();
     },
   });
   return { save, attempt, uncertain };
+}
+
+const withoutErrors = (errors: TreatmentErrors, names: string[]): TreatmentErrors =>
+  Object.fromEntries(Object.entries(errors).filter(([key]) => !names.includes(key)));
+
+/** Refused for good: show what the installments are worth now and say which one changed. */
+function reloadAction(
+  refetch: Available["refetch"],
+  setError: (error: string) => void,
+): (draft: Draft, otherwise: string) => Promise<void> {
+  return async (draft, otherwise) => {
+    setError(otherwise);
+    const changes = balanceChanges(draft.chosen, await refetch());
+    if (changes) setError(changes);
+  };
+}
+
+/** Which installments on screen are worth something else now, in words; none when all agree. */
+function balanceChanges(shown: TreatmentRow[], current: TreatmentRow[]): string | null {
+  const now = new Map(current.map((row) => [row.id, row]));
+  const changes = shown.flatMap((row) => {
+    const fresh = now.get(row.id);
+    if (!fresh || fresh.balanceCents === row.balanceCents) return [];
+    return [
+      formatMessage(
+        copyPt.formatTreatmentBalanceChanged,
+        `${chargeLabel(row)} (${firstTwoNames(row.party.name)})`,
+        money(row.balanceCents),
+        money(fresh.balanceCents),
+      ),
+    ];
+  });
+  if (changes.length === 0) return null;
+  return [...changes, copyPt.treatmentCheckAgain].join(" ");
 }
 
 /** The server must agree with every number on screen before anything is written. */
@@ -240,11 +283,17 @@ function useTreatmentFlow(input: Parameters<typeof useTreatmentConfirmation>[0])
   const body = useScrollToError(revision);
   const { save, attempt, uncertain } = useTreatmentConfirmation(input);
 
+  const reload = reloadAction(input.refetch, setError);
+  const send = (command: Parameters<typeof save.mutate>[0], draft: Draft): void =>
+    save.mutate(command, {
+      onError: (failure) => {
+        if (!attempt.uncertain) void reload(draft, failure.message);
+      },
+    });
   const confirm = async (draft: Draft, request: FinancialTreatmentPreview): Promise<void> => {
     const preview = await utils.finance.previewTreatment.fetch(request, { staleTime: 0 });
     if (!previewMatches(preview, draft)) {
-      await input.refetch();
-      setError(copyPt.treatmentValuesChanged);
+      await reload(draft, copyPt.treatmentValuesChanged);
       return;
     }
     const command = attempt.begin({
@@ -253,7 +302,7 @@ function useTreatmentFlow(input: Parameters<typeof useTreatmentConfirmation>[0])
       version: preview.version,
       commandId: crypto.randomUUID(),
     });
-    if (command) save.mutate(command);
+    if (command) send(command, draft);
   };
   return {
     error: uncertain
@@ -268,7 +317,7 @@ function useTreatmentFlow(input: Parameters<typeof useTreatmentConfirmation>[0])
       if (checking.current || attempt.pending) return;
       const lost = attempt.resume();
       if (lost) {
-        save.mutate(lost);
+        send(lost, draft);
         return;
       }
       setError(undefined);
@@ -285,16 +334,17 @@ function useTreatmentFlow(input: Parameters<typeof useTreatmentConfirmation>[0])
       try {
         await confirm(draft, request);
       } catch (error_) {
-        setError(error_ instanceof Error ? error_.message : copyPt.couldNotPrepareTheTreatise);
+        await reload(
+          draft,
+          error_ instanceof Error ? error_.message : copyPt.couldNotPrepareTheTreatise,
+        );
       } finally {
         checking.current = false;
         setLoading(false);
       }
     },
     clear: (...names) => {
-      setErrors((current) =>
-        Object.fromEntries(Object.entries(current).filter(([key]) => !names.includes(key))),
-      );
+      setErrors((current) => withoutErrors(current, names));
       setError(undefined);
       save.reset();
     },

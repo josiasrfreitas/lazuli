@@ -339,6 +339,11 @@
   display: grid;
   justify-items: start;
 }
+.addButtons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1rem;
+}
 .addPanel {
   container-type: inline-size;
   width: 100%;
@@ -485,7 +490,13 @@
   gap: 0.5rem 1rem;
 }
 .timesField {
-  width: 11rem;
+  width: 19rem;
+}
+.otherTimes {
+  display: grid;
+  grid-template-columns: 4.5rem minmax(0, 1fr);
+  align-items: center;
+  gap: 0.625rem;
 }
 .cardNote {
   color: var(--muted-foreground);

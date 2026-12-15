@@ -103,7 +103,12 @@ void it("asks for the card installments of the receipt and never for a card fee"
     externalInstallments: { "receipt-one": "18" },
   };
   const html = renderForm({ ...state, methods: [PIX, CREDIT], draft });
-  assert.match(html, /18× de R\$\u00A012,77/);
+  assert.match(
+    html,
+    /name="times-receipt-one"[^>]*value="18"|value="18"[^>]*name="times-receipt-one"/,
+  );
+  // 17 × 12,77 + 12,91 = 230,00: the parts on screen always add up to the total.
+  assert.match(html, /18× de R\$\u00A012,77, a última de R\$\u00A012,91/);
   assert.match(html, /A escola recebe uma única vez/);
   assert.doesNotMatch(html, /Taxa do cartão/);
 });

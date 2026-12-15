@@ -3,89 +3,20 @@ import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
 import { useState, type ReactElement } from "react";
 import { Paperclip, UserRoundPlus, X } from "lucide-react";
-import {
-  Button,
-  cn,
-  Field,
-  FileUpload,
-  Input,
-  Label,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@lazuli/ui";
+import { Button, cn, Field, FileUpload, Input, Label } from "@lazuli/ui";
 import {
   MAX_PAYMENT_PROOF_BYTES,
   MAX_THIRD_PARTY_NAME_LENGTH,
   PAYMENT_PROOF_ACCEPT,
 } from "@lazuli/validators";
 import { formatBRLFromCents as money } from "~/lib/format";
-import { receiptInstallmentCount } from "./draft";
 import type { PaymentFormState } from "./logic";
 import { isLocked, type PaymentReceipt } from "./payment-lines";
 import { PlainButton, Reveal, Tip } from "./payment-parts";
 import type { PaymentProofDraft } from "./payment-proof";
 import styles from "./payment.module.css";
 
-const USUAL_CARD_TIMES = 12;
 type ReceiptProps = { receipt: PaymentReceipt; state: PaymentFormState };
-
-/**
- * Every card receipt says in how many times the bank charged it.
- *
- * Card fee: when its rules are decided, its field goes inside `cardFields`, beside the number of
- * installments, and its value travels in `PaymentOperationInput.receipts[]` beside
- * `externalInstallments`. Nothing else in this form knows about it.
- */
-export function CardTerms({ receipt, state }: ReceiptProps): ReactElement {
-  const count = Number(receiptInstallmentCount(state.draft, receipt.commandId));
-  const last = Math.max(USUAL_CARD_TIMES, Number.isInteger(count) ? count : 1);
-  return (
-    <div className={styles.card}>
-      <div className={styles.cardFields}>
-        <div className={styles.timesField}>
-          <Field>
-            <Label>{copyPt.byCard}</Label>
-            <Select
-              value={String(count)}
-              onValueChange={(value) =>
-                state.dispatch({
-                  type: "externalInstallments",
-                  id: receipt.commandId,
-                  value: String(value),
-                })
-              }
-            >
-              <SelectTrigger
-                size="sm"
-                aria-label={copyPt.cardInstallments}
-                disabled={isLocked(state)}
-              >
-                <SelectValue>{() => timesLabel(count, receipt.amountCents)}</SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                {Array.from({ length: last }, (_slot, index) => (
-                  <SelectItem key={index} value={String(index + 1)}>
-                    {timesLabel(index + 1)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </Field>
-        </div>
-      </div>
-      <p className={styles.cardNote}>{copyPt.theSchoolReceivesASinglePayment}</p>
-    </div>
-  );
-}
-
-function timesLabel(count: number, totalCents?: number): string {
-  if (count <= 1) return copyPt.upfront;
-  if (totalCents === undefined) return formatMessage(copyPt.formatPayTimes, count);
-  return formatMessage(copyPt.formatPayTimesOf, count, money(Math.floor(totalCents / count)));
-}
 
 /** Optional facts about the money that came in: quiet until somebody needs them. */
 export function ReceiptExtras({
