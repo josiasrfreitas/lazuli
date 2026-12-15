@@ -26,9 +26,9 @@ import {
   Value,
   type Fold,
 } from "./fields";
-import styles from "./form.module.css";
 import { monthsText, termGist, tuitionGist, tuitionOutcome } from "./summary-model";
 
+const percent = (value: number): string => `${value.toLocaleString("pt-BR")}%`;
 const CENTS = 100;
 const PERCENT_TEXT = /^\d{0,3}(?:,\d{0,4})?$/u;
 const SCHOLARSHIPS = [
@@ -74,7 +74,6 @@ export function TermSection({ model, fold }: SectionProps): ReactElement {
 function SchoolConditions({ model }: { model: EnrollmentModel }): ReactElement | null {
   const offer = model.offer.data;
   if (!offer) return null;
-  const percent = (value: number): string => `${value.toLocaleString("pt-BR")}%`;
   const punctuality =
     model.contract.fields.scholarshipMode === "NONE" ? offer.punctualityDiscountPct : 0;
   const conditions = [
@@ -89,9 +88,7 @@ function SchoolConditions({ model }: { model: EnrollmentModel }): ReactElement |
   ] as const;
   return (
     <Popover>
-      <PopoverTrigger
-        render={<Button className={styles.flush} size="sm" type="button" variant="ghost" />}
-      >
+      <PopoverTrigger render={<Button className="-mr-3" size="sm" type="button" variant="ghost" />}>
         <Info aria-hidden="true" />
         {copyPt.schoolConditions}
       </PopoverTrigger>
@@ -202,7 +199,7 @@ export function TuitionSection({ model, draft, fold }: SectionProps): ReactEleme
           label={copyPt.scholarship}
           onChange={(mode) => change("scholarshipMode", mode)}
           options={SCHOLARSHIPS}
-          span={scholarship === "FULL" ? 6 : 3}
+          span={scholarship === "FULL" ? "s6" : "s3"}
           value={scholarship}
         />
         <PercentField model={model} />
@@ -217,7 +214,7 @@ export function TuitionSection({ model, draft, fold }: SectionProps): ReactEleme
               name={agreement}
               onChange={(value) => change(agreement, value)}
               placeholder={copyPt.conditionsAgreedForTheScholarship}
-              span={12}
+              span="s12"
               value={fields[agreement]}
             />
           </Row>

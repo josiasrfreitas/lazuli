@@ -12,6 +12,9 @@ const TOLERANCE = 4;
 /** An item this close to the edge sits under the fade: it counts as out of sight. */
 const FADE = 56;
 
+/** Part of the visible list that one press scrolls, so the last line read stays in sight. */
+const PAGE_SHARE = 0.8;
+
 export type More = {
   ref: RefObject<HTMLUListElement | null>;
   /** There is something under the edge. */
@@ -55,7 +58,7 @@ export function useMoreBelow(count: number): More {
     ...state,
     reveal: () => {
       const list = ref.current;
-      list?.scrollBy({ top: list.clientHeight * 0.8, behavior: "smooth" });
+      list?.scrollBy({ top: list.clientHeight * PAGE_SHARE, behavior: "smooth" });
     },
   };
 }

@@ -47,7 +47,6 @@ function scenario(): Scenario {
     } as Context["identity"],
     classes: { minor: false, blockedLead: false } as Context["classes"],
     today: "2026-10-27",
-    existingStudentId: undefined,
     onOpenChange: (open: boolean) => closed.push(open),
     hasWorkToLose: () => true,
     saveBeforeClose: () => {
@@ -119,4 +118,20 @@ void it("offers to save before closing when there is work to lose", () => {
   state.navigation.close();
   assert.equal(offers, 1);
   assert.deepEqual(state.closed, []);
+});
+
+void it("goes from the class to the contract and from the contract to the review", () => {
+  for (const [from, to] of [
+    ["student", "pedagogy"],
+    ["pedagogy", "contract"],
+    ["contract", "review"],
+  ] as const) {
+    const state = scenario();
+    state.context.flow.step = from;
+    state.context.flow.setVisitedContract = () => {};
+    state.navigation.advance({ preventDefault() {} } as Parameters<
+      typeof state.navigation.advance
+    >[0]);
+    assert.deepEqual(state.steps, [to]);
+  }
 });

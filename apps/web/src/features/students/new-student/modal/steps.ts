@@ -1,5 +1,4 @@
 import copyPt from "../../../../i18n/pt";
-import { intakeSaveIssue } from "../new-student-save";
 import type { EnrollmentModel, IntakeStep } from "../new-student-dialog";
 import { validateDados } from "../reducer";
 
@@ -27,29 +26,8 @@ export function stepDone(id: IntakeStep, model: EnrollmentModel): boolean {
   // The papers have their own list and count, so they do not hold the mark of the step.
   if (id === "student")
     return Object.keys(validateDados(model.state.fields, model.today)).length === 0;
-  if (id === "pedagogy") return pedagogyDone(model);
+  if (id === "pedagogy") return Boolean(model.selected || model.existingEnrollment);
   if (id === "contract")
     return Boolean(model.existingContract) || (model.visitedContract && model.step === "review");
   return false;
-}
-
-function pedagogyDone(model: EnrollmentModel): boolean {
-  return (
-    Boolean(model.selected || model.existingEnrollment) ||
-    (Boolean(model.stageId) && model.step !== "pedagogy" && intakeSaveIssueOf(model) === null)
-  );
-}
-
-function intakeSaveIssueOf(model: EnrollmentModel): string | null {
-  return (
-    intakeSaveIssue({
-      blockedLead: model.blockedLead,
-      entryPeriod: model.entryPeriod,
-      selectedId: model.selectedId,
-      optionsFetching: model.options.isFetching && !model.options.data,
-      selected: Boolean(model.selected),
-      stageId: model.stageId,
-      waitingPlacement: model.waitingPlacement,
-    }) || null
-  );
 }

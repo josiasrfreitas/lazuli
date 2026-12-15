@@ -177,15 +177,16 @@ export function Installments(props: InstallmentsProps): ReactElement {
         ))}
       </ol>
       {view.custom && view.lines.length > 1 ? (
-        <Button
-          className={motion.enter}
-          onClick={() => onChange(withEvenSplit(book))}
-          size="sm"
-          type="button"
-          variant="ghost"
-        >
-          {copyPt.splitEqually}
-        </Button>
+        <div className={motion.enter}>
+          <Button
+            onClick={() => onChange(withEvenSplit(book))}
+            size="sm"
+            type="button"
+            variant="ghost"
+          >
+            {copyPt.splitEqually}
+          </Button>
+        </div>
       ) : null}
     </>
   );

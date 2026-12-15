@@ -1,15 +1,6 @@
 "use client";
 
-import {
-  Badge,
-  Button,
-  Field,
-  FieldError,
-  Label,
-  SearchSelect,
-  SelectionValue,
-  ToastAlert,
-} from "@lazuli/ui";
+import { Badge, Button, Field, Label, SearchSelect, SelectionValue, ToastAlert } from "@lazuli/ui";
 import { Link2 } from "lucide-react";
 import Link from "next/link";
 import type { ReactElement } from "react";
@@ -21,7 +12,7 @@ import copyPt from "../../../../i18n/pt";
 import type { EnrollmentModel } from "../new-student-dialog";
 import { leadStudentFields } from "../new-student-prefill";
 import type { NewStudentFieldName, NewStudentFields } from "../reducer";
-import { DateField, Row, Section, TextField } from "./fields";
+import { DateField, ErrorText, Row, Section, TextField } from "./fields";
 import styles from "./form.module.css";
 import { ageInYears } from "./summary-model";
 
@@ -68,21 +59,21 @@ export function ContactRow({
   });
   return (
     <div className={`${styles.row} ${styles.people}`} data-without-birth={birth ? undefined : true}>
-      {birth ? <DateField {...field(birth)} label={copyPt.dateOfBirth} span={2} /> : null}
+      {birth ? <DateField {...field(birth)} label={copyPt.dateOfBirth} span="s2" /> : null}
       <TextField
         {...field(names.cpf)}
         inputMode="numeric"
         label={copyPt.cpf}
         mask={maskCpfBR}
         placeholder="000.000.000-00"
-        span={birth ? 2 : 3}
+        span={birth ? "s2" : "s3"}
       />
       <TextField
         {...field(names.rg)}
         label={copyPt.rg}
         mask={maskRgBR}
         placeholder="00.000.000-X"
-        span={2}
+        span="s2"
       />
       <TextField
         {...field(names.phone)}
@@ -90,7 +81,7 @@ export function ContactRow({
         label={copyPt.phone}
         mask={maskPhoneBR}
         placeholder="(11) 99999-9999"
-        span={birth ? 2 : 3}
+        span={birth ? "s2" : "s3"}
       />
       <TextField
         {...field(names.email)}
@@ -117,9 +108,12 @@ const GUARDIAN_NAMES = {
   email: "guardianEmail",
 } as const;
 
-function changeField(model: EnrollmentModel, name: NewStudentFieldName, value: string): void {
+function changeField(
+  model: EnrollmentModel,
+  { field, value }: { field: NewStudentFieldName; value: string },
+): void {
   model.setDirty(true);
-  model.dispatch({ type: "fieldChanged", field: name, value });
+  model.dispatch({ type: "fieldChanged", field, value });
   model.setError("");
 }
 
@@ -163,48 +157,46 @@ function NameField({ model }: { model: EnrollmentModel }): ReactElement {
         error={error}
         label={copyPt.studentName}
         name="fullName"
-        onChange={(value) => changeField(model, "fullName", value)}
+        onChange={(value) => changeField(model, { field: "fullName", value })}
         placeholder={copyPt.fullName}
-        span={12}
+        span="s12"
         value={name}
       />
     );
   const lookup = leadLookup(model);
   return (
-    <Field className={styles.s12} name="fullName">
-      <Label>{copyPt.studentName}</Label>
-      {lead ? (
-        <SelectionValue
-          clearLabel={copyPt.unlinkTheLeadAndClearTheData}
-          onClear={model.clearLead}
-          value={name}
-        />
-      ) : (
-        <SearchSelect
-          emptyMessage={search.length < MIN_LEAD_QUERY ? copyPt.enterTheStudentsName : ""}
-          failed={lookup.failed}
-          invalid={Boolean(error)}
-          loading={lookup.loading}
-          minQueryLength={1}
-          name="fullName"
-          onClear={model.clearLead}
-          onQueryChange={(value) => changeField(model, "fullName", value)}
-          onSelect={(row) => chooseLead(model, row.id)}
-          options={leadOptions(model)}
-          placeholder={copyPt.enterToSearchForLeadsOrRegisterAStudent}
-          query={name}
-          resultsOnly
-          showSearchIcon
-          size="md"
-          value={null}
-        />
-      )}
-      {error ? (
-        <FieldError className={motion.enter} match>
-          {error}
-        </FieldError>
-      ) : null}
-    </Field>
+    <div className={styles.s12}>
+      <Field name="fullName">
+        <Label>{copyPt.studentName}</Label>
+        {lead ? (
+          <SelectionValue
+            clearLabel={copyPt.unlinkTheLeadAndClearTheData}
+            onClear={model.clearLead}
+            value={name}
+          />
+        ) : (
+          <SearchSelect
+            emptyMessage={search.length < MIN_LEAD_QUERY ? copyPt.enterTheStudentsName : ""}
+            failed={lookup.failed}
+            invalid={Boolean(error)}
+            loading={lookup.loading}
+            minQueryLength={1}
+            name="fullName"
+            onClear={model.clearLead}
+            onQueryChange={(value) => changeField(model, { field: "fullName", value })}
+            onSelect={(row) => chooseLead(model, row.id)}
+            options={leadOptions(model)}
+            placeholder={copyPt.enterToSearchForLeadsOrRegisterAStudent}
+            query={name}
+            resultsOnly
+            showSearchIcon
+            size="md"
+            value={null}
+          />
+        )}
+        {error ? <ErrorText>{error}</ErrorText> : null}
+      </Field>
+    </div>
   );
 }
 
@@ -258,7 +250,9 @@ export function StudentSection({ model }: { model: EnrollmentModel }): ReactElem
         errors={errors}
         locked={lockedFields(model) as Record<NewStudentFieldName, string>}
         names={STUDENT_NAMES}
-        onChange={(name, value) => changeField(model, name as NewStudentFieldName, value)}
+        onChange={(name, value) =>
+          changeField(model, { field: name as NewStudentFieldName, value })
+        }
         values={fields as Record<NewStudentFieldName, string>}
       />
       <LeadProblems model={model} />
@@ -266,22 +260,24 @@ export function StudentSection({ model }: { model: EnrollmentModel }): ReactElem
   );
 }
 
+function guardianRule(minor: boolean, age: number | null): string {
+  if (!minor) return copyPt.optional;
+  return age === null
+    ? copyPt.mandatory
+    : formatMessage(copyPt.formatRequiredTheStudentIsYearsOld, age);
+}
+
 export function GuardianSection({ model }: { model: EnrollmentModel }): ReactElement {
   const { minor, today } = model;
   const { fields, errors } = model.state;
-  const age = ageInYears(fields.birthDate, today);
-  const rule = !minor
-    ? copyPt.optional
-    : age === null
-      ? copyPt.mandatory
-      : formatMessage(copyPt.formatRequiredTheStudentIsYearsOld, age);
+  const rule = guardianRule(minor, ageInYears(fields.birthDate, today));
   const locked = lockedFields(model);
   return (
     <Section
       note={
-        <Badge className={motion.value} key={rule} variant={minor ? "info" : "neutral"}>
-          {rule}
-        </Badge>
+        <span className={motion.value} key={rule}>
+          <Badge variant={minor ? "info" : "neutral"}>{rule}</Badge>
+        </span>
       }
       title={copyPt.guardian}
     >
@@ -291,9 +287,10 @@ export function GuardianSection({ model }: { model: EnrollmentModel }): ReactEle
           label={copyPt.guardiansName}
           locked={Boolean(locked.guardianName)}
           name="guardianName"
-          onChange={(value) => changeField(model, "guardianName", value)}
+          onChange={(value) => changeField(model, { field: "guardianName", value })}
           placeholder={copyPt.fullName}
-          span={12}
+          required={minor}
+          span="s12"
           value={fields.guardianName}
         />
       </Row>
@@ -301,7 +298,9 @@ export function GuardianSection({ model }: { model: EnrollmentModel }): ReactEle
         errors={errors}
         locked={locked as Record<NewStudentFieldName, string>}
         names={GUARDIAN_NAMES}
-        onChange={(name, value) => changeField(model, name as NewStudentFieldName, value)}
+        onChange={(name, value) =>
+          changeField(model, { field: name as NewStudentFieldName, value })
+        }
         values={fields as Record<NewStudentFieldName, string>}
       />
     </Section>

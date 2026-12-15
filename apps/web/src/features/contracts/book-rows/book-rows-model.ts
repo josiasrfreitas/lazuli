@@ -206,17 +206,23 @@ function pendingIssue(
   terms: ContractMaterialInput,
   { lines, period, net }: { lines: ScheduleLineView[]; period: BookPeriod; net: number },
 ): string {
-  if ((terms.scholarshipPct ?? 0) > 0 && !terms.scholarshipAgreement?.trim())
-    return copyPt.enterTheReasonForTheBookScholarship;
+  if (reasonMissing(terms)) return copyPt.enterTheReasonForTheBookScholarship;
   if (net <= 0) return "";
   if (lines.some((line) => !line.due)) return copyPt.enterTheDueDateOfEachInstallment;
-  const { startsOn, endsOn } = period;
-  if (!startsOn || !endsOn) return "";
-  const inOrder = materialDueDatesInPeriod(
+  return datesFit(lines, period) ? "" : copyPt.theBookDueDatesMustBeInOrderAnd;
+}
+
+/** A cheaper book needs a written reason. */
+export function reasonMissing(terms: ContractMaterialInput): boolean {
+  return (terms.scholarshipPct ?? 0) > 0 && !terms.scholarshipAgreement?.trim();
+}
+
+function datesFit(lines: ScheduleLineView[], { startsOn, endsOn }: BookPeriod): boolean {
+  if (!startsOn || !endsOn) return true;
+  return materialDueDatesInPeriod(
     lines.map((line) => ({ externalInstallments: 1, dueDate: line.due })),
     { startsOn, endsOn, firstDueDate: lines[0]?.due ?? "" },
   );
-  return inOrder ? "" : copyPt.theBookDueDatesMustBeInOrderAnd;
 }
 
 /** "15/01 a 15/03/2027", without repeating the year when it is the same. */

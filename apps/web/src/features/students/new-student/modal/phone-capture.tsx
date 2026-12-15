@@ -89,9 +89,96 @@ function helpText(status: Status, target: DocumentDefinition | null): string {
     : copyPt.pointThePhoneCameraHereAndChooseThereWhich;
 }
 
+/** What the code is doing now. It is only out of use once the session itself is closed. */
+function phoneStatus({
+  closed,
+  received,
+  ready,
+}: {
+  closed: boolean;
+  received: boolean;
+  ready: boolean;
+}): Status {
+  if (closed) return "closed";
+  if (received) return "received";
+  return ready ? "waiting" : "generating";
+}
+
+function Code({ status, url }: { status: Status; url: string | null }): ReactElement {
+  return (
+    <div className={styles.code} data-status={status === "closed" ? "expired" : status}>
+      {url ? (
+        <QRCodeSVG
+          className={motion.pop}
+          marginSize={3}
+          size={QR_SIZE}
+          title={copyPt.sendDocumentsOverYourPhone}
+          value={url}
+        />
+      ) : (
+        <span aria-hidden="true" className={styles.making} />
+      )}
+    </div>
+  );
+}
+
+/** One named attachment needs no name here: the title of the view already says it. */
+function StatusLine({
+  status,
+  arrived,
+}: {
+  status: Status;
+  arrived: string | undefined;
+}): ReactElement {
+  return (
+    <p aria-live="polite" className={styles.status} data-status={status}>
+      {status === "received" ? (
+        <Check aria-hidden="true" className={`size-4 ${motion.pop}`} />
+      ) : null}
+      {status === "waiting" ? <span aria-hidden="true" className={styles.pulse} /> : null}
+      <Value>
+        {status === "received" && arrived
+          ? formatMessage(copyPt.formatReceived3, arrived)
+          : STATUS[status]}
+      </Value>
+    </p>
+  );
+}
+
+function CodeFailed({ documents }: { documents: EnrollmentDocuments }): ReactElement | null {
+  const { create, session, ensureSession } = documents;
+  if (!create.isError || session) return null;
+  return (
+    <ToastAlert variant="destructive">
+      {copyPt.couldNotGenerateQrCode}
+      <Button onClick={() => void ensureSession().catch(() => {})} type="button" variant="ghost">
+        {copyPt.tryAgain2}
+      </Button>
+    </ToastAlert>
+  );
+}
+
+/** The link while the phone is awaited; the way back once there is nothing left to wait for. */
+function Ending({
+  status,
+  url,
+  onBack,
+}: {
+  status: Status;
+  url: string | null;
+  onBack: () => void;
+}): ReactElement {
+  if (status !== "received" && status !== "closed") return <CopyLink url={url} />;
+  return (
+    <Button onClick={onBack} size="sm" type="button" variant="secondary">
+      {copyPt.backToTheList}
+    </Button>
+  );
+}
+
 /**
  * Takes the place of the list inside the column; the list comes back with what arrived. The code
- * lasts as long as the registration stays open: it is only out of use once the session is closed.
+ * lasts as long as the registration stays open.
  */
 export function PhoneCapture({
   documents,
@@ -105,22 +192,18 @@ export function PhoneCapture({
 }): ReactElement {
   const back = useRef<HTMLButtonElement>(null);
   useEffect(() => back.current?.focus({ preventScroll: true }), []);
-  const { session, create, query, ensureSession } = documents;
-  const url = useMobileDestination(
-    session
-      ? `${globalThis.location.origin}/documentos${mobileHash(session.token, target)}`
-      : undefined,
-  );
+  const { session, query } = documents;
+  const address = session
+    ? `${globalThis.location.origin}/documentos${mobileHash(session.token, target)}`
+    : undefined;
+  const url = useMobileDestination(address);
   const last = useArrivals(query.data?.files).at(-1);
-  const status: Status = query.data?.closed
-    ? "closed"
-    : last
-      ? "received"
-      : url
-        ? "waiting"
-        : "generating";
+  const status = phoneStatus({
+    closed: Boolean(query.data?.closed),
+    received: Boolean(last),
+    ready: Boolean(url),
+  });
   const title = target?.title ?? copyPt.sendOverThePhone;
-  const failed = create.isError && !session;
   return (
     <section aria-label={copyPt.sendOverThePhone} className={`${styles.phone} ${motion.enter}`}>
       <header>
@@ -136,51 +219,12 @@ export function PhoneCapture({
         </Button>
         <h3 title={title}>{title}</h3>
       </header>
-      {failed ? (
-        <ToastAlert variant="destructive">
-          {copyPt.couldNotGenerateQrCode}
-          <Button
-            onClick={() => void ensureSession().catch(() => {})}
-            type="button"
-            variant="ghost"
-          >
-            {copyPt.tryAgain2}
-          </Button>
-        </ToastAlert>
-      ) : null}
-      <div className={styles.code} data-status={status === "closed" ? "expired" : status}>
-        {url ? (
-          <QRCodeSVG
-            className={motion.pop}
-            marginSize={3}
-            size={QR_SIZE}
-            title={copyPt.sendDocumentsOverYourPhone}
-            value={url}
-          />
-        ) : (
-          <span aria-hidden="true" className={styles.making} />
-        )}
-      </div>
-      <p aria-live="polite" className={styles.status} data-status={status}>
-        {status === "received" ? (
-          <Check aria-hidden="true" className={`size-4 ${motion.pop}`} />
-        ) : null}
-        {status === "waiting" ? <span aria-hidden="true" className={styles.pulse} /> : null}
-        <Value>
-          {last && status === "received" && last.title && !target
-            ? formatMessage(copyPt.formatReceived3, last.title)
-            : STATUS[status]}
-        </Value>
-      </p>
+      <CodeFailed documents={documents} />
+      <Code status={status} url={url} />
+      <StatusLine arrived={target ? undefined : (last?.title ?? undefined)} status={status} />
       <p className={styles.help}>{helpText(status, target)}</p>
       <footer>
-        {status === "received" || status === "closed" ? (
-          <Button onClick={onBack} size="sm" type="button" variant="secondary">
-            {copyPt.backToTheList}
-          </Button>
-        ) : (
-          <CopyLink url={url} />
-        )}
+        <Ending onBack={onBack} status={status} url={url} />
       </footer>
     </section>
   );

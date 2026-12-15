@@ -4,7 +4,6 @@ import {
   Button,
   Dialog,
   DialogBackdrop,
-  DialogContent,
   DialogDescription,
   DialogPortal,
   DialogTitle,
@@ -15,6 +14,7 @@ import type { ReactElement } from "react";
 
 import copyPt from "../../../../i18n/pt";
 import styles from "./enrollment-modal.module.css";
+import { EnrollmentSurface } from "./enrollment-surface";
 import form from "./form.module.css";
 import scale from "./scale.module.css";
 
@@ -26,7 +26,7 @@ const LINES = [
   [form.s3, form.s3, form.s3, form.s3],
   [form.s9, form.s3],
 ];
-const STEPS = [0, 1, 2, 3];
+const STEPS = ["student", "class", "contract", "review"];
 
 function LoadingFields(): ReactElement {
   return (
@@ -67,7 +67,7 @@ export function EnrollmentLoading({
     >
       <DialogPortal>
         <DialogBackdrop />
-        <DialogContent className={styles.large}>
+        <EnrollmentSurface>
           <div className={`${styles.frame} ${scale.scale}`}>
             <aside className={styles.rail}>
               <DialogTitle>{copyPt.continueRegister}</DialogTitle>
@@ -98,7 +98,7 @@ export function EnrollmentLoading({
               )}
             </div>
           </div>
-        </DialogContent>
+        </EnrollmentSurface>
       </DialogPortal>
     </Dialog>
   );

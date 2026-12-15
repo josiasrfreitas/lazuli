@@ -8,66 +8,82 @@ import type { EnrollmentModel, IntakeStep } from "../new-student-dialog";
 import styles from "./enrollment-modal.module.css";
 import { isLastStep, stepsOf } from "./steps";
 
-/** Back, the secondary way out and the one primary action of the step. */
-export function Actions({
-  model,
-  go,
-}: {
-  model: EnrollmentModel;
-  go: (step: IntakeStep) => void;
-}): ReactElement {
-  const { step, existingContract, pending } = model;
+type ActionsProps = { model: EnrollmentModel; go: (step: IntakeStep) => void };
+
+function BackButton({ model, go }: ActionsProps): ReactElement {
   const steps = stepsOf(model);
-  const index = steps.findIndex(({ id }) => id === step);
-  const previous = steps[index - 1];
+  const previous = steps[steps.findIndex(({ id }) => id === model.step) - 1];
+  return (
+    <Button
+      disabled={model.pending}
+      onClick={previous ? () => go(previous.id) : model.close}
+      type="button"
+      variant="ghost"
+    >
+      {previous ? <ArrowLeft aria-hidden="true" /> : null}
+      {previous ? copyPt.back2 : copyPt.cancel}
+    </Button>
+  );
+}
+
+/** A shorter way for who already has a contract started, or wants none now. */
+function SecondaryAction({ model, go }: ActionsProps): ReactElement | null {
+  const { step, pending } = model;
+  if (model.existingContract) return null;
+  if (step === "student" && model.visitedContract)
+    return (
+      <Button
+        disabled={pending || Boolean(model.documents.selection?.file)}
+        onClick={() => go("contract")}
+        type="button"
+        variant="ghost"
+      >
+        {copyPt.goToContract}
+      </Button>
+    );
+  if (step !== "contract") return null;
+  return (
+    <Button
+      disabled={pending}
+      onClick={() => model.requestSave(false)}
+      type="button"
+      variant="ghost"
+    >
+      {copyPt.saveUncontracted}
+    </Button>
+  );
+}
+
+function PrimaryAction({ model }: { model: EnrollmentModel }): ReactElement {
+  const { step, documents, offer } = model;
   const last = isLastStep(model);
-  const label = last ? copyPt.completeRegister : (steps[index]?.next ?? copyPt.goToContract);
-  const unsent = Boolean(model.documents.selection?.file);
+  const next = stepsOf(model).find(({ id }) => id === step)?.next ?? copyPt.goToContract;
+  const label = last ? copyPt.completeRegister : next;
+  const waiting = step === "contract" && !offer.data;
+  return (
+    <Button
+      data-primary
+      disabled={waiting || Boolean(documents.selection?.file)}
+      form="intake-enroll"
+      loading={model.pending}
+      type="submit"
+    >
+      {last ? <Check aria-hidden="true" /> : <ArrowRight aria-hidden="true" />}
+      <span className={motion.value} key={label}>
+        {label}
+      </span>
+    </Button>
+  );
+}
+
+/** Back, the secondary way out and the one primary action of the step. */
+export function Actions({ model, go }: ActionsProps): ReactElement {
   return (
     <div className={styles.actions}>
-      {previous ? (
-        <Button disabled={pending} onClick={() => go(previous.id)} type="button" variant="ghost">
-          <ArrowLeft aria-hidden="true" />
-          {copyPt.back2}
-        </Button>
-      ) : (
-        <Button disabled={pending} onClick={model.close} type="button" variant="ghost">
-          {copyPt.cancel}
-        </Button>
-      )}
+      <BackButton go={go} model={model} />
       <div className={styles.end}>
-        {step === "student" && model.visitedContract && !existingContract ? (
-          <Button
-            disabled={pending || unsent}
-            onClick={() => go("contract")}
-            type="button"
-            variant="ghost"
-          >
-            {copyPt.goToContract}
-          </Button>
-        ) : null}
-        {(step === "contract" || step === "review") && !existingContract ? (
-          <Button
-            disabled={pending}
-            onClick={() => model.requestSave(false)}
-            type="button"
-            variant="ghost"
-          >
-            {copyPt.saveUncontracted}
-          </Button>
-        ) : null}
-        <Button
-          data-primary
-          disabled={unsent || (step === "contract" && !model.offer.data)}
-          form="intake-enroll"
-          loading={pending}
-          type="submit"
-        >
-          {last ? <Check aria-hidden="true" /> : <ArrowRight aria-hidden="true" />}
-          <span className={motion.value} key={label}>
-            {label}
-          </span>
-        </Button>
+        <SecondaryAction go={go} model={model} />
+        <PrimaryAction model={model} />
       </div>
     </div>
   );

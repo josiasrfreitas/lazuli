@@ -10,7 +10,7 @@ import type { ContractDraft } from "./contract-draft";
 import frame from "./enrollment-modal.module.css";
 import styles from "./review.module.css";
 import { Facts } from "./summary";
-import { blockersOf, enrollmentFacts, pendingLater } from "./summary-model";
+import { blockersOf, enrollmentFacts, missingDocumentsText, pendingLater } from "./summary-model";
 
 /** What is missing, the blocking problems first. */
 function PendingReview({
@@ -22,6 +22,7 @@ function PendingReview({
 }): ReactElement {
   const blockers = blockersOf(model, draft);
   const later = pendingLater(model);
+  const documents = missingDocumentsText(model);
   return (
     <div className={styles.pending}>
       {blockers.length > 0 ? (
@@ -36,15 +37,16 @@ function PendingReview({
             ))}
           </ul>
         </div>
-      ) : (
+      ) : null}
+      {blockers.length + later.length === 0 ? (
         <div className={`${styles.group} ${motion.enter}`} data-tone="clear">
           <h3>
             <CheckCircle2 aria-hidden="true" className="size-4" />
             {copyPt.readyToFinish}
           </h3>
-          <p>{copyPt.onceYouFinishTheChargesWillAppearInThe}</p>
+          {documents ? <p>{documents}</p> : null}
         </div>
-      )}
+      ) : null}
       {later.length > 0 ? (
         <div className={styles.group}>
           <h3>
@@ -58,6 +60,7 @@ function PendingReview({
                 <small>{item.detail}</small>
               </li>
             ))}
+            {documents ? <li>{documents}</li> : null}
           </ul>
         </div>
       ) : null}

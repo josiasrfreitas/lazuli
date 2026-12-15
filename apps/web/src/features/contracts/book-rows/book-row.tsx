@@ -14,6 +14,7 @@ import { BookPicker } from "./book-picker";
 import {
   bookView,
   duePeriod,
+  reasonMissing,
   splitLabel,
   swapBook,
   withBookPrice,
@@ -228,16 +229,53 @@ function ScholarshipReason({
   );
 }
 
+/** The name of the book is also the way to change it. */
+function NameCell({ name, ...props }: BookRowProps & { name: string }): ReactElement {
+  const { book, stages, prices, onChange } = props;
+  return (
+    <Cell label={copyPt.book}>
+      <BookPicker
+        label={formatMessage(copyPt.formatChange, name)}
+        onPick={(id) => {
+          const next = stages.find((item) => item.id === id);
+          if (next && id !== book.stageId) onChange(swapBook(book, { stage: next, prices }));
+        }}
+        prices={prices}
+        selected={book.stageId}
+        stages={stages}
+        suggested={props.suggested}
+        taken={props.taken}
+        trigger={
+          <button className={styles.name} type="button">
+            <strong className={motion.value} key={name} title={name}>
+              {name}
+            </strong>
+            <ChevronsUpDown aria-hidden="true" className="size-4" />
+          </button>
+        }
+      />
+    </Cell>
+  );
+}
+
+/** A problem of the books, reachable by the focus when someone tries to move on. */
+export function BookIssue({ children }: { children: string }): ReactElement {
+  return (
+    <p aria-invalid="true" className={`${styles.issue} ${motion.enter}`} role="alert" tabIndex={-1}>
+      {children}
+    </p>
+  );
+}
+
 /** One book in one line. Its dates fold under it and open by themselves only on a problem. */
 export function BookRow(props: BookRowProps): ReactElement {
-  const { book, stages, prices, methods, period, attempted, open, onToggle, onChange } = props;
+  const { book, prices, methods, period, attempted, open, onChange } = props;
   const plan = useId();
-  const stage = stages.find((item) => item.id === book.stageId);
-  const name = stage?.name ?? copyPt.book;
+  const name = props.stages.find((item) => item.id === book.stageId)?.name ?? copyPt.book;
   const view = bookView(book, { prices, period, methods });
   const issue = view.issue || (attempted ? view.pending : "");
-  const reasonMissing =
-    Boolean(book.acquisition.scholarshipPct) && !book.acquisition.scholarshipAgreement?.trim();
+  const unexplained = reasonMissing(book.acquisition);
+  const cell = { book, name, onChange };
   return (
     <li
       className={`${styles.book} ${motion.enter}`}
@@ -245,67 +283,33 @@ export function BookRow(props: BookRowProps): ReactElement {
       data-open={open || undefined}
     >
       <div className={styles.line}>
-        <Cell label={copyPt.book}>
-          <BookPicker
-            label={formatMessage(copyPt.formatChange, name)}
-            onPick={(id) => {
-              const next = stages.find((item) => item.id === id);
-              if (next && id !== book.stageId) onChange(swapBook(book, { stage: next, prices }));
-            }}
-            prices={prices}
-            selected={book.stageId}
-            stages={stages}
-            suggested={props.suggested}
-            taken={props.taken}
-            trigger={
-              <button className={styles.name} type="button">
-                <strong className={motion.value} key={name} title={name}>
-                  {name}
-                </strong>
-                <ChevronsUpDown aria-hidden="true" className="size-4" />
-              </button>
-            }
-          />
-        </Cell>
-        <PriceCell book={book} name={name} onChange={onChange} view={view} />
-        <ScholarshipCell book={book} name={name} onChange={onChange} />
-        <CountCell book={book} count={view.lines.length} name={name} onChange={onChange} />
+        <NameCell {...props} name={name} />
+        <PriceCell {...cell} view={view} />
+        <ScholarshipCell {...cell} />
+        <CountCell {...cell} count={view.lines.length} />
         <DueSummary
-          invalid={Boolean(issue) && !reasonMissing}
+          invalid={Boolean(issue) && !unexplained}
           methods={methods}
           name={name}
-          onToggle={onToggle}
+          onToggle={props.onToggle}
           open={open}
           plan={plan}
           view={view}
         />
-        <Button
-          aria-label={formatMessage(copyPt.formatRemoveFromTheContract, name)}
-          className={styles.remove}
-          onClick={props.onRemove}
-          size="icon-sm"
-          type="button"
-          variant="ghost"
-        >
-          <Trash2 aria-hidden="true" />
-        </Button>
+        <div className={styles.remove}>
+          <Button
+            aria-label={formatMessage(copyPt.formatRemoveFromTheContract, name)}
+            onClick={props.onRemove}
+            size="icon-sm"
+            type="button"
+            variant="ghost"
+          >
+            <Trash2 aria-hidden="true" />
+          </Button>
+        </div>
       </div>
-      <ScholarshipReason
-        book={book}
-        invalid={attempted && reasonMissing}
-        name={name}
-        onChange={onChange}
-      />
-      {issue ? (
-        <p
-          aria-invalid="true"
-          className={`${styles.issue} ${motion.enter}`}
-          role="alert"
-          tabIndex={-1}
-        >
-          {issue}
-        </p>
-      ) : null}
+      <ScholarshipReason {...cell} invalid={attempted && unexplained} />
+      {issue ? <BookIssue>{issue}</BookIssue> : null}
       <div className={motion.expand} data-open={open} id={plan}>
         <div>
           <div className={styles.plan}>

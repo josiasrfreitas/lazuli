@@ -1,7 +1,7 @@
 "use client";
 
 import { Field, Label, SearchSelect } from "@lazuli/ui";
-import { useEffect, useRef, type ReactElement } from "react";
+import { useEffect, useRef, type ReactElement, type RefObject } from "react";
 
 import motion from "~/features/shared/form-motion.module.css";
 import copyPt from "../../../../i18n/pt";
@@ -48,8 +48,45 @@ function lookupStatus(lookup: AddressLookup): string {
   return lookup.message;
 }
 
-/** The search fills the rest of the address; every field stays open to be typed by hand. */
-export function AddressSection({ model }: { model: EnrollmentModel }): ReactElement {
+function StreetSearch({ lookup }: { lookup: AddressLookup }): ReactElement {
+  return (
+    <div className={styles.s9}>
+      <Field name="address.street">
+        <Label>{copyPt.postalCodeStreetOrAvenue}</Label>
+        <SearchSelect
+          disabled={lookup.resolving}
+          emptyMessage={emptyMessage(lookup)}
+          failed={lookup.failed}
+          loading={lookup.loading}
+          minQueryLength={1}
+          name="address.street"
+          onClear={lookup.clearQuery}
+          onQueryChange={lookup.changeQuery}
+          onSelect={(option) => void lookup.select(option.id)}
+          options={lookup.options}
+          placeholder={copyPt.enterStreetZipCodeOrPartAddress}
+          query={lookup.query}
+          showSearchIcon
+          size="md"
+          value={null}
+        />
+      </Field>
+    </div>
+  );
+}
+
+type AddressInput = {
+  name: string;
+  value: string;
+  maxLength: number;
+  onChange: (value: string) => void;
+};
+
+function useAddressDraft(model: EnrollmentModel): {
+  root: RefObject<HTMLDivElement | null>;
+  lookup: AddressLookup;
+  field: (key: keyof AddressFields, mask?: (text: string) => string) => AddressInput;
+} {
   const address = model.state.fields.address ?? EMPTY;
   const root = useRef<HTMLDivElement>(null);
   const revision = useRef(0);
@@ -70,10 +107,7 @@ export function AddressSection({ model }: { model: EnrollmentModel }): ReactElem
     root,
     revision,
   });
-  const field = (
-    key: keyof AddressFields,
-    mask?: (text: string) => string,
-  ): { name: string; value: string; maxLength: number; onChange: (value: string) => void } => ({
+  const field = (key: keyof AddressFields, mask?: (text: string) => string): AddressInput => ({
     name: `address.${key}`,
     value: address[key],
     maxLength: MAX_ADDRESS_LENGTH,
@@ -82,6 +116,12 @@ export function AddressSection({ model }: { model: EnrollmentModel }): ReactElem
       change({ ...address, [key]: mask ? mask(value) : value });
     },
   });
+  return { root, lookup, field };
+}
+
+/** The search fills the rest of the address; every field stays open to be typed by hand. */
+export function AddressSection({ model }: { model: EnrollmentModel }): ReactElement {
+  const { root, lookup, field } = useAddressDraft(model);
   const status = lookupStatus(lookup);
   return (
     <div ref={root}>
@@ -96,26 +136,7 @@ export function AddressSection({ model }: { model: EnrollmentModel }): ReactElem
         title={copyPt.address}
       >
         <Row>
-          <Field className={styles.s9} name="address.street">
-            <Label>{copyPt.postalCodeStreetOrAvenue}</Label>
-            <SearchSelect
-              disabled={lookup.resolving}
-              emptyMessage={emptyMessage(lookup)}
-              failed={lookup.failed}
-              loading={lookup.loading}
-              minQueryLength={1}
-              name="address.street"
-              onClear={lookup.clearQuery}
-              onQueryChange={lookup.changeQuery}
-              onSelect={(option) => void lookup.select(option.id)}
-              options={lookup.options}
-              placeholder={copyPt.enterStreetZipCodeOrPartAddress}
-              query={lookup.query}
-              showSearchIcon
-              size="md"
-              value={null}
-            />
-          </Field>
+          <StreetSearch lookup={lookup} />
           <TextField {...field("number")} label={copyPt.number} placeholder="120" />
         </Row>
         <Row>
@@ -130,13 +151,13 @@ export function AddressSection({ model }: { model: EnrollmentModel }): ReactElem
             placeholder={copyPt.eGCentre}
           />
           <TextField {...field("city")} label={copyPt.city} placeholder={copyPt.eGMaceio} />
-          <TextField {...field("state", maskState)} label="UF" placeholder="AL" span={1} />
+          <TextField {...field("state", maskState)} label="UF" placeholder="AL" span="s1" />
           <TextField
             {...field("postalCode", maskPostalCode)}
             inputMode="numeric"
             label="CEP"
             placeholder="00000-000"
-            span={2}
+            span="s2"
           />
         </Row>
       </Section>

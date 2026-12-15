@@ -46,7 +46,7 @@ const FORMATS = [
   { id: "ONLINE", label: copyPt.online },
 ] as const;
 const ANY_TEACHER = "all";
-const SKELETON_ROWS = [0, 1, 2, 3];
+const SKELETON_ROWS = ["first", "second", "third", "fourth"];
 
 type ModelProps = { model: EnrollmentModel };
 type Filters = Pick<EnrollmentModel, "stageId" | "format" | "scheduleType" | "entryPeriod">;
@@ -153,16 +153,12 @@ function ClassFilters({ model }: ModelProps): ReactElement {
 function PlacementButton({ model }: ModelProps): ReactElement | null {
   if (!canCaptureLead(model) || (!model.stageId && model.entryPeriod !== "NEXT")) return null;
   return (
-    <Button
-      className={`${form.flushStart} ${motion.enter}`}
-      onClick={() => model.setCapturingLead(true)}
-      size="sm"
-      type="button"
-      variant="ghost"
-    >
-      <ClipboardCheck aria-hidden="true" />
-      {model.draftLead ? copyPt.reviewPlacementTest : copyPt.placementTest}
-    </Button>
+    <div className={`${form.flushStart} ${motion.enter}`}>
+      <Button onClick={() => model.setCapturingLead(true)} size="sm" type="button" variant="ghost">
+        <ClipboardCheck aria-hidden="true" />
+        {model.draftLead ? copyPt.reviewPlacementTest : copyPt.placementTest}
+      </Button>
+    </div>
   );
 }
 

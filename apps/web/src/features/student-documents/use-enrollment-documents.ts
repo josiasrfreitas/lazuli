@@ -13,8 +13,6 @@ export type DocumentSelection = { document: DocumentDefinition; file?: File };
 export type EnrollmentDocuments = {
   extras: DocumentDefinition[];
   setExtras: Dispatch<SetStateAction<DocumentDefinition[]>>;
-  open: boolean;
-  setOpen: Dispatch<SetStateAction<boolean>>;
   selection: DocumentSelection | null;
   setSelection: Dispatch<SetStateAction<DocumentSelection | null>>;
   captureBusy: boolean;
@@ -40,7 +38,6 @@ export function useEnrollmentDocuments({
   flow: EnrollmentFlow;
   studentId: string | undefined;
 }): EnrollmentDocuments {
-  const [open, setOpen] = useState(false);
   const [extras, setExtras] = useState<DocumentDefinition[]>([]);
   const [selection, setSelection] = useState<DocumentSelection | null>(null);
   const [captureBusy, setCaptureBusy] = useState(false);
@@ -63,8 +60,6 @@ export function useEnrollmentDocuments({
   return {
     extras,
     setExtras,
-    open,
-    setOpen,
     selection,
     setSelection,
     captureBusy,

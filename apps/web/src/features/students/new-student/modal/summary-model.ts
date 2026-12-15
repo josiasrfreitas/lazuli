@@ -10,7 +10,7 @@ import { formatMessage } from "../../../../i18n/format-message";
 import copyPt from "../../../../i18n/pt";
 import type { EnrollmentModel, IntakeStep } from "../new-student-dialog";
 import { intakeSaveIssue } from "../new-student-save";
-import { validateDados, type NewStudentFields } from "../reducer";
+import { validateDados, type AddressFields, type NewStudentFields } from "../reducer";
 import { classLine, classNameIn } from "./class-labels";
 import type { ContractDraft } from "./contract-draft";
 
@@ -118,12 +118,18 @@ function peopleFacts(fields: NewStudentFields, today: string): Fact[] {
   return facts;
 }
 
+function isBlank(address: AddressFields): boolean {
+  return Object.values(address).every((value) => !value.trim());
+}
+
 function addressFact({ address }: NewStudentFields): Fact {
-  if (!address?.street.trim()) return { label: copyPt.address, value: copyPt.blank };
+  if (!address || isBlank(address)) return { label: copyPt.address, value: copyPt.blank };
+  const street = address.street.trim();
   return {
     label: copyPt.address,
-    value: [address.street, address.number].filter(Boolean).join(", "),
+    value: street ? [street, address.number].filter(Boolean).join(", ") : copyPt.withoutTheStreet,
     detail: join(
+      street ? "" : address.number && `nº ${address.number}`,
       address.complement,
       address.neighborhood,
       address.city && [address.city, address.state].filter(Boolean).join("/"),
@@ -204,7 +210,10 @@ function bookFacts(draft: ContractDraft): Fact[] {
     return {
       label: bookName(draft, book.stageId),
       value: money(view.netCents),
-      detail: view.netCents > 0 ? join(plan) : copyPt.fullScholarship,
+      detail:
+        view.netCents > 0
+          ? join(plan, view.lines.some(({ line }) => !line.method) && copyPt.methodAtPayment)
+          : copyPt.fullScholarship,
     };
   });
 }
@@ -262,6 +271,18 @@ export function blockersOf(model: EnrollmentModel, draft: ContractDraft): string
 
 export type Later = { id: string; label: string; detail: string };
 
+/** Papers still to be sent, in one sentence: the list itself is already in the rail. */
+export function missingDocumentsText(model: EnrollmentModel): string {
+  const missing = missingRegistrationDocuments(
+    model.minor,
+    (model.documents.query.data?.files ?? []).map((file) => file.kind),
+  ).length;
+  if (missing === 0) return "";
+  return missing === 1
+    ? copyPt.text1DocumentIsMissingAndCanBeSentLater
+    : formatMessage(copyPt.formatDocumentsAreMissingAndCanBeSentLater, missing);
+}
+
 /** What can wait: none of these stops the registration. */
 export function pendingLater(model: EnrollmentModel): Later[] {
   const items: Later[] = [];
@@ -271,24 +292,13 @@ export function pendingLater(model: EnrollmentModel): Later[] {
       label: copyPt.classNotChosenYet,
       detail: copyPt.itCanBeSetLaterOnTheStudentPage,
     });
-  if (!model.state.fields.address?.street.trim())
+  const { address } = model.state.fields;
+  if (!address?.street.trim())
     items.push({
       id: "address",
-      label: copyPt.addressLeftBlank,
-      detail: copyPt.itAppearsInTheContractOnceFilledIn,
-    });
-  const missing = missingRegistrationDocuments(
-    model.minor,
-    (model.documents.query.data?.files ?? []).map((file) => file.kind),
-  ).length;
-  if (missing > 0)
-    items.push({
-      id: "documents",
       label:
-        missing === 1
-          ? copyPt.text1DocumentIsMissing
-          : formatMessage(copyPt.formatDocumentsAreMissing, missing),
-      detail: copyPt.theListOnTheLeftShowsWhichOnesThey,
+        address && !isBlank(address) ? copyPt.addressWithoutTheStreet : copyPt.addressLeftBlank,
+      detail: copyPt.itAppearsInTheContractOnceFilledIn,
     });
   return items;
 }

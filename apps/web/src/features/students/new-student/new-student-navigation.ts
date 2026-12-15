@@ -18,7 +18,6 @@ type NavigationContext = {
   documents: EnrollmentDocuments;
   classes: ClassSources;
   today: string;
-  existingStudentId: string | undefined;
   onOpenChange: (open: boolean) => void;
   /** Whether closing would lose real work, by the shared discard rule. */
   hasWorkToLose: () => boolean;

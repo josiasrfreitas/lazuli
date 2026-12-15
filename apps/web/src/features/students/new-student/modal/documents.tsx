@@ -93,7 +93,7 @@ export function DocumentFilePicker({
     <FileUpload
       accept={photo ? "image/jpeg,image/png" : DOCUMENT_ACCEPT}
       acceptLabel={photo ? copyPt.jpgOrPng : DOCUMENT_ACCEPT_LABEL}
-      className={styles.picker}
+      className="contents"
       compact
       disabled={disabled}
       maxSize={MAX_SOURCE_BYTES}
@@ -186,6 +186,8 @@ function DeleteConfirmation({
   );
 }
 
+type RowProps = { row: Row; documents: EnrollmentDocuments };
+
 function rowStatus(file: DocumentFile | undefined): "missing" | "sending" | "sent" | "failed" {
   if (!file) return "missing";
   if (file.status === "FAILED") return "failed";
@@ -193,17 +195,79 @@ function rowStatus(file: DocumentFile | undefined): "missing" | "sending" | "sen
   return working && !isFileProcessingStale(file) ? "sending" : "sent";
 }
 
-function DocumentRow({
-  row,
+/** The name opens a sent file for checking; what is missing only shows what is expected. */
+function DocumentName({ row, documents }: RowProps): ReactElement {
+  const { document, file } = row;
+  const { title } = document;
+  return (
+    <span className={styles.copy}>
+      {file ? (
+        <button
+          aria-label={formatMessage(copyPt.formatCheck, title)}
+          onClick={() => documents.setSelection({ document })}
+          title={title}
+          type="button"
+        >
+          {title}
+        </button>
+      ) : (
+        <strong title={title}>{title}</strong>
+      )}
+      <small aria-live="polite">
+        <Value>{file ? statusLabel(file.status) : document.detail || copyPt.optional}</Value>
+      </small>
+    </span>
+  );
+}
+
+function SendButton({ row: { document }, documents }: RowProps): ReactElement {
+  return (
+    <DocumentFilePicker
+      disabled={documents.captureBusy}
+      document={document}
+      onFile={(file) => chooseFile(documents, { document, file })}
+    >
+      {(picker) => (
+        <Button
+          aria-label={formatMessage(copyPt.formatSend, document.title)}
+          disabled={picker.disabled}
+          onClick={picker.open}
+          size="sm"
+          type="button"
+          variant="secondary"
+        >
+          {copyPt.send}
+        </Button>
+      )}
+    </DocumentFilePicker>
+  );
+}
+
+function RemoveButton({
+  row: { document, file },
   documents,
-}: {
-  row: Row;
-  documents: EnrollmentDocuments;
-}): ReactElement {
+  onConfirm,
+}: RowProps & { onConfirm: () => void }): ReactElement {
+  return (
+    <Button
+      aria-label={formatMessage(copyPt.formatRemove, document.title)}
+      disabled={documents.captureBusy}
+      onClick={() => {
+        if (file) onConfirm();
+        else documents.setExtras((extras) => extras.filter((item) => item.id !== document.id));
+      }}
+      size="icon-sm"
+      type="button"
+      variant="ghost"
+    >
+      <X aria-hidden="true" />
+    </Button>
+  );
+}
+
+function DocumentRow({ row, documents }: RowProps): ReactElement {
   const [confirming, setConfirming] = useState(false);
   const { document, file, extra } = row;
-  const { title } = document;
-  const status = rowStatus(file);
   if (confirming && file)
     return (
       <li className={styles.item} data-confirming>
@@ -211,17 +275,14 @@ function DocumentRow({
           documents={documents}
           file={file}
           onDone={() => setConfirming(false)}
-          title={title}
+          title={document.title}
         />
       </li>
     );
+  const status = rowStatus(file);
+  const moving = [extra && motion.enter, status === "sending" && motion.sending];
   return (
-    <li
-      className={`${styles.item} ${extra ? motion.enter : ""} ${
-        status === "sending" ? (motion.sending ?? "") : ""
-      }`}
-      data-status={status}
-    >
+    <li className={[styles.item, ...moving].filter(Boolean).join(" ")} data-status={status}>
       <span className={styles.icon}>
         {file ? (
           <Check aria-hidden="true" className={`size-4 ${motion.pop}`} />
@@ -229,59 +290,11 @@ function DocumentRow({
           <Paperclip aria-hidden="true" className="size-4" />
         )}
       </span>
-      <span className={styles.copy}>
-        {file ? (
-          <button
-            aria-label={formatMessage(copyPt.formatCheck, title)}
-            onClick={() => documents.setSelection({ document })}
-            title={title}
-            type="button"
-          >
-            {title}
-          </button>
-        ) : (
-          <strong title={title}>{title}</strong>
-        )}
-        <small aria-live="polite">
-          <Value>{file ? statusLabel(file.status) : document.detail || copyPt.optional}</Value>
-        </small>
-      </span>
+      <DocumentName documents={documents} row={row} />
       <span className={styles.rowActions}>
-        {file ? null : (
-          <DocumentFilePicker
-            disabled={documents.captureBusy}
-            document={document}
-            onFile={(chosen) => chooseFile(documents, { document, file: chosen })}
-          >
-            {(picker) => (
-              <Button
-                aria-label={formatMessage(copyPt.formatSend, title)}
-                disabled={picker.disabled}
-                onClick={picker.open}
-                size="sm"
-                type="button"
-                variant="secondary"
-              >
-                {copyPt.send}
-              </Button>
-            )}
-          </DocumentFilePicker>
-        )}
+        {file ? null : <SendButton documents={documents} row={row} />}
         {file || extra ? (
-          <Button
-            aria-label={formatMessage(copyPt.formatRemove, title)}
-            disabled={documents.captureBusy}
-            onClick={() => {
-              if (file) setConfirming(true);
-              else
-                documents.setExtras((extras) => extras.filter((item) => item.id !== document.id));
-            }}
-            size="icon-sm"
-            type="button"
-            variant="ghost"
-          >
-            <X aria-hidden="true" />
-          </Button>
+          <RemoveButton documents={documents} onConfirm={() => setConfirming(true)} row={row} />
         ) : null}
       </span>
     </li>
@@ -311,6 +324,39 @@ function PhoneButton({
       </TooltipTrigger>
       <TooltipContent>{label}</TooltipContent>
     </Tooltip>
+  );
+}
+
+function NewAttachmentActions({
+  picker,
+  onPhone,
+  onDone,
+}: {
+  picker: { open: () => void; disabled: boolean };
+  onPhone: () => void;
+  onDone: () => void;
+}): ReactElement {
+  return (
+    <div className={styles.addingActions}>
+      <Button
+        disabled={picker.disabled}
+        onClick={picker.open}
+        size="sm"
+        type="button"
+        variant="secondary"
+      >
+        {copyPt.chooseFile}
+      </Button>
+      <PhoneButton
+        disabled={picker.disabled}
+        label={copyPt.sendThisAttachmentFromThePhone}
+        onClick={onPhone}
+        variant="secondary"
+      />
+      <Button onClick={onDone} size="sm" type="button" variant="ghost">
+        {copyPt.cancel}
+      </Button>
+    </div>
   );
 }
 
@@ -367,29 +413,14 @@ function NewAttachment({
               size="sm"
               value={title}
             />
-            <div className={styles.addingActions}>
-              <Button
-                disabled={picker.disabled}
-                onClick={picker.open}
-                size="sm"
-                type="button"
-                variant="secondary"
-              >
-                {copyPt.chooseFile}
-              </Button>
-              <PhoneButton
-                disabled={picker.disabled}
-                label={copyPt.sendThisAttachmentFromThePhone}
-                onClick={() => {
-                  add();
-                  onPhone(document);
-                }}
-                variant="secondary"
-              />
-              <Button onClick={onDone} size="sm" type="button" variant="ghost">
-                {copyPt.cancel}
-              </Button>
-            </div>
+            <NewAttachmentActions
+              onDone={onDone}
+              onPhone={() => {
+                add();
+                onPhone(document);
+              }}
+              picker={picker}
+            />
           </>
         )}
       </DocumentFilePicker>
@@ -447,16 +478,12 @@ export function Documents({
       {adding ? (
         <NewAttachment documents={documents} onDone={() => setAdding(false)} onPhone={openPhone} />
       ) : (
-        <Button
-          className={styles.add}
-          onClick={() => setAdding(true)}
-          size="sm"
-          type="button"
-          variant="ghost"
-        >
-          <Plus aria-hidden="true" />
-          {copyPt.addAnotherAttachment}
-        </Button>
+        <div className={styles.add}>
+          <Button onClick={() => setAdding(true)} size="sm" type="button" variant="ghost">
+            <Plus aria-hidden="true" />
+            {copyPt.addAnotherAttachment}
+          </Button>
+        </div>
       )}
     </section>
   );

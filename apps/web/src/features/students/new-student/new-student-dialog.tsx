@@ -26,9 +26,8 @@ import {
 import { createEnrollmentNavigation, type EnrollmentNavigation } from "./new-student-navigation";
 import { useEnrollmentPersistence, type EnrollmentPersistence } from "./new-student-persistence";
 import { createRequestSave } from "./new-student-request-save";
-import { intakeStepCompletion } from "./new-student-completion";
 
-export type IntakeStep = "student" | "address" | "pedagogy" | "contract" | "material" | "review";
+export type IntakeStep = "student" | "pedagogy" | "contract" | "review";
 const MOBILE_HINT_DELAY_MS = 2500;
 
 export type NewStudentDialogProps = {
@@ -46,7 +45,6 @@ export type EnrollmentModel = {
   onOpenChange: (open: boolean) => void;
   today: string;
   requestSave: (withContract: boolean) => void;
-  stepCompletion: { student: boolean; address: boolean };
 } & EnrollmentIdentity &
   EnrollmentFlow &
   EnrollmentContract &
@@ -104,7 +102,6 @@ function useEnrollmentController(props: NewStudentDialogProps): EnrollmentModel 
     documents,
     classes: classSources,
     today,
-    existingStudentId: props.existingStudentId,
     hasWorkToLose: () =>
       Boolean(identity.draftLead) ||
       documents.hasSessionFiles ||
@@ -122,15 +119,8 @@ function useEnrollmentController(props: NewStudentDialogProps): EnrollmentModel 
     existingSources,
     navigation,
   });
-  const stepCompletion = intakeStepCompletion({
-    documents,
-    fields: identity.state.fields,
-    today,
-    existingStudentId: props.existingStudentId,
-  });
   return {
     documents,
-    stepCompletion,
     existingStudentId: props.existingStudentId,
     onOpenChange: props.onOpenChange,
     today,

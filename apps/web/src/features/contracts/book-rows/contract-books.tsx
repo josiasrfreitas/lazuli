@@ -10,7 +10,7 @@ import { trpc } from "~/lib/trpc";
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
 import { BookPicker } from "./book-picker";
-import { BookRow } from "./book-row";
+import { BookIssue, BookRow } from "./book-row";
 import {
   bookView,
   newBook,
@@ -99,13 +99,7 @@ function LoadingBooks(): ReactElement {
   );
 }
 
-function Heading({
-  count,
-  children,
-}: {
-  count: number;
-  children: ReactElement | (ReactElement | null)[] | null;
-}): ReactElement {
+function Heading({ count, children }: { count: number; children: ReactElement }): ReactElement {
   const label = count > 1 ? formatMessage(copyPt.formatBooks, count) : "";
   return (
     <div className={styles.head}>
@@ -198,13 +192,58 @@ function BookList({
   );
 }
 
+function BookActions({
+  books,
+  catalog: { prices, stages },
+  suggested,
+  onUndoRoom,
+  onAdd,
+}: ContractBooksProps & { onAdd: (stageId: string) => void }): ReactElement {
+  return (
+    <>
+      {onUndoRoom ? (
+        <div className={`ml-auto ${motion.enter}`}>
+          <Button onClick={onUndoRoom} size="sm" type="button" variant="ghost">
+            <UnfoldVertical aria-hidden="true" />
+            {copyPt.reopenSections}
+          </Button>
+        </div>
+      ) : null}
+      {prices ? (
+        <BookPicker
+          label={copyPt.addBook}
+          onPick={onAdd}
+          prices={prices}
+          stages={stages}
+          suggested={suggested}
+          taken={books.map((book) => book.stageId)}
+          trigger={
+            <Button size="sm" type="button" variant="secondary">
+              <Plus aria-hidden="true" />
+              {copyPt.addBook}
+            </Button>
+          }
+        />
+      ) : null}
+    </>
+  );
+}
+
+function BooksContent(props: ContractBooksProps & { arrived: string | null }): ReactElement {
+  const { books, catalog, suggested } = props;
+  const { prices, stages } = catalog;
+  if (catalog.loading) return <LoadingBooks />;
+  if (!prices) return <Unavailable catalog={catalog} />;
+  if (books.length > 0) return <BookList {...props} prices={prices} />;
+  return <NoBooks stage={stages.find((item) => item.id === suggested)} />;
+}
+
 /** The books of a contract: one line per book, and only this list scrolls. */
 export function ContractBooks(props: ContractBooksProps): ReactElement {
-  const { books, onChange, catalog, suggested, error, onUndoRoom } = props;
+  const { books, onChange, catalog, period, attempted, error } = props;
   const [arrived, setArrived] = useState<string | null>(null);
   const { prices, stages } = catalog;
-  const onTheLines =
-    props.attempted && prices !== null && brokenBook(books, { prices, period: props.period });
+  const onTheLines = attempted && prices && brokenBook(books, { prices, period });
   const add = (id: string): void => {
     const stage = stages.find((item) => item.id === id);
     if (!stage || !prices) return;
@@ -214,54 +253,11 @@ export function ContractBooks(props: ContractBooksProps): ReactElement {
   return (
     <fieldset aria-label={copyPt.materials} className={styles.section}>
       <Heading count={books.length}>
-        {onUndoRoom ? (
-          <Button
-            className={`ml-auto ${motion.enter}`}
-            onClick={onUndoRoom}
-            size="sm"
-            type="button"
-            variant="ghost"
-          >
-            <UnfoldVertical aria-hidden="true" />
-            {copyPt.reopenSections}
-          </Button>
-        ) : null}
-        {prices ? (
-          <BookPicker
-            label={copyPt.addBook}
-            onPick={add}
-            prices={prices}
-            stages={stages}
-            suggested={suggested}
-            taken={books.map((book) => book.stageId)}
-            trigger={
-              <Button size="sm" type="button" variant="secondary">
-                <Plus aria-hidden="true" />
-                {copyPt.addBook}
-              </Button>
-            }
-          />
-        ) : null}
+        <BookActions {...props} onAdd={add} />
       </Heading>
       <div className={styles.content}>
-        {catalog.loading ? <LoadingBooks /> : null}
-        {!catalog.loading && !prices ? <Unavailable catalog={catalog} /> : null}
-        {prices && books.length === 0 ? (
-          <NoBooks stage={stages.find((item) => item.id === suggested)} />
-        ) : null}
-        {prices && books.length > 0 ? (
-          <BookList {...props} arrived={arrived} prices={prices} />
-        ) : null}
-        {error && !onTheLines ? (
-          <p
-            aria-invalid="true"
-            className={`${styles.issue} ${motion.enter}`}
-            role="alert"
-            tabIndex={-1}
-          >
-            {error}
-          </p>
-        ) : null}
+        <BooksContent {...props} arrived={arrived} />
+        {error && !onTheLines ? <BookIssue>{error}</BookIssue> : null}
       </div>
     </fieldset>
   );

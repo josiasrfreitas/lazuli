@@ -20,18 +20,17 @@ import styles from "./form.module.css";
 import motion from "~/features/shared/form-motion.module.css";
 import scale from "./scale.module.css";
 
-type Span = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 9 | 12;
-const SPAN: Record<Span, string | undefined> = {
-  1: styles.s1,
-  2: styles.s2,
-  3: styles.s3,
-  4: styles.s4,
-  5: styles.s5,
-  6: styles.s6,
-  7: styles.s7,
-  9: styles.s9,
-  12: styles.s12,
-};
+/** How many of the twelve tracks a field takes; `s12` takes the whole line. */
+type Span = "s1" | "s2" | "s3" | "s4" | "s6" | "s9" | "s12";
+
+/** What is wrong with a field, rising into place under it. */
+export function ErrorText({ children }: { children: string }): ReactElement {
+  return (
+    <div className={motion.enter}>
+      <FieldError match>{children}</FieldError>
+    </div>
+  );
+}
 
 type FieldFrame = {
   label: string;
@@ -43,20 +42,18 @@ type FieldFrame = {
 function Frame({
   label,
   name,
-  span = 3,
+  span = "s3",
   error,
   children,
 }: FieldFrame & { children: ReactNode }): ReactElement {
   return (
-    <Field className={SPAN[span]} name={name}>
-      <Label>{label}</Label>
-      {children}
-      {error ? (
-        <FieldError className={motion.enter} match>
-          {error}
-        </FieldError>
-      ) : null}
-    </Field>
+    <div className={styles[span]}>
+      <Field name={name}>
+        <Label>{label}</Label>
+        {children}
+        {error ? <ErrorText>{error}</ErrorText> : null}
+      </Field>
+    </div>
   );
 }
 
@@ -71,6 +68,7 @@ export function TextField({
   locked = false,
   onBlur,
   maxLength,
+  required = false,
   ...frame
 }: FieldFrame & {
   value: string;
@@ -84,12 +82,14 @@ export function TextField({
   locked?: boolean;
   onBlur?: () => void;
   maxLength?: number;
+  required?: boolean;
 }): ReactElement {
   const input =
     locked && value ? (
       <SelectionValue value={value} />
     ) : (
       <Input
+        aria-required={required || undefined}
         autoComplete="off"
         disabled={disabled}
         inputMode={inputMode}
@@ -99,7 +99,8 @@ export function TextField({
         onBlur={onBlur}
         onChange={(event) => onChange(mask ? mask(event.target.value) : event.target.value)}
         placeholder={placeholder}
-        value={value}
+        // A value read from the registration arrives without punctuation.
+        value={mask ? mask(value) : value}
       />
     );
   return (
@@ -174,7 +175,7 @@ export function Choice<T extends string>({
   return (
     <SegmentedControl
       aria-label={label}
-      className={fill ? styles.fill : undefined}
+      className={fill ? "w-full" : undefined}
       onValueChange={(next) => {
         if (next) onChange(next as T);
       }}
@@ -196,7 +197,7 @@ export function ChoiceField<T extends string>({
   ...choice
 }: Parameters<typeof Choice<T>>[0] & { span?: Span }): ReactElement {
   return (
-    <div className={`${styles.labelled} ${span ? (SPAN[span] ?? "") : ""}`}>
+    <div className={`${styles.labelled} ${span ? (styles[span] ?? "") : ""}`}>
       <span aria-hidden="true" className={scale.label}>
         {choice.label}
       </span>

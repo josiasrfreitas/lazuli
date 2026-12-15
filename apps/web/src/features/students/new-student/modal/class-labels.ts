@@ -9,9 +9,7 @@ export type ClassChoice = RouterOutputs["students"]["intakeOptions"]["classes"][
 
 /** "Seg e qua · 18:00–19:00", every different time kept. */
 export function scheduleText(choice: Pick<ClassChoice, "slots">): string {
-  return choice.slots.length > 0
-    ? compactSchedule(choice.slots as Parameters<typeof compactSchedule>[0])
-    : copyPt.noRecurringTime;
+  return choice.slots.length > 0 ? compactSchedule(choice.slots) : copyPt.noRecurringTime;
 }
 
 export function stageText(choice: Pick<ClassChoice, "scheduleType" | "stageName">): string {

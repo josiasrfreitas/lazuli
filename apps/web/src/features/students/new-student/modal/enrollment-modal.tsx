@@ -4,7 +4,6 @@ import {
   Button,
   Dialog,
   DialogBackdrop,
-  DialogContent,
   DialogDescription,
   DialogPortal,
   DialogTitle,
@@ -25,6 +24,7 @@ import { DocumentStage } from "./document-stage";
 import { Documents, type PhoneTarget } from "./documents";
 import { EnrollmentLoading } from "./enrollment-loading";
 import styles from "./enrollment-modal.module.css";
+import { EnrollmentSurface } from "./enrollment-surface";
 import form from "./form.module.css";
 import { EnrollmentLeadCapture, EnrollmentQuestions } from "./overlays";
 import { GuardianSection, StudentSection } from "./person-sections";
@@ -71,8 +71,7 @@ function EnrollmentModal({ model }: { model: EnrollmentModel }): ReactElement {
       >
         <DialogPortal>
           <DialogBackdrop />
-          <DialogContent
-            className={`enrollment-dialog-motion ${styles.large}`}
+          <EnrollmentSurface
             data-discard-scope={model.discardScope}
             data-step={model.step}
             initialFocus={() =>
@@ -82,7 +81,7 @@ function EnrollmentModal({ model }: { model: EnrollmentModel }): ReactElement {
             showCloseButton={false}
           >
             <Frame draft={draft} model={model} onPhone={setPhone} phone={phone} />
-          </DialogContent>
+          </EnrollmentSurface>
         </DialogPortal>
       </Dialog>
       <EnrollmentQuestions model={model} />
@@ -134,16 +133,17 @@ function Frame({ model, draft, phone, onPhone }: FrameProps): ReactElement {
           <DocumentStage documents={documents} selection={documents.selection} />
         ) : null}
       </div>
-      <Button
-        aria-label={copyPt.close}
-        className={styles.close}
-        onClick={model.close}
-        size="icon-sm"
-        type="button"
-        variant="ghost"
-      >
-        <X aria-hidden="true" />
-      </Button>
+      <div className={styles.close}>
+        <Button
+          aria-label={copyPt.close}
+          onClick={model.close}
+          size="icon-sm"
+          type="button"
+          variant="ghost"
+        >
+          <X aria-hidden="true" />
+        </Button>
+      </div>
     </div>
   );
 }

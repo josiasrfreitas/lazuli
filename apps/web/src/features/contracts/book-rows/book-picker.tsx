@@ -3,7 +3,7 @@
 import { normalizeSearch } from "@lazuli/domain";
 import { Input, Popover, PopoverContent, PopoverTrigger } from "@lazuli/ui";
 import { Check, Search } from "lucide-react";
-import { useId, useRef, useState, type ReactElement } from "react";
+import { useId, useState, type KeyboardEvent, type ReactElement } from "react";
 
 import { formatBRLFromCents as money } from "~/lib/format";
 import { formatMessage } from "../../../i18n/format-message";
@@ -29,6 +29,14 @@ function optionsFor(
     )
     .toSorted((left, right) => rank(left) - rank(right))
     .map((stage) => ({ stage, taken: taken.includes(stage.id) }));
+}
+
+function optionDetail(
+  { stage, taken }: Option,
+  { chosen, suggested }: { chosen: boolean; suggested: string | null },
+): string {
+  if (taken && !chosen) return copyPt.alreadyInTheContract;
+  return stage.id === suggested && !taken ? copyPt.bookOfTheChosenStage : stage.track.name;
 }
 
 function Choices({
@@ -76,11 +84,7 @@ function Choices({
           >
             <span className={styles.name}>
               <strong>{stage.name}</strong>
-              <small>
-                {taken && !chosen ? copyPt.alreadyInTheContract : null}
-                {stage.id === suggested && !taken ? copyPt.bookOfTheChosenStage : null}
-                {chosen || (stage.id !== suggested && !taken) ? stage.track.name : null}
-              </small>
+              <small>{optionDetail(option, { chosen, suggested })}</small>
             </span>
             <span className={styles.price}>{money(bookPrice(stage, prices))}</span>
             <Check aria-hidden="true" className="size-4" data-shown={chosen || undefined} />
@@ -91,17 +95,7 @@ function Choices({
   );
 }
 
-/** Choosing a book: search by name, code or track, with the price of each one in sight. */
-export function BookPicker({
-  stages,
-  prices,
-  trigger,
-  label,
-  selected = null,
-  taken,
-  suggested,
-  onPick,
-}: {
+type BookPickerProps = {
   stages: readonly BookStage[];
   prices: BookPrices;
   trigger: ReactElement;
@@ -110,89 +104,100 @@ export function BookPicker({
   taken: readonly string[];
   suggested: string | null;
   onPick: (stageId: string) => void;
-}): ReactElement {
+};
+
+function Results({
+  stages,
+  prices,
+  selected = null,
+  taken,
+  suggested,
+  onPick,
+}: Omit<BookPickerProps, "trigger" | "label">): ReactElement {
   const id = useId();
-  const search = useRef<HTMLInputElement>(null);
-  const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const [active, setActive] = useState(0);
+  const [active, setActive] = useState(() =>
+    Math.max(
+      0,
+      optionsFor(stages, { query: "", taken, suggested }).findIndex((option) =>
+        selected ? option.stage.id === selected : !option.taken,
+      ),
+    ),
+  );
   const options = optionsFor(stages, { query, taken, suggested });
   const pick = ({ stage, taken: used }: Option): void => {
-    if (used && stage.id !== selected) return;
-    setOpen(false);
-    if (stage.id !== selected) onPick(stage.id);
+    if (!used || stage.id === selected) onPick(stage.id);
   };
-  const move = (step: number): void =>
-    setActive((current) => (current + step + options.length) % Math.max(1, options.length));
+  const press = (event: KeyboardEvent): void => {
+    const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+    if (!step && event.key !== "Enter") return;
+    event.preventDefault();
+    const option = options[active];
+    if (step)
+      setActive((current) => (current + step + options.length) % Math.max(1, options.length));
+    else if (option) pick(option);
+  };
   return (
-    <Popover
-      onOpenChange={(next) => {
-        setOpen(next);
-        if (!next) return;
-        setQuery("");
-        const first = optionsFor(stages, { query: "", taken, suggested });
-        setActive(
-          Math.max(
-            0,
-            first.findIndex((option) => (selected ? option.stage.id === selected : !option.taken)),
-          ),
-        );
-      }}
-      open={open}
-    >
+    <div className={styles.panel}>
+      <div className={styles.search}>
+        <Search aria-hidden="true" className="size-4" />
+        <Input
+          aria-activedescendant={options[active] ? `${id}-${active}` : undefined}
+          aria-controls={id}
+          aria-expanded
+          aria-label={copyPt.searchBooks}
+          autoComplete="off"
+          autoFocus
+          name="book-search"
+          onChange={(event) => {
+            setQuery(event.target.value);
+            setActive(0);
+          }}
+          onKeyDown={press}
+          placeholder={copyPt.nameCodeOrTrack}
+          role="combobox"
+          value={query}
+        />
+      </div>
+      {options.length > 0 ? (
+        <Choices
+          active={active}
+          id={id}
+          onActive={setActive}
+          onPick={pick}
+          options={options}
+          prices={prices}
+          selected={selected}
+          suggested={suggested}
+        />
+      ) : (
+        <p className={styles.empty} role="status">
+          {formatMessage(copyPt.formatNoBookMatches, query.trim())}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** Choosing a book: search by name, code or track, with the price of each one in sight. */
+export function BookPicker({ trigger, label, ...choice }: BookPickerProps): ReactElement {
+  const [open, setOpen] = useState(false);
+  return (
+    <Popover onOpenChange={setOpen} open={open}>
       <PopoverTrigger aria-label={label} render={trigger} />
       <PopoverContent
         align="start"
-        className={styles.panel}
-        initialFocus={search}
+        className="w-[27rem] max-w-[calc(100vw-2rem)] p-2"
         showArrow={false}
         size="lg"
       >
-        <div className={styles.search}>
-          <Search aria-hidden="true" className="size-4" />
-          <Input
-            aria-activedescendant={options[active] ? `${id}-${active}` : undefined}
-            aria-controls={id}
-            aria-expanded
-            aria-label={copyPt.searchBooks}
-            autoComplete="off"
-            name="book-search"
-            onChange={(event) => {
-              setQuery(event.target.value);
-              setActive(0);
-            }}
-            onKeyDown={(event) => {
-              if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-                event.preventDefault();
-                move(event.key === "ArrowDown" ? 1 : -1);
-              }
-              if (event.key !== "Enter") return;
-              event.preventDefault();
-              const option = options[active];
-              if (option) pick(option);
-            }}
-            placeholder={copyPt.nameCodeOrTrack}
-            ref={search}
-            role="combobox"
-            value={query}
-          />
-        </div>
-        {options.length > 0 ? (
-          <Choices
-            active={active}
-            id={id}
-            onActive={setActive}
-            onPick={pick}
-            options={options}
-            prices={prices}
-            selected={selected}
-            suggested={suggested}
-          />
-        ) : (
-          <p className={styles.empty} role="status">
-            {formatMessage(copyPt.formatNoBookMatches, query.trim())}
-          </p>
-        )}
+        <Results
+          {...choice}
+          onPick={(stageId) => {
+            setOpen(false);
+            if (stageId !== choice.selected) choice.onPick(stageId);
+          }}
+        />
       </PopoverContent>
     </Popover>
   );

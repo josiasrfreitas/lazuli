@@ -11,10 +11,6 @@
 }
 
 .section {
-  gap: 0.75rem;
-}
-
-.section {
   display: grid;
   gap: var(--row);
   min-width: 0;
@@ -143,14 +139,8 @@
 .s4 {
   grid-column: span 4;
 }
-.s5 {
-  grid-column: span 5;
-}
 .s6 {
   grid-column: span 6;
-}
-.s7 {
-  grid-column: span 7;
 }
 .s9 {
   grid-column: span 9;
@@ -171,10 +161,6 @@
   color: var(--muted-foreground);
   font-size: var(--lz-text-control);
   pointer-events: none;
-}
-
-.fill {
-  width: 100%;
 }
 
 /* A person: the name on its line, then birth, CPF, RG, phone and e-mail on the next one. */
@@ -217,7 +203,7 @@
   margin-right: 1.25rem;
 }
 
-.payer > button {
+.payer > .flush {
   grid-column: 2;
   grid-row: 1 / span 2;
 }

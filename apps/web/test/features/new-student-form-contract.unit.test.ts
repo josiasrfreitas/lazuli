@@ -13,27 +13,36 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import {
-  DadosStep,
-  type DadosStepProps,
-} from "../../src/features/students/new-student/dados-step.js";
+  GuardianSection,
+  StudentSection,
+} from "../../src/features/students/new-student/modal/person-sections.js";
+import type { EnrollmentModel } from "../../src/features/students/new-student/new-student-dialog.js";
 import { initialNewStudentState } from "../../src/features/students/new-student/reducer.js";
 
 // The components compile to classic JSX under the test runner.
 (globalThis as typeof globalThis & { React: typeof React }).React = React;
 
 const INPUT_TAG = /<input\b[^>]*>/g;
-const FORM_TAG = /<form\b[^>]*>/g;
 
-function render(overrides: Partial<DadosStepProps> = {}): string {
+type Overrides = { minor?: boolean; fields?: typeof initialNewStudentState.fields };
+
+/** Only what the sections of the first step read from the registration. */
+function render({ minor = false, fields = initialNewStudentState.fields }: Overrides = {}): string {
+  const model = {
+    state: { ...initialNewStudentState, fields },
+    minor,
+    today: "2026-12-15",
+    lead: undefined,
+    existingStudentId: "09444c84-c30d-4c2f-9827-29428c489e81",
+    candidate: { isError: false },
+  } as object as EnrollmentModel;
   return renderToStaticMarkup(
-    createElement(DadosStep, {
-      errors: {},
-      fields: initialNewStudentState.fields,
-      minor: false,
-      onFieldChange: () => {},
-      onSubmit: () => {},
-      ...overrides,
-    }),
+    createElement(
+      "div",
+      null,
+      createElement(StudentSection, { model }),
+      createElement(GuardianSection, { model }),
+    ),
   );
 }
 
@@ -80,10 +89,6 @@ void describe("new-student form contract", () => {
     assert.equal(attribute(birthDate, "inputmode"), "numeric");
     assert.doesNotMatch(markup, /type="date"/u);
     assert.doesNotMatch(markup, /role="radiogroup"|CPF<\/button>|RG<\/button>/u);
-  });
-
-  void it("is a real form, so Enter submits from any field", () => {
-    assert.equal((markup.match(FORM_TAG) ?? []).length, 1);
   });
 
   void it("shows CPF and RG without making either individually mandatory", () => {
