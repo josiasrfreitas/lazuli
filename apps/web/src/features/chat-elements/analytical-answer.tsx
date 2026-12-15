@@ -150,19 +150,12 @@ export function AnalyticalAnswer({
           {analysis.formulas.map((field) => field.formula).join(" · ")}
         </p>
       )}
-      <details>
-        <summary className="cursor-pointer text-caption font-medium">
-          Definições das medidas
-        </summary>
-        <dl>
-          {analysis.measures.map((field) => (
-            <div className="mt-2" key={field.name}>
-              <dt className="font-medium">{field.label}</dt>
-              <dd>{field.description}</dd>
-            </div>
-          ))}
-        </dl>
-      </details>
+      <MeasureDefinitions
+        fields={[
+          ...analysis.measures,
+          ...analysis.formulas.map((field) => ({ ...field, label: formulaLabel(field.name) })),
+        ]}
+      />
     </div>
   );
 }
@@ -199,5 +192,26 @@ function EnrollmentNotice({ count }: { count: number | undefined }): ReactElemen
         ? "1 aluno ativo sem matrícula vigente não entra nesta conta."
         : `${count} alunos ativos sem matrícula vigente não entram nesta conta.`}
     </p>
+  );
+}
+
+export function MeasureDefinitions({
+  fields,
+}: {
+  fields: NonNullable<OkResult["definitions"]>;
+}): ReactElement | null {
+  if (fields.length === 0) return null;
+  return (
+    <details>
+      <summary className="cursor-pointer text-caption font-medium">Definições das medidas</summary>
+      <dl>
+        {fields.map((field) => (
+          <div className="mt-2" key={field.name}>
+            <dt className="font-medium">{field.label}</dt>
+            <dd>{field.description}</dd>
+          </div>
+        ))}
+      </dl>
+    </details>
   );
 }

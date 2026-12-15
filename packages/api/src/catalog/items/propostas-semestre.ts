@@ -13,8 +13,18 @@ export const propostasSemestre = defineCatalogItem({
   filters: {},
   scalar: true,
   measures: {
-    propostos: { label: "Propostos", type: "number" },
-    cadastrados: { label: "Cadastrados", type: "number" },
+    propostos: {
+      label: "Propostos",
+      humanDescription:
+        "São os alunos com proposta para o semestre. Cada um conta uma vez, mesmo sem confirmação.",
+      type: "number",
+    },
+    cadastrados: {
+      label: "Cadastrados",
+      humanDescription:
+        "São todos os alunos cadastrados, inclusive inativos. Cadastros apagados ficam de fora.",
+      type: "number",
+    },
   },
   export: {},
   run: async (request, reads) => {

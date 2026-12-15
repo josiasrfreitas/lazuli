@@ -11,7 +11,14 @@ export const alunosPorIdade = defineCatalogItem({
   dimensions: { faixa_etaria: { label: "Faixa etária", type: "category", source: "controlled" } },
   groupBy: { default: ["faixa_etaria"], min: 1, max: 1 },
   filters: {},
-  measures: { alunos: { label: "Alunos", type: "number" } },
+  measures: {
+    alunos: {
+      label: "Alunos",
+      humanDescription:
+        "São os alunos ativos hoje, pela idade atual. Quem não tem idade informada também entra.",
+      type: "number",
+    },
+  },
   export: { listing: "Alunos" },
   run: async (_request, reads) => {
     const data = await reads.dashboard.home();

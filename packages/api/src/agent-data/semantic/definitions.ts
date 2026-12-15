@@ -112,6 +112,7 @@ export type Unit = MeasureUnit;
 export type Aggregation = "sum" | "count" | "count_distinct" | "avg" | "ratio";
 type Dimension = Definition & { name: string; kind: Kind; localOnly: boolean };
 type Measure = Definition & {
+  humanDescription: string;
   name: string;
   unit: Unit;
   aggregation: Aggregation;
@@ -127,15 +128,35 @@ export function dimension<const Name extends string>(
 }
 export function measure<const Name extends string>(
   name: Name,
-  [requires, label, unit, aggregation, description, expression, status = proposed]: [
+  [
+    requires,
+    label,
+    unit,
+    aggregation,
+    description,
+    humanDescription,
+    expression,
+    status = proposed,
+  ]: [
     Measure["requires"],
     string,
     Unit,
     Aggregation,
     string,
+    string,
     RawBuilder<number>,
     Definition["status"]?,
   ],
 ): Measure & { name: Name } {
-  return { name, label, unit, aggregation, description, expression, status, requires };
+  return {
+    name,
+    label,
+    unit,
+    aggregation,
+    description,
+    humanDescription,
+    expression,
+    status,
+    requires,
+  };
 }

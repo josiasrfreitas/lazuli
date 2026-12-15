@@ -15,8 +15,17 @@ export const frequenciaTurma = defineCatalogItem({
   groupBy: { default: ["turma", "semana"], min: 2, max: 2 },
   filters: { ano: { label: "Ano (AAAA)" } },
   measures: {
-    presencas: { label: "Presenças", type: "number" },
-    marcacoes: { label: "Marcações", type: "number" },
+    presencas: {
+      label: "Presenças",
+      humanDescription:
+        "São as presenças confirmadas da turma na semana. Reposições não compensam faltas.",
+      type: "number",
+    },
+    marcacoes: {
+      label: "Marcações",
+      humanDescription: "É a soma das presenças e faltas confirmadas da turma na semana.",
+      type: "number",
+    },
   },
   export: { listing: "Turmas" },
   run: async (request, reads) => {

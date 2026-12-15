@@ -20,11 +20,33 @@ export const coberturaIndicadores = defineCatalogItem({
   groupBy: { default: ["faixa_etaria"], min: 1, max: 1 },
   filters: {},
   measures: {
-    alunos: { label: "Alunos", type: "number" },
-    com_chamada: { label: "Com chamada", type: "number" },
-    com_notas: { label: "Com notas", type: "number" },
-    com_indice: { label: "Com índice", type: "number" },
-    observados: { label: "Observados", type: "number" },
+    alunos: {
+      label: "Alunos",
+      humanDescription: "São os alunos do grupo no semestre, mesmo sem avaliações.",
+      type: "number",
+    },
+    com_chamada: {
+      label: "Com chamada",
+      humanDescription: "São os alunos com pelo menos uma presença ou falta registrada.",
+      type: "number",
+    },
+    com_notas: {
+      label: "Com notas",
+      humanDescription: "São os alunos com nota disponível para calcular a média.",
+      type: "number",
+    },
+    com_indice: {
+      label: "Com índice",
+      humanDescription:
+        "São os alunos com dados suficientes para calcular o índice de saúde escolar.",
+      type: "number",
+    },
+    observados: {
+      label: "Observados",
+      humanDescription:
+        "São os alunos com alguma marcação de chamada ou ocorrência. Não é preciso ter uma ocorrência para entrar na conta.",
+      type: "number",
+    },
   },
   export: {},
   run: async (request, reads) => {

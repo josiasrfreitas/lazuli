@@ -12,8 +12,18 @@ export const pendenciasEscola = defineCatalogItem({
   groupBy: { default: ["fila"], min: 1, max: 1 },
   filters: {},
   measures: {
-    casos: { label: "Casos", type: "number" },
-    historico: { label: "Histórico", type: "number" },
+    casos: {
+      label: "Casos",
+      humanDescription:
+        "São os casos que aguardam providência na fila de hoje. Filas financeiras ficam de fora.",
+      type: "number",
+    },
+    historico: {
+      label: "Histórico",
+      humanDescription:
+        "São as pendências antigas de aulas ou atendimentos que aparecem separadas das recentes.",
+      type: "number",
+    },
   },
   export: {},
   run: async (_request, reads) => {

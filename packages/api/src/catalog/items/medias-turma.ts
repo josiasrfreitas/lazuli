@@ -12,10 +12,28 @@ export const mediasTurma = defineCatalogItem({
   groupBy: { default: ["turma"], min: 1, max: 1 },
   filters: { turma: { label: "Nome exato da turma" } },
   measures: {
-    frequencia_media: { label: "Frequência média", type: "percent" },
-    saude_media: { label: "Saúde média", type: "number" },
-    com_frequencia: { label: "Com frequência", type: "number" },
-    com_saude: { label: "Com índice de saúde", type: "number" },
+    frequencia_media: {
+      label: "Frequência média",
+      humanDescription:
+        "É a média da frequência dos alunos atuais com dados no semestre. Cada aluno tem o mesmo peso.",
+      type: "percent",
+    },
+    saude_media: {
+      label: "Saúde média",
+      humanDescription:
+        "É a média dos índices de saúde escolar disponíveis, de zero a cem. Cada aluno tem o mesmo peso.",
+      type: "number",
+    },
+    com_frequencia: {
+      label: "Com frequência",
+      humanDescription: "São os alunos atuais com frequência calculada no semestre da turma.",
+      type: "number",
+    },
+    com_saude: {
+      label: "Com índice de saúde",
+      humanDescription: "São os alunos atuais com índice de saúde escolar disponível.",
+      type: "number",
+    },
   },
   export: { listing: "Turmas" },
   run: async (request, reads) => {

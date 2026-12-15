@@ -15,8 +15,18 @@ export const usoEstagios = defineCatalogItem({
   groupBy: { default: ["trilha", "estagio"], min: 2, max: 2 },
   filters: {},
   measures: {
-    turmas: { label: "Turmas", type: "number" },
-    alunos: { label: "Alunos", type: "number" },
+    turmas: {
+      label: "Turmas",
+      humanDescription:
+        "São as turmas vinculadas hoje a esse estágio, inclusive de programas antigos.",
+      type: "number",
+    },
+    alunos: {
+      label: "Alunos",
+      humanDescription:
+        "São os alunos vinculados hoje a esse estágio. Quem só espera uma vaga fica de fora.",
+      type: "number",
+    },
   },
   export: { listing: "Estágios" },
   run: async (_request, reads) => {

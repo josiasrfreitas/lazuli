@@ -12,10 +12,27 @@ export const parcelasVencidas = defineCatalogItem({
   groupBy: { default: [], min: 0, max: 0 },
   filters: {},
   measures: {
-    beneficiarios: { label: "Beneficiários", type: "text", identifiesPerson: true },
-    vencimento: { label: "Vencimento", type: "date" },
-    dias_atraso: { label: "Dias de atraso", type: "number" },
-    saldo: { label: "Saldo", type: "money" },
+    beneficiarios: {
+      label: "Beneficiários",
+      humanDescription: "São as pessoas atendidas pelo pedido da parcela.",
+      type: "text",
+      identifiesPerson: true,
+    },
+    vencimento: {
+      label: "Vencimento",
+      humanDescription: "É a data em que a parcela deveria ter sido paga.",
+      type: "date",
+    },
+    dias_atraso: {
+      label: "Dias de atraso",
+      humanDescription: "São os dias desde o vencimento da parcela até hoje.",
+      type: "number",
+    },
+    saldo: {
+      label: "Saldo",
+      humanDescription: "É o que ainda falta pagar dessa parcela vencida.",
+      type: "money",
+    },
   },
   export: { listing: "Recebíveis" },
   run: (_request, reads) => overdueInstallments(reads),

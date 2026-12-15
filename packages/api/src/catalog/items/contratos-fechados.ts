@@ -13,9 +13,23 @@ export const contratosFechados = defineCatalogItem({
   groupBy: { default: ["mes"], min: 1, max: 1 },
   filters: { ano: { label: "Ano (AAAA)" } },
   measures: {
-    contratos: { label: "Contratos", type: "number" },
-    volume: { label: "Volume contratado", type: "money" },
-    mensalidade: { label: "Mensalidade equivalente", type: "money" },
+    contratos: {
+      label: "Contratos",
+      humanDescription: "São os contratos fechados no mês do acordo. Renovações também entram.",
+      type: "number",
+    },
+    volume: {
+      label: "Volume contratado",
+      humanDescription:
+        "É a soma das mensalidades de todo o prazo contratado. Só entram contratos com valor e duração definidos. O dinheiro pode ainda não ter entrado.",
+      type: "money",
+    },
+    mensalidade: {
+      label: "Mensalidade equivalente",
+      humanDescription:
+        "É a soma dos valores mensais dos contratos fechados no mês. Só entram contratos com valor e duração definidos.",
+      type: "money",
+    },
   },
   export: { listing: "Contratos fechados" },
   run: async (request, reads) => {

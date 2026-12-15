@@ -16,8 +16,16 @@ export const horasProgramadas = defineCatalogItem({
   groupBy: { default: ["trilha", "estagio", "modalidade"], min: 3, max: 3 },
   filters: {},
   measures: {
-    minutos_semanais: { label: "Minutos semanais", type: "number" },
-    horas: { label: "Horas", type: "number" },
+    minutos_semanais: {
+      label: "Minutos semanais",
+      humanDescription: "É a duração semanal prevista para essa modalidade, em minutos.",
+      type: "number",
+    },
+    horas: {
+      label: "Horas",
+      humanDescription: "São as horas-aula previstas no programa para esse estágio e modalidade.",
+      type: "number",
+    },
   },
   export: { listing: "Estágios" },
   run: async (_request, reads) => {

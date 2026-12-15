@@ -83,6 +83,7 @@ export const parcela = {
       "ratio",
       "ratio",
       "Pago até hoje das parcelas que venceram no período, por turma do vencimento. Baixas líquidas limitadas ao previsto ajustado de cada parcela.",
+      "É a porcentagem já recebida do que venceu até hoje no período. Cada parcela contribui no máximo com seu valor ajustado.",
       sql<number>`
         round(100.0 * sum(previsto-saldo) filter (where matured) /
         nullif(sum(previsto) filter (where matured),0),2)::float8
@@ -94,6 +95,7 @@ export const parcela = {
       "money",
       "sum",
       terms.Receita.description,
+      "É o que está previsto para entrar no período, já com os ajustes. Vale a data de vencimento, mesmo nas férias, e não a de pagamento. Pedidos cancelados e parcelas dispensadas ficam de fora.",
       sql<number>`(coalesce(sum(previsto),0)/100.0)::float8`,
     ]),
     measure("parcela.saldo", [
@@ -102,6 +104,7 @@ export const parcela = {
       "money",
       "sum",
       "Saldo atual por vencimento, mínimo zero. Baixas líquidas posteriores ao recorte também reduzem o saldo. Não reconstitui posição histórica.",
+      "É o que ainda falta receber das parcelas do período. Pagamentos posteriores também reduzem o saldo, que nunca fica negativo por parcela.",
       sql<number>`(coalesce(sum(saldo),0)/100.0)::float8`,
     ]),
     measure("parcela.parcelas", [
@@ -110,6 +113,7 @@ export const parcela = {
       "count",
       "count",
       "Parcelas ativas não dispensadas",
+      "É a quantidade de parcelas pelo vencimento. Pedidos cancelados e parcelas dispensadas ficam de fora.",
       sql<number>`count(*)::int`,
     ]),
     measure("parcela.pagadores", [
@@ -118,6 +122,7 @@ export const parcela = {
       "people",
       "count_distinct",
       "Pagadores distintos no recorte",
+      "São os pagadores das parcelas do período. Cada um conta uma vez, mesmo com várias parcelas.",
       sql<number>`count(distinct payer_id)::int`,
     ]),
     measure("parcela.ticket", [
@@ -126,6 +131,7 @@ export const parcela = {
       "money",
       "ratio",
       terms["Ticket médio por pagador"].description,
+      "Dividimos o total previsto pelo número de pagadores de cada mês somado ao longo do período. Quem aparece em três meses conta três vezes.",
       sql<number>`round(sum(previsto)/(100.0*nullif(count(distinct (payer_id, date_trunc('month', event.day))),0)),2)::float8`,
     ]),
   ],

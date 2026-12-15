@@ -22,16 +22,25 @@ const derivedItem = defineCatalogItem({
   groupBy: { default: ["mes"], min: 1, max: 1 },
   filters: {},
   measures: {
-    previsto: { label: "Previsto", type: "money" },
-    recebido: { label: "Recebido", type: "money" },
+    previsto: { label: "Previsto", humanDescription: "Previsto no período.", type: "money" },
+    recebido: { label: "Recebido", humanDescription: "Recebido no período.", type: "money" },
   },
   derived: {
     recebido_pct: {
       label: "Recebido sobre previsto",
+      humanDescription: "Recebido sobre previsto no período.",
       derive: { kind: "ratio", numerator: "recebido", denominator: "previsto" },
     },
-    participacao: { label: "Parte do recebido", derive: { kind: "share", of: "recebido" } },
-    variacao: { label: "Variação do recebido", derive: { kind: "change", of: "recebido" } },
+    participacao: {
+      label: "Parte do recebido",
+      humanDescription: "Parte do recebido no período.",
+      derive: { kind: "share", of: "recebido" },
+    },
+    variacao: {
+      label: "Variação do recebido",
+      humanDescription: "Variação do recebido no período.",
+      derive: { kind: "change", of: "recebido" },
+    },
   },
   export: {},
   run: () => Promise.resolve({ rows: MONTHS, period: { kind: "none" } }),

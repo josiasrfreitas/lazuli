@@ -123,6 +123,12 @@ void describe("receita_mensal", () => {
     assert.equal(result.rows.length, 2);
     assert.deepEqual(result.model.rows, result.rows);
     assert.equal(typeof result.model.columns[1]?.sum, "number");
+    assert.deepEqual(
+      result.definitions?.map((field) => field.name),
+      ["previsto", "recebido", "em_aberto", "recebido_pct"],
+    );
+    assert.match(result.definitions.at(-1)!.description, /cem por cento/u);
+    assert.doesNotMatch(JSON.stringify(result.model), /cem por cento/u);
   });
 
   void it("rejects a person column on a school-wide item", () => {
@@ -131,7 +137,14 @@ void describe("receita_mensal", () => {
         defineCatalogItem({
           ...monthlyRevenue,
           population: "school",
-          measures: { aluno: { label: "Matrícula", type: "number", identifiesPerson: true } },
+          measures: {
+            aluno: {
+              label: "Matrícula",
+              humanDescription: "Matrícula no período.",
+              type: "number",
+              identifiesPerson: true,
+            },
+          },
         }),
       /school/u,
     );
