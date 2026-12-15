@@ -35,7 +35,7 @@ function AdministrationBlocks({ today }: { today: string }): ReactElement {
   const money = useMoneySeries(HOME_MONTHS);
   const overdue = useOverdueBlock(today, { enabled: true, compact: true });
   const reenrollment = useReenrollmentBlock({ limit: STAGES_WIDE });
-  const ages = useAgesBlock();
+  const ages = useAgesBlock({ stacked: true });
   return (
     <BlockGrid
       fill
@@ -77,23 +77,25 @@ export function Overview({ kit }: { kit: HomeKit }): ReactElement {
         <div className={styles.columns}>
           <div className={styles.main}>
             <RoleBlocks role={kit.role} today={kit.pinContext.today} />
-            {pinned ? (
-              <section aria-labelledby="inicio-fixados" className={styles.pinned}>
-                <SectionHeading id="inicio-fixados" title={copyPt.homePinnedByYou} />
-                <PinnedGrid
-                  context={kit.pinContext}
-                  editing={kit.editing}
-                  handle={kit.handle}
-                  offered={kit.offered}
-                />
-              </section>
-            ) : null}
           </div>
           <aside aria-labelledby="inicio-atalhos" className={styles.rail}>
-            <SectionHeading id="inicio-atalhos" title={copyPt.inicioShortcuts} />
-            <Shortcuts role={kit.role} />
+            <h2 className={styles.railTitle} id="inicio-atalhos">
+              {copyPt.inicioShortcuts}
+            </h2>
+            <Shortcuts role={kit.role} variant="tiles" />
           </aside>
         </div>
+        {pinned ? (
+          <section aria-labelledby="inicio-fixados" className={styles.pinned}>
+            <SectionHeading id="inicio-fixados" title={copyPt.homePinnedByYou} />
+            <PinnedGrid
+              context={kit.pinContext}
+              editing={kit.editing}
+              handle={kit.handle}
+              offered={kit.offered}
+            />
+          </section>
+        ) : null}
       </div>
     </div>
   );

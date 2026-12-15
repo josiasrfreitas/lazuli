@@ -652,6 +652,23 @@ a.pair:focus-visible {
   gap: 1.5rem;
 }
 
+/* A narrow, tall card: the ring over its parts, from the top like the card beside it. */
+.donut[data-size="stacked"] {
+  grid-template-columns: minmax(0, 1fr);
+  align-content: space-evenly;
+  justify-items: center;
+  gap: 0.75rem;
+}
+
+.donut[data-size="stacked"] .ring {
+  width: 8.5rem;
+}
+
+.donut[data-size="stacked"] .slices {
+  gap: 0.25rem;
+  width: 100%;
+}
+
 .ring {
   position: relative;
   aspect-ratio: 1;

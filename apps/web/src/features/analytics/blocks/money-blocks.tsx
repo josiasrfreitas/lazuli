@@ -184,6 +184,7 @@ const MONTH_MONEY = {
 function MonthMoney({ series, rows, busy }: Drawn): ReactElement {
   const { current, previous, previousThrough, through } = series;
   const spent = splitPartial(rows, paidCents);
+  const recorded = rows.some((row) => row.hasExpenses);
   const until = dayMonth(through);
   return (
     <Block
@@ -219,15 +220,15 @@ function MonthMoney({ series, rows, busy }: Drawn): ReactElement {
         <Legend
           items={[
             { label: copyPt.received, mark: "line", tone: "received" },
-            ...(spent.some((row) => row.closed !== null || row.partial !== null)
+            ...(recorded
               ? [{ label: copyPt.blocksExpensesPaid, mark: "column", tone: "spent" } as const]
               : []),
             { label: copyPt.blocksMonthInProgress, mark: "open", tone: "received" },
           ]}
         />
       }
-      meta={MONTH_MONEY}
-      note={rows.some((row) => row.hasExpenses) ? undefined : copyPt.blocksNoExpenses}
+      meta={recorded ? MONTH_MONEY : { ...MONTH_MONEY, caption: copyPt.blocksMonthReceiptsCaption }}
+      note={recorded ? undefined : copyPt.blocksNoExpenses}
     >
       <MonthChart
         label={MONTH_MONEY.title}

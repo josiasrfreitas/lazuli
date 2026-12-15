@@ -37,7 +37,7 @@ export function Donut({
   unit: string;
   label: string;
   format?: (value: number) => string;
-  size?: "small" | "large";
+  size?: "small" | "large" | "stacked";
 }): ReactElement {
   const motion = drawIn(useChartMotion());
   const drawn = slices.filter((slice) => slice.value > 0);

@@ -168,6 +168,7 @@ function SuggestionList({
   );
 }
 
+/** Generous while the conversation is empty; a thin bar once it has begun. */
 function Composer({
   chat,
   blocked,
@@ -180,9 +181,11 @@ function Composer({
   models: ChatModelOption[];
 }): ReactElement {
   const { settings, setSettings } = chat;
+  const compact = chat.messages.length > 0;
   return (
     <div
       className={cn(styles.composer, motion.enter)}
+      data-compact={compact || undefined}
       onFocus={(event) => {
         if (!blocked && event.relatedTarget) warmAnswer();
       }}
@@ -193,13 +196,16 @@ function Composer({
       <PromptInput
         blocked={blocked}
         busy={chat.status === "submitted" || chat.status === "streaming"}
+        compact={compact}
         onAsk={chat.ask}
         onStop={() => void chat.stop()}
         options={
           configured && models.length > 0 ? (
             <ModelOptions
+              compact={compact}
               models={models}
               onChange={(modelId) => setSettings({ ...settings, modelId })}
+              showPrice={false}
               value={settings.modelId}
             />
           ) : undefined

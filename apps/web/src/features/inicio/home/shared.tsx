@@ -60,14 +60,17 @@ export function groupEditingFor(
   };
 }
 
+/** The greeting; the date only on a phone, where the top bar leaves it out. */
 export function greetingContext(person: HomePerson): ReactNode {
   const first = person.name.trim().split(/\s+/u)[0] ?? "";
   // Separate texts, so the English catalog matches the greeting and the date each on its own.
   return (
     <>
       <span>{formatMessage(copyPt.inicioHello, first)}</span>
-      <span aria-hidden="true"> · </span>
-      <span>{person.todayLabel}</span>
+      <span className="sm:hidden">
+        <span aria-hidden="true"> · </span>
+        <span>{person.todayLabel}</span>
+      </span>
     </>
   );
 }

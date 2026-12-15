@@ -78,17 +78,17 @@ export function useReenrollmentBlock({ limit }: { limit: number }): Placed {
           <>
             <Figure
               format={people}
-              href={PENDING_STUDENTS}
-              label={copyPt.blocksPendingAnswer}
+              label={copyPt.blocksConfirmed}
               lead
-              mark="pending"
-              value={totals.pending}
+              mark="confirmed"
+              value={totals.confirmed}
             />
             <Figure
               format={people}
-              label={copyPt.blocksConfirmed}
-              mark="confirmed"
-              value={totals.confirmed}
+              href={PENDING_STUDENTS}
+              label={copyPt.blocksPendingAnswer}
+              mark="pending"
+              value={totals.pending}
             />
             <Figure
               format={people}
@@ -213,7 +213,8 @@ const AGE_LABEL = {
   unknown: copyPt.blocksAgeUnknown,
 } as const;
 
-export function useAgesBlock(): Placed {
+/** `stacked` puts the parts under the ring, for the narrow and tall card of the Início. */
+export function useAgesBlock({ stacked = false }: { stacked?: boolean } = {}): Placed {
   const query = trpc.dashboard.studentAges.useQuery();
   if (!query.data) return unsettled(AGES, readOf(query));
   const { total, groups } = query.data;
@@ -233,6 +234,7 @@ export function useAgesBlock(): Placed {
       <Block busy={query.isFetching} href={ACTIVE_STUDENTS} meta={AGES}>
         <Donut
           label={AGES.title}
+          size={stacked ? "stacked" : "small"}
           slices={groups
             .filter((group) => group.id !== "unknown" || group.count > 0)
             .map((group) => ({

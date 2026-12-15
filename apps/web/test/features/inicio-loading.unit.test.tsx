@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { it } from "node:test";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { getQueryKey } from "@trpc/react-query";
+import type { StaffRole } from "@lazuli/auth/roles";
 import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createTRPCClient, trpc } from "../../src/lib/trpc.js";
@@ -17,7 +18,7 @@ function render(client: QueryClient, body: ReactElement): string {
   );
 }
 
-void it("shows navigation and pending controls before chat queries settle", () => {
+function landing(role: StaffRole): string {
   const client = new QueryClient();
   const html = render(
     client,
@@ -26,15 +27,32 @@ void it("shows navigation and pending controls before chat queries settle", () =
       person={{
         personId: "fixture",
         name: "Teste",
-        role: "SYSTEM_ADMIN",
+        role,
         today: "2026-12-14",
         todayLabel: "Hoje",
       }}
     />,
   );
-  assert.match(html, /href="\/\?painel=1"/u);
-  assert.match(html, /Pendências/u);
   client.clear();
+  return html;
+}
+
+void it("offers only the conversation and the overview to who has the chat, before its queries settle", () => {
+  const html = landing("SYSTEM_ADMIN");
+  const views = [...html.matchAll(/data-slot="segmented-control-item"[^>]*>(.*?)<\/button>/gu)].map(
+    (match) => match[1]?.replaceAll(/<[^>]*>/gu, ""),
+  );
+  assert.deepEqual(views, ["Conversa", "Visão geral"]);
+  assert.doesNotMatch(html, /painel=1|Resumo do dia/u);
+  assert.match(html, /Pendências/u);
+});
+
+void it("shows no view selector to who has no chat", () => {
+  for (const role of ["ADMIN", "COORDINATOR", "SECRETARY"] as const) {
+    const html = landing(role);
+    assert.doesNotMatch(html, /segmented-control|Conversa|Resumo do dia|painel=1/u);
+    assert.match(html, /Pendências/u);
+  }
 });
 
 void it("shows active students and a retry for a failed semester lookup", async () => {

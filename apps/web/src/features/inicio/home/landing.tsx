@@ -1,9 +1,7 @@
 "use client";
 
 import { SegmentedControl, SegmentedControlItem } from "@lazuli/ui";
-import { MessagesSquare, CalendarDays } from "lucide-react";
 import type { RouterOutputs } from "@lazuli/api";
-import Link from "next/link";
 import { lazy, Suspense, useState, type ReactElement } from "react";
 import { trpc } from "~/lib/trpc";
 
@@ -58,12 +56,39 @@ function useKit(
   return kit;
 }
 
+type ChatAccess = {
+  admitted: boolean;
+  settling: boolean;
+  offered: boolean;
+  failed: boolean;
+  status: RouterOutputs["chat"]["status"] | undefined;
+  models: RouterOutputs["chat"]["models"];
+};
+
+/** Whether this person has the chat, and what it needs to open. */
+function useChatAccess(person: HomePerson): ChatAccess {
+  const enabled = person.role === "SYSTEM_ADMIN";
+  const status = trpc.chat.status.useQuery(undefined, { enabled });
+  const models = trpc.chat.models.useQuery(undefined, { enabled });
+  trpc.chat.myUsage.useQuery(undefined, { enabled, staleTime: 60_000 });
+  const admitted = enabled && status.data?.systemAdmin === true;
+  const settling = enabled && status.isPending;
+  return {
+    admitted,
+    settling,
+    // While the server has not answered yet, the selector already holds its place.
+    offered: admitted || settling,
+    failed: status.isError,
+    status: status.data,
+    models: models.data ?? [],
+  };
+}
+
+/** Conversa or Visão geral: only for who has the chat; everyone else has the one page. */
 function ViewSwitch({
-  admitted,
   chat,
   onChange,
 }: {
-  admitted: boolean;
   chat: boolean;
   onChange: (overview: boolean) => void;
 }): ReactElement {
@@ -76,29 +101,10 @@ function ViewSwitch({
         if (value === "chat" || value === "overview") onChange(value === "overview");
       }}
     >
-      {admitted ? (
-        <SegmentedControlItem value="chat" title={copyPt.chatElementsConversationLabel}>
-          <MessagesSquare className="size-4 sm:hidden" aria-hidden="true" />
-          <span className="max-sm:sr-only">{copyPt.chatElementsConversationLabel}</span>
-        </SegmentedControlItem>
-      ) : null}
+      <SegmentedControlItem value="chat">
+        {copyPt.chatElementsConversationLabel}
+      </SegmentedControlItem>
       <SegmentedControlItem value="overview">{copyPt.overview}</SegmentedControlItem>
-      <SegmentedControlItem
-        value="daily"
-        nativeButton={false}
-        render={<Link prefetch={false} href="/?painel=1" />}
-        title={copyPt.inicioDailySummary}
-      >
-        <CalendarDays className="size-4 sm:hidden" aria-hidden="true" />
-        <span className="max-sm:sr-only">{copyPt.inicioDailySummary}</span>
-      </SegmentedControlItem>
-      <SegmentedControlItem
-        value="indicators"
-        nativeButton={false}
-        render={<Link href="/analytics" />}
-      >
-        {copyPt.indicators}
-      </SegmentedControlItem>
     </SegmentedControl>
   );
 }
@@ -111,25 +117,21 @@ export function Landing({
   arriving: boolean;
 }): ReactElement {
   const hydrated = useHydrated();
-  const enabled = person.role === "SYSTEM_ADMIN";
-  const status = trpc.chat.status.useQuery(undefined, { enabled });
-  const models = trpc.chat.models.useQuery(undefined, { enabled });
-  trpc.chat.myUsage.useQuery(undefined, { enabled, staleTime: 60_000 });
-  const admitted = person.role === "SYSTEM_ADMIN" && status.data?.systemAdmin === true;
+  const access = useChatAccess(person);
   const [overview, setOverview] = useState(false);
-  const chat = admitted && !overview;
+  const chat = access.admitted && !overview;
   const [editing, setEditing] = useState(false);
   const kit = useKit(person, { chat, editing, onDone: () => setEditing(false) });
   const actions = (
     <>
-      <ViewSwitch admitted={admitted} chat={chat} onChange={setOverview} />
+      {access.offered ? <ViewSwitch chat={!overview} onChange={setOverview} /> : null}
       <PersonalizeButton editing={editing} onToggle={() => setEditing((current) => !current)} />
     </>
   );
-  const ready = hydrated && !(enabled && status.isPending);
+  const ready = hydrated && !access.settling;
   const loading = (
     <InicioFrame
-      context={person.todayLabel}
+      context={greetingContext(person)}
       actions={actions}
       pendingState={kit.pending}
       pendingEnabled={false}
@@ -148,9 +150,9 @@ export function Landing({
               person={person}
               kit={kit}
               actions={actions}
-              failed={status.isError}
-              chat={chat ? status.data : undefined}
-              models={models.data ?? []}
+              failed={access.failed}
+              chat={chat ? access.status : undefined}
+              models={access.models}
             />
           </Suspense>
         ) : (
@@ -192,7 +194,7 @@ function Content({
         extras={{ pin: (message) => pinControl(handle, message) }}
         frame={({ newConversation, body }) => (
           <InicioFrame
-            context={person.todayLabel}
+            context={greetingContext(person)}
             actions={
               <>
                 {actions}
