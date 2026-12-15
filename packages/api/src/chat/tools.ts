@@ -1,3 +1,6 @@
+import { composition, Refusal, type Composition } from "./compose.js";
+import { composeReading, compositionAudit } from "./composed-reading.js";
+import type { Evidence, Reading } from "./evidence.js";
 import { citationRule } from "./claims.js";
 import type { CellSource } from "./quantities.js";
 import { fixedEvidence } from "./fixed-evidence.js";
@@ -23,6 +26,9 @@ type Data = {
   sources: { text: string; sources: CellSource[] };
   catalog: {
     title: string;
+    scope?: string;
+    trace?: Reading["trace"];
+    emphasis?: string[];
     aggregate?: Parameters<OnAggregate>[0];
     input?: Input["input"];
     result?: Result;
@@ -35,6 +41,7 @@ export type ChatMessageMetadata = { sessionId?: string; modelId?: string; modelF
 export type ChatUIMessage = UIMessage<ChatMessageMetadata, Data>;
 export type Writer = UIMessageStreamWriter<ChatUIMessage>;
 type Options = {
+  history?: Evidence[];
   plan?: Plan;
   writer: Pick<Writer, "write">;
   calls: ChatToolCallRecord[];
@@ -42,7 +49,11 @@ type Options = {
   simulate: boolean;
   answer: ReturnType<typeof createAnswer>;
 };
-type Tools = { consultar: Tool<Envelope, QueryOutputs["forModel"]> };
+type Feedback = { code: string; message: string };
+type Tools = {
+  compor?: Tool<Composition, Feedback>;
+  consultar: Tool<Envelope, QueryOutputs["forModel"]>;
+};
 
 function buffered(plan?: Plan): boolean {
   return Boolean(plan?.rejected || plan?.readings?.length);
@@ -72,6 +83,36 @@ function repeated(plan: Plan | undefined, raw: Input): boolean {
 function nextId(plan?: Plan): string {
   return String((plan?.readings?.length ?? 0) + 1);
 }
+function composeTool(options: Options): Tool<Composition, Feedback> {
+  return tool({
+    description:
+      "Combine resultados completos por id (1, 2, h1...). join cruza eixos iguais por interseção, duplicatas recebem prefixo b. Depois filter, compute, order e select (só medidas). share no recorte, diff e variation de column contra base, pivot cria p0,p1..., rank adiciona rank, bucket cria faixa. Resultados derivados usam o nome da operação.",
+    inputSchema: composition,
+    strict: false,
+    execute: async (request, { toolCallId }) => {
+      const { plan, ids, calls } = options;
+      if (!plan?.readings || ids.length || !toolCallId)
+        return { code: "invalid", message: "Use uma operação por etapa." };
+      ids.push(toolCallId);
+      plan.selected = true;
+      const audit = compositionAudit(request);
+      calls.push(audit);
+      try {
+        const reading = composeReading(
+          request,
+          { readings: plan.readings, history: options.history ?? [] },
+          audit,
+        );
+        plan.readings.push(reading);
+        return { code: "ok", message: "Resultado disponível para revisão." };
+      } catch (error) {
+        const issue = error instanceof Refusal ? error : new Refusal("source");
+        plan.compositionIssue = { code: issue.code, message: issue.message };
+        return plan.compositionIssue;
+      }
+    },
+  });
+}
 export function createChatTools(client: CatalogClient, options: Options): Tools | undefined {
   const definition = queryTool(client);
   if (!definition) return undefined;
@@ -79,6 +120,9 @@ export function createChatTools(client: CatalogClient, options: Options): Tools 
   const schema = chatSchema(datasetLine(options.plan) ? options.plan?.access : undefined, items);
   const auditItems = client.list().items;
   return {
+    ...(options.plan?.readings?.length || options.history?.length
+      ? { compor: composeTool(options) }
+      : {}),
     consultar: tool({
       description: datasetLine(options.plan)
         ? [
@@ -247,6 +291,7 @@ function financialRule(client: CatalogClient): string {
 export function reviewInstructions(prefix: string): string {
   return [
     prefix,
+    "Use compor para combinar, calcular ou reorganizar resultados já lidos sem nova consulta. show define a ordem dos blocos. Acrescente headlines por id só com rótulos de medidas e eixos, sem números, e emphasis por id com os nomes das medidas a destacar.",
     "Use repeat:true só para um pedido explícito de repetição.",
     'Confira os resultados antes de publicar. Consulte outro recorte se necessário (máximo três). Responda em JSON {"text":"resposta direta, destaques e limites pertinentes","show":["1"],"forms":{"1":"table"},"repeat":false}. show lista os resultados a exibir (ou [] para só texto). Escolha forms por resultado (table, number, bars, line ou outra forma compatível). Se withheld>0, analise só os totais e indique a tabela. Não enumere todas as linhas.',
     "Use apenas números observados, somas, diferenças ou proporções. omitted conta grupos ausentes.",
@@ -269,7 +314,7 @@ export function chatInstructions(
     plan?.today ? "" : `Hoje é ${today} em São Paulo.`,
     listing,
     financialRule(client),
-    'Se os dados anteriores bastarem, responda sem consultar. Só repita um visual a pedido explícito. Sem consulta, use JSON {"blocks":[{"type":"text","text":"resposta"}]}. Com consulta, confira o resultado antes de concluir.',
+    'Se os dados anteriores bastarem, responda sem consultar. Use compor com h1, h2 etc. para reorganizar o histórico. Só repita um visual a pedido explícito. Sem consulta, use JSON {"blocks":[{"type":"text","text":"resposta"}]}. Com consulta, confira o resultado antes de concluir.',
   ].join("\n");
 }
 

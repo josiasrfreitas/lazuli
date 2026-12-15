@@ -39,6 +39,7 @@ export type Evidence = {
   withheld: number;
 };
 export type Reading = {
+  trace?: { operation: import("./compose.js").Composition; cells: Record<string, string[]>[] };
   result: Success;
   evidence: Evidence;
   audit: ChatToolCallRecord;
@@ -124,6 +125,13 @@ export function historyEvidence(messages: ModelMessage[]): Evidence[] {
 export function authorizedEvidence(value: string, access: StaffUser): Evidence | null {
   try {
     const data = JSON.parse(value) as Evidence;
+    for (const origin of data.origins ?? []) {
+      const allowed =
+        origin.dataset === "fixed"
+          ? authorizedFixed(origin, access)
+          : validateFacts({ staffUser: access, client: "chat" }, origin as JsonValue);
+      if (!allowed) return null;
+    }
     if (data.request.dataset === "fixed")
       return authorizedFixed(data.request, access) ? data : null;
     const request = validateFacts({ staffUser: access, client: "chat" }, data.request as JsonValue);
@@ -155,6 +163,8 @@ function cut(request: Evidence["request"]): string {
 export function alreadyShown(next: Evidence, previous: Evidence[]): boolean {
   return previous.some(
     (item) =>
+      !item.operation &&
+      !next.operation &&
       item.displayed &&
       cut(item.request) === cut(next.request) &&
       next.request.measures.every((name) => item.request.measures.some((value) => value === name)),

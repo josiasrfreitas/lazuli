@@ -80,3 +80,54 @@ void it("pivota, soma e cria faixas sem aceitar totais distintos", () => {
   assert.throws(() => transform(table(source, data), step), Refusal);
   assert.equal(composition.safeParse({ source, sql: "invalid" }).success, false);
 });
+
+import {
+  chatRequest,
+  composeStep,
+  datasetStep,
+  memoryChatStore,
+  memoryResponder,
+  scriptedChatModel,
+  textStep,
+} from "../support/chat-test-support.js";
+import { contextFor } from "../support/support.js";
+import { historyMessages } from "../../src/chat/history.js";
+const usage = { input: 10, output: 5 };
+const access = staff("SYSTEM_ADMIN");
+const question = "Mostre as diferenças.";
+void it("publica blocos em ordem, descarta título contraditório e reautoriza o histórico", async () => {
+  const store = memoryChatStore();
+  let reads = 0;
+  store.dataset = async ({ staffUser }, input) => {
+    reads++;
+    return projectFacts(validateFacts({ staffUser, client: "chat" }, input)!, sample().rows);
+  };
+  const model = scriptedChatModel([
+    datasetStep({ measures: [forecast, balance], groupBy: [axis] }, usage),
+    composeStep({ source, compute: { op: "diff", column: forecast, base: balance } }, usage),
+    textStep(
+      JSON.stringify({
+        text: "Diferença de {{2:0:diff}}.",
+        show: ["2", "1"],
+        headlines: { "2": "Despesas de março", "1": "Previsto por mês" },
+        emphasis: { "2": ["diff", "absent"] },
+      }),
+      usage,
+    ),
+  ]);
+  const response = await memoryResponder({ createModel: () => model }, store)(
+    contextFor(access),
+    chatRequest({ question }),
+  );
+  const body = await response.text();
+  assert.equal(reads, 1);
+  assert.match(body, /R\$ 0,20|R\$ 0,2/u);
+  assert.match(body, /"emphasis":\["diff"\]/u);
+  assert.doesNotMatch(body, /Despesas de março/u);
+  assert.ok(body.indexOf('"trace"') < body.indexOf("Previsto por mês"));
+  const calls = store.records.at(-1)!.toolCalls;
+  assert.deepEqual(calls[1]?.input.operations, ["diff"]);
+  const entry = { role: "ASSISTANT", text: "", toolCalls: calls };
+  assert.equal(historyMessages([entry], staff("SECRETARY")).length, 0);
+  assert.match(JSON.stringify(historyMessages([entry], access)), /diff/u);
+});

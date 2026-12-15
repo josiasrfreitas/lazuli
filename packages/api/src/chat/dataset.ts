@@ -19,6 +19,7 @@ import type { ChatRun } from "./run.js";
 import type { ChatToolCallRecord } from "./store.js";
 
 export type Plan = {
+  compositionIssue?: { code: string; message: string };
   seen?: Set<string>;
   terminal?: string;
   dates?: SchoolDates;

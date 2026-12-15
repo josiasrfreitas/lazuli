@@ -1,3 +1,4 @@
+import { scopeLine } from "./caption.js";
 import {
   publishAnalysis,
   reviewMessage,
@@ -158,6 +159,7 @@ function provider(
     writer,
     answer,
     calls: totals.toolCalls,
+    history: context.history,
     simulate: run.simulateToolFailure,
   };
 
@@ -294,6 +296,17 @@ async function generateAnswer(run: ChatRun, context: Generation): Promise<void> 
     const before = readings.length;
     const result = request(messages, repair);
     await consume(result.stream, drawing);
+    if (plan.compositionIssue) {
+      const issue = plan.compositionIssue;
+      delete plan.compositionIssue;
+      ids.length = 0;
+      plan.selected = false;
+      if (totals.modelRequests < MAX_MODEL_REQUESTS)
+        return generate(
+          [...messages, { role: "user", content: JSON.stringify({ compor: issue }) }],
+          false,
+        );
+    }
     if (plan.rejected)
       return reformulate({ ...drawing, messages, calls: totals.toolCalls }, generate);
     if (!completeReadings(readings)) return tooLarge(context);
@@ -505,7 +518,7 @@ function publishBlocks(drawing: Drawing, blocks: Block[]): string {
     writer.write({
       type: "data-catalog",
       id: "1",
-      data: { title: fixed.title, input: fixed.input, result },
+      data: { title: fixed.title, scope: scopeLine(reading), input: fixed.input, result },
     });
   } else filterHistoryText(blocks, drawing);
   return drawLocal(blocks, drawing);

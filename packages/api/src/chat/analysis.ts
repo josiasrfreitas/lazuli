@@ -1,3 +1,4 @@
+import { headline, scopeLine } from "./caption.js";
 import { checkSentences, sourceMap } from "./claims.js";
 import type { Block } from "../agent-data/index.js";
 import { z } from "zod";
@@ -7,6 +8,8 @@ import type { Writer } from "./tools.js";
 const decision = z.object({
   text: z.string(),
   show: z.array(z.enum(["1", "2", "3"])),
+  headlines: z.record(z.string(), z.string()).optional(),
+  emphasis: z.record(z.string(), z.array(z.string())).optional(),
   repeat: z.boolean().optional(),
   forms: z
     .record(
@@ -97,9 +100,15 @@ function selectReadings(
 ): Reading[] {
   const selected: Reading[] = [];
   const previous = [...history];
+  const order = [...new Set(choice.show)];
+  const replaced = new Set(
+    readings.flatMap((reading) => (reading.trace ? [reading.trace.operation.source] : [])),
+  );
   for (const [index, reading] of readings.entries()) {
     const { evidence, audit } = reading;
-    const requested = choice.show.includes(String(index + 1)) || evidence.withheld > 0;
+    const requested =
+      order.includes(String(index + 1)) ||
+      (evidence.withheld > 0 && !replaced.has(String(index + 1)));
     if (requested && (choice.repeat || !alreadyShown(evidence, previous))) {
       evidence.displayed = true;
       chooseForm(reading, choice.forms?.[String(index + 1)]);
@@ -108,14 +117,16 @@ function selectReadings(
     }
     audit.input.evidence = JSON.stringify(evidence);
   }
-  return selected;
+  const position = (reading: Reading): number =>
+    order.indexOf(String(readings.indexOf(reading) + 1));
+  return selected.sort((left, right) => position(left) - position(right));
 }
 export function publishAnalysis(review: Review, raw: string): string {
   const { writer, readings } = review;
   const parsed = parse(raw);
   let text = parsed ? publication(parsed.text, review) : "";
   const selected = selectReadings(review, {
-    show: text && parsed ? parsed.show : [String(readings.length)],
+    show: parsed && (text || parsed.show.length) ? parsed.show : [String(readings.length)],
     repeat: parsed?.repeat ?? false,
     forms: parsed?.forms,
   });
@@ -125,7 +136,7 @@ export function publishAnalysis(review: Review, raw: string): string {
   writer.write({ type: "text-start", id: "analysis" });
   writer.write({ type: "text-delta", id: "analysis", delta: text });
   writer.write({ type: "text-end", id: "analysis" });
-  publishSelected(review, selected);
+  publishSelected(review, selected, parsed);
   return text;
 }
 
@@ -169,7 +180,11 @@ function fixedBlock({ result, evidence }: Reading, id: string): Block {
     };
   return { type: "table", result: id, columns: result.columns.map((column) => column.name) };
 }
-function publishSelected({ writer, readings }: Review, selected: Reading[]): void {
+function publishSelected(
+  { writer, readings }: Review,
+  selected: Reading[],
+  choice?: z.infer<typeof decision>,
+): void {
   const blocks: Block[] = [];
   for (const reading of selected) {
     const id = String(readings.indexOf(reading) + 1);
@@ -177,7 +192,17 @@ function publishSelected({ writer, readings }: Review, selected: Reading[]): voi
     writer.write({
       type: "data-catalog",
       id,
-      data: { title: fixed?.title ?? "Análise", result, ...(fixed ? { input: fixed.input } : {}) },
+      data: {
+        title: headline(choice?.headlines?.[id], reading.evidence) ?? fixed?.title ?? "Análise",
+        scope: scopeLine(reading),
+        ...(reading.trace ? { trace: reading.trace } : {}),
+        emphasis:
+          choice?.emphasis?.[id]?.filter((name) =>
+            reading.evidence.fields.some((field) => field.name === name),
+          ) ?? [],
+        result,
+        ...(fixed ? { input: fixed.input } : {}),
+      },
     });
     if (fixed) blocks.push(fixedBlock(reading, id));
   }

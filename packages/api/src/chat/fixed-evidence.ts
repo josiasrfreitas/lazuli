@@ -79,6 +79,8 @@ export function fixedEvidence(
   const withheld = model.rows ? 0 : model.rowCount;
   return {
     request,
+    ...(model.truncated ? { truncated: true } : {}),
+    ...(!model.rows ? { private: true } : {}),
     axes,
     fields,
     today,
