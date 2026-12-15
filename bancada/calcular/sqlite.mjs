@@ -1,0 +1,92 @@
+// The worker has no app imports, provider credentials or connection to PostgreSQL.
+// Its parent can kill this entire process, even when SQLite is busy in native code.
+import { isMainThread, Worker, parentPort } from "node:worker_threads";
+import { DatabaseSync } from "node:sqlite";
+
+const heap = 32 * 1024 * 1024;
+const maxRows = 30000;
+const maxBytes = 12000000;
+const maxColumns = 256;
+const maxCell = 4096;
+if (isMainThread) {
+  const worker = new Worker(new URL(import.meta.url), {
+    resourceLimits: { maxOldGenerationSizeMb: 48, stackSizeMb: 2 },
+  });
+  process.on("message", (message) => worker.postMessage(message));
+  worker.on("message", (value) => process.send(value));
+  worker.on("error", () => process.exit(1));
+  process.on("disconnect", () => process.exit(0));
+} else {
+  const db = new DatabaseSync(":memory:", {
+    allowExtension: false,
+    enableDoubleQuotedStringLiterals: false,
+  });
+  db.exec("PRAGMA temp_store=MEMORY; PRAGMA trusted_schema=OFF; PRAGMA hard_heap_limit=" + heap);
+  if (db.prepare("PRAGMA hard_heap_limit").get().hard_heap_limit !== heap)
+    throw new Error("Sem limite");
+  parentPort.on("message", ({ tables, sql }) => {
+    try {
+      db.exec("PRAGMA query_only=OFF; BEGIN");
+      for (const table of tables) load(db, table);
+      db.exec("COMMIT; PRAGMA query_only=ON");
+    } catch {
+      parentPort.postMessage({ status: "load" });
+      return;
+    }
+    try {
+      parentPort.postMessage(read(db, sql));
+    } catch {
+      parentPort.postMessage({ status: "invalid" });
+    }
+  });
+}
+function identifier(name) {
+  if (!/^[a-zA-Z_][a-zA-Z0-9_.]{0,127}$/u.test(name)) throw new Error("Coluna inválida");
+  return '"' + name + '"';
+}
+function load(db, { name, columns, rows }) {
+  const fields = columns.map(
+    (column) =>
+      identifier(column.name) +
+      " " +
+      { number: "NUMERIC", boolean: "INTEGER", text: "TEXT", date: "TEXT" }[column.type],
+  );
+  db.exec("CREATE TABLE " + identifier(name) + " (" + fields.join(",") + ")");
+  const statement = db.prepare(
+    "INSERT INTO " + identifier(name) + " VALUES (" + columns.map(() => "?").join(",") + ")",
+  );
+  for (const row of rows)
+    statement.run(
+      ...columns.map(({ name: key }) =>
+        typeof row[key] === "boolean" ? Number(row[key]) : (row[key] ?? null),
+      ),
+    );
+}
+function read(db, sql) {
+  const statement = db.prepare("SELECT * FROM (" + sql + ") LIMIT " + (maxRows + 1));
+  const columns = statement.columns().map((column) => column.name);
+  if (
+    columns.length > maxColumns ||
+    columns.some((name) => !/^[a-zA-Z_][a-zA-Z0-9_.]{0,127}$/u.test(name))
+  )
+    return { status: "columns" };
+  const result = { status: "ok", columns, rows: [], truncated: false };
+  let bytes = Buffer.byteLength(JSON.stringify(result));
+  for (const row of statement.iterate()) {
+    bytes += Buffer.byteLength(JSON.stringify(row)) + 1;
+    if (result.rows.length >= maxRows || bytes > maxBytes) {
+      result.truncated = true;
+      break;
+    }
+    for (const value of Object.values(row)) {
+      if (typeof value === "string" && value.length > maxCell) return { status: "columns" };
+      if (
+        typeof value === "number" &&
+        (!Number.isFinite(value) || Math.abs(value) > Number.MAX_SAFE_INTEGER)
+      )
+        return { status: "invalid" };
+    }
+    result.rows.push(row);
+  }
+  return result;
+}

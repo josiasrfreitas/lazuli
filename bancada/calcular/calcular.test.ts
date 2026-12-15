@@ -1,0 +1,122 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { calcular, infer } from "./index.js";
+import type { Row, Results } from "../chat/contract.js";
+function fixture(...tables: Row[][]): Results {
+  return new Map(
+    tables.map((rows, i) => [
+      "r" + (i + 1),
+      {
+        rows,
+        columns: infer(rows, Object.keys(rows[0]!), []),
+        total: rows.length,
+        cut: false,
+        filters: {},
+        name: "fixture",
+      },
+    ]),
+  );
+}
+const data = fixture(
+  [
+    { turma: "T", aluno: "A", mes: "01", dia: "ter", valor: 20 },
+    { turma: "T", aluno: "A", mes: "02", dia: "ter", valor: 60 },
+  ],
+  [
+    { aluno: "A", faltas: 3 },
+    { aluno: "B", faltas: 1 },
+  ],
+);
+for (const engine of ["sql", "steps"] as const) {
+  const run = async (sql: string, steps: unknown[], results = data) =>
+    calcular({ ids: [...results.keys()], sql, steps: JSON.stringify(steps) }, results, engine);
+  test(engine + " pivô de dois a quatro eixos", async () => {
+    for (let i = 1; i <= 3; i++) {
+      const by = ["aluno", "turma", "dia"].slice(0, i);
+      const result = await run(
+        "SELECT " +
+          by.join(",") +
+          ", SUM(CASE WHEN mes='01' THEN valor END) AS p0, SUM(CASE WHEN mes='02' THEN valor END) AS p1 FROM r1 GROUP BY " +
+          by.join(","),
+        [{ op: "pivot", by, axis: "mes", metric: "sum:valor" }],
+      );
+      assert.equal(result.rows.length, 1);
+      assert.deepEqual([result.rows[0]?.p0, result.rows[0]?.p1], [20, 60]);
+      if (engine === "steps") assert.equal(result.columns.at(-1)?.description, "02");
+    }
+  });
+  test(engine + " totais independentes de recebimentos e faltas", async () => {
+    const result = await run(
+      "SELECT (SELECT SUM(valor) FROM r1) AS caixa, (SELECT SUM(faltas) FROM r2) AS ausencias",
+      [{ op: "totals", metrics: { caixa: "r1:sum:valor", ausencias: "r2:sum:faltas" } }],
+    );
+    assert.deepEqual(result.rows, [{ caixa: 80, ausencias: 4 }]);
+  });
+  test(engine + " junções por aluno, turma, contrato, mês e dia", async () => {
+    for (const k of ["aluno", "turma", "contrato", "mes", "dia"]) {
+      const result = await run(
+        "SELECT r1." + k + ",a,b FROM r1 JOIN r2 USING(" + k + ")",
+        [{ op: "join", right: "r2", by: [k] }],
+        fixture(
+          [
+            { [k]: "x", a: 1 },
+            { [k]: null, a: 3 },
+          ],
+          [
+            { [k]: "x", b: 2 },
+            { [k]: "x", b: 3 },
+            { [k]: null, b: 0 },
+          ],
+        ),
+      );
+      assert.deepEqual(result.rows, [
+        { [k]: "x", a: 1, b: 2 },
+        { [k]: "x", a: 1, b: 3 },
+      ]);
+    }
+  });
+  test(engine + " participação, diferença e variação mensal", async () => {
+    const result = await run(
+      "SELECT mes,valor,100.0*valor/SUM(valor) OVER() AS pct, valor-LAG(valor) OVER(ORDER BY mes) AS delta, 100.0*valor/LAG(valor) OVER(ORDER BY mes)-100 AS crescimento FROM r1 ORDER BY mes",
+      [
+        { op: "sort", column: "mes" },
+        { op: "share", column: "valor", as: "pct" },
+        { op: "diff", column: "valor", base: "@prev", as: "delta" },
+        { op: "variation", column: "valor", base: "@prev", as: "crescimento" },
+        { op: "select", columns: ["mes", "valor", "pct", "delta", "crescimento"] },
+      ],
+    );
+    assert.deepEqual(result.rows, [
+      { mes: "01", valor: 20, pct: 25, delta: null, crescimento: null },
+      { mes: "02", valor: 60, pct: 75, delta: 40, crescimento: 200 },
+    ]);
+  });
+  test(engine + " filtro, contagens, média e soma por turma", async () => {
+    const result = await run(
+      "SELECT turma,COUNT(*) AS n,COUNT(DISTINCT aluno) AS pessoas, AVG(valor) AS media,SUM(valor) AS total FROM r1 WHERE dia='ter' GROUP BY turma",
+      [
+        { op: "filter", column: "dia", test: "eq", value: "ter" },
+        {
+          op: "group",
+          by: ["turma"],
+          metrics: {
+            n: "count",
+            pessoas: "distinct:aluno",
+            media: "avg:valor",
+            total: "sum:valor",
+          },
+        },
+      ],
+    );
+    assert.deepEqual(result.rows, [{ turma: "T", n: 2, pessoas: 1, media: 40, total: 80 }]);
+  });
+  test(engine + " rejeita cortes e orienta correção de coluna", async () => {
+    const missing = fixture([{ dia: "ter" }]);
+    await assert.rejects(
+      run("SELECT inexistente FROM r1", [{ op: "select", columns: ["inexistente"] }], missing),
+      /dia/,
+    );
+    missing.get("r1")!.cut = true;
+    await assert.rejects(run("SELECT * FROM r1", [], missing), /cortado/);
+  });
+}
