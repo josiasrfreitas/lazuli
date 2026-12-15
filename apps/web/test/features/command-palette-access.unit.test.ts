@@ -64,9 +64,14 @@ void describe("command palette by profile", () => {
     const pages = pageHrefs("COORDINATOR");
     for (const href of ["/contratos", "/recebiveis", "/alunos", "/professores"])
       assert.ok(pages.includes(href), href);
-    // Financeiro opens narrowed to the receivables; the palette offers it like the page.
-    assert.ok(pages.includes("/analytics?modulo=financeiro"));
-    for (const href of ["/despesas", "/parcelas-a-pagar", "/colaboradores", "/atividades"])
+    // Dinheiro holds only totals of the school, so the palette leaves it out like the page.
+    for (const href of [
+      "/analytics?modulo=financeiro",
+      "/despesas",
+      "/parcelas-a-pagar",
+      "/colaboradores",
+      "/atividades",
+    ])
       assert.equal(pages.includes(href), false, href);
     assert.deepEqual(studentDestinations("COORDINATOR"), studentDestinations("ADMIN"));
   });

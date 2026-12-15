@@ -79,7 +79,7 @@ function MonthTooltip({
       <strong>{monthYear(row.month)}</strong>
       {row.partial === null ? null : (
         <span className={styles.tooltipNote}>
-          {formatMessage(copyPt.blocksUntilDay, dayMonth(today))}
+          {formatMessage(copyPt.formatUntil2, dayMonth(today))}
         </span>
       )}
       <dl>

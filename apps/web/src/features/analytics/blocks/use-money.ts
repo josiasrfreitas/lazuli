@@ -1,10 +1,13 @@
 "use client";
 
+import type { RouterOutputs } from "@lazuli/api";
 import { keepPreviousData } from "@tanstack/react-query";
 
 import { trpc } from "~/lib/trpc";
 
 import type { PeriodMonths } from "./money-model";
+
+export type MoneySeries = RouterOutputs["finance"]["moneySeries"];
 
 /* How a block reads: the data once there is any, whether it is being refreshed, and a retry. */
 
@@ -37,5 +40,3 @@ export function useMoneySeries(months: PeriodMonths, enabled = true): Read<Money
     trpc.finance.moneySeries.useQuery({ months }, { enabled, placeholderData: keepPreviousData }),
   );
 }
-
-export type MoneySeries = NonNullable<ReturnType<typeof trpc.finance.moneySeries.useQuery>["data"]>;

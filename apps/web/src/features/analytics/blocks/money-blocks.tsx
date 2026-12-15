@@ -154,7 +154,7 @@ export function receiptsBlock(money: Read<MoneySeries>): Placed {
     quiet: {
       id: RECEIPTS.id,
       text: copyPt.blocksNoReceipts,
-      action: copyPt.blocksOpenReceivables,
+      action: copyPt.openReceptibles,
       href: "/recebiveis",
     },
   };
@@ -204,7 +204,7 @@ function Result({ series, rows, busy }: Drawn): ReactElement {
             missing: copyPt.blocksExpensesNotRecorded,
             details: [
               { label: copyPt.received, cents: row.receivedCents },
-              ...(row.hasExpenses ? [{ label: copyPt.blocksPaid, cents: row.paidCents }] : []),
+              ...(row.hasExpenses ? [{ label: copyPt.paid, cents: row.paidCents }] : []),
             ],
           };
         })}
@@ -262,7 +262,7 @@ function Expenses({ series, rows, busy }: Drawn): ReactElement {
       legend={
         <Legend
           items={[
-            { label: copyPt.blocksPaid, mark: "column", tone: "spent" },
+            { label: copyPt.paid, mark: "column", tone: "spent" },
             { label: copyPt.blocksMonthInProgress, mark: "pale", tone: "spent" },
           ]}
         />
@@ -271,7 +271,7 @@ function Expenses({ series, rows, busy }: Drawn): ReactElement {
     >
       <MonthChart
         label={EXPENSES.title}
-        labels={{ value: copyPt.blocksPaid }}
+        labels={{ value: copyPt.paid }}
         rows={splitPartial(rows, paidCents).map((point) => ({
           ...point,
           missing: copyPt.blocksExpensesNotRecorded,

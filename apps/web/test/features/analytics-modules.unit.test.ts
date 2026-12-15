@@ -57,8 +57,8 @@ void describe("analytics modules per profile", () => {
     assert.deepEqual(offered, {
       SYSTEM_ADMIN: ["pedagogico", "financeiro", "comercial"],
       ADMIN: ["pedagogico", "financeiro", "comercial"],
-      // Coordination reads one payer's receivables, not school billing: Financeiro, narrowed.
-      COORDINATOR: ["pedagogico", "financeiro", "comercial"],
+      // Every block of Dinheiro is a total of the school, which coordination may not read.
+      COORDINATOR: ["pedagogico", "comercial"],
       // The school office holds no financial capability.
       SECRETARY: ["pedagogico", "comercial"],
       // Teachers keep their own analytics under /professor.

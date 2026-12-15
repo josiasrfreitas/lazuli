@@ -1,8 +1,8 @@
 import copyPt from "../../i18n/pt";
-import { hasCapabilities, type Capability } from "@lazuli/auth/capabilities";
+import { hasCapabilities, isAdministrativeRole, type Capability } from "@lazuli/auth/capabilities";
 import type { StaffRole } from "@lazuli/auth/roles";
 
-import { canOpenModule, type AnalyticsModule } from "./modules";
+import type { AnalyticsModule } from "./modules";
 
 /*
  * The cards a module of the Analytics page offers above its detailed analysis (issue #365): what
@@ -112,9 +112,12 @@ export const ANALYTICS_CARDS: readonly AnalyticsCardMeta[] = [
   },
 ];
 
-/** Whether `role` may see the card: open its module and hold what its procedure requires. */
+/**
+ * Whether `role` may see the card: what its procedure requires, and nothing about the section it
+ * came from, so a card stays on the Início of a person who may not open that section.
+ */
 export function canSeeCard(role: StaffRole, card: AnalyticsCardMeta): boolean {
-  return canOpenModule(role, card.module) && hasCapabilities(role, card.requires);
+  return isAdministrativeRole(role) && hasCapabilities(role, card.requires);
 }
 
 /** The cards of `module` that `role` may see, in the default order. */

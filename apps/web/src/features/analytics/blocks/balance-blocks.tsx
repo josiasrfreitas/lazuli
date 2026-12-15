@@ -247,7 +247,7 @@ export function useOverdueBlock(today: string, enabled: boolean): Placed {
       quiet: {
         id: OVERDUE.id,
         text: copyPt.blocksNothingOverdue,
-        action: copyPt.blocksOpenReceivables,
+        action: copyPt.openReceptibles,
         href: "/recebiveis",
       },
     };
@@ -280,7 +280,7 @@ export function useOverdueBlock(today: string, enabled: boolean): Placed {
               key: band.label,
               label: band.label,
               detail: formatMessage(
-                band.count === 1 ? copyPt.blocksInstallment : copyPt.blocksInstallments,
+                band.count === 1 ? copyPt.blocksInstallment : copyPt.formatInstallments,
                 band.count,
               ),
               size: band.balanceCents,
