@@ -49,6 +49,7 @@ export type ChatTurnStart = {
   sessionId: string | undefined;
   simulatedProfile: string | null;
   modelId: ChatModelId;
+  masked?: boolean;
   shareTraffic: boolean;
   question: string;
   now: Date;
@@ -64,6 +65,7 @@ export type ChatRunRecord = {
   /** The answer's text, without tool results. */
   text: string;
   toolCalls: ChatToolCallRecord[];
+  privacy?: import("./history.js").PrivateTurn;
   memory?: import("./evidence.js").Evidence[];
   droppedSentences?: number;
   unknownSteps: number;
@@ -98,7 +100,7 @@ export type ChatStore = {
   startTurn: (
     turn: ChatTurnStart,
   ) => Promise<
-    | { sessionId: string; messageId: string; history: Awaited<ReturnType<typeof readHistory>> }
+    | ({ sessionId: string; messageId: string } & Awaited<ReturnType<typeof readHistory>>)
     | { blocked: ChatLimitState & { blockedBy: "week" | "month" } }
     | null
   >;
@@ -229,7 +231,11 @@ export function prismaChatStore(db: Db): ChatStore {
           sessionId = session.id;
         }
         await tx.chatSession.update({ where: { id: sessionId }, data: { lastActiveAt: turn.now } });
-        const history = await readHistory(tx, { sessionId, access: turn.access });
+        const history = await readHistory(tx, {
+          sessionId,
+          access: turn.access,
+          masked: turn.masked,
+        });
         const position = await nextPosition(tx, sessionId);
         await tx.chatMessage.create({
           data: {
@@ -263,7 +269,7 @@ export function prismaChatStore(db: Db): ChatStore {
             outputUsdPerMillion: price.output,
           },
         });
-        return { sessionId, messageId, history };
+        return { sessionId, messageId, ...history };
       }),
     recordRun: (run) => recordRun(db, run),
   };

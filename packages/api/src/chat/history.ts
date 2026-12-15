@@ -1,3 +1,4 @@
+import type { Vault } from "./pseudonyms.js";
 import type { Prisma } from "@lazuli/db";
 import type { ModelMessage } from "ai";
 import type { Context, StaffUser } from "../trpc/context.js";
@@ -26,13 +27,15 @@ const privatePrefix = "\u001ELZ1:";
 export function messageText({
   text,
   memory,
+  privacy,
 }: {
+  privacy?: PrivateTurn | undefined;
   text: string;
   memory?: Evidence[] | undefined;
 }): string {
   const content = text.slice(0, maxText);
-  if (!memory?.length && !content.startsWith(privatePrefix)) return content;
-  return privatePrefix + JSON.stringify({ text: content, memory: memory ?? [] });
+  if (!privacy && !memory?.length && !content.startsWith(privatePrefix)) return content;
+  return privatePrefix + JSON.stringify({ text: content, memory: memory ?? [], privacy });
 }
 const maxText = 20_000;
 function restore(row: Entry, access?: StaffUser): { text: string; evidence: Evidence[] } | null {
@@ -81,10 +84,30 @@ export function historyMessages(rows: Entry[], access?: StaffUser): ModelMessage
   }
   return messages;
 }
+export type PrivateTurn = { vault: Vault; question: string };
+export function privateHistory(rows: Entry[], access?: StaffUser) {
+  const safe: Entry[] = [];
+  let vault: Vault | undefined;
+  for (const row of rows) {
+    if (!authorizedSession(row, access)) return { history: [] };
+    if (row.role !== "ASSISTANT" || !row.text.startsWith(privatePrefix)) continue;
+    const { privacy } = JSON.parse(row.text.slice(privatePrefix.length)) as {
+      privacy?: PrivateTurn;
+    };
+    if (!privacy) continue;
+    vault ??= privacy.vault;
+    safe.push(row, { role: "USER", text: privacy.question });
+  }
+  return { history: historyMessages(safe, access), vault };
+}
 export async function readHistory(
   db: Pick<Context["db"], "chatMessage">,
-  { sessionId, access }: { sessionId: string; access: StaffUser | undefined },
-): Promise<ModelMessage[]> {
+  {
+    sessionId,
+    access,
+    masked,
+  }: { sessionId: string; access: StaffUser | undefined; masked?: boolean | undefined },
+): Promise<{ history: ModelMessage[]; vault?: Vault | undefined }> {
   const rows = await db.chatMessage.findMany({
     where: { sessionId, deletedAt: null },
     select: {
@@ -96,5 +119,5 @@ export async function readHistory(
     orderBy: { position: "desc" },
     take: MAX_HISTORY_TURNS * MESSAGES_PER_TURN,
   });
-  return historyMessages(rows, access);
+  return masked ? privateHistory(rows, access) : { history: historyMessages(rows, access) };
 }

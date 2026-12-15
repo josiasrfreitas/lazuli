@@ -15,6 +15,8 @@ import { isChatModelId, type ChatModelId } from "./models.js";
 import { streamChatAnswer } from "./run.js";
 import { mayUseChat } from "./settings.js";
 import { prismaChatStore, type ChatStore } from "./store.js";
+import { readDirectory } from "./person-reads.js";
+const PSEUDONYMS_ENABLED = false;
 const MAX_BYTES = 8192;
 const TOO_LARGE = 413;
 const HTTP_BAD_REQUEST = 400;
@@ -126,6 +128,7 @@ async function beginAnswer({
     .startTurn({
       modelId,
       shareTraffic: admitted.shareTraffic,
+      masked: PSEUDONYMS_ENABLED,
       staffUser: gate.staffUser,
       sessionId: asked.sessionId,
       access: chatAccessFor(gate.staffUser, viewAs),
@@ -148,6 +151,9 @@ async function beginAnswer({
     );
 
   return streamChatAnswer({
+    ...(PSEUDONYMS_ENABLED
+      ? { privacy: { read: readDirectory, vault: turn.vault, shareTraffic: admitted.shareTraffic } }
+      : {}),
     store: gate.store,
     sessionId: turn.sessionId,
     startedAt: gate.now,
