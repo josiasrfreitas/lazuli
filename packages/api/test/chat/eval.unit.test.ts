@@ -1,3 +1,4 @@
+import { scalarAnswer } from "./eval/scalar.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { equalRows, grade, normalize, questions, type Answer } from "./eval/grader.js";
@@ -173,4 +174,23 @@ void it("confere repetição, texto e números nas famílias de conversa DEV", a
     gradeConversation(summary, [answer, { ...follow, text: "Foram R$ 18." }]).causes,
     ["unsupported number"],
   );
+});
+void it("aceita escalar citado só com plano, valor e apresentação permitidos", () => {
+  const scenario = cases[0]!;
+  const raw: Answer = {
+    plan: scenario.accepted[0],
+    form: "text",
+    rows: [],
+    scalar: scenario.rows,
+    failed: false,
+    truncated: false,
+    rejected: false,
+    text: "",
+  };
+  const answer = scalarAnswer(scenario, raw);
+  assert.equal(grade(scenario, raw).result, false);
+  assert.equal(grade(scenario, answer).grade, "correct");
+  assert.equal(grade(scenario, { ...answer, rows: [{ valor: 999 }] }).result, false);
+  assert.equal(grade(scenario, { ...answer, plan: undefined }).request, false);
+  assert.equal(scalarAnswer({ ...scenario, forms: ["table"] }, raw), raw);
 });

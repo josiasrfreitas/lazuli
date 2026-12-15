@@ -1063,13 +1063,13 @@ void it("delivers all 500 groups or requests refinement before sending the revie
       return projectFacts(
         request,
         Array.from({ length: 500 }, (_entry, index) => ({
-          estagio: "Etapa " + String(index).padStart(size, "0"),
+          situacao: "Etapa " + String(index).padStart(size, "0"),
           "parcela.previsto": index + 1,
         })),
       );
     };
     const model = scriptedChatModel([
-      datasetStep({ groupBy: ["estagio"], measures: ["parcela.previsto"] }, USAGE),
+      datasetStep({ groupBy: ["situacao"], measures: ["parcela.previsto"] }, USAGE),
       textStep("{{abertura:dados}}.", USAGE),
     ]);
     const response = await memoryResponder({ createModel: () => model }, store)(

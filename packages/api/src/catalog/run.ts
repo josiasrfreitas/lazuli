@@ -1,3 +1,4 @@
+import { neutralRows } from "./neutral.js";
 import type { Reason } from "./rejection.js";
 import { modelClassRows } from "./class-labels.js";
 import { TRPCError } from "@trpc/server";
@@ -292,15 +293,18 @@ async function executeItem(
         ),
       limit: rows.length,
       columns,
-      rows: groupBy.includes("turma")
-        ? finishRows(item, {
-            rows: modelClassRows(grouped).toSorted((left, right) =>
-              String(left.turma).localeCompare(String(right.turma)),
-            ),
-            columns,
-            sort: input.sort,
-          })
-        : all,
+      rows:
+        session.client === "chat"
+          ? neutralRows(all)
+          : groupBy.includes("turma")
+            ? finishRows(item, {
+                rows: modelClassRows(grouped).toSorted((left, right) =>
+                  String(left.turma).localeCompare(String(right.turma)),
+                ),
+                columns,
+                sort: input.sort,
+              })
+            : all,
     }),
   };
 }

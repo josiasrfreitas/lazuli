@@ -1,3 +1,4 @@
+import { scalarAnswer } from "../test/chat/eval/scalar.js";
 import { conversations, gradeConversation } from "../test/chat/eval/conversations.js";
 import { reply, type Judgment } from "../test/chat/eval/refusal.js";
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
@@ -151,7 +152,7 @@ async function collect(
     answers,
     last,
     responses: answers.map((answer, index) => ({
-      text: answer.text,
+      text: answer.modelText ?? answer.text,
       evidence: evidence[index] ?? [],
     })),
   };
@@ -201,6 +202,10 @@ function evaluation({ model, cap, file, trials }: SessionOptions): Session {
       : undefined;
     const trial = {
       analysis,
+      scalarGrade: last.scalar?.length
+        ? gradeAttempt(scenario, { turns, last: { ...scalarAnswer(scenario, last), text: "" } })
+            .grade
+        : undefined,
       dataGrade:
         scenario.behavior === "answer" && !analysis
           ? gradeAttempt(scenario, { turns, last: { ...last, text: "" } }).grade
@@ -286,7 +291,7 @@ function accounting(
       modelId: model,
       budget,
       question: scenario.text,
-      text: last.text,
+      text: last.modelText ?? last.text,
     });
   }
 

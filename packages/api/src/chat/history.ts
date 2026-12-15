@@ -50,7 +50,7 @@ function restore(row: Entry, access?: StaffUser): { text: string; evidence: Evid
       if (!item) return null;
       evidence.push(item);
     }
-    return { text, evidence };
+    return { text: evidence[0]?.summary ?? text, evidence };
   } catch {
     return null;
   }

@@ -35,7 +35,13 @@ function previous(request: FactRequest): string | undefined {
 }
 export function offersFor(evidence: Evidence, access: StaffUser): Offer[] {
   const request = evidence.request;
-  if (request.dataset === "fixed" || request.expressions || evidence.withheld > 0) return [];
+  if (
+    request.dataset === "fixed" ||
+    request.expressions ||
+    evidence.withheld > 0 ||
+    request.filters.some((filter) => filter.column === "grupo")
+  )
+    return [];
   const offers: Offer[] = [];
   function add(key: string, { question, input }: { question: string; input: unknown }): void {
     const plan = validateFacts({ staffUser: access, client: "chat" }, input as JsonValue);

@@ -1,3 +1,4 @@
+import { scalarRows } from "./scalar.js";
 import { messageText } from "../../../src/chat/history.js";
 import { historyMessages } from "../../../src/chat/history.js";
 import { fixedResult } from "./fixed.js";
@@ -141,6 +142,8 @@ export function conversation(options: Options): (question: string) => Promise<Tu
         toolCalls: record.toolCalls,
       });
     const answer: Answer = {
+      modelText: record?.memory?.[0]?.summary,
+      scalar: scalarRows(text, record?.memory),
       plan,
       ...inspect(results, record),
       visibleForecast: results[0]?.analysis?.measures.some(

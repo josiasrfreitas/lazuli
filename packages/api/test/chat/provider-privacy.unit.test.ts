@@ -161,7 +161,7 @@ function checkEditableLabels(forInterface: Extract<CatalogResult, { status: "ok"
 
 function checkConfiguredLabels(key: string, bodies: string[]): void {
   if (["demanda_por_estagio", "retencao_semestral"].includes(key)) {
-    for (const body of bodies) assert.ok(body.includes(configured), key);
+    for (const body of bodies) assert.ok(!body.includes(configured), key);
   }
 }
 
@@ -324,7 +324,7 @@ void it("keeps provider bytes identical after changing the teacher and the saved
   const { modelClassName } = await import("@lazuli/domain");
   const item = CATALOG_ITEMS.find((entry) => entry.key === "frequencia_turma")!;
   let teacherName = "Docente A";
-  let portalClassName = "Identificação privada A";
+  let portalClassName = "PPT/FICTÍCIA-QUA-15:00";
   test.mock.method(item, "run", () =>
     Promise.resolve({
       period: { kind: "none" },
@@ -351,6 +351,38 @@ void it("keeps provider bytes identical after changing the teacher and the saved
   const second = await capture(item.key);
   assert.ok(second.stream.includes(portalClassName));
   assert.deepEqual(second.requests, first.requests);
-  assert.match(first.requests[1]!, /PPT-SEG-19:00/u);
-  assert.doesNotMatch(first.requests.join(""), /Identificação privada|DOCENTE-/u);
+  assert.match(first.requests[1]!, /Turma A/u);
+  assert.doesNotMatch(first.requests.join(""), /FICTÍCIA|Identificação privada|DOCENTE-|PPT-SEG/u);
+});
+
+void it("resolve a turma só na frase local e guarda o rótulo neutro no contexto", async () => {
+  const { validateFacts, projectFacts } = await import("../../src/agent-data/index.js");
+  const { evidenceFor } = await import("../../src/chat/evidence.js");
+  const { publication, reviewMessage } = await import("../../src/chat/analysis.js");
+  const { messageText, historyMessages } = await import("../../src/chat/history.js");
+  const access = staff("SYSTEM_ADMIN");
+  const request = validateFacts(
+    { staffUser: access, client: "chat" },
+    { dataset: "recebiveis", groupBy: ["turma"], measures: ["aluno.total"] },
+  )!;
+  const code = "PPT/FICTÍCIA-QUA-15:00";
+  const result = projectFacts(request, [{ turma: code, _modelClass: code, "aluno.total": 4 }]);
+  assert.equal(result.status, "ok");
+  const evidence = evidenceFor(request, { result, today: "2026-12-15" });
+  const readings = [{ result, evidence }];
+  const payload = reviewMessage(readings, access);
+  const text = publication("{{1:0:aluno.total}}.", {
+    writer: { write: () => undefined, merge: () => undefined, onError: () => "erro" },
+    history: [],
+    readings,
+  });
+  assert.ok(text.includes(code));
+  const history = historyMessages(
+    [{ role: "ASSISTANT", text: messageText({ text, memory: [evidence] }) }],
+    access,
+  );
+  for (const body of [payload, JSON.stringify(history)]) {
+    assert.match(body, /Turma A/u);
+    assert.doesNotMatch(body, /FICTÍCIA/u);
+  }
 });

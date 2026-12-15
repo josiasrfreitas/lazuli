@@ -147,6 +147,9 @@ export async function consultDataset(
     !request.filters.some((filter) => filter.column === "pagador")
   ) {
     if (!result.analysis?.dimensions.length) request.groupBy = [];
+    // A free-text group filter must never be echoed back to a provider.
+    for (const filter of request.filters)
+      if (filter.column === "grupo") filter.value = "Grupo selecionado";
     const evidence = evidenceFor(request, { result, today: plan.today ?? "" });
     plan.readings.push({ result, evidence });
   }

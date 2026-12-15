@@ -1,3 +1,4 @@
+import { neutralRows } from "../catalog/neutral.js";
 import type { Offer } from "./continuation.js";
 import { authorizedFixed, type FixedRequest } from "./fixed-evidence.js";
 import type { ModelMessage } from "ai";
@@ -15,6 +16,7 @@ import type { StaffUser } from "../trpc/context.js";
 type Success = Extract<CatalogResult, { status: "ok" }>;
 export type Evidence = {
   id?: string;
+  summary?: string;
   request: FactRequest | FixedRequest;
   today: string;
   displayed: boolean;
@@ -48,7 +50,7 @@ export function evidenceFor(
   { result, today }: { result: Success; today: string },
 ): Evidence {
   const { model, analysis } = result;
-  const rows = model.rows ?? [];
+  const rows = neutralRows(model.rows ?? []);
   const withheld = model.withheld ?? 0;
   return {
     request,

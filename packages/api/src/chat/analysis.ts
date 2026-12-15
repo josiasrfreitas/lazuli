@@ -1,3 +1,4 @@
+import { localEvidence } from "./labels.js";
 import { offersFor, definition, selectedOffer } from "./continuation.js";
 import { cutLabel } from "./quantities.js";
 import type { StaffUser } from "../trpc/context.js";
@@ -42,13 +43,22 @@ export function publication(
   text: string,
   review: Pick<Review, "writer" | "history" | "readings" | "check">,
 ): string {
+  const local = review.readings.map(localEvidence);
   const checked = checkSentences(text, {
     question: review.check?.question ?? "",
-    sources: sourceMap(
-      review.readings.map((item) => item.evidence),
-      review.history,
-    ),
+    sources: sourceMap(local, review.history),
   });
+  if (local.some((item, index) => item !== review.readings[index]?.evidence)) {
+    const safe = checkSentences(text, {
+      question: review.check?.question ?? "",
+      sources: sourceMap(
+        review.readings.map((item) => item.evidence),
+        review.history,
+      ),
+    });
+    const first = review.readings[0]!;
+    first.evidence.summary = safe.text;
+  }
   if (review.check) review.check.totals.droppedSentences += checked.dropped;
   if (checked.sources.length > 0) {
     if (review.check) review.check.sourced = true;

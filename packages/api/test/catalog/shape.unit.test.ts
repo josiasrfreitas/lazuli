@@ -206,7 +206,7 @@ void describe("questions about one person", () => {
     assert.equal(result.rows.length, 2);
     assert.deepEqual(
       result.model.rows,
-      result.rows.map((row) => ({ ...row, turma: "Turma" })),
+      result.rows.map((row, index) => ({ ...row, turma: index === 0 ? "Turma A" : "Turma B" })),
     );
   });
 });
