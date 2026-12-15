@@ -42,7 +42,9 @@
   --block-gap: 0.625rem;
   --rank-pad: 0.125rem 0.5rem;
   --plot-min: 7.5rem;
-  grid-auto-rows: minmax(min-content, 1fr);
+  --rank-row: auto;
+  --rank-align: stretch;
+  grid-auto-rows: auto;
   min-height: calc(100dvh - 8.25rem);
 }
 
@@ -418,8 +420,8 @@
 .ranks {
   display: grid;
   flex: 1;
-  grid-auto-rows: minmax(auto, 3.75rem);
-  align-content: start;
+  grid-auto-rows: minmax(auto, var(--rank-row, 3.25rem));
+  align-content: var(--rank-align, start);
   align-items: center;
   gap: 0.25rem;
   margin: 0 -0.5rem;
@@ -538,8 +540,24 @@ a.rank:focus-visible {
   font-variant-numeric: tabular-nums;
 }
 
+/* A narrow card: the legend goes under the ring instead of being cut beside it. */
+@container block (max-width: 25.99rem) {
+  .donut[data-size="large"] {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+  }
+
+  .donut[data-size="large"] .ring {
+    width: min(100%, 11.5rem);
+  }
+
+  .donut[data-size="large"] .slices {
+    width: 100%;
+  }
+}
+
 /* Room for two columns of stages: the list stays short beside a tall neighbour. */
-@container block (min-width: 42rem) {
+@container block (min-width: 36rem) {
   .ranks[data-flow="columns"] {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     column-gap: 1.5rem;
@@ -674,6 +692,11 @@ a.pair:focus-visible {
   font-size: 1.75rem;
   font-weight: 500;
   line-height: 2rem;
+}
+
+.donut[data-size="large"] .ringTotal strong {
+  font-size: 1.25rem;
+  line-height: 1.75rem;
 }
 
 .ringTotal > span {

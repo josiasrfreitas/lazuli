@@ -54,8 +54,13 @@ export function useLeadsBlock(): Placed {
               value={leads}
             />
             <Figure
-              detail={formatMessage(copyPt.blocksShareOfLeads, share(enrolled / leads))}
+              detail={
+                enrolled > 0
+                  ? formatMessage(copyPt.blocksShareOfLeads, share(enrolled / leads))
+                  : null
+              }
               format={people}
+              href={`/interessados?situacao=ENROLLED&desde=${from}`}
               label={copyPt.blocksBecameStudents}
               mark="confirmed"
               value={enrolled}

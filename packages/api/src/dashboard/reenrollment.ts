@@ -31,10 +31,11 @@ export async function reenrollment(db: TransactionClient, now: Date): Promise<Su
     Group & { kind: string; semesterName: string | null }
   >`${await campaign(db, now)},
     members as (
-    select event.situacao_rematricula as status,school.stage_id,coalesce(school.estagio,'Sem estágio') stage,
+    select event.situacao_rematricula as status,school.stage_id,coalesce(stage.name,'Sem estágio') stage,
     c.id::text class_id,coalesce(c.portal_class_name,school.turma) class_name
     from campaign event join "Student" student on student.id=event.student_id
     cross join lateral (${school}) school left join "Class" c on c.id::text=school.turma
+    left join "Stage" stage on stage.id::text=school.stage_id::text
     )
     select (select name from target) as "semesterName",
     case when grouping(stage)=0 then 'stage' when grouping(class_name)=0 then 'class' else 'total' end kind,

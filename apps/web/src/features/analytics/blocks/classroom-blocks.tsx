@@ -4,6 +4,7 @@ import { trpc } from "~/lib/trpc";
 
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
+import { inAgeOrder } from "../age-order";
 import { Block, Figure, type Placed } from "./block";
 import { CountChart } from "./charts/count-chart";
 import { RankBars } from "./charts/rank-bars";
@@ -33,7 +34,7 @@ const GRADES = {
   caption: copyPt.blocksGradesCaption,
 };
 const CLASS_ROWS = 12;
-const TOP_GRADE = 10;
+const TOP_GRADE = 100;
 const grade = (value: number): string =>
   value.toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const YEAR_DIGITS = 4;
@@ -197,7 +198,7 @@ function gradesBlock({
   graded,
   base,
 }: Common & { groups: readonly Grades[]; graded: number }): Placed {
-  const rows = groups.flatMap((row) =>
+  const rows = inAgeOrder(groups).flatMap((row) =>
     row.grades.value === null ? [] : [{ ...row, value: row.grades.value }],
   );
   const mean = sumOf(rows, (row) => row.value * row.grades.covered) / Math.max(graded, 1);

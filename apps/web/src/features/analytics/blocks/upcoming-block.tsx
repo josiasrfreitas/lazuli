@@ -64,13 +64,7 @@ export function useUpcomingBlock(enabled: boolean): Placed {
         busy={query.isFetching}
         figures={
           <>
-            <Figure
-              format={reais}
-              label={copyPt.blocksLeftIn30}
-              lead
-              tone={left < 0 ? "negative" : undefined}
-              value={left}
-            />
+            <Figure format={reais} label={copyPt.blocksLeftIn30} lead value={left} />
             {late > 0 ? (
               <Figure
                 format={reais}

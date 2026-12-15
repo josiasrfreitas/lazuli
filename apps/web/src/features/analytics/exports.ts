@@ -8,8 +8,6 @@ import type { CatalogExportRequest } from "~/components/catalog-export-button";
  * numbers. The current semester is implicit (no period), as it was; another semester goes by name.
  */
 
-const MONTH_LENGTH = 7;
-const YEAR_LENGTH = 4;
 /** The oldest overdue instalments the list shows and the spreadsheet carries. */
 export const OLDEST_OVERDUE_ROWS = 10;
 

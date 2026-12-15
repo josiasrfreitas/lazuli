@@ -82,7 +82,7 @@ function SameDays({
   const sign = change >= 0 ? "+" : "−";
   return (
     <span title={reais(previous ?? 0)}>
-      {formatMessage(copyPt.blocksSameDays, `${sign}${share(Math.abs(change))}`, dayMonth(until))}
+      {formatMessage(copyPt.blocksSameDays, dayMonth(until), `${sign}${share(Math.abs(change))}`)}
     </span>
   );
 }
