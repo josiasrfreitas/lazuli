@@ -169,15 +169,21 @@ export async function saveChatSettings(input: {
 type ChatPerson = Pick<StaffUser, "id" | "role" | "isEnabled">;
 
 /** Saved role grants are dormant. The active experience and domain User id decide access. */
+export function hasChatGrant(
+  settings: Pick<ChatSettingsValues, "allowedUserIds">,
+  staffUser: Pick<ChatPerson, "id" | "role">,
+): boolean {
+  return (
+    staffUser.role !== "TEACHER" &&
+    (staffUser.role === "SYSTEM_ADMIN" || settings.allowedUserIds.includes(staffUser.id))
+  );
+}
+
 export function mayUseChat(
   settings: Pick<ChatSettingsValues, "allowedUserIds">,
   staffUser: ChatPerson,
 ): boolean {
-  return (
-    staffUser.isEnabled &&
-    staffUser.role !== "TEACHER" &&
-    (staffUser.role === "SYSTEM_ADMIN" || settings.allowedUserIds.includes(staffUser.id))
-  );
+  return staffUser.isEnabled && hasChatGrant(settings, staffUser);
 }
 
 export async function mayUseChatOnHome(person: ChatPerson): Promise<boolean> {
