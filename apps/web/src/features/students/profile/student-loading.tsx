@@ -10,6 +10,7 @@ import {
 } from "~/features/pedagogical-follow-up/student-desk-loading";
 import { useStaffAccess } from "~/lib/staff-access-context";
 import desk from "~/features/pedagogical-follow-up/student-desk.module.css";
+import { PedagogyPanelLoading } from "./pedagogy/pedagogy-loading";
 import styles from "./student-loading.module.css";
 
 /** Mirrors `CurrentEnrollment`: same frame, columns and line boxes, with the known labels in place. */
@@ -127,12 +128,7 @@ export function FollowUpLoading(): ReactElement {
 export function PedagogyLoading(): ReactElement {
   const [requested] = useQueryState("definirTurma");
   if (requested === "1") return <FirstClassLoading />;
-  return (
-    <div className="grid min-w-0 gap-6">
-      <EnrollmentLoading />
-      <FollowUpLoading />
-    </div>
-  );
+  return <PedagogyPanelLoading />;
 }
 
 export function AppointmentsLoading({

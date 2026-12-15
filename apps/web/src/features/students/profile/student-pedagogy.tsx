@@ -1,15 +1,19 @@
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
 import type { ReactElement, ReactNode } from "react";
+import { useQueryState } from "nuqs";
 import { GraduationCap, CalendarDays, FilePenLine, type LucideIcon } from "lucide-react";
 import { trpc } from "~/lib/trpc";
 import { formatDateOnlyBR } from "~/lib/format";
 import { useStudentPedagogy, type StudentProfile, type StudentEnrollment } from "./logic";
 import { ProfileError } from "./profile-shared";
-import { StudentFollowUp } from "~/features/pedagogical-follow-up/student-follow-up";
+import {
+  FollowUpPanel,
+  useFollowUpOpening,
+} from "~/features/pedagogical-follow-up/follow-up-panel";
 import { PedagogyLoading } from "./student-loading";
 import { EnrollmentHistory } from "./student-history";
-import { CurrentEnrollment } from "./current-enrollment";
+import { PedagogyPanel } from "./pedagogy/pedagogy-panel";
 import { ContractTerminationNotice } from "./contract-termination-notice";
 import { StudentChooseClass } from "./student-choose-class";
 import type { RouterOutputs } from "@lazuli/api";
@@ -39,11 +43,12 @@ function StudentPedagogyContent(
 ): ReactElement {
   const { profile, pedagogyWorkspacePreview, query } = props;
   const id = profile.id;
-  if (query.isPending) return <PedagogyLoadingState />;
+  const [choosingClass] = useQueryState("definirTurma");
   if (query.isError) return <PedagogyError onRetry={() => void query.refetch()} />;
-  const current = query.data.enrollments.filter((enrollment) => enrollment.current);
-  const history = query.data.enrollments.filter((enrollment) => !enrollment.current);
-  if (current.length === 0)
+  // Choosing the first class has its own loading: there is no panel to come.
+  if (query.isPending && choosingClass === "1") return <PedagogyLoading />;
+  const history = query.data?.enrollments.filter((enrollment) => !enrollment.current);
+  if (query.data && history && history.length === query.data.enrollments.length)
     return (
       <NoCurrentPedagogy
         profile={profile}
@@ -55,38 +60,25 @@ function StudentPedagogyContent(
   return (
     <div className="grid min-w-0 gap-6">
       <ContractTerminationNotice termination={props.latestTermination} studentId={id} />
-      {current.map((enrollment) => (
-        <CurrentEnrollment
-          key={enrollment.id}
-          enrollment={enrollment}
+      <PedagogyPanel
+        profile={profile}
+        pedagogy={query.data}
+        followUpPreview={pedagogyWorkspacePreview}
+      />
+      {query.data && history && (
+        <EnrollmentHistory
+          rows={history}
           today={query.data.today}
-          profile={profile}
-        />
-      ))}
-      {pedagogyWorkspacePreview ?? (
-        <StudentFollowUp
           studentId={id}
           studentName={profile.contact.fullName}
-          canRecord
-          showAppointments={false}
         />
       )}
-      <EnrollmentHistory
-        rows={history}
-        today={query.data.today}
-        studentId={id}
-        studentName={profile.contact.fullName}
-      />
     </div>
   );
 }
 
 function PedagogyError({ onRetry }: { onRetry: () => void }): ReactElement {
   return <ProfileError message={copyPt.couldNotLoadAcademicAccompaniment} onRetry={onRetry} />;
-}
-
-function PedagogyLoadingState(): ReactElement {
-  return <PedagogyLoading />;
 }
 
 function NoCurrentPedagogy({
@@ -100,6 +92,7 @@ function NoCurrentPedagogy({
   today: string;
   latestTermination: PedagogyProps["latestTermination"];
 }): ReactElement {
+  const opening = useFollowUpOpening();
   const upcoming = history
     .filter((row) => row.entryDate > today)
     .toSorted((left, right) => left.entryDate.localeCompare(right.entryDate))[0];
@@ -111,11 +104,10 @@ function NoCurrentPedagogy({
         hasHistory={history.some((row) => row.entryDate <= today)}
         studentId={profile.id}
       />
-      <StudentFollowUp
-        studentId={profile.id}
-        studentName={profile.contact.fullName}
+      <FollowUpPanel
+        student={{ id: profile.id, name: profile.contact.fullName }}
         canRecord={false}
-        showAppointments={false}
+        opening={opening}
       />
       <EnrollmentHistory
         rows={history}
