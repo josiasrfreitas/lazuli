@@ -1,0 +1,170 @@
+import { streamText, tool, jsonSchema } from "../../packages/api/node_modules/ai/dist/index.js";
+import { createOpenAI } from "../../packages/integrations/node_modules/@ai-sdk/openai/dist/index.js";
+import { fixture, shutdown } from "./fixture.js";
+import { reserve } from "./cost.js";
+import type { Engine, Turn, Result, Results } from "./contract.js";
+export { fixture, shutdown };
+const str = { type: "string" };
+const object = { type: "object", additionalProperties: true };
+const spec = (properties: Record<string, unknown>, required: string[]) => ({
+  type: "object",
+  properties,
+  required,
+  additionalProperties: false,
+});
+const view = (id: string, r: Result) => {
+  const small = r.rows.length <= 35 && JSON.stringify(r.rows).length < 14000;
+  return {
+    id,
+    nome: r.name,
+    colunas: r.columns.map(
+      (c) => c.name + (c.unit ? ":" + c.unit : "") + (c.description ? " " + c.description : ""),
+    ),
+    total: r.total,
+    filtros: r.filters,
+    corte: r.cut,
+    ...(small ? { linhas: r.rows } : { amostra: r.rows.slice(0, 4) }),
+  };
+};
+export async function conversar(
+  questions: string[],
+  options: { engine?: Engine; role?: string; onTurn?: (t: Turn) => void } = {},
+): Promise<Turn[]> {
+  await fixture();
+  const [{ gate, Feedback }, { consultar }, { indicadores }, { prompt }, calc] = await Promise.all([
+    import("./gate.js"),
+    import("./consultar.js"),
+    import("./indicadores.js"),
+    import("./prompt.js"),
+    import("../calcular/index.js"),
+  ]);
+  const g = await gate(options.role);
+  const instructions = prompt(g);
+  const model = createOpenAI().responses("gpt-6-luna");
+  const engine = options.engine ?? "sql";
+  const history: any[] = [];
+  const results: Results = new Map();
+  const turns: Turn[] = [];
+  for (const question of questions) {
+    const start = performance.now();
+    const turn: Turn = { question, calls: [], answer: "", ms: 0, cost: 0 };
+    let pending: ReturnType<typeof reserve> | undefined;
+    let failure = "";
+    function wrap(
+      name: string,
+      description: string,
+      schema: any,
+      read: (data: any) => Promise<Result> | Result,
+    ) {
+      return tool({
+        description,
+        inputSchema: jsonSchema<any>(schema),
+        strict: false,
+        execute: async (data: any) => {
+          const t = performance.now();
+          const call: Turn["calls"][number] = { tool: name, input: data, ms: 0 };
+          turn.calls.push(call);
+          try {
+            if (turn.calls.length > 10) throw new Feedback("Limite de leituras atingido.");
+            if (name === "calcular")
+              await (
+                await import("../../packages/api/src/chat/tool-read.js")
+              ).withChatToolRead(g.db, g.auth);
+            const result = await read(data);
+            const id = "r" + (results.size + 1);
+            results.set(id, result);
+            call.id = id;
+            call.total = result.total;
+            return view(id, result);
+          } catch (error: any) {
+            call.error =
+              error instanceof Feedback || name === "calcular"
+                ? error.message
+                : error?.code === "FORBIDDEN"
+                  ? "Sem acesso."
+                  : "Consulta inválida. Peça esquema:true ou reveja os filtros.";
+            return { erro: call.error };
+          } finally {
+            call.ms = Math.round(performance.now() - t);
+          }
+        },
+      });
+    }
+    const tools = {
+      consultar: wrap(
+        "consultar",
+        "Leia uma lista. Esquema opcional para descobrir entradas.",
+        spec({ nome: str, filtros: object, esquema: { type: "boolean" } }, ["nome"]),
+        (x) => consultar(g, x.nome, x.filtros, x.esquema),
+      ),
+      indicadores: wrap(
+        "indicadores",
+        "Totais definidos. key fatos ou indicador fixo.",
+        spec({ key: str, input: object, esquema: { type: "boolean" } }, ["key"]),
+        (x) => indicadores(g, x.key, x.input, x.esquema),
+      ),
+      calcular: wrap("calcular", calc.description(engine), calc.schema(engine), (x) =>
+        calc.calcular(x, results, engine),
+      ),
+    };
+    try {
+      const safe = g.question(question);
+      history.push({ role: "user", content: safe });
+      const run = streamText({
+        model,
+        messages: history,
+        tools,
+        reasoning: "low",
+        providerOptions: { openai: { instructions, store: false, parallelToolCalls: false } },
+        maxRetries: 0,
+        maxOutputTokens: 4500,
+        abortSignal: AbortSignal.timeout(120000),
+        stopWhen: ({ steps }) => steps.length >= 11,
+        prepareStep: ({ stepNumber }) => ({ toolChoice: stepNumber >= 10 ? "none" : "auto" }),
+        onStepStart: () => {
+          pending = reserve();
+        },
+        onStepEnd: (step) => {
+          const u = step.usage;
+          const cached = u.inputTokenDetails?.cacheReadTokens ?? 0;
+          if (u.inputTokens !== undefined && u.outputTokens !== undefined) {
+            const cost =
+              ((u.inputTokens - cached) * 0.1 + cached * 0.01 + u.outputTokens * 0.5) / 1e6;
+            pending?.(cost);
+            turn.cost += cost;
+            pending = undefined;
+          }
+        },
+        onError: ({ error }: any) => {
+          failure =
+            error?.name + " " + (error?.statusCode ?? "") + " " + (error?.data?.error?.code ?? "");
+          if (error?.statusCode >= 400 && error.statusCode < 500) {
+            pending?.(0);
+            pending = undefined;
+          }
+        },
+      });
+      for await (const part of run.fullStream) {
+        if (part.type === "error") throw Error("provider");
+      }
+      const steps = await run.steps;
+      for (const step of steps) history.push(...step.response.messages);
+      const text = steps.at(-1)?.text ?? "";
+      turn.answer = g.unmask(text) || "Não consegui concluir a consulta.";
+    } catch (e: any) {
+      if (e instanceof Feedback) turn.answer = e.message;
+      else {
+        console.error(
+          "Falha",
+          failure || e.name,
+          e.message === "Limite de US$ 15 da bancada" ? "limite" : "",
+        );
+        throw Error("Falha na execução da bancada");
+      }
+    }
+    turn.ms = Math.round(performance.now() - start);
+    turns.push(turn);
+    options.onTurn?.(turn);
+  }
+  return turns;
+}
