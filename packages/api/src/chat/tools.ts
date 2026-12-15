@@ -28,6 +28,16 @@ type Data = {
 export type ChatMessageMetadata = { sessionId?: string; modelId?: string; modelFallback?: boolean };
 export type ChatUIMessage = UIMessage<ChatMessageMetadata, Data>;
 export type Writer = UIMessageStreamWriter<ChatUIMessage>;
+
+/** The list of supported field paths is guidance for the model's retry. */
+export function visibleDatasetResult(result: Result): Result {
+  if (result.status !== "invalid" || result.code !== "unknown_axis") return result;
+  return {
+    ...result,
+    message: "Agrupamento indisponível nesta consulta. Tente agrupar de outra forma.",
+  };
+}
+
 type Options = {
   plan?: Plan;
   writer: Pick<Writer, "write">;
@@ -125,7 +135,11 @@ async function publishRead(
     const result = output.forInterface;
     if (raw.key === "recebiveis") {
       if (!pendingCorrection(options.plan))
-        options.writer.write({ type: catalogPart, id, data: { title, result } });
+        options.writer.write({
+          type: catalogPart,
+          id,
+          data: { title, result: visibleDatasetResult(result) },
+        });
     } else {
       publishFixed(options, { ...context, result });
     }

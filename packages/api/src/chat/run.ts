@@ -21,7 +21,13 @@ import type { JsonValue } from "../catalog/definition.js";
 import { ANSWER_TIMEOUT_MS, MAX_MODEL_REQUESTS, MAX_OUTPUT_TOKENS } from "./budget.js";
 import { isClaude, chatModelPrice, type ChatModelId } from "./models.js";
 import type { ChatStore, ChatToolCallRecord } from "./store.js";
-import { chatInstructions, createChatTools, type Writer, type ChatUIMessage } from "./tools.js";
+import {
+  chatInstructions,
+  createChatTools,
+  visibleDatasetResult,
+  type Writer,
+  type ChatUIMessage,
+} from "./tools.js";
 
 const STREAM_ERROR = "Não foi possível gerar a resposta. Tente novamente.";
 const logger = createServiceLogger("web");
@@ -180,7 +186,11 @@ async function reformulate(
     false,
   );
   if (ids.length === 0)
-    writer.write({ type: "data-catalog", id: "1", data: { title: "Análise", result: issue } });
+    writer.write({
+      type: "data-catalog",
+      id: "1",
+      data: { title: "Análise", result: visibleDatasetResult(issue) },
+    });
 }
 
 // Only names already in the model listing. No validation feedback from private rows.

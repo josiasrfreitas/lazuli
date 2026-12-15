@@ -523,7 +523,10 @@ void it("ends a second structural rejection with the closed reason and no presen
     systemAdminContext(),
     chatRequest({ question: QUESTION }),
   );
-  assert.match(await response.text(), /Agrupamento indisponível/u);
+  const body = await response.text();
+  assert.match(body, /Agrupamento indisponível nesta consulta\. Tente agrupar de outra forma/u);
+  assert.doesNotMatch(body, /turma\.professor|turma\.inexistente/u);
+  assert.match(JSON.stringify(model.doStreamCalls[1]), /turma\.professor/u);
   assert.equal(model.doStreamCalls.length, 2);
   assert.equal(store.records.at(-1)?.toolCalls.length, 2);
 });
