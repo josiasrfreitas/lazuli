@@ -4,7 +4,8 @@ import type { Row } from "../catalog/definition.js";
 
 import { dateToTimeString } from "./time.js";
 import { classLabels } from "../catalog/class-labels.js";
-const labelFields = {
+/** What `structuralClassName` needs of a class. */
+export const labelFields = {
   id: true,
   portalClassName: true,
   scheduleType: true,

@@ -634,21 +634,6 @@
   white-space: nowrap;
 }
 
-.loading {
-  display: grid;
-  gap: 1rem;
-}
-
-.loadingCard {
-  display: grid;
-  align-content: start;
-  gap: 1rem;
-  padding: 1.25rem;
-  height: 13rem;
-  border-radius: var(--radius-lg);
-  background: var(--card);
-}
-
 @media (prefers-reduced-motion: reduce) {
   .card {
     transition: none;

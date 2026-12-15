@@ -29,6 +29,7 @@ import {
   useStudentsFilters,
   useStudentsList,
   type StudentsFilters,
+  PENDING_REENROLLMENT_PARAM,
 } from "./logic";
 import { studentFilterOptionResult } from "./filter-options";
 import { pendingLayout, studentPendingKindsFor, withoutFinanceColumn } from "./pending-columns";
@@ -147,6 +148,15 @@ function registrationFilterFields(filters: StudentsFilters, finance: boolean): T
           ...(ids.length > 1 ? {} : { pendingMatch: null }),
         }),
       onClear: () => filters.setFilters({ pending: null, pendingMatch: null }),
+    },
+    {
+      id: "reenrollment",
+      label: copyPt.reEnrollment,
+      kind: "options",
+      options: [{ id: PENDING_REENROLLMENT_PARAM, label: copyPt.blocksPendingAnswer }],
+      selected: filters.pendingReenrollment ? [PENDING_REENROLLMENT_PARAM] : [],
+      onChange: (ids) => filters.setFilters({ reenrollment: ids.at(-1) ?? null }),
+      onClear: () => filters.setFilters({ reenrollment: null }),
     },
     {
       id: "scheduleType",
@@ -272,6 +282,7 @@ export function StudentsControls({
             teacherIds: null,
             registeredFrom: null,
             registeredTo: null,
+            reenrollment: null,
           })
         }
       />
@@ -342,7 +353,8 @@ function hasStudentFilters(filters: ReturnType<typeof useStudentsFilters>): bool
     filters.classIds.length > 0 ||
     filters.teacherIds.length > 0 ||
     filters.registeredFrom ||
-    filters.registeredTo,
+    filters.registeredTo ||
+    filters.pendingReenrollment,
   );
 }
 

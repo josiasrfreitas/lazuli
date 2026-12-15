@@ -1,17 +1,23 @@
 import type { AnalyticsModule } from "./modules";
 
 /*
- * The address of a module inside the Analytics page (or the Início that holds it): `modulo` names
- * it, and the module keeps its own parameters, the subject (`secao`), the semester (`periodo`),
- * the year (`ano`) and the demonstration (`demo`). The first three are remembered per module, so
- * returning to a module, or opening Analytics from the menu, brings back where the person was.
+ * The address of a section inside the Analytics page (or the Início that holds it): `modulo` names
+ * it and `meses` is the period of its charts. The period is remembered per section, so returning to
+ * one, or opening Analytics from the menu, brings back where the person was.
  */
 
-export const REMEMBERED_PARAMS = ["secao", "periodo", "ano"] as const;
+export const REMEMBERED_PARAMS = ["meses"] as const;
 type RememberedParam = (typeof REMEMBERED_PARAMS)[number];
 export type ModuleParams = { [Key in RememberedParam]?: string | undefined };
 
-export const MODULE_PARAMS: readonly string[] = [...REMEMBERED_PARAMS, "demo"];
+/** Every parameter that belongs to a section, with those the former modules had. */
+export const MODULE_PARAMS: readonly string[] = [
+  ...REMEMBERED_PARAMS,
+  "secao",
+  "periodo",
+  "ano",
+  "demo",
+];
 
 /** The remembered parameters present in an address. */
 export function moduleParams(search: Pick<URLSearchParams, "get">): ModuleParams {
@@ -75,9 +81,9 @@ type Memory = {
 const isEmpty = (params: ModuleParams | undefined): boolean =>
   Object.keys(params ?? {}).length === 0;
 
-/** Analytics opened with none of the module's parameters, outside the demonstration. */
+/** Analytics opened with none of the section's parameters. */
 function restores({ search, saved, first }: Memory): boolean {
-  return first && search.get("demo") === null && isEmpty(moduleParams(search)) && !isEmpty(saved);
+  return first && isEmpty(moduleParams(search)) && !isEmpty(saved);
 }
 
 /**
@@ -100,8 +106,6 @@ export function memoryStep(memory: Memory): {
   if (requested && requested !== module)
     return { replace: addressFor(href, { module }), remember: null };
   const params = moduleParams(search);
-  // The demonstration's semesters are not the school's: its address is never remembered.
-  const demo = search.get("demo") !== null;
-  const changed = remembered !== module || (!demo && !sameParams(params, saved));
-  return { replace: null, remember: changed ? (demo ? (saved ?? {}) : params) : null };
+  const changed = remembered !== module || !sameParams(params, saved);
+  return { replace: null, remember: changed ? params : null };
 }

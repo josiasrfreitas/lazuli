@@ -50,7 +50,8 @@ const classInclude = {
 
 type ClassBase = Prisma.ClassGetPayload<{ include: typeof classInclude }>;
 type Page<Row> = { rows: Row[]; page: number; pageSize: number; pageCount: number; total: number };
-function currentEnrollmentWhere(today: Date): Prisma.EnrollmentWhereInput {
+/** Who takes a seat today, in the list of classes and in every count of free seats. */
+export function currentEnrollmentWhere(today: Date): Prisma.EnrollmentWhereInput {
   return {
     deletedAt: null,
     entryDate: { lte: today },

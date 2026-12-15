@@ -27,6 +27,7 @@ type InstallmentOrigin = (typeof orderKindSchema.options)[number];
 
 export type InstallmentParams = {
   studentId?: string | null;
+  payerId?: string | null;
   status: string | null;
   search: string | null;
   situations: string | null;
@@ -48,11 +49,13 @@ export type InstallmentFilterPatch = Partial<
     | "amountFrom"
     | "amountTo"
     | "studentId"
+    | "payerId"
   >
 >;
 
 export type InstallmentFilters = {
   studentId?: string;
+  payerId?: string;
   status: "vencidas" | null;
   search: string;
   situations: InstallmentStatus[];
@@ -68,6 +71,7 @@ export type InstallmentFilters = {
 export function hasInstallmentFilters(filters: InstallmentFilters): boolean {
   return Boolean(
     filters.studentId ||
+    filters.payerId ||
     filters.search ||
     filters.status ||
     filters.situations.length > 0 ||
@@ -118,6 +122,7 @@ export function normalizeFilters(
   const amountRange = orderedRange({ from: amountFrom, to: amountTo, compareValue: Number });
   return {
     ...(params.studentId ? { studentId: params.studentId } : {}),
+    ...(params.payerId ? { payerId: params.payerId } : {}),
     status: params.status === "vencidas" ? "vencidas" : null,
     search: (params.search ?? "").slice(0, SEARCH_MAX_LENGTH),
     situations: normalizedSituations(params.status, situations),
@@ -207,6 +212,7 @@ export function queryInput(filters: InstallmentFilters): FinanceInstallmentsInpu
   const grouped = filters.status === "vencidas" || filters.situations.length > 0;
   return {
     ...(filters.studentId ? { studentId: filters.studentId } : {}),
+    ...(filters.payerId ? { payerId: filters.payerId } : {}),
     view: installmentView(filters, grouped),
     page: filters.page,
     pageSize: grouped ? FINANCE_OVERDUE_PAYERS_PAGE_SIZE : filters.pageSize,

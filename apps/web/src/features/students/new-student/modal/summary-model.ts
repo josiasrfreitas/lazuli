@@ -44,7 +44,7 @@ export function payerName(fields: ContractFields): string {
 export function monthsText(fields: ContractFields): string {
   const months = durationFromDates(fields);
   if (!Number.isInteger(months) || months < 1) return "";
-  return months === 1 ? "1 mês" : formatMessage(copyPt.formatMonths, months);
+  return months === 1 ? "1 mês" : formatMessage(copyPt.blocksMonths, months);
 }
 
 function termText({ firstDueDate, endsOn }: ContractFields): string {

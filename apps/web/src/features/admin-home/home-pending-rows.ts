@@ -1,25 +1,5 @@
 import { formatMessage } from "../../i18n/format-message";
 import copyPt from "../../i18n/pt";
-import {
-  BookOpen,
-  CalendarClock,
-  CalendarX2,
-  CircleDollarSign,
-  ClipboardList,
-  DoorOpen,
-  FilePen,
-  GraduationCap,
-  MessageSquareWarning,
-  NotebookPen,
-  Paperclip,
-  Radar,
-  RefreshCw,
-  TrendingDown,
-  UserRoundPlus,
-  UserRoundSearch,
-  UserRoundX,
-  type LucideIcon,
-} from "lucide-react";
 import type { RouterOutputs } from "@lazuli/api";
 import { formatBRLFromCents } from "~/lib/format";
 import {
@@ -37,12 +17,9 @@ import type { HomeGroup, HomeItem } from "./home-parts";
 import { departureDayLabel } from "./home-work-model";
 
 /**
- * Pure pieces of the home Pendências block: the group catalog (title, icon, area, destination)
- * and the mapping of every API record onto one calm case line.
+ * Pure pieces of the Início's Pendências: the group catalog (title and destination) and the
+ * mapping of every API record onto one calm case line.
  */
-
-/** Identity colour of a group: what the work is about, never how urgent it is. */
-export type PendingArea = "finance" | "pedagogical" | "registration" | "lessons" | "appointments";
 
 export type PendingGroupId =
   | "overdue"
@@ -72,38 +49,24 @@ export type PendingRow = {
   tone: UrgencyTier;
   detail?: string;
   amount?: string;
-  /** Short labels shown as chips in place of the fact, e.g. the missing attachments. */
-  chips?: string[];
 };
 
 export type PendingGroupMeta = {
   id: PendingGroupId;
   title: string;
-  icon: LucideIcon;
-  area: PendingArea;
-  noun: readonly [string, string];
-  destination: { href: string; label: string };
-  /** Short words for each tier of this group, used by the filter chips. */
-  tierLabels: Partial<Record<UrgencyTier, string>>;
-  empty: string;
+  /**
+   * A page that lists exactly these cases, and as many. Most queues have none: the students list
+   * shows a student once however many cases they have, and knows nothing of teachers or classes.
+   */
+  destination?: { href: string; label: string };
 };
 
 type OverdueContract = RouterOutputs["dashboard"]["overdueContracts"][number];
 type Lesson = RouterOutputs["dashboard"]["pendingLessonPage"]["lessons"][number];
-export type FormationPlan = RouterOutputs["semesterOrganization"]["detail"]["plans"][number];
+type FormationPlan = RouterOutputs["semesterOrganization"]["detail"]["plans"][number];
 
 const DAY_MS = 86_400_000;
-const FOURTEEN_DAYS_OR_MORE = copyPt.value14DaysAgo;
-const SEVEN_TO_THIRTEEN_DAYS = copyPt.value713DaysAgo;
-const FORTY_FIVE_PLUS_DAYS = copyPt.value45DaysAgo;
-const TWENTY_ONE_TO_FORTY_FOUR_DAYS = copyPt.value2144DaysAgo;
-const SEVEN_TO_TWENTY_DAYS = copyPt.value720DaysAgo;
-const RECORD_TIERS = {
-  critical: FOURTEEN_DAYS_OR_MORE,
-  attention: SEVEN_TO_THIRTEEN_DAYS,
-  info: copyPt.upTo6DaysAgo,
-};
-const students = (filter: string, label: string): PendingGroupMeta["destination"] => ({
+const students = (filter: string, label: string): { href: string; label: string } => ({
   href: `/alunos?pendencias=${filter}`,
   label,
 });
@@ -113,213 +76,86 @@ export const PENDING_GROUPS: readonly PendingGroupMeta[] = [
   {
     id: "overdue",
     title: copyPt.overdueInstallments2,
-    icon: CircleDollarSign,
-    area: "finance",
-    noun: ["contrato", "contratos"],
-    destination: students("overdue", copyPt.studentsWithLateInstallments),
-    tierLabels: {
-      critical: copyPt.value90PlusDays,
-      attention: copyPt.value3089Days,
-      info: copyPt.upTo29Days,
-    },
-    empty: copyPt.noLateInstallments,
   },
   {
     id: "occurrences",
     title: copyPt.pendingIncidents,
-    icon: MessageSquareWarning,
-    area: "pedagogical",
-    noun: [copyPt.incident2, copyPt.incidents2],
-    destination: students("occurrences", copyPt.studentsWithOutstandingIncidents),
-    tierLabels: {
-      critical: copyPt.open7Days,
-      attention: copyPt.inFollowUpFor30Days,
-      info: copyPt.toBeTreatedOrMonitored,
-    },
-    empty: copyPt.noPendingIncidents,
   },
   {
     id: "health",
     title: copyPt.lowScore,
-    icon: TrendingDown,
-    area: "pedagogical",
-    noun: ["aluno", "alunos"],
     destination: students("health", copyPt.studentsWithLowScore),
-    tierLabels: { critical: copyPt.below50, info: copyPt.between50And69OrUnderObservation },
-    empty: copyPt.noStudentWithALowScore,
   },
   {
     id: "coverage",
     title: copyPt.classesWithoutATeacher,
-    icon: UserRoundX,
-    area: "lessons",
-    noun: [copyPt.exitTeacher, copyPt.exitTeachers],
-    destination: { href: "/turmas", label: copyPt.classes2 },
-    tierLabels: {
-      critical: copyPt.exitAlreadyOccurred,
-      attention: copyPt.exitInUpTo14DaysOrWithoutTeacher,
-      info: copyPt.outputChecked,
-    },
-    empty: copyPt.noClassWithoutATeacher,
   },
   {
     id: "formation",
     title: copyPt.classesAtRisk,
-    icon: Radar,
-    area: "lessons",
-    noun: ["turma", "turmas"],
-    destination: { href: "/turmas/formacao", label: copyPt.classFormation },
-    tierLabels: { info: copyPt.belowMinimum },
-    empty: copyPt.noGangsAtRisk,
   },
   {
     id: "planning",
     title: copyPt.planningToReview2,
-    icon: ClipboardList,
-    area: "lessons",
-    noun: [copyPt.pendingItem2, copyPt.pendingItems2],
-    destination: { href: "/turmas", label: copyPt.classes2 },
-    tierLabels: { info: copyPt.reviewing2 },
-    empty: copyPt.noPlanningOutsideTheSchoolPeriodOrWithoutSchedule,
   },
   {
     id: "lessons",
     title: copyPt.lessonsWithoutRegistration,
-    icon: NotebookPen,
-    area: "lessons",
-    noun: ["aula", "aulas"],
-    destination: { href: "/aulas", label: copyPt.scheduleOfLessons },
-    tierLabels: RECORD_TIERS,
-    empty: copyPt.noLessonsWithoutRegistration,
   },
   {
     id: "appointments",
     title: copyPt.unrecordedServices,
-    icon: CalendarClock,
-    area: "appointments",
-    noun: ["atendimento", "atendimentos"],
-    destination: students("appointments", copyPt.studentsWithUnregisteredAppointment),
-    tierLabels: RECORD_TIERS,
-    empty: copyPt.noAppointmentToFinalize,
   },
   {
     id: "renewals",
     title: copyPt.contractsToBeRenewed,
-    icon: RefreshCw,
-    area: "finance",
-    noun: ["contrato", "contratos"],
-    destination: students("renewals", copyPt.studentsWithContractsToBeRenewed),
-    tierLabels: { attention: copyPt.inUpTo7Days, info: copyPt.in830Days },
-    empty: copyPt.noContractsAreDueRenewalNext60Days,
   },
   {
     id: "contract",
     title: copyPt.contractsToCreate,
-    icon: FilePen,
-    area: "finance",
-    noun: ["aluno", "alunos"],
     destination: students("contract", copyPt.studentsWithoutAContract2),
-    tierLabels: {
-      critical: FOURTEEN_DAYS_OR_MORE,
-      attention: SEVEN_TO_THIRTEEN_DAYS,
-      info: copyPt.value36DaysAgo,
-    },
-    empty: copyPt.noStudentWithoutAContract,
   },
   {
     id: "materials",
     title: copyPt.nextBooksToPurchase,
-    icon: BookOpen,
-    area: "finance",
-    noun: ["aluno", "alunos"],
     destination: students("materials", copyPt.studentsWithBookToAcquire),
-    tierLabels: {},
-    empty: copyPt.noBooksToAcquire,
   },
   {
     id: "class",
     title: copyPt.studentsWithoutAClass,
-    icon: UserRoundPlus,
-    area: "registration",
-    noun: ["aluno", "alunos"],
-    destination: students("class", copyPt.studentsWithoutAClass2),
-    tierLabels: {
-      critical: FORTY_FIVE_PLUS_DAYS,
-      attention: TWENTY_ONE_TO_FORTY_FOUR_DAYS,
-      info: SEVEN_TO_TWENTY_DAYS,
-    },
-    empty: copyPt.noStudentsWaitingForFirstClass,
   },
   {
     id: "documents",
     title: copyPt.incompleteRegistrationAttachments,
-    icon: Paperclip,
-    area: "registration",
-    noun: ["aluno", "alunos"],
     destination: students("documents", copyPt.studentsWithIncompleteAttachments),
-    tierLabels: { info: copyPt.attachmentsToBeCompleted },
-    empty: copyPt.noStudentWithOutstandingAttachments,
   },
   {
     id: "nextClass",
     title: copyPt.noClassNextSemester,
-    icon: CalendarX2,
-    area: "registration",
-    // One case per placement: a student can wait in two tracks or periods at once.
-    noun: [copyPt.referral, copyPt.referrals],
-    destination: students("nextClass", copyPt.studentsWithoutAClassNextSemester),
-    tierLabels: {
-      critical: FORTY_FIVE_PLUS_DAYS,
-      attention: TWENTY_ONE_TO_FORTY_FOUR_DAYS,
-      info: SEVEN_TO_TWENTY_DAYS,
-    },
-    empty: copyPt.noStudentsWithoutAClassNextSemester,
   },
   {
     id: "semester",
     title: copyPt.classEntriesUnconfirmed,
-    icon: DoorOpen,
-    area: "registration",
-    noun: ["aluno", "alunos"],
-    destination: students("semester", copyPt.studentsWithUnconfirmedEntry),
-    tierLabels: {},
-    empty: copyPt.noUnconfirmedEntry,
   },
   {
     id: "placement",
     title: copyPt.pendingLevels,
-    icon: GraduationCap,
-    area: "registration",
-    noun: ["nivelamento", "nivelamentos"],
-    destination: students("placement", copyPt.studentsWithPendingPlacementTest),
-    tierLabels: {},
-    empty: copyPt.noPlacementTestPending,
   },
   {
     id: "allocation",
     title: copyPt.interestedInWaitingClass,
-    icon: UserRoundSearch,
-    area: "registration",
-    noun: ["interessado", "interessados"],
-    destination: students("allocation", copyPt.studentsAwaitingAllocation),
-    tierLabels: {
-      critical: FORTY_FIVE_PLUS_DAYS,
-      attention: TWENTY_ONE_TO_FORTY_FOUR_DAYS,
-      info: SEVEN_TO_TWENTY_DAYS,
-    },
-    empty: copyPt.noInterestedPartyWaiting,
   },
 ];
 
-export const plural = (count: number, [one, many]: readonly [string, string]): string =>
+const plural = (count: number, [one, many]: readonly [string, string]): string =>
   `${count.toLocaleString("pt-BR")} ${count === 1 ? one : many}`;
 const days = (count: number): string => plural(count, ["dia", "dias"]);
 const since = (count: number): string =>
   count <= 0 ? copyPt.sinceToday : formatMessage(copyPt.formatAgo, days(count));
 const shortDate = (date: string): string => date.split("-").toReversed().slice(0, 2).join("/");
-export const money = (cents: number): string => formatBRLFromCents(cents);
+const money = (cents: number): string => formatBRLFromCents(cents);
 
-export function daysBetween(from: string, to: string): number {
+function daysBetween(from: string, to: string): number {
   return Math.round((Date.parse(`${to}T12:00:00Z`) - Date.parse(`${from}T12:00:00Z`)) / DAY_MS);
 }
 
@@ -469,7 +305,6 @@ function documentRow({ item }: RowInput): PendingRow {
     fact: formatMessage(copyPt.formatNo, plural(missing.length, ["anexo", "anexos"])),
     tone: documentsTone(missing.length),
     detail: `Faltam: ${missing.map((kind) => DOCUMENT_LABELS[kind]).join(", ")}`,
-    chips: missing.map((kind) => DOCUMENT_LABELS[kind]),
   };
 }
 
@@ -583,129 +418,4 @@ export function formationRow(
     tone: "info",
     detail: copyPt.studentsExpectedBelowTheMinimum,
   };
-}
-
-/** Worst lesson tier from the home preview: recent lessons plus the oldest older one. */
-export function lessonPreviewTiers(group: HomeGroup | undefined, today: string): UrgencyTier[] {
-  if (!group) return [];
-  const items = [...group.items, ...(group.historyItem ? [group.historyItem] : [])];
-  return items.flatMap((item) =>
-    item.date ? [tier(Math.max(0, daysBetween(item.date, today)), URGENCY_LIMITS.lessons)] : [],
-  );
-}
-
-/** Overdue tiers before the contracts load, from the receivables aging buckets (≤30, ≤60, ≤90, >90). */
-export function agingTier(aging: readonly { count: number }[]): UrgencyTier {
-  const counts = aging.map((bucket) => bucket.count);
-  if ((counts[3] ?? 0) > 0) return "critical";
-  if (counts.slice(1).some((count) => count > 0)) return "attention";
-  return (counts[0] ?? 0) > 0 ? "info" : "calm";
-}
-
-/** One terse, muted line under a group's title; a part with `tone` is an urgent fact. */
-export type PendingSubtitle = Array<{ text: string; tone?: UrgencyTier }>;
-
-const URGENT = new Set<UrgencyTier>(["critical", "attention"]);
-const part = (text: string, tone?: UrgencyTier): PendingSubtitle[number] =>
-  tone && URGENT.has(tone) ? { text, tone } : { text };
-const shortMonth = new Intl.DateTimeFormat("pt-BR", {
-  day: "2-digit",
-  month: "short",
-  timeZone: "UTC",
-});
-const dayMonth = (date: string): string =>
-  shortMonth
-    .format(new Date(`${date}T12:00:00Z`))
-    .replace(" de ", " ")
-    .replace(".", "");
-const ageOf = (date: string | null | undefined, today: string): number =>
-  date ? Math.max(0, daysBetween(date, today)) : 0;
-
-/** Static lines where the preview order cannot support a "worst" or "oldest" claim. */
-const STATIC_SUBTITLES: Partial<Record<HomeGroup["kind"], string>> = {
-  documents: copyPt.attachmentsToTheRegisterToBeCompleted,
-  materials: copyPt.endOfStage,
-  placement: copyPt.pendingApplicationOrCorrection,
-  planning: copyPt.itemsOutsideThePeriodOrScheduleMissing,
-};
-
-/**
- * The single most actionable fact the home data supports. Server order makes the first preview
- * item the oldest (or lowest score, or soonest end) for the queues used here.
- */
-type SubtitleInput = { group: HomeGroup; first: HomeItem; row: PendingRow; age: string };
-const oldestFact = ({ row }: SubtitleInput): PendingSubtitle => [
-  part(formatMessage(copyPt.formatOldest2, row.fact.toLowerCase()), row.tone),
-];
-const SUBTITLES: Partial<Record<HomeGroup["kind"], (input: SubtitleInput) => PendingSubtitle>> = {
-  health: ({ row }) => [
-    part(
-      formatMessage(copyPt.formatLowestScore, /\d+/u.exec(row.fact)?.[0] ?? "").trim(),
-      row.tone,
-    ),
-  ],
-  occurrences: ({ row, age }) => [part(formatMessage(copyPt.formatOldest, age), row.tone)],
-  appointments: oldestFact,
-  students: oldestFact,
-  contracts: oldestFact,
-  allocation: oldestFact,
-  nextClass: ({ row, age }) => [part(formatMessage(copyPt.formatOldest2, age), row.tone)],
-  renewals: ({ row }) => [
-    part(
-      formatMessage(copyPt.formatNextEndDate, row.fact.toLowerCase().replace("termina ", "")),
-      row.tone,
-    ),
-  ],
-  semester: ({ group, first }) => [
-    part(
-      first.date ? formatMessage(copyPt.formatFirstEntry, dayMonth(first.date)) : group.description,
-    ),
-  ],
-  coverage: ({ row }) => [
-    part(formatMessage(copyPt.formatDeparture, row.fact.toLowerCase()), row.tone),
-  ],
-};
-
-export function groupSubtitle(group: HomeGroup, today: string): PendingSubtitle {
-  const fixed = STATIC_SUBTITLES[group.kind];
-  if (fixed) return [part(fixed)];
-  const first = (group.kind === "appointments" ? group.historyItem : undefined) ?? group.items[0];
-  const row = first ? homeItemRow(group.kind, { item: first, today }) : null;
-  const subtitle = SUBTITLES[group.kind];
-  if (!first || !row || !subtitle) return [part(group.description)];
-  return subtitle({ group, first, row, age: since(ageOf(first.date, today)).toLowerCase() });
-}
-
-/** "3 docentes · mais antiga há 35 dias", from the summaries and the oldest preview lesson. */
-export function lessonSubtitle({
-  teachers,
-  group,
-  today,
-}: {
-  teachers: number;
-  group: HomeGroup | undefined;
-  today: string;
-}): PendingSubtitle {
-  const oldest = group?.historyItem?.date ?? group?.items[0]?.date;
-  const people = part(plural(teachers, ["docente", "docentes"]));
-  if (!oldest) return [people];
-  const age = ageOf(oldest, today);
-  return [
-    people,
-    part(
-      formatMessage(copyPt.formatOldest3, since(age).toLowerCase()),
-      tier(age, URGENCY_LIMITS.lessons),
-    ),
-  ];
-}
-
-/** "R$ 40.700,00 · 7 há 90+ dias" once the contracts are in; the amount alone before. */
-export function overdueSubtitle(amount: string, rows: PendingRow[] | null): PendingSubtitle {
-  const critical = rows?.filter((row) => row.tone === "critical").length ?? 0;
-  return critical > 0
-    ? [
-        part(amount),
-        part(formatMessage(copyPt.formatFor90Days, critical.toLocaleString("pt-BR")), "critical"),
-      ]
-    : [part(amount)];
 }

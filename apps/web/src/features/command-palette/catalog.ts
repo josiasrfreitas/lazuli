@@ -16,7 +16,9 @@ const ALIASES: Record<string, string[]> = {
   "/aulas": ["aula", "calendario", "atendimentos", "agenda", "horarios"],
   "/turmas/formacao": ["organizar semestre", "alocacao"],
   "/analytics": ["indicadores", "graficos", "relatorios"],
-  "/analytics?modulo=pedagogico": ["pedagogico", "permanencia", "espera", "ppt", "indicadores"],
+  "/analytics?modulo=alunos": ["permanencia", "idades", "evolucao de alunos"],
+  "/analytics?modulo=turmas": ["espera", "ppt", "vagas", "lotacao"],
+  "/analytics?modulo=aula": ["pedagogico", "presenca", "chamada", "frequencia"],
   "/analytics?modulo=financeiro": [
     "financeiro",
     "financas",
@@ -26,7 +28,7 @@ const ALIASES: Record<string, string[]> = {
     "caixa",
     "cobranca",
   ],
-  "/analytics?modulo=comercial": ["comercial", "leads", "conversao", "fechamentos", "matriculas"],
+  "/analytics?modulo=captacao": ["comercial", "leads", "conversao", "origem"],
   "/recebiveis": [
     "receber",
     "pagamentos",

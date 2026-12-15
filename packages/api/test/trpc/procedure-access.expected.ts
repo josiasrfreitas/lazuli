@@ -245,6 +245,7 @@ students.setStatus                           mutation  -     yes           yes  
 classes.generation                           query     -     yes           yes    yes          yes        -        -                    -
 classes.sessions                             query     -     yes           yes    yes          yes        -        -                    -
 classes.list                                 query     -     yes           yes    yes          yes        -        -                    -
+classes.openSeats                            query     -     yes           yes    yes          yes        -        -                    -
 classes.byId                                 query     -     yes           yes    yes          yes        -        -                    -
 classes.rosterAverages                       query     -     yes           yes    yes          yes        -        -                    -
 classes.roster                               query     -     yes           yes    yes          yes        -        -                    -
@@ -466,6 +467,7 @@ dashboard.pedagogicalIndicators              query     -     yes           yes  
 dashboard.overdueStudents                    query     -     yes           yes    yes          -          -        -                    contracts-receivables
 dashboard.weeklyAttendance                   query     -     yes           yes    yes          yes        -        -                    -
 dashboard.classTickets                       query     -     yes           yes    -            -          -        -                    revenue-totals
+dashboard.leadOrigins                        query     -     yes           yes    yes          yes        -        -                    -
 dashboard.leadPerformance                    query     -     yes           yes    yes          yes        -        -                    -
 dashboard.enrollmentProduction               query     -     yes           yes    yes          yes        -        -                    -
 dashboard.schoolRetention                    query     -     yes           yes    yes          yes        -        -                    -
@@ -475,6 +477,7 @@ dashboard.placementDemand                    query     -     yes           yes  
 dashboard.reenrollment                       query     -     yes           yes    yes          yes        -        -                    -
 dashboard.activeStudents                     query     -     yes           yes    yes          yes        -        -                    -
 dashboard.home                               query     -     yes           yes    yes          yes        -        capability-part      contracts-receivables
+dashboard.studentAges                        query     -     yes           yes    yes          yes        -        -                    -
 dashboard.activeStudentCount                 query     -     yes           yes    yes          yes        -        -                    -
 dashboard.pendingWork                        query     -     yes           yes    yes          yes        -        capability-part      contracts-receivables,revenue-totals,teacher-performance
 dashboard.pending                            query     -     yes           yes    yes          yes        -        capability-part      contracts-receivables

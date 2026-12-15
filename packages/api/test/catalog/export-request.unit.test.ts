@@ -5,6 +5,8 @@ import { createCaller } from "@lazuli/api";
 import { tableExportPayloadSchema } from "@lazuli/job-contracts";
 import { staff, unreachableDatabase } from "../support/catalog-probes.js";
 import { pendingItem, sessionFor } from "../support/catalog-fixtures.js";
+import { generateCatalogExport } from "../../src/catalog/generate.js";
+import { recordingReads } from "../support/catalog-reads.js";
 import { planExport } from "../../src/catalog/export.js";
 
 const request = {
@@ -198,4 +200,69 @@ void test("combines distinct item, export, filter and column classes", () => {
     "teacher-performance",
     "contracts-receivables",
   ]);
+});
+
+function installment(id: string, cents: number): object {
+  return {
+    payer: { id, name: id === "top" ? "Maior" : "Homônimo" },
+    beneficiaries: [],
+    dueDate: "2026-11-03",
+    ledger: { overdueDays: 40, collectibleRemainingCents: cents },
+  };
+}
+
+void test("Quem mais deve ranks payer IDs before limiting and keeps every installment", async () => {
+  const rows = Array.from({ length: 1000 }, (_value, index) => installment(String(index), 10000));
+  rows.push(installment("top", 9000), installment("top", 9000));
+  const { reads } = recordingReads({ "finance.overdueList": () => ({ rows }) });
+  const session = sessionFor("ADMIN", { client: "app", reads });
+  const report = {
+    key: "parcelas_vencidas",
+    title: "Quem mais deve",
+    chart: null,
+    input: {},
+    topPayers: 5,
+  };
+  const ordinary = await generateCatalogExport(session, {
+    key: report.key,
+    title: report.title,
+    chart: null,
+    input: { sort: { column: "saldo", direction: "desc" } },
+  });
+  assert.equal(ordinary.rows.length, 1000);
+  assert.ok(ordinary.rows.every((row) => row.saldo === 100));
+  const data = await generateCatalogExport(session, report);
+  assert.deepEqual(data.writtenCapabilities, ordinary.writtenCapabilities);
+  assert.equal(data.rows.length, 6);
+  assert.deepEqual(
+    data.rows.map(({ pagador, saldo }) => [pagador, saldo]),
+    [["Maior", 90], ["Maior", 90], ...Array.from({ length: 4 }, () => ["Homônimo", 100])],
+  );
+  assert.deepEqual(data.filters, []);
+  rows.push(...Array.from({ length: 1000 }, () => installment("top", 100)));
+  const large = await generateCatalogExport(session, report);
+  assert.equal(large.rows.length, 1006);
+});
+
+void test("Quem mais deve breaks fifth-place ties by payer ID in either input order", async () => {
+  const input = [
+    ...Array.from({ length: 4 }, (_value, index) => installment(String(index), 20000)),
+    installment("a", 5000),
+    installment("a", 5000),
+    installment("b", 10000),
+  ];
+  for (const rows of [input, input.toReversed()]) {
+    const { reads } = recordingReads({ "finance.overdueList": () => ({ rows }) });
+    const session = sessionFor("ADMIN", { client: "app", reads });
+    const data = await generateCatalogExport(session, {
+      key: "parcelas_vencidas",
+      title: "Quem mais deve",
+      chart: null,
+      topPayers: 5,
+    });
+    assert.deepEqual(
+      data.rows.slice(4).map((row) => row.saldo),
+      [50, 50],
+    );
+  }
 });

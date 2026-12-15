@@ -109,7 +109,7 @@ export function useHomePreferences({
     },
     () => null,
   );
-  const defaults = useMemo(() => defaultPreferences(role), [role]);
+  const defaults = useMemo(() => defaultPreferences(), []);
   const stored = useMemo(() => (raw === null ? null : parsePreferences(raw, role)), [raw, role]);
   const preferences = stored ?? defaults;
   const update = useCallback(

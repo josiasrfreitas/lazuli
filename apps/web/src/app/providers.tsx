@@ -17,15 +17,27 @@ import { createTRPCClient, trpc } from "~/lib/trpc";
 
 const STALE_TIME_MILLISECONDS = 30_000;
 
+const HOME_KEPT_MILLISECONDS = 3_600_000;
+/** What the Início and Analytics read. */
+const HOME_READS = [
+  [["dashboard"]],
+  [["finance", "moneySeries"]],
+  [["finance", "analytics"]],
+] as const;
+
+function createQueryClient(): QueryClient {
+  const client = new QueryClient({
+    defaultOptions: {
+      queries: { staleTime: STALE_TIME_MILLISECONDS, refetchOnWindowFocus: false },
+    },
+  });
+  // Coming back to the Início shows the last numbers at once, refreshed quietly behind them.
+  for (const key of HOME_READS) client.setQueryDefaults(key, { gcTime: HOME_KEPT_MILLISECONDS });
+  return client;
+}
+
 export function Providers({ children }: { children: ReactNode }): ReactNode {
-  const [queryClient] = useState(
-    () =>
-      new QueryClient({
-        defaultOptions: {
-          queries: { staleTime: STALE_TIME_MILLISECONDS, refetchOnWindowFocus: false },
-        },
-      }),
-  );
+  const [queryClient] = useState(createQueryClient);
   const [trpcClient] = useState(() => createTRPCClient());
 
   return (

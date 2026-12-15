@@ -25,6 +25,8 @@ export type SelectTriggerProps = SelectPrimitive.Trigger.Props & {
   /** Marks the control invalid and exposes its state to assistive technologies. */
   invalid?: boolean;
   size?: SelectSize;
+  /** `quiet` drops the field's frame and fits the value, for a choice inside another control. */
+  variant?: "field" | "quiet";
 };
 
 export function SelectTrigger({
@@ -32,6 +34,7 @@ export function SelectTrigger({
   className,
   invalid = false,
   size = "md",
+  variant = "field",
   ...props
 }: SelectTriggerProps): ReactElement {
   return (
@@ -51,6 +54,8 @@ export function SelectTrigger({
           size === "sm" && "h-control-sm rounded-sm px-3",
           size === "md" && "h-control-md rounded-md px-3",
           size === "lg" && "h-control-lg rounded-lg px-4",
+          variant === "quiet" &&
+            "w-auto gap-1 border-transparent bg-transparent px-2 text-muted-foreground transition-[background-color,color,border-color,box-shadow] hover:bg-accent hover:text-foreground data-popup-open:bg-accent data-popup-open:text-foreground",
         ],
         className,
       )}

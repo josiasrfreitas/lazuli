@@ -566,6 +566,41 @@ void it("uses distinct staff labels in the teacher options and unfiltered compar
   );
 });
 
+void it("counts the leads of the last ninety days by origin, as the list they open", async () => {
+  const lead = (suffix: string, createdAt: string): Promise<{ id: string }> =>
+    db.admissionCandidate.create({
+      data: {
+        fullName: `${TEST_PREFIX}${suffix}`,
+        recordedById: ADMIN.id,
+        source: "INSTAGRAM",
+        email: "lead@example.test",
+        createdAt: new Date(createdAt),
+      },
+    });
+  const before = await dashboard.leadOrigins();
+  const admissions = caller(ADMIN, now).admissions;
+  const total = async (): Promise<number> => {
+    const list = await admissions.list({ statuses: [], arrivedFrom: before.from });
+    return list.total;
+  };
+  const listed = await total();
+  // The window opens at midnight in São Paulo, three hours after midnight UTC.
+  const rows = await Promise.all([
+    lead("Lead outside", "2084-10-11T02:59:00Z"),
+    lead("Lead first day", "2084-10-11T03:00:00Z"),
+  ]);
+  try {
+    const counted = await dashboard.leadOrigins();
+    const of = (result: typeof before): number =>
+      result.origins.find((row) => row.source === "INSTAGRAM")?.leads ?? 0;
+    assert.deepEqual([before.from, before.through], ["2084-10-11", "2085-01-08"]);
+    assert.equal(of(counted) - of(before), 1);
+    assert.equal((await total()) - listed, 1);
+  } finally {
+    await db.admissionCandidate.deleteMany({ where: { id: { in: rows.map((row) => row.id) } } });
+  }
+});
+
 void it("counts direct PPT enrollment at its entry stage separately from the live queue", async () => {
   const personal = await db.class.findFirstOrThrow({
     where: { internalCode: TEST_PREFIX + "PPT" },

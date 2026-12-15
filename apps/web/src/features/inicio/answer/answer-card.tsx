@@ -19,6 +19,7 @@ import {
   ReadState,
   type ReadProgress,
 } from "../../chat-elements/catalog-answer";
+import { ChatProgress } from "../../chat-elements/chat-progress";
 import type { PinnedRead } from "../home/preferences";
 import { AnswerBody } from "./answer-body";
 import styles from "./answer.module.css";
@@ -188,12 +189,43 @@ function readExports(parts: AnswerParts): ReactNode {
   return actions.some(Boolean) ? actions : null;
 }
 
+function AnswerFooter({
+  pin,
+  exports,
+}: {
+  pin: PinControl | undefined;
+  exports: ReactNode;
+}): ReactElement | null {
+  if (!pin && !exports) return null;
+  return (
+    <footer className={styles.footer}>
+      <PinButton pin={pin} />
+      <span className={styles.footerEnd}>{exports}</span>
+    </footer>
+  );
+}
+
+/** The card an answer will fill, from the moment the question is sent. */
+export function AnswerPending(): ReactElement {
+  return (
+    <section className={cn(styles.card, motion.enter)} data-answer-pending>
+      <header aria-hidden="true" className={styles.header}>
+        <span className={styles.titleLoading} />
+      </header>
+      <ChatProgress />
+    </section>
+  );
+}
+
 export function AnswerCard({
+  entering = false,
   message,
   pin,
   exportSlot,
   ...progress
 }: {
+  /** Rises into place; a card that takes over from `AnswerPending` is already there. */
+  entering?: boolean;
   message: ChatUIMessage;
   /** "Fixar no Início" for an answer whose reads can run again; absent otherwise. */
   pin?: PinControl | undefined;
@@ -203,9 +235,8 @@ export function AnswerCard({
   const parts = answerParts(message);
   if (parts === null) return null;
   const period = appliedPeriodLabel(parts.reads[0]?.data.result);
-  const exports = exportSlot ?? readExports(parts);
   return (
-    <section aria-label={parts.title} className={cn(styles.card, motion.enter)}>
+    <section aria-label={parts.title} className={cn(styles.card, entering && motion.enter)}>
       <header className={styles.header}>
         <h3 className={styles.title}>{parts.title}</h3>
         {period ? <p className={styles.meta}>{period}</p> : null}
@@ -228,12 +259,7 @@ export function AnswerCard({
           results={parts.results}
         />
       ) : null}
-      {pin || exports ? (
-        <footer className={styles.footer}>
-          <PinButton pin={pin} />
-          <span className={styles.footerEnd}>{exports}</span>
-        </footer>
-      ) : null}
+      <AnswerFooter exports={exportSlot ?? readExports(parts)} pin={pin} />
     </section>
   );
 }

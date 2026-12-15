@@ -2,22 +2,45 @@
 
 import { Button } from "@lazuli/ui/components/button";
 import { InputGroup, InputGroupAddon, InputGroupTextarea } from "@lazuli/ui/components/input-group";
+import { cn } from "@lazuli/ui/lib/utils";
 import { ArrowUp, Square } from "lucide-react";
-import { useId, useRef, type FormEvent, type ReactElement, type ReactNode } from "react";
+import {
+  useId,
+  useLayoutEffect,
+  useRef,
+  type FormEvent,
+  type ReactElement,
+  type ReactNode,
+  type RefObject,
+} from "react";
 
 import { useLocale } from "../../i18n/locale";
+import blocks from "../catalog-blocks/motion.module.css";
 import { elementsCopy } from "./copy";
 import { QuestionLimit, submitOnEnter, useQuestionField } from "./question-limit";
 import motion from "./motion.module.css";
 
+/** Keeps what was typed on the server's drawing, before the page came alive. */
+function useTypedEarly(
+  field: RefObject<HTMLTextAreaElement | null>,
+  keep: (typed: string) => void,
+): void {
+  useLayoutEffect(() => {
+    if (field.current?.value) keep(field.current.value);
+  }, [field, keep]);
+}
+
 /**
  * The composer: one card with the question on top and a toolbar below it, options on the left and
  * the single action on the right (Send, or Stop while an answer is being produced). Enter sends,
- * Shift+Enter breaks the line, and the field keeps the focus after sending.
+ * Shift+Enter breaks the line, and the field keeps the focus after sending. `compact` rests as a
+ * single thin line with the options and the action beside the question; it is the same field, so
+ * changing it keeps the focus and what was typed.
  */
 export function PromptInput({
   blocked = false,
   busy,
+  compact = false,
   onAsk,
   onStop,
   options,
@@ -25,6 +48,7 @@ export function PromptInput({
   /** True while a limit refuses new questions: the field stays editable, Send does not. */
   blocked?: boolean;
   busy: boolean;
+  compact?: boolean;
   onAsk: (text: string) => void;
   onStop: () => void;
   options?: ReactNode;
@@ -33,6 +57,7 @@ export function PromptInput({
   const hintId = useId();
   const fieldRef = useRef<HTMLTextAreaElement>(null);
   const { question, setQuestion, text, overLimit, limitId } = useQuestionField();
+  useTypedEarly(fieldRef, setQuestion);
   const canSend = Boolean(text) && !busy && !blocked;
 
   function ask(event: FormEvent<HTMLFormElement>): void {
@@ -46,7 +71,7 @@ export function PromptInput({
 
   return (
     <form className="shrink-0" onSubmit={ask}>
-      <InputGroup>
+      <InputGroup inline={compact}>
         <InputGroupTextarea
           aria-describedby={overLimit ? `${hintId} ${limitId}` : hintId}
           aria-invalid={overLimit}
@@ -58,10 +83,19 @@ export function PromptInput({
           onKeyDown={submitOnEnter}
           placeholder={translate(elementsCopy.promptPlaceholder)}
           ref={fieldRef}
+          rows={compact ? 1 : undefined}
           value={question}
         />
-        <div className="px-4 pt-2 pb-1">
-          <QuestionLimit id={limitId} active={overLimit} />
+        {/* Compact, the message takes a row of its own below the line, only while it applies. */}
+        <div
+          className={compact ? cn("order-last basis-full", blocks.expand) : undefined}
+          data-open={!compact || overLimit}
+        >
+          <div>
+            <div className={compact ? "px-4 pt-1 pb-2" : "px-4 pt-2 pb-1"}>
+              <QuestionLimit id={limitId} active={overLimit} />
+            </div>
+          </div>
         </div>
         <InputGroupAddon>
           {options}

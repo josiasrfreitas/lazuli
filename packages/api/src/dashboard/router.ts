@@ -1,6 +1,7 @@
 import { activeStudents } from "./active-students.js";
+import { readLeadOrigins } from "./lead-origins.js";
 import { reenrollment } from "./reenrollment.js";
-import { countActiveStudents } from "./home-audience.js";
+import { countActiveStudents, readStudentAges } from "./home-audience.js";
 import { readPendingWork } from "./pending-work.js";
 import {
   pedagogicalRetentionTeachers,
@@ -75,6 +76,8 @@ export const dashboardRouter = router({
       ...(input?.month ? { month: input.month } : {}),
     }),
   ),
+  leadOrigins: adminProcedure.query(({ ctx }) => readLeadOrigins(ctx.db, ctx.now ?? new Date())),
+  studentAges: adminProcedure.query(({ ctx }) => readStudentAges(ctx.db, ctx.now ?? new Date())),
   activeStudentCount: adminProcedure.query(({ ctx }) => countActiveStudents(ctx.db)),
   pendingWork: adminProcedure.query(({ ctx }) => readPendingWork(ctx)),
   pending: adminProcedure

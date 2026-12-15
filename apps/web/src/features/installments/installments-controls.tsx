@@ -121,11 +121,14 @@ function amountField(input: {
 export function InstallmentsControls({
   search,
   filters,
+  payerName,
   onSearch,
   onFilters,
 }: {
   search: string;
   filters: InstallmentFilters;
+  /** The payer the list is filtered by, named by its own rows. */
+  payerName: string | undefined;
   onSearch: (value: string) => void;
   onFilters: (patch: InstallmentFilterPatch) => void;
 }): ReactElement {
@@ -135,6 +138,7 @@ export function InstallmentsControls({
   );
   const filterFields = [
     ...studentFilterFields({ filters, onFilters, studentName: student.data?.contact.fullName }),
+    ...payerFilterFields({ filters, onFilters, payerName }),
     situationField({ filters, onFilters }),
     originField({ filters, onFilters }),
     dueField({ filters, onFilters }),
@@ -153,6 +157,7 @@ export function InstallmentsControls({
         onClearAll={() =>
           onFilters({
             studentId: null,
+            payerId: null,
             status: null,
             situations: null,
             origins: null,
@@ -165,6 +170,30 @@ export function InstallmentsControls({
       />
     </div>
   );
+}
+
+function payerFilterFields({
+  filters,
+  onFilters,
+  payerName,
+}: {
+  filters: InstallmentFilters;
+  onFilters: (patch: InstallmentFilterPatch) => void;
+  payerName: string | undefined;
+}): TableFilterField[] {
+  if (!filters.payerId) return [];
+  return [
+    {
+      id: "payer",
+      label: copyPt.payer,
+      kind: "options",
+      promoted: true,
+      options: [{ id: filters.payerId, label: payerName ?? copyPt.blocksSelectedPayer }],
+      selected: [filters.payerId],
+      onChange: (values) => onFilters({ payerId: values[0] ?? null }),
+      onClear: () => onFilters({ payerId: null }),
+    },
+  ];
 }
 
 function studentFilterFields({
