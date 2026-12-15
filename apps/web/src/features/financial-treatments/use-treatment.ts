@@ -3,6 +3,7 @@ import copyPt from "../../i18n/pt";
 import { useRef, useState, type RefObject } from "react";
 import type { RouterOutputs } from "@lazuli/api";
 import { saoPauloDateOnly } from "@lazuli/domain";
+import type { FinancialTreatmentPreview } from "@lazuli/validators";
 import { parseDateBR } from "~/lib/masks";
 import { trpc } from "~/lib/trpc";
 import { useScrollToError } from "~/lib/scroll-to-error";
@@ -80,7 +81,13 @@ function useTreatmentRows(
         ...(query.data?.pages.flatMap((page) => page.rows) ?? []),
       ].map((row) => [row.id, row]),
     ).values(),
-  ];
+  ].toSorted(
+    // A batch has several students; each one's installments stay together.
+    (left, right) =>
+      left.party.name.localeCompare(right.party.name, "pt-BR") ||
+      left.party.key.localeCompare(right.party.key) ||
+      left.dueDate.localeCompare(right.dueDate),
+  );
   return {
     rows,
     available: {
@@ -203,13 +210,7 @@ function useTreatmentFlow(input: Parameters<typeof useTreatmentConfirmation>[0])
   const body = useScrollToError(revision);
   const { save, attempt, uncertain } = useTreatmentConfirmation(input);
 
-  const confirm = async (draft: Draft): Promise<void> => {
-    const { request, errors: found } = treatmentRequest(draft);
-    if (Object.keys(found).length > 0 || !request) {
-      setErrors(found);
-      setRevision((value) => value + 1);
-      return;
-    }
+  const confirm = async (draft: Draft, request: FinancialTreatmentPreview): Promise<void> => {
     const preview = await utils.finance.previewTreatment.fetch(request, { staleTime: 0 });
     if (!previewMatches(preview, draft)) {
       await input.refetch();
@@ -240,12 +241,19 @@ function useTreatmentFlow(input: Parameters<typeof useTreatmentConfirmation>[0])
         save.mutate(lost);
         return;
       }
-      checking.current = true;
       setError(undefined);
       save.reset();
+      const { request, errors: found } = treatmentRequest(draft);
+      if (Object.keys(found).length > 0 || !request) {
+        // Before locking the form: a disabled field could not receive the focus.
+        setErrors(found);
+        setRevision((value) => value + 1);
+        return;
+      }
+      checking.current = true;
       setLoading(true);
       try {
-        await confirm(draft);
+        await confirm(draft, request);
       } catch (error_) {
         setError(error_ instanceof Error ? error_.message : copyPt.couldNotPrepareTheTreatise);
       } finally {
@@ -283,9 +291,11 @@ export function useTreatment({
   const balance = chosen.reduce((sum, row) => sum + row.balanceCents, 0);
   const suspensionOnly = chosen.length > 0 && charges === 0;
   const suspension = draft.suspend || suspensionOnly;
-  const reduction = chosen
-    .map((row) => ({ wanted: treatmentReduction(row, draft), limit: row.chargesCents }))
-    .reduce((sum, { wanted, limit }) => sum + (wanted > limit ? 0 : wanted), 0);
+  const cuts = chosen.map((row) => ({
+    wanted: treatmentReduction(row, draft),
+    limit: row.chargesCents,
+  }));
+  const reduction = cuts.reduce((sum, { wanted, limit }) => sum + (wanted > limit ? 0 : wanted), 0);
   const until = parseDateBR(draft.until);
   return {
     ...draft,
@@ -300,7 +310,8 @@ export function useTreatment({
     suspension,
     suspensionOnly,
     reduction,
-    acts: reduction > 0 || suspension,
+    // Too much is still an intention: confirming points at the field instead of asking for one.
+    acts: suspension || cuts.some(({ wanted }) => wanted > 0),
     validUntil: suspension && until && until > saoPauloDateOnly(new Date()) ? draft.until : null,
     submit: async () => {
       if (flow.uncertain || (!available.isPending && !available.isError))

@@ -97,7 +97,7 @@ function whoNegotiates({ chosen, available }: TreatmentState): string {
   if (people.size === 0) return copyPt.treatmentChooseParcels;
   return people.size === 1
     ? ([...people.values()][0] ?? "")
-    : formatMessage(copyPt.formatTreatmentStudents, people.size);
+    : formatMessage(copyPt.formatStudents, people.size);
 }
 
 export function TreatmentForm({

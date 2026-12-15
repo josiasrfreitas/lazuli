@@ -193,7 +193,7 @@ function ReductionField({ row, state }: StateProps & { row: TreatmentRow }): Rea
         invalid={tooMuch}
         onValueChange={(value) => state.changeAmount(row.id, value)}
       />
-      <span id={`${id}-limit`} className={cn(shared.meta, tooMuch && "text-destructive")}>
+      <span id={`${id}-limit`} className={tooMuch ? "text-caption text-destructive" : shared.meta}>
         {formatMessage(
           tooMuch ? copyPt.formatTreatmentAtMost : copyPt.formatTreatmentOutOf,
           money(row.chargesCents),

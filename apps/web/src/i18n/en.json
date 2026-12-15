@@ -7805,7 +7805,6 @@
   "treatmentGiveNewDate": "Give a new due date",
   "treatmentPayUntil": "Pay by",
   "treatmentChooseParcels": "Choose the installments of the agreement",
-  "formatTreatmentStudents": "{0} students negotiating",
   "treatmentOneBecomes": "The installment becomes",
   "formatTreatmentManyBecome": "{0} installments become",
   "formatTreatmentToPayUntil": "to pay by {0}",
