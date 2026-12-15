@@ -23,7 +23,10 @@ Scheduled work, bulk processing and exports still cross the worker boundary unde
 
 ## What the laboratory enforces today
 
-Only SYSTEM_ADMIN can submit a question, regardless of the configured grants. Staff can read
+Active SYSTEM_ADMIN and individually selected administrative staff (User.id in
+allowedUserIds) can submit questions. TEACHER never participates. Saved allowedRoles grants
+are ignored. Home and status use the same rule as each submission, including follow-ups.
+Answers and history remain scoped to the current role. Staff can read
 availability, relative model costs and their weekly usage. The school stop applies to everyone.
 The personal weekly share is the monthly pool divided among eligible people and prorated by
 calendar days. SYSTEM_ADMIN is exempt only from this weekly limit. Staff see a neutral

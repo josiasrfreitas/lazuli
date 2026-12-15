@@ -12,7 +12,12 @@ import { RESERVATION_TTL_MS } from "../../src/chat/budget.js";
 import { chatCatalog } from "../../src/catalog/client.js";
 import { prismaChatStore } from "../../src/chat/store.js";
 import { readDailyAllowance } from "../../src/chat/allowance.js";
-import { DEFAULT_CHAT_SETTINGS, readChatSettings } from "../../src/chat/settings.js";
+import {
+  DEFAULT_CHAT_SETTINGS,
+  readChatSettings,
+  type ChatSettingsValues,
+  type ChatSettingsView,
+} from "../../src/chat/settings.js";
 import { createChatResponder } from "../../src/chat/transport.js";
 import {
   chatRequest,
@@ -352,6 +357,13 @@ void it("counts the complimentary allowance from 00:00 UTC", async () => {
   assert.equal(larger.usedCostUsd, 0.002);
 });
 
+/** Saves as a form that was just opened, with the stored version. */
+async function saveSettings(values: ChatSettingsValues): Promise<ChatSettingsView> {
+  const { chat } = createCaller(context);
+  const { updatedAt } = await chat.readSettings();
+  return chat.saveSettings({ ...values, updatedAt });
+}
+
 void it("starts with the December 2026 override and keeps the owner’s decision to clear it", async () => {
   const where = { id: "singleton" };
   const previous = await db.chatSettings.findUnique({ where });
@@ -365,7 +377,12 @@ void it("starts with the December 2026 override and keeps the owner’s decision
     const persisted = await db.chatSettings.findUniqueOrThrow({ where });
     assert.equal(persisted.overrideMonth, "2026-12");
     assert.equal(Number(persisted.overridePoolUsd), 75);
-    await admin.chat.saveSettings({ ...initial, overrideMonth: null, overridePoolUsd: null });
+    await admin.chat.saveSettings({
+      ...initial,
+      updatedAt: persisted.updatedAt,
+      overrideMonth: null,
+      overridePoolUsd: null,
+    });
     const cleared = await admin.chat.readSettings();
     assert.equal(cleared.overrideMonth, null);
     assert.equal(cleared.overridePoolUsd, null);
@@ -374,6 +391,44 @@ void it("starts with the December 2026 override and keeps the owner’s decision
     if (previous) await db.chatSettings.create({ data: previous });
   }
 });
+void it("refuses an outdated form instead of restoring a removed person", async () => {
+  const where = { id: "singleton" };
+  const previous = await db.chatSettings.findUnique({ where });
+  const admin = createCaller(context);
+  try {
+    await saveSettings({
+      ...DEFAULT_CHAT_SETTINGS,
+      allowedUserIds: [otherAdmin.id],
+    });
+    const oldTab = await admin.chat.readSettings();
+    assert.ok(oldTab.updatedAt);
+    await db.chatSettings.update({
+      where,
+      data: {
+        allowedUserIds: [],
+        updatedAt: new Date(oldTab.updatedAt.getTime() + 1),
+      },
+    });
+    await assert.rejects(admin.chat.saveSettings({ ...oldTab, monthlyPoolUsd: 50 }), {
+      code: "CONFLICT",
+    });
+    const current = await admin.chat.readSettings();
+    assert.deepEqual(current.allowedUserIds, []);
+    assert.equal(current.monthlyPoolUsd, DEFAULT_CHAT_SETTINGS.monthlyPoolUsd);
+    const saved = await admin.chat.saveSettings({
+      ...current,
+      monthlyPoolUsd: 50,
+    });
+    assert.equal(saved.monthlyPoolUsd, 50);
+    const people = await admin.chat.people();
+    assert.ok(people.some((person) => person.id === otherAdmin.id));
+    assert.ok(people.every((person) => !["TEACHER", "SYSTEM_ADMIN"].includes(person.role)));
+  } finally {
+    await db.chatSettings.deleteMany({ where });
+    if (previous) await db.chatSettings.create({ data: previous });
+  }
+});
+
 void it("rejects teacher grants while allowing staff usage and enforces the monthly stop for SYSTEM_ADMIN", async (testContext) => {
   testContext.mock.property(process, "env", { OPENAI_API_KEY: "test-only" });
   const previous = await db.chatSettings.findUnique({ where: { id: "singleton" } });
@@ -385,7 +440,7 @@ void it("rejects teacher grants while allowing staff usage and enforces the mont
   };
   const admin = createCaller(context);
   try {
-    const saved = await admin.chat.saveSettings({
+    const saved = await saveSettings({
       ...DEFAULT_CHAT_SETTINGS,
       allowedRoles: ["SYSTEM_ADMIN", "ADMIN", "ADMIN", "COORDINATOR"],
       monthlyPoolUsd: 55.25,
@@ -396,20 +451,19 @@ void it("rejects teacher grants while allowing staff usage and enforces the mont
     assert.equal(saved.monthlyPoolUsd, 55.25);
     assert.equal(saved.updatedByName, systemAdmin.name);
     await assert.rejects(
-      admin.chat.saveSettings({ ...DEFAULT_CHAT_SETTINGS, defaultModelId: "gpt-6.1-terra" }),
+      saveSettings({ ...DEFAULT_CHAT_SETTINGS, defaultModelId: "gpt-6.1-terra" }),
       { code: "BAD_REQUEST" },
     );
 
     const asTeacher = createCaller({ db, staffUser: teacher, now: NOW });
     await db.user.create({ data: { ...teacher, email: "chat365-teacher@example.com" } });
     await asTeacher.chat.status();
-    await assert.rejects(
-      admin.chat.saveSettings({ ...DEFAULT_CHAT_SETTINGS, allowedUserIds: [teacher.id] }),
-      { code: "BAD_REQUEST" },
-    );
+    await assert.rejects(saveSettings({ ...DEFAULT_CHAT_SETTINGS, allowedUserIds: [teacher.id] }), {
+      code: "BAD_REQUEST",
+    });
     const own = await asTeacher.chat.myUsage();
     assert.ok(!("amounts" in own));
-    await admin.chat.saveSettings(DEFAULT_CHAT_SETTINGS);
+    await saveSettings(DEFAULT_CHAT_SETTINGS);
     const options = await asTeacher.chat.models();
     assert.deepEqual(options, [
       { id: "gpt-6-luna", multiplier: 1 },
@@ -417,7 +471,7 @@ void it("rejects teacher grants while allowing staff usage and enforces the mont
     ]);
     assert.doesNotMatch(JSON.stringify(options), /price|usd/iu);
     const values = { ...DEFAULT_CHAT_SETTINGS, allowedRoles: [], allowedUserIds: PEOPLE };
-    await admin.chat.saveSettings(values);
+    await saveSettings(values);
     const initial = await admin.chat.readSettings();
     assert.ok(initial.amounts);
     await db.user.update({ where: { id: otherAdmin.id }, data: { isEnabled: false } });
@@ -426,7 +480,7 @@ void it("rejects teacher grants while allowing staff usage and enforces the mont
     assert.ok(reduced.amounts && reduced.amounts.week.limitUsd > initial.amounts.week.limitUsd);
     await db.user.update({ where: { id: otherAdmin.id }, data: { isEnabled: true } });
     const body = { question: QUESTION };
-    await admin.chat.saveSettings({ ...values, overridePoolUsd: 2 });
+    await saveSettings({ ...values, overridePoolUsd: 2 });
     await ask({
       steps: [textStep("Certo.", ANSWER_STEP_USAGE)],
       body: { ...body, modelId: "gpt-6.2-sol" },
@@ -438,6 +492,12 @@ void it("rejects teacher grants while allowing staff usage and enforces the mont
       isConfigured: () => true,
       createModel: () => scriptedChatModel([]),
     })(context, chatRequest(body));
+    const neutral = await createChatResponder({
+      isConfigured: () => true,
+      createModel: () => scriptedChatModel([]),
+    })({ ...context, staffUser: otherAdmin }, chatRequest(body));
+    assert.equal(neutral.status, 503);
+    assert.doesNotMatch(await neutral.text(), /month|mensal|resetsAt/iu);
     assert.equal(response.status, 429);
     assert.deepEqual(await response.json(), {
       code: "CHAT_LIMIT_REACHED",
@@ -467,18 +527,21 @@ void it("records the default model when no model was selected", async () => {
   assert.equal(row?.modelId, settings.defaultModelId);
 });
 
-function usageRows(): ReturnType<typeof db.chatUsage.findMany> {
+function usageRows(staffUserId = systemAdmin.id): ReturnType<typeof db.chatUsage.findMany> {
   return db.chatUsage.findMany({
-    where: { staffUserId: systemAdmin.id },
+    where: { staffUserId },
     orderBy: { createdAt: "asc" },
   });
 }
 
 /** Rows are finalized when the run ends, which can be after the response body closed. */
-async function waitForUsage(count: number): Promise<Awaited<ReturnType<typeof usageRows>>> {
+async function waitForUsage(
+  count: number,
+  staffUserId = systemAdmin.id,
+): Promise<Awaited<ReturnType<typeof usageRows>>> {
   const deadline = Date.now() + 5000;
   for (;;) {
-    const rows = await usageRows();
+    const rows = await usageRows(staffUserId);
     if (rows.length >= count && rows.every((row) => row.status !== "running")) return rows;
     if (Date.now() > deadline) throw new Error(`Expected ${count} usage rows before the deadline`);
     await new Promise((resolve) => setTimeout(resolve, SLOW_CHUNK_DELAY_MS));
@@ -524,7 +587,7 @@ void it("admits only one of two concurrent Luna answers under a seven-cent schoo
   const where = { id: "singleton" };
   const previous = await db.chatSettings.findUnique({ where });
   try {
-    await createCaller(context).chat.saveSettings({
+    await saveSettings({
       ...DEFAULT_CHAT_SETTINGS,
       monthlyPoolUsd: 0.07,
       overrideMonth: null,
@@ -555,7 +618,7 @@ void it("keeps the allowance disabled and refuses sharing without a separate pro
   testContext.mock.property(process, "env", { OPENAI_SHARED_TRAFFIC_API_KEY: "" });
   const caller = createCaller(context);
   assert.deepEqual(await caller.chat.dailyAllowance(), { enabled: false });
-  await assert.rejects(caller.chat.saveSettings({ ...DEFAULT_CHAT_SETTINGS, shareTraffic: true }), {
+  await assert.rejects(saveSettings({ ...DEFAULT_CHAT_SETTINGS, shareTraffic: true }), {
     code: "BAD_REQUEST",
   });
 });
@@ -699,7 +762,7 @@ void it("counts an abandoned reservation in the meter and admission until expiry
   const previous = await db.chatSettings.findUnique({ where });
   const admin = createCaller(context);
   try {
-    await admin.chat.saveSettings({ ...DEFAULT_CHAT_SETTINGS, overridePoolUsd: 0.1 });
+    await saveSettings({ ...DEFAULT_CHAT_SETTINGS, overridePoolUsd: 0.1 });
     const usage = await admin.chat.myUsage();
     assert.equal(usage.blockedBy, "month");
     assert.equal(usage.week.fraction, 1);
@@ -885,5 +948,90 @@ void it("settles impossible HTTP usage as a failed step with zero reservation", 
       assert.equal(Number(row.uncertainUsd), 0.01265);
       assert.equal(Number(row.reservedUsd), 0);
     }
+  }
+});
+
+async function verifyRevenueTurn({
+  role,
+  sessionId,
+  count,
+}: {
+  role: "ADMIN" | "COORDINATOR" | "SECRETARY";
+  sessionId?: string;
+  count: number;
+}): Promise<string> {
+  const staffUser = { ...otherAdmin, role };
+  const revenue = role === "ADMIN";
+  const answer = revenue ? "Consultei a receita mensal." : "Sem acesso aos dados financeiros.";
+  const model = scriptedChatModel([
+    toolCallStep(SEMESTER, TOOL_STEP_USAGE),
+    textStep(answer, ANSWER_STEP_USAGE),
+  ]);
+  const response = await createChatResponder({
+    isConfigured: () => true,
+    createModel: () => model,
+    allowSimulatedProfile: true,
+  })(
+    { ...context, staffUser },
+    chatRequest({
+      question: QUESTION,
+      sessionId,
+      viewAs: "dev",
+      simulateToolFailure: true,
+    }),
+  );
+  assert.equal(response.status, 200);
+  const chunks = await readUiChunks(response);
+  const next = checkRevenueResult(chunks, revenue);
+  assert.ok(next && next !== sessionId);
+  await waitForUsage(count, staffUser.id);
+  if (!revenue) {
+    assert.doesNotMatch(
+      JSON.stringify(model.doStreamCalls[0]?.prompt),
+      /Consultei a receita mensal/u,
+    );
+  }
+  await checkRevenueHistory(next, { role, answer });
+  return next;
+}
+
+function checkRevenueResult(
+  chunks: Awaited<ReturnType<typeof readUiChunks>>,
+  revenue: boolean,
+): string | undefined {
+  const result = chunks.find((chunk) => chunk.data?.result?.status)?.data?.result;
+  assert.equal(result?.status, revenue ? "ok" : "denied");
+  if (!revenue) assert.doesNotMatch(JSON.stringify(result), /rows/u);
+  return chunks.find((chunk) => chunk.type === "start")?.messageMetadata?.sessionId;
+}
+
+async function checkRevenueHistory(
+  sessionId: string,
+  { role, answer }: { role: StaffUser["role"]; answer: string },
+): Promise<void> {
+  const session = await db.chatSession.findUniqueOrThrow({
+    where: { id: sessionId },
+    include: { messages: { orderBy: { position: "asc" }, include: { toolCalls: true } } },
+  });
+  assert.equal(session.simulatedProfile, null);
+  assert.equal(session.role, role);
+  assert.equal(session.messages[1]?.text, answer);
+  assert.equal(session.messages[1]?.toolCalls[0]?.outcome, role === "ADMIN" ? "OK" : "DENIED");
+}
+
+void it("scopes revenue answers and history to the current role of pessoas escolhidas", async () => {
+  const where = { id: "singleton" };
+  const previous = await db.chatSettings.findUnique({ where });
+  try {
+    const values = { ...DEFAULT_CHAT_SETTINGS, allowedUserIds: [otherAdmin.id] };
+    await saveSettings(values);
+    const saved = await saveSettings({ ...values, monthlyPoolUsd: 120 });
+    assert.deepEqual(saved.allowedUserIds, values.allowedUserIds);
+    const first = await verifyRevenueTurn({ role: "ADMIN", count: 1 });
+    const second = await verifyRevenueTurn({ role: "COORDINATOR", sessionId: first, count: 2 });
+    await verifyRevenueTurn({ role: "SECRETARY", sessionId: second, count: 3 });
+  } finally {
+    await db.chatSettings.deleteMany({ where });
+    if (previous) await db.chatSettings.create({ data: previous });
   }
 });

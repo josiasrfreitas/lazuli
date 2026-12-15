@@ -119,9 +119,11 @@ void it("bounds monthly budgets and daily allowances and excludes the teaching r
     { complimentaryLargerDailyTokens: 100_000_001 },
     { complimentarySmallerDailyTokens: 1_000_000_000 },
     { allowedRoles: ["TEACHER"] },
+    { updatedAt: undefined },
   ]) {
     assert.equal(
-      chatSettingsInputSchema.safeParse({ ...DEFAULT_CHAT_SETTINGS, ...field }).success,
+      chatSettingsInputSchema.safeParse({ ...DEFAULT_CHAT_SETTINGS, updatedAt: null, ...field })
+        .success,
       false,
       JSON.stringify(field),
     );
@@ -129,6 +131,7 @@ void it("bounds monthly budgets and daily allowances and excludes the teaching r
   assert.ok(
     chatSettingsInputSchema.safeParse({
       ...DEFAULT_CHAT_SETTINGS,
+      updatedAt: null,
       monthlyPoolUsd: 1000,
       overridePoolUsd: 1000,
       complimentaryLargerDailyTokens: 100_000_000,
@@ -136,8 +139,8 @@ void it("bounds monthly budgets and daily allowances and excludes the teaching r
   );
   assert.equal(
     mayUseChat(
-      { allowedRoles: ["TEACHER"], allowedUserIds: [staffUserId] },
-      { id: staffUserId, role: "TEACHER" },
+      { allowedUserIds: [staffUserId] },
+      { id: staffUserId, role: "TEACHER", isEnabled: true },
     ),
     false,
   );

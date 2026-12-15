@@ -200,7 +200,7 @@ function InicioContent({ person }: { person: Person }): ReactElement {
       />
     ) : null;
 
-  const admitted = status.data?.systemAdmin === true;
+  const admitted = status.data?.mayUse === true;
   if (!status.data || !hasChat({ admitted, previewWithChat: preview.withChat }))
     return (
       <div className={styles.root} data-page-scroll="internal">

@@ -35,6 +35,8 @@ const { PermissionRefusal } =
   await import("../../src/features/chat-elements/permission-refusal.js");
 const { ChatLimitNotice } = await import("../../src/features/chat-usage/chat-notice.js");
 const { UsageSheet } = await import("../../src/features/chat-elements/usage-panel.js");
+const { PeopleAccess, matchPeople } =
+  await import("../../src/features/chat-elements/people-access.js");
 const { ChatUsagePopover } = await import("../../src/features/chat-usage/usage-meters.js");
 const { ChatUsageButton } = await import("../../src/features/chat-usage/usage-button.js");
 
@@ -77,6 +79,10 @@ function adminQueries(shared = false): QueryClient {
     complimentaryLargerDailyTokens: 100,
     complimentarySmallerDailyTokens: 200,
   });
+  client.setQueryData(getQueryKey(trpc.chat.people, undefined, "query"), [
+    { id: "person-1", name: "Ângela Exemplo", role: "ADMIN" },
+    { id: "person-2", name: "Bruno Exemplo", role: "SECRETARY" },
+  ]);
   client.setQueryData(getQueryKey(trpc.chat.status, undefined, "query"), {
     configured: false,
     systemAdmin: true,
@@ -157,6 +163,36 @@ void it("opens the SYSTEM_ADMIN usage sheet with the loaded settings form", asyn
     );
     assert.ok(dialog.querySelector('input[type="month"]'));
   });
+});
+
+void it("finds people by name in any word order and without accents", () => {
+  const people = [
+    { id: "person-1", name: "Ângela Maria Exemplo", role: "ADMIN" as const },
+    { id: "person-2", name: "Bruno Exemplo", role: "SECRETARY" as const },
+  ];
+  const found = (query: string): string[] => matchPeople(people, query).map((person) => person.id);
+  assert.deepEqual(found("exemplo angela"), ["person-1"]);
+  assert.deepEqual(found(""), ["person-1", "person-2"]);
+  assert.deepEqual(found("carla"), []);
+});
+
+void it("lists the chosen people by name and removes one before saving", async () => {
+  const changes: string[][] = [];
+  await renderChat(
+    <PeopleAccess
+      chosen={["person-1", "person-2"]}
+      onChange={(ids) => changes.push(ids)}
+      saved={["person-1"]}
+    />,
+    async (host) => {
+      assert.match(host.textContent ?? "", /Ângela Exemplo.*Administração.*Bruno Exemplo/u);
+      assert.match(host.textContent ?? "", /Salve para aplicar/u);
+      const remove = host.querySelector<HTMLButtonElement>('[aria-label="Remover Ângela Exemplo"]');
+      assert.ok(remove);
+      await act(() => Promise.resolve(remove.click()));
+      assert.deepEqual(changes, [["person-2"]]);
+    },
+  );
 });
 
 void it("opens the SYSTEM_ADMIN composer popover with the weekly cost", async () => {
