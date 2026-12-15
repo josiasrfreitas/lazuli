@@ -93,6 +93,9 @@ function inputs(raw: string, sources: Sources): Cell[] {
 }
 function calculate(op: string, cells: Cell[]): Prisma.Decimal {
   const values = cells.map((entry) => entry.number);
+  return arithmetic(op, values);
+}
+export function arithmetic(op: string, values: Prisma.Decimal[]): Prisma.Decimal {
   if (op === "count") return new Prisma.Decimal(values.length);
   if (op === "sum") return Prisma.Decimal.sum(...values);
   if (op === "min") return Prisma.Decimal.min(...values);

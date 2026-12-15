@@ -1,0 +1,311 @@
+import { z } from "zod";
+import { Prisma } from "@lazuli/db/prisma";
+import { measures, type Row } from "../agent-data/index.js";
+import { CATALOG_ITEMS } from "../catalog/registry.js";
+import { arithmetic } from "./quantities.js";
+import type { Evidence } from "./evidence.js";
+
+const maxColumns = 16;
+const maxRows = 500;
+const column = z.string().regex(/^[a-z][a-z0-9_.]{0,63}$/u);
+const source = z.string().regex(/^h?[1-9]\d?$/u);
+const comparison = z.enum(["gt", "gte", "lt", "lte", "eq"]);
+const direction = z.enum(["asc", "desc"]);
+const alias = z.string().regex(/^[\p{L} ][\p{L} -]{0,35}$/u);
+export const composition = z.strictObject({
+  source,
+  join: source.optional(),
+  filter: z.strictObject({ column, test: comparison, value: z.number().finite() }).optional(),
+  compute: z
+    .discriminatedUnion("op", [
+      z.strictObject({ op: z.enum(["diff", "variation"]), column, base: column }),
+      z.strictObject({ op: z.literal("share"), column }),
+      z.strictObject({ op: z.literal("subtotal"), column, by: z.array(column).max(3) }),
+      z.strictObject({ op: z.literal("pivot"), column, axis: column }),
+      z.strictObject({ op: z.literal("bucket"), column, threshold: z.number().finite() }),
+    ])
+    .optional(),
+  order: z
+    .strictObject({
+      column,
+      direction,
+      rank: z.boolean().optional(),
+      limit: z.number().int().positive().max(maxRows).optional(),
+    })
+    .optional(),
+  select: z
+    .array(z.strictObject({ column, alias: alias.optional() }))
+    .min(1)
+    .max(maxColumns)
+    .optional(),
+});
+export type Composition = z.infer<typeof composition>;
+const messages = {
+  source: "Use o id de um resultado completo disponível. Releia detalhes pessoais em outro turno.",
+  grain: "Use eixos iguais e uma linha por grupo. Não cruze chaves ambíguas.",
+  column: "Escolha uma medida numérica disponível e mantenha os eixos.",
+  population:
+    "Use a mesma população e unidade. Não misture caixa e vencimentos nem some pessoas distintas.",
+  limit: "Reduza os grupos ou as colunas antes de compor.",
+  private: "Em eixos pessoais use apenas seleção, ordem, ranking ou faixas locais.",
+};
+export class Refusal extends Error {
+  constructor(readonly code: keyof typeof messages) {
+    super(messages[code]);
+  }
+}
+export type Field = Evidence["fields"][number];
+type Axis = Evidence["axes"][number];
+type Values = Record<string, Row[string]>;
+type Entry = { values: Values; refs: Record<string, string[]> };
+export type Table = { axes: Axis[]; fields: Field[]; entries: Entry[]; hidden: boolean };
+const numericUnits = new Set(["money", "people", "count", "lessons", "ratio", "number"]);
+const axisKey = (name: string): string => (name === "aluno.turma" ? "turma" : name);
+function additive(item: Evidence, name: string): boolean {
+  const request = item.request;
+  if (request.dataset === "fixed")
+    return (
+      CATALOG_ITEMS.find((entry) => entry.key === request.key)?.measures[name]?.additive === true
+    );
+  const metric = measures.find((entry) => entry.name === name);
+  return metric?.aggregation === "sum" || metric?.aggregation === "count";
+}
+function population(item: Evidence, name: string): string {
+  if (item.request.dataset !== "fixed") return name.split(".")[0]!;
+  if (item.request.key === "receita_mensal") return name === "recebido" ? "pagamento" : "parcela";
+  return item.request.key + "." + name;
+}
+function pick(values: Row, names: string[]): Values {
+  return Object.fromEntries(names.map((name) => [name, values[name] ?? null]));
+}
+export function table(id: string, item: Evidence, local?: Row[]): Table {
+  if (item.omitted || item.truncated || (item.withheld && !local)) throw new Refusal("source");
+  const hidden = Boolean(item.private || item.withheld);
+  const rows = hidden ? local : item.rows;
+  if (!rows || rows.length > maxRows) throw new Refusal("source");
+  const fields = item.fields
+    .filter((field) => numericUnits.has(field.unit))
+    .map((field) => ({
+      ...field,
+      additive: field.additive ?? additive(item, field.name),
+      population: field.population ?? population(item, field.name),
+    }));
+  const names = [...item.axes, ...fields].map((field) => field.name);
+  if (!fields.length || (!item.axes.length && rows.length > 1)) throw new Refusal("grain");
+  const entries = rows.map((row, index) => ({
+    values: pick(row, names),
+    refs: Object.fromEntries(names.map((name) => [name, [id + ":" + index + ":" + name]])),
+  }));
+  return { fields, entries, axes: [...item.axes], hidden };
+}
+function metric(data: Table, name: string): Field {
+  const field = data.fields.find((entry) => entry.name === name);
+  if (!field) throw new Refusal("column");
+  return field;
+}
+function key(entry: Entry, axes: Axis[]): string {
+  return JSON.stringify(axes.map((axis) => entry.values[axis.name]));
+}
+function unique(data: Table, axes: Axis[]): Map<string, Entry> {
+  const map = new Map(data.entries.map((entry) => [key(entry, axes), entry]));
+  if (map.size !== data.entries.length) throw new Refusal("grain");
+  return map;
+}
+function join(data: Table, right: Table): void {
+  if (data.hidden || right.hidden) throw new Refusal("private");
+  if (data.axes.length !== right.axes.length) throw new Refusal("grain");
+  const axes = data.axes.map((axis) => {
+    const match = right.axes.find(
+      (other) => axisKey(other.name) === axisKey(axis.name) && other.label === axis.label,
+    );
+    if (!match) throw new Refusal("grain");
+    return match;
+  });
+  const lookup = unique(right, axes);
+  const pairs = unique(data, data.axes);
+  const columns = right.fields.map((field) => {
+    const name = data.fields.some((other) => other.name === field.name)
+      ? "b." + field.name
+      : field.name;
+    append(data, { ...field, name });
+    return { name, original: field.name };
+  });
+  data.entries = [];
+  for (const [group, left] of pairs) {
+    const other = lookup.get(group);
+    if (!other) continue;
+    for (const { name, original } of columns) {
+      left.values[name] = other.values[original] ?? null;
+      left.refs[name] = other.refs[original]!;
+    }
+    data.entries.push(left);
+  }
+}
+function append(data: Table, field: Field): void {
+  if ([...data.axes, ...data.fields].some((other) => other.name === field.name))
+    throw new Refusal("column");
+  data.fields.push(field);
+}
+function number(entry: Entry, name: string): number {
+  const value = entry.values[name];
+  if (typeof value !== "number" || !Number.isFinite(value)) throw new Refusal("column");
+  return value;
+}
+function calculate(op: string, values: number[]): number | null {
+  if (!values.length || (["variation", "share"].includes(op) && values[1] === 0)) return null;
+  const result = arithmetic(
+    op,
+    values.map((value) => new Prisma.Decimal(value)),
+  );
+  if (!result.isFinite() || result.abs().gt(Number.MAX_SAFE_INTEGER)) throw new Refusal("limit");
+  return result.toNumber();
+}
+type Compute = NonNullable<Composition["compute"]>;
+function grouped(data: Table, axes: Axis[]): Map<string, Entry[]> {
+  return Map.groupBy(data.entries, (entry) => key(entry, axes));
+}
+function baseRow(entry: Entry, axes: Axis[]): Entry {
+  const names = axes.map((axis) => axis.name);
+  return {
+    values: pick(entry.values, names),
+    refs: Object.fromEntries(names.map((name) => [name, entry.refs[name]!])),
+  };
+}
+function subtotal(data: Table, field: Field, by: string[]): void {
+  const axes = data.axes.filter((axis) => by.includes(axis.name));
+  if (axes.length !== by.length) throw new Refusal("grain");
+  if (!field.additive) throw new Refusal("population");
+  const { name } = field;
+  data.entries = Array.from(grouped(data, axes).values(), (group) => {
+    const row = baseRow(group[0]!, axes);
+    row.values[name] = calculate(
+      "sum",
+      group.map((entry) => number(entry, name)),
+    );
+    row.refs[name] = group.flatMap((entry) => entry.refs[name]!);
+    return row;
+  });
+  data.axes = axes;
+  data.fields = [field];
+}
+function pivot(data: Table, field: Field, axis: string): void {
+  const axes = data.axes.filter((entry) => entry.name !== axis);
+  if (axes.length === data.axes.length) throw new Refusal("grain");
+  unique(data, data.axes);
+  const labels = [...new Set(data.entries.map((entry) => entry.values[axis]))];
+  if (!labels.length || labels.length > maxColumns) throw new Refusal("limit");
+  data.fields = labels.map((label, index) => ({
+    ...field,
+    name: "p" + index,
+    label: field.label + " · " + String(label),
+  }));
+  data.entries = Array.from(grouped(data, axes).values(), (group) => {
+    const row = baseRow(group[0]!, axes);
+    for (const entry of group) {
+      const name = "p" + labels.indexOf(entry.values[axis]);
+      row.values[name] = entry.values[field.name] ?? null;
+      row.refs[name] = entry.refs[field.name]!;
+    }
+    return row;
+  });
+  data.axes = axes;
+}
+function derived(name: string, label: string, unit: string): Field {
+  return { name, label, unit, scope: label, additive: false, population: name };
+}
+function compute(data: Table, step: Compute): void {
+  const { op, column: name } = step;
+  const field = metric(data, name);
+  if (data.hidden && op !== "bucket") throw new Refusal("private");
+  if (op === "subtotal") return subtotal(data, field, step.by);
+  if (op === "pivot") return pivot(data, field, step.axis);
+  if (op === "bucket") {
+    data.axes.push({ name: op, label: "Faixa de " + field.label });
+    for (const entry of data.entries) {
+      entry.values[op] = (number(entry, name) < step.threshold ? "< " : "≥ ") + step.threshold;
+      entry.refs[op] = entry.refs[name]!;
+    }
+    return;
+  }
+  if (op === "share") return share(data, field);
+  const base = metric(data, step.base);
+  if (field.population !== base.population || field.unit !== base.unit)
+    throw new Refusal("population");
+  const label =
+    (op === "diff" ? "Diferença" : "Variação") +
+    " de " +
+    field.label +
+    " em relação a " +
+    base.label;
+  append(data, derived(op, label, op === "diff" ? field.unit : "ratio"));
+  for (const entry of data.entries) {
+    entry.values[op] = calculate(op, [number(entry, name), number(entry, base.name)]);
+    entry.refs[op] = [...entry.refs[name]!, ...entry.refs[base.name]!];
+  }
+}
+function share(data: Table, field: Field): void {
+  if (!field.additive) throw new Refusal("population");
+  const { name } = field;
+  const sum = calculate(
+    "sum",
+    data.entries.map((entry) => number(entry, name)),
+  );
+  append(data, derived("share", "Participação de " + field.label + " no recorte", "ratio"));
+  const refs = data.entries.flatMap((entry) => entry.refs[name]!);
+  for (const entry of data.entries) {
+    entry.values.share = sum === null ? null : calculate("share", [number(entry, name), sum]);
+    entry.refs.share = refs;
+  }
+}
+function sort(data: Table, order: NonNullable<Composition["order"]>): void {
+  const field = metric(data, order.column);
+  const sign = order.direction === "asc" ? 1 : -1;
+  const value = (entry: Entry): number => number(entry, field.name);
+  data.entries.sort(
+    (left, right) =>
+      sign * (value(left) - value(right)) ||
+      key(left, data.axes).localeCompare(key(right, data.axes)),
+  );
+  if (order.rank) {
+    append(data, derived("rank", "Posição por " + field.label, "count"));
+    const refs = data.entries.flatMap((entry) => entry.refs[field.name]!);
+    let rank = 1;
+    for (const [index, entry] of data.entries.entries()) {
+      if (index && value(entry) !== value(data.entries[index - 1]!)) rank = index + 1;
+      entry.values.rank = rank;
+      entry.refs.rank = refs;
+    }
+  }
+  if (order.limit) data.entries = data.entries.slice(0, order.limit);
+}
+function filterRows(data: Table, filter: NonNullable<Composition["filter"]>): void {
+  if (data.hidden) throw new Refusal("private");
+  const field = metric(data, filter.column);
+  data.entries = data.entries.filter((entry) => {
+    const value = number(entry, field.name);
+    const target = filter.value;
+    return {
+      gt: value > target,
+      gte: value >= target,
+      lt: value < target,
+      lte: value <= target,
+      eq: value === target,
+    }[filter.test];
+  });
+}
+export function transform(data: Table, request: Composition, right?: Table): Table {
+  if (right) join(data, right);
+  if (request.filter) filterRows(data, request.filter);
+  if (request.compute) compute(data, request.compute);
+  if (request.order) sort(data, request.order);
+  if (request.select) {
+    data.fields = request.select.map(({ column: name, alias: label }) => {
+      const field = metric(data, name);
+      return label ? { ...field, label: label + " (" + field.label + ")" } : field;
+    });
+  }
+  const names = [...data.axes, ...data.fields].map((field) => field.name);
+  if (names.length > maxColumns || new Set(names).size !== names.length) throw new Refusal("limit");
+  for (const entry of data.entries) entry.values = pick(entry.values, names);
+  return data;
+}

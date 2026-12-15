@@ -16,10 +16,22 @@ import type { ChatToolCallRecord } from "./store.js";
 type Success = Extract<CatalogResult, { status: "ok" }>;
 export type Evidence = {
   id?: string;
+  private?: boolean;
+  truncated?: boolean;
+  origins?: Evidence["request"][];
+  operation?: string;
   request: FactRequest | FixedRequest;
   today: string;
   displayed: boolean;
-  fields: { name: string; label: string; unit: string; words?: string[]; scope: string }[];
+  fields: {
+    name: string;
+    label: string;
+    unit: string;
+    words?: string[];
+    scope: string;
+    additive?: boolean;
+    population?: string;
+  }[];
   axes: { name: string; label: string }[];
   totals: Record<string, number>;
   rows: Row[];
@@ -49,6 +61,8 @@ export function evidenceFor(
   const withheld = model.withheld ?? 0;
   return {
     request,
+    ...(model.truncated ? { truncated: true } : {}),
+    ...(result.columns.some((column) => column.identifiesPerson) ? { private: true } : {}),
     today,
     displayed: false,
     axes: analysis?.dimensions.map(({ name, label }) => ({ name, label })) ?? [],
