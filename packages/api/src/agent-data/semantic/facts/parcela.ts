@@ -12,7 +12,12 @@ type Charge = Event & {
   situacao: string;
 };
 function charges({ db, today, request }: FactScope): AliasedExpression<Charge, "event"> {
-  let ledger = ledgerQuery({ kysely: db, businessDate: today, search: undefined })
+  let ledger = ledgerQuery({
+    kysely: db,
+    businessDate: today,
+    search: undefined,
+    allocationThrough: request.measures?.includes("parcela.taxa_recebimento") ? today : undefined,
+  })
     .selectFrom("ledger")
     .select([
       "orderId",
@@ -51,6 +56,7 @@ function charges({ db, today, request }: FactScope): AliasedExpression<Charge, "
       sql<Date>`charge."dueDate"::date`.as("day"),
       fn.coalesce("contract.student_id", "beneficiary.student_id").as("student_id"),
       sql<null>`null::uuid`.as("enrollment_id"),
+      sql<boolean>`charge."dueDate" <= ${today}`.as("matured"),
       "charge.expectedAmountCents as previsto",
       "charge.collectibleBalanceCents as saldo",
       "charge.payerId as payer_id",
@@ -68,6 +74,17 @@ export const parcela = {
   name: "parcela",
   dimensions: billingDimensions,
   measures: [
+    measure("parcela.taxa_recebimento", [
+      totals,
+      "Taxa de recebimento",
+      "ratio",
+      "ratio",
+      "Pago até hoje das parcelas que venceram no período, por turma do vencimento. Baixas líquidas limitadas ao previsto ajustado de cada parcela.",
+      sql<number>`
+        round(100.0 * sum(previsto-saldo) filter (where matured) /
+        nullif(sum(previsto) filter (where matured),0),2)::float8
+      `,
+    ]),
     measure("parcela.previsto", [
       totals,
       "Previsto",

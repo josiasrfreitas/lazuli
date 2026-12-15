@@ -16,6 +16,7 @@ export function supported(input: FactRequest): boolean {
 }
 function eventSupported(input: FactRequest, sources: Fact[]): boolean {
   if (input.filters.length > 0) {
+    if (sources.some((source) => source.name === "pagamento")) return false;
     if (!input.filters.every(isBillingFilter)) return false;
     if (!sources.some((source) => source.name === "parcela")) return false;
     // A scalar aggregate always produces a row, even if no charge matches the predicate.

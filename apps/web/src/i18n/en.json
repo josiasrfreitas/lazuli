@@ -37,6 +37,8 @@
   "chatRetention": "How is term retention?",
   "chatAskAgain": "Ask again to see the chart.",
   "chatInvalidBlocks": "The requested visualization could not be displayed.",
+  "chatPaidByToday": "Paid to date on installments due in {0}",
+  "chatAllMatured": "Paid to date on all installments already due",
   "chatAllDueDates": "All due dates, including future dates",
   "chatLimitedGroups": "Partial result. Showing the first {0} groups.",
   "chatCrossing": "Crossing {0}…",

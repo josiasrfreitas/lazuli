@@ -655,3 +655,50 @@ async function observeClass(
   assert.ok(!JSON.stringify(result.model).includes(notes));
   return { id, model: result.model };
 }
+
+void it("attributes late payment to the new class for cash and the class at maturity for collection", async () => {
+  const { orders, stageId, semesterId } = await seed(1);
+  const order = orders[0]!;
+  const studentId = order.studentIds[0]!;
+  const other = await seedClass({ stageId, semesterId, teacherId: TEACHER.id, code: "Destino" });
+  const transfer = new Date("2020-02-20");
+  await db.$transaction(async (tx) => {
+    await tx.pedagogicalProgress.updateMany({
+      where: { enrollment: { studentId } },
+      data: { endDate: transfer, endReason: "COMPLETED" },
+    });
+    await tx.enrollment.updateMany({
+      where: { studentId },
+      data: { exitDate: transfer, exitReason: "COMPLETED" },
+    });
+    await tx.enrollment.create({
+      data: {
+        studentId,
+        classId: other,
+        entryDate: transfer,
+        progressRecords: { create: { stageId, startDate: transfer } },
+      },
+    });
+    await tx.paymentEntry.updateMany({
+      where: { payerId: order.payerId },
+      data: { date: new Date("2020-03-01") },
+    });
+  });
+  const query = { dataset: "recebiveis", groupBy: ["mes", "turma"] };
+  const rate = await run({ ...query, period, measures: ["parcela.taxa_recebimento"] });
+  assert.deepEqual(
+    rate.rows.map((row) => [row.mes, row.turma, row["parcela.taxa_recebimento"]]),
+    [
+      ["2020-01", TEST_PREFIX + "Portal Fatos", 25],
+      ["2020-02", TEST_PREFIX + "Portal Fatos", 0],
+    ],
+  );
+  const cash = await run({
+    ...query,
+    period: { from: "2020-03", to: "2020-03" },
+    measures: ["pagamento.recebido"],
+  });
+  assert.deepEqual(cash.rows, [
+    { mes: "2020-03", turma: TEST_PREFIX + "Portal Destino", "pagamento.recebido": 25 },
+  ]);
+});
